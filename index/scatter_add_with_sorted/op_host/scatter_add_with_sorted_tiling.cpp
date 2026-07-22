@@ -19,8 +19,12 @@
 #include "platform/platform_info.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "scatter_add_with_sorted_tiling.h"
+#include "op_host/tiling_util.h"
+#include "index/scatter_add_with_sorted/op_host/scatter_add_with_sorted_tiling_base.h"
 
 using namespace std;
+using Ops::NN::Optiling::TilingRegistry;
+using namespace AscendC;
 
 namespace {
 const int DT_FLOAT32_TYPE = 1;
@@ -49,10 +53,9 @@ const int INPUT_3 = 3;
 } // namespace
 
 namespace optiling {
-class ScatterAddWithSortedTiling
-{
+class ScatterAddWithSortedTiling {
 public:
-    explicit ScatterAddWithSortedTiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit ScatterAddWithSortedTiling(gert::TilingContext* context) : tilingContext(context){};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;
@@ -221,7 +224,6 @@ ge::graphStatus ScatterAddWithSortedTiling::Init()
         updatesLoop = (updatesOneTime - 1) / updatesEach + 1;
         updatesLast = updatesOneTime - updatesEach * (updatesLoop - 1);
         updatesAlign = (updatesEach + dataAlign - 1) / dataAlign * dataAlign;
-        ;
     } else {
         maxSize = (max_ub - updatesAlign * inputSize) / (SIZE_OF_INT32 + SIZE_OF_INT32);
         updatesEach = updatesLast = updatesOneTime;
@@ -279,8 +281,8 @@ ge::graphStatus ScatterAddWithSortedTiling::RunKernelTiling()
     tilingData.set_updatesLoop(updatesLoop);
     tilingData.set_updatesEach(updatesEach);
     tilingData.set_updatesLast(updatesLast);
-    tilingData.SaveToBuffer(
-        tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
+    tilingData.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(),
+                            tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     tilingContext->SetTilingKey(tilingKey);
     tilingContext->SetBlockDim(usedCoreNum);
@@ -317,8 +319,18 @@ void ScatterAddWithSortedTiling::TilingDataPrint() const
     OP_LOGD(tilingContext, "max_ub: %lu.", max_ub);
 }
 
+ge::graphStatus ScatterAddWithSortedTilingForAscendC(gert::TilingContext* context)
+{
+    return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
+}
+
 ge::graphStatus TilingScatterAddWithSorted(gert::TilingContext* context)
 {
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        OP_LOGD(context->GetNodeName(), "ScatterAddWithSorted is ascendc. running ascendc tiling.");
+        return ScatterAddWithSortedTilingForAscendC(context);
+    }
+
     ScatterAddWithSortedTiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -339,8 +351,8 @@ ge::graphStatus TilingPrepareForScatterAddWithSorted(gert::TilingParseContext* c
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF(
-        (compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "Failed to get ub size."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "Failed to get ub size."),
+                return ge::GRAPH_FAILED);
     OP_LOGD(context, "ub_size_platform is %lu.", compileInfo->ubSizePlatForm);
     uint64_t totalUbSize = 0;
     platformInfo->GetLocalMemSize(fe::LocalMemType::UB, totalUbSize);

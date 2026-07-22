@@ -111,7 +111,7 @@ main() {
   echo "[INFO] excute file: $0"
   if [ $# -lt 8 ]; then
     echo "[ERROR] input error"
-    echo "[ERROR] bash $0 {op_type} {soc_version} {output_path} {task_path} {enable_debug} {enable_oom} {enable_dump_cce} {enable_mssanitizer} bisheng_flags={bisheng_flags} kernel_template_input={kernel_template_input}"
+    echo "[ERROR] bash $0 {op_type} {soc_version} {output_path} {task_path} {cmake_build_type} {enable_oom} {enable_dump_cce} {enable_mssanitizer} bisheng_flags={bisheng_flags} kernel_template_input={kernel_template_input}"
     exit 1
   fi
   local workdir=$(
@@ -125,7 +125,7 @@ main() {
   local soc_version_lower=${soc_version,,}
   local output_path=$3
   local task_path=$4
-  local enable_debug=$5
+  local cmake_build_type=$5
   local enable_oom=$6
   local enable_dump_cce=$7
   local enable_mssanitizer=$8
@@ -260,11 +260,7 @@ main() {
     if [ "$key_mode_default" != "" ]; then
       key_mode=${key_mode_default}
     else
-      if [ "$ascendc_op_conf" != "" ]; then
-        key_mode=0
-      else
-        key_mode="None"
-      fi
+      key_mode=0
     fi
   fi
 

@@ -14,18 +14,20 @@
  */
 #pragma once
 
-
 #include "../fused_quant_matmul_common.h"
-#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_tiling.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_cube_tiling.h"
 #include "../../../op_kernel/arch35/fused_quant_mat_mul_tilingkey.h"
 
 namespace optiling {
 
 using FusedQuantMatMulCompileInfo = QuantBatchMatmulV3CompileInfo;
 
-class FusedQuantMatMulASWTiling : public AdaptiveSlidingWindowTiling {
+class FusedQuantMatMulASWTiling : public AdaptiveSlidingWindowCubeTiling {
 public:
-    explicit FusedQuantMatMulASWTiling(gert::TilingContext *context) : AdaptiveSlidingWindowTiling(context) {}
+    explicit FusedQuantMatMulASWTiling(gert::TilingContext* context) : AdaptiveSlidingWindowCubeTiling(context)
+    {
+        inputParams_.Reset();
+    }
     ~FusedQuantMatMulASWTiling() override = default;
 
     uint64_t GetTilingKey() const override;
@@ -38,23 +40,24 @@ protected:
     uint32_t GetScaleIdx() const override { return X2_SCALE_INDEX_FQMM; }
     uint32_t GetYScaleIdx() const { return Y_SCALE_INDEX_FQMM; }
     uint32_t GetX1OffsetIdx() const { return X1_OFFSET_INDEX_FQMM; }
+    uint32_t GetX2OffsetIdx() const { return X2_OFFSET_INDEX_FQMM; }
     uint32_t GetOffsetIdx() const override { return X2_OFFSET_INDEX_FQMM; }
     uint32_t GetYOffsetIdx() const { return Y_OFFSET_INDEX_FQMM; }
     uint32_t GetX2TableIdx() const { return X2_TABLE_INDEX_FQMM; }
     uint32_t GetX3Idx() const { return X3_INDEX_FQMM; }
 
     bool CheckDtype() const override;
-    bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape,
-                    const std::vector<const gert::StorageShape *> &optionalInputShape,
-                    const std::vector<int64_t> &dimValueOfMKN) const;
-    bool AnalyzeX2TableAttr(const gert::StorageShape *x2TableShape) const;
-    bool CheckUnsupportedOptionInputs();
+    bool CheckShape(const std::vector<gert::Shape*>& mandtoryShape,
+                    const std::vector<const gert::StorageShape*>& optionalInputShape,
+                    const std::vector<int64_t>& dimValueOfMKN) const;
+    bool AnalyzeX2TableAttr(const gert::StorageShape* x2TableShape) const;
+    bool CheckCommonUnsupportedOptionInputs();
     ge::graphStatus CheckContext() override;
     bool AnalyzeDtype() override;
     bool AnalyzeInputs() override;
     bool CheckShapeInRangeForMandtoryInputs(size_t x1ShapeLen, size_t x2ShapeLen) const;
     bool AnalyzeAttrs() override;
+    bool IsCapable() override;
     uint64_t fusedOpType_ = 0UL;
 };
 } // namespace optiling
-

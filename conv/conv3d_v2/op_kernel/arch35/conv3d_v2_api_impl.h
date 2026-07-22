@@ -44,10 +44,6 @@ public:
     CONV_REG_IMPL(Config, ConvFunc, SetWeight);
     CONV_REG_IMPL(Config, ConvFunc, SetBias);
     CONV_REG_IMPL(Config, ConvFunc, SetScale);
-    CONV_REG_IMPL(Config, Conv3dFunc, SetOrgFmapShape);
-    CONV_REG_IMPL(Config, Conv3dFunc, SetOrgWeightShape);
-    CONV_REG_IMPL(Config, Conv3dFunc, SetOrgOutputShape);
-    CONV_REG_IMPL(Config, Conv3dFunc, SetSingleFmapShape);
     CONV_REG_IMPL(Config, Conv3dFunc, SetSingleOutputShape);
     CONV_REG_IMPL(Config, Conv3dFunc, SetOptGroupParams);
     CONV_REG_IMPL(Config, Conv3dFunc, SetFmapStartPosition);
@@ -63,22 +59,24 @@ public:
     struct ContextData : public Config::ContextData {
         __aicore__ inline ContextData(){};
 
-        const Ops::NN::Conv3dV2::Conv3DV2TilingData* convTilingData;
+        const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2* convTilingData;
 
         // Using Conditional<flag, type1, type2>::type to select M or HW, if flag=true, type=type1, else type=type2
         using LoadAL1Tools = typename Conditional<
-            ConvParam::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE),
-            Conv3dFunc::LoadAL1ToolsMMode<Intf>, Conv3dFunc::LoadAL1ToolsHWmode<Intf>>::type;
+            ConvParam::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE), Conv3dFunc::LoadAL1ToolsMMode<Intf>,
+            Conv3dFunc::LoadAL1ToolsHWmode<Intf>>::type;
         using LoadAL0Tools = typename Conditional<
-            ConvParam::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE),
-            ConvFunc::LoadAL0ToolsMMode<Intf>, ConvFunc::LoadAL0ToolsHWMode<Intf>>::type;
-        using CopyOutTools = typename Conditional<
-            ConvParam::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE),
-            ConvFunc::CopyOutToolsMMode<Intf, typename Intf::OutputT>,
-            ConvFunc::CopyOutToolsHWMode<Intf, typename Intf::OutputT>>::type;
+            ConvParam::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE), ConvFunc::LoadAL0ToolsMMode<Intf>,
+            ConvFunc::LoadAL0ToolsHWMode<Intf>>::type;
+        using CopyOutTools = typename Conditional<ConvParam::outputOrder ==
+                                                      static_cast<int8_t>(ConvOutputOrder::M_MODE),
+                                                  ConvFunc::CopyOutToolsMMode<Intf, typename Intf::OutputT>,
+                                                  ConvFunc::CopyOutToolsHWMode<Intf, typename Intf::OutputT>>::type;
+        using LoadBL1Tools = typename Conditional<Config::WEIGHT_NZ_FLAG, ConvFunc::LoadBL1FZTools<Intf>,
+                                                  Conv3dFunc::LoadBL1Tools<Intf>>::type;
 
         LoadAL1Tools loadAl1Ins;
-        Conv3dFunc::LoadBL1Tools<Intf> loadBL1Ins;
+        LoadBL1Tools loadBL1Ins;
         ConvFunc::LoadChannelWiseL1Tools<Intf, typename Config::BiasT> loadBiasL1Ins;
         ConvFunc::LoadChannelWiseL1Tools<Intf, typename Config::ScaleT> loadScaleL1Ins;
         LoadAL0Tools loadAL0Ins;
@@ -104,7 +102,12 @@ public:
         uint64_t dOutIter = 0;
         uint64_t maxDOutIter = 0;
         uint64_t ddr2l1LoopD = 0;
-
+        uint16_t ddr2L1LoopKw = 0;
+        uint16_t ddr2L1LoopKh = 0;
+        uint16_t kwBL1Iter = 0;
+        uint16_t khBL1Iter = 0;
+        uint16_t cinBL1Iter = 0;
+        uint16_t cinBL1LoopTimes = 0;
         uint64_t cin1xcin0 = 0;
         uint64_t aL1Dk = 0;
         uint64_t aL1DkTail = 0;
@@ -116,7 +119,6 @@ public:
         uint64_t bL1Cin = 0;
         uint64_t bL1CinTail = 0;
         uint64_t bL1CinLoadNum = 0;
-
         Conv3dFunc::DeQuantL0C2UBTools<Intf> dequantL0C2UBTools;
         Conv3dFunc::DeQuantLoadParamsTools<Intf> dequantLoadParamsTools;
         Conv3dFunc::DeQuantCalcTools<Intf> dequantCalcTools;
@@ -148,6 +150,6 @@ public:
     };
 };
 
-}  // namespace conv3d
+} // namespace conv3d
 
 #endif // CONV3D_V2_API_IMPL_H

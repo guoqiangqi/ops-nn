@@ -33,9 +33,8 @@ struct WeightQuantBatchMatmulV2TilingRegBaseTestParam {
     uint64_t tilingKey;
 };
 
-class TestWeightQuantBatchMatmulV2RegBaseTiling : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingRegBaseTestParam>
-{
-};
+class TestWeightQuantBatchMatmulV2RegBaseTiling
+    : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingRegBaseTestParam> {};
 
 using namespace ge;
 using namespace optiling;
@@ -208,11 +207,11 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingRegBaseTestPara
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(7, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&xShape, &weigthShape, &antiQuantScaleShape,
-                           antiQuantOffsetExistFlag ? &antiQuantOffsetShape : nullptr,
-                           quantScaleExistFlag ? &quantScaleShape : nullptr,
-                           quantOffsetExistFlag ? &quantOffsetShape : nullptr, biasFlag ? &biasShape : nullptr})
+                      .InputShapes({&xShape, &weigthShape, &antiQuantScaleShape,
+                                    antiQuantOffsetExistFlag ? &antiQuantOffsetShape : nullptr,
+                                    quantScaleExistFlag ? &quantScaleShape : nullptr,
+                                    quantOffsetExistFlag ? &quantOffsetShape : nullptr,
+                                    biasFlag ? &biasShape : nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -224,10 +223,9 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingRegBaseTestPara
                       .NodeInputTd(5, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(6, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
-                           {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
-                           {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
+                      .NodeAttrs({{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+                                  {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
                       .SetOpType(opType)
@@ -286,6 +284,7 @@ static WeightQuantBatchMatmulV2TilingRegBaseTestParam casesParams[] = {
     {"davidCase_624_192_1344_1_0_0_0_0_0_64_FLOAT16_INT8_UINT64_FLOAT16_32_64_0_0", 32, 4345319426UL},
     {"davidCase_1_176_1040_0_0_0_0_0_0_32_FLOAT16_FLOAT4E2M1_UINT64_FLOAT16_32_64_1_0", 22, 34410090498UL},
     {"davidCase-error-core-ratio_1_8192_2560_0_0_0_0_0_0_32_FLOAT16_FLOAT4E2M1_UINT64_FLOAT16_32_32_1_1", 0, 0UL},
+    {"errCase-antiQuantScaleDtype_8_8192_512_1_0_0_0_0_0_128_UINT64_INT4_UINT64_FLOAT16_32_64_0_1", 0, 0UL},
 };
 
 INSTANTIATE_TEST_CASE_P(MM, TestWeightQuantBatchMatmulV2RegBaseTiling, testing::ValuesIn(casesParams));
@@ -421,11 +420,11 @@ TEST_F(TestWeightQuantBatchMatmulV2RegBaseTiling, test_init_compile_info)
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(7, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&xShape, &weigthShape, &antiQuantScaleShape,
-                           antiQuantOffsetExistFlag ? &antiQuantOffsetShape : nullptr,
-                           quantScaleExistFlag ? &quantScaleShape : nullptr,
-                           quantOffsetExistFlag ? &quantOffsetShape : nullptr, biasFlag ? &biasShape : nullptr})
+                      .InputShapes({&xShape, &weigthShape, &antiQuantScaleShape,
+                                    antiQuantOffsetExistFlag ? &antiQuantOffsetShape : nullptr,
+                                    quantScaleExistFlag ? &quantScaleShape : nullptr,
+                                    quantOffsetExistFlag ? &quantOffsetShape : nullptr,
+                                    biasFlag ? &biasShape : nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -437,10 +436,9 @@ TEST_F(TestWeightQuantBatchMatmulV2RegBaseTiling, test_init_compile_info)
                       .NodeInputTd(5, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(6, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
-                           {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
-                           {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
+                      .NodeAttrs({{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+                                  {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
                       .SetOpType(opType)

@@ -33,12 +33,10 @@ constexpr float FLOAT_NUM_POS = 0.5;
 constexpr float FLOAT_NUM_ONE = 1.0;
 
 template <typename T>
-class InnerComputer
-{
+class InnerComputer {
 public:
-    __aicore__ inline void Compute(
-        LocalTensor<T>& x1Local, LocalTensor<T>& x2Local, LocalTensor<float>& float32Tensor, float weightVal,
-        uint32_t maxCastDataCount, int64_t dataCount)
+    __aicore__ inline void Compute(LocalTensor<T>& x1Local, LocalTensor<T>& x2Local, LocalTensor<float>& float32Tensor,
+                                   float weightVal, uint32_t maxCastDataCount, int64_t dataCount)
     {
         uint32_t castTimes = 0;
         uint32_t castTimesRemainder = 0;
@@ -60,9 +58,9 @@ public:
     }
 
 private:
-    __aicore__ inline void ComputePerCast(
-        LocalTensor<T>& x1Local, LocalTensor<T>& x2Local, LocalTensor<float>& float32Tensor, uint32_t maxCastDataCount,
-        float localWeight, uint16_t index, int64_t dataCount)
+    __aicore__ inline void ComputePerCast(LocalTensor<T>& x1Local, LocalTensor<T>& x2Local,
+                                          LocalTensor<float>& float32Tensor, uint32_t maxCastDataCount,
+                                          float localWeight, uint16_t index, int64_t dataCount)
     {
         PipeBarrier<PIPE_V>();
         Cast(float32Tensor, x1Local[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
@@ -87,12 +85,11 @@ private:
     }
 };
 template <>
-class InnerComputer<float>
-{
+class InnerComputer<float> {
 public:
-    __aicore__ inline void Compute(
-        LocalTensor<float>& x1Local, LocalTensor<float>& x2Local, LocalTensor<float>& float32Tensor, float weightVal,
-        uint32_t maxCastDataCount, int64_t dataCount)
+    __aicore__ inline void Compute(LocalTensor<float>& x1Local, LocalTensor<float>& x2Local,
+                                   LocalTensor<float>& float32Tensor, float weightVal, uint32_t maxCastDataCount,
+                                   int64_t dataCount)
     {
         PipeBarrier<PIPE_V>();
 
@@ -113,13 +110,11 @@ public:
 };
 
 template <typename T>
-class ForeachLerpScalarND
-{
+class ForeachLerpScalarND {
 public:
     __aicore__ inline ForeachLerpScalarND(){};
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR weight, GM_ADDR y, GM_ADDR workspace,
-        const ForeachCommonTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR weight, GM_ADDR y, GM_ADDR workspace,
+                                const ForeachCommonTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -131,8 +126,8 @@ private:
     __aicore__ inline void ParseTilingData(const ForeachCommonTilingData* tilingData);
     __aicore__ inline void SingleTensorProcess(int64_t dataCount, LocalTensor<float>& float32Tensor);
     __aicore__ inline void CopyIn(uint16_t index, int64_t dataCount, bool isRemainder);
-    __aicore__ inline void ComputeAndCopyOut(
-        uint16_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder);
+    __aicore__ inline void ComputeAndCopyOut(uint16_t index, int64_t dataCount, LocalTensor<float>& float32Tensor,
+                                             bool isRemainder);
     __aicore__ inline __gm__ T* GetTensorAddr(uint16_t index, GM_ADDR gmAddr);
 
 private:
@@ -155,11 +150,11 @@ private:
     uint32_t maxDataCount = {0};
     // tiling params
     uint64_t inputsTensorUbSize = 0;
+    int64_t tensorEndOffset = {0};
     const int64_t* tensorDataCountList = nullptr;
     uint16_t tensorStart = {0};
     uint16_t tensorEnd = {0};
     int64_t tensorStartOffset = {0};
-    int64_t tensorEndOffset = {0};
 
     TQue<QuePosition::VECIN, 1> float32Queue;
 
@@ -167,8 +162,8 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void ForeachLerpScalarND<T>::Init(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR weight, GM_ADDR y, GM_ADDR workspace, const ForeachCommonTilingData* tilingData)
+__aicore__ inline void ForeachLerpScalarND<T>::Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR weight, GM_ADDR y,
+                                                    GM_ADDR workspace, const ForeachCommonTilingData* tilingData)
 {
     blockIdx = GetBlockIdx();
     x1TensorPtr = x1;
@@ -232,19 +227,19 @@ __aicore__ inline void ForeachLerpScalarND<T>::Process()
     }
 
     for (uint16_t i = tensorStart; i <= tensorEnd; i++) {
-        int64_t cursorStart = 0;
+        int64_t cursorStart_0 = 0;
         int64_t cursorEnd = tensorDataCountList[i] - 1;
         int64_t dataCount = 0;
         if (i == tensorStart) {
-            cursorStart = tensorStartOffset;
+            cursorStart_0 = tensorStartOffset;
         }
         if (i == tensorEnd) {
             cursorEnd = tensorEndOffset;
         }
-        dataCount = cursorEnd - cursorStart + 1;
-        x1TensorGM.SetGlobalBuffer(GetTensorAddr(i, x1TensorPtr) + cursorStart);
-        x2TensorGM.SetGlobalBuffer(GetTensorAddr(i, x2TensorPtr) + cursorStart);
-        yTensorGM.SetGlobalBuffer(GetTensorAddr(i, yTensorPtr) + cursorStart);
+        dataCount = cursorEnd - cursorStart_0 + 1;
+        x1TensorGM.SetGlobalBuffer(GetTensorAddr(i, x1TensorPtr) + cursorStart_0);
+        x2TensorGM.SetGlobalBuffer(GetTensorAddr(i, x2TensorPtr) + cursorStart_0);
+        yTensorGM.SetGlobalBuffer(GetTensorAddr(i, yTensorPtr) + cursorStart_0);
         SingleTensorProcess(dataCount, float32Tensor);
     }
 #if __CCE_AICORE__ >= 220
@@ -304,8 +299,8 @@ __aicore__ inline void ForeachLerpScalarND<T>::CopyIn(uint16_t index, int64_t da
 }
 
 template <typename T>
-__aicore__ inline void ForeachLerpScalarND<T>::ComputeAndCopyOut(
-    uint16_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder)
+__aicore__ inline void ForeachLerpScalarND<T>::ComputeAndCopyOut(uint16_t index, int64_t dataCount,
+                                                                 LocalTensor<float>& float32Tensor, bool isRemainder)
 {
     LocalTensor<T> x1Local = x1Queue.DeQue<T>();
     LocalTensor<T> x2Local = x2Queue.DeQue<T>();

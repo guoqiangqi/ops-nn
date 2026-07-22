@@ -21,6 +21,7 @@
 #include <graph/utils/type_utils.h>
 #include "tiling/platform/platform_ascendc.h"
 #include "log/log.h"
+#include <algorithm>
 
 #ifdef ASCENDC_OP_TEST
 #define ASCENDC_EXTERN_C extern "C"
@@ -41,11 +42,9 @@ struct AiCoreParams {
     uint64_t l0cSize = 0UL;
 };
 
-class TilingBaseClass
-{
+class TilingBaseClass {
 public:
-    explicit TilingBaseClass(gert::TilingContext* context) : context_(context)
-    {}
+    explicit TilingBaseClass(gert::TilingContext* context) : context_(context) {}
 
     virtual ~TilingBaseClass() = default;
 
@@ -88,10 +87,7 @@ public:
     }
 
     // 更新 context
-    virtual void Reset(gert::TilingContext* context)
-    {
-        context_ = context;
-    }
+    virtual void Reset(gert::TilingContext* context) { context_ = context; }
 
 protected:
     virtual bool IsCapable() = 0;
@@ -110,12 +106,10 @@ protected:
     // 7、保存Tiling数据
     virtual ge::graphStatus PostTiling() = 0;
     // 8、Dump Tiling数据
-    virtual void DumpTilingInfo()
+    virtual void DumpTilingInfo() { OP_LOGD(context_, "%ld", DefaultTilingInfoDump()); }
+
+    int64_t DefaultTilingInfoDump()
     {
-        int32_t enable = CheckLogLevel(static_cast<int32_t>(OP), DLOG_DEBUG);
-        if (enable != 1) {
-            return;
-        }
         auto buf = (uint32_t*)context_->GetRawTilingData()->GetData();
         auto bufLen = context_->GetRawTilingData()->GetDataSize();
         std::ostringstream oss;
@@ -129,6 +123,7 @@ protected:
             }
         }
         OP_LOGD(context_, "%s", oss.str().c_str());
+        return 0;
     }
 
     static uint32_t CalcTschBlockDim(uint32_t sliceNum, uint32_t aicCoreNum, uint32_t aivCoreNum)
@@ -156,8 +151,8 @@ protected:
         return oss.str();
     }
 
-    [[nodiscard]] std::string GetTensorDebugStr(
-        const gert::StorageShape* shape, const gert::CompileTimeTensorDesc* tensor)
+    [[nodiscard]] std::string GetTensorDebugStr(const gert::StorageShape* shape,
+                                                const gert::CompileTimeTensorDesc* tensor)
     {
         if (shape == nullptr || tensor == nullptr) {
             return "nil ";
@@ -213,4 +208,4 @@ protected:
 
 } // namespace optiling
 
-#endif  // TILING_BASE_H__
+#endif // TILING_BASE_H__

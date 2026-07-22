@@ -23,11 +23,11 @@ dYTemp_i = \hat{x_i} \cdot gamma + beta
 $$
 
 $$
-dSwishTemp_i = dYTemp_i  - \frac{dYTemp_i}{ \exp {dYTemp_i * (-swishScale)} + 1} + 1
+dSwishTemp_i = swishScale \cdot dYTemp_i - \frac{swishScale \cdot dYTemp_i}{\exp(-swishScale \cdot dYTemp_i) + 1} + 1
 $$
 
 $$
-dYNew_i = \frac{dSwishTemp_i}{ \exp (- dYTemp_i * swishScale) + 1} * dy
+dYNew_i = \frac{dSwishTemp_i}{\exp(-swishScale \cdot dYTemp_i) + 1} \cdot dy
 $$
 
 $$
@@ -48,29 +48,29 @@ $$
 
 ```c++
 aclnnStatus aclnnGroupNormSwishGradGetWorkspaceSize(
-    const aclTensor *dy, 
-    const aclTensor *mean, 
-    const aclTensor *rstd, 
-    const aclTensor *x, 
-    const aclTensor *gamma, 
-    const aclTensor *beta, 
-    int64_t          numGroups, 
-    char            *dataFormatOptional, 
-    double           swishScale, 
-    bool             dgammaIsRequire, 
-    bool             dbetaIsRequire, 
-    const aclTensor *dxOut, 
-    const aclTensor *dgammaOut, 
-    const aclTensor *dbetaOut, 
-    uint64_t        *workspaceSize, 
+    const aclTensor *dy,
+    const aclTensor *mean,
+    const aclTensor *rstd,
+    const aclTensor *x,
+    const aclTensor *gamma,
+    const aclTensor *beta,
+    int64_t          numGroups,
+    char            *dataFormatOptional,
+    double           swishScale,
+    bool             dgammaIsRequire,
+    bool             dbetaIsRequire,
+    const aclTensor *dxOut,
+    const aclTensor *dgammaOut,
+    const aclTensor *dbetaOut,
+    uint64_t        *workspaceSize,
     aclOpExecutor  **executor)
 ```
 
 ```c++
 aclnnStatus aclnnGroupNormSwishGrad(
-    void *         workspace, 
-    uint64_t       workspaceSize, 
-    aclOpExecutor *executor, 
+    void *         workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
     aclrtStream    stream)
 ```
 
@@ -163,7 +163,7 @@ aclnnStatus aclnnGroupNormSwishGrad(
       <tr>
           <td>numGroups (int64_t)</td>
           <td>输入</td>
-          <td>输入gradOut的C维度分为group组。</td>
+          <td>输入x的C维度分为group组。</td>
           <td>group需大于0，C必须可以被group整除并且比值不能超过4000。</td>
           <td>-</td>
           <td>-</td>
@@ -233,11 +233,11 @@ aclnnStatus aclnnGroupNormSwishGrad(
       <tr>
           <td>dbetaOut (aclTensor*)</td>
           <td>输出</td>
-          <td>beta 的输出梯度，公式中的<code>dBeta</code>。</td>
+          <td>beta的输出梯度，公式中的<code>dBeta</code>。</td>
           <td>数据类型和shape与gamma相同。</td>
           <td>FLOAT16、FLOAT、BFLOAT16</td>
           <td>ND</td>
-          <td>2</td>  
+          <td>2</td>
           <td>x</td>
       </tr>
       <tr>
@@ -263,7 +263,7 @@ aclnnStatus aclnnGroupNormSwishGrad(
       </tbody></table>
 
 - **返回值**
-  
+
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
@@ -334,13 +334,14 @@ aclnnStatus aclnnGroupNormSwishGrad(
   </tbody></table>
 
 - **返回值**
-  
+
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
 - 确定性计算
-  - aclnnGroupNormSwishGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - A2/A3平台：aclnnGroupNormSwishGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - Ascend 950平台：aclnnGroupNormSwishGrad默认确定性实现。
 
 - 输入shape限制：
     1. numGroups大于0。

@@ -20,7 +20,7 @@
   - 示例：
     - 示例1：
 
-      ```
+      ```text
       当keepDim为True时，则将对应维度的size置为1，若为False，则删除对应维度。
       假设self的shape为[2, 3, 4]，dim = 1，keepDim为true，则输出shape为[2, 1, 4]。
       假设self的shape为[2, 3, 4]，dim = 1，keepDim为false，则输出shape为[2, 4]。
@@ -28,7 +28,7 @@
 
     - 示例2：
 
-      ```
+      ```text
       关于输出shape的示例
       若输入
       self = tensor([[1, float('nan'), 3, 2],[-1, float('nan'), 3, 2]]) shape为[2, 4]
@@ -41,7 +41,7 @@
 
     - 示例3：
 
-      ```
+      ```text
       若输入
       self = tensor([[1, float('nan'), 3, 2],[-1, float('nan'), 3, 2]]) shape为[2, 4]
       dim = 0
@@ -53,7 +53,7 @@
 
     - 示例4：
     
-      ```
+      ```text
       若输入
       self = tensor([[1, float('nan'), 3, 2],[-1, float('nan'), 3, 2]]) shape为[2, 4]
       dim = 1
@@ -288,9 +288,13 @@
 
 ## 约束说明
 
-  - self的数据类型不为FLOAT、FLOAT16、BFLOAT16时，tensor size过大可能会导致算子执行超时（aicpu error类型报错，报错 reason=[aicpu timeout]）具体类型最大size(与机器具体剩余内存强相关) 限制如下：
-    - INT64 类型：150000000
-    - UINT8、INT8、INT16、INT32 类型：725000000
+- 确定性计算：
+  - aclnnNanMedianDim默认确定性实现。
+
+  - self的数据类型不为FLOAT、FLOAT16、BFLOAT16时，tensor size过大可能会导致算子执行超时（aicpu error类型报错，报错reason=[aicpu timeout]）具体类型最大size(与机器具体剩余内存强相关)限制如下：
+    - INT64类型：150000000
+    - UINT8、INT8、INT16、INT32类型：725000000
+  - 当self为BFLOAT16数据类型时，不支持dim所在轴为1且不支持标量。
 
 ## 调用示例
 
@@ -359,7 +363,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化, 参考acl API手册
+  // 1.（固定写法）device/stream初始化,参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -406,7 +410,7 @@ int main() {
   // 调用aclnnNanMedianDim第二段接口
   ret = aclnnNanMedianDim(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNanMedianDim failed. ERROR: %d\n", ret); return ret);
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改

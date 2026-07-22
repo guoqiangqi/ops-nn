@@ -21,11 +21,14 @@
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_base.h"
 #include "op_api/runtime2_util.h"
+#include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 struct GroupNormV2CompileInfo {
-  int32_t coreNum;
-  uint64_t ubSize;
+    int32_t coreNum = 0;
+    int64_t ubSize = 0;
+    int64_t blockSize = 0;
+    int64_t vectorLength = 0;
 };
 
 BEGIN_TILING_DATA_DEF(GroupNormV2TilingData)
@@ -54,16 +57,16 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(GroupNormV2, GroupNormV2TilingData);
 
 enum class GroupNormV2TilingKey : int64_t {
-  TILINGKEY_WELFORD_PERF = 1100,  // 950 use welford for mean/rstd, R is partial Load
-  TILINGKEY_WELFORD_PERF_MIX_TYPE = 1101,
-  TILINGKEY_TWOPASS_PERF = 1110,  // 950 use twopass for mean/rstd, R is full Load
-  TILINGKEY_TWOPASS_PERF_MIX_TYPE = 1111,
-  TILINGKEY_WELFORD_GENERALIZED = 1120,  // 950 basic template and use welford for mean/rstd, R is partial Load
-  TILINGKEY_WELFORD_GENERALIZED_MIX_TYPE = 1121,
-  TILINGKEY_TWOPASS_GENERALIZED = 1130,  // 950 basic template and use twopass for mean/rstd, R is full Load
-  TILINGKEY_TWOPASS_GENERALIZED_MIX_TYPE = 1131
+    TILINGKEY_WELFORD_PERF = 1100, // 950 use welford for mean/rstd, R is partial Load
+    TILINGKEY_WELFORD_PERF_MIX_TYPE = 1101,
+    TILINGKEY_TWOPASS_PERF = 1110, // 950 use twopass for mean/rstd, R is full Load
+    TILINGKEY_TWOPASS_PERF_MIX_TYPE = 1111,
+    TILINGKEY_WELFORD_GENERALIZED = 1120, // 950 basic template and use welford for mean/rstd, R is partial Load
+    TILINGKEY_WELFORD_GENERALIZED_MIX_TYPE = 1121,
+    TILINGKEY_TWOPASS_GENERALIZED = 1130, // 950 basic template and use twopass for mean/rstd, R is full Load
+    TILINGKEY_TWOPASS_GENERALIZED_MIX_TYPE = 1131
 };
 
 ge::graphStatus SetTilingData(gert::TilingContext* context);
-}  // namespace optiling
+} // namespace optiling
 #endif

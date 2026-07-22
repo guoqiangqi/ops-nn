@@ -23,10 +23,11 @@ namespace ScatterNdUpdate {
 using namespace AscendC;
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T = INDICES_T>
-class ScatterNdUpdateDeterministicSimd: public ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>
-{
+class ScatterNdUpdateDeterministicSimd
+    : public ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T> {
 public:
-    __aicore__ inline ScatterNdUpdateDeterministicSimd(const ScatterNdUpdateRegBaseTilingData& tilingData, TPipe& pipe) : ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>(tilingData, pipe){};
+    __aicore__ inline ScatterNdUpdateDeterministicSimd(const ScatterNdUpdateRegBaseTilingData& tilingData, TPipe& pipe)
+        : ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>(tilingData, pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace);
     __aicore__ inline void Process();
 
@@ -40,11 +41,13 @@ private:
     TYPE_T idxLoopSize = 0;
     TYPE_T updateLoopSize = 0;
     int32_t updateCount = 0;
+    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, 2> inQueue_;
 };
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
-__aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y ,GM_ADDR workspace)
-{    
+__aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::Init(
+    GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace)
+{
     this->InitBase(x, indices, updates, y, workspace);
 }
 
@@ -62,10 +65,12 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
     if (this->blockIdx >= this->tiling_.usedCoreNumBefore) {
         return;
     }
-    this->InitUpdateBuffer();
+    this->pipe_.Reset();
+    this->pipe_.InitBuffer(inQueue_, 2,
+                           Ops::Base::CeilAlign(this->tiling_.afterAxisFactor * sizeof(PARAMS_T), UB_AGLIN_VALUE));
 
     if (this->blockIdx == this->tiling_.usedCoreNumBefore - 1) {
-        this->currBlockHandleIdx = this->tiling_.tailCoreIndexCount; 
+        this->currBlockHandleIdx = this->tiling_.tailCoreIndexCount;
     } else {
         this->currBlockHandleIdx = this->tiling_.eachCoreIndexCount;
     }
@@ -76,9 +81,9 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
         // simd每次只处理一行
         this->indiceOffSet = this->indiceBlockOffSet + i;
 
-        int64_t globalValRowIdx = this->varIdxGm(this->indiceOffSet); 
+        int64_t globalValRowIdx = this->varIdxGm(this->indiceOffSet);
         // 越界校验
-        if (globalValRowIdx < 0 || globalValRowIdx > this->tiling_.outputStorageShapeSize) {
+        if (globalValRowIdx < 0 || globalValRowIdx >= this->tiling_.outputStorageShapeSize) {
             continue;
         }
 
@@ -88,28 +93,26 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
         }
 
         for (TYPE_T j = 0; j < this->updateLoopSize; j++) {
-            LocalTensor<PARAMS_T> updateLocal = this->inQueX.template AllocTensor<PARAMS_T>();
+            LocalTensor<PARAMS_T> updateLocal = inQueue_.template AllocTensor<PARAMS_T>();
             this->updateOffSet = this->indiceOffSet * this->tiling_.sliceSize + j * this->tiling_.afterAxisFactor;
             uint64_t varGmOffSet = globalValRowIdx + j * this->tiling_.afterAxisFactor;
-            if (j == this->updateLoopSize-1) {
-                this->updateCount =  this->tiling_.updateTailNum;
+            if (j == this->updateLoopSize - 1) {
+                this->updateCount = this->tiling_.updateTailNum;
             } else {
                 this->updateCount = this->tiling_.afterAxisFactor;
             }
             CopyInUpdate(updateLocal);
-            event_t eventIdMte2ToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
-            SetFlag<HardEvent::MTE2_MTE3>(eventIdMte2ToMte3);
-            WaitFlag<HardEvent::MTE2_MTE3>(eventIdMte2ToMte3);
+            inQueue_.EnQue(updateLocal);
+            updateLocal = inQueue_.DeQue<PARAMS_T>();
             CopyOutUpdate(updateLocal, varGmOffSet);
-            event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
-            SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
-            WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
+            inQueue_.template FreeTensor(updateLocal);
         }
     }
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
-__aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::CopyInUpdate(LocalTensor<PARAMS_T>& updateLocal)
+__aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::CopyInUpdate(
+    LocalTensor<PARAMS_T>& updateLocal)
 {
     DataCopyExtParams xCopyParams{1, static_cast<uint32_t>(this->updateCount * sizeof(PARAMS_T)), 0, 0, 0};
     DataCopyPadExtParams<PARAMS_T> xPadParams{false, 0, 0, 0};
@@ -117,11 +120,11 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
-__aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::CopyOutUpdate(LocalTensor<PARAMS_T>& updateLocal, uint64_t varGmOffSet)
+__aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::CopyOutUpdate(
+    LocalTensor<PARAMS_T>& updateLocal, uint64_t varGmOffSet)
 {
     DataCopyExtParams xCopyParams{1, static_cast<uint32_t>(this->updateCount * sizeof(PARAMS_T)), 0, 0, 0};
     DataCopyPad(this->outputGm[varGmOffSet], updateLocal[0], xCopyParams);
-    this->inQueX.template FreeTensor(updateLocal); 
 }
 } // namespace ScatterNdUpdate
 

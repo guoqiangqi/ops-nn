@@ -18,13 +18,13 @@
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "op_host/tiling_base.h"
 
+namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 using namespace Ops::Base;
-namespace optiling {
 
 class GeluGradV2Tiling : public TilingBaseClass {
 public:
-    explicit GeluGradV2Tiling(gert::TilingContext* context) : TilingBaseClass(context) {};
+    explicit GeluGradV2Tiling(gert::TilingContext* context) : TilingBaseClass(context){};
 
 protected:
     ge::graphStatus CheckValid();
@@ -43,5 +43,5 @@ private:
     uint64_t approximate = 0;
     std::string approximateStr = "";
 };
-}  // namespace optiling
-#endif  // OPS_BUILD_IN_OP_TILING_RUNTIME_GELU_GRAD_TILING_H
+} // namespace optiling
+#endif // OPS_BUILD_IN_OP_TILING_RUNTIME_GELU_GRAD_TILING_H

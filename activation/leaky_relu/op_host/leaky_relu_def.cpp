@@ -17,7 +17,7 @@
 namespace ops {
 class LeakyRelu : public OpDef {
 public:
-    explicit LeakyRelu(const char *name) : OpDef(name)
+    explicit LeakyRelu(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -37,8 +37,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "leaky_relu_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().AddConfig("mc62cm12a", aicoreConfig);
     }
 };
 OP_ADD(LeakyRelu);
-}  // namespace ops
+} // namespace ops

@@ -4,9 +4,9 @@
 
 本指南旨在帮助您快速上手CANN和`ops-nn`算子仓的使用。为方便您快速了解算子开发全流程，以**AddExample**算子为实践对象，算子源码位于`ops-nn/examples/add_example`，操作流程如下：
 
-1. **[前提条件](../README.md)**：参考项目README完成环境准备和源码下载，此处不再赘述。快速入门场景**推荐WebIDE或Docker部署**，操作简单。
+1. **[前提条件](../README.md)**：参考项目README完成环境准备和源码下载，此处不再赘述。快速入门场景**推荐CANNLab或Docker部署**，操作简单。
 
-   > **说明**：WebIDE或Docker环境默认提供最新商发版CANN包；如需体验master分支最新能力，可手动搭建环境。
+   > **说明**：CANNLab或Docker环境默认提供最新版本CANN包；如需体验master分支最新能力，可手动搭建环境。
 
 2. **[编译运行](#一编译运行)**：编译自定义算子包并安装，实现快速调用算子。
 
@@ -21,44 +21,53 @@
 本阶段目的是**快速体验项目标准流程**，验证环境能否成功进行算子源码编译、打包、安装和运行。
 
 ### 1. 进入项目源码
-    
-- WebIDE环境：
-   
-   默认提供最新商发版CANN包配套的项目源码，进入源码目录，\$\{gitCode\_id\}替换为开发者个人gitCode账号。
-   
-   ```
+
+- CANNLab云开发环境：
+
+   默认提供最新版本CANN包配套的项目源码，进入源码目录，\$\{gitCode\_id\}替换为开发者个人gitCode账号。
+
+   ```bash
    cd /mnt/workspace/gitCode/${gitCode_id}/ops-nn
    ```
-- 非WebIDE环境：
-  
+
+- 非CANNLab云开发环境：
+
   根据[release仓库](https://gitcode.com/cann/release-management)源码与CANN版本配套关系，执行如下命令下载源码，\$\{tag\_version\}替换为目标分支标签，例如9.0.0。
-    
+
   ```bash
   git clone -b ${tag_version} https://gitcode.com/cann/ops-nn.git && cd ops-nn
   ```
 
 > 说明：如需切换源码分支版本，请参考如下指导。
+>
 > 1. 在源码目录执行`git branch`，查询当前源码版本。
 > 2. 在源码目录执行`git checkout ${tag_version}`，切换到目标分支源码，注意满足源码与CANN版本配套关系。若源码已存在，执行`git pull`拉取最新源码。
 
 ### 2. 编译AddExample算子
 
-编译指定的算子，通用编译命令格式：`bash build.sh --pkg --soc=<芯片版本> --ops=<算子名>`。
+本指南默认采用**单算子编译**：仅构建目标算子，编译时间短，适合快速入门与日常开发。通用命令格式：`bash build.sh --pkg --soc=<芯片版本> --ops=<算子名>`。
+
+> 若需编译整个算子库（省略`--ops`），请参阅 [源码构建指南 · 全量编译（ops-nn包）](zh/install/compile.md#ops-nn包)。
 
 以AddExample算子为例，编译命令如下：
 
 ```bash
 bash build.sh --pkg --soc=${soc_version} --ops=add_example -j16
 ```
-\$\{soc\_version\}设置方法如下：
 
-访问[CANN下载中心](https://www.hiascend.com/cann/download)，根据页面提示复制硬件查询命令，在当前环境中执行，返回芯片ID信息，再回填到官网按Enter键获取产品名，产品名对应的${soc_version}取值如下，请按实际场景传参。
+\$\{soc\_version\}取值请访问[CANN下载中心](https://www.hiascend.com/cann/download)：
+
+<img src="./zh/figures/socInfo.png" alt="芯片版本" width="800px" height="160px">
+
+①根据页面提示复制硬件查询命令，在当前环境中执行，返回芯片ID信息。
+
+②再将ID信息回填到官网，按Enter键获取产品名。
+
+③产品名对应的${soc_version}取值如下，请按实际场景传参。
 
 - Atlas A2 训练系列产品/Atlas A2 推理系列产品：取值为ascend910b
 - Atlas A3 训练系列产品/Atlas A3 推理系列产品：取值为ascend910_93
-- Atlas 350 加速卡：取值为ascend950
-
-<img src="./zh/figures/socInfo.png" alt="芯片版本" width="800px" height="160px">
+- 950系列产品：取值为ascend950
 
 若提示如下信息，说明编译成功。
 
@@ -96,7 +105,7 @@ bash build.sh --run_example add_example eager cust --vendor_name=custom
 
 预期输出：打印算子`AddExample`的加法计算结果，表明算子已成功部署并正确执行。
 
-```
+```bash
 add_example first input[0] is: 1.000000, second input[0] is: 1.000000, result[0] is: 2.000000
 add_example first input[1] is: 1.000000, second input[1] is: 1.000000, result[1] is: 2.000000
 add_example first input[2] is: 1.000000, second input[2] is: 1.000000, result[2] is: 2.000000
@@ -117,14 +126,14 @@ add_example first input[7] is: 1.000000, second input[7] is: 1.000000, result[7]
 找到AddExample算子的核心kernel实现文件`ops-nn/examples/add_example/op_kernel/add_example.h`，尝试将算子中的Add操作改为Mul操作：
 
 ```cpp
-__aicore__ inline void AddExample<T>::Compute(int32_t progress)
+__aicore__ inline void AddExample<T>::Compute(int64_t currentNum)
 {
     AscendC::LocalTensor<T> xLocal = inputQueueX.DeQue<T>();
     AscendC::LocalTensor<T> yLocal = inputQueueY.DeQue<T>();
     AscendC::LocalTensor<T> zLocal = outputQueueZ.AllocTensor<T>();
     // === 在此处将Add替换为Mul ===
-    // AscendC::Add(zLocal, xLocal, yLocal, tileLength_);
-    AscendC::Mul(zLocal, xLocal, yLocal, tileLength_);
+    // AscendC::Add(zLocal, xLocal, yLocal, currentNum);
+    AscendC::Mul(zLocal, xLocal, yLocal, currentNum);
     outputQueueZ.EnQue<T>(zLocal);
     inputQueueX.FreeTensor(xLocal);
     inputQueueY.FreeTensor(yLocal);
@@ -157,7 +166,7 @@ __aicore__ inline void AddExample<T>::Compute(int32_t progress)
 
 4. **成功标志**：输出结果变成乘法结果。
 
-    ```
+    ```bash
     add_example first input[0] is: 1.000000, second input[0] is: 1.000000, result[0] is: 1.000000
     add_example first input[1] is: 1.000000, second input[1] is: 1.000000, result[1] is: 1.000000
     add_example first input[2] is: 1.000000, second input[2] is: 1.000000, result[2] is: 1.000000
@@ -222,7 +231,7 @@ __aicore__ inline void AddExample<T>::Compute(int32_t progress)
     msprof --application="./test_aclnn_add_example"
     ```
 
-采集结果在项目`ops-nn/build/`目录，msprof命令执行完后会自动解析并导出性能数据结果文件，详细内容请参见[msprof](https://www.hiascend.com/document/detail/zh/mindstudio/82RC1/T&ITools/Profiling/atlasprofiling_16_0110.html#ZH-CN_TOPIC_0000002504160251)。
+采集结果在项目`ops-nn/build/`目录，msprof命令执行完后会自动解析并导出性能数据结果文件，详细内容请参见[msProf性能数据文件参考](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md)。
 
 ## 四、算子验证
 
@@ -235,11 +244,11 @@ __aicore__ inline void AddExample<T>::Compute(int32_t progress)
 **修改输入/输出数据**：修改输入、输出的shape信息，以及初始化数据，构造相应的输入、输出tensor。
 
 ```c++
-int main() {
+int aclnnAddExampleTest(int32_t deviceId, aclrtStream& stream) {
     // ... 初始化代码 ...
 
     // === ① 修改selfX的输入 ===
-    // 修改前：shape = {32, 4, 4, 4}, 数值全为1
+    // 修改前：shape = {32, 4, 4, 4},数值全为1
     // 修改后：将输入shape改为 {8, 8, 8, 8}，并填充不同的测试数据
     std::vector<int64_t> selfXShape = {8, 8, 8, 8};
     std::vector<float> selfXHostData(4096); // 4096 = 8 * 8 * 8 *8

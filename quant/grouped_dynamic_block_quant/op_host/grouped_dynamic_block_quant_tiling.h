@@ -29,6 +29,7 @@ TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);           // 实际使用的核数
 TILING_DATA_FIELD_DEF(int64_t, headCoreNum);           // 头核数
 TILING_DATA_FIELD_DEF(int64_t, tailCoreNum);           // 尾核数
 TILING_DATA_FIELD_DEF(float, minScale);                // 最小缩放比例
+TILING_DATA_FIELD_DEF(float, dstTypeMax);              // 目标数据类型的最大值
 TILING_DATA_FIELD_DEF(int64_t, roundMode);             // 数据类型转换的模式
 TILING_DATA_FIELD_DEF(int64_t, dstType);               // 输出数据类型
 TILING_DATA_FIELD_DEF(int64_t, rowBlockSize);          // 行方向的块大小
@@ -63,6 +64,7 @@ struct GroupedDynamicBlockQuantTilingParam {
     int64_t headCoreNum = 0;
     int64_t tailCoreNum = 0;
     float minScale = 0.0;
+    float dstTypeMax = 0.0;
     int64_t roundMode = 0;
     int64_t dstType = 0;
     int64_t rowBlockSize = 0;
@@ -81,8 +83,7 @@ struct GroupedDynamicBlockQuantTilingParam {
     int64_t maxUbRow = 0;
 };
 
-enum class RoundModeList : int64_t
-{
+enum class RoundModeList : int64_t {
     MODE_UNDEFINED = -1,
     MODE_NONE = 0,
     MODE_RINT = 1,

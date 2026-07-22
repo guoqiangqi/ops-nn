@@ -16,9 +16,9 @@
 #define NORM_BATCH_NORM_BLOCK_SPLIT_R_H
 
 #include "batch_norm_base.h"
+#include "../../norm_common/reduce_common_regbase.h"
 
-namespace BatchNormOps
-{
+namespace BatchNormOps {
 using namespace AscendC;
 using AscendC::MicroAPI::CreateMask;
 using AscendC::MicroAPI::LoadDist;
@@ -31,25 +31,18 @@ using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
 
 template <typename T1, typename T2>
-class BatchNormBlockSplitR
-{
+class BatchNormBlockSplitR {
 public:
-    __aicore__ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
-    {
-        return (x + y - 1) / y;
-    }
+    __aicore__ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y) { return (x + y - 1) / y; }
 
-    __aicore__ inline uint32_t CEIL_ALIGN(uint32_t x, uint32_t y)
-    {
-        return (x + y - 1) / y * y;
-    }
+    __aicore__ inline uint32_t CEIL_ALIGN(uint32_t x, uint32_t y) { return (x + y - 1) / y * y; }
 
     __aicore__ inline BatchNormBlockSplitR(const BatchNormBlockSplitRTilingData* tilingDataIn, TPipe* pipeIn)
     {
         this->pipe = pipeIn;
         tilingData = tilingDataIn;
-        this->unbiasedEstimationCoeff =
-            static_cast<float>(tilingData->patternR) / static_cast<float>(tilingData->patternR - 1);
+        this->unbiasedEstimationCoeff = static_cast<float>(tilingData->patternR) /
+                                        static_cast<float>(tilingData->patternR - 1);
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR mean, GM_ADDR var, GM_ADDR y,
@@ -68,8 +61,8 @@ public:
                             tilingData->tailCoreBlockFactor * (blockIdx - tilingData->formerCoreNums)) *
                            tilingData->rUbFactor;
         }
-        uint32_t nowCoreRConut = (blockIdx == (usedCoreNum - 1)) ? tilingData->rUbFactor * rLoop + tilingData->tailR
-                                                                 : tilingData->rUbFactor * rLoop;
+        uint32_t nowCoreRConut = (blockIdx == (usedCoreNum - 1)) ? tilingData->rUbFactor * rLoop + tilingData->tailR :
+                                                                   tilingData->rUbFactor * rLoop;
         uint32_t nowCoreRConutPowOfTow = FindCofFactor(nowCoreRConut);
         uint32_t rPowOfTow = FindCofFactor(tilingData->patternR);
         this->nFactor = static_cast<float>(1) / static_cast<float>(nowCoreRConutPowOfTow);
@@ -221,7 +214,8 @@ public:
             gammaTensor = gammaQueue.DeQue<T2>();
             betaTensor = betaQueue.DeQue<T2>();
             // 需要等runningMeanVar计算完成后，才能计算成Rstd
-            CalculateBatchRstd(batchRstdTensor);
+            NormCommon::ComputeRstdNewtonRaphson<false>(
+                batchRstdTensor, batchRstdTensor, static_cast<uint32_t>(currentA), tilingData->epsilon, 1.0f, VL_F32);
             int64_t yGmOffset = 0;
             currentR = tilingData->rUbFactor;
             for (int64_t rUbLoopIdx = 0; rUbLoopIdx < this->rLoop; rUbLoopIdx++) {
@@ -274,11 +268,11 @@ private:
         uint32_t tailNum = (blockIdx == (usedCoreNum - 1)) ? tilingData->tailR : 0;
         uint16_t baseLoopCount = CEIL_DIV(baseNum, VL_F32);
         uint16_t tailLoopCount = CEIL_DIV(tailNum, VL_F32);
-        float lastCoreAddCount =
-            static_cast<float>(tilingData->tailR + tilingData->tailCoreBlockFactor * tilingData->rUbFactor);
+        float lastCoreAddCount = static_cast<float>(tilingData->tailR +
+                                                    tilingData->tailCoreBlockFactor * tilingData->rUbFactor);
         if (tilingData->tailCoreNums == 0) {
-            lastCoreAddCount =
-                static_cast<float>(tilingData->tailR + tilingData->formerCoreBlockFactor * tilingData->rUbFactor);
+            lastCoreAddCount = static_cast<float>(tilingData->tailR +
+                                                  tilingData->formerCoreBlockFactor * tilingData->rUbFactor);
         }
         float tailCoreAddCount = static_cast<float>(tilingData->tailCoreBlockFactor * tilingData->rUbFactor);
         float formerCoreAddCount = static_cast<float>(tilingData->formerCoreBlockFactor * tilingData->rUbFactor);
@@ -479,9 +473,6 @@ private:
         uint32_t threeRLoopSize = ROW_THREE_OFFSET * rLoopStride;
         __VEC_SCOPE__
         {
-            RegTensor<float> tmpMean;
-            RegTensor<float> saveMean;
-
             RegTensor<float> x1;
             RegTensor<float> x2;
             RegTensor<float> x3;
@@ -495,11 +486,6 @@ private:
             RegTensor<float> nextRowCount;
             RegTensor<float> remCount;
             RegTensor<float> nextRemCount;
-
-            RegTensor<float> rowM2;
-            RegTensor<float> nextRowM2;
-            RegTensor<float> remM2;
-            RegTensor<float> nextRemM2;
 
             MaskReg pregLoop;
             uint32_t sreg0 = currentA;
@@ -579,9 +565,7 @@ private:
         uint32_t threeRLoopSize = ROW_THREE_OFFSET * rLoopStride;
         __VEC_SCOPE__
         {
-            RegTensor<float> tmpMean;
             RegTensor<float> saveMean;
-            RegTensor<float> saveVar;
 
             RegTensor<float> x1;
             RegTensor<float> x2;
@@ -829,8 +813,6 @@ private:
         float scaleCorrection = this->lastNCorrectionFactor;
         __VEC_SCOPE__
         {
-            RegTensor<float> tmpMean;
-            RegTensor<float> saveMean;
             RegTensor<float> quot;
             RegTensor<float> rem;
             RegTensor<float> quotCount;
@@ -1030,63 +1012,6 @@ private:
         }
     }
 
-    __aicore__ inline void CalculateBatchRstd(LocalTensor<float>& batchRstdTensor)
-    {
-        __local_mem__ float* batchRstdTensorTensorAddr = (__local_mem__ float*)batchRstdTensor.GetPhyAddr();
-        uint16_t aLoop = CEIL_DIV(currentA, VL_F32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> var;
-            RegTensor<float> one;
-            RegTensor<float> r;
-            RegTensor<float> y;
-            RegTensor<float> s;
-            RegTensor<float> t;
-            RegTensor<float> e;
-            RegTensor<float> scalar1;
-            RegTensor<float> scalarInf;
-            RegTensor<float> scalarZero;
-            RegTensor<float> t1;
-            RegTensor<float> t2;
-            RegTensor<float> t3;
-            RegTensor<float> rstd;
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            MaskReg cmpRegZero;
-            MaskReg cmpRegInf;
-            MaskReg pregLoop;
-            Duplicate(one, 1.0, pregMain);
-            uint32_t sreg2 = currentA;
-            for (uint16_t k = 0; k < aLoop; k++) {
-                pregLoop = UpdateMask<float>(sreg2);
-                DataCopy(var, ((__local_mem__ float*)batchRstdTensorTensorAddr + k * VL_F32));
-                Duplicate(scalar1, float(0.5), pregLoop);
-                Duplicate(scalarInf, POS_INF, pregLoop);
-                Duplicate(scalarZero, float(0.0), pregLoop);
-                Duplicate(t1, float(1.5), pregLoop);
-                Duplicate(s, float(1.0), pregLoop);
-                Adds(var, var, tilingData->epsilon, pregLoop);
-                Div(r, one, var, pregLoop);
-                Sqrt(y, r, pregLoop);
-                Muls(t, var, float(-0.5), pregLoop);
-                Mul(t, t, y, pregLoop);                 // -0.5 * x * y
-                Mula(t1, t, y, pregLoop);               // 1.5 + (-0.5 * x * y) * y
-                Mul(rstd, y, t1, pregLoop);             // y = y * (1.5 - 0.5 * x * y)
-                Muls(t2, var, float(-1.0), pregLoop);   // -1 * x
-                Mula(s, t2, r, pregLoop);               // 1 + (-1) * x * r
-                Muls(t3, rstd, float(-1.0), pregLoop);  // (-1) * y
-                Mula(r, t3, rstd, pregLoop);            // r + (-1) * y * y
-                Mula(s, var, r, pregLoop);              // s + x * t
-                Mul(s, s, rstd, pregLoop);              // e * y
-                Mula(rstd, s, scalar1, pregLoop);       // y + y * e * 0.5
-                CompareScalar(cmpRegZero, var, POS_INF, pregLoop);
-                Select(rstd, scalarZero, rstd, cmpRegZero);
-                CompareScalar(cmpRegInf, var, float(0.0), pregLoop);
-                Select(rstd, scalarInf, rstd, cmpRegInf);
-                DataCopy(((__local_mem__ float*)batchRstdTensorTensorAddr + k * VL_F32), rstd, pregLoop);
-            }
-        }
-    }
-
     __aicore__ inline void CopyOutRunningMeanVar(LocalTensor<T2>& runningMeanOutUb, LocalTensor<T2>& runningVarOutUb,
                                                  int64_t gmOffset)
     {
@@ -1233,7 +1158,6 @@ private:
     static constexpr uint32_t ROW_TWO_OFFSET = 2;
     static constexpr uint32_t ROW_THREE_OFFSET = 3;
     static constexpr uint32_t ROW_FOUR_OFFSET = 4;
-    static constexpr float POS_INF = 3.40282366920938E+38;
 
     constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
         AscendC::MicroAPI::RegLayout::ZERO,
@@ -1268,6 +1192,6 @@ private:
     TBuf<TPosition::VECCALC> countTbuf1;
     TBuf<TPosition::VECCALC> countTbuf2;
 };
-}  // namespace BatchNormOps
+} // namespace BatchNormOps
 
 #endif // NORM_BATCH_NORM_BLOCK_SPLIT_R_H

@@ -27,15 +27,9 @@ using namespace std;
 
 class l2_transpose_batch_mat_mul_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_transpose_batch_mat_mul_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_transpose_batch_mat_mul_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_transpose_batch_mat_mul_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_transpose_batch_mat_mul_test TearDown" << endl; }
 };
 
 TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_01)
@@ -585,6 +579,34 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_20)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
+TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_cubeMathType4)
+{
+    int64_t M = 13;
+    int64_t K = 304;
+    int64_t N = 528;
+    int64_t Batch = 16;
+    TensorDesc x1_desc = TensorDesc({M, Batch, K}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({Batch, K, N}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    vector<int64_t> perm_x1 = {1, 0, 2};
+    vector<int64_t> perm_x2 = {0, 1, 2};
+    vector<int64_t> perm_y = {1, 0, 2};
+
+    auto perm_x1_desc = IntArrayDesc(perm_x1);
+    auto perm_x2_desc = IntArrayDesc(perm_x2);
+    auto perm_y_desc = IntArrayDesc(perm_y);
+    int8_t cubeMathType = 4;
+    int32_t batch_split_factor = 1;
+    TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
+                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+                              batch_split_factor),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
 TEST_F(l2_transpose_batch_mat_mul_test, ascend91095_tbmm_case_1)
 {
     int64_t M = 13;
@@ -611,4 +633,36 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend91095_tbmm_case_1)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weight_nz_case_cubeMathType4)
+{
+    int64_t M = 32;
+    int64_t K = 512;
+    int64_t N = 128;
+    int64_t Batch = 16;
+    int64_t K0 = 16;
+    int64_t N0 = 16;
+    TensorDesc x1_desc = TensorDesc({M, Batch, K}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({Batch, K, N}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0,
+                                    {Batch, N / N0, K / K0, K0, N0})
+                             .ValueRange(-1, 1);
+    vector<int64_t> perm_x1 = {1, 0, 2};
+    vector<int64_t> perm_x2 = {0, 1, 2};
+    vector<int64_t> perm_y = {1, 0, 2};
+
+    auto perm_x1_desc = IntArrayDesc(perm_x1);
+    auto perm_x2_desc = IntArrayDesc(perm_x2);
+    auto perm_y_desc = IntArrayDesc(perm_y);
+    int8_t cubeMathType = 4;
+    int32_t batch_split_factor = 1;
+    TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnTransposeBatchMatMulWeightNz,
+                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+                              batch_split_factor),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }

@@ -13,6 +13,7 @@
  * \brief
  */
 #include "adaptive_max_pool3d_grad_tiling.h"
+#include "adaptive_max_pool3d_grad_tiling_arch35.h"
 #include <iostream>
 
 using Ops::NN::Optiling::TilingRegistry;
@@ -36,11 +37,11 @@ static ge::graphStatus TilingPrepare4AdaptiveMaxPool3DGrad(gert::TilingParseCont
     compileInfoPtr->curSocVersion = ascendcPlatform.GetSocVersion();
     compileInfoPtr->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->maxUbSize);
-    OP_CHECK_IF(
-        (compileInfoPtr->totalCoreNum <= 0), OP_LOGE(context, "Failed to get corenum size"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfoPtr->totalCoreNum <= 0), OP_LOGE(context, "Failed to get corenum size"),
+                return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        (compileInfoPtr->maxUbSize <= 0), OP_LOGE(context, "Failed to get maxub size"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfoPtr->maxUbSize <= 0), OP_LOGE(context, "Failed to get maxub size"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

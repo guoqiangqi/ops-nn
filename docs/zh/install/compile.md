@@ -2,10 +2,9 @@
 
 源码构建前，请参考本项目README完成环境准备和源码下载，此处不再赘述。
 
-
 ## 安装第三方依赖
 
-> **说明**：对于WebIDE或Docker环境，默认联网，编译过程中会自动下载第三方依赖，无需手动安装，可跳过本章操作。
+> **说明**：对于CANNLab或Docker环境，默认联网，编译过程中会自动下载第三方依赖，无需手动安装，可跳过本章操作。
 
 本项目编译过程依赖的第三方开源软件列表如下：
 
@@ -17,7 +16,8 @@
 | protobuf | 25.1.0 | [protobuf-25.1.tar.gz](https://gitcode.com/cann-src-third-party/protobuf/releases/download/v25.1/protobuf-25.1.tar.gz) |
 | abseil-cpp | 20230802.1 | [abseil-cpp-20230802.1.tar.gz](https://gitcode.com/cann-src-third-party/abseil-cpp/releases/download/20230802.1/abseil-cpp-20230802.1.tar.gz) |
 | opbase(自CANN 9.0.0及以后版本需要下载) | master | [opbase](https://gitcode.com/cann/opbase) |
-| cann-cmake | master-004 | [cmake-master-004.tar.gz](https://cann-3rd.obs.cn-north-4.myhuaweicloud.com/cmake/cmake-master-004.tar.gz) |
+| ops-tensor(自CANN 9.1.0及以后版本需要下载) | master | [ops-tensor](https://gitcode.com/cann/ops-tensor) |
+| cann-cmake | master-015 | [cmake-master-015.tar.gz](https://cann-3rd.obs.cn-north-4.myhuaweicloud.com/cmake/cmake-master-015.tar.gz) |
 
 若您的编译环境可以访问网络，请参考[联网编译](#联网编译)，编译脚本会自动联网下载第三方软件。否则，请参考[未联网编译](#未联网编译)手动下载第三方软件。
 
@@ -88,6 +88,8 @@
     ```
 
 ### ops-nn包
+
+> **说明**：全量编译会构建仓库内全部算子，耗时较长，与机器配置、`-j`并行度及是否联网下载第三方依赖有关；日常开发请优先使用单算子编译（`--ops=<算子名>`）。
 
 1. **编译ops-nn包**
 
@@ -161,7 +163,7 @@
 
     \$\{static\_lib\_path\}表示静态库解压路径。解压后目录结构如下：
 
-    ```
+    ```text
     ├── cann-${soc_name}-ops-nn-static_${cann_version}_linux-${arch}
     │   ├── lib64
     │   │   ├── libcann_nn_static.a               # 静态库文件
@@ -173,11 +175,11 @@
 
 若在没有连接互联网的环境下编译，需要提前准备好依赖的第三方软件，再进行源码编译。具体过程如下：
 
-2. **下载第三方依赖**
+1. **下载第三方依赖**
 
     在联网环境中提前下载第三方软件，目前有如下方式，请按需选择：
 
-    - 方式1：根据[第三方软件依赖](#第三方软件依赖)提供的表格手动下载，若从其他地址下载，请确保版本号一致。
+    - 方式1：根据第三方软件依赖提供的表格手动下载，若从其他地址下载，请确保版本号一致。
     
     - 方式2：通过[third_lib_download.py](../../../scripts/tools/third_lib_download.py)脚本一键下载，该脚本在本项目`scripts/tools/`目录，下载该脚本并执行如下命令：
     
@@ -187,7 +189,7 @@
 
     \$\{scripts\_dir\}表示脚本存放路径，下载的第三方软件包默认存放在当前脚本所在目录。
 
-3. **编译算子包**
+2. **编译算子包**
 
     将下载好的第三方软件上传至离线环境，可存放在`third_party`目录或自定义目录下。**推荐前者，其编译命令与联网编译场景下的命令一致。**
 
@@ -227,11 +229,11 @@
             # bash build.sh --pkg --static --soc=ascend910b --cann_3rd_lib_path=/path/cann_3rd_lib_path
             ```
 
-4. **安装/卸载算子包**
+3. **安装/卸载算子包**
 
     未联网和联网场景下编译得到算子包结果一样，默认存放于项目根目录build_out目录下，并且安装和卸载的操作命令也一样，具体参见[联网编译](#联网编译)。
 
-## 本地验证 
+## 本地验证
 
 源码包部署后，可通过项目根目录build.sh执行UT用例，验证项目功能是否正常。
 

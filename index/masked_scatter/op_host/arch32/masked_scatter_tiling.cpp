@@ -29,15 +29,13 @@ constexpr uint32_t BYTES_MAX_UPDATE = 1024;
 constexpr uint32_t MASK_DIV = 8;
 constexpr uint32_t MASK_TILE_NUM = 64;
 
-static std::map<ge::DataType, uint32_t> SUPPORT_DTYPE = {
-    {ge::DataType::DT_FLOAT, 4}, {ge::DataType::DT_FLOAT16, 2},
-    {ge::DataType::DT_UINT8, 1}, {ge::DataType::DT_INT8, 1},
-    {ge::DataType::DT_INT16, 2}, {ge::DataType::DT_INT32, 4},
-    {ge::DataType::DT_INT64, 8}, {ge::DataType::DT_BF16, 2},
-    {ge::DataType::DT_DOUBLE, 8}, {ge::DataType::DT_BOOL, 1}
-};
+static std::map<ge::DataType, uint32_t> SUPPORT_DTYPE = {{ge::DataType::DT_FLOAT, 4},  {ge::DataType::DT_FLOAT16, 2},
+                                                         {ge::DataType::DT_UINT8, 1},  {ge::DataType::DT_INT8, 1},
+                                                         {ge::DataType::DT_INT16, 2},  {ge::DataType::DT_INT32, 4},
+                                                         {ge::DataType::DT_INT64, 8},  {ge::DataType::DT_BF16, 2},
+                                                         {ge::DataType::DT_DOUBLE, 8}, {ge::DataType::DT_BOOL, 1}};
 
-inline static bool IsSupportDtype(const std::set<ge::DataType> &supportDtype, const ge::DataType dtype)
+inline static bool IsSupportDtype(const std::set<ge::DataType>& supportDtype, const ge::DataType dtype)
 {
     return (supportDtype.count(dtype) != 0);
 }
@@ -70,6 +68,7 @@ private:
     uint32_t maskTileLength = 0;
     uint32_t updatesLineNum = 0;
     uint32_t updateLineLength = 0;
+    uint32_t updatesNum = 0;
     bool isUpdateLengthExceed = false;
 };
 
@@ -113,7 +112,12 @@ ge::graphStatus MaskedScatterV1Tiling::CheckOpInputShape(const gert::TilingConte
     size_t maskDimNum = maskShape.GetDimNum();
     auto updatesShape = context->GetInputShape(UPDATES_INDEX)->GetStorageShape();
     size_t updatesDimNum = updatesShape.GetDimNum();
-    
+
+    uint32_t updatesElement = 1;
+    for (size_t i = 0; i < updatesDimNum; i++) {
+        updatesElement = updatesElement * updatesShape.GetDim(i);
+    }
+
     if (xDimNum != maskDimNum) {
         OP_LOGE(context->GetNodeName(), "Invalid shape!");
         return ge::GRAPH_FAILED;
@@ -125,6 +129,7 @@ ge::graphStatus MaskedScatterV1Tiling::CheckOpInputShape(const gert::TilingConte
         }
         updatesLineNum = 1;
         totalUpdatesNum = totalMaskLength;
+        updatesNum = updatesElement;
         OP_LOGD(context, "CheckOpInputShape end.");
         return ge::GRAPH_SUCCESS;
     }
@@ -141,7 +146,12 @@ ge::graphStatus MaskedScatterV1Tiling::CheckOpInputShape(const gert::TilingConte
         totalMaskLength = totalMaskLength * maskShape.GetDim(i);
     }
     updatesLineNum = xShape.GetDim(xDimNum - 1);
+    if (updatesLineNum == 0) {
+        OP_LOGE(context->GetNodeName(), "Invalid shape!");
+        return ge::GRAPH_FAILED;
+    }
     totalUpdatesNum = totalMaskLength * updatesLineNum;
+    updatesNum = updatesElement / updatesLineNum;
     OP_LOGD(context, "CheckOpInputShape end.");
     return ge::GRAPH_SUCCESS;
 }
@@ -184,13 +194,13 @@ uint32_t MaskedScatterV1Tiling::ComputeupdateLineLength(gert::TilingContext* con
 
 void MaskedScatterV1Tiling::TilingDataPrint(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "loopNum: %llu.", loopNum);
-    OP_LOGD(context->GetNodeName(), "remainNum: %llu.", remainNum);
+    OP_LOGD(context->GetNodeName(), "loopNum: %u.", loopNum);
+    OP_LOGD(context->GetNodeName(), "remainNum: %u.", remainNum);
     OP_LOGD(context->GetNodeName(), "isUpdateLengthExceed: %d.", isUpdateLengthExceed);
-    OP_LOGD(context->GetNodeName(), "updatesLineNum: %llu.", updatesLineNum);
-    OP_LOGD(context->GetNodeName(), "totalUpdatesNum: %llu.", totalUpdatesNum);
-    OP_LOGD(context->GetNodeName(), "maskTileLength: %llu.", maskTileLength);
-    OP_LOGD(context->GetNodeName(), "ubSize: %llu.", ubSize);
+    OP_LOGD(context->GetNodeName(), "updatesLineNum: %u.", updatesLineNum);
+    OP_LOGD(context->GetNodeName(), "totalUpdatesNum: %u.", totalUpdatesNum);
+    OP_LOGD(context->GetNodeName(), "maskTileLength: %u.", maskTileLength);
+    OP_LOGD(context->GetNodeName(), "updatesNum: %u.", updatesNum);
 }
 
 ge::graphStatus MaskedScatterV1Tiling::SetOpTilingData(gert::TilingContext* context)
@@ -211,14 +221,14 @@ ge::graphStatus MaskedScatterV1Tiling::SetOpTilingData(gert::TilingContext* cont
     SetTilingKeyMode(context);
     MaskedScatterV1TilingData* tilingData = context->GetTilingData<MaskedScatterV1TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
-    OP_CHECK_IF(
-        memset_s(tilingData, sizeof(MaskedScatterV1TilingData), 0, sizeof(MaskedScatterV1TilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(memset_s(tilingData, sizeof(MaskedScatterV1TilingData), 0, sizeof(MaskedScatterV1TilingData)) != EOK,
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     tilingData->loopNum = loopNum;
     tilingData->remainNum = remainNum;
     tilingData->updatesLineNum = updatesLineNum;
     tilingData->totalUpdatesNum = totalUpdatesNum;
     tilingData->maskTileLength = maskTileLength;
+    tilingData->updatesNum = updatesNum;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = compileInfo.sysWorkspace;
     return ge::GRAPH_SUCCESS;
@@ -231,15 +241,12 @@ ge::graphStatus MaskedScatterV1Tiling::RunKernelTiling(gert::TilingContext* cont
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(
-        (CheckOpInputShape(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context->GetNodeName(), "input shape check failed!"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        (CheckOpInputDtype(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context->GetNodeName(), "dtype is invalid"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        (SetOpTilingData(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context->GetNodeName(), "set optiling failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckOpInputShape(context) != ge::GRAPH_SUCCESS),
+                OP_LOGE(context->GetNodeName(), "input shape check failed!"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckOpInputDtype(context) != ge::GRAPH_SUCCESS), OP_LOGE(context->GetNodeName(), "dtype is invalid"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((SetOpTilingData(context) != ge::GRAPH_SUCCESS), OP_LOGE(context->GetNodeName(), "set optiling failed"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -257,6 +264,6 @@ static ge::graphStatus TilingParseForMaskedScatterV1(gert::TilingParseContext* c
 }
 
 IMPL_OP_OPTILING(MaskedScatter)
-.Tiling(MaskedScatterV1TilingFunc)
-.TilingParse<MaskedScatterV1CompileInfo>(TilingParseForMaskedScatterV1);
+    .Tiling(MaskedScatterV1TilingFunc)
+    .TilingParse<MaskedScatterV1CompileInfo>(TilingParseForMaskedScatterV1);
 } // namespace optiling

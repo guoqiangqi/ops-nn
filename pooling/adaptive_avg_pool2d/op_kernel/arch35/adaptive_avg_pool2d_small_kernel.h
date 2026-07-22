@@ -54,13 +54,10 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB642B32 = {
 };
 
 constexpr AscendC::MicroAPI::CastTrait castTraitI32F32 = {
-    AscendC::MicroAPI::RegLayout::UNKNOWN,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT
-};
+    AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
-template <typename T, typename ID_T>
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 class AdaptiveAvgPool2dSmallKernel {
 public:
     __aicore__ inline AdaptiveAvgPool2dSmallKernel(const AdaptivePool2dSmallKernelTilingData* tilingData, TPipe* pipe)
@@ -68,19 +65,17 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
     __aicore__ inline void CalInputBlockPara(int64_t curBlockIdx, BlockSplitParam& blockPara);
     __aicore__ inline void CopyInput(uint32_t ncNum, uint32_t hiDataLen, uint32_t wiDataLen, int64_t xOffset);
-    __aicore__ inline void TransposeB16(
-        LocalTensor<T> xLocalTrans, LocalTensor<T> xLocal, uint32_t rowNum, uint32_t colNum);
+    __aicore__ inline void TransposeB16(LocalTensor<T> xLocalTrans, LocalTensor<T> xLocal, uint32_t rowNum,
+                                        uint32_t colNum);
     template <typename U>
-    __aicore__ inline void TransposeB32(
-        LocalTensor<U> xLocalTrans, LocalTensor<U> xLocal, uint32_t rowNum, uint32_t colNum);
+    __aicore__ inline void TransposeB32(LocalTensor<U> xLocalTrans, LocalTensor<U> xLocal, uint32_t rowNum,
+                                        uint32_t colNum);
     __aicore__ inline void TransInput(uint32_t hiDataLen, uint32_t wiDataLen);
-    __aicore__ inline void CalKernelSize(
-        int64_t kernelIdx, int32_t kernelNum, int64_t dimIn, int64_t dimOut, LocalTensor<int32_t> startIdxLocal,
-        LocalTensor<int32_t> kernelSizeLocal);
+    __aicore__ inline void CalKernelSize(int64_t kernelIdx, int32_t kernelNum, int64_t dimIn, int64_t dimOut,
+                                         LocalTensor<int32_t> startIdxLocal, LocalTensor<int32_t> kernelSizeLocal);
     template <typename U>
-    __aicore__ inline void CustomSum(
-        LocalTensor<U> inputLocal, LocalTensor<float> outLocal, uint32_t repeatTimes, uint32_t kernelSize,
-        uint32_t srcMidStride);
+    __aicore__ inline void CustomSum(LocalTensor<U> inputLocal, LocalTensor<float> outLocal, uint32_t repeatTimes,
+                                     uint32_t kernelSize, uint32_t srcMidStride);
     __aicore__ inline void PoolOnW(uint32_t hiDataLen, uint32_t wiDataLen, int64_t woIdx, int32_t woNum);
     __aicore__ inline void PoolOnH(uint32_t hiDataLen, uint32_t woNum, int64_t hoIdx, int32_t hoNum);
     __aicore__ inline void CalAvg(int64_t hoNum, int64_t woNum);
@@ -109,13 +104,14 @@ protected:
     uint32_t ubAlignNum_;
     BlockSplitParam blockPara_;
     const AdaptivePool2dSmallKernelTilingData* tilingData_;
-    using IndexRegType = typename std::conditional<IsSameType<ID_T, int64_t>::value,
-                         typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
-                         typename AscendC::MicroAPI::RegTensor<int32_t>>::type;  
+    using IndexRegType = typename std::conditional<
+        IsSameType<ID_T, int64_t>::value,
+        typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
+        typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
 };
 
-template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::Init(GM_ADDR x, GM_ADDR y)
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::Init(GM_ADDR x, GM_ADDR y)
 {
     if (GetBlockIdx() >= tilingData_->useCoreNum) {
         return;
@@ -123,7 +119,7 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::Init(GM_ADDR x, GM
     inHW_ = tilingData_->hIn * tilingData_->wIn;
     outHW_ = tilingData_->hOut * tilingData_->wOut;
 
-    vlNum_ = V_REG_SIZE / sizeof(T);
+    vlNum_ = tilingData_->ncFactor;
     ubAlignNum_ = UB_BLOCK_SIZE / sizeof(T);
 
     int64_t curHandleBlockNum = tilingData_->blockFactor;
@@ -136,12 +132,10 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::Init(GM_ADDR x, GM
     xGm_.SetGlobalBuffer((__gm__ T*)x);
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
-    uint64_t startBufSize =
-        ops::CeilAlign(tilingData_->maxDimOut * sizeof(int32_t), static_cast<uint64_t>(UB_BLOCK_SIZE));
-    uint64_t hBufSize =
-        ops::CeilAlign(tilingData_->hoFactor * sizeof(int32_t), static_cast<uint64_t>(UB_BLOCK_SIZE));
-    uint64_t wBufSize =
-        ops::CeilAlign(tilingData_->woFactor * sizeof(int32_t), static_cast<uint64_t>(UB_BLOCK_SIZE));
+    uint64_t startBufSize = ops::CeilAlign(tilingData_->maxDimOut * sizeof(int32_t),
+                                           static_cast<uint64_t>(UB_BLOCK_SIZE));
+    uint64_t hBufSize = ops::CeilAlign(tilingData_->hoFactor * sizeof(int32_t), static_cast<uint64_t>(UB_BLOCK_SIZE));
+    uint64_t wBufSize = ops::CeilAlign(tilingData_->woFactor * sizeof(int32_t), static_cast<uint64_t>(UB_BLOCK_SIZE));
 
     pipe_->InitBuffer(startIdxBuf, startBufSize);
     pipe_->InitBuffer(hKerSizeBuf, hBufSize);
@@ -151,9 +145,9 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::Init(GM_ADDR x, GM
     pipe_->InitBuffer(resQue2_, 1, tilingData_->resQue2Size);
 }
 
-template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CalInputBlockPara(
-    int64_t curBlockIdx, BlockSplitParam& blockPara)
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::CalInputBlockPara(int64_t curBlockIdx,
+                                                                                           BlockSplitParam& blockPara)
 {
     int64_t hwOuter = tilingData_->hoOuter * tilingData_->woOuter;
 
@@ -171,28 +165,27 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CalInputBlockPara(
     int64_t kerHStartIdx = ((blockPara.hoIdx * tilingData_->hoFactor) * tilingData_->hIn) / tilingData_->hOut;
     int64_t kerWStartIdx = ((blockPara.woIdx * tilingData_->woFactor) * tilingData_->wIn) / tilingData_->wOut;
 
-    int64_t kerHEndIdx =
-        ops::Ceil((blockPara.hoIdx * tilingData_->hoFactor + blockPara.hoNum) * tilingData_->hIn, tilingData_->hOut);
-    int64_t kerWEndIdx =
-        ops::Ceil((blockPara.woIdx * tilingData_->woFactor + blockPara.woNum) * tilingData_->wIn, tilingData_->wOut);
+    int64_t kerHEndIdx = ops::Ceil((blockPara.hoIdx * tilingData_->hoFactor + blockPara.hoNum) * tilingData_->hIn,
+                                   tilingData_->hOut);
+    int64_t kerWEndIdx = ops::Ceil((blockPara.woIdx * tilingData_->woFactor + blockPara.woNum) * tilingData_->wIn,
+                                   tilingData_->wOut);
 
     blockPara.hiDataLen = kerHEndIdx - kerHStartIdx;
     blockPara.wiDataLen = kerWEndIdx - kerWStartIdx;
-    blockPara.xOffset =
-        blockPara.ncIdx * tilingData_->ncFactor * inHW_ + kerHStartIdx * tilingData_->wIn + kerWStartIdx;
+    blockPara.xOffset = blockPara.ncIdx * tilingData_->ncFactor * inHW_ + kerHStartIdx * tilingData_->wIn +
+                        kerWStartIdx;
 }
 
-template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CopyInput(
-    uint32_t ncNum, uint32_t hiDataLen, uint32_t wiDataLen, int64_t xOffset)
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::CopyInput(uint32_t ncNum, uint32_t hiDataLen,
+                                                                                   uint32_t wiDataLen, int64_t xOffset)
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
 
     uint32_t wiDataAlign = ops::CeilAlign(wiDataLen, ubAlignNum_);
-    DataCopyExtParams paramsIn = {
-        static_cast<uint16_t>(hiDataLen), static_cast<uint32_t>(wiDataLen * sizeof(T)),
-        static_cast<uint32_t>((tilingData_->wIn - wiDataLen) * sizeof(T)), static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0)};
+    DataCopyExtParams paramsIn = {static_cast<uint16_t>(hiDataLen), static_cast<uint32_t>(wiDataLen * sizeof(T)),
+                                  static_cast<uint32_t>((tilingData_->wIn - wiDataLen) * sizeof(T)),
+                                  static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
     DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
 
     LoopModeParams loopModeParams;
@@ -209,9 +202,10 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CopyInput(
     inputQue_.EnQue(xLocal);
 }
 
-template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::TransposeB16(
-    LocalTensor<T> xLocalTrans, LocalTensor<T> xLocal, uint32_t rowNum, uint32_t colNum)
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::TransposeB16(LocalTensor<T> xLocalTrans,
+                                                                                      LocalTensor<T> xLocal,
+                                                                                      uint32_t rowNum, uint32_t colNum)
 {
     uint64_t dstList[TRANS_ADDR_LEN];
     uint64_t srcList[TRANS_ADDR_LEN];
@@ -244,8 +238,8 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::TransposeB16(
         /* repeat在列方向,一次处理16*8个b32或者16*16个B16， 行方向一次处理16行 */
         for (int32_t rowLoopIdx = 0; rowLoopIdx < rowNum / TRANS_ADDR_LEN; rowLoopIdx++) {
             for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
-                srcList[i] =
-                    static_cast<uint64_t>(xLocal[rowLoopIdx * TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());
+                srcList[i] = static_cast<uint64_t>(
+                    xLocal[rowLoopIdx * TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());
                 dstList[i] = static_cast<uint64_t>(xLocalTrans[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum].GetPhyAddr());
             }
             TransDataTo5HD<T>(dstList, srcList, transDataParams);
@@ -253,10 +247,11 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::TransposeB16(
     }
 }
 
-template <typename T, typename ID_T>
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 template <typename U>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::TransposeB32(
-    LocalTensor<U> xLocalTrans, LocalTensor<U> xLocal, uint32_t rowNum, uint32_t colNum)
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::TransposeB32(LocalTensor<U> xLocalTrans,
+                                                                                      LocalTensor<U> xLocal,
+                                                                                      uint32_t rowNum, uint32_t colNum)
 {
     uint64_t dstList[TRANS_ADDR_LEN];
     uint64_t srcList[TRANS_ADDR_LEN];
@@ -292,12 +287,12 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::TransposeB32(
         /* repeat在列方向, 一次处理16*8个b32或者16*16个B16, 行方向一次处理16行 */
         for (int32_t rowLoopIdx = 0; rowLoopIdx < rowNum / TRANS_ADDR_LEN; rowLoopIdx++) {
             for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
-                srcList[i] =
-                    static_cast<uint64_t>(xLocal[rowLoopIdx * TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());
+                srcList[i] = static_cast<uint64_t>(
+                    xLocal[rowLoopIdx * TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());
             }
             for (int32_t i = 0; i < TRANS_LEN_B32; i++) {
-                dstList[i * 2] =
-                    static_cast<uint64_t>(xLocalTrans[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum].GetPhyAddr());
+                dstList[i * 2] = static_cast<uint64_t>(
+                    xLocalTrans[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum].GetPhyAddr());
                 dstList[i * 2 + 1] = static_cast<uint64_t>(
                     xLocalTrans[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum + transPoseAlign].GetPhyAddr());
             }
@@ -306,9 +301,9 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::TransposeB32(
     }
 }
 
-template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::TransInput(
-    uint32_t hiDataLen, uint32_t wiDataLen)
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::TransInput(uint32_t hiDataLen,
+                                                                                    uint32_t wiDataLen)
 {
     uint32_t wiDataAlign = ops::CeilAlign(wiDataLen, ubAlignNum_);
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
@@ -322,8 +317,8 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::TransInput(
     resQue1_.EnQue(xLocalTransVL);
 }
 
-template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CalKernelSize(
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::CalKernelSize(
     int64_t kernelIdx, int32_t kernelNum, int64_t dimIn, int64_t dimOut, LocalTensor<int32_t> startIdxLocal,
     LocalTensor<int32_t> kernelSizeLocal)
 {
@@ -374,16 +369,17 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CalKernelSize(
                 MicroAPI::DataCopy(startIdxAddr + i * vfLen, startIdxReg, calMask);
                 MicroAPI::DataCopy(kernelSizeAddr + i * vfLen, kerSizeReg, calMask);
             }
-            
         }
     }
 }
 
-template <typename T, typename ID_T>
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 template <typename U>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CustomSum(
-    LocalTensor<U> inputLocal, LocalTensor<float> outLocal, uint32_t repeatTimes, uint32_t kernelSize,
-    uint32_t srcMidStride)
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::CustomSum(LocalTensor<U> inputLocal,
+                                                                                   LocalTensor<float> outLocal,
+                                                                                   uint32_t repeatTimes,
+                                                                                   uint32_t kernelSize,
+                                                                                   uint32_t srcMidStride)
 {
     __ubuf__ U* inputAddr = (__ubuf__ U*)inputLocal.GetPhyAddr();
     __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
@@ -407,8 +403,8 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CustomSum(
             }
             MicroAPI::DataCopy(outAddr + dstOffset, sumReg, preg);
 
-            // fp16/bf16 vlNum_是2倍的vfLenFp32，再来一次累加
-            if constexpr (!IsSameType<T, float>::value) {
+            // fp16/bf16 ncFactor 是128时，再来一次累加
+            if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
                 ops::LoadOneTensorForDtypeT<U>(inputAddr, sumReg, preg, srcOffset + vfLenFp32);
                 for (uint16_t k = 1; k < static_cast<uint16_t>(kernelSize); k++) {
                     ops::LoadOneTensorForDtypeT<U>(inputAddr, inputReg, preg, srcOffset + k * vlNum_ + vfLenFp32);
@@ -420,9 +416,9 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CustomSum(
     }
 }
 
-template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::PoolOnW(
-    uint32_t hiDataLen, uint32_t wiDataLen, int64_t woIdx, int32_t woNum)
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::PoolOnW(uint32_t hiDataLen, uint32_t wiDataLen,
+                                                                                 int64_t woIdx, int32_t woNum)
 {
     LocalTensor<T> xTransLocal = resQue1_.DeQue<T>();
     LocalTensor<float> resOutLocal = resQue2_.AllocTensor<float>();
@@ -450,9 +446,9 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::PoolOnW(
     resQue2_.EnQue(resOutLocal);
 }
 
-template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::PoolOnH(
-    uint32_t hiDataLen, uint32_t woNum, int64_t hoIdx, int32_t hoNum)
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::PoolOnH(uint32_t hiDataLen, uint32_t woNum,
+                                                                                 int64_t hoIdx, int32_t hoNum)
 {
     LocalTensor<float> wTransLocal = resQue2_.DeQue<float>();
     LocalTensor<float> resOutLocal = resQue1_.DeQue<float>();
@@ -480,8 +476,8 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::PoolOnH(
     resQue1_.EnQue(resOutLocal);
 }
 
-template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CalAvg(int64_t hoNum, int64_t woNum)
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::CalAvg(int64_t hoNum, int64_t woNum)
 {
     LocalTensor<float> sumLocal = resQue1_.DeQue<float>();
     LocalTensor<int32_t> hKerSizeLocal = hKerSizeBuf.Get<int32_t>();
@@ -513,8 +509,8 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CalAvg(int64_t hoN
                 MicroAPI::DataCopy(sumReg, sumAddr + srcOffset);
                 MicroAPI::Div(avgReg, sumReg, divisorCastReg, calMask);
                 MicroAPI::DataCopy(sumAddr + srcOffset, avgReg, calMask);
-                // fp16/bf16 vlNum_是2倍的vfLenFp32，再来一次
-                if constexpr (!IsSameType<T, float>::value) {
+                // fp16/bf16 ncFactor 是128时，再来一次
+                if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
                     srcOffset += vfLenFp32;
                     MicroAPI::DataCopy(sumReg, sumAddr + srcOffset);
                     MicroAPI::Div(avgReg, sumReg, divisorCastReg, calMask);
@@ -526,8 +522,8 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CalAvg(int64_t hoN
     resQue1_.EnQue(sumLocal);
 }
 
-template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::TransOut(int64_t hoNum, int64_t woNum)
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::TransOut(int64_t hoNum, int64_t woNum)
 {
     int64_t woNumAlign = ops::CeilAlign(woNum, static_cast<int64_t>(ubAlignNum_));
     int64_t rowNum = hoNum * woNumAlign;
@@ -542,9 +538,9 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::TransOut(int64_t h
     resQue2_.EnQue(resOutLocal);
 }
 
-template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CopyOut(
-    int64_t ncNum, int64_t hoNum, int64_t woNum, int64_t yGmOffset)
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::CopyOut(int64_t ncNum, int64_t hoNum,
+                                                                                 int64_t woNum, int64_t yGmOffset)
 {
     uint32_t woNumAlign = ops::CeilAlign(woNum, static_cast<int64_t>(ubAlignNum_));
     LocalTensor<float> resOutLocal = resQue2_.DeQue<float>();
@@ -584,8 +580,8 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::CopyOut(
     resQue2_.FreeTensor(resOutLocal);
 }
 
-template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T>::Process()
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::Process()
 {
     if (GetBlockIdx() >= tilingData_->useCoreNum) {
         return;

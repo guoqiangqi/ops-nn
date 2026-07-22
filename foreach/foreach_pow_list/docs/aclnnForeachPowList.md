@@ -6,7 +6,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -15,9 +15,9 @@
 
 ## 功能说明
 
-- 接口功能：对输入张量列表的每个张量进行x2次方运算。
+- 接口功能：对输入张量列表的每个张量进行幂运算（底数为x1，指数为x2）。
 - 计算公式：
-  
+
   $$
   x1 = [{x1_0}, {x1_1}, ... {x1_{n-1}}]\\
   x2 = [{x2_0}, {x2_1}, ... {x2_{n-1}}]\\
@@ -30,7 +30,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnForeachPowListGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnForeachPowList”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnForeachPowListGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnForeachPowList”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnForeachPowListGetWorkspaceSize(
@@ -78,7 +78,7 @@ aclnnStatus aclnnForeachPowList(
     <tr>
       <td>x1（aclTensorList*）</td>
       <td>输入</td>
-      <td>表示进行x2次方运算的底数张量列表，对应公式中的`x1`。</td>
+      <td>表示进行幂运算的底数张量列表，对应公式中的`x1`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>shape与入参`x2`的shape一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
@@ -88,7 +88,7 @@ aclnnStatus aclnnForeachPowList(
     <tr>
       <td>x2（aclTensorList*）</td>
       <td>输入</td>
-      <td>表示进行x2次方运算的指数张量列表，对应公式中的`x2`。</td>
+      <td>表示进行幂运算的指数张量列表，对应公式中的`x2`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。</li><li>取值的绝对值必须小于等于(2^31-1)。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
@@ -98,12 +98,12 @@ aclnnStatus aclnnForeachPowList(
     <tr>
       <td>out（aclTensorList*）</td>
       <td>输出</td>
-      <td>表示进行x2次方运算的输出张量列表，对应公式中的`y`。</td>
+      <td>表示进行幂运算的输出张量列表，对应公式中的`y`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -133,7 +133,7 @@ aclnnStatus aclnnForeachPowList(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">

@@ -24,10 +24,9 @@
 #include "adaptive_pool3d_tiling.h"
 #include "../op_kernel/arch35/adaptive_pool3d_tiling_struct.h"
 
+namespace optiling {
 using namespace std;
 using namespace AdaptivePool3DTiling;
-
-namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 
 struct ComputeInfo {
@@ -57,13 +56,10 @@ struct ComputeInfo {
     uint64_t maxDimOut{0};
 };
 
-class AdaptiveAvgPool3dParaPoolTiling : public AdaptivePool3dBaseTiling
-{
+class AdaptiveAvgPool3dParaPoolTiling : public AdaptivePool3dBaseTiling {
 public:
-    explicit AdaptiveAvgPool3dParaPoolTiling(gert::TilingContext* context) : AdaptivePool3dBaseTiling(context)
-    {}
-    ~AdaptiveAvgPool3dParaPoolTiling() override
-    {}
+    explicit AdaptiveAvgPool3dParaPoolTiling(gert::TilingContext* context) : AdaptivePool3dBaseTiling(context) {}
+    ~AdaptiveAvgPool3dParaPoolTiling() override {}
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
@@ -78,11 +74,11 @@ private:
     ge::graphStatus InitUbFactor();
     ge::graphStatus SearchUbFactor();
     ge::graphStatus SearchOuter();
+    ge::graphStatus DoTilingForUbFactor();
     void SetTilingData();
     void PrintTilingData() const;
     ComputeInfo avgComptuteInfo_;
 };
-
 
 } // namespace optiling
 #endif // ADAPTIVE_AVG_POOL3D_PARA_TILING_H

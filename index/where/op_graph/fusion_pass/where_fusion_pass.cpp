@@ -9,11 +9,12 @@
  */
 
 #include "es_nn_ops.h"
-#include "platform/platform_info.h"
 #include "ge/ge_utils.h"
+#include "platform/platform_info.h"
 
 #include "common/inc/error_util.h"
 #include "where_fusion_pass.h"
+#include <set>
 
 using namespace ge;
 using namespace fe;
@@ -21,7 +22,7 @@ using namespace fusion;
 
 /**
  * @brief Define fusion where pattern
- * @details Only support 910_93 and Ascend950
+ * @details Only support MC62CM12A and Ascend950
  *                  input                    input
  *                    |          ==>           |
  *                  Where                   Nonzero
@@ -30,12 +31,12 @@ using namespace fusion;
 
 namespace ops {
 
-static const std::initializer_list<DataType> NONZERO_DTYPE_SUPPORT_LIST = {DT_FLOAT,  DT_FLOAT16, DT_BF16,   DT_INT8,
-                                                                           DT_INT16,  DT_INT32,   DT_INT64,  DT_UINT8,
-                                                                           DT_UINT16, DT_UINT32,  DT_UINT64, DT_BOOL};
+static const std::initializer_list<DataType> NONZERO_DTYPE_SUPPORT_LIST = {
+    DT_FLOAT, DT_FLOAT16, DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32, DT_UINT32, DT_BOOL, DT_BF16};
 
 const std::string FUSION_PASS_NAME = "WhereFusionPass";
 const int64_t CAPTURE_TENSOR_IDX_INPUT = 0l;
+static constexpr size_t INPUT_NUM_COUNT = 2;
 
 std::vector<PatternUniqPtr> WhereFusionPass::Patterns()
 {
@@ -48,7 +49,7 @@ std::vector<PatternUniqPtr> WhereFusionPass::Patterns()
     auto y = es::Where(x);
     auto graph = graphBuilder.BuildAndReset({y});
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
-    pattern->CaptureTensor({*x.GetProducer(), 0});
+    pattern->CaptureTensor({*y.GetProducer(), 0});
 
     patternGraphs.emplace_back(std::move(pattern));
     return patternGraphs;
@@ -64,18 +65,17 @@ bool WhereFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
         false, FUSION_PASS_NAME.c_str(), "Get platform_info failed.");
     const std::string soc = platform_info.str_info.short_soc_version;
-    bool is_platform910_93 = (soc == "Ascend910_93");
+    bool is_platform5102 = (soc == "MC62CM12A");
     bool is_platform950 = (soc == "Ascend950");
     OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Platform short soc: %s", soc.c_str());
-    if (!(is_platform910_93 || is_platform950)) {
+    if (!(is_platform5102 || is_platform950)) {
         OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Only support Ascend910_93 and Ascend950");
         return false;
     }
 
     NodeIo input;
-    OP_LOGE_IF(
-        match_result->GetCapturedTensor(CAPTURE_TENSOR_IDX_INPUT, input) != SUCCESS, false, FUSION_PASS_NAME,
-        "Failed to GetCaptrue tensor");
+    OP_LOGE_IF(match_result->GetCapturedTensor(CAPTURE_TENSOR_IDX_INPUT, input) != SUCCESS, false, FUSION_PASS_NAME,
+               "Failed to GetCaptrue tensor");
 
     auto inputNode = input.node;
     AscendString nodeName;
@@ -85,7 +85,7 @@ bool WhereFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match
     inputNode.GetInputDesc(0, inputDesc);
 
     // The fusion pass does not support more than 2 inputs
-    if (inputNode.GetInputsSize() > 1) {
+    if (inputNode.GetInputsSize() > INPUT_NUM_COUNT) {
         OPS_LOG_D(FUSION_PASS_NAME.c_str(), "%s does not support more than 2 inputs", nodeName.GetString());
         return false;
     }
@@ -93,9 +93,8 @@ bool WhereFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match
     // The fusion pass does not support the input dtype not in dtypes of nonzero.
     DataType inputDtype = inputDesc.GetDataType();
     auto dtypeIter = std::find(NONZERO_DTYPE_SUPPORT_LIST.begin(), NONZERO_DTYPE_SUPPORT_LIST.end(), inputDtype);
-
     if (dtypeIter == NONZERO_DTYPE_SUPPORT_LIST.end()) {
-        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "%s does not support input dytpe %d.", nodeName.GetString(), inputDtype);
+        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "%s does not support input dtype %d.", nodeName.GetString(), inputDtype);
         return false;
     }
 
@@ -114,15 +113,15 @@ GraphUniqPtr WhereFusionPass::Replacement(const std::unique_ptr<MatchResult>& ma
     GetInputsInfo(subGraphInputs, inputShapes, inputDtpyes, inputFormats);
 
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
-    auto nonzeroInput =
-        replaceGraphBuilder.CreateInput(0, "x", inputDtpyes[0], inputFormats[0], inputShapes[0].GetDims());
+    auto nonzeroInput = replaceGraphBuilder.CreateInput(0, "x", inputDtpyes[0], inputFormats[0],
+                                                        inputShapes[0].GetDims());
 
     ge::Graph* graphPtr = replaceGraphBuilder.GetCGraphBuilder()->GetGraph();
     GNode nonZero = es::CompliantNodeBuilder(graphPtr)
-                    .OpType("NonZero")
-                    .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                    .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                    .Build();
+                        .OpType("NonZero")
+                        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
 
     GNode xNode = *nonzeroInput.GetProducer();
     es::AddEdgeAndUpdatePeerDesc(*graphPtr, xNode, 0, nonZero, 0);
@@ -138,7 +137,6 @@ GraphUniqPtr WhereFusionPass::Replacement(const std::unique_ptr<MatchResult>& ma
 
     // repalce output
     GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({nonzeroOutput});
-
     // todo：exce infershape to shape/dtype
     if (InferShape(replaceGraph, subGraphInputs) != SUCCESS) {
         OPS_LOG_E(FUSION_PASS_NAME.c_str(), "Infershape for replacement failed.");
@@ -147,9 +145,8 @@ GraphUniqPtr WhereFusionPass::Replacement(const std::unique_ptr<MatchResult>& ma
     return replaceGraph;
 }
 
-static void GetInputsInfo(
-    const std::vector<SubgraphInput>& subGraphInputs, std::vector<Shape>& inputShapes,
-    std::vector<DataType>& inputDtpyes, std::vector<Format>& inputFormats)
+static void GetInputsInfo(const std::vector<SubgraphInput>& subGraphInputs, std::vector<Shape>& inputShapes,
+                          std::vector<DataType>& inputDtpyes, std::vector<Format>& inputFormats)
 {
     for (const auto& subGraphInput : subGraphInputs) {
         auto matchNode = subGraphInput.GetAllInputs().at(0);

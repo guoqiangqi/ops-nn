@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -57,7 +57,7 @@
       <td>scalar</td>
       <td>输入</td>
       <td>表示进行n次方运算的指数，对应公式中的`exponent`。元素个数为1。</td>
-      <td>FLOAT32、INT64、FLOAT16、DOUBLE</td>
+      <td>FLOAT32、FLOAT16、INT32</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -73,7 +73,7 @@
 
 ## 约束说明
 
-无
+- 输出不支持非连续Tensor。
 
 ## 调用说明
 

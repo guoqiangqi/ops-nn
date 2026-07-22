@@ -17,11 +17,11 @@
 
 - 接口功能：对输入张量x进行量化处理。
 - 计算公式：
-  
+
   $$
   out=round((x/scales)+zeroPoints)
   $$
-  
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnQuantizeGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnQuantize”接口执行计算。
@@ -85,8 +85,8 @@ aclnnStatus aclnnQuantize(
     <tr>
       <td>scales（aclTensor*）</td>
       <td>输入</td>
-      <td>表示量化过程中对x进行scales的张量。对应公式中的`scales`。</td>
-      <td><ul><li>支持空Tensor。</li><li>size需要为1或和输入x中axis轴的size相等。</li><li>如果`x`的dtype不是FLOAT32，需要和`x`的dtype一致。</li></ul></td>
+      <td>表示量化过程中的缩放因子张量。对应公式中的`scales`。</td>
+      <td><ul><li>支持空Tensor。</li><li>size需要为1或和输入x中axis轴的size相等。</li><li>如果`x`的dtype不是FLOAT32，scales的dtype需要和`x`的dtype一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -95,7 +95,7 @@ aclnnStatus aclnnQuantize(
     <tr>
       <td>zeroPoints（aclTensor*）</td>
       <td>输入</td>
-      <td>表示量化过程中对x进行offset的张量，对应公式中的`zeroPoints`。</td>
+      <td>表示量化过程中的零点偏移张量，对应公式中的`zeroPoints`。</td>
       <td><ul><li>支持空Tensor。</li><li>支持传入空指针。</li><li>size需要为1或和输入x中axis轴的size相等，并与scales的size相等。</li></ul></td>
       <td>INT32、INT8、UINT8、FLOAT32、BFLOAT16</td>
       <td>ND</td>
@@ -103,7 +103,7 @@ aclnnStatus aclnnQuantize(
       <td>√</td>
     </tr>
     <tr>
-      <td>dstType（aclDataType）</td>
+      <td>dtype（aclDataType）</td>
       <td>输入</td>
       <td>指定输出的数据类型。</td>
       <td>支持配置为ACL_INT8、ACL_UINT8、ACL_INT32、ACL_HIFLOAT8、ACL_FLOAT8_E4M3FN、ACL_FLOAT8_E5M2。</td>
@@ -126,7 +126,7 @@ aclnnStatus aclnnQuantize(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>表示量化输出Tensor。对应公式中的`out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>其shape需要与`x`一致，数据类型由入参`dstType`指定。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>其shape需要与`x`一致，数据类型由入参`dtype`指定。</li></ul></td>
       <td>INT8、UINT8、INT32、HIFLOAT8、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>1-8</td>
@@ -154,24 +154,24 @@ aclnnStatus aclnnQuantize(
     </tr>
   </tbody>
   </table>
-  
+
   - <term>Atlas 推理系列产品</term>：
     - 数据类型：
       - 入参`x`、`scales`不支持BFLOAT16、FLOAT32。
       - 入参`zeroPoints`不支持FLOAT32。且当数据类型为BFLOAT16时，`x`、`scales`数据类型均为BFLOAT16。
       - 出参`out`仅支持INT8、UINT8、INT32。
-    - 入参`dstType`仅支持取值ACL_INT8、ACL_UINT8、ACL_INT32。
+    - 入参`dtype`仅支持取值ACL_INT8、ACL_UINT8、ACL_INT32。
 
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - 数据类型：
       - 入参`zeroPoints`不支持FLOAT32。且当数据类型为BFLOAT16时，`x`、`scales`数据类型均为BFLOAT16。
       - 出参`out`仅支持INT8、UINT8、INT32。
-    - 入参`dstType`仅支持取值ACL_INT8、ACL_UINT8、ACL_INT32。
-  
+    - 入参`dtype`仅支持取值ACL_INT8、ACL_UINT8、ACL_INT32。
+
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -201,7 +201,7 @@ aclnnStatus aclnnQuantize(
       <td>输入axis指定的轴超出输入x的维度数。</td>
     </tr>
     <tr>
-      <td>dstType不在有效取值范围。</td>
+      <td>dtype不在有效取值范围。</td>
     </tr>
     <tr>
       <td>输入scales和zeroPoints的size不相等。</td>
@@ -210,7 +210,7 @@ aclnnStatus aclnnQuantize(
       <td>输入scales和zeroPoints的size不为1时，与输入axis指定轴的size不相等。</td>
     </tr>
     <tr>
-      <td>输入out的数据类型与输入dstTyped的取值不一致。</td>
+      <td>输出out的数据类型与输入dtype的取值不一致。</td>
     </tr>
   </tbody></table>
 

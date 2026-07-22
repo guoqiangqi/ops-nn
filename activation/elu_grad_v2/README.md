@@ -1,7 +1,5 @@
 # EluGradV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/elu_grad_v2)
-
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -61,14 +59,14 @@
       <td>grads</td>
       <td>输入</td>
       <td>公式中的gradOutput</td>
-      <td>FLOAT,FLOAT16,BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>activations</td>
       <td>输入</td>
       <td>公式中的x</td>
-      <td>FLOAT,FLOAT16,BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -102,11 +100,15 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>公式中的输出张量gradInput</td>
+      <td>公式中的输出张量gradInput。</td>
       <td>同grads</td>
       <td>ND</td>
     </tr>
   </tbody></table>
+
+## 约束说明
+
+无
 
 ## 调用说明
 

@@ -19,36 +19,31 @@
 
 - 计算公式：
 
-  1. $input$与$wight^T$做矩阵乘得到：
+  1. $input$与$weight^T$做矩阵乘得到：
 
      $$
      vocabParallelLogitsOutOptional = input @ weight^T
-     $$
-     
+     $$  
   2. 计算$vocabParallelLogitsOutOptional$每行的最大值：
 
      $$
      logitsMaxLocalOut = max(vocabParallelLogitsOutOptional, dim=-1)
      $$
-     
   3. 计算$vocabParallelLogitsOutOptional$与$logitsMaxLocalOut$的差值：
 
      $$
      subRes[b][n] = vocabParallelLogitsOutOptional[b][n] - logitsMaxLocalOut[b]
      $$
-
   4. 计算$subRes$经过指数运算后每行的和
 
      $$
      sumExpLogitsLocalOut = sum(exp(subRes), dim=-1)
      $$
-
   5. 计算$target$小于$vocabStartIndex$或$target$大于$vocabEndIndex$的mask
 
      $$
      targetMask = (target < vocabStartIndex) | (target > vocabEndIndex)
      $$
-
   6. 计算$maskedTargetOut$
 
      $$
@@ -58,7 +53,6 @@
      target[b] - vocabStartIndex & \text{targetMask[b]=false}
      \end{cases}
      $$
-
   7. 计算$predictedLogitsLocalOut$
 
      $$
@@ -68,7 +62,6 @@
      subRes[b][maskedTargetOut[b]] & \text{targetMask[b]=false}
      \end{cases}
      $$
-
   8. 计算$targetMaskOut$
 
      $$
@@ -446,7 +439,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化, 参考acl API手册
+  // 1.（固定写法）device/stream初始化,参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -538,7 +531,7 @@ int main() {
   // 调用aclnnFusedLinearOnlineMaxSum第二段接口
   ret = aclnnFusedLinearOnlineMaxSum(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedLinearOnlineMaxSum failed. ERROR: %d\n", ret); return ret);
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改

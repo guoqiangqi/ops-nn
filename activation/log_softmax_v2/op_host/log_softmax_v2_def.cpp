@@ -14,10 +14,8 @@
  */
 #include "register/op_def_registry.h"
 
-namespace ops
-{
-class LogSoftmaxV2 : public OpDef
-{
+namespace ops {
+class LogSoftmaxV2 : public OpDef {
 public:
     explicit LogSoftmaxV2(const char* name) : OpDef(name)
     {
@@ -43,9 +41,8 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "log_softmax_v2_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().AddConfig("mc62cm12a", aicoreConfig);
     }
 };
 
 OP_ADD(LogSoftmaxV2);
-}  // namespace ops
+} // namespace ops

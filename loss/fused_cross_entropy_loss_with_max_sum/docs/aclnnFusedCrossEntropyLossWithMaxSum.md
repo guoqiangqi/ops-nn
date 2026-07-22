@@ -6,7 +6,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -35,7 +35,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize(
     const aclTensor* logitsMax,
     const aclTensor* sumExpLogits,
     const aclTensor* predictedLogits,
-    float            labelSmoothing, 
+    float            labelSmoothing,
     const aclTensor* inputOptional,
     const aclTensor* weightOptional,
     const aclTensor* vocabParallelLogitsOptional,
@@ -196,7 +196,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
   <table class="tg" style="undefined;table-layout: fixed; width: 970px"><colgroup>
   <col style="width: 263px">
   <col style="width: 88px">
@@ -269,9 +269,9 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
         </tr>
       </tbody>
     </table>
- 
+
 - **返回值**
-  
+
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
@@ -343,7 +343,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -388,7 +388,7 @@ int main() {
   std::vector<float> vocabParallelLogitsOptionalHostData = {1, 0.5, 0.5, 1};
   std::vector<float> lossOutHostData = {0, 0};
   std::vector<float> softMaxOutOptionalHostData = {0, 0, 0, 0};
-  // 创建 aclTensor
+  // 创建aclTensor
   ret = CreateAclTensor(logitsMaxHostData, logitsMaxShape, &logitsMaxDeviceAddr, aclDataType::ACL_FLOAT, &logitsMax);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
@@ -430,7 +430,7 @@ int main() {
   ret = aclnnFusedCrossEntropyLossWithMaxSum(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedCrossEntropyLossWithMaxSum failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

@@ -14,11 +14,9 @@
  */
 #include "register/op_def_registry.h"
 
-namespace ops
-{
+namespace ops {
 
-class LpNormV2 : public OpDef
-{
+class LpNormV2 : public OpDef {
 public:
     explicit LpNormV2(const char* name) : OpDef(name)
     {
@@ -43,9 +41,8 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "lp_norm_v2_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().AddConfig("mc62cm12a", aicoreConfig);
     }
 };
 
 OP_ADD(LpNormV2);
-}  // namespace ops
+} // namespace ops

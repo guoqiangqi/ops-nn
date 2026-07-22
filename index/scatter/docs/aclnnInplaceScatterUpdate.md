@@ -22,7 +22,7 @@
 
   **场景一：** indices为1维，axis指定更新的维度shape为1，indices指定的是每个batch维度（最高维）在axis维度的偏移。
 
-  ```
+  ```text
   样例输入：
   data:(a, b, c, d)
   updates:(a, b, 1, d)
@@ -35,7 +35,7 @@
 
   **场景二：** indices为1维，axis指定更新的维度shape大于1，indices指定的是每个batch维度（最高维）在axis维度的偏移。
 
-  ```
+  ```text
   样例输入：
   data:(a, b, c, d)
   updates:(a, b, e, d), indices[i] + e <= c
@@ -324,7 +324,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -372,7 +372,7 @@ int main() {
   ret = aclnnInplaceScatterUpdate(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceScatterUpdate failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -391,7 +391,7 @@ int main() {
   aclDestroyTensor(indices);
   aclDestroyTensor(updates);
 
-  // 7. 释放device 资源
+  // 7. 释放device资源
   aclrtFree(selfRefDeviceAddr);
   aclrtFree(indicesDeviceAddr);
   aclrtFree(updatesDeviceAddr);

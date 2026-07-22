@@ -68,12 +68,11 @@ __aicore__ inline RoundMode ConvertRoundMode(int64_t roundModeVal)
 };
 
 template <typename T>
-class InnerComputer
-{
+class InnerComputer {
 public:
-    __aicore__ inline void Compute(
-        LocalTensor<T>& dataLocal, LocalTensor<T>& outLocal, LocalTensor<float>& float32Tensor, int8_t roundModeValue,
-        uint32_t maxCastDataCount, int64_t dataCount)
+    __aicore__ inline void Compute(LocalTensor<T>& dataLocal, LocalTensor<T>& outLocal,
+                                   LocalTensor<float>& float32Tensor, int8_t roundModeValue, uint32_t maxCastDataCount,
+                                   int64_t dataCount)
     {
         uint32_t castTimes = 0;
         uint32_t castTimesRemainder = 0;
@@ -90,15 +89,15 @@ public:
         }
 
         if (castTimesRemainder > 0) {
-            ComputerPerCast(
-                dataLocal, outLocal, float32Tensor, roundModeValue, maxCastDataCount, castTimes, castTimesRemainder);
+            ComputerPerCast(dataLocal, outLocal, float32Tensor, roundModeValue, maxCastDataCount, castTimes,
+                            castTimesRemainder);
         }
     }
 
 private:
-    __aicore__ inline void ComputerPerCast(
-        LocalTensor<T>& dataLocal, LocalTensor<T>& outLocal, LocalTensor<float>& float32Tensor, int8_t roundModeValue,
-        uint32_t maxCastDataCount, uint16_t index, int64_t dataCount)
+    __aicore__ inline void ComputerPerCast(LocalTensor<T>& dataLocal, LocalTensor<T>& outLocal,
+                                           LocalTensor<float>& float32Tensor, int8_t roundModeValue,
+                                           uint32_t maxCastDataCount, uint16_t index, int64_t dataCount)
     {
         PipeBarrier<PIPE_V>();
         Cast(float32Tensor, dataLocal[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
@@ -121,12 +120,11 @@ private:
 };
 
 template <>
-class InnerComputer<float>
-{
+class InnerComputer<float> {
 public:
-    __aicore__ inline void Compute(
-        LocalTensor<float>& dataLocal, LocalTensor<float>& outLocal, LocalTensor<float>& float32Tensor,
-        int8_t roundModeValue, uint32_t maxCastDataCount, int64_t dataCount)
+    __aicore__ inline void Compute(LocalTensor<float>& dataLocal, LocalTensor<float>& outLocal,
+                                   LocalTensor<float>& float32Tensor, int8_t roundModeValue, uint32_t maxCastDataCount,
+                                   int64_t dataCount)
     {
         if (roundModeValue == CAST_FRAC) {
             Cast(outLocal, dataLocal, RoundMode::CAST_TRUNC, dataCount);
@@ -138,13 +136,30 @@ public:
     }
 };
 
+template <>
+class InnerComputer<int16_t> {
+public:
+    __aicore__ inline void Compute(LocalTensor<int16_t>& dataLocal, LocalTensor<int16_t>& outLocal,
+                                   LocalTensor<float>& float32Tensor, int8_t roundModeValue, uint32_t maxCastDataCount,
+                                   int64_t dataCount)
+    {
+        if (roundModeValue == CAST_FRAC) {
+            // Integers have no fractional part, output entirely 0.
+            Duplicate(outLocal, static_cast<int16_t>(0), dataCount);
+        } else {
+            // For standard rounding operations (CEIL, FLOOR, ROUND, TRUNC, RINT, NONE) on integers,
+            // the result is the input itself. Completely avoids the V unit compute and performs a UB-UB copy.
+            Adds(outLocal, dataLocal, static_cast<int16_t>(0), dataCount);
+        }
+    }
+};
+
 template <typename T>
-class ForeachRoundOffNumberND
-{
+class ForeachRoundOffNumberND {
 public:
     __aicore__ inline ForeachRoundOffNumberND(){};
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR roundMode, GM_ADDR y, GM_ADDR workspace, const ForeachCommonTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR roundMode, GM_ADDR y, GM_ADDR workspace,
+                                const ForeachCommonTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -157,8 +172,8 @@ private:
     __aicore__ inline void ParseTilingData(const ForeachCommonTilingData* tilingData);
     __aicore__ inline void SingleTensorProcess(int64_t dataCount, LocalTensor<float>& float32Tensor);
     __aicore__ inline void CopyIn(uint16_t index, int64_t dataCount, bool isRemainder);
-    __aicore__ inline void ComputeAndCopyOut(
-        uint16_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder);
+    __aicore__ inline void ComputeAndCopyOut(uint16_t index, int64_t dataCount, LocalTensor<float>& float32Tensor,
+                                             bool isRemainder);
     __aicore__ inline __gm__ T* GetInputTensorAddr(uint16_t index);
     __aicore__ inline __gm__ T* GetOutputTensorAddr(uint16_t index);
 
@@ -180,11 +195,11 @@ private:
 
     // tiling params
     uint64_t inputsTensorUbSize = 0;
+    int64_t tensorStartOffset = {0};
+    int64_t tensorEndOffset = {0};
     const int64_t* tensorDataCountList = nullptr;
     uint16_t tensorStart = {0};
     uint16_t tensorEnd = {0};
-    int64_t tensorStartOffset = {0};
-    int64_t tensorEndOffset = {0};
 
     TQue<QuePosition::VECIN, 1> float32Queue;
 
@@ -192,8 +207,8 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void ForeachRoundOffNumberND<T>::Init(
-    GM_ADDR x, GM_ADDR roundMode, GM_ADDR y, GM_ADDR workspace, const ForeachCommonTilingData* tilingData)
+__aicore__ inline void ForeachRoundOffNumberND<T>::Init(GM_ADDR x, GM_ADDR roundMode, GM_ADDR y, GM_ADDR workspace,
+                                                        const ForeachCommonTilingData* tilingData)
 {
     blockIdx = GetBlockIdx();
     inTensorPtr = x;
@@ -214,6 +229,11 @@ __aicore__ inline void ForeachRoundOffNumberND<T>::Init(
         LocalTensor<float> float32Tensor = float32Queue.AllocTensor<float>();
         float32Queue.EnQue(float32Tensor);
         maxCastDataCount = inputsTensorUbSize / sizeof(float);
+    } else if (std::is_same<T, int16_t>::value) {
+        // No COPY_SPACE_MULTIPLE overhead logic, fully utilizes allocated UB
+        pipe.InitBuffer(dataQueue, BUFFER_NUM, inputsTensorUbSize);
+        pipe.InitBuffer(outQueue, BUFFER_NUM, inputsTensorUbSize);
+        maxDataCount = inputsTensorUbSize / sizeof(T);
     }
 #endif
     if (std::is_same<T, half>::value) {
@@ -246,19 +266,19 @@ __aicore__ inline void ForeachRoundOffNumberND<T>::Process()
         float32Tensor = float32Queue.DeQue<float>();
     }
 
-    for (uint16_t i = tensorStart; i <= tensorEnd; i++) {
+    for (uint16_t k = tensorStart; k <= tensorEnd; k++) {
         int64_t cursorStart = 0;
-        int64_t cursorEnd = tensorDataCountList[i] - 1;
+        int64_t cursorEnd = tensorDataCountList[k] - 1;
         int64_t dataCount = 0;
-        if (i == tensorStart) {
+        if (k == tensorStart) {
             cursorStart = tensorStartOffset;
         }
-        if (i == tensorEnd) {
+        if (k == tensorEnd) {
             cursorEnd = tensorEndOffset;
         }
         dataCount = cursorEnd - cursorStart + 1;
-        inTensorGM.SetGlobalBuffer(GetInputTensorAddr(i) + cursorStart);
-        outTensorGM.SetGlobalBuffer(GetOutputTensorAddr(i) + cursorStart);
+        inTensorGM.SetGlobalBuffer(GetInputTensorAddr(k) + cursorStart);
+        outTensorGM.SetGlobalBuffer(GetOutputTensorAddr(k) + cursorStart);
         SingleTensorProcess(dataCount, float32Tensor);
     }
 #if __CCE_AICORE__ >= 220
@@ -272,8 +292,8 @@ __aicore__ inline void ForeachRoundOffNumberND<T>::Process()
 }
 
 template <typename T>
-__aicore__ inline void ForeachRoundOffNumberND<T>::SingleTensorProcess(
-    int64_t dataCount, LocalTensor<float>& float32Tensor)
+__aicore__ inline void ForeachRoundOffNumberND<T>::SingleTensorProcess(int64_t dataCount,
+                                                                       LocalTensor<float>& float32Tensor)
 {
     // Batch handling and calculation.
     uint32_t copyTimes = dataCount / maxDataCount;
@@ -316,8 +336,9 @@ __aicore__ inline void ForeachRoundOffNumberND<T>::CopyIn(uint16_t index, int64_
 }
 
 template <typename T>
-__aicore__ inline void ForeachRoundOffNumberND<T>::ComputeAndCopyOut(
-    uint16_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder)
+__aicore__ inline void ForeachRoundOffNumberND<T>::ComputeAndCopyOut(uint16_t index, int64_t dataCount,
+                                                                     LocalTensor<float>& float32Tensor,
+                                                                     bool isRemainder)
 {
     LocalTensor<T> dataLocal = dataQueue.DeQue<T>();
     LocalTensor<T> outLocal = outQueue.AllocTensor<T>();

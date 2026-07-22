@@ -15,26 +15,26 @@
 
 ## 功能说明
 
-- 算子功能：将输入Tensor执行一个反量化的计算，再根据输入的weight、bias、epsilon执行归一化，最后根据输出的outputScale以及outputZeroPoint执行量化。
+- 算子功能：将输入Tensor执行一个反量化的计算，再根据输入的weight、bias、epsilon执行归一化，最后根据输入的outputScale以及outputZeroPoint执行量化。
 - 计算公式：
-  
-  1.反量化计算：
-  
-  $$
-  x' = (x - inputZeroPoint) * inputScale
-  $$
-  
-  2.归一化计算：
-  
-  $$
-  y =\frac{x' - mean}{\sqrt{var + ϵ}} * γ + β
-  $$
-  
-  3.量化计算：
-  
-  $$
-  out = round(\frac{y}{outputScale} + outputZeroPoint)
-  $$
+
+  1. 反量化计算：
+
+     $$
+     x' = (x - inputZeroPoint) * inputScale
+     $$
+
+  2. 归一化计算：
+
+     $$
+     y =\frac{x' - mean}{\sqrt{var + ϵ}} * γ + β
+     $$
+
+  3. 量化计算：
+
+     $$
+     out = round(\frac{y}{outputScale} + outputZeroPoint)
+     $$
 
 ## 参数说明
 
@@ -100,7 +100,7 @@
       <td>output_zero_point</td>
       <td>输入</td>
       <td>输入标量，模型输出数据的偏置，对应公式中的`outputZeroPoint`。传入值不能超过input对应数据类型的上下边界，例如INT8上下边界为[-128,127]。</td>
-      <td>FLOAT32</td>
+      <td>INT32</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -127,7 +127,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>模型输出的量化后的数据，对应公式中的`y`。数据类型、数据格式、shape与输入`x`保持一致。</td>
+      <td>模型输出的量化后的数据，对应公式中的`out`。数据类型、数据格式、shape与输入`x`保持一致。</td>
       <td>INT8、UINT8、INT32</td>
       <td>NCHW</td>
     </tr>

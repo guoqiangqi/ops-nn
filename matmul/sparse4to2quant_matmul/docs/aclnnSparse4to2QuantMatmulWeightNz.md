@@ -21,26 +21,26 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSparse4to2QuantMatmulGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnSparse4to2QuantMatmul”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnSparse4to2QuantMatmulWeightNz”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize(
-    const aclTensor *x, 
-    const aclTensor *sparseWeight, 
-    const aclTensor *index, 
+    const aclTensor *x,
+    const aclTensor *sparseWeight,
+    const aclTensor *index,
     const aclTensor *xScale,
-    const aclTensor *sparseWeightScale, 
-    const aclTensor *biasOptional, 
-    aclTensor       *out, 
+    const aclTensor *sparseWeightScale,
+    const aclTensor *biasOptional,
+    aclTensor       *out,
     uint64_t        *workspaceSize,
     aclOpExecutor   **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
-    void          *workspace, 
-    uint64_t      workspaceSize, 
-    aclOpExecutor *executor, 
+    void          *workspace,
+    uint64_t      workspaceSize,
+    aclOpExecutor *executor,
     aclrtStream   stream)
 ```
 
@@ -84,7 +84,7 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
         <td>sparseWeight</td>
         <td>输入</td>
         <td>矩阵乘运算中的右矩阵，经过aclnnTransSparse4to2Para接口处理后的稀疏矩阵。</td>
-        <td><ul><li>仅支持2维输入，ViewShape可表达为（n，k_half），其中k_half=ceil（k / 8） * 8 / 2。</li><li>StorageShape从aclnnTransSparse4to2Para接口出参sparseWeightDims和sparseWeightDimsNum获取，获取的值为4维，与ViewShape的关系为（ceil（k_half / 32），ceil（n / 16），16，32）。</li></ul></td>
+        <td><ul><li>仅支持2维输入，ViewShape可表达为（n，k_half），其中k_half=ceil（k / 8）* 8 / 2。</li><li>StorageShape从aclnnTransSparse4to2Para接口出参sparseWeightDims和sparseWeightDimsNum获取，获取的值为4维，与ViewShape的关系为（ceil（k_half / 32），ceil（n / 16），16，32）。</li></ul></td>
         <td>INT8</td>
         <td>FRACTAL_NZ</td>
         <td>2</td>
@@ -94,7 +94,7 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
         <td>index</td>
         <td>输入</td>
         <td>经过aclnnTransSparse4to2Para接口压缩后计算得到的索引矩阵。</td>
-        <td><ul><li>4维输入，ViewShape可表达为ceil（k_half / 32），ceil(n / 16)，16，8）。</li><li>StorageShape从aclnnTransSparse4to2Para接口出参indexDims和indexDimsNum获取, 获取的值为4维，与ViewShape相同，为（ceil（k_half / 32），ceil(n / 16)，16，8）。</li></ul></td>
+        <td><ul><li>4维输入，ViewShape可表达为ceil（k_half / 32），ceil(n / 16)，16，8）。</li><li>StorageShape从aclnnTransSparse4to2Para接口出参indexDims和indexDimsNum获取,获取的值为4维，与ViewShape相同，为（ceil（k_half / 32），ceil(n / 16)，16，8）。</li></ul></td>
         <td>UINT8</td>
         <td>ND</td>
         <td>4</td>
@@ -217,7 +217,7 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnSparse4to2QuantMatmulGetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -237,9 +237,12 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+- 确定性说明：
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnSparse4to2QuantMatmulWeightNz默认确定性实现。
+- 其他约束：
+  - x的最后一维即shape的描述中k的值不能超过65535。
+  - 当前只支持sparseWeightScale，xScale均不是nullptr的场景。
 
-1. x的最后一维即shape的描述中k的值不能超过65535。
-2. 当前只支持sparseWeightScale，xScale均不是nullptr的场景。
 
 ## 调用示例
 
@@ -402,7 +405,7 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
       return storageShape;
   }
 
-  int aclnnSparse4to2QuantMatmulTest(int32_t deviceId, aclrtStream& stream)
+  int aclnnSparse4to2QuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
   {
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
@@ -457,7 +460,7 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
 
       CREATE_TENSOR(xHostData, xShape, xDeviceAddr, aclDataType::ACL_INT8, x);
 
-      weightShape.back() = (weightShape.back() + 7) / 8 * 8 / 2; // 4选2后 K轴向上8对齐后减半
+      weightShape.back() = (weightShape.back() + 7) / 8 * 8 / 2; // 4选2后K轴向上8对齐后减半
       auto sparseWeightStorageShape = GenStorageShape(sparseWeightDims, sparseWeightDimsNum);
       CREATE_SPARSE_TENSOR(
           sparseWeightHostData, weightShape, sparseWeightStorageShape, sparseWeightDeviceAddr, aclDataType::ACL_INT8,
@@ -474,7 +477,7 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
       aclOpExecutor* executor;
       void* workspaceAddr = nullptr;
 
-      // 调用aclnnSparse4to2QuantMatmul第一段接口
+      // 调用aclnnSparse4to2QuantMatmulWeightNz第一段接口
       ret = aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize(
           x, sparseWeight, index, xScale, weightScale, bias, out, &workspaceSize, &executor);
 
@@ -488,11 +491,11 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
           CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
           workspaceAddrPtrTrans.reset(workspaceAddr);
       }
-      // 调用aclnnSparse4to2QuantMatmul第二段接口
+      // 调用aclnnSparse4to2QuantMatmulWeightNz第二段接口
       ret = aclnnSparse4to2QuantMatmulWeightNz(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmulWeightNz failed. ERROR: %d\n", ret); return ret);
 
-      // 4. （固定写法）同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -512,13 +515,13 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
 
   int main()
   {
-      // 1. （固定写法）device/stream初始化，参考acl API手册
+      // 1.（固定写法）device/stream初始化，参考acl API手册
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
       aclrtStream stream;
-      auto ret = aclnnSparse4to2QuantMatmulTest(deviceId, stream);
+      auto ret = aclnnSparse4to2QuantMatmulWeightNzTest(deviceId, stream);
       CHECK_FREE_RET(
-          ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmulTest failed. ERROR: %d\n", ret); return ret);
+          ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmulWeightNzTest failed. ERROR: %d\n", ret); return ret);
 
       Finalize(deviceId, stream);
       return 0;

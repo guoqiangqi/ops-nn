@@ -48,9 +48,8 @@ graphStatus InferShapeForDynamicDualLevelMxQuant(gert::InferShapeContext* contex
     OP_CHECK_NULL_WITH_CONTEXT(context, level1ScaleShape);
 
     std::string errMsg = optiling::ConcatString("Input x rank[", xShape->GetDimNum(), "] should be in [1, 7].");
-    OP_CHECK_IF(
-        xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "%s", errMsg.c_str()), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "%s", errMsg.c_str()), return ge::GRAPH_FAILED);
 
     if (Ops::Base::IsUnknownRank(*xShape)) {
         OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set y, scale shape to (-2, )");
@@ -64,29 +63,26 @@ graphStatus InferShapeForDynamicDualLevelMxQuant(gert::InferShapeContext* contex
 
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
-    const int32_t* level0BlockSize = attrsPtr->GetAttrPointer<int32_t>(INDEX_ATTR_BLOCK0_SIZE);
+    const int64_t* level0BlockSize = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK0_SIZE);
     OP_CHECK_NULL_WITH_CONTEXT(context, level0BlockSize);
-    const int32_t* level1BlockSize = attrsPtr->GetAttrPointer<int32_t>(INDEX_ATTR_BLOCK1_SIZE);
+    const int64_t* level1BlockSize = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK1_SIZE);
     OP_CHECK_NULL_WITH_CONTEXT(context, level1BlockSize);
     size_t dim1 = static_cast<size_t>(xShape->GetDimNum() - 1);
 
     int64_t dimSize1 = UNKNOWN_DIM_VALUE_;
     if (xShape->GetDim(dim1) != UNKNOWN_DIM_VALUE_) {
-        dimSize1 = Ops::Base::CeilDiv(xShape->GetDim(dim1), static_cast<int64_t>(*level0BlockSize));
+        dimSize1 = Ops::Base::CeilDiv(xShape->GetDim(dim1), *level0BlockSize);
     }
 
     *level0ScaleShape = *xShape;
     level0ScaleShape->SetDim(dim1, dimSize1);
 
-    OP_LOGD(
-        context->GetNodeName(), "x shape is : %s, level0Scale shape is %s.", Shape2String(*xShape).c_str(),
-        Shape2String(*level0ScaleShape).c_str());
+    OP_LOGD(context->GetNodeName(), "x shape is : %s, level0Scale shape is %s.", Shape2String(*xShape).c_str(),
+            Shape2String(*level0ScaleShape).c_str());
 
-    int64_t dimSize2 = 0;
-    if (xShape->GetDim(dim1) == UNKNOWN_DIM_VALUE_) {
-        dimSize2 = UNKNOWN_DIM_VALUE_;
-    } else {
-        dimSize2 = Ops::Base::CeilDiv(xShape->GetDim(dim1), static_cast<int64_t>(*level1BlockSize));
+    int64_t dimSize2 = UNKNOWN_DIM_VALUE_;
+    if (xShape->GetDim(dim1) != UNKNOWN_DIM_VALUE_) {
+        dimSize2 = Ops::Base::CeilDiv(xShape->GetDim(dim1), *level1BlockSize);
         dimSize2 = (dimSize2 + ALIGN_NUM - 1) / ALIGN_NUM;
     }
 
@@ -94,9 +90,8 @@ graphStatus InferShapeForDynamicDualLevelMxQuant(gert::InferShapeContext* contex
     level1ScaleShape->SetDim(dim1, dimSize2);
     level1ScaleShape->AppendDim(ALIGN_NUM);
 
-    OP_LOGD(
-        context->GetNodeName(), "x shape is : %s, level1Scale shape is %s.", Shape2String(*xShape).c_str(),
-        Shape2String(*level1ScaleShape).c_str());
+    OP_LOGD(context->GetNodeName(), "x shape is : %s, level1Scale shape is %s.", Shape2String(*xShape).c_str(),
+            Shape2String(*level1ScaleShape).c_str());
 
     OP_LOGD(context->GetNodeName(), "End to do InferShapeForDynamicDualLevelMxQuant");
     return ge::GRAPH_SUCCESS;

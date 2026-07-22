@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file kernel_matmul_mn_equal_one.h
+ * \file kernel_matmul_to_mul.h
  * \brief
  */
 
@@ -47,7 +47,7 @@ class KernelMatmulToMul {
 
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_>
 class KernelMatmulToMul<ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_,
-                             std::enable_if_t<std::is_same_v<BlockEpilogue_, Block::BlockEpilogueEmpty>>> {
+                        std::enable_if_t<std::is_same_v<BlockEpilogue_, Block::BlockEpilogueEmpty>>> {
 public:
     __aicore__ inline KernelMatmulToMul() {}
     __aicore__ inline ~KernelMatmulToMul() {}
@@ -61,10 +61,9 @@ public:
     static constexpr bool transB = BlockMmadBuilder::transB;
 
     // schedulerOp
-    using BlockSchedulerOp =
-        typename Block::BlockSchedulerSelector<ProblemShape, typename BlockMmadBuilder::L1TileShape,
-                                               typename BlockMmadBuilder::L0TileShape, BlockScheduler, transA,
-                                               transB>::SchedulerOp;
+    using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
+        ProblemShape, typename BlockMmadBuilder::L1TileShape, typename BlockMmadBuilder::L0TileShape, BlockScheduler,
+        transA, transB>::SchedulerOp;
     // mmadOp
     using BlockMmadOp = typename BlockMmadBuilder::BlockMmadOp;
     using BlockMmadArguments = typename BlockMmadBuilder::Arguments;
@@ -77,8 +76,8 @@ public:
     using AType = typename BlockMmadBuilder::AType;
     using BType = typename BlockMmadBuilder::BType;
     using CType = typename BlockMmadBuilder::CType;
-    using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
-    using ParamsShape = Shape<uint64_t, uint64_t, uint64_t>;
+    using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using ParamsShape = AscendC::Shape<uint64_t, uint64_t, uint64_t>;
 
     // ND layout
     using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
@@ -112,8 +111,7 @@ public:
         Params() = default;
     };
 
-    __aicore__ inline static TupleShape
-    ToShapeTuple(const ProblemShape& shape)
+    __aicore__ inline static TupleShape ToShapeTuple(const ProblemShape& shape)
     {
         return {shape.m, shape.n, shape.k, shape.b};
     }
@@ -163,7 +161,6 @@ public:
         int64_t tailK = Get<MNK_B>(blockInfo);
         int64_t tileNum = bs.GetTileNum();
         int64_t loopK = bs.GetLoopK();
-        int64_t loopM = bs.GetLoopM();
         bool dataCopyMode = bs.GetDataCopyMode();
         blockMmadOp.Init(problemShape_, blockInfo, loopK, hasBias_, dataCopyMode);
         int64_t loopOffsetA = baseMN;
@@ -174,19 +171,15 @@ public:
         if (n_ == 1 && !transA) {
             loopOffsetA = baseMN * k_;
         }
-        for (int64_t tileIdxM = 0; tileIdxM < loopM; ++tileIdxM) {
-            for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
-                if (tileIdx == tileNum - 1) {
-                    blockMmadOp.SetTailMN(tailMN);
-                } else {
-                    blockMmadOp.SetTailMN(baseMN);
-                }
-                int64_t offsetA = m_ == 1 ? tileIdxM * k_ : tileIdx * loopOffsetA;
-                int64_t offsetB = n_ == 1 ? 0 : tileIdx * loopOffsetB;
-                int64_t offsetC = tileIdxM * m_ * n_ + tileIdx * baseMN;
-                int64_t offsetBias = n_ == 1 ? 0 : tileIdx * baseMN;
-                blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias]);
+        for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
+            if (tileIdx == tileNum - 1) {
+                blockMmadOp.SetTailMN(tailMN);
             }
+            int64_t offsetA = m_ == 1 ? 0 : tileIdx * loopOffsetA;
+            int64_t offsetB = n_ == 1 ? 0 : tileIdx * loopOffsetB;
+            int64_t offsetC = tileIdx * baseMN;
+            int64_t offsetBias = m_ == 1 ? tileIdx * baseMN : 0;
+            blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias]);
         }
     }
 
@@ -244,13 +237,9 @@ public:
         return params;
     }
 
-    __aicore__ inline void operator()(const Params& params)
-    {
-        Run(params);
-    }
+    __aicore__ inline void operator()(const Params& params) { Run(params); }
 };
 
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
-

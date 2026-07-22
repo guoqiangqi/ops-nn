@@ -14,6 +14,8 @@
 #include <string>
 #include <cstdint>
 #include "gtest/gtest.h"
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
 #include "tikicpulib.h"
 #include "swi_glu_grad_tiling_def.h"
 
@@ -22,19 +24,16 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void swi_glu_grad(GM_ADDR gradout_gm, GM_ADDR input_gm, GM_ADDR output_gm,
-                                                GM_ADDR workspace, GM_ADDR tiling);
+                                                   GM_ADDR workspace, GM_ADDR tiling);
 
 class swi_glu_grad_test : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-      cout << "swi_glu_grad_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase() {
-      cout << "swi_glu_grad_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "swi_glu_grad_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "swi_glu_grad_test TearDown\n" << endl; }
 };
 
-TEST_F(swi_glu_grad_test, test_case_fp16) {
+TEST_F(swi_glu_grad_test, test_case_fp16)
+{
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t gradoutByteSize = 256 * 320 * sizeof(int16_t);
     size_t inputByteSize = 256 * 320 * 2 * sizeof(int16_t);
@@ -54,8 +53,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16) {
     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
 
@@ -75,10 +73,10 @@ TEST_F(swi_glu_grad_test, test_case_fp16) {
     AscendC::GmFree(x_grad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }
 
-TEST_F(swi_glu_grad_test, test_case_fp32) {
+TEST_F(swi_glu_grad_test, test_case_fp32)
+{
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t gradoutByteSize = 256 * 320 * sizeof(int32_t);
     size_t inputByteSize = 256 * 320 * 2 * sizeof(int32_t);
@@ -98,8 +96,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32) {
     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
 
@@ -119,10 +116,10 @@ TEST_F(swi_glu_grad_test, test_case_fp32) {
     AscendC::GmFree(x_grad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }
 
-TEST_F(swi_glu_grad_test, test_case_bf16) {
+TEST_F(swi_glu_grad_test, test_case_bf16)
+{
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t gradoutByteSize = 256 * 320 * sizeof(int16_t);
     size_t inputByteSize = 256 * 320 * 2 * sizeof(int16_t);
@@ -142,8 +139,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16) {
     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
 
@@ -163,10 +159,10 @@ TEST_F(swi_glu_grad_test, test_case_bf16) {
     AscendC::GmFree(x_grad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }
 
-TEST_F(swi_glu_grad_test, test_case_fp16_noalign) {
+TEST_F(swi_glu_grad_test, test_case_fp16_noalign)
+{
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t gradoutByteSize = 256 * 300 * sizeof(int16_t);
     size_t inputByteSize = 256 * 300 * 2 * sizeof(int16_t);
@@ -186,8 +182,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16_noalign) {
     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
 
@@ -207,10 +202,10 @@ TEST_F(swi_glu_grad_test, test_case_fp16_noalign) {
     AscendC::GmFree(x_grad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }
 
-TEST_F(swi_glu_grad_test, test_case_fp32_noalign) {
+TEST_F(swi_glu_grad_test, test_case_fp32_noalign)
+{
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t gradoutByteSize = 256 * 300 * sizeof(float);
     size_t inputByteSize = 256 * 300 * 2 * sizeof(float);
@@ -230,8 +225,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32_noalign) {
     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
 
@@ -251,10 +245,10 @@ TEST_F(swi_glu_grad_test, test_case_fp32_noalign) {
     AscendC::GmFree(x_grad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }
 
-TEST_F(swi_glu_grad_test, test_case_bf16_noalign) {
+TEST_F(swi_glu_grad_test, test_case_bf16_noalign)
+{
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t gradoutByteSize = 256 * 300 * sizeof(int16_t);
     size_t inputByteSize = 256 * 300 * 2 * sizeof(int16_t);
@@ -274,8 +268,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16_noalign) {
     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
 
@@ -295,10 +288,10 @@ TEST_F(swi_glu_grad_test, test_case_bf16_noalign) {
     AscendC::GmFree(x_grad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }
 
-TEST_F(swi_glu_grad_test, test_case_fp16_no_buffer) {
+TEST_F(swi_glu_grad_test, test_case_fp16_no_buffer)
+{
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t gradoutByteSize = 256 * 320 * sizeof(int16_t);
     size_t inputByteSize = 256 * 320 * 2 * sizeof(int16_t);
@@ -318,8 +311,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16_no_buffer) {
     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
 
@@ -339,10 +331,10 @@ TEST_F(swi_glu_grad_test, test_case_fp16_no_buffer) {
     AscendC::GmFree(x_grad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }
 
-TEST_F(swi_glu_grad_test, test_case_fp32_no_buffer) {
+TEST_F(swi_glu_grad_test, test_case_fp32_no_buffer)
+{
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t gradoutByteSize = 256 * 320 * sizeof(int32_t);
     size_t inputByteSize = 256 * 320 * 2 * sizeof(int32_t);
@@ -362,8 +354,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32_no_buffer) {
     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
 
@@ -383,10 +374,10 @@ TEST_F(swi_glu_grad_test, test_case_fp32_no_buffer) {
     AscendC::GmFree(x_grad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }
 
-TEST_F(swi_glu_grad_test, test_case_bf16_no_buffer) {
+TEST_F(swi_glu_grad_test, test_case_bf16_no_buffer)
+{
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t gradoutByteSize = 256 * 320 * sizeof(int16_t);
     size_t inputByteSize = 256 * 320 * 2 * sizeof(int16_t);
@@ -406,8 +397,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16_no_buffer) {
     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
 
@@ -427,10 +417,10 @@ TEST_F(swi_glu_grad_test, test_case_bf16_no_buffer) {
     AscendC::GmFree(x_grad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }
 
-TEST_F(swi_glu_grad_test, test_case_fp16_noalign_no_buffer) {
+TEST_F(swi_glu_grad_test, test_case_fp16_noalign_no_buffer)
+{
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t gradoutByteSize = 256 * 300 * sizeof(int16_t);
     size_t inputByteSize = 256 * 300 * 2 * sizeof(int16_t);
@@ -450,8 +440,7 @@ TEST_F(swi_glu_grad_test, test_case_fp16_noalign_no_buffer) {
     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
 
@@ -471,10 +460,10 @@ TEST_F(swi_glu_grad_test, test_case_fp16_noalign_no_buffer) {
     AscendC::GmFree(x_grad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }
 
-TEST_F(swi_glu_grad_test, test_case_fp32_noalign_no_buffer) {
+TEST_F(swi_glu_grad_test, test_case_fp32_noalign_no_buffer)
+{
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t gradoutByteSize = 256 * 300 * sizeof(float);
     size_t inputByteSize = 256 * 300 * 2 * sizeof(float);
@@ -494,8 +483,7 @@ TEST_F(swi_glu_grad_test, test_case_fp32_noalign_no_buffer) {
     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
 
@@ -515,10 +503,10 @@ TEST_F(swi_glu_grad_test, test_case_fp32_noalign_no_buffer) {
     AscendC::GmFree(x_grad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }
 
-TEST_F(swi_glu_grad_test, test_case_bf16_noalign_no_buffer) {
+TEST_F(swi_glu_grad_test, test_case_bf16_noalign_no_buffer)
+{
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t gradoutByteSize = 256 * 300 * sizeof(int16_t);
     size_t inputByteSize = 256 * 300 * 2 * sizeof(int16_t);
@@ -538,8 +526,7 @@ TEST_F(swi_glu_grad_test, test_case_bf16_noalign_no_buffer) {
     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
 
@@ -559,5 +546,4 @@ TEST_F(swi_glu_grad_test, test_case_bf16_noalign_no_buffer) {
     AscendC::GmFree(x_grad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }

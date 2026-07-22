@@ -30,15 +30,9 @@ using namespace LogSigmoidGradOp;
 namespace optiling {
 static constexpr uint64_t LOGSIGMOID_GRAD_COMMON_TILING_PRIORITY = 0;
 
-ge::graphStatus LogSigmoidGradTiling::GetShapeAttrsInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LogSigmoidGradTiling::GetShapeAttrsInfo() { return ge::GRAPH_SUCCESS; }
 
-bool LogSigmoidGradTiling::IsCapable()
-{
-    return true;
-}
+bool LogSigmoidGradTiling::IsCapable() { return true; }
 
 ge::graphStatus LogSigmoidGradTiling::DoOpTiling()
 {
@@ -52,12 +46,11 @@ ge::graphStatus LogSigmoidGradTiling::DoOpTiling()
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
     ge::DataType outputDtype = outputDesc->GetDataType();
     if ((input0DType != input1DType) || (outputDtype != input0DType)) {
-        OP_LOGE(
-            context_->GetNodeName(),
-            "dtype of gradOutput[%s], dtype of self[%s], dtype of gradInput[%s] are not equal.",
-            Ops::Base::ToString(static_cast<ge::DataType>(input0DType)).c_str(),
-            Ops::Base::ToString(static_cast<ge::DataType>(input1DType)).c_str(),
-            Ops::Base::ToString(static_cast<ge::DataType>(outputDtype)).c_str());
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "gradOutput, self, gradInput",
+                                               ge::TypeUtils::DataTypeToSerialString(input0DType) + ", " +
+                                                   ge::TypeUtils::DataTypeToSerialString(input1DType) + ", " +
+                                                   ge::TypeUtils::DataTypeToSerialString(outputDtype),
+                                               "The dtypes of gradOutput, self and gradInput must be the same");
         return ge::GRAPH_FAILED;
     }
 
@@ -75,45 +68,29 @@ ge::graphStatus LogSigmoidGradTiling::DoOpTiling()
         status = brcBaseTiling.DoTiling();
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode());
     } else {
-        OP_LOGE(
-            context_->GetNodeName(),
-            "Input0[gradOutput]:%s and input1[self]:%s is only support float16, bfloat16, float32",
-            Ops::Base::ToString(static_cast<ge::DataType>(input0DType)).c_str(),
-            Ops::Base::ToString(static_cast<ge::DataType>(input1DType)).c_str());
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context_->GetNodeName(), "gradOutput, self",
+            ge::TypeUtils::DataTypeToSerialString(input0DType) + ", " +
+                ge::TypeUtils::DataTypeToSerialString(input1DType),
+            "The dtypes of gradOutput and self must be DT_FLOAT16, DT_BF16 or DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(
-        status != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "BroadcastBaseTiling do tiling failed."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(status != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "BroadcastBaseTiling do tiling failed."),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus LogSigmoidGradTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LogSigmoidGradTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t LogSigmoidGradTiling::GetTilingKey() const
-{
-    return tilingKey;
-}
+uint64_t LogSigmoidGradTiling::GetTilingKey() const { return tilingKey; }
 
-ge::graphStatus LogSigmoidGradTiling::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LogSigmoidGradTiling::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus LogSigmoidGradTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LogSigmoidGradTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus LogSigmoidGradTiling::GetPlatformInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LogSigmoidGradTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus TilingForLogSigmoidGrad(gert::TilingContext* context)
 {
@@ -122,7 +99,7 @@ ge::graphStatus TilingForLogSigmoidGrad(gert::TilingContext* context)
         OP_LOGE("LogSigmoidGrad", "Tiling context is null");
         return ge::GRAPH_FAILED;
     }
-    auto compileInfo = reinterpret_cast<const BroadcastCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const BroadcastCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     OP_LOGD("LogSigmoidGradTiling", "Enter ascendc LogSigmoidGradTiling");
     LogSigmoidGradTiling tiling(context);
