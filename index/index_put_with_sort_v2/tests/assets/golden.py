@@ -207,24 +207,22 @@ def index_put_with_sort_v2_golden(
 
     value_tensor = torch.from_numpy(values)
     reshaped_value_tensor = reshape_value_tensor(value_tensor, mask, x_shape)
-    unique_values = slice_value_tensor(  # noqa: F841  used via exec()
+    unique_values = slice_value_tensor(
         reshaped_value_tensor, mask, x_shape, return_index
     )
     mask = indexed_sizes
     if accumulate:
         x_torch.index_put_(origin_indices_list, value_tensor, accumulate)
     else:
-        cmd = "x_torch["
+        index_tuple = []
         idx = 0
         for i in range(len(mask)):
             if mask[i]:
-                cmd += "uniq_tensors[{}]".format(idx)
+                index_tuple.append(uniq_tensors[idx])
                 idx += 1
             else:
-                cmd += ":"
-            cmd += ","
-        cmd += "] = unique_values"
-        exec(cmd)
+                index_tuple.append(slice(None))
+        x_torch[tuple(index_tuple)] = unique_values
     if bf16_mark:
         x_torch = x_torch.to(torch.bfloat16)
     res = x_torch.numpy()
