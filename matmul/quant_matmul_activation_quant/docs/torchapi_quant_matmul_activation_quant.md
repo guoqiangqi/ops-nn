@@ -99,7 +99,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, x2_scale, *, x1_scal
 | 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
 | `x1` | Tensor | 必选 | 矩阵乘运算中的左矩阵。数据格式为 ND。最后两维为 `(M, K)` 或 `(K, M)`，由与 `x2` 的维度匹配自动推导。 | torch.float8_e4m3fn、torch.float8_e5m2 | 2-6 维，`(..., M, K)` 或 `(..., K, M)` |
-| `x2` | Tensor | 必选 | 矩阵乘运算中的右矩阵。数据格式为 FRACTAL_NZ。最后两维为 `(K, N)` 或 `(N, K)`，由与 `x1` 的维度匹配自动推导。 | torch.float8_e4m3fn | 4-8 维，`(..., K, N)` 或 `(..., N, K)` |
+| `x2` | Tensor | 必选 | 矩阵乘运算中的右矩阵。数据格式为 FRACTAL_NZ。最后两维为 `(K, N)` 或 `(N, K)`，由与 `x1` 的维度匹配自动推导。 | torch.float8_e4m3fn | 2-6 维，`(..., K, N)` 或 `(..., N, K)` |
 | `x2_scale` | Tensor | 必选 | 矩阵乘计算时 x2 的 MX 量化缩放因子。数据格式为 ND。batch 维须与 `x2` 一致。 | torch.float8_e8m0fnu | `(..., K//64, N, 2)` 或 `(..., N, K//64, 2)`（随 `x2` 方向） |
 | `x1_scale` | Tensor | 可选 | 矩阵乘计算时 x1 的 MX 量化缩放因子。数据格式为 ND。batch 维须与 `x1` 一致。 | torch.float8_e8m0fnu | `(..., M, K//64, 2)` 或 `(..., K//64, M, 2)`（随 `x1` 方向） |
 | `bias` | Tensor | 可选 | 矩阵乘运算后累加的偏置。数据格式为 ND。 | FLOAT32 | `(N,)` |
@@ -120,7 +120,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, x2_scale, *, x1_scal
 | 输出名 | 输出类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
 | `y` | Tensor | 必选 | 动态量化后的矩阵乘及激活计算结果。 | torch.float8_e4m3fn、torch.float8_e5m2 | `(..., M, N)`； |
-| `y_scale` | Tensor | 必选 | 动态量化后每个分组对应的量化尺度，最后一维固定为 2。 | torch.float8_e8m0fnu | `(..., M, CeilDiv(CeilDiv(N, 32), 2), 2)` |
+| `y_scale` | Tensor | 必选 | 动态量化后每个分组对应的量化尺度，最后一维固定为 2。 | torch.float8_e8m0fnu | `(..., M, CeilDiv(N, 64), 2)` |
 
 ## 约束说明
 

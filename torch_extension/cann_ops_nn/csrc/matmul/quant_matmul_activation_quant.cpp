@@ -35,47 +35,6 @@ int64_t CeilDiv(int64_t value, int64_t factor)
     return value_num;
 }
 
-static std::unordered_map<const aclDataType, const at::ScalarType>
-    ACL_TYPE_TO_SCALAR_TYPE_MAP = {{ACL_DT_UNDEFINED, at::ScalarType::Undefined},
-                                   {ACL_FLOAT, at::ScalarType::Float},
-                                   {ACL_FLOAT16, at::ScalarType::Half},
-                                   {ACL_INT8, at::ScalarType::Char},
-                                   {ACL_INT32, at::ScalarType::Int},
-                                   {ACL_UINT8, at::ScalarType::Byte},
-                                   {ACL_INT16, at::ScalarType::Short},
-                                   {ACL_UINT16, at::ScalarType::UInt16},
-                                   {ACL_UINT32, at::ScalarType::UInt32},
-                                   {ACL_INT64, at::ScalarType::Long},
-                                   {ACL_UINT64, at::ScalarType::UInt64},
-                                   {ACL_DOUBLE, at::ScalarType::Double},
-                                   {ACL_BOOL, at::ScalarType::Bool},
-                                   {ACL_STRING, at::ScalarType::Undefined},
-                                   {ACL_COMPLEX64, at::ScalarType::ComplexFloat},
-                                   {ACL_COMPLEX128, at::ScalarType::ComplexDouble},
-                                   {ACL_BF16, at::ScalarType::BFloat16},
-                                   {ACL_INT4, at::ScalarType::Undefined},
-                                   {ACL_UINT1, at::ScalarType::Undefined},
-                                   {ACL_COMPLEX32, at::ScalarType::ComplexHalf},
-                                   {ACL_HIFLOAT8, at::ScalarType::Byte},
-                                   {ACL_FLOAT8_E5M2, at::ScalarType::Float8_e5m2},
-                                   {ACL_FLOAT8_E4M3FN, at::ScalarType::Float8_e4m3fn},
-                                   {ACL_FLOAT8_E8M0, at::ScalarType::Float8_e8m0fnu},
-                                   {ACL_FLOAT6_E3M2, at::ScalarType::Byte},
-                                   {ACL_FLOAT6_E2M3, at::ScalarType::Byte},
-                                   {ACL_FLOAT4_E2M1, at::ScalarType::Byte},
-                                   {ACL_FLOAT4_E1M2, at::ScalarType::Byte}};
-
-at::ScalarType convert_to_scalar_type(const aclDataType data_type)
-{
-    auto iter = ACL_TYPE_TO_SCALAR_TYPE_MAP.find(data_type);
-    if (iter == ACL_TYPE_TO_SCALAR_TYPE_MAP.end()) {
-        TORCH_CHECK(false,
-            std::string("aclDataType:") + std::to_string(data_type) + " has not been supported");
-    }
-
-    return iter->second;
-}
-
 int64_t check_and_get_group_size(at::IntArrayRef group_size_list)
 {
     int64_t groups = 0;
@@ -192,15 +151,14 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
         output_size[output_size.size() - 1] = last_dim_val / 2;
         output = at::empty(output_size, at::TensorOptions().dtype(c10::ScalarType::Byte).device(at::kPrivateUse1));
         output_acltype = GetAclDataType(output_dtype_val);
-    } else if (output_dtype.has_value()) {
-        output_acltype = GetAclDataType(output_dtype_val);
-        at::ScalarType scalar_dtype = convert_to_scalar_type(output_acltype);
-        output = at::empty(output_size, at::TensorOptions().dtype(scalar_dtype).device(at::kPrivateUse1));
-    } else {
-        output_acltype = ConvertToAclDataType(x1.scalar_type());
-        output = at::empty(output_size, at::TensorOptions().dtype(x1.scalar_type()).device(at::kPrivateUse1));
-    }
-
+        at::ScalarType scalar_dtype = at::ScalarType::Float8_e5m2;
+        if (output_acltype == ACL_FLOAT8_E5M2) {
+            scalar_dtype = at::ScalarType::Float8_e5m2;
+        } else if (output_acltype == ACL_FLOAT8_E4M3FN) {
+            scalar_dtype = at::ScalarType::Float8_e4m3fn;
+        } else {
+            TORCH_CHECK(false, "unsupport output_dtype, only support output_dtype torch.float8_e5m2 or torch.float8_e4m3fn");
+        }
     at::Tensor scale_cpu = at::zeros(scale_size, at::TensorOptions().dtype(c10::ScalarType::Float8_e8m0fnu));
     at::Tensor scale = scale_cpu.to(at::TensorOptions().device(at::kPrivateUse1));
 
