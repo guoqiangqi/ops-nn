@@ -105,7 +105,7 @@ aclnnStatus aclnnRmsNormDynamicQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的x。</td>
-      <td>不支持空Tensor。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape最后一维必须小于等于8192。</li><li>不支持全0输入。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -451,7 +451,7 @@ int main()
     }
     ret = aclnnRmsNormDynamicQuant(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNormDynamicQuant failed. ERROR: %d\n", ret); return ret);
-    
+
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
