@@ -345,7 +345,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                                   LocalTensor<WeightT>& bl1,
                                                                                   LocalTensor<L0cT>& cl0,
                                                                                   uint32_t curMAlign, uint32_t mmadN,
-                                                                                                                                                                                                                                                                                uint32_t kL0MaxIter)
+                                                                                  uint32_t kL0MaxIter)
 {
     MmadParams mp;
 #ifdef CANN_ASC_ENABLE_FIX_SHIFT
