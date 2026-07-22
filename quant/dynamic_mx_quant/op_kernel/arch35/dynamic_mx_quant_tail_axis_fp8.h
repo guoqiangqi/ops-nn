@@ -739,9 +739,15 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeScaleC
                                                      maskFloat);
             }
             Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMask, maskFloat);
-            Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroU32, maskFloat);
 
-            Reg::Maxs((Reg::RegTensor<float>&)max32, (Reg::RegTensor<float>&)max32, maxLowBound_, maskFloat);
+            {
+                Reg::MaskReg maskOdd = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+                Reg::MaskReg maskEven = Reg::CreateMask<float, Reg::MaskPattern::ALLF>();
+                Reg::Interleave<float>(maskOdd, maskEven, maskOdd, maskEven);
+                Reg::Maxs((Reg::RegTensor<float>&)max32, (Reg::RegTensor<float>&)max32, maxLowBound_, maskOdd);
+            }
+
+            Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroU32, maskFloat);
 
             Reg::Mul((Reg::RegTensor<float>&)max32, (Reg::RegTensor<float>&)max32, (Reg::RegTensor<float>&)invMax,
                      maskFloat);
