@@ -9,5 +9,5 @@
 # -----------------------------------------------------------------------------------------------------------
 
 from .grouped_dynamic_mx_quant_with_dual_axis import (  # noqa: F401
-    npu_grouped_dynamic_mx_quant_with_dual_axis,
+    grouped_dynamic_mx_quant_with_dual_axis,
 )

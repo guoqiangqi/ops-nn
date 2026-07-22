@@ -21,16 +21,14 @@ class GroupedDynamicMxQuantWithDualAxisOpBuilder(OpBuilder):
     """
 
     def __init__(self):
-        super().__init__(
-            "npu_grouped_dynamic_mx_quant_with_dual_axis", category="quant"
-        )
+        super().__init__("grouped_dynamic_mx_quant_with_dual_axis", category="quant")
 
     def sources(self) -> list:
         return [self.resolve_source("grouped_dynamic_mx_quant_with_dual_axis.cpp")]
 
     def schema(self) -> str:
         return (
-            "npu_grouped_dynamic_mx_quant_with_dual_axis("
+            "grouped_dynamic_mx_quant_with_dual_axis("
             "Tensor x, "
             "Tensor group_index, "
             "*, "
@@ -43,7 +41,7 @@ class GroupedDynamicMxQuantWithDualAxisOpBuilder(OpBuilder):
 
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
-        def npu_grouped_dynamic_mx_quant_with_dual_axis_meta(
+        def grouped_dynamic_mx_quant_with_dual_axis_meta(
             x: torch.Tensor,
             group_index: torch.Tensor,
             *,
@@ -102,18 +100,18 @@ class GroupedDynamicMxQuantWithDualAxisOpBuilder(OpBuilder):
             return (y1, mxscale1, y2, mxscale2)
 
 
-npu_grouped_dynamic_mx_quant_with_dual_axis_builder = (
+grouped_dynamic_mx_quant_with_dual_axis_builder = (
     GroupedDynamicMxQuantWithDualAxisOpBuilder()
 )
-op_module_quant = npu_grouped_dynamic_mx_quant_with_dual_axis_builder.load()
+op_module_quant = grouped_dynamic_mx_quant_with_dual_axis_builder.load()
 
 
 @impl(
     get_as_library(),
-    npu_grouped_dynamic_mx_quant_with_dual_axis_builder.name,
+    grouped_dynamic_mx_quant_with_dual_axis_builder.name,
     "PrivateUse1",
 )
-def npu_grouped_dynamic_mx_quant_with_dual_axis(
+def grouped_dynamic_mx_quant_with_dual_axis(
     x: torch.Tensor,
     group_index: torch.Tensor,
     *,
@@ -125,11 +123,6 @@ def npu_grouped_dynamic_mx_quant_with_dual_axis(
     """
     NPU设备上的GroupedDynamicMxQuantWithDualAxis实现
     """
-    return op_module_quant.npu_grouped_dynamic_mx_quant_with_dual_axis(
+    return op_module_quant.grouped_dynamic_mx_quant_with_dual_axis(
         x, group_index, round_mode, scale_alg, dst_type, dst_type_max
     )
-
-
-# The package-wide operator discovery looks up an attribute matching the
-# operator directory name. Keep the public npu_* API while exposing that alias.
-grouped_dynamic_mx_quant_with_dual_axis = npu_grouped_dynamic_mx_quant_with_dual_axis

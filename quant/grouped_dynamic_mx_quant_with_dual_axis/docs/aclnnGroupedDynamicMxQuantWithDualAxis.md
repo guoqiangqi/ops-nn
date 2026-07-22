@@ -153,7 +153,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>roundModeOptional（char*）</td>
       <td>属性</td>
       <td>量化结果转换到目标输出y类型时使用的舍入模式。</td>
-      <td><ul><li>可选参数，默认值为"rint"。</li><li>仅支持取值"rint"。</li></ul></td>
+      <td><ul><li>可选参数，仅支持取值"rint"。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
