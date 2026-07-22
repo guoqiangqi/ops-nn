@@ -64,6 +64,7 @@ static const int32_t GROUP_N_OFFSET = 16;
 static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
 static const int64_t PERGROUP_GROUP_SIZE = 32L;
 static const size_t MX_SCALE_MAX_DIM = 3;
+static constexpr int64_t OUTPUT_INFER_FAIL = -1L;
 
 static inline bool isA8W4Float(const aclTensor* x1, const aclTensor* x2)
 {

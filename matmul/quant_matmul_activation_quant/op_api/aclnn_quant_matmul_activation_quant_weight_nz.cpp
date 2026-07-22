@@ -353,7 +353,7 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTens
 
     // NZ情况下，x2的k和n不能为1
     int64_t dim1 = x2->GetViewShape().GetDimNum() - 1;
-    int64_t dim2 = x2->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
+    int64_t dim2 = x2->GetViewShape().GetDimNum() - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM;
     if (x2->GetViewShape().GetDim(dim2) == 1 || x2->GetViewShape().GetDim(dim1) == 1) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2 K, x2 N",
@@ -523,6 +523,30 @@ static aclnnStatus CheckExpectedShapes(const QBMMActivationQuant::QuantMatmulAct
     return ACLNN_SUCCESS;
 }
 
+static int64_t InferOutputShape(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
+{
+    int64_t inferedOutbatchValue = 1;
+    auto x1DimNum = params.x1->GetViewShape().GetDimNum();
+    auto x2DimNum = params.x2->GetViewShape().GetDimNum();
+    auto outDimNum = std::max(x1DimNum, x2DimNum);
+    auto& longShapeTensor = x1DimNum > x2DimNum ? params.x1 : params.x2;
+    auto& shortShapeTensor = x1DimNum > x2DimNum ? params.x2 : params.x1;
+    size_t validOffset = outDimNum - std::min(x1DimNum, x2DimNum);
+    for (size_t i = 0; i + QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM < outDimNum; i++) {
+        auto shortDimValue = i < validOffset ? 1 : shortShapeTensor->GetViewShape().GetDim(i - validOffset);
+        auto longDimValue = longShapeTensor->GetViewShape().GetDim(i);
+        if (shortDimValue > 1 && longDimValue > 1 && shortDimValue != longDimValue) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "Current short dim value %ld and long dim value %ld are not supported for broadcasting.",
+                    shortDimValue, longDimValue);
+            return OUTPUT_INFER_FAIL;
+        }
+        int64_t curBatchValue = static_cast<int64_t>(std::max(shortDimValue, longDimValue));
+        inferedOutbatchValue = inferedOutbatchValue * curBatchValue;
+    }
+    return inferedOutbatchValue;
+}
+
 static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
 {
     CHECK_COND(CheckInputOutDims(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check CheckInputOutDims failed.");
@@ -563,6 +587,12 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
             CHECK_COND(params.bias->GetViewShape().GetDim(2) == nDim, ACLNN_ERR_PARAM_INVALID,
                        "bias 3rd dim should be equal to N dim %ld, but is %ld", nDim,
                        params.bias->GetViewShape().GetDim(2));
+            int64_t inferedOutbatchValue = InferOutputShape(params);
+            if (inferedOutbatchValue == OUTPUT_INFER_FAIL) {
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            CHECK_COND(params.bias->GetViewShape().GetDim(0) == inferedOutbatchValue, ACLNN_ERR_PARAM_INVALID,
+                       "bias 1st dim should be batch, but is %ld", params.bias->GetViewShape().GetDim(0));
         }
     }
 
