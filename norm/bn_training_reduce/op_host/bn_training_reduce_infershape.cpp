@@ -17,7 +17,6 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
-#include "exe_graph/runtime/infer_datatype_context.h"
 #include "op_common/log/log.h"
 #include "util/shape_util.h"
 
@@ -70,8 +69,8 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
         if (dimNum == 4) {
             cDim = 3;
         } else {
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
-                std::to_string(dimNum).c_str(), "4D with NHWC format");
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(dimNum).c_str(),
+                                         "4D with NHWC format");
             return ge::GRAPH_FAILED;
         }
     } else if (origin_format == FORMAT_NCHW) {
@@ -79,8 +78,8 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
         if (dimNum >= 2 && dimNum <= 4) {
             cDim = 1;
         } else {
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
-                std::to_string(dimNum).c_str(), "2D to 4D with NCHW format");
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(dimNum).c_str(),
+                                         "2D to 4D with NCHW format");
             return ge::GRAPH_FAILED;
         }
     } else if (origin_format == FORMAT_NDHWC) {
@@ -88,8 +87,8 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
         if (dimNum == 5) {
             cDim = 4;
         } else {
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
-                std::to_string(dimNum).c_str(), "5D with NDHWC format");
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(dimNum).c_str(),
+                                         "5D with NDHWC format");
             return ge::GRAPH_FAILED;
         }
     } else if (origin_format == FORMAT_NCDHW) {
@@ -97,8 +96,8 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
         if (dimNum == 5) {
             cDim = 1;
         } else {
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
-                std::to_string(dimNum).c_str(), "5D with NCDHW format");
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(dimNum).c_str(),
+                                         "5D with NCDHW format");
             return ge::GRAPH_FAILED;
         }
     } else if (origin_format == FORMAT_NDC1HWC0) {
@@ -107,54 +106,38 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
             // NDC1HWC0 输出也是 6D: [1, 1, C1, 1, 1, C0]
             output_sum_shape->AppendDim(1);
             output_sum_shape->AppendDim(1);
-            output_sum_shape->AppendDim(xShape->GetDim(2));  // C1
+            output_sum_shape->AppendDim(xShape->GetDim(2)); // C1
             output_sum_shape->AppendDim(1);
             output_sum_shape->AppendDim(1);
-            output_sum_shape->AppendDim(xShape->GetDim(5));  // C0
+            output_sum_shape->AppendDim(xShape->GetDim(5)); // C0
 
             *output_square_sum_shape = *output_sum_shape;
 
-            OP_LOGD(context->GetNodeName(), "End InferShape: format=%s rank=%zu C1=%ld C0=%ld",
-                    format_name, dimNum, xShape->GetDim(2), xShape->GetDim(5));
+            OP_LOGD(context->GetNodeName(), "End InferShape: format=%s rank=%zu C1=%ld C0=%ld", format_name, dimNum,
+                    xShape->GetDim(2), xShape->GetDim(5));
             return ge::GRAPH_SUCCESS;
         } else {
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
-                std::to_string(dimNum).c_str(), "6D with NDC1HWC0 format");
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(dimNum).c_str(),
+                                         "6D with NDC1HWC0 format");
             return ge::GRAPH_FAILED;
         }
     } else {
-        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x",
-            Ops::Base::ToString(origin_format).c_str(),
-            "NCHW, NHWC, NDHWC, NCDHW or NDC1HWC0");
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x", Ops::Base::ToString(origin_format).c_str(),
+                                   "NCHW, NHWC, NDHWC, NCDHW or NDC1HWC0");
         return ge::GRAPH_FAILED;
     }
 
     // 设置输出 shape
     const int64_t cSize = xShape->GetDim(cDim);
-    OP_CHECK_IF(cSize < 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x",
-            std::to_string(cSize).c_str(), "channel dim size should be non-negative"),
-        return ge::GRAPH_FAILED);
 
     output_sum_shape->AppendDim(cSize);
     output_square_sum_shape->AppendDim(cSize);
 
-    OP_LOGD(context->GetNodeName(), "End InferShape: format=%s rank=%zu cDim=%ld cSize=%ld",
-            format_name, dimNum, cDim, cSize);
+    OP_LOGD(context->GetNodeName(), "End InferShape: format=%s rank=%zu cDim=%ld cSize=%ld", format_name, dimNum, cDim,
+            cSize);
     return ge::GRAPH_SUCCESS;
 }
 
-// InferDataType
-static ge::graphStatus InferDataType4BNTrainingReduce(gert::InferDataTypeContext* context)
-{
-    // 输出 sum / square_sum 固定 float32
-    context->SetOutputDataType(kOutputSumIdx, ge::DT_FLOAT);
-    context->SetOutputDataType(kOutputSquareSumIdx, ge::DT_FLOAT);
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(BNTrainingReduce)
-    .InferShape(InferShape4BNTrainingReduce)
-    .InferDataType(InferDataType4BNTrainingReduce);
+IMPL_OP_INFERSHAPE(BNTrainingReduce).InferShape(InferShape4BNTrainingReduce);
 
 } // namespace ops
