@@ -43,6 +43,46 @@ constexpr AscendC::MicroAPI::CastTrait aapCastTraitI32F32 = {
     AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
     AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
+// 4-way unrolled W-reduction: accumulates the sum of the `cnt` vector-rows located at
+// [baseOffset, baseOffset + cnt*stride) (stride == vlNum, one vector row per k) INTO `acc`.
+// `acc` is NOT zeroed here: the caller either Duplicates 0 (fresh reduction) or pre-loads
+// an existing partial sum (accumulate-into-existing). Four independent accumulators break
+// the single-register FADD dependency chain, so a long reduction (large kernelW, e.g. 269
+// for case021 / 92 for case411) becomes throughput-bound instead of latency-bound.
+template <typename T>
+__aicore__ inline void AccumulateWRange4(__ubuf__ T* inputAddr, uint32_t baseOffset, uint32_t stride, uint16_t cnt,
+                                         MicroAPI::RegTensor<float>& acc, MicroAPI::MaskReg& preg)
+{
+    MicroAPI::RegTensor<float> acc1;
+    MicroAPI::RegTensor<float> acc2;
+    MicroAPI::RegTensor<float> acc3;
+    MicroAPI::RegTensor<float> r0;
+    MicroAPI::RegTensor<float> r1;
+    MicroAPI::RegTensor<float> r2;
+    MicroAPI::RegTensor<float> r3;
+    MicroAPI::Duplicate(acc1, 0.0f);
+    MicroAPI::Duplicate(acc2, 0.0f);
+    MicroAPI::Duplicate(acc3, 0.0f);
+    uint16_t k = 0;
+    for (; k + 4 <= cnt; k += 4) {
+        ops::LoadOneTensorForDtypeT<T>(inputAddr, r0, preg, baseOffset + static_cast<uint32_t>(k) * stride);
+        ops::LoadOneTensorForDtypeT<T>(inputAddr, r1, preg, baseOffset + static_cast<uint32_t>(k + 1) * stride);
+        ops::LoadOneTensorForDtypeT<T>(inputAddr, r2, preg, baseOffset + static_cast<uint32_t>(k + 2) * stride);
+        ops::LoadOneTensorForDtypeT<T>(inputAddr, r3, preg, baseOffset + static_cast<uint32_t>(k + 3) * stride);
+        MicroAPI::Add(acc, acc, r0, preg);
+        MicroAPI::Add(acc1, acc1, r1, preg);
+        MicroAPI::Add(acc2, acc2, r2, preg);
+        MicroAPI::Add(acc3, acc3, r3, preg);
+    }
+    for (; k < cnt; k++) {
+        ops::LoadOneTensorForDtypeT<T>(inputAddr, r0, preg, baseOffset + static_cast<uint32_t>(k) * stride);
+        MicroAPI::Add(acc, acc, r0, preg);
+    }
+    MicroAPI::Add(acc1, acc1, acc2, preg);
+    MicroAPI::Add(acc, acc, acc3, preg);
+    MicroAPI::Add(acc, acc, acc1, preg);
+}
+
 struct BlockParam {
     int64_t ncIdx;
     int64_t hoIdx;
