@@ -2159,8 +2159,13 @@ bool IfKEqual1(const aclTensor*& selfInput, const MmOpInfo& mmOpInfo, const bool
         return false;
     }
     OP_LOGD("Check MatMul or BatchMatmul k=1 scenario, and support_info is not NZ");
-    if (mmOpInfo.support_info.output_dtype != mmOpInfo.support_info.self_dtype ||
-        mmOpInfo.support_info.output_dtype != mmOpInfo.support_info.mat2_dtype) {
+    bool sameDtype = mmOpInfo.support_info.output_dtype == mmOpInfo.support_info.self_dtype &&
+                     mmOpInfo.support_info.output_dtype == mmOpInfo.support_info.mat2_dtype;
+    bool lowPrecisionInFp32Out = mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT &&
+                                 mmOpInfo.support_info.self_dtype == mmOpInfo.support_info.mat2_dtype &&
+                                 (mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16 ||
+                                  mmOpInfo.support_info.self_dtype == DataType::DT_BF16);
+    if (!sameDtype && !lowPrecisionInFp32Out) {
         return false;
     }
     // 判断是否带bias
