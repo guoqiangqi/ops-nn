@@ -71,13 +71,29 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
             CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to clear tiling data."), return ge::GRAPH_FAILED);
     }
     auto attrs = context_->GetAttrs();
+    if (attrs != nullptr) {
+        OP_LOGD(inputParams_.opName, "[DEBUG] ===== ATTR DUMP START: GetAttrNum=%zu =====", attrs->GetAttrNum());
+        for (size_t dumpIdx = 0; dumpIdx < attrs->GetAttrNum(); dumpIdx++) {
+            auto int64Ptr = attrs->GetAttrPointer<int64_t>(dumpIdx);
+            auto boolPtr = attrs->GetAttrPointer<bool>(dumpIdx);
+            if (int64Ptr != nullptr) {
+                OP_LOGD(inputParams_.opName, "[DEBUG]   idx[%zu] int64=%ld", dumpIdx, *int64Ptr);
+            } else if (boolPtr != nullptr) {
+                OP_LOGD(inputParams_.opName, "[DEBUG]   idx[%zu] bool=%d", dumpIdx, *boolPtr ? 1 : 0);
+            } else {
+                OP_LOGD(inputParams_.opName, "[DEBUG]   idx[%zu] NULL", dumpIdx);
+            }
+        }
+        OP_LOGD(inputParams_.opName, "[DEBUG] ===== ATTR DUMP END =====");
+    }
     if (attrs != nullptr && attrs->GetAttrNum() > ENABLE_UNCACHE_INDEX) {
         auto enableUncacheAttr = attrs->GetAttrPointer<int64_t>(ENABLE_UNCACHE_INDEX);
         if (enableUncacheAttr != nullptr) {
             enableUncache_ = (*enableUncacheAttr != 0);
         }
     } else if (attrs != nullptr) {
-        OP_LOGW(inputParams_.opName, "enable_uncache attr not registered, use default.");
+        OP_LOGW(inputParams_.opName, "[DEBUG] enable_uncache: GetAttrNum=%zu <= idx, attr not registered",
+                attrs->GetAttrNum());
     }
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
