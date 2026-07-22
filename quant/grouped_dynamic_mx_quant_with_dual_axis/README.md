@@ -139,7 +139,7 @@
       <td>可选属性</td>
       <td>预留参数。</td>
       <td><ul><li>仅支持 0.0。</li></ul></td>
-      <td>FLOAT</td>
+      <td>DOUBLE</td>
       <td>-</td>
     </tr>
     <tr>
