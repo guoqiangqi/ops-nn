@@ -80,6 +80,48 @@ protected:
                 return ge::GRAPH_FAILED;
             }
             auto attrsNum = attrs->GetAttrNum();
+            // ATTR DUMP
+            OP_LOGD("MatMulV3", "[DEBUG] ===== ATTR DUMP START: GetAttrNum=%zu =====", attrsNum);
+            for (size_t dumpIdx = 0; dumpIdx < attrsNum; dumpIdx++) {
+                auto int64Ptr = attrs->GetAttrPointer<int64_t>(dumpIdx);
+                auto boolPtr = attrs->GetAttrPointer<bool>(dumpIdx);
+                if (int64Ptr != nullptr) {
+                    OP_LOGD("MatMulV3", "[DEBUG]   idx[%zu] int64=%ld", dumpIdx, *int64Ptr);
+                } else if (boolPtr != nullptr) {
+                    OP_LOGD("MatMulV3", "[DEBUG]   idx[%zu] bool=%d", dumpIdx, *boolPtr ? 1 : 0);
+                } else {
+                    OP_LOGD("MatMulV3", "[DEBUG]   idx[%zu] NULL", dumpIdx);
+                }
+            }
+            OP_LOGD("MatMulV3", "[DEBUG] ===== ATTR DUMP END =====");
+            // 防止越界
+            if (attrsNum <= 2) {
+                OP_LOGE(context_->GetNodeName(), "enable_uncache attr not registered, use default.");
+                return ge::GRAPH_FAILED;
+            }
+            // 倒数第2个属性
+            auto enableUncacheAttr = attrs->GetAttrPointer<int64_t>(attrsNum - 2);
+            enableUncache_ = (enableUncacheAttr != nullptr && *enableUncacheAttr != 0);
+            OP_LOGD("MatMulV3", "[DEBUG] enable_uncache: idx=%lld, val=%ld, result=%d",
+                    (long long)(attrsNum - 2),
+                    enableUncacheAttr ? *enableUncacheAttr : -1,
+                    enableUncache_ ? 1 : 0);
+
+            auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(attrsNum - 1);
+            shiftValue_ = shiftValuePtr ? *shiftValuePtr : 0;
+            shiftValue_ = shiftValue_ == 0 ? ORI_SHIFT_VALUE : shiftValue_;
+            OP_LOGD("MatMulV3", "[DEBUG] shift_value: idx=%lld, val=%ld",
+                    (long long)(attrsNum - 1), shiftValue_);
+            supportMmadS8S4_ = true;
+        }
+        return ge::GRAPH_SUCCESS;
+        if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
+            auto attrs = context_->GetAttrs();
+            if (attrs == nullptr) {
+                OP_LOGE(context_->GetNodeName(), "attrs is nullptr");
+                return ge::GRAPH_FAILED;
+            }
+            auto attrsNum = attrs->GetAttrNum();
             // 防止越界
             if (attrsNum <= 2) {
                 OP_LOGE(context_->GetNodeName(), "enable_uncache attr not registered, use default.");
@@ -352,6 +394,9 @@ protected:
         tilingData.nBaseTailSplitCnt = runInfo_.nBaseTailSplitCnt;
         tilingData.mTailMain = runInfo_.tailInfo.mTailMain;
         tilingData.nTailMain = runInfo_.tailInfo.nTailMain;
+        OP_LOGD("MatMulV3", "[DEBUG] mmadParam: supportMmadS8S4_=%d, shiftValue_=%ld, isHf32=%d, mmadParam=%d",
+                supportMmadS8S4_ ? 1 : 0, shiftValue_, args_.isHf32,
+                supportMmadS8S4_ ? static_cast<uint8_t>(shiftValue_) : args_.isHf32);
         tilingData.mmadParam = supportMmadS8S4_ ? static_cast<uint8_t>(shiftValue_) : args_.isHf32;
         tilingData.aswWindowLen = GetAswWindowLen();
         tilingData.l2CacheDisable = SetDisableL2cache(tilingData.tCubeTiling.baseM * tilingData.tCubeTiling.stepM,
