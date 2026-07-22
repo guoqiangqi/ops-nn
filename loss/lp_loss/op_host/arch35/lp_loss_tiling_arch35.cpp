@@ -25,6 +25,7 @@
 #include "atvoss/elewise/elewise_tiling.h"
 #include "util/platform_util.h"
 #include "atvoss/reduce/reduce_util.h"
+// CI测试
 
 using namespace ge;
 using namespace Ops::Base;

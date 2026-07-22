@@ -25,6 +25,7 @@
 #include "atvoss/reduce/reduce_tiling.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+// CI测试
 
 using namespace ge;
 

@@ -23,6 +23,7 @@
 #include "op_host/tiling_base.h"
 #include "norm/lp_norm_v2/op_kernel/arch35/lp_norm_v2_dag.h"
 #include "norm/lp_norm_v2/op_kernel/arch35/lp_norm_v2_tiling_key.h"
+// CI测试
 
 namespace optiling {
 using namespace LpNormV2;
