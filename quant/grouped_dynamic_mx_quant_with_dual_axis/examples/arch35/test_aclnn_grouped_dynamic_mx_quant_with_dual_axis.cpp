@@ -13,6 +13,7 @@
  * the software repository for the full text of the License.
  */
 
+#include <cstdio>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -105,6 +106,20 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
         aclrtFree(*deviceAddr);
         *deviceAddr = nullptr;
         return ACL_ERROR_INVALID_PARAM;
+    }
+    return ACL_SUCCESS;
+}
+
+int CopyAndPrintOutput(const char* name, std::vector<uint8_t>& hostData, void* deviceAddr)
+{
+    auto ret = aclrtMemcpy(hostData.data(), hostData.size() * sizeof(uint8_t), deviceAddr,
+                           hostData.size() * sizeof(uint8_t), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    constexpr size_t PRINT_COUNT = 10;
+    std::printf("%s first 10 elements:\n", name);
+    for (size_t i = 0; i < PRINT_COUNT && i < hostData.size(); i++) {
+        std::printf("%s[%zu] = %u\n", name, i, static_cast<unsigned int>(hostData[i]));
     }
     return ACL_SUCCESS;
 }
@@ -226,6 +241,15 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
 
     // sync
     ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    ret = CopyAndPrintOutput("y1Out", y1OutHostData, y1OutDeviceAddr);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CopyAndPrintOutput("mxscale1Out", mxscale1OutHostData, mxscale1OutDeviceAddr);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CopyAndPrintOutput("y2Out", y2OutHostData, y2OutDeviceAddr);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CopyAndPrintOutput("mxscale2Out", mxscale2OutHostData, mxscale2OutDeviceAddr);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     return ACL_SUCCESS;
