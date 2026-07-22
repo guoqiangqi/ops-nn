@@ -1809,6 +1809,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/index_to_addr/README.md">index_to_addr</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI CPU</td>
+    <td>根据块索引、原始矩阵shape、块shape和基地址信息，生成块内每一行对应的地址表。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/inplace_index_add_with_sorted/README.md">inplace_index_add_with_sorted</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1916,6 +1926,26 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>找出`self`中非零元素的位置，设self的维度为D，self中非零元素的个数为N，则返回`out`的shape为N * D，每一列表示一个非零元素的位置坐标。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/non_zero_with_value_shape/README.md">non_zero_with_value_shape</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI CPU</td>
+    <td>根据`NonZeroWithValue`的`count`输入更新`value`和`index`输出shape。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/non_zero_with_value_shape_v2/README.md">non_zero_with_value_shape_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI CPU</td>
+    <td>根据`NonZeroWithValue`的`count`输入更新`value`和`index`输出shape，并校验`index`和`count`为INT32。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -2249,6 +2279,16 @@
   </tr>
   <tr>
     <td>loss</td>
+    <td><a href="../../loss/fused_cross_entropy_loss_with_max_sum/README.md">fused_cross_entropy_loss_with_max_sum</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>词汇表并行场景下交叉熵计算模块的一部分，解决超大规模词汇表下的显存和计算效率问题，当前部分为计算loss与softMax的结果。</td>
+  </tr>
+  <tr>
+    <td>loss</td>
     <td><a href="../../loss/sigmoid_cross_entropy_with_logits/README.md">sigmoid_cross_entropy_with_logits</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2466,6 +2506,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>计算输入logits与标签target之间的BCELoss损失</td>
+  </tr>
+  <tr>
+    <td>loss</td>
+    <td><a href="../../loss/smooth_l1_loss_grad/README.md">smooth_l1_loss_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算SmoothL1Loss的反向传播梯度。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -2855,7 +2905,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>LayerNorm是一种归一化方法，可以将网络层输入数据归一化到[0, 1]之间。LayerNormGrad算子是深度学习中用于反向传播阶段的一个关键算子，主要用于计算LayerNorm操作的梯度。AddLayerNormGrad算子是将Add和LayerNormGrad融合起来，减少搬入搬出操作。</td>
+    <td>LayerNorm是一种归一化方法，可以将网络层输入数据归一化为均值为0、方差为1的分布。LayerNormGrad算子是深度学习中用于反向传播阶段的一个关键算子，主要用于计算LayerNorm操作的梯度。AddLayerNormGrad算子是将Add和LayerNormGrad融合起来，减少搬入搬出操作。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3225,8 +3275,18 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>返回给定张量的矩阵范数或者向量范数。</td>
-  </tr>
+     <td>返回给定张量的矩阵范数或者向量范数。</td>
+   </tr>
+   <tr>
+     <td>norm</td>
+     <td><a href="../../norm/lp_norm_update_v2/README.md">lp_norm_update_v2</a></td>
+     <td>✓</td>
+     <td>✓</td>
+     <td>✓</td>
+     <td>✓</td>
+     <td>AI Core</td>
+     <td>Lp范数两步计算的更新阶段算子，计算y=max(x^(1/p),epsilon)。</td>
+   </tr>
   <tr>
     <td>norm</td>
     <td><a href="../../norm/masked_softmax_with_rel_pos_bias/README.md">masked_softmax_with_rel_pos_bias</a></td>
@@ -3266,7 +3326,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>将输入Tensor执行一个反量化的计算，再根据输入的weight、bias、epsilon执行归一化，最后根据输出的outputScale以及outputZeroPoint执行量化。</td>
+    <td>将输入Tensor执行一个反量化的计算，再根据输入的weight、bias、epsilon执行归一化，最后根据输入的outputScale以及outputZeroPoint执行量化。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3440,7 +3500,7 @@
   </tr>
   <tr>
     <td>optim</td>
-    <td><a href="../../optim/apply_adagrad_dad/README.md">apply_adagrad_dad</a></td>
+    <td><a href="../../optim/inplace_apply_adagrad_da/README.md">inplace_apply_adagrad_da</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
@@ -3927,6 +3987,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对输入数据进行均匀线性量化（ULQ），支持broadcast和固定下界，输出量化结果及上下界掩码和量化损失。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/acts_ulq_input_grad/README.md">acts_ulq_input_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>ActsULQ均匀线性量化的反向输入梯度算子，按上下界掩码对上游梯度做逐元素门控，x_grad = y_grad * clamp_min_mask * clamp_max_mask。</td>
   </tr>
   <tr>
     <td>quant</td>
