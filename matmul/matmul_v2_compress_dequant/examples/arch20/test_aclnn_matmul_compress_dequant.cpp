@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <memory>
 #include <vector>
 
 #include "acl/acl.h"
@@ -49,17 +50,57 @@ std::vector<uint8_t> DecodeHex(const char* value, size_t length)
     return result;
 }
 
-int Init(int32_t deviceId, aclrtStream* stream)
-{
-    auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
-    return ACL_SUCCESS;
-}
+class AclRuntimeGuard {
+public:
+    explicit AclRuntimeGuard(int32_t deviceId) : deviceId_(deviceId) {}
 
+    int Init(aclrtStream* stream)
+    {
+        auto ret = aclInit(nullptr);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+        initialized_ = true;
+
+        ret = aclrtSetDevice(deviceId_);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+        deviceSet_ = true;
+
+        ret = aclrtCreateStream(stream);
+        stream_ = *stream;
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+        return ACL_SUCCESS;
+    }
+
+    ~AclRuntimeGuard()
+    {
+        if (stream_ != nullptr) {
+            aclrtDestroyStream(stream_);
+        }
+        if (deviceSet_) {
+            aclrtResetDevice(deviceId_);
+        }
+        if (initialized_) {
+            aclFinalize();
+        }
+    }
+
+    AclRuntimeGuard(const AclRuntimeGuard&) = delete;
+    AclRuntimeGuard& operator=(const AclRuntimeGuard&) = delete;
+
+private:
+    int32_t deviceId_;
+    aclrtStream stream_ = nullptr;
+    bool initialized_ = false;
+    bool deviceSet_ = false;
+};
+
+using DevicePtr = std::unique_ptr<void, aclError (*)(void*)>;
+using TensorPtr = std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)>;
+using IntArrayPtr = std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)>;
+
+/*
+ * CreateAclTensor即使在Memcpy或aclCreateTensor阶段失败，也会把已申请的地址返回给调用者；
+ * 调用者必须在检查返回码前接管deviceAddr和tensor。
+ */
 template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                     aclDataType dataType, aclTensor** tensor)
@@ -292,7 +333,8 @@ int main()
 
     int32_t deviceId = 0;
     aclrtStream stream = nullptr;
-    auto ret = Init(deviceId, &stream);
+    AclRuntimeGuard runtimeGuard(deviceId);
+    auto ret = runtimeGuard.Init(&stream);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     void* x1DeviceAddr = nullptr;
@@ -311,30 +353,45 @@ int main()
     aclIntArray* compressInfo = nullptr;
 
     ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, ACL_INT8, &x1);
+    DevicePtr x1DeviceAddrPtr(x1DeviceAddr, aclrtFree);
+    TensorPtr x1TensorPtr(x1, aclDestroyTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(x2HostData, x2Shape, &x2DeviceAddr, ACL_INT8, &x2);
+    DevicePtr x2DeviceAddrPtr(x2DeviceAddr, aclrtFree);
+    TensorPtr x2TensorPtr(x2, aclDestroyTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(compressIndexHostData, compressIndexShape, &compressIndexDeviceAddr, ACL_INT8,
                           &compressIndex);
+    DevicePtr compressIndexDeviceAddrPtr(compressIndexDeviceAddr, aclrtFree);
+    TensorPtr compressIndexTensorPtr(compressIndex, aclDestroyTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(biasHostData, biasShape, &biasDeviceAddr, ACL_INT32, &bias);
+    DevicePtr biasDeviceAddrPtr(biasDeviceAddr, aclrtFree);
+    TensorPtr biasTensorPtr(bias, aclDestroyTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(deqScaleHostData, deqScaleShape, &deqScaleDeviceAddr, ACL_UINT64, &deqScale);
+    DevicePtr deqScaleDeviceAddrPtr(deqScaleDeviceAddr, aclrtFree);
+    TensorPtr deqScaleTensorPtr(deqScale, aclDestroyTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, ACL_FLOAT16, &out);
+    DevicePtr outDeviceAddrPtr(outDeviceAddr, aclrtFree);
+    TensorPtr outTensorPtr(out, aclDestroyTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     compressInfo = aclCreateIntArray(compressInfoData.data(), compressInfoData.size());
+    IntArrayPtr compressInfoPtr(compressInfo, aclDestroyIntArray);
     CHECK_RET(compressInfo != nullptr, LOG_PRINT("aclCreateIntArray failed.\n"); return ACL_ERROR_FAILURE);
 
     constexpr int offsetX = 0;
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
+    DevicePtr workspaceAddrPtr(nullptr, aclrtFree);
     ret = aclnnMatmulCompressDequantGetWorkspaceSize(x1, x2, compressIndex, bias, deqScale, nullptr, offsetX,
                                                      compressInfo, out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMatmulCompressDequantGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        workspaceAddrPtr.reset(workspaceAddr);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
 
@@ -344,25 +401,5 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
     ret = PrintResult(outShape, outDeviceAddr);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-    aclDestroyTensor(x1);
-    aclDestroyTensor(x2);
-    aclDestroyTensor(compressIndex);
-    aclDestroyTensor(bias);
-    aclDestroyTensor(deqScale);
-    aclDestroyTensor(out);
-    aclDestroyIntArray(compressInfo);
-    aclrtFree(x1DeviceAddr);
-    aclrtFree(x2DeviceAddr);
-    aclrtFree(compressIndexDeviceAddr);
-    aclrtFree(biasDeviceAddr);
-    aclrtFree(deqScaleDeviceAddr);
-    aclrtFree(outDeviceAddr);
-    if (workspaceAddr != nullptr) {
-        aclrtFree(workspaceAddr);
-    }
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(deviceId);
-    aclFinalize();
     return ACL_SUCCESS;
 }
