@@ -53,16 +53,16 @@ public:
 
     template <class LocalTensor>
     __aicore__ inline bool CopyX3(LocalTensor x3Local, int64_t curRows, int64_t curOffset, int64_t localRowOffset,
-        int64_t nAlign, int64_t n)
+                                  int64_t nAlign, int64_t n)
     {
         if (n <= 0 || nAlign < n || curRows <= 0) {
             return false;
         }
         int64_t x3Offset = x3BatchBroadcast_ ? localRowOffset * n + curOffset % n : curOffset;
         uint32_t dstStride = static_cast<uint32_t>((nAlign - n) * sizeof(X3Type) / UB_ALIGN_SIZE);
-        return Detail::CopyFusionX3Aligned<X3Type, X3Type>(
-            x3Local, inputGlobal_, x3Offset, curRows, n, n, curRows * nAlign, false, nAlign, dstStride,
-            x3BatchBroadcast_, x3M_, false, false);
+        return Detail::CopyFusionX3Aligned<X3Type, X3Type>(x3Local, inputGlobal_, x3Offset, curRows, n, n,
+                                                           curRows * nAlign, false, nAlign, dstStride,
+                                                           x3BatchBroadcast_, x3M_, false, false);
     }
 
     template <class SrcTensor, class X3Tensor, class OutTensor>
