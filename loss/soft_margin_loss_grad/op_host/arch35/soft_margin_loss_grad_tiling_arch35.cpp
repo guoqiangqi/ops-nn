@@ -205,6 +205,7 @@ static ge::graphStatus DoTilingAndSet(gert::TilingContext* ctx, const std::vecto
 
 static ge::graphStatus SoftMarginLossGradTiling(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Start SoftMarginLossGradTiling.");
     fe::PlatFormInfos* pinfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, pinfo);
     auto plat = platform_ascendc::PlatformAscendC(pinfo);
