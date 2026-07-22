@@ -54,6 +54,18 @@ struct CutDeterMinisticMNSize {
 };
 
 template <typename DstT>
+struct ScatterDeterCtx {
+    uint64_t baseCin;
+    uint64_t coutNum;
+    __ubuf__ uint32_t* indexPtr;
+    __ubuf__ DstT* srcPtr;
+    __ubuf__ DstT* dstPtr;
+    uint32_t c0PerReg;
+    uint32_t sreg;
+    uint32_t tailSreg;
+};
+
+template <typename DstT>
 __simd_vf__ inline void GatherDepthwiseSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr, __ubuf__ uint32_t* indexPtr,
                                               uint32_t sreg, uint32_t sregTail, uint16_t indexLength, uint16_t loopSize,
                                               uint32_t hwkSrcStride, uint32_t strideHwk, uint32_t baseUseM)
@@ -770,18 +782,6 @@ static __aicore__ inline void CreateIndexBuf4BaseNDivided(Intf* self, const uint
         dstAddr += BLOCK_CUBE;
     }
 }
-
-template <typename DstT>
-struct ScatterDeterCtx {
-    uint64_t baseCin;
-    uint64_t coutNum;
-    __ubuf__ uint32_t* indexPtr;
-    __ubuf__ DstT* srcPtr;
-    __ubuf__ DstT* dstPtr;
-    uint32_t c0PerReg;
-    uint32_t sreg;
-    uint32_t tailSreg;
-};
 
 template <class Intf>
 static __aicore__ inline ScatterDeterCtx<typename Intf::DstT> InitScatterDeterCtx(
