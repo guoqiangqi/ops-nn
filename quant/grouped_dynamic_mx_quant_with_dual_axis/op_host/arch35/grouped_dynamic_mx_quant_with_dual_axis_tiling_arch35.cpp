@@ -173,8 +173,7 @@ static ge::graphStatus CheckDtype(gert::TilingContext* context,
     auto y2Dtype = y2Desc->GetDataType();
     OP_CHECK_IF(
         !IsSupportedOutputDtype(y1Dtype) || y1Dtype != y2Dtype,
-        OP_LOGE(context,
-                "y1_out and y2_out dtypes should match and be FLOAT8_E5M2 or FLOAT8_E4M3FN, but got y1=%s, y2=%s.",
+        OP_LOGE(context, "y1 and y2 dtypes should match and be FLOAT8_E5M2 or FLOAT8_E4M3FN, but got y1=%s, y2=%s.",
                 ge::TypeUtils::DataTypeToSerialString(y1Dtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(y2Dtype).c_str()),
         return ge::GRAPH_FAILED);
@@ -186,8 +185,7 @@ static ge::graphStatus CheckDtype(gert::TilingContext* context,
     auto scale2Dtype = scale2Desc->GetDataType();
     OP_CHECK_IF(
         scale1Dtype != ge::DT_FLOAT8_E8M0 || scale2Dtype != ge::DT_FLOAT8_E8M0,
-        OP_LOGE(context,
-                "mxscale1_out and mxscale2_out dtypes should both be FLOAT8_E8M0, but got mxscale1=%s, mxscale2=%s.",
+        OP_LOGE(context, "mxscale1 and mxscale2 dtypes should both be FLOAT8_E8M0, but got mxscale1=%s, mxscale2=%s.",
                 ge::TypeUtils::DataTypeToSerialString(scale1Dtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(scale2Dtype).c_str()),
         return ge::GRAPH_FAILED);
@@ -227,13 +225,12 @@ static ge::graphStatus CheckAttrs(gert::TilingContext* context,
     ge::DataType y1Dtype = y1Desc->GetDataType();
     ge::DataType y2Dtype = y2Desc->GetDataType();
     ge::DataType expectedDtype = static_cast<ge::DataType>(*dstDtype);
-    OP_CHECK_IF(
-        y1Dtype != expectedDtype || y2Dtype != expectedDtype,
-        OP_LOGE(context, "y1_out and y2_out dtypes should match dst_dtype, but got dst_dtype=%s, y1_out=%s, y2_out=%s.",
-                ge::TypeUtils::DataTypeToSerialString(expectedDtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(y1Dtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(y2Dtype).c_str()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(y1Dtype != expectedDtype || y2Dtype != expectedDtype,
+                OP_LOGE(context, "y1 and y2 dtypes should match dst_dtype, but got dst_dtype=%s, y1=%s, y2=%s.",
+                        ge::TypeUtils::DataTypeToSerialString(expectedDtype).c_str(),
+                        ge::TypeUtils::DataTypeToSerialString(y1Dtype).c_str(),
+                        ge::TypeUtils::DataTypeToSerialString(y2Dtype).c_str()),
+                return ge::GRAPH_FAILED);
     tilingParam.scaleAlg = *scaleAlg;
     tilingParam.dstDtype = *dstDtype;
     return ge::GRAPH_SUCCESS;
@@ -257,22 +254,21 @@ static ge::graphStatus CheckOutputShape(gert::TilingContext* context,
     const gert::Shape& scale2Shape = scale2StorageShape->GetStorageShape();
     OP_CHECK_IF(
         !IsSameShape2D(y1Shape, tilingParam.m, tilingParam.n) || !IsSameShape2D(y2Shape, tilingParam.m, tilingParam.n),
-        OP_LOGE(context, "y1_out and y2_out shapes should both be [M=%ld, N=%ld], but got y1=[%ld,%ld], y2=[%ld,%ld].",
+        OP_LOGE(context, "y1 and y2 shapes should both be [M=%ld, N=%ld], but got y1=[%ld,%ld], y2=[%ld,%ld].",
                 tilingParam.m, tilingParam.n, y1Shape.GetDim(0), y1Shape.GetDim(1), y2Shape.GetDim(0),
                 y2Shape.GetDim(1)),
         return ge::GRAPH_FAILED);
 
     int64_t expectedScale1Dim1 = tilingParam.n / SCALE_AXIS_UNIT;
-    OP_CHECK_IF(
-        !IsSameShape3D(scale1Shape, tilingParam.m, expectedScale1Dim1, SCALE_PAIR),
-        OP_LOGE(context, "mxscale1_out shape should be [M=%ld, N/64=%ld, 2], but got [%ld,%ld,%ld].", tilingParam.m,
-                expectedScale1Dim1, scale1Shape.GetDim(0), scale1Shape.GetDim(1), scale1Shape.GetDim(2)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!IsSameShape3D(scale1Shape, tilingParam.m, expectedScale1Dim1, SCALE_PAIR),
+                OP_LOGE(context, "mxscale1 shape should be [M=%ld, N/64=%ld, 2], but got [%ld,%ld,%ld].", tilingParam.m,
+                        expectedScale1Dim1, scale1Shape.GetDim(0), scale1Shape.GetDim(1), scale1Shape.GetDim(2)),
+                return ge::GRAPH_FAILED);
 
     int64_t expectedScale2Dim0 = tilingParam.m / SCALE_AXIS_UNIT + tilingParam.groupNum;
     OP_CHECK_IF(
         !IsSameShape3D(scale2Shape, expectedScale2Dim0, tilingParam.n, SCALE_PAIR),
-        OP_LOGE(context, "mxscale2_out shape should be [floor(M/64)+groupNum=%ld, N=%ld, 2], but got [%ld,%ld,%ld].",
+        OP_LOGE(context, "mxscale2 shape should be [floor(M/64)+groupNum=%ld, N=%ld, 2], but got [%ld,%ld,%ld].",
                 expectedScale2Dim0, tilingParam.n, scale2Shape.GetDim(0), scale2Shape.GetDim(1), scale2Shape.GetDim(2)),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;

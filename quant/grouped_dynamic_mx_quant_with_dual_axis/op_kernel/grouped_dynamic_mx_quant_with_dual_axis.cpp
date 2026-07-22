@@ -46,7 +46,7 @@ __global__ __aicore__ void grouped_dynamic_mx_quant_with_dual_axis(GM_ADDR x, GM
 
     TPipe pipe;
     constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;
-    GroupedDynamicMxQuantWithDualAxisBase<DTYPE_X, DTYPE_Y1_OUT, ascendcRoundMode, scaleAlg> op(&tilingData, &pipe);
+    GroupedDynamicMxQuantWithDualAxisBase<DTYPE_X, DTYPE_Y1, ascendcRoundMode, scaleAlg> op(&tilingData, &pipe);
     op.Init(x, groupIndex, y1, mxScale1, y2, mxScale2);
     op.Process();
 
