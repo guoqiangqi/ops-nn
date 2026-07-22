@@ -32,7 +32,7 @@
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
-#include "../../../op_host/op_tiling/quant_matmul_activation_quant_compile_info.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
 #include "../../../op_kernel/arch35/quant_matmul_activation_quant_tiling_data.h"
 #include "ut_string_utils.h"
 
@@ -192,39 +192,48 @@ static void DumpTilingData(gert::TilingContext* tilingContext, const std::string
     std::cout << "===== TilingData [caseName=" << caseName << "] =====" << std::endl;
     std::cout << "tilingKey: " << tilingKey << std::endl;
     std::cout << "--- params ---" << std::endl;
-    std::cout << "  batchA=" << tilingData->params.batchA << " batchB=" << tilingData->params.batchB
-              << " batchC=" << tilingData->params.batchC << std::endl;
-    std::cout << "  batchA1=" << tilingData->params.batchA1 << " batchA2=" << tilingData->params.batchA2
-              << " batchA3=" << tilingData->params.batchA3 << " batchA4=" << tilingData->params.batchA4 << std::endl;
-    std::cout << "  batchB1=" << tilingData->params.batchB1 << " batchB2=" << tilingData->params.batchB2
-              << " batchB3=" << tilingData->params.batchB3 << " batchB4=" << tilingData->params.batchB4 << std::endl;
-    std::cout << "  batchC1=" << tilingData->params.batchC1 << " batchC2=" << tilingData->params.batchC2
-              << " batchC3=" << tilingData->params.batchC3 << " batchC4=" << tilingData->params.batchC4 << std::endl;
-    std::cout << "  x1QuantMode=" << tilingData->params.x1QuantMode << " x2QuantMode=" << tilingData->params.x2QuantMode
-              << std::endl;
-    std::cout << "  biasThreeDim=" << tilingData->params.biasThreeDim << " biasDtype=" << tilingData->params.biasDtype
-              << std::endl;
-    std::cout << "  groupSizeM=" << tilingData->params.groupSizeM << " groupSizeN=" << tilingData->params.groupSizeN
-              << " groupSizeK=" << tilingData->params.groupSizeK << std::endl;
+    std::cout << "  batchA=" << tilingData->mmTilingData.params.batchA
+              << " batchB=" << tilingData->mmTilingData.params.batchB
+              << " batchC=" << tilingData->mmTilingData.params.batchC << std::endl;
+    std::cout << "  batchA1=" << tilingData->mmTilingData.params.batchA1
+              << " batchA2=" << tilingData->mmTilingData.params.batchA2
+              << " batchA3=" << tilingData->mmTilingData.params.batchA3
+              << " batchA4=" << tilingData->mmTilingData.params.batchA4 << std::endl;
+    std::cout << "  batchB1=" << tilingData->mmTilingData.params.batchB1
+              << " batchB2=" << tilingData->mmTilingData.params.batchB2
+              << " batchB3=" << tilingData->mmTilingData.params.batchB3
+              << " batchB4=" << tilingData->mmTilingData.params.batchB4 << std::endl;
+    std::cout << "  batchC1=" << tilingData->mmTilingData.params.batchC1
+              << " batchC2=" << tilingData->mmTilingData.params.batchC2
+              << " batchC3=" << tilingData->mmTilingData.params.batchC3
+              << " batchC4=" << tilingData->mmTilingData.params.batchC4 << std::endl;
+    std::cout << "  x1QuantMode=" << tilingData->mmTilingData.params.x1QuantMode
+              << " x2QuantMode=" << tilingData->mmTilingData.params.x2QuantMode << std::endl;
+    std::cout << "  biasThreeDim=" << tilingData->mmTilingData.params.biasThreeDim
+              << " biasDtype=" << tilingData->mmTilingData.params.biasDtype << std::endl;
+    std::cout << "  groupSizeM=" << tilingData->mmTilingData.params.groupSizeM
+              << " groupSizeN=" << tilingData->mmTilingData.params.groupSizeN
+              << " groupSizeK=" << tilingData->mmTilingData.params.groupSizeK << std::endl;
     std::cout << "--- matmulTiling ---" << std::endl;
-    std::cout << "  m=" << tilingData->matmulTiling.m << " n=" << tilingData->matmulTiling.n
-              << " k=" << tilingData->matmulTiling.k << std::endl;
-    std::cout << "  baseM=" << tilingData->matmulTiling.baseM << " baseN=" << tilingData->matmulTiling.baseN
-              << " baseK=" << tilingData->matmulTiling.baseK << std::endl;
-    std::cout << "  scaleKL1=" << tilingData->matmulTiling.scaleKL1 << " stepKa=" << tilingData->matmulTiling.stepKa
-              << " stepKb=" << tilingData->matmulTiling.stepKb << std::endl;
-    std::cout << "  scaleFactorA=" << tilingData->matmulTiling.scaleFactorA
-              << " scaleFactorB=" << tilingData->matmulTiling.scaleFactorB << std::endl;
-    std::cout << "  nBufferNum=" << static_cast<int>(tilingData->matmulTiling.nBufferNum)
-              << " isBias=" << static_cast<int>(tilingData->matmulTiling.isBias)
-              << " dbL0C=" << static_cast<int>(tilingData->matmulTiling.dbL0C) << std::endl;
+    std::cout << "  m=" << tilingData->mmTilingData.matmulTiling.m
+              << " n=" << tilingData->mmTilingData.matmulTiling.n
+              << " k=" << tilingData->mmTilingData.matmulTiling.k << std::endl;
+    std::cout << "  baseM=" << tilingData->mmTilingData.matmulTiling.baseM
+              << " baseN=" << tilingData->mmTilingData.matmulTiling.baseN
+              << " baseK=" << tilingData->mmTilingData.matmulTiling.baseK << std::endl;
+    std::cout << "  kAL1=" << tilingData->mmTilingData.matmulTiling.kAL1
+              << " kBL1=" << tilingData->mmTilingData.matmulTiling.kBL1
+              << " scaleKL1=" << tilingData->mmTilingData.matmulTiling.scaleKL1 << std::endl;
+    std::cout << "  nBufferNum=" << static_cast<int>(tilingData->mmTilingData.matmulTiling.nBufferNum)
+              << " isBias=" << static_cast<int>(tilingData->mmTilingData.matmulTiling.isBias)
+              << " dbL0C=" << static_cast<int>(tilingData->mmTilingData.matmulTiling.dbL0C) << std::endl;
     std::cout << "--- adaptiveSlidingWin ---" << std::endl;
-    std::cout << "  mTailTile=" << tilingData->adaptiveSlidingWin.mTailTile
-              << " nTailTile=" << tilingData->adaptiveSlidingWin.nTailTile << std::endl;
-    std::cout << "  mBaseTailSplitCnt=" << tilingData->adaptiveSlidingWin.mBaseTailSplitCnt
-              << " nBaseTailSplitCnt=" << tilingData->adaptiveSlidingWin.nBaseTailSplitCnt << std::endl;
-    std::cout << "  mTailMain=" << tilingData->adaptiveSlidingWin.mTailMain
-              << " nTailMain=" << tilingData->adaptiveSlidingWin.nTailMain << std::endl;
+    std::cout << "  mTailTile=" << tilingData->mmTilingData.adaptiveSlidingWin.mTailTile
+              << " nTailTile=" << tilingData->mmTilingData.adaptiveSlidingWin.nTailTile << std::endl;
+    std::cout << "  mBaseTailSplitCnt=" << tilingData->mmTilingData.adaptiveSlidingWin.mBaseTailSplitCnt
+              << " nBaseTailSplitCnt=" << tilingData->mmTilingData.adaptiveSlidingWin.nBaseTailSplitCnt << std::endl;
+    std::cout << "  mTailMain=" << tilingData->mmTilingData.adaptiveSlidingWin.mTailMain
+              << " nTailMain=" << tilingData->mmTilingData.adaptiveSlidingWin.nTailMain << std::endl;
     std::cout << "--- activationQuant ---" << std::endl;
     std::cout << "  activationType=" << static_cast<int>(tilingData->activationType)
               << " scaleAlg=" << static_cast<int>(tilingData->scaleAlg)
@@ -234,7 +243,7 @@ static void DumpTilingData(gert::TilingContext* tilingContext, const std::string
 }
 
 static void SetupTilingParse(const string& opType, const string& compileInfoStr, fe::PlatFormInfos& platformInfo,
-                             QuantMatmulActivationQuantCompileInfo& compileInfo)
+                             QuantBatchMatmulV3CompileInfo& compileInfo)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -308,7 +317,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
     yScaleShape.MutableStorageShape() = param.yScaleShape;
 
     fe::PlatFormInfos platformInfo;
-    QuantMatmulActivationQuantCompileInfo compileInfo;
+    QuantBatchMatmulV3CompileInfo compileInfo;
     SetupTilingParse(opType, kAscend950CompileInfo, platformInfo, compileInfo);
 
     auto tilingData = gert::TilingData::CreateCap(4096);

@@ -193,6 +193,7 @@ TEST_P(TestQuantMatmulActivationQuantInferShape, InferShapeFromCsv)
                                   {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.transposeX2)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groupSize)},
                                   {"activation_type", Ops::NN::AnyValue::CreateFrom<string>(param.activationType)},
+                                  {"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(param.yDtype))},
                                   {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>(param.quantMode)},
                                   {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(param.roundMode)},
                                   {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(param.scaleAlg)},
