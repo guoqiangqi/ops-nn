@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 接口功能：融合算子，根据 x 和 groupIndex 一次完成双轴 MX 量化，输出 y1Out、mxscale1Out、y2Out、mxscale2Out。其中 y1Out、mxscale1Out 为最后一维方向量化结果，y2Out、mxscale2Out 为倒数第二维方向量化结果。
+- 接口功能：融合算子，根据 x 和 group_index 一次完成双轴 MX 量化，输出 y1、mxscale1、y2、mxscale2。其中 y1、mxscale1 为最后一维方向量化结果，y2、mxscale2 为倒数第二维方向量化结果。
 - 计算说明：以 32 个元素为一个 MX block，每个 block 内共享一个 FLOAT8_E8M0 类型的 scale。对 -1 轴和 -2 轴分别独立计算 block 的 scale 和量化结果。
 
 - 计算公式：
@@ -30,10 +30,10 @@
   Amax(D^{b})=\max_i(|d^{i}|)
   $$
 
-  scaleAlg=1 时，根据目标 FP8 类型最大可表示值计算 FP32 scale：
+  scale_alg=1 时，根据目标 FP8 类型最大可表示值计算 FP32 scale：
 
   $$
-  S_{fp32}^{b}=\frac{Amax(D^{b})}{Amax(dstDtype)}
+  S_{fp32}^{b}=\frac{Amax(D^{b})}{Amax(dst_dtype)}
   $$
 
   从块缩放因子$S_{fp32}^{b}$中提取无偏指数$E_{int}^{b}$和尾数$M_{fixp}^{b}$。
@@ -103,7 +103,7 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>groupIndex</td>
+      <td>group_index</td>
       <td>输入</td>
       <td>量化分组索引，采用 cumsum 形式描述各 group 边界。</td>
       <td><ul><li>每个元素表示一个 group 的结束行索引。</li><li>索引值需要大于 0 且非递减。</li><li>最后一个元素需要等于 M。</li></ul></td>
@@ -119,39 +119,39 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>scaleAlg</td>
+      <td>scale_alg</td>
       <td>可选属性</td>
-      <td>表示 mxscale1Out 和 mxscale2Out 的计算方法。</td>
+      <td>表示 mxscale1 和 mxscale2 的计算方法。</td>
       <td><ul><li>仅支持取值为 1。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>dstDtype</td>
+      <td>dst_dtype</td>
       <td>可选属性</td>
-      <td>表示 y1Out 和 y2Out 的目标输出数据类型。</td>
+      <td>表示 y1 和 y2 的目标输出数据类型。</td>
       <td><ul><li>取值 35 表示 FLOAT8_E5M2，取值 36 表示 FLOAT8_E4M3FN。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>maxDtypeValue</td>
+      <td>max_dtype_value</td>
       <td>可选属性</td>
       <td>预留参数。</td>
       <td><ul><li>仅支持 0.0。</li></ul></td>
-      <td>DOUBLE</td>
+      <td>FLOAT</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>y1Out</td>
+      <td>y1</td>
       <td>输出</td>
       <td>表示 x 量化 -1 轴后的对应结果。</td>
-      <td><ul><li>shape 需要与 x 一致，为 [M, N]。</li><li>数据类型需要与 dstDtype 一致。</li></ul></td>
+      <td><ul><li>shape 需要与 x 一致，为 [M, N]。</li><li>数据类型需要与 dst_dtype 一致。</li></ul></td>
       <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>mxscale1Out</td>
+      <td>mxscale1</td>
       <td>输出</td>
       <td>表示 -1 轴每个分组对应的量化尺度。</td>
       <td><ul><li>shape 为 [M, ceil(N/64), 2]。</li><li>最后一维每 2 个 scale 成对存放；N 方向按 32 个元素生成一个 scale，并进行偶数 pad，pad 填充值为 0。</li></ul></td>
@@ -159,18 +159,18 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>y2Out</td>
+      <td>y2</td>
       <td>输出</td>
       <td>表示 x 量化 -2 轴后的对应结果。</td>
-      <td><ul><li>shape 需要与 x 一致，为 [M, N]。</li><li>数据类型需要与 dstDtype 一致。</li></ul></td>
+      <td><ul><li>shape 需要与 x 一致，为 [M, N]。</li><li>数据类型需要与 dst_dtype 一致。</li></ul></td>
       <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>mxscale2Out</td>
+      <td>mxscale2</td>
       <td>输出</td>
       <td>表示 -2 轴每个分组对应的量化尺度。</td>
-      <td><ul><li>shape 为 [floor(M/64)+G, N, 2]，其中 G 为 groupIndex 元素个数。</li><li>倒数第二维方向按 32 个元素生成一个 scale，并进行偶数 pad。</li><li>mxscale2Out 输出需要对每两行数据进行交织处理。</li></ul></td>
+      <td><ul><li>shape 为 [floor(M/64)+G, N, 2]，其中 G 为 group_index 元素个数。</li><li>倒数第二维方向按 32 个元素生成一个 scale，并进行偶数 pad。</li><li>mxscale2 输出需要对每两行数据进行交织处理。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
     </tr>
@@ -179,9 +179,9 @@
 ## 约束说明
 
 - 输入 x 的最后一维 N 必须能被 64 整除。
-- y1Out 和 y2Out 的 shape 需要与 x 一致，均为 [M, N]；y1Out 和 y2Out 的数据类型需要与 dstDtype 指定的目标类型一致。
-- mxscale1Out 的 shape 为 [M, ceil(N/64), 2]；mxscale2Out 的 shape 为 [floor(M/64)+G, N, 2]，其中 G 为 groupIndex 元素个数。
-- groupIndex 的最后一个元素必须等于 x.shape[0]，采用 cumsum 模式，每个值表示对应 group 的行数累积值。
+- y1 和 y2 的 shape 需要与 x 一致，均为 [M, N]；y1 和 y2 的数据类型需要与 dst_dtype 指定的目标类型一致。
+- mxscale1 的 shape 为 [M, ceil(N/64), 2]；mxscale2 的 shape 为 [floor(M/64)+G, N, 2]，其中 G 为 group_index 元素个数。
+- group_index 的最后一个元素必须等于 x.shape[0]，采用 cumsum 模式，每个值表示对应 group 的行数累积值。
 
 ## 调用说明
 

@@ -1,4 +1,4 @@
-# cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis
+# cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis
 
 ## 产品支持情况
 
@@ -8,8 +8,6 @@
 - <term>Atlas 200I/500 A2 推理产品</term>：不支持
 - <term>Atlas 推理系列产品</term>：不支持
 - <term>Atlas 训练系列产品</term>：不支持
-- <term>Kirin X90 处理器系列产品</term>：不支持
-- <term>Kirin 9030 处理器系列产品</term>：不支持
 
 ## 功能说明
 
@@ -80,7 +78,7 @@
 ## 函数原型
 
 ```
-torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
+torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
     x, group_index, *, round_mode="rint", scale_alg=1, dst_type=24, dst_type_max=0)
     -> (Tensor y1, Tensor mxscale1, Tensor y2, Tensor mxscale2)
 ```
@@ -111,7 +109,7 @@ torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
         <td>Tensor</td>
         <td>必选</td>
         <td>待量化的输入 Tensor，2 维。</td>
-        <td>FLOAT16、BFLOAT16</td>
+        <td>torch.float16、torch.bfloat16</td>
         <td>(M, N)</td>
     </tr>
     <tr>
@@ -119,7 +117,7 @@ torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
         <td>Tensor</td>
         <td>必选</td>
         <td>量化分组索引，采用 cumsum 形式描述各 group 边界。每个元素表示一个 group 的结束行索引，最后一个元素需等于 M。</td>
-        <td>INT64</td>
+        <td>torch.int64</td>
         <td>(G,)</td>
     </tr>
     <tr>
@@ -142,7 +140,7 @@ torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
         <td>dst_type</td>
         <td>int</td>
         <td>可选</td>
-        <td>y1 和 y2 的目标输出数据类型。23 表示 FLOAT8_E5M2，24 表示 FLOAT8_E4M3FN。</td>
+        <td>y1 和 y2 的目标输出数据类型。23 表示 torch.float8_e5m2，24 表示 torch.float8_e4m3fn。</td>
         <td>INT</td>
         <td>-</td>
     </tr>
@@ -183,7 +181,7 @@ torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
         <td>Tensor</td>
         <td>必选</td>
         <td><code>x</code>量化-1轴后的对应结果，shape与<code>x</code>一致。</td>
-        <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+        <td>torch.float8_e4m3fn、torch.float8_e5m2</td>
         <td>(M, N)</td>
     </tr>
     <tr>
@@ -191,7 +189,7 @@ torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
         <td>Tensor</td>
         <td>必选</td>
         <td>-1轴每个分组对应的量化尺度。最后一维每2个scale成对存放，N方向按32个元素生成一个scale，进行偶数pad，pad填充值为0。</td>
-        <td>UINT8（FLOAT8_E8M0）</td>
+        <td>torch.uint8（FLOAT8_E8M0）</td>
         <td>(M, ceil(N/64), 2)</td>
     </tr>
     <tr>
@@ -199,7 +197,7 @@ torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
         <td>Tensor</td>
         <td>必选</td>
         <td><code>x</code>量化-2轴后的对应结果，shape与<code>x</code>一致。</td>
-        <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+        <td>torch.float8_e4m3fn、torch.float8_e5m2</td>
         <td>(M, N)</td>
     </tr>
     <tr>
@@ -207,7 +205,7 @@ torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
         <td>Tensor</td>
         <td>必选</td>
         <td>-2轴每个分组对应的量化尺度。倒数第二维方向按32个元素生成一个scale，进行偶数pad。输出需要对每两行数据进行交织处理。</td>
-        <td>UINT8（FLOAT8_E8M0）</td>
+        <td>torch.uint8（FLOAT8_E8M0）</td>
         <td>(floor(M/64)+G, N, 2)</td>
     </tr>
 </tbody>
@@ -218,10 +216,10 @@ torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
 - 该接口支持训练场景下使用。
 - 该接口支持单算子模式调用。
 - 数据类型约束：
-  - `x`仅支持float16、bfloat16。
-  - `group_index`仅支持int64。
-  - `y1`和`y2`的数据类型由`dst_type`指定，当前支持float8_e4m3fn（24）和float8_e5m2（23）。
-  - `mxscale1`和`mxscale2`的数据类型为uint8（FLOAT8_E8M0）。
+  - `x`仅支持torch.float16、torch.bfloat16。
+  - `group_index`仅支持torch.int64。
+  - `y1`和`y2`的数据类型由`dst_type`指定，当前支持torch.float8_e4m3fn（24）和torch.float8_e5m2（23）。
+  - `mxscale1`和`mxscale2`的数据类型为torch.uint8（FLOAT8_E8M0）。
 - Shape约束：
   - `x`不支持空Tensor，必须为2维，且N需要能被64整除（N % 64 == 0）。
   - `group_index`不支持空Tensor，必须为1维，每个元素值需大于0且非递减，最后一个元素需等于M。
@@ -250,7 +248,7 @@ torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
     group_index = torch.tensor([64, 128, 192, 256], dtype=torch.int64).npu()
 
     y1, mxscale1, y2, mxscale2 = (
-        torch.ops.cann_ops_nn.npu_grouped_dynamic_mx_quant_with_dual_axis(
+        torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
             x,
             group_index,
             round_mode="rint",

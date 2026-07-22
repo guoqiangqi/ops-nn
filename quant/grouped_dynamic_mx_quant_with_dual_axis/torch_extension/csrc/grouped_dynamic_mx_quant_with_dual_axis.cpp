@@ -47,7 +47,7 @@ static at::ScalarType GetScalarTypeFromDstType(int64_t dst_type)
 }
 } // namespace
 
-std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> npu_grouped_dynamic_mx_quant_with_dual_axis(
+std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> grouped_dynamic_mx_quant_with_dual_axis(
     const at::Tensor& x, const at::Tensor& group_index, c10::string_view round_mode, int64_t scale_alg,
     int64_t dst_type, double dst_type_max)
 {
@@ -98,7 +98,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> npu_grouped_dynamic_m
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {
-    m.def("npu_grouped_dynamic_mx_quant_with_dual_axis",
-          &cann_ops_nn::quant::npu_grouped_dynamic_mx_quant_with_dual_axis,
+    m.def("grouped_dynamic_mx_quant_with_dual_axis", &cann_ops_nn::quant::grouped_dynamic_mx_quant_with_dual_axis,
           "GroupedDynamicMxQuantWithDualAxis operator on NPU");
 }
