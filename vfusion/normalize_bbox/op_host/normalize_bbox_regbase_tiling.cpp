@@ -25,7 +25,6 @@ namespace optiling {
 static constexpr uint64_t BLOCK_SIZE = 32;
 static constexpr uint64_t VREPEAT_SIZE = 256;
 static constexpr uint64_t UB_RESERVE = 32 * 1024;  // Div reserved UB + queue metadata margin
-static constexpr uint64_t UB_BUF_FACTOR = 6;       // in(2)+out(2)+divisor(<=2) tiles
 static constexpr uint64_t MAX_TILE_LEN = 8192;
 static constexpr uint64_t INPUT_BOXES = 0;
 static constexpr uint64_t INPUT_SHAPE_HW = 1;
@@ -133,11 +132,19 @@ ge::graphStatus NormalizeBBoxTilingForRegbase::DoOpTiling()
     uint64_t batch = tilingData_.batch;
     uint64_t num = tilingData_.num;
 
-    // tileLen from UB budget, aligned to a vector repeat (divisor mask consistency), capped
+    // tileLen from UB budget, aligned to a vector repeat (divisor mask consistency), capped.
+    // UB buffer factor (in units of sizeof(T)):
+    //   in(2) + out(2) + divisor + compute
+    //   fp16/fp32 (CompT==T):      normal=5, reversed=6
+    //   bf16     (CompT==float,2xT): normal=8, reversed=10
+    bool isBf16 = (boxesDType_ == ge::DT_BF16);
+    uint64_t compRatio = isBf16 ? 2 : 1;
+    uint64_t divisorBlocks = reversedBox_ ? 2 : 1;
+    uint64_t ubBufFactor = 2 + 2 + divisorBlocks * compRatio + (isBf16 ? compRatio : 0);
     uint64_t blockAlignElems = VREPEAT_SIZE / boxesDtypeSize_; // 128(fp16)/64(fp32)
     uint64_t tileLen = 0;
     if (ubSize_ > UB_RESERVE) {
-        tileLen = (ubSize_ - UB_RESERVE) / (UB_BUF_FACTOR * boxesDtypeSize_);
+        tileLen = (ubSize_ - UB_RESERVE) / (ubBufFactor * boxesDtypeSize_);
     }
     tileLen = tileLen / blockAlignElems * blockAlignElems; // floor-align to repeat
     if (tileLen > MAX_TILE_LEN) {
