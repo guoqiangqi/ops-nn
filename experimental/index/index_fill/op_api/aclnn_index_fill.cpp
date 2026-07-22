@@ -126,8 +126,9 @@ static aclnnStatus CheckParams(const aclTensor* self, int64_t dim, const aclTens
 
 static bool NeedTranspose(const aclTensor* self, int64_t dim)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (self->GetDataType() == op::DataType::DT_INT64 || self->GetDataType() == op::DataType::DT_BOOL) {
+    if (self->GetDataType() == op::DataType::DT_INT64 || self->GetDataType() == op::DataType::DT_BOOL ||
+        self->GetDataType() == op::DataType::DT_DOUBLE || self->GetDataType() == op::DataType::DT_INT8 ||
+        self->GetDataType() == op::DataType::DT_UINT8) {
         auto selfDimNumNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
         dim = dim >= 0 ? dim : dim + selfDimNumNum;
         if (dim == selfDimNumNum - 1) {
@@ -152,6 +153,8 @@ static const aclTensor* SwapDim(const aclTensor* self, aclOpExecutor* executor)
     return selfTrans;
 }
 
+static void ViewDataType(aclTensor* input, const op::DataType dtype) { input->SetDataType(dtype); }
+
 static aclnnStatus HandleEmptyOrZeroSize(const aclTensor* self, aclTensor* out, aclOpExecutor* executor,
                                          uint64_t* workspaceSize)
 {
@@ -162,10 +165,20 @@ static aclnnStatus HandleEmptyOrZeroSize(const aclTensor* self, aclTensor* out, 
 }
 
 static const aclTensor* HandleTransposeIfNeeded(const aclTensor* tensor, bool needTranspose, int64_t* dim,
-                                                aclOpExecutor* executor)
+                                                aclOpExecutor* executor, op::DataType originalDtype)
 {
     if (!needTranspose) {
         return tensor;
+    }
+    if (originalDtype == op::DataType::DT_DOUBLE) {
+        aclTensor* viewTensor = executor->CreateView(tensor, tensor->GetViewShape(), tensor->GetViewOffset());
+        ViewDataType(viewTensor, op::DataType::DT_INT64);
+        auto transposed = SwapDim(viewTensor, executor);
+        ViewDataType(const_cast<aclTensor*>(transposed), op::DataType::DT_DOUBLE);
+        if (dim != nullptr) {
+            *dim = 0;
+        }
+        return transposed;
     }
     auto transposed = SwapDim(tensor, executor);
     if (dim != nullptr) {
@@ -217,9 +230,10 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(const aclTensor* self, int64_t dim, co
     auto valueTensor = uniqueExecutor.get()->ConvertToTensor(value, selfContiguous->GetDataType());
     CHECK_RET(valueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // self为bool和int64时，暂时只支持非尾轴计算，遇到尾轴需转置首轴
+    // self为1B和8B时，走非尾轴计算，遇到尾轴需转置首轴；目前虽也支持尾轴计算，但在部分场景耗时会大。
     bool needTranspose = NeedTranspose(selfContiguous, dim);
-    selfContiguous = HandleTransposeIfNeeded(selfContiguous, needTranspose, &dim, uniqueExecutor.get());
+    selfContiguous = HandleTransposeIfNeeded(selfContiguous, needTranspose, &dim, uniqueExecutor.get(),
+                                             self->GetDataType());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     const aclTensor* indexFillOut = nullptr;
@@ -232,7 +246,8 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(const aclTensor* self, int64_t dim, co
         CHECK_RET(indexFillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    indexFillOut = HandleTransposeIfNeeded(indexFillOut, needTranspose, nullptr, uniqueExecutor.get());
+    indexFillOut = HandleTransposeIfNeeded(indexFillOut, needTranspose, nullptr, uniqueExecutor.get(),
+                                           self->GetDataType());
     CHECK_RET(indexFillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将计算结果拷贝到输出out上
