@@ -38,7 +38,7 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
     using MatmulOutType = float;
     const uint64_t L0C2UBMode = 1;
     // 定义BlockEpilogue类型
-    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueGeluQuant<OutType, MatmulOutType>;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueGeluMxQuant<OutType, MatmulOutType>;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
