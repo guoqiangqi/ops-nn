@@ -27,11 +27,13 @@
 #include "es_nn_ops.h"
 #include "compliant_node_builder.h"
 #include "common/inc/error_util.h"
+#include "platform/platform_info.h"
 #include "ge/ge_utils.h"
 #include "ge/es_graph_builder.h"
 #include <set>
 
 using namespace ge;
+using namespace fe;
 using namespace fusion;
 
 namespace OPS {
@@ -41,6 +43,7 @@ namespace {
 const std::string PASS_NAME = "TensorScatterAddFusionPass";
 const int64_t CAPTURE_IDX_OUTPUT = 0l;
 const std::set<std::string> SUPPORTED_OP_TYPES = {"TensorScatterAdd", "ScatterNonAliasingAdd"};
+const std::string SCATTER_NON_ALIASING_ADD = "ScatterNonAliasingAdd";
 constexpr int32_t kPortSelf = 0;
 constexpr int32_t kPortIndices = 1;
 constexpr int32_t kPortUpdates = 2;
@@ -48,6 +51,17 @@ constexpr int32_t kPortUpdates = 2;
 // ---------------------------------------------------------------------------
 // 工具函数
 // ---------------------------------------------------------------------------
+
+static bool IsAscend950()
+{
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
+    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
+        OPS_LOG_D(PASS_NAME.c_str(), "Get platformInfo failed.");
+        return false;
+    }
+    return platformInfo.str_info.short_soc_version == "Ascend950";
+}
 
 static void GetInputsInfo(const std::vector<SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
                           std::vector<DataType>& inputDtypes, std::vector<Format>& inputFormats)
@@ -149,6 +163,12 @@ bool TensorScatterAddFusionPass::MeetRequirements(const std::unique_ptr<MatchRes
     std::string typeStr = nodeType.GetString();
     if (SUPPORTED_OP_TYPES.find(typeStr) == SUPPORTED_OP_TYPES.end()) {
         OPS_LOG_D(PASS_NAME.c_str(), "Matched node type %s is not supported, skip.", typeStr.c_str());
+        return false;
+    }
+
+    // ScatterNonAliasingAdd 在 Ascend950 上不走融合规则
+    if (typeStr == SCATTER_NON_ALIASING_ADD && IsAscend950()) {
+        OPS_LOG_D(PASS_NAME.c_str(), "ScatterNonAliasingAdd on Ascend950 skip fusion.");
         return false;
     }
 
