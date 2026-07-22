@@ -63,6 +63,7 @@ private:
                                                  int64_t hoLocal, int64_t wiBase, int64_t wiLen);
     __aicore__ inline void WReduceChunkToSum(int64_t rowOffset, int64_t wiBase, int64_t wiLen);
     __aicore__ inline void ScatterSumToHo(int64_t hoLocal);
+    __aicore__ inline void CalWoChunkRange(int64_t wiBase, int64_t wiLen);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
 
     // Uses wInFactor (chunk width) alignment, not full wIn
@@ -157,21 +158,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateW(
         MicroAPI::RegTensor<float> sumReg;
         MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
-        // Clip wo range to positions overlapping current chunk [chunkStart, chunkEnd)
-        uint16_t woFirst = 0;
-        uint16_t woLast = woNum;
-        for (uint16_t wo = 0; wo < woNum; wo++) {
-            if (wStartAddr[wo] + wKerSizeAddr[wo] > chunkStart) {
-                woFirst = wo;
-                break;
-            }
-        }
-        for (uint16_t wo = woNum; wo > woFirst; wo--) {
-            if (wStartAddr[wo - 1] < chunkEnd) {
-                woLast = wo;
-                break;
-            }
-        }
+        uint16_t woFirst = woChunkFirst_;
+        uint16_t woLast = woChunkLast_;
 
         for (uint16_t wo = woFirst; wo < woLast; wo++) {
             int32_t wStart = wStartAddr[wo];
@@ -228,20 +216,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateWB
         MicroAPI::RegTensor<float> sumReg;
         MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
-        uint16_t woFirst = 0;
-        uint16_t woLast = woNum;
-        for (uint16_t wo = 0; wo < woNum; wo++) {
-            if (wStartAddr[wo] + wKerSizeAddr[wo] > chunkStart) {
-                woFirst = wo;
-                break;
-            }
-        }
-        for (uint16_t wo = woNum; wo > woFirst; wo--) {
-            if (wStartAddr[wo - 1] < chunkEnd) {
-                woLast = wo;
-                break;
-            }
-        }
+        uint16_t woFirst = woChunkFirst_;
+        uint16_t woLast = woChunkLast_;
 
         for (uint16_t wo = woFirst; wo < woLast; wo++) {
             int32_t wStart = wStartAddr[wo];
@@ -296,26 +272,11 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::WReduceChunk
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t rowBase = static_cast<uint32_t>(rowOffset);
-    uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
     int32_t chunkStart = static_cast<int32_t>(wiBase);
     int32_t chunkEnd = static_cast<int32_t>(wiBase + wiLen);
 
-    uint16_t woFirst = 0;
-    uint16_t woLast = woNum;
-    for (uint16_t wo = 0; wo < woNum; wo++) {
-        if (wStartAddr[wo] + wKerSizeAddr[wo] > chunkStart) {
-            woFirst = wo;
-            break;
-        }
-    }
-    for (uint16_t wo = woNum; wo > woFirst; wo--) {
-        if (wStartAddr[wo - 1] < chunkEnd) {
-            woLast = wo;
-            break;
-        }
-    }
-    woChunkFirst_ = woFirst;
-    woChunkLast_ = woLast;
+    uint16_t woFirst = woChunkFirst_;
+    uint16_t woLast = woChunkLast_;
 
     __VEC_SCOPE__
     {
@@ -353,8 +314,45 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::WReduceChunk
     }
 }
 
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::CalWoChunkRange(int64_t wiBase, int64_t wiLen)
+{
+    LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
+    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
+    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
+
+    uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
+    int32_t chunkStart = static_cast<int32_t>(wiBase);
+    int32_t chunkEnd = static_cast<int32_t>(wiBase + wiLen);
+
+    uint16_t lo = 0;
+    uint16_t hi = woNum;
+    while (lo < hi) {
+        uint16_t mid = lo + (hi - lo) / 2;
+        if (wStartAddr[mid] + wKerSizeAddr[mid] <= chunkStart) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    woChunkFirst_ = lo;
+
+    uint16_t lo2 = lo;
+    uint16_t hi2 = woNum;
+    while (lo2 < hi2) {
+        uint16_t mid = lo2 + (hi2 - lo2) / 2;
+        if (wStartAddr[mid] < chunkEnd) {
+            lo2 = mid + 1;
+        } else {
+            hi2 = mid;
+        }
+    }
+    woChunkLast_ = lo2;
+}
+
 // Scatter sumBuf to one ho position in outBuf: outBuf[ho][wo] += sumBuf[wo].
-// Only iterates [woChunkFirst_, woChunkLast_) set by WReduceChunkToSum.
+// Only iterates [woChunkFirst_, woChunkLast_) set by CalWoChunkRange.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ScatterSumToHo(int64_t hoLocal)
 {
@@ -425,6 +423,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
 
             CopyInputBatch(ncIdx, ncNum, hiBase, hiBatch, wiBase, wiLen, wChunkAlign);
             TransInputBatch(hiBatch, wChunkAlign);
+            CalWoChunkRange(wiBase, wiLen);
 
             if (isHUpsample) {
                 for (int64_t hiOff = 0; hiOff < hiBatch; hiOff++) {
