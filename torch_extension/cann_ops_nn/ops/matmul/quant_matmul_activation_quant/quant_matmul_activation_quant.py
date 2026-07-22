@@ -31,8 +31,8 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
             "quant_matmul_activation_quant("
             "Tensor x1, Tensor x2, Tensor x2_scale, *, Tensor? x1_scale=None, Tensor? bias=None, "
             "int? output_dtype=None, int? x1_dtype=None, int? x2_dtype=None, int? x1scale_dtype=None, int? x2scale_dtype=None, "
-            "int[]? group_sizes=None, str activation_type=\"gelu_tanh\", str quant_mode=\"mx\", "
-            "str round_mode=\"rint\", int? scale_alg=0, float dst_type_max=0.0)"
+            'int[]? group_sizes=None, str activation_type="gelu_tanh", str quant_mode="mx", '
+            'str round_mode="rint", int? scale_alg=0, float dst_type_max=0.0)'
             " -> (Tensor, Tensor)"
         )
 
@@ -78,9 +78,12 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
                 m = x1_b
                 n = x2_a
             else:
-                torch._check(False, lambda: f"cannot infer m/n: no matching k dimension between "
-                                     f"x1 last two dims [{x1_a}, {x1_b}] and "
-                                     f"x2 last two dims [{x2_a}, {x2_b}]")
+                torch._check(
+                    False,
+                    lambda: f"cannot infer m/n: no matching k dimension between "
+                    f"x1 last two dims [{x1_a}, {x1_b}] and "
+                    f"x2 last two dims [{x2_a}, {x2_b}]",
+                )
 
             # 计算 output_size (广播 batch dims + M + N)
             x1_batch = list(x1.shape[:-2])
@@ -106,22 +109,25 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
             output_dtype_val = output_dtype if output_dtype is not None else 0
             DTYPE_FLOAT4_E2M1 = 30
             DTYPE_FLOAT4_E1M2 = 31
-            special_output_type = (output_dtype_val == DTYPE_FLOAT4_E2M1 or output_dtype_val == DTYPE_FLOAT4_E1M2)
+            special_output_type = (
+                output_dtype_val == DTYPE_FLOAT4_E2M1
+                or output_dtype_val == DTYPE_FLOAT4_E1M2
+            )
 
             # 5. 分配 output tensor
             if special_output_type:
                 last_dim_val = output_size[-1]
                 torch._check(
                     last_dim_val % 2 == 0,
-                    lambda: "The last dim output shape must be divisible by 2 if output dtype is FLOAT4_E2M1 or FLOAT4_E1M2"
+                    lambda: "The last dim output shape must be divisible by 2 if output dtype is FLOAT4_E2M1 or FLOAT4_E1M2",
                 )
                 output_size[-1] = last_dim_val // 2
-                y = torch.empty(output_size, dtype=torch.uint8, device='meta')
+                y = torch.empty(output_size, dtype=torch.uint8, device="meta")
             else:
-                y = torch.empty(output_size, dtype=x1.dtype, device='meta')
+                y = torch.empty(output_size, dtype=x1.dtype, device="meta")
 
             # 6. 分配 scale tensor
-            scale = torch.empty(scale_size, dtype=torch.float8_e8m0fnu, device='meta')
+            scale = torch.empty(scale_size, dtype=torch.float8_e8m0fnu, device="meta")
 
             return y, scale
 
@@ -156,8 +162,20 @@ def quant_matmul_activation_quant(
     NPU 上的 QuantMatmulActivationQuant — 融合量化矩阵乘法、激活函数与输出量化
     """
     return op_module_matmul.quant_matmul_activation_quant(
-        x1, x2, x2_scale, x1_scale, bias,
-        output_dtype, x1_dtype, x2_dtype,
-        x1scale_dtype, x2scale_dtype, group_sizes, activation_type,
-         quant_mode, round_mode, scale_alg, dst_type_max
+        x1,
+        x2,
+        x2_scale,
+        x1_scale,
+        bias,
+        output_dtype,
+        x1_dtype,
+        x2_dtype,
+        x1scale_dtype,
+        x2scale_dtype,
+        group_sizes,
+        activation_type,
+        quant_mode,
+        round_mode,
+        scale_alg,
+        dst_type_max,
     )
