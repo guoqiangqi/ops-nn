@@ -60,7 +60,7 @@ void AddFusedMatmulGeluAicoreConfig(OpDef& op)
     op.AICore().AddConfig("ascend950", config);
 }
 
-}  // namespace
+} // namespace
 
 class FusedMatmulGelu : public OpDef {
 public:
@@ -78,4 +78,4 @@ public:
 
 OP_ADD(FusedMatmulGelu);
 
-}  // namespace ops
+} // namespace ops

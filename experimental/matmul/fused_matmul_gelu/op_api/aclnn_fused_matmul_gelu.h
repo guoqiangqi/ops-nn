@@ -34,9 +34,8 @@ extern "C" {
  * @return aclnnStatus.
  */
 ACLNN_API aclnnStatus aclnnFusedMatmulGeluGetWorkspaceSize(const aclTensor* x, const aclTensor* weight,
-                                                          const aclTensor* bias, int64_t approximate,
-                                                          aclTensor* y, uint64_t* workspaceSize,
-                                                          aclOpExecutor** executor);
+                                                           const aclTensor* bias, int64_t approximate, aclTensor* y,
+                                                           uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnFusedMatmulGelu second-stage API. Runs executor.
@@ -48,10 +47,10 @@ ACLNN_API aclnnStatus aclnnFusedMatmulGeluGetWorkspaceSize(const aclTensor* x, c
  * @return aclnnStatus.
  */
 ACLNN_API aclnnStatus aclnnFusedMatmulGelu(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                          aclrtStream stream);
+                                           aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_ACLNN_FUSED_MATMUL_GELU_H_
+#endif // OP_API_INC_ACLNN_FUSED_MATMUL_GELU_H_

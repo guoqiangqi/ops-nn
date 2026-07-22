@@ -54,20 +54,12 @@ constexpr uint32_t BATCH_MODE = 1;
 constexpr uint64_t APPROXIMATE_TANH = 1;
 
 const static std::map<ge::DataType, matmul_tiling::DataType> DTYPE_MAP = {
-    {ge::DT_FLOAT16, matmul_tiling::DataType::DT_FLOAT16},
-    {ge::DT_BF16, matmul_tiling::DataType::DT_BF16}
-};
+    {ge::DT_FLOAT16, matmul_tiling::DataType::DT_FLOAT16}, {ge::DT_BF16, matmul_tiling::DataType::DT_BF16}};
 
-const static std::map<ge::DataType, uint64_t> BYTES_MAP = {
-    {ge::DT_FLOAT16, 2},
-    {ge::DT_BF16, 2}
-};
+const static std::map<ge::DataType, uint64_t> BYTES_MAP = {{ge::DT_FLOAT16, 2}, {ge::DT_BF16, 2}};
 
-bool IsSupportDtype(ge::DataType dtype)
-{
-    return DTYPE_MAP.find(dtype) != DTYPE_MAP.end();
-}
-}  // namespace
+bool IsSupportDtype(ge::DataType dtype) { return DTYPE_MAP.find(dtype) != DTYPE_MAP.end(); }
+} // namespace
 
 namespace optiling {
 
@@ -145,25 +137,19 @@ ge::graphStatus FusedMatmulGeluTiling::Init()
     platformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::L2, l2Size_);
 
     OP_TILING_CHECK(aiCubeNum_ == 0 || aiVecNum_ == 0,
-        OP_LOGE(opName_, "Invalid core number, aic %lu, aiv %lu.", aiCubeNum_, aiVecNum_),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE(opName_, "Invalid core number, aic %lu, aiv %lu.", aiCubeNum_, aiVecNum_),
+                    return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
 
 bool FusedMatmulGeluTiling::CheckAndParseShape()
 {
-    OP_TILING_CHECK(!CheckAndParseInputShape(),
-        OP_LOGE(opName_, "Check and parse input shape failed."),
-        return false);
+    OP_TILING_CHECK(!CheckAndParseInputShape(), OP_LOGE(opName_, "Check and parse input shape failed."), return false);
 
-    OP_TILING_CHECK(!CheckOutputShape(),
-        OP_LOGE(opName_, "Check output shape failed."),
-        return false);
+    OP_TILING_CHECK(!CheckOutputShape(), OP_LOGE(opName_, "Check output shape failed."), return false);
 
-    OP_TILING_CHECK(!CheckAndParseBiasShape(),
-        OP_LOGE(opName_, "Check and parse bias shape failed."),
-        return false);
+    OP_TILING_CHECK(!CheckAndParseBiasShape(), OP_LOGE(opName_, "Check and parse bias shape failed."), return false);
 
     totalElement_ = mSize_ * nSize_;
     return true;
@@ -174,42 +160,35 @@ bool FusedMatmulGeluTiling::CheckAndParseInputShape()
     auto xShapePtr = tilingContext_->GetInputShape(INPUT_X_IDX);
     auto weightShapePtr = tilingContext_->GetInputShape(INPUT_WEIGHT_IDX);
 
-    OP_TILING_CHECK(xShapePtr == nullptr,
-        OP_LOGE(opName_, "Get x shape failed."),
-        return false);
-    OP_TILING_CHECK(weightShapePtr == nullptr,
-        OP_LOGE(opName_, "Get weight shape failed."),
-        return false);
+    OP_TILING_CHECK(xShapePtr == nullptr, OP_LOGE(opName_, "Get x shape failed."), return false);
+    OP_TILING_CHECK(weightShapePtr == nullptr, OP_LOGE(opName_, "Get weight shape failed."), return false);
 
     auto xShape = xShapePtr->GetStorageShape();
     auto weightShape = weightShapePtr->GetStorageShape();
 
     OP_TILING_CHECK(xShape.GetDimNum() < 2,
-        OP_LOGE(opName_, "x should be at least 2-D [..., K], but dim num is %zu.", xShape.GetDimNum()),
-        return false);
+                    OP_LOGE(opName_, "x should be at least 2-D [..., K], but dim num is %zu.", xShape.GetDimNum()),
+                    return false);
     OP_TILING_CHECK(weightShape.GetDimNum() != WEIGHT_DIM_NUM,
-        OP_LOGE(opName_, "weight should be 2-D [N, K], but dim num is %zu.", weightShape.GetDimNum()),
-        return false);
+                    OP_LOGE(opName_, "weight should be 2-D [N, K], but dim num is %zu.", weightShape.GetDimNum()),
+                    return false);
 
     kSize_ = static_cast<uint64_t>(xShape.GetDim(xShape.GetDimNum() - LAST_DIM_OFFSET));
     nSize_ = static_cast<uint64_t>(weightShape.GetDim(DIM_INDEX0));
 
     OP_TILING_CHECK(kSize_ == 0 || nSize_ == 0,
-        OP_LOGE(opName_, "N/K should be greater than 0, N %lu, K %lu.", nSize_, kSize_),
-        return false);
-    OP_TILING_CHECK(kSize_ > MAX_K_SIZE,
-        OP_LOGE(opName_, "K should be <= %lu, but got %lu.", MAX_K_SIZE, kSize_),
-        return false);
+                    OP_LOGE(opName_, "N/K should be greater than 0, N %lu, K %lu.", nSize_, kSize_), return false);
+    OP_TILING_CHECK(kSize_ > MAX_K_SIZE, OP_LOGE(opName_, "K should be <= %lu, but got %lu.", MAX_K_SIZE, kSize_),
+                    return false);
     OP_TILING_CHECK(static_cast<uint64_t>(weightShape.GetDim(DIM_INDEX1)) != kSize_,
-        OP_LOGE(opName_, "weight dim1 K should equal x last dim K."),
-        return false);
+                    OP_LOGE(opName_, "weight dim1 K should equal x last dim K."), return false);
 
     mSize_ = 1;
     for (size_t i = 0; i + LAST_DIM_OFFSET < xShape.GetDimNum(); ++i) {
         auto dim = xShape.GetDim(i);
         OP_TILING_CHECK(dim <= 0,
-            OP_LOGE(opName_, "x non-last dim should be greater than 0, but dim[%zu] is %ld.", i, dim),
-            return false);
+                        OP_LOGE(opName_, "x non-last dim should be greater than 0, but dim[%zu] is %ld.", i, dim),
+                        return false);
         mSize_ *= static_cast<uint64_t>(dim);
     }
 
@@ -221,29 +200,22 @@ bool FusedMatmulGeluTiling::CheckOutputShape()
     auto xShapePtr = tilingContext_->GetInputShape(INPUT_X_IDX);
     auto yShapePtr = tilingContext_->GetOutputShape(OUTPUT_Y_IDX);
 
-    OP_TILING_CHECK(xShapePtr == nullptr,
-        OP_LOGE(opName_, "Get x shape failed."),
-        return false);
-    OP_TILING_CHECK(yShapePtr == nullptr,
-        OP_LOGE(opName_, "Get y shape failed."),
-        return false);
+    OP_TILING_CHECK(xShapePtr == nullptr, OP_LOGE(opName_, "Get x shape failed."), return false);
+    OP_TILING_CHECK(yShapePtr == nullptr, OP_LOGE(opName_, "Get y shape failed."), return false);
 
     auto xShape = xShapePtr->GetStorageShape();
     auto yShape = yShapePtr->GetStorageShape();
 
-    OP_TILING_CHECK(yShape.GetDimNum() != xShape.GetDimNum(),
-        OP_LOGE(opName_, "y dim num should equal x dim num."),
-        return false);
+    OP_TILING_CHECK(yShape.GetDimNum() != xShape.GetDimNum(), OP_LOGE(opName_, "y dim num should equal x dim num."),
+                    return false);
 
     for (size_t i = 0; i + LAST_DIM_OFFSET < xShape.GetDimNum(); ++i) {
         OP_TILING_CHECK(yShape.GetDim(i) != xShape.GetDim(i),
-            OP_LOGE(opName_, "y dim[%zu] should equal x dim[%zu].", i, i),
-            return false);
+                        OP_LOGE(opName_, "y dim[%zu] should equal x dim[%zu].", i, i), return false);
     }
 
     OP_TILING_CHECK(static_cast<uint64_t>(yShape.GetDim(yShape.GetDimNum() - LAST_DIM_OFFSET)) != nSize_,
-        OP_LOGE(opName_, "y last dim should equal weight dim0 N."),
-        return false);
+                    OP_LOGE(opName_, "y last dim should equal weight dim0 N."), return false);
 
     return true;
 }
@@ -260,11 +232,10 @@ bool FusedMatmulGeluTiling::CheckAndParseBiasShape()
 
     auto biasShape = biasShapePtr->GetStorageShape();
     OP_TILING_CHECK(biasShape.GetDimNum() != BIAS_DIM_NUM,
-        OP_LOGE(opName_, "bias should be 1-D [N], but dim num is %zu.", biasShape.GetDimNum()),
-        return false);
+                    OP_LOGE(opName_, "bias should be 1-D [N], but dim num is %zu.", biasShape.GetDimNum()),
+                    return false);
     OP_TILING_CHECK(static_cast<uint64_t>(biasShape.GetDim(DIM_INDEX0)) != nSize_,
-        OP_LOGE(opName_, "bias dim0 should equal N."),
-        return false);
+                    OP_LOGE(opName_, "bias dim0 should equal N."), return false);
 
     return true;
 }
@@ -276,28 +247,20 @@ bool FusedMatmulGeluTiling::CheckAndParseDtype()
     auto yDesc = tilingContext_->GetOutputDesc(OUTPUT_Y_IDX);
 
     OP_TILING_CHECK(xDesc == nullptr || weightDesc == nullptr || yDesc == nullptr,
-        OP_LOGE(opName_, "Get input/output desc failed."),
-        return false);
+                    OP_LOGE(opName_, "Get input/output desc failed."), return false);
 
     inputDtype_ = xDesc->GetDataType();
     auto weightDtype = weightDesc->GetDataType();
     auto yDtype = yDesc->GetDataType();
 
-    OP_TILING_CHECK(!IsSupportDtype(inputDtype_),
-        OP_LOGE(opName_, "x dtype is not supported."),
-        return false);
-    OP_TILING_CHECK(weightDtype != inputDtype_,
-        OP_LOGE(opName_, "weight dtype should equal x dtype."),
-        return false);
-    OP_TILING_CHECK(yDtype != inputDtype_,
-        OP_LOGE(opName_, "y dtype should equal x dtype."),
-        return false);
+    OP_TILING_CHECK(!IsSupportDtype(inputDtype_), OP_LOGE(opName_, "x dtype is not supported."), return false);
+    OP_TILING_CHECK(weightDtype != inputDtype_, OP_LOGE(opName_, "weight dtype should equal x dtype."), return false);
+    OP_TILING_CHECK(yDtype != inputDtype_, OP_LOGE(opName_, "y dtype should equal x dtype."), return false);
 
     auto biasDescPtr = tilingContext_->GetOptionalInputDesc(INPUT_BIAS_IDX);
     if (hasBias_ != 0 && biasDescPtr != nullptr) {
-        OP_TILING_CHECK(biasDescPtr->GetDataType() != inputDtype_,
-            OP_LOGE(opName_, "bias dtype should equal x dtype."),
-            return false);
+        OP_TILING_CHECK(biasDescPtr->GetDataType() != inputDtype_, OP_LOGE(opName_, "bias dtype should equal x dtype."),
+                        return false);
     }
 
     return true;
@@ -306,19 +269,14 @@ bool FusedMatmulGeluTiling::CheckAndParseDtype()
 bool FusedMatmulGeluTiling::CheckAndParseAttr()
 {
     auto attrs = tilingContext_->GetAttrs();
-    OP_TILING_CHECK(attrs == nullptr,
-        OP_LOGE(opName_, "Get attrs failed."),
-        return false);
+    OP_TILING_CHECK(attrs == nullptr, OP_LOGE(opName_, "Get attrs failed."), return false);
 
     auto approximatePtr = attrs->GetAttrPointer<int64_t>(ATTR_APPROXIMATE_IDX);
-    OP_TILING_CHECK(approximatePtr == nullptr,
-        OP_LOGE(opName_, "Get attr approximate failed."),
-        return false);
+    OP_TILING_CHECK(approximatePtr == nullptr, OP_LOGE(opName_, "Get attr approximate failed."), return false);
 
     approximate_ = static_cast<uint64_t>(*approximatePtr);
     OP_TILING_CHECK(approximate_ != APPROXIMATE_TANH,
-        OP_LOGE(opName_, "approximate should be 1(tanh), but got %lu.", approximate_),
-        return false);
+                    OP_LOGE(opName_, "approximate should be 1(tanh), but got %lu.", approximate_), return false);
 
     return true;
 }
@@ -326,16 +284,13 @@ bool FusedMatmulGeluTiling::CheckAndParseAttr()
 bool FusedMatmulGeluTiling::GetMatmulTiling()
 {
     matmul_tiling::MatmulApiTiling mmTiling;
-    mmTiling.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
-        DTYPE_MAP.at(inputDtype_), false);
+    mmTiling.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, DTYPE_MAP.at(inputDtype_), false);
 
     // weight is stored as [N, K], and matmul computes x @ weight^T.
-    mmTiling.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
-        DTYPE_MAP.at(inputDtype_), true);
+    mmTiling.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, DTYPE_MAP.at(inputDtype_), true);
 
     // Matmul writes intermediate result to user workspace, then vector core applies bias + GELU.
-    mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
-        DTYPE_MAP.at(inputDtype_));
+    mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, DTYPE_MAP.at(inputDtype_));
 
     // FP16 uses MatmulImpl bias. BF16 adds bias in AIV epilogue.
     mmTiling.SetBias(hasBias_ != 0 && inputDtype_ == ge::DT_FLOAT16);
@@ -345,9 +300,8 @@ bool FusedMatmulGeluTiling::GetMatmulTiling()
     mmTiling.SetFixSplit(baseM_, baseN_, baseK_);
     mmTiling.SetBufferSpace(-1, -1, -1);
 
-    OP_TILING_CHECK(mmTiling.GetTiling(tilingData_.mmTiling) == -1,
-        OP_LOGE(opName_, "Get matmul tiling failed."),
-        return false);
+    OP_TILING_CHECK(mmTiling.GetTiling(tilingData_.mmTiling) == -1, OP_LOGE(opName_, "Get matmul tiling failed."),
+                    return false);
 
     return true;
 }
@@ -458,16 +412,6 @@ ge::graphStatus FusedMatmulGeluTiling::RunKernelTiling()
     // baseK=64 is the best overall choice in current BF16 shape sweep.
     baseK_ = 64;
 
-
-
-
-
-
-
-
-
-
-
     uint64_t mBlockNum = Ops::Base::CeilDiv(mSize_, baseM_);
     uint64_t nBlockNum = Ops::Base::CeilDiv(nSize_, baseN_);
     uint64_t totalCubeTasks = mBlockNum * nBlockNum;
@@ -493,17 +437,14 @@ ge::graphStatus FusedMatmulGeluTiling::RunKernelTiling()
     PrintTilingData();
 
     size_t* workspaces = tilingContext_->GetWorkspaceSizes(1);
-    OP_TILING_CHECK(workspaces == nullptr,
-        OP_LOGE(opName_, "Get workspace size failed."),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(workspaces == nullptr, OP_LOGE(opName_, "Get workspace size failed."), return ge::GRAPH_FAILED);
 
     // workspace returned to kernel includes system workspace.
     // GetUserWorkspace(workspace) points after SYS_WORKSPACE_BYTES.
     workspaces[0] = SYS_WORKSPACE_BYTES + matmulWorkspaceSize_;
 
-    tilingData_.SaveToBuffer(
-        tilingContext_->GetRawTilingData()->GetData(),
-        tilingContext_->GetRawTilingData()->GetCapacity());
+    tilingData_.SaveToBuffer(tilingContext_->GetRawTilingData()->GetData(),
+                             tilingContext_->GetRawTilingData()->GetCapacity());
     tilingContext_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
 
     tilingContext_->SetBlockDim(aiCubeNum_);
@@ -536,4 +477,4 @@ IMPL_OP_OPTILING(FusedMatmulGelu)
     .Tiling(TilingForFusedMatmulGelu)
     .TilingParse<FusedMatmulGeluCompileInfo>(TilingPrepareForFusedMatmulGelu);
 
-}  // namespace optiling
+} // namespace optiling

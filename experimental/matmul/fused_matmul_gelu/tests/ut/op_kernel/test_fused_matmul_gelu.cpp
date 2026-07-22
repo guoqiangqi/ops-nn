@@ -57,8 +57,7 @@ void RunNumericCase(const std::string& binaryName)
     auto binaryPath = FindRuntimeBinary(binaryName);
     if (binaryPath.empty()) {
         GTEST_SKIP() << "Skip local runtime numeric test. "
-                     << "Set FUSED_MATMUL_GELU_RUNTIME_TEST_DIR to enable it: "
-                     << binaryName;
+                     << "Set FUSED_MATMUL_GELU_RUNTIME_TEST_DIR to enable it: " << binaryName;
     }
 
     int status = RunBinary(binaryPath);
@@ -66,17 +65,11 @@ void RunNumericCase(const std::string& binaryName)
     EXPECT_EQ(WEXITSTATUS(status), 0) << "Runtime binary failed: " << binaryName;
 }
 
-}  // namespace
+} // namespace
 
-TEST(FusedMatmulGeluKernelNumeric, Fp16TanhWithBias)
-{
-    RunNumericCase("test_aclnn_fused_matmul_gelu_fp16");
-}
+TEST(FusedMatmulGeluKernelNumeric, Fp16TanhWithBias) { RunNumericCase("test_aclnn_fused_matmul_gelu_fp16"); }
 
-TEST(FusedMatmulGeluKernelNumeric, Fp16TanhNoBias)
-{
-    RunNumericCase("test_aclnn_fused_matmul_gelu_fp16_nobias");
-}
+TEST(FusedMatmulGeluKernelNumeric, Fp16TanhNoBias) { RunNumericCase("test_aclnn_fused_matmul_gelu_fp16_nobias"); }
 
 TEST(FusedMatmulGeluKernelNumeric, Bf16TanhZeroWeightNoBias)
 {
@@ -88,7 +81,4 @@ TEST(FusedMatmulGeluKernelNumeric, Bf16TanhZeroWeightBiasOnly)
     RunNumericCase("test_aclnn_fused_matmul_gelu_bf16_zero_weight");
 }
 
-TEST(FusedMatmulGeluKernelNumeric, Bf16TanhWithBias)
-{
-    RunNumericCase("test_aclnn_fused_matmul_gelu_bf16_tanh");
-}
+TEST(FusedMatmulGeluKernelNumeric, Bf16TanhWithBias) { RunNumericCase("test_aclnn_fused_matmul_gelu_bf16_tanh"); }

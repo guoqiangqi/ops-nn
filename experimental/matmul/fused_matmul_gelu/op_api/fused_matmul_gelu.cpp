@@ -38,26 +38,21 @@ op::Shape MakeMatmulOutputShape(const aclTensor* x, const aclTensor* weight)
 
     return matmulOutShape;
 }
-}  // namespace
+} // namespace
 
 const aclTensor* FusedMatmulGelu(const aclTensor* x, const aclTensor* weight, const aclTensor* bias,
-                                int64_t approximate, aclOpExecutor* executor)
+                                 int64_t approximate, aclOpExecutor* executor)
 {
     auto yShape = MakeMatmulOutputShape(x, weight);
 
-    auto y = executor->AllocTensor(
-        yShape, yShape, x->GetDataType(), x->GetStorageFormat(), x->GetOriginalFormat());
+    auto y = executor->AllocTensor(yShape, yShape, x->GetDataType(), x->GetStorageFormat(), x->GetOriginalFormat());
     CHECK_RET(y != nullptr, nullptr);
 
     L0_DFX(FusedMatmulGelu, x, weight, bias, approximate, y);
 
-    ADD_TO_LAUNCHER_LIST_AICORE(
-        FusedMatmulGelu,
-        OP_INPUT(x, weight, bias),
-        OP_OUTPUT(y),
-        OP_ATTR(approximate));
+    ADD_TO_LAUNCHER_LIST_AICORE(FusedMatmulGelu, OP_INPUT(x, weight, bias), OP_OUTPUT(y), OP_ATTR(approximate));
 
     return y;
 }
 
-}  // namespace l0op
+} // namespace l0op

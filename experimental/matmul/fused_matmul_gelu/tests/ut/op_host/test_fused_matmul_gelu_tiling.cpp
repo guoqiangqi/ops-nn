@@ -77,7 +77,7 @@ static vector<uint64_t> ReadFirstU64Fields(const gert::TilingData* tilingData, s
     }
     return fields;
 }
-}  // namespace
+} // namespace
 
 class FusedMatmulGeluTilingTest : public testing::TestWithParam<FusedMatmulGeluTilingTestParam> {};
 
@@ -106,20 +106,20 @@ TEST_P(FusedMatmulGeluTilingTest, tiling_cases)
     platformInfo.Init();
 
     optiling::FusedMatmulGeluCompileInfo compileInfo;
-    auto kernelHolder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
-            .Outputs({&compileInfo})
-            .Build();
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs(
+                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
 
     ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                           intrinsics);
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto rawTilingData = gert::TilingData::CreateCap(4096);
@@ -170,10 +170,10 @@ TEST_P(FusedMatmulGeluTilingTest, tiling_cases)
     EXPECT_EQ(fields[2], param.expectN);
     EXPECT_EQ(fields[3], param.expectTotalElement);
     EXPECT_EQ(fields[4], EXPECT_BUF_SIZE);
-    EXPECT_EQ(fields[5], 1UL);  // cubeCoreNum
-    EXPECT_EQ(fields[6], 2UL);  // vecCoreNum
-    EXPECT_EQ(fields[7], 0UL);  // vecTasksPerCore
-    EXPECT_EQ(fields[8], 1UL);  // vecTasksTailCore
+    EXPECT_EQ(fields[5], 1UL); // cubeCoreNum
+    EXPECT_EQ(fields[6], 2UL); // vecCoreNum
+    EXPECT_EQ(fields[7], 0UL); // vecTasksPerCore
+    EXPECT_EQ(fields[8], 1UL); // vecTasksTailCore
     EXPECT_EQ(fields[9], EXPECT_ELEMS_PER_VEC_LOOP);
     EXPECT_EQ(fields[10], param.expectHasBias);
     EXPECT_EQ(fields[11], param.expectApproximate);
@@ -187,32 +187,108 @@ TEST_P(FusedMatmulGeluTilingTest, tiling_cases)
 
 static FusedMatmulGeluTilingTestParam cases[] = {
     {"fp16_bias_tanh_success",
-     ge::DT_FLOAT16, {2, 4}, {3, 4}, {3}, {2, 3}, true, 1,
-     ge::GRAPH_SUCCESS, 1, 2, 4, 3, 6, 1, 1},
+     ge::DT_FLOAT16,
+     {2, 4},
+     {3, 4},
+     {3},
+     {2, 3},
+     true,
+     1,
+     ge::GRAPH_SUCCESS,
+     1,
+     2,
+     4,
+     3,
+     6,
+     1,
+     1},
 
     {"bf16_bias_tanh_success",
-     ge::DT_BF16, {2, 4}, {3, 4}, {3}, {2, 3}, true, 1,
-     ge::GRAPH_SUCCESS, 1, 2, 4, 3, 6, 1, 1},
+     ge::DT_BF16,
+     {2, 4},
+     {3, 4},
+     {3},
+     {2, 3},
+     true,
+     1,
+     ge::GRAPH_SUCCESS,
+     1,
+     2,
+     4,
+     3,
+     6,
+     1,
+     1},
 
     {"fp16_no_bias_tanh_success",
-     ge::DT_FLOAT16, {2, 4}, {3, 4}, {}, {2, 3}, false, 1,
-     ge::GRAPH_SUCCESS, 1, 2, 4, 3, 6, 0, 1},
+     ge::DT_FLOAT16,
+     {2, 4},
+     {3, 4},
+     {},
+     {2, 3},
+     false,
+     1,
+     ge::GRAPH_SUCCESS,
+     1,
+     2,
+     4,
+     3,
+     6,
+     0,
+     1},
 
     {"invalid_weight_k_mismatch",
-     ge::DT_FLOAT16, {2, 4}, {3, 5}, {3}, {2, 3}, true, 1,
-     ge::GRAPH_FAILED, 0, 0, 0, 0, 0, 0, 0},
+     ge::DT_FLOAT16,
+     {2, 4},
+     {3, 5},
+     {3},
+     {2, 3},
+     true,
+     1,
+     ge::GRAPH_FAILED,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0},
 
-    {"invalid_bias_shape",
-     ge::DT_FLOAT16, {2, 4}, {3, 4}, {4}, {2, 3}, true, 1,
-     ge::GRAPH_FAILED, 0, 0, 0, 0, 0, 0, 0},
+    {"invalid_bias_shape", ge::DT_FLOAT16, {2, 4}, {3, 4}, {4}, {2, 3}, true, 1, ge::GRAPH_FAILED, 0, 0, 0, 0, 0, 0, 0},
 
     {"invalid_output_shape",
-     ge::DT_FLOAT16, {2, 4}, {3, 4}, {3}, {2, 4}, true, 1,
-     ge::GRAPH_FAILED, 0, 0, 0, 0, 0, 0, 0},
+     ge::DT_FLOAT16,
+     {2, 4},
+     {3, 4},
+     {3},
+     {2, 4},
+     true,
+     1,
+     ge::GRAPH_FAILED,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0},
 
     {"invalid_approximate",
-     ge::DT_FLOAT16, {2, 4}, {3, 4}, {3}, {2, 3}, true, 2,
-     ge::GRAPH_FAILED, 0, 0, 0, 0, 0, 0, 0},
+     ge::DT_FLOAT16,
+     {2, 4},
+     {3, 4},
+     {3},
+     {2, 3},
+     true,
+     2,
+     ge::GRAPH_FAILED,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0},
 };
 
 INSTANTIATE_TEST_CASE_P(FusedMatmulGelu, FusedMatmulGeluTilingTest, testing::ValuesIn(cases));

@@ -25,8 +25,8 @@ namespace l0op {
  * It launches only the custom AICore op FusedMatmulGelu.
  */
 const aclTensor* FusedMatmulGelu(const aclTensor* x, const aclTensor* weight, const aclTensor* bias,
-                                int64_t approximate, aclOpExecutor* executor);
+                                 int64_t approximate, aclOpExecutor* executor);
 
-}  // namespace l0op
+} // namespace l0op
 
-#endif  // PTA_NPU_OP_API_INC_LEVEL0_OP_FUSED_MATMUL_GELU_OP_H_
+#endif // PTA_NPU_OP_API_INC_LEVEL0_OP_FUSED_MATMUL_GELU_OP_H_

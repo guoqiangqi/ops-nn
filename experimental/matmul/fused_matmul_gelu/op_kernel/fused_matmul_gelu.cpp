@@ -17,8 +17,8 @@
 
 using namespace FusedMatmulGelu;
 
-extern "C" __global__ __aicore__ void fused_matmul_gelu(
-    GM_ADDR x, GM_ADDR weight, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void fused_matmul_gelu(GM_ADDR x, GM_ADDR weight, GM_ADDR bias, GM_ADDR y,
+                                                        GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     GET_TILING_DATA(tilingData, tiling);
@@ -26,9 +26,9 @@ extern "C" __global__ __aicore__ void fused_matmul_gelu(
     AscendC::TPipe pipe;
     __gm__ uint8_t* userWorkspace = GetUserWorkspace(workspace);
 
-#define INIT_AND_PROCESS(APPR_MODE)                                      \
-    FusedMatmulGeluOp<DTYPE_X, APPR_MODE> op;                            \
-    op.Init(tilingData, x, weight, bias, y, userWorkspace, &pipe);        \
+#define INIT_AND_PROCESS(APPR_MODE)                                \
+    FusedMatmulGeluOp<DTYPE_X, APPR_MODE> op;                      \
+    op.Init(tilingData, x, weight, bias, y, userWorkspace, &pipe); \
     op.Process()
 
 #if defined(DTYPE_X)

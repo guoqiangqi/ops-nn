@@ -29,8 +29,8 @@ constexpr float GELU_BETA = 0.044715f;
 constexpr float GELU_ALPHA = -1.5957691f;
 constexpr float GELU_ONE = 1.0f;
 
-constexpr MatmulConfig MATMUL_CFG{false, false, true, 0, 0, 0, false, false, false, false, false, 0, 0, 0,
-                                  0, 0, 0, 0, true};
+constexpr MatmulConfig MATMUL_CFG{false, false, true, 0, 0, 0, false, false, false, false,
+                                  false, 0,     0,    0, 0, 0, 0,     0,     true};
 
 template <typename T>
 __aicore__ inline T CeilDiv(T a, T b)
@@ -49,9 +49,8 @@ class FusedMatmulGeluOp {
 public:
     __aicore__ inline FusedMatmulGeluOp() = default;
 
-    __aicore__ inline void Init(const FusedMatmulGeluTilingData& __restrict tilingData,
-                                GM_ADDR x, GM_ADDR weight, GM_ADDR bias, GM_ADDR y,
-                                GM_ADDR userWorkspace, TPipe* pipe);
+    __aicore__ inline void Init(const FusedMatmulGeluTilingData& __restrict tilingData, GM_ADDR x, GM_ADDR weight,
+                                GM_ADDR bias, GM_ADDR y, GM_ADDR userWorkspace, TPipe* pipe);
 
     __aicore__ inline void Process();
 
@@ -137,8 +136,7 @@ __aicore__ inline void FusedMatmulGeluOp<T, APPROXIMATE>::InitTilingData(
         if (vecBlockIdx_ >= vecCoreNum_) {
             if (blockIdx_ >= cubeCoreNum_ && (blockIdx_ - cubeCoreNum_) < vecCoreNum_) {
                 vecBlockIdx_ = blockIdx_ - cubeCoreNum_;
-            } else if (blockIdx_ >= cubeCoreNumAligned_ &&
-                       (blockIdx_ - cubeCoreNumAligned_) < vecCoreNum_) {
+            } else if (blockIdx_ >= cubeCoreNumAligned_ && (blockIdx_ - cubeCoreNumAligned_) < vecCoreNum_) {
                 vecBlockIdx_ = blockIdx_ - cubeCoreNumAligned_;
             } else {
                 vecBlockIdx_ = blockIdx_;
@@ -151,9 +149,9 @@ __aicore__ inline void FusedMatmulGeluOp<T, APPROXIMATE>::InitTilingData(
 }
 
 template <typename T, uint64_t APPROXIMATE>
-__aicore__ inline void FusedMatmulGeluOp<T, APPROXIMATE>::Init(
-    const FusedMatmulGeluTilingData& __restrict tilingData,
-    GM_ADDR x, GM_ADDR weight, GM_ADDR bias, GM_ADDR y, GM_ADDR userWorkspace, TPipe* pipe)
+__aicore__ inline void FusedMatmulGeluOp<T, APPROXIMATE>::Init(const FusedMatmulGeluTilingData& __restrict tilingData,
+                                                               GM_ADDR x, GM_ADDR weight, GM_ADDR bias, GM_ADDR y,
+                                                               GM_ADDR userWorkspace, TPipe* pipe)
 {
     pipe_ = pipe;
     InitTilingData(tilingData);
@@ -190,7 +188,6 @@ __aicore__ inline void FusedMatmulGeluOp<T, APPROXIMATE>::Init(
 template <typename T, uint64_t APPROXIMATE>
 __aicore__ inline void FusedMatmulGeluOp<T, APPROXIMATE>::MatmulProcess()
 {
-
     uint64_t baseM = mmTilingData_->baseM;
     uint64_t baseN = mmTilingData_->baseN;
     uint64_t blockDimM = CeilDiv(m_, baseM);
@@ -391,6 +388,6 @@ __aicore__ inline void FusedMatmulGeluOp<T, APPROXIMATE>::Process()
     }
 }
 
-}  // namespace FusedMatmulGelu
+} // namespace FusedMatmulGelu
 
-#endif  // OP_KERNEL_FUSED_MATMUL_GELU_H_
+#endif // OP_KERNEL_FUSED_MATMUL_GELU_H_

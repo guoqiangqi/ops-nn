@@ -38,10 +38,7 @@ constexpr size_t BIAS_DIM_NUM = 1;
 constexpr size_t LAST_DIM_OFFSET = 1;
 constexpr int64_t APPROXIMATE_TANH = 1;
 
-static const std::initializer_list<op::DataType> FLOAT_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT16,
-    DataType::DT_BF16
-};
+static const std::initializer_list<op::DataType> FLOAT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
 
 struct FusedMatmulGeluInputTensor {
     const aclTensor* x;
@@ -83,14 +80,10 @@ inline static op::Shape InferYShape(const aclTensor* x, const aclTensor* weight)
     return yShape;
 }
 
-inline static int64_t GetLastDim(const op::Shape& shape)
-{
-    return shape.GetDim(shape.GetDimNum() - LAST_DIM_OFFSET);
-}
+inline static int64_t GetLastDim(const op::Shape& shape) { return shape.GetDim(shape.GetDimNum() - LAST_DIM_OFFSET); }
 
 inline static bool CheckNotNull(const FusedMatmulGeluInputTensor& inputTensors,
-                                const FusedMatmulGeluOutputTensor& outputTensors,
-                                const uint64_t* workspaceSize,
+                                const FusedMatmulGeluOutputTensor& outputTensors, const uint64_t* workspaceSize,
                                 aclOpExecutor** executor)
 {
     OP_CHECK_NULL(inputTensors.x, return false);
@@ -146,16 +139,15 @@ inline static bool CheckShapeValid(const FusedMatmulGeluInputTensor& inputTensor
     }
 
     if (nFromWeight <= 0 || kFromWeight <= 0 || kFromX <= 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "N/K should be greater than 0, but got N %ld, K %ld.",
-                nFromWeight, kFromWeight);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "N/K should be greater than 0, but got N %ld, K %ld.", nFromWeight,
+                kFromWeight);
         return false;
     }
 
     if (inputTensors.bias != nullptr) {
         const auto biasShape = inputTensors.bias->GetViewShape();
         if (biasShape.GetDimNum() != BIAS_DIM_NUM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias should be 1-D [N], but got dim number %zu.",
-                    biasShape.GetDimNum());
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias should be 1-D [N], but got dim number %zu.", biasShape.GetDimNum());
             return false;
         }
         if (biasShape.GetDim(0) != nFromWeight) {
@@ -186,10 +178,8 @@ inline static bool CheckAttrValid(int64_t approximate)
 }
 
 inline static aclnnStatus CheckParam(const FusedMatmulGeluInputTensor& inputTensors,
-                                     const FusedMatmulGeluOutputTensor& outputTensors,
-                                     int64_t approximate,
-                                     const uint64_t* workspaceSize,
-                                     aclOpExecutor** executor)
+                                     const FusedMatmulGeluOutputTensor& outputTensors, int64_t approximate,
+                                     const uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     CHECK_RET(CheckNotNull(inputTensors, outputTensors, workspaceSize, executor), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(inputTensors, outputTensors), ACLNN_ERR_PARAM_INVALID);
@@ -198,12 +188,11 @@ inline static aclnnStatus CheckParam(const FusedMatmulGeluInputTensor& inputTens
     return ACLNN_SUCCESS;
 }
 
-}  // namespace
+} // namespace
 
-aclnnStatus aclnnFusedMatmulGeluGetWorkspaceSize(const aclTensor* x, const aclTensor* weight,
-                                                const aclTensor* bias, int64_t approximate,
-                                                aclTensor* y, uint64_t* workspaceSize,
-                                                aclOpExecutor** executor)
+aclnnStatus aclnnFusedMatmulGeluGetWorkspaceSize(const aclTensor* x, const aclTensor* weight, const aclTensor* bias,
+                                                 int64_t approximate, aclTensor* y, uint64_t* workspaceSize,
+                                                 aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnFusedMatmulGelu, DFX_IN(x, weight, bias, approximate), DFX_OUT(y));
 
@@ -229,7 +218,7 @@ aclnnStatus aclnnFusedMatmulGeluGetWorkspaceSize(const aclTensor* x, const aclTe
     }
 
     auto fusedOut = l0op::FusedMatmulGelu(xContiguous, weightContiguous, biasContiguous, approximate,
-                                         uniqueExecutor.get());
+                                          uniqueExecutor.get());
     CHECK_RET(fusedOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto viewCopyResult = l0op::ViewCopy(fusedOut, y, uniqueExecutor.get());
@@ -240,8 +229,7 @@ aclnnStatus aclnnFusedMatmulGeluGetWorkspaceSize(const aclTensor* x, const aclTe
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnFusedMatmulGelu(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                aclrtStream stream)
+aclnnStatus aclnnFusedMatmulGelu(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnFusedMatmulGelu);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
