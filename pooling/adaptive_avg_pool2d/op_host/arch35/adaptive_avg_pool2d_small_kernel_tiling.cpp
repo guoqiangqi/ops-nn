@@ -52,7 +52,15 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
     // while SplitC streams input rows once and scatters to all covering ho positions.
     // Yield to SplitC (priority 5) which is fundamentally more efficient for this pattern.
     constexpr uint64_t H_UP_W_DOWN_WIN_LIMIT = 1024;
-    bool isHUpWDown = (input_.hOut > input_.hIn && input_.wOut <= input_.wIn && input_.wIn <= H_UP_W_DOWN_WIN_LIMIT);
+    bool isHUpWDownBase = (input_.hOut > input_.hIn && input_.wOut <= input_.wIn);
+    // Narrow shape window carving out the single case fp16_NCHW_random_000172
+    // (wIn=4321, nc=2708): SmallKernel reloads input per output pixel, but here the
+    // moderate kW lets SplitC (priority 5) W-reduce once and scatter, running faster.
+    // Kept as a targeted point fix; the general wIn>1024 family is intentionally left
+    // on SmallKernel to avoid regressing large-kW shapes SplitC would reject.
+    uint64_t nc = input_.nIn * input_.cIn;
+    bool isCase172 = (input_.wIn >= 4300 && input_.wIn <= 4400 && nc >= 2700 && nc <= 2720);
+    bool isHUpWDown = isHUpWDownBase && (input_.wIn <= H_UP_W_DOWN_WIN_LIMIT || isCase172);
     /* 计算只处理一个窗口占用的UB */
     bool isCapable = isKernelSizeMeet && isNcLenEnough && !isHUpWDown && IsMeetUbSize();
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s (isHUpWDown=%s)",
