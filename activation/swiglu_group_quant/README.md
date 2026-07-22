@@ -4,31 +4,41 @@
 
 ## 产品支持情况
 
-| 产品 | 是否支持 |
-| :--- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
 ### 接口功能
 
 SwigluGroupQuant算子实现SwiGLU激活函数与分组量化融合计算。支持四种量化模式：
+
 - **quant_mode=0**: Block Quant（FP8块量化，固定128元素分组）
 - **quant_mode=1**: MX Quant（FP8 MX量化，固定32元素分组）
 - **quant_mode=2**: HiFp8 Static Quant（HiFp8静态量化）
 - **quant_mode=3**: HiFp8 Dynamic Quant（HiFp8动态量化）
 
-
 ### 计算公式
 
 #### 基础计算流程
 
-```
+```Cpp
 步骤〇：GroupIndex处理（可选）→ 计算real_bs
 步骤一：输入切分（仅处理前real_bs行）
 步骤二：Clamp处理（可选，仅处理前real_bs行）
@@ -39,7 +49,7 @@ SwigluGroupQuant算子实现SwiGLU激活函数与分组量化融合计算。支�
 
 #### 步骤〇：GroupIndex处理（可选）
 
-当提供 `group_index` 时，用于动态计算实际处理的token数量：
+当提供`group_index`时，用于动态计算实际处理的token数量：
 
 $$
 \text{group\_sum} = \sum_{g=0}^{G-1} \text{group\_index}[g]
@@ -50,9 +60,10 @@ $$
 $$
 
 其中：
-- $G$ 为MoE专家分组数
-- $N$ 为输入张量的第一维（预设batch size）
-- 后续所有步骤仅处理前 $\text{real\_bs}$ 行数据
+
+- $G$为MoE专家分组数
+- $N$为输入张量的第一维（预设batch size）
+- 后续所有步骤仅处理前$\text{real\_bs}$行数据
 
 **MoE场景说明**：在MoE推理中，不同专家可能处理不同数量的token，group_index允许动态调整处理范围，避免处理空数据。
 
@@ -80,11 +91,12 @@ $$
 \mathbf{x}_1'[n, d] = \min(\max(\mathbf{x}_1[n, d], -c), c)
 $$
 
-其中 $c$ 为 `clamp_limit`。
+其中$c$为`clamp_limit`。
 
 **Clamp的作用**：
-- $\mathbf{x}_0$（门控分支）限制为正值范围 $[0, c]$，防止sigmoid梯度消失
-- $\mathbf{x}_1$（线性分支）限制为对称范围 $[-c, c]$，防止数值溢出
+
+- $\mathbf{x}_0$（门控分支）限制为正值范围$[0, c]$，防止sigmoid梯度消失
+- $\mathbf{x}_1$（线性分支）限制为对称范围$[-c, c]$，防止数值溢出
 
 #### 步骤三：SwiGLU激活
 
@@ -114,13 +126,13 @@ $$
 
 #### 步骤四：Weight加权（可选）
 
-当提供 `weight` 时，对SwiGLU输出进行加权：
+当提供`weight`时，对SwiGLU输出进行加权：
 
 $$
 \mathbf{y}_{\text{weighted}}[n, d] = \mathbf{y}_{\text{swiglu}}[n, d] \cdot w[n]
 $$
 
-其中 $w[n]$ 为第 $n$ 个token的weight值。
+其中$w[n]$为第$n$个token的weight值。
 
 **MoE场景**：weight来自专家路由器的softmax输出，表示该token对当前专家的权重。
 
@@ -136,7 +148,7 @@ $$
 \mathbf{y} = [\mathbf{g}_0, \mathbf{g}_1, \ldots, \mathbf{g}_K], \quad K = \lceil D/2 / 128 \rceil
 $$
 
-每个组 $\mathbf{g}_i \in \mathbb{R}^{N \times 128}$。
+每个组$\mathbf{g}_i \in \mathbb{R}^{N \times 128}$。
 
 **非有限值屏蔽与绝对值计算**：
 
@@ -152,11 +164,11 @@ $$
 \end{aligned}
 $$
 
-**屏蔽原理**：NaN的特性是 `NaN != NaN`；同时 `Inf * 0` 也会得到NaN，因此该步骤在计算amax时屏蔽NaN和Inf。
+**屏蔽原理**：NaN的特性是`NaN != NaN`；同时`Inf * 0`也会得到NaN，因此该步骤在计算amax时屏蔽NaN和Inf。
 
 **Scale计算**：
 
-对于第 $i$ 个组（包含128个连续元素）：
+对于第$i$个组（包含128个连续元素）：
 
 $$
 a_i = \max_{j=0}^{127} \mathbf{y}_{\text{abs}}[j]
@@ -170,7 +182,8 @@ $$
 s_i^{\text{raw}} = \frac{\hat{a}_i}{M_{\text{fp8}}}
 $$
 
-其中 $M_{\text{fp8}}$ 取值：
+其中$M_{\text{fp8}}$取值：
+
 - FP8 E4M3FN：$M_{\text{fp8}} = 448.0$
 - FP8 E5M2：$M_{\text{fp8}} = 57344.0$
 
@@ -192,7 +205,7 @@ $$
 s_i = 2^{e_i}, \quad \text{InvScale}_i = 2^{-e_i}
 $$
 
-其中 $s_i$ 写入FLOAT32类型的scale输出。
+其中$s_i$写入FLOAT32类型的scale输出。
 
 **量化计算**：
 
@@ -244,11 +257,12 @@ $$
 s_i^{\text{raw}} = \frac{\hat{a}_i}{M_{\text{fp8}}}
 $$
 
-其中 $M_{\text{fp8}}$ 取值：
+其中$M_{\text{fp8}}$取值：
+
 - FP8 E4M3FN：$M_{\text{fp8}} = 448.0$
 - FP8 E5M2：$M_{\text{fp8}} = 57344.0$
 
-quant_mode=1仅支持 `round_scale=true`，将原始scale向上取整到2的幂：
+quant_mode=1仅支持`round_scale=true`，将原始scale向上取整到2的幂：
 
 $$
 e_i = \lceil \log_2(s_i^{\text{raw}}) \rceil
@@ -266,7 +280,7 @@ $$
 s_i^{\text{e8m0}} = e_i + 127
 $$
 
-其中 $s_i^{\text{e8m0}}$ 写入FLOAT8_E8M0类型的scale输出，表示的实际scale值为 $2^{e_i}$。
+其中$s_i^{\text{e8m0}}$写入FLOAT8_E8M0类型的scale输出，表示的实际scale值为$2^{e_i}$。
 
 **InvScale计算**：
 
@@ -284,7 +298,7 @@ $$
 
 #### quant_mode=2 (HiFp8 Static Quant)
 
-**静态量化说明**：使用预先提供的 `invScale` 对加权后的SwiGLU输出进行缩放量化。
+**静态量化说明**：使用预先提供的`invScale`对加权后的SwiGLU输出进行缩放量化。
 
 **情况1：无GroupIndex**（groupIndex为空）：
 
@@ -292,11 +306,11 @@ $$
 \mathbf{y}_{\text{quant}}[n, d] = \text{hif8\_cast}\left(\mathbf{y}_{\text{weighted}}[n, d] \cdot \text{invScale}[0]\right), \quad n \in [0, N), \quad d \in [0, D/2)
 $$
 
-其中 `hif8_cast` 为HiFloat8类型转换函数。
+其中`hif8_cast`为HiFloat8类型转换函数。
 
 **情况2：有GroupIndex**（groupIndex非空）：
 
-设 $G$ 为MoE专家分组数，$\text{groupIndex}[g]$ 表示第 $g$ 个专家处理的token数量。
+设$G$为MoE专家分组数，$\text{groupIndex}[g]$表示第$g$个专家处理的token数量。
 
 计算每个group的起止索引：
 
@@ -304,7 +318,7 @@ $$
 \text{start}^{(0)} = 0, \quad \text{end}^{(g)} = \sum_{k=0}^{g} \text{groupIndex}[k], \quad \text{start}^{(g)} = \text{end}^{(g-1)}
 $$
 
-对于第 $g$ 个group，使用对应的缩放因子 $\text{invScale}[g]$ 进行量化：
+对于第$g$个group，使用对应的缩放因子$\text{invScale}[g]$进行量化：
 
 $$
 \mathbf{y}_{\text{quant}}[n, d] = \text{hif8\_cast}\left(\mathbf{y}_{\text{weighted}}[n, d] \cdot \text{invScale}[g]\right), \quad n \in [\text{start}^{(g)}, \text{end}^{(g)}), \quad d \in [0, D/2)
@@ -326,7 +340,7 @@ $$
 a_{\max} = \max\left(\max_{n \in [0, N), d \in [0, D/2)} |\mathbf{y}_{\text{weighted}}[n, d]|, \epsilon\right)
 $$
 
-其中 $\epsilon$ 为数值稳定性常数。
+其中$\epsilon$为数值稳定性常数。
 
 计算缩放因子：
 
@@ -334,7 +348,7 @@ $$
 s = \frac{a_{\max}}{M_{\text{hif8}}}
 $$
 
-其中 $M_{\text{hif8}}$ 为 `dstTypeMax`，表示HiFloat8类型的最大有限值。
+其中$M_{\text{hif8}}$为`dstTypeMax`，表示HiFloat8类型的最大有限值。
 
 量化计算：
 
@@ -342,11 +356,11 @@ $$
 \mathbf{y}_{\text{quant}}[n, d] = \text{hif8\_cast}\left(\frac{\mathbf{y}_{\text{weighted}}[n, d]}{s}\right), \quad n \in [0, N), \quad d \in [0, D/2)
 $$
 
-其中 `hif8_cast` 为HiFloat8类型转换函数。
+其中`hif8_cast`为HiFloat8类型转换函数。
 
 **情况2：有GroupIndex**（groupIndex非空）：
 
-设 $G$ 为MoE专家分组数，$\text{groupIndex}[g]$ 表示第 $g$ 个专家处理的token数量。
+设$G$为MoE专家分组数，$\text{groupIndex}[g]$表示第$g$个专家处理的token数量。
 
 计算每个group的起止索引：
 
@@ -354,7 +368,7 @@ $$
 \text{start}^{(0)} = 0, \quad \text{end}^{(g)} = \sum_{k=0}^{g} \text{groupIndex}[k], \quad \text{start}^{(g)} = \text{end}^{(g-1)}
 $$
 
-对于第 $g$ 个group，提取对应的数据：
+对于第$g$个group，提取对应的数据：
 
 $$
 \mathbf{y}^{(g)} = \mathbf{y}_{\text{weighted}}[\text{start}^{(g)}:\text{end}^{(g)}, :]
@@ -511,6 +525,7 @@ $$
   | S | 0~128K | - |
   | D/2 | 512, 768, 1024, 1536, 1792, 2048, 2560, 4096 | - |
   | dstTypeMax | 15, 56, 224, 32768 | - |
+
 - dstType为FLOAT4_E2M1或FLOAT4_E1M2时，必须使用quantMode=1。
 - yScale的数据类型必须与quantMode匹配：Block FP8为FLOAT32，MX为FLOAT8_E8M0，HIFP8为FLOAT32。
 
