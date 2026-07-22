@@ -450,7 +450,7 @@ __aicore__ inline uint32_t Conv2dSmallKernel<FmapType, weightType, biasType, out
     // perGroupCo for this iteration: coutOpt for full fweights, enlargeTail *
     // coPerGroup for the last fweight on the enlarge-tail slice.
     uint32_t curPerGroupCo = perGroupCo_;
-    if (tiling_->groupOpt > 0 && !(isGroup&& enlargeTail_ != 0 && groupIter + 1 == singleGroupIter_)) {
+    if (tiling_->groupOpt > 0 && !(isGroupDimTail_ && enlargeTail_ != 0 && groupIter + 1 == singleGroupIter_)) {
         curPerGroupCo = tiling_->coutOpt;
     }
     uint32_t coutStart = nIdx_ * tiling_->singleCoreCo;
