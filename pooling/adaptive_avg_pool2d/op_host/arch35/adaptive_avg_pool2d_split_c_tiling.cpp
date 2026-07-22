@@ -95,7 +95,7 @@ bool AdaptiveAvgPool2dSplitCTiling::IsMeetUbSize()
     uint64_t occupy = CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor);
     // SplitC double-buffers inputQue (INPUT_QUE_DEPTH=2) to hide the MTE2->Vector pipeline gap.
     // Account for the extra inputQue slot so tiling picks a hiFactor that still fits.
-    occupy += computeInfo_.inputQueSize;
+    // occupy += computeInfo_.inputQueSize;
     uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
     uint64_t sumBufSaving = wOutAlign * computeInfo_.ncFactor * sizeof(float);
     return (occupy - sumBufSaving) <= computeInfo_.availableUbSize;
@@ -123,7 +123,9 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     }
 
     OptimizeHoFactorForCores(computeInfo_);
-
+    const uint64_t srchHi = computeInfo_.hiFactor;
+    const uint64_t srchWIn = computeInfo_.wInFactor;
+    const uint64_t srchScore = EstimateSplitCDmaScore(computeInfo_);
     computeInfo_.wInFactor = input_.wIn;
     computeInfo_.hiFactor = computeInfo_.kernelHMax;
     while (computeInfo_.hiFactor > 1 && !meetUb()) {
@@ -131,6 +133,10 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     }
     if (!meetUb()) {
         BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
+    }
+    if (EstimateSplitCDmaScore(computeInfo_) >= srchScore) {
+        computeInfo_.hiFactor = srchHi;
+        computeInfo_.wInFactor = srchWIn;
     }
 
     CalUbSplitSize();
