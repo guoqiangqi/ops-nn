@@ -1,0 +1,180 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+#include "acl/acl.h"
+#include "aclnnop/aclnn_matmul_compress_dequant.h"
+
+#define CHECK_RET(cond, return_expr) \
+    do {                             \
+        if (!(cond)) {               \
+            return_expr;             \
+        }                            \
+    } while (0)
+
+#define LOG_PRINT(message, ...)         \
+    do {                                \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
+
+namespace {
+int64_t GetShapeSize(const std::vector<int64_t>& shape)
+{
+    int64_t shapeSize = 1;
+    for (const auto dim : shape) {
+        shapeSize *= dim;
+    }
+    return shapeSize;
+}
+
+int Init(int32_t deviceId, aclrtStream* stream)
+{
+    auto ret = aclInit(nullptr);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtSetDevice(deviceId);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtCreateStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    return ACL_SUCCESS;
+}
+
+template <typename T>
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
+{
+    const auto size = static_cast<size_t>(GetShapeSize(shape)) * sizeof(T);
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
+        strides[i] = shape[i + 1] * strides[i + 1];
+    }
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, ACL_FORMAT_ND, shape.data(),
+                              shape.size(), *deviceAddr);
+    CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_FAILURE);
+    return ACL_SUCCESS;
+}
+
+int PrintResult(const std::vector<int64_t>& shape, void* deviceAddr)
+{
+    const auto size = static_cast<size_t>(GetShapeSize(shape));
+    std::vector<aclFloat16> resultData(size);
+    auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(aclFloat16), deviceAddr,
+                           resultData.size() * sizeof(aclFloat16), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Copy result to host failed. ERROR: %d\n", ret); return ret);
+
+    const auto printCount = std::min<size_t>(size, 10);
+    for (size_t i = 0; i < printCount; ++i) {
+        LOG_PRINT("result[%zu] is: %f\n", i, aclFloat16ToFloat(resultData[i]));
+    }
+    return ACL_SUCCESS;
+}
+} // namespace
+
+int main()
+{
+    // 压缩后的x2和compressIndex通常由msModelSlim生成，此处构造全0数据演示接口调用。
+    const std::vector<int64_t> x1Shape = {16, 32};
+    const std::vector<int64_t> x2Shape = {64};
+    const std::vector<int64_t> compressIndexShape = {8};
+    const std::vector<int64_t> biasShape = {16};
+    const std::vector<int64_t> deqScaleShape = {16};
+    const std::vector<int64_t> outShape = {16, 16};
+    const std::vector<int64_t> compressInfoData = {8, 8, 32, 16, 1};
+    const std::vector<int8_t> x1HostData(GetShapeSize(x1Shape), 1);
+    const std::vector<int8_t> x2HostData(GetShapeSize(x2Shape), 0);
+    const std::vector<int8_t> compressIndexHostData(GetShapeSize(compressIndexShape), 0);
+    const std::vector<int32_t> biasHostData(GetShapeSize(biasShape), 0);
+    const std::vector<uint64_t> deqScaleHostData(GetShapeSize(deqScaleShape), 0x000000003F800000ULL);
+    const std::vector<aclFloat16> outHostData(GetShapeSize(outShape), aclFloatToFloat16(0.0F));
+
+    int32_t deviceId = 0;
+    aclrtStream stream = nullptr;
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    void* x1DeviceAddr = nullptr;
+    void* x2DeviceAddr = nullptr;
+    void* compressIndexDeviceAddr = nullptr;
+    void* biasDeviceAddr = nullptr;
+    void* deqScaleDeviceAddr = nullptr;
+    void* outDeviceAddr = nullptr;
+    void* workspaceAddr = nullptr;
+    aclTensor* x1 = nullptr;
+    aclTensor* x2 = nullptr;
+    aclTensor* compressIndex = nullptr;
+    aclTensor* bias = nullptr;
+    aclTensor* deqScale = nullptr;
+    aclTensor* out = nullptr;
+    aclIntArray* compressInfo = nullptr;
+
+    ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, ACL_INT8, &x1);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(x2HostData, x2Shape, &x2DeviceAddr, ACL_INT8, &x2);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(compressIndexHostData, compressIndexShape, &compressIndexDeviceAddr, ACL_INT8,
+                          &compressIndex);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(biasHostData, biasShape, &biasDeviceAddr, ACL_INT32, &bias);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(deqScaleHostData, deqScaleShape, &deqScaleDeviceAddr, ACL_UINT64, &deqScale);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, ACL_FLOAT16, &out);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    compressInfo = aclCreateIntArray(compressInfoData.data(), compressInfoData.size());
+    CHECK_RET(compressInfo != nullptr, LOG_PRINT("aclCreateIntArray failed.\n"); return ACL_ERROR_FAILURE);
+
+    constexpr int offsetX = 0;
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    ret = aclnnMatmulCompressDequantGetWorkspaceSize(x1, x2, compressIndex, bias, deqScale, nullptr, offsetX,
+                                                     compressInfo, out, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMatmulCompressDequantGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Allocate workspace failed. ERROR: %d\n", ret); return ret);
+    }
+
+    ret = aclnnMatmulCompressDequant(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMatmulCompressDequant failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    ret = PrintResult(outShape, outDeviceAddr);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    aclDestroyTensor(x1);
+    aclDestroyTensor(x2);
+    aclDestroyTensor(compressIndex);
+    aclDestroyTensor(bias);
+    aclDestroyTensor(deqScale);
+    aclDestroyTensor(out);
+    aclDestroyIntArray(compressInfo);
+    aclrtFree(x1DeviceAddr);
+    aclrtFree(x2DeviceAddr);
+    aclrtFree(compressIndexDeviceAddr);
+    aclrtFree(biasDeviceAddr);
+    aclrtFree(deqScaleDeviceAddr);
+    aclrtFree(outDeviceAddr);
+    if (workspaceAddr != nullptr) {
+        aclrtFree(workspaceAddr);
+    }
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(deviceId);
+    aclFinalize();
+    return ACL_SUCCESS;
+}
