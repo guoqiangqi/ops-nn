@@ -82,7 +82,7 @@
 aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize(
   const aclTensor *x,
   const aclTensor *groupIndex,
-  int64_t roundMode,
+  char            *roundModeOptional,
   int64_t scaleAlg,
   int64_t dstDtype,
   double maxDtypeValue,
@@ -150,10 +150,10 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>-</td>
     </tr>
     <tr>
-      <td>roundMode（int64_t）</td>
+      <td>roundModeOptional（char*）</td>
       <td>属性</td>
       <td>量化结果转换到目标输出y类型时使用的舍入模式。</td>
-      <td><ul><li>可选参数，默认值为0（对应"rint"）。</li><li>取值：0表示"rint"，1表示"floor"，2表示"round"。</li><li>当y1Out/y2Out数据类型为FLOAT8_E5M2、FLOAT8_E4M3FN时仅支持0；为FLOAT4_E2M1FN_X2、FLOAT4_E1M2FN_X2时支持0、1、2。</li></ul></td>
+      <td><ul><li>可选参数，默认值为"rint"。</li><li>仅支持取值"rint"。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -287,7 +287,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>groupIndex为空Tensor、不是1维ND Tensor、元素值不满足非递减要求，或最后一个元素不等于x.shape[0]。</td>
     </tr>
     <tr>
-      <td>roundMode、scaleAlg、dstDtype或maxDtypeValue不在支持取值范围内。</td>
+      <td>roundModeOptional、scaleAlg、dstDtype或maxDtypeValue不在支持取值范围内。</td>
     </tr>
     <tr>
       <td>输出Tensor的shape与接口要求不一致。</td>
@@ -488,7 +488,7 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     std::vector<uint8_t> mxscale2OutHostData(GetShapeSize(mxscale2OutShape), 0);
 
     // attributes
-    int64_t roundMode = 0;        // rint
+    char* roundModeOptional = const_cast<char*>("rint");
     int64_t scaleAlg = 1;         // cuBLAS
     int64_t dstDtype = 36;        // FLOAT8_E4M3FN
     double maxDtypeValue = 0.0;
@@ -547,7 +547,7 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     ret = aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize(
-        x, groupIndex, roundMode, scaleAlg, dstDtype, maxDtypeValue,
+        x, groupIndex, roundModeOptional, scaleAlg, dstDtype, maxDtypeValue,
         y1Out, mxscale1Out, y2Out, mxscale2Out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 

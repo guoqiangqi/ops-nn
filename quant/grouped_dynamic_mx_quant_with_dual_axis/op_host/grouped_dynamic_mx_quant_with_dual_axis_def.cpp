@@ -17,7 +17,6 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-static constexpr int32_t DEFAULT_ROUND_MODE = 0;
 static constexpr int32_t DEFAULT_SCALE_ALG = 1;
 static constexpr float DEFAULT_MAX_DTYPE_VALUE = 0.0f;
 
@@ -58,7 +57,7 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
-        this->Attr("round_mode").AttrType(OPTIONAL).Int(DEFAULT_ROUND_MODE);
+        this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
         this->Attr("scale_alg").AttrType(OPTIONAL).Int(DEFAULT_SCALE_ALG);
         this->Attr("dst_dtype").AttrType(OPTIONAL).Int(ge::DT_FLOAT8_E4M3FN);
         this->Attr("max_dtype_value").AttrType(OPTIONAL).Float(DEFAULT_MAX_DTYPE_VALUE);
