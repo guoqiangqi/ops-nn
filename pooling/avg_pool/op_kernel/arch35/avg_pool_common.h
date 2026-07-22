@@ -113,7 +113,8 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB32ToB16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-constexpr MicroAPI::DivSpecificMode divHighPrecisionMode = {MicroAPI::MaskMergeMode::ZEROING, true, DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+constexpr MicroAPI::DivSpecificMode divHighPrecisionMode = {MicroAPI::MaskMergeMode::ZEROING, true,
+                                                            DivAlgo::PRECISION_0ULP_FTZ_FALSE};
 
 constexpr AscendC::MicroAPI::CastTrait CAST_INT32_TO_FP32 = {
     AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::NO_SAT,
@@ -1657,22 +1658,26 @@ __aicore__ inline void ReduceSumWithGather(MicroAPI::RegTensor<Z>& res, __local_
         MicroAPI::Cast<Z, T, castTraitB16ToB32>(right, tmpRight, maskAll);
 
         MicroAPI::Add(low, left, right, maskAll);
-        MicroAPI::Add(res, low, res, maskAll);
+        MicroAPI::ReduceSum(res, low, maskAll);
     } else {
         // B32类型
         MicroAPI::DataCopyGather(vd1, srcAddr, index, mask);
 
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::Add(res, res, vd1, maskAll);
+        MicroAPI::ReduceSum(res, vd1, maskAll);
     }
 }
 
 template <uint16_t REG_NUM, uint16_t IDX, typename U, typename T, typename Z>
-__aicore__ inline void ComputeReduceSumWithGather(MicroAPI::RegTensor<Z>& res, __local_mem__ T* srcAddr,
+__aicore__ inline void ComputeReduceSumWithGather(MicroAPI::RegTensor<Z>& sum, __local_mem__ T* srcAddr,
                                                   MicroAPI::RegTensor<U>& index, MicroAPI::MaskReg& mask)
 {
     if constexpr (REG_NUM > IDX) {
-        ReduceSumWithGather<T, U, Z>(res, srcAddr, index, mask);
+        // ReduceSum 结果仅 lane 0 有效，chunk 间累加必须用 VL1 mask 仅作用于 lane 0
+        MicroAPI::MaskReg sumMask = MicroAPI::CreateMask<Z, MicroAPI::MaskPattern::VL1>();
+        MicroAPI::RegTensor<Z> chunkSum;
+        ReduceSumWithGather<T, U, Z>(chunkSum, srcAddr, index, mask);
+        MicroAPI::Add(sum, sum, chunkSum, sumMask);
     }
 }
 
@@ -1741,8 +1746,11 @@ __aicore__ inline void AvgPoolSingleKernelCommon(__local_mem__ T* dstLocalAddr, 
                         ComputeReduceSumWithGather<REG_NUM, THIRTEEN>(sum, srcAddrW, index[TWELVE], maskAll);
                         ComputeReduceSumWithGather<REG_NUM, FOURTEEN>(sum, srcAddrW, index[THIRTEEN], maskAll);
                         ComputeReduceSumWithGather<REG_NUM, FIFTEEN>(sum, srcAddrW, index[FOURTEEN], maskAll);
-                        ReduceSumWithGather<T, U, Z>(sum, srcAddrW, index[REG_NUM - 1], pTail);
-                        MicroAPI::ReduceSum(sum, sum, maskAll);
+                        // ReduceSum 结果仅 lane 0 有效，chunk 间累加必须用 VL1 mask 仅作用于 lane 0
+                        MicroAPI::MaskReg sumMask = MicroAPI::CreateMask<Z, MicroAPI::MaskPattern::VL1>();
+                        MicroAPI::RegTensor<Z> tailChunkSum;
+                        ReduceSumWithGather<T, U, Z>(tailChunkSum, srcAddrW, index[REG_NUM - 1], pTail);
+                        MicroAPI::Add(sum, sum, tailChunkSum, sumMask);
                     }
                     DivCompute(res, sum, divisor);
 
@@ -1781,13 +1789,20 @@ __aicore__ inline void AvgPoolSingleKernelDefault(__local_mem__ T* dstLocalAddr,
                     MicroAPI::Duplicate(sum, (Z)0);
 
                     uint32_t tailNum = kernelSize;
+                    // ReduceSum 结果仅 lane 0 有效，chunk 间累加必须用 VL1 mask 仅作用于 lane 0
+                    MicroAPI::MaskReg sumMask = MicroAPI::CreateMask<Z, MicroAPI::MaskPattern::VL1>();
                     for (uint16_t m = 0; m < regNum; m++) {
                         constexpr uint32_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
                         MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<U>(tailNum);
                         MicroAPI::DataCopy(index, indexAddr + m * repeatNum);
-                        ReduceSumWithGather<T, U, Z>(sum, srcAddrW, index, pTail);
+                        if (m == 0) {
+                            ReduceSumWithGather<T, U, Z>(sum, srcAddrW, index, pTail);
+                        } else {
+                            MicroAPI::RegTensor<Z> chunkSum;
+                            ReduceSumWithGather<T, U, Z>(chunkSum, srcAddrW, index, pTail);
+                            MicroAPI::Add(sum, sum, chunkSum, sumMask);
+                        }
                     }
-                    MicroAPI::ReduceSum(sum, sum, maskAll);
                     DivCompute(res, sum, divisor);
 
                     uint32_t elementCount = 1;
