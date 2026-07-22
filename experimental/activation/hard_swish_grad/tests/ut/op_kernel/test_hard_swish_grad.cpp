@@ -13,14 +13,12 @@
  * \brief HardSwishGrad kernel unit tests
  */
 
-#include "hard_swish_grad_tiling.h"
 #include "../../../op_kernel/hard_swish_grad.cpp"
 
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <fstream>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -85,11 +83,6 @@ TEST_F(HardSwishGradKernelTest, Fp32BoundaryAndIntervalValues)
     for (size_t i = 0; i < kSize; ++i) {
         EXPECT_NEAR(yHost[i], GoldenHardSwishGrad(gradHost[i], xHost[i]), 1e-5f) << "Mismatch at index " << i;
     }
-
-    std::ofstream output("float32_output_hard_swish_grad_0.bin", std::ios::binary);
-    ASSERT_TRUE(output.is_open());
-    output.write(reinterpret_cast<const char*>(yHost.data()), byteSize);
-    EXPECT_TRUE(output.good());
 
     AscendC::GmFree(grad);
     AscendC::GmFree(x);
