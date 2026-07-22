@@ -24,8 +24,7 @@ using namespace Cmct::Gemm;
 
 template <int8_t InnerPrecise, uint64_t OpType, class CType>
 struct IterBatchMmadOutTypeSelector {
-    static constexpr bool useFloat =
-        (InnerPrecise == 0) && (OpType == OP_TYPE_ADD || OpType == OP_TYPE_MUL);
+    static constexpr bool useFloat = (InnerPrecise == 0) && (OpType == OP_TYPE_ADD || OpType == OP_TYPE_MUL);
     using type = AscendC::Std::conditional_t<useFloat, float, CType>;
 };
 
@@ -56,8 +55,7 @@ struct BlockEpilogueSelector<MatMulL0C2Out::ND_FIXPIPE_1_2, OutType, InType, X3T
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
-          MatMulL0C2Out FIXPIPE_OPT = MatMulL0C2Out::ON_THE_FLY, uint64_t FUSED_OPTYPE = 0,
-          int8_t INNER_PRECISE = 1>
+          MatMulL0C2Out FIXPIPE_OPT = MatMulL0C2Out::ON_THE_FLY, uint64_t FUSED_OPTYPE = 0, int8_t INNER_PRECISE = 1>
 __aicore__ inline void BatchMatMulActIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM,
                                                      GM_ADDR workspaceGM,
                                                      const BatchMatMulV3IterBatchBasicTilingData& tilingData)
