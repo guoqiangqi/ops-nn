@@ -9,7 +9,6 @@
  */
 
 #include "conv_backprop_fusion_base_pass.h"
-#include "conv_fusion_utils_pass.h"
 #include "log/log.h"
 
 namespace ops {
