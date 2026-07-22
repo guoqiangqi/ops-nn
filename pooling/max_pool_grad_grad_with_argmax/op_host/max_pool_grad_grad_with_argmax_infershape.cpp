@@ -22,6 +22,7 @@
  */
 
 #include <array>
+#include <iostream>
 #include <string>
 
 #include "error_util.h"
@@ -50,24 +51,11 @@ constexpr size_t EXPECTED_ATTR_SIZE = 4;
 constexpr int64_t UNKNOWN_DIM_VALUE = -1;
 constexpr int64_t NON_SPATIAL_VALUE = 1;
 
-/**
- * 判断某个维度是否为已知维。
- */
 inline bool IsKnownDim(const int64_t dim)
 {
     return dim >= 0;
 }
 
-/**
- * 合并两个维度。
- *
- * 规则：
- *   - lhs 和 rhs 都已知且相等：返回该维度。
- *   - lhs 已知、rhs 未知：返回 lhs。
- *   - lhs 未知、rhs 已知：返回 rhs。
- *   - lhs 和 rhs 都未知：返回 -1。
- *   - lhs 和 rhs 都已知但不相等：返回失败。
- */
 ge::graphStatus MergeDim(const int64_t lhs, const int64_t rhs, int64_t& mergedDim)
 {
     if (!IsKnownDim(lhs) && !IsKnownDim(rhs)) {
@@ -93,15 +81,6 @@ ge::graphStatus MergeDim(const int64_t lhs, const int64_t rhs, int64_t& mergedDi
     return ge::GRAPH_SUCCESS;
 }
 
-/**
- * 计算 MaxPool 单个空间维的输出长度。
- *
- * SAME：
- *   output = ceil(input / stride)
- *
- * VALID：
- *   output = floor((input - kernel) / stride) + 1
- */
 ge::graphStatus CalcPoolOutputDim(const int64_t inputDim,
                                   const int64_t kernel,
                                   const int64_t stride,
@@ -144,8 +123,11 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
     const char* opName = "MaxPoolGradGradWithArgmax";
     const char* nodeName = context->GetNodeName();
 
-    OP_LOGI(nodeName,
-            "========== MaxPoolGradGradWithArgmax InferShape begin ==========");
+    std::cout << "[MPGG_INFERSHAPE] =================================================="
+              << std::endl;
+    std::cout << "[MPGG_INFERSHAPE] InferShape begin, nodeName="
+              << (nodeName == nullptr ? "nullptr" : nodeName)
+              << std::endl;
 
     /*
      * 1. 获取输入和输出 shape。
@@ -162,11 +144,12 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
     gert::Shape* yShape = context->GetOutputShape(INDEX_OUTPUT);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
-    OP_LOGI(nodeName,
-            "Input shapes: x=%s, grad=%s, argmax=%s.",
-            Ops::Base::ToString(*xShape).c_str(),
-            Ops::Base::ToString(*gradShape).c_str(),
-            Ops::Base::ToString(*argmaxShape).c_str());
+    std::cout << "[MPGG_INFERSHAPE][STEP1] Input shapes:"
+              << " x=" << Ops::Base::ToString(*xShape)
+              << ", grad=" << Ops::Base::ToString(*gradShape)
+              << ", argmax=" << Ops::Base::ToString(*argmaxShape)
+              << ", output_before=" << Ops::Base::ToString(*yShape)
+              << std::endl;
 
     /*
      * 2. 获取输入原始格式。
@@ -176,10 +159,10 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
 
     const ge::Format xOriFormat = xDesc->GetOriginFormat();
 
-    OP_LOGI(nodeName,
-            "x origin format=%s, format enum=%d.",
-            ge::TypeUtils::FormatToSerialString(xOriFormat).c_str(),
-            static_cast<int32_t>(xOriFormat));
+    std::cout << "[MPGG_INFERSHAPE][STEP2] x origin format="
+              << ge::TypeUtils::FormatToSerialString(xOriFormat)
+              << ", format enum=" << static_cast<int32_t>(xOriFormat)
+              << std::endl;
 
     if (xOriFormat != ge::FORMAT_ND &&
         xOriFormat != ge::FORMAT_NHWC &&
@@ -194,11 +177,6 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
 
     /*
      * 3. 获取属性。
-     *
-     * 属性顺序：
-     *   0: ksize
-     *   1: strides
-     *   2: padding
      */
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -215,10 +193,10 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
         attrs->GetAttrPointer<char>(ATTR_INDEX_PADDING);
     OP_CHECK_NULL_WITH_CONTEXT(context, paddingPtr);
 
-    OP_LOGI(nodeName,
-            "Attribute sizes: ksize size=%zu, strides size=%zu.",
-            ksize->GetSize(),
-            strides->GetSize());
+    std::cout << "[MPGG_INFERSHAPE][STEP3] Attribute sizes:"
+              << " ksize_size=" << ksize->GetSize()
+              << ", strides_size=" << strides->GetSize()
+              << std::endl;
 
     if (ksize->GetSize() != EXPECTED_ATTR_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(
@@ -248,18 +226,19 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
 
     const std::string padding(paddingPtr);
 
-    OP_LOGI(nodeName,
-            "Attributes: ksize=[%lld, %lld, %lld, %lld], "
-            "strides=[%lld, %lld, %lld, %lld], padding=%s.",
-            static_cast<long long>(ksizeData[0]),
-            static_cast<long long>(ksizeData[1]),
-            static_cast<long long>(ksizeData[2]),
-            static_cast<long long>(ksizeData[3]),
-            static_cast<long long>(stridesData[0]),
-            static_cast<long long>(stridesData[1]),
-            static_cast<long long>(stridesData[2]),
-            static_cast<long long>(stridesData[3]),
-            padding.c_str());
+    std::cout << "[MPGG_INFERSHAPE][STEP3] Attributes:"
+              << " ksize=["
+              << ksizeData[0] << ", "
+              << ksizeData[1] << ", "
+              << ksizeData[2] << ", "
+              << ksizeData[3] << "]"
+              << ", strides=["
+              << stridesData[0] << ", "
+              << stridesData[1] << ", "
+              << stridesData[2] << ", "
+              << stridesData[3] << "]"
+              << ", padding=" << padding
+              << std::endl;
 
     if (padding != "SAME" && padding != "VALID") {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -277,41 +256,47 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
     const bool gradUnknownRank = Ops::Base::IsUnknownRank(*gradShape);
     const bool argmaxUnknownRank = Ops::Base::IsUnknownRank(*argmaxShape);
 
-    OP_LOGI(nodeName,
-            "Unknown rank flags: x=%d, grad=%d, argmax=%d.",
-            static_cast<int32_t>(xUnknownRank),
-            static_cast<int32_t>(gradUnknownRank),
-            static_cast<int32_t>(argmaxUnknownRank));
+    std::cout << "[MPGG_INFERSHAPE][STEP4] Unknown-rank flags:"
+              << " x=" << static_cast<int32_t>(xUnknownRank)
+              << ", grad=" << static_cast<int32_t>(gradUnknownRank)
+              << ", argmax=" << static_cast<int32_t>(argmaxUnknownRank)
+              << std::endl;
 
-    /*
-     * 如果 x 和 grad 都是 unknown rank，则无法根据池化参数计算输出。
-     * 此时优先使用 argmax shape。
-     */
     if (xUnknownRank && gradUnknownRank) {
         if (argmaxUnknownRank) {
             Ops::Base::SetUnknownRank(*yShape);
 
-            OP_LOGI(nodeName,
-                    "x, grad and argmax are all unknown rank, "
-                    "set output to unknown rank.");
+            std::cout << "[MPGG_INFERSHAPE][STEP4] "
+                      << "x, grad and argmax are all unknown rank; "
+                      << "output is set to unknown rank."
+                      << std::endl;
         } else {
             *yShape = *argmaxShape;
 
-            OP_LOGI(nodeName,
-                    "x and grad are unknown rank, use argmax shape directly, "
-                    "output=%s.",
-                    Ops::Base::ToString(*yShape).c_str());
+            std::cout << "[MPGG_INFERSHAPE][STEP4] "
+                      << "x and grad are unknown rank; use argmax shape directly."
+                      << " output=" << Ops::Base::ToString(*yShape)
+                      << std::endl;
         }
 
-        OP_LOGI(nodeName,
-                "========== MaxPoolGradGradWithArgmax InferShape end ==========");
+        std::cout << "[MPGG_INFERSHAPE] InferShape end."
+                  << std::endl;
+        std::cout << "[MPGG_INFERSHAPE] =================================================="
+                  << std::endl;
 
         return ge::GRAPH_SUCCESS;
     }
 
     /*
-     * 5. 校验已知输入的 rank。
+     * 5. 校验已知输入 rank。
      */
+    std::cout << "[MPGG_INFERSHAPE][STEP5] Input ranks:"
+              << " x=" << xShape->GetDimNum()
+              << ", grad=" << gradShape->GetDimNum()
+              << ", argmax=" << argmaxShape->GetDimNum()
+              << ", expected=" << EXPECTED_RANK
+              << std::endl;
+
     if (!xUnknownRank && xShape->GetDimNum() != EXPECTED_RANK) {
         OP_LOGE(nodeName,
                 "x rank must be 4, but current x rank=%zu, x shape=%s.",
@@ -338,9 +323,6 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
 
     /*
      * 6. 合并 x 和 grad 的维度。
-     *
-     * MaxPoolGradGradWithArgmax 要求 x 和 grad shape 相同。
-     * 动态场景下可以通过合并恢复部分已知维。
      */
     std::array<int64_t, EXPECTED_RANK> inputDims = {
         UNKNOWN_DIM_VALUE,
@@ -361,14 +343,12 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
         const ge::graphStatus mergeStatus =
             MergeDim(xDim, gradDim, mergedDim);
 
-        OP_LOGI(nodeName,
-                "Merge x/grad dim[%zu]: xDim=%lld, gradDim=%lld, "
-                "mergeStatus=%d, mergedDim=%lld.",
-                i,
-                static_cast<long long>(xDim),
-                static_cast<long long>(gradDim),
-                static_cast<int32_t>(mergeStatus),
-                static_cast<long long>(mergedDim));
+        std::cout << "[MPGG_INFERSHAPE][STEP6] Merge x/grad dim[" << i << "]:"
+                  << " xDim=" << xDim
+                  << ", gradDim=" << gradDim
+                  << ", mergeStatus=" << static_cast<int32_t>(mergeStatus)
+                  << ", mergedDim=" << mergedDim
+                  << std::endl;
 
         if (mergeStatus != ge::GRAPH_SUCCESS) {
             OP_LOGE(nodeName,
@@ -383,31 +363,30 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
         inputDims[i] = mergedDim;
     }
 
-    OP_LOGI(nodeName,
-            "Merged input shape from x and grad: "
-            "[%lld, %lld, %lld, %lld].",
-            static_cast<long long>(inputDims[0]),
-            static_cast<long long>(inputDims[1]),
-            static_cast<long long>(inputDims[2]),
-            static_cast<long long>(inputDims[3]));
+    std::cout << "[MPGG_INFERSHAPE][STEP6] Merged input shape=["
+              << inputDims[0] << ", "
+              << inputDims[1] << ", "
+              << inputDims[2] << ", "
+              << inputDims[3] << "]"
+              << std::endl;
 
     /*
      * 7. 确定数据布局。
-     *
-     * NHWC:
-     *   N=0, H=1, W=2, C=3
-     *
-     * NCHW:
-     *   N=0, C=1, H=2, W=3
-     *
-     * 对 FORMAT_ND，根据 ksize/strides 的非空间维进行判断。
      */
     bool isNchw = false;
 
     if (xOriFormat == ge::FORMAT_NCHW) {
         isNchw = true;
+
+        std::cout << "[MPGG_INFERSHAPE][STEP7] "
+                  << "Origin format explicitly selects NCHW."
+                  << std::endl;
     } else if (xOriFormat == ge::FORMAT_NHWC) {
         isNchw = false;
+
+        std::cout << "[MPGG_INFERSHAPE][STEP7] "
+                  << "Origin format explicitly selects NHWC."
+                  << std::endl;
     } else {
         const bool looksLikeNhwc =
             ksizeData[0] == NON_SPATIAL_VALUE &&
@@ -421,26 +400,21 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
             ksizeData[1] == NON_SPATIAL_VALUE &&
             stridesData[1] == NON_SPATIAL_VALUE;
 
-        OP_LOGI(nodeName,
-                "FORMAT_ND layout inference: looksLikeNhwc=%d, "
-                "looksLikeNchw=%d.",
-                static_cast<int32_t>(looksLikeNhwc),
-                static_cast<int32_t>(looksLikeNchw));
+        std::cout << "[MPGG_INFERSHAPE][STEP7] FORMAT_ND inference:"
+                  << " looksLikeNhwc=" << static_cast<int32_t>(looksLikeNhwc)
+                  << ", looksLikeNchw=" << static_cast<int32_t>(looksLikeNchw)
+                  << std::endl;
 
         if (looksLikeNhwc && !looksLikeNchw) {
             isNchw = false;
         } else if (looksLikeNchw && !looksLikeNhwc) {
             isNchw = true;
         } else {
-            /*
-             * TensorFlow MaxPoolGradGradWithArgmax 常用属性排列为 NHWC。
-             * FORMAT_ND 且两种布局无法唯一判断时，默认按 NHWC 处理，
-             * 同时打印日志。
-             */
             isNchw = false;
 
-            OP_LOGI(nodeName,
-                    "FORMAT_ND layout is ambiguous, use NHWC as default.");
+            std::cout << "[MPGG_INFERSHAPE][STEP7] "
+                      << "FORMAT_ND layout is ambiguous; default to NHWC."
+                      << std::endl;
         }
     }
 
@@ -449,17 +423,25 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
     const size_t hIndex = isNchw ? 2 : 1;
     const size_t wIndex = isNchw ? 3 : 2;
 
-    OP_LOGI(nodeName,
-            "Selected layout=%s, indexes: N=%zu, C=%zu, H=%zu, W=%zu.",
-            isNchw ? "NCHW" : "NHWC",
-            nIndex,
-            cIndex,
-            hIndex,
-            wIndex);
+    std::cout << "[MPGG_INFERSHAPE][STEP7] Selected layout="
+              << (isNchw ? "NCHW" : "NHWC")
+              << ", indexes:"
+              << " N=" << nIndex
+              << ", C=" << cIndex
+              << ", H=" << hIndex
+              << ", W=" << wIndex
+              << std::endl;
 
     /*
-     * 8. 校验 batch 和 channel 维不能做池化。
+     * 8. 校验 batch/channel 维。
      */
+    std::cout << "[MPGG_INFERSHAPE][STEP8] Non-spatial attributes:"
+              << " ksize[N]=" << ksizeData[nIndex]
+              << ", strides[N]=" << stridesData[nIndex]
+              << ", ksize[C]=" << ksizeData[cIndex]
+              << ", strides[C]=" << stridesData[cIndex]
+              << std::endl;
+
     if (ksizeData[nIndex] != NON_SPATIAL_VALUE ||
         stridesData[nIndex] != NON_SPATIAL_VALUE) {
         OP_LOGE(nodeName,
@@ -485,7 +467,7 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
     }
 
     /*
-     * 9. 根据输入 shape 和池化属性计算输出 shape。
+     * 9. 计算输出 shape。
      */
     std::array<int64_t, EXPECTED_RANK> calculatedOutputDims = {
         UNKNOWN_DIM_VALUE,
@@ -504,15 +486,14 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
         padding,
         calculatedOutputDims[hIndex]);
 
-    OP_LOGI(nodeName,
-            "Calculate output H: inputH=%lld, kernelH=%lld, strideH=%lld, "
-            "padding=%s, status=%d, outputH=%lld.",
-            static_cast<long long>(inputDims[hIndex]),
-            static_cast<long long>(ksizeData[hIndex]),
-            static_cast<long long>(stridesData[hIndex]),
-            padding.c_str(),
-            static_cast<int32_t>(calcStatus),
-            static_cast<long long>(calculatedOutputDims[hIndex]));
+    std::cout << "[MPGG_INFERSHAPE][STEP9] Calculate output H:"
+              << " inputH=" << inputDims[hIndex]
+              << ", kernelH=" << ksizeData[hIndex]
+              << ", strideH=" << stridesData[hIndex]
+              << ", padding=" << padding
+              << ", status=" << static_cast<int32_t>(calcStatus)
+              << ", outputH=" << calculatedOutputDims[hIndex]
+              << std::endl;
 
     if (calcStatus != ge::GRAPH_SUCCESS) {
         OP_LOGE(nodeName, "Failed to calculate output H.");
@@ -526,41 +507,30 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
         padding,
         calculatedOutputDims[wIndex]);
 
-    OP_LOGI(nodeName,
-            "Calculate output W: inputW=%lld, kernelW=%lld, strideW=%lld, "
-            "padding=%s, status=%d, outputW=%lld.",
-            static_cast<long long>(inputDims[wIndex]),
-            static_cast<long long>(ksizeData[wIndex]),
-            static_cast<long long>(stridesData[wIndex]),
-            padding.c_str(),
-            static_cast<int32_t>(calcStatus),
-            static_cast<long long>(calculatedOutputDims[wIndex]));
+    std::cout << "[MPGG_INFERSHAPE][STEP9] Calculate output W:"
+              << " inputW=" << inputDims[wIndex]
+              << ", kernelW=" << ksizeData[wIndex]
+              << ", strideW=" << stridesData[wIndex]
+              << ", padding=" << padding
+              << ", status=" << static_cast<int32_t>(calcStatus)
+              << ", outputW=" << calculatedOutputDims[wIndex]
+              << std::endl;
 
     if (calcStatus != ge::GRAPH_SUCCESS) {
         OP_LOGE(nodeName, "Failed to calculate output W.");
         return ge::GRAPH_FAILED;
     }
 
-    OP_LOGI(nodeName,
-            "Calculated pool output shape before merging argmax: "
-            "[%lld, %lld, %lld, %lld].",
-            static_cast<long long>(calculatedOutputDims[0]),
-            static_cast<long long>(calculatedOutputDims[1]),
-            static_cast<long long>(calculatedOutputDims[2]),
-            static_cast<long long>(calculatedOutputDims[3]));
+    std::cout << "[MPGG_INFERSHAPE][STEP9] "
+              << "Calculated pool output before merging argmax=["
+              << calculatedOutputDims[0] << ", "
+              << calculatedOutputDims[1] << ", "
+              << calculatedOutputDims[2] << ", "
+              << calculatedOutputDims[3] << "]"
+              << std::endl;
 
     /*
-     * 10. 将计算结果与 argmax shape 逐维合并。
-     *
-     * 例如动态编译阶段：
-     *   calculated = [1, -1, -1, 8]
-     *   argmax     = [1, -1, -1, 8]
-     *   output     = [1, -1, -1, 8]
-     *
-     * 运行阶段：
-     *   calculated = [1, 25, 4, 8]
-     *   argmax     = [1, 25, 4, 8]
-     *   output     = [1, 25, 4, 8]
+     * 10. 与 argmax shape 合并。
      */
     std::array<int64_t, EXPECTED_RANK> finalOutputDims =
         calculatedOutputDims;
@@ -574,15 +544,14 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
             const ge::graphStatus argmaxMergeStatus =
                 MergeDim(calculatedDim, argmaxDim, mergedDim);
 
-            OP_LOGI(nodeName,
-                    "Merge output/argmax dim[%zu]: "
-                    "calculatedDim=%lld, argmaxDim=%lld, "
-                    "mergeStatus=%d, mergedDim=%lld.",
-                    i,
-                    static_cast<long long>(calculatedDim),
-                    static_cast<long long>(argmaxDim),
-                    static_cast<int32_t>(argmaxMergeStatus),
-                    static_cast<long long>(mergedDim));
+            std::cout << "[MPGG_INFERSHAPE][STEP10] "
+                      << "Merge output/argmax dim[" << i << "]:"
+                      << " calculatedDim=" << calculatedDim
+                      << ", argmaxDim=" << argmaxDim
+                      << ", mergeStatus="
+                      << static_cast<int32_t>(argmaxMergeStatus)
+                      << ", mergedDim=" << mergedDim
+                      << std::endl;
 
             if (argmaxMergeStatus != ge::GRAPH_SUCCESS) {
                 OP_LOGE(nodeName,
@@ -597,8 +566,9 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
             finalOutputDims[i] = mergedDim;
         }
     } else {
-        OP_LOGI(nodeName,
-                "argmax rank is unknown, skip merging argmax shape.");
+        std::cout << "[MPGG_INFERSHAPE][STEP10] "
+                  << "argmax rank is unknown; skip argmax shape merge."
+                  << std::endl;
     }
 
     /*
@@ -608,28 +578,34 @@ static ge::graphStatus InferShapeForMaxPoolGradGradWithArgmax(gert::InferShapeCo
 
     for (size_t i = 0; i < EXPECTED_RANK; ++i) {
         yShape->SetDim(i, finalOutputDims[i]);
+
+        std::cout << "[MPGG_INFERSHAPE][STEP11] Set yShape.dim["
+                  << i << "]=" << finalOutputDims[i]
+                  << std::endl;
     }
 
-    OP_LOGI(nodeName,
-            "FINAL output dims array: [%lld, %lld, %lld, %lld].",
-            static_cast<long long>(finalOutputDims[0]),
-            static_cast<long long>(finalOutputDims[1]),
-            static_cast<long long>(finalOutputDims[2]),
-            static_cast<long long>(finalOutputDims[3]));
+    std::cout << "[MPGG_INFERSHAPE][STEP11] FINAL output dims array=["
+              << finalOutputDims[0] << ", "
+              << finalOutputDims[1] << ", "
+              << finalOutputDims[2] << ", "
+              << finalOutputDims[3] << "]"
+              << std::endl;
 
-    OP_LOGI(nodeName,
-            "FINAL inferred output shape=%s.",
-            Ops::Base::ToString(*yShape).c_str());
+    std::cout << "[MPGG_INFERSHAPE][STEP11] FINAL inferred output shape="
+              << Ops::Base::ToString(*yShape)
+              << std::endl;
 
-    OP_LOGI(nodeName,
-            "Summary: x=%s, grad=%s, argmax=%s, output=%s.",
-            Ops::Base::ToString(*xShape).c_str(),
-            Ops::Base::ToString(*gradShape).c_str(),
-            Ops::Base::ToString(*argmaxShape).c_str(),
-            Ops::Base::ToString(*yShape).c_str());
+    std::cout << "[MPGG_INFERSHAPE][SUMMARY]"
+              << " x=" << Ops::Base::ToString(*xShape)
+              << ", grad=" << Ops::Base::ToString(*gradShape)
+              << ", argmax=" << Ops::Base::ToString(*argmaxShape)
+              << ", output=" << Ops::Base::ToString(*yShape)
+              << std::endl;
 
-    OP_LOGI(nodeName,
-            "========== MaxPoolGradGradWithArgmax InferShape end ==========");
+    std::cout << "[MPGG_INFERSHAPE] InferShape end."
+              << std::endl;
+    std::cout << "[MPGG_INFERSHAPE] =================================================="
+              << std::endl;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -652,12 +628,15 @@ static ge::graphStatus InferDataTypeForMaxPoolGradGradWithArgmax(
     const ge::DataType argmaxDtype =
         context->GetInputDataType(INDEX_ARGMAX);
 
-    OP_LOGI(nodeName,
-            "MaxPoolGradGradWithArgmax InferDataType: "
-            "x=%s, grad=%s, argmax=%s.",
-            ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(gradDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(argmaxDtype).c_str());
+    std::cout << "[MPGG_INFERSHAPE][DTYPE] InferDataType begin, nodeName="
+              << (nodeName == nullptr ? "nullptr" : nodeName)
+              << std::endl;
+
+    std::cout << "[MPGG_INFERSHAPE][DTYPE]"
+              << " x=" << ge::TypeUtils::DataTypeToSerialString(xDtype)
+              << ", grad=" << ge::TypeUtils::DataTypeToSerialString(gradDtype)
+              << ", argmax=" << ge::TypeUtils::DataTypeToSerialString(argmaxDtype)
+              << std::endl;
 
     if (xDtype != ge::DT_FLOAT &&
         xDtype != ge::DT_FLOAT16 &&
@@ -691,9 +670,12 @@ static ge::graphStatus InferDataTypeForMaxPoolGradGradWithArgmax(
 
     context->SetOutputDataType(INDEX_OUTPUT, xDtype);
 
-    OP_LOGI(nodeName,
-            "MaxPoolGradGradWithArgmax output dtype=%s.",
-            ge::TypeUtils::DataTypeToSerialString(xDtype).c_str());
+    std::cout << "[MPGG_INFERSHAPE][DTYPE] output dtype="
+              << ge::TypeUtils::DataTypeToSerialString(xDtype)
+              << std::endl;
+
+    std::cout << "[MPGG_INFERSHAPE][DTYPE] InferDataType end."
+              << std::endl;
 
     return ge::GRAPH_SUCCESS;
 }
