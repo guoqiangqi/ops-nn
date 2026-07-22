@@ -422,12 +422,17 @@ static const aclTensor* BuildSplitEpilogueOp(const aclTensor* splitMmOut, const 
 */
 static const aclTensor* BuildSplitFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
                                                    const aclTensor* x3, const aclTensor* y, const MmOpInfo& mmOpInfo,
-                                                   const char* fusedOpType, int8_t cubeMathType,
+                                                   const char* fusedOpType, int8_t cubeMathType, bool isHighPrecision,
                                                    aclOpExecutor* executor)
 {
     bool is2D = (x->GetViewShape().GetDimNum() == static_cast<int64_t>(DIM_LEN_MIN) &&
                  x2->GetViewShape().GetDimNum() == static_cast<int64_t>(DIM_LEN_MIN));
-    auto splitMmOut = BuildSplitMatmulOp(x, x2, bias, y, is2D, cubeMathType, executor);
+    const aclTensor* splitMmDesc = y;
+    if (isHighPrecision) {
+        splitMmDesc = executor->AllocTensor(y->GetViewShape(), DataType::DT_FLOAT, Format::FORMAT_ND);
+        CHECK_RET(splitMmDesc != nullptr, nullptr);
+    }
+    auto splitMmOut = BuildSplitMatmulOp(x, x2, bias, splitMmDesc, is2D, cubeMathType, executor);
     CHECK_RET(splitMmOut != nullptr, nullptr);
     auto contiguousX3 = x3;
     if (contiguousX3 != nullptr) {
@@ -533,10 +538,12 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
     }
     int64_t innerPrecise = GetInnerPrecise(x, x2, x3, fusedOpType, cubeMathType);
     // Split small cases through common MatMul/BMM graph builders.
+    int64_t selfDimNum = x->GetViewShape().GetDimNum();
+    int64_t mat2DimNum = x2->GetViewShape().GetDimNum();
+    bool isHighPrecisionBmm = innerPrecise == INNER_PRECISE_HIGH_PRECISION && selfDimNum == DIM_LEN_MAX &&
+                              mat2DimNum == DIM_LEN_MAX;
     if (IsNpuArch3510Series() && IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
-        innerPrecise == INNER_PRECISE_HIGH_PERFORMANCE) {
-        int64_t selfDimNum = x->GetViewShape().GetDimNum();
-        int64_t mat2DimNum = x2->GetViewShape().GetDimNum();
+        (innerPrecise == INNER_PRECISE_HIGH_PERFORMANCE || isHighPrecisionBmm)) {
         const auto& selfShape = x->GetViewShape();
         const auto& mat2Shape = x2->GetViewShape();
         int64_t realM = selfShape[selfDimNum - 2];
@@ -544,7 +551,8 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
         int64_t realN = mat2Shape[mat2DimNum - 1];
         bool needSplit = (realK == 1) || (realN < SMALL_THRESHOLD || realM < SMALL_THRESHOLD) || IsX3NoBatch(x, x2, x3);
         if (needSplit) {
-            return BuildSplitFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, cubeMathType, executor);
+            return BuildSplitFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, cubeMathType,
+                                              isHighPrecisionBmm, executor);
         }
     }
     return BuildDirectFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, cubeMathType, executor);
