@@ -25,6 +25,8 @@ constexpr uint64_t SPLIT_H_WIN_THRESHOLD = 256;
 constexpr uint64_t SPLIT_H_MAX_WOUT = 512;
 constexpr uint64_t SPLIT_H_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t SPLIT_H_DMA_PER_OUTPUT_LIMIT = 90;
+constexpr uint64_t SPLIT_H_MEDIUM_KERNEL_LIMIT = 32;
+constexpr uint64_t SPLIT_H_SMALL_KW_LINE = 32;
 
 namespace optiling {
 
@@ -39,8 +41,16 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     // does hi-outer row-reuse which, for H downsampling, RMWs outBuf O(hIn) times -> slow.
     // SplitH instead does a ho-driven in-register reduction of each Ho window's covered rows,
     // writing outBuf once per (Ho, straddled-hiBatch) -> outBuf RMW shrinks to O(hIn/hiFactor).
+    //
+    // Also accepts W-downsampling with medium/large H kernels (kH*kW >= 32) and small kW
+    // (kWMax < 32, so SplitW rejects). SplitH's in-register multi-row accumulation
+    // (AccumulateRowsToHo) avoids the per-row per-wo sumReg load/store overhead of SplitC,
+    // giving ~12x fewer UB round-trips for large kH cases like (81,87)->(7,21).
     bool isWSmall = (input_.wIn <= SPLIT_H_WIN_THRESHOLD);
     bool isWUpsampling = (input_.wOut > input_.wIn);
+    bool isWDownsampleLargeHKernel = (input_.wOut <= input_.wIn) &&
+                                     (computeInfo_.kernelHMax * computeInfo_.kernelWMax >= SPLIT_H_MEDIUM_KERNEL_LIMIT) &&
+                                     (computeInfo_.kernelWMax < SPLIT_H_SMALL_KW_LINE);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     // Kernel keeps wStart/wKerSize in UB buffers sized by wOut; guard wOut.
     bool isWOutBounded = (input_.wOut <= SPLIT_H_MAX_WOUT);
@@ -54,8 +64,8 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     bool isDmaPerOutputTooHigh = (input_.hIn > SPLIT_H_DMA_PER_OUTPUT_LIMIT * input_.hOut * input_.wOut);
     bool isSingleRowSmallKernel = (input_.hOut <= 1) &&
                                   (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
-    bool isCapable = isWSmall && isWUpsampling && isNcEnough && isWOutBounded && !isSmallKernelBetter &&
-                     !isDmaPerOutputTooHigh && !isSingleRowSmallKernel && IsMeetUbSize();
+    bool isCapable = isWSmall && (isWUpsampling || isWDownsampleLargeHKernel) && isNcEnough && isWOutBounded &&
+                     !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitHTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
