@@ -29,6 +29,8 @@ constexpr int64_t AFTER_SPLIT_THRESHOLD = 128;
 constexpr int64_t AFTER_HANDLE_THRESHOLD = 1024;
 constexpr int64_t INDICES_MIN_BLOCK_SIZE = 8192;
 constexpr int64_t GM_ALIGN = 512;
+constexpr uint64_t TILINGDATA_OFFSET = 512;
+constexpr uint64_t TILINGDATA_SPLIT_NUM = 2;
 
 constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16L * 1024L * 1024L;
 
@@ -224,11 +226,39 @@ ge::graphStatus InplaceIndexAddSimdTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus InplaceIndexAddSimdTiling::SetTilingDataSize()
+{
+    uint64_t tilingDataSize = tilingData_.GetDataSize();
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+
+    if ((tilingDataSize <= TILINGDATA_OFFSET) && ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510) {
+        tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
+                                 context_->GetRawTilingData()->GetCapacity());
+        for (uint64_t i = 1; i < TILINGDATA_SPLIT_NUM; ++i) {
+            errno_t ret = memcpy_s((uint8_t *)context_->GetRawTilingData()->GetData() + i * TILINGDATA_OFFSET,
+                                   context_->GetRawTilingData()->GetCapacity() - i * TILINGDATA_OFFSET,
+                                   context_->GetRawTilingData()->GetData(), tilingDataSize);
+            if (ret != EOK) {
+                OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+                return ge::GRAPH_FAILED;
+            }
+        }
+        context_->GetRawTilingData()->SetDataSize(Ops::Base::CeilAlign(tilingDataSize, TILINGDATA_OFFSET) +
+                                                      tilingDataSize);
+    } else {
+        tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+        context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus InplaceIndexAddSimdTiling::PostTiling()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    context_->SetBlockDim(totalCoreNum_);
+    context_->SetBlockDim(usedCoreNumBefore_);
     context_->SetTilingKey(tilingKey_);
     context_->SetScheduleMode(1);
     auto res = context_->SetLocalMemorySize(ubSize_);
@@ -237,8 +267,9 @@ ge::graphStatus InplaceIndexAddSimdTiling::PostTiling()
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
                 OP_LOGE(context_->GetNodeName(), "SetLocalMemorySize ubSize = %ld failed.", ubSize_),
                 return ge::GRAPH_FAILED);
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    if (SetTilingDataSize() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

@@ -362,7 +362,8 @@ extern "C" __global__ __aicore__ void inplace_index_add(GM_ADDR var, GM_ADDR ind
             op.Process();
         }
     } else if (TILING_KEY_IS(IIA_WITH_ALPHA_UINT32_FP16)) {
-        GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddSimtTilingData, tilingData, tiling);
+        uint64_t tilingdata_offset = ops::FloorDiv(GetBlockIdx(), ops::CeilDiv(GetBlockNum(), TILINGDATA_SPLIT_NUM)) * TILINGDATA_OFFSET;
+        GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddSimtTilingData, tilingData, tiling + tilingdata_offset);
         if (tilingData.indicesStride == 1) {
             InplaceIndexAddSimt<half, DTYPE_INDICES, uint32_t, uint32_t, true, true> op(tilingData, pipe);
             op.Init(var, indices, updates, alpha, userWS);
@@ -598,7 +599,8 @@ extern "C" __global__ __aicore__ void inplace_index_add(GM_ADDR var, GM_ADDR ind
         if constexpr (std::is_same<int64_t, DTYPE_VAR>::value || std::is_same<uint8_t, DTYPE_VAR>::value) {
             return;
         } else {
-            GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddSimdTilingData, tilingData, tiling);
+            uint64_t tilingdata_offset = ops::FloorDiv(GetBlockIdx(), ops::CeilDiv(GetBlockNum(), TILINGDATA_SPLIT_NUM)) * TILINGDATA_OFFSET;
+            GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddSimdTilingData, tilingData, tiling + tilingdata_offset);
             if (tilingData.indicesStride == 1) {
                 InplaceIndexAddSimd<DTYPE_VAR, DTYPE_INDICES, DTYPE_VAR, true> op(tilingData, pipe);
                 op.Init(var, indices, updates, alpha, userWS);
