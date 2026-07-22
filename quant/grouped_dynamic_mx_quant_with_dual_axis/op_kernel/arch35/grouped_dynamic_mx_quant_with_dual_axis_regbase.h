@@ -163,11 +163,11 @@ private:
     GlobalTensor<uint8_t> mxScale1Gm_;
     GlobalTensor<uint8_t> y2Gm_;
     GlobalTensor<uint8_t> mxScale2Gm_;
-    TQue<QuePosition::VECIN, INPUT_QUEUE_DEPTH> inQueue_;
-    TQue<QuePosition::VECOUT, OUTPUT_QUEUE_DEPTH> y1OutQueue_;
-    TQue<QuePosition::VECOUT, OUTPUT_QUEUE_DEPTH> y2OutQueue_;
-    TQue<QuePosition::VECOUT, OUTPUT_QUEUE_DEPTH> mxScale1OutQueue_;
-    TQue<QuePosition::VECOUT, OUTPUT_QUEUE_DEPTH> mxScale2OutQueue_;
+    TQue<QuePosition::VECIN, 1> inQueue_;
+    TQue<QuePosition::VECOUT, 1> y1OutQueue_;
+    TQue<QuePosition::VECOUT, 1> y2OutQueue_;
+    TQue<QuePosition::VECOUT, 1> mxScale1OutQueue_;
+    TQue<QuePosition::VECOUT, 1> mxScale2OutQueue_;
     TBuf<TPosition::VECCALC> mxScale1MaxExpBuf_;
     TBuf<TPosition::VECCALC> mxScale1ReciprocalBuf_;
     TBuf<TPosition::VECCALC> mxScale2MaxExpBuf_;
