@@ -39,13 +39,16 @@ public:
     std::shared_ptr<Ops::NN::Optiling::TilingCases> RegisterOp(const std::string& op_type, int32_t soc_version)
     {
         auto soc_iter = registry_map_.find(soc_version);
+        OPS_LOG_D(context, "!!!RegisterOp soc version is %d", soc_version);
         if (soc_iter == registry_map_.end()) {
             std::map<std::string, std::shared_ptr<Ops::NN::Optiling::TilingCases>> op_type_map;
             op_type_map[op_type] = std::make_shared<Ops::NN::Optiling::TilingCases>(op_type);
             registry_map_[soc_version] = op_type_map;
+            OPS_LOG_D(context, "!!!registry_map_ add soc version is %d", soc_version);
         } else {
             if (soc_iter->second.find(op_type) == soc_iter->second.end()) {
                 soc_iter->second[op_type] = std::make_shared<Ops::NN::Optiling::TilingCases>(op_type);
+                OPS_LOG_D(context, "!!!registry_map_ add optype is %s", op_type.c_str());
             }
         }
 
@@ -95,10 +98,12 @@ public:
                                                                                     int32_t soc_version)
     {
         auto soc_iter = registry_map_.find(soc_version);
+        OPS_LOG_D(context, "!!!GetTilingTemplates soc version is %d", soc_version);
         OPS_ERR_IF(soc_iter == registry_map_.end(),
                    OPS_REPORT_VECTOR_INNER_ERR(op_type, "Get op tiling func failed, please check the soc version %d",
                                                soc_version),
                    return empty_tiling_case_);
+        OPS_LOG_D(context, "!!!GetTilingTemplates op_type is %s", op_type.c_str());
         auto op_iter = soc_iter->second.find(op_type);
         OPS_ERR_IF(op_iter == soc_iter->second.end(),
                    OPS_REPORT_VECTOR_INNER_ERR(op_type, "Get op tiling func failed, please check the op name."),
