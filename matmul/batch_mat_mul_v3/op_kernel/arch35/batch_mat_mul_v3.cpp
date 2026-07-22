@@ -12,7 +12,7 @@
  * \file batch_mat_mul_v3.cpp
  * \brief
  */
-
+#define MAT_MUL_BATCH_CONTEXT
 #include "../../inc/macro.h"
 
 #if ASC_DEVKIT_MAJOR < 9 || (ASC_DEVKIT_MAJOR == 9 && ASC_DEVKIT_MINOR <= 0)

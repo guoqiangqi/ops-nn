@@ -36,8 +36,11 @@
 #if IS_BLAZE
 #include "mat_mul_pingpong_basic.h"
 #include "mat_mul_basic_split_k.h"
+#if !defined(MAT_MUL_BATCH_CONTEXT)
 #include "mat_mul_bl1_full_load.h"
 #include "mat_mul_fixpipe.h"
+#define MAT_MUL_HAS_BLAZE_BFULLLOAD
+#endif
 #include "mat_mul_streamk.h"
 #include "mat_mul_streamk_split_k.h"
 #include "mat_mul_al1_full_load.h"
@@ -139,7 +142,7 @@ __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, 
         API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
         L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // B全载tensorAPI
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && IS_BLAZE
+#if defined(MAT_MUL_HAS_BLAZE_BFULLLOAD) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && IS_BLAZE
         MatmulV3Advanced::MatMulBFullLoadTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, FULL_LOAD>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
 #else
@@ -267,7 +270,7 @@ __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, 
         API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
         L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) { // Fixpipe B全载fp16场景 tensor api场景
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-#if IS_BLAZE
+#if defined(MAT_MUL_HAS_BLAZE_BFULLLOAD) && IS_BLAZE
         MatmulV3Advanced::MatMulFixpipeOptiTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, FULL_LOAD, L0C2OUT_MODEL>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
 #else
@@ -286,7 +289,7 @@ __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, 
         API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
         L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) {
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-#if IS_BLAZE
+#if defined(MAT_MUL_HAS_BLAZE_BFULLLOAD) && IS_BLAZE
         MatmulV3Advanced::MatMulFixpipeOptiTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, FULL_LOAD, L0C2OUT_MODEL>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
 #else
@@ -305,7 +308,7 @@ __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, 
         API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
         L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-#if IS_BLAZE
+#if defined(MAT_MUL_HAS_BLAZE_BFULLLOAD) && IS_BLAZE
         MatmulV3Advanced::MatMulFixpipeOptiTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, FULL_LOAD, L0C2OUT_MODEL>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
 #else
@@ -324,7 +327,7 @@ __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, 
         API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
         L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) { // Fixpipe B全载fp32场景切换tensor api 场景
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-#if IS_BLAZE
+#if defined(MAT_MUL_HAS_BLAZE_BFULLLOAD) && IS_BLAZE
         MatmulV3Advanced::MatMulFixpipeOptiTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, FULL_LOAD, L0C2OUT_MODEL>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
 #else
