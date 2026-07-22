@@ -20,8 +20,7 @@ namespace optiling {
 
 class QuantBaseBlockCalculator : public BaseBlockCalculator {
 public:
-    QuantBaseBlockCalculator(const QuantBatchMatmulInfo& inputParams,
-                             const QuantBatchMatmulV3CompileInfo& compileInfo,
+    QuantBaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
                              uint64_t batchCoreCnt = 1UL);
     ~QuantBaseBlockCalculator() override = default;
 
@@ -29,7 +28,6 @@ protected:
     uint64_t GetBaseNAlignSize(uint64_t innerAlignSize) const override;
 
 private:
-
     const QuantBatchMatmulInfo& quantInputParams_;
     const QuantBatchMatmulV3CompileInfo& quantCompileInfo_;
     BaseBlockRes quantBaseBlockRes_{};

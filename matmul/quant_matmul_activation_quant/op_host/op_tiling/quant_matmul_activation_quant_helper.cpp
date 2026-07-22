@@ -22,7 +22,7 @@ using namespace QuantMatmulActivationQuantTilingConstant;
 using Ops::NN::FormatString;
 
 template <typename BaseT>
-const char *QuantMatmulActivationQuantHelper<BaseT>::GetDefaultOpName() const
+const char* QuantMatmulActivationQuantHelper<BaseT>::GetDefaultOpName() const
 {
     return "QuantMatmulActivationQuant";
 }
@@ -52,8 +52,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
 template <typename BaseT>
 uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBaseNAlignSize(uint64_t innerAlignSize) const
 {
-    return this->inputParams_.transB ? MX_BASEN_ALIGN :
-                                 GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
+    return this->inputParams_.transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
 }
 
 template <typename BaseT>
@@ -78,14 +77,15 @@ void QuantMatmulActivationQuantHelper<BaseT>::CalcTailBasicBlockAfullLoad()
 
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::CanIncreaseTailSplit(bool isPreSplitM, bool isPreSplit, uint64_t preSplit,
-                                                       uint64_t secSplit, uint64_t splitMax)
+                                                                   uint64_t secSplit, uint64_t splitMax)
 {
     const uint64_t nextPreSplit = isPreSplit ? preSplit + 1UL : preSplit;
     const uint64_t nextSecSplit = isPreSplit ? secSplit : secSplit + 1UL;
     const uint64_t mTile = isPreSplitM ? nextPreSplit : nextSecSplit;
     const uint64_t nTile = isPreSplitM ? nextSecSplit : nextPreSplit;
     return (isPreSplit ? preSplit : secSplit) < splitMax &&
-           this->CalUsedCoreNum(static_cast<uint32_t>(mTile), static_cast<uint32_t>(nTile)) <= this->aicoreParams_.aicNum &&
+           this->CalUsedCoreNum(static_cast<uint32_t>(mTile), static_cast<uint32_t>(nTile)) <=
+               this->aicoreParams_.aicNum &&
            IsAligned32(this->adaptiveWin_.baseN / nTile);
 }
 
@@ -96,24 +96,23 @@ bool QuantMatmulActivationQuantHelper<BaseT>::IsAligned32(uint64_t value)
 }
 
 template <typename BaseT>
-bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(
-    const gert::Shape& x1Shape, const gert::Shape& x2Shape)
+bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(const gert::Shape& x1Shape, const gert::Shape& x2Shape)
 {
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
     // x1维度数量大于等于2
     if (x1ShapeLen < X1_MINIMUM_DIMENSION_LENGTH) {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            this->inputParams_.opName, "x1", FormatString("%zuD", x1ShapeLen).c_str(),
-            "the shape dim of x1 must be greater than or equal to 2");
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(this->inputParams_.opName, "x1",
+                                                  FormatString("%zuD", x1ShapeLen).c_str(),
+                                                  "the shape dim of x1 must be greater than or equal to 2");
         return false;
     }
 
     // x2维度数量大于等于2
     if (x2ShapeLen < X2_MINIMUM_DIMENSION_LENGTH) {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            this->inputParams_.opName, "x2", FormatString("%zuD", x2ShapeLen).c_str(),
-            "the shape dim of x2 must be greater than or equal to 2");
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(this->inputParams_.opName, "x2",
+                                                  FormatString("%zuD", x2ShapeLen).c_str(),
+                                                  "the shape dim of x2 must be greater than or equal to 2");
         return false;
     }
 
@@ -129,15 +128,16 @@ bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(
     this->inputParams_.kSize = static_cast<uint64_t>(this->inputParams_.transA ? x1Outer : x1Inner);
     this->inputParams_.nSize = static_cast<uint64_t>(this->inputParams_.transB ? x2Outer : x2Inner);
 
-    OP_LOGD(this->inputParams_.opName, "mSize: %lu, kSize: %lu, nSize: %lu",
-        this->inputParams_.mSize, this->inputParams_.kSize, this->inputParams_.nSize);
+    OP_LOGD(this->inputParams_.opName, "mSize: %lu, kSize: %lu, nSize: %lu", this->inputParams_.mSize,
+            this->inputParams_.kSize, this->inputParams_.nSize);
 
     return true;
 }
 
 template <typename BaseT>
-bool QuantMatmulActivationQuantHelper<BaseT>::ValidateQuantParams(
-    const gert::Shape& x1Shape, const gert::Shape& x1ScaleShape, const gert::Shape& scaleShape)
+bool QuantMatmulActivationQuantHelper<BaseT>::ValidateQuantParams(const gert::Shape& x1Shape,
+                                                                  const gert::Shape& x1ScaleShape,
+                                                                  const gert::Shape& scaleShape)
 {
     if (this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0) {
         return CheckParamsForMxQuant(x1Shape, x1ScaleShape, scaleShape);
@@ -153,37 +153,33 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
     auto attrs = this->context_->GetAttrs();
     OP_CHECK_IF(
         attrs == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "attrs", "null", "attrs can not be null"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "attrs", "null", "attrs can not be null"),
         return false);
-    OP_CHECK_IF(
-        attrs->GetAttrNum() < ATTR_INDEX_NUMBERS,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "attrs num", std::to_string(attrs->GetAttrNum()).c_str(),
-            FormatString("the num of attrs must be greater than or equal to %u", ATTR_INDEX_NUMBERS).c_str()),
-        return false);
+    OP_CHECK_IF(attrs->GetAttrNum() < ATTR_INDEX_NUMBERS,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    this->inputParams_.opName, "attrs num", std::to_string(attrs->GetAttrNum()).c_str(),
+                    FormatString("the num of attrs must be greater than or equal to %u", ATTR_INDEX_NUMBERS).c_str()),
+                return false);
     const bool* transposeXPtr = attrs->template GetAttrPointer<bool>(ATTR_INDEX_TRANSPOSE_X1);
-    OP_CHECK_IF(
-        transposeXPtr == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "transposeX1", "null", "transposeX1 can not be null"),
-        return false);
+    OP_CHECK_IF(transposeXPtr == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "transposeX1", "null",
+                                                      "transposeX1 can not be null"),
+                return false);
     const bool* transposeWeightPtr = attrs->template GetAttrPointer<bool>(ATTR_INDEX_TRANSPOSE_X2);
-    OP_CHECK_IF(
-        transposeWeightPtr == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "transposeX2", "null", "transposeX2 can not be null"),
-        return false);
+    OP_CHECK_IF(transposeWeightPtr == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "transposeX2", "null",
+                                                      "transposeX2 can not be null"),
+                return false);
     const int64_t* groupSizePtr = attrs->template GetAttrPointer<int64_t>(ATTR_INDEX_GROUP_SIZE);
     OP_CHECK_IF(groupSizePtr == nullptr,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "groupSize", "null",
                                                       "groupSize can not be null"),
                 return false);
-    OP_CHECK_IF(*groupSizePtr < 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "groupSize",
-                                                      std::to_string(*groupSizePtr).c_str(),
-                                                      "groupSize can not be negative"),
-                return false);
+    OP_CHECK_IF(
+        *groupSizePtr < 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "groupSize",
+                                              std::to_string(*groupSizePtr).c_str(), "groupSize can not be negative"),
+        return false);
     this->inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
     this->inputParams_.transA = *transposeXPtr;
     this->inputParams_.transB = *transposeWeightPtr;
@@ -195,24 +191,22 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
         this->inputParams_.groupSizeM = (this->inputParams_.groupSize >> 32U) & GROUP_MKN_BIT_SIZE;
         OP_CHECK_IF(this->inputParams_.groupSizeM != 1UL || this->inputParams_.groupSizeN != 1UL ||
                         this->inputParams_.groupSizeK != 32UL,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        this->inputParams_.opName, "groupSize", std::to_string(*groupSizePtr).c_str(),
-                        "mx quant only supports groupSize [M=1, N=1, K=32]"),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "groupSize",
+                                                          std::to_string(*groupSizePtr).c_str(),
+                                                          "mx quant only supports groupSize [M=1, N=1, K=32]"),
                     return false);
     }
 
     const char* activationTypePtr = attrs->template GetAttrPointer<char>(ATTR_INDEX_ACTIVATION_TYPE);
-    OP_CHECK_IF(
-        activationTypePtr == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "activationType", "null", "activationType can not be null"),
-        return false);
+    OP_CHECK_IF(activationTypePtr == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "activationType", "null",
+                                                      "activationType can not be null"),
+                return false);
     std::string activationType(activationTypePtr);
-    OP_CHECK_IF(
-        !(activationType == "gelu_tanh" || activationType == "gelu_erf"),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "activationType", activationType, "activationType optional values are gelu_tanh/gelu_erf"),
-        return false);
+    OP_CHECK_IF(!(activationType == "gelu_tanh" || activationType == "gelu_erf"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "activationType", activationType,
+                                                      "activationType optional values are gelu_tanh/gelu_erf"),
+                return false);
     if (activationType == "gelu_erf") {
         activationType_ = QMMAQ::GeluAlg::ERF;
     } else {
@@ -220,31 +214,27 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
     }
 
     const char* quantModePtr = attrs->template GetAttrPointer<char>(ATTR_INDEX_QUANT_MODE);
-    OP_CHECK_IF(
-        quantModePtr == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "quantMode", "null", "quantMode can not be null"),
-        return false);
+    OP_CHECK_IF(quantModePtr == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "quantMode", "null",
+                                                      "quantMode can not be null"),
+                return false);
     std::string quantMode(quantModePtr);
-    OP_CHECK_IF(
-        quantMode != "mx",
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "quantMode", quantMode, "quantMode must be mx"),
-        return false);
+    OP_CHECK_IF(quantMode != "mx",
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "quantMode", quantMode,
+                                                      "quantMode must be mx"),
+                return false);
 
     const char* roundModePtr = attrs->template GetAttrPointer<char>(ATTR_INDEX_ROUND_MODE);
-    OP_CHECK_IF(
-        roundModePtr == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "roundMode", "null", "roundMode can not be null"),
-        return false);
+    OP_CHECK_IF(roundModePtr == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "roundMode", "null",
+                                                      "roundMode can not be null"),
+                return false);
     std::string roundMode(roundModePtr);
-    OP_CHECK_IF(
-        !(roundMode == "rint" || roundMode == "floor" || roundMode == "round"),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "roundMode", roundMode, 
-            "roundMode optional values are rint/floor/round, it's enabled when dynamic mx quant, fp8 only support rint, fp4 support all"),
-        return false);
+    OP_CHECK_IF(!(roundMode == "rint" || roundMode == "floor" || roundMode == "round"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "roundMode", roundMode,
+                                                      "roundMode optional values are rint/floor/round, it's enabled "
+                                                      "when dynamic mx quant, fp8 only support rint, fp4 support all"),
+                return false);
     if (roundMode == "round") {
         roundMode_ = QMMAQ::MX_QUANT_ROUND_MODE::ROUND;
     } else if (roundMode == "floor") {
@@ -254,24 +244,22 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
     }
 
     const int64_t* scaleAlg = attrs->template GetAttrPointer<int64_t>(ATTR_INDEX_SCALE_ALG);
-    OP_CHECK_IF(
-        scaleAlg == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "scaleAlg", "null", "scaleAlg can not be null"),
-        return false);
-    OP_CHECK_IF(
-        !(static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::OCP || static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::BLAS),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "scaleAlg", std::to_string(*scaleAlg), "scaleAlg optional values are 0/1"),
-        return false);  
+    OP_CHECK_IF(scaleAlg == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "scaleAlg", "null",
+                                                      "scaleAlg can not be null"),
+                return false);
+    OP_CHECK_IF(!(static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::OCP ||
+                  static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::BLAS),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "scaleAlg", std::to_string(*scaleAlg),
+                                                      "scaleAlg optional values are 0/1"),
+                return false);
     scaleAlg_ = static_cast<QMMAQ::QuantAlg>(*scaleAlg);
 
     const float* dstTypeMax = attrs->template GetAttrPointer<float>(ATTR_INDEX_DST_TYPE_MAX);
-    OP_CHECK_IF(
-        dstTypeMax == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "dstTypeMax", "null", "dstTypeMax can not be null"),
-        return false);
+    OP_CHECK_IF(dstTypeMax == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "dstTypeMax", "null",
+                                                      "dstTypeMax can not be null"),
+                return false);
     dstTypeMax_ = *dstTypeMax;
     return true;
 }
@@ -280,42 +268,38 @@ template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeDtype()
 {
     auto xDesc = this->context_->GetInputDesc(X1_INDEX);
-    OP_CHECK_IF(
-        xDesc == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x1", "null", "x1 can not be null"),
-        return false);
+    OP_CHECK_IF(xDesc == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x1", "null", "x1 can not be null"),
+                return false);
     this->inputParams_.aDtype = xDesc->GetDataType();
     auto wDesc = this->context_->GetInputDesc(X2_INDEX);
-    OP_CHECK_IF(
-        wDesc == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x2", "null", "x2 can not be null"),
-        return false);
+    OP_CHECK_IF(wDesc == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x2", "null", "x2 can not be null"),
+                return false);
     this->inputParams_.bDtype = wDesc->GetDataType();
 
     auto scaleDesc = this->context_->GetOptionalInputDesc(X2_SCALE_INDEX);
     this->inputParams_.scaleDtype = scaleDesc != nullptr ? scaleDesc->GetDataType() : this->inputParams_.scaleDtype;
 
     auto pertokenScaleDesc = this->context_->GetOptionalInputDesc(X1_SCALE_INDEX);
-    this->inputParams_.perTokenScaleDtype =
-        pertokenScaleDesc != nullptr ? pertokenScaleDesc->GetDataType() : this->inputParams_.perTokenScaleDtype;
-    
+    this->inputParams_.perTokenScaleDtype = pertokenScaleDesc != nullptr ? pertokenScaleDesc->GetDataType() :
+                                                                           this->inputParams_.perTokenScaleDtype;
+
     // 输出y
     auto outDesc = this->context_->GetOutputDesc(Y_OUTPUT_INDEX);
     OP_CHECK_IF(
         outDesc == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "output", "null", "output can not be null"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "output", "null", "output can not be null"),
         return false);
 
     this->inputParams_.cDtype = ge::DT_FLOAT;
 
     // 输出yScale
     auto outScaleDesc = this->context_->GetOutputDesc(Y_SCALE_OUTPUT_INDEX);
-    OP_CHECK_IF(
-        outScaleDesc == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "outputScale", "null", "outputScale can not be null"),
-        return false);
+    OP_CHECK_IF(outScaleDesc == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "outputScale", "null",
+                                                      "outputScale can not be null"),
+                return false);
     return CheckDtype();
 }
 
@@ -342,21 +326,17 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
     auto yScaleDtype = outScaleDesc->GetDataType();
 
     // 校验y的Dtype
-    OP_CHECK_IF(
-        yDtype != ge::DT_FLOAT8_E4M3FN && yDtype != ge::DT_FLOAT8_E5M2,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            this->inputParams_.opName, "y",
-            ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
-            "the dtype of output y must be FLOAT8_E4M3FN/FLOAT8_E5M2"),
-        return false);
+    OP_CHECK_IF(yDtype != ge::DT_FLOAT8_E4M3FN && yDtype != ge::DT_FLOAT8_E5M2,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "y",
+                                                      ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
+                                                      "the dtype of output y must be FLOAT8_E4M3FN/FLOAT8_E5M2"),
+                return false);
     // 校验yScale的Dtype
-    OP_CHECK_IF(
-        yScaleDtype != ge::DT_FLOAT8_E8M0,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            this->inputParams_.opName, "yScale",
-            ge::TypeUtils::DataTypeToSerialString(yScaleDtype).c_str(),
-            "the dtype of output yScale must be FLOAT8_E8M0"),
-        return false);
+    OP_CHECK_IF(yScaleDtype != ge::DT_FLOAT8_E8M0,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "yScale",
+                                                      ge::TypeUtils::DataTypeToSerialString(yScaleDtype).c_str(),
+                                                      "the dtype of output yScale must be FLOAT8_E8M0"),
+                return false);
     bool isFp8 = IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype);
     if (isFp8) {
         OP_CHECK_IF(
@@ -365,16 +345,18 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 this->inputParams_.opName, "x1Scale, x2Scale",
                 FormatString("%s, %s",
-                    ge::TypeUtils::DataTypeToSerialString(this->inputParams_.perTokenScaleDtype).c_str(),
-                    ge::TypeUtils::DataTypeToSerialString(this->inputParams_.scaleDtype).c_str()).c_str(),
-                "when the dtype of x1 and x2 is FLOAT8_E4M3FN/FLOAT8_E5M2, the dtype of x1Scale and x2Scale must be FLOAT8_E8M0"),
+                             ge::TypeUtils::DataTypeToSerialString(this->inputParams_.perTokenScaleDtype).c_str(),
+                             ge::TypeUtils::DataTypeToSerialString(this->inputParams_.scaleDtype).c_str())
+                    .c_str(),
+                "when the dtype of x1 and x2 is FLOAT8_E4M3FN/FLOAT8_E5M2, the dtype of x1Scale and x2Scale must be "
+                "FLOAT8_E8M0"),
             return false);
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             this->inputParams_.opName, "x1, x2",
-            FormatString("%s, %s",
-                ge::TypeUtils::DataTypeToSerialString(this->inputParams_.aDtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(this->inputParams_.bDtype).c_str()).c_str(),
+            FormatString("%s, %s", ge::TypeUtils::DataTypeToSerialString(this->inputParams_.aDtype).c_str(),
+                         ge::TypeUtils::DataTypeToSerialString(this->inputParams_.bDtype).c_str())
+                .c_str(),
             "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2");
         return false;
     }
@@ -382,60 +364,54 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
     auto attrs = this->context_->GetAttrs();
     OP_CHECK_IF(
         attrs == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "attrs", "null", "attrs can not be null"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "attrs", "null", "attrs can not be null"),
         return false);
     const char* roundModePtr = attrs->template GetAttrPointer<char>(ATTR_INDEX_ROUND_MODE);
-    OP_CHECK_IF(
-        isFp8 && roundMode_ != QMMAQ::MX_QUANT_ROUND_MODE::RINT,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "roundMode", roundModePtr != nullptr ? roundModePtr : "null", 
-            "roundMode must be rint when dtype is fp8 in mx quant"),
-        return false);
-    OP_CHECK_IF(
-        scaleAlg_ == QMMAQ::QuantAlg::BLAS && !isFp8,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "scaleAlg", "1", 
-            "The y dtype must be fp8 in mx quant when scaleAlg is 1"),
-        return false);
+    OP_CHECK_IF(isFp8 && roundMode_ != QMMAQ::MX_QUANT_ROUND_MODE::RINT,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "roundMode",
+                                                      roundModePtr != nullptr ? roundModePtr : "null",
+                                                      "roundMode must be rint when dtype is fp8 in mx quant"),
+                return false);
+    OP_CHECK_IF(scaleAlg_ == QMMAQ::QuantAlg::BLAS && !isFp8,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "scaleAlg", "1",
+                                                      "The y dtype must be fp8 in mx quant when scaleAlg is 1"),
+                return false);
     return true;
 }
 
 template <typename BaseT>
-bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeValid(
-    const gert::Shape& x1Shape, const gert::Shape& x2Shape) const
+bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeValid(const gert::Shape& x1Shape,
+                                                              const gert::Shape& x2Shape) const
 {
     auto x1ShapeLength = x1Shape.GetDimNum();
     auto x2ShapeLength = x2Shape.GetDimNum();
-    OP_CHECK_IF(
-        x1ShapeLength < X1_MINIMUM_DIMENSION_LENGTH || x1ShapeLength > X1_MAXIMUM_DIMENSION_LENGTH || 
-        x2ShapeLength < X2_MINIMUM_DIMENSION_LENGTH || x2ShapeLength > X2_MAXIMUM_DIMENSION_LENGTH,
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            this->inputParams_.opName, "x1",
-            FormatString("%zuD, %zuD", x1ShapeLength, x2ShapeLength).c_str(),
-            "the shape dim of x1 must be in the range of 2 to 6, and the shape dim of x2 must be in the range of 4 to 8"),
-        return false);
-    
+    OP_CHECK_IF(x1ShapeLength < X1_MINIMUM_DIMENSION_LENGTH || x1ShapeLength > X1_MAXIMUM_DIMENSION_LENGTH ||
+                    x2ShapeLength < X2_MINIMUM_DIMENSION_LENGTH || x2ShapeLength > X2_MAXIMUM_DIMENSION_LENGTH,
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    this->inputParams_.opName, "x1", FormatString("%zuD, %zuD", x1ShapeLength, x2ShapeLength).c_str(),
+                    "the shape dim of x1 must be in the range of 2 to 6, and the shape dim of x2 must be in the range "
+                    "of 4 to 8"),
+                return false);
+
     // K 维取最后两维中的对应位置，以跳过 batch 前缀（与 InitMatmulSize 保持一致）
-    auto x2KDimValue = static_cast<uint64_t>(
-        this->inputParams_.transB ? x2Shape.GetDim(x2ShapeLength - LAST_FIRST_DIM_INDEX) :
-                                    x2Shape.GetDim(x2ShapeLength - LAST_SECOND_DIM_INDEX));
-    auto x1KDimValue = static_cast<uint64_t>(
-        this->inputParams_.transA ? x1Shape.GetDim(x1ShapeLength - LAST_SECOND_DIM_INDEX) :
-                                    x1Shape.GetDim(x1ShapeLength - LAST_FIRST_DIM_INDEX));
-    OP_CHECK_IF(
-        x1KDimValue != x2KDimValue,
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            this->inputParams_.opName, "x1K, x2K",
-            FormatString("%lu, %lu", x1KDimValue, x2KDimValue).c_str(),
-            "the K dimension of x1 must be equal to the K dimension of x2"),
-        return false);
+    auto x2KDimValue = static_cast<uint64_t>(this->inputParams_.transB ?
+                                                 x2Shape.GetDim(x2ShapeLength - LAST_FIRST_DIM_INDEX) :
+                                                 x2Shape.GetDim(x2ShapeLength - LAST_SECOND_DIM_INDEX));
+    auto x1KDimValue = static_cast<uint64_t>(this->inputParams_.transA ?
+                                                 x1Shape.GetDim(x1ShapeLength - LAST_SECOND_DIM_INDEX) :
+                                                 x1Shape.GetDim(x1ShapeLength - LAST_FIRST_DIM_INDEX));
+    OP_CHECK_IF(x1KDimValue != x2KDimValue,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(this->inputParams_.opName, "x1K, x2K",
+                                                       FormatString("%lu, %lu", x1KDimValue, x2KDimValue).c_str(),
+                                                       "the K dimension of x1 must be equal to the K dimension of x2"),
+                return false);
     return true;
 }
 
 template <typename BaseT>
-bool QuantMatmulActivationQuantHelper<BaseT>::CheckParamsForMxQuant(
-    const gert::Shape& x1Shape, const gert::Shape& x1ScaleShape, const gert::Shape& x2ScaleShape) const
+bool QuantMatmulActivationQuantHelper<BaseT>::CheckParamsForMxQuant(const gert::Shape& x1Shape,
+                                                                    const gert::Shape& x1ScaleShape,
+                                                                    const gert::Shape& x2ScaleShape) const
 {
     // scale 由固定 3 维（M/K/2 或 K/N/2）加上与 x1 一致的 batch 维度组成
     auto x1DimNum = x1Shape.GetDimNum();
@@ -444,77 +420,73 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckParamsForMxQuant(
 
     auto x1ScaleDimNum = x1ScaleShape.GetDimNum();
     auto x2ScaleDimNum = x2ScaleShape.GetDimNum();
-    OP_CHECK_IF(
-        x1ScaleDimNum != expectedScaleDimNum,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            this->inputParams_.opName, "x1Scale", FormatString("%zuD", x1ScaleDimNum).c_str(),
-            FormatString("when the quant mode is mx, the shape dim of x1Scale must be %zu "
-                         "(batch dim of x1 %zu + fixed dim %u)", expectedScaleDimNum, x1BatchDimNum, MX_X1_SCALE_DIM).c_str()),
-        return false);
-    OP_CHECK_IF(
-        x2ScaleDimNum != expectedScaleDimNum,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            this->inputParams_.opName, "x2Scale", FormatString("%zuD", x2ScaleDimNum).c_str(),
-            FormatString("when the quant mode is mx, the shape dim of x2Scale must be %zu "
-                         "(batch dim of x1 %zu + fixed dim %u)", expectedScaleDimNum, x1BatchDimNum, MX_X2_SCALE_DIM).c_str()),
-        return false);
+    OP_CHECK_IF(x1ScaleDimNum != expectedScaleDimNum,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    this->inputParams_.opName, "x1Scale", FormatString("%zuD", x1ScaleDimNum).c_str(),
+                    FormatString("when the quant mode is mx, the shape dim of x1Scale must be %zu "
+                                 "(batch dim of x1 %zu + fixed dim %u)",
+                                 expectedScaleDimNum, x1BatchDimNum, MX_X1_SCALE_DIM)
+                        .c_str()),
+                return false);
+    OP_CHECK_IF(x2ScaleDimNum != expectedScaleDimNum,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    this->inputParams_.opName, "x2Scale", FormatString("%zuD", x2ScaleDimNum).c_str(),
+                    FormatString("when the quant mode is mx, the shape dim of x2Scale must be %zu "
+                                 "(batch dim of x1 %zu + fixed dim %u)",
+                                 expectedScaleDimNum, x1BatchDimNum, MX_X2_SCALE_DIM)
+                        .c_str()),
+                return false);
 
     // batch 维度值逐一校验，与 x1 保持一致
     for (size_t i = 0; i < x1BatchDimNum; ++i) {
         auto x1BatchDim = static_cast<int64_t>(x1Shape.GetDim(i));
         auto x1ScaleBatchDim = static_cast<int64_t>(x1ScaleShape.GetDim(i));
         auto x2ScaleBatchDim = static_cast<int64_t>(x2ScaleShape.GetDim(i));
-        OP_CHECK_IF(
-            x1ScaleBatchDim != x1BatchDim,
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                this->inputParams_.opName, "dimIndex, x1Batch, x1ScaleBatch",
-                FormatString("%zu, %ld, %ld", i, x1BatchDim, x1ScaleBatchDim).c_str(),
-                "when the quant mode is mx, the batch dimension of x1Scale must be equal to that of x1"),
-            return false);
-        OP_CHECK_IF(
-            x2ScaleBatchDim != x1BatchDim,
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                this->inputParams_.opName, "dimIndex, x1Batch, x2ScaleBatch",
-                FormatString("%zu, %ld, %ld", i, x1BatchDim, x2ScaleBatchDim).c_str(),
-                "when the quant mode is mx, the batch dimension of x2Scale must be equal to that of x1"),
-            return false);
+        OP_CHECK_IF(x1ScaleBatchDim != x1BatchDim,
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        this->inputParams_.opName, "dimIndex, x1Batch, x1ScaleBatch",
+                        FormatString("%zu, %ld, %ld", i, x1BatchDim, x1ScaleBatchDim).c_str(),
+                        "when the quant mode is mx, the batch dimension of x1Scale must be equal to that of x1"),
+                    return false);
+        OP_CHECK_IF(x2ScaleBatchDim != x1BatchDim,
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        this->inputParams_.opName, "dimIndex, x1Batch, x2ScaleBatch",
+                        FormatString("%zu, %ld, %ld", i, x1BatchDim, x2ScaleBatchDim).c_str(),
+                        "when the quant mode is mx, the batch dimension of x2Scale must be equal to that of x1"),
+                    return false);
     }
 
     // M/K/N 与 lastDim 用倒数位置取，以跳过 batch 前缀
     // x1Scale 固定尾部 3 维: [mOrK, kOrM, 2]; x2Scale 固定尾部 3 维: [kOrN, nOrK, 2]
-    auto x1ScaleMDim =
-        static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(x1ScaleDimNum - 2) :
-                                                          x1ScaleShape.GetDim(x1ScaleDimNum - 3));
-    auto x1ScaleKDim =
-        static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(x1ScaleDimNum - 3) :
-                                                          x1ScaleShape.GetDim(x1ScaleDimNum - 2));
-    auto x2ScaleNDim =
-        static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(x2ScaleDimNum - 3) :
-                                                          x2ScaleShape.GetDim(x2ScaleDimNum - 2));
-    auto x2ScaleKDim =
-        static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(x2ScaleDimNum - 2) :
-                                                          x2ScaleShape.GetDim(x2ScaleDimNum - 3));
+    auto x1ScaleMDim = static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(x1ScaleDimNum - 2) :
+                                                                         x1ScaleShape.GetDim(x1ScaleDimNum - 3));
+    auto x1ScaleKDim = static_cast<uint64_t>(this->inputParams_.transA ? x1ScaleShape.GetDim(x1ScaleDimNum - 3) :
+                                                                         x1ScaleShape.GetDim(x1ScaleDimNum - 2));
+    auto x2ScaleNDim = static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(x2ScaleDimNum - 3) :
+                                                                         x2ScaleShape.GetDim(x2ScaleDimNum - 2));
+    auto x2ScaleKDim = static_cast<uint64_t>(this->inputParams_.transB ? x2ScaleShape.GetDim(x2ScaleDimNum - 2) :
+                                                                         x2ScaleShape.GetDim(x2ScaleDimNum - 3));
     auto x1ScaleLastDim = static_cast<uint64_t>(x1ScaleShape.GetDim(x1ScaleDimNum - 1));
     auto x2ScaleLastDim = static_cast<uint64_t>(x2ScaleShape.GetDim(x2ScaleDimNum - 1));
     auto expectedKDimValue = ops::CeilDiv(this->inputParams_.kSize, MXFP_BASEK_FACTOR);
-    OP_CHECK_IF(
-        x2ScaleKDim != expectedKDimValue || x2ScaleNDim != this->inputParams_.nSize ||
-            x2ScaleLastDim != MXFP_MULTI_BASE_SIZE,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            this->inputParams_.opName, "x2Scale",
-            FormatString("[%lu, %lu, %lu]", x2ScaleKDim, x2ScaleNDim, x2ScaleLastDim).c_str(),
-            FormatString("when the quant mode is mx, the shape of x2Scale must be [%lu, %lu, 2]",
-                expectedKDimValue, this->inputParams_.nSize).c_str()),
-        return false);
-    OP_CHECK_IF(
-        x1ScaleMDim != this->inputParams_.mSize || x1ScaleKDim != expectedKDimValue ||
-            x1ScaleLastDim != MXFP_MULTI_BASE_SIZE,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            this->inputParams_.opName, "x1Scale",
-            FormatString("[%lu, %lu, %lu]", x1ScaleKDim, x1ScaleMDim, x1ScaleLastDim).c_str(),
-            FormatString("when the quant mode is mx, the shape of x1Scale must be [%lu, %lu, 2]",
-                expectedKDimValue, this->inputParams_.mSize).c_str()),
-        return false);
+    OP_CHECK_IF(x2ScaleKDim != expectedKDimValue || x2ScaleNDim != this->inputParams_.nSize ||
+                    x2ScaleLastDim != MXFP_MULTI_BASE_SIZE,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    this->inputParams_.opName, "x2Scale",
+                    FormatString("[%lu, %lu, %lu]", x2ScaleKDim, x2ScaleNDim, x2ScaleLastDim).c_str(),
+                    FormatString("when the quant mode is mx, the shape of x2Scale must be [%lu, %lu, 2]",
+                                 expectedKDimValue, this->inputParams_.nSize)
+                        .c_str()),
+                return false);
+    OP_CHECK_IF(x1ScaleMDim != this->inputParams_.mSize || x1ScaleKDim != expectedKDimValue ||
+                    x1ScaleLastDim != MXFP_MULTI_BASE_SIZE,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    this->inputParams_.opName, "x1Scale",
+                    FormatString("[%lu, %lu, %lu]", x1ScaleKDim, x1ScaleMDim, x1ScaleLastDim).c_str(),
+                    FormatString("when the quant mode is mx, the shape of x1Scale must be [%lu, %lu, 2]",
+                                 expectedKDimValue, this->inputParams_.mSize)
+                        .c_str()),
+                return false);
     return true;
 }
 
@@ -523,15 +495,13 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
 {
     // 获取输入张量形状
     const gert::StorageShape* x1StorageShape = this->context_->GetInputShape(X1_INDEX);
-    OP_CHECK_IF(
-        x1StorageShape == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x1", "null", "x1 can not be null"),
-        return false);
+    OP_CHECK_IF(x1StorageShape == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x1", "null", "x1 can not be null"),
+                return false);
     const gert::StorageShape* x2StorageShape = this->context_->GetInputShape(X2_INDEX);
-    OP_CHECK_IF(
-        x2StorageShape == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x2", "null", "x2 can not be null"),
-        return false);
+    OP_CHECK_IF(x2StorageShape == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x2", "null", "x2 can not be null"),
+                return false);
     auto x1Shape = x1StorageShape->GetOriginShape();
     auto x2Shape = x2StorageShape->GetOriginShape();
 
@@ -539,22 +509,22 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
     const gert::StorageShape* scaleStorageShape = this->context_->GetOptionalInputShape(X2_SCALE_INDEX);
     OP_CHECK_IF(
         scaleStorageShape == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "x2Scale", "null", "x2Scale can not be null"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x2Scale", "null", "x2Scale can not be null"),
         return false);
     auto scaleShape = scaleStorageShape->GetOriginShape();
     const gert::StorageShape* pertokenShape = this->context_->GetOptionalInputShape(X1_SCALE_INDEX);
     OP_CHECK_IF(
         pertokenShape == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            this->inputParams_.opName, "x1Scale", "null", "x1Scale can not be null"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "x1Scale", "null", "x1Scale can not be null"),
         return false);
     auto& x1ScaleShape = pertokenShape->GetStorageShape();
     this->inputParams_.isPertoken = false;
 
     const gert::StorageShape* biasShapePtr = this->context_->GetOptionalInputShape(BIAS_INDEX);
     this->inputParams_.hasBias = (biasShapePtr != nullptr);
-    this->inputParams_.batchBias = this->inputParams_.hasBias ? QuantBatchMatmulV3TilingBase::GetBatchSize(biasShapePtr->GetStorageShape()) : 1;
+    this->inputParams_.batchBias = this->inputParams_.hasBias ?
+                                       QuantBatchMatmulV3TilingBase::GetBatchSize(biasShapePtr->GetStorageShape()) :
+                                       1;
 
     // 调用 InitMatmulSize初始化矩阵shape
     if (!InitMatmulSize(x1Shape, x2Shape)) {
@@ -581,16 +551,14 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
         !CheckShapeValid(x1Shape, x2Shape)) {
         return false;
     }
-    OP_LOGD(
-        this->inputParams_.opName, "batchA: %lu, batchB: %lu, batchC: %lu, isPerTensor: %s, isPertoken: %s",
-        this->inputParams_.batchA, this->inputParams_.batchB, this->inputParams_.batchC,
-        this->inputParams_.isPerTensor ? "true" : "false", this->inputParams_.isPertoken ? "true" : "false");
+    OP_LOGD(this->inputParams_.opName, "batchA: %lu, batchB: %lu, batchC: %lu, isPerTensor: %s, isPertoken: %s",
+            this->inputParams_.batchA, this->inputParams_.batchB, this->inputParams_.batchC,
+            this->inputParams_.isPerTensor ? "true" : "false", this->inputParams_.isPertoken ? "true" : "false");
     return true;
 }
 
 template <typename BaseT>
-void QuantMatmulActivationQuantHelper<BaseT>::SetQuantParams(
-    QMMAQ::QuantMatmulActivationQuantTilingData& tilingData)
+void QuantMatmulActivationQuantHelper<BaseT>::SetQuantParams(QMMAQ::QuantMatmulActivationQuantTilingData& tilingData)
 {
     tilingData.activationType = activationType_;
     tilingData.scaleAlg = scaleAlg_;
@@ -612,9 +580,8 @@ void QuantMatmulActivationQuantHelper<BaseT>::ResetActivationQuantTilingData(
     if (!this->isTilingOut_) {
         tilingData = QMMAQ::QuantMatmulActivationQuantTilingData();
         OP_TILING_CHECK(
-            memset_s(
-                this->context_->GetRawTilingData()->GetData(), this->context_->GetRawTilingData()->GetCapacity(), 0,
-                this->context_->GetRawTilingData()->GetCapacity()) != EOK,
+            memset_s(this->context_->GetRawTilingData()->GetData(), this->context_->GetRawTilingData()->GetCapacity(),
+                     0, this->context_->GetRawTilingData()->GetCapacity()) != EOK,
             CUBE_INNER_ERR_REPORT(this->inputParams_.opName, "Fail to clear tiling data"), return);
     }
 }
@@ -622,8 +589,7 @@ void QuantMatmulActivationQuantHelper<BaseT>::ResetActivationQuantTilingData(
 // 复制QBMM TilingData
 template <typename BaseT>
 void QuantMatmulActivationQuantHelper<BaseT>::CopyV3BasicApiTilingData(
-    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src,
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData& dst)
+    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src, DequantBmm::QuantBatchMatmulV3BasicAPITilingData& dst)
 {
     dst = src;
 }

@@ -171,4 +171,3 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, x2_scale, *, x1_scal
     print("y: ", y)
     print("y_scale: ", y_scale)
     ```
-

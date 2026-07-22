@@ -25,20 +25,44 @@ using namespace op;
 
 struct QuantMatmulActivationQuantTestParam {
     string caseName;
-    string x1ShapeStr; string x1DtypeStr; string x1FormatStr; string x1StorageStr;
-    string x2ShapeStr; string x2DtypeStr; string x2FormatStr; string x2StorageStr;
-    string x1ScaleShapeStr; string x1ScaleDtypeStr; string x1ScaleFormatStr; string x1ScaleStorageStr;
-    string x2ScaleShapeStr; string x2ScaleDtypeStr; string x2ScaleFormatStr; string x2ScaleStorageStr;
-    string biasShapeStr; string biasDtypeStr;
-    string yShapeStr; string yDtypeStr; string yFormatStr; string yStorageStr;
-    string yScaleShapeStr; string yScaleDtypeStr; string yScaleFormatStr;
-    string transposeX1Str; string transposeX2Str; string groupSizeStr;
-    string activationType; string quantMode; string roundMode;
-    string scaleAlgStr; string dstTypeMaxStr; string expectRetStr;
+    string x1ShapeStr;
+    string x1DtypeStr;
+    string x1FormatStr;
+    string x1StorageStr;
+    string x2ShapeStr;
+    string x2DtypeStr;
+    string x2FormatStr;
+    string x2StorageStr;
+    string x1ScaleShapeStr;
+    string x1ScaleDtypeStr;
+    string x1ScaleFormatStr;
+    string x1ScaleStorageStr;
+    string x2ScaleShapeStr;
+    string x2ScaleDtypeStr;
+    string x2ScaleFormatStr;
+    string x2ScaleStorageStr;
+    string biasShapeStr;
+    string biasDtypeStr;
+    string yShapeStr;
+    string yDtypeStr;
+    string yFormatStr;
+    string yStorageStr;
+    string yScaleShapeStr;
+    string yScaleDtypeStr;
+    string yScaleFormatStr;
+    string transposeX1Str;
+    string transposeX2Str;
+    string groupSizeStr;
+    string activationType;
+    string quantMode;
+    string roundMode;
+    string scaleAlgStr;
+    string dstTypeMaxStr;
+    string expectRetStr;
 };
 
-static TensorDesc BuildTensorDesc(const string& shapeStr, const string& dtypeStr,
-                                  const string& formatStr, const string& storageStr)
+static TensorDesc BuildTensorDesc(const string& shapeStr, const string& dtypeStr, const string& formatStr,
+                                  const string& storageStr)
 {
     if (shapeStr.empty() && dtypeStr.empty()) {
         return TensorDesc();
@@ -57,9 +81,8 @@ static vector<QuantMatmulActivationQuantTestParam> GetParams()
 {
     vector<QuantMatmulActivationQuantTestParam> params;
     string rootPath(ut_str::GetExeDirPath() + "../../../../");
-    string casePath(rootPath +
-        "matmul/quant_matmul_activation_quant/tests/ut/op_host/"
-        "test_aclnn_quant_matmul_activation_quant.csv");
+    string casePath(rootPath + "matmul/quant_matmul_activation_quant/tests/ut/op_host/"
+                               "test_aclnn_quant_matmul_activation_quant.csv");
     ifstream csvData(casePath, ios::in);
     if (!csvData.is_open()) {
         return params;
@@ -124,8 +147,7 @@ static vector<QuantMatmulActivationQuantTestParam> GetParams()
     return params;
 }
 
-class QuantMatmulActivationQuantAclnnTest
-    : public testing::TestWithParam<QuantMatmulActivationQuantTestParam> {
+class QuantMatmulActivationQuantAclnnTest : public testing::TestWithParam<QuantMatmulActivationQuantTestParam> {
 protected:
     static void SetUpTestCase() {}
     static void TearDownTestCase() {}
@@ -136,22 +158,19 @@ TEST_P(QuantMatmulActivationQuantAclnnTest, CsvTest)
     const auto& param = GetParam();
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
 
-    auto x1Desc = BuildTensorDesc(param.x1ShapeStr, param.x1DtypeStr,
-                                  param.x1FormatStr, param.x1StorageStr);
-    auto x2Desc = BuildTensorDesc(param.x2ShapeStr, param.x2DtypeStr,
-                                  param.x2FormatStr, param.x2StorageStr);
-    auto x1ScaleDesc = BuildTensorDesc(param.x1ScaleShapeStr, param.x1ScaleDtypeStr,
-                                       param.x1ScaleFormatStr, param.x1ScaleStorageStr);
-    auto x2ScaleDesc = BuildTensorDesc(param.x2ScaleShapeStr, param.x2ScaleDtypeStr,
-                                       param.x2ScaleFormatStr, param.x2ScaleStorageStr);
-    auto yDesc = BuildTensorDesc(param.yShapeStr, param.yDtypeStr,
-                                 param.yFormatStr, param.yStorageStr);
-    auto yScaleDesc = BuildTensorDesc(param.yScaleShapeStr, param.yScaleDtypeStr,
-                                      param.yScaleFormatStr, "");
+    auto x1Desc = BuildTensorDesc(param.x1ShapeStr, param.x1DtypeStr, param.x1FormatStr, param.x1StorageStr);
+    auto x2Desc = BuildTensorDesc(param.x2ShapeStr, param.x2DtypeStr, param.x2FormatStr, param.x2StorageStr);
+    auto x1ScaleDesc = BuildTensorDesc(param.x1ScaleShapeStr, param.x1ScaleDtypeStr, param.x1ScaleFormatStr,
+                                       param.x1ScaleStorageStr);
+    auto x2ScaleDesc = BuildTensorDesc(param.x2ScaleShapeStr, param.x2ScaleDtypeStr, param.x2ScaleFormatStr,
+                                       param.x2ScaleStorageStr);
+    auto yDesc = BuildTensorDesc(param.yShapeStr, param.yDtypeStr, param.yFormatStr, param.yStorageStr);
+    auto yScaleDesc = BuildTensorDesc(param.yScaleShapeStr, param.yScaleDtypeStr, param.yScaleFormatStr, "");
 
     bool hasBias = !param.biasShapeStr.empty();
-    auto biasDesc = hasBias ? TensorDesc(ParseInt64Vec(param.biasShapeStr),
-        ParseAclDataType(param.biasDtypeStr), ACL_FORMAT_ND) : TensorDesc();
+    auto biasDesc = hasBias ? TensorDesc(ParseInt64Vec(param.biasShapeStr), ParseAclDataType(param.biasDtypeStr),
+                                         ACL_FORMAT_ND) :
+                              TensorDesc();
 
     bool transposeX1 = ParseBool(param.transposeX1Str);
     bool transposeX2 = ParseBool(param.transposeX2Str);
@@ -166,19 +185,15 @@ TEST_P(QuantMatmulActivationQuantAclnnTest, CsvTest)
     if (hasBias) {
         auto ut = OP_API_UT(
             aclnnQuantMatmulActivationQuantWeightNz,
-            INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, biasDesc,
-                  transposeX1, transposeX2, groupSize,
-                  param.activationType.c_str(), param.quantMode.c_str(),
-                  param.roundMode.c_str(), scaleAlg, dstTypeMax),
+            INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, biasDesc, transposeX1, transposeX2, groupSize,
+                  param.activationType.c_str(), param.quantMode.c_str(), param.roundMode.c_str(), scaleAlg, dstTypeMax),
             OUTPUT(yDesc, yScaleDesc));
         aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     } else {
         auto ut = OP_API_UT(
             aclnnQuantMatmulActivationQuantWeightNz,
-            INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr,
-                  transposeX1, transposeX2, groupSize,
-                  param.activationType.c_str(), param.quantMode.c_str(),
-                  param.roundMode.c_str(), scaleAlg, dstTypeMax),
+            INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr, transposeX1, transposeX2, groupSize,
+                  param.activationType.c_str(), param.quantMode.c_str(), param.roundMode.c_str(), scaleAlg, dstTypeMax),
             OUTPUT(yDesc, yScaleDesc));
         aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     }

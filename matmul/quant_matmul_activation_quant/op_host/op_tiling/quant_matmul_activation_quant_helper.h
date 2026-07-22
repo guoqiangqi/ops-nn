@@ -35,8 +35,7 @@ using Ops::NN::FormatString;
 template <typename BaseT>
 class QuantMatmulActivationQuantHelper : public BaseT {
 public:
-    explicit QuantMatmulActivationQuantHelper(gert::TilingContext* context) : BaseT(context)
-    {}
+    explicit QuantMatmulActivationQuantHelper(gert::TilingContext* context) : BaseT(context) {}
     ~QuantMatmulActivationQuantHelper() override = default;
 
 protected:
@@ -47,28 +46,27 @@ protected:
     bool AnalyzeDtype() override;
     bool AnalyzeInputs() override;
     bool CheckDtype() const override;
-    const char *GetDefaultOpName() const override;
+    const char* GetDefaultOpName() const override;
     bool CalcBasicBlock() override;
     bool IsFp8Dtype(const ge::DataType dtype) const;
-    
+
     bool IsMxQuant() const;
-    
+
     bool CheckParamsForMxQuant(const gert::Shape& x1Shape, const gert::Shape& x1ScaleShape,
                                const gert::Shape& x2ScaleShape) const;
     bool CheckShapeValid(const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
     bool InitMatmulSize(const gert::Shape& x1Shape, const gert::Shape& x2Shape);
     bool ValidateQuantParams(const gert::Shape& x1Shape, const gert::Shape& x1ScaleShape,
-                            const gert::Shape& scaleShape);
+                             const gert::Shape& scaleShape);
     uint64_t GetBatchCoreCnt() const override;
     void SetQuantParams(QMMAQ::QuantMatmulActivationQuantTilingData& tilingData);
     void ResetActivationQuantTilingData(QMMAQ::QuantMatmulActivationQuantTilingData& tilingData);
-    void CopyV3BasicApiTilingData(
-        const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src,
-        DequantBmm::QuantBatchMatmulV3BasicAPITilingData& dst);
+    void CopyV3BasicApiTilingData(const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src,
+                                  DequantBmm::QuantBatchMatmulV3BasicAPITilingData& dst);
     uint64_t GetBaseNAlignSize(uint64_t innerAlignSize) const override;
     void CalcTailBasicBlockAfullLoad() override;
-    bool CanIncreaseTailSplit(bool isPreSplitM, bool isPreSplit, uint64_t preSplit,
-                                                       uint64_t secSplit, uint64_t splitMax) override;
+    bool CanIncreaseTailSplit(bool isPreSplitM, bool isPreSplit, uint64_t preSplit, uint64_t secSplit,
+                              uint64_t splitMax) override;
     bool IsAligned32(uint64_t value);
 
 private:

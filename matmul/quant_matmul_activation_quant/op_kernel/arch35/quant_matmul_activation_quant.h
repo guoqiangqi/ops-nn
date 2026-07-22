@@ -25,10 +25,11 @@
 #include "kernel_operator.h"
 #endif
 
-template <
-    class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
-__aicore__ inline void QuantMatmulActivationQuantKernel(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace, const void* tilingData)
+template <class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout,
+          uint64_t FULL_LOAD_MODE = 0>
+__aicore__ inline void QuantMatmulActivationQuantKernel(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
+                                                        GM_ADDR x2_scale, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
+                                                        const void* tilingData)
 {
     // 定义矩阵的类型和布局
     using AType = A_TYPE;
@@ -44,13 +45,14 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
-    using BlockScheduler =
-        Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout,
+                                                                                bLayout, AType>;
 
     // 定义MMAD类型
-    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<FULL_LOAD_MODE, false, Blaze::Gemm::KernelMmadWithScaleMxActivationQuant, L0C2UBMode>;
-    using BlockMmad =
-        Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, MatmulOutType, cLayout, BiasType, cLayout>;
+    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<
+        FULL_LOAD_MODE, false, Blaze::Gemm::KernelMmadWithScaleMxActivationQuant, L0C2UBMode>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, MatmulOutType,
+                                                    cLayout, BiasType, cLayout>;
 
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
@@ -60,30 +62,31 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
     DequantBmm::BasicAPICubeTiling matmulTiling = qmmaqTilingData_->mmTilingData.matmulTiling;
     DequantBmm::SlidingWindowParams slidingWindowParams = qmmaqTilingData_->mmTilingData.adaptiveSlidingWin;
     using QBMMTiling = typename MatmulKernel::QBMMTiling;
-    QBMMTiling qbmmParams{
-        qmmaqTilingData_->mmTilingData.params.batchA1,
-        qmmaqTilingData_->mmTilingData.params.batchA2,
-        qmmaqTilingData_->mmTilingData.params.batchA3,
-        qmmaqTilingData_->mmTilingData.params.batchA4,
-        qmmaqTilingData_->mmTilingData.params.batchB1,
-        qmmaqTilingData_->mmTilingData.params.batchB2,
-        qmmaqTilingData_->mmTilingData.params.batchB3,
-        qmmaqTilingData_->mmTilingData.params.batchB4,
-        qmmaqTilingData_->mmTilingData.params.batchC1,
-        qmmaqTilingData_->mmTilingData.params.batchC2,
-        qmmaqTilingData_->mmTilingData.params.batchC3,
-        qmmaqTilingData_->mmTilingData.params.batchC4,
-        qmmaqTilingData_->mmTilingData.params.biasThreeDim,
-        matmulTiling.baseM,
-        matmulTiling.baseN,
-        matmulTiling.baseK,
-        static_cast<uint32_t>(matmulTiling.isBias),
-        static_cast<uint32_t>(matmulTiling.dbL0C)};
+    QBMMTiling qbmmParams{qmmaqTilingData_->mmTilingData.params.batchA1,
+                          qmmaqTilingData_->mmTilingData.params.batchA2,
+                          qmmaqTilingData_->mmTilingData.params.batchA3,
+                          qmmaqTilingData_->mmTilingData.params.batchA4,
+                          qmmaqTilingData_->mmTilingData.params.batchB1,
+                          qmmaqTilingData_->mmTilingData.params.batchB2,
+                          qmmaqTilingData_->mmTilingData.params.batchB3,
+                          qmmaqTilingData_->mmTilingData.params.batchB4,
+                          qmmaqTilingData_->mmTilingData.params.batchC1,
+                          qmmaqTilingData_->mmTilingData.params.batchC2,
+                          qmmaqTilingData_->mmTilingData.params.batchC3,
+                          qmmaqTilingData_->mmTilingData.params.batchC4,
+                          qmmaqTilingData_->mmTilingData.params.biasThreeDim,
+                          matmulTiling.baseM,
+                          matmulTiling.baseN,
+                          matmulTiling.baseK,
+                          static_cast<uint32_t>(matmulTiling.isBias),
+                          static_cast<uint32_t>(matmulTiling.dbL0C)};
     Params params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, qmmaqTilingData_->mmTilingData.params.batchC},
         {x1, x2, y, bias, x1_scale, x2_scale}, // gm addr
-        {y, y_scale, matmulTiling.baseM, matmulTiling.baseN, static_cast<Blaze::Epilogue::Block::GeluAlg>(static_cast<uint8_t>(qmmaqTilingData_->activationType)),
-        static_cast<Blaze::Epilogue::Block::QuantAlg>(static_cast<uint8_t>(qmmaqTilingData_->scaleAlg)),static_cast<Blaze::Epilogue::Block::ROUND_MODE_FP4>(static_cast<uint8_t>(qmmaqTilingData_->roundMode))},
+        {y, y_scale, matmulTiling.baseM, matmulTiling.baseN,
+         static_cast<Blaze::Epilogue::Block::GeluAlg>(static_cast<uint8_t>(qmmaqTilingData_->activationType)),
+         static_cast<Blaze::Epilogue::Block::QuantAlg>(static_cast<uint8_t>(qmmaqTilingData_->scaleAlg)),
+         static_cast<Blaze::Epilogue::Block::ROUND_MODE_FP4>(static_cast<uint8_t>(qmmaqTilingData_->roundMode))},
         {matmulTiling.kBL1, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,

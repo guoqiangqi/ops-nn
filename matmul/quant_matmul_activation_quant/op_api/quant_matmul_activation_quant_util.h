@@ -15,13 +15,13 @@
 namespace QBMMActivationQuant {
 using namespace op;
 struct QuantMatmulActivationQuantWeightNzParams {
-    const aclTensor *x1 = nullptr;
-    const aclTensor *x2 = nullptr;
-    const aclTensor *x1Scale = nullptr;
-    const aclTensor *x2Scale = nullptr;
-    const aclTensor *bias = nullptr;
-    aclTensor *y = nullptr;
-    aclTensor *yScale = nullptr;
+    const aclTensor* x1 = nullptr;
+    const aclTensor* x2 = nullptr;
+    const aclTensor* x1Scale = nullptr;
+    const aclTensor* x2Scale = nullptr;
+    const aclTensor* bias = nullptr;
+    aclTensor* y = nullptr;
+    aclTensor* yScale = nullptr;
 
     bool transposeX1;
     bool transposeX2;
@@ -34,12 +34,11 @@ struct QuantMatmulActivationQuantWeightNzParams {
     double dstTypeMax;
 };
 
-static const std::initializer_list<op::DataType> X1_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2};
-static const std::initializer_list<op::DataType> X2_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> Y_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2};
+static const std::initializer_list<op::DataType> X1_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT8_E4M3FN,
+                                                                          DataType::DT_FLOAT8_E5M2};
+static const std::initializer_list<op::DataType> X2_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT8_E4M3FN};
+static const std::initializer_list<op::DataType> Y_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT8_E4M3FN,
+                                                                         DataType::DT_FLOAT8_E5M2};
 
 constexpr uint32_t MX_X1_DIM = 2U;
 constexpr uint32_t MX_X1_DIM_MIN = 2U;

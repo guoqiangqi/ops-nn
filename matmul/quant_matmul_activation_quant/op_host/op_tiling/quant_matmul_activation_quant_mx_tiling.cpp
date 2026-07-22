@@ -26,8 +26,7 @@ const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV
 
 namespace optiling {
 
-QuantMatmulActivationQuantMXBasicAPITiling::QuantMatmulActivationQuantMXBasicAPITiling(
-    gert::TilingContext* context)
+QuantMatmulActivationQuantMXBasicAPITiling::QuantMatmulActivationQuantMXBasicAPITiling(gert::TilingContext* context)
     : QuantMatmulActivationQuantHelper<AdaptiveSlidingWindowMXBasicAPITiling>(context)
 {
     Reset();
@@ -53,7 +52,7 @@ const void* QuantMatmulActivationQuantMXBasicAPITiling::GetTilingData() const
 void QuantMatmulActivationQuantMXBasicAPITiling::SetTilingData()
 {
     AdaptiveSlidingWindowMXBasicAPITiling::SetTilingData();
-    
+
     UpdateTilingData();
 }
 
@@ -83,22 +82,25 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::UpdateTilingData()
     // 设置Quant部分的TilingData
     SetQuantParams(tilingData_);
 
-    OP_TILING_CHECK(tilingData_.mmTilingData.matmulTiling.baseN % MX_BASEN_ALIGN != 0,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        inputParams_.opName, "baseN", std::to_string(tilingData_.mmTilingData.matmulTiling.baseN).c_str(),
-                        "Invalid base block, "
-                        "baseN should be aligned to 32."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        tilingData_.mmTilingData.matmulTiling.baseN % MX_BASEN_ALIGN != 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "baseN",
+                                              std::to_string(tilingData_.mmTilingData.matmulTiling.baseN).c_str(),
+                                              "Invalid base block, "
+                                              "baseN should be aligned to 32."),
+        return ge::GRAPH_FAILED);
 
     if (tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile != 0) {
-        OP_TILING_CHECK((tilingData_.mmTilingData.matmulTiling.baseN /
-                        tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile) % MX_BASEN_ALIGN != 0,
-                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                            inputParams_.opName, "div(baseN, nTailTile)",
-                            std::to_string(tilingData_.mmTilingData.matmulTiling.baseN /
-                                        tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile).c_str(),
-                            "div(baseN, nTailTile) should be aligned to 32."),
-                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            (tilingData_.mmTilingData.matmulTiling.baseN / tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile) %
+                    MX_BASEN_ALIGN !=
+                0,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "div(baseN, nTailTile)",
+                                                  std::to_string(tilingData_.mmTilingData.matmulTiling.baseN /
+                                                                 tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile)
+                                                      .c_str(),
+                                                  "div(baseN, nTailTile) should be aligned to 32."),
+            return ge::GRAPH_FAILED);
     }
 
     return ge::GRAPH_SUCCESS;
@@ -111,13 +113,12 @@ uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetKernelType() const
 
 uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(
-        static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetKernelType());
+    return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
+                              GetKernelType());
 }
 
 // 为算子QuantMatmulActivationQuant注册Tiling类QuantMatmulActivationQuantMXBasicAPITiling，唯一Tiling实现
-REGISTER_TILING_TEMPLATE_WITH_ARCH(
-    QuantMatmulActivationQuant, QuantMatmulActivationQuantMXBasicAPITiling, supportedNpuArch,
-    MX_BASIC_API_TILING_PRIORITY);
+REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantMatmulActivationQuant, QuantMatmulActivationQuantMXBasicAPITiling,
+                                   supportedNpuArch, MX_BASIC_API_TILING_PRIORITY);
 
 } // namespace optiling

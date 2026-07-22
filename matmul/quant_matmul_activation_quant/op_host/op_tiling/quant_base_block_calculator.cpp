@@ -38,8 +38,7 @@ QuantBaseBlockCalculator::QuantBaseBlockCalculator(const QuantBatchMatmulInfo& i
 
 uint64_t QuantBaseBlockCalculator::GetBaseNAlignSize(uint64_t innerAlignSize) const
 {
-    return this->inputParams_.transB ? MX_BASEN_ALIGN :
-                                 GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
+    return this->inputParams_.transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
 }
 
 } // namespace optiling

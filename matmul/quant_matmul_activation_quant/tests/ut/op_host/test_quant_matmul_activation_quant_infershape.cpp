@@ -60,7 +60,7 @@ static std::vector<QuantMatmulActivationQuantInferShapeParam> GetParams()
     std::vector<QuantMatmulActivationQuantInferShapeParam> params;
     std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
     std::string casePath(rootPath + "matmul/quant_matmul_activation_quant/tests/ut/op_host/"
-                                  "test_quant_matmul_activation_quant_infershape.csv");
+                                    "test_quant_matmul_activation_quant_infershape.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
         return params;
@@ -171,11 +171,8 @@ TEST_P(TestQuantMatmulActivationQuantInferShape, InferShapeFromCsv)
 
     // New op def input order: x1(0), x2(1), bias(2), x1Scale(3), x2Scale(4)
     bool hasBias = (param.bias.GetDimNum() > 0UL);
-    std::vector<gert::StorageShape*> inputShapes = {
-        &x1Shape, &x2Shape,
-        hasBias ? &biasShape : nullptr,
-        &x1ScaleShape, &x2ScaleShape
-    };
+    std::vector<gert::StorageShape*> inputShapes = {&x1Shape, &x2Shape, hasBias ? &biasShape : nullptr, &x1ScaleShape,
+                                                    &x2ScaleShape};
 
     std::vector<uint32_t> irInstanceNum(inputShapes.size(), 1U);
     auto contextHolder = gert::InferShapeContextFaker()
@@ -191,22 +188,22 @@ TEST_P(TestQuantMatmulActivationQuantInferShape, InferShapeFromCsv)
                              .NodeInputTd(4, param.x2ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                              .NodeOutputTd(0, param.yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                              .NodeOutputTd(1, param.yScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                             .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.transposeX1)},
-                                         {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.transposeX2)},
-                                         {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groupSize)},
-                                         {"activation_type", Ops::NN::AnyValue::CreateFrom<string>(param.activationType)},
-                                         {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>(param.quantMode)},
-                                         {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(param.roundMode)},
-                                         {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(param.scaleAlg)},
-                                         {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(param.dstTypeMax)}})
+                             .NodeAttrs(
+                                 {{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.transposeX1)},
+                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.transposeX2)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groupSize)},
+                                  {"activation_type", Ops::NN::AnyValue::CreateFrom<string>(param.activationType)},
+                                  {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>(param.quantMode)},
+                                  {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(param.roundMode)},
+                                  {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(param.scaleAlg)},
+                                  {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(param.dstTypeMax)}})
                              .Build();
 
     auto ret = inferShapeFunc(contextHolder.GetContext<gert::InferShapeContext>());
     ASSERT_EQ(ret, param.expectStatus) << "caseName=" << param.caseName;
     if (ret == ge::GRAPH_SUCCESS && param.expectY.GetDimNum() > 0UL) {
         auto outputY = contextHolder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-        ASSERT_EQ(Ops::Base::ToString(*outputY), Ops::Base::ToString(param.expectY))
-            << "caseName=" << param.caseName;
+        ASSERT_EQ(Ops::Base::ToString(*outputY), Ops::Base::ToString(param.expectY)) << "caseName=" << param.caseName;
     }
     if (ret == ge::GRAPH_SUCCESS && param.expectYScale.GetDimNum() > 0UL) {
         auto outputYScale = contextHolder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);

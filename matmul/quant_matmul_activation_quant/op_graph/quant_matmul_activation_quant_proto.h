@@ -31,20 +31,23 @@ namespace ge {
           - In ND format, the shape ranges from 2D to 6D. When transpose_x2 is false, the shape is (batch,k,n), where
           batch is optional. \n
           - In NZ (Ascend affinity) format, the shape ranges from 4D to 8D. \n
-              - When transpose_x2 is true, the shape is (batch,x2_k1,x2_n1,x2_n0,x2_k0), where batch is optional, x2_k0 = 32, and x2_n0 = 16. \n
-              - When transpose_x2 is false, the shape is (batch,x2_n1,x2_k1,x2_k0,x2_n0), where batch is optional, x2_k0 = 16, and x2_n0 = 32. \n
+              - When transpose_x2 is true, the shape is (batch,x2_k1,x2_n1,x2_n0,x2_k0), where batch is optional, x2_k0
+= 32, and x2_n0 = 16. \n
+              - When transpose_x2 is false, the shape is (batch,x2_n1,x2_k1,x2_k0,x2_n0), where batch is optional, x2_k0
+= 16, and x2_n0 = 32. \n
               - When x1 is ND format, k in the shape of x1 and the shape of x2 must meet the following requirement: \n
                     ceil(k / x2_k0) == x2_k1. \n
 * @li bias: An optional matrix tensor. Must be float32, supports ND format.
             The shape is 1D (t,) or 3D (batch, 1, n),
             with t equal to n, where n is the same as that of x2.
 * @li x1_scale: An optional matrix tensor. The type supports float8_e8m0, supports ND format. \n
-                      - When the data type is float8_e8m0, the shape is 3D. When the shape of x1 is (m, k), scale is (m, z, 2),
-                        when the shape of x1 is (k, m), scale is (z, m, 2), where z = ceil(k / 64) and k is the reduce axis of x1. \n
+                      - When the data type is float8_e8m0, the shape is 3D. When the shape of x1 is (m, k), scale is (m,
+z, 2), when the shape of x1 is (k, m), scale is (z, m, 2), where z = ceil(k / 64) and k is the reduce axis of x1. \n
 * @li x2_scale: A matrix tensor, quantization parameter,
              Must be one of the following types: float8_e8m0, supports ND format. \n
             - When the data type is float8_e8m0, the shape is 3D. When the shape of x2 is (n, k), scale is (n, z, 2),
-             when the shape of x2 is (k, n), scale is (z, n, 2), where z = ceil(k / 64) and k is the reduce axis of x2. \n
+             when the shape of x2 is (k, n), scale is (z, n, 2), where z = ceil(k / 64) and k is the reduce axis of x2.
+\n
 
 
 * @par Attributes:
@@ -53,7 +56,8 @@ namespace ge {
 * @li transpose_x2: A bool. If true, changes the shape of "x2" from [k, n] to [n, k] before multiplication.
 * Default: false. Only supports false now.
 * @li group_size: An optional Int. Indicating the ratio between pertoken_scale/scale and x1/x2 in group dequantization.
-* If the value of pertoken_scale along the k-dimension is n, one value in pertoken_scale can be used to dequantize n values in x1 along the k-dimension. \n
+* If the value of pertoken_scale along the k-dimension is n, one value in pertoken_scale can be used to dequantize n
+values in x1 along the k-dimension. \n
 * The group_size is composed of the group_size_m, group_size_n, and group_size_k, total occupying 48 bits.
 * 0-15 bits of group_size indicate group_size_k, 16-31 bits indicate group_size_n, 32-47 bits indicate group_size_m,
 * 48-63 bits of group_size are noneffective. \n
@@ -61,13 +65,16 @@ namespace ge {
 * input shape, eg: group_size_m = m / scale_m （m % scale_m must be 0). \n
 * Final group_size_m, group_size_n, group_size_k should satisify following requirements: \n
 * In mx quantification, the supported final [group_size_m, group_size_n, group_size_k] combinations are [1, 1, 32]. \n
-* @li activation_type: A optional string. The gelu approximation algorithm to use: 'gelu_tanh' or 'gelu_erf', default is 'gelu_tanh'.
+* @li activation_type: A optional string. The gelu approximation algorithm to use: 'gelu_tanh' or 'gelu_erf', default is
+'gelu_tanh'.
 * @li y_dtype: A Int. Declare the output dtype.
-* @li quant_dtype: An optional string. Declare the quant mode.Support mx, pertoken, pertensor and perchannel. Defaults to "rint".
+* @li quant_dtype: An optional string. Declare the quant mode.Support mx, pertoken, pertensor and perchannel. Defaults
+to "rint".
 * @li round_mode: An optional string. Defaults to "rint".
 * @li scale_alg: An optional int.The algorithm for the scale in quantization.Default to 0.
 * Support MxFP8(OCP Microscaling Formats (Mx) Specification , count 0) or MxFP8(nvidia-cuBLAS , count 1).
-* @li dst_type_max: An optional Float.Max_dtype takes the maximum value of the quant_data_type, or the provided value.Defaults to 0.
+* @li dst_type_max: An optional Float.Max_dtype takes the maximum value of the quant_data_type, or the provided
+value.Defaults to 0.
 
 
 * @par Outputs:
@@ -84,31 +91,38 @@ namespace ge {
 * @attention Constraints:
 * @li The shape of bias should be 1D when the shape of out is 2D, 4D, 5D or 6D, and the shape of bias should be 1D or 3D
 * when the out shape is 3D.
-* @li Inputs does not support tensor with dimension size 0. 
+* @li Inputs does not support tensor with dimension size 0.
 * @li When x2 is ND format, x1 should be ND format.
-* @li In mx quantification, when x1 type and x2 type are both float8_e4m3fn/float8_e5m2 and x1_scale/x2_scale types are float8_e8m0:
+* @li In mx quantification, when x1 type and x2 type are both float8_e4m3fn/float8_e5m2 and x1_scale/x2_scale types are
+float8_e8m0:
 *      - x1 and x2 inner axis (the last dimension of view shape, independent of transpose_x1/transpose_x2) must be even.
 *      - k must be greater than 2.
 *      - supported final [group_size_m, group_size_n, group_size_k] is [1, 1, 32].
-* @li Only weight supports ND and NZ format on Ascend 950 AI Processor. All other inputs and outputs only support ND format. 
+* @li Only weight supports ND and NZ format on Ascend 950 AI Processor. All other inputs and outputs only support ND
+format.
 * @li The following are the supported data type combinations by platform.
 
 * - Ascend 950 AI Processor:
 *\n
-| x1                        | x2                        | bias            | x1_scale               | x2_scale    | out                          | y_scale     |
-| :-----------------------: | :-----------------------: | :------------ : | :------------------:   | :---------: | :------------------------ -: | :---------: |
-| float8_e4m3fn/float8_e5m2 | float8_e4m3fn             | null/float32    | float8_e8m0            | float8_e8m0 | float8_e4m3fn/float8_e5m2    | float8_e8m0 |
+| x1                        | x2                        | bias            | x1_scale               | x2_scale    | out
+| y_scale     | | :-----------------------: | :-----------------------: | :------------ : | :------------------:   |
+:---------: | :------------------------ -: | :---------: | | float8_e4m3fn/float8_e5m2 | float8_e4m3fn             |
+null/float32    | float8_e8m0            | float8_e8m0 | float8_e4m3fn/float8_e5m2    | float8_e8m0 |
 *\n
 
 * - Ascend 950 AI Processor with group_sizes scenarios, supported data type and shapes combinations:
 *\n
-| quantization      | x1 type                            | x1_scale type  | x1 shape      | x2 shape      | x2_scale shape                           | x1_scale shape                        | group_size      |
+| quantization      | x1 type                            | x1_scale type  | x1 shape      | x2 shape      | x2_scale
+shape                           | x1_scale shape                        | group_size      |
 |-------------------|------------------------------------|----------------|---------------|---------------|------------------------------------------|---------------------------------------|-----------------|
-| mx                | float8_e4m3fn/float8_e5m2          | float8_e8m0    | (batch, m, k) | (batch, n, k) | (n, ceil(k / 64), 2)                     | (m, ceil(k / 64), 2)                  | [1, 1, 32]      |
-| mx                | float8_e4m3fn/float8_e5m2          | float8_e8m0    | (batch, m, k) | (batch, k, n) | (ceil(k / 64), n, 2)                     | (m, ceil(k / 64), 2)                  | [1, 1, 32]      |
-| mx                | float8_e4m3fn/float8_e5m2          | float8_e8m0    | (batch, k, m) | (batch, k, n) | (ceil(k / 64), n, 2)                     | (ceil(k / 64), m, 2)                  | [1, 1, 32]      |
-| mx                | float8_e4m3fn/float8_e5m2          | float8_e8m0    | (batch, k, m) | (batch, n, k) | (n, ceil(k / 64), 2)                     | (ceil(k / 64), m, 2)                  | [1, 1, 32]      |
-   
+| mx                | float8_e4m3fn/float8_e5m2          | float8_e8m0    | (batch, m, k) | (batch, n, k) | (n, ceil(k /
+64), 2)                     | (m, ceil(k / 64), 2)                  | [1, 1, 32]      | | mx                |
+float8_e4m3fn/float8_e5m2          | float8_e8m0    | (batch, m, k) | (batch, k, n) | (ceil(k / 64), n, 2) | (m, ceil(k
+/ 64), 2)                  | [1, 1, 32]      | | mx                | float8_e4m3fn/float8_e5m2          | float8_e8m0 |
+(batch, k, m) | (batch, k, n) | (ceil(k / 64), n, 2)                     | (ceil(k / 64), m, 2)                  | [1,
+1, 32]      | | mx                | float8_e4m3fn/float8_e5m2          | float8_e8m0    | (batch, k, m) | (batch, n, k)
+| (n, ceil(k / 64), 2)                     | (ceil(k / 64), m, 2)                  | [1, 1, 32]      |
+
 *\n
 */
 REG_OP(QuantMatmulActivationQuant)

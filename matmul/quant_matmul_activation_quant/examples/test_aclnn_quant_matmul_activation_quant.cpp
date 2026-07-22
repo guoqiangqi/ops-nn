@@ -82,12 +82,11 @@ void Finalize(int32_t deviceId, aclrtStream stream)
 // 将float8_e4m3的uint8_t表示转换为float表示
 float Fp4E4M3ToFloat(uint8_t h)
 {
-
     int sign = (h >> 7) & 0x1;
     int exponent = (h >> 3) & 0xF;
     int mantissa = h & 0x7U;
     float value = 0.0f;
-    if (exponent ==0) {
+    if (exponent == 0) {
         if (mantissa == 0) {
             return sign ? -0.0f : 0.0f;
         } else {
@@ -95,8 +94,8 @@ float Fp4E4M3ToFloat(uint8_t h)
             value = ldexp(value, -6);
         }
     } else {
-            value = static_cast<float>(mantissa) / 8.0f + 1.0f;
-            value = ldexp(value, exponent - 7);
+        value = static_cast<float>(mantissa) / 8.0f + 1.0f;
+        value = ldexp(value, exponent - 7);
     }
 
     return sign ? -value : value;
@@ -104,7 +103,7 @@ float Fp4E4M3ToFloat(uint8_t h)
 
 float Fp4E8M0ToFloat(uint8_t h)
 {
-    uint32_t exponent = h & 0x00FFU;  // exponent bits
+    uint32_t exponent = h & 0x00FFU; // exponent bits
     // mantissa 左移 23 - 7
     uint32_t fBits = exponent << 23;
     // 强转float
@@ -200,7 +199,8 @@ int AclnnQuantMatmulWeightNzActivationQuantTest(int32_t deviceId, aclrtStream& s
     std::unique_ptr<void, aclError (*)(void*)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建mxscale aclTensor
-    ret = CreateAclTensor(outScaleHostData, outScaleShape, &outScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &outScale);
+    ret = CreateAclTensor(outScaleHostData, outScaleShape, &outScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
+                          &outScale);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outScaleTensorPtr(outScale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> outScaleDeviceAddrPtr(outScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -211,7 +211,8 @@ int AclnnQuantMatmulWeightNzActivationQuantTest(int32_t deviceId, aclrtStream& s
     // 计算目标tensor的shape和format
     aclDataType srcDtype = aclDataType::ACL_FLOAT8_E4M3FN;
 
-    ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, 29, aclDataType::ACL_FLOAT8_E4M3FN, &dstShape, &dstShapeSize, &actualFormat);
+    ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, 29, aclDataType::ACL_FLOAT8_E4M3FN, &dstShape, &dstShapeSize,
+                                                   &actualFormat);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
               return ret);
     ret = CreateAclTensorWithFormat(x2NzHostData, x2Shape, &dstShape, &dstShapeSize, &x2NzDeviceAddr, srcDtype, &x2Nz,
@@ -237,9 +238,11 @@ int AclnnQuantMatmulWeightNzActivationQuantTest(int32_t deviceId, aclrtStream& s
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
     workspaceSize = 0;
     executor = nullptr;
-    ret = aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(x1, x2Nz, x1Scale, x2Scale, nullptr,
-                transposeX1, transposeX2, groupSize, "gelu_tanh", "mx", "rint", 0, 0.0, out, outScale, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
+    ret = aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(x1, x2Nz, x1Scale, x2Scale, nullptr, transposeX1,
+                                                                  transposeX2, groupSize, "gelu_tanh", "mx", "rint", 0,
+                                                                  0.0, out, outScale, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
@@ -251,7 +254,8 @@ int AclnnQuantMatmulWeightNzActivationQuantTest(int32_t deviceId, aclrtStream& s
     }
     // 调用aclnnQuantMatmulActivationQuantWeightNz第二段接口
     ret = aclnnQuantMatmulActivationQuantWeightNz(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulActivationQuantWeightNz failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulActivationQuantWeightNz failed. ERROR: %d\n", ret);
+              return ret);
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
@@ -268,7 +272,8 @@ int AclnnQuantMatmulWeightNzActivationQuantTest(int32_t deviceId, aclrtStream& s
     std::vector<uint8_t> scaleData(size, 0);
     ret = aclrtMemcpy(scaleData.data(), scaleData.size() * sizeof(scaleData[0]), outScaleDeviceAddr,
                       size * sizeof(scaleData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy scale result from device to host failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy scale result from device to host failed. ERROR: %d\n", ret);
+              return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("scale[%ld] is: %f\n", i, Fp4E8M0ToFloat(scaleData[i]));
     }
@@ -282,7 +287,9 @@ int main()
     int32_t deviceId = 0;
     aclrtStream stream;
     auto ret = AclnnQuantMatmulWeightNzActivationQuantTest(deviceId, stream);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnQuantMatmulWeightNzActivationQuantTest failed. ERROR: %d\n", ret); return ret);
+    CHECK_FREE_RET(ret == ACL_SUCCESS,
+                   LOG_PRINT("AclnnQuantMatmulWeightNzActivationQuantTest failed. ERROR: %d\n", ret);
+                   return ret);
     Finalize(deviceId, stream);
     return 0;
 }

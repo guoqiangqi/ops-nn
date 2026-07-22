@@ -95,7 +95,7 @@ static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams()
     QuantMatmulActivationQuantTilingCsvLoadResult result;
     std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
     std::string casePath(rootPath + "matmul/quant_matmul_activation_quant/tests/ut/op_host/"
-                                  "test_quant_matmul_activation_quant_tiling.csv");
+                                    "test_quant_matmul_activation_quant_tiling.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
         result.errors.push_back("cannot open case file: " + casePath);
@@ -181,10 +181,7 @@ static const QuantMatmulActivationQuantTilingCsvLoadResult& GetParamsLoadResult(
     return kCases;
 }
 
-static std::vector<QuantMatmulActivationQuantTilingParam> GetParams()
-{
-    return GetParamsLoadResult().params;
-}
+static std::vector<QuantMatmulActivationQuantTilingParam> GetParams() { return GetParamsLoadResult().params; }
 
 static void DumpTilingData(gert::TilingContext* tilingContext, const std::string& caseName)
 {
@@ -203,21 +200,18 @@ static void DumpTilingData(gert::TilingContext* tilingContext, const std::string
               << " batchB3=" << tilingData->params.batchB3 << " batchB4=" << tilingData->params.batchB4 << std::endl;
     std::cout << "  batchC1=" << tilingData->params.batchC1 << " batchC2=" << tilingData->params.batchC2
               << " batchC3=" << tilingData->params.batchC3 << " batchC4=" << tilingData->params.batchC4 << std::endl;
-    std::cout << "  x1QuantMode=" << tilingData->params.x1QuantMode
-              << " x2QuantMode=" << tilingData->params.x2QuantMode << std::endl;
-    std::cout << "  biasThreeDim=" << tilingData->params.biasThreeDim
-              << " biasDtype=" << tilingData->params.biasDtype << std::endl;
-    std::cout << "  groupSizeM=" << tilingData->params.groupSizeM
-              << " groupSizeN=" << tilingData->params.groupSizeN
+    std::cout << "  x1QuantMode=" << tilingData->params.x1QuantMode << " x2QuantMode=" << tilingData->params.x2QuantMode
+              << std::endl;
+    std::cout << "  biasThreeDim=" << tilingData->params.biasThreeDim << " biasDtype=" << tilingData->params.biasDtype
+              << std::endl;
+    std::cout << "  groupSizeM=" << tilingData->params.groupSizeM << " groupSizeN=" << tilingData->params.groupSizeN
               << " groupSizeK=" << tilingData->params.groupSizeK << std::endl;
     std::cout << "--- matmulTiling ---" << std::endl;
     std::cout << "  m=" << tilingData->matmulTiling.m << " n=" << tilingData->matmulTiling.n
               << " k=" << tilingData->matmulTiling.k << std::endl;
-    std::cout << "  baseM=" << tilingData->matmulTiling.baseM
-              << " baseN=" << tilingData->matmulTiling.baseN
+    std::cout << "  baseM=" << tilingData->matmulTiling.baseM << " baseN=" << tilingData->matmulTiling.baseN
               << " baseK=" << tilingData->matmulTiling.baseK << std::endl;
-    std::cout << "  scaleKL1=" << tilingData->matmulTiling.scaleKL1
-              << " stepKa=" << tilingData->matmulTiling.stepKa
+    std::cout << "  scaleKL1=" << tilingData->matmulTiling.scaleKL1 << " stepKa=" << tilingData->matmulTiling.stepKa
               << " stepKb=" << tilingData->matmulTiling.stepKb << std::endl;
     std::cout << "  scaleFactorA=" << tilingData->matmulTiling.scaleFactorA
               << " scaleFactorB=" << tilingData->matmulTiling.scaleFactorB << std::endl;
@@ -234,13 +228,12 @@ static void DumpTilingData(gert::TilingContext* tilingContext, const std::string
     std::cout << "--- activationQuant ---" << std::endl;
     std::cout << "  activationType=" << static_cast<int>(tilingData->activationType)
               << " scaleAlg=" << static_cast<int>(tilingData->scaleAlg)
-              << " roundMode=" << static_cast<int>(tilingData->roundMode)
-              << " dstTypeMax=" << tilingData->dstTypeMax << std::endl;
+              << " roundMode=" << static_cast<int>(tilingData->roundMode) << " dstTypeMax=" << tilingData->dstTypeMax
+              << std::endl;
     std::cout << "============================================" << std::endl;
 }
 
-static void SetupTilingParse(const string& opType, const string& compileInfoStr,
-                             fe::PlatFormInfos& platformInfo,
+static void SetupTilingParse(const string& opType, const string& compileInfoStr, fe::PlatFormInfos& platformInfo,
                              QuantMatmulActivationQuantCompileInfo& compileInfo)
 {
     map<string, string> socInfos;
@@ -252,18 +245,20 @@ static void SetupTilingParse(const string& opType, const string& compileInfoStr,
     platformInfo.Init();
 
     auto kernelHolder = gert::KernelRunContextFaker()
-        .KernelIONum(2, 1)
-        .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
-        .Outputs({&compileInfo})
-        .Build();
+                            .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
 
     ASSERT_NE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo(), nullptr);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init();
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    map<string, string> socVersionInfos = {{"SoC_version", "Ascend950"}, {"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                           intrinsics);
+    map<string, string> socVersionInfos = {
+        {"SoC_version", "Ascend950"}, {"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
@@ -272,8 +267,7 @@ static void SetupTilingParse(const string& opType, const string& compileInfoStr,
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 }
 
-class TestQuantMatmulActivationQuantTiling
-    : public testing::TestWithParam<QuantMatmulActivationQuantTilingParam> {
+class TestQuantMatmulActivationQuantTiling : public testing::TestWithParam<QuantMatmulActivationQuantTilingParam> {
 protected:
     static void SetUpTestCase() {}
 
@@ -330,32 +324,34 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
     map<string, string> socVersionInfos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
 
     auto holder = gert::TilingContextFaker()
-        .SetOpType(opType)
-        .NodeIoNum(5, 2)
-        .IrInstanceNum({1, 1, 1, 1, 1})
-        .InputShapes({&x1Shape, &x2Shape, param.hasBias ? &biasShape : nullptr, &x1ScaleShape, &x2ScaleShape})
-        .OutputShapes({&yShape, &yScaleShape})
-        .CompileInfo(&compileInfo)
-        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-        .NodeInputTd(0, param.x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(1, param.x2Dtype, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ)
-        .NodeInputTd(2, param.biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(3, param.x1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(4, param.x2ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, param.yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.transposeX1)},
-                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.transposeX2)},
-                    {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groupSize)},
-                    {"activation_type", Ops::NN::AnyValue::CreateFrom<string>(param.activationType)},
-                    {"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(param.yDtype))},
-                    {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>(param.quantMode)},
-                    {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(param.roundMode)},
-                    {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(param.scaleAlg)},
-                    {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(param.dstTypeMax)}})
-        .TilingData(tilingData.get())
-        .Workspace(workspace)
-        .Build();
+                      .SetOpType(opType)
+                      .NodeIoNum(5, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes(
+                          {&x1Shape, &x2Shape, param.hasBias ? &biasShape : nullptr, &x1ScaleShape, &x2ScaleShape})
+                      .OutputShapes({&yShape, &yScaleShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, param.x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, param.x2Dtype, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ)
+                      .NodeInputTd(2, param.biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, param.x1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, param.x2ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, param.yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.transposeX1)},
+                           {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.transposeX2)},
+                           {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groupSize)},
+                           {"activation_type", Ops::NN::AnyValue::CreateFrom<string>(param.activationType)},
+                           {"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(param.yDtype))},
+                           {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>(param.quantMode)},
+                           {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(param.roundMode)},
+                           {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(param.scaleAlg)},
+                           {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(param.dstTypeMax)}})
+                      .TilingData(tilingData.get())
+                      .Workspace(workspace)
+                      .Build();
 
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
@@ -369,19 +365,16 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
     ASSERT_NE(tilingFunc, nullptr) << "caseName=" << param.caseName;
 
     if (param.expectResult) {
-        EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS)
-            << "caseName=" << param.caseName;
+        EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS) << "caseName=" << param.caseName;
         DumpTilingData(tilingContext, param.caseName);
         if (param.expectTilingKey >= 0) {
             uint64_t actualTilingKey = tilingContext->GetTilingKey();
             EXPECT_EQ(static_cast<int64_t>(actualTilingKey), param.expectTilingKey)
-                << "caseName=" << param.caseName
-                << " tilingKey mismatch, expected=" << param.expectTilingKey
+                << "caseName=" << param.caseName << " tilingKey mismatch, expected=" << param.expectTilingKey
                 << " actual=" << actualTilingKey;
         }
     } else {
-        EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED)
-            << "caseName=" << param.caseName;
+        EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED) << "caseName=" << param.caseName;
     }
 }
 

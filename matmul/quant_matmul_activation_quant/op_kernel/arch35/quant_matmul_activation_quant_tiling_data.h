@@ -125,4 +125,3 @@ struct QuantMatmulActivationQuantTilingData {
 };
 #pragma pack(pop)
 } // namespace QMMAQ
-

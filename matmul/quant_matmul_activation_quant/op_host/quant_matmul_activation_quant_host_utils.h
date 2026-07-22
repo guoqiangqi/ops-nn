@@ -54,7 +54,7 @@ constexpr uint32_t MX_X1_SCALE_DIM = 3;
 constexpr uint32_t MX_X2_SCALE_DIM = 3;
 constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;
 constexpr uint64_t MXFP_BASEK_FACTOR = 64UL;
-constexpr uint64_t MXFP_MULTI_BASE_SIZE =2UL;
+constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2UL;
 
 constexpr uint64_t MX_BASEN_ALIGN = 32UL;
 constexpr uint64_t CUBE_BLOCK = 16UL;

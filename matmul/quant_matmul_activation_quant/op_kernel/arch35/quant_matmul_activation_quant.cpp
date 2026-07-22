@@ -24,12 +24,10 @@
 #endif
 using namespace AscendC;
 
-template<
-    int8_t A_TRANS, int8_t B_TRANS, uint64_t FULL_LOAD_MODE = 0>
-__global__ __aicore__ void quant_matmul_activation_quant(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale,
-    GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
-    GM_ADDR tilingGM)
+template <int8_t A_TRANS, int8_t B_TRANS, uint64_t FULL_LOAD_MODE = 0>
+__global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
+                                                         GM_ADDR x2_scale, GM_ADDR y, GM_ADDR y_scale,
+                                                         GM_ADDR workspace, GM_ADDR tilingGM)
 {
     REGISTER_TILING_DEFAULT(QMMAQ::QuantMatmulActivationQuantTilingData);
     GET_TILING_DATA(tilingData, tilingGM);
@@ -39,10 +37,7 @@ __global__ __aicore__ void quant_matmul_activation_quant(
     using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
     using layoutB = AscendC::Std::conditional_t<bTran, AscendC::Te::ZNLayoutPtn, AscendC::Te::NZLayoutPtn>;
 
-    QuantMatmulActivationQuantKernel<
-                DTYPE_X1, DTYPE_X2, DTYPE_Y, layoutA, layoutB,
-                AscendC::Te::NDExtLayoutPtn, FULL_LOAD_MODE>
-                (x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
-
+    QuantMatmulActivationQuantKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, layoutA, layoutB, AscendC::Te::NDExtLayoutPtn,
+                                     FULL_LOAD_MODE>(x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace,
+                                                     &tilingData);
 }
-
