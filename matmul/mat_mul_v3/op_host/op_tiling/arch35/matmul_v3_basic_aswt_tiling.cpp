@@ -40,6 +40,8 @@ void MatMulV3BasicAswtTiling::ResetFullLoadLoadBalance()
     runInfo_.nBaseTailSplitCnt = 1UL;
     runInfo_.tailInfo.mTailMain = 0UL;
     runInfo_.tailInfo.nTailMain = 0UL;
+    OP_LOGI(args_.opName, "[DIAG] ResetFullLoad nBaseTailSplitCnt=%lu mBaseTailSplitCnt=%lu",
+        runInfo_.nBaseTailSplitCnt, runInfo_.mBaseTailSplitCnt);
 }
 
 bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
@@ -206,6 +208,8 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
     runInfo_.usedCoreNum = std::min(nCore * batchNum, compileInfo_.aicNum);
     CalcTailBasicBlockAL1Full();
     fullLoad_ = MatMulV3FullLoad::A_FULL_LOAD;
+    OP_LOGI(args_.opName, "[DIAG] DoAL1FullLoad end nBaseTailSplitCnt=%lu mBaseTailSplitCnt=%lu",
+        runInfo_.nBaseTailSplitCnt, runInfo_.mBaseTailSplitCnt);
     return;
 }
 

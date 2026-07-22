@@ -96,6 +96,9 @@ ge::graphStatus BatchMatMulV3AswAL1FullLoadBasicTiling::DoOpTiling()
     apiLevel_ = (args_.isAvoidTensorApi || compileInfo_.npuArch == NpuArch::DAV_RESV || !isBatchMatmul) ?
                     MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::TENSOR_LEVEL;
 
+    OP_LOGI(args_.opName, "[DIAG] AL1FullLoad DoOpTiling end nBaseTailSplitCnt=%lu mBaseTailSplitCnt=%lu apiLevel=%d stepKa=%lu stepKb=%lu",
+        runInfo_.nBaseTailSplitCnt, runInfo_.mBaseTailSplitCnt, (int)apiLevel_, runInfo_.stepKa, runInfo_.stepKb);
+
     return ge::GRAPH_SUCCESS;
 }
 

@@ -464,6 +464,16 @@ protected:
             tilingData.srcNdStride = 1;
         }
         tilingData.innerBatch = runInfo_.innerBatch;
+        OP_LOGI(args_.opName, "[FIELD] usedCoreNum=%u m=%u n=%u k=%u mL1=%u nL1=%u kL1=%u",
+                tilingData.usedCoreNum, tilingData.m, tilingData.n, tilingData.k,
+                tilingData.mL1, tilingData.nL1, tilingData.kL1);
+        OP_LOGI(args_.opName, "[FIELD] baseM=%u baseN=%u baseK=%u skSingleCoreK=%u",
+                tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.skSingleCoreK);
+        OP_LOGI(args_.opName, "[FIELD] mTailCnt=%u nTailCnt=%u mBaseTailSplit=%u nBaseTailSplit=%u",
+                tilingData.mTailCnt, tilingData.nTailCnt,
+                tilingData.mBaseTailSplitCnt, tilingData.nBaseTailSplitCnt);
+        OP_LOGI(args_.opName, "[FIELD] mTailMain=%u nTailMain=%u",
+                tilingData.mTailMain, tilingData.nTailMain);
         return ge::GRAPH_SUCCESS;
     };
 
