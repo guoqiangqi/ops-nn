@@ -137,6 +137,7 @@ torch.ops.cann_ops_nn.quant_matmul_activation_quant(x1, x2, x2_scale, *, x1_scal
 - 输入和输出支持以下数据类型组合：
 
   - <term>Ascend 950PR/Ascend 950DT</term>：
+  
     | x1            | x2            | x1_scale   |  x2_scale    | bias             | y                         | y_scale      |
     |---------------|---------------|-------------|-------------|------------------|---------------------------|-------------|
     | torch.float8_e4m3fn | torch.float8_e4m3fn | torch.float8_e8m0fnu | torch.float8_e8m0fnu | None/torch.float32  | torch.float8_e4m3fn2 | torch.float8_e8m0fnu |
