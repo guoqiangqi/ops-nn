@@ -241,20 +241,54 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         AscendC::PRINTF("\n");
     }
 
-    /* x1: [M*2, K] int4b_t (GM), printing group0 slice [min(2,M*2), min(256,groupSize)] */
+    /* x1: [M*2, K] int4b_t (GM) after preprocessing.
+     * Layout: high_0 at byte 0 (kSize_/2 bytes), low_0 at byte kSize_/2.
+     * In int4b_t: high_0 at [0, K), low_0 at [K, 2K).
+     * Print both int4b_t view (via x1Global_) and int8_t view (via x1RawGlobal_)
+     * to verify sizeof(int4b_t) behavior and high/low nibble correctness. */
     {
-        uint32_t x1Rows = (2U < tilingData->mSize * 2U) ? 2U : tilingData->mSize * 2U;
         uint32_t x1Cols = (256U < tilingData->groupSize) ? 256U : tilingData->groupSize;
-        uint32_t x1Stride = tilingData->kSize;
-        AscendC::PRINTF("V200:x1 shape: [%u*2, %u] int4b_t (GM), printing [%u, %u] group0\n",
-               tilingData->mSize, tilingData->kSize, x1Rows, x1Cols);
-        for (uint32_t m = 0; m < x1Rows; m++) {
-            AscendC::PRINTF("  m=%u:", m);
-            for (uint32_t k = 0; k < x1Cols; k++) {
-                AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(m * x1Stride + k)));
-            }
-            AscendC::PRINTF("\n");
+        uint32_t ks = tilingData->kSize;
+        uint32_t halfKs = ks / 2;  /* bytes per int4 row = kSize_ int4b_t */
+        AscendC::PRINTF("V200:x1 after preprocess: [2, %u] int4b_t, kSize=%u\n", ks, ks);
+
+        /* High nibble row 0: int4b_t [0, 256) = bytes [0, 128) */
+        AscendC::PRINTF("V200:x1 high0 i4[0:16]:");
+        for (uint32_t k = 0; k < 16; k++) {
+            AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(k)));
         }
+        AscendC::PRINTF("\n");
+        /* Same data as raw bytes (int8_t view): byte 0 contains i4[0] and i4[1] */
+        AscendC::PRINTF("V200:x1 high0 i8[0:16]:");
+        for (uint32_t k = 0; k < 16; k++) {
+            AscendC::PRINTF(" %d", static_cast<int>(x1RawGlobal_.GetValue(k)));
+        }
+        AscendC::PRINTF("\n");
+
+        /* Low nibble row 0: int4b_t [K, K+16) = bytes [kSize_/2, kSize_/2+8) */
+        AscendC::PRINTF("V200:x1 low0 i4[0:16] (offset K=%u):", ks);
+        for (uint32_t k = 0; k < 16; k++) {
+            AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(ks + k)));
+        }
+        AscendC::PRINTF("\n");
+        /* Same data as raw bytes at byte kSize_/2 */
+        AscendC::PRINTF("V200:x1 low0 i8[0:16] (byte %u):", halfKs);
+        for (uint32_t k = 0; k < 16; k++) {
+            AscendC::PRINTF(" %d", static_cast<int>(x1RawGlobal_.GetValue(halfKs + k)));
+        }
+        AscendC::PRINTF("\n");
+
+        /* Full 256 values for high0 and low0 */
+        AscendC::PRINTF("V200:x1 high0 i4[0:256]:");
+        for (uint32_t k = 0; k < x1Cols; k++) {
+            AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(k)));
+        }
+        AscendC::PRINTF("\n");
+        AscendC::PRINTF("V200:x1 low0 i4[0:256]:");
+        for (uint32_t k = 0; k < x1Cols; k++) {
+            AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(ks + k)));
+        }
+        AscendC::PRINTF("\n");
     }
 
     /* x2: [K, N] int4b_t (GM), printing group0 first cols [min(32,groupSize), min(32,N)]
@@ -346,7 +380,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     pipe_->InitBuffer(l0cBuf_, baseM_ * baseN_ * sizeof(int32_t));
 
     /* UB staging buffer for GM→UB→L1 two-step x1 load.
-     * Size = flat data size = mRound * kTileBytesInt8 ≤ x1L1Size. */
+     * Size = flat data size = 16 * kTileBytesInt8 ≤ x1L1Size. */
     pipe_->InitBuffer(x1StagingBuf_, x1L1Size);
 }
 
@@ -441,38 +475,27 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
             }
 
-            /* ── x1: GM → UB → L1 (two-step, int8_t granularity) ──
-             * Step 1: GM→UB, copy each row flat (K-columns contiguous in GM).
-             * Step 2: UB→L1, scatter each row's K-columns to ZZ fractals
-             *         (dstStride=mRound-1, L1 fractals spaced 512B apart).
-             * GM→L1 direct with dstStride doesn't work on 310P; must stage
-             * through UB. */
+            /* ── x1: GM → L1 direct (per-K-column, srcStride, int8_t) ──
+             * For each K-fractal column j, copy curSingleM rows from GM
+             * (strided by kSize_/2 bytes) to L1 (contiguous within fractal).
+             * L1 fractal j starts at byte j*512 (16 rows × 32B).
+             * srcStride = GM row gap in 32B units = kSize_/64 - 1.
+             * dstStride = 0 (rows contiguous within each fractal).
+             * Pattern matches v3 arch20 CopyTileA. */
             uint32_t kTileBytesInt8 = curK / INT4_SIZE;
             uint32_t kFracCount = ops::CeilDiv(kTileBytesInt8, 32U);
-            uint32_t gmRowStrideInt8 = kSize_ / INT4_SIZE;
-            uint16_t mRound = static_cast<uint16_t>(ops::CeilDiv(curSingleM, 16U) * 16U);
+            uint16_t srcStride = static_cast<uint16_t>(kSize_ / INT4_SIZE / 32U - 1);
             uint64_t gmBaseInt8 = (x1Offset + kChunkOff) / INT4_SIZE;
 
-            /* Step 1: GM → UB (one row per DataCopy, contiguous) */
-            LocalTensor<int8_t> x1Ub = x1StagingBuf_.Get<int8_t>();
-            for (uint32_t r = 0; r < mRound; r++) {
-                DataCopy(x1Ub[r * kTileBytesInt8],
-                         x1RawGlobal_[gmBaseInt8 + r * gmRowStrideInt8],
-                         DataCopyParams{1, static_cast<uint16_t>(kFracCount), 0, 0});
-            }
-            SetFlag<HardEvent::MTE2_MTE3>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_MTE3>(EVENT_ID0);
-
-            /* Step 2: UB → L1 (scatter to ZZ fractal layout) */
             LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
-            for (uint32_t r = 0; r < mRound; r++) {
-                DataCopy(x1L1Raw[r * 32U],
-                         x1Ub[r * kTileBytesInt8],
-                         DataCopyParams{static_cast<uint16_t>(kFracCount), 1, 0,
-                                        static_cast<uint16_t>(mRound - 1)});
+            for (uint32_t j = 0; j < kFracCount; j++) {
+                DataCopy(x1L1Raw[j * 16U * 32U],
+                         x1RawGlobal_[gmBaseInt8 + j * 32U],
+                         DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
+                                        srcStride, 0});
             }
-            SetFlag<HardEvent::MTE3_MTE1>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE3_MTE1>(EVENT_ID0);
+            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
             /* LoadData2D: L1 → L0A (int4b_t view of same bytes) */
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
@@ -549,94 +572,47 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         /* ═══ K_G: loop over K-groups, per-group Mmad + VDEQ16, accumulate ═══ */
         printf("K_G: V200:blk=%d K_G enter groupNum=%u groupSize=%u\n", GetBlockIdx(), groupNum_, groupSize_);
         for (uint32_t loopK = 0; loopK < groupNum_; loopK++) {
-            uint64_t kOff = static_cast<uint64_t>(loopK) * groupSize_;
+            uint64_t kOff = static_cast<uint64_t>(loopK) * groupSize_;   // 当前的K组别在K方向上的起始offset [0, 256, 512...]
 
             if (loopK > 0) {
                 WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
             }
             if (loopK < 2) printf("V200:blk=%d KG it=%u before x1 DataCopy\n", GetBlockIdx(), loopK);
 
-            /* ── x1: GM → UB → L1 (two-step, int8_t granularity) ──
-             * Step 1: GM→UB, copy each row flat (K-columns contiguous in GM).
-             * Step 2: UB→L1, scatter each row's K-columns to ZZ fractals
-             *         (dstStride=mRound-1, L1 fractals spaced 512B apart). */
-            uint32_t kTileBytesInt8 = groupSize_ / INT4_SIZE;
-            uint32_t kFracCount = ops::CeilDiv(kTileBytesInt8, 32U);
-            uint32_t gmRowStrideInt8 = kSize_ / INT4_SIZE;
-            uint16_t mRound = static_cast<uint16_t>(ops::CeilDiv(curSingleM, 16U) * 16U);
-            uint64_t gmBaseInt8 = (x1Offset + kOff) / INT4_SIZE;
+            /* ── x1: GM → L1 direct (per-K-column, srcStride, int8_t) ──
+             * For each K-fractal column j, copy curSingleM rows from GM
+             * (strided by kSize_/2 bytes) to L1 (contiguous within fractal).
+             * L1 fractal j starts at byte j*512 (16 rows × 32B).
+             * srcStride = GM row gap in 32B units = kSize_/64 - 1.
+             * dstStride = 0 (rows contiguous within each fractal). */
+            uint32_t kTileBytesInt8 = groupSize_ / INT4_SIZE;   // 256/2 = 128 用int8装的元素个数
+            uint32_t kFracCount = ops::CeilDiv(kTileBytesInt8, 32U);   // 分形的数量 128 / 32 = 4 个矩阵块（K方向）
+            uint16_t srcStride = static_cast<uint16_t>(kSize_ / INT4_SIZE / 32U - 1);
+            uint64_t gmBaseInt8 = (x1Offset + kOff) / INT4_SIZE;  // 每个[2M,groupK] 块的起始位置（按K方向竖切时矩阵块第一个元素坐标）
 
-            /* Step 1: GM → UB (one row per DataCopy, contiguous) */
-            LocalTensor<int8_t> x1Ub = x1StagingBuf_.Get<int8_t>();
-            for (uint32_t r = 0; r < mRound; r++) {
-                DataCopy(x1Ub[r * kTileBytesInt8],
-                         x1RawGlobal_[gmBaseInt8 + r * gmRowStrideInt8],
-                         DataCopyParams{1, static_cast<uint16_t>(kFracCount), 0, 0});
+            LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
+            for (uint32_t j = 0; j < kFracCount; j++) {
+                DataCopy(x1L1Raw[j * 16U * 32U],
+                         x1RawGlobal_[gmBaseInt8 + j * 32U],
+                         DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
+                                        srcStride, 0});
             }
-            SetFlag<HardEvent::MTE2_MTE3>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_MTE3>(EVENT_ID0);
 
-            /* Debug: verify UB staging data (after GM→UB, before UB→L1).
-             * MTE2 writes UB, sync MTE2→V so scalar GetValue can read. */
+            /* Debug: verify x1 data in L1 for group 0, core 0.
+             * Data is written by MTE2 (GM→L1), sync MTE2→V for scalar read. */
             if (loopK == 0 && coreIdx_ == 0) {
                 SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
                 WaitFlag<HardEvent::MTE2_V>(EVENT_ID2);
-                LocalTensor<int4b_t> x1UbI4 = x1StagingBuf_.Get<int4b_t>();
-                for (uint32_t f = 0; f < 2 && f < kFracCount; f++) {
-                    uint64_t gmColElem = f * 32U * INT4_SIZE;
-                    uint32_t ubOffM0 = (0 * kTileBytesInt8 + f * 32U) * INT4_SIZE;
-                    uint32_t ubOffM1 = (1 * kTileBytesInt8 + f * 32U) * INT4_SIZE;
-                    printf("V200:KG0 GM m0 col%u[0:16]:", f);
-                    for (uint32_t i = 0; i < 16; i++) {
-                        printf(" %d", static_cast<int>(x1Global_.GetValue(gmBaseInt8 * INT4_SIZE + 0 * kSize_ + gmColElem + i)));
-                    }
-                    printf("\n");
-                    printf("V200:KG0 UB m0 col%u[0:16]:", f);
-                    for (uint32_t i = 0; i < 16; i++) {
-                        printf(" %d", static_cast<int>(x1UbI4.GetValue(ubOffM0 + i)));
-                    }
-                    printf("\n");
-                    printf("V200:KG0 GM m1 col%u[0:16]:", f);
-                    for (uint32_t i = 0; i < 16; i++) {
-                        printf(" %d", static_cast<int>(x1Global_.GetValue(gmBaseInt8 * INT4_SIZE + 1 * kSize_ + gmColElem + i)));
-                    }
-                    printf("\n");
-                    printf("V200:KG0 UB m1 col%u[0:16]:", f);
-                    for (uint32_t i = 0; i < 16; i++) {
-                        printf(" %d", static_cast<int>(x1UbI4.GetValue(ubOffM1 + i)));
-                    }
-                    printf("\n");
-                }
-            }
-
-            /* Step 2: UB → L1 (scatter to ZZ fractal layout) */
-            LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
-            for (uint32_t r = 0; r < mRound; r++) {
-                DataCopy(x1L1Raw[r * 32U],
-                         x1Ub[r * kTileBytesInt8],
-                         DataCopyParams{static_cast<uint16_t>(kFracCount), 1, 0,
-                                        static_cast<uint16_t>(mRound - 1)});
-            }
-            SetFlag<HardEvent::MTE3_MTE1>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE3_MTE1>(EVENT_ID0);
-
-            /* Debug: verify x1 data in L1 for group 0, core 0.
-             * Data is written by MTE3 (UB→L1), so sync MTE3→V for scalar read. */
-            if (loopK == 0 && coreIdx_ == 0) {
-                SetFlag<HardEvent::MTE3_V>(EVENT_ID2);
-                WaitFlag<HardEvent::MTE3_V>(EVENT_ID2);
                 LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
                 for (uint32_t f = 0; f < 2 && f < kFracCount; f++) {
-                    uint32_t gmColOff = f * 32U;  /* int8_t offset for column f */
-                    /* GM source (int8_t view → read int4b_t via x1Global_) */
-                    uint64_t gmColElem = f * 32U * INT4_SIZE;  /* int4b_t offset */
+                    uint64_t gmColElem = f * 32U * INT4_SIZE;
+                    uint32_t l1BaseInt4 = f * 16U * 32U * INT4_SIZE;
+                    uint32_t l1M1Off = l1BaseInt4 + 32U * INT4_SIZE;
                     printf("V200:KG0 GM m0 col%u[0:16]:", f);
                     for (uint32_t i = 0; i < 16; i++) {
                         printf(" %d", static_cast<int>(x1Global_.GetValue(gmBaseInt8 * INT4_SIZE + 0 * kSize_ + gmColElem + i)));
                     }
                     printf("\n");
-                    /* L1 (int4b_t view of int8_t data) */
-                    uint32_t l1BaseInt4 = f * mRound * 32U * INT4_SIZE;  /* int4b_t offset in L1 */
                     printf("V200:KG0 L1 frac%u m0[0:16]:", f);
                     for (uint32_t i = 0; i < 16; i++) {
                         printf(" %d", static_cast<int>(x1L1.GetValue(l1BaseInt4 + i)));
@@ -648,13 +624,18 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                     }
                     printf("\n");
                     printf("V200:KG0 L1 frac%u m1[0:16]:", f);
-                    uint32_t l1M1Off = l1BaseInt4 + 32U * INT4_SIZE;  /* row 1 = 32 int8_t = 64 int4b_t */
                     for (uint32_t i = 0; i < 16; i++) {
                         printf(" %d", static_cast<int>(x1L1.GetValue(l1M1Off + i)));
                     }
                     printf("\n");
                 }
             }
+
+            /* Sync MTE2→MTE1: ensure GM→L1 DataCopy completes before
+             * LoadData2D reads L1. Placed after debug print so MTE1
+             * doesn't start LoadData2D during scalar L1 reads. */
+            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
             /* LoadData2D: L1 → L0A (int4b_t view of same bytes) */
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
