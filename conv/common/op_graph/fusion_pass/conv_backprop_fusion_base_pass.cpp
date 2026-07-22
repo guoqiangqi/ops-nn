@@ -104,7 +104,7 @@ bool ConvBackpropFusionBasePass::Update2DInputDesc(ge::TensorDesc& inputDesc)
     auto inputShape = inputDesc.GetShape();
     FUSION_PASS_CHECK(inputShape.GetDimNum() != INPUT_2D_DIM && (inputShape.GetDims().size() != UNKNOWN_RANK_DIM ||
                                                                  inputShape.GetDim(0) != UNKNOWN_RANK_DIM_VALUE),
-                      OP_LOGE(GetNodeType().GetString(), "x must have 4 dimensions or shape is [-2], but got %zu.",
+                      OP_LOGE(GetNodeType().GetString(), "input must have 4 dimensions or shape is [-2], but got %zu.",
                               inputShape.GetDims().size()),
                       return false);
 
