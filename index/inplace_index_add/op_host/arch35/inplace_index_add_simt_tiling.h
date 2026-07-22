@@ -84,6 +84,7 @@ protected:
     ge::graphStatus PostTiling() override;
     void DumpTilingInfo() override;
     void SetTilingData();
+    ge::graphStatus SetTilingDataSize();
     InplaceIndexAddSimtTilingData tilingData_;
 };
 } // namespace optiling

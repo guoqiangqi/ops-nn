@@ -76,6 +76,7 @@ protected:
     int64_t GetIndicesAlignBlockSize(int64_t indicesFactor);
     int64_t GetAfterAlignBlockSize(int64_t indicesFactor, int64_t afterFactor);
     void SetTilingData();
+    ge::graphStatus SetTilingDataSize();
 
     InplaceIndexAddSimdTilingData tilingData_;
 };

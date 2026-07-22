@@ -54,6 +54,8 @@ constexpr int64_t VFLEN_INT16 = platform::GetVRegSize() / sizeof(int16_t);
 constexpr int64_t VFLEN_INT16HALF = platform::GetVRegSize() / sizeof(int16_t) / TWO;
 constexpr int64_t VFLEN_UINT8 = platform::GetVRegSize() / sizeof(uint8_t);
 constexpr int64_t VFLEN_UINT8HALFHALF = platform::GetVRegSize() / sizeof(uint8_t) / FOUR;
+constexpr int64_t TILINGDATA_OFFSET = 512;
+constexpr int64_t TILINGDATA_SPLIT_NUM = 2;
 
 static constexpr MicroAPI::CastTrait castTraitB8B162B32 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
                                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
