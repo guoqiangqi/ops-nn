@@ -17,13 +17,13 @@
 
 - 梯度公式（开区间约定）：
 
-  前向分解：x 按 hidden 维劈半得到 gate (g) 和 up (u)；可选 clamp 产生 g̃ = min(c, g)、ũ = clip(u, −c, c)；silu(g̃) = g̃·σ(g̃)；y = silu(g̃)·ũ·w_t。
+  前向分解：x 按 hidden 维劈半得到 gate (g) 和 up (u)；可选 clamp 产生 g̃ = min(c, g)、ũ = clip(u, −c, c)；SiLU(g̃) = g̃·σ(g̃)；y = SiLU(g̃)·ũ·w_t。
 
   <p style="text-align: center">
-  silu'(g̃) = s + f − f·s （数值改写，避免 ∞·0）
+  SiLU'(g̃) = s + f − f·s （数值改写，避免 ∞·0）
   </p>
   <p style="text-align: center">
-  dg = grad_y · silu'(g̃) · ũ · w_t · I(g < c) · m_r
+  dg = grad_y · SiLU'(g̃) · ũ · w_t · I(g < c) · m_r
   </p>
   <p style="text-align: center">
   du = grad_y · f · w_t · I(−c < u < c) · m_r

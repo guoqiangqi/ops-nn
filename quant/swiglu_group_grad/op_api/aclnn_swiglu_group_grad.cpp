@@ -188,7 +188,7 @@ static aclnnStatus CheckParams(const aclTensor* gradY, const aclTensor* x, const
 aclnnStatus aclnnSwigluGroupGradGetWorkspaceSize(const aclTensor* gradY, const aclTensor* x,
                                                  const aclTensor* weightOptional, const aclTensor* yOriginOptional,
                                                  const aclTensor* groupIndexOptional, float clampLimit,
-                                                 const aclTensor* gradXOut, const aclTensor* gradWeightOutOptional,
+                                                 aclTensor* gradXOut, aclTensor* gradWeightOutOptional,
                                                  uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnSwigluGroupGrad, DFX_IN(gradY, x, weightOptional, yOriginOptional, groupIndexOptional),

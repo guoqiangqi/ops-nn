@@ -49,10 +49,12 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnSwigluGroupGradGetWorkspaceSize(
-    const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional, const aclTensor* yOriginOptional,
-    const aclTensor* groupIndexOptional, float clampLimit, const aclTensor* gradXOut,
-    const aclTensor* gradWeightOutOptional, uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnSwigluGroupGradGetWorkspaceSize(const aclTensor* gradY, const aclTensor* x,
+                                                           const aclTensor* weightOptional,
+                                                           const aclTensor* yOriginOptional,
+                                                           const aclTensor* groupIndexOptional, float clampLimit,
+                                                           aclTensor* gradXOut, aclTensor* gradWeightOutOptional,
+                                                           uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnSwigluGroupGrad的第二段接口，用于执行计算。

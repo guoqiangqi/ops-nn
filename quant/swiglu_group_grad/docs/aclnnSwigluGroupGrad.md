@@ -1,3 +1,5 @@
+# aclnnSwigluGroupGrad
+
 ## 产品支持情况
 
 | 产品 | 是否支持 |
@@ -22,7 +24,7 @@ SwigluGroupGrad算子实现SwiGLU激活函数反向传播计算。用于计算�
 
 #### 基础计算流程
 
-```
+```text
 步骤〇：GroupIndex处理（可选）→ 计算trunc
 步骤一：输入切分（将x切分为x0和x1）
 步骤二：Clamp处理（可选）
@@ -40,6 +42,7 @@ $$
 $$
 
 其中：
+
 - $G$ 为MoE专家分组数
 - `grad_x` 仅保留前 $\text{trunc}$ 行的有效梯度；`grad_weight` 不应用该行掩码
 
@@ -113,6 +116,7 @@ $$
 $$
 
 其中：
+
 - $\mathbf{grad}_{y_0}$ 为处理后的梯度输入（见步骤四）
 - 如果提供了weight，则 $\mathbf{grad}_{y_0} = \mathbf{grad}_{\text{output}} \cdot \mathbf{weight}$
 - 如果未提供weight，则 $\mathbf{grad}_{y_0} = \mathbf{grad}_{\text{output}}$
@@ -126,6 +130,7 @@ $$
 $$
 
 其中：
+
 - $\mathbf{y}_{\text{origin}}$ 为SwiGLU前向输出；存在weight时，该输出已乘weight
 - 沿最后一维（H维度）求和
 
@@ -425,11 +430,13 @@ aclnnStatus aclnnSwigluGroupGrad(
 ### 确定性说明
 
 当提供 `groupIndex` 参数时，确定性说明如下：
+
 - **前 trunc 行**：保证计算结果确定性（相同输入 → 相同输出）
 - **后 T-trunc 行**：`grad_x` 按行掩码置零
 - **应用场景**：MoE中只有前 trunc 个 token 属于当前专家，后续行数据无实际意义
 
 当未提供 `groupIndex` 参数时：
+
 - **所有行数据**：保证计算结果确定性（相同输入 → 相同输出）
 
 ### 其他约束
@@ -648,22 +655,27 @@ graph TB
 **实现路径说明**：
 
 **阶段1：Weight梯度计算**（可选）
+
 - **grad_weight = ReduceSum(gradOut × yOrigin)**：l0op::Mul + l0op::ReduceSum - 沿最后一维求和计算权重梯度
 - 仅当提供weight时才计算
 
 **阶段2：梯度预处理**
+
 - **grad_y0 = gradOut × weight**：l0op::Mul - MoE权重加权（可选）
   - 无weight时：grad_y0 = gradOut
   - 有weight时：grad_y0 = gradOut × weight
 
 **阶段3：输入切分**
+
 - **输入切分**：l0op::Split - 将x切分为x0和x1（各H维度）
 
 **阶段4：Clamp处理**（可选）
+
 - **x0_clamped = clamp(x0, max=clampLimit)**：l0op::Clamp - x0上限截断
 - **x1_clamped = clamp(x1, -clampLimit, clampLimit)**：l0op::Clamp - x1双向截断
 
 **阶段5：SwiGLU反向传播**
+
 - **sigmoid_x0 = sigmoid(x0_clamped)**：l0op::Sigmoid - Sigmoid计算
 - **silu_x0 = x0_clamped × sigmoid_x0**：l0op::Mul - SiLU前向值
 - **silu_grad_x0 = sigmoid_x0 × (1 + x0_clamped × (1 - sigmoid_x0))**：特殊函数 - SiLU梯度
@@ -671,10 +683,12 @@ graph TB
 - **grad_x1_raw = grad_y0 × silu_x0**：l0op::Mul - x1梯度
 
 **阶段6：Clamp反向传播掩码**（可选）
+
 - **mask_x0 = (x0 < clampLimit)**：l0op::Compare - x0梯度掩码
 - **mask_x1 = (-clampLimit < x1 < clampLimit)**：l0op::Compare - x1梯度掩码
 - **grad_x0 = grad_x0_raw × mask_x0**：l0op::Mul - 应用x0掩码
 - **grad_x1 = grad_x1_raw × mask_x1**：l0op::Mul - 应用x1掩码
 
 **阶段7：梯度拼接**
+
 - **grad_x = Concat(grad_x0, grad_x1)**：l0op::Concat - 拼接为完整梯度
