@@ -43,5 +43,5 @@ The complete documentation of the project is as follows. Please obtain the corre
 
 | Document                                | Description                                                         |
 | ----------------------------------- | ------------------------------------------------------------ |
-| [Operator Basic Concepts](en/context/basic_concepts.md) | Introduces basic concepts and terminology in the operator domain, such as quantization/sparse, data type, data format, and so on. |
+| [Operator Basic Concepts](en/context/basic_concept.md) | Introduces basic concepts and terminology in the operator domain, such as quantization/sparse, data type, data format, and so on. |
 | [build Parameter Description](en/context/build.md)   | Introduces the functions and parameter meanings of the build.sh script in this project.                 |

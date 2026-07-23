@@ -39,8 +39,8 @@ The version directory description is as follows:
 | [cann-hixl   8.5.0-beta.1](https://ascend.devcloud.huaweicloud.com/cann/run/software/8.5.0-beta.1/) | [v8.5.0-beta.1](https://gitcode.com/cann/hixl/tags/v8.5.0-beta.1) | CANN   8.5.0-beta.1 |
 
 **CANN Open Source Sub-package Version Compatibility Relationship**
-| CANN Sub-package Version                         | Version Source Code Tag                                                 | Compatible CANN Version        |
 
+| CANN Sub-package Version                         | Version Source Code Tag                                                 | Compatible CANN Version        |
 | ------------------------------------ | ------------------------------------------------------------ | ------------------- |
 | cann-opbase 8.5.0-beta.1             | [v8.5.0-beta.1](https://gitcode.com/cann/opbase/tags/v8.5.0-beta.1) | CANN   8.5.0-beta.1 |
 | cann-oam-tools   8.5.0-beta.1        | [v8.5.0-beta.1](https://gitcode.com/cann/oam-tools/tags/v8.5.0-beta.1) | CANN   8.5.0-beta.1 |

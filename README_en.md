@@ -23,7 +23,7 @@ Note that to ensure smooth custom development of your source code, select the ma
 
 If you want to **understand and quickly experience the project from scratch**, visit the following documents. You can first learn about the project operator information, then try operator invocation, development, contribution, and so on.
 
-1. Operator List: Complete operator information of the project for quick query.
+1. [Operator List](docs/zh/op_list.md): Complete operator information of the project for quick query.
 2. [QuickStart](QUICKSTART_en.md): Provides a minimalist quick start guide **based on WebIDE or Docker environment**, including environment setup, compilation and deployment, operator invocation/development/debugging, contribution, and so on.
 
     > **Note**: Whether using WebIDE or Docker environment, the latest commercial release version of CANN software package is provided by default, which is currently CANN 8.5.0. If you want to manually install the CANN package or experience the latest capabilities of the master branch, refer to the steps in [Learning Tutorials](#learning-tutorials) to complete environment setup, compilation and execution, operator development, and other operations.
