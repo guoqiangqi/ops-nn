@@ -59,7 +59,7 @@ struct SparseApplyAdadeltaUtCompileInfo {};
 struct SparseApplyAdadeltaTilingResult {
     ge::graphStatus status;
     uint64_t tilingKey;
-    int64_t K;
+    int64_t kCount;
     int64_t rowSize;
     int64_t varTotalSize;
 };
@@ -143,7 +143,7 @@ static SparseApplyAdadeltaTilingResult DoSparseApplyAdadeltaTilingCase(
         auto rawTilingData = tiling_context->GetRawTilingData();
         if (rawTilingData != nullptr && rawTilingData->GetDataSize() >= sizeof(SparseApplyAdadeltaTilingData)) {
             const auto* td = reinterpret_cast<const SparseApplyAdadeltaTilingData*>(rawTilingData->GetData());
-            result.K = td->K;
+            result.kCount = td->kCount;
             result.rowSize = td->rowSize;
             result.varTotalSize = td->varTotalSize;
         }
@@ -156,7 +156,7 @@ TEST_F(TestSparseApplyAdadeltaTiling, sparse_apply_adadelta_int32)
     auto result = DoSparseApplyAdadeltaTilingCase({4, 8}, {2}, ge::DT_INT32);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(result.tilingKey, TILING_KEY_INT32);
-    EXPECT_EQ(result.K, 2);
+    EXPECT_EQ(result.kCount, 2);
     EXPECT_EQ(result.rowSize, 8);
     EXPECT_EQ(result.varTotalSize, 32);
 }
@@ -166,7 +166,7 @@ TEST_F(TestSparseApplyAdadeltaTiling, sparse_apply_adadelta_int64)
     auto result = DoSparseApplyAdadeltaTilingCase({4, 8}, {2}, ge::DT_INT64);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(result.tilingKey, TILING_KEY_INT64);
-    EXPECT_EQ(result.K, 2);
+    EXPECT_EQ(result.kCount, 2);
     EXPECT_EQ(result.rowSize, 8);
     EXPECT_EQ(result.varTotalSize, 32);
 }
@@ -175,5 +175,5 @@ TEST_F(TestSparseApplyAdadeltaTiling, sparse_apply_adadelta_empty_indices)
 {
     auto result = DoSparseApplyAdadeltaTilingCase({4, 8}, {0}, ge::DT_INT32);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.K, 0);
+    EXPECT_EQ(result.kCount, 0);
 }
