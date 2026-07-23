@@ -260,7 +260,6 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGradGetWorkspaceSize(
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-
     // 将输入转为连续tensor
     auto valueContiguous = l0op::Contiguous(value, uniqueExecutor.get());
     CHECK_RET(valueContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
