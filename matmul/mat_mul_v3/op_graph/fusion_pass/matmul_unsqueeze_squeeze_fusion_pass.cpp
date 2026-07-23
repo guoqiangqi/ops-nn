@@ -33,8 +33,6 @@ namespace ops {
 namespace {
 
 constexpr char kPassName[] = "MatMulUnsqueezeSqueezeFusionPass";
-constexpr int64_t kMaxInputNum = 4;
-constexpr int32_t batchMatmulInputNum = 3;
 constexpr int64_t kUnsqueezeAxisX1 = 0;
 constexpr int64_t kUnsqueezeAxisX2 = 1;
 constexpr char kOpTypeAscendDequant[] = "AscendDequant";
@@ -143,6 +141,24 @@ bool IsBatchMatMulType(const GNode& node)
     return opType == kOpTypeBatchMatMul || opType == kOpTypeBatchMatMulV2;
 }
 
+constexpr int32_t kMatMulIrInputNum = 3;
+constexpr int32_t kBatchMatMulIrInputNum = 2;
+
+int64_t GetIrInputNum(const GNode& node)
+{
+    AscendString opType;
+    if (node.GetType(opType) != GRAPH_SUCCESS) {
+        return kFourInputNum;
+    }
+    if (opType == kOpTypeMatMul) {
+        return std::max(static_cast<int64_t>(node.GetInputsSize()), static_cast<int64_t>(kMatMulIrInputNum));
+    }
+    if (opType == kOpTypeBatchMatMul) {
+        return std::max(static_cast<int64_t>(node.GetInputsSize()), static_cast<int64_t>(kBatchMatMulIrInputNum));
+    }
+    return kFourInputNum;
+}
+
 bool GetMatchedNodeAttrs(const GNode& matchedMatmulNode, bool& isBatch, bool& transX1, bool& transX2)
 {
     isBatch = IsBatchMatMulType(matchedMatmulNode);
@@ -198,11 +214,7 @@ EsTensorHolder CreateReplaceInput(EsGraphBuilder& builder, int64_t idx, const ch
 int64_t CreateReplaceInputs(const GNode& matchedMatmulNode, EsGraphBuilder& builder, EsTensorHolder replaceInput[])
 {
     const char* inputNames[] = {"x1", "x2", "bias", "offset_w"};
-    AscendString opTypeStr;
-    matchedMatmulNode.GetType(opTypeStr);
-    // 仅 BatchMatMul V1 无 offset_w（3 端口），其余算子均有 4 个 IR 端口
-    bool hasOffsetW = (opTypeStr != kOpTypeBatchMatMul);
-    int64_t irInputNum = hasOffsetW ? kMaxInputNum : batchMatmulInputNum;
+    int64_t irInputNum = GetIrInputNum(matchedMatmulNode);
     TensorDesc matchedInputDesc;
     int64_t createIdx = 0;
     for (int64_t idx = 0; idx < irInputNum; idx++) {
@@ -314,14 +326,14 @@ std::vector<PatternUniqPtr> BuildDequantPatterns(const std::string& prefix)
         int64_t maxInputCount;
     };
     const DequantOpConfig opConfigs[] = {
-        {"_matmul", kOpTypeMatMul, kMaxInputNum},
-        {"_matmulv2", kOpTypeMatMulV2, kMaxInputNum},
-        {"_batchmatmul", kOpTypeBatchMatMul, batchMatmulInputNum},
-        {"_batchmatmulv2", kOpTypeBatchMatMulV2, kMaxInputNum},
+        {"_matmul", kOpTypeMatMul, kThreeInputNum},
+        {"_matmulv2", kOpTypeMatMulV2, kFourInputNum},
+        {"_batchmatmul", kOpTypeBatchMatMul, kThreeInputNum},
+        {"_batchmatmulv2", kOpTypeBatchMatMulV2, kFourInputNum},
     };
     std::vector<PatternUniqPtr> patterns;
     for (const auto& opCfg : opConfigs) {
-        for (int64_t inputCount = 2; inputCount <= opCfg.maxInputCount; inputCount++) {
+        for (int64_t inputCount = kBaseNodeNum; inputCount <= opCfg.maxInputCount; inputCount++) {
             patterns.emplace_back(BuildDequantPattern(
                 prefix + opCfg.suffix + "_" + std::to_string(inputCount) + "in_dequant", opCfg.opType, inputCount));
         }
@@ -451,7 +463,7 @@ GraphUniqPtr MatMulUnsqueezeSqueezeFusionPass::Replacement(const std::unique_ptr
 
     auto builder = es::EsGraphBuilder("replacement");
 
-    EsTensorHolder replaceInput[kMaxInputNum];
+    EsTensorHolder replaceInput[kFourInputNum];
     int64_t nextInputIdx = CreateReplaceInputs(matchedMatmulNode, builder, replaceInput);
 
     // 模块4: 插入 Unsqueeze + 创建 MatMul 节点
