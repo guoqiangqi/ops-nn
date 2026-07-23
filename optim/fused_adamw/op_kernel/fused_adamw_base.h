@@ -76,9 +76,9 @@ __aicore__ inline void FusedAdamWBase<T>::InitData(const FusedAdamWTilingData& t
     tensorsPerCore = tiling.tensorsPerCore;
     usedCoreNum = tiling.usedCoreNum;
     coreCalcMax = tiling.coreCalcMax;
+    usedRealCoreNum = tiling.usedRealCoreNum;
+    lastCoreTensor = tiling.lastCoreTensor;
     stepCount = tiling.stepCount;
-    logBeta1 = tiling.logBeta1;
-    logBeta2 = tiling.logBeta2;
 }
 
 template <AscendC::HardEvent hardEvent>

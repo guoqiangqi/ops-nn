@@ -305,8 +305,8 @@ void FusedAdamWTiling::SetTilingData(FusedAdamWTilingData* tilingData)
     tilingData->tensorNum = tensorNum_;
     tilingData->tensorsPerCore = tensorsPerCore_;
     tilingData->usedCoreNum = usedCoreNum_;
-    tilingData->tensorsPerCore = usedRealCoreNum_;
-    tilingData->usedCoreNum = lastCoreTensor_;
+    tilingData->usedRealCoreNum = usedRealCoreNum_;
+    tilingData->lastCoreTensor = lastCoreTensor_;
     tilingData->coreCalcMax = coreCalcMax_;
     tilingData->stepCount = 0;
 

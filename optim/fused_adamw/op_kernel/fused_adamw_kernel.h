@@ -56,7 +56,6 @@ protected:
     GlobalTensor<float> gmGradScale;
     GlobalTensor<float> gmFoundInf;
     GlobalTensor<T> gmParamsOut;
-    GlobalTensor<T> gmGradsOut;
     GlobalTensor<T> gmExpAvgOut;
     GlobalTensor<T> gmExpAvgSqOut;
 
@@ -67,7 +66,6 @@ protected:
     ListTensorDesc maxExpAvgSqsList_;
     ListTensorDesc stateStepsList_;
     ListTensorDesc paramsOutList_;
-    ListTensorDesc gradsOutList_;
     ListTensorDesc expAvgsOutList_;
     ListTensorDesc expAvgSqsOutList_;
     ListTensorDesc maxExpAvgSqsOutList_;
@@ -113,7 +111,6 @@ __aicore__ inline void FusedAdamWKernel<T>::Init(
     expAvgSqsList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(exp_avg_sqs));
     stateStepsList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(state_steps));
     paramsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(params_ref));
-    gradsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(grads_ref));
     expAvgsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(exp_avgs_ref));
     expAvgSqsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(exp_avg_sqs_ref));
     if (this->amsgrad) {
@@ -122,12 +119,12 @@ __aicore__ inline void FusedAdamWKernel<T>::Init(
     }
 
     tensorCount_ = this->amsgrad ? TENSOR_COUNT_AMSGRAD : TENSOR_COUNT_NO_AMSGRAD;
-    tensorCount_ = this->amsgrad ? TENSOR_COUNT_OUT_AMSGRAD : TENSOR_COUNT_OUT_NO_AMSGRAD;
+    tensorCountOut_ = this->amsgrad ? TENSOR_COUNT_OUT_AMSGRAD : TENSOR_COUNT_OUT_NO_AMSGRAD;
 
     if constexpr (isFloat) {
         // FP32: 直接使用float类型，无需额外的cast区域
         pipe_->InitBuffer(inQue, BUFFER_NUM, this->coreCalcMax * sizeof(float) * tensorCount_);
-        pipe_->InitBuffer(outQue, BUFFER_NUM, this->coreCalcMax * sizeof(float) * (tensorCount_ - 1));
+        pipe_->InitBuffer(outQue, BUFFER_NUM, this->coreCalcMax * sizeof(float) * tensorCountOut_);
         pipe_->InitBuffer(tempBuf_, 32);
         pipe_->InitBuffer(tempBuf2_, 32);
     } else {
@@ -343,7 +340,6 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP16Bf16(const uint64_t index
         float invGradScale = 1.0f / gradScaleValue;
         Muls(inLocalC[gradsOffset], inLocalC[gradsOffset], invGradScale, dataCount);
         PipeBarrier<PIPE_V>();
-        Cast(inLocal[gradsOffset], inLocalC[gradsOffset], RoundMode::CAST_RINT, dataCount);
     }
 
     // Step 2: 最大化处理
@@ -444,7 +440,7 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeBiasCorrectionUC(float& biasC
     Power<float, false>(temp2, temp, this->stepCount, BLOCK_SIZE_FOR_FLOAT32);
     PipeSync<AscendC::HardEvent::V_S>();
     float beta1Pow = temp2.GetValue(0);
-    biasCorrection1 = 1.0F - beta1Pow;
+    biasCorrection1 = 1.0f - beta1Pow;
     Duplicate(temp, this->beta2, BLOCK_SIZE_FOR_FLOAT32);
     PipeBarrier<PIPE_V>();
     Power<float, false>(temp2, temp, this->stepCount, BLOCK_SIZE_FOR_FLOAT32);
@@ -477,7 +473,6 @@ __aicore__ inline void FusedAdamWKernel<T>::Process()
         gmExpAvg.SetGlobalBuffer(expAvgsList_.GetDataPtr<T>(idx), tensorDataNum);
         gmExpAvgSq.SetGlobalBuffer(expAvgSqsList_.GetDataPtr<T>(idx), tensorDataNum);
         gmParamsOut.SetGlobalBuffer(paramsOutList_.GetDataPtr<T>(idx), tensorDataNum);
-        gmGradsOut.SetGlobalBuffer(gradsOutList_.GetDataPtr<T>(idx), tensorDataNum);
         gmExpAvgOut.SetGlobalBuffer(expAvgsOutList_.GetDataPtr<T>(idx), tensorDataNum);
         gmExpAvgSqOut.SetGlobalBuffer(expAvgSqsOutList_.GetDataPtr<T>(idx), tensorDataNum);
         if (this->amsgrad) {

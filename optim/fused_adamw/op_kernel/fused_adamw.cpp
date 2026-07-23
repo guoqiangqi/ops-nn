@@ -59,7 +59,7 @@ extern "C" __global__ __aicore__ void fused_adamw(GM_ADDR params, GM_ADDR grads,
     uint32_t blockIdx = GetBlockIdx();
     uint64_t tensorStart = static_cast<uint64_t>(blockIdx) * tilingData.tensorsPerCore;
     uint64_t perCoreTensorNum = tilingData.tensorsPerCore;
-    if (blockIdx == tilingData.usedRealCoreNum - 1) {
+    if (blockIdx == (tilingData.usedRealCoreNum - 1)) {
         perCoreTensorNum = tilingData.lastCoreTensor;
     }
     uint64_t tensorEnd = tensorStart + perCoreTensorNum;
@@ -70,19 +70,19 @@ extern "C" __global__ __aicore__ void fused_adamw(GM_ADDR params, GM_ADDR grads,
 #if (ORIG_DTYPE_PARAMS == DT_BF16)
     FusedAdamWKernel<bfloat16_t> op(&pipe);
     op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf,
-            params_out, exp_avgs_out, exp_avg_sqs_out, max_exp_avg_sqs_ref,
+            params_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref,
             tilingData, tensorStart, tensorEnd);
     op.Process();
 #elif (ORIG_DTYPE_PARAMS == DT_FLOAT16)
     FusedAdamWKernel<half> op(&pipe);
     op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf,
-            params_out, exp_avgs_out, exp_avg_sqs_out, max_exp_avg_sqs_ref,
+            params_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref,
             tilingData, tensorStart, tensorEnd);
     op.Process();
 #elif (ORIG_DTYPE_PARAMS == DT_FLOAT32)
     FusedAdamWKernel<float> op(&pipe);
     op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf,
-            params_out, exp_avgs_out, exp_avg_sqs_out, max_exp_avg_sqs_ref,
+            params_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref,
             tilingData, tensorStart, tensorEnd);
     op.Process();
 #endif
