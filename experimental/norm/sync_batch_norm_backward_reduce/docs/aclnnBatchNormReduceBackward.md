@@ -1,6 +1,5 @@
 # aclnnBatchNormReduceBackward
 
-[📄 查看源码](../)
 
 ## 产品支持情况
 

@@ -34,8 +34,8 @@ static constexpr size_t MASK_INDEX_FOR_SUM_DY_AND_XMU = 0;
 static constexpr size_t MASK_INDEX_FOR_GRAD_WEIGHT = 1;
 static constexpr size_t MASK_INDEX_FOR_GRAD_BIAS = 2;
 
-#define DEFAULT_INPUT_TENSOR_PARAM_CNT 4
-#define DEFAULT_OUTPUT_TENSOR_PARAM_CNT 4
+static constexpr size_t DEFAULT_INPUT_TENSOR_PARAM_CNT = 4;
+static constexpr size_t DEFAULT_OUTPUT_TENSOR_PARAM_CNT = 4;
 
 typedef std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> TupleArrayOutCast;
 typedef std::tuple<aclTensor*, aclTensor*> TupleArraySum;
@@ -49,7 +49,6 @@ typedef struct OutputParamS {
     const aclTensor* param;
     const char* paramName;
 } OutputParamT;
-static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
 static const std::initializer_list<DataType> ASCEND910_DTYPE_SUPPORT_LIST{DataType::DT_FLOAT, DataType::DT_FLOAT16};
 static const std::initializer_list<DataType> ASCEND910B_DTYPE_SUPPORT_LIST{DataType::DT_FLOAT, DataType::DT_FLOAT16,
                                                                            DataType::DT_BF16};

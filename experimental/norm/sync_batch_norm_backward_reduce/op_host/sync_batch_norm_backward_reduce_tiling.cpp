@@ -55,7 +55,8 @@ static uint64_t CalcTileLength(uint64_t ubSize, uint32_t dtypeSize, uint32_t buf
 }
 
 // dtype of sum_dy selects the tiling key (schMode)。四个输入 dtype 由算子定义保证一致。
-static ge::graphStatus SelectSchMode(ge::DataType dtype, uint64_t& tilingKey, uint32_t& dtypeSize)
+static ge::graphStatus SelectSchMode(gert::TilingContext* context, ge::DataType dtype, uint64_t& tilingKey,
+                                     uint32_t& dtypeSize)
 {
     switch (dtype) {
         case ge::DT_FLOAT16:
@@ -71,6 +72,7 @@ static ge::graphStatus SelectSchMode(ge::DataType dtype, uint64_t& tilingKey, ui
             tilingKey = GET_TPL_TILING_KEY(SYNCBNBR_TPL_SCH_MODE_2);
             return ge::GRAPH_SUCCESS;
         default:
+            OP_LOGE(context, "unsupported dtype %d", static_cast<int32_t>(dtype));
             return ge::GRAPH_FAILED;
     }
 }
@@ -135,8 +137,9 @@ static ge::graphStatus SyncBatchNormBackwardReduceTilingFunc(gert::TilingContext
     OP_CHECK_NULL_WITH_CONTEXT(context, sumDyDesc);
     uint64_t tilingKey = 0u;
     uint32_t dtypeSize = 0u;
-    OP_CHECK_IF(SelectSchMode(sumDyDesc->GetDataType(), tilingKey, dtypeSize) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "sum_dy dtype must be one of float16, float32, bfloat16."), return ge::GRAPH_FAILED);
+    if (SelectSchMode(context, sumDyDesc->GetDataType(), tilingKey, dtypeSize) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     uint64_t elemsPerBlock = BYTES_PER_BLOCK / dtypeSize;
 
     // total element count (scalar shape -> 1).

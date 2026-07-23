@@ -14,6 +14,7 @@
  *   两个输出 sum_dy_xmu、y 的 shape 与 dtype 均与输入 sum_dy 一致。
  */
 #include "register/op_impl_registry.h"
+#include "log/log.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 
 using namespace ge;
@@ -26,14 +27,11 @@ static constexpr size_t OUTPUT_Y_IDX = 1;
 static ge::graphStatus InferShapeSyncBatchNormBackwardReduce(gert::InferShapeContext* context)
 {
     const gert::Shape* inShape = context->GetInputShape(INPUT_SUMDY_IDX);
-    if (inShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
     gert::Shape* sumDyXmuShape = context->GetOutputShape(OUTPUT_SUMDYXMU_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, sumDyXmuShape);
     gert::Shape* yShape = context->GetOutputShape(OUTPUT_Y_IDX);
-    if (sumDyXmuShape == nullptr || yShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
     *sumDyXmuShape = *inShape;
     *yShape = *inShape;
     return ge::GRAPH_SUCCESS;
