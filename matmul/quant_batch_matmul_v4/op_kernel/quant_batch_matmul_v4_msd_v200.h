@@ -661,6 +661,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
             /* LoadData2D: L1 → L0A */
+            LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
             LoadData2DParams x1Ldp{};
             x1Ldp.repeatTimes = static_cast<uint8_t>(kFracCount);
             x1Ldp.srcStride = 1;
