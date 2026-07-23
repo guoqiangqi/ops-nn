@@ -49,6 +49,11 @@
 #include "cmct_convertor.h"
 using WeightQuantBatchMatmulV2::InvokeKernel;
 #endif
+
+// Blaze migration: A16W8 per-channel ND path
+#if defined(A16) && defined(WQBMMV2_S8) && defined(WEIGHT_ND)
+#include "weight_quant_batch_matmul_v2_blaze.h"
+#endif
 #endif
 
 #if defined(__DAV_310R6__)
@@ -165,8 +170,15 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
                SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK) {
 #if defined(A16) && (defined(WQBMMV2_S4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)) || defined(WEIGHT_F8_INPUT) || \
                      defined(MICROSCALING))
+#if defined(A16) && defined(WQBMMV2_S8) && defined(WEIGHT_ND) && \
+    ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL
+        // Blaze migration: A16W8 per-channel ND
+        WeightQuantBatchMatmulV2::Arch35::InvokeBlazeKernel<TRANS_A, TRANS_B, HAS_ANTIQUANT_OFFSET, IS_BIAS_FP32,
+                                                            HAS_BIAS>(KERNEL_PARAMS);
+#else
         InvokeKernel<TEMPLATE_CUSTOM, TRANS_A, TRANS_B, ANTIQUANT_TYPE, HAS_ANTIQUANT_OFFSET, IS_BIAS_FP32,
                      IS_WEIGHT_NZ>(KERNEL_PARAMS);
+#endif
 #endif
     } else if (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_CUSTOM_BACKWARD_COMPATIBLE) {
 #if defined(A16) && defined(WQBMMV2_S8) && !defined(WEIGHT_ND)
