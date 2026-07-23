@@ -25,8 +25,8 @@ namespace optiling {
 
 bool SoftmaxV2ARATiling::IsCapable()
 {
-    // a0_为1的场景走AR模板
-    OP_CHECK_IF(a0_ == DIM_NUM_ONE,
+    OP_CHECK_IF(a0_ == DIM_NUM_ONE &&
+                    (!enableBatchInvariant_ || reduceAxes_ == xShapeSize_ - DIM_NUM_ONE),
                 OP_LOGI(context_->GetNodeName(),
                         "ARA full load template is not capable. merged shape is (%ld, %ld, %ld).", a1_, r_, a0_),
                 return false);
