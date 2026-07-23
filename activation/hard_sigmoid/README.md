@@ -69,5 +69,6 @@
 
 | 调用方式   | 样例代码                                                                         | 说明                                                                                 |
 | ---------------- |------------------------------------------------------------------------------|------------------------------------------------------------------------------------|
-| aclnn接口  | [test_aclnn_hard_sigmoid.cpp](examples/test_aclnn_hard_sigmoid.cpp) | 通过[aclnnHardsigmoid](docs/aclnnHardsigmoid&aclnnInplaceHardsigmoid.md)接口方式调用HardSigmoid算子。 |
-| aclnn接口  | [test_aclnn_inplace_hard_sigmoid.cpp](examples/test_aclnn_inplace_hard_sigmoid.cpp) | 通过[aclnnInplaceHardsigmoid](docs/aclnnHardsigmoid&aclnnInplaceHardsigmoid.md)接口方式调用HardSigmoid算子。 |
+| aclnn接口  | [普通调用样例](examples/arch35/test_aclnn_hard_sigmoid.cpp) | 通过[aclnnHardsigmoid](docs/aclnnHardsigmoid&aclnnInplaceHardsigmoid.md)接口方式调用HardSigmoid算子。 |
+| aclnn接口  | [原地调用样例](examples/arch35/test_aclnn_inplace_hard_sigmoid.cpp) | 通过[aclnnInplaceHardsigmoid](docs/aclnnHardsigmoid&aclnnInplaceHardsigmoid.md)接口方式调用HardSigmoid算子。 |
+| 图模式(GE IR) | [图模式调用样例](examples/arch35/test_geir_hard_sigmoid.cpp) | 通过GE IR构图方式调用HardSigmoid算子。 |

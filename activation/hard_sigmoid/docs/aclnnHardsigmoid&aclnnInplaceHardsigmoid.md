@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
@@ -106,7 +106,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>表示激活函数的输入，公式中的输入self。</td>
-      <td><ul><li>self与out的shape一致。</li><li>支持空Tensor。</li></ul></td>
+      <td><ul><li>self与out的shape一致。</li><li>支持0-8维内任意一轴或多轴为0的空Tensor，输出保持相同空shape。</li></ul></td>
       <td>FLOAT、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -262,7 +262,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入self和输出Hardsigmoid(self)。</td>
-      <td>支持空Tensor。</td>
+      <td>支持0-8维内任意一轴或多轴为0的空Tensor，原地输出保持相同空shape。</td>
       <td>FLOAT、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
