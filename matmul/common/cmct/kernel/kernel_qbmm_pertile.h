@@ -93,14 +93,13 @@ public:
         uint8_t nBufferNum;
         uint32_t biasThreeDim;
         int32_t isBias;
-        uint32_t weightMustHitL2TilingFlag{1U};
 
         __aicore__ QBMMTiling() {}
         __aicore__ QBMMTiling(uint32_t batchA1_, uint32_t batchA2_, uint32_t batchA3_, uint32_t batchA4_,
                               uint32_t batchB1_, uint32_t batchB2_, uint32_t batchB3_, uint32_t batchB4_,
                               uint32_t batchC1_, uint32_t batchC2_, uint32_t batchC3_, uint32_t batchC4_,
                               uint32_t kaL1_, uint32_t kbL1_, uint8_t nBufferNum_, uint32_t biasThreeDim_,
-                              int32_t isBias_, uint32_t weightMustHitL2TilingFlag_ = 1U)
+                              int32_t isBias_)
             : batchA1(batchA1_),
               batchA2(batchA2_),
               batchA3(batchA3_),
@@ -117,8 +116,7 @@ public:
               kbL1(kbL1_),
               nBufferNum(nBufferNum_),
               biasThreeDim(biasThreeDim_),
-              isBias(isBias_),
-              weightMustHitL2TilingFlag(weightMustHitL2TilingFlag_)
+              isBias(isBias_)
         {}
     };
 
@@ -128,6 +126,7 @@ public:
         BlockEpilogueParams epilogueParams;
         BlockSchedulerParams schParams;
         QBMMTiling qbmmParams;
+        uint32_t weightMustHitL2TilingFlag{1U};
         Params() = default;
     };
 
@@ -368,7 +367,7 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
         if (Get<MNK_M>(singleShape) <= 0 || Get<MNK_N>(singleShape) <= 0) {
             return;
         }
-        SetWeightL2Cache(Get<MNK_M>(singleShape), params.qbmmParams.weightMustHitL2TilingFlag);
+        SetWeightL2Cache(Get<MNK_M>(singleShape), params.weightMustHitL2TilingFlag);
         if (isPertile_) {
             if constexpr (!transA) {
                 AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> loadBalanceInfo = bs.GetLoadBalanceInfo();

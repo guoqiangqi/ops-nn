@@ -68,15 +68,15 @@ __aicore__ inline void QbmmCubeTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
                           static_cast<uint32_t>(matmulTiling.baseN),
                           static_cast<uint32_t>(matmulTiling.baseK),
                           static_cast<uint32_t>(matmulTiling.isBias),
-                          static_cast<uint32_t>(matmulTiling.dbL0C),
-                          static_cast<uint32_t>(matmulTiling.weightMustHitL2TilingFlag)};
+                          static_cast<uint32_t>(matmulTiling.dbL0C)};
     Params params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
         {aGM, bGM, cGM, bias, perTokenScale, scale},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
          slidingWindowParams.nTailMain},
-        qbmmParams};
+        qbmmParams,
+        static_cast<uint32_t>(matmulTiling.weightMustHitL2TilingFlag)};
     MatmulKernel qbmm;
     qbmm(params);
 }
