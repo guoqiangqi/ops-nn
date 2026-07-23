@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -127,17 +127,14 @@ ge::graphStatus GruGradTiling::GetShapeAttrsInfo()
 
 ge::graphStatus GruGradTiling::DoOpTiling()
 {
-    context_->SetScheduleMode(1); // batch mode: 所有核同时启动
+    context_->SetScheduleMode(1);
 
     int64_t elementsPerPart = 4096;
 
-    // 2) D 对齐: hiddenSize 向上对齐到 8 (32B / 4B = 8 FP32 elements)
     int64_t D_aligned = (params_.hiddenSize + alignedPara_ - 1) / alignedPara_ * alignedPara_;
 
-    // 3) B 轴按核切分: 每核负责 B_per_core 行
     int64_t B_per_core = (params_.batch + params_.sysAivCoreNum - 1) / params_.sysAivCoreNum;
 
-    // 4) 判断 D 是否需要切分, 计算 B_tile
     int64_t B_tile_max = elementsPerPart / D_aligned;
     int64_t B_tile = 0;
     int64_t B_tile_tail = 0;
@@ -148,7 +145,6 @@ ge::graphStatus GruGradTiling::DoOpTiling()
     int64_t needDSplit = 0;
 
     if (B_tile_max >= 1) {
-        // D 不需要切分
         B_tile = B_tile_max < B_per_core ? B_tile_max : B_per_core;
         B_tile_cnt = (B_per_core + B_tile - 1) / B_tile;
         B_tile_tail = B_per_core - (B_tile_cnt - 1) * B_tile;
@@ -157,9 +153,8 @@ ge::graphStatus GruGradTiling::DoOpTiling()
         D_tile_tail = D_aligned;
         needDSplit = 0;
     } else {
-        // D 需要切分: B_tile=1, D_tile 尽量大
         B_tile = 1;
-        B_tile_cnt = B_per_core; // 每核循环 B_per_core 次, 每次 1 行
+        B_tile_cnt = B_per_core;
         B_tile_tail = 1;
         D_tile = (elementsPerPart / alignedPara_) * alignedPara_;
         D_tile_cnt = (D_aligned + D_tile - 1) / D_tile;
@@ -176,18 +171,15 @@ ge::graphStatus GruGradTiling::DoOpTiling()
     params_.mCnt = B_tile_cnt;
     params_.nCnt = D_tile_cnt;
 
-    // ===================== 后续 matmul / reduce / split =====================
     GetMatmulTiling();
     ReduceBlockCalculate();
     SplitDxhBlockCalculate();
     ConcatXhBlockCalculate();
 
-    // ===================== 对齐参数 =====================
     params_.inputSizeAligned = (params_.inputSize + alignedPara_ - 1) / alignedPara_ * alignedPara_;
     params_.hiddenSizeAligned = D_aligned;
     params_.oneLineAligned = params_.inputSizeAligned + params_.hiddenSizeAligned;
 
-    // ===================== 设置 blockDim / tilingKey =====================
     SetTilingData();
     context_->SetBlockDim(params_.sysAicCoreNum);
     int64_t gF = params_.hiddenSize * GATES_NUM > GM2L1_CHECK ? MM_GATE_KEY_FACTOR : 0;
@@ -203,18 +195,14 @@ ge::graphStatus GruGradTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus GruGradTiling::GetWorkspaceSize()
 {
-    // workspace 布局(FP32, 与 kernel InitGlobalBuffers 一一对应):
-    //   R1 dGiAll [T*B, 3H]    : dwIhMM B + dxMM A
-    //   R2 dghAll [TB, 3H]      : dgateMM A + dwHhMM B + db_hh src
-    //   R3 dhp    [B, H]        : dgateMM C
     int64_t TB = params_.timeStep * params_.batch;
     int64_t H = params_.hiddenSize;
     int64_t I = params_.inputSize;
-    int64_t r1 = TB * GATES_NUM * H;     // dGiAll
-    int64_t r2 = TB * GATES_NUM * H;     // dghAll (all time steps)
-    int64_t r3 = TB * H;                 // hPrevAll (all time steps)
-    int64_t r4 = TB * params_.inputSize; // xRevAll (all time steps)
-    int64_t r5 = params_.batch * H;      // dhpStep (dhPrevWs)
+    int64_t r1 = TB * GATES_NUM * H;
+    int64_t r2 = TB * GATES_NUM * H;
+    int64_t r3 = TB * H;
+    int64_t r4 = TB * params_.inputSize;
+    int64_t r5 = params_.batch * H;
     int64_t r6 = params_.batch * H;
     int64_t ws1 = (r1 + r2 + r3 + r4 + r5 + r6) * inputDSize_;
 
@@ -251,21 +239,18 @@ bool GruGradTiling::ValidateOutputShape(int idx, const std::vector<int64_t>& e)
     return true;
 }
 
-
-
 bool GruGradTiling::CheckParamsShape()
 {
     std::vector<int64_t> inD = {params_.timeStep, params_.batch, params_.inputSize};
     std::vector<int64_t> ihD = {1, params_.batch, params_.hiddenSize};
     std::vector<int64_t> hidD = {params_.timeStep, params_.batch, params_.hiddenSize};
-    std::vector<int64_t> wiD = {GATES_NUM * params_.hiddenSize, params_.inputSize};     // [3H,I]
-    std::vector<int64_t> whD = {GATES_NUM * params_.hiddenSize, params_.hiddenSize};     // [3H,H]
+    std::vector<int64_t> wiD = {GATES_NUM * params_.hiddenSize, params_.inputSize};
+    std::vector<int64_t> whD = {GATES_NUM * params_.hiddenSize, params_.hiddenSize};
     std::vector<int64_t> biD = {GATES_NUM * params_.hiddenSize};
     std::vector<int64_t> bhD = {GATES_NUM * params_.hiddenSize};
 
-
-    OP_LOGI(nodeName_, "CheckParamsShape: T=%ld B=%ld I=%ld H=%ld",
-            params_.timeStep, params_.batch, params_.inputSize, params_.hiddenSize);
+    OP_LOGI(nodeName_, "CheckParamsShape: T=%ld B=%ld I=%ld H=%ld", params_.timeStep, params_.batch, params_.inputSize,
+            params_.hiddenSize);
 
     bool ret = true;
     auto ci = [&](int i, auto& e, const char* n) {
@@ -279,8 +264,8 @@ bool GruGradTiling::CheckParamsShape()
             std::string exp;
             for (size_t d = 0; d < e.size(); d++)
                 exp += std::to_string(e[d]) + (d + 1 < e.size() ? "," : "");
-            OP_LOGI(nodeName_, "CheckInput[%d] %s expected=[%s] actual=[%s] %s",
-                    i, n, exp.c_str(), actual.c_str(), ok ? "PASS" : "FAIL");
+            OP_LOGI(nodeName_, "CheckInput[%d] %s expected=[%s] actual=[%s] %s", i, n, exp.c_str(), actual.c_str(),
+                    ok ? "PASS" : "FAIL");
         } else {
             OP_LOGI(nodeName_, "CheckInput[%d] %s shape is nullptr, FAIL", i, n);
         }
@@ -297,8 +282,8 @@ bool GruGradTiling::CheckParamsShape()
             std::string exp;
             for (size_t d = 0; d < e.size(); d++)
                 exp += std::to_string(e[d]) + (d + 1 < e.size() ? "," : "");
-            OP_LOGI(nodeName_, "CheckOutput[%d] %s expected=[%s] actual=[%s] %s",
-                    i, n, exp.c_str(), actual.c_str(), ok ? "PASS" : "FAIL");
+            OP_LOGI(nodeName_, "CheckOutput[%d] %s expected=[%s] actual=[%s] %s", i, n, exp.c_str(), actual.c_str(),
+                    ok ? "PASS" : "FAIL");
         } else {
             OP_LOGI(nodeName_, "CheckOutput[%d] %s shape is nullptr, FAIL", i, n);
         }
@@ -317,10 +302,10 @@ bool GruGradTiling::CheckParamsShape()
     ret = ci(INPUT_DH, ihD, "dh") && ret;
     ret = co(OUT_DX, inD, "dx") && ret;
     ret = co(OUT_DHP, ihD, "dh_prev") && ret;
-    ret = co(OUT_DWI, wiD, "dw_input") && ret;     // [3H,I]
-    ret = co(OUT_DWH, whD, "dw_hidden") && ret;     // [3H,H]
-    ret = co(OUT_DBI, biD, "db_input") && ret;      // [3H,I]
-    ret = co(OUT_DBH, bhD, "db_hidden") && ret;      // [3H,H]
+    ret = co(OUT_DWI, wiD, "dw_input") && ret;  // [3H,I]
+    ret = co(OUT_DWH, whD, "dw_hidden") && ret; // [3H,H]
+    ret = co(OUT_DBI, biD, "db_input") && ret;  // [3H,I]
+    ret = co(OUT_DBH, bhD, "db_hidden") && ret; // [3H,H]
     if (params_.isSeqLength) {
         std::vector<int64_t> bsD = {params_.timeStep};
         ret = ci(INPUT_BS, bsD, "batch_sz") && ret;
@@ -345,15 +330,9 @@ void GruGradTiling::GetMatmulTiling()
 {
     params_.usedCoreNum = context_->GetPlatformInfo()->GetCoreNum() * AIV_DOUBLE;
 
-    // 从输入推导 matmul 数据类型，与 gru 前向一致
     auto geDataType = context_->GetInputDesc(INPUT_X)->GetDataType();
     auto mmDataType = static_cast<matmul_tiling::DataType>(geDataType);
 
-    // ========== MM1: dgateMM — 计算 grad_h_prev = d_gh × w_hh ==========
-    // 对应 gru.py:41  torch.matmul(d_gh, w_hh)
-    // A: d_gh      [B, 3H]
-    // B: w_hh      [3H, H]
-    // C: grad_h_prev [B, H]
     {
         matmul_tiling::MultiCoreMatmulTiling dgateMM;
         auto ret = dgateMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
@@ -362,8 +341,6 @@ void GruGradTiling::GetMatmulTiling()
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetBType fail."), return);
         ret = dgateMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetCType fail."), return);
-
-        // bias 梯度通过 reduce 计算，matmul 不带 bias
 
         ret = dgateMM.SetDim(params_.sysAicCoreNum);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetDim fail."), return);
@@ -379,7 +356,6 @@ void GruGradTiling::GetMatmulTiling()
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM GetTiling fail."), return);
     }
 
-    // ========== MM2a: dwIhMM — dw_ih = d_gi^T × x  [3H,T*B]×[T*B, I]=[3H,I] ==========
     {
         matmul_tiling::MultiCoreMatmulTiling dwIhMM;
         auto ret = dwIhMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
@@ -401,7 +377,6 @@ void GruGradTiling::GetMatmulTiling()
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM GetTiling fail."), return);
     }
 
-    // ========== MM2b: dwHhMM — dw_hh = h^T × d_gh  [H,T*B]×[T*B,3H]=[H,3H] ==========
     {
         matmul_tiling::MultiCoreMatmulTiling dwHhMM;
         auto ret = dwHhMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
@@ -422,10 +397,6 @@ void GruGradTiling::GetMatmulTiling()
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM GetTiling fail."), return);
     }
 
-    // ========== MM3: dxMM — dx = d_gi × w_input (gru.py:89) ==========
-    // A: d_gi_all [T*B, 3H]   
-    // B: w_input  [3H, I]    
-    // C: dx       [T*B, I]    
     {
         matmul_tiling::MultiCoreMatmulTiling dxMM;
         auto ret = dxMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
@@ -448,11 +419,6 @@ void GruGradTiling::GetMatmulTiling()
         ret = dxMM.GetTiling(tilingData_.dxMMParam);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM GetTiling fail."), return);
     }
-}
-
-void GruGradTiling::VectorBlockCalculate()
-{
-    // 已在 DoOpTiling 中完成 vector tiling 计算, 此处为空
 }
 
 void GruGradTiling::ReduceBlockCalculate()
@@ -576,8 +542,6 @@ void GruGradTiling::SetTilingData()
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
 }
-
-// ==================== 注册 ====================
 
 static ge::graphStatus TilingFunc4GruGrad(gert::TilingContext* ctx)
 {

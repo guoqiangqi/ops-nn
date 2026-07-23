@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -10,7 +10,7 @@
 
 /*!
  * \file gru_grad_tiling.h
- * \brief GRU反向算子Tiling数据结构定义
+ * \brief 
  */
 #ifndef _GRU_GRAD_TILING_H_
 #define _GRU_GRAD_TILING_H_
@@ -22,9 +22,9 @@
 namespace optiling {
 
 enum class GruGate {
-    RESET = 0,   // r
-    UPDATE = 1,  // z
-    NEW = 2      // n
+    RESET = 0,  // r
+    UPDATE = 1, // z
+    NEW = 2     // n
 };
 
 // ==== Tiling数据结构定义 ====
@@ -42,67 +42,59 @@ struct CutBatchTilingParam {
 };
 
 BEGIN_TILING_DATA_DEF(CutBatchTiling)
-    TILING_DATA_FIELD_DEF(int64_t, taskNum);
-    TILING_DATA_FIELD_DEF(int64_t, copyMLines);
-    TILING_DATA_FIELD_DEF(int64_t, copyMLinesTail);
-    TILING_DATA_FIELD_DEF(int64_t, nLoop);
-    TILING_DATA_FIELD_DEF(int64_t, copyNLength);
-    TILING_DATA_FIELD_DEF(int64_t, copyNLengthTail);
-    TILING_DATA_FIELD_DEF(int64_t, splitTaskPerCore);
-    TILING_DATA_FIELD_DEF(int64_t, splitPreCore);
+TILING_DATA_FIELD_DEF(int64_t, taskNum);
+TILING_DATA_FIELD_DEF(int64_t, copyMLines);
+TILING_DATA_FIELD_DEF(int64_t, copyMLinesTail);
+TILING_DATA_FIELD_DEF(int64_t, nLoop);
+TILING_DATA_FIELD_DEF(int64_t, copyNLength);
+TILING_DATA_FIELD_DEF(int64_t, copyNLengthTail);
+TILING_DATA_FIELD_DEF(int64_t, splitTaskPerCore);
+TILING_DATA_FIELD_DEF(int64_t, splitPreCore);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(CutBatchTilingOp, CutBatchTiling)
 
-// GRU Grad 主Tiling数据
 BEGIN_TILING_DATA_DEF(GruGradTilingData)
-    TILING_DATA_FIELD_DEF(int64_t, ubSize);
-    // RNN 输入维度
-    TILING_DATA_FIELD_DEF(int64_t, timeStep);
-    TILING_DATA_FIELD_DEF(int64_t, batch);
-    TILING_DATA_FIELD_DEF(int64_t, inputSize);
-    TILING_DATA_FIELD_DEF(int64_t, hiddenSize);
-    TILING_DATA_FIELD_DEF(int64_t, isBias);
-    TILING_DATA_FIELD_DEF(int64_t, isSeqLength);
+TILING_DATA_FIELD_DEF(int64_t, ubSize);
+TILING_DATA_FIELD_DEF(int64_t, timeStep);
+TILING_DATA_FIELD_DEF(int64_t, batch);
+TILING_DATA_FIELD_DEF(int64_t, inputSize);
+TILING_DATA_FIELD_DEF(int64_t, hiddenSize);
+TILING_DATA_FIELD_DEF(int64_t, isBias);
+TILING_DATA_FIELD_DEF(int64_t, isSeqLength);
 
-    // vector 分块参数
-    TILING_DATA_FIELD_DEF(int64_t, singleCoreM);
-    TILING_DATA_FIELD_DEF(int64_t, singleCoreMTail);
-    TILING_DATA_FIELD_DEF(int64_t, singleCoreN);
-    TILING_DATA_FIELD_DEF(int64_t, singleCoreNTail);
-    TILING_DATA_FIELD_DEF(int64_t, baseN);
-    TILING_DATA_FIELD_DEF(int64_t, baseM);
-    TILING_DATA_FIELD_DEF(int64_t, mCnt);
-    TILING_DATA_FIELD_DEF(int64_t, nCnt);
+TILING_DATA_FIELD_DEF(int64_t, singleCoreM);
+TILING_DATA_FIELD_DEF(int64_t, singleCoreMTail);
+TILING_DATA_FIELD_DEF(int64_t, singleCoreN);
+TILING_DATA_FIELD_DEF(int64_t, singleCoreNTail);
+TILING_DATA_FIELD_DEF(int64_t, baseN);
+TILING_DATA_FIELD_DEF(int64_t, baseM);
+TILING_DATA_FIELD_DEF(int64_t, mCnt);
+TILING_DATA_FIELD_DEF(int64_t, nCnt);
 
-    // reduce 分块参数
-    TILING_DATA_FIELD_DEF(int64_t, singleCoreReduceN);
-    TILING_DATA_FIELD_DEF(int64_t, singleCoreReduceNTail);
-    TILING_DATA_FIELD_DEF(int64_t, baseReduceN);
-    TILING_DATA_FIELD_DEF(int64_t, nReduceCnt);
-    TILING_DATA_FIELD_DEF(int64_t, maxReduceNumOnce);
-    TILING_DATA_FIELD_DEF(int64_t, reduceBlockSize);
+TILING_DATA_FIELD_DEF(int64_t, singleCoreReduceN);
+TILING_DATA_FIELD_DEF(int64_t, singleCoreReduceNTail);
+TILING_DATA_FIELD_DEF(int64_t, baseReduceN);
+TILING_DATA_FIELD_DEF(int64_t, nReduceCnt);
+TILING_DATA_FIELD_DEF(int64_t, maxReduceNumOnce);
+TILING_DATA_FIELD_DEF(int64_t, reduceBlockSize);
 
-    // RNN 属性
-    TILING_DATA_FIELD_DEF(int64_t, direction);
+TILING_DATA_FIELD_DEF(int64_t, direction);
 
-    // split/concat 参数
-    TILING_DATA_FIELD_DEF(int64_t, inputSizeAligned);
-    TILING_DATA_FIELD_DEF(int64_t, hiddenSizeAligned);
-    TILING_DATA_FIELD_DEF(int64_t, oneLineAligned);
-    TILING_DATA_FIELD_DEF_STRUCT(CutBatchTiling, dxhInputTiling);
-    TILING_DATA_FIELD_DEF_STRUCT(CutBatchTiling, dxhHiddenTiling);
-    TILING_DATA_FIELD_DEF_STRUCT(CutBatchTiling, xhInputTiling);
-    TILING_DATA_FIELD_DEF_STRUCT(CutBatchTiling, xhHiddenTiling);
+TILING_DATA_FIELD_DEF(int64_t, inputSizeAligned);
+TILING_DATA_FIELD_DEF(int64_t, hiddenSizeAligned);
+TILING_DATA_FIELD_DEF(int64_t, oneLineAligned);
+TILING_DATA_FIELD_DEF_STRUCT(CutBatchTiling, dxhInputTiling);
+TILING_DATA_FIELD_DEF_STRUCT(CutBatchTiling, dxhHiddenTiling);
+TILING_DATA_FIELD_DEF_STRUCT(CutBatchTiling, xhInputTiling);
+TILING_DATA_FIELD_DEF_STRUCT(CutBatchTiling, xhHiddenTiling);
 
-    // matmul 参数
-    TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, dwIhMMParam);
-    TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, dwHhMMParam);
-    TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, dgateMMParam);
-    TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, dxMMParam);
+TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, dwIhMMParam);
+TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, dwHhMMParam);
+TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, dgateMMParam);
+TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, dxMMParam);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(GruGrad, GruGradTilingData)
 
-// ==== Tiling中间参数结构 ====
 struct GruGradTilingParams {
     int64_t tilingKey{0};
     int64_t usedCoreNum{0};
@@ -111,10 +103,10 @@ struct GruGradTilingParams {
     int64_t batch{0};
     int64_t inputSize{0};
     int64_t hiddenSize{0};
-    int64_t isBias{1};  // GRU grad 默认有bias
+    int64_t isBias{1};
     int64_t isSeqLength{0};
 
-    int64_t direction{0};  // 0: UNIDIRECTIONAL
+    int64_t direction{0};
 
     int64_t ubSize{0};
     int64_t sysAicCoreNum{0};
@@ -152,8 +144,7 @@ struct GruGradCompileInfo {
 // ==== Tiling类 (继承自 TilingBaseClass) ====
 class GruGradTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit GruGradTiling(gert::TilingContext* context)
-        : TilingBaseClass(context), context_(context) {}
+    explicit GruGradTiling(gert::TilingContext* context) : TilingBaseClass(context), context_(context) {}
     ~GruGradTiling() override = default;
 
     ge::graphStatus DoOpTiling() override;
@@ -173,15 +164,14 @@ private:
     bool CheckAttr();
 
     void GetMatmulTiling();
-    void VectorBlockCalculate();
     void ReduceBlockCalculate();
     void SplitDxhBlockCalculate();
     void ConcatXhBlockCalculate();
     void SetTilingData();
 
     void LogCutBatchTilingParam(const std::string& paramName, const CutBatchTilingParam& param);
-    CutBatchTilingParam CalculateCutBatchTilingParam(int64_t ubParaNum, int64_t alignedSize,
-        int64_t actualSize, int64_t copyMLinesMax, int64_t batch);
+    CutBatchTilingParam CalculateCutBatchTilingParam(int64_t ubParaNum, int64_t alignedSize, int64_t actualSize,
+                                                     int64_t copyMLinesMax, int64_t batch);
 
     bool ValidateInputShape(int index, const std::vector<int64_t>& expected_dims);
     bool ValidateOutputShape(int index, const std::vector<int64_t>& expected_dims);
@@ -202,6 +192,6 @@ private:
     CutBatchTilingParam xhHiddenParam_;
 };
 
-}  // namespace optiling
+} // namespace optiling
 
-#endif  // _GRU_GRAD_TILING_H_
+#endif // _GRU_GRAD_TILING_H_

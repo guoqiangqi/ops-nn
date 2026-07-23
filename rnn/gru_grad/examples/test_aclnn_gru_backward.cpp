@@ -1,293 +1,432 @@
-/**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
-
-/*!
- * \file test_aclnn_gru_backward.cpp
- * \brief GRU Backward 端到端测试 — 验证 host -> tiling -> kernel 流程打通
- */
-
-#include <iostream>
-#include <fstream>
-#include <vector>
-#include <cstdlib>
-#include <cmath>
-
-#include "acl/acl.h"
-#include "aclnnop/aclnn_gru_backward.h"
-
-#define CHECK_ACL(msg, expr)                                              \
-    do {                                                                   \
-        aclError _ret = (expr);                                            \
-        if (_ret != ACL_SUCCESS) {                                         \
-            std::cerr << "[ERROR] " << msg << " ret=" << _ret              \
-                      << " " << __FILE__ << ":" << __LINE__ << std::endl;  \
-            return -1;                                                     \
-        }                                                                  \
-    } while (0)
-
-#define CHECK_RET(msg, expr)                                              \
-    do {                                                                   \
-        if (!(expr)) {                                                     \
-            std::cerr << "[ERROR] " << msg                                 \
-                      << " " << __FILE__ << ":" << __LINE__ << std::endl;  \
-            return -1;                                                     \
-        }                                                                  \
-    } while (0)
-
-// 维度 (默认与 gru.py: B,T,I,H = 2,3,4,5 对齐; 可由 argv 覆盖以测多组 shape)
-static int64_t T = 3;
-static int64_t B = 2;
-static int64_t I = 4;
-static int64_t H = 5;
-static constexpr int64_t GATES = 3;
-
-static int64_t ShapeSize(const std::vector<int64_t> &s) {
-    int64_t n = 1;
-    for (auto d : s) n *= d;
-    return n;
-}
-
-static int CreateTensor(const std::vector<float> &data,
-                        const std::vector<int64_t> &shape,
-                        aclDataType dtype, void **addr, aclTensor **tensor) {
-    int64_t n = ShapeSize(shape);
-    size_t bytes = static_cast<size_t>(n) * sizeof(float);
-    auto ret = aclrtMalloc(addr, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-    if (ret != ACL_SUCCESS) return -1;
-    ret = aclrtMemcpy(*addr, bytes, data.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-    if (ret != ACL_SUCCESS) { aclrtFree(*addr); return -1; }
-
-    std::vector<int64_t> strides(shape.size());
-    strides[shape.size() - 1] = 1;
-    for (int i = static_cast<int>(shape.size()) - 2; i >= 0; --i)
-        strides[i] = strides[i + 1] * shape[i + 1];
-
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dtype,
-                               strides.data(), 0, ACL_FORMAT_ND,
-                               shape.data(), shape.size(), *addr);
-    return (*tensor != nullptr) ? 0 : -1;
-}
-
-static int CreateZeros(const std::vector<int64_t> &shape,
-                       aclDataType dtype, void **addr, aclTensor **tensor) {
-    return CreateTensor(std::vector<float>(ShapeSize(shape), 0.0f), shape, dtype, addr, tensor);
-}
-
-// Data from PyTorch torch.manual_seed(42), nn.GRU(4,5,1)
-// Weights transposed to kernel layout: w_ih[I,3H], w_hh[H,3H]
-static std::vector<float> ReadBin(const char *path) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) { std::cerr << "Cannot open " << path << std::endl; return {}; }
-    f.seekg(0, std::ios::end);
-    size_t len = f.tellg();
-    f.seekg(0, std::ios::beg);
-    std::vector<float> data(len / sizeof(float));
-    f.read(reinterpret_cast<char*>(data.data()), len);
-    std::cout << "Read " << path << ": " << data.size() << " floats" << std::endl;
-    return data;
-}
-
-static void PrintResult(const char *name, void *addr, const std::vector<int64_t> &shape) {
-    int64_t n = ShapeSize(shape);
-    size_t bytes = static_cast<size_t>(n) * sizeof(float);
-    std::vector<float> host(n);
-    aclrtMemcpy(host.data(), bytes, addr, bytes, ACL_MEMCPY_DEVICE_TO_HOST);
-    std::cout << name << "=[";
-    for (int64_t i = 0; i < std::min(n, (int64_t)8); ++i)
-        std::cout << host[i] << (i + 1 < std::min(n, (int64_t)8) ? "," : "");
-    if (n > 8) std::cout << ",...";
-    std::cout << "](" << n << " elems)" << std::endl;
-}
-
-// 单元素 TensorList
-struct TL { void *addr; aclTensor *t; aclTensorList *l; };
-
-static int MakeTL(const std::vector<float> &data, const std::vector<int64_t> &shape,
-                  aclDataType dtype, TL &out) {
-    if (CreateTensor(data, shape, dtype, &out.addr, &out.t) != 0) return -1;
-    aclTensor *a[] = {out.t};
-    out.l = aclCreateTensorList(a, 1);
-    return (out.l != nullptr) ? 0 : -1;
-}
-
-int main(int argc, char **argv) {
-    std::cout << "===== GRU Backward ACLNN Test =====" << std::endl;
-
-    // 可选: argv 覆盖 T B I H, 便于多组 shape 测试
-    if (argc >= 5) {
-        T = std::atol(argv[1]);
-        B = std::atol(argv[2]);
-        I = std::atol(argv[3]);
-        H = std::atol(argv[4]);
-    }
-    std::cout << "[INFO] shape T=" << T << " B=" << B << " I=" << I << " H=" << H << std::endl;
-
-    auto ret = aclInit(nullptr);
-    if (ret != ACL_SUCCESS && ret != ACL_ERROR_REPEAT_INITIALIZE) {
-        std::cerr << "aclInit failed " << ret << std::endl;
-        return -1;
-    }
-    int32_t dev = 3;
-    CHECK_ACL("aclrtSetDevice", aclrtSetDevice(dev));
-
-    aclrtStream stream = nullptr;
-    CHECK_ACL("aclrtCreateStream", aclrtCreateStream(&stream));
-
-    aclDataType dt = ACL_FLOAT;
-
-    // ===== Read test data from binary files =====
-    auto xData = ReadBin("test_data/x.bin");
-    auto h0Data = ReadBin("test_data/h0.bin");
-    auto wIhData = ReadBin("test_data/w_ih.bin");
-    auto wHhData = ReadBin("test_data/w_hh.bin");
-    auto rData = ReadBin("test_data/r.bin");
-    auto zData = ReadBin("test_data/z.bin");
-    auto nData = ReadBin("test_data/n.bin");
-    auto hnData = ReadBin("test_data/hn.bin");
-    auto hOutData = ReadBin("test_data/h_out.bin");
-    auto dyData = ReadBin("test_data/dy.bin");
-    auto dhData = ReadBin("test_data/dh.bin");
-    std::vector<float> zeroBias(GATES * H, 0.0f);  // bias 现为 [3H]
-
-    // ---- inputs ----
-    void *xAddr; aclTensor *xT;
-    CHECK_RET("create x", CreateTensor(xData, {T,B,I}, dt, &xAddr, &xT) == 0);
-
-    TL hxTL;
-    CHECK_RET("create hx", MakeTL(h0Data, {B,H}, dt, hxTL) == 0);
-
-    void *wIhA, *wHhA, *bIhA, *bHhA;
-    aclTensor *wIhT, *wHhT, *bIhT, *bHhT;
-    CHECK_RET("w_ih", CreateTensor(wIhData, {GATES*H,I}, dt, &wIhA, &wIhT) == 0);   // [3H,I]
-    CHECK_RET("w_hh", CreateTensor(wHhData, {GATES*H,H}, dt, &wHhA, &wHhT) == 0);   // [3H,H]
-    CHECK_RET("b_ih", CreateTensor(zeroBias, {GATES*H}, dt, &bIhA, &bIhT) == 0);    // [3H]
-    CHECK_RET("b_hh", CreateTensor(zeroBias, {GATES*H}, dt, &bHhA, &bHhT) == 0);    // [3H]
-    aclTensor *pArr[] = {wIhT, wHhT, bIhT, bHhT};
-    auto *paramsL = aclCreateTensorList(pArr, 4);
-    CHECK_RET("params list", paramsL != nullptr);
-
-    void *dyA; aclTensor *dyT;
-    CHECK_RET("dy", CreateTensor(dyData, {T,B,H}, dt, &dyA, &dyT) == 0);
-
-    void *dhA; aclTensor *dhT;
-    CHECK_RET("dh", CreateTensor(dhData, {1,B,H}, dt, &dhA, &dhT) == 0);
-
-    // gates from forward pass
-    auto makeGateTL = [&](const std::vector<float> &d) -> TL {
-        TL tl;
-        if (MakeTL(d, {T,B,H}, dt, tl) != 0) { std::cerr << "gateTL failed" << std::endl; }
-        return tl;
-    };
-    TL rTL = makeGateTL(rData), zTL = makeGateTL(zData), nTL = makeGateTL(nData);
-    TL hnTL = makeGateTL(hnData), hTL = makeGateTL(hOutData);
-
-    // ---- outputs ----
-    void *dxOA; aclTensor *dxOT;
-    CHECK_RET("dxOut", CreateZeros({T,B,I}, dt, &dxOA, &dxOT) == 0);
-
-    void *dhPOA; aclTensor *dhPOT;
-    CHECK_RET("dhPrevOut", CreateZeros({1,B,H}, dt, &dhPOA, &dhPOT) == 0);
-
-    void *dwIOA, *dwHOA, *dbIOA, *dbHOA;
-    aclTensor *dwIOT, *dwHOT, *dbIOT, *dbHOT;
-    CHECK_RET("dw_ih_o", CreateZeros({GATES*H,I}, dt, &dwIOA, &dwIOT) == 0);  // [3H,I] = w_ih 形 (grad=param)
-    CHECK_RET("dw_hh_o", CreateZeros({GATES*H,H}, dt, &dwHOA, &dwHOT) == 0);
-    CHECK_RET("db_ih_o", CreateZeros({GATES*H}, dt, &dbIOA, &dbIOT) == 0);   // [3H]
-    CHECK_RET("db_hh_o", CreateZeros({GATES*H}, dt, &dbHOA, &dbHOT) == 0);   // [3H]
-    aclTensor *dpArr[] = {dwIOT, dwHOT, dbIOT, dbHOT};
-    auto *dpL = aclCreateTensorList(dpArr, 4);
-    CHECK_RET("dparamsOut list", dpL != nullptr);
-
-    // ---- call L2 API ----
-    std::cout << "[INFO] aclnnGRUBackwardGetWorkspaceSize..." << std::endl;
-    uint64_t ws = 0;
-    aclOpExecutor *exec = nullptr;
-
-    auto status = aclnnGRUBackwardGetWorkspaceSize(
-        xT, paramsL, hxTL.l, dyT, dhT,
-        rTL.l, zTL.l, nTL.l, hnTL.l, hTL.l,
-        nullptr,  // batchSizes
-        true,     // hasBias
-        1,        // numLayers
-        false,    // bidirectional
-        false,    // batchFirst
-        dxOT, dhPOT, dpL,
-        &ws, &exec);
-
-    if (status != 0) {
-        std::cerr << "[ERROR] GetWorkspaceSize failed, status=" << status << std::endl;
-        return -1;
-    }
-    std::cout << "[INFO] GetWorkspaceSize OK, ws=" << ws << std::endl;
-
-    void *wsAddr = nullptr;
-    if (ws > 0) {
-        CHECK_ACL("aclrtMalloc ws", aclrtMalloc(&wsAddr, ws, ACL_MEM_MALLOC_HUGE_FIRST));
-    }
-
-    std::cout << "[INFO] aclnnGRUBackward..." << std::endl;
-    status = aclnnGRUBackward(wsAddr, ws, exec, stream);
-    if (status != 0) {
-        std::cerr << "[ERROR] aclnnGRUBackward failed, status=" << status << std::endl;
-        return -1;
-    }
-    CHECK_ACL("aclrtSynchronizeStream", aclrtSynchronizeStream(stream));
-    std::cout << "[INFO] aclnnGRUBackward OK!" << std::endl;
-
-    // ---- print results ----
-    std::cout << "\n===== Results =====" << std::endl;
-    PrintResult("dxOut",     dxOA,  {T,B,I});
-    PrintResult("dhPrevOut", dhPOA, {1,B,H});
-    PrintResult("dwIhOut",   dwIOA, {GATES*H,I});
-    PrintResult("dwHhOut",   dwHOA, {GATES*H,H});
-    PrintResult("dbIhOut",   dbIOA, {GATES*H});
-    PrintResult("dbHhOut",   dbHOA, {GATES*H});
-
-    // ---- dump full outputs for off-line (Python) comparison ----
-    auto dumpBin = [](const char *path, void *addr, int64_t n) {
-        std::vector<float> host(static_cast<size_t>(n));
-        aclrtMemcpy(host.data(), static_cast<size_t>(n) * sizeof(float), addr,
-                    static_cast<size_t>(n) * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
-        std::ofstream f(path, std::ios::binary);
-        f.write(reinterpret_cast<char *>(host.data()), static_cast<std::streamsize>(n) * sizeof(float));
-        std::cout << "Dumped " << path << ": " << n << " floats" << std::endl;
-    };
-    dumpBin("out_dx.bin",     dxOA,  T * B * I);
-    dumpBin("out_dhprev.bin", dhPOA, 1 * B * H);
-    dumpBin("out_dbih.bin",   dbIOA, GATES * H);
-
-    // ---- cleanup ----
-    if (wsAddr) aclrtFree(wsAddr);
-    aclDestroyTensorList(dpL);
-    aclrtFree(dxOA); aclDestroyTensor(dxOT);
-    aclrtFree(dhPOA); aclDestroyTensor(dhPOT);
-    aclrtFree(dwIOA); aclDestroyTensor(dwIOT);
-    aclrtFree(dwHOA); aclDestroyTensor(dwHOT);
-    aclrtFree(dbIOA); aclDestroyTensor(dbIOT);
-    aclrtFree(dbHOA); aclDestroyTensor(dbHOT);
-
-    auto freeTL = [](TL &tl){ aclDestroyTensorList(tl.l); aclrtFree(tl.addr); aclDestroyTensor(tl.t); };
-    freeTL(rTL); freeTL(zTL); freeTL(nTL); freeTL(hnTL); freeTL(hTL);
-    aclrtFree(dyA); aclDestroyTensor(dyT);
-    aclrtFree(dhA); aclDestroyTensor(dhT);
-    aclDestroyTensorList(paramsL);
-    aclrtFree(wIhA); aclDestroyTensor(wIhT);
-    aclrtFree(wHhA); aclDestroyTensor(wHhT);
-    aclrtFree(bIhA); aclDestroyTensor(bIhT);
-    aclrtFree(bHhA); aclDestroyTensor(bHhT);
-    freeTL(hxTL);
-    aclrtFree(xAddr); aclDestroyTensor(xT);
-
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(dev);
-    aclFinalize();
-    std::cout << "\n[INFO] TEST PASSED!" << std::endl;
-    return 0;
-}
+ #include <iostream> 
+ #include <cmath> 
+ #include <vector> 
+ #include "acl/acl.h" 
+ #include "aclnnop/aclnn_gru_backward.h" 
+ 
+ 
+ #define CHECK_RET(cond, return_expr) \ 
+   do {                               \ 
+     if (!(cond)) {                   \ 
+       return_expr;                   \ 
+     }                                \ 
+   } while (0) 
+ 
+ 
+ #define LOG_PRINT(message, ...)     \ 
+   do {                              \ 
+     printf(message, ##__VA_ARGS__); \ 
+   } while (0) 
+ 
+ 
+ int64_t GetShapeSize(const std::vector<int64_t>& shape) { 
+   int64_t shapeSize = 1; 
+   for (auto i : shape) { 
+     shapeSize *= i; 
+   } 
+   return shapeSize; 
+ } 
+ 
+ 
+ int Init(int32_t deviceId, aclrtStream* stream) { 
+   // 固定写法，AscendCL初始化 
+   auto ret = aclInit(nullptr); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret); 
+   ret = aclrtSetDevice(deviceId); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret); 
+   ret = aclrtCreateStream(stream); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret); 
+   return 0; 
+ } 
+ 
+ 
+ template <typename T> 
+ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, 
+                     aclDataType dataType, aclTensor** tensor) { 
+   auto size = GetShapeSize(shape) * sizeof(T); 
+   // 调用aclrtMalloc申请device侧内存 
+   auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret); 
+   // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上 
+   ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret); 
+ 
+ 
+   // 计算连续tensor的strides 
+   std::vector<int64_t> strides(shape.size(), 1); 
+   for (int64_t i = shape.size() - 2; i >= 0; i--) { 
+     strides[i] = shape[i + 1] * strides[i + 1]; 
+   } 
+ 
+ 
+   // 调用aclCreateTensor接口创建aclTensor 
+   *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, 
+                             shape.data(), shape.size(), *deviceAddr); 
+   return 0; 
+ } 
+ 
+ 
+ int main() { 
+   // 1. （固定写法）device/stream初始化，参考AscendCL对外接口列表 
+   // 根据自己的实际device填写deviceId 
+   int32_t deviceId = 0; 
+   aclrtStream stream; 
+   auto ret = Init(deviceId, &stream); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret); 
+ 
+ 
+   // 2. 构造输入与输出，需要根据API的接口自定义构造 
+   // 定义变量 
+   int64_t t = 1; 
+   int64_t n = 1; 
+   int64_t inputSize = 8; 
+   int64_t hiddenSize = 8; 
+ 
+ 
+   // 形状定义 
+   std::vector<int64_t> xShape = {t, n, inputSize}; 
+   std::vector<int64_t> wiShape = {hiddenSize * 3, inputSize}; 
+   std::vector<int64_t> whShape = {hiddenSize * 3, hiddenSize}; 
+   std::vector<int64_t> bShape = {hiddenSize * 3}; 
+   std::vector<int64_t> initHShape = {1, n, hiddenSize}; 
+   std::vector<int64_t> hShape = yShape; 
+   std::vector<int64_t> dyShape = yShape; 
+   std::vector<int64_t> dhShape = {1, n, hiddenSize}; 
+   std::vector<int64_t> rShape = hShape; 
+   std::vector<int64_t> zShape = hShape; 
+   std::vector<int64_t> nShape = hShape; 
+   std::vector<int64_t> hnShape = hShape; 
+ 
+ 
+   // 反向传播输出张量形状 
+   std::vector<int64_t> dwiShape = wiShape; // 与wi相同 
+   std::vector<int64_t> dwhShape = wiShape; // 与wh相同 
+   std::vector<int64_t> dbShape = bShape; // 与b相同 
+   std::vector<int64_t> dxShape = xShape; // 与x相同 
+   std::vector<int64_t> dhPrevShape = initHShape; // 与initH相同 
+ 
+ 
+   // 设备地址指针 
+   void* xDeviceAddr = nullptr; 
+   void* wiDeviceAddr = nullptr; 
+   void* whDeviceAddr = nullptr; 
+   void* biDeviceAddr = nullptr; 
+   void* bhDeviceAddr = nullptr; 
+   void* initHDeviceAddr = nullptr; 
+   void* hDeviceAddr = nullptr; 
+   void* dyDeviceAddr = nullptr; 
+   void* dhDeviceAddr = nullptr; 
+   void* rDeviceAddr = nullptr; 
+   void* zDeviceAddr = nullptr; 
+   void* nDeviceAddr = nullptr; 
+   void* hnDeviceAddr = nullptr; 
+ 
+ 
+   // 反向传播输出设备地址指针 
+   void* dwiDeviceAddr = nullptr; 
+   void* dwhDeviceAddr = nullptr; 
+   void* dbiDeviceAddr = nullptr; 
+   void* dbhDeviceAddr = nullptr; 
+   void* dxDeviceAddr = nullptr; 
+   void* dhPrevDeviceAddr = nullptr; 
+ 
+ 
+   // ACL Tensor 指针 
+   aclTensor* x = nullptr; 
+   aclTensor* wi = nullptr; 
+   aclTensor* wh = nullptr; 
+   aclTensor* bi = nullptr; 
+   aclTensor* bh = nullptr; 
+   aclTensor* initH = nullptr; 
+   aclTensor* h = nullptr; 
+   aclTensor* dy = nullptr; 
+   aclTensor* dh = nullptr; 
+   aclTensor* r = nullptr; 
+   aclTensor* z = nullptr; 
+   aclTensor* n = nullptr; 
+   aclTensor* hn = nullptr; 
+ 
+ 
+   // 反向传播输出 ACL Tensor 指针 
+   aclTensor* dwi = nullptr; 
+   aclTensor* dwh = nullptr; 
+   aclTensor* dbi = nullptr; 
+   aclTensor* dbh = nullptr; 
+   aclTensor* dx = nullptr; 
+   aclTensor* dhPrev = nullptr; 
+ 
+ 
+   std::vector<float> xHostData(xShape[0] * xShape[1] * xShape[2], 1.0f); // 1*1*8 = 8个1 
+   std::vector<float> wiHostData(wiShape[0] * wiShape[1], 1.0f); // (8+8)*32 = 16*32 = 512个1 
+   std::vector<float> whHostData(whShape[0] * whShape[1], 1.0f); // (8+8)*32 = 16*32 = 512个1 
+   std::vector<float> biHostData(bShape[0], 1.0f); // 32个1 
+   std::vector<float> bhHostData(bShape[0], 1.0f); // 32个1 
+   std::vector<float> initHHostData(initHShape[0] * initHShape[1] * initHShape[2], 1.0f); // 1*8 = 8个1 
+   std::vector<float> hHostData(hShape[0] * hShape[1] * hShape[2], 1.0f); // 1*1*8 = 8个1 
+   std::vector<float> dyHostData(dyShape[0] * dyShape[1] * dyShape[2], 1.0f); // 1*1*8 = 8个1 
+   std::vector<float> dhHostData(dhShape[0] * dhShape[1] * dhShape[2], 1.0f); // 1*8 = 8个1 
+   std::vector<float> dcHostData(dcShape[0] * dcShape[1] * dcShape[2], 1.0f); // 1*8 = 8个1 
+   std::vector<float> rHostData(rShape[0] * rShape[1] * rShape[2], 1.0f); // 1*1*8 = 8个1 
+   std::vector<float> zHostData(zShape[0] * zShape[1] * zShape[2], 1.0f); // 1*1*8 = 8个1 
+   std::vector<float> nHostData(nShape[0] * nShape[1] * nShape[2], 1.0f); // 1*1*8 = 8个1 
+   std::vector<float> hnHostData(hnShape[0] * hnShape[1] * hnShape[2], 1.0f); // 1*1*8 = 8个1 
+ 
+ 
+   // 反向传播输出主机数据（初始化为0） 
+   std::vector<float> dwiHostData(dwiShape[0] * dwiShape[1], 0.0f); 
+   std::vector<float> dwhHostData(dwhShape[0] * dwhShape[1], 0.0f); 
+   std::vector<float> dbiHostData(dbShape[0], 0.0f); 
+   std::vector<float> dbhHostData(dbShape[0], 0.0f); 
+   std::vector<float> dxHostData(dxShape[0] * dxShape[1] * dxShape[2], 0.0f); 
+   std::vector<float> dhPrevHostData(dhPrevShape[0] * dhPrevShape[1] * dhPrevShape[2], 0.0f); 
+ 
+ 
+   // 创建 x aclTensor 
+   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+ 
+ 
+   // 创建 params aclTensorList 
+   ret = CreateAclTensor(wiHostData, wiShape, &wiDeviceAddr, aclDataType::ACL_FLOAT, &wi); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+   ret = CreateAclTensor(whHostData, whShape, &whDeviceAddr, aclDataType::ACL_FLOAT, &wh); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+   ret = CreateAclTensor(biHostData, bShape, &biDeviceAddr, aclDataType::ACL_FLOAT, &bi); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+   ret = CreateAclTensor(bhHostData, bShape, &bhDeviceAddr, aclDataType::ACL_FLOAT, &bh); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+   aclTensor* paramsArray[] = {wi, wh, bi, bh}; 
+   auto paramsList = aclCreateTensorList(paramsArray, 4); 
+ 
+ 
+   // 创建 initH aclTensor 
+   ret = CreateAclTensor(initHHostData, initHShape, &initHDeviceAddr, aclDataType::ACL_FLOAT, &initH); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+ 
+ 
+   // 创建 h aclTensor 
+   ret = CreateAclTensor(hHostData, hShape, &hDeviceAddr, aclDataType::ACL_FLOAT, &h); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+   aclTensor* hArray[] = {h}; 
+   auto hList = aclCreateTensorList(hArray, 1); 
+ 
+ 
+   // 创建 dy aclTensor 
+   ret = CreateAclTensor(dyHostData, dyShape, &dyDeviceAddr, aclDataType::ACL_FLOAT, &dy); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+ 
+ 
+   // 创建 dh aclTensor 
+   ret = CreateAclTensor(dhHostData, dhShape, &dhDeviceAddr, aclDataType::ACL_FLOAT, &dh); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+ 
+ 
+   // 创建 dc aclTensor 
+   ret = CreateAclTensor(dcHostData, dcShape, &dcDeviceAddr, aclDataType::ACL_FLOAT, &dc); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+ 
+ 
+   // 创建 r aclTensor 
+   ret = CreateAclTensor(rHostData, rShape, &rDeviceAddr, aclDataType::ACL_FLOAT, &r); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+   aclTensor* rArray[] = {r}; 
+   auto rList = aclCreateTensorList(rArray, 1); 
+ 
+ 
+   // 创建 z aclTensor 
+   ret = CreateAclTensor(zHostData, zShape, &zDeviceAddr, aclDataType::ACL_FLOAT, &z); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+   aclTensor* zArray[] = {z}; 
+   auto zList = aclCreateTensorList(zArray, 1); 
+ 
+ 
+   // 创建 n aclTensor 
+   ret = CreateAclTensor(fHostData, fShape, &fDeviceAddr, aclDataType::ACL_FLOAT, &n); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+   aclTensor* nArray[] = {n}; 
+   auto nList = aclCreateTensorList(nArray, 1); 
+ 
+ 
+   // 创建 hn aclTensor 
+   ret = CreateAclTensor(hnHostData, hnShape, &hnDeviceAddr, aclDataType::ACL_FLOAT, &hn); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+   aclTensor* hnArray[] = {hn}; 
+   auto hnList = aclCreateTensorList(hnArray, 1); 
+ 
+ 
+   // 创建反向传播输出张量 
+ 
+ 
+   // 创建 dx aclTensor 
+   ret = CreateAclTensor(dxHostData, dxShape, &dxDeviceAddr, aclDataType::ACL_FLOAT, &dx); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+ 
+ 
+   // 创建 dhPrev aclTensor 
+   ret = CreateAclTensor(dhPrevHostData, dhPrevShape, &dhPrevDeviceAddr, aclDataType::ACL_FLOAT, &dhPrev); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+ 
+ 
+   // 创建 dparams aclTensorList 
+   ret = CreateAclTensor(dwiHostData, dwiShape, &dwiDeviceAddr, aclDataType::ACL_FLOAT, &dwi); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+   ret = CreateAclTensor(dwhHostData, dwhShape, &dwhDeviceAddr, aclDataType::ACL_FLOAT, &dwh); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+   ret = CreateAclTensor(dbiHostData, bShape, &dbiDeviceAddr, aclDataType::ACL_FLOAT, &dbi); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+   ret = CreateAclTensor(dbhHostData, bShape, &dbhDeviceAddr, aclDataType::ACL_FLOAT, &dbh); 
+   CHECK_RET(ret == ACL_SUCCESS, return ret); 
+   aclTensor* dparamsArray[] = {dwi, dwh, dbi, dbh}; 
+   auto dparamsList = aclCreateTensorList(dparamsArray, 4); 
+ 
+ 
+   // 3. 调用CANN算子库API，需要修改为具体的Api名称 
+   uint64_t workspaceSize = 0; 
+   aclOpExecutor* executor; 
+   // 调用aclnnGRUBackward第一段接口 
+   ret = aclnnGRUBackwardGetWorkspaceSize(x, paramsList, initHcList, dy, dh, rList, zList, nList, 
+     hnList, hList, nullptr, 1, 1, false, false, dx, dhPrev, dparamsList, &workspaceSize, &executor); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGRUBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret); 
+   // 根据第一段接口计算出的workspaceSize申请device内存 
+   void* workspaceAddr = nullptr; 
+   if (workspaceSize > 0) { 
+     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST); 
+     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret); 
+   } 
+   // 调用aclnnGRUBackward第二段接口 
+   ret = aclnnGRUBackward(workspaceAddr, workspaceSize, executor, stream); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGRUBackward failed. ERROR: %d\n", ret); return ret); 
+ 
+ 
+   // 4. （固定写法）同步等待任务执行结束 
+   ret = aclrtSynchronizeStream(stream); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret); 
+ 
+ 
+   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改 
+   // 打印 dparams 结果 
+   auto dwiSize = GetShapeSize(dwiShape); 
+   std::vector<float> resultDwiData(dwiSize, 0); 
+   ret = aclrtMemcpy(resultDwiData.data(), resultDwiData.size() * sizeof(resultDwiData[0]), dwiDeviceAddr, 
+                     dwiSize * sizeof(resultDwiData[0]), ACL_MEMCPY_DEVICE_TO_HOST); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy dwi result from device to host failed. ERROR: %d\n", ret); return ret); 
+   for (int64_t i = 0; i < dwiSize; i++) { 
+     LOG_PRINT("result dwi[%ld] is: %f\n", i, resultDwiData[i]); 
+   } 
+ 
+ 
+   auto dwhSize = GetShapeSize(dwhShape); 
+   std::vector<float> resultDwhData(dwhSize, 0); 
+   ret = aclrtMemcpy(resultDwhData.data(), resultDwhData.size() * sizeof(resultDwhData[0]), dwhDeviceAddr, 
+                     dwhSize * sizeof(resultDwhData[0]), ACL_MEMCPY_DEVICE_TO_HOST); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy dwh result from device to host failed. ERROR: %d\n", ret); return ret); 
+   for (int64_t i = 0; i < dwhSize; i++) { 
+     LOG_PRINT("result dwh[%ld] is: %f\n", i, resultDwhData[i]); 
+   } 
+ 
+ 
+   auto dbiSize = GetShapeSize(bShape); 
+   std::vector<float> resultDbiData(dbiSize, 0); 
+   ret = aclrtMemcpy(resultDbiData.data(), resultDbiData.size() * sizeof(resultDbiData[0]), dbiDeviceAddr, 
+                     dbiSize * sizeof(resultDbiData[0]), ACL_MEMCPY_DEVICE_TO_HOST); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy dbi result from device to host failed. ERROR: %d\n", ret); return ret); 
+   for (int64_t i = 0; i < dbiSize; i++) { 
+     LOG_PRINT("result dbi[%ld] is: %f\n", i, resultDbiData[i]); 
+   } 
+ 
+ 
+   auto dbhSize = GetShapeSize(bShape); 
+   std::vector<float> resultDbhData(dbhSize, 0); 
+   ret = aclrtMemcpy(resultDbhData.data(), resultDbhData.size() * sizeof(resultDbhData[0]), dbhDeviceAddr, 
+                     dbhSize * sizeof(resultDbhData[0]), ACL_MEMCPY_DEVICE_TO_HOST); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy dbh result from device to host failed. ERROR: %d\n", ret); return ret); 
+   for (int64_t i = 0; i < dbhSize; i++) { 
+     LOG_PRINT("result dbh[%ld] is: %f\n", i, resultDbhData[i]); 
+   } 
+ 
+ 
+   // 打印 dx 结果 
+   auto dxSize = GetShapeSize(dxShape); 
+   std::vector<float> resultDxData(dxSize, 0); 
+   ret = aclrtMemcpy(resultDxData.data(), resultDxData.size() * sizeof(resultDxData[0]), dxDeviceAddr, 
+                     dxSize * sizeof(resultDxData[0]), ACL_MEMCPY_DEVICE_TO_HOST); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy dx result from device to host failed. ERROR: %d\n", ret); return ret); 
+   for (int64_t i = 0; i < dxSize; i++) { 
+     LOG_PRINT("result dx[%ld] is: %f\n", i, resultDxData[i]); 
+   } 
+ 
+ 
+   // 打印 dh_prev 结果 
+   auto dhPrevSize = GetShapeSize(dhPrevShape); 
+   std::vector<float> resultDhPrevData(dhPrevSize, 0); 
+   ret = aclrtMemcpy(resultDhPrevData.data(), resultDhPrevData.size() * sizeof(resultDhPrevData[0]), dhPrevDeviceAddr, 
+                     dhPrevSize * sizeof(resultDhPrevData[0]), ACL_MEMCPY_DEVICE_TO_HOST); 
+   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy dh_prev result from device to host failed. ERROR: %d\n", ret); return ret); 
+   for (int64_t i = 0; i < dhPrevSize; i++) { 
+     LOG_PRINT("result dh_prev[%ld] is: %f\n", i, resultDhPrevData[i]); 
+   } 
+ 
+ 
+   // 释放 aclTensor 
+   aclDestroyTensor(x); 
+   aclDestroyTensor(wi); 
+   aclDestroyTensor(wh); 
+   aclDestroyTensor(bi); 
+   aclDestroyTensor(bh); 
+   aclDestroyTensor(initH); 
+   aclDestroyTensor(h); 
+   aclDestroyTensor(dy); 
+   aclDestroyTensor(dh); 
+   aclDestroyTensor(r); 
+   aclDestroyTensor(z); 
+   aclDestroyTensor(n); 
+   aclDestroyTensor(hn); 
+   aclDestroyTensor(dwi); 
+   aclDestroyTensor(dwh); 
+   aclDestroyTensor(dbi); 
+   aclDestroyTensor(dbh); 
+   aclDestroyTensor(dx); 
+   aclDestroyTensor(dhPrev); 
+ 
+ 
+   // 释放tensorList 
+   aclDestroyTensorList(paramsList); 
+   aclDestroyTensorList(initHcList); 
+   aclDestroyTensorList(hList); 
+   aclDestroyTensorList(rList); 
+   aclDestroyTensorList(zList); 
+   aclDestroyTensorList(nList); 
+   aclDestroyTensorList(hnList); 
+   aclDestroyTensorList(dparamsList); 
+ 
+ 
+   // 释放 Device 资源 
+   aclrtFree(xDeviceAddr); 
+   aclrtFree(wiDeviceAddr); 
+   aclrtFree(whDeviceAddr); 
+   aclrtFree(biDeviceAddr); 
+   aclrtFree(bhDeviceAddr); 
+   aclrtFree(initHDeviceAddr); 
+   aclrtFree(hDeviceAddr); 
+   aclrtFree(dyDeviceAddr); 
+   aclrtFree(dhDeviceAddr); 
+   aclrtFree(rDeviceAddr); 
+   aclrtFree(zDeviceAddr); 
+   aclrtFree(nDeviceAddr); 
+   aclrtFree(hnDeviceAddr); 
+   aclrtFree(dwiDeviceAddr); 
+   aclrtFree(dwhDeviceAddr); 
+   aclrtFree(dbiDeviceAddr); 
+   aclrtFree(dbhDeviceAddr); 
+   aclrtFree(dxDeviceAddr); 
+   aclrtFree(dhPrevDeviceAddr); 
+   if (workspaceSize > 0) { 
+     aclrtFree(workspaceAddr); 
+   } 
+   aclrtDestroyStream(stream); 
+   aclrtResetDevice(deviceId); 
+   aclFinalize(); 
+ 
+ 
+   return 0; 
+ }
