@@ -41,7 +41,7 @@ __global__ __aicore__ void swiglu_group_grad(GM_ADDR grad_y, GM_ADDR x, GM_ADDR 
         op.Process();
     } else
 #endif
-    if constexpr (SCHMODE == TPL_REGBASE_KERNEL) {
+        if constexpr (SCHMODE == TPL_REGBASE_KERNEL) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupGradTilingData, tilingData, tiling);
         SwigluGroupGradBase<DTYPE_GRAD_Y, HAS_CLAMP, IS_WEIGHT, IS_Y_ORIGIN, IS_GROUP_INDEX> op;
         op.Init(grad_y, x, weight, y_origin, group_index, grad_x, grad_weight, workspace, &tilingData);

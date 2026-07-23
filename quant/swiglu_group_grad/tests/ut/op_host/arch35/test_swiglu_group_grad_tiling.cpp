@@ -111,9 +111,9 @@ void ExecuteTilingCase(const TilingCase& testCase)
 
     std::vector<uint32_t> inputInstanceNum = {1, 1, 1, 1, 1};
     std::vector<void*> inputShapes = {&gradYStorageShape, &xStorageShape,
-        testCase.hasWeight ? &weightStorageShape : nullptr,
-        testCase.hasYOrigin ? &yOriginStorageShape : nullptr,
-        testCase.hasGroupIndex ? &groupIndexStorageShape : nullptr};
+                                      testCase.hasWeight ? &weightStorageShape : nullptr,
+                                      testCase.hasYOrigin ? &yOriginStorageShape : nullptr,
+                                      testCase.hasGroupIndex ? &groupIndexStorageShape : nullptr};
 
     gert::TilingContextFaker contextFaker;
     contextFaker.SetOpType(kOpType)

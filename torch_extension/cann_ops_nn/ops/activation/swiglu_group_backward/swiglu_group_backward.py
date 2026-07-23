@@ -87,7 +87,13 @@ class SwigluGroupBackwardOpBuilder(OpBuilder):
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
         def swiglu_group_backward_meta(
-            grad_output, x, *, weight=None, y_origin=None, group_index=None, clamp_limit=0.0
+            grad_output,
+            x,
+            *,
+            weight=None,
+            y_origin=None,
+            group_index=None,
+            clamp_limit=0.0,
         ):
             _check_swiglu_group_backward_inputs(
                 grad_output, x, weight, y_origin, group_index, clamp_limit
