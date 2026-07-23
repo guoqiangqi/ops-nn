@@ -9,21 +9,20 @@
  */
 
 /*!
- * \file fused_adamw.h
+ * \file fused_sgd.h
  * \brief
  */
-#ifndef OP_API_INC_LEVEL0_OP_FUSED_ADAMW_H_
-#define OP_API_INC_LEVEL0_OP_FUSED_ADAMW_H_
+#ifndef OP_API_INC_LEVEL0_OP_FUSED_SGD_H_
+#define OP_API_INC_LEVEL0_OP_FUSED_SGD_H_
 
 #include "opdev/op_executor.h"
 
 namespace l0op {
-std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*, const aclTensorList*>
-FusedAdamW(const aclTensorList* paramsRef, const aclTensorList* gradsRef, const aclTensorList* expAvgsRef,
-           const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsOptionalRef,
-           const aclTensorList* stateStepsOptionalRef, const aclTensor* gradScaleOptional,
-           const aclTensor* foundInfOptional, float lr, float beta1,
-           float beta2, float weightDecay, float eps, bool amsgrad, bool maximize, aclOpExecutor* executor);
+std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*, const aclTensorList*> FusedAdamw(
+    const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
+    const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsRef, const aclTensorList* stateSteps,
+    const aclTensor* gradScaleOptional, const aclTensor* foundInfOptional, float lr, float beta1, float beta2,
+    float weightDecay, float eps, bool amsgrad, bool maximize, aclOpExecutor* executor);
 }
 
 #endif
