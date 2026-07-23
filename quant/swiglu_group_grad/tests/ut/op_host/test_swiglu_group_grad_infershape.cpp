@@ -62,13 +62,14 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
     std::vector<uint32_t> inputInstanceNum = {
         1, 1, testCase.hasWeight ? 1U : 0U, testCase.hasYOrigin ? 1U : 0U, testCase.hasGroupIndex ? 1U : 0U,
     };
+    std::vector<uint32_t> outputInstanceNum = {1, 1};
     std::vector<void*> inputShapes = {&gradYShape, &xShape, testCase.hasWeight ? &weightShape : nullptr,
                                       testCase.hasYOrigin ? &yOriginShape : nullptr,
                                       testCase.hasGroupIndex ? &groupIndexShape : nullptr};
 
     gert::InferShapeContextFaker contextFaker;
     contextFaker.NodeIoNum(inputShapes.size(), 2)
-        .IrInstanceNum(inputInstanceNum)
+        .IrInstanceNum(inputInstanceNum, outputInstanceNum)
         .InputShapes(inputShapes)
         .OutputShapes({&gradXShape, &gradWeightShape})
         .NodeInputTd(0, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
