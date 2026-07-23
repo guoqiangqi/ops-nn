@@ -355,7 +355,12 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransOut(int
         // bf16/fp16: cast fp32->T before transpose, then use B16 transpose so the
         // low-bitwidth data is moved. Numerically bit-equivalent to casting after
         // TransposeB32 (same per-element rounding, relocated ahead of transpose).
-        LocalTensor<T> castLocal = this->resQue2_.template AllocTensor<T>();
+        // W↓ aliases the cast buffer onto inputQue (resQue2Size==0 flags the alias): by
+        // now the whole hiBatch loop has finished and inputQue is freed, so it can be
+        // borrowed, saving UB. Other paths (W↑) keep their own resQue2.
+        bool reuseInputQue = (this->tilingData_->resQue2Size == 0);
+        LocalTensor<T> castLocal = reuseInputQue ? this->inputQue_.template AllocTensor<T>() :
+                                                   this->resQue2_.template AllocTensor<T>();
         if constexpr (IsSameType<T, half>::value) {
             Cast(castLocal, srcLocal, RoundMode::CAST_NONE, rowNumAlign * this->vlNum_);
         } else {
@@ -364,7 +369,11 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::TransOut(int
         LocalTensor<T> resLocal = this->resQue1_.template AllocTensor<T>();
         this->TransposeB16(resLocal, castLocal, rowNumAlign, this->vlNum_);
         this->resQue1_.EnQue(resLocal);
-        this->resQue2_.FreeTensor(castLocal);
+        if (reuseInputQue) {
+            this->inputQue_.FreeTensor(castLocal);
+        } else {
+            this->resQue2_.FreeTensor(castLocal);
+        }
     }
 }
 
