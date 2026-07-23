@@ -28,6 +28,7 @@ namespace optiling {
 struct DynamicQuantUpdateScatterCompileInfo {
     int64_t coreNum;
     int64_t ubSize;
+    bool isRegbase{false};
 };
 } // namespace optiling
 
