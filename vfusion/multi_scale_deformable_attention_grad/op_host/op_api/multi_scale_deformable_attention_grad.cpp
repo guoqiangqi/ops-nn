@@ -37,14 +37,6 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*> MultiScaleDeformableAttenti
     auto gradAttnWeight = executor->AllocTensor(attnWeightShape, attnWeight->GetDataType());
 
     // 调用device的MultiScaleDeformableAttentionGrad算子
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        MultiScaleDeformableAttentionGrad,
-        OP_INPUT(value, spatialShape, levelStartIndex, location, attnWeight, gradOutput),
-        OP_OUTPUT(gradValue, gradLocation, gradAttnWeight));
-    if (ret != ACL_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MultiScaleDeformableAttentionGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
-        return std::tuple<aclTensor*, aclTensor*, aclTensor*>(nullptr, nullptr, nullptr);
-    }
     return std::tie(gradValue, gradLocation, gradAttnWeight);
 }
 } // namespace l0op
