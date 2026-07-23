@@ -168,7 +168,6 @@ __aicore__ inline void SetHf32Mode(bool hf32Flag, int32_t mode_flag)
         if (hf32Flag) {
             AscendC::SetHF32Mode(mode_flag);
             AscendC::SetHF32TransMode(mode_flag);
-            }
         }
     }
 #endif
