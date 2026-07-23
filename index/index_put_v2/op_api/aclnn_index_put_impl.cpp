@@ -939,6 +939,7 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
         }
         if (!allIndices[i]->IsEmpty()) { // scalar tensor need broadcast, empty tensor not
             OP_LOGD("IndicesBroadcast start, index is %d", i);
+            allIndices[i] = l0op::Contiguous(allIndices[i], executor);
             allIndices[i] = l0op::BroadcastTo(allIndices[i], valueShapeBroad, executor);
         }
     }
