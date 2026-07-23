@@ -371,6 +371,20 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
     OP_TILING_CHECK(BuiltInTilingCheck(context, useBuiltInTiling) != ge::GRAPH_SUCCESS,
                     CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to check built-in tiling"),
                     return ge::GRAPH_FAILED);
+    NpuArch npuArch;
+    auto it_tmp = NpuArchFusedOpSupport.find(npuArch);
+    auto errorMessage_tmp = JoinArrayValues(it->second);
+    int64_t mkDims[TWO_BATCH_DIM];
+    bool IsDimOK_tmp = (GetInputDims(context.GetInputShape(0)->GetStorageShape(), ge::FORMAT_ND, mkDims) !=
+                        ge::GRAPH_SUCCESS);
+
+    FusedMatmulTrans trans_tmp = GetTrans();
+    bool format_tmp = CheckFormat(*context, hasX3Input_);
+    bool dtype_tmp = CheckDtype(*context, hasX3Input_, hasBias_);
+    bool shape_tmp = CheckShape(*context, hasX3Input_, hasBias_);
+    bool fusedOpType_tmp = CheckFusedOpType(*context);
+    bool InnerPrecise_tmp = CheckInnerPrecise(*context, "non-built-in tiling");
+
     // 继承BMM Tiling（基础API）
     if (useBuiltInTiling) {
         return fused_matmul::FusedMatMulBuiltInTiling(context).DoTiling();
