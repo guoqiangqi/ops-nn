@@ -102,7 +102,7 @@ __aicore__ inline void QbmmMixTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
          slidingWindowParams.nTailMain},
         qbmmParams,
         epilogueParams,
-        static_cast<uint32_t>(matmulTiling.weightMustHitL2TilingFlag)};
+        static_cast<uint32_t>(matmulTiling.weightMustHitL2)};
     MatmulKernel qbmm;
     qbmm(params);
 }

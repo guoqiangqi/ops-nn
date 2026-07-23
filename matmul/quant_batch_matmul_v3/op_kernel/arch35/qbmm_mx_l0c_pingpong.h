@@ -72,7 +72,7 @@ __aicore__ inline void QbmmMxL0CPingpongTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
          slidingWindowParams.nTailMain},
         qbmmParams,
-        static_cast<uint32_t>(matmulTiling.weightMustHitL2TilingFlag)};
+        static_cast<uint32_t>(matmulTiling.weightMustHitL2)};
     MatmulKernel qbmm;
     qbmm(params);
 }
@@ -113,5 +113,5 @@ __aicore__ inline void QbmmMxL0CPingpongWithoutBatchTensorApiKernel(GM_ADDR aGM,
                 quantBmmTilingData.nBaseTailSplitCnt, quantBmmTilingData.mTailMain, quantBmmTilingData.nTailMain},
                {quantBmmTilingData.baseM, quantBmmTilingData.baseN, quantBmmTilingData.baseK, quantBmmTilingData.isBias,
                 quantBmmTilingData.dbL0C},
-               quantBmmTilingData.weightMustHitL2TilingFlag});
+               quantBmmTilingData.weightMustHitL2});
 }

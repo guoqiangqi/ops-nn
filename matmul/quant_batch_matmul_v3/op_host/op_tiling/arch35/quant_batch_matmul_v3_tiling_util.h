@@ -47,6 +47,7 @@ constexpr uint32_t NUM_HALF = 2U;
 // Mix/per-block templates require the AIC:AIV core ratio to be 1:2.
 constexpr uint32_t CORE_RATIO = 2U;
 constexpr uint64_t WINDOW_LEN = 4UL;
+constexpr uint32_t BATCH_DIM_NUM = 4U;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
 // Heuristic cap for reserved MX scaleKL1 size.
@@ -121,7 +122,7 @@ inline bool IsBBatchBroadcast(const QuantBatchMatmulInfo& inputParams)
 {
     const uint64_t batchB[] = {inputParams.batchB1, inputParams.batchB2, inputParams.batchB3, inputParams.batchB4};
     const uint64_t batchC[] = {inputParams.batchC1, inputParams.batchC2, inputParams.batchC3, inputParams.batchC4};
-    for (uint32_t batchIdx = 0U; batchIdx < qmmv3_tiling_const::WINDOW_LEN; ++batchIdx) {
+    for (uint32_t batchIdx = 0U; batchIdx < qmmv3_tiling_const::BATCH_DIM_NUM; ++batchIdx) {
         if (batchB[batchIdx] == 1UL && batchC[batchIdx] > 1UL) {
             return true;
         }
