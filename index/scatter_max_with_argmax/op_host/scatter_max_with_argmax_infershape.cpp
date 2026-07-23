@@ -69,4 +69,4 @@ static ge::graphStatus InferDataTypeScatterMaxWithArgmax(gert::InferDataTypeCont
 IMPL_OP_INFERSHAPE(ScatterMaxWithArgmax)
     .InferShape(InferShapeScatterMaxWithArgmax)
     .InferDataType(InferDataTypeScatterMaxWithArgmax);
-}  // namespace ops
+} // namespace ops

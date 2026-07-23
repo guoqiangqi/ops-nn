@@ -22,10 +22,8 @@
 #include "scatter_max_with_argmax_simt.h"
 
 template <uint32_t schMode>
-__global__ __aicore__ void scatter_max_with_argmax(
-    GM_ADDR x, GM_ADDR indices, GM_ADDR updates,
-    GM_ADDR y, GM_ADDR argmax,
-    GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void scatter_max_with_argmax(GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y,
+                                                   GM_ADDR argmax, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ScatterMaxWithArgmaxTilingData);
     GET_TILING_DATA_WITH_STRUCT(ScatterMaxWithArgmaxTilingData, tilingData, tiling);

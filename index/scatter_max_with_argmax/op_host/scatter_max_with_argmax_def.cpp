@@ -62,7 +62,8 @@ public:
             .AutoContiguous();
 
         OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)   // 激活 DTYPE_ 宏
+        aicoreConfig
+            .DynamicCompileStaticFlag(true) // 激活 DTYPE_ 宏
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
@@ -73,4 +74,4 @@ public:
     }
 };
 OP_ADD(ScatterMaxWithArgmax);
-}  // namespace ops
+} // namespace ops

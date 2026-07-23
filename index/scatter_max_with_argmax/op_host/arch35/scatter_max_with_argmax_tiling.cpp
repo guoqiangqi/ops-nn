@@ -26,8 +26,8 @@
 namespace optiling {
 
 constexpr int32_t MAX_DIMS = 8;
-constexpr uint32_t DCACHE_SIZE = 128 * 1024;       // DCache 预留 128KB
-constexpr uint32_t STATIC_UB_ESTIMATE = 0;          // 无静态 UB
+constexpr uint32_t DCACHE_SIZE = 128 * 1024; // DCache 预留 128KB
+constexpr uint32_t STATIC_UB_ESTIMATE = 0;   // 无静态 UB
 
 struct ScatterMaxWithArgmaxCompileInfo {};
 
@@ -57,27 +57,24 @@ static ge::graphStatus ValidateInputs(gert::TilingContext* context, int64_t N, i
 
     // x 维度 1D~8D
     int32_t xDimNum = static_cast<int32_t>(xInput->GetStorageShape().GetDimNum());
-    OP_CHECK_IF(xDimNum < 1 || xDimNum > MAX_DIMS,
-        OP_LOGE(context, "x dimNum=%d not in [1, %d]", xDimNum, MAX_DIMS),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xDimNum < 1 || xDimNum > MAX_DIMS, OP_LOGE(context, "x dimNum=%d not in [1, %d]", xDimNum, MAX_DIMS),
+                return ge::GRAPH_FAILED);
 
     // updates.shape[0] == indices.shape[0] (M)
     int64_t updatesM = updatesInput->GetStorageShape().GetDim(0);
-    OP_CHECK_IF(updatesM != M,
-        OP_LOGE(context, "updates.shape[0]=%ld != indices.shape[0]=%ld", updatesM, M),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(updatesM != M, OP_LOGE(context, "updates.shape[0]=%ld != indices.shape[0]=%ld", updatesM, M),
+                return ge::GRAPH_FAILED);
 
     // updates.shape[1:] == x.shape[1:]
     int32_t updatesDimNum = static_cast<int32_t>(updatesInput->GetStorageShape().GetDimNum());
-    OP_CHECK_IF(updatesDimNum != xDimNum,
-        OP_LOGE(context, "updates dimNum=%d != x dimNum=%d", updatesDimNum, xDimNum),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(updatesDimNum != xDimNum, OP_LOGE(context, "updates dimNum=%d != x dimNum=%d", updatesDimNum, xDimNum),
+                return ge::GRAPH_FAILED);
     for (int32_t i = 1; i < xDimNum; i++) {
         int64_t xDim = xInput->GetStorageShape().GetDim(i);
         int64_t updatesDim = updatesInput->GetStorageShape().GetDim(i);
         OP_CHECK_IF(xDim != updatesDim,
-            OP_LOGE(context, "updates.shape[%d]=%ld != x.shape[%d]=%ld", i, updatesDim, i, xDim),
-            return ge::GRAPH_FAILED);
+                    OP_LOGE(context, "updates.shape[%d]=%ld != x.shape[%d]=%ld", i, updatesDim, i, xDim),
+                    return ge::GRAPH_FAILED);
     }
     (void)D;
     (void)N;
@@ -89,12 +86,12 @@ static ge::graphStatus ValidateInputs(gert::TilingContext* context, int64_t N, i
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
     const auto* updatesDesc = context->GetInputDesc(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, updatesDesc);
-    OP_CHECK_IF(xDesc->GetDataType() != ge::DT_FLOAT,
-        OP_LOGE(context, "x.dtype must be DT_FLOAT"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(indicesDesc->GetDataType() != ge::DT_INT32,
-        OP_LOGE(context, "indices.dtype must be DT_INT32"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(updatesDesc->GetDataType() != ge::DT_FLOAT,
-        OP_LOGE(context, "updates.dtype must be DT_FLOAT"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xDesc->GetDataType() != ge::DT_FLOAT, OP_LOGE(context, "x.dtype must be DT_FLOAT"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(indicesDesc->GetDataType() != ge::DT_INT32, OP_LOGE(context, "indices.dtype must be DT_INT32"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(updatesDesc->GetDataType() != ge::DT_FLOAT, OP_LOGE(context, "updates.dtype must be DT_FLOAT"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -105,7 +102,7 @@ static ge::graphStatus ScatterMaxWithArgmaxTilingFunc(gert::TilingContext* conte
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     // 获取 shape 信息: x[N, D1, D2, ...], indices[M], updates[M, D1, D2, ...]
     auto xInput = context->GetInputShape(0);
@@ -121,27 +118,31 @@ static ge::graphStatus ScatterMaxWithArgmaxTilingFunc(gert::TilingContext* conte
         D *= xShape.GetDim(i);
     }
 
-    OP_CHECK_IF(ValidateInputs(context, N, M, D) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "ValidateInputs error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidateInputs(context, N, M, D) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateInputs error"),
+                return ge::GRAPH_FAILED);
 
     // 核数切分（按 N 行切分，两步法）
     int64_t perCoreRows = 0;
     int64_t needCoreNum = 0;
     if (N == 0) {
-        perCoreRows = 1;   // 空 tensor 保护
+        perCoreRows = 1; // 空 tensor 保护
         needCoreNum = 1;
     } else {
-        perCoreRows = Ops::Base::CeilDiv(N, coreNum);      // Step 1: 物理核均分
-        if (perCoreRows < 1) { perCoreRows = 1; }
-        needCoreNum = Ops::Base::CeilDiv(N, perCoreRows);  // Step 2: 反推实际核数
-        if (needCoreNum < 1) { needCoreNum = 1; }
+        perCoreRows = Ops::Base::CeilDiv(N, coreNum); // Step 1: 物理核均分
+        if (perCoreRows < 1) {
+            perCoreRows = 1;
+        }
+        needCoreNum = Ops::Base::CeilDiv(N, perCoreRows); // Step 2: 反推实际核数
+        if (needCoreNum < 1) {
+            needCoreNum = 1;
+        }
     }
 
     // 设置 TilingData
     ScatterMaxWithArgmaxTilingData* tiling = context->GetTilingData<ScatterMaxWithArgmaxTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(ScatterMaxWithArgmaxTilingData), 0,
-        sizeof(ScatterMaxWithArgmaxTilingData)) != EOK,
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(ScatterMaxWithArgmaxTilingData), 0, sizeof(ScatterMaxWithArgmaxTilingData)) != EOK,
         OP_LOGE(context, "memset_s tiling data error"), return ge::GRAPH_FAILED);
     tiling->indicesNum = M;
     tiling->innerNum = D;
@@ -160,12 +161,9 @@ static ge::graphStatus ScatterMaxWithArgmaxTilingFunc(gert::TilingContext* conte
 
     // SetLocalMemorySize（DCache 预留 128KB，无静态 UB）
     OP_CHECK_IF(ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE,
-        OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize), return ge::GRAPH_FAILED);
     auto res = context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
-    OP_CHECK_IF(res != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "SetLocalMemorySize failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(res != ge::GRAPH_SUCCESS, OP_LOGE(context, "SetLocalMemorySize failed"), return ge::GRAPH_FAILED);
 
     // TilingKey（单一场景）
     context->SetTilingKey(GET_TPL_TILING_KEY(SCH_MODE_DEFAULT));
@@ -182,4 +180,4 @@ static ge::graphStatus TilingParseForScatterMaxWithArgmax([[maybe_unused]] gert:
 IMPL_OP_OPTILING(ScatterMaxWithArgmax)
     .Tiling(ScatterMaxWithArgmaxTilingFunc)
     .TilingParse<ScatterMaxWithArgmaxCompileInfo>(TilingParseForScatterMaxWithArgmax);
-}  // namespace optiling
+} // namespace optiling

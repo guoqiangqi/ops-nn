@@ -34,8 +34,7 @@ using namespace std;
 using namespace ge;
 
 namespace {
-struct ScatterMaxWithArgmaxCompileInfo {
-};
+struct ScatterMaxWithArgmaxCompileInfo {};
 
 constexpr const char* kCompileInfoString = R"({
     "hardware_info": {
@@ -49,8 +48,8 @@ constexpr const char* kCompileInfoString = R"({
 
 ge::graphStatus RunScatterMaxWithArgmaxTiling(gert::StorageShape xShape, gert::StorageShape indicesShape,
                                               gert::StorageShape updatesShape, ge::DataType xDtype,
-                                              ge::DataType indicesDtype, ge::DataType updatesDtype,
-                                              uint64_t& outKey, ScatterMaxWithArgmaxTilingData* outTiling)
+                                              ge::DataType indicesDtype, ge::DataType updatesDtype, uint64_t& outKey,
+                                              ScatterMaxWithArgmaxTilingData* outTiling)
 {
     std::string op_type("ScatterMaxWithArgmax");
     auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
@@ -70,12 +69,12 @@ ge::graphStatus RunScatterMaxWithArgmaxTiling(gert::StorageShape xShape, gert::S
     platform_info.Init();
     ScatterMaxWithArgmaxCompileInfo compile_info;
 
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
     auto parse_ctx = kernel_holder.GetContext<gert::TilingParseContext>();
     if (!parse_ctx->GetPlatformInfo()->Init()) {
         return ge::GRAPH_FAILED;
@@ -129,7 +128,7 @@ ge::graphStatus RunScatterMaxWithArgmaxTiling(gert::StorageShape xShape, gert::S
     }
     return st;
 }
-}  // namespace
+} // namespace
 
 class ScatterMaxWithArgmaxTiling : public testing::Test {
 protected:
@@ -142,8 +141,8 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_0)
 {
     uint64_t key = 0xFFFF;
     ScatterMaxWithArgmaxTilingData tilingData = {};
-    auto st = RunScatterMaxWithArgmaxTiling({{4, 2}, {4, 2}}, {{4}, {4}}, {{4, 2}, {4, 2}}, ge::DT_FLOAT,
-                                            ge::DT_INT32, ge::DT_FLOAT, key, &tilingData);
+    auto st = RunScatterMaxWithArgmaxTiling({{4, 2}, {4, 2}}, {{4}, {4}}, {{4, 2}, {4, 2}}, ge::DT_FLOAT, ge::DT_INT32,
+                                            ge::DT_FLOAT, key, &tilingData);
     EXPECT_EQ(st, ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 0);
     EXPECT_EQ(tilingData.indicesNum, 4);
