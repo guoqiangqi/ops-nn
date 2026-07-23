@@ -16,6 +16,7 @@
 
 #include "common/inc/error_util.h"
 #include "graph/operator.h"
+#include "ge/fusion/graph_fuse_inspector_utils.h"
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 
@@ -182,6 +183,14 @@ bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node, const std::string& 
     }
 
     return true;
+}
+
+void ReportFusion(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse,
+                  CustomPassContext& passContext, const std::string& passName)
+{
+    if (ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesAfterFuse, passContext) != SUCCESS) {
+        OPS_LOG_W(passName.c_str(), "Failed to report fusion result.");
+    }
 }
 
 EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* opType, const EsTensorHolder& x1,

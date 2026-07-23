@@ -52,6 +52,9 @@ ge::CustomPassStage GetCompatPassStage();
 
 bool CopyOtherAttrs(const ge::GNode& matchedNode, ge::GNode& v3Node, const std::string& passName);
 
+void ReportFusion(const std::vector<ge::GNode>& nodesBeforeFuse, const std::vector<ge::GNode>& nodesAfterFuse,
+                  ge::CustomPassContext& passContext, const std::string& passName);
+
 ge::es::EsTensorHolder CreateMatMulLikeNode(ge::es::EsGraphBuilder& graphBuilder, const char* opType,
                                             const ge::es::EsTensorHolder& x1, const ge::es::EsTensorHolder& x2,
                                             const ge::es::EsTensorHolder& bias, const ge::es::EsTensorHolder& offsetW);
