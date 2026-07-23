@@ -473,10 +473,7 @@ private:
 
         DataCopyPad(attentionWeightLocal, attentionWeightsGm[offsetWeight + nqloop * maxUbNum], copyParams,
                     padParamsFloat);
-        printf("-----[0]%u\n", thisCycleNum);
         for (query = 0; query < thisCycleNum; query++) {
-            printf("-----[1]%u\n", offsetGrad + query * gradOutStride1);
-            printf("-----[2]%u\n", copyInParams.blockLen);
             DataCopyPad(topGradLocal[query * embedDims], gradOutputGm[offsetGrad + query * gradOutStride1],
                         copyInParams, padParamsFloat);
         }
