@@ -408,7 +408,9 @@ private:
 
     __aicore__ inline void ProcessDxMM()
     {
-
+        if (GetBlockIdx() >= this->dxMMTiling.usedCoreNum) {
+            return;
+        }
         this->dxMM.SetTensorA(this->workGm.dGiGm[this->dxOffsets.AOffset], false);
         this->dxMM.SetTensorB(this->inputGm.wInputGm[this->dxOffsets.BOffset], false);
         this->ApplyTail(this->dxMM, this->dxMMTiling, this->dxTail);
