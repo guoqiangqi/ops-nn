@@ -19,7 +19,7 @@
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
 #include "../../op_kernel/arch35/apply_adam_dag.h"
-#include "../../op_kernel/arch35/apply_adam_tiling_data.h"
+#include "../../op_kernel/arch35/apply_adam_tiling_struct.h"
 
 #include <iostream>
 
