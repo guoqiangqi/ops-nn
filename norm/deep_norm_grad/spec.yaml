@@ -1,0 +1,75 @@
+operator:
+  name: DeepNormGrad
+  target:
+    soc: ascend950
+    npu_arch: DAV_3510
+    source_dir: arch35
+  implementation: regbase
+
+formula:
+  h: "alpha * x + gx"
+  normalized: "(h - mean) * rstd"
+  tmp: "dy * gamma"
+  dgx: "rstd * (tmp - mean_D(tmp) - normalized * mean_D(tmp * normalized))"
+  dx: "alpha * dgx"
+  dbeta: "reduce_N(dy)"
+  dgamma: "reduce_N(dy * normalized)"
+
+inputs:
+  - {name: dy, dtype: [float32, float16, bfloat16], format: ND, shape: x_shape}
+  - {name: x, dtype: [float32, float16, bfloat16], format: ND, shape: x_shape}
+  - {name: gx, dtype: [float32, float16, bfloat16], format: ND, shape: x_shape}
+  - {name: gamma, dtype: [float32, float16, bfloat16], format: ND, shape: gamma_shape}
+  - {name: mean, dtype: [float32], format: ND, shape: mean_shape}
+  - {name: rstd, dtype: [float32], format: ND, shape: mean_shape}
+
+outputs:
+  - {name: dx, dtype: input, format: ND, shape: x_shape}
+  - {name: dgx, dtype: input, format: ND, shape: x_shape}
+  - {name: dbeta, dtype: float32, format: ND, shape: gamma_shape}
+  - {name: dgamma, dtype: float32, format: ND, shape: gamma_shape}
+
+attributes:
+  - name: alpha
+    dtype: float
+    required: false
+    default: 0.3
+
+constraints:
+  x_rank: {min: 2, max: 8}
+  gamma_rank: {min: 1, max: 7}
+  rank_relation: "x_rank > gamma_rank"
+  dimensions: positive
+  gamma_relation: "gamma_shape equals trailing dimensions of x_shape"
+  dtype_relation: "dy, x, gx, gamma, dx and dgx use the same dtype"
+  fp32_tensors: [mean, rstd, dbeta, dgamma]
+
+tiling:
+  flatten: "[N, D], D=product(gamma_shape)"
+  tile_length_max: 4096
+  tile_alignment_elements: 64
+  row_stage: "split N across AIV cores; two D passes"
+  gamma_beta_stage: "split D across AIV cores; each core exclusively owns its output columns"
+  workspace_bytes: 0
+
+alignment:
+  data_copy_pad: 32_bytes
+  reduction_valid_length: original_tile_length
+  reduction_scratch_min: "2 * VL_FP32"
+
+verification:
+  golden_script: tests/benchmark/deep_norm_grad_benchmark.py
+  ttk_cases: tests/assets/deep_norm_grad_cases.csv
+  ttk_plugin: tests/assets/golden.py
+  functional_report: test_results/deep_norm_grad_arch35_function.xlsx
+  functional_scope: low_and_critical_release_binary
+  host_ut:
+    - fp32_unaligned_d
+    - fp16_large_d_split
+    - bf16_multidim_gamma
+    - small_d_many_rows
+    - mismatched_shape_rejection
+  tolerances:
+    float32: {rtol: 0.0001, atol: 0.0001}
+    float16: {rtol: 0.001, atol: 0.001}
+    bfloat16: {rtol: 0.004, atol: 0.004}

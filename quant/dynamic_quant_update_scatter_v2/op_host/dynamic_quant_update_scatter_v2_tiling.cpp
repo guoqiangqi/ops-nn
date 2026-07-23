@@ -18,6 +18,8 @@
 #include "log/log.h"
 #include "error_util.h"
 #include "util/math_util.h"
+#include "op_host/tiling_util.h"
+#include "dynamic_quant_update_scatter_v2_tiling_arch35.h"
 
 using namespace ge;
 using namespace AscendC;
@@ -359,6 +361,11 @@ static ge::graphStatus CheckTilingContext(gert::TilingContext* context)
 
 static ge::graphStatus TilingForDynamicQuantUpdateScatterV2(gert::TilingContext* context)
 {
+    auto compileInfo = context->GetCompileInfo<DynamicQuantUpdateScatterV2CompileInfo>();
+    if (compileInfo != nullptr && compileInfo->isRegbase) {
+        OP_LOGD(context->GetNodeName(), "Enter Tiling4DynamicQuantUpdateScatterV2Regbase");
+        return Tiling4DynamicQuantUpdateScatterV2Regbase(context);
+    }
     if (CheckTilingContext(context) == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
     }
@@ -373,6 +380,11 @@ static ge::graphStatus TilingPrepareForDynamicQuantUpdateScatterV2(gert::TilingP
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    compileInfo->isRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
+    if (compileInfo->isRegbase) {
+        OP_LOGD(context, "DynamicQuantUpdateScatterV2 regbase soc, skip A2 platform parse");
+        return ge::GRAPH_SUCCESS;
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->vectorCoreNum = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);

@@ -55,6 +55,8 @@ struct ApplyAdamWQuantTilingParam {
     int64_t block_size;
 };
 
-struct Tiling4ApplyAdamWQuantCompileInfo {};
+struct Tiling4ApplyAdamWQuantCompileInfo {
+    bool isRegbase{false}; // arch35(Ascend950)走 regbase tiling 路径,由 TilingPrepare 按 soc 版本置位
+};
 } // namespace optiling
 #endif // APPLY_ADAM_W_QUANT_TILING_H

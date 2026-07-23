@@ -35,6 +35,7 @@ REGISTER_TILING_DATA_CLASS(DynamicQuantUpdateScatterV2, DynamicQuantUpdateScatte
 struct DynamicQuantUpdateScatterV2CompileInfo {
     int32_t vectorCoreNum = 0;
     uint64_t ubSize = 0;
+    bool isRegbase = false;
 };
 } // namespace optiling
 
