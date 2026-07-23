@@ -73,10 +73,10 @@ ge::graphStatus FusedMatMulKEqZeroTiling::GetTilingData(TilingResult& tiling) co
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (!IsFusedMatMulBmmShape(context_) || (opType != "add" && opType != "mul")) {
-        return BatchMatMulV3KEqZeroTiling::GetTilingData(tiling);
+    if (IsFusedMatMulBmmShape(context_) && (opType == "add" || opType == "mul")) {
+        return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
     }
-    return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
+    return BatchMatMulV3KEqZeroTiling::GetTilingData(tiling);
 }
 } // namespace fused_matmul
 } // namespace optiling
