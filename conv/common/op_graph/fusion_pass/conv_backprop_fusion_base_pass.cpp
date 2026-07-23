@@ -125,6 +125,7 @@ void ConvBackpropFusionBasePass::SetNodeAttrs(ge::GNode& outNode)
     outNode.SetAttr("data_format", fmt);
     outNode.SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
     outNode.SetAttr("enable_hf32", convBpAttr.hf32);
+    outNode.SetAttr("from_depthwise", convBpAttr.from_depthwise);
 }
 
 } // namespace ops
