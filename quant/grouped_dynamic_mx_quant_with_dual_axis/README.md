@@ -186,4 +186,4 @@
 | 调用方式 | 调用样例 | 说明 |
 | :------- | :------- | :--- |
 | aclnn API | [test_aclnn_grouped_dynamic_mx_quant_with_dual_axis](./examples/arch35/test_aclnn_grouped_dynamic_mx_quant_with_dual_axis.cpp) | 通过 [aclnnGroupedDynamicMxQuantWithDualAxis](./docs/aclnnGroupedDynamicMxQuantWithDualAxis.md) 接口调用 GroupedDynamicMxQuantWithDualAxis 算子。 |
-| PyTorch API | [torchapi_grouped_dynamic_mx_quant_with_dual_axis](./docs/torchapi_grouped_dynamic_mx_quant_with_dual_axis.md) | 通过 grouped_dynamic_mx_quant_with_dual_axis 接口调用 GroupedDynamicMxQuantWithDualAxis 算子。 |
+| PyTorch API | [torchapi_grouped_dynamic_mx_quant_with_dual_axis](./docs/torchapi_grouped_dynamic_mx_quant_with_dual_axis.md) | 通过 [grouped_dynamic_mx_quant_with_dual_axis](./docs/torchapi_grouped_dynamic_mx_quant_with_dual_axis.md) 接口调用 GroupedDynamicMxQuantWithDualAxis 算子。 |
