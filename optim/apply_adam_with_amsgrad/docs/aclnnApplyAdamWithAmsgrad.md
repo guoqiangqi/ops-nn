@@ -6,7 +6,7 @@
 
 | 产品 | 是否支持 |
 |:--|:--:|
-| <term>Ascend 950PR/Ascend 950DT</term> | 不涉及 |
+| <term>Ascend 950PR/Ascend 950DT</term> | √ |
 
 ## 功能说明
 
