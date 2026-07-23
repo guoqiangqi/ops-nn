@@ -42,14 +42,15 @@ constexpr uint32_t ONE_BLK_NUM = 16;
 constexpr uint32_t ONE_BLK_NUM_FP32 = 8;
 constexpr uint32_t BYTE_ONE_BLK = 32;
 constexpr uint32_t BUFFER_NUM = 2;
-constexpr uint32_t BUFFER_NUM_4 = 4;
+constexpr uint32_t BUFFER_NUM_8 = 8;
 constexpr uint32_t FP16_BF16_DTYPE_SIZE = 2;
 constexpr uint32_t FP32_DTYPE_SIZE = 4;
 constexpr uint32_t NUM_TWO = 2;
-constexpr uint32_t TENSOR_COUNT_BASE = 4;       // params, grads, exp_avg, exp_avg_sq, state_steps
-constexpr uint32_t TENSOR_COUNT_AMSGRAD = 5;    // + max_exp_avg_sq
+constexpr uint32_t TENSOR_COUNT_BASE = 5;       // params, grads, exp_avg, exp_avg_sq, state_steps
+constexpr uint32_t TENSOR_COUNT_AMSGRAD = 6;    // + max_exp_avg_sq
 constexpr uint32_t TENSOR_COUNT_BASE_OUT = 3;   // params, exp_avg, exp_avg_sq
 constexpr uint32_t TENSOR_COUNT_AMSGRAD_OUT = 4; // + max_exp_avg_sq
+constexpr uint32_t UB_EMPTY = 500; // + max_exp_avg_sq
 
 std::string FusedAdamWTiling::TilingDataToString() const
 {
@@ -268,8 +269,8 @@ ge::graphStatus FusedAdamWTiling::CalculateOutputInfo()
     dtypeSize_ = context_->GetDynamicInputDesc(INPUT_PARAMS_IDX, 0)->GetDataType() == ge::DT_FLOAT ?
                      FP32_DTYPE_SIZE :
                      FP16_BF16_DTYPE_SIZE;
-    uint64_t tBuffersize = BUFFER_NUM_4 * BYTE_ONE_BLK;
-    uint64_t bufferSize = ubSize_ - tBuffersize;
+    uint64_t tBuffersize = BUFFER_NUM_8 * BYTE_ONE_BLK;
+    uint64_t bufferSize = ubSize_ - tBuffersize - UB_EMPTY;
 
     uint32_t tensorCount = amsgrad_ ? TENSOR_COUNT_AMSGRAD : TENSOR_COUNT_BASE;
     uint32_t tensorCountOut = amsgrad_ ? TENSOR_COUNT_AMSGRAD_OUT : TENSOR_COUNT_BASE_OUT;

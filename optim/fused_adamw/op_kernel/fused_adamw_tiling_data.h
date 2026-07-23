@@ -36,4 +36,4 @@ struct FusedAdamWTilingData {
     uint64_t coreCalcMax;
     float stepCount;
 };
-#endif
+#endif // _FUSED_ADAMW_TILING_DATA_H_

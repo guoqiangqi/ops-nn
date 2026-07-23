@@ -39,7 +39,8 @@ protected:
     __aicore__ inline void Compute(const uint64_t index, const uint64_t dataCount);
     __aicore__ inline void ComputeFP32(const uint64_t index, const uint64_t dataCount);
     __aicore__ inline void ComputeFP16Bf16(const uint64_t index, const uint64_t dataCount);
-    __aicore__ inline void ComputeBiasCorrectionUC(float& biasCorrection1, float& biasCorrection2Sqrt);
+    // __aicore__ inline void ComputeBiasCorrectionUC(float& biasCorrection1, float& biasCorrection2Sqrt);
+    __aicore__ inline float ScalarPow(float x, float y);
 
     TQue<QuePosition::VECIN, BUFFER_NUM> inQue;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQue;
@@ -72,6 +73,8 @@ protected:
     TensorDesc<uint64_t> desc_;
 
     float gradScaleValue;
+    float biasCorrection2Sqrt;
+    float stepSize;
     uint64_t hasGradScale;
     uint64_t tensorStart_;
     uint64_t tensorEnd_;
@@ -104,7 +107,6 @@ __aicore__ inline void FusedAdamWKernel<T>::Init(
     tiling_ = &tiling;
     tensorStart_ = tensorStart;
     tensorEnd_ = tensorEnd;
-
     paramsList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(params));
     gradsList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(grads));
     expAvgsList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(exp_avgs));
@@ -132,7 +134,7 @@ __aicore__ inline void FusedAdamWKernel<T>::Init(
         int32_t tensorCountC = tensorCount_ - 1; // 不含step
         pipe_->InitBuffer(inQue, BUFFER_NUM,
                           this->coreCalcMax * (sizeof(T) * tensorCount_ + sizeof(float) * tensorCountC));
-        pipe_->InitBuffer(outQue, BUFFER_NUM, this->coreCalcMax * sizeof(float) * tensorCountC);
+        pipe_->InitBuffer(outQue, BUFFER_NUM, this->coreCalcMax * sizeof(float) * tensorCountOut_);
         pipe_->InitBuffer(tempBuf_, 32);
         pipe_->InitBuffer(tempBuf2_, 32);
     }
@@ -182,7 +184,7 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP32(const uint64_t index, co
             return;
         }
     }
-
+    
     uint64_t offset = index * dataCount;
     DataCopyParams copyParams = {1, static_cast<uint16_t>(dataCount * sizeof(float)), 0, 0};
     DataCopyPadParams padParams = {false, 0, 0, 0};
@@ -241,11 +243,6 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP32(const uint64_t index, co
     PipeBarrier<PIPE_V>();
     Add(inLocal[expAvgSqOffset], inLocal[expAvgSqOffset], outLocal[expAvgSqOutOffset], dataCount);
     PipeBarrier<PIPE_V>();
-
-    // Step 6: bias_correction
-    float biasCorrection1, biasCorrection2Sqrt;
-    ComputeBiasCorrectionUC(biasCorrection1, biasCorrection2Sqrt);
-    float stepSize = this->lr / biasCorrection1;
 
     // Step 7: 分母 denom
     if (this->amsgrad) {
@@ -373,11 +370,6 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP16Bf16(const uint64_t index
     Add(inLocalC[expAvgSqOffset], inLocalC[expAvgSqOffset], outLocal[expAvgSqOutOffset], dataCount);
     PipeBarrier<PIPE_V>();
 
-    // Step 6: bias_correction
-    float biasCorrection1, biasCorrection2Sqrt;
-    ComputeBiasCorrectionUC(biasCorrection1, biasCorrection2Sqrt);
-    float stepSize = this->lr / biasCorrection1;
-
     // Step 7: 分母 denom
     if (this->amsgrad) {
         Max(inLocalC[maxExpAvgSqOffset], inLocalC[maxExpAvgSqOffset], inLocalC[expAvgSqOffset], dataCount);
@@ -427,27 +419,22 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP16Bf16(const uint64_t index
     outQue.FreeTensor(outLocal);
 }
 
-// ==================== ComputeBiasCorrectionUC ====================
-
 template <typename T>
-__aicore__ inline void FusedAdamWKernel<T>::ComputeBiasCorrectionUC(float& biasCorrection1, float& biasCorrection2Sqrt)
+__aicore__ inline float FusedAdamWKernel<T>::ScalarPow(float x, float y)
 {
-    LocalTensor<float> temp = tempBuf_.Get<float>();
-    LocalTensor<float> temp2 = tempBuf2_.Get<float>();
+    LocalTensor<float> baseLocal = tempBuf_.Get<float>();
+    LocalTensor<float> outLocal = tempBuf2_.Get<float>();
     PipeBarrier<PIPE_V>();
-    Duplicate(temp, this->beta1, BLOCK_SIZE_FOR_FLOAT32);
+    Duplicate(baseLocal, x, BLOCK_SIZE_FOR_FLOAT32);
     PipeBarrier<PIPE_V>();
-    Power<float, false>(temp2, temp, this->stepCount, BLOCK_SIZE_FOR_FLOAT32);
-    PipeSync<AscendC::HardEvent::V_S>();
-    float beta1Pow = temp2.GetValue(0);
-    biasCorrection1 = 1.0f - beta1Pow;
-    Duplicate(temp, this->beta2, BLOCK_SIZE_FOR_FLOAT32);
-    PipeBarrier<PIPE_V>();
-    Power<float, false>(temp2, temp, this->stepCount, BLOCK_SIZE_FOR_FLOAT32);
-    PipeSync<AscendC::HardEvent::V_S>();
-    float beta2Pow = temp2.GetValue(0);
-    float oneSubBeta2Pow = 1.0f - beta2Pow;
-    biasCorrection2Sqrt = sqrt(oneSubBeta2Pow);
+    Power<float, false>(outLocal, baseLocal, y, BLOCK_SIZE_FOR_FLOAT32);
+    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventIdVToS);
+    WaitFlag<HardEvent::V_S>(eventIdVToS);
+    float result = outLocal.GetValue(0);
+    PipeBarrier<PIPE_ALL>();
+    ;
+    return result;
 }
 
 // ==================== Process (shared) ====================
@@ -467,7 +454,6 @@ __aicore__ inline void FusedAdamWKernel<T>::Process()
         if (tensorDataNum == 0) {
             continue;
         }
-
         gmParams.SetGlobalBuffer(paramsList_.GetDataPtr<T>(idx), tensorDataNum);
         gmGrads.SetGlobalBuffer(gradsList_.GetDataPtr<T>(idx), tensorDataNum);
         gmExpAvg.SetGlobalBuffer(expAvgsList_.GetDataPtr<T>(idx), tensorDataNum);
@@ -481,7 +467,12 @@ __aicore__ inline void FusedAdamWKernel<T>::Process()
         }
 
         gmStateSteps.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(stateStepsList_.GetDataPtr<float>(idx)), 1);
-        this->stepCount = gmStateSteps.GetValue(0);
+        this->stepCount = static_cast<float>(gmStateSteps.GetValue(0));
+        this->stepCount += 1;
+        float biasCorrection1 = 1.0f - ScalarPow(this->beta1, this->stepCount);
+        float biasCorrection2 = 1.0f - ScalarPow(this->beta2, this->stepCount);
+        stepSize = static_cast<float>(this->lr / biasCorrection1);
+        biasCorrection2Sqrt = static_cast<float>(sqrt(biasCorrection2));
 
         uint64_t loopNum = (tensorDataNum + this->coreCalcMax - 1) / this->coreCalcMax;
         for (uint64_t n = 0; n < loopNum - 1; n++) {

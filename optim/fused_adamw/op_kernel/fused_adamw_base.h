@@ -29,8 +29,8 @@ constexpr int32_t INDEX_EXP_AVG = 2;
 constexpr int32_t INDEX_EXP_AVG_SQ = 3;
 constexpr int32_t INDEX_MAX_EXP_AVG_SQ = 4;
 constexpr int32_t INDEX_STEP = 5;
-constexpr int32_t TENSOR_COUNT_NO_AMSGRAD = 4;
-constexpr int32_t TENSOR_COUNT_AMSGRAD = 5;
+constexpr int32_t TENSOR_COUNT_NO_AMSGRAD = 5;
+constexpr int32_t TENSOR_COUNT_AMSGRAD = 6;
 constexpr int32_t TENSOR_COUNT_OUT_NO_AMSGRAD = 3;
 constexpr int32_t TENSOR_COUNT_OUT_AMSGRAD = 4;
 constexpr int32_t BLOCK_SIZE_FOR_FLOAT32 = 8;
@@ -42,11 +42,11 @@ public:
     __aicore__ inline void InitData(const FusedAdamWTilingData& tiling);
 
 protected:
-    float lr;
-    float beta1;
-    float beta2;
-    float weightDecay;
-    float eps;
+    float lr{0.001f};
+    float beta1{0.9f};
+    float beta2{0.999f};
+    float weightDecay{0.0f};
+    float eps{0.00000001f};
     uint64_t amsgrad;
     uint64_t maximize;
     uint64_t useGradScale;
@@ -75,9 +75,9 @@ __aicore__ inline void FusedAdamWBase<T>::InitData(const FusedAdamWTilingData& t
     tensorNum = tiling.tensorNum;
     tensorsPerCore = tiling.tensorsPerCore;
     usedCoreNum = tiling.usedCoreNum;
+    coreCalcMax = tiling.coreCalcMax;
     usedRealCoreNum = tiling.usedRealCoreNum;
     lastCoreTensor = tiling.lastCoreTensor;
-    coreCalcMax = tiling.coreCalcMax;
     stepCount = tiling.stepCount;
 }
 
@@ -91,4 +91,4 @@ __aicore__ inline void PipeSync()
 
 } // namespace FusedAdamW
 
-#endif // FUSED_ADAMW_BASE_H
+#endif // FUSED_ADAMW_BASE_H_
