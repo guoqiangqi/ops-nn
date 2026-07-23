@@ -658,8 +658,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             /* Sync MTE2→MTE1: ensure GM→L1 DataCopy completes before
              * LoadData2D reads L1. Placed after debug print so MTE1
              * doesn't start LoadData2D during scalar L1 reads. */
-            SetFlag<HardEvent::S_MTE1>(EVENT_ID0);
-            WaitFlag<HardEvent::S_MTE1>(EVENT_ID0);
+            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
             /* LoadData2D: L1 → L0A */
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
