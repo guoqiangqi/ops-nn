@@ -72,8 +72,7 @@ __aicore__ inline void QbmmMixTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
                           static_cast<uint32_t>(matmulTiling.baseN),
                           static_cast<uint32_t>(matmulTiling.baseK),
                           static_cast<uint32_t>(matmulTiling.isBias),
-                          static_cast<uint32_t>(matmulTiling.dbL0C),
-                          static_cast<uint32_t>(matmulTiling.weightMustHitL2TilingFlag)};
+                          static_cast<uint32_t>(matmulTiling.dbL0C)};
 
     EpilogueParams epilogueParams{scale,
                                   perTokenScale,
@@ -102,7 +101,8 @@ __aicore__ inline void QbmmMixTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
          slidingWindowParams.nTailMain},
         qbmmParams,
-        epilogueParams};
+        epilogueParams,
+        static_cast<uint32_t>(matmulTiling.weightMustHitL2TilingFlag)};
     MatmulKernel qbmm;
     qbmm(params);
 }

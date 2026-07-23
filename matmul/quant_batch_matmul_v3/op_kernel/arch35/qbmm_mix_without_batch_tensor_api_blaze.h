@@ -75,19 +75,8 @@ __aicore__ inline void QbmmMixWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR b
                                 quantBmmTilingData->nTailTile, quantBmmTilingData->mBaseTailSplitCnt,
                                 quantBmmTilingData->nBaseTailSplitCnt, quantBmmTilingData->mTailMain,
                                 quantBmmTilingData->nTailMain},
-                  .qbmmParams = {quantBmmTilingData->groupSizeM,
-                                 quantBmmTilingData->groupSizeN,
-                                 quantBmmTilingData->groupSizeK,
-                                 quantBmmTilingData->baseM,
-                                 quantBmmTilingData->baseN,
-                                 quantBmmTilingData->baseK,
-                                 quantBmmTilingData->kAL1,
-                                 quantBmmTilingData->kBL1,
-                                 quantBmmTilingData->nBufferNum,
-                                 quantBmmTilingData->dbL0C,
-                                 quantBmmTilingData->isBias,
-                                 quantBmmTilingData->weightMustHitL2TilingFlag},
-                  .epilogueParams = epilogueParams};
+                  .epilogueParams = epilogueParams,
+                  .weightMustHitL2TilingFlag = quantBmmTilingData->weightMustHitL2TilingFlag};
     MatmulKernel qbmm;
     qbmm(params);
 }
