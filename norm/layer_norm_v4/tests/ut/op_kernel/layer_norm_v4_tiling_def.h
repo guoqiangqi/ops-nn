@@ -111,7 +111,8 @@ struct LayerNormV4CommonTilingData {
 #pragma pack()
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormV4TilingDataSingleRead* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormV4TilingDataSingleRead* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(LayerNormV4TilingDataSingleRead) / 4; i++)
@@ -125,7 +126,8 @@ inline void InitTilingData(uint8_t* tiling, LayerNormV4TilingDataSingleRead* con
 #endif
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormV4TilingDataTranspose* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormV4TilingDataTranspose* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(LayerNormV4TilingDataTranspose) / 4; i++)
@@ -139,7 +141,8 @@ inline void InitTilingData(uint8_t* tiling, LayerNormV4TilingDataTranspose* cons
 #endif
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormV4MergeNTilingData* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormV4MergeNTilingData* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(LayerNormV4MergeNTilingData) / 4; i++)
@@ -153,7 +156,8 @@ inline void InitTilingData(uint8_t* tiling, LayerNormV4MergeNTilingData* const_d
 #endif
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormV4CommonTilingData* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormV4CommonTilingData* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(LayerNormV4CommonTilingData) / 4; i++)
