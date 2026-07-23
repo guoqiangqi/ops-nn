@@ -49,8 +49,10 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
 
     bool isKernelSizeMeet = (computeInfo_.kernelHMax * computeInfo_.kernelWMax < KERNEL_SIZE_LIMIT);
     bool isNcLenEnough = input_.nIn * input_.cIn >= (computeInfo_.vfLen / DOUBLE);
-    bool isYieldToSplitC = (computeInfo_.kernelHMax * computeInfo_.kernelWMax >= SMALL_KERNEL_YIELD_KHW) &&
-                           (input_.wOut <= input_.wIn) && (input_.hOut > 1) && isNcLenEnough;
+    bool isHUpsampleWDown = (input_.hOut > input_.hIn) && (input_.wOut <= input_.wIn);
+    bool isYieldToSplitC = ((computeInfo_.kernelHMax * computeInfo_.kernelWMax >= SMALL_KERNEL_YIELD_KHW) &&
+                            (input_.wOut <= input_.wIn) && (input_.hOut > 1) && isNcLenEnough) ||
+                           (isHUpsampleWDown && isNcLenEnough);
     /* 计算只处理一个窗口占用的UB */
     bool isCapable = isKernelSizeMeet && isNcLenEnough && !isYieldToSplitC && IsMeetUbSize();
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s, isYieldToSplitC=%s",
