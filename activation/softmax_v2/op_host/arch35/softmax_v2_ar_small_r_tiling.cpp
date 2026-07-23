@@ -24,6 +24,11 @@ using namespace Ops::Base;
 namespace optiling {
 bool SoftmaxV2TilingArSmallR::IsCapable()
 {
+    // 获取确定性级别，如果为3开启batch一致性
+    if (context_->GetDeterministicLevel() == BATCH_INVARIANT_LEVEL) {
+        OP_LOGI(context_->GetNodeName(), "AR small r template is disabled for batch invariant computation.");
+        return false;
+    }
     OP_CHECK_IF((a0_ != DIM_NUM_ONE) || (r_ > DATA_BLOCK_COUNT) ||
                     (a1_ >= static_cast<int64_t>(aicoreParams_.numBlocks) * MIN_A_LEN &&
                      a1_ <= static_cast<int64_t>(aicoreParams_.numBlocks) * MAX_A_LEN),

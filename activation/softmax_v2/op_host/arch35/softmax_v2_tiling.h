@@ -161,6 +161,7 @@ constexpr int64_t MIN_A_LEN = 5;
 
 constexpr int64_t DIM_NUM_ONE = 1;
 constexpr int64_t MAX_DIMS = 8;
+constexpr int32_t BATCH_INVARIANT_LEVEL = 3;
 
 // binary add
 constexpr int64_t CONST_ZERO = 0;
@@ -231,6 +232,15 @@ protected:
     virtual ge::graphStatus GetAndCheckDtypes();
     ge::graphStatus GetDimsAndCheckShapeValid();
     ge::graphStatus GetAndCheckAxes();
+
+    bool IsARShape() const
+    {
+        // 获取确定性级别，如果为3开启batch一致性
+        if (context_->GetDeterministicLevel() == BATCH_INVARIANT_LEVEL) {
+            return a0_ == DIM_NUM_ONE && reduceAxes_ == xShapeSize_ - DIM_NUM_ONE;
+        }
+        return a0_ == DIM_NUM_ONE;
+    }
 
     std::string VectorToString(const std::vector<int64_t>& s);
     std::string VectorToString(const int64_t* s, int64_t size);
