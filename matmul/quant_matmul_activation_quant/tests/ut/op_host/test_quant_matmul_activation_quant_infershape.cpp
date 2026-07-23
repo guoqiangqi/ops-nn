@@ -27,6 +27,7 @@ using namespace ut_str;
 namespace {
 
 struct QuantMatmulActivationQuantInferShapeParam {
+    std::string socVersion;
     std::string caseName;
     size_t inputNum = 0UL;
     gert::Shape x1;
@@ -55,7 +56,7 @@ struct QuantMatmulActivationQuantInferShapeParam {
     gert::Shape expectYScale;
 };
 
-static std::vector<QuantMatmulActivationQuantInferShapeParam> GetParams()
+static std::vector<QuantMatmulActivationQuantInferShapeParam> LoadParams(const std::string& socVersion)
 {
     std::vector<QuantMatmulActivationQuantInferShapeParam> params;
     std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
@@ -63,6 +64,7 @@ static std::vector<QuantMatmulActivationQuantInferShapeParam> GetParams()
                                     "test_quant_matmul_activation_quant_infershape.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
+        std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
         return params;
     }
 
@@ -78,12 +80,13 @@ static std::vector<QuantMatmulActivationQuantInferShapeParam> GetParams()
         }
         std::vector<std::string> cols;
         SplitStr2Vec(line, ",", cols);
-        if (cols.size() < 25UL) {
+        if (cols.size() < 26UL) {
             continue;
         }
 
         QuantMatmulActivationQuantInferShapeParam param;
         size_t idx = 0UL;
+        param.socVersion = Trim(cols[idx++]);
         param.caseName = Trim(cols[idx++]);
         param.inputNum = static_cast<size_t>(ParseInt64OrDefault(cols[idx++], 0));
         param.x1 = ParseShape(cols[idx++]);
@@ -116,6 +119,11 @@ static std::vector<QuantMatmulActivationQuantInferShapeParam> GetParams()
         if (!expectYScaleStr.empty()) {
             param.expectYScale = ParseShape(expectYScaleStr);
         }
+
+        if (param.socVersion != socVersion) {
+            continue;
+        }
+
         params.push_back(param);
     }
 
@@ -214,7 +222,9 @@ TEST_P(TestQuantMatmulActivationQuantInferShape, InferShapeFromCsv)
     }
 }
 
+static const std::vector<QuantMatmulActivationQuantInferShapeParam> kCasesParams950 = LoadParams("Ascend950");
+
 INSTANTIATE_TEST_CASE_P(QuantMatmulActivationQuantInferShapeCsv, TestQuantMatmulActivationQuantInferShape,
-                        testing::ValuesIn(GetParams()));
+                        testing::ValuesIn(kCasesParams950));
 
 } // namespace

@@ -57,6 +57,7 @@ static const string kAscend950CompileInfo = R"({
 })";
 
 struct QuantMatmulActivationQuantTilingParam {
+    std::string socVersion;
     std::string caseName;
     gert::Shape x1Shape;
     gert::Shape x2OriginShape;
@@ -90,7 +91,7 @@ struct QuantMatmulActivationQuantTilingCsvLoadResult {
     std::vector<std::string> errors;
 };
 
-static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams()
+static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams(const std::string& socVersion)
 {
     QuantMatmulActivationQuantTilingCsvLoadResult result;
     std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
@@ -104,7 +105,7 @@ static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams()
 
     std::string line;
     bool skipHeader = true;
-    constexpr size_t kExpectedCols = 27UL;
+    constexpr size_t kExpectedCols = 28UL;
     size_t lineNo = 0UL;
     while (std::getline(csvData, line)) {
         ++lineNo;
@@ -129,6 +130,7 @@ static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams()
         try {
             QuantMatmulActivationQuantTilingParam param;
             size_t idx = 0UL;
+            param.socVersion = Trim(cols[idx++]);
             param.caseName = Trim(cols[idx++]);
             param.x1Shape = ParseShape(cols[idx++]);
             param.x2OriginShape = ParseShape(cols[idx++]);
@@ -162,6 +164,11 @@ static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams()
             param.expectResult = (strcasecmp(Trim(cols[idx++]).c_str(), "true") == 0);
             std::string tilingKeyStr = Trim(cols[idx++]);
             param.expectTilingKey = tilingKeyStr.empty() ? -1 : stoll(tilingKeyStr);
+
+            if (param.socVersion != socVersion) {
+                continue;
+            }
+
             result.params.push_back(param);
         } catch (const std::exception& e) {
             result.errors.push_back("skip invalid csv line " + std::to_string(lineNo) + " in " + casePath + ": " +
@@ -170,14 +177,14 @@ static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams()
     }
 
     if (result.params.empty()) {
-        result.errors.push_back("no valid tiling cases loaded from: " + casePath);
+        result.errors.push_back("no valid tiling cases loaded from: " + casePath + " for socVersion: " + socVersion);
     }
     return result;
 }
 
 static const QuantMatmulActivationQuantTilingCsvLoadResult& GetParamsLoadResult()
 {
-    static const QuantMatmulActivationQuantTilingCsvLoadResult kCases = LoadParams();
+    static const QuantMatmulActivationQuantTilingCsvLoadResult kCases = LoadParams("Ascend950");
     return kCases;
 }
 
