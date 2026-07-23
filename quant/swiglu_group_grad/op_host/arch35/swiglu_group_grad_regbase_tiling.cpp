@@ -98,8 +98,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, gradYStorageShape);
     const gert::Shape& gradYShape = gradYStorageShape->GetStorageShape();
     OP_CHECK_IF(gradYShape.GetDimNum() != DIM_TWO && gradYShape.GetDimNum() != DIM_THREE,
-                OP_LOGE(tilingContext->GetNodeName(),
-                        "grad_y must be 2D (T, H) or 3D (B, S, H), got %ld dims.", gradYShape.GetDimNum()),
+                OP_LOGE(tilingContext->GetNodeName(), "grad_y must be 2D (T, H) or 3D (B, S, H), got %ld dims.",
+                        gradYShape.GetDimNum()),
                 return ge::GRAPH_FAILED);
 
     if (gradYShape.GetDimNum() == DIM_TWO) {
@@ -107,10 +107,10 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CheckShape()
     } else {
         const int64_t gradYDim0 = gradYShape.GetDim(0);
         const int64_t gradYDim1 = gradYShape.GetDim(1);
-        OP_CHECK_IF(gradYDim0 > 0 && gradYDim1 > std::numeric_limits<int64_t>::max() / gradYDim0,
-                    OP_LOGE(tilingContext->GetNodeName(), "grad_y rows overflow: dim0=%ld, dim1=%ld", gradYDim0,
-                            gradYDim1),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            gradYDim0 > 0 && gradYDim1 > std::numeric_limits<int64_t>::max() / gradYDim0,
+            OP_LOGE(tilingContext->GetNodeName(), "grad_y rows overflow: dim0=%ld, dim1=%ld", gradYDim0, gradYDim1),
+            return ge::GRAPH_FAILED);
         totalRows_ = gradYDim0 * gradYDim1;
     }
     H_ = gradYShape.GetDim(gradYShape.GetDimNum() - 1);
@@ -128,8 +128,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CheckShape()
         const int64_t xDim0 = xShape.GetDim(0);
         const int64_t xDim1 = xShape.GetDim(1);
         OP_CHECK_IF(xDim0 != gradYShape.GetDim(0) || xDim1 != gradYShape.GetDim(1),
-                    OP_LOGE(tilingContext->GetNodeName(), "x [B,S] must match grad_y [B,S]"),
-                    return ge::GRAPH_FAILED);
+                    OP_LOGE(tilingContext->GetNodeName(), "x [B,S] must match grad_y [B,S]"), return ge::GRAPH_FAILED);
         OP_CHECK_IF(xDim0 > 0 && xDim1 > std::numeric_limits<int64_t>::max() / xDim0,
                     OP_LOGE(tilingContext->GetNodeName(), "x rows overflow: dim0=%ld, dim1=%ld", xDim0, xDim1),
                     return ge::GRAPH_FAILED);
@@ -179,8 +178,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseOptionalInputs()
                             weightShape.GetDim(weightShape.GetDimNum() - 1)),
                     return ge::GRAPH_FAILED);
         if (gradYShape.GetDimNum() == DIM_THREE) {
-            OP_CHECK_IF(weightShape.GetDim(0) != gradYShape.GetDim(0) ||
-                            weightShape.GetDim(1) != gradYShape.GetDim(1),
+            OP_CHECK_IF(weightShape.GetDim(0) != gradYShape.GetDim(0) || weightShape.GetDim(1) != gradYShape.GetDim(1),
                         OP_LOGE(tilingContext->GetNodeName(), "weight [B,S] must match grad_y [B,S]"),
                         return ge::GRAPH_FAILED);
         } else {
@@ -203,11 +201,11 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseOptionalInputs()
                             yOriginShape.GetDimNum(), gradYShape.GetDimNum()),
                     return ge::GRAPH_FAILED);
         for (int64_t i = 0; i < static_cast<int64_t>(gradYShape.GetDimNum()); ++i) {
-            OP_CHECK_IF(yOriginShape.GetDim(i) != gradYShape.GetDim(i),
-                        OP_LOGE(tilingContext->GetNodeName(),
-                                "y_origin.shape[%ld]=%ld must match grad_y.shape[%ld]=%ld", i,
-                                yOriginShape.GetDim(i), i, gradYShape.GetDim(i)),
-                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                yOriginShape.GetDim(i) != gradYShape.GetDim(i),
+                OP_LOGE(tilingContext->GetNodeName(), "y_origin.shape[%ld]=%ld must match grad_y.shape[%ld]=%ld", i,
+                        yOriginShape.GetDim(i), i, gradYShape.GetDim(i)),
+                return ge::GRAPH_FAILED);
         }
     }
 
