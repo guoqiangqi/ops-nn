@@ -128,78 +128,90 @@ int CreateAclTensor(
     *tensor = aclCreateTensor(
         shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
         *deviceAddr);
+    CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_FAILURE);
     return 0;
 }
 
 int main()
 {
     int32_t deviceId = 0;
-    aclrtStream stream;
+    aclrtStream stream = nullptr;
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-    // 构造输入 tensor
     aclTensor* input_grad = nullptr;
     void* input_gradDeviceAddr = nullptr;
     aclTensor* input_x = nullptr;
     void* input_xDeviceAddr = nullptr;
-    std::vector<int64_t> input_gradShape = {5};
-    std::vector<float> input_gradHostData(5, 1);
-    ret = CreateAclTensor(input_gradHostData, input_gradShape, &input_gradDeviceAddr, aclDataType::ACL_FLOAT16, &input_grad);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    std::vector<int64_t> input_xShape = {5};
-    std::vector<float> input_xHostData(5, 1);
-    ret = CreateAclTensor(input_xHostData, input_xShape, &input_xDeviceAddr, aclDataType::ACL_FLOAT16, &input_x);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-    // 构造输出 tensor
     aclTensor* output_y = nullptr;
     void* output_yDeviceAddr = nullptr;
-    std::vector<int64_t> output_yShape = {5};
-    std::vector<float> output_yHostData(5, 0);
-    ret = CreateAclTensor(output_yHostData, output_yShape, &output_yDeviceAddr, aclDataType::ACL_FLOAT16, &output_y);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-
-    // 调用 aclnnSoftShrinkGradGetWorkspaceSize 第一段接口
+    void* workspaceAddr = nullptr;
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
+    std::vector<int64_t> input_gradShape = {5};
+    std::vector<float> input_gradHostData(5, 1);
+    std::vector<int64_t> input_xShape = {5};
+    std::vector<float> input_xHostData(5, 1);
+    std::vector<int64_t> output_yShape = {5};
+    std::vector<float> output_yHostData(5, 0);
+
+    // 构造输入 tensor
+    ret = CreateAclTensor(input_gradHostData, input_gradShape, &input_gradDeviceAddr, aclDataType::ACL_FLOAT16, &input_grad);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
+    ret = CreateAclTensor(input_xHostData, input_xShape, &input_xDeviceAddr, aclDataType::ACL_FLOAT16, &input_x);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
+
+    // 构造输出 tensor
+    ret = CreateAclTensor(output_yHostData, output_yShape, &output_yDeviceAddr, aclDataType::ACL_FLOAT16, &output_y);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
+
+    // 调用 aclnnSoftShrinkGradGetWorkspaceSize 第一段接口
     ret = aclnnSoftShrinkGradGetWorkspaceSize(input_grad, input_x, 0.5f, output_y, &workspaceSize, &executor);
-    CHECK_RET(ret == ACLNN_SUCCESS, LOG_PRINT("aclnnSoftShrinkGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACLNN_SUCCESS, LOG_PRINT("aclnnSoftShrinkGradGetWorkspaceSize failed. ERROR: %d\n", ret); goto cleanup);
 
     // 申请 workspace
-    void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
     }
 
     // 调用 aclnnSoftShrinkGrad 第二段接口
     ret = aclnnSoftShrinkGrad(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACLNN_SUCCESS, LOG_PRINT("aclnnSoftShrinkGrad failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACLNN_SUCCESS, LOG_PRINT("aclnnSoftShrinkGrad failed. ERROR: %d\n", ret); goto cleanup);
 
     // 同步等待
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto cleanup);
 
-    // 释放资源
-    aclDestroyTensor(input_grad);
-    aclrtFree(input_gradDeviceAddr);
-    aclDestroyTensor(input_x);
-    aclrtFree(input_xDeviceAddr);
-
-    aclDestroyTensor(output_y);
-    aclrtFree(output_yDeviceAddr);
-    if (workspaceSize > 0) {
+cleanup:
+    if (input_grad != nullptr) {
+        aclDestroyTensor(input_grad);
+    }
+    if (input_gradDeviceAddr != nullptr) {
+        aclrtFree(input_gradDeviceAddr);
+    }
+    if (input_x != nullptr) {
+        aclDestroyTensor(input_x);
+    }
+    if (input_xDeviceAddr != nullptr) {
+        aclrtFree(input_xDeviceAddr);
+    }
+    if (output_y != nullptr) {
+        aclDestroyTensor(output_y);
+    }
+    if (output_yDeviceAddr != nullptr) {
+        aclrtFree(output_yDeviceAddr);
+    }
+    if (workspaceAddr != nullptr) {
         aclrtFree(workspaceAddr);
     }
     if (executor != nullptr) {
         aclDestroyOpExecutor(executor);
     }
-
-    aclrtDestroyStream(stream);
+    if (stream != nullptr) {
+        aclrtDestroyStream(stream);
+    }
     aclrtResetDevice(deviceId);
     aclFinalize();
-
-    return 0;
+    return ret;
 }
