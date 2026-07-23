@@ -37,8 +37,8 @@ template <typename T>
 void SetConstInput(size_t constIndex, ge::DataType dtype, T* constData, int64_t dataSize,
                    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>>& constTensors)
 {
-    std::unique_ptr<uint8_t[]> inputTensorHolder =
-        std::unique_ptr<uint8_t[]>(new uint8_t[sizeof(gert::Tensor) + sizeof(T) * dataSize]);
+    std::unique_ptr<uint8_t[]> inputTensorHolder = std::unique_ptr<uint8_t[]>(
+        new uint8_t[sizeof(gert::Tensor) + sizeof(T) * dataSize]);
     auto inputTensor = reinterpret_cast<gert::Tensor*>(inputTensorHolder.get());
     gert::Tensor tensor({{dataSize}, {dataSize}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kFollowing, dtype, nullptr);
     std::memcpy(inputTensor, &tensor, sizeof(gert::Tensor));
@@ -125,22 +125,10 @@ TEST_F(SleepTilingTest, Ascend950_cycles_pass_through)
     RunSleepTiling(1650000, "Ascend950", ge::GRAPH_SUCCESS, 1650000, 1U);
 }
 
-TEST_F(SleepTilingTest, Ascend950_cycles_minimum)
-{
-    RunSleepTiling(1, "Ascend950", ge::GRAPH_SUCCESS, 1, 1U);
-}
+TEST_F(SleepTilingTest, Ascend950_cycles_minimum) { RunSleepTiling(1, "Ascend950", ge::GRAPH_SUCCESS, 1, 1U); }
 
-TEST_F(SleepTilingTest, cycles_zero_failed)
-{
-    RunSleepTiling(0, "Ascend950", ge::GRAPH_FAILED);
-}
+TEST_F(SleepTilingTest, cycles_zero_failed) { RunSleepTiling(0, "Ascend950", ge::GRAPH_FAILED); }
 
-TEST_F(SleepTilingTest, cycles_negative_failed)
-{
-    RunSleepTiling(-100, "Ascend950", ge::GRAPH_FAILED);
-}
+TEST_F(SleepTilingTest, cycles_negative_failed) { RunSleepTiling(-100, "Ascend950", ge::GRAPH_FAILED); }
 
-TEST_F(SleepTilingTest, unsupported_soc_failed)
-{
-    RunSleepTiling(1000000, "Ascend910B", ge::GRAPH_FAILED);
-}
+TEST_F(SleepTilingTest, unsupported_soc_failed) { RunSleepTiling(1000000, "Ascend910B", ge::GRAPH_FAILED); }
