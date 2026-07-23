@@ -53,7 +53,8 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
 
     gert::Shape gradYShape = testCase.gradYShape;
     gert::Shape xShape = testCase.xShape;
-    gert::Shape weightShape = {gradYShape.GetDim(0), 1};
+    gert::Shape weightShape = gradYShape;
+    weightShape.SetDim(weightShape.GetDimNum() - 1, 1);
     gert::Shape yOriginShape = gradYShape;
     gert::Shape groupIndexShape = {2};
     gert::Shape gradXShape = {};
@@ -63,9 +64,16 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
         1, 1, testCase.hasWeight ? 1U : 0U, testCase.hasYOrigin ? 1U : 0U, testCase.hasGroupIndex ? 1U : 0U,
     };
     std::vector<uint32_t> outputInstanceNum = {1, 1};
-    std::vector<void*> inputShapes = {&gradYShape, &xShape, testCase.hasWeight ? &weightShape : nullptr,
-                                      testCase.hasYOrigin ? &yOriginShape : nullptr,
-                                      testCase.hasGroupIndex ? &groupIndexShape : nullptr};
+    std::vector<void*> inputShapes = {&gradYShape, &xShape};
+    if (testCase.hasWeight) {
+        inputShapes.emplace_back(&weightShape);
+    }
+    if (testCase.hasYOrigin) {
+        inputShapes.emplace_back(&yOriginShape);
+    }
+    if (testCase.hasGroupIndex) {
+        inputShapes.emplace_back(&groupIndexShape);
+    }
 
     gert::InferShapeContextFaker contextFaker;
     contextFaker.NodeIoNum(inputShapes.size(), 2)
@@ -76,14 +84,15 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
         .NodeInputTd(1, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(0, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+    int32_t optionalInputIndex = 2;
     if (testCase.hasWeight) {
-        contextFaker.NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+        contextFaker.NodeInputTd(optionalInputIndex++, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
     }
     if (testCase.hasYOrigin) {
-        contextFaker.NodeInputTd(3, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND);
+        contextFaker.NodeInputTd(optionalInputIndex++, testCase.dtype, ge::FORMAT_ND, ge::FORMAT_ND);
     }
     if (testCase.hasGroupIndex) {
-        contextFaker.NodeInputTd(4, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND);
+        contextFaker.NodeInputTd(optionalInputIndex, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND);
     }
 
     auto holder = contextFaker.Build();
@@ -104,9 +113,10 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
         EXPECT_EQ(outputGradXShape->GetDim(dim), xShape.GetDim(dim));
     }
     if (testCase.hasWeight) {
-        EXPECT_EQ(outputGradWeightShape->GetDimNum(), 2);
-        EXPECT_EQ(outputGradWeightShape->GetDim(0), gradYShape.GetDim(0));
-        EXPECT_EQ(outputGradWeightShape->GetDim(1), 1);
+        EXPECT_EQ(outputGradWeightShape->GetDimNum(), weightShape.GetDimNum());
+        for (size_t dim = 0; dim < weightShape.GetDimNum(); ++dim) {
+            EXPECT_EQ(outputGradWeightShape->GetDim(dim), weightShape.GetDim(dim));
+        }
     } else {
         EXPECT_EQ(outputGradWeightShape->GetDimNum(), 0);
     }

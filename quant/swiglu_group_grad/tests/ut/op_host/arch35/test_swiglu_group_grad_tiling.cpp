@@ -102,7 +102,8 @@ void ExecuteTilingCase(const TilingCase& testCase)
     xStorageShape.MutableStorageShape() = testCase.xShape;
     xStorageShape.MutableOriginShape() = xStorageShape.MutableStorageShape();
     gert::StorageShape weightStorageShape;
-    weightStorageShape.MutableStorageShape() = gert::Shape({testCase.gradYShape.GetDim(0), 1});
+    weightStorageShape.MutableStorageShape() = testCase.gradYShape;
+    weightStorageShape.MutableStorageShape().SetDim(weightStorageShape.MutableStorageShape().GetDimNum() - 1, 1);
     weightStorageShape.MutableOriginShape() = weightStorageShape.MutableStorageShape();
     gert::StorageShape yOriginStorageShape;
     yOriginStorageShape.MutableStorageShape() = testCase.gradYShape;
@@ -115,7 +116,7 @@ void ExecuteTilingCase(const TilingCase& testCase)
     gradXStorageShape.MutableOriginShape() = gradXStorageShape.MutableStorageShape();
     gert::StorageShape gradWeightStorageShape;
     if (testCase.hasWeight) {
-        gradWeightStorageShape.MutableStorageShape() = gert::Shape({testCase.gradYShape.GetDim(0), 1});
+        gradWeightStorageShape.MutableStorageShape() = weightStorageShape.MutableStorageShape();
         gradWeightStorageShape.MutableOriginShape() = gradWeightStorageShape.MutableStorageShape();
     }
 
@@ -246,6 +247,17 @@ TEST_F(SwigluGroupGradTilingTest, tiling_accepts_3d_input)
     TilingCase testCase;
     testCase.gradYShape = {2, 4, 16};
     testCase.xShape = {2, 4, 32};
+    ExecuteTilingCase(testCase);
+}
+
+TEST_F(SwigluGroupGradTilingTest, tiling_accepts_3d_input_with_all_optional_inputs)
+{
+    TilingCase testCase;
+    testCase.gradYShape = {2, 4, 16};
+    testCase.xShape = {2, 4, 32};
+    testCase.hasWeight = true;
+    testCase.hasYOrigin = true;
+    testCase.hasGroupIndex = true;
     ExecuteTilingCase(testCase);
 }
 

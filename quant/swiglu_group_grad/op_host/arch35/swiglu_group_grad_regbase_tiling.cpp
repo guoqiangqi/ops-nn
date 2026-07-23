@@ -15,6 +15,7 @@
 
 #include "swiglu_group_grad_regbase_tiling.h"
 #include <algorithm>
+#include <limits>
 #include <graph/utils/type_utils.h>
 #include "register/op_def_registry.h"
 #include "register/op_impl_registry.h"
@@ -96,26 +97,51 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CheckShape()
     auto gradYStorageShape = tilingContext->GetInputShape(GRAD_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, gradYStorageShape);
     const gert::Shape& gradYShape = gradYStorageShape->GetStorageShape();
-    OP_CHECK_IF(
-        gradYShape.GetDimNum() != 2,
-        OP_LOGE(tilingContext->GetNodeName(), "grad_y must be 2D (T, H), got %ld dims.", gradYShape.GetDimNum()),
-        return ge::GRAPH_FAILED);
-    totalRows_ = gradYShape.GetDim(0);
-    H_ = gradYShape.GetDim(1);
+    OP_CHECK_IF(gradYShape.GetDimNum() != DIM_TWO && gradYShape.GetDimNum() != DIM_THREE,
+                OP_LOGE(tilingContext->GetNodeName(),
+                        "grad_y must be 2D (T, H) or 3D (B, S, H), got %ld dims.", gradYShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
+
+    if (gradYShape.GetDimNum() == DIM_TWO) {
+        totalRows_ = gradYShape.GetDim(0);
+    } else {
+        const int64_t gradYDim0 = gradYShape.GetDim(0);
+        const int64_t gradYDim1 = gradYShape.GetDim(1);
+        OP_CHECK_IF(gradYDim0 > 0 && gradYDim1 > std::numeric_limits<int64_t>::max() / gradYDim0,
+                    OP_LOGE(tilingContext->GetNodeName(), "grad_y rows overflow: dim0=%ld, dim1=%ld", gradYDim0,
+                            gradYDim1),
+                    return ge::GRAPH_FAILED);
+        totalRows_ = gradYDim0 * gradYDim1;
+    }
+    H_ = gradYShape.GetDim(gradYShape.GetDimNum() - 1);
 
     auto xStorageShape = tilingContext->GetInputShape(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, xStorageShape);
     const gert::Shape& xShape = xStorageShape->GetStorageShape();
-    OP_CHECK_IF(xShape.GetDimNum() != 2,
-                OP_LOGE(tilingContext->GetNodeName(), "x must be 2D (T, 2H), got %ld dims.", xShape.GetDimNum()),
+    OP_CHECK_IF(xShape.GetDimNum() != gradYShape.GetDimNum(),
+                OP_LOGE(tilingContext->GetNodeName(), "x dims=%ld must match grad_y dims=%ld", xShape.GetDimNum(),
+                        gradYShape.GetDimNum()),
                 return ge::GRAPH_FAILED);
-    dim2H_ = xShape.GetDim(1);
 
-    OP_CHECK_IF(
-        xShape.GetDim(0) != totalRows_,
-        OP_LOGE(tilingContext->GetNodeName(), "x.shape[0]=%ld != grad_y.shape[0]=%ld", xShape.GetDim(0), totalRows_),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(dim2H_ != H_ * 2, OP_LOGE(tilingContext->GetNodeName(), "x.shape[1]=%ld != 2*H=%ld", dim2H_, H_ * 2),
+    int64_t xTotalRows = xShape.GetDim(0);
+    if (xShape.GetDimNum() == DIM_THREE) {
+        const int64_t xDim0 = xShape.GetDim(0);
+        const int64_t xDim1 = xShape.GetDim(1);
+        OP_CHECK_IF(xDim0 != gradYShape.GetDim(0) || xDim1 != gradYShape.GetDim(1),
+                    OP_LOGE(tilingContext->GetNodeName(), "x [B,S] must match grad_y [B,S]"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(xDim0 > 0 && xDim1 > std::numeric_limits<int64_t>::max() / xDim0,
+                    OP_LOGE(tilingContext->GetNodeName(), "x rows overflow: dim0=%ld, dim1=%ld", xDim0, xDim1),
+                    return ge::GRAPH_FAILED);
+        xTotalRows = xDim0 * xDim1;
+    }
+    dim2H_ = xShape.GetDim(xShape.GetDimNum() - 1);
+
+    OP_CHECK_IF(xTotalRows != totalRows_,
+                OP_LOGE(tilingContext->GetNodeName(), "x rows=%ld != grad_y rows=%ld", xTotalRows, totalRows_),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(dim2H_ != H_ * DIM_TWO,
+                OP_LOGE(tilingContext->GetNodeName(), "x.shape[-1]=%ld != 2*H=%ld", dim2H_, H_ * DIM_TWO),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(H_ <= 0, OP_LOGE(tilingContext->GetNodeName(), "H=%ld must be > 0", H_), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -143,8 +169,26 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseOptionalInputs()
 
     if (isWeight_ == 1) {
         const gert::Shape& weightShape = weightStorageShape->GetStorageShape();
-        OP_CHECK_IF(weightShape.GetDimNum() != 2 || weightShape.GetDim(0) != totalRows_ || weightShape.GetDim(1) != 1,
-                    OP_LOGE(tilingContext->GetNodeName(), "weight must have shape [T, 1]"), return ge::GRAPH_FAILED);
+        const gert::Shape& gradYShape = tilingContext->GetInputShape(GRAD_Y_INDEX)->GetStorageShape();
+        OP_CHECK_IF(weightShape.GetDimNum() != gradYShape.GetDimNum(),
+                    OP_LOGE(tilingContext->GetNodeName(), "weight dims=%ld must match grad_y dims=%ld",
+                            weightShape.GetDimNum(), gradYShape.GetDimNum()),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(weightShape.GetDim(weightShape.GetDimNum() - 1) != 1,
+                    OP_LOGE(tilingContext->GetNodeName(), "weight.shape[-1]=%ld must be 1",
+                            weightShape.GetDim(weightShape.GetDimNum() - 1)),
+                    return ge::GRAPH_FAILED);
+        if (gradYShape.GetDimNum() == DIM_THREE) {
+            OP_CHECK_IF(weightShape.GetDim(0) != gradYShape.GetDim(0) ||
+                            weightShape.GetDim(1) != gradYShape.GetDim(1),
+                        OP_LOGE(tilingContext->GetNodeName(), "weight [B,S] must match grad_y [B,S]"),
+                        return ge::GRAPH_FAILED);
+        } else {
+            OP_CHECK_IF(weightShape.GetDim(0) != totalRows_,
+                        OP_LOGE(tilingContext->GetNodeName(), "weight.shape[0]=%ld != totalRows=%ld",
+                                weightShape.GetDim(0), totalRows_),
+                        return ge::GRAPH_FAILED);
+        }
         auto gradWeightOut = tilingContext->GetOutputShape(1);
         OP_CHECK_IF(gradWeightOut == nullptr,
                     OP_LOGE(tilingContext->GetNodeName(), "grad_weight must be non-null when weight is present"),
@@ -153,9 +197,18 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseOptionalInputs()
 
     if (isYOrigin_ == 1) {
         const gert::Shape& yOriginShape = yOriginStorageShape->GetStorageShape();
-        OP_CHECK_IF(
-            yOriginShape.GetDimNum() != 2 || yOriginShape.GetDim(0) != totalRows_ || yOriginShape.GetDim(1) != H_,
-            OP_LOGE(tilingContext->GetNodeName(), "y_origin must have shape [T, H]"), return ge::GRAPH_FAILED);
+        const gert::Shape& gradYShape = tilingContext->GetInputShape(GRAD_Y_INDEX)->GetStorageShape();
+        OP_CHECK_IF(yOriginShape.GetDimNum() != gradYShape.GetDimNum(),
+                    OP_LOGE(tilingContext->GetNodeName(), "y_origin dims=%ld must match grad_y dims=%ld",
+                            yOriginShape.GetDimNum(), gradYShape.GetDimNum()),
+                    return ge::GRAPH_FAILED);
+        for (int64_t i = 0; i < static_cast<int64_t>(gradYShape.GetDimNum()); ++i) {
+            OP_CHECK_IF(yOriginShape.GetDim(i) != gradYShape.GetDim(i),
+                        OP_LOGE(tilingContext->GetNodeName(),
+                                "y_origin.shape[%ld]=%ld must match grad_y.shape[%ld]=%ld", i,
+                                yOriginShape.GetDim(i), i, gradYShape.GetDim(i)),
+                        return ge::GRAPH_FAILED);
+        }
     }
 
     if (isGroupIndex_ == 1) {
