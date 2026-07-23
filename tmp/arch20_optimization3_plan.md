@@ -168,19 +168,20 @@ calBuf:
 
 ```cpp
 void Process() {
-    // Phase 1: 计算每个 batch 的阈值，写入 workspace
     for (b = 0; b < loopBatch_; b++) {
+        // Phase 1: 算阈值（标量，留在寄存器里，不写 GM）
         float threshold = ComputeThreshold(b);
-        thresholdGm.SetValue(b, threshold);  // 写 1 个 float 到 GM workspace
+        
+        // Phase 2: 直接用阈值，向量化应用
+        ApplyThreshold(b, threshold);
     }
-    SyncAll();  // 确保所有 core 的阈值都写完
-    
-    // Phase 2: 向量化应用阈值
-    for (b = 0; b < loopBatch_; b++) {
-        ApplyThreshold(b);
-    }
+    // 无 SyncAll，无 thresholdGm workspace
 }
 ```
+
+**不需要 SyncAll：** 每个 core 算自己的 batch 阈值并直接应用，无跨 core 依赖。
+**不需要 threshold workspace：** 阈值是标量（1 个 float），留在寄存器里。
+**UB buffer 复用：** Phase 1 用 sortedValueLocal，Phase 2 覆盖为 logitsLocal（同一个 batch 内，顺序执行）。
 
 #### ComputeThreshold(b) — Phase 1
 
