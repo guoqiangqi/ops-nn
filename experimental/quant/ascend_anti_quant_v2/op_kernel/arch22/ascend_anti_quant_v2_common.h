@@ -30,7 +30,6 @@ __aicore__ inline constexpr uint32_t GetUbBlockSize()
     return 32U;
 }
 
-
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
 class AscendAntiQuantV2Base {
 public:
