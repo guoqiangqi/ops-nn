@@ -56,7 +56,7 @@ TILING_DATA_FIELD_DEF(int64_t, ubFactorTail);   // UB处理的r_in的尾块，�
 TILING_DATA_FIELD_DEF(int64_t, aBlockFactor);   // 每个AIV处理的行数a_in
 TILING_DATA_FIELD_DEF(int64_t, aLoopCountCeil); // CeilDiv(r, r_in)
 TILING_DATA_FIELD_DEF(int64_t, basicBlockLoop); // 二分累加：循环次数，折叠点左半部分的block数量
-TILING_DATA_FIELD_DEF(int64_t, mainFoldCount); // 二分累加：折叠的块数，折叠点右半部分的block数量减1
+TILING_DATA_FIELD_DEF(int64_t, mainFoldCount);  // 二分累加：折叠的块数，折叠点右半部分的block数量减1
 END_TILING_DATA_DEF;
 
 // ara 全载
@@ -161,6 +161,7 @@ constexpr int64_t MIN_A_LEN = 5;
 
 constexpr int64_t DIM_NUM_ONE = 1;
 constexpr int64_t MAX_DIMS = 8;
+constexpr int32_t BATCH_INVARIANT_LEVEL = 3;
 
 // binary add
 constexpr int64_t CONST_ZERO = 0;
@@ -254,6 +255,7 @@ protected:
 
     int64_t reduceAxes_;
     bool halfToFloat_;
+    bool enableBatchInvariant_{false};
 };
 
 // ar小尾轴
