@@ -43,7 +43,6 @@ namespace {
 const std::string PASS_NAME = "TensorScatterAddFusionPass";
 const int64_t CAPTURE_IDX_OUTPUT = 0l;
 const std::set<std::string> SUPPORTED_OP_TYPES = {"TensorScatterAdd", "ScatterNonAliasingAdd"};
-const std::string SCATTER_NON_ALIASING_ADD = "ScatterNonAliasingAdd";
 constexpr int32_t kPortSelf = 0;
 constexpr int32_t kPortIndices = 1;
 constexpr int32_t kPortUpdates = 2;
@@ -142,7 +141,9 @@ std::vector<PatternUniqPtr> TensorScatterAddFusionPass::Patterns()
     OPS_LOG_D(PASS_NAME.c_str(), "Enter Patterns for TensorScatterAddFusionPass");
     std::vector<PatternUniqPtr> patterns;
     patterns.emplace_back(MakePattern("TensorScatterAdd"));
-    patterns.emplace_back(MakePattern("ScatterNonAliasingAdd"));
+    if (!IsAscend950()) {
+        patterns.emplace_back(MakePattern("ScatterNonAliasingAdd"));
+    }
     return patterns;
 }
 
@@ -163,12 +164,6 @@ bool TensorScatterAddFusionPass::MeetRequirements(const std::unique_ptr<MatchRes
     std::string typeStr = nodeType.GetString();
     if (SUPPORTED_OP_TYPES.find(typeStr) == SUPPORTED_OP_TYPES.end()) {
         OPS_LOG_D(PASS_NAME.c_str(), "Matched node type %s is not supported, skip.", typeStr.c_str());
-        return false;
-    }
-
-    // ScatterNonAliasingAdd 在 Ascend950 上不走融合规则
-    if (typeStr == SCATTER_NON_ALIASING_ADD && IsAscend950()) {
-        OPS_LOG_D(PASS_NAME.c_str(), "ScatterNonAliasingAdd on Ascend950 skip fusion.");
         return false;
     }
 

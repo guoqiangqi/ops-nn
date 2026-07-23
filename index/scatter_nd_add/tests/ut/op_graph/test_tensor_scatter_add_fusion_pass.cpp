@@ -162,6 +162,21 @@ TEST_F(TensorScatterAddFusionPassTest, pattern_test)
 {
     OPS::NN::TensorScatterAddFusionPass pass;
     std::vector<PatternUniqPtr> patterns = pass.Patterns();
+    EXPECT_EQ(patterns.size(), 1);
+}
+
+TEST_F(TensorScatterAddFusionPassTest, pattern_test_mc62)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "MC62";
+    optiCompilationInfo.soc_version = "MC62";
+    fe::PlatformInfoManager::Instance().platform_info_map_["MC62"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    OPS::NN::TensorScatterAddFusionPass pass;
+    std::vector<PatternUniqPtr> patterns = pass.Patterns();
     EXPECT_EQ(patterns.size(), 2);
 }
 
