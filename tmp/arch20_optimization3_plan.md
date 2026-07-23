@@ -67,21 +67,31 @@ this->Input("original_logits")
 }
 ```
 
-### 3. tiling.cpp — 简化
+### 3. tiling.cpp — 310P 条件分支，不影响其他平台
 
-**删除：**
-- GROUP_SIZE 逻辑（numGroups_, remBatches_, remOffset_ 等）
-- outTensorBytes 计算（不再需要 outTensor）
-- mGmCumsumGTIndex / mGmRemVals workspace
+**不改其他平台的逻辑。** 用 `socVersion_ == NpuArch::DAV_2002` 条件分支：
 
-**新增：**
-- original_logits shape 检查（可选，为空则跳过）
-- threshold workspace: `batchSize * sizeof(float)`
+```cpp
+void CalDataPerCore() {
+    // 共享部分（不改）：dataNumInit, ubFactorElement, calUbSize 等
+    
+    if (socVersion_ == NpuArch::DAV_2002) {
+        // 310P: 不需要 GROUP_SIZE, outTensorBytes, mGmCumsumGTIndex, mGmRemVals
+        // workspace 只需 batchSize * sizeof(float) 存阈值
+    } else {
+        // 其他平台：原有逻辑完全不动
+        constexpr uint32_t GROUP_SIZE = BLOCK_BYTES / sizeof(outputT);
+        numGroups_ = batchSize_ / GROUP_SIZE;
+        // ... 原有 GROUP_SIZE, outTensorBytes 逻辑
+    }
+}
 
-**workspace 公式：**
-```
-旧: 16MB + batchSize * BLOCK_BYTES * 2
-新: 16MB + batchSize * sizeof(float)
+// RunKernelTiling:
+if (socVersion_ == NpuArch::DAV_2002) {
+    currentWorkspace[0] = syncWorkspaceSize + batchSize_ * sizeof(float);
+} else {
+    currentWorkspace[0] = syncWorkspaceSize + batchSize_ * BLOCK_BYTES * 2;  // 原有
+}
 ```
 
 ### 4. aclnn_apply_top_k_top_p.cpp — 传 logits
