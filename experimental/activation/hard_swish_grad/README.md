@@ -22,7 +22,7 @@
 
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 | :--- | :---: | :--- | :--- | :--- |
-| grad | 输入 | 上游梯度 Tensor | FLOAT16、FLOAT、BFLOAT16 | ND、NC1HWC0、FRACTAL_NZ |
+| grad | 输入 | 上游梯度 Tensor | FLOAT16、FLOAT、BFLOAT16 | ND |
 | x | 输入 | HardSwish 前向输入 Tensor，用于确定梯度系数 | 与 `grad` 一致 | 与 `grad` 一致 |
 | y | 输出 | HardSwish 反向梯度 Tensor | 与 `grad` 一致 | 与 `grad` 一致 |
 

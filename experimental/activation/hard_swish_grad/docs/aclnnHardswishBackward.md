@@ -40,7 +40,7 @@ aclnnStatus aclnnHardswishBackward(
 
 | 参数名 | 输入/输出 | 描述 | 数据类型 | 数据格式 | shape |
 | :--- | :---: | :--- | :--- | :--- | :--- |
-| gradOutput | 输入 | 上游梯度 Tensor | FLOAT16、FLOAT、BFLOAT16 | ND、NCHW、NHWC | 任意合法 shape |
+| gradOutput | 输入 | 上游梯度 Tensor | FLOAT16、FLOAT、BFLOAT16 | ND | 任意合法 shape |
 | self | 输入 | HardSwish 前向输入 Tensor | 与 `gradOutput` 一致 | 与 `gradOutput` 一致 | 与 `gradOutput` 一致 |
 | out | 输出 | HardSwish 反向梯度结果 Tensor | 与 `gradOutput` 一致 | 与 `gradOutput` 一致 | 与 `gradOutput` 一致 |
 | workspaceSize | 输出 | 返回 device 侧 workspace 大小 | - | - | - |
@@ -67,7 +67,7 @@ aclnnStatus aclnnHardswishBackward(
 - `gradOutput`、`self` 和 `out` 的数据类型必须一致。
 - `gradOutput`、`self` 和 `out` 的 shape 必须一致，不支持广播。
 - 支持 FLOAT16、FLOAT、BFLOAT16。
-- 支持 ND、NCHW、NHWC。
+- 支持 ND。
 - 支持非连续 Tensor。输入由接口转换为连续 Tensor，计算结果通过 ViewCopy 写入 `out`。
 - 支持动态 shape、动态 rank、scalar Tensor 和空 Tensor。
 - Tensor rank 不得超过框架支持的最大维度。
