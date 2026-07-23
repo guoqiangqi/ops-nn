@@ -62,12 +62,12 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* out)
 
     // 4. 检查输入和输出的类型、数据格式是否一致
     if (self->GetDataType() != out->GetDataType()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor's dtype[%s] should be same with output's dtype[%s].",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor's dtype[%s] should be the same as output's dtype[%s].",
                 op::ToString(self->GetDataType()).GetString(), op::ToString(out->GetDataType()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (self->GetStorageFormat() != out->GetStorageFormat()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor's format[%s] and output's format[%s] should be same.",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor's format[%s] and output's format[%s] should be the same.",
                 op::ToString(self->GetStorageFormat()).GetString(), op::ToString(out->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
