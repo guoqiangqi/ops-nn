@@ -125,45 +125,21 @@ inline bool IsBInnerAxisAligned(const QuantBatchMatmulInfo& inputParams)
     return bInnerAxisBytes != 0UL && bInnerAxisBytes % alignSize == 0UL;
 }
 
-inline bool IsWeightMustHitL2ByMatrixBytes(const QuantBatchMatmulInfo& inputParams, uint64_t l2Size,
-                                           uint64_t aMatrixBytes, uint64_t bMatrixBytes, uint64_t cMatrixBytes)
+inline bool IsBBatchBroadcast(const QuantBatchMatmulInfo& inputParams)
 {
-    if (l2Size == 0UL) {
-        return true;
-    }
-
-    const uint64_t batchA[] = {inputParams.batchA1, inputParams.batchA2, inputParams.batchA3, inputParams.batchA4};
     const uint64_t batchB[] = {inputParams.batchB1, inputParams.batchB2, inputParams.batchB3, inputParams.batchB4};
     const uint64_t batchC[] = {inputParams.batchC1, inputParams.batchC2, inputParams.batchC3, inputParams.batchC4};
-
-    for (uint32_t i = qmmv3_tiling_const::WINDOW_LEN; i > 0U; --i) {
-        const uint32_t batchIdx = i - 1U;
-        const bool isBroadcastB = batchB[batchIdx] == 1UL && batchC[batchIdx] > 1UL;
-        if (!isBroadcastB) {
-            continue;
+    for (uint32_t batchIdx = 0U; batchIdx < qmmv3_tiling_const::WINDOW_LEN; ++batchIdx) {
+        if (batchB[batchIdx] == 1UL && batchC[batchIdx] > 1UL) {
+            return true;
         }
-        uint64_t aInnerBatchCnt = 1UL;
-        uint64_t bInnerBatchCnt = 1UL;
-        uint64_t cInnerBatchCnt = 1UL;
-        for (uint32_t j = batchIdx + 1U; j < qmmv3_tiling_const::WINDOW_LEN; ++j) {
-            aInnerBatchCnt *= batchA[j];
-            bInnerBatchCnt *= batchB[j];
-            cInnerBatchCnt *= batchC[j];
-        }
-        const uint64_t broadcastAxisBytes = aInnerBatchCnt * aMatrixBytes + bInnerBatchCnt * bMatrixBytes +
-                                            cInnerBatchCnt * cMatrixBytes;
-        return broadcastAxisBytes < l2Size;
     }
     return false;
 }
 
-inline bool IsWeightMustHitL2(const QuantBatchMatmulInfo& inputParams, uint64_t l2Size)
+inline bool IsWeightMustHitL2(const QuantBatchMatmulInfo& inputParams)
 {
-    const uint64_t aMatrixBytes = GetSizeWithDataType(inputParams.mSize * inputParams.kSize, inputParams.aDtype);
-    const uint64_t bMatrixBytes = GetSizeWithDataType(inputParams.kSize * inputParams.nSize, inputParams.bDtype);
-    const uint64_t cMatrixBytes = GetSizeWithDataType(inputParams.mSize * inputParams.nSize, inputParams.cDtype);
-    return !IsBInnerAxisAligned(inputParams) ||
-           IsWeightMustHitL2ByMatrixBytes(inputParams, l2Size, aMatrixBytes, bMatrixBytes, cMatrixBytes);
+    return IsBBatchBroadcast(inputParams) || !IsBInnerAxisAligned(inputParams);
 }
 
 inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
