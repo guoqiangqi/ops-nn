@@ -95,18 +95,28 @@ void ExecuteTilingCase(const TilingCase& testCase)
     auto* workspaceSizes = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
     ASSERT_NE(tilingData, nullptr);
 
-    gert::StorageShape gradYStorageShape(testCase.gradYShape, testCase.gradYShape);
-    gert::StorageShape xStorageShape(testCase.xShape, testCase.xShape);
-    gert::Shape weightTmpShape({testCase.gradYShape.GetDim(0), 1});
-    gert::StorageShape weightStorageShape(weightTmpShape, weightTmpShape);
-    gert::StorageShape yOriginStorageShape(testCase.gradYShape, testCase.gradYShape);
-    gert::StorageShape groupIndexStorageShape({2}, {2});
-    gert::StorageShape gradXStorageShape(testCase.xShape, testCase.xShape);
-    gert::Shape emptyShape;
-    gert::StorageShape gradWeightStorageShape(emptyShape, emptyShape);
+    gert::StorageShape gradYStorageShape;
+    gradYStorageShape.MutableStorageShape() = testCase.gradYShape;
+    gradYStorageShape.MutableOriginShape() = gradYStorageShape.MutableStorageShape();
+    gert::StorageShape xStorageShape;
+    xStorageShape.MutableStorageShape() = testCase.xShape;
+    xStorageShape.MutableOriginShape() = xStorageShape.MutableStorageShape();
+    gert::StorageShape weightStorageShape;
+    weightStorageShape.MutableStorageShape() = gert::Shape({testCase.gradYShape.GetDim(0), 1});
+    weightStorageShape.MutableOriginShape() = weightStorageShape.MutableStorageShape();
+    gert::StorageShape yOriginStorageShape;
+    yOriginStorageShape.MutableStorageShape() = testCase.gradYShape;
+    yOriginStorageShape.MutableOriginShape() = yOriginStorageShape.MutableStorageShape();
+    gert::StorageShape groupIndexStorageShape;
+    groupIndexStorageShape.MutableStorageShape() = gert::Shape({2});
+    groupIndexStorageShape.MutableOriginShape() = groupIndexStorageShape.MutableStorageShape();
+    gert::StorageShape gradXStorageShape;
+    gradXStorageShape.MutableStorageShape() = testCase.xShape;
+    gradXStorageShape.MutableOriginShape() = gradXStorageShape.MutableStorageShape();
+    gert::StorageShape gradWeightStorageShape;
     if (testCase.hasWeight) {
-        gert::Shape gradWeightTmpShape({testCase.gradYShape.GetDim(0), 1});
-        gradWeightStorageShape = gert::StorageShape(gradWeightTmpShape, gradWeightTmpShape);
+        gradWeightStorageShape.MutableStorageShape() = gert::Shape({testCase.gradYShape.GetDim(0), 1});
+        gradWeightStorageShape.MutableOriginShape() = gradWeightStorageShape.MutableStorageShape();
     }
 
     std::vector<uint32_t> inputInstanceNum = {1, 1, 1, 1, 1};
