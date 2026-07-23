@@ -126,7 +126,7 @@ public:
         BlockEpilogueParams epilogueParams;
         BlockSchedulerParams schParams;
         QBMMTiling qbmmParams;
-        uint32_t weightMustHitL2TilingFlag{1U};
+        uint32_t weightMustHitL2{1U};
         Params() = default;
     };
 
@@ -144,7 +144,7 @@ private:
     __aicore__ inline void UpdateMMGlobalAddr();
     __aicore__ inline void Iterate(int64_t singleCoreM, int64_t singleCoreN);
     __aicore__ inline void End();
-    __aicore__ inline void SetWeightL2Cache(int64_t currentBasicBlockM, uint32_t weightMustHitL2TilingFlag);
+    __aicore__ inline void SetBL2Cache(int64_t currentBasicBlockM, uint32_t weightMustHitL2);
 
 private:
     BlockMmad mmadOp_;
@@ -328,11 +328,11 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
 }
 
 QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
-__aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::SetWeightL2Cache(
-    int64_t currentBasicBlockM, uint32_t weightMustHitL2TilingFlag)
+__aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::SetBL2Cache(
+    int64_t currentBasicBlockM, uint32_t weightMustHitL2)
 {
     if ASCEND_IS_AIC {
-        const bool disableWeightL2 = weightMustHitL2TilingFlag == 0U &&
+        const bool disableWeightL2 = weightMustHitL2 == 0U &&
                                      currentBasicBlockM >= Get<MNK_M>(problemShape_);
         bGlobal_.SetL2CacheHint(disableWeightL2 ? AscendC::CacheMode::CACHE_MODE_DISABLE :
                                                   AscendC::CacheMode::CACHE_MODE_NORMAL);
@@ -367,7 +367,7 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
         if (Get<MNK_M>(singleShape) <= 0 || Get<MNK_N>(singleShape) <= 0) {
             return;
         }
-        SetWeightL2Cache(Get<MNK_M>(singleShape), params.weightMustHitL2TilingFlag);
+        SetBL2Cache(Get<MNK_M>(singleShape), params.weightMustHitL2);
         if (isPertile_) {
             if constexpr (!transA) {
                 AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> loadBalanceInfo = bs.GetLoadBalanceInfo();

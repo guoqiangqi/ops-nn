@@ -63,5 +63,5 @@ __aicore__ inline void QbmmMxTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR s
                 dataParams.batchB2, dataParams.batchB3, dataParams.batchB4, dataParams.batchC1, dataParams.batchC2,
                 dataParams.batchC3, dataParams.batchC4, dataParams.biasThreeDim, matmulTiling.baseM, matmulTiling.baseN,
                 matmulTiling.baseK, matmulTiling.isBias, matmulTiling.dbL0C},
-               matmulTiling.weightMustHitL2TilingFlag});
+               matmulTiling.weightMustHitL2});
 }
