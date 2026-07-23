@@ -185,10 +185,6 @@ ge::graphStatus CheckYShape(const gert::TilingContext& context, const MatMulV3Ar
     const size_t x2DimNum = x2Shape.GetDimNum();
     const size_t yDimNum = yShape.GetDimNum();
 
-    if (x1DimNum < NUM_TWO || x2DimNum < NUM_TWO || yDimNum < NUM_TWO) {
-        return ge::GRAPH_SUCCESS;
-    }
-
     const int64_t x1M = args.isATrans ? x1Shape[x1DimNum - 1] : x1Shape[x1DimNum - NUM_TWO];
     const int64_t x2N = args.isBTrans ? x2Shape[x2DimNum - NUM_TWO] : x2Shape[x2DimNum - 1];
     const int64_t yM = yShape[yDimNum - NUM_TWO];
