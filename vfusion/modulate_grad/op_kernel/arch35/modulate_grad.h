@@ -524,8 +524,10 @@ private:
             Duplicate<float>(kahanScaleComp, 0.0f, d_size);
             LocalTensor<float> kahanScaleTemp = kahanScaleTempBuf_.Get<float>();
             if (sizeof(T) == sizeof(float)) {
-                computegradScaleLocal_ = gradScaleLocalQueue_.AllocTensor<float>();
-                computegradShiftLocal_ = gradShiftLocalQueue_.AllocTensor<float>();
+                if (tileLIndex == 0) {
+                    computegradScaleLocal_ = gradScaleLocalQueue_.AllocTensor<float>();
+                    computegradShiftLocal_ = gradShiftLocalQueue_.AllocTensor<float>();
+                }
             } else {
                 computegradScaleLocal_ = gradScaleFloatBuf_.Get<float>();
                 computegradShiftLocal_ = gradShiftFloatBuf_.Get<float>();
@@ -575,7 +577,9 @@ private:
         }
         // shift-only path (has_shift_ && !has_scale_)
         if (sizeof(T) == sizeof(float)) {
-            computegradShiftLocal_ = gradShiftLocalQueue_.AllocTensor<float>();
+            if (tileLIndex == 0) {
+                computegradShiftLocal_ = gradShiftLocalQueue_.AllocTensor<float>();
+            }
         } else {
             computegradShiftLocal_ = gradShiftFloatBuf_.Get<float>();
         }
