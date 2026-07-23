@@ -14,10 +14,10 @@
  */
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "apply_adam_dag.h"
+#include "arch35/apply_adam_dag.h"
 #include "atvoss/elewise/elewise_sch.h"
 #include "atvoss/util/dfx.h"
-#include "apply_adam_tiling_struct.h"
+#include "arch35/apply_adam_tiling_data.h"
 
 using namespace AscendC;
 
