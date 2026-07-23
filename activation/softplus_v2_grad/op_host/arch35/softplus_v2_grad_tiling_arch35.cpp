@@ -605,6 +605,14 @@ ge::graphStatus SoftplusV2GradTiling::DoOneDimTilingAndSet()
     int64_t dimLen = 1;
     for (auto d : max_bro_shape_) dimLen *= d;
 
+    // 空 tensor / 0 维保护: 与广播路径 MultiCoreSplit 的 total_tiles==0 处理保持一致,
+    // 返回 GRAPH_FAILED。否则 OneDim 快路径会对空输入静默产出 SetBlockDim(0)+SUCCESS,
+    // 与主线广播路径 (GRAPH_FAILED) 行为分叉——纯性能优化不应引入功能 delta。
+    if (dimLen <= 0) {
+        OP_LOGE(ctx_->GetNodeName(), "OneDim dimLen=%lld invalid (empty tensor / 0-dim)", (long long)dimLen);
+        return ge::GRAPH_FAILED;
+    }
+
     // 计算 OneDim 路径的 tileNum (考虑 DoubleBuffer=2)
     // FP32: 3 TQue<DB=2> * sizeof(float) = 24 bytes/elem
     // FP16/BF16: (3 TQue<DB=2> * sizeof(T)) + (3 TBuf * sizeof(float)) = 12+12 = 24 bytes/elem
