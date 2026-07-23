@@ -16,12 +16,12 @@
 #include <map>
 #include "gtest/gtest.h"
 
-#include "../../../../op_api/aclnn_quant_matmul_activation_quant_weight_nz.h"
+#include "../../../op_api/aclnn_quant_matmul_activation_quant_weight_nz.h"
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/platform.h"
-#include "../../../../../../tests/ut/common/ut_string_utils.h"
+#include "../../../../../tests/ut/common/ut_string_utils.h"
 
 using namespace std;
 using namespace ut_str;
