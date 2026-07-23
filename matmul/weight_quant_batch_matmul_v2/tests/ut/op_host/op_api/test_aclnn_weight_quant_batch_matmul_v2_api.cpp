@@ -2577,7 +2577,7 @@ static WeightQuantBatchMatmulV2TestParam casesParamsAscend950[] = {
      CONTIGUOUS},
     {"Ascend950_case_a16mxf4_nd_weight_fp32",
      {2, 64},
-     {64, 16},
+     {64, 16}, // weight N=16 is packed (8 FP4 in 1 FP32), host unpacks to logical N=128
      {2, 128},
      {2, 128},
      {1, 128},
@@ -2767,7 +2767,7 @@ static void ThreadFunc(const WeightQuantBatchMatmulV2TestParam* params, size_t t
 static void TestMultiThread(const WeightQuantBatchMatmulV2TestParam* params, size_t testcase_num, size_t thread_num,
                             NpuArch arch = NpuArch::DAV_2201, op::SocVersion soc = op::SocVersion::ASCEND910B)
 {
-    std::thread threads[thread_num];
+    std::vector<std::thread> threads(thread_num);
     for (size_t idx = 0; idx < thread_num; ++idx) {
         threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num, arch, soc);
     }

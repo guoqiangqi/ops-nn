@@ -307,6 +307,8 @@ INSTANTIATE_TEST_SUITE_P(Ascend950_WeightQuantBatchMatmulNz, l2_weight_quant_bat
 static void ThreadFunc(const WeightQuantBatchMatmulNzTestParam* params, size_t testcase_num, size_t thread_idx,
                        size_t thread_num)
 {
+    op::NpuArchManager archMgr(NpuArch::DAV_3510);
+    op::SocVersionManager socMgr(op::SocVersion::ASCEND950);
     for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
         TestOneParamCase(params[idx]);
     }
@@ -314,7 +316,7 @@ static void ThreadFunc(const WeightQuantBatchMatmulNzTestParam* params, size_t t
 
 static void TestMultiThread(const WeightQuantBatchMatmulNzTestParam* params, size_t testcase_num, size_t thread_num)
 {
-    std::thread threads[thread_num];
+    std::vector<std::thread> threads(thread_num);
     for (size_t idx = 0; idx < thread_num; ++idx) {
         threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num);
     }
@@ -329,4 +331,9 @@ TEST_F(l2_weight_quant_batch_matmul_nz_test_950, ascend950_single_thread)
     for (size_t i = 0; i < sizeof(casesParamsAscend950) / sizeof(WeightQuantBatchMatmulNzTestParam); ++i) {
         TestOneParamCase(casesParamsAscend950[i]);
     }
+}
+
+TEST_F(l2_weight_quant_batch_matmul_nz_test_950, ascend950_multi_thread)
+{
+    TestMultiThread(casesParamsAscend950, sizeof(casesParamsAscend950) / sizeof(WeightQuantBatchMatmulNzTestParam), 3);
 }
