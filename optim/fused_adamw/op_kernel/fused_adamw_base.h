@@ -42,22 +42,22 @@ public:
     __aicore__ inline void InitData(const FusedAdamWTilingData& tiling);
 
 protected:
-    float lr{0.001f};
-    float beta1{0.9f};
-    float beta2{0.999f};
+    float lr{0.0f};
+    float beta1{0.0f};
+    float beta2{0.0f};
     float weightDecay{0.0f};
-    float eps{0.00000001f};
-    uint64_t amsgrad;
-    uint64_t maximize;
-    uint64_t useGradScale;
-    uint64_t useFoundInf;
-    uint64_t tensorNum;
-    uint64_t tensorsPerCore;
-    uint64_t usedCoreNum;
-    uint64_t coreCalcMax;
-    uint64_t usedRealCoreNum;
-    uint64_t lastCoreTensor;
-    float stepCount;
+    float eps{0.0f};
+    uint64_t amsgrad{0};
+    uint64_t maximize{0};
+    uint64_t useGradScale{0};
+    uint64_t useFoundInf{0};
+    uint64_t tensorNum{0};
+    uint64_t tensorsPerCore{0};
+    uint64_t usedCoreNum{0};
+    uint64_t coreCalcMax{0};
+    uint64_t usedRealCoreNum{0};
+    uint64_t lastCoreTensor{0};
+    float stepCount{0.0f};
 };
 
 template <typename T>
