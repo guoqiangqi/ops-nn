@@ -109,28 +109,39 @@ public:
         uint64_t blockOffset = 0;
         uint64_t absMaxBlockOffset = 0;
         for (int64_t n = 0; n < perCoreRowWork; n++) {
-            DataCopyIn<uint8_t>(stateM, stateMGm[blockOffset], singleSize);
-            DataCopyIn<uint8_t>(stateV, stateVGm[blockOffset], singleSize);
+            bool isLastRow = static_cast<uint64_t>(this->blockIdx + 1) == useNumCore && n + 1 == perCoreRowWork;
+            singleBlockNum = isLastRow ? lastCoreLastBlock : oneCoreDoBlockNumPerRow;
+            singleSize = blockSize * singleBlockNum;
+            uint32_t validSize = isLastRow ? singleSize - blockSize + lastBlockSize : singleSize;
 
-            DataCopyIn<T>(absMaxM, absMaxMGm[absMaxBlockOffset], oneCoreDoBlockNumPerRow);
-            DataCopyIn<T>(absMaxV, absMaxVGm[absMaxBlockOffset], oneCoreDoBlockNumPerRow);
+            DataCopyIn<uint8_t>(stateM, stateMGm[blockOffset], validSize);
+            DataCopyIn<uint8_t>(stateV, stateVGm[blockOffset], validSize);
+
+            DataCopyIn<T>(absMaxM, absMaxMGm[absMaxBlockOffset], singleBlockNum);
+            DataCopyIn<T>(absMaxV, absMaxVGm[absMaxBlockOffset], singleBlockNum);
 
             PipeSync<AscendC::HardEvent::MTE2_V>();
 
             DeQuant(stateM, qMapM, absMaxM, calcBuf, singleBlockNum);
             DeQuant(stateV, qMapV, absMaxV, calcBuf, singleBlockNum);
-            DataCopyIn<T_VAR_GRAD>(var, varGm[blockOffset], singleSize);
-            DataCopyIn<T_VAR_GRAD>(grad, gradGm[blockOffset], singleSize);
+            if (validSize < static_cast<uint32_t>(singleSize)) {
+                uint32_t paddingSize = singleSize - validSize;
+                AscendC::Duplicate<T>(stateM.template ReinterpretCast<T>()[validSize], static_cast<T>(0), paddingSize);
+                AscendC::Duplicate<T>(stateV.template ReinterpretCast<T>()[validSize], static_cast<T>(0), paddingSize);
+                AscendC::PipeBarrier<PIPE_V>();
+            }
+            DataCopyIn<T_VAR_GRAD>(var, varGm[blockOffset], validSize);
+            DataCopyIn<T_VAR_GRAD>(grad, gradGm[blockOffset], validSize);
             PipeSync<AscendC::HardEvent::MTE2_V>();
-            CastF16ToFp32<T, T_VAR_GRAD>(varFp32, var, singleSize);
-            CastF16ToFp32<T, T_VAR_GRAD>(gradFp32, grad, singleSize);
+            CastF16ToFp32<T, T_VAR_GRAD>(varFp32, var, validSize);
+            CastF16ToFp32<T, T_VAR_GRAD>(gradFp32, grad, validSize);
             AscendC::PipeBarrier<PIPE_V>();
             UpdateStateAndParam(stateM.template ReinterpretCast<T>(), stateV.template ReinterpretCast<T>(), gradFp32,
-                                varFp32, calcBuf, singleBlockNum);
+                                varFp32, calcBuf, validSize);
             AscendC::PipeBarrier<PIPE_V>();
-            CastFp32ToF16<T_VAR_GRAD, T>(var, varFp32, singleSize);
+            CastFp32ToF16<T_VAR_GRAD, T>(var, varFp32, validSize);
             PipeSync<AscendC::HardEvent::V_MTE3>();
-            DataCopyOut<T_VAR_GRAD>(varRefGm[blockOffset], var, singleSize);
+            DataCopyOut<T_VAR_GRAD>(varRefGm[blockOffset], var, validSize);
             QuantM(stateM.template ReinterpretCast<T>(), qMapM, stateM, absMaxM, calcBuf, singleBlockNum);
             QuantV(stateV.template ReinterpretCast<T>(), qMapV, stateV, absMaxV, calcBuf, singleBlockNum);
             PipeSync<AscendC::HardEvent::V_MTE3>();
@@ -138,8 +149,8 @@ public:
             DataCopyOut<T>(absMaxMRefGm[absMaxBlockOffset], absMaxM, singleBlockNum);
             DataCopyOut<T>(absMaxVRefGm[absMaxBlockOffset], absMaxV, singleBlockNum);
 
-            DataCopyOut<uint8_t>(stateMRefGm[blockOffset], stateM, singleSize);
-            DataCopyOut<uint8_t>(stateVRefGm[blockOffset], stateV, singleSize);
+            DataCopyOut<uint8_t>(stateMRefGm[blockOffset], stateM, validSize);
+            DataCopyOut<uint8_t>(stateVRefGm[blockOffset], stateV, validSize);
 
             PipeSync<AscendC::HardEvent::MTE3_MTE2>();
             blockOffset += singleSize;
@@ -150,9 +161,12 @@ public:
 private:
     __aicore__ inline void ParseTilingData(const ApplyAdamWQuantRegbaseTilingData* tilingData)
     {
+        useNumCore = tilingData->use_num_core;
         lastPreCoreRowWork = tilingData->last_pre_core_row_work;
         notLastCoreNum = tilingData->not_last_core_num;
         notLastPreCoreRowWork = tilingData->not_last_pre_core_row_work;
+        lastCoreLastBlock = tilingData->last_core_last_block;
+        lastBlockSize = tilingData->last_block_size;
         oneCoreDoBlockNumPerRow = tilingData->one_core_do_block_num_per_row;
 
         lr = tilingData->lr;
@@ -457,12 +471,11 @@ private:
     __aicore__ inline void UpdateStateAndParam(const AscendC::LocalTensor<T>& dqStateM,
                                                const AscendC::LocalTensor<T>& dqStateV,
                                                const AscendC::LocalTensor<T>& grad, const AscendC::LocalTensor<T>& var,
-                                               AscendC::TBuf<>& calcBuf, int32_t singleBlockNum)
+                                               AscendC::TBuf<>& calcBuf, uint32_t validSize)
     {
-        (void)calcBuf;        // RegBase：中间量全在寄存器，无需 UB scratch
-        (void)singleBlockNum; // 逐元素处理，不需要 block 划分
+        (void)calcBuf; // RegBase：中间量全在寄存器，无需 UB scratch
         // fp16/bf16 路径进入本函数时 m/v/grad/var 均已 Cast 为 fp32，故 T=float，与 fp32 路径共用同一 VF。
-        uint32_t count = static_cast<uint32_t>(singleSize);
+        uint32_t count = validSize;
         uint32_t vl = AscendC::GetVecLen() / sizeof(T);
         uint16_t repeatTimes = static_cast<uint16_t>((count + vl - 1) / vl);
         float epsCorr = eps * correction2;
@@ -521,9 +534,12 @@ private:
     int32_t singleBlockNum;
     int32_t singleSize;
 
+    uint64_t useNumCore = 0;
     uint64_t lastPreCoreRowWork = 0;
     uint64_t notLastCoreNum = 0;
     uint64_t notLastPreCoreRowWork = 0;
+    uint64_t lastCoreLastBlock = 0;
+    uint64_t lastBlockSize = 0;
     int64_t oneCoreDoBlockNumPerRow = 0;
 
     float stepSize;

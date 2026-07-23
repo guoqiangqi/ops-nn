@@ -54,6 +54,7 @@ private:
     uint64_t notLastCoreNum_ = 0;
     uint64_t notLastPreCoreRowWork_ = 0;
     uint64_t lastCoreLastBlock_ = 0;
+    uint64_t lastBlockSize_ = 0;
     uint64_t perCoreDoBlockNum_ = 0;
 };
 } // namespace optiling

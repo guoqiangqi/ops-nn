@@ -41,6 +41,7 @@ struct ApplyAdamWQuantRegbaseTilingData {
     int64_t block_size = 0;
     uint64_t one_core_do_block_num_per_row = 0;
     uint64_t tiling_key = 0;
+    uint64_t last_block_size = 0; // 最后一个量化 block 的有效元素数
 };
 
 #endif // APPLY_ADAM_W_QUANT_ARCH35_TILING_DATA_H

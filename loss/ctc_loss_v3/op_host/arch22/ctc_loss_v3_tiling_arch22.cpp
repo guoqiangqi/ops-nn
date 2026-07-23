@@ -12,7 +12,7 @@
  * \file ctc_loss_v3_tiling.cpp
  * \brief
  */
-#include "ctc_loss_v3_tiling.h"
+#include "../ctc_loss_v3_tiling.h"
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
 #include "log/log.h"
@@ -59,7 +59,7 @@ const std::string OP_NAME = "CTCLossV3";
 
 class CTCLossV3Tiling {
 public:
-    explicit CTCLossV3Tiling(gert::TilingContext* ctx) : context(ctx){};
+    explicit CTCLossV3Tiling(gert::TilingContext* ctx) : context(ctx) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     bool CheckShapeInfo();

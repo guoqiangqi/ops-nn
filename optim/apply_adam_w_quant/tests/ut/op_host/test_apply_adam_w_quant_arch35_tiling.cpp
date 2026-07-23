@@ -50,7 +50,7 @@ protected:
 static void Arch35TilingTest(std::initializer_list<int64_t> varShape,    // var/grad/m/v 同 shape
                              std::initializer_list<int64_t> absmaxShape, // absmax_m/absmax_v shape
                              int64_t blockSize, ge::DataType varGradDtype, const ge::graphStatus expectStatus,
-                             uint64_t tilingKeyValue)
+                             uint64_t tilingKeyValue, uint64_t expectedLastBlockSize = 0)
 {
     std::string opType("ApplyAdamWQuant");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
@@ -141,6 +141,17 @@ static void Arch35TilingTest(std::initializer_list<int64_t> varShape,    // var/
     EXPECT_EQ(tiling_func(tiling_context), expectStatus);
     if (expectStatus == ge::GRAPH_SUCCESS) {
         EXPECT_EQ(tiling_context->GetTilingKey(), tilingKeyValue);
+        if (expectedLastBlockSize != 0) {
+            auto rawTilingData = tiling_context->GetRawTilingData();
+            ASSERT_NE(rawTilingData, nullptr);
+            ASSERT_GE(rawTilingData->GetDataSize(), sizeof(ApplyAdamWQuantRegbaseTilingData));
+            const auto* tilingData = reinterpret_cast<const ApplyAdamWQuantRegbaseTilingData*>(
+                rawTilingData->GetData());
+            ASSERT_NE(tilingData, nullptr);
+            EXPECT_EQ(tilingData->last_block_size, expectedLastBlockSize);
+            EXPECT_GT(tilingData->last_core_last_block, 0);
+            EXPECT_LE(tilingData->last_core_last_block, tilingData->one_core_do_block_num_per_row);
+        }
     }
 }
 
@@ -163,6 +174,12 @@ TEST_F(ApplyAdamWQuantArch35Tiling, arch35_multiblock_fp32)
 {
     // 多 block(1024 = 4 blocks per row)覆盖分核路径
     Arch35TilingTest({16, 1024}, {64}, 256, ge::DT_FLOAT, ge::GRAPH_SUCCESS, 100);
+}
+
+TEST_F(ApplyAdamWQuantArch35Tiling, arch35_partial_last_block_fp32)
+{
+    // 100000 = 390 * 256 + 160，kernel 仅应回写尾块的 160 个有效元素。
+    Arch35TilingTest({100000}, {391}, 256, ge::DT_FLOAT, ge::GRAPH_SUCCESS, 100, 160);
 }
 
 TEST_F(ApplyAdamWQuantArch35Tiling, arch35_invalid_block_size_rejected)

@@ -202,6 +202,7 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::DoTiling()
     OP_CHECK_IF(totalUseNumCore == 0, OP_LOGE(tilingContext_, "total use num core can not be 0, please check."),
                 return ge::GRAPH_FAILED);
     lastCoreLastBlock_ = blockNum - (totalUseNumCore - 1) * perCoreDoBlockNum_;
+    lastBlockSize_ = totalDataNum - (blockNum - 1) * static_cast<uint64_t>(blockSize_);
     useNumCore_ = CeilDiv(totalUseNumCore, CeilDiv(totalUseNumCore, aivNum));
     OP_CHECK_IF(useNumCore_ == 0, OP_LOGE(tilingContext_, "use_num_core can't be 0."), return ge::GRAPH_FAILED);
 
@@ -233,6 +234,7 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::SetTilingData()
     tiling->block_size = blockSize_;
     tiling->one_core_do_block_num_per_row = perCoreDoBlockNum_;
     tiling->tiling_key = tilingKey_;
+    tiling->last_block_size = lastBlockSize_;
 
     tilingContext_->SetBlockDim(static_cast<uint32_t>(useNumCore_));
     tilingContext_->SetTilingKey(tilingKey_);
