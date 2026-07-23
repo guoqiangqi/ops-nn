@@ -44,7 +44,7 @@ __golden__ = {
 }
 
 # float32 的 -inf 近似值，与 Ascend TBE 实现的 MINUS_INF = -3.4e+38 保持一致
-_MINUS_INF = np.float32(-3.4e+38)
+_MINUS_INF = np.float32(-3.4e38)
 
 
 def _scatter_max_with_argmax_numpy(x, indices, updates):
@@ -106,14 +106,14 @@ def _scatter_max_with_argmax_numpy(x, indices, updates):
     # Phase 3: 补零阶段
     # 对未被 indices 覆盖的位置（argmax 仍为 M），将 y 从 -3.4e+38 改写为 0（argmax 保持 M 不变）
     # 与 Ascend TBE 实现的 Phase 3 补零语义一致：未覆盖位置最终输出 y=0, argmax=M
-    mask_uncovered = (argmax == M)
+    mask_uncovered = argmax == M
     y = np.where(mask_uncovered, np.float32(0.0), y)
 
     return y, argmax
 
 
 def scatter_max_with_argmax_golden(x, indices, updates, **kwargs):
-    '''
+    """
     Golden function for scatter_max_with_argmax.
     All the parameters (names and order) follow ScatterMaxWithArgmax prototype definition
     (REG_OP: x, indices, updates) without outputs.
@@ -136,12 +136,12 @@ def scatter_max_with_argmax_golden(x, indices, updates, **kwargs):
         tuple: (y, argmax)
             y: np.ndarray, float32, shape [N, D1, D2, ...]，scatter max 结果，未覆盖位置为 0。
             argmax: np.ndarray, int32, shape [N, D1, D2, ...]，最大值来源索引，未覆盖位置为 M。
-    '''
+    """
     return _scatter_max_with_argmax_numpy(x, indices, updates)
 
 
 def aclnn_scatter_max_with_argmax_golden(x, indices, updates, y, argmax, **kwargs):
-    '''
+    """
     Aclnn golden for aclnnScatterMaxWithArgmax.
     All the parameters (name & order) follow
         function `aclnnScatterMaxWithArgmaxGetWorkspaceSize` in @aclnn_scatter_max_with_argmax.h
@@ -160,7 +160,8 @@ def aclnn_scatter_max_with_argmax_golden(x, indices, updates, y, argmax, **kwarg
 
     Returns:
         tuple: (y_result, argmax_result)
-    '''
+    """
+
     # 统一转为 numpy.ndarray 进行计算
     def _to_numpy(t):
         if isinstance(t, np.ndarray):
