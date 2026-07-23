@@ -10,12 +10,13 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import numpy as np
 
 __golden__ = {"kernel": {"unsorted_segment_min": "unsorted_segment_min_golden"}}
 
 
 def unsorted_segment_min_golden(x, segment_ids, num_segments, **kwargs):
-    """
+    '''
     Golden function for unsorted_segment_min.
     All the parameters (names and order) follow @unsorted_segment_min_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -26,9 +27,8 @@ def unsorted_segment_min_golden(x, segment_ids, num_segments, **kwargs):
 
     Returns:
         Output tensor
-    """
+    '''
     import tensorflow.compat.v1 as tf
-
     tf.disable_v2_behavior()
     func = getattr(tf, "unsorted_segment_min")
     out = func(x, segment_ids, int(num_segments))

@@ -10,14 +10,13 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import numpy as np
 
 __golden__ = {"kernel": {"sparse_to_dense": "sparse_to_dense_golden"}}
 
 
-def sparse_to_dense_golden(
-    indices, output_shape, values, default_value, *, validate_indices=True, **kwargs
-):
-    """
+def sparse_to_dense_golden(indices, output_shape, values, default_value, *, validate_indices=True, **kwargs):
+    '''
     Golden function for sparse_to_dense.
     All the parameters (names and order) follow @sparse_to_dense_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -28,7 +27,7 @@ def sparse_to_dense_golden(
 
     Returns:
         Output tensor
-    """
+    '''
     import tensorflow as tf
 
     out_tensor = tf.raw_ops.SparseToDense(
@@ -36,7 +35,7 @@ def sparse_to_dense_golden(
         output_shape=output_shape,
         sparse_values=values,
         default_value=default_value,
-        validate_indices=False,
+        validate_indices=False
     )
 
     return out_tensor.numpy()

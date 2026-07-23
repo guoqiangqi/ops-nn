@@ -28,10 +28,11 @@ class MethodTorchScaledMaskedSoftmaxApi(BaseApi):
         x = input_data.kwargs["x"]
         mask = input_data.kwargs["mask"]
         scale = input_data.kwargs["scale"]
-
+        fixed_triu_mask = False
+        
         scaledX = x * scale
-        maskedX = scaledX.masked_fill(mask, value=-10000)
-        func = torch.nn.Softmax(dim=-1)
+        maskedX = scaledX.masked_fill(mask, value = -10000)
+        func = torch.nn.Softmax(dim = -1)
         softmaxOut = func(maskedX)
 
         return softmaxOut

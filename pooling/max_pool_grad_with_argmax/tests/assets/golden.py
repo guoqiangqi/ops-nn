@@ -12,24 +12,12 @@
 
 import numpy as np
 
-__golden__ = {
-    "kernel": {"max_pool_grad_with_argmax": "max_pool_grad_with_argmax_golden"}
-}
+__golden__ = {"kernel": {"max_pool_grad_with_argmax": "max_pool_grad_with_argmax_golden"}}
 
 
-def max_pool_grad_with_argmax_golden(
-    x,
-    grad,
-    argmax,
-    *,
-    ksize,
-    strides,
-    padding,
-    include_batch_in_index=False,
-    data_format="NHWC",
-    **kwargs,
-):
-    """
+def max_pool_grad_with_argmax_golden(x, grad, argmax, *, ksize, strides, padding,
+                                     include_batch_in_index=False, data_format="NHWC", **kwargs):
+    '''
     Golden function for max_pool_grad_with_argmax.
     All the parameters (names and order) follow @max_pool_grad_with_argmax_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -40,9 +28,9 @@ def max_pool_grad_with_argmax_golden(
 
     Returns:
         Output tensor
-    """
+    '''
     import tensorflow as tf
-
+    import numpy as np
     tf.compat.v1.disable_eager_execution()
 
     ksizes = ksize
@@ -73,7 +61,7 @@ def max_pool_grad_with_argmax_golden(
     grad_data = grad
     argmax_data = argmax
 
-    if attr_op_format == "NCHW":
+    if attr_op_format == 'NCHW':
         N, C, H, W = input_data.shape
         N_g, C_g, H_out, W_out = grad_data.shape
         assert N_g == N and C_g == C, "grad shape mismatch"
@@ -107,7 +95,7 @@ def max_pool_grad_with_argmax_golden(
             strides=tf_strides,
             padding=padding,
             include_batch_in_index=include_batch_in_index,
-            name="maxpoolgradwithargmax",
+            name="maxpoolgradwithargmax"
         )
 
         with tf.compat.v1.Session() as sess:
@@ -124,7 +112,7 @@ def max_pool_grad_with_argmax_golden(
             ksize=tf_ksize,
             strides=tf_strides,
             padding=padding,
-            include_batch_in_index=include_batch_in_index,
+            include_batch_in_index=include_batch_in_index
         )
         with tf.compat.v1.Session() as sess:
             res = sess.run(maxpoolgrad_res)

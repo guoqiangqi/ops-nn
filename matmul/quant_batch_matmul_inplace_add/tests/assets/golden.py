@@ -10,11 +10,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import numpy as np
-from ml_dtypes import bfloat16
+from ml_dtypes import bfloat16, float8_e5m2, float8_e4m3fn
 
 try:
-    from en_dtypes import hifloat8  # noqa: F401
-
+    from en_dtypes import hifloat8
     _HAS_HIFLOAT8 = True
 except ImportError:
     _HAS_HIFLOAT8 = False
@@ -26,18 +25,8 @@ __golden__ = {
 }
 
 
-def customize_inputs(
-    x1,
-    x2,
-    x2_scale,
-    y,
-    x1_scale=None,
-    *,
-    transpose_x1=False,
-    transpose_x2=False,
-    group_size=0,
-    **kwargs,
-):
+def customize_inputs(x1, x2, x2_scale, y, x1_scale=None, *, transpose_x1=False,
+                     transpose_x2=False, group_size=0, **kwargs):
     return x1, x2, x2_scale, y, x1_scale
 
 
@@ -45,29 +34,13 @@ def pre_compare(*outputs, **kwargs):
     return list(outputs)
 
 
-def quant_batch_matmul_inplace_add_golden(
-    x1,
-    x2,
-    x2_scale,
-    y,
-    x1_scale=None,
-    *,
-    transpose_x1=False,
-    transpose_x2=False,
-    group_size=0,
-    **kwargs,
-):
+def quant_batch_matmul_inplace_add_golden(x1, x2, x2_scale, y, x1_scale=None, *,
+                                           transpose_x1=False, transpose_x2=False,
+                                           group_size=0, **kwargs):
     x1, x2, x2_scale, y, x1_scale = customize_inputs(
-        x1,
-        x2,
-        x2_scale,
-        y,
-        x1_scale,
-        transpose_x1=transpose_x1,
-        transpose_x2=transpose_x2,
-        group_size=group_size,
-        **kwargs,
-    )
+        x1, x2, x2_scale, y, x1_scale,
+        transpose_x1=transpose_x1, transpose_x2=transpose_x2,
+        group_size=group_size, **kwargs)
 
     x1_f32 = _to_float32(x1)
     x2_f32 = _to_float32(x2)
@@ -151,6 +124,7 @@ def _mxfp8_matmul(x1, x2, x1_scale, x2_scale):
 
 
 class QuantBatchMatmulInplaceAddAssets:
+
     golden = quant_batch_matmul_inplace_add_golden
     customize_inputs = customize_inputs
     pre_compare = pre_compare

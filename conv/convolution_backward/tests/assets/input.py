@@ -11,6 +11,8 @@
 # ----------------------------------------------------------------------------
 
 from typing import List, Optional, Union
+import numpy as np
+import torch
 
 __input__ = {
     "aclnn": {
@@ -19,7 +21,7 @@ __input__ = {
     },
     "torch_api": {
         "torch.ops.aten.convolution_backward": "aten_convolution_backward_input",
-    },
+    }
 }
 
 
@@ -39,7 +41,7 @@ def aclnn_convolution_backward_input(
     gradInput=None,
     gradWeight=None,
     gradBias=None,
-    **kwargs,
+    **kwargs
 ):
     """
     Input function for aclnnConvolutionBackward.
@@ -48,7 +50,7 @@ def aclnn_convolution_backward_input(
                                               stride, padding, dilation, transposed,
                                               outputPadding, groups, outputMask, cubeMathType,
                                               gradInput, gradWeight, gradBias)
-
+    
     Args:
         gradOutput: Gradient of output (NCL/NCHW/NCDHW)
         input: Original input tensor
@@ -66,7 +68,7 @@ def aclnn_convolution_backward_input(
         gradWeight: Pre-allocated gradWeight output
         gradBias: Pre-allocated gradBias output
         **kwargs: Additional context
-
+    
     Returns:
         List of inputs
     """
@@ -83,14 +85,14 @@ def aclnn_conv_tbc_backward_input(
     gradInput=None,
     gradWeight=None,
     gradBias=None,
-    **kwargs,
+    **kwargs
 ):
     """
     Input function for aclnnConvTbcBackward.
     Parameter names and order follow aclnn_convolution_backward.h:
     aclnnConvTbcBackwardGetWorkspaceSize(self, input, weight, bias, pad, cubeMathType,
                                           gradInput, gradWeight, gradBias)
-
+    
     Args:
         self: Convolution output gradient (ND/NCL)
         input: Convolution input (ND/NCL)
@@ -102,7 +104,7 @@ def aclnn_conv_tbc_backward_input(
         gradWeight: Pre-allocated gradWeight output
         gradBias: Pre-allocated gradBias output
         **kwargs: Additional context
-
+    
     Returns:
         List of inputs
     """
@@ -121,7 +123,7 @@ def aten_convolution_backward_input(
     output_padding: Union[int, List[int]] = 0,
     groups: int = 1,
     output_mask: List[bool] = [True, True, False],
-    **kwargs,
+    **kwargs
 ):
     """
     Input function for torch.ops.aten.convolution_backward.

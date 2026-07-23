@@ -10,19 +10,25 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import numpy as np
 
-__golden__ = {"kernel": {"bucketize_v2": "bucketize_v2_golden"}}
+
+__golden__ = {
+    "kernel": {
+        "bucketize_v2": "bucketize_v2_golden"
+    }
+}
 
 
 def bucketize_v2_golden(x, boundaries, out_int32=False, right=False, **kwargs):
-    """
+    '''
     Kernel golden for bucketize_v2.
     All the parameters follow @bucketize_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
     kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
-    """
+    '''
     import torch
 
     data_t = torch.from_numpy(x)

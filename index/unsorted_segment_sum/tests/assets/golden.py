@@ -10,14 +10,14 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import numpy as np
 
 __golden__ = {"kernel": {"unsorted_segment_sum": "unsorted_segment_sum_golden"}}
 
 
-def unsorted_segment_sum_golden(
-    x, segment_ids, num_segments, *, is_preprocessed=False, check_ids=False, **kwargs
-):
-    """
+def unsorted_segment_sum_golden(x, segment_ids, num_segments, *,
+                                is_preprocessed=False, check_ids=False, **kwargs):
+    '''
     Golden function for unsorted_segment_sum.
     All the parameters (names and order) follow @unsorted_segment_sum_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -28,9 +28,8 @@ def unsorted_segment_sum_golden(
 
     Returns:
         Output tensor
-    """
+    '''
     import tensorflow.compat.v1 as tf
-
     tf.disable_v2_behavior()
     out = tf.unsorted_segment_sum(x, segment_ids, int(num_segments))
     with tf.Session() as sess:

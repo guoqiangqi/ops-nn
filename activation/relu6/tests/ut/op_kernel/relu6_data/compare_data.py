@@ -6,7 +6,6 @@ import os
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
-
 def compare_data(golden_file_lists, output_file_lists, d_type):
     dtype_map = {
         "float16": np.float16,
@@ -18,28 +17,27 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
 
     if d_type == "bfloat16":
         import ml_dtypes
-
         np_dtype = ml_dtypes.bfloat16
-        precision = 1 / 100
+        precision = 1/100
     elif d_type == "float16":
-        precision = 1 / 100
+        precision = 1/100
     elif d_type == "int32":
         precision = 0
     elif d_type == "float32":
-        precision = 1 / 10000
+        precision = 1/10000
     else:
-        precision = 1 / 100
+        precision = 1/100
 
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
         if d_type == "int32":
-            diff_res = tmp_out == tmp_gold
-            diff_idx = np.where(not diff_res)[0]
+            diff_res = (tmp_out == tmp_gold)
+            diff_idx = np.where(diff_res != True)[0]
         else:
             diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
-            diff_idx = np.where(not diff_res)[0]
+            diff_idx = np.where(diff_res != True)[0]
         if len(diff_idx) == 0:
             print("PASSED!")
         else:
@@ -49,17 +47,14 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             data_same = False
     return data_same
 
-
 def get_file_lists(dtype):
     golden_file_lists = sorted(glob.glob(curr_dir + "/*golden*.bin"))
     output_file_lists = sorted(glob.glob(curr_dir + "/*output*.bin"))
     return golden_file_lists, output_file_lists
 
-
 def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
-    compare_data(golden_file_lists, output_file_lists, d_type)
+    result = compare_data(golden_file_lists, output_file_lists, d_type)
 
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     process(sys.argv[1])

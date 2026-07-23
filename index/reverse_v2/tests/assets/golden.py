@@ -10,12 +10,13 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import numpy as np
 
 __golden__ = {"kernel": {"reverse_v2": "reverse_v2_golden"}}
 
 
 def reverse_v2_golden(x, axis, **kwargs):
-    """
+    '''
     Golden function for reverse_v2.
     All the parameters (names and order) follow @reverse_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -26,9 +27,8 @@ def reverse_v2_golden(x, axis, **kwargs):
 
     Returns:
         Output tensor
-    """
+    '''
     import tensorflow.compat.v1 as tf
-
     tf.disable_v2_behavior()
 
     x_holder = tf.placeholder(x.dtype, shape=x.shape)

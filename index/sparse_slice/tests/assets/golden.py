@@ -10,12 +10,13 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import numpy as np
 
 __golden__ = {"kernel": {"sparse_slice": "sparse_slice_golden"}}
 
 
 def sparse_slice_golden(indices, values, shape, start, size, **kwargs):
-    """
+    '''
     Golden function for sparse_slice.
     All the parameters (names and order) follow @sparse_slice_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -26,7 +27,7 @@ def sparse_slice_golden(indices, values, shape, start, size, **kwargs):
 
     Returns:
         Output tensor
-    """
+    '''
     import tensorflow as tf
 
     tf.compat.v1.disable_eager_execution()
@@ -41,16 +42,14 @@ def sparse_slice_golden(indices, values, shape, start, size, **kwargs):
         values=values_holder,
         shape=dense_shape_holder,
         start=start_holder,
-        size=size_holder,
+        size=size_holder
     )
 
-    feed_dict = {
-        indices_holder: indices,
-        values_holder: values,
-        dense_shape_holder: shape,
-        start_holder: start,
-        size_holder: size,
-    }
+    feed_dict = {indices_holder: indices,
+                 values_holder: values,
+                 dense_shape_holder: shape,
+                 start_holder: start,
+                 size_holder: size}
     init_op = tf.compat.v1.global_variables_initializer()
 
     with tf.compat.v1.Session() as sess:

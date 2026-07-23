@@ -16,19 +16,14 @@ This script directly tests the installed aclnnSleep API.
 
 import ctypes
 import os
+import sys
 import time
 
 
 def load_libraries():
     """Load required CANN and custom op libraries."""
-    cann_lib = (
-        os.environ.get("ASCEND_TOOLKIT_HOME", "/usr/local/Ascend/ascend-toolkit/latest")
-        + "/lib64"
-    )
-    custom_opp_path = (
-        os.environ.get("ASCEND_OPP_PATH", "/usr/local/Ascend/opp")
-        + "/vendors/custom_nn"
-    )
+    cann_lib = os.environ.get("ASCEND_TOOLKIT_HOME", "/usr/local/Ascend/ascend-toolkit/latest") + "/lib64"
+    custom_opp_path = os.environ.get("ASCEND_OPP_PATH", "/usr/local/Ascend/opp") + "/vendors/custom_nn"
 
     # Load core CANN libraries first
     libs_to_load = [
@@ -65,17 +60,17 @@ def test_sleep():
 
     # Set up function signatures
     libaclnn.aclnnSleepGetWorkspaceSize.argtypes = [
-        ctypes.c_int64,  # cycles
-        ctypes.POINTER(ctypes.c_uint64),  # workspaceSize
-        ctypes.POINTER(ctypes.c_void_p),  # executor
+        ctypes.c_int64,                          # cycles
+        ctypes.POINTER(ctypes.c_uint64),         # workspaceSize
+        ctypes.POINTER(ctypes.c_void_p)          # executor
     ]
     libaclnn.aclnnSleepGetWorkspaceSize.restype = ctypes.c_int
 
     libaclnn.aclnnSleep.argtypes = [
-        ctypes.c_void_p,  # workspace
-        ctypes.c_uint64,  # workspaceSize
-        ctypes.c_void_p,  # executor
-        ctypes.c_void_p,  # stream
+        ctypes.c_void_p,     # workspace
+        ctypes.c_uint64,     # workspaceSize
+        ctypes.c_void_p,     # executor
+        ctypes.c_void_p      # stream
     ]
     libaclnn.aclnnSleep.restype = ctypes.c_int
 
@@ -100,31 +95,25 @@ def test_sleep():
     # freq = 1650 MHz, expected time = cycles / 1.65e9
     FREQ_HZ = 1.65e9
     test_cycles = [0, 165000, 1650000, 16500000, 165000000, 1650000000]
-    print(f"\n--- Test Cases (freq = {FREQ_HZ / 1e6:.0f} MHz) ---")
+    print(f"\n--- Test Cases (freq = {FREQ_HZ/1e6:.0f} MHz) ---")
 
     for cycles in test_cycles:
         workspace_size = ctypes.c_uint64(0)
         executor = ctypes.c_void_p(0)
 
         ret = libaclnn.aclnnSleepGetWorkspaceSize(
-            ctypes.c_int64(cycles), ctypes.byref(workspace_size), ctypes.byref(executor)
+            ctypes.c_int64(cycles),
+            ctypes.byref(workspace_size),
+            ctypes.byref(executor)
         )
         assert ret == 0, f"GetWorkspaceSize failed for cycles={cycles}: {ret}"
-        assert workspace_size.value == 0, (
-            f"Expected workspaceSize=0, got {workspace_size.value}"
-        )
+        assert workspace_size.value == 0, f"Expected workspaceSize=0, got {workspace_size.value}"
 
         workspace_addr = ctypes.c_void_p(0)
         if workspace_size.value > 0:
             libascendcl.aclrtMalloc.restype = ctypes.c_int
-            libascendcl.aclrtMalloc.argtypes = [
-                ctypes.POINTER(ctypes.c_void_p),
-                ctypes.c_uint64,
-                ctypes.c_int,
-            ]
-            ret = libascendcl.aclrtMalloc(
-                ctypes.byref(workspace_addr), workspace_size.value, 0x400
-            )
+            libascendcl.aclrtMalloc.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_uint64, ctypes.c_int]
+            ret = libascendcl.aclrtMalloc(ctypes.byref(workspace_addr), workspace_size.value, 0x400)
             assert ret == 0, f"Malloc failed: {ret}"
 
         start = time.time()
@@ -138,25 +127,23 @@ def test_sleep():
 
         elapsed = time.time() - start
         expected = cycles / FREQ_HZ
-        print(
-            f"  sleep({cycles:>12d}) -> OK  elapsed: {elapsed:.4f}s  expected: {expected:.4f}s"
-        )
+        print(f"  sleep({cycles:>12d}) -> OK  elapsed: {elapsed:.4f}s  expected: {expected:.4f}s")
 
     # Cleanup
     print("\n--- Cleanup ---")
     libascendcl.aclrtDestroyStream.restype = ctypes.c_int
     libascendcl.aclrtDestroyStream.argtypes = [ctypes.c_void_p]
     ret = libascendcl.aclrtDestroyStream(stream)
-    print("Destroy stream: OK")
+    print(f"Destroy stream: OK")
 
     libascendcl.aclrtResetDevice.restype = ctypes.c_int
     libascendcl.aclrtResetDevice.argtypes = [ctypes.c_int32]
     ret = libascendcl.aclrtResetDevice(0)
-    print("Reset device: OK")
+    print(f"Reset device: OK")
 
     libascendcl.aclFinalize.restype = ctypes.c_int
     ret = libascendcl.aclFinalize()
-    print("aclFinalize: OK")
+    print(f"aclFinalize: OK")
 
     print("\n" + "=" * 60)
     print("All Sleep operator tests passed!")

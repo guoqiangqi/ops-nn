@@ -14,9 +14,11 @@ import torch
 import numpy as np
 from ml_dtypes import int4
 from atk.configs.dataset_config import InputDataset
+from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-
+from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+from atk.tasks.backends.lib_interface.acl_wrapper import TensorPtr
 
 @register("aclnnAscendAntiQuant")
 class AscendAntiQuant(BaseApi):
@@ -30,7 +32,7 @@ class AscendAntiQuant(BaseApi):
         if x.dtype == torch.int32:
             dst_shape = x.numpy().shape
             if len(dst_shape) == 0:
-                dst_shape = (8,)
+                dst_shape = (8, )
             else:
                 dst_shape = (*(dst_shape[:-1]), dst_shape[-1] * 8)
 
@@ -38,12 +40,7 @@ class AscendAntiQuant(BaseApi):
             sa2 = sa1.tobytes()
             sa3 = np.frombuffer(sa2, dtype=np.uint8)
             shift = np.array([0, 4], dtype=np.uint8)
-            sa4 = (
-                np.bitwise_and(sa3.reshape([-1, 1]) >> shift, 0b00001111)
-                .astype(int4)
-                .astype(np.int8)
-                .reshape(dst_shape)
-            )
+            sa4 = np.bitwise_and(sa3.reshape([-1, 1]) >> shift, 0b00001111).astype(int4).astype(np.int8).reshape(dst_shape)
             x = torch.from_numpy(sa4)
 
             x_f16 = x.to(torch.float16)
@@ -59,8 +56,9 @@ class AscendAntiQuant(BaseApi):
             res = x_offset * scale
             if sqrt_mode:
                 res = res * scale
-        if dstType == 1:
+        if dstType ==1:
             res = res.to(torch.float16)
         else:
             res = res.to(torch.bfloat16)
         return res
+

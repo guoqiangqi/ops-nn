@@ -9,13 +9,16 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import numpy as np
 import tensorflow as tf
 
-__golden__ = {"kernel": {"scatter_nd_sub": "scatter_nd_sub_golden"}}
+__golden__ = {
+    "kernel": {"scatter_nd_sub": "scatter_nd_sub_golden"}
+}
 
 
 def scatter_nd_sub_golden(var, indices, updates, *, use_locking=False, **kwargs):
-    """
+    '''
     Golden function for scatter_nd_sub.
     All the parameters (names and order) follow @scatter_nd_sub_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -33,7 +36,7 @@ def scatter_nd_sub_golden(var, indices, updates, *, use_locking=False, **kwargs)
 
     Returns:
         Output tensor (numpy.ndarray), same shape/dtype as var
-    """
+    '''
     var_tf = tf.constant(var)
     indices_tf = tf.constant(indices)
     updates_tf = tf.constant(updates)

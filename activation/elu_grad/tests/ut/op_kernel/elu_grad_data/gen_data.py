@@ -13,7 +13,7 @@
 import sys
 import numpy as np
 import torch
-
+import torch.nn.functional as F
 
 def gen_golden_data_simple(shape_str, dtype):
     dtype_dict = {
@@ -21,25 +21,19 @@ def gen_golden_data_simple(shape_str, dtype):
         "float16": np.float16,
     }
     np_dtype = dtype_dict[dtype]
-
-    shape_list = [int(x) for x in shape_str.strip("(").strip(")").split(",")]
+    
+    shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
     shape = tuple(shape_list)
-
+    
     data_grads = np.random.uniform(-2, 2, shape).astype(np_dtype)
     data_activations = np.random.uniform(-2, 2, shape).astype(np_dtype)
-
+    
     tensor_grads = torch.tensor(data_grads.astype(np.float32), dtype=torch.float32)
-    tensor_activations = torch.tensor(
-        data_activations.astype(np.float32), dtype=torch.float32
-    )
-
-    golden = tensor_grads * torch.where(
-        tensor_activations > 0,
-        torch.ones_like(tensor_activations),
-        tensor_activations + 1,
-    )
+    tensor_activations = torch.tensor(data_activations.astype(np.float32), dtype=torch.float32)
+    
+    golden = tensor_grads * torch.where(tensor_activations > 0, torch.ones_like(tensor_activations), tensor_activations + 1)
     tmp_golden = np.array(golden).astype(np_dtype)
-
+    
     data_grads.tofile("./input_grads.bin")
     data_activations.tofile("./input_activations.bin")
     tmp_golden.tofile("./golden.bin")

@@ -10,12 +10,13 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import numpy as np
 
 __golden__ = {"kernel": {"concat_offset": "concat_offset_golden"}}
 
 
 def concat_offset_golden(concat_dim, x, *, N, **kwargs):
-    """
+    '''
     Golden function for concat_offset.
     All the parameters (names and order) follow @concat_offset_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,12 +28,10 @@ def concat_offset_golden(concat_dim, x, *, N, **kwargs):
 
     Returns:
         Output tensor
-    """
+    '''
     import tensorflow.compat.v1 as tf
-
     tf.disable_eager_execution()
     from tensorflow.python.ops import gen_array_ops
-
     concat_dim_val = int(concat_dim)
     out = gen_array_ops.concat_offset(concat_dim_val, x)
     with tf.Session() as sess:

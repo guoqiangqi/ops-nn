@@ -16,6 +16,7 @@ from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
+import logging
 
 
 @register("ascend_method_tf_gather_mode")
@@ -25,6 +26,7 @@ class MethodTFgather(BaseApi):
         OpsDataset.seed_everything()
         self.change_flag = None
 
+
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         self = input_data.kwargs["self"]
         dim = input_data.kwargs["dim"]
@@ -32,6 +34,7 @@ class MethodTFgather(BaseApi):
         self = self.numpy()
         index = index.numpy()
 
-        output = tf.gather(self, index, axis=dim).numpy()
+
+        output = tf.gather(self, index, axis = dim).numpy()
 
         return torch.from_numpy(output)

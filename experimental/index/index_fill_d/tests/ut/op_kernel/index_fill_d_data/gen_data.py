@@ -13,10 +13,11 @@
 import sys
 import os
 import numpy as np
+import re
 
 
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip("(").strip(")")
+    shape_str = shape_str.strip('(').strip(')')
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list)
 
@@ -28,7 +29,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     }
     np_type = d_type_dict[d_type]
     shape = parse_str_to_shape_list(shape_str)
-    np.prod(shape)
+    size = np.prod(shape)
 
     if d_type == "float16":
         # 先生成 float16 数据，用 float32 计算 atan，再转回 float16

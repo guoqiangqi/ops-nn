@@ -8,5 +8,5 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from .common import generate_test_data, compare_results, get_tolerance  # noqa: F401
-from .metrics import calculate_metrics  # noqa: F401
+from .common import generate_test_data, compare_results, get_tolerance
+from .metrics import calculate_metrics

@@ -11,21 +11,23 @@
 # ----------------------------------------------------------------------------
 import torch
 from atk.configs.dataset_config import InputDataset
+from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
+from atk.tasks.dataset.base_dataset import OpsDataset
 
 
 @register("function_glu")
 class FunctionApi(BaseApi):
+
     def __call__(self, input_data: InputDataset, with_output: bool = False):
+
         input_x = input_data.kwargs["x"]
         dim = input_data.kwargs["dim"]
         origin_dtype = input_data.kwargs["x"].dtype
 
         if (input_x.dtype == torch.float16) or (input_x.dtype == torch.bfloat16):
-            output = torch.ops.aten.glu(input_x.to(torch.float32), dim=dim).to(
-                origin_dtype
-            )
+            output = torch.ops.aten.glu(input_x.to(torch.float32), dim=dim).to(origin_dtype)
         else:
             output = torch.ops.aten.glu(input_x, dim=dim)
 

@@ -16,7 +16,6 @@ import numpy as np
 
 try:
     import ml_dtypes
-
     BFLOAT16 = ml_dtypes.bfloat16
 except ImportError:
     BFLOAT16 = None
@@ -43,15 +42,13 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
         diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
-        diff_idx = np.where(not diff_res)[0]
+        diff_idx = np.where(diff_res != True)[0]
         if len(diff_idx) == 0:
             print("COMPARE DATA PASSED!")
         else:
             print("COMPARE DATA FAILED!")
-            print(
-                f"  first fail idx: {diff_idx[0]}, output: {tmp_out[diff_idx[0]]}, "
-                f"golden: {tmp_gold[diff_idx[0]]}"
-            )
+            print(f"  first fail idx: {diff_idx[0]}, output: {tmp_out[diff_idx[0]]}, "
+                  f"golden: {tmp_gold[diff_idx[0]]}")
             data_same = False
     return data_same
 
@@ -72,5 +69,5 @@ def process(d_type):
         sys.exit(1)
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     process(sys.argv[1])

@@ -11,25 +11,15 @@
 # ----------------------------------------------------------------------------
 
 import numpy as np
+from typing import Optional
 
 __input__ = {"kernel": {"quant_update_scatter": "quant_update_scatter_input"}}
 
 
-def quant_update_scatter_input(
-    var,
-    indices,
-    updates,
-    quant_scales,
-    quant_zero_points=None,
-    *,
-    reduce,
-    axis=-2,
-    quant_axis=-1,
-    reciprocal_scale=False,
-    round_mode="rint",
-    **kwargs,
-):
-    """
+def quant_update_scatter_input(var, indices, updates, quant_scales, quant_zero_points=None, *,
+                               reduce, axis=-2, quant_axis=-1, reciprocal_scale=False,
+                               round_mode="rint", **kwargs):
+    '''
     Input function for quant_update_scatter.
     All the parameters (names and order) follow @quant_update_scatter_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -40,12 +30,10 @@ def quant_update_scatter_input(
 
     Returns:
         List of input tensors
-    """
+    '''
     shape, dtype = indices.shape, indices.dtype
     if len(indices.shape) == 1:
-        indices = np.random.uniform(
-            0, var.shape[axis] - updates.shape[axis], shape
-        ).astype(dtype)
+        indices = np.random.uniform(0, var.shape[axis] - updates.shape[axis], shape).astype(dtype)
     else:
         indices = []
         batch_indices_map = {}
@@ -55,22 +43,14 @@ def quant_update_scatter_input(
                 available_range = set(range(1, var.shape[axis] - updates.shape[axis]))
                 for indices_start in batch_indices_map[batch]:
                     available_range -= set(
-                        range(
-                            indices_start - updates.shape[axis],
-                            indices_start + updates.shape[axis],
-                        )
-                    )
+                        range(indices_start - updates.shape[axis], indices_start + updates.shape[axis]))
                 if len(available_range) > 0:
-                    indices_random = np.random.choice(
-                        np.array(list(available_range), dtype=object)
-                    )
+                    indices_random = np.random.choice(np.array(list(available_range), dtype=object))
                     batch_indices_map[batch].append(indices_random)
                 else:
                     continue
             else:
-                indices_random = np.random.uniform(
-                    0, var.shape[axis] - updates.shape[axis], (1,)
-                ).astype(dtype)
+                indices_random = np.random.uniform(0, var.shape[axis] - updates.shape[axis], (1,)).astype(dtype)
                 batch_indices_map[batch] = [indices_random.item()]
             indices.append(batch)
             if not isinstance(indices_random, int):

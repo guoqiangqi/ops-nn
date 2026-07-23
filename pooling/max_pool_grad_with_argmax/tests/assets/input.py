@@ -15,19 +15,9 @@ import numpy as np
 __input__ = {"kernel": {"max_pool_grad_with_argmax": "max_pool_grad_with_argmax_input"}}
 
 
-def max_pool_grad_with_argmax_input(
-    x,
-    grad,
-    argmax,
-    *,
-    ksize,
-    strides,
-    padding,
-    include_batch_in_index=False,
-    data_format="NHWC",
-    **kwargs,
-):
-    """
+def max_pool_grad_with_argmax_input(x, grad, argmax, *, ksize, strides, padding,
+                                    include_batch_in_index=False, data_format="NHWC", **kwargs):
+    '''
     Input function for max_pool_grad_with_argmax.
     All the parameters (names and order) follow @max_pool_grad_with_argmax_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -38,10 +28,10 @@ def max_pool_grad_with_argmax_input(
 
     Returns:
         List of input tensors (length must match Input count in _def.cpp)
-    """
+    '''
     import tensorflow.compat.v1 as tf
-
     tf.disable_v2_behavior()
+    import numpy as np
 
     input_data = x.numpy() if hasattr(x, "numpy") else x
     dtype = kwargs["input_dtypes"][0]
@@ -75,7 +65,7 @@ def max_pool_grad_with_argmax_input(
     tf_ksize = [1, kH, kW, 1]
     tf_strides = [1, sH, sW, 1]
 
-    if attr_op_format == "NCHW":
+    if attr_op_format == 'NCHW':
         N, C, H, W = input_data.shape
         input_nhwc = input_data.transpose(0, 2, 3, 1)
     else:
@@ -89,18 +79,19 @@ def max_pool_grad_with_argmax_input(
         ksize=tf_ksize,
         strides=tf_strides,
         padding=padding,
-        data_format="NHWC",
+        data_format='NHWC',
         output_dtype=argmax_dtype,
         include_batch_in_index=include_batch_in_index,
-        name="maxpool",
+        name="maxpool"
     )
 
     with tf.Session() as sess:
         grad_val, argmax_val = sess.run(
-            (grad_nhwc, argmax_nhwc), feed_dict={input_ph: input_nhwc}
+            (grad_nhwc, argmax_nhwc),
+            feed_dict={input_ph: input_nhwc}
         )
 
-    if attr_op_format == "NCHW":
+    if attr_op_format == 'NCHW':
         grad_out = grad_val.transpose(0, 3, 1, 2)
         N_out, H_out, W_out, C_out = argmax_val.shape
         assert C_out == C
