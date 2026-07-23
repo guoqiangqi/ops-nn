@@ -8,7 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <fstream>
 #include <iostream>
+#include <string>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_multi_scale_deformable_attention_grad.h"
@@ -24,6 +26,19 @@
     do {                                \
         printf(message, ##__VA_ARGS__); \
     } while (0)
+
+#define DATA_DIR "D:/Code/cann/data/input/"
+
+template <typename T>
+int ReadBinFile(const std::string& filePath, std::vector<T>& data)
+{
+    std::ifstream file(filePath, std::ios::binary);
+    CHECK_RET(file.is_open(), LOG_PRINT("Failed to open file: %s\n", filePath.c_str()); return -1);
+    file.read(reinterpret_cast<char*>(data.data()), data.size() * sizeof(T));
+    CHECK_RET(file, LOG_PRINT("Failed to read file: %s\n", filePath.c_str()); return -1);
+    file.close();
+    return 0;
+}
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
@@ -109,15 +124,27 @@ int main()
     aclTensor* gradValue = nullptr;
     aclTensor* gradLocation = nullptr;
     aclTensor* gradAttnWeight = nullptr;
-    std::vector<float> valueHostData(24, 1);
-    std::vector<float> spatialShapeHostData = {1, 1};
-    std::vector<float> levelStartIndexHostData = {0};
-    std::vector<float> gradValueHostData(24, 0);
+    std::vector<float> valueHostData(GetShapeSize(valueShape));
+    ret = ReadBinFile(DATA_DIR "value.bin", valueHostData);
+    CHECK_RET(ret == 0, return ret);
+    std::vector<int32_t> spatialShapeHostData(GetShapeSize(spatialShapeShape));
+    ret = ReadBinFile(DATA_DIR "spatial_shape.bin", spatialShapeHostData);
+    CHECK_RET(ret == 0, return ret);
+    std::vector<int32_t> levelStartIndexHostData(GetShapeSize(levelStartIndexShape));
+    ret = ReadBinFile(DATA_DIR "level_start_index.bin", levelStartIndexHostData);
+    CHECK_RET(ret == 0, return ret);
+    std::vector<float> locationHostData(GetShapeSize(locationShape));
+    ret = ReadBinFile(DATA_DIR "location.bin", locationHostData);
+    CHECK_RET(ret == 0, return ret);
+    std::vector<float> attnWeightHostData(GetShapeSize(attnWeightShape));
+    ret = ReadBinFile(DATA_DIR "attn_weight.bin", attnWeightHostData);
+    CHECK_RET(ret == 0, return ret);
+    std::vector<float> gradOutputHostData(GetShapeSize(gradOutputShape));
+    ret = ReadBinFile(DATA_DIR "grad_output.bin", gradOutputHostData);
+    CHECK_RET(ret == 0, return ret);
+    std::vector<float> gradValueHostData(GetShapeSize(gradValueShape), 0);
     std::vector<float> gradLocationHostData(GetShapeSize(gradLocationShape), 0);
     std::vector<float> gradAttnWeightHostData(GetShapeSize(gradAttnWeightShape), 0);
-    std::vector<float> locationHostData(GetShapeSize(locationShape), 0);
-    std::vector<float> attnWeightHostData(GetShapeSize(attnWeightShape), 1);
-    std::vector<float> gradOutputHostData(GetShapeSize(gradOutputShape), 1);
 
     // value aclTensor
     ret = CreateAclTensor(valueHostData, valueShape, &valueDeviceAddr, aclDataType::ACL_FLOAT, &value);
