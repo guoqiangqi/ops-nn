@@ -160,6 +160,12 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
 
     context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(this->usedCoreNum_);
+    // dynamic-quant full-load 且 rowsPerCore==1、多核小 N 场景，每核仅算一行、核间负载均衡，
+    // 设为 batch mode 保证所有核同时启动，避免各核输出错峰导致的尾延迟。
+    if (this->ubTilingPolicy_ == UB_TILING_POLICY::FULL_LOAD && this->isDynamicQuant_ &&
+        this->rowsPerCore_ == 1 && this->usedCoreNum_ > 1) {
+        context_->SetScheduleMode(1);
+    }
     tiling->SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tiling->GetDataSize());
 
