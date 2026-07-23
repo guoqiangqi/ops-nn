@@ -1,0 +1,22 @@
+========================================
+Torch 通路验证 - InplaceApplyKerasMomentum
+========================================
+
+[SKIP] Torch 通路跳过，原因如下：
+
+1. 无原生 PyTorch 单算子 API 对应
+   InplaceApplyKerasMomentum 是 Keras Momentum SGD 优化器的参数更新算子，
+   PyTorch 的 torch.optim.SGD(momentum=...) 是高层 optimizer 类，
+   内部通过多个 element-wise 算子实现(buf = momentum*buf + grad; p.add_(buf, alpha=-lr))，
+   并非单算子调用，无法直接映射到本算子。
+
+2. ACLNNTYPE=aclnn_exclude（算子仅支持 GE IR 图模式）
+   算子定义中 ACLNNTYPE=aclnn_exclude，未生成 aclnn API，
+   torch_npu 无法通过 aclnn 通路调用本算子。
+
+3. torch.optim.SGD 无法验证本算子调用通路
+   即使在 NPU 上运行 torch.optim.SGD，PyTorch 也会拆解为标准 element-wise 算子，
+   不会调用自定义的 InplaceApplyKerasMomentum 融合算子，无法达到通路验证目的。
+
+结论: Torch 通路不适用于本算子，GE IR 通路为唯一验证通路。
+========================================

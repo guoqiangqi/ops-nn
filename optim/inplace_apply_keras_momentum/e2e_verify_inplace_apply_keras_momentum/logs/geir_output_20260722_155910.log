@@ -1,0 +1,77 @@
+========================================
+GE IR 通路验证 - InplaceApplyKerasMomentum
+========================================
+
+ASCEND_HOME_PATH: /usr/local/Ascend/cann-9.0.0
+ASCEND_DEVICE_ID: 1
+
+CMake 配置...
+-- ASCEND_PATH: /usr/local/Ascend/cann-9.0.0
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /mnt/docker/l00954325/722/ops-nn_backup/optim/inplace_apply_keras_momentum/e2e_verify_inplace_apply_keras_momentum/geir/build
+
+编译...
+[100%] Built target test_geir_inplace_apply_keras_momentum
+编译成功
+
+========================================
+执行 GE IR 通路测试
+========================================
+
+========================================
+InplaceApplyKerasMomentum 算子图模式（GE IR）调用示例
+========================================
+算子主调用方式: 图模式 (GEIR), ACLNNTYPE=aclnn_exclude
+测试场景: FP32, shape=[4,4], 标准模式 + Nesterov 模式
+公式: Keras Momentum SGD (严禁与 ApplyMomentum 标准公式混淆)
+  accum_new = momentum * accum - lr * grad
+  标准模式:    var_new = var + accum_new
+  Nesterov:    var_new = var + momentum * accum_new - lr * grad
+
+[INFO] 初始化 GE, deviceId=1
+
+----------------------------------------
+[Case1_Standard] use_nesterov=0, shape=[4,4], n=16, lr=0.0100, momentum=0.90
+----------------------------------------
+[INFO] 调用 GE IR 图模式上 NPU 执行...
+[INFO] GEIR 执行成功, var_out.size=16 accum_out.size=16
+[PASS] var_out:    mismatch=0/16 max_abs=1.19e-07 max_rel=2.67e-07 (rtol=1e-5 atol=1e-5)
+[PASS] accum_out:  mismatch=0/16 max_abs=5.96e-08 max_rel=1.12e-07 (rtol=1e-5 atol=1e-5)
+[INFO] 前 4 元素对照 (var_out: golden / npu):
+    [0] golden=0.281956 npu=0.281956
+    [1] golden=-0.216101 npu=-0.216101
+    [2] golden=0.372335 npu=0.372335
+    [3] golden=-0.726744 npu=-0.726744
+[INFO] 前 4 元素对照 (accum_out: golden / npu):
+    [0] golden=0.532876 npu=0.532876
+    [1] golden=0.417030 npu=0.417030
+    [2] golden=0.175018 npu=0.175018
+    [3] golden=-0.618410 npu=-0.618410
+
+----------------------------------------
+[Case2_Nesterov] use_nesterov=1, shape=[4,4], n=16, lr=0.0100, momentum=0.90
+----------------------------------------
+[INFO] 调用 GE IR 图模式上 NPU 执行...
+[INFO] GEIR 执行成功, var_out.size=16 accum_out.size=16
+[PASS] var_out:    mismatch=0/16 max_abs=5.96e-08 max_rel=3.01e-07 (rtol=1e-5 atol=1e-5)
+[PASS] accum_out:  mismatch=0/16 max_abs=1.49e-08 max_rel=8.38e-08 (rtol=1e-5 atol=1e-5)
+[INFO] 前 4 元素对照 (var_out: golden / npu):
+    [0] golden=0.738739 npu=0.738739
+    [1] golden=-0.586284 npu=-0.586284
+    [2] golden=0.456819 npu=0.456819
+    [3] golden=-0.143394 npu=-0.143394
+[INFO] 前 4 元素对照 (accum_out: golden / npu):
+    [0] golden=0.383747 npu=0.383747
+    [1] golden=-0.492049 npu=-0.492049
+    [2] golden=0.394032 npu=0.394032
+    [3] golden=-0.138968 npu=-0.138968
+
+========================================
+测试汇总: 2/2 用例通过
+测试结果: PASS
+========================================
+
+========================================
+GE IR 通路: PASS
+========================================
