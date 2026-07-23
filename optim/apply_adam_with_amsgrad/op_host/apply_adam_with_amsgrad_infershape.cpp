@@ -42,6 +42,14 @@ static ge::graphStatus InferShape4ApplyAdamWithAmsgrad(gert::InferShapeContext* 
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ApplyAdamWithAmsgrad).InferShape(InferShape4ApplyAdamWithAmsgrad);
+static ge::graphStatus InferDataType4ApplyAdamWithAmsgrad(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(0, context->GetInputDataType(0));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(ApplyAdamWithAmsgrad)
+    .InferShape(InferShape4ApplyAdamWithAmsgrad)
+    .InferDataType(InferDataType4ApplyAdamWithAmsgrad);
 
 } // namespace ops
