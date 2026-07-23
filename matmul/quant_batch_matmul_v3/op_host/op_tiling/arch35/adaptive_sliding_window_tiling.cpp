@@ -405,7 +405,7 @@ void AdaptiveSlidingWindowTiling::SetTilingData()
 
 uint32_t AdaptiveSlidingWindowTiling::CalcWeightMustHitL2TilingFlag() const
 {
-    return static_cast<uint32_t>(IsWeightMustHitL2(inputParams_, compileInfo_.l2Size));
+    return static_cast<uint32_t>(IsWeightMustHitL2(inputParams_));
 }
 
 uint32_t AdaptiveSlidingWindowTiling::CalUsedCoreNum()
