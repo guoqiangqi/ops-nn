@@ -31,22 +31,33 @@ class AscendAntiQuantV2 : public OpDef {
 public:
     explicit AscendAntiQuantV2(const char* name) : OpDef(name)
     {
+        // 输入参数说明
         OpAICoreConfig config;
-        config.Input("x").ParamType(REQUIRED).DataType(INPUT_DATA_TYPE).Format(FORMAT).UnknownShapeFormat(FORMAT);
-        config.Input("scale")
+        this->Input("x")
+            .ParamType(REQUIRED)
+            .DataType(INPUT_DATA_TYPE)
+            .Format(FORMAT)
+            .UnknownShapeFormat(FORMAT);
+        this->Input("scale")
             .ParamType(REQUIRED)
             .DataType(INPUT_SCALE_DATA_TYPE)
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT);
-        config.Input("offset")
+        this->Input("offset")
             .ParamType(OPTIONAL)
             .DataType(INPUT_SCALE_DATA_TYPE)
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT);
-        config.Output("y").ParamType(REQUIRED).DataType(OUTPUT_DATA_TYPE).Format(FORMAT).UnknownShapeFormat(FORMAT);
+        // 输出参数说明
+        this->Output("y")
+            .ParamType(REQUIRED)
+            .DataType(OUTPUT_DATA_TYPE)
+            .Format(FORMAT)
+            .UnknownShapeFormat(FORMAT);
         this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_FLOAT16);
         this->Attr("sqrt_mode").AttrType(OPTIONAL).Bool(false);
-        this->AICore().AddConfig("ascend910b");
+        
+        this->AICore().AddConfig("ascend910b"); // 其他的soc版本补充部分配置项
     }
 };
 
