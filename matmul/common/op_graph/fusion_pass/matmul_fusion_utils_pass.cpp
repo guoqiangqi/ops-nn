@@ -116,7 +116,7 @@ constexpr int32_t kGeCompilerVersion900 = 90000000;
 int32_t GetGeCompilerVersionNum()
 {
     int32_t version = 0;
-    if (aclsysGetVersionNum("ge_compiler", &version) != ACL_SUCCESS) {
+    if (aclsysGetVersionNum("ge-compiler", &version) != ACL_SUCCESS) {
         OPS_LOG_E("GetGeCompilerVersionNum", "aclsysGetVersionNum failed.");
         return 0;
     }
