@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：融合算子，根据 x 和 group_index 一次完成双轴 MX 量化，输出 y1、mxscale1、y2、mxscale2。其中 y1、mxscale1 为最后一维方向量化结果，y2、mxscale2 为倒数第二维方向量化结果。
+- 算子功能：根据 group_index 描述的分组，对二维输入 x 一次性完成最后一维和倒数第二维两个方向的动态 MX 量化，分别输出两个方向的 FP8 量化结果 y1、y2 及对应的 FLOAT8_E8M0 缩放因子 mxscale1、mxscale2。
 - 计算说明：以 32 个元素为一个 MX block，每个 block 内共享一个 FLOAT8_E8M0 类型的 scale。对 -1 轴和 -2 轴分别独立计算 block 的 scale 和量化结果。
 
 - 计算公式：
