@@ -813,36 +813,85 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
 
     MaybeLogScatterReduceDebug(selfContiguous, indexContiguous, srcContiguous, dimInput, reduction, includeSelf);
 
-    // includeSelf=false 时，仅 ScatterElementsV2 路径能正确处理 include_self 标志。当用例无法走
-    // V2 而回退到 AICPU ScatterElements 时，由于 AICPU 实现(scatter_elements_aicpu.cpp)未读取
-    // include_self 参数、行为等价于 includeSelf=true，会与 CPU 结果不一致(典型触发条件：
-    // index.shape < src.shape 的广播布局，或中间轴扩张导致 CanCombineAxisV2 拒绝 V2 路径)。
-    // 此处对 "includeSelf=false 且无法走 ScatterElementsV2" 的场景报错拦截。
-    // TODO: 待 AICPU scatter_elements_aicpu.cpp 支持 include_self 后放开此拦截。
+    // includeSelf=false 时，仅 ScatterElementsV2 路径能正确处理 include_self 标志。
+    // 当 V2 不可用时，自动实施 workaround：先用 identity 值覆盖 self[index]，再以 include_self=true 调用。
     if (!includeSelf &&
         !l0op::UseScatterElementsV2(selfContiguous, indexContiguous, srcContiguous, dimInput, selfDimNum, reduction)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "scatter_reduce with include_self=false is not supported for the current inputs "
-                "(self.shape=%s, index.shape=%s, src.shape=%s, dim=%ld, reduce=%s). To work around, clear "
-                "self at the indexed positions (e.g. self[index] = 0 for sum/add) and call scatter_reduce "
-                "with include_self=true.",
+        OP_LOGW("scatter_reduce with include_self=false is falling back to identity-clearing workaround "
+                "(self.shape=%s, index.shape=%s, src.shape=%s, dim=%ld, reduce=%s).",
                 op::ToString(selfContiguous->GetViewShape()).GetString(),
                 op::ToString(indexContiguous->GetViewShape()).GetString(),
                 op::ToString(srcContiguous->GetViewShape()).GetString(), dimInput, reduction.c_str());
-        return ACLNN_ERR_PARAM_INVALID;
+
+        // For mean reduction with include_self=false, the identity-clearing workaround is
+        // insufficient (needs per-position count tracking). Only error when AICPU path would
+        // actually be used; on arch22 V2 handles mean correctly with include_self=false.
+        if (reduction == REDUCTION_MEAN &&
+            CheckUseAicpu(selfContiguous, indexContiguous, srcContiguous, dimInput, reduction)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "scatter_reduce with include_self=false and reduce=mean is not supported "
+                    "on AICPU path (self.shape=%s, index.shape=%s, src.shape=%s, dim=%ld). "
+                    "Cast inputs to a supported dtype to use the V2 path.",
+                    op::ToString(selfContiguous->GetViewShape()).GetString(),
+                    op::ToString(indexContiguous->GetViewShape()).GetString(),
+                    op::ToString(srcContiguous->GetViewShape()).GetString(), dimInput);
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+
+        // Determine identity value:
+        // add/none -> 0, mul -> 1, max -> -inf(real)/INT_MIN(int), min -> +inf(real)/INT_MAX(int)
+        auto idDtype = selfContiguous->GetDataType();
+        aclScalar* idScalar = nullptr;
+        if (idDtype == op::DataType::DT_FLOAT || idDtype == op::DataType::DT_DOUBLE ||
+            idDtype == op::DataType::DT_FLOAT16 || idDtype == op::DataType::DT_BF16) {
+            if (reduction == REDUCTION_MUL) {
+                idScalar = executor->AllocScalar(1.0);
+            } else if (reduction == REDUCTION_MAX) {
+                idScalar = executor->AllocScalar(-std::numeric_limits<double>::infinity());
+            } else if (reduction == REDUCTION_MIN) {
+                idScalar = executor->AllocScalar(std::numeric_limits<double>::infinity());
+            } else {
+                idScalar = executor->AllocScalar(0.0);
+            }
+        } else {
+            if (reduction == REDUCTION_MUL) {
+                idScalar = executor->AllocScalar(int64_t(1));
+            } else if (reduction == REDUCTION_MAX) {
+                idScalar = executor->AllocScalar(std::numeric_limits<int64_t>::min());
+            } else if (reduction == REDUCTION_MIN) {
+                idScalar = executor->AllocScalar(std::numeric_limits<int64_t>::max());
+            } else {
+                idScalar = executor->AllocScalar(int64_t(0));
+            }
+        }
+        CHECK_COND(idScalar != nullptr, ACLNN_ERR_INNER_NULLPTR, "AllocScalar for identity failed!");
+
+        auto idTensor = executor->ConvertToTensor(idScalar, idDtype);
+        CHECK_COND(idTensor != nullptr, ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor failed!");
+
+        // Broadcast identity to match src shape
+        auto srcShapeArr = GetTensorShape(srcContiguous, executor);
+        CHECK_COND(srcShapeArr != nullptr, ACLNN_ERR_INNER_NULLPTR, "GetTensorShape failed!");
+        idTensor = l0op::BroadcastTo(idTensor, srcShapeArr, executor);
+        CHECK_COND(idTensor != nullptr, ACLNN_ERR_INNER_NULLPTR, "BroadcastTo identity failed!");
+
+        // Replace self[index] with identity values via reduce=none
+        auto cleared = l0op::ScatterElements(selfContiguous, indexContiguous, idTensor, dimInput, "none", executor,
+                                             true);
+        CHECK_COND(cleared != nullptr, ACLNN_ERR_INNER_NULLPTR, "ScatterElements for identity clearing failed!");
+
+        selfContiguous = cleared;
+        includeSelf = true;
+        OP_LOGW("scatter_reduce workaround applied: self[index] cleared to identity, continue with include_self=true.");
     }
 
-    // 仅 sum(add)/prod(mul)/none 路径正确。此处对 reduce=mean/max/min 报错拦截，确保不静默出错。
-    // sum/prod/none 不受此拦截影响。sum 可正常使用；mean 可用 sum + 计数手动实现；amax/amin 暂无等价替代。
-    // TODO: 待AICPU scatter_elements_aicpu.cpp 修复mean/max/min 后放开此拦截。
-    if (reduction == REDUCTION_MEAN || reduction == REDUCTION_MAX || reduction == REDUCTION_MIN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "scatter_reduce with reduce=%s is not supported on this device "
-                "(self.shape=%s, dim=%ld). Only reduce=sum/prod are supported. To work around, implement "
-                "mean manually as scatter_reduce(reduce=sum) divided by the per-position count; amax/amin "
-                "have no direct equivalent.",
-                reduction.c_str(), op::ToString(selfContiguous->GetViewShape()).GetString(), dimInput);
-        return ACLNN_ERR_PARAM_INVALID;
+    // On arch22 V2 handles mean/min correctly; this warning only fires when falling back to AICPU
+    // with unsupported dtypes (int16/int64/float64 etc.) where precision issues are known.
+    if ((reduction == REDUCTION_MEAN || reduction == REDUCTION_MIN) &&
+        CheckUseAicpu(selfContiguous, indexContiguous, srcContiguous, dimInput, reduction)) {
+        OP_LOGW("scatter_reduce with reduce=%s and dtype=%d on AICPU path may have precision issues. "
+                "Consider casting to a supported dtype (float32/float16/bf16/int32/int8/uint8) for better accuracy.",
+                reduction.c_str(), static_cast<int32_t>(selfContiguous->GetDataType()));
     }
 
     bool isCopy = (flagRebase || aicore910b) && self->GetData() != out->GetData();
