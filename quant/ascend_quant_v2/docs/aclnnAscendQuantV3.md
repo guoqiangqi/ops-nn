@@ -31,7 +31,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnAscendQuantV3GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAscendQuantV3”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnAscendQuantV3GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAscendQuantV3”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnAscendQuantV3GetWorkspaceSize(
@@ -104,7 +104,7 @@ aclnnStatus aclnnAscendQuantV3(
     <tr>
       <td>offset（aclTensor*）</td>
       <td>输入</td>
-      <td>可选参数，反量化中的offset值。对应公式中的`offset`。</td>
+      <td>可选参数，量化中的offset值。对应公式中的`offset`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与`scale`保持一致。</li><li>数据格式为NZ时，值为空，offset的数据类型和x保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND、NZ</td>
@@ -124,7 +124,7 @@ aclnnStatus aclnnAscendQuantV3(
     <tr>
       <td>roundMode（char*）</td>
       <td>输入</td>
-      <td>指定cast到INT8输出的转换方式。</td>
+      <td>指定cast到输出数据类型的转换方式。</td>
       <td><ul><li>支持取值round/ceil/trunc/floor/hybrid。</li><li>当输入`x`的数据格式为NZ时，支持取值round。</li></ul></td>
       <td>-</td>
       <td>-</td>
@@ -140,7 +140,7 @@ aclnnStatus aclnnAscendQuantV3(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-    </tr>  
+    </tr>
     <tr>
       <td>axis（int32_t）</td>
       <td>输入</td>
@@ -206,8 +206,8 @@ aclnnStatus aclnnAscendQuantV3(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -297,7 +297,7 @@ aclnnStatus aclnnAscendQuantV3(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -306,7 +306,7 @@ aclnnStatus aclnnAscendQuantV3(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
