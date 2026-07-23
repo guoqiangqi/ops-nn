@@ -58,15 +58,11 @@ __aicore__ inline uint64_t ActULQClampMaxGradKernel<DType, MaskType>::FindNeares
     if (v == 0) {
         return 0;
     }
-    if (v <= 2) {
-        return 1;
-    }
-    if (v <= 4) {
-        return 2;
-    }
-    const uint64_t num = v - 1;
-    const uint64_t pow = 63 - AscendC::ScalarCountLeadingZero(num);
-    return static_cast<uint64_t>(1) << pow;
+    // 直接对 v 求 clz，得到 floor(log2(v))，再取 2^p 即为 ≤v 的最大 2 的幂。
+    // 原实现对 v-1 求 clz（仅对非精确幂正确），导致 v=2/4/8/16/32...
+    // 等精确 2 的幂时结果减半，进而错误计算 bisectionPos_/bisectionTail_/cacheCount_。
+    const uint64_t p = 63 - AscendC::ScalarCountLeadingZero(v);
+    return static_cast<uint64_t>(1) << p;
 }
 
 template <typename DType, typename MaskType>
