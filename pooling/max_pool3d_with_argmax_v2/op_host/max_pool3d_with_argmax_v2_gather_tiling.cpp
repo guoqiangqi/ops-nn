@@ -360,6 +360,9 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsBasicConfigUnsupported() const
     if (inputData.inputShape[W_DIM] <= 1) {
         return true;
     }
+     if (inputData.kernelSize[D_DIM] * inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM] < 512) {
+        return true;
+    }
 
     return false;
 }
