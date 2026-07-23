@@ -12,18 +12,18 @@
 
 /*!
  * \file max_pool_grad_grad_with_argmax_tiling_data.h
- * \brief Tiling data struct for max_pool_grad_grad_with_argmax operator (MDE §3.1).
- *        Gather operation: output[i] = grad[argmax[i]]（固定全局索引模式）。
- *        固定 BatchTrue 模式（全局索引），TilingKey 仅 GLOBAL，不在 TilingData 中编码模式。
+ * \brief Tiling data struct for max_pool_grad_grad_with_argmax operator.
+ *        固定 BatchFalse 局部索引模式（include_batch_in_index=false），
+ *        argmax 值为 batch 内局部索引，kernel 按 batchId * gradBatchStride + argmax[i] gather。
  */
 
 #ifndef MAX_POOL_GRAD_GRAD_WITH_ARGMAX_TILING_DATA_H_
 #define MAX_POOL_GRAD_GRAD_WITH_ARGMAX_TILING_DATA_H_
 
 struct MaxPoolGradGradWithArgmaxTilingData {
-    int64_t totalElements = 0;       // 输出元素总数（= argmax.size = y.size），Grid-Stride 循环上界
-    // 固定 BatchTrue 全局索引模式，kernel 仅需 totalElements
-    // inputImageSize/outputImageSize/needCoreNum 已移除（kernel 不读取）
+    int64_t totalElements = 0;     // 输出元素总数（= argmax.size = y.size）
+    int64_t gradBatchStride = 0;   // grad 张量中每个 batch 的元素跨度（H*W*C）
+    int64_t argmaxBatchStride = 0; // argmax/output 中每个 batch 的元素跨度（Hp*Wp*C）
 };
 
-#endif  // MAX_POOL_GRAD_GRAD_WITH_ARGMAX_TILING_DATA_H_
+#endif // MAX_POOL_GRAD_GRAD_WITH_ARGMAX_TILING_DATA_H_

@@ -14,7 +14,7 @@
  * \file max_pool_grad_grad_with_argmax_proto.h
  * \brief Proto declaration for max_pool_grad_grad_with_argmax operator.
  *        MaxPool second-order gradient backpropagation with argmax indices (gather operation).
- *        固定 NHWC 输入（无 data_format attr），固定 include_batch_in_index=True（全局索引）。
+ *        固定 NHWC 输入（无 data_format attr），固定 include_batch_in_index=False（局部索引）。
  */
 #ifndef OPS_OP_PROTO_INC_MAX_POOL_GRAD_GRAD_WITH_ARGMAX_H_
 #define OPS_OP_PROTO_INC_MAX_POOL_GRAD_GRAD_WITH_ARGMAX_H_
@@ -34,14 +34,15 @@ namespace ge {
  * @li argmax: A Tensor with shape of pooling output. Must be one of the following types: int32, int64. \n
 
  *@par Outputs:
- *y: A Tensor with same shape as argmax and same dtype as x. Must be one of the following types: float16, float32, bfloat16.
+ *y: A Tensor with same shape as argmax and same dtype as x. Must be one of the following types: float16, float32,
+ bfloat16.
 
  *@par Attributes:
  * @li ksize: A required list of 4 positive ints. Pooling kernel size.
  * @li strides: A required list of 4 positive ints. Pooling strides.
  * @li padding: A required string. "SAME" or "VALID".
  * Note: include_batch_in_index 和 data_format 两个 attr 已移除（参照 canndev 原型迭代）。
- *       算子固定接受 NHWC 输入，固定 include_batch_in_index=True（全局索引 gather 模式）。
+ *       算子固定接受 NHWC 输入，固定 include_batch_in_index=False（局部索引 gather 模式）。
 
  *@par Third-party framework compatibility
  *Compatible with the TensorFlow operator MaxPoolGradGradWithArgmax.

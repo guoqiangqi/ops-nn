@@ -21,13 +21,14 @@
 
 - 算子功能：最大池化（MaxPool）的二阶梯度反向传播算子。根据 `argmax` 索引从 `grad` 张量中收集（gather）值到 `output` 张量，用于二阶自动微分场景。
 
-- 计算公式（固定全局索引模式，include_batch_in_index=true）：
+- 计算公式（固定局部索引模式，include_batch_in_index=false）：
 
 $$
-output[i] = grad[argmax[i]]
+output[b, h, w, c] = grad[b, argmax[b, h, w, c]]
 $$
 
-其中 `i` 遍历 output 的所有位置，`argmax[i]` 是池化时记录的最大值在输入中的展平索引。
+其中 `argmax[b, h, w, c]` 是当前 batch 内池化最大值的局部展平索引（范围为 [0, H*W*C)），
+kernel 通过 `batchId = flatIdx / argmaxBatchStride` 定位 batch，再通过 `grad[batchId * gradBatchStride + argmax[flatIdx]]` 完成 gather。
 
 ## 参数说明
 
@@ -108,4 +109,4 @@ $$
 - 支持非连续tensor（通过AutoContiguous自动转换）。
 - 确定性计算（无累加和随机操作，结果确定）。
 - x、grad、y的dtype必须一致；argmax的dtype独立选择（int32或int64）。
-- 固定全局索引模式（include_batch_in_index=true），argmax索引包含batch维度。
+- 固定局部索引模式（include_batch_in_index=false），argmax索引为batch内局部索引。

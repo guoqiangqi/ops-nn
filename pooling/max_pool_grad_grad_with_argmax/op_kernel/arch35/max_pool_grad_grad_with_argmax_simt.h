@@ -12,11 +12,12 @@
 
 /*!
  * \file max_pool_grad_grad_with_argmax_simt.h
- * \brief SIMT kernel implementation for max_pool_grad_grad_with_argmax operator (MDE §5).
- *        Core operation is gather: read argmax index, use it to collect a value
- *        from grad and write to output. 固定全局索引模式（include_batch_in_index=true）：
- *          gradIdx = argmax[idx]
- *        Grid-Stride loop over totalElements, each thread handles independent elements.
+ * \brief SIMT kernel for max_pool_grad_grad_with_argmax operator.
+ *        固定局部索引模式（include_batch_in_index=false）：
+ *          batchId = idx / argmaxBatchStride
+ *          gradIdx = batchId * gradBatchStride + argmax[idx]
+ *          output[idx] = grad[gradIdx]
+ *        Grid-Stride loop over totalElements.
  */
 
 #ifndef MAX_POOL_GRAD_GRAD_WITH_ARGMAX_SIMT_H_
@@ -32,46 +33,41 @@
 namespace NsMaxPoolGradGradWithArgmax {
 using namespace AscendC;
 
-// VF 线程数，编译期常量（MDE §2.2 指定 1024）
 static constexpr uint32_t THREAD_NUM = 1024;
 
 /*!
- * \brief Global 模式 VF 函数（include_batch_in_index=true，MDE §5.2 场景1）
- *        output[idx] = grad[argmax[idx]]（argmax 为全局索引）
+ * \brief Local 模式 VF 函数（include_batch_in_index=false）
+ *        batchId = idx / argmaxBatchStride
+ *        output[idx] = grad[batchId * gradBatchStride + argmax[idx]]
  */
 template <typename T, typename I>
-__simt_vf__ __launch_bounds__(THREAD_NUM)
-inline void OpMaxPoolGradGradWithArgmaxGlobalSimt(
-    int64_t totalElements,
-    const __gm__ T* grad, const __gm__ I* argmax, __gm__ T* output)
+__simt_vf__ __launch_bounds__(THREAD_NUM) inline void OpMaxPoolGradGradWithArgmaxLocalSimt(
+    int64_t totalElements, int64_t gradBatchStride, int64_t argmaxBatchStride, const __gm__ T* grad,
+    const __gm__ I* argmax, __gm__ T* output)
 {
-    const uint64_t globalThreadId =
-        static_cast<uint64_t>(blockIdx.x) * static_cast<uint64_t>(blockDim.x) +
-        static_cast<uint64_t>(threadIdx.x);
-    const uint64_t globalThreadNum =
-        static_cast<uint64_t>(gridDim.x) * static_cast<uint64_t>(blockDim.x);
-    for (uint64_t idx = globalThreadId;
-         idx < static_cast<uint64_t>(totalElements);
-         idx += globalThreadNum) {
-        // 1. 读取 argmax 索引（全局索引，直接使用）
-        I argmaxVal = argmax[idx];
-        // 2. Gather：grad[argmaxVal] -> output[idx]（int64_t 防溢出）
-        int64_t gatherIdx = static_cast<int64_t>(argmaxVal);
-        output[idx] = grad[gatherIdx];
+    const uint64_t globalThreadId = static_cast<uint64_t>(blockIdx.x) * static_cast<uint64_t>(blockDim.x) +
+                                    static_cast<uint64_t>(threadIdx.x);
+    const uint64_t globalThreadNum = static_cast<uint64_t>(gridDim.x) * static_cast<uint64_t>(blockDim.x);
+
+    const uint64_t gradBatchStrideU64 = static_cast<uint64_t>(gradBatchStride);
+    const uint64_t argmaxBatchStrideU64 = static_cast<uint64_t>(argmaxBatchStride);
+
+    for (uint64_t idx = globalThreadId; idx < static_cast<uint64_t>(totalElements); idx += globalThreadNum) {
+        uint64_t batchId = idx / argmaxBatchStrideU64;
+        int64_t gradIdx = static_cast<int64_t>(batchId * gradBatchStrideU64 + static_cast<uint64_t>(argmax[idx]));
+        output[idx] = grad[gradIdx];
     }
 }
 
 /*!
- * \brief Process 入口：Global 模式（include_batch_in_index=true，MDE §5.2）
- *        无需除法，直接 gather。
+ * \brief Process 入口：Local 模式（include_batch_in_index=false）
+ *        需要按 batch 维度拆索引后 gather。
  */
 template <typename T, typename I>
-__aicore__ inline void ProcessBatchTrue(
-    GM_ADDR grad, GM_ADDR argmax, GM_ADDR y,
-    const MaxPoolGradGradWithArgmaxTilingData* tilingData)
+__aicore__ inline void ProcessBatchFalse(GM_ADDR grad, GM_ADDR argmax, GM_ADDR y,
+                                         const MaxPoolGradGradWithArgmaxTilingData* tilingData)
 {
     int64_t totalElements = tilingData->totalElements;
-    // 空 tensor 提前返回（MDE §2.1）
     if (totalElements == 0) {
         return;
     }
@@ -80,10 +76,10 @@ __aicore__ inline void ProcessBatchTrue(
     const __gm__ I* argmaxGm = reinterpret_cast<const __gm__ I*>(argmax);
     __gm__ T* outputGm = reinterpret_cast<__gm__ T*>(y);
 
-    // 直接启动 SIMT VF（无需 UB）
-    asc_vf_call<OpMaxPoolGradGradWithArgmaxGlobalSimt<T, I>>(
-        dim3(THREAD_NUM), totalElements, gradGm, argmaxGm, outputGm);
+    asc_vf_call<OpMaxPoolGradGradWithArgmaxLocalSimt<T, I>>(dim3(THREAD_NUM), tilingData->totalElements,
+                                                            tilingData->gradBatchStride, tilingData->argmaxBatchStride,
+                                                            gradGm, argmaxGm, outputGm);
 }
 
-}  // namespace NsMaxPoolGradGradWithArgmax
-#endif  // MAX_POOL_GRAD_GRAD_WITH_ARGMAX_SIMT_H_
+} // namespace NsMaxPoolGradGradWithArgmax
+#endif // MAX_POOL_GRAD_GRAD_WITH_ARGMAX_SIMT_H_
