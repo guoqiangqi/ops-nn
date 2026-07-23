@@ -62,6 +62,10 @@ private:
     __aicore__ inline void ClearOutBufRows(int64_t hoStart, int64_t hoCount);
     __aicore__ inline void EarlyCastTransOut(int64_t hoNum);
     __aicore__ inline void EarlyCastCopyOut(int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum);
+    __aicore__ inline void CompactCopyOut(int64_t ncIdx, int64_t ncNum, int64_t compactHoNum,
+                                          int64_t hoGlobalStart, int64_t hoNum);
+    __aicore__ inline void CompactEarlyCastCopyOut(int64_t ncIdx, int64_t ncNum, int64_t compactHoNum,
+                                                   int64_t hoGlobalStart, int64_t hoNum);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
 
     TBuf<QuePosition::VECCALC> wiWoStartBuf_;
@@ -508,6 +512,132 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::EarlyCast
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CompactCopyOut(
+    int64_t ncIdx, int64_t ncNum, int64_t compactHoNum,
+    int64_t hoGlobalStart, int64_t hoNum)
+{
+    int64_t hIn = this->tilingData_->hIn;
+    int64_t hOut = this->tilingData_->hOut;
+    uint64_t hwOutStride = ops::CeilAlign(static_cast<uint64_t>(compactHoNum * this->wOutAlign_),
+                                          static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
+    int64_t ncBase = ncIdx * this->tilingData_->ncFactor;
+
+    LocalTensor<float> resOutLocal = this->resQue1_.template DeQue<float>();
+
+    DataCopyExtParams valueParams;
+    valueParams.blockCount = 1;
+    valueParams.blockLen = static_cast<uint32_t>(this->tilingData_->wOut * sizeof(T));
+    valueParams.srcStride = 0;
+    valueParams.dstStride = 0;
+
+    LoopModeParams loopModeParams;
+    loopModeParams.loop1Size = ncNum;
+    loopModeParams.loop2Size = 1;
+    loopModeParams.loop1SrcStride = hwOutStride * sizeof(T);
+    loopModeParams.loop2SrcStride = 0;
+    loopModeParams.loop1DstStride = this->outHW_ * sizeof(T);
+    loopModeParams.loop2DstStride = 0;
+
+    if constexpr (IsSameType<T, float>::value) {
+        SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
+        int64_t ci = 0;
+        int64_t prevHStart = -1;
+        int64_t prevKH = -1;
+        for (int64_t ho = 0; ho < hoNum; ho++) {
+            int64_t hoGlobal = hoGlobalStart + ho;
+            int64_t hStart = (hoGlobal * hIn) / hOut;
+            int64_t kH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - hStart;
+            if (ho > 0 && (kH != 1 || prevKH != 1 || hStart != prevHStart)) {
+                ci++;
+            }
+            uint64_t srcOff = static_cast<uint64_t>(ci) * this->wOutAlign_;
+            int64_t yOff = ncBase * this->outHW_ + hoGlobal * this->tilingData_->wOut;
+            DataCopyPad(this->yGm_[yOff], resOutLocal[srcOff], valueParams);
+            prevHStart = hStart;
+            prevKH = kH;
+        }
+        ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+    } else {
+        LocalTensor<T> castOutLocal = this->resQue2_.template AllocTensor<T>();
+        if constexpr (IsSameType<T, half>::value) {
+            Cast(castOutLocal, resOutLocal, RoundMode::CAST_NONE, ncNum * hwOutStride);
+        } else {
+            Cast(castOutLocal, resOutLocal, RoundMode::CAST_RINT, ncNum * hwOutStride);
+        }
+        this->resQue2_.EnQue(castOutLocal);
+        castOutLocal = this->resQue2_.template DeQue<T>();
+        SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
+        int64_t ci = 0;
+        int64_t prevHStart = -1;
+        int64_t prevKH = -1;
+        for (int64_t ho = 0; ho < hoNum; ho++) {
+            int64_t hoGlobal = hoGlobalStart + ho;
+            int64_t hStart = (hoGlobal * hIn) / hOut;
+            int64_t kH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - hStart;
+            if (ho > 0 && (kH != 1 || prevKH != 1 || hStart != prevHStart)) {
+                ci++;
+            }
+            uint64_t srcOff = static_cast<uint64_t>(ci) * this->wOutAlign_;
+            int64_t yOff = ncBase * this->outHW_ + hoGlobal * this->tilingData_->wOut;
+            DataCopyPad(this->yGm_[yOff], castOutLocal[srcOff], valueParams);
+            prevHStart = hStart;
+            prevKH = kH;
+        }
+        ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+        this->resQue2_.FreeTensor(castOutLocal);
+    }
+    this->resQue1_.FreeTensor(resOutLocal);
+}
+
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CompactEarlyCastCopyOut(
+    int64_t ncIdx, int64_t ncNum, int64_t compactHoNum,
+    int64_t hoGlobalStart, int64_t hoNum)
+{
+    int64_t hIn = this->tilingData_->hIn;
+    int64_t hOut = this->tilingData_->hOut;
+    uint64_t hwOutStride = ops::CeilAlign(static_cast<uint64_t>(compactHoNum * this->wOutAlign_),
+                                          static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
+    int64_t ncBase = ncIdx * this->tilingData_->ncFactor;
+
+    LocalTensor<T> resOutLocal = this->resQue1_.template DeQue<T>();
+
+    DataCopyExtParams valueParams;
+    valueParams.blockCount = 1;
+    valueParams.blockLen = static_cast<uint32_t>(this->tilingData_->wOut * sizeof(T));
+    valueParams.srcStride = 0;
+    valueParams.dstStride = 0;
+
+    LoopModeParams loopModeParams;
+    loopModeParams.loop1Size = ncNum;
+    loopModeParams.loop2Size = 1;
+    loopModeParams.loop1SrcStride = hwOutStride * sizeof(T);
+    loopModeParams.loop2SrcStride = 0;
+    loopModeParams.loop1DstStride = this->outHW_ * sizeof(T);
+    loopModeParams.loop2DstStride = 0;
+
+    SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
+    int64_t ci = 0;
+    int64_t prevHStart = -1;
+    int64_t prevKH = -1;
+    for (int64_t ho = 0; ho < hoNum; ho++) {
+        int64_t hoGlobal = hoGlobalStart + ho;
+        int64_t hStart = (hoGlobal * hIn) / hOut;
+        int64_t kH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - hStart;
+        if (ho > 0 && (kH != 1 || prevKH != 1 || hStart != prevHStart)) {
+            ci++;
+        }
+        uint64_t srcOff = static_cast<uint64_t>(ci) * this->wOutAlign_;
+        int64_t yOff = ncBase * this->outHW_ + hoGlobal * this->tilingData_->wOut;
+        DataCopyPad(this->yGm_[yOff], resOutLocal[srcOff], valueParams);
+        prevHStart = hStart;
+        prevKH = kH;
+    }
+    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
+    this->resQue1_.FreeTensor(resOutLocal);
+}
+
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOneBlock(const BlockParam& blockPara)
 {
     int64_t ncIdx = blockPara.ncIdx;
@@ -526,8 +656,137 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
     int64_t hiMin = (hoGlobalStart * hIn) / hOut;
     int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut;
 
+    constexpr int64_t MAX_COMPACT_HO = 128;
+    int64_t hoToCompact[MAX_COMPACT_HO];
+    int64_t compactHoNum = 0;
+    bool useCompact = (hoNum <= MAX_COMPACT_HO);
+
+    if (useCompact) {
+        int64_t prevHStart = -1;
+        int64_t prevKH = -1;
+        for (int64_t ho = 0; ho < hoNum; ho++) {
+            int64_t hoGlobal = hoGlobalStart + ho;
+            int64_t hStart = (hoGlobal * hIn) / hOut;
+            int64_t kH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - hStart;
+            if (ho == 0 || kH != 1 || prevKH != 1 || hStart != prevHStart) {
+                compactHoNum++;
+            }
+            hoToCompact[ho] = compactHoNum - 1;
+            prevHStart = hStart;
+            prevKH = kH;
+        }
+        if (compactHoNum == hoNum) {
+            useCompact = false;
+        }
+    }
+
+    if (!useCompact) {
+        int64_t hoCursor = 0;
+        int64_t hoCleared = 0;
+        for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {
+            int64_t hiBatch = (hiBase + this->tilingData_->hiFactor > hiMax) ? (hiMax - hiBase) :
+                                                                               this->tilingData_->hiFactor;
+            if (hiBase != cachedHiBase_ || hiBatch != cachedHiBatch_) {
+                this->CopyInputBatch(ncIdx, ncNum, hiBase, hiBatch);
+                this->TransInputBatch(hiBatch);
+                cachedHiBase_ = hiBase;
+                cachedHiBatch_ = hiBatch;
+            }
+            for (int64_t hiOff = 0; hiOff < hiBatch; hiOff++) {
+                int64_t hi = hiBase + hiOff;
+                while (hoCursor < hoNum) {
+                    int64_t hoGlobal = hoGlobalStart + hoCursor;
+                    int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
+                    if (hEnd <= hi) {
+                        hoCursor++;
+                    } else {
+                        break;
+                    }
+                }
+                int64_t hoScatterStart = hoCursor;
+                int64_t hoScatterCount = 0;
+                for (int64_t hoLocal = hoCursor; hoLocal < hoNum; hoLocal++) {
+                    int64_t hoGlobal = hoGlobalStart + hoLocal;
+                    int64_t hStart = (hoGlobal * hIn) / hOut;
+                    if (hStart <= hi) {
+                        hoScatterCount++;
+                    } else {
+                        break;
+                    }
+                }
+                if (hoScatterCount > 0) {
+                    int64_t scatterEnd = hoScatterStart + hoScatterCount;
+                    if (scatterEnd > hoCleared) {
+                        int64_t clearStart = (hoCleared > hoScatterStart) ? hoCleared : hoScatterStart;
+                        ClearOutBufRows(clearStart, scatterEnd - clearStart);
+                        hoCleared = scatterEnd;
+                    }
+                }
+                if (hoScatterCount > 1) {
+                    int64_t hoG0 = hoGlobalStart + hoScatterStart;
+                    int64_t kH0 = ((hoG0 + 1) * hIn + hOut - 1) / hOut - (hoG0 * hIn) / hOut;
+                    if (isWUpsample_) {
+                        if (kH0 == 1) {
+                            AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart);
+                            BroadcastOutBufRow(hoScatterStart, hoScatterStart + 1, hoScatterCount - 1);
+                        } else {
+                            for (int64_t j = 0; j < hoScatterCount; j++) {
+                                AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart + j);
+                            }
+                        }
+                    } else {
+                        if (kH0 == 1) {
+                            AccumulateW(hiOff * this->wInAlign_, hoScatterStart);
+                            BroadcastOutBufRow(hoScatterStart, hoScatterStart + 1, hoScatterCount - 1);
+                        } else {
+                            WReduceAndScatter(hiOff * this->wInAlign_, hoScatterStart, hoScatterCount);
+                        }
+                    }
+                } else if (hoScatterCount == 1) {
+                    if (isWUpsample_) {
+                        AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart);
+                    } else {
+                        AccumulateW(hiOff * this->wInAlign_, hoScatterStart);
+                    }
+                }
+            }
+        }
+
+        for (int64_t hoLocal = 0; hoLocal < hoNum;) {
+            int64_t hoGlobal = hoGlobalStart + hoLocal;
+            int64_t kernelH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - (hoGlobal * hIn) / hOut;
+            this->CalAvgOneHo(kernelH, hoLocal);
+            int64_t groupCount = 1;
+            if (kernelH == 1) {
+                int64_t hStart = (hoGlobal * hIn) / hOut;
+                for (int64_t j = hoLocal + 1; j < hoNum; j++) {
+                    int64_t hoG = hoGlobalStart + j;
+                    int64_t kHj = ((hoG + 1) * hIn + hOut - 1) / hOut - (hoG * hIn) / hOut;
+                    if ((hoG * hIn) / hOut == hStart && kHj == 1) {
+                        groupCount++;
+                    } else {
+                        break;
+                    }
+                }
+                if (groupCount > 1) {
+                    BroadcastOutBufRow(hoLocal, hoLocal + 1, groupCount - 1);
+                }
+            }
+            hoLocal += groupCount;
+        }
+
+        if constexpr (IsSameType<T, float>::value) {
+            this->TransOut(hoNum);
+            this->CopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
+        } else {
+            EarlyCastTransOut(hoNum);
+            EarlyCastCopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
+        }
+        return;
+    }
+
     int64_t hoCursor = 0;
-    int64_t hoCleared = 0;
+    int64_t compactCleared = 0;
 
     for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {
         int64_t hiBatch = (hiBase + this->tilingData_->hiFactor > hiMax) ? (hiMax - hiBase) :
@@ -562,73 +821,66 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
                     break;
                 }
             }
+
             if (hoScatterCount > 0) {
-                int64_t scatterEnd = hoScatterStart + hoScatterCount;
-                if (scatterEnd > hoCleared) {
-                    int64_t clearStart = (hoCleared > hoScatterStart) ? hoCleared : hoScatterStart;
-                    ClearOutBufRows(clearStart, scatterEnd - clearStart);
-                    hoCleared = scatterEnd;
+                int64_t cStart = hoToCompact[hoScatterStart];
+                int64_t cEnd = hoToCompact[hoScatterStart + hoScatterCount - 1] + 1;
+                if (cEnd > compactCleared) {
+                    int64_t clearFrom = (compactCleared > cStart) ? compactCleared : cStart;
+                    ClearOutBufRows(clearFrom, cEnd - clearFrom);
+                    compactCleared = cEnd;
                 }
-            }
-            if (hoScatterCount > 1) {
-                int64_t hoG0 = hoGlobalStart + hoScatterStart;
-                int64_t kH0 = ((hoG0 + 1) * hIn + hOut - 1) / hOut - (hoG0 * hIn) / hOut;
-                if (isWUpsample_) {
-                    if (kH0 == 1) {
-                        AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart);
-                        BroadcastOutBufRow(hoScatterStart, hoScatterStart + 1, hoScatterCount - 1);
-                    } else {
-                        for (int64_t j = 0; j < hoScatterCount; j++) {
-                            AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart + j);
+
+                int64_t compactCount = cEnd - cStart;
+                if (compactCount > 1) {
+                    if (isWUpsample_) {
+                        for (int64_t j = 0; j < compactCount; j++) {
+                            AccumulateWUpsample(hiOff * this->wInAlign_, cStart + j);
                         }
-                    }
-                } else {
-                    if (kH0 == 1) {
-                        AccumulateW(hiOff * this->wInAlign_, hoScatterStart);
-                        BroadcastOutBufRow(hoScatterStart, hoScatterStart + 1, hoScatterCount - 1);
                     } else {
-                        WReduceAndScatter(hiOff * this->wInAlign_, hoScatterStart, hoScatterCount);
+                        WReduceAndScatter(hiOff * this->wInAlign_, cStart, compactCount);
                     }
-                }
-            } else if (hoScatterCount == 1) {
-                if (isWUpsample_) {
-                    AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart);
                 } else {
-                    AccumulateW(hiOff * this->wInAlign_, hoScatterStart);
+                    if (isWUpsample_) {
+                        AccumulateWUpsample(hiOff * this->wInAlign_, cStart);
+                    } else {
+                        AccumulateW(hiOff * this->wInAlign_, cStart);
+                    }
                 }
             }
         }
     }
 
-    for (int64_t hoLocal = 0; hoLocal < hoNum;) {
-        int64_t hoGlobal = hoGlobalStart + hoLocal;
-        int64_t kernelH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - (hoGlobal * hIn) / hOut;
-        this->CalAvgOneHo(kernelH, hoLocal);
-        int64_t groupCount = 1;
-        if (kernelH == 1) {
+    {
+        int64_t ci = 0;
+        for (int64_t ho = 0; ho < hoNum;) {
+            int64_t hoGlobal = hoGlobalStart + ho;
             int64_t hStart = (hoGlobal * hIn) / hOut;
-            for (int64_t j = hoLocal + 1; j < hoNum; j++) {
-                int64_t hoG = hoGlobalStart + j;
-                int64_t kHj = ((hoG + 1) * hIn + hOut - 1) / hOut - (hoG * hIn) / hOut;
-                if ((hoG * hIn) / hOut == hStart && kHj == 1) {
-                    groupCount++;
-                } else {
-                    break;
+            int64_t kH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - hStart;
+            this->CalAvgOneHo(kH, ci);
+            int64_t groupCount = 1;
+            if (kH == 1) {
+                for (int64_t j = ho + 1; j < hoNum; j++) {
+                    int64_t hoG = hoGlobalStart + j;
+                    int64_t kHj = ((hoG + 1) * hIn + hOut - 1) / hOut - (hoG * hIn) / hOut;
+                    if ((hoG * hIn) / hOut == hStart && kHj == 1) {
+                        groupCount++;
+                    } else {
+                        break;
+                    }
                 }
             }
-            if (groupCount > 1) {
-                BroadcastOutBufRow(hoLocal, hoLocal + 1, groupCount - 1);
-            }
+            ho += groupCount;
+            ci++;
         }
-        hoLocal += groupCount;
     }
 
     if constexpr (IsSameType<T, float>::value) {
-        this->TransOut(hoNum);
-        this->CopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
+        this->TransOut(compactHoNum);
+        CompactCopyOut(ncIdx, ncNum, compactHoNum, hoGlobalStart, hoNum);
     } else {
-        EarlyCastTransOut(hoNum);
-        EarlyCastCopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
+        EarlyCastTransOut(compactHoNum);
+        CompactEarlyCastCopyOut(ncIdx, ncNum, compactHoNum, hoGlobalStart, hoNum);
     }
 }
 
