@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 接口功能：融合算子，根据 x 和 group_index 一次完成双轴 MX 量化，输出 y1、mxscale1、y2、mxscale2。其中 y1、mxscale1 为最后一维方向量化结果，y2、mxscale2 为倒数第二维方向量化结果。
+- 算子功能：融合算子，根据 x 和 group_index 一次完成双轴 MX 量化，输出 y1、mxscale1、y2、mxscale2。其中 y1、mxscale1 为最后一维方向量化结果，y2、mxscale2 为倒数第二维方向量化结果。
 - 计算说明：以 32 个元素为一个 MX block，每个 block 内共享一个 FLOAT8_E8M0 类型的 scale。对 -1 轴和 -2 轴分别独立计算 block 的 scale 和量化结果。
 
 - 计算公式：
@@ -63,7 +63,7 @@
   对 block 内每个元素执行量化：
 
   $$
-  p_i=cast\_to\_dst\_type(d^{i}\times R_{fp32}^{b},roundMode)
+  p_i=cast\_to\_dst\_type(d^{i}\times R_{fp32}^{b},round_mode)
   $$
 
   输出该 block 对应的 scale 和量化结果：
@@ -81,8 +81,6 @@
   <col style="width: 320px">
   <col style="width: 250px">
   <col style="width: 120px">
-  <col style="width: 140px">
-  <col style="width: 140px">
   </colgroup>
   <thead>
     <tr>
@@ -109,38 +107,6 @@
       <td><ul><li>每个元素表示一个 group 的结束行索引。</li><li>索引值需要大于 0 且非递减。</li><li>最后一个元素需要等于 M。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
-    </tr>
-    <tr>
-      <td>round_mode</td>
-      <td>可选属性</td>
-      <td>表示量化转换时的舍入模式，对应公式中的 roundMode。</td>
-      <td><ul><li>仅支持取值 "rint"。</li></ul></td>
-      <td>STRING</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>scale_alg</td>
-      <td>可选属性</td>
-      <td>表示 mxscale1 和 mxscale2 的计算方法。</td>
-      <td><ul><li>仅支持取值为 1。</li></ul></td>
-      <td>INT64</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>dst_dtype</td>
-      <td>可选属性</td>
-      <td>表示 y1 和 y2 的目标输出数据类型。</td>
-      <td><ul><li>取值 35 表示 FLOAT8_E5M2，取值 36 表示 FLOAT8_E4M3FN。</li></ul></td>
-      <td>INT64</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>max_dtype_value</td>
-      <td>可选属性</td>
-      <td>预留参数。</td>
-      <td><ul><li>仅支持 0.0。</li></ul></td>
-      <td>DOUBLE</td>
-      <td>-</td>
     </tr>
     <tr>
       <td>y1</td>
@@ -174,6 +140,38 @@
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
     </tr>
+    <tr>
+      <td>round_mode</td>
+      <td>可选属性</td>
+      <td>表示量化转换时的舍入模式，对应公式中的 round_mode。</td>
+      <td><ul><li>仅支持取值 "rint"，默认值为 "rint"。</li></ul></td>
+      <td>STRING</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>scale_alg</td>
+      <td>可选属性</td>
+      <td>表示 mxscale1 和 mxscale2 的计算方法。</td>
+      <td><ul><li>仅支持取值为 1，默认值为 1。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dst_dtype</td>
+      <td>可选属性</td>
+      <td>表示 y1 和 y2 的目标输出数据类型。</td>
+      <td><ul><li>取值 35 表示 FLOAT8_E5M2，取值 36 表示 FLOAT8_E4M3FN，默认值为 36。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>max_dtype_value</td>
+      <td>可选属性</td>
+      <td>预留参数。</td>
+      <td><ul><li>仅支持 0.0，默认值为 0.0。</li></ul></td>
+      <td>DOUBLE</td>
+      <td>-</td>
+    </tr>
   </tbody></table>
 
 ## 约束说明
@@ -187,4 +185,5 @@
 
 | 调用方式 | 调用样例 | 说明 |
 | :------- | :------- | :--- |
-| aclnn调用 | [test_aclnn_grouped_dynamic_mx_quant_with_dual_axis](./examples/arch35/test_aclnn_grouped_dynamic_mx_quant_with_dual_axis.cpp) | 通过 [aclnnGroupedDynamicMxQuantWithDualAxis](./docs/aclnnGroupedDynamicMxQuantWithDualAxis.md) 接口方式调用 GroupedDynamicMxQuantWithDualAxis 算子。 |
+| aclnn API | [test_aclnn_grouped_dynamic_mx_quant_with_dual_axis](./examples/arch35/test_aclnn_grouped_dynamic_mx_quant_with_dual_axis.cpp) | 通过 [aclnnGroupedDynamicMxQuantWithDualAxis](./docs/aclnnGroupedDynamicMxQuantWithDualAxis.md) 接口调用 GroupedDynamicMxQuantWithDualAxis 算子。 |
+| PyTorch API | [torchapi_grouped_dynamic_mx_quant_with_dual_axis](./docs/torchapi_grouped_dynamic_mx_quant_with_dual_axis.md) | 通过 grouped_dynamic_mx_quant_with_dual_axis 接口调用 GroupedDynamicMxQuantWithDualAxis 算子。 |
