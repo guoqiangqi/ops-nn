@@ -938,7 +938,6 @@ bool QuantBatchMatmulV3Checker::CheckShapeInRangeForOptionalInputs(const gert::S
 bool QuantBatchMatmulV3Checker::CheckShapeInBoundary(const gert::Shape& shape, uint32_t shapeIdx) const
 {
     int64_t mul = 1;
-    int64_t mulBound = 1;
     const char* dimName = shapeIdx == GetX1Idx() ? "x1" : "x2";
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         int64_t curDim = shape.GetDim(i);
@@ -952,13 +951,12 @@ bool QuantBatchMatmulV3Checker::CheckShapeInBoundary(const gert::Shape& shape, u
                     .c_str()),
             return false);
 
-        mulBound = curDim * mul;
-        OP_TILING_CHECK(mulBound / curDim != mul,
+        OP_TILING_CHECK(mul > INT64_MAX / curDim,
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                             inputParams_.opName, dimName, Shape2String(shape).c_str(),
                             "the product of shape dimensions must be within the range of INT64_MAX"),
                         return false);
-        mul = mulBound;
+        mul *= curDim;
     }
     return true;
 }
@@ -1125,8 +1123,8 @@ bool QuantBatchMatmulV3Checker::CheckShape(const std::vector<gert::Shape*>& mand
     auto offsetShape = context_->GetOptionalInputShape(GetOffsetIdx());
     size_t outDimNum = std::max(x1Shape.GetDimNum(), x2Shape.GetDimNum());
     if (!CheckShapeInRangeForOptionalInputs(scaleShape, biasShape, pertokenShape, offsetShape, outDimNum) ||
-        !CheckDimValue(scaleShape, biasShape, pertokenShape, offsetShape, dimValueOfMKN) ||
-        !CheckShapeInBoundary(x1Shape, GetX1Idx()) || !CheckShapeInBoundary(x2Shape, GetX2Idx())) {
+        !CheckShapeInBoundary(x1Shape, GetX1Idx()) || !CheckShapeInBoundary(x2Shape, GetX2Idx()) ||
+        !CheckDimValue(scaleShape, biasShape, pertokenShape, offsetShape, dimValueOfMKN)) {
         return false;
     }
     if ((!CheckInputValidInPerblockMode(scaleShape, pertokenShape, x1Shape, x2Shape) ||
