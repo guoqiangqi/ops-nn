@@ -28,20 +28,51 @@ constexpr uint64_t DOUBLE_BUFF = 2;
 constexpr uint64_t WORKSPACE_NUM = 2;
 constexpr uint64_t ULONG_BIT_LEN = 64;
 constexpr int64_t R_LOOP_FACTOR = 64;
-constexpr int64_t LIMIT_ADIM_FACTOR = 16;
+// R轴足够长(>LONG_R_FACTOR*coreNum)时即便对手能填满核，切R仍更优。
+// 16 来自Ascend950实测标定:R更短时对手切A的固定开销摊薄后两者基本持平，更长时切R稳定胜出。
+constexpr int64_t LONG_R_FACTOR = 16;
 constexpr uint64_t FLOAT_BYTE_SIZE = sizeof(float);
 constexpr uint64_t BNG_V3_RA_SPLIT_R_TK_BASE = 11000000;
 constexpr uint64_t BNG_V3_RA_SPLIT_R_TILING_KEY = 50000000;
+// fused子变体:stage0载入的dy/x在stage2复用，省第二遍GM重读。次高位区分(对齐RAR家族31/32惯例)。
+constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY = 51000000;
+constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY = 52000000;
 constexpr size_t BNG_WORKSPACE_RESERVED = 16 * 1024 * 1024;
 constexpr int64_t CONST_ONE = 1;
+// fused kernel InitBuffer 的 input queue 深度(与 kernel 内 BUFFER_NUM / C128_FUSED_INPUT_BUFFER 一致):
+// single 双缓冲驻留 1 个 tile,pair 需 4 buffer 驻留 2 个 tile。
+constexpr uint64_t FUSED_SINGLE_INBUF_NUM = 2;
+constexpr uint64_t FUSED_PAIR_INBUF_NUM = 4;
+
+int64_t BatchNormGradV3TilingRASplitR::CalcBlockFactor() const
+{
+    return std::max(R_LOOP_FACTOR, Ops::Base::CeilDiv(r1Dim, static_cast<int64_t>(coreNum)));
+}
+
+int64_t BatchNormGradV3TilingRASplitR::CalcUsedCoreNum() const
+{
+    return Ops::Base::CeilDiv(r1Dim, CalcBlockFactor());
+}
 
 bool BatchNormGradV3TilingRASplitR::IsCapable()
 {
     if (r0Dim != 1 || r1Dim < R_LOOP_FACTOR || r1Dim < aDim) {
         return false;
     }
-    // r1Dim大于8192,并且aDim小于1024范围时，调度到切R轴模版
-    if ((r1Dim > R_LOOP_FACTOR * coreNum * 2) && (aDim < coreNum * LIMIT_ADIM_FACTOR)) {
+    // 对手模板(RA_RECOMPUTE/RA_ALL_LOAD)只切A轴，按其相同公式估可用核数
+    int64_t dtypeSize = (dyDtype == ge::DataType::DT_FLOAT) ? static_cast<int64_t>(FLOAT_BYTE_SIZE) :
+                                                              static_cast<int64_t>(sizeof(uint16_t));
+    // aFactor恒>=blockSize/dtypeSize>=1，无需再判零
+    int64_t aFactor = std::max(Ops::Base::CeilDiv(aDim, static_cast<int64_t>(coreNum)),
+                               static_cast<int64_t>(blockSize) / dtypeSize);
+    int64_t rivalCores = Ops::Base::CeilDiv(aDim, aFactor);
+    // 【重要】必须同时比自己能用几个核:blockFactor 有 R_LOOP_FACTOR 下限,r1Dim < R_LOOP_FACTOR*coreNum 时
+    // 切R自己也填不满核。只判"对手填不满"会把 ownCores < rivalCores 的存量 shape 抢过来反而更慢
+    // (如 NCHW(256,256,1,1):对手 32 核、切R 仅 4 核)。
+    int64_t ownCores = CalcUsedCoreNum();
+    // 自己比对手能用更多核 或 R足够长(对手不切R必慢) → 调度到切R轴模版
+    if ((rivalCores < static_cast<int64_t>(coreNum) && ownCores > rivalCores) ||
+        r1Dim > LONG_R_FACTOR * static_cast<int64_t>(coreNum)) {
         return true;
     }
     return false;
@@ -50,9 +81,8 @@ bool BatchNormGradV3TilingRASplitR::IsCapable()
 ge::graphStatus BatchNormGradV3TilingRASplitR::DoOpTiling()
 {
     dyTypeSize_ = ge::GetSizeByDataType(dyDtype);
-    int64_t blockFactor = Ops::Base::CeilDiv(r1Dim, static_cast<int64_t>(coreNum));
-    blockFactor_ = std::max(R_LOOP_FACTOR, blockFactor);
-    usedCoreNum_ = Ops::Base::CeilDiv(r1Dim, blockFactor_);
+    blockFactor_ = CalcBlockFactor();
+    usedCoreNum_ = CalcUsedCoreNum();
     tailBlockFactor_ = (r1Dim % blockFactor_ == 0) ? blockFactor_ : r1Dim % blockFactor_;
     aFactor_ = std::min(Ops::Base::GetVRegSize(context_) / dyTypeSize_, aDim);
     aFactorAlign_ = Ops::Base::CeilAlign(aFactor_, static_cast<int64_t>(blockSize / dyTypeSize_));
@@ -84,8 +114,9 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage0Stage1UbTiling()
     // 校验UB是否越界
     uint64_t rElemUbSize = Ops::Base::CeilAlign(
         aFactorAlign_ * rLoopFactor_ * STAGE0_R_ELEM_NUM * dyTypeSize_ * DOUBLE_BUFF, blockSize / dyTypeSize_);
-    uint64_t cacheBuffSize = Ops::Base::CeilAlign(cacheBuffCnt_ * aFactorAlign_ * FLOAT_BYTE_SIZE,
-                                                  blockSize / FLOAT_BYTE_SIZE);
+    // kernel Stage0InitBuffer 开了 dbetaCacheBuffer_ + dgammaCacheBuffer_ 两份,此处按 2 份计
+    uint64_t cacheBuffSize = 2 * Ops::Base::CeilAlign(cacheBuffCnt_ * aFactorAlign_ * FLOAT_BYTE_SIZE,
+                                                      blockSize / FLOAT_BYTE_SIZE);
     uint64_t aElemUbSize = Ops::Base::CeilAlign(aFactorAlign_ * STAGE0_A_ELEM_NUM * DOUBLE_BUFF * FLOAT_BYTE_SIZE,
                                                 blockSize / FLOAT_BYTE_SIZE);
     uint64_t oneStepUbSize = rElemUbSize + cacheBuffSize + aElemUbSize;
@@ -117,7 +148,50 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage2UbTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const { return BNG_V3_RA_SPLIT_R_TILING_KEY; }
+uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
+{
+    // fused快速路径触发条件(各核行数一致 binaryBlockCnt==2、binaryFoldPoint==1)：
+    //  - single(aLoopTimes==1, C≤aFactor): dtype无关,fp32/fp16/bf16均可(只驻留1个tile,UB~224KB放得下)；
+    //  - pair(aLoopTimes==2): 仅fp32。fp16/bf16的aFactor=128→aFactorAlign=128使所有buffer翻倍,
+    //    pair驻留2tile+float tmp+stage1归约缓冲≈288KB>248KB UB,会NO_OUTPUT崩;故fp16/bf16的pair退generic。
+    //    fp32 pair含部分尾块(C∈65~127),kernel按aFactorTail处理。
+    // aLoopTimes>2不fuse:跨核SyncAll翻倍开销>省下的(L2吸收的)GM重读,实测反比generic慢16~27%。
+    bool isFp32 = (dyDtype == ge::DataType::DT_FLOAT) && (weightDtype == ge::DataType::DT_FLOAT);
+    bool uniformFold = (blockFactor_ == tailBlockFactor_) && (binaryBlockCnt_ == 2) && (binaryFoldPoint_ == 1);
+    // fused 合计 UB 兜底:fused InitBuffer 把 dy/x 驻留 + float tmp + cache + stage1 全核归约缓冲 + dxOut
+    // 同时常驻(generic 是分段复用,host 已分别校验过;fused 不复用,必须按合计校验)。0 号核最坏:
+    // 含全核归约缓冲(usedCoreNum×aFactorAlign)与 dbeta/dgamma 输出。放不下则退 generic,避免 NO_OUTPUT。
+    // 【重要】下面每一项与 kernel BatchNormGradV3RASplitR::FusedInitBuffer() 的 InitBuffer 逐条一一对应,
+    // 二者是同一份 UB 布局的两处实现;改动 kernel 侧 buffer 时必须同步此处,否则兜底失真会放过 NO_OUTPUT。
+    auto alignBlk = [this](uint64_t bytes) { return Ops::Base::CeilAlign(bytes, static_cast<uint64_t>(blockSize)); };
+    uint64_t rDimSize = static_cast<uint64_t>(rLoopFactor_) * aFactorAlign_;
+    uint64_t aDimSize = static_cast<uint64_t>(aFactorAlign_) * FLOAT_BYTE_SIZE;
+    uint64_t coreReduceSize = static_cast<uint64_t>(usedCoreNum_) * aFactorAlign_ * FLOAT_BYTE_SIZE;
+    // dbetaWsInQue_ 里 dbeta/dgamma 两段各按 VL 取整预留(kernel Stage1VlAlignedSpan()):
+    // ReduceSum<RA> 原地折叠时末次迭代按 fullMask 写满一个 VL,不足 VL 的尾部也要有可写空间。
+    uint64_t vlBytes = static_cast<uint64_t>(Ops::Base::GetVRegSize(context_));
+    uint64_t stage1InSize = 2 * Ops::Base::CeilAlign(coreReduceSize, vlBytes);
+    uint64_t inBuf = alignBlk(rDimSize * dyTypeSize_);
+    // 合并队列按 2×aDimSize 计:meanInQue_(mean+rstd)、dbetaWsOutQue_(dbeta+dgamma) 各占 2×;gamma 占 1×
+    uint64_t fusedCommonUb = 2 * alignBlk(rDimSize * FLOAT_BYTE_SIZE) + // dyTmpQue_ + xTmpQue_ (float)
+                             5 * alignBlk(aDimSize) + // meanInQue_(×2) + gammaInQue_(×1) + dbetaWsOutQue_(×2)
+                             2 * alignBlk(aDimSize * cacheBuffCnt_) + // dbetaCacheBuffer_ + dgammaCacheBuffer_
+                             alignBlk(stage1InSize) +                 // dbetaWsInQue_(dbeta+dgamma,0 号核全核归约)
+                             2 * alignBlk(aDimSize) +                 // dbetaOutQue_(dbeta+dgamma 输出,0 号核)
+                             alignBlk(static_cast<uint64_t>(blockFactor_) * aFactorAlign_ * dyTypeSize_); // dxOutQue_
+    uint64_t fusedSingleUb = fusedCommonUb + 2 * FUSED_SINGLE_INBUF_NUM * inBuf; // dyInQue_+xInQue_ 各 BUFFER_NUM 个
+    uint64_t fusedPairUb = fusedCommonUb +
+                           2 * FUSED_PAIR_INBUF_NUM * inBuf; // dyInQue_+xInQue_ 各 C128_FUSED_INPUT_BUFFER 个
+    if (uniformFold) {
+        if (aLoopTimes_ == 1 && fusedSingleUb <= ubSize) {
+            return BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY;
+        }
+        if (aLoopTimes_ == 2 && isFp32 && fusedPairUb <= ubSize) {
+            return BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY;
+        }
+    }
+    return BNG_V3_RA_SPLIT_R_TILING_KEY;
+}
 
 ge::graphStatus BatchNormGradV3TilingRASplitR::GetWorkspaceSize()
 {
