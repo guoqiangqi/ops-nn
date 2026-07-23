@@ -2,12 +2,24 @@
 
 ## 产品支持情况
 
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
 - <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
 - <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -17,11 +29,11 @@
 - 计算公式：
 
   $$
-  \begin{align*}
+  \begin{aligned}
   scale_{fp8} &= max(mxscale_{fp4\_block}) / MAX\_OFFSET \\
   offset &= mxscale_{fp4\_block} / scale_{fp8} \\
   x_{fp8} &= x_{fp4} \times offset
-  \end{align*}
+  \end{aligned}
   $$
 
   - 其中 $mxscale_{fp4\_block}$ 是输入 mxscale 提供的 FP8_E8M0 缩放系数；$MAX\_OFFSET$ 是输入和输出数据类型之间的最大偏移量；$x_{fp4}$ 是量化得到的 FLOAT4 张量；$x_{fp8}$ 是转换得到的 FLOAT8 张量。
@@ -165,6 +177,8 @@ torch.ops.cann_ops_nn.mx_to_block_mx_quant(x, mxscale, *, dst_type=292, x_type=2
   - scale2.shape[-2] = x.shape[-1]。
   - scale2.shape[-1] = 2。
   - 其它维度和输入 x 保持一致。
+- 该接口支持推理场景下使用。
+- 该接口支持单算子和TorchAir图模式调用。
 
 ## 确定性计算
 
@@ -185,7 +199,7 @@ torch.ops.cann_ops_nn.mx_to_block_mx_quant(x, mxscale, *, dst_type=292, x_type=2
     print(x)
 
     y, scale1, scale2 = torch.ops.cann_ops_nn.mx_to_block_mx_quant(
-        x, mxscale, dst_type=torch.float8_e5m2, x_type=torch_npu.float4_e1m2fn_x2)
+        x, mxscale, dst_type=torch_npu.float8_e5m2, x_type=torch_npu.float4_e1m2fn_x2)
     print("npu_mx_to_block_mx_quant:============")
     print("x:============", x.shape, x.cpu())
     print("mxscale:============", mxscale.shape, mxscale.cpu().view(torch.uint8))
@@ -206,7 +220,7 @@ torch.ops.cann_ops_nn.mx_to_block_mx_quant(x, mxscale, *, dst_type=292, x_type=2
     class NetModel(torch.nn.Module):
         def __init__(self):
             super().__init__()
-        def forward(self, x, mxscale, dst_type=torch.float8_e4m3fn, x_type=torch_npu.float4_e2m1fn_x2):
+        def forward(self, x, mxscale, dst_type=torch_npu.float8_e4m3fn, x_type=torch_npu.float4_e2m1fn_x2):
             return torch.ops.cann_ops_nn.mx_to_block_mx_quant(x, mxscale, dst_type=dst_type, x_type=x_type)
 
     def mx_to_block_mx_quant_test(x_dtype, dst_type, x_type):
@@ -225,5 +239,5 @@ torch.ops.cann_ops_nn.mx_to_block_mx_quant(x, mxscale, *, dst_type=292, x_type=2
         print("scale2:============", scale2.shape, scale2.cpu().view(torch.uint8))
 
     if __name__ == "__main__":
-        mx_to_block_mx_quant_test(torch.uint8, torch.float8_e4m3fn, torch_npu.float4_e2m1fn_x2)
+        mx_to_block_mx_quant_test(torch.uint8, torch_npu.float8_e4m3fn, torch_npu.float4_e2m1fn_x2)
     ```
