@@ -8,4 +8,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE ctc_loss_v3_grad ACLNNTYPE aclnn_exclude DEPENDENCIES ctc_loss_v2_grad)
+# 设置算子定义时支持的芯片类型，以及每种芯片对应的 tiling 文件目录
+set(SUPPORT_COMPUTE_UNIT "ascend910_93" "ascend910b" "ascend950")
+set(SUPPORT_TILING_DIR "arch22" "arch22" "arch35")
+
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE ctc_loss_v3_grad ACLNNTYPE aclnn_exclude
+                    COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DEPENDENCIES ctc_loss_v2_grad)
