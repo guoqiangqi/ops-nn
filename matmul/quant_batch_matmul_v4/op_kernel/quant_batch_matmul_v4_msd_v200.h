@@ -605,19 +605,20 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             x1GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
                 reinterpret_cast<const __gm__ int8_t*>(x1Global_.GetPhyAddr())));
             LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
+            // GM - > L1 
             for (uint32_t j = 0; j < kFracCount; j++) {
                 DataCopy(x1L1Raw[j * 16U * 32U],
                          x1GmInt8[gmBaseByte + j * 32U],
                          DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
                                         srcStride, 0});
-                SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
-                WaitFlag<HardEvent::MTE2_V>(EVENT_ID2);
+                SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+                WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
                 if (loopK > 1) continue;
                 printf("gm:\n");
                 for (uint32_t d = 0; d < 32; d++) {
                     printf(" %d", static_cast<int>(x1GmInt8.GetValue(gmBaseByte + j * 32U + d)));
                 }
-                printf("l1:\n");
+                printf("\nl1:\n");
                 for (uint32_t d = 0; d < 32; d++) {
                     printf(" %d", static_cast<int>(x1L1Raw.GetValue(j * 16U * 32U + d)));
                 }
@@ -626,8 +627,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             /* Debug: verify x1 data in L1 for group 0, core 0.
              * Data is written by MTE2 (GM→L1), sync MTE2→V for scalar read. */
             if (loopK == 0 && coreIdx_ == 0) {
-                SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
-                WaitFlag<HardEvent::MTE2_V>(EVENT_ID2);
                 LocalTensor<int4b_t> x1L1I4 = x1L1Buf_.Get<int4b_t>();
                 for (uint32_t f = 0; f < 2 && f < kFracCount; f++) {
                     uint64_t gmColElem = f * 64U;  /* int4b_t offset for K-column f */
@@ -659,8 +658,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             /* Sync MTE2→MTE1: ensure GM→L1 DataCopy completes before
              * LoadData2D reads L1. Placed after debug print so MTE1
              * doesn't start LoadData2D during scalar L1 reads. */
-            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            SetFlag<HardEvent::S_MTE1>(EVENT_ID0);
+            WaitFlag<HardEvent::S_MTE1>(EVENT_ID0);
 
             /* LoadData2D: L1 → L0A */
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
