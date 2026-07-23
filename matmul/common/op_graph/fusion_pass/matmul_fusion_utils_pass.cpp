@@ -16,13 +16,22 @@
 
 #include "common/inc/error_util.h"
 #include "graph/operator.h"
-#include "ge/fusion/graph_fuse_inspector_utils.h"
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 
 using namespace ge;
 using namespace ge::es;
 using namespace fe;
+
+namespace ge {
+namespace fusion {
+class GraphFuseInspectorUtils {
+public:
+    static Status ReportFuse(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse,
+                             CustomPassContext& ctx) __attribute__((weak));
+};
+} // namespace fusion
+} // namespace ge
 
 namespace ops {
 namespace {
@@ -117,27 +126,6 @@ static bool CopyInt64Attr(const GNode& matchedNode, GNode& v3Node, const char* a
     return true;
 }
 
-constexpr int32_t kGeCompilerVersion900 = 90000000;
-
-int32_t GetGeCompilerVersionNum()
-{
-    int32_t version = 0;
-    aclsysGetVersionNum("ge_compiler", &version);
-    return version;
-}
-
-ge::CustomPassStage GetCompatPassStage()
-{
-#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
-    if (GetGeCompilerVersionNum() >= kGeCompilerVersion900) {
-        return ge::CustomPassStage::kCompatibleInherited;
-    }
-    return ge::CustomPassStage::kBeforeInferShape;
-#else
-    return ge::CustomPassStage::kBeforeInferShape;
-#endif
-}
-
 bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node, const std::string& passName)
 {
     int64_t opImplModeEnum = 0;
@@ -188,6 +176,9 @@ bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node, const std::string& 
 void ReportFusion(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse,
                   CustomPassContext& passContext, const std::string& passName)
 {
+    if (ge::fusion::GraphFuseInspectorUtils::ReportFuse == nullptr) {
+        return;
+    }
     if (ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesAfterFuse, passContext) != SUCCESS) {
         OPS_LOG_W(passName.c_str(), "Failed to report fusion result.");
     }
@@ -198,12 +189,6 @@ EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* op
 {
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
-    bool isBatch = IsBatchOp(opType);
-    bool hasBias = bias.GetCTensorHolder() != nullptr;
-    bool hasOffsetW = offsetW.GetCTensorHolder() != nullptr;
-    OPS_LOG_I("CreateMatMulLikeNode", "opType=%s, isBatch=%d, hasBias=%d, hasOffsetW=%d.", opType, isBatch, hasBias,
-              hasOffsetW);
-
     std::vector<CompliantNodeBuilder::IrInputDef> inputs = {
         {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
         {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
@@ -212,7 +197,6 @@ EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* op
     if (HasOffsetW(opType)) {
         inputs.push_back({"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""});
     }
-    OPS_LOG_I("CreateMatMulLikeNode", "opType=%s, IrDefInputs count=%zu.", opType, inputs.size());
 
     const char* transAttr1 = IsBatchOp(opType) ? "adj_x1" : "transpose_x1";
     const char* transAttr2 = IsBatchOp(opType) ? "adj_x2" : "transpose_x2";

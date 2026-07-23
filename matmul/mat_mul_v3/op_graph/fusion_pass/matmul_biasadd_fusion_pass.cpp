@@ -53,7 +53,10 @@ constexpr char kAttrHasBias[] = "has_bias";
 bool IsTargetVersion()
 {
     int32_t version = 0;
-    aclsysGetVersionNum("ge-compiler", &version);
+    if (aclsysGetVersionNum("ge-compiler", &version) != ACL_SUCCESS) {
+        OPS_LOG_W(kPassName, "Failed to get ge-compiler version, skip fusion.");
+        return false;
+    }
     return version >= 90100000;
 }
 
@@ -218,8 +221,14 @@ void CopyNodeAttrsAndDescs(const GNode& matmulOpNode, const GNode& biasDataNode,
 {
     bool adjX1 = false;
     bool adjX2 = false;
-    matmulOpNode.GetAttr("adj_x1", adjX1);
-    matmulOpNode.GetAttr("adj_x2", adjX2);
+    if (matmulOpNode.GetAttr("adj_x1", adjX1) != GRAPH_SUCCESS) {
+        OPS_LOG_D(kPassName, "Get adj_x1 attr failed, use default false.");
+        adjX1 = false;
+    }
+    if (matmulOpNode.GetAttr("adj_x2", adjX2) != GRAPH_SUCCESS) {
+        OPS_LOG_D(kPassName, "Get adj_x2 attr failed, use default false.");
+        adjX2 = false;
+    }
     newNode.SetAttr("adj_x1", adjX1);
     newNode.SetAttr("adj_x2", adjX2);
     CopyOtherAttrs(matmulOpNode, newNode, kPassName);
@@ -310,8 +319,8 @@ Status PrepareFusion(const GNode& addOpNode, int32_t& matmulInputIdx, int32_t& b
         return GRAPH_NOT_CHANGED;
     }
 
-    auto [matmulOpNodePtr, matmulOutPort] = addOpNode.GetInDataNodesAndPortIndexs(matmulInputIdx);
-    auto [biasDataNodePtr, biasOutPort] = addOpNode.GetInDataNodesAndPortIndexs(biasInputIdx);
+    auto matmulOpNodePtr = addOpNode.GetInDataNodesAndPortIndexs(matmulInputIdx).first;
+    auto biasDataNodePtr = addOpNode.GetInDataNodesAndPortIndexs(biasInputIdx).first;
     if (matmulOpNodePtr == nullptr || biasDataNodePtr == nullptr) {
         OPS_LOG_D(kPassName, "matmul or bias input node is null.");
         return GRAPH_NOT_CHANGED;
@@ -351,8 +360,12 @@ void RemoveFusedNodes(const GraphPtr& graph, GNode& oldMatmulOpNode, GNode& addO
     if (createdNewNode) {
         auto [x1Ptr, x1Port] = oldMatmulOpNode.GetInDataNodesAndPortIndexs(static_cast<int32_t>(kX1InputIdx));
         auto [x2Ptr, x2Port] = oldMatmulOpNode.GetInDataNodesAndPortIndexs(static_cast<int32_t>(kX2InputIdx));
-        graph->RemoveEdge(*x1Ptr, x1Port, oldMatmulOpNode, static_cast<int32_t>(kX1InputIdx));
-        graph->RemoveEdge(*x2Ptr, x2Port, oldMatmulOpNode, static_cast<int32_t>(kX2InputIdx));
+        if (x1Ptr != nullptr) {
+            graph->RemoveEdge(*x1Ptr, x1Port, oldMatmulOpNode, static_cast<int32_t>(kX1InputIdx));
+        }
+        if (x2Ptr != nullptr) {
+            graph->RemoveEdge(*x2Ptr, x2Port, oldMatmulOpNode, static_cast<int32_t>(kX2InputIdx));
+        }
         graph->RemoveNode(oldMatmulOpNode);
     }
 }
@@ -360,8 +373,8 @@ void RemoveFusedNodes(const GraphPtr& graph, GNode& oldMatmulOpNode, GNode& addO
 Status CommitFusion(const GraphPtr& graph, GNode& addOpNode, int32_t matmulInputIdx, int32_t biasInputIdx,
                     CustomPassContext& passContext)
 {
-    auto [matmulOpNodePtr, matmulOutPort] = addOpNode.GetInDataNodesAndPortIndexs(matmulInputIdx);
-    auto [biasDataNodePtr, biasOutPort] = addOpNode.GetInDataNodesAndPortIndexs(biasInputIdx);
+    auto matmulOpNodePtr = addOpNode.GetInDataNodesAndPortIndexs(matmulInputIdx).first;
+    auto biasDataNodePtr = addOpNode.GetInDataNodesAndPortIndexs(biasInputIdx).first;
 
     GNode oldMatmulOpNode = *matmulOpNodePtr;
     GNode biasDataNode = *biasDataNodePtr;
