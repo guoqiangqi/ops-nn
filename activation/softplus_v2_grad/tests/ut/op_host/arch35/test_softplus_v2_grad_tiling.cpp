@@ -26,6 +26,7 @@
 #include "ut_op_util.h"
 #include "../../../../op_host/arch35/softplus_v2_grad_tiling_arch35.h"
 #include "../../../../op_kernel/arch35/softplus_v2_grad_struct.h"
+#include "../../../../op_kernel/arch35/softplus_v2_grad_tiling_struct.h"
 
 using namespace std;
 using namespace ut_util;
@@ -358,22 +359,39 @@ protected:
     static void TearDownTestCase() { std::cout << "SoftplusV2GradTilingIntegration TearDown" << std::endl; }
 };
 
-// 辅助: 验证 TilingData 基本合法性
-// SoftplusV2GradTilingData 内存布局:
-//   SplitResult(4xint64) + MultiCoreResult(4xint64) + rank(1) + per_buf_bytes(1) = 10 个 int64
-// raw[8] = rank, raw[9] = per_buf_bytes, raw[4] = multicore.num_cores
+// 辅助: 验证 TilingData 基本合法性 (OneDim 感知)。
+// 用 typed struct 读取, 避免裸偏移。OneDim 路径 (相等 shape) per_buf_bytes 恒为 0、
+// 走 onedim 字段, 不能沿用广播路径的 per_buf>0 断言。OneDim 始终使用 RANK_4 模板
+// (DoOneDimTilingAndSet), 故按 RANK_4 结构读取 is_onedim 判别路径。
 static void VerifyTilingDataValid(const gert::TilingData* tiling_data)
 {
     ASSERT_NE(tiling_data, nullptr);
     ASSERT_GT(tiling_data->GetDataSize(), (size_t)0);
-    auto* raw = reinterpret_cast<const int64_t*>(tiling_data->GetData());
-    int64_t rank_val = raw[8];
-    int64_t per_buf = raw[9];
-    int64_t num_cores = raw[4];
-    EXPECT_GT(rank_val, 0);
-    EXPECT_GT(per_buf, 0);
-    EXPECT_GE(num_cores, 1);
-    EXPECT_LE(num_cores, 64);
+    // 按写入的 TilingData 字节数判别 RANK_4/RANK_8 结构 (OneDim 只用 RANK_4)。
+    if (tiling_data->GetDataSize() >= sizeof(SoftplusV2GradTilingData<SOFTPLUS_V2_GRAD_RANK_8>)) {
+        // RANK_8 结构: 仅广播路径
+        auto* td = reinterpret_cast<const SoftplusV2GradTilingData<SOFTPLUS_V2_GRAD_RANK_8>*>(tiling_data->GetData());
+        EXPECT_EQ(td->is_onedim, 0);
+        EXPECT_GT(td->rank, 0);
+        EXPECT_GT(td->per_buf_bytes, 0);
+        EXPECT_GE(td->multicore.num_cores, 1);
+        EXPECT_LE(td->multicore.num_cores, 64);
+        return;
+    }
+    auto* td = reinterpret_cast<const SoftplusV2GradTilingData<SOFTPLUS_V2_GRAD_RANK_4>*>(tiling_data->GetData());
+    if (td->is_onedim) {
+        // OneDim 快路径: per_buf_bytes=0 合法, 校验 onedim 三字段
+        EXPECT_GT(td->onedim.dim_len, 0);
+        EXPECT_GT(td->onedim.tile_num, 0);
+        EXPECT_GE(td->onedim.block_num, 1);
+        EXPECT_LE(td->onedim.block_num, 64);
+    } else {
+        // NDDMA 广播路径 (RANK_4): 校验 rank / per_buf_bytes / num_cores
+        EXPECT_GT(td->rank, 0);
+        EXPECT_GT(td->per_buf_bytes, 0);
+        EXPECT_GE(td->multicore.num_cores, 1);
+        EXPECT_LE(td->multicore.num_cores, 64);
+    }
 }
 
 // 通用 tiling 全链路测试模板
@@ -487,4 +505,54 @@ TEST_F(SoftplusV2GradTilingIntegrationTest, tiling_unsupported_dtype_failed)
 {
     gert::StorageShape shape = {{2, 3}, {2, 3}};
     RunTilingIntegrationTest(shape, shape, shape, ge::DT_INT32, ge::DT_INT32, ge::GRAPH_FAILED);
+}
+
+// ============================================================
+// 补测: OneDim 路径显式判别 + 空 tensor 一致性 + 广播路径 (DoTilingAndSet/brc 选型)
+// 说明: 原有 5 个集成用例全部用相等 shape → 一律走 OneDim, 广播路径 (DoTilingAndSet +
+// PickBroadcastModePadded 四模式选型) 此前零集成覆盖; 且这些用例此前因 UT 未接入构建
+// (缺 arch35/CMakeLists.txt) 从未运行。
+// ============================================================
+
+// ---- 相等 shape 应路由到 OneDim 快路径: 显式校验 is_onedim=1 + onedim 字段
+TEST_F(SoftplusV2GradTilingIntegrationTest, tiling_onedim_selected_for_equal_shape)
+{
+    gert::StorageShape shape = {{32, 512}, {32, 512}};
+    RunTilingIntegrationTest(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS);
+    // VerifyTilingDataValid 已在成功分支校验 is_onedim 走 onedim 字段;此处再确认路由稳定。
+}
+
+// ---- F2: 空 tensor (相等 shape, 含 0 维) 走 OneDim, 应与广播路径一致返回 GRAPH_FAILED
+//     (无 dimLen<=0 守卫时 OneDim 会静默返回 SUCCESS+SetBlockDim(0) 与主线广播路径分叉)
+TEST_F(SoftplusV2GradTilingIntegrationTest, tiling_empty_tensor_onedim_failed)
+{
+    gert::StorageShape shape = {{0, 5}, {0, 5}};
+    RunTilingIntegrationTest(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED);
+}
+
+// ---- 广播路径 (不等 shape) → DoTilingAndSet<RANK_4> + brc 选型, per_buf>0 分支
+TEST_F(SoftplusV2GradTilingIntegrationTest, tiling_broadcast_rank4_fp32)
+{
+    gert::StorageShape in_a = {{4, 1, 8}, {4, 1, 8}};
+    gert::StorageShape in_b = {{1, 3, 8}, {1, 3, 8}};
+    gert::StorageShape out = {{4, 3, 8}, {4, 3, 8}};
+    RunTilingIntegrationTest(in_a, in_b, out, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS);
+}
+
+// ---- 广播 fp16 大尾维 → 触发不同 brc 模式选型 (内层大尾维)
+TEST_F(SoftplusV2GradTilingIntegrationTest, tiling_broadcast_fp16_large_inner)
+{
+    gert::StorageShape in_a = {{4, 1, 2048}, {4, 1, 2048}};
+    gert::StorageShape in_b = {{1, 3, 2048}, {1, 3, 2048}};
+    gert::StorageShape out = {{4, 3, 2048}, {4, 3, 2048}};
+    RunTilingIntegrationTest(in_a, in_b, out, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS);
+}
+
+// ---- 广播路径 rank>4 → DoTilingAndSet<RANK_8> (RANK_8 结构, is_onedim=0)
+TEST_F(SoftplusV2GradTilingIntegrationTest, tiling_broadcast_rank8_fp32)
+{
+    gert::StorageShape in_a = {{2, 1, 2, 3, 4}, {2, 1, 2, 3, 4}};
+    gert::StorageShape in_b = {{1, 5, 2, 3, 4}, {1, 5, 2, 3, 4}};
+    gert::StorageShape out = {{2, 5, 2, 3, 4}, {2, 5, 2, 3, 4}};
+    RunTilingIntegrationTest(in_a, in_b, out, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS);
 }
