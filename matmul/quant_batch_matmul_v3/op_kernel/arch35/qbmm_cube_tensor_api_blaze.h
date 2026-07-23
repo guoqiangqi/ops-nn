@@ -76,7 +76,7 @@ __aicore__ inline void QbmmCubeTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
          slidingWindowParams.nTailMain},
         qbmmParams,
-        static_cast<uint32_t>(matmulTiling.weightMustHitL2TilingFlag)};
+        static_cast<uint32_t>(matmulTiling.weightMustHitL2)};
     MatmulKernel qbmm;
     qbmm(params);
 }

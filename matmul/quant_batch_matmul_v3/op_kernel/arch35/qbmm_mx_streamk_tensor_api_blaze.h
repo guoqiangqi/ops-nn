@@ -58,7 +58,7 @@ __aicore__ inline void QbmmMxStreamKBasicApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_
                   {AscendC::GetBlockNum(), matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
                    quantBmmTilingData_->streamKTiling.singleCoreK, quantBmmTilingData_->streamKTiling.kL1},
                   qbmmParams,
-                  static_cast<uint32_t>(matmulTiling.weightMustHitL2TilingFlag)};
+                  static_cast<uint32_t>(matmulTiling.weightMustHitL2)};
 
     MatmulKernel qbmm;
     qbmm(params);
