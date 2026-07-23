@@ -104,13 +104,14 @@ python3 -m ttk kernel \
   -i "$CSV" \
   -t ttk_kernel_conv2dv2_dw_nhwc_fp16 \
   --plugin "$PLUGIN" \
-  -c
+  -c -d false
 ```
 
 参数说明:
 - `-t` 指定单个用例名(避免批量)
 - `--plugin` 加载 golden.py(input.py 同目录自动加载)
-- `-c` 静态 shape 编译(按 CSV 中的具体维度编译专用 kernel)
+- `-c` 开启静态 shape 编译(按 CSV 中的具体维度编译专用 kernel)
+- `-d false` **关闭动态 shape 编译**(动态编译默认开启,不加会先跑动态编译,非常慢且可能卡住)
 
 ### Step B2: 运行全部 4 个 depthwise 用例
 
@@ -124,7 +125,7 @@ python3 -m ttk kernel \
   -i "$CSV" \
   -t ttk_kernel_conv2dv2_dw_nchw_fp16,ttk_kernel_conv2dv2_dw_nhwc_fp16,ttk_kernel_conv2dv2_dw_nhwc_ci32_fp16,ttk_kernel_conv2dv2_dw_nhwc_fp32 \
   --plugin "$PLUGIN" \
-  -c \
+  -c -d false \
   --single-log --dump-on-fail
 ```
 
@@ -380,7 +381,7 @@ python3 -m ttk kernel \
   -i "$CSV" \
   -t ttk_kernel_conv2dv2_dw_nchw_fp16,ttk_kernel_conv2dv2_dw_nhwc_fp16,ttk_kernel_conv2dv2_dw_nhwc_ci32_fp16,ttk_kernel_conv2dv2_dw_nhwc_fp32 \
   --plugin "$PLUGIN" \
-  -c --single-log --dump-on-fail 2>&1 | tee "$LOG_DIR/plan_b_ttk.log"
+  -c -d false --single-log --dump-on-fail 2>&1 | tee "$LOG_DIR/plan_b_ttk.log"
 
 echo "=== TTK results ==="
 grep -E "PASS|FAIL|SUCCESS|ERROR|STATUS" "$LOG_DIR/plan_b_ttk.log"
