@@ -13,8 +13,12 @@
 /*!
  * \file sparse_apply_adadelta_tiling.cpp
  * \brief Tiling implementation for sparse_apply_adadelta operator
+ *
+ * Core distribution based on kCount * rowSize (actual work items),
+ * not totalRows. Only indexed rows need computation (inplace).
  */
 
+#include <algorithm>
 #include "log/log.h"
 #include "platform/platform_ascendc.h"
 #include "util/math_util.h"
@@ -27,11 +31,9 @@ namespace optiling {
 
 using namespace Ops::NN::Optiling;
 
-inline const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape) { return in_shape; }
-
-constexpr int64_t PER_CORE_K_MIN = 32;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr uint32_t STATIC_UB_ESTIMATE = 0;
+constexpr int64_t MIN_ELEMENTS_PER_CORE = 1024;
 
 constexpr int32_t IDX_VAR = 0;
 constexpr int32_t IDX_ACCUM = 1;
@@ -79,20 +81,6 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static void ComputeAdadeltaCoreNum(int64_t K, int64_t coreNum, gert::TilingContext* context)
-{
-    if (K == 0) {
-        context->SetBlockDim(1);
-        return;
-    }
-    int64_t perCoreK = Ops::Base::CeilDiv(K, coreNum);
-    if (perCoreK < PER_CORE_K_MIN) {
-        perCoreK = PER_CORE_K_MIN;
-    }
-    perCoreK = Ops::Base::CeilDiv(perCoreK, static_cast<int64_t>(32)) * 32;
-    context->SetBlockDim(Ops::Base::CeilDiv(K, perCoreK));
-}
-
 static ge::graphStatus SetLocalMemory(gert::TilingContext* context, uint64_t ubSize)
 {
     OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
@@ -114,12 +102,12 @@ static ge::graphStatus SparseApplyAdadeltaTilingFunc(gert::TilingContext* contex
     auto indicesInput = context->GetInputShape(IDX_INDICES);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesInput);
 
-    auto varShape = EnsureNotScalar(varInput->GetStorageShape());
-    auto indicesShape = EnsureNotScalar(indicesInput->GetStorageShape());
-    int64_t K = indicesShape.GetShapeSize();
+    auto varShape = varInput->GetStorageShape();
+    auto indicesShape = indicesInput->GetStorageShape();
+    int64_t kCount = indicesShape.GetShapeSize();
     int64_t varShapeSize = varShape.GetShapeSize();
-    int64_t varFirstDim = varShape.GetDim(0);
-    int64_t rowSize = (varFirstDim > 0) ? (varShapeSize / varFirstDim) : 0;
+    int64_t firstDim = varShape.GetDim(0);
+    int64_t rowSize = (firstDim > 0) ? (varShapeSize / firstDim) : 0;
 
     auto indicesDesc = context->GetInputDesc(IDX_INDICES);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
@@ -130,15 +118,21 @@ static ge::graphStatus SparseApplyAdadeltaTilingFunc(gert::TilingContext* contex
     OP_CHECK_IF(
         memset_s(tiling, sizeof(SparseApplyAdadeltaTilingData), 0, sizeof(SparseApplyAdadeltaTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-    tiling->K = K;
+    tiling->kCount = kCount;
     tiling->rowSize = rowSize;
     tiling->varTotalSize = varShapeSize;
+    tiling->firstDim = firstDim;
     tiling->lr = GetScalarFloat(context, IDX_LR);
     tiling->rho = GetScalarFloat(context, IDX_RHO);
     tiling->epsilon = GetScalarFloat(context, IDX_EPSILON);
     tiling->indicesDType = indicesDType;
 
-    ComputeAdadeltaCoreNum(K, coreNum, context);
+    int64_t totalSparseElements = (kCount == 0) ? 0 : (kCount * rowSize);
+    int32_t calcCoreNum = static_cast<int32_t>((totalSparseElements + MIN_ELEMENTS_PER_CORE - 1) / MIN_ELEMENTS_PER_CORE);
+    int32_t maxCoreNum = static_cast<int32_t>(coreNum);
+    int32_t needCoreNum = std::max(std::min(calcCoreNum, maxCoreNum), 1);
+    context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
+
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(SetLocalMemory(context, ubSize) != ge::GRAPH_SUCCESS, OP_LOGE(context, "SetLocalMemory error"),
