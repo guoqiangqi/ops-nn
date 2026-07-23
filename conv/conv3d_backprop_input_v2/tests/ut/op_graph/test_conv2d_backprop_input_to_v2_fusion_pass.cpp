@@ -49,7 +49,8 @@ EsTensorHolder CreateConv2DBpInputNode(EsGraphBuilder& builder, const char* opTy
                                        const EsTensorHolder& filter, const EsTensorHolder& outBackprop,
                                        std::vector<int64_t> strides, std::vector<int64_t> pads,
                                        std::vector<int64_t> dilations, int64_t groups, const std::string& dataFormat,
-                                       DataType outDtype, const std::vector<int64_t>& outShape, Format outFormat)
+                                       DataType outDtype, const std::vector<int64_t>& outShape, Format outFormat,
+                                       bool fromDepthwise = false)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     auto node = CompliantNodeBuilder(graph)
@@ -83,6 +84,7 @@ EsTensorHolder CreateConv2DBpInputNode(EsGraphBuilder& builder, const char* opTy
     AscendString fmt = dataFormat.c_str();
     node.SetAttr("data_format", fmt);
     node.SetAttr("_op_impl_mode_enum", DEFAULT_IMPL_MODE);
+    node.SetAttr("from_depthwise", fromDepthwise);
 
     return EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
@@ -94,6 +96,18 @@ bool CheckNodeExists(GraphPtr& graph, const std::string& type)
         node.GetType(nodeType);
         if (nodeType.GetString() == type) {
             return true;
+        }
+    }
+    return false;
+}
+
+bool GetNodeBoolAttr(GraphPtr& graph, const std::string& type, const std::string& attrName, bool& attrValue)
+{
+    for (auto node : graph->GetAllNodes()) {
+        AscendString nodeType;
+        node.GetType(nodeType);
+        if (nodeType.GetString() == type) {
+            return node.GetAttr(attrName.c_str(), attrValue) == GRAPH_SUCCESS;
         }
     }
     return false;
@@ -253,4 +267,47 @@ TEST_F(Conv2DBpInputToV2FusionPassTest, invalidShapeFail)
     ops::Conv2DBackpropInputToV2FusionPass pass({AscendString("Conv2DBackpropInput")});
     EXPECT_NE(pass.Run(graph, ctx), SUCCESS);
     EXPECT_FALSE(CheckNodeExists(graph, "Conv3DBackpropInput"));
+}
+
+// Test 9: fromDepthwiseTrueSuccess - from_depthwise=true propagated to fused node
+TEST_F(Conv2DBpInputToV2FusionPassTest, fromDepthwiseTrueSuccess)
+{
+    auto builder = EsGraphBuilder("fromDepthwiseTrueSuccess");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_NCHW, {32, 64, 3, 3});
+    auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NCHW, {2, 64, 16, 16});
+
+    auto y = CreateConv2DBpInputNode(builder, "Conv2DBackpropInput", inputSize, filter, outBackprop, {1, 1, 2, 2},
+                                     {0, 0, 1, 1}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {2, 32, 32, 32}, FORMAT_NCHW,
+                                     true);
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv2DBackpropInputToV2FusionPass pass({AscendString("Conv2DBackpropInput")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInput"));
+    bool fromDepthwise = false;
+    EXPECT_TRUE(GetNodeBoolAttr(graph, "Conv3DBackpropInput", "from_depthwise", fromDepthwise));
+    EXPECT_TRUE(fromDepthwise);
+}
+
+// Test 10: fromDepthwiseDefaultFalse - from_depthwise defaults to false on fused node
+TEST_F(Conv2DBpInputToV2FusionPassTest, fromDepthwiseDefaultFalse)
+{
+    auto builder = EsGraphBuilder("fromDepthwiseDefaultFalse");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_NCHW, {32, 64, 3, 3});
+    auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NCHW, {2, 64, 16, 16});
+
+    auto y = CreateConv2DBpInputNode(builder, "Conv2DBackpropInput", inputSize, filter, outBackprop, {1, 1, 2, 2},
+                                     {0, 0, 1, 1}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {2, 32, 32, 32}, FORMAT_NCHW);
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv2DBackpropInputToV2FusionPass pass({AscendString("Conv2DBackpropInput")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInput"));
+    bool fromDepthwise = true;
+    EXPECT_TRUE(GetNodeBoolAttr(graph, "Conv3DBackpropInput", "from_depthwise", fromDepthwise));
+    EXPECT_FALSE(fromDepthwise);
 }
