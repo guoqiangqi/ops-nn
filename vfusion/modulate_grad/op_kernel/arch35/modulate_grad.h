@@ -146,12 +146,17 @@ public:
             LocalTensor<float> gradShiftFloat;
             ComputeGradients(inputFloat, gradOutputFloat, scaleFloat, gradInputFloat, gradScaleFloat, gradShiftFloat);
             gradInputQueue_.EnQue(gradInputFloat);
+            // On last tile, copy gradScale/gradShift from TBuf to output queue
             if (tileLIndex == tileNumL_ - 1) {
                 if (has_scale_) {
-                    gradScaleLocalQueue_.EnQue(gradScaleFloat);
+                    LocalTensor<T> gradScaleOut = gradScaleLocalQueue_.AllocTensor<T>();
+                    CastFromFloat(gradScaleOut, gradScaleFloat, d_size);
+                    gradScaleLocalQueue_.EnQue(gradScaleOut);
                 }
                 if (has_shift_) {
-                    gradShiftLocalQueue_.EnQue(gradShiftFloat);
+                    LocalTensor<T> gradShiftOut = gradShiftLocalQueue_.AllocTensor<T>();
+                    CastFromFloat(gradShiftOut, gradShiftFloat, d_size);
+                    gradShiftLocalQueue_.EnQue(gradShiftOut);
                 }
             }
         } else {
@@ -524,10 +529,8 @@ private:
             Duplicate<float>(kahanScaleComp, 0.0f, d_size);
             LocalTensor<float> kahanScaleTemp = kahanScaleTempBuf_.Get<float>();
             if (sizeof(T) == sizeof(float)) {
-                if (tileLIndex == 0) {
-                    computegradScaleLocal_ = gradScaleLocalQueue_.AllocTensor<float>();
-                    computegradShiftLocal_ = gradShiftLocalQueue_.AllocTensor<float>();
-                }
+                computegradScaleLocal_ = gradScaleFloatBuf_.Get<float>();
+                computegradShiftLocal_ = gradShiftFloatBuf_.Get<float>();
             } else {
                 computegradScaleLocal_ = gradScaleFloatBuf_.Get<float>();
                 computegradShiftLocal_ = gradShiftFloatBuf_.Get<float>();
@@ -577,9 +580,7 @@ private:
         }
         // shift-only path (has_shift_ && !has_scale_)
         if (sizeof(T) == sizeof(float)) {
-            if (tileLIndex == 0) {
-                computegradShiftLocal_ = gradShiftLocalQueue_.AllocTensor<float>();
-            }
+            computegradShiftLocal_ = gradShiftFloatBuf_.Get<float>();
         } else {
             computegradShiftLocal_ = gradShiftFloatBuf_.Get<float>();
         }
