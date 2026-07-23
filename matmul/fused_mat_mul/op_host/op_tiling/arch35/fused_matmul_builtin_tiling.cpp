@@ -172,6 +172,30 @@ ge::graphStatus CheckGeluShapeDim(const gert::TilingContext& context, const MatM
     return ge::GRAPH_FAILED;
 }
 
+ge::graphStatus CheckAddMulShapeDim(const gert::TilingContext& context, const MatMulV3Args& args, NpuArch npuArch)
+{
+    auto attrs = context.GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
+    const std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (npuArch != NpuArch::DAV_3510 || !IsFusedMatMulAddMulOp(opType)) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const size_t x1DimNum = context.GetInputShape(0)->GetOriginShape().GetDimNum();
+    const size_t x2DimNum = context.GetInputShape(1)->GetOriginShape().GetDimNum();
+    const size_t yDimNum = context.GetOutputShape(0)->GetOriginShape().GetDimNum();
+    if (x1DimNum <= NUM_THREE && x2DimNum <= NUM_THREE && yDimNum <= NUM_THREE) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+        args.opName, "x1, x2, y", Ops::NN::FormatString("%zu, %zu, %zu", x1DimNum, x2DimNum, yDimNum).c_str(),
+        Ops::NN::FormatString("The shape dims of %s must be within the range %s for %s op type", "x1, x2, y", "{2, 3}",
+                              opType.c_str())
+            .c_str());
+    return ge::GRAPH_FAILED;
+}
+
 ge::graphStatus CheckYShape(const gert::TilingContext& context, const MatMulV3Args& args, NpuArch npuArch)
 {
     if (npuArch != NpuArch::DAV_3510) {
@@ -320,6 +344,9 @@ ge::graphStatus CheckBiasShape(const gert::TilingContext& context, const MatMulV
 ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch,
                                 const MatmulV3CompileInfo& compileInfo)
 {
+    if (CheckAddMulShapeDim(context, args, npuArch) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     if (CheckYShape(context, args, npuArch) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
