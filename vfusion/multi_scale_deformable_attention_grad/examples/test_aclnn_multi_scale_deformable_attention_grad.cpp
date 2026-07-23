@@ -82,15 +82,15 @@ int main()
     CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
     // 2.构造输入与输出，需要根据API的接口自定义构造
 
-    std::vector<int64_t> valueShape = {1, 1, 1, 8};
+    std::vector<int64_t> valueShape = {1, 1, 1, 24};
     std::vector<int64_t> spatialShapeShape = {1, 2};
     std::vector<int64_t> levelStartIndexShape = {1};
-    std::vector<int64_t> locationShape = {1, 32, 1, 1, 1, 2};
-    std::vector<int64_t> attnWeightShape = {1, 32, 1, 1, 1};
-    std::vector<int64_t> gradOutputShape = {1, 32, 8};
-    std::vector<int64_t> gradValueShape = {1, 1, 1, 8};
-    std::vector<int64_t> gradLocationShape = {1, 32, 1, 1, 1, 2};
-    std::vector<int64_t> gradAttnWeightShape = {1, 32, 1, 1, 1};
+    std::vector<int64_t> locationShape = {1, 1, 1, 1, 1, 2};
+    std::vector<int64_t> attnWeightShape = {1, 1, 1, 1, 1};
+    std::vector<int64_t> gradOutputShape = {1, 1, 24};
+    std::vector<int64_t> gradValueShape = {1, 1, 1, 24};
+    std::vector<int64_t> gradLocationShape = {1, 1, 1, 1, 1, 2};
+    std::vector<int64_t> gradAttnWeightShape = {1, 1, 1, 1, 1};
     void* valueDeviceAddr = nullptr;
     void* spatialShapeDeviceAddr = nullptr;
     void* levelStartIndexDeviceAddr = nullptr;
@@ -109,10 +109,10 @@ int main()
     aclTensor* gradValue = nullptr;
     aclTensor* gradLocation = nullptr;
     aclTensor* gradAttnWeight = nullptr;
-    std::vector<float> valueHostData = {1, 1, 1, 1, 1, 1, 1, 1};
+    std::vector<float> valueHostData(24, 1);
     std::vector<float> spatialShapeHostData = {1, 1};
     std::vector<float> levelStartIndexHostData = {0};
-    std::vector<float> gradValueHostData = {0, 0, 0, 0, 0, 0, 0, 0};
+    std::vector<float> gradValueHostData(24, 0);
     std::vector<float> gradLocationHostData(GetShapeSize(gradLocationShape), 0);
     std::vector<float> gradAttnWeightHostData(GetShapeSize(gradAttnWeightShape), 0);
     std::vector<float> locationHostData(GetShapeSize(locationShape), 0);
