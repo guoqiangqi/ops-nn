@@ -32,6 +32,7 @@
 #include "ge/fusion/pass/decompose_pass.h"
 #include "common/inc/error_util.h"
 #include "indexbytensor_static_fusion_pass.h"
+#include "version/ge-compiler_version.h"
 
 using namespace ge;
 using namespace ge::fusion;
@@ -90,14 +91,13 @@ static bool MeetRequirements(const GNode& node)
     }
 
     if (node.GetInputsSize() < kMinInputSize) {
-        OPS_LOG_D(kPassName.c_str(), "IndexByTensor should have at least %zu inputs, got %zu.",
-                  kMinInputSize, node.GetInputsSize());
+        OPS_LOG_D(kPassName.c_str(), "IndexByTensor should have at least %zu inputs, got %zu.", kMinInputSize,
+                  node.GetInputsSize());
         return false;
     }
 
     if (node.GetOutputsSize() != 1) {
-        OPS_LOG_D(kPassName.c_str(), "IndexByTensor should have exactly 1 output, got %zu.",
-                  node.GetOutputsSize());
+        OPS_LOG_D(kPassName.c_str(), "IndexByTensor should have exactly 1 output, got %zu.", node.GetOutputsSize());
         return false;
     }
 
@@ -105,8 +105,7 @@ static bool MeetRequirements(const GNode& node)
 }
 
 // 设置单个 producer 的输出描述
-static void SetProducerOutputDesc(GNode* producer, const DataType& dtype,
-                                   const Shape& shape, const Format& format)
+static void SetProducerOutputDesc(GNode* producer, const DataType& dtype, const Shape& shape, const Format& format)
 {
     if (producer == nullptr) {
         return;
@@ -175,9 +174,8 @@ static GraphUniqPtr Replacement(const GNode& matchedNode)
     std::vector<es::EsTensorHolder> rIndices;
     for (size_t i = 0; i < indicesCount; i++) {
         std::string idxName = "indices" + std::to_string(i);
-        auto rIdx = replaceGraphBuilder.CreateInput(static_cast<int64_t>(i + 1), idxName.c_str(),
-                                                     indicesInfo.dtypes[i], indicesInfo.formats[i],
-                                                     indicesInfo.shapes[i].GetDims());
+        auto rIdx = replaceGraphBuilder.CreateInput(static_cast<int64_t>(i + 1), idxName.c_str(), indicesInfo.dtypes[i],
+                                                    indicesInfo.formats[i], indicesInfo.shapes[i].GetDims());
         rIndices.push_back(rIdx);
     }
 
@@ -187,7 +185,8 @@ static GraphUniqPtr Replacement(const GNode& matchedNode)
 
     SetProducerOutputDesc(rX.GetProducer(), xDtype, xShape, xFormat);
     for (size_t i = 0; i < rIndices.size(); i++) {
-        SetProducerOutputDesc(rIndices[i].GetProducer(), indicesInfo.dtypes[i], indicesInfo.shapes[i], indicesInfo.formats[i]);
+        SetProducerOutputDesc(rIndices[i].GetProducer(), indicesInfo.dtypes[i], indicesInfo.shapes[i],
+                              indicesInfo.formats[i]);
     }
 
     GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({indexOutput});
@@ -235,7 +234,7 @@ static std::unique_ptr<SubgraphBoundary> ConstructSubgraphBoundary(const GNode& 
 }
 
 // 对单个 IndexByTensor 节点执行替换
-static bool ReplaceIndexByTensor(const GNode& node)
+static bool ReplaceIndexByTensor(const GNode& node, CustomPassContext& passContext)
 {
     auto replacement = Replacement(node);
     if (replacement == nullptr) {
@@ -249,7 +248,11 @@ static bool ReplaceIndexByTensor(const GNode& node)
         return false;
     }
 
+#if GE_COMPILER_VERSION_NUM >= 90200000
+    if (SubgraphRewriter::Replace(*boundary, *replacement, passContext) != SUCCESS) {
+#else
     if (SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS) {
+#endif
         OPS_LOG_E(kPassName.c_str(), "SubgraphRewriter::Replace failed.");
         return false;
     }
@@ -296,7 +299,7 @@ Status IndexByTensorStaticFusionPass::Run(GraphPtr& graph, CustomPassContext& pa
 
     // 遍历每个符合条件的节点进行替换
     for (auto& node : matchedNodes) {
-        if (!ReplaceIndexByTensor(node)) {
+        if (!ReplaceIndexByTensor(node, passContext)) {
             OPS_LOG_E(kPassName.c_str(), "ReplaceIndexByTensor failed.");
             *graph = originGraph;
             return FAILED;

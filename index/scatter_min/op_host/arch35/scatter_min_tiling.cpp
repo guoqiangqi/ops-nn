@@ -18,10 +18,12 @@
 namespace optiling {
 static ge::graphStatus Tiling4ScatterMin(gert::TilingContext* context)
 {
+    // kernel 经 scatter_reduce_common 的 sort 归约路径使用 SyncAll 全核同步，需设置 BatchMode 保证所有核同批启动
+    context->SetScheduleMode(1);
     return ScatterReduceCommonTiling(context);
 }
 
 IMPL_OP_OPTILING(ScatterMin)
     .Tiling(Tiling4ScatterMin)
     .TilingParse<ScatterReduceCompileInfo>(TilingPrepareForScatterReduce);
-}  // namespace optiling
+} // namespace optiling
