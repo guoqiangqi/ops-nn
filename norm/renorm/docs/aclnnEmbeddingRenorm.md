@@ -4,25 +4,35 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    √  |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    √   |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：根据给定的maxNorm和normType返回输入tensor在指定indices下的修正结果。
 
 - 计算公式：向量的范数计算公式如下，其中p为normType指定的范数值：
-  
+
   $$
   ||X||_{p}=\sqrt[p]{\sum_{i=1}^nx_{i}^p}
   $$
-  
+
   $$
   其中X=(x_{1}, x_{2}, ... , x_{n})
   $$
@@ -54,7 +64,7 @@ aclnnStatus aclnnEmbeddingRenorm(
   aclOpExecutor     *executor,
   const aclrtStream  stream)
 ```
- 
+
 ## aclnnEmbeddingRenormGetWorkspaceSize
 
 - **参数说明：**
@@ -143,7 +153,9 @@ aclnnStatus aclnnEmbeddingRenorm(
       </tr>
     </tbody></table>
 
+    <!-- npu="910" id7 -->
     - <term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
+    <!-- end id7 -->
 
 - **返回值：**
 
