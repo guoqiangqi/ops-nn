@@ -10,13 +10,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
 __golden__ = {"kernel": {"scatter_update": "scatter_update_golden"}}
 
 
 def scatter_update_golden(var, indices, updates, *, use_locking=False, **kwargs):
-    '''
+    """
     Golden function for scatter_update.
     All the parameters (names and order) follow @scatter_update_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,17 +26,22 @@ def scatter_update_golden(var, indices, updates, *, use_locking=False, **kwargs)
 
     Returns:
         Output tensor
-    '''
+    """
     import tensorflow as tf
+
     tf.compat.v1.disable_v2_behavior()
 
     ref_tensor = tf.compat.v1.Variable(var, dtype=var.dtype)
     indices_tensor = tf.compat.v1.placeholder(indices.dtype, indices.shape)
     updates_tensor = tf.compat.v1.placeholder(updates.dtype, updates.shape)
 
-    out = tf.compat.v1.scatter_update(ref_tensor, indices_tensor, updates_tensor, use_locking)
+    out = tf.compat.v1.scatter_update(
+        ref_tensor, indices_tensor, updates_tensor, use_locking
+    )
     with tf.compat.v1.Session() as sess:
         sess.run(tf.compat.v1.global_variables_initializer())
-        res = sess.run(out, feed_dict={indices_tensor: indices, updates_tensor: updates})
+        res = sess.run(
+            out, feed_dict={indices_tensor: indices, updates_tensor: updates}
+        )
 
     return res

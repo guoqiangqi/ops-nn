@@ -10,13 +10,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
 __golden__ = {"kernel": {"softplus": "softplus_golden"}}
 
 
 def softplus_golden(x, **kwargs):
-    '''
+    """
     Golden function for softplus.
     All the parameters (names and order) follow @softplus_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,21 +26,22 @@ def softplus_golden(x, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import tensorflow as tf
+
     tf.compat.v1.disable_eager_execution()
-    
+
     ori_dtype = x.dtype
     if str(ori_dtype) == "bfloat16":
         x = x.astype("float32")
-    
+
     input_placeholder = tf.compat.v1.placeholder(shape=x.shape, dtype=x.dtype)
     out = tf.nn.softplus(input_placeholder, name="softplus")
     feed_dict = {input_placeholder: x}
     init_op = tf.compat.v1.global_variables_initializer()
-    
+
     with tf.compat.v1.Session() as sess:
         sess.run(init_op)
         res = sess.run(out, feed_dict=feed_dict)
-    
+
     return res.astype(ori_dtype, copy=False)
