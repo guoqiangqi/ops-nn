@@ -494,7 +494,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             uint16_t srcStride = static_cast<uint16_t>(kSize_ / INT4_SIZE / 32U - 1);
             uint64_t gmBaseByte = (x1Offset + kChunkOff) / INT4_SIZE;  /* byte offset */
 
-            GlobalTensor<int8_t> x1GmInt8 = x1Global_.ReinterpretCast<int8_t>();
+            GlobalTensor<int8_t> x1GmInt8;
+            x1GmInt8.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x1Global_.GetPhyAddr()));
             LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
             for (uint32_t j = 0; j < kFracCount; j++) {
                 DataCopy(x1L1Raw[j * 16U * 32U],
@@ -599,7 +600,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             uint64_t gmBaseByte = (x1Offset + kOff) / INT4_SIZE;  /* byte offset */
             uint64_t gmBaseInt4 = x1Offset + kOff;  /* int4b_t offset for debug print */
 
-            GlobalTensor<int8_t> x1GmInt8 = x1Global_.ReinterpretCast<int8_t>();
+            GlobalTensor<int8_t> x1GmInt8;
+            x1GmInt8.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x1Global_.GetPhyAddr()));
             LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
             for (uint32_t j = 0; j < kFracCount; j++) {
                 DataCopy(x1L1Raw[j * 16U * 32U],
@@ -611,7 +613,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 if (loopK > 1) continue;
                 printf("gm:\n");
                 for (uint32_t d = 0; d < 32; d++) {
-                    printf(" %d", static_cast<int>(x1GmInt8.GetValue(gmBaseInt8 + j * 32U + d)));
+                    printf(" %d", static_cast<int>(x1GmInt8.GetValue(gmBaseByte + j * 32U + d)));
                 }
                 printf("l1:\n");
                 for (uint32_t d = 0; d < 32; d++) {
