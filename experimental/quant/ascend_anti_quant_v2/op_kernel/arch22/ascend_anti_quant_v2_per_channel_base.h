@@ -124,7 +124,6 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
     int64_t lenLoopNum = blockLen_ / tilingData_->baseLen;
     int64_t lenLoopTail = blockLen_ % tilingData_->baseLen;
 
-    // printf("lenLoopNum = %d, lenLoopTail = %d, \n", lenLoopNum, lenLoopTail);
     for (int64_t i = 0; i < lenLoopNum; ++i) {
         CopyInScale(tilingData_->baseLen, gmSOffset_ + i * tilingData_->baseLen);
         CopyInOffset(tilingData_->baseLen, gmSOffset_ + i * tilingData_->baseLen);

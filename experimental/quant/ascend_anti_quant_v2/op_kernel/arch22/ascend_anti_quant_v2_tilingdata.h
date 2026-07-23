@@ -16,7 +16,7 @@
 #define ASCEND_ANTI_QUANT_V2_TILINGDATA_H_
 #include <cstdint>
 
-class AscendAntiQuantV2TilingData {
+struct AscendAntiQuantV2TilingData {
 public:
     int64_t numCore;
     int64_t blockAxis;

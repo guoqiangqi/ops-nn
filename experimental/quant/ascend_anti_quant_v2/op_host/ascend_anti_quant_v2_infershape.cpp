@@ -26,6 +26,7 @@ static graphStatus InferShapeForAscendAntiQuantV2(gert::InferShapeContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXShape);
 
     gert::Shape* outputShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
 
     *outputShape = *inputXShape;
     OP_LOGD(context->GetNodeName(), "End to do InferShapeForAscendAntiQuantV2");

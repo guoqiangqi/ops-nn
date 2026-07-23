@@ -12,15 +12,14 @@
  * \file ascend_anti_quant_v2_base_tiling.cpp
  * \brief
  */
-#include <iostream>
 #include <numeric>
 #include "ascend_anti_quant_v2_base_tiling.h"
 #include "../op_kernel/arch22/ascend_anti_quant_v2_struct.h"
 
-using namespace std;
 using namespace ge;
 using namespace AscendC;
 using namespace AscendAntiQuantV2Op;
+using Ops::Base::GetUbBlockSize;
 
 namespace optiling {
 constexpr size_t INPUT_X_INDEX = 0;
@@ -31,7 +30,6 @@ constexpr size_t ATTR_SQRT_MODE_INDEX = 1;
 constexpr size_t SYNC_WORKSPACE_SIZE = 16777216;
 constexpr int64_t GM_BLOCK_SIZE_910B = 512;
 constexpr int64_t g_BaseLen = 128;
-constexpr int64_t g_BlockSize = 32;
 constexpr int64_t g_HalfBase = 2;
 constexpr int32_t g_AxisMax = 2;
 constexpr size_t g_FirstShapeDim = 0;

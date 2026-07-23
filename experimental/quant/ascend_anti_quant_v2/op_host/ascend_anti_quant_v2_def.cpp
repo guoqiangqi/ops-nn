@@ -46,13 +46,7 @@ public:
         config.Output("y").ParamType(REQUIRED).DataType(OUTPUT_DATA_TYPE).Format(FORMAT).UnknownShapeFormat(FORMAT);
         this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_FLOAT16);
         this->Attr("sqrt_mode").AttrType(OPTIONAL).Bool(false);
-
-        config.DynamicCompileStaticFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .ExtendCfgInfo("opFile.value", "ascend_anti_quant_v2_apt");
-        this->AICore().AddConfig("ascend910b", config);
+        this->AICore().AddConfig("ascend910b");
     }
 };
 

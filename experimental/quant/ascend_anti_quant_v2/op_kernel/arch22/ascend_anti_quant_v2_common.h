@@ -25,8 +25,6 @@ using namespace AscendC;
  * \brief Type mapping helper
  */
 
-__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
-
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
 class AscendAntiQuantV2Base {
 public:
@@ -40,7 +38,7 @@ protected:
     __aicore__ inline int64_t CeilAlign(int64_t i, int64_t align);
 
 protected:
-    constexpr static int32_t BLOCK_SIZE = GetUbBlockSize();
+    constexpr static int32_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
     constexpr static int64_t INT4_NUMS_IN_INT8_SPACE = 2;
     constexpr static uint8_t MULTI_COPY_DIM = 2;
     using xCopyDtype = std::conditional_t<IsSameType<T, int4b_t>::value, uint8_t, T>;
@@ -102,8 +100,6 @@ __aicore__ inline void AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::GetXInCopy
     } else {
         copyParams.dstStride = 0;
     }
-    // printf("copyParams.blockLen = %d, copyParams.blockCount = %d, copyParams.srcStride = %d, copyParams.dstStride =
-    // %d", copyParams.blockLen, copyParams.blockCount, copyParams.srcStride, copyParams.dstStride);
 }
 
 } // namespace AscendAntiQuantV2

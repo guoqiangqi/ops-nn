@@ -75,17 +75,6 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_per_channel_910b_1)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    // map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    // string compile_info_string = R"({
-    //     "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-    //                       "Intrinsic_fix_pipe_l0c2out": false,
-    //                       "Intrinsic_data_move_l12ub": true,
-    //                       "Intrinsic_data_move_l0c2ub": true,
-    //                       "Intrinsic_data_move_out2l1_nd2nz": false,
-    //                       "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-    //                       "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-    //                       "CORE_NUM": 48}
-    //                       })";
     std::map<std::string, std::string> socversions = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
     string compile_info_string = R"({
           "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
