@@ -837,9 +837,25 @@ void Conv2DTestCase(const Conv2DParams& params)
     uint32_t strideH = params.strides[0], strideW = params.strides[1];
     uint32_t dilationH = params.dilations[0], dilationW = params.dilations[1];
 
-    // Extract shapes
-    int64_t cout = params.weightShape[0], kH = params.weightShape[1], kW = params.weightShape[2];
-    int64_t batch = params.fmShape[0], cin = params.fmShape[1], hi = params.fmShape[2], wi = params.fmShape[3];
+    // Extract shapes (NHWC fmap={N,H,W,C}, HWCN weight={H,W,C,N})
+    int64_t cout, kH, kW, batch, cin, hi, wi;
+    if (params.format == "NHWC") {
+        kH = params.weightShape[0];
+        kW = params.weightShape[1];
+        cout = params.weightShape[3];
+        batch = params.fmShape[0];
+        hi = params.fmShape[1];
+        wi = params.fmShape[2];
+        cin = params.fmShape[3];
+    } else {
+        cout = params.weightShape[0];
+        kH = params.weightShape[1];
+        kW = params.weightShape[2];
+        batch = params.fmShape[0];
+        cin = params.fmShape[1];
+        hi = params.fmShape[2];
+        wi = params.fmShape[3];
+    }
 
     // Adjust padding based on pad mode
     PadModeParams padModeParams = {params.padMode, strideH, strideW, dilationH, dilationW, batch, cin, hi, wi,
@@ -7578,7 +7594,7 @@ INSTANTIATE_TEST_CASE_P(NewConv2dCases, Conv2dParameterizedTest,
                                                        1,
                                                        "SPECIFIC",
                                                        false,
-                                                       "NCHW"})),
+                                                        "NCHW"},
     // depthwise: ci=16=groups, co=16, kh=kw=3, pad=1, fp16, NCHW
     Conv2DParams{{1,16,16,16}, {16,1,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 16, "SPECIFIC", false, "NCHW"},
     // depthwise: ci=32=groups, co=32, kh=kw=3, pad=1, fp16, NCHW
@@ -7586,7 +7602,7 @@ INSTANTIATE_TEST_CASE_P(NewConv2dCases, Conv2dParameterizedTest,
     // depthwise: ci=16=groups, co=16, kh=kw=3, pad=1, fp16, NHWC
     Conv2DParams{{1,16,16,16}, {3,3,1,16}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 16, "SPECIFIC", false, "NHWC"},
     // depthwise: ci=32=groups, co=32, kh=kw=3, pad=1, fp16, NHWC
-    Conv2DParams{{1,32,16,16}, {3,3,1,32}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 32, "SPECIFIC", false, "NHWC"},
+    Conv2DParams{{1,16,16,32}, {3,3,1,32}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 32, "SPECIFIC", false, "NHWC"},
     // depthwise: ci=16=groups, co=16, kh=kw=3, pad=1, fp32, NCHW
     Conv2DParams{{1,16,16,16}, {16,1,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1, 0, false, 16, "SPECIFIC", false, "NCHW"},
     // depthwise: ci=16=groups, co=16, kh=kw=3, pad=1, fp32, NHWC
