@@ -13,19 +13,17 @@
 import numpy
 
 
-__input__ = {
-    "kernel": {
-        "avg_pool_grad": "avg_pool_grad_input"
-    }
-}
+__input__ = {"kernel": {"avg_pool_grad": "avg_pool_grad_input"}}
 
 
-def avg_pool_grad_input(orig_input_shape, input_grad, ksize, strides, padding, data_format="NHWC", **kwargs):
-    '''
+def avg_pool_grad_input(
+    orig_input_shape, input_grad, ksize, strides, padding, data_format="NHWC", **kwargs
+):
+    """
     Input function for avg_pool_grad.
     All the parameters follow @avg_pool_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
-    '''
+    """
     input_dtypes = kwargs.get("input_dtypes")
     orig_input = numpy.array(orig_input_shape, input_dtypes[0])
     return (orig_input, input_grad)

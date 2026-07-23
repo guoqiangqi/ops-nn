@@ -15,8 +15,10 @@ import numpy as np
 __input__ = {"kernel": {"sparse_to_dense": "sparse_to_dense_input"}}
 
 
-def sparse_to_dense_input(indices, output_shape, values, default_value, *, validate_indices=True, **kwargs):
-    '''
+def sparse_to_dense_input(
+    indices, output_shape, values, default_value, *, validate_indices=True, **kwargs
+):
+    """
     Input function for sparse_to_dense.
     All the parameters (names and order) follow @sparse_to_dense_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +29,7 @@ def sparse_to_dense_input(indices, output_shape, values, default_value, *, valid
 
     Returns:
         List of input tensors (length must match Input count in _def.cpp)
-    '''
+    """
     sparse_indices = indices
     sparse_values = values
     default_value = default_value[0]
@@ -46,7 +48,9 @@ def sparse_to_dense_input(indices, output_shape, values, default_value, *, valid
         sparse_values = np.array(sparse_values[0])
 
     total_elements = np.prod(output_shape)
-    indices_flat = np.random.choice(total_elements, size=indices_num, replace=False).astype(indice_dtype)
+    indices_flat = np.random.choice(
+        total_elements, size=indices_num, replace=False
+    ).astype(indice_dtype)
     sparse_indices = np.unravel_index(indices_flat, output_shape)
     sparse_indices = np.array(sparse_indices).T
     sparse_indices = sparse_indices[np.lexsort(sparse_indices.T[::-1])]

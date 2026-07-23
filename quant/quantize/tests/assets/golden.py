@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"quantize": "quantize_golden"}}
 
 
 def quantize_golden(x, scales, zero_points=None, *, dtype, axis=1, **kwargs):
-    '''
+    """
     Golden function for quantize.
     All the parameters (names and order) follow @quantize_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def quantize_golden(x, scales, zero_points=None, *, dtype, axis=1, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     scale = scales
     offset = zero_points
     dst_type_str = str(kwargs["output_dtypes"][0])
@@ -49,7 +49,11 @@ def quantize_golden(x, scales, zero_points=None, *, dtype, axis=1, **kwargs):
         offset = np.reshape(offset, scale.shape)
         scale_rst = scale_rst + offset
 
-    round_data = scale_rst if dst_type_str in ("hifloat8", "float8_e5m2", "float8_e4m3fn") else np.round(scale_rst, 0)
+    round_data = (
+        scale_rst
+        if dst_type_str in ("hifloat8", "float8_e5m2", "float8_e4m3fn")
+        else np.round(scale_rst, 0)
+    )
     if dst_type_str == "int8":
         round_data = round_data.clip(-128, 127)
         round_data = round_data.astype("int8", copy=False)
@@ -57,19 +61,26 @@ def quantize_golden(x, scales, zero_points=None, *, dtype, axis=1, **kwargs):
         round_data = round_data.clip(0, 255)
         round_data = round_data.astype("uint8", copy=False)
     elif dst_type_str == "int32":
-        round_data = np.nan_to_num(round_data, nan=0)  # CastToInt32(fp32(nan)) cpu是-2147483648，gpu是0，标杆和gpu一致
-        round_data = np.clip(round_data, -2147483648, 2147483647)  # CastToInt32(fp32(inf)) cpu上是-2147483648，gpu是2147483647，标杆和gpu一致
+        round_data = np.nan_to_num(
+            round_data, nan=0
+        )  # CastToInt32(fp32(nan)) cpu是-2147483648，gpu是0，标杆和gpu一致
+        round_data = np.clip(
+            round_data, -2147483648, 2147483647
+        )  # CastToInt32(fp32(inf)) cpu上是-2147483648，gpu是2147483647，标杆和gpu一致
         round_data = round_data.astype("int32", copy=False)
     elif dst_type_str == "float8_e5m2":
         from ml_dtypes import float8_e5m2
-        np.clip(round_data,a_min=-57344.0,a_max=57344.0,out=round_data)
-        round_data = np.nan_to_num(round_data,nan=0.0,copy=False)
+
+        np.clip(round_data, a_min=-57344.0, a_max=57344.0, out=round_data)
+        round_data = np.nan_to_num(round_data, nan=0.0, copy=False)
         round_data = round_data.astype(float8_e5m2, copy=False)
     elif dst_type_str == "float8_e4m3fn":
         from ml_dtypes import float8_e4m3fn
+
         round_data = round_data.astype(float8_e4m3fn, copy=False)
     elif dst_type_str == "hifloat8":
         from en_dtypes import hifloat8
+
         round_data = round_data.astype(hifloat8, copy=False)
 
     return round_data

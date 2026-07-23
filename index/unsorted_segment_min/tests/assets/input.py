@@ -16,7 +16,7 @@ __input__ = {"kernel": {"unsorted_segment_min": "unsorted_segment_min_input"}}
 
 
 def unsorted_segment_min_input(x, segment_ids, num_segments, **kwargs):
-    '''
+    """
     Input function for unsorted_segment_min.
     All the parameters (names and order) follow @unsorted_segment_min_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,12 +27,13 @@ def unsorted_segment_min_input(x, segment_ids, num_segments, **kwargs):
 
     Returns:
         List of input tensors
-    '''
+    """
     inputx = np.random.uniform(-3, 3, x.shape).astype(np.int32)
     inputx = inputx.astype(x.dtype)
     lower_limit = 0
     upper_limit = int(num_segments)
     segments = np.random.uniform(lower_limit, upper_limit, segment_ids.shape).astype(
-        segment_ids.dtype)
+        segment_ids.dtype
+    )
     segment_num = np.array([int(num_segments)], dtype=kwargs["input_dtypes"][2])
     return [inputx, segments, segment_num]

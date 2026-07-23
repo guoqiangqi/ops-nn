@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"segment_sum": "segment_sum_golden"}}
 
 
 def segment_sum_golden(x, segment_ids, **kwargs):
-    '''
+    """
     Golden function for segment_sum.
     All the parameters (names and order) follow @segment_sum_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,8 +27,9 @@ def segment_sum_golden(x, segment_ids, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import tensorflow as tf
+
     tf.compat.v1.disable_v2_behavior()
 
     input_x_dtype = x.dtype

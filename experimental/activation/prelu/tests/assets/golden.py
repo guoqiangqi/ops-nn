@@ -16,12 +16,13 @@ __golden__ = {"kernel": {"prelu": "prelu_golden"}}
 
 
 def _broadcast_to_maxshape(shapes):
-    '''
+    """
     produce broadcast shape
     for example:
         input: shape is [[2, 3], [3, 2, 1], [3, 1, 3]]
         output: [1, 2, 3], [3, 2, 1], [3, 1, 3], [3, 2, 3]
-    '''
+    """
+
     def _max(_shape):
         no_one_shape = [s for s in _shape if s != 1]
         if len(no_one_shape) == 0:
@@ -29,10 +30,13 @@ def _broadcast_to_maxshape(shapes):
         else:
             max_value = no_one_shape[0]
         return max_value
+
     max_dim_length = max(len(list(shape)) for shape in shapes)
     input_shapes = []
     for shape in shapes:
-        input_shapes.append([1 for _ in range(max_dim_length - len(shape))] + list(shape))
+        input_shapes.append(
+            [1 for _ in range(max_dim_length - len(shape))] + list(shape)
+        )
     input_shapes = list(map(list, zip(*input_shapes)))
     max_shape = [_max(shape) for shape in input_shapes]
     input_shapes = list(map(list, zip(*input_shapes)))
@@ -44,7 +48,7 @@ def _broadcast_inputs_shape(x, weight, format_):
     shape_w = weight.shape
     x_dim = len(shape_x)
     w_dim = len(shape_w)
-    if format_ == 'NC1HWC0':
+    if format_ == "NC1HWC0":
         if w_dim != 5:
             if w_dim == 1:
                 weight_shape_new = [1] * 5
@@ -55,7 +59,7 @@ def _broadcast_inputs_shape(x, weight, format_):
             c1 = shape_x[1]
             c0 = shape_x[4]
             weight_shape_new = [1, c1, 1, 1, c0]
-    elif format_ == 'NDC1HWC0':
+    elif format_ == "NDC1HWC0":
         if w_dim != 6:
             if w_dim == 1:
                 weight_shape_new = [1] * 6
@@ -66,7 +70,7 @@ def _broadcast_inputs_shape(x, weight, format_):
             c1 = shape_x[2]
             c0 = shape_x[5]
             weight_shape_new = [1, 1, c1, 1, 1, c0]
-    elif format_ == 'FRACTAL_NZ':
+    elif format_ == "FRACTAL_NZ":
         if w_dim == 1 and shape_w[0] == 1:
             weight_shape_new = [1] * x_dim
         elif w_dim == 1:
@@ -76,8 +80,10 @@ def _broadcast_inputs_shape(x, weight, format_):
         else:
             shape_list = _broadcast_to_maxshape([shape_x, shape_w])
             shape_x, weight_shape_new = shape_list[0], shape_list[1]
-    elif format_ == 'NHWC' and x_dim == 4:
-        if (w_dim == 1 and shape_w[0] != shape_x[-1] and shape_w[0] != 1) or (w_dim not in (1, 3)):
+    elif format_ == "NHWC" and x_dim == 4:
+        if (w_dim == 1 and shape_w[0] != shape_x[-1] and shape_w[0] != 1) or (
+            w_dim not in (1, 3)
+        ):
             shape_list = _broadcast_to_maxshape([shape_x, shape_w])
             shape_x, weight_shape_new = shape_list[0], shape_list[1]
         elif w_dim == 1:
@@ -93,7 +99,9 @@ def _broadcast_inputs_shape(x, weight, format_):
         else:
             weight_shape_new = [1]
     else:
-        if (shape_w[0] != shape_x[1] and shape_w[0] != 1) or (w_dim not in (1, x_dim - 1)):
+        if (shape_w[0] != shape_x[1] and shape_w[0] != 1) or (
+            w_dim not in (1, x_dim - 1)
+        ):
             shape_list = _broadcast_to_maxshape([shape_x, shape_w])
             shape_x, weight_shape_new = shape_list[0], shape_list[1]
         elif w_dim == 1:
@@ -108,7 +116,7 @@ def _broadcast_inputs_shape(x, weight, format_):
 
 
 def prelu_golden(x, weight, **kwargs):
-    '''
+    """
     Golden function for prelu.
     All the parameters (names and order) follow @prelu_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -119,14 +127,14 @@ def prelu_golden(x, weight, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     x_format = kwargs["input_formats"][0]
     weight_format = kwargs["input_formats"][1]
     shape_x, shape_weight = _broadcast_inputs_shape(x, weight, x_format)
     input_x = x.reshape(shape_x)
     weight = weight.reshape(shape_weight)
 
-    if x_format == 'FRACTAL_NZ' and weight_format != 'FRACTAL_NZ':
+    if x_format == "FRACTAL_NZ" and weight_format != "FRACTAL_NZ":
         target_shape = [1] * len(shape_x)
         if sum(shape_weight) != 1:
             target_shape[0] = shape_x[0]

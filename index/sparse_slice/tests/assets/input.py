@@ -16,7 +16,7 @@ __input__ = {"kernel": {"sparse_slice": "sparse_slice_input"}}
 
 
 def sparse_slice_input(indices, values, shape, start, size, **kwargs):
-    '''
+    """
     Input function for sparse_slice.
     All the parameters (names and order) follow @sparse_slice_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def sparse_slice_input(indices, values, shape, start, size, **kwargs):
 
     Returns:
         List of input tensors
-    '''
+    """
     input_indices = indices
     nnz, rank = input_indices.shape
 

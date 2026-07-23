@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"gelu_v2": "gelu_v2_golden"}}
 
 
 def gelu_v2_golden(x, *, approximate="none", **kwargs):
-    '''
+    """
     Golden function for gelu_v2.
     All the parameters (names and order) follow @gelu_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,12 +27,12 @@ def gelu_v2_golden(x, *, approximate="none", **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     from scipy import special
 
     input_dtype = x.dtype
     if input_dtype != "float32":
-        x = x.astype('float32')
+        x = x.astype("float32")
 
     if approximate == "tanh":
         x_cubed = np.power(x, 3)

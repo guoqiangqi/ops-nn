@@ -16,7 +16,7 @@ __input__ = {"kernel": {"map_index": "map_index_input"}}
 
 
 def map_index_input(x, data_seq, level_index=None, *, transpose=False, **kwargs):
-    '''
+    """
     Input function for map_index.
     All the parameters (names and order) follow @map_index_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def map_index_input(x, data_seq, level_index=None, *, transpose=False, **kwargs)
 
     Returns:
         List of input tensors
-    '''
+    """
     x_length = x.shape[0]
     x = np.random.uniform(low=-10000, high=10000, size=x_length).astype(np.int32)
     x[x < 0] = -1

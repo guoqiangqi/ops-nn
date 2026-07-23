@@ -15,8 +15,18 @@ import numpy as np
 __golden__ = {"kernel": {"ascend_quant_v2": "ascend_quant_v2_golden"}}
 
 
-def ascend_quant_v2_golden(x, scale, offset=None, *, sqrt_mode=False, round_mode="round", dst_type=2, axis=-1, **kwargs):
-    '''
+def ascend_quant_v2_golden(
+    x,
+    scale,
+    offset=None,
+    *,
+    sqrt_mode=False,
+    round_mode="round",
+    dst_type=2,
+    axis=-1,
+    **kwargs,
+):
+    """
     Golden function for ascend_quant_v2.
     All the parameters (names and order) follow @ascend_quant_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,19 +37,23 @@ def ascend_quant_v2_golden(x, scale, offset=None, *, sqrt_mode=False, round_mode
 
     Returns:
         Output tensor
-    '''
+    """
     cast_dtype = "float32"
     x = x.astype(cast_dtype)
     scale = scale.astype(cast_dtype)
     offset = offset.astype(cast_dtype) if offset is not None else None
 
-    scale_rst = x * (scale ** 2) if sqrt_mode else x * scale
+    scale_rst = x * (scale**2) if sqrt_mode else x * scale
     if offset is not None:
         scale_rst = scale_rst + offset
 
     if round_mode == "round":
-        round_data = np.round(scale_rst, 8) if str(kwargs["output_dtypes"][0]) in (
-            "hifloat8", "float8_e5m2", "float8_e4m3fn") else np.round(scale_rst, 0)
+        round_data = (
+            np.round(scale_rst, 8)
+            if str(kwargs["output_dtypes"][0])
+            in ("hifloat8", "float8_e5m2", "float8_e4m3fn")
+            else np.round(scale_rst, 0)
+        )
     elif round_mode == "floor":
         round_data = np.floor(scale_rst)
     elif round_mode == "ceil":
@@ -52,16 +66,20 @@ def ascend_quant_v2_golden(x, scale, offset=None, *, sqrt_mode=False, round_mode
         round_data = round_data.astype("int8", copy=False)
     elif dst_type == 29:
         from ml_dtypes import int4
+
         round_data = np.clip(round_data, -8, 7)
         round_data = round_data.astype(int4, copy=False)
     elif dst_type == 35:
         from ml_dtypes import float8_e5m2
+
         round_data = round_data.astype(float8_e5m2, copy=False)
     elif dst_type == 36:
         from ml_dtypes import float8_e4m3fn
+
         round_data = round_data.astype(float8_e4m3fn, copy=False)
     elif dst_type == 34:
         from en_dtypes import hifloat8
+
         round_data = round_data.astype(hifloat8, copy=False)
 
     return round_data

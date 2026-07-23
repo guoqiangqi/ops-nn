@@ -17,6 +17,7 @@ __golden__ = {"kernel": {"ge_glu_v2": "ge_glu_v2_golden"}}
 
 def do_gelu(x, approximate):
     import torch
+
     if approximate == 0:
         temp_x = x / np.sqrt(2)
         gelu_y = 0.5 * x * (1.0 + torch.erf(temp_x))
@@ -42,7 +43,7 @@ def process(input_x, split_dim, activateLeft, approximate):
 
 
 def ge_glu_v2_golden(x, *, dim=-1, approximate=1, activate_left=False, **kwargs):
-    '''
+    """
     Golden function for ge_glu_v2.
     All the parameters (names and order) follow @ge_glu_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -53,7 +54,7 @@ def ge_glu_v2_golden(x, *, dim=-1, approximate=1, activate_left=False, **kwargs)
 
     Returns:
         Output tensor
-    '''
+    """
     dtype = x.dtype
     if dtype != np.float64:
         x = x.astype(np.float32)

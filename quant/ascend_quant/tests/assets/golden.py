@@ -17,8 +17,10 @@ import numpy as np
 __golden__ = {"kernel": {"ascend_quant": "ascend_quant_golden"}}
 
 
-def ascend_quant_golden(x, *, scale, offset, sqrt_mode=False, round_mode="Round", dst_type=2, **kwargs):
-    '''
+def ascend_quant_golden(
+    x, *, scale, offset, sqrt_mode=False, round_mode="Round", dst_type=2, **kwargs
+):
+    """
     Golden function for ascend_quant.
     All the parameters (names and order) follow @ascend_quant_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -29,7 +31,7 @@ def ascend_quant_golden(x, *, scale, offset, sqrt_mode=False, round_mode="Round"
 
     Returns:
         Output tensor
-    '''
+    """
     input_x = x
     x_shape = input_x.shape
     dtype = input_x.dtype
@@ -49,8 +51,12 @@ def ascend_quant_golden(x, *, scale, offset, sqrt_mode=False, round_mode="Round"
         add_offset = scale_rst + offset
 
         if round_mode == "Round":
-            round_data = np.round(add_offset, 8) if str(kwargs["output_dtypes"][0]) in (
-                "hifloat8", "float8_e5m2", "float8_e4m3fn") else np.rint(add_offset)
+            round_data = (
+                np.round(add_offset, 8)
+                if str(kwargs["output_dtypes"][0])
+                in ("hifloat8", "float8_e5m2", "float8_e4m3fn")
+                else np.rint(add_offset)
+            )
         elif round_mode == "Floor":
             round_data = np.floor(add_offset)
         elif round_mode == "Ceil":
@@ -63,18 +69,22 @@ def ascend_quant_golden(x, *, scale, offset, sqrt_mode=False, round_mode="Round"
             output = round_data.astype("int8", copy=False)
         elif dst_type == 29:
             from ml_dtypes import int4
+
             round_data = np.clip(round_data, -8, 7)
             output = round_data.astype(int4, copy=False)
         elif dst_type == 34:
             from en_dtypes import hifloat8
+
             output = round_data.astype(hifloat8, copy=False)
         elif dst_type == 35:
             from ml_dtypes import float8_e5m2
-            np.clip(round_data,a_min=-57344.0,a_max=57344.0,out=round_data)
-            round_data = np.nan_to_num(round_data,nan=0.0,copy=False)
+
+            np.clip(round_data, a_min=-57344.0, a_max=57344.0, out=round_data)
+            round_data = np.nan_to_num(round_data, nan=0.0, copy=False)
             output = round_data.astype(float8_e5m2, copy=False)
         elif dst_type == 36:
             from ml_dtypes import float8_e4m3fn
+
             output = round_data.astype(float8_e4m3fn, copy=False)
 
     else:
@@ -101,6 +111,7 @@ def ascend_quant_golden(x, *, scale, offset, sqrt_mode=False, round_mode="Round"
                 output = round_data.astype("int8")
             else:
                 from ml_dtypes import int4
+
                 output = round_data.astype(int4)
         else:
             if out_format == "NC1HWC0":

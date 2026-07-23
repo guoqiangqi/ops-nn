@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"foreach_div_scalar": "foreach_div_scalar_golden"}}
 
 
 def foreach_div_scalar_golden(x, scalar, **kwargs):
-    '''
+    """
     Golden function for foreach_div_scalar.
     All the parameters (names and order) follow @foreach_div_scalar_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def foreach_div_scalar_golden(x, scalar, **kwargs):
 
     Returns:
         Tuple of output tensors
-    '''
+    """
     import torch
 
     dtype = x[0].dtype
@@ -36,7 +36,7 @@ def foreach_div_scalar_golden(x, scalar, **kwargs):
 
     input_pts: list = []
     for inp in x:
-        if 'float16' in dtype_str:
+        if "float16" in dtype_str:
             inp = inp.astype(np.float32)
         inp_pt = torch.from_numpy(inp)
         input_pts.append(inp_pt)

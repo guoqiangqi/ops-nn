@@ -16,7 +16,7 @@ __input__ = {"kernel": {"segment_sum": "segment_sum_input"}}
 
 
 def segment_sum_input(x, segment_ids, **kwargs):
-    '''
+    """
     Input function for segment_sum.
     All the parameters (names and order) follow @segment_sum_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def segment_sum_input(x, segment_ids, **kwargs):
 
     Returns:
         List of input tensors
-    '''
+    """
     ids_dtype = kwargs["input_dtypes"][1]
 
     lower_limit = 0
@@ -41,7 +41,9 @@ def segment_sum_input(x, segment_ids, **kwargs):
     if upper_limit < 1:
         upper_limit = 1
 
-    new_ids = np.random.uniform(lower_limit, upper_limit, segment_ids.shape).astype(ids_dtype)
+    new_ids = np.random.uniform(lower_limit, upper_limit, segment_ids.shape).astype(
+        ids_dtype
+    )
     new_ids = np.sort(new_ids)
     if new_ids.size > 0:
         new_ids[-1] = upper_limit - 1

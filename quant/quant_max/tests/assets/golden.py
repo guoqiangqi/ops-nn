@@ -14,11 +14,26 @@ import numpy as np
 
 
 DATA_TYPE_INT_TO_STR = {
-    0: 'float32', 1: 'float16', 2: 'int8', 3: 'int32', 4: 'uint8',
-    6: 'int16', 7: 'uint16', 8: 'uint32', 9: 'int64', 10: 'uint64',
-    11: 'double', 12: 'bool', 27: 'bfloat16', 29: 'int4',
-    34: 'hifloat8', 35: 'float8_e5m2', 36: 'float8_e4m3fn', 37: 'float8_e8m0',
-    40: 'float4_e2m1', 41: 'float4_e1m2',
+    0: "float32",
+    1: "float16",
+    2: "int8",
+    3: "int32",
+    4: "uint8",
+    6: "int16",
+    7: "uint16",
+    8: "uint32",
+    9: "int64",
+    10: "uint64",
+    11: "double",
+    12: "bool",
+    27: "bfloat16",
+    29: "int4",
+    34: "hifloat8",
+    35: "float8_e5m2",
+    36: "float8_e4m3fn",
+    37: "float8_e8m0",
+    40: "float4_e2m1",
+    41: "float4_e1m2",
 }
 
 
@@ -61,7 +76,7 @@ __golden__ = {"kernel": {"quant_max": "quant_max_golden"}}
 
 
 def quant_max_golden(x, scale, *, round_mode="rint", dst_type=35, **kwargs):
-    '''
+    """
     Golden function for quant_max.
     All the parameters (names and order) follow @quant_max_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -72,12 +87,12 @@ def quant_max_golden(x, scale, *, round_mode="rint", dst_type=35, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     if x.dtype == np.float16:
         x_fp32 = x.astype(np.float32)
         mul_scale = x_fp32 * scale
         amax = np.max(np.abs(x_fp32)).astype(x.dtype, copy=False)
-    elif x.dtype == np.dtype('bfloat16'):
+    elif x.dtype == np.dtype("bfloat16"):
         x_fp32 = x.astype(np.float32)
         mul_scale = x_fp32 * scale
         amax = np.max(np.abs(x_fp32)).astype(x.dtype, copy=False)
@@ -88,12 +103,15 @@ def quant_max_golden(x, scale, *, round_mode="rint", dst_type=35, **kwargs):
     mul_scale = _set_float_overflow_mode(dst_type, mul_scale)
     if dst_type == 34:
         from en_dtypes import hifloat8
+
         mul_scale = mul_scale.astype(hifloat8, copy=False)
     elif dst_type == 35:
         from ml_dtypes import float8_e5m2
+
         mul_scale = mul_scale.astype(float8_e5m2, copy=False)
     elif dst_type == 36:
         from ml_dtypes import float8_e4m3fn
+
         mul_scale = mul_scale.astype(float8_e4m3fn, copy=False)
     output = _set_float_overflow_mode(dst_type, mul_scale)
     return output, amax

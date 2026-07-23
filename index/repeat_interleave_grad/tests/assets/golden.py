@@ -17,7 +17,7 @@ __golden__ = {"kernel": {"repeat_interleave_grad": "repeat_interleave_grad_golde
 
 
 def repeat_interleave_grad_golden(y_grad, repeats, *, axis=-1, **kwargs):
-    '''
+    """
     Golden function for repeat_interleave_grad.
     All the parameters (names and order) follow @repeat_interleave_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -28,7 +28,7 @@ def repeat_interleave_grad_golden(y_grad, repeats, *, axis=-1, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     in_dtype = y_grad.dtype
     x_grad_shape = kwargs["output_ori_shapes"][0]
     x = np.random.uniform(-100, 100, x_grad_shape).astype(in_dtype)

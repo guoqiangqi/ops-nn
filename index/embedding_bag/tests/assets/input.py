@@ -15,10 +15,20 @@ import numpy as np
 __input__ = {"kernel": {"embedding_bag": "embedding_bag_input"}}
 
 
-def embedding_bag_input(weight, indices, offsets, per_sample_weight=None, *, mode="mean",
-                        scale_grad_by_freq=False, sparse=False, include_last_offset=False,
-                        padding_idx=-1, **kwargs):
-    '''
+def embedding_bag_input(
+    weight,
+    indices,
+    offsets,
+    per_sample_weight=None,
+    *,
+    mode="mean",
+    scale_grad_by_freq=False,
+    sparse=False,
+    include_last_offset=False,
+    padding_idx=-1,
+    **kwargs,
+):
+    """
     Input function for embedding_bag.
     All the parameters (names and order) follow @embedding_bag_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -29,7 +39,7 @@ def embedding_bag_input(weight, indices, offsets, per_sample_weight=None, *, mod
 
     Returns:
         List of input tensors
-    '''
+    """
     offsets_dtype = offsets.dtype
     if indices.ndim == 1:
         offsets = np.sort(offsets)

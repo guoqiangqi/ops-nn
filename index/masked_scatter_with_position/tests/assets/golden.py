@@ -10,13 +10,14 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
-__golden__ = {"kernel": {"masked_scatter_with_position": "masked_scatter_with_position_golden"}}
+__golden__ = {
+    "kernel": {"masked_scatter_with_position": "masked_scatter_with_position_golden"}
+}
 
 
 def masked_scatter_with_position_golden(x, mask, position, updates, **kwargs):
-    '''
+    """
     Golden function for masked_scatter_with_position.
     All the parameters (names and order) follow @masked_scatter_with_position_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +28,7 @@ def masked_scatter_with_position_golden(x, mask, position, updates, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     dtype = x.dtype

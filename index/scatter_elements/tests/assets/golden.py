@@ -10,13 +10,14 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
 __golden__ = {"kernel": {"scatter_elements": "scatter_elements_golden"}}
 
 
-def scatter_elements_golden(data, indices, updates, *, axis=0, reduction="none", **kwargs):
-    '''
+def scatter_elements_golden(
+    data, indices, updates, *, axis=0, reduction="none", **kwargs
+):
+    """
     Golden function for scatter_elements.
     All the parameters (names and order) follow @scatter_elements_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +28,7 @@ def scatter_elements_golden(data, indices, updates, *, axis=0, reduction="none",
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     x_dtype = data.dtype
@@ -38,10 +39,14 @@ def scatter_elements_golden(data, indices, updates, *, axis=0, reduction="none",
     tensor_index = torch.from_numpy(indices).to(torch.int64)
     tensor_src = torch.from_numpy(updates)
 
-    if reduction == 'add':
-        out = torch.scatter_reduce(tensor_x, axis, tensor_index, tensor_src, reduce='sum')
-    elif reduction == 'mul':
-        out = torch.scatter_reduce(tensor_x, axis, tensor_index, tensor_src, reduce='prod')
+    if reduction == "add":
+        out = torch.scatter_reduce(
+            tensor_x, axis, tensor_index, tensor_src, reduce="sum"
+        )
+    elif reduction == "mul":
+        out = torch.scatter_reduce(
+            tensor_x, axis, tensor_index, tensor_src, reduce="prod"
+        )
     else:
         out = torch.scatter(tensor_x, axis, tensor_index, tensor_src)
     res = out.numpy()

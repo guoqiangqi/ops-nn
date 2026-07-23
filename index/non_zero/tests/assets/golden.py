@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"non_zero": "non_zero_golden"}}
 
 
 def non_zero_golden(x, *, transpose=False, **kwargs):
-    '''
+    """
     Golden function for non_zero.
     All the parameters (names and order) follow @non_zero_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,11 +27,12 @@ def non_zero_golden(x, *, transpose=False, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     output_dtype = kwargs["output_dtypes"][0]
 
     if x.dtype.name == "bfloat16":
         import torch
+
         np_int16 = x.view(dtype=np.int16)
         x_torch = torch.from_numpy(np_int16).view(torch.bfloat16)
         if transpose:

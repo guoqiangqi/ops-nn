@@ -16,7 +16,7 @@ __input__ = {"kernel": {"scatter_nd": "scatter_nd_input"}}
 
 
 def scatter_nd_input(indices, x, shape, **kwargs):
-    '''
+    """
     Input function for scatter_nd.
     All the parameters (names and order) follow @scatter_nd_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,14 +27,16 @@ def scatter_nd_input(indices, x, shape, **kwargs):
 
     Returns:
         List of input tensors (length must match Input count in _def.cpp)
-    '''
+    """
     res_shape = np.array(shape, dtype=x.dtype)
 
     if "id_range" not in kwargs:
         return [indices, x, res_shape]
 
     indices_range = kwargs["id_range"]
-    indices_ranksize = 1 if indices.shape == x.shape[:len(indices.shape)] else indices.shape[-1]
+    indices_ranksize = (
+        1 if indices.shape == x.shape[: len(indices.shape)] else indices.shape[-1]
+    )
     if indices_ranksize != len(indices_range):
         return [indices, x, res_shape]
 

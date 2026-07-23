@@ -10,22 +10,26 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy
+
+__input__ = {"kernel": {"avg_pool_v2": "avg_pool_v2_input"}}
 
 
-__input__ = {
-    "kernel": {
-        "avg_pool_v2": "avg_pool_v2_input"
-    }
-}
-
-
-def avg_pool_v2_input(x, ksize, strides, padding_mode="CALCULATED", pads=(0, 0, 0, 0),
-                      data_format="NCHW", global_pooling=False, ceil_mode=False,
-                      exclusive=True, divisor_override=0, **kwargs):
-    '''
+def avg_pool_v2_input(
+    x,
+    ksize,
+    strides,
+    padding_mode="CALCULATED",
+    pads=(0, 0, 0, 0),
+    data_format="NCHW",
+    global_pooling=False,
+    ceil_mode=False,
+    exclusive=True,
+    divisor_override=0,
+    **kwargs,
+):
+    """
     Input function for avg_pool_v2.
     All the parameters follow @avg_pool_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
-    '''
-    return (x, )
+    """
+    return (x,)

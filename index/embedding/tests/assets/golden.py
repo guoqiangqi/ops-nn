@@ -10,13 +10,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
 __golden__ = {"kernel": {"embedding": "embedding_golden"}}
 
 
 def embedding_golden(x, indices, **kwargs):
-    '''
+    """
     Golden function for embedding.
     All the parameters (names and order) follow @embedding_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +26,7 @@ def embedding_golden(x, indices, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     params_data = x
 
     indices_data = indices
@@ -36,6 +35,7 @@ def embedding_golden(x, indices, **kwargs):
     axis = 0
 
     import tensorflow as tf
+
     tf.compat.v1.disable_eager_execution()
 
     params_shape = params_data.shape
@@ -45,7 +45,11 @@ def embedding_golden(x, indices, **kwargs):
     indices = tf.compat.v1.placeholder(dtype=indices_data.dtype, shape=indices_shape)
 
     with tf.compat.v1.Session() as sess:
-        gather_res = tf.compat.v1.gather(params, indices, axis=axis, batch_dims=batch_dims, name=None)
-        res = sess.run(gather_res, feed_dict={params: params_data, indices: indices_data})
+        gather_res = tf.compat.v1.gather(
+            params, indices, axis=axis, batch_dims=batch_dims, name=None
+        )
+        res = sess.run(
+            gather_res, feed_dict={params: params_data, indices: indices_data}
+        )
 
     return res

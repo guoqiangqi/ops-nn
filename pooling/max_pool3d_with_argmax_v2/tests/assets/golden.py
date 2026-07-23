@@ -13,12 +13,24 @@
 import numpy as np
 from copy import deepcopy
 
-__golden__ = {"kernel": {"max_pool3d_with_argmax_v2": "max_pool3d_with_argmax_v2_golden"}}
+__golden__ = {
+    "kernel": {"max_pool3d_with_argmax_v2": "max_pool3d_with_argmax_v2_golden"}
+}
 
 
-def max_pool3d_with_argmax_v2_golden(x, *, ksize, strides, pads, dilation=[1, 1, 1],
-                                     ceil_mode=False, data_format="NCDHW", dtype=3, **kwargs):
-    '''
+def max_pool3d_with_argmax_v2_golden(
+    x,
+    *,
+    ksize,
+    strides,
+    pads,
+    dilation=[1, 1, 1],
+    ceil_mode=False,
+    data_format="NCDHW",
+    dtype=3,
+    **kwargs,
+):
+    """
     Golden function for max_pool3d_with_argmax_v2.
     All the parameters (names and order) follow @max_pool3d_with_argmax_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -29,7 +41,7 @@ def max_pool3d_with_argmax_v2_golden(x, *, ksize, strides, pads, dilation=[1, 1,
 
     Returns:
         Output tensor (y, argmax)
-    '''
+    """
     import torch
     import torch.nn as nn
 
@@ -55,7 +67,11 @@ def max_pool3d_with_argmax_v2_golden(x, *, ksize, strides, pads, dilation=[1, 1,
     attr_op_dtype = dtype
     attr_op_dilations = dilation
     if attr_op_dilations is not None and len(attr_op_dilations) == 3:
-        attr_op_dilations = [attr_op_dilations[0], attr_op_dilations[1], attr_op_dilations[2]]
+        attr_op_dilations = [
+            attr_op_dilations[0],
+            attr_op_dilations[1],
+            attr_op_dilations[2],
+        ]
 
     attr_op_ceil_mode = ceil_mode
     attr_op_format = data_format
@@ -77,7 +93,7 @@ def max_pool3d_with_argmax_v2_golden(x, *, ksize, strides, pads, dilation=[1, 1,
         "kernel_size": attr_re_ksize,
         "stride": attr_re_strides,
         "padding": attr_re_pads,
-        "return_indices": True
+        "return_indices": True,
     }
     if attr_op_dilations is not None:
         attr["dilation"] = attr_op_dilations

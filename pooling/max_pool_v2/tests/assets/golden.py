@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"max_pool_v2": "max_pool_v2_golden"}}
 
 
 def max_pool_v2_golden(x, ksize, strides, *, padding, data_format="NCHW", **kwargs):
-    '''
+    """
     Golden function for max_pool_v2.
     All the parameters (names and order) follow @max_pool_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,8 +27,9 @@ def max_pool_v2_golden(x, ksize, strides, *, padding, data_format="NCHW", **kwar
 
     Returns:
         Output tensor
-    '''
+    """
     import tensorflow as tf
+
     tf.compat.v1.disable_eager_execution()
     inputx = x
     input_dtype = inputx.dtype
@@ -49,7 +50,14 @@ def max_pool_v2_golden(x, ksize, strides, *, padding, data_format="NCHW", **kwar
         strides = [strides[0], strides[2], strides[3], strides[1]]
 
     inputTensor = tf.compat.v1.placeholder(shape=inputx.shape, dtype=inputx.dtype)
-    max_pool = tf.nn.max_pool2d(inputTensor, ksize=ksize, strides=strides, padding=padding, data_format="NHWC", name='max_pool')
+    max_pool = tf.nn.max_pool2d(
+        inputTensor,
+        ksize=ksize,
+        strides=strides,
+        padding=padding,
+        data_format="NHWC",
+        name="max_pool",
+    )
     feed_dict = {inputTensor: inputx}
 
     with tf.compat.v1.Session() as sess:

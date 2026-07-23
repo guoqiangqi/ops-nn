@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"threshold_v2": "threshold_v2_golden"}}
 
 
 def threshold_v2_golden(x, threshold, value=None, **kwargs):
-    '''
+    """
     Golden function for threshold_v2.
     All the parameters (names and order) follow @threshold_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,15 +27,25 @@ def threshold_v2_golden(x, threshold, value=None, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     dtype = x.dtype
     if "bfloat16" in str(dtype):
-        x = torch.from_numpy(x.view(np.float16)).view(torch.bfloat16).type(torch.float32)
+        x = (
+            torch.from_numpy(x.view(np.float16))
+            .view(torch.bfloat16)
+            .type(torch.float32)
+        )
         threshold = float(threshold.flatten()[0].astype(np.float32))
         value = float(value.flatten()[0].astype(np.float32)) if value is not None else 0
-        return torch.threshold(x, threshold=threshold, value=value).type(torch.bfloat16).view(torch.float16).numpy().view(dtype)
+        return (
+            torch.threshold(x, threshold=threshold, value=value)
+            .type(torch.bfloat16)
+            .view(torch.float16)
+            .numpy()
+            .view(dtype)
+        )
     else:
         x = torch.from_numpy(x)
         threshold = threshold.flatten()[0].item()

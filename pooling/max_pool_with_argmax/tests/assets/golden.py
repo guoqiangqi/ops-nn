@@ -18,31 +18,40 @@ __golden__ = {"kernel": {"max_pool_with_argmax": "max_pool_with_argmax_golden"}}
 
 
 def nchw_to_nhwc_ksize_stride(v):
-   """
-   NCHW: [N, C, H, W]
-   NHWC: [N, H, W, C]
-   """
-   return [v[0], v[2], v[3], v[1]]
+    """
+    NCHW: [N, C, H, W]
+    NHWC: [N, H, W, C]
+    """
+    return [v[0], v[2], v[3], v[1]]
 
 
 def nhwc_index_to_nchw(idx, H, W, C):
-   """
-   Convert NHWC flatten index to NCHW flatten index
-   """
-   c = idx % C
-   idx //= C
-   w = idx % W
-   idx //= W
-   h = idx % H
-   idx //= H
-   n = idx
-   return ((n * C + c) * H + h) * W + w
+    """
+    Convert NHWC flatten index to NCHW flatten index
+    """
+    c = idx % C
+    idx //= C
+    w = idx % W
+    idx //= W
+    h = idx % H
+    idx //= H
+    n = idx
+    return ((n * C + c) * H + h) * W + w
 
 
-def max_pool_with_argmax_golden(x, *, ksize, strides, padding, targmax=9,
-                                 include_batch_in_index=False, data_format="NHWC",
-                                 nan_prop=False, **kwargs):
-    '''
+def max_pool_with_argmax_golden(
+    x,
+    *,
+    ksize,
+    strides,
+    padding,
+    targmax=9,
+    include_batch_in_index=False,
+    data_format="NHWC",
+    nan_prop=False,
+    **kwargs,
+):
+    """
     Golden function for max_pool_with_argmax.
     All the parameters (names and order) follow @max_pool_with_argmax_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -53,7 +62,7 @@ def max_pool_with_argmax_golden(x, *, ksize, strides, padding, targmax=9,
 
     Returns:
         Output tensors (y, argmax)
-    '''
+    """
     os.environ["TF_ENABLE_MAXPOOL_NANPROP"] = "1" if nan_prop else "0"
 
     import tensorflow as tf
@@ -116,9 +125,7 @@ def max_pool_with_argmax_golden(x, *, ksize, strides, padding, targmax=9,
         N, H, W, C = input_x.shape
         arg_flat = arg_np.reshape(-1)
         for i in range(arg_flat.size):
-            arg_flat[i] = nhwc_index_to_nchw(
-                int(arg_flat[i]), H, W, C
-            )
+            arg_flat[i] = nhwc_index_to_nchw(int(arg_flat[i]), H, W, C)
         arg_np = arg_flat.reshape(arg_np.shape)
 
     # ============================================================

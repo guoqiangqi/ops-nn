@@ -15,9 +15,17 @@ import numpy as np
 __input__ = {"kernel": {"embedding_dense_grad_v2": "embedding_dense_grad_v2_input"}}
 
 
-def embedding_dense_grad_v2_input(grad, sort_indices, pos_idx, *, num_weights, padding_idx=-1,
-                                  scale_grad_by_freq=False, **kwargs):
-    '''
+def embedding_dense_grad_v2_input(
+    grad,
+    sort_indices,
+    pos_idx,
+    *,
+    num_weights,
+    padding_idx=-1,
+    scale_grad_by_freq=False,
+    **kwargs,
+):
+    """
     Input function for embedding_dense_grad_v2.
     All the parameters (names and order) follow @embedding_dense_grad_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -28,12 +36,12 @@ def embedding_dense_grad_v2_input(grad, sort_indices, pos_idx, *, num_weights, p
 
     Returns:
         List of input tensors
-    '''
+    """
     index_shape = sort_indices.shape
 
     sort_indices = sort_indices.reshape(-1)
-    sorted_idx = np.sort(sort_indices, axis=-1, kind='stable')
-    pos_idx = np.argsort(sort_indices, axis=-1, kind='stable')
+    sorted_idx = np.sort(sort_indices, axis=-1, kind="stable")
+    pos_idx = np.argsort(sort_indices, axis=-1, kind="stable")
 
     sort_indices = sorted_idx.reshape(index_shape)
     pos_idx = pos_idx.reshape(index_shape)

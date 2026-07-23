@@ -13,22 +13,18 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "adaptive_avg_pool2d": "adaptive_avg_pool2d_golden"
-    }
-}
+__golden__ = {"kernel": {"adaptive_avg_pool2d": "adaptive_avg_pool2d_golden"}}
 
 
 def adaptive_avg_pool2d_golden(x, output_size, **kwargs):
-    '''
+    """
     Kernel golden for adaptive_avg_pool2d.
     All the parameters follow @adaptive_avg_pool2d_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
     kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
-    '''
+    """
     import torch
     import torch.nn as nn
 

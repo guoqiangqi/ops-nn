@@ -15,8 +15,15 @@ import numpy as np
 __golden__ = {"kernel": {"dynamic_quant_v2": "dynamic_quant_v2_golden"}}
 
 
-def _dynamic_quant_common(x, smooth_scales=None, group_index=None, dst_type=2, quant_mode="pertoken",
-                          is_symmetrical=True, output_dtype_str=""):
+def _dynamic_quant_common(
+    x,
+    smooth_scales=None,
+    group_index=None,
+    dst_type=2,
+    quant_mode="pertoken",
+    is_symmetrical=True,
+    output_dtype_str="",
+):
     # get scale max const value
     scale_max = np.float32(0.0)
     scale_max_no_sym = np.float32(0.0)
@@ -38,7 +45,7 @@ def _dynamic_quant_common(x, smooth_scales=None, group_index=None, dst_type=2, q
 
     # handle smooth_scales
     if smooth_scales is not None:
-        smooth_scales = smooth_scales.astype('float32')
+        smooth_scales = smooth_scales.astype("float32")
     else:
         smooth_scales = 1
 
@@ -47,7 +54,7 @@ def _dynamic_quant_common(x, smooth_scales=None, group_index=None, dst_type=2, q
         x = x.reshape(-1, x.shape[-1])
         S, H = x.shape
         E = group_index.shape[0]
-        input_mul = np.empty(shape=(0, H), dtype='float32')
+        input_mul = np.empty(shape=(0, H), dtype="float32")
         for row_scale in range(E):
             x_start_row = 0 if row_scale == 0 else group_index[row_scale - 1]
             x_end_row = group_index[row_scale]
@@ -55,40 +62,59 @@ def _dynamic_quant_common(x, smooth_scales=None, group_index=None, dst_type=2, q
                 mul_rows = x[x_start_row:x_end_row] * smooth_scales[row_scale]
                 input_mul = np.concatenate([input_mul, mul_rows], axis=0)
     else:
-        x = x.astype('float32')
+        x = x.astype("float32")
         input_mul = x * smooth_scales
 
     offset = None
     if is_symmetrical is False:
         input_abs = input_mul
-        input_max = np.max(input_abs) if quant_mode == "pertensor" else np.max(input_abs, axis=-1, keepdims=True)
-        input_min = np.min(input_abs) if quant_mode == "pertensor" else np.min(input_abs, axis=-1, keepdims=True)
+        input_max = (
+            np.max(input_abs)
+            if quant_mode == "pertensor"
+            else np.max(input_abs, axis=-1, keepdims=True)
+        )
+        input_min = (
+            np.min(input_abs)
+            if quant_mode == "pertensor"
+            else np.min(input_abs, axis=-1, keepdims=True)
+        )
         scale = (input_max - input_min) * (np.float32(1.0) / scale_max_no_sym)
         offset = scale_max - (input_max / scale)
         input_scaled = input_mul / scale + offset
     else:
         input_abs = np.abs(input_mul)
-        input_max = np.max(input_abs) if quant_mode == "pertensor" else np.max(input_abs, axis=-1, keepdims=True)
+        input_max = (
+            np.max(input_abs)
+            if quant_mode == "pertensor"
+            else np.max(input_abs, axis=-1, keepdims=True)
+        )
         scale = input_max * (np.float32(1.0) / scale_max)
         input_scaled = input_mul / scale
 
     # cast to dst_type
-    round_data = input_scaled if output_dtype_str in (
-            "hifloat8", "float8_e5m2", "float8_e4m3fn") else np.round(input_scaled, 0)
+    round_data = (
+        input_scaled
+        if output_dtype_str in ("hifloat8", "float8_e5m2", "float8_e4m3fn")
+        else np.round(input_scaled, 0)
+    )
 
     if dst_type == 2:
         round_data = round_data.astype("int8", copy=False)
     elif dst_type == 29:
         from ml_dtypes import int4
+
         round_data = round_data.astype(int4, copy=False)
     elif dst_type == 35:
         from ml_dtypes import float8_e5m2
+
         round_data = round_data.astype(float8_e5m2, copy=False)
     elif dst_type == 36:
         from ml_dtypes import float8_e4m3fn
+
         round_data = round_data.astype(float8_e4m3fn, copy=False)
     elif dst_type == 34:
         from en_dtypes import hifloat8
+
         round_data = round_data.astype(hifloat8, copy=False)
 
     if is_symmetrical is False:
@@ -98,8 +124,15 @@ def _dynamic_quant_common(x, smooth_scales=None, group_index=None, dst_type=2, q
     return output_data
 
 
-def _dynamic_quant_perchannel(x, smooth_scales=None, group_index=None, dst_type=2, quant_mode="perchannel",
-                              is_symmetrical=True, output_dtype_str=""):
+def _dynamic_quant_perchannel(
+    x,
+    smooth_scales=None,
+    group_index=None,
+    dst_type=2,
+    quant_mode="perchannel",
+    is_symmetrical=True,
+    output_dtype_str="",
+):
     # get scale max const value
     scale_max = np.float32(0.0)
     scale_max_no_sym = np.float32(0.0)
@@ -121,12 +154,12 @@ def _dynamic_quant_perchannel(x, smooth_scales=None, group_index=None, dst_type=
 
     # handle smooth_scales
     if smooth_scales is not None:
-        smooth_scales = smooth_scales.astype('float32')[:, None]
+        smooth_scales = smooth_scales.astype("float32")[:, None]
     else:
         smooth_scales = 1
 
     # compute
-    x = x.astype('float32')
+    x = x.astype("float32")
     input_mul = x * smooth_scales
 
     offset = None
@@ -144,22 +177,29 @@ def _dynamic_quant_perchannel(x, smooth_scales=None, group_index=None, dst_type=
         input_scaled = input_mul / scale
 
     # cast to dst_type
-    round_data = input_scaled if output_dtype_str in (
-            "hifloat8", "float8_e5m2", "float8_e4m3fn") else np.round(input_scaled, 0)
+    round_data = (
+        input_scaled
+        if output_dtype_str in ("hifloat8", "float8_e5m2", "float8_e4m3fn")
+        else np.round(input_scaled, 0)
+    )
 
     if dst_type == 2:
         round_data = round_data.astype("int8", copy=False)
     elif dst_type == 29:
         from ml_dtypes import int4
+
         round_data = round_data.astype(int4, copy=False)
     elif dst_type == 35:
         from ml_dtypes import float8_e5m2
+
         round_data = round_data.astype(float8_e5m2, copy=False)
     elif dst_type == 36:
         from ml_dtypes import float8_e4m3fn
+
         round_data = round_data.astype(float8_e4m3fn, copy=False)
     elif dst_type == 34:
         from en_dtypes import hifloat8
+
         round_data = round_data.astype(hifloat8, copy=False)
 
     if is_symmetrical is False:
@@ -169,9 +209,18 @@ def _dynamic_quant_perchannel(x, smooth_scales=None, group_index=None, dst_type=
     return output_data
 
 
-def dynamic_quant_v2_golden(x, smooth_scales=None, group_index=None, *, dst_type=2, is_symmetrical=False,
-                            quant_mode="pertoken", dst_type_max=0.0, **kwargs):
-    '''
+def dynamic_quant_v2_golden(
+    x,
+    smooth_scales=None,
+    group_index=None,
+    *,
+    dst_type=2,
+    is_symmetrical=False,
+    quant_mode="pertoken",
+    dst_type_max=0.0,
+    **kwargs,
+):
+    """
     Golden function for dynamic_quant_v2.
     All the parameters (names and order) follow @dynamic_quant_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -182,10 +231,24 @@ def dynamic_quant_v2_golden(x, smooth_scales=None, group_index=None, *, dst_type
 
     Returns:
         Output tensor
-    '''
+    """
     output_dtype_str = str(kwargs["output_dtypes"][0])
     if quant_mode == "perchannel":
-        return _dynamic_quant_perchannel(x, smooth_scales, group_index, dst_type, quant_mode, is_symmetrical,
-                                         output_dtype_str)
-    return _dynamic_quant_common(x, smooth_scales, group_index, dst_type, quant_mode, is_symmetrical,
-                                 output_dtype_str)
+        return _dynamic_quant_perchannel(
+            x,
+            smooth_scales,
+            group_index,
+            dst_type,
+            quant_mode,
+            is_symmetrical,
+            output_dtype_str,
+        )
+    return _dynamic_quant_common(
+        x,
+        smooth_scales,
+        group_index,
+        dst_type,
+        quant_mode,
+        is_symmetrical,
+        output_dtype_str,
+    )

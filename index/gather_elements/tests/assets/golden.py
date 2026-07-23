@@ -17,6 +17,7 @@ __golden__ = {"kernel": {"gather_elements": "gather_elements_golden"}}
 
 def _numpy_to_torch_tensor(np_array):
     import torch
+
     if np_array is None:
         return None
     np_dtype = np_array.dtype.name
@@ -26,18 +27,24 @@ def _numpy_to_torch_tensor(np_array):
         return t_int16.view(torch.bfloat16)
     elif "float8" in np_dtype:
         if np_dtype not in ("float8_e4m3fn", "float8_e5m2"):
-            raise RuntimeError(f"Dtype [{np_dtype}] is not supported to "
-                               f"convert to torch.Tensor yet.")
+            raise RuntimeError(
+                f"Dtype [{np_dtype}] is not supported to convert to torch.Tensor yet."
+            )
         if not hasattr(torch, np_dtype):
-            raise RuntimeError(f"Current pytorch version [{torch.__version__}] is too old. "
-                               f"{np_dtype} is not supported.")
-        return torch.from_numpy(np_array.view(dtype=np.uint8)).view(getattr(torch, np_dtype))
+            raise RuntimeError(
+                f"Current pytorch version [{torch.__version__}] is too old. "
+                f"{np_dtype} is not supported."
+            )
+        return torch.from_numpy(np_array.view(dtype=np.uint8)).view(
+            getattr(torch, np_dtype)
+        )
     else:
         return torch.from_numpy(np_array)
 
 
 def _torch_to_numpy_tensor(torch_tensor):
     import torch
+
     if torch_tensor is None:
         return None
     torch_dtype = torch_tensor.dtype
@@ -46,14 +53,17 @@ def _torch_to_numpy_tensor(torch_tensor):
         t_int16 = torch_tensor.view(torch.int16)
         np_int16 = t_int16.numpy()
         from ml_dtypes import bfloat16
+
         return np_int16.view(dtype=bfloat16)
     elif "float8" in torch_dtype_str:
-        np_dtype_name = torch_dtype_str.split('.')[-1]
+        np_dtype_name = torch_dtype_str.split(".")[-1]
         if np_dtype_name == "float8_e5m2":
             from ml_dtypes import float8_e5m2
+
             np_dtype = float8_e5m2
         elif np_dtype_name == "float8_e4m3fn":
             from ml_dtypes import float8_e4m3fn
+
             np_dtype = float8_e4m3fn
         else:
             raise RuntimeError(f"Unsupported float8 dtype: {np_dtype_name}")
@@ -64,7 +74,7 @@ def _torch_to_numpy_tensor(torch_tensor):
 
 
 def gather_elements_golden(x, index, *, dim=0, **kwargs):
-    '''
+    """
     Golden function for gather_elements.
     All the parameters (names and order) follow @gather_elements_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -75,14 +85,14 @@ def gather_elements_golden(x, index, *, dim=0, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     x_data = x
     index_data = index
     assert np.max(index_data) < x_data.shape[dim], "please check your index data !"
 
-    dtypes = {'uint64': 'int64', 'uint16': 'int16', 'uint32': 'int32'}
+    dtypes = {"uint64": "int64", "uint16": "int16", "uint32": "int32"}
     if x_data.dtype.name in dtypes.keys():
         input_x = _numpy_to_torch_tensor(x_data.view(dtypes[x_data.dtype.name]))
     else:

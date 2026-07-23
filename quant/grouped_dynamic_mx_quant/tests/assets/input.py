@@ -16,14 +16,14 @@ __input__ = {"kernel": {"grouped_dynamic_mx_quant": "grouped_dynamic_mx_quant_in
 
 
 def grouped_dynamic_mx_quant_input(x, group_index, **kwargs):
-    '''
+    """
     Input function for grouped_dynamic_mx_quant.
     All the parameters (names and order) follow @grouped_dynamic_mx_quant_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
 
     Returns:
         List of input tensors (length must match Input count in _def.cpp)
-    '''
+    """
     group_index.sort()
     dim_s = x.shape[0]
     group_index = np.minimum(np.maximum(group_index, 0), dim_s)

@@ -15,11 +15,7 @@ import numpy as np
 from copy import deepcopy
 
 
-__golden__ = {
-    "kernel": {
-        "adaptive_avg_pool2d_grad": "adaptive_avg_pool2d_grad_golden"
-    }
-}
+__golden__ = {"kernel": {"adaptive_avg_pool2d_grad": "adaptive_avg_pool2d_grad_golden"}}
 
 
 def _parse_if_str(value):
@@ -41,7 +37,9 @@ def _normalize_list_int(value, attr_name):
         value = list(value)
 
     if not isinstance(value, list):
-        raise RuntimeError(f"{attr_name} should be list_int, but got {type(value)}: {value}")
+        raise RuntimeError(
+            f"{attr_name} should be list_int, but got {type(value)}: {value}"
+        )
 
     try:
         value = [int(v) for v in value]
@@ -53,7 +51,9 @@ def _normalize_list_int(value, attr_name):
 
     for dim in value:
         if dim < 0:
-            raise RuntimeError(f"{attr_name} dim should not be negative, but got {value}")
+            raise RuntimeError(
+                f"{attr_name} dim should not be negative, but got {value}"
+            )
 
     return value
 
@@ -77,7 +77,9 @@ def _to_nchw_array(array, ori_format):
             return array.transpose(0, 3, 1, 2)
         if array.ndim == 3:
             return array.transpose(2, 0, 1)
-        raise RuntimeError(f"NHWC input_grad only supports 3D/4D, but got ndim={array.ndim}")
+        raise RuntimeError(
+            f"NHWC input_grad only supports 3D/4D, but got ndim={array.ndim}"
+        )
 
     return array
 
@@ -90,7 +92,9 @@ def _from_nchw_array(array, ori_format):
             return array.transpose(0, 2, 3, 1)
         if array.ndim == 3:
             return array.transpose(1, 2, 0)
-        raise RuntimeError(f"NHWC output_grad only supports 3D/4D, but got ndim={array.ndim}")
+        raise RuntimeError(
+            f"NHWC output_grad only supports 3D/4D, but got ndim={array.ndim}"
+        )
 
     return array
 
@@ -103,14 +107,20 @@ def _to_nchw_shape(shape, ori_format):
             return [shape[0], shape[3], shape[1], shape[2]]
         if len(shape) == 3:
             return [shape[2], shape[0], shape[1]]
-        raise RuntimeError(f"NHWC orig_input_shape only supports 3D/4D, but got {shape}")
+        raise RuntimeError(
+            f"NHWC orig_input_shape only supports 3D/4D, but got {shape}"
+        )
 
     return shape
 
 
 def _is_fp16_or_bf16(dtype):
     dtype_str = str(dtype).lower()
-    return dtype_str in ("float16", "bfloat16") or "float16" in dtype_str or "bfloat16" in dtype_str
+    return (
+        dtype_str in ("float16", "bfloat16")
+        or "float16" in dtype_str
+        or "bfloat16" in dtype_str
+    )
 
 
 def _cast_back_to_origin_dtype(array, origin_dtype):
@@ -119,6 +129,7 @@ def _cast_back_to_origin_dtype(array, origin_dtype):
     if "bfloat16" in dtype_str:
         try:
             import ml_dtypes
+
             return array.astype(ml_dtypes.bfloat16)
         except Exception:
             return array.astype(np.float32)
@@ -127,14 +138,14 @@ def _cast_back_to_origin_dtype(array, origin_dtype):
 
 
 def adaptive_avg_pool2d_grad_golden(input_grad, orig_input_shape, **kwargs):
-    '''
+    """
     Kernel golden for adaptive_avg_pool2d_grad.
     All the parameters follow @adaptive_avg_pool2d_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
     kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
-    '''
+    """
     import torch
     import torch.nn.functional as F
 

@@ -14,22 +14,18 @@ import numpy as np
 from copy import deepcopy
 
 
-__golden__ = {
-    "kernel": {
-        "adaptive_avg_pool3d_grad": "adaptive_avg_pool3d_grad_golden"
-    }
-}
+__golden__ = {"kernel": {"adaptive_avg_pool3d_grad": "adaptive_avg_pool3d_grad_golden"}}
 
 
 def adaptive_avg_pool3d_grad_golden(y_grad, x, data_format="NDHWC", **kwargs):
-    '''
+    """
     Kernel golden for adaptive_avg_pool3d_grad.
     All the parameters follow @adaptive_avg_pool3d_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
     kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
-    '''
+    """
     import torch
     import torch.nn.functional as F
 
@@ -53,16 +49,24 @@ def adaptive_avg_pool3d_grad_golden(y_grad, x, data_format="NDHWC", **kwargs):
         y_grad = y_grad.transpose(0, 4, 1, 2, 3)
 
     if data_format == "NDHWC" and x.ndim == 4:
-        x = x.transpose(3, 0, 1, 2)          # -> CDHW
+        x = x.transpose(3, 0, 1, 2)  # -> CDHW
     if data_format == "NDHWC" and y_grad.ndim == 4:
         y_grad = y_grad.transpose(3, 0, 1, 2)
 
     # infer out_size from y_grad (NCDHW / CDHW)
     if out_size is None:
         if y_grad.ndim == 5:
-            out_size = [int(y_grad.shape[2]), int(y_grad.shape[3]), int(y_grad.shape[4])]
+            out_size = [
+                int(y_grad.shape[2]),
+                int(y_grad.shape[3]),
+                int(y_grad.shape[4]),
+            ]
         elif y_grad.ndim == 4:
-            out_size = [int(y_grad.shape[1]), int(y_grad.shape[2]), int(y_grad.shape[3])]
+            out_size = [
+                int(y_grad.shape[1]),
+                int(y_grad.shape[2]),
+                int(y_grad.shape[3]),
+            ]
         else:
             raise RuntimeError(f"Unsupported y_grad ndim={y_grad.ndim}")
     else:

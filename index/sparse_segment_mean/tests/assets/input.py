@@ -16,7 +16,7 @@ __input__ = {"kernel": {"sparse_segment_mean": "sparse_segment_mean_input"}}
 
 
 def sparse_segment_mean_input(x, indices, segment_ids, **kwargs):
-    '''
+    """
     Input function for sparse_segment_mean.
     All the parameters (names and order) follow @sparse_segment_mean_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def sparse_segment_mean_input(x, indices, segment_ids, **kwargs):
 
     Returns:
         List of input tensors
-    '''
+    """
     inputx = np.random.uniform(1, 10, x.shape).astype(np.int32)
     inputx = inputx.astype(x.dtype)
     lower_limit = 0
@@ -35,10 +35,12 @@ def sparse_segment_mean_input(x, indices, segment_ids, **kwargs):
 
     x_dim0 = x.shape[0]
     indices = np.random.uniform(lower_limit, x_dim0, indices.shape).astype(
-        indices.dtype)
+        indices.dtype
+    )
 
     segment_ids = np.random.uniform(lower_limit, upper_limit, segment_ids.shape).astype(
-        segment_ids.dtype)
+        segment_ids.dtype
+    )
 
     segment_ids = np.sort(segment_ids)
     segment_ids[-1] = upper_limit - 1

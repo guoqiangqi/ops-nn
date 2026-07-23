@@ -15,9 +15,19 @@ import numpy as np
 __golden__ = {"kernel": {"max_pool3d_grad": "max_pool3d_grad_golden"}}
 
 
-def max_pool3d_grad_golden(orig_x, orig_y, grads, *, ksize, strides, padding="SAME", pads=None,
-                           data_format="NDHWC", **kwargs):
-    '''
+def max_pool3d_grad_golden(
+    orig_x,
+    orig_y,
+    grads,
+    *,
+    ksize,
+    strides,
+    padding="SAME",
+    pads=None,
+    data_format="NDHWC",
+    **kwargs,
+):
+    """
     Golden function for max_pool3d_grad.
     All the parameters (names and order) follow @max_pool3d_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -28,14 +38,26 @@ def max_pool3d_grad_golden(orig_x, orig_y, grads, *, ksize, strides, padding="SA
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     input_dtype = orig_x.dtype
-    if input_dtype.name == 'bfloat16':
-        orig_x_t = torch.from_numpy(orig_x.view(np.int16)).view(torch.bfloat16).to(torch.float32)
-        orig_y_t = torch.from_numpy(orig_y.view(np.int16)).view(torch.bfloat16).to(torch.float32)
-        grads_t = torch.from_numpy(grads.view(np.int16)).view(torch.bfloat16).to(torch.float32)
+    if input_dtype.name == "bfloat16":
+        orig_x_t = (
+            torch.from_numpy(orig_x.view(np.int16))
+            .view(torch.bfloat16)
+            .to(torch.float32)
+        )
+        orig_y_t = (
+            torch.from_numpy(orig_y.view(np.int16))
+            .view(torch.bfloat16)
+            .to(torch.float32)
+        )
+        grads_t = (
+            torch.from_numpy(grads.view(np.int16))
+            .view(torch.bfloat16)
+            .to(torch.float32)
+        )
     else:
         orig_x_t = torch.from_numpy(orig_x).to(torch.float32)
         orig_y_t = torch.from_numpy(orig_y).to(torch.float32)
@@ -94,31 +116,51 @@ def max_pool3d_grad_golden(orig_x, orig_y, grads, *, ksize, strides, padding="SA
                         d_start = pd * sd
                         h_start = ph * sh
                         w_start = pw * sw
-                        d_end = min(d_start + kd, d + padding_tuple[0] + padding_tuple[1])
-                        h_end = min(h_start + kh, h + padding_tuple[2] + padding_tuple[3])
-                        w_end = min(w_start + kw, w + padding_tuple[4] + padding_tuple[5])
+                        d_end = min(
+                            d_start + kd, d + padding_tuple[0] + padding_tuple[1]
+                        )
+                        h_end = min(
+                            h_start + kh, h + padding_tuple[2] + padding_tuple[3]
+                        )
+                        w_end = min(
+                            w_start + kw, w + padding_tuple[4] + padding_tuple[5]
+                        )
 
-                        window = orig_x_padded[nn, cc, d_start:d_end, h_start:h_end, w_start:w_end]
+                        window = orig_x_padded[
+                            nn, cc, d_start:d_end, h_start:h_end, w_start:w_end
+                        ]
                         y_val = flat_orig_y[nn, cc, pd * yh * yw + ph * yw + pw]
                         grad_val = flat_grads[nn, cc, pd * yh * yw + ph * yw + pw]
 
-                        mask = (window == y_val)
+                        mask = window == y_val
                         if mask.sum() > 0:
-                            grad_window = grad_output[nn, cc, d_start:d_end, h_start:h_end, w_start:w_end]
+                            grad_window = grad_output[
+                                nn, cc, d_start:d_end, h_start:h_end, w_start:w_end
+                            ]
                             grad_window[mask] = grad_val
 
     pad_front, pad_back, pad_top, pad_bottom, pad_left, pad_right = padding_tuple
-    if pad_front > 0 or pad_back > 0 or pad_top > 0 or pad_bottom > 0 or pad_left > 0 or pad_right > 0:
-        grad_output = grad_output[:, :,
-                                  pad_front:pad_front + d,
-                                  pad_top:pad_top + h,
-                                  pad_left:pad_left + w]
+    if (
+        pad_front > 0
+        or pad_back > 0
+        or pad_top > 0
+        or pad_bottom > 0
+        or pad_left > 0
+        or pad_right > 0
+    ):
+        grad_output = grad_output[
+            :,
+            :,
+            pad_front : pad_front + d,
+            pad_top : pad_top + h,
+            pad_left : pad_left + w,
+        ]
 
     if data_format == "NDHWC":
         grad_output = grad_output.permute(0, 2, 3, 4, 1).contiguous()
 
     result = grad_output.numpy()
-    if input_dtype.name == 'bfloat16':
+    if input_dtype.name == "bfloat16":
         return result.astype(np.float32).view(np.int16).astype(input_dtype, copy=False)
     elif input_dtype == np.float16:
         return result.astype(np.float16, copy=False)

@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"map_index": "map_index_golden"}}
 
 
 def map_index_golden(x, data_seq, level_index=None, *, transpose=False, **kwargs):
-    '''
+    """
     Golden function for map_index.
     All the parameters (names and order) follow @map_index_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def map_index_golden(x, data_seq, level_index=None, *, transpose=False, **kwargs
 
     Returns:
         Output tensor
-    '''
+    """
     x = x.tolist()
     data_seq = data_seq.reshape((-1, len(x))).tolist()
     if x in data_seq:

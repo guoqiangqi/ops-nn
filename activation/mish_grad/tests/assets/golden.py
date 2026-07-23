@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"mish_grad": "mish_grad_golden"}}
 
 
 def mish_grad_golden(grad, x, tanhx=None, **kwargs):
-    '''
+    """
     Golden function for mish_grad.
     All the parameters (names and order) follow @mish_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def mish_grad_golden(grad, x, tanhx=None, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     x_dtype = x.dtype
@@ -42,6 +42,8 @@ def mish_grad_golden(grad, x, tanhx=None, **kwargs):
         output = torch.ops.aten.mish_backward(grad_torch, input_x)
     else:
         input_y = torch.from_numpy(tanhx.astype(np.float32))
-        output = grad_torch * (input_y + input_x / (1 + torch.exp(-input_x)) * (1 - input_y * input_y))
+        output = grad_torch * (
+            input_y + input_x / (1 + torch.exp(-input_x)) * (1 - input_y * input_y)
+        )
 
     return output.numpy().astype(x_dtype, copy=False)

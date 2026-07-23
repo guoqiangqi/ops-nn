@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"hardtanh_grad": "hardtanh_grad_golden"}}
 
 
 def hardtanh_grad_golden(result, grad, *, min_val=-1.0, max_val=1.0, **kwargs):
-    '''
+    """
     Golden function for hardtanh_grad.
     All the parameters (names and order) follow @hardtanh_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def hardtanh_grad_golden(result, grad, *, min_val=-1.0, max_val=1.0, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     in_data_type = result.dtype
     if str(in_data_type) == "float16" or str(in_data_type) == "bfloat16":
         grad = grad.astype("float32")

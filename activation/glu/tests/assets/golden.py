@@ -13,22 +13,18 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "glu": "glu_golden"
-    }
-}
+__golden__ = {"kernel": {"glu": "glu_golden"}}
 
 
 def glu_golden(x, dim=-1, **kwargs):
-    '''
+    """
     Kernel golden for glu.
     All the parameters follow @glu_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
     kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
-    '''
+    """
     import torch
 
     x_dtype = x.dtype

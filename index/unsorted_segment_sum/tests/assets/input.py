@@ -15,9 +15,10 @@ import numpy as np
 __input__ = {"kernel": {"unsorted_segment_sum": "unsorted_segment_sum_input"}}
 
 
-def unsorted_segment_sum_input(x, segment_ids, num_segments, *,
-                               is_preprocessed=False, check_ids=False, **kwargs):
-    '''
+def unsorted_segment_sum_input(
+    x, segment_ids, num_segments, *, is_preprocessed=False, check_ids=False, **kwargs
+):
+    """
     Input function for unsorted_segment_sum.
     All the parameters (names and order) follow @unsorted_segment_sum_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -28,12 +29,13 @@ def unsorted_segment_sum_input(x, segment_ids, num_segments, *,
 
     Returns:
         List of input tensors
-    '''
+    """
     inputx = np.random.uniform(-3, 3, x.shape).astype(np.int32)
     inputx = inputx.astype(x.dtype)
     lower_limit = 0
     upper_limit = int(num_segments)
     segments = np.random.uniform(lower_limit, upper_limit, segment_ids.shape).astype(
-        segment_ids.dtype)
+        segment_ids.dtype
+    )
     segment_num = np.array([upper_limit], dtype=kwargs["input_dtypes"][2])
     return [inputx, segments, segment_num]

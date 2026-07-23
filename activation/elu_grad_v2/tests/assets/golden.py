@@ -15,8 +15,17 @@ import numpy as np
 __golden__ = {"kernel": {"elu_grad_v2": "elu_grad_v2_golden"}}
 
 
-def elu_grad_v2_golden(grads, activations, *, alpha=1.0, scale=1.0, input_scale=1.0, is_result=False, **kwargs):
-    '''
+def elu_grad_v2_golden(
+    grads,
+    activations,
+    *,
+    alpha=1.0,
+    scale=1.0,
+    input_scale=1.0,
+    is_result=False,
+    **kwargs,
+):
+    """
     Golden function for elu_grad_v2.
     All the parameters (names and order) follow @elu_grad_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +36,7 @@ def elu_grad_v2_golden(grads, activations, *, alpha=1.0, scale=1.0, input_scale=
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     grads_dtype = grads.dtype
@@ -37,7 +46,9 @@ def elu_grad_v2_golden(grads, activations, *, alpha=1.0, scale=1.0, input_scale=
 
     grads_torch = torch.from_numpy(grads)
     activations_torch = torch.from_numpy(activations)
-    res = torch.ops.aten.elu_backward(grads_torch, alpha, scale, input_scale, is_result, activations_torch)
+    res = torch.ops.aten.elu_backward(
+        grads_torch, alpha, scale, input_scale, is_result, activations_torch
+    )
     result = res.numpy()
 
     if grads_dtype.name in ("bfloat16", "float16"):

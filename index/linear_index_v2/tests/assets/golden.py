@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"linear_index_v2": "linear_index_v2_golden"}}
 
 
 def linear_index_v2_golden(indices_list, stride, value_size, **kwargs):
-    '''
+    """
     Golden function for linear_index_v2.
     All the parameters (names and order) follow @linear_index_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def linear_index_v2_golden(indices_list, stride, value_size, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     stride_val = int(stride[0])
     size_val = int(value_size[0])
 

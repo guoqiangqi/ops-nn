@@ -16,9 +16,19 @@ from copy import deepcopy
 __golden__ = {"kernel": {"max_pool_with_argmax_v3": "max_pool_with_argmax_v3_golden"}}
 
 
-def max_pool_with_argmax_v3_golden(x, *, ksize, strides, pads, dtype=3, dilation=[1, 1],
-                                   ceil_mode=False, data_format="NCHW", **kwargs):
-    '''
+def max_pool_with_argmax_v3_golden(
+    x,
+    *,
+    ksize,
+    strides,
+    pads,
+    dtype=3,
+    dilation=[1, 1],
+    ceil_mode=False,
+    data_format="NCHW",
+    **kwargs,
+):
+    """
     Golden function for max_pool_with_argmax_v3.
     All the parameters (names and order) follow @max_pool_with_argmax_v3_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -29,7 +39,7 @@ def max_pool_with_argmax_v3_golden(x, *, ksize, strides, pads, dtype=3, dilation
 
     Returns:
         Output tensor (y, argmax)
-    '''
+    """
     import torch
     import torch.nn as nn
 
@@ -58,19 +68,27 @@ def max_pool_with_argmax_v3_golden(x, *, ksize, strides, pads, dtype=3, dilation
     attr_op_ceil_mode = ceil_mode
     attr_op_format = data_format
 
-    if input_x_format != attr_op_format or out_y_format != attr_op_format or out_argmax_format != attr_op_format:
+    if (
+        input_x_format != attr_op_format
+        or out_y_format != attr_op_format
+        or out_argmax_format != attr_op_format
+    ):
         pass
 
-    #NHWC -> NCHW
-    if input_x_format == 'NHWC':
+    # NHWC -> NCHW
+    if input_x_format == "NHWC":
         input_x = input_x.transpose(0, 3, 1, 2)
-    #numpy -> torch
+    # numpy -> torch
     if "float16" == str(inpu_x_dtype) or "bfloat16" == str(inpu_x_dtype):
         input_x = input_x.astype(np.float32)
     input_x = torch.from_numpy(input_x)
 
-    #cpu pooling with default value
-    attr = {"kernel_size": attr_re_ksize, "stride": attr_re_strides, "padding": attr_re_pads}
+    # cpu pooling with default value
+    attr = {
+        "kernel_size": attr_re_ksize,
+        "stride": attr_re_strides,
+        "padding": attr_re_pads,
+    }
     attr["dilation"] = attr_op_dilations
     attr["ceil_mode"] = attr_op_ceil_mode
     attr["return_indices"] = True
@@ -81,8 +99,8 @@ def max_pool_with_argmax_v3_golden(x, *, ksize, strides, pads, dtype=3, dilation
         out_y = max_out.numpy().astype(inpu_x_dtype, copy=False)
     else:
         out_y = max_out.numpy().astype(inpu_x_dtype)
-    #NCHW -> NHWC
-    if out_y_format == 'NHWC':
+    # NCHW -> NHWC
+    if out_y_format == "NHWC":
         out_y = out_y.transpose(0, 2, 3, 1)
 
     if attr_op_dtype == 3 or attr_op_dtype is None:
@@ -92,8 +110,8 @@ def max_pool_with_argmax_v3_golden(x, *, ksize, strides, pads, dtype=3, dilation
     else:
         out_argmax = max_indices.numpy()
 
-    #NCHW -> NHWC
-    if out_argmax_format == 'NHWC':
+    # NCHW -> NHWC
+    if out_argmax_format == "NHWC":
         out_argmax = out_argmax.transpose(0, 2, 3, 1)
 
     return out_y, out_argmax

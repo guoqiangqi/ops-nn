@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"sparse_segment_mean": "sparse_segment_mean_golden"}}
 
 
 def sparse_segment_mean_golden(x, indices, segment_ids, **kwargs):
-    '''
+    """
     Golden function for sparse_segment_mean.
     All the parameters (names and order) follow @sparse_segment_mean_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def sparse_segment_mean_golden(x, indices, segment_ids, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import tensorflow as tf
 
     input_x = x

@@ -39,6 +39,7 @@ COEFFICIENT_13 = 0.26267224157e5
 
 def erf_compute_with_simplified_formula(input_x):
     import torch
+
     torch_input_x = torch.from_numpy(input_x)
     torch_erf = torch.erf(torch_input_x)
     res = torch_erf.numpy()
@@ -120,8 +121,10 @@ def ge_glu_grad_v2_golden_v2(dy, x, gelu, dim, approximate, activate_left):
     return x_grad
 
 
-def ge_glu_grad_v2_golden(dy, x, gelu, *, dim=-1, approximate=1, activate_left=False, **kwargs):
-    '''
+def ge_glu_grad_v2_golden(
+    dy, x, gelu, *, dim=-1, approximate=1, activate_left=False, **kwargs
+):
+    """
     Golden function for ge_glu_grad_v2.
     All the parameters (names and order) follow @ge_glu_grad_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -132,6 +135,6 @@ def ge_glu_grad_v2_golden(dy, x, gelu, *, dim=-1, approximate=1, activate_left=F
 
     Returns:
         Output tensor
-    '''
+    """
     x_grad = ge_glu_grad_v2_golden_v2(dy, x, gelu, dim, approximate, activate_left)
     return [x_grad]

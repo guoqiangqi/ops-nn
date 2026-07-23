@@ -16,11 +16,12 @@ __golden__ = {"kernel": {"gelu_grad_v2": "gelu_grad_v2_golden"}}
 
 
 def _cdf(input_x):
-    '''
+    """
     alpha = 1 / sqrt(2)
     return erf(alpha * x) *0.5 + 0.5
-    '''
+    """
     from scipy import special
+
     bbb = 1 / np.sqrt(2)
     erf_input = np.multiply(input_x, bbb)
     erf_res = special.erf(erf_input)
@@ -30,10 +31,10 @@ def _cdf(input_x):
 
 
 def _pdf(input_x):
-    '''
+    """
     beta = 1 / sqrt(2 * pi)
     return beta * exp(-0.5*t*t)
-    '''
+    """
     aaa = 1 / np.sqrt(2 * np.pi)
     mul_res = np.multiply(input_x, input_x)
     mul_res_1 = np.multiply(mul_res, -0.5)
@@ -43,7 +44,7 @@ def _pdf(input_x):
 
 
 def gelu_grad_v2_golden(dy, x, *, approximate="none", **kwargs):
-    '''
+    """
     Golden function for gelu_grad_v2.
     All the parameters (names and order) follow @gelu_grad_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -54,7 +55,7 @@ def gelu_grad_v2_golden(dy, x, *, approximate="none", **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     input_dtype = dy.dtype
 
     has_improve_precision = False

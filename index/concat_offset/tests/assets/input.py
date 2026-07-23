@@ -16,7 +16,7 @@ __input__ = {"kernel": {"concat_offset": "concat_offset_input"}}
 
 
 def concat_offset_input(concat_dim, x, *, N, **kwargs):
-    '''
+    """
     Input function for concat_offset.
     All the parameters (names and order) follow @concat_offset_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -28,7 +28,7 @@ def concat_offset_input(concat_dim, x, *, N, **kwargs):
 
     Returns:
         List of input tensors
-    '''
+    """
     dyn_input = []
 
     # dynamic input first is concat_dim
@@ -40,8 +40,9 @@ def concat_offset_input(concat_dim, x, *, N, **kwargs):
     first_tensor = x[0]
     shape_dtype = first_tensor.dtype
     sz = first_tensor.size
-    context_input_array0 = np.random.randint(low=1, high=np.iinfo(shape_dtype).max,
-                                             size=(sz,), dtype=shape_dtype)
+    context_input_array0 = np.random.randint(
+        low=1, high=np.iinfo(shape_dtype).max, size=(sz,), dtype=shape_dtype
+    )
     dyn_input.append(context_input_array0)
 
     # remaining N-1 shape tensors only change concat_dim position value
