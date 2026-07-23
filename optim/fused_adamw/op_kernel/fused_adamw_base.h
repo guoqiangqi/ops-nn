@@ -29,8 +29,11 @@ constexpr int32_t INDEX_EXP_AVG = 2;
 constexpr int32_t INDEX_EXP_AVG_SQ = 3;
 constexpr int32_t INDEX_MAX_EXP_AVG_SQ = 4;
 constexpr int32_t INDEX_STEP = 5;
-constexpr int32_t TENSOR_COUNT_NO_AMSGRAD = 6;
-constexpr int32_t TENSOR_COUNT_AMSGRAD = 7;
+constexpr int32_t TENSOR_COUNT_NO_AMSGRAD = 4;
+constexpr int32_t TENSOR_COUNT_AMSGRAD = 5;
+constexpr int32_t TENSOR_COUNT_OUT_NO_AMSGRAD = 3;
+constexpr int32_t TENSOR_COUNT_OUT_AMSGRAD = 4;
+constexpr int32_t BLOCK_SIZE_FOR_FLOAT32 = 8;
 
 template <typename T>
 class FusedAdamWBase {
@@ -52,9 +55,9 @@ protected:
     uint64_t tensorsPerCore;
     uint64_t usedCoreNum;
     uint64_t coreCalcMax;
+    uint64_t usedRealCoreNum;
+    uint64_t lastCoreTensor;
     float stepCount;
-    float logBeta1;
-    float logBeta2;
 };
 
 template <typename T>

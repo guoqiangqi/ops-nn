@@ -17,6 +17,7 @@
 #include "util/math_util.h"
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "op_common/op_host/util/platform_util.h"
 #include "platform/platform_infos_def.h"
 #include <cmath>
 
@@ -41,11 +42,12 @@ constexpr uint32_t ONE_BLK_NUM = 16;
 constexpr uint32_t ONE_BLK_NUM_FP32 = 8;
 constexpr uint32_t BYTE_ONE_BLK = 32;
 constexpr uint32_t BUFFER_NUM = 2;
+constexpr uint32_t BUFFER_NUM_4 = 4;
 constexpr uint32_t FP16_BF16_DTYPE_SIZE = 2;
 constexpr uint32_t FP32_DTYPE_SIZE = 4;
 constexpr uint32_t NUM_TWO = 2;
-constexpr uint32_t TENSOR_COUNT_BASE = 5;       // params, grads, exp_avg, exp_avg_sq, state_steps
-constexpr uint32_t TENSOR_COUNT_AMSGRAD = 6;    // + max_exp_avg_sq
+constexpr uint32_t TENSOR_COUNT_BASE = 4;       // params, grads, exp_avg, exp_avg_sq, state_steps
+constexpr uint32_t TENSOR_COUNT_AMSGRAD = 5;    // + max_exp_avg_sq
 constexpr uint32_t TENSOR_COUNT_BASE_OUT = 3;   // params, exp_avg, exp_avg_sq
 constexpr uint32_t TENSOR_COUNT_AMSGRAD_OUT = 4; // + max_exp_avg_sq
 
@@ -260,11 +262,13 @@ ge::graphStatus FusedAdamWTiling::CalculateOutputInfo()
 {
     usedCoreNum_ = tensorNum_ < static_cast<uint64_t>(coreNum_) ? tensorNum_ : static_cast<uint64_t>(coreNum_);
     tensorsPerCore_ = static_cast<uint32_t>((tensorNum_ + usedCoreNum_ - 1) / usedCoreNum_);
+    usedRealCoreNum_ = static_cast<uint32_t>((tensorNum_ + tensorsPerCore_ - 1) / tensorsPerCore_);
+    lastCoreTensor_ = tensorNum_ - (usedRealCoreNum_ - 1) * tensorsPerCore_;
 
     dtypeSize_ = context_->GetDynamicInputDesc(INPUT_PARAMS_IDX, 0)->GetDataType() == ge::DT_FLOAT ?
                      FP32_DTYPE_SIZE :
                      FP16_BF16_DTYPE_SIZE;
-    uint64_t tBuffersize = BUFFER_NUM * BYTE_ONE_BLK;
+    uint64_t tBuffersize = BUFFER_NUM_4 * BYTE_ONE_BLK;
     uint64_t bufferSize = ubSize_ - tBuffersize;
 
     uint32_t tensorCount = amsgrad_ ? TENSOR_COUNT_AMSGRAD : TENSOR_COUNT_BASE;
@@ -301,15 +305,15 @@ void FusedAdamWTiling::SetTilingData(FusedAdamWTilingData* tilingData)
     tilingData->tensorNum = tensorNum_;
     tilingData->tensorsPerCore = tensorsPerCore_;
     tilingData->usedCoreNum = usedCoreNum_;
+    tilingData->tensorsPerCore = usedRealCoreNum_;
+    tilingData->usedCoreNum = lastCoreTensor_;
     tilingData->coreCalcMax = coreCalcMax_;
     tilingData->stepCount = 0;
-    tilingData->logBeta1 = std::log(beta1_);
-    tilingData->logBeta2 = std::log(beta2_);
 
     size_t* workspaceSize = context_->GetWorkspaceSizes(1);
     *workspaceSize = sysWorkspaceSize_;
     context_->SetTilingKey(0);
-    context_->SetBlockDim(usedCoreNum_);
+    context_->SetBlockDim(usedRealCoreNum_);
 }
 
 ge::graphStatus Tiling4FusedAdamW(gert::TilingContext* context)

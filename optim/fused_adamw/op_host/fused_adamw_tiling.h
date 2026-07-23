@@ -40,6 +40,8 @@ private:
     uint64_t ubSize_{0};
     uint64_t sysWorkspaceSize_{0};
     uint32_t usedCoreNum_{0};
+    uint32_t usedRealCoreNum_{0};
+    uint32_t lastCoreTensor_{0};
     float lr_{0.001f};
     float beta1_{0.9f};
     float beta2_{0.999f};

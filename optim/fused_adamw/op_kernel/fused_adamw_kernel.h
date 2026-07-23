@@ -30,8 +30,8 @@ public:
     __aicore__ inline FusedAdamWKernel(TPipe* pipe) : pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs,
                                 GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale, GM_ADDR found_inf,
-                                GM_ADDR params_out, GM_ADDR grads_out, GM_ADDR exp_avgs_out,
-                                GM_ADDR exp_avg_sqs_out,
+                                GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
+                                GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref,
                                 const FusedAdamWTilingData& tiling, uint64_t tensorStart, uint64_t tensorEnd);
     __aicore__ inline void Process();
 
@@ -44,12 +44,14 @@ protected:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQue;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQue;
     TBuf<QuePosition::VECCALC> tempBuf_;
+    TBuf<QuePosition::VECCALC> tempBuf2_;
 
     GlobalTensor<T> gmParams;
     GlobalTensor<T> gmGrads;
     GlobalTensor<T> gmExpAvg;
     GlobalTensor<T> gmExpAvgSq;
     GlobalTensor<T> gmMaxExpAvgSq;
+    GlobalTensor<T> gmMaxExpAvgSqOut;
     GlobalTensor<float> gmStateSteps;
     GlobalTensor<float> gmGradScale;
     GlobalTensor<float> gmFoundInf;
@@ -68,6 +70,7 @@ protected:
     ListTensorDesc gradsOutList_;
     ListTensorDesc expAvgsOutList_;
     ListTensorDesc expAvgSqsOutList_;
+    ListTensorDesc maxExpAvgSqsOutList_;
     TensorDesc<uint64_t> desc_;
 
     float gradScaleValue;
@@ -86,6 +89,7 @@ protected:
     TPipe* pipe_;
     const FusedAdamWTilingData* tiling_;
     int32_t tensorCount_;
+    int32_t tensorCountOut_;
 };
 
 // ==================== Init ====================
@@ -94,8 +98,8 @@ template <typename T>
 __aicore__ inline void FusedAdamWKernel<T>::Init(
     GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs, GM_ADDR max_exp_avg_sqs,
     GM_ADDR state_steps, GM_ADDR grad_scale, GM_ADDR found_inf,
-    GM_ADDR params_out, GM_ADDR grads_out, GM_ADDR exp_avgs_out,
-    GM_ADDR exp_avg_sqs_out, const FusedAdamWTilingData& tiling, uint64_t tensorStart,
+    GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
+    GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref, const FusedAdamWTilingData& tiling, uint64_t tensorStart,
     uint64_t tensorEnd)
 {
     this->InitData(tiling);
@@ -108,21 +112,24 @@ __aicore__ inline void FusedAdamWKernel<T>::Init(
     expAvgsList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(exp_avgs));
     expAvgSqsList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(exp_avg_sqs));
     stateStepsList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(state_steps));
-    paramsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(params_out));
-    gradsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(grads_out));
-    expAvgsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(exp_avgs_out));
-    expAvgSqsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(exp_avg_sqs_out));
+    paramsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(params_ref));
+    gradsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(grads_ref));
+    expAvgsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(exp_avgs_ref));
+    expAvgSqsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(exp_avg_sqs_ref));
     if (this->amsgrad) {
         maxExpAvgSqsList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(max_exp_avg_sqs));
+        maxExpAvgSqsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(max_exp_avg_sqs_ref));
     }
 
     tensorCount_ = this->amsgrad ? TENSOR_COUNT_AMSGRAD : TENSOR_COUNT_NO_AMSGRAD;
+    tensorCount_ = this->amsgrad ? TENSOR_COUNT_OUT_AMSGRAD : TENSOR_COUNT_OUT_NO_AMSGRAD;
 
     if constexpr (isFloat) {
         // FP32: 直接使用float类型，无需额外的cast区域
         pipe_->InitBuffer(inQue, BUFFER_NUM, this->coreCalcMax * sizeof(float) * tensorCount_);
         pipe_->InitBuffer(outQue, BUFFER_NUM, this->coreCalcMax * sizeof(float) * (tensorCount_ - 1));
         pipe_->InitBuffer(tempBuf_, 32);
+        pipe_->InitBuffer(tempBuf2_, 32);
     } else {
         // FP16/BF16: 原始类型 + FP32 cast区域
         int32_t tensorCountC = tensorCount_ - 1; // 不含step
@@ -130,6 +137,7 @@ __aicore__ inline void FusedAdamWKernel<T>::Init(
                           this->coreCalcMax * (sizeof(T) * tensorCount_ + sizeof(float) * tensorCountC));
         pipe_->InitBuffer(outQue, BUFFER_NUM, this->coreCalcMax * sizeof(float) * tensorCountC);
         pipe_->InitBuffer(tempBuf_, 32);
+        pipe_->InitBuffer(tempBuf2_, 32);
     }
 
     paramsOffset = this->coreCalcMax * INDEX_PARAMS;
@@ -178,7 +186,7 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP32(const uint64_t index, co
         }
     }
 
-    uint64_t offset = index * this->coreCalcMax;
+    uint64_t offset = index * dataCount;
     DataCopyParams copyParams = {1, static_cast<uint16_t>(dataCount * sizeof(float)), 0, 0};
     DataCopyPadParams padParams = {false, 0, 0, 0};
 
@@ -204,9 +212,6 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP32(const uint64_t index, co
         float invGradScale = 1.0f / gradScaleValue;
         Muls(inLocal[gradsOffset], inLocal[gradsOffset], invGradScale, dataCount);
         PipeBarrier<PIPE_V>();
-        PipeSync<AscendC::HardEvent::V_MTE3>();
-        DataCopyPad(gmGradsOut[offset], inLocal[gradsOffset], copyParams);
-        PipeSync<AscendC::HardEvent::MTE3_V>();
     }
 
     // Step 2: 最大化处理
@@ -255,9 +260,6 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP32(const uint64_t index, co
         PipeBarrier<PIPE_V>();
         Adds(outLocal[expAvgSqOutOffset], outLocal[expAvgSqOutOffset], this->eps, dataCount);
         PipeBarrier<PIPE_V>();
-        PipeSync<AscendC::HardEvent::V_MTE3>();
-        DataCopyPad(gmMaxExpAvgSq[offset], inLocal[maxExpAvgSqOffset], copyParams);
-        PipeSync<AscendC::HardEvent::MTE3_V>();
     } else {
         Sqrt(outLocal[expAvgSqOutOffset], inLocal[expAvgSqOffset], dataCount);
         PipeBarrier<PIPE_V>();
@@ -280,6 +282,9 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP32(const uint64_t index, co
     DataCopyPad(gmParamsOut[offset], inLocal[paramsOffset], copyParams);
     DataCopyPad(gmExpAvgOut[offset], inLocal[expAvgOffset], copyParams);
     DataCopyPad(gmExpAvgSqOut[offset], inLocal[expAvgSqOffset], copyParams);
+    if (this->amsgrad) {
+        DataCopyPad(gmMaxExpAvgSq[offset], inLocal[maxExpAvgSqOffset], copyParams);
+    }
 
     inQue.FreeTensor(inLocal);
     outQue.FreeTensor(outLocal);
@@ -339,9 +344,6 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP16Bf16(const uint64_t index
         Muls(inLocalC[gradsOffset], inLocalC[gradsOffset], invGradScale, dataCount);
         PipeBarrier<PIPE_V>();
         Cast(inLocal[gradsOffset], inLocalC[gradsOffset], RoundMode::CAST_RINT, dataCount);
-        PipeSync<AscendC::HardEvent::V_MTE3>();
-        DataCopyPad(gmGradsOut[offset], inLocal[gradsOffset], copyParams);
-        PipeSync<AscendC::HardEvent::MTE3_V>();
     }
 
     // Step 2: 最大化处理
@@ -392,9 +394,6 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP16Bf16(const uint64_t index
         PipeBarrier<PIPE_V>();
         Cast(inLocal[maxExpAvgSqOffset], inLocalC[maxExpAvgSqOffset], RoundMode::CAST_RINT, dataCount);
         PipeBarrier<PIPE_V>();
-        PipeSync<AscendC::HardEvent::V_MTE3>();
-        DataCopyPad(gmMaxExpAvgSq[offset], inLocal[maxExpAvgSqOffset], copyParams);
-        PipeSync<AscendC::HardEvent::MTE3_V>();
     } else {
         Sqrt(outLocal[expAvgSqOutOffset], inLocalC[expAvgSqOffset], dataCount);
         PipeBarrier<PIPE_V>();
@@ -424,6 +423,9 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP16Bf16(const uint64_t index
     DataCopyPad(gmParamsOut[offset], inLocal[paramsOffset], copyParams);
     DataCopyPad(gmExpAvgOut[offset], inLocal[expAvgOffset], copyParams);
     DataCopyPad(gmExpAvgSqOut[offset], inLocal[expAvgSqOffset], copyParams);
+    if (this->amsgrad) {
+        DataCopyPad(gmMaxExpAvgSq[offset], inLocal[maxExpAvgSqOffset], copyParams);
+    }
 
     inQue.FreeTensor(inLocal);
     outQue.FreeTensor(outLocal);
@@ -435,23 +437,21 @@ template <typename T>
 __aicore__ inline void FusedAdamWKernel<T>::ComputeBiasCorrectionUC(float& biasCorrection1, float& biasCorrection2Sqrt)
 {
     LocalTensor<float> temp = tempBuf_.Get<float>();
-
-    // beta1^step = exp(step * ln(beta1))
-    temp.SetValue(0, this->stepCount * this->logBeta1);
-    Exp(temp, temp, 1);
-    float beta1Pow = temp.GetValue(0);
-
-    // beta2^step = exp(step * ln(beta2))
-    temp.SetValue(0, this->stepCount * this->logBeta2);
-    Exp(temp, temp, 1);
-    float beta2Pow = temp.GetValue(0);
-
-    biasCorrection1 = 1.0f - beta1Pow;
-
-    // sqrt(1 - beta2^step)
-    temp.SetValue(0, 1.0f - beta2Pow);
-    Sqrt(temp, temp, 1);
-    biasCorrection2Sqrt = temp.GetValue(0);
+    LocalTensor<float> temp2 = tempBuf2_.Get<float>();
+    PipeBarrier<PIPE_V>();
+    Duplicate(temp, this->beta1, BLOCK_SIZE_FOR_FLOAT32);
+    PipeBarrier<PIPE_V>();
+    Power<float, false>(temp2, temp, this->stepCount, BLOCK_SIZE_FOR_FLOAT32);
+    PipeSync<AscendC::HardEvent::V_S>();
+    float beta1Pow = temp2.GetValue(0);
+    biasCorrection1 = 1.0F - beta1Pow;
+    Duplicate(temp, this->beta2, BLOCK_SIZE_FOR_FLOAT32);
+    PipeBarrier<PIPE_V>();
+    Power<float, false>(temp2, temp, this->stepCount, BLOCK_SIZE_FOR_FLOAT32);
+    PipeSync<AscendC::HardEvent::V_S>();
+    float beta2Pow = temp2.GetValue(0);
+    float oneSubBeta2Pow = 1.0f - beta2Pow;
+    biasCorrection2Sqrt = sqrt(oneSubBeta2Pow)
 }
 
 // ==================== Process (shared) ====================
@@ -482,6 +482,7 @@ __aicore__ inline void FusedAdamWKernel<T>::Process()
         gmExpAvgSqOut.SetGlobalBuffer(expAvgSqsOutList_.GetDataPtr<T>(idx), tensorDataNum);
         if (this->amsgrad) {
             gmMaxExpAvgSq.SetGlobalBuffer(maxExpAvgSqsList_.GetDataPtr<T>(idx), tensorDataNum);
+            gmMaxExpAvgSqOut.SetGlobalBuffer(maxExpAvgSqsOutList_.GetDataPtr<T>(idx), tensorDataNum);
         }
 
         gmStateSteps.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(stateStepsList_.GetDataPtr<float>(idx)), 1);

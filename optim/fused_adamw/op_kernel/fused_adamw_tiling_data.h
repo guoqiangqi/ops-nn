@@ -31,9 +31,9 @@ struct FusedAdamWTilingData {
     uint64_t tensorNum;
     uint64_t tensorsPerCore;
     uint64_t usedCoreNum;
+    uint64_t usedRealCoreNum;
+    uint64_t lastCoreTensor;
     uint64_t coreCalcMax;
     float stepCount;
-    float logBeta1;
-    float logBeta2;
 };
 #endif

@@ -44,14 +44,16 @@
             "shape": [-2]
           }
         ],
-        {
-          "name": "max_exp_avg_sqs",
-          "index": 4,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [-2]
-        },
+        [
+          {
+            "name": "max_exp_avg_sqs",
+            "index": 4,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [-2]
+          }
+        ],
         [
           {
             "name": "state_steps",
@@ -92,7 +94,7 @@
         ],
         [
           {
-            "name": "grads_ref",
+            "name": "exp_avgs_ref",
             "index": 1,
             "dtype": "bfloat16",
             "format": "ND",
@@ -102,7 +104,7 @@
         ],
         [
           {
-            "name": "exp_avgs_ref",
+            "name": "exp_avg_sqs_ref",
             "index": 2,
             "dtype": "bfloat16",
             "format": "ND",
@@ -112,7 +114,7 @@
         ],
         [
           {
-            "name": "exp_avg_sqs_ref",
+            "name": "max_exp_avg_sqs_ref",
             "index": 3,
             "dtype": "bfloat16",
             "format": "ND",
@@ -202,14 +204,16 @@
             "shape": [-2]
           }
         ],
-        {
-          "name": "max_exp_avg_sqs",
-          "index": 4,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [-2]
-        },
+        [
+          {
+            "name": "max_exp_avg_sqs",
+            "index": 4,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [-2]
+          }
+        ],
         [
           {
             "name": "state_steps",
@@ -250,7 +254,7 @@
         ],
         [
           {
-            "name": "grads_ref",
+            "name": "exp_avgs_ref",
             "index": 1,
             "dtype": "float16",
             "format": "ND",
@@ -260,7 +264,7 @@
         ],
         [
           {
-            "name": "exp_avgs_ref",
+            "name": "exp_avg_sqs_ref",
             "index": 2,
             "dtype": "float16",
             "format": "ND",
@@ -270,7 +274,7 @@
         ],
         [
           {
-            "name": "exp_avg_sqs_ref",
+            "name": "max_exp_avg_sqs_ref",
             "index": 3,
             "dtype": "float16",
             "format": "ND",
@@ -360,14 +364,16 @@
             "shape": [-2]
           }
         ],
-        {
-          "name": "max_exp_avg_sqs",
-          "index": 4,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [-2]
-        },
+        [
+          {
+            "name": "max_exp_avg_sqs",
+            "index": 4,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [-2]
+          }
+        ],
         [
           {
             "name": "state_steps",
@@ -408,7 +414,7 @@
         ],
         [
           {
-            "name": "grads_ref",
+            "name": "exp_avgs_ref",
             "index": 1,
             "dtype": "float32",
             "format": "ND",
@@ -418,7 +424,7 @@
         ],
         [
           {
-            "name": "exp_avgs_ref",
+            "name": "exp_avg_sqs_ref",
             "index": 2,
             "dtype": "float32",
             "format": "ND",
@@ -428,7 +434,7 @@
         ],
         [
           {
-            "name": "exp_avg_sqs_ref",
+            "name": "max_exp_avg_sqs_ref",
             "index": 3,
             "dtype": "float32",
             "format": "ND",
