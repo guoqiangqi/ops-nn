@@ -171,8 +171,6 @@ aclnnStatus aclnnTransSparse4to2Para(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-
   ```Cpp
   #include <iostream>
   #include <memory>
@@ -449,4 +447,4 @@ aclnnStatus aclnnTransSparse4to2Para(
       Finalize(deviceId, stream);
       return 0;
   }
-
+  ```

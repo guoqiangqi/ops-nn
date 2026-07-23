@@ -237,12 +237,12 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
 - 确定性说明：
   - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnSparse4to2QuantMatmulWeightNz默认确定性实现。
 - 其他约束：
   - x的最后一维即shape的描述中k的值不能超过65535。
   - 当前只支持sparseWeightScale，xScale均不是nullptr的场景。
-
 
 ## 调用示例
 
