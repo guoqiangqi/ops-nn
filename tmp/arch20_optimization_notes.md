@@ -40,3 +40,20 @@ cumsum(exp(v-max) / sum) ≤ pValue
 **算法差异：** softmax 时机不同（原实现先 top-k 过滤再 softmax，新方案先 softmax 再找 cutoff），被 top-k 过滤的小值参与 cumsum 但贡献极小，结果几乎一致。
 
 **参考实现：** vLLM 的 `apply_top_k_top_p_pytorch` 函数。
+
+## 优化点 4：非对齐尾部用 overlap 技巧替代逐个 SetValue 写 GM
+
+**现状：** 路径 1/2 remainder 和路径 2 ProcessRemainderPass 中，非对齐尾部逐个 `mGmOut_.SetValue()` 写 GM（S 管线，慢）。
+
+**优化方向：** 借鉴 layer_norm_v4_transpose_310p.h 的 overlap 技巧：
+1. 在 UB 里用 SetValue 组装一个完整 32B 块（从 outTensor 读最后 X_NUM_PER_BLOCK 个元素）
+2. 用一次 DataCopy 写到 GM 的最后一个对齐位置（和前面 DataCopy 有 overlap，覆盖无害）
+3. 把 N 次 S→GM 写替换为 N 次 UB 读写 + 1 次 MTE3→GM 写
+
+**前提条件：** `remTotal >= X_NUM_PER_BLOCK`（即 `remBatches_ * dataNumInit_ >= BLOCK_BYTES / sizeof(outputT)`）。路径 1 里 `dataNumInit_ = min(vocab, 1024)`，只要 `vocab >= X_NUM_PER_BLOCK`（fp16=16, fp32=8）即可。极端小 vocab 回退 SetValue。
+
+**收益：** 尾部 GM 写从 N 次 S 管线（cache 操作）变为 1 次 MTE3（DMA），数量少时差异不大，batch 多时累积明显。
+
+**适用范围：** 路径 1/2 的连续输出尾部。路径 3 的随机 scatter 不适用（位置不连续）。
+
+**参考实现：** ops-nn `norm/layer_norm_v4/op_kernel/layer_norm_v4_transpose_310p.h` 的 `CopyOutY` + `GetLastBlockTensor`。
