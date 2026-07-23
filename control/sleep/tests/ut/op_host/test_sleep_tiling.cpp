@@ -4,18 +4,22 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <gtest/gtest.h>
 #include <vector>
+#include <memory>
+#include <cstring>
 #include "log/log.h"
 #include "ut_op_util.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/tensor.h"
 #include "register/op_impl_registry.h"
 #include "control/sleep/op_kernel/sleep_tiling_data.h"
 
@@ -29,9 +33,27 @@ protected:
     static void TearDownTestCase() { std::cout << "SleepTilingTest TearDown" << std::endl; }
 };
 
-static void InitPlatformInfo(gert::TilingContext* tilingContext, const std::string& socVersion)
+template <typename T>
+void SetConstInput(size_t constIndex, ge::DataType dtype, T* constData, int64_t dataSize,
+                   std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>>& constTensors)
 {
-    map<string, string> soc_version_infos = {{"Short_SoC_version", socVersion}, {"NpuArch", "3510"}};
+    std::unique_ptr<uint8_t[]> inputTensorHolder =
+        std::unique_ptr<uint8_t[]>(new uint8_t[sizeof(gert::Tensor) + sizeof(T) * dataSize]);
+    auto inputTensor = reinterpret_cast<gert::Tensor*>(inputTensorHolder.get());
+    gert::Tensor tensor({{dataSize}, {dataSize}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kFollowing, dtype, nullptr);
+    std::memcpy(inputTensor, &tensor, sizeof(gert::Tensor));
+    auto tensorData = reinterpret_cast<T*>(inputTensor + 1);
+    for (int64_t i = 0; i < dataSize; i++) {
+        tensorData[i] = constData[i];
+    }
+    inputTensor->SetData(gert::TensorData{tensorData});
+    constTensors.push_back(std::make_pair(constIndex, std::move(inputTensorHolder)));
+}
+
+static void RunSleepTiling(int64_t cycles, const std::string& socVersion, ge::graphStatus expectRet,
+                           int64_t expectCycles = 0, uint32_t expectBlockDim = 0)
+{
+    map<string, string> socVersionInfos = {{"Short_SoC_version", socVersion}, {"NpuArch", "3510"}};
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
@@ -46,16 +68,6 @@ static void InitPlatformInfo(gert::TilingContext* tilingContext, const std::stri
     GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics);
     aicoreSpec["cube_freq"] = "1650";
 
-    ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
-    tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
-}
-
-static gert::KernelRunContextHolder RunTiling(int64_t cycles, const std::string& socVersion)
-{
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
 
@@ -63,91 +75,72 @@ static gert::KernelRunContextHolder RunTiling(int64_t cycles, const std::string&
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
 
-    gert::StorageShape cyclesShape({1});
+    gert::StorageShape cyclesShape = {{1}, {1}};
+    gert::StorageShape dummyOutShape = {{1}, {1}};
     int64_t cyclesValue = cycles;
+    int64_t dummyCompileInfo = 0;
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> constTensors;
+    SetConstInput(0, ge::DT_INT64, &cyclesValue, 1, constTensors);
 
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(1, 0)
-                      .InputShape({&cyclesShape})
-                      .InputDataType({ge::DT_INT64})
-                      .ConstInputData({reinterpret_cast<uint8_t*>(&cyclesValue), sizeof(int64_t)})
+                      .SetOpType("Sleep")
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1}, {1})
+                      .InputShapes({&cyclesShape})
+                      .OutputShapes({&dummyOutShape})
+                      .CompileInfo(&dummyCompileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .ConstInput(constTensors)
                       .TilingData(tilingData.get())
                       .Workspace(workspace)
                       .Build();
 
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
-    InitPlatformInfo(tilingContext, socVersion);
-    return holder;
-}
-
-TEST_F(SleepTilingTest, Ascend950_cycles_pass_through)
-{
-    int64_t cycles = 1650000;
-    auto holder = RunTiling(cycles, "Ascend950");
+    ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
 
     std::string opType("Sleep");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
 
-    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
-    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingFunc(tilingContext), expectRet);
+    if (expectRet == ge::GRAPH_SUCCESS) {
+        auto* td = tilingContext->GetTilingData<SleepTilingData>();
+        ASSERT_NE(td, nullptr);
+        EXPECT_EQ(td->cycles, expectCycles);
+        EXPECT_EQ(tilingContext->GetBlockDim(), expectBlockDim);
+    }
+}
 
-    auto* tilingData = tilingContext->GetTilingData<SleepTilingData>();
-    ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(tilingData->cycles, cycles);
-
-    EXPECT_EQ(tilingContext->GetBlockDim(), 1U);
+TEST_F(SleepTilingTest, Ascend950_cycles_pass_through)
+{
+    RunSleepTiling(1650000, "Ascend950", ge::GRAPH_SUCCESS, 1650000, 1U);
 }
 
 TEST_F(SleepTilingTest, Ascend950_cycles_minimum)
 {
-    int64_t cycles = 1;
-    auto holder = RunTiling(cycles, "Ascend950");
-
-    std::string opType("Sleep");
-    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
-
-    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
-    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
-
-    auto* tilingData = tilingContext->GetTilingData<SleepTilingData>();
-    ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(tilingData->cycles, 1);
+    RunSleepTiling(1, "Ascend950", ge::GRAPH_SUCCESS, 1, 1U);
 }
 
 TEST_F(SleepTilingTest, cycles_zero_failed)
 {
-    int64_t cycles = 0;
-    auto holder = RunTiling(cycles, "Ascend950");
-
-    std::string opType("Sleep");
-    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
-
-    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
-    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
+    RunSleepTiling(0, "Ascend950", ge::GRAPH_FAILED);
 }
 
 TEST_F(SleepTilingTest, cycles_negative_failed)
 {
-    int64_t cycles = -100;
-    auto holder = RunTiling(cycles, "Ascend950");
-
-    std::string opType("Sleep");
-    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
-
-    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
-    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
+    RunSleepTiling(-100, "Ascend950", ge::GRAPH_FAILED);
 }
 
 TEST_F(SleepTilingTest, unsupported_soc_failed)
 {
-    int64_t cycles = 1000000;
-    auto holder = RunTiling(cycles, "Ascend910B");
-
-    std::string opType("Sleep");
-    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
-
-    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
-    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
+    RunSleepTiling(1000000, "Ascend910B", ge::GRAPH_FAILED);
 }
