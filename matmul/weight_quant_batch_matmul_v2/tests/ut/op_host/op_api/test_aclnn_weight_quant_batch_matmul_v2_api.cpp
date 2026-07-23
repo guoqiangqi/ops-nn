@@ -2765,7 +2765,7 @@ static void ThreadFunc(const WeightQuantBatchMatmulV2TestParam* params, size_t t
 }
 
 static void TestMultiThread(const WeightQuantBatchMatmulV2TestParam* params, size_t testcase_num, size_t thread_num,
-                            NpuArch arch = NpuArch::DAV_2201, op::SocVersion soc = op::SocVersion::ASCEND910B)
+                            NpuArch arch, op::SocVersion soc)
 {
     std::vector<std::thread> threads(thread_num);
     for (size_t idx = 0; idx < thread_num; ++idx) {
@@ -2779,9 +2779,8 @@ static void TestMultiThread(const WeightQuantBatchMatmulV2TestParam* params, siz
 
 TEST_F(l2_weight_quant_batch_matmul_v2_test_910B2, ascend910B2_multi_thread)
 {
-    // 用3个线程测试
     TestMultiThread(casesParamsAscend910B2, sizeof(casesParamsAscend910B2) / sizeof(WeightQuantBatchMatmulV2TestParam),
-                    3);
+                    3, NpuArch::DAV_2201, op::SocVersion::ASCEND910B);
 }
 
 TEST_F(l2_weight_quant_batch_matmul_v2_test_310P, ascend310P_multi_thread)
