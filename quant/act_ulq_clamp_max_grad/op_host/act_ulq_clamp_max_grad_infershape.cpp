@@ -89,16 +89,7 @@ static ge::graphStatus InferShape4ActULQClampMaxGrad(gert::InferShapeContext* co
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4ActULQClampMaxGrad(gert::InferDataTypeContext* context)
-{
-    // 输出 dtype 跟随 y_grad（input0）
-    const ge::DataType yGradDt = context->GetInputDataType(kInputYGradIdx);
-    context->SetOutputDataType(kOutputIdx, yGradDt);
-    return ge::GRAPH_SUCCESS;
-}
-
 IMPL_OP_INFERSHAPE(ActULQClampMaxGrad)
-    .InferShape(InferShape4ActULQClampMaxGrad)
-    .InferDataType(InferDataType4ActULQClampMaxGrad);
+    .InferShape(InferShape4ActULQClampMaxGrad);
 
 } // namespace ops
