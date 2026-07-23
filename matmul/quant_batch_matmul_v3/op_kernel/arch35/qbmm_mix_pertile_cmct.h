@@ -64,7 +64,7 @@ __aicore__ inline void QbmmCmctPertileKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR 
                           dataParams.batchC1, dataParams.batchC2, dataParams.batchC3,      dataParams.batchC4,
 
                           matmulTiling.kAL1, matmulTiling.kBL1, matmulTiling.nBufferNum, dataParams.biasThreeDim,
-                          matmulTiling.isBias, matmulTiling.weightMustHitL2TilingFlag};
+                          matmulTiling.isBias};
 
     Params params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, dataParams.batchC},
@@ -73,7 +73,8 @@ __aicore__ inline void QbmmCmctPertileKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR 
          dataParams.groupSizeM, dataParams.groupSizeN, dataParams.groupSizeK, matmulTiling.isBias},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, 1, slidingWindowParams.mTailMain, matmulTiling.isBias},
-        qbmmParams};
+        qbmmParams,
+        matmulTiling.weightMustHitL2TilingFlag};
     QbmmKernel qbmm;
     qbmm(params);
 }
