@@ -172,53 +172,12 @@ ge::graphStatus CheckGeluShapeDim(const gert::TilingContext& context, const MatM
     return ge::GRAPH_FAILED;
 }
 
-ge::graphStatus CheckYBatchShape(const gert::Shape& x1Shape, const gert::Shape& x2Shape, const gert::Shape& yShape,
-                                 const MatMulV3Args& args)
+ge::graphStatus CheckYShape(const gert::TilingContext& context, const MatMulV3Args& args, NpuArch npuArch)
 {
-    const size_t x1BatchDimNum = x1Shape.GetDimNum() - NUM_TWO;
-    const size_t x2BatchDimNum = x2Shape.GetDimNum() - NUM_TWO;
-    const size_t yBatchDimNum = yShape.GetDimNum() - NUM_TWO;
-    const size_t expectedBatchDimNum = x1BatchDimNum > x2BatchDimNum ? x1BatchDimNum : x2BatchDimNum;
-    if (yBatchDimNum != expectedBatchDimNum) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            args.opName, "x1, x2, y",
-            Ops::NN::FormatString("%s, %s, %s", Ops::Base::ToString(x1Shape).c_str(),
-                                  Ops::Base::ToString(x2Shape).c_str(), Ops::Base::ToString(yShape).c_str())
-                .c_str(),
-            Ops::NN::FormatString(
-                "The number of batch axes of y (%zu) must be equal to the broadcast result of x1 and x2 (%zu)",
-                yBatchDimNum, expectedBatchDimNum)
-                .c_str());
-        return ge::GRAPH_FAILED;
+    if (npuArch != NpuArch::DAV_3510) {
+        return ge::GRAPH_SUCCESS;
     }
 
-    const size_t x1BatchOffset = expectedBatchDimNum - x1BatchDimNum;
-    const size_t x2BatchOffset = expectedBatchDimNum - x2BatchDimNum;
-    for (size_t i = 0; i < expectedBatchDimNum; ++i) {
-        const int64_t x1Batch = i < x1BatchOffset ? 1 : x1Shape[i - x1BatchOffset];
-        const int64_t x2Batch = i < x2BatchOffset ? 1 : x2Shape[i - x2BatchOffset];
-        if (x1Batch != x2Batch && x1Batch != 1 && x2Batch != 1) {
-            return ge::GRAPH_SUCCESS;
-        }
-        const int64_t expectedBatch = x1Batch == 1 ? x2Batch : x1Batch;
-        if (yShape[i] != expectedBatch) {
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                args.opName, "x1, x2, y",
-                Ops::NN::FormatString("%s, %s, %s", Ops::Base::ToString(x1Shape).c_str(),
-                                      Ops::Base::ToString(x2Shape).c_str(), Ops::Base::ToString(yShape).c_str())
-                    .c_str(),
-                Ops::NN::FormatString(
-                    "The batch-axis %zu of y (%ld) must be equal to the broadcast result of x1 and x2 (%ld)", i,
-                    yShape[i], expectedBatch)
-                    .c_str());
-            return ge::GRAPH_FAILED;
-        }
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus CheckYShape(const gert::TilingContext& context, const MatMulV3Args& args)
-{
     const gert::Shape& x1Shape = context.GetInputShape(0)->GetOriginShape();
     const gert::Shape& x2Shape = context.GetInputShape(1)->GetOriginShape();
     const gert::Shape& yShape = context.GetOutputShape(0)->GetOriginShape();
@@ -248,7 +207,7 @@ ge::graphStatus CheckYShape(const gert::TilingContext& context, const MatMulV3Ar
         return ge::GRAPH_FAILED;
     }
 
-    return CheckYBatchShape(x1Shape, x2Shape, yShape, args);
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus CheckAddMulX3Input(const gert::TilingContext& context, const MatMulV3Args& args)
@@ -365,7 +324,7 @@ ge::graphStatus CheckBiasShape(const gert::TilingContext& context, const MatMulV
 ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch,
                                 const MatmulV3CompileInfo& compileInfo)
 {
-    if (CheckYShape(context, args) != ge::GRAPH_SUCCESS) {
+    if (CheckYShape(context, args, npuArch) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (CheckGeluShapeDim(context, args) != ge::GRAPH_SUCCESS) {
