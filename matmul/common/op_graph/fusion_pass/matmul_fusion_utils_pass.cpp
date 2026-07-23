@@ -16,6 +16,8 @@
 
 #include "common/inc/error_util.h"
 #include "graph/operator.h"
+#include "version/ge-compiler_version.h"
+#include "acl/acl_rt.h"
 
 using namespace ge;
 using namespace ge::es;
