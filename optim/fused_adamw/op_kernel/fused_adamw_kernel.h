@@ -447,7 +447,7 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeBiasCorrectionUC(float& biasC
     PipeSync<AscendC::HardEvent::V_S>();
     float beta2Pow = temp2.GetValue(0);
     float oneSubBeta2Pow = 1.0f - beta2Pow;
-    biasCorrection2Sqrt = sqrt(oneSubBeta2Pow)
+    biasCorrection2Sqrt = sqrt(oneSubBeta2Pow);
 }
 
 // ==================== Process (shared) ====================

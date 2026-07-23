@@ -75,9 +75,9 @@ __aicore__ inline void FusedAdamWBase<T>::InitData(const FusedAdamWTilingData& t
     tensorNum = tiling.tensorNum;
     tensorsPerCore = tiling.tensorsPerCore;
     usedCoreNum = tiling.usedCoreNum;
-    coreCalcMax = tiling.coreCalcMax;
     usedRealCoreNum = tiling.usedRealCoreNum;
     lastCoreTensor = tiling.lastCoreTensor;
+    coreCalcMax = tiling.coreCalcMax;
     stepCount = tiling.stepCount;
 }
 
