@@ -81,23 +81,23 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize(
   const aclTensor *x,
   const aclTensor *groupIndex,
   char            *roundModeOptional,
-  int64_t scaleAlg,
-  int64_t dstDtype,
-  double maxDtypeValue,
+  int64_t          scaleAlg,
+  int64_t          dstDtype,
+  double           maxDtypeValue,
   const aclTensor *y1Out,
   const aclTensor *mxscale1Out,
   const aclTensor *y2Out,
   const aclTensor *mxscale2Out,
-  uint64_t *workspaceSize,
-  aclOpExecutor **executor)
+  uint64_t        *workspaceSize,
+  aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
-  void *workspace,
-  uint64_t workspaceSize,
+  void          *workspace,
+  uint64_t       workspaceSize,
   aclOpExecutor *executor,
-  aclrtStream stream)
+  aclrtStream    stream)
 ```
 
 ## aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize
@@ -151,7 +151,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>roundModeOptional（char*）</td>
       <td>可选输入</td>
       <td>量化结果转换到目标输出y类型时使用的舍入模式。</td>
-      <td><ul><li>可选输入，传入空指针时使用默认值"rint"。</li><li>非空时仅支持取值"rint"。</li></ul></td>
+      <td><ul><li>可选输入，传入空指针时表示使用"rint"。</li><li>非空时仅支持取值"rint"。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
