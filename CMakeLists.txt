@@ -173,6 +173,7 @@ if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
 endif()
 
 add_category_subdirectory()
+init_all_modules()
 
 if(ENABLE_TEST)
   if(UT_TEST_ALL OR OP_GRAPH_UT)
