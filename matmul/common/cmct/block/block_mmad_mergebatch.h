@@ -236,8 +236,8 @@ public:
         }
     }
 
-    __aicore__ inline void InitFixpCommonParams(AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR>& fixpParams,
-                                                uint64_t nSize)
+    __aicore__ inline void InitFixpipeParams(AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR>& fixpParams,
+                                             uint64_t nSize)
     {
         fixpParams.mSize = m_;
         fixpParams.nSize = nSize;
@@ -264,12 +264,13 @@ public:
         }
     }
 
-    __aicore__ inline void Fixp2Out(const AscendC::GlobalTensor<C_T>& cGlobal,
-                                    const AscendC::LocalTensor<float>& l0cLocal)
+    __aicore__ inline void FixpipeToOutput(const AscendC::GlobalTensor<C_T>& cGlobal,
+                                           const AscendC::LocalTensor<float>& l0cLocal)
     {
         // mk场景,合并bm
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams;
-        InitFixpCommonParams(fixpParams, n_);
+        // Initialize the shared merged-batch Fixpipe layout and dtype conversion parameters.
+        InitFixpipeParams(fixpParams, n_);
         fixpParams.params.dstNdStride = m_ * n_;
         fixpParams.dualDstCtl = 0;
 #if __NPU_ARCH__ == 5102
@@ -279,12 +280,13 @@ public:
         AscendC::Fixpipe<C_T, float, config>(cGlobal, l0cLocal, fixpParams);
     }
 
-    __aicore__ inline void Fixp2Out(const AscendC::LocalTensor<C_T>& cLocal,
-                                    const AscendC::LocalTensor<float>& l0cLocal)
+    __aicore__ inline void FixpipeToOutput(const AscendC::LocalTensor<C_T>& cLocal,
+                                           const AscendC::LocalTensor<float>& l0cLocal)
     {
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams;
         uint64_t ubNAlign = CeilAlign(n_, AscendC::BLOCK_CUBE);
-        InitFixpCommonParams(fixpParams, ubNAlign);
+        // Initialize the shared merged-batch Fixpipe layout and dtype conversion parameters.
+        InitFixpipeParams(fixpParams, ubNAlign);
         fixpParams.params.dstNdStride = m_ * ubNAlign;
         fixpParams.dualDstCtl = 0;
 
@@ -349,24 +351,26 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0EventID_ & 0x1);
     }
 
-    __aicore__ inline void operator()(const AscendC::LocalTensor<C_T>& cTensor, AscendC::GlobalTensor<A_T> aGlobal,
+    __aicore__ inline void operator()(const AscendC::LocalTensor<C_T>& cLocal, AscendC::GlobalTensor<A_T> aGlobal,
                                       AscendC::GlobalTensor<B_T> bGlobal, uint64_t curBatchAL1)
     {
-        Run(cTensor, aGlobal, bGlobal, curBatchAL1);
+        // Run MMAD and move the merged-batch result to the local UB output.
+        RunMmadAndFixpipe(cLocal, aGlobal, bGlobal, curBatchAL1);
     }
 
     template <typename Policy = DispatchPolicy,
               AscendC::Std::enable_if_t<!Policy::enableAdd && !Policy::enableMul, int> = 0>
-    __aicore__ inline void operator()(AscendC::GlobalTensor<C_T> cTensor, AscendC::GlobalTensor<A_T> aGlobal,
+    __aicore__ inline void operator()(AscendC::GlobalTensor<C_T> cGlobal, AscendC::GlobalTensor<A_T> aGlobal,
                                       AscendC::GlobalTensor<B_T> bGlobal, uint64_t curBatchAL1)
     {
-        Run(cTensor, aGlobal, bGlobal, curBatchAL1);
+        // Run MMAD and move the merged-batch result directly to the GM output.
+        RunMmadAndFixpipe(cGlobal, aGlobal, bGlobal, curBatchAL1);
     }
 
 private:
-    template <typename CTensor>
-    __aicore__ inline void Run(CTensor cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
-                               uint64_t curBatchAL1)
+    template <typename OutputTensor>
+    __aicore__ inline void RunMmadAndFixpipe(OutputTensor outputTensor, AscendC::GlobalTensor<A_T> aGlobal,
+                                             AscendC::GlobalTensor<B_T> bGlobal, uint64_t curBatchAL1)
     {
         if (curBatchAL1 == 0) {
             return;
@@ -387,7 +391,6 @@ private:
                 CopyInA1(aGlobal[offsetAGlobal], al1Local, realKl1);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(aL1EventID_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(aL1EventID_ & 0x1);
-
                 // 搬运BL1
                 uint64_t realBatchBL1 = curBatchAL1_;
                 AscendC::LocalTensor<B_T> bl1Local = l1Local_[al1Size_ * BUFFER_NUM + bl1Size_ * (bL1EventID_ & 0x1)];
@@ -410,7 +413,8 @@ private:
             }
             AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEventID_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cEventID_ & 0x1);
-            Fixp2Out(cTensor, c1Local_[l0cDBOffset_]);
+            // Move the current Ping/Pong L0C result to the selected GM or UB output.
+            FixpipeToOutput(outputTensor, c1Local_[l0cDBOffset_]);
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEventID_ & 0x1);
             l0cEventID_++;
         }
