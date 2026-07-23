@@ -91,9 +91,6 @@ bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
     CalUbSplitSize();
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
     uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
-    // SplitH double-buffers inputQue (INPUT_QUE_DEPTH=2) to hide the MTE2->Vector pipeline gap.
-    // Account for the extra inputQue slot so tiling picks a hiFactor that still fits.
-    // baseOccupy += computeInfo_.inputQueSize;
     // sumBuf_ is not allocated (InitBuffers allocSumBuf=false); CalCommonUbOccupy over-counts it,
     // so subtract that slot. (fp32 resQue2_ is already dropped via CalUbSplitSize zeroing the field.)
     uint64_t sumBufSaving = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum) * computeInfo_.ncFactor *

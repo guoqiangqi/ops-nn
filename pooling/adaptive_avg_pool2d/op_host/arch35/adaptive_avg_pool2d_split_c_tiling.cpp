@@ -70,8 +70,8 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     uint64_t ncOuterEst = Ops::Base::CeilDiv(nc, computeInfo_.vfLen);
     bool isHUpLowParallel = isHUpsample && (ncOuterEst * input_.hOut < input_.coreNum) && !isSimtWorse;
     bool isCapable = (isWBigKernel || isHUpsample) && isWKernelBounded && isWDownsampling &&
-                     (isNcEnough || isSimtWorse) && isHOutValid && isShapeEfficient && !isHUpLowParallel &&
-                     IsMeetUbSize();
+                     (isNcEnough || isSimtWorse) && isHOutValid &&
+                     isShapeEfficient && !isHUpLowParallel && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
@@ -94,9 +94,6 @@ bool AdaptiveAvgPool2dSplitCTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
     uint64_t occupy = CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor);
-    // SplitC double-buffers inputQue (INPUT_QUE_DEPTH=2) to hide the MTE2->Vector pipeline gap.
-    // Account for the extra inputQue slot so tiling picks a hiFactor that still fits.
-    // occupy += computeInfo_.inputQueSize;
     uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
     uint64_t sumBufSaving = wOutAlign * computeInfo_.ncFactor * sizeof(float);
     return (occupy - sumBufSaving) <= computeInfo_.availableUbSize;
