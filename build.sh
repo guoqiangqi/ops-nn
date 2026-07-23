@@ -1116,7 +1116,7 @@ build_static_lib() {
   echo "Start to build static lib."
 
   git submodule init && git submodule update
-  cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
+  cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} .. > dev/null
   local all_targets=$(cmake --build . --target help)
   rm -fr ${BUILD_PATH}/bin_tmp
   mkdir -p ${BUILD_PATH}/bin_tmp
@@ -1141,9 +1141,8 @@ build_static_lib() {
     python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" GenStaticOpResourceIni -s ${unit} -b ${BUILD_PATH} ${jit_command}
     python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" StaticCompile -s ${unit} -b ${BUILD_PATH} -n=0 -a=${ARCH_INFO} ${jit_command}
   done
-  if grep -wq "cann_nn_static" <<< "${all_targets}"; then
-    cmake --build . --target cann_nn_static -- ${VERBOSE} -j $THREAD_NUM
-  fi
+  cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} .. > dev/null
+  cmake --build . --target cann_nn_static -- ${VERBOSE} -j $THREAD_NUM
   print_success "Build static lib success!"
 }
 
