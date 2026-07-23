@@ -212,6 +212,7 @@ public:
                     params.rowNum = this->rowNum;
                     params.rowLen = this->rowLen;
                     params.rowId = rowId;
+                    params.sortOnly = false; // 主链路走 softmax/cumsum，显式置 false（勿依赖零初始化）
 
                     float rowMax{FLOAT_MIN};
                     float reduceSumMax{0};
@@ -263,30 +264,22 @@ public:
                 break;
             }
 
-            if (this->isNeedLogits) {
-                if (isInLocalTensor) {
-                    // 占比门控：选中占比 > 60% 时逐元素散点的标量/MTE3 小包开销高，改走片上排序+连续段批量；
-                    // 否则维持原 CopyOutLogits 散点回填，保证低占比(稀疏 topk)场景不劣化。
-                    if (this->topPNum * 100 > this->rowLen * 60) {
-                        CopyOutLogitsLocalOptimized(rowId, this->topPNum);
-                    } else {
-                        // 根据localIndevRs和toppnum，logitsGlobal cast成float后 copyout
-                        CopyOutLogits(rowId, this->topPNum);
-                    }
+            // 本地路径(isInLocalTensor)的 logits 回填依赖片上 buf0(localValueRs)/buf1(localIndexRs)，
+            // 而下面 QSample/CopyOutIndex 块会覆写 buf0 —— 故本地 logits 必须在该块之前完成（原始次序）。
+            if (this->isNeedLogits && isInLocalTensor) {
+                // 占比门控：选中占比 > 60% 时逐元素散点的标量/MTE3 小包开销高，改走片上排序+连续段批量；
+                // 否则维持原 CopyOutLogits 散点回填，保证低占比(稀疏 topk)场景不劣化。
+                if (this->topPNum * 100 > this->rowLen * 60) {
+                    CopyOutLogitsLocalOptimized(rowId, this->topPNum);
                 } else {
-                    // 根据srcIndexGlobalUser和toppnum，logitsGlobal cast成float后 copyout
-                    if (!hasCopyOutLogits) {
-                        // 占比门控：选中占比 > 60% 时散点搬运的标量空转/MTE3 小包开销高，
-                        // 改走连续段批量搬运；否则维持原散点回填。
-                        if (this->topPNum * 100 > this->rowLen * 60) {
-                            CopyOutLogitsOptimized(rowId, this->topPNum);
-                        } else {
-                            CopyOutLogitsGlobal(rowId, this->topPNum, srcIndexGlobalUser);
-                        }
-                    }
+                    // 根据localIndevRs和toppnum，logitsGlobal cast成float后 copyout
+                    CopyOutLogits(rowId, this->topPNum);
                 }
             }
 
+            // sample_result / QSample / index 输出：!isInLocalTensor 下是 logitsGlobalUser、
+            // srcIndexGlobalUser 的最后消费者。做完后这两块 workspace region 即空闲，供下面
+            // 非本地路径 CopyOutLogitsOptimized 复用为排序 scratch（不再额外开辟 idxVal/idxPos region）。
             if (this->isNeedSampleResult) {
                 /* 将logitsGlobalUser/samplelogitslocal srcIndexGlobalUser/localIndexRs数据写回GM */
                 CopyOutMiddle(rowId, this->topPNum, isInLocalTensor);
@@ -301,6 +294,21 @@ public:
                     QSampleGlobal(rowId, maxIndex);
                 }
                 CopyOutIndex(rowId, maxIndex);
+            }
+
+            // 非本地路径(!isInLocalTensor)的 logits 回填从 GM 重新装载，不依赖上面被覆写的片上 buf；
+            // 且优化分支需复用已空闲的 logitsGlobalUser 作排序 scratch —— 故放在 QSample/index 块之后。
+            if (this->isNeedLogits && !isInLocalTensor) {
+                // 根据srcIndexGlobalUser和toppnum，logitsGlobal cast成float后 copyout
+                if (!hasCopyOutLogits) {
+                    // 占比门控：选中占比 > 60% 时散点搬运的标量空转/MTE3 小包开销高，
+                    // 改走连续段批量搬运；否则维持原散点回填。
+                    if (this->topPNum * 100 > this->rowLen * 60) {
+                        CopyOutLogitsOptimized(rowId, this->topPNum);
+                    } else {
+                        CopyOutLogitsGlobal(rowId, this->topPNum, srcIndexGlobalUser);
+                    }
+                }
             }
         }
     }
@@ -399,14 +407,10 @@ private:
         offset += count * MRG_PER_ELE;
         srcIndexGlobalUser.SetGlobalBuffer((__gm__ uint32_t*)workspace + gmOffset + offset);
 
-        // CopyOutLogitsOptimized 专用 scratch（region 6、7，各 1×count）。
-        // 复用 SortAll 排升序索引时：idxValGlobal 作为 srcGlobal（输入待排索引 + 就地写回升序结果值），
-        // idxPosGlobal 作为 srcIndexGlobal（伴随位置输出，丢弃）；两组归并 ping-pong 复用
-        // sortPartGlobalUser/sortAllGlobalUser。
-        offset += count;
-        idxValGlobal.SetGlobalBuffer((__gm__ float*)workspace + gmOffset + offset);
-        offset += count;
-        idxPosGlobal.SetGlobalBuffer((__gm__ uint32_t*)workspace + gmOffset + offset);
+        // CopyOutLogitsOptimized 连续段回填复用 SortAll 排序列索引：
+        // 不再额外开辟 scratch —— srcGlobal 复用 logitsGlobalUser（本行 sample_result/QSample 已消费完），
+        // 归并 ping-pong 复用 sortPartGlobalUser/sortAllGlobalUser，sortIndex 用 srcIndexGlobalUser 占位
+        // （sortOnly 下从不写）。workspace 保持 6×count。
 
         // Init top_kp_selected_logits GM to zeros when if isNeedLogits
         if (this->isNeedLogits) {
@@ -1145,7 +1149,7 @@ private:
     //       大幅减少 MTE3 小包次数与标量空转判断。
     // ============================================================
 
-    // 将 srcIndexGlobalUser 前 copyCnt 个选中列索引 (uint32) cast 成 float 写入 idxValGlobal，
+    // 将 srcIndexGlobalUser 前 copyCnt 个选中列索引 (uint32) cast 成 float 写入 logitsGlobalUser，
     // 作为后续 SortAll 的排序“值”。索引 < rowLen < 2^24，fp32 可精确表示。
     __aicore__ inline void PrepareIdxForSort(int32_t rowId, uint32_t copyCnt)
     {
@@ -1162,7 +1166,7 @@ private:
             SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
             Cast(floatBuf, uintBuf.ReinterpretCast<int32_t>(), RoundMode::CAST_RINT, curLen); // int32 -> float
             SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
-            DataCopyPad(idxValGlobal[startIndex + off], floatBuf,
+            DataCopyPad(logitsGlobalUser[startIndex + off], floatBuf,
                         {1, (uint32_t)(curLen * sizeof(float)), 0, 0, 0});
             SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
             remain -= curLen;
@@ -1210,15 +1214,16 @@ private:
     {
         uint64_t startIndex = static_cast<uint64_t>(rowId) * this->rowLen;
 
-        // 1) 准备待排索引：srcIndexGlobalUser(uint32) -> idxValGlobal(float)（只读 srcIndexGlobalUser，不改动）
+        // 1) 准备待排索引：srcIndexGlobalUser(uint32) -> logitsGlobalUser(float)（只读 srcIndexGlobalUser，不改动）
         PrepareIdxForSort(rowId, copyCnt);
 
-        // 2) 复用 SortAll 对索引做降序排序，结果就地写回 idxValGlobal。
+        // 2) 复用 SortAll 对索引做降序排序，结果就地写回 logitsGlobalUser。
         //    不做 padding：直接以 copyCnt 走 guessK 已验证的尾段路径（eightKPartTail 处理不足 1024 的尾段），
-        //    使 SortAll 各 region（sortPart/sortAll/idxVal/idxPos）写入范围 ≤ copyCnt ≤ rowLen，
+        //    使 SortAll 各 region（logitsGlobalUser/sortPart/sortAll）写入范围 ≤ copyCnt ≤ rowLen，
         //    绝不溢出 1×count 的 scratch（rowLen 非 1024 整数倍时 Align 会超出 rowLen 而踩内存）。
-        //    绕开 softmax(inputIsLogits=false) 与 cumsum 截断(topp 设极大值)，
-        //    GM 参数全部重定向到专用 scratch，不触碰采样要用的 logitsGlobalUser/srcIndexGlobalUser。
+        //    绕开 softmax(inputIsLogits=false) 与 cumsum 截断(topp 设极大值)。
+        //    复用已有 workspace：logitsGlobalUser 作 srcGlobal（本行 sample_result/QSample 已消费完，可覆写），
+        //    sortPart/sortAll 作归并 ping-pong，srcIndexGlobalUser 作 sortIndex 占位（sortOnly 下从不写）。
         TOPKPParams sp = this->params; // 局部副本，避免污染 this->params（后续行的 guessK 路径仍需原值）
         sp.rowId = rowId;
         sp.rowNum = this->rowNum;
@@ -1231,7 +1236,7 @@ private:
         sp.eightKPartTail = copyCnt % S_PART_MIN_LEN;
         sp.eightKPartTailPad = SafeCeil(sp.eightKPartTail, THIRTY_TWO) * THIRTY_TWO;
         sp.sortOnly = true;
-        sortOp.SortAll(sp, idxValGlobal, sortPartGlobalUser, sortAllGlobalUser, idxPosGlobal);
+        sortOp.SortAll(sp, logitsGlobalUser, sortPartGlobalUser, sortAllGlobalUser, srcIndexGlobalUser);
         SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
 
         // 3) 扫描降序排序后的索引，识别连续段并整段搬运。
@@ -1246,7 +1251,7 @@ private:
         bool first = true;
         while (remain > 0) {
             uint32_t curLen = remain > maxNum ? maxNum : remain;
-            DataCopyPad(idxChunk, idxValGlobal[startIndex + off], {1, (uint32_t)(curLen * sizeof(float)), 0, 0, 0},
+            DataCopyPad(idxChunk, logitsGlobalUser[startIndex + off], {1, (uint32_t)(curLen * sizeof(float)), 0, 0, 0},
                         {false, 0, 0, 0});
             SetWaitFlag<HardEvent::MTE2_S>(HardEvent::MTE2_S);
             for (uint32_t i = 0; i < curLen; i++) {
@@ -1416,12 +1421,6 @@ private:
     GlobalTensor<float> sortPartGlobalUser;
     GlobalTensor<float> sortAllGlobalUser;
     GlobalTensor<uint32_t> srcIndexGlobalUser;
-
-    // CopyOutLogitsOptimized 连续段回填专用 scratch（复用 SortAll 做升序索引排序）：
-    // idxValGlobal 存 cast+取负后的待排索引，SortAll 就地写回升序排序结果值；
-    // idxPosGlobal 存 SortAll 的伴随位置输出（本函数不用，丢弃）。
-    GlobalTensor<float> idxValGlobal;
-    GlobalTensor<uint32_t> idxPosGlobal;
 
     LocalTensor<float> localValueRs;
     LocalTensor<uint32_t> localIndexRs;
