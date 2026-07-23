@@ -61,34 +61,40 @@ if (TARGET ${OPHOST_NAME}_opapi_obj OR TARGET opbuild_gen_aclnn_all)
                     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/bin_tmp)
 endif()
 
-if (TARGET ${OPHOST_NAME}_static OR TARGET ${OPAPI_NAME}_static)
-    add_custom_target(${OPSTATIC_NAME})
-    foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
-        set(RESOURCE_PATH ${CMAKE_BINARY_DIR}/autogen/${compute_unit}/aclnnop_resource)
-        file(GLOB RESOURCE_CPP ${RESOURCE_PATH}/*.cpp)
-        set_source_files_properties(${RESOURCE_CPP} PROPERTIES GENERATED TRUE)
-        add_library(resource_${compute_unit}_static STATIC 
-                    $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
-                    $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
-                    $<$<TARGET_EXISTS:${OPHOST_NAME}_aicpu_objs>:$<TARGET_OBJECTS:${OPHOST_NAME}_aicpu_objs>>
-                    $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>
-                $<$<TARGET_EXISTS:opbuild_gen_aclnn_all>:$<TARGET_OBJECTS:opbuild_gen_aclnn_all>>)
-        target_sources(resource_${compute_unit}_static PRIVATE ${RESOURCE_CPP})
-        target_include_directories(resource_${compute_unit}_static PRIVATE
-                ${OPAPI_INCLUDE})
+set(RESOURCE_PATH ${CMAKE_BINARY_DIR}/autogen/${ASCEND_COMPUTE_UNIT}/aclnnop_resource)
+file(GLOB RESOURCE_CPP ${RESOURCE_PATH}/*.cpp)
+set_source_files_properties(${RESOURCE_CPP} PROPERTIES GENERATED TRUE)
 
-        set_target_properties(resource_${compute_unit}_static PROPERTIES
-                                        ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin_tmp/${compute_unit}
-                                        OUTPUT_NAME ${OPSTATIC_NAME})
-        add_dependencies(${OPSTATIC_NAME} resource_${compute_unit}_static)
-        add_custom_command(TARGET resource_${compute_unit}_static
-                        POST_BUILD
-                        COMMAND ${CMAKE_AR} qcs lib${OPSTATIC_NAME}.a *.o || echo "ERROR: There is no kernel."
-                        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/bin_tmp/${compute_unit})
-        if(ENABLE_PACKAGE)
-            install(FILES ${CMAKE_BINARY_DIR}/bin_tmp/${compute_unit}/lib${OPSTATIC_NAME}.a
-                    DESTINATION ${CMAKE_BINARY_DIR}/static_library_files/lib64
-                    OPTIONAL)
-        endif()
-    endforeach()
+if(RESOURCE_CPP)
+    add_library(resource_static OBJECT ${RESOURCE_CPP})
+    target_include_directories(resource_static PUBLIC ${OPAPI_INCLUDE})
 endif()
+
+set(DST_TARGETS $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
+                $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
+                $<$<TARGET_EXISTS:${OPHOST_NAME}_aicpu_objs>:$<TARGET_OBJECTS:${OPHOST_NAME}_aicpu_objs>>
+                $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>
+                $<$<TARGET_EXISTS:resource_static>:$<TARGET_OBJECTS:resource_static>>
+                $<$<TARGET_EXISTS:opbuild_gen_aclnn_all>:$<TARGET_OBJECTS:opbuild_gen_aclnn_all>>
+                $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
+                $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
+                $<$<TARGET_EXISTS:opbase_tiling_objs>:$<TARGET_OBJECTS:opbase_tiling_objs>>)
+
+set(DEPENDS_TARGETS ${OPHOST_NAME}_infer_obj ${OPHOST_NAME}_tiling_obj ${OPHOST_NAME}_aicpu_objs
+                    ${OPHOST_NAME}_opapi_obj resource_static
+                    opbuild_gen_aclnn_all opbase_util_objs opbase_infer_objs opbase_tiling_objs )
+
+set(STATIC_PATH ${CMAKE_BINARY_DIR}/static_library_files)
+add_custom_target(cann_nn_static ALL
+                COMMAND mkdir -p ${STATIC_PATH}/lib64 && rm -fr ${STATIC_PATH}/lib64/libcann_nn_static.a
+                COMMAND ${CMAKE_SOURCE_DIR}/scripts/util/archive_objects.sh ${DST_TARGETS}
+                COMMAND cd ${CMAKE_BINARY_DIR}/bin_tmp && ${CMAKE_AR} qcsP ${STATIC_PATH}/lib64/libcann_nn_static.a ${ASCEND_COMPUTE_UNIT}/*.o || echo "ERROR: There is no kernel."
+                DEPENDS ${DST_TARGETS}
+                WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/CMakeFiles
+                COMMAND_EXPAND_LISTS)
+
+foreach(target_name ${DEPENDS_TARGETS})
+    if (TARGET ${target_name})
+        add_dependencies(cann_nn_static ${target_name})
+    endif()
+endforeach()

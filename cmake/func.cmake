@@ -27,9 +27,6 @@ endfunction()
 
 # 添加opbase object
 function(add_opbase_modules)
-  if(TARGET opbase_infer_objs OR TARGET opbase_tiling_objs OR TARGET opbase_util_objs)
-    return()
-  endif()
   file(GLOB_RECURSE OPS_BASE_INFER_SRC
     ${OPBASE_SOURCE_PATH}/src/op_common/op_host/infershape_broadcast_util.cpp
     ${OPBASE_SOURCE_PATH}/src/op_common/op_host/infershape_elewise_util.cpp
@@ -97,11 +94,12 @@ endfunction()
 
 # 添加infer object
 function(add_infer_modules)
-  if(NOT TARGET ${OPHOST_NAME}_infer_obj)
+  get_property(_tiling_sources GLOBAL PROPERTY INFER_OBJ_SOURCES)
+  if(_tiling_sources)
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-      npu_op_library(${OPHOST_NAME}_infer_obj GRAPH)
+      npu_op_library(${OPHOST_NAME}_infer_obj GRAPH ${_tiling_sources})
     else()
-      add_library(${OPHOST_NAME}_infer_obj OBJECT)
+      add_library(${OPHOST_NAME}_infer_obj OBJECT ${_tiling_sources})
     endif()
     target_include_directories(${OPHOST_NAME}_infer_obj PRIVATE ${OP_PROTO_INCLUDE})
     target_compile_definitions(
@@ -124,15 +122,16 @@ endfunction()
 
 # 添加tiling object
 function(add_tiling_modules)
-  if(NOT TARGET ${OPHOST_NAME}_tiling_obj)
+  get_property(_tiling_sources GLOBAL PROPERTY TILING_OBJ_SOURCES)
+  get_property(_tiling_include_dirs GLOBAL PROPERTY TILING_INCLUDE_DIRECTORIES)
+  if(_tiling_sources)
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-      npu_op_library(${OPHOST_NAME}_tiling_obj TILING)
-      add_dependencies(${OPHOST_NAME}_tiling_obj json)
+      npu_op_library(${OPHOST_NAME}_tiling_obj TILING ${_tiling_sources})
     else()
-      add_library(${OPHOST_NAME}_tiling_obj OBJECT)
-      add_dependencies(${OPHOST_NAME}_tiling_obj json)
+      add_library(${OPHOST_NAME}_tiling_obj OBJECT ${_tiling_sources})
     endif()
-    target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${OP_TILING_INCLUDE})
+    add_dependencies(${OPHOST_NAME}_tiling_obj json)
+    target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${OP_TILING_INCLUDE} ${_tiling_include_dirs})
     set(ENABLE_DLOPEN_LEGACY OFF)
     if (BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG AND NOT ENABLE_STATIC)
       file(GLOB COMMON_SRC ${OPS_NN_DIR}/common/src/*.cpp ${OPS_NN_DIR}/common/src/op_host/*.cpp)
@@ -166,11 +165,13 @@ endfunction()
 
 # 添加opapi object
 function(add_opapi_modules)
-  if(NOT TARGET ${OPHOST_NAME}_opapi_obj)
+  get_property(_opapi_sources GLOBAL PROPERTY OPAPI_OBJ_SOURCES)
+  get_property(_opapi_include_dirs GLOBAL PROPERTY OPAPI_INCLUDE_DIRECTORIES)
+  if(_opapi_sources)
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-      npu_op_library(${OPHOST_NAME}_opapi_obj ACLNN)
+      npu_op_library(${OPHOST_NAME}_opapi_obj ACLNN ${_opapi_sources})
     else()
-      add_library(${OPHOST_NAME}_opapi_obj OBJECT)
+      add_library(${OPHOST_NAME}_opapi_obj OBJECT ${_opapi_sources})
     endif()
 
     set(ENABLE_DLOPEN_LEGACY OFF)
@@ -188,7 +189,8 @@ function(add_opapi_modules)
     endif()
     target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE
             ${opapi_ut_depends_inc}
-            ${OPAPI_INCLUDE})
+            ${OPAPI_INCLUDE}
+            ${_opapi_include_dirs})
     target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE ${OPAPI_INCLUDE})
     target_compile_options(${OPHOST_NAME}_opapi_obj PRIVATE -Dgoogle=ascend_private -DACLNN_LOG_FMT_CHECK -DOP_LOG_LIBOPAPI_ONLY)
     target_compile_definitions(${OPHOST_NAME}_opapi_obj PRIVATE
@@ -230,9 +232,9 @@ function(skip_aicpu_kernel op_type ascend_op_name)
 endfunction()
 
 function(add_aicpu_kernel_modules)
-  message(STATUS "add_aicpu_kernel_modules")
-  if(NOT TARGET ${OPHOST_NAME}_aicpu_obj)
-    add_library(${OPHOST_NAME}_aicpu_obj OBJECT)
+  get_property(_aicpu_sources GLOBAL PROPERTY AICPU_OBJ_SOURCES)
+  if(_aicpu_sources)
+    add_library(${OPHOST_NAME}_aicpu_obj OBJECT ${_aicpu_sources})
     target_include_directories(${OPHOST_NAME}_aicpu_obj PRIVATE ${AICPU_INCLUDE})
     target_compile_definitions(
       ${OPHOST_NAME}_aicpu_obj PRIVATE _FORTIFY_SOURCE=2 google=ascend_private
@@ -408,6 +410,7 @@ macro(add_category_subdirectory)
       set(op_category_dir ${CMAKE_CURRENT_SOURCE_DIR}/${op_category})
     endif()
     if (IS_DIRECTORY ${op_category_dir})
+      set_property(GLOBAL APPEND PROPERTY TILING_INCLUDE_DIRECTORIES ${op_category_dir})
       file(GLOB CURRENT_DIRS RELATIVE ${op_category_dir} ${op_category_dir}/*)
       foreach(SUB_DIR ${CURRENT_DIRS})
         set(OP_DIR ${op_category_dir}/${SUB_DIR})
@@ -473,9 +476,8 @@ function(add_tiling_sources source_dir tiling_dir disable_in_opp)
   file(GLOB_RECURSE SUB_OPTILING_SRC ${source_dir}/op_tiling/*.cpp)
 
   if (OPTILING_SRCS OR SUB_OPTILING_SRC)
-    add_tiling_modules()
-    target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${OPTILING_SRCS} ${SUB_OPTILING_SRC})
-    target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${source_dir}/../../ ${source_dir})
+    set_property(GLOBAL APPEND PROPERTY TILING_OBJ_SOURCES ${OPTILING_SRCS} ${SUB_OPTILING_SRC})
+    set_property(GLOBAL APPEND PROPERTY TILING_INCLUDE_DIRECTORIES ${source_dir})
   endif()
 endfunction()
 
@@ -496,19 +498,18 @@ function(add_modules_sources)
     set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
   endif()
 
-  add_opbase_modules()
-
   # opapi 默认全部编译
   file(GLOB OPAPI_SRCS ${SOURCE_DIR}/op_api/*.cpp)
   if(OPAPI_SRCS)
-    add_opapi_modules()
-    target_sources(${OPHOST_NAME}_opapi_obj PRIVATE ${OPAPI_SRCS})
+    set_property(GLOBAL APPEND PROPERTY OPAPI_OBJ_SOURCES ${OPAPI_SRCS})
   endif()
 
   file(GLOB OPAPI_HEADERS ${SOURCE_DIR}/op_api/aclnn_*.h)
+  if(EXISTS ${SOURCE_DIR}/op_api)
+    set_property(GLOBAL APPEND PROPERTY OPAPI_INCLUDE_DIRECTORIES ${SOURCE_DIR}/op_api)
+  endif()
   if(OPAPI_HEADERS)
     target_sources(${OPHOST_NAME}_aclnn_exclude_headers INTERFACE ${OPAPI_HEADERS})
-    target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE ${SOURCE_DIR}/op_api)
   endif()
 
   # op_api目录已移出的算子，SOURCE_DIR为算子根目录路径，路径不以op_host结尾；移出前SOURCE_DIR为算子op_host目录路径
@@ -538,8 +539,7 @@ function(add_modules_sources)
 
   file(GLOB OPINFER_SRCS ${SOURCE_DIR}/*_infershape*.cpp)
   if(OPINFER_SRCS)
-    add_infer_modules()
-    target_sources(${OPHOST_NAME}_infer_obj PRIVATE ${OPINFER_SRCS})
+    set_property(GLOBAL APPEND PROPERTY INFER_OBJ_SOURCES ${OPINFER_SRCS})
   endif()
 
   # 添加tiling文件
@@ -548,8 +548,7 @@ function(add_modules_sources)
 
   file(GLOB AICPU_SRCS ${SOURCE_DIR}/*_aicpu.cpp)
   if(AICPU_SRCS)
-    add_aicpu_kernel_modules()
-    target_sources(${OPHOST_NAME}_aicpu_obj PRIVATE ${AICPU_SRCS})
+    set_property(GLOBAL APPEND PROPERTY AICPU_OBJ_SOURCES ${AICPU_SRCS})
   endif()
 
   if(MODULE_OPTYPE)
@@ -1249,3 +1248,12 @@ macro(add_sources)
     list(APPEND TEMP_LIST ${NEW_OBJECT_EXPRESSION})
     set(PE_OBJECTS_LIST ${TEMP_LIST} CACHE INTERNAL "List of PyTorch extension objects" FORCE)
 endmacro()
+
+
+function(init_all_modules)
+  add_opbase_modules()
+  add_opapi_modules()
+  add_infer_modules()
+  add_tiling_modules()
+  add_aicpu_kernel_modules()
+endfunction()
