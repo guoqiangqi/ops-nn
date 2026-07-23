@@ -357,13 +357,13 @@ static bool IsX3NoBatch(const aclTensor* x, const aclTensor* x2, const aclTensor
     return false;
 }
 
-static const aclTensor* BuildSplitMatmulOp(const aclTensor* x, const aclTensor* x2, const aclTensor* y, bool is2D,
-                                           int8_t cubeMathType, aclOpExecutor* executor)
+static const aclTensor* BuildSplitMatmulOp(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
+                                           const aclTensor* y, bool is2D, int8_t cubeMathType, aclOpExecutor* executor)
 {
     if (is2D) {
         OP_LOGI("FusedMatMul split to MatmulCommonProcess.");
         MmOpInfo splitMmOpInfo;
-        return MatmulCommonProcess(x, x2, nullptr, y, cubeMathType, splitMmOpInfo, executor, false, true);
+        return MatmulCommonProcess(x, x2, bias, y, cubeMathType, splitMmOpInfo, executor, false, true);
     }
     OP_LOGI("FusedMatMul split to ExecBmmOpWithBiasV2.");
     return ExecBmmOpWithBiasV2(x, x2, nullptr, y, cubeMathType, executor);
@@ -387,12 +387,11 @@ static const aclTensor* BuildSplitEpilogueOp(const aclTensor* splitMmOut, const 
     }
     const aclTensor* fusionOut = nullptr;
     if (contiguousX3 != nullptr) {
-        auto fusionX3 = contiguousX3;
-        if (epilogueInput->GetDataType() == DataType::DT_FLOAT && fusionX3->GetDataType() != DataType::DT_FLOAT) {
-            fusionX3 = l0op::Cast(fusionX3, DataType::DT_FLOAT, executor);
-            CHECK_RET(fusionX3 != nullptr, nullptr);
+        if (epilogueInput->GetDataType() == DataType::DT_FLOAT && contiguousX3->GetDataType() != DataType::DT_FLOAT) {
+            contiguousX3 = l0op::Cast(contiguousX3, DataType::DT_FLOAT, executor);
+            CHECK_RET(contiguousX3 != nullptr, nullptr);
         }
-        int64_t x3Numel = fusionX3->GetViewShape().GetShapeSize();
+        int64_t x3Numel = contiguousX3->GetViewShape().GetShapeSize();
         int64_t mmOutNumel = epilogueInput->GetViewShape().GetShapeSize();
         if (x3Numel <= 0 || mmOutNumel % x3Numel != 0) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
@@ -403,7 +402,7 @@ static const aclTensor* BuildSplitEpilogueOp(const aclTensor* splitMmOut, const 
         int64_t batchDim = mmOutNumel / x3Numel;
         auto flatMmOut = l0op::Reshape(epilogueInput, {batchDim, x3Numel}, executor);
         CHECK_RET(flatMmOut != nullptr, nullptr);
-        auto flatX3 = l0op::Reshape(fusionX3, {x3Numel}, executor);
+        auto flatX3 = l0op::Reshape(contiguousX3, {x3Numel}, executor);
         CHECK_RET(flatX3 != nullptr, nullptr);
         if (std::strcmp(fusedOpType, "add") == 0) {
             fusionOut = l0op::Add(flatMmOut, flatX3, executor);
@@ -447,10 +446,10 @@ static const aclTensor* BuildSplitFusedMatMulGraph(const aclTensor* x, const acl
         splitMmDesc = executor->AllocTensor(y->GetViewShape(), DataType::DT_FLOAT, Format::FORMAT_ND);
         CHECK_RET(splitMmDesc != nullptr, nullptr);
     }
-    auto splitMmOut = BuildSplitMatmulOp(x, x2, splitMmDesc, is2D, cubeMathType, executor);
+    auto splitMmOut = BuildSplitMatmulOp(x, x2, bias, splitMmDesc, is2D, cubeMathType, executor);
     CHECK_RET(splitMmOut != nullptr, nullptr);
-    auto contiguousBias = bias;
-    if (contiguousBias != nullptr) {
+    const aclTensor* contiguousBias = nullptr;
+    if (!is2D && bias != nullptr) {
         contiguousBias = ContiguousBias(x, bias, executor);
         CHECK_RET(contiguousBias != nullptr, nullptr);
         contiguousBias = l0op::ReFormat(contiguousBias, op::Format::FORMAT_ND);
