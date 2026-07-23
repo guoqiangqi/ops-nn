@@ -111,6 +111,30 @@ bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
     return std::find(iter->second.begin(), iter->second.end(), "bf16") != iter->second.end();
 }
 
+constexpr int32_t kGeCompilerVersion900 = 90000000;
+
+int32_t GetGeCompilerVersionNum()
+{
+    int32_t version = 0;
+    if (aclsysGetVersionNum("ge_compiler", &version) != ACL_SUCCESS) {
+        OPS_LOG_E("GetGeCompilerVersionNum", "aclsysGetVersionNum failed.");
+        return 0;
+    }
+    return version;
+}
+
+ge::CustomPassStage GetCompatPassStage()
+{
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
+    if (GetGeCompilerVersionNum() >= kGeCompilerVersion900) {
+        return ge::CustomPassStage::kCompatibleInherited;
+    }
+    return ge::CustomPassStage::kBeforeInferShape;
+#else
+    return ge::CustomPassStage::kBeforeInferShape;
+#endif
+}
+
 static bool CopyInt64Attr(const GNode& matchedNode, GNode& v3Node, const char* attrName, const std::string& passName)
 {
     int64_t attrValue = 0;
