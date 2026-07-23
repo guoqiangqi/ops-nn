@@ -33,10 +33,10 @@
   Amax(D^{b})=\max_i(|d^{i}|)
   $$
 
-  当scaleAlg=1时，根据目标FP8类型最大可表示值计算FP32 scale：
+  当scale_alg=1时，根据目标FP8类型最大可表示值计算FP32 scale：
 
   $$
-  S_{fp32}^{b}=\frac{Amax(D^{b})}{Amax(dstDtype)}
+  S_{fp32}^{b}=\frac{Amax(D^{b})}{Amax(dst_type)}
   $$
 
   从块缩放因子$S_{fp32}^{b}$中提取无偏指数$E_{int}^{b}$和尾数$M_{fixp}^{b}$。
@@ -66,7 +66,7 @@
   对block内每个元素执行量化：
 
   $$
-  p_i=cast\_to\_dst\_type(d^{i}\times R_{fp32}^{b}, roundMode)
+  p_i=cast\_to\_dst\_type(d^{i}\times R_{fp32}^{b}, round_mode)
   $$
 
   输出该block对应的scale和量化结果：
@@ -77,7 +77,7 @@
 
 ## 函数原型
 
-```
+```python
 torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
     x, group_index, *, round_mode="rint", scale_alg=1, dst_type=24, dst_type_max=0)
     -> (Tensor y1, Tensor mxscale1, Tensor y2, Tensor mxscale2)
@@ -108,7 +108,7 @@ torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
         <td>x</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>待量化的输入 Tensor，2 维。</td>
+        <td>待量化的输入Tensor，对应公式中的输入数据D。</td>
         <td>torch.float16、torch.bfloat16</td>
         <td>(M, N)</td>
     </tr>
@@ -116,7 +116,7 @@ torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
         <td>group_index</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>量化分组索引，采用 cumsum 形式描述各 group 边界。每个元素表示一个 group 的结束行索引，最后一个元素需等于 M。</td>
+        <td>量化分组索引，采用cumsum形式描述各group边界。G表示分组数；每个元素值需大于0且非递减，最后一个元素需等于M。</td>
         <td>torch.int64</td>
         <td>(G,)</td>
     </tr>
@@ -124,32 +124,32 @@ torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
         <td>round_mode</td>
         <td>str</td>
         <td>可选</td>
-        <td>量化结果转换到目标输出类型时使用的舍入模式。仅支持 "rint"。</td>
-        <td>STR</td>
+        <td>量化结果转换到目标输出类型时使用的舍入模式。仅支持"rint"，默认值为"rint"。</td>
+        <td>str</td>
         <td>-</td>
     </tr>
     <tr>
         <td>scale_alg</td>
         <td>int</td>
         <td>可选</td>
-        <td>scale 计算算法，仅支持 1。</td>
-        <td>INT</td>
+        <td>scale计算算法，仅支持1，默认值为1。</td>
+        <td>int</td>
         <td>-</td>
     </tr>
     <tr>
         <td>dst_type</td>
         <td>int</td>
         <td>可选</td>
-        <td>y1 和 y2 的目标输出数据类型。23 表示 torch.float8_e5m2，24 表示 torch.float8_e4m3fn。</td>
-        <td>INT</td>
+        <td>y1和y2的目标输出数据类型。23表示torch.float8_e5m2，24表示torch.float8_e4m3fn，默认值为24。</td>
+        <td>int</td>
         <td>-</td>
     </tr>
     <tr>
         <td>dst_type_max</td>
         <td>float</td>
         <td>可选</td>
-        <td>预留参数，仅支持 0.0。</td>
-        <td>FLOAT</td>
+        <td>预留参数，仅支持0.0，默认值为0.0。</td>
+        <td>float</td>
         <td>-</td>
     </tr>
 </tbody>
@@ -213,8 +213,8 @@ torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
 
 ## 约束说明
 
-- 该接口支持训练场景下使用。
-- 该接口支持单算子模式调用。
+- 该接口仅支持训练场景，不支持推理场景。
+- 该接口仅支持单算子模式调用，不支持TorchAir图模式调用。
 - 数据类型约束：
   - `x`仅支持torch.float16、torch.bfloat16。
   - `group_index`仅支持torch.int64。
@@ -234,7 +234,7 @@ torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
 
 ## 调用说明
 
-- 单算子模式调用（eager）
+- 单算子模式调用（eager）：
 
     ```python
     import torch
@@ -244,9 +244,11 @@ torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
     M = 256
     N = 1024
 
+    # 构造NPU输入
     x = torch.randn(M, N, dtype=torch.bfloat16).npu()
     group_index = torch.tensor([64, 128, 192, 256], dtype=torch.int64).npu()
 
+    # 调用双轴MX量化接口
     y1, mxscale1, y2, mxscale2 = (
         torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
             x,
@@ -257,6 +259,7 @@ torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
             dst_type_max=0.0,
         )
     )
+    # 查看四个输出的shape
     print("y1 shape: ", y1.shape)
     print("mxscale1 shape: ", mxscale1.shape)
     print("y2 shape: ", y2.shape)
