@@ -689,45 +689,6 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(LocalTensor<float>& meanLo
     }
 }
 
-template <bool COUNT_OUT>
-__aicore__ inline void MergeOutScales(LocalTensor<float>& tmpLocal, GlobalTensor<float>& ws1Gm,
-                                      GlobalTensor<float>& ws2Gm, GlobalTensor<float>& outScale1Gm,
-                                      GlobalTensor<float>& outScale2Gm)
-{
-    if (GetBlockIdx() == 0) {
-        constexpr int64_t MAGIC_PAGE_BYTES = 128;
-        PipeBarrier<PIPE_ALL>();
-
-        DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
-
-        DataCopyExtParams cpInParam;
-        cpInParam.blockCount = GetBlockNum();
-        cpInParam.blockLen = sizeof(float) * 1;
-        cpInParam.srcStride = MAGIC_PAGE_BYTES - sizeof(float);
-        cpInParam.dstStride = 0;
-
-        DataCopyPad<float, PaddingMode::Compact>(tmpLocal, ws1Gm, cpInParam, padParams);
-        if constexpr (COUNT_OUT) {
-            DataCopyPad<float, PaddingMode::Compact>(tmpLocal[256], ws2Gm, cpInParam, padParams);
-        }
-
-        event_t eeee = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
-        SetFlag<HardEvent::MTE2_MTE3>(eeee);
-        WaitFlag<HardEvent::MTE2_MTE3>(eeee);
-
-        DataCopyExtParams cpOutParam;
-        cpOutParam.blockCount = 1;
-        cpOutParam.blockLen = sizeof(float) * GetBlockNum();
-        cpOutParam.srcStride = 0;
-        cpOutParam.dstStride = 0;
-
-        DataCopyPad(outScale1Gm, tmpLocal, cpOutParam);
-        if constexpr (COUNT_OUT) {
-            DataCopyPad(outScale2Gm, tmpLocal[256], cpOutParam);
-        }
-    }
-}
-
 } // namespace AddLayerNormQuantRegbase
 
 #endif // ADD_LAYER_NORM_QUANT_REGBASE_COMMON_H
