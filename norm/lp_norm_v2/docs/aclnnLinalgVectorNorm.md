@@ -24,13 +24,13 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnLinalgVectorNormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnLinalgVectorNorm”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnLinalgVectorNormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnLinalgVectorNorm”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnLinalgVectorNormGetWorkspaceSize(
   const aclTensor    *self,
   const aclScalar    *ord,
-  const aclIntArray   *dims,
+  const aclIntArray  *dims,
   bool                keepDims,
   const aclDataType   dtype,
   aclTensor          *out,
@@ -126,7 +126,7 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>计算输出张量。对应公式中的out。</td>
-      <td>若keepDims为true，除dim指定维度上的size为1以外，其余维度的shape需要与self保持一致；若keepDims为false，reduce轴的维度不保留，其余维度shape需要与self一致。</td>
+      <td>若keepDims为true，除dims指定维度上的size为1以外，其余维度的shape需要与self保持一致；若keepDims为false，reduce轴的维度不保留，其余维度shape需要与self一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -157,7 +157,7 @@ aclnnStatus aclnnLinalgVectorNorm(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -202,7 +202,7 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>self或out的shape超过8维。</td>
     </tr>
     <tr>
-      <td>out的shape不等于由self，dim，keepDim推导得到的shape。</td>
+      <td>out的shape不等于由self，dims，keepDims推导得到的shape。</td>
     </tr>
   </tbody></table>
 
@@ -247,12 +247,9 @@ aclnnStatus aclnnLinalgVectorNorm(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
-
-- 确定性计算
-  - aclnnLinalgVectorNorm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 - 确定性计算
   - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>、<term>Atlas 训练系列产品</term>：aclnnLinalgVectorNorm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
@@ -270,7 +267,7 @@ aclnnStatus aclnnLinalgVectorNorm(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
