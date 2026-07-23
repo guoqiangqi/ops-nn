@@ -8,6 +8,21 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file z_z_matmul_t_qbmmv3_fusion_pass.cpp
+ * \brief 将MatMul/MatMulV2/MatMulV3/BatchMatMul/BatchMatMulV2/BatchMatMulV3转换为QuantBatchMatmulV3。
+ *
+ * 融合规则：
+ *
+ *      x1       x2       bias(可选)                      x1       x2       bias(可选)   scale=1.0(const)
+ *       |        |          |                             |        |          |              |
+ *       +--------+----------+                             +--------+----------+--------------+
+ *                |                                                      |
+ *           MatMul系列            -------->                      QuantBatchMatmulV3
+ *                |                                                      |
+ *               out                                                    out
+ */
+
 #include "z_z_matmul_t_qbmmv3_fusion_pass.h"
 
 #include <cstdint>
@@ -33,8 +48,6 @@ constexpr char kOpTypeMatMulV3[] = "MatMulV3";
 constexpr char kOpTypeBatchMatMulV3[] = "BatchMatMulV3";
 constexpr int64_t kV3ScaleIdx = 2;
 constexpr int64_t kV3BiasIdx = 4;
-constexpr int64_t kMatmulBiasIdx = 2;
-constexpr int64_t kScaleDimOne = 1;
 constexpr uint64_t kScaleOneValue = 0x3F800000;
 
 bool IsBatchMatMulType(const GNode& node)
@@ -115,9 +128,12 @@ bool CheckInputDtype(const GNode& matchedNode)
     TensorDesc x1Desc;
     TensorDesc x2Desc;
     TensorDesc yDesc;
-    matchedNode.GetInputDesc(kX1InputIdx, x1Desc);
-    matchedNode.GetInputDesc(kX2InputIdx, x2Desc);
-    matchedNode.GetOutputDesc(0, yDesc);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kX1InputIdx, x1Desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get x1 input desc failed."), return true);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kX2InputIdx, x2Desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get x2 input desc failed."), return true);
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, yDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get output desc failed."), return true);
     DataType x1Dtype = x1Desc.GetDataType();
     DataType x2Dtype = x2Desc.GetDataType();
     DataType yDtype = yDesc.GetDataType();
@@ -233,7 +249,7 @@ std::unique_ptr<Graph> ZZMatMulTOQBMMV3FusionPass::Replacement(const std::unique
 
     EsTensorHolder rBias = nullptr;
     TensorDesc biasDesc;
-    if (matchedNode.GetInputDesc(kMatmulBiasIdx, biasDesc) == GRAPH_SUCCESS) {
+    if (matchedNode.GetInputDesc(kBiasInputIdx, biasDesc) == GRAPH_SUCCESS) {
         rBias = replaceGraphBuilder.CreateInput(kBiasInputIdx);
         rBias.GetProducer()->UpdateOutputDesc(0, biasDesc);
     }
