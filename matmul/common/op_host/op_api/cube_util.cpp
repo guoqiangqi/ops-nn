@@ -324,6 +324,13 @@ DataType CalcPromoteTypeCubeMathTypeNew(const DataType cubeTensorPromoteType, in
 // 根据promoteType + cubeMathType 判断是否要走HF32分支
 bool NeedCubeGoHF32(const DataType cubeTensorPromoteType, int8_t cubeMathType)
 {
+    DataType cubeTensorPromoteType_tmp = CalcUseFp16PromoteType(cubeTensorPromoteType);
+    DataType CalcUseHf32PromoteType_tmp = CalcUseHf32PromoteType(cubeTensorPromoteType);
+    DataType CalcAllowFp32DownPrecisionPromoteType_tmp = CalcAllowFp32DownPrecisionPromoteType(cubeTensorPromoteType);
+    DataType CalcKeepDtypePromoteType_tmp = CalcKeepDtypePromoteType(cubeTensorPromoteType);
+    DataType CalcForceGrpAccForFp32PromoteType_tmp = CalcForceGrpAccForFp32PromoteType(cubeTensorPromoteType);
+    DataType CalcPromoteTypeCubeMathTypeNew_tmp = CalcPromoteTypeCubeMathTypeNew(cubeTensorPromoteType, cubeMathType);
+
     // USE_HF32场景，如果promoteType为BF16或FP16时，提示不支持该选项
     if (cubeMathType == USE_HF32) {
         if (cubeTensorPromoteType == DataType::DT_BF16) {
