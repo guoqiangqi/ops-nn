@@ -25,6 +25,7 @@ constexpr uint32_t BL0_BUF_ELEMS = BL0_BUF_BYTES / sizeof(int8_t);
 constexpr uint32_t PAD_LIST_NUM = 4;
 constexpr uint32_t PAD_BOTTOM_VALUE = 255;
 constexpr uint32_t FLOAT_ONE_FIXED_POINT = 1065353216UL; // IEEE 754 representation of float 1.0
+constexpr uint32_t INVALID_GROUP_ITER = ~0u;
 
 static constexpr event_t EVT_MTE2_DONE = static_cast<event_t>(2);
 
@@ -259,7 +260,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         }
         // Initial actualCo_ from first group iter; subsequent iters update it.
         actualCo_ = CalcActualCoForGroupIter(0);
-        if (actualCo_ == ~0u) {
+        if (actualCo_ == INVALID_GROUP_ITER) {
             actualCo_ = 0;
         }
     }
@@ -455,7 +456,7 @@ __aicore__ inline uint32_t Conv2dSmallKernel<FmapType, weightType, biasType, out
     }
     uint32_t coutStart = nIdx_ * tiling_->singleCoreCo;
     if (coutStart >= curPerGroupCo) {
-        return ~0u; // signal: skip this iteration
+        return INVALID_GROUP_ITER; // signal: skip this iteration
     }
     uint32_t curActualCo = (coutStart + tiling_->singleCoreCo > curPerGroupCo) ? curPerGroupCo - coutStart :
                                                                                  tiling_->singleCoreCo;
@@ -1250,7 +1251,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     // packed fweight (OPT) and runs a full M->K->Fixpipe pass.
     for (uint32_t groupIter = 0; groupIter < singleGroupIter_; groupIter++) {
         uint32_t curActualCo = CalcActualCoForGroupIter(groupIter);
-        if (curActualCo == ~0u) {
+        if (curActualCo == INVALID_GROUP_ITER) {
             continue; // no valid co for this fweight
         }
         // Per-iteration output GM offset for this group/fweight.
