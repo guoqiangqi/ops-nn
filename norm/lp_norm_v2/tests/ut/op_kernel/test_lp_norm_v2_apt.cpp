@@ -84,6 +84,7 @@ TEST_F(lp_norm_v2_test, test_p2_float32)
     optiling::LpNormV2TilingData* tilingData = reinterpret_cast<optiling::LpNormV2TilingData*>(tiling);
 
     memset(tilingData, 0, tilingSize);
+    // tilingData->reduceTiling.batchInvariant = true;
     tilingData->reduceTiling.factorACntPerCore = 1;
     tilingData->reduceTiling.factorATotalCnt = 1;
     tilingData->reduceTiling.ubFactorA = 2;
@@ -121,6 +122,8 @@ TEST_F(lp_norm_v2_test, test_p2_float32)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(67114025);
+    // ICPU_RUN_KF((::lp_norm_v2<true, true, 20, 10, 0, TEMPLATE_P2>), blockNum, x, y, workspace,
+    //             (uint8_t*)tilingData);
     ICPU_RUN_KF((::lp_norm_v2<true, 20, 10, 0, TEMPLATE_P2>), blockNum, x, y, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
@@ -149,6 +152,7 @@ TEST_F(lp_norm_v2_test, test_p1_float32)
     optiling::LpNormV2TilingData* tilingData = reinterpret_cast<optiling::LpNormV2TilingData*>(tiling);
 
     memset(tilingData, 0, tilingSize);
+    // tilingData->reduceTiling.batchInvariant = true;
     tilingData->reduceTiling.factorACntPerCore = 1;
     tilingData->reduceTiling.factorATotalCnt = 1;
     tilingData->reduceTiling.ubFactorA = 2;
@@ -186,6 +190,8 @@ TEST_F(lp_norm_v2_test, test_p1_float32)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(33559593);
+    // ICPU_RUN_KF((::lp_norm_v2<true, true, 20, 10, 0, TEMPLATE_P1>), blockNum, x, y, workspace,
+    //             (uint8_t*)tilingData);
     ICPU_RUN_KF((::lp_norm_v2<true, 20, 10, 0, TEMPLATE_P1>), blockNum, x, y, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
@@ -214,6 +220,7 @@ TEST_F(lp_norm_v2_test, test_p_inf_float32)
     optiling::LpNormV2TilingData* tilingData = reinterpret_cast<optiling::LpNormV2TilingData*>(tiling);
 
     memset(tilingData, 0, tilingSize);
+    // tilingData->reduceTiling.batchInvariant = true;
     tilingData->reduceTiling.factorACntPerCore = 1;
     tilingData->reduceTiling.factorATotalCnt = 20;
     tilingData->reduceTiling.ubFactorA = 1;
@@ -251,6 +258,8 @@ TEST_F(lp_norm_v2_test, test_p_inf_float32)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(167777321);
+    // ICPU_RUN_KF((::lp_norm_v2<true, true, 20, 10, 0, TEMPLATE_P_INF>), blockNum, x, y, workspace,
+    //             (uint8_t*)tilingData);
     ICPU_RUN_KF((::lp_norm_v2<true, 20, 10, 0, TEMPLATE_P_INF>), blockNum, x, y, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
