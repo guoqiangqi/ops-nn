@@ -30,6 +30,9 @@ constexpr size_t X1_INNER_IDX = 0;
 constexpr size_t X1_OUTER_IDX = 1;
 constexpr size_t X2_INNER_IDX = 2;
 constexpr size_t X2_OUTER_IDX = 3;
+constexpr int64_t SHAPE_DIM_LOWER_BOUND = static_cast<int64_t>(1);
+constexpr int64_t SHAPE_DIM_UPPER_BOUND = static_cast<int64_t>(INT32_MAX);
+constexpr int64_t SHAPE_PRODUCT_UPPER_BOUND = static_cast<int64_t>(INT64_MAX);
 
 inline constexpr bool IsLowFloatInputType(ge::DataType dtype)
 {
@@ -937,26 +940,28 @@ bool QuantBatchMatmulV3Checker::CheckShapeInRangeForOptionalInputs(const gert::S
 
 bool QuantBatchMatmulV3Checker::CheckShapeInBoundary(const gert::Shape& shape, uint32_t shapeIdx) const
 {
-    int64_t mul = 1;
+    int64_t mul = SHAPE_DIM_LOWER_BOUND;
     const char* dimName = shapeIdx == GetX1Idx() ? "x1" : "x2";
-    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
-        int64_t curDim = shape.GetDim(i);
+    const size_t shapeDimNum = static_cast<size_t>(shape.GetDimNum());
+    for (size_t i = 0; i < shapeDimNum; ++i) {
+        const int64_t curDim = static_cast<int64_t>(shape.GetDim(i));
 
         OP_TILING_CHECK(
-            curDim <= 0 || curDim > static_cast<int64_t>(INT32_MAX),
+            curDim < SHAPE_DIM_LOWER_BOUND || curDim > SHAPE_DIM_UPPER_BOUND,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 inputParams_.opName, FormatString("%s dimension %zu", dimName, i).c_str(),
                 std::to_string(curDim).c_str(),
-                FormatString("the dimension value of %s must be within the range of [1,%d]", dimName, INT32_MAX)
+                FormatString("the dimension value of %s must be within the range of [1,%d]", dimName,
+                             static_cast<int32_t>(SHAPE_DIM_UPPER_BOUND))
                     .c_str()),
             return false);
 
-        OP_TILING_CHECK(mul > INT64_MAX / curDim,
+        OP_TILING_CHECK(mul > SHAPE_PRODUCT_UPPER_BOUND / curDim,
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                             inputParams_.opName, dimName, Shape2String(shape).c_str(),
                             "the product of shape dimensions must be within the range of INT64_MAX"),
                         return false);
-        mul *= curDim;
+        mul = static_cast<int64_t>(mul * curDim);
     }
     return true;
 }
