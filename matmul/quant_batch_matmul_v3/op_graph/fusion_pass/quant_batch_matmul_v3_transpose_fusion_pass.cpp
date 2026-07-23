@@ -98,39 +98,32 @@ bool IsTransposeType(const GNodePtr& node)
     return IsType(node, OP_TYPE_TRANSPOSE) || IsType(node, OP_TYPE_TRANSPOSED);
 }
 
-bool ResolveInputPort(const GNode& dstNode, int64_t dstInputPort, int64_t& resolvedDstInputPort)
-{
-    if (dstInputPort < 0) {
-        return false;
-    }
-
-    resolvedDstInputPort = dstInputPort;
-    if (dstInputPort != X1_SCALE_INDEX) {
-        return static_cast<size_t>(dstInputPort) < dstNode.GetInputsSize();
-    }
-
-    // Optional inputs are sparse in TorchAir but compact in GEIR. Resolve x1Scale by its registered input name.
-    GNode queryNode = dstNode;
-    int32_t namedInputPort = -1;
-    if (queryNode.GetInputIndexByName(AscendString(X1_SCALE_INPUT_NAME), namedInputPort) != GRAPH_SUCCESS ||
-        namedInputPort < 0) {
-        return false;
-    }
-    resolvedDstInputPort = static_cast<int64_t>(namedInputPort);
-    return true;
-}
-
 // Edge direction: srcNode:srcOutputPort ---> dstNode:resolvedDstInputPort.
+// TorchAir: optional inputs have placeholder nodes, prototype index == actual index.
+// GEIR: optional inputs are compacted (no placeholders), x1Scale (prototype index 5)
+//       must be resolved by its registered input name to get the actual port.
 GNodePtr GetInputNode(const GNode& dstNode, int64_t dstInputPort, int64_t* srcOutputPort = nullptr,
                       int64_t* resolvedDstInputPort = nullptr)
 {
-    int64_t actualDstInputPort = -1;
-    if (!ResolveInputPort(dstNode, dstInputPort, actualDstInputPort)) {
+    auto fail = [&]() {
         if (srcOutputPort != nullptr) {
             *srcOutputPort = 0xFF;
         }
         return nullptr;
+    };
+
+    int64_t actualDstInputPort = dstInputPort;
+    if (dstInputPort == X1_SCALE_INDEX) {
+        int32_t namedInputPort = -1;
+        if (dstNode.GetInputIndexByName(AscendString(X1_SCALE_INPUT_NAME), namedInputPort) != GRAPH_SUCCESS ||
+            namedInputPort < 0) {
+            return fail();
+        }
+        actualDstInputPort = static_cast<int64_t>(namedInputPort);
+    } else if (dstInputPort < 0 || static_cast<size_t>(dstInputPort) >= dstNode.GetInputsSize()) {
+        return fail();
     }
+
     if (resolvedDstInputPort != nullptr) {
         *resolvedDstInputPort = actualDstInputPort;
     }
