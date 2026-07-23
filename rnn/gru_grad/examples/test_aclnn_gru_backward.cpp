@@ -97,7 +97,7 @@ int main()
 {
     // 1. （固定写法）device/stream初始化，参考AscendCL对外接口列表
     // 根据自己的实际device填写deviceId
-    int32_t deviceId = 0;
+    int32_t deviceId = 1;
     aclrtStream stream;
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
@@ -179,20 +179,21 @@ int main()
     aclTensor* dbi = nullptr;
     aclTensor* dbh = nullptr;
 
-    // 输入数据(初始化为1.0)
-    std::vector<float> xHostData(GetShapeSize(xShape), 1.0f);
-    std::vector<float> wiHostData(GetShapeSize(wiShape), 1.0f);
-    std::vector<float> whHostData(GetShapeSize(whShape), 1.0f);
-    std::vector<float> biHostData(GetShapeSize(bShape), 1.0f);
-    std::vector<float> bhHostData(GetShapeSize(bShape), 1.0f);
-    std::vector<float> initHHostData(GetShapeSize(initHShape), 1.0f);
+    // 输入数据。注意: r/z 为 sigmoid 输出、n 为 tanh 输出，必须取非饱和值(如 0.3/0.5/0.2)，
+    // 否则激活导数为0会导致反向梯度全为0，看不出计算结果。
+    std::vector<float> xHostData(GetShapeSize(xShape), 0.5f);
+    std::vector<float> wiHostData(GetShapeSize(wiShape), 0.1f);
+    std::vector<float> whHostData(GetShapeSize(whShape), 0.1f);
+    std::vector<float> biHostData(GetShapeSize(bShape), 0.0f);
+    std::vector<float> bhHostData(GetShapeSize(bShape), 0.0f);
+    std::vector<float> initHHostData(GetShapeSize(initHShape), 0.5f);
     std::vector<float> dyHostData(GetShapeSize(dyShape), 1.0f);
-    std::vector<float> dhHostData(GetShapeSize(dhShape), 1.0f);
-    std::vector<float> rHostData(GetShapeSize(gateShape), 1.0f);
-    std::vector<float> zHostData(GetShapeSize(gateShape), 1.0f);
-    std::vector<float> nHostData(GetShapeSize(gateShape), 1.0f);
-    std::vector<float> hnHostData(GetShapeSize(gateShape), 1.0f);
-    std::vector<float> hHostData(GetShapeSize(gateShape), 1.0f);
+    std::vector<float> dhHostData(GetShapeSize(dhShape), 0.5f);
+    std::vector<float> rHostData(GetShapeSize(gateShape), 0.3f);  // reset gate(sigmoid), 非饱和
+    std::vector<float> zHostData(GetShapeSize(gateShape), 0.5f);  // update gate(sigmoid), 非饱和
+    std::vector<float> nHostData(GetShapeSize(gateShape), 0.2f);  // candidate(tanh), 非饱和
+    std::vector<float> hnHostData(GetShapeSize(gateShape), 0.3f); // W_hn*h_{t-1}+b_hn 中间值
+    std::vector<float> hHostData(GetShapeSize(gateShape), 0.5f);  // 隐藏状态 h
 
     // 反向传播输出数据(初始化为0)
     std::vector<float> dxHostData(GetShapeSize(dxShape), 0.0f);
@@ -274,6 +275,28 @@ int main()
     aclTensor* dparamsArray[] = {dwi, dwh, dbi, dbh};
     auto dparamsList = aclCreateTensorList(dparamsArray, sizeof(dparamsArray) / sizeof(dparamsArray[0]));
 
+    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    // 调用aclnnGRUBackward第一段接口
+    ret = aclnnGRUBackwardGetWorkspaceSize(x, paramsList, hxList, dy, dh, rList, zList, nList, hnList, hList, nullptr,
+                                           hasBias, numLayers, bidirectional, batchFirst, dx, dhPrev, dparamsList,
+                                           &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGRUBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    // 根据第一段接口计算出的workspaceSize申请device内存
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+    }
+    // 调用aclnnGRUBackward第二段接口
+    ret = aclnnGRUBackward(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGRUBackward failed. ERROR: %d\n", ret); return ret);
+
+    // 4. （固定写法）同步等待任务执行结束
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
     PrintOutResult("dx", dxShape, &dxDeviceAddr);
     PrintOutResult("dhPrev", dhPrevShape, &dhPrevDeviceAddr);
@@ -332,6 +355,9 @@ int main()
     aclrtFree(dwhDeviceAddr);
     aclrtFree(dbiDeviceAddr);
     aclrtFree(dbhDeviceAddr);
+    if (workspaceSize > 0) {
+        aclrtFree(workspaceAddr);
+    }
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
