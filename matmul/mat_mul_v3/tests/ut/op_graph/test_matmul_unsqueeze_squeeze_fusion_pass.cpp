@@ -58,9 +58,9 @@ void SetPlatformInfoWithL0c2out(const std::string& socVersion, const std::string
 
 TensorDesc MakeTensorDesc(const std::vector<int64_t>& dims, DataType dtype, Format format = FORMAT_ND)
 {
-    TensorDesc desc(Shape(dims), format, dtype);
+    TensorDesc desc(ge::Shape(dims), format, dtype);
     desc.SetOriginFormat(format);
-    desc.SetOriginShape(Shape(dims));
+    desc.SetOriginShape(ge::Shape(dims));
     return desc;
 }
 

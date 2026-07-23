@@ -59,8 +59,8 @@ EsTensorHolder CreateUnsqueezeNode(EsGraphBuilder& builder, const EsTensorHolder
     input.GetProducer()->GetOutputDesc(input.GetProducerOutIndex(), inDesc);
     auto inDims = inDesc.GetShape().GetDims();
     inDims.insert(inDims.begin() + axis, 1);
-    TensorDesc outDesc(Shape(inDims), inDesc.GetFormat(), inDesc.GetDataType());
-    outDesc.SetOriginShape(Shape(inDims));
+    TensorDesc outDesc(ge::Shape(inDims), inDesc.GetFormat(), inDesc.GetDataType());
+    outDesc.SetOriginShape(ge::Shape(inDims));
     outDesc.SetOriginFormat(inDesc.GetFormat());
     node.UpdateOutputDesc(0, outDesc);
 
@@ -87,8 +87,8 @@ EsTensorHolder CreateSqueezeNode(EsGraphBuilder& builder, const EsTensorHolder& 
     if (axis < static_cast<int64_t>(inDims.size())) {
         inDims.erase(inDims.begin() + axis);
     }
-    TensorDesc outDesc(Shape(inDims), inDesc.GetFormat(), inDesc.GetDataType());
-    outDesc.SetOriginShape(Shape(inDims));
+    TensorDesc outDesc(ge::Shape(inDims), inDesc.GetFormat(), inDesc.GetDataType());
+    outDesc.SetOriginShape(ge::Shape(inDims));
     outDesc.SetOriginFormat(inDesc.GetFormat());
     node.UpdateOutputDesc(0, outDesc);
 
@@ -118,7 +118,7 @@ EsTensorHolder CreateAscendDequantNode(EsGraphBuilder& builder, const EsTensorHo
 
 Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<SubgraphInput>& subgraphInputs)
 {
-    std::vector<Shape> inputShapes;
+    std::vector<ge::Shape> inputShapes;
     for (const auto& subgraphInput : subgraphInputs) {
         const auto& allInputs = subgraphInput.GetAllInputs();
         if (allInputs.empty()) {
@@ -190,8 +190,8 @@ TensorDesc CalcMatMulOutputDesc(size_t dimNumX1, size_t dimNumX2, bool bothOneDi
     } else if (dimNumX2 == 1) {
         matmulOutDims.insert(matmulOutDims.cend(), 1);
     }
-    matmulOutDesc.SetShape(Shape(matmulOutDims));
-    matmulOutDesc.SetOriginShape(Shape(matmulOutDims));
+    matmulOutDesc.SetShape(ge::Shape(matmulOutDims));
+    matmulOutDesc.SetOriginShape(ge::Shape(matmulOutDims));
     return matmulOutDesc;
 }
 
@@ -284,8 +284,8 @@ EsTensorHolder BuildDequantReplacement(EsGraphBuilder& builder, const GNode& mat
                       OPS_LOG_E(kPassName, "Get dequant output desc failed."), return nullptr);
     auto dequantOutDims = dequantOutDesc.GetShape().GetDims();
     dequantOutDims.insert(dequantOutDims.cend(), 1);
-    dequantOutDesc.SetShape(Shape(dequantOutDims));
-    dequantOutDesc.SetOriginShape(Shape(dequantOutDims));
+    dequantOutDesc.SetShape(ge::Shape(dequantOutDims));
+    dequantOutDesc.SetOriginShape(ge::Shape(dequantOutDims));
     rDequant.GetProducer()->UpdateOutputDesc(0, dequantOutDesc);
     return rDequant;
 }
