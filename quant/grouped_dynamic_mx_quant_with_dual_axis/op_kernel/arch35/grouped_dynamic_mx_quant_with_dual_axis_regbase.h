@@ -91,8 +91,8 @@ public:
     __aicore__ inline GroupedDynamicMxQuantWithDualAxisBase(
         const GroupedDynamicMxQuantWithDualAxisTilingData* tilingData, TPipe* pipe);
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2,
-                                GM_ADDR mxScale2);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR y1Scale, GM_ADDR y2,
+                                GM_ADDR y2Scale);
 
     __aicore__ inline void Process();
 
@@ -160,17 +160,17 @@ private:
     GlobalTensor<XType> xGm_;
     GlobalTensor<int64_t> groupIndexGm_;
     GlobalTensor<uint8_t> y1Gm_;
-    GlobalTensor<uint8_t> mxScale1Gm_;
+    GlobalTensor<uint8_t> y1ScaleGm_;
     GlobalTensor<uint8_t> y2Gm_;
-    GlobalTensor<uint8_t> mxScale2Gm_;
+    GlobalTensor<uint8_t> y2ScaleGm_;
     TQue<QuePosition::VECIN, 1> inQueue_;
     TQue<QuePosition::VECOUT, 1> y1OutQueue_;
     TQue<QuePosition::VECOUT, 1> y2OutQueue_;
-    TQue<QuePosition::VECOUT, 1> mxScale1OutQueue_;
-    TQue<QuePosition::VECOUT, 1> mxScale2OutQueue_;
-    TBuf<TPosition::VECCALC> mxScale1MaxExpBuf_;
-    TBuf<TPosition::VECCALC> mxScale1ReciprocalBuf_;
-    TBuf<TPosition::VECCALC> mxScale2MaxExpBuf_;
+    TQue<QuePosition::VECOUT, 1> y1ScaleOutQueue_;
+    TQue<QuePosition::VECOUT, 1> y2ScaleOutQueue_;
+    TBuf<TPosition::VECCALC> y1ScaleMaxExpBuf_;
+    TBuf<TPosition::VECCALC> y1ScaleReciprocalBuf_;
+    TBuf<TPosition::VECCALC> y2ScaleMaxExpBuf_;
 
     int64_t blockIdx_{0};
     int64_t totalCoreNum_{1};
@@ -194,7 +194,7 @@ __aicore__ inline GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode,
 
 template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t scaleAlg>
 __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Init(
-    GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2)
+    GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR y1Scale, GM_ADDR y2, GM_ADDR y2Scale)
 {
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
@@ -210,20 +210,20 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
     pipe_->InitBuffer(inQueue_, INPUT_QUEUE_DEPTH, rowBlockSize_ * colBlockSize_ * sizeof(XType));
     pipe_->InitBuffer(y1OutQueue_, OUTPUT_QUEUE_DEPTH, rowBlockSize_ * colBlockSize_ * sizeof(uint8_t));
     pipe_->InitBuffer(y2OutQueue_, OUTPUT_QUEUE_DEPTH, rowBlockSize_ * colBlockSize_ * sizeof(uint8_t));
-    pipe_->InitBuffer(mxScale1OutQueue_, OUTPUT_QUEUE_DEPTH,
+    pipe_->InitBuffer(y1ScaleOutQueue_, OUTPUT_QUEUE_DEPTH,
                       rowBlockSize_ * (colBlockSize_ / MX_BLOCK_SIZE) * sizeof(uint8_t));
-    pipe_->InitBuffer(mxScale2OutQueue_, OUTPUT_QUEUE_DEPTH, scale2UbBufferSize * sizeof(uint8_t));
-    pipe_->InitBuffer(mxScale1MaxExpBuf_, rowBlockSize_ * (colBlockSize_ / MX_BLOCK_SIZE) * sizeof(uint16_t));
-    pipe_->InitBuffer(mxScale1ReciprocalBuf_,
+    pipe_->InitBuffer(y2ScaleOutQueue_, OUTPUT_QUEUE_DEPTH, scale2UbBufferSize * sizeof(uint8_t));
+    pipe_->InitBuffer(y1ScaleMaxExpBuf_, rowBlockSize_ * (colBlockSize_ / MX_BLOCK_SIZE) * sizeof(uint16_t));
+    pipe_->InitBuffer(y1ScaleReciprocalBuf_,
                       rowBlockSize_ * AlignB16CountToUbBlock(colBlockSize_ / MX_BLOCK_SIZE) * sizeof(uint16_t));
-    pipe_->InitBuffer(mxScale2MaxExpBuf_, SCALE2_ROW_SLOT_COUNT * scale2UbColSize * sizeof(uint16_t));
+    pipe_->InitBuffer(y2ScaleMaxExpBuf_, SCALE2_ROW_SLOT_COUNT * scale2UbColSize * sizeof(uint16_t));
 
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ XType*>(x));
     groupIndexGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(groupIndex));
     y1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(y1));
-    mxScale1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(mxScale1));
+    y1ScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(y1Scale));
     y2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(y2));
-    mxScale2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(mxScale2));
+    y2ScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(y2Scale));
 
     xGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     groupIndexGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
@@ -328,10 +328,10 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
     int64_t calcRow = rowEnd - rowStart;
     int64_t calcCol = colEnd - colStart;
     LocalTensor<uint8_t> y1Local = y1OutQueue_.template AllocTensor<uint8_t>();
-    LocalTensor<uint8_t> scale1Local = mxScale1OutQueue_.template AllocTensor<uint8_t>();
-    LocalTensor<uint16_t> maxExpLocal = mxScale1MaxExpBuf_.template Get<uint16_t>();
-    LocalTensor<uint16_t> scale2MaxExpLocal = mxScale2MaxExpBuf_.template Get<uint16_t>();
-    LocalTensor<uint16_t> reciprocalLocal = mxScale1ReciprocalBuf_.template Get<uint16_t>();
+    LocalTensor<uint8_t> scale1Local = y1ScaleOutQueue_.template AllocTensor<uint8_t>();
+    LocalTensor<uint16_t> maxExpLocal = y1ScaleMaxExpBuf_.template Get<uint16_t>();
+    LocalTensor<uint16_t> scale2MaxExpLocal = y2ScaleMaxExpBuf_.template Get<uint16_t>();
+    LocalTensor<uint16_t> reciprocalLocal = y1ScaleReciprocalBuf_.template Get<uint16_t>();
 
     auto xAddr = reinterpret_cast<__ubuf__ XType*>(xLocal.GetPhyAddr());
     auto scale1MaxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
@@ -342,7 +342,7 @@ GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::Comput
     ComputeDualAxisMxMaxAndY1ByReg(calcRow, calcCol, xAddr, scale1MaxExpAddr, scale2MaxExpAddr, scale1Addr,
                                    reciprocalAddr, y1Addr);
 
-    mxScale1OutQueue_.template EnQue(scale1Local);
+    y1ScaleOutQueue_.template EnQue(scale1Local);
     y1OutQueue_.template EnQue(y1Local);
 }
 
@@ -353,8 +353,8 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
     int64_t calcRow = rowEnd - rowStart;
     int64_t calcCol = colEnd - colStart;
     LocalTensor<uint8_t> y2Local = y2OutQueue_.template AllocTensor<uint8_t>();
-    LocalTensor<uint8_t> scale2Local = mxScale2OutQueue_.template AllocTensor<uint8_t>();
-    LocalTensor<uint16_t> scale2MaxExpLocal = mxScale2MaxExpBuf_.template Get<uint16_t>();
+    LocalTensor<uint8_t> scale2Local = y2ScaleOutQueue_.template AllocTensor<uint8_t>();
+    LocalTensor<uint16_t> scale2MaxExpLocal = y2ScaleMaxExpBuf_.template Get<uint16_t>();
 
     auto xAddr = reinterpret_cast<__ubuf__ XType*>(xLocal.GetPhyAddr());
     auto scale2Addr = reinterpret_cast<__ubuf__ uint8_t*>(scale2Local.GetPhyAddr());
@@ -366,7 +366,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
     auto scale2ReciprocalAddr = scale2MaxExpAddr;
     ComputeY2DataByReg(calcRows, calcCols, xAddr, scale2ReciprocalAddr, y2Addr);
 
-    mxScale2OutQueue_.template EnQue(scale2Local);
+    y2ScaleOutQueue_.template EnQue(scale2Local);
     y2OutQueue_.template EnQue(y2Local);
 }
 
@@ -895,7 +895,7 @@ template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t
 __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, roundMode, scaleAlg>::CopyOutScale2(
     int64_t groupId, int64_t groupStart, int64_t groupEnd, int64_t rowBlockIdx, int64_t colStart, int64_t calcCol)
 {
-    LocalTensor<uint8_t> scale2Local = mxScale2OutQueue_.template DeQue<uint8_t>();
+    LocalTensor<uint8_t> scale2Local = y2ScaleOutQueue_.template DeQue<uint8_t>();
     DataCopyExtParams copyParams = {0, 0, 0, 0, 0};
     copyParams.blockCount = 1;
     copyParams.blockLen = static_cast<uint32_t>(calcCol * SCALE2_ROW_SLOT_COUNT *
@@ -905,20 +905,20 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
 
     int64_t scale2Row = groupStart / DOUBLE_MX_BLOCK_SIZE + groupId + rowBlockIdx;
     int64_t scale2Offset = (scale2Row * n_ + colStart) * SCALE2_ROW_SLOT_COUNT;
-    DataCopyPad(mxScale2Gm_[scale2Offset], scale2Local, copyParams);
+    DataCopyPad(y2ScaleGm_[scale2Offset], scale2Local, copyParams);
 
     int64_t rowBlocks = CeilDiv(groupEnd - groupStart, rowBlockSize_);
     int64_t nextGroupScale2Row = groupEnd / DOUBLE_MX_BLOCK_SIZE + groupId + 1;
     if (rowBlockIdx == rowBlocks - 1 && scale2Row + 1 < nextGroupScale2Row) {
-        // mxscale2 的第一维为 floor(M / 64) + G。该布局可能在当前组实际 scale 行和
+        // y2_scale 的第一维为 floor(M / 64) + G。该布局可能在当前组实际 scale 行和
         // 下一组起始行之间预留一行，需要显式写 0
         PipeBarrier<PIPE_ALL>();
         Duplicate<uint8_t>(scale2Local, static_cast<uint8_t>(0), static_cast<int32_t>(calcCol * SCALE2_ROW_SLOT_COUNT));
         PipeBarrier<PIPE_ALL>();
         int64_t paddingOffset = ((scale2Row + 1) * n_ + colStart) * SCALE2_ROW_SLOT_COUNT;
-        DataCopyPad(mxScale2Gm_[paddingOffset], scale2Local, copyParams);
+        DataCopyPad(y2ScaleGm_[paddingOffset], scale2Local, copyParams);
     }
-    mxScale2OutQueue_.FreeTensor(scale2Local);
+    y2ScaleOutQueue_.FreeTensor(scale2Local);
 }
 
 template <typename XType, typename YType, AscendC::RoundMode roundMode, uint64_t scaleAlg>
@@ -968,7 +968,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
     int64_t calcRow = rowEnd - rowStart;
     int64_t calcCol = colEnd - colStart;
     int64_t scaleCount = calcCol / MX_BLOCK_SIZE;
-    LocalTensor<uint8_t> scale1Local = mxScale1OutQueue_.template DeQue<uint8_t>();
+    LocalTensor<uint8_t> scale1Local = y1ScaleOutQueue_.template DeQue<uint8_t>();
 
     DataCopyExtParams copyParams = {0, 0, 0, 0, 0};
     copyParams.blockCount = static_cast<uint16_t>(calcRow);
@@ -978,8 +978,8 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
                                                  static_cast<int64_t>(sizeof(uint8_t)));
 
     int64_t scale1Offset = rowStart * scale1ColPairs_ * DIGIT_TWO + (colStart / DOUBLE_MX_BLOCK_SIZE) * DIGIT_TWO;
-    DataCopyPad<uint8_t, PaddingMode::Compact>(mxScale1Gm_[scale1Offset], scale1Local, copyParams);
-    mxScale1OutQueue_.FreeTensor(scale1Local);
+    DataCopyPad<uint8_t, PaddingMode::Compact>(y1ScaleGm_[scale1Offset], scale1Local, copyParams);
+    y1ScaleOutQueue_.FreeTensor(scale1Local);
 }
 } // namespace GroupedDynamicMxQuantWithDualAxis
 

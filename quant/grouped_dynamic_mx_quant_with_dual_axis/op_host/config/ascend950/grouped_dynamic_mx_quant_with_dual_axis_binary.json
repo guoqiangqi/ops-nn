@@ -25,9 +25,9 @@
       ],
       "outputs": [
         {"name": "y1", "index": 0, "dtype": "float8_e4m3fn", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
-        {"name": "mxscale1", "index": 1, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
+        {"name": "y1_scale", "index": 1, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
         {"name": "y2", "index": 2, "dtype": "float8_e4m3fn", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
-        {"name": "mxscale2", "index": 3, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}
+        {"name": "y2_scale", "index": 3, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}
       ],
       "attrs": [
         {"name": "dst_dtype", "dtype": "int", "value": null},
@@ -60,9 +60,9 @@
       ],
       "outputs": [
         {"name": "y1", "index": 0, "dtype": "float8_e5m2", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
-        {"name": "mxscale1", "index": 1, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
+        {"name": "y1_scale", "index": 1, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
         {"name": "y2", "index": 2, "dtype": "float8_e5m2", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
-        {"name": "mxscale2", "index": 3, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}
+        {"name": "y2_scale", "index": 3, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}
       ],
       "attrs": [
         {"name": "dst_dtype", "dtype": "int", "value": null},
@@ -95,9 +95,9 @@
       ],
       "outputs": [
         {"name": "y1", "index": 0, "dtype": "float8_e4m3fn", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
-        {"name": "mxscale1", "index": 1, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
+        {"name": "y1_scale", "index": 1, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
         {"name": "y2", "index": 2, "dtype": "float8_e4m3fn", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
-        {"name": "mxscale2", "index": 3, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}
+        {"name": "y2_scale", "index": 3, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}
       ],
       "attrs": [
         {"name": "dst_dtype", "dtype": "int", "value": null},
@@ -130,9 +130,9 @@
       ],
       "outputs": [
         {"name": "y1", "index": 0, "dtype": "float8_e5m2", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
-        {"name": "mxscale1", "index": 1, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
+        {"name": "y1_scale", "index": 1, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
         {"name": "y2", "index": 2, "dtype": "float8_e5m2", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
-        {"name": "mxscale2", "index": 3, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}
+        {"name": "y2_scale", "index": 3, "dtype": "float8_e8m0", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}
       ],
       "attrs": [
         {"name": "dst_dtype", "dtype": "int", "value": null},

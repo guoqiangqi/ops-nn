@@ -32,10 +32,10 @@ protected:
     static void TearDownTestCase() { std::cout << "GroupedDynamicMxQuantWithDualAxisTilingTest TearDown" << std::endl; }
 };
 
-static void ExecuteTestCase(ge::DataType xDtype, ge::DataType y1Dtype, ge::DataType mxScale1Dtype, ge::DataType y2Dtype,
-                            ge::DataType mxScale2Dtype, gert::StorageShape xShape, gert::StorageShape groupIndexShape,
-                            gert::StorageShape y1Shape, gert::StorageShape mxScale1Shape, gert::StorageShape y2Shape,
-                            gert::StorageShape mxScale2Shape, const string& roundMode, int64_t scaleAlg,
+static void ExecuteTestCase(ge::DataType xDtype, ge::DataType y1Dtype, ge::DataType y1ScaleDtype, ge::DataType y2Dtype,
+                            ge::DataType y2ScaleDtype, gert::StorageShape xShape, gert::StorageShape groupIndexShape,
+                            gert::StorageShape y1Shape, gert::StorageShape y1ScaleShape, gert::StorageShape y2Shape,
+                            gert::StorageShape y2ScaleShape, const string& roundMode, int64_t scaleAlg,
                             int64_t dstDtype, float maxDtypeValue, ge::graphStatus status = ge::GRAPH_SUCCESS,
                             ge::DataType groupIndexDtype = ge::DT_INT64)
 {
@@ -91,15 +91,15 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType y1Dtype, ge::DataT
                       .NodeIoNum(2, 4)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&xShape, &groupIndexShape})
-                      .OutputShapes({&y1Shape, &mxScale1Shape, &y2Shape, &mxScale2Shape})
+                      .OutputShapes({&y1Shape, &y1ScaleShape, &y2Shape, &y2ScaleShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, groupIndexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, y1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, mxScale1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, y1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, y2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(3, mxScale2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(3, y2ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"round_mode", Ops::NN::AnyValue::CreateFrom<string>(roundMode)},
                                   {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(scaleAlg)},
                                   {"dst_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dstDtype)},
@@ -128,11 +128,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_fp16_to_fp8_e4m3
     gert::StorageShape xShape = {{8, 8192}, {8, 8192}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{8, 8192}, {8, 8192}};
-    gert::StorageShape mxScale1Shape = {{8, 128, 2}, {8, 128, 2}};
+    gert::StorageShape y1ScaleShape = {{8, 128, 2}, {8, 128, 2}};
     gert::StorageShape y2Shape = {{8, 8192}, {8, 8192}};
-    gert::StorageShape mxScale2Shape = {{1, 8192, 2}, {1, 8192, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 8192, 2}, {1, 8192, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_SUCCESS);
 }
 
@@ -142,11 +142,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_bf16_to_fp8_e4m3
     gert::StorageShape xShape = {{4, 2048}, {4, 2048}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 32, 2}, {4, 32, 2}};
     gert::StorageShape y2Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 2048, 2}, {1, 2048, 2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_SUCCESS);
 }
 
@@ -156,11 +156,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_fp16_to_fp8_e5m2
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 35, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 35, 0.0f,
                     ge::GRAPH_SUCCESS);
 }
 
@@ -170,11 +170,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_bf16_to_fp8_e4m3
     gert::StorageShape xShape = {{256, 1024}, {256, 1024}};
     gert::StorageShape groupIndexShape = {{4}, {4}};
     gert::StorageShape y1Shape = {{256, 1024}, {256, 1024}};
-    gert::StorageShape mxScale1Shape = {{256, 16, 2}, {256, 16, 2}};
+    gert::StorageShape y1ScaleShape = {{256, 16, 2}, {256, 16, 2}};
     gert::StorageShape y2Shape = {{256, 1024}, {256, 1024}};
-    gert::StorageShape mxScale2Shape = {{8, 1024, 2}, {8, 1024, 2}};
+    gert::StorageShape y2ScaleShape = {{8, 1024, 2}, {8, 1024, 2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_SUCCESS);
 }
 
@@ -184,11 +184,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_partial_row_bloc
     gert::StorageShape xShape = {{1, 64}, {1, 64}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{1, 64}, {1, 64}};
-    gert::StorageShape mxScale1Shape = {{1, 1, 2}, {1, 1, 2}};
+    gert::StorageShape y1ScaleShape = {{1, 1, 2}, {1, 1, 2}};
     gert::StorageShape y2Shape = {{1, 64}, {1, 64}};
-    gert::StorageShape mxScale2Shape = {{1, 64, 2}, {1, 64, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 64, 2}, {1, 64, 2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_SUCCESS);
 }
 
@@ -198,11 +198,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_multi_col_block)
     gert::StorageShape xShape = {{2, 512}, {2, 512}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{2, 512}, {2, 512}};
-    gert::StorageShape mxScale1Shape = {{2, 8, 2}, {2, 8, 2}};
+    gert::StorageShape y1ScaleShape = {{2, 8, 2}, {2, 8, 2}};
     gert::StorageShape y2Shape = {{2, 512}, {2, 512}};
-    gert::StorageShape mxScale2Shape = {{1, 512, 2}, {1, 512, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 512, 2}, {1, 512, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_SUCCESS);
 }
 
@@ -212,11 +212,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_non_uniform_grou
     gert::StorageShape xShape = {{160, 1024}, {160, 1024}};
     gert::StorageShape groupIndexShape = {{3}, {3}};
     gert::StorageShape y1Shape = {{160, 1024}, {160, 1024}};
-    gert::StorageShape mxScale1Shape = {{160, 16, 2}, {160, 16, 2}};
+    gert::StorageShape y1ScaleShape = {{160, 16, 2}, {160, 16, 2}};
     gert::StorageShape y2Shape = {{160, 1024}, {160, 1024}};
-    gert::StorageShape mxScale2Shape = {{5, 1024, 2}, {5, 1024, 2}};
+    gert::StorageShape y2ScaleShape = {{5, 1024, 2}, {5, 1024, 2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_SUCCESS);
 }
 
@@ -226,11 +226,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_partial_last_col
     gert::StorageShape xShape = {{128, 640}, {128, 640}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{128, 640}, {128, 640}};
-    gert::StorageShape mxScale1Shape = {{128, 10, 2}, {128, 10, 2}};
+    gert::StorageShape y1ScaleShape = {{128, 10, 2}, {128, 10, 2}};
     gert::StorageShape y2Shape = {{128, 640}, {128, 640}};
-    gert::StorageShape mxScale2Shape = {{3, 640, 2}, {3, 640, 2}};
+    gert::StorageShape y2ScaleShape = {{3, 640, 2}, {3, 640, 2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_SUCCESS);
 }
 
@@ -240,11 +240,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_large_m_single_g
     gert::StorageShape xShape = {{512, 256}, {512, 256}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{512, 256}, {512, 256}};
-    gert::StorageShape mxScale1Shape = {{512, 4, 2}, {512, 4, 2}};
+    gert::StorageShape y1ScaleShape = {{512, 4, 2}, {512, 4, 2}};
     gert::StorageShape y2Shape = {{512, 256}, {512, 256}};
-    gert::StorageShape mxScale2Shape = {{9, 256, 2}, {9, 256, 2}};
+    gert::StorageShape y2ScaleShape = {{9, 256, 2}, {9, 256, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_SUCCESS);
 }
 
@@ -254,11 +254,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_full_row_blocks_
     gert::StorageShape xShape = {{128, 128}, {128, 128}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{128, 128}, {128, 128}};
-    gert::StorageShape mxScale1Shape = {{128, 2, 2}, {128, 2, 2}};
+    gert::StorageShape y1ScaleShape = {{128, 2, 2}, {128, 2, 2}};
     gert::StorageShape y2Shape = {{128, 128}, {128, 128}};
-    gert::StorageShape mxScale2Shape = {{3, 128, 2}, {3, 128, 2}};
+    gert::StorageShape y2ScaleShape = {{3, 128, 2}, {3, 128, 2}};
     ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_SUCCESS);
 }
 
@@ -269,11 +269,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_x_dim)
     gert::StorageShape xShape = {{4, 4096, 2}, {4, 4096, 2}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -282,11 +282,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_group_in
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{2, 2}, {2, 2}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -295,11 +295,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_x_not_64_aligned
     gert::StorageShape xShape = {{4, 100}, {4, 100}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 100}, {4, 100}};
-    gert::StorageShape mxScale1Shape = {{4, 1, 2}, {4, 1, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 1, 2}, {4, 1, 2}};
     gert::StorageShape y2Shape = {{4, 100}, {4, 100}};
-    gert::StorageShape mxScale2Shape = {{1, 100, 2}, {1, 100, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 100, 2}, {1, 100, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -308,11 +308,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_x_unknown_dim)
     gert::StorageShape xShape = {{0, 64}, {0, 64}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{1, 64}, {1, 64}};
-    gert::StorageShape mxScale1Shape = {{1, 1, 2}, {1, 1, 2}};
+    gert::StorageShape y1ScaleShape = {{1, 1, 2}, {1, 1, 2}};
     gert::StorageShape y2Shape = {{1, 64}, {1, 64}};
-    gert::StorageShape mxScale2Shape = {{1, 64, 2}, {1, 64, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 64, 2}, {1, 64, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -321,11 +321,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_group_index_empt
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{0}, {0}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -336,11 +336,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_x_dtype)
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_INT32, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -349,11 +349,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_group_in
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED, ge::DT_INT32);
 }
 
@@ -362,11 +362,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_y1_dtype
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT32, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, xShape,
-                    groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -375,11 +375,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_scale1_d
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_INT32, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -388,12 +388,12 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_y2_dtype_mismatc
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     // y1=E4M3FN, y2=E5M2: both valid individually but y1 != y2 → CheckDtype fails
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -402,12 +402,12 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_scale2_d
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     // scale2=FP32 while scale1=E8M0 → CheckDtype fails (scale2 != E8M0)
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_INT32,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -418,11 +418,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_round_mo
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "floor", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "floor", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -431,11 +431,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_scale_al
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 0, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 0, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -444,11 +444,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_dst_dtyp
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 99, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 99, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -457,11 +457,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_max_dtyp
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 1.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 1.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -470,12 +470,12 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_dst_dtype_mismat
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     // dstDtype=35 (FP8_E5M2) but both y output dtypes are DT_FLOAT8_E4M3FN (36).
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 35, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 35, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -486,11 +486,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_y1_shape_mismatc
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{2, 4096}, {2, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -499,11 +499,11 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_scale1_shape_mis
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 32, 2}, {4, 32, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }
 
@@ -512,10 +512,10 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_scale2_shape_mis
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape groupIndexShape = {{1}, {1}};
     gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y1ScaleShape = {{4, 64, 2}, {4, 64, 2}};
     gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
-    gert::StorageShape mxScale2Shape = {{2, 4096, 2}, {2, 4096, 2}};
+    gert::StorageShape y2ScaleShape = {{2, 4096, 2}, {2, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-                    xShape, groupIndexShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape, "rint", 1, 36, 0.0f,
+                    xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
                     ge::GRAPH_FAILED);
 }

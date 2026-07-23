@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：根据 group_index 描述的分组，对二维输入 x 一次性完成最后一维和倒数第二维两个方向的动态 MX 量化，分别输出两个方向的 FP8 量化结果 y1、y2 及对应的 FLOAT8_E8M0 缩放因子 mxscale1、mxscale2。
+- 算子功能：根据 group_index 描述的分组，对二维输入 x 一次性完成最后一维和倒数第二维两个方向的动态 MX 量化，分别输出两个方向的 FP8 量化结果 y1、y2 及对应的 FLOAT8_E8M0 缩放因子 y1_scale、y2_scale。
 - 计算说明：以 32 个元素为一个 MX block，每个 block 内共享一个 FLOAT8_E8M0 类型的 scale。对 -1 轴和 -2 轴分别独立计算 block 的 scale 和量化结果。
 
 - 计算公式：
@@ -117,7 +117,7 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>mxscale1</td>
+      <td>y1_scale</td>
       <td>输出</td>
       <td>表示 -1 轴每个分组对应的量化尺度。</td>
       <td><ul><li>shape 为 [M, ceil(N/64), 2]。</li><li>最后一维每 2 个 scale 成对存放；N 方向按 32 个元素生成一个 scale，并进行偶数 pad，pad 填充值为 0。</li></ul></td>
@@ -133,10 +133,10 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>mxscale2</td>
+      <td>y2_scale</td>
       <td>输出</td>
       <td>表示 -2 轴每个分组对应的量化尺度。</td>
-      <td><ul><li>shape 为 [floor(M/64)+G, N, 2]，其中 G 为 group_index 元素个数。</li><li>倒数第二维方向按 32 个元素生成一个 scale，并进行偶数 pad。</li><li>mxscale2 输出需要对每两行数据进行交织处理。</li></ul></td>
+      <td><ul><li>shape 为 [floor(M/64)+G, N, 2]，其中 G 为 group_index 元素个数。</li><li>倒数第二维方向按 32 个元素生成一个 scale，并进行偶数 pad。</li><li>y2_scale 输出需要对每两行数据进行交织处理。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
     </tr>
@@ -151,7 +151,7 @@
     <tr>
       <td>scale_alg</td>
       <td>可选属性</td>
-      <td>表示 mxscale1 和 mxscale2 的计算方法。</td>
+      <td>表示 y1_scale 和 y2_scale 的计算方法。</td>
       <td><ul><li>仅支持取值为 1，默认值为 1。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
@@ -178,7 +178,7 @@
 
 - 输入 x 的最后一维 N 必须能被 64 整除。
 - y1 和 y2 的 shape 需要与 x 一致，均为 [M, N]；y1 和 y2 的数据类型需要与 dst_dtype 指定的目标类型一致。
-- mxscale1 的 shape 为 [M, ceil(N/64), 2]；mxscale2 的 shape 为 [floor(M/64)+G, N, 2]，其中 G 为 group_index 元素个数。
+- y1_scale 的 shape 为 [M, ceil(N/64), 2]；y2_scale 的 shape 为 [floor(M/64)+G, N, 2]，其中 G 为 group_index 元素个数。
 - group_index 的最后一个元素必须等于 x.shape[0]，采用 cumsum 模式，每个值表示对应 group 的行数累积值。
 
 ## 调用说明

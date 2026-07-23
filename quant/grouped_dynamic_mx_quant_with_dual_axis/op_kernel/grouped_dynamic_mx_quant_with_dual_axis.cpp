@@ -31,7 +31,7 @@ struct RoundModeMapper {
 
 template <uint64_t roundMode, uint64_t scaleAlg>
 __global__ __aicore__ void grouped_dynamic_mx_quant_with_dual_axis(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1,
-                                                                   GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2,
+                                                                   GM_ADDR y1Scale, GM_ADDR y2, GM_ADDR y2Scale,
                                                                    GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
@@ -47,7 +47,7 @@ __global__ __aicore__ void grouped_dynamic_mx_quant_with_dual_axis(GM_ADDR x, GM
     TPipe pipe;
     constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;
     GroupedDynamicMxQuantWithDualAxisBase<DTYPE_X, DTYPE_Y1, ascendcRoundMode, scaleAlg> op(&tilingData, &pipe);
-    op.Init(x, groupIndex, y1, mxScale1, y2, mxScale2);
+    op.Init(x, groupIndex, y1, y1Scale, y2, y2Scale);
     op.Process();
 
 #if (__NPU_ARCH__ == 3510)

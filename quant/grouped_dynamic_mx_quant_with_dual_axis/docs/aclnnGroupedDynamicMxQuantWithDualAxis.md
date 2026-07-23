@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 接口功能：对二维输入 x 进行分组动态 MX 双轴量化。算子在单次调用中基于 groupIndex 完成 -1 轴和 -2 轴量化，输出 y1Out、mxscale1Out、y2Out 和 mxscale2Out。两个量化轴均依据 groupIndex 确定分组范围：在各分组内，-1 轴按列方向进行 MX 量化，-2 轴按行方向进行 MX 量化。
+- 接口功能：对二维输入 x 进行分组动态 MX 双轴量化。算子在单次调用中基于 groupIndex 完成 -1 轴和 -2 轴量化，输出 y1Out、y1ScaleOut、y2Out 和 y2ScaleOut。两个量化轴均依据 groupIndex 确定分组范围：在各分组内，-1 轴按列方向进行 MX 量化，-2 轴按行方向进行 MX 量化。
 - 计算说明：量化以 32 个元素为一个 MX block。scaleAlg = 1 时，每个 block 生成 FLOAT8_E8M0 类型 scale，并使用该 scale 将 block 内元素转换为 dstDtype 指定的数据类型。
 
 - 计算公式：
@@ -85,9 +85,9 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize(
   int64_t          dstDtype,
   double           maxDtypeValue,
   const aclTensor *y1Out,
-  const aclTensor *mxscale1Out,
+  const aclTensor *y1ScaleOut,
   const aclTensor *y2Out,
-  const aclTensor *mxscale2Out,
+  const aclTensor *y2ScaleOut,
   uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
@@ -160,7 +160,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
     <tr>
       <td>scaleAlg（int64_t）</td>
       <td>输入</td>
-      <td>mxscale1Out和mxscale2Out的scale计算算法。</td>
+      <td>y1ScaleOut和y2ScaleOut的scale计算算法。</td>
       <td><ul><li>仅支持取值为1。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
@@ -198,7 +198,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>×</td>
     </tr>
     <tr>
-      <td>mxscale1Out（const aclTensor*）</td>
+      <td>y1ScaleOut（const aclTensor*）</td>
       <td>输出</td>
       <td>表示-1轴每个分组对应的量化尺度。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape为[M,ceil(N/64),2]。</li><li>最后一维每2个scale成对存放；N方向按32个元素生成一个scale，并进行偶数pad，pad填充值为0。</li></ul></td>
@@ -218,10 +218,10 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>×</td>
     </tr>
     <tr>
-      <td>mxscale2Out（const aclTensor*）</td>
+      <td>y2ScaleOut（const aclTensor*）</td>
       <td>输出</td>
       <td>表示-2轴每个分组对应的量化尺度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[floor(M/64)+G,N,2]，其中G为groupIndex元素个数。</li><li>倒数第二维方向按32个元素生成一个scale，并进行偶数pad。</li><li>mxscale2Out输出需要对每两行数据进行交织处理。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[floor(M/64)+G,N,2]，其中G为groupIndex元素个数。</li><li>倒数第二维方向按32个元素生成一个scale，并进行偶数pad。</li><li>y2ScaleOut输出需要对每两行数据进行交织处理。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
@@ -271,12 +271,12 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x、groupIndex、y1Out、mxscale1Out、y2Out、mxscale2Out、workspaceSize或executor为空指针。</td>
+      <td>x、groupIndex、y1Out、y1ScaleOut、y2Out、y2ScaleOut、workspaceSize或executor为空指针。</td>
     </tr>
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="5">161002</td>
-      <td>x、groupIndex、y1Out、mxscale1Out、y2Out或mxscale2Out的数据类型、数据格式或shape不在支持范围内。</td>
+      <td>x、groupIndex、y1Out、y1ScaleOut、y2Out或y2ScaleOut的数据类型、数据格式或shape不在支持范围内。</td>
     </tr>
     <tr>
       <td>x为空Tensor、不是2维ND Tensor，或x.shape[1]不能被64整除。</td>
@@ -345,7 +345,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
 - aclnnGroupedDynamicMxQuantWithDualAxis默认确定性实现。
 - N需要64对齐。
 - y1Out和y2Out的shape需要与x一致，均为[M,N]；y1Out和y2Out的数据类型需要与dstDtype指定的目标类型一致。
-- mxscale1Out的shape由x决定，需要为[M,ceil(N/64),2]；mxscale2Out的shape由x和groupIndex共同决定，需要为[floor(M/64)+G,N,2]，其中G为groupIndex元素个数。
+- y1ScaleOut的shape由x决定，需要为[M,ceil(N/64),2]；y2ScaleOut的shape由x和groupIndex共同决定，需要为[floor(M/64)+G,N,2]，其中G为groupIndex元素个数。
 - groupIndex采用cumsum模式，每个元素表示对应group的结束行索引；每个元素值需要大于0且非递减，最后一个元素需要等于M（即x.shape[0]）。
 
 
@@ -482,8 +482,8 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
 
     std::vector<int64_t> xShape = {M, N};
     std::vector<int64_t> groupIndexShape = {G};
-    std::vector<int64_t> mxscale1OutShape = {M, N / SCALE_AXIS_UNIT, SCALE_PAIR};
-    std::vector<int64_t> mxscale2OutShape = {M / SCALE_AXIS_UNIT + G, N, SCALE_PAIR};
+    std::vector<int64_t> y1ScaleOutShape = {M, N / SCALE_AXIS_UNIT, SCALE_PAIR};
+    std::vector<int64_t> y2ScaleOutShape = {M / SCALE_AXIS_UNIT + G, N, SCALE_PAIR};
 
     // groupIndex: cumsum, last element must equal M
     std::vector<int64_t> groupIndexHostData = {64, 128, 192, 256};
@@ -497,8 +497,8 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     // output buffers
     std::vector<uint8_t> y1OutHostData(M * N, 0);
     std::vector<uint8_t> y2OutHostData(M * N, 0);
-    std::vector<uint8_t> mxscale1OutHostData(GetShapeSize(mxscale1OutShape), 0);
-    std::vector<uint8_t> mxscale2OutHostData(GetShapeSize(mxscale2OutShape), 0);
+    std::vector<uint8_t> y1ScaleOutHostData(GetShapeSize(y1ScaleOutShape), 0);
+    std::vector<uint8_t> y2ScaleOutHostData(GetShapeSize(y2ScaleOutShape), 0);
 
     // attributes
     char* roundModeOptional = const_cast<char*>("rint");
@@ -509,16 +509,16 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     void* xDeviceAddr = nullptr;
     void* groupIndexDeviceAddr = nullptr;
     void* y1OutDeviceAddr = nullptr;
-    void* mxscale1OutDeviceAddr = nullptr;
+    void* y1ScaleOutDeviceAddr = nullptr;
     void* y2OutDeviceAddr = nullptr;
-    void* mxscale2OutDeviceAddr = nullptr;
+    void* y2ScaleOutDeviceAddr = nullptr;
 
     aclTensor* x = nullptr;
     aclTensor* groupIndex = nullptr;
     aclTensor* y1Out = nullptr;
-    aclTensor* mxscale1Out = nullptr;
+    aclTensor* y1ScaleOut = nullptr;
     aclTensor* y2Out = nullptr;
-    aclTensor* mxscale2Out = nullptr;
+    aclTensor* y2ScaleOut = nullptr;
 
     // create x (BF16)
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_BF16, &x);
@@ -539,11 +539,11 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     std::unique_ptr<void, aclError (*)(void*)> y1OutDeviceAddrPtr(y1OutDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // create mxscale1Out (FLOAT8_E8M0)
-    ret = CreateAclTensor(mxscale1OutHostData, mxscale1OutShape, &mxscale1OutDeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
-                          &mxscale1Out);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> mxscale1OutTensorPtr(mxscale1Out, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> mxscale1OutDeviceAddrPtr(mxscale1OutDeviceAddr, aclrtFree);
+    // create y1ScaleOut (FLOAT8_E8M0)
+    ret = CreateAclTensor(y1ScaleOutHostData, y1ScaleOutShape, &y1ScaleOutDeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
+                          &y1ScaleOut);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> y1ScaleOutTensorPtr(y1ScaleOut, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> y1ScaleOutDeviceAddrPtr(y1ScaleOutDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // create y2Out (FLOAT8_E4M3FN)
@@ -552,18 +552,18 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     std::unique_ptr<void, aclError (*)(void*)> y2OutDeviceAddrPtr(y2OutDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // create mxscale2Out (FLOAT8_E8M0)
-    ret = CreateAclTensor(mxscale2OutHostData, mxscale2OutShape, &mxscale2OutDeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
-                          &mxscale2Out);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> mxscale2OutTensorPtr(mxscale2Out, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> mxscale2OutDeviceAddrPtr(mxscale2OutDeviceAddr, aclrtFree);
+    // create y2ScaleOut (FLOAT8_E8M0)
+    ret = CreateAclTensor(y2ScaleOutHostData, y2ScaleOutShape, &y2ScaleOutDeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
+                          &y2ScaleOut);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> y2ScaleOutTensorPtr(y2ScaleOut, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> y2ScaleOutDeviceAddrPtr(y2ScaleOutDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // first-stage API
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     ret = aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize(x, groupIndex, roundModeOptional, scaleAlg, dstDtype,
-                                                                 maxDtypeValue, y1Out, mxscale1Out, y2Out, mxscale2Out,
+                                                                 maxDtypeValue, y1Out, y1ScaleOut, y2Out, y2ScaleOut,
                                                                  &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
@@ -586,11 +586,11 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
 
     ret = CopyAndPrintOutput("y1Out", y1OutHostData, y1OutDeviceAddr);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CopyAndPrintOutput("mxscale1Out", mxscale1OutHostData, mxscale1OutDeviceAddr);
+    ret = CopyAndPrintOutput("y1ScaleOut", y1ScaleOutHostData, y1ScaleOutDeviceAddr);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CopyAndPrintOutput("y2Out", y2OutHostData, y2OutDeviceAddr);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CopyAndPrintOutput("mxscale2Out", mxscale2OutHostData, mxscale2OutDeviceAddr);
+    ret = CopyAndPrintOutput("y2ScaleOut", y2ScaleOutHostData, y2ScaleOutDeviceAddr);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     return ACL_SUCCESS;

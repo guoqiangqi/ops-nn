@@ -54,17 +54,17 @@ static int64_t CalculateBasicBlockUbSize(int64_t xTypeSize, int64_t ubBlockSize)
 {
     // 每行有 COL_BLOCK_SIZE / MX_BLOCK_SIZE 个 reciprocal 元素，先将该行字节数按一个 UB block 对齐，
     // 再乘以 ROW_BLOCK_SIZE，得到完整 reciprocal 缓冲区所需空间。
-    const int64_t mxScale1ReciprocalSize = ROW_BLOCK_SIZE *
-                                           CeilDiv((COL_BLOCK_SIZE / MX_BLOCK_SIZE) * xTypeSize, ubBlockSize) *
-                                           (ubBlockSize / xTypeSize) * xTypeSize;
+    const int64_t y1ScaleReciprocalSize = ROW_BLOCK_SIZE *
+                                          CeilDiv((COL_BLOCK_SIZE / MX_BLOCK_SIZE) * xTypeSize, ubBlockSize) *
+                                          (ubBlockSize / xTypeSize) * xTypeSize;
     return UB_QUEUE_DEPTH * ROW_BLOCK_SIZE * COL_BLOCK_SIZE * xTypeSize         // inQueue (XType): 64 KB
            + UB_QUEUE_DEPTH * ROW_BLOCK_SIZE * COL_BLOCK_SIZE                   // y1OutQueue: 32 KB
            + UB_QUEUE_DEPTH * ROW_BLOCK_SIZE * COL_BLOCK_SIZE                   // y2OutQueue: 32 KB
-           + UB_QUEUE_DEPTH * ROW_BLOCK_SIZE * (COL_BLOCK_SIZE / MX_BLOCK_SIZE) // mxScale1OutQueue: 1 KB
-           + UB_QUEUE_DEPTH * SCALE2_ROW_SLOT * COL_BLOCK_SIZE                  // mxScale2OutQueue : 1 KB
-           + SCALE_COUNT_PER_BLOCK * xTypeSize                                  // mxScale1MaxExpBuf: 1 KB
-           + mxScale1ReciprocalSize                                             // mxScale1ReciprocalBuf: 2 KB
-           + SCALE2_ROW_SLOT * COL_BLOCK_SIZE * xTypeSize; // mxScale2MaxExpBuf: 1 KB, total: 134 KB
+           + UB_QUEUE_DEPTH * ROW_BLOCK_SIZE * (COL_BLOCK_SIZE / MX_BLOCK_SIZE) // y1ScaleOutQueue: 1 KB
+           + UB_QUEUE_DEPTH * SCALE2_ROW_SLOT * COL_BLOCK_SIZE                  // y2ScaleOutQueue : 1 KB
+           + SCALE_COUNT_PER_BLOCK * xTypeSize                                  // y1ScaleMaxExpBuf: 1 KB
+           + y1ScaleReciprocalSize                                              // y1ScaleReciprocalBuf: 2 KB
+           + SCALE2_ROW_SLOT * COL_BLOCK_SIZE * xTypeSize;                      // y2ScaleMaxExpBuf: 1 KB, total: 134 KB
 }
 
 static bool IsSupportedInputDtype(ge::DataType dtype) { return dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16; }
@@ -185,7 +185,7 @@ static ge::graphStatus CheckDtype(gert::TilingContext* context,
     auto scale2Dtype = scale2Desc->GetDataType();
     OP_CHECK_IF(
         scale1Dtype != ge::DT_FLOAT8_E8M0 || scale2Dtype != ge::DT_FLOAT8_E8M0,
-        OP_LOGE(context, "mxscale1 and mxscale2 dtypes should both be FLOAT8_E8M0, but got mxscale1=%s, mxscale2=%s.",
+        OP_LOGE(context, "y1_scale and y2_scale dtypes should both be FLOAT8_E8M0, but got y1_scale=%s, y2_scale=%s.",
                 ge::TypeUtils::DataTypeToSerialString(scale1Dtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(scale2Dtype).c_str()),
         return ge::GRAPH_FAILED);
@@ -261,14 +261,14 @@ static ge::graphStatus CheckOutputShape(gert::TilingContext* context,
 
     int64_t expectedScale1Dim1 = tilingParam.n / SCALE_AXIS_UNIT;
     OP_CHECK_IF(!IsSameShape3D(scale1Shape, tilingParam.m, expectedScale1Dim1, SCALE_PAIR),
-                OP_LOGE(context, "mxscale1 shape should be [M=%ld, N/64=%ld, 2], but got [%ld,%ld,%ld].", tilingParam.m,
+                OP_LOGE(context, "y1_scale shape should be [M=%ld, N/64=%ld, 2], but got [%ld,%ld,%ld].", tilingParam.m,
                         expectedScale1Dim1, scale1Shape.GetDim(0), scale1Shape.GetDim(1), scale1Shape.GetDim(2)),
                 return ge::GRAPH_FAILED);
 
     int64_t expectedScale2Dim0 = tilingParam.m / SCALE_AXIS_UNIT + tilingParam.groupNum;
     OP_CHECK_IF(
         !IsSameShape3D(scale2Shape, expectedScale2Dim0, tilingParam.n, SCALE_PAIR),
-        OP_LOGE(context, "mxscale2 shape should be [floor(M/64)+groupNum=%ld, N=%ld, 2], but got [%ld,%ld,%ld].",
+        OP_LOGE(context, "y2_scale shape should be [floor(M/64)+groupNum=%ld, N=%ld, 2], but got [%ld,%ld,%ld].",
                 expectedScale2Dim0, tilingParam.n, scale2Shape.GetDim(0), scale2Shape.GetDim(1), scale2Shape.GetDim(2)),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
