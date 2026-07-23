@@ -95,7 +95,7 @@ __aicore__ inline void UpdateSrcAddrBaseOnBatchDoutIdx(Intf* self, uint64_t curL
 
 template <class Intf, class src0_T>
 __aicore__ inline void LoadToA1(Intf* self, bool cachePosA1, uint64_t kaIdx, const Out2L1ScalarParams& params,
-                                bool isLoadA1, uint64_t kaStepIdx)
+                                bool isLoadA1, uint64_t kaStepIdx, bool skipAlloc = false)
 {
     if (!isLoadA1) {
         return;
@@ -115,6 +115,9 @@ __aicore__ inline void LoadToA1(Intf* self, bool cachePosA1, uint64_t kaIdx, con
     }
 
     if (params.isLoad2L1A) {
+        if (skipAlloc) {
+            return;
+        }
         LocalTensor<typename Intf::SrcT> useA1Buf;
         if (cachePosA1) {
             useA1Buf = self->ctx.a1Ping_.template AllocTensor<typename Intf::SrcT>();
@@ -134,13 +137,16 @@ __aicore__ inline void LoadToA1(Intf* self, bool cachePosA1, uint64_t kaIdx, con
 
 template <class Intf, class src1_T>
 __aicore__ inline void LoadToB1(Intf* self, bool cachePosB1, const Out2L1ScalarParams& params, uint64_t kbStepIdx,
-                                bool& skipCurrentHiCompute)
+                                bool& skipCurrentHiCompute, bool skipAlloc = false)
 {
     skipCurrentHiCompute = false;
     if (params.isLoad2L1B) {
         B1HiCopyParams hiParams;
         if (CalB1HiCopyParams(self, kbStepIdx, params, hiParams)) {
             skipCurrentHiCompute = true;
+            return;
+        }
+        if (skipAlloc) {
             return;
         }
         LocalTensor<typename Intf::SrcT> useB1Buf = cachePosB1 ?
@@ -166,7 +172,8 @@ __aicore__ inline void LoadToB1(Intf* self, bool cachePosB1, const Out2L1ScalarP
 
 template <class Intf, class src1_T>
 __aicore__ inline void LoadToB1SplitKernelHW(Intf* self, bool cachePosB1, const Out2L1ScalarParams& params,
-                                             uint64_t kbStepIdx, uint64_t hkIdx, bool& skipCurrentHiCompute)
+                                             uint64_t kbStepIdx, uint64_t hkIdx, bool& skipCurrentHiCompute,
+                                             bool skipAlloc = false)
 {
     skipCurrentHiCompute = false;
     // 需要载入BL1的条件为，被计算的BL0块是BL1上的第一块数据，一次载入完整BL1大小
@@ -180,6 +187,9 @@ __aicore__ inline void LoadToB1SplitKernelHW(Intf* self, bool cachePosB1, const 
         B1HiCopyParams hiParams;
         if (CalB1HiCopyParamsSplitKernelHW(self, kbStepIdx, hkIdx, params, hiParams)) {
             skipCurrentHiCompute = true;
+            return;
+        }
+        if (skipAlloc) {
             return;
         }
         LocalTensor<typename Intf::SrcT> useB1Buf = cachePosB1 ?
