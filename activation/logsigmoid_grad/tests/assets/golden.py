@@ -10,13 +10,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
 __golden__ = {"kernel": {"log_sigmoid_grad": "log_sigmoid_grad_golden"}}
 
 
 def log_sigmoid_grad_golden(grads, features, **kwargs):
-    '''
+    """
     Golden function for logsigmoid_grad.
     All the parameters (names and order) follow @logsigmoid_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,12 +26,12 @@ def log_sigmoid_grad_golden(grads, features, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
     import torch.nn.functional as F
 
     dtype = features.dtype
-    if 'float16' in str(dtype) or 'bfloat16' in str(dtype):
+    if "float16" in str(dtype) or "bfloat16" in str(dtype):
         grads = grads.astype("float32")
         features = features.astype("float32")
 
@@ -48,6 +47,6 @@ def log_sigmoid_grad_golden(grads, features, **kwargs):
     auto_grad = input_tensor.grad * grad_output
 
     auto_grad = auto_grad.detach().numpy()
-    if 'float16' in str(dtype) or 'bfloat16' in str(dtype):
+    if "float16" in str(dtype) or "bfloat16" in str(dtype):
         auto_grad = auto_grad.astype(dtype)
     return auto_grad

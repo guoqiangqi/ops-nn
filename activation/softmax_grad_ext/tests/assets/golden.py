@@ -10,13 +10,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
 __golden__ = {"kernel": {"softmax_grad_ext": "softmax_grad_ext_golden"}}
 
 
 def softmax_grad_ext_golden(grad, x1, x2, *, axes=-1, keep_dims=True, **kwargs):
-    '''
+    """
     Golden function for softmax_grad_ext.
     All the parameters (names and order) follow @softmax_grad_ext_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +26,7 @@ def softmax_grad_ext_golden(grad, x1, x2, *, axes=-1, keep_dims=True, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import tensorflow as tf
     from tensorflow.python.ops import gen_math_ops
 
@@ -38,11 +37,15 @@ def softmax_grad_ext_golden(grad, x1, x2, *, axes=-1, keep_dims=True, **kwargs):
     x2_data = x2
 
     tf.compat.v1.disable_eager_execution()
-    softmax_shape = tf.compat.v1.placeholder(shape=softmax_data.shape, dtype=softmax_data.dtype)
-    grad_softmax_shape = tf.compat.v1.placeholder(shape=grad_softmax_data.shape, dtype=grad_softmax_data.dtype)
+    softmax_shape = tf.compat.v1.placeholder(
+        shape=softmax_data.shape, dtype=softmax_data.dtype
+    )
+    grad_softmax_shape = tf.compat.v1.placeholder(
+        shape=grad_softmax_data.shape, dtype=grad_softmax_data.dtype
+    )
     x2_tf = tf.compat.v1.placeholder(shape=x2_data.shape, dtype=x2_data.dtype)
 
-    if grad_softmax_data.dtype.name in ('float16', 'bfloat16'):
+    if grad_softmax_data.dtype.name in ("float16", "bfloat16"):
         softmax_shape = gen_math_ops.cast(softmax_shape, tf.float32)
         grad_softmax_shape = gen_math_ops.cast(grad_softmax_shape, tf.float32)
         x2_tf = gen_math_ops.cast(x2_tf, tf.float32)
@@ -54,10 +57,14 @@ def softmax_grad_ext_golden(grad, x1, x2, *, axes=-1, keep_dims=True, **kwargs):
     sub0 = gen_math_ops.sub(mul2, mul1)
     mul3 = gen_math_ops.mul(sub0, x2_tf)
 
-    if grad_softmax_data.dtype.name in ('float16', 'bfloat16'):
+    if grad_softmax_data.dtype.name in ("float16", "bfloat16"):
         mul3 = gen_math_ops.cast(mul3, grad_softmax_data.dtype.name)
 
-    feed_dict = {grad_softmax_shape: grad_softmax_data, softmax_shape: softmax_data, x2_tf: x2_data}
+    feed_dict = {
+        grad_softmax_shape: grad_softmax_data,
+        softmax_shape: softmax_data,
+        x2_tf: x2_data,
+    }
     init_op = tf.compat.v1.global_variables_initializer()
     with tf.compat.v1.Session() as sess:
         sess.run(init_op)

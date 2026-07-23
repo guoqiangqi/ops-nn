@@ -12,24 +12,30 @@
 import numpy as np
 from ml_dtypes import bfloat16
 
-__golden__ = {
-    "kernel": {
-        "gemm_v3": "gemm_v3_golden"
-    }
-}
+__golden__ = {"kernel": {"gemm_v3": "gemm_v3_golden"}}
 
 _FRACTAL_DIMS = {
-    "float16":  (16, 16),
+    "float16": (16, 16),
     "bfloat16": (16, 16),
-    "float32":  (16, 8),
+    "float32": (16, 8),
 }
 
 
-def customize_inputs(a, b, c=None, *, transpose_a=False, transpose_b=False,
-                     alpha=1.0, beta=1.0, enable_hf32=False, **kwargs):
-    input_formats = kwargs.get('input_formats', ())
-    input_ori_shapes = kwargs.get('input_ori_shapes', ())
-    if len(input_formats) > 1 and input_formats[1] == 'FRACTAL_NZ':
+def customize_inputs(
+    a,
+    b,
+    c=None,
+    *,
+    transpose_a=False,
+    transpose_b=False,
+    alpha=1.0,
+    beta=1.0,
+    enable_hf32=False,
+    **kwargs,
+):
+    input_formats = kwargs.get("input_formats", ())
+    input_ori_shapes = kwargs.get("input_ori_shapes", ())
+    if len(input_formats) > 1 and input_formats[1] == "FRACTAL_NZ":
         b_dtype_str = _dtype_to_str(b.dtype)
         ori_shape = input_ori_shapes[1] if len(input_ori_shapes) > 1 else None
         b = _nz_to_nd(b, b_dtype_str, ori_shape)
@@ -40,15 +46,31 @@ def pre_compare(*outputs, **kwargs):
     return list(outputs)
 
 
-def gemm_v3_golden(a, b, c=None, *, transpose_a=False, transpose_b=False,
-                   alpha=1.0, beta=1.0, enable_hf32=False, **kwargs):
+def gemm_v3_golden(
+    a,
+    b,
+    c=None,
+    *,
+    transpose_a=False,
+    transpose_b=False,
+    alpha=1.0,
+    beta=1.0,
+    enable_hf32=False,
+    **kwargs,
+):
     a, b, c = customize_inputs(
-        a, b, c,
-        transpose_a=transpose_a, transpose_b=transpose_b,
-        alpha=alpha, beta=beta, enable_hf32=enable_hf32, **kwargs)
+        a,
+        b,
+        c,
+        transpose_a=transpose_a,
+        transpose_b=transpose_b,
+        alpha=alpha,
+        beta=beta,
+        enable_hf32=enable_hf32,
+        **kwargs,
+    )
 
     a_dtype = a.dtype
-    b_dtype = b.dtype
 
     is_hf32 = enable_hf32
 
@@ -90,7 +112,6 @@ def gemm_v3_golden(a, b, c=None, *, transpose_a=False, transpose_b=False,
 
 
 class GemmV3Assets:
-
     golden = gemm_v3_golden
     customize_inputs = customize_inputs
     pre_compare = pre_compare
@@ -126,7 +147,12 @@ def _nz_to_nd(data, dtype_str, ori_shape=None):
     m0, n0 = _FRACTAL_DIMS.get(dtype_str, (16, 16))
     shape = data.shape
     batch_dims = len(shape) - 4
-    perm = list(range(batch_dims)) + [batch_dims + 1, batch_dims + 2, batch_dims + 0, batch_dims + 3]
+    perm = list(range(batch_dims)) + [
+        batch_dims + 1,
+        batch_dims + 2,
+        batch_dims + 0,
+        batch_dims + 3,
+    ]
     data = np.transpose(data, perm)
     m1 = shape[batch_dims + 1]
     m0_actual = shape[batch_dims + 2]
@@ -147,11 +173,19 @@ def _nd_to_fractal_nz(data, dtype_str):
     n1 = (N + n0 - 1) // n0
     padded_M = m1 * m0
     padded_N = n1 * n0
-    pad_width = [(0, 0)] * (len(data.shape) - 2) + [(0, padded_M - M), (0, padded_N - N)]
+    pad_width = [(0, 0)] * (len(data.shape) - 2) + [
+        (0, padded_M - M),
+        (0, padded_N - N),
+    ]
     data = np.pad(data, pad_width, mode="constant")
     data = data.reshape(*data.shape[:-2], m1, m0, n1, n0)
     batch_dims = len(data.shape) - 4
-    perm = list(range(batch_dims)) + [batch_dims + 2, batch_dims + 0, batch_dims + 1, batch_dims + 3]
+    perm = list(range(batch_dims)) + [
+        batch_dims + 2,
+        batch_dims + 0,
+        batch_dims + 1,
+        batch_dims + 3,
+    ]
     data = np.transpose(data, perm)
     return data
 

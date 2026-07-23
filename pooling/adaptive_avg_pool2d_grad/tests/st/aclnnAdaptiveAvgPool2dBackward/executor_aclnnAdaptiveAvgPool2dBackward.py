@@ -15,7 +15,6 @@ import torch
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.configs.results_config import TaskResult
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 
 
@@ -23,12 +22,14 @@ from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 class AclnnAdaptiveAvgPool2dGradApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         output = None
-        if self.device == 'cpu':
-            dtype = input_data.kwargs['gradOutput'].dtype
-            output = torch.ops.aten._adaptive_avg_pool2d_backward(input_data.kwargs['gradOutput'].to(torch.float32),
-                                                                  input_data.kwargs['Input'].to(torch.float32))
+        if self.device == "cpu":
+            dtype = input_data.kwargs["gradOutput"].dtype
+            output = torch.ops.aten._adaptive_avg_pool2d_backward(
+                input_data.kwargs["gradOutput"].to(torch.float32),
+                input_data.kwargs["Input"].to(torch.float32),
+            )
             return output.to(dtype)
         return output
-    
+
     def get_format(self, input_data: InputDataset, index=None, name=None):
         return AclFormat.ACL_FORMAT_NCHW

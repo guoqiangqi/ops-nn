@@ -10,13 +10,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
 __golden__ = {"kernel": {"scatter_nd": "scatter_nd_golden"}}
 
 
 def scatter_nd_golden(indices, x, shape, **kwargs):
-    '''
+    """
     Golden function for scatter_nd.
     All the parameters (names and order) follow @scatter_nd_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,8 +26,9 @@ def scatter_nd_golden(indices, x, shape, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import tensorflow as tf
+
     tf.compat.v1.disable_eager_execution()
     indices_data = indices
     updates_data = x
@@ -43,5 +43,7 @@ def scatter_nd_golden(indices, x, shape, **kwargs):
 
     with tf.compat.v1.Session() as sess:
         scatter_res = tf.compat.v1.scatter_nd(indices, updates, shape, name=None)
-        res = sess.run(scatter_res, feed_dict={updates: updates_data, indices: indices_data})
+        res = sess.run(
+            scatter_res, feed_dict={updates: updates_data, indices: indices_data}
+        )
     return res

@@ -13,13 +13,25 @@
 import numpy as np
 from copy import deepcopy
 
-__golden__ = {"kernel": {"max_pool3d_grad_with_argmax": "max_pool3d_grad_with_argmax_golden"}}
+__golden__ = {
+    "kernel": {"max_pool3d_grad_with_argmax": "max_pool3d_grad_with_argmax_golden"}
+}
 
 
-def max_pool3d_grad_with_argmax_golden(x, grad, argmax, *, ksize, strides, pads,
-                                        dilation=[1, 1, 1], ceil_mode=False,
-                                        data_format="NCDHW", **kwargs):
-    '''
+def max_pool3d_grad_with_argmax_golden(
+    x,
+    grad,
+    argmax,
+    *,
+    ksize,
+    strides,
+    pads,
+    dilation=[1, 1, 1],
+    ceil_mode=False,
+    data_format="NCDHW",
+    **kwargs,
+):
+    """
     Golden function for max_pool3d_grad_with_argmax.
     All the parameters (names and order) follow @max_pool3d_grad_with_argmax_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -30,9 +42,8 @@ def max_pool3d_grad_with_argmax_golden(x, grad, argmax, *, ksize, strides, pads,
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
-    import torch.nn.functional as F
 
     input_x = deepcopy(x)
     inpu_x_dtype = input_x.dtype
@@ -47,31 +58,37 @@ def max_pool3d_grad_with_argmax_golden(x, grad, argmax, *, ksize, strides, pads,
     max_out = deepcopy(grad)
     max_indices = deepcopy(argmax)
 
-    #NDHWC -> NCDHW
-    if attr_op_format == 'NDHWC':
+    # NDHWC -> NCDHW
+    if attr_op_format == "NDHWC":
         input_x = input_x.transpose(0, 4, 1, 2, 3)
         max_out = max_out.transpose(0, 4, 1, 2, 3)
         max_indices = max_indices.transpose(0, 4, 1, 2, 3)
 
     max_indices = max_indices.astype(np.int64)
-    if (inpu_x_dtype == 'bfloat16' or inpu_x_dtype == 'float16'):
+    if inpu_x_dtype == "bfloat16" or inpu_x_dtype == "float16":
         input_x = input_x.astype(np.float32)
         max_out = max_out.astype(np.float32)
     input_x = torch.from_numpy(input_x)
     max_out = torch.from_numpy(max_out)
     max_indices = torch.from_numpy(max_indices)
 
-    backward_out = torch.ops.aten.max_pool3d_with_indices_backward(max_out, input_x, kernel_size=attr_re_ksize,
-                                                                   stride=attr_re_strides, padding=attr_re_pads,
-                                                                   dilation=attr_op_dilations, ceil_mode=attr_op_ceil_mode,
-                                                                   indices=max_indices)
-    if (inpu_x_dtype == 'bfloat16' or inpu_x_dtype == 'float16'):
+    backward_out = torch.ops.aten.max_pool3d_with_indices_backward(
+        max_out,
+        input_x,
+        kernel_size=attr_re_ksize,
+        stride=attr_re_strides,
+        padding=attr_re_pads,
+        dilation=attr_op_dilations,
+        ceil_mode=attr_op_ceil_mode,
+        indices=max_indices,
+    )
+    if inpu_x_dtype == "bfloat16" or inpu_x_dtype == "float16":
         backward_out = backward_out.numpy().astype(inpu_x_dtype)
     else:
         backward_out = backward_out.numpy()
 
     # NCDHW -> NDHWC
-    if attr_op_format == 'NDHWC':
+    if attr_op_format == "NDHWC":
         backward_out = backward_out.transpose(0, 2, 3, 4, 1)
 
     return backward_out

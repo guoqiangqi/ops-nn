@@ -29,20 +29,22 @@ class AsceneEmbeddingDenseBackwardApi(BaseApi):
         if self.device == "cpu":
             self.data_device = torch.device("cpu")
         elif self.device == "pyaclnn":
-            self.data_device = torch.device(f"npu:0")
+            self.data_device = torch.device("npu:0")
 
     def init_by_input_data(self, input_data: InputDataset):
-
-        indices_new = torch.from_numpy(np.random.randint(0, input_data.kwargs["numWeights"],
-                                                                          size=input_data.kwargs["indices"].shape))
+        indices_new = torch.from_numpy(
+            np.random.randint(
+                0,
+                input_data.kwargs["numWeights"],
+                size=input_data.kwargs["indices"].shape,
+            )
+        )
         if self.device == "pyaclnn":
-            import torch_npu
             input_data.kwargs["indices"] = indices_new.npu()
         else:
             input_data.kwargs["indices"] = indices_new.to(self.data_device)
-       
-    def __call__(self, input_data: InputDataset, with_output: bool = False):
 
+    def __call__(self, input_data: InputDataset, with_output: bool = False):
         if self.device == "gpu":
             device = f"cuda:{self.device_id}"
         elif self.device == "npu":
@@ -52,8 +54,12 @@ class AsceneEmbeddingDenseBackwardApi(BaseApi):
 
         self.grad = input_data.kwargs["grad"].to(device)
         self.indices = input_data.kwargs["indices"].to(device)
-        output = torch.ops.aten.embedding_dense_backward(self.grad, self.indices, input_data.kwargs["numWeights"],
-                                                         input_data.kwargs["paddingIdx"],
-                                                         input_data.kwargs["scaleGradByFreq"])
+        output = torch.ops.aten.embedding_dense_backward(
+            self.grad,
+            self.indices,
+            input_data.kwargs["numWeights"],
+            input_data.kwargs["paddingIdx"],
+            input_data.kwargs["scaleGradByFreq"],
+        )
 
         return output
