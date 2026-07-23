@@ -188,12 +188,14 @@ static void TestOneParamCase(const QuantMatmulActivationQuantTestParam& param)
     aclTensor* x2Desc = nullptr;
     if (!param.x2Shape.empty()) {
         const aclFormat format = param.x2Format;
-        vector<int64_t> storageShape;
-        if ((format == aclFormat::ACL_FORMAT_FRACTAL_NZ_C0_32 || format == aclFormat::ACL_FORMAT_FRACTAL_NZ) &&
-            param.x2Type == ACL_FLOAT8_E4M3FN) {
-            storageShape = GenerateNZShape(param.x2Shape, param.x2Type);
-        } else {
-            storageShape = param.x2StorageShape.empty() ? param.x2Shape : param.x2StorageShape;
+        vector<int64_t> storageShape = param.x2StorageShape;
+        if (storageShape.empty()) {
+            if ((format == aclFormat::ACL_FORMAT_FRACTAL_NZ_C0_32 || format == aclFormat::ACL_FORMAT_FRACTAL_NZ) &&
+                param.x2Type == ACL_FLOAT8_E4M3FN) {
+                storageShape = GenerateNZShape(param.x2Shape, param.x2Type);
+            } else {
+                storageShape = param.x2Shape;
+            }
         }
         const vector<int64_t> x2Stride = MakeDefaultStride(param.x2Shape);
         x2Desc = aclCreateTensor(param.x2Shape.data(), param.x2Shape.size(), param.x2Type, x2Stride.data(), 0, format,
