@@ -609,12 +609,12 @@ bool QuantBatchMatmulV3Checker::CheckShapeValidInPerblockMode(const gert::Shape&
             "when the quantization mode is G-B or B-B, the last two dimensions of scale must be equal to the last two "
             "dimensions of x2 ceildivided by 128"),
         return false);
-    int64_t x1MIndex = inputParams_.transA ? (x1ShapeLen - 1) : (x1ShapeLen - 2);
-    int64_t x1KIndex = inputParams_.transA ? (x1ShapeLen - 2) : (x1ShapeLen - 1);
-    uint64_t x1M = x1Shape.GetDim(x1MIndex);
-    uint64_t scaleX1M = pertoken.GetDim(x1MIndex);
-    uint64_t x1K = x1Shape.GetDim(x1KIndex);
-    uint64_t scaleX1K = pertoken.GetDim(x1KIndex);
+    const size_t x1MIndex = inputParams_.transA ? (x1ShapeLen - LAST_FIRST_DIM_INDEX) : (x1ShapeLen - DIM_NUM_TWO);
+    const size_t x1KIndex = inputParams_.transA ? (x1ShapeLen - DIM_NUM_TWO) : (x1ShapeLen - LAST_FIRST_DIM_INDEX);
+    const uint64_t x1M = static_cast<uint64_t>(x1Shape.GetDim(x1MIndex));
+    const uint64_t scaleX1M = static_cast<uint64_t>(pertoken.GetDim(x1MIndex));
+    const uint64_t x1K = static_cast<uint64_t>(x1Shape.GetDim(x1KIndex));
+    const uint64_t scaleX1K = static_cast<uint64_t>(pertoken.GetDim(x1KIndex));
     OP_TILING_CHECK((ops::CeilDiv(x1M, inputParams_.groupSizeM) != scaleX1M),
                     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                         inputParams_.opName, "groupSizeM, pertokenScaleM, x1M",
