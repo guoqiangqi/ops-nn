@@ -1,0 +1,1735 @@
+[
+  {
+    "id": 0,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 1,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": true,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": true,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": true,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          0
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          0
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          0
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1024,
+          1024
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1024,
+          1024
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1024,
+          1024
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.0,
+          0.0
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.0,
+          0.0
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": [
+          "nan"
+        ]
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": true,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 13,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": true,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": true,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "name": "InplaceApplyKerasMomentum",
+    "aclnn_name": "InplaceApplyKerasMomentum",
+    "api_type": "aclnn_inplace_apply_keras_momentum",
+    "aclnn_api_type": "sample_aclnn_api",
+    "standard": {
+      "acc": "single_bm",
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "var",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "accum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "lr",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.01,
+          0.01
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "grad",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": true,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "momentum",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0.9,
+          0.9
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_locking",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "use_nesterov",
+        "type": "attr",
+        "required": true,
+        "dtype": "bool",
+        "shape": null,
+        "range_values": false,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  }
+]
