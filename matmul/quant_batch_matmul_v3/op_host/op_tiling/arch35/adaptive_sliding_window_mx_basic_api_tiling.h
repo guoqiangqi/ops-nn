@@ -38,15 +38,15 @@ private:
     };
 
     void Reset();
-    void CalculateNBufferNum4MX();
-    MxL1EstimateParams BuildL1EstimateParams4MX(uint64_t kL1) const;
-    void ApplyMultiBufferL1Tiling4MX(const MxL1EstimateParams& params, uint32_t l1BufferNum);
+    void CalculateNBufferNum();
+    MxL1EstimateParams BuildL1EstimateParams(uint64_t kL1) const;
+    void ApplyMultiBufferL1Tiling(const MxL1EstimateParams& params, uint32_t l1BufferNum);
     uint64_t GetHalfKFallbackScaleKL1(uint64_t kL1) const;
     uint64_t GetFullCoverScaleKL1IfPossible(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
     bool CanReduceStepKToTwo(uint64_t stepKTwoKL1) const;
-    bool CanFitL1BufferNum4MX(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
-    uint32_t SelectL1BufferNum4MX(const MxL1EstimateParams& params) const;
-    uint64_t CalcUsedL1Size4MX(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
+    bool CanFitL1BufferNum(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
+    uint32_t SelectL1BufferNum(const MxL1EstimateParams& params) const;
+    uint64_t CalcUsedL1Size(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
     uint64_t CalcMxFullKLoadSize(uint64_t outerSize, ge::DataType dataDtype, ge::DataType scaleDtype) const;
     bool ShouldKeepAFullLoadByRepeatLoadRatio() const;
     bool IsMxMte2Bound(double gmBandwidthTbps, double l2BandwidthTbps) const;
