@@ -16,12 +16,12 @@
 #include <map>
 #include "gtest/gtest.h"
 
-#include "../../../op_api/aclnn_quant_matmul_activation_quant_weight_nz.h"
+#include "../../../../op_api/aclnn_quant_matmul_activation_quant_weight_nz.h"
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/platform.h"
-#include "../../../../../tests/ut/common/ut_string_utils.h"
+#include "../../../../../../tests/ut/common/ut_string_utils.h"
 
 using namespace std;
 using namespace ut_str;
@@ -188,14 +188,12 @@ static void TestOneParamCase(const QuantMatmulActivationQuantTestParam& param)
     aclTensor* x2Desc = nullptr;
     if (!param.x2Shape.empty()) {
         const aclFormat format = param.x2Format;
-        vector<int64_t> storageShape = param.x2StorageShape;
-        if (storageShape.empty()) {
-            if ((format == aclFormat::ACL_FORMAT_FRACTAL_NZ_C0_32 || format == aclFormat::ACL_FORMAT_FRACTAL_NZ) &&
-                param.x2Type == ACL_FLOAT8_E4M3FN) {
-                storageShape = GenerateNZShape(param.x2Shape, param.x2Type);
-            } else {
-                storageShape = param.x2Shape;
-            }
+        vector<int64_t> storageShape;
+        if ((format == aclFormat::ACL_FORMAT_FRACTAL_NZ_C0_32 || format == aclFormat::ACL_FORMAT_FRACTAL_NZ) &&
+            param.x2Type == ACL_FLOAT8_E4M3FN) {
+            storageShape = GenerateNZShape(param.x2Shape, param.x2Type);
+        } else {
+            storageShape = param.x2StorageShape.empty() ? param.x2Shape : param.x2StorageShape;
         }
         const vector<int64_t> x2Stride = MakeDefaultStride(param.x2Shape);
         x2Desc = aclCreateTensor(param.x2Shape.data(), param.x2Shape.size(), param.x2Type, x2Stride.data(), 0, format,
