@@ -67,7 +67,6 @@ constexpr int X1_INDEX = 0;
 constexpr int X2_INDEX = 1;
 constexpr int X2_SCALE_INDEX = 2;
 constexpr int X1_SCALE_INDEX = 5;
-constexpr char X1_SCALE_INPUT_NAME[] = "pertoken_scale";
 constexpr int MINI_SHAPE_LEN = 2;
 constexpr int MX_SCALE_LEN = 3;
 constexpr int INNER_SHAPE_LIMIT = 65535;
@@ -98,36 +97,11 @@ bool IsTransposeType(const GNodePtr& node)
     return IsType(node, OP_TYPE_TRANSPOSE) || IsType(node, OP_TYPE_TRANSPOSED);
 }
 
-// Edge direction: srcNode:srcOutputPort ---> dstNode:resolvedDstInputPort.
-// TorchAir: optional inputs have placeholder nodes, prototype index == actual index.
-// GEIR: optional inputs are compacted (no placeholders), x1Scale (prototype index 5)
-//       must be resolved by its registered input name to get the actual port.
-GNodePtr GetInputNode(const GNode& dstNode, int64_t dstInputPort, int64_t* srcOutputPort = nullptr,
-                      int64_t* resolvedDstInputPort = nullptr)
+// 边方向：srcNode:srcOutputPort  --->  dstNode:dstInputPort
+// 返回srcNode，并可选地将源节点输出端口写入srcOutputPort。
+GNodePtr GetInputNode(const GNode& dstNode, int64_t dstInputPort, int64_t* srcOutputPort = nullptr)
 {
-    auto fail = [&]() {
-        if (srcOutputPort != nullptr) {
-            *srcOutputPort = 0xFF;
-        }
-        return nullptr;
-    };
-
-    int64_t actualDstInputPort = dstInputPort;
-    if (dstInputPort == X1_SCALE_INDEX) {
-        int32_t namedInputPort = -1;
-        if (dstNode.GetInputIndexByName(AscendString(X1_SCALE_INPUT_NAME), namedInputPort) != GRAPH_SUCCESS ||
-            namedInputPort < 0) {
-            return fail();
-        }
-        actualDstInputPort = static_cast<int64_t>(namedInputPort);
-    } else if (dstInputPort < 0 || static_cast<size_t>(dstInputPort) >= dstNode.GetInputsSize()) {
-        return fail();
-    }
-
-    if (resolvedDstInputPort != nullptr) {
-        *resolvedDstInputPort = actualDstInputPort;
-    }
-    auto [srcNode, resolvedSrcOutputPort] = dstNode.GetInDataNodesAndPortIndexs(actualDstInputPort);
+    auto [srcNode, resolvedSrcOutputPort] = dstNode.GetInDataNodesAndPortIndexs(dstInputPort);
     if (srcOutputPort != nullptr) {
         *srcOutputPort = resolvedSrcOutputPort;
     }
@@ -280,8 +254,7 @@ bool IsBitcastPattern(const GNode& nodeQuantBmmv3, bool isDynamic)
 {
     static const std::array<int64_t, 4> quantDstInputPorts = {X1_INDEX, X2_INDEX, X1_SCALE_INDEX, X2_SCALE_INDEX};
     for (auto quantDstInputPort : quantDstInputPorts) {
-        int64_t actualQuantDstInputPort = -1;
-        auto srcNode = GetInputNode(nodeQuantBmmv3, quantDstInputPort, nullptr, &actualQuantDstInputPort);
+        auto srcNode = GetInputNode(nodeQuantBmmv3, quantDstInputPort);
         if (!IsType(srcNode, OP_TYPE_BITCAST)) {
             continue;
         }
@@ -291,7 +264,7 @@ bool IsBitcastPattern(const GNode& nodeQuantBmmv3, bool isDynamic)
         if (quantDstInputPort == X1_SCALE_INDEX || quantDstInputPort == X2_SCALE_INDEX) {
             // scale张量在特定shape场景下可能使用等价于Transpose的Reshape。
             TensorDesc inputDesc;
-            if (nodeQuantBmmv3.GetInputDesc(actualQuantDstInputPort, inputDesc) == GRAPH_SUCCESS &&
+            if (nodeQuantBmmv3.GetInputDesc(quantDstInputPort, inputDesc) == GRAPH_SUCCESS &&
                 IsNodeEqualTrans(inputDesc, srcNodeBeforeBitcast, isDynamic)) {
                 return true;
             }
@@ -376,16 +349,12 @@ bool GetScaleTransNode(const GNode& nodeQuantBmmv3, const GNodePtr& nodeTransX1,
         return true;
     }
 
-    int64_t actualX1ScaleInputPort = -1;
-    auto nodeX1Scale = GetInputNode(nodeQuantBmmv3, X1_SCALE_INDEX, nullptr, &actualX1ScaleInputPort);
-    if (isBitcastPattern && IsType(nodeX1Scale, OP_TYPE_BITCAST)) {
-        nodeX1Scale = GetInputNode(*nodeX1Scale, 0);
-    }
+    auto nodeX1Scale = GetTransposeCandidateNode(nodeQuantBmmv3, X1_SCALE_INDEX, isBitcastPattern);
     auto nodeX2Scale = GetTransposeCandidateNode(nodeQuantBmmv3, X2_SCALE_INDEX, isBitcastPattern);
 
     TensorDesc x1ScaleDesc;
     if (nodeTransX1 != nullptr && nodeX1Scale != nullptr &&
-        nodeQuantBmmv3.GetInputDesc(actualX1ScaleInputPort, x1ScaleDesc) == GRAPH_SUCCESS &&
+        nodeQuantBmmv3.GetInputDesc(X1_SCALE_INDEX, x1ScaleDesc) == GRAPH_SUCCESS &&
         IsNodeEqualTrans(x1ScaleDesc, nodeX1Scale, isDynamic)) {
         nodeTransX1Scale = nodeX1Scale;
     }
@@ -456,11 +425,10 @@ bool RelinkNode(const GraphPtr& graph, GNode& nodeQuantBmmv3, const GNodePtr& no
         return false;
     }
 
-    int64_t actualQuantDstInputPort = -1;
-    auto candidateDstNode = GetInputNode(nodeQuantBmmv3, quantDstInputPort, nullptr, &actualQuantDstInputPort);
+    auto candidateDstNode = GetInputNode(nodeQuantBmmv3, quantDstInputPort);
     const bool relinkToBitcast = isBitcastPattern && IsType(candidateDstNode, OP_TYPE_BITCAST);
     auto& dstNode = relinkToBitcast ? *candidateDstNode : nodeQuantBmmv3;
-    const int64_t dstInputPort = relinkToBitcast ? 0 : actualQuantDstInputPort;
+    const int64_t dstInputPort = relinkToBitcast ? 0 : quantDstInputPort;
 
     // 先删除类transpose节点到后继节点的输出边。
     if (graph->RemoveEdge(*nodeTrans, 0, dstNode, dstInputPort) != GRAPH_SUCCESS) {
@@ -475,7 +443,7 @@ bool RelinkNode(const GraphPtr& graph, GNode& nodeQuantBmmv3, const GNodePtr& no
 
     if (relinkToBitcast) {
         TensorDesc quantInputDesc;
-        if (nodeQuantBmmv3.GetInputDesc(actualQuantDstInputPort, quantInputDesc) != GRAPH_SUCCESS) {
+        if (nodeQuantBmmv3.GetInputDesc(quantDstInputPort, quantInputDesc) != GRAPH_SUCCESS) {
             OP_LOGW(PASS_NAME, "Failed to get QuantBatchMatmulV3 input desc.");
             return false;
         }
@@ -487,7 +455,7 @@ bool RelinkNode(const GraphPtr& graph, GNode& nodeQuantBmmv3, const GNodePtr& no
         // 后续还会更新QuantBatchMatmulV3输入desc，这里保留Bitcast输出侧dtype。
         inputDesc.SetDataType(quantInputDesc.GetDataType());
     }
-    if (nodeQuantBmmv3.UpdateInputDesc(actualQuantDstInputPort, inputDesc) != GRAPH_SUCCESS) {
+    if (nodeQuantBmmv3.UpdateInputDesc(quantDstInputPort, inputDesc) != GRAPH_SUCCESS) {
         OP_LOGW(PASS_NAME, "Failed to update QuantBatchMatmulV3 input desc.");
         return false;
     }
