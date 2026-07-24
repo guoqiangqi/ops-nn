@@ -23,7 +23,7 @@
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
 #include "apply_adam_w_quant_tiling_def.h"
-#include "apply_adam_w_quant_tiling_arch35.h"
+#include "arch35/apply_adam_w_quant_tiling_arch35.h"
 
 using namespace std;
 using namespace ge;

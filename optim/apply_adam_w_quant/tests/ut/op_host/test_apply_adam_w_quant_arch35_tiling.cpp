@@ -24,7 +24,7 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include "../../../op_host/apply_adam_w_quant_tiling_def.h"
-#include "../../../op_host/apply_adam_w_quant_tiling_arch35.h"
+#include "../../../op_host/arch35/apply_adam_w_quant_tiling_arch35.h"
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "register/op_impl_registry.h"

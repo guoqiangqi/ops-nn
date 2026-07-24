@@ -19,7 +19,7 @@
 #define APPLY_ADAM_W_QUANT_ARCH35_TILING_H
 
 #include "register/op_impl_registry.h"
-#include "../op_kernel/arch35/apply_adam_w_quant_tiling_data.h"
+#include "../../op_kernel/arch35/apply_adam_w_quant_tiling_data.h"
 
 namespace optiling {
 class ApplyAdamWQuantRegbaseTiling {
