@@ -55,15 +55,25 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     bool isDmaPerOutputTooHigh = (input_.hIn > SPLIT_H_DMA_PER_OUTPUT_LIMIT * input_.hOut * input_.wOut);
     bool isSingleRowSmallKernel = (input_.hOut <= 1) &&
                                   (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
+    // fp16 strong-H-down + moderate-W-down (case 000140: hIn=80,wIn=171,hOut=13,wOut=66,kH=8,kW=4):
+    // SplitH's transpose + per-Ho RMW overhead loses to SmallKernel (priority 4), which reduces the
+    // small (kH*kW<128) window directly. Narrow guard so only this shape class yields to SmallKernel.
+    bool isFp16StrongHDownSmallKernel =
+        (computeInfo_.xDtypeSize < sizeof(float)) && (input_.wOut < input_.wIn) && (input_.hOut <= 16) &&
+        (input_.hIn <= 100) && (input_.wIn >= 140) && (computeInfo_.kernelHMax >= 7) &&
+        (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
     bool isCapable = isWSmall && (isWUpsampling || isHDownsampling) && isNcEnough && isWOutBounded &&
-                     !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel && IsMeetUbSize();
+                     !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel &&
+                     !isFp16StrongHDownSmallKernel && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitHTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-            "NC=%lu, isSmallKernelBetter=%s, isDmaPerOutputTooHigh=%s, isSingleRowSmallKernel=%s, result=%s",
+            "NC=%lu, isSmallKernelBetter=%s, isDmaPerOutputTooHigh=%s, isSingleRowSmallKernel=%s, "
+            "isFp16StrongHDownSmallKernel=%s, result=%s",
             computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
             isSmallKernelBetter ? "true" : "false", isDmaPerOutputTooHigh ? "true" : "false",
-            isSingleRowSmallKernel ? "true" : "false", isCapable ? "true" : "false");
+            isSingleRowSmallKernel ? "true" : "false", isFp16StrongHDownSmallKernel ? "true" : "false",
+            isCapable ? "true" : "false");
     return isCapable;
 }
 
