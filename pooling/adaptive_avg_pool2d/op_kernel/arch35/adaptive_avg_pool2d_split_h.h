@@ -74,6 +74,7 @@ private:
     // wi→wo reverse mapping buffers for W-upsampling
     TBuf<QuePosition::VECCALC> wiWoStartBuf_;
     TBuf<QuePosition::VECCALC> wiWoCountBuf_;
+    TBuf<QuePosition::VECCALC> extraWoIdxBuf_;
 };
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -122,9 +123,13 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
     }
 
     uint64_t wiBufSize = ops::CeilAlign(static_cast<uint64_t>(wIn) * sizeof(int32_t), dataBlock);
+    uint64_t extraWoIdxBufSize = ops::CeilAlign(static_cast<uint64_t>(wOut) * sizeof(int32_t), dataBlock);
     if (wOut > wIn) {
         this->pipe_->InitBuffer(wiWoStartBuf_, wiBufSize);
         this->pipe_->InitBuffer(wiWoCountBuf_, wiBufSize);
+    }
+    if (wOut <= wIn) {
+        this->pipe_->InitBuffer(extraWoIdxBuf_, extraWoIdxBufSize);
     }
 }
 
@@ -766,17 +771,19 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
     __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
+    LocalTensor<int32_t> extraWoIdxLocal = extraWoIdxBuf_.template Get<int32_t>();
+    __ubuf__ int32_t* extraWoIdxAddr = (__ubuf__ int32_t*)extraWoIdxLocal.GetPhyAddr();
+
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t outBase = static_cast<uint32_t>(hoLocal) * static_cast<uint32_t>(this->tilingData_->wOut) * this->vlNum_;
     uint16_t r0 = static_cast<uint16_t>(rowLoStart);
     uint16_t r1 = static_cast<uint16_t>(rowLoStart + 1);
 
     // Pre-build list of kW>2 indices (scalar, outside VF)
-    uint16_t extraWoList[33];
     uint16_t extraCount = 0;
     for (uint16_t wo = woStart; wo < woEnd; wo++) {
         if (static_cast<uint16_t>(wKerSizeAddr[wo]) > 2) {
-            extraWoList[extraCount++] = wo;
+            extraWoIdxAddr[extraCount++] = static_cast<int32_t>(wo);
         }
     }
     if (extraCount == 0) {
@@ -790,7 +797,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
         MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
         for (uint16_t i = 0; i < extraCount; i++) {
-            uint16_t wo = extraWoList[i];
+            uint16_t wo = static_cast<uint16_t>(extraWoIdxAddr[i]);
             uint32_t wStart = static_cast<uint32_t>(wStartAddr[wo]);
             uint32_t sumOffset = outBase + static_cast<uint32_t>(wo) * this->vlNum_;
             uint32_t col2Off0 = (static_cast<uint32_t>(r0) * this->wInAlign_ + wStart + 2) * this->vlNum_;
@@ -830,6 +837,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
     __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
     __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
+    LocalTensor<int32_t> extraWoIdxLocal = extraWoIdxBuf_.template Get<int32_t>();
+    __ubuf__ int32_t* extraWoIdxAddr = (__ubuf__ int32_t*)extraWoIdxLocal.GetPhyAddr();
+
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t outBase = static_cast<uint32_t>(hoLocal) * static_cast<uint32_t>(this->tilingData_->wOut) * this->vlNum_;
     uint16_t r0 = static_cast<uint16_t>(rowLoStart);
@@ -837,11 +847,10 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
     uint16_t r2 = static_cast<uint16_t>(rowLoStart + 2);
 
     // Pre-build list of kW>2 indices (scalar, outside VF)
-    uint16_t extraWoList[33];
     uint16_t extraCount = 0;
     for (uint16_t wo = woStart; wo < woEnd; wo++) {
         if (static_cast<uint16_t>(wKerSizeAddr[wo]) > 2) {
-            extraWoList[extraCount++] = wo;
+            extraWoIdxAddr[extraCount++] = static_cast<int32_t>(wo);
         }
     }
     if (extraCount == 0) {
@@ -855,7 +864,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
         MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
         for (uint16_t i = 0; i < extraCount; i++) {
-            uint16_t wo = extraWoList[i];
+            uint16_t wo = static_cast<uint16_t>(extraWoIdxAddr[i]);
             uint32_t wStart = static_cast<uint32_t>(wStartAddr[wo]);
             uint32_t sumOffset = outBase + static_cast<uint32_t>(wo) * this->vlNum_;
             uint32_t col2Off0 = (static_cast<uint32_t>(r0) * this->wInAlign_ + wStart + 2) * this->vlNum_;
