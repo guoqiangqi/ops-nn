@@ -7596,15 +7596,23 @@ INSTANTIATE_TEST_CASE_P(NewConv2dCases, Conv2dParameterizedTest,
                                                        false,
                                                         "NCHW"},
     // depthwise: ci=16=groups, co=16, kh=kw=3, pad=1, fp16, NCHW
-    Conv2DParams{{1,16,16,16}, {16,1,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 16, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,16,16,16}, {16,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 16, "SPECIFIC", false, "NCHW"},
     // depthwise: ci=32=groups, co=32, kh=kw=3, pad=1, fp16, NCHW
-    Conv2DParams{{1,32,16,16}, {32,1,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 32, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,32,16,16}, {32,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 32, "SPECIFIC", false, "NCHW"},
     // depthwise: ci=16=groups, co=16, kh=kw=3, pad=1, fp16, NHWC
     Conv2DParams{{1,16,16,16}, {3,3,1,16}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 16, "SPECIFIC", false, "NHWC"},
     // depthwise: ci=32=groups, co=32, kh=kw=3, pad=1, fp16, NHWC
     Conv2DParams{{1,16,16,32}, {3,3,1,32}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 32, "SPECIFIC", false, "NHWC"},
+    // depthwise: ci=16=groups, co=16, kh=kw=3, pad=1, bf16, NCHW
+    Conv2DParams{{1,16,16,16}, {16,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 16, "SPECIFIC", false, "NCHW"},
+    // depthwise: ci=16=groups, co=16, kh=kw=3, pad=1, bf16, NHWC
+    Conv2DParams{{1,16,16,16}, {3,3,1,16}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 16, "SPECIFIC", false, "NHWC"},
     // depthwise: ci=16=groups, co=16, kh=kw=3, pad=1, fp32, NCHW
-    Conv2DParams{{1,16,16,16}, {16,1,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1, 0, false, 16, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,16,16,16}, {16,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1, 0, false, 16, "SPECIFIC", false, "NCHW"},
     // depthwise: ci=16=groups, co=16, kh=kw=3, pad=1, fp32, NHWC
-    Conv2DParams{{1,16,16,16}, {3,3,1,16}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1, 0, false, 16, "SPECIFIC", false, "NHWC"}
+    Conv2DParams{{1,16,16,16}, {3,3,1,16}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1, 0, false, 16, "SPECIFIC", false, "NHWC"},
+    // depthwise: ci=16=groups, co=16, kh=kw=3, pad=1, hf32, NCHW
+    Conv2DParams{{1,16,16,16}, {16,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1, 0, true, 16, "SPECIFIC", false, "NCHW"},
+    // depthwise: ci=16=groups, co=16, kh=kw=3, pad=1, hf32, NHWC
+    Conv2DParams{{1,16,16,16}, {3,3,1,16}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1, 0, true, 16, "SPECIFIC", false, "NHWC"}
 ));
