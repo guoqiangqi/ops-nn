@@ -4,7 +4,7 @@
 
 | 贡献者      | 贡献算子 | 贡献时间       | 贡献内容     |
 |----------|------|------------|----------|
-| CANN-BOT SIMT | dilation2d | 2026/07/03 | 新增dilation2d算子 |
+| CANN-BOT SIMT | dilation2_d | 2026/07/03 | 新增dilation2_d算子 |
 
 ## 产品支持情况
 
@@ -130,7 +130,7 @@ $$
 <tbody>
   <tr>
     <td>图模式调用</td>
-    <td><a href="./examples/test_geir_dilation2d.cpp">test_geir_dilation2d</a></td>
+    <td><a href="./examples/test_geir_dilation2_d.cpp">test_geir_dilation2_d</a></td>
     <td>参见<a href="../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。</td>
   </tr>
 </tbody>

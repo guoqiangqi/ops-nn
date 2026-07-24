@@ -12,7 +12,7 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
-#include "../../../op_graph/dilation2d_proto.h"
+#include "../../../op_graph/dilation2_d_proto.h"
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
 
@@ -24,7 +24,7 @@ protected:
     static void TearDownTestCase() { std::cout << "Dilation2d InferShape Test TearDown" << std::endl; }
 };
 
-TEST_F(Dilation2dInferShapeTest, dilation2d_nhwc_same_stride1)
+TEST_F(Dilation2dInferShapeTest, dilation2_d_nhwc_same_stride1)
 {
     ge::op::Dilation2d op;
     ge::DataType x_type = ge::DT_FLOAT;
@@ -46,7 +46,7 @@ TEST_F(Dilation2dInferShapeTest, dilation2d_nhwc_same_stride1)
     EXPECT_EQ(y_desc.GetShape().GetDim(3), 4);
 }
 
-TEST_F(Dilation2dInferShapeTest, dilation2d_nhwc_valid_stride1)
+TEST_F(Dilation2dInferShapeTest, dilation2_d_nhwc_valid_stride1)
 {
     ge::op::Dilation2d op;
     ge::DataType x_type = ge::DT_FLOAT;
@@ -68,7 +68,7 @@ TEST_F(Dilation2dInferShapeTest, dilation2d_nhwc_valid_stride1)
     EXPECT_EQ(y_desc.GetShape().GetDim(3), 4);
 }
 
-TEST_F(Dilation2dInferShapeTest, dilation2d_nchw_same)
+TEST_F(Dilation2dInferShapeTest, dilation2_d_nchw_same)
 {
     ge::op::Dilation2d op;
     ge::DataType x_type = ge::DT_FLOAT16;

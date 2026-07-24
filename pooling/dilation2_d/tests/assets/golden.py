@@ -16,10 +16,10 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import numpy as np
 import tensorflow as tf
 
-__golden__ = {"kernel": {"dilation2d": "dilation2d_golden"}}
+__golden__ = {"kernel": {"dilation2_d": "dilation2_d_golden"}}
 
 
-def dilation2d_golden(
+def dilation2_d_golden(
     x,
     filter,
     *,
@@ -32,8 +32,8 @@ def dilation2d_golden(
     **kwargs,
 ):
     """
-    Golden function for dilation2d.
-    All the parameters (names and order) follow @dilation2d_def.cpp without outputs.
+    Golden function for dilation2_d.
+    All the parameters (names and order) follow @dilation2_d_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
 
     Uses TensorFlow's tf.nn.dilation2d as the reference computation engine, but
