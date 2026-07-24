@@ -13,7 +13,7 @@
 
 /*!
  * \file apply_adam_w_quant_tiling_arch35.cpp
- * \brief ApplyAdamWQuant regbase (arch35 / Ascend950) tiling implementation.
+ * \brief ApplyAdamWQuant regbase (Ascend950) tiling implementation.
  *
  * 与 A2 tiling 完全同算法(blockwise-256 分核 + UB 切分),仅出包路径不同:regbase 走
  * GetTilingData<POD>() 直写裸 buffer。核数/UB 由 PlatformAscendC 运行时取(arch35 自适应)。

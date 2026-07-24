@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_apply_adam_w_quant_tiling_def.h"
+#include "apply_adam_w_quant_tiling_def.h"
 
 using namespace std;
 
