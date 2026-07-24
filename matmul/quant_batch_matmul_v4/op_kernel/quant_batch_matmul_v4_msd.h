@@ -121,9 +121,17 @@ private:
      * If non-zero but Msd's x1 is 0, the problem is in Pre's conversion. */
     if (GetBlockIdx() == 0) {
         PRINTF("Pre:blk=0 kSize=%u mSize=%u\n", kSize_, mSize_);
-        PRINTF("Pre:blk=0 x[0:32] (int8, GM):");
+        PRINTF("Pre:blk=0 x[0:256] (int8, GM):");
         for (uint32_t i = 0; i < 32; i++) {
             PRINTF(" %d", static_cast<int>(xGlobal_.GetValue(i)));
+        }
+        PRINTF("\n");
+    }
+    if (GetBlockIdx() == 0) {
+        PRINTF("Pre:blk=0 kSize=%u mSize=%u\n", kSize_, mSize_);
+        PRINTF("Pre:blk=0 y[0:256] (int8, GM):");
+        for (uint32_t i = 0; i < 32; i++) {
+            PRINTF(" %d", static_cast<int>(yGlobal_.GetValue(i)));
         }
         PRINTF("\n");
     }
@@ -144,6 +152,23 @@ private:
     vecOutQueueA1_.FreeTensor(xHighI4Tensor_);
     vecOutQueueA2_.FreeTensor(xLowI4Tensor_);
     vecOutQueue0F_.FreeTensor(xLowI16Tensor_);
+    
+    if (GetBlockIdx() == 0) {
+        PRINTF("Pre after process\n");
+        PRINTF("Pre:blk=0 x[0:256] (int8, GM):");
+        for (uint32_t i = 0; i < 32; i++) {
+            PRINTF(" %d", static_cast<int>(xGlobal_.GetValue(i)));
+        }
+        PRINTF("\n");
+    }
+    if (GetBlockIdx() == 0) {
+        PRINTF("Pre after process\n");
+        PRINTF("Pre:blk=0 y[0:256] (int8, GM):");
+        for (uint32_t i = 0; i < 32; i++) {
+            PRINTF(" %d", static_cast<int>(yGlobal_.GetValue(i)));
+        }
+        PRINTF("\n");
+    }
 }
 
 __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTensor<int8_t> dst, const GlobalTensor<int8_t> src) {
