@@ -341,15 +341,6 @@ public:
     __aicore__ inline void operator()(CTensor cTensor, AscendC::GlobalTensor<A_T> aGlobal,
                                       AscendC::GlobalTensor<B_T> bGlobal, uint64_t curBatchAL1)
     {
-        // Select the UB or GM CopyOut overload from the concrete output tensor type.
-        RunMmadAndCopyOut(cTensor, aGlobal, bGlobal, curBatchAL1);
-    }
-
-private:
-    template <typename CTensor>
-    __aicore__ inline void RunMmadAndCopyOut(CTensor cTensor, AscendC::GlobalTensor<A_T> aGlobal,
-                                             AscendC::GlobalTensor<B_T> bGlobal, uint64_t curBatchAL1)
-    {
         if (curBatchAL1 == 0) {
             return;
         }
@@ -398,6 +389,7 @@ private:
         }
     }
 
+private:
     constexpr static uint16_t L1_EVENT_ID_OFFSET = 2;
     constexpr static uint16_t DIMENSION_M = 0;
     constexpr static uint16_t DIMENSION_N = 1;
