@@ -80,10 +80,9 @@ static inline void PrintTilingData(CTCLossV3TilingData4AscendC& tilingData)
 }
 
 template <typename T>
-inline static int64_t GetMaxTargetLength(const gert::Tensor* targetLengths, int64_t batchSize)
+inline static int64_t GetMaxTargetLength(const T* targetLengthsData, int64_t batchSize)
 {
     int64_t maxTargetLength = 0;
-    auto targetLengthsData = targetLengths->GetData<T>();
     for (int64_t i = 0; i < batchSize; i++) {
         if (maxTargetLength < targetLengthsData[i]) {
             maxTargetLength = targetLengthsData[i];
@@ -93,9 +92,8 @@ inline static int64_t GetMaxTargetLength(const gert::Tensor* targetLengths, int6
 }
 
 template <typename T>
-inline static bool IsInputeLengthValid(const gert::Tensor* inputLengths, int64_t batchSize, int64_t maxInputLength)
+inline static bool IsInputeLengthValid(const T* inputLengthsData, int64_t batchSize, int64_t maxInputLength)
 {
-    auto inputLengthsData = inputLengths->GetData<T>();
     for (int64_t b = 0; b < batchSize; b++) {
         if (inputLengthsData[b] > maxInputLength) {
             return false;
@@ -154,11 +152,26 @@ ge::graphStatus Tiling4CTCLossV3ForAscendC(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, inputLengths);
     auto inputLengthsDesc = context->GetInputDesc(INPUT_LENGTHS_IDX);
     DataType inputLengthsDtype = inputLengthsDesc->GetDataType();
-    if (inputLengthsDtype == DT_INT32 && !IsInputeLengthValid<int32_t>(inputLengths, batchSize, maxInputLength)) {
-        return ge::GRAPH_FAILED;
-    } else if (inputLengthsDtype == DT_INT64 &&
-               !IsInputeLengthValid<int64_t>(inputLengths, batchSize, maxInputLength)) {
-        return ge::GRAPH_FAILED;
+    if (inputLengthsDtype == DT_INT32) {
+        const auto inputLengthsData = inputLengths->GetData<int32_t>();
+        OP_CHECK_IF(inputLengthsData == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "input_lengths",
+                                                             "input_lengths data is null"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(!IsInputeLengthValid(inputLengthsData, batchSize, maxInputLength),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "input_lengths", "exceed T",
+                                                          "less than or equal to log_probs dim 0"),
+                    return ge::GRAPH_FAILED);
+    } else if (inputLengthsDtype == DT_INT64) {
+        const auto inputLengthsData = inputLengths->GetData<int64_t>();
+        OP_CHECK_IF(inputLengthsData == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "input_lengths",
+                                                             "input_lengths data is null"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(!IsInputeLengthValid(inputLengthsData, batchSize, maxInputLength),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "input_lengths", "exceed T",
+                                                          "less than or equal to log_probs dim 0"),
+                    return ge::GRAPH_FAILED);
     }
     tilingData.set_maxInputLength(maxInputLength);
     // set maxTargetLength
@@ -168,9 +181,19 @@ ge::graphStatus Tiling4CTCLossV3ForAscendC(gert::TilingContext* context)
     auto targetLengthsDesc = context->GetInputDesc(TARGET_LENGTHS_IDX);
     DataType targetLengthsDtype = targetLengthsDesc->GetDataType();
     if (targetLengthsDtype == DT_INT32) {
-        maxTargetLength = GetMaxTargetLength<int32_t>(targetLengths, batchSize);
+        const auto targetLengthsData = targetLengths->GetData<int32_t>();
+        OP_CHECK_IF(targetLengthsData == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "target_lengths",
+                                                             "target_lengths data is null"),
+                    return ge::GRAPH_FAILED);
+        maxTargetLength = GetMaxTargetLength(targetLengthsData, batchSize);
     } else {
-        maxTargetLength = GetMaxTargetLength<int64_t>(targetLengths, batchSize);
+        const auto targetLengthsData = targetLengths->GetData<int64_t>();
+        OP_CHECK_IF(targetLengthsData == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "target_lengths",
+                                                             "target_lengths data is null"),
+                    return ge::GRAPH_FAILED);
+        maxTargetLength = GetMaxTargetLength(targetLengthsData, batchSize);
     }
     tilingData.set_maxTargetLength(maxTargetLength);
 
