@@ -30,6 +30,8 @@ namespace NsSyncBatchNormBackwardReduce {
 
 using namespace AscendC;
 
+constexpr int32_t BUFFER_NUM = 2;
+
 template <typename T>
 class SyncBatchNormBackwardReduceKernel {
 public:
@@ -78,47 +80,50 @@ public:
         AscendC::LocalTensor<float> calc3 = this->calcBuf3.template Get<float>();
 
         for (uint64_t i = 0u; i < this->epochs; i++) {
-            this->CopyIn(calc0, calc1, calc2, calc3, i * this->tileLength, this->tileLength);
+            this->CopyIn(calc0, calc1, calc2, calc3, i * this->tileLength, this->tileLength, this->tileLength);
             this->Compute(calc0, calc1, calc2, calc3, this->tileLength);
-            this->CopyOut(calc1, calc3, i * this->tileLength, this->tileLength);
+            this->CopyOut(calc1, calc3, i * this->tileLength, this->tileLength, this->tileLength);
         }
 
         if (this->tailTileLength || (this->isLastCore && this->tailElems)) {
+            uint64_t tailLength = this->tailTileLength;
             if (this->isLastCore && this->tailElems) {
-                this->tailTileLength = (this->tailTileLength + this->tailElems + ELEM_PER_BLOCK - 1u) &
-                                       ~(ELEM_PER_BLOCK - 1u);
+                tailLength += this->tailElems;
             }
-            this->CopyIn(calc0, calc1, calc2, calc3, this->epochs * this->tileLength, this->tailTileLength);
-            this->Compute(calc0, calc1, calc2, calc3, this->tailTileLength);
-            this->CopyOut(calc1, calc3, this->epochs * this->tileLength, this->tailTileLength);
+            uint64_t tailAligned = (tailLength + ELEM_PER_BLOCK - 1u) & ~(ELEM_PER_BLOCK - 1u);
+            this->CopyIn(calc0, calc1, calc2, calc3, this->epochs * this->tileLength, tailLength, tailAligned);
+            this->Compute(calc0, calc1, calc2, calc3, tailAligned);
+            this->CopyOut(calc1, calc3, this->epochs * this->tileLength, tailLength, tailAligned);
         }
     }
 
 private:
-    __aicore__ inline void LoadAndCast(AscendC::TQue<AscendC::QuePosition::VECIN, 1>& que,
+    __aicore__ inline void LoadAndCast(AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM>& que,
                                        const AscendC::GlobalTensor<T>& src, const AscendC::LocalTensor<float>& dst,
-                                       uint64_t offset, uint64_t length)
+                                       uint64_t offset, uint64_t copyLength, uint64_t ubLength)
     {
         AscendC::LocalTensor<T> local = que.template AllocTensor<T>();
-        AscendC::DataCopy<T>(local, src[offset], length);
+        AscendC::DataCopyExtParams copyParams{1u, static_cast<uint32_t>(copyLength * sizeof(T)), 0u, 0u, 0u};
+        AscendC::DataCopyPadExtParams<T> padParams{false, 0u, 0u, static_cast<T>(0)};
+        AscendC::DataCopyPad(local, src[offset], copyParams, padParams);
         que.template EnQue<T>(local);
         local = que.template DeQue<T>();
         if constexpr (std::is_same_v<T, float>) {
-            AscendC::DataCopy<float>(dst, local.template ReinterpretCast<float>(), length);
+            AscendC::DataCopy<float>(dst, local.template ReinterpretCast<float>(), ubLength);
         } else {
-            AscendC::Cast<float, T>(dst, local, AscendC::RoundMode::CAST_NONE, length);
+            AscendC::Cast<float, T>(dst, local, AscendC::RoundMode::CAST_NONE, ubLength);
         }
         que.template FreeTensor<T>(local);
     }
 
     __aicore__ inline void CopyIn(const AscendC::LocalTensor<float>& calc0, const AscendC::LocalTensor<float>& calc1,
                                   const AscendC::LocalTensor<float>& calc2, const AscendC::LocalTensor<float>& calc3,
-                                  uint64_t offset, uint64_t length)
+                                  uint64_t offset, uint64_t copyLength, uint64_t ubLength)
     {
-        LoadAndCast(this->inQue0, this->sumDyGlobal, calc0, offset, length);
-        LoadAndCast(this->inQue1, this->sumDyDxPadGlobal, calc1, offset, length);
-        LoadAndCast(this->inQue2, this->meanGlobal, calc2, offset, length);
-        LoadAndCast(this->inQue3, this->invertStdGlobal, calc3, offset, length);
+        LoadAndCast(this->inQue0, this->sumDyGlobal, calc0, offset, copyLength, ubLength);
+        LoadAndCast(this->inQue1, this->sumDyDxPadGlobal, calc1, offset, copyLength, ubLength);
+        LoadAndCast(this->inQue2, this->meanGlobal, calc2, offset, copyLength, ubLength);
+        LoadAndCast(this->inQue3, this->invertStdGlobal, calc3, offset, copyLength, ubLength);
     }
 
     // 输入：calc0=sum_dy, calc1=sum_dy_dx_pad, calc2=mean, calc3=invert_std
@@ -128,45 +133,48 @@ private:
                                    const uint64_t length)
     {
         AscendC::Mul<float>(calc2, calc2, calc0, length); // mean * sum_dy
+        AscendC::PipeBarrier<PIPE_V>();
         AscendC::Sub<float>(calc1, calc1, calc2, length); // sum_dy_xmu = sum_dy_dx_pad - mean*sum_dy
+        AscendC::PipeBarrier<PIPE_V>();
         AscendC::Mul<float>(calc3, calc1, calc3, length); // y = sum_dy_xmu * invert_std
     }
 
-    __aicore__ inline void StoreFromFloat(AscendC::TQue<AscendC::QuePosition::VECOUT, 1>& que,
+    __aicore__ inline void StoreFromFloat(AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM>& que,
                                           const AscendC::GlobalTensor<T>& dst, const AscendC::LocalTensor<float>& srcF,
-                                          uint64_t offset, uint64_t length)
+                                          uint64_t offset, uint64_t copyLength, uint64_t ubLength)
     {
         AscendC::LocalTensor<T> local = que.template AllocTensor<T>();
         if constexpr (std::is_same_v<T, float>) {
-            AscendC::DataCopy<float>(local.template ReinterpretCast<float>(), srcF, length);
+            AscendC::DataCopy<float>(local.template ReinterpretCast<float>(), srcF, ubLength);
         } else {
 #if __CCE_AICORE__ == 200
-            AscendC::Cast<T, float>(local, srcF, AscendC::RoundMode::CAST_NONE, length);
+            AscendC::Cast<T, float>(local, srcF, AscendC::RoundMode::CAST_NONE, ubLength);
 #else
-            AscendC::Cast<T, float>(local, srcF, AscendC::RoundMode::CAST_RINT, length);
+            AscendC::Cast<T, float>(local, srcF, AscendC::RoundMode::CAST_RINT, ubLength);
 #endif
         }
         que.template EnQue<T>(local);
         local = que.template DeQue<T>();
-        AscendC::DataCopy<T>(dst[offset], local, length);
+        AscendC::DataCopyExtParams copyParams{1u, static_cast<uint32_t>(copyLength * sizeof(T)), 0u, 0u, 0u};
+        AscendC::DataCopyPad(dst[offset], local, copyParams);
         que.template FreeTensor<T>(local);
     }
 
     __aicore__ inline void CopyOut(const AscendC::LocalTensor<float>& sumDyXmuF, const AscendC::LocalTensor<float>& yF,
-                                   uint64_t offset, uint64_t length)
+                                   uint64_t offset, uint64_t copyLength, uint64_t ubLength)
     {
-        StoreFromFloat(this->outQue0, this->sumDyXmuGlobal, sumDyXmuF, offset, length);
-        StoreFromFloat(this->outQue1, this->yGlobal, yF, offset, length);
+        StoreFromFloat(this->outQue0, this->sumDyXmuGlobal, sumDyXmuF, offset, copyLength, ubLength);
+        StoreFromFloat(this->outQue1, this->yGlobal, yF, offset, copyLength, ubLength);
     }
 
 private:
     AscendC::TPipe pipe;
-    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQue0;
-    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQue1;
-    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQue2;
-    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQue3;
-    AscendC::TQue<AscendC::QuePosition::VECOUT, 1> outQue0;
-    AscendC::TQue<AscendC::QuePosition::VECOUT, 1> outQue1;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQue0;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQue1;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQue2;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQue3;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQue0;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQue1;
     AscendC::TBuf<AscendC::QuePosition::VECCALC> calcBuf0;
     AscendC::TBuf<AscendC::QuePosition::VECCALC> calcBuf1;
     AscendC::TBuf<AscendC::QuePosition::VECCALC> calcBuf2;
