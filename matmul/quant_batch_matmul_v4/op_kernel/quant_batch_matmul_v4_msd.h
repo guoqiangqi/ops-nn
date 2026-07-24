@@ -153,14 +153,14 @@ private:
     vecOutQueueA2_.FreeTensor(xLowI4Tensor_);
     vecOutQueue0F_.FreeTensor(xLowI16Tensor_);
 
-    if (GetBlockIdx() == 0) {
-        PRINTF("Pre after process\n");
-        PRINTF("Pre:blk=0 x[0:256] (int8, GM):");
-        for (uint32_t i = 0; i < 256; i++) {
-            PRINTF(" %d", static_cast<int>(xGlobal_.GetValue(i)));
-        }
-        PRINTF("\n");
-    }
+    // if (GetBlockIdx() == 0) {
+    //     PRINTF("Pre after process\n");
+    //     PRINTF("Pre:blk=0 x[0:256] (int8, GM):");
+    //     for (uint32_t i = 0; i < 256; i++) {
+    //         PRINTF(" %d", static_cast<int>(xGlobal_.GetValue(i)));
+    //     }
+    //     PRINTF("\n");
+    // }
     if (GetBlockIdx() == 0) {
         PRINTF("Pre after process\n");
         PRINTF("Pre:blk=0 y[0:256] (int8, GM):");

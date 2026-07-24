@@ -368,16 +368,17 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
      * int4b_t fractal: 16M × 64K per 512B block (same bytes as int8_t 16M × 32K).
      * x1: ceil(baseM/16) M-fractals × ceil(kTileSize*0.5/32) K-fractals × 512B
      * x2: baseN * kTileSize / INT4_SIZE (already fractal-aligned for typical sizes) */
-    uint32_t x1MFrac = ops::CeilDiv(baseM_, 16U) * 16U;
+    uint32_t x1MFrac = ops::CeilDiv(baseM_, 16U) * 16U;   // baseM向上取整到16的倍数
     uint32_t x1KFracInt8 = kTileSize_ / INT4_SIZE;
-    uint32_t x1KFracCount = ops::CeilDiv(x1KFracInt8, 32U);
+    uint32_t x1KFracCount = ops::CeilDiv(x1KFracInt8, 32U);  // K分形32字节，求个数
     uint32_t x1L1Size = (x1MFrac / 16U) * x1KFracCount * 512U;
     pipe_->InitBuffer(x1L1Buf_, x1L1Size);
     pipe_->InitBuffer(l0aBuf_, x1L1Size);
     uint32_t x2L1Size = baseN_ * kTileSize_ / INT4_SIZE;
     pipe_->InitBuffer(x2L1Buf_, x2L1Size);
     pipe_->InitBuffer(l0bBuf_, x2L1Size);
-    pipe_->InitBuffer(l0cBuf_, baseM_ * baseN_ * sizeof(int32_t));
+    pipe_->InitBuffer(l0cBuf_, baseM_ * baseN_ * sizeof(int32_t));  // L0c为什么不用向上取整
+    printf("x1L1Size = %d, x2L1Size = %d, l0cSIZE = %d\n", x1L1Size, x2L1Size, baseM_ * baseN_ * sizeof(int32_t));
 
     /* UB staging buffer for GM→UB→L1 two-step x1 load.
      * Size = flat data size = 16 * kTileBytesInt8 ≤ x1L1Size. */
@@ -598,13 +599,15 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             uint32_t kTileBytesInt8 = groupSize_ / INT4_SIZE;   // 256/2 = 128 用int8装的元素个数
             uint32_t kFracCount = ops::CeilDiv(kTileBytesInt8, 32U);   // 分形的数量 128 / 32 = 4 个矩阵块（K方向）
             uint16_t srcStride = static_cast<uint16_t>(kSize_ / INT4_SIZE / 32U - 1);
-            uint64_t gmBaseByte = (x1Offset + kOff) / INT4_SIZE;  /* byte offset */
+            uint64_t gmBaseByte = (x1Offset) + kOff / INT4_SIZE;  /* byte offset */
             uint64_t gmBaseInt4 = x1Offset + kOff;  /* int4b_t offset for debug print */
 
             GlobalTensor<int8_t> x1GmInt8;
             x1GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
                 reinterpret_cast<const __gm__ int8_t*>(x1Global_.GetPhyAddr())));
             LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
+            printf("x1Global pyh Addr : %p\n", (x1GmInt8.GetPhyAddr()));
+            printf("x1L1Raw pyh Addr : %p\n", (x1L1Raw.GetPhyAddr()));
             // GM - > L1 
             for (uint32_t j = 0; j < kFracCount; j++) {
                 DataCopy(x1L1Raw[j * 16U * 32U],
@@ -614,7 +617,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
                 WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
                 if (loopK > 1) continue;
-                printf("gm:\n");
+                printf("\ngm:\n");
                 for (uint32_t d = 0; d < 32; d++) {
                     printf(" %d", static_cast<int>(x1GmInt8.GetValue(gmBaseByte + j * 32U + d)));
                 }
