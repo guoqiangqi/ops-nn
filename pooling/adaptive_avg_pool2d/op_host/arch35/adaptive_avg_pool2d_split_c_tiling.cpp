@@ -21,6 +21,7 @@ constexpr uint64_t SPLIT_C_KERNEL_W_MAX = 1000;
 constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t SPLIT_C_MIN_NC_FOR_LOW_HIN = 64;
 constexpr uint64_t SPLIT_C_LOW_HIN_THRESHOLD = 4;
+constexpr uint64_t SPLIT_C_KLARGE_MIN_HOUT = 10;
 
 namespace optiling {
 
@@ -46,15 +47,20 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isHOutValid = (input_.hOut > 1);
     uint64_t nc = input_.nIn * input_.cIn;
     bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
-    bool isCapable = (isWBigKernel || isKernelLarge || isHUpsampling) && isWKernelBounded && isWDownsampling &&
-                     isNcEnough && isHOutValid && isShapeEfficient && IsMeetUbSize();
+    bool isKLargeHOutTooSmall = (isKernelLarge && !isWBigKernel && !isHUpsampling &&
+                                input_.hOut <= SPLIT_C_KLARGE_MIN_HOUT);
+    bool isCapable = (isWBigKernel || isKernelLarge || isHUpsampling) && !isKLargeHOutTooSmall &&
+                     isWKernelBounded && isWDownsampling && isNcEnough && isHOutValid && isShapeEfficient &&
+                     IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-            "NC=%lu, isHUpsampling=%s, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, result=%s",
+            "NC=%lu, isHUpsampling=%s, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, "
+            "isKLargeHOutTooSmall=%s, result=%s",
             computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
             isHUpsampling ? "true" : "false", isHOutValid ? "true" : "false", isShapeEfficient ? "true" : "false",
-            isWKernelBounded ? "true" : "false", isCapable ? "true" : "false");
+            isWKernelBounded ? "true" : "false", isKLargeHOutTooSmall ? "true" : "false",
+            isCapable ? "true" : "false");
     return isCapable;
 }
 
