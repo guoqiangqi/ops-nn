@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 | 产品 | 是否支持 |
-| :----------------------------------------- | :------:|
+|:-----|:-------:|
 | <term>Ascend 950PR/Ascend 950DT</term> | √ |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
@@ -40,93 +40,18 @@
 
 ## 参数说明
 
-<table style="table-layout: fixed; width: 1576px"><colgroup>
-<col style="width: 170px">
-<col style="width: 170px">
-<col style="width: 200px">
-<col style="width: 200px">
-<col style="width: 170px">
-</colgroup>
-<thead>
-  <tr>
-    <th>参数名</th>
-    <th>输入/输出/属性</th>
-    <th>描述</th>
-    <th>数据类型</th>
-    <th>数据格式</th>
-  </tr></thead>
-<tbody>
-  <tr>
-    <td>var</td>
-    <td>输入</td>
-    <td>待更新的模型参数，对应公式中 var<sub>t-1</sub>。</td>
-    <td>FLOAT、FLOAT16</td>
-    <td>ND</td>
-  </tr>
-  <tr>
-    <td>accum</td>
-    <td>输入</td>
-    <td>动量累积器，对应公式中 accum<sub>t-1</sub>。shape 与 var 一致。</td>
-    <td>FLOAT、FLOAT16</td>
-    <td>ND</td>
-  </tr>
-  <tr>
-    <td>lr</td>
-    <td>输入</td>
-    <td>学习率，对应公式中 η，标量。</td>
-    <td>FLOAT、FLOAT16</td>
-    <td>ND</td>
-  </tr>
-  <tr>
-    <td>x1</td>
-    <td>输入</td>
-    <td>梯度张量，对应公式中 x<sub>1</sub>。shape 与 var 一致。</td>
-    <td>FLOAT、FLOAT16</td>
-    <td>ND</td>
-  </tr>
-  <tr>
-    <td>momentum</td>
-    <td>输入</td>
-    <td>动量系数，对应公式中 m，标量，典型值 0.9。</td>
-    <td>FLOAT、FLOAT16</td>
-    <td>ND</td>
-  </tr>
-  <tr>
-    <td>x2</td>
-    <td>输入</td>
-    <td>梯度缩放因子，对应公式中 x<sub>2</sub>，标量。</td>
-    <td>FLOAT、FLOAT16</td>
-    <td>ND</td>
-  </tr>
-  <tr>
-    <td>use_nesterov</td>
-    <td>属性</td>
-    <td><ul><li>Nesterov 模式开关。</li><li>默认值为 false。</li></ul></td>
-    <td>BOOL</td>
-    <td>-</td>
-  </tr>
-  <tr>
-    <td>use_locking</td>
-    <td>属性</td>
-    <td><ul><li>锁控制（TensorFlow 兼容保留，不使用）。</li><li>默认值为 false。</li></ul></td>
-    <td>BOOL</td>
-    <td>-</td>
-  </tr>
-  <tr>
-    <td>outVar</td>
-    <td>输出</td>
-    <td>更新后的模型参数，对应公式中 var<sub>t</sub>。shape 和 dtype 与 var 一致。</td>
-    <td>FLOAT、FLOAT16</td>
-    <td>ND</td>
-  </tr>
-  <tr>
-    <td>outAccum</td>
-    <td>输出</td>
-    <td>更新后的动量累积器，对应公式中 accum<sub>t</sub>。shape 和 dtype 与 var 一致。</td>
-    <td>FLOAT、FLOAT16</td>
-    <td>ND</td>
-  </tr>
-</tbody></table>
+| 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
+|:-------|:--------------|:-----|:--------|:--------|
+| var | 输入 | 待更新的模型参数，对应公式中 var<sub>t-1</sub>。 | FLOAT、FLOAT16 | ND |
+| accum | 输入 | 动量累积器，对应公式中 accum<sub>t-1</sub>。shape 与 var 一致。 | FLOAT、FLOAT16 | ND |
+| lr | 输入 | 学习率，对应公式中 η，标量。 | FLOAT、FLOAT16 | ND |
+| x1 | 输入 | 梯度张量，对应公式中 x<sub>1</sub>。shape 与 var 一致。 | FLOAT、FLOAT16 | ND |
+| momentum | 输入 | 动量系数，对应公式中 m，标量，典型值 0.9。 | FLOAT、FLOAT16 | ND |
+| x2 | 输入 | 梯度缩放因子，对应公式中 x<sub>2</sub>，标量。 | FLOAT、FLOAT16 | ND |
+| use_nesterov | 属性 | <ul><li>Nesterov 模式开关。</li><li>默认值为 false。</li></ul> | BOOL | - |
+| use_locking | 属性 | <ul><li>锁控制（TensorFlow 兼容保留，不使用）。</li><li>默认值为 false。</li></ul> | BOOL | - |
+| outVar | 输出 | 更新后的模型参数，对应公式中 var<sub>t</sub>。shape 和 dtype 与 var 一致。 | FLOAT、FLOAT16 | ND |
+| outAccum | 输出 | 更新后的动量累积器，对应公式中 accum<sub>t</sub>。shape 和 dtype 与 var 一致。 | FLOAT、FLOAT16 | ND |
 
 ## 约束说明
 
@@ -140,6 +65,6 @@
 
 ## 调用说明
 
-| 调用方式 | 调用样例                                                                   | 说明                                                           |
-|--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| 图模式调用 | [test_geir_fused_mul_apply_momentum](./examples/test_geir_fused_mul_apply_momentum.cpp) | 通过[算子IR](./op_graph/fused_mul_apply_momentum_proto.h)构图方式调用FusedMulApplyMomentum算子。 |
+| 调用方式 | 调用样例 | 说明 |
+|:--------|:--------|:-----|
+| 图模式调用 | [test_geir_fused_mul_apply_momentum](examples/test_geir_fused_mul_apply_momentum.cpp) | 通过[算子IR](op_graph/fused_mul_apply_momentum_proto.h)构图方式调用FusedMulApplyMomentum算子。 |
