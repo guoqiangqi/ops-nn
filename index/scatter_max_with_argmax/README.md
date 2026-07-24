@@ -108,4 +108,6 @@
 
 ## 调用说明
 
-参见<a href="./docs/aclnnScatterMaxWithArgmax.md">aclnnScatterMaxWithArgmax</a>了解算子调用详情。
+| 调用方式 | 调用样例                                                                   | 说明                                                           |
+|--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
+| 图模式调用 | [test_geir]   | 通过[算子IR](./op_graph/scatter_max_with_argmax_proto.h)构图方式调用ScatterMaxWithArgmax算子。 |
