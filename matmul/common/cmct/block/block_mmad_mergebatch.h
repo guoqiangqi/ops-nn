@@ -236,60 +236,61 @@ public:
         }
     }
 
-    __aicore__ inline void InitFixpipeParams(AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR>& fixpipeParams,
+    __aicore__ inline void InitFixpipeParams(AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR>& fixpParams,
                                              uint64_t nSize)
     {
-        fixpipeParams.mSize = m_;
-        fixpipeParams.nSize = nSize;
-        fixpipeParams.srcStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE);
-        fixpipeParams.dstStride = nSize;
+        fixpParams.mSize = m_;
+        fixpParams.nSize = nSize;
+        fixpParams.srcStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE);
+        fixpParams.dstStride = nSize;
         if constexpr (AscendC::IsSameType<C_T, half>::value) {
-            fixpipeParams.quantPre = QuantMode_t::F322F16;
+            fixpParams.quantPre = QuantMode_t::F322F16;
         } else if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
-            fixpipeParams.quantPre = QuantMode_t::F322BF16;
+            fixpParams.quantPre = QuantMode_t::F322BF16;
         }
         if constexpr (DispatchPolicy::enableRelu) {
-            fixpipeParams.reluEn = true;
+            fixpParams.reluEn = true;
         } else {
-            fixpipeParams.reluEn = false;
+            fixpParams.reluEn = false;
         }
-        fixpipeParams.params.ndNum = curBatchAL1_;
-        fixpipeParams.params.srcNdStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE) *
-                                               CeilDiv(n_, AscendC::BLOCK_CUBE) +
-                                           m_;
+        fixpParams.params.ndNum = curBatchAL1_;
+        fixpParams.params.srcNdStride = CeilAlign(curBatchAL1_ * m_, AscendC::BLOCK_CUBE) *
+                                            CeilDiv(n_, AscendC::BLOCK_CUBE) +
+                                        m_;
         if constexpr (AType::isTrans) {
-            fixpipeParams.srcStride = curBatchAL1_ * CeilAlign(m_, AscendC::BLOCK_CUBE);
-            fixpipeParams.params.srcNdStride = (curBatchAL1_ * CeilDiv(n_, AscendC::BLOCK_CUBE) + 1) *
-                                               CeilAlign(m_, AscendC::BLOCK_CUBE);
+            fixpParams.srcStride = curBatchAL1_ * CeilAlign(m_, AscendC::BLOCK_CUBE);
+            fixpParams.params.srcNdStride = (curBatchAL1_ * CeilDiv(n_, AscendC::BLOCK_CUBE) + 1) *
+                                            CeilAlign(m_, AscendC::BLOCK_CUBE);
         }
     }
 
-    __aicore__ inline void CopyOut(const AscendC::GlobalTensor<C_T>& cGlobal, const AscendC::LocalTensor<float>& l0c)
+    __aicore__ inline void CopyOut(const AscendC::GlobalTensor<C_T>& cGlobal,
+                                   const AscendC::LocalTensor<float>& l0cLocal)
     {
         // mk场景,合并bm
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams;
         // Initialize the shared merged-batch Fixpipe layout and dtype conversion parameters.
-        InitFixpipeParams(fixpipeParams, n_);
-        fixpipeParams.params.dstNdStride = m_ * n_;
-        fixpipeParams.dualDstCtl = 0;
+        InitFixpipeParams(fixpParams, n_);
+        fixpParams.params.dstNdStride = m_ * n_;
+        fixpParams.dualDstCtl = 0;
 #if __NPU_ARCH__ == 5102
-        fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
+        fixpParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
 #endif
         static constexpr AscendC::FixpipeConfig config = {AscendC::CO2Layout::ROW_MAJOR, true};
-        AscendC::Fixpipe<C_T, float, config>(cGlobal, l0c, fixpipeParams);
+        AscendC::Fixpipe<C_T, float, config>(cGlobal, l0cLocal, fixpParams);
     }
 
-    __aicore__ inline void CopyOut(const AscendC::LocalTensor<C_T>& dstLocal, const AscendC::LocalTensor<float>& l0c)
+    __aicore__ inline void CopyOut(const AscendC::LocalTensor<C_T>& cLocal, const AscendC::LocalTensor<float>& l0cLocal)
     {
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpParams;
         uint64_t ubNAlign = CeilAlign(n_, AscendC::BLOCK_CUBE);
         // Initialize the shared merged-batch Fixpipe layout and dtype conversion parameters.
-        InitFixpipeParams(fixpipeParams, ubNAlign);
-        fixpipeParams.params.dstNdStride = m_ * ubNAlign;
-        fixpipeParams.dualDstCtl = 0;
-        fixpipeParams.subBlockId = l0cEventID_ & 0x1;
+        InitFixpipeParams(fixpParams, ubNAlign);
+        fixpParams.params.dstNdStride = m_ * ubNAlign;
+        fixpParams.dualDstCtl = 0;
+        fixpParams.subBlockId = l0cEventID_ & 0x1;
         static constexpr AscendC::FixpipeConfig config = AscendC::Impl::CFG_ROW_MAJOR_UB;
-        AscendC::Fixpipe<C_T, float, config>(dstLocal, l0c, fixpipeParams);
+        AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal, fixpParams);
     }
 
     __aicore__ inline void ProcessL0(const AscendC::LocalTensor<B_T>& al1Local,
