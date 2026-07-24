@@ -148,6 +148,13 @@ ge::graphStatus CheckShapes(gert::TilingContext* context, uint64_t& numRows, uin
     OP_CHECK_IF(!SameShape(gamma, dbeta) || !SameShape(gamma, dgamma),
                 OP_LOGE(context, "dbeta/dgamma shapes must match gamma"), return ge::GRAPH_FAILED);
 
+    for (size_t i = 0; i < xRank; ++i) {
+        OP_CHECK_IF(dy.GetDim(i) == 0,
+                    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "dy", "0",
+                                                              "Input dy shape can not be 0."),
+                    return ge::GRAPH_FAILED);
+    }
+
     size_t leadingRank = xRank - gammaRank;
     numRows = 1;
     for (size_t i = 0; i < leadingRank; ++i) {

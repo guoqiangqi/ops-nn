@@ -177,3 +177,9 @@ TEST(DeepNormGradTilingArch35, RejectMismatchedXShape)
     auto result = RunTiling({4}, {128}, ge::DT_FLOAT, true);
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
+
+TEST(DeepNormGradTilingArch35, RejectZeroDyDim)
+{
+    auto result = RunTiling({4, 0}, {128}, ge::DT_BF16);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+}
