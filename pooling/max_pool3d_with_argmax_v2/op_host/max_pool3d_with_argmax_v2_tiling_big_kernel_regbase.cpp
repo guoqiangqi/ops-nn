@@ -242,7 +242,7 @@ bool MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::IsCapable()
         return false;
     }
     if (dtypeSize != 0) {
-        maxCount_ = maxCount_ / dtypeSize;
+        maxCount_ = maxCount_ / dtypeSize / 2;
     }
     if (dtype == ge::DataType::DT_FLOAT16) {
         maxCount_ = std::min(maxCount_, MAX_INT16);
@@ -302,9 +302,6 @@ void MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::SetTilingData()
     tilingData_->pD = inputData.pad[D_DIM];
     tilingData_->pH = inputData.pad[H_DIM];
     tilingData_->pW = inputData.pad[W_DIM];
-    tilingData_->dD = inputData.dilation[D_DIM];
-    tilingData_->dH = inputData.dilation[H_DIM];
-    tilingData_->dW = inputData.dilation[W_DIM];
     tilingData_->blockFactor = blockFactor_;
     tilingData_->blockTail = blockTail_;
     tilingData_->totalIdx = totalIdx_;
