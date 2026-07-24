@@ -537,6 +537,100 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
     return true;
 }
 
+static bool CheckFormat(const aclTensor* input, const aclTensorList* params, const aclTensorList* hx,
+                        const aclTensor* output, const aclTensor* hy, const aclTensor* cy, const aclTensorList* iOut,
+                        const aclTensorList* jOut, const aclTensorList* fOut, const aclTensorList* oOut,
+                        const aclTensorList* hOut, const aclTensorList* cOut, const aclTensorList* tanhCOut)
+{
+    // 如果输入格式是私有格式，记录日志，直接报错
+    if (op::IsPrivateFormat(input->GetStorageFormat())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input don't support private format.");
+        return false;
+    }
+
+    for (uint64_t i = 0; i < params->Size(); i++) {
+        if (op::IsPrivateFormat((*params)[i]->GetStorageFormat())) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "params don't support private format.");
+            return false;
+        }
+    }
+
+    if (hx != nullptr) {
+        for (uint64_t i = 0; i < hx->Size(); i++) {
+            if (op::IsPrivateFormat((*hx)[i]->GetStorageFormat())) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hx don't support private format.");
+                return false;
+            }
+        }
+    }
+    
+    if (op::IsPrivateFormat(output->GetStorageFormat())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "output don't support private format.");
+        return false;
+    }
+
+    if (op::IsPrivateFormat(hy->GetStorageFormat())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hy don't support private format.");
+        return false;
+    }
+
+    if (op::IsPrivateFormat(cy->GetStorageFormat())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cy don't support private format.");
+        return false;
+    }
+
+    for (size_t i = 0; i < iOut->Size(); i++) {
+        if (op::IsPrivateFormat((*iOut)[i]->GetStorageFormat())) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "iOut don't support private format.");
+            return false;
+        }
+    }
+
+    for (size_t i = 0; i < jOut->Size(); i++) {
+        if (op::IsPrivateFormat((*jOut)[i]->GetStorageFormat())) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "jOut don't support private format.");
+            return false;
+        }
+    }
+
+    for (size_t i = 0; i < fOut->Size(); i++) {
+        if (op::IsPrivateFormat((*fOut)[i]->GetStorageFormat())) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fOut don't support private format.");
+            return false;
+        }
+    }
+
+    for (size_t i = 0; i < oOut->Size(); i++) {
+        if (op::IsPrivateFormat((*oOut)[i]->GetStorageFormat())) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "oOut don't support private format.");
+            return false;
+        }
+    }
+
+    for (size_t i = 0; i < hOut->Size(); i++) {
+        if (op::IsPrivateFormat((*hOut)[i]->GetStorageFormat())) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hOut don't support private format.");
+            return false;
+        }
+    }
+
+    for (size_t i = 0; i < cOut->Size(); i++) {
+        if (op::IsPrivateFormat((*cOut)[i]->GetStorageFormat())) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cOut don't support private format.");
+            return false;
+        }
+    }
+
+    for (size_t i = 0; i < tanhCOut->Size(); i++) {
+        if (op::IsPrivateFormat((*tanhCOut)[i]->GetStorageFormat())) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "tanhCOut don't support private format.");
+            return false;
+        }
+    }
+
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* params, const aclTensorList* hx,
                                bool has_biases, int64_t numLayers, bool train, bool bidirectional, bool batch_first,
                                const aclTensor* output, const aclTensor* hy, const aclTensor* cy,
@@ -565,6 +659,10 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* para
     // 5. 检查输入形状是否满足
     CHECK_RET(CheckShape(input, params, hx, has_biases, numLayers, train, bidirectional, batch_first, output, hy, cy,
                          iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
+              ACLNN_ERR_PARAM_INVALID);
+
+    // 6. 检查格式是否支持
+    CHECK_RET(CheckFormat(input, params, hx, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
               ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
