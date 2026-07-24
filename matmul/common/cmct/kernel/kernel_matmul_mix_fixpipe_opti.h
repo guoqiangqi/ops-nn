@@ -187,9 +187,9 @@ public:
         }
         epilogueOp.Init(params.epilogueParams, problemShape_);
         if ASCEND_IS_AIC {
-            blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
-                problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(),
-                bs.GetNonContinuousParams());
+            blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(problemShape_, tileL1, tileL0, isBias_,
+                                                                      bs.GetL1BuferNum_(), bs.GetL0cDB(),
+                                                                      bs.GetNonContinuousParams());
             blockMmadOp.SetDualParam(enable2UB);
             if constexpr (BlockScheduler::FULL_LOAD_MODE == B_FULL_LOAD_MODE) {
                 blockMmadOp.template CopyInB1<BlockMmadBuilder::formatB>(bGlobal_, Get<MNK_N>(problemShape_),
