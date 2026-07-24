@@ -761,6 +761,10 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
     auto reformatedX1 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1);
     params.x1 = reformatedX1;
     QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor);
+    if (params.bias != nullptr) {
+        bool biasTransposeValue = false;
+        QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.bias, biasTransposeValue, executor);
+    }
     MxScaleContiguousProcess(params.x1Scale, params.transposeX1, executor);
     MxScaleContiguousProcess(params.x2Scale, params.transposeX2, executor);
 
