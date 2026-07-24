@@ -303,6 +303,7 @@ __aicore__ inline void InitParams(Intf* self)
     InitSingleShapeParams<Intf>(self);
     self->ctx.l0cPingPongFlag_ = 1;
     self->ctx.isFirstIter_ = true;
+    self->ctx.vecTransWaited_ = false;
     self->ctx.curStepKa_ = self->ctx.tiling_->stepKa;
     self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;
     InitParamsForSplitDkSplit<Intf>(self);
@@ -497,6 +498,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
             ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
         }
     }
+    WaitVecTransFlag<Intf>(self);
 }
 
 template <class Intf>

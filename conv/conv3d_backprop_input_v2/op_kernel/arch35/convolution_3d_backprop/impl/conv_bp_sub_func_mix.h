@@ -175,6 +175,27 @@ __aicore__ inline void NotifyCubeAfterLoadToB1(Intf* self)
 #endif
 }
 
+constexpr uint8_t VEC_TRANS_SYNC_MODE2 = 2;
+constexpr uint16_t VEC_TRANS_SYNC_AIV_AIC_DET_FLAG = 6;
+
+template <class Intf>
+__aicore__ inline void WaitVecTransFlag(Intf* self)
+{
+#ifndef __CCE_KT_TEST__
+    if (self->ctx.tiling_->enableVecTrans && !self->ctx.vecTransWaited_) {
+        if ASCEND_IS_AIC_SCALAR {
+#if (__NPU_ARCH__ == 5102)
+            AscendC::TQueSync<PIPE_MTE3, PIPE_MTE2> sync;
+            sync.WaitFlag((event_t)VEC_TRANS_SYNC_AIV_AIC_DET_FLAG);
+#else
+            CrossCoreWaitFlag<VEC_TRANS_SYNC_MODE2, PIPE_MTE2>(VEC_TRANS_SYNC_AIV_AIC_DET_FLAG);
+#endif
+        }
+        self->ctx.vecTransWaited_ = true;
+    }
+#endif
+}
+
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const uint64_t kIdx)
 {

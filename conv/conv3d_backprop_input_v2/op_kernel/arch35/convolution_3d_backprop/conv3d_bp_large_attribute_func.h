@@ -113,6 +113,7 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf* self, LocalTensor<typen
     if (hasBias && !self->ctx.computeBiasOnce_) {
         ComputeForBias<Intf, true>(self, l0a, l0b, l0c, isFirstDHWk, l0PingPongFlag);
     }
+    WaitVecTransFlag<Intf>(self);
 }
 
 template <class Intf>

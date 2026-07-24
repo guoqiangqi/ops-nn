@@ -368,10 +368,6 @@ protected:
                 this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
             }
 
-            if (j == 0) {
-                this->CrossCoreWaitVecTrans();
-            }
-
             if (unlikely(this->hasBias_)) {
                 this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
                 this->IterateAllForBias(firstloadbias);
