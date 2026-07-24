@@ -18,6 +18,7 @@
 
 constexpr uint64_t UPSAMPLE_H_MAX_WOUT = 512;
 constexpr uint64_t UPSAMPLE_H_SMALL_KERNEL_LIMIT = 128;
+constexpr uint64_t UPSAMPLE_H_FP32_WUP_MIN_WOUT = 32;
 
 namespace optiling {
 
@@ -34,7 +35,8 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     bool isWUpTinyInput = (input_.wOut > input_.wIn && input_.wIn <= TILING_DOUBLE);
     bool isHin1TinyW = (input_.hIn == 1 && input_.wIn < computeInfo_.alignNum);
     bool isFp32WUpSmallWin = (computeInfo_.xDtypeSize == sizeof(float) &&
-                              input_.wOut > input_.wIn && input_.wIn <= computeInfo_.alignNum);
+                              input_.wOut > input_.wIn && input_.wIn <= computeInfo_.alignNum &&
+                              input_.wOut >= UPSAMPLE_H_FP32_WUP_MIN_WOUT);
     bool ubFit = IsMeetUbSize();
     if (!ubFit && computeInfo_.xDtypeSize < sizeof(float)) {
         computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
