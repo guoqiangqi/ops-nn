@@ -68,6 +68,40 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend310p", config_310p);
+
+        // arch35 (Ascend950) config. A5 prototype is identical to the op-level A2 prototype
+        // (input/target/output all {float16, float, bfloat16}, ND), so it re-specifies the same
+        // I/O and only adds arch35 flags + opFile pointer. This is additive: the ascend910b /
+        // ascend910_93 / ascend310p configs above are untouched (A5 must not affect A2, red-line R2).
+        // ExtendCfgInfo("opFile.value", "mse_loss_v2") is the real gate that makes the ascend950
+        // binary build from op_kernel/arch35/mse_loss_v2.cpp.
+        OpAICoreConfig config950;
+        config950.Input("input")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+        config950.Input("target")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+        config950.Output("output")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+        config950.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "mse_loss_v2");
+        this->AICore().AddConfig("ascend950", config950);
     }
 };
 OP_ADD(MSELossV2);
