@@ -34,7 +34,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGroupedDynamicBlockQuantV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupedDynamicBlockQuantV2”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnGroupedDynamicBlockQuantV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupedDynamicBlockQuantV2”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnGroupedDynamicBlockQuantV2GetWorkspaceSize(
@@ -90,7 +90,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuantV2(
       <td>x (aclTensor*)</td>
       <td>输入</td>
       <td>表示算子输入的Tensor。对应公式中的input。</td>
-      <td>不支持空Tensor。</td>
+      <td>-</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-3，形如[M, N]和[B, M, N]</td>
@@ -100,7 +100,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuantV2(
       <td>groupList (aclTensor*)</td>
       <td>输入</td>
       <td>表示在M轴上每个group的偏移（cumsum模式）。</td>
-      <td>表示量化分组的起始索引，要求大于等于0，且非递减，并且最后一个数需要与x的-2轴大小相等。<br>不支持空Tensor。</td>
+      <td>表示量化分组的起始索引，要求大于等于0，且非递减，并且最后一个数需要与x的-2轴大小相等。</td>
       <td>INT32</td>
       <td>ND</td>
       <td>1</td>
@@ -220,7 +220,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuantV2(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -292,15 +292,16 @@ aclnnStatus aclnnGroupedDynamicBlockQuantV2(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
  - 确定性说明：aclnnGroupedDynamicBlockQuantV2默认确定性实现。
+ - 支持场景说明：仅支持yOut和scaleOut同时为空Tensor的场景，其他空Tensor场景不支持。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
   #include <iostream>
