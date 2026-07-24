@@ -785,7 +785,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             p.dValue = tiling_->singleCoreCi;
             p.srcNdMatrixStride = 0;
             p.srcDValue = tiling_->singleCoreCi;
-            p.dstNzC0Stride = n1PerGroup * GN0;
+            p.dstNzC0Stride = n1PerCore_ * GN0;
             p.dstNzNStride = 1;
             p.dstNzMatrixStride = 0;
             DataCopy(bl1, filterGm[gmOff], p);
@@ -796,8 +796,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             p.dValue = tiling_->singleCoreCi;
             p.srcDnMatrixStride = tiling_->coutOffsetBlock;
             p.srcDValue = khkw;
-            p.dstNzC0Stride = khkw * n1PerGroup * GN0;
-            p.dstNzNStride = n1PerGroup * GN0;
+            p.dstNzC0Stride = khkw * n1PerCore_ * GN0;
+            p.dstNzNStride = n1PerCore_ * GN0;
             p.dstNzMatrixStride = GK0;
             DataCopy(bl1, filterGm[gmOff], p);
         }
