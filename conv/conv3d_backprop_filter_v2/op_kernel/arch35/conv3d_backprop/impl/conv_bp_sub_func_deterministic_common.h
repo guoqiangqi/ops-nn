@@ -16,6 +16,8 @@
 #ifndef CONV3D_BP_FILTER_SUB_FUNC_DETERMINISTIC_COMMON_H
 #define CONV3D_BP_FILTER_SUB_FUNC_DETERMINISTIC_COMMON_H
 
+constexpr uint8_t SREG_PROC_NUM = 64;
+
 namespace ConvolutionBackpropFunc {
 constexpr uint8_t SYNC_MODE0 = 0;
 constexpr uint8_t SYNC_MODE2 = 2;
@@ -32,7 +34,6 @@ constexpr uint64_t CUBE_WORKSPACE = AscendC::TOTAL_L0C_SIZE >> 2; // 2: sizeof(f
 constexpr uint64_t HALF_CUBE_WORKSPACE = CUBE_WORKSPACE >> 1;
 constexpr uint64_t QUARTER_CUBE_WORKSPACE = CUBE_WORKSPACE >> 2;
 constexpr FixpipeConfig CFG_NZ = {CO2Layout::NZ, true};
-constexpr uint8_t SREG_PROC_NUM = 64;
 static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
 
 struct DeterMinisticShape {
