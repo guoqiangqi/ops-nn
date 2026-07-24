@@ -310,15 +310,15 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(const aclTensor* grad, c
 
     // 空Tensor处理
     if (grad->IsEmpty() || indices->IsEmpty()) {
-        auto outContiguous = l0op::Contiguous(out, uniqueExecutor.get());
-        CHECK_RET(outContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // auto outContiguous = l0op::Contiguous(out, uniqueExecutor.get());
+        // CHECK_RET(outContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        // 调用ZerosLike算子kernel
-        auto zeroOut = l0op::ZerosLike(outContiguous, uniqueExecutor.get());
-        CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // // 调用ZerosLike算子kernel
+        // auto zeroOut = l0op::ZerosLike(outContiguous, uniqueExecutor.get());
+        // CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        auto viewCopyOut = l0op::ViewCopy(zeroOut, out, uniqueExecutor.get());
-        CHECK_RET(viewCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // auto viewCopyOut = l0op::ViewCopy(zeroOut, out, uniqueExecutor.get());
+        // CHECK_RET(viewCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
