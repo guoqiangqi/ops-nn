@@ -140,10 +140,6 @@ aclnnStatus aclnnInplaceSigmoid(
   </tbody>
   </table>
 
-  <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16、INT16、INT8、UINT8。
-  <!-- end id7 -->
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
@@ -279,13 +275,6 @@ aclnnStatus aclnnInplaceSigmoid(
     </tr>
     </tbody>
   </table>
-
-   <!-- npu="910,310p" id8 -->
-   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE、COMPLEX64、COMPLEX128。
-   <!-- end id8 -->
-  <!-- npu="A3,910b" id9 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16、INT16、INT8、UINT8。
-  <!-- end id9 -->
 
 - **返回值：**
 

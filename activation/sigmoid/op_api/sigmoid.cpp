@@ -25,20 +25,13 @@ namespace l0op {
 
 OP_TYPE_REGISTER(Sigmoid);
 
-static const std::initializer_list<op::DataType> AICORE_ASCEND950_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
-    op::DataType::DT_INT16, op::DataType::DT_INT8,    op::DataType::DT_UINT8};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 // 根据芯片类型、dtype判断算子是否支持走aicore
 inline static bool IsAiCoreSupport(const aclTensor* self)
 {
     // Sigmoid只需要判断dtype
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        return CheckType(self->GetDataType(), AICORE_ASCEND950_DTYPE_SUPPORT_LIST);
-    }
     return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
 }
 
