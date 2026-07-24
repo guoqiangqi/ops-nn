@@ -348,7 +348,6 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
 - y1ScaleOut的shape由x决定，需要为[M,ceil(N/64),2]；y2ScaleOut的shape由x和groupIndex共同决定，需要为[floor(M/64)+G,N,2]，其中G为groupIndex元素个数。
 - groupIndex采用cumsum模式，每个元素表示对应group的结束行索引；每个元素值需要大于0且非递减，最后一个元素需要等于M（即x.shape[0]）。
 
-
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
