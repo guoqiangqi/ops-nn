@@ -345,8 +345,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
 
             AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(noDupResAddr,
                                                                                                           selReg, ureg);
-            AscendC::MicroAPI::DataCopyUnAlignPost(noDupResAddr, ureg);
         }
+        AscendC::MicroAPI::DataCopyUnAlignPost(noDupResAddr, ureg);
     }
 }
 

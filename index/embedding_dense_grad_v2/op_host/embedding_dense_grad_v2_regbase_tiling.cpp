@@ -346,6 +346,7 @@ ge::graphStatus EmbeddingDenseGradV2ForRegBase::PostTiling()
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(opName_, "SetBlockDim failed."), return ge::GRAPH_FAILED);
 
     context_->SetScheduleMode(1);
+    context_->SetNeedAtomic(true);
     res = context_->SetLocalMemorySize(ubSize_);
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(opName_, "SetLocalMemorySize failed."), return ge::GRAPH_FAILED);
 
