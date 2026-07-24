@@ -572,7 +572,7 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulWithDequantL0c2outFusionSucce
     EXPECT_EQ(CountNodes(graph, "AscendDequant"), 1);
 
     CheckUnsqueezeAxis(graph, 0);
-    CheckSqueezeAxis(graph, 1);
+    CheckSqueezeAxis(graph, 0);
 
     SetPlatformInfo("Ascend910B1", "Ascend910B");
 }
@@ -613,7 +613,7 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulV2WithBiasDequantL0c2outFusio
     EXPECT_EQ(CountNodes(graph, "AscendDequant"), 1);
 
     CheckUnsqueezeAxis(graph, 0);
-    CheckSqueezeAxis(graph, 1);
+    CheckSqueezeAxis(graph, 0);
 
     SetPlatformInfo("Ascend910B1", "Ascend910B");
 }
@@ -635,12 +635,87 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulV2WithOffsetWDequantL0c2outFu
     EXPECT_EQ(CountNodes(graph, "AscendDequant"), 1);
 
     CheckUnsqueezeAxis(graph, 0);
+    CheckSqueezeAxis(graph, 0);
+
+    SetPlatformInfo("Ascend910B1", "Ascend910B");
+}
+
+TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulX2OneDimDequantL0c2outFusionSuccess)
+{
+    SetPlatformInfoWithL0c2out("Ascend950", "Ascend950");
+
+    auto graph = BuildMatMulLikeGraph("matMulX2OneDimDequant", "MatMul", {1000, 1536}, {1536}, {1000}, DT_INT8,
+                                      false, false, {}, {}, {true, DT_FLOAT16, {1}});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulUnsqueezeSqueezeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Unsqueeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "Squeeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "AscendDequant"), 1);
+
+    CheckUnsqueezeAxis(graph, 1);
     CheckSqueezeAxis(graph, 1);
 
     SetPlatformInfo("Ascend910B1", "Ascend910B");
 }
 
-// ===================== Attribute transfer =====================
+TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, batchMatMulX2OneDimDequantL0c2outFusionSuccess)
+{
+    SetPlatformInfoWithL0c2out("Ascend950", "Ascend950");
+
+    auto graph = BuildMatMulLikeGraph("batchMatMulX2OneDimDequant", "BatchMatMul", {8, 1000, 1536}, {1536},
+                                      {8, 1000}, DT_INT8, false, false, {}, {}, {true, DT_FLOAT16, {1}});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulUnsqueezeSqueezeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Unsqueeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "Squeeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "AscendDequant"), 1);
+
+    CheckUnsqueezeAxis(graph, 1);
+    CheckSqueezeAxis(graph, 2);
+
+    SetPlatformInfo("Ascend910B1", "Ascend910B");
+}
+
+TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, batchMatMulV2X2OneDimFp16FusionSuccess)
+{
+    auto graph = BuildMatMulLikeGraph("batchMatMulV2X2Fp16", "BatchMatMulV2", {2, 32, 16}, {16}, {2, 32}, DT_FLOAT16,
+                                      false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulUnsqueezeSqueezeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Unsqueeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "Squeeze"), 1);
+
+    CheckUnsqueezeAxis(graph, 1);
+    CheckSqueezeAxis(graph, 2);
+}
+
+TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulV2X2OneDimDynamicShapeFusionSuccess)
+{
+    auto graph = BuildMatMulLikeGraph("matMulV2X2Dyn", "MatMulV2", {-1, -1}, {-1}, {-1}, DT_FLOAT16, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulUnsqueezeSqueezeFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Unsqueeze"), 1);
+    EXPECT_EQ(CountNodes(graph, "Squeeze"), 1);
+
+    CheckUnsqueezeAxis(graph, 1);
+    CheckSqueezeAxis(graph, 1);
+}
 
 TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulTransposeAttrTransferSuccess)
 {
