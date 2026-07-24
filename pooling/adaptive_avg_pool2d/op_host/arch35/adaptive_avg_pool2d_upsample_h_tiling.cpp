@@ -33,6 +33,8 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     bool isWUpTinyInput = (input_.wOut > input_.wIn && input_.wIn <= TILING_DOUBLE);
     bool isHin1TinyW = (input_.hIn == 1 && input_.wIn < computeInfo_.alignNum);
+    bool isFp32WUpSmallWin = (computeInfo_.xDtypeSize == sizeof(float) &&
+                              input_.wOut > input_.wIn && input_.wIn <= computeInfo_.alignNum);
     bool ubFit = IsMeetUbSize();
     if (!ubFit && computeInfo_.xDtypeSize < sizeof(float)) {
         computeInfo_.ncFactor = computeInfo_.vfLen / TILING_DOUBLE;
@@ -40,16 +42,16 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
         computeInfo_.ncFactor = computeInfo_.vfLen;
     }
     bool isCapable = isHUpsampling && isWOutBounded && isWOutValid && isNcEnough && !isWUpTinyInput &&
-                     !isHin1TinyW && ubFit;
+                     !isHin1TinyW && !isFp32WUpSmallWin && ubFit;
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dUpsampleHTiling IsCapable: hIn=%lu, hOut=%lu, wIn=%lu, wOut=%lu, "
             "kHMax=%lu, kWMax=%lu, NC=%lu, ubSize=%lu, vfLen=%lu, isWOutValid=%s, isWUp=%s, "
-            "isHin1TinyW=%s, result=%s",
+            "isHin1TinyW=%s, isFp32WUpSmallWin=%s, result=%s",
             input_.hIn, input_.hOut, input_.wIn, input_.wOut, computeInfo_.kernelHMax, computeInfo_.kernelWMax,
             input_.nIn * input_.cIn, computeInfo_.availableUbSize, computeInfo_.vfLen, isWOutValid ? "true" : "false",
             (input_.wOut > input_.wIn) ? "true" : "false", isHin1TinyW ? "true" : "false",
-            isCapable ? "true" : "false");
+            isFp32WUpSmallWin ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
