@@ -258,28 +258,13 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
                                                                                             int64_t rowLoStart,
                                                                                             bool isFirst)
 {
-    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
     uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
 
     // Pass 1: all wo treated as kW=2 (one VF entry)
     AccumulateRowsToHoRows2Kw2(hoLocal, 0, woNum, rowLoStart, isFirst);
 
-    // Pass 2: for kW>2 segments, add extra column contribution
-    uint16_t wo = 0;
-    while (wo < woNum) {
-        uint16_t kernelW = static_cast<uint16_t>(wKerSizeAddr[wo]);
-        if (kernelW > 2) {
-            uint16_t segEnd = wo + 1;
-            while (segEnd < woNum && static_cast<uint16_t>(wKerSizeAddr[segEnd]) > 2) {
-                segEnd++;
-            }
-            AccumulateExtraColRows2(hoLocal, wo, segEnd, rowLoStart);
-            wo = segEnd;
-        } else {
-            wo++;
-        }
-    }
+    // Pass 2: all kW>2 positions in one single VF entry
+    AccumulateExtraColRows2(hoLocal, 0, woNum, rowLoStart);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -287,28 +272,13 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
                                                                                             int64_t rowLoStart,
                                                                                             bool isFirst)
 {
-    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
     uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
 
     // Pass 1: all wo treated as kW=2 (one VF entry)
     AccumulateRowsToHoRows3Kw2(hoLocal, 0, woNum, rowLoStart, isFirst);
 
-    // Pass 2: for kW>2 segments, add extra column contribution
-    uint16_t wo = 0;
-    while (wo < woNum) {
-        uint16_t kernelW = static_cast<uint16_t>(wKerSizeAddr[wo]);
-        if (kernelW > 2) {
-            uint16_t segEnd = wo + 1;
-            while (segEnd < woNum && static_cast<uint16_t>(wKerSizeAddr[segEnd]) > 2) {
-                segEnd++;
-            }
-            AccumulateExtraColRows3(hoLocal, wo, segEnd, rowLoStart);
-            wo = segEnd;
-        } else {
-            wo++;
-        }
-    }
+    // Pass 2: all kW>2 positions in one single VF entry
+    AccumulateExtraColRows3(hoLocal, 0, woNum, rowLoStart);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -779,6 +749,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
 
 // Pass-2 helper: add 3rd column (col2) contribution for kW>2 wo positions.
 // Always update mode: read outBuf partial sum, add col2 for 2 rows, write back.
+// Scans [woStart, woEnd), skips kW<=2 positions via pre-built index list,
+// then processes all kW>2 positions in a single VF entry.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateExtraColRows2(int64_t hoLocal,
                                                                                             uint16_t woStart,
@@ -788,14 +760,28 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
     LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
+    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
     __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
     __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
     __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t outBase = static_cast<uint32_t>(hoLocal) * static_cast<uint32_t>(this->tilingData_->wOut) * this->vlNum_;
     uint16_t r0 = static_cast<uint16_t>(rowLoStart);
     uint16_t r1 = static_cast<uint16_t>(rowLoStart + 1);
+
+    // Pre-build list of kW>2 indices (scalar, outside VF)
+    uint16_t extraWoList[33];
+    uint16_t extraCount = 0;
+    for (uint16_t wo = woStart; wo < woEnd; wo++) {
+        if (static_cast<uint16_t>(wKerSizeAddr[wo]) > 2) {
+            extraWoList[extraCount++] = wo;
+        }
+    }
+    if (extraCount == 0) {
+        return;
+    }
 
     __VEC_SCOPE__
     {
@@ -803,7 +789,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
         MicroAPI::RegTensor<float> sumReg;
         MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
-        for (uint16_t wo = woStart; wo < woEnd; wo++) {
+        for (uint16_t i = 0; i < extraCount; i++) {
+            uint16_t wo = extraWoList[i];
             uint32_t wStart = static_cast<uint32_t>(wStartAddr[wo]);
             uint32_t sumOffset = outBase + static_cast<uint32_t>(wo) * this->vlNum_;
             uint32_t col2Off0 = (static_cast<uint32_t>(r0) * this->wInAlign_ + wStart + 2) * this->vlNum_;
@@ -837,9 +824,11 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
     LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
+    LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
     __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
     __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
     __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t outBase = static_cast<uint32_t>(hoLocal) * static_cast<uint32_t>(this->tilingData_->wOut) * this->vlNum_;
@@ -847,13 +836,26 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
     uint16_t r1 = static_cast<uint16_t>(rowLoStart + 1);
     uint16_t r2 = static_cast<uint16_t>(rowLoStart + 2);
 
+    // Pre-build list of kW>2 indices (scalar, outside VF)
+    uint16_t extraWoList[33];
+    uint16_t extraCount = 0;
+    for (uint16_t wo = woStart; wo < woEnd; wo++) {
+        if (static_cast<uint16_t>(wKerSizeAddr[wo]) > 2) {
+            extraWoList[extraCount++] = wo;
+        }
+    }
+    if (extraCount == 0) {
+        return;
+    }
+
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<float> inputReg;
         MicroAPI::RegTensor<float> sumReg;
         MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
-        for (uint16_t wo = woStart; wo < woEnd; wo++) {
+        for (uint16_t i = 0; i < extraCount; i++) {
+            uint16_t wo = extraWoList[i];
             uint32_t wStart = static_cast<uint32_t>(wStartAddr[wo]);
             uint32_t sumOffset = outBase + static_cast<uint32_t>(wo) * this->vlNum_;
             uint32_t col2Off0 = (static_cast<uint32_t>(r0) * this->wInAlign_ + wStart + 2) * this->vlNum_;
