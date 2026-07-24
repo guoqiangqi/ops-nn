@@ -267,9 +267,9 @@ public:
             // 本地路径(isInLocalTensor)的 logits 回填依赖片上 buf0(localValueRs)/buf1(localIndexRs)，
             // 而下面 QSample/CopyOutIndex 块会覆写 buf0 —— 故本地 logits 必须在该块之前完成（原始次序）。
             if (this->isNeedLogits && isInLocalTensor) {
-                // 占比门控：选中占比 > 60% 时逐元素散点的标量/MTE3 小包开销高，改走片上排序+连续段批量；
+                // 占比门控：选中占比 >70% 时逐元素散点的标量/MTE3 小包开销高，改走片上排序+连续段批量；
                 // 否则维持原 CopyOutLogits 散点回填，保证低占比(稀疏 topk)场景不劣化。
-                if (this->topPNum * 100 > this->rowLen * 60) {
+                if (this->topPNum * 100 >= this->rowLen * 70) {
                     CopyOutLogitsLocalOptimized(rowId, this->topPNum);
                 } else {
                     // 根据localIndevRs和toppnum，logitsGlobal cast成float后 copyout
@@ -303,7 +303,7 @@ public:
                 if (!hasCopyOutLogits) {
                     // 占比门控：选中占比 > 60% 时散点搬运的标量空转/MTE3 小包开销高，
                     // 改走连续段批量搬运；否则维持原散点回填。
-                    if (this->topPNum * 100 > this->rowLen * 60) {
+                    if (this->topPNum * 100 >= this->rowLen * 60) {
                         CopyOutLogitsOptimized(rowId, this->topPNum);
                     } else {
                         CopyOutLogitsGlobal(rowId, this->topPNum, srcIndexGlobalUser);
