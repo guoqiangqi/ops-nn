@@ -55,17 +55,16 @@ def due_fp16_overflow(data):
 def simulate_hf32_precision(data, short_soc_version=None):
     """
     Simulate HF32 (Half Float 32) precision.
-    Ascend910B: truncates lower 12 bits of float32 mantissa, keeping 20 bits with rounding.
-    Default: truncates lower 13 bits of float32 mantissa, keeping 19 bits with rounding.
+    Truncates lower mantissa bits (no rounding), matching input.py fp32_to_hf32.
+    Ascend910B: keeps 12 mantissa bits (truncates lower 11).
+    Default: keeps 10 mantissa bits (truncates lower 13).
     """
     if data.dtype == np.float32:
         input_hf32 = data.view(np.int32)
         if short_soc_version in ("Ascend910B",):
-            input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
-            input_hf32 = np.left_shift(input_hf32, 12)
+            input_hf32 = np.left_shift(np.right_shift(input_hf32, 11), 11)
         else:
-            input_hf32 = np.right_shift(np.right_shift(input_hf32, 12) + 1, 1)
-            input_hf32 = np.left_shift(input_hf32, 13)
+            input_hf32 = np.left_shift(np.right_shift(input_hf32, 13), 13)
         return input_hf32.view(np.float32)
     return data
 
@@ -74,7 +73,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
     dtype_map = {
         "float16": (np.float16, True),
         "float32": (np.float32, False),
-        "bfloat16": ("ml_dtypes.bfloat16", True),
+        "bfloat16": ("ml_dtypes.bfloat16", False),
         "hifloat8": ("en_dtypes.hifloat8", False),
         "float8_e4m3fn": ("ml_dtypes.float8_e4m3fn", False),
         "int8": (np.int8, False),
@@ -241,7 +240,10 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,
     
     if isinstance(strides, (list, tuple)):
         if len(strides) == 4:
-            stride_h, stride_w = int(strides[2]), int(strides[3])
+            if data_format == "NHWC":
+                stride_h, stride_w = int(strides[1]), int(strides[2])
+            else:
+                stride_h, stride_w = int(strides[2]), int(strides[3])
         elif len(strides) == 2:
             stride_h, stride_w = int(strides[0]), int(strides[1])
         else:
@@ -251,7 +253,10 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,
     
     if isinstance(dilations, (list, tuple)):
         if len(dilations) == 4:
-            dilation_h, dilation_w = int(dilations[2]), int(dilations[3])
+            if data_format == "NHWC":
+                dilation_h, dilation_w = int(dilations[1]), int(dilations[2])
+            else:
+                dilation_h, dilation_w = int(dilations[2]), int(dilations[3])
         elif len(dilations) == 2:
             dilation_h, dilation_w = int(dilations[0]), int(dilations[1])
         else:
