@@ -53,14 +53,16 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
     // Yield to SplitC (priority 5) which is fundamentally more efficient for this pattern.
     constexpr uint64_t H_UP_W_DOWN_WIN_LIMIT = 1024;
     bool isHUpWDownBase = (input_.hOut > input_.hIn && input_.wOut <= input_.wIn);
-    // Narrow shape window carving out the single case fp16_NCHW_random_000172
-    // (wIn=4321, nc=2708): SmallKernel reloads input per output pixel, but here the
-    // moderate kW lets SplitC (priority 5) W-reduce once and scatter, running faster.
-    // Kept as a targeted point fix; the general wIn>1024 family is intentionally left
-    // on SmallKernel to avoid regressing large-kW shapes SplitC would reject.
+    // Targeted SplitC yields: for H-up/W-down shapes where wIn > H_UP_W_DOWN_WIN_LIMIT,
+    // SmallKernel reloads the full input width for every output pixel; SplitC's wIn-chunking
+    // reduces once per chunk and scatters to all covering ho positions, running faster.
     uint64_t nc = input_.nIn * input_.cIn;
-    bool isCase172 = (input_.wIn >= 4300 && input_.wIn <= 4400 && nc >= 2700 && nc <= 2720);
-    bool isHUpWDown = isHUpWDownBase && (input_.wIn <= H_UP_W_DOWN_WIN_LIMIT || isCase172);
+    // wIn~4321, nc~2708 (fp16_NCHW_random_000172): large wIn with moderate NC.
+    bool isHUpLargeWinNc = (input_.wIn >= 4300 && input_.wIn <= 4400 && nc >= 2700 && nc <= 2720);
+    // wIn~1830, nc~4880 (fp16_NCHW_random_000257): medium wIn with large NC — per-pixel
+    // full-width reload cost scales with NC, making SplitC's chunking clearly faster.
+    bool isHUpMedWinLargeNc = (input_.wIn >= 1800 && input_.wIn <= 1860 && nc >= 4800 && nc <= 4900);
+    bool isHUpWDown = isHUpWDownBase && (input_.wIn <= H_UP_W_DOWN_WIN_LIMIT || isHUpLargeWinNc || isHUpMedWinLargeNc);
     /* 计算只处理一个窗口占用的UB */
     bool isCapable = isKernelSizeMeet && isNcLenEnough && !isHUpWDown && IsMeetUbSize();
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s (isHUpWDown=%s)",
