@@ -16,7 +16,7 @@
  * \brief ApplyAdamWQuant regbase (Ascend950) tiling implementation.
  *
  * 与 A2 tiling 完全同算法(blockwise-256 分核 + UB 切分),仅出包路径不同:regbase 走
- * GetTilingData<POD>() 直写裸 buffer。核数/UB 由 PlatformAscendC 运行时取(arch35 自适应)。
+ * RawTilingData 直写裸 buffer。核数/UB 由 PlatformAscendC 运行时取(arch35 自适应)。
  */
 #include "apply_adam_w_quant_tiling_arch35.h"
 
@@ -216,27 +216,34 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::DoTiling()
 
 ge::graphStatus ApplyAdamWQuantRegbaseTiling::SetTilingData()
 {
-    auto* tiling = tilingContext_->GetTilingData<ApplyAdamWQuantRegbaseTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(ApplyAdamWQuantRegbaseTilingData), 0, sizeof(ApplyAdamWQuantRegbaseTilingData)) != EOK,
-        OP_LOGE(tilingContext_, "set tiling data error"), return ge::GRAPH_FAILED);
+    auto* rawTilingData = tilingContext_->GetRawTilingData();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, rawTilingData);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, rawTilingData->GetData());
+    OP_CHECK_IF(rawTilingData->GetCapacity() < sizeof(ApplyAdamWQuantRegbaseTilingData),
+                OP_LOGE(tilingContext_, "tiling data capacity is less than ApplyAdamWQuantRegbaseTilingData size."),
+                return ge::GRAPH_FAILED);
 
-    tiling->use_num_core = useNumCore_;
-    tiling->last_pre_core_row_work = lastPreCoreRowWork_;
-    tiling->not_last_core_num = notLastCoreNum_;
-    tiling->not_last_pre_core_row_work = notLastPreCoreRowWork_;
-    tiling->last_core_last_block = lastCoreLastBlock_;
-    tiling->lr = lr_;
-    tiling->beta1 = beta1_;
-    tiling->beta2 = beta2_;
-    tiling->weight_decay = weightDecay_;
-    tiling->eps = eps_;
-    tiling->gnorm_scale = gnormScale_;
-    tiling->block_size = blockSize_;
-    tiling->one_core_do_block_num_per_row = perCoreDoBlockNum_;
-    tiling->tiling_key = tilingKey_;
-    tiling->last_block_size = lastBlockSize_;
+    ApplyAdamWQuantRegbaseTilingData tiling;
+    tiling.use_num_core = useNumCore_;
+    tiling.last_pre_core_row_work = lastPreCoreRowWork_;
+    tiling.not_last_core_num = notLastCoreNum_;
+    tiling.not_last_pre_core_row_work = notLastPreCoreRowWork_;
+    tiling.last_core_last_block = lastCoreLastBlock_;
+    tiling.lr = lr_;
+    tiling.beta1 = beta1_;
+    tiling.beta2 = beta2_;
+    tiling.weight_decay = weightDecay_;
+    tiling.eps = eps_;
+    tiling.gnorm_scale = gnormScale_;
+    tiling.block_size = blockSize_;
+    tiling.one_core_do_block_num_per_row = perCoreDoBlockNum_;
+    tiling.tiling_key = tilingKey_;
+    tiling.last_block_size = lastBlockSize_;
+
+    auto ret = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(), &tiling,
+                        sizeof(ApplyAdamWQuantRegbaseTilingData));
+    OP_CHECK_IF(ret != EOK, OP_LOGE(tilingContext_, "copy tiling data failed, ret=%d.", ret), return ge::GRAPH_FAILED);
+    rawTilingData->SetDataSize(sizeof(ApplyAdamWQuantRegbaseTilingData));
 
     tilingContext_->SetBlockDim(static_cast<uint32_t>(useNumCore_));
     tilingContext_->SetTilingKey(tilingKey_);
