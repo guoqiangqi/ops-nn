@@ -114,12 +114,14 @@ merge_static_lib() {
     pkg_name="$(basename "$pkg_dir")"; pkg_name="${pkg_name##*static-}"; pkg_name="${pkg_name%%_linux*}"
     local count=0
 
+    ar t "$other_lib" | xargs dirname | sort -u | xargs mkdir -p
     ar x "$other_lib"
-    o_files=($(ls *.o))
+    o_files=($(find -name *.o))
 
     for o_file in ${o_files[@]}; do
         local name=$(basename ${o_file})
-        local dst="$base_dir/lib64/$o_file"
+        local dst=$(dirname "$base_dir/merge/$o_file")
+        mkdir -p $dst
         if [[ ! -f "$dst" ]]; then
             cp "$o_file" "$dst"
             continue
@@ -130,8 +132,6 @@ merge_static_lib() {
             if [[ $(stat -c%s "$o_file") -gt $(stat -c%s "$dst") ]]; then
                 cp "$o_file" "$dst"
             fi
-        else
-            cp "$o_file" "$dst"
         fi
     done 
 
@@ -172,11 +172,11 @@ package_result() {
     local base_dir="$1"
     local base_name="$2"
 
-    pushd "$base_dir/lib64" > /dev/null
-    ar rcs libcann_nn_static.a ./*.o
-    rm -f *.o
+    pushd "$base_dir/merge" > /dev/null
+    find -name *.o | xargs ar qcsP libcann_nn_static.a
+    cp libcann_nn_static.a ../lib64/
     popd > /dev/null
-
+    rm -fr $base_dir/merge
     pushd "$TMPDIR" > /dev/null
     tar -czf "${base_name}.tar.gz" "$base_name"
     mv "${base_name}.tar.gz" "$OUTPUT_DIR"

@@ -9,4 +9,4 @@
 # ----------------------------------------------------------------------------
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE sparse_tensor_dense_mat_mul ACLNNTYPE aclnn_exclude)
-target_sources(${OPHOST_NAME}_tiling_obj PRIVATE sparse_tensor_dense_mat_mul_def.cpp)
+set_property(GLOBAL APPEND PROPERTY TILING_OBJ_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/sparse_tensor_dense_mat_mul_def.cpp)

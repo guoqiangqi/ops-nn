@@ -9,4 +9,4 @@
 # ----------------------------------------------------------------------------
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE unique_dim ACLNNTYPE aclnn_exclude)
-target_sources(${OPHOST_NAME}_tiling_obj PRIVATE unique_dim_def.cpp)
+set_property(GLOBAL APPEND PROPERTY TILING_OBJ_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/unique_dim_def.cpp)
