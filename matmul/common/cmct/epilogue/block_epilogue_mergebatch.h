@@ -100,10 +100,10 @@ public:
 
     __aicore__ inline auto GetTensor() { return ubLocal_; }
 
-    __aicore__ inline void RunWithFusion(int64_t offsetC, int64_t curIterBatchL0)
+    __aicore__ inline void RunWithFusion(int64_t offsetC, int64_t curBatchCount)
     {
         int64_t nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-        int64_t resultRows = curIterBatchL0 * m_;
+        int64_t resultRows = curBatchCount * m_;
         int64_t resultBytes = resultRows * nAlign * sizeof(DataTypeIn);
         int64_t stageBytes = static_cast<int64_t>(AscendC::TOTAL_UB_SIZE) - resultBytes;
         constexpr int64_t stageBytesPerElem = sizeof(X3Type) + (highPrecision ? sizeof(DataTypeIn) : 0);
