@@ -58,6 +58,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 
 static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
 {
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
@@ -123,12 +124,23 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(usedCoreNum);
     uint32_t doubleBufferKey = useDoubleBuffer ? 1U : 0U;
-    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType), doubleBufferKey);
+    uint32_t dtypeKey = 0U;
+    if (dataType == ge::DT_FLOAT16) {
+        dtypeKey = 1U;
+    } else if (dataType == ge::DT_FLOAT) {
+        dtypeKey = 2U;
+    } else if (dataType == ge::DT_BF16) {
+        dtypeKey = 3U;
+    }
+    uint64_t tilingKey = static_cast<uint64_t>(dtypeKey);
+    context->SetTilingKey(tilingKey);
+    ASCENDC_TPL_SEL_PARAM(context, doubleBufferKey);
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForSmoothL1Loss([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForSmoothL1Loss(gert::TilingParseContext* context)
 {
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -27,6 +27,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "loss/smooth_l1_loss/op_host/arch35/smooth_l1_loss_tiling_arch35.h"
+#include "loss/smooth_l1_loss/op_kernel/arch35/smooth_l1_loss_tilingdata.h"
 using namespace std;
 using namespace ge;
 using namespace ut_util;
@@ -65,7 +66,7 @@ static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& s
 static void DoSmoothL1LossTilingCase(std::initializer_list<int64_t>& predictShape,
                                      std::initializer_list<int64_t>& labelShape,
                                      std::initializer_list<int64_t>& outputShape, ge::DataType inputDtype, float sigma,
-                                     std::string& expectStr)
+                                     int64_t expectTotalNum, int64_t expectBlockDim, int64_t expectWorkspace)
 {
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
@@ -76,6 +77,7 @@ static void DoSmoothL1LossTilingCase(std::initializer_list<int64_t>& predictShap
 
     optiling::SmoothL1LossCompileInfo compileInfo;
     compileInfo.coreNum = 64;
+    compileInfo.ubSize = 253952;
     std::string opType("SmoothL1Loss");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
 
@@ -133,7 +135,15 @@ static void DoSmoothL1LossTilingCase(std::initializer_list<int64_t>& predictShap
 
     EXPECT_EQ(tilingFunc(tiling_context), ge::GRAPH_SUCCESS);
 
-    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
+    auto tilingData = tiling_context->GetRawTilingData();
+    ASSERT_NE(tilingData, nullptr);
+    auto smoothTiling = reinterpret_cast<const SmoothL1Loss::SmoothL1LossTilingData*>(tilingData->GetData());
+    ASSERT_NE(smoothTiling, nullptr);
+    EXPECT_EQ(smoothTiling->totalNum, expectTotalNum);
+    EXPECT_EQ(tiling_context->GetBlockDim(), expectBlockDim);
+    auto workspaceSizes = tiling_context->GetWorkspaceSizes(1);
+    ASSERT_NE(workspaceSizes, nullptr);
+    EXPECT_EQ(workspaceSizes[0], static_cast<size_t>(expectWorkspace));
 }
 
 TEST_F(SmoothL1LossTiling, smooth_l1_loss_tiling_fp32)
@@ -143,8 +153,7 @@ TEST_F(SmoothL1LossTiling, smooth_l1_loss_tiling_fp32)
     std::initializer_list<int64_t> outputShape = {2048, 1, 48};
     float sigma = 1.0;
 
-    std::string expectStr = "";
-    DoSmoothL1LossTilingCase(predictShape, labelShape, outputShape, ge::DT_FLOAT, sigma, expectStr);
+    DoSmoothL1LossTilingCase(predictShape, labelShape, outputShape, ge::DT_FLOAT, sigma, 98304, 64, 0);
 }
 
 TEST_F(SmoothL1LossTiling, smooth_l1_loss_tiling_fp16)
@@ -154,8 +163,7 @@ TEST_F(SmoothL1LossTiling, smooth_l1_loss_tiling_fp16)
     std::initializer_list<int64_t> outputShape = {64, 128};
     float sigma = 0.5;
 
-    std::string expectStr = "";
-    DoSmoothL1LossTilingCase(predictShape, labelShape, outputShape, ge::DT_FLOAT16, sigma, expectStr);
+    DoSmoothL1LossTilingCase(predictShape, labelShape, outputShape, ge::DT_FLOAT16, sigma, 8192, 64, 0);
 }
 
 TEST_F(SmoothL1LossTiling, smooth_l1_loss_tiling_bf16)
@@ -165,8 +173,7 @@ TEST_F(SmoothL1LossTiling, smooth_l1_loss_tiling_bf16)
     std::initializer_list<int64_t> outputShape = {32, 64};
     float sigma = 2.0;
 
-    std::string expectStr = "";
-    DoSmoothL1LossTilingCase(predictShape, labelShape, outputShape, ge::DT_BF16, sigma, expectStr);
+    DoSmoothL1LossTilingCase(predictShape, labelShape, outputShape, ge::DT_BF16, sigma, 2048, 64, 0);
 }
 
 TEST_F(SmoothL1LossTiling, smooth_l1_loss_tiling_sigma_zero)
@@ -176,8 +183,7 @@ TEST_F(SmoothL1LossTiling, smooth_l1_loss_tiling_sigma_zero)
     std::initializer_list<int64_t> outputShape = {256};
     float sigma = 0.0;
 
-    std::string expectStr = "";
-    DoSmoothL1LossTilingCase(predictShape, labelShape, outputShape, ge::DT_FLOAT, sigma, expectStr);
+    DoSmoothL1LossTilingCase(predictShape, labelShape, outputShape, ge::DT_FLOAT, sigma, 256, 8, 0);
 }
 
 TEST_F(SmoothL1LossTiling, smooth_l1_loss_tiling_empty_tensor)
@@ -187,6 +193,5 @@ TEST_F(SmoothL1LossTiling, smooth_l1_loss_tiling_empty_tensor)
     std::initializer_list<int64_t> outputShape = {0, 4, 8};
     float sigma = 1.0;
 
-    std::string expectStr = "";
-    DoSmoothL1LossTilingCase(predictShape, labelShape, outputShape, ge::DT_FLOAT, sigma, expectStr);
+    DoSmoothL1LossTilingCase(predictShape, labelShape, outputShape, ge::DT_FLOAT, sigma, 0, 1, 0);
 }
