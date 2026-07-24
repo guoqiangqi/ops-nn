@@ -122,7 +122,7 @@ private:
     if (GetBlockIdx() == 0) {
         PRINTF("Pre:blk=0 kSize=%u mSize=%u\n", kSize_, mSize_);
         PRINTF("Pre:blk=0 x[0:256] (int8, GM):");
-        for (uint32_t i = 0; i < 32; i++) {
+        for (uint32_t i = 0; i < 256; i++) {
             PRINTF(" %d", static_cast<int>(xGlobal_.GetValue(i)));
         }
         PRINTF("\n");
@@ -130,7 +130,7 @@ private:
     if (GetBlockIdx() == 0) {
         PRINTF("Pre:blk=0 kSize=%u mSize=%u\n", kSize_, mSize_);
         PRINTF("Pre:blk=0 y[0:256] (int8, GM):");
-        for (uint32_t i = 0; i < 32; i++) {
+        for (uint32_t i = 0; i < 256; i++) {
             PRINTF(" %d", static_cast<int>(yGlobal_.GetValue(i)));
         }
         PRINTF("\n");
@@ -152,11 +152,11 @@ private:
     vecOutQueueA1_.FreeTensor(xHighI4Tensor_);
     vecOutQueueA2_.FreeTensor(xLowI4Tensor_);
     vecOutQueue0F_.FreeTensor(xLowI16Tensor_);
-    
+
     if (GetBlockIdx() == 0) {
         PRINTF("Pre after process\n");
         PRINTF("Pre:blk=0 x[0:256] (int8, GM):");
-        for (uint32_t i = 0; i < 32; i++) {
+        for (uint32_t i = 0; i < 256; i++) {
             PRINTF(" %d", static_cast<int>(xGlobal_.GetValue(i)));
         }
         PRINTF("\n");
@@ -164,7 +164,7 @@ private:
     if (GetBlockIdx() == 0) {
         PRINTF("Pre after process\n");
         PRINTF("Pre:blk=0 y[0:256] (int8, GM):");
-        for (uint32_t i = 0; i < 32; i++) {
+        for (uint32_t i = 0; i < 256; i++) {
             PRINTF(" %d", static_cast<int>(yGlobal_.GetValue(i)));
         }
         PRINTF("\n");
