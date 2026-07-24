@@ -261,7 +261,7 @@ private:
         const int64_t* batch_coord, int64_t batch_count, int64_t batch_a_i_seg,
         int UB0, int UB1, int UB2,
         int IN_X1, int IN_ACCUM,
-        FT x2_val, FT mom_val, FT lr_val,
+        float x2_val, float mom_val, float lr_val,
         int32_t evMTE2toV, int32_t evVtoMTE2)
     {
         using FT = float;
@@ -427,7 +427,7 @@ private:
         const int64_t* batch_coord, int64_t batch_count, int64_t batch_a_i_seg,
         int UB0, int UB1, int UB2,
         int IN_X1, int IN_ACCUM,
-        FT x2_val, FT mom_val, FT lr_val,
+        float x2_val, float mom_val, float lr_val,
         int32_t evMTE2toV, int32_t evVtoMTE2)
     {
         using FT = float;
