@@ -204,38 +204,63 @@ __aicore__ inline void InitC04Params(Intf* self)
 template <class Intf>
 __aicore__ inline void InitParamsPart3(Intf* self)
 {
-    // 以下字段在首次使用前必然被重新赋值，此处省略零初始化以减少 Scalar ST 指令：
-    //   dstB2Stride_          → UpdateLoadToB2ParamsN (ComputeStart, 早于 LoadToB2 读取)
-    //   startAddrOffset_      → UpdateLoadToB2ParamsKForKernelSplit (K循环, 早于 LoadToB2ForKernelSplitB1FullLoad 读取)
-    //   headWi_, midHi_, tailWi_ → CalcCutInWIndexForOnlyH / mix.h (Fixpipe 中先赋值再读取)
-    //   curBackPropPadUp_     → NO_SPLIT 从不读取; KS: SetStartIdx/SetSingleShapeParams 先赋值再读
-    //   groupIterIdx_         → InitFirstIterState (每次 Iterate 前)
-    //   curEnlarge            → SetSingleShape (每轮 CalBasicBlockCore)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+    self->ctx.dstB2Stride_ = 0;
+    self->ctx.startAddrOffset_ = 0;
+    self->ctx.headWi_ = 0;
+    self->ctx.midHi_ = 0;
+    self->ctx.tailWi_ = 0;
+    self->ctx.curBackPropPadUp_ = 0;
+#endif
+    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+        self->ctx.groupIterIdx_ = 0;
+        self->ctx.curEnlarge = 0;
+    }
 }
 template <class Intf>
 __aicore__ inline void InitParamsPart2(Intf* self)
 {
-    // 以下字段在 CalBasicBlockCore 的 SetSingleShape/SetStartIdx/InitFirstIterState/
-    // ComputeStart(UpdateLoadToB2ParamsN) 中首次使用前必然被重新赋值，此处省略零初始化以减少 Scalar ST 指令：
-    //   mIter_, nIter_, kIter_, tailM_, tailN_, tailK_           → InitStepM/N/KParams
-    //   curMIdx_, curNIdx_, curDinIdx_, curDkIdx_, curHoIdx_     → InitFirstIterState
-    //   isLoadA1_, isLoadB1_, isFreeA1_, isFreeB1_, needComputeFlag_ → InitFirstIterState
-    //   baseUseM_, baseUseN_, baseUseK_                           → UpdateL1ComputeInfo / UpdateL1KParams
-    //   kIterStepKaTail, kIterStepKbTail, stepKaTail, stepKbTail → InitStepKParams
-    //   rearrangeHIndex_, rearrangeWIndex_, splitHIndex_, splitWIndex_ → InitFirstIterState (KS_HW)
-    //   baseB1Offset_, blockBaseN_                                → UpdateLoadToB2ParamsN (ComputeStart)
+    self->ctx.mIter_ = 0;
+    self->ctx.nIter_ = 0;
+    self->ctx.kIter_ = 0;
+    self->ctx.tailM_ = 0;
+    self->ctx.tailN_ = 0;
+    self->ctx.tailK_ = 0;
+    self->ctx.curMIdx_ = 0;
+    self->ctx.curNIdx_ = 0;
     self->ctx.curLoadKbl1_ = 0;
+    self->ctx.curDinIdx_ = 0;
+    self->ctx.curDkIdx_ = 0;
+    self->ctx.kIterStepKaTail = 0;
+    self->ctx.kIterStepKbTail = 0;
+    self->ctx.stepKaTail = 0;
+    self->ctx.stepKbTail = 0;
+    self->ctx.curHoIdx_ = 0;
+    self->ctx.baseB1Offset_ = 0;
+    self->ctx.blockBaseN_ = 0;
+    self->ctx.baseUseM_ = 0;
+    self->ctx.baseUseN_ = 0;
+    self->ctx.baseUseK_ = 0;
     self->ctx.curEnlargeCin1_ = 0;
     self->ctx.curDinStartIdx_ = 0;
     self->ctx.curHoStartIdx_ = 0;
     self->ctx.curCinStartIdx_ = 0;
     self->ctx.curCoutStartIdx_ = 0;
+    self->ctx.rearrangeHIndex_ = 0;
+    self->ctx.rearrangeWIndex_ = 0;
+    self->ctx.splitHIndex_ = 0;
+    self->ctx.splitWIndex_ = 0;
     self->ctx.curMStartIdx_ = 0;
     self->ctx.curHkIdx_ = 0;
     self->ctx.curWkIdx_ = 0;
     self->ctx.curWoLeftIdx_ = 0;
     self->ctx.curWoRightIdx_ = 0;
+    self->ctx.isLoadA1_ = true;
+    self->ctx.isLoadB1_ = true;
+    self->ctx.isFreeA1_ = false;
+    self->ctx.isFreeB1_ = false;
     self->ctx.isLastKSegment_ = false;
+    self->ctx.needComputeFlag_ = true;
     self->ctx.realMSize_ = 0;
     self->ctx.computeBiasOnce_ = false;
 }

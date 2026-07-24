@@ -22,12 +22,14 @@ namespace Convolution3DBackpropFunc {
 template <class Intf>
 static __aicore__ inline void InitLoadToA2Params(Intf* self)
 {
-    // load3dStepM — mExtension 在 ComputeStart→UpdateLoadToA2ParamsM 中重新赋值为 baseUseM_，此处省略
+    // load3dStepM
+    self->ctx.load3d_.mExtension = self->ctx.tiling_->baseM;
     // load3dStepK
     self->ctx.load3d_.kExtension = self->ctx.tiling_->baseK;
     // posM
     self->ctx.load3d_.mStartPt = 0;
-    // posK — kStartPt 在 K循环→UpdateLoadToA2ParamsK 中重新赋值，此处省略零初始化
+    // posK
+    self->ctx.load3d_.kStartPt = 0;
     // 前放大预处理，统一转换成stride=1的操作
     self->ctx.load3d_.strideW = 1;
     self->ctx.load3d_.strideH = 1;
