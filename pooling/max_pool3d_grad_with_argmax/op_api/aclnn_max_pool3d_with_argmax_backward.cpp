@@ -334,4 +334,3 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(void* workspace, uint64_t workspace
 
 #ifdef __cplusplus
 }
-#endif
