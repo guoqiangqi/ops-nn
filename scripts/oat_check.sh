@@ -61,11 +61,19 @@ if [ "$_OAT_OK" != "ok" ]; then
             flock -w 120 9
             _RECHECK=$("$_PYTHON" -c "import importlib.util; print('ok' if importlib.util.find_spec('oat') else 'missing')" 2>/dev/null || echo "missing")
             if [ "$_RECHECK" != "ok" ]; then
+                # pip may fail on externally managed Python installations; treat this
+                # as a non-fatal condition and fall back to the existing skip path.
+                set +e
                 "$_PYTHON" -m pip install --quiet "oat-py>=1.0.1"
+                set -e
             fi
         ) 9>"$_LOCK_FILE"
     else
+        # pip may fail on externally managed Python installations; treat this
+        # as a non-fatal condition and fall back to the existing skip path.
+        set +e
         "$_PYTHON" -m pip install --quiet "oat-py>=1.0.1"
+        set -e
     fi
     _OAT_OK=$("$_PYTHON" -c "import importlib.util; print('ok' if importlib.util.find_spec('oat') else 'missing')" 2>/dev/null || echo "missing")
     if [ "$_OAT_OK" != "ok" ]; then
