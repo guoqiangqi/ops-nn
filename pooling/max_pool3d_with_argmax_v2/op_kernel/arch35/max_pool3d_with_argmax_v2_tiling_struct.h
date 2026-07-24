@@ -75,9 +75,6 @@ public:
     int64_t pD = 1;
     int64_t pH = 1;
     int64_t pW = 1;
-    int64_t dD = 1;
-    int64_t dH = 1;
-    int64_t dW = 1;
     int64_t blockFactor = 1;
     int64_t blockTail = 1;
     int64_t totalIdx = 1;
