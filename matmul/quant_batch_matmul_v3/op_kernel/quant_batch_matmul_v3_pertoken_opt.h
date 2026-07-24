@@ -39,6 +39,7 @@ public:
         }
         mm.SetSubBlockIdx(0);
         mm.Init(&(tilingData->matmulTiling), tPipe);
+        SetMatmulOrgShape();
         pipe_ = tPipe;
 
         // init global buffer
@@ -96,7 +97,7 @@ public:
             }
         }
         pertokenScaleGm_.SetGlobalBuffer((__gm__ float*)pertokenScale);
-        uint32_t singleCoreOffset = baseM_ * DequantBmm::Align(singleCoreN_, baseN_);
+        uint64_t singleCoreOffset = static_cast<uint64_t>(baseM_) * DequantBmm::Align(singleCoreN_, baseN_);
         mmOutGm_.SetGlobalBuffer((__gm__ int32_t*)workSpace, usedCoreNum_ * singleCoreOffset);
     }
 
@@ -260,6 +261,25 @@ protected:
         ubTmpBuffer_ = tilingData->params.needUbBuffer;
     }
 
+    __aicore__ inline void SetMatmulOrgShape()
+    {
+        if constexpr (DequantBmm::GetFormat(fFormat) == CubeFormat::NZ &&
+                      DequantBmm::GetFormat(wFormat) == CubeFormat::NZ) {
+            mm.SetOrgShape(DequantBmm::Align(m_, BMM_BLOCK_NUM), DequantBmm::Align(n_, BMM_BLOCK_NUM),
+                           DequantBmm::Align(k_, K0_INT8), DequantBmm::Align(k_, K0_INT8), n_);
+        } else if constexpr (DequantBmm::GetFormat(fFormat) == CubeFormat::NZ) {
+            mm.SetOrgShape(DequantBmm::Align(m_, K0_INT8), n_, DequantBmm::Align(k_, BMM_BLOCK_NUM), k_, n_);
+        } else if constexpr (DequantBmm::GetFormat(wFormat) == CubeFormat::NZ) {
+            if constexpr (bTrans) {
+                mm.SetOrgShape(m_, DequantBmm::Align(n_, BMM_BLOCK_NUM), k_, DequantBmm::Align(k_, K0_INT8), n_);
+            } else {
+                mm.SetOrgShape(m_, DequantBmm::Align(n_, BMM_BLOCK_NUM), k_, DequantBmm::Align(k_, BMM_BLOCK_NUM), n_);
+            }
+        } else {
+            mm.SetOrgShape(m_, n_, k_);
+        }
+    }
+
     __aicore__ inline void CalcOffset(uint32_t batchIndex, uint32_t batchCoreIndx, uint32_t mCoreIndx,
                                       uint32_t nCoreIndx)
     {
@@ -295,14 +315,14 @@ protected:
                 offsetB_ = DequantBmm::Align(nOffset, BMM_BLOCK_NUM) * K0_INT8 +
                            batchBOffset * DequantBmm::Align(n_, BMM_BLOCK_NUM) * DequantBmm::Align(k_, K0_INT8);
             } else {
-                // n1, k1, k0, n0
-                offsetB_ = DequantBmm::Align(nOffset, K0_INT8) * DequantBmm::Align(k_, BMM_BLOCK_NUM) +
+                // n1, k1, k0, n0 — column stride is Align(k, 16) for nd_to_nz layout (k0=16)
+                offsetB_ = nOffset * DequantBmm::Align(k_, BMM_BLOCK_NUM) +
                            batchBOffset * DequantBmm::Align(n_, K0_INT8) * DequantBmm::Align(k_, BMM_BLOCK_NUM);
             }
         }
 
         // mm out按照base块连续写到workspace中，每个核上可能多个base块
-        offsetC_ = blockIdx_ * baseM_ * DequantBmm::Align(singleCoreN_, baseN_);
+        offsetC_ = static_cast<uint64_t>(blockIdx_) * baseM_ * DequantBmm::Align(singleCoreN_, baseN_);
         // the output of mm only support ND/ND_ALIGN for vector
         offsetY_ = batchCOffset * (m_ * n_) + mOffset * n_ + nOffset;
 
@@ -353,7 +373,7 @@ protected:
                 if constexpr (bTrans) {
                     offsetB_ -= DequantBmm::Align(nOffset, BMM_BLOCK_NUM) * K0_INT8;
                 } else {
-                    offsetB_ -= DequantBmm::Align(nOffset, K0_INT8) * DequantBmm::Align(k_, BMM_BLOCK_NUM);
+                    offsetB_ -= nOffset * DequantBmm::Align(k_, BMM_BLOCK_NUM);
                 }
             }
             offsetBias_ -= nOffset;
@@ -372,7 +392,7 @@ protected:
             if constexpr (bTrans) {
                 offsetB_ += DequantBmm::Align(baseN_, BMM_BLOCK_NUM) * K0_INT8;
             } else {
-                offsetB_ += DequantBmm::Align(baseN_, K0_INT8) * DequantBmm::Align(k_, BMM_BLOCK_NUM);
+                offsetB_ += baseN_ * DequantBmm::Align(k_, BMM_BLOCK_NUM);
             }
         }
 

@@ -30,7 +30,7 @@ __aicore__ inline void QbmmCubeTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
     using X2ScaleType = SCALE_TYPE;
     using OutType = C_TYPE;
 
-    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueEmpty;
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout,
                                                                                 bLayout, AType>;
@@ -61,8 +61,8 @@ __aicore__ inline void QbmmCubeTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
                           quantBmmTilingData_->params.biasThreeDim,
                           quantBmmTilingData_->params.x1QuantMode,
                           quantBmmTilingData_->params.x2QuantMode,
-                          static_cast<uint32_t>(matmulTiling.stepKa * matmulTiling.baseK),
-                          static_cast<uint32_t>(matmulTiling.stepKb * matmulTiling.baseK),
+                          matmulTiling.kAL1,
+                          matmulTiling.kBL1,
                           matmulTiling.nBufferNum,
                           static_cast<uint32_t>(matmulTiling.baseM),
                           static_cast<uint32_t>(matmulTiling.baseN),

@@ -79,7 +79,9 @@ protected:
     uint64_t singleShapeK_;
     static constexpr uint64_t SYNC_MODE0 = 0;
     static constexpr uint64_t SYNC_MODE2 = 2;
+    static constexpr uint16_t SYNC_AIV_ONLY_ALL_DET_FLAG = 2;
     static constexpr uint16_t SYNC_AIC_ONLY_ALL_DET_FLAG = 4;
+    static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
     static constexpr uint16_t SYNC_AIC_AIV_DET_FLAG = 8;
     static constexpr uint64_t CUBE_WORKSPACE = AscendC::TOTAL_L0C_SIZE >> 2;
 
@@ -220,10 +222,10 @@ protected:
                         this->dw_.ctx.l0cPingPongFlag_ = !this->dw_.ctx.l0cPingPongFlag_;
                     }
                     if (!isCompute && ((++barrierTriggerCnt) % barrierThreshold == 0)) {
-                        //如果全是跳过,那么cube核没有实际逻辑,导致cube核CrossCoreSetFlag过快,
-                        // vector核来不及消费Flag，使得CrossCoreSetFlag内部的计数器溢出导致异常
-                        //根据文档,CrossCoreSetFlag的计数器最多设置15次,所以每隔14次触发一次Barrier
-                        //强制cube等待vector的notify,让两边同步
+                        // 如果全是跳过,那么cube核没有实际逻辑,导致cube核CrossCoreSetFlag过快,
+                        //  vector核来不及消费Flag，使得CrossCoreSetFlag内部的计数器溢出导致异常
+                        // 根据文档,CrossCoreSetFlag的计数器最多设置15次,所以每隔14次触发一次Barrier
+                        // 强制cube等待vector的notify,让两边同步
                         PipeBarrier<PIPE_ALL>();
                         barrierTriggerCnt = 0;
                     }
@@ -356,7 +358,7 @@ protected:
 
                 // AIV无需后续的计算，只需同步基本块basicBlockIdx
                 if ASCEND_IS_AIV {
-                    if (this->tiling_->group == this->tiling_->realGroup) {
+                    if constexpr (!groupEnlarge) {
                         continue;
                     }
                     if (GetSubBlockIdx() > 0) {
@@ -421,17 +423,16 @@ protected:
     __aicore__ inline void CubeWaitVector()
     {
 #ifndef __CCE_KT_TEST__
-        CrossCoreWaitFlag<SYNC_MODE2, PIPE_M>(ConvolutionBackpropFunc::SYNC_AIV_AIC_DET_FLAG);
+        CrossCoreWaitFlag<SYNC_MODE2, PIPE_FIX>(SYNC_AIV_AIC_DET_FLAG);
 #endif
     }
 
     static __aicore__ inline void VecNotifyCube()
     {
 #ifndef __CCE_KT_TEST__
-        static constexpr uint16_t SYNC_AIV_ONLY_ALL_DET_FLAG = 2;
         CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE3>(SYNC_AIV_ONLY_ALL_DET_FLAG);
-        CrossCoreWaitFlag(SYNC_AIV_ONLY_ALL_DET_FLAG);
-        CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(ConvolutionBackpropFunc::SYNC_AIV_AIC_DET_FLAG);
+        CrossCoreWaitFlag<SYNC_MODE0, PIPE_MTE3>(SYNC_AIV_ONLY_ALL_DET_FLAG);
+        CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(SYNC_AIV_AIC_DET_FLAG);
 #endif
     }
 };

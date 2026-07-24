@@ -87,9 +87,9 @@ public:
         }
         yGm_.SetGlobalBuffer((__gm__ yType*)y);
         scaleGm_.SetGlobalBuffer((__gm__ scaleType*)scale);
-        uint32_t singleOffset = DequantBmm::Max(singleTimeM_, baseM_) * DequantBmm::Max(singleTimeN_, baseN_) *
-                                sizeof(int32_t);
-        mm.SetWorkspace(workSpace + blockIdx_ * singleOffset, singleOffset);
+        uint64_t singleOffset = static_cast<uint64_t>(DequantBmm::Max(singleTimeM_, baseM_)) *
+                                DequantBmm::Max(singleTimeN_, baseN_) * sizeof(int32_t);
+        mm.SetWorkspace(workSpace + static_cast<uint64_t>(blockIdx_) * singleOffset, singleOffset);
     }
 
     /** main logical function
@@ -273,8 +273,8 @@ protected:
                 offsetB_ = DequantBmm::Align(nOffset, BMM_BLOCK_NUM) * K0_INT8 +
                            batchBOffset * DequantBmm::Align(n_, BMM_BLOCK_NUM) * DequantBmm::Align(k_, K0_INT8);
             } else {
-                // n1, k1, k0, n0
-                offsetB_ = DequantBmm::Align(nOffset, K0_INT8) * DequantBmm::Align(k_, BMM_BLOCK_NUM) +
+                // n1, k1, k0, n0 — column stride is Align(k, 16) for nd_to_nz layout (k0=16)
+                offsetB_ = nOffset * DequantBmm::Align(k_, BMM_BLOCK_NUM) +
                            batchBOffset * DequantBmm::Align(n_, K0_INT8) * DequantBmm::Align(k_, BMM_BLOCK_NUM);
             }
         }
@@ -315,7 +315,7 @@ protected:
                 if constexpr (bTrans) {
                     offsetB_ -= DequantBmm::Align(nOffset, BMM_BLOCK_NUM) * K0_INT8;
                 } else {
-                    offsetB_ -= DequantBmm::Align(nOffset, K0_INT8) * DequantBmm::Align(k_, BMM_BLOCK_NUM);
+                    offsetB_ -= nOffset * DequantBmm::Align(k_, BMM_BLOCK_NUM);
                 }
             }
             offsetBias_ -= nOffset;
@@ -334,7 +334,7 @@ protected:
             if constexpr (bTrans) {
                 offsetB_ += DequantBmm::Align(singleTimeN_, BMM_BLOCK_NUM) * K0_INT8;
             } else {
-                offsetB_ += DequantBmm::Align(singleTimeN_, K0_INT8) * DequantBmm::Align(k_, BMM_BLOCK_NUM);
+                offsetB_ += singleTimeN_ * DequantBmm::Align(k_, BMM_BLOCK_NUM);
             }
         }
 
@@ -468,7 +468,7 @@ protected:
             gm2UbParams.blockLen = curAivN * sizeof(int32_t);
             gm2UbParams.blockCount = curAivM;
             gm2UbParams.srcStride = (curAicN - curAivN) * sizeof(int32_t);
-            uint32_t curAicAivOffset = mUbLoopIdx * ubCalcM_ * curAicN;
+            uint64_t curAicAivOffset = static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * curAicN;
             DataCopyPad(srcLocal, curMmOutGm[curAicAivOffset], gm2UbParams, padParams);
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);

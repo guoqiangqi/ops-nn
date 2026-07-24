@@ -249,7 +249,8 @@ static bool CheckAscendCScenario(const aclTensor* x1, const aclTensor* x2, const
     int64_t mDim = x1->GetViewShape().GetDim(x1DimNum - 2);
     int64_t kDim = x1->GetViewShape().GetDim(x1DimNum - 1);
     int64_t MAX_MK_DIM = 8;
-    if (npuArch == NpuArch::DAV_2201 && adjX2 == 1 && nDim == 1 && mDim <= MAX_MK_DIM && kDim <= MAX_MK_DIM) {
+    if (npuArch == NpuArch::DAV_2201 && adjX1 == 0 && adjX2 == 1 && nDim == 1 && mDim <= MAX_MK_DIM &&
+        kDim <= MAX_MK_DIM) {
         OP_LOGI("Hit batch_mat_mul_v3 vector kernel scenario: effective N dimension is 1.");
         return true;
     }
@@ -1291,6 +1292,22 @@ bool checkFusedmm(const aclTensor* bias, const aclTensor* self, const aclTensor*
     // 仅支持(n,b,k) (k,b,n)两种形式的mat2
     if (!Ops::NN::IsTransposeNonContiguous(mat2, isNeedSwapInnerTwoDim)) {
         return false;
+    }
+    // shape校验
+    const auto& selfShape = self->GetViewShape();
+    const auto& mat2Shape = mat2->GetViewShape();
+    const auto& biasShape = bias->GetViewShape();
+    int64_t aM = selfShape.GetDim(selfShape.GetDimNum() - NUM_TWO);
+    int64_t bN = mat2Shape.GetDim(mat2Shape.GetDimNum() - 1);
+    if (biasShape.GetDimNum() == NUM_TWO) {
+        if (aM != biasShape.GetDim(0) || bN != biasShape.GetDim(1)) {
+            return false;
+        }
+    } else {
+        if ((biasShape.GetDim(0) != 1 && biasShape.GetDim(0) != selfShape.GetDim(0)) || aM != biasShape.GetDim(1) ||
+            bN != biasShape.GetDim(NUM_TWO)) {
+            return false;
+        }
     }
     OP_LOGI("Check fusedmm success.");
     return true;
