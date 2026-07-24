@@ -199,9 +199,9 @@ public:
     }
 
     template <class BlockMmadOp_, class BlockEpilogueOp_, class CTensor>
-    __aicore__ inline void RunFusion(BlockMmadOp_& blockMmadOp, BlockEpilogueOp_& epilogueOp, CTensor cLocal,
-                                     int64_t offsetA, int64_t offsetB, int64_t offsetC, int64_t curBatchCount,
-                                     int64_t& l0CEventID)
+    __aicore__ inline void RunUbFusionChunk(BlockMmadOp_& blockMmadOp, BlockEpilogueOp_& epilogueOp, CTensor cLocal,
+                                            int64_t offsetA, int64_t offsetB, int64_t offsetC, int64_t curBatchCount,
+                                            int64_t& l0CEventID)
     {
         int64_t pingPongId = l0CEventID & 0x1;
         if ASCEND_IS_AIC {
@@ -215,7 +215,7 @@ public:
             if (pingPongId == static_cast<int64_t>(AscendC::GetSubBlockIdx())) {
                 AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE2>(AIC_SYNC_AIV_FLAG);
                 // Apply add/mul to the complete UB result on the AIV selected by Ping/Pong parity.
-                epilogueOp.RunWithFusion(offsetC, curBatchCount);
+                epilogueOp.RunUbFusion(offsetC, curBatchCount);
                 AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIV_SYNC_AIC_FLAG);
             }
         }
@@ -223,29 +223,26 @@ public:
     }
 
     template <class BlockMmadOp_, class BlockEpilogueOp_>
-    __aicore__ inline void RunWithFusionTiles(BlockMmadOp_& blockMmadOp, BlockEpilogueOp_& epilogueOp,
-                                              BlockSchedulerOp& bs, int64_t curBlockIdx, int64_t blockNum,
-                                              int64_t tileNum)
+    __aicore__ inline void RunUbFusionTiles(BlockMmadOp_& blockMmadOp, BlockEpilogueOp_& epilogueOp,
+                                            BlockSchedulerOp& bs, int64_t curBlockIdx, int64_t blockNum,
+                                            int64_t tileNum)
     {
         int64_t nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         int64_t elemsPerBatch = static_cast<int64_t>(m_) * nAlign;
         int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(CType);
         // Reserve one x3 staging row for the AIV selected by the current Ping/Pong buffer.
-        int64_t reserveElems = BlockEpilogue::GetMinStageElems(nAlign);
+        int64_t reserveElems = BlockEpilogue::GetMinFusionStageElems(nAlign);
         int64_t maxBatchPerUb = (ubElems - reserveElems) / elemsPerBatch;
         int64_t l0CEventID = 0;
         // Use the epilogue-owned UB as the Fixpipe destination shared by the AIC/AIV fusion pipeline.
-        AscendC::LocalTensor<CType> cLocal = epilogueOp.GetTensor();
+        AscendC::LocalTensor<CType> cLocal = epilogueOp.GetFusionUbTensor();
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             auto blockShape = bs.GetBlockShape(tileIdx);
             auto blockCoord = bs.GetBlockCoord(tileIdx);
             auto blockOffset = GetOffsetIterBatch(blockCoord, problemShape_, aGlobal_, bGlobal_, cGlobal_);
             int64_t tileBatchCount = Get<3>(blockShape);
-            int64_t ubChunkCount = CeilDiv(tileBatchCount, maxBatchPerUb);
-            for (int64_t chunkIdx = 0; chunkIdx < ubChunkCount; ++chunkIdx) {
-                int64_t curBatchCount = (chunkIdx + 1 == ubChunkCount) ? (tileBatchCount - maxBatchPerUb * chunkIdx) :
-                                                                         maxBatchPerUb;
-                int64_t batchOffset = chunkIdx * maxBatchPerUb;
+            for (int64_t batchOffset = 0; batchOffset < tileBatchCount; batchOffset += maxBatchPerUb) {
+                int64_t curBatchCount = AscendC::Std::min(maxBatchPerUb, tileBatchCount - batchOffset);
                 int64_t offsetA = Get<0>(blockOffset) +
                                   batchOffset * static_cast<int64_t>(m_) * static_cast<int64_t>(k_);
                 int64_t offsetB = Get<1>(blockOffset) +
@@ -253,7 +250,7 @@ public:
                 int64_t offsetC = Get<2>(blockOffset) +
                                   batchOffset * static_cast<int64_t>(m_) * static_cast<int64_t>(n_);
                 // Run one MMAD-to-UB chunk on the AIV selected by the Ping/Pong parity.
-                RunFusion(blockMmadOp, epilogueOp, cLocal, offsetA, offsetB, offsetC, curBatchCount, l0CEventID);
+                RunUbFusionChunk(blockMmadOp, epilogueOp, cLocal, offsetA, offsetB, offsetC, curBatchCount, l0CEventID);
             }
         }
         if ASCEND_IS_AIC {
@@ -269,7 +266,7 @@ public:
         constexpr bool enableFusion = BlockMmadOp::DispatchPolicy::enableAdd || BlockMmadOp::DispatchPolicy::enableMul;
         if constexpr (enableFusion) {
             // Alternate each MergeBatch UB chunk between AIV0/Ping and AIV1/Pong.
-            RunWithFusionTiles(blockMmadOp, epilogueOp, bs, curBlockIdx, blockNum, tileNum);
+            RunUbFusionTiles(blockMmadOp, epilogueOp, bs, curBlockIdx, blockNum, tileNum);
         } else {
             for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
                 auto blockShape = bs.GetBlockShape(tileIdx);
