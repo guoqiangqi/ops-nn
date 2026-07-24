@@ -69,8 +69,8 @@ static const std::vector<std::vector<ge::DataType>> GELU_DTYPE_SUPPORT_LIST = {
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
     {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16}};
 
-static const std::set<std::string> BATCH_BROADCAST_UNSUPPORTED_OP_TYPES = {"",         "16cast32",  "add", "mul",
-                                                                           "gelu_erf", "gelu_tanh", "relu"};
+static const std::set<std::string> BATCH_BROADCAST_UNSUPPORTED_OP_TYPES = {"",    "16cast32", "add",
+                                                                           "mul", "gelu_erf", "gelu_tanh"};
 
 inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch)
 {
@@ -350,29 +350,6 @@ bool IsBatchBroadcast(const gert::Shape& aShape, const gert::Shape& bShape)
     return false;
 }
 
-ge::graphStatus CheckNoBroadcastBatchShape(const gert::TilingContext& context, const MatMulV3Args& args,
-                                           NpuArch npuArch)
-{
-    if (npuArch != NpuArch::DAV_3510) {
-        return ge::GRAPH_SUCCESS;
-    }
-    auto attrs = context.GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
-    const std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    const auto& aShape = context.GetInputShape(0)->GetOriginShape();
-    const auto& bShape = context.GetInputShape(1)->GetOriginShape();
-    if (BATCH_BROADCAST_UNSUPPORTED_OP_TYPES.count(opType) > 0 && IsBatchBroadcast(aShape, bShape)) {
-        const std::string opTypeForLog = opType.empty() ? "empty" : opType;
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            args.opName, "x1, x2",
-            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
-                .c_str(),
-            Ops::NN::FormatString("%s op type only supports no-broadcast batch shape", opTypeForLog.c_str()).c_str());
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch,
                                 const MatmulV3CompileInfo& compileInfo)
 {
@@ -386,7 +363,13 @@ ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, MatMulV3Args
                 static_cast<int32_t>(npuArch));
         return ge::GRAPH_FAILED;
     }
-    if (CheckNoBroadcastBatchShape(context, args, npuArch) != ge::GRAPH_SUCCESS) {
+    if (BATCH_BROADCAST_UNSUPPORTED_OP_TYPES.count(opType) > 0 && IsBatchBroadcast(aShape, bShape)) {
+        const std::string opTypeForLog = opType.empty() ? "empty" : opType;
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args.opName, "x1, x2",
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
+            Ops::NN::FormatString("%s op type only supports no-broadcast batch shape", opTypeForLog.c_str()).c_str());
         return ge::GRAPH_FAILED;
     }
     if (CheckGeluShapeDim(context, args) != ge::GRAPH_SUCCESS) {
