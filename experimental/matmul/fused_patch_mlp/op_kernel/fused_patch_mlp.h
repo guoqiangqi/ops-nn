@@ -1,210 +1,539 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file fused_patch_mlp.h
- * \brief fused_patch_mlp kernel（Cube 矩阵乘 + 向量 GELU）
- */
-
-#ifndef FUSED_PATCH_MLP_H
-#define FUSED_PATCH_MLP_H
-
-#include "kernel_operator.h"
-#include "lib/matmul_intf.h"
-
-namespace FusedPatchMlp {
-
-using namespace AscendC;
-
-// GELU tanh 近似的 sigmoid 等价形式：GELU(x) = x / (1 + exp(-2*sqrt(2/pi) * (x + 0.044715 x^3)))
-constexpr float GELU_COEF_CUBIC = 0.044715f;
-constexpr float GELU_ALPHA = -1.5957691f; // -2*sqrt(2/pi)
-constexpr float SCALAR_ONE = 1.0f;
-constexpr uint64_t SYS_WORKSPACE = 16UL * 1024 * 1024; // 与 op_host 保持一致
-
-// 多层 Patch MLP：逐层 Linear(Cube 矩阵乘 + bias) -> GELU（最后一层无激活）。
-// 各层输出写入 workspace 中间缓冲，层间用 SyncAll 做全核屏障，最后一层写 y。
-template <typename T>
-class KernelFusedPatchMlp {
-public:
-    // bf16 的 bias 表(C2)为 fp32 且硬件不支持 bf16->float 的 C1->C2 搬运，故 bf16 的 bias 用 float；fp16/fp32 用 T
-    using BiasT = typename std::conditional<std::is_same<T, bfloat16_t>::value, float, T>::type;
-    using AType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>;
-    using BType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>;
-    using CType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>;
-    using BiasType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, BiasT>;
-    matmul::Matmul<AType, BType, CType, BiasType> mm0; // 首层 K=patch
-    matmul::Matmul<AType, BType, CType, BiasType> mmH; // 后续层 K=hidden
-    TPipe pipe; // 供 kernel 入口的 REGIST_MATMUL_OBJ 使用，必须是成员（与 dynamic_rnn/flat_quant 一致）
-
-    __aicore__ inline KernelFusedPatchMlp() {}
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR weights, GM_ADDR biases, GM_ADDR y, GM_ADDR workspace,
-                                const FusedPatchMlpTilingData* tiling);
-    __aicore__ inline void Process();
-
-private:
-    __aicore__ inline void GeluPass(const GlobalTensor<T>& buf);
-
-    TQue<QuePosition::VECIN, 2> inQ_;
-    TQue<QuePosition::VECOUT, 2> outQ_;
-    TBuf<TPosition::VECCALC> tmpBuf_;
-    TBuf<TPosition::VECCALC> xfBuf_; // bf16 路径的 float 计算缓冲（x）
-    TBuf<TPosition::VECCALC> tfBuf_; // bf16 路径的 float 计算缓冲（临时）
-
-    GlobalTensor<T> xGm_, wGm_, yGm_;
-    GlobalTensor<BiasT> bGm_; // bf16 时为 fp32 bias
-    GlobalTensor<T> ws0_, ws1_;
-
-    uint32_t M_ = 0;
-    uint32_t patch_ = 0;
-    uint32_t hidden_ = 0;
-    uint32_t numLayers_ = 0;
-};
-
-template <typename T>
-__aicore__ inline void KernelFusedPatchMlp<T>::Init(GM_ADDR x, GM_ADDR weights, GM_ADDR biases, GM_ADDR y,
-                                                    GM_ADDR workspace, const FusedPatchMlpTilingData* tiling)
-{
-    M_ = tiling->totalN;
-    patch_ = tiling->inFeatures;
-    hidden_ = tiling->hiddenSize;
-    numLayers_ = tiling->numLayers;
-
-    xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
-    wGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(weights));
-    bGm_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT*>(biases));
-    yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(y));
-
-    // 中间缓冲取用户 workspace 起始：GetUserWorkspace 已跳过框架给 Matmul 预留的系统区，
-    // 避免与 Matmul 系统 workspace / SyncAll 同步标志位重叠。两块 [M*hidden] 交替使用。
-    __gm__ uint8_t* interBase = reinterpret_cast<__gm__ uint8_t*>(GetUserWorkspace(workspace));
-    uint64_t bufElems = static_cast<uint64_t>(M_) * hidden_;
-    ws0_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(interBase));
-    ws1_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(interBase + bufElems * sizeof(T)));
-
-    // GELU pass 的 UB（按 hidden 一行的粒度双缓冲处理）。REGIST_MATMUL_OBJ 已在 kernel 入口完成。
-    pipe.InitBuffer(inQ_, 2, hidden_ * sizeof(T));
-    pipe.InitBuffer(outQ_, 2, hidden_ * sizeof(T));
-    pipe.InitBuffer(tmpBuf_, hidden_ * sizeof(T));
-    // bf16 尾数不足，GELU 在 float 下计算，额外申请两块 float 缓冲
-    if constexpr (std::is_same<T, bfloat16_t>::value) {
-        pipe.InitBuffer(xfBuf_, hidden_ * sizeof(float));
-        pipe.InitBuffer(tfBuf_, hidden_ * sizeof(float));
-    }
-}
-
-template <typename T>
-__aicore__ inline void KernelFusedPatchMlp<T>::Process()
-{
-    if (M_ == 0 || numLayers_ == 0) {
-        return;
-    }
-
-    GlobalTensor<T> aGm = xGm_;
-    uint32_t curK = patch_;
-    uint64_t wOff = 0;
-    uint64_t bOff = 0;
-
-    for (uint32_t layer = 0; layer < numLayers_; layer++) {
-        bool last = (layer == numLayers_ - 1);
-        GlobalTensor<T> cGm = last ? yGm_ : ((layer % 2 == 0) ? ws0_ : ws1_);
-
-        // C[M, hidden] = A[M, curK] @ W[curK, hidden] + bias（首层用 mm0，其余用 mmH）
-        if (layer == 0) {
-            mm0.SetTensorA(aGm);
-            mm0.SetTensorB(wGm_[wOff]);
-            mm0.SetBias(bGm_[bOff]);
-            mm0.IterateAll(cGm);
-            mm0.End();
-        } else {
-            mmH.SetTensorA(aGm);
-            mmH.SetTensorB(wGm_[wOff]);
-            mmH.SetBias(bGm_[bOff]);
-            mmH.IterateAll(cGm);
-            mmH.End();
-        }
-
-        // 最后一层后无需屏障（后续无人再读 cGm）；仅层间需要两道 SyncAll
-        if (!last) {
-            SyncAll(); // 让所有核写出的 cGm 对向量核可见
-            GeluPass(cGm);
-            SyncAll(); // 让 GELU 结果对下一层 matmul 可见
-        }
-
-        aGm = cGm;
-        wOff += static_cast<uint64_t>(curK) * hidden_;
-        bOff += hidden_;
-        curK = hidden_;
-    }
-}
-
-// 对 buf[M, hidden] 逐行做 GELU（本核负责 M 的一段），向量单元执行
-template <typename T>
-__aicore__ inline void KernelFusedPatchMlp<T>::GeluPass(const GlobalTensor<T>& buf)
-{
-    uint32_t bid = GetBlockIdx();
-    uint32_t bnum = GetBlockNum();
-    if (bnum == 0) {
-        bnum = 1;
-    }
-    uint32_t rowsPer = (M_ + bnum - 1) / bnum;
-    uint32_t start = bid * rowsPer;
-    uint32_t end = start + rowsPer;
-    if (end > M_) {
-        end = M_;
-    }
-
-    for (uint32_t r = start; r < end; r++) {
-        LocalTensor<T> in = inQ_.template AllocTensor<T>();
-        DataCopy(in, buf[static_cast<uint64_t>(r) * hidden_], hidden_);
-        inQ_.EnQue(in);
-        in = inQ_.template DeQue<T>();
-
-        LocalTensor<T> out = outQ_.template AllocTensor<T>();
-
-        if constexpr (std::is_same<T, bfloat16_t>::value) {
-            // bf16：转 float 计算 GELU 再转回，规避 bf16 尾数不足的精度损失
-            LocalTensor<float> xf = xfBuf_.Get<float>();
-            LocalTensor<float> tf = tfBuf_.Get<float>();
-            Cast(xf, in, RoundMode::CAST_NONE, hidden_);  // bf16 -> float
-            Mul(tf, xf, xf, hidden_);                     // x^2
-            Mul(tf, tf, xf, hidden_);                     // x^3
-            Muls(tf, tf, GELU_COEF_CUBIC, hidden_);       // 0.044715 * x^3
-            Add(tf, xf, tf, hidden_);                     // x + 0.044715 * x^3
-            Muls(tf, tf, GELU_ALPHA, hidden_);            // -2*sqrt(2/pi) * (...)
-            Exp(tf, tf, hidden_);                         // exp(...)
-            Adds(tf, tf, SCALAR_ONE, hidden_);            // 1 + exp(...)
-            Div(tf, xf, tf, hidden_);                     // x / (1 + exp(...))
-            Cast(out, tf, RoundMode::CAST_RINT, hidden_); // float -> bf16
-        } else {
-            // fp16 / fp32：直接在 T 上计算（fp32 原生 float；fp16 精度已验证）
-            LocalTensor<T> tmp = tmpBuf_.Get<T>();
-            Mul(tmp, in, in, hidden_);                                // x^2
-            Mul(tmp, tmp, in, hidden_);                               // x^3
-            Muls(tmp, tmp, static_cast<T>(GELU_COEF_CUBIC), hidden_); // 0.044715 * x^3
-            Add(tmp, in, tmp, hidden_);                               // x + 0.044715 * x^3
-            Muls(tmp, tmp, static_cast<T>(GELU_ALPHA), hidden_);      // -2*sqrt(2/pi) * (...)
-            Exp(tmp, tmp, hidden_);                                   // exp(...)
-            Adds(tmp, tmp, static_cast<T>(SCALAR_ONE), hidden_);      // 1 + exp(...)
-            Div(out, in, tmp, hidden_);                               // x / (1 + exp(...))
-        }
-
-        outQ_.EnQue(out);
-        out = outQ_.template DeQue<T>();
-        DataCopy(buf[static_cast<uint64_t>(r) * hidden_], out, hidden_);
-
-        inQ_.FreeTensor(in);
-        outQ_.FreeTensor(out);
-    }
-}
-
-} // namespace FusedPatchMlp
-
-#endif // FUSED_PATCH_MLP_H
+ #ifndef FUSED_PATCH_MLP_H
+ #define FUSED_PATCH_MLP_H
+ 
+ #include "kernel_operator.h"
+ #include "lib/matmul_intf.h"
+ 
+ namespace FusedPatchMlp {
+ 
+ using namespace AscendC;
+ 
+ // Keep these parameters identical to experimental/activation/gelu/op_kernel/gelu.h.
+ constexpr float GELU_COEF_CUBIC = 0.0455399241f;
+ constexpr float GELU_ALPHA = -1.595769122f;
+ constexpr float SCALAR_ONE = 1.0f;
+ constexpr uint32_t GELU_MODE_ROW = 0U;
+ constexpr uint64_t DATA_BLOCK_BYTES = 32UL;
+ constexpr uint32_t GELU_BUFFER_NUM = 2U;
+ constexpr uint64_t SYNC_MODE_LOCAL_PAIR = 2UL;
+ constexpr uint64_t CUBE_TO_VECTOR_FLAG_BASE = 8UL;
+ constexpr uint64_t VECTOR_TO_CUBE_FLAG_BASE = 10UL;
+ // Match MatMulV3's base-kernel configuration. This class uses MatmulImpl directly, so SetSubBlockIdx and the unit
+ // flag are available even on CANN 9.1; the earlier restriction applied only to the registration-based wrapper.
+ constexpr MatmulConfig FUSED_PATCH_MLP_MDL_CFG = GetMDLConfig(false, false, 0, false, false, false, true);
+ 
+ template <typename T, bool USE_MDL, bool PIPELINE_GELU = false>
+ class KernelFusedPatchMlp {
+ public:
+     using BiasT = typename std::conditional<std::is_same<T, bfloat16_t>::value, float, T>::type;
+     using AType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>;
+     using BType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>;
+     using CType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>;
+     using BiasType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, BiasT>;
+ 
+     // MIX kernels in this repository initialize MatmulImpl explicitly. The registration-based Matmul wrapper is
+     // intended for cube-only entry points and can run its registration path on AIV tasks as well.
+     using DefaultMatmulType = matmul::MatmulImpl<AType, BType, CType, BiasType>;
+     using MatmulType = typename std::conditional<USE_MDL,
+         matmul::MatmulImpl<AType, BType, CType, BiasType, FUSED_PATCH_MLP_MDL_CFG>,
+         DefaultMatmulType>::type;
+ 
+     DefaultMatmulType mm0;
+     MatmulType mmH;
+     TPipe pipe;
+ 
+     __aicore__ inline KernelFusedPatchMlp() {}
+     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weights, GM_ADDR biases, GM_ADDR y, GM_ADDR workspace,
+                                 const FusedPatchMlpTilingData* tiling);
+     __aicore__ inline void Process();
+ 
+ private:
+     template <typename MM>
+     __aicore__ inline void RunTiledMatmul(MM& mm, GlobalTensor<T>& aGm, GlobalTensor<T>& cGm,
+                                           uint64_t weightOffset, uint64_t biasOffset, uint32_t currentK,
+                                           uint32_t tileM, uint32_t tileN, uint32_t usedCoreNum);
+     template <typename MM>
+     __aicore__ inline void RunTiledMatmulGelu(MM& mm, GlobalTensor<T>& aGm, GlobalTensor<T>& cGm,
+                                               uint64_t weightOffset, uint64_t biasOffset, uint32_t currentK,
+                                               uint32_t tileM, uint32_t tileN, uint32_t usedCoreNum);
+     __aicore__ inline void GeluPass(const GlobalTensor<T>& src, const GlobalTensor<T>& dst);
+     __aicore__ inline void GeluTile(const GlobalTensor<T>& src, const GlobalTensor<T>& dst, uint64_t offset,
+                                     uint32_t count);
+     __aicore__ inline void GeluTile2D(const GlobalTensor<T>& src, const GlobalTensor<T>& dst, uint32_t rowOffset,
+                                       uint32_t rows, uint32_t colOffset, uint32_t cols);
+     __aicore__ inline void GeluCompute(const LocalTensor<T>& input, const LocalTensor<T>& output, uint32_t count);
+ 
+     // Match the standalone GELU kernel: two queue slots let MTE2/V/MTE3 overlap across adjacent tiles.
+     TQue<QuePosition::VECIN, GELU_BUFFER_NUM> inQ_;
+     TQue<QuePosition::VECOUT, GELU_BUFFER_NUM> outQ_;
+     TBuf<TPosition::VECCALC> tmp1Buf_;
+     TBuf<TPosition::VECCALC> tmp2Buf_;
+     TBuf<TPosition::VECCALC> xfBuf_;
+ 
+     GlobalTensor<T> xGm_;
+     GlobalTensor<T> wGm_;
+     GlobalTensor<T> yGm_;
+     GlobalTensor<BiasT> bGm_;
+     GlobalTensor<T> ws0_;
+     GlobalTensor<T> ws1_;
+ 
+     uint32_t m_ = 0;
+     uint32_t patch_ = 0;
+     uint32_t hidden_ = 0;
+     uint32_t geluTileSize_ = 0;
+     uint32_t geluMode_ = GELU_MODE_ROW;
+     uint32_t numLayers_ = 0;
+     uint32_t mm0TileM_ = 0;
+     uint32_t mm0TileN_ = 0;
+     uint32_t mmHTileM_ = 0;
+     uint32_t mmHTileN_ = 0;
+     uint32_t mm0CoreNum_ = 1;
+     uint32_t mmHCoreNum_ = 1;
+ };
+ 
+ template <typename T, bool USE_MDL, bool PIPELINE_GELU>
+ __aicore__ inline void KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU>::Init(
+     GM_ADDR x, GM_ADDR weights, GM_ADDR biases, GM_ADDR y, GM_ADDR workspace, const FusedPatchMlpTilingData* tiling)
+ {
+     m_ = tiling->totalN;
+     patch_ = tiling->inFeatures;
+     hidden_ = tiling->hiddenSize;
+     geluTileSize_ = tiling->geluTileSize;
+     geluMode_ = tiling->geluMode;
+     numLayers_ = tiling->numLayers;
+     mm0TileM_ = tiling->mm0Tiling.singleCoreM;
+     mm0TileN_ = tiling->mm0Tiling.singleCoreN;
+     mmHTileM_ = tiling->mmHTiling.singleCoreM;
+     mmHTileN_ = tiling->mmHTiling.singleCoreN;
+     mm0CoreNum_ = tiling->mm0Tiling.usedCoreNum == 0U ? 1U : tiling->mm0Tiling.usedCoreNum;
+     mmHCoreNum_ = tiling->mmHTiling.usedCoreNum == 0U ? 1U : tiling->mmHTiling.usedCoreNum;
+     mm0.Init(&tiling->mm0Tiling, &pipe);
+     if (numLayers_ > 1U) {
+         if constexpr (USE_MDL) {
+             mmH.SetSubBlockIdx(0);
+         }
+         mmH.Init(&tiling->mmHTiling, &pipe);
+     }
+     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
+     wGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(weights));
+     bGm_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT*>(biases));
+     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(y));
+ 
+     // A single-layer MLP has no activation, so it does not need any vector UB buffers.
+     if (numLayers_ <= 1) {
+         return;
+     }
+ 
+     // GetUserWorkspace skips the framework-owned Matmul system workspace.
+     __gm__ uint8_t* interBase = reinterpret_cast<__gm__ uint8_t*>(GetUserWorkspace(workspace));
+     const uint64_t bufferElems = static_cast<uint64_t>(m_) * hidden_;
+     ws0_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(interBase));
+     ws1_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(interBase + bufferElems * sizeof(T)));
+     if (geluTileSize_ == 0) {
+         geluTileSize_ = hidden_; // Backward compatibility for manually constructed tiling data.
+     }
+ 
+ #ifdef __CCE_KT_TEST__
+     if (true) {
+ #else
+     // Matmul owns the AIC local-memory pipeline. GELU queues and temporary tensors are used only by AIV tasks.
+     // Initializing them on AIC as well needlessly reserves UB and can interfere with Matmul's registered buffers.
+     if ASCEND_IS_AIV {
+ #endif
+         pipe.InitBuffer(inQ_, GELU_BUFFER_NUM, geluTileSize_ * sizeof(T));
+         pipe.InitBuffer(outQ_, GELU_BUFFER_NUM, geluTileSize_ * sizeof(T));
+         if constexpr (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) {
+             pipe.InitBuffer(tmp1Buf_, geluTileSize_ * sizeof(float));
+             pipe.InitBuffer(tmp2Buf_, geluTileSize_ * sizeof(float));
+             pipe.InitBuffer(xfBuf_, geluTileSize_ * sizeof(float));
+         } else {
+             pipe.InitBuffer(tmp1Buf_, geluTileSize_ * sizeof(T));
+             pipe.InitBuffer(tmp2Buf_, geluTileSize_ * sizeof(T));
+         }
+     }
+ }
+ 
+ template <typename T, bool USE_MDL, bool PIPELINE_GELU>
+ template <typename MM>
+ __aicore__ inline void KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU>::RunTiledMatmul(
+     MM& mm, GlobalTensor<T>& aGm, GlobalTensor<T>& cGm, uint64_t weightOffset, uint64_t biasOffset,
+     uint32_t currentK, uint32_t tileM, uint32_t tileN, uint32_t usedCoreNum)
+ {
+     if (tileM == 0U || tileN == 0U) {
+         return;
+     }
+ 
+     const uint32_t mTileCount = (m_ + tileM - 1U) / tileM;
+     const uint32_t nTileCount = (hidden_ + tileN - 1U) / tileN;
+     const uint64_t totalTiles = static_cast<uint64_t>(mTileCount) * nTileCount;
+     const uint32_t blockIdx = GetBlockIdx();
+     if (blockIdx >= usedCoreNum) {
+         return;
+     }
+ 
+     // OrgShape describes the full GM row strides and is invariant for every manually scheduled tile in this
+     // Matmul. MatmulV3 likewise sets it once and only refreshes SingleShape for tail blocks. The large target
+     // shape is exactly divisible by its 512x256 outer tile, so both shape updates can stay outside the hot loop.
+     mm.SetOrgShape(m_, hidden_, currentK);
+     const bool uniformTiles = (m_ % tileM == 0U) && (hidden_ % tileN == 0U);
+     if (uniformTiles) {
+         mm.SetSingleShape(tileM, tileN, currentK);
+     }
+ 
+     // N-major assignment lets all M blocks reuse the current B slice through L2. In a MIX kernel GetBlockNum()
+     // includes vector tasks on some runtimes, so stride by Matmul tiling's AIC-only usedCoreNum instead.
+     for (uint64_t task = blockIdx; task < totalTiles; task += usedCoreNum) {
+         const uint32_t nIndex = static_cast<uint32_t>(task / mTileCount);
+         const uint32_t mIndex = static_cast<uint32_t>(task - static_cast<uint64_t>(nIndex) * mTileCount);
+         const uint32_t mOffset = mIndex * tileM;
+         const uint32_t nOffset = nIndex * tileN;
+         const uint32_t currentM = (mOffset + tileM <= m_) ? tileM : (m_ - mOffset);
+         const uint32_t currentN = (nOffset + tileN <= hidden_) ? tileN : (hidden_ - nOffset);
+ 
+         if (!uniformTiles) {
+             mm.SetSingleShape(currentM, currentN, currentK);
+         }
+         mm.SetTensorA(aGm[static_cast<uint64_t>(mOffset) * currentK]);
+         mm.SetTensorB(wGm_[weightOffset + nOffset]);
+         mm.SetBias(bGm_[biasOffset + nOffset]);
+         mm.template IterateAll<false>(cGm[static_cast<uint64_t>(mOffset) * hidden_ + nOffset]);
+     }
+     // End() is the Matmul API's completion point. An additional PIPE_ALL barrier and SetAtomicNone are redundant
+     // here because this kernel never enables atomic output, and they add a per-layer cube-side drain.
+     mm.End();
+ }
+ 
+ template <typename T, bool USE_MDL, bool PIPELINE_GELU>
+ template <typename MM>
+ __aicore__ inline void KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU>::RunTiledMatmulGelu(
+     MM& mm, GlobalTensor<T>& aGm, GlobalTensor<T>& cGm, uint64_t weightOffset, uint64_t biasOffset,
+     uint32_t currentK, uint32_t tileM, uint32_t tileN, uint32_t usedCoreNum)
+ {
+     if (tileM == 0U || tileN == 0U || usedCoreNum == 0U) {
+         return;
+     }
+     const uint32_t mTileCount = (m_ + tileM - 1U) / tileM;
+     const uint32_t nTileCount = (hidden_ + tileN - 1U) / tileN;
+     const uint64_t totalTiles = static_cast<uint64_t>(mTileCount) * nTileCount;
+ 
+     if ASCEND_IS_AIC {
+         const uint32_t blockIdx = GetBlockIdx();
+         if (blockIdx >= usedCoreNum) {
+             return;
+         }
+         mm.SetOrgShape(m_, hidden_, currentK);
+         const bool uniformTiles = (m_ % tileM == 0U) && (hidden_ % tileN == 0U);
+         if (uniformTiles) {
+             mm.SetSingleShape(tileM, tileN, currentK);
+         }
+ 
+         uint32_t produced = 0U;
+         for (uint64_t task = blockIdx; task < totalTiles; task += usedCoreNum, ++produced) {
+             const uint32_t pingPong = produced & 1U;
+             // Two flag sets may be in flight. SYNC_MODE2 broadcasts one C2V event to both paired AIV tasks and
+             // merges their V2C acknowledgements into one AIC event, so each reused ID is waited exactly once.
+             if (produced >= 2U) {
+                 CrossCoreWaitFlag(VECTOR_TO_CUBE_FLAG_BASE + pingPong);
+             }
+ 
+             const uint32_t nIndex = static_cast<uint32_t>(task / mTileCount);
+             const uint32_t mIndex = static_cast<uint32_t>(task - static_cast<uint64_t>(nIndex) * mTileCount);
+             const uint32_t mOffset = mIndex * tileM;
+             const uint32_t nOffset = nIndex * tileN;
+             const uint32_t currentM = (mOffset + tileM <= m_) ? tileM : (m_ - mOffset);
+             const uint32_t currentN = (nOffset + tileN <= hidden_) ? tileN : (hidden_ - nOffset);
+             if (!uniformTiles) {
+                 mm.SetSingleShape(currentM, currentN, currentK);
+             }
+             mm.SetTensorA(aGm[static_cast<uint64_t>(mOffset) * currentK]);
+             mm.SetTensorB(wGm_[weightOffset + nOffset]);
+             mm.SetBias(bGm_[biasOffset + nOffset]);
+             mm.template IterateAll<false>(cGm[static_cast<uint64_t>(mOffset) * hidden_ + nOffset]);
+             CrossCoreSetFlag<SYNC_MODE_LOCAL_PAIR, PIPE_FIX>(CUBE_TO_VECTOR_FLAG_BASE + pingPong);
+         }
+         mm.End();
+ 
+         // The oldest tasks were acknowledged when their flag IDs were reused; only the last two remain.
+         const uint32_t firstPending = produced > 2U ? produced - 2U : 0U;
+         for (uint32_t index = firstPending; index < produced; ++index) {
+             const uint32_t pingPong = index & 1U;
+             CrossCoreWaitFlag(VECTOR_TO_CUBE_FLAG_BASE + pingPong);
+         }
+         return;
+     }
+ 
+     if ASCEND_IS_AIV {
+         const uint32_t taskRatio = GetTaskRation();
+         const uint32_t parentBlock = taskRatio == 0U ? 0U : GetBlockIdx() / taskRatio;
+         if (parentBlock >= usedCoreNum) {
+             return;
+         }
+         const uint32_t subBlock = GetSubBlockIdx();
+         uint32_t produced = 0U;
+         for (uint64_t task = parentBlock; task < totalTiles; task += usedCoreNum, ++produced) {
+             const uint32_t pingPong = produced & 1U;
+             CrossCoreWaitFlag(CUBE_TO_VECTOR_FLAG_BASE + pingPong);
+ 
+             const uint32_t nIndex = static_cast<uint32_t>(task / mTileCount);
+             const uint32_t mIndex = static_cast<uint32_t>(task - static_cast<uint64_t>(nIndex) * mTileCount);
+             const uint32_t mOffset = mIndex * tileM;
+             const uint32_t nOffset = nIndex * tileN;
+             const uint32_t currentM = (mOffset + tileM <= m_) ? tileM : (m_ - mOffset);
+             const uint32_t currentN = (nOffset + tileN <= hidden_) ? tileN : (hidden_ - nOffset);
+             const uint32_t firstHalfRows = (currentM + 1U) / 2U;
+             const uint32_t localRowOffset = subBlock == 0U ? 0U : firstHalfRows;
+             const uint32_t localRows = subBlock == 0U ? firstHalfRows : (currentM - firstHalfRows);
+             GeluTile2D(cGm, cGm, mOffset + localRowOffset, localRows, nOffset, currentN);
+             // PIPE_MTE3 places the notification after every queued copy-out without draining unrelated pipelines.
+             CrossCoreSetFlag<SYNC_MODE_LOCAL_PAIR, PIPE_MTE3>(VECTOR_TO_CUBE_FLAG_BASE + pingPong);
+         }
+     }
+ }
+ 
+ template <typename T, bool USE_MDL, bool PIPELINE_GELU>
+ __aicore__ inline void KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU>::Process()
+ {
+     if (m_ == 0 || numLayers_ == 0) {
+         return;
+     }
+ 
+     GlobalTensor<T> aGm = xGm_;
+     uint32_t currentK = patch_;
+     uint64_t weightOffset = 0;
+     uint64_t biasOffset = 0;
+ 
+     for (uint32_t layer = 0; layer < numLayers_; ++layer) {
+         const bool lastLayer = (layer == numLayers_ - 1);
+         // Ping-pong Matmul outputs across ws0/ws1 so its input and output never alias. GELU can safely overwrite the
+         // just-produced buffer in place: GeluTile completes MTE2 before vector compute and MTE3 writes the same tile,
+         // while different AIV tasks own disjoint ranges. This avoids copying every activation into the other 40 MiB
+         // buffer and reduces L2 cache-line churn for deep MLPs.
+         GlobalTensor<T> cGm = lastLayer ? yGm_ : ((layer & 1U) == 0U ? ws0_ : ws1_);
+ 
+ #ifdef __CCE_KT_TEST__
+         // The CPU kernel simulator has one unified core and cannot model AIC/AIV cross-core flags.
+         if (layer == 0) {
+             RunTiledMatmul(mm0, aGm, cGm, weightOffset, biasOffset, currentK, mm0TileM_, mm0TileN_, mm0CoreNum_);
+         } else {
+             RunTiledMatmul(mmH, aGm, cGm, weightOffset, biasOffset, currentK, mmHTileM_, mmHTileN_, mmHCoreNum_);
+         }
+         if (!lastLayer) {
+             GeluPass(cGm, cGm);
+             // The queue chain already orders MTE2 -> V -> MTE3. Only the final GM write must complete before the
+             // following Matmul consumes this activation; draining every local pipeline is unnecessary.
+             PipeBarrier<PIPE_MTE3>();
+         }
+ #else
+         const bool useTilePipeline = PIPELINE_GELU && layer > 0U && !lastLayer;
+         if (useTilePipeline) {
+             // Hidden-layer Matmul and GELU share the same 512x256 GM tile. Two paired AIV tasks consume the previous
+             // tile while their AIC computes the next one; all local acknowledgements complete before this sole
+             // layer-level barrier releases the following Matmul.
+             RunTiledMatmulGelu(mmH, aGm, cGm, weightOffset, biasOffset, currentK, mmHTileM_, mmHTileN_, mmHCoreNum_);
+             SyncAll<false>();
+         } else {
+             if ASCEND_IS_AIC {
+                 if (layer == 0) {
+                     RunTiledMatmul(mm0, aGm, cGm, weightOffset, biasOffset, currentK, mm0TileM_, mm0TileN_,
+                                   mm0CoreNum_);
+                 } else {
+                     RunTiledMatmul(mmH, aGm, cGm, weightOffset, biasOffset, currentK, mmHTileM_, mmHTileN_,
+                                   mmHCoreNum_);
+                 }
+             }
+ 
+             if (!lastLayer) {
+                 SyncAll<false>();
+                 if ASCEND_IS_AIV {
+                     GeluPass(cGm, cGm);
+                     PipeBarrier<PIPE_MTE3>();
+                 }
+                 SyncAll<false>();
+             }
+         }
+ #endif
+ 
+         aGm = cGm;
+         weightOffset += static_cast<uint64_t>(currentK) * hidden_;
+         biasOffset += hidden_;
+         currentK = hidden_;
+     }
+ }
+ 
+ template <typename T, bool USE_MDL, bool PIPELINE_GELU>
+ __aicore__ inline void KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU>::GeluCompute(
+     const LocalTensor<T>& input, const LocalTensor<T>& output, uint32_t count)
+ {
+     if constexpr (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) {
+         LocalTensor<float> inputFp32 = xfBuf_.Get<float>();
+         LocalTensor<float> temp1Fp32 = tmp1Buf_.Get<float>();
+         LocalTensor<float> temp2Fp32 = tmp2Buf_.Get<float>();
+         Cast(inputFp32, input, RoundMode::CAST_NONE, count);
+         Mul(temp1Fp32, inputFp32, inputFp32, count);
+         Mul(temp1Fp32, temp1Fp32, inputFp32, count);
+         Muls(temp1Fp32, temp1Fp32, GELU_COEF_CUBIC, count);
+         Add(temp1Fp32, temp1Fp32, inputFp32, count);
+         Muls(temp1Fp32, temp1Fp32, GELU_ALPHA, count);
+         Exp(temp2Fp32, temp1Fp32, count);
+         Adds(temp2Fp32, temp2Fp32, SCALAR_ONE, count);
+         // The converted input is dead after the denominator has been formed. AscendC vector division supports
+         // dst/src0 aliasing, so keep the quotient in that tensor instead of reserving a fourth FP32 tile.
+         Div(inputFp32, inputFp32, temp2Fp32, count);
+         Cast(output, inputFp32, RoundMode::CAST_RINT, count);
+     } else {
+         LocalTensor<T> temp1 = tmp1Buf_.Get<T>();
+         LocalTensor<T> temp2 = tmp2Buf_.Get<T>();
+         Mul(temp1, input, input, count);
+         Mul(temp1, temp1, input, count);
+         Muls(temp1, temp1, static_cast<T>(GELU_COEF_CUBIC), count);
+         Add(temp1, temp1, input, count);
+         Muls(temp1, temp1, static_cast<T>(GELU_ALPHA), count);
+         Exp(temp2, temp1, count);
+         Adds(temp2, temp2, static_cast<T>(SCALAR_ONE), count);
+         Div(output, input, temp2, count);
+     }
+ }
+ 
+ template <typename T, bool USE_MDL, bool PIPELINE_GELU>
+ __aicore__ inline void KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU>::GeluTile(
+     const GlobalTensor<T>& src, const GlobalTensor<T>& dst, uint64_t offset, uint32_t count)
+ {
+     LocalTensor<T> input = inQ_.template AllocTensor<T>();
+     const uint64_t copyBytes = static_cast<uint64_t>(count) * sizeof(T);
+     if (copyBytes % DATA_BLOCK_BYTES == 0) {
+         DataCopy(input, src[offset], count);
+     } else {
+         DataCopyExtParams copyInParams{1, static_cast<uint32_t>(copyBytes), 0, 0, 0};
+         DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
+         DataCopyPad(input, src[offset], copyInParams, padParams);
+     }
+     inQ_.EnQue(input);
+     input = inQ_.template DeQue<T>();
+ 
+     LocalTensor<T> output = outQ_.template AllocTensor<T>();
+     GeluCompute(input, output, count);
+ 
+     outQ_.EnQue(output);
+     output = outQ_.template DeQue<T>();
+     if (copyBytes % DATA_BLOCK_BYTES == 0) {
+         DataCopy(dst[offset], output, count);
+     } else {
+         DataCopyExtParams copyOutParams{1, static_cast<uint32_t>(copyBytes), 0, 0, 0};
+         DataCopyPad(dst[offset], output, copyOutParams);
+     }
+     inQ_.FreeTensor(input);
+     outQ_.FreeTensor(output);
+ }
+ 
+ template <typename T, bool USE_MDL, bool PIPELINE_GELU>
+ __aicore__ inline void KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU>::GeluTile2D(
+     const GlobalTensor<T>& src, const GlobalTensor<T>& dst, uint32_t rowOffset, uint32_t rows, uint32_t colOffset,
+     uint32_t cols)
+ {
+     if (rows == 0U || cols == 0U) {
+         return;
+     }
+     const uint32_t rowsPerUb = geluTileSize_ / cols;
+     if (rowsPerUb == 0U) {
+         // This path is not selected by the host for a tile wider than UB, but retain a safe fallback.
+         for (uint32_t row = 0; row < rows; ++row) {
+             GeluTile(src, dst, static_cast<uint64_t>(rowOffset + row) * hidden_ + colOffset, cols);
+         }
+         return;
+     }
+ 
+     const uint32_t rowBytes = cols * sizeof(T);
+     const uint32_t gmGapBytes = (hidden_ - cols) * sizeof(T);
+     for (uint32_t localRow = 0; localRow < rows; localRow += rowsPerUb) {
+         const uint32_t currentRows =
+             (localRow + rowsPerUb <= rows) ? rowsPerUb : static_cast<uint32_t>(rows - localRow);
+         const uint32_t count = currentRows * cols;
+         const uint64_t gmOffset = static_cast<uint64_t>(rowOffset + localRow) * hidden_ + colOffset;
+ 
+         LocalTensor<T> input = inQ_.template AllocTensor<T>();
+         DataCopyExtParams copyInParams{static_cast<uint16_t>(currentRows), rowBytes, gmGapBytes, 0, 0};
+         DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
+         DataCopyPad(input, src[gmOffset], copyInParams, padParams);
+         inQ_.EnQue(input);
+         input = inQ_.template DeQue<T>();
+ 
+         LocalTensor<T> output = outQ_.template AllocTensor<T>();
+         GeluCompute(input, output, count);
+         outQ_.EnQue(output);
+         output = outQ_.template DeQue<T>();
+ 
+         DataCopyExtParams copyOutParams{static_cast<uint16_t>(currentRows), rowBytes, 0, gmGapBytes, 0};
+         DataCopyPad(dst[gmOffset], output, copyOutParams);
+         inQ_.FreeTensor(input);
+         outQ_.FreeTensor(output);
+     }
+ }
+ 
+ template <typename T, bool USE_MDL, bool PIPELINE_GELU>
+ __aicore__ inline void KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU>::GeluPass(
+     const GlobalTensor<T>& src, const GlobalTensor<T>& dst)
+ {
+     const uint32_t blockIdx = GetBlockIdx();
+     uint32_t blockNum = GetBlockNum();
+ #ifndef __CCE_KT_TEST__
+     // A MIX launch creates GetTaskRation() vector sub-blocks for each logical AIC block. GetBlockIdx() on AIV is
+     // already the physical vector-task index, so partition against the physical AIV count to use both sub-blocks.
+     blockNum *= GetTaskRation();
+ #endif
+     if (blockNum == 0) {
+         blockNum = 1;
+     }
+     if (blockIdx >= blockNum) {
+         return;
+     }
+ 
+     if (geluMode_ == GELU_MODE_ROW) {
+         const uint32_t rowsPerCore = (m_ + blockNum - 1U) / blockNum;
+         const uint32_t startRow = blockIdx * rowsPerCore;
+         uint32_t endRow = startRow + rowsPerCore;
+         if (endRow > m_) {
+             endRow = m_;
+         }
+         for (uint32_t row = startRow; row < endRow; ++row) {
+             GeluTile(src, dst, static_cast<uint64_t>(row) * hidden_, hidden_);
+         }
+         return;
+     }
+ 
+     // Assign whole contiguous tiles instead of rows. This keeps all large-shape cores balanced when M or hidden has
+     // an awkward size, and drastically reduces per-row queue/DataCopy setup overhead.
+     const uint64_t totalElems = static_cast<uint64_t>(m_) * hidden_;
+     const uint64_t totalTiles = (totalElems + geluTileSize_ - 1UL) / geluTileSize_;
+     const uint64_t smallCoreTiles = totalTiles / blockNum;
+     const uint64_t extraTiles = totalTiles % blockNum;
+     const uint64_t currentCoreTiles = smallCoreTiles + (blockIdx < extraTiles ? 1UL : 0UL);
+     if (currentCoreTiles == 0) {
+         return;
+     }
+     const uint64_t firstTile = static_cast<uint64_t>(blockIdx) * smallCoreTiles +
+                                (blockIdx < extraTiles ? blockIdx : extraTiles);
+     const uint64_t start = firstTile * geluTileSize_;
+     uint64_t end = start + currentCoreTiles * geluTileSize_;
+     if (end > totalElems) {
+         end = totalElems;
+     }
+     for (uint64_t offset = start; offset < end; offset += geluTileSize_) {
+         const uint64_t remaining = end - offset;
+         const uint32_t count = static_cast<uint32_t>(remaining < geluTileSize_ ? remaining : geluTileSize_);
+         GeluTile(src, dst, offset, count);
+     }
+ }
+ 
+ } // namespace FusedPatchMlp
+ 
+ #endif // FUSED_PATCH_MLP_H
+ 

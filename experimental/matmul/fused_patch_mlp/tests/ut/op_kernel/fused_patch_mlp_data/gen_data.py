@@ -1,103 +1,102 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# ----------------------------------------------------------------------------
-# Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-# CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-# See LICENSE in the root of the software repository for the full text of the License.
-# ----------------------------------------------------------------------------
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
 
 import sys
-import os
+from pathlib import Path
+
 import numpy as np
 
 
-def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip().strip("(").strip(")")
-    return [int(x) for x in shape_str.split(",") if x.strip() != ""]
+def parse_shape(value):
+    fields = value.strip().strip("()").split(",")
+    shape = tuple(int(field.strip()) for field in fields if field.strip())
+    if len(shape) < 2 or any(dim <= 0 for dim in shape):
+        raise ValueError(f"invalid input shape: {value}")
+    return shape
 
 
-def gelu(x):
-    """GELU (tanh approximation)，与 kernel 保持一致。"""
-    return 0.5 * x * (1.0 + np.tanh(0.79788456 * (x + 0.044715 * x**3)))
+def pack_bf16(values):
+    values = np.asarray(values, dtype=np.float32)
+    return (values.view(np.uint32) >> 16).astype(np.uint16)
 
 
-# ---- bfloat16 纯 numpy 支持（numpy 无原生 bf16，用 uint16 位表示）----
-def pack_as_bf16(arr_fp32):
-    """float32 -> bfloat16 的 uint16 位表示（截断低 16 位尾数）。"""
-    u32 = np.asarray(arr_fp32, dtype=np.float32).view(np.uint32)
-    return (u32 >> 16).astype(np.uint16)
+def round_bf16(values):
+    packed = pack_bf16(values)
+    return (packed.astype(np.uint32) << 16).view(np.float32)
 
 
-def bf16_round(arr_fp32):
-    """把 float32 舍入到 bf16 精度再还原为 float32（模拟 device 读入 bf16）。"""
-    u16 = pack_as_bf16(arr_fp32)
-    return (u16.astype(np.uint32) << 16).view(np.float32)
+def round_to_dtype(values, dtype):
+    values = np.asarray(values, dtype=np.float32)
+    if dtype == "float16":
+        return values.astype(np.float16).astype(np.float32)
+    if dtype == "bfloat16":
+        return round_bf16(values)
+    return values
 
 
-def gen_data_and_golden(input_shape_str, hidden_str, num_layers_str, d_type="float16"):
-    x_shape = parse_str_to_shape_list(input_shape_str)  # 支持 2D~8D
-    hidden = int(hidden_str)
-    num_layers = int(num_layers_str)
-    patch = x_shape[-1]
-    n_total = int(np.prod(x_shape[:-1]))
+def gelu_reference(values):
+    """Match experimental/activation/gelu/op_kernel/gelu.h exactly."""
+    values = np.asarray(values, dtype=np.float32)
+    return values / (1.0 + np.exp(-1.595769122 * (values + 0.0455399241 * values**3)))
 
-    is_bf16 = d_type == "bfloat16"
-    np_type = {"float32": np.float32, "float16": np.float16}.get(d_type, np.float32)
 
-    np.random.seed(42)
-    x = (np.random.randn(*x_shape) * 0.5).astype(np.float32)
-
-    in_dims = [patch] + [hidden] * (num_layers - 1)
-    weights = []
-    biases = []
-    for layer_idx in range(num_layers):
-        weights.append(
-            (np.random.randn(hidden, in_dims[layer_idx]) * 0.02).astype(np.float32)
-        )
-        biases.append(np.zeros(hidden, dtype=np.float32))
-
-    # bf16：先把输入舍入到 bf16 精度，golden 用舍入后的输入计算，贴近 device 行为
-    if is_bf16:
-        x = bf16_round(x)
-        weights = [bf16_round(w) for w in weights]
-        biases = [bf16_round(b) for b in biases]
-
-    cur = x.reshape(n_total, patch)
-    for layer_idx in range(num_layers - 1):
-        z = cur @ weights[layer_idx].T + biases[layer_idx]
-        if is_bf16:
-            z = bf16_round(z)  # 每层 matmul 输出（CType=bf16）
-        cur = gelu(z)
-        if is_bf16:
-            cur = bf16_round(cur)  # GELU 输出落 bf16（ws 中间缓冲）
-    z = cur @ weights[-1].T + biases[-1]
-    golden = bf16_round(z) if is_bf16 else z
-
-    # weights 按层展平（转置后行主序，匹配 kernel 的 w[k, :] 布局）
-    flat_w = np.concatenate([w.T.reshape(-1) for w in weights])
-    flat_b = np.concatenate([b for b in biases])
-
-    if is_bf16:
-        pack_as_bf16(x).tofile(f"{d_type}_x_fused_patch_mlp.bin")
-        pack_as_bf16(flat_w).tofile(f"{d_type}_weights_fused_patch_mlp.bin")
-        # bf16 的 bias 必须是 fp32（bf16 matmul 的 bias 表为 fp32），存成 float32
-        flat_b.astype(np.float32).tofile(f"{d_type}_biases_fused_patch_mlp.bin")
-        pack_as_bf16(golden).tofile(f"{d_type}_golden_fused_patch_mlp.bin")
+def write_tensor(path, values, dtype, force_float32=False):
+    if force_float32 or dtype == "float32":
+        np.asarray(values, dtype=np.float32).tofile(path)
+    elif dtype == "float16":
+        np.asarray(values, dtype=np.float16).tofile(path)
     else:
-        x.astype(np_type).tofile(f"{d_type}_x_fused_patch_mlp.bin")
-        flat_w.astype(np_type).tofile(f"{d_type}_weights_fused_patch_mlp.bin")
-        flat_b.astype(np_type).tofile(f"{d_type}_biases_fused_patch_mlp.bin")
-        golden.astype(np_type).tofile(f"{d_type}_golden_fused_patch_mlp.bin")
+        pack_bf16(values).tofile(path)
+
+
+def generate(input_shape_text, hidden_text, layers_text, dtype):
+    if dtype not in ("float16", "bfloat16", "float32"):
+        raise ValueError(f"unsupported dtype: {dtype}")
+
+    input_shape = parse_shape(input_shape_text)
+    hidden = int(hidden_text)
+    num_layers = int(layers_text)
+    if hidden <= 0 or num_layers <= 0:
+        raise ValueError("hidden and num_layers must be positive")
+
+    patch = input_shape[-1]
+    rows = int(np.prod(input_shape[:-1]))
+    rng = np.random.default_rng(42)
+    x = round_to_dtype(rng.normal(0.0, 0.5, input_shape).astype(np.float32), dtype)
+
+    input_dims = [patch] + [hidden] * (num_layers - 1)
+    weights = [
+        round_to_dtype(rng.normal(0.0, 0.02, (hidden, in_dim)).astype(np.float32), dtype)
+        for in_dim in input_dims
+    ]
+    biases = [np.zeros(hidden, dtype=np.float32) for _ in range(num_layers)]
+    if dtype == "float16":
+        biases = [round_to_dtype(bias, dtype) for bias in biases]
+
+    current = x.reshape(rows, patch)
+    for layer, (weight, bias) in enumerate(zip(weights, biases)):
+        output = current @ weight.T + bias
+        output = round_to_dtype(output, dtype)
+        if layer + 1 < num_layers:
+            current = round_to_dtype(gelu_reference(output), dtype)
+
+    flat_weights = np.concatenate([weight.T.reshape(-1) for weight in weights])
+    flat_biases = np.concatenate(biases)
+
+    write_tensor(f"{dtype}_x_fused_patch_mlp.bin", x, dtype)
+    write_tensor(f"{dtype}_weights_fused_patch_mlp.bin", flat_weights, dtype)
+    write_tensor(f"{dtype}_biases_fused_patch_mlp.bin", flat_biases, dtype, force_float32=dtype == "bfloat16")
+    write_tensor(f"{dtype}_golden_fused_patch_mlp.bin", output, dtype)
+
+
+def main():
+    if len(sys.argv) != 5:
+        raise SystemExit(f"usage: {sys.argv[0]} SHAPE HIDDEN NUM_LAYERS DTYPE")
+    for old_file in Path(".").glob("*.bin"):
+        old_file.unlink()
+    generate(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4])
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 5:
-        print("Param num must be 5, actually is ", len(sys.argv))
-        exit(1)
-    # 清理 bin 文件
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4])
+    main()
