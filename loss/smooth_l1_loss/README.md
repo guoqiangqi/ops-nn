@@ -1,75 +1,46 @@
 # SmoothL1Loss
 
-## 功能简介
+## 产品支持情况
 
-SmoothL1Loss 计算预测值与标签值之间的平滑 L1 损失（element-wise，无 reduction）。该算子结合 L1 和 L2 损失的优势：小误差使用二次项（平滑过渡），大误差使用线性项（防止梯度爆炸），广泛应用于目标检测模型的边界框回归。
+| 产品                                                         | 是否支持 |
+| :----------------------------------------- | :------:|
+| Atlas A3 训练系列产品/Atlas A3 推理系列产品     |    √     |
+| Atlas A2 训练系列产品/Atlas A2 推理系列产品 |    √     |
 
-## 计算公式
+## 功能说明
 
-$$
-\text{loss}(z) = \begin{cases}
-\frac{0.5 \times z^2}{\sigma} & \text{if } |z| < \sigma \\
-|z| - 0.5 \times \sigma & \text{otherwise}
-\end{cases}
-$$
+- 算子功能：计算预测值与标签值之间的平滑 L1 损失（element-wise，无 reduction）。
+- 计算公式：
 
-其中 $z = \text{predict} - \text{label}$，$\sigma$ 为分段阈值（默认 1.0）。
+  $$
+  \text{loss}(z) = \begin{cases}
+  \frac{0.5 \times z^2}{\sigma} & \text{if } |z| < \sigma \\
+  |z| - 0.5 \times \sigma & \text{otherwise}
+  \end{cases}
+  $$
 
-## 接口定义
+  其中 $z = \text{predict} - \text{label}$，$\sigma$ 为分段阈值（默认 1.0）。
 
-| 参数 | 类型 | 说明 |
-|:-----|:-----|:-----|
-| predict | Tensor | 预测值，FP16/BF16/FP32 |
-| label | Tensor | 真实值，与 predict 同形状同 dtype |
-| sigma | Float | 分段阈值，>=0，默认 1.0 |
-| loss | Tensor | 输出，与 predict 同形状同 dtype |
+## 参数说明
 
-## 支持的数据类型
+|参数名|输入/输出/属性|描述|数据类型|数据格式|
+|-----|-----------|----|---------|------|
+|predict|输入|表示预测值，即公式中`predict`。|BFLOAT16、FLOAT16、FLOAT32|ND|
+|label|输入|表示真实标签值，即公式中`label`。数据类型与predict保持一致。|BFLOAT16、FLOAT16、FLOAT32|ND|
+|loss|输出|表示平滑L1损失值输出，即公式中`loss`。|BFLOAT16、FLOAT16、FLOAT32|ND|
+|sigma|属性|表示分段阈值，非负，默认1.0。|Float|-|
 
-| 数据类型 | 支持状态 |
-|:---------|:---------|
-| float16 | ✅ |
-| bfloat16 | ✅ |
-| float32 | ✅ |
+## 约束说明
 
-## 支持的芯片
+- predict与label的shape和dtype必须一致。
+- sigma必须为非负值。
 
-| 芯片 | 支持状态 |
-|:-----|:---------|
-| Ascend 950 | ✅ |
+## 调用说明
 
-## 框架兼容性
+| 调用方式 | 调用样例 | 说明 |
+|---------|---------|------|
+| GE图模式 | - | 通过[算子IR](op_graph/smooth_l1_loss_proto.h)构图方式调用SmoothL1Loss算子 |
 
-兼容 PyTorch `torch.nn.functional.smooth_l1_loss(input, target, reduction="none", beta=sigma)`。
+## 参考资源
 
-## 文件结构
-
-```
-smooth_l1_loss/
-├── op_host/
-│   ├── smooth_l1_loss_def.cpp          # 算子定义
-│   ├── smooth_l1_loss_infershape.cpp   # Shape 推导
-│   └── arch35/
-│       ├── smooth_l1_loss_tiling_arch35.cpp  # Tiling
-│       └── smooth_l1_loss_tiling_arch35.h
-├── op_kernel/
-│   ├── smooth_l1_loss.cpp              # Kernel
-│   ├── CMakeLists.txt
-│   └── arch35/
-│       ├── smooth_l1_loss_dag.h        # DAG
-│       ├── smooth_l1_loss_tilingdata.h
-│       └── smooth_l1_loss_tiling_key.h
-├── op_graph/
-│   └── smooth_l1_loss_proto.h          # GEIR 原型
-├── op_host/config/ascend950/
-│   └── smooth_l1_loss_binary.json      # 二进制配置
-├── tests/
-│   └── assets/
-│       └── golden.py                   # PyTorch golden
-└── docs/
-    ├── REQUIREMENTS.md
-    ├── DESIGN.md
-    ├── TEST.md
-    ├── spec.yaml
-    └── LOG.md
-```
+无
