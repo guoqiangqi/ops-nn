@@ -89,7 +89,6 @@ static ge::graphStatus InferShape4ActULQClampMaxGrad(gert::InferShapeContext* co
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ActULQClampMaxGrad)
-    .InferShape(InferShape4ActULQClampMaxGrad);
+IMPL_OP_INFERSHAPE(ActULQClampMaxGrad).InferShape(InferShape4ActULQClampMaxGrad);
 
 } // namespace ops
