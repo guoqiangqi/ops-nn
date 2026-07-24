@@ -9,6 +9,9 @@
 # ----------------------------------------------------------------------------
 message(STATUS "=== Debug: start ops.optim.apply_adam_w_quant.op_host.CMakeLists.txt ")
 
+set(SUPPORT_COMPUTE_UNIT "ascend910b" "ascend910_93" "ascend950")
+# 910b/910_93 走 arch22 通用 tiling，950 走 arch35 regbase tiling。
+set(SUPPORT_TILING_DIR "arch22" "arch22" "arch35")
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
     OPTYPE apply_adam_w_quant ACLNNTYPE aclnn
-    COMPUTE_UNIT ascend950 TILING_DIR arch35)
+    COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR})

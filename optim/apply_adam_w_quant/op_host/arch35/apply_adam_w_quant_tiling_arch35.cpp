@@ -26,6 +26,8 @@
 #include "error_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "../apply_adam_w_quant_tiling_def.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace ge;
 
@@ -257,4 +259,29 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::RunTiling()
     OP_CHECK_IF(DoTiling() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "DoTiling failed."), return ge::GRAPH_FAILED);
     return SetTilingData();
 }
+
+ge::graphStatus Tiling4ApplyAdamWQuant(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        OP_LOGE("Tiling4ApplyAdamWQuant", "Tiling context is null");
+        return ge::GRAPH_FAILED;
+    }
+    OP_LOGD(context, "Tiling4ApplyAdamWQuant running begin");
+    ApplyAdamWQuantRegbaseTiling regbaseTiling(context);
+    return regbaseTiling.RunTiling();
+}
+
+static ge::graphStatus TilingPrepare4ApplyAdamWQuant(gert::TilingParseContext* context)
+{
+    OP_LOGD(context, "TilingPrepare4ApplyAdamWQuant enter.");
+    auto compileInfo = context->GetCompiledInfo<Tiling4ApplyAdamWQuantCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    compileInfo->isRegbase = true;
+    OP_LOGD(context, "TilingPrepare4ApplyAdamWQuant exit.");
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(ApplyAdamWQuant)
+    .Tiling(Tiling4ApplyAdamWQuant)
+    .TilingParse<Tiling4ApplyAdamWQuantCompileInfo>(TilingPrepare4ApplyAdamWQuant);
 } // namespace optiling

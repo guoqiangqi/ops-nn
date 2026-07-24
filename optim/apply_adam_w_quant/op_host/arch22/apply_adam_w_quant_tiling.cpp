@@ -15,7 +15,6 @@
 #include <vector>
 #include <cmath>
 #include "log/log.h"
-#include "platform/platform_infos_def.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
@@ -23,7 +22,6 @@
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
 #include "apply_adam_w_quant_tiling_def.h"
-#include "arch35/apply_adam_w_quant_tiling_arch35.h"
 
 using namespace std;
 using namespace ge;
@@ -256,14 +254,6 @@ static void GetTilingData(ApplyAdamWQuantTilingData& tilingData, const ApplyAdam
 ge::graphStatus Tiling4ApplyAdamWQuant(gert::TilingContext* context)
 {
     OP_LOGD(context, "Tiling4ApplyAdamWQuant running begin");
-    auto compileInfo = context->GetCompileInfo<Tiling4ApplyAdamWQuantCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    if (compileInfo->isRegbase) {
-        OP_LOGD(context, "Enter ApplyAdamWQuantRegbaseTiling");
-        ApplyAdamWQuantRegbaseTiling regbaseTiling(context);
-        return regbaseTiling.RunTiling();
-    }
-
     ApplyAdamWQuantTilingParam tilingParam;
     uint64_t max_ub_size;
     const auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
@@ -309,7 +299,7 @@ static ge::graphStatus TilingPrepare4ApplyAdamWQuant(gert::TilingParseContext* c
     OP_LOGD(context, "TilingPrepare4ApplyAdamWQuant enter.");
     auto compileInfo = context->GetCompiledInfo<Tiling4ApplyAdamWQuantCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    compileInfo->isRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
+    compileInfo->isRegbase = false;
     OP_LOGD(context, "TilingPrepare4ApplyAdamWQuant exit.");
     return ge::GRAPH_SUCCESS;
 }
