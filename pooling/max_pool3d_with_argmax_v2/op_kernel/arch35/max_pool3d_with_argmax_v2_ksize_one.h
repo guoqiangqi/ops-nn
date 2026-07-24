@@ -19,9 +19,6 @@ namespace MaxPool3DWithArgmaxV2KsizeOneNameSpace {
 using namespace AscendC;
 
 constexpr uint32_t BUFFER_NUM = 2;
-// float(fp32) 尾数 23 位，可精确表示的最大连续整数为 2^24。快路径整段索引值域须不超过此界，
-// 以保证 Cast float 做向下取整取模时无精度丢失。
-constexpr int64_t FLOAT_EXACT_INT_LIMIT = 16777216;
 
 template <typename T1, typename T2>
 class MaxPool3DWithArgmaxV2KsizeOneKernel {
@@ -98,9 +95,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::ProcessTile(
     int64_t outDHW = tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput;
     int64_t ncPlaneOffset = globalElemOffset - (globalElemOffset / outDHW) * outDHW;
 
-    // 快路径：tile 起点对齐 NC 平面边界(ncPlaneOffset==0)且整段元素值域不超过 float 可精确表示的范围
-    // (2^24)。此时可整段构造锯齿索引 + 单次搬出，消除按平面碎搬。tiling 已尽量对齐 outDHW 命中此路径。
-    if (ncPlaneOffset == 0 && tileLen <= FLOAT_EXACT_INT_LIMIT) {
+    // 快路径：tile 起点对齐 NC 平面边界时，使用单平面索引模板重复搬出，避免跨平面时 float 取模精度问题。
+    if (ncPlaneOffset == 0) {
         BatchArgmax(globalElemOffset, tileLen, 0, outDHW);
         return;
     }
@@ -148,36 +144,51 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::BatchArgmax(
 {
     LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
 
-    // 索引计算统一在 int32/float 域进行（对齐 nc_transpose 的做法：arch35 不直接对 int64 做 Arange/向量运算），
-    // 仅在 int64 输出场景于最后一步 int32->int64 Cast。calcBuf_ 按 3*ubFactor 分配，切成三段独立缓冲：
-    // seqI(int32) 原始序列/最终 int32 结果，seqF(float) 原始 seq，qF(float) 商与 q*outDHW。
-    // 三段互不重叠，避免原地混叠。段间步长按 32 字节(8 float)对齐，防止 VEC_ERROR(errcode 340)。
-    constexpr int64_t CALC_ALIGN = 8; // 32 bytes / sizeof(float)
-    int64_t calcStride = (tilingData_.ubFactor + CALC_ALIGN - 1) / CALC_ALIGN * CALC_ALIGN;
+    // 索引计算统一在 int32 域生成；快路径(baseIdx==0)使用单平面模板重复搬出，避免 reciprocal 取模精度问题。
     LocalTensor<int32_t> seqI = calcBuf_.Get<int32_t>();
-    LocalTensor<float> seqF = calcBuf_.Get<float>()[calcStride];
-    LocalTensor<float> qF = calcBuf_.Get<float>()[calcStride * 2];
 
-    // 整段生成连续序列 [baseIdx, baseIdx+1, ..., baseIdx+dataLen-1]
-    AscendC::Arange(seqI, static_cast<int32_t>(baseIdx), static_cast<int32_t>(1), static_cast<int32_t>(dataLen));
+    if (baseIdx == 0 && outDHW > 0 && dataLen >= outDHW) {
+        int64_t fullPlanes = dataLen / outDHW;
+        int64_t tail = dataLen - fullPlanes * outDHW;
 
-    // 若整段跨 NC 平面边界，则整段按 outDHW 取模：idx = seq - floor(seq / outDHW) * outDHW。
-    // 进入此分支时 baseIdx 恒为 0（仅快路径命中），seq 值域 [0, dataLen) 远小于 int32/2^24，float 运算无精度丢失。
-    // 不跨边界时（慢路径每段、dataLen<=outDHW）序列本身即为平面内索引，无需取模。
-    if (baseIdx + dataLen > outDHW) {
-        Cast(seqF, seqI, RoundMode::CAST_NONE, static_cast<int32_t>(dataLen)); // seqF = seq
-        Muls(qF, seqF, static_cast<float>(1.0f / static_cast<float>(outDHW)), static_cast<int32_t>(dataLen));
-        Cast(seqI, qF, RoundMode::CAST_FLOOR, static_cast<int32_t>(dataLen)); // q = floor(seq / outDHW)
-        Cast(qF, seqI, RoundMode::CAST_NONE, static_cast<int32_t>(dataLen));
-        Muls(qF, qF, static_cast<float>(outDHW), static_cast<int32_t>(dataLen)); // q * outDHW
-        Sub(seqF, seqF, qF, static_cast<int32_t>(dataLen));                      // idx = seq - q*outDHW
-        Cast(seqI, seqF, RoundMode::CAST_ROUND, static_cast<int32_t>(dataLen));
+        AscendC::Arange(seqI, static_cast<int32_t>(0), static_cast<int32_t>(1), static_cast<int32_t>(outDHW));
+
+        if constexpr (std::is_same_v<T2, int32_t>) {
+            Adds(argmaxLocal, seqI, static_cast<int32_t>(0), static_cast<int32_t>(outDHW));
+        } else {
+            Cast(argmaxLocal, seqI, RoundMode::CAST_NONE, static_cast<int32_t>(outDHW));
+        }
+
+        argmaxQue_.EnQue(argmaxLocal);
+        LocalTensor<T2> argmaxOut = argmaxQue_.DeQue<T2>();
+
+        DataCopyExtParams extParams;
+        extParams.blockCount = 1;
+        extParams.blockLen = outDHW * sizeof(T2);
+        extParams.srcStride = 0;
+        extParams.dstStride = 0;
+        for (int64_t plane = 0; plane < fullPlanes; ++plane) {
+            DataCopyPad(argmaxGm_[dstGmOffset + plane * outDHW], argmaxOut, extParams);
+        }
+
+        if (tail > 0) {
+            DataCopyExtParams tailParams;
+            tailParams.blockCount = 1;
+            tailParams.blockLen = tail * sizeof(T2);
+            tailParams.srcStride = 0;
+            tailParams.dstStride = 0;
+            DataCopyPad(argmaxGm_[dstGmOffset + fullPlanes * outDHW], argmaxOut, tailParams);
+        }
+        argmaxQue_.FreeTensor(argmaxOut);
+        return;
     }
 
+    AscendC::Arange(seqI, static_cast<int32_t>(baseIdx), static_cast<int32_t>(1), static_cast<int32_t>(dataLen));
+
     if constexpr (std::is_same_v<T2, int32_t>) {
-        Adds(argmaxLocal, seqI, static_cast<int32_t>(0), static_cast<int32_t>(dataLen)); // 拷贝到搬出队列
+        Adds(argmaxLocal, seqI, static_cast<int32_t>(0), static_cast<int32_t>(dataLen));
     } else {
-        Cast(argmaxLocal, seqI, RoundMode::CAST_NONE, static_cast<int32_t>(dataLen)); // int32 -> int64
+        Cast(argmaxLocal, seqI, RoundMode::CAST_NONE, static_cast<int32_t>(dataLen));
     }
 
     argmaxQue_.EnQue(argmaxLocal);
