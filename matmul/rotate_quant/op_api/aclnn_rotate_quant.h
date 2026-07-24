@@ -52,10 +52,10 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-__attribute__((visibility("default"))) aclnnStatus aclnnRotateQuantGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, int64_t axis, char* roundMode,
-    int64_t scaleAlg, double dstTypeMax, bool trans, aclTensor* yOut, aclTensor* scaleOut, uint64_t* workspaceSize,
-    aclOpExecutor** executor);
+__attribute__((visibility("default"))) aclnnStatus
+aclnnRotateQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, int64_t axis,
+                                 char* roundMode, int64_t scaleAlg, double dstTypeMax, bool trans, aclTensor* yOut,
+                                 aclTensor* scaleOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnRotateQuant的第二段接口，用于执行计算。

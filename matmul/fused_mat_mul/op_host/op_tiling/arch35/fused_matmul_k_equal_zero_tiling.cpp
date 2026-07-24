@@ -47,12 +47,11 @@ uint64_t FusedMatMulKEqZeroTiling::GetTilingKey() const
         if (opType == "add" || opType == "mul") {
             auto it = FUSED_OP_TYPE_MAP.find(opType);
             if (it != FUSED_OP_TYPE_MAP.end()) {
-                return GET_TPL_TILING_KEY(static_cast<uint64_t>(MAT_MUL_BASIC_LEVEL), static_cast<uint64_t>(F_NO_TRANS),
-                                          static_cast<uint64_t>(MAT_MUL_FOR_BATCH),
-                                          static_cast<uint64_t>(MAT_MUL_K_EQUAL_ZERO),
-                                          static_cast<uint64_t>(MAT_MUL_NO_FULL_LOAD),
-                                          static_cast<uint64_t>(MAT_MUL_ON_THE_FLY), static_cast<uint64_t>(it->second),
-                                          static_cast<uint64_t>(F_INNER_PRECISE_HIGH_PERFORMANCE));
+                return GET_TPL_TILING_KEY(
+                    static_cast<uint64_t>(MAT_MUL_BASIC_LEVEL), static_cast<uint64_t>(F_NO_TRANS),
+                    static_cast<uint64_t>(MAT_MUL_FOR_BATCH), static_cast<uint64_t>(MAT_MUL_K_EQUAL_ZERO),
+                    static_cast<uint64_t>(MAT_MUL_NO_FULL_LOAD), static_cast<uint64_t>(MAT_MUL_ON_THE_FLY),
+                    static_cast<uint64_t>(it->second), static_cast<uint64_t>(F_INNER_PRECISE_HIGH_PERFORMANCE));
             }
         }
     }

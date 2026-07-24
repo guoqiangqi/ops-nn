@@ -52,7 +52,7 @@ constexpr uint32_t ONLY_TOP_950_MAX_CORENUM = 48;
 namespace optiling {
 class ApplyTopKTopPWithSortedTiling {
 public:
-    explicit ApplyTopKTopPWithSortedTiling(gert::TilingContext* context) : tilingcontext(context){};
+    explicit ApplyTopKTopPWithSortedTiling(gert::TilingContext* context) : tilingcontext(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
 

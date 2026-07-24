@@ -20,14 +20,14 @@
 - 计算公式：
 
   当`reduction`为`none`时
-  
+
   $$
   \ell(x, y) = L = \{l_1,\dots,l_N\}^\top, \quad
   l_n = \left| x_n - y_n \right|,
   $$
-  
+
   其中$x$是self，$y$是target，$N$是batch的大小。如果`reduction`不是`'none'`,那么
-  
+
   $$
   \ell(x, y) =
   \begin{cases}
@@ -245,7 +245,7 @@ aclnnStatus aclnnL1Loss(
 
 ## 约束说明
 
-- 确定性计算： 
+- 确定性计算：
     - aclnnL1Loss默认确定性实现。
 - LpLoss中p为计算loss的参数，只支持p=1，aclnn接口名称为aclnnL1Loss。
 

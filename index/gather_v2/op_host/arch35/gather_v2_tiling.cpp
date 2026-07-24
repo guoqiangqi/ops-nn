@@ -356,7 +356,7 @@ ge::graphStatus Gatherv2TilingBase::CalcEmptyCoreElement()
     }
 
     ySizeWoImprove_ = batchSize_ * outerSize_ * gatherSize_ * innerSizeWoImprove_;
-    int64_t ySizeLen_ = ySizeWoImprove_ * xDtypeSize; //后续用int8_t赋0，这里计算字节数即可
+    int64_t ySizeLen_ = ySizeWoImprove_ * xDtypeSize; // 后续用int8_t赋0，这里计算字节数即可
 
     needCoreNum_ = (ySizeLen_ * BITS_NUM + MIN_TILING_BITS_SIZE_PER_CORE - 1) / MIN_TILING_BITS_SIZE_PER_CORE;
 

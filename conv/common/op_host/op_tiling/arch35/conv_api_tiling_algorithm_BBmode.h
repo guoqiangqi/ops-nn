@@ -67,7 +67,7 @@ public:
         groupOpt = tilingIns_->optGroupFlag ? tilingIns_->attrInfo.groups * tilingIns_->shapeInfo.enlarge :
                                               tilingIns_->attrInfo.groups;
     };
-    ~ConvTilingAlgorithmBBmode() override{};
+    ~ConvTilingAlgorithmBBmode() override {};
     int64_t Process() override;
     void SetL1TilingRes() override;
     void SetL0TilingRes() override;

@@ -12,25 +12,31 @@
 import numpy as np
 from ml_dtypes import bfloat16
 
-__golden__ = {
-    "kernel": {
-        "transpose_batch_mat_mul": "transpose_batch_mat_mul_golden"
-    }
-}
+__golden__ = {"kernel": {"transpose_batch_mat_mul": "transpose_batch_mat_mul_golden"}}
 
 _FRACTAL_DIMS = {
-    "float16":  (16, 16),
+    "float16": (16, 16),
     "bfloat16": (16, 16),
-    "float32":  (16, 8),
+    "float32": (16, 8),
 }
 
 
-def customize_inputs(x1, x2, bias=None, scale=None, *, perm_x1=(0, 1, 2),
-                     perm_x2=(0, 1, 2), perm_y=(1, 0, 2), enable_hf32=False,
-                     batch_split_factor=1, **kwargs):
-    input_formats = kwargs.get('input_formats', ())
-    input_ori_shapes = kwargs.get('input_ori_shapes', ())
-    if len(input_formats) > 1 and input_formats[1] == 'FRACTAL_NZ':
+def customize_inputs(
+    x1,
+    x2,
+    bias=None,
+    scale=None,
+    *,
+    perm_x1=(0, 1, 2),
+    perm_x2=(0, 1, 2),
+    perm_y=(1, 0, 2),
+    enable_hf32=False,
+    batch_split_factor=1,
+    **kwargs,
+):
+    input_formats = kwargs.get("input_formats", ())
+    input_ori_shapes = kwargs.get("input_ori_shapes", ())
+    if len(input_formats) > 1 and input_formats[1] == "FRACTAL_NZ":
         x2_dtype_str = _dtype_to_str(x2.dtype)
         ori_shape = input_ori_shapes[1] if len(input_ori_shapes) > 1 else None
         x2 = _nz_to_nd(x2, x2_dtype_str, ori_shape)
@@ -41,14 +47,31 @@ def pre_compare(*outputs, **kwargs):
     return list(outputs)
 
 
-def transpose_batch_mat_mul_golden(x1, x2, bias=None, scale=None, *,
-                                    perm_x1=(0, 1, 2), perm_x2=(0, 1, 2),
-                                    perm_y=(1, 0, 2), enable_hf32=False,
-                                    batch_split_factor=1, **kwargs):
+def transpose_batch_mat_mul_golden(
+    x1,
+    x2,
+    bias=None,
+    scale=None,
+    *,
+    perm_x1=(0, 1, 2),
+    perm_x2=(0, 1, 2),
+    perm_y=(1, 0, 2),
+    enable_hf32=False,
+    batch_split_factor=1,
+    **kwargs,
+):
     x1, x2, bias, scale = customize_inputs(
-        x1, x2, bias, scale,
-        perm_x1=perm_x1, perm_x2=perm_x2, perm_y=perm_y,
-        enable_hf32=enable_hf32, batch_split_factor=batch_split_factor, **kwargs)
+        x1,
+        x2,
+        bias,
+        scale,
+        perm_x1=perm_x1,
+        perm_x2=perm_x2,
+        perm_y=perm_y,
+        enable_hf32=enable_hf32,
+        batch_split_factor=batch_split_factor,
+        **kwargs,
+    )
 
     x1_dtype = x1.dtype
 
@@ -104,7 +127,6 @@ def transpose_batch_mat_mul_golden(x1, x2, bias=None, scale=None, *,
 
 
 class TransposeBatchMatMulAssets:
-
     golden = transpose_batch_mat_mul_golden
     customize_inputs = customize_inputs
     pre_compare = pre_compare
@@ -140,7 +162,12 @@ def _nz_to_nd(data, dtype_str, ori_shape=None):
     m0, n0 = _FRACTAL_DIMS.get(dtype_str, (16, 16))
     shape = data.shape
     batch_dims = len(shape) - 4
-    perm = list(range(batch_dims)) + [batch_dims + 1, batch_dims + 2, batch_dims + 0, batch_dims + 3]
+    perm = list(range(batch_dims)) + [
+        batch_dims + 1,
+        batch_dims + 2,
+        batch_dims + 0,
+        batch_dims + 3,
+    ]
     data = np.transpose(data, perm)
     m1 = shape[batch_dims + 1]
     m0_actual = shape[batch_dims + 2]
@@ -161,11 +188,19 @@ def _nd_to_fractal_nz(data, dtype_str):
     n1 = (N + n0 - 1) // n0
     padded_M = m1 * m0
     padded_N = n1 * n0
-    pad_width = [(0, 0)] * (len(data.shape) - 2) + [(0, padded_M - M), (0, padded_N - N)]
+    pad_width = [(0, 0)] * (len(data.shape) - 2) + [
+        (0, padded_M - M),
+        (0, padded_N - N),
+    ]
     data = np.pad(data, pad_width, mode="constant")
     data = data.reshape(*data.shape[:-2], m1, m0, n1, n0)
     batch_dims = len(data.shape) - 4
-    perm = list(range(batch_dims)) + [batch_dims + 2, batch_dims + 0, batch_dims + 1, batch_dims + 3]
+    perm = list(range(batch_dims)) + [
+        batch_dims + 2,
+        batch_dims + 0,
+        batch_dims + 1,
+        batch_dims + 3,
+    ]
     data = np.transpose(data, perm)
     return data
 
@@ -181,7 +216,12 @@ def _dtype_to_str(dtype):
 
 
 def _cast_output_dtype(arr, dtype_name):
-    dtype_map = {"float16": np.float16, "float32": np.float32, "bfloat16": bfloat16, "int8": np.int8}
+    dtype_map = {
+        "float16": np.float16,
+        "float32": np.float32,
+        "bfloat16": bfloat16,
+        "int8": np.int8,
+    }
     target = dtype_map.get(dtype_name)
     if target is not None:
         return arr.astype(target)

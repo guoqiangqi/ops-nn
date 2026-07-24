@@ -23,23 +23,23 @@
   $$
   H^{m}_{left} = floor((m*H)/H_o)
   $$
-  
+
   $$
   H^{m}_{right} = ceil(((m+1)*H)/H_o)
   $$
-  
+
   $$
   W^{n}_{left} = floor((n*W)/W_o)
   $$
-  
+
   $$
   W^{n}_{right} = ceil(((n+1)*W)/W_o)
   $$
-  
+
   $$
   y(N,C,m,n)=\underset {j\in [H^m_{left},H^m_{right}], k \in [W^n_{left},W^n_{right}] }{max} input(N,C,j,k)
   $$
-  
+
   $$
   indices(N,C,m,n)=\underset {j\in [H^m_{left},H^m_{right}], k \in [W^n_{left},W^n_{right}] }{argmax} input(N,C,j,k)
   $$

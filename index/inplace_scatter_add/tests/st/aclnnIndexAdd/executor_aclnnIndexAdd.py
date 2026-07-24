@@ -17,6 +17,7 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
 
+
 @register("ascend_method_torch_index_add")
 class FunctionIndexAddApi(BaseApi):
     def __init__(self, task_result: TaskResult):

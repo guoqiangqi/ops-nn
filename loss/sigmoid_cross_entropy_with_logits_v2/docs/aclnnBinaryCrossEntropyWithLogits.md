@@ -264,8 +264,8 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
 
 ## 约束说明
 
-- 确定性计算： 
-  - aclnnBinaryCrossEntropyWithLogits默认确定性实现。 
+- 确定性计算：
+  - aclnnBinaryCrossEntropyWithLogits默认确定性实现。
 
 ## 调用示例
 

@@ -70,7 +70,7 @@ static const std::map<int32_t, int32_t> DTYPE_BUF_CNT_MAP = {{FLOAT32_TILING_KEY
 namespace optiling {
 class InplaceIndexAddWithSortedTiling {
 public:
-    explicit InplaceIndexAddWithSortedTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit InplaceIndexAddWithSortedTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
 

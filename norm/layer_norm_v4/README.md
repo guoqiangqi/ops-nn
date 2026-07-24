@@ -28,7 +28,7 @@
   $$
 
   $$
-  rstd = \frac{1}{ \sqrt{\mathrm{Var}[x] + eps}} 
+  rstd = \frac{1}{ \sqrt{\mathrm{Var}[x] + eps}}
   $$
 
   $$

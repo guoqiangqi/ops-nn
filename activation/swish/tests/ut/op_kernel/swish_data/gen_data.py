@@ -14,6 +14,7 @@ import sys
 import numpy as np
 import torch
 
+
 def gen_golden_data_simple(shape_str, dtype):
     dtype_dict = {
         "float32": np.float32,
@@ -21,21 +22,21 @@ def gen_golden_data_simple(shape_str, dtype):
         "bfloat16": np.float32,
     }
     np_dtype = dtype_dict[dtype]
-    
-    shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
+
+    shape_list = [int(x) for x in shape_str.strip("(").strip(")").split(",")]
     shape = tuple(shape_list)
-    
+
     data_x = np.random.uniform(-2, 2, shape).astype(np_dtype)
-    
+
     ori_dtype = data_x.dtype
     if ori_dtype.name in ["bfloat16", "float16"]:
         data_x = data_x.astype(np.float32)
-    
+
     tensor_x = torch.tensor(data_x, dtype=torch.float32)
     scale = 1.0
     golden = tensor_x / (1 + torch.exp(-scale * tensor_x))
     golden = np.array(golden).astype(np_dtype)
-    
+
     data_x.tofile("./input_x.bin")
     golden.tofile("./golden.bin")
 

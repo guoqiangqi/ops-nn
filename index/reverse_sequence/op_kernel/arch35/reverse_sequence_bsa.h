@@ -293,7 +293,7 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitS(int64_t src
         if (sStart + dimSNum < seqLen_) {
             ComputeSplitSGatherSmallA<U>(srcOffset, bStart, sStart, dimSNum);
         } else if (sStart >= seqLen_) {
-            //直接搬入搬出
+            // 直接搬入搬出
             ComputeSplitSCopyA(srcOffset, dimSNum);
         } else {
             int64_t reverseDims = seqLen_ - sStart;
@@ -306,7 +306,7 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitS(int64_t src
         if (sStart + dimSNum < seqLen_) {
             ComputeSplitSReverseBigA(srcOffset, bStart, sStart, dimSNum);
         } else if (sStart >= seqLen_) {
-            //直接搬入搬出
+            // 直接搬入搬出
             ComputeSplitSCopyA(srcOffset, dimSNum);
         } else {
             int64_t reverseDims = seqLen_ - sStart;

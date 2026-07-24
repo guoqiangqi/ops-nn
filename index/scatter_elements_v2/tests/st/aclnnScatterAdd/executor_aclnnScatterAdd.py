@@ -27,9 +27,7 @@ class FunctionScatterAddApi(BaseApi):
             output = eval(self.api_name)(*input_data.args, **input_data.kwargs)
             return output
         if self.output is None:
-            output = eval(self.api_name)(
-                *input_data.args, **input_data.kwargs
-            )
+            output = eval(self.api_name)(*input_data.args, **input_data.kwargs)
         else:
             eval(self.api_name)(*input_data.args, **input_data.kwargs)
             if isinstance(self.output, int):
@@ -37,7 +35,5 @@ class FunctionScatterAddApi(BaseApi):
             elif isinstance(self.output, str):
                 output = input_data.kwargs[self.output]
             else:
-                raise ValueError(
-                    f"self.output {self.output} value is " f"error"
-                )
+                raise ValueError(f"self.output {self.output} value is error")
         return output

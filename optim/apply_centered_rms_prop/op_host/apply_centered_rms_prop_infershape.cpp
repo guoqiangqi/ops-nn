@@ -45,10 +45,11 @@ static ge::graphStatus InferDataType4ApplyCenteredRMSProp(gert::InferDataTypeCon
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
     for (size_t idx = 0; idx < 9; idx++) {
         ge::DataType dt = context->GetInputDataType(idx);
-        OP_CHECK_IF(supportedDtype.count(dt) == 0,
-                    OP_LOGE(context, "ApplyCenteredRMSProp: unsupported dtype %d at input[%zu], only FP16/FP32/BF16 allowed",
-                            static_cast<int>(dt), idx),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            supportedDtype.count(dt) == 0,
+            OP_LOGE(context, "ApplyCenteredRMSProp: unsupported dtype %d at input[%zu], only FP16/FP32/BF16 allowed",
+                    static_cast<int>(dt), idx),
+            return ge::GRAPH_FAILED);
     }
     ge::DataType varDt = context->GetInputDataType(0);
     context->SetOutputDataType(0, varDt);

@@ -70,7 +70,7 @@
         {
           "name": "dst_type_max",
           "dtype": "float",
-          "value": null          
+          "value": null
         }
       ]
     },
@@ -143,7 +143,7 @@
         {
           "name": "dst_type_max",
           "dtype": "float",
-          "value": null          
+          "value": null
         }
       ]
     },
@@ -216,7 +216,7 @@
         {
           "name": "dst_type_max",
           "dtype": "float",
-          "value": null          
+          "value": null
         }
       ]
     },
@@ -289,7 +289,7 @@
         {
           "name": "dst_type_max",
           "dtype": "float",
-          "value": null          
+          "value": null
         }
       ]
     },
@@ -362,7 +362,7 @@
         {
           "name": "dst_type_max",
           "dtype": "float",
-          "value": null          
+          "value": null
         }
       ]
     },
@@ -435,7 +435,7 @@
         {
           "name": "dst_type_max",
           "dtype": "float",
-          "value": null          
+          "value": null
         }
       ]
     },
@@ -508,7 +508,7 @@
         {
           "name": "dst_type_max",
           "dtype": "float",
-          "value": null          
+          "value": null
         }
       ]
     },
@@ -581,7 +581,7 @@
         {
           "name": "dst_type_max",
           "dtype": "float",
-          "value": null          
+          "value": null
         }
       ]
     }

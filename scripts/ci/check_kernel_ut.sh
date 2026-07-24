@@ -101,7 +101,7 @@ do
                 break
             fi
         done
-    else 
+    else
         for dir in "${experimental_valid_dirs[@]}"
         do
             if [[ "$file_path" == *"/$dir/"* ]]; then
@@ -116,7 +116,7 @@ do
         done
     fi
 
-    if [[ "$file_path" == "scripts/ci/mirror_update_time.txt" ]]; then 
+    if [[ "$file_path" == "scripts/ci/mirror_update_time.txt" ]]; then
         found_mirror_update=true;
     fi
 

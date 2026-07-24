@@ -42,7 +42,7 @@ $$
       <th>数据类型</th>
       <th>数据格式</th>
     </tr></thead>
-  <tbody> 
+  <tbody>
     <tr>
       <td>x</td>
       <td>输入</td>
@@ -57,7 +57,7 @@ $$
       </td>
       <td>fp32</td>
       <td>1</td>
-    </tr>  
+    </tr>
     <tr>
       <td>y</td>
       <td>输出</td>

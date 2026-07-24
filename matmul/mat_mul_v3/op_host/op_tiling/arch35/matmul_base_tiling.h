@@ -21,9 +21,9 @@
 namespace optiling {
 class MatMulBaseTiling {
 public:
-    MatMulBaseTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : context_(context), cfg_(cfg){};
+    MatMulBaseTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : context_(context), cfg_(cfg) {};
 
-    virtual ~MatMulBaseTiling(){};
+    virtual ~MatMulBaseTiling() {};
 
     ge::graphStatus DoTiling()
     {

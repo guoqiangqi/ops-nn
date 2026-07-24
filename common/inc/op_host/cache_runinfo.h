@@ -39,7 +39,7 @@ private:
 template <typename T>
 class GenericHashItem {
 public:
-    GenericHashItem(){};
+    GenericHashItem() {};
     GenericHashItem(const GenericHashItem& obj)
     {
         cacheTilingContext = obj.cacheTilingContext;

@@ -22,11 +22,9 @@ error_tol = 1e-4
 def verify_result(output, golden):
     output = np.fromfile(output, dtype=np.float32).reshape(-1)
     golden = np.fromfile(golden, dtype=np.float32).reshape(-1)
-    different_element_results = np.isclose(output,
-                                           golden,
-                                           rtol=relative_tol,
-                                           atol=absolute_tol,
-                                           equal_nan=True)
+    different_element_results = np.isclose(
+        output, golden, rtol=relative_tol, atol=absolute_tol, equal_nan=True
+    )
     different_element_indexes = np.where(different_element_results == False)[0]
 
     out_tolerance_num = 0
@@ -48,7 +46,7 @@ def verify_result(output, golden):
     return error_ratio <= error_tol
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     try:
         res = verify_result(sys.argv[1], sys.argv[2])
         if not res:

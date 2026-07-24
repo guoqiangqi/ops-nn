@@ -66,7 +66,8 @@ struct LayerNormV4TilingDataWelford {
 #pragma pack()
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormV4TilingDataRegBaseTwoPass* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormV4TilingDataRegBaseTwoPass* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(LayerNormV4TilingDataRegBaseTwoPass) / 4; i++)
@@ -80,7 +81,8 @@ inline void InitTilingData(uint8_t* tiling, LayerNormV4TilingDataRegBaseTwoPass*
 #endif
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormV4TilingDataWelford* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormV4TilingDataWelford* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(LayerNormV4TilingDataWelford) / 4; i++)

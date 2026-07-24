@@ -35,7 +35,7 @@ constexpr int64_t DOUBLE_BUFFER = 2;
 class ForeachNonFiniteCheckAndUnscaleRegbaseTiling : public ForeachNonFiniteCheckAndUnscaleBaseClass {
 public:
     explicit ForeachNonFiniteCheckAndUnscaleRegbaseTiling(gert::TilingContext* context)
-        : ForeachNonFiniteCheckAndUnscaleBaseClass(context){};
+        : ForeachNonFiniteCheckAndUnscaleBaseClass(context) {};
     ~ForeachNonFiniteCheckAndUnscaleRegbaseTiling() override = default;
     void Reset(gert::TilingContext* context) override { ForeachNonFiniteCheckAndUnscaleBaseClass::Reset(context); }
 

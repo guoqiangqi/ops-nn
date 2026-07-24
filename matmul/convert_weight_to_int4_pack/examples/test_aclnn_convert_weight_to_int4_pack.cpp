@@ -171,7 +171,7 @@ int main()
     std::unique_ptr<void, aclError (*)(void*)> weightDeviceAddrPtr(weightDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     if (weightInt4PackDtype == aclDataType::ACL_INT4) {
-        std::vector<int8_t> weightInt4PackHostData(n * k / 2, 0); //一个int8数据存放2个int4数据，所以这里除以2
+        std::vector<int8_t> weightInt4PackHostData(n * k / 2, 0); // 一个int8数据存放2个int4数据，所以这里除以2
         if (weightFormat == aclFormat::ACL_FORMAT_FRACTAL_NZ) {
             weightInt4PackHostData.resize(CEIL_ALIGN(weightDim1 / 2, 32) * CEIL_ALIGN(weightDim0, 16), 0);
         }
@@ -180,7 +180,7 @@ int main()
                                   weightInt4PackDtype, &weightInt4Pack, weightFormat);
         CHECK_RET(ret == ACL_SUCCESS, return ret);
     } else {
-        std::vector<int32_t> weightInt4PackHostData(n * k / 8, 1); //一个int32数据存放8个int4数据，所以这里除以8
+        std::vector<int32_t> weightInt4PackHostData(n * k / 8, 1); // 一个int32数据存放8个int4数据，所以这里除以8
         if (weightFormat == aclFormat::ACL_FORMAT_FRACTAL_NZ) {
             weightInt4PackHostData.resize(CEIL_ALIGN(weightDim1 / 8, 8) * CEIL_ALIGN(weightDim0, 16), 0);
             ret = CreateAclTensorInt4(weightInt4PackHostData, weightInt4PackShape, &weightInt4PackDeviceAddr,

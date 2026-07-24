@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"mse_loss_grad": "mse_loss_grad_golden"}}
 
 
 def mse_loss_grad_golden(predict, label, dout, *, reduction="mean", **kwargs):
-    '''
+    """
     Golden function for mse_loss_grad_golden.
     All the parameters (names and order) follow @mse_loss_grad_golden_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def mse_loss_grad_golden(predict, label, dout, *, reduction="mean", **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
 
     ori_dtype = predict.dtype
     p_shape = predict.shape
@@ -44,11 +44,11 @@ def mse_loss_grad_golden(predict, label, dout, *, reduction="mean", **kwargs):
         label = label.astype("float32")
         dout = dout.astype("float32")
     sub_res = np.subtract(predict, label)
-    if 'mean' == reduction:
+    if "mean" == reduction:
         reduce_elts = 1.0
         for i in p_shape:
             reduce_elts *= i
-        cof = (reduce_elts**(-1)) * 2.0
+        cof = (reduce_elts ** (-1)) * 2.0
     else:
         cof = 2.0
 

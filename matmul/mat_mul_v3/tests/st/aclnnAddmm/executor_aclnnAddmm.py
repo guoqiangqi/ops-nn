@@ -17,6 +17,7 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
+
 @register("execute_addmm")
 class addmmApi(BaseApi):
     def __init__(self, task_result: TaskResult):
@@ -33,6 +34,7 @@ class addmmApi(BaseApi):
         output = torch.addmm(mat_input, mat1, mat2, beta=beta, alpha=alpha, out=out)
         return output
 
+
 @register("execute_aclnn_addmm")
 class aclnnAddmmApi(AclnnBaseApi):
     def __init__(self, task_result: TaskResult, backend):
@@ -45,5 +47,6 @@ class aclnnAddmmApi(AclnnBaseApi):
         input_args.pop()
         # atk不支持int8 json输入，在此转换
         import ctypes
+
         input_args[-1] = ctypes.c_int8(input_data.kwargs["cubeMathType"])
         return input_args, output_packages

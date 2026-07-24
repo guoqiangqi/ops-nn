@@ -262,16 +262,14 @@ private:
             RegTensor<float> tmpCount;
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregLoop;
-            FillCountBlock(tmpCountLocal1, tmpCount, pregMain, pregLoop, baseAddCount,
-                baseNum, baseLoopCount, VL_F32);
-            FillCountBlock(tmpCountLocal1, tmpCount, pregMain, pregLoop, tailAddCount,
-                tailNum, tailLoopCount, VL_F32);
-            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, lastCoreAddCount,
-                firstNum, firstLoopCount, VL_F32);
-            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, tailCoreAddCount,
-                secondNum, secondLoopCount, VL_F32);
-            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, formerCoreAddCount,
-                thirdNum, thirdLoopCount, VL_F32);
+            FillCountBlock(tmpCountLocal1, tmpCount, pregMain, pregLoop, baseAddCount, baseNum, baseLoopCount, VL_F32);
+            FillCountBlock(tmpCountLocal1, tmpCount, pregMain, pregLoop, tailAddCount, tailNum, tailLoopCount, VL_F32);
+            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, lastCoreAddCount, firstNum, firstLoopCount,
+                           VL_F32);
+            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, tailCoreAddCount, secondNum, secondLoopCount,
+                           VL_F32);
+            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, formerCoreAddCount, thirdNum, thirdLoopCount,
+                           VL_F32);
         }
     }
 

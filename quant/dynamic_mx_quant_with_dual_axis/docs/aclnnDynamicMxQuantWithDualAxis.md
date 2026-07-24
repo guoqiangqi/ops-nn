@@ -88,23 +88,23 @@
 
 ```cpp
 aclnnStatus aclnnDynamicMxQuantWithDualAxisGetWorkspaceSize(
-  const aclTensor *x, 
-  char            *roundModeOptional, 
-  int64_t          dstType, 
-  int64_t          scaleAlg, 
-  const aclTensor *y1Out, 
-  const aclTensor *mxscale1Out, 
-  const aclTensor *y2Out, 
-  const aclTensor *mxscale2Out, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *x,
+  char            *roundModeOptional,
+  int64_t          dstType,
+  int64_t          scaleAlg,
+  const aclTensor *y1Out,
+  const aclTensor *mxscale1Out,
+  const aclTensor *y2Out,
+  const aclTensor *mxscale2Out,
+  uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnDynamicMxQuantWithDualAxis(
-  void          *workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor *executor, 
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
   aclrtStream    stream)
 ```
 
@@ -350,7 +350,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
               return_expr;             \
           }                            \
       } while (0)
-  
+
   #define CHECK_FREE_RET(cond, return_expr) \
       do {                                  \
           if (!(cond)) {                    \
@@ -504,7 +504,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
       std::vector<uint8_t> y2OutData(
           size2, 0);  // C语言中无法直接打印fp4的数据，需要用uint8读出来，自行通过二进制转成fp4
       ret = aclrtMemcpy(y1OutData.data(), y1OutData.size() * sizeof(y1OutData[0]), y1OutDeviceAddr,
-                        size1 * sizeof(y1OutData[0]), ACL_MEMCPY_DEVICE_TO_HOST) && 
+                        size1 * sizeof(y1OutData[0]), ACL_MEMCPY_DEVICE_TO_HOST) &&
                         aclrtMemcpy(y2OutData.data(), y2OutData.size() * sizeof(y2OutData[0]), y2OutDeviceAddr,
                         size2 * sizeof(y2OutData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y1Out and y2Out from device to host failed. ERROR: %d\n", ret);

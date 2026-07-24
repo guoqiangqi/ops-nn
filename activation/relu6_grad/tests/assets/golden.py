@@ -12,15 +12,11 @@
 
 import numpy as np
 
-__golden__ = {
-    "kernel": {
-        "relu6_grad": "relu6_grad_golden"
-    }
-}
+__golden__ = {"kernel": {"relu6_grad": "relu6_grad_golden"}}
 
 
 def relu6_grad_golden(gradients, features, **kwargs):
-    '''
+    """
     Kernel golden for relu6_grad.
     All the parameters follow @relu6_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -32,7 +28,7 @@ def relu6_grad_golden(gradients, features, **kwargs):
     Strict open-interval: x == 0 and x == 6 both yield 0. NaN in x yields 0
     (any comparison with NaN is false). dy is passed through verbatim when
     the mask is true, so dy = NaN/Inf propagates only inside the (0, 6) band.
-    '''
+    """
     dtype = gradients.dtype
     if dtype == np.float32:
         x = features

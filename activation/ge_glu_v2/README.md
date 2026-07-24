@@ -30,7 +30,7 @@
     $$
 
   其中，$A$表示$self$的左半部分，$B$表示$self$的右半部分。
-  
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 919px"><colgroup>

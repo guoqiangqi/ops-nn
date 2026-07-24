@@ -14,44 +14,87 @@ from ml_dtypes import bfloat16
 
 try:
     from en_dtypes import float4_e2m1
+
     _HAS_FLOAT4 = True
 except ImportError:
     _HAS_FLOAT4 = False
 
 __golden__ = {
-    "kernel": {
-        "dual_level_quant_batch_matmul": "dual_level_quant_batch_matmul_golden"
-    }
+    "kernel": {"dual_level_quant_batch_matmul": "dual_level_quant_batch_matmul_golden"}
 }
 
 _DTYPE_ATTR_MAP = {1: np.float16, 27: bfloat16}
 
 
-def customize_inputs(x1, x2, x1_level0_scale, x1_level1_scale, x2_level0_scale,
-                     x2_level1_scale, bias=None, *, dtype=1, transpose_x1=False,
-                     transpose_x2=True, level0_group_size=512, level1_group_size=32,
-                     **kwargs):
-    input_formats = kwargs.get('input_formats', ())
-    input_ori_shapes = kwargs.get('input_ori_shapes', ())
-    if len(input_formats) > 1 and input_formats[1] == 'FRACTAL_NZ':
+def customize_inputs(
+    x1,
+    x2,
+    x1_level0_scale,
+    x1_level1_scale,
+    x2_level0_scale,
+    x2_level1_scale,
+    bias=None,
+    *,
+    dtype=1,
+    transpose_x1=False,
+    transpose_x2=True,
+    level0_group_size=512,
+    level1_group_size=32,
+    **kwargs,
+):
+    input_formats = kwargs.get("input_formats", ())
+    input_ori_shapes = kwargs.get("input_ori_shapes", ())
+    if len(input_formats) > 1 and input_formats[1] == "FRACTAL_NZ":
         ori_shape = input_ori_shapes[1] if len(input_ori_shapes) > 1 else None
         x2 = _nz_to_nd(x2, ori_shape)
-    return x1, x2, x1_level0_scale, x1_level1_scale, x2_level0_scale, x2_level1_scale, bias
+    return (
+        x1,
+        x2,
+        x1_level0_scale,
+        x1_level1_scale,
+        x2_level0_scale,
+        x2_level1_scale,
+        bias,
+    )
 
 
 def pre_compare(*outputs, **kwargs):
     return list(outputs)
 
 
-def dual_level_quant_batch_matmul_golden(x1, x2, x1_level0_scale, x1_level1_scale,
-                                          x2_level0_scale, x2_level1_scale, bias=None, *,
-                                          dtype=1, transpose_x1=False, transpose_x2=True,
-                                          level0_group_size=512, level1_group_size=32,
-                                          **kwargs):
-    x1, x2, x1_level0_scale, x1_level1_scale, x2_level0_scale, x2_level1_scale, bias = customize_inputs(
-        x1, x2, x1_level0_scale, x1_level1_scale, x2_level0_scale, x2_level1_scale, bias,
-        dtype=dtype, transpose_x1=transpose_x1, transpose_x2=transpose_x2,
-        level0_group_size=level0_group_size, level1_group_size=level1_group_size, **kwargs)
+def dual_level_quant_batch_matmul_golden(
+    x1,
+    x2,
+    x1_level0_scale,
+    x1_level1_scale,
+    x2_level0_scale,
+    x2_level1_scale,
+    bias=None,
+    *,
+    dtype=1,
+    transpose_x1=False,
+    transpose_x2=True,
+    level0_group_size=512,
+    level1_group_size=32,
+    **kwargs,
+):
+    x1, x2, x1_level0_scale, x1_level1_scale, x2_level0_scale, x2_level1_scale, bias = (
+        customize_inputs(
+            x1,
+            x2,
+            x1_level0_scale,
+            x1_level1_scale,
+            x2_level0_scale,
+            x2_level1_scale,
+            bias,
+            dtype=dtype,
+            transpose_x1=transpose_x1,
+            transpose_x2=transpose_x2,
+            level0_group_size=level0_group_size,
+            level1_group_size=level1_group_size,
+            **kwargs,
+        )
+    )
 
     x1_f32 = x1.astype(np.float32)
     x2_f32 = x2.astype(np.float32)
@@ -67,7 +110,9 @@ def dual_level_quant_batch_matmul_golden(x1, x2, x1_level0_scale, x1_level1_scal
     M, K = x1_f32.shape
     N = x2_f32.shape[1]
 
-    num_l1_groups = x1_l1.shape[-2] * x1_l1.shape[-1] if x1_l1.ndim >= 2 else x1_l1.shape[0]
+    num_l1_groups = (
+        x1_l1.shape[-2] * x1_l1.shape[-1] if x1_l1.ndim >= 2 else x1_l1.shape[0]
+    )
     x1_l1_flat = x1_l1.reshape(M, -1)
     x2_l1_flat = x2_l1.reshape(N, -1)
 
@@ -105,7 +150,6 @@ def dual_level_quant_batch_matmul_golden(x1, x2, x1_level0_scale, x1_level1_scal
 
 
 class DualLevelQuantBatchMatmulAssets:
-
     golden = dual_level_quant_batch_matmul_golden
     customize_inputs = customize_inputs
     pre_compare = pre_compare
@@ -148,7 +192,12 @@ def _cast_output_dtype(arr, dtype_name):
 def _nz_to_nd(data, ori_shape=None):
     shape = data.shape
     batch_dims = len(shape) - 4
-    perm = list(range(batch_dims)) + [batch_dims + 1, batch_dims + 2, batch_dims + 0, batch_dims + 3]
+    perm = list(range(batch_dims)) + [
+        batch_dims + 1,
+        batch_dims + 2,
+        batch_dims + 0,
+        batch_dims + 3,
+    ]
     data = np.transpose(data, perm)
     m1 = shape[batch_dims + 1]
     m0_actual = shape[batch_dims + 2]

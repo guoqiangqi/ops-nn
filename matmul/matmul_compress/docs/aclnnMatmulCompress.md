@@ -29,20 +29,20 @@ $$
 
 ```cpp
 aclnnStatus aclnnMatmulCompressGetWorkspaceSize(
-  const aclTensor* x, 
-  const aclTensor* weight, 
-  const aclTensor* bias, 
-  const aclTensor* compressIndex, 
-  aclTensor*       out, 
-  uint64_t*        workspaceSize, 
+  const aclTensor* x,
+  const aclTensor* weight,
+  const aclTensor* bias,
+  const aclTensor* compressIndex,
+  aclTensor*       out,
+  uint64_t*        workspaceSize,
   aclOpExecutor**  executor)
 ```
 
 ```cpp
 aclnnStatus aclnnMatmulCompress(
-  void*          workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor* executor, 
+  void*          workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor* executor,
   aclrtStream    stream)
 ```
 

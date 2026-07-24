@@ -24,13 +24,9 @@ using namespace RmsNorm;
 template <typename T>
 class KernelFusedAddRmsNorm {
 public:
-    __aicore__ inline KernelFusedAddRmsNorm(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
-        const FusedAddRMSNormTilingData* tiling)
+    __aicore__ inline KernelFusedAddRmsNorm(TPipe* pipe) { Ppipe = pipe; }
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
+                                const FusedAddRMSNormTilingData* tiling)
     {
         FUSED_ADD_RMS_NORM_INIT_ROW_COMMON(tiling, x1, x2, gamma, y, rstd, x);
         this->scale = tiling->scale;
@@ -158,8 +154,8 @@ private:
         outQueueY.EnQue<float>(yLocal);
     }
 
-    __aicore__ inline void Compute(
-        uint32_t inner_progress, LocalTensor<bfloat16_t> gammaLocal, LocalTensor<float> rstdLocal)
+    __aicore__ inline void Compute(uint32_t inner_progress, LocalTensor<bfloat16_t> gammaLocal,
+                                   LocalTensor<float> rstdLocal)
     {
         LocalTensor<float> x_fp32 = xFp32Buf.Get<float>();
         LocalTensor<float> sqx = sqxBuf.Get<float>();
@@ -205,9 +201,8 @@ private:
         outQueueY.EnQue<half>(yLocal);
     }
 
-    __aicore__ inline void ComputeTypedRstd(
-        uint32_t inner_progress, LocalTensor<float> xLocal, LocalTensor<float> sqx, LocalTensor<float> reduceLocal,
-        LocalTensor<float> rstdLocal)
+    __aicore__ inline void ComputeTypedRstd(uint32_t inner_progress, LocalTensor<float> xLocal, LocalTensor<float> sqx,
+                                            LocalTensor<float> reduceLocal, LocalTensor<float> rstdLocal)
     {
         BuildRstd(sqx, xLocal, reduceLocal, avgFactor, epsilon, numCol);
         float rstdValue = ReadLocalFloat(sqx);
@@ -237,4 +232,4 @@ private:
     FUSED_ADD_RMS_NORM_COMMON_MEMBERS;
     float scale;
 };
-#endif  // FUSED_ADD_RMS_NORM_H_
+#endif // FUSED_ADD_RMS_NORM_H_

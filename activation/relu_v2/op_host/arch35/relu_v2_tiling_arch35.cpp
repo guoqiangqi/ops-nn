@@ -42,7 +42,7 @@ const gert::Shape g_vec_1_shape = {1};
 
 class ReluV2Tiling {
 public:
-    explicit ReluV2Tiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit ReluV2Tiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
     ReluV2TilingData* tiling = nullptr;
 

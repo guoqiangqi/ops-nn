@@ -234,10 +234,10 @@ __aicore__ inline void VFCastT2Float(const __ubuf__ float* ubAddrOut, const __ub
   dgamma = reduceSum(dy * x)
 */
 template <typename T>
-__aicore__ inline void VFComputeDbetaDs(
-    const LocalTensor<T>& x, const LocalTensor<T>& dy, const LocalTensor<float>& dbeta,
-    const LocalTensor<float>& dgamma, uint32_t eleNumPerC, uint32_t vecLen, uint32_t storeBaseOffset,
-    uint16_t loopCount)
+__aicore__ inline void VFComputeDbetaDs(const LocalTensor<T>& x, const LocalTensor<T>& dy,
+                                        const LocalTensor<float>& dbeta, const LocalTensor<float>& dgamma,
+                                        uint32_t eleNumPerC, uint32_t vecLen, uint32_t storeBaseOffset,
+                                        uint16_t loopCount)
 {
     __ubuf__ T* ubX = (__ubuf__ T*)x.GetPhyAddr();
     __ubuf__ T* ubDy = (__ubuf__ T*)dy.GetPhyAddr();
@@ -286,7 +286,7 @@ __aicore__ inline void VFComputeDbetaDs(
     }
 }
 
-template<typename U>
+template <typename U>
 __aicore__ inline void UpdateCacheStage2Mode2(const LocalTensor<U>& dstTensor, const LocalTensor<U>& srcTensor,
                                               const int64_t cacheId, const int64_t stride, const int64_t count)
 {

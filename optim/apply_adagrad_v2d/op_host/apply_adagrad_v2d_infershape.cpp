@@ -47,8 +47,8 @@ static ge::graphStatus InferShape4ApplyAdagradV2d(gert::InferShapeContext* conte
         if (inputTensor != nullptr) {
             auto format = inputTensor->GetStorageFormat();
             OP_CHECK_IF(format != ge::FORMAT_ND,
-                        OP_LOGE(context, "ApplyAdagradV2d: unsupported format on input %u: %d, only ND is supported",
-                                i, static_cast<int>(format)),
+                        OP_LOGE(context, "ApplyAdagradV2d: unsupported format on input %u: %d, only ND is supported", i,
+                                static_cast<int>(format)),
                         return ge::GRAPH_FAILED);
         }
     }
@@ -78,8 +78,6 @@ static ge::graphStatus InferDataType4ApplyAdagradV2d(gert::InferDataTypeContext*
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ApplyAdagradV2d)
-    .InferShape(InferShape4ApplyAdagradV2d)
-    .InferDataType(InferDataType4ApplyAdagradV2d);
+IMPL_OP_INFERSHAPE(ApplyAdagradV2d).InferShape(InferShape4ApplyAdagradV2d).InferDataType(InferDataType4ApplyAdagradV2d);
 
 } // namespace ops

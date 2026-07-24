@@ -180,8 +180,7 @@ public:
                                                   uint64_t tilePaddedSize)
     {
         uint64_t castBufOffset = copyGm2UbParams_.kCnt * tilePaddedSize;
-        AscendC::LocalTensor<OutType> ubX3Half =
-            ubAddTensor[castBufOffset].template ReinterpretCast<OutType>();
+        AscendC::LocalTensor<OutType> ubX3Half = ubAddTensor[castBufOffset].template ReinterpretCast<OutType>();
         LoadX3Padded(ubX3Half, paddedN);
 
         AscendC::LocalTensor<float> ubX3Float = ubAddTensor[tilePaddedSize];
@@ -196,8 +195,7 @@ public:
         }
         AscendC::PipeBarrier<PIPE_V>();
 
-        AscendC::LocalTensor<OutType> ubResult =
-            ubAddTensor[tilePaddedSize].template ReinterpretCast<OutType>();
+        AscendC::LocalTensor<OutType> ubResult = ubAddTensor[tilePaddedSize].template ReinterpretCast<OutType>();
         Cast(ubResult, ubAddTensor, AscendC::RoundMode::CAST_RINT, tilePaddedSize);
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(FLAG_0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(FLAG_0);
@@ -208,12 +206,11 @@ public:
                                                     uint64_t tilePaddedSize)
     {
         uint64_t castBufOffset = copyGm2UbParams_.kCnt * tilePaddedSize;
-        AscendC::LocalTensor<OutType> ubX3Half =
-            ubAddTensor[castBufOffset].template ReinterpretCast<OutType>();
+        AscendC::LocalTensor<OutType> ubX3Half = ubAddTensor[castBufOffset].template ReinterpretCast<OutType>();
         LoadX3Padded(ubX3Half, paddedN);
 
-        AscendC::LocalTensor<OutType> ubResultHalf =
-            ubAddTensor[castBufOffset + tilePaddedSize].template ReinterpretCast<OutType>();
+        AscendC::LocalTensor<OutType> ubResultHalf = ubAddTensor[castBufOffset + tilePaddedSize]
+                                                         .template ReinterpretCast<OutType>();
         AscendC::PipeBarrier<PIPE_V>();
         Cast(ubResultHalf, ubAddTensor, AscendC::RoundMode::CAST_RINT, tilePaddedSize);
         AscendC::PipeBarrier<PIPE_V>();
@@ -248,16 +245,14 @@ public:
         uint32_t x3RowBytes = static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(OutType));
         uint32_t x3SrcGap = static_cast<uint32_t>((n_ - aivParams_.curNL1InAiv) * sizeof(OutType));
         uint32_t x3DstGap = static_cast<uint32_t>(
-            (paddedN * sizeof(OutType) - CeilAlign(aivParams_.curNL1InAiv * sizeof(OutType),
-            DATABLOCK_SIZE)) / DATABLOCK_SIZE);
-        DataCopyExtParams x3Params{static_cast<uint16_t>(copyGm2UbParams_.mBurst),
-            x3RowBytes, x3SrcGap, x3DstGap, 0};
+            (paddedN * sizeof(OutType) - CeilAlign(aivParams_.curNL1InAiv * sizeof(OutType), DATABLOCK_SIZE)) /
+            DATABLOCK_SIZE);
+        DataCopyExtParams x3Params{static_cast<uint16_t>(copyGm2UbParams_.mBurst), x3RowBytes, x3SrcGap, x3DstGap, 0};
         uint64_t x3Offset = copyUb2GmParams_.offsetCGm;
         if (x3BatchBroadcast_ && x3M_ > 0) {
             x3Offset = x3Offset % (x3M_ * n_);
         }
-        AscendC::DataCopyPad(ubX3, x3Global_[x3Offset],
-                             x3Params, {false, 0, 0, 0});
+        AscendC::DataCopyPad(ubX3, x3Global_[x3Offset], x3Params, {false, 0, 0, 0});
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
     }

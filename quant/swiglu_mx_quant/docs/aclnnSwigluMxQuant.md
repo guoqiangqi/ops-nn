@@ -14,7 +14,7 @@
 ## 功能说明
 
 - 接口功能：在Swish门控线性单元激活函数后添加DynamicMxQuant操作，实现x的SwigluMxQuant计算。
-- swigluMode为0时的计算公式：  
+- swigluMode为0时的计算公式：
 
   $$
   swigluOut_i = Swiglu(x_i)=Swish(A_i)*B_i
@@ -26,12 +26,12 @@
 
   其中，A<sub>i</sub>表示x<sub>i</sub>的前半部分，B<sub>i</sub>表示x<sub>i</sub>的后半部分。
 
-- swigluMode为1时的计算公式：  
+- swigluMode为1时的计算公式：
 
   $$
   x\_glu = x\_glu.clamp(min=None, max=clampLimit)
   $$
-  
+
   $$
   x\_linear = x\_linear.clamp(min=-clampLimit, max=clampLimit)
   $$

@@ -55,7 +55,7 @@ struct TilingDataStructIndexFill {
 
 class IndexFillTilingOp {
 public:
-    explicit IndexFillTilingOp(gert::TilingContext* context_) : context(context_){};
+    explicit IndexFillTilingOp(gert::TilingContext* context_) : context(context_) {};
     void Init();
 
 private:

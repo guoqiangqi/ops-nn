@@ -94,15 +94,15 @@ int main()
     std::vector<float> outHostData = {0, 0, 0, 0.0};
     std::vector<int32_t> indicesHostData = {0, 0, 0, 0};
 
-    //创建self aclTensor
+    // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    //创建out aclTensor
+    // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    //创建indices aclTensor
+    // 创建indices aclTensor
     ret = CreateAclTensor(indicesHostData, outShape, &indDeviceAddr, aclDataType::ACL_INT32, &indices);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 

@@ -40,7 +40,7 @@ struct IndexFillDCompileInfo {
 
 class IndexFillDTiling : public TilingBaseClass {
 public:
-    explicit IndexFillDTiling(gert::TilingContext* context) : TilingBaseClass(context){};
+    explicit IndexFillDTiling(gert::TilingContext* context) : TilingBaseClass(context) {};
 
 protected:
     bool IsCapable() override;

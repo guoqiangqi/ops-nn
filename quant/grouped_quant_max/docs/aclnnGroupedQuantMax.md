@@ -18,7 +18,7 @@
 - 接口功能：根据输入的scale对输入x进行分组量化，并分组计算输入x的绝对值的最大值amax。
 
 - 计算公式：
-  
+
   $group\_list$ 沿 dim-0 将 $x$ 切分为 num_groups 组，$group\_list[g]$ 为前 $g+1$ 组在 dim-0 上的累计大小（单调递增，$group\_list[-1]=x.shape[0]$）。对每个group（g = 0, 1, ..., num_groups - 1）:
 
     $$
@@ -43,7 +43,7 @@
 aclnnStatus aclnnGroupedQuantMaxGetWorkspaceSize(
   const aclTensor  *x,
   const aclTensor  *scale,
-  const aclTensor  *groupList, 
+  const aclTensor  *groupList,
   const char       *roundMode,
   int64_t           dstType,
   aclTensor        *y,
@@ -381,7 +381,7 @@ int aclnnGroupedQuantMaxTest(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> scaleTensorPtr(scaleTensor, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> scaleDeviceAddrPtr(scaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    
+
     // Create groupList tensor (int64, shape [1])
     ret = CreateAclTensor(groupListHostData, groupListShape, &groupListDeviceAddr, aclDataType::ACL_INT64, &groupListTensor);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> groupListTensorPtr(groupListTensor, aclDestroyTensor);

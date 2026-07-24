@@ -81,7 +81,7 @@ public:
         shape_out.SetDimNum(num_dim);
     };
 
-    ~InferShapeBatchMatMul(){};
+    ~InferShapeBatchMatMul() {};
     bool InferShape();
 
 protected:
@@ -610,7 +610,7 @@ public:
           x1_shape_range(in_context->GetInputShapeRange(0)),
           x2_shape_range(in_context->GetInputShapeRange(1)),
           bias_shape_range(in_context->GetOptionalInputShapeRange(input_bias_index)),
-          out_shape_range(in_context->GetOutputShapeRange(0)){};
+          out_shape_range(in_context->GetOutputShapeRange(0)) {};
     bool Init();
     bool InferShapeRange();
 

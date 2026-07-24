@@ -7,44 +7,43 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- #include "register/op_def_registry.h"
+#include "register/op_def_registry.h"
 
- namespace ops {
- 
- static const std::vector<ge::DataType> kDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
- // BF16 Matmul uses an FP32 bias table on Ascend 910B.
- static const std::vector<ge::DataType> kBiasDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT};
- static const std::vector<ge::Format> kFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
- 
- class FusedPatchMlp : public OpDef {
- public:
-     explicit FusedPatchMlp(const char* name) : OpDef(name)
-     {
-         this->Input("x")
-             .ParamType(REQUIRED)
-             .DataType(kDtypes)
-             .Format(kFormats)
-             .UnknownShapeFormat(kFormats)
-             .AutoContiguous();
-         this->Input("weights")
-             .ParamType(REQUIRED)
-             .DataType(kDtypes)
-             .Format(kFormats)
-             .UnknownShapeFormat(kFormats)
-             .AutoContiguous();
-         this->Input("biases")
-             .ParamType(REQUIRED)
-             .DataType(kBiasDtypes)
-             .Format(kFormats)
-             .UnknownShapeFormat(kFormats)
-             .AutoContiguous();
-         this->Output("y").ParamType(REQUIRED).DataType(kDtypes).Format(kFormats).UnknownShapeFormat(kFormats);
-         this->Attr("num_layers").AttrType(REQUIRED).Int();
-         this->AICore().AddConfig("ascend910b");
-     }
- };
- 
- OP_ADD(FusedPatchMlp);
- 
- } // namespace ops
- 
+namespace ops {
+
+static const std::vector<ge::DataType> kDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
+// BF16 Matmul uses an FP32 bias table on Ascend 910B.
+static const std::vector<ge::DataType> kBiasDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT};
+static const std::vector<ge::Format> kFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+
+class FusedPatchMlp : public OpDef {
+public:
+    explicit FusedPatchMlp(const char* name) : OpDef(name)
+    {
+        this->Input("x")
+            .ParamType(REQUIRED)
+            .DataType(kDtypes)
+            .Format(kFormats)
+            .UnknownShapeFormat(kFormats)
+            .AutoContiguous();
+        this->Input("weights")
+            .ParamType(REQUIRED)
+            .DataType(kDtypes)
+            .Format(kFormats)
+            .UnknownShapeFormat(kFormats)
+            .AutoContiguous();
+        this->Input("biases")
+            .ParamType(REQUIRED)
+            .DataType(kBiasDtypes)
+            .Format(kFormats)
+            .UnknownShapeFormat(kFormats)
+            .AutoContiguous();
+        this->Output("y").ParamType(REQUIRED).DataType(kDtypes).Format(kFormats).UnknownShapeFormat(kFormats);
+        this->Attr("num_layers").AttrType(REQUIRED).Int();
+        this->AICore().AddConfig("ascend910b");
+    }
+};
+
+OP_ADD(FusedPatchMlp);
+
+} // namespace ops

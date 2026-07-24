@@ -18,6 +18,7 @@ from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 import ctypes
 
+
 @register("executor_batch_matmul")
 class batchMatmulApi(BaseApi):
     def __init__(self, task_result: TaskResult):
@@ -29,6 +30,7 @@ class batchMatmulApi(BaseApi):
         mat2 = input_data.kwargs["mat2"]
         output = torch.bmm(mat_self, mat2)
         return output
+
 
 @register("executor_aclnn_batch_matmul")
 class aclnnBatchMatmulApi(AclnnBaseApi):

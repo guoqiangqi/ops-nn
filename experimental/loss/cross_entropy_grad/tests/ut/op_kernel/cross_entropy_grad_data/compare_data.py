@@ -57,8 +57,10 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             msg = "FAILED! total mismatches: {}\n".format(len(diff_idx))
             for idx in diff_idx[:10]:
                 msg += "index: {}, output: {}, golden: {}, diff: {}\n".format(
-                    idx, tmp_out[idx], tmp_gold[idx],
-                    abs(float(tmp_out[idx]) - float(tmp_gold[idx]))
+                    idx,
+                    tmp_out[idx],
+                    tmp_gold[idx],
+                    abs(float(tmp_out[idx]) - float(tmp_gold[idx])),
                 )
             print(msg)
             with open(log_path, "w") as f:

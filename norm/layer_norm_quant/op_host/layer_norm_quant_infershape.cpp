@@ -26,7 +26,8 @@ constexpr size_t INPUT_SCALE_IDX = 3;
 constexpr size_t INPUT_OFFSET_IDX = 4;
 constexpr size_t OUTPUT_RESULT_IDX = 0;
 
-static graphStatus InferShape4LayerNormQuant(gert::InferShapeContext* context) {
+static graphStatus InferShape4LayerNormQuant(gert::InferShapeContext* context)
+{
     OP_LOGD(context, "Begin to do LayerNormQuantInferShape");
 
     const gert::Shape* gammaShape = context->GetInputShape(INPUT_GAMMA_IDX);
@@ -68,14 +69,13 @@ static graphStatus InferShape4LayerNormQuant(gert::InferShapeContext* context) {
     return GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataType4LayerNormQuant(gert::InferDataTypeContext* context) {
+static graphStatus InferDataType4LayerNormQuant(gert::InferDataTypeContext* context)
+{
     OP_LOGD(context, "Begin to do InferDataType4LayerNormQuant");
     context->SetOutputDataType(OUTPUT_RESULT_IDX, DT_INT8);
     OP_LOGD(context, "End to do InferDataType4LayerNormQuant");
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(LayerNormQuant)
-    .InferShape(InferShape4LayerNormQuant)
-    .InferDataType(InferDataType4LayerNormQuant);
+IMPL_OP_INFERSHAPE(LayerNormQuant).InferShape(InferShape4LayerNormQuant).InferDataType(InferDataType4LayerNormQuant);
 } // namespace ops

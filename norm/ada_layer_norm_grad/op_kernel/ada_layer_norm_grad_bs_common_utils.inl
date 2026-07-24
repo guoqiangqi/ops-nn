@@ -62,7 +62,7 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Las
                 paramsOneRow);
             }
         }
-    
+
 }
 
 template <typename T, typename U, bool isDeterministic>
@@ -135,10 +135,10 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Bin
     BinaryRepeatParams paramsOneRow;
     paramsOneRow.dstBlkStride = 1;
     paramsOneRow.src0BlkStride = 1;
-    paramsOneRow.src1BlkStride = 1; 
+    paramsOneRow.src1BlkStride = 1;
     paramsOneRow.dstRepStride = 0;
     paramsOneRow.src0RepStride = 0;
-    paramsOneRow.src1RepStride = 0; 
+    paramsOneRow.src1RepStride = 0;
 
     int64_t remainderCol = tilingData->colAlignV % COMMON_B32_REPEAT_SIZE;
     int64_t formerColLoops = tilingData->colAlignV / COMMON_B32_REPEAT_SIZE;
@@ -342,7 +342,7 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Nla
 
 template <typename T, typename U, bool isDeterministic>
 __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::LastReduceSumLargeStride(
-    const LocalTensor<float>& tmp, const LocalTensor<float>& src, 
+    const LocalTensor<float>& tmp, const LocalTensor<float>& src,
     const int64_t curRowsNum, const AdaLayerNormGradTilingDataMergeBSCommon* tilingData)
 {
     BinaryRepeatParams intriParamsOne;
@@ -358,18 +358,18 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Las
 
     for (int64_t i = 0; i < curRowsNum; i++) {
         int64_t srcOffset = i * tilingData->colAlignV;
-        int64_t tmpOffset = i * COMMON_CONSTANT_EIGHT * 8; 
+        int64_t tmpOffset = i * COMMON_CONSTANT_EIGHT * 8;
 
 
         for (int64_t j = 1; j < formerColLoops; j++) {
             int64_t colOffset = j * COMMON_B32_REPEAT_SIZE;
-            Add(tmp[tmpOffset], tmp[tmpOffset], src[srcOffset + colOffset], 
+            Add(tmp[tmpOffset], tmp[tmpOffset], src[srcOffset + colOffset],
                 COMMON_B32_REPEAT_SIZE, 1, intriParamsOne);
         }
-        
+
         if (likely(remainderCol != 0)) {
             int64_t colOffset = formerColLoops * COMMON_B32_REPEAT_SIZE;
-            Add(tmp[tmpOffset], tmp[tmpOffset], src[srcOffset + colOffset], 
+            Add(tmp[tmpOffset], tmp[tmpOffset], src[srcOffset + colOffset],
                 remainderCol, 1, intriParamsOne);
         }
     }

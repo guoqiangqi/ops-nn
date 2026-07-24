@@ -19,7 +19,7 @@
   - **GroupNorm：**
 
     记 $E[x] = \bar{x}$代表$x$的均值，$Var[x] = \frac{1}{n} * \sum_{i=1}^n(x_i - E[x])^2$代表$x$的方差，则
-  
+
     $$
     \left\{
     \begin{array} {rcl}
@@ -163,7 +163,7 @@
         <td>数据类型与self保持一致，shape中N与self的第0维度保持一致。</td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
-        <td>(N, group)</td>  
+        <td>(N, group)</td>
         <td>x</td>
     </tr>
     <tr>

@@ -36,24 +36,24 @@ class FunctionEinsumApi(BaseApi):
             )
 
         if not with_output:
-            output = eval(self.api_name)(input_data.kwargs["equation"], input_data.kwargs["tensors"])
+            output = eval(self.api_name)(
+                input_data.kwargs["equation"], input_data.kwargs["tensors"]
+            )
             return output
         if self.output is None:
             output = eval(self.api_name)(
                 input_data.kwargs["equation"], input_data.kwargs["tensors"]
             )
         else:
-            eval(self.api_name)(input_data.kwargs["equation"], input_data.kwargs["tensors"])
+            eval(self.api_name)(
+                input_data.kwargs["equation"], input_data.kwargs["tensors"]
+            )
             if isinstance(self.output, int):
                 output = input_data.args[self.output]
             elif isinstance(self.output, str):
                 output = input_data.kwargs[self.output]
             else:
-                raise ValueError(
-                    f"self.output {self.output} value is " f"error"
-                )
+                raise ValueError(f"self.output {self.output} value is error")
         if self.change_flag:
-            output = self.change_data_dtype(
-                output, torch.float32, torch.float16
-            )
+            output = self.change_data_dtype(output, torch.float32, torch.float16)
         return output

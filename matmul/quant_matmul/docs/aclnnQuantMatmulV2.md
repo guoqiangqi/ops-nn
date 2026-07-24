@@ -28,22 +28,22 @@ $$
 
 ```cpp
 aclnnStatus aclnnQuantMatmulV2GetWorkspaceSize(
-  const aclTensor *x1, 
-  const aclTensor *x2, 
-  const aclTensor *bias, 
-  const aclTensor *deqScale, 
-  bool             adjX1, 
-  bool             adjX2, 
-  aclTensor       *out, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *x1,
+  const aclTensor *x2,
+  const aclTensor *bias,
+  const aclTensor *deqScale,
+  bool             adjX1,
+  bool             adjX2,
+  aclTensor       *out,
+  uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnQuantMatmulV2(
-  void              *workspace, 
-  uint64_t           workspaceSize, 
-  aclOpExecutor     *executor, 
+  void              *workspace,
+  uint64_t           workspaceSize,
+  aclOpExecutor     *executor,
   const aclrtStream  stream)
 ```
 

@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"sigmoid": "sigmoid_golden"}}
 
 
 def sigmoid_golden(x, **kwargs):
-    '''
+    """
     Golden function for sigmoid.
     All the parameters (names and order) follow @sigmoid_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def sigmoid_golden(x, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     input_dtype = x.dtype
     if input_dtype.name in ("bfloat16",):
         x = x.astype("float32")

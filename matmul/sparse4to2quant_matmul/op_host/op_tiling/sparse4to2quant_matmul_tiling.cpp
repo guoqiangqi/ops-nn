@@ -426,7 +426,7 @@ void Sparse4to2QuantMatmulTiling::CompareBase(std::vector<uint64_t>& basicMetric
     uint64_t totalCnt = mCnt * nCnt;
     uint64_t usedCoreNum = std::min(totalCnt, aicoreParams_.aicNum);
     OP_TILING_CHECK(usedCoreNum == 0 || mCnt == 0 || nCnt == 0, OPS_LOG_W(inputParams_.opName, "Reset tiling failed."),
-                    return );
+                    return);
     uint64_t round = ops::CeilDiv(totalCnt, usedCoreNum);
     // 如果L1加载量过多或者轮数拖尾，都不更新
     // 3: idx of dataSize of L1 in basicMetrics

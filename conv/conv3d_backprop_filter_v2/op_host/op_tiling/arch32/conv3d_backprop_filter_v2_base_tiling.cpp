@@ -120,7 +120,7 @@ void Conv3DBackpropFilterV2Tiling::Reset()
 {
     OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 0,
                              context_->GetRawTilingData()->GetCapacity()) != EOK,
-                    CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return );
+                    CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
     libApiWorkSpaceSize_ = 0U;
     opName_ = nullptr;
 }

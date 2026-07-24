@@ -66,7 +66,9 @@ def gen_data_and_golden(shape_str, d_type="float32"):
             if is_first_step:
                 momentum_buf_out = grads_inv.copy()
             else:
-                momentum_buf_out = momentum * momentum_buf + (1.0 - dampening) * grads_inv
+                momentum_buf_out = (
+                    momentum * momentum_buf + (1.0 - dampening) * grads_inv
+                )
             if nesterov:
                 grads_inv = grads_inv + momentum * momentum_buf_out
             else:
@@ -81,11 +83,15 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         momentum_buf.astype(np_type).tofile(f"{d_type}_input_t_momentum_{index}.bin")
         params.astype(np_type).tofile(f"{d_type}_input_t_params_ref_{index}.bin")
         grads.astype(np_type).tofile(f"{d_type}_input_t_grads_ref_{index}.bin")
-        momentum_buf.astype(np_type).tofile(f"{d_type}_input_t_momentum_ref_{index}.bin")
+        momentum_buf.astype(np_type).tofile(
+            f"{d_type}_input_t_momentum_ref_{index}.bin"
+        )
 
         params_ref.astype(np_type).tofile(f"{d_type}_golden_t_params_ref_{index}.bin")
         grads_ref.astype(np_type).tofile(f"{d_type}_golden_t_grads_ref_{index}.bin")
-        momentum_buf_out.astype(np_type).tofile(f"{d_type}_golden_t_momentum_ref_{index}.bin")
+        momentum_buf_out.astype(np_type).tofile(
+            f"{d_type}_golden_t_momentum_ref_{index}.bin"
+        )
 
 
 if __name__ == "__main__":

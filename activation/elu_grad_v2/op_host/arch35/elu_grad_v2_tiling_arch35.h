@@ -31,7 +31,7 @@ struct EluGradV2CompileInfo {
 
 class EluGradV2Tiling {
 public:
-    explicit EluGradV2Tiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit EluGradV2Tiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
     EluGradV2TilingData* tiling = nullptr;
 

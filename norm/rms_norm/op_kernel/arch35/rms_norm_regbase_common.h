@@ -518,10 +518,11 @@ __aicore__ inline void ComputeSum(LocalTensor<float>& dstLocal, LocalTensor<floa
 }
 
 template <typename T, bool SAVE_FP32>
-__aicore__ inline void LoadSquareRemainTile(
-    __local_mem__ T* mainAddr, __local_mem__ T* tailAddr, uint16_t offset1, uint16_t offset2, RegTensor<float>& mainA,
-    RegTensor<float>& mainB, RegTensor<float>& tailA, RegTensor<float>& tailB, MaskReg& pregLoop,
-    __local_mem__ float* xFp32MainAddr = nullptr, __local_mem__ float* xFp32TailAddr = nullptr)
+__aicore__ inline void LoadSquareRemainTile(__local_mem__ T* mainAddr, __local_mem__ T* tailAddr, uint16_t offset1,
+                                            uint16_t offset2, RegTensor<float>& mainA, RegTensor<float>& mainB,
+                                            RegTensor<float>& tailA, RegTensor<float>& tailB, MaskReg& pregLoop,
+                                            __local_mem__ float* xFp32MainAddr = nullptr,
+                                            __local_mem__ float* xFp32TailAddr = nullptr)
 {
     if constexpr (IsSameType<T, half>::value) {
         RegTensor<half> xFp16MainA, xFp16MainB, xFp16TailA, xFp16TailB;
@@ -568,9 +569,9 @@ __aicore__ inline void LoadSquareRemainTile(
 }
 
 template <typename T, bool SAVE_FP32>
-__aicore__ inline void LoadSquareMasterTile(
-    __local_mem__ T* masterAddr, uint16_t offset1, uint16_t offset2, RegTensor<float>& mainA, RegTensor<float>& mainB,
-    MaskReg& pregLoop, __local_mem__ float* xFp32MasterAddr = nullptr)
+__aicore__ inline void LoadSquareMasterTile(__local_mem__ T* masterAddr, uint16_t offset1, uint16_t offset2,
+                                            RegTensor<float>& mainA, RegTensor<float>& mainB, MaskReg& pregLoop,
+                                            __local_mem__ float* xFp32MasterAddr = nullptr)
 {
     if constexpr (IsSameType<T, half>::value) {
         RegTensor<half> xFp16MainA, xFp16MainB;
@@ -605,9 +606,10 @@ __aicore__ inline void LoadSquareMasterTile(
 }
 
 template <typename T>
-__aicore__ inline void ComputeFormerImplV1MultiN(
-    LocalTensor<T>& xLocal, LocalTensor<float>& xFp32, LocalTensor<float>& workLocal, LocalTensor<float>& rstdLocal,
-    float avgFactor, float epsilon, uint32_t offset, uint32_t count, uint32_t powerSplit, uint32_t curRows)
+__aicore__ inline void ComputeFormerImplV1MultiN(LocalTensor<T>& xLocal, LocalTensor<float>& xFp32,
+                                                 LocalTensor<float>& workLocal, LocalTensor<float>& rstdLocal,
+                                                 float avgFactor, float epsilon, uint32_t offset, uint32_t count,
+                                                 uint32_t powerSplit, uint32_t curRows)
 {
     uint32_t remainTile = count - powerSplit;
     uint16_t remainRepeats = remainTile / (2 * V_LENGTH);
@@ -672,9 +674,8 @@ __aicore__ inline void ComputeFormerImplV1MultiN(
 
             for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
                 pregLoop = UpdateMask<float>(remainSreg);
-                LoadSquareRemainTile<T, true>(
-                    mainAddr, tailAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, tailA, tailB,
-                    pregLoop, xFp32MainAddr, xFp32TailAddr);
+                LoadSquareRemainTile<T, true>(mainAddr, tailAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA,
+                                              mainB, tailA, tailB, pregLoop, xFp32MainAddr, xFp32TailAddr);
                 Add(mainA, mainA, tailA, pregLoop);
                 Add(mainB, mainB, tailB, pregLoop);
                 Add(mainA, mainA, mainB, pregLoop);
@@ -683,9 +684,8 @@ __aicore__ inline void ComputeFormerImplV1MultiN(
             }
             for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
                 pregLoop = UpdateMask<float>(masterSreg);
-                LoadSquareMasterTile<T, true>(
-                    masterAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, pregLoop,
-                    xFp32MasterAddr);
+                LoadSquareMasterTile<T, true>(masterAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB,
+                                              pregLoop, xFp32MasterAddr);
                 Add(mainA, mainA, mainB, pregLoop);
                 ReduceSum(vMean, mainA, pregLoop);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vMean, pregMerge);
@@ -693,9 +693,9 @@ __aicore__ inline void ComputeFormerImplV1MultiN(
             // unroll part
             for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
                 pregLoop1 = UpdateMask<float>(remainSreg1);
-                LoadSquareRemainTile<T, true>(
-                    mainAddr1, tailAddr1, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA1, mainB1, tailA1,
-                    tailB1, pregLoop1, xFp32MainAddr1, xFp32TailAddr1);
+                LoadSquareRemainTile<T, true>(mainAddr1, tailAddr1, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH,
+                                              mainA1, mainB1, tailA1, tailB1, pregLoop1, xFp32MainAddr1,
+                                              xFp32TailAddr1);
                 Add(mainA1, mainA1, tailA1, pregLoop1);
                 Add(mainB1, mainB1, tailB1, pregLoop1);
                 Add(mainA1, mainA1, mainB1, pregLoop1);
@@ -704,9 +704,8 @@ __aicore__ inline void ComputeFormerImplV1MultiN(
             }
             for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
                 pregLoop1 = UpdateMask<float>(masterSreg1);
-                LoadSquareMasterTile<T, true>(
-                    masterAddr1, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA1, mainB1, pregLoop1,
-                    xFp32MasterAddr1);
+                LoadSquareMasterTile<T, true>(masterAddr1, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA1,
+                                              mainB1, pregLoop1, xFp32MasterAddr1);
                 Add(mainA1, mainA1, mainB1, pregLoop1);
                 ReduceSum(vMean1, mainA1, pregLoop1);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr1 + remainRepeats + i, vMean1, pregMerge1);
@@ -793,9 +792,9 @@ __aicore__ inline void ComputeFormerImplV1MultiN(
 
             for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
                 pregLoop1 = UpdateMask<float>(remainSreg1);
-                LoadSquareRemainTile<T, true>(
-                    mainAddr2, tailAddr2, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA1, mainB1, tailA1,
-                    tailB1, pregLoop1, xFp32MainAddr2, xFp32TailAddr2);
+                LoadSquareRemainTile<T, true>(mainAddr2, tailAddr2, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH,
+                                              mainA1, mainB1, tailA1, tailB1, pregLoop1, xFp32MainAddr2,
+                                              xFp32TailAddr2);
                 Add(mainA1, mainA1, tailA1, pregLoop1);
                 Add(mainB1, mainB1, tailB1, pregLoop1);
                 Add(mainA1, mainA1, mainB1, pregLoop1);
@@ -804,9 +803,8 @@ __aicore__ inline void ComputeFormerImplV1MultiN(
             }
             for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
                 pregLoop1 = UpdateMask<float>(masterSreg1);
-                LoadSquareMasterTile<T, true>(
-                    masterAddr2, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA1, mainB1, pregLoop1,
-                    xFp32MasterAddr2);
+                LoadSquareMasterTile<T, true>(masterAddr2, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA1,
+                                              mainB1, pregLoop1, xFp32MasterAddr2);
                 Add(mainA1, mainA1, mainB1, pregLoop1);
                 ReduceSum(vMean1, mainA1, pregLoop1);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr1 + remainRepeats + i, vMean1, pregMerge1);
@@ -837,9 +835,9 @@ __aicore__ inline void ComputeFormerImplV1MultiN(
 }
 
 template <typename T>
-__aicore__ inline void ComputeFormerImplV2(
-    LocalTensor<float>& dstLocal, LocalTensor<T>& xLocal, LocalTensor<float>& workLocal, uint32_t offset,
-    uint32_t count, uint32_t powerSplit)
+__aicore__ inline void ComputeFormerImplV2(LocalTensor<float>& dstLocal, LocalTensor<T>& xLocal,
+                                           LocalTensor<float>& workLocal, uint32_t offset, uint32_t count,
+                                           uint32_t powerSplit)
 {
     uint32_t remainTile = count - powerSplit;
     uint32_t remainSreg = remainTile;
@@ -871,9 +869,8 @@ __aicore__ inline void ComputeFormerImplV2(
 
         for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
             pregLoop = UpdateMask<float>(remainSreg);
-            LoadSquareRemainTile<T, false>(
-                mainAddr, tailAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, tailA, tailB,
-                pregLoop);
+            LoadSquareRemainTile<T, false>(mainAddr, tailAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA,
+                                           mainB, tailA, tailB, pregLoop);
             Add(mainA, mainA, tailA, pregLoop);
             Add(mainB, mainB, tailB, pregLoop);
             Add(mainA, mainA, mainB, pregLoop);
@@ -882,8 +879,8 @@ __aicore__ inline void ComputeFormerImplV2(
         }
         for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
             pregLoop = UpdateMask<float>(masterSreg);
-            LoadSquareMasterTile<T, false>(
-                masterAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, pregLoop);
+            LoadSquareMasterTile<T, false>(masterAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB,
+                                           pregLoop);
             Add(mainA, mainA, mainB, pregLoop);
             ReduceSum(vMean, mainA, pregLoop);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vMean, pregMerge);

@@ -217,7 +217,7 @@ struct CubeInfo {
 
 class __attribute__((visibility("default"))) ConvTilingBase {
 public:
-    ConvTilingBase(){};
+    ConvTilingBase() {};
     explicit ConvTilingBase(const PlatformInfo& platform);
     virtual ~ConvTilingBase() = default;
     void SetNodeType(std::string inType);

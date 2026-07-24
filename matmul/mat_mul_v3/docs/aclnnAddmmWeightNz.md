@@ -19,7 +19,7 @@
   $$
   out = β  self + α  (mat1 @ mat2)
   $$
-  
+
 - 示例：
   * 对于aclnnAddmmWeightNz接口，self的shape是[n,]，mat1的shape是[m, k]，mat2的shape是[k, n]，mat1和mat2的矩阵乘的结果shape是[m, n]，self的shape能broadcast到[m, n]。
   * 对于aclnnAddmmWeightNz接口，self的shape是[1, n]，mat1的shape是[m, k]，mat2的shape是[k, n]，mat1和mat2的矩阵乘的结果shape是[m, n]，self的shape能broadcast到[m, n]。
@@ -31,14 +31,14 @@
 
 ```cpp
 aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
-  const aclTensor *self, 
-  const aclTensor *mat1, 
-  const aclTensor *mat2, 
-  const aclScalar *beta, 
-  const aclScalar *alpha, 
-  aclTensor       *out, 
-  int8_t          cubeMathType, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *self,
+  const aclTensor *mat1,
+  const aclTensor *mat2,
+  const aclScalar *beta,
+  const aclScalar *alpha,
+  aclTensor       *out,
+  int8_t          cubeMathType,
+  uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
 
@@ -101,8 +101,8 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>mat2</td>
       <td>输入</td>
       <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
-      <td><ul><li>数据类型需要与mat1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与mat1的Reduce维度大小相等。</li><li>需要与self、mat1满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li> 
-      <li>当mat2矩阵不转置时，NZ格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16， n0为16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n， n0) = n1。</li> 
+      <td><ul><li>数据类型需要与mat1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与mat1的Reduce维度大小相等。</li><li>需要与self、mat1满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li>
+      <li>当mat2矩阵不转置时，NZ格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16， n0为16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n， n0) = n1。</li>
      <li>当mat2矩阵转置时，NZ格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0 = 16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n， n0) = n1。</li> </ul>
       </td>
       <td>BFLOAT16、FLOAT16</td>
@@ -191,11 +191,11 @@ aclnnStatus aclnnAddmmWeightNz(
     - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
     - 不支持cubeMathType=3。
-    
+
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
   第一段接口完成入参校验，出现如下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
       <col style="width: 283px">
@@ -328,7 +328,7 @@ aclnnStatus aclnnAddmmWeightNz(
       // Zero or Denormal
       if (f == 0) {
         return s ? -0.0f : 0.0f;
-      } 
+      }
       // Denormals
       float sig = f / 1024.0f;
       float result = sig * pow(2, -24);

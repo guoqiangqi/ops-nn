@@ -39,7 +39,7 @@ bool RmsNormQuantV2RegbaseTilingFullLoad::IsCapable()
     tilingParams.rAlign = Ops::Base::CeilAlign(tilingParams.r,
                                                static_cast<int64_t>(BLOCK_SIZE)); // r向上对齐到 BlockSize 的整数倍
     int64_t tmpPower = std::floor(std::log(tilingParams.rXDtypeAlign - 1) / std::log(LOG_2));
-    tilingParams.binaryAdd = std::pow(LOG_2, tmpPower); //二分累加折叠点
+    tilingParams.binaryAdd = std::pow(LOG_2, tmpPower); // 二分累加折叠点
 
     int64_t tmpUBSize = Ops::Base::CeilDiv(Ops::Base::CeilDiv(tilingParams.binaryAdd, tilingParams.vecLength),
                                            static_cast<int64_t>(BLOCK_SIZE)) *

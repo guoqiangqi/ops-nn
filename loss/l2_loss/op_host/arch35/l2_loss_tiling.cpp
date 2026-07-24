@@ -33,7 +33,7 @@ static constexpr int32_t SIZE4 = 4;
 static constexpr int32_t SIZE2 = 2;
 class L2LossTiling {
 public:
-    explicit L2LossTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit L2LossTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
 
 protected:

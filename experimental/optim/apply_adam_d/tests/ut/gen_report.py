@@ -11,6 +11,7 @@
 
 用法: gen_report.py <gtest_json_in> <report_json_out>
 """
+
 import json
 import sys
 
@@ -25,12 +26,16 @@ def main():
         with open(gtest_path, "r", encoding="utf-8") as f:
             data = json.load(f)
     except Exception as e:  # gtest 没有产生 JSON（崩溃/未编译/未运行）
-        sys.stderr.write("[gen_report] cannot read gtest json '%s': %s\n" % (gtest_path, e))
+        sys.stderr.write(
+            "[gen_report] cannot read gtest json '%s': %s\n" % (gtest_path, e)
+        )
         # 写一个明确 failed 的报告，避免下游误读为通过
-        report = {"status": "failed",
-                  "summary": {"total": 0, "passed": 0, "failed": 0},
-                  "results": [],
-                  "error": "gtest json missing or invalid: %s" % e}
+        report = {
+            "status": "failed",
+            "summary": {"total": 0, "passed": 0, "failed": 0},
+            "results": [],
+            "error": "gtest json missing or invalid: %s" % e,
+        }
         with open(report_path, "w", encoding="utf-8") as f:
             json.dump(report, f, indent=2, ensure_ascii=False)
         return 1
@@ -68,8 +73,10 @@ def main():
     with open(report_path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2, ensure_ascii=False)
 
-    sys.stderr.write("[gen_report] total=%d passed=%d failed=%d status=%s\n"
-                     % (total, passed, failed, status))
+    sys.stderr.write(
+        "[gen_report] total=%d passed=%d failed=%d status=%s\n"
+        % (total, passed, failed, status)
+    )
     return 0 if status == "passed" else 1
 
 

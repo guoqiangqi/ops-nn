@@ -24,8 +24,7 @@
 
 #include "softmax_grad.h"
 
-__global__ __aicore__ void softmax_grad(GM_ADDR y, GM_ADDR dy, GM_ADDR dx,
-                                        GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void softmax_grad(GM_ADDR y, GM_ADDR dy, GM_ADDR dx, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SoftmaxGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SoftmaxGradTilingData, tilingData, tiling);

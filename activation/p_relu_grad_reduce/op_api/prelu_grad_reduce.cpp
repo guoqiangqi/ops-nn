@@ -19,7 +19,7 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(PReluGradReduce);
 
-//无Aicpu分支
+// 无Aicpu分支
 const aclTensor* PReluGradReduce(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* weight,
                                  const aclTensor* update, aclOpExecutor* executor)
 {

@@ -45,7 +45,7 @@ BEGIN_TILING_DATA_DEF(AddRmsNormQuantRegbaseTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, numM);  // A
 TILING_DATA_FIELD_DEF(uint64_t, numN);  // R
 TILING_DATA_FIELD_DEF(uint64_t, baseM); // ubfactor ub处理a的大小
-TILING_DATA_FIELD_DEF(uint64_t, baseN); //全载时=R
+TILING_DATA_FIELD_DEF(uint64_t, baseN); // 全载时=R
 TILING_DATA_FIELD_DEF(uint64_t, baseNReduceAlign);
 TILING_DATA_FIELD_DEF(uint64_t, baseNDtypeAlign); // R对32B对齐的个数
 TILING_DATA_FIELD_DEF(uint64_t, powerLoop);

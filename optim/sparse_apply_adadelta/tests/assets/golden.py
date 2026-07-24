@@ -14,15 +14,25 @@ import tensorflow as tf
 
 tf.compat.v1.disable_eager_execution()
 
-__golden__ = {
-    "kernel": {"sparse_apply_adadelta": "sparse_apply_adadelta_golden"}
-}
+__golden__ = {"kernel": {"sparse_apply_adadelta": "sparse_apply_adadelta_golden"}}
 
 _call_counter = 0
 
 
-def sparse_apply_adadelta_golden(var, accum, accum_update, lr, rho, epsilon, grad, indices, *, use_locking=False, **kwargs):
-    '''
+def sparse_apply_adadelta_golden(
+    var,
+    accum,
+    accum_update,
+    lr,
+    rho,
+    epsilon,
+    grad,
+    indices,
+    *,
+    use_locking=False,
+    **kwargs,
+):
+    """
     Golden function for sparse_apply_adadelta.
     Uses tf.raw_ops.SparseApplyAdadelta (TensorFlow competitor interface) via
     tf.compat.v1.Session graph mode, because this op requires Ref(T) mutable
@@ -42,14 +52,18 @@ def sparse_apply_adadelta_golden(var, accum, accum_update, lr, rho, epsilon, gra
 
     Returns:
         tuple: (var_out, accum_out, accum_update_out)
-    '''
+    """
     global _call_counter
     _call_counter += 1
     suffix = str(_call_counter)
 
     lr_val = float(lr.flatten()[0]) if isinstance(lr, np.ndarray) else float(lr)
     rho_val = float(rho.flatten()[0]) if isinstance(rho, np.ndarray) else float(rho)
-    epsilon_val = float(epsilon.flatten()[0]) if isinstance(epsilon, np.ndarray) else float(epsilon)
+    epsilon_val = (
+        float(epsilon.flatten()[0])
+        if isinstance(epsilon, np.ndarray)
+        else float(epsilon)
+    )
 
     grad_f32 = grad.astype(np.float32)
     indices_arr = np.asarray(indices)
@@ -57,9 +71,19 @@ def sparse_apply_adadelta_golden(var, accum, accum_update, lr, rho, epsilon, gra
     graph = tf.Graph()
     with graph.as_default():
         with tf.compat.v1.Session(graph=graph) as sess:
-            var_ref = tf.compat.v1.get_variable('var_' + suffix, initializer=var.astype(np.float32), use_resource=False)
-            accum_ref = tf.compat.v1.get_variable('accum_' + suffix, initializer=accum.astype(np.float32), use_resource=False)
-            au_ref = tf.compat.v1.get_variable('au_' + suffix, initializer=accum_update.astype(np.float32), use_resource=False)
+            var_ref = tf.compat.v1.get_variable(
+                "var_" + suffix, initializer=var.astype(np.float32), use_resource=False
+            )
+            accum_ref = tf.compat.v1.get_variable(
+                "accum_" + suffix,
+                initializer=accum.astype(np.float32),
+                use_resource=False,
+            )
+            au_ref = tf.compat.v1.get_variable(
+                "au_" + suffix,
+                initializer=accum_update.astype(np.float32),
+                use_resource=False,
+            )
             sess.run(tf.compat.v1.global_variables_initializer())
 
             op = tf.raw_ops.SparseApplyAdadelta(
@@ -75,6 +99,8 @@ def sparse_apply_adadelta_golden(var, accum, accum_update, lr, rho, epsilon, gra
             )
             sess.run(op)
 
-            var_out, accum_out, accum_update_out = sess.run([var_ref, accum_ref, au_ref])
+            var_out, accum_out, accum_update_out = sess.run(
+                [var_ref, accum_ref, au_ref]
+            )
 
     return var_out, accum_out, accum_update_out

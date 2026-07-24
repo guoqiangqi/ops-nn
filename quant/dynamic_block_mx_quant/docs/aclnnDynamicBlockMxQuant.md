@@ -71,23 +71,23 @@
 
 ```cpp
 aclnnStatus aclnnDynamicBlockMxQuantGetWorkspaceSize(
-  const aclTensor *x, 
-  char            *roundModeOptional, 
-  int64_t          dstType, 
+  const aclTensor *x,
+  char            *roundModeOptional,
+  int64_t          dstType,
   int64_t          scaleAlg,
   double           dstTypeMax,
-  const aclTensor *yOut, 
-  const aclTensor *scale1Out, 
-  const aclTensor *scale2Out, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *yOut,
+  const aclTensor *scale1Out,
+  const aclTensor *scale2Out,
+  uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnDynamicBlockMxQuant(
-  void          *workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor *executor, 
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
   aclrtStream    stream)
 ```
 
@@ -217,7 +217,7 @@ aclnnStatus aclnnDynamicBlockMxQuant(
       <td>-</td>
     </tr>
   </tbody></table>
-   
+
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -327,7 +327,7 @@ aclnnStatus aclnnDynamicBlockMxQuant(
   #include "acl/acl.h"
   #include <cstdio>
   #include "aclnnop/aclnn_dynamic_block_mx_quant.h"
-  
+
 
   #define CHECK_RET(cond, return_expr) \
       do {                             \
@@ -335,7 +335,7 @@ aclnnStatus aclnnDynamicBlockMxQuant(
               return_expr;             \
           }                            \
       } while (0)
-  
+
   #define CHECK_FREE_RET(cond, return_expr) \
       do {                                  \
           if (!(cond)) {                    \

@@ -20,4 +20,3 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     )
     AddOpTestCase(elu_grad_v2 "ascend910B1" "-DDTYPE_X=float -DDTYPE_Y=float" "${elu_grad_v2_tiling_files}")
 endif()
-

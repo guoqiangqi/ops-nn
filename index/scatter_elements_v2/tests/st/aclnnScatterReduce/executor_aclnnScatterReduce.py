@@ -47,7 +47,9 @@ class FunctionScatterReduceApi(BaseApi):
                     input_data.kwargs["src"],
                 )
         else:
-            output = eval(self.api_name)(*input_data.args, reduce=reduce, **input_data.kwargs)
+            output = eval(self.api_name)(
+                *input_data.args, reduce=reduce, **input_data.kwargs
+            )
 
         if not with_output:
             return output

@@ -76,7 +76,7 @@ static const std::map<ge::DataType, int32_t> DTYPE_BUF_CNT_MAP_ERF_950 = {
 
 class GeGluGradV2Tiling {
 public:
-    explicit GeGluGradV2Tiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit GeGluGradV2Tiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling4GeGluGradV2();
 
 private:

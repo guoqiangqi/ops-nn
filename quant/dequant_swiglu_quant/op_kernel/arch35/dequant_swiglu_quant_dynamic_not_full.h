@@ -559,7 +559,7 @@ template <typename ActiScaleType, typename QuantScaleType, typename GroupType, t
 __aicore__ inline float
 DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupType, BiasType, XType, YType>::GetScalarMaxNum()
 {
-    //获取指定输出类型对应的最大值
+    // 获取指定输出类型对应的最大值
     if constexpr (ifYFloat8e4m3Index_) {
         return 448.0;
     }

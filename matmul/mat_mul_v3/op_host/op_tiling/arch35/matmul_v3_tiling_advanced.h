@@ -21,7 +21,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 class MatMulV3Tiling {
 public:
-    explicit MatMulV3Tiling(gert::TilingContext* context) : context_(context){};
+    explicit MatMulV3Tiling(gert::TilingContext* context) : context_(context) {};
     virtual ~MatMulV3Tiling() = default;
     virtual ge::graphStatus DoTiling();
 

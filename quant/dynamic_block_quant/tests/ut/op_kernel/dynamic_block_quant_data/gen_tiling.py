@@ -25,8 +25,9 @@ TILING_CASE_LIST = {
     "case9": [64, 64, 1, 1, 1280, 1280, 4],
     "case10": [64, 64, 1, 1, 6144, 6144, 8],
     "case11": [64, 47, 2, 1, 15872, 14336, 8],
-    "case12": [64, 32, 1, 1, 2048, 2048, 1]
-    }
+    "case12": [64, 32, 1, 1, 2048, 2048, 1],
+}
+
 
 def main(case_name):
     data = TILING_CASE_LIST.get(case_name)
@@ -36,6 +37,6 @@ def main(case_name):
     tiling_data.tofile(tiling_file)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     case_name = sys.argv[1]
     main(case_name)

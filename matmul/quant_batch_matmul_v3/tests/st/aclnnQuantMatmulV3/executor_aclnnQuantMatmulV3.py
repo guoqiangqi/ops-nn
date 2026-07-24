@@ -18,6 +18,7 @@ from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 from atk.tasks.backends.lib_interface.acl_wrapper import TensorPtr
 
+
 @register("execute_quant_matmul_v3")
 class quantMatmulApi(BaseApi):
     def __init__(self, task_result: TaskResult):
@@ -43,13 +44,13 @@ class quantMatmulApi(BaseApi):
 
         return output
 
+
 @register("execute_aclnn_quant_matmul_v3")
 class aclnnQuantMatmulV3Api(AclnnBaseApi):
     def __init__(self, task_result: TaskResult, backend):
         super(aclnnQuantMatmulV3Api, self).__init__(task_result, backend)
 
     def init_by_input_data(self, input_data: InputDataset):
-
         input_data.kwargs["offset"] = TensorPtr()
         input_data.kwargs["bias"] = TensorPtr()
         input_args, output_packages = super().init_by_input_data(input_data)

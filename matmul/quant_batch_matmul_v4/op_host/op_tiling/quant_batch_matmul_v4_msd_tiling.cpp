@@ -438,8 +438,8 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
 
 bool QuantBatchMatmulV4MsdTiling::SetMatmulTilingPerGroup()
 {
-    constexpr uint32_t baseM = 16;  //基本块大小，参考设计文档
-    constexpr uint32_t baseK = 256; //基本块大小，参考设计文档
+    constexpr uint32_t baseM = 16;  // 基本块大小，参考设计文档
+    constexpr uint32_t baseK = 256; // 基本块大小，参考设计文档
     uint64_t baseMNum = ops::CeilDiv(inputParams_.mSize, static_cast<uint64_t>(baseM));
     uint64_t aicNumN = ops::CeilDiv(static_cast<uint64_t>(compileInfo_.aicNum), baseMNum);
     uint64_t baseN = ops::CeilDiv(inputParams_.nSize, aicNumN);

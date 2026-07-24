@@ -36,7 +36,7 @@ public:
         : needUpdate(needUpdateIn), compileInfo(compileInfoIn), args(argsIn), tilingKeyObj(tilingKeyObjIn)
     {}
 
-    virtual ~MatMulTilingCfg(){};
+    virtual ~MatMulTilingCfg() {};
 
     virtual ge::graphStatus Update(const TilingResult& /*result*/) { return ge::GRAPH_SUCCESS; };
 

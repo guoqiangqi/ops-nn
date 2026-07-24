@@ -25,7 +25,7 @@ using namespace Ops::Base;
 
 class ErfinvTiling {
 public:
-    explicit ErfinvTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit ErfinvTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
 
 protected:

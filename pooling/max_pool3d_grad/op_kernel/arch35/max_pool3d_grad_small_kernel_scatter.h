@@ -622,7 +622,7 @@ __aicore__ inline void GenInitial4DIndices(MicroAPI::RegTensor<T>& indexReg, int
     AscendC::MicroAPI::Muls(wReg, hReg, T(fullBatchColNum), preg);
     AscendC::MicroAPI::Sub(wReg, hwReg, wReg, preg);
 
-    //组装offset
+    // 组装offset
     AscendC::MicroAPI::RegTensor<T> highPartReg;
     AscendC::MicroAPI::RegTensor<T> dPartReg;
     AscendC::MicroAPI::RegTensor<T> hPartReg;

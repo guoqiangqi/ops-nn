@@ -210,7 +210,7 @@ public:
 
     template <class BlockMmadOp_, class BlockEpilogueOp_>
     __aicore__ inline void RunTiles(BlockMmadOp_& blockMmadOp, BlockEpilogueOp_& epilogueOp, BlockSchedulerOp& bs,
-        int64_t curBlockIdx, int64_t blockNum, int64_t tileNum)
+                                    int64_t curBlockIdx, int64_t blockNum, int64_t tileNum)
     {
         constexpr bool enableFusion = BlockMmadOp::DispatchPolicy::enableAdd || BlockMmadOp::DispatchPolicy::enableMul;
         int64_t count = 0;
@@ -227,7 +227,8 @@ public:
                     if (enableCVSync) {
                         int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
                         AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId);
-                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
+                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId +
+                                                                                  FLAG_ID_MAX);
                     }
                 }
                 blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], Get<3>(blockShape));

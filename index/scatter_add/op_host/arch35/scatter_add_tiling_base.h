@@ -57,7 +57,7 @@ TILING_DATA_FIELD_DEF(uint64_t, isDeterministic);
 TILING_DATA_FIELD_DEF(uint64_t, tailCoreHandleCol);
 TILING_DATA_FIELD_DEF(uint64_t, tailCoreColsLoopSize);
 TILING_DATA_FIELD_DEF(uint64_t, tailCoreColsTailUbFactor);
-TILING_DATA_FIELD_DEF(uint64_t, perCoreHandleRows); //反量化按var[0]分核或indices分核
+TILING_DATA_FIELD_DEF(uint64_t, perCoreHandleRows); // 反量化按var[0]分核或indices分核
 TILING_DATA_FIELD_DEF(uint64_t, tailCoreHandleRows);
 TILING_DATA_FIELD_DEF(uint64_t, rowsInUb);
 TILING_DATA_FIELD_DEF(uint64_t, deQuantizeCoreNum);

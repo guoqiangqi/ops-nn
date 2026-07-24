@@ -63,7 +63,7 @@ uint32_t GetDataTypeSize(DataType dt)
     return FLOAT_BYTES;
 }
 
-int32_t GenData(vector<int64_t> shapes, Tensor &inputTensor, TensorDesc &desc, float value)
+int32_t GenData(vector<int64_t> shapes, Tensor& inputTensor, TensorDesc& desc, float value)
 {
     desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
@@ -71,35 +71,35 @@ int32_t GenData(vector<int64_t> shapes, Tensor &inputTensor, TensorDesc &desc, f
         size *= shapes[i];
     }
     uint32_t dataLen = size * FLOAT_BYTES;
-    float *pData = new (std::nothrow) float[size];
+    float* pData = new (std::nothrow) float[size];
     if (pData == nullptr) {
         return FAILED;
     }
     for (size_t i = 0; i < size; ++i) {
         *(pData + i) = value;
     }
-    inputTensor = Tensor(desc, (uint8_t *)pData, dataLen);
+    inputTensor = Tensor(desc, (uint8_t*)pData, dataLen);
     delete[] pData;
     return SUCCESS;
 }
 
-int32_t GenScalarData(Tensor &inputTensor, TensorDesc &desc, float value)
+int32_t GenScalarData(Tensor& inputTensor, TensorDesc& desc, float value)
 {
     desc.SetRealDimCnt(1);
     uint32_t dataLen = FLOAT_BYTES;
-    float *pData = new (std::nothrow) float[1];
+    float* pData = new (std::nothrow) float[1];
     if (pData == nullptr) {
         return FAILED;
     }
     *pData = value;
-    inputTensor = Tensor(desc, (uint8_t *)pData, dataLen);
+    inputTensor = Tensor(desc, (uint8_t*)pData, dataLen);
     delete[] pData;
     return SUCCESS;
 }
 
-int32_t WriteDataToFile(string binFile, uint64_t dataSize, uint8_t *inputData)
+int32_t WriteDataToFile(string binFile, uint64_t dataSize, uint8_t* inputData)
 {
-    FILE *fp = fopen(binFile.c_str(), "w");
+    FILE* fp = fopen(binFile.c_str(), "w");
     if (fp == nullptr) {
         return FAILED;
     }
@@ -108,8 +108,8 @@ int32_t WriteDataToFile(string binFile, uint64_t dataSize, uint8_t *inputData)
     return SUCCESS;
 }
 
-int CreateOppInGraph(DataType varDtype, std::vector<ge::Tensor> &input,
-                     std::vector<Operator> &inputs, std::vector<Operator> &outputs, Graph &graph)
+int CreateOppInGraph(DataType varDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
+                     std::vector<Operator>& outputs, Graph& graph)
 {
     Status ret = SUCCESS;
     auto v2dOp = op::ApplyAdagradV2d("apply_adagrad_v2d");
@@ -124,13 +124,18 @@ int CreateOppInGraph(DataType varDtype, std::vector<ge::Tensor> &input,
         desc.SetPlacement(ge::kPlacementHost);
         Tensor tensor;
         ret = GenData(tensorShape, tensor, desc, tensorValues[i]);
-        if (ret != SUCCESS) { return FAILED; }
+        if (ret != SUCCESS) {
+            return FAILED;
+        }
         dataOp.update_input_desc_x(desc);
         dataOp.update_output_desc_y(desc);
         input.push_back(tensor);
         graph.AddOp(dataOp);
-        if (i == 0) { v2dOp.set_input_var(dataOp); }
-        else if (i == 1) { v2dOp.set_input_accum(dataOp); }
+        if (i == 0) {
+            v2dOp.set_input_var(dataOp);
+        } else if (i == 1) {
+            v2dOp.set_input_accum(dataOp);
+        }
         inputs.push_back(dataOp);
     }
 
@@ -141,7 +146,9 @@ int CreateOppInGraph(DataType varDtype, std::vector<ge::Tensor> &input,
         desc.SetPlacement(ge::kPlacementHost);
         Tensor tensor;
         ret = GenScalarData(tensor, desc, 0.01f); // lr
-        if (ret != SUCCESS) { return FAILED; }
+        if (ret != SUCCESS) {
+            return FAILED;
+        }
         dataOp.update_input_desc_x(desc);
         dataOp.update_output_desc_y(desc);
         input.push_back(tensor);
@@ -157,7 +164,9 @@ int CreateOppInGraph(DataType varDtype, std::vector<ge::Tensor> &input,
         desc.SetPlacement(ge::kPlacementHost);
         Tensor tensor;
         ret = GenData(tensorShape, tensor, desc, 0.2f); // grad
-        if (ret != SUCCESS) { return FAILED; }
+        if (ret != SUCCESS) {
+            return FAILED;
+        }
         dataOp.update_input_desc_x(desc);
         dataOp.update_output_desc_y(desc);
         input.push_back(tensor);
@@ -177,9 +186,9 @@ int CreateOppInGraph(DataType varDtype, std::vector<ge::Tensor> &input,
     return SUCCESS;
 }
 
-int main(int argc, char *argv[])
+int main(int argc, char* argv[])
 {
-    const char *graphName = "tc_ge_irrun_test";
+    const char* graphName = "tc_ge_irrun_test";
     Graph graph(graphName);
     std::vector<ge::Tensor> input;
 
@@ -207,7 +216,7 @@ int main(int argc, char *argv[])
     }
 
     std::map<AscendString, AscendString> buildOptions = {};
-    ge::Session *session = new Session(buildOptions);
+    ge::Session* session = new Session(buildOptions);
     if (session == nullptr) {
         printf("%s - ERROR - [XIR]: Create session failed\n", GetTime().c_str());
         return FAILED;
@@ -241,7 +250,7 @@ int main(int argc, char *argv[])
     for (int i = 0; i < outputNum; i++) {
         std::cout << "output " << i << " dtype: " << output[i].GetTensorDesc().GetDataType() << std::endl;
         string outputFile = "./tc_ge_irrun_test_npu_output_" + std::to_string(i) + ".bin";
-        uint8_t *outputData = output[i].GetData();
+        uint8_t* outputData = output[i].GetData();
         int64_t outputShape = output[i].GetTensorDesc().GetShape().GetShapeSize();
         uint32_t dataSize = outputShape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
         WriteDataToFile(outputFile, dataSize, outputData);

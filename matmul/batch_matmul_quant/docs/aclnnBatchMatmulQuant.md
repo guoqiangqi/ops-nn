@@ -30,22 +30,22 @@
 
 ```cpp
 aclnnStatus aclnnBatchMatmulQuantGetWorkspaceSize(
-  const aclTensor* x1, 
-  const aclTensor* x2, 
-  const aclTensor* quantParam, 
-  const aclTensor* bias, 
-  bool             transposeX1, 
-  bool             transposeX2, 
-  aclTensor*       out, 
-  uint64_t*        workspaceSize, 
+  const aclTensor* x1,
+  const aclTensor* x2,
+  const aclTensor* quantParam,
+  const aclTensor* bias,
+  bool             transposeX1,
+  bool             transposeX2,
+  aclTensor*       out,
+  uint64_t*        workspaceSize,
   aclOpExecutor**  executor)
 ```
 
 ```cpp
 aclnnStatus aclnnBatchMatmulQuant(
-  void*             workspace, 
-  uint64_t          workspaceSize, 
-  aclOpExecutor*    executor, 
+  void*             workspace,
+  uint64_t          workspaceSize,
+  aclOpExecutor*    executor,
   const aclrtStream stream)
 ```
 

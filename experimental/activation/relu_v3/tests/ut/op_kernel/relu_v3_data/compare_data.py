@@ -20,10 +20,14 @@ def verify_result(y_type, y_loss, mask_type, mask_loss):
     mask_type = getattr(torch, mask_type)
     mask_loss = ast.literal_eval(mask_loss)
 
-    y = torch.from_numpy(numpy.fromfile('y.bin', numpy.uint8)).view(y_type)
-    golden_y = torch.from_numpy(numpy.fromfile('golden.y.bin', numpy.uint8)).view(y_type)
-    mask = torch.from_numpy(numpy.fromfile('mask.bin', numpy.uint8)).view(mask_type)
-    golden_mask = torch.from_numpy(numpy.fromfile('golden.mask.bin', numpy.uint8)).view(mask_type)
+    y = torch.from_numpy(numpy.fromfile("y.bin", numpy.uint8)).view(y_type)
+    golden_y = torch.from_numpy(numpy.fromfile("golden.y.bin", numpy.uint8)).view(
+        y_type
+    )
+    mask = torch.from_numpy(numpy.fromfile("mask.bin", numpy.uint8)).view(mask_type)
+    golden_mask = torch.from_numpy(numpy.fromfile("golden.mask.bin", numpy.uint8)).view(
+        mask_type
+    )
 
     if y_loss == 0:
         y_pass = torch.equal(y, golden_y)
@@ -49,9 +53,9 @@ def verify_result(y_type, y_loss, mask_type, mask_loss):
     return y_pass and mask_pass
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     if len(sys.argv) != 5:
-        print('Usage: python compare_data.py y_type y_loss mask_type mask_loss')
+        print("Usage: python compare_data.py y_type y_loss mask_type mask_loss")
         exit(1)
     if not verify_result(*sys.argv[1:]):
         exit(1)

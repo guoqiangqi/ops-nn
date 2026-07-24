@@ -27,9 +27,9 @@
   $$
    yOut=round(x/scaleOut)
   $$
-  
+
   - 若输入smoothScalesOptional，则
-  
+
   $$
   input = x\cdot smoothScalesOptional
   $$
@@ -41,7 +41,7 @@
   $$
    yOut=round(input/scaleOut)
   $$
-  
+
   其中row\_max代表每行求最大值，dtypeMax为输出数据类型的最大值。
 
 ## 参数说明

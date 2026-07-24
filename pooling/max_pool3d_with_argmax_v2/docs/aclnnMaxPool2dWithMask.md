@@ -45,7 +45,7 @@
 ```Cpp
 aclnnStatus aclnnMaxPool2dWithMaskGetWorkspaceSize(
   const aclTensor   *self,
-  const aclIntArray *kernelSize, 
+  const aclIntArray *kernelSize,
   const aclIntArray *stride,
   const aclIntArray *padding,
   const aclIntArray *dilation,
@@ -190,7 +190,7 @@ aclnnStatus aclnnMaxPool2dWithMask(
       <td>-</td>
     </tr>
   </tbody></table>
-  
+
   - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT。
 
   - <term>Atlas 训练系列产品</term>：不支持BFLOAT16数据类型。

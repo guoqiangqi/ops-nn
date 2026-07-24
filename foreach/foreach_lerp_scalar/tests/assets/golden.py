@@ -12,15 +12,11 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "foreach_lerp_scalar": "foreach_lerp_scalar_golden"
-    }
-}
+__golden__ = {"kernel": {"foreach_lerp_scalar": "foreach_lerp_scalar_golden"}}
 
 
 def foreach_lerp_scalar_golden(x1, x2, weight, **kwargs):
-    '''
+    """
     Golden function for foreach_lerp_scalar.
     All the parameters (names and order) follow @foreach_lerp_scalar_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -31,7 +27,7 @@ def foreach_lerp_scalar_golden(x1, x2, weight, **kwargs):
 
     Returns:
         Tuple of output tensors
-    '''
+    """
     import torch
 
     weight_val = weight[0] if isinstance(weight, np.ndarray) else weight
@@ -43,13 +39,13 @@ def foreach_lerp_scalar_golden(x1, x2, weight, **kwargs):
     input_pts1 = []
 
     for inp in x1:
-        if 'bfloat16' in dtype_str or 'float16' in dtype_str:
+        if "bfloat16" in dtype_str or "float16" in dtype_str:
             inp = inp.astype(np.float32)
         inp_pt = torch.from_numpy(inp)
         input_pts.append(inp_pt)
 
     for inp in x2:
-        if 'bfloat16' in dtype_str or 'float16' in dtype_str:
+        if "bfloat16" in dtype_str or "float16" in dtype_str:
             inp = inp.astype(np.float32)
         inp_pt1 = torch.from_numpy(inp)
         input_pts1.append(inp_pt1)

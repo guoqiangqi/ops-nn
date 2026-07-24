@@ -95,7 +95,7 @@ struct Sparse4to2QuantMatmulCompileInfo {
 
 class Sparse4to2QuantMatmulTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit Sparse4to2QuantMatmulTiling(gert::TilingContext* context) : TilingBaseClass(context){};
+    explicit Sparse4to2QuantMatmulTiling(gert::TilingContext* context) : TilingBaseClass(context) {};
     ~Sparse4to2QuantMatmulTiling() override = default;
 
     BasicTiling basicTiling_;

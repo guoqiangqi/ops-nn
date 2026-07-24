@@ -88,7 +88,7 @@ const std::vector<std::string> SUPPORT_DIRECTION = {"UNIDIRECTIONAL", "REDIRECTI
 
 class SingleLayerLstmGradTiling {
 public:
-    explicit SingleLayerLstmGradTiling(gert::TilingContext* context) : context_(context){};
+    explicit SingleLayerLstmGradTiling(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus Init();
     ge::graphStatus GetMMTilingDataSplit();
     ge::graphStatus GetMMTilingData();

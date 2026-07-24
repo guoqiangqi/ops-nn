@@ -44,7 +44,7 @@ enum class RoundMode {
 
 class AscendQuantV2Regbase {
 public:
-    explicit AscendQuantV2Regbase(gert::TilingContext* context) : context_(context){};
+    explicit AscendQuantV2Regbase(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus DoAscendQuantV2Tiling();
 
 protected:

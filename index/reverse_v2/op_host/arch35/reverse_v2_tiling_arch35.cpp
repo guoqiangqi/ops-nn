@@ -298,7 +298,7 @@ void ReverseV2Tiling::DoSimdTiling()
 {
     dimNum_ = inputShape_.size();
     int64_t reverseDimNum = reversedDims_.size();
-    //判断输入轴是否有效
+    // 判断输入轴是否有效
     if (reverseDimNum < 1 || dimNum_ < TWO_DIMS) {
         isSimd_ = false;
         return;

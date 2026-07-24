@@ -58,7 +58,7 @@ protected:
     void InitMember() override;
     bool MeetRequirements(const ge::GNode& convNode) override;
     ge::AscendString GetNodeType() const override;
-    void PrintGraphStructure() const override{};
+    void PrintGraphStructure() const override {};
     ge::Status ConvFusionPreImpl(ge::GraphPtr& graph, ge::GNode& convNode,
                                  const ge::CustomPassContext& pass_context) override;
     bool ConvFusionReplaceImpl(ge::GraphPtr& graph, const ge::GNode& convNode) override;

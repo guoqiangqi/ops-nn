@@ -117,7 +117,7 @@ int aclnnDynamicDualLevelMxQuantTest(int32_t deviceId, aclrtStream& stream)
     std::vector<uint8_t> yOutHostData(512, 0);
     // 对应 float32 的值 (0->0)
     std::vector<float> level0ScaleOutHostData = {{0}};
-    //对应float8_e8m0的值(128->2)
+    // 对应float8_e8m0的值(128->2)
     std::vector<std::vector<std::vector<uint8_t>>> level1ScaleOutHostData(
         1, std::vector<std::vector<uint8_t>>(8, std::vector<uint8_t>(2, 0)));
     const char* roundModeOptional = "rint";
@@ -179,7 +179,7 @@ int aclnnDynamicDualLevelMxQuantTest(int32_t deviceId, aclrtStream& stream)
     ret = aclnnDynamicDualLevelMxQuant(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicDualLevelMxQuant failed. ERROR: %d\n", ret); return ret);
 
-    //（固定写法）同步等待任务执行结束
+    // （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

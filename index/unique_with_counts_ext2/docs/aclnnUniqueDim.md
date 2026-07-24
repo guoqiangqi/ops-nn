@@ -65,22 +65,22 @@
 
 ```cpp
 aclnnStatus aclnnUniqueDimGetWorkspaceSize(
-  const aclTensor* self, 
-  bool             sorted, 
-  bool             returnInverse, 
-  int64_t          dim, 
-  aclTensor*       valueOut, 
-  aclTensor*       inverseOut, 
-  aclTensor*       countsOut, 
-  uint64_t*        workspaceSize, 
+  const aclTensor* self,
+  bool             sorted,
+  bool             returnInverse,
+  int64_t          dim,
+  aclTensor*       valueOut,
+  aclTensor*       inverseOut,
+  aclTensor*       countsOut,
+  uint64_t*        workspaceSize,
   aclOpExecutor**  executor)
 ```
 
 ```cpp
 aclnnStatus aclnnUniqueDim(
-  void          *workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor *executor, 
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
   aclrtStream    stream)
   ```
 
@@ -205,7 +205,7 @@ aclnnStatus aclnnUniqueDim(
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed; width: 1035px"><colgroup>

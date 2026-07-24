@@ -10,17 +10,15 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import random
-import torch
 
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
-@register("aclnn_index_put")            
-class AclnnIndexPut(BaseApi):  
+
+@register("aclnn_index_put")
+class AclnnIndexPut(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         output = None
         x_self = input_data.kwargs["input"]
@@ -30,13 +28,15 @@ class AclnnIndexPut(BaseApi):
         x_self.index_put_(x_indices, x_values, x_accumulate)
         return x_self
 
-@register("index_put_aclnn_api")            
-class IndexPutAclnnApi(AclnnBaseApi):  
+
+@register("index_put_aclnn_api")
+class IndexPutAclnnApi(AclnnBaseApi):
     def init_by_input_data(self, input_data):
         input_args, output_packages = super().init_by_input_data(input_data)
         input_args.pop()
         output_packages[:] = [input_args[0]]
         return input_args, output_packages
+
     def __call__(self):
         self.backend.aclnn_x_get_workspace_size()
         self.backend.aclnn_x()

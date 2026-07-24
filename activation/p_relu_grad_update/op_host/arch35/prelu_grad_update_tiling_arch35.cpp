@@ -109,7 +109,7 @@ ge::graphStatus PReluGradUpdateTiling::CheckAndInferShape(std::vector<gert::Shap
     OPS_CHECK_NULL_WITH_CONTEXT(context_, inputStorageGradientShape);
     const gert::Shape& inputGradientShape = Ops::Base::EnsureNotScalar(inputStorageGradientShape->GetStorageShape());
 
-    //检查weight的元素个数是否等于1或者features的通道数
+    // 检查weight的元素个数是否等于1或者features的通道数
     int64_t weightSize = inputWeightShape.GetShapeSize();
     OP_TILING_CHECK(
         weightSize != 1 && weightSize != inputFeatureShape.GetDim(1),

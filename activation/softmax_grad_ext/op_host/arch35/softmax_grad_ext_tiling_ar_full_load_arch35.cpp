@@ -19,9 +19,9 @@ using namespace Ops::Base;
 
 namespace optiling {
 
-static constexpr int64_t UB_RESERVED_BYTE = 1024 * 8;  //保留空间
+static constexpr int64_t UB_RESERVED_BYTE = 1024 * 8;  // 保留空间
 static constexpr int64_t R_MAX_VALUE = 16384;          // 支持的最大r值
-static constexpr int64_t BINARY_TMP_LOCAL_SHAPE = 512; //临时局部内存大小
+static constexpr int64_t BINARY_TMP_LOCAL_SHAPE = 512; // 临时局部内存大小
 
 bool SoftmaxGradExtTilingAR::IsCapable()
 {

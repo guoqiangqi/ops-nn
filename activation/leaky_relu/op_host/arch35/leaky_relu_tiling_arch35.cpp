@@ -39,7 +39,7 @@ const uint64_t SYS_WORKSPACE = 16777216; // 16M
 
 class LeakyReluTiling {
 public:
-    explicit LeakyReluTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit LeakyReluTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
     LeakyReluTilingData* tiling = nullptr;
 

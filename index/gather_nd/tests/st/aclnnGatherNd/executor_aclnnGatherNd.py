@@ -17,7 +17,11 @@ from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from tasks.api_execute.customs.Onnx.utils import trans_tensor_to_numpy, expect, NP_TYPE_TO_TENSOR_TYPE
+from tasks.api_execute.customs.Onnx.utils import (
+    trans_tensor_to_numpy,
+    expect,
+    NP_TYPE_TO_TENSOR_TYPE,
+)
 
 
 @register("onnx_gather_nd")
@@ -47,7 +51,10 @@ class OnnxGatherNd(BaseApi):
         indices_type = input_data.kwargs.get("indices").dtype
         model = expect(
             node,
-            input_types=[NP_TYPE_TO_TENSOR_TYPE[input_self_type], NP_TYPE_TO_TENSOR_TYPE[indices_type]],
+            input_types=[
+                NP_TYPE_TO_TENSOR_TYPE[input_self_type],
+                NP_TYPE_TO_TENSOR_TYPE[indices_type],
+            ],
             output_types=[NP_TYPE_TO_TENSOR_TYPE[input_self_type]],
             name="node",
         )

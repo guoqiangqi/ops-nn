@@ -40,7 +40,7 @@ struct BatchShapeInfo {
     bool biasWithBatch = false;
 };
 
-enum class TilingCalcSelect : uint8_t //选择不同的计算Tiling的方法
+enum class TilingCalcSelect : uint8_t // 选择不同的计算Tiling的方法
 {
     ALL = 0,
     COMMON = 1

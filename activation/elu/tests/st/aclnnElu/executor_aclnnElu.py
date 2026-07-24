@@ -16,7 +16,7 @@ from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
-import logging
+
 
 class ExtendedELU(nn.Module):
     def __init__(self, alpha=1.0, scale=1.0, input_scale=1.0, inplace=False):
@@ -29,15 +29,18 @@ class ExtendedELU(nn.Module):
     def forward(self, x):
         if self.inplace:
             mask = x <= 0
-            x[mask] = self.alpha * self.scale * (torch.exp(self.input_scale * x[mask]) - 1)
+            x[mask] = (
+                self.alpha * self.scale * (torch.exp(self.input_scale * x[mask]) - 1)
+            )
             x[~mask] *= self.scale
             return x
         else:
             return torch.where(
                 x > 0,
                 self.scale * x,
-                self.alpha * self.scale * (torch.exp(self.input_scale * x) - 1)
+                self.alpha * self.scale * (torch.exp(self.input_scale * x) - 1),
             )
+
 
 @register("function_elu")
 class MethodTFgather(BaseApi):
@@ -46,14 +49,15 @@ class MethodTFgather(BaseApi):
         OpsDataset.seed_everything()
         self.change_flag = None
 
-
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        input_a = input_data.kwargs["self"] 
+        input_a = input_data.kwargs["self"]
         input_b = input_data.kwargs["alpha"]
         input_c = input_data.kwargs["scale"]
         input_d = input_data.kwargs["inputScale"]
 
-        ext_elu = ExtendedELU(alpha=input_b, scale=input_c, input_scale=input_d, inplace=False)
+        ext_elu = ExtendedELU(
+            alpha=input_b, scale=input_c, input_scale=input_d, inplace=False
+        )
         output = ext_elu(input_a)
 
         return output

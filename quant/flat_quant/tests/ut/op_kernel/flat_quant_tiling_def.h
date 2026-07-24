@@ -36,7 +36,8 @@ struct FlatQuantTilingData {
 #pragma pack()
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, FlatQuantTilingData* constData) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, FlatQuantTilingData* constData)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)constData;
     for (auto i = 0; i < sizeof(FlatQuantTilingData) / 4; i++)

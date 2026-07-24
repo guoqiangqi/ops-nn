@@ -99,5 +99,5 @@ struct FastGeluGradNoCast {
     using OpDag = DAGSch<Outputs>;
 };
 
-};     // namespace FastGeluGradDag
+}; // namespace FastGeluGradDag
 #endif // CANN_CUSTOM_OPS_FAST_GELU_GRAD_DAG_H

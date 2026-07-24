@@ -216,7 +216,7 @@ public:
           alpha(alphaNearMat1),
           beta(betaNearBias),
           cubeMathType(cubeMathTypeParam),
-          executor(executorParam){};
+          executor(executorParam) {};
 
     MatmulGraphImpl(const aclTensor* matAParam, const aclTensor* matBParam, aclTensor* outputParam,
                     int8_t cubeMathTypeParam, aclOpExecutor* executorParam)
@@ -224,7 +224,7 @@ public:
           matB(matBParam),
           output(outputParam),
           cubeMathType(cubeMathTypeParam),
-          executor(executorParam){};
+          executor(executorParam) {};
 
     virtual ~MatmulGraphImpl() = default;
 

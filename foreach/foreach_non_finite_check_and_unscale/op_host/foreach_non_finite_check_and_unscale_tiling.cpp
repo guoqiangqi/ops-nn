@@ -39,7 +39,7 @@ constexpr uint32_t COEFFICIENT_OF_NON_FLOAT = COEFFICIENT_OF_FLOAT * 3;
 class ForeachNonFiniteCheckAndUnscaleTiling {
 public:
     explicit ForeachNonFiniteCheckAndUnscaleTiling(gert::TilingContext* context)
-        : tilingContext(context), nodeName(context->GetNodeName()){};
+        : tilingContext(context), nodeName(context->GetNodeName()) {};
 
     ge::graphStatus Init();
     ge::graphStatus RunBigKernelTiling();

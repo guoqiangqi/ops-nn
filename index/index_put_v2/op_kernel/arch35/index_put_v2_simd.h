@@ -256,7 +256,7 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::Process()
     }
 }
 
-//负索引转正、越界标记（-1）、多维合一（linear = sum(idx[k] * stride[k]))
+// 负索引转正、越界标记（-1）、多维合一（linear = sum(idx[k] * stride[k]))
 template <typename TX, typename TIDX, bool IsAtomicAdd>
 __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::HandleIndices(int64_t curRows)
 {

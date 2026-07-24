@@ -20,5 +20,9 @@ from atk.tasks.api_execute.base_api import BaseApi
 class FunctionApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         self = input_data.kwargs["self"]
-        out = self.index_fill_(input_data.kwargs["dim"], torch.tensor(input_data.kwargs["index"]), input_data.kwargs["value"])
+        out = self.index_fill_(
+            input_data.kwargs["dim"],
+            torch.tensor(input_data.kwargs["index"]),
+            input_data.kwargs["value"],
+        )
         return out

@@ -13,15 +13,13 @@ import copy
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "index_put_v2": "index_put_v2_golden"
-    }
-}
+__golden__ = {"kernel": {"index_put_v2": "index_put_v2_golden"}}
 
 
-def index_put_v2_golden(x, value, indexed_sizes, indexed_strides, indices, *, accumulate=False, **kwargs):
-    '''
+def index_put_v2_golden(
+    x, value, indexed_sizes, indexed_strides, indices, *, accumulate=False, **kwargs
+):
+    """
     Golden function for index_put_v2.
     All the parameters (names and order) follow @index_put_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -32,7 +30,7 @@ def index_put_v2_golden(x, value, indexed_sizes, indexed_strides, indices, *, ac
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     bf16_mark = False
@@ -41,12 +39,12 @@ def index_put_v2_golden(x, value, indexed_sizes, indexed_strides, indices, *, ac
         x = x.astype(np.float32)
     else:
         x = copy.deepcopy(x)
-    
+
     x_torch = torch.from_numpy(x)
     indices_list = [torch.from_numpy(arr.astype(np.int64)) for arr in indices]
     indices_tuple = tuple(indices_list)
     value_torch = torch.from_numpy(value)
-    
+
     if accumulate:
         x_torch.index_put_(indices_tuple, value_torch, True)
     else:
@@ -61,7 +59,7 @@ def index_put_v2_golden(x, value, indexed_sizes, indexed_strides, indices, *, ac
             cmd += ","
         cmd += "] = value_torch"
         exec(cmd)
-    
+
     if bf16_mark:
         x_torch = x_torch.to(torch.bfloat16)
     res = x_torch.numpy()

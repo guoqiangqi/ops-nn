@@ -20,12 +20,14 @@ def __eliminate_duplicate_axes(axis, input_tensor):
         axis = [-1]
     if isinstance(axis, int):
         axis = [axis]
-    axis = tuple(set([_ax if _ax >= 0 else len(input_tensor.shape) + _ax for _ax in axis]))
+    axis = tuple(
+        set([_ax if _ax >= 0 else len(input_tensor.shape) + _ax for _ax in axis])
+    )
     return axis
 
 
 def log_softmax_grad_golden(input_dy, input_x, *, axes=None, axis=None, **kwargs):
-    '''
+    """
     Golden function for log_softmax_grad.
     All the parameters (names and order) follow @log_softmax_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -36,13 +38,13 @@ def log_softmax_grad_golden(input_dy, input_x, *, axes=None, axis=None, **kwargs
 
     Returns:
         Output tensor
-    '''
+    """
     dtype = input_dy.dtype
     if axis is None:
         axis = axes
     axis = __eliminate_duplicate_axes(axis, input_dy)
 
-    if 'float16' in str(dtype):
+    if "float16" in str(dtype):
         input_x = input_x.astype("float32")
         input_dy = input_dy.astype("float32")
     exp_x = np.exp(input_x)

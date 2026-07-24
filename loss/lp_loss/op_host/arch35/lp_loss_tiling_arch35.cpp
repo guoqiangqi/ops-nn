@@ -36,7 +36,7 @@ static const map<std::string, uint32_t> STR_2_INT = {{"none", 0}, {"sum", 1}, {"
 static const map<ge::DataType, uint32_t> DTYEP_2_INT_KEY{{ge::DT_FLOAT16, 10}, {ge::DT_FLOAT, 20}, {ge::DT_BF16, 30}};
 class LpLossTiling {
 public:
-    explicit LpLossTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit LpLossTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling(const ReduceOpCompileInfo* compileInfo);
 
 protected:

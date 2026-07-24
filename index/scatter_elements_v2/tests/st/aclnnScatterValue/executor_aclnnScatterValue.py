@@ -19,7 +19,6 @@ from atk.tasks.api_execute.base_api import BaseApi
 @register("ascend_method_scatter_value")
 class FunctionApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        
         _self = input_data.kwargs["self"]
 
         dim = input_data.kwargs["dim"]
@@ -34,14 +33,13 @@ class FunctionApi(BaseApi):
 
         if reduce == 0:
             out = torch.scatter(_self, dim, index, value)
-        
+
         elif reduce == 1:
             reduce = "add"
             out = torch.scatter(_self, dim, index, value, reduce=reduce)
-        
+
         elif reduce == 2:
             reduce = "multiply"
             out = torch.scatter(_self, dim, index, value, reduce=reduce)
 
         return out
-    

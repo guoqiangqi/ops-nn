@@ -19,28 +19,29 @@ def celu_numpy(x, alpha=1.0):
 
 
 def gen_golden_data_simple(shape_str, dtype, alpha_str):
-    shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
+    shape_list = [int(x) for x in shape_str.strip("(").strip(")").split(",")]
     shape = tuple(shape_list)
     alpha = float(alpha_str)
 
     if dtype == "bfloat16":
         import struct
+
         data_fp32 = np.random.uniform(-5, 5, shape).astype(np.float32)
         data_bytes = data_fp32.tobytes()
         bf16_values = []
         for i in range(0, len(data_bytes), 4):
-            fp32_val = struct.unpack('<f', data_bytes[i:i+4])[0]
-            fp32_bytes = struct.pack('<f', fp32_val)
+            fp32_val = struct.unpack("<f", data_bytes[i : i + 4])[0]
+            fp32_bytes = struct.pack("<f", fp32_val)
             bf16_bytes = fp32_bytes[2:4]
-            bf16_values.append(struct.unpack('<H', bf16_bytes)[0])
+            bf16_values.append(struct.unpack("<H", bf16_bytes)[0])
         data_bf16 = np.array(bf16_values, dtype=np.uint16)
         golden = celu_numpy(data_fp32, alpha)
         golden_bf16 = []
         golden_bytes = golden.astype(np.float32).tobytes()
         for i in range(0, len(golden_bytes), 4):
-            fp32_bytes = golden_bytes[i:i+4]
+            fp32_bytes = golden_bytes[i : i + 4]
             bf16_bytes = fp32_bytes[2:4]
-            golden_bf16.append(struct.unpack('<H', bf16_bytes)[0])
+            golden_bf16.append(struct.unpack("<H", bf16_bytes)[0])
         golden_out = np.array(golden_bf16, dtype=np.uint16)
         data_bf16.tofile("./input_x.bin")
         golden_out.tofile("./golden.bin")

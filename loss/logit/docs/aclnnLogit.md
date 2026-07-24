@@ -29,7 +29,7 @@
 
   $$
   z_i =
-  \begin{cases} 
+  \begin{cases}
   \text{eps}, & \text{if } x_i < \text{eps} \\
   x_i, & \text{if } \text{eps} \leq x_i \leq 1 - \text{eps} \\
   1 - \text{eps}, & \text{if } x_i > 1 - \text{eps}

@@ -156,7 +156,7 @@ public:
         uint64_t alignedBakIndices = indicesLeftAligned - indicesLeft;
         uint64_t mte2Start = rowId * this->indicesN * sizeof(U) + indicesBlocks * INDICES_UB_NUMS * sizeof(U) -
                              alignedBakIndices * sizeof(U);
-        if (mte2Start < 0) { //防止后退越界
+        if (mte2Start < 0) { // 防止后退越界
             alignedBakIndices = alignedBakIndices + mte2Start / sizeof(U);
             mte2Start = 0;
         }

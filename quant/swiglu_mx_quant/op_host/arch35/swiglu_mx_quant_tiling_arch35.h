@@ -119,7 +119,7 @@ enum class RoundModeList {
 
 class SwigluMxQuantRegbaseTiling {
 public:
-    explicit SwigluMxQuantRegbaseTiling(gert::TilingContext* context) : context_(context){};
+    explicit SwigluMxQuantRegbaseTiling(gert::TilingContext* context) : context_(context) {};
 
     ge::graphStatus GetNpuInfo();
     ge::graphStatus ParseAttrs();

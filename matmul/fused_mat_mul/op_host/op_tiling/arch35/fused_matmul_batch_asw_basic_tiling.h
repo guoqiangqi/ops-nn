@@ -23,7 +23,7 @@ using batch_matmul_v3_advanced::BatchMatMulV3AswBasicTiling;
 class FusedMatMulBatchAswBasicApiTiling : public BatchMatMulV3AswBasicTiling {
 public:
     FusedMatMulBatchAswBasicApiTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
-        : BatchMatMulV3AswBasicTiling(context, cfg){};
+        : BatchMatMulV3AswBasicTiling(context, cfg) {};
 
     ~FusedMatMulBatchAswBasicApiTiling() override = default;
 

@@ -13,12 +13,13 @@
 """
 get_opfile_from_opsinfo.py
 """
+
 import sys
 import os
 import json
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     ops_info_file = sys.argv[1]
     op_type = sys.argv[2]
 

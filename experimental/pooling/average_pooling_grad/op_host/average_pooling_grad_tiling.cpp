@@ -51,8 +51,7 @@ constexpr size_t ATTR_CEIL_MODE = 8;
 constexpr size_t ATTR_COUNT_INCLUDE_PAD = 9;
 constexpr size_t ATTR_DIVISOR_OVERRIDE = 10;
 
-struct AveragePoolingGradCompileInfo {
-};
+struct AveragePoolingGradCompileInfo {};
 
 static int64_t CeilDiv(int64_t a, int64_t b)
 {
@@ -62,8 +61,8 @@ static int64_t CeilDiv(int64_t a, int64_t b)
     return (a + b - 1) / b;
 }
 
-static int64_t PoolingOutShape(int64_t inputSize, int64_t kernel, int64_t padBefore, int64_t padAfter,
-    int64_t stride, bool ceilMode)
+static int64_t PoolingOutShape(int64_t inputSize, int64_t kernel, int64_t padBefore, int64_t padAfter, int64_t stride,
+                               bool ceilMode)
 {
     if (stride <= 0) {
         return 0;
@@ -107,58 +106,59 @@ static ge::graphStatus AveragePoolingGradTilingFunc(gert::TilingContext* context
     const int64_t divisorOverride = getIntAttr(ATTR_DIVISOR_OVERRIDE, 0);
 
     OP_CHECK_IF(kernelH <= 0 || kernelW <= 0 || strideH <= 0 || strideW <= 0,
-        OP_LOGE(context, "kernel and stride must be positive"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "kernel and stride must be positive"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(padTop < 0 || padBottom < 0 || padLeft < 0 || padRight < 0 || divisorOverride < 0,
-        OP_LOGE(context, "pads and divisor_override must be non-negative"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "pads and divisor_override must be non-negative"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(padTop * 2 > kernelH || padBottom * 2 > kernelH || padLeft * 2 > kernelW || padRight * 2 > kernelW,
-        OP_LOGE(context, "padding should be no more than half of kernel size"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "padding should be no more than half of kernel size"), return ge::GRAPH_FAILED);
 
     const gert::Tensor* shapeTensor = context->GetInputTensor(ORIG_SHAPE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, shapeTensor);
     const int64_t* shapeValue = shapeTensor->GetData<int64_t>();
     OP_CHECK_NULL_WITH_CONTEXT(context, shapeValue);
     OP_CHECK_IF(shapeTensor->GetOriginShape().GetShapeSize() != NCHW_DIMS,
-        OP_LOGE(context, "orig_input_shape must have 4 elements"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "orig_input_shape must have 4 elements"), return ge::GRAPH_FAILED);
 
     const int64_t n = shapeValue[0];
     const int64_t c = shapeValue[1];
     const int64_t hIn = shapeValue[2];
     const int64_t wIn = shapeValue[3];
-    OP_CHECK_IF(n <= 0 || c <= 0 || hIn <= 0 || wIn <= 0,
-        OP_LOGE(context, "invalid orig_input_shape"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(n <= 0 || c <= 0 || hIn <= 0 || wIn <= 0, OP_LOGE(context, "invalid orig_input_shape"),
+                return ge::GRAPH_FAILED);
 
     const auto* gradShapeStorage = context->GetInputShape(GRAD_OUTPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShapeStorage);
     const gert::Shape& gradShape = gradShapeStorage->GetStorageShape();
-    OP_CHECK_IF(gradShape.GetDimNum() != NCHW_DIMS,
-        OP_LOGE(context, "grad_output must be 4D"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gradShape.GetDimNum() != NCHW_DIMS, OP_LOGE(context, "grad_output must be 4D"),
+                return ge::GRAPH_FAILED);
     const int64_t hOut = gradShape.GetDim(2);
     const int64_t wOut = gradShape.GetDim(3);
     OP_CHECK_IF(gradShape.GetDim(0) != n || gradShape.GetDim(1) != c || hOut <= 0 || wOut <= 0,
-        OP_LOGE(context, "grad_output shape mismatch"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "grad_output shape mismatch"), return ge::GRAPH_FAILED);
 
     const int64_t expectedH = PoolingOutShape(hIn, kernelH, padTop, padBottom, strideH, ceilMode);
     const int64_t expectedW = PoolingOutShape(wIn, kernelW, padLeft, padRight, strideW, ceilMode);
     OP_CHECK_IF(expectedH != hOut || expectedW != wOut,
-        OP_LOGE(context, "grad_output shape mismatch, expect [%ld,%ld], got [%ld,%ld]", expectedH, expectedW, hOut, wOut),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context, "grad_output shape mismatch, expect [%ld,%ld], got [%ld,%ld]", expectedH, expectedW,
+                        hOut, wOut),
+                return ge::GRAPH_FAILED);
 
     const auto* outShapeStorage = context->GetOutputShape(OUTPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, outShapeStorage);
     const gert::Shape& outShape = outShapeStorage->GetStorageShape();
     OP_CHECK_IF(outShape.GetDimNum() != NCHW_DIMS || outShape.GetDim(0) != n || outShape.GetDim(1) != c ||
-        outShape.GetDim(2) != hIn || outShape.GetDim(3) != wIn,
-        OP_LOGE(context, "grad_input shape mismatch"), return ge::GRAPH_FAILED);
+                    outShape.GetDim(2) != hIn || outShape.GetDim(3) != wIn,
+                OP_LOGE(context, "grad_input shape mismatch"), return ge::GRAPH_FAILED);
 
     auto inputDesc = context->GetInputDesc(GRAD_OUTPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
-    OP_CHECK_IF(supportedDtype.count(inputDesc->GetDataType()) == 0,
-        OP_LOGE(context, "unsupported dtype"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(supportedDtype.count(inputDesc->GetDataType()) == 0, OP_LOGE(context, "unsupported dtype"),
+                return ge::GRAPH_FAILED);
 
     const int64_t total = n * c * hIn * wIn;
-    OP_CHECK_IF(total <= 0 || total > static_cast<int64_t>(UINT32_MAX),
-        OP_LOGE(context, "total elements out of range"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(total <= 0 || total > static_cast<int64_t>(UINT32_MAX), OP_LOGE(context, "total elements out of range"),
+                return ge::GRAPH_FAILED);
 
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
@@ -173,7 +173,8 @@ static ge::graphStatus AveragePoolingGradTilingFunc(gert::TilingContext* context
     uint32_t tileW = 1;
     uint32_t tileTaskNum = 0;
     uint32_t gradOutCacheDataNum = 0;
-    const uint32_t requestedCoreNum = static_cast<uint32_t>(std::max<int64_t>(1, CeilDiv(total, MIN_ELEMENTS_PER_CORE)));
+    const uint32_t requestedCoreNum = static_cast<uint32_t>(
+        std::max<int64_t>(1, CeilDiv(total, MIN_ELEMENTS_PER_CORE)));
     uint32_t usedCoreNum = 1;
     uint32_t normalCoreProcessNum = 0;
     uint32_t tailCoreProcessNum = 0;
@@ -185,7 +186,7 @@ static ge::graphStatus AveragePoolingGradTilingFunc(gert::TilingContext* context
     const int64_t wTileNum = CeilDiv(wIn, tileW);
     const int64_t taskNum = n * c * hTileNum * wTileNum;
     OP_CHECK_IF(taskNum <= 0 || taskNum > static_cast<int64_t>(UINT32_MAX),
-        OP_LOGE(context, "tile task num out of range"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "tile task num out of range"), return ge::GRAPH_FAILED);
     tileTaskNum = static_cast<uint32_t>(taskNum);
     const uint32_t tileCoreNum = std::max(1U, std::min(coreNum, tileTaskNum));
     usedCoreNum = std::min(coreNum, std::max(requestedCoreNum, tileCoreNum));
@@ -197,14 +198,14 @@ static ge::graphStatus AveragePoolingGradTilingFunc(gert::TilingContext* context
     const int64_t maxCacheW = std::min<int64_t>(wOut, CeilDiv(tileW + kernelW - 1, strideW) + 1);
     gradOutCacheDataNum = static_cast<uint32_t>(maxCacheH) * AlignUpElements(maxCacheW);
     OP_CHECK_IF(gradOutCacheDataNum == 0, OP_LOGE(context, "invalid grad output cache"), return ge::GRAPH_FAILED);
-    const bool noOverlap = padTop == 0 && padBottom == 0 && padLeft == 0 && padRight == 0 &&
-        strideH >= kernelH && strideW >= kernelW;
+    const bool noOverlap = padTop == 0 && padBottom == 0 && padLeft == 0 && padRight == 0 && strideH >= kernelH &&
+                           strideW >= kernelW;
     tilingKey = noOverlap ? TILING_KEY_NO_OVERLAP : TILING_KEY_TILED;
 
     AveragePoolingGradTilingData* tiling = context->GetTilingData<AveragePoolingGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(AveragePoolingGradTilingData), 0, sizeof(AveragePoolingGradTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     tiling->n = static_cast<uint32_t>(n);
     tiling->c = static_cast<uint32_t>(c);
@@ -244,5 +245,7 @@ static ge::graphStatus TilingParseForAveragePoolingGrad([[maybe_unused]] gert::T
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(AveragePoolingGrad).Tiling(AveragePoolingGradTilingFunc).TilingParse<AveragePoolingGradCompileInfo>(TilingParseForAveragePoolingGrad);
+IMPL_OP_OPTILING(AveragePoolingGrad)
+    .Tiling(AveragePoolingGradTilingFunc)
+    .TilingParse<AveragePoolingGradCompileInfo>(TilingParseForAveragePoolingGrad);
 } // namespace optiling

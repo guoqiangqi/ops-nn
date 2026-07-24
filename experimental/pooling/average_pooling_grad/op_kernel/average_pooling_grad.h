@@ -29,7 +29,7 @@ namespace NsAveragePoolingGrad {
 
 using namespace AscendC;
 
-template<typename T>
+template <typename T>
 class AveragePoolingGrad {
 public:
     __aicore__ inline AveragePoolingGrad() {}
@@ -65,9 +65,9 @@ private:
     uint32_t usedCoreNum;
 };
 
-template<typename T>
-__aicore__ inline void AveragePoolingGrad<T>::Init(
-    GM_ADDR gradOutput, GM_ADDR gradInput, const AveragePoolingGradTilingData* tilingData)
+template <typename T>
+__aicore__ inline void AveragePoolingGrad<T>::Init(GM_ADDR gradOutput, GM_ADDR gradInput,
+                                                   const AveragePoolingGradTilingData* tilingData)
 {
     n = tilingData->n;
     c = tilingData->c;
@@ -92,22 +92,22 @@ __aicore__ inline void AveragePoolingGrad<T>::Init(
     gradInputGm.SetGlobalBuffer((__gm__ T*)gradInput, totalElements);
 }
 
-
-
-template<typename T>
-__aicore__ inline int32_t AveragePoolingGrad<T>::PStart(
-    int32_t inputIndex, uint32_t pad, uint32_t kernel, uint32_t stride) const
+template <typename T>
+__aicore__ inline int32_t AveragePoolingGrad<T>::PStart(int32_t inputIndex, uint32_t pad, uint32_t kernel,
+                                                        uint32_t stride) const
 {
-    return FloorDiv(inputIndex + static_cast<int32_t>(pad) - static_cast<int32_t>(kernel), static_cast<int32_t>(stride)) + 1;
+    return FloorDiv(inputIndex + static_cast<int32_t>(pad) - static_cast<int32_t>(kernel),
+                    static_cast<int32_t>(stride)) +
+           1;
 }
 
-template<typename T>
+template <typename T>
 __aicore__ inline int32_t AveragePoolingGrad<T>::PEnd(int32_t inputIndex, uint32_t pad, uint32_t stride) const
 {
     return FloorDiv(inputIndex + static_cast<int32_t>(pad), static_cast<int32_t>(stride)) + 1;
 }
 
-template<typename T>
+template <typename T>
 __aicore__ inline int32_t AveragePoolingGrad<T>::CalcDivisor(int32_t oh, int32_t ow) const
 {
     if (divisorOverride != 0) {
@@ -116,8 +116,10 @@ __aicore__ inline int32_t AveragePoolingGrad<T>::CalcDivisor(int32_t oh, int32_t
 
     const int32_t hStart = oh * static_cast<int32_t>(strideH) - static_cast<int32_t>(padTop);
     const int32_t wStart = ow * static_cast<int32_t>(strideW) - static_cast<int32_t>(padLeft);
-    const int32_t validH = ScalarMin(hStart + static_cast<int32_t>(kernelH), static_cast<int32_t>(hIn)) - ScalarMax(hStart, 0);
-    const int32_t validW = ScalarMin(wStart + static_cast<int32_t>(kernelW), static_cast<int32_t>(wIn)) - ScalarMax(wStart, 0);
+    const int32_t validH = ScalarMin(hStart + static_cast<int32_t>(kernelH), static_cast<int32_t>(hIn)) -
+                           ScalarMax(hStart, 0);
+    const int32_t validW = ScalarMin(wStart + static_cast<int32_t>(kernelW), static_cast<int32_t>(wIn)) -
+                           ScalarMax(wStart, 0);
 
     if (countIncludePad != 0) {
         return static_cast<int32_t>(kernelH * kernelW);
@@ -125,9 +127,9 @@ __aicore__ inline int32_t AveragePoolingGrad<T>::CalcDivisor(int32_t oh, int32_t
     return validH * validW;
 }
 
-template<typename T>
-__aicore__ inline float AveragePoolingGrad<T>::CalcGradInput(
-    uint32_t nIdx, uint32_t cIdx, uint32_t ih, uint32_t iw) const
+template <typename T>
+__aicore__ inline float AveragePoolingGrad<T>::CalcGradInput(uint32_t nIdx, uint32_t cIdx, uint32_t ih,
+                                                             uint32_t iw) const
 {
     int32_t ohStart = PStart(static_cast<int32_t>(ih), padTop, kernelH, strideH);
     int32_t ohEnd = PEnd(static_cast<int32_t>(ih), padTop, strideH);
@@ -146,14 +148,15 @@ __aicore__ inline float AveragePoolingGrad<T>::CalcGradInput(
             if (divisor <= 0) {
                 continue;
             }
-            const uint32_t gradOffset = ((nIdx * c + cIdx) * hOut + static_cast<uint32_t>(oh)) * wOut + static_cast<uint32_t>(ow);
+            const uint32_t gradOffset = ((nIdx * c + cIdx) * hOut + static_cast<uint32_t>(oh)) * wOut +
+                                        static_cast<uint32_t>(ow);
             acc += static_cast<float>(gradOutputGm.GetValue(gradOffset)) / static_cast<float>(divisor);
         }
     }
     return acc;
 }
 
-template<typename T>
+template <typename T>
 __aicore__ inline void AveragePoolingGrad<T>::Process()
 {
     const uint32_t blockIdx = static_cast<uint32_t>(GetBlockIdx());

@@ -73,7 +73,7 @@ public:
         mulLoop = tiling->mul_loop;
         // 11 * 2 + 3 = 25
         mulTail = tiling->mul_tail;
-        //按uint8解析，uint64的数据占8位，float和uint32的数据占4位，一共有11个uint64(88)，2个uint32(8)，2个float(8)，一共96位
+        // 按uint8解析，uint64的数据占8位，float和uint32的数据占4位，一共有11个uint64(88)，2个uint32(8)，2个float(8)，一共96位
         dstRepStride = tiling->dst_rep_stride;
         isPerformance = tiling->is_performance;
         isNorm = tiling->normal_flag;

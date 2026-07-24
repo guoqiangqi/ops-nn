@@ -116,7 +116,7 @@ aclnnStatus aclnnMishBackward(
     </tr>
   </tbody>
   </table>
-  
+
    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
 
 - **返回值**：
@@ -154,7 +154,7 @@ aclnnStatus aclnnMishBackward(
     <tr>
       <td>gradOutput或self的shape dim大于8。</td>
     </tr>
-  </tbody></table>  
+  </tbody></table>
 
 ## aclnnMishBackward
 

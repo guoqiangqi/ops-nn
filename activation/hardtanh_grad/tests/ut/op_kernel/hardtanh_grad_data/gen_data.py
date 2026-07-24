@@ -14,6 +14,7 @@ import sys
 import numpy as np
 import torch
 
+
 def gen_golden_data_simple(shape_str, dtype, min_val=-1.0, max_val=1.0):
     dtype_dict = {
         "float32": np.float32,
@@ -21,24 +22,26 @@ def gen_golden_data_simple(shape_str, dtype, min_val=-1.0, max_val=1.0):
         "bfloat16": np.float32,
     }
     np_dtype = dtype_dict[dtype]
-    
-    shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
+
+    shape_list = [int(x) for x in shape_str.strip("(").strip(")").split(",")]
     shape = tuple(shape_list)
-    
+
     data_result = np.random.uniform(-2, 2, shape).astype(np_dtype)
     data_grad = np.random.uniform(-2, 2, shape).astype(np_dtype)
-    
+
     ori_dtype = data_result.dtype
     if ori_dtype.name in ["bfloat16", "float16"]:
         data_result = data_result.astype(np.float32)
         data_grad = data_grad.astype(np.float32)
-    
+
     result_torch = torch.from_numpy(data_result.copy())
     grad_torch = torch.from_numpy(data_grad.copy())
-    
-    golden = torch.where((result_torch <= min_val) | (result_torch >= max_val), 0.0, grad_torch)
+
+    golden = torch.where(
+        (result_torch <= min_val) | (result_torch >= max_val), 0.0, grad_torch
+    )
     golden = golden.numpy().astype(np_dtype)
-    
+
     data_result.tofile("./input_result.bin")
     data_grad.tofile("./input_grad.bin")
     golden.tofile("./golden.bin")

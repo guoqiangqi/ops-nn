@@ -397,7 +397,7 @@ GraphUniqPtr IndexPutV2FusionPass::CreateReplacement(const GNode& node)
         std::string name = "indices" + std::to_string(i);
         rIndices.emplace_back(
             builder.CreateInput(newIdx++, name.c_str(), info.indicesDtypes[i], info.indicesFmt, info.indicesDims[i]));
-        if (info.indicesShape[i].GetShapeSize() != 0) { //索引不为空，则置1
+        if (info.indicesShape[i].GetShapeSize() != 0) { // 索引不为空，则置1
             indexedSizes[i] = 1;
         }
     }

@@ -15,8 +15,8 @@
 
 ## 功能说明
 
-- 接口功能：在Swish门控线性单元激活函数前后添加dequant和quant操作，实现x的DequantSwigluQuant计算。  
-- 计算公式：  
+- 接口功能：在Swish门控线性单元激活函数前后添加dequant和quant操作，实现x的DequantSwigluQuant计算。
+- 计算公式：
 
   $$
   dequantOut = Dequant(x, weightScaleOptional, activationScaleOptional, biasOptional)

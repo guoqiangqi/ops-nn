@@ -65,7 +65,7 @@
     - cubeMathType为1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是FLOAT允许转换为HFLOAT32计算。
     - cubeMathType为2(USE_FP16) 时，当输入是BFLOAT16不支持该选项。
     - cubeMathType为3(USE_HF32) 时，当输入是FLOAT转换为HFLOAT32计算。
-    
+
 ## 约束说明
 
 * <term>Atlas A2训练系列产品/Atlas A2推理系列产品</term>、<term>Atlas A3训练系列产品/Atlas A3推理系列产品</term>：input, weight, bias中每一组tensor的每一维大小都应不大于1000000。

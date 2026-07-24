@@ -42,8 +42,8 @@ public:
     }
 
 private:
-    __aicore__ inline void CalcCoverRange(uint32_t ih, uint32_t iw, int32_t& ohStart, int32_t& ohEnd,
-        int32_t& owStart, int32_t& owEnd) const
+    __aicore__ inline void CalcCoverRange(uint32_t ih, uint32_t iw, int32_t& ohStart, int32_t& ohEnd, int32_t& owStart,
+                                          int32_t& owEnd) const
     {
         ohStart = PStart(static_cast<int32_t>(ih), padTop, kernelH, strideH);
         ohEnd = PEnd(static_cast<int32_t>(ih), padTop, strideH);
@@ -72,8 +72,8 @@ private:
         }
     }
 
-    __aicore__ inline float Accumulate(LocalTensor<float>& gradOutLocal, const OutputCacheRange& range,
-        uint32_t ih, uint32_t iw) const
+    __aicore__ inline float Accumulate(LocalTensor<float>& gradOutLocal, const OutputCacheRange& range, uint32_t ih,
+                                       uint32_t iw) const
     {
         int32_t ohStart = 0;
         int32_t ohEnd = 0;

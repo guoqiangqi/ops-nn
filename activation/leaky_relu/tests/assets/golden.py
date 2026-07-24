@@ -15,7 +15,7 @@ __golden__ = {"kernel": {"leaky_relu": "leaky_relu_golden"}}
 
 
 def leaky_relu_golden(x, *, negative_slope=0, **kwargs):
-    '''
+    """
     Golden function for leaky_relu.
     All the parameters (names and order) follow @leaky_relu_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -28,7 +28,7 @@ def leaky_relu_golden(x, *, negative_slope=0, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     if "bfloat16" in x.dtype.name:

@@ -70,7 +70,8 @@ struct AddLayerNormRegbaseTilingData {
     (tilingData).outputX = tilingDataPointer->outputX;
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, AddLayerNormRegbaseTilingData* constData) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, AddLayerNormRegbaseTilingData* constData)
+{
     const __gm__ int64_t* src = (const __gm__ int64_t*)tiling;
     int64_t* dst = (int64_t*)constData;
     for (auto i = 0; i < sizeof(AddLayerNormRegbaseTilingData) / sizeof(int64_t); i++)

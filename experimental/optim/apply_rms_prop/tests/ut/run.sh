@@ -204,7 +204,7 @@ if [ "$RUN_OP_HOST" = true ]; then
     echo ">>> 运行 op_host 测试 <<<"
     echo ""
     cd "${BUILD_DIR}/op_host"
-    
+
     if [ ! -f "./apply_rms_prop_op_host_ut" ]; then
         echo "错误: op_host UT 可执行文件不存在"
         FAILED_TESTS+=("op_host")

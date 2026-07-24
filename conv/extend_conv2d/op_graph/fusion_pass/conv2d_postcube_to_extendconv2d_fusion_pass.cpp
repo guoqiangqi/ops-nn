@@ -450,7 +450,7 @@ void Conv2DPostCubeToExtendConv2DFusionPass::SelectPostCubePassByWhiteList(
         for (uint32_t index = 0; index < postCubePass.m_opnodes.size(); ++index) {
             auto curNode = postCubePass.m_opnodes[index].GetNode();
             FUSION_PASS_CHECK(curNode == nullptr, OP_LOGD(convDescInfo.nodeNameStr, "Node is nullptr in postCubePass."),
-                              return );
+                              return);
             AscendString nodeType;
             curNode->GetType(nodeType);
             nodeTypeList.push_back(nodeType);

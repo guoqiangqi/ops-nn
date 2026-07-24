@@ -30,7 +30,7 @@ constexpr uint64_t INPUTW_FLOAT_THRESHOLD = 8;
 constexpr uint64_t INPUTW_BFLOAT_THRESHOLD = 16;
 constexpr uint64_t LIMIT = 1;
 
-//保证 nextInner 一定严格变小，避免 while 卡死。
+// 保证 nextInner 一定严格变小，避免 while 卡死。
 static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
 {
     if (curInner <= LIMIT) {

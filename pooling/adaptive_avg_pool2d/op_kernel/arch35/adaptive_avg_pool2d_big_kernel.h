@@ -214,9 +214,9 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T, COPY_MODE>::ComputeSum(Loca
     __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
     __local_mem__ U* storeLocalAddr = (__local_mem__ U*)storeAddLocal.GetPhyAddr();
 
-    uint32_t repeatCount = platform::GetVRegSize() / sizeof(U); //一个vf需要的次数
+    uint32_t repeatCount = platform::GetVRegSize() / sizeof(U); // 一个vf需要的次数
     uint16_t repeatTimes = ops::CeilDiv(static_cast<uint32_t>(dataCount),
-                                        repeatCount); //上取整，获取repeatCount的整数倍
+                                        repeatCount); // 上取整，获取repeatCount的整数倍
     uint32_t dataCount_ = dataCount;
 
     __VEC_SCOPE__
@@ -227,8 +227,8 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T, COPY_MODE>::ComputeSum(Loca
         MicroAPI::MaskReg sumMask = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
         MicroAPI::Duplicate(res, static_cast<U>(0));
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(dataCount_);            //一次处理数量
-            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatCount); //搬运偏移
+            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(dataCount_);            // 一次处理数量
+            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatCount); // 搬运偏移
             LoadXLocalToReg<T, U>(xLocalAddr, vd0, p0, offset);
             MicroAPI::ReduceSum(vd1, vd0, p0);
             MicroAPI::Add(res, res, vd1, sumMask);

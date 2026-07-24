@@ -146,7 +146,7 @@ static void MergedAxes(ReverseRunInfo& run_info)
 
 static void InsertAxes(ReverseRunInfo& run_info, const int64_t split_factor)
 {
-    OP_CHECK_IF(split_factor == 0, OP_LOGE("InsertAxes", "split_factor = 0 is not support"), return );
+    OP_CHECK_IF(split_factor == 0, OP_LOGE("InsertAxes", "split_factor = 0 is not support"), return);
     run_info.reverse_shape[run_info.merged_wr_idx] = run_info.reverse_shape[run_info.merged_wr_idx] / split_factor;
     run_info.merged_wr_idx -= 1;
     run_info.reverse_shape[run_info.merged_wr_idx] = split_factor;

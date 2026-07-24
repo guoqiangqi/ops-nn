@@ -22,7 +22,7 @@
     - 将输入x在第0维上先按照groupIndex进行分组，每个group内按k = blocksize个数分组，一组k个数 {{x<sub>i</sub>}<sub>i=1</sub><sup>k</sup>} 计算出这组数对应的量化尺度mxscale_pre, {mxscale_pre, {P<sub>i</sub>}<sub>i=1</sub><sup>k</sup>}，计算公式为下面公式(1)(2)。
 
     $$
-    shared\_exp = floor(log_2(max_i(|V_i|))) - emax  \tag{1} 
+    shared\_exp = floor(log_2(max_i(|V_i|))) - emax  \tag{1}
     $$
 
     $$
@@ -76,24 +76,24 @@
 
 ```cpp
 aclnnStatus aclnnGroupedDynamicMxQuantV2GetWorkspaceSize(
-  const aclTensor *x, 
-  const aclTensor *groupIndex, 
-  const char      *roundMode, 
-  int64_t          dstType, 
-  int64_t          blocksize, 
-  int64_t          scaleAlg, 
-  double           dstTypeMax, 
-  const aclTensor *y, 
-  const aclTensor *mxscale, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *x,
+  const aclTensor *groupIndex,
+  const char      *roundMode,
+  int64_t          dstType,
+  int64_t          blocksize,
+  int64_t          scaleAlg,
+  double           dstTypeMax,
+  const aclTensor *y,
+  const aclTensor *mxscale,
+  uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnGroupedDynamicMxQuantV2(
-  void          *workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor *executor, 
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
   aclrtStream    stream)
 ```
 
@@ -335,7 +335,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2(
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
-  
+
 ```Cpp
 #include <iostream>
 #include <memory>
@@ -435,7 +435,7 @@ int aclnnGroupedDynamicMxQuantV2Test(int32_t deviceId, aclrtStream& stream)
     aclTensor* mxscaleOut = nullptr;
     //对应BF16的值(0, 8, 64, 512)
     std::vector<uint16_t> xHostData = {{0}, {16640}, {17024}, {17408}, {0}, {16640}, {17024}, {17408}};
-    
+
     std::vector<uint32_t> groupedIndexHostData = {4, 8};
     //对应float8_e4m3的值(0, 4, 32, 256)
     std::vector<uint8_t> yOutHostData = {{0}, {72}, {96}, {120}, {0}, {72}, {96}, {120}};
@@ -466,7 +466,7 @@ int aclnnGroupedDynamicMxQuantV2Test(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> mxscaleOutTensorPtr(mxscaleOut, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> mxscaleOutDeviceAddrPtr(mxscaleOutDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    
+
     // 调用CANN算子库API，需要修改为具体的Api名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;

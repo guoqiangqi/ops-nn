@@ -28,28 +28,28 @@
 
 ```cpp
 aclnnStatus aclnnWeightQuantBatchMatmulGetWorkspaceSize(
-  const aclTensor *x1, 
-  const aclTensor *x2, 
-  const aclTensor *diagonalMatrix, 
-  const aclTensor *deqOffset, 
-  const aclTensor *deqScale, 
-  const aclTensor *addOffset, 
-  const aclTensor *mulScale, 
-  const aclTensor *bias, 
-  bool             transposeX1, 
-  bool             transposeX2, 
-  float            antiquantScale, 
-  float            antiquantOffset, 
-  aclTensor       *out, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *x1,
+  const aclTensor *x2,
+  const aclTensor *diagonalMatrix,
+  const aclTensor *deqOffset,
+  const aclTensor *deqScale,
+  const aclTensor *addOffset,
+  const aclTensor *mulScale,
+  const aclTensor *bias,
+  bool             transposeX1,
+  bool             transposeX2,
+  float            antiquantScale,
+  float            antiquantOffset,
+  aclTensor       *out,
+  uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnWeightQuantBatchMatmul(
-  void              *workspace, 
-  uint64_t           workspaceSize, 
-  aclOpExecutor     *executor, 
+  void              *workspace,
+  uint64_t           workspaceSize,
+  aclOpExecutor     *executor,
   const aclrtStream  stream)
 ```
 

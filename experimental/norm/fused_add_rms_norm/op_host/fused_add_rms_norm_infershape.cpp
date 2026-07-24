@@ -70,4 +70,4 @@ static graphStatus InferDataType4FusedAddRmsNorm(gert::InferDataTypeContext* con
 }
 
 IMPL_OP_INFERSHAPE(FusedAddRmsNorm).InferShape(InferShape4FusedAddRmsNorm).InferDataType(InferDataType4FusedAddRmsNorm);
-}  // namespace ops
+} // namespace ops

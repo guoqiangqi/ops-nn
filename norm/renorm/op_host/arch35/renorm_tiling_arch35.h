@@ -31,7 +31,7 @@ struct RenormTilingKey {
 
 class RenormTiling {
 public:
-    explicit RenormTiling(gert::TilingContext* context) : tilingContext_(context){};
+    explicit RenormTiling(gert::TilingContext* context) : tilingContext_(context) {};
     ge::graphStatus RunTiling(const ReduceOpCompileInfo* compileInfo);
 
 private:

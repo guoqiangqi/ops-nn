@@ -36,11 +36,11 @@ class AdaptiveAvgPool2dApi(BaseApi):
         return output
 
     def init_by_input_data(self, input_data: InputDataset):
-        self.input = input_data.kwargs['input']
+        self.input = input_data.kwargs["input"]
         self.dtype = self.input.dtype
-        self.output_size = input_data.kwargs['output_size']
-    
+        self.output_size = input_data.kwargs["output_size"]
+
     def get_format(self, input_data: InputDataset, index=None, name=None):
-        if len(input_data.kwargs['input'].shape) == 3:
+        if len(input_data.kwargs["input"].shape) == 3:
             return AclFormat.ACL_FORMAT_NCL
         return AclFormat.ACL_FORMAT_NCHW

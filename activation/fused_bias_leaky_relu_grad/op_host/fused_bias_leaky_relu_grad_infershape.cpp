@@ -19,11 +19,11 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferShapeFusedBiasLeakyReluGrad(gert::InferShapeContext *context)
+static ge::graphStatus InferShapeFusedBiasLeakyReluGrad(gert::InferShapeContext* context)
 {
-    const gert::Shape *shape0 = context->GetInputShape(0);
-    const gert::Shape *shape1 = context->GetInputShape(1);
-    gert::Shape *outShape = context->GetOutputShape(0);
+    const gert::Shape* shape0 = context->GetInputShape(0);
+    const gert::Shape* shape1 = context->GetInputShape(1);
+    gert::Shape* outShape = context->GetOutputShape(0);
     if (shape0 == nullptr || shape1 == nullptr || outShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
@@ -61,4 +61,4 @@ static ge::graphStatus InferShapeFusedBiasLeakyReluGrad(gert::InferShapeContext 
 
 IMPL_OP_INFERSHAPE(FusedBiasLeakyReluGrad).InferShape(InferShapeFusedBiasLeakyReluGrad);
 
-}  // namespace ops
+} // namespace ops

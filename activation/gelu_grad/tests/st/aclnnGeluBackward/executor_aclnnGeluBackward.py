@@ -11,16 +11,16 @@
 # ----------------------------------------------------------------------------
 import torch
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.tasks.dataset.base_dataset import OpsDataset
+
 
 @register("aclnn_gelu_backward")
 class TorchGeluBackward(BaseApi):
-
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         grad_output = input_data.kwargs["gradOutput"]
         self = input_data.kwargs["self"]
-        output_data = torch.ops.aten.gelu_backward(grad_output, self, approximate="tanh")
+        output_data = torch.ops.aten.gelu_backward(
+            grad_output, self, approximate="tanh"
+        )
         return output_data

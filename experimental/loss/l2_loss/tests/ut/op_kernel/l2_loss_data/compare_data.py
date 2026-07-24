@@ -17,6 +17,7 @@ import os
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
+
 def compare_data(golden_file_lists, output_file_lists, d_type):
     if d_type == "float16":
         np_dtype = np.float16
@@ -38,15 +39,19 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             for idx in diff_idx[:5]:
                 abs_diff = abs(float(tmp_out[idx]) - float(tmp_gold[idx]))
                 rel_diff = abs_diff / (abs(float(tmp_gold[idx])) + 1e-12)
-                print(f"index: [{idx}]  real output value: [{tmp_out[idx]}] expected value: [{tmp_gold[idx]}]"
-                      f"  abs_diff={abs_diff:.6g}  rel_diff={rel_diff:.3e}")
+                print(
+                    f"index: [{idx}]  real output value: [{tmp_out[idx]}] expected value: [{tmp_gold[idx]}]"
+                    f"  abs_diff={abs_diff:.6g}  rel_diff={rel_diff:.3e}"
+                )
             data_same = False
     return data_same
+
 
 def get_file_lists(dtype):
     golden_file_lists = sorted(glob.glob(curr_dir + "/*golden*.bin"))
     output_file_lists = sorted(glob.glob(curr_dir + "/*output*.bin"))
     return golden_file_lists, output_file_lists
+
 
 def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
@@ -54,6 +59,7 @@ def process(d_type):
     print("compare result:", result)
     return result
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     ret = process(sys.argv[1])
     exit(0 if ret else 1)

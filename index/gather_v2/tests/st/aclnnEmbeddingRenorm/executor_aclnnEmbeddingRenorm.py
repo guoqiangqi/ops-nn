@@ -18,6 +18,7 @@ from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
 
+
 @register("ascend_function_embedding_renorm")
 class AscendFunctionEmbeddingRenorm(BaseApi):
     def __init__(self, task_result: TaskResult):
@@ -26,7 +27,6 @@ class AscendFunctionEmbeddingRenorm(BaseApi):
         self.change_flag = None
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-
         input_self = input_data.kwargs["selfRef"]
         indices = input_data.kwargs["indices"]
         maxNorm = input_data.kwargs["maxNorm"]
@@ -39,7 +39,9 @@ class AscendFunctionEmbeddingRenorm(BaseApi):
         else:
             device = "cpu"
 
-        output = torch.embedding_renorm_(input_self.to(device), indices.to(device), maxNorm, normType)
+        output = torch.embedding_renorm_(
+            input_self.to(device), indices.to(device), maxNorm, normType
+        )
 
         return output
 
@@ -54,7 +56,7 @@ class AclnnEmbeddingRenorm(AclnnBaseApi):
         input_args.pop()
         output_packages[:] = [input_args[0]]
         return input_args, output_packages
-    
+
     def after_call(self, output_packages):
         output = []
         for output_param in output_packages:

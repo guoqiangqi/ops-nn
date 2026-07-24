@@ -257,7 +257,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
     <tr>
     <td>返回值</td>
     <td>错误码</td>
-    <td>描述</td> 
+    <td>描述</td>
     </tr></thead>
     <tr>
     <td align="left">ACLNN_ERR_PARAM_NULLPTR</td>

@@ -9,11 +9,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-__input__ = {
-        "kernel": {
-            "quant_batch_matmul_v3": "quant_batch_matmul_v3_inputs"
-        }
-}
+__input__ = {"kernel": {"quant_batch_matmul_v3": "quant_batch_matmul_v3_inputs"}}
 
 import numpy as np
 import warnings
@@ -34,7 +30,9 @@ def _check_and_fix_unsigned_dtype_nan(tensor, input_index, input_ranges, testcas
     orig_range = None
     if input_ranges is not None:
         try:
-            orig_range = input_ranges[input_index] if input_index < len(input_ranges) else None
+            orig_range = (
+                input_ranges[input_index] if input_index < len(input_ranges) else None
+            )
         except (TypeError, IndexError):
             pass
     orig_low, orig_high = -10, 10
@@ -52,19 +50,34 @@ def _check_and_fix_unsigned_dtype_nan(tensor, input_index, input_ranges, testcas
     return new_data.astype(tensor.dtype)
 
 
-def quant_batch_matmul_v3_inputs(x1, x2, scale, offset = None, bias = None, pertoken_scale = None, *, dtype: int,
-                                 transpose_x1: bool = False, transpose_x2: bool = False,
-                                 group_size:int = 0, **kwargs):
+def quant_batch_matmul_v3_inputs(
+    x1,
+    x2,
+    scale,
+    offset=None,
+    bias=None,
+    pertoken_scale=None,
+    *,
+    dtype: int,
+    transpose_x1: bool = False,
+    transpose_x2: bool = False,
+    group_size: int = 0,
+    **kwargs,
+):
     input_deq_scale = scale
-    output_dtypes = kwargs['output_dtypes']
+    output_dtypes = kwargs["output_dtypes"]
     out_dtype = output_dtypes[0]
-    testcase_name = kwargs.get('testcase_name', 'unknown')
-    input_ranges = kwargs.get('input_ranges', None)
+    testcase_name = kwargs.get("testcase_name", "unknown")
+    input_ranges = kwargs.get("input_ranges", None)
 
     x1 = _check_and_fix_unsigned_dtype_nan(x1, 0, input_ranges, testcase_name)
     x2 = _check_and_fix_unsigned_dtype_nan(x2, 1, input_ranges, testcase_name)
-    input_deq_scale = _check_and_fix_unsigned_dtype_nan(input_deq_scale, 2, input_ranges, testcase_name)
-    pertoken_scale = _check_and_fix_unsigned_dtype_nan(pertoken_scale, 5, input_ranges, testcase_name)
+    input_deq_scale = _check_and_fix_unsigned_dtype_nan(
+        input_deq_scale, 2, input_ranges, testcase_name
+    )
+    pertoken_scale = _check_and_fix_unsigned_dtype_nan(
+        pertoken_scale, 5, input_ranges, testcase_name
+    )
 
     if input_deq_scale.dtype in ("uint64", "int64") and pertoken_scale is None:
         deq_scale_shape = scale.shape
@@ -75,16 +88,21 @@ def quant_batch_matmul_v3_inputs(x1, x2, scale, offset = None, bias = None, pert
 
     return x1, x2, input_deq_scale, offset, bias, pertoken_scale
 
+
 def scale_generate(deq_scale_shape, offset, out_dtype):
     has_offset = offset is not None
 
-    fp32_deq_scale = np.random.uniform(low=-5, high=5, size=deq_scale_shape).astype(np.float32)
+    fp32_deq_scale = np.random.uniform(low=-5, high=5, size=deq_scale_shape).astype(
+        np.float32
+    )
     uint32_deq_scale = np.frombuffer(fp32_deq_scale, np.uint32).reshape(deq_scale_shape)
-    uint32_deq_scale &= 0XFFFFE000
+    uint32_deq_scale &= 0xFFFFE000
 
     if has_offset:
         offset_shape = offset.shape
-        fp32_offset = np.random.uniform(low=-5, high=5, size=offset_shape).astype(np.float32)
+        fp32_offset = np.random.uniform(low=-5, high=5, size=offset_shape).astype(
+            np.float32
+        )
 
     if out_dtype != "int8":
         uint64_deq_scale = np.zeros(deq_scale_shape, np.uint64)
@@ -93,13 +111,16 @@ def scale_generate(deq_scale_shape, offset, out_dtype):
         s9_offset = 0
         if has_offset:
             s9_offset = f32_2_s9(fp32_offset).astype(int).reshape(offset_shape)
-            s9_offset &= 0X1FF
-            s9_offset = s9_offset[0] if deq_scale_shape[-1] < offset_shape[-1] else s9_offset
+            s9_offset &= 0x1FF
+            s9_offset = (
+                s9_offset[0] if deq_scale_shape[-1] < offset_shape[-1] else s9_offset
+            )
         uint64_deq_scale = np.zeros(deq_scale_shape, np.uint64)
         uint64_deq_scale |= np.uint64(uint32_deq_scale)
         uint64_deq_scale |= np.uint64(s9_offset << 37)
         uint64_deq_scale |= 1 << 46
     return uint64_deq_scale
+
 
 def f32_2_s9(array):
     array_round = np.round(array)

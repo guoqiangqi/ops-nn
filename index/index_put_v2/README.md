@@ -23,7 +23,7 @@
     $$
 
   - accumulate = True:
-    
+
     $$
     self[indices]  = self[indices]  + values
     $$

@@ -22,7 +22,7 @@ namespace transpose_quant_batch_mat_mul_advanced {
 class TransposeQuantBatchMatMulAswTiling : public MatMulV3BaseTiling {
 public:
     TransposeQuantBatchMatMulAswTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
-        : MatMulV3BaseTiling(context, cfg){};
+        : MatMulV3BaseTiling(context, cfg) {};
     ~TransposeQuantBatchMatMulAswTiling() override = default;
 
 protected:

@@ -75,9 +75,9 @@
       $$
         y=round(input/scale+offset)
       $$
-  
+
   其中：
-  
+
   - row_max代表每行求最大值。
   - row_min代表每行求最小值。
   - dtypeMax为输出数据类型的最大值。

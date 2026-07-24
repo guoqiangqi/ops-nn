@@ -18,5 +18,5 @@ namespace common {
 at::ScalarType AclDataTypeToScalarType(aclDataType acl_type);
 aclDataType ScalarTypeToAclDataType(at::ScalarType scalar_type);
 
-}  // namespace common
-}  // namespace cann_ops_nn
+} // namespace common
+} // namespace cann_ops_nn

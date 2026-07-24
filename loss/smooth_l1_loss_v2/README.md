@@ -15,15 +15,15 @@
 
 - 算子功能：计算SmoothL1损失函数。
 - 计算公式:
-  
+
   Batch为N的损失函数，当`reduction`为none时，此函数定义为：
 
   $$
   \ell(x,y) = L = \{l_1,\dots,l_N\}^\top
   $$
-  
+
   其中的$l_n$为：
-  
+
   $$
   l_n = \begin{cases}
   0.5(x_n-y_n)^2/beta, & if |x_n-y_n| < beta \\
@@ -39,7 +39,7 @@
   sum(L), & \text{if reduction} = \text{sum}
   \end{cases}
   $$
-  
+
 - 其中：
   - Xn: predictions
   - Yn: labels/truth

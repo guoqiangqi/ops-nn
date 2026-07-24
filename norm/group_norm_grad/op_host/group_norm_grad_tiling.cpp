@@ -64,7 +64,7 @@ using namespace Ops::NN::OpTiling;
 
 class GroupNormGradTiling {
 public:
-    explicit GroupNormGradTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit GroupNormGradTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus Init();
     ge::graphStatus SetKernelTiling();
     void TilingDataPrint() const;

@@ -13,15 +13,13 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "apply_ftrl_v2": "apply_ftrl_v2_golden"
-    }
-}
+__golden__ = {"kernel": {"apply_ftrl_v2": "apply_ftrl_v2_golden"}}
 
 
-def apply_ftrl_v2_golden(var, accum, linear, grad, lr, l1, l2, l2_shrinkage, lr_power, **kwargs):
-    '''
+def apply_ftrl_v2_golden(
+    var, accum, linear, grad, lr, l1, l2, l2_shrinkage, lr_power, **kwargs
+):
+    """
     Golden function for apply_ftrl_v2.
     FTRL V2 optimizer update with shrinkage-type L2 regularization.
 
@@ -43,7 +41,7 @@ def apply_ftrl_v2_golden(var, accum, linear, grad, lr, l1, l2, l2_shrinkage, lr_
 
     Returns:
         [var_out, accum_out, linear_out]
-    '''
+    """
     input_dtype = var.dtype
 
     lr = float(np.asarray(lr).flat[0])
@@ -53,7 +51,11 @@ def apply_ftrl_v2_golden(var, accum, linear, grad, lr, l1, l2, l2_shrinkage, lr_
     lrp = float(np.asarray(lr_power).flat[0])
 
     if var.size == 0:
-        return [var.astype(input_dtype), accum.astype(input_dtype), linear.astype(input_dtype)]
+        return [
+            var.astype(input_dtype),
+            accum.astype(input_dtype),
+            linear.astype(input_dtype),
+        ]
 
     if input_dtype == np.float32:
         var_f = var.astype(np.float32)
@@ -132,6 +134,8 @@ def apply_ftrl_v2_golden(var, accum, linear, grad, lr, l1, l2, l2_shrinkage, lr_
         mask = np.abs(linear_new) > l1
         var_out = np.where(mask, div_result, 0.0)
 
-        return [var_out.astype(input_dtype),
-                accum_new.astype(input_dtype),
-                linear_new.astype(input_dtype)]
+        return [
+            var_out.astype(input_dtype),
+            accum_new.astype(input_dtype),
+            linear_new.astype(input_dtype),
+        ]

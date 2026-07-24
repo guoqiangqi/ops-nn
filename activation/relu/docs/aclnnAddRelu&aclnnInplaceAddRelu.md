@@ -73,7 +73,7 @@
 ## aclnnAddReluGetWorkspaceSize
 
 - **参数说明：**
-  
+
   <table style="undefined;table-layout: fixed; width: 1478px"><colgroup>
     <col style="width: 249px">
     <col style="width: 121px">
@@ -521,8 +521,8 @@ int main() {
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  
-  // aclnnAddRelu接口调用示例  
+
+  // aclnnAddRelu接口调用示例
   // 3. 调用CANN算子库API
   // 调用aclnnAddRelu第一段接口
   ret = aclnnAddReluGetWorkspaceSize(self, other, alpha, out, &workspaceSize, &executor);
@@ -551,8 +551,8 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-    
-  // aclnnInplaceAddRelu接口调用示例  
+
+  // aclnnInplaceAddRelu接口调用示例
   // 3. 调用CANN算子库API
   LOG_PRINT("\ntest aclnnInplaceAddRelu\n");
   // 调用aclnnInplaceAddRelu第一段接口
@@ -577,9 +577,9 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
-  }  
-     
-    
+  }
+
+
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(self);
   aclDestroyTensor(other);

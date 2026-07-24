@@ -43,8 +43,6 @@ static graphStatus InferDataType4ApplyFtrlV2(gert::InferDataTypeContext* context
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ApplyFtrlV2)
-    .InferShape(InferShape4ApplyFtrlV2)
-    .InferDataType(InferDataType4ApplyFtrlV2);
+IMPL_OP_INFERSHAPE(ApplyFtrlV2).InferShape(InferShape4ApplyFtrlV2).InferDataType(InferDataType4ApplyFtrlV2);
 
 } // namespace ops

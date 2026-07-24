@@ -26,7 +26,7 @@ constexpr int64_t UB_MEMORY_ALIGN = 256;
 
 class HardSwishGradV2Tiling {
 public:
-    explicit HardSwishGradV2Tiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit HardSwishGradV2Tiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunBigKernelTiling();
 
 private:

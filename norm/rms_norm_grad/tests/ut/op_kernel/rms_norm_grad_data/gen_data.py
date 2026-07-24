@@ -12,7 +12,7 @@
 
 import sys
 import numpy as np
-import torch
+
 
 def gen_golden_data_simple(n, l, dtype):
     # np.random.seed(1)

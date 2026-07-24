@@ -308,8 +308,8 @@ bool ConvArrMatchWithSize(T& arr1, const T& arr2, size_t size)
 
 class ConvBase : public ConvBaseDeci {
 public:
-    ConvBase(){};
-    explicit ConvBase(gert::TilingContext* context) : context_(context){};
+    ConvBase() {};
+    explicit ConvBase(gert::TilingContext* context) : context_(context) {};
     void ConvBaseInit(ConvAscendcShapesInfo shapeInfo, ConvAscendcDescInfo descInfo, ConvAscendcTilingFlag flagInfo,
                       ConvParamInfo paramInfo, gert::TilingContext* context);
     void ConvBaseInitOpInfo(const ConvTilingParseInfo* opInfo);

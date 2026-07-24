@@ -15,7 +15,7 @@
 
 - 算子功能：LSTM（Long Short-Term Memory，长短时记忆）网络是一种特殊的循环神经网络（RNN）模型。进行LSTM网络计算，接收输入序列和初始状态，返回输出序列和最终状态。相比[aclnnBidirectionLSTM](../bidirection_lstm/docs//aclnnBidirectionLSTM.md)新增了Sequence不等长场景。
 - 计算公式：
-  
+
   $$
   f_t =sigm(W_f[h_{t-1}, x_t] + b_f)\\
   i_t =sigm(W_i[h_{t-1}, x_t] + b_i)\\
@@ -204,4 +204,3 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_bidirection_lstmv2](examples/arch20/test_aclnn_bidirection_lstmv2.cpp) | 通过[aclnnBidirectionLSTMV2](docs/aclnnBidirectionLSTMV2.md)接口方式调用BidirectionLSTMV2算子。    |
- 

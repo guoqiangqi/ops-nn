@@ -49,42 +49,40 @@ protected:
     __aicore__ inline void UpdateCache(const int64_t basicBlockIdx, const LocalTensor<float>& cacheDbeta,
                                        const LocalTensor<float>& cacheDgamma);
     __aicore__ inline void LoadMeanRstd(int32_t taskIdx);
-    __aicore__ inline void LoadDataToUb(
-        TQue<TPosition::VECIN, 1>& inQue, TBuf<TPosition::VECCALC>& tbuf, const GlobalTensor<U>& gm,
-        const int64_t offset, const uint32_t count);
-    __aicore__ inline void CopyInDyAndX(
-        const LocalTensor<T>& dyTensor, const LocalTensor<T>& xTensor, const int64_t offset, const uint32_t burstLen);
-    __aicore__ inline void StoreDxToGm(
-        TQue<TPosition::VECOUT, 1>& outQue, const int64_t gmOffset, const uint32_t count);
+    __aicore__ inline void LoadDataToUb(TQue<TPosition::VECIN, 1>& inQue, TBuf<TPosition::VECCALC>& tbuf,
+                                        const GlobalTensor<U>& gm, const int64_t offset, const uint32_t count);
+    __aicore__ inline void CopyInDyAndX(const LocalTensor<T>& dyTensor, const LocalTensor<T>& xTensor,
+                                        const int64_t offset, const uint32_t burstLen);
+    __aicore__ inline void StoreDxToGm(TQue<TPosition::VECOUT, 1>& outQue, const int64_t gmOffset,
+                                       const uint32_t count);
     template <typename OUT>
-    __aicore__ inline void StoreDgamma(
-        int64_t channelIdx, const GlobalTensor<OUT>& dgammaOut, const LocalTensor<float>& dsTensor,
-        const LocalTensor<float>& dbetaTensor, const float mean, const float rstd);
-    __aicore__ inline void Fp32DgammaDbeta2GM(
-        int64_t channelIdx, GlobalTensor<float>& dgammaOut, const LocalTensor<float>& dsTensor,
-        GlobalTensor<float>& dbetaOut, const LocalTensor<float>& dbetaTensor, const float mean, const float rstd);
-    __aicore__ inline void NonFp32DgammaDbeta2GM(
-        int64_t channelIdx, const LocalTensor<float>& dsTensor, const LocalTensor<float>& dbetaTensor,
-        const float mean, const float rstd);
-    __aicore__ inline void StoreDgammaDbeta(
-        const int32_t taskIdx, const LocalTensor<float>& dsTensor, const LocalTensor<float>& dbetaTensor,
-        const float mean, const float rstd);
-    __aicore__ inline void ComputeSum1Sum2(
-        const LocalTensor<float>& dbetaTensor, const LocalTensor<float>& dsTensor,
-        const LocalTensor<float>& gammaTensor, float& sum1, float& sum2);
-    __aicore__ inline void VFComputeSum1Sum2(
-        const LocalTensor<float>& dbetaTensor, const LocalTensor<float>& dsTensor,
-        const LocalTensor<float>& gammaTensor, float& sum1, float& sum2);
-    __aicore__ inline void VFComputeBinaryFoldSum1Sum2(
-        const LocalTensor<float>& dbetaTensor, const LocalTensor<float>& dsTensor,
-        const LocalTensor<float>& gammaTensor, float& sum1, float& sum2);
-    __aicore__ inline void VFDbetaDgammaBinaryFoldCommon(
-        const LocalTensor<T>& x, const LocalTensor<T>& dy, const LocalTensor<float>& dbeta,
-        const LocalTensor<float>& dgamma, const uint32_t outputOffset, const uint32_t curCNum);
-    __aicore__ inline void VFComputeMode1DxCommon(
-        const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor,
-        const LocalTensor<float>& gammaTensor, const float C2, const float C3, const uint32_t gammaOffset,
-        const uint32_t curCNum);
+    __aicore__ inline void StoreDgamma(int64_t channelIdx, const GlobalTensor<OUT>& dgammaOut,
+                                       const LocalTensor<float>& dsTensor, const LocalTensor<float>& dbetaTensor,
+                                       const float mean, const float rstd);
+    __aicore__ inline void Fp32DgammaDbeta2GM(int64_t channelIdx, GlobalTensor<float>& dgammaOut,
+                                              const LocalTensor<float>& dsTensor, GlobalTensor<float>& dbetaOut,
+                                              const LocalTensor<float>& dbetaTensor, const float mean,
+                                              const float rstd);
+    __aicore__ inline void NonFp32DgammaDbeta2GM(int64_t channelIdx, const LocalTensor<float>& dsTensor,
+                                                 const LocalTensor<float>& dbetaTensor, const float mean,
+                                                 const float rstd);
+    __aicore__ inline void StoreDgammaDbeta(const int32_t taskIdx, const LocalTensor<float>& dsTensor,
+                                            const LocalTensor<float>& dbetaTensor, const float mean, const float rstd);
+    __aicore__ inline void ComputeSum1Sum2(const LocalTensor<float>& dbetaTensor, const LocalTensor<float>& dsTensor,
+                                           const LocalTensor<float>& gammaTensor, float& sum1, float& sum2);
+    __aicore__ inline void VFComputeSum1Sum2(const LocalTensor<float>& dbetaTensor, const LocalTensor<float>& dsTensor,
+                                             const LocalTensor<float>& gammaTensor, float& sum1, float& sum2);
+    __aicore__ inline void VFComputeBinaryFoldSum1Sum2(const LocalTensor<float>& dbetaTensor,
+                                                       const LocalTensor<float>& dsTensor,
+                                                       const LocalTensor<float>& gammaTensor, float& sum1, float& sum2);
+    __aicore__ inline void VFDbetaDgammaBinaryFoldCommon(const LocalTensor<T>& x, const LocalTensor<T>& dy,
+                                                         const LocalTensor<float>& dbeta,
+                                                         const LocalTensor<float>& dgamma, const uint32_t outputOffset,
+                                                         const uint32_t curCNum);
+    __aicore__ inline void VFComputeMode1DxCommon(const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor,
+                                                  const LocalTensor<T>& dyTensor, const LocalTensor<float>& gammaTensor,
+                                                  const float C2, const float C3, const uint32_t gammaOffset,
+                                                  const uint32_t curCNum);
     __aicore__ inline void InitStage2Mode2Buffer();
     __aicore__ inline void InitStage2Mode1Buffer();
     __aicore__ inline void stage2Mode1Process(int64_t cOffset, uint32_t currentCNum);
@@ -565,9 +563,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::StoreDxToGm(TQue<TPosition::VECO
 */
 template <typename T, typename U>
 template <typename OUT>
-__aicore__ inline void GroupNormGradBase<T, U>::StoreDgamma(
-    int64_t channelIdx, const GlobalTensor<OUT>& dgammaOut, const LocalTensor<float>& dsTensor,
-    const LocalTensor<float>& dbetaTensor, const float mean, const float rstd)
+__aicore__ inline void GroupNormGradBase<T, U>::StoreDgamma(int64_t channelIdx, const GlobalTensor<OUT>& dgammaOut,
+                                                            const LocalTensor<float>& dsTensor,
+                                                            const LocalTensor<float>& dbetaTensor, const float mean,
+                                                            const float rstd)
 {
     auto rstdScalar = rstd;
     auto negMeanScalar = -mean;

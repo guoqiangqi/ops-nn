@@ -123,7 +123,7 @@ private:
     uint32_t templateNum_ = 0;
     gert::TilingContext* context_;
     size_t workspaceSizeExt_ = 0; // 额外的workspace，用于block切Repeat时使用
-};                                // class RIGDavidTilingImpl
+}; // class RIGDavidTilingImpl
 
 ge::graphStatus RIGDavidTilingImpl::Init(const RepeatInterleaveGradCompileInfo* compileInfo)
 {

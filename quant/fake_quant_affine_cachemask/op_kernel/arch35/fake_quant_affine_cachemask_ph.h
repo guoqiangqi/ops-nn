@@ -415,7 +415,7 @@ __aicore__ inline void FakeQuantAffineCachemaskPH<T, ZpT, HAS_ZP>::ComputeMulti(
                 }
             }
         } // __VEC_SCOPE__
-    }     // for j
+    } // for j
 
     int64_t totalElem = nRow * segLen;
     AscendC::Cast<half, float>(hBuf, m1Buf, AscendC::RoundMode::CAST_NONE, static_cast<int32_t>(totalElem));

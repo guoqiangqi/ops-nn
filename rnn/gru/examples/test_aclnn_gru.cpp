@@ -45,7 +45,7 @@ void PrintOutResult(const std::string& name, const std::vector<int64_t>& shape, 
     auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
                            size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy %s from device to host failed. ERROR: %d\n", name.c_str(), ret);
-              return );
+              return);
     LOG_PRINT("=== %s shape=[", name.c_str());
     for (size_t i = 0; i < shape.size(); i++) {
         LOG_PRINT("%ld%s", shape[i], (i + 1 < shape.size()) ? "," : "");

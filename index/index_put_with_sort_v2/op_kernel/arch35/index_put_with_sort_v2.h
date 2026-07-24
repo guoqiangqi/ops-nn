@@ -123,9 +123,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtIndexPut
 
                 // 将一维索引k分解为多维索引
                 for (uint64_t i = 0; i < nonIndexedDimNum; i++) {
-                    const uint64_t idxI = AscendC::Simt::UintDiv(remaining, calcParamsPtr->m_[i], calcParamsPtr->shift_[i]);
+                    const uint64_t idxI = AscendC::Simt::UintDiv(remaining, calcParamsPtr->m_[i],
+                                                                 calcParamsPtr->shift_[i]);
                     remaining = remaining - idxI * nonIdxedStride[i]; // 剩余索引
-                    nonIdxedSelfIdx += idxI * nonIdxedSelfStride[i]; // 累加内存偏移
+                    nonIdxedSelfIdx += idxI * nonIdxedSelfStride[i];  // 累加内存偏移
                     nonIdxedValueIdx += idxI * nonIdxedValueStride[i];
                 }
                 AccumT accumValue;

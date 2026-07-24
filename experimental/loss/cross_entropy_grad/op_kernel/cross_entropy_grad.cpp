@@ -25,8 +25,8 @@
 #include "cross_entropy_grad.h"
 
 template <uint32_t schMode>
-__global__ __aicore__ void cross_entropy_grad(GM_ADDR logits, GM_ADDR target,
-                                               GM_ADDR grad_input, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void cross_entropy_grad(GM_ADDR logits, GM_ADDR target, GM_ADDR grad_input, GM_ADDR workspace,
+                                              GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(CrossEntropyGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(CrossEntropyGradTilingData, tilingData, tiling);

@@ -15,15 +15,9 @@
 
 class test_FusedAddRmsNorm_infershape : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "FusedAddRmsNorm Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "FusedAddRmsNorm Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "FusedAddRmsNorm Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "FusedAddRmsNorm Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(test_FusedAddRmsNorm_infershape, FusedAddRmsNorm_infershape_case_0)

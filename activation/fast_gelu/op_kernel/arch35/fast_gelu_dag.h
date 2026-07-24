@@ -83,5 +83,5 @@ struct FastGeluNeedCast {
     using OpDag = DAGSch<Outputs>;
 };
 
-};     // namespace FastGeluDag
+}; // namespace FastGeluDag
 #endif // CANN_CUSTOM_OPS_FAST_GELU_DAG_H

@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -27,8 +27,8 @@ template <typename T>
 class GluGradBigShape {
 public:
     __aicore__ inline GluGradBigShape(){};
-    __aicore__ inline void Init(
-        GM_ADDR gradOut, GM_ADDR self, GM_ADDR out, GM_ADDR workspace, const GluGradTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR gradOut, GM_ADDR self, GM_ADDR out, GM_ADDR workspace,
+                                const GluGradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -58,13 +58,11 @@ private:
     TQue<QuePosition::VECIN, NUM_ONE> inQueueGrad;
     TQue<QuePosition::VECOUT, NUM_ONE> outQueueA;
     TQue<QuePosition::VECOUT, NUM_ONE> outQueueB;
-
-
 };
 
 template <typename T>
-__aicore__ inline void GluGradBigShape<T>::Init(
-    GM_ADDR gradOut, GM_ADDR self, GM_ADDR out, GM_ADDR workspace, const GluGradTilingData* tilingData)
+__aicore__ inline void GluGradBigShape<T>::Init(GM_ADDR gradOut, GM_ADDR self, GM_ADDR out, GM_ADDR workspace,
+                                                const GluGradTilingData* tilingData)
 {
     blockIdx = GetBlockIdx();
     if (blockIdx >= tilingData->realCoreNum) {
@@ -132,8 +130,8 @@ __aicore__ inline void GluGradBigShape<T>::Process()
 }
 
 template <typename T>
-__aicore__ inline void GluGradBigShape<T>::CopyIn(
-    const int64_t& batchIdx, const int64_t& splitIdx, const int64_t& length)
+__aicore__ inline void GluGradBigShape<T>::CopyIn(const int64_t& batchIdx, const int64_t& splitIdx,
+                                                  const int64_t& length)
 {
     LocalTensor<T> ubA = inQueueA.AllocTensor<T>();
     LocalTensor<T> ubB = inQueueB.AllocTensor<T>();
@@ -188,8 +186,8 @@ __aicore__ inline void GluGradBigShape<T>::ComputeGluGrad(const int64_t& count)
 }
 
 template <typename T>
-__aicore__ inline void GluGradBigShape<T>::CopyOut(
-    const int64_t& batchIdx, const int64_t& splitIdx, const int64_t& length)
+__aicore__ inline void GluGradBigShape<T>::CopyOut(const int64_t& batchIdx, const int64_t& splitIdx,
+                                                   const int64_t& length)
 {
     LocalTensor<T> outALocal = outQueueA.DeQue<T>();
     LocalTensor<T> outBLocal = outQueueB.DeQue<T>();

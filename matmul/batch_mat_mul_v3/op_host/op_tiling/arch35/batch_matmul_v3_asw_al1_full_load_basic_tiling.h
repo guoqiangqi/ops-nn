@@ -24,7 +24,7 @@ using namespace matmul_v3_advanced;
 class BatchMatMulV3AswAL1FullLoadBasicTiling : public MatMulV3BasicAswtTiling {
 public:
     BatchMatMulV3AswAL1FullLoadBasicTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
-        : MatMulV3BasicAswtTiling(context, cfg){};
+        : MatMulV3BasicAswtTiling(context, cfg) {};
 
     ~BatchMatMulV3AswAL1FullLoadBasicTiling() override = default;
 
@@ -36,7 +36,7 @@ protected:
     uint64_t GetTilingKey() const override;
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
-    MatMulV3ApiLevel apiLevel_ {MatMulV3ApiLevel::BASIC_LEVEL};
+    MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::BASIC_LEVEL};
 };
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling

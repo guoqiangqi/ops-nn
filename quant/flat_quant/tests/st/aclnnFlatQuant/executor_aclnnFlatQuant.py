@@ -14,18 +14,15 @@ import logging
 import torch
 import ctypes
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import OutputData
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
-from atk.common.utils import get_output_data_infos
-import numpy as np
 
 try:
-    import torch_npu
-    import torchvision
-except Exception as e:
+    pass
+except Exception:
     logging.warning("import torch_npu failed!!!")
+
 
 @register("function_aclnnFlatQuant")
 class FunctionaclnnFlatQuant(BaseApi):
@@ -34,7 +31,7 @@ class FunctionaclnnFlatQuant(BaseApi):
         x = x.to(torch.float)
         p1 = p1.to(torch.float)
         p2 = p2.to(torch.float)
-        if (clipRatio is None):
+        if clipRatio is None:
             clipRatio = 1.0
 
         x_shape = x.shape
@@ -46,8 +43,10 @@ class FunctionaclnnFlatQuant(BaseApi):
         return torch.flatten(qscale / ratio)
 
     def init_by_input_data(self, input_data: InputDataset):
-        if self.device == 'pyaclnn':
-            input_data.kwargs["clipRatio"] = ctypes.c_double(input_data.kwargs["clipRatio"])
+        if self.device == "pyaclnn":
+            input_data.kwargs["clipRatio"] = ctypes.c_double(
+                input_data.kwargs["clipRatio"]
+            )
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         out = None
@@ -65,26 +64,27 @@ class FunctionaclnnFlatQuant(BaseApi):
             elif isinstance(self.output, str):
                 output = input_data.kwargs[self.output]
             else:
-                raise ValueError(
-                    f"self.output {self.output} value is " f"error"
-                )
+                raise ValueError(f"self.output {self.output} value is error")
         return out
 
     # 函数入参签名校验
     def get_cpp_func_signature_type(self):
-        return "aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor *x, const aclTensor *kroneckerP1, \
+        return (
+            "aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor *x, const aclTensor *kroneckerP1, \
                 const aclTensor *kroneckerP2, double clipRatio, aclTensor *out, aclTensor *quantScale, \
                 uint64_t *workspaceSize,aclOpExecutor **executor)"
+        )
 
 
 @register("function_aclnnFlatQuant_pgacl")
 class FunctionaclnnFlatQuant_pgacl(AclnnBaseApi):
-
     def init_by_input_data(self, input_data: InputDataset):
         input_args, output_packages = super().init_by_input_data(input_data)
-        
+
         x = input_data.kwargs["x"]
         input_args.extend([input_args[4]])
-        out = torch.zeros(x.shape[0], x.shape[1], x.shape[2]//8, dtype=torch.int32).npu()
+        out = torch.zeros(
+            x.shape[0], x.shape[1], x.shape[2] // 8, dtype=torch.int32
+        ).npu()
         input_args[4] = self.backend.convert_input_data(out, name="out")[0]
         return input_args, output_packages

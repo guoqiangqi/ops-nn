@@ -13,8 +13,25 @@
 import numpy as np
 import sys
 
-case0_params = [1024, 13000, 0.00007692, 0, 26, 1, 6400, 26, 10, 40 ,6400, 200,3, 6400, 200, 3]
-case1_params = [1024, 4000, 0.00025, 0, 26, 0, 1, 26, 10, 40 ,1, 0,26, 1, 0, 10]
+case0_params = [
+    1024,
+    13000,
+    0.00007692,
+    0,
+    26,
+    1,
+    6400,
+    26,
+    10,
+    40,
+    6400,
+    200,
+    3,
+    6400,
+    200,
+    3,
+]
+case1_params = [1024, 4000, 0.00025, 0, 26, 0, 1, 26, 10, 40, 1, 0, 26, 1, 0, 10]
 
 params_info = {
     "case0": case1_params
@@ -25,8 +42,11 @@ params_info = {
     # "case5": case1_params,
 }
 
+
 def main():
-    params_list = params_info[sys.argv[1]]   # python gen_tiling.py case0  sys.argv[1]="case0"
+    params_list = params_info[
+        sys.argv[1]
+    ]  # python gen_tiling.py case0  sys.argv[1]="case0"
 
     base_params = np.array(params_list, dtype=np.int64)
 
@@ -34,5 +54,5 @@ def main():
     base_params.tofile(tiling_file)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

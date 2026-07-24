@@ -829,7 +829,7 @@ private:
             RegTensor<float> count3;
             RegTensor<float> sumReg3;
 
-            RegTensor<float> saveMean; //保存的sum_mean
+            RegTensor<float> saveMean; // 保存的sum_mean
             RegTensor<float> rM2;
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();

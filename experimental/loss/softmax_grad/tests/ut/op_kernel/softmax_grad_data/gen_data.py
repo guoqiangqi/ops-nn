@@ -22,7 +22,7 @@ import numpy as np
 
 
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip('(').strip(')')
+    shape_str = shape_str.strip("(").strip(")")
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list)
 
@@ -63,15 +63,9 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         golden = softmax_grad_golden(
             tmp_y.astype(np.float32), tmp_dy.astype(np.float32)
         )
-        pack_as_bf16(tmp_y).tofile(
-            "bfloat16_y_t_softmax_grad.bin"
-        )
-        pack_as_bf16(tmp_dy).tofile(
-            "bfloat16_dy_t_softmax_grad.bin"
-        )
-        pack_as_bf16(golden).tofile(
-            "bfloat16_golden_dx_t_softmax_grad.bin"
-        )
+        pack_as_bf16(tmp_y).tofile("bfloat16_y_t_softmax_grad.bin")
+        pack_as_bf16(tmp_dy).tofile("bfloat16_dy_t_softmax_grad.bin")
+        pack_as_bf16(golden).tofile("bfloat16_golden_dx_t_softmax_grad.bin")
     else:
         tmp_y = tmp_y.astype(np_type)
         tmp_dy = tmp_dy.astype(np_type)

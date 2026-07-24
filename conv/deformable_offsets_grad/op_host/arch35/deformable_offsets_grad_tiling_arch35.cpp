@@ -51,7 +51,7 @@ constexpr int64_t SCH_KEY = 1000; // 基础tilingkey为1000
 
 class DeformableOffsetsGradAscendCTilingImpl {
 public:
-    explicit DeformableOffsetsGradAscendCTilingImpl(gert::TilingContext* context) : context_(context){};
+    explicit DeformableOffsetsGradAscendCTilingImpl(gert::TilingContext* context) : context_(context) {};
 
     ge::graphStatus Init(const int64_t coreNum);
     ge::graphStatus DoTiling();

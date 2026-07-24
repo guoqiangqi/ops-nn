@@ -101,7 +101,7 @@ constexpr int64_t FULL_LOAD_DIM_4_HRESHOLD = 4096;  // 4维进入全载模板的
 
 class NonZeroAscendCTilingImpl {
 public:
-    explicit NonZeroAscendCTilingImpl(gert::TilingContext* context) : context_(context){};
+    explicit NonZeroAscendCTilingImpl(gert::TilingContext* context) : context_(context) {};
 
     ge::graphStatus Init(const NonZeroCompileInfo* compileInfo);
     ge::graphStatus DoTiling();

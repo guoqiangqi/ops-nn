@@ -17,6 +17,7 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
 
+
 @register("ascend_function_renorm")
 class AscendFunctionRenorm(BaseApi):
     def __init__(self, task_result: TaskResult):
@@ -25,7 +26,6 @@ class AscendFunctionRenorm(BaseApi):
         self.change_flag = None
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-
         input_self = input_data.kwargs["self"]
         p = input_data.kwargs["p"]
         dim = input_data.kwargs["dim"]
@@ -41,4 +41,3 @@ class AscendFunctionRenorm(BaseApi):
         output = torch.renorm(input_self.to(device), p, dim, maxNorm)
 
         return output
-

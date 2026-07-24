@@ -60,7 +60,7 @@ enum class TilingStrategy { TilingB, TilingL, TilingD };
 
 class ModulateTilingOp {
 public:
-    explicit ModulateTilingOp(gert::TilingContext* context_) : context(context_){};
+    explicit ModulateTilingOp(gert::TilingContext* context_) : context(context_) {};
     void Init();
 
 private:

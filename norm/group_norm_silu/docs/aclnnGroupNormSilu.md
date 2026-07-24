@@ -32,7 +32,7 @@
     $$
 
   - **Silu：**
-  
+
     $$
     out = \frac{groupnormOut}{1+e^{-groupnormOut}}
     $$
@@ -43,23 +43,23 @@
 
 ```c++
 aclnnStatus aclnnGroupNormSiluGetWorkspaceSize(
-    const aclTensor* self, 
-    const aclTensor* gamma, 
-    const aclTensor* beta, 
-    int64_t          group, 
-    double           eps, 
-    aclTensor*       out, 
-    aclTensor*       meanOut, 
-    aclTensor*       rstdOut, 
-    uint64_t*        workspaceSize, 
+    const aclTensor* self,
+    const aclTensor* gamma,
+    const aclTensor* beta,
+    int64_t          group,
+    double           eps,
+    aclTensor*       out,
+    aclTensor*       meanOut,
+    aclTensor*       rstdOut,
+    uint64_t*        workspaceSize,
     aclOpExecutor**  executor);
 ```
 
 ```c++
 aclnnStatus aclnnGroupNormSilu(
-    void *         workspace, 
-    uint64_t       workspaceSize, 
-    aclOpExecutor *executor, 
+    void *         workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
     aclrtStream    stream)
 ```
 
@@ -166,7 +166,7 @@ aclnnStatus aclnnGroupNormSilu(
         <td>数据类型与self保持一致，shape中N是self第1维的大小。</td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
-        <td>(N, group)</td>  
+        <td>(N, group)</td>
         <td>x</td>
     </tr>
     <tr>
@@ -198,7 +198,7 @@ aclnnStatus aclnnGroupNormSilu(
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>

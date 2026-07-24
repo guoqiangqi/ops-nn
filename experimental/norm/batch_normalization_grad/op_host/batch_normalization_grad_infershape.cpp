@@ -32,14 +32,14 @@ using namespace ge;
 namespace ops {
 
 static constexpr int64_t IDX_GRAD_OUTPUT = 0;
-static constexpr int64_t IDX_INPUT       = 1;
-static constexpr int64_t IDX_WEIGHT      = 2;
-static constexpr int64_t IDX_BIAS        = 3;
-static constexpr int64_t IDX_SAVE_MEAN   = 4;
+static constexpr int64_t IDX_INPUT = 1;
+static constexpr int64_t IDX_WEIGHT = 2;
+static constexpr int64_t IDX_BIAS = 3;
+static constexpr int64_t IDX_SAVE_MEAN = 4;
 static constexpr int64_t IDX_SAVE_INVSTD = 5;
-static constexpr int64_t IDX_OUT_GRAD_INPUT   = 0;
-static constexpr int64_t IDX_OUT_GRAD_WEIGHT  = 1;
-static constexpr int64_t IDX_OUT_GRAD_BIAS    = 2;
+static constexpr int64_t IDX_OUT_GRAD_INPUT = 0;
+static constexpr int64_t IDX_OUT_GRAD_WEIGHT = 1;
+static constexpr int64_t IDX_OUT_GRAD_BIAS = 2;
 
 static ge::graphStatus InferShapeBatchNormalizationGrad(gert::InferShapeContext* context)
 {
@@ -77,8 +77,7 @@ static ge::graphStatus InferShapeBatchNormalizationGrad(gert::InferShapeContext*
     }
     int64_t numChannels = inputShape->GetDim(1);
     if (weightShape->GetDim(0) != numChannels) {
-        OP_LOGE(context, "weight size(%ld) != input channel dim(%ld)",
-                weightShape->GetDim(0), numChannels);
+        OP_LOGE(context, "weight size(%ld) != input channel dim(%ld)", weightShape->GetDim(0), numChannels);
         return GRAPH_FAILED;
     }
 
@@ -127,5 +126,7 @@ static ge::graphStatus InferDataTypeBatchNormalizationGrad(gert::InferDataTypeCo
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(BatchNormalizationGrad).InferShape(InferShapeBatchNormalizationGrad).InferDataType(InferDataTypeBatchNormalizationGrad);
+IMPL_OP_INFERSHAPE(BatchNormalizationGrad)
+    .InferShape(InferShapeBatchNormalizationGrad)
+    .InferDataType(InferDataTypeBatchNormalizationGrad);
 } // namespace ops

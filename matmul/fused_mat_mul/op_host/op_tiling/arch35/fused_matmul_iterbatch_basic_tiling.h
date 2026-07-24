@@ -24,7 +24,7 @@ using batch_matmul_v3_advanced::BatchMatMulV3IterBatchBasicApiTiling;
 class FusedMatMulIterBatchApiTiling : public BatchMatMulV3IterBatchBasicApiTiling {
 public:
     FusedMatMulIterBatchApiTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
-        : BatchMatMulV3IterBatchBasicApiTiling(context, cfg){};
+        : BatchMatMulV3IterBatchBasicApiTiling(context, cfg) {};
 
     ~FusedMatMulIterBatchApiTiling() override = default;
 

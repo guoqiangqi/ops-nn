@@ -27,7 +27,7 @@ aclnnStatus aclnnL1LossBackwardGetWorkspaceSize(
     const aclTensor* self,
     const aclTensor* target,
     int64_t          reduction,
-    aclTensor*       gradInput, 
+    aclTensor*       gradInput,
     uint64_t*        workspaceSize,
     aclOpExecutor**  executor)
 ```
@@ -43,7 +43,7 @@ aclnnStatus aclnnL1LossBackward(
 ## aclnnL1LossBackwardGetWorkspaceSize
 
 - **参数说明**
-  
+
   <table class="tg" style="undefined;table-layout: fixed; width: 1435px"><colgroup>
   <col style="width: 205px">
   <col style="width: 120px">
@@ -137,13 +137,13 @@ aclnnStatus aclnnL1LossBackward(
       <td class="tg-0pky">-</td>
     </tr>
   </tbody></table>
-  
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
     <table class="tg" style="undefined;table-layout: fixed; width: 991px"><colgroup>
     <col style="width: 269px">
     <col style="width: 90px">

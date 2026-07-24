@@ -71,6 +71,6 @@ REGISTER_TILING_DATA_CLASS(FusedAddRmsNorm_3, FusedAddRMSNormRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(FusedAddRmsNorm_1001, FusedAddRMSNormRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(FusedAddRmsNorm_1002, FusedAddRMSNormRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(FusedAddRmsNorm_1003, FusedAddRMSNormRegbaseTilingData)
-}  // namespace optiling
+} // namespace optiling
 
-#endif  // OPS_BUILT_IN_OP_TILING_RUNTIME_FUSED_ADD_RMS_NORM_H_
+#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_FUSED_ADD_RMS_NORM_H_

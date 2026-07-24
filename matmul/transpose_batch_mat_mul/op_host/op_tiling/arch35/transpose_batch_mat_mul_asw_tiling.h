@@ -24,7 +24,7 @@ using namespace matmul_v3_advanced;
 class TransposeBatchMatMulAswTiling : public MatMulV3BaseTiling {
 public:
     TransposeBatchMatMulAswTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
-        : MatMulV3BaseTiling(context, cfg){};
+        : MatMulV3BaseTiling(context, cfg) {};
 
     ~TransposeBatchMatMulAswTiling() override = default;
 

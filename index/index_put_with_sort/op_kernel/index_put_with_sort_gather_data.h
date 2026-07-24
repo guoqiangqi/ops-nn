@@ -188,7 +188,7 @@ public:
                                              uint64_t batchIndexEnd)
     {
         uint64_t segmentNums = segmentEnd - segmentStart;
-        if (segmentNums == 1) { //必须注重分支覆盖率
+        if (segmentNums == 1) { // 必须注重分支覆盖率
             GroupAccumulation(segmentStart, segmentEnd, frontIndices, this->castEnable, batchIndexEnd);
         } else {
             uint64_t pre = 0;
@@ -215,7 +215,7 @@ public:
     __aicore__ inline void CopyOutMidOfBatch(uint64_t segmentStart, uint64_t segmentEnd, uint64_t frontIndices)
     {
         uint64_t segmentNums = segmentEnd - segmentStart;
-        if (segmentNums == 1) { //必须注重分支覆盖率
+        if (segmentNums == 1) { // 必须注重分支覆盖率
             int32_t indexValue = this->indexLocal.GetValue(segmentStart);
             OneIndexCopyToOut(frontIndices, 0, indexValue);
         } else {
@@ -401,7 +401,7 @@ public:
         uint64_t bufferStart = this->castEnable * VALUES_UB_NUMS;
         LocalTensor<IT> valuesLocalNow = this->valuesLocal[bufferStart];
 
-        if (indicesNums == 1) { //必须注重分支覆盖率
+        if (indicesNums == 1) { // 必须注重分支覆盖率
             int32_t posIdxValue = this->posIdxLocal.GetValue(indicesStart);
             uint64_t src = posIdxValue * this->sliceSize;
             CopyGm2Ub<IT>(valuesLocalNow, this->valuesGm[src], this->sliceSize);

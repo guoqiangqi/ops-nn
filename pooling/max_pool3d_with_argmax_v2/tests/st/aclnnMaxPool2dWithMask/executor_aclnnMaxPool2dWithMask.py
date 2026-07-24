@@ -18,19 +18,26 @@ from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
+
 @register("ascend_method_torch_nn_MaxPool2dWithMask")
 class MethodTorchNnMaxPool2DWithMaskApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         gradIn = None
-        if self.device == 'cpu':
+        if self.device == "cpu":
             self_tensor = input_data.kwargs["self"]
             kernelSize = input_data.kwargs["kernelSize"]
             stride = input_data.kwargs["stride"]
             padding = input_data.kwargs["padding"]
             dilation = input_data.kwargs["dilation"]
             ceilMode = input_data.kwargs["ceilMode"]
-            m = torch.nn.MaxPool2d(kernel_size=kernelSize, stride=stride, padding=padding,
-                                   dilation=dilation, return_indices=True, ceil_mode=ceilMode)
+            m = torch.nn.MaxPool2d(
+                kernel_size=kernelSize,
+                stride=stride,
+                padding=padding,
+                dilation=dilation,
+                return_indices=True,
+                ceil_mode=ceilMode,
+            )
 
             ori_type = self_tensor.dtype
             out, indices = m(self_tensor.to(torch.float32))
@@ -40,15 +47,16 @@ class MethodTorchNnMaxPool2DWithMaskApi(BaseApi):
         return out
 
     def get_format(self, input_data: InputDataset, index=None, name=None):
-        if len(input_data.kwargs['self'].shape) == 3:
+        if len(input_data.kwargs["self"].shape) == 3:
             return AclFormat.ACL_FORMAT_ND
         return AclFormat.ACL_FORMAT_NCHW
+
 
 @register("aclnn_max_pool_2d_with_mask")
 class MaxPool2dWithMaskAclnnApi(AclnnBaseApi):
     def init_by_input_data(self, input_data: InputDataset):
-        input_args = [] # 算子入参列表
-        output_packages = [] # 算子出参数据包列表
+        input_args = []  # 算子入参列表
+        output_packages = []  # 算子出参数据包列表
         is_ND = 0
 
         if self.device == "gpu":
@@ -65,7 +73,7 @@ class MaxPool2dWithMaskAclnnApi(AclnnBaseApi):
         for i, arg in enumerate(input_data.args):
             data = self.backend.convert_input_data(arg, index=i)
             input_args.extend(data)
-        
+
         for name, kwarg in input_data.kwargs.items():
             if name == "self":
                 if len(kwarg.shape) == 3:
@@ -78,7 +86,7 @@ class MaxPool2dWithMaskAclnnApi(AclnnBaseApi):
                 k_h = kwarg[0]
                 k_w = kwarg[1]
                 H_indices = k_h * k_w
-            
+
             data = self.backend.convert_input_data(kwarg, name=name)
             input_args.extend(data)
 
@@ -92,7 +100,7 @@ class MaxPool2dWithMaskAclnnApi(AclnnBaseApi):
                     N_out, C_out, H_out, W_out = output_data.shape
             output = self.backend.convert_output_data(output_data, index)
             output_packages.extend(output)
-        
+
         # 将算子输出Tensor追加到输入参数
         input_args.extend(output_packages)
 
@@ -104,7 +112,7 @@ class MaxPool2dWithMaskAclnnApi(AclnnBaseApi):
         input_args.extend(value_to_insert)
 
         return input_args, output_packages
-    
+
     def after_call(self, output_packages):
         output = []
         for output_pack in output_packages:

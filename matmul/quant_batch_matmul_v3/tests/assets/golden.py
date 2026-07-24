@@ -12,6 +12,7 @@
 import numpy as np
 import en_dtypes
 import ml_dtypes
+
 np_fp4_e2m1 = en_dtypes.float4_e2m1
 np_fp4_e1m2 = en_dtypes.float4_e1m2
 np_hif8 = en_dtypes.hifloat8
@@ -21,11 +22,7 @@ np_fp8_e4m3 = ml_dtypes.float8_e4m3fn
 np_fp8_e5m2 = ml_dtypes.float8_e5m2
 np_int4 = ml_dtypes.int4
 
-__golden__ = {
-	     "kernel": {
-	         "quant_batch_matmul_v3": "quant_batch_matmul_v3_golden"
-	     }
-	 }
+__golden__ = {"kernel": {"quant_batch_matmul_v3": "quant_batch_matmul_v3_golden"}}
 
 
 # 参数命名与算子定义(V3 op index)及V5 API的对应关系:
@@ -53,15 +50,36 @@ __golden__ = {
 #   is_bias_vec时bias在×x2Scale后加入(fixpipe后处理).
 #   T-C-static(uint64)和T-C-dynamic(float32/bf16)合并为单个_compute_tc函数.
 
-def quant_batch_matmul_v3_golden(x1, x2, scale, offset=None, bias=None, pertoken_scale=None,
-                                 *, dtype: int, transpose_x1: bool = False, transpose_x2: bool = False,
-                                 group_size: int = 0, **kwargs):
-    scale_dtype = kwargs.get('scale_dtype', _dtype_to_str(scale.dtype))
+
+def quant_batch_matmul_v3_golden(
+    x1,
+    x2,
+    scale,
+    offset=None,
+    bias=None,
+    pertoken_scale=None,
+    *,
+    dtype: int,
+    transpose_x1: bool = False,
+    transpose_x2: bool = False,
+    group_size: int = 0,
+    **kwargs,
+):
+    scale_dtype = kwargs.get("scale_dtype", _dtype_to_str(scale.dtype))
     x1, x2, scale, offset, bias, pertoken_scale = customize_inputs(
-        x1, x2, scale, offset, bias, pertoken_scale,
-        dtype=dtype, transpose_x1=transpose_x1, transpose_x2=transpose_x2,
-        group_size=group_size, **kwargs)
-    y_dtype = kwargs.get('output_dtypes', ['float32'])[0]
+        x1,
+        x2,
+        scale,
+        offset,
+        bias,
+        pertoken_scale,
+        dtype=dtype,
+        transpose_x1=transpose_x1,
+        transpose_x2=transpose_x2,
+        group_size=group_size,
+        **kwargs,
+    )
+    y_dtype = kwargs.get("output_dtypes", ["float32"])[0]
     x1_dtype = _dtype_to_str(x1.dtype)
     x2_dtype = _dtype_to_str(x2.dtype)
     bias_dtype = _dtype_to_str(bias.dtype) if bias is not None else None
@@ -69,24 +87,46 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset=None, bias=None, pertoken
     x1_scale = pertoken_scale
     group_size_m, group_size_n, group_size_k = _unpack_groupsize(group_size)
     quant_mode = _determine_quant_mode(
-        x1_dtype, x2_dtype, x1_scale, x2_scale, scale_dtype, group_size_n)
+        x1_dtype, x2_dtype, x1_scale, x2_scale, scale_dtype, group_size_n
+    )
     do_scale_gen = _needs_scale_generate(x1_dtype, x2_scale, bias_dtype, scale_dtype)
-    is_bias_vec = x1_dtype in ('int8', 'int4') and \
-                  bias_dtype is not None and \
-                  bias_dtype in ('bfloat16', 'float16', 'float32')
+    is_bias_vec = (
+        x1_dtype in ("int8", "int4")
+        and bias_dtype is not None
+        and bias_dtype in ("bfloat16", "float16", "float32")
+    )
     if offset is not None:
         offset = offset.astype(np.float32)
         if x2_scale.shape[-1] < offset.shape[-1]:
             offset = offset[0]
     if quant_mode == "G-G":
-        y = _compute_mx(x1, x2, x2_scale, x1_scale, bias, bias_dtype,
-                        transpose_x1, transpose_x2, y_dtype)
+        y = _compute_mx(
+            x1,
+            x2,
+            x2_scale,
+            x1_scale,
+            bias,
+            bias_dtype,
+            transpose_x1,
+            transpose_x2,
+            y_dtype,
+        )
     elif quant_mode == "B-B":
-        y = _compute_perblock(x1, x2, x2_scale, x1_scale,
-                              group_size_m, group_size_n, group_size_k,
-                              transpose_x1, transpose_x2, y_dtype, bias)
+        y = _compute_perblock(
+            x1,
+            x2,
+            x2_scale,
+            x1_scale,
+            group_size_m,
+            group_size_n,
+            group_size_k,
+            transpose_x1,
+            transpose_x2,
+            y_dtype,
+            bias,
+        )
     else:
-        if x1_dtype in ('int8', 'int4') and x2_dtype in ('int8', 'int4'):
+        if x1_dtype in ("int8", "int4") and x2_dtype in ("int8", "int4"):
             x1 = x1.astype(np.int32)
             x2 = x2.astype(np.int32)
         else:
@@ -97,16 +137,31 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset=None, bias=None, pertoken
         if transpose_x2:
             x2 = np.transpose(x2, _gen_axes_for_transpose(len(x2.shape) - 2, [1, 0]))
         matmul_out = np.matmul(x1, x2)
-        if y_dtype == 'int8':
+        if y_dtype == "int8":
             y = _compute_requant(matmul_out, x2_scale, offset, bias, bias_dtype)
-        elif y_dtype == 'int32':
+        elif y_dtype == "int32":
             y = _compute_int32(matmul_out, bias, bias_dtype)
         elif quant_mode == "K-C":
-            y = _compute_pertoken(matmul_out, x2_scale, x1_scale, bias, bias_dtype,
-                                  is_bias_vec, y_dtype, x1_dtype)
+            y = _compute_pertoken(
+                matmul_out,
+                x2_scale,
+                x1_scale,
+                bias,
+                bias_dtype,
+                is_bias_vec,
+                y_dtype,
+                x1_dtype,
+            )
         elif quant_mode == "T-C":
-            y = _compute_tc(matmul_out, x2_scale, bias, bias_dtype,
-                            do_scale_gen, is_bias_vec, y_dtype)
+            y = _compute_tc(
+                matmul_out,
+                x2_scale,
+                bias,
+                bias_dtype,
+                do_scale_gen,
+                is_bias_vec,
+                y_dtype,
+            )
         else:
             if matmul_out.dtype == np.int32:
                 matmul_out = matmul_out.astype(np.float32)
@@ -114,23 +169,36 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset=None, bias=None, pertoken
     return [y]
 
 
-
-def customize_inputs(x1, x2, scale, offset=None, bias=None, pertoken_scale=None,
-                     *, dtype: int, transpose_x1: bool = False, transpose_x2: bool = False,
-                     group_size: int = 0, **kwargs):
+def customize_inputs(
+    x1,
+    x2,
+    scale,
+    offset=None,
+    bias=None,
+    pertoken_scale=None,
+    *,
+    dtype: int,
+    transpose_x1: bool = False,
+    transpose_x2: bool = False,
+    group_size: int = 0,
+    **kwargs,
+):
     if scale.dtype in (np.uint64, np.int64):
         deq_scale = _u64_to_deq_scale(scale)
         if offset is not None:
             offset = _u64_to_offset(scale)
     else:
         deq_scale = scale
-    input_formats = kwargs.get('input_formats', ())
-    input_ori_shapes = kwargs.get('input_ori_shapes', ())
-    if len(input_formats) > 1 and input_formats[1] == 'FRACTAL_NZ':
+    input_formats = kwargs.get("input_formats", ())
+    input_ori_shapes = kwargs.get("input_ori_shapes", ())
+    if len(input_formats) > 1 and input_formats[1] == "FRACTAL_NZ":
         ori_shape = input_ori_shapes[1] if len(input_ori_shapes) > 1 else None
         x2 = _nz_to_nd(x2, ori_shape)
-    if len(input_formats) > 2 and input_formats[2] == 'FRACTAL_NZ' and \
-       kwargs.get('scale_dtype') not in ("uint64", "int64"):
+    if (
+        len(input_formats) > 2
+        and input_formats[2] == "FRACTAL_NZ"
+        and kwargs.get("scale_dtype") not in ("uint64", "int64")
+    ):
         ori_shape = input_ori_shapes[2] if len(input_ori_shapes) > 2 else None
         deq_scale = _nz_to_nd(deq_scale, ori_shape)
     return x1, x2, deq_scale, offset, bias, pertoken_scale
@@ -142,6 +210,7 @@ def pre_compare(*outputs, **kwargs):
 
 class QuantBatchMatmulV3Assets:
     """quant_batch_matmul_v3 算子的全部资产（每个都是可选的）"""
+
     golden = quant_batch_matmul_v3_golden
     customize_inputs = customize_inputs
     pre_compare = pre_compare
@@ -149,23 +218,35 @@ class QuantBatchMatmulV3Assets:
     tolerance = {
         "float32": {
             "standard": "BenchmarkCompareStandard",
-            "avg_re_rtol": 2.0, "max_re_rtol": 5.0, "rmse_rtol": 2.0,
-            "small_value": 1e-6, "small_value_atol": 1e-9,
+            "avg_re_rtol": 2.0,
+            "max_re_rtol": 5.0,
+            "rmse_rtol": 2.0,
+            "small_value": 1e-6,
+            "small_value_atol": 1e-9,
         },
         "float16": {
             "standard": "BenchmarkCompareStandard",
-            "avg_re_rtol": 2.0, "max_re_rtol": 10.0, "rmse_rtol": 2.0,
-            "small_value": 0.001, "small_value_atol": 1e-5,
+            "avg_re_rtol": 2.0,
+            "max_re_rtol": 10.0,
+            "rmse_rtol": 2.0,
+            "small_value": 0.001,
+            "small_value_atol": 1e-5,
         },
         "bfloat16": {
             "standard": "BenchmarkCompareStandard",
-            "avg_re_rtol": 2.0, "max_re_rtol": 10.0, "rmse_rtol": 2.0,
-            "small_value": 0.001, "small_value_atol": 1e-5,
+            "avg_re_rtol": 2.0,
+            "max_re_rtol": 10.0,
+            "rmse_rtol": 2.0,
+            "small_value": 0.001,
+            "small_value_atol": 1e-5,
         },
         "float8_e5m2": {
             "standard": "BenchmarkCompareStandard",
-            "avg_re_rtol": 2.0, "max_re_rtol": 10.0, "rmse_rtol": 2.0,
-            "small_value": 0.001, "small_value_atol": 1e-5,
+            "avg_re_rtol": 2.0,
+            "max_re_rtol": 10.0,
+            "rmse_rtol": 2.0,
+            "small_value": 0.001,
+            "small_value_atol": 1e-5,
         },
         "int32": {"standard": "BinaryMatch"},
         "int8": {"standard": "IsClose", "rtol": 0, "atol": 1},
@@ -176,8 +257,10 @@ class QuantBatchMatmulV3Assets:
 # 量化模式计算函数 — 每种量化类型一个函数, 函数前注释给出计算基础流程
 # ----------------------------------------------------------------------------
 
-def _compute_mx(x1, x2, x2_scale, x1_scale, bias, bias_dtype,
-                transpose_x1, transpose_x2, y_dtype):
+
+def _compute_mx(
+    x1, x2, x2_scale, x1_scale, bias, bias_dtype, transpose_x1, transpose_x2, y_dtype
+):
     # MX(G-G) 计算流程:
     # 1. x1/x2转换为float32
     # 2. 将x1Scale(E8M0)预乘到x1, 将x2Scale(E8M0)预乘到x2 (含transpose对齐和K轴padding)
@@ -194,24 +277,28 @@ def _compute_mx(x1, x2, x2_scale, x1_scale, bias, bias_dtype,
         x1_scale_mx = np.swapaxes(x1_scale_mx, -1, -2)
         if len(x1_scale_mx.shape) == 3:
             x1_scale_mx = x1_scale_mx.reshape(
-                x1_scale_mx.shape[0] * x1_scale_mx.shape[1], x1_scale_mx.shape[2])
+                x1_scale_mx.shape[0] * x1_scale_mx.shape[1], x1_scale_mx.shape[2]
+            )
         x1_scale_mx = np.swapaxes(x1_scale_mx, -1, -2)
     else:
         if len(x1_scale_mx.shape) == 3:
             x1_scale_mx = x1_scale_mx.reshape(
-                x1_scale_mx.shape[0], x1_scale_mx.shape[1] * x1_scale_mx.shape[2])
+                x1_scale_mx.shape[0], x1_scale_mx.shape[1] * x1_scale_mx.shape[2]
+            )
 
     if transpose_x2:
         x2 = np.swapaxes(x2, -1, -2)
         if len(x2_scale_mx.shape) == 3:
             x2_scale_mx = x2_scale_mx.reshape(
-                x2_scale_mx.shape[0], x2_scale_mx.shape[1] * x2_scale_mx.shape[2])
+                x2_scale_mx.shape[0], x2_scale_mx.shape[1] * x2_scale_mx.shape[2]
+            )
         x2_scale_mx = np.swapaxes(x2_scale_mx, -1, -2)
     else:
         x2_scale_mx = np.swapaxes(x2_scale_mx, -1, -2)
         if len(x2_scale_mx.shape) == 3:
             x2_scale_mx = x2_scale_mx.reshape(
-                x2_scale_mx.shape[0] * x2_scale_mx.shape[1], x2_scale_mx.shape[2])
+                x2_scale_mx.shape[0] * x2_scale_mx.shape[1], x2_scale_mx.shape[2]
+            )
 
     k_dim = x1.shape[-1]
     if _ceil_div(k_dim, 32) % 2 != 0:
@@ -226,11 +313,19 @@ def _compute_mx(x1, x2, x2_scale, x1_scale, bias, bias_dtype,
     x1_pad_len = x1_scale_mx_br.shape[-1] - x1.shape[-1]
     x2_pad_len = x2_scale_mx_br.shape[-2] - x2.shape[-2]
     if x1_pad_len > 0:
-        x1 = np.pad(x1, [(0, 0)] * (x1_dims - 1) + [(0, x1_pad_len)],
-                     mode='constant', constant_values=0)
+        x1 = np.pad(
+            x1,
+            [(0, 0)] * (x1_dims - 1) + [(0, x1_pad_len)],
+            mode="constant",
+            constant_values=0,
+        )
     if x2_pad_len > 0:
-        x2 = np.pad(x2, [(0, 0)] * (x2_dims - 2) + [(0, x2_pad_len)] + [(0, 0)],
-                     mode='constant', constant_values=0)
+        x2 = np.pad(
+            x2,
+            [(0, 0)] * (x2_dims - 2) + [(0, x2_pad_len)] + [(0, 0)],
+            mode="constant",
+            constant_values=0,
+        )
 
     x1 = x1 * x1_scale_mx_br
     x2 = x2 * x2_scale_mx_br
@@ -243,9 +338,19 @@ def _compute_mx(x1, x2, x2_scale, x1_scale, bias, bias_dtype,
     return y
 
 
-def _compute_perblock(x1, x2, x2_scale, x1_scale,
-                      group_size_m, group_size_n, group_size_k,
-                      transpose_x1, transpose_x2, y_dtype, bias=None):
+def _compute_perblock(
+    x1,
+    x2,
+    x2_scale,
+    x1_scale,
+    group_size_m,
+    group_size_n,
+    group_size_k,
+    transpose_x1,
+    transpose_x2,
+    y_dtype,
+    bias=None,
+):
     # B-B(PerBlock) 计算流程:
     # 1. x1/x2转换为float32
     # 2. 对x1Scale/x2Scale做transpose对齐x1/x2的行列方向
@@ -261,10 +366,14 @@ def _compute_perblock(x1, x2, x2_scale, x1_scale,
 
     if transpose_x1:
         x1 = np.transpose(x1, _gen_axes_for_transpose(len(x1.shape) - 2, [1, 0]))
-        x1_scale_f = np.transpose(x1_scale_f, _gen_axes_for_transpose(len(x1_scale_f.shape) - 2, [1, 0]))
+        x1_scale_f = np.transpose(
+            x1_scale_f, _gen_axes_for_transpose(len(x1_scale_f.shape) - 2, [1, 0])
+        )
     if transpose_x2:
         x2 = np.transpose(x2, _gen_axes_for_transpose(len(x2.shape) - 2, [1, 0]))
-        x2_scale_f = np.transpose(x2_scale_f, _gen_axes_for_transpose(len(x2_scale_f.shape) - 2, [1, 0]))
+        x2_scale_f = np.transpose(
+            x2_scale_f, _gen_axes_for_transpose(len(x2_scale_f.shape) - 2, [1, 0])
+        )
 
     batch_x1 = list(x1.shape[:-2])
     batch_x2 = list(x2.shape[:-2])
@@ -290,9 +399,13 @@ def _compute_perblock(x1, x2, x2_scale, x1_scale,
         if batch_x2 != batch_out:
             x2 = np.broadcast_to(x2, batch_out + list(x2.shape[-2:]))
         if batch_ps != batch_out:
-            x1_scale_f = np.broadcast_to(x1_scale_f, batch_out + list(x1_scale_f.shape[-2:]))
+            x1_scale_f = np.broadcast_to(
+                x1_scale_f, batch_out + list(x1_scale_f.shape[-2:])
+            )
         if batch_ds != batch_out:
-            x2_scale_f = np.broadcast_to(x2_scale_f, batch_out + list(x2_scale_f.shape[-2:]))
+            x2_scale_f = np.broadcast_to(
+                x2_scale_f, batch_out + list(x2_scale_f.shape[-2:])
+            )
 
         batch_all = int(np.prod(batch_out))
         x1 = x1.reshape([batch_all] + list(x1.shape[-2:]))
@@ -319,7 +432,10 @@ def _compute_perblock(x1, x2, x2_scale, x1_scale,
                 x1_s_col = np.expand_dims(x1_scale_m[i, :, k_idx], axis=1)
                 x2_s_row = np.expand_dims(x2_scale_n[i, k_idx, :], axis=0)
                 scale_mul = x1_s_col * x2_s_row
-                y[i] += np.matmul(x1[i, :, k_start:k_end], x2[i, k_start:k_end, :]) * scale_mul
+                y[i] += (
+                    np.matmul(x1[i, :, k_start:k_end], x2[i, k_start:k_end, :])
+                    * scale_mul
+                )
         if batch_out:
             y = y.reshape(batch_out + [m, n])
     else:
@@ -337,8 +453,9 @@ def _compute_perblock(x1, x2, x2_scale, x1_scale,
     return _cast_output_dtype(y, y_dtype)
 
 
-def _compute_pertoken(matmul_out, x2_scale, x1_scale, bias, bias_dtype,
-                      is_bias_vec, y_dtype, x1_dtype):
+def _compute_pertoken(
+    matmul_out, x2_scale, x1_scale, bias, bias_dtype, is_bias_vec, y_dtype, x1_dtype
+):
     # K-C(PerToken参与) 计算流程:
     # 1. INT32 bias前加 (int32域加法, 与硬件fixpipe一致)
     # 2. 转float32: 判断isDoubleScale → merged_scale或分离scale乘法 (float32域)
@@ -349,8 +466,11 @@ def _compute_pertoken(matmul_out, x2_scale, x1_scale, bias, bias_dtype,
         out = out + bias
 
     out = out.astype(np.float32)
-    is_two_scale = x1_dtype in ("float8_e4m3fn", "float8_e5m2", "hifloat8") and \
-                   x1_scale.shape[0] == 1 and x2_scale.shape[0] == 1
+    is_two_scale = (
+        x1_dtype in ("float8_e4m3fn", "float8_e5m2", "hifloat8")
+        and x1_scale.shape[0] == 1
+        and x2_scale.shape[0] == 1
+    )
     if is_two_scale:
         merged_scale = x2_scale.astype(np.float32) * x1_scale.astype(np.float32)
         merged_scale_slice = np.expand_dims(merged_scale, axis=1)
@@ -363,13 +483,14 @@ def _compute_pertoken(matmul_out, x2_scale, x1_scale, bias, bias_dtype,
         out = out + bias.astype(np.float32)
     if is_bias_vec and bias is not None:
         return _cast_output_dtype(out + bias.astype(np.float32), y_dtype)
-    if y_dtype == 'float32':
+    if y_dtype == "float32":
         return out.astype(np.float32)
     return _cast_output_dtype(out, y_dtype)
 
 
-def _compute_tc(matmul_out, x2_scale, bias, bias_dtype,
-                do_scale_gen, is_bias_vec, y_dtype):
+def _compute_tc(
+    matmul_out, x2_scale, bias, bias_dtype, do_scale_gen, is_bias_vec, y_dtype
+):
     # T-C(PerTensor/PerChannel, x1Scale不参与) 计算流程:
     # customize_inputs已将UINT64 scale转为float32 deq_scale,
     # T-C-static(uint64)和T-C-dynamic(float32/bf16)合并处理, bias位置由is_bias_vec决定.
@@ -398,7 +519,7 @@ def _compute_tc(matmul_out, x2_scale, bias, bias_dtype,
 
     if is_bias_vec and bias is not None:
         return _cast_output_dtype(out + bias.astype(np.float32), y_dtype)
-    if y_dtype == 'float32':
+    if y_dtype == "float32":
         return out.astype(np.float32)
     return _cast_output_dtype(out, y_dtype)
 
@@ -439,8 +560,10 @@ def _compute_int32(matmul_out, bias, bias_dtype):
 # 量化模式判定与辅助函数
 # ----------------------------------------------------------------------------
 
-def _determine_quant_mode(x1_dtype, x2_dtype, x1_scale, x2_scale,
-                          scale_dtype, group_size_n):
+
+def _determine_quant_mode(
+    x1_dtype, x2_dtype, x1_scale, x2_scale, scale_dtype, group_size_n
+):
     # 量化模式判定流程对齐op_tiling代码: 双轴(x1+x2)独立判定 → 组合映射
     # Step1判x2(x2Scale侧): P1(MX)→P2(PerBlock)→P3(PerTensor)→P4(PerChannel)
     # Step2判x1(x1Scale侧): P0(skip)→P1(MX)→P2(PerBlock)→P3(PERTENSOR/isDoubleScale)→P4(PERTOKEN)
@@ -460,22 +583,27 @@ def _determine_quant_mode(x1_dtype, x2_dtype, x1_scale, x2_scale,
 
     # Step1 P1 + Step2 P1: MX — both x1 and x2 must be fp4/fp8
     # FP8×FP4 mx伪量化已去除: x1和x2必须同属fp4或fp8族
-    if x1_scale is not None and \
-       x1_dtype in fp4_fp8 and x2_dtype in fp4_fp8 and \
-       scale_dtype == "float8_e8m0":
+    if (
+        x1_scale is not None
+        and x1_dtype in fp4_fp8
+        and x2_dtype in fp4_fp8
+        and scale_dtype == "float8_e8m0"
+    ):
         return "G-G"
 
     # Step1 P2 + Step2 P2: PerBlock (B-B) — 仅FP8/HIF8, 不含INT8/INT4
     # 代码条件: isFp8Hif8Input ∧ scaleDtype==FP32 ∧ scaleShapeLen>1
     #            ∧ (scaleShapeLen>2 ∨ scaleDim0!=1 ∨ groupSizeN>1)
     #            isFp8Hif8Input ∧ perTokenScaleDtype==FP32 ∧ pertokenLen>1
-    if x1_scale is not None and \
-       x1_dtype in fp8_hif8 and \
-       scale_dtype == "float32" and \
-       _dtype_to_str(x1_scale.dtype) == "float32" and \
-       x2_scale.ndim > 1 and \
-       (x2_scale.ndim > 2 or x2_scale.shape[0] != 1 or group_size_n > 1) and \
-       x1_scale.ndim > 1:
+    if (
+        x1_scale is not None
+        and x1_dtype in fp8_hif8
+        and scale_dtype == "float32"
+        and _dtype_to_str(x1_scale.dtype) == "float32"
+        and x2_scale.ndim > 1
+        and (x2_scale.ndim > 2 or x2_scale.shape[0] != 1 or group_size_n > 1)
+        and x1_scale.ndim > 1
+    ):
         return "B-B"
 
     # Step2 P3-P4: x1Scale参与 — K-C/T-C动态FP8/HIF8/T-T动态(isDoubleScale)
@@ -553,9 +681,13 @@ def _gen_axes_for_transpose(offset, base):
 
 def _cast_output_dtype(arr, dtype_name):
     dtype_map = {
-        "float16": np.float16, "float32": np.float32, "int32": np.int32,
-        "int8": np.int8, "bfloat16": np_bfloat16,
-        "hifloat8": np_hif8, "float8_e4m3fn": np_fp8_e4m3,
+        "float16": np.float16,
+        "float32": np.float32,
+        "int32": np.int32,
+        "int8": np.int8,
+        "bfloat16": np_bfloat16,
+        "hifloat8": np_hif8,
+        "float8_e4m3fn": np_fp8_e4m3,
         "float8_e5m2": np_fp8_e5m2,
     }
     target = dtype_map.get(dtype_name)
@@ -566,22 +698,37 @@ def _cast_output_dtype(arr, dtype_name):
 
 def _dtype_to_str(dtype):
     dtype_map = {
-        np.float16: "float16", np.float32: "float32", np.float64: "float64",
-        np.int8: "int8", np.int32: "int32", np.uint64: "uint64",
-        np_bfloat16: "bfloat16", np_int4: "int4",
-        np_fp8_e4m3: "float8_e4m3fn", np_fp8_e5m2: "float8_e5m2",
-        np_hif8: "hifloat8", np_mx_scale: "float8_e8m0",
-        np_fp4_e2m1: "float4_e2m1", np_fp4_e1m2: "float4_e1m2",
+        np.float16: "float16",
+        np.float32: "float32",
+        np.float64: "float64",
+        np.int8: "int8",
+        np.int32: "int32",
+        np.uint64: "uint64",
+        np_bfloat16: "bfloat16",
+        np_int4: "int4",
+        np_fp8_e4m3: "float8_e4m3fn",
+        np_fp8_e5m2: "float8_e5m2",
+        np_hif8: "hifloat8",
+        np_mx_scale: "float8_e8m0",
+        np_fp4_e2m1: "float4_e2m1",
+        np_fp4_e1m2: "float4_e1m2",
     }
     return dtype_map.get(dtype, str(dtype))
 
 
 def _nz_to_nd(data, ori_shape):
     if ori_shape is None:
-        raise ValueError("ori_shape is required for NZ→ND conversion to remove fractal padding")
+        raise ValueError(
+            "ori_shape is required for NZ→ND conversion to remove fractal padding"
+        )
     shape = data.shape
     batch_dims = len(shape) - 4
-    perm = list(range(batch_dims)) + [batch_dims + 1, batch_dims + 2, batch_dims + 0, batch_dims + 3]
+    perm = list(range(batch_dims)) + [
+        batch_dims + 1,
+        batch_dims + 2,
+        batch_dims + 0,
+        batch_dims + 3,
+    ]
     data = np.transpose(data, perm)
     m1 = shape[batch_dims + 1]
     m0_actual = shape[batch_dims + 2]

@@ -22,11 +22,10 @@
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void apply_ftrl_v2(
-    GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad,
-    GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR l2_shrinkage, GM_ADDR lr_power,
-    GM_ADDR var_out,
-    GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void apply_ftrl_v2(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad,
+                                                    GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR l2_shrinkage,
+                                                    GM_ADDR lr_power, GM_ADDR var_out, GM_ADDR workspace,
+                                                    GM_ADDR tiling);
 
 class ApplyFtrlV2KernelTest : public testing::Test {
 protected:
@@ -42,48 +41,48 @@ TEST_F(ApplyFtrlV2KernelTest, test_fp32_basic)
     size_t tilingSize = sizeof(ApplyFtrlV2TilingData);
     uint32_t blockDim = 1;
 
-    uint8_t* var            = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* var = (uint8_t*)AscendC::GmAlloc(dataSize);
     ASSERT_NE(var, nullptr) << "GmAlloc var failed";
-    uint8_t* accum          = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* accum = (uint8_t*)AscendC::GmAlloc(dataSize);
     ASSERT_NE(accum, nullptr) << "GmAlloc accum failed";
-    uint8_t* linear         = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* linear = (uint8_t*)AscendC::GmAlloc(dataSize);
     ASSERT_NE(linear, nullptr) << "GmAlloc linear failed";
-    uint8_t* grad           = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* grad = (uint8_t*)AscendC::GmAlloc(dataSize);
     ASSERT_NE(grad, nullptr) << "GmAlloc grad failed";
-    uint8_t* lr             = (uint8_t*)AscendC::GmAlloc(scalarSize);
+    uint8_t* lr = (uint8_t*)AscendC::GmAlloc(scalarSize);
     ASSERT_NE(lr, nullptr) << "GmAlloc lr failed";
-    uint8_t* l1             = (uint8_t*)AscendC::GmAlloc(scalarSize);
+    uint8_t* l1 = (uint8_t*)AscendC::GmAlloc(scalarSize);
     ASSERT_NE(l1, nullptr) << "GmAlloc l1 failed";
-    uint8_t* l2             = (uint8_t*)AscendC::GmAlloc(scalarSize);
+    uint8_t* l2 = (uint8_t*)AscendC::GmAlloc(scalarSize);
     ASSERT_NE(l2, nullptr) << "GmAlloc l2 failed";
-    uint8_t* l2_shrinkage   = (uint8_t*)AscendC::GmAlloc(scalarSize);
+    uint8_t* l2_shrinkage = (uint8_t*)AscendC::GmAlloc(scalarSize);
     ASSERT_NE(l2_shrinkage, nullptr) << "GmAlloc l2_shrinkage failed";
-    uint8_t* lr_power       = (uint8_t*)AscendC::GmAlloc(scalarSize);
+    uint8_t* lr_power = (uint8_t*)AscendC::GmAlloc(scalarSize);
     ASSERT_NE(lr_power, nullptr) << "GmAlloc lr_power failed";
-    uint8_t* var_out        = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* var_out = (uint8_t*)AscendC::GmAlloc(dataSize);
     ASSERT_NE(var_out, nullptr) << "GmAlloc var_out failed";
-    uint8_t* workspace      = (uint8_t*)AscendC::GmAlloc(1024 * 1024);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024);
     ASSERT_NE(workspace, nullptr) << "GmAlloc workspace failed";
-    uint8_t* tiling         = (uint8_t*)AscendC::GmAlloc(tilingSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
     ASSERT_NE(tiling, nullptr) << "GmAlloc tiling failed";
 
     // 初始化 tensor 输入（var/accum/linear/grad 必须显式赋值，避免依赖 GmAlloc 零初始化行为）
-    auto* varF    = reinterpret_cast<float*>(var);
-    auto* accumF  = reinterpret_cast<float*>(accum);
+    auto* varF = reinterpret_cast<float*>(var);
+    auto* accumF = reinterpret_cast<float*>(accum);
     auto* linearF = reinterpret_cast<float*>(linear);
-    auto* gradF   = reinterpret_cast<float*>(grad);
+    auto* gradF = reinterpret_cast<float*>(grad);
     for (size_t i = 0; i < numElements; ++i) {
-        varF[i]    = 0.5f;   // var:    初始权重 w
-        accumF[i]  = 1.0f;   // accum:  梯度平方累积 n
-        linearF[i] = 0.0f;   // linear: 线性累加器 z
-        gradF[i]   = 0.1f;   // grad:   当前步梯度 g
+        varF[i] = 0.5f;    // var:    初始权重 w
+        accumF[i] = 1.0f;  // accum:  梯度平方累积 n
+        linearF[i] = 0.0f; // linear: 线性累加器 z
+        gradF[i] = 0.1f;   // grad:   当前步梯度 g
     }
     // 标量参数（0-d tensor）
-    *reinterpret_cast<float*>(lr)           = 0.01f;  // lr:          学习率 eta（>0）
-    *reinterpret_cast<float*>(l1)           = 0.0f;   // l1:          L1 正则化强度（>=0）
-    *reinterpret_cast<float*>(l2)           = 0.0f;   // l2:          L2 正则化强度（>=0）
-    *reinterpret_cast<float*>(l2_shrinkage) = 0.0f;   // l2_shrinkage: shrinkage L2 强度（>=0）
-    *reinterpret_cast<float*>(lr_power)     = -0.5f;  // lr_power:    学习率衰减幂次 p（<=0）
+    *reinterpret_cast<float*>(lr) = 0.01f;          // lr:          学习率 eta（>0）
+    *reinterpret_cast<float*>(l1) = 0.0f;           // l1:          L1 正则化强度（>=0）
+    *reinterpret_cast<float*>(l2) = 0.0f;           // l2:          L2 正则化强度（>=0）
+    *reinterpret_cast<float*>(l2_shrinkage) = 0.0f; // l2_shrinkage: shrinkage L2 强度（>=0）
+    *reinterpret_cast<float*>(lr_power) = -0.5f;    // lr_power:    学习率衰减幂次 p（<=0）
 
     auto* tilingData = reinterpret_cast<ApplyFtrlV2TilingData*>(tiling);
     tilingData->totalElements = numElements;
@@ -98,10 +97,7 @@ TEST_F(ApplyFtrlV2KernelTest, test_fp32_basic)
     tilingData->blockDim = 1;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(apply_ftrl_v2, blockDim,
-                var, accum, linear, grad,
-                lr, l1, l2, l2_shrinkage, lr_power,
-                var_out,
+    ICPU_RUN_KF(apply_ftrl_v2, blockDim, var, accum, linear, grad, lr, l1, l2, l2_shrinkage, lr_power, var_out,
                 workspace, tiling);
 
     AscendC::GmFree(var);
@@ -126,48 +122,48 @@ TEST_F(ApplyFtrlV2KernelTest, test_fp32_large_with_ub_split)
     size_t tilingSize = sizeof(ApplyFtrlV2TilingData);
     uint32_t blockDim = 1;
 
-    uint8_t* var            = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* var = (uint8_t*)AscendC::GmAlloc(dataSize);
     ASSERT_NE(var, nullptr) << "GmAlloc var failed";
-    uint8_t* accum          = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* accum = (uint8_t*)AscendC::GmAlloc(dataSize);
     ASSERT_NE(accum, nullptr) << "GmAlloc accum failed";
-    uint8_t* linear         = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* linear = (uint8_t*)AscendC::GmAlloc(dataSize);
     ASSERT_NE(linear, nullptr) << "GmAlloc linear failed";
-    uint8_t* grad           = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* grad = (uint8_t*)AscendC::GmAlloc(dataSize);
     ASSERT_NE(grad, nullptr) << "GmAlloc grad failed";
-    uint8_t* lr             = (uint8_t*)AscendC::GmAlloc(scalarSize);
+    uint8_t* lr = (uint8_t*)AscendC::GmAlloc(scalarSize);
     ASSERT_NE(lr, nullptr) << "GmAlloc lr failed";
-    uint8_t* l1             = (uint8_t*)AscendC::GmAlloc(scalarSize);
+    uint8_t* l1 = (uint8_t*)AscendC::GmAlloc(scalarSize);
     ASSERT_NE(l1, nullptr) << "GmAlloc l1 failed";
-    uint8_t* l2             = (uint8_t*)AscendC::GmAlloc(scalarSize);
+    uint8_t* l2 = (uint8_t*)AscendC::GmAlloc(scalarSize);
     ASSERT_NE(l2, nullptr) << "GmAlloc l2 failed";
-    uint8_t* l2_shrinkage   = (uint8_t*)AscendC::GmAlloc(scalarSize);
+    uint8_t* l2_shrinkage = (uint8_t*)AscendC::GmAlloc(scalarSize);
     ASSERT_NE(l2_shrinkage, nullptr) << "GmAlloc l2_shrinkage failed";
-    uint8_t* lr_power       = (uint8_t*)AscendC::GmAlloc(scalarSize);
+    uint8_t* lr_power = (uint8_t*)AscendC::GmAlloc(scalarSize);
     ASSERT_NE(lr_power, nullptr) << "GmAlloc lr_power failed";
-    uint8_t* var_out        = (uint8_t*)AscendC::GmAlloc(dataSize);
+    uint8_t* var_out = (uint8_t*)AscendC::GmAlloc(dataSize);
     ASSERT_NE(var_out, nullptr) << "GmAlloc var_out failed";
-    uint8_t* workspace      = (uint8_t*)AscendC::GmAlloc(1024 * 1024);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024);
     ASSERT_NE(workspace, nullptr) << "GmAlloc workspace failed";
-    uint8_t* tiling         = (uint8_t*)AscendC::GmAlloc(tilingSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
     ASSERT_NE(tiling, nullptr) << "GmAlloc tiling failed";
 
     // 初始化 tensor 输入（var/accum/linear/grad 必须显式赋值，避免依赖 GmAlloc 零初始化行为）
-    auto* varF    = reinterpret_cast<float*>(var);
-    auto* accumF  = reinterpret_cast<float*>(accum);
+    auto* varF = reinterpret_cast<float*>(var);
+    auto* accumF = reinterpret_cast<float*>(accum);
     auto* linearF = reinterpret_cast<float*>(linear);
-    auto* gradF   = reinterpret_cast<float*>(grad);
+    auto* gradF = reinterpret_cast<float*>(grad);
     for (size_t i = 0; i < numElements; ++i) {
-        varF[i]    = 0.5f;   // var:    初始权重 w
-        accumF[i]  = 1.0f;   // accum:  梯度平方累积 n
-        linearF[i] = 0.0f;   // linear: 线性累加器 z
-        gradF[i]   = 0.1f;   // grad:   当前步梯度 g
+        varF[i] = 0.5f;    // var:    初始权重 w
+        accumF[i] = 1.0f;  // accum:  梯度平方累积 n
+        linearF[i] = 0.0f; // linear: 线性累加器 z
+        gradF[i] = 0.1f;   // grad:   当前步梯度 g
     }
     // 标量参数（0-d tensor）
-    *reinterpret_cast<float*>(lr)           = 0.01f;  // lr:          学习率 eta（>0）
-    *reinterpret_cast<float*>(l1)           = 0.01f;  // l1:          L1 正则化强度（>=0）
-    *reinterpret_cast<float*>(l2)           = 0.0f;   // l2:          L2 正则化强度（>=0）
+    *reinterpret_cast<float*>(lr) = 0.01f;            // lr:          学习率 eta（>0）
+    *reinterpret_cast<float*>(l1) = 0.01f;            // l1:          L1 正则化强度（>=0）
+    *reinterpret_cast<float*>(l2) = 0.0f;             // l2:          L2 正则化强度（>=0）
     *reinterpret_cast<float*>(l2_shrinkage) = 0.005f; // l2_shrinkage: shrinkage L2 强度（>=0）
-    *reinterpret_cast<float*>(lr_power)     = -0.5f;  // lr_power:    学习率衰减幂次 p（<=0）
+    *reinterpret_cast<float*>(lr_power) = -0.5f;      // lr_power:    学习率衰减幂次 p（<=0）
 
     auto* tilingData = reinterpret_cast<ApplyFtrlV2TilingData*>(tiling);
     tilingData->totalElements = numElements;
@@ -182,10 +178,7 @@ TEST_F(ApplyFtrlV2KernelTest, test_fp32_large_with_ub_split)
     tilingData->blockDim = 1;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(apply_ftrl_v2, blockDim,
-                var, accum, linear, grad,
-                lr, l1, l2, l2_shrinkage, lr_power,
-                var_out,
+    ICPU_RUN_KF(apply_ftrl_v2, blockDim, var, accum, linear, grad, lr, l1, l2, l2_shrinkage, lr_power, var_out,
                 workspace, tiling);
 
     AscendC::GmFree(var);

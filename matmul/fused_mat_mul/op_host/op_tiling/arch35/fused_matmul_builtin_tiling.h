@@ -25,10 +25,9 @@ using namespace batch_matmul_v3_advanced;
 
 bool IsFusedMatMulAddMulOp(const std::string& opType);
 
-
 class FusedMatMulBuiltInTiling : public BatchMatMulV3Tiling {
 public:
-    explicit FusedMatMulBuiltInTiling(gert::TilingContext* context) : BatchMatMulV3Tiling(context){};
+    explicit FusedMatMulBuiltInTiling(gert::TilingContext* context) : BatchMatMulV3Tiling(context) {};
 
     ~FusedMatMulBuiltInTiling() override = default;
 

@@ -19,7 +19,7 @@ using namespace Ops::Base;
 
 class FastGeluTiling {
 public:
-    explicit FastGeluTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit FastGeluTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
 
 protected:

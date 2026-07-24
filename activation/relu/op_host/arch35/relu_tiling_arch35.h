@@ -27,7 +27,7 @@ struct ReluCompileInfo {
 
 class ReluTiling {
 public:
-    explicit ReluTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit ReluTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
 
 protected:

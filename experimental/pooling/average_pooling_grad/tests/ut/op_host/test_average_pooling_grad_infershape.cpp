@@ -30,18 +30,11 @@
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 
-class AveragePoolingGradInfershape : public testing::Test
-{
+class AveragePoolingGradInfershape : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AveragePoolingGradInfershape SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AveragePoolingGradInfershape SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AveragePoolingGradInfershape TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AveragePoolingGradInfershape TearDown" << std::endl; }
 };
 
 TEST_F(AveragePoolingGradInfershape, average_pooling_grad_infershape_test1)
@@ -52,26 +45,19 @@ TEST_F(AveragePoolingGradInfershape, average_pooling_grad_infershape_test1)
     std::array<int64_t, 4> origInputShapeValue = {2, 1, 4, 6};
     gert::StorageShape origInputShapeStorage = {{4}, {4}};
     gert::StorageShape gradOutputShapeStorage = {{2, 1, 4, 6}, {2, 1, 4, 6}};
-    gert::Tensor origInputShapeTensor(
-        origInputShapeStorage,
-        gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()),
-        gert::TensorPlacement::kOnHost,
-        ge::DT_INT64,
-        origInputShapeValue.data());
-    gert::Tensor gradOutputTensor(
-        gradOutputShapeStorage,
-        gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()),
-        gert::TensorPlacement::kOnHost,
-        ge::DT_FLOAT,
-        nullptr);
+    gert::Tensor origInputShapeTensor(origInputShapeStorage,
+                                      gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()),
+                                      gert::TensorPlacement::kOnHost, ge::DT_INT64, origInputShapeValue.data());
+    gert::Tensor gradOutputTensor(gradOutputShapeStorage,
+                                  gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()),
+                                  gert::TensorPlacement::kOnHost, ge::DT_FLOAT, nullptr);
 
-    auto holder =
-        gert::InferShapeContextFaker()
-            .NodeIoNum(2, 1)
-            .IrInstanceNum({1, 1}, {1})
-            .InputTensors({&origInputShapeTensor, &gradOutputTensor})
-            .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-            .Build();
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1}, {1})
+                      .InputTensors({&origInputShapeTensor, &gradOutputTensor})
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);

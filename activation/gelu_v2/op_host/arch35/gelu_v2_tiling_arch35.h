@@ -24,7 +24,7 @@ using namespace Ops::Base;
 
 class GeluV2Tiling {
 public:
-    explicit GeluV2Tiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit GeluV2Tiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
 
 protected:

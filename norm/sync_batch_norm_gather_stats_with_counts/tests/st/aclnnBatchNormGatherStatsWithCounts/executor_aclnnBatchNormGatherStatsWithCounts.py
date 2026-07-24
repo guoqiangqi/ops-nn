@@ -15,19 +15,19 @@ import ctypes
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-import numpy as np
-from atk.tasks.api_execute.function_api import FunctionApi
 
 try:
-    import torch_npu
-    import torchvision
-except Exception as e:
+    pass
+except Exception:
     logging.warning("import torch_npu failed!!!")
+
 
 @register("function_aclnnBatchNormGatherStatsWithCounts")
 class FunctionaclnnBatchNormGatherStatsWithCounts(BaseApi):
     # 精度对比标杆
-    def get_golden(self, input, mean, invstd, running_mean, running_var, momentum, eps, counts):
+    def get_golden(
+        self, input, mean, invstd, running_mean, running_var, momentum, eps, counts
+    ):
         dtype = input.dtype
         mean = mean.float()
         invstd = invstd.float()
@@ -35,12 +35,24 @@ class FunctionaclnnBatchNormGatherStatsWithCounts(BaseApi):
         running_var = running_var.float().unsqueeze(0)
         counts = counts.float().unsqueeze(-1)
         count_broadcast = torch.broadcast_to(counts, invstd.shape)
-        counts_all_sum = torch.sum(count_broadcast, [0, ], keepdim=True)
+        counts_all_sum = torch.sum(
+            count_broadcast,
+            [
+                0,
+            ],
+            keepdim=True,
+        )
 
         sum_out_broadcast = counts_all_sum.expand(count_broadcast.shape)
         x_count = mean.mul(count_broadcast)
         x_mean = x_count.div(sum_out_broadcast)
-        mean_all = torch.sum(x_mean, [0, ], keepdim=True)
+        mean_all = torch.sum(
+            x_mean,
+            [
+                0,
+            ],
+            keepdim=True,
+        )
 
         mean_broadcast = mean_all.expand(mean.shape)
         var_all = torch.reciprocal(invstd)
@@ -50,7 +62,13 @@ class FunctionaclnnBatchNormGatherStatsWithCounts(BaseApi):
         mean_var = torch.mul(mean_sub, mean_sub)
         mean_var_sum = torch.add(var_all_square_epsilon, mean_var)
         mean_var_count = torch.mul(mean_var_sum, count_broadcast)
-        var_sum = torch.sum(mean_var_count, [0, ], keepdim=True)
+        var_sum = torch.sum(
+            mean_var_count,
+            [
+                0,
+            ],
+            keepdim=True,
+        )
         var_sum_count = torch.div(var_sum, counts_all_sum)
         var_sum_count_epsilon = torch.add(var_sum_count, eps)
         var_sqrt = var_sum_count_epsilon.sqrt()
@@ -59,12 +77,14 @@ class FunctionaclnnBatchNormGatherStatsWithCounts(BaseApi):
         mean_all.squeeze_(0)
         invert_std.squeeze_(0)
         if dtype == torch.float16:
-          return mean_all.to(dtype), invert_std.to(dtype)
+            return mean_all.to(dtype), invert_std.to(dtype)
         return mean_all, invert_std
 
     def init_by_input_data(self, input_data: InputDataset):
-        if self.device == 'pyaclnn':
-            input_data.kwargs["momentum"] = ctypes.c_double(input_data.kwargs["momentum"])
+        if self.device == "pyaclnn":
+            input_data.kwargs["momentum"] = ctypes.c_double(
+                input_data.kwargs["momentum"]
+            )
             input_data.kwargs["eps"] = ctypes.c_double(input_data.kwargs["eps"])
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
@@ -80,7 +100,9 @@ class FunctionaclnnBatchNormGatherStatsWithCounts(BaseApi):
         counts = input_data.kwargs["counts"]
 
         if self.output is None:
-            meanAll, invstdAll = self.get_golden(input, mean, invstd, runningMean, runningVar, momentum, eps, counts)
+            meanAll, invstdAll = self.get_golden(
+                input, mean, invstd, runningMean, runningVar, momentum, eps, counts
+            )
         else:
             run()
             if isinstance(self.output, int):
@@ -88,9 +110,7 @@ class FunctionaclnnBatchNormGatherStatsWithCounts(BaseApi):
             elif isinstance(self.output, str):
                 output = input_data.kwargs[self.output]
             else:
-                raise ValueError(
-                    f"self.output {self.output} value is " f"error"
-                )
+                raise ValueError(f"self.output {self.output} value is error")
         return meanAll, invstdAll
 
     # 函数入参签名校验

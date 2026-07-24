@@ -103,11 +103,11 @@ int aclnnDynamicMxQuantTest(int32_t deviceId, aclrtStream& stream)
     aclTensor* x = nullptr;
     aclTensor* yOut = nullptr;
     aclTensor* mxscaleOut = nullptr;
-    //对应BF16的值(0, 8, 64, 512)
+    // 对应BF16的值(0, 8, 64, 512)
     std::vector<uint16_t> xHostData = {0, 16640, 17024, 17408};
-    //对应float8_e4m3的值(0, 4, 32, 256)
+    // 对应float8_e4m3的值(0, 4, 32, 256)
     std::vector<uint8_t> yOutHostData = {0, 72, 96, 120};
-    //对应float8_e8m0的值(2)
+    // 对应float8_e8m0的值(2)
     std::vector<uint8_t> mxscaleOutHostData = {{128, 0}};
     int64_t axis = -1;
     char* roundModeOptional = const_cast<char*>("rint");
@@ -152,7 +152,7 @@ int aclnnDynamicMxQuantTest(int32_t deviceId, aclrtStream& stream)
     ret = aclnnDynamicMxQuant(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicMxQuant failed. ERROR: %d\n", ret); return ret);
 
-    //（固定写法）同步等待任务执行结束
+    // （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

@@ -28,7 +28,7 @@
 #define AUTO_GEN_OP_RESOURCE(kernelName)                                                                     \
     {                                                                                                        \
         {                                                                                                    \
-#kernelName,                                                                                     \
+            #kernelName,                                                                                     \
             {                                                                                                \
                 {l0op::kernelName##TilingRegisterResource(), l0op::kernelName##InferShapeRegisterResource(), \
                  l0op::kernelName##TuningRegisterResource()},                                                \

@@ -42,7 +42,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtCom
             idx += indiceVal * strideListAddr[dim];
         }
         if (!outOfBound) {
-            if (idx >= 0 && idx < varInAxis) { //索引越界
+            if (idx >= 0 && idx < varInAxis) { // 索引越界
                 uint64_t dstIndex = static_cast<uint64_t>(idx * sliceSize + scatterAxisIdx);
                 if constexpr (IsSameType<PARAMS_T, bool>::value) {
                     PARAMS_T value = xLocalAddr[index];

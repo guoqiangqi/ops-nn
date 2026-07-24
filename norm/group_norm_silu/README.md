@@ -21,7 +21,7 @@
   - **GroupNorm：**
 
     记 $E[x] = \bar{x}$代表$x$的均值，$Var[x] = \frac{1}{n} * \sum_{i=1}^n(x_i - E[x])^2$代表$x$的方差，则
-  
+
     $$
     \left\{
     \begin{array} {rcl}
@@ -33,7 +33,7 @@
     $$
 
   - **Silu：**
-  
+
     $$
     out = \frac{x}{1+e^{-x}}
     $$

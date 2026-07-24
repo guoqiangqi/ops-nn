@@ -602,11 +602,11 @@ private:
         ElementOut, ANTIQUANT_TYPE, (IsColumnMajor2D<LayoutIn>::value || IsZn2D<LayoutIn>::value),
         ANTIQUANT_SCALE_AFTER_CAST_UB_SINGLE_BUFFER_SIZE, UB_MTE2_INNER_SIZE>::Type;
 
-    static constexpr uint32_t MaxUbTileN = AscendC::Std::conditional_t < WEIGHT_NZ &&
-                                           ANTIQUANT_TYPE == QuantType::PER_GROUP,
-                              typename AscendC::Std::tuple_element<0, typename AscendC::Std::remove_cvref_t<decltype(
-                                                                          UbScaleTensorTrait{}.GetShape())>>::type,
-                              _0 > ::value;
+    static constexpr uint32_t
+        MaxUbTileN = AscendC::Std::conditional_t < WEIGHT_NZ && ANTIQUANT_TYPE == QuantType::PER_GROUP,
+        typename AscendC::Std::tuple_element<
+            0, typename AscendC::Std::remove_cvref_t<decltype(UbScaleTensorTrait{}.GetShape())>>::type,
+        _0 > ::value;
     using PolicyAntiquant = AscendC::Std::conditional_t<
         WEIGHT_NZ,
         AscendC::Std::conditional_t<

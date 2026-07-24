@@ -21,8 +21,10 @@ class Constant:
     CONST_NEG_ONE = -1
 
 
-def binary_cross_entropy_golden(input_data_x1, input_data_x2, input_data_weight=None, *, reduction='mean', **kwargs):
-    '''
+def binary_cross_entropy_golden(
+    input_data_x1, input_data_x2, input_data_weight=None, *, reduction="mean", **kwargs
+):
+    """
     Golden function for binary_cross_entropy.
     All the parameters (names and order) follow @binary_cross_entropy_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -33,7 +35,7 @@ def binary_cross_entropy_golden(input_data_x1, input_data_x2, input_data_weight=
 
     Returns:
         Output tensor
-    '''
+    """
     ori_dtype = input_data_x1.dtype
     shape = input_data_x1.shape
     if ori_dtype == "float16" or ori_dtype == "bfloat16":

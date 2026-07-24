@@ -20,7 +20,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 class MatMulV3ToVectorTiling : public MatMulV3BaseTiling {
 public:
-    MatMulV3ToVectorTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3BaseTiling(context, cfg){};
+    MatMulV3ToVectorTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3BaseTiling(context, cfg) {};
 
     ~MatMulV3ToVectorTiling() override = default;
 

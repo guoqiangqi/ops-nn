@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"mish": "mish_golden"}}
 
 
 def mish_golden(x, **kwargs):
-    '''
+    """
     Golden function for mish.
     All the parameters (names and order) follow @mish_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,19 +27,19 @@ def mish_golden(x, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
-    
+
     x_dtype = x.dtype
-    if x_dtype.name == 'bfloat16':
+    if x_dtype.name == "bfloat16":
         x_torch = torch.from_numpy(x.view(np.int16)).view(torch.bfloat16)
     else:
         x_torch = torch.from_numpy(x)
-    
+
     if x_dtype.name == "bfloat16" or x_dtype.name == "float16":
         x_torch = x_torch.to(torch.float32)
-    
+
     mish_func = torch.nn.Mish()
     output = mish_func(x_torch)
-    
+
     return output.numpy().astype(x_dtype, copy=False)

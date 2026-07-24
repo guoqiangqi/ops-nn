@@ -3,11 +3,14 @@
 import sys
 import numpy as np
 
+
 def relu6_fp32(x):
     return np.minimum(np.maximum(x, 0), 6)
 
+
 def relu6_int32(x):
     return np.minimum(np.maximum(x, 0), 6)
+
 
 def gen_golden_data_simple(shape_str, dtype):
     dtype_dict = {
@@ -18,11 +21,12 @@ def gen_golden_data_simple(shape_str, dtype):
     }
     np_dtype = dtype_dict[dtype]
 
-    shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
+    shape_list = [int(x) for x in shape_str.strip("(").strip(")").split(",")]
     shape = tuple(shape_list)
 
     if dtype == "bfloat16":
         import ml_dtypes
+
         data_x = np.random.uniform(-10, 10, shape).astype(np.float32)
         golden = relu6_fp32(data_x)
         data_x_bf16 = data_x.astype(ml_dtypes.bfloat16)
@@ -39,6 +43,7 @@ def gen_golden_data_simple(shape_str, dtype):
         golden = relu6_fp32(data_x.astype(np.float32)).astype(np_dtype)
         data_x.tofile("./input_x.bin")
         golden.tofile("./golden.bin")
+
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:

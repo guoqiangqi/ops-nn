@@ -13,6 +13,7 @@ import sys
 import numpy as np
 import torch
 
+
 def gen_golden_data_simple(n, c, l, dim, dtype):
     dtype_dict = {
         "float32": np.float32,
@@ -32,4 +33,6 @@ def gen_golden_data_simple(n, c, l, dim, dtype):
 
 
 if __name__ == "__main__":
-    gen_golden_data_simple(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
+    gen_golden_data_simple(
+        sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
+    )

@@ -44,7 +44,8 @@ private:
     // emitted instruction stream (and every PipeBarrier) is identical to the inline form.
     __aicore__ inline void CastToFloat(LocalTensor<T> xLocal, LocalTensor<float> tmpTensor2);
     __aicore__ inline void ComputeExpm1NegBranch(LocalTensor<float> tmpTensor1, LocalTensor<float> tmpTensor2,
-        LocalTensor<float> tmpTensor3, LocalTensor<float> tmpTensor4, LocalTensor<float> tmpTensor5);
+                                                 LocalTensor<float> tmpTensor3, LocalTensor<float> tmpTensor4,
+                                                 LocalTensor<float> tmpTensor5);
     __aicore__ inline void CombineBranches(LocalTensor<float> tmpTensor1, LocalTensor<float> tmpTensor2);
     __aicore__ inline void CastToOutput(LocalTensor<float> tmpTensor1, LocalTensor<T> yLocal);
 
@@ -133,7 +134,8 @@ __aicore__ inline void CeluV2<T>::CastToFloat(LocalTensor<T> xLocal, LocalTensor
 // tmpTensor3/4/5 are scratch. See guard rationale below.
 template <typename T>
 __aicore__ inline void CeluV2<T>::ComputeExpm1NegBranch(LocalTensor<float> tmpTensor1, LocalTensor<float> tmpTensor2,
-    LocalTensor<float> tmpTensor3, LocalTensor<float> tmpTensor4, LocalTensor<float> tmpTensor5)
+                                                        LocalTensor<float> tmpTensor3, LocalTensor<float> tmpTensor4,
+                                                        LocalTensor<float> tmpTensor5)
 {
     // ---- numerically-stable negative branch: alpha * expm1(u), u = x/alpha ----
     // Two regimes must both be stable:
@@ -151,37 +153,39 @@ __aicore__ inline void CeluV2<T>::ComputeExpm1NegBranch(LocalTensor<float> tmpTe
     // An additional inner guard handles the tiniest |u| (u below fp32 eps): there
     // e rounds to exactly 1 so Kahan is 0/0 = NaN; expm1(u) ~= u is used instead.
     constexpr float U_KAHAN = 0.5f;
-    AscendC::Muls(tmpTensor1, tmpTensor2, invAlpha, this->tileDataNum);  // t1 = u = x/alpha
+    AscendC::Muls(tmpTensor1, tmpTensor2, invAlpha, this->tileDataNum); // t1 = u = x/alpha
     AscendC::PipeBarrier<PIPE_V>();
-    AscendC::Exp(tmpTensor3, tmpTensor1, this->tileDataNum);             // t3 = e = exp(u)
+    AscendC::Exp(tmpTensor3, tmpTensor1, this->tileDataNum); // t3 = e = exp(u)
     AscendC::PipeBarrier<PIPE_V>();
-    AscendC::Adds(tmpTensor5, tmpTensor3, -1.0f, this->tileDataNum);     // t5 = e - 1  (naive expm1, always finite-correct)
-    AscendC::Adds(tmpTensor4, tmpTensor3, -1.0f, this->tileDataNum);     // t4 = e - 1  (working copy for Kahan)
-    AscendC::Ln(tmpTensor3, tmpTensor3, this->tileDataNum);              // t3 = ln(e)
+    AscendC::Adds(tmpTensor5, tmpTensor3, -1.0f, this->tileDataNum); // t5 = e - 1  (naive expm1, always finite-correct)
+    AscendC::Adds(tmpTensor4, tmpTensor3, -1.0f, this->tileDataNum); // t4 = e - 1  (working copy for Kahan)
+    AscendC::Ln(tmpTensor3, tmpTensor3, this->tileDataNum);          // t3 = ln(e)
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Mul(tmpTensor4, tmpTensor1, tmpTensor4, this->tileDataNum); // t4 = u*(e-1)
     AscendC::PipeBarrier<PIPE_V>();
-    AscendC::Div(tmpTensor4, tmpTensor4, tmpTensor3, this->tileDataNum); // t4 = u*(e-1)/ln(e) ~= expm1(u)  (Kahan; may be nan/-0 in tails)
+    AscendC::Div(tmpTensor4, tmpTensor4, tmpTensor3,
+                 this->tileDataNum); // t4 = u*(e-1)/ln(e) ~= expm1(u)  (Kahan; may be nan/-0 in tails)
     AscendC::PipeBarrier<PIPE_V>();
     // Inner guard (tiny |u|): when e rounds to exactly 1, e-1==0 and ln(e)==0, so
     // the Kahan Div is 0/0 = NaN. There expm1(u) ~= u, so replace those lanes with
     // u. t3 still holds ln(e) here; build mask (ln(e)==0) and pick u vs Kahan.
-    AscendC::CompareScalar(tmpTensor3.ReinterpretCast<uint8_t>(), tmpTensor3, 0.0f,
-                           AscendC::CMPMODE::EQ, this->tileDataNum);     // mask = (ln(e) == 0)
+    AscendC::CompareScalar(tmpTensor3.ReinterpretCast<uint8_t>(), tmpTensor3, 0.0f, AscendC::CMPMODE::EQ,
+                           this->tileDataNum); // mask = (ln(e) == 0)
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Select(tmpTensor4, tmpTensor3.ReinterpretCast<uint8_t>(), tmpTensor1, tmpTensor4,
                     AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->tileDataNum); // t4 = (ln(e)==0) ? u : Kahan
     AscendC::PipeBarrier<PIPE_V>();
     // Outer guard: mask = (|u| < U_KAHAN). Reuse t3 for |u|; store bit-mask in t3.
-    AscendC::Abs(tmpTensor3, tmpTensor1, this->tileDataNum);             // t3 = |u|
+    AscendC::Abs(tmpTensor3, tmpTensor1, this->tileDataNum); // t3 = |u|
     AscendC::PipeBarrier<PIPE_V>();
-    AscendC::CompareScalar(tmpTensor3.ReinterpretCast<uint8_t>(), tmpTensor3, U_KAHAN,
-                           AscendC::CMPMODE::LT, this->tileDataNum);     // mask = (|u| < U_KAHAN)
+    AscendC::CompareScalar(tmpTensor3.ReinterpretCast<uint8_t>(), tmpTensor3, U_KAHAN, AscendC::CMPMODE::LT,
+                           this->tileDataNum); // mask = (|u| < U_KAHAN)
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Select(tmpTensor1, tmpTensor3.ReinterpretCast<uint8_t>(), tmpTensor4, tmpTensor5,
-                    AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->tileDataNum); // t1 = |u|<thr ? Kahan(guarded) : naive
+                    AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                    this->tileDataNum); // t1 = |u|<thr ? Kahan(guarded) : naive
     AscendC::PipeBarrier<PIPE_V>();
-    AscendC::Muls(tmpTensor1, tmpTensor1, alpha, this->tileDataNum);     // t1 = alpha*expm1(u)
+    AscendC::Muls(tmpTensor1, tmpTensor1, alpha, this->tileDataNum); // t1 = alpha*expm1(u)
 }
 
 // celu = max(0, x) + min(0, alpha*expm1(u)); result stays in tmpTensor1.
@@ -189,8 +193,8 @@ template <typename T>
 __aicore__ inline void CeluV2<T>::CombineBranches(LocalTensor<float> tmpTensor1, LocalTensor<float> tmpTensor2)
 {
     AscendC::PipeBarrier<PIPE_V>();
-    AscendC::Mins(tmpTensor1, tmpTensor1, 0.0f, this->tileDataNum);      // negative branch = min(0, alpha*expm1(u))
-    AscendC::Maxs(tmpTensor2, tmpTensor2, 0.0f, this->tileDataNum);      // positive branch = max(0, x)
+    AscendC::Mins(tmpTensor1, tmpTensor1, 0.0f, this->tileDataNum); // negative branch = min(0, alpha*expm1(u))
+    AscendC::Maxs(tmpTensor2, tmpTensor2, 0.0f, this->tileDataNum); // positive branch = max(0, x)
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Add(tmpTensor1, tmpTensor2, tmpTensor1, this->tileDataNum); // celu = max(0,x) + min(0, alpha*expm1(u))
 }

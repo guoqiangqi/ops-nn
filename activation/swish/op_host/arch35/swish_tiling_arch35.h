@@ -23,7 +23,7 @@ using namespace Ops::NN::Optiling;
 
 class SwishTiling {
 public:
-    explicit SwishTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit SwishTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
 
 protected:

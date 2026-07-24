@@ -67,7 +67,9 @@ def generate(input_shape_text, hidden_text, layers_text, dtype):
 
     input_dims = [patch] + [hidden] * (num_layers - 1)
     weights = [
-        round_to_dtype(rng.normal(0.0, 0.02, (hidden, in_dim)).astype(np.float32), dtype)
+        round_to_dtype(
+            rng.normal(0.0, 0.02, (hidden, in_dim)).astype(np.float32), dtype
+        )
         for in_dim in input_dims
     ]
     biases = [np.zeros(hidden, dtype=np.float32) for _ in range(num_layers)]
@@ -86,7 +88,12 @@ def generate(input_shape_text, hidden_text, layers_text, dtype):
 
     write_tensor(f"{dtype}_x_fused_patch_mlp.bin", x, dtype)
     write_tensor(f"{dtype}_weights_fused_patch_mlp.bin", flat_weights, dtype)
-    write_tensor(f"{dtype}_biases_fused_patch_mlp.bin", flat_biases, dtype, force_float32=dtype == "bfloat16")
+    write_tensor(
+        f"{dtype}_biases_fused_patch_mlp.bin",
+        flat_biases,
+        dtype,
+        force_float32=dtype == "bfloat16",
+    )
     write_tensor(f"{dtype}_golden_fused_patch_mlp.bin", output, dtype)
 
 

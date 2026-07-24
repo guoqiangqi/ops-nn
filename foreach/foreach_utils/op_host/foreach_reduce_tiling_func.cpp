@@ -38,7 +38,7 @@ constexpr int32_t MAX_SUPPORT_DIMS_NUMS = 8;
 
 class ForeachReduceTiling {
 public:
-    explicit ForeachReduceTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit ForeachReduceTiling(gert::TilingContext* context) : tilingContext(context) {};
     /**
      ** function: Init
      */

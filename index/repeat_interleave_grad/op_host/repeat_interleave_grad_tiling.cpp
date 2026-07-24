@@ -58,7 +58,7 @@ static void RepeatInterleaveGradInitShapeInfo(const gert::TilingContext* context
     auto inputshape1 = context->GetInputShape(1);
     auto outputshape0 = context->GetOutputShape(0);
     OP_CHECK_IF(attrs == nullptr || inputshape0 == nullptr || inputshape1 == nullptr || outputshape0 == nullptr,
-                OP_LOGE(context, "attrs or shape is null."), return );
+                OP_LOGE(context, "attrs or shape is null."), return);
     const gert::Shape input_grad_shape = inputshape0->GetStorageShape();
     const gert::Shape repeats_shape = inputshape1->GetStorageShape();
     const gert::Shape output_grad_shape = outputshape0->GetStorageShape();

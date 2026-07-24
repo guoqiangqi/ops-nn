@@ -28,7 +28,7 @@ struct ThresholdCompileInfo {
 
 class ThresholdTiling {
 public:
-    explicit ThresholdTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit ThresholdTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
 
 protected:

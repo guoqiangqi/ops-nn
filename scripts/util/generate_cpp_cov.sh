@@ -28,15 +28,15 @@ get_lcov_version() {
 version_ge() {
   local v1="$1"
   local v2="$2"
-  
+
   local v1_major v1_minor v2_major v2_minor
   v1_major=$(echo "$v1" | cut -d. -f1)
   v1_minor=$(echo "$v1" | cut -d. -f2)
   v2_major=$(echo "$v2" | cut -d. -f1)
   v2_minor=$(echo "$v2" | cut -d. -f2)
-  
+
   logging "Comparing versions: v1=$v1 (major=$v1_major, minor=$v1_minor) vs v2=$v2 (major=$v2_major, minor=$v2_minor)"
-  
+
   if [[ $v1_major -gt $v2_major ]]; then
     logging "Result: v1 > v2 (major comparison)"
     return 0
@@ -53,7 +53,7 @@ build_ignore_errors_remove() {
   local base_errors="inconsistent"
   local version
   version=$(get_lcov_version)
-  
+
   if [[ -n "$version" ]] && version_ge "$version" "2.0"; then
     echo "empty,mismatch,unused,negative,source, $base_errors"
   else
@@ -102,7 +102,7 @@ generate_coverage() {
   local _ignore_errors_remove
   _ignore_errors_remove=$(build_ignore_errors_remove)
   lcov --ignore-errors ${_ignore_errors_remove} -r "${_coverage_file}" "${ASCEND_PARENT_PATH}/*" -o "${_coverage_file}"
- 	
+
   logging "generated coverage file ${_coverage_file}"
 }
 

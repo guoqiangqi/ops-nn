@@ -72,7 +72,7 @@
               "name": "default_value",
               "dtype": "float32",
               "value": null
-            },            
+            },
             {
               "name": "filter_key_flag",
               "dtype": "bool",

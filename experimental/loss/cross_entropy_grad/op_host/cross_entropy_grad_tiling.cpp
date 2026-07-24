@@ -93,18 +93,17 @@ static uint32_t CalcUbUsageBf16(uint32_t trn, uint32_t effectiveColLen)
     uint32_t fixed = workLocalSize * 2;
 
     uint32_t total = fixed;
-    total += 2u * trn * colBytesAlignBf16;                                         // logits queue bf16 (双缓冲)
-    total += 2u * trn * colBytesAlignBf16;                                         // grad queue bf16 (双缓冲)
-    total += 2u * ((trn * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;         // target queue int32 (双缓冲)
-    total += trn * colBytesAlignF32;                                               // logitsFloatBuf (单缓冲)
-    total += trn * colBytesAlignF32;                                               // gradFloatBuf (单缓冲)
-    total += ((trn * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;              // maxBuf float (单缓冲)
-    total += ((trn * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;              // sumBuf float (单缓冲)
+    total += 2u * trn * colBytesAlignBf16;                                // logits queue bf16 (双缓冲)
+    total += 2u * trn * colBytesAlignBf16;                                // grad queue bf16 (双缓冲)
+    total += 2u * ((trn * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE; // target queue int32 (双缓冲)
+    total += trn * colBytesAlignF32;                                      // logitsFloatBuf (单缓冲)
+    total += trn * colBytesAlignF32;                                      // gradFloatBuf (单缓冲)
+    total += ((trn * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;      // maxBuf float (单缓冲)
+    total += ((trn * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;      // sumBuf float (单缓冲)
     return total;
 }
 
-struct CrossEntropyGradCompileInfo {
-};
+struct CrossEntropyGradCompileInfo {};
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
@@ -134,10 +133,8 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
     // 1. 获取平台运行时信息
     uint64_t ubSize;
     int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     // 2. 获取输入信息
     auto dt = context->GetInputDesc(0)->GetDataType();
@@ -164,10 +161,8 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
     }
 
     // 3. 获取WorkspaceSize
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     // 4. 尝试命中 tiling 缓存
     // 数据类型合法性校验，避免非法 dtype 触发后续除零等异常。
@@ -177,10 +172,7 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
     }
 
     auto& cache = g_tilingCache;
-    if (cache.valid &&
-        cache.rowLen == rowLen &&
-        cache.totalRows == totalRows &&
-        cache.typeBytes == typeBytes &&
+    if (cache.valid && cache.rowLen == rowLen && cache.totalRows == totalRows && cache.typeBytes == typeBytes &&
         cache.targetBytes == targetBytes) {
         context->SetTilingKey(cache.tilingKey);
         context->SetBlockDim(cache.blockDim);
@@ -199,12 +191,16 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
         uint32_t lo = 1, hi = totalRows;
         while (lo < hi) {
             uint32_t mid = lo + (hi - lo + 1) / 2;
-            uint32_t ubUsed = isBf16 ? CalcUbUsageBf16(mid, rowLen) : CalcUbUsageFull(mid, rowLen, typeBytes, targetBytes);
-            if (ubUsed <= ubSize) lo = mid;
-            else hi = mid - 1;
+            uint32_t ubUsed = isBf16 ? CalcUbUsageBf16(mid, rowLen) :
+                                       CalcUbUsageFull(mid, rowLen, typeBytes, targetBytes);
+            if (ubUsed <= ubSize)
+                lo = mid;
+            else
+                hi = mid - 1;
         }
         tileRowNum = lo;
-        uint32_t ubUsed = isBf16 ? CalcUbUsageBf16(tileRowNum, rowLen) : CalcUbUsageFull(tileRowNum, rowLen, typeBytes, targetBytes);
+        uint32_t ubUsed = isBf16 ? CalcUbUsageBf16(tileRowNum, rowLen) :
+                                   CalcUbUsageFull(tileRowNum, rowLen, typeBytes, targetBytes);
         if (ubUsed > ubSize) {
             tileRowNum = 0;
         }
@@ -222,23 +218,29 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
         while (clo < chi) {
             uint32_t cmid = clo + (chi - clo + 1) / 2;
             uint32_t ubUsed = isBf16 ? CalcUbUsageBf16(1, cmid) : CalcUbUsageFull(1, cmid, typeBytes, targetBytes);
-            if (ubUsed <= ubSize) clo = cmid;
-            else chi = cmid - 1;
+            if (ubUsed <= ubSize)
+                clo = cmid;
+            else
+                chi = cmid - 1;
         }
         tileCols = clo;
 
         uint32_t alignUnit = isBf16 ? (BLOCK_SIZE / 2) : (BLOCK_SIZE / typeBytes);
         tileCols = (tileCols / alignUnit) * alignUnit;
-        if (tileCols == 0) tileCols = alignUnit;
+        if (tileCols == 0)
+            tileCols = alignUnit;
 
         numColPasses = (rowLen + tileCols - 1) / tileCols;
 
         uint32_t lo = 1, hi = totalRows;
         while (lo < hi) {
             uint32_t mid = lo + (hi - lo + 1) / 2;
-            uint32_t ubUsed = isBf16 ? CalcUbUsageBf16(mid, tileCols) : CalcUbUsageFull(mid, tileCols, typeBytes, targetBytes);
-            if (ubUsed <= ubSize) lo = mid;
-            else hi = mid - 1;
+            uint32_t ubUsed = isBf16 ? CalcUbUsageBf16(mid, tileCols) :
+                                       CalcUbUsageFull(mid, tileCols, typeBytes, targetBytes);
+            if (ubUsed <= ubSize)
+                lo = mid;
+            else
+                hi = mid - 1;
         }
         tileRowNum = lo;
     }
@@ -316,5 +318,7 @@ static ge::graphStatus TilingParseForCrossEntropyGrad([[maybe_unused]] gert::Til
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(CrossEntropyGrad).Tiling(CrossEntropyGradTilingFunc).TilingParse<CrossEntropyGradCompileInfo>(TilingParseForCrossEntropyGrad);
+IMPL_OP_OPTILING(CrossEntropyGrad)
+    .Tiling(CrossEntropyGradTilingFunc)
+    .TilingParse<CrossEntropyGradCompileInfo>(TilingParseForCrossEntropyGrad);
 } // namespace optiling

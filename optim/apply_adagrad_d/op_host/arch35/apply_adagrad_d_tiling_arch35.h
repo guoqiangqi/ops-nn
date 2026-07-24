@@ -27,7 +27,7 @@ struct ApplyAdagradDCompileInfo {
 
 class ApplyAdagradDTiling {
 public:
-    explicit ApplyAdagradDTiling(gert::TilingContext* context) : tilingContext_(context){};
+    explicit ApplyAdagradDTiling(gert::TilingContext* context) : tilingContext_(context) {};
 
     ge::graphStatus RunTiling();
 

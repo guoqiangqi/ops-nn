@@ -19,7 +19,7 @@
 
      $$
      vocab\_parallel\_logits\_out = input @ weight^T
-     $$ 
+     $$
   2. 计算$vocab\_parallel\_logits\_out$每行的最大值：
 
      $$

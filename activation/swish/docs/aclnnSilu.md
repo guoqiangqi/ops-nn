@@ -37,9 +37,9 @@ aclnnStatus aclnnSiluGetWorkspaceSize(
 
 ```Cpp
 aclnnStatus aclnnSilu(
-  void*           workspace, 
-  uint64_t        workspaceSize, 
-  aclOpExecutor*  executor, 
+  void*           workspace,
+  uint64_t        workspaceSize,
+  aclOpExecutor*  executor,
   aclrtStream     stream)
 ```
 
@@ -111,7 +111,7 @@ aclnnStatus aclnnSilu(
     </tr>
   </tbody>
   </table>
-  
+
    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
 
 - **返回值：**

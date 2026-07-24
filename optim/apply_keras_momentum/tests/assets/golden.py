@@ -13,15 +13,11 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "apply_keras_momentum": "apply_keras_momentum_golden"
-    }
-}
+__golden__ = {"kernel": {"apply_keras_momentum": "apply_keras_momentum_golden"}}
 
 
 def apply_keras_momentum_golden(var, accum, grad, lr, momentum, use_nesterov, **kwargs):
-    '''
+    """
     Golden function for apply_keras_momentum.
     Implements the Keras momentum update rule:
 
@@ -36,7 +32,7 @@ def apply_keras_momentum_golden(var, accum, grad, lr, momentum, use_nesterov, **
 
     Returns:
         [var_out, accum_out] -- same dtype as inputs.
-    '''
+    """
     input_dtype = var.dtype
     if input_dtype.name in ("float16", "bfloat16"):
         var = var.astype("float32")
@@ -57,5 +53,7 @@ def apply_keras_momentum_golden(var, accum, grad, lr, momentum, use_nesterov, **
     else:
         var_new = var + accum_new
 
-    return [var_new.astype(input_dtype, copy=False),
-            accum_new.astype(input_dtype, copy=False)]
+    return [
+        var_new.astype(input_dtype, copy=False),
+        accum_new.astype(input_dtype, copy=False),
+    ]

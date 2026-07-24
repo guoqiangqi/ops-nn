@@ -16,7 +16,7 @@
 ## 功能说明
 
 - 算子功能：在Swish门控线性单元激活函数前后添加dequant和quant操作，实现x的DequantSwigluQuant计算。
-- swiglu_mode为0时的计算公式：  
+- swiglu_mode为0时的计算公式：
 
   $$
   dequantOut_i = Dequant(x_i)
@@ -32,7 +32,7 @@
 
   其中，A<sub>i</sub>表示dequantOut<sub>i</sub>的前半部分，B<sub>i</sub>表示dequantOut<sub>i</sub>的后半部分。
 
-- swiglu_mode为1时的计算公式：  
+- swiglu_mode为1时的计算公式：
 
   $$
   dequantOut_i = Dequant(x_i)
@@ -41,7 +41,7 @@
   $$
   x\_glu = x\_glu.clamp(min=None, max=clamp\_limit)
   $$
-  
+
   $$
   x\_linear = x\_linear.clamp(min=-clamp\_limit, max=clamp\_limit)
   $$

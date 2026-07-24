@@ -25,7 +25,7 @@ constexpr uint64_t RecursiveSum() { return 0; }
 template <typename T, typename... Args>
 constexpr uint64_t RecursiveSum(T templateId, Args... templateIds)
 {
-    const int carryCoefficient = 10; //进位系数
+    const int carryCoefficient = 10; // 进位系数
     return static_cast<uint64_t>(templateId) + carryCoefficient * RecursiveSum(templateIds...);
 }
 

@@ -21,7 +21,7 @@ __golden__ = {
     },
     "torch_api": {
         "torch.ops.aten.convolution_backward": "aten_convolution_backward_golden",
-    }
+    },
 }
 
 
@@ -41,7 +41,9 @@ def to_float32(t):
         return None
     if isinstance(t, torch.Tensor):
         dtype_str = str(t.dtype)
-        if any(s in dtype_str for s in ['hifloat8', 'float8', 'float4', 'int4', 'bfloat16']):
+        if any(
+            s in dtype_str for s in ["hifloat8", "float8", "float4", "int4", "bfloat16"]
+        ):
             return t.float()
         return t.to(torch.float32)
     return t.astype(np.float32)
@@ -74,10 +76,22 @@ def simulate_hf32_precision(data, short_soc_version=None):
     return input_hf32.view(np.float32)
 
 
-def _compute_conv_backward(gradOutput, input, weight, stride, padding,
-                           dilation, groups, conv_dim, transposed=False, outputPadding=0,
-                           outputMask=[True, True, False], biasSizes=None,
-                           cubeMathType=0, short_soc_version=None):
+def _compute_conv_backward(
+    gradOutput,
+    input,
+    weight,
+    stride,
+    padding,
+    dilation,
+    groups,
+    conv_dim,
+    transposed=False,
+    outputPadding=0,
+    outputMask=[True, True, False],
+    biasSizes=None,
+    cubeMathType=0,
+    short_soc_version=None,
+):
     stride = ensure_list(stride, conv_dim)
     padding = ensure_list(padding, conv_dim)
     dilation = ensure_list(dilation, conv_dim)
@@ -97,12 +111,20 @@ def _compute_conv_backward(gradOutput, input, weight, stride, padding,
     if weight is not None:
         weight = weight.float()
 
-    input_dtype_str = str(input.dtype).split('.')[-1] if input is not None else 'float32'
-    if input_dtype_str == 'float32' and input is not None and weight is not None:
+    input_dtype_str = (
+        str(input.dtype).split(".")[-1] if input is not None else "float32"
+    )
+    if input_dtype_str == "float32" and input is not None and weight is not None:
         if cubeMathType in [1, 3]:
-            input_np = simulate_hf32_precision(input.numpy().astype(np.float32), short_soc_version)
-            weight_np = simulate_hf32_precision(weight.numpy().astype(np.float32), short_soc_version)
-            gradOutput_np = simulate_hf32_precision(gradOutput.numpy().astype(np.float32), short_soc_version)
+            input_np = simulate_hf32_precision(
+                input.numpy().astype(np.float32), short_soc_version
+            )
+            weight_np = simulate_hf32_precision(
+                weight.numpy().astype(np.float32), short_soc_version
+            )
+            gradOutput_np = simulate_hf32_precision(
+                gradOutput.numpy().astype(np.float32), short_soc_version
+            )
             input = torch.from_numpy(input_np)
             weight = torch.from_numpy(weight_np)
             gradOutput = torch.from_numpy(gradOutput_np)
@@ -113,12 +135,23 @@ def _compute_conv_backward(gradOutput, input, weight, stride, padding,
 
     if not outputMask[2]:
         biasSizes = None
-    elif biasSizes is None or (isinstance(biasSizes, (list, torch.Size)) and len(biasSizes) == 0):
+    elif biasSizes is None or (
+        isinstance(biasSizes, (list, torch.Size)) and len(biasSizes) == 0
+    ):
         biasSizes = list(weight.shape[:1])
 
     return torch.ops.aten.convolution_backward(
-        gradOutput, input, weight, biasSizes,
-        stride, padding, dilation, transposed, outputPadding, groups, outputMask
+        gradOutput,
+        input,
+        weight,
+        biasSizes,
+        stride,
+        padding,
+        dilation,
+        transposed,
+        outputPadding,
+        groups,
+        outputMask,
     )
 
 
@@ -138,7 +171,7 @@ def aclnn_convolution_backward_golden(
     gradInput=None,
     gradWeight=None,
     gradBias=None,
-    **kwargs
+    **kwargs,
 ):
     """
     ACLNN API golden for aclnnConvolutionBackward.
@@ -147,20 +180,39 @@ def aclnn_convolution_backward_golden(
                                               stride, padding, dilation, transposed,
                                               outputPadding, groups, outputMask, cubeMathType,
                                               gradInput, gradWeight, gradBias)
-    
+
     Supports 1D, 2D, 3D convolution backward.
     """
-    input_shape = input.shape if isinstance(input, torch.Tensor) or hasattr(input, 'shape') else None
-    weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
+    input_shape = (
+        input.shape
+        if isinstance(input, torch.Tensor) or hasattr(input, "shape")
+        else None
+    )
+    weight_shape = (
+        weight.shape
+        if isinstance(weight, torch.Tensor) or hasattr(weight, "shape")
+        else None
+    )
     conv_dim = get_conv_dim(input_shape, weight_shape)
     short_soc_version = kwargs.get("short_soc_version", None)
 
     grad_input, grad_weight, grad_bias = _compute_conv_backward(
-        gradOutput, input, weight, stride, padding,
-        dilation, groups, conv_dim, transposed, outputPadding, outputMask, biasSizes,
-        cubeMathType=cubeMathType, short_soc_version=short_soc_version
+        gradOutput,
+        input,
+        weight,
+        stride,
+        padding,
+        dilation,
+        groups,
+        conv_dim,
+        transposed,
+        outputPadding,
+        outputMask,
+        biasSizes,
+        cubeMathType=cubeMathType,
+        short_soc_version=short_soc_version,
     )
-    
+
     return (grad_input, grad_weight, grad_bias)
 
 
@@ -174,7 +226,7 @@ def aclnn_conv_tbc_backward_golden(
     gradInput=None,
     gradWeight=None,
     gradBias=None,
-    **kwargs
+    **kwargs,
 ):
     """
     ACLNN API golden for aclnnConvTbcBackward.
@@ -198,12 +250,18 @@ def aclnn_conv_tbc_backward_golden(
     input = input.float()
     weight = weight.float()
 
-    input_dtype_str = str(input.dtype).split('.')[-1]
-    if input_dtype_str == 'float32':
+    input_dtype_str = str(input.dtype).split(".")[-1]
+    if input_dtype_str == "float32":
         if cubeMathType in [1, 3]:
-            self_np = simulate_hf32_precision(self.numpy().astype(np.float32), short_soc_version)
-            input_np = simulate_hf32_precision(input.numpy().astype(np.float32), short_soc_version)
-            weight_np = simulate_hf32_precision(weight.numpy().astype(np.float32), short_soc_version)
+            self_np = simulate_hf32_precision(
+                self.numpy().astype(np.float32), short_soc_version
+            )
+            input_np = simulate_hf32_precision(
+                input.numpy().astype(np.float32), short_soc_version
+            )
+            weight_np = simulate_hf32_precision(
+                weight.numpy().astype(np.float32), short_soc_version
+            )
             self = torch.from_numpy(self_np)
             input = torch.from_numpy(input_np)
             weight = torch.from_numpy(weight_np)
@@ -226,7 +284,7 @@ def aclnn_conv_tbc_backward_golden(
         False,
         [0],
         1,
-        output_mask
+        output_mask,
     )
 
     if grad_input_ncl is not None:
@@ -247,22 +305,40 @@ def aten_convolution_backward_golden(
     output_padding: Union[int, List[int]] = 0,
     groups: int = 1,
     output_mask: List[bool] = [True, True, False],
-    **kwargs
+    **kwargs,
 ):
     """
     Golden for torch.ops.aten.convolution_backward.
     Supports 1D, 2D, 3D convolution backward.
     """
 
-    input_shape = input.shape if isinstance(input, torch.Tensor) or hasattr(input, 'shape') else None
-    weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
+    input_shape = (
+        input.shape
+        if isinstance(input, torch.Tensor) or hasattr(input, "shape")
+        else None
+    )
+    weight_shape = (
+        weight.shape
+        if isinstance(weight, torch.Tensor) or hasattr(weight, "shape")
+        else None
+    )
     conv_dim = get_conv_dim(input_shape, weight_shape)
     short_soc_version = kwargs.get("short_soc_version", None)
 
     grad_input, grad_weight, grad_bias = _compute_conv_backward(
-        grad_output, input, weight, stride, padding,
-        dilation, groups, conv_dim, transposed, output_padding, output_mask, bias_sizes,
-        short_soc_version=short_soc_version
+        grad_output,
+        input,
+        weight,
+        stride,
+        padding,
+        dilation,
+        groups,
+        conv_dim,
+        transposed,
+        output_padding,
+        output_mask,
+        bias_sizes,
+        short_soc_version=short_soc_version,
     )
-    
+
     return (grad_input, grad_weight, grad_bias)

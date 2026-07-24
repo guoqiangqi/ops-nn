@@ -52,7 +52,7 @@ bool IndexPutWithSortV2SIMDTiling::IsCapable()
     constexpr int64_t MAX_SAFE_MULTIPLY = std::numeric_limits<int64_t>::max();
     int64_t dtypeSize = ge::GetSizeByDataType(xDataType_);
 
-    if(indexedDimSize_ == 1) {
+    if (indexedDimSize_ == 1) {
         return false;
     }
 

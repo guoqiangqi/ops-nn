@@ -12,11 +12,7 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "gelu_grad": "gelu_grad_golden"
-    }
-}
+__golden__ = {"kernel": {"gelu_grad": "gelu_grad_golden"}}
 
 _MIN_FP32 = np.float32(2 ** (-126))
 _CSVALUE = np.float32(0.044715)
@@ -83,7 +79,7 @@ def _result_grad_compute(data_x):
 
 
 def gelu_grad_golden(dy, x, y, **kwargs):
-    '''
+    """
     Golden function for gelu_grad.
     All the parameters (names and order) follow @gelu_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -94,19 +90,19 @@ def gelu_grad_golden(dy, x, y, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
     from packaging import version
 
     input_dtype = dy.dtype
     has_improve_precision = False
-    
+
     if version.parse(torch.__version__) >= version.parse("1.12.0"):
         if input_dtype.name in ["float16", "bfloat16"]:
             dy = dy.astype(np.float32)
             x = x.astype(np.float32)
             y = y.astype(np.float32)
-        
+
         dy_torch = torch.from_numpy(dy)
         x_torch = torch.from_numpy(x)
         result = torch.ops.aten.gelu_backward(dy_torch, x_torch, approximate="tanh")

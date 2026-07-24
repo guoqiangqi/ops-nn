@@ -40,10 +40,10 @@ public:
     void AddTiling(int32_t priority)
     {
         OP_CHECK_IF(cases_.find(priority) != cases_.end(), OP_LOGE(op_type_, "There are duplicate registrations."),
-                    return );
+                    return);
         cases_[priority] = TILING_CLASS<T>;
         OP_CHECK_IF(cases_[priority] == nullptr,
-                    OP_LOGE(op_type_, "PoolRegister op tiling func failed, please check the class name."), return );
+                    OP_LOGE(op_type_, "PoolRegister op tiling func failed, please check the class name."), return);
     }
 
     const std::map<int32_t, TilingClassCase>& GetPoolTilingCases() { return cases_; }

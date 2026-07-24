@@ -369,7 +369,7 @@ void GatherElementsNoContiguousTiling::DoCoalesce(vector<int64_t>& tempXShape, v
         for (int64_t i = static_cast<int64_t>(tempXShape.size()) - 2; i >= 0; i--) {
             const bool is_gather_dim = (i == axis_ || i + 1 == axis_);
             if (is_gather_dim || tempXShape[i] != tempIndexShape[i] || tempXShape[i + 1] != tempIndexShape[i + 1]) {
-                //无法合轴
+                // 无法合轴
                 continue;
             }
             bool merge_x = CanMerge(tempXShape.data(), tempXStride.data(), i);

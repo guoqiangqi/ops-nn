@@ -26,9 +26,9 @@
 namespace conv_tiling {
 class __attribute__((visibility("default"))) Conv3dTiling : public ConvTilingBase {
 public:
-    Conv3dTiling(){};
-    explicit Conv3dTiling(const PlatformInfo& platform) : ConvTilingBase(platform){};
-    ~Conv3dTiling() override{};
+    Conv3dTiling() {};
+    explicit Conv3dTiling(const PlatformInfo& platform) : ConvTilingBase(platform) {};
+    ~Conv3dTiling() override {};
     int64_t GetTiling(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling);
     int64_t Compute() override;
     int64_t GetTilingData(optiling::conv_ops_tiling::ConvAscendcAttrInfo convAttrInfo,

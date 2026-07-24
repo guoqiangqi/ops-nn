@@ -32,19 +32,19 @@
 ```Cpp
 aclnnStatus aclnnMaxUnpool2dBackwardGetWorkspaceSize(
   const aclTensor*     gradOutput,
-  const aclTensor*     self, 
-  const aclTensor*     indices, 
+  const aclTensor*     self,
+  const aclTensor*     indices,
   const aclIntArray*   outputSize,
-  aclTensor*           out, 
-  uint64_t*            workspaceSize, 
+  aclTensor*           out,
+  uint64_t*            workspaceSize,
   aclOpExecutor**      executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnMaxUnpool2dBackward(
-  void*          workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor* executor, 
+  void*          workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor* executor,
   aclrtStream    stream)
 ```
 

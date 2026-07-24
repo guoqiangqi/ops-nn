@@ -27,16 +27,13 @@ using namespace ut_util;
 
 class ApplyAdagradV2dTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "ApplyAdagradV2dTilingTest SetUp" << std::endl;
-    }
-    static void TearDownTestCase() {
-        std::cout << "ApplyAdagradV2dTilingTest TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ApplyAdagradV2dTilingTest SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ApplyAdagradV2dTilingTest TearDown" << std::endl; }
 };
 
-static void DoTilingTest(ge::DataType varDtype, gert::StorageShape &varShape,
-                         gert::StorageShape &scalarShape, bool updateSlots) {
+static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, gert::StorageShape& scalarShape,
+                         bool updateSlots)
+{
     std::string opType("ApplyAdagradV2d");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
@@ -57,7 +54,7 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape &varShape,
     auto param = gert::TilingData::CreateCap(8192);
     ASSERT_NE(param, nullptr);
     auto wsHolder = gert::ContinuousVector::Create<size_t>(32);
-    auto wsSize = reinterpret_cast<gert::ContinuousVector *>(wsHolder.get());
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
     ge::Format fmt = ge::FORMAT_ND;
 
     // V2D: 4 inputs (var/accum/grad = varDtype, lr = DT_FLOAT), 2 outputs (var, accum)
@@ -68,7 +65,7 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape &varShape,
                       .IrInstanceNum({1, 1, 1, 1})
                       .InputShapes({&varShape, &varShape, &scalarShape, &varShape})
                       .OutputShapes({&varShape, &varShape})
-                      .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, varDtype, fmt, fmt)
                       .NodeInputTd(1, varDtype, fmt, fmt)
                       .NodeInputTd(2, ge::DT_FLOAT, fmt, fmt)
@@ -81,7 +78,7 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape &varShape,
                       .Workspace(wsSize)
                       .Build();
 
-    gert::TilingContext *ctx = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* ctx = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(ctx->GetPlatformInfo(), nullptr);
     ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
@@ -91,19 +88,22 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape &varShape,
     EXPECT_EQ(tilingFunc(ctx), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(ApplyAdagradV2dTilingTest, tiling_fp32_1d_update_slots_true) {
+TEST_F(ApplyAdagradV2dTilingTest, tiling_fp32_1d_update_slots_true)
+{
     gert::StorageShape varShape = {{1024}, {1024}};
     gert::StorageShape scalarShape = {{1}, {1}};
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true);
 }
 
-TEST_F(ApplyAdagradV2dTilingTest, tiling_fp32_1d_update_slots_false) {
+TEST_F(ApplyAdagradV2dTilingTest, tiling_fp32_1d_update_slots_false)
+{
     gert::StorageShape varShape = {{256}, {256}};
     gert::StorageShape scalarShape = {{1}, {1}};
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, false);
 }
 
-TEST_F(ApplyAdagradV2dTilingTest, tiling_empty_tensor) {
+TEST_F(ApplyAdagradV2dTilingTest, tiling_empty_tensor)
+{
     gert::StorageShape varShape = {{0}, {0}};
     gert::StorageShape scalarShape = {{1}, {1}};
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true);

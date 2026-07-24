@@ -33,7 +33,7 @@ const static int32_t LENGTH_1024 = 1024;
 
 class SquaredReluTiling {
 public:
-    explicit SquaredReluTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit SquaredReluTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunBigKernelTiling();
 
 private:

@@ -136,7 +136,7 @@ int32_t WriteDataToFile(const string& bin_file, uint64_t data_size, uint8_t* inp
 
 #define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape, inputValues)                                     \
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                 \
-    auto placeholder##inputIndex = op::Data("placeholder" + inputIndex).set_attr_index((inputIndex)-1);           \
+    auto placeholder##inputIndex = op::Data("placeholder" + inputIndex).set_attr_index((inputIndex) - 1);         \
     TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_ND, \
                                                            inputDtype);                                           \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                              \

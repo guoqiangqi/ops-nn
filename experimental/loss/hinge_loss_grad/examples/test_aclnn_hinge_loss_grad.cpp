@@ -43,15 +43,13 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return shapeSize;
 }
 
-void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr,
-                    const std::vector<float>& predictHostData, const std::vector<float>& targetHostData,
-                    const std::vector<float>& gradOutputHostData)
+void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr, const std::vector<float>& predictHostData,
+                    const std::vector<float>& targetHostData, const std::vector<float>& gradOutputHostData)
 {
     auto size = std::min(GetShapeSize(shape), static_cast<int64_t>(10));
     std::vector<float> resultData(size, 0);
-    auto ret = aclrtMemcpy(
-        resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr, size * sizeof(resultData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
+                           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     LOG_PRINT("Notice: Only printing the first 10 elements.\n");
     for (int64_t i = 0; i < size; i++) {
@@ -61,7 +59,7 @@ void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr,
         float margin = 1.0f - targetVal * predictVal;
         float expected = (margin > 0.0f) ? (-targetVal * gradOutVal) : 0.0f;
         LOG_PRINT("hinge_loss_grad predict[%ld]=%f, target[%ld]=%f, grad_output[%ld]=%f, result[%ld]=%f, expected=%f\n",
-            i, predictVal, i, targetVal, i, gradOutVal, i, resultData[i], expected);
+                  i, predictVal, i, targetVal, i, gradOutVal, i, resultData[i], expected);
     }
 }
 
@@ -77,9 +75,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -92,9 +89,8 @@ int CreateAclTensor(
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -109,8 +105,8 @@ int main()
     aclTensor* predict = nullptr;
     void* predictDeviceAddr = nullptr;
     std::vector<int64_t> predictShape = {32, 4, 4, 4};
-    std::vector<float> predictHostData = {0.5f, -0.3f, 2.0f, -1.5f, 0.8f, -0.7f, 1.2f, 0.1f,
-                                          1.5f, -2.0f, 0.3f, -0.9f, 0.0f, 1.0f, -1.0f, 0.6f};
+    std::vector<float> predictHostData = {0.5f, -0.3f, 2.0f, -1.5f, 0.8f, -0.7f, 1.2f,  0.1f,
+                                          1.5f, -2.0f, 0.3f, -0.9f, 0.0f, 1.0f,  -1.0f, 0.6f};
     predictHostData.resize(2048, 0.5f);
     ret = CreateAclTensor(predictHostData, predictShape, &predictDeviceAddr, aclDataType::ACL_FLOAT, &predict);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -120,7 +116,7 @@ int main()
     void* targetDeviceAddr = nullptr;
     std::vector<int64_t> targetShape = {32, 4, 4, 4};
     std::vector<float> targetHostData = {1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f,
-                                          1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f};
+                                         1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f, -1.0f};
     targetHostData.resize(2048, 1.0f);
     ret = CreateAclTensor(targetHostData, targetShape, &targetDeviceAddr, aclDataType::ACL_FLOAT, &targetT);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -130,7 +126,8 @@ int main()
     void* gradOutputDeviceAddr = nullptr;
     std::vector<int64_t> gradOutputShape = {32, 4, 4, 4};
     std::vector<float> gradOutputHostData(2048, 0.25f);
-    ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
+    ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT,
+                          &gradOutput);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // Output: grad_input

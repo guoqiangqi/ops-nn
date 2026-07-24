@@ -220,7 +220,7 @@ __aicore__ inline void RenormV2<T>::SumAndSyncAll(int32_t axis)
     }
 
     PipeBarrier<PIPE_V>();
-    if (GetBlockIdx() == 0) { //核0计算开方
+    if (GetBlockIdx() == 0) { // 核0计算开方
         if (axis == 0) {
             for (uint32_t r = 0; r < this->rows; ++r) {
                 uint32_t index = r * SLOT_STRIDE;

@@ -33,7 +33,7 @@ const static int64_t LENGTH_1024 = 1024;
 
 class LogitTiling {
 public:
-    explicit LogitTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit LogitTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunBigKernelTiling();
 
 private:

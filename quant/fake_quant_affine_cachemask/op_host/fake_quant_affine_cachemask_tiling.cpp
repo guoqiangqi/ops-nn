@@ -31,7 +31,7 @@ constexpr uint32_t BYTE_REPEAT = 256;                 // The amount of data that
 constexpr uint32_t SELECT_MODE_GE_ZERO_TMP_UB = 8000; // select mode 2 neead 8000B
 class FakeQuantAffineCachemaskTiling {
 public:
-    explicit FakeQuantAffineCachemaskTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit FakeQuantAffineCachemaskTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;

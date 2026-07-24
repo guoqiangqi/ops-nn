@@ -67,7 +67,7 @@ const static std::map<ge::DataType, uint64_t> BYTES_MAP = {
 namespace optiling {
 class FusedLinearOnlineMaxSumTiling {
 public:
-    explicit FusedLinearOnlineMaxSumTiling(gert::TilingContext* context) : tilingContext_(context){};
+    explicit FusedLinearOnlineMaxSumTiling(gert::TilingContext* context) : tilingContext_(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
 

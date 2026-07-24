@@ -14,8 +14,8 @@ from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
+
 
 @register("aclnn_silu_backward")
 class AscendSiluBackwardApi(BaseApi):
@@ -24,17 +24,16 @@ class AscendSiluBackwardApi(BaseApi):
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         gradInput = torch.ops.aten.silu_backward(
-            input_data.kwargs["gradOutput"],
-            input_data.kwargs["self"]
+            input_data.kwargs["gradOutput"], input_data.kwargs["self"]
         )
         return gradInput
 
     def get_format(self, input_data: InputDataset, index=None, name=None):
-            """
-            :param input_data: 参数列表
-            :param index: 参数位置
-            :param name: 参数名字
-            :return:
-            format at this index or name
-            """
-            return AclFormat.ACL_FORMAT_ND
+        """
+        :param input_data: 参数列表
+        :param index: 参数位置
+        :param name: 参数名字
+        :return:
+        format at this index or name
+        """
+        return AclFormat.ACL_FORMAT_ND

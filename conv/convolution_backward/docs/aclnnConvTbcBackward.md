@@ -54,24 +54,24 @@
 
 ```cpp
 aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(
-    const aclTensor *self, 
-    const aclTensor *input, 
-    const aclTensor *weight, 
-    const aclTensor *bias, 
-    int64_t          pad, 
-    int8_t           cubeMathType, 
-    aclTensor       *gradInput, 
-    aclTensor       *gradWeight, 
-    aclTensor       *gradBias, 
-    uint64_t        *workspaceSize, 
+    const aclTensor *self,
+    const aclTensor *input,
+    const aclTensor *weight,
+    const aclTensor *bias,
+    int64_t          pad,
+    int8_t           cubeMathType,
+    aclTensor       *gradInput,
+    aclTensor       *gradWeight,
+    aclTensor       *gradBias,
+    uint64_t        *workspaceSize,
     aclOpExecutor  **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnConvTbcBackward(
-    void                *workspace, 
-    uint64_t             workspaceSize, 
-    aclOpExecutor       *executor, 
+    void                *workspace,
+    uint64_t             workspaceSize,
+    aclOpExecutor       *executor,
     const aclrtStream    stream)
 ```
 
@@ -388,7 +388,7 @@ aclnnStatus aclnnConvTbcBackward(
         <li>支持N维度大于等于0，支持C维度大于等于0（等于0的场景仅在weight的N维度等于0时支持）。</li>
         <li>支持L维度大于等于0（等于0的场景仅在self的L维度等于0时支持）。</li>
       </ul>
-     </td>   
+     </td>
      <td colspan="2">
         支持N、C、L维度大于等于0（等于0的场景仅在self的N或C或L维度等于0时支持）。
      </td>
@@ -397,7 +397,7 @@ aclnnStatus aclnnConvTbcBackward(
      <th scope="row">input约束</th>
      <td>
       input支持N、C维度大于等于0，支持L维度大于等于0（等于0的场景仅在out推导的L维度也等于0时支持）。
-      </td>   
+      </td>
      <td>
         input数据类型不支持HIFLOAT8。支持N、C、L维度大于等于0。
      </td>
@@ -412,7 +412,7 @@ aclnnStatus aclnnConvTbcBackward(
           <li>weight支持N、C维度大于等于0，支持L维度大于等于0（等于0的场景仅在out推导的L维度也等于0时支持）。</li>
           <li>weight支持N维度大于等于0（等于0的场景仅在bias的N维度和out的C维度也等于0时支持），C维度大小的支持情况与self的C维度一致，L维度的大小应该在 [1,255] 的范围内。</li>
         </ul>
-     </td>   
+     </td>
      <td>
           weight数据类型不支持HIFLOAT8。支持N、C、L维度大于等于0。
      </td>
@@ -424,7 +424,7 @@ aclnnStatus aclnnConvTbcBackward(
      <th scope="row">dtype约束</th>
      <td>
         只有在gradWeight参数中，才支持HIFLOAT8、FLOAT8_E4M3FN，在其他参数中不支持HIFLOAT8、FLOAT8_E4M3FN。
-     </td>   
+     </td>
      <td>
         不支持HIFLOAT8、FLOAT8_E4M3FN。
      </td>

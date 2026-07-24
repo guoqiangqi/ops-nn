@@ -22,10 +22,7 @@ curr_dir = os.path.dirname(os.path.realpath(__file__))
 
 
 def compare_data(golden_file_lists, output_file_lists, d_type):
-    d_type_dict = {
-        "float32": np.float32,
-        "float16": np.float16
-    }
+    d_type_dict = {"float32": np.float32, "float16": np.float16}
     np_dtype = d_type_dict[d_type]
 
     data_same = True
@@ -63,6 +60,6 @@ def process(d_type):
     return result
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     ret = process(sys.argv[1])
     exit(0 if ret else 1)

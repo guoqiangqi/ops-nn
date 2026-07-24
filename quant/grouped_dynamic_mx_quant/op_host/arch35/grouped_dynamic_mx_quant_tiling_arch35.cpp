@@ -296,14 +296,16 @@ inline static ge::graphStatus SetTilingKeyParam(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-inline static void PrintTilingData(const gert::TilingContext* context, const GroupedDynamicMxQuantTilingData* tilingData)
+inline static void PrintTilingData(const gert::TilingContext* context,
+                                   const GroupedDynamicMxQuantTilingData* tilingData)
 {
     OP_LOGI(context, "tilingData is totalCoreNum:%ld, usedCoreNum:%ld, blockFactor:%ld, tailUbFactor:%ld, uo:%ld, \
         maxUbCol:%ld, ubFactor:%ld, tailBlockFactor:%ld, blockSize:%ld, scaleAlg:%ld, preAxisSize:%ld, postAxisSize:%ld, \
         dstTypeMax:%f",
             tilingData->totalCoreNum, tilingData->usedCoreNum, tilingData->blockFactor, tilingData->tailUbFactor,
-            tilingData->uo, tilingData->maxUbCol, tilingData->ubFactor, tilingData->tailBlockFactor, tilingData->blockSize,
-            tilingData->scaleAlg, tilingData->preAxisSize, tilingData->postAxisSize, tilingData->dstTypeMax);
+            tilingData->uo, tilingData->maxUbCol, tilingData->ubFactor, tilingData->tailBlockFactor,
+            tilingData->blockSize, tilingData->scaleAlg, tilingData->preAxisSize, tilingData->postAxisSize,
+            tilingData->dstTypeMax);
 }
 
 ge::graphStatus Tiling4GroupedDynamicMxQuant(gert::TilingContext* context)
@@ -333,8 +335,7 @@ ge::graphStatus Tiling4GroupedDynamicMxQuant(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
 
     OP_CHECK_IF(GroupedDynamicMxQuantSetTilingData(tilingData, tilingParam) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GroupedDynamicMxQuantSetTilingData set tiling data fail."),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context, "GroupedDynamicMxQuantSetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
 
     context->SetBlockDim(tilingParam.usedCoreNum);
     size_t* workspaces = context->GetWorkspaceSizes(1);

@@ -24,9 +24,9 @@ using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64
 class BatchMatMulV3IterBatchBasicApiTiling : public MatMulV3BaseTiling {
 public:
     BatchMatMulV3IterBatchBasicApiTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
-        : MatMulV3BaseTiling(context, cfg){};
+        : MatMulV3BaseTiling(context, cfg) {};
 
-    ~BatchMatMulV3IterBatchBasicApiTiling() override{};
+    ~BatchMatMulV3IterBatchBasicApiTiling() override {};
 
 protected:
     bool IsCapable() override;

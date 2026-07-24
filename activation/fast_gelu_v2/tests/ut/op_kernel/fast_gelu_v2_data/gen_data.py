@@ -32,26 +32,27 @@ def fast_gelu_v2_numpy(x):
 
 
 def gen_golden_data_simple(shape_str, dtype):
-    shape_list = [int(s) for s in shape_str.strip('(').strip(')').split(",")]
+    shape_list = [int(s) for s in shape_str.strip("(").strip(")").split(",")]
     shape = tuple(shape_list)
 
     if dtype == "bfloat16":
         import struct
+
         data_fp32 = np.random.uniform(-5, 5, shape).astype(np.float32)
         data_bytes = data_fp32.tobytes()
         bf16_values = []
         for i in range(0, len(data_bytes), 4):
-            fp32_bytes = data_bytes[i:i+4]
+            fp32_bytes = data_bytes[i : i + 4]
             bf16_bytes = fp32_bytes[2:4]
-            bf16_values.append(struct.unpack('<H', bf16_bytes)[0])
+            bf16_values.append(struct.unpack("<H", bf16_bytes)[0])
         data_bf16 = np.array(bf16_values, dtype=np.uint16)
         golden = fast_gelu_v2_numpy(data_fp32)
         golden_bf16 = []
         golden_bytes = golden.astype(np.float32).tobytes()
         for i in range(0, len(golden_bytes), 4):
-            fp32_bytes = golden_bytes[i:i+4]
+            fp32_bytes = golden_bytes[i : i + 4]
             bf16_bytes = fp32_bytes[2:4]
-            golden_bf16.append(struct.unpack('<H', bf16_bytes)[0])
+            golden_bf16.append(struct.unpack("<H", bf16_bytes)[0])
         golden_out = np.array(golden_bf16, dtype=np.uint16)
         data_bf16.tofile("./input_x.bin")
         golden_out.tofile("./golden.bin")

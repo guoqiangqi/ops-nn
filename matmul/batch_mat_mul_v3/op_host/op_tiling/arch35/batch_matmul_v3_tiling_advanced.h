@@ -21,7 +21,7 @@ namespace batch_matmul_v3_advanced {
 using namespace matmul_v3_advanced;
 class BatchMatMulV3Tiling : public MatMulV3Tiling {
 public:
-    explicit BatchMatMulV3Tiling(gert::TilingContext* context) : MatMulV3Tiling(context){};
+    explicit BatchMatMulV3Tiling(gert::TilingContext* context) : MatMulV3Tiling(context) {};
 
     ~BatchMatMulV3Tiling() override = default;
 

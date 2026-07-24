@@ -14,7 +14,6 @@ import torch
 
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
-from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.function_api import FunctionApi
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 import numpy as np
@@ -35,7 +34,6 @@ class AclnnBatchNormReduceBackward(FunctionApi):
             elif dims == 5:
                 return AclFormat.ACL_FORMAT_NCDHW
         return AclFormat.ACL_FORMAT_ND
-
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         oritype = input_data.kwargs["input"].dtype

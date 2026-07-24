@@ -125,7 +125,8 @@ struct LayerNormGradV3TilingDataRecompute {
 #pragma pack()
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3TilingDataSingleRead* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3TilingDataSingleRead* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(LayerNormGradV3TilingDataSingleRead) / 4; i++)
@@ -139,7 +140,8 @@ inline void InitTilingData(uint8_t* tiling, LayerNormGradV3TilingDataSingleRead*
 #endif
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3TilingDataTranspose* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3TilingDataTranspose* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(LayerNormGradV3TilingDataTranspose) / 4; i++)
@@ -153,7 +155,8 @@ inline void InitTilingData(uint8_t* tiling, LayerNormGradV3TilingDataTranspose* 
 #endif
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3TilingDataCommon* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3TilingDataCommon* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(LayerNormGradV3TilingDataCommon) / 4; i++)
@@ -167,7 +170,8 @@ inline void InitTilingData(uint8_t* tiling, LayerNormGradV3TilingDataCommon* con
 #endif
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3TilingDataWorkspace* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3TilingDataWorkspace* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(LayerNormGradV3TilingDataWorkspace) / 4; i++)
@@ -181,7 +185,8 @@ inline void InitTilingData(uint8_t* tiling, LayerNormGradV3TilingDataWorkspace* 
 #endif
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3TilingDataRecompute* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3TilingDataRecompute* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(LayerNormGradV3TilingDataRecompute) / 4; i++)

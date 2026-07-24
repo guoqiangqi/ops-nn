@@ -10,4 +10,3 @@
 #if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
 #    AddOpTestCase(max_pool_grad_with_argmax "ascend910B1" "-DDTYPE_X=float")
 #endif()
-

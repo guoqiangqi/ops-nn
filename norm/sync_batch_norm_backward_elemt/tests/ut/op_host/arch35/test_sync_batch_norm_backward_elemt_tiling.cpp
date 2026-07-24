@@ -54,7 +54,7 @@ void SyncBatchNormBackwardElemtTilingRun(gert::StorageShape grad_output_shape_in
     gert::StorageShape grad_input_shape = grad_output_shape_in;
 
     string compile_info_string = R"({
-        "_pattern":"ElemWise", 
+        "_pattern":"ElemWise",
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                         "Intrinsic_fix_pipe_l0c2out": false,
                         "Intrinsic_data_move_l12ub": true,

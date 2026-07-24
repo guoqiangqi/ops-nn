@@ -12,15 +12,11 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "foreach_mul_scalar_list": "foreach_mul_scalar_list_golden"
-    }
-}
+__golden__ = {"kernel": {"foreach_mul_scalar_list": "foreach_mul_scalar_list_golden"}}
 
 
 def foreach_mul_scalar_list_golden(x, scalars, **kwargs):
-    '''
+    """
     Golden function for foreach_mul_scalar_list.
     All the parameters (names and order) follow @foreach_mul_scalar_list_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -31,22 +27,22 @@ def foreach_mul_scalar_list_golden(x, scalars, **kwargs):
 
     Returns:
         Tuple of output tensors
-    '''
+    """
     import torch
 
     dtype = x[0].dtype
     dtype_str = str(dtype)
-    scalars_dtype = getattr(scalars, 'dtype', None)
+    scalars_dtype = getattr(scalars, "dtype", None)
 
     input_pts = []
     scalar_pts = []
     for idx, inp in enumerate(x):
-        if 'float16' in dtype_str:
+        if "float16" in dtype_str:
             inp = inp.astype(np.float32)
         inp_pt = torch.from_numpy(inp)
         input_pts.append(inp_pt)
-        
-        if scalars_dtype and scalars_dtype.name == 'int64':
+
+        if scalars_dtype and scalars_dtype.name == "int64":
             scalar_tensor = torch.scalar_tensor(scalars[idx], dtype=torch.int64)
         else:
             scalar_tensor = torch.scalar_tensor(scalars[idx], dtype=torch.float32)

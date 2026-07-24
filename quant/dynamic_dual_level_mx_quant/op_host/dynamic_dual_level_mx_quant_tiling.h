@@ -74,8 +74,8 @@ enum class RoundModeList {
 
 class DynamicDualLevelMxQuantTiling {
 public:
-    explicit DynamicDualLevelMxQuantTiling(gert::TilingContext* context) : context_(context){};
-    ~DynamicDualLevelMxQuantTiling(){};
+    explicit DynamicDualLevelMxQuantTiling(gert::TilingContext* context) : context_(context) {};
+    ~DynamicDualLevelMxQuantTiling() {};
     ge::graphStatus DoTiling();
 
 private:

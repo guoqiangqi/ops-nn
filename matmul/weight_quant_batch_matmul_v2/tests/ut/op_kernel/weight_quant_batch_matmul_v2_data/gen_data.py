@@ -22,6 +22,7 @@ def weight_quant_batch_matmul_v2(m, k, n, group):
     np.random.random([n, group]).astype(np.float32).tofile("quant_scale.bin")
     np.random.random([n, group]).astype(np.float32).tofile("quant_offset.bin")
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     m, k, n, group = [int(p) for p in sys.argv[1:]]
     weight_quant_batch_matmul_v2(m, k, n, group)

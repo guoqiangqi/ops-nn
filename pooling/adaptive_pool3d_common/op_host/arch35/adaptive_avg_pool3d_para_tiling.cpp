@@ -273,7 +273,7 @@ void AdaptiveAvgPool3dParaPoolTiling::SetTilingData()
 {
     AdaptivePool3DTiling::AdaptivePool3dParaKernelTilingData*
         tilingData = context_->GetTilingData<AdaptivePool3dParaKernelTilingData>();
-    OP_CHECK_IF(tilingData == nullptr, OP_LOGE(context_->GetNodeName(), "tilingData is null"), return );
+    OP_CHECK_IF(tilingData == nullptr, OP_LOGE(context_->GetNodeName(), "tilingData is null"), return);
 
     tilingData->useCoreNum = avgComptuteInfo_.useCoreNum;
     tilingData->dIn = input_.dIn;

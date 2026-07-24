@@ -168,7 +168,7 @@
             "value": null
           }
         ]
-      }, 
+      },
       {
         "bin_filename": "CTCLossV2_e0201e4ab73f407f8b66b9dec670e75c",
         "inputs": [
@@ -336,7 +336,7 @@
             "value": null
           }
         ]
-      }, 
+      },
       {
         "bin_filename": "CTCLossV2_e477d591fef44b20bfef687ba7a853ba",
         "inputs": [

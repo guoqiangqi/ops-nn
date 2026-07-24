@@ -13,15 +13,13 @@
 
 import numpy as np
 
-__golden__ = {
-    "kernel": {
-        "sparse_apply_ftrl": "sparse_apply_ftrl_golden"
-    }
-}
+__golden__ = {"kernel": {"sparse_apply_ftrl": "sparse_apply_ftrl_golden"}}
 
 
-def sparse_apply_ftrl_golden(var, accum, linear, grad, indices, lr, l1, l2, lr_power, **kwargs):
-    '''
+def sparse_apply_ftrl_golden(
+    var, accum, linear, grad, indices, lr, l1, l2, lr_power, **kwargs
+):
+    """
     Kernel golden for SparseApplyFtrl.
     Parameters follow REG_OP definition order:
     - Input parameters: var, accum, linear, grad, indices, lr, l1, l2, lr_power (numpy.ndarray)
@@ -30,16 +28,40 @@ def sparse_apply_ftrl_golden(var, accum, linear, grad, indices, lr, l1, l2, lr_p
     kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
       input_formats, output_formats, input_ori_formats, output_ori_formats,
       input_dtypes, output_dtypes.
-    '''
+    """
     var_out = var.copy()
     accum_out = accum.copy()
     linear_out = linear.copy()
 
     # Extract scalar values
-    lr_val = float(lr) if hasattr(lr, '__float__') else float(lr.flat[0]) if hasattr(lr, 'flat') else float(lr)
-    l1_val = float(l1) if hasattr(l1, '__float__') else float(l1.flat[0]) if hasattr(l1, 'flat') else float(l1)
-    l2_val = float(l2) if hasattr(l2, '__float__') else float(l2.flat[0]) if hasattr(l2, 'flat') else float(l2)
-    lr_power_val = float(lr_power) if hasattr(lr_power, '__float__') else float(lr_power.flat[0]) if hasattr(lr_power, 'flat') else float(lr_power)
+    lr_val = (
+        float(lr)
+        if hasattr(lr, "__float__")
+        else float(lr.flat[0])
+        if hasattr(lr, "flat")
+        else float(lr)
+    )
+    l1_val = (
+        float(l1)
+        if hasattr(l1, "__float__")
+        else float(l1.flat[0])
+        if hasattr(l1, "flat")
+        else float(l1)
+    )
+    l2_val = (
+        float(l2)
+        if hasattr(l2, "__float__")
+        else float(l2.flat[0])
+        if hasattr(l2, "flat")
+        else float(l2)
+    )
+    lr_power_val = (
+        float(lr_power)
+        if hasattr(lr_power, "__float__")
+        else float(lr_power.flat[0])
+        if hasattr(lr_power, "flat")
+        else float(lr_power)
+    )
 
     # Ensure indices is 1-D
     indices_flat = indices.flatten().astype(np.int64)

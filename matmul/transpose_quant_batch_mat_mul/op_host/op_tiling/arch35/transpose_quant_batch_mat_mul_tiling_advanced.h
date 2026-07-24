@@ -20,7 +20,7 @@ namespace transpose_quant_batch_mat_mul_advanced {
 using namespace matmul_v3_advanced;
 class TransposeQuantBatchMatMulTiling : public MatMulV3Tiling {
 public:
-    explicit TransposeQuantBatchMatMulTiling(gert::TilingContext* context) : MatMulV3Tiling(context){};
+    explicit TransposeQuantBatchMatMulTiling(gert::TilingContext* context) : MatMulV3Tiling(context) {};
 
     ~TransposeQuantBatchMatMulTiling() override = default;
 

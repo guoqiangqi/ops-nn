@@ -238,7 +238,7 @@ TEST_F(l2_threshold_backward_test, ascend910B2_l2_test_relu_grad_bfp16_success)
     EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
 
-//校验维度超过8维的场景
+// 校验维度超过8维的场景
 TEST_F(l2_threshold_backward_test, ascend910B2_l2_test_relu_grad_check_max_dim)
 {
     auto gradOutputDesc = TensorDesc({2, 2, 2, 2, 2, 2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);

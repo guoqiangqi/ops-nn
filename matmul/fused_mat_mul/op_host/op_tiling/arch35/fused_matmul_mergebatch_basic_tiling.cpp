@@ -58,7 +58,7 @@ uint64_t FusedMatMulMergeBatchBasicApiTiling::GetTilingKey() const
         .SetModel(MatMulV3Model::BASIC)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
         .SetL0C2Out((opType == "add" || opType == "mul") ? MatMulV3L0C2Out::ND_FIXPIPE_1_2 :
-                                                            MatMulV3L0C2Out::ON_THE_FLY)
+                                                           MatMulV3L0C2Out::ON_THE_FLY)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
 }

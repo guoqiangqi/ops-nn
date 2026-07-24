@@ -55,12 +55,12 @@ self为输入，shape为(N,C)或者(C)，其中N表示batch size，C表示类别
 
 ```Cpp
 aclnnStatus aclnnMultilabelMarginLossGetWorkspaceSize(
-    const aclTensor* self, 
+    const aclTensor* self,
     const aclTensor* target,
-    int64_t          reduction, 
-    aclTensor*       out, 
+    int64_t          reduction,
+    aclTensor*       out,
     aclTensor*       isTarget,
-    uint64_t*        workspaceSize, 
+    uint64_t*        workspaceSize,
     aclOpExecutor**  executor)
 ```
 

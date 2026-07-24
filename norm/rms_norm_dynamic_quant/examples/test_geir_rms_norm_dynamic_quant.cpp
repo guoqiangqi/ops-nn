@@ -36,8 +36,8 @@
 using namespace ge;
 using std::map;
 using std::string;
-using std::vector;
 using std::unique_ptr;
+using std::vector;
 
 // GEIR 专用宏：添加输入placeholder到图中
 #define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape)                                                      \
@@ -50,7 +50,7 @@ using std::unique_ptr;
         placeholder##inputIndex##_desc.SetFormat(FORMAT_ND);                                                          \
         Tensor tensor_placeholder##inputIndex;                                                                        \
         ret = GenOnesDataFloat32(placeholder##inputIndex##_shape, tensor_placeholder##inputIndex,                     \
-                                 placeholder##inputIndex##_desc, 2, inputDataHolder);                                \
+                                 placeholder##inputIndex##_desc, 2, inputDataHolder);                                 \
         if (ret != SUCCESS) {                                                                                         \
             printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                            \
             return FAILED;                                                                                            \

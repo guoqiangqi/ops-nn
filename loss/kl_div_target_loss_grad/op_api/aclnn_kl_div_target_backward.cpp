@@ -219,7 +219,7 @@ static const aclTensor* ComputeGradForKlDiv(const aclTensor* targetBroadcast, co
 
     const aclTensor* grad = nullptr;
 
-    //将reduction处理前置，防溢出
+    // 将reduction处理前置，防溢出
     if (reduction == Mean) {
         auto totalElementScalar = executor->AllocScalar(GetElementNum(targetBroadcast->GetViewShape()));
         auto totalElementTensor = executor->ConvertToTensor(totalElementScalar, op::DataType::DT_FLOAT);

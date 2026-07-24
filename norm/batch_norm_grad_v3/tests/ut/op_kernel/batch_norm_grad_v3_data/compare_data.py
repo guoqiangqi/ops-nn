@@ -14,6 +14,7 @@ import sys
 import numpy as np
 from bfloat16 import bfloat16
 
+
 def compare_data(dx_dtype):
     if dx_dtype == "bfloat16":
         dx = np.fromfile("./cce_cpu_dx.bin", bfloat16).astype(np.float32)
@@ -28,6 +29,7 @@ def compare_data(dx_dtype):
     check_dx = np.allclose(dx, golden_dx, 0.005, 0.005)
     if not check_dx:
         raise RuntimeError("dx compare failed")
+
 
 if __name__ == "__main__":
     compare_data(*sys.argv[1:])

@@ -12,8 +12,24 @@ import os
 import numpy as np
 import tensorflow as tf
 
-def gen_top_k_top_p_sample_v2_data(batch, voc_size, logitsLeft, logitsRight, topKsleft, topksRight, topPsleft, topPsRight, dtype, inputIsLogits, InputQ, isInputMinPs):
-    logits = np.random.uniform(logitsLeft, logitsRight, [int(batch), int(voc_size)]).astype(dtype)
+
+def gen_top_k_top_p_sample_v2_data(
+    batch,
+    voc_size,
+    logitsLeft,
+    logitsRight,
+    topKsleft,
+    topksRight,
+    topPsleft,
+    topPsRight,
+    dtype,
+    inputIsLogits,
+    InputQ,
+    isInputMinPs,
+):
+    logits = np.random.uniform(
+        logitsLeft, logitsRight, [int(batch), int(voc_size)]
+    ).astype(dtype)
     if inputIsLogits == 0:
         logits_max = np.max(logits, axis=-1, keepdims=True)
         logits_shifted = logits - logits_max
@@ -25,27 +41,55 @@ def gen_top_k_top_p_sample_v2_data(batch, voc_size, logitsLeft, logitsRight, top
 
     topKs = np.random.uniform(topKsleft, topksRight, int(batch)).astype(np.int32)
     topPs = np.random.uniform(topPsleft, topPsRight, int(batch)).astype(dtype)
- 
+
     topKs.tofile("topKs.bin")
     topPs.tofile("topPs.bin")
 
     if InputQ == 1:
-        q = np.random.uniform(topPsleft, topPsRight, [int(batch), int(voc_size)]).astype(np.float32)
+        q = np.random.uniform(
+            topPsleft, topPsRight, [int(batch), int(voc_size)]
+        ).astype(np.float32)
         q.tofile("q.bin")
 
     if isInputMinPs == 1:
         minPs = np.random.uniform(-1, 2, int(batch)).astype(dtype)
         minPs.tofile("minPs.bin")
 
+
 DTYPE_MAP = {
-    0: tf.bfloat16.as_numpy_dtype, # bfloat16
-    1: np.float16, # float16
-    2: np.float32 # float32
+    0: tf.bfloat16.as_numpy_dtype,  # bfloat16
+    1: np.float16,  # float16
+    2: np.float32,  # float32
 }
 
 if __name__ == "__main__":
     os.system("rm -rf *.bin")
-    batch, voc_size, logitsLeft, logitsRight, topKsleft, topksRight, topPsleft, topPsRight, dataType, inputIsLogits, InputQ, isInputMinPs = [int(p) for p in sys.argv[1:]]
+    (
+        batch,
+        voc_size,
+        logitsLeft,
+        logitsRight,
+        topKsleft,
+        topksRight,
+        topPsleft,
+        topPsRight,
+        dataType,
+        inputIsLogits,
+        InputQ,
+        isInputMinPs,
+    ) = [int(p) for p in sys.argv[1:]]
     dtype = DTYPE_MAP.get(dataType)
-    gen_top_k_top_p_sample_v2_data(batch, voc_size, logitsLeft, logitsRight, topKsleft, topksRight, topPsleft, topPsRight, dtype, inputIsLogits, InputQ, isInputMinPs)
-
+    gen_top_k_top_p_sample_v2_data(
+        batch,
+        voc_size,
+        logitsLeft,
+        logitsRight,
+        topKsleft,
+        topksRight,
+        topPsleft,
+        topPsRight,
+        dtype,
+        inputIsLogits,
+        InputQ,
+        isInputMinPs,
+    )

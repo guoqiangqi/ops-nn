@@ -20,7 +20,7 @@
     $$
     Y = (x.\text{reshape}(*,k) @ \text{rotation}).\text{reshape}(m, n)
     $$
-    
+
     其中：$\mathbf{x} \in \mathbb{R}^{m \times n}$，$\mathbf{Y} \in \mathbb{R}^{m \times n}$，$\mathbf{rotation} \in \mathbb{R}^{k \times k}$。
 
   2. 当alpha在有效取值范围(0.0, 1.0)内，执行clamp计算
@@ -31,7 +31,7 @@
     Y = Y.clamp(min=-limit, max=limit)
     $$
     GroupMax表示每32个为一组，计算组内最大值。
-  
+
   3. 执行量化
     - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：对称动态量化（pertoken逐行量化）
       - 缩放因子计算（逐行计算）
@@ -97,7 +97,7 @@
       - 场景3，当scaleAlg为2时，只涉及FP4_E2M1类型：
         - 当dstTypeMax = 6.0/7.0时：
           - 将输入x在axis维度上按k = 32个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = 32：
-          
+
             $$
             shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其它} \end{cases} \\
             $$
@@ -135,7 +135,7 @@
           - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
 
 ## 参数说明
-  
+
   <table style="undefined;table-layout: fixed; width: 962px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">

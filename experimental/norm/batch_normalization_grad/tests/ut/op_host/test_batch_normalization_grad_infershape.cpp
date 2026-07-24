@@ -25,18 +25,11 @@
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 
-class BatchNormalizationGradInfershape : public testing::Test
-{
+class BatchNormalizationGradInfershape : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "BatchNormalizationGradInfershape SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "BatchNormalizationGradInfershape SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "BatchNormalizationGradInfershape TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "BatchNormalizationGradInfershape TearDown" << std::endl; }
 };
 
 TEST_F(BatchNormalizationGradInfershape, batch_normalization_grad_infershape_test1)
@@ -54,14 +47,13 @@ TEST_F(BatchNormalizationGradInfershape, batch_normalization_grad_infershape_tes
     gert::StorageShape gradWeightShape;
     gert::StorageShape gradBiasShape;
 
-    auto holder =
-        gert::InferShapeContextFaker()
-            .NodeIoNum(6, 3)
-            .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
-            .InputShapes({&gradOutputShape, &inputShape, &weightShape,
-                          &biasShape, &saveMeanShape, &saveInvstdShape})
-            .OutputShapes({&gradInputShape, &gradWeightShape, &gradBiasShape})
-            .Build();
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(6, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes(
+                          {&gradOutputShape, &inputShape, &weightShape, &biasShape, &saveMeanShape, &saveInvstdShape})
+                      .OutputShapes({&gradInputShape, &gradWeightShape, &gradBiasShape})
+                      .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 

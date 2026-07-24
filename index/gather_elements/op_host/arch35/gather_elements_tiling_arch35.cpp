@@ -205,7 +205,7 @@ void GatherElementsSimtTiling::CalculateFullLoadCondition(int64_t xDtypeSize, in
     OP_CHECK_IF((idxAfterAxis_ == static_cast<int64_t>(0)),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "idxAfterAxis", std::to_string(idxAfterAxis_).c_str(),
                                                       "idxAfterAxis should not be 0"),
-                return );
+                return);
     int64_t xPerAxisEncludeDim1 = 1;
     int64_t idxPerAxisEncludeDim1 = 1;
     for (int64_t i = 1; i < axis_; i++) {

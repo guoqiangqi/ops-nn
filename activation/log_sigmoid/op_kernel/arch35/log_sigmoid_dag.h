@@ -115,5 +115,5 @@ struct LogSigmoidNeedCast {
     using OpDag = DAGSch<Outputs>;
 };
 
-};     // namespace LogSigmoidDag
+}; // namespace LogSigmoidDag
 #endif // CANN_CUSTOM_OPS_LOG_SIGMOID_DAG_H

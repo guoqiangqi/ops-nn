@@ -43,8 +43,8 @@ const static std::map<NpuArch, std::vector<int32_t>> BatchMatMulV3PrioritiesMap 
       strategy::ITER_BATCH, strategy::AL1_FULL_LOAD_BASIC, strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC,
       strategy::BASE}},
     {NpuArch::DAV_RESV,
-     {strategy::ITER_BATCH_BASICAPI, strategy::AL1_FULL_LOAD_BASIC,
-      strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC, strategy::BASE}},
+     {strategy::ITER_BATCH_BASICAPI, strategy::AL1_FULL_LOAD_BASIC, strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC,
+      strategy::BASE}},
 };
 
 inline std::vector<int32_t> GetBatchMatMulV3Priorities(NpuArch NpuArch)

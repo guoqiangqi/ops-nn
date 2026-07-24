@@ -14,7 +14,6 @@ import torch_npu
 import torch.nn.functional as F
 
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
@@ -22,31 +21,32 @@ from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 
 @register("aclnn_masked_softmax_with_rel_pos_bias")
 class AclnnMaskedSoftmaxWithRelPosBiasApi(BaseApi):
-
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         output = None
 
-        if self.device == 'npu':
+        if self.device == "npu":
             torch.npu.set_compile_mode(jit_compile=False)
             device = f"npu:{self.device_id}"
-            x = input_data.kwargs['x'].to(device)
-            atten_mask = input_data.kwargs.get('attenMaskOptional')
+            x = input_data.kwargs["x"].to(device)
+            atten_mask = input_data.kwargs.get("attenMaskOptional")
             atten_mask = atten_mask.to(device) if atten_mask is not None else None
-            bias = input_data.kwargs['relativePosBias'].to(device)
-            scale_value = float(input_data.kwargs['scaleValue'])
-            inner_mode = int(input_data.kwargs.get('innerPrecisionMode', 0))
+            bias = input_data.kwargs["relativePosBias"].to(device)
+            scale_value = float(input_data.kwargs["scaleValue"])
+            inner_mode = int(input_data.kwargs.get("innerPrecisionMode", 0))
 
             output = torch_npu.npu_masked_softmax_with_rel_pos_bias(
-                x, atten_mask, bias,
+                x,
+                atten_mask,
+                bias,
                 scale_value=scale_value,
-                inner_precision_mode=inner_mode
+                inner_precision_mode=inner_mode,
             )
 
-        if self.device == 'cpu':
-            x = input_data.kwargs['x']
-            atten_mask = input_data.kwargs.get('attenMaskOptional')
-            bias = input_data.kwargs['relativePosBias']
-            scale_value = float(input_data.kwargs['scaleValue'])
+        if self.device == "cpu":
+            x = input_data.kwargs["x"]
+            atten_mask = input_data.kwargs.get("attenMaskOptional")
+            bias = input_data.kwargs["relativePosBias"]
+            scale_value = float(input_data.kwargs["scaleValue"])
 
             orig_dtype = x.dtype
             x_f32 = x.to(torch.float32)

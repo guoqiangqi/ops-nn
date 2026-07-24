@@ -27,20 +27,17 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void softplus_grad(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
-                                                     GM_ADDR workspace, GM_ADDR tiling);
+                                                    GM_ADDR workspace, GM_ADDR tiling);
 
 // 参数化测试参数：以元素个数（shape size）为维度，覆盖不同规模输入
 struct SoftplusGradTestParam {
     std::string caseName;
-    int64_t elemCount;  // 输入元素个数
+    int64_t elemCount; // 输入元素个数
 };
 
 class SoftplusGradTest : public testing::TestWithParam<SoftplusGradTestParam> {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "softplus_grad_test SetUp\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "softplus_grad_test SetUp\n" << endl; }
     static void TearDownTestCase()
     {
         cout << "softplus_grad TearDown\n" << endl;
@@ -71,8 +68,7 @@ TEST_P(SoftplusGradTest, test_case)
 
     std::string path = kernel_ut::GetTestWorkDir();
 
-    BroadcastOneDimTilingDataAdvance* tilingDatafromBin =
-        reinterpret_cast<BroadcastOneDimTilingDataAdvance*>(tiling);
+    BroadcastOneDimTilingDataAdvance* tilingDatafromBin = reinterpret_cast<BroadcastOneDimTilingDataAdvance*>(tiling);
 
     tilingDatafromBin->dimLen = param.elemCount;
     tilingDatafromBin->tileNum = 1024;
@@ -86,8 +82,7 @@ TEST_P(SoftplusGradTest, test_case)
     };
     ICPU_SET_TILING_KEY(1003);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelSoftplusGrad, blockDim, gradients, features, backprops, workspace,
-                (uint8_t*)(tilingDatafromBin));
+    ICPU_RUN_KF(KernelSoftplusGrad, blockDim, gradients, features, backprops, workspace, (uint8_t*)(tilingDatafromBin));
     WriteFile(path + "/softplus_grad_data/float32_npuout.bin", backprops, backpropsByteSize);
 
     AscendC::GmFree(gradients);
@@ -100,9 +95,7 @@ TEST_P(SoftplusGradTest, test_case)
     ASSERT_TRUE(kernel_ut::RunCompareData("./softplus_grad_data", {"float32"}));
 }
 
-INSTANTIATE_TEST_CASE_P(
-    SoftplusGrad, SoftplusGradTest,
-    testing::Values(
-        SoftplusGradTestParam{"case_elem_256", 256},
-        SoftplusGradTestParam{"case_elem_1024", 1024},
-        SoftplusGradTestParam{"case_elem_4096", 4096}));
+INSTANTIATE_TEST_CASE_P(SoftplusGrad, SoftplusGradTest,
+                        testing::Values(SoftplusGradTestParam{"case_elem_256", 256},
+                                        SoftplusGradTestParam{"case_elem_1024", 1024},
+                                        SoftplusGradTestParam{"case_elem_4096", 4096}));

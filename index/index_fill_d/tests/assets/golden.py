@@ -12,15 +12,11 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "index_fill_d": "index_fill_d_golden"
-    }
-}
+__golden__ = {"kernel": {"index_fill_d": "index_fill_d_golden"}}
 
 
 def index_fill_d_golden(x, assist1, assist2, **kwargs):
-    '''
+    """
     Golden function for index_fill_d.
     All the parameters (names and order) follow @index_fill_d_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -31,6 +27,6 @@ def index_fill_d_golden(x, assist1, assist2, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     output_y = np.where(assist1 > 0, x, assist2)
     return output_y

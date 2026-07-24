@@ -44,11 +44,10 @@ struct TilingPayload {
 
 class FusedPatchMlpTilingTest : public testing::Test {};
 
-void RunTilingCase(ge::DataType dtype, int64_t expectedKey, size_t rows, uint32_t expectedGeluMode,
-                   size_t hidden = 256, size_t numLayers = 3, size_t inFeatures = 64,
-                   uint32_t expectedHiddenSingleM = 0, uint32_t expectedHiddenSingleN = 0,
-                   uint32_t expectedGeluTileSize = 0, uint32_t expectedHiddenStepK = 0,
-                   uint32_t expectedHiddenDepth = 0)
+void RunTilingCase(ge::DataType dtype, int64_t expectedKey, size_t rows, uint32_t expectedGeluMode, size_t hidden = 256,
+                   size_t numLayers = 3, size_t inFeatures = 64, uint32_t expectedHiddenSingleM = 0,
+                   uint32_t expectedHiddenSingleN = 0, uint32_t expectedGeluTileSize = 0,
+                   uint32_t expectedHiddenStepK = 0, uint32_t expectedHiddenDepth = 0)
 {
     const size_t totalWeights = inFeatures * hidden + (numLayers - 1) * hidden * hidden;
     const size_t totalBias = numLayers * hidden;
@@ -79,8 +78,8 @@ void RunTilingCase(ge::DataType dtype, int64_t expectedKey, size_t rows, uint32_
     ASSERT_NE(opImpl, nullptr);
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(2, 1)
-                            .Inputs({const_cast<char*>(compileInfoString.c_str()),
-                                     reinterpret_cast<void*>(&platformInfo)})
+                            .Inputs(
+                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
                             .Outputs({&compileInfo})
                             .Build();
     auto* parseContext = kernelHolder.GetContext<gert::TilingParseContext>();
@@ -158,10 +157,7 @@ void RunTilingCase(ge::DataType dtype, int64_t expectedKey, size_t rows, uint32_
     EXPECT_EQ(context->GetWorkspaceSizes(1)[0], expectedWorkspace);
 }
 
-TEST_F(FusedPatchMlpTilingTest, SmallShapeKeepsRowWiseFp16Path)
-{
-    RunTilingCase(ge::DT_FLOAT16, 1, 4, GELU_MODE_ROW);
-}
+TEST_F(FusedPatchMlpTilingTest, SmallShapeKeepsRowWiseFp16Path) { RunTilingCase(ge::DT_FLOAT16, 1, 4, GELU_MODE_ROW); }
 
 TEST_F(FusedPatchMlpTilingTest, DtypeKeysRemainStable)
 {

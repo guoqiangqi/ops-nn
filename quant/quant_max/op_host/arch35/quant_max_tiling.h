@@ -32,7 +32,7 @@ enum class RoundMode {
 
 class QuantMaxRegbase {
 public:
-    explicit QuantMaxRegbase(gert::TilingContext* context) : context_(context){};
+    explicit QuantMaxRegbase(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus DoQuantMaxTiling();
 
 protected:

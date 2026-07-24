@@ -33,21 +33,20 @@ public:
 
 private:
     __aicore__ inline void InitBuffer(const GroupNormGradRegBaseTilingData* tilingData);
-    __aicore__ inline void Compute(
-        int32_t taskIdx, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor, const LocalTensor<T>& dxTensor,
-        const float mean, const float rstd);
-    __aicore__ inline void VFMode0DbetaDsOneHw(
-        const LocalTensor<T>& x, const LocalTensor<T>& dy, const LocalTensor<float>& dbeta,
-        const LocalTensor<float>& dgamma);
-    __aicore__ inline void ComputeMode0Dx(
-        int32_t taskIdx, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor, const LocalTensor<T>& dxTensor,
-        LocalTensor<float>& dbetaTensor, LocalTensor<float>& dsTensor, const float mean, const float rstd);
-    __aicore__ inline void VFComputeMode0DxOneHw(
-        const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor,
-        const LocalTensor<float>& gammaTensor, const float C2, const float C3, const float rstd);
-    __aicore__ inline void VFComputeMode0Dx(
-        const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor,
-        const LocalTensor<float>& gammaTensor, const float C2, const float C3, const float rstd);
+    __aicore__ inline void Compute(int32_t taskIdx, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor,
+                                   const LocalTensor<T>& dxTensor, const float mean, const float rstd);
+    __aicore__ inline void VFMode0DbetaDsOneHw(const LocalTensor<T>& x, const LocalTensor<T>& dy,
+                                               const LocalTensor<float>& dbeta, const LocalTensor<float>& dgamma);
+    __aicore__ inline void ComputeMode0Dx(int32_t taskIdx, const LocalTensor<T>& xTensor,
+                                          const LocalTensor<T>& dyTensor, const LocalTensor<T>& dxTensor,
+                                          LocalTensor<float>& dbetaTensor, LocalTensor<float>& dsTensor,
+                                          const float mean, const float rstd);
+    __aicore__ inline void VFComputeMode0DxOneHw(const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor,
+                                                 const LocalTensor<T>& dyTensor, const LocalTensor<float>& gammaTensor,
+                                                 const float C2, const float C3, const float rstd);
+    __aicore__ inline void VFComputeMode0Dx(const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor,
+                                            const LocalTensor<T>& dyTensor, const LocalTensor<float>& gammaTensor,
+                                            const float C2, const float C3, const float rstd);
     __aicore__ inline void Stage1Process();
 };
 
@@ -166,7 +165,7 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::Compute(int32_t taskIdx, co
         VFMode0DbetaDsOneHw(xTensor, dyTensor, dbetaTensor, dsTensor);
     } else if (this->eleNumPerC_ <= this->VecLen_) {
         VFComputeDbetaDs<T>(xTensor, dyTensor, dbetaTensor, dsTensor, this->eleNumPerC_, this->VecLen_, 0,
-            static_cast<uint16_t>(this->C_G_));
+                            static_cast<uint16_t>(this->C_G_));
     } else {
         this->VFDbetaDgammaBinaryFoldCommon(xTensor, dyTensor, dbetaTensor, dsTensor, 0, this->C_G_);
     }

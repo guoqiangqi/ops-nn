@@ -38,8 +38,7 @@ namespace ops {
  *   - logits: FLOAT16, target: INT32  (tiling key 1)
  *   - logits: BFLOAT16, target: INT32   (tiling key 2)
  */
-class CrossEntropyGrad : public OpDef
-{
+class CrossEntropyGrad : public OpDef {
 public:
     explicit CrossEntropyGrad(const char* name) : OpDef(name)
     {

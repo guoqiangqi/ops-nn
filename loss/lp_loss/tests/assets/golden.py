@@ -15,8 +15,8 @@ import numpy as np
 __golden__ = {"kernel": {"lp_loss": "lp_loss_golden"}}
 
 
-def lp_loss_golden(predict, label, *, reduction='mean', **kwargs):
-    '''
+def lp_loss_golden(predict, label, *, reduction="mean", **kwargs):
+    """
     Golden function for lp_loss.
     All the parameters (names and order) follow @lp_loss_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def lp_loss_golden(predict, label, *, reduction='mean', **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     predict_shape = predict.shape
     predict_dtype = predict.dtype
 

@@ -13,9 +13,9 @@
 
 $$
 f(x) =
-\begin{cases} 
-\text{scale} \cdot x , \quad x > 0 \\ 
-\text{scale} \cdot \alpha \cdot (e^{\text{input\_scale} \cdot x} - 1) , \quad x \leq 0 
+\begin{cases}
+\text{scale} \cdot x , \quad x > 0 \\
+\text{scale} \cdot \alpha \cdot (e^{\text{input\_scale} \cdot x} - 1) , \quad x \leq 0
 \end{cases}
 
 $$

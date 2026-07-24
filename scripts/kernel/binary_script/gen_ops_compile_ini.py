@@ -31,6 +31,7 @@ def parse_list(raw):
         entries.append((op_name, unit_name, rest))
     return entries
 
+
 config_dict = {}
 
 

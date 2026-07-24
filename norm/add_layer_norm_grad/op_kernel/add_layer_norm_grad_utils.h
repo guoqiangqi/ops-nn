@@ -194,7 +194,7 @@ __aicore__ inline void DataCopyCustomWithSmallShape(GlobalTensor<T>& dstTensor, 
     int32_t blkLength = blockNum * blockNumel;
     int32_t repeatTimes = blockCount / CONSTANT_EIGHT;
     int32_t repeatTimesTail = blockCount % CONSTANT_EIGHT;
-    bool canCompute = tail * blockCount > blockNumel; //如果cancompute为false理论上必越界
+    bool canCompute = tail * blockCount > blockNumel; // 如果cancompute为false理论上必越界
     if (tail == 0) {
         return;
     } else {

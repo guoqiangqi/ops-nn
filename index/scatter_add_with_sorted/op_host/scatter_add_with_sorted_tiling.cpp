@@ -55,7 +55,7 @@ const int INPUT_3 = 3;
 namespace optiling {
 class ScatterAddWithSortedTiling {
 public:
-    explicit ScatterAddWithSortedTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit ScatterAddWithSortedTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;

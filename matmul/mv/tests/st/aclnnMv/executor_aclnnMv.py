@@ -18,6 +18,7 @@ from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 import ctypes
 
+
 @register("executor_mv")
 class mvApi(BaseApi):
     def __init__(self, task_result: TaskResult):
@@ -29,6 +30,7 @@ class mvApi(BaseApi):
         vec = input_data.kwargs["vec"]
         output = torch.mv(mat_self, vec)
         return output
+
 
 @register("executor_aclnn_mv")
 class aclnnMvApi(AclnnBaseApi):

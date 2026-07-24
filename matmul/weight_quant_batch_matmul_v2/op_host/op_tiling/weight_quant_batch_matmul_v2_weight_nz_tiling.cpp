@@ -811,7 +811,7 @@ void WeightQuantBatchMatmulV2WeightNz::InitCompileInfo()
                                                                                WeightQuantBatchMatmulV2CompileInfo());
     OP_TILING_CHECK(compileInfoPtr_ == nullptr,
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed to instantiate compile info"),
-                    return );
+                    return);
 
     compileInfoPtr_->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr_->aicNum = ascendcPlatform.GetCoreNumAic();

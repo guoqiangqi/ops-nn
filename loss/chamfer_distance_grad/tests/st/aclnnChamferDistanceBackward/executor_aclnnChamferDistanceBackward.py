@@ -25,7 +25,6 @@ class ChamferDistanceBackwardApi(BaseApi):
         OpsDataset.seed_everything()
         self.change_flag = None
 
-
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         xyz1 = input_data.kwargs["xyz1"]
 
@@ -38,7 +37,6 @@ class ChamferDistanceBackwardApi(BaseApi):
         gradDist1 = input_data.kwargs["gradDist1"]
         gradDist2 = input_data.kwargs["gradDist2"]
         gradDist1_shape = gradDist1.shape
-
 
         batch = gradDist1_shape[0]
         num = gradDist1_shape[1]

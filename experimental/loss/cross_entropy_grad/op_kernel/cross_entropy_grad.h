@@ -47,8 +47,8 @@ class KernelCrossEntropyGrad {
 public:
     __aicore__ inline KernelCrossEntropyGrad() {}
 
-    __aicore__ inline void Init(GM_ADDR logits, GM_ADDR target, GM_ADDR gradOutput,
-                                 GM_ADDR workspace, const CrossEntropyGradTilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR logits, GM_ADDR target, GM_ADDR gradOutput, GM_ADDR workspace,
+                                const CrossEntropyGradTilingData* tilingData)
     {
         ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
 
@@ -73,8 +73,7 @@ public:
             this->coreRowNum = tilingData->smallCoreRowNum;
             this->tileNum = tilingData->smallCoreTileNum;
             this->tailRowNum = tilingData->smallTailRowNum;
-            startRow = bigCoreNum * tilingData->bigCoreRowNum +
-                       (coreIdx - bigCoreNum) * tilingData->smallCoreRowNum;
+            startRow = bigCoreNum * tilingData->bigCoreRowNum + (coreIdx - bigCoreNum) * tilingData->smallCoreRowNum;
         }
 
         inputGMLogits.SetGlobalBuffer((__gm__ T*)logits + startRow * rowLen, this->coreRowNum * rowLen);
@@ -97,7 +96,8 @@ public:
             uint32_t elementsPerRepeat = 256 / sizeof(T);
             uint32_t firstMaxRepeat = (tileColsAlign32 + elementsPerRepeat - 1) / elementsPerRepeat;
             uint32_t iter1OutputCount = firstMaxRepeat * 2;
-            uint32_t workLocalElements = ((iter1OutputCount + elementsPerBlock - 1) / elementsPerBlock) * elementsPerBlock;
+            uint32_t workLocalElements = ((iter1OutputCount + elementsPerBlock - 1) / elementsPerBlock) *
+                                         elementsPerBlock;
             uint32_t workLocalSize = ((workLocalElements * sizeof(T) + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
 
             pipe.InitBuffer(reduceTmpBuf, workLocalSize);
@@ -121,7 +121,8 @@ public:
             uint32_t elementsPerRepeat = 256 / sizeof(T);
             uint32_t firstMaxRepeat = (rowLenAlign32 + elementsPerRepeat - 1) / elementsPerRepeat;
             uint32_t iter1OutputCount = firstMaxRepeat * 2;
-            uint32_t workLocalElements = ((iter1OutputCount + elementsPerBlock - 1) / elementsPerBlock) * elementsPerBlock;
+            uint32_t workLocalElements = ((iter1OutputCount + elementsPerBlock - 1) / elementsPerBlock) *
+                                         elementsPerBlock;
             uint32_t workLocalSize = ((workLocalElements * sizeof(T) + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
 
             pipe.InitBuffer(reduceTmpBuf, workLocalSize);
@@ -174,13 +175,10 @@ private:
 
         uint32_t gmBase = progress * tileRowNum * rowLen;
 
-        AscendC::DataCopyExtParams copyParams{
-            static_cast<uint16_t>(processRowNum),
-            static_cast<uint32_t>(rowLen * sizeof(T)),
-            0, 0, 0
-        };
-        uint8_t rightPadding = static_cast<uint8_t>(
-            (BLOCK_SIZE - (rowLen * sizeof(T)) % BLOCK_SIZE) % BLOCK_SIZE / sizeof(T));
+        AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(processRowNum),
+                                              static_cast<uint32_t>(rowLen * sizeof(T)), 0, 0, 0};
+        uint8_t rightPadding = static_cast<uint8_t>((BLOCK_SIZE - (rowLen * sizeof(T)) % BLOCK_SIZE) % BLOCK_SIZE /
+                                                    sizeof(T));
         AscendC::DataCopyPadExtParams<T> padParams{true, 0, rightPadding, 0};
         AscendC::DataCopyPad(logitsLocal, inputGMLogits[gmBase], copyParams, padParams);
 
@@ -200,13 +198,9 @@ private:
         uint32_t gmBase = progress * tileRowNum * rowLen;
 
         for (uint32_t row = 0; row < processRowNum; row++) {
-            AscendC::DataCopyExtParams copyParams{
-                static_cast<uint16_t>(1),
-                static_cast<uint32_t>(rowLen * sizeof(T)),
-                0, 0, 0
-            };
-            AscendC::DataCopyPad(outputGMGrad[gmBase + row * rowLen],
-                              gradLocal[row * rowLenAlign32], copyParams);
+            AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(rowLen * sizeof(T)),
+                                                  0, 0, 0};
+            AscendC::DataCopyPad(outputGMGrad[gmBase + row * rowLen], gradLocal[row * rowLenAlign32], copyParams);
             AscendC::PipeBarrier<PIPE_ALL>();
         }
         AscendC::PipeBarrier<PIPE_ALL>();
@@ -279,8 +273,7 @@ private:
         AscendC::PipeBarrier<PIPE_ALL>();
 
         for (uint32_t row = 0; row < processRowNum; row++) {
-            AscendC::Sub(gradLocal[row * rowLenAlign32],
-                         logitsLocal[row * rowLenAlign32],
+            AscendC::Sub(gradLocal[row * rowLenAlign32], logitsLocal[row * rowLenAlign32],
                          oneHotTmp[row * rowLenAlign32], rowLen);
             AscendC::PipeBarrier<PIPE_ALL>();
         }
@@ -306,20 +299,23 @@ private:
 
             // Phase 1: 扫描求每行的 global_max
             float globalMax[MAX_ROWS_PER_TILE];
-            for (uint32_t r = 0; r < processRowNum; r++) globalMax[r] = -1e30f;
+            for (uint32_t r = 0; r < processRowNum; r++)
+                globalMax[r] = -1e30f;
 
             for (uint32_t pass = 0; pass < numColPasses; pass++) {
                 float localMax[MAX_ROWS_PER_TILE];
                 CopyInColSplit(i, pass);
                 ComputeColSplitScan(i, pass, localMax);
                 for (uint32_t r = 0; r < processRowNum; r++) {
-                    if (localMax[r] > globalMax[r]) globalMax[r] = localMax[r];
+                    if (localMax[r] > globalMax[r])
+                        globalMax[r] = localMax[r];
                 }
             }
 
             // Phase 2: 用 global_max 扫描求 global_sum
             float globalSum[MAX_ROWS_PER_TILE];
-            for (uint32_t r = 0; r < processRowNum; r++) globalSum[r] = 0.0f;
+            for (uint32_t r = 0; r < processRowNum; r++)
+                globalSum[r] = 0.0f;
 
             for (uint32_t pass = 0; pass < numColPasses; pass++) {
                 float localSum[MAX_ROWS_PER_TILE];
@@ -356,8 +352,8 @@ private:
         for (uint32_t row = 0; row < processRowNum; row++) {
             AscendC::DataCopyExtParams cpLogits = {1, static_cast<uint32_t>(copyLen * sizeof(T)), 0, 0, 0};
             AscendC::DataCopyPadExtParams<T> ppLogits = {false, 0, 0, 0};
-            AscendC::DataCopyPad(logitsLocal[row * tileColsAlign32],
-                                  inputGMLogits[gmBase + row * rowLen + colStart], cpLogits, ppLogits);
+            AscendC::DataCopyPad(logitsLocal[row * tileColsAlign32], inputGMLogits[gmBase + row * rowLen + colStart],
+                                 cpLogits, ppLogits);
         }
 
         // batch copy target indices from GM → UB (avoid GlobalTensor::GetValue)
@@ -385,8 +381,8 @@ private:
         uint32_t gmBase = progress * tileRowNum * rowLen;
         for (uint32_t row = 0; row < processRowNum; row++) {
             AscendC::DataCopyExtParams cpOut = {1, static_cast<uint32_t>(copyLen * sizeof(T)), 0, 0, 0};
-            AscendC::DataCopyPad(outputGMGrad[gmBase + row * rowLen + colStart],
-                                  gradLocal[row * tileColsAlign32], cpOut);
+            AscendC::DataCopyPad(outputGMGrad[gmBase + row * rowLen + colStart], gradLocal[row * tileColsAlign32],
+                                 cpOut);
         }
 
         outputQueueGrad.FreeTensor(gradLocal);
@@ -423,8 +419,7 @@ private:
         inputQueueLogits.FreeTensor(logitsLocal);
     }
 
-    __aicore__ inline void ComputeColSplitSum(int32_t progress, uint32_t pass,
-                                               const float* globalMax, float* localSum)
+    __aicore__ inline void ComputeColSplitSum(int32_t progress, uint32_t pass, const float* globalMax, float* localSum)
     {
         AscendC::LocalTensor<T> logitsLocal = inputQueueLogits.DeQue<T>();
         AscendC::LocalTensor<TargetT> targetLocal = inputQueueTarget.DeQue<TargetT>();
@@ -447,7 +442,8 @@ private:
 
         for (uint32_t row = 0; row < processRowNum; row++) {
             T negMax = static_cast<T>(-globalMax[row]);
-            AscendC::Adds(logitsLocal[row * tileColsAlign32], logitsLocal[row * tileColsAlign32], negMax, tileColsAlign32);
+            AscendC::Adds(logitsLocal[row * tileColsAlign32], logitsLocal[row * tileColsAlign32], negMax,
+                          tileColsAlign32);
         }
         AscendC::PipeBarrier<PIPE_V>();
 
@@ -465,8 +461,8 @@ private:
         inputQueueLogits.FreeTensor(logitsLocal);
     }
 
-    __aicore__ inline void ComputeColSplitGrad(int32_t progress, uint32_t pass,
-                                                  const float* globalMax, const float* globalSum)
+    __aicore__ inline void ComputeColSplitGrad(int32_t progress, uint32_t pass, const float* globalMax,
+                                               const float* globalSum)
     {
         AscendC::LocalTensor<T> logitsLocal = inputQueueLogits.DeQue<T>();
         AscendC::LocalTensor<TargetT> targetLocal = inputQueueTarget.DeQue<TargetT>();
@@ -479,7 +475,8 @@ private:
 
         for (uint32_t row = 0; row < processRowNum; row++) {
             T negMax = static_cast<T>(-globalMax[row]);
-            AscendC::Adds(logitsLocal[row * tileColsAlign32], logitsLocal[row * tileColsAlign32], negMax, tileColsAlign32);
+            AscendC::Adds(logitsLocal[row * tileColsAlign32], logitsLocal[row * tileColsAlign32], negMax,
+                          tileColsAlign32);
         }
         AscendC::PipeBarrier<PIPE_V>();
 
@@ -551,8 +548,8 @@ class KernelCrossEntropyGrad<bfloat16_t, int32_t> {
 public:
     __aicore__ inline KernelCrossEntropyGrad() {}
 
-    __aicore__ inline void Init(GM_ADDR logits, GM_ADDR target, GM_ADDR gradOutput,
-                                 GM_ADDR workspace, const CrossEntropyGradTilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR logits, GM_ADDR target, GM_ADDR gradOutput, GM_ADDR workspace,
+                                const CrossEntropyGradTilingData* tilingData)
     {
         ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
 
@@ -576,8 +573,7 @@ public:
             this->coreRowNum = tilingData->smallCoreRowNum;
             this->tileNum = tilingData->smallCoreTileNum;
             this->tailRowNum = tilingData->smallTailRowNum;
-            startRow = bigCoreNum * tilingData->bigCoreRowNum +
-                       (coreIdx - bigCoreNum) * tilingData->smallCoreRowNum;
+            startRow = bigCoreNum * tilingData->bigCoreRowNum + (coreIdx - bigCoreNum) * tilingData->smallCoreRowNum;
         }
 
         inputGMLogits.SetGlobalBuffer((__gm__ bfloat16_t*)logits + startRow * rowLen, this->coreRowNum * rowLen);
@@ -604,7 +600,8 @@ public:
             uint32_t elementsPerRepeat = 256 / 4;
             uint32_t firstMaxRepeat = (tileColsAlign32F32 + elementsPerRepeat - 1) / elementsPerRepeat;
             uint32_t iter1OutputCount = firstMaxRepeat * 2;
-            uint32_t workLocalElements = ((iter1OutputCount + elementsPerBlock - 1) / elementsPerBlock) * elementsPerBlock;
+            uint32_t workLocalElements = ((iter1OutputCount + elementsPerBlock - 1) / elementsPerBlock) *
+                                         elementsPerBlock;
             uint32_t workLocalSize = ((workLocalElements * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
 
             pipe.InitBuffer(reduceTmpBuf, workLocalSize);
@@ -629,7 +626,8 @@ public:
             uint32_t elementsPerRepeat = 256 / 4;
             uint32_t firstMaxRepeat = (rowLenAlign32F32 + elementsPerRepeat - 1) / elementsPerRepeat;
             uint32_t iter1OutputCount = firstMaxRepeat * 2;
-            uint32_t workLocalElements = ((iter1OutputCount + elementsPerBlock - 1) / elementsPerBlock) * elementsPerBlock;
+            uint32_t workLocalElements = ((iter1OutputCount + elementsPerBlock - 1) / elementsPerBlock) *
+                                         elementsPerBlock;
             uint32_t workLocalSize = ((workLocalElements * 4 + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
 
             pipe.InitBuffer(reduceTmpBuf, workLocalSize);
@@ -645,9 +643,12 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (this->coreRowNum == 0) return;
-        if (colSplitMode) ProcessColSplit();
-        else ProcessNormal();
+        if (this->coreRowNum == 0)
+            return;
+        if (colSplitMode)
+            ProcessColSplit();
+        else
+            ProcessNormal();
     }
 
 private:
@@ -671,13 +672,10 @@ private:
         AscendC::LocalTensor<int32_t> targetLocal = inputQueueTarget.AllocTensor<int32_t>();
 
         uint32_t gmBase = progress * tileRowNum * rowLen;
-        AscendC::DataCopyExtParams copyParams{
-            static_cast<uint16_t>(processRowNum),
-            static_cast<uint32_t>(rowLen * 2),
-            0, 0, 0
-        };
+        AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(processRowNum), static_cast<uint32_t>(rowLen * 2),
+                                              0, 0, 0};
         uint8_t rightPadding = static_cast<uint8_t>((BLOCK_SIZE - (rowLen * 2) % BLOCK_SIZE) % BLOCK_SIZE / 2);
-        AscendC::DataCopyPadExtParams<bfloat16_t> padParams{ true, 0, rightPadding, 0 };
+        AscendC::DataCopyPadExtParams<bfloat16_t> padParams{true, 0, rightPadding, 0};
         AscendC::DataCopyPad(logitsLocal, inputGMLogits[gmBase], copyParams, padParams);
 
         uint32_t targetBase = progress * tileRowNum;
@@ -693,9 +691,8 @@ private:
         AscendC::LocalTensor<bfloat16_t> gradLocal = outputQueueGrad.DeQue<bfloat16_t>();
         uint32_t gmBase = progress * tileRowNum * rowLen;
         for (uint32_t row = 0; row < processRowNum; row++) {
-            AscendC::DataCopyExtParams copyParams{ 1, static_cast<uint32_t>(rowLen * 2), 0, 0, 0 };
-            AscendC::DataCopyPad(outputGMGrad[gmBase + row * rowLen],
-                              gradLocal[row * rowLenAlign32], copyParams);
+            AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(rowLen * 2), 0, 0, 0};
+            AscendC::DataCopyPad(outputGMGrad[gmBase + row * rowLen], gradLocal[row * rowLenAlign32], copyParams);
             AscendC::PipeBarrier<PIPE_ALL>();
         }
         AscendC::PipeBarrier<PIPE_ALL>();
@@ -718,7 +715,7 @@ private:
         // 逐行 Cast bf16 logits → float
         for (uint32_t row = 0; row < processRowNum; row++) {
             AscendC::Cast(logitsFloat[row * rowLenAlign32F32], logitsLocal[row * rowLenAlign32],
-                           AscendC::RoundMode::CAST_NONE, rowLen);
+                          AscendC::RoundMode::CAST_NONE, rowLen);
         }
         AscendC::PipeBarrier<PIPE_V>();
 
@@ -755,7 +752,8 @@ private:
         // Step 4: 归一化得到 softmax
         for (uint32_t row = 0; row < processRowNum; row++) {
             float sumVal = sumVals.GetValue(row);
-            AscendC::Muls(logitsFloat[row * rowLenAlign32F32], logitsFloat[row * rowLenAlign32F32], 1.0f / sumVal, rowLen);
+            AscendC::Muls(logitsFloat[row * rowLenAlign32F32], logitsFloat[row * rowLenAlign32F32], 1.0f / sumVal,
+                          rowLen);
             AscendC::PipeBarrier<PIPE_ALL>();
         }
         AscendC::PipeBarrier<PIPE_V>();
@@ -774,8 +772,7 @@ private:
         AscendC::PipeBarrier<PIPE_ALL>();
 
         for (uint32_t row = 0; row < processRowNum; row++) {
-            AscendC::Sub(gradFloat[row * rowLenAlign32F32],
-                         logitsFloat[row * rowLenAlign32F32],
+            AscendC::Sub(gradFloat[row * rowLenAlign32F32], logitsFloat[row * rowLenAlign32F32],
                          gradFloat[row * rowLenAlign32F32], rowLen);
             AscendC::PipeBarrier<PIPE_ALL>();
         }
@@ -784,7 +781,7 @@ private:
         // 逐行 Cast float grad → bf16
         for (uint32_t row = 0; row < processRowNum; row++) {
             AscendC::Cast(gradLocal[row * rowLenAlign32], gradFloat[row * rowLenAlign32F32],
-                           AscendC::RoundMode::CAST_RINT, rowLen);
+                          AscendC::RoundMode::CAST_RINT, rowLen);
         }
 
         outputQueueGrad.EnQue(gradLocal);
@@ -804,20 +801,25 @@ private:
 
             float globalMax[MAX_ROWS_PER_TILE];
             float globalSum[MAX_ROWS_PER_TILE];
-            for (uint32_t r = 0; r < processRowNum; r++) { globalMax[r] = -1e30f; globalSum[r] = 0.0f; }
+            for (uint32_t r = 0; r < processRowNum; r++) {
+                globalMax[r] = -1e30f;
+                globalSum[r] = 0.0f;
+            }
 
             for (uint32_t pass = 0; pass < numColPasses; pass++) {
                 float localMax[MAX_ROWS_PER_TILE];
                 CopyInColSplit(i, pass);
                 ComputeColSplitScan(i, pass, localMax);
                 for (uint32_t r = 0; r < processRowNum; r++)
-                    if (localMax[r] > globalMax[r]) globalMax[r] = localMax[r];
+                    if (localMax[r] > globalMax[r])
+                        globalMax[r] = localMax[r];
             }
             for (uint32_t pass = 0; pass < numColPasses; pass++) {
                 float localSum[MAX_ROWS_PER_TILE];
                 CopyInColSplit(i, pass);
                 ComputeColSplitSum(i, pass, globalMax, localSum);
-                for (uint32_t r = 0; r < processRowNum; r++) globalSum[r] += localSum[r];
+                for (uint32_t r = 0; r < processRowNum; r++)
+                    globalSum[r] += localSum[r];
             }
             for (uint32_t pass = 0; pass < numColPasses; pass++) {
                 CopyInColSplit(i, pass);
@@ -840,8 +842,8 @@ private:
         for (uint32_t row = 0; row < processRowNum; row++) {
             AscendC::DataCopyExtParams cpLogits = {1, static_cast<uint32_t>(copyLen * sizeof(bfloat16_t)), 0, 0, 0};
             AscendC::DataCopyPadExtParams<bfloat16_t> ppLogits = {false, 0, 0, 0};
-            AscendC::DataCopyPad(logitsLocal[row * tileColsAlign32],
-                                  inputGMLogits[gmBase + row * rowLen + colStart], cpLogits, ppLogits);
+            AscendC::DataCopyPad(logitsLocal[row * tileColsAlign32], inputGMLogits[gmBase + row * rowLen + colStart],
+                                 cpLogits, ppLogits);
         }
 
         // batch copy target indices from GM → UB (avoid GlobalTensor::GetValue)
@@ -865,8 +867,8 @@ private:
         uint32_t gmBase = progress * tileRowNum * rowLen;
         for (uint32_t row = 0; row < processRowNum; row++) {
             AscendC::DataCopyExtParams cpOut = {1, static_cast<uint32_t>(copyLen * sizeof(bfloat16_t)), 0, 0, 0};
-            AscendC::DataCopyPad(outputGMGrad[gmBase + row * rowLen + colStart],
-                                  gradLocal[row * tileColsAlign32], cpOut);
+            AscendC::DataCopyPad(outputGMGrad[gmBase + row * rowLen + colStart], gradLocal[row * tileColsAlign32],
+                                 cpOut);
         }
 
         outputQueueGrad.FreeTensor(gradLocal);
@@ -883,7 +885,7 @@ private:
 
         for (uint32_t row = 0; row < processRowNum; row++) {
             AscendC::Cast(logitsFloat[row * tileColsAlign32F32], logitsLocal[row * tileColsAlign32],
-                           AscendC::RoundMode::CAST_NONE, tileColsAlign32);
+                          AscendC::RoundMode::CAST_NONE, tileColsAlign32);
         }
 
         uint32_t colStart = pass * tileCols;
@@ -896,7 +898,8 @@ private:
         }
 
         for (uint32_t row = 0; row < processRowNum; row++) {
-            AscendC::ReduceMax<float>(reduceTmp, logitsFloat[row * tileColsAlign32F32], workLocal, tileColsAlign32F32, false);
+            AscendC::ReduceMax<float>(reduceTmp, logitsFloat[row * tileColsAlign32F32], workLocal, tileColsAlign32F32,
+                                      false);
             localMax[row] = reduceTmp.GetValue(0);
         }
         AscendC::PipeBarrier<PIPE_V>();
@@ -905,8 +908,7 @@ private:
         inputQueueLogits.FreeTensor(logitsLocal);
     }
 
-    __aicore__ inline void ComputeColSplitSum(int32_t progress, uint32_t pass,
-                                               const float* globalMax, float* localSum)
+    __aicore__ inline void ComputeColSplitSum(int32_t progress, uint32_t pass, const float* globalMax, float* localSum)
     {
         AscendC::LocalTensor<bfloat16_t> logitsLocal = inputQueueLogits.DeQue<bfloat16_t>();
         AscendC::LocalTensor<int32_t> targetLocal = inputQueueTarget.DeQue<int32_t>();
@@ -917,7 +919,7 @@ private:
 
         for (uint32_t row = 0; row < processRowNum; row++) {
             AscendC::Cast(logitsFloat[row * tileColsAlign32F32], logitsLocal[row * tileColsAlign32],
-                           AscendC::RoundMode::CAST_NONE, tileColsAlign32);
+                          AscendC::RoundMode::CAST_NONE, tileColsAlign32);
         }
 
         uint32_t colStart = pass * tileCols;
@@ -930,7 +932,8 @@ private:
         }
 
         for (uint32_t row = 0; row < processRowNum; row++)
-            AscendC::Adds(logitsFloat[row * tileColsAlign32F32], logitsFloat[row * tileColsAlign32F32], -globalMax[row], tileColsAlign32F32);
+            AscendC::Adds(logitsFloat[row * tileColsAlign32F32], logitsFloat[row * tileColsAlign32F32], -globalMax[row],
+                          tileColsAlign32F32);
         AscendC::PipeBarrier<PIPE_V>();
 
         uint32_t totalAlign = processRowNum * tileColsAlign32F32;
@@ -947,8 +950,8 @@ private:
         inputQueueLogits.FreeTensor(logitsLocal);
     }
 
-    __aicore__ inline void ComputeColSplitGrad(int32_t progress, uint32_t pass,
-                                                  const float* globalMax, const float* globalSum)
+    __aicore__ inline void ComputeColSplitGrad(int32_t progress, uint32_t pass, const float* globalMax,
+                                               const float* globalSum)
     {
         AscendC::LocalTensor<bfloat16_t> logitsLocal = inputQueueLogits.DeQue<bfloat16_t>();
         AscendC::LocalTensor<int32_t> targetLocal = inputQueueTarget.DeQue<int32_t>();
@@ -959,21 +962,23 @@ private:
 
         for (uint32_t row = 0; row < processRowNum; row++) {
             AscendC::Cast(logitsFloat[row * tileColsAlign32F32], logitsLocal[row * tileColsAlign32],
-                           AscendC::RoundMode::CAST_NONE, tileColsAlign32);
+                          AscendC::RoundMode::CAST_NONE, tileColsAlign32);
         }
 
         uint32_t colStart = pass * tileCols;
         uint32_t totalAlign = processRowNum * tileColsAlign32F32;
 
         for (uint32_t row = 0; row < processRowNum; row++)
-            AscendC::Adds(logitsFloat[row * tileColsAlign32F32], logitsFloat[row * tileColsAlign32F32], -globalMax[row], tileColsAlign32F32);
+            AscendC::Adds(logitsFloat[row * tileColsAlign32F32], logitsFloat[row * tileColsAlign32F32], -globalMax[row],
+                          tileColsAlign32F32);
         AscendC::PipeBarrier<PIPE_V>();
 
         AscendC::Exp(logitsFloat, logitsFloat, totalAlign);
         AscendC::PipeBarrier<PIPE_V>();
 
         for (uint32_t row = 0; row < processRowNum; row++)
-            AscendC::Muls(logitsFloat[row * tileColsAlign32F32], logitsFloat[row * tileColsAlign32F32], 1.0f / globalSum[row], tileColsAlign32F32);
+            AscendC::Muls(logitsFloat[row * tileColsAlign32F32], logitsFloat[row * tileColsAlign32F32],
+                          1.0f / globalSum[row], tileColsAlign32F32);
         AscendC::PipeBarrier<PIPE_V>();
 
         AscendC::Duplicate(gradFloat, 0.0f, totalAlign);
@@ -991,7 +996,7 @@ private:
 
         for (uint32_t row = 0; row < processRowNum; row++) {
             AscendC::Cast(gradLocal[row * tileColsAlign32], gradFloat[row * tileColsAlign32F32],
-                           AscendC::RoundMode::CAST_RINT, tileCols);
+                          AscendC::RoundMode::CAST_RINT, tileCols);
         }
 
         outputQueueGrad.EnQue(gradLocal);

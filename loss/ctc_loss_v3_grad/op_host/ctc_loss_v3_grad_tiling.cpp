@@ -66,7 +66,7 @@ const std::string OP_NAME = "CTCLossV3Grad";
 
 class CTCLossV3GradTiling {
 public:
-    explicit CTCLossV3GradTiling(gert::TilingContext* ctx) : context(ctx){};
+    explicit CTCLossV3GradTiling(gert::TilingContext* ctx) : context(ctx) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     bool CheckShapeInfo();

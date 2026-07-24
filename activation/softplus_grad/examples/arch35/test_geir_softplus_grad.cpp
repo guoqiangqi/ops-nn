@@ -52,16 +52,22 @@ string GetTime()
 
 uint32_t GetDataTypeSize(DataType dt)
 {
-    if (dt == ge::DT_FLOAT) return 4;
-    if (dt == ge::DT_FLOAT16) return 2;
-    if (dt == ge::DT_BF16) return 2;
-    if (dt == ge::DT_INT32) return 4;
-    if (dt == ge::DT_INT64) return 8;
-    if (dt == ge::DT_INT8) return 1;
+    if (dt == ge::DT_FLOAT)
+        return 4;
+    if (dt == ge::DT_FLOAT16)
+        return 2;
+    if (dt == ge::DT_BF16)
+        return 2;
+    if (dt == ge::DT_INT32)
+        return 4;
+    if (dt == ge::DT_INT64)
+        return 8;
+    if (dt == ge::DT_INT8)
+        return 1;
     return 4;
 }
 
-int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor &input_tensor, TensorDesc &input_tensor_desc, float value)
+int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, float value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
@@ -69,22 +75,22 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor &input_tensor, TensorD
         size *= shapes[i];
     }
     uint32_t data_len = size * 4;
-    float *pData = new (std::nothrow) float[size];
+    float* pData = new (std::nothrow) float[size];
     if (pData == nullptr) {
         return FAILED;
     }
     for (size_t i = 0; i < size; ++i) {
         *(pData + i) = value;
     }
-    input_tensor = Tensor(input_tensor_desc, (uint8_t *)pData, data_len);
+    input_tensor = Tensor(input_tensor_desc, (uint8_t*)pData, data_len);
     delete[] pData;
     pData = nullptr;
     return SUCCESS;
 }
 
-int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t *inputData)
+int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 {
-    FILE *fp = fopen(bin_file.c_str(), "wb");
+    FILE* fp = fopen(bin_file.c_str(), "wb");
     if (fp == nullptr) {
         printf("Failed to open file: %s\n", bin_file.c_str());
         return FAILED;
@@ -94,8 +100,8 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t *inputData)
     return SUCCESS;
 }
 
-int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor> &input, std::vector<Operator> &inputs,
-    std::vector<Operator> &outputs, Graph &graph)
+int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
+                     std::vector<Operator>& outputs, Graph& graph)
 {
     Status ret = SUCCESS;
     auto softplusGrad1 = op::SoftplusGrad("softplus_grad_1");
@@ -151,12 +157,12 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor> &input, std::vect
     return SUCCESS;
 }
 
-int main(int argc, char *argv[])
+int main(int argc, char* argv[])
 {
-    const char *graph_name = "softplus_grad_ge_ir_test";
+    const char* graph_name = "softplus_grad_ge_ir_test";
     Graph graph(graph_name);
     std::vector<ge::Tensor> input;
-    ge::Session *session = nullptr;
+    ge::Session* session = nullptr;
     bool geInitialized = false;
     int32_t ret = SUCCESS;
 
@@ -214,7 +220,7 @@ int main(int argc, char *argv[])
 
         for (size_t i = 0; i < output.size(); i++) {
             string output_file = "./softplus_grad_ge_output_" + std::to_string(i) + ".bin";
-            uint8_t *output_data = output[i].GetData();
+            uint8_t* output_data = output[i].GetData();
             int64_t output_shape_size = output[i].GetTensorDesc().GetShape().GetShapeSize();
             uint32_t data_size = output_shape_size * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
             WriteDataToFile(output_file.c_str(), data_size, output_data);

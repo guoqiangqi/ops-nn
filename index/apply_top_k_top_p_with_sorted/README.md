@@ -24,7 +24,7 @@
   - 通过topKMask将小于阈值的部分置为-Inf。
 
   $$
-  sortedValue[b][v] = 
+  sortedValue[b][v] =
   \begin{cases}
   -Inf & \text{topKMask[b][v]=true}\\
   sortedValue[b][v] & \text{topKMask[b][v]=false}
@@ -41,7 +41,7 @@
   - 通过topPMask将小于阈值的部分置为-Inf。
 
   $$
-  sortedValue[b][v] = 
+  sortedValue[b][v] =
   \begin{cases}
   -Inf & \text{topPMask[b][v]=true}\\
   sortedValue[b][v] & \text{topPMask[b][v]=false}

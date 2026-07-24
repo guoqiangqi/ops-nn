@@ -316,7 +316,7 @@ static void ComputeUBTilingStrategy(TilingParams& params, int32_t& mode)
         mode = MODE_BIG_KERNEL;
         return;
     } else if (params.dataFormat == "NCDHW") {
-        //走Nornal模板
+        // 走Nornal模板
         bool isNormal = IsCapbale(params);
         if (isNormal) {
             Tilling4NCDHWNormal(params);

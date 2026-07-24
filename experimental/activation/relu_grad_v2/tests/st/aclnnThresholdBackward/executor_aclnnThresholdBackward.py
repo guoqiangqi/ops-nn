@@ -17,7 +17,9 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 
 
-def threshold_backward_reference(grad_output: torch.Tensor, self_tensor: torch.Tensor) -> torch.Tensor:
+def threshold_backward_reference(
+    grad_output: torch.Tensor, self_tensor: torch.Tensor
+) -> torch.Tensor:
     if self_tensor.is_floating_point():
         return torch.ops.aten.threshold_backward.default(grad_output, self_tensor, 0)
     return torch.where(self_tensor > 0, grad_output, torch.zeros_like(grad_output))
@@ -30,5 +32,7 @@ class TorchThresholdBackward(BaseApi):
         self_tensor = input_data.kwargs["self"]
         threshold = input_data.kwargs["threshold"]
         if int(threshold) != 0:
-            raise ValueError(f"aclnnThresholdBackward expects threshold == 0, got {threshold}")
+            raise ValueError(
+                f"aclnnThresholdBackward expects threshold == 0, got {threshold}"
+            )
         return threshold_backward_reference(grad_output, self_tensor)

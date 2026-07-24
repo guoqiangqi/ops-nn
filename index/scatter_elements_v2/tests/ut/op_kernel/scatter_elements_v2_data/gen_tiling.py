@@ -9,12 +9,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 import numpy as np
-import torch
-import sys
 
 
 def gen_tiling():
-    variables_dict = {\
+    variables_dict = {
         "usedCoreNum": 43,
         "eachNum": 1,
         "extraTaskCore": 0,
@@ -49,7 +47,7 @@ def gen_tiling():
         "frontCoreData": 1,
         "tailCoreData": 1,
         "computeMode": 1,
-        "MLeft": 1
+        "MLeft": 1,
     }
 
     variables_array = [variables_dict[key] for key in variables_dict]
@@ -65,5 +63,5 @@ def main():
     base_params.tofile(tiling_file)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

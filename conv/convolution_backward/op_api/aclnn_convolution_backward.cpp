@@ -2228,7 +2228,7 @@ static bool IsW1B1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTens
         inputShape.GetDim(NCDHW_W_DIM) == 1) {
         return false;
     }
-    //是否是超大shape,超过l2cache(128MB)进行拦截
+    // 是否是超大shape,超过l2cache(128MB)进行拦截
     if (IsGreaterL2Cache(inputTensor, params)) {
         return false;
     }

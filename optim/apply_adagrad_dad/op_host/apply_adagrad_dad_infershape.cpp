@@ -57,8 +57,6 @@ static ge::graphStatus InferDataType4ApplyAdagradDAD(gert::InferDataTypeContext*
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ApplyAdagradDAD)
-    .InferShape(InferShape4ApplyAdagradDAD)
-    .InferDataType(InferDataType4ApplyAdagradDAD);
+IMPL_OP_INFERSHAPE(ApplyAdagradDAD).InferShape(InferShape4ApplyAdagradDAD).InferDataType(InferDataType4ApplyAdagradDAD);
 
 } // namespace ops

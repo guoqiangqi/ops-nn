@@ -150,7 +150,7 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitInd
                 this->ComputeOutSplitIndices(colIdx, rowDataLen, colDataLen);
             }
 
-            //本次行数处理完成,释放资源
+            // 本次行数处理完成,释放资源
             LocalTensor<int32_t> uniqueIdCountLocal = this->uniqueIdCountQue_.template DeQue<int32_t>();
             LocalTensor<uint32_t> updatesOriginIdexLocal = this->updatesOriginIdexQue_.template DeQue<uint32_t>();
             LocalTensor<U> updateSumIdxLocal = this->updateSumIdxQue_.template DeQue<U>();

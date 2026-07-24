@@ -114,7 +114,7 @@ void ScatterNdCommonSimdSortTiling::DoOpTilingSplitIndicesSingleCol()
     int64_t updateAlignSize = Ops::Base::CeilAlign(varTypeSize_ * afterAxis_, ubBlock) +
                               Ops::Base::CeilAlign(varTypeSize_ * afterAxis_, ubBlock) +
                               GetSortTmpSize(sortTmpType, SPLIT_THRESHOLD, false);
-    //每次最少搬入indices数
+    // 每次最少搬入indices数
     int64_t minIndicesFactorSize = indicesAlignSize * SPLIT_THRESHOLD;
     // 搬入多行indices，搬入一行updates
     if (minIndicesFactorSize + updateAlignSize >

@@ -41,6 +41,6 @@ REG_OP(SoftplusGrad)
     .OUTPUT(backprops, TensorType({FloatingDataType, DT_BF16}))
     .OP_END_FACTORY_REG(SoftplusGrad)
 
-}  // namespace ge
+} // namespace ge
 
-#endif  // SOFTPLUS_GRAD_PROTO_H_
+#endif // SOFTPLUS_GRAD_PROTO_H_

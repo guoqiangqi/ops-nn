@@ -48,32 +48,31 @@ class KernelBatchNormalizationGrad<bfloat16_t> {
 public:
     __aicore__ inline KernelBatchNormalizationGrad() {}
 
-    __aicore__ inline void Init(GM_ADDR grad_output, GM_ADDR input, GM_ADDR weight,
-                                GM_ADDR bias, GM_ADDR save_mean, GM_ADDR save_invstd,
-                                GM_ADDR grad_input, GM_ADDR grad_weight, GM_ADDR grad_bias,
+    __aicore__ inline void Init(GM_ADDR grad_output, GM_ADDR input, GM_ADDR weight, GM_ADDR bias, GM_ADDR save_mean,
+                                GM_ADDR save_invstd, GM_ADDR grad_input, GM_ADDR grad_weight, GM_ADDR grad_bias,
                                 GM_ADDR workspace, const BatchNormalizationGradTilingData* tilingData)
     {
         ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
 
         using namespace AscendC;
-        this->numChannels       = tilingData->numChannels;
-        this->numBatches        = tilingData->numBatches;
-        this->numSpatial        = tilingData->numSpatial;
-        this->mFloat            = tilingData->mFloat;
-        this->coreNum           = tilingData->coreNum;
-        this->channelsPerCore   = tilingData->channelsPerCore;
-        this->tailChannels      = tilingData->tailChannels;
-        this->typeLength        = tilingData->typeLength;
-        this->elementsPerBlock  = tilingData->elementsPerBlock;
-        this->spatialSplitMode  = tilingData->spatialSplitMode;
-        this->spatialTileSize   = tilingData->spatialTileSize;
-        this->spatialTileNum    = tilingData->spatialTileNum;
-        this->spatialTailSize   = tilingData->spatialTailSize;
-        this->batchesPerTile    = tilingData->batchesPerTile;
-        this->batchGroups       = tilingData->batchGroups;
-        this->tailBatches       = tilingData->tailBatches;
-        this->paddedSpatial     = tilingData->paddedSpatial;
-        this->needPerBatchLoad  = (tilingData->needPerBatchLoad != 0);
+        this->numChannels = tilingData->numChannels;
+        this->numBatches = tilingData->numBatches;
+        this->numSpatial = tilingData->numSpatial;
+        this->mFloat = tilingData->mFloat;
+        this->coreNum = tilingData->coreNum;
+        this->channelsPerCore = tilingData->channelsPerCore;
+        this->tailChannels = tilingData->tailChannels;
+        this->typeLength = tilingData->typeLength;
+        this->elementsPerBlock = tilingData->elementsPerBlock;
+        this->spatialSplitMode = tilingData->spatialSplitMode;
+        this->spatialTileSize = tilingData->spatialTileSize;
+        this->spatialTileNum = tilingData->spatialTileNum;
+        this->spatialTailSize = tilingData->spatialTailSize;
+        this->batchesPerTile = tilingData->batchesPerTile;
+        this->batchGroups = tilingData->batchGroups;
+        this->tailBatches = tilingData->tailBatches;
+        this->paddedSpatial = tilingData->paddedSpatial;
+        this->needPerBatchLoad = (tilingData->needPerBatchLoad != 0);
 
         uint32_t coreIdx = AscendC::GetBlockIdx();
         if (coreIdx < this->tailChannels) {
@@ -84,11 +83,13 @@ public:
                                  (coreIdx - this->tailChannels) * this->channelsPerCore;
             this->channelEnd = this->channelStart + this->channelsPerCore;
         } else {
-            this->channelStart = 0; this->channelEnd = 0;
+            this->channelStart = 0;
+            this->channelEnd = 0;
         }
         this->numChannelsPerCore = this->channelEnd - this->channelStart;
         this->alignedCPC = ((this->numChannelsPerCore + 7) / 8) * 8;
-        if (this->alignedCPC == 0) this->alignedCPC = 8;
+        if (this->alignedCPC == 0)
+            this->alignedCPC = 8;
 
         uint32_t totalElements = this->numBatches * this->numChannels * this->numSpatial;
         gradOutputGm.SetGlobalBuffer((__gm__ bfloat16_t*)grad_output, totalElements);
@@ -104,22 +105,23 @@ public:
         if (this->spatialSplitMode) {
             uint32_t alignElems = 32u / sizeof(bfloat16_t);
             uint32_t tileAligned = ((this->spatialTileSize + alignElems - 1) / alignElems) * alignElems;
-            if (tileAligned < alignElems) tileAligned = alignElems;
+            if (tileAligned < alignElems)
+                tileAligned = alignElems;
 
             pipe.InitBuffer(inQueueGradOut, BUFFER_NUM, tileAligned * sizeof(bfloat16_t));
-            pipe.InitBuffer(inQueueInput,   BUFFER_NUM, tileAligned * sizeof(bfloat16_t));
+            pipe.InitBuffer(inQueueInput, BUFFER_NUM, tileAligned * sizeof(bfloat16_t));
             pipe.InitBuffer(outQueueGradInput, BUFFER_NUM, tileAligned * sizeof(bfloat16_t));
             pipe.InitBuffer(gradOutFloatBuf, tileAligned * sizeof(float));
-            pipe.InitBuffer(inputFloatBuf,   tileAligned * sizeof(float));
-            pipe.InitBuffer(xhatBuf,         tileAligned * sizeof(float));
+            pipe.InitBuffer(inputFloatBuf, tileAligned * sizeof(float));
+            pipe.InitBuffer(xhatBuf, tileAligned * sizeof(float));
             uint32_t tBufSz1 = tileAligned * sizeof(float);
-            uint32_t outAl1  = 32 / sizeof(bfloat16_t);
-            uint32_t outNd1  = ((this->numChannelsPerCore + outAl1 - 1) / outAl1) * outAl1;
-            uint32_t outBt1  = 2 * outNd1 * sizeof(bfloat16_t);
+            uint32_t outAl1 = 32 / sizeof(bfloat16_t);
+            uint32_t outNd1 = ((this->numChannelsPerCore + outAl1 - 1) / outAl1) * outAl1;
+            uint32_t outBt1 = 2 * outNd1 * sizeof(bfloat16_t);
             pipe.InitBuffer(tmpBuf, (tBufSz1 > outBt1) ? tBufSz1 : outBt1);
-            pipe.InitBuffer(reduceBuf,       tileAligned * sizeof(float));
-            pipe.InitBuffer(scalarBuf,       8 * sizeof(float));
-            pipe.InitBuffer(batchGBuf,    this->batchesPerTile * sizeof(float));
+            pipe.InitBuffer(reduceBuf, tileAligned * sizeof(float));
+            pipe.InitBuffer(scalarBuf, 8 * sizeof(float));
+            pipe.InitBuffer(batchGBuf, this->batchesPerTile * sizeof(float));
             pipe.InitBuffer(batchGXhatBuf, this->batchesPerTile * sizeof(float));
 
             uint64_t epR = 256u / sizeof(float), epB = 32u / sizeof(float);
@@ -127,10 +129,11 @@ public:
             uint64_t ar = ((fr + epB - 1u) / epB) * epB;
             pipe.InitBuffer(reduceWsBuf, static_cast<uint32_t>(ar * epB * sizeof(float)));
 
-            if (this->coreNum > 1) pipe.InitBuffer(accumBuf, this->alignedCPC * 2 * sizeof(float));
+            if (this->coreNum > 1)
+                pipe.InitBuffer(accumBuf, this->alignedCPC * 2 * sizeof(float));
         } else {
             pipe.InitBuffer(inQueueGradOut, BUFFER_NUM, this->paddedSpatial * sizeof(bfloat16_t));
-            pipe.InitBuffer(inQueueInput,   BUFFER_NUM, this->paddedSpatial * sizeof(bfloat16_t));
+            pipe.InitBuffer(inQueueInput, BUFFER_NUM, this->paddedSpatial * sizeof(bfloat16_t));
             pipe.InitBuffer(outQueueGradInput, BUFFER_NUM, this->paddedSpatial * sizeof(bfloat16_t));
 
             uint32_t bufBS = this->paddedSpatial * sizeof(float);
@@ -139,24 +142,29 @@ public:
             uint32_t outBytes = 2 * outNeed * sizeof(bfloat16_t);
             uint32_t tmpBufSz = (bufBS > outBytes) ? bufBS : outBytes;
             pipe.InitBuffer(gradOutFloatBuf, bufBS);
-            pipe.InitBuffer(inputFloatBuf,   bufBS);
-            pipe.InitBuffer(xhatBuf,         bufBS);
-            pipe.InitBuffer(tmpBuf,          tmpBufSz);
-            pipe.InitBuffer(reduceBuf,       bufBS);
-            pipe.InitBuffer(scalarBuf,       8 * sizeof(float));
+            pipe.InitBuffer(inputFloatBuf, bufBS);
+            pipe.InitBuffer(xhatBuf, bufBS);
+            pipe.InitBuffer(tmpBuf, tmpBufSz);
+            pipe.InitBuffer(reduceBuf, bufBS);
+            pipe.InitBuffer(scalarBuf, 8 * sizeof(float));
 
-            if (this->coreNum > 1) pipe.InitBuffer(accumBuf, this->alignedCPC * 2 * sizeof(float));
+            if (this->coreNum > 1)
+                pipe.InitBuffer(accumBuf, this->alignedCPC * 2 * sizeof(float));
         }
     }
 
     __aicore__ inline void Process()
     {
         if (this->spatialSplitMode) {
-            if (this->coreNum > 1) ProcessMultiCoreTiled();
-            else ProcessSingleCoreTiled();
+            if (this->coreNum > 1)
+                ProcessMultiCoreTiled();
+            else
+                ProcessSingleCoreTiled();
         } else {
-            if (this->coreNum > 1) ProcessMultiCore();
-            else ProcessSingleCore();
+            if (this->coreNum > 1)
+                ProcessMultiCore();
+            else
+                ProcessSingleCore();
         }
     }
 
@@ -171,39 +179,44 @@ private:
         return AscendC::ToFloat(t.GetValue(idx));
     }
 
-    __aicore__ inline void CastToFloat(AscendC::LocalTensor<float>& dst, AscendC::LocalTensor<bfloat16_t>& src, uint32_t n)
+    __aicore__ inline void CastToFloat(AscendC::LocalTensor<float>& dst, AscendC::LocalTensor<bfloat16_t>& src,
+                                       uint32_t n)
     {
         AscendC::Cast(dst, src, AscendC::RoundMode::CAST_NONE, n);
     }
 
-    __aicore__ inline void CastFromFloat(AscendC::LocalTensor<bfloat16_t>& dst, AscendC::LocalTensor<float>& src, uint32_t n)
+    __aicore__ inline void CastFromFloat(AscendC::LocalTensor<bfloat16_t>& dst, AscendC::LocalTensor<float>& src,
+                                         uint32_t n)
     {
         AscendC::Cast(dst, src, AscendC::RoundMode::CAST_RINT, n);
     }
 
     __aicore__ inline uint32_t GetSpatialCount(uint32_t tileIdx)
-    { return (tileIdx + 1 == this->spatialTileNum) ? this->spatialTailSize : this->spatialTileSize; }
-
-    __aicore__ inline void LoadBatch(AscendC::LocalTensor<bfloat16_t>& gradOutLoc, AscendC::LocalTensor<bfloat16_t>& inputLoc,
-                                      uint32_t batchIdx, uint32_t ch)
     {
-        uint32_t gmBaseB  = GetGmIdx(batchIdx, ch, 0);
+        return (tileIdx + 1 == this->spatialTileNum) ? this->spatialTailSize : this->spatialTileSize;
+    }
+
+    __aicore__ inline void LoadBatch(AscendC::LocalTensor<bfloat16_t>& gradOutLoc,
+                                     AscendC::LocalTensor<bfloat16_t>& inputLoc, uint32_t batchIdx, uint32_t ch)
+    {
+        uint32_t gmBaseB = GetGmIdx(batchIdx, ch, 0);
         uint32_t blockLen = static_cast<uint32_t>(this->numSpatial * this->typeLength);
-        int32_t  rightPad = static_cast<int32_t>(this->paddedSpatial - this->numSpatial);
+        int32_t rightPad = static_cast<int32_t>(this->paddedSpatial - this->numSpatial);
         AscendC::DataCopyExtParams cp{1, blockLen, 0, 0, 0};
         if (rightPad > 0) {
             AscendC::DataCopyPadExtParams<bfloat16_t> pp{true, 0, static_cast<uint8_t>(rightPad), 0};
             AscendC::DataCopyPad(gradOutLoc, gradOutputGm[gmBaseB], cp, pp);
-            AscendC::DataCopyPad(inputLoc,   inputGm[gmBaseB],       cp, pp);
+            AscendC::DataCopyPad(inputLoc, inputGm[gmBaseB], cp, pp);
         } else {
             AscendC::DataCopyPadExtParams<bfloat16_t> pp{false, 0, 0, 0};
             AscendC::DataCopyPad(gradOutLoc, gradOutputGm[gmBaseB], cp, pp);
-            AscendC::DataCopyPad(inputLoc,   inputGm[gmBaseB],       cp, pp);
+            AscendC::DataCopyPad(inputLoc, inputGm[gmBaseB], cp, pp);
         }
     }
 
-    __aicore__ inline void LoadSpatialTile(AscendC::LocalTensor<bfloat16_t>& gradOutLoc, AscendC::LocalTensor<bfloat16_t>& inputLoc,
-                                            uint32_t batchIdx, uint32_t ch, uint32_t tileIdx, uint32_t spatialCount)
+    __aicore__ inline void LoadSpatialTile(AscendC::LocalTensor<bfloat16_t>& gradOutLoc,
+                                           AscendC::LocalTensor<bfloat16_t>& inputLoc, uint32_t batchIdx, uint32_t ch,
+                                           uint32_t tileIdx, uint32_t spatialCount)
     {
         uint32_t spatialStart = tileIdx * this->spatialTileSize;
         uint32_t gmBaseB = GetGmIdx(batchIdx, ch, spatialStart);
@@ -211,16 +224,18 @@ private:
         uint32_t tileAligned = ((spatialCount + alignElems - 1) / alignElems) * alignElems;
         uint32_t padElems = tileAligned - spatialCount;
         AscendC::DataCopyExtParams cp{1, spatialCount * static_cast<uint32_t>(sizeof(bfloat16_t)), 0, 0, 0};
-        AscendC::DataCopyPadExtParams<bfloat16_t> pp{padElems != 0, 0, static_cast<uint8_t>(padElems), static_cast<bfloat16_t>(0)};
+        AscendC::DataCopyPadExtParams<bfloat16_t> pp{padElems != 0, 0, static_cast<uint8_t>(padElems),
+                                                     static_cast<bfloat16_t>(0)};
         AscendC::DataCopyPad(gradOutLoc, gradOutputGm[gmBaseB], cp, pp);
-        AscendC::DataCopyPad(inputLoc,   inputGm[gmBaseB],       cp, pp);
+        AscendC::DataCopyPad(inputLoc, inputGm[gmBaseB], cp, pp);
     }
 
     // ========== 整空间 AccumulateChannel ==========
-    __aicore__ inline void AccumulateChannel(uint32_t ch, float saveMeanVal, float saveInvstdVal,
-                                              float& sumG, float& sumGXhat)
+    __aicore__ inline void AccumulateChannel(uint32_t ch, float saveMeanVal, float saveInvstdVal, float& sumG,
+                                             float& sumGXhat)
     {
-        sumG = 0.0f; sumGXhat = 0.0f;
+        sumG = 0.0f;
+        sumGXhat = 0.0f;
         float cG = 0.0f, cX = 0.0f;
         for (uint32_t grp = 0; grp < this->batchGroups; ++grp) {
             uint32_t numB = (grp == this->batchGroups - 1) ? this->tailBatches : this->batchesPerTile;
@@ -229,15 +244,16 @@ private:
                 AscendC::LocalTensor<bfloat16_t> gLoc = inQueueGradOut.AllocTensor<bfloat16_t>();
                 AscendC::LocalTensor<bfloat16_t> iLoc = inQueueInput.AllocTensor<bfloat16_t>();
                 LoadBatch(gLoc, iLoc, grpStart + b, ch);
-                inQueueGradOut.EnQue(gLoc); inQueueInput.EnQue(iLoc);
+                inQueueGradOut.EnQue(gLoc);
+                inQueueInput.EnQue(iLoc);
                 AscendC::LocalTensor<bfloat16_t> gDq = inQueueGradOut.DeQue<bfloat16_t>();
                 AscendC::LocalTensor<bfloat16_t> iDq = inQueueInput.DeQue<bfloat16_t>();
-                AscendC::LocalTensor<float> gFloat  = gradOutFloatBuf.Get<float>();
-                AscendC::LocalTensor<float> iFloat  = inputFloatBuf.Get<float>();
-                AscendC::LocalTensor<float> xhat     = xhatBuf.Get<float>();
-                AscendC::LocalTensor<float> t1       = tmpBuf.Get<float>();
+                AscendC::LocalTensor<float> gFloat = gradOutFloatBuf.Get<float>();
+                AscendC::LocalTensor<float> iFloat = inputFloatBuf.Get<float>();
+                AscendC::LocalTensor<float> xhat = xhatBuf.Get<float>();
+                AscendC::LocalTensor<float> t1 = tmpBuf.Get<float>();
                 AscendC::LocalTensor<float> reduceWs = reduceBuf.Get<float>();
-                AscendC::LocalTensor<float> scalar   = scalarBuf.Get<float>();
+                AscendC::LocalTensor<float> scalar = scalarBuf.Get<float>();
 
                 CastToFloat(gFloat, gDq, this->numSpatial);
                 CastToFloat(iFloat, iDq, this->numSpatial);
@@ -247,21 +263,34 @@ private:
                 AscendC::PipeBarrier<PIPE_V>();
 
                 AscendC::ReduceSum<float>(scalar, gFloat, reduceWs, this->numSpatial);
-                AscendC::PipeBarrier<PIPE_V>(); Bf16WaitVectorScalarSync();
-                { float y = scalar.GetValue(0) - cG; float t = sumG + y; cG = (t - sumG) - y; sumG = t; }
+                AscendC::PipeBarrier<PIPE_V>();
+                Bf16WaitVectorScalarSync();
+                {
+                    float y = scalar.GetValue(0) - cG;
+                    float t = sumG + y;
+                    cG = (t - sumG) - y;
+                    sumG = t;
+                }
 
                 AscendC::ReduceSum<float>(scalar, t1, reduceWs, this->numSpatial);
-                AscendC::PipeBarrier<PIPE_V>(); Bf16WaitVectorScalarSync();
-                { float y = scalar.GetValue(0) - cX; float t = sumGXhat + y; cX = (t - sumGXhat) - y; sumGXhat = t; }
+                AscendC::PipeBarrier<PIPE_V>();
+                Bf16WaitVectorScalarSync();
+                {
+                    float y = scalar.GetValue(0) - cX;
+                    float t = sumGXhat + y;
+                    cX = (t - sumGXhat) - y;
+                    sumGXhat = t;
+                }
 
-                inQueueGradOut.FreeTensor(gDq); inQueueInput.FreeTensor(iDq);
+                inQueueGradOut.FreeTensor(gDq);
+                inQueueInput.FreeTensor(iDq);
             }
         }
     }
 
     // ========== 整空间 WriteGradInput ==========
-    __aicore__ inline void WriteGradInput(uint32_t ch, float saveMeanVal, float saveInvstdVal,
-                                           float weightVal, float gBar, float gXhatBar)
+    __aicore__ inline void WriteGradInput(uint32_t ch, float saveMeanVal, float saveInvstdVal, float weightVal,
+                                          float gBar, float gXhatBar)
     {
         float weightInvstd = weightVal * saveInvstdVal;
         for (uint32_t grp = 0; grp < this->batchGroups; ++grp) {
@@ -271,13 +300,14 @@ private:
                 AscendC::LocalTensor<bfloat16_t> gLoc = inQueueGradOut.AllocTensor<bfloat16_t>();
                 AscendC::LocalTensor<bfloat16_t> iLoc = inQueueInput.AllocTensor<bfloat16_t>();
                 LoadBatch(gLoc, iLoc, grpStart + b, ch);
-                inQueueGradOut.EnQue(gLoc); inQueueInput.EnQue(iLoc);
+                inQueueGradOut.EnQue(gLoc);
+                inQueueInput.EnQue(iLoc);
                 AscendC::LocalTensor<bfloat16_t> gDq = inQueueGradOut.DeQue<bfloat16_t>();
                 AscendC::LocalTensor<bfloat16_t> iDq = inQueueInput.DeQue<bfloat16_t>();
-                AscendC::LocalTensor<float> gFloat  = gradOutFloatBuf.Get<float>();
-                AscendC::LocalTensor<float> iFloat  = inputFloatBuf.Get<float>();
-                AscendC::LocalTensor<float> xhat     = xhatBuf.Get<float>();
-                AscendC::LocalTensor<float> t1       = tmpBuf.Get<float>();
+                AscendC::LocalTensor<float> gFloat = gradOutFloatBuf.Get<float>();
+                AscendC::LocalTensor<float> iFloat = inputFloatBuf.Get<float>();
+                AscendC::LocalTensor<float> xhat = xhatBuf.Get<float>();
+                AscendC::LocalTensor<float> t1 = tmpBuf.Get<float>();
 
                 CastToFloat(gFloat, gDq, this->numSpatial);
                 CastToFloat(iFloat, iDq, this->numSpatial);
@@ -298,16 +328,18 @@ private:
                 AscendC::DataCopyPad(gradInputGm[gmBaseB], dxDq, cp);
                 outQueueGradInput.FreeTensor(dxDq);
 
-                inQueueGradOut.FreeTensor(gDq); inQueueInput.FreeTensor(iDq);
+                inQueueGradOut.FreeTensor(gDq);
+                inQueueInput.FreeTensor(iDq);
             }
         }
     }
 
     // ========== 空间分块 AccumulateChannelTiled ==========
-    __aicore__ inline void AccumulateChannelTiled(uint32_t ch, float saveMeanVal, float saveInvstdVal,
-                                                   float weightVal, float& sumG, float& sumGXhat)
+    __aicore__ inline void AccumulateChannelTiled(uint32_t ch, float saveMeanVal, float saveInvstdVal, float weightVal,
+                                                  float& sumG, float& sumGXhat)
     {
-        sumG = 0.0f; sumGXhat = 0.0f;
+        sumG = 0.0f;
+        sumGXhat = 0.0f;
         float cG = 0.0f, cX = 0.0f;
         for (uint32_t grp = 0; grp < this->batchGroups; ++grp) {
             uint32_t numB = (grp == this->batchGroups - 1) ? this->tailBatches : this->batchesPerTile;
@@ -318,7 +350,8 @@ private:
                     AscendC::LocalTensor<bfloat16_t> gLoc = inQueueGradOut.AllocTensor<bfloat16_t>();
                     AscendC::LocalTensor<bfloat16_t> iLoc = inQueueInput.AllocTensor<bfloat16_t>();
                     LoadSpatialTile(gLoc, iLoc, grpStart + b, ch, tileIdx, spCnt);
-                    inQueueGradOut.EnQue(gLoc); inQueueInput.EnQue(iLoc);
+                    inQueueGradOut.EnQue(gLoc);
+                    inQueueInput.EnQue(iLoc);
                     AscendC::LocalTensor<bfloat16_t> gDq = inQueueGradOut.DeQue<bfloat16_t>();
                     AscendC::LocalTensor<bfloat16_t> iDq = inQueueInput.DeQue<bfloat16_t>();
                     AscendC::LocalTensor<float> gF = gradOutFloatBuf.Get<float>();
@@ -334,23 +367,36 @@ private:
                     AscendC::Muls(xh, xh, saveInvstdVal, spCnt);
 
                     AscendC::ReduceSum<float>(sc, gF, rw, spCnt);
-                    AscendC::PipeBarrier<PIPE_V>(); Bf16WaitVectorScalarSync();
-                    { float y = sc.GetValue(0) - cG; float t = sumG + y; cG = (t - sumG) - y; sumG = t; }
+                    AscendC::PipeBarrier<PIPE_V>();
+                    Bf16WaitVectorScalarSync();
+                    {
+                        float y = sc.GetValue(0) - cG;
+                        float t = sumG + y;
+                        cG = (t - sumG) - y;
+                        sumG = t;
+                    }
 
                     AscendC::Mul(t1, gF, xh, spCnt);
                     AscendC::ReduceSum<float>(sc, t1, rw, spCnt);
-                    AscendC::PipeBarrier<PIPE_V>(); Bf16WaitVectorScalarSync();
-                    { float y = sc.GetValue(0) - cX; float t = sumGXhat + y; cX = (t - sumGXhat) - y; sumGXhat = t; }
+                    AscendC::PipeBarrier<PIPE_V>();
+                    Bf16WaitVectorScalarSync();
+                    {
+                        float y = sc.GetValue(0) - cX;
+                        float t = sumGXhat + y;
+                        cX = (t - sumGXhat) - y;
+                        sumGXhat = t;
+                    }
 
-                    inQueueGradOut.FreeTensor(gDq); inQueueInput.FreeTensor(iDq);
+                    inQueueGradOut.FreeTensor(gDq);
+                    inQueueInput.FreeTensor(iDq);
                 }
             }
         }
     }
 
     // ========== 空间分块 WriteGradInputTiled ==========
-    __aicore__ inline void WriteGradInputTiled(uint32_t ch, float saveMeanVal, float saveInvstdVal,
-                                                float weightVal, float gBar, float gXhatBar)
+    __aicore__ inline void WriteGradInputTiled(uint32_t ch, float saveMeanVal, float saveInvstdVal, float weightVal,
+                                               float gBar, float gXhatBar)
     {
         float weightInvstd = weightVal * saveInvstdVal;
         for (uint32_t grp = 0; grp < this->batchGroups; ++grp) {
@@ -362,7 +408,8 @@ private:
                     AscendC::LocalTensor<bfloat16_t> gLoc = inQueueGradOut.AllocTensor<bfloat16_t>();
                     AscendC::LocalTensor<bfloat16_t> iLoc = inQueueInput.AllocTensor<bfloat16_t>();
                     LoadSpatialTile(gLoc, iLoc, grpStart + b, ch, tileIdx, spCnt);
-                    inQueueGradOut.EnQue(gLoc); inQueueInput.EnQue(iLoc);
+                    inQueueGradOut.EnQue(gLoc);
+                    inQueueInput.EnQue(iLoc);
                     AscendC::LocalTensor<bfloat16_t> gDq = inQueueGradOut.DeQue<bfloat16_t>();
                     AscendC::LocalTensor<bfloat16_t> iDq = inQueueInput.DeQue<bfloat16_t>();
                     AscendC::LocalTensor<float> gF = gradOutFloatBuf.Get<float>();
@@ -389,7 +436,8 @@ private:
                     AscendC::DataCopyPad(gradInputGm[gmBaseB], dxDq, cp);
                     outQueueGradInput.FreeTensor(dxDq);
 
-                    inQueueGradOut.FreeTensor(gDq); inQueueInput.FreeTensor(iDq);
+                    inQueueGradOut.FreeTensor(gDq);
+                    inQueueInput.FreeTensor(iDq);
                 }
             }
         }
@@ -435,7 +483,8 @@ private:
             t.SetValue(c, AscendC::ToBfloat16(wv));
             t.SetValue(alignedOff + c, AscendC::ToBfloat16(bv));
         }
-        AscendC::PipeBarrier<PIPE_V>(); Bf16WaitVectorToMte3Sync();
+        AscendC::PipeBarrier<PIPE_V>();
+        Bf16WaitVectorToMte3Sync();
         AscendC::DataCopyExtParams cp{1, pcb, 0, 0, 0};
         AscendC::DataCopyPad(gradWeightGm[this->channelStart], t, cp);
         AscendC::PipeBarrier<PIPE_MTE3>();
@@ -468,7 +517,7 @@ private:
             uint32_t ch = this->channelStart + c;
             float sm = ReadScalar(saveMeanGm, ch), iv = ReadScalar(saveInvstdGm, ch), wv = ReadScalar(weightGm, ch);
             float gXB = acc.GetValue(c) / this->mFloat;
-            float gB  = acc.GetValue(this->alignedCPC + c) / this->mFloat;
+            float gB = acc.GetValue(this->alignedCPC + c) / this->mFloat;
             WriteGradInput(ch, sm, iv, wv, gB, gXB);
         }
         AscendC::SyncAll();
@@ -499,7 +548,7 @@ private:
             uint32_t ch = this->channelStart + c;
             float sm = ReadScalar(saveMeanGm, ch), iv = ReadScalar(saveInvstdGm, ch), wv = ReadScalar(weightGm, ch);
             float gXB = acc.GetValue(c) / this->mFloat;
-            float gB  = acc.GetValue(this->alignedCPC + c) / this->mFloat;
+            float gB = acc.GetValue(this->alignedCPC + c) / this->mFloat;
             WriteGradInputTiled(ch, sm, iv, wv, gB, gXB);
         }
         AscendC::SyncAll();
@@ -507,8 +556,8 @@ private:
 
 private:
     AscendC::TPipe pipe;
-    AscendC::TQue<AscendC::QuePosition::VECIN,  BUFFER_NUM> inQueueGradOut;
-    AscendC::TQue<AscendC::QuePosition::VECIN,  BUFFER_NUM> inQueueInput;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueGradOut;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueInput;
     AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueueGradInput;
     AscendC::TBuf<AscendC::QuePosition::VECCALC> gradOutFloatBuf;
     AscendC::TBuf<AscendC::QuePosition::VECCALC> inputFloatBuf;
@@ -532,14 +581,14 @@ private:
 
     uint32_t channelStart, channelEnd, numChannelsPerCore;
     uint32_t numChannels, numBatches, numSpatial;
-    float    mFloat;
+    float mFloat;
     uint32_t coreNum, channelsPerCore, tailChannels;
     uint32_t typeLength, elementsPerBlock;
     uint32_t spatialSplitMode;
     uint32_t spatialTileSize, spatialTileNum, spatialTailSize;
     uint32_t batchesPerTile, batchGroups, tailBatches, paddedSpatial;
     uint32_t alignedCPC;
-    bool     needPerBatchLoad;
+    bool needPerBatchLoad;
 };
 
 } // namespace NsBatchNormalizationGrad

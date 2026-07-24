@@ -236,7 +236,7 @@ main() {
       impl_list=$(echo "${impl_list}" | sed 's/,optional$//')
     fi
   fi
-  
+
   if [ -z "$key_mode" ]; then
     local simplified_key_file=$(get_simplified_key_config_file ${workdir} ${op_type} ${op_name} ${soc_version_lower})
     local key_mode_default=0

@@ -106,7 +106,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
                 currIdx = (currIdx + 1) % tableSize;
                 pCurrBucket = pTable + currIdx * bucketSize;
             } // while循环
-        }     // if控制线程
+        } // if控制线程
 
         succ = __shfl(succ, 0, EMBEDDING_DIM); // 从控制线程取succ值
         if (succ) {

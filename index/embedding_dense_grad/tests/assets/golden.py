@@ -10,13 +10,14 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
 __golden__ = {"kernel": {"embedding_dense_grad": "embedding_dense_grad_golden"}}
 
 
-def embedding_dense_grad_golden(grad, indices, *, num_weights, padding_idx=-1, scale_grad_by_freq=False, **kwargs):
-    '''
+def embedding_dense_grad_golden(
+    grad, indices, *, num_weights, padding_idx=-1, scale_grad_by_freq=False, **kwargs
+):
+    """
     Golden function for embedding_dense_grad.
     All the parameters (names and order) follow @embedding_dense_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,18 +28,20 @@ def embedding_dense_grad_golden(grad, indices, *, num_weights, padding_idx=-1, s
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
+
     grad_dtype = grad.dtype
 
-    if 'float16' in grad_dtype.name:
-        grad = grad.astype('float32')
+    if "float16" in grad_dtype.name:
+        grad = grad.astype("float32")
     grad = torch.from_numpy(grad)
     indices = torch.from_numpy(indices)
 
-    result = torch.ops.aten.embedding_dense_backward(grad, indices, int(num_weights), padding_idx,
-                                                     scale_grad_by_freq)
-    if 'float16' in grad_dtype.name:
+    result = torch.ops.aten.embedding_dense_backward(
+        grad, indices, int(num_weights), padding_idx, scale_grad_by_freq
+    )
+    if "float16" in grad_dtype.name:
         result = result.numpy().astype(grad_dtype, copy=False)
     else:
         result = result.numpy()
