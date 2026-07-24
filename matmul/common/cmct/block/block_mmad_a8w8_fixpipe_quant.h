@@ -116,6 +116,8 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_BUFFER_FLAG_1);
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(X2_SCALE_BUFFER_FLAG_0);
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(X2_SCALE_BUFFER_FLAG_1);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(INPUT_BUFFER_FLAG_0);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(INPUT_BUFFER_FLAG_1);
         AscendC::SetMMLayoutTransform(true); // true means column first when fixpipe_l0c2out
     }
 
@@ -129,6 +131,8 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_BUFFER_FLAG_1);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(X2_SCALE_BUFFER_FLAG_0);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(X2_SCALE_BUFFER_FLAG_1);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(INPUT_BUFFER_FLAG_0);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(INPUT_BUFFER_FLAG_1);
         AscendC::SetMMLayoutTransform(false); // false means row first when fixpipe_l0c2out
     }
 
