@@ -199,47 +199,46 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     // 11 个输入 —— 顺序须与 REG_OP(ApplyAdamWithAmsgrad) 的 .INPUT 顺序一致
     if (AddDataInput(
             dataIdx++, [&](Operator& d) { amsgrad.set_input_var(d); }, inDtype, tensorShape, 1.0f, graph, input,
-            inputs) !=
-        SUCCESS)
+            inputs) != SUCCESS)
         return FAILED;
     if (AddDataInput(
             dataIdx++, [&](Operator& d) { amsgrad.set_input_m(d); }, inDtype, tensorShape, 0.5f, graph, input,
-            inputs) !=
-        SUCCESS)
+            inputs) != SUCCESS)
         return FAILED;
     if (AddDataInput(
             dataIdx++, [&](Operator& d) { amsgrad.set_input_v(d); }, inDtype, tensorShape, 0.25f, graph, input,
-            inputs) !=
-        SUCCESS)
+            inputs) != SUCCESS)
         return FAILED;
     if (AddDataInput(
             dataIdx++, [&](Operator& d) { amsgrad.set_input_vhat(d); }, inDtype, tensorShape, 0.2f, graph, input,
-            inputs) !=
-        SUCCESS)
+            inputs) != SUCCESS)
         return FAILED;
-    if (AddScalarConstInput(4, [&](Operator& d) { amsgrad.set_input_beta1_power(d); },
-                            [&](TensorDesc& d) { amsgrad.update_input_desc_beta1_power(d); }, inDtype, scalarShape,
-                            0.9f, graph) != SUCCESS)
+    if (AddScalarConstInput(
+            4, [&](Operator& d) { amsgrad.set_input_beta1_power(d); },
+            [&](TensorDesc& d) { amsgrad.update_input_desc_beta1_power(d); }, inDtype, scalarShape, 0.9f,
+            graph) != SUCCESS)
         return FAILED;
-    if (AddScalarConstInput(5, [&](Operator& d) { amsgrad.set_input_beta2_power(d); },
-                            [&](TensorDesc& d) { amsgrad.update_input_desc_beta2_power(d); }, inDtype, scalarShape,
-                            0.99f, graph) != SUCCESS)
+    if (AddScalarConstInput(
+            5, [&](Operator& d) { amsgrad.set_input_beta2_power(d); },
+            [&](TensorDesc& d) { amsgrad.update_input_desc_beta2_power(d); }, inDtype, scalarShape, 0.99f,
+            graph) != SUCCESS)
         return FAILED;
-    if (AddScalarConstInput(6, [&](Operator& d) { amsgrad.set_input_lr(d); },
-                            [&](TensorDesc& d) { amsgrad.update_input_desc_lr(d); }, inDtype, scalarShape, 0.01f,
-                            graph) != SUCCESS)
+    if (AddScalarConstInput(
+            6, [&](Operator& d) { amsgrad.set_input_lr(d); }, [&](TensorDesc& d) { amsgrad.update_input_desc_lr(d); },
+            inDtype, scalarShape, 0.01f, graph) != SUCCESS)
         return FAILED;
-    if (AddScalarConstInput(7, [&](Operator& d) { amsgrad.set_input_beta1(d); },
-                            [&](TensorDesc& d) { amsgrad.update_input_desc_beta1(d); }, inDtype, scalarShape, 0.9f,
-                            graph) != SUCCESS)
+    if (AddScalarConstInput(
+            7, [&](Operator& d) { amsgrad.set_input_beta1(d); },
+            [&](TensorDesc& d) { amsgrad.update_input_desc_beta1(d); }, inDtype, scalarShape, 0.9f, graph) != SUCCESS)
         return FAILED;
-    if (AddScalarConstInput(8, [&](Operator& d) { amsgrad.set_input_beta2(d); },
-                            [&](TensorDesc& d) { amsgrad.update_input_desc_beta2(d); }, inDtype, scalarShape, 0.999f,
-                            graph) != SUCCESS)
+    if (AddScalarConstInput(
+            8, [&](Operator& d) { amsgrad.set_input_beta2(d); },
+            [&](TensorDesc& d) { amsgrad.update_input_desc_beta2(d); }, inDtype, scalarShape, 0.999f, graph) != SUCCESS)
         return FAILED;
-    if (AddScalarConstInput(9, [&](Operator& d) { amsgrad.set_input_epsilon(d); },
-                            [&](TensorDesc& d) { amsgrad.update_input_desc_epsilon(d); }, inDtype, scalarShape, 1e-8f,
-                            graph) != SUCCESS)
+    if (AddScalarConstInput(
+            9, [&](Operator& d) { amsgrad.set_input_epsilon(d); },
+            [&](TensorDesc& d) { amsgrad.update_input_desc_epsilon(d); }, inDtype, scalarShape, 1e-8f,
+            graph) != SUCCESS)
         return FAILED;
     if (AddDataInput(
             dataIdx++, [&](Operator& d) { amsgrad.set_input_grad(d); }, inDtype, tensorShape, 0.1f, graph, input,

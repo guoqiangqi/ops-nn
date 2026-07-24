@@ -137,7 +137,7 @@ ge::graphStatus GetPlatformInfo(const gert::TilingContext* context, TilingInputs
     inputs.ubSize = static_cast<int64_t>(ubSize);
     OP_CHECK_IF(inputs.coreNum <= 0 || inputs.ubSize <= UB_RESERVED_BYTES,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "platform", "coreNum/ubSize",
-                        "invalid platform coreNum or ubSize"),
+                                                      "invalid platform coreNum or ubSize"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -151,7 +151,7 @@ ge::graphStatus GetAndCheckAttributes(const gert::TilingContext* context, int64_
     const std::string reduceValue(reduce);
     OP_CHECK_IF(reduceValue != "update" && reduceValue != "none" && !reduceValue.empty(),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "reduce", reduceValue.c_str(),
-                         "reduce value is not supported"),
+                                                      "reduce value is not supported"),
                 return ge::GRAPH_FAILED);
 
     const int64_t* axisPtr = attrs->GetAttrPointer<int64_t>(ATTR_AXIS);
@@ -159,7 +159,7 @@ ge::graphStatus GetAndCheckAttributes(const gert::TilingContext* context, int64_
     axis = *axisPtr < 0 ? rank + *axisPtr : *axisPtr;
     OP_CHECK_IF(axis <= 0 || axis >= rank - 1,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axis", std::to_string(*axisPtr).c_str(),
-                         "axis must be an inner dimension"),
+                                                      "axis must be an inner dimension"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -182,18 +182,21 @@ ge::graphStatus GetShapesAndDtypes(const gert::TilingContext* context, TilingInp
     const int64_t rank = static_cast<int64_t>(inputs.varShape.GetDimNum());
     OP_CHECK_IF(rank != static_cast<int64_t>(inputs.updatesShape.GetDimNum()),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var/updates", "different rank",
-                         "var and updates must have the same rank"),
+                                                      "var and updates must have the same rank"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetAndCheckAttributes(context, rank, axis) != ge::GRAPH_SUCCESS,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "attributes", "attribute validation failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        GetAndCheckAttributes(context, rank, axis) != ge::GRAPH_SUCCESS,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "attributes", "attribute validation failed"),
+        return ge::GRAPH_FAILED);
 
     inputs.indicesRank = static_cast<int64_t>(inputs.indicesShape.GetDimNum());
     OP_CHECK_IF(inputs.indicesRank != INDICES_RANK_ONE && inputs.indicesRank != INDICES_RANK_TWO,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "indices", "rank != 1 or 2",
-                         "indices rank must be 1 or 2"), return ge::GRAPH_FAILED);
+                                                      "indices rank must be 1 or 2"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(inputs.indicesRank == INDICES_RANK_TWO && inputs.indicesShape.GetDim(1) != INDICES_RANK_TWO,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "indices", "last dim != 2",
-                         "the last dimension of rank-2 indices must be 2"),
+                                                      "the last dimension of rank-2 indices must be 2"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(!ShapeSize(inputs.varShape, inputs.varElements) ||
@@ -201,7 +204,7 @@ ge::graphStatus GetShapesAndDtypes(const gert::TilingContext* context, TilingInp
                     !ShapeSize(inputs.indicesShape, inputs.indicesElements) ||
                     !ShapeSize(inputs.updatesShape, inputs.updatesElements),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "input", "non-positive or overflow",
-                         "input shapes must be positive and must not overflow int64"),
+                                                      "input shapes must be positive and must not overflow int64"),
                 return ge::GRAPH_FAILED);
 
     inputs.originalLastDim = inputs.updatesShape.GetDim(inputs.updatesShape.GetDimNum() - 1);
@@ -210,7 +213,8 @@ ge::graphStatus GetShapesAndDtypes(const gert::TilingContext* context, TilingInp
         inputs.smoothScalesShape = EnsureNotScalar(smoothShape->GetOriginShape());
         OP_CHECK_IF(!ShapeSize(inputs.smoothScalesShape, inputs.smoothScalesElements),
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "smooth_scales", "invalid shape",
-                         "smooth_scales shape is invalid"), return ge::GRAPH_FAILED);
+                                                          "smooth_scales shape is invalid"),
+                    return ge::GRAPH_FAILED);
         inputs.hasSmoothScales = true;
     }
 
@@ -228,7 +232,7 @@ ge::graphStatus GetShapesAndDtypes(const gert::TilingContext* context, TilingInp
                     (indicesDtype != ge::DT_INT32 && indicesDtype != ge::DT_INT64) ||
                     (updatesDtype != ge::DT_FLOAT16 && updatesDtype != ge::DT_BF16),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input", "unsupported dtype combination",
-                         "input dtype combination is not supported"),
+                                                      "input dtype combination is not supported"),
                 return ge::GRAPH_FAILED);
     inputs.updateDtypeSize = ge::GetSizeByDataType(updatesDtype);
 
@@ -237,7 +241,7 @@ ge::graphStatus GetShapesAndDtypes(const gert::TilingContext* context, TilingInp
         OP_CHECK_NULL_WITH_CONTEXT(context, smoothDesc);
         OP_CHECK_IF(smoothDesc->GetDataType() != updatesDtype,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "smooth_scales", "dtype mismatch",
-                         "smooth_scales dtype must match updates dtype"),
+                                                          "smooth_scales dtype must match updates dtype"),
                     return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -248,17 +252,18 @@ ge::graphStatus CheckShapeRelations(const gert::TilingContext* context, TilingIn
     const size_t rank = inputs.varShape.GetDimNum();
     OP_CHECK_IF(inputs.varScaleShape.GetDimNum() != rank,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var_scale", "different rank than var",
-                         "var_scale must have the same rank as var"),
+                                                      "var_scale must have the same rank as var"),
                 return ge::GRAPH_FAILED);
     for (size_t dim = 0; dim + 1 < rank; ++dim) {
-        OP_CHECK_IF(inputs.varScaleShape.GetDim(dim) != inputs.varShape.GetDim(dim),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var_scale", "mismatch before last dim",
-                         "var_scale must match var before the last dimension"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            inputs.varScaleShape.GetDim(dim) != inputs.varShape.GetDim(dim),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var_scale", "mismatch before last dim",
+                                                  "var_scale must match var before the last dimension"),
+            return ge::GRAPH_FAILED);
     }
     OP_CHECK_IF(inputs.varScaleShape.GetDim(rank - 1) != 1,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var_scale", "last dim != 1",
-                         "the last dimension of var_scale must be 1"),
+                                                      "the last dimension of var_scale must be 1"),
                 return ge::GRAPH_FAILED);
 
     for (size_t dim = 1; dim < rank; ++dim) {
@@ -267,46 +272,46 @@ ge::graphStatus CheckShapeRelations(const gert::TilingContext* context, TilingIn
         }
         OP_CHECK_IF(inputs.updatesShape.GetDim(dim) != inputs.varShape.GetDim(dim),
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "updates", "non-scatter dim mismatch",
-                         "updates must match var on every non-scatter dimension"),
+                                                          "updates must match var on every non-scatter dimension"),
                     return ge::GRAPH_FAILED);
     }
 
-    OP_CHECK_IF(!MergeTo4D(inputs.varShape, axis, inputs.var4d) ||
-                    !MergeTo4D(inputs.updatesShape, axis, inputs.updates4d),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "shape", "merge failed",
-                         "failed to merge input shapes around axis"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(inputs.updates4d.batch != inputs.indicesShape.GetDim(0) ||
-                    inputs.updates4d.batch > inputs.var4d.batch,
+    OP_CHECK_IF(
+        !MergeTo4D(inputs.varShape, axis, inputs.var4d) || !MergeTo4D(inputs.updatesShape, axis, inputs.updates4d),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "shape", "merge failed",
+                                              "failed to merge input shapes around axis"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputs.updates4d.batch != inputs.indicesShape.GetDim(0) || inputs.updates4d.batch > inputs.var4d.batch,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "updates/indices", "batch mismatch",
-                         "updates batch must match indices and must not exceed var batch"),
+                                                      "updates batch must match indices and must not exceed var batch"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(inputs.updates4d.head != inputs.var4d.head || inputs.updates4d.tail != inputs.var4d.tail,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "updates", "non-scatter dims mismatch",
-                         "updates non-scatter dimensions must match var"),
+                                                      "updates non-scatter dimensions must match var"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(inputs.updates4d.axis > inputs.var4d.axis,
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "updates", "scatter-axis exceeds var",
-                         "updates scatter-axis size must not exceed var scatter-axis size"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputs.updates4d.axis > inputs.var4d.axis,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "updates", "scatter-axis exceeds var",
+                                              "updates scatter-axis size must not exceed var scatter-axis size"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(inputs.originalLastDim <= 0 || inputs.updates4d.tail % inputs.originalLastDim != 0,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "merged tail", "not divisible",
-                         "merged tail must be divisible by the original last dimension"),
+                                                      "merged tail must be divisible by the original last dimension"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(inputs.var4d.tail % BYTES_PER_BLOCK != 0,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "merged tail", "not 32B aligned",
-                         "the merged int8 tail must be 32-byte aligned"),
+                                                      "the merged int8 tail must be 32-byte aligned"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(inputs.varElements % inputs.originalLastDim != 0 ||
                     inputs.varScaleElements != inputs.varElements / inputs.originalLastDim,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var_scale", "elements mismatch",
-                         "var_scale shape must contain one scale per quantized row"),
+                                                      "var_scale shape must contain one scale per quantized row"),
                 return ge::GRAPH_FAILED);
     if (inputs.hasSmoothScales) {
-        OP_CHECK_IF(inputs.smoothScalesShape.GetDimNum() != 1 ||
-                        inputs.smoothScalesElements != inputs.originalLastDim,
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "smooth_scales", "invalid rank or size",
-                            "smooth_scales must be rank 1 with one value per original last dimension"),
+        OP_CHECK_IF(inputs.smoothScalesShape.GetDimNum() != 1 || inputs.smoothScalesElements != inputs.originalLastDim,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "smooth_scales", "invalid rank or size",
+                        "smooth_scales must be rank 1 with one value per original last dimension"),
                     return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -318,7 +323,7 @@ ge::graphStatus FillTilingData(gert::TilingContext* context, const TilingInputs&
     const int64_t totalSegments = inputs.updatesElements / inputs.originalLastDim;
     OP_CHECK_IF(quantReptNum <= 0 || totalSegments <= 0 || totalSegments % quantReptNum != 0,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "quantized segment", "invalid layout",
-                         "invalid quantized segment layout"),
+                                                      "invalid quantized segment layout"),
                 return ge::GRAPH_FAILED);
     const int64_t totalGroups = totalSegments / quantReptNum;
 
@@ -335,14 +340,17 @@ ge::graphStatus FillTilingData(gert::TilingContext* context, const TilingInputs&
     }
     tileElements = std::min(tileElements, inputs.originalLastDim);
     tileElements = Ops::Base::CeilAlign(tileElements, static_cast<int64_t>(VECTOR_LENGTH_FP32));
-    OP_CHECK_IF(tileElements <= 0, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "tileElements", "<=0",
-                         "UB cannot hold one vector tile"),
+    OP_CHECK_IF(tileElements <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "tileElements", "<=0",
+                                                      "UB cannot hold one vector tile"),
                 return ge::GRAPH_FAILED);
 
     auto tiling = context->GetTilingData<DynamicQuantUpdateScatterRegbaseTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "tiling", "failed to initialize tiling data"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "tiling", "failed to initialize tiling data"),
+        return ge::GRAPH_FAILED);
     tiling->coreNum = usedCoreNum;
     tiling->eachCoreBsNum = eachCoreGroups;
     tiling->lastCoreBsNum = lastCoreGroups;
@@ -391,12 +399,16 @@ ge::graphStatus Tiling4DynamicQuantUpdateScatterRegbase(gert::TilingContext* con
     TilingInputs inputs;
     int64_t axis = 0;
     OP_CHECK_IF(GetPlatformInfo(context, inputs) != ge::GRAPH_SUCCESS,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "platform", "failed to get AscendC platform information"),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "platform",
+                                                         "failed to get AscendC platform information"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(GetShapesAndDtypes(context, inputs, axis) != ge::GRAPH_SUCCESS,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "input", "input validation failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckShapeRelations(context, inputs, axis) != ge::GRAPH_SUCCESS,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "shape", "shape relation validation failed"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "input", "input validation failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckShapeRelations(context, inputs, axis) != ge::GRAPH_SUCCESS,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "shape", "shape relation validation failed"),
+        return ge::GRAPH_FAILED);
     return FillTilingData(context, inputs);
 }
 } // namespace optiling

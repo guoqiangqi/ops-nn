@@ -479,17 +479,45 @@ private:
                                                const AscendC::LocalTensor<T>& grad, const AscendC::LocalTensor<T>& var,
                                                AscendC::TBuf<>& calcBuf, uint32_t validSize)
     {
-        (void)calcBuf; // RegBase：中间量全在寄存器，无需 UB scratch
-        // fp16/bf16 路径进入本函数时 m/v/grad/var 均已 Cast 为 fp32，故 T=float，与 fp32 路径共用同一 VF。
+        AscendC::LocalTensor<T> tmpVar = calcBuf.GetWithOffset<T>(singleSize, 0);
         uint32_t count = validSize;
-        uint32_t vl = AscendC::GetVecLen() / sizeof(T);
-        uint16_t repeatTimes = static_cast<uint16_t>((count + vl - 1) / vl);
-        float epsCorr = eps * correction2;
-        float wdFactor = (weightDecay > 0) ? (1.0f - lr * weightDecay) : 1.0f;
-        asc_vf_call<AdamWQuantUpdateVF<T>>((__ubuf__ T*)dqStateM.GetPhyAddr(), (__ubuf__ T*)dqStateV.GetPhyAddr(),
-                                           (__ubuf__ T*)var.GetPhyAddr(), (__ubuf__ T*)grad.GetPhyAddr(), gnormScale,
-                                           beta1, 1.0f - beta1, beta2, 1.0f - beta2, epsCorr, stepSize, wdFactor, count,
-                                           vl, repeatTimes);
+
+        AscendC::Muls<T>(grad, grad, static_cast<T>(gnormScale), count);
+
+        AscendC::Muls<T>(dqStateM, dqStateM, static_cast<T>(beta1), count);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        AscendC::Muls<T>(tmpVar, grad, static_cast<T>(1 - beta1), count);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        AscendC::Add<T>(dqStateM, dqStateM, tmpVar, count);
+
+        AscendC::Muls<T>(dqStateV, dqStateV, static_cast<T>(beta2), count);
+        AscendC::Mul<T>(grad, grad, grad, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Muls<T>(tmpVar, grad, static_cast<T>(1 - beta2), count);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Add<T>(dqStateV, dqStateV, tmpVar, count);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        AscendC::Sqrt<T>(tmpVar, dqStateV, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Adds<T>(tmpVar, tmpVar, static_cast<T>(eps * correction2), count);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        AscendC::LocalTensor<T> tmpVar1 = grad;
+        AscendC::Muls<T>(tmpVar1, dqStateM, static_cast<T>(stepSize), count);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        AscendC::Div<T>(tmpVar, tmpVar1, tmpVar, count);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        AscendC::Add<T>(var, var, tmpVar, count);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        if (weightDecay > 0) {
+            AscendC::Muls<T>(var, var, static_cast<T>(1 - lr * weightDecay), count);
+        }
     }
 
 private:
