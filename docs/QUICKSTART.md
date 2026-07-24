@@ -24,11 +24,7 @@
 
 - CANNLab云开发环境：
 
-   默认提供最新版本CANN包配套的项目源码，进入源码目录，\$\{gitCode\_id\}替换为开发者个人gitCode账号。
-
-   ```bash
-   cd /mnt/workspace/gitCode/${gitCode_id}/ops-nn
-   ```
+  默认提供最新版本CANN包配套的项目源码，资源一般在`/mnt/workspace/gitCode`目录下，请进入目标分支源码目录。
 
 - 非CANNLab云开发环境：
 
@@ -149,7 +145,7 @@ __aicore__ inline void AddExample<T>::Compute(int64_t currentNum)
     先回到项目根目录，编译命令如下：
 
     ```bash
-    bash build.sh --pkg --soc=ascend910b --ops=add_example -j16
+    bash build.sh --pkg --soc=${soc_version} --ops=add_example -j16
     ```
 
 2. **重新安装**：
