@@ -88,8 +88,8 @@ protected:
     virtual void CalcTailBasicBlockBfullLoad();
     virtual void CalcTailBasicBlock4MmadS8S4();
     uint64_t GetTailBasicBlockSplitMax(bool isMSplit, uint64_t tileMax, uint64_t splitSize) const;
-    bool CanIncreaseTailSplit(bool isPreSplitM, bool isPreSplit, uint64_t preSplit, uint64_t secSplit,
-                              uint64_t splitMax);
+    virtual bool CanIncreaseTailSplit(bool isPreSplitM, bool isPreSplit, uint64_t preSplit, uint64_t secSplit,
+                                      uint64_t splitMax);
     uint64_t GetTailSplitState(bool isPreSplitM, bool isPreSplit, uint64_t split, uint64_t splitSize) const;
     void CalcTailBasicBlockSplit(bool isPreSplitM, uint64_t preSplitMax, uint64_t secSplitMax, uint64_t preSplitSize,
                                  uint64_t secSplitSize);
@@ -101,6 +101,7 @@ protected:
     uint64_t GetBiasMode() const;
     virtual uint64_t GetKernelType() const;
     virtual uint64_t GetApiLevel(NpuArch npuArch) const;
+    DequantBmm::L2CacheMode SetDisableL2cache(uint64_t mL1, uint64_t kaL1, uint64_t kbL1, uint64_t nL1) const;
 
     bool IsInValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const;
 
@@ -110,12 +111,14 @@ protected:
     void GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
     void GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
     virtual bool CheckCoreNum() const;
+    virtual uint64_t GetBaseNAlignSize(uint64_t innerAlignSize) const;
 
     DequantBmm::QuantBatchMatmulV3TilingDataParams tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData_;
     AdaptiveSlidingWindow adaptiveWin_;
     BasicRunInfoTiling basicTiling_;
     bool isAFullLoad_ = false;
+    bool enableUncache_ = false;
     bool isBFullLoad_ = false;
     bool isABFullLoad_ = false;
     bool isBf16Mix_ = false;
