@@ -162,7 +162,7 @@ public:
     __aicore__ inline void Init(const TupleShape& shape, const TupleShape& tileL1, const TupleShape& tileL0,
                                 bool isBias, uint64_t l1BufNum, bool l0cDB,
                                 const AscendC::Shape<int64_t, int64_t, int64_t>& nonContinuousParam,
-                                bool isSplitSingleK = false,  uint8_t shiftValue = 42)
+                                bool isSplitSingleK = false, uint8_t shiftValue = 42)
     {
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
