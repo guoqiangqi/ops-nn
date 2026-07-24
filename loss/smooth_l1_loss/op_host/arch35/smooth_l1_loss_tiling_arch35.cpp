@@ -101,7 +101,7 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
 
     tiling->Sigma = sigma;
-    tiling->MultiplyValue = fabsf(sigma) < 1e-6f ? 0.0f : 1.0f / sigma;
+    tiling->MultiplyValue = fabsf(sigma) < 1e-6f ? 0.0f : 0.5f / sigma;
     tiling->AddsValue = NEGTIVE_CONST_HALF * sigma;
 
     int64_t usedCoreNum = 1;
