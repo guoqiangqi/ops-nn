@@ -614,8 +614,7 @@ bool QuantBatchMatmulV3Checker::CheckShapeValidInPerblockMode(const gert::Shape&
             inputParams_.opName, "scale, x2",
             FormatString("[%ld, %ld], [%ld, %ld]", scaleShape.GetDim(scaleShapeLen - DIM_NUM_TWO),
                          scaleShape.GetDim(scaleShapeLen - LAST_FIRST_DIM_INDEX),
-                         x2Shape.GetDim(x2ShapeLen - DIM_NUM_TWO),
-                         x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX))
+                         x2Shape.GetDim(x2ShapeLen - DIM_NUM_TWO), x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX))
                 .c_str(),
             "when the quantization mode is G-B or B-B, the last two dimensions of scale must be equal to the last two "
             "dimensions of x2 ceildivided by 128"),
@@ -957,15 +956,14 @@ bool QuantBatchMatmulV3Checker::CheckShapeInBoundary(const gert::Shape& shape, u
     for (size_t i = 0; i < shapeDimNum; ++i) {
         const int64_t curDim = static_cast<int64_t>(shape.GetDim(i));
 
-        OP_TILING_CHECK(
-            curDim < SHAPE_DIM_LOWER_BOUND || curDim > SHAPE_DIM_UPPER_BOUND,
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                inputParams_.opName, FormatString("%s dimension %zu", dimName, i).c_str(),
-                std::to_string(curDim).c_str(),
-                FormatString("the dimension value of %s must be within the range of [1,%d]", dimName,
-                             static_cast<int32_t>(SHAPE_DIM_UPPER_BOUND))
-                    .c_str()),
-            return false);
+        OP_TILING_CHECK(curDim < SHAPE_DIM_LOWER_BOUND || curDim > SHAPE_DIM_UPPER_BOUND,
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            inputParams_.opName, FormatString("%s dimension %zu", dimName, i).c_str(),
+                            std::to_string(curDim).c_str(),
+                            FormatString("the dimension value of %s must be within the range of [1,%d]", dimName,
+                                         static_cast<int32_t>(SHAPE_DIM_UPPER_BOUND))
+                                .c_str()),
+                        return false);
 
         OP_TILING_CHECK(mul > SHAPE_PRODUCT_UPPER_BOUND / curDim,
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
