@@ -278,7 +278,6 @@ static __aicore__ inline void LoadL0c2GMFixPipeRow(Intf *self, const int64_t src
         Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_ROW_MAJOR>(output[dstOffset],
             useC1Buf[srcOffset], self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
     } else {
-        if constexpr (std::is_same<typename Intf::SrcBT, half>::value) {
         Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_ROW_MAJOR>(output[dstOffset],
             useC1Buf[srcOffset], fixPipeParams);
     }
