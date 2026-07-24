@@ -501,10 +501,15 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         inputSize += sizeof(int) / BUFFER_NUM;
     }
 
-    if (isDeterministic) {
+    if (isDeterministic && strcmp(reduce, "none") != 0) {
         OP_LOGD(tilingContext,
-                "ScatterElementsV2 arch22 deterministic mode enabled, force legacy kernel and single-core schedule.");
+                "ScatterElementsV2 arch22 deterministic reduction enabled, force legacy kernel and single-core schedule.");
         coreNum = 1;
+    } else if (isDeterministic) {
+        // MaxUnpool2d uses unique indices with reduction=none. Keep the regular split so
+        // large spatial rows can use all available cores without write conflicts.
+        OP_LOGD(tilingContext,
+                "ScatterElementsV2 arch22 deterministic none uses the regular multi-core schedule.");
     }
 
     uint32_t times = indicesCount / indicesOneTime;

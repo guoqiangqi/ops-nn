@@ -817,7 +817,7 @@ TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_none_deterministic_sing
                                                               indic_shape, src_shape, -1, "none", 1);
     EXPECT_EQ(deterministicResult.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(deterministicResult.tilingKey, 210);
-    EXPECT_EQ(deterministicResult.blockDim, 1U);
+    EXPECT_GT(deterministicResult.blockDim, 1U);
 }
 
 TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_add_deterministic_single_core)
