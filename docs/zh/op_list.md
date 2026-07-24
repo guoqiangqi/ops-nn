@@ -4300,7 +4300,7 @@
   </tr>
   <tr>
     <td>quant</td>
-    <td><a href="../../quant/quant_max/README.md">group_max</a></td>
+    <td><a href="../../quant/quant_max/README.md">quant_max</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -4310,7 +4310,7 @@
   </tr>
   <tr>
     <td>quant</td>
-    <td><a href="../../quant/grouped_quant_max/README.md">group_max</a></td>
+    <td><a href="../../quant/grouped_quant_max/README.md">grouped_quant_max</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
