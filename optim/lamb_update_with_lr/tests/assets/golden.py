@@ -24,7 +24,10 @@ def lamb_update_with_lr_golden(input_greater1, input_greater_realdiv, input_real
     dt = input_mul1.dtype
     g1, grd, rd, lr, gy, se, miny = _scalars(input_greater1, input_greater_realdiv, input_realdiv, input_mul0, greater_y, select_e, minimum_y)
     upd, param = input_mul1.astype('float32'), input_sub.astype('float32')
-    realdiv0 = grd / rd
+    # Match kernel Vec::Div<float> (arch35 DivAlgo::INTRINSIC): IEEE-754 fp32 division.
+    # x/0 -> +-inf, 0/0 -> nan (never raises); clipped downstream by min/max like the kernel.
+    with np.errstate(divide='ignore', invalid='ignore'):
+        realdiv0 = float(np.float32(grd) / np.float32(rd))
     select0 = realdiv0 if g1 > gy else se
     select1 = select0 if grd > gy else se
     clip = max(min(select1, miny), gy)
