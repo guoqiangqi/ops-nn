@@ -454,17 +454,18 @@ private:
     {
         // Match golden exactly: if normalized state and selected qmap have opposite
         // signs, move the code by one step toward the normalized state's sign.
+        // Use int16 arithmetic (A2-style) to avoid float rounding in index conversion.
         uint32_t offset = 0;
         AscendC::LocalTensor<int32_t> gatherOffset = calcBuf.GetWithOffset<int32_t>(singleSize, offset);
         offset += singleSize * sizeof(int32_t);
         AscendC::LocalTensor<T> dq = calcBuf.GetWithOffset<T>(singleSize, offset);
         offset += singleSize * sizeof(T);
-        AscendC::LocalTensor<T> idxF = calcBuf.GetWithOffset<T>(singleSize, offset);
-        offset += singleSize * sizeof(T);
+        AscendC::LocalTensor<int16_t> idxI = calcBuf.GetWithOffset<int16_t>(singleSize, offset);
+        offset += singleSize * sizeof(int16_t);
         AscendC::LocalTensor<T> zero = calcBuf.GetWithOffset<T>(singleSize, offset);
         offset += singleSize * sizeof(T);
-        AscendC::LocalTensor<T> adjusted = calcBuf.GetWithOffset<T>(singleSize, offset);
-        offset += singleSize * sizeof(T);
+        AscendC::LocalTensor<int16_t> adjustedI = calcBuf.GetWithOffset<int16_t>(singleSize, offset);
+        offset += singleSize * sizeof(int16_t);
         const int32_t maskBytes = singleSize / PER_UINT8_8BITS;
         AscendC::LocalTensor<uint8_t> normPosMask = calcBuf.GetWithOffset<uint8_t>(maskBytes, offset);
         offset += maskBytes;
@@ -477,25 +478,18 @@ private:
 
         const int32_t selRepeat = singleSize / REPEAT_NUM;
 
-        // idxF = float(qState)
+        // idxI = int16(qState) — exact since values are 0-255
         AscendC::Cast<half, uint8_t>(halfBuf, qState, AscendC::RoundMode::CAST_NONE, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Cast<T, half>(idxF, halfBuf, AscendC::RoundMode::CAST_NONE, singleSize);
+        AscendC::Cast<int16_t, half>(idxI, halfBuf, AscendC::RoundMode::CAST_RINT, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
 
-        // dq = qMap[round(idxF)]
-        AscendC::Cast<int32_t, T>(gatherOffset, idxF, AscendC::RoundMode::CAST_RINT, singleSize);
+        // dq = qMap[idxI]
+        AscendC::Cast<int32_t, int16_t>(gatherOffset, idxI, AscendC::RoundMode::CAST_NONE, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Muls<int32_t>(gatherOffset, gatherOffset, sizeof(T), singleSize);
         AscendC::PipeBarrier<PIPE_V>();
-#ifdef ASCENDC_CPU_DEBUG
-        for (int i = 0; i < singleSize / Q_MAP_SIZE; i++) {
-            AscendC::Gather<T>(dq[i * Q_MAP_SIZE], qMap,
-                               gatherOffset.template ReinterpretCast<uint32_t>()[i * Q_MAP_SIZE], 0, Q_MAP_SIZE);
-        }
-#else
         AscendC::Gather<T>(dq, qMap, gatherOffset.template ReinterpretCast<uint32_t>(), 0, singleSize);
-#endif
         AscendC::PipeBarrier<PIPE_V>();
 
         AscendC::Duplicate<T>(zero, static_cast<T>(0.0f), singleSize);
@@ -510,23 +504,26 @@ private:
         AscendC::And(normNegMask, normNegMask, qPosMask, maskBytes);
         AscendC::PipeBarrier<PIPE_V>();
 
-        AscendC::Adds<T>(adjusted, idxF, static_cast<T>(1.0f), singleSize);
+        // Adjust idxI by ±1 in int16 space (avoids float rounding)
+        AscendC::Adds<int16_t>(adjustedI, idxI, static_cast<int16_t>(1), singleSize);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Select<T, uint8_t>(idxF, normPosMask, adjusted, idxF, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
-                                    REPEAT_NUM, selRepeat, {1, 1, 1, 8, 8, 8});
+        AscendC::Select<int16_t, uint8_t>(idxI, normPosMask, adjustedI, idxI, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                                          REPEAT_NUM, selRepeat, {1, 1, 1, 8, 8, 8});
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Adds<T>(adjusted, idxF, static_cast<T>(-1.0f), singleSize);
+        AscendC::Adds<int16_t>(adjustedI, idxI, static_cast<int16_t>(-1), singleSize);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Select<T, uint8_t>(idxF, normNegMask, adjusted, idxF, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
-                                    REPEAT_NUM, selRepeat, {1, 1, 1, 8, 8, 8});
-        AscendC::PipeBarrier<PIPE_V>();
-
-        AscendC::Maxs<T>(idxF, idxF, static_cast<T>(0.0f), singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Mins<T>(idxF, idxF, static_cast<T>(Q_MAP_SIZE - 1), singleSize);
+        AscendC::Select<int16_t, uint8_t>(idxI, normNegMask, adjustedI, idxI, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                                          REPEAT_NUM, selRepeat, {1, 1, 1, 8, 8, 8});
         AscendC::PipeBarrier<PIPE_V>();
 
-        AscendC::Cast<half, T>(halfBuf, idxF, AscendC::RoundMode::CAST_RINT, singleSize);
+        // Clamp to [0, 255]
+        AscendC::Maxs<int16_t>(idxI, idxI, static_cast<int16_t>(0), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Mins<int16_t>(idxI, idxI, static_cast<int16_t>(Q_MAP_SIZE - 1), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        // int16 → half → uint8 (exact, no rounding)
+        AscendC::Cast<half, int16_t>(halfBuf, idxI, AscendC::RoundMode::CAST_NONE, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Cast<uint8_t, half>(qState, halfBuf, AscendC::RoundMode::CAST_NONE, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
