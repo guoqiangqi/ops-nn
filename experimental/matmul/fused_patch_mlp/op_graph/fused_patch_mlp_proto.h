@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 #ifndef OPS_BUILT_IN_OP_PROTO_INC_FUSED_PATCH_MLP_H_
 #define OPS_BUILT_IN_OP_PROTO_INC_FUSED_PATCH_MLP_H_
 

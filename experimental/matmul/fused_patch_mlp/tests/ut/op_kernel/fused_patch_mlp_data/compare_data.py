@@ -35,15 +35,13 @@ def compare(dtype):
         print(f"FAILED! golden={golden_files}, output={output_files}")
         return False
 
-    tolerance = {"float16": 1.0e-2,
-                 "bfloat16": 4.0e-2, "float32": 1.0e-4}[dtype]
+    tolerance = {"float16": 1.0e-2, "bfloat16": 4.0e-2, "float32": 1.0e-4}[dtype]
     success = True
     for golden_path, output_path in zip(golden_files, output_files):
         golden = load_tensor(golden_path, dtype)
         output = load_tensor(output_path, dtype)
         if output.size != golden.size:
-            print(
-                f"FAILED! size mismatch: output={output.size}, golden={golden.size}")
+            print(f"FAILED! size mismatch: output={output.size}, golden={golden.size}")
             success = False
             continue
 
@@ -57,8 +55,7 @@ def compare(dtype):
 
         print(f"FAILED! mismatches={bad_indices.size}/{golden.size}")
         for index in bad_indices[:5]:
-            print(
-                f"index: {index}, output: {output[index]}, golden: {golden[index]}")
+            print(f"index: {index}, output: {output[index]}, golden: {golden[index]}")
         success = False
     return success
 

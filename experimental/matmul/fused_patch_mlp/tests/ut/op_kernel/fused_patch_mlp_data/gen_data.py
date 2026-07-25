@@ -69,8 +69,7 @@ def generate(input_shape_text, hidden_text, layers_text, dtype):
     patch = input_shape[-1]
     rows = int(np.prod(input_shape[:-1]))
     rng = np.random.default_rng(42)
-    x = round_to_dtype(rng.normal(
-        0.0, 0.5, input_shape).astype(np.float32), dtype)
+    x = round_to_dtype(rng.normal(0.0, 0.5, input_shape).astype(np.float32), dtype)
 
     input_dims = [patch] + [hidden] * (num_layers - 1)
     weights = [
