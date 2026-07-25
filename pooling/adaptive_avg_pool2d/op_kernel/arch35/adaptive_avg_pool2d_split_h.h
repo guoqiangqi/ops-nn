@@ -382,6 +382,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ScatterTempT
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<float> tempReg;
+        MicroAPI::RegTensor<float> outReg;
         MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
         for (uint16_t wi = 0; wi < wiNum; wi++) {
@@ -393,7 +394,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ScatterTempT
             for (uint16_t j = 0; j < woCount; j++) {
                 uint32_t wo = woStart + static_cast<uint32_t>(j);
                 uint32_t outOffset = outBase + wo * this->vlNum_;
-                MicroAPI::DataCopy(outAddr + outOffset, tempReg, preg);
+                MicroAPI::DataCopy(outReg, outAddr + outOffset);
+                MicroAPI::Add(outReg, outReg, tempReg, preg);
+                MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
             }
 
             if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
@@ -402,7 +405,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ScatterTempT
                 for (uint16_t j = 0; j < woCount; j++) {
                     uint32_t wo = woStart + static_cast<uint32_t>(j);
                     uint32_t outOffset = outBase + wo * this->vlNum_ + vfLenFp32;
-                    MicroAPI::DataCopy(outAddr + outOffset, tempReg, preg);
+                    MicroAPI::DataCopy(outReg, outAddr + outOffset);
+                    MicroAPI::Add(outReg, outReg, tempReg, preg);
+                    MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
                 }
             }
         }
