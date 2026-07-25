@@ -25,6 +25,8 @@ constexpr uint64_t SPLIT_H_WIN_THRESHOLD = 256;
 constexpr uint64_t SPLIT_H_MAX_WOUT = 512;
 constexpr uint64_t SPLIT_H_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t SPLIT_H_DMA_PER_OUTPUT_LIMIT = 90;
+constexpr uint64_t SPLIT_H_MEDIUM_KERNEL_LIMIT = 32;
+constexpr uint64_t SPLIT_H_SMALL_KW_LINE = 32;
 
 namespace optiling {
 
@@ -39,9 +41,16 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     // does hi-outer row-reuse which, for H downsampling, RMWs outBuf O(hIn) times -> slow.
     // SplitH instead does a ho-driven in-register reduction of each Ho window's covered rows,
     // writing outBuf once per (Ho, straddled-hiBatch) -> outBuf RMW shrinks to O(hIn/hiFactor).
+    //
+    // Also accepts W-downsampling with medium/large H kernels (kH*kW >= 32) and small kW
+    // (kWMax < 32, so SplitW rejects). SplitH's in-register multi-row accumulation
+    // (AccumulateRowsToHo) avoids the per-row per-wo sumReg load/store overhead of SplitC,
+    // giving ~12x fewer UB round-trips for large kH cases like (81,87)->(7,21).
     bool isWSmall = (input_.wIn <= SPLIT_H_WIN_THRESHOLD);
     bool isWUpsampling = (input_.wOut > input_.wIn);
-    bool isHDownsampling = (input_.hOut < input_.hIn);
+    bool isWDownsampleLargeHKernel = (input_.wOut <= input_.wIn) &&
+                                     (computeInfo_.kernelHMax * computeInfo_.kernelWMax >= SPLIT_H_MEDIUM_KERNEL_LIMIT) &&
+                                     (computeInfo_.kernelWMax < SPLIT_H_SMALL_KW_LINE);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     // Kernel keeps wStart/wKerSize in UB buffers sized by wOut; guard wOut.
     bool isWOutBounded = (input_.wOut <= SPLIT_H_MAX_WOUT);
@@ -55,88 +64,39 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     bool isDmaPerOutputTooHigh = (input_.hIn > SPLIT_H_DMA_PER_OUTPUT_LIMIT * input_.hOut * input_.wOut);
     bool isSingleRowSmallKernel = (input_.hOut <= 1) &&
                                   (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
-    // fp16 strong-H-down + moderate-W-down (case 000140: hIn=80,wIn=171,hOut=13,wOut=66,kH=8,kW=4):
-    // SplitH's transpose + per-Ho RMW overhead loses to SmallKernel (priority 4), which reduces the
-    // small (kH*kW<128) window directly. Narrow guard so only this shape class yields to SmallKernel.
-    bool isFp16StrongHDownSmallKernel =
-        (computeInfo_.xDtypeSize < sizeof(float)) && (input_.wOut < input_.wIn) && (input_.hOut <= 16) &&
-        (input_.hIn <= 100) && (input_.wIn >= 140) && (computeInfo_.kernelHMax >= 7) &&
-        (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
-    bool isCapable = isWSmall && (isWUpsampling || isHDownsampling) && isNcEnough && isWOutBounded &&
-                     !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel &&
-                     !isFp16StrongHDownSmallKernel && IsMeetUbSize();
+    bool isCapable = isWSmall && (isWUpsampling || isWDownsampleLargeHKernel) && isNcEnough && isWOutBounded &&
+                     !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitHTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-            "NC=%lu, isSmallKernelBetter=%s, isDmaPerOutputTooHigh=%s, isSingleRowSmallKernel=%s, "
-            "isFp16StrongHDownSmallKernel=%s, result=%s",
+            "NC=%lu, isSmallKernelBetter=%s, isDmaPerOutputTooHigh=%s, isSingleRowSmallKernel=%s, result=%s",
             computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
             isSmallKernelBetter ? "true" : "false", isDmaPerOutputTooHigh ? "true" : "false",
-            isSingleRowSmallKernel ? "true" : "false", isFp16StrongHDownSmallKernel ? "true" : "false",
-            isCapable ? "true" : "false");
+            isSingleRowSmallKernel ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
 void AdaptiveAvgPool2dSplitHTiling::CalUbSplitSize()
 {
-    if (input_.wOut > input_.wIn) {
-        CalCommonUbSplitSize(computeInfo_, input_.wIn);
-        return;
+    CalCommonUbSplitSize(computeInfo_, input_.wIn);
+    // fp32 TransOut transposes directly into resQue1_ with no cast; resQue2_ (cast buffer) is
+    // unused, so drop it (mirrors SplitC). fp16/bf16 still need resQue2_ for the fp32->T cast.
+    if (computeInfo_.xDtypeSize == sizeof(float)) {
+        computeInfo_.resQue2Size = 0;
     }
-    // W↓: SplitH does early Cast(fp32→T) then TransposeB16, so resQue uses sizeof(T).
-    // outBuf/resQue use compact wOut instead of wOutAlign to save UB.
-    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-    uint64_t vlNum = computeInfo_.ncFactor;
-    uint64_t hoNum = computeInfo_.hoFactor;
-    uint64_t hiNum = computeInfo_.hiFactor;
-    computeInfo_.inputQueSize = vlNum * hiNum * wInAlign * computeInfo_.xDtypeSize;
-    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * input_.wOut, TILING_TRANS_ADDR_LEN);
-    computeInfo_.resQue1Size = outTransAlign * vlNum * computeInfo_.xDtypeSize;
-    computeInfo_.resQue2Size = (computeInfo_.xDtypeSize < sizeof(float)) ?
-                                   outTransAlign * vlNum * computeInfo_.xDtypeSize :
-                                   0;
 }
 
 bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
-    if (input_.wOut > input_.wIn) {
-        bool isKW1 = (input_.wOut % input_.wIn == 0);
-        if (isKW1) {
-            uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn, false);
-            uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-            return (baseOccupy + wiBufSize) <= computeInfo_.availableUbSize;
-        }
-        uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-        uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
-        uint64_t vlNum = computeInfo_.ncFactor;
-        uint64_t hoNum = computeInfo_.hoFactor;
-        uint64_t hiNum = computeInfo_.hiFactor;
-        uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
-        uint64_t transRowAlign = Ops::Base::CeilAlign(hiNum * wInAlign, TILING_TRANS_ADDR_LEN);
-        uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
-        uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
-        uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-        uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-        uint64_t tempSumBufSize = wInAlign * vlNum * sizeof(float);
-        uint64_t totalOccupy = computeInfo_.inputQueSize + computeInfo_.resQue1Size + computeInfo_.resQue2Size +
-                               transBufSize + outBufSize + wBufSize + wiBufSize + tempSumBufSize;
-        return totalOccupy <= computeInfo_.availableUbSize;
-    }
-    // W↓: compact layout with wOut and sizeof(T) for resQue. No sumBuf (SplitH doesn't use it).
-    uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-    uint64_t vlNum = computeInfo_.ncFactor;
-    uint64_t hoNum = computeInfo_.hoFactor;
-    uint64_t hiNum = computeInfo_.hiFactor;
-    uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * input_.wOut, TILING_TRANS_ADDR_LEN);
-    uint64_t transRowAlign = Ops::Base::CeilAlign(hiNum * wInAlign, TILING_TRANS_ADDR_LEN);
-    uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
-    uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
-    uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-    uint64_t totalOccupy = computeInfo_.inputQueSize + computeInfo_.resQue1Size + computeInfo_.resQue2Size +
-                           transBufSize + outBufSize + wBufSize;
-    return totalOccupy <= computeInfo_.availableUbSize;
+    uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
+    // sumBuf_ is not allocated (InitBuffers allocSumBuf=false); CalCommonUbOccupy over-counts it,
+    // so subtract that slot. (fp32 resQue2_ is already dropped via CalUbSplitSize zeroing the field.)
+    uint64_t sumBufSaving = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum) * computeInfo_.ncFactor *
+                            sizeof(float);
+    uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
+    return (baseOccupy + wiBufSize - sumBufSaving) <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
@@ -144,153 +104,9 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSplitHTiling DoOpTiling start.");
 
     auto meetUb = [this]() { return IsMeetUbSize(); };
+    StandardUbOptimization(computeInfo_, meetUb);
 
-    if (input_.wOut <= input_.wIn) {
-        // W↓: DMA-call-bound. hiF can exceed kernelHMax (it's just a batch size).
-        // Keep ncF=vfLen (full vector utilization) and search hiF upward.
-        computeInfo_.ncFactor = computeInfo_.vfLen;
-        ShrinkHiFactor(computeInfo_, meetUb);
-        BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
-
-        if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
-            computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32) {
-            TryHalfNcFactor(computeInfo_, input_.hOut, meetUb);
-        }
-
-        uint64_t bestHiF = computeInfo_.hiFactor;
-        uint64_t bestHoF = computeInfo_.hoFactor;
-        CalUbBlockFactor(computeInfo_);
-        uint64_t bestScaled = UINT64_MAX;
-        uint64_t bestHoOuter = computeInfo_.hoOuter;
-        {
-            uint64_t totalBatches = 0;
-            for (uint64_t hoIdx = 0; hoIdx < computeInfo_.hoOuter; hoIdx++) {
-                uint64_t hoStart = hoIdx * bestHoF;
-                uint64_t hoEnd = std::min(hoStart + bestHoF, input_.hOut);
-                uint64_t hiMin = (hoStart * input_.hIn) / input_.hOut;
-                uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
-                totalBatches += Ops::Base::CeilDiv(hiMax - hiMin, bestHiF);
-            }
-            bestScaled = computeInfo_.blockFactor *
-                         (totalBatches * TILING_DOUBLE + computeInfo_.hoOuter * TILING_DOUBLE);
-        }
-
-        for (uint64_t tryHiF = computeInfo_.kernelHMax + 1; tryHiF <= input_.hIn; tryHiF++) {
-            computeInfo_.hiFactor = tryHiF;
-            computeInfo_.hoFactor = 1;
-            BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
-            if (computeInfo_.hoFactor <= 1) {
-                break;
-            }
-            CalUbBlockFactor(computeInfo_);
-            uint64_t hoOuter = computeInfo_.hoOuter;
-            uint64_t totalBatches = 0;
-            for (uint64_t hoIdx = 0; hoIdx < hoOuter; hoIdx++) {
-                uint64_t hoStart = hoIdx * computeInfo_.hoFactor;
-                uint64_t hoEnd = std::min(hoStart + computeInfo_.hoFactor, input_.hOut);
-                uint64_t hiMin = (hoStart * input_.hIn) / input_.hOut;
-                uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
-                totalBatches += Ops::Base::CeilDiv(hiMax - hiMin, tryHiF);
-            }
-            uint64_t scaled = computeInfo_.blockFactor * (totalBatches * TILING_DOUBLE + hoOuter * TILING_DOUBLE);
-            if (scaled * bestHoOuter < bestScaled * hoOuter) {
-                bestScaled = scaled;
-                bestHoOuter = hoOuter;
-                bestHiF = tryHiF;
-                bestHoF = computeInfo_.hoFactor;
-            }
-        }
-        computeInfo_.hiFactor = bestHiF;
-        computeInfo_.hoFactor = bestHoF;
-
-        OptimizeHoFactorForCores(computeInfo_);
-    } else {
-        // W↑: also DMA-call-bound when wIn is small. Search hiF upward like W↓.
-        computeInfo_.ncFactor = computeInfo_.vfLen;
-        ShrinkHiFactor(computeInfo_, meetUb);
-        BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
-
-        if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
-            computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32) {
-            TryHalfNcFactor(computeInfo_, input_.hOut, meetUb);
-        }
-
-        uint64_t bestHiF = computeInfo_.hiFactor;
-        uint64_t bestHoF = computeInfo_.hoFactor;
-        CalUbBlockFactor(computeInfo_);
-        uint64_t bestScaled = UINT64_MAX;
-        uint64_t bestHoOuter = computeInfo_.hoOuter;
-        {
-            uint64_t totalBatches = 0;
-            for (uint64_t hoIdx = 0; hoIdx < computeInfo_.hoOuter; hoIdx++) {
-                uint64_t hoStart = hoIdx * bestHoF;
-                uint64_t hoEnd = std::min(hoStart + bestHoF, input_.hOut);
-                uint64_t hiMin = (hoStart * input_.hIn) / input_.hOut;
-                uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
-                totalBatches += Ops::Base::CeilDiv(hiMax - hiMin, bestHiF);
-            }
-            bestScaled = computeInfo_.blockFactor *
-                         (totalBatches * TILING_DOUBLE + computeInfo_.hoOuter * TILING_DOUBLE);
-        }
-
-        for (uint64_t tryHiF = computeInfo_.kernelHMax + 1; tryHiF <= input_.hIn; tryHiF++) {
-            computeInfo_.hiFactor = tryHiF;
-            computeInfo_.hoFactor = 1;
-            BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
-            if (computeInfo_.hoFactor <= 1) {
-                break;
-            }
-            CalUbBlockFactor(computeInfo_);
-            uint64_t hoOuter = computeInfo_.hoOuter;
-            uint64_t totalBatches = 0;
-            for (uint64_t hoIdx = 0; hoIdx < hoOuter; hoIdx++) {
-                uint64_t hoStart = hoIdx * computeInfo_.hoFactor;
-                uint64_t hoEnd = std::min(hoStart + computeInfo_.hoFactor, input_.hOut);
-                uint64_t hiMin = (hoStart * input_.hIn) / input_.hOut;
-                uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
-                totalBatches += Ops::Base::CeilDiv(hiMax - hiMin, tryHiF);
-            }
-            uint64_t scaled = computeInfo_.blockFactor * (totalBatches * TILING_DOUBLE + hoOuter * TILING_DOUBLE);
-            if (scaled * bestHoOuter < bestScaled * hoOuter) {
-                bestScaled = scaled;
-                bestHoOuter = hoOuter;
-                bestHiF = tryHiF;
-                bestHoF = computeInfo_.hoFactor;
-            }
-        }
-        computeInfo_.hiFactor = bestHiF;
-        computeInfo_.hoFactor = bestHoF;
-
-        OptimizeHoFactorForCores(computeInfo_);
-    }
-
-    if (input_.hIn == 1 && computeInfo_.kernelWMax == 1) {
-        uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-        uint64_t outTransAlign = Ops::Base::CeilAlign(input_.hOut * input_.wOut, TILING_TRANS_ADDR_LEN);
-        uint64_t transRowAlign = Ops::Base::CeilAlign(computeInfo_.hiFactor * wInAlign, TILING_TRANS_ADDR_LEN);
-        uint64_t transBufSize = transRowAlign * computeInfo_.ncFactor * computeInfo_.xDtypeSize;
-        uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
-        uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-
-        uint64_t slimInputQue = computeInfo_.ncFactor * computeInfo_.hiFactor * wInAlign * computeInfo_.xDtypeSize;
-        uint64_t slimResQue = outTransAlign * computeInfo_.ncFactor * computeInfo_.xDtypeSize;
-        uint64_t slimTotal = slimInputQue + transBufSize + slimResQue * TILING_DOUBLE + wiBufSize;
-
-        if (slimTotal <= computeInfo_.availableUbSize) {
-            computeInfo_.hoFactor = input_.hOut;
-            computeInfo_.inputQueSize = slimInputQue;
-            computeInfo_.resQue1Size = slimResQue;
-            computeInfo_.resQue2Size = slimResQue;
-            CalUbBlockFactor(computeInfo_);
-            OP_LOGI(context_->GetNodeName(), "SplitH slim: hIn=1 kW=1 hoFactor=%lu slimTotal=%lu avail=%lu",
-                    computeInfo_.hoFactor, slimTotal, computeInfo_.availableUbSize);
-        } else {
-            CalUbSplitSize();
-        }
-    } else {
-        CalUbSplitSize();
-    }
-
+    CalUbSplitSize();
     OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dSplitHTiling SetTilingData failed"),
                 return ge::GRAPH_FAILED);

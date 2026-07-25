@@ -16,6 +16,7 @@
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_ADAPTIVE_POOL2D_TILING_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_ADAPTIVE_POOL2D_TILING_H_
 
+#include <algorithm>
 #include <array>
 #include <sstream>
 #include "log/log.h"
@@ -160,16 +161,22 @@ protected:
     void OptimizeHoFactorForCores(ComputeT& computeInfo)
     {
         CalUbBlockFactor(computeInfo);
+        uint64_t bestHo = computeInfo.hoFactor;
+        uint64_t bestMakeSpan = computeInfo.blockFactor * computeInfo.hoFactor;
+        uint64_t bestCores = computeInfo.useCoreNum;
         while (computeInfo.useCoreNum < input_.coreNum && computeInfo.hoFactor > 1) {
-            uint64_t lastBlockFactor = computeInfo.blockFactor;
             computeInfo.hoFactor--;
             CalUbBlockFactor(computeInfo);
-            if (computeInfo.blockFactor > lastBlockFactor) {
-                computeInfo.hoFactor++;
-                CalUbBlockFactor(computeInfo);
-                break;
+            uint64_t makeSpan = computeInfo.blockFactor * computeInfo.hoFactor;
+            if (makeSpan < bestMakeSpan ||
+                (makeSpan == bestMakeSpan && computeInfo.useCoreNum > bestCores)) {
+                bestMakeSpan = makeSpan;
+                bestHo = computeInfo.hoFactor;
+                bestCores = computeInfo.useCoreNum;
             }
         }
+        computeInfo.hoFactor = bestHo;
+        CalUbBlockFactor(computeInfo);
     }
 
     // wInVal: input_.wIn for SplitH/W/UpsampleH, computeInfo_.wInFactor for SplitC.
