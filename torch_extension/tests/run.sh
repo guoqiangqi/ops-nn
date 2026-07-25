@@ -6,3 +6,5 @@ rm -rf build && bash build.sh --pkg --soc=ascend950--vendor_name=custom --ops=${
 
 cd ./torch_extension && python3 -m pytest tests/test_situ_glu.py -v
 cd ./torch_extension && python3 -m pytest tests/test_situ_glu_grad.py -v
+cd ./torch_extension && python3 -m pytest tests/test_situ_glu_network.py -v
+cd ./torch_extension && python3 -m pytest tests/test_situ_glu_grad_network.py -v
