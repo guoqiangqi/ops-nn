@@ -119,7 +119,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
         this->pipe_->InitBuffer(this->wKerSizeBuf_, wBufSize);
     } else {
         uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(wOut) * sizeof(int32_t), dataBlock);
-        this->InitBuffers(wBufSize, this->wInAlign_);
+        // SplitH accumulates directly into outBuf_ and never touches sumBuf_.
+        this->InitBuffers(wBufSize, this->wInAlign_, false);
     }
 
     uint64_t wiBufSize = ops::CeilAlign(static_cast<uint64_t>(wIn) * sizeof(int32_t), dataBlock);
