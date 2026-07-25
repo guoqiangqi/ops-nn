@@ -82,12 +82,13 @@ static inline void PrintTilingData(CTCLossV3TilingData4AscendC& tilingData)
 template <typename T>
 inline static ge::graphStatus GetTargetLengthsInfo(gert::TilingContext* context, const T* targetLengthsData,
                                                    int64_t batchSize, int64_t& maxTargetLength,
-                                                   int64_t& targetLengthsSum)
+                                                   int64_t& targetLengthsSum, int64_t fallbackMax)
 {
-    OP_CHECK_IF(targetLengthsData == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "target_lengths",
-                                                         "target_lengths data is null"),
-                return ge::GRAPH_FAILED);
+    if (targetLengthsData == nullptr) {
+        OP_LOGI(context->GetNodeName(), "target_lengths data unavailable in binary compilation, using shape fallback");
+        maxTargetLength = fallbackMax;
+        return ge::GRAPH_SUCCESS;
+    }
     for (int64_t i = 0; i < batchSize; i++) {
         int64_t targetLength = static_cast<int64_t>(targetLengthsData[i]);
         OP_CHECK_IF(targetLength < 0,
@@ -106,10 +107,10 @@ template <typename T>
 inline static ge::graphStatus CheckInputLengthValid(gert::TilingContext* context, const T* inputLengthsData,
                                                     int64_t batchSize, int64_t maxInputLength)
 {
-    OP_CHECK_IF(
-        inputLengthsData == nullptr,
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "input_lengths", "input_lengths data is null"),
-        return ge::GRAPH_FAILED);
+    if (inputLengthsData == nullptr) {
+        OP_LOGI(context->GetNodeName(), "input_lengths data unavailable in binary compilation, skip validation");
+        return ge::GRAPH_SUCCESS;
+    }
     for (int64_t b = 0; b < batchSize; b++) {
         int64_t inputLength = static_cast<int64_t>(inputLengthsData[b]);
         OP_CHECK_IF(inputLength < 0 || inputLength > maxInputLength,
@@ -206,6 +207,25 @@ ge::graphStatus Tiling4CTCLossV3ForAscendC(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     tilingData.set_maxInputLength(maxInputLength);
+    // read targets shape first (needed for binary compilation fallback)
+    int64_t targetsDim = 0;
+    int64_t tgBatchStride = 0;
+    int64_t tgSDim = 0;
+    auto targets = context->GetInputShape(TARGETS_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, targets);
+    auto targetsShape = targets->GetStorageShape();
+    targetsDim = targetsShape.GetDimNum();
+    if (targetsDim == DIM2) {
+        tgSDim = targetsShape.GetDim(DIM1);
+        tgBatchStride = tgSDim;
+    } else if (targetsDim == DIM1) {
+        tgBatchStride = 1;
+    } else {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "targets", "targets rank must be 1 or 2");
+        return ge::GRAPH_FAILED;
+    }
+    tilingData.set_targetsDim(targetsDim);
+
     // set maxTargetLength
     int64_t maxTargetLength = 0;
     int64_t targetLengthsSum = 0;
@@ -221,17 +241,23 @@ ge::graphStatus Tiling4CTCLossV3ForAscendC(gert::TilingContext* context)
     auto targetLengthsDesc = context->GetInputDesc(TARGET_LENGTHS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, targetLengthsDesc);
     DataType targetLengthsDtype = targetLengthsDesc->GetDataType();
+    bool hasTargetLengthsData = false;
+    // For 1D targets: maxTargetLength <= sum(target_lengths) = targetsShapeSize, and <= maxInputLength
+    // For 2D targets: maxTargetLength <= tgSDim (exact upper bound)
+    int64_t fallbackMaxTarget = (targetsDim == DIM2) ? tgSDim : std::min(targetsShape.GetShapeSize(), logProbsDimSize0);
     if (targetLengthsDtype == DT_INT32) {
-        const auto targetLengthsData = targetLengths->GetData<int32_t>();
-        OP_CHECK_IF(GetTargetLengthsInfo<int32_t>(context, targetLengthsData, batchSize, maxTargetLength,
-                                                  targetLengthsSum) != ge::GRAPH_SUCCESS,
+        const auto targetLengthsDataInt32 = targetLengths->GetData<int32_t>();
+        hasTargetLengthsData = (targetLengthsDataInt32 != nullptr);
+        OP_CHECK_IF(GetTargetLengthsInfo<int32_t>(context, targetLengthsDataInt32, batchSize, maxTargetLength,
+                                                  targetLengthsSum, fallbackMaxTarget) != ge::GRAPH_SUCCESS,
                     OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "target_lengths",
                                                              "target_lengths validation failed"),
                     return ge::GRAPH_FAILED);
     } else if (targetLengthsDtype == DT_INT64) {
-        const auto targetLengthsData = targetLengths->GetData<int64_t>();
-        OP_CHECK_IF(GetTargetLengthsInfo<int64_t>(context, targetLengthsData, batchSize, maxTargetLength,
-                                                  targetLengthsSum) != ge::GRAPH_SUCCESS,
+        const auto targetLengthsDataInt64 = targetLengths->GetData<int64_t>();
+        hasTargetLengthsData = (targetLengthsDataInt64 != nullptr);
+        OP_CHECK_IF(GetTargetLengthsInfo<int64_t>(context, targetLengthsDataInt64, batchSize, maxTargetLength,
+                                                  targetLengthsSum, fallbackMaxTarget) != ge::GRAPH_SUCCESS,
                     OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "target_lengths",
                                                              "target_lengths validation failed"),
                     return ge::GRAPH_FAILED);
@@ -246,32 +272,26 @@ ge::graphStatus Tiling4CTCLossV3ForAscendC(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     tilingData.set_maxTargetLength(maxTargetLength);
 
-    // set targetDim、tgBatchStride
-    int64_t targetsDim = 0;
-    int64_t tgBatchStride = 0;
-    auto targets = context->GetInputShape(TARGETS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, targets);
-    auto targetsShape = targets->GetStorageShape();
-    targetsDim = targetsShape.GetDimNum();
-    tilingData.set_targetsDim(targetsDim);
-    if (targetsDim == DIM1) {
-        OP_CHECK_IF(targetsShape.GetShapeSize() != targetLengthsSum,
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "targets",
-                                                             "1D targets size must equal sum(target_lengths)"),
-                    return ge::GRAPH_FAILED);
-        tgBatchStride = 1;
-    } else if (targetsDim == DIM2) {
-        OP_CHECK_IF(
-            targetsShape.GetDim(DIM0) != batchSize || targetsShape.GetDim(DIM1) < maxTargetLength,
-            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "targets",
-                                                     "2D targets shape must be (N, S) with S >= max(target_lengths)"),
-            return ge::GRAPH_FAILED);
-        tgBatchStride = targetsShape.GetDim(DIM1);
+    if (hasTargetLengthsData) {
+        if (targetsDim == DIM1) {
+            OP_CHECK_IF(targetsShape.GetShapeSize() != targetLengthsSum,
+                        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "targets",
+                                                                 "1D targets size must equal sum(target_lengths)"),
+                        return ge::GRAPH_FAILED);
+        } else {
+            OP_CHECK_IF(
+                targetsShape.GetDim(DIM0) != batchSize || tgSDim < maxTargetLength,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "targets", "2D targets shape must be (N, S) with S >= max(target_lengths)"),
+                return ge::GRAPH_FAILED);
+        }
     } else {
-        OP_CHECK_IF(
-            true,
-            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "targets", "targets rank must be 1 or 2"),
-            return ge::GRAPH_FAILED);
+        if (targetsDim == DIM2) {
+            OP_CHECK_IF(targetsShape.GetDim(DIM0) != batchSize,
+                        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "targets",
+                                                                 "2D targets N dim must equal batchSize"),
+                        return ge::GRAPH_FAILED);
+        }
     }
     tilingData.set_tgBatchStride(tgBatchStride);
     // set laBatchStride, laInputStride, laTargetStride
