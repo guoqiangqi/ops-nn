@@ -121,9 +121,7 @@ inline bool IsBInnerAxisAligned(const QuantBatchMatmulInfo& inputParams)
 {
     const uint64_t bInnerAxis = inputParams.transB ? inputParams.kSize : inputParams.nSize;
     const uint64_t bInnerAxisBytes = GetSizeWithDataType(bInnerAxis, inputParams.bDtype);
-    const uint64_t alignSize = inputParams.bDtype == ge::DT_FLOAT4_E2M1 ? qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 :
-                                                                          qmmv3_tiling_const::L2_ALIGN_SIZE;
-    return bInnerAxisBytes != 0UL && bInnerAxisBytes % alignSize == 0UL;
+    return bInnerAxisBytes != 0UL && bInnerAxisBytes % qmmv3_tiling_const::L2_ALIGN_SIZE == 0UL;
 }
 
 inline bool IsBBatchBroadcast(const QuantBatchMatmulInfo& inputParams)
