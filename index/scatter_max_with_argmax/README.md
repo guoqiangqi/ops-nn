@@ -23,21 +23,29 @@
   indices: [M] int32                   # scatter 索引，0 <= indices[i] < N
   updates: [M, D1, D2, ...] float32   # scatter 源数据
 
-计算:
-  y      = full(x.shape, -inf)         # 初始化为负无穷
-  argmax = full(x.shape, M)            # 初始化为 M(表示"无更新"标记值)
+计算分为三个阶段:
 
+  # 阶段1：初始化
+  y      = full(x.shape, negative_large_value)  # 初始化为float32负大值，仅作为内部哨兵
+  argmax = full(x.shape, M)                     # 初始化为M，表示“无更新”
+
+  # 阶段2：scatter max
   for i in range(M):
       idx = indices[i]
       for each element position p in (D1, D2, ...):
           if updates[i][p] > y[idx][p]:        # 严格大于(GT 比较)
               y[idx][p]      = updates[i][p]
               argmax[idx][p] = i
+
+  # 阶段3：FillZeroForUncovered
+  for each output position q:
+      if argmax[q] == M:
+          y[q] = 0
 ```
 
 输出:
 ```
-  y:      [N, D1, D2, ...] float32   # scatter max 结果
+  y:      [N, D1, D2, ...] float32   # scatter max 结果，未被任何index覆盖的位置为0
   argmax: [N, D1, D2, ...] int32     # 最大值来源索引(0~M-1)，未被指到位置为 M
 ```
 
@@ -83,7 +91,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>scatter max结果，shape与x相同。未被指到位置为-3.4e+38。</td>
+      <td>scatter max结果，shape与x相同。未被任何index覆盖的位置最终输出0。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
@@ -104,7 +112,7 @@
 - `x.shape[0]` 必须 >= max(indices)(索引不越界)。
 - 仅支持float32/int32数据类型组合。
 - 确定性保证：相同输入产生相同输出(GT 严格大于比较，相等时保留先到索引)。
-- 未被indices指到的位置，y输出-3.4e+38，argmax输出M。
+- 未被任何index覆盖的位置，最终y输出0、argmax输出M；内部初始化负大值会在FillZeroForUncovered阶段被改写为0。
 
 ## 调用说明
 

@@ -15,6 +15,8 @@
  * \brief Tiling implementation for scatter_max_with_argmax operator
  */
 
+#include <limits>
+
 #include "log/log.h"
 #include "platform/platform_ascendc.h"
 #include "op_host/tiling_util.h"
@@ -113,6 +115,9 @@ static ge::graphStatus ScatterMaxWithArgmaxTilingFunc(gert::TilingContext* conte
     auto xShape = xInput->GetStorageShape();
     int64_t N = xShape.GetDimNum() > 0 ? xShape.GetDim(0) : 0;
     int64_t M = indicesInput->GetStorageShape().GetShapeSize();
+    OP_CHECK_IF(M < 0 || M > static_cast<int64_t>(std::numeric_limits<int32_t>::max()),
+                OP_LOGE(context, "indices element count M=%ld is outside [0, INT32_MAX]", M),
+                return ge::GRAPH_FAILED);
     int64_t D = 1;
     for (size_t i = 1; i < xShape.GetDimNum(); i++) {
         D *= xShape.GetDim(i);
