@@ -54,6 +54,7 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf* self, LocalTensor<typen
                                                    LocalTensor<typename Intf::SrcBT>& l0b,
                                                    LocalTensor<typename Intf::L0cT>& l0c, uint8_t& l0PingPongFlag)
 {
+    WaitVecTransFlag<Intf>(self);
     bool isFirstDHWk = true;
     int32_t curHoIdx = self->ctx.curHoIdx_;
     uint32_t khDilation = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
@@ -112,7 +113,6 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf* self, LocalTensor<typen
     if (hasBias && !self->ctx.computeBiasOnce_) {
         ComputeForBias<Intf, true>(self, l0a, l0b, l0c, isFirstDHWk, l0PingPongFlag);
     }
-    WaitVecTransFlag<Intf>(self);
 }
 
 template <class Intf>

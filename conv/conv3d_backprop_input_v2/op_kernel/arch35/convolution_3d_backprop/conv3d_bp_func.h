@@ -469,6 +469,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
                                                     LocalTensor<typename Intf::SrcBT>& l0b,
                                                     LocalTensor<typename Intf::L0cT>& l0c, uint8_t& l0PingPongFlag)
 {
+    WaitVecTransFlag<Intf>(self);
     bool isFirstDk = (self->ctx.curDkIdx_ == 0);
     const uint32_t strideD = self->ctx.tiling_->strideD;
     const int64_t strideDMulDout = self->ctx.tiling_->dout * strideD;
@@ -499,7 +500,6 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
             ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
         }
     }
-    WaitVecTransFlag<Intf>(self);
 }
 
 template <class Intf>
