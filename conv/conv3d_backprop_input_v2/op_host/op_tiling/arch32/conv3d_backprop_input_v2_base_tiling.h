@@ -117,11 +117,13 @@ protected:
     void SetBackpropPadInfo(TConv3DInputV2Tiling& dxt);
     void SetTilingValue(TConv3DInputV2Tiling& dxt, const TilingValue& tilingParams);
     bool CheckKernelSplitEnable() const;
+    void ComputeVecTiling();
 
     uint8_t loadB2Condition_ = 0;
     bool enableKernelSplit_ = false;
     bool c0DbFlag_ = false;
     bool useBasicBlock_ = false;
+    bool useVecMode_ = false;
     int32_t coreNum_ = 1;
 
     int32_t blockSize_ = 16;
