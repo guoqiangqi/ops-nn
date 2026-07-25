@@ -22,6 +22,7 @@ constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t SPLIT_C_MIN_NC_FOR_LOW_HIN = 64;
 constexpr uint64_t SPLIT_C_LOW_HIN_THRESHOLD = 4;
 constexpr uint64_t SPLIT_C_KLARGE_MIN_HOUT = 10;
+constexpr uint64_t SPLIT_C_MIN_NC_SMALL_VEC = 16;
 
 namespace optiling {
 
@@ -46,7 +47,19 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     bool isHOutValid = (input_.hOut > 1);
     uint64_t nc = input_.nIn * input_.cIn;
+    // Small-NC W-vectorization escape: for H-upsampling + strong W-downsampling, the
+    // kernel can vectorize along W instead of NC — W-reduce kW elements per VF op rather
+    // than using NC-width VF lanes (which are 81%+ empty when nc<vfLen/2). This path
+    // processes nc channels serially but each channel's W-reduction is fully vectorized.
+    bool isSmallNcWVectorizable = isHUpsampling && isWDownsampling && isWBigKernel &&
+                                  (nc >= SPLIT_C_MIN_NC_SMALL_VEC) && (nc < computeInfo_.vfLen / TILING_DOUBLE);
+    if (isSmallNcWVectorizable) {
+        isNcEnough = true;
+    }
     bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
+    if (isSmallNcWVectorizable) {
+        isShapeEfficient = true;
+    }
     bool isKLargeHOutTooSmall = (isKernelLarge && !isWBigKernel && !isHUpsampling &&
                                 input_.hOut <= SPLIT_C_KLARGE_MIN_HOUT);
     bool isCapable = (isWBigKernel || isKernelLarge || isHUpsampling) && !isKLargeHOutTooSmall &&
@@ -56,11 +69,11 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
             "NC=%lu, isHUpsampling=%s, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, "
-            "isKLargeHOutTooSmall=%s, result=%s",
+            "isKLargeHOutTooSmall=%s, isSmallNcWVec=%s, result=%s",
             computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
             isHUpsampling ? "true" : "false", isHOutValid ? "true" : "false", isShapeEfficient ? "true" : "false",
             isWKernelBounded ? "true" : "false", isKLargeHOutTooSmall ? "true" : "false",
-            isCapable ? "true" : "false");
+            isSmallNcWVectorizable ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
@@ -77,7 +90,16 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSplitCTiling DoOpTiling start.");
 
     auto meetUb = [this]() { return IsMeetUbSize(); };
-    computeInfo_.ncFactor = computeInfo_.vfLen;
+    uint64_t nc = input_.nIn * input_.cIn;
+    bool isSmallNcWVec = (nc < computeInfo_.vfLen / TILING_DOUBLE) && (nc >= SPLIT_C_MIN_NC_SMALL_VEC);
+
+    if (isSmallNcWVec) {
+        // W-vectorization path: ncFactor = nc (no VF lane waste).
+        // Kernel processes nc channels serially with W-direction VF ops.
+        computeInfo_.ncFactor = nc;
+    } else {
+        computeInfo_.ncFactor = computeInfo_.vfLen;
+    }
     computeInfo_.hiFactor = 1;
     computeInfo_.hoFactor = 1;
 
@@ -89,13 +111,14 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
     if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
+        !isSmallNcWVec &&
         (computeInfo_.hoFactor <= 1 || computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32)) {
         TryHalfNcFactorSplitC(computeInfo_, meetUb);
     }
 
     OptimizeHoFactorForCores(computeInfo_);
 
-    if (input_.hOut > input_.hIn) {
+    if (input_.hOut > input_.hIn && !isSmallNcWVec) {
         OptimizeHoForHUpsample(computeInfo_, meetUb);
     }
 
