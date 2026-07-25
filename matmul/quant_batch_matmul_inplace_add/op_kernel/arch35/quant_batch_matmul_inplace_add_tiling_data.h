@@ -60,7 +60,7 @@ struct BasicAPICubeTiling {
     uint8_t nBufferNum = 0;
     uint8_t isBias = 0;
     uint8_t dbL0C = 0;
-    uint8_t weightMustHitL2TilingFlag = 1;
+    uint8_t weightMustHitL2 = 1;
 };
 #pragma pack(pop)
 
@@ -109,7 +109,8 @@ struct QuantBatchMatmulInplaceAddTensorAPIWithoutBatchTilingData {
     uint8_t biasDtype = 0;
     uint8_t nBufferNum = 0;
     uint8_t dbL0C = 0;
-    uint32_t weightMustHitL2TilingFlag = 1U;
+    uint8_t weightMustHitL2 = 1U;
+    uint8_t reserved0[3] = {0};
     uint32_t reserved1 = 0;
 };
 #pragma pack(pop)
