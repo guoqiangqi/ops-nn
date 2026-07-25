@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -84,7 +84,7 @@ int main()
     std::vector<int64_t> logProbsShape = {12, 4, 5};
     std::vector<int64_t> targetsShape = {4, 7};
     std::vector<int64_t> negLoglikelihoodOutShape = {4};
-    std::vector<int64_t> logAlphaOutShape = {4, 12, 16};
+    std::vector<int64_t> logAlphaOutShape = {4, 12, 11};
     void* logProbsDeviceAddr = nullptr;
     void* targetsDeviceAddr = nullptr;
     void* negLoglikelihoodOutDeviceAddr = nullptr;
@@ -170,11 +170,12 @@ int main()
     ret = CreateAclTensor(targetsHostData, targetsShape, &targetsDeviceAddr, aclDataType::ACL_INT64, &targets);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
+    const int DATA_SIZE = 4;
     std::vector<int64_t> inputLengthsSizeData = {10, 10, 10, 10};
-    inputLengths = aclCreateIntArray(inputLengthsSizeData.data(), 4);
+    inputLengths = aclCreateIntArray(inputLengthsSizeData.data(), DATA_SIZE);
     CHECK_RET(inputLengths != nullptr, return ACL_ERROR_BAD_ALLOC);
     std::vector<int64_t> targetLengthsSizeData = {2, 3, 1, 5};
-    targetLengths = aclCreateIntArray(targetLengthsSizeData.data(), 4);
+    targetLengths = aclCreateIntArray(targetLengthsSizeData.data(), DATA_SIZE);
     CHECK_RET(targetLengths != nullptr, return ACL_ERROR_BAD_ALLOC);
 
     // 创建negLoglikelihoodOut aclTensor

@@ -212,14 +212,11 @@ ge::graphStatus Tiling4DynamicQuantUpdateScatterV2Regbase(gert::TilingContext* c
                                                       "x rows should match var batch"),
                 return ge::GRAPH_FAILED);
 
-    // block-balanced core split (head cores full, one tail core)
-    int64_t rowPerHeadCore = Ops::Base::CeilDiv(rowNum, vectorCoreNum);
-    OP_CHECK_IF(
-        rowPerHeadCore <= 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "rowPerHeadCore <= 0"),
-        return ge::GRAPH_FAILED);
-    int64_t coreNum = Ops::Base::CeilDiv(rowNum, rowPerHeadCore);
-    int64_t rowPerTailCore = rowNum - (coreNum - 1) * rowPerHeadCore;
+    // Scalar correctness path: use one AIV block to avoid missing rows on
+    // release execution and to keep in-place byte writes race-free.
+    int64_t coreNum = 1;
+    int64_t rowPerHeadCore = rowNum;
+    int64_t rowPerTailCore = rowNum;
     int64_t alignRowLen = Ops::Base::CeilAlign(rowLen, VECTOR_LEN);
 
     auto rawTiling = context->GetTilingData<DynamicQuantUpdateScatterV2RegbaseTilingData>();
