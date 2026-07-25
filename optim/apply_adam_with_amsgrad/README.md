@@ -15,15 +15,19 @@
   $$
   lr_{t}=lr\cdot\sqrt{1-\beta_{2}^{t}}\,/\,\left(1-\beta_{1}^{t}\right)
   $$
+
   $$
   m_{t}=m_{t-1}+\left(1-\beta_{1}\right)\left(g_{t}-m_{t-1}\right)
   $$
+
   $$
   v_{t}=v_{t-1}+\left(1-\beta_{2}\right)\left(g_{t}^{2}-v_{t-1}\right)
   $$
+
   $$
   \hat{v}_{t}=\max\left(\hat{v}_{t-1}, v_{t}\right)
   $$
+
   $$
   \theta_{t}=\theta_{t-1}-lr_{t}\cdot\frac{m_{t}}{\sqrt{\hat{v}_{t}}+\epsilon}
   $$
