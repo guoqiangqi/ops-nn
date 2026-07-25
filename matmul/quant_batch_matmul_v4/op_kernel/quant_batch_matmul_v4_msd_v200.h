@@ -598,7 +598,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
              * dstStride = 0 (rows contiguous within each fractal). */
             uint32_t kTileBytesInt8 = groupSize_ / INT4_SIZE;   // 256/2 = 128 用int8装的元素个数
             uint32_t kFracCount = ops::CeilDiv(kTileBytesInt8, 32U);   // 分形的数量 128 / 32 = 4 个矩阵块（K方向）
-            uint16_t srcStride = static_cast<uint16_t>(kSize_ / INT4_SIZE / 32U - 1);
+            uint16_t dstGap = static_cast<uint16_t>(kSize_ / INT4_SIZE / 32U - 1);
             uint64_t gmBaseByte = (x1Offset) + kOff / INT4_SIZE;  /* byte offset */
             uint64_t gmBaseInt4 = x1Offset + kOff;  /* int4b_t offset for debug print */
 
@@ -612,10 +612,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             printf("x2L1Raw pyh Addr : %p\n", (x2L1Raw.GetPhyAddr()));
             // GM - > L1 
             for (uint32_t j = 0; j < kFracCount; j++) {
-                DataCopy(x1L1Raw[j * 16U * 32U],
-                         x1GmInt8[gmBaseByte + j * 32U],
-                         DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
-                                        srcStride, 0});
+                // DataCopy(x1L1Raw[j * baseM_ * 32U],
+                //         x1GmInt8[gmBaseByte + j * 32U],
+                //         DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
+                //                         0, dstGap});
+                for (uint32_t r = 0; r < curSingleM; r++) {
+                    uint32_t gmOff = gmBaseByte + (j * baseM + r);
+                    uint32_t l1Off = j * baseM_ * kTileBytesInt8 + r *32U;
+                    DataCopy(x1L1Raw[l1Off], x1GmInt8[gmOff],
+                        DataCopyParams{1, 1, 0, dstGap});
+                }
                 SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
                 WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
                 if (loopK > 1) continue;
