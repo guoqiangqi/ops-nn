@@ -29,17 +29,17 @@ struct MergeBatchMmadOutTypeSelector {
     using type = AscendC::Std::conditional_t<useFloat, float, CType>;
 };
 
-template <uint64_t OpType, class OutType, class X3Type>
+template <uint64_t OpType, class MmOutType, class X3Type>
 struct MergeBatchFusionSelector;
 
-template <class OutType, class X3Type>
-struct MergeBatchFusionSelector<OP_TYPE_ADD, OutType, X3Type> {
-    using type = Block::MergeBatchFusionAdd<OutType, OutType, X3Type>;
+template <class MmOutType, class X3Type>
+struct MergeBatchFusionSelector<OP_TYPE_ADD, MmOutType, X3Type> {
+    using type = Block::MergeBatchFusionAdd<MmOutType, MmOutType, X3Type>;
 };
 
-template <class OutType, class X3Type>
-struct MergeBatchFusionSelector<OP_TYPE_MUL, OutType, X3Type> {
-    using type = Block::MergeBatchFusionMul<OutType, OutType, X3Type>;
+template <class MmOutType, class X3Type>
+struct MergeBatchFusionSelector<OP_TYPE_MUL, MmOutType, X3Type> {
+    using type = Block::MergeBatchFusionMul<MmOutType, MmOutType, X3Type>;
 };
 
 template <class BlockMmad, class DispatchPolicy, class OutType, class MmOutType, class X3Type, uint64_t FUSED_OPTYPE>
