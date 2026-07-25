@@ -173,7 +173,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2(
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>FLOAT8支持非连续，FLOAT4不支持非连续</td>
     </tr>
     <tr>
       <td>groupIndex (aclTensor*)</td>
