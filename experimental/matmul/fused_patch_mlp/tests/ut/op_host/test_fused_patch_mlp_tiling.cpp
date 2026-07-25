@@ -175,8 +175,8 @@ TEST_F(FusedPatchMlpTilingTest, LargeShapeUsesFlatUbTiling)
 
 TEST_F(FusedPatchMlpTilingTest, LargeHiddenUsesMdlMatmulPath)
 {
-    RunTilingCase(ge::DT_FLOAT16, 31, 4096, GELU_MODE_FLAT, 5120, 3, 16, 512, 256, 0, 4, 8);
-    RunTilingCase(ge::DT_BF16, 32, 4096, GELU_MODE_FLAT, 5120, 3, 16, 512, 256, 0, 4, 8);
+    RunTilingCase(ge::DT_FLOAT16, 11, 4096, GELU_MODE_FLAT, 5120, 3, 16, 512, 256, 0, 4, 8);
+    RunTilingCase(ge::DT_BF16, 12, 4096, GELU_MODE_FLAT, 5120, 3, 16, 512, 256, 0, 4, 8);
 }
 
 TEST_F(FusedPatchMlpTilingTest, TwoLayersKeepStableNonPipelinedMdlPath)

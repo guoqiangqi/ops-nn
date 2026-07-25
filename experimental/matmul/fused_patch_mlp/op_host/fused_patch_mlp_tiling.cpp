@@ -294,9 +294,10 @@ static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
     const bool useMdlMatmul = requestMdlMatmul && hiddenFixedSplit;
     // Limit the tile pipeline to the benchmarked geometry. Its SYNC_MODE2 protocol follows MatmulCvpBaseKernel:
     // one AIC set broadcasts to both AIV tasks, while their acknowledgements merge into one AIC wait.
-    const bool usePipelinedGelu = useMdlMatmul && numLayers >= 3 && m == 4096U && hiddenU == 5120U &&
-                                  tiling.mmHTiling.get_singleCoreM() == 512U &&
-                                  tiling.mmHTiling.get_singleCoreN() == 256U && flatTileSize >= 256U;
+    // const bool usePipelinedGelu = useMdlMatmul && numLayers >= 3 && m == 4096U && hiddenU == 5120U &&
+    //                              tiling.mmHTiling.get_singleCoreM() == 512U &&
+    //                              tiling.mmHTiling.get_singleCoreN() == 256U && flatTileSize >= 256U;
+    const bool usePipelinedGelu = false;
     if (useMdlMatmul) {
         tilingKey += usePipelinedGelu ? TILING_KEY_PIPELINED_MDL_OFFSET : TILING_KEY_MDL_OFFSET;
     }
