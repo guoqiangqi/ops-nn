@@ -45,6 +45,11 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueLabel_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueLoss_;
 
+    TBuf<QuePosition::VECCALC> workBufTmp_;
+    TBuf<QuePosition::VECCALC> workBufSigma_;
+    TBuf<QuePosition::VECCALC> workBufMask_;
+    TBuf<QuePosition::VECCALC> workBufCast_;
+
     GlobalTensor<T_IN> predictGm_;
     GlobalTensor<T_IN> labelGm_;
     GlobalTensor<T_IN> lossGm_;
@@ -85,9 +90,21 @@ __aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::Init(
         ubLength_ = alignElements;
     }
 
-    pipe_.InitBuffer(inQueuePredict_, BUFFER_NUM, ubLength_ * typeSize);
-    pipe_.InitBuffer(inQueueLabel_, BUFFER_NUM, ubLength_ * typeSize);
-    pipe_.InitBuffer(outQueueLoss_, BUFFER_NUM, ubLength_ * typeSize);
+    int64_t allocElems = ubLength_;
+    int64_t cmpBufSize = ((allocElems / 8 + 255) / 256) * 256;
+    if (cmpBufSize < 256) {
+        cmpBufSize = 256;
+    }
+
+    pipe_.InitBuffer(inQueuePredict_, BUFFER_NUM, allocElems * typeSize);
+    pipe_.InitBuffer(inQueueLabel_, BUFFER_NUM, allocElems * typeSize);
+    pipe_.InitBuffer(outQueueLoss_, BUFFER_NUM, allocElems * typeSize);
+    pipe_.InitBuffer(workBufTmp_, allocElems * computeTypeSize);
+    pipe_.InitBuffer(workBufSigma_, allocElems * computeTypeSize);
+    pipe_.InitBuffer(workBufMask_, cmpBufSize);
+    if constexpr (NEED_CAST) {
+        pipe_.InitBuffer(workBufCast_, allocElems * computeTypeSize);
+    }
 }
 
 template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
@@ -110,8 +127,14 @@ __aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::CopyIn(
 {
     auto predictLocal = inQueuePredict_.template AllocTensor<T_IN>();
     auto labelLocal = inQueueLabel_.template AllocTensor<T_IN>();
-    DataCopy(predictLocal, predictGm_[progress * ubLength_], currentNum);
-    DataCopy(labelLocal, labelGm_[progress * ubLength_], currentNum);
+    DataCopyExtParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = static_cast<uint32_t>(currentNum * static_cast<int64_t>(sizeof(T_IN)));
+    copyParams.srcStride = 0;
+    copyParams.dstStride = 0;
+    DataCopyPadExtParams<T_IN> padParams{false, 0, 0, 0};
+    DataCopyPad(predictLocal, predictGm_[progress * ubLength_], copyParams, padParams);
+    DataCopyPad(labelLocal, labelGm_[progress * ubLength_], copyParams, padParams);
     inQueuePredict_.EnQue(predictLocal);
     inQueueLabel_.EnQue(labelLocal);
 }
@@ -123,49 +146,61 @@ __aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::Compute
     auto labelLocal = inQueueLabel_.template DeQue<T_IN>();
     auto lossLocal = outQueueLoss_.template AllocTensor<T_IN>();
 
+    uint32_t elemCount = static_cast<uint32_t>(currentNum);
+    constexpr uint32_t COMPARE_ALIGN_ELEMENTS = 256 / static_cast<uint32_t>(sizeof(T_COMPUTE));
+    uint32_t alignedCount = (elemCount + COMPARE_ALIGN_ELEMENTS - 1) / COMPARE_ALIGN_ELEMENTS * COMPARE_ALIGN_ELEMENTS;
+
+    LocalTensor<T_COMPUTE> tmpTensor = workBufTmp_.Get<T_COMPUTE>();
+    LocalTensor<T_COMPUTE> sigmaTensor = workBufSigma_.Get<T_COMPUTE>();
+    LocalTensor<uint8_t> maskTensor = workBufMask_.Get<uint8_t>();
+
     if constexpr (NEED_CAST) {
-        auto predictCast = predictLocal.template ReinterpretCast<T_COMPUTE>();
-        auto labelCast = labelLocal.template ReinterpretCast<T_COMPUTE>();
-        auto lossCast = lossLocal.template ReinterpretCast<T_COMPUTE>();
-        Sub(lossCast, predictCast, labelCast, currentNum);
-        Abs(lossCast, lossCast, currentNum);
-        T_COMPUTE multiplyVal = static_cast<T_COMPUTE>(multiplyValue_);
-        T_COMPUTE addsVal = static_cast<T_COMPUTE>(addsValue_);
+        LocalTensor<T_COMPUTE> predictFp32 = workBufCast_.Get<T_COMPUTE>();
+        Cast(predictFp32, predictLocal, RoundMode::CAST_NONE, elemCount);
+        LocalTensor<T_COMPUTE> labelFp32 = sigmaTensor;
+        Cast(labelFp32, labelLocal, RoundMode::CAST_NONE, elemCount);
 
-        LocalTensor<T_COMPUTE> tmpTensor = lossLocal.template ReinterpretCast<T_COMPUTE>();
-        Muls(tmpTensor, lossCast, multiplyVal, currentNum);
+        LocalTensor<T_COMPUTE> absTensor = tmpTensor;
+        Sub(absTensor, predictFp32, labelFp32, elemCount);
+        Abs(absTensor, absTensor, elemCount);
 
-        LocalTensor<T_COMPUTE> quadraticTensor = outQueueLoss_.template AllocTensor<T_IN>().template ReinterpretCast<T_COMPUTE>();
-        Mul(quadraticTensor, tmpTensor, lossCast, currentNum);
+        LocalTensor<T_COMPUTE> quadTensor = predictFp32;
+        Muls(quadTensor, absTensor, static_cast<T_COMPUTE>(multiplyValue_), elemCount);
+        Mul(quadTensor, quadTensor, absTensor, elemCount);
 
-        Adds(lossCast, lossCast, addsVal, currentNum);
+        Duplicate(sigmaTensor, static_cast<T_COMPUTE>(sigma_), elemCount);
+        Compare(maskTensor, absTensor, sigmaTensor, CMPMODE::LT, alignedCount);
 
-        LocalTensor<T_COMPUTE> sigmaTensor = predictLocal.template ReinterpretCast<T_COMPUTE>();
-        Duplicate(sigmaTensor, static_cast<T_COMPUTE>(sigma_), currentNum);
+        Adds(absTensor, absTensor, static_cast<T_COMPUTE>(addsValue_), elemCount);
 
-        LocalTensor<uint8_t> maskTensor = predictLocal.template ReinterpretCast<uint8_t>();
-        Compare(maskTensor, lossCast, sigmaTensor, CMPMODE::LT, currentNum);
-
-        Select(lossCast, maskTensor, quadraticTensor, lossCast, SELMODE::VSEL_TENSOR_TENSOR_MODE, currentNum);
-        Cast(lossLocal, lossCast, RoundMode::CAST_ROUND, currentNum);
+        LocalTensor<T_COMPUTE> resultFp32 = sigmaTensor;
+        Select(resultFp32, maskTensor, quadTensor, absTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE, elemCount);
+        if constexpr (std::is_same<T_IN, bfloat16_t>::value) {
+            Cast(lossLocal, resultFp32, RoundMode::CAST_ROUND, elemCount);
+        } else {
+            Cast(lossLocal, resultFp32, RoundMode::CAST_NONE, elemCount);
+        }
     } else {
-        Sub(lossLocal, predictLocal, labelLocal, currentNum);
-        Abs(lossLocal, lossLocal, currentNum);
-        T_IN multiplyVal = static_cast<T_IN>(multiplyValue_);
-        T_IN addsVal = static_cast<T_IN>(addsValue_);
+        LocalTensor<T_COMPUTE> predictFp32 = predictLocal.template ReinterpretCast<T_COMPUTE>();
+        LocalTensor<T_COMPUTE> labelFp32 = labelLocal.template ReinterpretCast<T_COMPUTE>();
 
-        LocalTensor<T_IN> tmpTensor = inQueuePredict_.template AllocTensor<T_IN>();
-        Muls(tmpTensor, lossLocal, multiplyVal, currentNum);
-        Mul(tmpTensor, tmpTensor, lossLocal, currentNum);
+        LocalTensor<T_COMPUTE> absTensor = tmpTensor;
+        Sub(absTensor, predictFp32, labelFp32, elemCount);
+        Abs(absTensor, absTensor, elemCount);
 
-        Adds(lossLocal, lossLocal, addsVal, currentNum);
+        LocalTensor<T_COMPUTE> quadTensor = lossLocal.template ReinterpretCast<T_COMPUTE>();
+        Muls(quadTensor, absTensor, static_cast<T_COMPUTE>(multiplyValue_), elemCount);
+        Mul(quadTensor, quadTensor, absTensor, elemCount);
 
-        LocalTensor<T_IN> sigmaTensor = inQueueLabel_.template AllocTensor<T_IN>();
-        Duplicate(sigmaTensor, static_cast<T_IN>(sigma_), currentNum);
+        Duplicate(sigmaTensor, static_cast<T_COMPUTE>(sigma_), elemCount);
+        Compare(maskTensor, absTensor, sigmaTensor, CMPMODE::LT, alignedCount);
 
-        LocalTensor<uint8_t> maskTensor = predictLocal.template ReinterpretCast<uint8_t>();
-        Compare(maskTensor, lossLocal, sigmaTensor, CMPMODE::LT, currentNum);
-        Select(lossLocal, maskTensor, tmpTensor, lossLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, currentNum);
+        Adds(absTensor, absTensor, static_cast<T_COMPUTE>(addsValue_), elemCount);
+
+        LocalTensor<T_COMPUTE> resultFp32 = sigmaTensor;
+        Select(resultFp32, maskTensor, quadTensor, absTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE, elemCount);
+        LocalTensor<T_COMPUTE> lossFp32 = lossLocal.template ReinterpretCast<T_COMPUTE>();
+        Adds(lossFp32, resultFp32, static_cast<T_COMPUTE>(0), elemCount);
     }
 
     inQueuePredict_.FreeTensor(predictLocal);
@@ -177,7 +212,13 @@ template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
 __aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::CopyOut(int64_t progress, int64_t currentNum)
 {
     auto lossLocal = outQueueLoss_.template DeQue<T_IN>();
-    DataCopy(lossGm_[progress * ubLength_], lossLocal, currentNum);
+    DataCopyExtParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = static_cast<uint32_t>(currentNum * static_cast<int64_t>(sizeof(T_IN)));
+    copyParams.srcStride = 0;
+    copyParams.dstStride = 0;
+    DataCopyPadExtParams<T_IN> padParams{false, 0, 0, 0};
+    DataCopyPad(lossGm_[progress * ubLength_], lossLocal, copyParams);
     outQueueLoss_.FreeTensor(lossLocal);
 }
 

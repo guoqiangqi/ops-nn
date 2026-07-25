@@ -117,6 +117,10 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
         int64_t bufferNum = useDoubleBuffer ? BUFFER_NUM_DB : BUFFER_NUM_SB;
         int64_t alignUnit = (ubBlockSize > COMPARE_ALIGN_ELEMENTS) ? ubBlockSize : COMPARE_ALIGN_ELEMENTS;
         tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / inputTypeSize, bufferNum), alignUnit);
+        int64_t maxUbElems = static_cast<int64_t>(ubSize) / 4 / 6;
+        if (tiling->ubFactor > maxUbElems) {
+            tiling->ubFactor = FloorAlign(maxUbElems, alignUnit);
+        }
         currentWorkspace[0] = WS_SYS_SIZE;
     } else {
         currentWorkspace[0] = 0;
@@ -124,17 +128,7 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(usedCoreNum);
     uint32_t doubleBufferKey = useDoubleBuffer ? 1U : 0U;
-    uint32_t dtypeKey = 0U;
-    if (dataType == ge::DT_FLOAT16) {
-        dtypeKey = 1U;
-    } else if (dataType == ge::DT_FLOAT) {
-        dtypeKey = 2U;
-    } else if (dataType == ge::DT_BF16) {
-        dtypeKey = 3U;
-    }
-    uint64_t tilingKey = static_cast<uint64_t>(dtypeKey);
-    context->SetTilingKey(tilingKey);
-    ASCENDC_TPL_SEL_PARAM(context, doubleBufferKey);
+    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType), doubleBufferKey);
     return ge::GRAPH_SUCCESS;
 }
 
