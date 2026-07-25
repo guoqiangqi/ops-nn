@@ -8,8 +8,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["swiglu_group", "swiglu_group_quant", "situ_glu"]
+__all__ = ["swiglu_group", "swiglu_group_quant", "situ_glu", "situ_glu_backward"]
 
 from .swiglu_group import swiglu_group
 from .swiglu_group_quant import swiglu_group_quant
 from .situ_glu import situ_glu
+from .situ_glu_grad import situ_glu_backward

@@ -96,7 +96,10 @@ def test_situ_glu_dim(shape, dim, activate_left):
     compare_results(y, y_cpu, torch.float32, name=f"situ_glu_dim_{shape}_{dim}_act{activate_left}")
 
 
-@pytest.mark.parametrize("shape", [
+# ---------------------------------------------------------------------------
+# Large shapes — all 16 shapes × all dtypes × all scenarios
+# ---------------------------------------------------------------------------
+LARGE_SHAPES = [
     (1, 4624, 33792),
     (1, 4624, 6144),
     (15908, 3072),
@@ -113,12 +116,52 @@ def test_situ_glu_dim(shape, dim, activate_left):
     (21764, 3072),
     (22116, 3072),
     (27076, 3072),
-])
-def test_situ_glu_large_shape(shape):
-    x = torch.randn(*shape, dtype=torch.float32).npu()
-    y = torch.ops.cann_ops_nn.situ_glu(x)
-    y_cpu = situ_glu_cpu(x.cpu())
-    compare_results(y, y_cpu, torch.float32, name=f"situ_glu_large_shape_{shape}")
+]
+
+ALL_DTYPES = [torch.float32, torch.float16, torch.bfloat16]
+
+
+def _make_x(shape, dtype):
+    if dtype == torch.float32:
+        return torch.randn(*shape, dtype=torch.float32).npu()
+    return torch.randn(*shape, dtype=torch.float32).to(dtype).npu()
+
+
+@pytest.mark.parametrize("shape", LARGE_SHAPES)
+@pytest.mark.parametrize("dtype", ALL_DTYPES)
+@pytest.mark.parametrize("activate_left", [True, False])
+def test_situ_glu_large_activate_left(shape, dtype, activate_left):
+    x = _make_x(shape, dtype)
+    y = torch.ops.cann_ops_nn.situ_glu(
+        x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=activate_left
+    )
+    y_cpu = situ_glu_cpu(
+        x.cpu(), dim=-1, beta=1.0, linear_beta=0.0, activate_left=activate_left
+    )
+    assert y.dtype == x.dtype
+    compare_results(y, y_cpu, dtype, name=f"large_al_{shape}_{dtype}_{activate_left}")
+
+
+@pytest.mark.parametrize("shape", LARGE_SHAPES)
+@pytest.mark.parametrize("dtype", ALL_DTYPES)
+@pytest.mark.parametrize("beta", [1.0, 2.0, 0.5])
+def test_situ_glu_large_beta(shape, dtype, beta):
+    x = _make_x(shape, dtype)
+    y = torch.ops.cann_ops_nn.situ_glu(x, beta=beta)
+    y_cpu = situ_glu_cpu(x.cpu(), beta=beta)
+    assert y.dtype == x.dtype
+    compare_results(y, y_cpu, dtype, name=f"large_beta_{shape}_{dtype}_{beta}")
+
+
+@pytest.mark.parametrize("shape", LARGE_SHAPES)
+@pytest.mark.parametrize("dtype", ALL_DTYPES)
+@pytest.mark.parametrize("linear_beta", [0.0, 1.0, 2.0])
+def test_situ_glu_large_linear_beta(shape, dtype, linear_beta):
+    x = _make_x(shape, dtype)
+    y = torch.ops.cann_ops_nn.situ_glu(x, linear_beta=linear_beta)
+    y_cpu = situ_glu_cpu(x.cpu(), linear_beta=linear_beta)
+    assert y.dtype == x.dtype
+    compare_results(y, y_cpu, dtype, name=f"large_lb_{shape}_{dtype}_{linear_beta}")
 
 
 LOW_PRECISION_DTYPES = [torch.float16, torch.bfloat16]
@@ -198,13 +241,3 @@ def test_situ_glu_dtype_dim(dtype, shape, dim, activate_left):
     )
     assert y.dtype == x.dtype, f"output dtype {y.dtype} != input dtype {x.dtype}"
     compare_results(y, y_cpu, dtype, name=f"situ_glu_dtype_dim_{dtype}_{shape}_{dim}_act{activate_left}")
-
-
-@pytest.mark.parametrize("dtype", LOW_PRECISION_DTYPES)
-@pytest.mark.parametrize("shape", [(15908, 3072), (1, 4624, 6144), (27076, 3072)])
-def test_situ_glu_dtype_large_shape(dtype, shape):
-    x = _to_low_precision(shape, dtype)
-    y = torch.ops.cann_ops_nn.situ_glu(x)
-    y_cpu = situ_glu_cpu(x.cpu())
-    assert y.dtype == x.dtype
-    compare_results(y, y_cpu, dtype, name=f"situ_glu_dtype_large_shape_{dtype}_{shape}")
