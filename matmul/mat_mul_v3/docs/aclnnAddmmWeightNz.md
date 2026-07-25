@@ -275,7 +275,10 @@ aclnnStatus aclnnAddmmWeightNz(
 
 - 确定性说明：aclnnAddmmWeightNz默认确定性实现。
 
-- 当输入mat1、mat2的数据类型都为FLOAT16或BFLOAT16，并且指定out数据类型为FLOAT32时，输出out的数据类型为FLOAT32。
+- <term>Ascend 950PR/Ascend 950DT</term>：
+  - 当mat1和mat2的数据类型同为FLOAT16或同为BFLOAT16时，升精度条件如下：
+    - self为一维Tensor：仅当out的数据类型为FLOAT32时，才会进行升精度计算。
+    - self为二维Tensor：当out的数据类型为FLOAT32或cubeMathType=4时，会进行升精度计算。
 
 - 计算一致性说明
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
