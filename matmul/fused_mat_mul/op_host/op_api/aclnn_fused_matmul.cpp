@@ -377,12 +377,7 @@ static const aclTensor* BuildSplitEpilogueOp(const aclTensor* splitMmOut, const 
     CHECK_RET(contiguousMmOut != nullptr, nullptr);
     const aclTensor* epilogueInput = contiguousMmOut;
     if (contiguousBias != nullptr) {
-        auto fusionBias = contiguousBias;
-        if (epilogueInput->GetDataType() == DataType::DT_FLOAT && fusionBias->GetDataType() != DataType::DT_FLOAT) {
-            fusionBias = l0op::Cast(fusionBias, DataType::DT_FLOAT, executor);
-            CHECK_RET(fusionBias != nullptr, nullptr);
-        }
-        epilogueInput = l0op::Add(epilogueInput, fusionBias, executor);
+        epilogueInput = l0op::Add(epilogueInput, contiguousBias, executor);
         CHECK_RET(epilogueInput != nullptr, nullptr);
     }
     const aclTensor* fusionOut = nullptr;
