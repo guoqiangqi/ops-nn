@@ -42,6 +42,7 @@ using namespace Cmct::Gemm::QuantBatchMatmul;
 
 namespace {
 constexpr uint32_t PER_BLOCK_SIZE = 128;
+constexpr uint64_t L2_CACHE_ALIGN_BYTES = 128UL;
 }
 
 QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
@@ -144,7 +145,8 @@ private:
     __aicore__ inline void UpdateMMGlobalAddr();
     __aicore__ inline void Iterate(int64_t singleCoreM, int64_t singleCoreN);
     __aicore__ inline void End();
-    __aicore__ inline void SetBL2Cache(int64_t currentBasicBlockM, uint32_t weightMustHitL2);
+    __aicore__ inline void SetBL2Cache(
+        int64_t currentBasicBlockM, int64_t currentBasicBlockN, uint32_t weightMustHitL2);
 
 private:
     BlockMmad mmadOp_;
@@ -329,11 +331,13 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
 
 QBMM_PERTILE_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::SetBL2Cache(
-    int64_t currentBasicBlockM, uint32_t weightMustHitL2)
+    int64_t currentBasicBlockM, int64_t currentBasicBlockN, uint32_t weightMustHitL2)
 {
     if ASCEND_IS_AIC {
+        const bool isCurrentNAligned =
+            transB || static_cast<uint64_t>(currentBasicBlockN) * sizeof(BType) % L2_CACHE_ALIGN_BYTES == 0UL;
         const bool disableWeightL2 = weightMustHitL2 == 0U &&
-                                     currentBasicBlockM >= Get<MNK_M>(problemShape_);
+                                     currentBasicBlockM >= Get<MNK_M>(problemShape_) && isCurrentNAligned;
         bGlobal_.SetL2CacheHint(disableWeightL2 ? AscendC::CacheMode::CACHE_MODE_DISABLE :
                                                   AscendC::CacheMode::CACHE_MODE_NORMAL);
     }
@@ -367,7 +371,7 @@ __aicore__ inline void QuantMmBatchPertile<QBMM_PERTILE_KERNEL_FUN_TEM_PARAMS>::
         if (Get<MNK_M>(singleShape) <= 0 || Get<MNK_N>(singleShape) <= 0) {
             return;
         }
-        SetBL2Cache(Get<MNK_M>(singleShape), params.weightMustHitL2);
+        SetBL2Cache(Get<MNK_M>(singleShape), Get<MNK_N>(singleShape), params.weightMustHitL2);
         if (isPertile_) {
             if constexpr (!transA) {
                 AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> loadBalanceInfo = bs.GetLoadBalanceInfo();
