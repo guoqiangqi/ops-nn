@@ -24,6 +24,7 @@ constexpr uint64_t RESERVE_UB_SIZE = 0;
 constexpr uint64_t DOUBLE = 2;
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t INT32_MAX_VALUE = 2147483647UL;
+constexpr uint64_t H_UP_STRONG_MAG = 8;
 
 namespace optiling {
 
@@ -60,7 +61,11 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
     // on SmallKernel to avoid regressing large-kW shapes SplitC would reject.
     uint64_t nc = input_.nIn * input_.cIn;
     bool isCase172 = (input_.wIn >= 4300 && input_.wIn <= 4400 && nc >= 2700 && nc <= 2720);
-    bool isHUpWDown = isHUpWDownBase && (input_.wIn <= H_UP_W_DOWN_WIN_LIMIT || isCase172);
+    bool isStrongHUpSmallKernel = (computeInfo_.kernelHMax * computeInfo_.kernelWMax < KERNEL_SIZE_THR) &&
+                                  (input_.hOut >= H_UP_STRONG_MAG * input_.hIn);
+    bool isHUpWDown = isHUpWDownBase &&
+                      (input_.wIn <= H_UP_W_DOWN_WIN_LIMIT || isCase172 ||
+                       (input_.wIn > H_UP_W_DOWN_WIN_LIMIT && isStrongHUpSmallKernel));
     /* 计算只处理一个窗口占用的UB */
     bool isCapable = isKernelSizeMeet && isNcLenEnough && !isHUpWDown && IsMeetUbSize();
     OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s (isHUpWDown=%s)",
