@@ -900,6 +900,23 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int6
 {
     CHECK_COND(IsValidScatterReduce(reduce), ACLNN_ERR_PARAM_INVALID,
                "reduce must be one of [0(none), 1(add), 2(mul), 3(max), 4(min), 5(mean)].");
+
+    // On 910B/910_93, only reduce=sum(add) is verified safe. Non-sum reductions (prod/mean/amax/amin)
+    // are intercepted for stability. 310P (RegBase) uses its own AICPU path and is not affected.
+    if (self != nullptr) {
+        auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        if (!Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+            const std::string& reduction = GetReduceStr(reduce);
+            if (reduction != REDUCTION_NONE && reduction != REDUCTION_ADD) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "scatter_reduce only supports reduce=sum. "
+                        "Got dtype=%s, reduce=%s, include_self=%d.",
+                        op::ToString(self->GetDataType()).GetString(), reduction.c_str(), includeSelf ? 1 : 0);
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+        }
+    }
+
     return ExecScatterGetWorkspaceSize(self, dim, index, src, reduce, out, workspaceSize, executor, includeSelf);
 }
 
