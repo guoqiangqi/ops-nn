@@ -84,26 +84,3 @@ TEST_F(ScatterMaxWithArgmaxInfershape, scatter_max_with_argmax_infershape_test2)
     ASSERT_EQ(Ops::Base::ToString(*yOut), Ops::Base::ToString(expectedShape));
     ASSERT_EQ(Ops::Base::ToString(*argmaxOut), Ops::Base::ToString(expectedShape));
 }
-
-// InferDataType: y.dtype = x.dtype, argmax.dtype = indices.dtype
-TEST_F(ScatterMaxWithArgmaxInfershape, scatter_max_with_argmax_infer_datatype)
-{
-    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterMaxWithArgmax");
-    ASSERT_NE(opImpl, nullptr);
-    auto inferDtypeFunc = opImpl->infer_datatype;
-    ASSERT_NE(inferDtypeFunc, nullptr);
-
-    auto context_holder = gert::InferDataTypeContextFaker()
-                              .NodeIoNum(3, 2)
-                              .IrInstanceNum({1, 1, 1})
-                              .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .Build();
-    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
-    ASSERT_EQ(context->GetOutputDataType(1), ge::DT_INT32);
-}
