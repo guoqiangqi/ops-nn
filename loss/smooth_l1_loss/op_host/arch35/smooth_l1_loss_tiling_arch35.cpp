@@ -97,9 +97,10 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const float* sigmaPtr = attrs->GetAttrPointer<float>(0);
     float sigma = (sigmaPtr == nullptr) ? 1.0f : *sigmaPtr;
-    OP_CHECK_IF(sigma < 0, OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "sigma", std::to_string(sigma).c_str(),
-                                                      "non-negative"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        sigma < 0,
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "sigma", std::to_string(sigma).c_str(), "non-negative"),
+        return ge::GRAPH_FAILED);
 
     tiling->Sigma = sigma;
     tiling->MultiplyValue = fabsf(sigma) < 1e-6f ? 0.0f : 0.5f / sigma;

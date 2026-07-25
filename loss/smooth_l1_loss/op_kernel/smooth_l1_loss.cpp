@@ -20,8 +20,8 @@ using namespace AscendC;
 using namespace SmoothL1Loss;
 
 #ifdef __CCE_KT_TEST__
-extern "C" __global__ __aicore__ void smooth_l1_loss(GM_ADDR predict, GM_ADDR label, GM_ADDR loss,
-                                                      GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void smooth_l1_loss(GM_ADDR predict, GM_ADDR label, GM_ADDR loss, GM_ADDR workspace,
+                                                     GM_ADDR tiling)
 {
     GET_TILING_DATA_WITH_STRUCT(SmoothL1LossTilingData, tilingData, tiling);
     SmoothL1Loss::KernelSmoothL1Loss<DTYPE_PREDICT, float, 0> op;
@@ -30,8 +30,8 @@ extern "C" __global__ __aicore__ void smooth_l1_loss(GM_ADDR predict, GM_ADDR la
 }
 #else
 template <typename D_T_PREDICT, int BUFFER_MODE>
-__global__ __aicore__ void smooth_l1_loss(GM_ADDR predict, GM_ADDR label, GM_ADDR loss,
-                                           GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void smooth_l1_loss(GM_ADDR predict, GM_ADDR label, GM_ADDR loss, GM_ADDR workspace,
+                                          GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SmoothL1LossTilingData);
     GET_TILING_DATA_WITH_STRUCT(SmoothL1LossTilingData, tilingData, tiling);

@@ -30,8 +30,7 @@ class KernelSmoothL1Loss {
 public:
     __aicore__ inline KernelSmoothL1Loss() {}
 
-    __aicore__ inline void Init(GM_ADDR predict, GM_ADDR label, GM_ADDR loss,
-                                const SmoothL1LossTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR predict, GM_ADDR label, GM_ADDR loss, const SmoothL1LossTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -62,8 +61,9 @@ private:
 };
 
 template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::Init(
-    GM_ADDR predict, GM_ADDR label, GM_ADDR loss, const SmoothL1LossTilingData* tilingData)
+__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::Init(GM_ADDR predict, GM_ADDR label,
+                                                                              GM_ADDR loss,
+                                                                              const SmoothL1LossTilingData* tilingData)
 {
     int64_t startOffset = tilingData->blockFactor * static_cast<int64_t>(GetBlockIdx());
     int64_t remaining = tilingData->totalNum - startOffset;
