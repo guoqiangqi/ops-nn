@@ -14,27 +14,27 @@
 ## 功能说明
 
 - 接口功能：对输入x进行量化，矩阵乘以及反量化。
-- 计算公式：  
-  1. 若输入smoothScaleOptional，则
-  
+- 计算公式：
+  1 若输入smoothScaleOptional，则
+
   $$
       x = x\cdot scale_{smooth}
   $$
 
-  2. 若不输入xScaleOptional，则为动态量化，需要计算x量化系数。
-  
+  2 若不输入xScaleOptional，则为动态量化，需要计算x量化系数。
+
   $$
       scale_{x}=row\_max(abs(x))/max_{quantDataType}
   $$
 
-  3. 量化
-  
+  3 量化
+
   $$
       x_{quantized}=round(x/scale_{x})
   $$
 
-  4. 矩阵乘+反量化
-  
+  4 矩阵乘+反量化
+
   - 4.1若输入的$scale_{weight}$数据类型为FLOAT32,则：
 
     $$
@@ -57,7 +57,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnQuantMatmulDequantGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnQuantMatmulDequant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnQuantMatmulDequantGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnQuantMatmulDequant”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnQuantMatmulDequantGetWorkspaceSize(
@@ -124,7 +124,7 @@ aclnnStatus aclnnQuantMatmulDequant(
       <td>输入</td>
       <td>表示输入的右矩阵。公式中的weight_{quantized}。</td>
       <td>不支持空Tensor。</td>
-      <td>INT</td>
+      <td>INT8</td>
       <td>FRACTAL_NZ、ND</td>
       <td>2、4</td>
       <td>√</td>
@@ -242,7 +242,7 @@ aclnnStatus aclnnQuantMatmulDequant(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -317,7 +317,7 @@ aclnnStatus aclnnQuantMatmulDequant(
 
 - **返回值**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -329,7 +329,7 @@ aclnnStatus aclnnQuantMatmulDequant(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -466,9 +466,9 @@ int main() {
   aclOpExecutor* executor;
 
   // 调用aclnnQuantMatmulDequant第一段接口
-  ret = aclnnQuantMatmulDequantGetWorkspaceSize(x, weight, weightScale, 
+  ret = aclnnQuantMatmulDequantGetWorkspaceSize(x, weight, weightScale,
                                                 bias, xScale, xOffset, smoothScale,
-                                                quantMode, transposeWeight, out, 
+                                                quantMode, transposeWeight, out,
                                                 &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulDequantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 

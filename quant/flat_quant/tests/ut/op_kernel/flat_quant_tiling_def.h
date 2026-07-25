@@ -23,14 +23,19 @@
 #pragma pack(1)
 
 struct FlatQuantTilingData {
-    uint8_t dataType;
-
-    int64_t K;
-    int64_t M;
-    int64_t N;
-    float clipRatio;
+    uint8_t dataType = 0;
+    uint8_t hasP2 = 1;
+    int64_t K = 0;
+    int64_t M = 0;
+    int64_t N = 0;
+    int64_t iterBatch = 0;
+    float clipRatio = 1.0f;
+    float dstTypeMax = 0.0f;
+    float invDstTypeMax = 0.0f;
     TCubeTiling matmulTilingL;
     TCubeTiling matmulTilingR;
+    int64_t groupNum = 0;
+    int64_t groupListType = 0;
 };
 
 #pragma pack()
@@ -50,9 +55,9 @@ inline void InitTilingData(uint8_t* tiling, FlatQuantTilingData* constData)
 }
 #endif
 
-#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
-    __ubuf__ tilingStruct* tilingDataPointer =                              \
-        reinterpret_cast<__ubuf__ tilingStruct*>((__ubuf__ uint8_t*)(tilingPointer));
+#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer)              \
+    __ubuf__ tilingStruct* tilingDataPointer = reinterpret_cast<__ubuf__ tilingStruct*>( \
+        (__ubuf__ uint8_t*)(tilingPointer));
 
 #define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);

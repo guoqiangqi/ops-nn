@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -24,6 +24,7 @@
 #include "util/math_util.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "../../op_kernel/arch35/dynamic_mx_quant_tilingdata.h"
+#include "../../op_kernel/arch35/dynamic_mx_quant_struct.h"
 
 namespace optiling {
 using namespace Ops::NN::Optiling;
@@ -59,7 +60,7 @@ struct DynamicMxQuantTilingParam {
     int64_t tailUbFactor{0};
     int64_t blockFactor{0};
     int64_t tailBlockFactor{0};
-    int64_t tilingKey{0};
+    uint64_t tilingKey{0};
     // not tail axis tiling data
     int64_t mAlignSize{1};
     int64_t nAlignSize{1};
@@ -104,10 +105,13 @@ struct DynamicMxQuantTilingParam {
 
     float dstTypeMax{0.0};
     float invDstTypeMax{0.0};
+    float maxLowBound{0.0};
+    // 输入 dtype 字节数：bf16/fp16=2, fp32=4。
+    int64_t inputDtypeSize{2};
+    bool isFp32Input{false};
 };
 
-enum class RoundModeList
-{
+enum class RoundModeList {
     MODE_ROUND = 0,
     MODE_FLOOR = 1,
     MODE_CEIL = 2,
@@ -120,33 +124,31 @@ enum class RoundModeList
 class DynamicMxQuantOptimzieTiling {
 public:
     explicit DynamicMxQuantOptimzieTiling(gert::TilingContext* context, const DynamicMxQuantTilingParam& tilingParam)
-        : context_(context), tilingParam_(tilingParam), tilingData{}
+        : context_(context), tilingParam_(tilingParam)
     {}
-    ~DynamicMxQuantOptimzieTiling()
-    {}
+    ~DynamicMxQuantOptimzieTiling() {}
     ge::graphStatus DoTiling();
 
 private:
     ge::graphStatus SetTilingParam();
     ge::graphStatus SetCalcMode();
-    ge::graphStatus SetTilingData();
+    ge::graphStatus SetTilingData() const;
     void SetTilingKey();
-    void PrintTilingData();
+    void PrintTilingData() const;
     void SplitCore();
 
 private:
     gert::TilingContext* context_ = nullptr;
-    DynamicMxQuant4OptimizeTilingData tilingData{};
     DynamicMxQuantTilingParam tilingParam_;
+    DynamicMxQuant4OptimizeTilingData* tilingData_ = nullptr;
 };
 
 class DynamicMxQuantTailAxisTiling {
 public:
     explicit DynamicMxQuantTailAxisTiling(gert::TilingContext* context, const DynamicMxQuantTilingParam& tilingParam)
-        : context_(context), tilingParam_(tilingParam), tilingData_{}
+        : context_(context), tilingParam_(tilingParam)
     {}
-    ~DynamicMxQuantTailAxisTiling()
-    {}
+    ~DynamicMxQuantTailAxisTiling() {}
     ge::graphStatus DoTiling();
 
 private:
@@ -155,13 +157,13 @@ private:
     void CalcAxisSize(const gert::Shape& xShape);
     ge::graphStatus AutoTiling();
     std::set<int64_t> FindSplitCombo(int64_t usedCoreNum) const;
-    ge::graphStatus SetTilingDataForTailAxis();
-    void PrintTilingDataForTailAxis();
+    ge::graphStatus SetTilingDataForTailAxis() const;
+    void PrintTilingDataForTailAxis() const;
 
 private:
     gert::TilingContext* context_ = nullptr;
-    DynamicMxQuantTailAxisTilingData tilingData_{};
     DynamicMxQuantTilingParam tilingParam_;
+    DynamicMxQuantTailAxisTilingData* tilingData_ = nullptr;
 };
 
 } // namespace optiling

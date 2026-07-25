@@ -39,8 +39,7 @@ $$
       <td>指定的归约轴</td>
       <td>ListInt</td>
       <td>/</td>
-    </tr>  
-    <tr>  
+    </tr>    
     <tr>
       <td>input</td>
       <td>输入</td>
@@ -65,7 +64,7 @@ $$
 
 | 调用方式  | 调用样例                                                 | 说明                                                                              |
 | --------- | -------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| aclnn调用 | [test_aclnn_s_where.cpp](./examples/test_aclnn_s_where.cpp) | 通过[test_aclnn_s_where](./docs/test_aclnn_s_where.md)接口方式调用LogSoftmaxV2算子。 |
+| aclnn调用 | [test_aclnn_log_softmax_v2.cpp](./examples/test_aclnn_log_softmax_v2.cpp) | 通过[aclnnLogSoftmaxV2](./docs/aclnnLogSoftmaxV2.md)接口方式调用LogSoftmaxV2算子。 |
 
 ## 贡献说明
 

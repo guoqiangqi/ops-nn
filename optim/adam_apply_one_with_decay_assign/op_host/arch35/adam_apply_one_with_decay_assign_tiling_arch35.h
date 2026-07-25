@@ -30,8 +30,7 @@ struct AdamApplyOneWithDecayAssignCompileInfo {
 
 class AdamApplyOneWithDecayAssignTiling : public TilingBaseClass {
 public:
-    explicit AdamApplyOneWithDecayAssignTiling(gert::TilingContext* context) : TilingBaseClass(context)
-    {}
+    explicit AdamApplyOneWithDecayAssignTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
 
 protected:
     bool IsCapable() override;
@@ -43,7 +42,7 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
-    bool CheckIsScalar(int32_t inputIdx);
+    bool CheckIsScalar(int32_t inputIdx, std::string param);
     ge::graphStatus CheckShape();
 
 private:

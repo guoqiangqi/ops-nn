@@ -78,13 +78,13 @@ ${op_name}                              # 替换为实际算子名的小写下�
 
 ```bash
 if(ENABLE_EXPERIMENTAL)
- 	# genop新增experimental算子分类
- 	# add_subdirectory(${op_class})
- 	add_subdirectory(experimental/nn)
+    # genop新增experimental算子分类
+    # add_subdirectory(${op_class})
+    add_subdirectory(experimental/nn)
 else()
- 	# genop新增非experimental算子分类
- 	# add_subdirectory(${op_class})
- 	add_subdirectory(nn)
+    # genop新增非experimental算子分类
+    # add_subdirectory(${op_class})
+    add_subdirectory(nn)
 endif()
 ```
 
@@ -146,7 +146,7 @@ static ge::graphStatus TilingParse(gert::TilingParseContext* context)
     // auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     // // 1.2获取可用核数
     // compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    // // 1,3获取UB大小
+    // // 1.3获取UB大小
     // uint64_t ubSizePlatForm;
     // ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     // compileInfo->ubSize = static_cast<int64_t>(ubSizePlatForm);
@@ -242,8 +242,8 @@ Kernel实现包括如下步骤，整个流程通过`Process`函数串联，实�
 
 ```mermaid
 graph LR
-	H([核函数定义]) -->A([定义Kernel类])
-	A -->B([初始化函数<br>Init])
+    H([核函数定义]) -->A([定义Kernel类])
+    A -->B([初始化函数<br>Init])
     B -->C([主处理函数<br>Process])
     subgraph C [主处理函数Process]
         D([数据搬入<br>CopyIn]) -->E([计算<br>Compute]) -->F([数据搬出<br>CopyOut])
@@ -392,8 +392,8 @@ __aicore__ inline void AddExample<T>::Process()
     参考[工程创建](#工程创建)完成基础环境搭建，同时检查算子开发交付件是否完备，是否在对应算子分类目录下。
 
 2. **配置环境变量。**
-	
-	根据实际场景，选择合适的命令。
+
+    根据实际场景，选择合适的命令。
 
     ```bash
     # 默认路径安装，以root用户为例（非root用户，将/usr/local替换为${HOME}）
@@ -475,7 +475,7 @@ ${op_name}
             └── test_${op_name}.cpp                     # Kernel UT实现
 ```
 
-执行UT验证的命令，请参考[算子调用](../invocation/quick_op_invocation.md)。下面将依次介绍各UT交付件的编写。
+执行UT验证的命令，请参考[本地验证](../install/compile.md#本地验证)。下面将依次介绍各UT交付件的编写。
 
 #### Infershape UT
 
@@ -607,7 +607,7 @@ TEST_F(${OpName}TilingTest, test_case_xxx)
         },
         &compileInfo,
         64,     // tiling阶段获取的核数
-        262144, // tiling阶段湖区的ub大小，但实际获取的值比指定值少256字节
+        262144, // tiling阶段获取的ub大小，但实际获取的值比指定值少256字节
         4096    // 指定tiling阶段中tiling data的最大值
     );
     // 2. 设定预期结果
@@ -785,7 +785,7 @@ TEST_F(MyOpKernelTest, test_case_basic) {
 
 建议命名为`${op_name}_data`，放置在`tests/ut/op_kernel/`下：
 
-```
+```text
 tests/ut/op_kernel/
 ├── my_op_data/
 │   ├── gen_data.py        # 生成输入数据和golden数据

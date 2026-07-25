@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -20,7 +20,7 @@ namespace transpose_quant_batch_mat_mul_advanced {
 using namespace matmul_v3_advanced;
 class TransposeQuantBatchMatMulTiling : public MatMulV3Tiling {
 public:
-    explicit TransposeQuantBatchMatMulTiling(gert::TilingContext* context) : MatMulV3Tiling(context) {};
+    explicit TransposeQuantBatchMatMulTiling(gert::TilingContext* context) : MatMulV3Tiling(context){};
 
     ~TransposeQuantBatchMatMulTiling() override = default;
 
@@ -38,7 +38,9 @@ protected:
 
     ge::graphStatus CheckScale(const int64_t b, const int64_t m, const int64_t n, const int64_t k,
                                const int64_t* bPerm) const;
+
+    bool isMXFP8_ = false;
+    bool isHIFP8_ = false;
 };
 } // namespace transpose_quant_batch_mat_mul_advanced
 } // namespace optiling
-

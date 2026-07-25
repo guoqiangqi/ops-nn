@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -27,6 +27,7 @@
 
 #define TRANSPOSE_QUANT_BATCH_MAT_MUL_FP8 0
 #define TRANSPOSE_QUANT_BATCH_MAT_MUL_MXFP8 1
+#define TRANSPOSE_QUANT_BATCH_MAT_MUL_HIFP8 2
 
 enum class TQBMMPermX1 : std::uint8_t {
     PERM_X1_0_1_2 = TRANSPOSE_QUANT_BATCH_MAT_MUL_PERM_X1_0_1_2,
@@ -45,6 +46,6 @@ enum class TQBMMBatchSplit : std::uint8_t {
 
 enum class TQBMMPrecisionMode : std::uint8_t {
     PRECISION_MODE_FP8 = TRANSPOSE_QUANT_BATCH_MAT_MUL_FP8,
-    PRECISION_MODE_MXFP8 = TRANSPOSE_QUANT_BATCH_MAT_MUL_MXFP8
+    PRECISION_MODE_MXFP8 = TRANSPOSE_QUANT_BATCH_MAT_MUL_MXFP8,
+    PRECISION_MODE_HIFP8 = TRANSPOSE_QUANT_BATCH_MAT_MUL_HIFP8
 };
-

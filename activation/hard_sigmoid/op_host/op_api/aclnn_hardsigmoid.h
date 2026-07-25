@@ -40,16 +40,17 @@ extern "C" {
  * ```
  *
  * @param [in] self: npu
- * device侧的aclTensor，数据类型支持 FLOAT、FLOAT16、INT32，支持非连续的Tensor。
- * 支持非连续的Tensor，数据格式支持ND
+ * device侧的aclTensor，数据类型支持 FLOAT、FLOAT16、INT32、BFLOAT16，支持非连续的Tensor。
+ * Atlas 训练系列产品不支持BFLOAT16，数据格式支持ND。
  * @param [in] out: npu
- * device侧的aclTensor，数据类型支持 FLOAT、FLOAT16、INT32，支持非连续的Tensor，数据格式支持ND。
+ * device侧的aclTensor，数据类型支持 FLOAT、FLOAT16、INT32、BFLOAT16，支持非连续的Tensor。
+ * Atlas 训练系列产品不支持BFLOAT16，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnHardsigmoidGetWorkspaceSize(
-    const aclTensor* self, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnHardsigmoidGetWorkspaceSize(const aclTensor* self, aclTensor* out, uint64_t* workspaceSize,
+                                                       aclOpExecutor** executor);
 /**
  * @brief aclnnHardsigmoid的第二段接口，用于执行计算。
  *
@@ -76,8 +77,8 @@ ACLNN_API aclnnStatus aclnnHardsigmoidGetWorkspaceSize(
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus
-aclnnHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
+ACLNN_API aclnnStatus aclnnHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                       const aclrtStream stream);
 
 /**
  * @brief aclnnInplaceHardsigmoid的第一段接口，根据具体的计算流程，计算workspace大小。
@@ -102,13 +103,13 @@ aclnnHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executo
 ```
  *
  * @param [in] self: npu
- * device侧的aclTensor，数据类型支持 FLOAT、FLOAT16、INT32，支持非连续的Tensor，数据格式支持ND
+ * device侧的aclTensor，数据类型支持 FLOAT、FLOAT16、INT32、BFLOAT16，支持非连续的Tensor，数据格式支持ND
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus
-aclnnInplaceHardsigmoidGetWorkspaceSize(const aclTensor* self, uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnInplaceHardsigmoidGetWorkspaceSize(const aclTensor* self, uint64_t* workspaceSize,
+                                                              aclOpExecutor** executor);
 
 /**
  * @brief aclnnInplaceHardsigmoid的第二段接口，用于执行计算。
@@ -139,8 +140,8 @@ aclnnInplaceHardsigmoidGetWorkspaceSize(const aclTensor* self, uint64_t* workspa
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus
-aclnnInplaceHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
+ACLNN_API aclnnStatus aclnnInplaceHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                              const aclrtStream stream);
 
 #ifdef __cplusplus
 }

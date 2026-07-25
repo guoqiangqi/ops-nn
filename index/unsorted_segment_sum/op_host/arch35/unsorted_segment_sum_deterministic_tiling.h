@@ -29,7 +29,6 @@ TILING_DATA_FIELD_DEF(uint32_t, rowsNumInUB);
 TILING_DATA_FIELD_DEF(uint32_t, normalCoreProcessNum);
 TILING_DATA_FIELD_DEF(uint32_t, tailCoreProcessNum);
 TILING_DATA_FIELD_DEF(uint32_t, usedCoreNum);
-TILING_DATA_FIELD_DEF(uint32_t, dequantCoreNum);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(UnsortedSegmentSum_3100, UnsortedSegmentSumDetermTilingData);
@@ -39,13 +38,10 @@ REGISTER_TILING_DATA_CLASS(UnsortedSegmentSum_3200, UnsortedSegmentSumDetermTili
 REGISTER_TILING_DATA_CLASS(UnsortedSegmentSum_3201, UnsortedSegmentSumDetermTilingData);
 REGISTER_TILING_DATA_CLASS(UnsortedSegmentSum_3202, UnsortedSegmentSumDetermTilingData);
 
-class UnsortedSegmentSumDetermTiling : public UnsortedSegmentSumBaseTiling
-{
+class UnsortedSegmentSumDetermTiling : public UnsortedSegmentSumBaseTiling {
 public:
-    explicit UnsortedSegmentSumDetermTiling(gert::TilingContext* context) : UnsortedSegmentSumBaseTiling(context)
-    {}
-    ~UnsortedSegmentSumDetermTiling() override
-    {}
+    explicit UnsortedSegmentSumDetermTiling(gert::TilingContext* context) : UnsortedSegmentSumBaseTiling(context) {}
+    ~UnsortedSegmentSumDetermTiling() override {}
 
 private:
     bool IsCapable() override;
@@ -63,7 +59,6 @@ private:
     uint32_t tailSampleNum_;
     uint32_t loopIncore_;
     uint32_t usedCoreNum_;
-    uint32_t dequantCoreNum_;
     uint32_t row32BAlign_;
     uint64_t normalCoreProcessNum_;
     uint64_t tailCoreProcessNum_;

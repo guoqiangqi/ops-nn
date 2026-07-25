@@ -37,6 +37,18 @@ static const std::vector<std::vector<ge::DataType>> DTYPE_SUPPORT_LIST_RESERVED 
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
 };
 
+static const std::vector<std::vector<ge::DataType>> QUANT_DTYPE_SUPPORT_LIST_RESERVED = {
+    // x1,              x2,             y,           bias             x3
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_UINT64},
+};
+
+constexpr size_t DTYPE_X1_INDEX = 0UL;
+constexpr size_t DTYPE_X2_INDEX = 1UL;
+constexpr size_t DTYPE_Y_INDEX = 2UL;
+constexpr size_t DTYPE_BIAS_INDEX = 3UL;
+constexpr size_t DTYPE_X3_INDEX = 4UL;
+constexpr size_t DTYPE_NUM = 5UL;
+
 static const std::vector<std::vector<ge::DataType>> DTYPE_SUPPORT_LIST_DAV_3510 = {
     // x1,              x2,             y,               bias            x3
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
@@ -79,6 +91,19 @@ inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args, Npu
     }
 }
 
+bool IsQuantDtypeSupported(const MatMulV3Args& args)
+{
+    for (const auto& supported : QUANT_DTYPE_SUPPORT_LIST_RESERVED) {
+        if (supported.size() == DTYPE_NUM && args.aType == supported[DTYPE_X1_INDEX] &&
+            args.bType == supported[DTYPE_X2_INDEX] && args.cType == supported[DTYPE_Y_INDEX] &&
+            (!args.hasBias || args.biasType == supported[DTYPE_BIAS_INDEX]) && args.hasX3Input &&
+            args.x3Type == supported[DTYPE_X3_INDEX]) {
+            return true;
+        }
+    }
+    return false;
+}
+
 ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3Args& args, NpuArch npuArch)
 {
     std::vector<ge::DataType> dtype = {args.aType, args.bType, args.cType};
@@ -91,8 +116,10 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     }
 
     auto attrs = context.GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     const bool isGeluOp = (opType == "gelu_erf" || opType == "gelu_tanh");
+    const bool isQuantOp = IsQuantOpType(opType);
     if (isGeluOp && args.hasBias) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             args.opName, "fusedOpType, bias", Ops::NN::FormatString("%s, not null", opType.c_str()).c_str(),
@@ -101,47 +128,61 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     }
 
     // check dtype
-    auto supportList = (npuArch == NpuArch::DAV_3510) ? DTYPE_SUPPORT_LIST_DAV_3510 : DTYPE_SUPPORT_LIST_RESERVED;
-    if (opType == "16cast32") {
-        supportList = CAST32_DTYPE_SUPPORT_LIST;
-    } else if (isGeluOp) {
-        supportList = GELU_DTYPE_SUPPORT_LIST;
-    }
-    for (auto& supported : supportList) {
-        if (supported.size() >= dtype.size() && std::equal(dtype.begin(), dtype.end(), supported.begin())) {
+    if (isQuantOp) {
+        if (IsQuantDtypeSupported(args)) {
             return ge::GRAPH_SUCCESS;
+        }
+    } else {
+        auto supportList = (npuArch == NpuArch::DAV_3510) ? DTYPE_SUPPORT_LIST_DAV_3510 : DTYPE_SUPPORT_LIST_RESERVED;
+        if (opType == "16cast32") {
+            supportList = CAST32_DTYPE_SUPPORT_LIST;
+        } else if (isGeluOp) {
+            supportList = GELU_DTYPE_SUPPORT_LIST;
+        }
+        for (auto& supported : supportList) {
+            if (supported.size() >= dtype.size() && std::equal(dtype.begin(), dtype.end(), supported.begin())) {
+                return ge::GRAPH_SUCCESS;
+            }
         }
     }
 
     if (args.hasBias && args.hasX3Input) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "x1, x2, y, bias, x3",
-            Ops::NN::FormatString(
-                "%s, %s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
-                Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str(),
-                Ops::Base::ToString(args.x3Type).c_str())
+            Ops::NN::FormatString("%s, %s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
+                                  Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str(),
+                                  Ops::Base::ToString(args.biasType).c_str(), Ops::Base::ToString(args.x3Type).c_str())
                 .c_str(),
-            Ops::NN::FormatString(
-                "The dtypes of %s must be within the range %s", "x1, x2, y, bias, x3", "dtype support list")
+            Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1, x2, y, bias, x3",
+                                  "dtype support list")
                 .c_str());
         return ge::GRAPH_FAILED;
     } else if (args.hasBias) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "x1, x2, y, bias",
-            Ops::NN::FormatString(
-                "%s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
-                Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str())
+            Ops::NN::FormatString("%s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
+                                  Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str(),
+                                  Ops::Base::ToString(args.biasType).c_str())
                 .c_str(),
-            Ops::NN::FormatString(
-                "The dtypes of %s must be within the range %s", "x1, x2, y, bias", "dtype support list")
+            Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1, x2, y, bias",
+                                  "dtype support list")
+                .c_str());
+        return ge::GRAPH_FAILED;
+    } else if (args.hasX3Input) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            args.opName, "x1, x2, y, x3",
+            Ops::NN::FormatString("%s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
+                                  Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str(),
+                                  Ops::Base::ToString(args.x3Type).c_str())
+                .c_str(),
+            Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1, x2, y, x3", "dtype support list")
                 .c_str());
         return ge::GRAPH_FAILED;
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "x1, x2, y",
-            Ops::NN::FormatString(
-                "%s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
-                Ops::Base::ToString(args.cType).c_str())
+            Ops::NN::FormatString("%s, %s, %s", Ops::Base::ToString(args.aType).c_str(),
+                                  Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str())
                 .c_str(),
             Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1, x2, y", "dtype support list")
                 .c_str());
@@ -171,13 +212,74 @@ ge::graphStatus CheckGeluShapeDim(const gert::TilingContext& context, const MatM
     return ge::GRAPH_FAILED;
 }
 
+ge::graphStatus CheckAddMulX3Input(const gert::TilingContext& context, const MatMulV3Args& args)
+{
+    auto attrs = context.GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (!IsFusedMatMulAddMulOp(opType)) {
+        return ge::GRAPH_SUCCESS;
+    }
+    if (!args.hasX3Input || context.GetOptionalInputDesc(INPUT_X3_IDX) == nullptr ||
+        context.GetOptionalInputShape(INPUT_X3_IDX) == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(args.opName, "opType, x3",
+                                               Ops::NN::FormatString("%s, null", opType.c_str()).c_str(),
+                                               "The input x3 is required for add/mul op type");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus CheckAddMulBasicApiCapability(const gert::TilingContext& context, const MatMulV3Args& args,
+                                              const MatmulV3CompileInfo& compileInfo)
+{
+    auto attrs = context.GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (!IsFusedMatMulAddMulOp(opType)) {
+        return ge::GRAPH_SUCCESS;
+    }
+    if (compileInfo.aivNum != (compileInfo.aicNum * NUM_TWO)) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            args.opName, "aivNum, aicNum",
+            Ops::NN::FormatString("%lu, %lu", compileInfo.aivNum, compileInfo.aicNum).c_str(),
+            "FusedMatMul add/mul basic API requires aivNum == aicNum * 2");
+        return ge::GRAPH_FAILED;
+    }
+    auto x3Desc = context.GetOptionalInputDesc(INPUT_X3_IDX);
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, x3Desc);
+    if (args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND && x3Desc->GetStorageFormat() == ge::FORMAT_ND) {
+        return ge::GRAPH_SUCCESS;
+    }
+    OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+        args.opName, "x1, x2, x3",
+        Ops::NN::FormatString("%s, %s, %s", ge::TypeUtils::FormatToSerialString(args.aFormat).c_str(),
+                              ge::TypeUtils::FormatToSerialString(args.bFormat).c_str(),
+                              ge::TypeUtils::FormatToSerialString(x3Desc->GetStorageFormat()).c_str())
+            .c_str(),
+        "The storage formats of x1, x2 and x3 must be ND for add/mul op type");
+    return ge::GRAPH_FAILED;
+}
+
 ge::graphStatus CheckX3Shape(const gert::TilingContext& context, MatMulV3Args& args)
 {
     if (!args.hasX3Input) {
         return ge::GRAPH_SUCCESS;
     }
+    auto attrs = context.GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     const gert::Shape& x3Shape = context.GetOptionalInputShape(INPUT_X3_IDX)->GetOriginShape();
     const size_t x3DimNum = x3Shape.GetDimNum();
+    if (IsQuantOpType(opType)) {
+        if (x3DimNum != 1UL || x3Shape.GetShapeSize() != 1) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                args.opName, "x3", Ops::Base::ToString(x3Shape).c_str(),
+                Ops::NN::FormatString("The shape of %s must be [1] for quant/relu_quant", "x3").c_str());
+            return ge::GRAPH_FAILED;
+        }
+        return ge::GRAPH_SUCCESS;
+    }
     if (x3DimNum < NUM_TWO || x3DimNum > NUM_THREE) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             args.opName, "x3", Ops::NN::FormatString("%zu", x3DimNum).c_str(),
@@ -188,9 +290,9 @@ ge::graphStatus CheckX3Shape(const gert::TilingContext& context, MatMulV3Args& a
         x3Shape[x3DimNum - 1] != static_cast<int64_t>(args.nValue)) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             args.opName, "x3", Ops::Base::ToString(x3Shape).c_str(),
-            Ops::NN::FormatString(
-                "%s of %s must be equal to %s of %s (%lu), %s of %s must be equal to %s of %s (%lu)", "Shape[-2]",
-                 "x3", "Shape[-2]", "y", args.mValue, "Shape[-1]", "x3", "Shape[-1]", "y", args.nValue)
+            Ops::NN::FormatString("%s of %s must be equal to %s of %s (%lu), %s of %s must be equal to %s of %s (%lu)",
+                                  "Shape[-2]", "x3", "Shape[-2]", "y", args.mValue, "Shape[-1]", "x3", "Shape[-1]", "y",
+                                  args.nValue)
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -221,20 +323,50 @@ ge::graphStatus CheckBiasShape(const gert::TilingContext& context, const MatMulV
     const int64_t biasValue = biasShape[biasShape.GetDimNum() - 1];
     const int64_t nOriValue = cShape[cShape.GetDimNum() - 1];
     if (biasValue != nOriValue) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            args.opName, "bias", Ops::Base::ToString(biasShape).c_str(),
-            Ops::NN::FormatString(
-                "%s of %s must be equal to %s of %s (%ld)", "Shape[-1]", "bias", "Shape[-1]", "y", nOriValue)
-                .c_str());
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args.opName, "bias", Ops::Base::ToString(biasShape).c_str(),
+                                              Ops::NN::FormatString("%s of %s must be equal to %s of %s (%ld)",
+                                                                    "Shape[-1]", "bias", "Shape[-1]", "y", nOriValue)
+                                                  .c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus OpSpecificCheck(
-    const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch)
+bool IsBatchBroadcast(const gert::Shape& aShape, const gert::Shape& bShape)
 {
+    const size_t aDimNum = aShape.GetDimNum();
+    const size_t bDimNum = bShape.GetDimNum();
+    if (aDimNum != bDimNum) {
+        return true;
+    }
+    for (size_t i = 0; i + NUM_TWO < aDimNum; ++i) {
+        if (aShape.GetDim(i) != bShape.GetDim(i)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch,
+                                const MatmulV3CompileInfo& compileInfo)
+{
+    auto attrs = context.GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
+    const std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    const auto& aShape = context.GetInputShape(0)->GetOriginShape();
+    const auto& bShape = context.GetInputShape(1)->GetOriginShape();
+    if (opType == "relu" && npuArch != NpuArch::DAV_RESV && IsBatchBroadcast(aShape, bShape)) {
+        OP_LOGE(args.opName, "Relu with batch broadcast is only supported on DAV_RESV, but current npu arch is %d.",
+                static_cast<int32_t>(npuArch));
+        return ge::GRAPH_FAILED;
+    }
     if (CheckGeluShapeDim(context, args) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckAddMulX3Input(context, args) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckAddMulBasicApiCapability(context, args, compileInfo) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (CheckX3Shape(context, args) != ge::GRAPH_SUCCESS) {
@@ -251,13 +383,14 @@ ge::graphStatus OpSpecificCheck(
 namespace optiling {
 namespace fused_matmul {
 
-ge::graphStatus FusedMatMulBuiltInTiling::GetBmmBiasInfo(const gert::TilingContext &context, MatMulV3Args& args,
-                                                    MatMulV3BatchInfo& batchInfo)
+bool IsFusedMatMulAddMulOp(const std::string& opType) { return opType == "add" || opType == "mul"; }
+
+ge::graphStatus FusedMatMulBuiltInTiling::GetBmmBiasInfo(const gert::TilingContext& context, MatMulV3Args& args,
+                                                         MatMulV3BatchInfo& batchInfo)
 {
     // 本质上是由于matmul判断hasBias有OptionalInput无法占位问题
-    bool hasBias =
-        (context.GetOptionalInputDesc(INPUT_BIAS_IDX) != nullptr &&
-         context.GetOptionalInputShape(INPUT_BIAS_IDX)->GetOriginShape().GetDimNum() > 0);
+    bool hasBias = (context.GetOptionalInputDesc(INPUT_BIAS_IDX) != nullptr &&
+                    context.GetOptionalInputShape(INPUT_BIAS_IDX)->GetOriginShape().GetDimNum() > 0);
     if (!hasBias) {
         return ge::GRAPH_SUCCESS;
     }
@@ -265,8 +398,18 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBmmBiasInfo(const gert::TilingConte
     auto outputShape = context.GetOutputShape(0)->GetOriginShape();
     size_t biasDims = biasShape.GetDimNum();
     size_t cDims = outputShape.GetDimNum();
+    auto attrs = context.GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    const bool isQuantOp = IsQuantOpType(opType);
     // 不支持batchbias
-    if (biasDims > NUM_TWO) {
+    if (isQuantOp && biasDims != 1UL) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            args.opName, "bias", Ops::NN::FormatString("%zu", biasDims).c_str(),
+            Ops::NN::FormatString("The shape dim of %s must be 1 or empty for quant/relu_quant", "bias").c_str());
+        return ge::GRAPH_FAILED;
+    }
+    if (!isQuantOp && biasDims > NUM_TWO) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             args.opName, "bias", Ops::NN::FormatString("%zu", biasDims).c_str(),
             Ops::NN::FormatString("The shape dim of %s must be less than %llu", "bias", MAX_BIAS_DIM).c_str());
@@ -276,13 +419,12 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBmmBiasInfo(const gert::TilingConte
     if (biasShape[biasDims - FINAL_SHAPE_DIM] != outputShape[cDims - FINAL_SHAPE_DIM]) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             args.opName, "bias", Ops::Base::ToString(biasShape).c_str(),
-            Ops::NN::FormatString(
-                "%s of %s must be equal to %s of %s (%ld)", "Shape[-1]", "bias", "Shape[-1]", "y",
-                outputShape[cDims - FINAL_SHAPE_DIM])
+            Ops::NN::FormatString("%s of %s must be equal to %s of %s (%ld)", "Shape[-1]", "bias", "Shape[-1]", "y",
+                                  outputShape[cDims - FINAL_SHAPE_DIM])
                 .c_str());
         return ge::GRAPH_FAILED;
     }
-    if (biasDims == NUM_TWO && biasShape[0] != 1) { // BIAS[0]必须为1
+    if (!isQuantOp && biasDims == NUM_TWO && biasShape[0] != 1) { // BIAS[0]必须为1
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             args.opName, "bias", Ops::Base::ToString(biasShape).c_str(),
             Ops::NN::FormatString("%s of %s must be equal to %d", "M-axis", "bias", 1).c_str());
@@ -293,8 +435,8 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBmmBiasInfo(const gert::TilingConte
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
-    const gert::TilingContext& context, MatMulV3Args& args, MatMulV3BatchInfo& batchInfo)
+ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(const gert::TilingContext& context, MatMulV3Args& args,
+                                                       MatMulV3BatchInfo& batchInfo)
 {
     auto aShape = context.GetInputShape(0)->GetOriginShape();
     auto bShape = context.GetInputShape(1)->GetOriginShape();
@@ -358,9 +500,8 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
                 .c_str());
         return ge::GRAPH_FAILED;
     }
-    OP_TILING_CHECK(
-        (GetBmmBiasInfo(context, args, batchInfo) != ge::GRAPH_SUCCESS),
-        CUBE_INNER_ERR_REPORT(args_.opName, "GetBmmBiasInfo failed"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK((GetBmmBiasInfo(context, args, batchInfo) != ge::GRAPH_SUCCESS),
+                    CUBE_INNER_ERR_REPORT(args_.opName, "GetBmmBiasInfo failed"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -371,12 +512,13 @@ ge::graphStatus FusedMatMulBuiltInTiling::DoTiling()
     }
     // 重写BMM校验Batch和bias
     MatMulV3BatchInfo tempBatchInfo;
-    OP_TILING_CHECK(
-        (GetBatchInfo(*context_, args_, tempBatchInfo) != ge::GRAPH_SUCCESS),
-        CUBE_INNER_ERR_REPORT(args_.opName, "GetBatchInfo failed"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK((GetBatchInfo(*context_, args_, tempBatchInfo) != ge::GRAPH_SUCCESS),
+                    CUBE_INNER_ERR_REPORT(args_.opName, "GetBatchInfo failed"), return ge::GRAPH_FAILED);
     args_.batchInfo = &tempBatchInfo;
     // 获取全部args信息(包括batchInfo)后进行算子特殊校验
-    if (OpSpecificCheck(*context_, args_, npuArch_) != ge::GRAPH_SUCCESS) {
+    auto compileInfo = reinterpret_cast<const MatmulV3CompileInfo*>(context_->GetCompileInfo());
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
+    if (OpSpecificCheck(*context_, args_, npuArch_, *compileInfo) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     FusedMatmulTilingKey fusedMatmulTilingKey;
@@ -384,8 +526,11 @@ ge::graphStatus FusedMatMulBuiltInTiling::DoTiling()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     fusedMatmulTilingKey.SetFusedOpType(FUSED_OP_TYPE_MAP.at(opType));
-    MatMulTilingCfg tilingCfg(
-        false, context_->GetCompileInfo(), reinterpret_cast<void*>(&args_), &fusedMatmulTilingKey);
+    auto innerPrecise = attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, innerPrecise);
+    fusedMatmulTilingKey.SetInnerPrecise(static_cast<FusedInnerPrecise>(*innerPrecise));
+    MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), reinterpret_cast<void*>(&args_),
+                              &fusedMatmulTilingKey);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
     MMRegisterCfg registerCfg{"FusedMatMul", npuArch_, strategy::GetFusedMatMulPriorities(npuArch_)};
     return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
@@ -421,10 +566,14 @@ ge::graphStatus FusedMatMulBuiltInTiling::CheckArgs()
     }
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(ATTR_ENABLE_HF32_IDX));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX));
+    if (!CheckInnerPrecise(*context_, "built-in tiling")) {
+        return ge::GRAPH_FAILED;
+    }
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "mul" || opType == "add") {
+    if (opType == "mul" || opType == "add" || IsQuantOpType(opType)) {
         args_.hasX3Input = true;
         OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputDesc(INPUT_X3_IDX));
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputShape(INPUT_X3_IDX));
     }
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(0));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputShape(0));
@@ -433,9 +582,8 @@ ge::graphStatus FusedMatMulBuiltInTiling::CheckArgs()
 
 ge::graphStatus FusedMatMulBuiltInTiling::GetShapeAttrsInfo()
 {
-    OP_TILING_CHECK(
-        GetSocVersion(context_, npuArch_) == ge::GRAPH_FAILED,
-        CUBE_INNER_ERR_REPORT("FusedMatMul", "fail to get npu arch"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(GetSocVersion(context_, npuArch_) == ge::GRAPH_FAILED,
+                    CUBE_INNER_ERR_REPORT("FusedMatMul", "fail to get npu arch"), return ge::GRAPH_FAILED);
     return MatMulV3Tiling::GetShapeAttrsInfo();
 }
 } // namespace fused_matmul

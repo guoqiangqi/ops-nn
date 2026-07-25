@@ -22,17 +22,17 @@ namespace Conv3dV2 {
 #pragma pack(push, 8)
 
 #define CONV3D_COMMON_ATTRS \
-    uint32_t strideH = 0; \
-    uint32_t strideW = 0; \
-    uint32_t strideD = 0; \
+    uint32_t strideH = 0;   \
+    uint32_t strideW = 0;   \
+    uint32_t strideD = 0;   \
     uint32_t dilationH = 0; \
     uint32_t dilationW = 0; \
     uint32_t dilationD = 0; \
-    uint32_t padHead = 0; \
-    uint32_t padTail = 0; \
-    uint32_t padTop = 0; \
+    uint32_t padHead = 0;   \
+    uint32_t padTail = 0;   \
+    uint32_t padTop = 0;    \
     uint32_t padBottom = 0; \
-    uint32_t padLeft = 0; \
+    uint32_t padLeft = 0;   \
     uint32_t padRight = 0
 
 struct TConv3DTiling {
@@ -266,7 +266,8 @@ struct Conv3DV2TilingDataV2 {
     uint32_t nDim = 0;
     uint32_t groupDim = 0;
     uint32_t hoDim = 0;
-
+    uint32_t khL1 = 0;
+    uint32_t kwL1 = 0;
     int8_t offsetx = 0;
     int8_t roundMode = 0;
     uint8_t hasBias = 0;

@@ -46,8 +46,8 @@ constexpr bool kKeepDimsDefault = false; // op_def: Attr("keep_dims").AttrType(O
 // 解析 axes tensor 内容到 int64 数组：
 //   axesNum == 0 时按 "all reduce" 展开 axes = [0..xRank-1]（与 tiling::ParseAxesTensor 一致）；
 //   否则按 int32 / int64 dtype 读，归一化负数到 [0, xRank)，重复/越界报错（GRAPH_FAILED）。
-static bool LoadAxesFromTensor(
-    const gert::Tensor* axesTensor, int64_t xRank, std::vector<int64_t>& axesOut, std::string& errMsg)
+static bool LoadAxesFromTensor(const gert::Tensor* axesTensor, int64_t xRank, std::vector<int64_t>& axesOut,
+                               std::string& errMsg)
 {
     const int64_t axesNum = axesTensor->GetShapeSize();
     if (axesNum == 0) {
@@ -106,6 +106,34 @@ static bool LoadAxesFromTensor(
     return true;
 }
 
+static ge::graphStatus HandleScalarInput(gert::InferShapeContext* context, const gert::Shape* xShape,
+                                         gert::Shape* yShape)
+{
+    if (xShape->GetDimNum() != 0) {
+        return GRAPH_SUCCESS;
+    }
+
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const bool* attrKeepDims = attrs->GetAttrPointer<bool>(kAttrKeepDimsIdx);
+    const bool keepDims = (attrKeepDims == nullptr) ? kKeepDimsDefault : (*attrKeepDims);
+
+    const gert::Tensor* axesTensor = context->GetInputTensor(kInputAxesIdx);
+    if (axesTensor != nullptr && axesTensor->GetShapeSize() > 0) {
+        OP_LOGE(context->GetNodeName(), "scalar input: axes must be empty, got %ld axes", axesTensor->GetShapeSize());
+        return GRAPH_FAILED;
+    }
+
+    if (keepDims) {
+        *yShape = gert::Shape({1});
+    } else {
+        *yShape = gert::Shape();
+    }
+    OP_LOGD(context->GetNodeName(), "scalar input: keepDims=%d, yShape dims=%zu", static_cast<int>(keepDims),
+            yShape->GetDimNum());
+    return GRAPH_SUCCESS;
+}
+
 static ge::graphStatus InferShape4EuclideanNorm(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin InferShape4EuclideanNorm");
@@ -123,7 +151,12 @@ static ge::graphStatus InferShape4EuclideanNorm(gert::InferShapeContext* context
     }
     const int64_t xRank = static_cast<int64_t>(xShape->GetDimNum());
 
-    // 2) keep_dims 是 OPTIONAL attr：GetAttrPointer 可能返回 nullptr，按 op_def 默认值 false 兜底
+    // 2) scalar (0-D) input
+    if (xRank == 0) {
+        return HandleScalarInput(context, xShape, yShape);
+    }
+
+    // 3) keep_dims 是 OPTIONAL attr：GetAttrPointer 可能返回 nullptr，按 op_def 默认值 false 兜底
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const bool* attrKeepDims = attrs->GetAttrPointer<bool>(kAttrKeepDimsIdx);
@@ -141,8 +174,8 @@ static ge::graphStatus InferShape4EuclideanNorm(gert::InferShapeContext* context
     std::vector<int64_t> axes;
     std::string errMsg;
     if (!LoadAxesFromTensor(axesTensor, xRank, axes, errMsg)) {
-        OP_LOGE(
-            context->GetNodeName(), "%s; xRank=%ld, axes size=%ld", errMsg.c_str(), xRank, axesTensor->GetShapeSize());
+        OP_LOGE(context->GetNodeName(), "%s; xRank=%ld, axes size=%ld", errMsg.c_str(), xRank,
+                axesTensor->GetShapeSize());
         return GRAPH_FAILED;
     }
 
@@ -152,9 +185,8 @@ static ge::graphStatus InferShape4EuclideanNorm(gert::InferShapeContext* context
                                Ops::Base::ReduceDimsWithKeepDims<int64_t>(xShape, axes.data(), axesSize, yShape) :
                                Ops::Base::ReduceDimsWithoutKeepDims<int64_t>(xShape, axes.data(), axesSize, yShape);
 
-    OP_LOGD(
-        context->GetNodeName(), "End InferShape: keepDims=%d, xRank=%ld, axes.size=%zu, outDim=%zu, status=%d",
-        static_cast<int>(keepDims), xRank, axes.size(), yShape->GetDimNum(), static_cast<int>(stat));
+    OP_LOGD(context->GetNodeName(), "End InferShape: keepDims=%d, xRank=%ld, axes.size=%zu, outDim=%zu, status=%d",
+            static_cast<int>(keepDims), xRank, axes.size(), yShape->GetDimNum(), static_cast<int>(stat));
     return stat;
 }
 
