@@ -21,10 +21,55 @@
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "../../../inc/macro.h"
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
-#include "impl/conv_bp_input_sub_func.h"
-#endif
 namespace Convolution3DBackpropFunc {
+constexpr event_t EVENT_ID_L1_A1_PING = static_cast<event_t>(0);
+constexpr event_t EVENT_ID_L1_A1_PONG = static_cast<event_t>(1);
+constexpr event_t EVENT_ID_L1_B1_PING = static_cast<event_t>(2);
+constexpr event_t EVENT_ID_L1_B1_PONG = static_cast<event_t>(3);
+
+template <class Intf>
+__aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1Tbuf(Intf* self, const uint64_t kIdx)
+{
+    bool a1PingPongFlag = true;
+    if (self->ctx.tiling_->al1Pbuffer > 1) {
+        a1PingPongFlag = (1 + kIdx / self->ctx.tiling_->stepKa) & 1;
+    }
+    if (a1PingPongFlag) {
+        return self->ctx.a1UbPing_.template Get<typename Intf::SrcAT>();
+    }
+    return self->ctx.a1UbPong_.template Get<typename Intf::SrcAT>();
+}
+
+template <class Intf>
+__aicore__ inline event_t GetA1L1EventId(Intf* self, const uint64_t kIdx)
+{
+    if (self->ctx.tiling_->al1Pbuffer > 1) {
+        return ((kIdx / self->ctx.tiling_->stepKa) & 1) ? EVENT_ID_L1_A1_PONG : EVENT_ID_L1_A1_PING;
+    }
+    return EVENT_ID_L1_A1_PING;
+}
+
+template <class Intf>
+__aicore__ inline event_t GetB1L1EventId(Intf* self, const uint64_t kIdx)
+{
+    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+        return ((kIdx / self->ctx.tiling_->stepKb) & 1) ? EVENT_ID_L1_B1_PONG : EVENT_ID_L1_B1_PING;
+    }
+    return EVENT_ID_L1_B1_PING;
+}
+
+template <class Intf>
+__aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const uint64_t kIdx)
+{
+    bool b1PingPongFlag = true;
+    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+        b1PingPongFlag = (1 + kIdx / self->ctx.tiling_->stepKb) & 1;
+    }
+    if (b1PingPongFlag) {
+        return self->ctx.b1UbPing_.template Get<typename Intf::SrcBT>();
+    }
+    return self->ctx.b1UbPong_.template Get<typename Intf::SrcBT>();
+}
 
 using TypeFalse = struct {
     __uint128_t _[1024];
