@@ -10,7 +10,7 @@
 
 /*!
  * \file test_in_training_reduce_v2_infershape.cpp
- * \brief 迭代一 A2 核心路径 UT —— InferShape / InferDataType
+ * \brief arch35 核心路径 UT —— InferShape / InferDataType
  *   契约（spec.yaml / DESIGN §6.2）：
  *     - InferShape：输入 x [N,C,H,W] → sum/square_sum shape 均为 [N,C,1,1]
  *                   （N,C 取自 x、空间轴置 1）；5D [N,C,D,H,W] → [N,C,1,1,1]。

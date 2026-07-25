@@ -10,7 +10,7 @@
 
 /*!
  * \file test_in_training_reduce_v2_tiling.cpp
- * \brief 迭代一 A2 核心路径 UT —— Tiling（AR_FULL_REDUCE / R 全载）
+ * \brief arch35 核心路径 UT —— Tiling（AR_FULL_REDUCE / R 全载）
  *   契约（spec.yaml / DESIGN §5.1/§6.3）：
  *     - TilingKey == 200000（AR_FULL_REDUCE）
  *     - IsCapable 对 NCHW / ND / NCDHW 返回 true（一期支持）
