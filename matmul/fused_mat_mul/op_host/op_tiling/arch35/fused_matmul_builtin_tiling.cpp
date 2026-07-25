@@ -356,7 +356,7 @@ ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, MatMulV3Args
     const auto& aShape = context.GetInputShape(0)->GetOriginShape();
     const auto& bShape = context.GetInputShape(1)->GetOriginShape();
     if (npuArch != NpuArch::DAV_RESV && IsBatchBroadcast(aShape, bShape)) {
-        OP_LOGE(args.opName, "batch broadcast is only supported on DAV_RESV, but current npu arch is %d.",
+        OP_LOGE(args.opName, "Batch broadcast is only supported on DAV_RESV, but current npu arch is %d.",
                 static_cast<int32_t>(npuArch));
         return ge::GRAPH_FAILED;
     }
