@@ -30,6 +30,8 @@ extern "C" {
 namespace {
 static constexpr size_t RANK_4D = 4;
 static constexpr size_t RANK_5D = 5;
+static constexpr size_t ND_MIN_DIM_NUM = 2;
+static constexpr size_t ND_MAX_DIM_NUM = 8;
 static constexpr size_t DIM_ZERO = 0;
 static constexpr size_t DIM_ONE = 1;
 static constexpr size_t TENSOR_NUM = 2;
@@ -85,10 +87,25 @@ static bool CheckShape(const aclTensor* x, const aclTensor* sum, const aclTensor
     auto sumShape = sum->GetViewShape();
     auto squareSumShape = squareSum->GetViewShape();
     size_t xRank = xShape.GetDimNum();
+    auto xFormat = x->GetStorageFormat();
 
-    OP_CHECK(xRank == RANK_4D || xRank == RANK_5D,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is expected rank of x is 4 or 5, but got %zu", xRank),
-             return false);
+    // rank 校验按 format 分路，与 tiling 层一致：NCHW→4D，NCDHW→5D，ND→2~8D
+    if (xFormat == op::Format::FORMAT_NCHW) {
+        OP_CHECK(xRank == RANK_4D,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is expected rank of x is 4 when format is NCHW, but got %zu",
+                         xRank),
+                 return false);
+    } else if (xFormat == op::Format::FORMAT_NCDHW) {
+        OP_CHECK(xRank == RANK_5D,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is expected rank of x is 5 when format is NCDHW, but got %zu",
+                         xRank),
+                 return false);
+    } else { // ND
+        OP_CHECK(xRank >= ND_MIN_DIM_NUM && xRank <= ND_MAX_DIM_NUM,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is expected rank of x is in [2, 8] when format is ND, but got %zu",
+                         xRank),
+                 return false);
+    }
     OP_CHECK(sumShape.GetDimNum() == xRank && squareSumShape.GetDimNum() == xRank,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                      "It is expected dimNum of sum/squareSum equals to x rank(%zu), but got sum %zu / squareSum %zu",

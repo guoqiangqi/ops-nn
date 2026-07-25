@@ -64,7 +64,7 @@ public:
         aicore_config.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "in_training_reduce_v2_apt");
+            .ExtendCfgInfo("opFile.value", "in_training_reduce_v2");
         this->AICore().AddConfig("ascend950", aicore_config);
     }
 };

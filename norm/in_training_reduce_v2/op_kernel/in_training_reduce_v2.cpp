@@ -8,9 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
- * \file in_training_reduce_v2_apt.cpp
- * \brief
+/*!
+ * \file in_training_reduce_v2.cpp
+ * \brief in_training_reduce_v2 kernel entry (Ascend950 / arch35 only)
  */
 
 #include "kernel_operator.h"
