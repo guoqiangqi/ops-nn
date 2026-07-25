@@ -91,16 +91,16 @@ REG_OP(AdaptiveMaxPool2d)
     * Compatible with the TensorFlow operator ApplyAddSign.
     */
     REG_OP(ApplyAddSign)
-        .INPUT(var, TensorType::NumberType())
-        .INPUT(m, TensorType::NumberType())
-        .INPUT(lr, TensorType::NumberType())
-        .INPUT(alpha, TensorType::NumberType())
-        .INPUT(sign_decay, TensorType::NumberType())
-        .INPUT(beta, TensorType::NumberType())
-        .INPUT(grad, TensorType::NumberType())
-        .OUTPUT(var, TensorType::NumberType())
-        .ATTR(use_locking, Bool, false)
-        .OP_END_FACTORY_REG(ApplyAddSign)
+    .INPUT(var, TensorType::NumberType())
+    .INPUT(m, TensorType::NumberType())
+    .INPUT(lr, TensorType::NumberType())
+    .INPUT(alpha, TensorType::NumberType())
+    .INPUT(sign_decay, TensorType::NumberType())
+    .INPUT(beta, TensorType::NumberType())
+    .INPUT(grad, TensorType::NumberType())
+    .OUTPUT(var, TensorType::NumberType())
+    .ATTR(use_locking, Bool, false)
+    .OP_END_FACTORY_REG(ApplyAddSign)
 
     /**
      * @brief Anti quantizes the input . \n
