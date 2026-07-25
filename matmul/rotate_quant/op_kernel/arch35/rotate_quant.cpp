@@ -14,12 +14,10 @@
  */
 
 #include "kernel_operator.h"
-#include "rotate_quant_basic_cmct.h"
+#include "rotate_quant_blaze.h"
 
 using namespace AscendC;
 using namespace RotateQuantNS;
-using namespace Cmct;
-using namespace Cmct::Gemm;
 using RotateQuantAptOpt::RotateQuantAptTilingData;
 
 extern "C" __global__ __aicore__ void rotate_quant(
@@ -34,6 +32,6 @@ extern "C" __global__ __aicore__ void rotate_quant(
         return;
     }
 
-    RotateQuantCmctKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, layout::RowMajor>(
+    RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, layout::RowMajor>(
         x, rot, alpha, y, scale, userWorkspace, tilingData);
 }
