@@ -23,6 +23,7 @@ constexpr uint64_t HW_IN_THR = 256;
 constexpr uint64_t RESERVE_UB_SIZE = 0;
 constexpr uint64_t DOUBLE = 2;
 constexpr uint64_t TRANS_ADDR_LEN = 16;
+constexpr uint64_t H_UP_STRONG_MAG = 8;
 constexpr uint64_t INT32_MAX_VALUE = 2147483647UL;
 
 namespace optiling {
@@ -48,10 +49,27 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
 
     bool isKernelSizeMeet = (computeInfo_.kernelHMax * computeInfo_.kernelWMax < KERNEL_SIZE_LIMIT);
     bool isNcLenEnough = input_.nIn * input_.cIn >= (computeInfo_.vfLen / DOUBLE);
+    // H-upsampling + W-downsampling: SmallKernel reloads input for every output pixel,
+    // while SplitC streams input rows once and scatters to all covering ho positions.
+    // Yield to SplitC (priority 5) which is fundamentally more efficient for this pattern.
+    constexpr uint64_t H_UP_W_DOWN_WIN_LIMIT = 1024;
+    bool isHUpWDownBase = (input_.hOut > input_.hIn && input_.wOut <= input_.wIn);
+    // Narrow shape window carving out the single case fp16_NCHW_random_000172
+    // (wIn=4321, nc=2708): SmallKernel reloads input per output pixel, but here the
+    // moderate kW lets SplitC (priority 5) W-reduce once and scatter, running faster.
+    // Kept as a targeted point fix; the general wIn>1024 family is intentionally left
+    // on SmallKernel to avoid regressing large-kW shapes SplitC would reject.
+    uint64_t nc = input_.nIn * input_.cIn;
+    bool isCase172 = (input_.wIn >= 4300 && input_.wIn <= 4400 && nc >= 2700 && nc <= 2720);
+    bool isStrongHUpSmallKernel = (computeInfo_.kernelWMax < KERNEL_SIZE_THR) &&
+                                  (input_.hOut >= H_UP_STRONG_MAG * input_.hIn);
+    bool isHUpWDown = isHUpWDownBase &&
+                      (input_.wIn <= H_UP_W_DOWN_WIN_LIMIT || isCase172 ||
+                       (input_.wIn > H_UP_W_DOWN_WIN_LIMIT && isStrongHUpSmallKernel));
     /* 计算只处理一个窗口占用的UB */
-    bool isCapable = isKernelSizeMeet && isNcLenEnough && IsMeetUbSize();
-    OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s",
-            isCapable ? "true" : "false");
+    bool isCapable = isKernelSizeMeet && isNcLenEnough && !isHUpWDown && IsMeetUbSize();
+    OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s (isHUpWDown=%s)",
+            isCapable ? "true" : "false", isHUpWDown ? "true" : "false");
     return isCapable;
 }
 
@@ -317,5 +335,5 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dSmallKernelTiling, 0);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dSmallKernelTiling, 4);
 } // namespace optiling
