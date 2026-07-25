@@ -631,6 +631,19 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     auto shape = index->GetStorageShape();
 
     bool aicore910b = aicoreSupport && flag910b;
+
+    // On 910B/910_93 (aicore910b=true), only fp32+sum+include_self=true is verified safe.
+    // All other dtype/reduce/include_self combinations are intercepted for stability.
+    // 310P (aicore910b=false) is not affected by this restriction.
+    if (aicore910b &&
+        !(selfContiguous->GetDataType() == op::DataType::DT_FLOAT && reduction == REDUCTION_ADD && includeSelf)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "scatter_reduce only supports dtype=float32, reduce=sum, include_self=true. "
+                "Got dtype=%s, reduce=%s, include_self=%d.",
+                op::ToString(selfContiguous->GetDataType()).GetString(), reduction.c_str(), includeSelf ? 1 : 0);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     // index的步长为[1,0]或者[x,1,0] 且x不为0，是index expand场景，走scatteraddwithsorted,
     // 超过16777216的FP32无法精准表示整数
     bool expandFlag = includeSelf && aicore910b &&
@@ -900,6 +913,24 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int6
 {
     CHECK_COND(IsValidScatterReduce(reduce), ACLNN_ERR_PARAM_INVALID,
                "reduce must be one of [0(none), 1(add), 2(mul), 3(max), 4(min), 5(mean)].");
+
+    // On 910B/910_93, only fp32+sum+include_self=true is verified safe.
+    // Intercepted at the entry point to cover both NoTranspose and Base paths.
+    // 310P (NpuArch::DAV_2002) is not affected.
+    if (self != nullptr) {
+        auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        if (curArch == NpuArch::DAV_2201) {
+            const std::string& reduction = GetReduceStr(reduce);
+            if (!(self->GetDataType() == op::DataType::DT_FLOAT && reduction == REDUCTION_ADD && includeSelf)) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "scatter_reduce only supports dtype=float32, reduce=sum, include_self=true. "
+                        "Got dtype=%s, reduce=%s, include_self=%d.",
+                        op::ToString(self->GetDataType()).GetString(), reduction.c_str(), includeSelf ? 1 : 0);
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+        }
+    }
+
     return ExecScatterGetWorkspaceSize(self, dim, index, src, reduce, out, workspaceSize, executor, includeSelf);
 }
 
