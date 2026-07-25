@@ -34,6 +34,22 @@ def _wrap_to_int4(q):
     return ((q + 8) & 15) - 8
 
 
+def _pack_int4(values):
+    vals = np.asarray(values).astype(np.int8).reshape(-1)
+    if vals.size % 2:
+        vals = np.pad(vals, (0, 1), mode="constant")
+    pairs = vals.reshape(-1, 2).view(np.uint8) & np.uint8(0x0F)
+    return (pairs[:, 0] | (pairs[:, 1] << np.uint8(4))).astype(np.uint8, copy=False)
+
+
+def _unpack_int4(packed, size):
+    raw = np.asarray(packed, dtype=np.uint8).reshape(-1)
+    unpacked = np.empty(raw.size * 2, dtype=np.uint8)
+    unpacked[0::2] = raw & np.uint8(0x0F)
+    unpacked[1::2] = (raw >> np.uint8(4)) & np.uint8(0x0F)
+    return unpacked[:size].view(_int4)
+
+
 def __golden_dynamic_quant_update_scatter_v2(
     x, indices, var, var_scale, var_offset, **kwargs
 ):
@@ -46,7 +62,7 @@ def __golden_dynamic_quant_update_scatter_v2(
     out_scale = np.array(var_scale, dtype=np.float32, copy=True)
     out_offset = np.array(var_offset, dtype=np.float32, copy=True)
     seq_len = out_var.shape[1] if out_var.ndim >= 2 else 0
-    var_flat = out_var.reshape(-1, hidden)
+    var_bytes = _pack_int4(out_var)
     scale_flat = out_scale.reshape(-1)
     offset_flat = out_offset.reshape(-1)
     indices_t = torch.as_tensor(np.asarray(indices), dtype=torch.int64).reshape(-1)
@@ -64,14 +80,19 @@ def __golden_dynamic_quant_update_scatter_v2(
         quantized_i64 = _wrap_to_int4(quantized.to(torch.int64))
 
         dst = b * seq_len + int(indices_t[b].item())
-        var_flat[dst] = quantized_i64.numpy().astype(out_var.dtype, copy=False)
+        packed = _pack_int4(quantized_i64.numpy())
+        byte_base = dst * hidden // 2
+        byte_end = min(byte_base + packed.size, var_bytes.size)
+        if 0 <= byte_base < byte_end:
+            var_bytes[byte_base:byte_end] = packed[: byte_end - byte_base]
         scale_flat[dst] = np.float32(scale.item())
         offset_flat[dst] = np.float32(-offset_quant.item())
 
+    out_var = _unpack_int4(var_bytes, out_var.size).reshape(out_var.shape)
     return [
         out_var,
-        out_scale.reshape(1, batch, seq_len),
-        out_offset.reshape(1, batch, seq_len),
+        out_scale,
+        out_offset,
     ]
 
 

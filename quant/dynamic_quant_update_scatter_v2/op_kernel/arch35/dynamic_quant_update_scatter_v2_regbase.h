@@ -43,8 +43,7 @@ constexpr uint32_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float); // 64
 constexpr float INT4_QUANT_MAX = 7.0f;
 constexpr float INT4_RANGE_INV = 1.0f / 15.0f;
 constexpr float QUANT_EPSILON = 1.0e-12f;
-constexpr float ROUND_HALF_EPS = 1.0e-5f;
-constexpr float TINY_SCALE_THRESHOLD = 1.0e-5f;
+constexpr float ROUND_HALF_EPS = 1.0e-7f;
 constexpr float NEG_ONE = -1.0f;
 #ifndef INFINITY
 #define INFINITY (__builtin_inff())
@@ -115,7 +114,7 @@ private:
         }
     }
 
-    __aicore__ inline int8_t RoundToInt4(float value, float scale)
+    __aicore__ inline int8_t RoundToInt4(float value)
     {
         if (value != value || value > 2147483647.0f || value < -2147483648.0f) {
             return 0;
@@ -123,12 +122,11 @@ private:
         int32_t rounded = static_cast<int32_t>(value);
         float frac = value - static_cast<float>(rounded);
         if (value >= 0.0f) {
-            if (frac >= 0.5f - ROUND_HALF_EPS) {
+            if (frac > 0.5f + ROUND_HALF_EPS || (frac >= 0.5f - ROUND_HALF_EPS && (rounded & 1) != 0)) {
                 ++rounded;
             }
         } else {
-            if (frac < -0.5f - ROUND_HALF_EPS ||
-                (frac <= -0.5f + ROUND_HALF_EPS && ((rounded & 1) != 0 || scale < TINY_SCALE_THRESHOLD))) {
+            if (frac < -0.5f - ROUND_HALF_EPS || (frac <= -0.5f + ROUND_HALF_EPS && (rounded & 1) != 0)) {
                 --rounded;
             }
         }
@@ -168,14 +166,13 @@ private:
         }
 
         const int64_t byteBase = dstRow * rowLen / 2;
-        const float backScale = SafeDiv(1.0f, scale);
         for (int64_t i = 0; i < rowLen; i += 2) {
             const int64_t byteOffset = byteBase + i / 2;
             if (byteOffset < 0 || byteOffset >= tiling_->varByteLen) {
                 continue;
             }
-            int8_t low = RoundToInt4(XToFloat(xGm_.GetValue(xBase + i)) * backScale + offset, scale);
-            int8_t high = RoundToInt4(XToFloat(xGm_.GetValue(xBase + i + 1)) * backScale + offset, scale);
+            int8_t low = RoundToInt4(SafeDiv(XToFloat(xGm_.GetValue(xBase + i)), scale) + offset);
+            int8_t high = RoundToInt4(SafeDiv(XToFloat(xGm_.GetValue(xBase + i + 1)), scale) + offset);
             varGm_.SetValue(byteOffset, PackInt4Pair(low, high));
         }
     }
