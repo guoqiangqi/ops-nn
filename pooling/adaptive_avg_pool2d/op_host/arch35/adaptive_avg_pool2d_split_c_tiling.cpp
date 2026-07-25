@@ -22,6 +22,7 @@ constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t SPLIT_C_MIN_NC_FOR_LOW_HIN = 64;
 constexpr uint64_t SPLIT_C_LOW_HIN_THRESHOLD = 4;
 constexpr uint64_t SPLIT_C_KLARGE_MIN_HOUT = 10;
+constexpr uint64_t SPLIT_C_LARGE_WIN_THRESHOLD = 512;
 constexpr uint64_t SPLIT_C_HUPSIMT_LARGE_WIN_THRESHOLD = 2048;
 
 namespace optiling {
@@ -47,7 +48,9 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     bool isHOutValid = (input_.hOut > 1);
     uint64_t nc = input_.nIn * input_.cIn;
-    bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
+    bool isSimtWorse = (input_.wIn > SPLIT_C_LARGE_WIN_THRESHOLD);
+    bool isShapeEfficient = isSimtWorse ||
+                            !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
     bool isKLargeHOutTooSmall = (isKernelLarge && !isWBigKernel && !isHUpsampling &&
                                 input_.hOut <= SPLIT_C_KLARGE_MIN_HOUT);
     bool isLowNcLargeWinHUpsample = isHUpsampling && !isNcEnough && (nc >= 24) &&

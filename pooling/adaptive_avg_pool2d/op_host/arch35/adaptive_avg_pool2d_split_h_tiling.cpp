@@ -198,12 +198,12 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
         computeInfo_.hiFactor = bestHiF;
         computeInfo_.hoFactor = bestHoF;
 
-        OptimizeHoFactorForCores(computeInfo_);
-
         if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
             computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32) {
-            TryHalfNcFactorSplitH(computeInfo_, meetUb);
+            TryHalfNcFactor(computeInfo_, input_.hOut, meetUb);
         }
+
+        OptimizeHoFactorForCores(computeInfo_);
     } else {
         // W↑: also DMA-call-bound when wIn is small. Search hiF upward like W↓.
         computeInfo_.ncFactor = computeInfo_.vfLen;
@@ -256,12 +256,12 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
         computeInfo_.hiFactor = bestHiF;
         computeInfo_.hoFactor = bestHoF;
 
-        OptimizeHoFactorForCores(computeInfo_);
-
         if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
             computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32) {
-            TryHalfNcFactorSplitH(computeInfo_, meetUb);
+            TryHalfNcFactor(computeInfo_, input_.hOut, meetUb);
         }
+
+        OptimizeHoFactorForCores(computeInfo_);
     }
 
     if (input_.hIn == 1 && computeInfo_.kernelWMax == 1) {
