@@ -70,6 +70,12 @@ __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const 
     }
     return self->ctx.b1UbPong_.template Get<typename Intf::SrcBT>();
 }
+} // namespace Convolution3DBackpropFunc
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
+#include "impl/conv_bp_input_sub_func.h"
+#endif
+namespace Convolution3DBackpropFunc {
 
 using TypeFalse = struct {
     __uint128_t _[1024];
