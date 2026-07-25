@@ -404,7 +404,8 @@ void AdaptiveSlidingWindowMixBasicAPITiling::SetTilingData()
                           sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData) :
                           sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
-    tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(IsWeightMustHitL2(inputParams_));
+    tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
+        IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
     if (inputParams_.isDoubleScale) {
         tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
     } else if (inputParams_.isPertoken) {
