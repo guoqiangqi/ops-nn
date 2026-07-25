@@ -104,7 +104,7 @@ bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
     if (input_.wOut > input_.wIn) {
         bool isKW1 = (input_.wOut % input_.wIn == 0);
         if (isKW1) {
-            uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
+            uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn, false);
             uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
             return (baseOccupy + wiBufSize) <= computeInfo_.availableUbSize;
         }
