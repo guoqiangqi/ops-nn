@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cstring>
 #include <securec.h>
+#include <string>
 
 #include "error_util.h"
 #include "log/log.h"
@@ -116,9 +117,11 @@ ge::graphStatus GetPlatform(gert::TilingContext* context, int64_t& coreNum, int6
     uint64_t ub = 0;
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
     ubSize = static_cast<int64_t>(ub);
-    OP_CHECK_IF(coreNum <= 0 || ubSize <= UB_RESERVED_BYTES,
-                OP_LOGE(context->GetNodeName(), "invalid platform coreNum %ld ubSize %ld", coreNum, ubSize),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        coreNum <= 0 || ubSize <= UB_RESERVED_BYTES,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "platform", std::to_string(coreNum).c_str(),
+                                              "core num should be positive and UB size should exceed reserved bytes"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 } // namespace
@@ -128,8 +131,10 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     int64_t coreNum = 0;
     int64_t ubSize = 0;
-    OP_CHECK_IF(GetPlatform(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "get platform failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        GetPlatform(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "get platform failed"),
+        return ge::GRAPH_FAILED);
 
     auto x1Desc = context->GetInputDesc(INPUT_X1);
     OP_CHECK_NULL_WITH_CONTEXT(context, x1Desc);
@@ -149,7 +154,9 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
         }
         d = shp.GetDim(rank - 1);
     }
-    OP_CHECK_IF(d <= 0 || n <= 0, OP_LOGE(context->GetNodeName(), "invalid N=%ld D=%ld", n, d),
+    OP_CHECK_IF(d <= 0 || n <= 0,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x1", std::to_string(d).c_str(),
+                                                         "N and D should be positive"),
                 return ge::GRAPH_FAILED);
 
     auto attrs = context->GetAttrs();
@@ -172,8 +179,8 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
     int64_t reduceTmpBytes = 0;
     int64_t explicitBytes = 0;
     OP_CHECK_IF(!SelectUbTile(n, dAlign, dtSize, ubSize, ubTileRows, reduceTmpBytes, explicitBytes),
-                OP_LOGE(context->GetNodeName(), "insufficient UB for D=%ld dAlign=%ld dtypeSize=%ld ubSize=%ld", d,
-                        dAlign, dtSize, ubSize),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "D", std::to_string(d).c_str(),
+                                                      "insufficient UB for selected tile"),
                 return ge::GRAPH_FAILED);
 
     // "none": split rows across cores (each core writes its own y rows).
@@ -190,8 +197,10 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
 
     auto tiling = context->GetTilingData<CosineEmbeddingLossTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
-                OP_LOGE(context->GetNodeName(), "memset tiling failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "memset tiling failed"),
+        return ge::GRAPH_FAILED);
     tiling->n = n;
     tiling->d = d;
     tiling->dAlign = dAlign;

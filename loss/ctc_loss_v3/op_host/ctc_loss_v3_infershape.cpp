@@ -17,6 +17,7 @@
 #include "log/log.h"
 #include "op_api/op_util.h"
 #include "register/op_impl_registry.h"
+#include <string>
 #include "util/shape_util.h"
 
 using namespace ge;
@@ -67,19 +68,23 @@ static ge::graphStatus CheckTensorAndBlankValid(const gert::InferShapeContext* c
 {
     int64_t logProbsDimNum = logProbsShape->GetDimNum();
     if (logProbsDimNum != EXPECTED_LOG_PROBS_DIM_NUM) {
-        OP_LOGE(context->GetNodeName(), "the dim num of log_probs should be 3, but got %ld.", logProbsDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "log_probs",
+                                                 std::to_string(logProbsDimNum).c_str(), "dim num should be 3");
         return ge::GRAPH_FAILED;
     }
 
     int64_t symbolSet = logProbsShape->GetDim(2);
-    OP_CHECK_IF(symbolSet == 0, OP_LOGE(context->GetNodeName(), "The value of symbolSet cannot be 0."),
+    OP_CHECK_IF(symbolSet == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "The value of symbolSet cannot be 0."),
                 return ge::GRAPH_FAILED);
 
     auto targetsShape = context->GetInputShape(INPUT_TARGETS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, targetsShape);
     int64_t targetsDimNum = targetsShape->GetDimNum();
     if ((targetsDimNum != EXPECTED_TARGETS_DIM_NUM_1D) && (targetsDimNum != EXPECTED_TARGETS_DIM_NUM_2D)) {
-        OP_LOGE(context->GetNodeName(), "the dim num of targets should be 1 or 2, but got %ld.", targetsDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "targets",
+                                                 std::to_string(targetsDimNum).c_str(), "dim num should be 1 or 2");
         return ge::GRAPH_FAILED;
     }
 
@@ -87,7 +92,8 @@ static ge::graphStatus CheckTensorAndBlankValid(const gert::InferShapeContext* c
     const int64_t* blank = attrs->GetAttrPointer<int64_t>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, blank);
     if (*blank < 0) {
-        OP_LOGE(context->GetNodeName(), "blank must be greater and equal than 0.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                              "blank must be greater and equal than 0.");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -98,10 +104,9 @@ static ge::graphStatus CheckTarget(const gert::InferShapeContext* context, int64
     auto targetsShape = context->GetInputShape(INPUT_TARGETS_IDX);
     if ((targetsShape->GetDimNum() == 1) && (targetsShape->GetShapeSize() != targetLengthsSum) &&
         (targetsShape->GetShapeSize() >= 0)) {
-        OP_LOGE(context->GetNodeName(),
-                "targets is 1D, the size of targets should be euqal to the sum of target_lengths, but got targets %s, "
-                "the sum of target_lengths %ld.",
-                Shape2String(*targetsShape).c_str(), targetLengthsSum);
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "targets",
+                                                  std::to_string(targetsShape->GetShapeSize()).c_str(),
+                                                  "1D targets size should equal the sum of target_lengths");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -146,7 +151,8 @@ static ge::graphStatus InferShape4CTCLossV3(gert::InferShapeContext* context)
     int64_t labelLen = -1;
     int64_t targetLengthsSum = 0;
     if (GetMaxTargetLengths(targetLengthsTensor, batchSize, labelLen, targetLengthsSum) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "GetMaxTargetLengths failed.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                              "GetMaxTargetLengths failed.");
         return ge::GRAPH_FAILED;
     }
     if (CheckTarget(context, targetLengthsSum) != ge::GRAPH_SUCCESS) {

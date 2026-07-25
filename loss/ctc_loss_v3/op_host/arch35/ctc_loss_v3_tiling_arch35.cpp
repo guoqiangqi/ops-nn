@@ -340,7 +340,9 @@ ge::graphStatus Tiling4CTCLossV3ForAscendC(gert::TilingContext* context)
         threadsTarget = DIM2 * maxTargetLength + 1;
     }
     int32_t threadsMaxBatch = MAX_THREAD / threadsTarget;
-    OP_CHECK_IF(totalCoreNum == 0, OP_LOGE("Tiling4CTCLossV3ForAscendC", "totalCoreNum is zero."),
+    OP_CHECK_IF(totalCoreNum == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("Tiling4CTCLossV3ForAscendC", "parameter", "invalid",
+                                                      "totalCoreNum is zero."),
                 return ge::GRAPH_FAILED);
     int32_t threadsPerBlockBatch = (logProbsDimSize1 + totalCoreNum - 1) / totalCoreNum;
     blockDimX = threadsTarget;
@@ -365,7 +367,8 @@ ge::graphStatus Tiling4CTCLossV3ForAscendC(gert::TilingContext* context)
     currentWorkspace[0] = SYSTEM_WORKSPACE_SIZE + EXTRA_WORKSPACE_SIZE;
     tilingData.set_workspaceSize(currentWorkspace[0]);
     OP_CHECK_IF(CTCLossV3SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "CTCLossV3SetTilingData set tiling data fail."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "CTCLossV3SetTilingData set tiling data fail."),
                 return ge::GRAPH_FAILED);
     PrintTilingData(tilingData);
     return ge::GRAPH_SUCCESS;
@@ -380,7 +383,8 @@ static ge::graphStatus SetTotalCoreNum(gert::TilingParseContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo4AscendC->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((compileInfo4AscendC->totalCoreNum <= 0),
-                OP_LOGE(context->GetNodeName(), "TilingPrepare4CTCLossV3 fail to get core num."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "TilingPrepare4CTCLossV3 fail to get core num."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

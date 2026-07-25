@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstdint>
+#include <string>
 
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
@@ -74,9 +75,14 @@ ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, 
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto platform = platform_ascendc::PlatformAscendC(platformInfo);
     coreNum = platform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "AIV core number is zero"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "AIV core number is zero"),
+                return ge::GRAPH_FAILED);
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize <= UB_RESERVED_BYTES, OP_LOGE(context, "UB size is invalid: %lu", ubSize),
+    OP_CHECK_IF(ubSize <= UB_RESERVED_BYTES,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "UB", std::to_string(ubSize).c_str(),
+                                                      "UB size should exceed reserved bytes"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -98,26 +104,37 @@ ge::graphStatus CheckDtypes(gert::TilingContext* context)
 {
     ge::DataType dataType = context->GetInputDesc(INPUT_DY)->GetDataType();
     OP_CHECK_IF(dataType != ge::DT_FLOAT && dataType != ge::DT_FLOAT16 && dataType != ge::DT_BF16,
-                OP_LOGE(context, "dy dtype is unsupported"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "dy dtype is unsupported"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->GetInputDesc(INPUT_X)->GetDataType() != dataType ||
                     context->GetInputDesc(INPUT_GX)->GetDataType() != dataType ||
                     context->GetInputDesc(INPUT_GAMMA)->GetDataType() != dataType ||
                     context->GetOutputDesc(OUTPUT_DX)->GetDataType() != dataType ||
                     context->GetOutputDesc(OUTPUT_DGX)->GetDataType() != dataType,
-                OP_LOGE(context, "dy/x/gx/gamma/dx/dgx dtypes must match"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "dy/x/gx/gamma/dx/dgx dtypes must match"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->GetInputDesc(INPUT_MEAN)->GetDataType() != ge::DT_FLOAT ||
                     context->GetInputDesc(INPUT_RSTD)->GetDataType() != ge::DT_FLOAT ||
                     context->GetOutputDesc(OUTPUT_DBETA)->GetDataType() != ge::DT_FLOAT ||
                     context->GetOutputDesc(OUTPUT_DGAMMA)->GetDataType() != ge::DT_FLOAT,
-                OP_LOGE(context, "mean/rstd/dbeta/dgamma must be float32"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "mean/rstd/dbeta/dgamma must be float32"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus MulShapeDim(gert::TilingContext* context, uint64_t& product, int64_t dim)
 {
-    OP_CHECK_IF(dim <= 0, OP_LOGE(context, "all shape dimensions must be positive"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(dim <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "all shape dimensions must be positive"),
+                return ge::GRAPH_FAILED);
     uint64_t value = static_cast<uint64_t>(dim);
-    OP_CHECK_IF(product > UINT64_MAX / value, OP_LOGE(context, "shape product overflows uint64"),
+    OP_CHECK_IF(product > UINT64_MAX / value,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "shape product overflows uint64"),
                 return ge::GRAPH_FAILED);
     product *= value;
     return ge::GRAPH_SUCCESS;
@@ -140,13 +157,21 @@ ge::graphStatus CheckShapes(gert::TilingContext* context, uint64_t& numRows, uin
     size_t gammaRank = gamma.GetDimNum();
     OP_CHECK_IF(xRank < MIN_X_RANK || xRank > MAX_X_RANK || gammaRank < MIN_GAMMA_RANK || gammaRank > MAX_GAMMA_RANK ||
                     xRank <= gammaRank,
-                OP_LOGE(context, "rank is outside the DeepNormGrad support range"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "rank is outside the DeepNormGrad support range"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(!SameShape(dy, x) || !SameShape(dy, gx) || !SameShape(dy, dx) || !SameShape(dy, dgx),
-                OP_LOGE(context, "dy/x/gx/dx/dgx shapes must match"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "dy/x/gx/dx/dgx shapes must match"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(mean.GetDimNum() != xRank || rstd.GetDimNum() != xRank,
-                OP_LOGE(context, "mean/rstd ranks must match dy rank"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "mean/rstd ranks must match dy rank"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(!SameShape(gamma, dbeta) || !SameShape(gamma, dgamma),
-                OP_LOGE(context, "dbeta/dgamma shapes must match gamma"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "dbeta/dgamma shapes must match gamma"),
+                return ge::GRAPH_FAILED);
 
     for (size_t i = 0; i < xRank; ++i) {
         OP_CHECK_IF(dy.GetDim(i) == 0,
@@ -160,7 +185,9 @@ ge::graphStatus CheckShapes(gert::TilingContext* context, uint64_t& numRows, uin
     for (size_t i = 0; i < leadingRank; ++i) {
         OP_CHECK_IF(MulShapeDim(context, numRows, dy.GetDim(i)) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
         OP_CHECK_IF(mean.GetDim(i) != dy.GetDim(i) || rstd.GetDim(i) != dy.GetDim(i),
-                    OP_LOGE(context, "mean/rstd leading dimensions must match dy"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                          "mean/rstd leading dimensions must match dy"),
+                    return ge::GRAPH_FAILED);
     }
 
     numCols = 1;
@@ -168,7 +195,9 @@ ge::graphStatus CheckShapes(gert::TilingContext* context, uint64_t& numRows, uin
         int64_t gammaDim = gamma.GetDim(i);
         OP_CHECK_IF(MulShapeDim(context, numCols, gammaDim) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
         OP_CHECK_IF(dy.GetDim(leadingRank + i) != gammaDim,
-                    OP_LOGE(context, "gamma shape must match the trailing dy dimensions"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                          "gamma shape must match the trailing dy dimensions"),
+                    return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -179,7 +208,10 @@ ge::graphStatus CalcTileLength(gert::TilingContext* context, uint64_t ubSize, ui
     uint64_t maxElements = (ubSize - UB_RESERVED_BYTES) / bytesPerElement;
     maxElements = std::min<uint64_t>(maxElements, MAX_TILE_LENGTH);
     maxElements = maxElements / VL_FP32 * VL_FP32;
-    OP_CHECK_IF(maxElements < VL_FP32, OP_LOGE(context, "UB cannot hold one regbase tile"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(maxElements < VL_FP32,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "UB cannot hold one regbase tile"),
+                return ge::GRAPH_FAILED);
     tileLength = static_cast<uint32_t>(maxElements);
     return ge::GRAPH_SUCCESS;
 }
@@ -188,7 +220,10 @@ ge::graphStatus SetTilingData(gert::TilingContext* context, uint64_t numRows, ui
                               uint64_t ubSize, float alpha)
 {
     int64_t dtypeSizeSigned = GetSizeByDataType(context->GetInputDesc(INPUT_DY)->GetDataType());
-    OP_CHECK_IF(dtypeSizeSigned <= 0, OP_LOGE(context, "invalid input dtype size"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(dtypeSizeSigned <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "invalid input dtype size"),
+                return ge::GRAPH_FAILED);
     uint32_t dtypeSize = static_cast<uint32_t>(dtypeSizeSigned);
     uint32_t tileLength = 0;
     OP_CHECK_IF(CalcTileLength(context, ubSize, dtypeSize, tileLength) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
@@ -199,7 +234,10 @@ ge::graphStatus SetTilingData(gert::TilingContext* context, uint64_t numRows, ui
     uint64_t colsPerCore = CeilAlign(CeilDiv(numCols, coreNum), blockElements);
     uint64_t gammaBetaBlockDim = CeilDiv(numCols, colsPerCore);
     uint64_t blockDim = std::max(backwardBlockDim, gammaBetaBlockDim);
-    OP_CHECK_IF(blockDim > UINT32_MAX, OP_LOGE(context, "block dim exceeds uint32"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(blockDim > UINT32_MAX,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "block dim exceeds uint32"),
+                return ge::GRAPH_FAILED);
 
     auto workspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
@@ -208,7 +246,9 @@ ge::graphStatus SetTilingData(gert::TilingContext* context, uint64_t numRows, ui
     auto tiling = context->GetTilingData<DeepNormGradTilingDataArch35>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(DeepNormGradTilingDataArch35), 0, sizeof(DeepNormGradTilingDataArch35)) != EOK,
-                OP_LOGE(context, "failed to clear tiling data"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "failed to clear tiling data"),
+                return ge::GRAPH_FAILED);
     tiling->numRows = numRows;
     tiling->numCols = numCols;
     tiling->rowsPerCore = rowsPerCore;

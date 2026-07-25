@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <securec.h>
+#include <string>
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "util/math_util.h"
@@ -37,46 +38,72 @@ ge::graphStatus Tiling4DynamicQuantUpdateScatterV2Regbase(gert::TilingContext* c
         return ge::GRAPH_FAILED;
     }
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(context->GetNodeName(), "platformInfo is null"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        platformInfo == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "platformInfo is null"),
+        return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     int64_t vectorCoreNum = static_cast<int64_t>(ascendcPlatform.GetCoreNumAiv());
-    OP_CHECK_IF(vectorCoreNum <= 0, OP_LOGE(context->GetNodeName(), "vectorCoreNum <= 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        vectorCoreNum <= 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "vectorCoreNum <= 0"),
+        return ge::GRAPH_FAILED);
 
     // x shape: (..., H) ; rowLen = H ; rowNum = product of leading dims
     auto xShape = context->GetInputShape(X_INDEX);
-    OP_CHECK_IF(xShape == nullptr, OP_LOGE(context->GetNodeName(), "x shape is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xShape == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "x shape is null"),
+        return ge::GRAPH_FAILED);
     const auto& xStorage = xShape->GetStorageShape();
     size_t xDimNum = xStorage.GetDimNum();
-    OP_CHECK_IF(xDimNum < DIM_TWO, OP_LOGE(context->GetNodeName(), "x rank must be >= 2"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xDimNum < DIM_TWO,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "x rank must be >= 2"),
+        return ge::GRAPH_FAILED);
     int64_t rowLen = xStorage.GetDim(xDimNum - 1);
     OP_CHECK_IF(rowLen <= 0 || (rowLen % DIM_TWO != 0),
-                OP_LOGE(context->GetNodeName(), "x last dim must be positive and even for int4, got %ld", rowLen),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(rowLen).c_str(),
+                                                         "last dim must be positive and even for int4"),
                 return ge::GRAPH_FAILED);
     int64_t rowNum = 1;
     for (size_t i = 0; i + 1 < xDimNum; ++i) {
         rowNum *= xStorage.GetDim(i);
     }
-    OP_CHECK_IF(rowNum <= 0, OP_LOGE(context->GetNodeName(), "x row num must be positive"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(rowNum <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "x row num must be positive"),
+                return ge::GRAPH_FAILED);
 
     // var out shape: (B, S, H)
     auto varShape = context->GetOutputShape(VAR_OUT_INDEX);
-    OP_CHECK_IF(varShape == nullptr, OP_LOGE(context->GetNodeName(), "var out shape is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        varShape == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "var out shape is null"),
+        return ge::GRAPH_FAILED);
     const auto& varStorage = varShape->GetStorageShape();
-    OP_CHECK_IF(varStorage.GetDimNum() < DIM_TWO, OP_LOGE(context->GetNodeName(), "var rank must be >= 2"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        varStorage.GetDimNum() < DIM_TWO,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "var rank must be >= 2"),
+        return ge::GRAPH_FAILED);
     int64_t batchSize = varStorage.GetDim(0);
     int64_t dstSeqLen = varStorage.GetDim(1);
 
     // block-balanced core split (head cores full, one tail core)
     int64_t rowPerHeadCore = Ops::Base::CeilDiv(rowNum, vectorCoreNum);
-    OP_CHECK_IF(rowPerHeadCore <= 0, OP_LOGE(context->GetNodeName(), "rowPerHeadCore <= 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        rowPerHeadCore <= 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "rowPerHeadCore <= 0"),
+        return ge::GRAPH_FAILED);
     int64_t coreNum = Ops::Base::CeilDiv(rowNum, rowPerHeadCore);
     int64_t rowPerTailCore = rowNum - (coreNum - 1) * rowPerHeadCore;
     int64_t alignRowLen = Ops::Base::CeilAlign(rowLen, VECTOR_LEN);
 
     auto rawTiling = context->GetTilingData<DynamicQuantUpdateScatterV2RegbaseTilingData>();
-    OP_CHECK_IF(rawTiling == nullptr, OP_LOGE(context->GetNodeName(), "GetTilingData null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        rawTiling == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "GetTilingData null"),
+        return ge::GRAPH_FAILED);
     (void)memset_s(rawTiling, sizeof(DynamicQuantUpdateScatterV2RegbaseTilingData), 0,
                    sizeof(DynamicQuantUpdateScatterV2RegbaseTilingData));
     rawTiling->coreNum = coreNum;
@@ -89,7 +116,10 @@ ge::graphStatus Tiling4DynamicQuantUpdateScatterV2Regbase(gert::TilingContext* c
     rawTiling->outAlignLen = alignRowLen;
 
     auto workspaces = context->GetWorkspaceSizes(1);
-    OP_CHECK_IF(workspaces == nullptr, OP_LOGE(context->GetNodeName(), "workspaces null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        workspaces == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "workspaces null"),
+        return ge::GRAPH_FAILED);
     workspaces[0] = WORKSPACE_BYTES;
     context->SetBlockDim(coreNum);
     context->SetTilingKey(TILING_KEY_REGBASE);

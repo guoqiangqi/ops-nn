@@ -2359,6 +2359,16 @@
   </tr>
   <tr>
     <td>loss</td>
+    <td><a href="../../loss/cosine_embedding_loss/README.md">cosine_embedding_loss</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>根据两个输入张量和目标标签计算余弦嵌入损失，支持none、sum和mean归约方式。</td>
+  </tr>
+  <tr>
+    <td>loss</td>
     <td><a href="../../loss/kl_div_loss_grad/README.md">kl_div_loss_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4637,6 +4647,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>Adam AMSGrad变体单步原地更新，用vhat历史最大值替代二阶矩参与权重更新，维护var/m/v/vhat状态以提升训练收敛稳定性。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adam_w_quant/README.md">apply_adam_w_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现AdamW优化器单步更新，并对m、v状态进行blockwise量化处理。</td>
   </tr>
     <tr>
     <td>optim</td>

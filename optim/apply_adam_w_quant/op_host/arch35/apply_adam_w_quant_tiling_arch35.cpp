@@ -22,6 +22,7 @@
 
 #include <cstdint>
 #include <securec.h>
+#include <string>
 #include "log/log.h"
 #include "error_util.h"
 #include "register/op_def_registry.h"
@@ -109,7 +110,9 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::GetAttributes()
     auto* attrBlockSize = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, attrBlockSize);
     blockSize_ = *attrBlockSize;
-    OP_CHECK_IF(blockSize_ != BLOCKSIZE, OP_LOGE(tilingContext_, "attr block_size should be 256, please check."),
+    OP_CHECK_IF(blockSize_ != BLOCKSIZE,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "attr block_size should be 256, please check."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -143,13 +146,19 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::CheckInputShape()
                        !IsSameShape(varShape, vShape);
     bool isQmapDiffShape = !IsSameShape(qmapMShape, qmapVShape) ||
                            static_cast<uint64_t>(qmapMShape.GetShapeSize()) != QMAP_SIZE;
-    OP_CHECK_IF(isDiffShape, OP_LOGE(tilingContext_, "var,grad,m,v should have same shape, please check."),
+    OP_CHECK_IF(isDiffShape,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "var,grad,m,v should have same shape, please check."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(isQmapDiffShape,
-                OP_LOGE(tilingContext_, "qmapM and qmapV should be same shape,shape is [256], please check."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        isQmapDiffShape,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                              "qmapM and qmapV should be same shape,shape is [256], please check."),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(stepShape.GetDimNum() != 1 || stepShape.GetDim(0) != 1,
-                OP_LOGE(tilingContext_, "step should have only one element, please check."), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "step should have only one element, please check."),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -165,7 +174,8 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::DetermineTilingKey()
     } else if (dtype == ge::DataType::DT_BF16) {
         tilingKey_ = TILINGKEY_DATA_VAR_BFLOAT16;
     } else {
-        OP_LOGE(tilingContext_, "var dtype should be float/float16/bfloat16, please check.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                              "var dtype should be float/float16/bfloat16, please check.");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -177,10 +187,15 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::DoTiling()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, platformInfoPtr);
     const auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     uint64_t aivNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(aivNum == 0, OP_LOGE(tilingContext_, "aivNum can not be 0, please check."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(aivNum == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "aivNum can not be 0, please check."),
+                return ge::GRAPH_FAILED);
     uint64_t maxUbSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, maxUbSize);
-    OP_CHECK_IF(maxUbSize == 0, OP_LOGE(tilingContext_, "ub size can not be 0, please check."),
+    OP_CHECK_IF(maxUbSize == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "ub size can not be 0, please check."),
                 return ge::GRAPH_FAILED);
 
     auto shapePtr = tilingContext_->GetInputShape(INDEX_IN_VAR);
@@ -189,24 +204,35 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::DoTiling()
     uint64_t oneBlockSize = static_cast<uint64_t>(blockSize_) *
                                 (SIZE_OF_FLOAT * ONE_BLOCK_NEED_BUF + SIZE_OF_FLOAT16 + SIZE_OF_FLOAT) +
                             (PER_BLOCK_OF_MAX_NUM + PER_BLOCK_OF_MAX_NUM) * SIZE_OF_FLOAT;
-    OP_CHECK_IF(oneBlockSize == 0, OP_LOGE(tilingContext_, "one core max size can not be 0, please check."),
+    OP_CHECK_IF(oneBlockSize == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "one core max size can not be 0, please check."),
                 return ge::GRAPH_FAILED);
     uint64_t reservedQmap = QMAP_SIZE * SIZE_OF_FLOAT * NUM_OF_QMAP;
-    OP_CHECK_IF(maxUbSize <= reservedQmap, OP_LOGE(tilingContext_, "ub size too small for qmap, please check."),
+    OP_CHECK_IF(maxUbSize <= reservedQmap,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "ub size too small for qmap, please check."),
                 return ge::GRAPH_FAILED);
     perCoreDoBlockNum_ = (maxUbSize - reservedQmap) / oneBlockSize;
-    OP_CHECK_IF(perCoreDoBlockNum_ == 0, OP_LOGE(tilingContext_, "one core do block num can not be 0, please check."),
+    OP_CHECK_IF(perCoreDoBlockNum_ == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "one core do block num can not be 0, please check."),
                 return ge::GRAPH_FAILED);
 
     uint64_t totalDataNum = static_cast<uint64_t>(shapePtr->GetStorageShape().GetShapeSize());
     uint64_t blockNum = CeilDiv(totalDataNum, static_cast<uint64_t>(blockSize_));
     uint64_t totalUseNumCore = CeilDiv(blockNum, perCoreDoBlockNum_);
-    OP_CHECK_IF(totalUseNumCore == 0, OP_LOGE(tilingContext_, "total use num core can not be 0, please check."),
+    OP_CHECK_IF(totalUseNumCore == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "total use num core can not be 0, please check."),
                 return ge::GRAPH_FAILED);
     lastCoreLastBlock_ = blockNum - (totalUseNumCore - 1) * perCoreDoBlockNum_;
     lastBlockSize_ = totalDataNum - (blockNum - 1) * static_cast<uint64_t>(blockSize_);
     useNumCore_ = CeilDiv(totalUseNumCore, CeilDiv(totalUseNumCore, aivNum));
-    OP_CHECK_IF(useNumCore_ == 0, OP_LOGE(tilingContext_, "use_num_core can't be 0."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(useNumCore_ == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "use_num_core can't be 0."),
+                return ge::GRAPH_FAILED);
 
     lastPreCoreRowWork_ = totalUseNumCore / useNumCore_;
     notLastCoreNum_ = totalUseNumCore - lastPreCoreRowWork_ * useNumCore_;
@@ -220,7 +246,9 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::SetTilingData()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, rawTilingData);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, rawTilingData->GetData());
     OP_CHECK_IF(rawTilingData->GetCapacity() < sizeof(ApplyAdamWQuantRegbaseTilingData),
-                OP_LOGE(tilingContext_, "tiling data capacity is less than ApplyAdamWQuantRegbaseTilingData size."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    tilingContext_->GetNodeName(), "parameter", "invalid",
+                    "tiling data capacity is less than ApplyAdamWQuantRegbaseTilingData size."),
                 return ge::GRAPH_FAILED);
 
     ApplyAdamWQuantRegbaseTilingData tiling;
@@ -242,7 +270,10 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::SetTilingData()
 
     auto ret = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(), &tiling,
                         sizeof(ApplyAdamWQuantRegbaseTilingData));
-    OP_CHECK_IF(ret != EOK, OP_LOGE(tilingContext_, "copy tiling data failed, ret=%d.", ret), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ret != EOK,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "memcpy_s",
+                                                      std::to_string(ret).c_str(), "copy tiling data failed"),
+                return ge::GRAPH_FAILED);
     rawTilingData->SetDataSize(sizeof(ApplyAdamWQuantRegbaseTilingData));
 
     tilingContext_->SetBlockDim(static_cast<uint32_t>(useNumCore_));
@@ -255,22 +286,34 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::SetTilingData()
 
 ge::graphStatus ApplyAdamWQuantRegbaseTiling::RunTiling()
 {
-    OP_CHECK_IF(tilingContext_ == nullptr, OP_LOGE("ApplyAdamWQuant", "tiling context is null"),
+    OP_CHECK_IF(
+        tilingContext_ == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("ApplyAdamWQuant", "parameter", "invalid", "tiling context is null"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetAttributes() != ge::GRAPH_SUCCESS,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "GetAttributes failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetAttributes() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "GetAttributes failed."),
+    OP_CHECK_IF(CheckInputShape() != ge::GRAPH_SUCCESS,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "input shape check failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckInputShape() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "input shape check failed."),
+    OP_CHECK_IF(DetermineTilingKey() != ge::GRAPH_SUCCESS,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "determine tiling key failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(DetermineTilingKey() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "determine tiling key failed."),
+    OP_CHECK_IF(DoTiling() != ge::GRAPH_SUCCESS,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
+                                                      "DoTiling failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(DoTiling() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "DoTiling failed."), return ge::GRAPH_FAILED);
     return SetTilingData();
 }
 
 ge::graphStatus Tiling4ApplyAdamWQuant(gert::TilingContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE("Tiling4ApplyAdamWQuant", "Tiling context is null");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("Tiling4ApplyAdamWQuant", "parameter", "invalid",
+                                              "Tiling context is null");
         return ge::GRAPH_FAILED;
     }
     OP_LOGD(context, "Tiling4ApplyAdamWQuant running begin");
