@@ -485,10 +485,20 @@ __aicore__ inline void ComputeNormalKIter(Intf* self, Out2L1ScalarParams& out2L1
 
     bool prefetchA1Flag = a1PingPongFlag;
     bool prefetchB1Flag = b1PingPongFlag;
+    auto savedAlignedL1UseKa = self->ctx.alignedL1UseKa_;
+    auto savedB1HiCopyLenPing = self->ctx.bL1HiCopyLenPing;
+    auto savedB1HiCopyLenPong = self->ctx.bL1HiCopyLenPong;
+    auto savedB1PadUpPing = self->ctx.bL1PadUpPing;
+    auto savedB1PadUpPong = self->ctx.bL1PadUpPong;
     PrefetchNextMTE2<Intf>(self, out2L1Params, k, kaIdx, kbIdx, kaStepIdx, kbStepIdx,
                             curMKL1Idx, curNKL1Idx, isAL1PingPong, isBL1PingPong,
                             isLastStepKa, isLastStepKb,
                             nextAPrefetched, nextBPrefetched, prefetchA1Flag, prefetchB1Flag);
+    self->ctx.alignedL1UseKa_ = savedAlignedL1UseKa;
+    self->ctx.bL1HiCopyLenPing = savedB1HiCopyLenPing;
+    self->ctx.bL1HiCopyLenPong = savedB1HiCopyLenPong;
+    self->ctx.bL1PadUpPing = savedB1PadUpPing;
+    self->ctx.bL1PadUpPong = savedB1PadUpPong;
 
     ExecuteMTE1<Intf>(self, out2L1Params, l0a, l0b, a1PingPongFlag, b1PingPongFlag,
                        isLoadA1, isLoadB1, isLastStepKa, isLastStepKb, isLastKIter, k, kbIdx);
@@ -574,11 +584,21 @@ __aicore__ inline void ComputeSplitKernelHWKIter(Intf* self, Out2L1ScalarParams&
 
     bool prefetchA1Flag = a1PingPongFlag;
     bool prefetchB1Flag = b1PingPongFlag;
+    auto savedAlignedL1UseKa = self->ctx.alignedL1UseKa_;
+    auto savedB1HiCopyLenPing = self->ctx.bL1HiCopyLenPing;
+    auto savedB1HiCopyLenPong = self->ctx.bL1HiCopyLenPong;
+    auto savedB1PadUpPing = self->ctx.bL1PadUpPing;
+    auto savedB1PadUpPong = self->ctx.bL1PadUpPong;
     PrefetchNextMTE2SplitKernelHW<Intf>(self, out2L1Params, k, kaIdx, kbIdx, kaStepIdx, kbStepIdx,
                                          curMKL1Idx, curNKL1Idx, isAL1PingPong, isBL1PingPong,
                                          isLastStepKa, isLastStepKb,
                                          nextAPrefetched, nextBPrefetched, prefetchA1Flag, prefetchB1Flag,
                                          hkIdx);
+    self->ctx.alignedL1UseKa_ = savedAlignedL1UseKa;
+    self->ctx.bL1HiCopyLenPing = savedB1HiCopyLenPing;
+    self->ctx.bL1HiCopyLenPong = savedB1HiCopyLenPong;
+    self->ctx.bL1PadUpPing = savedB1PadUpPing;
+    self->ctx.bL1PadUpPong = savedB1PadUpPong;
 
     ExecuteMTE1<Intf>(self, out2L1Params, l0a, l0b, a1PingPongFlag, b1PingPongFlag,
                        isLoadA1, isLoadB1, isLastStepKa, isLastStepKb, isLastKIter, k, kbIdx);

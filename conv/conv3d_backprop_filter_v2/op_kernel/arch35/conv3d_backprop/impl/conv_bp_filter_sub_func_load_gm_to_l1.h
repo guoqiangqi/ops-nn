@@ -146,6 +146,13 @@ __aicore__ inline void LoadToB1(Intf* self, bool cachePosB1, const Out2L1ScalarP
             skipCurrentHiCompute = true;
             return;
         }
+        if (cachePosB1) {
+            self->ctx.bL1HiCopyLenPing = hiParams.hiCopyLen;
+            self->ctx.bL1PadUpPing = hiParams.padUp;
+        } else {
+            self->ctx.bL1HiCopyLenPong = hiParams.hiCopyLen;
+            self->ctx.bL1PadUpPong = hiParams.padUp;
+        }
         if (skipAlloc) {
             return;
         }
@@ -159,12 +166,8 @@ __aicore__ inline void LoadToB1(Intf* self, bool cachePosB1, const Out2L1ScalarP
             LoadToB1Nd2Nz(self, hiParams.hiCopyLen, out2B1SrcAddrOffset, params, useB1Buf);
         }
         if (cachePosB1) {
-            self->ctx.bL1HiCopyLenPing = hiParams.hiCopyLen;
-            self->ctx.bL1PadUpPing = hiParams.padUp;
             self->ctx.b1Ping_.EnQue(useB1Buf);
         } else {
-            self->ctx.bL1HiCopyLenPong = hiParams.hiCopyLen;
-            self->ctx.bL1PadUpPong = hiParams.padUp;
             self->ctx.b1Pong_.EnQue(useB1Buf);
         }
     }
@@ -188,6 +191,13 @@ __aicore__ inline void LoadToB1SplitKernelHW(Intf* self, bool cachePosB1, const 
         if (CalB1HiCopyParamsSplitKernelHW(self, kbStepIdx, hkIdx, params, hiParams)) {
             skipCurrentHiCompute = true;
             return;
+        }
+        if (cachePosB1) {
+            self->ctx.bL1HiCopyLenPing = hiParams.hiCopyLen;
+            self->ctx.bL1PadUpPing = Ceil(hiParams.padUp, self->ctx.tiling_->strideH);
+        } else {
+            self->ctx.bL1HiCopyLenPong = hiParams.hiCopyLen;
+            self->ctx.bL1PadUpPong = Ceil(hiParams.padUp, self->ctx.tiling_->strideH);
         }
         if (skipAlloc) {
             return;
@@ -215,12 +225,8 @@ __aicore__ inline void LoadToB1SplitKernelHW(Intf* self, bool cachePosB1, const 
         }
 
         if (cachePosB1) {
-            self->ctx.bL1HiCopyLenPing = hiParams.hiCopyLen;
-            self->ctx.bL1PadUpPing = Ceil(hiParams.padUp, self->ctx.tiling_->strideH);
             self->ctx.b1Ping_.EnQue(useB1Buf);
         } else {
-            self->ctx.bL1HiCopyLenPong = hiParams.hiCopyLen;
-            self->ctx.bL1PadUpPong = Ceil(hiParams.padUp, self->ctx.tiling_->strideH);
             self->ctx.b1Pong_.EnQue(useB1Buf);
         }
     }
