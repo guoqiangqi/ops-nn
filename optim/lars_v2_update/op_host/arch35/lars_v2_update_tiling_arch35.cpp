@@ -30,6 +30,8 @@ namespace {
 // LARS_V2_UPDATE_RANK_4 / LARS_V2_UPDATE_RANK_8 defined in tiling_key.h
 // workspace = 16 MiB (same as adam).
 constexpr int64_t kWorkspaceBytes = 16 * 1024 * 1024;
+// Ascend950DT typical UB size fallback: 192 KiB.
+constexpr uint64_t kUbSizeFallback = 196608;
 
 // Extract an origin-shape dim list from a StorageShape (GetShapeInfo).
 std::vector<int64_t> ShapeToVector(const gert::StorageShape* shp)
@@ -132,7 +134,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (coreNum == 0) coreNum = 1;
     uint64_t ubSize = 0;
     plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    if (ubSize == 0) ubSize = 196608;  // Ascend950DT typical 192 KiB fallback
+    if (ubSize == 0) ubSize = kUbSizeFallback;
 
     // --- step 1: collect 6 in / 1 out shapes + dtype_size + attrs ---
     std::vector<std::vector<int64_t>> in_shapes(kMaxInputSlots);
