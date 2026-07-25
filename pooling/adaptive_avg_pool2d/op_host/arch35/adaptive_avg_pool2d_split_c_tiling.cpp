@@ -22,6 +22,8 @@ constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t SPLIT_C_MIN_NC_FOR_LOW_HIN = 64;
 constexpr uint64_t SPLIT_C_LOW_HIN_THRESHOLD = 4;
 constexpr uint64_t SPLIT_C_KLARGE_MIN_HOUT = 10;
+constexpr uint64_t SPLIT_C_LARGE_WIN_THRESHOLD = 512;
+constexpr uint64_t SPLIT_C_HUPSIMT_LARGE_WIN_THRESHOLD = 2048;
 
 namespace optiling {
 
@@ -46,20 +48,25 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     bool isHOutValid = (input_.hOut > 1);
     uint64_t nc = input_.nIn * input_.cIn;
-    bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
+    bool isSimtWorse = (input_.wIn > SPLIT_C_LARGE_WIN_THRESHOLD);
+    bool isShapeEfficient = isSimtWorse ||
+                            !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
     bool isKLargeHOutTooSmall = (isKernelLarge && !isWBigKernel && !isHUpsampling &&
                                 input_.hOut <= SPLIT_C_KLARGE_MIN_HOUT);
+    bool isLowNcLargeWinHUpsample = isHUpsampling && !isNcEnough && (nc >= 24) &&
+                                    (input_.wIn > SPLIT_C_HUPSIMT_LARGE_WIN_THRESHOLD);
     bool isCapable = (isWBigKernel || isKernelLarge || isHUpsampling) && !isKLargeHOutTooSmall &&
-                     isWKernelBounded && isWDownsampling && isNcEnough && isHOutValid && isShapeEfficient &&
-                     IsMeetUbSize();
+                     isWKernelBounded && isWDownsampling && (isNcEnough || isLowNcLargeWinHUpsample) &&
+                     isHOutValid && isShapeEfficient && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
             "NC=%lu, isHUpsampling=%s, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, "
-            "isKLargeHOutTooSmall=%s, result=%s",
+            "isKLargeHOutTooSmall=%s, isLowNcLargeWinHUpsample=%s, result=%s",
             computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
             isHUpsampling ? "true" : "false", isHOutValid ? "true" : "false", isShapeEfficient ? "true" : "false",
             isWKernelBounded ? "true" : "false", isKLargeHOutTooSmall ? "true" : "false",
+            isLowNcLargeWinHUpsample ? "true" : "false",
             isCapable ? "true" : "false");
     return isCapable;
 }
@@ -69,7 +76,8 @@ void AdaptiveAvgPool2dSplitCTiling::CalUbSplitSize() { CalCommonUbSplitSize(comp
 bool AdaptiveAvgPool2dSplitCTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
-    return CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor) <= computeInfo_.availableUbSize;
+    bool needSumBuf = (input_.hOut > input_.hIn);
+    return CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor, needSumBuf) <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
@@ -87,6 +95,10 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
         ShrinkHiFactor(computeInfo_, meetUb);
     }
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
+
+    SearchSplitCHiFactorStrategy(computeInfo_, meetUb);
+    SearchSplitCHoWInTradeoff(computeInfo_, meetUb);
+    RefineSplitCHiFactor(computeInfo_, meetUb);
 
     if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
         (computeInfo_.hoFactor <= 1 || computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32)) {

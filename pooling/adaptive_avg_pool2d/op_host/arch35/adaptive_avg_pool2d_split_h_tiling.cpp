@@ -102,27 +102,13 @@ bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
     CalUbSplitSize();
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
     if (input_.wOut > input_.wIn) {
-        bool isKW1 = (input_.wOut % input_.wIn == 0);
-        if (isKW1) {
-            uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
-            uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-            return (baseOccupy + wiBufSize) <= computeInfo_.availableUbSize;
-        }
-        uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-        uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
-        uint64_t vlNum = computeInfo_.ncFactor;
-        uint64_t hoNum = computeInfo_.hoFactor;
-        uint64_t hiNum = computeInfo_.hiFactor;
-        uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
-        uint64_t transRowAlign = Ops::Base::CeilAlign(hiNum * wInAlign, TILING_TRANS_ADDR_LEN);
-        uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
-        uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
-        uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
+        uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
+        // sumBuf_ is not allocated (kernel InitBuffers allocSumBuf=false); CalCommonUbOccupy
+        // over-counts it, so subtract that slot.
+        uint64_t sumBufSaving = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum) *
+                                computeInfo_.ncFactor * sizeof(float);
         uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-        uint64_t tempSumBufSize = wInAlign * vlNum * sizeof(float);
-        uint64_t totalOccupy = computeInfo_.inputQueSize + computeInfo_.resQue1Size + computeInfo_.resQue2Size +
-                               transBufSize + outBufSize + wBufSize + wiBufSize + tempSumBufSize;
-        return totalOccupy <= computeInfo_.availableUbSize;
+        return (baseOccupy + wiBufSize - sumBufSaving) <= computeInfo_.availableUbSize;
     }
     // W↓: compact layout with wOut and sizeof(T) for resQue. No sumBuf (SplitH doesn't use it).
     uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
