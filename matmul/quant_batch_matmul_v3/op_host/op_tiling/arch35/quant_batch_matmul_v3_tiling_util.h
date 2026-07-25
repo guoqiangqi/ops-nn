@@ -136,9 +136,9 @@ inline bool IsBBatchBroadcast(const QuantBatchMatmulInfo& inputParams)
     return false;
 }
 
-inline bool IsWeightMustHitL2(const QuantBatchMatmulInfo& inputParams)
+inline bool IsWeightMustHitL2(const QuantBatchMatmulInfo& inputParams, uint64_t baseM)
 {
-    return IsBBatchBroadcast(inputParams) || !IsBInnerAxisAligned(inputParams);
+    return baseM < inputParams.mSize || IsBBatchBroadcast(inputParams) || !IsBInnerAxisAligned(inputParams);
 }
 
 inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
