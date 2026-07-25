@@ -157,15 +157,16 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage2UbTiling()
 
 uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
 {
-    // fused快速路径触发条件(各核行数一致 binaryBlockCnt==2、binaryFoldPoint==1)：
+    // fused快速路径触发条件(各核行数一致 binaryBlockCnt==2)：
     //  - single(aLoopTimes==1, C≤aFactor): dtype无关,fp32/fp16/bf16均可(只驻留1个tile,UB~224KB放得下)；
     //  - pair(aLoopTimes==2): 仅fp32。fp16/bf16的aFactor=128→aFactorAlign=128使所有buffer翻倍,
     //    pair驻留2tile+float tmp+stage1归约缓冲≈288KB>248KB UB,会NO_OUTPUT崩;故fp16/bf16的pair退generic。
     //    fp32 pair含部分尾块(C∈65~127),kernel按aFactorTail处理。
     // aLoopTimes>2不fuse:跨核SyncAll翻倍开销>省下的(L2吸收的)GM重读,实测反比generic慢16~27%。
     bool isFp32 = (dyDtype == ge::DataType::DT_FLOAT) && (weightDtype == ge::DataType::DT_FLOAT);
-    bool uniformFold = (blockFactor_ == tailBlockFactor_) && (binaryBlockCnt_ == UNIFORM_BINARY_BLOCK_CNT) &&
-                       (binaryFoldPoint_ == 1);
+    // binaryBlockCnt_==2 已蕴含 binaryFoldPoint_==1(见 :113 的计算:cnt==2 时 1L<<(63-__builtin_clzl(1))==1),
+    // 故此处不再重复判 binaryFoldPoint_。
+    bool uniformFold = (blockFactor_ == tailBlockFactor_) && (binaryBlockCnt_ == UNIFORM_BINARY_BLOCK_CNT);
     // fused 合计 UB 兜底:fused InitBuffer 把 dy/x 驻留 + float tmp + cache + stage1 全核归约缓冲 + dxOut
     // 同时常驻(generic 是分段复用,host 已分别校验过;fused 不复用,必须按合计校验)。0 号核最坏:
     // 含全核归约缓冲(usedCoreNum×aFactorAlign)与 dbeta/dgamma 输出。放不下则退 generic,避免 NO_OUTPUT。
