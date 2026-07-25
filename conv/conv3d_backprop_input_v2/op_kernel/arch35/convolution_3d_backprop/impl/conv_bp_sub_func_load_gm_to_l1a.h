@@ -502,8 +502,8 @@ __aicore__ inline void LoadToA1(Intf* self, uint32_t kIdx, uint32_t curDoutIdx, 
     if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isA1FullLoadFlag_ && !self->ctx.isLoadA1_))) {
         return;
     }
-    LocalTensor<typename Intf::SrcAT> useA1Buf = GetA1Tbuf<Intf>(self, kIdx);
-    event_t a1EventId = GetA1L1EventId<Intf>(self, kIdx);
+    LocalTensor<typename Intf::SrcAT> useA1Buf = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
+    event_t a1EventId = GetA1EventIdByFlag(self->ctx.a1PingPongFlag_);
     WaitFlag<HardEvent::MTE1_MTE2>(a1EventId);
 
     if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {

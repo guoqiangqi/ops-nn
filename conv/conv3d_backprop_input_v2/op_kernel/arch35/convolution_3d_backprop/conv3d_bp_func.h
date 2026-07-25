@@ -451,6 +451,8 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     }
 
     if ASCEND_IS_AIC_SCALAR {
+        self->ctx.a1PingPongFlag_ = true;
+        self->ctx.b1PingPongFlag_ = true;
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
             self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
@@ -956,6 +958,8 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
     self->ctx.isFirstIter_ = false;
     self->ctx.isLoadA1_ = true;
     self->ctx.isFreeA1_ = false;
+    self->ctx.a1PingPongFlag_ = true;
+    self->ctx.b1PingPongFlag_ = true;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         self->ctx.rearrangeHIndex_ = 0;
         self->ctx.rearrangeWIndex_ = 0;
