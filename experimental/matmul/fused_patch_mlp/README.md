@@ -2,9 +2,9 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+| 产品                                                     | 是否支持 |
+| :------------------------------------------------------- | :------: |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
@@ -103,7 +103,7 @@
 
 ## 调用说明
 
-| 调用方式 | 调用样例                                                                   | 说明                                                             |
-|--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_fused_patch_mlp](./examples/test_aclnn_fused_patch_mlp.cpp) | 通过[aclnnFusedPatchMlp](./docs/aclnnFusedPatchMlp.md)接口方式调用FusedPatchMlp算子。 |
-| 图模式调用 | -   | 通过[算子IR](./op_graph/fused_patch_mlp_proto.h)构图方式调用FusedPatchMlp算子。 |
+| 调用方式   | 调用样例                                                                | 说明                                                                                  |
+| ---------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| aclnn调用  | [test_aclnn_fused_patch_mlp](./examples/test_aclnn_fused_patch_mlp.cpp) | 通过[aclnnFusedPatchMlp](./docs/aclnnFusedPatchMlp.md)接口方式调用FusedPatchMlp算子。 |
+| 图模式调用 | -                                                                       | 通过[算子IR](./op_graph/fused_patch_mlp_proto.h)构图方式调用FusedPatchMlp算子。       |

@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
 
 import sys
 from pathlib import Path
@@ -29,13 +35,15 @@ def compare(dtype):
         print(f"FAILED! golden={golden_files}, output={output_files}")
         return False
 
-    tolerance = {"float16": 1.0e-2, "bfloat16": 4.0e-2, "float32": 1.0e-4}[dtype]
+    tolerance = {"float16": 1.0e-2,
+                 "bfloat16": 4.0e-2, "float32": 1.0e-4}[dtype]
     success = True
     for golden_path, output_path in zip(golden_files, output_files):
         golden = load_tensor(golden_path, dtype)
         output = load_tensor(output_path, dtype)
         if output.size != golden.size:
-            print(f"FAILED! size mismatch: output={output.size}, golden={golden.size}")
+            print(
+                f"FAILED! size mismatch: output={output.size}, golden={golden.size}")
             success = False
             continue
 
@@ -49,7 +57,8 @@ def compare(dtype):
 
         print(f"FAILED! mismatches={bad_indices.size}/{golden.size}")
         for index in bad_indices[:5]:
-            print(f"index: {index}, output: {output[index]}, golden: {golden[index]}")
+            print(
+                f"index: {index}, output: {output[index]}, golden: {golden[index]}")
         success = False
     return success
 
