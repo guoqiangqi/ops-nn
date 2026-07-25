@@ -823,7 +823,7 @@ aclnnStatus aclnnQuantMatmulV5(
   - T-C量化场景下，x1Scale的shape为(1,)或nullptr，x2Scale的shape为(n,)，其中n与x2的n一致。
   - x1/x2的数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8时，区分静态量化和动态量化。静态量化时x2Scale数据类型为UINT64/INT64，动态量化时x2Scale数据类型为FLOAT32；x1/x2数据类型为INT8、INT4或INT32时，不支持动态T-C或动态T-T量化。
   - 静态量化场景下，当x1/x2为INT4或INT32时，x1支持2-6维，x2仅支持2维。
-  - Batch一致性说明：T-T量化和T-C量化场景若需满足Batch一致性，在对不同M值的输入进行对比时，x2Scale必须保持不变；当x1Scale不为nullptr时，x1Scale也必须保持不变。
+  - Batch一致性说明：T-T量化和T-C量化场景若需满足Batch一致性，在对不同M值的输入进行对比时，当x1Scale不为nullptr时，x1Scale不可以根据A矩阵的变化动态调整，必须保持不变。
 
   </details>
 

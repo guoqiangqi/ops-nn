@@ -296,6 +296,8 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       |:-------:|:-------:| :------- | :------ | :------ | :------ | :------ | :------ | :------ |
       |HIFLOAT8 |HIFLOAT8| (k, m) | (k, n) | (1) | (1) | (m, n) | [0, 0, 0] | 0 |
 
+  - Batch一致性说明：HIFLOAT8 T-T量化场景若需满足Batch一致性，在对不同M值的输入进行对比时，x1Scale不可以根据A矩阵的变化动态调整，必须保持不变。
+
 ## 调用示例
 
 - <term>Ascend 950PR/Ascend 950DT</term>：mxFP8量化场景示例代码如下，其中`x1/x2`为mxFP8、`x1Scale/x2Scale`为FLOAT8_E8M0，`groupSize=32`。具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
