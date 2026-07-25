@@ -326,7 +326,7 @@ ge::graphStatus CTCLossV3GradTiling4AscendC::Init()
     const auto* blankPtr = attrs->GetAttrPointer<int64_t>(ATTR_BLANK_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, blankPtr);
     BLANK = *blankPtr;
-    if (BLANK < 0 || BLANK >= symbolSet) {
+    if (maxInputLength != 0 && batchSize != 0 && symbolSet != 0 && (BLANK < 0 || BLANK >= symbolSet)) {
         OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "blank", std::to_string(BLANK).c_str(),
                                   "within the range from 0 to C dimension num(the third dim of log_probs)");
         return ge::GRAPH_FAILED;

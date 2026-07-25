@@ -27,7 +27,7 @@ extern "C" __global__ __aicore__ void ctc_loss_v3_grad(GM_ADDR grad_out, GM_ADDR
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     GET_TILING_DATA(tilingData, tiling);
-    if (tilingData.batchSize == 0 || tilingData.maxInputLength == 0) {
+    if (tilingData.batchSize == 0 || tilingData.maxInputLength == 0 || tilingData.symbolSet == 0) {
         return;
     }
     AscendC::TPipe pipe;

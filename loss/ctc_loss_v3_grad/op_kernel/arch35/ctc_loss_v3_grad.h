@@ -188,7 +188,16 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
         if (t < inputLength && (!zeroInfinity || nll != INFINITY)) {
             float res = tempGradGm[batchOffset + inputOffset + c];
             float lp = logProbsGm[batchOffset + inputOffset + c];
-            gradGm[batchOffset + inputOffset + c] = (__expf(lp) - __expf(res + nll - lp)) * gr;
+            float term1 = (lp < 88.0f) ? __expf(lp) : __expf(88.0f);
+            float expArg = res + nll - lp;
+            float term2 = (expArg < 88.0f) ? __expf(expArg) : __expf(88.0f);
+            float gradVal = (term1 - term2) * gr;
+            if constexpr (sizeof(T) == 2) {
+                constexpr float kFp16Max = 65504.0f;
+                gradVal = gradVal > kFp16Max ? kFp16Max : gradVal;
+                gradVal = gradVal < -kFp16Max ? -kFp16Max : gradVal;
+            }
+            gradGm[batchOffset + inputOffset + c] = gradVal;
         }
     }
 }
