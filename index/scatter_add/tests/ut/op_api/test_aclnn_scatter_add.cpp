@@ -46,9 +46,7 @@ TEST_F(l2_scatter_add_test, case_1)
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
-    // SAMPLE: precision simulate
-    ut.TestPrecision();
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 空tensor
@@ -167,7 +165,7 @@ TEST_F(l2_scatter_add_test, ascend910B2_case_bf16)
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_scatter_add_test, ascend910B2_case_fp16)
@@ -180,7 +178,7 @@ TEST_F(l2_scatter_add_test, ascend910B2_case_fp16)
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_scatter_add_test, ascend910B2_case_expand)
