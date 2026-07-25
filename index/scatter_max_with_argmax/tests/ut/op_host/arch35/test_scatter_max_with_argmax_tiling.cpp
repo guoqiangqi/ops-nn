@@ -184,8 +184,8 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_indices_int64)
 {
     uint64_t key = 0xFFFF;
     ScatterMaxWithArgmaxTilingData tilingData = {};
-    auto st = RunScatterMaxWithArgmaxTiling({{4, 2}, {4, 2}}, {{4}, {4}}, {{4, 2}, {4, 2}}, ge::DT_FLOAT,
-                                            ge::DT_INT64, ge::DT_FLOAT, key, &tilingData);
+    auto st = RunScatterMaxWithArgmaxTiling({{4, 2}, {4, 2}}, {{4}, {4}}, {{4, 2}, {4, 2}}, ge::DT_FLOAT, ge::DT_INT64,
+                                            ge::DT_FLOAT, key, &tilingData);
     EXPECT_EQ(st, ge::GRAPH_FAILED);
 }
 
@@ -193,8 +193,8 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_updates_float16)
 {
     uint64_t key = 0xFFFF;
     ScatterMaxWithArgmaxTilingData tilingData = {};
-    auto st = RunScatterMaxWithArgmaxTiling({{4, 2}, {4, 2}}, {{4}, {4}}, {{4, 2}, {4, 2}}, ge::DT_FLOAT,
-                                            ge::DT_INT32, ge::DT_FLOAT16, key, &tilingData);
+    auto st = RunScatterMaxWithArgmaxTiling({{4, 2}, {4, 2}}, {{4}, {4}}, {{4, 2}, {4, 2}}, ge::DT_FLOAT, ge::DT_INT32,
+                                            ge::DT_FLOAT16, key, &tilingData);
     EXPECT_EQ(st, ge::GRAPH_FAILED);
 }
 
@@ -203,9 +203,8 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_m_int32_max)
 {
     uint64_t key = 0xFFFF;
     ScatterMaxWithArgmaxTilingData tilingData = {};
-    auto st = RunScatterMaxWithArgmaxTiling(
-        {{1}, {1}}, {{kInt32Max}, {kInt32Max}}, {{kInt32Max}, {kInt32Max}}, ge::DT_FLOAT, ge::DT_INT32,
-        ge::DT_FLOAT, key, &tilingData);
+    auto st = RunScatterMaxWithArgmaxTiling({{1}, {1}}, {{kInt32Max}, {kInt32Max}}, {{kInt32Max}, {kInt32Max}},
+                                            ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, key, &tilingData);
     EXPECT_EQ(st, ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 0);
     EXPECT_EQ(tilingData.indicesNum, kInt32Max);
@@ -219,9 +218,9 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_m_exceeds_int32_max)
 {
     uint64_t key = 0xFFFF;
     ScatterMaxWithArgmaxTilingData tilingData = {};
-    auto st = RunScatterMaxWithArgmaxTiling(
-        {{1}, {1}}, {{kInt32MaxPlusOne}, {kInt32MaxPlusOne}}, {{kInt32MaxPlusOne}, {kInt32MaxPlusOne}},
-        ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, key, &tilingData);
+    auto st = RunScatterMaxWithArgmaxTiling({{1}, {1}}, {{kInt32MaxPlusOne}, {kInt32MaxPlusOne}},
+                                            {{kInt32MaxPlusOne}, {kInt32MaxPlusOne}}, ge::DT_FLOAT, ge::DT_INT32,
+                                            ge::DT_FLOAT, key, &tilingData);
     EXPECT_EQ(st, ge::GRAPH_FAILED);
 }
 
@@ -230,8 +229,8 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_empty_indices)
 {
     uint64_t key = 0xFFFF;
     ScatterMaxWithArgmaxTilingData tilingData = {};
-    auto st = RunScatterMaxWithArgmaxTiling({{4, 2}, {4, 2}}, {{0}, {0}}, {{0, 2}, {0, 2}}, ge::DT_FLOAT,
-                                            ge::DT_INT32, ge::DT_FLOAT, key, &tilingData);
+    auto st = RunScatterMaxWithArgmaxTiling({{4, 2}, {4, 2}}, {{0}, {0}}, {{0, 2}, {0, 2}}, ge::DT_FLOAT, ge::DT_INT32,
+                                            ge::DT_FLOAT, key, &tilingData);
     EXPECT_EQ(st, ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 0);
     EXPECT_EQ(tilingData.indicesNum, 0);
