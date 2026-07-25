@@ -26,9 +26,7 @@
 #include "ge_api_types.h"
 #include "ge_api.h"
 #include "ge_ir_build.h"
-
 #include "array_ops.h"
-#include "nn_other.h"
 #include "../op_graph/act_ulq_clamp_max_grad_proto.h"
 
 #define FAILED -1
