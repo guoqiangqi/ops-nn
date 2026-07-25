@@ -617,7 +617,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 //         DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
                 //                         0, dstGap});
                 for (uint32_t r = 0; r < curSingleM; r++) {
-                    uint32_t gmOff = gmBaseByte + (j * baseM + r);
+                    uint32_t gmOff = gmBaseByte + (j * baseM_ + r);
                     uint32_t l1Off = j * baseM_ * kTileBytesInt8 + r *32U;
                     DataCopy(x1L1Raw[l1Off], x1GmInt8[gmOff],
                         DataCopyParams{1, 1, 0, dstGap});
