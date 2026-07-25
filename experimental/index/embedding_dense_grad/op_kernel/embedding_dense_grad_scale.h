@@ -19,11 +19,6 @@
 #include "kernel_operator.h"
 #include "embedding_dense_grad_tiling_key.h"
 
-constexpr uint64_t BUFFER_NUM = 1;
-// AICore vector operation block size in bytes (hardware constant for Ascend AICore)
-constexpr uint64_t BLOCK_SIZE = 32;
-// GM workspace header: 512 floats = 2KB, containing indicesCountGM + SyncAll slots + alignment padding
-constexpr uint64_t WORKSPACE_HEADER_FLOATS = 512;
 // UB scratch buffer size for SyncAll API (bytes), 256B enough for up to 64 cores
 constexpr uint32_t SYNC_UB_BUF_SIZE_SCALE = 256;
 

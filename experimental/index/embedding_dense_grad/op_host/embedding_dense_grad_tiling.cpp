@@ -31,7 +31,7 @@ public:
 
     inline ge::graphStatus Init()
     {
-        OP_LOGD("Tiling initing");
+        OP_LOGD(context, "Tiling initing");
         InitFromInput();
         auto ascendCPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
         ascendCPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
@@ -48,7 +48,7 @@ public:
         BaseTiling();
 
         context->SetNeedAtomic(true);
-        OP_LOGD("Tiling inited");
+        OP_LOGD(context, "Tiling inited");
         return ge::GRAPH_SUCCESS;
     }
 
@@ -77,22 +77,22 @@ public:
 
     void TilingDataPrint() const
     {
-        OP_LOGD("tilingKey:             %u", tilingKey);
-        OP_LOGD("dimSize:               %lu", dimSize);
-        OP_LOGD("numWeights:            %ld", numWeights);
-        OP_LOGD("paddingIdx:            %ld", paddingIdx);
-        OP_LOGD("scaleGrad:             %d", scaleGrad);
-        OP_LOGD("batchSize:             %lu", batchSize);
-        OP_LOGD("ubSize:                %lu", ubSize);
-        OP_LOGD("coreNum:               %lu", coreNum);
-        OP_LOGD("formerBatchSize:       %lu", formerBatchSize);
-        OP_LOGD("tailBatchSize:         %lu", tailBatchSize);
-        OP_LOGD("scaleFormerCoreNum:    %lu", scaleFormerCoreNum);
-        OP_LOGD("scaleFormerBatchSize:  %lu", scaleFormerBatchSize);
-        OP_LOGD("scaleTailBatchSize:    %lu", scaleTailBatchSize);
-        OP_LOGD("formerCoreNum:         %lu", formerCoreNum);
-        OP_LOGD("ubProcessNum:          %ld", ubProcessNum);
-        OP_LOGD("scaleUbProcessNum:     %lu", scaleUbProcessNum);
+        OP_LOGD(context, "tilingKey:             %u", tilingKey);
+        OP_LOGD(context, "dimSize:               %lu", dimSize);
+        OP_LOGD(context, "numWeights:            %ld", numWeights);
+        OP_LOGD(context, "paddingIdx:            %ld", paddingIdx);
+        OP_LOGD(context, "scaleGrad:             %d", scaleGrad);
+        OP_LOGD(context, "batchSize:             %lu", batchSize);
+        OP_LOGD(context, "ubSize:                %lu", ubSize);
+        OP_LOGD(context, "coreNum:               %lu", coreNum);
+        OP_LOGD(context, "formerBatchSize:       %lu", formerBatchSize);
+        OP_LOGD(context, "tailBatchSize:         %lu", tailBatchSize);
+        OP_LOGD(context, "scaleFormerCoreNum:    %lu", scaleFormerCoreNum);
+        OP_LOGD(context, "scaleFormerBatchSize:  %lu", scaleFormerBatchSize);
+        OP_LOGD(context, "scaleTailBatchSize:    %lu", scaleTailBatchSize);
+        OP_LOGD(context, "formerCoreNum:         %lu", formerCoreNum);
+        OP_LOGD(context, "ubProcessNum:          %ld", ubProcessNum);
+        OP_LOGD(context, "scaleUbProcessNum:     %lu", scaleUbProcessNum);
     }
 
 private:
@@ -137,7 +137,7 @@ private:
 
     inline void BaseTiling()
     {
-        OP_LOGD("BaseTiling start");
+        OP_LOGD(context, "BaseTiling start");
         formerCoreNum = batchSize % coreNum;
         tailBatchSize = batchSize / coreNum;
         formerBatchSize = tailBatchSize + 1;
@@ -145,7 +145,7 @@ private:
         scaleTailBatchSize = numWeights / coreNum;
         scaleFormerBatchSize = scaleTailBatchSize + 1;
         SetTilingKey();
-        OP_LOGD("BaseTiling finish");
+        OP_LOGD(context, "BaseTiling finish");
     }
 
     inline void SetTilingKey()
@@ -200,7 +200,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
     EmbeddingDenseGradTiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-        OP_LOGE("tiling init fail");
+        OP_LOGE(context, "tiling init fail");
         return ge::GRAPH_FAILED;
     }
     return tilingObject.SetKernelTiling();
@@ -208,15 +208,15 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
 
 static ge::graphStatus TilingPrepare4EmbeddingDenseGrad(gert::TilingParseContext* context)
 {
-    OP_LOGD("Tiling prepare for EmbeddingDenseGrad start");
+    OP_LOGD(context, "Tiling prepare for EmbeddingDenseGrad start");
     auto compileInfo = context->GetCompiledInfo<EmbeddingDenseGradCompileInfo>();
     if (compileInfo == nullptr) {
-        OP_LOGE("compileInfo is null");
+        OP_LOGE(context, "compileInfo is null");
         return ge::GRAPH_FAILED;
     }
     auto platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        OP_LOGE("platformInfo is null");
+        OP_LOGE(context, "platformInfo is null");
         return ge::GRAPH_FAILED;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
@@ -225,10 +225,10 @@ static ge::graphStatus TilingPrepare4EmbeddingDenseGrad(gert::TilingParseContext
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = ubSizePlatForm;
     if (compileInfo->ubSizePlatForm == 0) {
-        OP_LOGE("Failed to get ub size");
+        OP_LOGE(context, "Failed to get ub size");
         return ge::GRAPH_FAILED;
     }
-    OP_LOGD("Tiling prepare for EmbeddingDenseGrad end");
+    OP_LOGD(context, "Tiling prepare for EmbeddingDenseGrad end");
     return ge::GRAPH_SUCCESS;
 }
 

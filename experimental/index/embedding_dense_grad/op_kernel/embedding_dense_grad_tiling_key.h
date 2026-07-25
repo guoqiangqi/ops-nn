@@ -16,11 +16,17 @@
 #ifndef EMBEDDING_DENSE_GRAD_TILING_KEY_H
 #define EMBEDDING_DENSE_GRAD_TILING_KEY_H
 
+#include <cstdint>
 #include "ascendc/host_api/tiling/template_argument.h"
 
 #define EMBEDDING_DENSE_GRAD_SCH_MODE_SINGLE_ROW 0
 #define EMBEDDING_DENSE_GRAD_SCH_MODE_SEGMENTED 1
 #define EMBEDDING_DENSE_GRAD_SCH_MODE_PACKED 2
+
+// Shared constants for embedding_dense_grad kernels
+constexpr uint64_t BUFFER_NUM = 1;
+constexpr uint64_t BLOCK_SIZE = 32;
+constexpr uint64_t WORKSPACE_HEADER_FLOATS = 512;
 
 ASCENDC_TPL_ARGS_DECL(EmbeddingDenseGrad,
                       ASCENDC_TPL_UINT_DECL(schMode, 2, ASCENDC_TPL_UI_LIST, EMBEDDING_DENSE_GRAD_SCH_MODE_SINGLE_ROW,

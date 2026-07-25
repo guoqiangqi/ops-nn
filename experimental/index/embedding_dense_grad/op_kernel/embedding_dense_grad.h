@@ -18,11 +18,6 @@
 #include "kernel_operator.h"
 #include "embedding_dense_grad_tiling_key.h"
 
-constexpr uint64_t BUFFER_NUM = 1;
-// AICore vector operation block size in bytes (hardware constant for Ascend AICore)
-constexpr uint64_t BLOCK_SIZE = 32;
-// GM workspace header: 512 floats = 2KB, containing indicesCountGM + SyncAll slots + alignment padding
-constexpr uint64_t WORKSPACE_HEADER_FLOATS = 512;
 // UB scratch buffer size for SyncAll API (bytes)
 constexpr uint32_t SYNC_UB_BUF_SIZE = 512;
 namespace AscendC {
@@ -188,7 +183,7 @@ private:
         indicesGm.SetGlobalBuffer((__gm__ U*)indices + idxGlobalOffset);
         outputGm.SetGlobalBuffer((__gm__ T*)output);
         auto align8NumWeights = CeilAlign(numWeights, 8);
-        workGm.SetGlobalBuffer((__gm__ int32_t*)workspace + align8NumWeights, 64);
+        workGm.SetGlobalBuffer((__gm__ int32_t*)workspace + align8NumWeights, (uint64_t)64);
 
         indicesCountGM.SetGlobalBuffer((__gm__ float*)workspace);
         if constexpr (kFp16) {
@@ -203,7 +198,9 @@ private:
                 InitGlobalMemory(fp32AccumGm, CeilAlign((uint64_t)numWeights * dimSize, gradBlockElemNum), 0.0f);
             }
         }
+#ifndef __CCE_KT_TEST__
         InitGlobalMemory(workGm, 64, 0);
+#endif
     }
 
     __aicore__ inline void ProcessPacked()
