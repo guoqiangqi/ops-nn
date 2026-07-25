@@ -82,6 +82,27 @@ __simd_vf__ inline void LarsMulsVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr,
 }
 
 // ===== Kernel class: LarsV2UpdateKernel<T, RANK> =====
+
+// Scalar slot offsets in scalarBuf_ (each slot is 32B aligned).
+constexpr uint32_t SLOT_WSS       = 0;
+constexpr uint32_t SLOT_GSS       = 32;
+constexpr uint32_t SLOT_WD        = 64;
+constexpr uint32_t SLOT_LR        = 96;
+constexpr uint32_t SLOT_WABS      = 128;
+constexpr uint32_t SLOT_GABS      = 160;
+constexpr uint32_t SLOT_WNORM     = 192;
+constexpr uint32_t SLOT_GNORM     = 224;
+constexpr uint32_t SLOT_NUM       = 256;
+constexpr uint32_t SLOT_WDWN      = 288;
+constexpr uint32_t SLOT_DENOM     = 320;
+constexpr uint32_t SLOT_COEFF     = 352;
+constexpr uint32_t SCALAR_BUF_SIZE = 512;   // 12 × 32B aligned slots = 384B, rounded to 512B
+constexpr uint32_t SCALAR_ELEM_COUNT = 1;   // each scalar slot holds 1 element
+constexpr uint32_t SCALAR_BYTE_SIZE = 4;    // sizeof(float)
+constexpr uint32_t NDDMA_MAX_DIMS  = 5;     // NDDMA hardware dimension limit
+constexpr float    CLIP_UPPER      = 1.0f;
+constexpr float    CLIP_LOWER      = 0.0f;
+
 template <typename T, int64_t RANK>
 class LarsV2UpdateKernel {
 public:
@@ -109,7 +130,7 @@ public:
         pipe_->InitBuffer(b1_, perBuf);
         pipe_->InitBuffer(b2_, perBuf);
         // 标量计算暂存 (12 × 32B 对齐 slot: wss/gss/wd/lr + 8 中间量, 共 384B, 分 512B).
-        pipe_->InitBuffer(scalarBuf_, 512);
+        pipe_->InitBuffer(scalarBuf_, SCALAR_BUF_SIZE);
     }
 
     __aicore__ inline void Process()
@@ -145,11 +166,11 @@ private:
     __aicore__ inline void ComputeCoeff()
     {
         // 读 4 标量 (wss/gss/wd/lr) 到 32B 对齐 slot, MTE2.
-        AscendC::LocalTensor<float> wssT = ScalarSlot(0);
-        AscendC::LocalTensor<float> gssT = ScalarSlot(32);
-        AscendC::LocalTensor<float> wdT  = ScalarSlot(64);
-        AscendC::LocalTensor<float> lrT  = ScalarSlot(96);
-        AscendC::DataCopyExtParams sp{1, 4U, 0, 0, 0};
+        AscendC::LocalTensor<float> wssT = ScalarSlot(SLOT_WSS);
+        AscendC::LocalTensor<float> gssT = ScalarSlot(SLOT_GSS);
+        AscendC::LocalTensor<float> wdT  = ScalarSlot(SLOT_WD);
+        AscendC::LocalTensor<float> lrT  = ScalarSlot(SLOT_LR);
+        AscendC::DataCopyExtParams sp{SCALAR_ELEM_COUNT, SCALAR_BYTE_SIZE, 0, 0, 0};
         AscendC::DataCopyPadExtParams<float> pad{};
         AscendC::DataCopyPad(wssT, wssGm_[0], sp, pad);
         AscendC::DataCopyPad(gssT, gssGm_[0], sp, pad);
@@ -158,30 +179,30 @@ private:
         AscendC::PipeBarrier<PIPE_ALL>();  // MTE2→V
 
         // ‖w‖=√|wss|, ‖g‖=√|gss| (Abs 防御负零).
-        AscendC::LocalTensor<float> wAbsT  = ScalarSlot(128);
-        AscendC::LocalTensor<float> gAbsT  = ScalarSlot(160);
-        AscendC::LocalTensor<float> wNormT = ScalarSlot(192);
-        AscendC::LocalTensor<float> gNormT = ScalarSlot(224);
-        AscendC::Abs(wAbsT, wssT, 1);
-        AscendC::Abs(gAbsT, gssT, 1);
-        AscendC::Sqrt(wNormT, wAbsT, 1);
-        AscendC::Sqrt(gNormT, gAbsT, 1);
+        AscendC::LocalTensor<float> wAbsT  = ScalarSlot(SLOT_WABS);
+        AscendC::LocalTensor<float> gAbsT  = ScalarSlot(SLOT_GABS);
+        AscendC::LocalTensor<float> wNormT = ScalarSlot(SLOT_WNORM);
+        AscendC::LocalTensor<float> gNormT = ScalarSlot(SLOT_GNORM);
+        AscendC::Abs(wAbsT, wssT, SCALAR_ELEM_COUNT);
+        AscendC::Abs(gAbsT, gssT, SCALAR_ELEM_COUNT);
+        AscendC::Sqrt(wNormT, wAbsT, SCALAR_ELEM_COUNT);
+        AscendC::Sqrt(gNormT, gAbsT, SCALAR_ELEM_COUNT);
 
         // num=η·‖w‖; den=‖g‖+wd·‖w‖+ε (ε 防除零); coeff=num/den.
-        AscendC::LocalTensor<float> numT   = ScalarSlot(256);
-        AscendC::LocalTensor<float> wdWNT  = ScalarSlot(288);
-        AscendC::LocalTensor<float> denomT = ScalarSlot(320);
-        AscendC::Muls(numT, wNormT, td_->hyperpara, 1);
-        AscendC::Mul(wdWNT, wNormT, wdT, 1);            // wd·‖w‖
-        AscendC::Add(denomT, gNormT, wdWNT, 1);          // ‖g‖+wd·‖w‖
-        AscendC::Adds(denomT, denomT, td_->epsilon, 1);  // +ε
+        AscendC::LocalTensor<float> numT   = ScalarSlot(SLOT_NUM);
+        AscendC::LocalTensor<float> wdWNT  = ScalarSlot(SLOT_WDWN);
+        AscendC::LocalTensor<float> denomT = ScalarSlot(SLOT_DENOM);
+        AscendC::Muls(numT, wNormT, td_->hyperpara, SCALAR_ELEM_COUNT);
+        AscendC::Mul(wdWNT, wNormT, wdT, SCALAR_ELEM_COUNT);            // wd·‖w‖
+        AscendC::Add(denomT, gNormT, wdWNT, SCALAR_ELEM_COUNT);          // ‖g‖+wd·‖w‖
+        AscendC::Adds(denomT, denomT, td_->epsilon, SCALAR_ELEM_COUNT);  // +ε
 
-        AscendC::LocalTensor<float> coeffT = ScalarSlot(352);
-        AscendC::Div(coeffT, numT, denomT, 1);           // coeff = num/den
+        AscendC::LocalTensor<float> coeffT = ScalarSlot(SLOT_COEFF);
+        AscendC::Div(coeffT, numT, denomT, SCALAR_ELEM_COUNT);           // coeff = num/den
         if (td_->use_clip) {  // use_clip 裁剪到 [0,1]
-            AscendC::Div(coeffT, coeffT, lrT, 1);        // coeff/lr
-            AscendC::Mins(coeffT, coeffT, 1.0f, 1);      // min(.,1)
-            AscendC::Maxs(coeffT, coeffT, 0.0f, 1);      // max(.,0)
+            AscendC::Div(coeffT, coeffT, lrT, SCALAR_ELEM_COUNT);        // coeff/lr
+            AscendC::Mins(coeffT, coeffT, CLIP_UPPER, SCALAR_ELEM_COUNT); // min(.,1)
+            AscendC::Maxs(coeffT, coeffT, CLIP_LOWER, SCALAR_ELEM_COUNT); // max(.,0)
         }
         AscendC::PipeBarrier<PIPE_ALL>();  // V→GetValue (UB→scalar)
         coeff_ = coeffT.GetValue(0);
@@ -207,7 +228,7 @@ private:
             // Branch-8: RANK>5, nddmaOuterIters 外层 loop 逐段搬运.
             // ND=5 (NDDMA 硬件上限); 切分轴 axis 在 NDDMA 范围内→单段 (outerIters=1);
             // axis 在外层→多段, 各段在 GM/UB 连续 (C-order), 等价单次扁平拷贝.
-            constexpr int64_t ND = 5;
+            constexpr int64_t ND = NDDMA_MAX_DIMS;
             int64_t axis = td_->split.axis;
             int64_t nddmaDims = (RANK - axis <= ND) ? (RANK - axis) : ND;
             int64_t innerSegCount;

@@ -45,8 +45,10 @@ public:
             .DataType({ge::DT_FLOAT})
             .Format({ge::FORMAT_ND});
 
-        this->Attr("hyperpara").AttrType(OPTIONAL).Float(0.001f);
-        this->Attr("epsilon").AttrType(OPTIONAL).Float(0.00001f);
+        constexpr float kDefaultHyperpara = 0.001f;
+        constexpr float kDefaultEpsilon = 0.00001f;
+        this->Attr("hyperpara").AttrType(OPTIONAL).Float(kDefaultHyperpara);
+        this->Attr("epsilon").AttrType(OPTIONAL).Float(kDefaultEpsilon);
         this->Attr("use_clip").AttrType(OPTIONAL).Bool(false);
 
         OpAICoreConfig aiCoreConfig;

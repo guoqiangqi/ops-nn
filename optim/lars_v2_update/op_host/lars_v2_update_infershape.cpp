@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  *
@@ -12,38 +12,36 @@
 
 /*!
  * \file lars_v2_update_infershape.cpp
- * \brief LarsV2Update 算子形状推导（g_new shape = w shape, g_new dtype = w dtype）
+ * \brief LarsV2Update 算子形状推导（g_new shape = w shape）
  */
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
-#include "exe_graph/runtime/infer_datatype_context.h"
+#include "log/log.h"
 
 using namespace ge;
 
 namespace ops {
 
+static constexpr int64_t IDX_0 = 0;
+
 static ge::graphStatus InferShape4LarsV2Update(gert::InferShapeContext* context)
 {
-    const gert::Shape* wShape = context->GetInputShape(0);
-    gert::Shape* gNewShape = context->GetOutputShape(0);
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShape4LarsV2Update");
+
+    // g_new has the same shape as w (the first input).
+    const gert::Shape* wShape = context->GetInputShape(IDX_0);
+    gert::Shape* gNewShape = context->GetOutputShape(IDX_0);
     if (wShape == nullptr || gNewShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
     *gNewShape = *wShape;
-    return ge::GRAPH_SUCCESS;
-}
 
-static ge::graphStatus InferDataType4LarsV2Update(gert::InferDataTypeContext* context)
-{
-    // g_new has the same dtype as w (the first input).
-    const auto inputDataType = context->GetInputDataType(0);
-    context->SetOutputDataType(0, inputDataType);
+    OP_LOGD(context->GetNodeName(), "End to do InferShape4LarsV2Update");
     return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_INFERSHAPE(LarsV2Update)
-    .InferShape(InferShape4LarsV2Update)
-    .InferDataType(InferDataType4LarsV2Update);
+    .InferShape(InferShape4LarsV2Update);
 
 } // namespace ops
