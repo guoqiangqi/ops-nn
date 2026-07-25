@@ -1,12 +1,26 @@
 #!/usr/bin/env python3
 # -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
+
 """Torch CPU golden plugin for DynamicQuantUpdateScatter."""
 
 import numpy as np
 import torch
 
-__golden__ = {"kernel": {"dynamic_quant_update_scatter": "dynamic_quant_update_scatter_golden"}}
-__input__ = {"kernel": {"dynamic_quant_update_scatter": "dynamic_quant_update_scatter_input"}}
+__golden__ = {
+    "kernel": {"dynamic_quant_update_scatter": "dynamic_quant_update_scatter_golden"}
+}
+__input__ = {
+    "kernel": {"dynamic_quant_update_scatter": "dynamic_quant_update_scatter_input"}
+}
 
 QUANT_MAX = 127.0
 QUANT_EPSILON = 1.0e-12
@@ -20,7 +34,14 @@ def _norm_axis(axis, rank):
 
 
 def dynamic_quant_update_scatter_input(
-    var, var_scale, indices, updates, smooth_scales=None, reduce="update", axis=0, **kwargs
+    var,
+    var_scale,
+    indices,
+    updates,
+    smooth_scales=None,
+    reduce="update",
+    axis=0,
+    **kwargs,
 ):
     axis_n = _norm_axis(axis, var.ndim)
     update_axis = updates.shape[axis_n]
@@ -48,7 +69,14 @@ def _to_torch(x, dtype=torch.float32):
 
 
 def dynamic_quant_update_scatter_golden(
-    var, var_scale, indices, updates, smooth_scales=None, reduce="update", axis=0, **kwargs
+    var,
+    var_scale,
+    indices,
+    updates,
+    smooth_scales=None,
+    reduce="update",
+    axis=0,
+    **kwargs,
 ):
     var_t = _to_torch(var).clone()
     scale_t = _to_torch(var_scale).clone()
@@ -63,12 +91,14 @@ def dynamic_quant_update_scatter_golden(
     axis_size = var_t.shape[axis_n]
     update_axis = updates_t.shape[axis_n]
     last_dim = var_t.shape[-1]
-    middle = int(np.prod(tuple(updates_t.shape[axis_n + 1:]), dtype=np.int64))
+    middle = int(np.prod(tuple(updates_t.shape[axis_n + 1 :]), dtype=np.int64))
     quant_groups = middle // last_dim
 
     var_view = var_t.reshape(var_batch, head, axis_size, quant_groups, last_dim)
     scale_view = scale_t.reshape(var_batch, head, axis_size, quant_groups, 1)
-    updates_view = updates_t.reshape(update_batch, head, update_axis, quant_groups, last_dim).float()
+    updates_view = updates_t.reshape(
+        update_batch, head, update_axis, quant_groups, last_dim
+    ).float()
     smooth_view = smooth_t.reshape(-1).float() if smooth_t is not None else None
     qmax = torch.tensor(QUANT_MAX, dtype=torch.float32)
     qeps = torch.tensor(QUANT_EPSILON, dtype=torch.float32)
@@ -90,5 +120,7 @@ def dynamic_quant_update_scatter_golden(
                     var_view[out_b, h, out_axis, q] = quantized.to(torch.float32)
                     scale_view[out_b, h, out_axis, q, 0] = amax / qmax
 
-    return [var_t.numpy().astype(np.asarray(var).dtype, copy=False),
-            scale_t.numpy().astype(np.float32, copy=False)]
+    return [
+        var_t.numpy().astype(np.asarray(var).dtype, copy=False),
+        scale_t.numpy().astype(np.float32, copy=False),
+    ]
