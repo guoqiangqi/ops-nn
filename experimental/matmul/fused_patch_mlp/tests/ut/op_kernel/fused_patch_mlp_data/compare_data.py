@@ -39,7 +39,9 @@ def compare(dtype):
             success = False
             continue
 
-        close = np.isclose(output, golden, rtol=tolerance, atol=tolerance, equal_nan=True)
+        close = np.isclose(
+            output, golden, rtol=tolerance, atol=tolerance, equal_nan=True
+        )
         bad_indices = np.flatnonzero(~close)
         if bad_indices.size == 0:
             print("PASSED!")

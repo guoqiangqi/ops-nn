@@ -33,8 +33,8 @@ inline void IFusedPatchMlpTilingData(uint8_t* tiling, FusedPatchMlpTilingData* c
     memcpy(constData, tiling, sizeof(FusedPatchMlpTilingData));
 }
 
-#define GET_TILING_DATA(tilingData, tilingPointer)           \
-    FusedPatchMlpTilingData tilingData;                      \
+#define GET_TILING_DATA(tilingData, tilingPointer) \
+    FusedPatchMlpTilingData tilingData;            \
     IFusedPatchMlpTilingData(tilingPointer, &tilingData)
 
 #endif // FUSED_PATCH_MLP_TILING_DEF_H
