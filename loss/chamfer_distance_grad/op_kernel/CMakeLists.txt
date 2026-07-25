@@ -9,6 +9,6 @@
 # ----------------------------------------------------------------------------
 
 add_kernel_sources(
-    COMPUTE_UNITS ascend910b ascend910_93
+    COMPUTE_UNITS ascend910b ascend910_93 ascend950
     IMPL_MODE optional
 )
