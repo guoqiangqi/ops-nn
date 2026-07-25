@@ -55,6 +55,5 @@ static ge::graphStatus InferShapeScatterMaxWithArgmax(gert::InferShapeContext* c
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ScatterMaxWithArgmax)
-    .InferShape(InferShapeScatterMaxWithArgmax);
+IMPL_OP_INFERSHAPE(ScatterMaxWithArgmax).InferShape(InferShapeScatterMaxWithArgmax);
 } // namespace ops
