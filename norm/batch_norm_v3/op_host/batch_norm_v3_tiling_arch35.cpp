@@ -537,6 +537,29 @@ ge::graphStatus BatchNormV3FullReduceTilingBase::DoOpTiling()
     // core num
     int64_t blockFactor = (a + aicoreParams_.numBlocks - 1) / aicoreParams_.numBlocks;
     blockNum = (a + blockFactor - 1) / blockFactor;
+    // 小 shape 核数下限:默认按 A 摊满核(每核 1 通道)会把 tiny shape 严重过并行——几十个核各发
+    // 微小 DMA 争抢 HBM,且每核固定 prologue 占绝对主导(实测 FR_2x53x54x1 上 scalar 44% + tiny-DMA
+    // MTE 41%,真向量计算仅 7%)。这里把通道多摊几个到同一个核(减核)直到每核至少 FR_MIN_ELEMS_PER_CORE
+    // 个输入元素;但保留至少 FR_MIN_CORES 个核,避免 r1r0 极小时被砍到 1~2 核落入 U 曲线最陡的回退区。
+    // 只会减核、从不加核 ⇒ 大 A / 大 r1r0(本就满载)不受影响。常量在 Ascend950(56 AIV) 标定,
+    // 实测 FR_2x53x54x1 -41%,且 A[28,256] x r[4,512] x {fp16,fp32} 无回退。
+    constexpr int64_t FR_MIN_ELEMS_PER_CORE = 256;
+    constexpr int64_t FR_MIN_CORES = 8;
+    int64_t rElemPerA = r1 * r0;
+    if (rElemPerA > 0) {
+        int64_t wantFactor = (FR_MIN_ELEMS_PER_CORE + rElemPerA - 1) / rElemPerA; // ceil(minElems / r1r0)
+        int64_t maxFactor = (a + FR_MIN_CORES - 1) / FR_MIN_CORES;                // ceil(a / minCores)
+        if (wantFactor > maxFactor) {
+            wantFactor = maxFactor;
+        }
+        if (wantFactor > a) {
+            wantFactor = a;
+        }
+        if (wantFactor > blockFactor) {
+            blockFactor = wantFactor;
+            blockNum = (a + blockFactor - 1) / blockFactor;
+        }
+    }
     batchNormV3TilingData.set_aBlockFactor(blockFactor);
     batchNormV3TilingData.set_blockNum(blockNum);
 
