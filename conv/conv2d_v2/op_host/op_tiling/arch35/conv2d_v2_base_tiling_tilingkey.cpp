@@ -225,7 +225,6 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
     }
     // Not support weight ub, multi-batch, N-L0 mismatch, C04.
     if ((tilingData_.get_bUbNStep() > 0 && tilingData_.get_bUbKStep() > 0) ||
-        static_cast<uint64_t>(tilingData_.get_singleCoreBatch()) != 1 ||
         tilingData_.get_nL0() != tilingData_.get_nBL1() || flagInfo_.enableC04Flag) {
         return true;
     }
