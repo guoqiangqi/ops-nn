@@ -125,7 +125,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
         uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(wOut) * sizeof(int32_t), dataBlock);
         bool isKW1 = (wOut % wIn == 0);
         if (isKW1) {
-            this->InitBuffers(wBufSize, this->wInAlign_);
+            this->InitBuffers(wBufSize, this->wInAlign_, false);
         } else {
             uint64_t transRowAlign = ops::CeilAlign(
                 static_cast<uint64_t>(this->tilingData_->hiFactor) * this->wInAlign_,
