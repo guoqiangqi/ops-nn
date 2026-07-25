@@ -606,9 +606,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             x1GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
                 reinterpret_cast<const __gm__ int8_t*>(x1Global_.GetPhyAddr())));
             LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
+            LocalTensor<int8_t> x2L1Raw = x2L1Buf_.Get<int8_t>();
             printf("x1Global pyh Addr : %p\n", (x1GmInt8.GetPhyAddr()));
-            printf("x1L1Buf_ pyh Addr : %p\n", (x1L1Buf_.GetPhyAddr()));
-            printf("x2L1Buf_ pyh Addr : %p\n", (x2L1Buf_.GetPhyAddr()));
+            printf("x1L1Raw pyh Addr : %p\n", (x1L1Raw.GetPhyAddr()));
+            printf("x2L1Raw pyh Addr : %p\n", (x2L1Raw.GetPhyAddr()));
             // GM - > L1 
             for (uint32_t j = 0; j < kFracCount; j++) {
                 DataCopy(x1L1Raw[j * 16U * 32U],
