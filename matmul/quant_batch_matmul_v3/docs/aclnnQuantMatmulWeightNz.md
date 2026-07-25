@@ -544,6 +544,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     - 静态T-T量化场景下，x1Scale传入nullptr，x2Scale的shape为(1,)；动态T-T量化场景下，x1Scale的shape为(1,)，x2Scale的shape为(1,)。
     - 静态T-C量化场景下，x1Scale传入nullptr，x2Scale的shape为(n,)；动态T-C量化场景下，x1Scale的shape为(1,)，x2Scale的shape为(n,)，其中n与x2的n一致。
     - x1、x2为FLOAT8_E4M3FN/HIFLOAT8时，静态量化场景下x2Scale数据类型为UINT64/INT64，动态量化场景下x1Scale和x2Scale数据类型均为FLOAT32。
+    - Batch一致性说明：T-T量化和T-C量化场景若需满足Batch一致性，在对不同M值的输入进行对比时，x2Scale必须保持不变；当x1Scale不为nullptr时，x1Scale也必须保持不变。在QuantBatchMatmulV3算子中，x1Scale和x2Scale分别对应pertoken_scale和scale输入。
 
   - **K-C量化 && K-T量化场景约束：**
   <a id="K-C量化 && K-T量化"></a>
@@ -581,6 +582,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
     - 注：上表中gsM、gsK和gsN分别表示groupSizeM、groupSizeK和groupSizeN。gsM、gsK和gsN为0的维度会自动推导，上表中是不用自动推导的情况。
     - G-B量化和B-B量化场景下，x1只支持非转置，x2和x2Scale的转置属性需要保持一致(当shape轴里有1，并且非动态图NZ场景，x和scale的转置属性可以不一致)。
+    - Batch一致性说明：B-B量化场景天然不支持Batch一致性，即使开启强一致性计算功能，输出也可能无法满足Batch一致性要求。
 
   - **MX量化场景约束：**
   <a id="MX量化"></a>
