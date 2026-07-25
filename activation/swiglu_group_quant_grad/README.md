@@ -2,14 +2,14 @@
 
 ## 产品支持情况
 
-| 产品                                                         |  是否支持   |
-| :----------------------------------------------------------- |:-------:|
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×    |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
-| <term>Atlas 推理系列产品</term>                             |    ×    |
-| <term>Atlas 训练系列产品</term>                              |    ×    |
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -23,74 +23,78 @@
   - 步骤四：Weight梯度计算（可选）
   - 步骤五：梯度拼接输出
 
-- MoE场景GroupIndex处理公式：  
-  $$  
-    \text{trunc} = \sum_{g=0}^{G-1} \text{groupIndex}[g]  
-  $$  
+- MoE场景GroupIndex处理公式：
+  $$
+    \text{trunc} = \sum_{g=0}^{G-1} \text{groupIndex}[g]
+  $$
   其中：$G$ 为MoE专家分组数，后续所有步骤仅处理前 $\text{trunc}$ 行数据。
 
-- 输入切分公式：  
-  $$  
-    \mathbf{x}_0[t, h] = \mathbf{x}[t, h], \quad h \in [0, H)  
-  $$  
-  
-  $$  
-    \mathbf{x}_1[t, h] = \mathbf{x}[t, h + H], \quad h \in [0, H)  
-  $$  
+- 输入切分公式：
+  $$
+    \mathbf{x}_0[t, h] = \mathbf{x}[t, h], \quad h \in [0, H)
+  $$
 
-- Clamp处理公式（当clamp_limit > 0时）：  
-  $$  
-    \mathbf{x}_0'[t, h] = \min(\mathbf{x}_0[t, h], c)  
-  $$  
-  
-  $$  
-    \mathbf{x}_1'[t, h] = \min(\max(\mathbf{x}_1[t, h], -c), c)  
-  $$  
+  $$
+    \mathbf{x}_1[t, h] = \mathbf{x}[t, h + H], \quad h \in [0, H)
+  $$
+
+- Clamp处理公式（当clamp_limit > 0时）：
+  $$
+    \mathbf{x}_0'[t, h] = \min(\mathbf{x}_0[t, h], c)
+  $$
+
+  $$
+    \mathbf{x}_1'[t, h] = \min(\max(\mathbf{x}_1[t, h], -c), c)
+  $$
   其中 $c$ 为 `clamp_limit`。
 
-- SiLU梯度公式：  
-  $$  
-    \frac{d\text{SiLU}}{d\mathbf{x}_0'} = \sigma(\mathbf{x}_0') \cdot \left(1 + \mathbf{x}_0' \cdot (1 - \sigma(\mathbf{x}_0'))\right)  
-  $$  
+- SiLU梯度公式：
+  $$
+    \frac{d\text{SiLU}}{d\mathbf{x}_0'} = \sigma(\mathbf{x}_0') \cdot \left(1 + \mathbf{x}_0' \cdot (1 - \sigma(\mathbf{x}_0'))\right)
+  $$
   其中：$\sigma(\mathbf{x}_0') = \frac{1}{1 + e^{-\mathbf{x}_0'}}$
 
-- 输入梯度计算公式：  
-  $$  
-    \mathbf{grad}_{x_0}[t, h] = \mathbf{grad}_{y_0}[t, h] \cdot \mathbf{x}_1'[t, h] \cdot \frac{d\text{SiLU}}{d\mathbf{x}_0'}[t, h]  
-  $$  
-  
-  $$  
-    \mathbf{grad}_{x_1}[t, h] = \mathbf{grad}_{y_0}[t, h] \cdot \text{SiLU}(\mathbf{x}_0'[t, h])  
-  $$  
-  其中：如果提供了weight，则 $\mathbf{grad}_{y_0} = \mathbf{grad}_{\text{output}} \cdot \mathbf{weight}$；如果未提供weight，则 $\mathbf{grad}_{y_0} = \mathbf{grad}_{\text{output}}$
+- 输入梯度计算公式：
+  $$
+    \mathbf{grad}_{x_0}[t, h] = \mathbf{grad}_{y_0}[t, h] \cdot \mathbf{x}_1'[t, h] \cdot \frac{d\text{SiLU}}{d\mathbf{x}_0'}[t, h]
+  $$
 
-- Weight梯度计算公式（可选）：  
-  $$  
-    \mathbf{grad}_{\text{weight}}[t] = \sum_{h=0}^{H-1} \mathbf{grad}_{\text{output}}[t, h] \cdot \mathbf{y}_{\text{origin}}[t, h]  
-  $$  
-  其中：$\mathbf{y}_{\text{origin}}$ 为SwiGLU前向传播的原始激活值输出，沿最后一维（H维度）求和。
+  $$
+    \mathbf{grad}_{x_1}[t, h] = \mathbf{grad}_{y_0}[t, h] \cdot \text{SiLU}(\mathbf{x}_0'[t, h])
+  $$
+  其中：如果提供了weight，则 $\mathbf{grad}_{y_0} = \mathbf{grad}_{y} \cdot \mathbf{weight}$；如果未提供weight，则 $\mathbf{grad}_{y_0} = \mathbf{grad}_{y}$
 
-- Clamp反向传播掩码公式（当clamp_limit > 0时）：  
-  $$  
-    \mathbf{grad}_{x_0}[t, h] = \mathbf{grad}_{x_0}[t, h] \cdot \mathbb{I}(\mathbf{x}_0[t, h] < c)  
-  $$  
-  
-  $$  
-    \mathbf{grad}_{x_1}[t, h] = \mathbf{grad}_{x_1}[t, h] \cdot \mathbb{I}(-c < \mathbf{x}_1[t, h] < c)  
-  $$  
-  其中 $\mathbb{I}$ 为指示函数。
+- Weight梯度计算公式（可选）：
+   $$
+     \mathbf{grad}_{\text{weight}}[t] = \sum_{h=0}^{H-1} \mathbf{grad}_{y}[t, h] \cdot \mathbf{y}_{\text{origin}}[t, h]
+   $$
+   其中：$\mathbf{y}_{\text{origin}}$ 为SwiGLU前向传播的原始激活值输出，沿最后一维（H维度）求和。
 
-- 梯度拼接与GroupIndex处理公式：  
-  $$  
-    \mathbf{grad}_x[t, h] = \begin{cases}  
-    \mathbf{grad}_{x_0}[t, h] & h \in [0, H) \\  
-    \mathbf{grad}_{x_1}[t, h-H] & h \in [H, 2H)  
-    \end{cases}  
-  $$  
-  
-  $$  
-    \mathbf{grad}_x[t, :] = \mathbf{grad}_x[t, :] \cdot \mathbb{I}(t < \text{trunc})  
-  $$  
+   $$
+     \mathbf{grad}_{\text{weight}}[t] = \mathbf{grad}_{\text{weight}}[t] \cdot \mathbb{I}(t < \text{trunc})
+   $$
+
+- Clamp反向传播掩码公式（当clamp_limit > 0时）：
+  $$
+    \mathbf{grad}_{x_0}[t, h] = \mathbf{grad}_{x_0}[t, h] \cdot \mathbb{I}(\mathbf{x}_0[t, h] < c)
+  $$
+
+  $$
+    \mathbf{grad}_{x_1}[t, h] = \mathbf{grad}_{x_1}[t, h] \cdot \mathbb{I}(-c < \mathbf{x}_1[t, h] < c)
+  $$
+  其中$\mathbb{I}$为指示函数。
+
+- 梯度拼接与GroupIndex处理公式：
+  $$
+    \mathbf{grad}_x[t, h] = \begin{cases}
+    \mathbf{grad}_{x_0}[t, h] & h \in [0, H) \\
+    \mathbf{grad}_{x_1}[t, h-H] & h \in [H, 2H)
+    \end{cases}
+  $$
+
+  $$
+    \mathbf{grad}_x[t, :] = \mathbf{grad}_x[t, :] \cdot \mathbb{I}(t < \text{trunc})
+  $$
 
 ## 参数说明
 
@@ -148,7 +152,7 @@
     <tr>
       <td>clampLimit</td>
       <td>属性</td>
-      <td><ul><li>Clamp阈值。</li><li>取值范围≥0.0。</li><li>clampLimit=0表示不启用Clamp反向传播掩码。</li></ul></td>
+      <td>Clamp阈值。</td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -170,9 +174,7 @@
 
 ## 约束说明
 
-- 确定性计算：
-  - 当提供 `groupIndex` 参数时：前 trunc 行保证计算结果确定性，后 T-trunc 行保证确定性（填充0）
-  - 当未提供 `groupIndex` 参数时：所有行数据保证计算结果确定性
+- 确定性计算：默认确定性实现。
 
 - 输入shape约束：
   - x最后一维必须为偶数（$2H$）
@@ -181,7 +183,7 @@
 
 - 可选参数约束：
   - weight提供时，必须同时提供yOrigin才能计算gradWeight
-  - weight的shape需与gradY的第一维一致
+  - weight元素个数需等于x或gradY除最后一维外的元素个数之积
   - yOrigin的shape需与gradY一致
 
 - 数据类型约束：
@@ -190,8 +192,16 @@
   - groupIndex必须为INT64类型
 
 - Clamp约束：
-  - clampLimit必须 ≥ 0.0
-  - clampLimit=0表示不启用Clamp反向传播掩码
+  - clampLimit取值范围为-1.0或>0.0
+  - clampLimit=-1.0表示不启用Clamp反向传播掩码，启用时clampLimit必须>0.0
+
+- 规格约束：
+
+  | 规格项 | 规格 | 规格说明 |
+  |--------|------|----------|
+  | B | 1~31 | - |
+  | S | 0~128K | - |
+  | H | 512, 768, 1024, 1536, 1792, 2048, 2560, 4096 | - |
 
 ## 调用说明
 

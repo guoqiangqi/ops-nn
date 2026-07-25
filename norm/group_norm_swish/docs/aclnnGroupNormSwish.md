@@ -4,16 +4,30 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
-| <term>Kirin X90 处理器系列产品</term> | √ |
-| <term>Kirin 9030 处理器系列产品</term> | √ |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
+<!-- npu="x90" id7 -->
+- <term>Kirin X90 处理器系列产品</term>：支持
+<!-- end id7 -->
+<!-- npu="9030" id8 -->
+- <term>Kirin 9030 处理器系列产品</term>：支持
+<!-- end id8 -->
 
 ## 功能说明
 
@@ -43,30 +57,30 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGroupNormSwishGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupNormSwish”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnGroupNormSwishGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupNormSwish”接口执行计算。
 
 ```c++
 aclnnStatus aclnnGroupNormSwishGetWorkspaceSize(
-    const aclTensor *x, 
-    const aclTensor *gamma, 
-    const aclTensor *beta, 
-    int64_t          numGroups, 
-    char            *dataFormatOptional, 
-    double           eps, 
-    bool             activateSwish, 
-    double           swishScale, 
-    const aclTensor *yOut, 
-    const aclTensor *meanOut, 
-    const aclTensor *rstdOut, 
-    uint64_t        *workspaceSize, 
+    const aclTensor *x,
+    const aclTensor *gamma,
+    const aclTensor *beta,
+    int64_t          numGroups,
+    char            *dataFormatOptional,
+    double           eps,
+    bool             activateSwish,
+    double           swishScale,
+    const aclTensor *yOut,
+    const aclTensor *meanOut,
+    const aclTensor *rstdOut,
+    uint64_t        *workspaceSize,
     aclOpExecutor  **executor)
 ```
 
 ```c++
 aclnnStatus aclnnGroupNormSwish(
-    void *         workspace, 
-    uint64_t       workspaceSize, 
-    aclOpExecutor *executor, 
+    void *         workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
     aclrtStream    stream)
 ```
 
@@ -96,140 +110,140 @@ aclnnStatus aclnnGroupNormSwish(
       </tr></thead>
       <tbody>
       <tr>
-          <td>x（aclTensor*）</td>
-          <td>输入</td>
-          <td>待组归一化的目标张量，yOut计算公式中的x。</td>
-          <td><ul><li>不支持空tensor。</li><li>维度支持2D到8D，1维为N，第2维为C，要求x第0维和第1维大于0，第1维要求能被group整除。</li></ul></td>
-          <td>FLOAT16、FLOAT、BFLOAT16</td>
-          <td>ND</td>
-          <td>2-8</td>
-          <td>√</td>
+       <td>x（aclTensor*）</td>
+       <td>输入</td>
+       <td>待组归一化的目标张量，yOut计算公式中的x。</td>
+       <td><ul><li>不支持空tensor。</li><li>维度支持2D到8D，第0维为N，第1维为C，要求x第0维和第1维大于0，第1维要求能被group整除。</li></ul></td>
+       <td>FLOAT16、FLOAT、BFLOAT16</td>
+       <td>ND</td>
+       <td>2-8</td>
+       <td>√</td>
       </tr>
       <tr>
-          <td>gamma（aclTensor*）</td>
-          <td>输入</td>
-          <td>组归一化中的gamma参数，yOut计算公式中的γ。</td>
-          <td><ul><li>不支持空tensor。</li><li>元素数量需与输入x的第1维度相同，gamma与beta的数据类型必须保持一致，且数据类型与x相同或者为FLOAT。</li></ul></td>
-          <td>FLOAT16、FLOAT、BFLOAT16</td>
-          <td>ND</td>
-          <td>1</td>
-          <td>√</td>
+       <td>gamma（aclTensor*）</td>
+       <td>输入</td>
+       <td>组归一化中的gamma参数，yOut计算公式中的γ。</td>
+       <td><ul><li>不支持空tensor。</li><li>元素数量需与输入x的第1维度相同，gamma与beta的数据类型必须保持一致，且数据类型与x相同或者为FLOAT。</li></ul></td>
+       <td>FLOAT16、FLOAT、BFLOAT16</td>
+       <td>ND</td>
+       <td>1</td>
+       <td>√</td>
       </tr>
       <tr>
-          <td>beta（aclTensor*）</td>
-          <td>输入</td>
-          <td>组归一化中的beta参数，yOut计算公式中的β。</td>
-          <td><ul><li>不支持空tensor。</li><li>元素数量需与输入x的第1维度相同，gamma与beta的数据类型必须保持一致，且数据类型与x相同或者为FLOAT。</li></ul></td>
-          <td>FLOAT16、FLOAT、BFLOAT16</td>
-          <td>ND</td>
-          <td>2</td>
-          <td>√</td>
+       <td>beta（aclTensor*）</td>
+       <td>输入</td>
+       <td>组归一化中的beta参数，yOut计算公式中的β。</td>
+       <td><ul><li>不支持空tensor。</li><li>元素数量需与输入x的第1维度相同，gamma与beta的数据类型必须保持一致，且数据类型与x相同或者为FLOAT。</li></ul></td>
+       <td>FLOAT16、FLOAT、BFLOAT16</td>
+       <td>ND</td>
+       <td>2</td>
+       <td>√</td>
       </tr>
       <tr>
-          <td>numGroups（int64_t）</td>
-          <td>输入</td>
-          <td>输入x的C维度分为group组。</td>
-          <td>group需大于0。</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
+       <td>numGroups（int64_t）</td>
+       <td>输入</td>
+       <td>输入x的C维度分为group组。</td>
+       <td>group需大于0。</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
       </tr>
       <tr>
-          <td>dataFormatOptional（char*）</td>
-          <td>输入</td>
-          <td>数据格式。</td>
-          <td>建议值NCHW。</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
+       <td>dataFormatOptional（char*）</td>
+       <td>输入</td>
+       <td>数据格式。</td>
+       <td>建议值NCHW。</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
       </tr>
       <tr>
-          <td>eps（double）</td>
-          <td>输入</td>
-          <td>防止产生除0的偏移，yOut和rstdOut计算公式中的eps值。</td>
-          <td>建议值1.0。</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
+       <td>eps（double）</td>
+       <td>输入</td>
+       <td>防止产生除0的偏移，yOut和rstdOut计算公式中的eps值。</td>
+       <td>建议值1.0。</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
       </tr>
       <tr>
-          <td>activateSwish（bool）</td>
-          <td>输入</td>
-          <td>是否支持swish计算。</td>
-          <td>如果设置为true，则表示groupnorm计算后继续swish计算。</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
+       <td>activateSwish（bool）</td>
+       <td>输入</td>
+       <td>是否支持swish计算。</td>
+       <td>如果设置为true，则表示groupnorm计算后继续swish计算。</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
       </tr>
       <tr>
-          <td>swishScale（double）</td>
-          <td>输入</td>
-          <td>Swish计算时的scale值。</td>
-          <td>建议值1.0。</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
+       <td>swishScale（double）</td>
+       <td>输入</td>
+       <td>Swish计算时的scale值。</td>
+       <td>建议值1.0。</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
       </tr>
       <tr>
-          <td>yOut（aclTensor*）</td>
-          <td>输出</td>
-          <td>组归一化结果。</td>
-          <td>数据类型和shape与x相同。</td>
-          <td>FLOAT16、FLOAT、BFLOAT16</td>
-          <td>ND</td>
-          <td>2-8</td>
-          <td>x</td>
+       <td>yOut（aclTensor*）</td>
+       <td>输出</td>
+       <td>组归一化结果。</td>
+       <td>数据类型和shape与x相同。</td>
+       <td>FLOAT16、FLOAT、BFLOAT16</td>
+       <td>ND</td>
+       <td>2-8</td>
+       <td>x</td>
       </tr>
       <tr>
-          <td>meanOut（aclTensor*）</td>
-          <td>x分组后的均值</td>
-          <td>公式中的meanOut。</td>
-          <td>数据类型与gamma相同，shape为(N， numGroups)，其中N表示x第0维度的大小，numGroups为计算输入，表示将输入x的第1维度分为group组。</td>
-          <td>FLOAT16、FLOAT、BFLOAT16</td>
-          <td>ND</td>
-          <td>2</td>
-          <td>x</td>
+       <td>meanOut（aclTensor*）</td>
+       <td>输出</td>
+       <td>公式中的meanOut。</td>
+       <td>数据类型与gamma相同，shape为(N， numGroups)，其中N表示x第0维度的大小，numGroups为计算输入，表示将输入x的第1维度分为group组。</td>
+       <td>FLOAT16、FLOAT、BFLOAT16</td>
+       <td>ND</td>
+       <td>2</td>
+       <td>x</td>
       </tr>
       <tr>
-          <td>rstdOut（aclTensor*）</td>
-          <td>输出</td>
-          <td>x分组后的标准差的倒数。</td>
-          <td>数据类型与gamma相同，shape为(N， numGroups)，其中N表示x第0维度的大小，numGroups为计算输入，表示将输入x的第1维度分为group组。</td>
-          <td>FLOAT16、FLOAT、BFLOAT16</td>
-          <td>ND</td>
-          <td>2</td>  
-          <td>x</td>
+       <td>rstdOut（aclTensor*）</td>
+       <td>输出</td>
+       <td>x分组后的标准差的倒数。</td>
+       <td>数据类型与gamma相同，shape为(N， numGroups)，其中N表示x第0维度的大小，numGroups为计算输入，表示将输入x的第1维度分为group组。</td>
+       <td>FLOAT16、FLOAT、BFLOAT16</td>
+       <td>ND</td>
+       <td>2</td>
+       <td>x</td>
       </tr>
       <tr>
-          <td>workspaceSize（uint64_t*）</td>
-          <td>输出</td>
-          <td>返回需要在Device侧申请的workspace大小。</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
+       <td>workspaceSize（uint64_t*）</td>
+       <td>输出</td>
+       <td>返回需要在Device侧申请的workspace大小。</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
       </tr>
       <tr>
-          <td>executor（aclOpExecutor**）</td>
-          <td>输出</td>
-          <td>返回op执行器，包含了算子计算流程。</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
-          <td>-</td>
+       <td>executor（aclOpExecutor**）</td>
+       <td>输出</td>
+       <td>返回op执行器，包含了算子计算流程。</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
       </tr>
       </tbody></table>
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -264,37 +278,37 @@ aclnnStatus aclnnGroupNormSwish(
   <table>
   <thead>
       <tr>
-          <th>参数名</th>
-          <th>输入/输出</th>
-          <th>描述</th>
+       <th>参数名</th>
+       <th>输入/输出</th>
+       <th>描述</th>
       </tr>
   </thead>
   <tbody>
       <tr>
-          <td>workspace</td>
-          <td>输入</td>
-          <td>在Device侧申请的workspace内存地址。</td>
+       <td>workspace</td>
+       <td>输入</td>
+       <td>在Device侧申请的workspace内存地址。</td>
       </tr>
       <tr>
-          <td>workspaceSize</td>
-          <td>输入</td>
-          <td>在Device侧申请的workspace大小，由第一段接口aclnnGroupNormSwishGetWorkspaceSize获取。</td>
+       <td>workspaceSize</td>
+       <td>输入</td>
+       <td>在Device侧申请的workspace大小，由第一段接口aclnnGroupNormSwishGetWorkspaceSize获取。</td>
       </tr>
       <tr>
-          <td>executor</td>
-          <td>输入</td>
-          <td> op执行器，包含了算子计算流程。</td>
+       <td>executor</td>
+       <td>输入</td>
+       <td>op执行器，包含了算子计算流程。</td>
       </tr>
       <tr>
-          <td>stream</td>
-          <td>输入</td>
-          <td> 指定执行任务的Stream。</td>
+       <td>stream</td>
+       <td>输入</td>
+       <td>指定执行任务的Stream。</td>
       </tr>
   </tbody></table>
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -303,7 +317,7 @@ aclnnStatus aclnnGroupNormSwish(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
