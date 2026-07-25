@@ -101,9 +101,88 @@ private:
         }
         const int64_t dstRow = batchIndex * tiling_->dstSeqLen + validIdx;
 
-        CopyInRow(batchIndex * rowLen, rowLen);
-        ComputeVF(static_cast<uint32_t>(rowLen));
-        CopyOut(dstRow, rowLen);
+        ProcessRowScalar(batchIndex, dstRow, rowLen);
+    }
+
+    __aicore__ inline float XToFloat(XType value)
+    {
+        if constexpr (IsSameType<XType, bfloat16_t>::value) {
+            return ToFloat(value);
+        } else {
+            return static_cast<float>(value);
+        }
+    }
+
+    __aicore__ inline int8_t RoundToInt4(float value)
+    {
+        if (value != value || value > 2147483647.0f || value < -2147483648.0f) {
+            return 0;
+        }
+        int32_t rounded = static_cast<int32_t>(value);
+        float frac = value - static_cast<float>(rounded);
+        if (value >= 0.0f) {
+            if (frac > 0.5f || (frac == 0.5f && (rounded & 1) != 0)) {
+                ++rounded;
+            }
+        } else {
+            if (frac < -0.5f || (frac == -0.5f && (rounded & 1) != 0)) {
+                --rounded;
+            }
+        }
+        int32_t wrapped = ((rounded + 8) & 15) - 8;
+        return static_cast<int8_t>(wrapped);
+    }
+
+    __aicore__ inline uint8_t PackInt4Pair(int8_t low, int8_t high)
+    {
+        return (static_cast<uint8_t>(low) & 0x0F) | ((static_cast<uint8_t>(high) & 0x0F) << 4);
+    }
+
+    __aicore__ inline void ProcessRowScalar(int64_t batchIndex, int64_t dstRow, int64_t rowLen)
+    {
+        const int64_t xBase = batchIndex * rowLen;
+        float maxValue = -3.402823466e+38f;
+        float minValue = 3.402823466e+38f;
+        for (int64_t i = 0; i < rowLen; ++i) {
+            float value = XToFloat(xGm_.GetValue(xBase + i));
+            if (value != value) {
+                maxValue = value;
+                minValue = value;
+                break;
+            }
+            maxValue = value > maxValue ? value : maxValue;
+            minValue = value < minValue ? value : minValue;
+        }
+
+        float scale = (maxValue - minValue) * INT4_RANGE_INV;
+        scale = (scale != scale || scale > QUANT_EPSILON) ? scale : QUANT_EPSILON;
+        float offset = INT4_QUANT_MAX - SafeDiv(maxValue, scale);
+        if (dstRow >= 0 && dstRow < tiling_->scaleLen) {
+            varScaleGm_.SetValue(dstRow, scale);
+        }
+        if (dstRow >= 0 && dstRow < tiling_->offsetLen) {
+            varOffsetGm_.SetValue(dstRow, -offset);
+        }
+
+        const int64_t byteBase = dstRow * rowLen / 2;
+        const float backScale = SafeDiv(1.0f, scale);
+        for (int64_t i = 0; i < rowLen; i += 2) {
+            const int64_t byteOffset = byteBase + i / 2;
+            if (byteOffset < 0 || byteOffset >= tiling_->varByteLen) {
+                continue;
+            }
+            int8_t low = RoundToInt4(XToFloat(xGm_.GetValue(xBase + i)) * backScale + offset);
+            int8_t high = RoundToInt4(XToFloat(xGm_.GetValue(xBase + i + 1)) * backScale + offset);
+            varGm_.SetValue(byteOffset, PackInt4Pair(low, high));
+        }
+    }
+
+    __aicore__ inline float SafeDiv(float a, float b)
+    {
+        if (b < QUANT_EPSILON && b > -QUANT_EPSILON) {
+            return a;
+        }
+        return a / b;
     }
 
     __aicore__ inline void CopyInRow(int64_t srcOffset, int64_t count)
@@ -238,16 +317,21 @@ private:
         LocalTensor<int8_t> outLocal = outBuffer_.Get<int8_t>();
         LocalTensor<float> scaleLocal = scaleBuffer_.Get<float>();
         LocalTensor<float> offsetLocal = offsetBuffer_.Get<float>();
-        event_t vToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(vToMte3);
-        WaitFlag<HardEvent::V_MTE3>(vToMte3);
+        event_t vToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(vToS);
+        WaitFlag<HardEvent::V_S>(vToS);
         // scale / -offset : one float each
         DataCopyExtParams oneFloat{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
         DataCopyPad(varScaleGm_[dstRow], scaleLocal, oneFloat);
         DataCopyPad(varOffsetGm_[dstRow], offsetLocal, oneFloat);
-        // int4 packed row: byte view -> byte offset = dstRow*H/2, byte length = H/2
-        DataCopyExtParams varParams{1, static_cast<uint32_t>(count / 2), 0, 0, 0};
-        DataCopyPad(varGm_[dstRow * count / 2], outLocal.ReinterpretCast<uint8_t>(), varParams);
+        // MTE3 stores are block-granular on small int4 rows.  Write packed bytes
+        // scalar-wise to avoid touching TTK guard bytes when H/2 < 32.
+        LocalTensor<uint8_t> outBytes = outLocal.ReinterpretCast<uint8_t>();
+        const int64_t byteBase = dstRow * count / 2;
+        const int64_t byteCount = count / 2;
+        for (int64_t i = 0; i < byteCount; ++i) {
+            varGm_.SetValue(byteBase + i, outBytes.GetValue(i));
+        }
         event_t mte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
         SetFlag<HardEvent::MTE3_MTE2>(mte3ToMte2);
         WaitFlag<HardEvent::MTE3_MTE2>(mte3ToMte2);

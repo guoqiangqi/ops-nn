@@ -194,10 +194,18 @@ ge::graphStatus Tiling4DynamicQuantUpdateScatterV2Regbase(gert::TilingContext* c
                                                       "var rank should match x rank"),
                 return ge::GRAPH_FAILED);
     int64_t batchSize = varStorage.GetDim(0);
-    int64_t dstSeqLen = (xDimNum == INPUT_X_DIM_NUM) ? varStorage.GetDim(1) : 1;
+    int64_t dstSeqLen = (varInStorage.GetDimNum() >= DIM_TWO) ? varInStorage.GetDim(1) : 1;
     OP_CHECK_IF(batchSize <= 0 || dstSeqLen <= 0 || varStorage.GetDim(varStorage.GetDimNum() - 1) != rowLen,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var", "invalid shape",
                                                       "var shape should be positive and match x last dim"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(scaleStorage.GetDimNum() >= DIM_TWO && scaleStorage.GetDim(1) != dstSeqLen,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var_scale", "invalid shape",
+                                                      "var_scale seq dim should match var seq dim"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(offsetStorage.GetDimNum() >= DIM_TWO && offsetStorage.GetDim(1) != dstSeqLen,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var_offset", "invalid shape",
+                                                      "var_offset seq dim should match var seq dim"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(rowNum != batchSize,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x/var", "batch mismatch",
@@ -229,6 +237,30 @@ ge::graphStatus Tiling4DynamicQuantUpdateScatterV2Regbase(gert::TilingContext* c
     rawTiling->dstSeqLen = dstSeqLen;
     rawTiling->alignRowLen = alignRowLen;
     rawTiling->outAlignLen = alignRowLen;
+    int64_t varElemLen = 1;
+    for (size_t i = 0; i < varInStorage.GetDimNum(); ++i) {
+        OP_CHECK_IF(!SafeMul(varElemLen, varInStorage.GetDim(i), varElemLen),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "var shape", "invalid",
+                                                          "var element num is negative or overflow"),
+                    return ge::GRAPH_FAILED);
+    }
+    int64_t scaleElemLen = 1;
+    for (size_t i = 0; i < scaleStorage.GetDimNum(); ++i) {
+        OP_CHECK_IF(!SafeMul(scaleElemLen, scaleStorage.GetDim(i), scaleElemLen),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "var_scale shape", "invalid",
+                                                          "var_scale element num is negative or overflow"),
+                    return ge::GRAPH_FAILED);
+    }
+    int64_t offsetElemLen = 1;
+    for (size_t i = 0; i < offsetStorage.GetDimNum(); ++i) {
+        OP_CHECK_IF(!SafeMul(offsetElemLen, offsetStorage.GetDim(i), offsetElemLen),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "var_offset shape", "invalid",
+                                                          "var_offset element num is negative or overflow"),
+                    return ge::GRAPH_FAILED);
+    }
+    rawTiling->varByteLen = Ops::Base::CeilDiv(varElemLen, static_cast<int64_t>(DIM_TWO));
+    rawTiling->scaleLen = scaleElemLen;
+    rawTiling->offsetLen = offsetElemLen;
 
     auto workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_IF(
