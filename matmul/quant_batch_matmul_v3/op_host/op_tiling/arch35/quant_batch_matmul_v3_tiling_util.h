@@ -116,6 +116,15 @@ inline bool IsBInnerAxisAligned(const QuantBatchMatmulInfo& inputParams)
     return bInnerAxisBytes != 0UL && bInnerAxisBytes % qmmv3_tiling_const::L2_ALIGN_SIZE == 0UL;
 }
 
+inline bool IsBBaseNAligned(const QuantBatchMatmulInfo& inputParams, uint64_t baseN)
+{
+    if (inputParams.transB) {
+        return true;
+    }
+    const uint64_t baseNBytes = GetSizeWithDataType(baseN, inputParams.bDtype);
+    return baseNBytes != 0UL && baseNBytes % qmmv3_tiling_const::L2_ALIGN_SIZE == 0UL;
+}
+
 inline bool IsBBatchBroadcast(const QuantBatchMatmulInfo& inputParams)
 {
     const uint64_t batchB[] = {inputParams.batchB1, inputParams.batchB2, inputParams.batchB3, inputParams.batchB4};
@@ -128,9 +137,10 @@ inline bool IsBBatchBroadcast(const QuantBatchMatmulInfo& inputParams)
     return false;
 }
 
-inline bool IsWeightMustHitL2(const QuantBatchMatmulInfo& inputParams)
+inline bool IsWeightMustHitL2(const QuantBatchMatmulInfo& inputParams, uint64_t baseN)
 {
-    return IsBBatchBroadcast(inputParams) || !IsBInnerAxisAligned(inputParams);
+    return IsBBatchBroadcast(inputParams) || !IsBInnerAxisAligned(inputParams) ||
+           !IsBBaseNAligned(inputParams, baseN);
 }
 
 inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
