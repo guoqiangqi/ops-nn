@@ -76,7 +76,7 @@ __aicore__ inline void QbmmMixWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR b
                                 quantBmmTilingData->nBaseTailSplitCnt, quantBmmTilingData->mTailMain,
                                 quantBmmTilingData->nTailMain},
                   .epilogueParams = epilogueParams,
-                  .weightMustHitL2 = quantBmmTilingData->weightMustHitL2};
+                  .qbmmParams = {quantBmmTilingData->weightMustHitL2}};
     MatmulKernel qbmm;
     qbmm(params);
 }
