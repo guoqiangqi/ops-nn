@@ -13,9 +13,6 @@
 /*!
  * \file scatter_max_with_argmax_graph_infer.cpp
  * \brief scatter_max_with_argmax operater graph infer resource
- *
- * InferDataType 已移至 op_host/scatter_max_with_argmax_infershape.cpp，
- * 通过 IMPL_OP_INFERSHAPE 链式注册，与 nn 仓 UT 编译框架一致。
  */
 
 #include "register/op_impl_registry.h"
@@ -23,4 +20,21 @@
 
 namespace ops {
 using namespace ge;
+
+static constexpr size_t IDX_0 = 0;
+static constexpr size_t IDX_1 = 1;
+
+static ge::graphStatus InferDataTypeScatterMaxWithArgmax(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeScatterMaxWithArgmax");
+    ge::DataType xDtype = context->GetInputDataType(IDX_0);
+    context->SetOutputDataType(IDX_0, xDtype);
+    ge::DataType indicesDtype = context->GetInputDataType(IDX_1);
+    context->SetOutputDataType(IDX_1, indicesDtype);
+    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeScatterMaxWithArgmax");
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP(ScatterMaxWithArgmax).InferDataType(InferDataTypeScatterMaxWithArgmax);
+
 }; // namespace ops

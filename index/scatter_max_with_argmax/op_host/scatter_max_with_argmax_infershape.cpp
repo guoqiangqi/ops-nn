@@ -55,18 +55,6 @@ static ge::graphStatus InferShapeScatterMaxWithArgmax(gert::InferShapeContext* c
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeScatterMaxWithArgmax(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeScatterMaxWithArgmax");
-    ge::DataType xDtype = context->GetInputDataType(IDX_0);
-    context->SetOutputDataType(IDX_0, xDtype);
-    ge::DataType indicesDtype = context->GetInputDataType(IDX_1);
-    context->SetOutputDataType(IDX_1, indicesDtype);
-    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeScatterMaxWithArgmax");
-    return GRAPH_SUCCESS;
-}
-
 IMPL_OP_INFERSHAPE(ScatterMaxWithArgmax)
-    .InferShape(InferShapeScatterMaxWithArgmax)
-    .InferDataType(InferDataTypeScatterMaxWithArgmax);
+    .InferShape(InferShapeScatterMaxWithArgmax);
 } // namespace ops
