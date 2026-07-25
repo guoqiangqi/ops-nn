@@ -16,19 +16,19 @@
 - 算子功能：计算两个输入张量的余弦嵌入损失。输入 `x1` 和 `x2` 按最后一维作为特征维，前导维展平为样本维；`target` 中大于等于 0 的样本按相似样本处理，小于 0 的样本按不相似样本处理。
 - 计算公式：
 
-  $$
-  cos_i = \frac{\sum_j x1_{i,j} x2_{i,j}}{\max(\sqrt{\sum_j x1_{i,j}^2}\sqrt{\sum_j x2_{i,j}^2}, 1e-8)}
-  $$
+$$
+cos_i = \frac{\sum_j x1_{i,j} x2_{i,j}}{\max(\sqrt{\sum_j x1_{i,j}^2}\sqrt{\sum_j x2_{i,j}^2}, 1e-8)}
+$$
 
-  $$
-  loss_i =
-  \begin{cases}
-  1 - cos_i, & target_i \ge 0 \\
-  \max(0, cos_i - margin), & target_i < 0
-  \end{cases}
-  $$
+$$
+loss_i =
+\begin{cases}
+1 - cos_i, & target_i \ge 0 \\
+\max(0, cos_i - margin), & target_i < 0
+\end{cases}
+$$
 
-  `reduction` 为 `none` 时输出逐样本 loss，`sum` 时输出 loss 之和，`mean` 时输出 loss 均值。
+`reduction` 为 `none` 时输出逐样本 loss，`sum` 时输出 loss 之和，`mean` 时输出 loss 均值。
 
 ## 参数说明
 
