@@ -165,7 +165,9 @@ private:
                         + dk * kernelH * kernelW;
 
         LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
-        weightDilated.SetZero(kernelH * alignedDilatedW);
+        for (uint32_t i = 0; i < kernelH * alignedDilatedW; i++) {
+            weightDilated.SetValue(i, T(0));
+        }
 
         for (uint32_t kh = 0; kh < kernelH; kh++) {
             for (uint32_t kw = 0; kw < kernelW; kw++) {
@@ -200,7 +202,8 @@ private:
                 uint32_t giOffset = (n * gradInC + ci) * gradInD * gradInH * gradInW
                                   + di * gradInH * gradInW + hi * gradInW + wi;
                 T current = gradInputGm.GetValue(giOffset);
-                gradInputGm.SetValue(giOffset, current + T(result));
+                float sum = static_cast<float>(current) + result;
+                gradInputGm.SetValue(giOffset, T(sum));
             }
         }
     }
@@ -229,7 +232,8 @@ private:
                 uint32_t giOffset = (n * gradInC + ci) * gradInD * gradInH * gradInW
                                   + di * gradInH * gradInW + hi * gradInW + wi;
                 T current = gradInputGm.GetValue(giOffset);
-                gradInputGm.SetValue(giOffset, current + T(product));
+                float sum = static_cast<float>(current) + product;
+                gradInputGm.SetValue(giOffset, T(sum));
             }
         }
     }
