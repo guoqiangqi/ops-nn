@@ -7,72 +7,16 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-set(OPTENSOR_TAG_ID 7c1bca75345a0efa3f37eb3c7cf6860751af2749)
+set(OPTENSOR_TAG_ID dad8bb85857da4e8f728f911f595b846a43242b8)
 
-if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
-  get_filename_component(OPTENSOR_SOURCE_PATH
-                         ${PROJECT_SOURCE_DIR}/../ops-tensor REALPATH)
-  message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
-  get_filename_component(TENSOR_API
- 	                       ${ASCEND_DIR}/${SYSTEM_PREFIX}/asc  REALPATH)
-elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
+if(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
                          ${CANN_3RD_LIB_PATH}/ops-tensor REALPATH)
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
-
-  execute_process(
-    COMMAND git fetch origin ${OPTENSOR_TAG_ID} --depth=1
-    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
-    TIMEOUT 20
-    RESULT_VARIABLE FETCH_RESULT
-    ERROR_VARIABLE FETCH_ERROR
-    OUTPUT_QUIET
-  )
-
-  if(FETCH_RESULT EQUAL 0)
-    set(CHECKOUT_REF "FETCH_HEAD")
-    message(STATUS "ops-tensor fetched ${OPTENSOR_TAG_ID}")
-  else()
-    set(CHECKOUT_REF "${OPTENSOR_TAG_ID}")
-    message(WARNING "Git fetch failed (network unavailable?), checkout to cached ${OPTENSOR_TAG_ID}")
-  endif()
-
-  execute_process(
-    COMMAND git checkout ${CHECKOUT_REF}
-    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
-    RESULT_VARIABLE CHECKOUT_RESULT
-    ERROR_VARIABLE CHECKOUT_ERROR
-    OUTPUT_QUIET
-  )
-  if(NOT CHECKOUT_RESULT EQUAL 0)
-    message(FATAL_ERROR "Git checkout failed: ${CHECKOUT_ERROR}")
-  endif()
-
-  # Submodule: try local cache first (offline-friendly), fall back to network
-  execute_process(
-    COMMAND git submodule update --init --recursive --no-fetch
-    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
-    RESULT_VARIABLE SUBMODULE_RESULT
-    OUTPUT_QUIET ERROR_QUIET
-  )
-  if(NOT SUBMODULE_RESULT EQUAL 0)
-    message(STATUS "ops-tensor submodule: local cache insufficient, fetching from remote")
-    execute_process(
-      COMMAND git submodule update --init --recursive
-      WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
-      TIMEOUT 20
-      RESULT_VARIABLE SUBMODULE_RESULT
-      ERROR_VARIABLE SUBMODULE_ERROR
-      OUTPUT_QUIET
-    )
-    if(NOT SUBMODULE_RESULT EQUAL 0)
-      message(WARNING "ops-tensor submodule update failed: ${SUBMODULE_ERROR}")
-    else()
-      message(STATUS "ops-tensor submodule update")
-    endif()
-  endif()
-  get_filename_component(TENSOR_API
-                         ${OPTENSOR_SOURCE_PATH}/include/tensor_api  REALPATH)
+elseif(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
+  get_filename_component(OPTENSOR_SOURCE_PATH
+                         ${PROJECT_SOURCE_DIR}/../ops-tensor REALPATH)
+  message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
 else()
   execute_process(
     COMMAND git remote get-url origin
@@ -82,10 +26,10 @@ else()
     ERROR_QUIET
   )
   if(GIT_REMOTE_URL MATCHES "^git@|^ssh://")
-    set(OPTENSOR_GIT_URL "git@gitcode.com:cann/ops-tensor.git")
+    set(OPTENSOR_GIT_URL "git@gitcode.com:sunduiyang/ops-tensor.git")
     message(STATUS "[ThirdPartyLib][ops-tensor] using SSH protocol: ${OPTENSOR_GIT_URL}")
   else()
-    set(OPTENSOR_GIT_URL "https://gitcode.com/cann/ops-tensor.git")
+    set(OPTENSOR_GIT_URL "https://gitcode.com/sunduiyang/ops-tensor.git")
     message(STATUS "[ThirdPartyLib][ops-tensor] using HTTPS protocol: ${OPTENSOR_GIT_URL}")
   endif()
   include(FetchContent)

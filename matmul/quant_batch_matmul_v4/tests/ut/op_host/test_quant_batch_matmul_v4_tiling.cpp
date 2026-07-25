@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <stdlib.h>
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <thread>
@@ -237,13 +238,14 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
         groupM = static_cast<int64_t>((group & 0xFFFF00000000) >> 32); // 32-47bit group_m
         int64_t groupNum = (k + group - 1) / group;
         if (!hasX2Table) {
+            int64_t mxScaleGroupNum = (k + 63) / 64; // ceil(k/64) for MX E8M0 scale
             x1ScaleShape.MutableStorageShape() = x1ScaleDtype == ge::DT_FLOAT8_E8M0 ?
-                                                     gert::Shape({m, groupNum / 2, 2}) :
-                                                     gert::Shape({m, groupNum});
+                                                      gert::Shape({m, mxScaleGroupNum, 2}) :
+                                                      gert::Shape({m, groupNum});
             if (transB) {
                 x2ScaleShape.MutableStorageShape() = x2ScaleDtype == ge::DT_FLOAT8_E8M0 ?
-                                                         gert::Shape({n, groupNum / 2, 2}) :
-                                                         gert::Shape({n, groupNum});
+                                                          gert::Shape({n, mxScaleGroupNum, 2}) :
+                                                          gert::Shape({n, groupNum});
             } else {
                 x2ScaleShape.MutableStorageShape() = gert::Shape({groupNum, n});
             }
@@ -349,6 +351,99 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
         ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks)
             << "caseName: " << param.caseName << ", actual blockDim: " << tilingContext->GetBlockDim()
             << ", expected blockDim: " << param.numBlocks;
+        bool isWeightQuantMxSwatCase = x1Dtype == ge::DT_FLOAT8_E4M3FN && x2Dtype == ge::DT_FLOAT4_E2M1 &&
+                                       hasX1Scale && hasX2Scale && x1ScaleDtype == ge::DT_FLOAT8_E8M0 &&
+                                       x2ScaleDtype == ge::DT_FLOAT8_E8M0 && group == 32 && transA == 0 &&
+                                       transB == 1 && (x2Format == ge::FORMAT_ND ||
+                                                       x2Format == ge::FORMAT_FRACTAL_NZ);
+        if (isWeightQuantMxSwatCase) {
+            auto swatTilingData = reinterpret_cast<const qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData*>(
+                tilingContext->GetRawTilingData()->GetData());
+            ASSERT_EQ(tilingContext->GetRawTilingData()->GetDataSize(),
+                       sizeof(qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData))
+                << "caseName: " << param.caseName;
+            // Problem size
+            ASSERT_EQ(swatTilingData->m, static_cast<uint32_t>(m)) << "caseName: " << param.caseName;
+            ASSERT_EQ(swatTilingData->n, static_cast<uint32_t>(n)) << "caseName: " << param.caseName;
+            ASSERT_EQ(swatTilingData->k, static_cast<uint32_t>(k)) << "caseName: " << param.caseName;
+            // Routing
+            ASSERT_EQ(swatTilingData->weightNz, x2Format == ge::FORMAT_FRACTAL_NZ ? 1U : 0U)
+                << "caseName: " << param.caseName;
+            // Optional inputs
+            ASSERT_EQ(swatTilingData->hasBias, hasBias ? 1U : 0U) << "caseName: " << param.caseName;
+            ASSERT_EQ(swatTilingData->hasX1Scale, 1U) << "caseName: " << param.caseName;
+            ASSERT_EQ(swatTilingData->hasX2Scale, 1U) << "caseName: " << param.caseName;
+            // dtype and attrs
+            ASSERT_EQ(swatTilingData->yDtype, static_cast<uint32_t>(yDtype)) << "caseName: " << param.caseName;
+            ASSERT_EQ(swatTilingData->groupSize, static_cast<uint32_t>(32)) << "caseName: " << param.caseName;
+            // Block
+            ASSERT_EQ(swatTilingData->usedCoreNum, param.numBlocks) << "caseName: " << param.caseName;
+            ASSERT_GE(swatTilingData->usedCoreNum, 1U) << "caseName: " << param.caseName;
+            ASSERT_LE(swatTilingData->usedCoreNum, aicNum) << "caseName: " << param.caseName;
+            ASSERT_EQ(swatTilingData->iterateOrder, 1U) << "caseName: " << param.caseName;
+            // Basic block alignment
+            ASSERT_GT(swatTilingData->baseM, 0U) << "caseName: " << param.caseName;
+            ASSERT_GT(swatTilingData->baseN, 0U) << "caseName: " << param.caseName;
+            ASSERT_GT(swatTilingData->baseK, 0U) << "caseName: " << param.caseName;
+            ASSERT_EQ(swatTilingData->baseM % 16U, 0U) << "caseName: " << param.caseName;
+            ASSERT_EQ(swatTilingData->baseN % 16U, 0U) << "caseName: " << param.caseName;
+            ASSERT_EQ(swatTilingData->baseK % 8U, 0U) << "caseName: " << param.caseName;
+            // Block count
+            ASSERT_EQ(swatTilingData->cubeNumBlocksM,
+                       static_cast<uint32_t>((static_cast<uint64_t>(m) + swatTilingData->baseM - 1U) / swatTilingData->baseM))
+                << "caseName: " << param.caseName;
+            ASSERT_EQ(swatTilingData->cubeNumBlocksN,
+                       static_cast<uint32_t>((static_cast<uint64_t>(n) + swatTilingData->baseN - 1U) / swatTilingData->baseN))
+                << "caseName: " << param.caseName;
+            // L0 capacity (solver uses hardcoded L0A=64KiB, L0B=64KiB, L0C=256KiB)
+            ASSERT_LE(2U * swatTilingData->baseM * swatTilingData->baseK, 65536U)
+                << "caseName: " << param.caseName;
+            ASSERT_LE(2U * swatTilingData->baseN * swatTilingData->baseK, 65536U)
+                << "caseName: " << param.caseName;
+            ASSERT_LE(4U * swatTilingData->baseM * swatTilingData->baseN, 262144U)
+                << "caseName: " << param.caseName;
+            // L1 tile
+            ASSERT_GT(swatTilingData->tileShapeKL1, 0U) << "caseName: " << param.caseName;
+            ASSERT_GT(swatTilingData->tileShapeScaleKL1, 0U) << "caseName: " << param.caseName;
+            ASSERT_EQ(swatTilingData->tileShapeKL1 % swatTilingData->baseK, 0U)
+                << "caseName: " << param.caseName;
+            {
+                uint32_t kL1Ratio = swatTilingData->tileShapeKL1 / swatTilingData->baseK;
+                ASSERT_GE(kL1Ratio, 1U) << "caseName: " << param.caseName;
+                ASSERT_LE(kL1Ratio, 4U) << "caseName: " << param.caseName;
+            }
+            ASSERT_EQ(swatTilingData->tileShapeScaleKL1 % swatTilingData->tileShapeKL1, 0U)
+                << "caseName: " << param.caseName;
+            {
+                uint32_t scaleRatio = swatTilingData->tileShapeScaleKL1 / swatTilingData->tileShapeKL1;
+                ASSERT_GE(scaleRatio, 1U) << "caseName: " << param.caseName;
+                ASSERT_LE(scaleRatio, 4U) << "caseName: " << param.caseName;
+            }
+            // BUB
+            ASSERT_GT(swatTilingData->nBubSize, 0U) << "caseName: " << param.caseName;
+            ASSERT_GT(swatTilingData->kBubSize, 0U) << "caseName: " << param.caseName;
+            ASSERT_EQ(swatTilingData->kBubSize % 8U, 0U) << "caseName: " << param.caseName;
+            if (swatTilingData->weightNz != 0U) {
+                uint64_t kBl1Size =
+                    std::min(static_cast<uint64_t>(k), static_cast<uint64_t>(swatTilingData->tileShapeKL1));
+                if (kBl1Size <= 64U) {
+                    ASSERT_EQ(swatTilingData->kBubSize, kBl1Size)
+                        << "NZ AIV1 must stay idle for a single physical K64 block, caseName: " << param.caseName;
+                }
+                if (swatTilingData->kBubSize < kBl1Size) {
+                    ASSERT_EQ(swatTilingData->kBubSize % 64U, 0U)
+                        << "NZ AIV K split must start on a physical K64 boundary, caseName: " << param.caseName;
+                }
+            }
+            // Tail
+            ASSERT_GE(swatTilingData->mTailTile, 1U) << "caseName: " << param.caseName;
+            ASSERT_GE(swatTilingData->nTailTile, 1U) << "caseName: " << param.caseName;
+            // Buffer
+            ASSERT_TRUE(swatTilingData->l1BufferNum == 2U || swatTilingData->l1BufferNum == 4U)
+                << "caseName: " << param.caseName;
+            // Reserved must be zero
+            ASSERT_EQ(swatTilingData->reserved, 0U) << "caseName: " << param.caseName;
+        }
     }
 }
 
