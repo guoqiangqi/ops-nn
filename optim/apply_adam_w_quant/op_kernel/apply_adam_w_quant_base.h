@@ -88,3 +88,5 @@ __aicore__ inline float PowS(const AscendC::LocalTensor<float>& dst, float srcSc
 } // namespace ApplyAdamWQuantNS
 
 #endif // _APPLY_ADAM_W_QUANT_BASE_H_
+
+// checkemptypr
