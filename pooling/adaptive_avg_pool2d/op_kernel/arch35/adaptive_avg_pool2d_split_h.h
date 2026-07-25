@@ -32,8 +32,6 @@ using namespace ops;
 using namespace AdaptiveAvgPool2dOp;
 using namespace AdaptiveAvgPool2dPoolingBaseNs;
 
-constexpr uint16_t SPLIT_H_MAX_WIN = 256;
-
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 class AdaptiveAvgPool2dSplitH
     : protected AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dSplitHTilingData> {
@@ -130,6 +128,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
     if (wOut > wIn) {
         this->pipe_->InitBuffer(wiWoStartBuf_, wiBufSize);
         this->pipe_->InitBuffer(wiWoCountBuf_, wiBufSize);
+        this->pipe_->InitBuffer(extraWoIdxBuf_, wiBufSize);
     }
     if (wOut <= wIn) {
         this->pipe_->InitBuffer(extraWoIdxBuf_, extraWoIdxBufSize);
@@ -203,11 +202,13 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
     LocalTensor<int32_t> wiWoStartLocal = wiWoStartBuf_.template Get<int32_t>();
     LocalTensor<int32_t> wiWoCountLocal = wiWoCountBuf_.template Get<int32_t>();
+    LocalTensor<int32_t> freshStartLocal = extraWoIdxBuf_.template Get<int32_t>();
 
     __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
     __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
     __ubuf__ int32_t* wiWoStartAddr = (__ubuf__ int32_t*)wiWoStartLocal.GetPhyAddr();
     __ubuf__ int32_t* wiWoCountAddr = (__ubuf__ int32_t*)wiWoCountLocal.GetPhyAddr();
+    __ubuf__ int32_t* freshStartAddr = (__ubuf__ int32_t*)freshStartLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t outBase = static_cast<uint32_t>(hoLocal) * static_cast<uint32_t>(this->tilingData_->wOut) * this->vlNum_;
@@ -216,7 +217,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
     uint16_t rEnd = static_cast<uint16_t>(rowLoEnd);
 
     if (isFirst) {
-        uint16_t wiFreshStart[SPLIT_H_MAX_WIN];
         uint32_t maxWoWritten = 0;
         for (uint16_t wi = 0; wi < wiNum; wi++) {
             uint32_t woStart = static_cast<uint32_t>(wiWoStartAddr[wi]);
@@ -226,7 +226,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
             if (overlapCount > woCount) {
                 overlapCount = woCount;
             }
-            wiFreshStart[wi] = overlapCount;
+            freshStartAddr[wi] = static_cast<int32_t>(overlapCount);
             uint32_t woEnd = woStart + static_cast<uint32_t>(woCount);
             if (woEnd > maxWoWritten) {
                 maxWoWritten = woEnd;
@@ -251,7 +251,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
 
                 uint32_t woStart = static_cast<uint32_t>(wiWoStartAddr[wi]);
                 uint16_t woCount = static_cast<uint16_t>(wiWoCountAddr[wi]);
-                uint16_t freshStart = wiFreshStart[wi];
+                uint16_t freshStart = static_cast<uint16_t>(freshStartAddr[wi]);
                 for (uint16_t j = 0; j < freshStart; j++) {
                     uint32_t wo = woStart + static_cast<uint32_t>(j);
                     uint32_t sumOffset = outBase + wo * this->vlNum_;
