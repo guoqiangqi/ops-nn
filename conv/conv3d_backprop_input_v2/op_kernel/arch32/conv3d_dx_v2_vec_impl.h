@@ -98,7 +98,7 @@ public:
         for (uint32_t ci = 0; ci < gradInC * kernelD; ci++) {
             for (uint32_t ih = 0; ih < gradInH; ih++) {
                 for (uint32_t iw = 0; iw < gradInW; iw++) {
-                    gradInputGm.SetValue(ci * gradInH * gradInW + ih * gradInW + iw, (T)0);
+                    gradInputGm.SetValue(ci * gradInH * gradInW + ih * gradInW + iw, T(0));
                 }
             }
         }
@@ -181,7 +181,7 @@ private:
 
         for (uint32_t hi = 0; hi < gradInH; hi++) {
             for (uint32_t wi = 0; wi < gradInW; wi++) {
-                T result = 0;
+                float result = 0.0f;
 
                 for (uint32_t dh = 0; dh < dilatedHk; dh++) {
                     int32_t wsH = static_cast<int32_t>(dh) + static_cast<int32_t>(hi);
@@ -193,14 +193,14 @@ private:
 
                         T wsVal = workspaceGm.GetValue(wsBase + wsH * gradOutPadW + wsW);
                         T wVal = weightDilated.GetValue(dh * alignedDilatedW + dw);
-                        result = result + wsVal * wVal;
+                        result = result + static_cast<float>(wsVal) * static_cast<float>(wVal);
                     }
                 }
 
                 uint32_t giOffset = (n * gradInC + ci) * gradInD * gradInH * gradInW
                                   + di * gradInH * gradInW + hi * gradInW + wi;
                 T current = gradInputGm.GetValue(giOffset);
-                gradInputGm.SetValue(giOffset, current + result);
+                gradInputGm.SetValue(giOffset, current + T(result));
             }
         }
     }
@@ -224,12 +224,12 @@ private:
                 if (hi < 0 || hi >= static_cast<int32_t>(gradInH)) continue;
 
                 T wsVal = workspaceGm.GetValue(wsBase + hi * gradOutPadW + wi);
-                T product = wsVal * wVal;
+                float product = static_cast<float>(wsVal) * static_cast<float>(wVal);
 
                 uint32_t giOffset = (n * gradInC + ci) * gradInD * gradInH * gradInW
                                   + di * gradInH * gradInW + hi * gradInW + wi;
                 T current = gradInputGm.GetValue(giOffset);
-                gradInputGm.SetValue(giOffset, current + product);
+                gradInputGm.SetValue(giOffset, current + T(product));
             }
         }
     }
