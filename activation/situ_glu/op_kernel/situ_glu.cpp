@@ -31,7 +31,7 @@ extern "C" __global__ __aicore__ void situ_glu(GM_ADDR xGM, GM_ADDR yGM, GM_ADDR
     if (TILING_KEY_IS(1)) {
         GET_TILING_DATA_WITH_STRUCT(SituGluTilingData, tilingDataIn, tiling);
         const SituGluTilingData* __restrict__ tilingData = &tilingDataIn;
-        SituGluOps::SituGluBase op(&pipe);
+        SituGluOps::SituGluBase<float> op(&pipe);
         op.Init(xGM, yGM, tilingData);
         op.Process();
     }
@@ -39,7 +39,7 @@ extern "C" __global__ __aicore__ void situ_glu(GM_ADDR xGM, GM_ADDR yGM, GM_ADDR
     if (TILING_KEY_IS(1)) {
         GET_TILING_DATA_WITH_STRUCT(SituGluTilingData, tilingDataIn, tiling);
         const SituGluTilingData* __restrict__ tilingData = &tilingDataIn;
-        SituGluOps::SituGluBaseMixed<half> op(&pipe);
+        SituGluOps::SituGluBase<half> op(&pipe);
         op.Init(xGM, yGM, tilingData);
         op.Process();
     }
@@ -47,7 +47,7 @@ extern "C" __global__ __aicore__ void situ_glu(GM_ADDR xGM, GM_ADDR yGM, GM_ADDR
     if (TILING_KEY_IS(1)) {
         GET_TILING_DATA_WITH_STRUCT(SituGluTilingData, tilingDataIn, tiling);
         const SituGluTilingData* __restrict__ tilingData = &tilingDataIn;
-        SituGluOps::SituGluBaseMixed<bfloat16_t> op(&pipe);
+        SituGluOps::SituGluBase<bfloat16_t> op(&pipe);
         op.Init(xGM, yGM, tilingData);
         op.Process();
     }
