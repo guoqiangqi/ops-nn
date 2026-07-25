@@ -91,8 +91,14 @@ public:
 private:
     __aicore__ inline void ProcessRow(int64_t batchIndex)
     {
+        if (batchIndex < 0 || batchIndex >= tiling_->batchSize) {
+            return;
+        }
         const int64_t rowLen = tiling_->rowLen;
-        const int64_t validIdx = static_cast<int64_t>(indicesGm_.GetValue(batchIndex));
+        const int64_t validIdx = tiling_->dstSeqLen <= 1 ? 0 : static_cast<int64_t>(indicesGm_.GetValue(batchIndex));
+        if (validIdx < 0 || validIdx >= tiling_->dstSeqLen) {
+            return;
+        }
         const int64_t dstRow = batchIndex * tiling_->dstSeqLen + validIdx;
 
         CopyInRow(batchIndex * rowLen, rowLen);

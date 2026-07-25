@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <securec.h>
 #include <string>
 
@@ -36,6 +37,8 @@ using namespace ge;
 namespace optiling {
 namespace {
 constexpr size_t INPUT_X1 = 0;
+constexpr size_t INPUT_X2 = 1;
+constexpr size_t INPUT_TARGET = 2;
 constexpr size_t ATTR_MARGIN = 0;
 constexpr size_t ATTR_REDUCTION = 1;
 constexpr int64_t BYTES_PER_BLOCK = 32;
@@ -60,7 +63,38 @@ int64_t DtypeSize(ge::DataType dt)
     return dt == ge::DT_FLOAT16 ? 2 : 4; // fp32 / int32 = 4B, fp16 = 2B
 }
 
+bool IsSupportedDtype(ge::DataType dt) { return dt == ge::DT_FLOAT || dt == ge::DT_FLOAT16 || dt == ge::DT_INT32; }
+
 int64_t AlignBytes(int64_t bytes) { return Ops::Base::CeilAlign(bytes, BYTES_PER_BLOCK); }
+
+bool IsSameShape(const gert::Shape& lhs, const gert::Shape& rhs)
+{
+    if (lhs.GetDimNum() != rhs.GetDimNum()) {
+        return false;
+    }
+    for (size_t i = 0; i < lhs.GetDimNum(); ++i) {
+        if (lhs.GetDim(i) != rhs.GetDim(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ShapeElements(const gert::Shape& shape, int64_t& elements)
+{
+    elements = 1;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        const int64_t dim = shape.GetDim(i);
+        if (dim <= 0) {
+            return false;
+        }
+        if (elements > std::numeric_limits<int64_t>::max() / dim) {
+            return false;
+        }
+        elements *= dim;
+    }
+    return true;
+}
 
 // Exact sum of every InitBuffer allocation except the shared advanced-ReduceSum workspace.
 int64_t ExplicitUbBytes(int64_t rows, int64_t dAlign, int64_t dtypeSize)
@@ -138,10 +172,29 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
 
     auto x1Desc = context->GetInputDesc(INPUT_X1);
     OP_CHECK_NULL_WITH_CONTEXT(context, x1Desc);
+    auto x2Desc = context->GetInputDesc(INPUT_X2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x2Desc);
+    auto targetDesc = context->GetInputDesc(INPUT_TARGET);
+    OP_CHECK_NULL_WITH_CONTEXT(context, targetDesc);
     auto x1Shape = context->GetInputShape(INPUT_X1);
     OP_CHECK_NULL_WITH_CONTEXT(context, x1Shape);
+    auto x2Shape = context->GetInputShape(INPUT_X2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x2Shape);
+    auto targetShape = context->GetInputShape(INPUT_TARGET);
+    OP_CHECK_NULL_WITH_CONTEXT(context, targetShape);
     const gert::Shape& shp = x1Shape->GetStorageShape();
+    const gert::Shape& x2StorageShape = x2Shape->GetStorageShape();
+    const gert::Shape& targetStorageShape = targetShape->GetStorageShape();
     const size_t rank = shp.GetDimNum();
+    const ge::DataType dt = x1Desc->GetDataType();
+    OP_CHECK_IF(!IsSupportedDtype(dt) || x2Desc->GetDataType() != dt || targetDesc->GetDataType() != dt,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "input dtype", "invalid",
+                                                      "x1, x2 and target should use the same supported dtype"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!IsSameShape(shp, x2StorageShape),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x2", "shape mismatch",
+                                                      "x2 shape should match x1"),
+                return ge::GRAPH_FAILED);
 
     int64_t n = 1;
     int64_t d = 1;
@@ -158,6 +211,11 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x1", std::to_string(d).c_str(),
                                                          "N and D should be positive"),
                 return ge::GRAPH_FAILED);
+    int64_t targetElements = 0;
+    OP_CHECK_IF(!ShapeElements(targetStorageShape, targetElements) || targetElements != n,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "target", "invalid shape",
+                                                      "target should contain one label for each flattened input row"),
+                return ge::GRAPH_FAILED);
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -170,8 +228,12 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
         reduction = 0;
     else if (strcmp(reductionStr, "sum") == 0)
         reduction = 1;
+    else if (strcmp(reductionStr, "mean") != 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "reduction", reductionStr,
+                                              "reduction should be none, sum or mean");
+        return ge::GRAPH_FAILED;
+    }
 
-    const ge::DataType dt = x1Desc->GetDataType();
     const int64_t dtSize = DtypeSize(dt);
     const int64_t dAlign = Ops::Base::CeilAlign(d, D_ALIGN);
 

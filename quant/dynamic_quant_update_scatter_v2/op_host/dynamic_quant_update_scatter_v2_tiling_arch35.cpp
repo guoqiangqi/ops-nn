@@ -16,6 +16,7 @@
 #include "dynamic_quant_update_scatter_v2_tiling_arch35.h"
 
 #include <algorithm>
+#include <limits>
 #include <securec.h>
 #include <string>
 #include "log/log.h"
@@ -25,11 +26,79 @@
 namespace optiling {
 namespace {
 constexpr size_t X_INDEX = 0;
+constexpr size_t INDICES_INDEX = 1;
+constexpr size_t VAR_INDEX = 2;
+constexpr size_t VAR_SCALE_INDEX = 3;
+constexpr size_t VAR_OFFSET_INDEX = 4;
 constexpr size_t VAR_OUT_INDEX = 0;
+constexpr size_t VAR_SCALE_OUT_INDEX = 1;
+constexpr size_t VAR_OFFSET_OUT_INDEX = 2;
 constexpr int64_t VECTOR_LEN = 64;
 constexpr int64_t WORKSPACE_BYTES = 16 * 1024 * 1024;
 constexpr uint64_t TILING_KEY_REGBASE = 0;
 constexpr size_t DIM_TWO = 2;
+constexpr size_t INPUT_X_DIM_NUM = 3;
+
+bool SafeMul(int64_t lhs, int64_t rhs, int64_t& result)
+{
+    if (lhs < 0 || rhs < 0) {
+        return false;
+    }
+    if (lhs != 0 && rhs > std::numeric_limits<int64_t>::max() / lhs) {
+        return false;
+    }
+    result = lhs * rhs;
+    return true;
+}
+
+bool CheckShapePrefix(const gert::Shape& fullShape, const gert::Shape& prefixShape)
+{
+    if (prefixShape.GetDimNum() > fullShape.GetDimNum()) {
+        return false;
+    }
+    for (size_t i = 0; i < prefixShape.GetDimNum(); ++i) {
+        if (fullShape.GetDim(i) != prefixShape.GetDim(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+ge::graphStatus CheckDtype(gert::TilingContext* context)
+{
+    auto xDesc = context->GetInputDesc(X_INDEX);
+    auto indicesDesc = context->GetInputDesc(INDICES_INDEX);
+    auto varDesc = context->GetInputDesc(VAR_INDEX);
+    auto scaleDesc = context->GetInputDesc(VAR_SCALE_INDEX);
+    auto offsetDesc = context->GetInputDesc(VAR_OFFSET_INDEX);
+    auto varOutDesc = context->GetOutputDesc(VAR_OUT_INDEX);
+    auto scaleOutDesc = context->GetOutputDesc(VAR_SCALE_OUT_INDEX);
+    auto offsetOutDesc = context->GetOutputDesc(VAR_OFFSET_OUT_INDEX);
+    OP_CHECK_IF(xDesc == nullptr || indicesDesc == nullptr || varDesc == nullptr || scaleDesc == nullptr ||
+                    offsetDesc == nullptr || varOutDesc == nullptr || scaleOutDesc == nullptr ||
+                    offsetOutDesc == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "input or output desc is null"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xDesc->GetDataType() != ge::DT_FLOAT16 && xDesc->GetDataType() != ge::DT_BF16,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x dtype", "invalid",
+                                                      "x dtype should be fp16 or bf16"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(indicesDesc->GetDataType() != ge::DT_INT32,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "indices dtype", "invalid",
+                                                      "indices dtype should be int32"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(varDesc->GetDataType() != ge::DT_INT4 || varOutDesc->GetDataType() != ge::DT_INT4,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "var dtype", "invalid",
+                                                      "var dtype should be int4"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(scaleDesc->GetDataType() != ge::DT_FLOAT || offsetDesc->GetDataType() != ge::DT_FLOAT ||
+                    scaleOutDesc->GetDataType() != ge::DT_FLOAT || offsetOutDesc->GetDataType() != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale/offset dtype", "invalid",
+                                                      "scale and offset dtype should be fp32"),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 } // namespace
 
 ge::graphStatus Tiling4DynamicQuantUpdateScatterV2Regbase(gert::TilingContext* context)
@@ -48,6 +117,10 @@ ge::graphStatus Tiling4DynamicQuantUpdateScatterV2Regbase(gert::TilingContext* c
         vectorCoreNum <= 0,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "vectorCoreNum <= 0"),
         return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckDtype(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "dtype check failed"),
+        return ge::GRAPH_FAILED);
 
     // x shape: (..., H) ; rowLen = H ; rowNum = product of leading dims
     auto xShape = context->GetInputShape(X_INDEX);
@@ -58,8 +131,8 @@ ge::graphStatus Tiling4DynamicQuantUpdateScatterV2Regbase(gert::TilingContext* c
     const auto& xStorage = xShape->GetStorageShape();
     size_t xDimNum = xStorage.GetDimNum();
     OP_CHECK_IF(
-        xDimNum < DIM_TWO,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "x rank must be >= 2"),
+        xDimNum < DIM_TWO || xDimNum > INPUT_X_DIM_NUM,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "x rank must be 2 or 3"),
         return ge::GRAPH_FAILED);
     int64_t rowLen = xStorage.GetDim(xDimNum - 1);
     OP_CHECK_IF(rowLen <= 0 || (rowLen % DIM_TWO != 0),
@@ -68,26 +141,68 @@ ge::graphStatus Tiling4DynamicQuantUpdateScatterV2Regbase(gert::TilingContext* c
                 return ge::GRAPH_FAILED);
     int64_t rowNum = 1;
     for (size_t i = 0; i + 1 < xDimNum; ++i) {
-        rowNum *= xStorage.GetDim(i);
+        OP_CHECK_IF(!SafeMul(rowNum, xStorage.GetDim(i), rowNum),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x shape", "invalid",
+                                                          "x row num is negative or overflow"),
+                    return ge::GRAPH_FAILED);
     }
     OP_CHECK_IF(rowNum <= 0,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
                                                       "x row num must be positive"),
                 return ge::GRAPH_FAILED);
+    auto indicesShape = context->GetInputShape(INDICES_INDEX);
+    OP_CHECK_IF(
+        indicesShape == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "indices shape is null"),
+        return ge::GRAPH_FAILED);
+    const auto& indicesStorage = indicesShape->GetStorageShape();
+    OP_CHECK_IF(indicesStorage.GetDimNum() != 1 || indicesStorage.GetDim(0) != rowNum,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "indices", "invalid shape",
+                                                      "indices must be 1D and its length should match x rows"),
+                return ge::GRAPH_FAILED);
 
-    // var out shape: (B, S, H)
+    auto varInShape = context->GetInputShape(VAR_INDEX);
+    auto scaleShape = context->GetInputShape(VAR_SCALE_INDEX);
+    auto offsetShape = context->GetInputShape(VAR_OFFSET_INDEX);
+    OP_CHECK_IF(varInShape == nullptr || scaleShape == nullptr || offsetShape == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "var/scale/offset shape is null"),
+                return ge::GRAPH_FAILED);
+    const auto& varInStorage = varInShape->GetStorageShape();
+    const auto& scaleStorage = scaleShape->GetStorageShape();
+    const auto& offsetStorage = offsetShape->GetStorageShape();
+    if (xDimNum == INPUT_X_DIM_NUM) {
+        OP_CHECK_IF(!CheckShapePrefix(varInStorage, scaleStorage),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var_scale", "invalid shape",
+                                                          "var_scale shape should match var prefix"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(!CheckShapePrefix(varInStorage, offsetStorage),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var_offset", "invalid shape",
+                                                          "var_offset shape should match var prefix"),
+                    return ge::GRAPH_FAILED);
+    }
+
+    // var out shape: rank2 collapsed (B, H) or rank3 scatter (B, S, H)
     auto varShape = context->GetOutputShape(VAR_OUT_INDEX);
     OP_CHECK_IF(
         varShape == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "var out shape is null"),
         return ge::GRAPH_FAILED);
     const auto& varStorage = varShape->GetStorageShape();
-    OP_CHECK_IF(
-        varStorage.GetDimNum() < DIM_TWO,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "var rank must be >= 2"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(varStorage.GetDimNum() != xDimNum,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "var rank should match x rank"),
+                return ge::GRAPH_FAILED);
     int64_t batchSize = varStorage.GetDim(0);
-    int64_t dstSeqLen = varStorage.GetDim(1);
+    int64_t dstSeqLen = (xDimNum == INPUT_X_DIM_NUM) ? varStorage.GetDim(1) : 1;
+    OP_CHECK_IF(batchSize <= 0 || dstSeqLen <= 0 || varStorage.GetDim(varStorage.GetDimNum() - 1) != rowLen,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var", "invalid shape",
+                                                      "var shape should be positive and match x last dim"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(rowNum != batchSize,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x/var", "batch mismatch",
+                                                      "x rows should match var batch"),
+                return ge::GRAPH_FAILED);
 
     // block-balanced core split (head cores full, one tail core)
     int64_t rowPerHeadCore = Ops::Base::CeilDiv(rowNum, vectorCoreNum);

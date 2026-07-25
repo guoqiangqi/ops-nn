@@ -73,7 +73,10 @@ private:
         const int64_t rowLength = tiling_->varOrigLastDimSize;
         const int64_t tileElements = tiling_->innerLoopEle;
         const int64_t updateOffset = segmentIndex * rowLength;
-        const int64_t outputOffset = GetOutputOffset(segmentIndex);
+        int64_t outputOffset = 0;
+        if (!GetOutputOffset(segmentIndex, outputOffset)) {
+            return;
+        }
 
         InitMaxValue();
         for (int64_t offset = 0; offset < rowLength; offset += tileElements) {
@@ -93,7 +96,7 @@ private:
         }
     }
 
-    __aicore__ inline int64_t GetOutputOffset(int64_t segmentIndex) const
+    __aicore__ inline bool GetOutputOffset(int64_t segmentIndex, int64_t& outputOffset) const
     {
         const int64_t quantIndex = segmentIndex % tiling_->quantReptNum;
         int64_t mergedIndex = segmentIndex / tiling_->quantReptNum;
@@ -111,9 +114,16 @@ private:
             outputAxisIndex = static_cast<int64_t>(indicesGm_.GetValue(updateBatchIndex));
         }
         outputAxisIndex += updateAxisIndex;
-        return ((outputBatchIndex * tiling_->numHead + headIndex) * tiling_->dataAxisShape + outputAxisIndex) *
-                   tiling_->sizePerHead +
-               quantIndex * tiling_->varOrigLastDimSize;
+        const int64_t batchStride = tiling_->numHead * tiling_->dataAxisShape * tiling_->sizePerHead;
+        const int64_t outputBatchSize = batchStride == 0 ? 0 : tiling_->varElements / batchStride;
+        if (outputBatchIndex < 0 || outputBatchIndex >= outputBatchSize || outputAxisIndex < 0 ||
+            outputAxisIndex >= tiling_->dataAxisShape) {
+            return false;
+        }
+        outputOffset = ((outputBatchIndex * tiling_->numHead + headIndex) * tiling_->dataAxisShape + outputAxisIndex) *
+                           tiling_->sizePerHead +
+                       quantIndex * tiling_->varOrigLastDimSize;
+        return true;
     }
 
     __aicore__ inline void CopyIn(int64_t updateOffset, int64_t smoothOffset, int64_t count)
