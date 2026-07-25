@@ -152,6 +152,11 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
         ShrinkHiFactor(computeInfo_, meetUb);
         BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
+        if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
+            computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32) {
+            TryHalfNcFactor(computeInfo_, input_.hOut, meetUb);
+        }
+
         uint64_t bestHiF = computeInfo_.hiFactor;
         uint64_t bestHoF = computeInfo_.hoFactor;
         CalUbBlockFactor(computeInfo_);
@@ -197,11 +202,6 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
         }
         computeInfo_.hiFactor = bestHiF;
         computeInfo_.hoFactor = bestHoF;
-
-        if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
-            computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32) {
-            TryHalfNcFactor(computeInfo_, input_.hOut, meetUb);
-        }
 
         OptimizeHoFactorForCores(computeInfo_);
     } else {
@@ -210,6 +210,11 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
         ShrinkHiFactor(computeInfo_, meetUb);
         BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
+        if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
+            computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32) {
+            TryHalfNcFactor(computeInfo_, input_.hOut, meetUb);
+        }
+
         uint64_t bestHiF = computeInfo_.hiFactor;
         uint64_t bestHoF = computeInfo_.hoFactor;
         CalUbBlockFactor(computeInfo_);
@@ -255,11 +260,6 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
         }
         computeInfo_.hiFactor = bestHiF;
         computeInfo_.hoFactor = bestHoF;
-
-        if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
-            computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32) {
-            TryHalfNcFactor(computeInfo_, input_.hOut, meetUb);
-        }
 
         OptimizeHoFactorForCores(computeInfo_);
     }
