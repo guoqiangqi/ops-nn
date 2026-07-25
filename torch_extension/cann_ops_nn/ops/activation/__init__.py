@@ -13,7 +13,8 @@ __all__ = [
     "swiglu_group_quant",
     "swiglu_group_quant_backward",
     "swiglu_clamp",
-     "situ_glu",
+    "situ_glu",
+    "situ_glu_backward",
 ]
 
 from .swiglu_group import swiglu_group
@@ -21,3 +22,4 @@ from .swiglu_group_quant import swiglu_group_quant
 from .swiglu_group_quant_backward import swiglu_group_quant_backward
 from .swiglu_clamp import swiglu_clamp
 from .situ_glu import situ_glu
+from .situ_glu_grad import situ_glu_backward
