@@ -22,6 +22,7 @@ constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t SPLIT_C_MIN_NC_FOR_LOW_HIN = 64;
 constexpr uint64_t SPLIT_C_LOW_HIN_THRESHOLD = 4;
 constexpr uint64_t SPLIT_C_KLARGE_MIN_HOUT = 10;
+constexpr uint64_t SPLIT_C_MIN_NC_SMALL_VEC = 16;
 
 namespace optiling {
 
@@ -43,10 +44,20 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isHUpsampling = (input_.hOut > input_.hIn);
     bool isWKernelBounded = (computeInfo_.kernelWMax < SPLIT_C_KERNEL_W_MAX);
     bool isWDownsampling = (input_.wOut <= input_.wIn);
-    bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
-    bool isHOutValid = (input_.hOut > 1);
     uint64_t nc = input_.nIn * input_.cIn;
-    bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
+    // Small-NC H-upsampling escape hatch: the NC gates below assume NC supplies the
+    // vectorization width, but for strong W-downsampling the W-reduction itself vectorizes.
+    // Without this, such shapes fall through to SIMT, which reduces kernelWMax elements per
+    // output pixel with scalar adds. SplitC trades a little block-level parallelism (hOut
+    // instead of NC*hOut) for a fully vectorized W-reduction, which wins decisively.
+    // NC must still be >= SPLIT_C_MIN_NC_SMALL_VEC so a VF op covers a useful lane count.
+    bool isSmallNcWDownVectorizable = isHUpsampling && (input_.wOut < input_.wIn) &&
+                                      (computeInfo_.kernelWMax >= SPLIT_C_KERNEL_W_LINE) &&
+                                      (nc >= SPLIT_C_MIN_NC_SMALL_VEC);
+    bool isNcEnough = (nc >= computeInfo_.vfLen / TILING_DOUBLE) || isSmallNcWDownVectorizable;
+    bool isHOutValid = (input_.hOut > 1);
+    bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN) ||
+                            isSmallNcWDownVectorizable;
     bool isKLargeHOutTooSmall = (isKernelLarge && !isWBigKernel && !isHUpsampling &&
                                 input_.hOut <= SPLIT_C_KLARGE_MIN_HOUT);
     bool isCapable = (isWBigKernel || isKernelLarge || isHUpsampling) && !isKLargeHOutTooSmall &&
@@ -56,11 +67,11 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
             "NC=%lu, isHUpsampling=%s, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, "
-            "isKLargeHOutTooSmall=%s, result=%s",
+            "isKLargeHOutTooSmall=%s, isSmallNcWDownVectorizable=%s, result=%s",
             computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
             isHUpsampling ? "true" : "false", isHOutValid ? "true" : "false", isShapeEfficient ? "true" : "false",
             isWKernelBounded ? "true" : "false", isKLargeHOutTooSmall ? "true" : "false",
-            isCapable ? "true" : "false");
+            isSmallNcWDownVectorizable ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
