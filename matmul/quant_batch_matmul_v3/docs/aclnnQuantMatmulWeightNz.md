@@ -544,7 +544,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     - 静态T-T量化场景下，x1Scale传入nullptr，x2Scale的shape为(1,)；动态T-T量化场景下，x1Scale的shape为(1,)，x2Scale的shape为(1,)。
     - 静态T-C量化场景下，x1Scale传入nullptr，x2Scale的shape为(n,)；动态T-C量化场景下，x1Scale的shape为(1,)，x2Scale的shape为(n,)，其中n与x2的n一致。
     - x1、x2为FLOAT8_E4M3FN/HIFLOAT8时，静态量化场景下x2Scale数据类型为UINT64/INT64，动态量化场景下x1Scale和x2Scale数据类型均为FLOAT32。
-    - Batch一致性说明：T-T量化和T-C量化场景若需满足Batch一致性，在对不同M值的输入进行对比时，当x1Scale不为nullptr时，x1Scale不可以根据A矩阵的变化动态调整，必须保持不变。
+    - Batch一致性说明：T-T量化和T-C量化场景若需满足Batch一致性，在对不同M值的输入进行对比时，当x1Scale不为nullptr时，x1Scale的输入值不得随A矩阵输入值的变化而动态改变，必须保持不变。
 
   - **K-C量化 && K-T量化场景约束：**
   <a id="K-C量化 && K-T量化"></a>

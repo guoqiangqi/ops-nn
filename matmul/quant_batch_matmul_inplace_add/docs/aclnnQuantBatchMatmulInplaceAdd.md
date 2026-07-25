@@ -296,7 +296,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       |:-------:|:-------:| :------- | :------ | :------ | :------ | :------ | :------ | :------ |
       |HIFLOAT8 |HIFLOAT8| (k, m) | (k, n) | (1) | (1) | (m, n) | [0, 0, 0] | 0 |
 
-  - Batch一致性说明：HIFLOAT8 T-T量化场景若需满足Batch一致性，在对不同M值的输入进行对比时，x1Scale不可以根据A矩阵的变化动态调整，必须保持不变。
+  - Batch一致性说明：HIFLOAT8 T-T量化场景若需满足Batch一致性，在对不同M值的输入进行对比时，x1Scale的输入值不得随A矩阵输入值的变化而动态改变，必须保持不变。
 
 ## 调用示例
 
