@@ -46,6 +46,7 @@ static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape)
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
