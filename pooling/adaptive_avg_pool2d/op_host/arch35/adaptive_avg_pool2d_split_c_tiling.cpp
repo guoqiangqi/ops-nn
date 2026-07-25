@@ -21,6 +21,12 @@ constexpr uint64_t SPLIT_C_KERNEL_W_MAX = 1000;
 constexpr uint64_t SPLIT_C_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t SPLIT_C_MIN_NC_FOR_LOW_HIN = 64;
 constexpr uint64_t SPLIT_C_LOW_HIN_THRESHOLD = 4;
+constexpr uint64_t SPLIT_C_KLARGE_MIN_HOUT = 10;
+// When wIn is large, the SIMT fallback degrades to a very long per-output scalar
+// W-scan; SplitC's wi-chunked streaming reduction is faster even for tiny hIn / low NC.
+constexpr uint64_t SPLIT_C_LARGE_WIN_THRESHOLD = 512;
+constexpr uint64_t SPLIT_C_HUPSIMT_LARGE_WIN_THRESHOLD = 2048;
+constexpr uint64_t SPLIT_C_HUPSIMT_MIN_NC = 24;
 
 namespace optiling {
 
@@ -45,25 +51,50 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     bool isHOutValid = (input_.hOut > 1);
     uint64_t nc = input_.nIn * input_.cIn;
-    bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
-    bool isCapable = (isWBigKernel || isKernelLarge || isHUpsampling) && isWKernelBounded && isWDownsampling &&
-                     isNcEnough && isHOutValid && isShapeEfficient && IsMeetUbSize();
+    // Large wIn: SIMT's scalar per-output W-scan is so slow that SplitC wins even with
+    // tiny hIn or NC below the vectorization threshold (e.g. bf16 000178: hIn=3, NC=24,
+    // wIn=2408). Both carve-outs are gated on large wIn so small-wIn routing is unchanged.
+    bool isSimtWorse = (input_.wIn > SPLIT_C_LARGE_WIN_THRESHOLD);
+    bool isShapeEfficient = isSimtWorse ||
+                            !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
+    bool isLowNcLargeWinHUpsample = isHUpsampling && !isNcEnough && (nc >= SPLIT_C_HUPSIMT_MIN_NC) &&
+                                    (input_.wIn > SPLIT_C_HUPSIMT_LARGE_WIN_THRESHOLD);
+    bool isKLargeHOutTooSmall = (isKernelLarge && !isWBigKernel && !isHUpsampling &&
+                                input_.hOut <= SPLIT_C_KLARGE_MIN_HOUT);
+    bool isCapable = (isWBigKernel || isKernelLarge || isHUpsampling) && !isKLargeHOutTooSmall &&
+                     isWKernelBounded && isWDownsampling && (isNcEnough || isLowNcLargeWinHUpsample) &&
+                     isHOutValid && isShapeEfficient && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-            "NC=%lu, isHUpsampling=%s, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, result=%s",
+            "NC=%lu, isHUpsampling=%s, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, "
+            "isKLargeHOutTooSmall=%s, isLowNcLargeWinHUpsample=%s, result=%s",
             computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
             isHUpsampling ? "true" : "false", isHOutValid ? "true" : "false", isShapeEfficient ? "true" : "false",
-            isWKernelBounded ? "true" : "false", isCapable ? "true" : "false");
+            isWKernelBounded ? "true" : "false", isKLargeHOutTooSmall ? "true" : "false",
+            isLowNcLargeWinHUpsample ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
-void AdaptiveAvgPool2dSplitCTiling::CalUbSplitSize() { CalCommonUbSplitSize(computeInfo_, computeInfo_.wInFactor); }
+void AdaptiveAvgPool2dSplitCTiling::CalUbSplitSize()
+{
+    CalCommonUbSplitSize(computeInfo_, computeInfo_.wInFactor);
+    // fp32 TransOut transposes directly into resQue1_ with no cast; resQue2_ (cast buffer)
+    // is unused, so drop it. fp16/bf16 still need resQue2_ for the fp32->T cast.
+    if (computeInfo_.xDtypeSize == sizeof(float)) {
+        computeInfo_.resQue2Size = 0;
+    }
+}
 
 bool AdaptiveAvgPool2dSplitCTiling::IsMeetUbSize()
 {
     CalUbSplitSize();
-    return CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor) <= computeInfo_.availableUbSize;
+    uint64_t occupy = CalCommonUbOccupy(computeInfo_, computeInfo_.wInFactor);
+    // sumBuf_ is not allocated (kernel InitBuffers allocSumBuf=false); CalCommonUbOccupy
+    // over-counts it, so subtract that slot to leave room for a larger wInFactor.
+    uint64_t wOutAlign = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+    uint64_t sumBufSaving = wOutAlign * computeInfo_.ncFactor * sizeof(float);
+    return (occupy - sumBufSaving) <= computeInfo_.availableUbSize;
 }
 
 ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
@@ -76,11 +107,14 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     computeInfo_.hoFactor = 1;
 
     BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
-
-    if (input_.hOut <= input_.hIn && computeInfo_.kernelHMax > 1) {
-        ShrinkHiFactor(computeInfo_, meetUb);
-    }
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
+
+    // Three-stage joint search: hiFactor / hoFactor / wInFactor are coupled through the UB
+    // budget, so optimize them together under the DMA-score metric (hoOuter*hiBatches*wChunks)
+    // instead of the previous serial one-dimension-at-a-time search.
+    SearchSplitCHiFactorStrategy(computeInfo_, meetUb);
+    SearchSplitCHoWInTradeoff(computeInfo_, meetUb);
+    RefineSplitCHiFactor(computeInfo_, meetUb);
 
     if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
         (computeInfo_.hoFactor <= 1 || computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32)) {
@@ -89,8 +123,22 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
 
     OptimizeHoFactorForCores(computeInfo_);
 
-    if (input_.hOut > input_.hIn) {
-        OptimizeHoForHUpsample(computeInfo_, meetUb);
+    // Tail attempt: a full-width wInFactor (single W-chunk, fewest DMA calls) may beat the
+    // searched config even with a smaller hiFactor; adopt only if the DMA score improves.
+    const uint64_t srchHi = computeInfo_.hiFactor;
+    const uint64_t srchWIn = computeInfo_.wInFactor;
+    const uint64_t srchScore = EstimateSplitCDmaScore(computeInfo_);
+    computeInfo_.wInFactor = input_.wIn;
+    computeInfo_.hiFactor = computeInfo_.kernelHMax;
+    while (computeInfo_.hiFactor > 1 && !meetUb()) {
+        computeInfo_.hiFactor--;
+    }
+    if (!meetUb()) {
+        BinarySearchMaxWInFactor(computeInfo_, input_.wIn, meetUb);
+    }
+    if (EstimateSplitCDmaScore(computeInfo_) >= srchScore) {
+        computeInfo_.hiFactor = srchHi;
+        computeInfo_.wInFactor = srchWIn;
     }
 
     CalUbSplitSize();
