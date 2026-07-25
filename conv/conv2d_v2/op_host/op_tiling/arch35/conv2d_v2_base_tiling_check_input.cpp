@@ -381,6 +381,7 @@ ge::graphStatus Conv2dBaseTiling::ParseExtendDualOutputShape()
     if (!(flagInfo_.extendConvFlag && attrInfo_.dualOutput == 1)) {
         return ge::GRAPH_SUCCESS;
     }
+
     auto output1ShapePtr = context_->GetOutputShape(EXTENDCONV_OUTPUT_1_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, output1ShapePtr);
     auto output1Shape = output1ShapePtr->GetStorageShape();
