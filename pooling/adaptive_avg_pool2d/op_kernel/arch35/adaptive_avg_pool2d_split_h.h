@@ -125,7 +125,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
         uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(wOut) * sizeof(int32_t), dataBlock);
         bool isKW1 = (wOut % wIn == 0);
         if (isKW1) {
-            this->InitBuffers(wBufSize, this->wInAlign_, false);
+            this->InitBuffers(wBufSize, this->wInAlign_);
         } else {
             uint64_t transRowAlign = ops::CeilAlign(
                 static_cast<uint64_t>(this->tilingData_->hiFactor) * this->wInAlign_,
@@ -382,7 +382,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ScatterTempT
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<float> tempReg;
-        MicroAPI::RegTensor<float> outReg;
         MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
         for (uint16_t wi = 0; wi < wiNum; wi++) {
@@ -394,9 +393,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ScatterTempT
             for (uint16_t j = 0; j < woCount; j++) {
                 uint32_t wo = woStart + static_cast<uint32_t>(j);
                 uint32_t outOffset = outBase + wo * this->vlNum_;
-                MicroAPI::DataCopy(outReg, outAddr + outOffset);
-                MicroAPI::Add(outReg, outReg, tempReg, preg);
-                MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
+                MicroAPI::DataCopy(outAddr + outOffset, tempReg, preg);
             }
 
             if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
@@ -405,9 +402,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ScatterTempT
                 for (uint16_t j = 0; j < woCount; j++) {
                     uint32_t wo = woStart + static_cast<uint32_t>(j);
                     uint32_t outOffset = outBase + wo * this->vlNum_ + vfLenFp32;
-                    MicroAPI::DataCopy(outReg, outAddr + outOffset);
-                    MicroAPI::Add(outReg, outReg, tempReg, preg);
-                    MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
+                    MicroAPI::DataCopy(outAddr + outOffset, tempReg, preg);
                 }
             }
         }
