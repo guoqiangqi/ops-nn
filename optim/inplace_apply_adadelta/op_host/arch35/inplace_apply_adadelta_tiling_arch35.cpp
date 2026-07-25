@@ -16,20 +16,18 @@
  */
 /*!
  * \file inplace_apply_adadelta_tiling_arch35.cpp
- * \brief InplaceApplyAdadelta tiling implementation (arch35)（完全复用 V1，仅 OpType/结构体重命名）
+ * \brief InplaceApplyAdadelta tiling implementation (arch35)
  *
  * TilingKey selection:
- *   TilingKey_0: D_T_X=C_DT_FLOAT,   BUFFER_MODE=0  (FP32, single buffer)
- *   TilingKey_1: D_T_X=C_DT_FLOAT,   BUFFER_MODE=1  (FP32, double buffer)
- *   TilingKey_2: D_T_X=C_DT_FLOAT16, BUFFER_MODE=0  (FP16, single buffer)
- *   TilingKey_3: D_T_X=C_DT_FLOAT16, BUFFER_MODE=1  (FP16, double buffer)
+ *   key 0: BUFFER_MODE=0 (single buffer)
+ *   key 1: BUFFER_MODE=1 (double buffer)
+ * Dtype is injected by the build system from the op definition as DTYPE_VAR.
  *
  * Scalar parameters (lr, rho, epsilon) are 1-element Tensor inputs
  * (index 3/4/5). They are read by Kernel from GM at runtime, NOT passed
  * via TilingData. Tiling here only handles shape splitting.
  *
- * V2 输出接线变更（3 输出）不影响 Tiling：TilingKey 数量、维度、buffer 阈值、
- * slot 数与 V1 完全一致。
+ * V2 输出接线变更（3 输出）不影响 buffer 阈值和 UB slot 计算。
  */
 
 #include "register/op_def_registry.h"
@@ -48,6 +46,11 @@ using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
 
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
+constexpr uint64_t SINGLE_BUFFER_MODE = 0;
+constexpr uint64_t DOUBLE_BUFFER_MODE = 1;
+constexpr int32_t USE_LOCKING_DISABLED = 0;
+constexpr int32_t USE_LOCKING_ENABLED = 1;
+constexpr size_t USE_LOCKING_ATTR_INDEX = 0;
 
 // ubFactor element alignment. FTZ uses CompareScalar, which requires the
 // element count to span a 256B-aligned region (64 fp32 elements). Aligning
@@ -55,23 +58,36 @@ constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 // never exceeds the allocated UB buffers. 64 elems is also a multiple of the
 // 32B UB block, so DataCopyPad tiling stays valid.
 constexpr int64_t UB_FACTOR_ALIGN = 64;
+constexpr int64_t INTERNAL_COMPUTE_ELEMENT_BYTES = sizeof(float);
 
 // UB reserved for the AscendC Select tensor-tensor/tensor-scalar modes, which
 // need an 8KB internal scratch region on this architecture (see Select API
 // "预留8K的Unified Buffer空间"). We subtract it from the usable UB so the FTZ
 // Select never collides with the tensor buffers.
 constexpr int64_t FTZ_SELECT_RESERVE_BYTES = 8192;
+constexpr int64_t SCALAR_INPUT_COUNT = 3;
+constexpr int64_t SCALAR_SLOT_BYTES = 32;
+constexpr int64_t SCALAR_UB_RESERVE_BYTES = SCALAR_INPUT_COUNT * SCALAR_SLOT_BYTES;
+constexpr int64_t FP32_SINGLE_BUFFER_TENSOR_SLOTS = 11;
+constexpr int64_t FP32_DOUBLE_BUFFER_TENSOR_SLOTS = 18;
+constexpr int64_t FP16_SINGLE_BUFFER_TENSOR_SLOTS = 12;
+constexpr int64_t FP16_DOUBLE_BUFFER_TENSOR_SLOTS = 15;
+constexpr int64_t SCALAR_ELEMENT_COUNT = 1;
+constexpr size_t WORKSPACE_COUNT = 1;
+constexpr size_t SYSTEM_WORKSPACE_INDEX = 0;
+constexpr uint32_t EMPTY_TENSOR_BLOCK_DIM = 1;
 
 // UB tensor slot count per TilingKey (see DESIGN.md 3.9/3.10).
 //
 // Per-element UB byte cost (in fp32-equivalent slots; 1 slot == 4 B == sizeof(float)):
-//   FP32 single buffer: 7 TQue (fp32, 4B) x 1 + 2 TBuf (fp32, 4B) = 36 B/elem = 9 slots
-//   FP32 double buffer: 7 TQue (fp32, 4B) x 2 + 2 TBuf (fp32, 4B) = 64 B/elem = 16 slots
-//   FP16 single buffer: 7 TQue (half, 2B) x 1 + 6 TBuf (fp32, 4B) = 38 B/elem => ceil(38/4)=10 slots
-//   FP16 double buffer: 7 TQue (half, 2B) x 2 + 6 TBuf (fp32, 4B) = 52 B/elem = 13 slots
+//   FP32 single buffer: 7 TQue (fp32, 4B) x 1 + 3 TBuf (fp32, 4B) = 40 B/elem = 10 slots
+//   FP32 double buffer: 7 TQue (fp32, 4B) x 2 + 3 TBuf (fp32, 4B) = 68 B/elem = 17 slots
+//   FP16 single buffer: 7 TQue (half, 2B) x 1 + 7 TBuf (fp32, 4B) = 42 B/elem => ceil(42/4)=11 slots
+//   FP16 double buffer: 7 TQue (half, 2B) x 2 + 7 TBuf (fp32, 4B) = 56 B/elem = 14 slots
 //
-// FTZ adds one uint8 mask TBuf (1 B/elem == 0.25 slot). We add a full +1 slot
-// per TilingKey as a safe over-estimate to cover it.
+// The three/seven fp32 TBuf counts above include the dedicated FTZ value
+// scratch. The uint8 mask TBuf adds 1 B/elem (0.25 slot); add one full slot
+// per TilingKey as a conservative allowance.
 //
 // Note: this slot estimate is conservative (includes 4 input + 3 output queues).
 // The 3 scalar Tensor inputs (lr/rho/eps) are 1-element, so their UB footprint
@@ -79,9 +95,11 @@ constexpr int64_t FTZ_SELECT_RESERVE_BYTES = 8192;
 static int64_t GetTensorSlots(ge::DataType dataType, uint64_t bufferMode)
 {
     if (dataType == ge::DT_FLOAT) {
-        return bufferMode ? 17 : 10;
+        return bufferMode == DOUBLE_BUFFER_MODE ? FP32_DOUBLE_BUFFER_TENSOR_SLOTS :
+                                                  FP32_SINGLE_BUFFER_TENSOR_SLOTS;
     } else {
-        return bufferMode ? 14 : 11;
+        return bufferMode == DOUBLE_BUFFER_MODE ? FP16_DOUBLE_BUFFER_TENSOR_SLOTS :
+                                                  FP16_SINGLE_BUFFER_TENSOR_SLOTS;
     }
 }
 
@@ -91,9 +109,10 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "coreNum must be > 0, got %ld", coreNum), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context->GetNodeName(), "coreNum must be > 0, got %ld", coreNum),
+                return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(context->GetNodeName(), "ubSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -103,13 +122,13 @@ static int32_t ParseUseLocking(gert::TilingContext* context)
 {
     auto* attrs = context->GetAttrs();
     if (attrs == nullptr) {
-        return 0;
+        return USE_LOCKING_DISABLED;
     }
-    const bool* useLockingPtr = attrs->GetBool(0);
+    const bool* useLockingPtr = attrs->GetBool(USE_LOCKING_ATTR_INDEX);
     if (useLockingPtr == nullptr) {
-        return 0;
+        return USE_LOCKING_DISABLED;
     }
-    return (*useLockingPtr) ? 1 : 0;
+    return (*useLockingPtr) ? USE_LOCKING_ENABLED : USE_LOCKING_DISABLED;
 }
 
 static int64_t ComputeSplit(InplaceApplyAdadeltaTilingData* tiling, ge::DataType dataType, uint64_t ubSize,
@@ -117,15 +136,15 @@ static int64_t ComputeSplit(InplaceApplyAdadeltaTilingData* tiling, ge::DataType
 {
     tiling->blockFactor = CeilAlign(CeilDiv(tiling->totalNum, coreNum), ubBlockSize);
     int64_t usedCoreNum = CeilDiv(tiling->totalNum, tiling->blockFactor);
-    bufferMode = (tiling->totalNum > MIN_SPLIT_THRESHOLD) ? 1 : 0;
+    bufferMode = (tiling->totalNum > MIN_SPLIT_THRESHOLD) ? DOUBLE_BUFFER_MODE : SINGLE_BUFFER_MODE;
     int64_t slots = GetTensorSlots(dataType, bufferMode);
-    constexpr int64_t elemBytes = 4; // Internal computation in fp32
-    // Reserve 8KB for the FTZ Select scratch before splitting the UB budget.
-    int64_t usableUb = static_cast<int64_t>(ubSize) - FTZ_SELECT_RESERVE_BYTES;
+    // Reserve Select's architecture scratch and the three scalar-load blocks
+    // before splitting the per-element UB budget.
+    int64_t usableUb = static_cast<int64_t>(ubSize) - FTZ_SELECT_RESERVE_BYTES - SCALAR_UB_RESERVE_BYTES;
     // ubFactor aligned to 64 elems (>= ubBlockSize) so the FTZ 256B-aligned
     // round-up never exceeds the allocated buffers.
     int64_t align = (ubBlockSize > UB_FACTOR_ALIGN) ? ubBlockSize : UB_FACTOR_ALIGN;
-    tiling->ubFactor = FloorAlign(FloorDiv(usableUb / elemBytes, slots), align);
+    tiling->ubFactor = FloorAlign(FloorDiv(usableUb / INTERNAL_COMPUTE_ELEMENT_BYTES, slots), align);
     return usedCoreNum;
 }
 
@@ -144,7 +163,7 @@ static bool ShapeEqual(const gert::Shape& a, const gert::Shape& b)
 }
 
 // C3 constraint check: lr/rho/epsilon are 1-element Tensors (size == 1).
-static bool IsScalarShape(const gert::Shape& s) { return s.GetShapeSize() == 1; }
+static bool IsScalarShape(const gert::Shape& s) { return s.GetShapeSize() == SCALAR_ELEMENT_COUNT; }
 
 // Input indices (REG_OP(InplaceApplyAdadelta) order)
 constexpr size_t kIdxVar = 0;
@@ -166,11 +185,14 @@ static ge::graphStatus CheckShapeC1(gert::TilingContext* context, const gert::St
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
 
     OP_CHECK_IF(!ShapeEqual(varShape->GetStorageShape(), accumShape->GetStorageShape()),
-                OP_LOGE(context, "C1 shape mismatch: shape(var) != shape(accum)"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "C1 shape mismatch: shape(var) != shape(accum)"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(!ShapeEqual(varShape->GetStorageShape(), accumUpdateShape->GetStorageShape()),
-                OP_LOGE(context, "C1 shape mismatch: shape(var) != shape(accum_update)"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "C1 shape mismatch: shape(var) != shape(accum_update)"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(!ShapeEqual(varShape->GetStorageShape(), gradShape->GetStorageShape()),
-                OP_LOGE(context, "C1 shape mismatch: shape(var) != shape(grad)"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "C1 shape mismatch: shape(var) != shape(grad)"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -200,11 +222,12 @@ static ge::graphStatus GetShapeAndDataType(gert::TilingContext* context, int64_t
     // DESIGN §4.3: var rank ∈ [1, 8]. Defense-in-depth at Tiling layer.
     constexpr size_t kMaxRank = 8;
     const size_t varRank = varShape->GetStorageShape().GetDimNum();
-    OP_CHECK_IF(varRank == 0 || varRank > kMaxRank, OP_LOGE(context, "var rank must be in [1, 8], got %zu", varRank),
+    OP_CHECK_IF(varRank == 0 || varRank > kMaxRank,
+                OP_LOGE(context->GetNodeName(), "var rank must be in [1, 8], got %zu", varRank),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckShapeC1(context, varShape) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckShapeC1 failed"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShapeC1(context, varShape) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "CheckShapeC1 failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckScalarsC3(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckScalarsC3 failed"),
                 return ge::GRAPH_FAILED);
 
@@ -217,22 +240,23 @@ static ge::graphStatus GetShapeAndDataType(gert::TilingContext* context, int64_t
 
 static ge::graphStatus SetWorkspace(gert::TilingContext* context)
 {
-    size_t* ws = context->GetWorkspaceSizes(1);
+    size_t* ws = context->GetWorkspaceSizes(WORKSPACE_COUNT);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     // User workspace is 0 (operator needs no extra workspace), system workspace
     // is obtained from AscendC ops-registry-invoke interface.
-    ws[0] = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
+    ws[SYSTEM_WORKSPACE_INDEX] = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, uint32_t dTypeX)
+static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, InplaceApplyAdadeltaTilingData* tiling)
 {
-    context->SetBlockDim(1);
-    uint32_t bufMode = 0;
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, bufMode);
+    tiling->useLocking = ParseUseLocking(context);
+    context->SetBlockDim(EMPTY_TENSOR_BLOCK_DIM);
+    uint32_t bufMode = SINGLE_BUFFER_MODE;
+    ASCENDC_TPL_SEL_PARAM(context, bufMode);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -241,8 +265,8 @@ static ge::graphStatus InitTilingData(gert::TilingContext* context, int64_t tota
 {
     tiling = context->GetTilingData<InplaceApplyAdadeltaTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK, OP_LOGE(context, "set tiling data error"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
+                OP_LOGE(context->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
     tiling->totalNum = totalNum;
     return ge::GRAPH_SUCCESS;
 }
@@ -253,33 +277,37 @@ static ge::graphStatus InplaceApplyAdadeltaTilingFunc(gert::TilingContext* conte
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalNum = 0;
     ge::DataType dataType = ge::DT_FLOAT;
     OP_CHECK_IF(GetShapeAndDataType(context, totalNum, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAndDataType error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "GetShapeAndDataType error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(SetWorkspace(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "SetWorkspace error"),
+    OP_CHECK_IF(SetWorkspace(context) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "SetWorkspace error"),
                 return ge::GRAPH_FAILED);
-
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    if (totalNum == 0) {
-        return HandleEmptyTensor(context, dTypeX);
-    }
 
     InplaceApplyAdadeltaTilingData* tiling = nullptr;
     OP_CHECK_IF(InitTilingData(context, totalNum, tiling) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "InitTilingData error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "InitTilingData error"), return ge::GRAPH_FAILED);
 
-    uint64_t bufferMode = 0;
-    int64_t usedCoreNum = ComputeSplit(tiling, dataType, ubSize, coreNum, GetUbBlockSize(context), bufferMode);
+    if (totalNum == 0) {
+        return HandleEmptyTensor(context, tiling);
+    }
+
+    uint64_t bufferMode = SINGLE_BUFFER_MODE;
+    const int64_t ubBlockSize = GetUbBlockSize(context);
+    OP_CHECK_IF(ubBlockSize <= 0, OP_LOGE(context->GetNodeName(), "ubBlockSize must be > 0"), return ge::GRAPH_FAILED);
+    int64_t usedCoreNum = ComputeSplit(tiling, dataType, ubSize, coreNum, ubBlockSize, bufferMode);
+    OP_CHECK_IF(tiling->ubFactor <= 0, OP_LOGE(context->GetNodeName(), "ubFactor must be > 0"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(usedCoreNum <= 0, OP_LOGE(context->GetNodeName(), "usedCoreNum must be > 0"), return ge::GRAPH_FAILED);
 
     // Optional use_locking attr (informational only; kernel does not enforce locking)
     tiling->useLocking = ParseUseLocking(context);
 
     context->SetBlockDim(usedCoreNum);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, static_cast<uint32_t>(bufferMode));
+    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(bufferMode));
     return ge::GRAPH_SUCCESS;
 }
 

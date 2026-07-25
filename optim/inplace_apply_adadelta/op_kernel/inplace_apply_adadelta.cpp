@@ -25,13 +25,13 @@
  * V2 相对 V1 净变更（Kernel 入口）：入参增加 accum_out / accum_update_out 两个输出
  * GM_ADDR，透传给 op.Init。参数顺序：7 输入 → 3 输出 → workspace → tiling。
  *
- * Template parameters (matching inplace_apply_adadelta_tiling_key.h):
- *   - D_T_X:        Data type, from ASCENDC_TPL_DATATYPE_DECL
- *   - BUFFER_MODE:  Buffer mode (0=single, 1=double), from ASCENDC_TPL_UINT_DECL
+ * Dtype is expanded from the op definition and injected as DTYPE_VAR by the
+ * build system. TilingKey only selects BUFFER_MODE (0=single, 1=double).
  */
 
 #include "arch35/inplace_apply_adadelta.h"
 
+#ifdef __CCE_KT_TEST__
 template <typename D_T_X, int BUFFER_MODE>
 __global__ __aicore__ void inplace_apply_adadelta(GM_ADDR var, GM_ADDR accum, GM_ADDR accum_update, GM_ADDR lr,
                                                   GM_ADDR rho, GM_ADDR epsilon, GM_ADDR grad, GM_ADDR var_out,
@@ -40,7 +40,27 @@ __global__ __aicore__ void inplace_apply_adadelta(GM_ADDR var, GM_ADDR accum, GM
 {
     REGISTER_TILING_DEFAULT(InplaceApplyAdadeltaTilingData);
     GET_TILING_DATA_WITH_STRUCT(InplaceApplyAdadeltaTilingData, tilingData, tiling);
+    if (tilingData.totalNum == 0) {
+        return;
+    }
     NsInplaceApplyAdadelta::InplaceApplyAdadelta<D_T_X, BUFFER_MODE> op;
     op.Init(var, accum, accum_update, lr, rho, epsilon, grad, var_out, accum_out, accum_update_out, &tilingData);
     op.Process();
 }
+#else
+template <int BUFFER_MODE>
+__global__ __aicore__ void inplace_apply_adadelta(GM_ADDR var, GM_ADDR accum, GM_ADDR accum_update, GM_ADDR lr,
+                                                  GM_ADDR rho, GM_ADDR epsilon, GM_ADDR grad, GM_ADDR var_out,
+                                                  GM_ADDR accum_out, GM_ADDR accum_update_out, GM_ADDR workspace,
+                                                  GM_ADDR tiling)
+{
+    REGISTER_TILING_DEFAULT(InplaceApplyAdadeltaTilingData);
+    GET_TILING_DATA_WITH_STRUCT(InplaceApplyAdadeltaTilingData, tilingData, tiling);
+    if (tilingData.totalNum == 0) {
+        return;
+    }
+    NsInplaceApplyAdadelta::InplaceApplyAdadelta<DTYPE_VAR, BUFFER_MODE> op;
+    op.Init(var, accum, accum_update, lr, rho, epsilon, grad, var_out, accum_out, accum_update_out, &tilingData);
+    op.Process();
+}
+#endif

@@ -21,11 +21,11 @@
  *   Outputs (3): var, accum, accum_update  (three explicit in-place outputs)
  *   Attrs   (1): use_locking (optional bool, default false)
  *
- * TilingKey encoding (D_T_X / BUFFER_MODE via ASCENDC_TPL_SEL_PARAM):
- *   D_T_X = C_DT_FLOAT   (=0) + BUFFER_MODE=0  -> key 0
- *   D_T_X = C_DT_FLOAT   (=0) + BUFFER_MODE=1  -> key 256
- *   D_T_X = C_DT_FLOAT16 (=1) + BUFFER_MODE=0  -> key 1
- *   D_T_X = C_DT_FLOAT16 (=1) + BUFFER_MODE=1  -> key 257
+ * TilingKey encoding (BUFFER_MODE via ASCENDC_TPL_SEL_PARAM):
+ *   BUFFER_MODE=0 -> key 0
+ *   BUFFER_MODE=1 -> key 1
+ * Dtype is expanded from op_def and injected into the kernel as DTYPE_VAR,
+ * so FP32 and FP16 share the same host-side TilingKey values.
  *
  * Threshold:
  *   MIN_SPLIT_THRESHOLD = 1024:
@@ -79,11 +79,9 @@ protected:
     static void TearDownTestCase() { std::cout << "TestInplaceApplyAdadeltaTiling TearDown" << std::endl; }
 };
 
-// TilingKey encoding constants
-static constexpr uint64_t TILING_KEY_FP32_SINGLE = 0;
-static constexpr uint64_t TILING_KEY_FP32_DOUBLE = 256;
-static constexpr uint64_t TILING_KEY_FP16_SINGLE = 1;
-static constexpr uint64_t TILING_KEY_FP16_DOUBLE = 257;
+// TilingKey only encodes BUFFER_MODE; dtype is def-driven.
+static constexpr uint64_t TILING_KEY_SINGLE = 0;
+static constexpr uint64_t TILING_KEY_DOUBLE = 1;
 
 static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos,
                          map<string, string>& aicoreSpec, map<string, string>& intrinsics,
@@ -171,16 +169,16 @@ static InplaceApplyAdadeltaTilingResult DoInplaceApplyAdadeltaTilingCase(
                       .OutputShapes({&varStorage, &accumStorage, &accumUpdateStorage})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
-                      .NodeInputTd(0, tensorDtype, inputFormat, inputFormat)   // var
-                      .NodeInputTd(1, tensorDtype, inputFormat, inputFormat)   // accum
-                      .NodeInputTd(2, tensorDtype, inputFormat, inputFormat)   // accum_update
-                      .NodeInputTd(3, tensorDtype, inputFormat, inputFormat)   // lr
-                      .NodeInputTd(4, tensorDtype, inputFormat, inputFormat)   // rho
-                      .NodeInputTd(5, tensorDtype, inputFormat, inputFormat)   // epsilon
-                      .NodeInputTd(6, tensorDtype, inputFormat, inputFormat)   // grad
-                      .NodeOutputTd(0, tensorDtype, inputFormat, inputFormat)  // var
-                      .NodeOutputTd(1, tensorDtype, inputFormat, inputFormat)  // accum
-                      .NodeOutputTd(2, tensorDtype, inputFormat, inputFormat)  // accum_update
+                      .NodeInputTd(0, tensorDtype, inputFormat, inputFormat)  // var
+                      .NodeInputTd(1, tensorDtype, inputFormat, inputFormat)  // accum
+                      .NodeInputTd(2, tensorDtype, inputFormat, inputFormat)  // accum_update
+                      .NodeInputTd(3, tensorDtype, inputFormat, inputFormat)  // lr
+                      .NodeInputTd(4, tensorDtype, inputFormat, inputFormat)  // rho
+                      .NodeInputTd(5, tensorDtype, inputFormat, inputFormat)  // epsilon
+                      .NodeInputTd(6, tensorDtype, inputFormat, inputFormat)  // grad
+                      .NodeOutputTd(0, tensorDtype, inputFormat, inputFormat) // var
+                      .NodeOutputTd(1, tensorDtype, inputFormat, inputFormat) // accum
+                      .NodeOutputTd(2, tensorDtype, inputFormat, inputFormat) // accum_update
                       .NodeAttrs({{"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(useLocking)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
@@ -197,9 +195,8 @@ static InplaceApplyAdadeltaTilingResult DoInplaceApplyAdadeltaTilingCase(
     result.status = tiling_func(tiling_context);
     if (result.status == ge::GRAPH_SUCCESS) {
         result.tilingKey = tiling_context->GetTilingKey();
-        // Parse TilingData struct. For the empty Tensor fast path the tiling
-        // func skips InitTilingData (returns early after SetBlockDim(1)), so the
-        // buffer keeps its zero-initialized state from CreateCap.
+        // Parse TilingData struct. The empty Tensor path also initializes this
+        // struct so the kernel can safely read totalNum and return immediately.
         auto rawTilingData = tiling_context->GetRawTilingData();
         if (rawTilingData != nullptr && rawTilingData->GetDataSize() >= sizeof(InplaceApplyAdadeltaTilingData)) {
             const auto* td = reinterpret_cast<const InplaceApplyAdadeltaTilingData*>(rawTilingData->GetData());
@@ -226,7 +223,7 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_fp32_single_buffer
 {
     auto result = DoInplaceApplyAdadeltaValidCase({256}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(result.tilingKey, TILING_KEY_FP32_SINGLE);
+    ASSERT_EQ(result.tilingKey, TILING_KEY_SINGLE);
     EXPECT_EQ(result.totalNum, 256);
 }
 
@@ -237,7 +234,7 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_fp32_double_buffer
 {
     auto result = DoInplaceApplyAdadeltaValidCase({64, 10, 10, 32}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(result.tilingKey, TILING_KEY_FP32_DOUBLE);
+    ASSERT_EQ(result.tilingKey, TILING_KEY_DOUBLE);
     EXPECT_EQ(result.totalNum, 64L * 10 * 10 * 32);
 }
 
@@ -248,7 +245,7 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_fp16_single_buffer
 {
     auto result = DoInplaceApplyAdadeltaValidCase({256}, ge::DT_FLOAT16, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(result.tilingKey, TILING_KEY_FP16_SINGLE);
+    ASSERT_EQ(result.tilingKey, TILING_KEY_SINGLE);
     EXPECT_EQ(result.totalNum, 256);
 }
 
@@ -259,19 +256,20 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_fp16_double_buffer
 {
     auto result = DoInplaceApplyAdadeltaValidCase({64, 10, 10, 32}, ge::DT_FLOAT16, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(result.tilingKey, TILING_KEY_FP16_DOUBLE);
+    ASSERT_EQ(result.tilingKey, TILING_KEY_DOUBLE);
     EXPECT_EQ(result.totalNum, 64L * 10 * 10 * 32);
 }
 
 // =====================================================================
 // T05 Empty Tensor fast path (totalNum == 0). Tiling sets BlockDim(1) and
-// chooses BUFFER_MODE=0 (single buffer). For FP32 -> TilingKey 0.
+// chooses BUFFER_MODE=0 (single buffer) and writes totalNum=0 to TilingData.
 // =====================================================================
 TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_empty_tensor_fp32)
 {
     auto result = DoInplaceApplyAdadeltaValidCase({0}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(result.tilingKey, TILING_KEY_FP32_SINGLE);
+    ASSERT_EQ(result.tilingKey, TILING_KEY_SINGLE);
+    EXPECT_EQ(result.totalNum, 0);
 }
 
 // =====================================================================
@@ -281,7 +279,7 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_threshold_1024_sin
 {
     auto result = DoInplaceApplyAdadeltaValidCase({1024}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(result.tilingKey, TILING_KEY_FP32_SINGLE);
+    ASSERT_EQ(result.tilingKey, TILING_KEY_SINGLE);
     EXPECT_EQ(result.totalNum, 1024);
 }
 
@@ -292,7 +290,7 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_threshold_1025_dou
 {
     auto result = DoInplaceApplyAdadeltaValidCase({1025}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(result.tilingKey, TILING_KEY_FP32_DOUBLE);
+    ASSERT_EQ(result.tilingKey, TILING_KEY_DOUBLE);
     EXPECT_EQ(result.totalNum, 1025);
 }
 
@@ -382,7 +380,7 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_rank_8_boundary)
     auto result = DoInplaceApplyAdadeltaValidCase({2, 2, 2, 2, 2, 2, 2, 2}, ge::DT_FLOAT, /*useLocking=*/false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     // totalNum = 2^8 = 256, fits in single buffer
-    ASSERT_EQ(result.tilingKey, TILING_KEY_FP32_SINGLE);
+    ASSERT_EQ(result.tilingKey, TILING_KEY_SINGLE);
     EXPECT_EQ(result.totalNum, 256);
 }
 

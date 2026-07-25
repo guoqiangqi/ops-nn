@@ -12,27 +12,18 @@
 
 /*!
  * \file test_inplace_apply_adadelta_infershape.cpp
- * \brief InferShape UT for InplaceApplyAdadelta operator (three explicit in-place outputs).
+ * \brief InferShape and InferDataType UT for InplaceApplyAdadelta.
  *
- * Schema (REG_OP(InplaceApplyAdadelta)):
- *   Inputs  (7): var, accum, accum_update, lr, rho, epsilon, grad
- *     - var / accum / accum_update / grad: share var.shape
- *     - lr / rho / epsilon: scalar tensors (shape == {1})
- *   Outputs (3): var, accum, accum_update (each == input(0) var shape)
- *   Attrs   (1): use_locking (optional bool, default false)
- *
- * Test coverage:
- *   case_0  2D shape         {96, 256}
- *   case_1  1D shape         {16}
- *   case_2  4D shape         {2, 4, 8, 16}
- *   case_3  Empty tensor     {0}             (shape with 0 dim)
- *   case_4  8D shape         {2,2,2,2,2,2,2,2}  (README rank=1-8 boundary)
- *   case_5  InferDataType    float32         (3 outputs' dtype == inputs')
- *   case_6  InferDataType    float16         (3 outputs' dtype == inputs')
+ * The three explicit in-place outputs must inherit the var input shape. Their
+ * dtypes respectively inherit var, accum and accum_update.
  */
 
-#include <gtest/gtest.h>
+#include <array>
 #include <iostream>
+#include <vector>
+
+#include <gtest/gtest.h>
+
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
 #include "../../../op_graph/inplace_apply_adadelta_proto.h"
@@ -44,206 +35,139 @@ protected:
     static void TearDownTestCase() { std::cout << "InplaceApplyAdadelta TearDown" << std::endl; }
 };
 
-// case_0: 2D shape, three outputs all take var shape.
-TEST_F(InplaceApplyAdadelta, inplace_apply_adadelta_infershape_case_0)
+static std::vector<int64_t> ShapeToVector(const gert::Shape* shape)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta"), nullptr);
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta")->infer_shape;
-    ASSERT_NE(inferShapeFunc, nullptr);
-    gert::StorageShape varShape = {{96, 256}, {96, 256}};
-    gert::StorageShape accumShape = {{96, 256}, {96, 256}};
-    gert::StorageShape accumUpdateShape = {{96, 256}, {96, 256}};
-    gert::StorageShape lrShape = {{1}, {1}};
-    gert::StorageShape rhoShape = {{1}, {1}};
-    gert::StorageShape epsilonShape = {{1}, {1}};
-    gert::StorageShape gradShape = {{96, 256}, {96, 256}};
-    gert::StorageShape varOut = {{96, 256}, {96, 256}};
-    gert::StorageShape accumOut = {{96, 256}, {96, 256}};
-    gert::StorageShape accumUpdateOut = {{96, 256}, {96, 256}};
+    std::vector<int64_t> dims;
+    if (shape == nullptr) {
+        return dims;
+    }
+    for (size_t i = 0; i < shape->GetDimNum(); ++i) {
+        dims.push_back(shape->GetDim(i));
+    }
+    return dims;
+}
+
+struct InferShapeResult {
+    ge::graphStatus status;
+    std::array<std::vector<int64_t>, 3> outputDims;
+};
+
+static InferShapeResult RunInferShape(const std::initializer_list<int64_t>& tensorDims)
+{
+    InferShapeResult result{ge::GRAPH_FAILED, {}};
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta");
+    if (opImpl == nullptr || opImpl->infer_shape == nullptr) {
+        return result;
+    }
+
+    gert::StorageShape tensorShape = {tensorDims, tensorDims};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    // Deliberately use sentinel output shapes. This makes the test fail if
+    // InferShape returns success without writing every output.
+    gert::StorageShape varOut = {{7, 11}, {7, 11}};
+    gert::StorageShape accumOut = {{7, 11}, {7, 11}};
+    gert::StorageShape accumUpdateOut = {{7, 11}, {7, 11}};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(7, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&varShape, &accumShape, &accumUpdateShape, &lrShape, &rhoShape, &epsilonShape, &gradShape})
+                      .InputShapes({&tensorShape, &tensorShape, &tensorShape, &scalarShape, &scalarShape, &scalarShape,
+                                    &tensorShape})
                       .OutputShapes({&varOut, &accumOut, &accumUpdateOut})
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    result.status = opImpl->infer_shape(context);
+    if (result.status == ge::GRAPH_SUCCESS) {
+        for (size_t i = 0; i < result.outputDims.size(); ++i) {
+            result.outputDims[i] = ShapeToVector(context->GetOutputShape(i));
+        }
+    }
+    return result;
 }
 
-// case_1: 1D shape (small vector).
-TEST_F(InplaceApplyAdadelta, inplace_apply_adadelta_infershape_case_1)
+static void ExpectAllOutputShapes(const InferShapeResult& result, const std::vector<int64_t>& expected)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta"), nullptr);
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta")->infer_shape;
-    ASSERT_NE(inferShapeFunc, nullptr);
-    gert::StorageShape varShape = {{16}, {16}};
-    gert::StorageShape accumShape = {{16}, {16}};
-    gert::StorageShape accumUpdateShape = {{16}, {16}};
-    gert::StorageShape lrShape = {{1}, {1}};
-    gert::StorageShape rhoShape = {{1}, {1}};
-    gert::StorageShape epsilonShape = {{1}, {1}};
-    gert::StorageShape gradShape = {{16}, {16}};
-    gert::StorageShape varOut = {{16}, {16}};
-    gert::StorageShape accumOut = {{16}, {16}};
-    gert::StorageShape accumUpdateOut = {{16}, {16}};
-
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(7, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&varShape, &accumShape, &accumUpdateShape, &lrShape, &rhoShape, &epsilonShape, &gradShape})
-                      .OutputShapes({&varOut, &accumOut, &accumUpdateOut})
-                      .Build();
-
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    for (const auto& outputDims : result.outputDims) {
+        EXPECT_EQ(outputDims, expected);
+    }
 }
 
-// case_2: 4D shape (common NN tensor shape).
-TEST_F(InplaceApplyAdadelta, inplace_apply_adadelta_infershape_case_2)
+TEST_F(InplaceApplyAdadelta, infershape_2d) { ExpectAllOutputShapes(RunInferShape({96, 256}), {96, 256}); }
+
+TEST_F(InplaceApplyAdadelta, infershape_1d) { ExpectAllOutputShapes(RunInferShape({16}), {16}); }
+
+TEST_F(InplaceApplyAdadelta, infershape_4d) { ExpectAllOutputShapes(RunInferShape({2, 4, 8, 16}), {2, 4, 8, 16}); }
+
+TEST_F(InplaceApplyAdadelta, infershape_empty) { ExpectAllOutputShapes(RunInferShape({0}), {0}); }
+
+TEST_F(InplaceApplyAdadelta, infershape_rank_8)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta"), nullptr);
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta")->infer_shape;
-    ASSERT_NE(inferShapeFunc, nullptr);
-    gert::StorageShape varShape = {{2, 4, 8, 16}, {2, 4, 8, 16}};
-    gert::StorageShape accumShape = {{2, 4, 8, 16}, {2, 4, 8, 16}};
-    gert::StorageShape accumUpdateShape = {{2, 4, 8, 16}, {2, 4, 8, 16}};
-    gert::StorageShape lrShape = {{1}, {1}};
-    gert::StorageShape rhoShape = {{1}, {1}};
-    gert::StorageShape epsilonShape = {{1}, {1}};
-    gert::StorageShape gradShape = {{2, 4, 8, 16}, {2, 4, 8, 16}};
-    gert::StorageShape varOut = {{2, 4, 8, 16}, {2, 4, 8, 16}};
-    gert::StorageShape accumOut = {{2, 4, 8, 16}, {2, 4, 8, 16}};
-    gert::StorageShape accumUpdateOut = {{2, 4, 8, 16}, {2, 4, 8, 16}};
-
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(7, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&varShape, &accumShape, &accumUpdateShape, &lrShape, &rhoShape, &epsilonShape, &gradShape})
-                      .OutputShapes({&varOut, &accumOut, &accumUpdateOut})
-                      .Build();
-
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    ExpectAllOutputShapes(RunInferShape({2, 2, 2, 2, 2, 2, 2, 2}), {2, 2, 2, 2, 2, 2, 2, 2});
 }
 
-// case_3: Empty Tensor (one dim is 0). InferShape propagates the shape as-is.
-TEST_F(InplaceApplyAdadelta, inplace_apply_adadelta_infershape_case_3_empty)
+static std::array<ge::DataType, 3> RunInferDataType(ge::DataType inputType)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta"), nullptr);
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta")->infer_shape;
-    ASSERT_NE(inferShapeFunc, nullptr);
-    gert::StorageShape varShape = {{0}, {0}};
-    gert::StorageShape accumShape = {{0}, {0}};
-    gert::StorageShape accumUpdateShape = {{0}, {0}};
-    gert::StorageShape lrShape = {{1}, {1}};
-    gert::StorageShape rhoShape = {{1}, {1}};
-    gert::StorageShape epsilonShape = {{1}, {1}};
-    gert::StorageShape gradShape = {{0}, {0}};
-    gert::StorageShape varOut = {{0}, {0}};
-    gert::StorageShape accumOut = {{0}, {0}};
-    gert::StorageShape accumUpdateOut = {{0}, {0}};
+    std::array<ge::DataType, 3> result = {
+        ge::DT_UNDEFINED,
+        ge::DT_UNDEFINED,
+        ge::DT_UNDEFINED,
+    };
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta");
+    if (opImpl == nullptr || opImpl->infer_datatype == nullptr) {
+        return result;
+    }
 
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(7, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&varShape, &accumShape, &accumUpdateShape, &lrShape, &rhoShape, &epsilonShape, &gradShape})
-                      .OutputShapes({&varOut, &accumOut, &accumUpdateOut})
-                      .Build();
+    std::array<ge::DataType, 7> inputRefs = {
+        inputType, inputType, inputType, inputType, inputType, inputType, inputType,
+    };
+    std::array<ge::DataType, 3> outputRefs = {
+        ge::DT_UNDEFINED,
+        ge::DT_UNDEFINED,
+        ge::DT_UNDEFINED,
+    };
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-}
-
-// case_4: 8D shape (README declares rank in [1, 8]; upper boundary).
-TEST_F(InplaceApplyAdadelta, inplace_apply_adadelta_infershape_case_4_8d)
-{
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta"), nullptr);
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta")->infer_shape;
-    ASSERT_NE(inferShapeFunc, nullptr);
-    gert::StorageShape varShape = {{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}};
-    gert::StorageShape accumShape = {{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}};
-    gert::StorageShape accumUpdateShape = {{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}};
-    gert::StorageShape lrShape = {{1}, {1}};
-    gert::StorageShape rhoShape = {{1}, {1}};
-    gert::StorageShape epsilonShape = {{1}, {1}};
-    gert::StorageShape gradShape = {{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}};
-    gert::StorageShape varOut = {{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}};
-    gert::StorageShape accumOut = {{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}};
-    gert::StorageShape accumUpdateOut = {{2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2}};
-
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(7, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&varShape, &accumShape, &accumUpdateShape, &lrShape, &rhoShape, &epsilonShape, &gradShape})
-                      .OutputShapes({&varOut, &accumOut, &accumUpdateOut})
-                      .Build();
-
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-}
-
-// case_5: InferDataType (float32) — three outputs' dtype == corresponding inputs' dtype (var/accum/accum_update).
-TEST_F(InplaceApplyAdadelta, inplace_apply_adadelta_infer_datatype_fp32)
-{
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta"), nullptr);
-    auto dataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta")->infer_datatype;
-    ASSERT_NE(dataTypeFunc, nullptr);
-
-    ge::DataType tRef = ge::DT_FLOAT;
     auto holder = gert::InferDataTypeContextFaker()
                       .NodeIoNum(7, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .InputDataTypes({&tRef, &tRef, &tRef, &tRef, &tRef, &tRef, &tRef})
-                      .OutputDataTypes({&tRef, &tRef, &tRef})
+                      .NodeInputTd(0, inputType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, inputType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, inputType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, inputType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, inputType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, inputType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, inputType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&inputRefs[0], &inputRefs[1], &inputRefs[2], &inputRefs[3], &inputRefs[4],
+                                       &inputRefs[5], &inputRefs[6]})
+                      .OutputDataTypes({&outputRefs[0], &outputRefs[1], &outputRefs[2]})
                       .Build();
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    EXPECT_EQ(dataTypeFunc(context), ge::GRAPH_SUCCESS);
-    ASSERT_NE(context, nullptr);
-    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
-    EXPECT_EQ(context->GetOutputDataType(1), ge::DT_FLOAT);
-    EXPECT_EQ(context->GetOutputDataType(2), ge::DT_FLOAT);
+
+    auto* context = holder.GetContext<gert::InferDataTypeContext>();
+    if (opImpl->infer_datatype(context) != ge::GRAPH_SUCCESS) {
+        return result;
+    }
+    for (size_t i = 0; i < result.size(); ++i) {
+        result[i] = context->GetOutputDataType(i);
+    }
+    return result;
 }
 
-// case_6: InferDataType (float16) — three in-place outputs follow float16 inputs.
-TEST_F(InplaceApplyAdadelta, inplace_apply_adadelta_infer_datatype_fp16)
+TEST_F(InplaceApplyAdadelta, infer_datatype_fp32)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta"), nullptr);
-    auto dataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyAdadelta")->infer_datatype;
-    ASSERT_NE(dataTypeFunc, nullptr);
+    const auto result = RunInferDataType(ge::DT_FLOAT);
+    EXPECT_EQ(result[0], ge::DT_FLOAT);
+    EXPECT_EQ(result[1], ge::DT_FLOAT);
+    EXPECT_EQ(result[2], ge::DT_FLOAT);
+}
 
-    ge::DataType tRef = ge::DT_FLOAT16;
-    auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(7, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .InputDataTypes({&tRef, &tRef, &tRef, &tRef, &tRef, &tRef, &tRef})
-                      .OutputDataTypes({&tRef, &tRef, &tRef})
-                      .Build();
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    EXPECT_EQ(dataTypeFunc(context), ge::GRAPH_SUCCESS);
-    ASSERT_NE(context, nullptr);
-    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
-    EXPECT_EQ(context->GetOutputDataType(1), ge::DT_FLOAT16);
-    EXPECT_EQ(context->GetOutputDataType(2), ge::DT_FLOAT16);
+TEST_F(InplaceApplyAdadelta, infer_datatype_fp16)
+{
+    const auto result = RunInferDataType(ge::DT_FLOAT16);
+    EXPECT_EQ(result[0], ge::DT_FLOAT16);
+    EXPECT_EQ(result[1], ge::DT_FLOAT16);
+    EXPECT_EQ(result[2], ge::DT_FLOAT16);
 }

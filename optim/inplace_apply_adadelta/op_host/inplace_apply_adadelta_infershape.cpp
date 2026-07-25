@@ -32,30 +32,37 @@ using namespace ge;
 
 namespace ops {
 
+constexpr size_t INPUT_VAR_INDEX = 0;
+constexpr size_t INPUT_ACCUM_INDEX = 1;
+constexpr size_t INPUT_ACCUM_UPDATE_INDEX = 2;
+constexpr size_t OUTPUT_VAR_INDEX = 0;
+constexpr size_t OUTPUT_ACCUM_INDEX = 1;
+constexpr size_t OUTPUT_ACCUM_UPDATE_INDEX = 2;
+
 static ge::graphStatus InferShape4InplaceApplyAdadelta(gert::InferShapeContext* context)
 {
     // Input(0) = var; all outputs share var shape (四张量同形，无广播)
-    const gert::Shape* inputShape = context->GetInputShape(0);
+    const gert::Shape* inputShape = context->GetInputShape(INPUT_VAR_INDEX);
     if (inputShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
 
     // Output(0) = var
-    gert::Shape* varOutShape = context->GetOutputShape(0);
+    gert::Shape* varOutShape = context->GetOutputShape(OUTPUT_VAR_INDEX);
     if (varOutShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
     *varOutShape = *inputShape;
 
     // Output(1) = accum (V2 新增输出 shape)
-    gert::Shape* accumOutShape = context->GetOutputShape(1);
+    gert::Shape* accumOutShape = context->GetOutputShape(OUTPUT_ACCUM_INDEX);
     if (accumOutShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
     *accumOutShape = *inputShape;
 
     // Output(2) = accum_update (V2 新增输出 shape)
-    gert::Shape* accumUpdateOutShape = context->GetOutputShape(2);
+    gert::Shape* accumUpdateOutShape = context->GetOutputShape(OUTPUT_ACCUM_UPDATE_INDEX);
     if (accumUpdateOutShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
@@ -75,11 +82,11 @@ static ge::graphStatus InferShape4InplaceApplyAdadelta(gert::InferShapeContext* 
 static ge::graphStatus InferDataType4InplaceApplyAdadelta(gert::InferDataTypeContext* context)
 {
     // Output(0) var.dtype = Input(0) var.dtype
-    context->SetOutputDataType(0, context->GetInputDataType(0));
+    context->SetOutputDataType(OUTPUT_VAR_INDEX, context->GetInputDataType(INPUT_VAR_INDEX));
     // Output(1) accum.dtype = Input(1) accum.dtype
-    context->SetOutputDataType(1, context->GetInputDataType(1));
+    context->SetOutputDataType(OUTPUT_ACCUM_INDEX, context->GetInputDataType(INPUT_ACCUM_INDEX));
     // Output(2) accum_update.dtype = Input(2) accum_update.dtype
-    context->SetOutputDataType(2, context->GetInputDataType(2));
+    context->SetOutputDataType(OUTPUT_ACCUM_UPDATE_INDEX, context->GetInputDataType(INPUT_ACCUM_UPDATE_INDEX));
     return ge::GRAPH_SUCCESS;
 }
 

@@ -25,9 +25,11 @@
  * 目标平台：Ascend950 PR / Ascend950 DT（arch35 / DAV_3510）
  */
 
-#include <iostream>
+#include <cstring>
 #include <fstream>
-#include <string.h>
+#include <iostream>
+#include <memory>
+#include <new>
 #include <stdint.h>
 #include <vector>
 #include <string>
@@ -94,26 +96,65 @@ uint32_t GetDataTypeSize(DataType dt)
     return dilation;
 }
 
-int32_t GenFloatData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
-                     float value)
+static uint16_t FloatToHalfBits(float value)
+{
+    uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    const uint32_t sign = (bits >> 16) & 0x8000U;
+    int32_t exponent = static_cast<int32_t>((bits >> 23) & 0xFFU) - 127 + 15;
+    uint32_t mantissa = bits & 0x7FFFFFU;
+
+    if (exponent <= 0) {
+        if (exponent < -10) {
+            return static_cast<uint16_t>(sign);
+        }
+        mantissa = (mantissa | 0x800000U) >> (1 - exponent);
+        if ((mantissa & 0x1000U) != 0) {
+            mantissa += 0x2000U;
+        }
+        return static_cast<uint16_t>(sign | (mantissa >> 13));
+    }
+    if (exponent >= 31) {
+        return static_cast<uint16_t>(sign | 0x7C00U | (mantissa != 0 ? 0x0200U : 0U));
+    }
+    if ((mantissa & 0x1000U) != 0) {
+        mantissa += 0x2000U;
+        if ((mantissa & 0x800000U) != 0) {
+            mantissa = 0;
+            ++exponent;
+            if (exponent >= 31) {
+                return static_cast<uint16_t>(sign | 0x7C00U);
+            }
+        }
+    }
+    return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exponent) << 10) | (mantissa >> 13));
+}
+
+int32_t GenFloatData(const vector<int64_t>& shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc,
+                     DataType data_type, float value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
     for (uint32_t i = 0; i < shapes.size(); i++) {
         size *= shapes[i];
     }
-    uint32_t data_len = size * GetDataTypeSize(data_type);
-    // new 后立即在 Tensor 拷贝完成后释放，避免 host 端内存泄漏（批跑场景会暴露）
-    float* pData = new (std::nothrow) float[size];
-    if (pData == nullptr) {
-        printf("GenFloatData: allocation failed for size=%zu\n", size);
+    if (data_type != ge::DT_FLOAT && data_type != ge::DT_FLOAT16) {
+        printf("GenFloatData: unsupported dtype=%d\n", static_cast<int>(data_type));
         return FAILED;
     }
+
+    const uint32_t element_size = GetDataTypeSize(data_type);
+    const uint32_t data_len = static_cast<uint32_t>(size * element_size);
+    std::vector<uint8_t> data(data_len);
     for (size_t i = 0; i < size; ++i) {
-        *(pData + i) = value;
+        if (data_type == ge::DT_FLOAT) {
+            std::memcpy(data.data() + i * element_size, &value, sizeof(value));
+        } else {
+            const uint16_t halfValue = FloatToHalfBits(value);
+            std::memcpy(data.data() + i * element_size, &halfValue, sizeof(halfValue));
+        }
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
-    delete[] pData; // GE Tensor 构造已拷贝，立即释放
+    input_tensor = Tensor(input_tensor_desc, data.data(), data_len);
     return SUCCESS;
 }
 
@@ -249,6 +290,7 @@ int main(int argc, char* argv[])
     ret = CreateOppInGraph(inDtype, input, inputs, outputs, graph);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
+        GEFinalize();
         return FAILED;
     }
 
@@ -260,10 +302,11 @@ int main(int argc, char* argv[])
 
     };
     printf("%s - INFO - [XIR]: Start to create ir session using build options\n", GetTime().c_str());
-    ge::Session* session = new Session(build_options);
+    std::unique_ptr<ge::Session> session(new (std::nothrow) Session(build_options));
 
     if (session == nullptr) {
         printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
+        GEFinalize();
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Create ir session using build options success\n", GetTime().c_str());
@@ -274,6 +317,12 @@ int main(int argc, char* argv[])
     };
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
+    if (ret != SUCCESS) {
+        printf("%s - ERROR - [XIR]: Add graph to ir session failed\n", GetTime().c_str());
+        session.reset();
+        GEFinalize();
+        return FAILED;
+    }
 
     printf("%s - INFO - [XIR]: Session add ir compute graph to ir session success\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
@@ -284,7 +333,13 @@ int main(int argc, char* argv[])
     ret = session->RunGraph(graph_id, input, output);
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Run graph failed\n", GetTime().c_str());
-        delete session;
+        session.reset();
+        GEFinalize();
+        return FAILED;
+    }
+    if (output.size() != 3) {
+        printf("%s - ERROR - [XIR]: Expected 3 outputs, got %zu\n", GetTime().c_str(), output.size());
+        session.reset();
         GEFinalize();
         return FAILED;
     }
@@ -298,7 +353,11 @@ int main(int argc, char* argv[])
         int64_t input_shape = input[i].GetTensorDesc().GetShape().GetShapeSize();
         std::cout << "this is " << i << "th input, input shape size =" << input_shape << std::endl;
         uint32_t data_size = input_shape * GetDataTypeSize(input[i].GetTensorDesc().GetDataType());
-        WriteDataToFile((const char*)input_file.c_str(), data_size, input_data_i);
+        if (WriteDataToFile(input_file, data_size, input_data_i) != SUCCESS) {
+            session.reset();
+            GEFinalize();
+            return FAILED;
+        }
     }
 
     // V2 三输出（var / accum / accum_update），逐个 dump 到 bin 文件
@@ -310,7 +369,11 @@ int main(int argc, char* argv[])
         int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
         std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
         uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
-        WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i);
+        if (WriteDataToFile(output_file, data_size, output_data_i) != SUCCESS) {
+            session.reset();
+            GEFinalize();
+            return FAILED;
+        }
     }
 
     ge::AscendString error_msg = ge::GEGetErrorMsgV2();
@@ -319,8 +382,9 @@ int main(int argc, char* argv[])
     ge::AscendString warning_msg = ge::GEGetWarningMsgV2();
     std::string warning_str(warning_msg.GetString());
     std::cout << "Warning message: " << warning_str << std::endl;
-    printf("%s - INFO - [XIR]: Precision is ok\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Graph execution and data dump completed\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
+    session.reset();
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Finalize ir graph session failed\n", GetTime().c_str());

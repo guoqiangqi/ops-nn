@@ -16,16 +16,21 @@
  */
 /*!
  * \file inplace_apply_adadelta_tiling_data.h
- * \brief InplaceApplyAdadelta TilingData structure（完全复用 V1，零改动）
+ * \brief InplaceApplyAdadelta TilingData structure
  *
  * Note: lr / rho / epsilon are not carried in TilingData. They are passed
  * as 1-element scalar Tensors (GM addr) and read by Kernel at runtime.
- * TilingData only carries shape-splitting info plus the (optional)
- * use_locking flag from the attribute.
+ * TilingData only carries shape-splitting information and the optional
+ * use_locking attribute.
  */
 
 #ifndef _INPLACE_APPLY_ADADELTA_TILING_DATA_H_
 #define _INPLACE_APPLY_ADADELTA_TILING_DATA_H_
+
+#include <cstdint>
+
+constexpr int32_t INPLACE_ADADELTA_TILING_DATA_BYTES = 32;
+constexpr int32_t INPLACE_ADADELTA_TILING_DATA_CAPACITY_BYTES = 2048;
 
 struct InplaceApplyAdadeltaTilingData {
     int64_t totalNum = 0;    // Total number of elements
@@ -34,5 +39,10 @@ struct InplaceApplyAdadeltaTilingData {
     int32_t useLocking = 0;  // use_locking attribute (0=false, 1=true); informational
     int32_t reserved = 0;    // 8-byte alignment padding
 };
+
+static_assert(sizeof(InplaceApplyAdadeltaTilingData) == INPLACE_ADADELTA_TILING_DATA_BYTES,
+              "Unexpected tiling data layout");
+static_assert(sizeof(InplaceApplyAdadeltaTilingData) <= INPLACE_ADADELTA_TILING_DATA_CAPACITY_BYTES,
+              "Tiling data exceeds runtime capacity");
 
 #endif

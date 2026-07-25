@@ -23,7 +23,7 @@
  *   V2 为三输出提供【显式输出端口】，Init 增接收 accum_out / accum_update_out 地址，
  *   CopyOut 将 accum / accum_update 写回【输出】GM 地址
  *   （accum_out_gm / accum_update_out_gm，由上层 alias 指向对应输入 GM）。
- *   四步 Adadelta 计算逻辑、FP16 Cast up 精度策略、Tiling 完全复用 V1。
+ *   四步 Adadelta 计算逻辑与 Tiling 完全复用 V1。
  *
  * Inputs (7 Tensor): var, accum, accum_update, lr, rho, epsilon, grad
  *   - var/accum/accum_update/grad: full tensors (shape == var.shape)
@@ -36,20 +36,26 @@
  *
  * Adadelta update formula (4 steps):
  *   Step1: accum_new        = rho * accum + (1-rho) * grad^2
- *   Step2: update           = sqrt(accum_update + eps) / sqrt(accum_new + eps) * grad
+ *   Step2: update           = sqrt(accum_update + eps) * rsqrt(accum_new + eps) * grad
  *   Step3: var_new          = var - lr * update
  *   Step4: accum_update_new = rho * accum_update + (1-rho) * update^2
  *
- * FTZ (flush-to-zero) 对齐 TF 竞品：
- *   TF CPU 在 fp32 计算域将次正规数（|x| < FLT_MIN = 1.17549435e-38）flush 成 0，
- *   NPU 默认按 IEEE 保留次正规数。为使 NPU 输出与 TF 竞品一致，在三输出
- *   （var/accum/accum_update）的【最终 fp32 结果】写回 GM 前，对每个元素施加 FTZ：
- *       |x| < FLT_MIN  ->  +0
- *   fp32 路径对 v_out/a_out/au_out(float) 施加；fp16 路径对 Cast-down 前的
- *   vF/aF/auF(fp32) 施加（与 TF「fp32 域 flush 后再 cast」语义一致）。
+ * FTZ (flush-to-zero) 对齐参考 CPU 实现：
+ *   参考 CPU 环境同时启用 DAZ（输入次正规视为带符号 0）和
+ *   FTZ（每条 fp32 算术指令产生的次正规结果立即变为带符号 0）。NPU 默认按
+ *   IEEE 保留次正规数，因此仅在最终输出处刷零并不等价。这里在输入进入 fp32
+ *   计算域后以及每个算术步骤后执行：
+ *       |x| < FLT_MIN  ->  copysign(0, x)
+ *   从而避免次正规中间值参与后续的乘、除、开方和 Inf/NaN 传播。
  *   FTZ 保证 NaN / Inf 不被误刷：使用 CMPMODE::LT 检测次正规，NaN/Inf 与 FLT_MIN
  *   比较结果均为 false（mask 位=0），走「保留」分支，原值（含 NaN/Inf 位模式）透传。
- *   ⚠️ 此改动使 V2 偏离 V1 的 IEEE 次正规保留行为，属对齐 TF 竞品的业务决策。
+ *   Step2 保持 sqrt * reciprocal_sqrt * grad 的运算顺序，避免把整个
+ *   表达式改写为一次除法而改变 FLT_MAX 附近 update^2 的溢出边界。
+ *   FP32 reciprocal_sqrt 使用原生近似初值加一次非融合 Newton-Raphson
+ *   修正，以保持参考 CPU 的指令级舍入边界。参考 CPU 的 FP16 向量主体
+ *   使用 8-element packet reciprocal_sqrt；不足一个 packet 的全局尾部
+ *   则按标量顺序先将 sqrt 舍入到 half，再执行 reciprocal。Kernel 对这两种
+ *   路径分别复现，避免尾元素跨越 half 舍入格点。
  */
 #ifndef INPLACE_APPLY_ADADELTA_H
 #define INPLACE_APPLY_ADADELTA_H
@@ -65,13 +71,14 @@ using namespace AscendC;
 
 template <typename T, int BUFFER_MODE>
 class InplaceApplyAdadelta {
-    static constexpr int32_t BUFFER_NUM = BUFFER_MODE ? 2 : 1;
+    static constexpr int32_t SINGLE_BUFFER_COUNT = 1;
+    static constexpr int32_t DOUBLE_BUFFER_COUNT = 2;
+    static constexpr int32_t BUFFER_NUM = BUFFER_MODE ? DOUBLE_BUFFER_COUNT : SINGLE_BUFFER_COUNT;
     static constexpr bool IS_FP16 = std::is_same_v<T, half>;
-    // Number of float elements per 32B UB block (8 elements for fp32).
-    // Used for the 1-element scalar Tensor DataCopyPad alignment.
-    static constexpr int32_t SCALAR_ALIGN_ELEMS = 8;
+    static constexpr int64_t UB_BLOCK_BYTES = 32;
+    static constexpr int64_t FP16_UB_BLOCK_ELEMENTS = UB_BLOCK_BYTES / sizeof(half);
     // FTZ threshold: smallest positive fp32 NORMAL number (FLT_MIN). Any finite
-    // value with |x| < FLT_MIN is a subnormal and is flushed to +0 to match TF.
+    // value with |x| < FLT_MIN is a subnormal and is flushed to signed zero.
     static constexpr float FTZ_FLT_MIN = 1.17549435e-38f;
     // CompareScalar requires the element count to occupy a 256B-aligned span.
     // For fp32 that is 64 elements (256 / 4). We round the per-loop element
@@ -79,6 +86,24 @@ class InplaceApplyAdadelta {
     // padded lanes stay within the UB buffer (ubFactor is aligned to 64 in
     // Tiling) and are never copied out to GM.
     static constexpr int32_t FTZ_ALIGN_ELEMS = 64;
+    static constexpr int32_t SCALAR_SLOT_BYTES = 32;
+    static constexpr int32_t SCALAR_COUNT = 3;
+    static constexpr int32_t SCALAR_ELEMENT_COUNT = 1;
+    static constexpr int32_t LR_SCALAR_SLOT_INDEX = 0;
+    static constexpr int32_t RHO_SCALAR_SLOT_INDEX = 1;
+    static constexpr int32_t EPSILON_SCALAR_SLOT_INDEX = 2;
+    static constexpr int32_t SCALAR_VALUE_INDEX = 0;
+    static constexpr uint16_t SINGLE_COPY_BLOCK_COUNT = 1;
+    static constexpr uint32_t CONTIGUOUS_COPY_STRIDE = 0;
+    static constexpr uint8_t NO_PADDING = 0;
+    static constexpr uint32_t ZERO_PADDING_VALUE = 0;
+    static constexpr float FP32_ZERO = 0.0f;
+    static constexpr float FP32_ONE = 1.0f;
+    static constexpr float DEFAULT_EPSILON = 1e-6f;
+    // The reference CPU half evaluator uses a 128-bit Packet8h. A tensor-wide
+    // expression therefore has this many packet lanes; only the final
+    // totalNum % packetElements values use its scalar evaluator.
+    static constexpr int64_t FP16_REFERENCE_PACKET_ELEMENTS = 8;
 
 public:
     __aicore__ inline InplaceApplyAdadelta() {}
@@ -90,20 +115,32 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void load_scalars_from_gm(GM_ADDR lrAddr, GM_ADDR rhoAddr, GM_ADDR epsAddr);
+    __aicore__ inline float FlushScalar(float x);
+    __aicore__ inline void LoadScalarsFromGm(GM_ADDR lrAddr, GM_ADDR rhoAddr, GM_ADDR epsAddr);
     __aicore__ inline void CopyIn(int64_t progress, int64_t current_num);
-    __aicore__ inline void Compute(int64_t current_num);
+    __aicore__ inline void Compute(int64_t current_num, int64_t global_offset);
     __aicore__ inline void CopyOut(int64_t progress, int64_t current_num);
-    // In-place FTZ on a fp32 result tensor. See ApplyFtz definition for the
-    // NaN/Inf-safe subnormal flush algorithm. tmpAbs / tmpZero are fp32
-    // scratch tensors (>= aligned_num elements); they are clobbered.
-    __aicore__ inline void ApplyFtz(const LocalTensor<float>& x, const LocalTensor<float>& tmpAbs,
-                                    const LocalTensor<float>& tmpZero, int64_t current_num);
-    // FP16 compute path: Cast up -> 4-step Adadelta -> FTZ -> Cast down.
-    // fp32_*_buf workspace is accessed directly via this->.
+    // In-place DAZ/FTZ on a fp32 tensor. A dedicated scratch buffer is used so
+    // this helper is safe even when x is one of the arithmetic temporaries.
+    __aicore__ inline void ApplyFtz(const LocalTensor<float>& x, int64_t current_num);
+    // Reciprocal square root aligned with the reference CPU evaluation:
+    // native approximate seed followed by one non-fused Newton step.
+    __aicore__ inline void RefinedRsqrt(const LocalTensor<float>& dst, const LocalTensor<float>& src,
+                                       int64_t current_num);
+    // 0-ULP primitives used by the FP16 scalar-tail path. Its evaluation order
+    // is half(1 / half(sqrt(x))), so sqrt and reciprocal must be separated by
+    // an explicit fp32 -> half -> fp32 rounding boundary.
+    __aicore__ inline void ExactSqrt(const LocalTensor<float>& dst, const LocalTensor<float>& src,
+                                    int64_t current_num);
+    __aicore__ inline void ExactReciprocal(const LocalTensor<float>& dst, const LocalTensor<float>& src,
+                                          int64_t current_num);
+    // FP16 compute path: materialize every primitive result in half to match
+    // Eigen half semantics. sqrt/rsqrt temporarily use fp32
+    // internally and are rounded back to half immediately.
     __aicore__ inline void ComputeStepsFp16(LocalTensor<T>& v, LocalTensor<T>& a, LocalTensor<T>& au, LocalTensor<T>& g,
                                             LocalTensor<T>& v_out, LocalTensor<T>& a_out, LocalTensor<T>& au_out,
-                                            LocalTensor<float>& tmp1, LocalTensor<float>& tmp2, int64_t current_num);
+                                            LocalTensor<float>& tmp1, LocalTensor<float>& tmp2, int64_t current_num,
+                                            int64_t global_offset);
     // FP32 compute path: operate directly on input/output tensors (T == float).
     __aicore__ inline void ComputeStepsFp32(LocalTensor<T>& v, LocalTensor<T>& a, LocalTensor<T>& au, LocalTensor<T>& g,
                                             LocalTensor<T>& v_out, LocalTensor<T>& a_out, LocalTensor<T>& au_out,
@@ -123,112 +160,86 @@ private:
     // FP32 path: 2 temporary buffers for intermediate computation
     TBuf<QuePosition::VECCALC> tmp_buf1;
     TBuf<QuePosition::VECCALC> tmp_buf2;
-    // FP16 path: 4 fp32 TBuf for Cast-up workspace (var/accum/accum_update/grad
-    // fp32 copies), plus tmp1/tmp2 above for intermediate computation.
+    // FP16 path: fp32 scratch used only inside sqrt/reciprocal-sqrt helpers.
+    // The arithmetic intermediates themselves live in half views of
+    // tmp_buf1/tmp_buf2 so every primitive operation has an FP16 rounding
+    // boundary, matching Eigen.
     TBuf<QuePosition::VECCALC> fp32_var_buf;
     TBuf<QuePosition::VECCALC> fp32_accum_buf;
     TBuf<QuePosition::VECCALC> fp32_accum_update_buf;
     TBuf<QuePosition::VECCALC> fp32_grad_buf;
 
-    // Dedicated 32B-aligned UB scratch for the 1-element scalar Tensor reads.
-    // Each scalar (lr / rho / epsilon) needs at most 1 UB block to land
-    // safely; we use a single fp32-typed TBuf shared via offset.
-    TBuf<QuePosition::VECCALC> scalar_buf;
-
     // FTZ mask buffer: holds the uint8 bit-mask produced by CompareScalar
     // (1 bit per fp32 element, so ubFactor/8 bytes, rounded to a UB block).
     TBuf<QuePosition::VECCALC> ftz_mask_buf;
+    // Dedicated fp32 scratch for Abs and signed-zero construction in ApplyFtz.
+    TBuf<QuePosition::VECCALC> ftz_value_buf;
+    // Three independent 32B slots for scalar GM -> UB reads.
+    TBuf<QuePosition::VECCALC> scalar_buf;
 
     GlobalTensor<T> var_gm, accum_gm, accum_update_gm, grad_gm;
     // V2: three explicit output GM views (each aliased to its input GM by the
     // caller, so writing here also updates the corresponding input in place).
     GlobalTensor<T> var_out_gm, accum_out_gm, accum_update_out_gm;
-    // Scalar Tensor GM views (1-element). dtype matches the main Tensor
-    // dtype (T) per OpDef, and we Cast-up to fp32 in load_scalars_from_gm.
-    GlobalTensor<T> lr_gm, rho_gm, epsilon_gm;
-
+    int64_t total_num_ = 0;
+    int64_t block_offset_ = 0;
     int64_t block_length_ = 0;
     int64_t ub_length_ = 0;
     // Scalar values, materialized as fp32 in Init() from GM Tensors.
     float lr_ = 0.0f;
     float rho_ = 0.0f;
-    float one_minus_rho_ = 1.0f;
-    float eps_ = 1e-6f;
+    float one_minus_rho_ = FP32_ONE;
+    float eps_ = DEFAULT_EPSILON;
 };
 
-// Read a 1-element scalar Tensor from GM into UB, return the fp32 value.
-// Handles both fp32 and fp16 dtypes by casting up to fp32 (for fp16 we
-// need a tiny inline UB scratch since DataCopyPad cannot read a single
-// fp16 element directly into a scalar register).
-//
-// We use a single fp32-typed TBuf "scalar_buf" with capacity for 3 * 8
-// fp32 elements (3 UB blocks, one per scalar). Each scalar lands at a
-// disjoint offset so the three reads do not collide.
+// Scalar counterpart of ApplyFtz. The multiplication by +0 preserves the sign
+// of zero/subnormal values, matching x86 DAZ/FTZ signed-zero semantics. NaN and
+// Inf fail the ordered range test and pass through unchanged.
 template <typename T, int BUFFER_MODE>
-__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::load_scalars_from_gm(GM_ADDR lrAddr, GM_ADDR rhoAddr,
-                                                                                  GM_ADDR epsAddr)
+__aicore__ inline float InplaceApplyAdadelta<T, BUFFER_MODE>::FlushScalar(float x)
 {
-    // Cast the GM pointers to GlobalTensor<T> (one element each).
-    lr_gm.SetGlobalBuffer((__gm__ T*)lrAddr, 1);
-    rho_gm.SetGlobalBuffer((__gm__ T*)rhoAddr, 1);
-    epsilon_gm.SetGlobalBuffer((__gm__ T*)epsAddr, 1);
-
-    // Three 32B-aligned slots in scalar_buf (8 fp32 elements per slot).
-    LocalTensor<float> scratchF = scalar_buf.Get<float>();
-    LocalTensor<float> slotLr = scratchF[0 * SCALAR_ALIGN_ELEMS];
-    LocalTensor<float> slotRho = scratchF[1 * SCALAR_ALIGN_ELEMS];
-    LocalTensor<float> slotEps = scratchF[2 * SCALAR_ALIGN_ELEMS];
-
-    DataCopyExtParams cpScalar;
-    cpScalar.blockCount = 1;
-    cpScalar.blockLen = sizeof(T); // 1 element in bytes
-    cpScalar.srcStride = 0;
-    cpScalar.dstStride = 0;
-    DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-
-    if constexpr (IS_FP16) {
-        // For fp16: read into a typed scratch (reuse scalar_buf via cast),
-        // then Cast up to fp32 in-place using disjoint slots.
-        //
-        // scalar_buf is fp32-typed, but its underlying UB bytes are the
-        // same regardless of view type — we use a half view onto the same
-        // base UB and write 8 half elements into it, then Cast to fp32.
-        LocalTensor<T> scratchH = scalar_buf.Get<T>();
-        LocalTensor<T> hLr = scratchH[0 * SCALAR_ALIGN_ELEMS * 2]; // each fp32 slot == 2 fp16 slots
-        LocalTensor<T> hRho = scratchH[1 * SCALAR_ALIGN_ELEMS * 2];
-        LocalTensor<T> hEps = scratchH[2 * SCALAR_ALIGN_ELEMS * 2];
-
-        // Read 1 fp16 element into each slot (auto-padded by DataCopyPad).
-        DataCopyPad(hLr, lr_gm, cpScalar, padParams);
-        DataCopyPad(hRho, rho_gm, cpScalar, padParams);
-        DataCopyPad(hEps, epsilon_gm, cpScalar, padParams);
-
-        // Synchronize DataCopyPad (MTE2) -> Vector. PipeBarrier is the
-        // simplest synchronization that works in Init-time, where we do
-        // not (yet) have an EnQue/DeQue rendezvous available.
-        PipeBarrier<PIPE_ALL>();
-
-        // Cast 1 element from fp16 to fp32. Use CAST_NONE per docs:
-        // half->float is exact and does not need a round mode.
-        Cast(slotLr, hLr, RoundMode::CAST_NONE, 1);
-        Cast(slotRho, hRho, RoundMode::CAST_NONE, 1);
-        Cast(slotEps, hEps, RoundMode::CAST_NONE, 1);
-        PipeBarrier<PIPE_ALL>();
-    } else {
-        // fp32 path: DataCopyPad directly into the fp32 slots.
-        DataCopyPad(slotLr, lr_gm, cpScalar, padParams);
-        DataCopyPad(slotRho, rho_gm, cpScalar, padParams);
-        DataCopyPad(slotEps, epsilon_gm, cpScalar, padParams);
-        PipeBarrier<PIPE_ALL>();
+    if (x > -FTZ_FLT_MIN && x < FTZ_FLT_MIN) {
+        return x * FP32_ZERO;
     }
+    return x;
+}
 
-    // Materialize as plain float scalars. GetValue(0) reads element [0]
-    // of the LocalTensor, which is exactly where DataCopyPad landed the
-    // 1-element payload.
-    lr_ = slotLr.GetValue(0);
-    rho_ = slotRho.GetValue(0);
-    eps_ = slotEps.GetValue(0);
-    one_minus_rho_ = 1.0f - rho_;
+// Read the three 1-element scalar tensors through UB. GlobalTensor::GetValue
+// is not permitted in production kernels; a dedicated 32B slot per scalar
+// avoids both out-of-bounds GM reads and source/destination overlap.
+template <typename T, int BUFFER_MODE>
+__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::LoadScalarsFromGm(GM_ADDR lrAddr, GM_ADDR rhoAddr,
+                                                                               GM_ADDR epsAddr)
+{
+    GlobalTensor<T> lrGm;
+    GlobalTensor<T> rhoGm;
+    GlobalTensor<T> epsilonGm;
+    lrGm.SetGlobalBuffer((__gm__ T*)lrAddr, SCALAR_ELEMENT_COUNT);
+    rhoGm.SetGlobalBuffer((__gm__ T*)rhoAddr, SCALAR_ELEMENT_COUNT);
+    epsilonGm.SetGlobalBuffer((__gm__ T*)epsAddr, SCALAR_ELEMENT_COUNT);
+
+    constexpr int32_t scalarSlotElems = SCALAR_SLOT_BYTES / sizeof(T);
+    LocalTensor<T> scalarLocal = scalar_buf.Get<T>();
+    LocalTensor<T> lrLocal = scalarLocal[LR_SCALAR_SLOT_INDEX * scalarSlotElems];
+    LocalTensor<T> rhoLocal = scalarLocal[RHO_SCALAR_SLOT_INDEX * scalarSlotElems];
+    LocalTensor<T> epsilonLocal = scalarLocal[EPSILON_SCALAR_SLOT_INDEX * scalarSlotElems];
+
+    DataCopyExtParams copyParams{};
+    copyParams.blockCount = SINGLE_COPY_BLOCK_COUNT;
+    copyParams.blockLen = sizeof(T);
+    DataCopyPadExtParams<T> padParams{true, NO_PADDING, NO_PADDING, ZERO_PADDING_VALUE};
+    DataCopyPad(lrLocal, lrGm, copyParams, padParams);
+    DataCopyPad(rhoLocal, rhoGm, copyParams, padParams);
+    DataCopyPad(epsilonLocal, epsilonGm, copyParams, padParams);
+
+    event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+    SetFlag<HardEvent::MTE2_S>(eventId);
+    WaitFlag<HardEvent::MTE2_S>(eventId);
+
+    lr_ = FlushScalar(static_cast<float>(lrLocal.GetValue(SCALAR_VALUE_INDEX)));
+    rho_ = FlushScalar(static_cast<float>(rhoLocal.GetValue(SCALAR_VALUE_INDEX)));
+    eps_ = FlushScalar(static_cast<float>(epsilonLocal.GetValue(SCALAR_VALUE_INDEX)));
+    one_minus_rho_ = FlushScalar(FP32_ONE - rho_);
 }
 
 template <typename T, int BUFFER_MODE>
@@ -238,13 +249,20 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Init(GM_ADDR var, G
                                                                   GM_ADDR accum_update_out,
                                                                   const InplaceApplyAdadeltaTilingData* tiling_data)
 {
-    // Compute per-core element range
-    int64_t remain = tiling_data->totalNum - tiling_data->blockFactor * GetBlockIdx();
+    if (tiling_data->totalNum == 0) {
+        return;
+    }
+
+    // Compute per-core element range and retain the global offsets needed by
+    // the FP16 reference packet/scalar-tail split.
+    total_num_ = tiling_data->totalNum;
+    block_offset_ = tiling_data->blockFactor * GetBlockIdx();
+    int64_t remain = total_num_ - block_offset_;
     block_length_ = (remain > tiling_data->blockFactor) ? tiling_data->blockFactor : remain;
     ub_length_ = tiling_data->ubFactor;
 
     // Set up main GM tensors with per-core offset
-    int64_t off = tiling_data->blockFactor * GetBlockIdx();
+    int64_t off = block_offset_;
     var_gm.SetGlobalBuffer((__gm__ T*)var + off, block_length_);
     accum_gm.SetGlobalBuffer((__gm__ T*)accum + off, block_length_);
     accum_update_gm.SetGlobalBuffer((__gm__ T*)accum_update + off, block_length_);
@@ -276,19 +294,17 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Init(GM_ADDR var, G
         pipe.InitBuffer(tmp_buf2, ub_length_ * sizeof(float));
     }
 
-    // Scalar scratch: 3 * 8 fp32 elements = 96 bytes (3 UB blocks). Each
-    // slot holds exactly one fp32 scalar value after the read.
-    pipe.InitBuffer(scalar_buf, 3 * SCALAR_ALIGN_ELEMS * sizeof(float));
-
     // FTZ mask scratch: 1 bit per fp32 element. ub_length_ is aligned to 64 in
     // Tiling, so ub_length_/8 bytes is a whole number of 32B blocks. Allocate
     // ub_length_ bytes as a safe over-estimate (still tiny vs the fp32 buffers).
     pipe.InitBuffer(ftz_mask_buf, ub_length_ * sizeof(uint8_t));
+    pipe.InitBuffer(ftz_value_buf, ub_length_ * sizeof(float));
+    pipe.InitBuffer(scalar_buf, SCALAR_COUNT * SCALAR_SLOT_BYTES);
 
     // Read lr/rho/epsilon from their 1-element GM Tensors into fp32 scalars.
     // Every core executes this (not just block 0) so each core has its own
     // local copies of the three values for the per-core Process() loop.
-    load_scalars_from_gm(lrAddr, rhoAddr, epsilonAddr);
+    LoadScalarsFromGm(lrAddr, rhoAddr, epsilonAddr);
 }
 
 template <typename T, int BUFFER_MODE>
@@ -300,11 +316,11 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::CopyIn(int64_t prog
     LocalTensor<T> g = in_que_grad.template AllocTensor<T>();
 
     DataCopyExtParams cp;
-    cp.blockCount = 1;
+    cp.blockCount = SINGLE_COPY_BLOCK_COUNT;
     cp.blockLen = current_num * sizeof(T);
-    cp.srcStride = 0;
-    cp.dstStride = 0;
-    DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
+    cp.srcStride = CONTIGUOUS_COPY_STRIDE;
+    cp.dstStride = CONTIGUOUS_COPY_STRIDE;
+    DataCopyPadExtParams<T> padParams{false, NO_PADDING, NO_PADDING, ZERO_PADDING_VALUE};
     int64_t gm_off = progress * ub_length_;
     DataCopyPad(v, var_gm[gm_off], cp, padParams);
     DataCopyPad(a, accum_gm[gm_off], cp, padParams);
@@ -317,42 +333,190 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::CopyIn(int64_t prog
     in_que_grad.EnQue(g);
 }
 
-// In-place flush-to-zero on a fp32 result tensor `x`, matching TF's subnormal
-// handling. For each element: if it is a finite subnormal (|x| < FLT_MIN) set
-// it to +0, otherwise keep the original value unchanged.
+// In-place DAZ/FTZ on a fp32 tensor `x`, matching the reference CPU behavior.
+// For each element: if it is zero or a finite subnormal (|x| < FLT_MIN), set
+// it to a zero with the same sign; otherwise keep the original value unchanged.
 //
 // Algorithm (NaN/Inf-safe):
-//   1. tmpAbs = |x|                                   (Abs)
+//   1. scratch = |x|                                  (Abs)
 //   2. mask   = (|x| < FLT_MIN) ? 1 : 0  per element  (CompareScalar, CMPMODE::LT)
 //        - subnormal  -> |x| < FLT_MIN == true  -> bit 1
 //        - normal     -> false                  -> bit 0
 //        - NaN / Inf  -> comparison is false     -> bit 0   (NOT flushed)
-//   3. tmpZero = +0.0                                 (Duplicate)
-//   4. x = Select(mask ? tmpZero : x)                 (Select mode2, tensor-tensor)
-//        bit 1 -> src0 (zeros), bit 0 -> src1 (original x)
+//   3. scratch = x * +0.0                             (signed-zero construction)
+//   4. x = Select(mask ? scratch : x)                 (Select mode2, tensor-tensor)
+//        bit 1 -> src0 (signed zero), bit 0 -> src1 (original x)
 //
 // CompareScalar requires the element count to span a 256B-aligned region, so
 // we round up to FTZ_ALIGN_ELEMS (64 fp32). ubFactor is aligned to 64 in
 // Tiling, so the padded lanes are inside the UB buffers and never reach GM.
 template <typename T, int BUFFER_MODE>
 __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ApplyFtz(const LocalTensor<float>& x,
-                                                                      const LocalTensor<float>& tmpAbs,
-                                                                      const LocalTensor<float>& tmpZero,
                                                                       int64_t current_num)
 {
     int64_t aligned_num = ((current_num + FTZ_ALIGN_ELEMS - 1) / FTZ_ALIGN_ELEMS) * FTZ_ALIGN_ELEMS;
     LocalTensor<uint8_t> mask = ftz_mask_buf.Get<uint8_t>();
+    LocalTensor<float> scratch = ftz_value_buf.Get<float>();
 
-    Abs(tmpAbs, x, static_cast<int32_t>(aligned_num));
-    CompareScalar(mask, tmpAbs, FTZ_FLT_MIN, CMPMODE::LT, static_cast<uint32_t>(aligned_num));
-    Duplicate(tmpZero, 0.0f, static_cast<int32_t>(aligned_num));
+    // ApplyFtz is called immediately after a vector producer; the barriers
+    // make every producer -> compare -> select dependency explicit.
+    PipeBarrier<PIPE_V>();
+    Abs(scratch, x, static_cast<int32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    CompareScalar(mask, scratch, FTZ_FLT_MIN, CMPMODE::LT, static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Muls(scratch, x, FP32_ZERO, static_cast<int32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
     // Select mode2 (VSEL_TENSOR_TENSOR_MODE): bit 1 -> src0 (zeros) for
     // subnormals, bit 0 -> src1 (original x) for normal / NaN / Inf.
-    Select(x, mask, tmpZero, x, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(aligned_num));
+    Select(x, mask, scratch, x, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
 }
 
 template <typename T, int BUFFER_MODE>
-__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Compute(int64_t current_num)
+__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::RefinedRsqrt(
+    const LocalTensor<float>& dst, const LocalTensor<float>& src, int64_t current_num)
+{
+#if defined(__CCE_AICORE__) && !defined(__CCE_KT_TEST__)
+    constexpr uint32_t vectorLength = VECTOR_REG_WIDTH / sizeof(float);
+    const uint16_t loopCount = static_cast<uint16_t>((current_num + vectorLength - 1) / vectorLength);
+    uint32_t remain = static_cast<uint32_t>(current_num);
+
+    __local_mem__ float* srcAddr = (__local_mem__ float*)src.GetPhyAddr();
+    __local_mem__ float* dstAddr = (__local_mem__ float*)dst.GetPhyAddr();
+
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<float> valueReg;
+        MicroAPI::RegTensor<float> sqrtReg;
+        MicroAPI::RegTensor<float> seedReg;
+        MicroAPI::RegTensor<float> r2Reg;
+        MicroAPI::RegTensor<float> halfReg;
+        MicroAPI::RegTensor<float> residualReg;
+        MicroAPI::RegTensor<float> correctionReg;
+        MicroAPI::RegTensor<float> refinedReg;
+        MicroAPI::RegTensor<float> resultReg;
+        MicroAPI::RegTensor<float> oneReg;
+        MicroAPI::MaskReg validMask;
+        MicroAPI::MaskReg refinedIsNumberMask;
+
+        for (uint16_t loop = 0; loop < loopCount; ++loop) {
+            validMask = MicroAPI::UpdateMask<float>(remain);
+            MicroAPI::DataCopy(valueReg, srcAddr + loop * vectorLength);
+
+            // The reference CPU first obtains an approximate reciprocal-square-root
+            // seed, then applies exactly one Newton step. Use the native Sqrt/Div
+            // modes for the seed instead of encoding an architecture-specific table.
+            MicroAPI::Sqrt(sqrtReg, valueReg, validMask);
+            MicroAPI::Duplicate(oneReg, FP32_ONE, validMask);
+            MicroAPI::Div(seedReg, oneReg, sqrtReg, validMask);
+
+            // r2 = x * seed
+            // half = seed * -0.5
+            // residual = r2 * seed - 1
+            // refined = half * residual + seed
+            //
+            // Keep Mul and Add separate: a fused multiply-add changes the overflow
+            // boundary in Step4 for values close to FLT_MAX.
+            MicroAPI::Mul(r2Reg, valueReg, seedReg, validMask);
+            MicroAPI::Muls(halfReg, seedReg, -0.5f, validMask);
+            MicroAPI::Mul(residualReg, r2Reg, seedReg, validMask);
+            MicroAPI::Adds(residualReg, residualReg, -1.0f, validMask);
+            MicroAPI::Mul(correctionReg, halfReg, residualReg, validMask);
+            MicroAPI::Add(refinedReg, correctionReg, seedReg, validMask);
+
+            // For zero, infinity and exceptional inputs the Newton expression can
+            // become NaN even though the native seed is meaningful. Preserve that
+            // seed in the same cases as the reference implementation.
+            MicroAPI::Compare<float, CMPMODE::EQ>(
+                refinedIsNumberMask, refinedReg, refinedReg, validMask);
+            MicroAPI::Select(resultReg, refinedReg, seedReg, refinedIsNumberMask);
+            MicroAPI::DataCopy(dstAddr + loop * vectorLength, resultReg, validMask);
+        }
+    }
+#else
+    LocalTensor<float> one = ftz_value_buf.Get<float>();
+    Sqrt(dst, src, static_cast<int32_t>(current_num));
+    PipeBarrier<PIPE_V>();
+    Duplicate(one, FP32_ONE, static_cast<int32_t>(current_num));
+    PipeBarrier<PIPE_V>();
+    Div(dst, one, dst, static_cast<int32_t>(current_num));
+#endif
+}
+
+template <typename T, int BUFFER_MODE>
+__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactSqrt(
+    const LocalTensor<float>& dst, const LocalTensor<float>& src, int64_t current_num)
+{
+#if defined(__CCE_AICORE__) && !defined(__CCE_KT_TEST__)
+    constexpr uint32_t vectorLength = VECTOR_REG_WIDTH / sizeof(float);
+    const uint16_t loopCount = static_cast<uint16_t>((current_num + vectorLength - 1) / vectorLength);
+    uint32_t remain = static_cast<uint32_t>(current_num);
+
+    __local_mem__ float* srcAddr = (__local_mem__ float*)src.GetPhyAddr();
+    __local_mem__ float* dstAddr = (__local_mem__ float*)dst.GetPhyAddr();
+
+    __VEC_SCOPE__
+    {
+        static constexpr MicroAPI::SqrtSpecificMode kSqrtMode = {
+            MicroAPI::MaskMergeMode::ZEROING, false, SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
+        MicroAPI::RegTensor<float> valueReg;
+        MicroAPI::RegTensor<float> resultReg;
+        MicroAPI::MaskReg validMask;
+
+        for (uint16_t loop = 0; loop < loopCount; ++loop) {
+            validMask = MicroAPI::UpdateMask<float>(remain);
+            MicroAPI::DataCopy(valueReg, srcAddr + loop * vectorLength);
+            MicroAPI::Sqrt<float, &kSqrtMode>(resultReg, valueReg, validMask);
+            MicroAPI::DataCopy(dstAddr + loop * vectorLength, resultReg, validMask);
+        }
+    }
+#else
+    Sqrt(dst, src, static_cast<int32_t>(current_num));
+#endif
+}
+
+template <typename T, int BUFFER_MODE>
+__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactReciprocal(
+    const LocalTensor<float>& dst, const LocalTensor<float>& src, int64_t current_num)
+{
+#if defined(__CCE_AICORE__) && !defined(__CCE_KT_TEST__)
+    constexpr uint32_t vectorLength = VECTOR_REG_WIDTH / sizeof(float);
+    const uint16_t loopCount = static_cast<uint16_t>((current_num + vectorLength - 1) / vectorLength);
+    uint32_t remain = static_cast<uint32_t>(current_num);
+
+    __local_mem__ float* srcAddr = (__local_mem__ float*)src.GetPhyAddr();
+    __local_mem__ float* dstAddr = (__local_mem__ float*)dst.GetPhyAddr();
+
+    __VEC_SCOPE__
+    {
+        static constexpr MicroAPI::DivSpecificMode kDivMode = {
+            MicroAPI::MaskMergeMode::ZEROING, false, DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+
+        MicroAPI::RegTensor<float> valueReg;
+        MicroAPI::RegTensor<float> resultReg;
+        MicroAPI::RegTensor<float> oneReg;
+        MicroAPI::MaskReg validMask;
+
+        for (uint16_t loop = 0; loop < loopCount; ++loop) {
+            validMask = MicroAPI::UpdateMask<float>(remain);
+            MicroAPI::DataCopy(valueReg, srcAddr + loop * vectorLength);
+            MicroAPI::Duplicate(oneReg, FP32_ONE, validMask);
+            MicroAPI::Div<float, &kDivMode>(resultReg, oneReg, valueReg, validMask);
+            MicroAPI::DataCopy(dstAddr + loop * vectorLength, resultReg, validMask);
+        }
+    }
+#else
+    LocalTensor<float> one = ftz_value_buf.Get<float>();
+    PipeBarrier<PIPE_V>();
+    Duplicate(one, FP32_ONE, static_cast<int32_t>(current_num));
+    PipeBarrier<PIPE_V>();
+    Div(dst, one, src, static_cast<int32_t>(current_num));
+#endif
+}
+
+template <typename T, int BUFFER_MODE>
+__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Compute(int64_t current_num, int64_t global_offset)
 {
     LocalTensor<T> v = in_que_var.template DeQue<T>();
     LocalTensor<T> a = in_que_accum.template DeQue<T>();
@@ -367,7 +531,7 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Compute(int64_t cur
     LocalTensor<float> tmp2 = tmp_buf2.Get<float>();
 
     if constexpr (IS_FP16) {
-        ComputeStepsFp16(v, a, au, g, v_out, a_out, au_out, tmp1, tmp2, current_num);
+        ComputeStepsFp16(v, a, au, g, v_out, a_out, au_out, tmp1, tmp2, current_num, global_offset);
     } else {
         ComputeStepsFp32(v, a, au, g, v_out, a_out, au_out, tmp1, tmp2, current_num);
     }
@@ -382,58 +546,109 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Compute(int64_t cur
     out_que_accum_update.EnQue(au_out);
 }
 
-// FP16 path: Cast up to fp32 -> 4-step Adadelta -> FTZ -> Cast down to fp16.
-// fp32_*_buf workspace tensors are accessed directly from this->; tmp1/tmp2
-// are the shared intermediate scratch tensors allocated in Compute().
+// The reference CPU half path uses Eigen::half. Eigen AVX implements each
+// half primitive by converting its operands to
+// fp32, executing that single primitive, and immediately rounding the result
+// back to half. It does not keep the complete Adadelta expression in fp32.
+//
+// Keep all arithmetic intermediates in half for the same rounding boundaries.
+// sqrt and reciprocal-sqrt are evaluated in fp32 and cast back to half before
+// the following multiply. The final incomplete reference packet is adjusted
+// separately because its scalar reciprocal-sqrt rounds sqrt to half first.
 template <typename T, int BUFFER_MODE>
 __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ComputeStepsFp16(
     LocalTensor<T>& v, LocalTensor<T>& a, LocalTensor<T>& au, LocalTensor<T>& g, LocalTensor<T>& v_out,
     LocalTensor<T>& a_out, LocalTensor<T>& au_out, LocalTensor<float>& tmp1, LocalTensor<float>& tmp2,
-    int64_t current_num)
+    int64_t current_num, int64_t global_offset)
 {
-    LocalTensor<float> vF = fp32_var_buf.Get<float>();
-    LocalTensor<float> aF = fp32_accum_buf.Get<float>();
-    LocalTensor<float> auF = fp32_accum_update_buf.Get<float>();
-    LocalTensor<float> gF = fp32_grad_buf.Get<float>();
+    LocalTensor<T> tmp1H = tmp1.template ReinterpretCast<T>();
+    LocalTensor<T> tmp2H = tmp2.template ReinterpretCast<T>();
+    LocalTensor<float> sqrtF = fp32_var_buf.Get<float>();
+    LocalTensor<float> rsqrtF = fp32_accum_buf.Get<float>();
 
-    Cast(vF, v, RoundMode::CAST_NONE, current_num);
-    Cast(aF, a, RoundMode::CAST_NONE, current_num);
-    Cast(auF, au, RoundMode::CAST_NONE, current_num);
-    Cast(gF, g, RoundMode::CAST_NONE, current_num);
+    const T lrH = static_cast<T>(lr_);
+    const T rhoH = static_cast<T>(rho_);
+    const T oneMinusRhoH = static_cast<T>(one_minus_rho_);
+    const T epsH = static_cast<T>(eps_);
 
     // Step1: accum_new = accum * rho + grad^2 * (1 - rho)
-    Mul(tmp1, gF, gF, current_num);
-    Muls(tmp1, tmp1, one_minus_rho_, current_num);
-    Muls(aF, aF, rho_, current_num);
-    Add(aF, aF, tmp1, current_num);
+    Mul(tmp1H, g, g, current_num);
+    Muls(tmp1H, tmp1H, oneMinusRhoH, current_num);
+    Muls(a_out, a, rhoH, current_num);
+    Add(a_out, a_out, tmp1H, current_num);
 
-    // Step2: update = sqrt(au_old + eps) / sqrt(accum_new + eps) * grad
-    Adds(tmp1, auF, eps_, current_num);
-    Sqrt(tmp1, tmp1, current_num);
-    Adds(tmp2, aF, eps_, current_num);
-    Sqrt(tmp2, tmp2, current_num);
-    Div(tmp1, tmp1, tmp2, current_num);
-    Mul(tmp1, tmp1, gF, current_num);
+    // Step2: update = half(half(sqrt(half(au + eps)) *
+    //                          rsqrt(half(accum_new + eps))) * grad)
+    Adds(tmp1H, au, epsH, current_num);
+    Cast(sqrtF, tmp1H, RoundMode::CAST_NONE, current_num);
+    PipeBarrier<PIPE_V>();
+    Sqrt(sqrtF, sqrtF, current_num);
+    PipeBarrier<PIPE_V>();
+    Cast(tmp1H, sqrtF, RoundMode::CAST_RINT, current_num);
+
+    Adds(tmp2H, a_out, epsH, current_num);
+    Cast(rsqrtF, tmp2H, RoundMode::CAST_NONE, current_num);
+    PipeBarrier<PIPE_V>();
+    RefinedRsqrt(rsqrtF, rsqrtF, current_num);
+    PipeBarrier<PIPE_V>();
+    Cast(tmp2H, rsqrtF, RoundMode::CAST_RINT, current_num);
+    PipeBarrier<PIPE_V>();
+
+    // A tensor-wide FP16 expression is packetized in groups of
+    // FP16_REFERENCE_PACKET_ELEMENTS by the reference CPU evaluator. Its
+    // incomplete global tail falls back to scalar half arithmetic:
+    //     half(1 / half(sqrt(half(accum_new + eps))))
+    // Recompute only that tail. This is based on the global tensor offset, not
+    // the NPU core/UB split, so multicore tiling does not introduce extra tails.
+    const int64_t scalarTailElements = total_num_ % FP16_REFERENCE_PACKET_ELEMENTS;
+    const int64_t scalarTailStart = total_num_ - scalarTailElements;
+    const int64_t tileEnd = global_offset + current_num;
+    if (scalarTailElements > 0 && tileEnd > scalarTailStart) {
+        const int64_t scalarGlobalStart = (global_offset > scalarTailStart) ? global_offset : scalarTailStart;
+        const int64_t scalarLocalOffset = scalarGlobalStart - global_offset;
+        const int64_t scalarAlignedLocalOffset =
+            (scalarLocalOffset / FP16_UB_BLOCK_ELEMENTS) * FP16_UB_BLOCK_ELEMENTS;
+        const int64_t vectorPrefixCount = scalarLocalOffset - scalarAlignedLocalOffset;
+        const int64_t scalarSpanCount = current_num - scalarAlignedLocalOffset;
+        LocalTensor<float> scalarRsqrtF = fp32_accum_update_buf.Get<float>();
+        LocalTensor<T> roundedScalarH = fp32_grad_buf.Get<float>().template ReinterpretCast<T>();
+
+        // Vector Cast requires 32-byte-aligned UB addresses. Start from the
+        // containing aligned half block, compute scalar candidates through the
+        // tensor end, then restore the packet-evaluated prefix from rsqrtF.
+        Adds(roundedScalarH, a_out[scalarAlignedLocalOffset], epsH, scalarSpanCount);
+        PipeBarrier<PIPE_V>();
+        Cast(scalarRsqrtF, roundedScalarH, RoundMode::CAST_NONE, scalarSpanCount);
+        PipeBarrier<PIPE_V>();
+        ExactSqrt(scalarRsqrtF, scalarRsqrtF, scalarSpanCount);
+        PipeBarrier<PIPE_V>();
+        Cast(roundedScalarH, scalarRsqrtF, RoundMode::CAST_RINT, scalarSpanCount);
+        PipeBarrier<PIPE_V>();
+        Cast(scalarRsqrtF, roundedScalarH, RoundMode::CAST_NONE, scalarSpanCount);
+        PipeBarrier<PIPE_V>();
+        ExactReciprocal(scalarRsqrtF, scalarRsqrtF, scalarSpanCount);
+        PipeBarrier<PIPE_V>();
+        Cast(tmp2H[scalarAlignedLocalOffset], scalarRsqrtF, RoundMode::CAST_RINT, scalarSpanCount);
+        PipeBarrier<PIPE_V>();
+        if (vectorPrefixCount > 0) {
+            Cast(tmp2H[scalarAlignedLocalOffset], rsqrtF[scalarAlignedLocalOffset],
+                 RoundMode::CAST_RINT, vectorPrefixCount);
+            PipeBarrier<PIPE_V>();
+        }
+    }
+
+    Mul(tmp1H, tmp1H, tmp2H, current_num);
+    Mul(tmp1H, tmp1H, g, current_num);
 
     // Step3: var_new = var - lr * update
-    Muls(tmp2, tmp1, lr_, current_num);
-    Sub(vF, vF, tmp2, current_num);
+    Muls(tmp2H, tmp1H, lrH, current_num);
+    Sub(v_out, v, tmp2H, current_num);
 
     // Step4: accum_update_new = au_old * rho + update^2 * (1 - rho)
-    Mul(tmp2, tmp1, tmp1, current_num);
-    Muls(tmp2, tmp2, one_minus_rho_, current_num);
-    Muls(auF, auF, rho_, current_num);
-    Add(auF, auF, tmp2, current_num);
-
-    // FTZ before Cast down: flush subnormals in fp32 domain to match TF.
-    // tmp1/tmp2 are free after Step4 and reused as FTZ scratch.
-    ApplyFtz(vF, tmp1, tmp2, current_num);
-    ApplyFtz(aF, tmp1, tmp2, current_num);
-    ApplyFtz(auF, tmp1, tmp2, current_num);
-
-    Cast(v_out, vF, RoundMode::CAST_RINT, current_num);
-    Cast(a_out, aF, RoundMode::CAST_RINT, current_num);
-    Cast(au_out, auF, RoundMode::CAST_RINT, current_num);
+    Mul(tmp2H, tmp1H, tmp1H, current_num);
+    Muls(tmp2H, tmp2H, oneMinusRhoH, current_num);
+    Muls(au_out, au, rhoH, current_num);
+    Add(au_out, au_out, tmp2H, current_num);
 }
 
 // FP32 path: T == float; operate directly on input/output tensors.
@@ -443,35 +658,51 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ComputeStepsFp32(
     LocalTensor<T>& a_out, LocalTensor<T>& au_out, LocalTensor<float>& tmp1, LocalTensor<float>& tmp2,
     int64_t current_num)
 {
+    // DAZ on the four tensor operands before the first arithmetic operation.
+    ApplyFtz(v, current_num);
+    ApplyFtz(a, current_num);
+    ApplyFtz(au, current_num);
+    ApplyFtz(g, current_num);
+
     // Step1: accum_new = rho * accum + (1-rho) * grad^2
     Mul(tmp1, g, g, current_num);
+    ApplyFtz(tmp1, current_num);
     Muls(tmp1, tmp1, one_minus_rho_, current_num);
+    ApplyFtz(tmp1, current_num);
     Muls(a_out, a, rho_, current_num);
+    ApplyFtz(a_out, current_num);
     Add(a_out, a_out, tmp1, current_num);
+    ApplyFtz(a_out, current_num);
 
-    // Step2: update = sqrt(accum_update + eps) / sqrt(accum_new + eps) * grad
+    // Step2: keep the sqrt * reciprocal-sqrt * grad evaluation order.
     Adds(tmp1, au, eps_, current_num);
+    ApplyFtz(tmp1, current_num);
     Sqrt(tmp1, tmp1, current_num);
+    ApplyFtz(tmp1, current_num);
     Adds(tmp2, a_out, eps_, current_num);
-    Sqrt(tmp2, tmp2, current_num);
-    Div(tmp1, tmp1, tmp2, current_num);
+    ApplyFtz(tmp2, current_num);
+    RefinedRsqrt(tmp2, tmp2, current_num);
+    ApplyFtz(tmp2, current_num);
+    Mul(tmp1, tmp1, tmp2, current_num);
+    ApplyFtz(tmp1, current_num);
     Mul(tmp1, tmp1, g, current_num);
+    ApplyFtz(tmp1, current_num);
 
     // Step3: var_new = var - lr * update
     Muls(tmp2, tmp1, lr_, current_num);
+    ApplyFtz(tmp2, current_num);
     Sub(v_out, v, tmp2, current_num);
+    ApplyFtz(v_out, current_num);
 
     // Step4: accum_update_new = rho * accum_update + (1-rho) * update^2
     Mul(tmp2, tmp1, tmp1, current_num);
+    ApplyFtz(tmp2, current_num);
     Muls(tmp2, tmp2, one_minus_rho_, current_num);
+    ApplyFtz(tmp2, current_num);
     Muls(au_out, au, rho_, current_num);
+    ApplyFtz(au_out, current_num);
     Add(au_out, au_out, tmp2, current_num);
-
-    // FTZ on the final fp32 results, matching TF subnormal handling.
-    // tmp1/tmp2 are free after Step4 and reused as FTZ scratch.
-    ApplyFtz(v_out, tmp1, tmp2, current_num);
-    ApplyFtz(a_out, tmp1, tmp2, current_num);
-    ApplyFtz(au_out, tmp1, tmp2, current_num);
+    ApplyFtz(au_out, current_num);
 }
 
 template <typename T, int BUFFER_MODE>
@@ -482,10 +713,10 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::CopyOut(int64_t pro
     LocalTensor<T> au_out = out_que_accum_update.template DeQue<T>();
 
     DataCopyExtParams cp;
-    cp.blockCount = 1;
+    cp.blockCount = SINGLE_COPY_BLOCK_COUNT;
     cp.blockLen = current_num * sizeof(T);
-    cp.srcStride = 0;
-    cp.dstStride = 0;
+    cp.srcStride = CONTIGUOUS_COPY_STRIDE;
+    cp.dstStride = CONTIGUOUS_COPY_STRIDE;
     int64_t gm_off = progress * ub_length_;
     // V2: write all three outputs back to their EXPLICIT output GM addresses
     // (var_out_gm / accum_out_gm / accum_update_out_gm). Each is aliased by the
@@ -503,11 +734,15 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::CopyOut(int64_t pro
 template <typename T, int BUFFER_MODE>
 __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Process()
 {
+    if (block_length_ <= 0 || ub_length_ <= 0) {
+        return;
+    }
     int64_t loop_count = (block_length_ + ub_length_ - 1) / ub_length_;
     for (int64_t i = 0; i < loop_count; i++) {
         int64_t current_num = (i == (loop_count - 1)) ? (block_length_ - ub_length_ * i) : ub_length_;
+        int64_t global_offset = block_offset_ + ub_length_ * i;
         CopyIn(i, current_num);
-        Compute(current_num);
+        Compute(current_num, global_offset);
         CopyOut(i, current_num);
     }
 }

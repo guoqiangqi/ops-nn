@@ -58,7 +58,7 @@ namespace ge {
  *   @li use_locking: An optional bool. Defaults to "false". Semantic placeholder.
  *
  * @par Third-party framework compatibility
- * Compatible with the TensorFlow operator ApplyAdadelta (three in-place outputs
+ * Compatible with the reference ApplyAdadelta contract (three in-place outputs
  * reflect the Adadelta algorithm's full in-place update semantics).
  */
 REG_OP(InplaceApplyAdadelta)
