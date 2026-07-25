@@ -189,7 +189,7 @@ protected:
 
     // Returns total excluding strategy-specific extras (e.g. SplitH's wiBuf).
     template <typename ComputeT>
-    uint64_t CalCommonUbOccupy(const ComputeT& ci, uint64_t wInVal) const
+    uint64_t CalCommonUbOccupy(const ComputeT& ci, uint64_t wInVal, bool includeSumBuf = true) const
     {
         uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
         uint64_t wInAlign = Ops::Base::CeilAlign(wInVal, ci.alignNum);
@@ -200,7 +200,7 @@ protected:
         uint64_t outTransAlign = Ops::Base::CeilAlign(hoNum * wOutAlign, TILING_TRANS_ADDR_LEN);
         uint64_t transRowAlign = Ops::Base::CeilAlign(hiNum * wInAlign, TILING_TRANS_ADDR_LEN);
         uint64_t transBufSize = transRowAlign * vlNum * ci.xDtypeSize;
-        uint64_t sumBufSize = wOutAlign * vlNum * sizeof(float);
+        uint64_t sumBufSize = includeSumBuf ? (wOutAlign * vlNum * sizeof(float)) : 0;
         uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
         uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
         return ci.inputQueSize + ci.resQue1Size + ci.resQue2Size + transBufSize + sumBufSize + outBufSize + wBufSize;
@@ -251,20 +251,260 @@ protected:
         }
     }
 
+    template <typename ComputeT>
+    uint64_t EstimateSplitCDmaScore(const ComputeT& ci) const
+    {
+        uint64_t hoOuter = Ops::Base::CeilDiv(input_.hOut, ci.hoFactor);
+        uint64_t hiBatches = Ops::Base::CeilDiv(ci.kernelHMax, std::max(ci.hiFactor, uint64_t{1}));
+        uint64_t wChunks = Ops::Base::CeilDiv(input_.wIn, std::max(ci.wInFactor, uint64_t{1}));
+        return hoOuter * hiBatches * wChunks;
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void SearchSplitCHiFactorStrategy(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        uint64_t origHiFactor = ci.hiFactor;
+        uint64_t origHoFactor = ci.hoFactor;
+        uint64_t origWInFactor = ci.wInFactor;
+        uint64_t origScore = EstimateSplitCDmaScore(ci);
+
+        ci.hiFactor = ci.kernelHMax;
+        ci.hoFactor = 1;
+        ci.wInFactor = 1;
+        while (ci.hiFactor > 1 && !meetUb()) {
+            ci.hiFactor--;
+        }
+        if (ci.hiFactor > 1) {
+            BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
+            BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
+            if (EstimateSplitCDmaScore(ci) >= origScore) {
+                ci.hiFactor = origHiFactor;
+                ci.hoFactor = origHoFactor;
+                ci.wInFactor = origWInFactor;
+            }
+        } else {
+            ci.hiFactor = origHiFactor;
+            ci.hoFactor = origHoFactor;
+            ci.wInFactor = origWInFactor;
+        }
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void TryGrowHiFactorAtFixedHo(ComputeT& ci, MeetUbFunc meetUb, uint64_t maxWIn)
+    {
+        if (ci.hiFactor >= ci.kernelHMax) {
+            return;
+        }
+        uint64_t origHiFactor = ci.hiFactor;
+        uint64_t origWInFactor = ci.wInFactor;
+        uint64_t origScore = EstimateSplitCDmaScore(ci);
+
+        uint64_t bestHi = origHiFactor;
+        {
+            uint64_t left = origHiFactor + 1;
+            uint64_t right = ci.kernelHMax;
+            while (left <= right) {
+                uint64_t mid = left + (right - left) / TILING_DOUBLE;
+                ci.hiFactor = mid;
+                if (meetUb()) {
+                    bestHi = mid;
+                    left = mid + 1;
+                } else {
+                    right = mid - 1;
+                }
+            }
+        }
+        if (bestHi > origHiFactor) {
+            ci.hiFactor = bestHi;
+            if (!meetUb()) {
+                BinarySearchMaxWInFactor(ci, maxWIn, meetUb);
+            }
+            if (meetUb() && EstimateSplitCDmaScore(ci) < origScore) {
+                return;
+            }
+        }
+        ci.hiFactor = origHiFactor;
+        ci.wInFactor = origWInFactor;
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void SearchSplitCHoWInTradeoff(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        uint64_t origHiFactor = ci.hiFactor;
+        uint64_t origHoFactor = ci.hoFactor;
+        uint64_t origWInFactor = ci.wInFactor;
+        uint64_t bestScore = EstimateSplitCDmaScore(ci);
+        uint64_t bestHoFactor = origHoFactor;
+        uint64_t bestWInFactor = origWInFactor;
+        uint64_t bestHiFactor = origHiFactor;
+
+        ci.hiFactor = 1;
+        uint64_t maxViableHo = 1;
+        {
+            ci.wInFactor = 1;
+            uint64_t left = TILING_DOUBLE;
+            uint64_t right = input_.hOut;
+            while (left <= right) {
+                uint64_t mid = left + (right - left) / TILING_DOUBLE;
+                ci.hoFactor = mid;
+                if (meetUb()) {
+                    maxViableHo = mid;
+                    left = mid + 1;
+                } else {
+                    right = mid - 1;
+                }
+            }
+        }
+        for (uint64_t ho = TILING_DOUBLE; ho <= maxViableHo; ho++) {
+            ci.hoFactor = ho;
+            ci.hiFactor = 1;
+            ci.wInFactor = 1;
+            BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
+            if (ho < input_.hOut) {
+                TryGrowHiFactorAtFixedHo(ci, meetUb, ci.wInFactor);
+            }
+            uint64_t score = EstimateSplitCDmaScore(ci);
+            if (score < bestScore) {
+                bestScore = score;
+                bestHoFactor = ho;
+                bestWInFactor = ci.wInFactor;
+                bestHiFactor = ci.hiFactor;
+            }
+        }
+        ci.hiFactor = bestHiFactor;
+        ci.hoFactor = bestHoFactor;
+        ci.wInFactor = bestWInFactor;
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void RefineSplitCHiFactor(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        if (ci.hiFactor >= ci.kernelHMax || ci.hoFactor >= input_.hOut) {
+            return;
+        }
+        TryGrowHiFactorAtFixedHo(ci, meetUb, ci.wInFactor);
+    }
+
     template <typename ComputeT, typename MeetUbFunc>
     void TryHalfNcFactorSplitC(ComputeT& ci, MeetUbFunc meetUb)
     {
         uint64_t origNcFactor = ci.ncFactor;
+        uint64_t origHiFactor = ci.hiFactor;
         uint64_t origHoFactor = ci.hoFactor;
         uint64_t origWInFactor = ci.wInFactor;
+        uint64_t origScore = EstimateSplitCDmaScore(ci);
+        uint64_t ncOuterRatio = TILING_DOUBLE;
+
         ci.ncFactor = ci.vfLen / TILING_DOUBLE;
+
+        ci.hiFactor = 1;
         ci.hoFactor = 1;
         BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
         BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
-        if (ci.hoFactor <= origHoFactor) {
+        SearchSplitCHiFactorStrategy(ci, meetUb);
+        SearchSplitCHoWInTradeoff(ci, meetUb);
+        RefineSplitCHiFactor(ci, meetUb);
+
+        uint64_t halfScore = EstimateSplitCDmaScore(ci) * ncOuterRatio;
+        if (halfScore >= origScore) {
             ci.ncFactor = origNcFactor;
+            ci.hiFactor = origHiFactor;
             ci.hoFactor = origHoFactor;
             ci.wInFactor = origWInFactor;
+        }
+    }
+
+    template <typename ComputeT>
+    uint64_t EstimateSplitHDmaScaled(ComputeT& ci)
+    {
+        CalUbBlockFactor(ci);
+        uint64_t hoOuter = ci.hoOuter;
+        uint64_t totalBatches = 0;
+        for (uint64_t hoIdx = 0; hoIdx < hoOuter; hoIdx++) {
+            uint64_t hoStart = hoIdx * ci.hoFactor;
+            uint64_t hoEnd = std::min(hoStart + ci.hoFactor, input_.hOut);
+            uint64_t hiMin = (hoStart * input_.hIn) / input_.hOut;
+            uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
+            totalBatches += Ops::Base::CeilDiv(hiMax - hiMin, ci.hiFactor);
+        }
+        return ci.blockFactor * (totalBatches * TILING_DOUBLE + hoOuter * TILING_DOUBLE);
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void SplitHSearchBestHiHo(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        ShrinkHiFactor(ci, meetUb);
+        BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
+
+        uint64_t bestHiF = ci.hiFactor;
+        uint64_t bestHoF = ci.hoFactor;
+        CalUbBlockFactor(ci);
+        uint64_t bestScaled = UINT64_MAX;
+        uint64_t bestHoOuter = ci.hoOuter;
+        {
+            uint64_t totalBatches = 0;
+            for (uint64_t hoIdx = 0; hoIdx < ci.hoOuter; hoIdx++) {
+                uint64_t hoStart = hoIdx * bestHoF;
+                uint64_t hoEnd = std::min(hoStart + bestHoF, input_.hOut);
+                uint64_t hiMin = (hoStart * input_.hIn) / input_.hOut;
+                uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
+                totalBatches += Ops::Base::CeilDiv(hiMax - hiMin, bestHiF);
+            }
+            bestScaled = ci.blockFactor * (totalBatches * TILING_DOUBLE + ci.hoOuter * TILING_DOUBLE);
+        }
+
+        for (uint64_t tryHiF = ci.kernelHMax + 1; tryHiF <= input_.hIn; tryHiF++) {
+            ci.hiFactor = tryHiF;
+            ci.hoFactor = 1;
+            BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
+            if (ci.hoFactor <= 1) {
+                break;
+            }
+            CalUbBlockFactor(ci);
+            uint64_t hoOuter = ci.hoOuter;
+            uint64_t totalBatches = 0;
+            for (uint64_t hoIdx = 0; hoIdx < hoOuter; hoIdx++) {
+                uint64_t hoStart = hoIdx * ci.hoFactor;
+                uint64_t hoEnd = std::min(hoStart + ci.hoFactor, input_.hOut);
+                uint64_t hiMin = (hoStart * input_.hIn) / input_.hOut;
+                uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
+                totalBatches += Ops::Base::CeilDiv(hiMax - hiMin, tryHiF);
+            }
+            uint64_t scaled = ci.blockFactor * (totalBatches * TILING_DOUBLE + hoOuter * TILING_DOUBLE);
+            if (scaled * bestHoOuter < bestScaled * hoOuter) {
+                bestScaled = scaled;
+                bestHoOuter = hoOuter;
+                bestHiF = tryHiF;
+                bestHoF = ci.hoFactor;
+            }
+        }
+        ci.hiFactor = bestHiF;
+        ci.hoFactor = bestHoF;
+
+        OptimizeHoFactorForCores(ci);
+    }
+
+    template <typename ComputeT, typename MeetUbFunc>
+    void TryHalfNcFactorSplitH(ComputeT& ci, MeetUbFunc meetUb)
+    {
+        uint64_t origNcFactor = ci.ncFactor;
+        uint64_t origHiFactor = ci.hiFactor;
+        uint64_t origHoFactor = ci.hoFactor;
+        CalUbBlockFactor(ci);
+        uint64_t origScaled = EstimateSplitHDmaScaled(ci);
+
+        ci.ncFactor = ci.vfLen / TILING_DOUBLE;
+        ci.hiFactor = ci.kernelHMax;
+        ci.hoFactor = 1;
+        SplitHSearchBestHiHo(ci, meetUb);
+        CalUbBlockFactor(ci);
+        uint64_t halfScaled = EstimateSplitHDmaScaled(ci) * TILING_DOUBLE;
+
+        if (halfScaled >= origScaled) {
+            ci.ncFactor = origNcFactor;
+            ci.hiFactor = origHiFactor;
+            ci.hoFactor = origHoFactor;
+            CalUbBlockFactor(ci);
         }
     }
 
