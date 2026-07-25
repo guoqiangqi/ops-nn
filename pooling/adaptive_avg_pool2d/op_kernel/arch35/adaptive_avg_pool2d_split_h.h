@@ -32,6 +32,8 @@ using namespace ops;
 using namespace AdaptiveAvgPool2dOp;
 using namespace AdaptiveAvgPool2dPoolingBaseNs;
 
+constexpr uint16_t SPLIT_H_MAX_WIN = 256;
+
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 class AdaptiveAvgPool2dSplitH
     : protected AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dSplitHTilingData> {
@@ -214,13 +216,29 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
     uint16_t rEnd = static_cast<uint16_t>(rowLoEnd);
 
     if (isFirst) {
+        uint16_t wiFreshStart[SPLIT_H_MAX_WIN];
+        uint32_t maxWoWritten = 0;
+        for (uint16_t wi = 0; wi < wiNum; wi++) {
+            uint32_t woStart = static_cast<uint32_t>(wiWoStartAddr[wi]);
+            uint16_t woCount = static_cast<uint16_t>(wiWoCountAddr[wi]);
+            uint16_t overlapCount = (woStart < maxWoWritten) ?
+                static_cast<uint16_t>(maxWoWritten - woStart) : static_cast<uint16_t>(0);
+            if (overlapCount > woCount) {
+                overlapCount = woCount;
+            }
+            wiFreshStart[wi] = overlapCount;
+            uint32_t woEnd = woStart + static_cast<uint32_t>(woCount);
+            if (woEnd > maxWoWritten) {
+                maxWoWritten = woEnd;
+            }
+        }
+
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<float> inputReg;
             MicroAPI::RegTensor<float> sumReg;
             MicroAPI::RegTensor<float> outReg;
             MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-            uint32_t maxWoWritten = 0;
 
             for (uint16_t wi = 0; wi < wiNum; wi++) {
                 MicroAPI::Duplicate(sumReg, 0.0f);
@@ -233,21 +251,18 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
 
                 uint32_t woStart = static_cast<uint32_t>(wiWoStartAddr[wi]);
                 uint16_t woCount = static_cast<uint16_t>(wiWoCountAddr[wi]);
-                uint32_t prevMaxWo = maxWoWritten;
-                for (uint16_t j = 0; j < woCount; j++) {
+                uint16_t freshStart = wiFreshStart[wi];
+                for (uint16_t j = 0; j < freshStart; j++) {
                     uint32_t wo = woStart + static_cast<uint32_t>(j);
                     uint32_t sumOffset = outBase + wo * this->vlNum_;
-                    if (wo >= maxWoWritten) {
-                        MicroAPI::DataCopy(outAddr + sumOffset, sumReg, preg);
-                    } else {
-                        MicroAPI::DataCopy(outReg, outAddr + sumOffset);
-                        MicroAPI::Add(outReg, outReg, sumReg, preg);
-                        MicroAPI::DataCopy(outAddr + sumOffset, outReg, preg);
-                    }
+                    MicroAPI::DataCopy(outReg, outAddr + sumOffset);
+                    MicroAPI::Add(outReg, outReg, sumReg, preg);
+                    MicroAPI::DataCopy(outAddr + sumOffset, outReg, preg);
                 }
-                uint32_t woEnd = woStart + static_cast<uint32_t>(woCount);
-                if (woEnd > maxWoWritten) {
-                    maxWoWritten = woEnd;
+                for (uint16_t j = freshStart; j < woCount; j++) {
+                    uint32_t wo = woStart + static_cast<uint32_t>(j);
+                    uint32_t sumOffset = outBase + wo * this->vlNum_;
+                    MicroAPI::DataCopy(outAddr + sumOffset, sumReg, preg);
                 }
 
                 if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
@@ -259,16 +274,17 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
                         ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inOff);
                         MicroAPI::Add(sumReg, sumReg, inputReg, preg);
                     }
-                    for (uint16_t j = 0; j < woCount; j++) {
+                    for (uint16_t j = 0; j < freshStart; j++) {
                         uint32_t wo = woStart + static_cast<uint32_t>(j);
                         uint32_t sumOffset = outBase + wo * this->vlNum_ + vfLenFp32;
-                        if (wo >= prevMaxWo) {
-                            MicroAPI::DataCopy(outAddr + sumOffset, sumReg, preg);
-                        } else {
-                            MicroAPI::DataCopy(outReg, outAddr + sumOffset);
-                            MicroAPI::Add(outReg, outReg, sumReg, preg);
-                            MicroAPI::DataCopy(outAddr + sumOffset, outReg, preg);
-                        }
+                        MicroAPI::DataCopy(outReg, outAddr + sumOffset);
+                        MicroAPI::Add(outReg, outReg, sumReg, preg);
+                        MicroAPI::DataCopy(outAddr + sumOffset, outReg, preg);
+                    }
+                    for (uint16_t j = freshStart; j < woCount; j++) {
+                        uint32_t wo = woStart + static_cast<uint32_t>(j);
+                        uint32_t sumOffset = outBase + wo * this->vlNum_ + vfLenFp32;
+                        MicroAPI::DataCopy(outAddr + sumOffset, sumReg, preg);
                     }
                 }
             }
