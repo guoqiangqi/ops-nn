@@ -290,6 +290,7 @@ static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
     // 将 tilingKey 保存到 Tiling 数据中，供 Kernel 使用
     tiling.set_tilingKey(tilingKey);
     context->SetTilingKey(tilingKey);
+    tiling.set_tilingKey(tilingKey);
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
 

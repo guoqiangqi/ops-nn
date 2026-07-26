@@ -23,7 +23,7 @@ struct FusedPatchMlpTilingData {
     uint32_t geluTileSize;
     uint32_t geluMode;
     uint32_t numLayers;
-    uint64_t tilingKey; // 新增：存储 Tiling Key
+    uint64_t tilingKey;      // 存储 Tiling Key
     TCubeTiling mm0Tiling;
     TCubeTiling mmHTiling;
 };

@@ -24,7 +24,7 @@ TILING_DATA_FIELD_DEF(uint32_t, hiddenSize);
 TILING_DATA_FIELD_DEF(uint32_t, geluTileSize);
 TILING_DATA_FIELD_DEF(uint32_t, geluMode);
 TILING_DATA_FIELD_DEF(uint32_t, numLayers);
-TILING_DATA_FIELD_DEF(uint64_t, tilingKey); // 新增：存储 Tiling Key
+TILING_DATA_FIELD_DEF(uint64_t, tilingKey);  // 新增
 TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, mm0Tiling);
 TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, mmHTiling);
 END_TILING_DATA_DEF;

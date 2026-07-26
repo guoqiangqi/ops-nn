@@ -24,7 +24,7 @@ extern "C" __global__ __aicore__ void fused_patch_mlp(GM_ADDR x, GM_ADDR weights
     // 从 Tiling Data 中获取 Key
     uint64_t key = tilingData.tilingKey;
     if (key == 0) {
-        key = 1; // 默认使用 FP16 通用路径
+        key = 1;  // 默认使用 FP16 通用路径
     }
 
     // Dispatch based on tiling key
