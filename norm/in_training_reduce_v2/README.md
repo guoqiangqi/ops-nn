@@ -78,4 +78,4 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_in_training_reduce_v2](examples/test_aclnn_in_training_reduce_v2.cpp) | 通过[aclnnInTrainingReduceV2](docs/aclnnInTrainingReduceV2.md)接口方式调用InTrainingReduceV2算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/in_training_reduce_v2_proto.h)构图方式调用InTrainingReduceV2算子。         |
+| 图模式接口  | [test_geir_in_training_reduce_v2](examples/test_geir_in_training_reduce_v2.cpp) | 通过GE图模式构建InTrainingReduceV2算子图并执行RunGraph验证。 |

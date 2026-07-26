@@ -210,12 +210,8 @@ aclnnStatus aclnnInTrainingReduceV2(
 
 ## 约束说明
 
-- 确定性计算：aclnnInTrainingReduceV2默认确定性实现（相同输入产生相同输出）。
-- 数据类型约束：输出`sum`、`squareSum`恒为FLOAT32，与输入`x`的dtype无关。
-- 计算语义约束：输出为原始和（Σx、Σx²），不做1/R缩放；均值/方差由下游`INTrainingUpdateV2`计算。
-- 数据格式约束：输入`x`支持NCHW、NCDHW、ND三种格式。NCHW要求4维，NCDHW要求5维，ND要求2~8维。
-- shape约束：输出`sum`、`squareSum`与输入`x`同rank，dim0(N)、dim1(C)与`x`一致，其余空间轴置1。
-- 边界值场景说明：当输入是Inf时，输出为Inf；当输入是NaN时，输出为NaN。
+- 确定性计算：
+  - aclnnInTrainingReduceV2默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 ## 调用示例
 
