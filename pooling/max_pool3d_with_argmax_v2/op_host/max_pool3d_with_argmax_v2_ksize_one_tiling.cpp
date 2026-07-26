@@ -36,7 +36,6 @@ static constexpr int64_t INT32_SIZE = 4;
 static constexpr int64_t INT64_SIZE = 8;
 static constexpr int64_t UB_RESERVED_SIZE = 1024;
 static constexpr int64_t DOUBLE_BUFFER = 2;
-static constexpr int64_t CALC_SEGMENTS = 3;
 static constexpr int64_t NCDHW_DIMS = 5;
 static constexpr int64_t KERNEL_POS = 0;
 static constexpr int64_t STRIDE_POS = 1;
@@ -305,19 +304,13 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::DoTiling()
     int64_t outDHW = dOut * hOut * wOut;
 
     int64_t availableUb = static_cast<int64_t>(ubSize) - UB_RESERVED_SIZE;
-    // UB 预算：input/index 双缓冲(×2)，calc 计算区单缓冲但需 3 段 float(seqI/seqF/qF)。
-    int64_t bytesPerElem = DOUBLE_BUFFER * inputBytes_ + DOUBLE_BUFFER * indexBytes_ + CALC_SEGMENTS * FLOAT32_SIZE;
+    int64_t bytesPerElem = DOUBLE_BUFFER * inputBytes_ + DOUBLE_BUFFER * indexBytes_;
     ubFactor_ = availableUb / bytesPerElem;
     int64_t alignElems = blockSize / inputBytes_;
     ubFactor_ = (ubFactor_ / alignElems) * alignElems;
 
-    // 当一个 NC 平面(outDHW)能容纳进 ubFactor 时，将 ubFactor 对齐到 outDHW 整数倍，
-    // 使每个 tile 恰好覆盖整数个 NC 平面，kernel 侧 argmax 索引构造的平面内偏移恒为 0，
-    // 从而可整段构造索引 + 单次搬出，消除按平面碎搬。outDHW 过大装不下时回退到原对齐。
-    // 注意：outDHW 对齐后 ubFactor 必须仍满足 calcBuf 切分的 32 字节对齐（float 域 8 元素），
-    // 否则 calcBuf 内 seqF/qF 基地址未对齐会触发 VEC_ERROR(errcode 340)。
-    int64_t calcAlignElems = blockSize / FLOAT32_SIZE; // 32 / 4 = 8
-    if (outDHW > 0 && outDHW <= ubFactor_ && (outDHW % calcAlignElems == 0)) {
+    // When one NC plane (outDHW) fits in ubFactor, align ubFactor to a multiple of outDHW.
+    if (outDHW > 0 && outDHW <= ubFactor_) {
         ubFactor_ = (ubFactor_ / outDHW) * outDHW;
     }
 
@@ -325,9 +318,7 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::DoTiling()
     int64_t coreData = Ops::Base::CeilDiv(totalElems, static_cast<int64_t>(coreNum));
     coreData = Ops::Base::CeilAlign(coreData, alignSize);
     coreData = std::max(coreData, MIN_DATA_SIZE);
-    // 同步将每核数据量对齐到 outDHW 整数倍，使各 tile 的全局偏移也落在 NC 平面边界上。
-    // 仅在 outDHW 满足 calcBuf 对齐条件时才做此优化（与 ubFactor 对齐条件一致）。
-    if (outDHW > 0 && outDHW <= ubFactor_ && (outDHW % calcAlignElems == 0)) {
+    if (outDHW > 0 && outDHW <= ubFactor_) {
         coreData = Ops::Base::CeilAlign(coreData, outDHW);
     }
     usedCoreNum_ = Ops::Base::CeilDiv(totalElems, coreData);
@@ -340,10 +331,6 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::DoTiling()
     tailCoreTailUbFactor_ = tailBlockFactor_ - (tailCoreLoop_ - 1) * ubFactor_;
     inputBufferSize_ = Ops::Base::CeilAlign(ubFactor_ * inputBytes_, blockSize);
     argmaxBufferSize_ = Ops::Base::CeilAlign(ubFactor_ * indexBytes_, blockSize);
-    // kernel 取模需要三段独立 float 缓冲（seqI/seqF/qF），段间步长按 32 字节(8 float)对齐，
-    // 防止向量指令访问未对齐 UB 地址（errcode 340）。
-    int64_t calcStride = Ops::Base::CeilAlign(ubFactor_, calcAlignElems);
-    calcBufferSize_ = Ops::Base::CeilAlign(calcStride * CALC_SEGMENTS * FLOAT32_SIZE, blockSize);
 }
 
 void MaxPool3DWithArgmaxV2KsizeOneTiling::SetTilingData()
@@ -368,7 +355,6 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::SetTilingData()
     tilingData_->tailCoreTailUbFactor = tailCoreTailUbFactor_;
     tilingData_->inputBufferSize = inputBufferSize_;
     tilingData_->argmaxBufferSize = argmaxBufferSize_;
-    tilingData_->calcBufferSize = calcBufferSize_;
 }
 
 void MaxPool3DWithArgmaxV2KsizeOneTiling::PrintBaseData() const
@@ -411,7 +397,6 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::PrintTilingData() const
     info << "tailCoreTailUbFactor: " << tailCoreTailUbFactor_ << std::endl;
     info << "inputBufferSize: " << inputBufferSize_ << std::endl;
     info << "argmaxBufferSize: " << argmaxBufferSize_ << std::endl;
-    info << "calcBufferSize: " << calcBufferSize_ << std::endl;
 
     OP_LOGI("MaxPool3DWithArgmaxV2KsizeOne", "%s", info.str().c_str());
 }

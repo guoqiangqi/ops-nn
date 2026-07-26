@@ -58,7 +58,6 @@ private:
     int64_t tailCoreTailUbFactor_ = 0;
     int64_t inputBufferSize_ = 0;
     int64_t argmaxBufferSize_ = 0;
-    int64_t calcBufferSize_ = 0;
 };
 
 } // namespace optiling

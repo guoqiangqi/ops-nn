@@ -13,7 +13,6 @@
 
 #include "max_pool3d_with_argmax_v2_base.h"
 #include "max_pool3d_with_argmax_v2_tiling_struct.h"
-#include <type_traits>
 
 namespace MaxPool3DWithArgmaxV2KsizeOneNameSpace {
 using namespace AscendC;
@@ -38,7 +37,6 @@ private:
     const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData& tilingData_;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, BUFFER_NUM> dataQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> argmaxQue_;
-    TBuf<TPosition::VECCALC> calcBuf_;
 
     GlobalTensor<T1> xGm_;
     GlobalTensor<T1> yGm_;
@@ -60,7 +58,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::Init(GM_ADDR
 
     pipe_.InitBuffer(dataQueue_, BUFFER_NUM, tilingData_.inputBufferSize);
     pipe_.InitBuffer(argmaxQue_, BUFFER_NUM, tilingData_.argmaxBufferSize);
-    pipe_.InitBuffer(calcBuf_, tilingData_.calcBufferSize);
 }
 
 template <typename T1, typename T2>
@@ -95,13 +92,14 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::ProcessTile(
     int64_t outDHW = tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput;
     int64_t ncPlaneOffset = globalElemOffset - (globalElemOffset / outDHW) * outDHW;
 
-    // 快路径：tile 起点对齐 NC 平面边界时，使用单平面索引模板重复搬出，避免跨平面时 float 取模精度问题。
+    // Fast path: when the tile start is aligned to an NC plane boundary, replicate a single-plane
+    // index template on copy-out, avoiding float-modulo precision issues across planes.
     if (ncPlaneOffset == 0) {
         BatchArgmax(globalElemOffset, tileLen, 0, outDHW);
         return;
     }
 
-    // 慢路径(回退)：单平面(outDHW)大于一个 tile 或起点未对齐时，按平面边界分段生成，保证正确性。
+
     int64_t dstOffset = globalElemOffset;
     int64_t remaining = tileLen;
     while (remaining > 0) {
@@ -144,20 +142,11 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::BatchArgmax(
 {
     LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
 
-    // 索引计算统一在 int32 域生成；快路径(baseIdx==0)使用单平面模板重复搬出，避免 reciprocal 取模精度问题。
-    LocalTensor<int32_t> seqI = calcBuf_.Get<int32_t>();
-
     if (baseIdx == 0 && outDHW > 0 && dataLen >= outDHW) {
         int64_t fullPlanes = dataLen / outDHW;
         int64_t tail = dataLen - fullPlanes * outDHW;
 
-        AscendC::Arange(seqI, static_cast<int32_t>(0), static_cast<int32_t>(1), static_cast<int32_t>(outDHW));
-
-        if constexpr (std::is_same_v<T2, int32_t>) {
-            Adds(argmaxLocal, seqI, static_cast<int32_t>(0), static_cast<int32_t>(outDHW));
-        } else {
-            Cast(argmaxLocal, seqI, RoundMode::CAST_NONE, static_cast<int32_t>(outDHW));
-        }
+        AscendC::Arange(argmaxLocal, static_cast<T2>(0), static_cast<T2>(1), static_cast<int32_t>(outDHW));
 
         argmaxQue_.EnQue(argmaxLocal);
         LocalTensor<T2> argmaxOut = argmaxQue_.DeQue<T2>();
@@ -183,13 +172,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::BatchArgmax(
         return;
     }
 
-    AscendC::Arange(seqI, static_cast<int32_t>(baseIdx), static_cast<int32_t>(1), static_cast<int32_t>(dataLen));
-
-    if constexpr (std::is_same_v<T2, int32_t>) {
-        Adds(argmaxLocal, seqI, static_cast<int32_t>(0), static_cast<int32_t>(dataLen));
-    } else {
-        Cast(argmaxLocal, seqI, RoundMode::CAST_NONE, static_cast<int32_t>(dataLen));
-    }
+    // Slow path (fallback): when the start is unaligned, generate the contiguous index range
+    AscendC::Arange(argmaxLocal, static_cast<T2>(baseIdx), static_cast<T2>(1), static_cast<int32_t>(dataLen));
 
     argmaxQue_.EnQue(argmaxLocal);
     LocalTensor<T2> argmaxOut = argmaxQue_.DeQue<T2>();

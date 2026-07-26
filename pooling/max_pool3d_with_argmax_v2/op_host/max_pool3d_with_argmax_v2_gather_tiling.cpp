@@ -50,6 +50,9 @@ static constexpr int64_t NUM_TWO_THRESHOLD = 2;
 static constexpr int64_t PADDING_THRESHOLD = 2;
 static constexpr int64_t KERNEL_ELEMENTS_LIMIT = 25;
 static constexpr int64_t BIG_KERNEL_DEGENERATE_THRESHOLD = 256;
+// H/W degenerate to a single output element and the window is this large or larger: the big-kernel
+// regbase template reduces the window far more efficiently than gather, so hand the case over to it.
+static constexpr int64_t REDUCE_KERNEL_ELEMENTS_THRESHOLD = 512;
 static constexpr int64_t OVERLAP_SPARSE_LIMIT = 64;
 static constexpr uint64_t NUM_TEN = 10;
 static constexpr uint64_t IDX_INT64 = 2;
@@ -361,7 +364,9 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsBasicConfigUnsupported() const
         return true;
     }
     bool isReduce = inputData.outShape[H_DIM] * inputData.outShape[W_DIM] == 1;
-    if (inputData.kernelSize[D_DIM] * inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM] >= 512 && isReduce) {
+    if (inputData.kernelSize[D_DIM] * inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM] >=
+            REDUCE_KERNEL_ELEMENTS_THRESHOLD &&
+        isReduce) {
         return true;
     }
 
