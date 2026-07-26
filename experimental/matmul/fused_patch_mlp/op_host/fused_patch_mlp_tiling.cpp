@@ -295,8 +295,8 @@ static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
     // Limit the tile pipeline to the benchmarked geometry. Its SYNC_MODE2 protocol follows MatmulCvpBaseKernel:
     // one AIC set broadcasts to both AIV tasks, while their acknowledgements merge into one AIC wait.
     // const bool usePipelinedGelu = useMdlMatmul && numLayers >= 3 && m == 4096U && hiddenU == 5120U &&
-    //                              tiling.mmHTiling.get_singleCoreM() == 512U &&
-    //                              tiling.mmHTiling.get_singleCoreN() == 256U && flatTileSize >= 256U;
+    //                               tiling.mmHTiling.get_singleCoreM() == 512U &&
+    //                               tiling.mmHTiling.get_singleCoreN() == 256U && flatTileSize >= 256U;
     const bool usePipelinedGelu = false;
     if (useMdlMatmul) {
         tilingKey += usePipelinedGelu ? TILING_KEY_PIPELINED_MDL_OFFSET : TILING_KEY_MDL_OFFSET;
@@ -314,7 +314,11 @@ static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
 
     size_t* workspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
-    workspace[0] = numLayers == 1 ? 0UL : static_cast<size_t>(SYS_WORKSPACE + INTER_BUF_NUM * geluElems * dtypeSize);
+    // 增加安全余量，防止 GetUserWorkspace 偏移导致内存越界
+    const uint64_t workspaceSafeMargin = 2UL * 1024UL * 1024UL; // 2MB 安全余量
+    workspace[0] = numLayers == 1 ?
+                       0UL :
+                       static_cast<size_t>(SYS_WORKSPACE + INTER_BUF_NUM * geluElems * dtypeSize + workspaceSafeMargin);
 
     OP_LOGD(context->GetNodeName(),
             "End FusedPatchMlp tiling: M=%u K0=%u N=%u layers=%ld cores=%u geluMode=%u geluTile=%u mdl=%u "

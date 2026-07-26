@@ -29,6 +29,7 @@ using namespace ut_util;
 namespace {
 
 constexpr uint64_t SYS_WORKSPACE = 16UL * 1024UL * 1024UL;
+constexpr uint64_t WORKSPACE_SAFE_MARGIN = 2UL * 1024UL * 1024UL; // 2MB 安全余量，与 tiling 保持一致
 constexpr uint32_t GELU_MODE_ROW = 0U;
 constexpr uint32_t GELU_MODE_FLAT = 1U;
 
@@ -154,7 +155,10 @@ void RunTilingCase(ge::DataType dtype, int64_t expectedKey, size_t rows, uint32_
     }
 
     const uint64_t dtypeSize = dtype == ge::DT_FLOAT ? 4UL : 2UL;
-    const uint64_t expectedWorkspace = numLayers == 1 ? 0UL : SYS_WORKSPACE + 2UL * rows * hidden * dtypeSize;
+    // workspace 大小需要与 tiling 中的计算保持一致（包含安全余量）
+    const uint64_t expectedWorkspace = numLayers == 1 ?
+                                           0UL :
+                                           SYS_WORKSPACE + 2UL * rows * hidden * dtypeSize + WORKSPACE_SAFE_MARGIN;
     EXPECT_EQ(context->GetWorkspaceSizes(1)[0], expectedWorkspace);
 }
 
