@@ -81,9 +81,7 @@ public:
     int64_t coreNums = 1;
     int64_t maxCount = 1;
     int64_t isSigOut = 0;
-    int64_t multiCoreNum = 1;   // >1: multiple cores collaborate on one output window (split along W)
-    int64_t wSplitSize = 0;     // W width each sub-core handles (0 when multiCoreNum==1)
-    int64_t tailWSplitSize = 0; // W width the last sub-core handles
+    int64_t multiCoreNum = 1; // >1: multiple cores collaborate on one output window (split along W)
 };
 
 class MaxPool3DWithArgmaxV2KsizeOneTilingData {
@@ -108,7 +106,6 @@ public:
     int64_t tailCoreTailUbFactor = 0;
     int64_t inputBufferSize = 0;
     int64_t argmaxBufferSize = 0;
-    int64_t calcBufferSize = 0;
 };
 
 class MaxPool3DWithArgmaxV2SimtTilingData {

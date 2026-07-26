@@ -106,7 +106,6 @@ __aicore__ inline void LoadOneRegTensor(const __local_mem__ void* input, MicroAP
     }
 }
 
-
 template <typename T>
 __aicore__ inline void SetAllNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
 {
@@ -576,7 +575,23 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
     int64_t curkHW = curkH * curkW;
     int64_t curkHWAlign = ops::CeilAlign(curkHW, ubAlignNum);
 
-    if (curkH * curkW <= maxCount) {
+    if (tilingData_->wInDim == curkW && tilingData_->hInDim == curkH) {
+        int64_t curkDHW = curkHW * curkD;
+        int64_t dhwLoops = (curkDHW + maxCount - 1) / maxCount;
+        int32_t dhwFactor = maxCount;
+        int32_t dhwTail = curkDHW % maxCount;
+        if (dhwTail == 0) {
+            dhwTail = dhwFactor;
+        }
+        for (int32_t dhwLoop = 0; dhwLoop < dhwLoops; dhwLoop++) {
+            int32_t curFactor = dhwLoop == dhwLoops - 1 ? dhwTail : dhwFactor;
+            CopyInLine(inputOffset, curFactor);
+            ComputeSingleBlock<true, true, false, false>(localCurIdx, curFactor, kernelOffset, curkW, curkH,
+                                                            curkHW);
+            inputOffset += curFactor;
+            kernelOffset += curFactor;
+        }
+    } else if (curkH * curkW <= maxCount) {
         if (curkHWAlign <= maxCount) {
             int64_t dFactor = maxCount / curkHWAlign;
             int64_t dLoops = (curkD + dFactor - 1) / dFactor;
@@ -615,43 +630,25 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
             }
         }
     } else {
-        if (tilingData_->wInDim == curkW && tilingData_->hInDim == curkH) {
-            int64_t curkDHW = curkHW * curkD;
-            int64_t dhwLoops = (curkDHW + maxCount - 1) / maxCount;
-            int32_t dhwFactor = maxCount;
-            int32_t dhwTail = curkDHW % maxCount;
-            if (dhwTail == 0) {
-                dhwTail = dhwFactor;
-            }
-            for (int32_t dhwLoop = 0; dhwLoop < dhwLoops; dhwLoop++) {
-                int32_t curFactor = dhwLoop == dhwLoops - 1 ? dhwTail : dhwFactor;
-                CopyInLine(inputOffset, curFactor);
-                ComputeSingleBlock<true, true, false, false>(localCurIdx, curFactor, kernelOffset, curkW, curkH,
+        int64_t dLoops = curkD;
+        int64_t hLoops = curkH;
+        int64_t wFactor = maxCount;
+        int64_t wLoops = (curkW + wFactor - 1) / wFactor;
+        int64_t wTail = curkW - (wLoops - 1) * wFactor;
+        for (int64_t dLoop = 0; dLoop < dLoops; dLoop++) {
+            for (int64_t hLoop = 0; hLoop < hLoops; hLoop++) {
+                inputOffset = curInOffset + dLoop * inHW_ + hLoop * tilingData_->wInDim;
+                kernelOffset = curOriginIndex_ + dLoop * inHW_ + hLoop * tilingData_->wInDim;
+                for (int64_t wLoop = 0; wLoop < wLoops; wLoop++) {
+                    int32_t curFactor = wLoop == wLoops - 1 ? wTail : wFactor;
+                    CopyInLine(inputOffset, curFactor);
+                    ComputeSingleBlock<true, true, false, false>(localCurIdx, curFactor, kernelOffset, curkW, curkH,
                                                                 curkHW);
-                inputOffset += curFactor;
-                kernelOffset += curFactor;
-            }
-        } else {
-            int64_t dLoops = curkD;
-            int64_t hLoops = curkH;
-            int64_t wFactor = maxCount;
-            int64_t wLoops = (curkW + wFactor - 1) / wFactor;
-            int64_t wTail = curkW - (wLoops - 1) * wFactor;     
-            for (int64_t dLoop = 0; dLoop < dLoops; dLoop++) {
-                for (int64_t hLoop = 0; hLoop < hLoops; hLoop++) {
-                    inputOffset = curInOffset + dLoop * inHW_ + hLoop * tilingData_->wInDim;
-                    kernelOffset = curOriginIndex_ + dLoop * inHW_ + hLoop * tilingData_->wInDim;
-                    for (int64_t wLoop = 0; wLoop < wLoops; wLoop++) {
-                        int32_t curFactor = wLoop == wLoops - 1 ? wTail : wFactor;
-                        CopyInLine(inputOffset, curFactor);
-                        ComputeSingleBlock<true, true, false, false>(localCurIdx, curFactor, kernelOffset, curkW, curkH,
-                                                                    curkHW);
-                        inputOffset += wFactor;
-                        kernelOffset += wFactor;
-                    }
+                    inputOffset += wFactor;
+                    kernelOffset += wFactor;
                 }
             }
-        }
+        }   
     }
 }
 
@@ -880,7 +877,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCor
         subKw = min(wSplitSize, curkW - wStart);
     }
 
-    // localCurIdx 0 within the OUT_BUFFER: this core computes exactly one window result into slot 0.
     constexpr int32_t localCurIdx = 0;
     InitOutBuffer<true>(localCurIdx);
     if (subKw > 0) {
@@ -889,7 +885,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCor
         SplitKernelProcess(localCurIdx, curkD, curkH, subKw, subInOffset, tilingData_->maxCount);
         curOriginIndex_ -= wStart;
     }
-    // else: empty sub-core keeps the InitOutBuffer defaults (-inf value, index -1).
 
     // Publish local result (value + real linear index) to workspace slot cBlockIdx.
     LocalTensor<T1> maxOutLocal = maxUBOutput_.Get<T1>();
@@ -919,10 +914,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCor
         return;
     }
     int64_t startSlot = idx * multiCoreNum;
-    // This sub-core's own local result is already in UB (maxOutLocal[0]/indexLocal[0]) from phase 1. The
-    // sibling sub-cores' results are read directly from workspace via scalar GM loads -- SyncAll() already
-    // published those writes to the shared L2 -- which removes the phase-2 DataCopyPad-to-UB round-trip and
-    // its MTE2_S sync from the critical tail (only sub-core 0 runs phase 2, so this is pure serial overhead).
     T1 bestVal = maxOutLocal.GetValue(0);
     TINDEX bestIdx = indexLocal.GetValue(0);
     bool bestIsNan = IsNanScalar(bestVal);
@@ -953,8 +944,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCor
         }
     }
 
-    // WAR: phase-1 MTE3 read maxOutLocal[0]/indexLocal[0] (publishing them to workspace); ensure that read
-    // has drained before overwriting slot 0 with the merged result.
     event_t eventIdMTE3toS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
     SetFlag<HardEvent::MTE3_S>(eventIdMTE3toS);
     WaitFlag<HardEvent::MTE3_S>(eventIdMTE3toS);
