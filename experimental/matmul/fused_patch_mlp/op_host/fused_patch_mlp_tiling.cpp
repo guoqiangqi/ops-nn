@@ -276,7 +276,7 @@ static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
     // enough M/N/K blocks to amortize its scheduling cost; small shapes and FP32 retain the validated generic path.
     // The MIX phase barriers now provide the full-matrix dependency that was missing from the earlier MDL attempt.
     const bool halfLikeDtype = xDesc->GetDataType() == ge::DT_FLOAT16 || xDesc->GetDataType() == ge::DT_BF16;
-    const bool requestMdlMatmul = halfLikeDtype && numLayers >= 2 && m >= 128U && hiddenU >= 1024U;
+    const bool requestMdlMatmul = false;
 
     OP_CHECK_IF(GenCubeTiling(platform, aicNum, m, hiddenU, patchU, mmDtype, biasDtype, false, tiling.mm0Tiling,
                               context->GetNodeName()) != ge::GRAPH_SUCCESS,
@@ -294,9 +294,7 @@ static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
     const bool useMdlMatmul = requestMdlMatmul && hiddenFixedSplit;
     // Limit the tile pipeline to the benchmarked geometry. Its SYNC_MODE2 protocol follows MatmulCvpBaseKernel:
     // one AIC set broadcasts to both AIV tasks, while their acknowledgements merge into one AIC wait.
-    const bool usePipelinedGelu = useMdlMatmul && numLayers >= 3 && m == 4096U && hiddenU == 5120U &&
-                                  tiling.mmHTiling.get_singleCoreM() == 512U &&
-                                  tiling.mmHTiling.get_singleCoreN() == 256U && flatTileSize >= 256U;
+    const bool usePipelinedGelu = false;
     if (useMdlMatmul) {
         tilingKey += usePipelinedGelu ? TILING_KEY_PIPELINED_MDL_OFFSET : TILING_KEY_MDL_OFFSET;
     }

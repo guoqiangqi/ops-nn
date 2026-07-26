@@ -169,7 +169,7 @@ __aicore__ inline void KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU>::RunTiledM
     MM& mm, GlobalTensor<T>& aGm, GlobalTensor<T>& cGm, uint64_t weightOffset, uint64_t biasOffset, uint32_t currentK,
     uint32_t tileM, uint32_t tileN, uint32_t usedCoreNum)
 {
-    if (tileM == 0U || tileN == 0U) {
+    if (tileM == 0U || tileN == 0U || usedCoreNum == 0U) {
         return;
     }
 
