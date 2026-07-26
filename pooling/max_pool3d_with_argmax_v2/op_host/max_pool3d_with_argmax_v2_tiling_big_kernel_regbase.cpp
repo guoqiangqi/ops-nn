@@ -242,7 +242,7 @@ bool MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::IsCapable()
         return false;
     }
     if (dtypeSize != 0) {
-        maxCount_ = maxCount_ / dtypeSize / 2;
+        maxCount_ = maxCount_ / dtypeSize;
     }
     if (dtype == ge::DataType::DT_FLOAT16) {
         maxCount_ = std::min(maxCount_, MAX_INT16);
@@ -272,15 +272,14 @@ void MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DoUBTiling()
 
     // When output windows can't fill half of the cores, let multiple cores collaborate on one window
     // by splitting the kernel window along W. Each window gets multiCoreNum_ sub-cores.
+    // The kernel recomputes the per-sub-core W range from the clipped curkW, so only the sub-core
+    // count needs to be passed down.
     multiCoreNum_ = 1;
-    wSplitSize_ = 0;
-    tailWSplitSize_ = 0;
     if (totalIdx_ > 0 && totalIdx_ <= coreNum / MULTI_CORE_RATIO) {
         int64_t coreNumRatio = coreNum / totalIdx_; // available sub-cores per window
         int64_t kW = static_cast<int64_t>(inputData.kernelSize[W_DIM]);
-        wSplitSize_ = Ops::Base::CeilDiv(kW, coreNumRatio);
-        multiCoreNum_ = Ops::Base::CeilDiv(kW, wSplitSize_);
-        tailWSplitSize_ = kW - (multiCoreNum_ - 1) * wSplitSize_;
+        int64_t wSplitSize = Ops::Base::CeilDiv(kW, coreNumRatio);
+        multiCoreNum_ = Ops::Base::CeilDiv(kW, wSplitSize);
         coreNums_ = totalIdx_;
     }
 }
@@ -309,8 +308,6 @@ void MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::SetTilingData()
     tilingData_->maxCount = maxCount_;
     tilingData_->isSigOut = isSigOut_;
     tilingData_->multiCoreNum = multiCoreNum_;
-    tilingData_->wSplitSize = wSplitSize_;
-    tilingData_->tailWSplitSize = tailWSplitSize_;
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DoOpTiling()
@@ -379,8 +376,6 @@ void MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DumpTilingInfo()
     str += " maxCount:" + std::to_string(tilingData_->maxCount);
     str += " isSigOut:" + std::to_string(tilingData_->isSigOut);
     str += " multiCoreNum:" + std::to_string(tilingData_->multiCoreNum);
-    str += " wSplitSize:" + std::to_string(tilingData_->wSplitSize);
-    str += " tailWSplitSize:" + std::to_string(tilingData_->tailWSplitSize);
     str += " blockDim:" + std::to_string(coreNums_ * multiCoreNum_);
     OP_LOGI(context_, "%s", str.c_str());
 }
