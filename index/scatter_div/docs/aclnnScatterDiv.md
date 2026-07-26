@@ -81,7 +81,7 @@ aclnnStatus aclnnScatterDiv(
       <td>indices</td>
       <td>输入</td>
       <td>公式中的输入indices，要更新的索引位置。</td>
-      <td>-</td>
+      <td>索引值的取值范围为[0, varRef.shape[0])（varRef.shape[0]为varRef首维大小）。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
       <td>1-8</td>
@@ -153,14 +153,16 @@ aclnnStatus aclnnScatterDiv(
       <td>传入的varRef、indices、updates是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>varRef、indices、updates的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>varRef、updates的dtype不一致。</td>
     </tr>
     <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
       <td>updates的shape不满足对应shape约束。</td>
     </tr>
   </tbody>
@@ -213,6 +215,7 @@ aclnnStatus aclnnScatterDiv(
 
 - varRef与updates的数据类型需一致。
 - 需满足shape约束：updates.shape = indices.shape + varRef.shape[1:]。
+- 除零行为：updates中出现0时不做校验，按对应dtype的除法语义处理——浮点类型（float16/float32）按IEEE 754得到±inf/nan；整数类型（int32等）除零结果未定义，实现保持varRef对应元素不变。
 - 确定性计算：
   - aclnnScatterDiv默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
