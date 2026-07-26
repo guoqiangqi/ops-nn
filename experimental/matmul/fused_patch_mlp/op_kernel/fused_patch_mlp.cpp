@@ -18,22 +18,25 @@ using namespace AscendC;
 extern "C" __global__ __aicore__ void fused_patch_mlp(GM_ADDR x, GM_ADDR weights, GM_ADDR biases, GM_ADDR y,
                                                       GM_ADDR workspace, GM_ADDR tiling)
 {
-    // AIC_ONLY mode is supported on CANN 9.1
-    // Note: GELU will be executed on AIC in this mode
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
     GET_TILING_DATA(tilingData, tiling);
 
+    // 从 Tiling Data 中获取 Key
+    uint64_t key = tilingData.tilingKey;
+    if (key == 0) {
+        key = 1; // 默认使用 FP16 通用路径
+    }
+
     // Dispatch based on tiling key
-    if (TILING_KEY_IS(1)) {
+    if (key == 1) {
         // FP16, generic path
-        // For AIC_ONLY mode, GELU is executed on AIC using the same core
         FusedPatchMlp::KernelFusedPatchMlp<half, false> op;
         op.Init(x, weights, biases, y, workspace, &tilingData);
         op.Process();
         return;
     }
 
-    if (TILING_KEY_IS(2)) {
+    if (key == 2) {
         // BF16, generic path
         FusedPatchMlp::KernelFusedPatchMlp<bfloat16_t, false> op;
         op.Init(x, weights, biases, y, workspace, &tilingData);
@@ -41,7 +44,7 @@ extern "C" __global__ __aicore__ void fused_patch_mlp(GM_ADDR x, GM_ADDR weights
         return;
     }
 
-    if (TILING_KEY_IS(3)) {
+    if (key == 3) {
         // FP32, generic path
         FusedPatchMlp::KernelFusedPatchMlp<float, false> op;
         op.Init(x, weights, biases, y, workspace, &tilingData);
@@ -49,7 +52,7 @@ extern "C" __global__ __aicore__ void fused_patch_mlp(GM_ADDR x, GM_ADDR weights
         return;
     }
 
-    if (TILING_KEY_IS(11)) {
+    if (key == 11) {
         // FP16, MDL optimized path (AIC-only compatible)
         FusedPatchMlp::KernelFusedPatchMlp<half, true> op;
         op.Init(x, weights, biases, y, workspace, &tilingData);
@@ -57,7 +60,7 @@ extern "C" __global__ __aicore__ void fused_patch_mlp(GM_ADDR x, GM_ADDR weights
         return;
     }
 
-    if (TILING_KEY_IS(21)) {
+    if (key == 21) {
         // FP16, single layer (no GELU activation)
         FusedPatchMlp::KernelFusedPatchMlp<half, false> op;
         op.Init(x, weights, biases, y, workspace, &tilingData);
@@ -67,8 +70,7 @@ extern "C" __global__ __aicore__ void fused_patch_mlp(GM_ADDR x, GM_ADDR weights
 
     // Tiling keys 31 and 32 require MIX mode which is not supported on CANN 9.1
     // Fallback to FP16 generic path for these keys
-    if (TILING_KEY_IS(31) || TILING_KEY_IS(32)) {
-        // Use FP16 generic path as fallback for unsupported MDL+pipeline modes
+    if (key == 31 || key == 32) {
         FusedPatchMlp::KernelFusedPatchMlp<half, false> op;
         op.Init(x, weights, biases, y, workspace, &tilingData);
         op.Process();

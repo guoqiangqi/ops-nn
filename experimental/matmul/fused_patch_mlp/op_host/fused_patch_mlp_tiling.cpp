@@ -27,10 +27,6 @@ constexpr uint64_t UB_BLOCK_ALIGN = 16UL;
 constexpr uint64_t GELU_SMALL_CORE_ELEMS = 1024UL;
 constexpr uint32_t GELU_MODE_ROW = 0U;
 constexpr uint32_t GELU_MODE_FLAT = 1U;
-// GELU uses double-buffered input/output queues. The fused FP16/BF16 path reuses its FP32 converted-input tensor for
-// the final quotient, so its explicit footprint is 20 bytes per element: 8 bytes for the two queues plus three FP32
-// tensors. A divisor of 12 reserves another four bytes per element (32 KiB at the 8192-element 910B tile) for
-// instruction scratch space. FP32 retains its existing conservative model.
 constexpr uint64_t GELU_UB_BLOCKS_FP32 = 12UL;
 constexpr uint64_t GELU_UB_BLOCKS_HALF_LIKE = 12UL;
 constexpr uint64_t TILING_KEY_FP16 = 1UL;
@@ -62,8 +58,6 @@ static ge::graphStatus GenCubeTiling(platform_ascendc::PlatformAscendC& platform
     int32_t mdlBaseN = MDL_BASE_N_MAX;
     if (tryFixedSplit && m <= 256U) {
         const uint32_t mTiles = (m + static_cast<uint32_t>(MDL_BASE_M) - 1U) / static_cast<uint32_t>(MDL_BASE_M);
-        // Aim for two waves of base blocks. This avoids the 40-block/24-core imbalance of a fixed baseN=256
-        // for M=256,N=5120 while retaining a large enough N block for efficient Cube execution.
         const uint32_t targetNTiles = std::max(1U, (2U * coreNum) / mTiles);
         uint32_t candidate = (n + targetNTiles - 1U) / targetNTiles;
         candidate = (candidate + CUBE_ALIGN - 1U) / CUBE_ALIGN * CUBE_ALIGN;
@@ -83,9 +77,6 @@ static ge::graphStatus GenCubeTiling(platform_ascendc::PlatformAscendC& platform
         if (fixedSplit) {
             const int32_t preferredBaseK = mmDtype == matmul_tiling::DataType::DT_FLOAT ? 32 : 64;
             const int32_t baseK = k < static_cast<uint32_t>(preferredBaseK) ? 16 : preferredBaseK;
-            // Keep the validated 128x256 L0 base block. Large-M hidden layers use a 4x1 outer group: it has the
-            // same output area, task count and L1 load volume as 2x2, but reuses each larger B/weight slice across
-            // four M blocks. Small-M shapes retain 2x2 so they do not lose N-direction parallelism.
             const bool preferBReuse = m >= 1024U;
             const int32_t mFactor = preferBReuse ? MDL_SINGLE_TILE_M_FACTOR_LARGE : MDL_SINGLE_TILE_FACTOR_SMALL;
             const int32_t nFactor = preferBReuse ? MDL_SINGLE_TILE_N_FACTOR_LARGE : MDL_SINGLE_TILE_FACTOR_SMALL;
@@ -94,8 +85,6 @@ static ge::graphStatus GenCubeTiling(platform_ascendc::PlatformAscendC& platform
             matmulTiling.SetSingleShape(singleM, singleN, static_cast<int32_t>(k));
             matmulTiling.SetFixSplit(MDL_BASE_M, mdlBaseN, baseK);
         } else {
-            // Keep every output row on one AIC by splitting M only. Its paired AIV sub-blocks can then apply GELU
-            // to exactly those rows, and the next layer has no all-to-all dependency or global MIX-kernel barrier.
             uint32_t singleM = (m + coreNum - 1U) / coreNum;
             singleM = (singleM + CUBE_ALIGN - 1U) / CUBE_ALIGN * CUBE_ALIGN;
             singleM = std::min(singleM, m);
@@ -123,9 +112,6 @@ static ge::graphStatus GenCubeTiling(platform_ascendc::PlatformAscendC& platform
         }
     }
     if (fixedSplitSucceeded && k >= 1024U) {
-        // Four K blocks per step with two L1 buffers is the validated MatmulImpl long-K pipeline. A five-block step
-        // fits in nominal L1 capacity but regresses the 5120 hidden-layer kernel because its scheduling is optimized
-        // around the four-block cadence.
         out.set_stepKa(MDL_L1_STEP);
         out.set_stepKb(MDL_L1_STEP);
         out.set_depthA1(MDL_L1_DEPTH);
@@ -272,9 +258,6 @@ static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
     tiling.set_geluMode(useFlatGelu ? GELU_MODE_FLAT : GELU_MODE_ROW);
     tiling.set_geluTileSize(useFlatGelu ? flatTileSize : rowTileSize);
 
-    // Hidden-to-hidden Matmuls dominate large MLPs. Use the fixed base-block MDL pipeline only where there are
-    // enough M/N/K blocks to amortize its scheduling cost; small shapes and FP32 retain the validated generic path.
-    // The MIX phase barriers now provide the full-matrix dependency that was missing from the earlier MDL attempt.
     const bool halfLikeDtype = xDesc->GetDataType() == ge::DT_FLOAT16 || xDesc->GetDataType() == ge::DT_BF16;
     const bool requestMdlMatmul = false;
 
@@ -287,24 +270,25 @@ static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
                                   tiling.mmHTiling, context->GetNodeName(), &hiddenFixedSplit) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context->GetNodeName(), "hidden-layer tiling failed."), return ge::GRAPH_FAILED);
     } else {
-        // The kernel never touches mmH for a single Linear. Reuse mm0's data instead of running the relatively
-        // expensive Matmul tiling search a second time in every GetWorkspaceSize call.
         tiling.mmHTiling = tiling.mm0Tiling;
     }
     const bool useMdlMatmul = requestMdlMatmul && hiddenFixedSplit;
-    // Limit the tile pipeline to the benchmarked geometry. Its SYNC_MODE2 protocol follows MatmulCvpBaseKernel:
-    // one AIC set broadcasts to both AIV tasks, while their acknowledgements merge into one AIC wait.
     const bool usePipelinedGelu = false;
     if (useMdlMatmul) {
         tilingKey += usePipelinedGelu ? TILING_KEY_PIPELINED_MDL_OFFSET : TILING_KEY_MDL_OFFSET;
     }
     if (numLayers == 1) {
-        // A pure Linear needs no AIV tasks or activation workspace. Give it a separate key so the runtime launches
-        // an AIC-only kernel instead of paying for 48 idle vector tasks.
         tilingKey += TILING_KEY_SINGLE_LAYER_OFFSET;
     }
     context->SetBlockDim(aicNum);
     context->SetScheduleMode(1);
+
+    // 保护：确保 tilingKey 不为 0
+    if (tilingKey == 0) {
+        tilingKey = TILING_KEY_FP16;
+    }
+    // 将 tilingKey 保存到 Tiling 数据中，供 Kernel 使用
+    tiling.set_tilingKey(tilingKey);
     context->SetTilingKey(tilingKey);
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
