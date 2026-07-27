@@ -20,8 +20,8 @@ using namespace ApplyTopKTopPWithSortedOp;
 using namespace ApplyTopPWithSortedOp;
 
 extern "C" __global__ __aicore__ void apply_top_k_top_p_with_sorted(GM_ADDR sorted_value, GM_ADDR sorted_indices,
-                                                                    GM_ADDR p, GM_ADDR k, GM_ADDR out,
-                                                                    GM_ADDR workSpace, GM_ADDR tiling)
+                                                                    GM_ADDR p, GM_ADDR k, GM_ADDR logits,
+                                                                    GM_ADDR out, GM_ADDR workSpace, GM_ADDR tiling)
 {
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
@@ -37,7 +37,7 @@ extern "C" __global__ __aicore__ void apply_top_k_top_p_with_sorted(GM_ADDR sort
         op.ProcessTopK();
     } else if (TILING_KEY_IS(2)) {
         ApplyTopPWithSortedOp::ApplyTopPWithSorted<DTYPE_OUT, float, DTYPE_OUT> op;
-        op.InitTilingData(tilingData, sorted_value, sorted_indices, p, k, out, workSpace);
+        op.InitTilingData(tilingData, sorted_value, sorted_indices, p, k, logits, out, workSpace);
         op.InitBuffer(&pipe);
         op.ProcessTopP();
     }
