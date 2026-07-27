@@ -613,7 +613,27 @@ private:
                 LoadOneTensorForDtypeT(gammaTensorAddr, gamma, mask0, i * VL_F32);
                 LoadOneTensorForDtypeT(betaTensorAddr, beta, mask0, i * VL_F32);
                 for (uint16_t j = 0; j < lineLoop; j++) {
-                    LoadOneTensorForDtypeT(xTensorAddr, x1, mask0, i * VL_F32 + j * currentAAlign);
+                    // x 读 / y 写共用同一个二维偏移 i*VL_F32 + j*currentAAlign,交给地址寄存器(VAG)按硬件循环
+                    // 计数器直接生成,循环内不再有标量地址计算。三点约束:
+                    //   1) CreateAddrReg 的 stride 个数必须与所在循环嵌套深度一致(此处 i/j 两层给两个 stride),
+                    //      少给会编译报 "arguments of VAG intrinsic exceeds the loop nesting depth";
+                    //   2) stride 单位是 T 的元素数,不是字节;
+                    //   3) index 参数按位置与由外到内的循环计数器绑定,顺序不能与实际嵌套顺序对调。
+                    AscendC::MicroAPI::AddrReg xyAddr = AscendC::MicroAPI::CreateAddrReg<T>(
+                        i, VL_F32, j, static_cast<uint32_t>(currentAAlign));
+                    if constexpr (IsSameType<T, half>::value) {
+                        RegTensor<half> xFp16;
+                        AscendC::Reg::LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, (__ubuf__ half*)xTensorAddr,
+                                                                                 xyAddr);
+                        Cast<float, half, NormCommon::castTraitB162B32>(x1, xFp16, mask0);
+                    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+                        RegTensor<bfloat16_t> xBf16;
+                        AscendC::Reg::LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(
+                            xBf16, (__ubuf__ bfloat16_t*)xTensorAddr, xyAddr);
+                        Cast<float, bfloat16_t, NormCommon::castTraitB162B32>(x1, xBf16, mask0);
+                    } else {
+                        AscendC::Reg::LoadAlign(x1, (__ubuf__ float*)xTensorAddr, xyAddr);
+                    }
                     Sub(x1, x1, mean, mask0);
                     Mul(x1, x1, rstd, mask0);
                     // 保持原分组 ((x-mean)*rstd)*gamma+beta,仅把最后的乘加融成一条 FusedMulDstAdd(dst=dst*gamma+beta):
@@ -622,15 +642,15 @@ private:
                     if constexpr (IsSameType<T, half>::value) {
                         RegTensor<half> yFp16;
                         Cast<half, float, NormCommon::castTraitB322B16>(yFp16, x1, mask0);
-                        DataCopy<half, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_F32 + j * currentAAlign, yFp16,
-                                                                 mask0);
+                        AscendC::Reg::StoreAlign<half, StoreDist::DIST_PACK_B32>((__ubuf__ half*)yTensorAddr, yFp16,
+                                                                                 xyAddr, mask0);
                     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                         RegTensor<bfloat16_t> xBf16;
                         Cast<bfloat16_t, float, NormCommon::castTraitB322B16>(xBf16, x1, mask0);
-                        DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_F32 + j * currentAAlign,
-                                                                       xBf16, mask0);
+                        AscendC::Reg::StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
+                            (__ubuf__ bfloat16_t*)yTensorAddr, xBf16, xyAddr, mask0);
                     } else {
-                        DataCopy(yTensorAddr + i * VL_F32 + j * currentAAlign, x1, mask0);
+                        AscendC::Reg::StoreAlign((__ubuf__ float*)yTensorAddr, x1, xyAddr, mask0);
                     }
                 }
             }
