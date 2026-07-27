@@ -22,9 +22,9 @@ namespace SmoothL1Loss {
 
 using namespace AscendC;
 
-template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
+template <typename T_IN, typename T_COMPUTE>
 class KernelSmoothL1Loss {
-    static constexpr int32_t BUFFER_NUM = BUFFER_MODE ? 2 : 1;
+    static constexpr int32_t BUFFER_NUM = 1;
     static constexpr bool NEED_CAST = !std::is_same<T_IN, T_COMPUTE>::value;
 
 public:
@@ -60,8 +60,8 @@ private:
     float addsValue_ = -0.5f;
 };
 
-template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::Init(GM_ADDR predict, GM_ADDR label,
+template <typename T_IN, typename T_COMPUTE>
+__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::Init(GM_ADDR predict, GM_ADDR label,
                                                                               GM_ADDR loss,
                                                                               const SmoothL1LossTilingData* tilingData)
 {
@@ -107,8 +107,8 @@ __aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::Init(GM
     }
 }
 
-template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::Process()
+template <typename T_IN, typename T_COMPUTE>
+__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::Process()
 {
     if (blockLength_ == 0) {
         return;
@@ -122,8 +122,8 @@ __aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::Process
     }
 }
 
-template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::CopyIn(int64_t progress, int64_t currentNum)
+template <typename T_IN, typename T_COMPUTE>
+__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::CopyIn(int64_t progress, int64_t currentNum)
 {
     auto predictLocal = inQueuePredict_.template AllocTensor<T_IN>();
     auto labelLocal = inQueueLabel_.template AllocTensor<T_IN>();
@@ -139,8 +139,8 @@ __aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::CopyIn(
     inQueueLabel_.EnQue(labelLocal);
 }
 
-template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::Compute(int64_t currentNum)
+template <typename T_IN, typename T_COMPUTE>
+__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::Compute(int64_t currentNum)
 {
     auto predictLocal = inQueuePredict_.template DeQue<T_IN>();
     auto labelLocal = inQueueLabel_.template DeQue<T_IN>();
@@ -208,8 +208,8 @@ __aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::Compute
     outQueueLoss_.EnQue(lossLocal);
 }
 
-template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::CopyOut(int64_t progress, int64_t currentNum)
+template <typename T_IN, typename T_COMPUTE>
+__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::CopyOut(int64_t progress, int64_t currentNum)
 {
     auto lossLocal = outQueueLoss_.template DeQue<T_IN>();
     DataCopyExtParams copyParams;

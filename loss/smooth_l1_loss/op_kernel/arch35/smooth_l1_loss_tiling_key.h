@@ -13,15 +13,18 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-ASCENDC_TPL_ARGS_DECL(SMOOTHL1LOSS,
-                      ASCENDC_TPL_DATATYPE_DECL(D_T_PREDICT, C_DT_FLOAT16, C_DT_FLOAT, C_DT_BF16, ASCENDC_TPL_INPUT(0)),
-                      ASCENDC_TPL_UINT_DECL(BUFFER_MODE, 8, ASCENDC_TPL_UI_LIST, 0, 1));
+#define SMOOTHL1LOSS_TPL_SCH_MODE_FP32 0
+#define SMOOTHL1LOSS_TPL_SCH_MODE_FP16 1
+#define SMOOTHL1LOSS_TPL_SCH_MODE_BF16 2
 
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_PREDICT, C_DT_FLOAT16),
-                                     ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)),
-                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_PREDICT, C_DT_FLOAT),
-                                     ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)),
-                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_PREDICT, C_DT_BF16),
-                                     ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)), );
+ASCENDC_TPL_ARGS_DECL(SMOOTHL1LOSS, ASCENDC_TPL_UINT_DECL(schMode, 4, ASCENDC_TPL_UI_LIST,
+                                                           SMOOTHL1LOSS_TPL_SCH_MODE_FP32,
+                                                           SMOOTHL1LOSS_TPL_SCH_MODE_FP16,
+                                                           SMOOTHL1LOSS_TPL_SCH_MODE_BF16));
+
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST,
+                                                           SMOOTHL1LOSS_TPL_SCH_MODE_FP32,
+                                                           SMOOTHL1LOSS_TPL_SCH_MODE_FP16,
+                                                           SMOOTHL1LOSS_TPL_SCH_MODE_BF16)));
 
 #endif // _SMOOTH_L1_LOSS_TILING_KEY_H_

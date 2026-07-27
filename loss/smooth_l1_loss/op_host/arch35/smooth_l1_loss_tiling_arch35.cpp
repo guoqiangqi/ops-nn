@@ -107,7 +107,6 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
     tiling->AddsValue = NEGTIVE_CONST_HALF * sigma;
 
     int64_t usedCoreNum = 1;
-    bool useDoubleBuffer = false;
 
     if (totalIdx > 0) {
         int64_t ubBlockSize = GetUbBlockSize(context);
@@ -115,8 +114,7 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
         tiling->totalNum = totalIdx;
         tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
         usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
-        useDoubleBuffer = (totalIdx > MIN_SPLIT_THRESHOLD);
-        int64_t bufferNum = useDoubleBuffer ? BUFFER_NUM_DB : BUFFER_NUM_SB;
+        int64_t bufferNum = BUFFER_NUM_SB;
         int64_t alignUnit = (ubBlockSize > COMPARE_ALIGN_ELEMENTS) ? ubBlockSize : COMPARE_ALIGN_ELEMENTS;
         tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / inputTypeSize, bufferNum), alignUnit);
         int64_t maxUbElems = static_cast<int64_t>(ubSize) / 4 / 6;
@@ -129,8 +127,15 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
     }
 
     context->SetBlockDim(usedCoreNum);
-    uint32_t doubleBufferKey = useDoubleBuffer ? 1U : 0U;
-    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType), doubleBufferKey);
+    uint32_t schMode = 0U;
+    if (dataType == ge::DT_FLOAT) {
+        schMode = 0U;
+    } else if (dataType == ge::DT_FLOAT16) {
+        schMode = 1U;
+    } else if (dataType == ge::DT_BF16) {
+        schMode = 2U;
+    }
+    ASCENDC_TPL_SEL_PARAM(context, schMode);
     return ge::GRAPH_SUCCESS;
 }
 
