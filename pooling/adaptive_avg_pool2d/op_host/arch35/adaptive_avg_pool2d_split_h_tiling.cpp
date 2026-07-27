@@ -202,11 +202,12 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
         computeInfo_.hiFactor = bestHiF;
         computeInfo_.hoFactor = bestHoF;
 
-        // Scan hoFactor downward: the search above maximizes hoFactor for UB utilization,
-        // but larger hoFactor means each batch iterates over more ho values (ho-fan-out).
-        // Per-core compute ∝ blockFactor * totalWeighted / hoOuter. Use cross-multiply
-        // (cost * scanBestHoOuter vs scanBestCost * hoOuter) to compare without division.
+        // Scan hoFactor downward: larger hoFactor causes ho-fan-out (redundant compute),
+        // but smaller hoFactor increases block count and DMA-call overhead.
+        // Cost = blockFactor * (totalWeighted * wIn + totalBatches * DMA_OVERHEAD).
+        // wIn scales compute per pair; DMA_OVERHEAD accounts for per-batch fixed cost.
         {
+            constexpr uint64_t DMA_OVERHEAD = 256;
             uint64_t scanBestHoF = bestHoF;
             uint64_t scanBestCost = UINT64_MAX;
             uint64_t scanBestHoOuter = 1;
@@ -215,6 +216,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
                 CalUbBlockFactor(computeInfo_);
                 uint64_t hoOuter = computeInfo_.hoOuter;
                 uint64_t totalWeighted = 0;
+                uint64_t totalBatches = 0;
                 for (uint64_t hoIdx = 0; hoIdx < hoOuter; hoIdx++) {
                     uint64_t hoStart = hoIdx * tryHoF;
                     uint64_t hoEnd = std::min(hoStart + tryHoF, input_.hOut);
@@ -223,8 +225,10 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
                     uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
                     uint64_t batches = Ops::Base::CeilDiv(hiMax - hiMin, bestHiF);
                     totalWeighted += batches * hoSize;
+                    totalBatches += batches;
                 }
-                uint64_t cost = computeInfo_.blockFactor * totalWeighted;
+                uint64_t cost = computeInfo_.blockFactor *
+                    (totalWeighted * input_.wIn + totalBatches * DMA_OVERHEAD);
                 if (cost * scanBestHoOuter < scanBestCost * hoOuter) {
                     scanBestCost = cost;
                     scanBestHoOuter = hoOuter;
