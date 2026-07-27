@@ -210,8 +210,8 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
     gert::StorageShape out_backprop_shape = {param.out_backprop_ori_shape, param.out_backprop_shape};
     gert::StorageShape bias_shape = {param.bias_shape, param.bias_shape};
     gert::StorageShape scale_shape = {param.scale_shape, param.scale_shape};
-    std::vector<gert::StorageShape> output_shapes(1, {param.y_ori_shape, param.y_shape});
-    std::vector<void*> output_shapes_ref(1);
+    std::vector<gert::StorageShape> output_shapes(2, {param.y_ori_shape, param.y_shape});
+    std::vector<void*> output_shapes_ref(2);
 
     for (size_t i = 0; i < output_shapes.size(); ++i) {
         output_shapes_ref[i] = &output_shapes[i];
@@ -279,7 +279,7 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
     }
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
-                      .NodeIoNum(nodeNum, 1)
+                      .NodeIoNum(nodeNum, 2)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes(inputShape)
                       .OutputShapes(output_shapes_ref)
@@ -300,6 +300,7 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
                       .NodeInputTd(3, bias_dtype, param.bias_format, param.bias_format)
                       .NodeInputTd(4, scale_dtype, param.scale_format, param.scale_format)
                       .NodeOutputTd(0, param.y_dtype, param.y_ori_format, param.y_format)
+                      .NodeOutputTd(1, param.y_dtype, param.y_ori_format, param.y_format)
                       .CompileInfo(&compile_info)
                       .Workspace(workspace)
                       .TilingData(tiling_data.get())
