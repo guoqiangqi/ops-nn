@@ -337,6 +337,14 @@ function(gen_cust_proto_symbol)
     DESTINATION ${OPPROTO_INC_INSTALL_DIR}
     OPTIONAL
     )
+  get_target_property(graph_proto_headers ${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE_SOURCES)
+  if(graph_proto_headers)
+    install(
+      FILES ${graph_proto_headers}
+      DESTINATION ${OPPROTO_INC_INSTALL_DIR}
+      OPTIONAL
+      )
+  endif()
 endfunction()
 
 function(gen_aicpu_op_def_symbol)
