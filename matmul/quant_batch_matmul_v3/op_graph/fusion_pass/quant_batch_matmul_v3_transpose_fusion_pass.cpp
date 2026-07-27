@@ -100,12 +100,11 @@ bool IsTransposeType(const GNodePtr& node)
 // 边方向：srcNode:srcOutputPort  --->  dstNode:dstInputPort
 // 返回srcNode，并可选地将源节点输出端口写入srcOutputPort。
 // torchair框架会为可选输入创建占位节点，GEIR框架不会。GEIR中可选输入未连接时直接调用
-// GetInDataNodesAndPortIndexs会打印错误日志，因此先通过GetInputsSize检查输入端口是否存在。
+// GetInDataNodesAndPortIndexs会打印错误日志，因此先通过GetInputDesc检查输入端口是否存在。
 GNodePtr GetInputNode(const GNode& dstNode, int64_t dstInputPort, int64_t* srcOutputPort = nullptr)
 {
-    if (dstInputPort < 0 || static_cast<size_t>(dstInputPort) >= dstNode.GetInputsSize()) {
-        OP_LOGD(PASS_NAME, "Input port[%ld] >= inputs size[%zu], maybe it is optional input.",
-                dstInputPort, dstNode.GetInputsSize());
+    TensorDesc inputDesc;
+    if (dstNode.GetInputDesc(dstInputPort, inputDesc) != GRAPH_SUCCESS) {
         if (srcOutputPort != nullptr) {
             *srcOutputPort = 0;
         }
