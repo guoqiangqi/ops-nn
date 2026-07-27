@@ -14,8 +14,8 @@
  * \file dilation2_d_proto.h
  * \brief operator proto definition for dilation2_d
  */
-#ifndef OPS_OP_PROTO_INC_DILATION2_D_H_
-#define OPS_OP_PROTO_INC_DILATION2_D_H_
+#ifndef OPS_OP_PROTO_INC_DILATION2D_H_
+#define OPS_OP_PROTO_INC_DILATION2D_H_
 
 #include "graph/operator_reg.h"
 #include "graph/types.h"
@@ -26,8 +26,7 @@ namespace ge {
  *@brief Computes morphological dilation 2D.
  *@par Inputs:
  *Two inputs, including:
- * @li x: A 4D Tensor (NHWC or NCHW). Must be one of the following types: float16, float32, float64, int8, int16, int32,
- int64, uint8, uint16.
+ * @li x: A 4D Tensor (NHWC or NCHW). Must be one of the following types: float16, float32, float64, int8, int16, int32, int64, uint8, uint16.
  * @li filter: A 3D Tensor (fH, fW, C). Must be the same type as x. \n
 
  *@par Outputs:
@@ -58,4 +57,4 @@ REG_OP(Dilation2D)
 
 } // namespace ge
 
-#endif // OPS_OP_PROTO_INC_DILATION2_D_H_
+#endif // OPS_OP_PROTO_INC_DILATION2D_H_

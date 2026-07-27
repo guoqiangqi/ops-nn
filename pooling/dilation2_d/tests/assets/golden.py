@@ -10,33 +10,24 @@
 # ----------------------------------------------------------------------------
 
 import os
-
-os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+os.environ.setdefault('TF_CPP_MIN_LOG_LEVEL', '3')
 
 import numpy as np
 import tensorflow as tf
 
-__golden__ = {"kernel": {"dilation2_d": "dilation2_d_golden"}}
+__golden__ = {
+    "kernel": {"dilation2_d": "dilation2_d_golden"}
+}
 
 
-def dilation2_d_golden(
-    x,
-    filter,
-    *,
-    strides=None,
-    rates=None,
-    padding_mode="SAME",
-    pads=None,
-    ceil_mode=False,
-    data_format="NHWC",
-    **kwargs,
-):
-    """
+def dilation2_d_golden(x, filter, *, strides=None, rates=None, padding_mode="SAME",
+                      pads=None, ceil_mode=False, data_format="NHWC", **kwargs):
+    '''
     Golden function for dilation2_d.
     All the parameters (names and order) follow @dilation2_d_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
 
-    Uses TensorFlow's tf.nn.dilation2d as the reference computation engine, but
+    Uses TensorFlow's tf.nn.dilation2_d as the reference computation engine, but
     manually computes padding and output size per the SE document formulas to
     ensure consistency with the kernel implementation.
 
@@ -59,7 +50,7 @@ def dilation2_d_golden(
 
     Returns:
         Output tensor (numpy.ndarray) in the same data_format as input.
-    """
+    '''
     if strides is None:
         strides = [1, 1, 1, 1]
     if rates is None:
@@ -69,7 +60,7 @@ def dilation2_d_golden(
 
     # ------------------------------------------------------------------
     # Step 1: NCHW -> NHWC conversion
-    #         tf.nn.dilation2d only supports NHWC data_format.
+    #         tf.nn.dilation2_d only supports NHWC data_format.
     # ------------------------------------------------------------------
     if data_format == "NCHW":
         x = np.transpose(x, (0, 2, 3, 1))
@@ -92,13 +83,13 @@ def dilation2_d_golden(
     filter_h_eff = fH + (fH - 1) * (rate_h - 1)
     filter_w_eff = fW + (fW - 1) * (rate_w - 1)
 
-    # tf.nn.dilation2d expects NHWC-order strides and dilations
+    # tf.nn.dilation2_d expects NHWC-order strides and dilations
     tf_strides = [1, stride_h, stride_w, 1]
     tf_dilations = [1, rate_h, rate_w, 1]
 
     # ------------------------------------------------------------------
     # Step 2: Determine compute dtype
-    #         tf.nn.dilation2d natively supports float16/32/64, int8/16/32/64,
+    #         tf.nn.dilation2_d natively supports float16/32/64, int8/16/32/64,
     #         uint8/16/32/64, bfloat16. For integer types, use float64 for
     #         computation to avoid overflow in x+filter addition, then cast back.
     # ------------------------------------------------------------------
@@ -107,7 +98,7 @@ def dilation2_d_golden(
     # ------------------------------------------------------------------
     # Step 3: Manually compute padding and output size per SE doc formula.
     #
-    # WHY manual padding instead of tf.nn.dilation2d's built-in SAME/VALID:
+    # WHY manual padding instead of tf.nn.dilation2_d's built-in SAME/VALID:
     #
     # 1. TF SAME padding distribution differs from SE doc when rates > 1.
     #    SE doc: pad_top = pad_h // 2, pad_bottom = pad_h - pad_top
@@ -121,7 +112,7 @@ def dilation2_d_golden(
     #
     # SOLUTION: Always compute padding and output size manually (per SE doc),
     # then pad the input explicitly with -inf (so padded positions don't
-    # affect the max), call tf.nn.dilation2d with VALID, and finally crop
+    # affect the max), call tf.nn.dilation2_d with VALID, and finally crop
     # the output to the SE-computed oH x oW.
     #
     # Window positions are consistent because both SE doc and TF use:
@@ -162,7 +153,7 @@ def dilation2_d_golden(
     oH = max(oH, 0)
     oW = max(oW, 0)
 
-    has_padding = pad_top > 0 or pad_bottom > 0 or pad_left > 0 or pad_right > 0
+    has_padding = (pad_top > 0 or pad_bottom > 0 or pad_left > 0 or pad_right > 0)
 
     # ------------------------------------------------------------------
     # Step 4: Handle empty output (oH=0 or oW=0) without calling TF
@@ -176,39 +167,38 @@ def dilation2_d_golden(
 
         # Explicitly pad input with -inf so padded positions do not affect max
         if has_padding:
-            paddings = tf.constant(
-                [
-                    [0, 0],  # N dimension: no padding
-                    [pad_top, pad_bottom],  # H dimension
-                    [pad_left, pad_right],  # W dimension
-                    [0, 0],  # C dimension: no padding
-                ],
-                dtype=tf.int32,
-            )
+            paddings = tf.constant([
+                [0, 0],                  # N dimension: no padding
+                [pad_top, pad_bottom],   # H dimension
+                [pad_left, pad_right],   # W dimension
+                [0, 0]                   # C dimension: no padding
+            ], dtype=tf.int32)
             x_padded = tf.pad(
-                x_tf, paddings, mode="CONSTANT", constant_values=float("-inf")
+                x_tf, paddings,
+                mode='CONSTANT',
+                constant_values=float('-inf')
             )
         else:
             x_padded = x_tf
 
         # ----------------------------------------------------------------
-        # Step 5: Execute dilation via tf.nn.dilation2d with VALID padding
+        # Step 5: Execute dilation via tf.nn.dilation2_d with VALID padding
         #         (always VALID, since we handle padding manually)
         # ----------------------------------------------------------------
-        y_tf = tf.nn.dilation2d(
+        y_tf = tf.nn.dilation2_d(
             input=x_padded,
             filters=filter_tf,
             strides=tf_strides,
             padding="VALID",
             data_format="NHWC",
-            dilations=tf_dilations,
+            dilations=tf_dilations
         )
         y = y_tf.numpy()
 
         # ----------------------------------------------------------------
         # Step 6: Crop output to SE-computed oH x oW
         #
-        # tf.nn.dilation2d VALID may produce more rows/cols than the SE doc
+        # tf.nn.dilation2_d VALID may produce more rows/cols than the SE doc
         # formula (see Step 3 comment). Since window positions are aligned
         # (both use ih = oh*stride_h + fh*rate_h - pad_top), the first oH
         # rows and oW cols are the correct outputs.
@@ -219,7 +209,7 @@ def dilation2_d_golden(
         # Step 7: Restore -inf for all-padded windows (only when padding
         #         was applied).
         #
-        # tf.nn.dilation2d initializes its internal max accumulator to
+        # tf.nn.dilation2_d initializes its internal max accumulator to
         # finfo(compute_dtype).min. When ALL window positions fall on padded
         # (-inf) input cells, -inf + filter = -inf is still less than the
         # accumulator initial value (finfo.min), so the output retains

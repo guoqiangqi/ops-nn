@@ -42,11 +42,12 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, filterShape);
 
     // 校验维度
-    OP_CHECK_IF(xShape->GetDimNum() != 4, OP_LOGE(context, "Dilation2D: x must be 4D, got %zu", xShape->GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xShape->GetDimNum() != 4,
+        OP_LOGE(context, "Dilation2D: x must be 4D, got %zu", xShape->GetDimNum()),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(filterShape->GetDimNum() != 3,
-                OP_LOGE(context, "Dilation2D: filter must be 3D, got %zu", filterShape->GetDimNum()),
-                return ge::GRAPH_FAILED);
+        OP_LOGE(context, "Dilation2D: filter must be 3D, got %zu", filterShape->GetDimNum()),
+        return ge::GRAPH_FAILED);
 
     // 获取属性
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
@@ -69,14 +70,39 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
         W = xShape->GetDim(2);
         C = xShape->GetDim(3);
     }
-    int64_t filterH = filterShape->GetDim(0);
-    int64_t filterW = filterShape->GetDim(1);
+    int64_t filterH, filterW, filterC;
+    if (isNCHW) {
+        filterC = filterShape->GetDim(0);
+        filterH = filterShape->GetDim(1);
+        filterW = filterShape->GetDim(2);
+    } else {
+        filterH = filterShape->GetDim(0);
+        filterW = filterShape->GetDim(1);
+        filterC = filterShape->GetDim(2);
+    }
 
-    // 校验通道匹配
-    OP_CHECK_IF(
-        filterShape->GetDim(2) != C,
-        OP_LOGE(context, "Dilation2D: filter channels (%ld) must match x channels (%ld)", filterShape->GetDim(2), C),
+    OP_CHECK_IF(filterC != C,
+        OP_LOGE(context, "Dilation2D: filter channels (%ld) must match x channels (%ld)",
+            filterC, C),
         return ge::GRAPH_FAILED);
+
+    if (H < 0 || W < 0 || filterH < 0 || filterW < 0) {
+        gert::Shape* yShape = context->GetOutputShape(0);
+        OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+        yShape->SetDimNum(4);
+        if (isNCHW) {
+            yShape->SetDim(0, N);
+            yShape->SetDim(1, C);
+            yShape->SetDim(2, -1);
+            yShape->SetDim(3, -1);
+        } else {
+            yShape->SetDim(0, N);
+            yShape->SetDim(1, -1);
+            yShape->SetDim(2, -1);
+            yShape->SetDim(3, C);
+        }
+        return GRAPH_SUCCESS;
+    }
 
     // strides（索引0）和 rates（索引1）
     auto stridesVec = attrs->GetListInt(ATTR_STRIDES);
@@ -109,8 +135,8 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
         auto padsVec = attrs->GetListInt(ATTR_PADS);
         const int64_t* padsData = padsVec->GetData();
         size_t padsSize = padsVec->GetSize();
-        int64_t padTop = padsData[0], padLeft = padsData[1];
-        int64_t padBottom = padsSize > 2 ? padsData[2] : 0;
+        int64_t padTop = padsData[0], padBottom = padsData[1];
+        int64_t padLeft = padsSize > 2 ? padsData[2] : 0;
         int64_t padRight = padsSize > 3 ? padsData[3] : 0;
         const bool* ceilModePtr = attrs->GetBool(ATTR_CEIL_MODE);
         bool ceilMode = (ceilModePtr != nullptr) ? *ceilModePtr : false;

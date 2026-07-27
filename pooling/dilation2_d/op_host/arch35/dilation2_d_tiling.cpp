@@ -55,11 +55,11 @@ constexpr int32_t NCHW_C_IDX = 1;
 constexpr int32_t NCHW_H_IDX = 2;
 constexpr int32_t NCHW_W_IDX = 3;
 
-// ===== Pads indices [top, left, bottom, right] =====
-constexpr size_t PAD_TOP_IDX = 0;
-constexpr size_t PAD_LEFT_IDX = 1;
-constexpr size_t PAD_BOTTOM_IDX = 2;
-constexpr size_t PAD_RIGHT_IDX = 3;
+// ===== Pads indices [H_top, H_bottom, W_left, W_right] (canndev compatible) =====
+constexpr size_t PAD_H_TOP_IDX = 0;
+constexpr size_t PAD_H_BOTTOM_IDX = 1;
+constexpr size_t PAD_W_LEFT_IDX = 2;
+constexpr size_t PAD_W_RIGHT_IDX = 3;
 
 // ===== Attribute indices (matching def.cpp registration order) =====
 static constexpr size_t ATTR_STRIDES = 0;
@@ -78,7 +78,7 @@ struct Dilation2DCompileInfo {};
 // Parsed tiling parameters
 struct Dilation2DTilingCtx {
     int32_t N = 0, H = 0, W = 0, C = 0;
-    int32_t filterH = 0, filterW = 0;
+    int32_t filterH = 0, filterW = 0, filterC = 0;
     int32_t strideH = 0, strideW = 0, rateH = 0, rateW = 0;
     int32_t oH = 0, oW = 0, padTop = 0, padLeft = 0;
     int32_t isNCHW = 0;
@@ -116,8 +116,10 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static bool IsSupportedDtype(ge::DataType dtype)
 {
-    return dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT || dtype == ge::DT_INT8 || dtype == ge::DT_INT16 ||
-           dtype == ge::DT_INT32 || dtype == ge::DT_INT64 || dtype == ge::DT_UINT8 || dtype == ge::DT_UINT16;
+    return dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT ||
+           dtype == ge::DT_INT8 || dtype == ge::DT_INT16 ||
+           dtype == ge::DT_INT32 || dtype == ge::DT_INT64 ||
+           dtype == ge::DT_UINT8 || dtype == ge::DT_UINT16;
 }
 
 static ge::graphStatus CheckInputDtype(gert::TilingContext* context)
@@ -133,26 +135,39 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context)
     }
     if (!IsSupportedDtype(inputDtype)) {
         OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
-                                  ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
-                                  "float16, float32, int8, int16, int32, int64, uint8 and uint16");
+            ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+            "float16, float32, int8, int16, int32, int64, uint8 and uint16");
         return ge::GRAPH_FAILED;
+    }
+    auto filterDesc = context->GetInputDesc(1);
+    if (filterDesc != nullptr) {
+        auto filterDtype = filterDesc->GetDataType();
+        if (filterDtype != inputDtype) {
+            std::string dtypeMsg = std::string(ge::TypeUtils::DataTypeToSerialString(inputDtype)) +
+                " and " + std::string(ge::TypeUtils::DataTypeToSerialString(filterDtype));
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x and filter",
+                dtypeMsg.c_str(), "dtype of x and filter must be the same");
+            return ge::GRAPH_FAILED;
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
 
 // ===== Shape validation =====
 
-static ge::graphStatus ValidateInputShapes(gert::TilingContext* context, const gert::Shape& xShape,
-                                           const gert::Shape& filterShape)
+static ge::graphStatus ValidateInputShapes(gert::TilingContext* context,
+    const gert::Shape& xShape, const gert::Shape& filterShape)
 {
     if (xShape.GetDimNum() != X_DIM_NUM) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(xShape.GetDimNum()).c_str(),
-                                     (std::to_string(X_DIM_NUM) + "D").c_str());
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
+            std::to_string(xShape.GetDimNum()).c_str(),
+            (std::to_string(X_DIM_NUM) + "D").c_str());
         return ge::GRAPH_FAILED;
     }
     if (filterShape.GetDimNum() != FILTER_DIM_NUM) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "filter", std::to_string(filterShape.GetDimNum()).c_str(),
-                                     (std::to_string(FILTER_DIM_NUM) + "D").c_str());
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "filter",
+            std::to_string(filterShape.GetDimNum()).c_str(),
+            (std::to_string(FILTER_DIM_NUM) + "D").c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -185,7 +200,8 @@ static ge::graphStatus HandleZeroDimTiling(gert::TilingContext* context)
 
 // ===== Attribute parsing =====
 
-static void ParseInputDimensions(const gert::Shape& xShape, const gert::Shape& filterShape, Dilation2DTilingCtx& params)
+static void ParseInputDimensions(const gert::Shape& xShape, const gert::Shape& filterShape,
+    Dilation2DTilingCtx& params)
 {
     params.N = static_cast<int32_t>(xShape.GetDim(0));
     if (params.isNCHW) {
@@ -197,43 +213,53 @@ static void ParseInputDimensions(const gert::Shape& xShape, const gert::Shape& f
         params.W = static_cast<int32_t>(xShape.GetDim(NHWC_W_IDX));
         params.C = static_cast<int32_t>(xShape.GetDim(NHWC_C_IDX));
     }
-    params.filterH = static_cast<int32_t>(filterShape.GetDim(0));
-    params.filterW = static_cast<int32_t>(filterShape.GetDim(1));
+    if (params.isNCHW) {
+        params.filterC = static_cast<int32_t>(filterShape.GetDim(0));
+        params.filterH = static_cast<int32_t>(filterShape.GetDim(1));
+        params.filterW = static_cast<int32_t>(filterShape.GetDim(2));
+    } else {
+        params.filterH = static_cast<int32_t>(filterShape.GetDim(0));
+        params.filterW = static_cast<int32_t>(filterShape.GetDim(1));
+        params.filterC = static_cast<int32_t>(filterShape.GetDim(2));
+    }
 }
 
-static ge::graphStatus ParseStridesAndRates(gert::TilingContext* context, const gert::RuntimeAttrs* attrs,
-                                            Dilation2DTilingCtx& params)
+static ge::graphStatus ParseStridesAndRates(gert::TilingContext* context,
+    const gert::RuntimeAttrs* attrs, Dilation2DTilingCtx& params)
 {
     auto stridesVec = attrs->GetListInt(ATTR_STRIDES);
     OP_CHECK_NULL_WITH_CONTEXT(context, stridesVec);
     if (stridesVec->GetSize() != STRIDES_RATES_SIZE) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "strides",
-                                              std::to_string(stridesVec->GetSize()).c_str(),
-                                              "strides must have 4 elements");
+            std::to_string(stridesVec->GetSize()).c_str(),
+            "strides must have 4 elements");
         return ge::GRAPH_FAILED;
     }
     auto ratesVec = attrs->GetListInt(ATTR_RATES);
     OP_CHECK_NULL_WITH_CONTEXT(context, ratesVec);
     if (ratesVec->GetSize() != STRIDES_RATES_SIZE) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context->GetNodeName(), "rates", std::to_string(ratesVec->GetSize()).c_str(), "rates must have 4 elements");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "rates",
+            std::to_string(ratesVec->GetSize()).c_str(),
+            "rates must have 4 elements");
         return ge::GRAPH_FAILED;
     }
     const int64_t* stridesData = stridesVec->GetData();
     const int64_t* ratesData = ratesVec->GetData();
     int32_t cIdx = params.isNCHW ? NCHW_C_IDX : NHWC_C_IDX;
     if (stridesData[0] != 1 || stridesData[cIdx] != 1) {
-        std::string s = "[" + std::to_string(stridesData[0]) + "," + std::to_string(stridesData[1]) + "," +
-                        std::to_string(stridesData[2]) + "," + std::to_string(stridesData[3]) + "]";
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "strides", s.c_str(),
-                                              "N and C dimensions of strides must be 1");
+        std::string s = "[" + std::to_string(stridesData[0]) + "," +
+            std::to_string(stridesData[1]) + "," + std::to_string(stridesData[2]) +
+            "," + std::to_string(stridesData[3]) + "]";
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "strides",
+            s.c_str(), "N and C dimensions of strides must be 1");
         return ge::GRAPH_FAILED;
     }
     if (ratesData[0] != 1 || ratesData[cIdx] != 1) {
-        std::string s = "[" + std::to_string(ratesData[0]) + "," + std::to_string(ratesData[1]) + "," +
-                        std::to_string(ratesData[2]) + "," + std::to_string(ratesData[3]) + "]";
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "rates", s.c_str(),
-                                              "N and C dimensions of rates must be 1");
+        std::string s = "[" + std::to_string(ratesData[0]) + "," +
+            std::to_string(ratesData[1]) + "," + std::to_string(ratesData[2]) +
+            "," + std::to_string(ratesData[3]) + "]";
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "rates",
+            s.c_str(), "N and C dimensions of rates must be 1");
         return ge::GRAPH_FAILED;
     }
     if (params.isNCHW) {
@@ -252,18 +278,25 @@ static ge::graphStatus ParseStridesAndRates(gert::TilingContext* context, const 
 
 // ===== Output size and padding computation =====
 
-static void ComputeCalculatedPadding(const gert::RuntimeAttrs* attrs, Dilation2DTilingCtx& params, int32_t filterHEff,
-                                     int32_t filterWEff)
+static ge::graphStatus ComputeCalculatedPadding(gert::TilingContext* context,
+    const gert::RuntimeAttrs* attrs,
+    Dilation2DTilingCtx& params, int32_t filterHEff, int32_t filterWEff)
 {
     auto padsVec = attrs->GetListInt(ATTR_PADS);
     int32_t padTop = 0, padLeft = 0, padBottom = 0, padRight = 0;
     if (padsVec != nullptr) {
         const int64_t* padsData = padsVec->GetData();
         size_t padsSize = padsVec->GetSize();
-        padTop = static_cast<int32_t>(padsData[PAD_TOP_IDX]);
-        padLeft = static_cast<int32_t>(padsData[PAD_LEFT_IDX]);
-        padBottom = padsSize > PAD_BOTTOM_IDX ? static_cast<int32_t>(padsData[PAD_BOTTOM_IDX]) : 0;
-        padRight = padsSize > PAD_RIGHT_IDX ? static_cast<int32_t>(padsData[PAD_RIGHT_IDX]) : 0;
+        padTop = static_cast<int32_t>(padsData[PAD_H_TOP_IDX]);
+        padBottom = static_cast<int32_t>(padsData[PAD_H_BOTTOM_IDX]);
+        padLeft = padsSize > PAD_W_LEFT_IDX ? static_cast<int32_t>(padsData[PAD_W_LEFT_IDX]) : 0;
+        padRight = padsSize > PAD_W_RIGHT_IDX ? static_cast<int32_t>(padsData[PAD_W_RIGHT_IDX]) : 0;
+    }
+    if (padTop >= filterHEff || padBottom >= filterHEff || padLeft >= filterWEff || padRight >= filterWEff) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "pads",
+            "pads must be less than window size when using CALCULATED mode",
+            "pads values must be smaller than effective filter size");
+        return ge::GRAPH_FAILED;
     }
     const bool* ceilModePtr = attrs->GetBool(ATTR_CEIL_MODE);
     bool ceilMode = (ceilModePtr != nullptr) ? *ceilModePtr : false;
@@ -278,9 +311,11 @@ static void ComputeCalculatedPadding(const gert::RuntimeAttrs* attrs, Dilation2D
     }
     params.padTop = padTop;
     params.padLeft = padLeft;
+    return ge::GRAPH_SUCCESS;
 }
 
-static void ComputeOutputAndPadding(const gert::RuntimeAttrs* attrs, Dilation2DTilingCtx& params)
+static ge::graphStatus ComputeOutputAndPadding(gert::TilingContext* context,
+    const gert::RuntimeAttrs* attrs, Dilation2DTilingCtx& params)
 {
     int32_t filterHEff = params.filterH + (params.filterH - 1) * (params.rateH - 1);
     int32_t filterWEff = params.filterW + (params.filterW - 1) * (params.rateW - 1);
@@ -297,15 +332,16 @@ static void ComputeOutputAndPadding(const gert::RuntimeAttrs* attrs, Dilation2DT
         params.padTop = 0;
         params.padLeft = 0;
     } else {
-        ComputeCalculatedPadding(attrs, params, filterHEff, filterWEff);
+        return ComputeCalculatedPadding(context, attrs, params, filterHEff, filterWEff);
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 // ===== Parse + Compute orchestrator =====
 
-static ge::graphStatus ParseAndCompute(gert::TilingContext* context, const gert::Shape& xShape,
-                                       const gert::Shape& filterShape, const gert::RuntimeAttrs* attrs,
-                                       Dilation2DTilingCtx& params)
+static ge::graphStatus ParseAndCompute(gert::TilingContext* context,
+    const gert::Shape& xShape, const gert::Shape& filterShape,
+    const gert::RuntimeAttrs* attrs, Dilation2DTilingCtx& params)
 {
     const char* dataFormatStr = attrs->GetStr(ATTR_DATA_FORMAT);
     std::string dataFormat = (dataFormatStr != nullptr) ? dataFormatStr : DEFAULT_DATA_FORMAT;
@@ -316,13 +352,13 @@ static ge::graphStatus ParseAndCompute(gert::TilingContext* context, const gert:
     if (ParseStridesAndRates(context, attrs, params) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    ComputeOutputAndPadding(attrs, params);
-    return ge::GRAPH_SUCCESS;
+    return ComputeOutputAndPadding(context, attrs, params);
 }
 
 // ===== Core split + TilingData fill =====
 
-static ge::graphStatus FillTilingData(gert::TilingContext* context, Dilation2DTilingCtx& params, int64_t maxCoreNum)
+static ge::graphStatus FillTilingData(gert::TilingContext* context,
+    Dilation2DTilingCtx& params, int64_t maxCoreNum)
 {
     params.totalElements = static_cast<int64_t>(params.N) * params.oH * params.oW * params.C;
     if (params.totalElements == 0) {
@@ -399,11 +435,13 @@ static ge::graphStatus Dilation2DTilingFunc(gert::TilingContext* context)
     uint32_t blockDim = (params.needCoreNum > 0) ? static_cast<uint32_t>(params.needCoreNum) : DEFAULT_BLOCK_DIM;
     context->SetBlockDim(blockDim);
     OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
-                OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize), return ge::GRAPH_FAILED);
+        OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize),
+        return ge::GRAPH_FAILED);
     auto res = context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize failed"), return ge::GRAPH_FAILED);
-    uint64_t tilingKey = params.isNCHW ? GET_TPL_TILING_KEY(DILATION2D_MODE_NCHW) :
-                                         GET_TPL_TILING_KEY(DILATION2D_MODE_NHWC);
+    OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
+        OP_LOGE(context, "SetLocalMemorySize failed"), return ge::GRAPH_FAILED);
+    uint64_t tilingKey = params.isNCHW ? GET_TPL_TILING_KEY(DILATION2D_MODE_NCHW)
+                                       : GET_TPL_TILING_KEY(DILATION2D_MODE_NHWC);
     context->SetTilingKey(tilingKey);
     return ge::GRAPH_SUCCESS;
 }

@@ -15,8 +15,8 @@
  * \brief dilation2_d tiling key declare (NHWC/NCHW modes, no dtype enumeration)
  */
 
-#ifndef __DILATION2_D_TILING_KEY_H__
-#define __DILATION2_D_TILING_KEY_H__
+#ifndef __DILATION2D_TILING_KEY_H__
+#define __DILATION2D_TILING_KEY_H__
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
@@ -24,10 +24,13 @@
 #define DILATION2D_MODE_NHWC 0
 #define DILATION2D_MODE_NCHW 1
 
-ASCENDC_TPL_ARGS_DECL(Dilation2D, ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, DILATION2D_MODE_NHWC,
-                                                        DILATION2D_MODE_NCHW));
+ASCENDC_TPL_ARGS_DECL(
+    Dilation2D,
+    ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST,
+        DILATION2D_MODE_NHWC, DILATION2D_MODE_NCHW));
 
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, DILATION2D_MODE_NHWC,
-                                                          DILATION2D_MODE_NCHW)));
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(
+    ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST,
+        DILATION2D_MODE_NHWC, DILATION2D_MODE_NCHW)));
 
-#endif // __DILATION2_D_TILING_KEY_H__
+#endif // __DILATION2D_TILING_KEY_H__

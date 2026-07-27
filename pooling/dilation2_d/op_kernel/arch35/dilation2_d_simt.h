@@ -61,10 +61,14 @@ __simt_callee__ __aicore__ inline T GetMinInit()
 // 修复问题5: ih/iw 使用 int64_t 防御性转换，与 MDE 一致
 // 修复uint8溢出: 整数类型加法提升为int32_t中间计算并饱和截断，与golden一致
 template <typename T, bool IsNCHW>
-__simt_callee__ __aicore__ inline T ComputeMaxVal(int32_t b, int32_t oh, int32_t ow, int32_t c, int32_t H, int32_t W,
-                                                  int32_t C, int32_t filterH, int32_t filterW, int32_t strideH,
-                                                  int32_t strideW, int32_t rateH, int32_t rateW, int32_t padTop,
-                                                  int32_t padLeft, __gm__ T* x, __gm__ T* filter)
+__simt_callee__ __aicore__ inline T ComputeMaxVal(
+    int32_t b, int32_t oh, int32_t ow, int32_t c,
+    int32_t H, int32_t W, int32_t C,
+    int32_t filterH, int32_t filterW,
+    int32_t strideH, int32_t strideW,
+    int32_t rateH, int32_t rateW,
+    int32_t padTop, int32_t padLeft,
+    __gm__ T* x, __gm__ T* filter)
 {
     T maxVal = GetMinInit<T>();
     for (int32_t fh = 0; fh < filterH; ++fh) {
@@ -74,11 +78,19 @@ __simt_callee__ __aicore__ inline T ComputeMaxVal(int32_t b, int32_t oh, int32_t
             if (ih >= 0 && ih < H && iw >= 0 && iw < W) {
                 int64_t xIdx;
                 if constexpr (IsNCHW) {
-                    xIdx = static_cast<int64_t>(b) * C * H * W + static_cast<int64_t>(c) * H * W + ih * W + iw;
+                    xIdx = static_cast<int64_t>(b) * C * H * W
+                         + static_cast<int64_t>(c) * H * W + ih * W + iw;
                 } else {
-                    xIdx = static_cast<int64_t>(b) * H * W * C + ih * W * C + iw * C + c;
+                    xIdx = static_cast<int64_t>(b) * H * W * C
+                         + ih * W * C + iw * C + c;
                 }
-                int64_t fIdx = static_cast<int64_t>(fh) * filterW * C + static_cast<int64_t>(fw) * C + c;
+                int64_t fIdx;
+                if constexpr (IsNCHW) {
+                    fIdx = static_cast<int64_t>(c) * filterH * filterW
+                         + static_cast<int64_t>(fh) * filterW + fw;
+                } else {
+                    fIdx = static_cast<int64_t>(fh) * filterW * C + static_cast<int64_t>(fw) * C + c;
+                }
                 if constexpr (std::is_integral_v<T>) {
                     if constexpr (sizeof(T) <= 4) {
                         int32_t raw = static_cast<int32_t>(x[xIdx]) + static_cast<int32_t>(filter[fIdx]);
@@ -112,14 +124,23 @@ __simt_callee__ __aicore__ inline T ComputeMaxVal(int32_t b, int32_t oh, int32_t
 // NHWC 专用 VF kernel（32位索引）
 // 坐标分解顺序：C → oW → oH → N（NHWC 内存布局最内维是 C）
 template <typename T, typename IDX_T>
-__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpDilation2DSimtKernelNHWC32(
-    IDX_T totalElements, int32_t N, int32_t H, int32_t W, int32_t C, int32_t oH, int32_t oW, int32_t filterH,
-    int32_t filterW, int32_t strideH, int32_t strideW, int32_t rateH, int32_t rateW, int32_t padTop, int32_t padLeft,
-    IDX_T magicC, IDX_T shiftC, IDX_T magicOW, IDX_T shiftOW, IDX_T magicOH, IDX_T shiftOH, __gm__ T* x,
-    __gm__ T* filter, __gm__ T* y)
+__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
+inline void OpDilation2DSimtKernelNHWC32(
+    IDX_T totalElements,
+    int32_t N, int32_t H, int32_t W, int32_t C,
+    int32_t oH, int32_t oW,
+    int32_t filterH, int32_t filterW,
+    int32_t strideH, int32_t strideW,
+    int32_t rateH, int32_t rateW,
+    int32_t padTop, int32_t padLeft,
+    IDX_T magicC, IDX_T shiftC,
+    IDX_T magicOW, IDX_T shiftOW,
+    IDX_T magicOH, IDX_T shiftOH,
+    __gm__ T* x, __gm__ T* filter, __gm__ T* y)
 {
     IDX_T gridStride = static_cast<IDX_T>(blockDim.x) * static_cast<IDX_T>(gridDim.x);
-    for (IDX_T globalIdx = static_cast<IDX_T>(blockIdx.x) * blockDim.x + threadIdx.x; globalIdx < totalElements;
+    for (IDX_T globalIdx = static_cast<IDX_T>(blockIdx.x) * blockDim.x + threadIdx.x;
+         globalIdx < totalElements;
          globalIdx += gridStride) {
         // NHWC 坐标分解：globalIdx = b*oH*oW*C + oh*oW*C + ow*C + c
         IDX_T afterC = Simt::UintDiv(globalIdx, magicC, shiftC);
@@ -130,8 +151,9 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpDilation2DSim
         int32_t oh = static_cast<int32_t>(afterOW - afterOH * static_cast<IDX_T>(oH));
         int32_t b = static_cast<int32_t>(afterOH);
 
-        T maxVal = ComputeMaxVal<T, false>(b, oh, ow, c, H, W, C, filterH, filterW, strideH, strideW, rateH, rateW,
-                                           padTop, padLeft, x, filter);
+        T maxVal = ComputeMaxVal<T, false>(
+            b, oh, ow, c, H, W, C, filterH, filterW,
+            strideH, strideW, rateH, rateW, padTop, padLeft, x, filter);
 
         // NHWC 输出：globalIdx 本身就是正确的线性索引
         y[globalIdx] = maxVal;
@@ -142,14 +164,23 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpDilation2DSim
 // 坐标分解顺序：W → H → C → N（NCHW 内存布局最内维是 W）
 // TTK第2轮P0修复：NCHW 需要独立的坐标分解顺序
 template <typename T, typename IDX_T>
-__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpDilation2DSimtKernelNCHW32(
-    IDX_T totalElements, int32_t N, int32_t H, int32_t W, int32_t C, int32_t oH, int32_t oW, int32_t filterH,
-    int32_t filterW, int32_t strideH, int32_t strideW, int32_t rateH, int32_t rateW, int32_t padTop, int32_t padLeft,
-    IDX_T magicW, IDX_T shiftW, IDX_T magicH, IDX_T shiftH, IDX_T magicC2, IDX_T shiftC2, __gm__ T* x, __gm__ T* filter,
-    __gm__ T* y)
+__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
+inline void OpDilation2DSimtKernelNCHW32(
+    IDX_T totalElements,
+    int32_t N, int32_t H, int32_t W, int32_t C,
+    int32_t oH, int32_t oW,
+    int32_t filterH, int32_t filterW,
+    int32_t strideH, int32_t strideW,
+    int32_t rateH, int32_t rateW,
+    int32_t padTop, int32_t padLeft,
+    IDX_T magicW, IDX_T shiftW,
+    IDX_T magicH, IDX_T shiftH,
+    IDX_T magicC2, IDX_T shiftC2,
+    __gm__ T* x, __gm__ T* filter, __gm__ T* y)
 {
     IDX_T gridStride = static_cast<IDX_T>(blockDim.x) * static_cast<IDX_T>(gridDim.x);
-    for (IDX_T globalIdx = static_cast<IDX_T>(blockIdx.x) * blockDim.x + threadIdx.x; globalIdx < totalElements;
+    for (IDX_T globalIdx = static_cast<IDX_T>(blockIdx.x) * blockDim.x + threadIdx.x;
+         globalIdx < totalElements;
          globalIdx += gridStride) {
         // NCHW 坐标分解：globalIdx = b*C*oH*oW + c*oH*oW + oh*oW + ow
         IDX_T afterW = Simt::UintDiv(globalIdx, magicW, shiftW);
@@ -160,8 +191,9 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpDilation2DSim
         int32_t c = static_cast<int32_t>(afterH - afterC * static_cast<IDX_T>(C));
         int32_t b = static_cast<int32_t>(afterC);
 
-        T maxVal = ComputeMaxVal<T, true>(b, oh, ow, c, H, W, C, filterH, filterW, strideH, strideW, rateH, rateW,
-                                          padTop, padLeft, x, filter);
+        T maxVal = ComputeMaxVal<T, true>(
+            b, oh, ow, c, H, W, C, filterH, filterW,
+            strideH, strideW, rateH, rateW, padTop, padLeft, x, filter);
 
         // NCHW 输出：globalIdx 本身就是正确的线性索引
         y[globalIdx] = maxVal;
@@ -170,14 +202,23 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpDilation2DSim
 
 // NHWC 专用 VF kernel（64位索引）
 template <typename T, typename IDX_T>
-__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpDilation2DSimtKernelNHWC64(
-    IDX_T totalElements, int32_t N, int32_t H, int32_t W, int32_t C, int32_t oH, int32_t oW, int32_t filterH,
-    int32_t filterW, int32_t strideH, int32_t strideW, int32_t rateH, int32_t rateW, int32_t padTop, int32_t padLeft,
-    IDX_T magicC, IDX_T shiftC, IDX_T magicOW, IDX_T shiftOW, IDX_T magicOH, IDX_T shiftOH, __gm__ T* x,
-    __gm__ T* filter, __gm__ T* y)
+__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
+inline void OpDilation2DSimtKernelNHWC64(
+    IDX_T totalElements,
+    int32_t N, int32_t H, int32_t W, int32_t C,
+    int32_t oH, int32_t oW,
+    int32_t filterH, int32_t filterW,
+    int32_t strideH, int32_t strideW,
+    int32_t rateH, int32_t rateW,
+    int32_t padTop, int32_t padLeft,
+    IDX_T magicC, IDX_T shiftC,
+    IDX_T magicOW, IDX_T shiftOW,
+    IDX_T magicOH, IDX_T shiftOH,
+    __gm__ T* x, __gm__ T* filter, __gm__ T* y)
 {
     IDX_T gridStride = static_cast<IDX_T>(blockDim.x) * static_cast<IDX_T>(gridDim.x);
-    for (IDX_T globalIdx = static_cast<IDX_T>(blockIdx.x) * blockDim.x + threadIdx.x; globalIdx < totalElements;
+    for (IDX_T globalIdx = static_cast<IDX_T>(blockIdx.x) * blockDim.x + threadIdx.x;
+         globalIdx < totalElements;
          globalIdx += gridStride) {
         IDX_T afterC = Simt::UintDiv(globalIdx, magicC, shiftC);
         int32_t c = static_cast<int32_t>(globalIdx - afterC * static_cast<IDX_T>(C));
@@ -187,8 +228,9 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpDilation2DSim
         int32_t oh = static_cast<int32_t>(afterOW - afterOH * static_cast<IDX_T>(oH));
         int32_t b = static_cast<int32_t>(afterOH);
 
-        T maxVal = ComputeMaxVal<T, false>(b, oh, ow, c, H, W, C, filterH, filterW, strideH, strideW, rateH, rateW,
-                                           padTop, padLeft, x, filter);
+        T maxVal = ComputeMaxVal<T, false>(
+            b, oh, ow, c, H, W, C, filterH, filterW,
+            strideH, strideW, rateH, rateW, padTop, padLeft, x, filter);
 
         y[globalIdx] = maxVal;
     }
@@ -196,14 +238,23 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpDilation2DSim
 
 // NCHW 专用 VF kernel（64位索引）
 template <typename T, typename IDX_T>
-__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpDilation2DSimtKernelNCHW64(
-    IDX_T totalElements, int32_t N, int32_t H, int32_t W, int32_t C, int32_t oH, int32_t oW, int32_t filterH,
-    int32_t filterW, int32_t strideH, int32_t strideW, int32_t rateH, int32_t rateW, int32_t padTop, int32_t padLeft,
-    IDX_T magicW, IDX_T shiftW, IDX_T magicH, IDX_T shiftH, IDX_T magicC2, IDX_T shiftC2, __gm__ T* x, __gm__ T* filter,
-    __gm__ T* y)
+__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
+inline void OpDilation2DSimtKernelNCHW64(
+    IDX_T totalElements,
+    int32_t N, int32_t H, int32_t W, int32_t C,
+    int32_t oH, int32_t oW,
+    int32_t filterH, int32_t filterW,
+    int32_t strideH, int32_t strideW,
+    int32_t rateH, int32_t rateW,
+    int32_t padTop, int32_t padLeft,
+    IDX_T magicW, IDX_T shiftW,
+    IDX_T magicH, IDX_T shiftH,
+    IDX_T magicC2, IDX_T shiftC2,
+    __gm__ T* x, __gm__ T* filter, __gm__ T* y)
 {
     IDX_T gridStride = static_cast<IDX_T>(blockDim.x) * static_cast<IDX_T>(gridDim.x);
-    for (IDX_T globalIdx = static_cast<IDX_T>(blockIdx.x) * blockDim.x + threadIdx.x; globalIdx < totalElements;
+    for (IDX_T globalIdx = static_cast<IDX_T>(blockIdx.x) * blockDim.x + threadIdx.x;
+         globalIdx < totalElements;
          globalIdx += gridStride) {
         IDX_T afterW = Simt::UintDiv(globalIdx, magicW, shiftW);
         int32_t ow = static_cast<int32_t>(globalIdx - afterW * static_cast<IDX_T>(oW));
@@ -213,8 +264,9 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpDilation2DSim
         int32_t c = static_cast<int32_t>(afterH - afterC * static_cast<IDX_T>(C));
         int32_t b = static_cast<int32_t>(afterC);
 
-        T maxVal = ComputeMaxVal<T, true>(b, oh, ow, c, H, W, C, filterH, filterW, strideH, strideW, rateH, rateW,
-                                          padTop, padLeft, x, filter);
+        T maxVal = ComputeMaxVal<T, true>(
+            b, oh, ow, c, H, W, C, filterH, filterW,
+            strideH, strideW, rateH, rateW, padTop, padLeft, x, filter);
 
         y[globalIdx] = maxVal;
     }
@@ -225,11 +277,12 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpDilation2DSim
 // NCHW: W → H → C → N（最内维是 W）
 // NHWC: C → W → H → N（最内维是 C）
 template <typename T, bool IsNCHW>
-__aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR y, const Dilation2DTilingData* tilingData)
+__aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR y,
+                                const Dilation2DTilingData* tilingData)
 {
-    __gm__ T* x_gm = (__gm__ T*)x;
-    __gm__ T* filter_gm = (__gm__ T*)filter;
-    __gm__ T* y_gm = (__gm__ T*)y;
+    __gm__ T* x_gm = (__gm__ T*) x;
+    __gm__ T* filter_gm = (__gm__ T*) filter;
+    __gm__ T* y_gm = (__gm__ T*) y;
     int32_t C = tilingData->C;
     int32_t oW = tilingData->oW;
     int32_t oH = tilingData->oH;
@@ -247,20 +300,30 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR y, const Dilat
             GetUintDivMagicAndShift(mH, sH, static_cast<uint32_t>(oH));
             GetUintDivMagicAndShift(mC2, sC2, static_cast<uint32_t>(C));
             asc_vf_call<OpDilation2DSimtKernelNCHW32<T, uint32_t>>(
-                dim3(THREAD_NUM), static_cast<uint32_t>(tilingData->totalElements), tilingData->N, tilingData->H,
-                tilingData->W, C, oH, oW, tilingData->filterH, tilingData->filterW, tilingData->strideH,
-                tilingData->strideW, tilingData->rateH, tilingData->rateW, tilingData->padTop, tilingData->padLeft, mW,
-                sW, mH, sH, mC2, sC2, x_gm, filter_gm, y_gm);
+                dim3(THREAD_NUM),
+                static_cast<uint32_t>(tilingData->totalElements),
+                tilingData->N, tilingData->H, tilingData->W, C,
+                oH, oW, tilingData->filterH, tilingData->filterW,
+                tilingData->strideH, tilingData->strideW,
+                tilingData->rateH, tilingData->rateW,
+                tilingData->padTop, tilingData->padLeft,
+                mW, sW, mH, sH, mC2, sC2,
+                x_gm, filter_gm, y_gm);
         } else {
             uint64_t mW = 0, sW = 0, mH = 0, sH = 0, mC2 = 0, sC2 = 0;
             GetUintDivMagicAndShift(mW, sW, static_cast<uint64_t>(oW));
             GetUintDivMagicAndShift(mH, sH, static_cast<uint64_t>(oH));
             GetUintDivMagicAndShift(mC2, sC2, static_cast<uint64_t>(C));
             asc_vf_call<OpDilation2DSimtKernelNCHW64<T, uint64_t>>(
-                dim3(THREAD_NUM), static_cast<uint64_t>(tilingData->totalElements), tilingData->N, tilingData->H,
-                tilingData->W, C, oH, oW, tilingData->filterH, tilingData->filterW, tilingData->strideH,
-                tilingData->strideW, tilingData->rateH, tilingData->rateW, tilingData->padTop, tilingData->padLeft, mW,
-                sW, mH, sH, mC2, sC2, x_gm, filter_gm, y_gm);
+                dim3(THREAD_NUM),
+                static_cast<uint64_t>(tilingData->totalElements),
+                tilingData->N, tilingData->H, tilingData->W, C,
+                oH, oW, tilingData->filterH, tilingData->filterW,
+                tilingData->strideH, tilingData->strideW,
+                tilingData->rateH, tilingData->rateW,
+                tilingData->padTop, tilingData->padLeft,
+                mW, sW, mH, sH, mC2, sC2,
+                x_gm, filter_gm, y_gm);
         }
     } else {
         // NHWC 路径：坐标分解 C → W → H → N
@@ -270,20 +333,30 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR y, const Dilat
             GetUintDivMagicAndShift(mOW, sOW, static_cast<uint32_t>(oW));
             GetUintDivMagicAndShift(mOH, sOH, static_cast<uint32_t>(oH));
             asc_vf_call<OpDilation2DSimtKernelNHWC32<T, uint32_t>>(
-                dim3(THREAD_NUM), static_cast<uint32_t>(tilingData->totalElements), tilingData->N, tilingData->H,
-                tilingData->W, C, oH, oW, tilingData->filterH, tilingData->filterW, tilingData->strideH,
-                tilingData->strideW, tilingData->rateH, tilingData->rateW, tilingData->padTop, tilingData->padLeft, mC,
-                sC, mOW, sOW, mOH, sOH, x_gm, filter_gm, y_gm);
+                dim3(THREAD_NUM),
+                static_cast<uint32_t>(tilingData->totalElements),
+                tilingData->N, tilingData->H, tilingData->W, C,
+                oH, oW, tilingData->filterH, tilingData->filterW,
+                tilingData->strideH, tilingData->strideW,
+                tilingData->rateH, tilingData->rateW,
+                tilingData->padTop, tilingData->padLeft,
+                mC, sC, mOW, sOW, mOH, sOH,
+                x_gm, filter_gm, y_gm);
         } else {
             uint64_t mC = 0, sC = 0, mOW = 0, sOW = 0, mOH = 0, sOH = 0;
             GetUintDivMagicAndShift(mC, sC, static_cast<uint64_t>(C));
             GetUintDivMagicAndShift(mOW, sOW, static_cast<uint64_t>(oW));
             GetUintDivMagicAndShift(mOH, sOH, static_cast<uint64_t>(oH));
             asc_vf_call<OpDilation2DSimtKernelNHWC64<T, uint64_t>>(
-                dim3(THREAD_NUM), static_cast<uint64_t>(tilingData->totalElements), tilingData->N, tilingData->H,
-                tilingData->W, C, oH, oW, tilingData->filterH, tilingData->filterW, tilingData->strideH,
-                tilingData->strideW, tilingData->rateH, tilingData->rateW, tilingData->padTop, tilingData->padLeft, mC,
-                sC, mOW, sOW, mOH, sOH, x_gm, filter_gm, y_gm);
+                dim3(THREAD_NUM),
+                static_cast<uint64_t>(tilingData->totalElements),
+                tilingData->N, tilingData->H, tilingData->W, C,
+                oH, oW, tilingData->filterH, tilingData->filterW,
+                tilingData->strideH, tilingData->strideW,
+                tilingData->rateH, tilingData->rateW,
+                tilingData->padTop, tilingData->padLeft,
+                mC, sC, mOW, sOW, mOH, sOH,
+                x_gm, filter_gm, y_gm);
         }
     }
 }

@@ -12,7 +12,7 @@
 
 /*!
  * \file dilation2_d.cpp
- * \brief kernel entry point for dilation2_d operator (arch35)
+ * \brief kernel entry point for dilation2_d operator (optimized)
  *
  * R007: if constexpr 编译期分发 NHWC/NCHW（schMode 编码场景模式）
  * R004: DTYPE_X 宏自动匹配 dtype（不枚举 dtype）
@@ -21,7 +21,8 @@
 #include "dilation2_d_simt.h"
 
 template <uint32_t schMode>
-__global__ __aicore__ void dilation2_d(GM_ADDR x, GM_ADDR filter, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void dilation2_d(GM_ADDR x, GM_ADDR filter, GM_ADDR y,
+                                       GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(Dilation2DTilingData);
     GET_TILING_DATA_WITH_STRUCT(Dilation2DTilingData, tilingData, tiling);

@@ -15,27 +15,27 @@
  * \brief tiling data struct for dilation2_d operator
  */
 
-#ifndef _DILATION2_D_TILING_DATA_H_
-#define _DILATION2_D_TILING_DATA_H_
+#ifndef _DILATION2D_TILING_DATA_H_
+#define _DILATION2D_TILING_DATA_H_
 
 struct Dilation2DTilingData {
-    int32_t needCoreNum;   // 实际启动核数
-    int64_t totalElements; // 输出总元素数 = N * oH * oW * C
-    int32_t N;             // batch 维度
-    int32_t H;             // 输入高度
-    int32_t W;             // 输入宽度
-    int32_t C;             // 通道数
-    int32_t oH;            // 输出高度
-    int32_t oW;            // 输出宽度
-    int32_t filterH;       // 滤波器高度
-    int32_t filterW;       // 滤波器宽度
-    int32_t strideH;       // H 方向步幅
-    int32_t strideW;       // W 方向步幅
-    int32_t rateH;         // H 方向膨胀率
-    int32_t rateW;         // W 方向膨胀率
-    int32_t padTop;        // H 方向上方 padding
-    int32_t padLeft;       // W 方向左侧 padding
-    int32_t isNCHW;        // 数据格式标志：0=NHWC, 1=NCHW
+    int32_t needCoreNum;       // 实际启动核数
+    int64_t totalElements;     // 输出总元素数 = N * oH * oW * C
+    int32_t N;                 // batch 维度
+    int32_t H;                 // 输入高度
+    int32_t W;                 // 输入宽度
+    int32_t C;                 // 通道数
+    int32_t oH;                // 输出高度
+    int32_t oW;                // 输出宽度
+    int32_t filterH;           // 滤波器高度
+    int32_t filterW;           // 滤波器宽度
+    int32_t strideH;           // H 方向步幅
+    int32_t strideW;           // W 方向步幅
+    int32_t rateH;             // H 方向膨胀率
+    int32_t rateW;             // W 方向膨胀率
+    int32_t padTop;            // H 方向上方 padding
+    int32_t padLeft;           // W 方向左侧 padding
+    int32_t isNCHW;            // 数据格式标志：0=NHWC, 1=NCHW
 };
 
-#endif // _DILATION2_D_TILING_DATA_H_
+#endif // _DILATION2D_TILING_DATA_H_
