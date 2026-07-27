@@ -146,6 +146,8 @@ bool GemmToMatmulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
     TensorDesc aDesc;
     TensorDesc bDesc;
     TensorDesc cDesc;
+    TensorDesc alphaDesc;
+    TensorDesc betaDesc;
     TensorDesc outDesc;
     FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputAIdx, aDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get gemm input a desc failed."), return false);
@@ -153,6 +155,10 @@ bool GemmToMatmulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
                       OPS_LOG_E(kPassName, "Get gemm input b desc failed."), return false);
     FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputCIdx, cDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get gemm input c desc failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputAlphaIdx, alphaDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input alpha desc failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputBetaIdx, betaDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input beta desc failed."), return false);
     FUSION_PASS_CHECK(matchedNode.GetOutputDesc(kGemmOutputYIdx, outDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get gemm output desc failed."), return false);
 
@@ -230,18 +236,12 @@ std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr
     TensorDesc alphaInDesc;
     TensorDesc betaInDesc;
     TensorDesc outDesc;
-    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputAIdx, aInDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm input a desc failed."), return nullptr);
-    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputBIdx, bInDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm input b desc failed."), return nullptr);
-    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputCIdx, cInDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm input c desc failed."), return nullptr);
-    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputAlphaIdx, alphaInDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm input alpha desc failed."), return nullptr);
-    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputBetaIdx, betaInDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm input beta desc failed."), return nullptr);
-    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(kGemmOutputYIdx, outDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm output desc failed."), return nullptr);
+    matchedNode.GetInputDesc(kGemmInputAIdx, aInDesc);
+    matchedNode.GetInputDesc(kGemmInputBIdx, bInDesc);
+    matchedNode.GetInputDesc(kGemmInputCIdx, cInDesc);
+    matchedNode.GetInputDesc(kGemmInputAlphaIdx, alphaInDesc);
+    matchedNode.GetInputDesc(kGemmInputBetaIdx, betaInDesc);
+    matchedNode.GetOutputDesc(kGemmOutputYIdx, outDesc);
 
     ge::DataType aDtype = aInDesc.GetDataType();
     ge::DataType bDtype = bInDesc.GetDataType();
