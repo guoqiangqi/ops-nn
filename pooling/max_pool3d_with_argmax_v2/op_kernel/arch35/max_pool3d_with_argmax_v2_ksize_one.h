@@ -99,7 +99,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::ProcessTile(
         return;
     }
 
-
     int64_t dstOffset = globalElemOffset;
     int64_t remaining = tileLen;
     while (remaining > 0) {
