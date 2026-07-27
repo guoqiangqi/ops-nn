@@ -64,7 +64,7 @@ __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetScaleFormat(int
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
           typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
           uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scaleType = uint64_t,
-          int scaleFormat = FORMAT_MAX>
+          int scaleFormat = FORMAT_MAX, typename y1Type = yType>
 class Conv3dDxBase {
 protected:
     static constexpr Convolution3DBackprop::CubeFormat filterCubeFormat = GetFormat(filterFormat);
@@ -77,18 +77,21 @@ protected:
                                                             int32_t>;
     using dedyDxType = Convolution3DBackprop::ConvType<TPosition::GM, dedyCubeFormat, dedyType>;
     using yDxType = Convolution3DBackprop::ConvType<TPosition::GM, yCubeFormat, yType>;
+    using y1DxType = Convolution3DBackprop::ConvType<TPosition::GM, yCubeFormat, y1Type>;
     using biasDxType = Convolution3DBackprop::ConvType<TPosition::GM, biasCubeFormat, biasType>;
     using scaleDxType = Convolution3DBackprop::ConvType<TPosition::GM, scaleCubeFormat, scaleType>;
     static constexpr Conv3dConfig conv3dConfig = {b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag};
     Convolution3DBackprop::Conv3DBackpropInput<filterDxType, inputSizeDxType, dedyDxType, yDxType, biasDxType,
-                                               scaleDxType, conv3dConfig>
+                                               scaleDxType, conv3dConfig, y1DxType>
         dedx_;
 
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
     GlobalTensor<yType> yGm_;
+    GlobalTensor<y1Type> y1Gm_;
     GlobalTensor<biasType> biasGm_;
     GlobalTensor<scaleType> scaleGm_;
+    GlobalTensor<scaleType> scale1Gm_;
 
     uint64_t batchStrideA_ = 1;
     uint64_t batchStrideC_ = 1;
@@ -123,6 +126,7 @@ protected:
     bool hasBias_ = false;
     bool fullLoadBiasFlag_ = false;
     bool freeBiasFlag_ = false;
+    bool hasSecondOutput_ = false;
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
 
