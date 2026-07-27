@@ -40,9 +40,9 @@ private:
 
 private:
     TPipe pipe_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inQueuePredict_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inQueueLabel_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueLoss_;
+    TQue<QuePosition::VECIN, 1> inQueuePredict_;
+    TQue<QuePosition::VECIN, 1> inQueueLabel_;
+    TQue<QuePosition::VECOUT, 1> outQueueLoss_;
 
     TBuf<QuePosition::VECCALC> workBufTmp_;
     TBuf<QuePosition::VECCALC> workBufSigma_;
@@ -96,9 +96,9 @@ __aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE, BUFFER_MODE>::Init(GM
         cmpBufSize = 256;
     }
 
-    pipe_.InitBuffer(inQueuePredict_, BUFFER_NUM, allocElems * typeSize);
-    pipe_.InitBuffer(inQueueLabel_, BUFFER_NUM, allocElems * typeSize);
-    pipe_.InitBuffer(outQueueLoss_, BUFFER_NUM, allocElems * typeSize);
+    pipe_.InitBuffer(inQueuePredict_, 1, allocElems * typeSize);
+    pipe_.InitBuffer(inQueueLabel_, 1, allocElems * typeSize);
+    pipe_.InitBuffer(outQueueLoss_, 1, allocElems * typeSize);
     pipe_.InitBuffer(workBufTmp_, allocElems * computeTypeSize);
     pipe_.InitBuffer(workBufSigma_, allocElems * computeTypeSize);
     pipe_.InitBuffer(workBufMask_, cmpBufSize);

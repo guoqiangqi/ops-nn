@@ -40,7 +40,7 @@
 
 | 调用方式 | 调用样例 | 说明 |
 |---------|---------|------|
-| GE图模式 | - | 通过[算子IR](op_graph/smooth_l1_loss_proto.h)构图方式调用SmoothL1Loss算子 |
+| GE图模式 | [test_geir_smooth_l1_loss.cpp](examples/test_geir_smooth_l1_loss.cpp) | 通过GE图模式方式调用SmoothL1Loss算子，算子原型定义见[smooth_l1_loss_proto.h](op_graph/smooth_l1_loss_proto.h)。 |
 
 ## 参考资源
 
