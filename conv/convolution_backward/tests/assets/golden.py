@@ -19,7 +19,7 @@ __golden__ = {
         "aclnnConvolutionBackward": "aclnn_convolution_backward_golden",
         "aclnnConvTbcBackward": "aclnn_conv_tbc_backward_golden",
     },
-    "torch_api": {
+    "e2e": {
         "torch.ops.aten.convolution_backward": "aten_convolution_backward_golden",
     }
 }
@@ -79,9 +79,16 @@ def _compute_conv_backward(gradOutput, input, weight, stride, padding,
                            outputMask=[True, True, False], biasSizes=None,
                            cubeMathType=0, short_soc_version=None):
     stride = ensure_list(stride, conv_dim)
-    padding = ensure_list(padding, conv_dim)
+    orig_padding = list(padding) if isinstance(padding, (list, tuple)) else [int(padding)] * conv_dim
     dilation = ensure_list(dilation, conv_dim)
     outputPadding = ensure_list(outputPadding, conv_dim)
+
+    if isinstance(orig_padding, list) and len(orig_padding) == 2 * conv_dim:
+        padding = [max(int(orig_padding[2 * i]), int(orig_padding[2 * i + 1])) for i in range(conv_dim)]
+    else:
+        padding = orig_padding
+    if isinstance(outputPadding, list) and len(outputPadding) == 2 * conv_dim:
+        outputPadding = [int(outputPadding[i]) for i in range(conv_dim)]
 
     if isinstance(gradOutput, np.ndarray):
         gradOutput = torch.from_numpy(gradOutput)
@@ -90,6 +97,9 @@ def _compute_conv_backward(gradOutput, input, weight, stride, padding,
     if isinstance(weight, np.ndarray):
         weight = torch.from_numpy(weight)
 
+    orig_dtype = None
+    if input is not None:
+        orig_dtype = input.dtype
     if gradOutput is not None:
         gradOutput = gradOutput.float()
     if input is not None:
@@ -98,6 +108,8 @@ def _compute_conv_backward(gradOutput, input, weight, stride, padding,
         weight = weight.float()
 
     input_dtype_str = str(input.dtype).split('.')[-1] if input is not None else 'float32'
+    is_bfloat16_input = orig_dtype is not None and 'bfloat16' in str(orig_dtype)
+
     if input_dtype_str == 'float32' and input is not None and weight is not None:
         if cubeMathType in [1, 3]:
             input_np = simulate_hf32_precision(input.numpy().astype(np.float32), short_soc_version)
@@ -116,10 +128,83 @@ def _compute_conv_backward(gradOutput, input, weight, stride, padding,
     elif biasSizes is None or (isinstance(biasSizes, (list, torch.Size)) and len(biasSizes) == 0):
         biasSizes = list(weight.shape[:1])
 
-    return torch.ops.aten.convolution_backward(
-        gradOutput, input, weight, biasSizes,
-        stride, padding, dilation, transposed, outputPadding, groups, outputMask
-    )
+    try:
+        results = torch.ops.aten.convolution_backward(
+            gradOutput, input, weight, biasSizes,
+            stride, padding, dilation, transposed, outputPadding, groups, outputMask
+        )
+    except(RuntimeError, Exception):
+        if conv_dim == 2 and len(orig_padding) == 4:
+            results = _asymmetric_2d_fallback(
+                gradOutput, input, weight, stride, orig_padding,
+                dilation, groups, transposed, outputPadding, outputMask, biasSizes
+            )
+        else:
+            raise
+
+    if is_bfloat16_input:
+        results = tuple(
+            r.to(torch.bfloat16).to(torch.float32) if r is not None and isinstance(r, torch.Tensor) else r for r in results
+        )
+
+
+    return results
+
+
+def _asymmetric_2d_fallback(gradOutput, input, weight, stride, padding,
+                dilation, groups, transposed, outputPadding, outputMask, biasSizes):
+    pad_top, pad_bottom, pad_left, pad_right = int(padding[0]), int(padding[1]), int(padding[2]), int(padding[3])
+    N, C, H, W = input.shape
+    gradInput = gradWeight = gradBias = None
+
+    if outputMask[0]:
+        if not transposed:
+            gI = torch.nn.functional.conv_transpose2d(
+                gradOutput.double(), weight.double(), bias=None,
+                stride=stride, padding=[pad_top, pad_left],
+                dilation=dilation, groups=groups)
+            extra_h = gI.shape[2] - H
+            extra_w = gI.shape[3] - W
+            if extra_h > 0 or extra_w > 0:
+                crop_top = extra_h // 2
+                crop_left = extra_w // 2
+                gI = gI[:, :, crop_top:crop_top + H, crop_left:crop_left + W]
+            gradInput = gI.float()
+        else:
+            input_var = torch.autograd.Variable(input.double(), requires_grad=True)
+            fwd = torch.nn.functional.conv2d(
+                input_var, weight.double(), bias=None,
+                stride=stride, padding=[pad_top, pad_left],
+                dilation=dilation, groups=groups)
+            if fwd.shape != gradOutput.shape:
+                fwd = fwd[:, :, :gradOutput.shape[2], :gradOutput.shape[3]]
+            fwd.backward(gradOutput.double())
+            gradInput = input_var.grad.detach().float()
+
+    if outputMask[1] or outputMask[2]:
+        inp_padded = torch.nn.functional.pad(
+            input.double(), (pad_left, pad_right, pad_top, pad_bottom), value=0)
+        weight_var = torch.autograd.Variable(weight.double(), requires_grad=outputMask[1])
+        bias_var = None
+        if outputMask[2] and biasSizes is not None and len(biasSizes) > 0:
+            bias_var = torch.autograd.Variable(
+                torch.zeros(biasSizes[0], dtype=torch.float64), requires_grad=True)
+        fwd = torch.nn.functional.conv2d(
+            inp_padded, weight_var, bias=bias_var,
+            stride=stride, padding=0, dilation=dilation, groups=groups)
+        if fwd.shape != gradOutput.shape:
+            fwd = fwd[:, :, :gradOutput.shape[2], :gradOutput.shape[3]]
+        fwd.backward(gradOutput.double())
+        if outputMask[1] and weight_var.grad is not None:
+            gradWeight = weight_var.grad.detach().float()
+        if outputMask[2] and bias_var is not None and bias_var.grad is not None:
+            gradBias = bias_var.grad.detach().float()
+    
+    if outputMask[1] and gradWeight is None:
+        gradWeight = torch.zeros_like(weight)
+    if outputMask[2] and gradBias is None and biasSizes is not None and len(biasSizes) > 0:
+        gradBias = torch.zeros(biasSizes[0], dtype=torch.float32)
+    return (gradInput, gradWeight, gradBias)
 
 
 def aclnn_convolution_backward_golden(
@@ -194,6 +279,9 @@ def aclnn_conv_tbc_backward_golden(
     if isinstance(weight, np.ndarray):
         weight = torch.from_numpy(weight)
 
+    orig_dtype = self.dtype if isinstance(self, torch.Tensor) else None
+    is_bfloat16_input = orig_dtype is not None and 'bfloat16' in str(orig_dtype)
+
     self = self.float()
     input = input.float()
     weight = weight.float()
@@ -229,6 +317,14 @@ def aclnn_conv_tbc_backward_golden(
         output_mask
     )
 
+    if is_bfloat16_input:
+        if grad_input_ncl is not None:
+            grad_input_ncl = grad_input_ncl.to(torch.bfloat16).to(torch.float32)
+        if grad_weight is not None:
+            grad_weight = grad_weight.to(torch.bfloat16).to(torch.float32)
+        if grad_bias is not None:
+            grad_bias = grad_bias.to(torch.bfloat16).to(torch.float32)
+
     if grad_input_ncl is not None:
         grad_input_ncl = grad_input_ncl.permute(2, 0, 1)
 
@@ -252,7 +348,14 @@ def aten_convolution_backward_golden(
     """
     Golden for torch.ops.aten.convolution_backward.
     Supports 1D, 2D, 3D convolution backward.
+    E2E: NPU torch.ops.aten.convolution_backward does not accept cubeMathType,
+    so force cubeMathType=0 to avoid HF32 simulation mismatch.
     """
+    cubeMathType = 0
+    # Ascend950 NPU uses HF32 by default for float32 convolution.
+    # Simulate HF32 (cubeMathType=1) for float32 input to match NPU behavior.
+    if isinstance(input, torch.Tensor) and input.dtype == torch.float32:
+        cubeMathType = 1
 
     input_shape = input.shape if isinstance(input, torch.Tensor) or hasattr(input, 'shape') else None
     weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
@@ -262,7 +365,7 @@ def aten_convolution_backward_golden(
     grad_input, grad_weight, grad_bias = _compute_conv_backward(
         grad_output, input, weight, stride, padding,
         dilation, groups, conv_dim, transposed, output_padding, output_mask, bias_sizes,
-        short_soc_version=short_soc_version
+        cubeMathType=cubeMathType, short_soc_version=short_soc_version
     )
     
     return (grad_input, grad_weight, grad_bias)

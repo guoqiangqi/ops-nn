@@ -19,7 +19,7 @@ __input__ = {
         "aclnnConvolutionBackward": "aclnn_convolution_backward_input",
         "aclnnConvTbcBackward": "aclnn_conv_tbc_backward_input",
     },
-    "torch_api": {
+    "e2e": {
         "torch.ops.aten.convolution_backward": "aten_convolution_backward_input",
     }
 }
