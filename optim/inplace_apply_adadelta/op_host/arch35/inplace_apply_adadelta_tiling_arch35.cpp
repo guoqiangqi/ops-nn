@@ -95,11 +95,9 @@ constexpr uint32_t EMPTY_TENSOR_BLOCK_DIM = 1;
 static int64_t GetTensorSlots(ge::DataType dataType, uint64_t bufferMode)
 {
     if (dataType == ge::DT_FLOAT) {
-        return bufferMode == DOUBLE_BUFFER_MODE ? FP32_DOUBLE_BUFFER_TENSOR_SLOTS :
-                                                  FP32_SINGLE_BUFFER_TENSOR_SLOTS;
+        return bufferMode == DOUBLE_BUFFER_MODE ? FP32_DOUBLE_BUFFER_TENSOR_SLOTS : FP32_SINGLE_BUFFER_TENSOR_SLOTS;
     } else {
-        return bufferMode == DOUBLE_BUFFER_MODE ? FP16_DOUBLE_BUFFER_TENSOR_SLOTS :
-                                                  FP16_SINGLE_BUFFER_TENSOR_SLOTS;
+        return bufferMode == DOUBLE_BUFFER_MODE ? FP16_DOUBLE_BUFFER_TENSOR_SLOTS : FP16_SINGLE_BUFFER_TENSOR_SLOTS;
     }
 }
 

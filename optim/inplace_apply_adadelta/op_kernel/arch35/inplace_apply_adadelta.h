@@ -126,14 +126,13 @@ private:
     // Reciprocal square root aligned with the reference CPU evaluation:
     // native approximate seed followed by one non-fused Newton step.
     __aicore__ inline void RefinedRsqrt(const LocalTensor<float>& dst, const LocalTensor<float>& src,
-                                       int64_t current_num);
+                                        int64_t current_num);
     // 0-ULP primitives used by the FP16 scalar-tail path. Its evaluation order
     // is half(1 / half(sqrt(x))), so sqrt and reciprocal must be separated by
     // an explicit fp32 -> half -> fp32 rounding boundary.
-    __aicore__ inline void ExactSqrt(const LocalTensor<float>& dst, const LocalTensor<float>& src,
-                                    int64_t current_num);
+    __aicore__ inline void ExactSqrt(const LocalTensor<float>& dst, const LocalTensor<float>& src, int64_t current_num);
     __aicore__ inline void ExactReciprocal(const LocalTensor<float>& dst, const LocalTensor<float>& src,
-                                          int64_t current_num);
+                                           int64_t current_num);
     // FP16 compute path: materialize every primitive result in half to match
     // Eigen half semantics. sqrt/rsqrt temporarily use fp32
     // internally and are rounded back to half immediately.
@@ -351,8 +350,7 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::CopyIn(int64_t prog
 // we round up to FTZ_ALIGN_ELEMS (64 fp32). ubFactor is aligned to 64 in
 // Tiling, so the padded lanes are inside the UB buffers and never reach GM.
 template <typename T, int BUFFER_MODE>
-__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ApplyFtz(const LocalTensor<float>& x,
-                                                                      int64_t current_num)
+__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ApplyFtz(const LocalTensor<float>& x, int64_t current_num)
 {
     int64_t aligned_num = ((current_num + FTZ_ALIGN_ELEMS - 1) / FTZ_ALIGN_ELEMS) * FTZ_ALIGN_ELEMS;
     LocalTensor<uint8_t> mask = ftz_mask_buf.Get<uint8_t>();
@@ -374,8 +372,9 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ApplyFtz(const Loca
 }
 
 template <typename T, int BUFFER_MODE>
-__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::RefinedRsqrt(
-    const LocalTensor<float>& dst, const LocalTensor<float>& src, int64_t current_num)
+__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::RefinedRsqrt(const LocalTensor<float>& dst,
+                                                                          const LocalTensor<float>& src,
+                                                                          int64_t current_num)
 {
 #if defined(__CCE_AICORE__) && !defined(__CCE_KT_TEST__)
     constexpr uint32_t vectorLength = VECTOR_REG_WIDTH / sizeof(float);
@@ -428,8 +427,7 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::RefinedRsqrt(
             // For zero, infinity and exceptional inputs the Newton expression can
             // become NaN even though the native seed is meaningful. Preserve that
             // seed in the same cases as the reference implementation.
-            MicroAPI::Compare<float, CMPMODE::EQ>(
-                refinedIsNumberMask, refinedReg, refinedReg, validMask);
+            MicroAPI::Compare<float, CMPMODE::EQ>(refinedIsNumberMask, refinedReg, refinedReg, validMask);
             MicroAPI::Select(resultReg, refinedReg, seedReg, refinedIsNumberMask);
             MicroAPI::DataCopy(dstAddr + loop * vectorLength, resultReg, validMask);
         }
@@ -445,8 +443,9 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::RefinedRsqrt(
 }
 
 template <typename T, int BUFFER_MODE>
-__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactSqrt(
-    const LocalTensor<float>& dst, const LocalTensor<float>& src, int64_t current_num)
+__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactSqrt(const LocalTensor<float>& dst,
+                                                                       const LocalTensor<float>& src,
+                                                                       int64_t current_num)
 {
 #if defined(__CCE_AICORE__) && !defined(__CCE_KT_TEST__)
     constexpr uint32_t vectorLength = VECTOR_REG_WIDTH / sizeof(float);
@@ -458,8 +457,8 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactSqrt(
 
     __VEC_SCOPE__
     {
-        static constexpr MicroAPI::SqrtSpecificMode kSqrtMode = {
-            MicroAPI::MaskMergeMode::ZEROING, false, SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
+        static constexpr MicroAPI::SqrtSpecificMode kSqrtMode = {MicroAPI::MaskMergeMode::ZEROING, false,
+                                                                 SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
         MicroAPI::RegTensor<float> valueReg;
         MicroAPI::RegTensor<float> resultReg;
         MicroAPI::MaskReg validMask;
@@ -477,8 +476,9 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactSqrt(
 }
 
 template <typename T, int BUFFER_MODE>
-__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactReciprocal(
-    const LocalTensor<float>& dst, const LocalTensor<float>& src, int64_t current_num)
+__aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactReciprocal(const LocalTensor<float>& dst,
+                                                                             const LocalTensor<float>& src,
+                                                                             int64_t current_num)
 {
 #if defined(__CCE_AICORE__) && !defined(__CCE_KT_TEST__)
     constexpr uint32_t vectorLength = VECTOR_REG_WIDTH / sizeof(float);
@@ -490,8 +490,8 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactReciprocal(
 
     __VEC_SCOPE__
     {
-        static constexpr MicroAPI::DivSpecificMode kDivMode = {
-            MicroAPI::MaskMergeMode::ZEROING, false, DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+        static constexpr MicroAPI::DivSpecificMode kDivMode = {MicroAPI::MaskMergeMode::ZEROING, false,
+                                                               DivAlgo::PRECISION_0ULP_FTZ_FALSE};
 
         MicroAPI::RegTensor<float> valueReg;
         MicroAPI::RegTensor<float> resultReg;
@@ -606,8 +606,7 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ComputeStepsFp16(
     if (scalarTailElements > 0 && tileEnd > scalarTailStart) {
         const int64_t scalarGlobalStart = (global_offset > scalarTailStart) ? global_offset : scalarTailStart;
         const int64_t scalarLocalOffset = scalarGlobalStart - global_offset;
-        const int64_t scalarAlignedLocalOffset =
-            (scalarLocalOffset / FP16_UB_BLOCK_ELEMENTS) * FP16_UB_BLOCK_ELEMENTS;
+        const int64_t scalarAlignedLocalOffset = (scalarLocalOffset / FP16_UB_BLOCK_ELEMENTS) * FP16_UB_BLOCK_ELEMENTS;
         const int64_t vectorPrefixCount = scalarLocalOffset - scalarAlignedLocalOffset;
         const int64_t scalarSpanCount = current_num - scalarAlignedLocalOffset;
         LocalTensor<float> scalarRsqrtF = fp32_accum_update_buf.Get<float>();
@@ -631,8 +630,8 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ComputeStepsFp16(
         Cast(tmp2H[scalarAlignedLocalOffset], scalarRsqrtF, RoundMode::CAST_RINT, scalarSpanCount);
         PipeBarrier<PIPE_V>();
         if (vectorPrefixCount > 0) {
-            Cast(tmp2H[scalarAlignedLocalOffset], rsqrtF[scalarAlignedLocalOffset],
-                 RoundMode::CAST_RINT, vectorPrefixCount);
+            Cast(tmp2H[scalarAlignedLocalOffset], rsqrtF[scalarAlignedLocalOffset], RoundMode::CAST_RINT,
+                 vectorPrefixCount);
             PipeBarrier<PIPE_V>();
         }
     }

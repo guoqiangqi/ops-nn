@@ -31,53 +31,11 @@
 
 using namespace std;
 
-static uint16_t FloatToHalf(float value)
-{
-    uint32_t bits = 0;
-    std::memcpy(&bits, &value, sizeof(bits));
-    const uint32_t sign = (bits >> 16) & 0x8000U;
-    int32_t exponent = static_cast<int32_t>((bits >> 23) & 0xFFU) - 127 + 15;
-    uint32_t mantissa = bits & 0x7FFFFFU;
-
-    if (exponent <= 0) {
-        if (exponent < -10) {
-            return static_cast<uint16_t>(sign);
-        }
-        mantissa = (mantissa | 0x800000U) >> (1 - exponent);
-        if ((mantissa & 0x1000U) != 0) {
-            mantissa += 0x2000U;
-        }
-        return static_cast<uint16_t>(sign | (mantissa >> 13));
-    }
-    if (exponent >= 31) {
-        return static_cast<uint16_t>(sign | 0x7C00U | (mantissa != 0 ? 0x0200U : 0U));
-    }
-    if ((mantissa & 0x1000U) != 0) {
-        mantissa += 0x2000U;
-        if ((mantissa & 0x800000U) != 0) {
-            mantissa = 0;
-            ++exponent;
-            if (exponent >= 31) {
-                return static_cast<uint16_t>(sign | 0x7C00U);
-            }
-        }
-    }
-    return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exponent) << 10) | (mantissa >> 13));
-}
-
 template <typename T>
-static void FillScalar(uint8_t* address, float value);
-
-template <>
-void FillScalar<float>(uint8_t* address, float value)
+static void FillScalar(uint8_t* address, float value)
 {
-    *reinterpret_cast<float*>(address) = value;
-}
-
-template <>
-void FillScalar<half>(uint8_t* address, float value)
-{
-    *reinterpret_cast<uint16_t*>(address) = FloatToHalf(value);
+    const T convertedValue(value);
+    std::memcpy(address, &convertedValue, sizeof(convertedValue));
 }
 
 template <typename T>
