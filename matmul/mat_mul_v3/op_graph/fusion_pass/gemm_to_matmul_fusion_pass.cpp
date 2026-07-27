@@ -58,20 +58,6 @@ es::EsTensorHolder CreateCastNode(const es::EsTensorHolder& input, const GNode& 
     return castOutput;
 }
 
-bool ValidateNodeInputs(const GNode& matchedNode)
-{
-    TensorDesc aDesc;
-    TensorDesc bDesc;
-    TensorDesc outputDesc;
-    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputAIdx, aDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm input a desc failed."), return false);
-    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputBIdx, bDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm input b desc failed."), return false);
-    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(kGemmOutputYIdx, outputDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm output desc failed."), return false);
-    return true;
-}
-
 Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<SubgraphInput>& subgraphInputs)
 {
     std::vector<ge::Shape> inputShapes;
@@ -151,14 +137,11 @@ std::vector<PatternUniqPtr> GemmToMatmulFusionPass::Patterns()
 
 bool GemmToMatmulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
-    OPS_LOG_I(kPassName, "Enter MeetRequirements.");
+    OPS_LOG_D(kPassName, "Enter MeetRequirements.");
     NodeIo nodeIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get captured tensor."), return false);
     GNode matchedNode = nodeIo.node;
-    AscendString nodeName;
-    matchedNode.GetName(nodeName);
-    OPS_LOG_I(kPassName, "Matched node name: %s", nodeName.GetString());
 
     TensorDesc aDesc;
     TensorDesc bDesc;
@@ -172,9 +155,6 @@ bool GemmToMatmulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
                       OPS_LOG_E(kPassName, "Get gemm input c desc failed."), return false);
     FUSION_PASS_CHECK(matchedNode.GetOutputDesc(kGemmOutputYIdx, outDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get gemm output desc failed."), return false);
-
-    OPS_LOG_I(kPassName, "a dtype=%d, b dtype=%d, c dtype=%d, out dtype=%d.", aDesc.GetDataType(),
-              bDesc.GetDataType(), cDesc.GetDataType(), outDesc.GetDataType());
 
     ge::DataType outDtype = outDesc.GetDataType();
     if (outDtype == DT_INT8) {
@@ -194,8 +174,8 @@ bool GemmToMatmulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
         int64_t m = transposeA ? aDims[aDims.size() - 1] : aDims[aDims.size() - 2];
         int64_t n = transposeB ? bDims[bDims.size() - 2] : bDims[bDims.size() - 1];
         if (m != cDims[cDims.size() - 2] || n != cDims[cDims.size() - 1]) {
-            OPS_LOG_I(kPassName, "MatMul result shape [m=%ld, n=%ld] != c shape [m=%ld, n=%ld], skip fusion.",
-                      m, n, cDims[cDims.size() - 2], cDims[cDims.size() - 1]);
+            OPS_LOG_I(kPassName, "MatMul result shape [m=%ld, n=%ld] != c shape [m=%ld, n=%ld], skip fusion.", m, n,
+                      cDims[cDims.size() - 2], cDims[cDims.size() - 1]);
             return false;
         }
     }
@@ -208,10 +188,9 @@ bool GemmToMatmulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
 
     const auto& intrinsicMap = platformInfo.ai_core_intrinsic_dtype_map;
     if (intrinsicMap.find(kIntrinsicFixPipeL0c2Out) == intrinsicMap.end()) {
-        OPS_LOG_I(kPassName, "Platform does not have Intrinsic_fix_pipe_l0c2out, skip fusion.");
+        OPS_LOG_D(kPassName, "Platform does not have Intrinsic_fix_pipe_l0c2out, skip fusion.");
         return false;
     }
-    OPS_LOG_I(kPassName, "MeetRequirements passed, will do replacement.");
     return true;
 }
 
@@ -230,7 +209,7 @@ bool GemmToMatmulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
 // clang-format on
 std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
 {
-    OPS_LOG_I(kPassName, "Enter Replacement, begin building replacement graph.");
+    OPS_LOG_D(kPassName, "Enter Replacement, begin building replacement graph.");
     NodeIo nodeIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get captured tensor in Replacement."), return nullptr);
@@ -244,7 +223,6 @@ std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr
     if (matchedNode.GetAttr("transpose_b", transposeB) != GRAPH_SUCCESS) {
         OPS_LOG_W(kPassName, "Failed to get gemm's transpose_b.");
     }
-    OPS_LOG_I(kPassName, "transpose_a=%d, transpose_b=%d.", transposeA, transposeB);
 
     TensorDesc aInDesc;
     TensorDesc bInDesc;
@@ -269,12 +247,9 @@ std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr
     ge::DataType bDtype = bInDesc.GetDataType();
     ge::DataType outDtype = outDesc.GetDataType();
     bool needInputCast = (aDtype == DT_INT8 && bDtype == DT_INT8 && outDtype == DT_FLOAT);
-    OPS_LOG_I(kPassName, "aDtype=%d, bDtype=%d, outDtype=%d, needInputCast=%d.", aDtype, bDtype, outDtype,
-              needInputCast);
 
     std::vector<SubgraphInput> subgraphInputs;
     matchResult->ToSubgraphBoundary()->GetAllInputs(subgraphInputs);
-    OPS_LOG_I(kPassName, "SubgraphInputs size=%zu.", subgraphInputs.size());
     if (subgraphInputs.size() < static_cast<size_t>(kGemmInputBetaIdx + 1)) {
         OPS_LOG_E(kPassName, "Subgraph inputs size[%zu] less than expected.", subgraphInputs.size());
         return nullptr;
@@ -292,21 +267,19 @@ std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr
                                       alphaInDesc.GetShape().GetDims());
     auto rBeta = builder.CreateInput(kGemmInputBetaIdx, "beta", betaInDesc.GetDataType(), betaInDesc.GetFormat(),
                                      betaInDesc.GetShape().GetDims());
-    OPS_LOG_I(kPassName, "Replacement inputs created.");
 
     es::EsTensorHolder matmulA = rA;
     es::EsTensorHolder matmulB = rB;
     ge::TensorDesc matmulAInDesc = aInDesc;
     ge::TensorDesc matmulBInDesc = bInDesc;
     if (needInputCast) {
-        OPS_LOG_I(kPassName, "Creating Cast nodes for int8->fp16.");
+        OPS_LOG_D(kPassName, "Creating Cast nodes for int8->fp16.");
         matmulA = CreateCastNode(rA, matchedNode, kGemmInputAIdx, DT_FLOAT16);
         matmulB = CreateCastNode(rB, matchedNode, kGemmInputBIdx, DT_FLOAT16);
         matmulAInDesc.SetDataType(DT_FLOAT16);
         matmulBInDesc.SetDataType(DT_FLOAT16);
     }
 
-    OPS_LOG_I(kPassName, "Creating MatMulV2 node.");
     auto matmulOutput = CreateMatMulLikeNode(builder, kOpTypeMatMulV2, matmulA, matmulB, nullptr, nullptr);
     GNode matmulNode = *matmulOutput.GetProducer();
     matmulNode.UpdateInputDesc(kX1InputIdx, matmulAInDesc);
@@ -319,35 +292,30 @@ std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr
     FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, matmulNode, kPassName),
                       OPS_LOG_E(kPassName, "Copy other attrs failed."), return nullptr);
 
-    OPS_LOG_I(kPassName, "Creating Mul1 (matmul_out * alpha) node.");
     auto mul1Output = CreateMulNode(builder, matmulOutput, rAlpha, "gemm_mul_alpha");
     GNode mul1Node = *mul1Output.GetProducer();
     mul1Node.UpdateInputDesc(0, outDesc);
     mul1Node.UpdateInputDesc(1, alphaInDesc);
     mul1Node.UpdateOutputDesc(0, outDesc);
 
-    OPS_LOG_I(kPassName, "Creating Mul2 (c * beta) node.");
     auto mul2Output = CreateMulNode(builder, rC, rBeta, "gemm_mul_beta");
     GNode mul2Node = *mul2Output.GetProducer();
     mul2Node.UpdateInputDesc(0, cInDesc);
     mul2Node.UpdateInputDesc(1, betaInDesc);
     mul2Node.UpdateOutputDesc(0, cInDesc);
 
-    OPS_LOG_I(kPassName, "Creating Add (mul1 + mul2) node.");
     auto addOutput = es::Add(mul1Output, mul2Output);
     GNode addNode = *addOutput.GetProducer();
     addNode.UpdateInputDesc(0, outDesc);
     addNode.UpdateInputDesc(1, cInDesc);
     addNode.UpdateOutputDesc(0, outDesc);
 
-    OPS_LOG_I(kPassName, "Building replacement graph.");
     auto result = builder.BuildAndReset({addOutput});
     if (result == nullptr) {
         OPS_LOG_E(kPassName, "Build replacement graph failed.");
         return nullptr;
     }
 
-    OPS_LOG_I(kPassName, "Running InferShape on replacement graph.");
     if (InferShape(result, subgraphInputs) != SUCCESS) {
         OPS_LOG_E(kPassName, "InferShape failed.");
         return nullptr;
