@@ -254,9 +254,9 @@ static bool CheckAscendCScenario(const aclTensor* x1, const aclTensor* x2, const
         OP_LOGI("Hit batch_mat_mul_v3 vector kernel scenario: effective N dimension is 1.");
         return true;
     }
-
-    return Ops::NN::BmmCheckHitV3Shape(x1, x2, bias, adjX1, adjX2, mmOpInfo.support_info.self_format,
-                                       mmOpInfo.support_info.mat2_format, mmOpInfo.enableFp16Bf16InFp32Out);
+    return true;
+    // return Ops::NN::BmmCheckHitV3Shape(x1, x2, bias, adjX1, adjX2, mmOpInfo.support_info.self_format,
+    //                                    mmOpInfo.support_info.mat2_format, mmOpInfo.enableFp16Bf16InFp32Out);
 }
 
 const aclIntArray* GetOutputSize(const aclTensor* x1, const aclTensor* x2, const bool adjX1, const bool adjX2,
