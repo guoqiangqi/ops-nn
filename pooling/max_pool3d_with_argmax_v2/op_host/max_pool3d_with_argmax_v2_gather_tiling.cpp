@@ -50,8 +50,6 @@ static constexpr int64_t NUM_TWO_THRESHOLD = 2;
 static constexpr int64_t PADDING_THRESHOLD = 2;
 static constexpr int64_t KERNEL_ELEMENTS_LIMIT = 25;
 static constexpr int64_t BIG_KERNEL_DEGENERATE_THRESHOLD = 256;
-// H/W degenerate to a single output element and the window is this large or larger: the big-kernel
-// regbase template reduces the window far more efficiently than gather, so hand the case over to it.
 static constexpr int64_t SMALL_KERNEL_ELEMENTS_THRESHOLD = 512;
 static constexpr int64_t BIG_KERNEL_ELEMENTS_THRESHOLD = 1024;
 
