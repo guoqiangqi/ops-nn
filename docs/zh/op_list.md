@@ -290,10 +290,10 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/hard_sigmoid/README.md">hard_sigmoid</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
     <td>激活函数，对输入张量self逐元素进行HardSigmoid变换，输出与输入shape相同的张量。</td>
   </tr>
@@ -584,7 +584,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>AI Core</td>
+    <td>AI Core/AI CPU</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
@@ -624,7 +624,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>AI Core</td>
+    <td>AI Core/AI CPU</td>
     <td>对输入张量计算Softmax值。</td>
   </tr>
   <tr>
@@ -1929,6 +1929,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/non_zero_with_value/README.md">non_zero_with_value</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>找出2D输入x中的非零元素，静态max-size一次返回非零元素的值value、坐标index（坐标主序[2, numel]，前半段行号/后半段列号）和个数count，有效长度由count给出。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/non_zero_with_value_shape/README.md">non_zero_with_value_shape</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2136,6 +2146,26 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/sparse_segment_mean_grad/README.md">sparse_segment_mean_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI CPU</td>
+    <td>SparseSegmentMeanGrad 是 SparseSegmentMean 的反向传播算子，用于计算稀疏分段求均值操作的梯度。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/sparse_segment_sum/README.md">sparse_segment_sum</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI CPU</td>
+    <td>SparseSegmentSum 用于沿稀疏分段对输入张量切片求和。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -2465,7 +2495,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>计算多标签分类的间隔损失值。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -2766,6 +2796,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>完成量化的矩阵乘计算后，进行反量化。</td>
+  </tr>
+  <tr>
+    <td>matmul</td>
+    <td><a href="../../matmul/quant_matmul_activation_quant/README.md">quant_matmul_activation_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>完成量化的矩阵乘计算后计算Gelu激活再执行动态MX量化。</td>
   </tr>
   <tr>
     <td>matmul</td>
@@ -3600,16 +3640,6 @@
   </tr>
   <tr>
     <td>optim</td>
-    <td><a href="../../optim/apply_add_sign/README.md">apply_add_sign</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>执行AddSign优化器的单步参数更新，根据当前梯度grad、一阶矩动量m、学习率lr、缩放系数alpha和符号衰减系数sign_decay，利用梯度方向与动量方向的符号一致性自适应调节学习率步长，原地更新权重参数var。</td>
-  </tr>
-  <tr>
-    <td>optim</td>
     <td><a href="../../optim/apply_adamax/README.md">apply_adamax</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3737,6 +3767,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>结合Adagrad自适应学习率与FOBOS（Forward-Backward Splitting）Proximal近端算法的优化器，基于梯度平方累加器自适应调整学习率，并通过软阈值（L1正则化）与缩放（L2正则化）对模型参数进行原地更新。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/fused_mul_apply_keras_momentum/README.md">fused_mul_apply_keras_momentum</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Keras风格Momentum SGD优化器的融合算子，融合一次梯度乘法后按Momentum SGD公式in-place更新权重var与动量累加器accum，支持标准Momentum与Nesterov Momentum两种模式。</td>
   </tr>
   <tr>
     <td>optim</td>
@@ -4147,6 +4187,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>根据传入的分组索引的起始值，对各个group以基本块的粒度进行目标数据类型为float4/float8的动态MX量化。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/grouped_dynamic_mx_quant_with_dual_axis/README.md">grouped_dynamic_mx_quant_with_dual_axis</a></td>
+    <td>√</td>
+    <td>√</td>
+    <td>√</td>
+    <td>√</td>
+    <td>AI Core</td>
+    <td>根据传入的分组索引，对输入数据同时沿最后一维和倒数第二维进行float8动态MX量化。</td>
   </tr>
   <tr>
     <td>quant</td>
@@ -4697,7 +4747,7 @@
     <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>根据key值查看table中是否存在key；如果存在则不插入value值，并且导出key当前位置上的值；如果不存在则对对key进行hash，找到位置后插入value。</td>
+    <td>根据key值查看table中是否存在key；如果存在则不插入value值，并且导出key当前位置上的值；如果不存在则对key进行hash，找到位置后插入value。</td>
   </tr>
   <tr>
     <td>hash</td>
