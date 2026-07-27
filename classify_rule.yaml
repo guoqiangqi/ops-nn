@@ -309,6 +309,7 @@ conv_forward_ascendc@ops-nn:
         - ops/ops-nn/conv/conv3d_v2/op_graph/conv3d_v2_proto.h
         - ops/ops-nn/conv/extend_conv2d/op_graph/extend_conv2d_proto.h
         - ops/ops-nn/conv/quant_conv3d/op_graph/quant_conv3d_proto.h
+        - ops/ops-nn/norm/add_layer_norm_quant/examples/test_aclnn_add_layer_norm_quant.cpp
 convolution_backprop@ops-nn:
   src:
     release:
