@@ -1,0 +1,109 @@
+# 求解配置
+# 基于约束定义自动生成
+# 
+# 依赖关系分析：
+# - IMPLICIT-SHAPE-self: self.shape <- self.dimensions (隐式)
+# - IMPLICIT-RANGE-self: self.value_range <- self.dtype (隐式)
+# - IMPLICIT-RANGE-p: p.value_range <- p.dtype (隐式)
+# - IMPLICIT-VALUE-p: p.value <- p.value_range (隐式)
+# - IMPLICIT-RANGE-dim: dim.value_range <- dim.dtype (隐式)
+# - IMPLICIT-VALUE-dim: dim.value <- dim.value_range (隐式)
+# - IMPLICIT-RANGE-maxNorm: maxNorm.value_range <- maxNorm.dtype (隐式)
+# - IMPLICIT-VALUE-maxNorm: maxNorm.value <- maxNorm.value_range (隐式)
+# - IMPLICIT-SHAPE-out: out.shape <- out.dimensions (隐式)
+# - C-RENORM-001: self.dtype[] <-> out.dtype[] (匹配)
+# - C-RENORM-002: self.dimensions[] <-> out.dimensions[] (匹配)
+# - C-RENORM-003: out.shape <- self.shape
+# - C-RENORM-004: dim.value <- dim.value, self.dimensions
+# - C-RENORM-005: p.value <- p.value
+# - C-RENORM-006: maxNorm.value <- maxNorm.value
+
+solver:
+  strategy: topological
+  
+  # ========== 锚点因子 ==========
+  # 定义：入度为0的因子，无依赖，可独立随机采样
+  anchors:
+    # 类型锚点
+    - dim.dtype
+    - maxNorm.dtype
+    - p.dtype
+    - self.dtype
+    # 固定值因子（无依赖）
+    - out.format
+    - self.dimensions
+    - self.format
+  
+  # ========== 推导顺序 ==========
+  derivation_order:
+    # Level 0: 锚点因子（无依赖，可独立采样）
+    level_0:
+      - dim.dtype
+      - maxNorm.dtype
+      - out.format
+      - p.dtype
+      - self.dimensions
+      - self.dtype
+      - self.format
+    # Level 1: 从前面层级推导
+    #   - dim.value_range <- [dim.dtype]
+    #   - maxNorm.value_range <- [maxNorm.dtype]
+    #   - out.dimensions <- [self.dimensions]
+    #   - out.dtype <- [self.dtype]
+    #   - p.value_range <- [p.dtype]
+    #   ... (+2 more)
+    level_1:
+      - dim.value_range
+      - maxNorm.value_range
+      - out.dimensions
+      - out.dtype
+      - p.value_range
+      - self.shape
+      - self.value_range
+    # Level 2: 从前面层级推导
+    #   - dim.value <- [dim.value_range, self.dimensions]
+    #   - maxNorm.value <- [maxNorm.value_range]
+    #   - out.shape <- [out.dimensions, self.shape]
+    #   - p.value <- [p.value_range]
+    level_2:
+      - dim.value
+      - maxNorm.value
+      - out.shape
+      - p.value
+
+# ========== 隐式依赖说明 ==========
+# 
+# 隐式约束由 generate_implicit_constraints.py 自动生成，
+# 描述参数内部属性的推导关系。
+# 
+#   self.shape <- self.dimensions  (IMPLICIT-SHAPE-self: 根据dimensions生成self.shape)
+#   self.value_range <- self.dtype  (IMPLICIT-RANGE-self: 根据dtype选择self.value_range)
+#   p.value_range <- p.dtype  (IMPLICIT-RANGE-p: 根据dtype选择p.value_range)
+#   p.value <- p.value_range  (IMPLICIT-VALUE-p: 根据value_range生成p.value)
+#   dim.value_range <- dim.dtype  (IMPLICIT-RANGE-dim: 根据dtype选择dim.value_range)
+#   dim.value <- dim.value_range  (IMPLICIT-VALUE-dim: 根据value_range生成dim.value)
+#   maxNorm.value_range <- maxNorm.dtype  (IMPLICIT-RANGE-maxNorm: 根据dtype选择maxNorm.value_range)
+#   maxNorm.value <- maxNorm.value_range  (IMPLICIT-VALUE-maxNorm: 根据value_range生成maxNorm.value)
+#   out.shape <- out.dimensions  (IMPLICIT-SHAPE-out: 根据dimensions生成out.shape)
+# 
+# ========== 依赖图说明 ==========
+# 
+# 类型依赖图：
+#   self.shape <- self.dimensions  (IMPLICIT-SHAPE-self)
+#   self.value_range <- self.dtype  (IMPLICIT-RANGE-self)
+#   p.value_range <- p.dtype  (IMPLICIT-RANGE-p)
+#   p.value <- p.value_range  (IMPLICIT-VALUE-p)
+#   dim.value_range <- dim.dtype  (IMPLICIT-RANGE-dim)
+#   dim.value <- dim.value_range  (IMPLICIT-VALUE-dim)
+#   maxNorm.value_range <- maxNorm.dtype  (IMPLICIT-RANGE-maxNorm)
+#   maxNorm.value <- maxNorm.value_range  (IMPLICIT-VALUE-maxNorm)
+#   out.shape <- out.dimensions  (IMPLICIT-SHAPE-out)
+#   out.shape <- self.shape  (C-RENORM-003)
+#   dim.value <- dim.value, self.dimensions  (C-RENORM-004)
+#   p.value <- p.value  (C-RENORM-005)
+#   maxNorm.value <- maxNorm.value  (C-RENORM-006)
+# 
+# 形状依赖图：
+#   self.shape <- self.dimensions  (IMPLICIT-SHAPE-self)
+#   out.shape <- out.dimensions  (IMPLICIT-SHAPE-out)
+#   out.shape <- self.shape  (C-RENORM-003)

@@ -2,56 +2,91 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * See LICENSE in the root directory of the software repository for the full text of the License.
  */
 
-/*!
- * \file renorm_tiling_key.h
- * \brief renorm tiling key
- */
+#ifndef __RENORM_TILING_KEY_H__
+#define __RENORM_TILING_KEY_H__
 
-#ifndef RENORM_TILING_KEY_H_
-#define RENORM_TILING_KEY_H_
+#include "ascendc/host_api/tiling/template_argument.h"
 
-#define RENORM_BIT_WIDTH 4
+// 模板编号
+// 0: Template A (SM-CT) - Slice-Major Continuous Single-Level  [已实现]
+// 1: Template B (SM-TL) - Slice-Major Continuous Two-Level     [预留]
+// 2: Template C (SM-CR) - Slice-Major Cross-Core Reduction     [预留]
+// 3: Template D (SM-ST) - Slice-Major Stride                   [预留]
+// 4: Template E (BM-VD) - Block-Major Vector Direct            [待实现]
+// 5: Template F (BM-VG) - Block-Major Vector Grouped           [预留]
 
-#include "atvoss/reduce/reduce_tiling_key_decl.h"
-
-ASCENDC_TPL_ARGS_DECL(Renorm, REDUCE_TPL_KEY_DECL(),
-                      ASCENDC_TPL_UINT_DECL(TemplateNum, RENORM_BIT_WIDTH, ASCENDC_TPL_UI_RANGE, 1, 0, 6));
+ASCENDC_TPL_ARGS_DECL(Renorm,
+    ASCENDC_TPL_DATATYPE_DECL(D_T_X, C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16, ASCENDC_TPL_INPUT(0)),
+    ASCENDC_TPL_UINT_DECL(TEMPLATE, 8, ASCENDC_TPL_UI_LIST, 0, 1, 2, 3, 4, 5)
+);
 
 ASCENDC_TPL_SEL(
-    // Empty
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_EMPTY(), ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    // A
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_A(), ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    // AR
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_AR_NORMAL(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_AR_GROUP(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    // ARA
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARA_NORMAL(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARA_GROUP(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    // ARAR
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARAR_NORMAL(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARAR_GROUP(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    // ARARARAR
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARARARAR_NORMAL(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARARARAR_GROUP(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    // ARARARARA
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARARARARA_NORMAL(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)),
-    ASCENDC_TPL_ARGS_SEL(REDUCE_TPL_KEY_SEL_ARARARARA_GROUP(),
-                         ASCENDC_TPL_UINT_SEL(TemplateNum, ASCENDC_TPL_UI_RANGE, 1, 0, 6)));
+    // TEMPLATE=0 (Template A: SM-CT, Slice-Major Continuous Single-Level)
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 0)),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT16),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 0)),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_BF16),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 0)),
+    // TEMPLATE=1 (Template B: SM-TL, Slice-Major Continuous Two-Level)
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 1)),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT16),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 1)),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_BF16),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 1)),
+    // TEMPLATE=2 (Template C: SM-CR, Slice-Major Cross-Core Reduction)
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 2)),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT16),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 2)),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_BF16),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 2)),
+    // TEMPLATE=3 (Template D: SM-ST, Slice-Major Stride)
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 3)),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT16),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 3)),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_BF16),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 3)),
+    // TEMPLATE=4 (Template E: BM-VD, Block-Major Vector Direct)
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 4)),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT16),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 4)),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_BF16),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 4)),
+    // TEMPLATE=5 (Template F: BM-VG, Block-Major Vector Grouped)
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 5)),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT16),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 5)),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_BF16),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE, ASCENDC_TPL_UI_LIST, 5)),
+);
 
-#endif
+#endif // __RENORM_TILING_KEY_H__

@@ -1,0 +1,129 @@
+metadata:
+  operator: renorm
+  version: "1.0"
+  description: "renorm算子约束关系定义"
+
+factors:
+  self.dtype: {type: aclTensor, param: self, io_type: input}
+  self.dimensions: {type: aclTensor, param: self, io_type: input}
+  self.format: {type: aclTensor, param: self, io_type: input}
+  self.shape: {type: aclTensor, param: self, io_type: input}
+  self.value_range: {type: aclTensor, param: self, io_type: input}
+  p.dtype: {type: aclScalar, param: p, io_type: input}
+  p.value: {type: aclScalar, param: p, io_type: input}
+  dim.value: {type: int64_t, param: dim, io_type: input}
+  maxNorm.dtype: {type: aclScalar, param: maxNorm, io_type: input}
+  maxNorm.value: {type: aclScalar, param: maxNorm, io_type: input}
+  out.dtype: {type: aclTensor, param: out, io_type: output}
+  out.dimensions: {type: aclTensor, param: out, io_type: output}
+  out.format: {type: aclTensor, param: out, io_type: output}
+
+constraints:
+
+  # ========================================
+  # 隐式约束（自动生成）
+  # ========================================
+
+  - id: "IMPLICIT-SHAPE-self"
+    type: calculate
+    sources: [self.dimensions]
+    target: "self.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成self.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-self"
+    type: calculate
+    sources: [self.dtype]
+    target: "self.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择self.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-p"
+    type: calculate
+    sources: [p.dtype]
+    target: "p.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择p.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-p"
+    type: calculate
+    sources: [p.value_range]
+    target: "p.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成p.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-dim"
+    type: calculate
+    sources: [dim.dtype]
+    target: "dim.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择dim.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-dim"
+    type: calculate
+    sources: [dim.value_range]
+    target: "dim.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成dim.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-maxNorm"
+    type: calculate
+    sources: [maxNorm.dtype]
+    target: "maxNorm.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择maxNorm.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-maxNorm"
+    type: calculate
+    sources: [maxNorm.value_range]
+    target: "maxNorm.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成maxNorm.value"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-out"
+    type: calculate
+    sources: [out.dimensions]
+    target: "out.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成out.shape"
+    implicit: True
+
+  - id: "C-RENORM-001"
+    type: match
+    sources: ["self.dtype"]
+    target: "out.dtype"
+    description: "输出张量 dtype 必须与输入张量 dtype 一致"
+
+  - id: "C-RENORM-002"
+    type: match
+    sources: ["self.dimensions"]
+    target: "out.dimensions"
+    description: "输出张量维度数必须与输入张量维度数一致"
+
+  - id: "C-RENORM-003"
+    type: calculate
+    sources: ["self.shape"]
+    target: "out.shape"
+    expression: "sources[0]"
+    description: "输出张量 shape 必须与输入张量 shape 一致"
+
+  - id: "C-RENORM-004"
+    type: calculate
+    sources: ["dim.value", "self.dimensions"]
+    target: "dim.value"
+    expression: "normalize_dim(sources[0], sources[1])"
+    description: "dim 必须在 [-ndim, ndim-1] 范围内"
+
+  - id: "C-RENORM-005"
+    type: calculate
+    sources: ["p.value"]
+    target: "p.value"
+    expression: "sources[0] >= 0"
+    description: "p 必须大于等于 0"
+
+  - id: "C-RENORM-006"
+    type: calculate
+    sources: ["maxNorm.value"]
+    target: "maxNorm.value"
+    expression: "sources[0] >= 0"
+    description: "maxNorm 必须大于等于 0"

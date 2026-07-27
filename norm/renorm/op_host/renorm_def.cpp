@@ -14,9 +14,11 @@
  */
 #include "register/op_def_registry.h"
 
-namespace ops {
+namespace ops
+{
 
-class Renorm : public OpDef {
+class Renorm : public OpDef
+{
 public:
     explicit Renorm(const char* name) : OpDef(name)
     {
@@ -37,11 +39,11 @@ public:
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "renorm_apt");
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };
 
 OP_ADD(Renorm);
-} // namespace ops
+}  // namespace ops

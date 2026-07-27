@@ -1,0 +1,242 @@
+schema_version: 1
+
+op:
+  name: renorm
+  version: "1.0"
+  description: "Renormalize sub-tensors along dim so that p-norm <= maxNorm; unchanged if norm <= maxNorm"
+  category: reduction_composite
+  paradigms: [Reduction, NumericalStable, FusedComposite]
+  lifecycle: stable
+  error_codes:
+    - null_input
+    - attribute_value_out_of_range
+    - dtype_not_supported
+    - shape_mismatch
+  platform_constraints:
+    supported_chips: [Ascend910B]
+    requires_hccl: false
+
+inputs:
+  - name: self
+    role: tensor
+    dtype_set: [float16, float32, bfloat16]
+    rank_range: [2, 8]
+    layout: ND
+    shape:
+      symbolic: ["...d"]
+    contiguous: optional
+
+attributes:
+  - name: p
+    type: float32
+    default: 2.0
+    semantics: "范数幂次；p=0 统计非零值个数，p=inf 取绝对值最大值"
+    machine_constraint:
+      kind: float_in_range
+      lower_inclusive: 0.0
+      upper_exclusive: null
+  - name: dim
+    type: int64
+    default: 0
+    semantics: "归约轴；负值按 Python 风格折算"
+    machine_constraint:
+      kind: int_in_range_relative_to_rank
+      target: self
+      lower_inclusive: "-rank(self)"
+      upper_exclusive: "rank(self)"
+  - name: maxNorm
+    type: float32
+    default: 1.0
+    semantics: "最大允许范数值；范数超过此值时缩放子张量"
+    machine_constraint:
+      kind: float_in_range
+      lower_inclusive: 0.0
+      upper_exclusive: null
+
+outputs:
+  - name: out
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      out.shape = self.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      out.dtype = self.dtype
+    layout: ND
+    aliasing: none
+
+shape_constraints:
+  symbols: {}
+  global_constraints:
+    - "rank(self) >= 2"
+    - "rank(self) <= 8"
+
+dtype_policy:
+  promotion: same_as_first_input
+  supported_combinations:
+    - {inputs: {self: float16},  outputs: {out: float16}}
+    - {inputs: {self: float32},  outputs: {out: float32}}
+    - {inputs: {self: bfloat16}, outputs: {out: bfloat16}}
+  accumulator_dtype: float32
+
+broadcast:
+  kind: none
+
+math_semantics:
+  formula_kind: numpy_expr
+  formula: |
+    abs_x = np.abs(self)
+    norm_p0 = (abs_x != 0).sum(axis=dim, keepdims=True).astype(np.float32)
+    norm_pinf = abs_x.max(axis=dim, keepdims=True).astype(np.float32)
+    norm_general = np.power(np.power(abs_x, p).sum(axis=dim, keepdims=True), 1.0 / p)
+    norm = np.where(p == 0, norm_p0, np.where(p == np.inf, norm_pinf, norm_general))
+    scale = np.where(norm > maxNorm, maxNorm / np.maximum(norm, 1e-12), 1.0)
+    out = self * scale
+
+  reference_oracle:
+    framework: torch
+    api: torch.renorm
+    kwargs: {p: "${attr.p}", dim: "${attr.dim}", maxnorm: "${attr.maxNorm}"}
+    available_for_dtype: [float16, float32, bfloat16]
+    absent: false
+
+  invariants:
+    - name: output_nonneg_when_maxnorm_nonneg
+      kind: elementwise_ge
+      value: 0.0
+      tolerance_inherit: true
+    - name: output_equals_input_when_norm_below_maxnorm
+      kind: idempotent
+      tolerance_inherit: true
+    - name: no_leak
+      kind: no_leak_intermediates
+      tolerance_inherit: false
+
+  composition:
+    primitives:
+      - id: abs
+        op: elementwise_unary
+        inputs: [self]
+        outputs: [abs_x]
+      - id: power_or_count
+        op: elementwise_unary
+        inputs: [abs_x]
+        outputs: [pow_x]
+      - id: reduce_sum
+        op: reduce
+        inputs: [pow_x]
+        outputs: [norm_sum]
+      - id: root
+        op: elementwise_unary
+        inputs: [norm_sum]
+        outputs: [norm]
+      - id: broadcast_maxnorm
+        op: elementwise_unary
+        inputs: [norm]
+        outputs: [maxNorm_broadcast]
+      - id: compute_scale
+        op: elementwise_binary
+        inputs: [norm, maxNorm_broadcast]
+        outputs: [scale]
+      - id: multiply
+        op: elementwise_binary
+        inputs: [self, scale]
+        outputs: [out]
+    dataflow:
+      intermediates: [abs_x, pow_x, norm_sum, norm, maxNorm_broadcast, scale]
+      no_leak: true
+      fusable_groups:
+        - [abs, power_or_count, reduce_sum, root, broadcast_maxnorm, compute_scale, multiply]
+
+numerical_stability:
+  required: true
+  techniques:
+    - name: high_precision_accumulation
+      applies_to: "reduce_sum 和 power 在 fp32 下计算，避免 fp16/bf16 精度损失"
+      rationale: "fp16/bf16 下 reduce_sum 和 power 操作精度不足，必须升精度到 fp32 累加"
+      anti_pattern_id: AP-007
+  affects_invariants: false
+
+numerical_tolerance:
+  source: "ops-precision-standard"
+  per_dtype:
+    float32:  {rtol: 6.1e-5, atol: 6.1e-5, metric: max_relative}
+    float16:  {rtol: 4.9e-4, atol: 4.9e-4, metric: max_relative}
+    bfloat16: {rtol: 1.95e-3, atol: 1.95e-3, metric: max_relative}
+
+boundary_conditions:
+  - case: "reduce 轴长度为 1"
+    tags: [reduce_axis_size_1]
+    synthesize: {self.shape: "[1, 4]", attr.dim: 0, attr.p: 2.0, attr.maxNorm: 5.0}
+    machine_check: {kind: matches_oracle}
+  - case: "rank=0 标量输入（rank < 2 不满足约束）"
+    tags: [rank_zero_scalar]
+    synthesize: {self.shape: "[]", attr.dim: 0, attr.p: 2.0, attr.maxNorm: 5.0}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "空 Tensor"
+    tags: [empty_tensor]
+    synthesize: {self.shape: "[0, 4]", attr.dim: 0, attr.p: 2.0, attr.maxNorm: 5.0}
+    machine_check: {kind: returns_empty}
+  - case: "dim 越界（负向）"
+    synthesize: {self.shape: "[2, 3]", attr.dim: -3, attr.p: 2.0, attr.maxNorm: 5.0}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "dim 越界（正向）"
+    synthesize: {self.shape: "[2, 3]", attr.dim: 2, attr.p: 2.0, attr.maxNorm: 5.0}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "maxNorm = 0 → 所有输出为 0"
+    synthesize: {self.shape: "[3, 4]", attr.dim: 0, attr.p: 2.0, attr.maxNorm: 0.0}
+    machine_check: {kind: equals, value: 0.0}
+  - case: "norm <= maxNorm → 输出等于输入"
+    synthesize: {self.shape: "[3, 4]", attr.dim: 0, attr.p: 2.0, attr.maxNorm: 100.0}
+    machine_check: {kind: matches_oracle}
+  - case: "p = 0 → 统计非零值个数"
+    synthesize: {self.shape: "[3, 4]", attr.dim: 0, attr.p: 0.0, attr.maxNorm: 2.0}
+    machine_check: {kind: matches_oracle}
+  - case: "p = inf → 取绝对值最大值"
+    synthesize: {self.shape: "[3, 4]", attr.dim: 0, attr.p: "inf", attr.maxNorm: 5.0}
+    machine_check: {kind: matches_oracle}
+  - case: "dtype 不支持（如 int32）"
+    synthesize: {self.shape: "[2, 3]", self.dtype: int32, attr.p: 2.0, attr.dim: 0, attr.maxNorm: 5.0}
+    machine_check: {kind: raises_error, error_type: dtype_not_supported}
+  - case: "shape 不一致（self 和 out shape 不同）"
+    synthesize: {self.shape: "[2, 3]", out.shape: "[3, 2]", attr.p: 2.0, attr.dim: 0, attr.maxNorm: 5.0}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+
+extreme_inputs:
+  - case: "含单个 NaN"
+    synthesize:
+      shapes: {self: "[3, 8]"}
+      attrs: {dim: 0, p: 2.0, maxNorm: 5.0}
+      patterns:
+        - {pattern: inject_nan_one_element, target: self}
+    machine_check: {kind: produces_nan, scope: "含 NaN 的子张量行"}
+
+  - case: "含单个 +inf → 子张量范数为 inf → 缩放后为 maxNorm"
+    synthesize:
+      shapes: {self: "[3, 8]"}
+      attrs: {dim: 0, p: 2.0, maxNorm: 1.0}
+      patterns:
+        - {pattern: single_pos_inf, target: self}
+    machine_check: {kind: matches_oracle}
+
+  - case: "全零张量 → 范数为 0 → 不缩放"
+    synthesize:
+      shapes: {self: "[3, 4]"}
+      attrs: {dim: 0, p: 2.0, maxNorm: 1.0}
+      patterns:
+        - {pattern: "all_same(0.0)", target: self}
+    machine_check: {kind: equals, value: 0.0}
+
+  - case: "fp16 上溢边界（大值导致 power/reduce 精度问题）"
+    synthesize:
+      shapes: {self: "[3, 8]"}
+      attrs: {dim: 0, p: 2.0, maxNorm: 1.0}
+      patterns:
+        - {pattern: "all_same(60000.0)", target: self}
+      dtype: float16
+    machine_check: {kind: matches_oracle}
+
+determinism:
+  required: true
+  accumulation_order: stable_in_axis
+  partition_constraint: "禁止跨核 reduce 同一子张量；多核切分仅切非归约维"
+  bitwise_reproducible: true

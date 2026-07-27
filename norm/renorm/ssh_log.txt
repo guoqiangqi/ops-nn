@@ -1,0 +1,69 @@
+[DEBUG] Custom crypto binding not available
+[DEBUG] Local ident: 'SSH-2.0-ssh2js1.17.0'
+[DEBUG] Client: Trying 192.168.13.241 on port 22 ...
+[DEBUG] Socket connected
+[DEBUG] Remote ident: 'SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.16'
+[DEBUG] Outbound: Sending KEXINIT
+[DEBUG] Inbound: Handshake in progress
+[DEBUG] Handshake: (local) KEX method: curve25519-sha256@libssh.org,curve25519-sha256,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group14-sha256,diffie-hellman-group15-sha512,diffie-hellman-group16-sha512,diffie-hellman-group17-sha512,diffie-hellman-group18-sha512,ext-info-c,kex-strict-c-v00@openssh.com
+[DEBUG] Handshake: (remote) KEX method: sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256,ext-info-s,kex-strict-s-v00@openssh.com
+[DEBUG] Handshake: strict KEX mode enabled
+[DEBUG] Handshake: KEX algorithm: curve25519-sha256@libssh.org
+[DEBUG] Handshake: (local) Host key format: ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256,ssh-rsa
+[DEBUG] Handshake: (remote) Host key format: rsa-sha2-512,rsa-sha2-256,ecdsa-sha2-nistp256,ssh-ed25519
+[DEBUG] Handshake: Host key format: ssh-ed25519
+[DEBUG] Handshake: (local) C->S cipher: aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr,chacha20-poly1305@openssh.com
+[DEBUG] Handshake: (remote) C->S cipher: chacha20-poly1305@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr,aes128-gcm@openssh.com,aes256-gcm@openssh.com
+[DEBUG] Handshake: C->S Cipher: aes128-gcm@openssh.com
+[DEBUG] Handshake: (local) S->C cipher: aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr,chacha20-poly1305@openssh.com
+[DEBUG] Handshake: (remote) S->C cipher: chacha20-poly1305@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr,aes128-gcm@openssh.com,aes256-gcm@openssh.com
+[DEBUG] Handshake: S->C cipher: aes128-gcm@openssh.com
+[DEBUG] Handshake: (local) C->S MAC: hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1
+[DEBUG] Handshake: (remote) C->S MAC: umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1
+[DEBUG] Handshake: C->S MAC: <implicit>
+[DEBUG] Handshake: (local) S->C MAC: hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1
+[DEBUG] Handshake: (remote) S->C MAC: umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1
+[DEBUG] Handshake: S->C MAC: <implicit>
+[DEBUG] Handshake: (local) C->S compression: none,zlib@openssh.com,zlib
+[DEBUG] Handshake: (remote) C->S compression: none,zlib@openssh.com
+[DEBUG] Handshake: C->S compression: none
+[DEBUG] Handshake: (local) S->C compression: none,zlib@openssh.com,zlib
+[DEBUG] Handshake: (remote) S->C compression: none,zlib@openssh.com
+[DEBUG] Handshake: S->C compression: none
+[DEBUG] Outbound: Sending KEXECDH_INIT
+[DEBUG] Received DH Reply
+[DEBUG] Host accepted by default (no verification)
+[DEBUG] Host accepted (verified)
+[DEBUG] Outbound: Sending NEWKEYS
+[DEBUG] Inbound: NEWKEYS
+[DEBUG] Verifying signature ...
+[DEBUG] Verified signature
+[DEBUG] Handshake completed
+[DEBUG] Outbound: Sending SERVICE_REQUEST (ssh-userauth)
+[DEBUG] Inbound: Received EXT_INFO
+[DEBUG] Inbound: Received SERVICE_ACCEPT (ssh-userauth)
+[DEBUG] Outbound: Sending USERAUTH_REQUEST (none)
+[DEBUG] Inbound: Received USERAUTH_FAILURE (publickey,password)
+[DEBUG] Client: none auth failed
+[DEBUG] Outbound: Sending USERAUTH_REQUEST (password)
+[DEBUG] Inbound: Received USERAUTH_FAILURE (publickey,password)
+[DEBUG] Client: password auth failed
+[DEBUG] Outbound: Sending USERAUTH_REQUEST (keyboard-interactive)
+[DEBUG] Inbound: Received USERAUTH_FAILURE (publickey,password)
+[DEBUG] Client: keyboard-interactive auth failed
+[ERROR] All configured authentication methods failed
+[ERROR] Error: All configured authentication methods failed
+    at doNextAuth (D:\code\node_modules\ssh2\lib\client.js:863:21)
+    at tryNextAuth (D:\code\node_modules\ssh2\lib\client.js:1080:7)
+    at USERAUTH_FAILURE (D:\code\node_modules\ssh2\lib\client.js:428:11)
+    at 51 (D:\code\node_modules\ssh2\lib\protocol\handlers.misc.js:408:16)
+    at Protocol.onPayload (D:\code\node_modules\ssh2\lib\protocol\Protocol.js:2059:10)
+    at AESGCMDecipherNative.decrypt (D:\code\node_modules\ssh2\lib\protocol\crypto.js:987:26)
+    at Protocol.parsePacket [as _parse] (D:\code\node_modules\ssh2\lib\protocol\Protocol.js:2028:25)
+    at Protocol.parse (D:\code\node_modules\ssh2\lib\protocol\Protocol.js:313:16)
+    at Socket.<anonymous> (D:\code\node_modules\ssh2\lib\client.js:773:21)
+    at Socket.emit (node:events:508:28)
+[DEBUG] Outbound: Sending DISCONNECT (11)
+[DEBUG] Socket ended
+[DEBUG] Socket closed
+[TIMEOUT] 15s reached
