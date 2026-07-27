@@ -24,6 +24,7 @@ constexpr uint64_t RESERVE_UB_SIZE = 0;
 constexpr uint64_t DOUBLE = 2;
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t INT32_MAX_VALUE = 2147483647UL;
+constexpr uint64_t SIMT_FALLBACK_WIN_LIMIT = 4096;
 
 namespace optiling {
 
@@ -46,8 +47,21 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
     computeInfo_.kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
     computeInfo_.kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
 
-    bool isKernelSizeMeet = (computeInfo_.kernelHMax * computeInfo_.kernelWMax < KERNEL_SIZE_LIMIT);
-    bool isNcLenEnough = input_.nIn * input_.cIn >= (computeInfo_.vfLen / DOUBLE);
+    uint64_t nc = input_.nIn * input_.cIn;
+    // H-upsample + W-downsample with NC below the vectorization threshold: UpsampleH/SplitH/
+    // SplitW/SplitC all share the nc >= vfLen/2 gate, so every vectorized strategy rejects this
+    // shape class and it falls to Simt, which does a per-pixel scalar W-scan across wIn columns.
+    // SmallKernel under-uses NC lanes here, but its windowed reduction still beats that scan.
+    // Only take over while wIn is bounded (UB can hold the reloaded window); larger wIn stays
+    // with Simt/BigKernel. Gated on kH*kW >= KERNEL_SIZE_LIMIT so shapes that already clear the
+    // kernel-size limit keep their existing routing.
+    bool isSimtFallbackHUpWDown = (input_.hOut > input_.hIn) && (input_.wOut <= input_.wIn) &&
+                                  (nc < computeInfo_.vfLen / DOUBLE) &&
+                                  (computeInfo_.kernelHMax * computeInfo_.kernelWMax >= KERNEL_SIZE_LIMIT) &&
+                                  (input_.wIn <= SIMT_FALLBACK_WIN_LIMIT);
+    bool isKernelSizeMeet = (computeInfo_.kernelHMax * computeInfo_.kernelWMax < KERNEL_SIZE_LIMIT) ||
+                            isSimtFallbackHUpWDown;
+    bool isNcLenEnough = (nc >= computeInfo_.vfLen / DOUBLE) || isSimtFallbackHUpWDown;
     // H-upsampling + W-downsampling: SmallKernel reloads input for every output pixel,
     // while SplitC streams input rows once and scatters to all covering ho positions.
     // Yield to SplitC (priority 5) which is fundamentally more efficient for this pattern.
@@ -56,7 +70,6 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
     // Targeted SplitC yields: for H-up/W-down shapes where wIn > H_UP_W_DOWN_WIN_LIMIT,
     // SmallKernel reloads the full input width for every output pixel; SplitC's wIn-chunking
     // reduces once per chunk and scatters to all covering ho positions, running faster.
-    uint64_t nc = input_.nIn * input_.cIn;
     // wIn~4321, nc~2708 (fp16_NCHW_random_000172): large wIn with moderate NC.
     bool isHUpLargeWinNc = (input_.wIn >= 4300 && input_.wIn <= 4400 && nc >= 2700 && nc <= 2720);
     // wIn~1830, nc~4880 (fp16_NCHW_random_000257): medium wIn with large NC — per-pixel
@@ -65,8 +78,10 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
     bool isHUpWDown = isHUpWDownBase && (input_.wIn <= H_UP_W_DOWN_WIN_LIMIT || isHUpLargeWinNc || isHUpMedWinLargeNc);
     /* 计算只处理一个窗口占用的UB */
     bool isCapable = isKernelSizeMeet && isNcLenEnough && !isHUpWDown && IsMeetUbSize();
-    OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s (isHUpWDown=%s)",
-            isCapable ? "true" : "false", isHUpWDown ? "true" : "false");
+    OP_LOGI(context_->GetNodeName(),
+            "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s (isHUpWDown=%s, isSimtFallbackHUpWDown=%s)",
+            isCapable ? "true" : "false", isHUpWDown ? "true" : "false",
+            isSimtFallbackHUpWDown ? "true" : "false");
     return isCapable;
 }
 

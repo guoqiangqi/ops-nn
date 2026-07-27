@@ -619,3 +619,24 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_split_c_reject_shape_inefficient)
     gert::StorageShape y_shape = {{1, 64, 2, 4}, {1, 64, 2, 4}};
     ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {2, 4}, ge::DT_FLOAT, 129);
 }
+
+// SmallKernel guard: isSimtFallbackHUpWDown 正向选中 (bf16_NCHW_random_000178)
+// H上采样(25>3) + W下采样(25<=2408) + NC=24 < vfLen/2=64 → 所有向量化模板拒绝，原本落Simt;
+// kH*kW=2*98=196 >= 128 且 wIn=2408 <= 4096 → 放宽两个门限，由 SmallKernel 接管
+// bf16 后处理将 ncFactor 降为 64 → TPL_NC_FACTOR_64，tiling_key=64
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_small_kernel_simt_fallback_h_up_w_down)
+{
+    gert::StorageShape x_shape = {{6, 4, 3, 2408}, {6, 4, 3, 2408}};
+    gert::StorageShape y_shape = {{6, 4, 25, 25}, {6, 4, 25, 25}};
+    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {25, 25}, ge::DT_BF16, 64);
+}
+
+// SmallKernel guard: isSimtFallbackHUpWDown 负向 - kH*kW < 128 不被捕获 (bf16_NCHW_random_000353)
+// H上采样(73>25) + W下采样(69<=2095) + NC=56 < 64，但 kH*kW=2*32=64 < 128
+// → guard 不成立，isNcLenEnough 仍为 false，保持原有 Simt 路由 (tiling_key=2)
+TEST_F(AdaptiveAvgPool2dTiling950Test, test_small_kernel_simt_fallback_reject_small_kernel_size)
+{
+    gert::StorageShape x_shape = {{1, 56, 25, 2095}, {1, 56, 25, 2095}};
+    gert::StorageShape y_shape = {{1, 56, 73, 69}, {1, 56, 73, 69}};
+    ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {73, 69}, ge::DT_BF16, 2);
+}
