@@ -27,22 +27,25 @@ REGISTER_TILING_TEMPLATE("DualMatmulAdd", DualMatmulAddTiling, DUAL_MATMUL_ADD_T
 
 static ge::graphStatus DualMatmulAddTilingFunc(gert::TilingContext* context)
 {
-    OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("DualMatmulAdd", "context is null"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("DualMatmulAdd", "context is null"),
+                    return ge::GRAPH_FAILED);
     auto platformInfo = context->GetPlatformInfo();
-    OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT("DualMatmulAdd", "platformInfo is null"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT("DualMatmulAdd", "platformInfo is null"),
+                    return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto socVersion = ascendcPlatform.GetSocVersion();
-    OP_TILING_CHECK(socVersion != platform_ascendc::SocVersion::ASCEND950,
-                    CUBE_INNER_ERR_REPORT("DualMatmulAdd",
-                        "DualMatmulAdd only supports Ascend950, current socVersion is %d",
-                        static_cast<int32_t>(socVersion)),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        socVersion != platform_ascendc::SocVersion::ASCEND950,
+        CUBE_INNER_ERR_REPORT("DualMatmulAdd", "DualMatmulAdd only supports Ascend950, current socVersion is %d",
+                              static_cast<int32_t>(socVersion)),
+        return ge::GRAPH_FAILED);
     return DualMatmulAddTiling(context).DoTiling();
 }
 
 static ge::graphStatus TilingPrepareForDualMatmulAdd(gert::TilingParseContext* context)
 {
-    OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("DualMatmulAdd", "context is null"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("DualMatmulAdd", "context is null"),
+                    return ge::GRAPH_FAILED);
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
     OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT("DualMatmulAdd", "platformInfo is null"),
                     return ge::GRAPH_FAILED);

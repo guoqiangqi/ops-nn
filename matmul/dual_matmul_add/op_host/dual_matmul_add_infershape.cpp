@@ -37,12 +37,12 @@ ge::graphStatus InferShapeForDualMatmulAdd(gert::InferShapeContext* context)
     auto yShape = context->GetOutputShape(kYIdx);
     auto attrs = context->GetAttrs();
 
-    OP_CHECK_IF(xShape == nullptr || wHighShape == nullptr || wLowShape == nullptr ||
-                yShape == nullptr || attrs == nullptr,
-                CUBE_INNER_ERR_REPORT(op_name, "input or output shape or attrs is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xShape == nullptr || wHighShape == nullptr || wLowShape == nullptr || yShape == nullptr || attrs == nullptr,
+        CUBE_INNER_ERR_REPORT(op_name, "input or output shape or attrs is null"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(xShape->GetDimNum() != kMinDimNum || wHighShape->GetDimNum() != kMinDimNum ||
-                wLowShape->GetDimNum() != kMinDimNum,
+                    wLowShape->GetDimNum() != kMinDimNum,
                 CUBE_INNER_ERR_REPORT(op_name, "all inputs must be 2D"), return ge::GRAPH_FAILED);
 
     bool transX = *(attrs->GetAttrPointer<bool>(kAttrTransXIdx));
@@ -73,8 +73,7 @@ ge::graphStatus InferDataTypeForDualMatmulAdd(gert::InferDataTypeContext* contex
 {
     auto op_name = context->GetNodeName();
     auto attrs = context->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr,
-                CUBE_INNER_ERR_REPORT(op_name, "attrs is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(attrs == nullptr, CUBE_INNER_ERR_REPORT(op_name, "attrs is null"), return ge::GRAPH_FAILED);
 
     int32_t yDtype = kYDtypeFp32;
     auto yDtypePtr = attrs->GetAttrPointer<int32_t>(kAttrYDtypeIdx);

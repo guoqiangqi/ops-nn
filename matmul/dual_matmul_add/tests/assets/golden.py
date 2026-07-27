@@ -12,13 +12,20 @@
 import numpy as np
 from ml_dtypes import bfloat16
 
-__golden__ = {
-    "kernel": {"dual_matmul_add": "dual_matmul_add_golden"}
-}
+__golden__ = {"kernel": {"dual_matmul_add": "dual_matmul_add_golden"}}
 
 
-def customize_inputs(x, w_high, w_low, *, transpose_x=False, transpose_w=False,
-                     scale=0.00390625, y_dtype=0, **kwargs):
+def customize_inputs(
+    x,
+    w_high,
+    w_low,
+    *,
+    transpose_x=False,
+    transpose_w=False,
+    scale=0.00390625,
+    y_dtype=0,
+    **kwargs,
+):
     return x, w_high, w_low
 
 
@@ -26,13 +33,27 @@ def pre_compare(*outputs, **kwargs):
     return list(outputs)
 
 
-def dual_matmul_add_golden(x, w_high, w_low, *, transpose_x=False,
-                           transpose_w=False, scale=0.00390625, y_dtype=0,
-                           **kwargs):
+def dual_matmul_add_golden(
+    x,
+    w_high,
+    w_low,
+    *,
+    transpose_x=False,
+    transpose_w=False,
+    scale=0.00390625,
+    y_dtype=0,
+    **kwargs,
+):
     x, w_high, w_low = customize_inputs(
-        x, w_high, w_low,
-        transpose_x=transpose_x, transpose_w=transpose_w, scale=scale, y_dtype=y_dtype,
-        **kwargs)
+        x,
+        w_high,
+        w_low,
+        transpose_x=transpose_x,
+        transpose_w=transpose_w,
+        scale=scale,
+        y_dtype=y_dtype,
+        **kwargs,
+    )
 
     x_f = x.astype(np.float32)
     w_high_f = w_high.astype(np.float32)
@@ -69,8 +90,15 @@ class DualMatmulAddAssets:
     pre_compare = pre_compare
 
     class ThirdPartyImpl:
-        def __init__(self, *, transpose_x=False, transpose_w=False,
-                     scale=0.00390625, y_dtype=0, **kwargs):
+        def __init__(
+            self,
+            *,
+            transpose_x=False,
+            transpose_w=False,
+            scale=0.00390625,
+            y_dtype=0,
+            **kwargs,
+        ):
             self.transpose_x = transpose_x
             self.transpose_w = transpose_w
             self.scale = scale
@@ -78,6 +106,7 @@ class DualMatmulAddAssets:
 
         def __call__(self, x, w_high, w_low, **kwargs):
             import torch
+
             x_f = x.to(torch.float32)
             w_high_f = w_high.to(torch.float32)
             w_low_f = w_low.to(torch.float32)

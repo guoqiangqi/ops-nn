@@ -18,8 +18,7 @@ namespace dual_matmul_add {
 
 class DualMatmulAddTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit DualMatmulAddTiling(gert::TilingContext* context)
-        : TilingBaseClass(context) {}
+    explicit DualMatmulAddTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
     ~DualMatmulAddTiling() override = default;
 
 protected:
