@@ -75,6 +75,16 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
 
 bool Conv3DDXV2KernelSplitTiling::IsCapable()
 {
+    // KernelSplitHW materializes its intermediate rearrangement workspace in
+    // the destination dtype. ExtendConvTranspose has two independently typed
+    // outputs, so an int8 first output would irreversibly quantize the shared
+    // intermediate before the fp16 output is produced. Fall back to the normal
+    // tiling templates, which keep the shared result in L0C and run Fixpipe
+    // independently for each output.
+    if (opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
+        return false;
+    }
+
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;

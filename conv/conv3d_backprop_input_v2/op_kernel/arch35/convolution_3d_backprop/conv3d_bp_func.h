@@ -399,6 +399,7 @@ __aicore__ inline void InitScaleTque(Intf* self)
         uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT), ONE_BLK_SIZE) *
                              ONE_BLK_SIZE;
         self->ctx.pipe_.InitBuffer(self->ctx.scaleL1Que_, 1, scaleSize);
+        self->ctx.pipe_.InitBuffer(self->ctx.scale1L1Que_, 1, scaleSize);
     }
 }
 
@@ -1073,6 +1074,9 @@ struct IterateAll {
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             if ASCEND_IS_AIC_SCALAR {
                 self->ctx.scaleL1Que_.FreeTensor(self->ctx.scaleL1Buf_);
+                if (self->ctx.hasSecondOutput_) {
+                    self->ctx.scale1L1Que_.FreeTensor(self->ctx.scale1L1Buf_);
+                }
             }
         }
         self->ctx.isFirstIter_ = true;
@@ -1161,6 +1165,7 @@ struct End {
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             self->ctx.scaleL1Que_.FreeAllEvent();
+            self->ctx.scale1L1Que_.FreeAllEvent();
         }
 
         if (self->ctx.tiling_->hf32Flag) {

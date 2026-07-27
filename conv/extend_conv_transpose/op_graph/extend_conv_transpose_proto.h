@@ -33,8 +33,8 @@ right now.
  * The height (H), width (W) dimension must be in [1, 511].
  * @li bias: Optional. An optional 1D tensor of type float16, float32 or int32.
  * The data is stored in the order of: [out_channels].
- * @li scale: An optional 1D tensor. Quantization/dequantization/weighting parameter corresponding to
-* the first output, which is of the channelwise type. \n
+ * @li scale0: An optional 1D tensor. Quantization/dequantization parameter corresponding to y0.
+ * @li scale1: An optional 1D tensor. Quantization/dequantization parameter corresponding to y1. \n
 
 *@par Attributes:
  * @li strides: Required. A tuple/list of 5 integers. Specifies the stride of the sliding window
@@ -79,15 +79,18 @@ right now.
 * @li y_quant_mode: Optional. Defaults to 0. Reserved. \n
 
 *@par Outputs:
- * y: It has the same type and format as "x".
+ * @li y0: A tensor of type int8 or float16.
+ * @li y1: A tensor of type int8 or float16. It has the same shape and format as y0.
 */
 REG_OP(ExtendConvTranspose)
     .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
     .INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_FLOAT32, DT_INT32}))
-    .OPTIONAL_INPUT(scale, TensorType({DT_UINT64}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
+    .OPTIONAL_INPUT(scale0, TensorType({DT_UINT64}))
+    .OPTIONAL_INPUT(scale1, TensorType({DT_UINT64}))
+    .OUTPUT(y0, TensorType({DT_FLOAT16, DT_INT8}))
+    .OUTPUT(y1, TensorType({DT_FLOAT16, DT_INT8}))
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(pads, ListInt)
     .ATTR(dilations, ListInt, {1, 1, 1, 1, 1})
