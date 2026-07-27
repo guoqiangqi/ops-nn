@@ -18,26 +18,27 @@
 using namespace AscendC;
 using namespace DualMatmulAdd;
 
-#define DUAL_MATMUL_ADD_DISPATCH(KernelClass, layoutA, layoutB)                                      \
-    do {                                                                                            \
-        using Kc = KernelClass<layoutA, layoutB>;                                                    \
-        typename Kc::BlockMmad::Params mmadParams{x, wHigh, wLow,                    \
-            static_cast<uint64_t>(tilingData.kL1),                                   \
-            tilingData.baseM, tilingData.baseN, tilingData.baseK,                    \
-            tilingData.usedCoreNum};                                                 \
-        DualMatmulAddEpilogue::Params epilogueParams{y, tilingData.scale};                     \
-        typename Kc::ProblemShape problemShape{                                                     \
-            tilingData.m, tilingData.n, tilingData.k, 1L};                                          \
-        typename Kc::Params params{                                                                 \
-            problemShape, mmadParams, epilogueParams};                                              \
-        Kc kernel;                                                                                  \
-        kernel(params);                                                                             \
+#define DUAL_MATMUL_ADD_DISPATCH(KernelClass, layoutA, layoutB)                               \
+    do {                                                                                      \
+        using Kc = KernelClass<layoutA, layoutB>;                                             \
+        typename Kc::BlockMmad::Params mmadParams{x,                                          \
+                                                  wHigh,                                      \
+                                                  wLow,                                       \
+                                                  static_cast<uint64_t>(tilingData.kL1),      \
+                                                  tilingData.baseM,                           \
+                                                  tilingData.baseN,                           \
+                                                  tilingData.baseK,                           \
+                                                  tilingData.usedCoreNum};                    \
+        DualMatmulAddEpilogue::Params epilogueParams{y, tilingData.scale};                    \
+        typename Kc::ProblemShape problemShape{tilingData.m, tilingData.n, tilingData.k, 1L}; \
+        typename Kc::Params params{problemShape, mmadParams, epilogueParams};                 \
+        Kc kernel;                                                                            \
+        kernel(params);                                                                       \
     } while (0)
 
 template <int8_t API_LEVEL, int8_t A_TRANS, int8_t B_TRANS>
-__global__ __aicore__ void dual_matmul_add(
-    GM_ADDR x, GM_ADDR wHigh, GM_ADDR wLow, GM_ADDR y,
-    GM_ADDR workspace, GM_ADDR tilingGm)
+__global__ __aicore__ void dual_matmul_add(GM_ADDR x, GM_ADDR wHigh, GM_ADDR wLow, GM_ADDR y, GM_ADDR workspace,
+                                           GM_ADDR tilingGm)
 {
     REGISTER_TILING_DEFAULT(DualMatmulAddTilingData);
     GET_TILING_DATA_WITH_STRUCT(DualMatmulAddTilingData, tilingData, tilingGm);
@@ -46,10 +47,8 @@ __global__ __aicore__ void dual_matmul_add(
     constexpr bool aTran = (A_TRANS == DUAL_MATMUL_ADD_TRANS);
     constexpr bool bTran = (B_TRANS == DUAL_MATMUL_ADD_TRANS);
 
-    using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn,
-                                                 AscendC::Te::NDExtLayoutPtn>;
-    using layoutB = AscendC::Std::conditional_t<bTran, AscendC::Te::DNExtLayoutPtn,
-                                                 AscendC::Te::NDExtLayoutPtn>;
+    using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
+    using layoutB = AscendC::Std::conditional_t<bTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
     DUAL_MATMUL_ADD_DISPATCH(DualMatmulAddKernelFused, layoutA, layoutB);
 }
 
