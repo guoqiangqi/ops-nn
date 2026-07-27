@@ -428,14 +428,12 @@ private:
             RegTensor<float> tmpCount;
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregLoop;
-            FillCountBlock(tmpCountLocal1, tmpCount, pregMain, pregLoop, baseAddCount,
-                baseNum, baseLoopCount, VL_F32);
-            FillCountBlock(tmpCountLocal1, tmpCount, pregMain, pregLoop, tailAddCount,
-                tailNum, tailLoopCount, VL_F32);
-            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, tailCoreAddCount,
-                firstNum, firstLoopCount, VL_F32);
-            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, formerCoreAddCount,
-                secondNum, secondLoopCount, VL_F32);
+            FillCountBlock(tmpCountLocal1, tmpCount, pregMain, pregLoop, baseAddCount, baseNum, baseLoopCount, VL_F32);
+            FillCountBlock(tmpCountLocal1, tmpCount, pregMain, pregLoop, tailAddCount, tailNum, tailLoopCount, VL_F32);
+            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, tailCoreAddCount, firstNum, firstLoopCount,
+                           VL_F32);
+            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, formerCoreAddCount, secondNum, secondLoopCount,
+                           VL_F32);
         }
     }
 
@@ -725,7 +723,7 @@ private:
             RegTensor<float> count3;
             RegTensor<float> sumReg3;
 
-            RegTensor<float> saveMean; //保存的sum_mean
+            RegTensor<float> saveMean; // 保存的sum_mean
             RegTensor<float> rM2;
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();

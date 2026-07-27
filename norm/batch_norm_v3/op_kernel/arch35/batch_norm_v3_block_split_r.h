@@ -183,8 +183,8 @@ public:
                 batchMeanTensor, batchRstdTensor, allMeanTensor, allVarTensor, countTensor2, tmpTensor,
                 static_cast<uint32_t>(currentAAlign), VL_F32, static_cast<uint16_t>(currentA),
                 static_cast<uint16_t>(usedCoreNum), static_cast<uint16_t>(tilingData->lastBinaryAddQuotient),
-                static_cast<uint16_t>(tilingData->lastBinaryAddK),
-                static_cast<uint16_t>(tilingData->lastBinaryAddLast), this->lastNFactor, this->lastNCorrectionFactor);
+                static_cast<uint16_t>(tilingData->lastBinaryAddK), static_cast<uint16_t>(tilingData->lastBinaryAddLast),
+                this->lastNFactor, this->lastNCorrectionFactor);
             allMeanVarQueue.FreeTensor(allMeanVarTensor);
             LocalTensor<T_GAMMA> gammaBetaTensor = gammaBetaQueue.AllocTensor<T_GAMMA>();
             LocalTensor<T_GAMMA> gammaTensor = gammaBetaTensor;
@@ -263,16 +263,14 @@ private:
             RegTensor<float> tmpCount;
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregLoop;
-            FillCountBlock(tmpCountLocal1, tmpCount, pregMain, pregLoop, baseAddCount,
-                baseNum, baseLoopCount, VL_F32);
-            FillCountBlock(tmpCountLocal1, tmpCount, pregMain, pregLoop, tailAddCount,
-                tailNum, tailLoopCount, VL_F32);
-            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, lastCoreAddCount,
-                firstNum, firstLoopCount, VL_F32);
-            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, tailCoreAddCount,
-                secondNum, secondLoopCount, VL_F32);
-            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, formerCoreAddCount,
-                thirdNum, thirdLoopCount, VL_F32);
+            FillCountBlock(tmpCountLocal1, tmpCount, pregMain, pregLoop, baseAddCount, baseNum, baseLoopCount, VL_F32);
+            FillCountBlock(tmpCountLocal1, tmpCount, pregMain, pregLoop, tailAddCount, tailNum, tailLoopCount, VL_F32);
+            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, lastCoreAddCount, firstNum, firstLoopCount,
+                           VL_F32);
+            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, tailCoreAddCount, secondNum, secondLoopCount,
+                           VL_F32);
+            FillCountBlock(tmpCountLocal2, tmpCount, pregMain, pregLoop, formerCoreAddCount, thirdNum, thirdLoopCount,
+                           VL_F32);
         }
     }
 
@@ -462,8 +460,7 @@ private:
     // load 里最划算);只有每组产出一行的 bin 输出、以及 BinaryAddVF 内部,用地址寄存器(VAG)按循环计数器生成。
     template <bool CALC_VAR>
     __aicore__ inline void WelfordFinalizeVF(__local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
-                                             __local_mem__ float* tmpCountLocal,
-                                             __local_mem__ float* batchMeanInUbAddr,
+                                             __local_mem__ float* tmpCountLocal, __local_mem__ float* batchMeanInUbAddr,
                                              __local_mem__ float* batchRstdInUbAddr,
                                              __local_mem__ float* binaryAddTmpAddr)
     {
@@ -516,8 +513,8 @@ private:
                     Add(r2, r2, t2, pregLoop);
                     Add(r3, r3, t3, pregLoop);
                     Radix4Add(r0, r1, r2, r3, pregLoop);
-                    AscendC::MicroAPI::AddrReg binAddr =
-                        AscendC::MicroAPI::CreateAddrReg<float>(aIndex, VL_F32, i, rLoopStride);
+                    AscendC::MicroAPI::AddrReg binAddr = AscendC::MicroAPI::CreateAddrReg<float>(aIndex, VL_F32, i,
+                                                                                                 rLoopStride);
                     AscendC::Reg::StoreAlign((__ubuf__ float*)binaryAddTmpAddr, r0, binAddr, pregLoop);
                 }
                 // 纯主行组:4 主行 → 1
@@ -529,14 +526,14 @@ private:
                         LoadWeightMean4(quotPtr, quotCntPtr, rLoopStride, numScale, pregLoop, r0, r1, r2, r3);
                     }
                     Radix4Add(r0, r1, r2, r3, pregLoop);
-                    AscendC::MicroAPI::AddrReg binAddr =
-                        AscendC::MicroAPI::CreateAddrReg<float>(aIndex, VL_F32, i, rLoopStride);
+                    AscendC::MicroAPI::AddrReg binAddr = AscendC::MicroAPI::CreateAddrReg<float>(aIndex, VL_F32, i,
+                                                                                                 rLoopStride);
                     AscendC::Reg::StoreAlign((__ubuf__ float*)(binaryAddTmpAddr + quotBinOffset), r0, binAddr,
                                              pregLoop);
                 }
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                BinaryAddVF<true>(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop,
-                                  binaryAddLastLoop, pregLoop, aLoopOffset, r0, r1, r2, r3, aIndex, VL_F32);
+                BinaryAddVF<true>(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
+                                  pregLoop, aLoopOffset, r0, r1, r2, r3, aIndex, VL_F32);
                 DataCopy(r0, ((__local_mem__ float*)binaryAddTmpAddr + aLoopOffset));
                 Muls(r0, r0, scaleCorrection, pregLoop);
                 DataCopy(((__local_mem__ float*)resultAddr + aLoopOffset), r0, pregLoop);
