@@ -364,8 +364,9 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsBasicConfigUnsupported() const
         return true;
     }
     bool isReduce = inputData.outShape[H_DIM] * inputData.outShape[W_DIM] == 1;
-    if (SMALL_KERNEL_ELEMENTS_THRESHOLD  <= inputData.kernelSize[D_DIM] * inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM] <=
-        BIG_KERNEL_ELEMENTS_THRESHOLD && isReduce) {
+    uint64_t kernelElements = inputData.kernelSize[D_DIM] * inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM];
+    if (SMALL_KERNEL_ELEMENTS_THRESHOLD <= kernelElements && kernelElements <= BIG_KERNEL_ELEMENTS_THRESHOLD &&
+        isReduce) {
         return true;
     }
 
