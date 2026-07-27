@@ -103,17 +103,8 @@ static void CheckInferDataType(ge::DataType grads_dtype)
     EXPECT_EQ(context->GetOutputDataType(0), grads_dtype);
 }
 
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_fp16)
-{
-    CheckInferDataType(ge::DT_FLOAT16);
-}
+TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_fp16) { CheckInferDataType(ge::DT_FLOAT16); }
 
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_fp32)
-{
-    CheckInferDataType(ge::DT_FLOAT);
-}
+TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_fp32) { CheckInferDataType(ge::DT_FLOAT); }
 
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_bf16)
-{
-    CheckInferDataType(ge::DT_BF16);
-}
+TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_bf16) { CheckInferDataType(ge::DT_BF16); }

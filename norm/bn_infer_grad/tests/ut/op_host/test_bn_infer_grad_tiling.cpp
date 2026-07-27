@@ -62,9 +62,8 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
 
 // grads [N,C,...]（dtype 可变）；scale/batch_variance 固定 FP32、shape=[C]。
 // scaleLen/varLen 默认取 grads 的 C（axis=1）；负例可显式改写以触发校验。
-static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType gradsDtype,
-                       ge::graphStatus expectStatus, TilingInfo& info,
-                       int64_t scaleLenOverride = -1, int64_t varLenOverride = -1,
+static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType gradsDtype, ge::graphStatus expectStatus,
+                       TilingInfo& info, int64_t scaleLenOverride = -1, int64_t varLenOverride = -1,
                        int64_t scaleRankOverride = 1, int64_t varRankOverride = 1)
 {
     int64_t channels = (gradsShape.size() >= 2) ? gradsShape[1] : 1;
@@ -72,10 +71,10 @@ static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType grad
     int64_t varLen = (varLenOverride >= 0) ? varLenOverride : channels;
 
     // scale / batch_variance 的 shape：默认 rank1 [C]；负例可构造 rank2 触发 rank 校验。
-    std::vector<int64_t> scaleDims = (scaleRankOverride == 1) ? std::vector<int64_t>{scaleLen}
-                                                              : std::vector<int64_t>{scaleLen, 1};
-    std::vector<int64_t> varDims = (varRankOverride == 1) ? std::vector<int64_t>{varLen}
-                                                          : std::vector<int64_t>{varLen, 1};
+    std::vector<int64_t> scaleDims = (scaleRankOverride == 1) ? std::vector<int64_t>{scaleLen} :
+                                                                std::vector<int64_t>{scaleLen, 1};
+    std::vector<int64_t> varDims = (varRankOverride == 1) ? std::vector<int64_t>{varLen} :
+                                                            std::vector<int64_t>{varLen, 1};
 
     gert::StorageShape gShape = MakeStorageShape(gradsShape);
     gert::StorageShape sShape = MakeStorageShape(scaleDims);
@@ -171,9 +170,9 @@ TEST_F(BnInferGradTilingTest, Rank8_Bf16_5D)
 TEST_F(BnInferGradTilingTest, TilingKey_RankGroupDispatch)
 {
     TilingInfo r4a, r4b, r8a, r8b;
-    ASSERT_TRUE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, r4a));          // rank2 -> RANK_4
-    ASSERT_TRUE(RunOneCase({4, 32, 14, 14}, ge::DT_BF16, ge::GRAPH_SUCCESS, r4b));  // rank4 -> RANK_4
-    ASSERT_TRUE(RunOneCase({2, 8, 3, 5, 7}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, r8a)); // rank5 -> RANK_8
+    ASSERT_TRUE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, r4a));             // rank2 -> RANK_4
+    ASSERT_TRUE(RunOneCase({4, 32, 14, 14}, ge::DT_BF16, ge::GRAPH_SUCCESS, r4b));     // rank4 -> RANK_4
+    ASSERT_TRUE(RunOneCase({2, 8, 3, 5, 7}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, r8a));    // rank5 -> RANK_8
     ASSERT_TRUE(RunOneCase({2, 16, 2, 4, 5}, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, r8b)); // rank5 -> RANK_8
 
     EXPECT_EQ(r4a.tilingKey, r4b.tilingKey) << "grads rank<=4 用例应命中同一 RANK_4 Key";

@@ -208,13 +208,12 @@ bool ValidateOutput(const vector<Tensor>& output)
     bool valid = true;
     for (int64_t index = 0; index < count; ++index) {
         const int64_t channel = (index / kInnerSize) % kChannels;
-        const float expected =
-            gGrads[index] * gScale[channel] / std::sqrt(gBatchVariance[channel] + kEpsilon);
+        const float expected = gGrads[index] * gScale[channel] / std::sqrt(gBatchVariance[channel] + kEpsilon);
         const float actual = HalfBitsToFloat(result[index]);
         const float difference = std::fabs(actual - expected);
         if (difference > kTolerance) {
-            std::cerr << "Mismatch at " << index << ": actual=" << actual
-                      << ", expected=" << expected << ", diff=" << difference << std::endl;
+            std::cerr << "Mismatch at " << index << ": actual=" << actual << ", expected=" << expected
+                      << ", diff=" << difference << std::endl;
             valid = false;
         }
     }
@@ -243,7 +242,7 @@ bool ValidateInvalidScaleRankRejected()
     vector<Tensor> output;
     return session.RunGraph(graphId, input, output) != SUCCESS;
 }
-}  // namespace
+} // namespace
 
 int main()
 {

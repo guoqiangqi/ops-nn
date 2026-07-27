@@ -47,8 +47,8 @@
 // Kernel 侧辅助函数 (int64_t* 版本, 无 std::vector) — 对齐 adam 参考实现
 // ============================================================
 
-__aicore__ inline void GetCoreRange(int64_t core_id, int64_t tiles_main, int64_t cores_tail,
-    int64_t& start, int64_t& end)
+__aicore__ inline void GetCoreRange(int64_t core_id, int64_t tiles_main, int64_t cores_tail, int64_t& start,
+                                    int64_t& end)
 {
     if (core_id < cores_tail) {
         start = core_id * (tiles_main + 1);
@@ -59,14 +59,13 @@ __aicore__ inline void GetCoreRange(int64_t core_id, int64_t tiles_main, int64_t
     }
 }
 
-__aicore__ inline int64_t GetUBSplitRange(
-    int64_t a_o_off, int64_t a_o, int64_t a_i, int64_t a_i_tail)
+__aicore__ inline int64_t GetUBSplitRange(int64_t a_o_off, int64_t a_o, int64_t a_i, int64_t a_i_tail)
 {
     return (a_o_off == a_o - 1) ? a_i_tail : a_i;
 }
 
-__aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* max_bro_shape,
-    int64_t rank, int64_t split_axis, int64_t a_i, int64_t a_o, int64_t* eff_coord)
+__aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* max_bro_shape, int64_t rank,
+                                            int64_t split_axis, int64_t a_i, int64_t a_o, int64_t* eff_coord)
 {
     for (int64_t d = 0; d < rank; d++)
         eff_coord[d] = 0;
@@ -80,17 +79,16 @@ __aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* max_bro
     return true;
 }
 
-__aicore__ inline int64_t CalcInputOffset(
-    const int64_t* eff_coord, const int64_t* strides, int64_t rank)
+__aicore__ inline int64_t CalcInputOffset(const int64_t* eff_coord, const int64_t* strides, int64_t rank)
 {
     int64_t offset = 0;
     for (int64_t d = 0; d < rank; d++)
         offset += eff_coord[d] * strides[d];
-    return offset;  // 元素个数，gmIn_[] 的 index
+    return offset; // 元素个数，gmIn_[] 的 index
 }
 
-__aicore__ inline int64_t CalcOutputTransferCount(
-    const int64_t* normal_shape, int64_t rank, int64_t split_axis, int64_t a_i_seg)
+__aicore__ inline int64_t CalcOutputTransferCount(const int64_t* normal_shape, int64_t rank, int64_t split_axis,
+                                                  int64_t a_i_seg)
 {
     int64_t split_elems = (normal_shape[split_axis] == 1) ? 1 : a_i_seg;
     int64_t inner_elems = 1;
@@ -101,29 +99,29 @@ __aicore__ inline int64_t CalcOutputTransferCount(
 
 template <typename T, int64_t RANK>
 class BnInferGradKernel {
-    static constexpr int64_t ND = (RANK <= 5) ? RANK : 5;  // NDDMA 最大 5 维
+    static constexpr int64_t ND = (RANK <= 5) ? RANK : 5; // NDDMA 最大 5 维
 
-    AscendC::TPipe pipe_;                                          // 流水线管理器
-    const BnInferGradTilingData<RANK>* td_;                        // TilingData 指针
-    AscendC::GlobalTensor<T> gmGrads_;                             // GM 输入 grads，dtype 跟随 T
-    AscendC::GlobalTensor<float> gmScale_;                         // GM 输入 scale，固定 FP32
-    AscendC::GlobalTensor<float> gmVariance_;                      // GM 输入 batch_variance，固定 FP32
-    AscendC::GlobalTensor<T> gmOut_;                               // GM 输出 x_backprop
+    AscendC::TPipe pipe_;                     // 流水线管理器
+    const BnInferGradTilingData<RANK>* td_;   // TilingData 指针
+    AscendC::GlobalTensor<T> gmGrads_;        // GM 输入 grads，dtype 跟随 T
+    AscendC::GlobalTensor<float> gmScale_;    // GM 输入 scale，固定 FP32
+    AscendC::GlobalTensor<float> gmVariance_; // GM 输入 batch_variance，固定 FP32
+    AscendC::GlobalTensor<T> gmOut_;          // GM 输出 x_backprop
     // ⛔ Broadcast 算子一律用 TBuf 管理 UB，禁止 TQue / 裸指针
-    AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];   // UB buffer (P 槽位)
+    AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes]; // UB buffer (P 槽位)
     AscendC::MultiCopyParams<T, ND> nddmaParamsGrads_;
     AscendC::MultiCopyParams<float, ND> nddmaParamsScale_;
     AscendC::MultiCopyParams<float, ND> nddmaParamsVariance_;
     int64_t nddmaOuterItersGrads_;
     int64_t nddmaOuterItersScale_;
     int64_t nddmaOuterItersVariance_;
-    int64_t nddma_dims_;                                           // 实际 NDDMA 维数
+    int64_t nddma_dims_; // 实际 NDDMA 维数
 
     // GM 输入槽位语义
-    static constexpr int IN_GRADS    = 0;
-    static constexpr int IN_SCALE    = 1;
+    static constexpr int IN_GRADS = 0;
+    static constexpr int IN_SCALE = 1;
     static constexpr int IN_VARIANCE = 2;
-    static constexpr int OUT_XBP     = 0;
+    static constexpr int OUT_XBP = 0;
 
 public:
     __aicore__ inline BnInferGradKernel() {}
@@ -152,26 +150,26 @@ public:
 
 private:
     template <typename U>
-    __aicore__ inline void SetupNddmaParams(AscendC::MultiCopyParams<U, ND>& params, int inputIdx,
-                                            int64_t& outerIters, int64_t k, const int64_t* dstShape)
+    __aicore__ inline void SetupNddmaParams(AscendC::MultiCopyParams<U, ND>& params, int inputIdx, int64_t& outerIters,
+                                            int64_t k, const int64_t* dstShape)
     {
         int64_t inner = 1;
         int64_t nd = 0;
         for (int64_t d = RANK - 1; d >= k && nd < ND; d--) {
-            params.loopInfo.loopSize[nd]      = (d == k) ? 0 : dstShape[d];
+            params.loopInfo.loopSize[nd] = (d == k) ? 0 : dstShape[d];
             params.loopInfo.loopSrcStride[nd] = td_->input_strides[inputIdx][d];
             params.loopInfo.loopDstStride[nd] = inner;
-            params.loopInfo.loopLpSize[nd]     = 0;
-            params.loopInfo.loopRpSize[nd]     = 0;
+            params.loopInfo.loopLpSize[nd] = 0;
+            params.loopInfo.loopRpSize[nd] = 0;
             inner *= (d == k) ? td_->split.a_i : dstShape[d];
             nd++;
         }
         for (; nd < ND; nd++) {
-            params.loopInfo.loopSize[nd]      = 1;
+            params.loopInfo.loopSize[nd] = 1;
             params.loopInfo.loopSrcStride[nd] = 0;
             params.loopInfo.loopDstStride[nd] = inner;
-            params.loopInfo.loopLpSize[nd]     = 0;
-            params.loopInfo.loopRpSize[nd]     = 0;
+            params.loopInfo.loopLpSize[nd] = 0;
+            params.loopInfo.loopRpSize[nd] = 0;
         }
         // outer loop 只覆盖 flat 层和 NDDMA 之间的 gap: d = k .. RANK-nddma_dims-1
         outerIters = 1;
@@ -193,17 +191,17 @@ private:
         int64_t k_nd = RANK - 1 - k;
         int64_t inner = 1;
         for (int64_t nd = 0; nd < ND; nd++) {
-            if (nd == k_nd) params.loopInfo.loopSize[nd] = a_i_seg;
+            if (nd == k_nd)
+                params.loopInfo.loopSize[nd] = a_i_seg;
             params.loopInfo.loopDstStride[nd] = inner;
             inner *= params.loopInfo.loopSize[nd];
         }
 
-        static constexpr AscendC::NdDmaConfig cfg = { false, AscendC::NdDmaConfig::unsetPad,
-                                                       AscendC::NdDmaConfig::unsetPad, false };
+        static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
+                                                     AscendC::NdDmaConfig::unsetPad, false};
 
         if constexpr (RANK <= 5) {
-            AscendC::DataCopy<U, ND, cfg>(
-                buf_[slot].template Get<U>(), gmInput[off], params);
+            AscendC::DataCopy<U, ND, cfg>(buf_[slot].template Get<U>(), gmInput[off], params);
         } else {
             AscendC::LocalTensor<U> buf = buf_[slot].template Get<U>();
             int64_t elem_base = off;
@@ -214,24 +212,21 @@ private:
                     elem_adj += (tmp % sz) * td_->input_strides[inputIdx][d];
                     tmp /= sz;
                 }
-                AscendC::DataCopy<U, ND, cfg>(
-                    buf[oi * inner], gmInput[elem_base + elem_adj], params);
+                AscendC::DataCopy<U, ND, cfg>(buf[oi * inner], gmInput[elem_base + elem_adj], params);
             }
         }
     }
 
     // UB→GM 搬出，用 DataCopyPad（不要求 32B 对齐）：参照 adam_apply_one_assign_kernel.h:397-408
-    __aicore__ inline void CopyOutOne(
-        const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg)
+    __aicore__ inline void CopyOutOne(const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg)
     {
         int64_t off = CalcInputOffset(coord, td_->output_strides[outputIdx], RANK);
-        int64_t cnt = CalcOutputTransferCount(td_->output_shapes[outputIdx], RANK,
-                                              td_->split.axis, a_i_seg);
+        int64_t cnt = CalcOutputTransferCount(td_->output_shapes[outputIdx], RANK, td_->split.axis, a_i_seg);
         AscendC::DataCopyExtParams extParams;
         extParams.blockCount = 1;
-        extParams.blockLen   = cnt * sizeof(T);
-        extParams.srcStride  = 0;
-        extParams.dstStride  = 0;
+        extParams.blockLen = cnt * sizeof(T);
+        extParams.srcStride = 0;
+        extParams.dstStride = 0;
         AscendC::DataCopyPad(gmOut_[off], buf_[slot].Get<T>(), extParams);
     }
 };
@@ -242,16 +237,12 @@ private:
 template <typename T, int64_t RANK>
 __aicore__ inline void BnInferGradKernel<T, RANK>::Process()
 {
-    int32_t evMTE2toV    = static_cast<int32_t>(
-        GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
-    int32_t evVtoMTE3    = static_cast<int32_t>(
-        GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
-    int32_t evMTE3toMTE2 = static_cast<int32_t>(
-        GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
+    int32_t evMTE2toV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
+    int32_t evVtoMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
+    int32_t evMTE3toMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
 
     int64_t start, end;
-    GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tiles_main,
-                 td_->multicore.cores_tail, start, end);
+    GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tiles_main, td_->multicore.cores_tail, start, end);
 
     // 空核范围早退（DESIGN §5.4.1 空 tensor 路径 / 多核数 > tile 数时的空闲核）：
     // 本核无 tile 时直接返回，不做任何 DataCopy / 计算，x_backprop 保持空。
@@ -275,14 +266,13 @@ __aicore__ inline void BnInferGradKernel<T, RANK>::Process()
 
     int64_t coord[8] = {};
     for (int64_t flat = start; flat < end; flat++) {
-        int64_t a_i_seg = GetUBSplitRange(flat % td_->split.a_o, td_->split.a_o,
-                                          td_->split.a_i, td_->split.a_i_tail);
+        int64_t a_i_seg = GetUBSplitRange(flat % td_->split.a_o, td_->split.a_o, td_->split.a_i, td_->split.a_i_tail);
         int64_t count = a_i_seg * inner_count;
-        FlatToEffectiveCoord(flat, td_->max_bro_shape, RANK,
-                             td_->split.axis, td_->split.a_i, td_->split.a_o, coord);
+        FlatToEffectiveCoord(flat, td_->max_bro_shape, RANK, td_->split.axis, td_->split.a_i, td_->split.a_o, coord);
 
         // 上轮 CopyOut(MTE3) 结束 → 本轮 CopyIn(MTE2) 可以开始
-        if (flat != start) AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+        if (flat != start)
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
 
         if constexpr (std::is_same_v<T, float>) {
             // ============================================================
@@ -290,8 +280,7 @@ __aicore__ inline void BnInferGradKernel<T, RANK>::Process()
             // ============================================================
             // CopyIn: grads→UB0, variance→UB1, scale→UB2 (NDDMA 随路广播 scale/variance)
             CopyInBrc(coord, IN_GRADS, UB0, a_i_seg, gmGrads_, nddmaParamsGrads_, nddmaOuterItersGrads_);
-            CopyInBrc(
-                coord, IN_VARIANCE, UB1, a_i_seg, gmVariance_, nddmaParamsVariance_, nddmaOuterItersVariance_);
+            CopyInBrc(coord, IN_VARIANCE, UB1, a_i_seg, gmVariance_, nddmaParamsVariance_, nddmaOuterItersVariance_);
             CopyInBrc(coord, IN_SCALE, UB2, a_i_seg, gmScale_, nddmaParamsScale_, nddmaOuterItersScale_);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
@@ -318,15 +307,13 @@ __aicore__ inline void BnInferGradKernel<T, RANK>::Process()
             // ============================================================
             // CopyIn: grads(fp16/bf16)→UB0, variance(fp32)→UB2, scale(fp32)→UB3
             CopyInBrc(coord, IN_GRADS, UB0, a_i_seg, gmGrads_, nddmaParamsGrads_, nddmaOuterItersGrads_);
-            CopyInBrc(
-                coord, IN_VARIANCE, UB2, a_i_seg, gmVariance_, nddmaParamsVariance_, nddmaOuterItersVariance_);
+            CopyInBrc(coord, IN_VARIANCE, UB2, a_i_seg, gmVariance_, nddmaParamsVariance_, nddmaOuterItersVariance_);
             CopyInBrc(coord, IN_SCALE, UB3, a_i_seg, gmScale_, nddmaParamsScale_, nddmaOuterItersScale_);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
 
             // ① Cast grads(fp16/bf16) → grads_fp32(UB1)
-            AscendC::Cast(buf_[UB1].Get<float>(), buf_[UB0].Get<T>(),
-                          AscendC::RoundMode::CAST_NONE, count);
+            AscendC::Cast(buf_[UB1].Get<float>(), buf_[UB0].Get<T>(), AscendC::RoundMode::CAST_NONE, count);
 
             // ② var_eps = batch_variance + epsilon (fp32)
             AscendC::Adds(buf_[UB4].Get<float>(), buf_[UB2].Get<float>(), epsilon, count);
@@ -341,8 +328,7 @@ __aicore__ inline void BnInferGradKernel<T, RANK>::Process()
             AscendC::Mul(buf_[UB2].Get<float>(), buf_[UB1].Get<float>(), buf_[UB4].Get<float>(), count);
 
             // ⑦ Cast x_backprop_fp32(UB2) → x_backprop(fp16/bf16, UB0)
-            AscendC::Cast(buf_[UB0].Get<T>(), buf_[UB2].Get<float>(),
-                          AscendC::RoundMode::CAST_ROUND, count);
+            AscendC::Cast(buf_[UB0].Get<T>(), buf_[UB2].Get<float>(), AscendC::RoundMode::CAST_ROUND, count);
 
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);

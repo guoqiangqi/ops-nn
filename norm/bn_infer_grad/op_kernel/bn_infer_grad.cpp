@@ -27,16 +27,14 @@
  */
 #include "arch35/bn_infer_grad.h"
 
-using TilingData4 = BnInferGradTilingData<4>;  // RANK<=4: 数组维度 [4]
-using TilingData8 = BnInferGradTilingData<8>;  // RANK==5: 数组维度 [8]
+using TilingData4 = BnInferGradTilingData<4>; // RANK<=4: 数组维度 [4]
+using TilingData8 = BnInferGradTilingData<8>; // RANK==5: 数组维度 [8]
 
-template<int RANK>
-__global__ __aicore__ void bn_infer_grad(
-    GM_ADDR grads, GM_ADDR scale, GM_ADDR batch_variance,
-    GM_ADDR x_backprop,
-    GM_ADDR workspace, GM_ADDR tiling)
+template <int RANK>
+__global__ __aicore__ void bn_infer_grad(GM_ADDR grads, GM_ADDR scale, GM_ADDR batch_variance, GM_ADDR x_backprop,
+                                         GM_ADDR workspace, GM_ADDR tiling)
 {
-    GM_ADDR ins[kMaxInputSlots]   = {grads, scale, batch_variance};
+    GM_ADDR ins[kMaxInputSlots] = {grads, scale, batch_variance};
     GM_ADDR outs[kMaxOutputSlots] = {x_backprop};
 
     REGISTER_NONE_TILING;

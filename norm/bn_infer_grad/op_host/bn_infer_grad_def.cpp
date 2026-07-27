@@ -30,32 +30,32 @@ class BnInferGrad : public OpDef {
 public:
     explicit BnInferGrad(const char* name) : OpDef(name)
     {
-        this->Input("grads")                                     // 输入0：上游梯度 [N,C,...]
+        this->Input("grads") // 输入0：上游梯度 [N,C,...]
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})  // 支持 float16/float32/bfloat16
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})  // 每个 dtype 对应一个 Format
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16}) // 支持 float16/float32/bfloat16
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND}) // 每个 dtype 对应一个 Format
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->Input("scale")                                     // 输入1：BN 缩放参数 [C]
+        this->Input("scale") // 输入1：BN 缩放参数 [C]
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->Input("batch_variance")                            // 输入2：运行时方差 [C]
+        this->Input("batch_variance") // 输入2：运行时方差 [C]
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->Output("x_backprop")                               // 输出0：输入 x 的梯度 [N,C,...]
+        this->Output("x_backprop") // 输出0：输入 x 的梯度 [N,C,...]
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})  // 与 grads 同 dtype
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})  // 每个 dtype 对应一个 Format
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16}) // 与 grads 同 dtype
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND}) // 每个 dtype 对应一个 Format
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        this->Attr("epsilon").AttrType(OPTIONAL).Float(0.0001f);  // 防除零常数，默认 1e-4
+        this->Attr("epsilon").AttrType(OPTIONAL).Float(0.0001f); // 防除零常数，默认 1e-4
 
         OpAICoreConfig aiCoreConfig;
         aiCoreConfig.DynamicCompileStaticFlag(true)
