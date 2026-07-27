@@ -22,7 +22,7 @@ class Dilation2D : public OpDef {
 public:
     explicit Dilation2D(const char* name) : OpDef(name)
     {
-        // 输入 x: 仅支持 float16（与 canndev ascend910b ops-info 一致）
+        // 输入 x: 仅支持 float16（ascend910b ops-info 一致）
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})

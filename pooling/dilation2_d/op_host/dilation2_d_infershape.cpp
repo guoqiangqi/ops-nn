@@ -17,6 +17,8 @@
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "util/math_util.h"
+#include "util/shape_util.h"
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -33,21 +35,50 @@ static constexpr size_t ATTR_PADS = 3;
 static constexpr size_t ATTR_CEIL_MODE = 4;
 static constexpr size_t ATTR_DATA_FORMAT = 5;
 
+static constexpr size_t X_DIM_NUM = 4;
+static constexpr size_t FILTER_DIM_NUM = 3;
+static constexpr int64_t UNKNOWN_DIM_VALUE = -1LL;
+static constexpr int64_t STRIDE_RATE_N_VALUE = 1;
+static constexpr int64_t ATTR_LIST_SIZE = 4;
+static constexpr int32_t NHWC_C_IDX = 3;
+static constexpr int32_t NCHW_C_IDX = 1;
+static constexpr int32_t NHWC_H_IDX = 1;
+static constexpr int32_t NHWC_W_IDX = 2;
+static constexpr int32_t NCHW_H_IDX = 2;
+static constexpr int32_t NCHW_W_IDX = 3;
+static constexpr size_t X_INPUT_INDEX = 0;
+static constexpr size_t FILTER_INPUT_INDEX = 1;
+static constexpr size_t Y_OUTPUT_INDEX = 0;
+static constexpr int32_t DIM_N = 0;
+static constexpr int32_t FILTER_DIM_FH_NHWC = 0;
+static constexpr int32_t FILTER_DIM_FW_NHWC = 1;
+static constexpr int32_t FILTER_DIM_FC_NHWC = 2;
+static constexpr int32_t FILTER_DIM_FC_NCHW = 0;
+static constexpr int32_t FILTER_DIM_FH_NCHW = 1;
+static constexpr int32_t FILTER_DIM_FW_NCHW = 2;
+
+static inline void SetUnknownDims(const int64_t rank, gert::Shape* outputShape)
+{
+    outputShape->SetDimNum(rank);
+    for (int64_t i = 0; i < rank; ++i) {
+        outputShape->SetDim(i, UNKNOWN_DIM_VALUE);
+    }
+}
+
 static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
 {
     // 获取输入 shape
-    const gert::Shape* xShape = context->GetInputShape(0);
+    const gert::Shape* xShape = context->GetInputShape(X_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
-    const gert::Shape* filterShape = context->GetInputShape(1);
+    const gert::Shape* filterShape = context->GetInputShape(FILTER_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, filterShape);
 
     // 校验维度
-    OP_CHECK_IF(xShape->GetDimNum() != 4,
-        OP_LOGE(context, "Dilation2D: x must be 4D, got %zu", xShape->GetDimNum()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xShape->GetDimNum() != 4, OP_LOGE(context, "Dilation2D: x must be 4D, got %zu", xShape->GetDimNum()),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(filterShape->GetDimNum() != 3,
-        OP_LOGE(context, "Dilation2D: filter must be 3D, got %zu", filterShape->GetDimNum()),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context, "Dilation2D: filter must be 3D, got %zu", filterShape->GetDimNum()),
+                return ge::GRAPH_FAILED);
 
     // 获取属性
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
@@ -56,69 +87,102 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
     // data_format（索引5）
     const char* dataFormatStr = attrs->GetStr(ATTR_DATA_FORMAT);
     std::string dataFormat = (dataFormatStr != nullptr) ? dataFormatStr : "NHWC";
+    if (dataFormat != "NHWC" && dataFormat != "NCHW") {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "data_format", dataFormat.c_str(),
+                                              "data_format must be NHWC or NCHW");
+        return ge::GRAPH_FAILED;
+    }
     bool isNCHW = (dataFormat == "NCHW");
 
     // 根据 data_format 解析输入维度
-    int64_t N = xShape->GetDim(0);
+    int64_t N = xShape->GetDim(DIM_N);
     int64_t H, W, C;
     if (isNCHW) {
-        C = xShape->GetDim(1);
-        H = xShape->GetDim(2);
-        W = xShape->GetDim(3);
+        C = xShape->GetDim(NCHW_C_IDX);
+        H = xShape->GetDim(NCHW_H_IDX);
+        W = xShape->GetDim(NCHW_W_IDX);
     } else {
-        H = xShape->GetDim(1);
-        W = xShape->GetDim(2);
-        C = xShape->GetDim(3);
+        H = xShape->GetDim(NHWC_H_IDX);
+        W = xShape->GetDim(NHWC_W_IDX);
+        C = xShape->GetDim(NHWC_C_IDX);
     }
     int64_t filterH, filterW, filterC;
     if (isNCHW) {
-        filterC = filterShape->GetDim(0);
-        filterH = filterShape->GetDim(1);
-        filterW = filterShape->GetDim(2);
+        filterC = filterShape->GetDim(FILTER_DIM_FC_NCHW);
+        filterH = filterShape->GetDim(FILTER_DIM_FH_NCHW);
+        filterW = filterShape->GetDim(FILTER_DIM_FW_NCHW);
     } else {
-        filterH = filterShape->GetDim(0);
-        filterW = filterShape->GetDim(1);
-        filterC = filterShape->GetDim(2);
+        filterH = filterShape->GetDim(FILTER_DIM_FH_NHWC);
+        filterW = filterShape->GetDim(FILTER_DIM_FW_NHWC);
+        filterC = filterShape->GetDim(FILTER_DIM_FC_NHWC);
     }
 
     OP_CHECK_IF(filterC != C,
-        OP_LOGE(context, "Dilation2D: filter channels (%ld) must match x channels (%ld)",
-            filterC, C),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context, "Dilation2D: filter channels (%ld) must match x channels (%ld)", filterC, C),
+                return ge::GRAPH_FAILED);
 
-    if (H < 0 || W < 0 || filterH < 0 || filterW < 0) {
-        gert::Shape* yShape = context->GetOutputShape(0);
-        OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-        yShape->SetDimNum(4);
-        if (isNCHW) {
-            yShape->SetDim(0, N);
-            yShape->SetDim(1, C);
-            yShape->SetDim(2, -1);
-            yShape->SetDim(3, -1);
-        } else {
-            yShape->SetDim(0, N);
-            yShape->SetDim(1, -1);
-            yShape->SetDim(2, -1);
-            yShape->SetDim(3, C);
-        }
+    // strides/rates 校验
+    auto stridesVec = attrs->GetListInt(ATTR_STRIDES);
+    auto ratesVec = attrs->GetListInt(ATTR_RATES);
+    if (stridesVec == nullptr || stridesVec->GetSize() != ATTR_LIST_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "strides",
+                                     stridesVec ? std::to_string(stridesVec->GetSize()).c_str() : "null",
+                                     std::to_string(ATTR_LIST_SIZE).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    if (ratesVec == nullptr || ratesVec->GetSize() != ATTR_LIST_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "rates",
+                                     ratesVec ? std::to_string(ratesVec->GetSize()).c_str() : "null",
+                                     std::to_string(ATTR_LIST_SIZE).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t* stridesData = stridesVec->GetData();
+    const int64_t* ratesData = ratesVec->GetData();
+    int64_t cIdx = isNCHW ? NCHW_C_IDX : NHWC_C_IDX;
+    if (stridesData[0] != STRIDE_RATE_N_VALUE || stridesData[cIdx] != STRIDE_RATE_N_VALUE) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "strides",
+            (std::to_string(stridesData[0]) + "," + std::to_string(stridesData[cIdx])).c_str(),
+            "N and C dimensions of strides must be 1");
+        return ge::GRAPH_FAILED;
+    }
+    if (ratesData[0] != STRIDE_RATE_N_VALUE || ratesData[cIdx] != STRIDE_RATE_N_VALUE) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "rates",
+            (std::to_string(ratesData[0]) + "," + std::to_string(ratesData[cIdx])).c_str(),
+            "N and C dimensions of rates must be 1");
+        return ge::GRAPH_FAILED;
+    }
+
+    // padding_mode 校验
+    const char* paddingModeStr = attrs->GetStr(ATTR_PADDING_MODE);
+    std::string paddingMode = (paddingModeStr != nullptr) ? paddingModeStr : "SAME";
+    if (paddingMode != "SAME" && paddingMode != "VALID" && paddingMode != "CALCULATED") {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "padding_mode", paddingMode.c_str(),
+                                              "padding_mode must be SAME, VALID or CALCULATED");
+        return ge::GRAPH_FAILED;
+    }
+
+    gert::Shape* yShape = context->GetOutputShape(Y_OUTPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+
+    if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*filterShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
         return GRAPH_SUCCESS;
     }
 
-    // strides（索引0）和 rates（索引1）
-    auto stridesVec = attrs->GetListInt(ATTR_STRIDES);
-    auto ratesVec = attrs->GetListInt(ATTR_RATES);
-    const int64_t* stridesData = stridesVec->GetData();
-    const int64_t* ratesData = ratesVec->GetData();
+    if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*filterShape)) {
+        SetUnknownDims(X_DIM_NUM, yShape);
+        return GRAPH_SUCCESS;
+    }
 
+    // strides/rates 已在前面校验并获取
     int64_t strideH = isNCHW ? stridesData[2] : stridesData[1];
     int64_t strideW = isNCHW ? stridesData[3] : stridesData[2];
     int64_t rateH = isNCHW ? ratesData[2] : ratesData[1];
     int64_t rateW = isNCHW ? ratesData[3] : ratesData[2];
 
-    // padding_mode（索引2）
-    const char* paddingModeStr = attrs->GetStr(ATTR_PADDING_MODE);
-    std::string paddingMode = (paddingModeStr != nullptr) ? paddingModeStr : "SAME";
-
+    // padding_mode 已在前面校验，此处直接使用
     // 有效滤波器尺寸
     int64_t filterHEff = filterH + (filterH - 1) * (rateH - 1);
     int64_t filterWEff = filterW + (filterW - 1) * (rateW - 1);
@@ -133,11 +197,21 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
     } else {
         // CALCULATED 模式
         auto padsVec = attrs->GetListInt(ATTR_PADS);
+        if (padsVec == nullptr || padsVec->GetSize() != ATTR_LIST_SIZE) {
+            OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "pads",
+                                         padsVec ? std::to_string(padsVec->GetSize()).c_str() : "null",
+                                         std::to_string(ATTR_LIST_SIZE).c_str());
+            return ge::GRAPH_FAILED;
+        }
         const int64_t* padsData = padsVec->GetData();
-        size_t padsSize = padsVec->GetSize();
         int64_t padTop = padsData[0], padBottom = padsData[1];
-        int64_t padLeft = padsSize > 2 ? padsData[2] : 0;
-        int64_t padRight = padsSize > 3 ? padsData[3] : 0;
+        int64_t padLeft = padsData[2], padRight = padsData[3];
+        if (padTop >= filterHEff || padBottom >= filterHEff || padLeft >= filterWEff || padRight >= filterWEff) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "pads",
+                                                  "pads must be less than window size when using CALCULATED mode",
+                                                  "pads values must be smaller than effective filter size");
+            return ge::GRAPH_FAILED;
+        }
         const bool* ceilModePtr = attrs->GetBool(ATTR_CEIL_MODE);
         bool ceilMode = (ceilModePtr != nullptr) ? *ceilModePtr : false;
         int64_t hNum = H + padTop + padBottom - filterHEff + 1;
@@ -152,9 +226,7 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
     }
 
     // 设置输出 shape
-    gert::Shape* yShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-    yShape->SetDimNum(4);
+    yShape->SetDimNum(X_DIM_NUM);
     if (isNCHW) {
         yShape->SetDim(0, N);
         yShape->SetDim(1, C);
@@ -170,5 +242,15 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(Dilation2D).InferShape(InferShapeDilation2D);
+static ge::graphStatus InferDataTypeDilation2D(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return GRAPH_FAILED;
+    }
+    const ge::DataType xDtype = context->GetInputDataType(X_INPUT_INDEX);
+    context->SetOutputDataType(Y_OUTPUT_INDEX, xDtype);
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(Dilation2D).InferShape(InferShapeDilation2D).InferDataType(InferDataTypeDilation2D);
 } // namespace ops

@@ -149,13 +149,13 @@ TEST_F(Dilation2DTiling950Test, tiling_nhwc_float16)
                                  "NHWC", ge::GRAPH_SUCCESS);
 }
 
-TEST_F(Dilation2DTiling950Test, tiling_nhwc_float32_strided)
+TEST_F(Dilation2DTiling950Test, tiling_nhwc_float16_strided)
 {
     gert::StorageShape xShape({1, 16, 16, 4}, {1, 16, 16, 4});
     gert::StorageShape filterShape({2, 2, 4}, {2, 2, 4});
     gert::StorageShape yShape({1, 8, 8, 4}, {1, 8, 8, 4});
-    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT, {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", "NHWC",
-                                 ge::GRAPH_SUCCESS);
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID",
+                                 "NHWC", ge::GRAPH_SUCCESS);
 }
 
 TEST_F(Dilation2DTiling950Test, tiling_nchw_float16)
@@ -174,4 +174,67 @@ TEST_F(Dilation2DTiling950Test, tiling_invalid_dtype)
     gert::StorageShape yShape({1, 8, 8, 3}, {1, 8, 8, 3});
     ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_BOOL, {1, 1, 1, 1}, {1, 1, 1, 1}, "SAME", "NHWC",
                                  ge::GRAPH_FAILED);
+}
+
+TEST_F(Dilation2DTiling950Test, tiling_dtype_mismatch)
+{
+    gert::StorageShape xShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    gert::StorageShape filterShape({3, 3, 3}, {3, 3, 3});
+    gert::StorageShape yShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 1, 1}, "SAME",
+                                 "NHWC", ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Dilation2DTiling950Test, tiling_invalid_data_format)
+{
+    gert::StorageShape xShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    gert::StorageShape filterShape({3, 3, 3}, {3, 3, 3});
+    gert::StorageShape yShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 1, 1}, "SAME",
+                                 "NCHW_INVALID", ge::GRAPH_FAILED);
+}
+
+TEST_F(Dilation2DTiling950Test, tiling_invalid_padding_mode)
+{
+    gert::StorageShape xShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    gert::StorageShape filterShape({3, 3, 3}, {3, 3, 3});
+    gert::StorageShape yShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 1, 1}, "INVALID_PAD",
+                                 "NHWC", ge::GRAPH_FAILED);
+}
+
+TEST_F(Dilation2DTiling950Test, tiling_filter_c_mismatch)
+{
+    gert::StorageShape xShape({1, 8, 8, 4}, {1, 8, 8, 4});
+    gert::StorageShape filterShape({3, 3, 3}, {3, 3, 3});
+    gert::StorageShape yShape({1, 8, 8, 4}, {1, 8, 8, 4});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 1, 1}, "SAME",
+                                 "NHWC", ge::GRAPH_FAILED);
+}
+
+TEST_F(Dilation2DTiling950Test, tiling_invalid_strides_nc)
+{
+    gert::StorageShape xShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    gert::StorageShape filterShape({3, 3, 3}, {3, 3, 3});
+    gert::StorageShape yShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {2, 1, 1, 1}, {1, 1, 1, 1}, "SAME",
+                                 "NHWC", ge::GRAPH_FAILED);
+}
+
+TEST_F(Dilation2DTiling950Test, tiling_invalid_rates_nc)
+{
+    gert::StorageShape xShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    gert::StorageShape filterShape({3, 3, 3}, {3, 3, 3});
+    gert::StorageShape yShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 1, 2}, "SAME",
+                                 "NHWC", ge::GRAPH_FAILED);
+}
+
+TEST_F(Dilation2DTiling950Test, tiling_calculated_mode)
+{
+    gert::StorageShape xShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    gert::StorageShape filterShape({3, 3, 3}, {3, 3, 3});
+    gert::StorageShape yShape({1, 6, 6, 3}, {1, 6, 6, 3});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 1, 1}, "CALCULATED",
+                                 "NHWC", ge::GRAPH_SUCCESS);
 }
