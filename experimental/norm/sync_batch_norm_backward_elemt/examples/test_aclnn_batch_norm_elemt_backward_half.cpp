@@ -28,7 +28,7 @@
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
-using float16 = uint16_t; // ✅ 就是它
+using float16 = uint16_t; // 2字节
 float16 float32_to_float16(float f)
 {
     uint32_t x;
@@ -65,7 +65,6 @@ float float16_to_float32(float16 h)
     if (exp == 0) {
         if (mant == 0)
             return sign ? -0.0f : 0.0f;
-        // subnormal
         return 0.0f;
     }
     if (exp == 0x1F) {

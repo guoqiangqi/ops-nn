@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -21,15 +21,15 @@ namespace l0op {
 OP_TYPE_REGISTER(SyncBatchNormBackwardElemt);
 
 const aclTensor* SyncBatchNormBackwardElemt(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean,
-                                            const aclTensor* invstd, const aclTensor* weight, const aclTensor* meadDy,
-                                            const aclTensor* meadDyXmu, aclOpExecutor* executor)
+                                            const aclTensor* invstd, const aclTensor* weight, const aclTensor* meanDy,
+                                            const aclTensor* meanDyXmu, aclOpExecutor* executor)
 {
-    L0_DFX(SyncBatchNormBackwardElemt, gradOut, input, mean, invstd, weight, meadDy, meadDyXmu);
+    L0_DFX(SyncBatchNormBackwardElemt, gradOut, input, mean, invstd, weight, meanDy, meanDyXmu);
 
     auto gradInput = executor->AllocTensor(input->GetViewShape(), input->GetDataType(), input->GetViewFormat());
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SyncBatchNormBackwardElemt,
-                                           OP_INPUT(gradOut, input, mean, invstd, weight, meadDy, meadDyXmu),
+                                           OP_INPUT(gradOut, input, mean, invstd, weight, meanDy, meanDyXmu),
                                            OP_OUTPUT(gradInput));
     OP_CHECK(ret == ACLNN_SUCCESS,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SyncBatchNormBackwardElemtAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),

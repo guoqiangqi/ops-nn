@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file sync_batch_norm_backward_elemt.h
- * \brief sign_bits_pack tiling key declare
+ * \file sync_batch_norm_backward_elemt_tiling_key.h
+ * \brief
  */
 
 #ifndef __SYNC_BATCH_NORM_BACKWARD_ELEMT_TILING_KEY_H__

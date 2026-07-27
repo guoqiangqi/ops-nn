@@ -13,7 +13,6 @@
  * \brief
  */
 
-#include <iostream>
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
@@ -24,14 +23,7 @@
 #include "../op_kernel/sync_batch_norm_backward_elemt_tilingdata.h"
 #include "../op_kernel/sync_batch_norm_backward_elemt_tiling_key.h"
 
-// using namespace ge;
-// using namespace std;
-// using namespace AscendC;
-
 namespace optiling {
-
-// using namespace Ops::Math::OpTiling;
-
 constexpr uint32_t GRAD_OUTPUT_INDEX = 0;
 constexpr uint32_t SAVE_INPUT_INDEX = 1;
 constexpr uint32_t MEAN_INDEX = 2;
@@ -113,8 +105,6 @@ static ge::graphStatus CalcAndSetTilingData(uint64_t inputNum, uint32_t typeLeng
         max_tileDataNum = 3072;
     }
     uint64_t tileDataNum = max_tileDataNum;
-    std::cout << "max_tileDataNum: " << max_tileDataNum << std::endl;
-    // 要不要二次均衡下负载。
 
     int64_t needCoreNum = (inputLengthAlgin512 + tileDataNum * BUFFER_NUM - 1) / (tileDataNum * BUFFER_NUM);
     int64_t coreNum = ((realCoreNum) < needCoreNum) ? realCoreNum : needCoreNum;
@@ -145,15 +135,15 @@ static ge::graphStatus CalcAndSetTilingData(uint64_t inputNum, uint32_t typeLeng
 
     // 计算最后一个包的处理参数
     // 最后一个包的实际大小。
-    uint64_t realLastPackLenth = smallTailDataNum - (inputLengthAlgin512 - inputNum);
+    uint64_t realLastPackLength = smallTailDataNum - (inputLengthAlgin512 - inputNum);
 
     uint64_t elemsPerRepeat = (REPEAT_ALIGN / typeLength);
-    uint32_t lastCalcLength = (realLastPackLenth + elemsPerRepeat - 1) / elemsPerRepeat * elemsPerRepeat;
+    uint32_t lastCalcLength = (realLastPackLength + elemsPerRepeat - 1) / elemsPerRepeat * elemsPerRepeat;
 
     uint64_t elemsPerUbBlock = (UB_ALIGN / typeLength);
-    uint32_t lastCopyLength = (realLastPackLenth + elemsPerUbBlock - 1) / elemsPerUbBlock * elemsPerUbBlock;
+    uint32_t lastCopyLength = (realLastPackLength + elemsPerUbBlock - 1) / elemsPerUbBlock * elemsPerUbBlock;
 
-    uint32_t rightPaddingElemNums = lastCopyLength - realLastPackLenth;
+    uint32_t rightPaddingElemNums = lastCopyLength - realLastPackLength;
 
     // 填充tiling数据结构
     tiling->smallCoreDataNum = smallCoreDataNum;
@@ -165,31 +155,6 @@ static ge::graphStatus CalcAndSetTilingData(uint64_t inputNum, uint32_t typeLeng
     tiling->bigTailDataNum = bigTailDataNum;
     tiling->tailBlockNum = tailBlockNum;
     tiling->usedDb = usedDb;
-    // tiling->lastCopyLength = lastCopyLength;
-    // tiling->rightPaddingElemNums = rightPaddingElemNums;
-    // tiling->lastCalcLength = lastCalcLength;
-
-    std::cout << "inputNum: " << inputNum << std::endl;
-    std::cout << "typeLength: " << typeLength << std::endl;
-    std::cout << "realCoreNum: " << realCoreNum << std::endl;
-
-    std::cout << "coreNum: " << coreNum << std::endl;
-    std::cout << "bufferNum: " << bufferNum << std::endl;
-    std::cout << "usedDb: " << usedDb << std::endl;
-
-    std::cout << "smallCoreDataNum: " << smallCoreDataNum << std::endl;
-    std::cout << "bigCoreDataNum: " << bigCoreDataNum << std::endl;
-    std::cout << "finalBigTileNum: " << finalBigTileNum << std::endl;
-    std::cout << "finalSmallTileNum: " << finalSmallTileNum << std::endl;
-    std::cout << "tileDataNum: " << tileDataNum << std::endl;
-    std::cout << "smallTailDataNum: " << smallTailDataNum << std::endl;
-    std::cout << "bigTailDataNum: " << bigTailDataNum << std::endl;
-    std::cout << "tailBlockNum: " << tailBlockNum << std::endl;
-
-    std::cout << "realLastPackLenth: " << realLastPackLenth << std::endl;
-    std::cout << "lastCopyLength: " << tailBlockNum << std::endl;
-    std::cout << "rightPaddingElemNums: " << tailBlockNum << std::endl;
-    std::cout << "lastCalcLength: " << tailBlockNum << std::endl;
 
     context->SetBlockDim(coreNum);
     return ge::GRAPH_SUCCESS;
@@ -209,9 +174,6 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
     inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
-
-    std::cout << "ubSize: " << ubSize << std::endl;
-    std::cout << "realCoreNum: " << realCoreNum << std::endl;
 
     auto xInput = context->GetInputShape(GRAD_OUTPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xInput);
@@ -233,13 +195,6 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
     const gert::Shape& meandyInputShape = meandyInput->GetStorageShape();
     const gert::Shape& meandyxmuInputShape = meandyxmuInput->GetStorageShape();
 
-    std::cout << " xInputShape.GetDimNum(): " << xInputShape.GetDimNum() << std::endl;
-    std::cout << " meanInputShape.GetDimNum(): " << meanInputShape.GetDimNum() << std::endl;
-    std::cout << " investdInputShape.GetDimNum(): " << investdInputShape.GetDimNum() << std::endl;
-    std::cout << " weightInputShape.GetDimNum(): " << weightInputShape.GetDimNum() << std::endl;
-    std::cout << " meandyInputShape.GetDimNum(): " << meandyInputShape.GetDimNum() << std::endl;
-    std::cout << " meandyxmuInputShape.GetDimNum(): " << meandyxmuInputShape.GetDimNum() << std::endl;
-
     CalcAndSetTilingData(inputNum, typeLength, realCoreNum, tiling, context);
 
     ret = GetWorkspaceSize(context);
@@ -248,7 +203,6 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
     uint64_t tilingKey = 0;
     tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
     context->SetTilingKey(tilingKey);
-    std::cout << "tilingKey: " << tilingKey << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 

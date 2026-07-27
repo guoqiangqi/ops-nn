@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -211,8 +211,6 @@ static aclnnStatus CheckParams(const aclTensor* gradOut, const aclTensor* input,
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    // if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-    // Ops::NN::AclnnUtil::IsRegbase()) {
     if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
         CHECK_COND(Check910BDtypeValid(gradOut, input, mean, invstd, weight), ACLNN_ERR_PARAM_INVALID,
                    "CheckDtypeValid failed!");
@@ -249,12 +247,12 @@ static aclnnStatus MeanByCounter(const aclTensor* sumDy, const aclTensor* sumDyX
 {
     // 调用l0算子ReduceSumOp进行求和
     op::Shape shape = counter->GetViewShape();
-    size_t dimDum = shape.GetDimNum();
-    int64_t appendDim[dimDum];
-    for (uint64_t i = 0; i < dimDum; i++) {
+    size_t dimNum = shape.GetDimNum();
+    int64_t appendDim[dimNum];
+    for (uint64_t i = 0; i < dimNum; i++) {
         appendDim[i] = i;
     }
-    auto dim = executor->AllocIntArray(appendDim, dimDum);
+    auto dim = executor->AllocIntArray(appendDim, dimNum);
     auto counterCasted = l0op::Cast(counter, op::DataType::DT_FLOAT, executor);
     auto reduceSumOut = l0op::ReduceSumOp(counterCasted, dim, false, executor);
     CHECK_RET(reduceSumOut != nullptr, ACLNN_ERR_INNER_NULLPTR);

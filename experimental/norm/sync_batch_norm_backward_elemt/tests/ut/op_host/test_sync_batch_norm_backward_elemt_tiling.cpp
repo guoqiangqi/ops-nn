@@ -13,7 +13,6 @@
  * \brief
  */
 
-// #include "../../../../op_host/sync_batch_norm_backward_elemt_tiling.h"
 #include <iostream>
 #include <fstream>
 #include <vector>
@@ -92,11 +91,6 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                             "CORE_NUM": 40, "socVersion": "Ascend910B"}
                             })";
-
-    // gert::StorageShape x_shape = {{4, 2, 10240}, {4, 2, 10240}};
-    // gert::StorageShape scale_shape = {{10240}, {10240}};
-    // gert::StorageShape offset_shape = {{10240}, {10240}};
-    // gert::StorageShape out_shape = {{4, 2, 10240}, {4, 2, 10240}};
 
     gert::StorageShape gradOutShape = {{1, 2, 4}, {1, 2, 4}};
     gert::StorageShape inputShape = {{1, 2, 4}, {1, 2, 4}};

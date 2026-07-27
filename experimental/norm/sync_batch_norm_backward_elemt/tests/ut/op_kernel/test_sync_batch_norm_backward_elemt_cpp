@@ -65,7 +65,7 @@ TEST_F(sync_batch_norm_backward_elemt_test, test_case_001)
 
     uint8_t* grad_input = (uint8_t*)AscendC::GmAlloc(outputGradInputByteSize);
     uint8_t* workSpace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
     uint32_t blockDim = 1;
 
     char* path_ = get_current_dir_name();

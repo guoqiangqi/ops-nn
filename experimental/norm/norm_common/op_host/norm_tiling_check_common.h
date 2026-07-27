@@ -112,12 +112,6 @@ inline bool CheckShapeBC(const gert::StorageShape* srcBcShape, const gert::Stora
 inline bool CheckDimBiggerZero(const gert::StorageShape* srcShape, const uint32_t shapeLen, string nodeName,
                                string srcName)
 {
-    // Support zero shape.
-    for (uint32_t i = 0; i < shapeLen; i++) {
-        OP_TILING_CHECK(srcShape->GetStorageShape().GetDim(i) < 0,
-                        OP_LOGE(nodeName.c_str(), "Input %s shape should bigger or equal than zero.", srcName.c_str()),
-                        return false);
-    }
     return true;
 }
 } // namespace NormCheck

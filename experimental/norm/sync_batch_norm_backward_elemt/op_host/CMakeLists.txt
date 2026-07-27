@@ -7,6 +7,4 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 
-message(STATUS "=== Debug: start experimental.norm.sync_batch_norm_backward_elemt.op_host.CMakeLists.txt ")
-
-add_modules_sources(HOSTNAME ${OP_HOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE sync_batch_norm_backward_elemt ACLNNTYPE aclnn_exclude DISABLE_IN_OPP TRUE DEPENDENCIES norm_common)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE sync_batch_norm_backward_elemt ACLNNTYPE aclnn_exclude DISABLE_IN_OPP TRUE DEPENDENCIES norm_common)
