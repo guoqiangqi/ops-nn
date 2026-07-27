@@ -12,7 +12,7 @@
 
 /*!
  * \file test_geir_bn_infer_grad.cpp
- * \brief BnInferGrad GEIR graph-mode example with numerical validation.
+ * \brief BNInferGrad GEIR graph-mode example with numerical validation.
  */
 
 #include <cmath>
@@ -149,7 +149,7 @@ Tensor MakeGradsTensor(const vector<int64_t>& shape, TensorDesc& desc)
 int CreateGraph(vector<Tensor>& input, vector<Operator>& inputs, vector<Operator>& outputs, Graph& graph,
                 const vector<int64_t>& scaleShape, const vector<int64_t>& varianceShape)
 {
-    auto bnInferGrad = op::BnInferGrad("bnInferGrad");
+    auto bnInferGrad = op::BNInferGrad("bnInferGrad");
     // This shape exceeds one per-core UB tile on Ascend950. Each participating
     // core rereads the same channel-varying scale/variance broadcast inputs.
     const vector<int64_t> gradsShape = {kBatchSize, kChannels, kHeight, kWidth};
@@ -208,13 +208,12 @@ bool ValidateOutput(const vector<Tensor>& output)
     bool valid = true;
     for (int64_t index = 0; index < count; ++index) {
         const int64_t channel = (index / kInnerSize) % kChannels;
-        const float expected =
-            gGrads[index] * gScale[channel] / std::sqrt(gBatchVariance[channel] + kEpsilon);
+        const float expected = gGrads[index] * gScale[channel] / std::sqrt(gBatchVariance[channel] + kEpsilon);
         const float actual = HalfBitsToFloat(result[index]);
         const float difference = std::fabs(actual - expected);
         if (difference > kTolerance) {
-            std::cerr << "Mismatch at " << index << ": actual=" << actual
-                      << ", expected=" << expected << ", diff=" << difference << std::endl;
+            std::cerr << "Mismatch at " << index << ": actual=" << actual << ", expected=" << expected
+                      << ", diff=" << difference << std::endl;
             valid = false;
         }
     }
@@ -243,7 +242,7 @@ bool ValidateInvalidScaleRankRejected()
     vector<Tensor> output;
     return session.RunGraph(graphId, input, output) != SUCCESS;
 }
-}  // namespace
+} // namespace
 
 int main()
 {
@@ -296,14 +295,14 @@ int main()
         return FAILED;
     }
     if (!valid) {
-        std::cerr << "BnInferGrad FP16 GEIR numerical validation failed." << std::endl;
+        std::cerr << "BNInferGrad FP16 GEIR numerical validation failed." << std::endl;
         return FAILED;
     }
     if (!invalidRankRejected) {
-        std::cerr << "BnInferGrad invalid scale rank was not rejected." << std::endl;
+        std::cerr << "BNInferGrad invalid scale rank was not rejected." << std::endl;
         return FAILED;
     }
-    std::cout << "BnInferGrad FP16 multi-core broadcast GEIR numerical validation passed; "
+    std::cout << "BNInferGrad FP16 multi-core broadcast GEIR numerical validation passed; "
                  "invalid scale rank rejected."
               << std::endl;
     return SUCCESS;

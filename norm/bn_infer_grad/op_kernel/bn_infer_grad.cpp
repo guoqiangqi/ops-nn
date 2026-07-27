@@ -12,7 +12,7 @@
 
 /*!
  * \file bn_infer_grad.cpp
- * \brief BnInferGrad 算子 Kernel 入口（arch35 架构，RegBase / Broadcast 范式）
+ * \brief BNInferGrad 算子 Kernel 入口（arch35 架构，RegBase / Broadcast 范式）
  *
  * 一芯片一算子一入口：arch35 唯一 __global__ 入口。
  *
@@ -27,16 +27,14 @@
  */
 #include "arch35/bn_infer_grad.h"
 
-using TilingData4 = BnInferGradTilingData<4>;  // RANK<=4: 数组维度 [4]
-using TilingData8 = BnInferGradTilingData<8>;  // RANK==5: 数组维度 [8]
+using TilingData4 = BNInferGradTilingData<4>; // RANK<=4: 数组维度 [4]
+using TilingData8 = BNInferGradTilingData<8>; // RANK==5: 数组维度 [8]
 
-template<int RANK>
-__global__ __aicore__ void bn_infer_grad(
-    GM_ADDR grads, GM_ADDR scale, GM_ADDR batch_variance,
-    GM_ADDR x_backprop,
-    GM_ADDR workspace, GM_ADDR tiling)
+template <int RANK>
+__global__ __aicore__ void bn_infer_grad(GM_ADDR grads, GM_ADDR scale, GM_ADDR batch_variance, GM_ADDR x_backprop,
+                                         GM_ADDR workspace, GM_ADDR tiling)
 {
-    GM_ADDR ins[kMaxInputSlots]   = {grads, scale, batch_variance};
+    GM_ADDR ins[kMaxInputSlots] = {grads, scale, batch_variance};
     GM_ADDR outs[kMaxOutputSlots] = {x_backprop};
 
     REGISTER_NONE_TILING;
@@ -44,12 +42,12 @@ __global__ __aicore__ void bn_infer_grad(
 
     if constexpr (RANK == BN_INFER_GRAD_RANK_4) {
         GET_TILING_DATA_WITH_STRUCT(TilingData4, td, tiling);
-        BnInferGradKernel<DTYPE_GRADS, 4> kernel;
+        BNInferGradKernel<DTYPE_GRADS, 4> kernel;
         kernel.Init(ins, outs, &td);
         kernel.Process();
     } else {
         GET_TILING_DATA_WITH_STRUCT(TilingData8, td, tiling);
-        BnInferGradKernel<DTYPE_GRADS, 8> kernel;
+        BNInferGradKernel<DTYPE_GRADS, 8> kernel;
         kernel.Init(ins, outs, &td);
         kernel.Process();
     }

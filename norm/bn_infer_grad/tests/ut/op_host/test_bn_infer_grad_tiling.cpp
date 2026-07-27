@@ -10,7 +10,7 @@
 
 /*!
  * \file test_bn_infer_grad_tiling.cpp
- * \brief BnInferGrad Tiling UT（主线仓级范式）
+ * \brief BNInferGrad Tiling UT（主线仓级范式）
  *
  * 挂载：nn_op_tiling_ut 聚合体（add_modules_ut_sources HOSTNAME ${OP_TILING_MODULE_NAME}）。
  * 框架：仓级 gert::TilingContextPara + ExecuteTiling（tests/ut/common/tiling_case_executor.*）。
@@ -25,8 +25,8 @@
  *   - grads rank 2~4（有效 rank<=4）→ RANK_4
  *   - grads rank 5（有效 rank 5，映射 R=8）→ RANK_8
  *
- * 注：BnInferGrad tiling 直接从 ctx->GetCompileInfo() 读取 coreNum/ubSize，
- *     UT 不跑 TilingParse，故构造 BnInferGradCompileInfo 通过 CompileInfo() 传入。
+ * 注：BNInferGrad tiling 直接从 ctx->GetCompileInfo() 读取 coreNum/ubSize，
+ *     UT 不跑 TilingParse，故构造 BNInferGradCompileInfo 通过 CompileInfo() 传入。
  */
 
 #include <iostream>
@@ -37,11 +37,11 @@
 // CompileInfo 结构与 optiling 类声明（相对交付源 op_host/arch35）
 #include "../../../op_host/arch35/bn_infer_grad_tiling_arch35.h"
 
-namespace BnInferGradTilingUT {
+namespace BNInferGradTilingUT {
 using namespace std;
 using namespace ge;
 
-static const std::string OP_NAME = "BnInferGrad";
+static const std::string OP_NAME = "BNInferGrad";
 
 // DAV_3510：UB 248KB，核数取 32（值不影响 TilingKey 分流，仅影响切分粒度）
 static constexpr uint64_t kUbSize = 248UL * 1024UL;
@@ -62,9 +62,8 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
 
 // grads [N,C,...]（dtype 可变）；scale/batch_variance 固定 FP32、shape=[C]。
 // scaleLen/varLen 默认取 grads 的 C（axis=1）；负例可显式改写以触发校验。
-static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType gradsDtype,
-                       ge::graphStatus expectStatus, TilingInfo& info,
-                       int64_t scaleLenOverride = -1, int64_t varLenOverride = -1,
+static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType gradsDtype, ge::graphStatus expectStatus,
+                       TilingInfo& info, int64_t scaleLenOverride = -1, int64_t varLenOverride = -1,
                        int64_t scaleRankOverride = 1, int64_t varRankOverride = 1)
 {
     int64_t channels = (gradsShape.size() >= 2) ? gradsShape[1] : 1;
@@ -72,10 +71,10 @@ static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType grad
     int64_t varLen = (varLenOverride >= 0) ? varLenOverride : channels;
 
     // scale / batch_variance 的 shape：默认 rank1 [C]；负例可构造 rank2 触发 rank 校验。
-    std::vector<int64_t> scaleDims = (scaleRankOverride == 1) ? std::vector<int64_t>{scaleLen}
-                                                              : std::vector<int64_t>{scaleLen, 1};
-    std::vector<int64_t> varDims = (varRankOverride == 1) ? std::vector<int64_t>{varLen}
-                                                          : std::vector<int64_t>{varLen, 1};
+    std::vector<int64_t> scaleDims = (scaleRankOverride == 1) ? std::vector<int64_t>{scaleLen} :
+                                                                std::vector<int64_t>{scaleLen, 1};
+    std::vector<int64_t> varDims = (varRankOverride == 1) ? std::vector<int64_t>{varLen} :
+                                                            std::vector<int64_t>{varLen, 1};
 
     gert::StorageShape gShape = MakeStorageShape(gradsShape);
     gert::StorageShape sShape = MakeStorageShape(scaleDims);
@@ -97,7 +96,7 @@ static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType grad
     };
 
     // GetShapeInfo/DoTilingAndSet 直接读取该 compileInfo（UT 不跑 TilingParse）
-    optiling::BnInferGradCompileInfo compileInfo{kCoreNum, kUbSize};
+    optiling::BNInferGradCompileInfo compileInfo{kCoreNum, kUbSize};
 
     gert::TilingContextPara para(OP_NAME, inputs, outputs, attrs, &compileInfo, kCoreNum, kUbSize, kTilingDataSize);
 
@@ -110,16 +109,16 @@ static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType grad
     return ok;
 }
 
-class BnInferGradTilingTest : public testing::Test {
+class BNInferGradTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "BnInferGradTilingTest SetUp." << std::endl; }
-    static void TearDownTestCase() { std::cout << "BnInferGradTilingTest TearDown." << std::endl; }
+    static void SetUpTestCase() { std::cout << "BNInferGradTilingTest SetUp." << std::endl; }
+    static void TearDownTestCase() { std::cout << "BNInferGradTilingTest TearDown." << std::endl; }
 };
 
 // ---------------------------------------------------------------------------
 // RANK_4 组：grads rank 2~4，三 dtype
 // ---------------------------------------------------------------------------
-TEST_F(BnInferGradTilingTest, Rank4_Fp32_2D)
+TEST_F(BNInferGradTilingTest, Rank4_Fp32_2D)
 {
     TilingInfo info;
     ASSERT_TRUE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info));
@@ -127,14 +126,14 @@ TEST_F(BnInferGradTilingTest, Rank4_Fp32_2D)
     EXPECT_NE(info.tilingKey, -1);
 }
 
-TEST_F(BnInferGradTilingTest, Rank4_Fp16_3D)
+TEST_F(BNInferGradTilingTest, Rank4_Fp16_3D)
 {
     TilingInfo info;
     ASSERT_TRUE(RunOneCase({2, 16, 5}, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, info));
     EXPECT_GE(info.blockNum, 1u);
 }
 
-TEST_F(BnInferGradTilingTest, Rank4_Bf16_4D)
+TEST_F(BNInferGradTilingTest, Rank4_Bf16_4D)
 {
     TilingInfo info;
     ASSERT_TRUE(RunOneCase({4, 32, 14, 14}, ge::DT_BF16, ge::GRAPH_SUCCESS, info));
@@ -144,21 +143,21 @@ TEST_F(BnInferGradTilingTest, Rank4_Bf16_4D)
 // ---------------------------------------------------------------------------
 // RANK_8 组：grads rank 5（有效 rank 5 → 映射 R=8）
 // ---------------------------------------------------------------------------
-TEST_F(BnInferGradTilingTest, Rank8_Fp32_5D)
+TEST_F(BNInferGradTilingTest, Rank8_Fp32_5D)
 {
     TilingInfo info;
     ASSERT_TRUE(RunOneCase({2, 8, 3, 5, 7}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info));
     EXPECT_GE(info.blockNum, 1u);
 }
 
-TEST_F(BnInferGradTilingTest, Rank8_Fp16_5D)
+TEST_F(BNInferGradTilingTest, Rank8_Fp16_5D)
 {
     TilingInfo info;
     ASSERT_TRUE(RunOneCase({2, 16, 2, 4, 5}, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, info));
     EXPECT_GE(info.blockNum, 1u);
 }
 
-TEST_F(BnInferGradTilingTest, Rank8_Bf16_5D)
+TEST_F(BNInferGradTilingTest, Rank8_Bf16_5D)
 {
     TilingInfo info;
     ASSERT_TRUE(RunOneCase({3, 8, 2, 3, 4}, ge::DT_BF16, ge::GRAPH_SUCCESS, info));
@@ -168,12 +167,12 @@ TEST_F(BnInferGradTilingTest, Rank8_Bf16_5D)
 // ---------------------------------------------------------------------------
 // TilingKey 分流关系：同组一致、跨组相异
 // ---------------------------------------------------------------------------
-TEST_F(BnInferGradTilingTest, TilingKey_RankGroupDispatch)
+TEST_F(BNInferGradTilingTest, TilingKey_RankGroupDispatch)
 {
     TilingInfo r4a, r4b, r8a, r8b;
-    ASSERT_TRUE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, r4a));          // rank2 -> RANK_4
-    ASSERT_TRUE(RunOneCase({4, 32, 14, 14}, ge::DT_BF16, ge::GRAPH_SUCCESS, r4b));  // rank4 -> RANK_4
-    ASSERT_TRUE(RunOneCase({2, 8, 3, 5, 7}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, r8a)); // rank5 -> RANK_8
+    ASSERT_TRUE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, r4a));             // rank2 -> RANK_4
+    ASSERT_TRUE(RunOneCase({4, 32, 14, 14}, ge::DT_BF16, ge::GRAPH_SUCCESS, r4b));     // rank4 -> RANK_4
+    ASSERT_TRUE(RunOneCase({2, 8, 3, 5, 7}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, r8a));    // rank5 -> RANK_8
     ASSERT_TRUE(RunOneCase({2, 16, 2, 4, 5}, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, r8b)); // rank5 -> RANK_8
 
     EXPECT_EQ(r4a.tilingKey, r4b.tilingKey) << "grads rank<=4 用例应命中同一 RANK_4 Key";
@@ -184,7 +183,7 @@ TEST_F(BnInferGradTilingTest, TilingKey_RankGroupDispatch)
 // ---------------------------------------------------------------------------
 // 广播：scale/batch_variance [C] 沿非 C 轴广播到 grads
 // ---------------------------------------------------------------------------
-TEST_F(BnInferGradTilingTest, Broadcast_ChannelScaleVariance)
+TEST_F(BNInferGradTilingTest, Broadcast_ChannelScaleVariance)
 {
     TilingInfo info;
     // grads [8,4,6,6]，C=4；scale/variance=[4] 广播。tiling 内部 reshape 为 [1,4,1,1]。
@@ -195,14 +194,14 @@ TEST_F(BnInferGradTilingTest, Broadcast_ChannelScaleVariance)
 // ---------------------------------------------------------------------------
 // 边界：空 tensor（某维为 0）→ is_empty，total_tiles=0，block_dim 保底 1，SUCCESS
 // ---------------------------------------------------------------------------
-TEST_F(BnInferGradTilingTest, Boundary_EmptyTensor_N0)
+TEST_F(BNInferGradTilingTest, Boundary_EmptyTensor_N0)
 {
     TilingInfo info;
     ASSERT_TRUE(RunOneCase({0, 8}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info));
     EXPECT_GE(info.blockNum, 1u); // launch 要求 block_dim >= 1
 }
 
-TEST_F(BnInferGradTilingTest, Boundary_EmptyTensor_Inner0)
+TEST_F(BNInferGradTilingTest, Boundary_EmptyTensor_Inner0)
 {
     TilingInfo info;
     ASSERT_TRUE(RunOneCase({2, 8, 0, 5}, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, info));
@@ -212,7 +211,7 @@ TEST_F(BnInferGradTilingTest, Boundary_EmptyTensor_Inner0)
 // ---------------------------------------------------------------------------
 // 大 shape：多核切分（total_tiles > 核数）
 // ---------------------------------------------------------------------------
-TEST_F(BnInferGradTilingTest, LargeShape_MultiCore)
+TEST_F(BNInferGradTilingTest, LargeShape_MultiCore)
 {
     TilingInfo info;
     ASSERT_TRUE(RunOneCase({256, 64, 28, 28}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info));
@@ -222,7 +221,7 @@ TEST_F(BnInferGradTilingTest, LargeShape_MultiCore)
 // ---------------------------------------------------------------------------
 // 负例：grads rank<2 应被拒绝（GetShapeInfo grads_rank<2 校验）
 // ---------------------------------------------------------------------------
-TEST_F(BnInferGradTilingTest, Reject_GradsRankTooSmall)
+TEST_F(BNInferGradTilingTest, Reject_GradsRankTooSmall)
 {
     TilingInfo info;
     ASSERT_FALSE(RunOneCase({16}, ge::DT_FLOAT, ge::GRAPH_FAILED, info,
@@ -232,7 +231,7 @@ TEST_F(BnInferGradTilingTest, Reject_GradsRankTooSmall)
 // ---------------------------------------------------------------------------
 // 负例：grads rank>5 应被拒绝（GetShapeInfo grads_rank>5 校验）
 // ---------------------------------------------------------------------------
-TEST_F(BnInferGradTilingTest, Reject_GradsRankTooLarge)
+TEST_F(BNInferGradTilingTest, Reject_GradsRankTooLarge)
 {
     TilingInfo info;
     ASSERT_FALSE(RunOneCase({2, 4, 2, 3, 2, 2}, ge::DT_FLOAT, ge::GRAPH_FAILED, info));
@@ -241,7 +240,7 @@ TEST_F(BnInferGradTilingTest, Reject_GradsRankTooLarge)
 // ---------------------------------------------------------------------------
 // 负例：scale 非 rank1（rank2）应被拒绝
 // ---------------------------------------------------------------------------
-TEST_F(BnInferGradTilingTest, Reject_ScaleNotRank1)
+TEST_F(BNInferGradTilingTest, Reject_ScaleNotRank1)
 {
     TilingInfo info;
     ASSERT_FALSE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info,
@@ -251,7 +250,7 @@ TEST_F(BnInferGradTilingTest, Reject_ScaleNotRank1)
 // ---------------------------------------------------------------------------
 // 负例：batch_variance 非 rank1（rank2）应被拒绝
 // ---------------------------------------------------------------------------
-TEST_F(BnInferGradTilingTest, Reject_VarianceNotRank1)
+TEST_F(BNInferGradTilingTest, Reject_VarianceNotRank1)
 {
     TilingInfo info;
     ASSERT_FALSE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info,
@@ -261,7 +260,7 @@ TEST_F(BnInferGradTilingTest, Reject_VarianceNotRank1)
 // ---------------------------------------------------------------------------
 // 负例：scale 长度 != grads C 应被拒绝
 // ---------------------------------------------------------------------------
-TEST_F(BnInferGradTilingTest, Reject_ScaleChannelMismatch)
+TEST_F(BNInferGradTilingTest, Reject_ScaleChannelMismatch)
 {
     TilingInfo info;
     // grads C=8，但 scale 长度给 7 → 不匹配
@@ -272,11 +271,11 @@ TEST_F(BnInferGradTilingTest, Reject_ScaleChannelMismatch)
 // ---------------------------------------------------------------------------
 // 负例：batch_variance 长度 != grads C 应被拒绝
 // ---------------------------------------------------------------------------
-TEST_F(BnInferGradTilingTest, Reject_VarianceChannelMismatch)
+TEST_F(BNInferGradTilingTest, Reject_VarianceChannelMismatch)
 {
     TilingInfo info;
     ASSERT_FALSE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info,
                             /*scaleLen*/ 8, /*varLen*/ 5));
 }
 
-} // namespace BnInferGradTilingUT
+} // namespace BNInferGradTilingUT

@@ -10,7 +10,7 @@
 
 /*!
  * \file test_bn_infer_grad_infershape.cpp
- * \brief BnInferGrad InferShape / InferDataType UT
+ * \brief BNInferGrad InferShape / InferDataType UT
  *
  * 契约（bn_infer_grad_infershape.cpp）：
  *   - x_backprop.shape = grads.shape（scale/batch_variance 沿 C 广播，不影响输出 shape）
@@ -21,10 +21,10 @@
 #include "ut_op_common.h"
 #include "../../../op_graph/bn_infer_grad_proto.h"
 
-class BnInferGradInferShapeTest : public testing::Test {
+class BNInferGradInferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "BnInferGrad Proto Test SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "BnInferGrad Proto Test TearDown" << std::endl; }
+    static void SetUpTestCase() { std::cout << "BNInferGrad Proto Test SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "BNInferGrad Proto Test TearDown" << std::endl; }
 };
 
 // ============================================================
@@ -32,9 +32,9 @@ protected:
 // ============================================================
 
 // 4D grads（NCHW 典型），scale/variance 为 [C]
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_infershape_4d)
+TEST_F(BNInferGradInferShapeTest, BNInferGrad_infershape_4d)
 {
-    ge::op::BnInferGrad op;
+    ge::op::BNInferGrad op;
     op.UpdateInputDesc("grads", create_desc({4, 32, 14, 14}, ge::DT_FLOAT));
     op.UpdateInputDesc("scale", create_desc({32}, ge::DT_FLOAT));
     op.UpdateInputDesc("batch_variance", create_desc({32}, ge::DT_FLOAT));
@@ -46,9 +46,9 @@ TEST_F(BnInferGradInferShapeTest, BnInferGrad_infershape_4d)
 }
 
 // 2D grads
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_infershape_2d)
+TEST_F(BNInferGradInferShapeTest, BNInferGrad_infershape_2d)
 {
-    ge::op::BnInferGrad op;
+    ge::op::BNInferGrad op;
     op.UpdateInputDesc("grads", create_desc({8, 16}, ge::DT_FLOAT16));
     op.UpdateInputDesc("scale", create_desc({16}, ge::DT_FLOAT));
     op.UpdateInputDesc("batch_variance", create_desc({16}, ge::DT_FLOAT));
@@ -60,9 +60,9 @@ TEST_F(BnInferGradInferShapeTest, BnInferGrad_infershape_2d)
 }
 
 // 5D grads（rank 上界）
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_infershape_5d)
+TEST_F(BNInferGradInferShapeTest, BNInferGrad_infershape_5d)
 {
-    ge::op::BnInferGrad op;
+    ge::op::BNInferGrad op;
     op.UpdateInputDesc("grads", create_desc({2, 8, 3, 5, 7}, ge::DT_BF16));
     op.UpdateInputDesc("scale", create_desc({8}, ge::DT_FLOAT));
     op.UpdateInputDesc("batch_variance", create_desc({8}, ge::DT_FLOAT));
@@ -79,8 +79,8 @@ TEST_F(BnInferGradInferShapeTest, BnInferGrad_infershape_5d)
 
 static void CheckInferDataType(ge::DataType grads_dtype)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BnInferGrad"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BnInferGrad")->infer_datatype;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BNInferGrad"), nullptr);
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BNInferGrad")->infer_datatype;
     ASSERT_NE(data_type_func, nullptr);
 
     ge::DataType grads_ref = grads_dtype;
@@ -103,17 +103,8 @@ static void CheckInferDataType(ge::DataType grads_dtype)
     EXPECT_EQ(context->GetOutputDataType(0), grads_dtype);
 }
 
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_fp16)
-{
-    CheckInferDataType(ge::DT_FLOAT16);
-}
+TEST_F(BNInferGradInferShapeTest, BNInferGrad_InferDtype_fp16) { CheckInferDataType(ge::DT_FLOAT16); }
 
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_fp32)
-{
-    CheckInferDataType(ge::DT_FLOAT);
-}
+TEST_F(BNInferGradInferShapeTest, BNInferGrad_InferDtype_fp32) { CheckInferDataType(ge::DT_FLOAT); }
 
-TEST_F(BnInferGradInferShapeTest, BnInferGrad_InferDtype_bf16)
-{
-    CheckInferDataType(ge::DT_BF16);
-}
+TEST_F(BNInferGradInferShapeTest, BNInferGrad_InferDtype_bf16) { CheckInferDataType(ge::DT_BF16); }
