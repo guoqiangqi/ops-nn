@@ -9,7 +9,7 @@
 - 操作系统：Linux
 - Python：3.8+
 - 编译器：GCC 9.4.0+
-- 框架：PyTorch>=2.6.0、TorchNPU（需匹配 PyTorch 版本）
+- 框架：PyTorch>=2.6.0、torch_npu（需匹配 PyTorch 版本）
 - 工具包：Ascend CANN Toolkit
 
 ### 构建 Wheel 包
