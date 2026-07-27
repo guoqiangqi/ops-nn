@@ -56,6 +56,53 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(AdaCast)
 
     /**
+    *@brief Updates "var" according to the AddSign update . \n
+
+    *@par Inputs:
+    *Seven inputs, including:
+    * @li var: A ND Tensor of type TensorType::NumberType().
+    * @li m: A ND Tensor of the same type as "var".
+    * @li lr: A Tensor of the same type as "var", for the scaling factor. Must be a scalar.
+    *     Support Dimension: 1D.
+    *     Support format: ND.
+    * @li alpha: A Tensor of the same type as "var". Must be a scalar.
+    *     Support Dimension: 1D.
+    *     Support format: ND.
+    * @li sign_decay: A Tensor of the same type as "var". Must be a scalar.
+    *     Support Dimension: 1D.
+    *     Support format: ND.
+    * @li beta: A Tensor of the same type as "var". Must be a scalar.
+    *     Support Dimension: 1D.
+    *     Support format: ND.
+    * @li grad: A Tensor of the same type as "var", for the gradient.
+    *     Support format: ND.
+    *     Support Dimension: 2D.
+
+    *@par Attributes:
+    *use_locking: An optional bool. Defaults to "False".
+    *     If "True", updating of the "var" and "m" tensors will be
+    *     protected by a lock; otherwise the behavior is undefined,
+    *     but may exhibit less contention . \n
+
+    *@par Outputs:
+    *var: A ND Tensor. Has the same type and shape with "var" . \n
+
+    *@par Third-party framework compatibility
+    * Compatible with the TensorFlow operator ApplyAddSign.
+    */
+    REG_OP(ApplyAddSign)
+    .INPUT(var, TensorType::NumberType())
+    .INPUT(m, TensorType::NumberType())
+    .INPUT(lr, TensorType::NumberType())
+    .INPUT(alpha, TensorType::NumberType())
+    .INPUT(sign_decay, TensorType::NumberType())
+    .INPUT(beta, TensorType::NumberType())
+    .INPUT(grad, TensorType::NumberType())
+    .OUTPUT(var, TensorType::NumberType())
+    .ATTR(use_locking, Bool, false)
+    .OP_END_FACTORY_REG(ApplyAddSign)
+
+    /**
      * @brief Anti quantizes the input . \n
      * @par Inputs:
      * x: A multi-dimensional tensor of type int8, specifying the input.
@@ -2746,33 +2793,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(SoftShrink)
 
     /**
-    * @brief Calculate the reversed outputs of the function "soft_shrink".
-
-    * @par Inputs:
-    * Two inputs, including:
-    * @li input_grad: A tensor. The shape should be within the range of 0D to 8D. Must be one of the following types:
-    *     float16, float32, bfloat16. \n
-    * @li input_x: A tensor of the same dtype and shape as "input_grad". The shape should be within the range of 0D to
-    8D. \n
-
-    * @par Attributes:
-    * lambd: An optional float. Defaults to 0.5. lambd should be greater or equal to 0. \n
-
-    * @par Outputs:
-    * output_y: A Tensor of the same dtype and shape as "input_grad". The shape should be within the range of 0D to 8D.
-    \n
-
-    * @par Third-party framework compatibility
-    * Compatible with the Pytorch operator SoftShrinkGrad. \n
-    */
-    REG_OP(SoftShrinkGrad)
-    .INPUT(input_grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(output_y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .ATTR(lambd, Float, 0.5)
-    .OP_END_FACTORY_REG(SoftShrinkGrad)
-
-    /**
      *@brief Operators for managing cache memory.
 
      *@par Inputs:
@@ -3153,32 +3173,6 @@ REG_OP(AdaptiveMaxPool2d)
     .ATTR(keepdim, Bool, false)
     .ATTR(epsilon, Float, 1e-12f)
     .OP_END_FACTORY_REG(LpNormReduceV2)
-
-    /**
-    * @brief Computes LpNormUpdate.
-
-    * @par Inputs:
-    * x: A ND tensor of type float16, bfloat16, float32.
-    *
-    * @par Attributes:
-    * @li p: An optional int, "inf" or "-inf", default value is 2, p >= 0.
-    * @li epsilon: Float, default is 1e-12.
-
-    * @par Outputs:
-    * y: A ND tensor has the same shape and dtype as "x".
-
-    * @attention Constraints:
-    * This operator will be deprecated in the future. Replace it with LpNormUpdateV2 operator.
-
-    * @par Third-party framework compatibility
-    * Compatible with the Pytorch operator LpNormUpdate.
-    */
-    REG_OP(LpNormUpdate)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .ATTR(p, Int, 2)
-    .ATTR(epsilon, Float, 1e-12f)
-    .OP_END_FACTORY_REG(LpNormUpdate)
 
     /**
     * @brief Computes LpNormUpdate.
