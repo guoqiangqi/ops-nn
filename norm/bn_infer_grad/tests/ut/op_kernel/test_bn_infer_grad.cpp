@@ -10,7 +10,7 @@
 
 /*!
  * \file test_bn_infer_grad.cpp
- * \brief BnInferGrad Kernel UT（arch35 / RegBase / Broadcast，CPU 孪生仿真）
+ * \brief BNInferGrad Kernel UT（arch35 / RegBase / Broadcast，CPU 孪生仿真）
  *
  * 覆盖：FP32 直算路径（DTYPE_GRADS=float，见 op_kernel/CMakeLists.txt），RANK_4（2D）与 RANK_8（5D）两档。
  *
@@ -50,12 +50,12 @@ protected:
 // 整块单 tile + 单核的 TilingData 填充（split.axis=dim0, a_o=1, num_cores=1）。
 // eff 为有效（去 size-1 后）shape，要求 eff[0]>=2、eff[1](=C)>=2、其余>=2。
 template <int64_t R>
-static void FillSingleTileTiling(BnInferGradTilingData<R>* td, const std::vector<int64_t>& eff, float eps)
+static void FillSingleTileTiling(BNInferGradTilingData<R>* td, const std::vector<int64_t>& eff, float eps)
 {
     int64_t rank = static_cast<int64_t>(eff.size());
     int64_t delta = R - rank;
 
-    td->split.axis = 0 + delta;   // dim0 作切分轴，右移 delta
+    td->split.axis = 0 + delta; // dim0 作切分轴，右移 delta
     td->split.a_i = eff[0];
     td->split.a_o = 1;
     td->split.a_i_tail = eff[0];
@@ -66,17 +66,23 @@ static void FillSingleTileTiling(BnInferGradTilingData<R>* td, const std::vector
     td->multicore.cores_tail = 0;
 
     td->rank = rank;
-    td->per_buf_bytes = 32768;    // 32KB/slot，5 槽 <UB；单 tile 元素数远小于此
+    td->per_buf_bytes = 32768; // 32KB/slot，5 槽 <UB；单 tile 元素数远小于此
     td->num_inputs = 3;
     td->num_outputs = 1;
 
-    for (int64_t d = 0; d < delta; d++) td->max_bro_shape[d] = 1;
-    for (int64_t d = 0; d < rank; d++) td->max_bro_shape[d + delta] = eff[d];
+    for (int64_t d = 0; d < delta; d++)
+        td->max_bro_shape[d] = 1;
+    for (int64_t d = 0; d < rank; d++)
+        td->max_bro_shape[d + delta] = eff[d];
 
     // grads(slot0) / output: 完整 shape + 行主序 stride（size-1 轴 stride=0）
     auto fillFull = [&](int64_t* shape, int64_t* strides) {
-        for (int64_t d = 0; d < delta; d++) { shape[d] = 1; strides[d] = 0; }
-        for (int64_t d = 0; d < rank; d++) shape[d + delta] = eff[d];
+        for (int64_t d = 0; d < delta; d++) {
+            shape[d] = 1;
+            strides[d] = 0;
+        }
+        for (int64_t d = 0; d < rank; d++)
+            shape[d + delta] = eff[d];
         int64_t prod = 1;
         for (int64_t d = rank - 1; d >= 0; d--) {
             strides[d + delta] = (eff[d] == 1) ? 0 : prod;
@@ -88,8 +94,11 @@ static void FillSingleTileTiling(BnInferGradTilingData<R>* td, const std::vector
 
     // scale(slot1) / variance(slot2): reshape 为 [1,C,1,...]，仅 C 轴 stride=1，其余广播(=0)
     for (int i = 1; i <= 2; i++) {
-        for (int64_t d = 0; d < R; d++) { td->input_shapes[i][d] = 1; td->input_strides[i][d] = 0; }
-        td->input_shapes[i][1 + delta] = eff[1];   // C 落在 axis1（右移后 1+delta）
+        for (int64_t d = 0; d < R; d++) {
+            td->input_shapes[i][d] = 1;
+            td->input_strides[i][d] = 0;
+        }
+        td->input_shapes[i][1 + delta] = eff[1]; // C 落在 axis1（右移后 1+delta）
         td->input_strides[i][1 + delta] = 1;
     }
 
@@ -97,14 +106,16 @@ static void FillSingleTileTiling(BnInferGradTilingData<R>* td, const std::vector
 }
 
 // 独立 golden + 逐元素比对：x_backprop[i] = grads[i]*scale[c]/sqrt(var[c]+eps)
-static void CheckGolden(const std::vector<int64_t>& eff, const float* grads, const float* scale,
-                        const float* var, const float* out, float eps)
+static void CheckGolden(const std::vector<int64_t>& eff, const float* grads, const float* scale, const float* var,
+                        const float* out, float eps)
 {
     int64_t total = 1;
-    for (auto d : eff) total *= d;
+    for (auto d : eff)
+        total *= d;
     int64_t C = eff[1];
     int64_t innerAfterC = 1;
-    for (size_t d = 2; d < eff.size(); d++) innerAfterC *= eff[d];
+    for (size_t d = 2; d < eff.size(); d++)
+        innerAfterC *= eff[d];
 
     for (int64_t i = 0; i < total; i++) {
         int64_t c = (i / innerAfterC) % C;
@@ -116,7 +127,7 @@ static void CheckGolden(const std::vector<int64_t>& eff, const float* grads, con
 // RANK_4 路径（grads rank<=4），FP32，[N,C] 二维整块。
 TEST_F(bn_infer_grad_test, fp32_rank4_2d_golden)
 {
-    std::vector<int64_t> eff = {2, 3};   // N=2, C=3
+    std::vector<int64_t> eff = {2, 3}; // N=2, C=3
     const float eps = 0.0001f;
     int64_t total = eff[0] * eff[1];
     int64_t C = eff[1];
@@ -124,7 +135,7 @@ TEST_F(bn_infer_grad_test, fp32_rank4_2d_golden)
     size_t gradsBytes = total * sizeof(float);
     size_t chBytes = C * sizeof(float);
     size_t outBytes = total * sizeof(float);
-    size_t tilingBytes = sizeof(BnInferGradTilingData<4>);
+    size_t tilingBytes = sizeof(BNInferGradTilingData<4>);
 
     uint8_t* grads = (uint8_t*)AscendC::GmAlloc(gradsBytes);
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(chBytes);
@@ -136,21 +147,25 @@ TEST_F(bn_infer_grad_test, fp32_rank4_2d_golden)
     float* g = reinterpret_cast<float*>(grads);
     float* s = reinterpret_cast<float*>(scale);
     float* v = reinterpret_cast<float*>(variance);
-    for (int64_t i = 0; i < total; i++) g[i] = -1.5f + 0.3f * i;
+    for (int64_t i = 0; i < total; i++)
+        g[i] = -1.5f + 0.3f * i;
     float sVals[3] = {0.5f, 1.25f, 2.0f};
     float vVals[3] = {0.1f, 1.0f, 4.0f};
-    for (int64_t c = 0; c < C; c++) { s[c] = sVals[c]; v[c] = vVals[c]; }
+    for (int64_t c = 0; c < C; c++) {
+        s[c] = sVals[c];
+        v[c] = vVals[c];
+    }
 
-    auto* td = reinterpret_cast<BnInferGradTilingData<4>*>(tiling);
+    auto* td = reinterpret_cast<BNInferGradTilingData<4>*>(tiling);
     FillSingleTileTiling<4>(td, eff, eps);
 
-    auto KernelBnInferGrad4 = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR xbp, GM_ADDR ws,
+    auto KernelBNInferGrad4 = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR xbp, GM_ADDR ws,
                                  GM_ADDR tiling) {
         bn_infer_grad<BN_INFER_GRAD_RANK_4>(grads, scale, variance, xbp, ws, tiling);
     };
     ICPU_SET_TILING_KEY(BN_INFER_GRAD_RANK_4);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelBnInferGrad4, td->multicore.num_cores, grads, scale, variance, xbp, workspace, tiling);
+    ICPU_RUN_KF(KernelBNInferGrad4, td->multicore.num_cores, grads, scale, variance, xbp, workspace, tiling);
 
     CheckGolden(eff, g, s, v, reinterpret_cast<float*>(xbp), eps);
 
@@ -165,14 +180,14 @@ TEST_F(bn_infer_grad_test, fp32_rank4_2d_golden)
 // RANK_4 路径，稍大 shape（多通道），仍单 tile。
 TEST_F(bn_infer_grad_test, fp32_rank4_2d_larger_golden)
 {
-    std::vector<int64_t> eff = {8, 16};   // N=8, C=16
+    std::vector<int64_t> eff = {8, 16}; // N=8, C=16
     const float eps = 0.0001f;
     int64_t total = eff[0] * eff[1];
     int64_t C = eff[1];
 
     size_t gradsBytes = total * sizeof(float);
     size_t chBytes = C * sizeof(float);
-    size_t tilingBytes = sizeof(BnInferGradTilingData<4>);
+    size_t tilingBytes = sizeof(BNInferGradTilingData<4>);
 
     uint8_t* grads = (uint8_t*)AscendC::GmAlloc(gradsBytes);
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(chBytes);
@@ -184,19 +199,23 @@ TEST_F(bn_infer_grad_test, fp32_rank4_2d_larger_golden)
     float* g = reinterpret_cast<float*>(grads);
     float* s = reinterpret_cast<float*>(scale);
     float* v = reinterpret_cast<float*>(variance);
-    for (int64_t i = 0; i < total; i++) g[i] = 0.01f * ((i % 37) - 18);
-    for (int64_t c = 0; c < C; c++) { s[c] = 0.25f + 0.1f * c; v[c] = 0.2f + 0.15f * c; }
+    for (int64_t i = 0; i < total; i++)
+        g[i] = 0.01f * ((i % 37) - 18);
+    for (int64_t c = 0; c < C; c++) {
+        s[c] = 0.25f + 0.1f * c;
+        v[c] = 0.2f + 0.15f * c;
+    }
 
-    auto* td = reinterpret_cast<BnInferGradTilingData<4>*>(tiling);
+    auto* td = reinterpret_cast<BNInferGradTilingData<4>*>(tiling);
     FillSingleTileTiling<4>(td, eff, eps);
 
-    auto KernelBnInferGrad4 = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR xbp, GM_ADDR ws,
+    auto KernelBNInferGrad4 = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR xbp, GM_ADDR ws,
                                  GM_ADDR tiling) {
         bn_infer_grad<BN_INFER_GRAD_RANK_4>(grads, scale, variance, xbp, ws, tiling);
     };
     ICPU_SET_TILING_KEY(BN_INFER_GRAD_RANK_4);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelBnInferGrad4, td->multicore.num_cores, grads, scale, variance, xbp, workspace, tiling);
+    ICPU_RUN_KF(KernelBNInferGrad4, td->multicore.num_cores, grads, scale, variance, xbp, workspace, tiling);
 
     CheckGolden(eff, g, s, v, reinterpret_cast<float*>(xbp), eps);
 
@@ -211,15 +230,16 @@ TEST_F(bn_infer_grad_test, fp32_rank4_2d_larger_golden)
 // RANK_8 路径（grads rank5），FP32，[N,C,D,H,W] 整块单 tile。
 TEST_F(bn_infer_grad_test, fp32_rank8_5d_golden)
 {
-    std::vector<int64_t> eff = {2, 3, 2, 2, 2};   // N=2, C=3, D=H=W=2
+    std::vector<int64_t> eff = {2, 3, 2, 2, 2}; // N=2, C=3, D=H=W=2
     const float eps = 0.0001f;
     int64_t total = 1;
-    for (auto d : eff) total *= d;
+    for (auto d : eff)
+        total *= d;
     int64_t C = eff[1];
 
     size_t gradsBytes = total * sizeof(float);
     size_t chBytes = C * sizeof(float);
-    size_t tilingBytes = sizeof(BnInferGradTilingData<8>);
+    size_t tilingBytes = sizeof(BNInferGradTilingData<8>);
 
     uint8_t* grads = (uint8_t*)AscendC::GmAlloc(gradsBytes);
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(chBytes);
@@ -231,21 +251,25 @@ TEST_F(bn_infer_grad_test, fp32_rank8_5d_golden)
     float* g = reinterpret_cast<float*>(grads);
     float* s = reinterpret_cast<float*>(scale);
     float* v = reinterpret_cast<float*>(variance);
-    for (int64_t i = 0; i < total; i++) g[i] = -1.0f + 0.13f * i;
+    for (int64_t i = 0; i < total; i++)
+        g[i] = -1.0f + 0.13f * i;
     float sVals[3] = {0.4f, 1.1f, 1.8f};
     float vVals[3] = {0.3f, 1.5f, 3.2f};
-    for (int64_t c = 0; c < C; c++) { s[c] = sVals[c]; v[c] = vVals[c]; }
+    for (int64_t c = 0; c < C; c++) {
+        s[c] = sVals[c];
+        v[c] = vVals[c];
+    }
 
-    auto* td = reinterpret_cast<BnInferGradTilingData<8>*>(tiling);
+    auto* td = reinterpret_cast<BNInferGradTilingData<8>*>(tiling);
     FillSingleTileTiling<8>(td, eff, eps);
 
-    auto KernelBnInferGrad8 = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR xbp, GM_ADDR ws,
+    auto KernelBNInferGrad8 = [](GM_ADDR grads, GM_ADDR scale, GM_ADDR variance, GM_ADDR xbp, GM_ADDR ws,
                                  GM_ADDR tiling) {
         bn_infer_grad<BN_INFER_GRAD_RANK_8>(grads, scale, variance, xbp, ws, tiling);
     };
     ICPU_SET_TILING_KEY(BN_INFER_GRAD_RANK_8);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelBnInferGrad8, td->multicore.num_cores, grads, scale, variance, xbp, workspace, tiling);
+    ICPU_RUN_KF(KernelBNInferGrad8, td->multicore.num_cores, grads, scale, variance, xbp, workspace, tiling);
 
     CheckGolden(eff, g, s, v, reinterpret_cast<float*>(xbp), eps);
 

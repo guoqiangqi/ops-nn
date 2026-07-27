@@ -12,7 +12,7 @@
 
 /*!
  * \file test_geir_bn_infer_grad.cpp
- * \brief BnInferGrad GEIR graph-mode example with numerical validation.
+ * \brief BNInferGrad GEIR graph-mode example with numerical validation.
  */
 
 #include <cmath>
@@ -52,9 +52,8 @@ constexpr DataType kGradsDtype = DT_BF16;
 constexpr float kTolerance = 2.0e-2F;
 
 vector<float> gGrads = {
-    0.25F, 0.50F, 0.75F, 1.00F, 1.25F, 1.50F, 1.75F, 2.00F,
-    2.25F, 2.50F, 2.75F, 3.00F, 3.25F, 3.50F, 3.75F, 4.00F,
-    4.25F, 4.50F, 4.75F, 5.00F, 5.25F, 5.50F, 5.75F, 6.00F,
+    0.25F, 0.50F, 0.75F, 1.00F, 1.25F, 1.50F, 1.75F, 2.00F, 2.25F, 2.50F, 2.75F, 3.00F,
+    3.25F, 3.50F, 3.75F, 4.00F, 4.25F, 4.50F, 4.75F, 5.00F, 5.25F, 5.50F, 5.75F, 6.00F,
 };
 vector<float> gScale = {1.0F, 2.0F, 3.0F};
 vector<float> gBatchVariance = {3.0F, 8.0F, 15.0F};
@@ -118,7 +117,7 @@ Tensor MakeGradsTensor(const vector<int64_t>& shape, TensorDesc& desc)
 int CreateGraph(vector<Tensor>& input, vector<Operator>& inputs, vector<Operator>& outputs, Graph& graph,
                 const vector<int64_t>& scaleShape, const vector<int64_t>& varianceShape)
 {
-    auto bnInferGrad = op::BnInferGrad("bnInferGrad");
+    auto bnInferGrad = op::BNInferGrad("bnInferGrad");
     const vector<int64_t> gradsShape = {2, kChannels, 2, 2};
 
     TensorDesc gradsDesc;
@@ -175,13 +174,12 @@ bool ValidateOutput(const vector<Tensor>& output)
     bool valid = true;
     for (int64_t index = 0; index < count; ++index) {
         const int64_t channel = (index / kInnerSize) % kChannels;
-        const float expected =
-            gGrads[index] * gScale[channel] / std::sqrt(gBatchVariance[channel] + kEpsilon);
+        const float expected = gGrads[index] * gScale[channel] / std::sqrt(gBatchVariance[channel] + kEpsilon);
         const float actual = Bf16BitsToFloat(result[index]);
         const float difference = std::fabs(actual - expected);
         if (difference > kTolerance) {
-            std::cerr << "Mismatch at " << index << ": actual=" << actual
-                      << ", expected=" << expected << ", diff=" << difference << std::endl;
+            std::cerr << "Mismatch at " << index << ": actual=" << actual << ", expected=" << expected
+                      << ", diff=" << difference << std::endl;
             valid = false;
         }
     }
@@ -210,7 +208,7 @@ bool ValidateInvalidVarianceRankRejected()
     vector<Tensor> output;
     return session.RunGraph(graphId, input, output) != SUCCESS;
 }
-}  // namespace
+} // namespace
 
 int main()
 {
@@ -263,14 +261,14 @@ int main()
         return FAILED;
     }
     if (!valid) {
-        std::cerr << "BnInferGrad BF16 GEIR numerical validation failed." << std::endl;
+        std::cerr << "BNInferGrad BF16 GEIR numerical validation failed." << std::endl;
         return FAILED;
     }
     if (!invalidRankRejected) {
-        std::cerr << "BnInferGrad invalid batch_variance rank was not rejected." << std::endl;
+        std::cerr << "BNInferGrad invalid batch_variance rank was not rejected." << std::endl;
         return FAILED;
     }
-    std::cout << "BnInferGrad BF16 GEIR numerical validation passed; invalid batch_variance rank rejected."
+    std::cout << "BNInferGrad BF16 GEIR numerical validation passed; invalid batch_variance rank rejected."
               << std::endl;
     return SUCCESS;
 }

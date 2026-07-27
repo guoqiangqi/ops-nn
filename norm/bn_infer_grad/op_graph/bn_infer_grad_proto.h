@@ -15,13 +15,41 @@
 
 namespace ge {
 
-REG_OP(BnInferGrad)
+/**
+ * @brief Performs the backpropagation of BatchNorm for inference . 
+ 
+ 
+ * @par Inputs: 
+ * Three inputs, including: 
+ * @li grads: A tensor of type float16 or float32 or bfloat16. Indicates the gradient of the BathNorm output parameter "y". 
+ * Shape support 4D and 5D. Format support NHWC, NCHW or NC1HWC0. 
+ * @li scale: A 1D tensor of type float32. Shape must be C channel. 
+ * Specifies the scaling factor. Has the same format as "grads". 
+ * @li batch_variance: A 1D tensor of type float32. Calculated variance, that is, the value of BatchNorm output parameter "batch_variance". 
+ * Shape must be C channel. Has the same format as "grads". \n 
+ 
+ 
+ * @par Attributes: 
+ * epsilon: An optional float32. Defaults to "0.0001". A small float number 
+ * added to the variance of "batch_variance". \n 
+ 
+ 
+ * @par Outputs: 
+ * x_backprop: A tensor of type float16 or float32 or bfloat16. 
+ * Indicates the gradient of BathNorm input data "x". 
+ * Has the same type, shape and format as "grads". \n 
+ 
+ 
+ * @attention Constraints: 
+ * The preceding layer of this operator must be operator BatchNorm. 
+ */ 
+REG_OP(BNInferGrad)
     .INPUT(grads, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(scale, TensorType({DT_FLOAT}))
     .INPUT(batch_variance, TensorType({DT_FLOAT}))
     .OUTPUT(x_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(epsilon, Float, 0.0001)
-    .OP_END_FACTORY_REG(BnInferGrad)
+    .OP_END_FACTORY_REG(BNInferGrad)
 
 } // namespace ge
 
