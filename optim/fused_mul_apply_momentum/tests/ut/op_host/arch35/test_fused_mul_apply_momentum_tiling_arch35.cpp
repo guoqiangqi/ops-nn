@@ -48,8 +48,8 @@ static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& s
     platFormInfo.Init();
 }
 
-static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataType inputDtype,
-                         ge::Format inputFormat, bool use_nesterov)
+static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataType inputDtype, ge::Format inputFormat,
+                         bool use_nesterov)
 {
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
