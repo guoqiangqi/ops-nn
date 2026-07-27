@@ -298,11 +298,9 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
         const auto& xShape = x->GetViewShape();
 
         // 1. 检查维度数量：scale 必须是 1 维或与 x 维数相同
-        bool dimValid = (scaleShape.GetDimNum() == 1) ||
-                        (scaleShape.GetDimNum() == xShape.GetDimNum());
+        bool dimValid = (scaleShape.GetDimNum() == 1) || (scaleShape.GetDimNum() == xShape.GetDimNum());
         if (!dimValid) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "scale dim num must be 1 or equal to x dim num. scale:%zu, x:%zu",
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dim num must be 1 or equal to x dim num. scale:%zu, x:%zu",
                     scaleShape.GetDimNum(), xShape.GetDimNum());
             return false;
         }
@@ -323,7 +321,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
                     "Expected: dim==1 or dim==x.dim. Actual scale dim:%zu",
                     scaleShape.GetDimNum());
             return false;
-        } 
+        }
         if (offset != nullptr) {
             if (offset->GetViewShape().GetDimNum() != 1) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "offset dim num must be 1. offset:%zu",
