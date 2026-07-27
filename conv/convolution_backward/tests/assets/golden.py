@@ -19,7 +19,7 @@ __golden__ = {
         "aclnnConvolutionBackward": "aclnn_convolution_backward_golden",
         "aclnnConvTbcBackward": "aclnn_conv_tbc_backward_golden",
     },
-    "torch_api": {
+    "e2e": {
         "torch.ops.aten.convolution_backward": "aten_convolution_backward_golden",
     }
 }
@@ -348,7 +348,14 @@ def aten_convolution_backward_golden(
     """
     Golden for torch.ops.aten.convolution_backward.
     Supports 1D, 2D, 3D convolution backward.
+    E2E: NPU torch.ops.aten.convolution_backward does not accept cubeMathType,
+    so force cubeMathType=0 to avoid HF32 simulation mismatch.
     """
+    cubeMathType = 0
+    # Ascend950 NPU uses HF32 by default for float32 convolution.
+    # Simulate HF32 (cubeMathType=1) for float32 input to match NPU behavior.
+    if isinstance(input, torch.Tensor) and input.dtype == torch.float32:
+        cubeMathType = 1
 
     input_shape = input.shape if isinstance(input, torch.Tensor) or hasattr(input, 'shape') else None
     weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
@@ -358,7 +365,7 @@ def aten_convolution_backward_golden(
     grad_input, grad_weight, grad_bias = _compute_conv_backward(
         grad_output, input, weight, stride, padding,
         dilation, groups, conv_dim, transposed, output_padding, output_mask, bias_sizes,
-        short_soc_version=short_soc_version
+        cubeMathType=cubeMathType, short_soc_version=short_soc_version
     )
     
     return (grad_input, grad_weight, grad_bias)

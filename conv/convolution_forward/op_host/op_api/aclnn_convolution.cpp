@@ -16,6 +16,7 @@
 #include "aclnn_convolution.h"
 #include "convolution_util.h"
 
+
 #include <map>
 #include <memory>
 #include <vector>
