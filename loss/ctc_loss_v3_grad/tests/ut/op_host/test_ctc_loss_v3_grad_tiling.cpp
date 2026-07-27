@@ -1,10 +1,10 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -32,19 +32,26 @@
 using namespace std;
 using namespace ge;
 
-class CTCLossV3GradTiling : public testing::Test {
+class CTCLossV3GradTiling : public testing::Test
+{
 protected:
-    static void SetUpTestCase() { std::cout << "CTCLossV3GradTiling SetUp" << std::endl; }
+    static void SetUpTestCase()
+    {
+        std::cout << "CTCLossV3GradTiling SetUp" << std::endl;
+    }
 
-    static void TearDownTestCase() { std::cout << "CTCLossV3GradTiling TearDown" << std::endl; }
+    static void TearDownTestCase()
+    {
+        std::cout << "CTCLossV3GradTiling TearDown" << std::endl;
+    }
 };
 
-void TestCTCLossV3GradTiling(gert::StorageShape& gradOutShape, gert::StorageShape& logProbsShape,
-                             gert::StorageShape& targetsShape, gert::StorageShape& inputLengthsShape,
-                             gert::StorageShape& targetLengthsShape, gert::StorageShape& lossShape,
-                             gert::StorageShape& logAlphaShape, gert::StorageShape& gradShape,
-                             std::vector<std::pair<std::string, Ops::NN::AnyValue>>& AttrList,
-                             ge::DataType gradDataType, ge::DataType indicesDataType, uint64_t expectTilingKey)
+void TestCTCLossV3GradTiling(
+    gert::StorageShape& gradOutShape, gert::StorageShape& logProbsShape, gert::StorageShape& targetsShape,
+    gert::StorageShape& inputLengthsShape, gert::StorageShape& targetLengthsShape, gert::StorageShape& lossShape,
+    gert::StorageShape& logAlphaShape, gert::StorageShape& gradShape,
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>>& AttrList, ge::DataType gradDataType,
+    ge::DataType indicesDataType, uint64_t expectTilingKey)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -70,19 +77,19 @@ void TestCTCLossV3GradTiling(gert::StorageShape& gradOutShape, gert::StorageShap
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // TilingParseFunc simulate
-    auto kernelHolder = gert::KernelRunContextFaker()
-                            .KernelIONum(2, 1)
-                            .Inputs({const_cast<char*>(COMPILE_INFO_STRING_910B.c_str()),
-                                     reinterpret_cast<void*>(&platformInfo)})
-                            .Outputs({&compileInfo})
-                            .Build();
+    auto kernelHolder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(2, 1)
+            .Inputs({const_cast<char*>(COMPILE_INFO_STRING_910B.c_str()), reinterpret_cast<void*>(&platformInfo)})
+            .Outputs({&compileInfo})
+            .Build();
 
     ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                           intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
 
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -95,8 +102,9 @@ void TestCTCLossV3GradTiling(gert::StorageShape& gradOutShape, gert::StorageShap
                       .SetOpType("CTCLossV3Grad")
                       .NodeIoNum(7, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&gradOutShape, &logProbsShape, &targetsShape, &inputLengthsShape,
-                                    &targetLengthsShape, &lossShape, &logAlphaShape})
+                      .InputShapes(
+                          {&gradOutShape, &logProbsShape, &targetsShape, &inputLengthsShape, &targetLengthsShape,
+                           &lossShape, &logAlphaShape})
                       .OutputShapes({&gradShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -108,9 +116,10 @@ void TestCTCLossV3GradTiling(gert::StorageShape& gradOutShape, gert::StorageShap
                       .NodeInputTd(5, gradDataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(6, gradDataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, gradDataType, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"blank", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"reduction", Ops::NN::AnyValue::CreateFrom<string>("mean")},
-                                  {"zero_infinity", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs(
+                          {{"blank", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"reduction", Ops::NN::AnyValue::CreateFrom<string>("mean")},
+                           {"zero_infinity", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -131,8 +140,7 @@ void TestCTCLossV3GradTiling(gert::StorageShape& gradOutShape, gert::StorageShap
 
 TEST_F(CTCLossV3GradTiling, ctc_loss_v3_grad_tilingkey_0)
 {
-    std::cout << "run case: "
-              << "ctc_loss_v3_grad_tilingkey_0" << std::endl;
+    std::cout << "run case: " << "ctc_loss_v3_grad_tilingkey_0" << std::endl;
     gert::StorageShape gradOutShape = {{1}, {1}};
     gert::StorageShape logProbsShape = {{32, 1, 1024}, {32, 1, 1024}};
     gert::StorageShape targetsShape = {{1, 32}, {1, 32}};
@@ -142,6 +150,7 @@ TEST_F(CTCLossV3GradTiling, ctc_loss_v3_grad_tilingkey_0)
     gert::StorageShape logAlphaShape = {{1, 32, 65}, {1, 32, 65}};
     gert::StorageShape gradShape = {{32, 1, 1024}, {32, 1, 1024}};
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrList = {};
-    TestCTCLossV3GradTiling(gradOutShape, logProbsShape, targetsShape, inputLengthsShape, targetLengthsShape, lossShape,
-                            logAlphaShape, gradShape, attrList, ge::DT_FLOAT, ge::DT_INT64, 0);
+    TestCTCLossV3GradTiling(
+        gradOutShape, logProbsShape, targetsShape, inputLengthsShape, targetLengthsShape, lossShape, logAlphaShape,
+        gradShape, attrList, ge::DT_FLOAT, ge::DT_INT64, 0);
 }
