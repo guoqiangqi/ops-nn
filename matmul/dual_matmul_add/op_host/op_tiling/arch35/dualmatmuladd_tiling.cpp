@@ -11,6 +11,7 @@
 #include "dualmatmuladd_tiling.h"
 #include "dualmatmuladd_tiling_key.h"
 #include "error_util.h"
+#include <cmath>
 
 namespace {
 static constexpr uint32_t INDEX_X = 0;
@@ -22,7 +23,6 @@ static constexpr uint32_t INDEX_ATTR_TRANS_X = 1;
 static constexpr uint32_t INDEX_ATTR_TRANS_W = 2;
 static constexpr uint32_t INDEX_ATTR_Y_DTYPE = 3;
 static constexpr int32_t Y_DTYPE_FP32 = 0;
-static constexpr int32_t Y_DTYPE_BF16 = 1;
 static constexpr uint64_t DATA_SIZE_BF16 = 2UL;
 static constexpr uint64_t DATA_SIZE_FP32 = 4UL;
 static constexpr uint64_t DB_SIZE = 2UL;
@@ -45,15 +45,14 @@ bool DualMatmulAddTiling::IsCapable()
 ge::graphStatus DualMatmulAddTiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    OP_TILING_CHECK(platformInfo == nullptr,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "platformInfo is null"),
+    OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "platformInfo is null"),
                     return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto socVersion = ascendcPlatform.GetSocVersion();
     OP_TILING_CHECK(socVersion != platform_ascendc::SocVersion::ASCEND950,
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                        "DualMatmulAdd only supports Ascend950, current socVersion is %d",
-                        static_cast<int32_t>(socVersion)),
+                                          "DualMatmulAdd only supports Ascend950, current socVersion is %d",
+                                          static_cast<int32_t>(socVersion)),
                     return ge::GRAPH_FAILED);
     aicNum_ = ascendcPlatform.GetCoreNumAic();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size_);
@@ -72,46 +71,46 @@ ge::graphStatus DualMatmulAddTiling::GetShapeAttrsInfo()
     ge::DataType dtypeY = context_->GetOutputDesc(INDEX_Y)->GetDataType();
 
     auto attrs = context_->GetAttrs();
-    OP_TILING_CHECK(attrs == nullptr,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "attrs is null"),
+    OP_TILING_CHECK(attrs == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "attrs is null"),
                     return ge::GRAPH_FAILED);
     const int32_t* yDtypePtr = attrs->GetAttrPointer<int32_t>(INDEX_ATTR_Y_DTYPE);
     yDtype_ = (yDtypePtr != nullptr) ? *yDtypePtr : Y_DTYPE_FP32;
-    OP_TILING_CHECK(yDtype_ != Y_DTYPE_FP32 && yDtype_ != Y_DTYPE_BF16,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                        "y_dtype must be 0 (fp32) or 1 (bf16), got %d", yDtype_),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(yDtype_ == Y_DTYPE_BF16,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                        "DualMatmulAdd kernel does not support BF16 output yet, please use y_dtype=0 (fp32)"),
+    OP_TILING_CHECK(yDtype_ != Y_DTYPE_FP32,
+                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "y_dtype only supports 0 (FP32), got %d", yDtype_),
                     return ge::GRAPH_FAILED);
 
     ge::DataType expectedOutDtype = ge::DT_FLOAT;
-    OP_TILING_CHECK(dtypeX != ge::DT_BF16 || dtypeWHigh != ge::DT_BF16 ||
-                    dtypeWLow != ge::DT_BF16 || dtypeY != expectedOutDtype,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                        "DualMatmulAdd only supports BF16 input and %s output, "
-                        "got x=%d, w_high=%d, w_low=%d, y=%d",
-                        (yDtype_ == Y_DTYPE_BF16) ? "BF16" : "FP32",
-                        static_cast<int32_t>(dtypeX), static_cast<int32_t>(dtypeWHigh),
-                        static_cast<int32_t>(dtypeWLow), static_cast<int32_t>(dtypeY)),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        dtypeX != ge::DT_BF16 || dtypeWHigh != ge::DT_BF16 || dtypeWLow != ge::DT_BF16 || dtypeY != expectedOutDtype,
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
+                              "DualMatmulAdd only supports BF16 input and FP32 output, "
+                              "got x=%d, w_high=%d, w_low=%d, y=%d",
+                              static_cast<int32_t>(dtypeX), static_cast<int32_t>(dtypeWHigh),
+                              static_cast<int32_t>(dtypeWLow), static_cast<int32_t>(dtypeY)),
+        return ge::GRAPH_FAILED);
 
     auto formatX = ge::GetPrimaryFormat(context_->GetInputDesc(INDEX_X)->GetStorageFormat());
     auto formatWHigh = ge::GetPrimaryFormat(context_->GetInputDesc(INDEX_W_HIGH)->GetStorageFormat());
     auto formatWLow = ge::GetPrimaryFormat(context_->GetInputDesc(INDEX_W_LOW)->GetStorageFormat());
     auto formatY = ge::GetPrimaryFormat(context_->GetOutputDesc(INDEX_Y)->GetStorageFormat());
-    OP_TILING_CHECK(formatX != ge::FORMAT_ND || formatWHigh != ge::FORMAT_ND ||
-                    formatWLow != ge::FORMAT_ND || formatY != ge::FORMAT_ND,
+    OP_TILING_CHECK(formatX != ge::FORMAT_ND || formatWHigh != ge::FORMAT_ND || formatWLow != ge::FORMAT_ND ||
+                        formatY != ge::FORMAT_ND,
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                        "DualMatmulAdd only supports ND format, got x=%d, w_high=%d, w_low=%d, y=%d",
-                        static_cast<int32_t>(formatX), static_cast<int32_t>(formatWHigh),
-                        static_cast<int32_t>(formatWLow), static_cast<int32_t>(formatY)),
+                                          "DualMatmulAdd only supports ND format, got x=%d, w_high=%d, w_low=%d, y=%d",
+                                          static_cast<int32_t>(formatX), static_cast<int32_t>(formatWHigh),
+                                          static_cast<int32_t>(formatWLow), static_cast<int32_t>(formatY)),
                     return ge::GRAPH_FAILED);
 
     scale_ = *(attrs->GetAttrPointer<float>(INDEX_ATTR_W_LOW_SCALE));
-    transX_ = *(attrs->GetAttrPointer<bool>(INDEX_ATTR_TRANS_X));
-    transW_ = *(attrs->GetAttrPointer<bool>(INDEX_ATTR_TRANS_W));
+    constexpr float EXPECTED_SCALE = 0.00390625f;
+    OP_TILING_CHECK(
+        std::fabs(scale_ - EXPECTED_SCALE) > 1e-7f,
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "w_low_scale only supports 1/256 (0.00390625), got %f", scale_),
+        return ge::GRAPH_FAILED);
+    const bool* transXPtr = attrs->GetAttrPointer<bool>(INDEX_ATTR_TRANS_X);
+    transX_ = (transXPtr != nullptr) ? *transXPtr : false;
+    const bool* transWPtr = attrs->GetAttrPointer<bool>(INDEX_ATTR_TRANS_W);
+    transW_ = (transWPtr != nullptr) ? *transWPtr : false;
 
     auto xShape = context_->GetInputShape(INDEX_X)->GetOriginShape();
     auto wHighShape = context_->GetInputShape(INDEX_W_HIGH)->GetOriginShape();
@@ -119,22 +118,22 @@ ge::graphStatus DualMatmulAddTiling::GetShapeAttrsInfo()
 
     // 校验输入全部2D
     OP_TILING_CHECK(xShape.GetDimNum() != 2 || wHighShape.GetDimNum() != 2 || wLowShape.GetDimNum() != 2,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "all inputs must be 2D"),
-                    return ge::GRAPH_FAILED);
+                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "all inputs must be 2D"), return ge::GRAPH_FAILED);
 
     m_ = transX_ ? static_cast<uint64_t>(xShape.GetDim(1)) : static_cast<uint64_t>(xShape.GetDim(0));
     k_ = transX_ ? static_cast<uint64_t>(xShape.GetDim(0)) : static_cast<uint64_t>(xShape.GetDim(1));
-    uint64_t wHighK = transW_ ? static_cast<uint64_t>(wHighShape.GetDim(1)) : static_cast<uint64_t>(wHighShape.GetDim(0));
+    uint64_t wHighK = transW_ ? static_cast<uint64_t>(wHighShape.GetDim(1)) :
+                                static_cast<uint64_t>(wHighShape.GetDim(0));
     n_ = transW_ ? static_cast<uint64_t>(wHighShape.GetDim(0)) : static_cast<uint64_t>(wHighShape.GetDim(1));
     uint64_t wLowK = transW_ ? static_cast<uint64_t>(wLowShape.GetDim(1)) : static_cast<uint64_t>(wLowShape.GetDim(0));
     uint64_t wLowN = transW_ ? static_cast<uint64_t>(wLowShape.GetDim(0)) : static_cast<uint64_t>(wLowShape.GetDim(1));
 
-    OP_TILING_CHECK(m_ == 0 || m_ > static_cast<uint64_t>(INT32_MAX) ||
-                    n_ == 0 || n_ > static_cast<uint64_t>(INT32_MAX) ||
-                    k_ == 0 || k_ > static_cast<uint64_t>(INT32_MAX),
+    OP_TILING_CHECK(m_ == 0 || m_ > static_cast<uint64_t>(INT32_MAX) || n_ == 0 ||
+                        n_ > static_cast<uint64_t>(INT32_MAX) || k_ == 0 || k_ > static_cast<uint64_t>(INT32_MAX),
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                        "m, k, n of x, w must be within the range (0, INT32_MAX], "
-                        "got m=%lu, k=%lu, n=%lu", m_, k_, n_),
+                                          "m, k, n of x, w must be within the range (0, INT32_MAX], "
+                                          "got m=%lu, k=%lu, n=%lu",
+                                          m_, k_, n_),
                     return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(k_ != wHighK,
@@ -157,7 +156,8 @@ ge::graphStatus DualMatmulAddTiling::DoOpTiling()
     uint64_t kAlign = Align(k_, BASIC_BLOCK_SIZE_16);
 
     uint64_t usedCoreNum = std::min(aicNum_, CeilDiv(m_, BASIC_BLOCK_SIZE_16));
-    if (usedCoreNum == 0) usedCoreNum = 1;
+    if (usedCoreNum == 0)
+        usedCoreNum = 1;
 
     // baseM and baseN are hardcoded per kernel design:
     // L0C holds (baseM, 2*baseN) combined result in FP32 = 256*224*4 = 224KB < 256KB
@@ -167,13 +167,15 @@ ge::graphStatus DualMatmulAddTiling::DoOpTiling()
     baseM = Align(baseM, BASIC_BLOCK_SIZE_16);
     uint64_t baseN = std::min(nAlign, HARDCODED_BASE_N);
     baseN = Align(baseN, BASIC_BLOCK_SIZE_16);
-    if (baseN == 0) baseN = BASIC_BLOCK_SIZE_16;
+    if (baseN == 0)
+        baseN = BASIC_BLOCK_SIZE_16;
 
     uint64_t mTileNum = CeilDiv(m_, baseM);
     uint64_t nTileNum = CeilDiv(n_, baseN);
     uint64_t totalTiles = mTileNum * nTileNum;
     usedCoreNum = std::min(usedCoreNum, totalTiles);
-    if (usedCoreNum == 0) usedCoreNum = 1;
+    if (usedCoreNum == 0)
+        usedCoreNum = 1;
 
     uint64_t l0aBudget = l0aSize_ / DB_SIZE / DATA_SIZE_BF16;
     uint64_t baseKMaxL0A = (baseM == 0) ? kAlign : FloorAlign(l0aBudget / baseM, BASIC_BLOCK_SIZE_16);
@@ -181,7 +183,8 @@ ge::graphStatus DualMatmulAddTiling::DoOpTiling()
     uint64_t l0bBudget = l0bSize_ / DB_SIZE / DATA_SIZE_BF16;
     uint64_t baseKMaxL0B = (baseN == 0) ? kAlign : FloorAlign(l0bBudget / (2UL * baseN), BASIC_BLOCK_SIZE_16);
     uint64_t baseK = std::min({kAlign, baseKMaxL0A, baseKMaxL0B});
-    if (baseK == 0) baseK = BASIC_BLOCK_SIZE_16;
+    if (baseK == 0)
+        baseK = BASIC_BLOCK_SIZE_16;
 
     uint64_t aL1OneBuffer = baseM * baseK * DATA_SIZE_BF16;
     uint64_t bL1OneBuffer = baseN * baseK * DATA_SIZE_BF16;
@@ -189,11 +192,13 @@ ge::graphStatus DualMatmulAddTiling::DoOpTiling()
     // Total = 2 * aL1OneBuffer + 4 * bL1OneBuffer
     uint64_t totalL1 = 2UL * aL1OneBuffer + 4UL * bL1OneBuffer;
     uint64_t stepK = (totalL1 == 0) ? 1 : (l1Size_ / totalL1);
-    if (stepK == 0) stepK = 1;
+    if (stepK == 0)
+        stepK = 1;
     uint64_t kL1 = std::min(kAlign, baseK * stepK);
     kL1 = std::max(kL1, baseK);
     kL1 = FloorAlign(kL1, BASIC_BLOCK_SIZE_16);
-    if (kL1 == 0) kL1 = baseK;
+    if (kL1 == 0)
+        kL1 = baseK;
 
     // L0C is split into two halves for high/low results, so L0C DB is always 1
     uint64_t dbL0c = 1UL;
@@ -239,8 +244,7 @@ ge::graphStatus DualMatmulAddTiling::PostTiling()
     context_->SetBlockDim(tilingData_.usedCoreNum);
 
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_TILING_CHECK(workspaces == nullptr,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspaces is null"),
+    OP_TILING_CHECK(workspaces == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspaces is null"),
                     return ge::GRAPH_FAILED);
     workspaces[0] = workspaceSize_;
 
