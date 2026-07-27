@@ -223,11 +223,6 @@ static void ExecuteAdaptiveAvgPool3dGrad950TestCase(gert::StorageShape yGradShap
                                                     gert::StorageShape xGradShape, ge::DataType dtype,
                                                     uint64_t expect_tiling_key)
 {
-<<<<<<< HEAD
-=======
-    // dlog_setlevel(0, 0, 0);
-
->>>>>>> 73544373a (solve precommit)
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
