@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 接口功能：在当前执行流中插入设备侧可控延时片段。该算子通过SIMT `clock()` 忙等待实现精确的延时控制，语义与CUDA `spin_kernel` / `torch.cuda._sleep` 一致。
+- 接口功能：在当前执行流中插入设备侧可控延时片段。该算子通过SIMT`clock()`忙等待实现精确的延时控制，语义与CUDA`spin_kernel`/`torch.cuda._sleep`一致。
 
 - 计算公式：
 
