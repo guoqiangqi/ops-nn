@@ -47,7 +47,13 @@ __aicore__ inline void ExecLegacyScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR
 {
     KernelScatterElementsV2<T, U> op;
     op.Init(tiling_data, pipe, var, indices, updates);
-    if (tiling_data->modeFlag == SMALL_MODE) {
+    if (tiling_data->mode == ScatterElementsV2NS::SCATTER_MODE_NONE) {
+        if (tiling_data->modeFlag == SMALL_MODE) {
+            op.ProcessNoneSmall();
+        } else {
+            op.ProcessNoneScatter();
+        }
+    } else if (tiling_data->modeFlag == SMALL_MODE) {
         op.ProcessSmall();
     } else {
         op.ProcessScatter();

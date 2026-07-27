@@ -132,6 +132,99 @@ public:
         }
     }
 
+    // The none reduction is ordered overwrite semantics. Keep it on a direct path so the
+    // hot scalar update loop does not carry reduction-mode and hit-count branches.
+    __aicore__ inline void ProcessNoneSmall()
+    {
+        for (uint64_t index = 0; index < indicesLoop; ++index) {
+            uint64_t baseIndex = coreId * oneTime + index * indicesEach;
+            uint64_t indicesIndex = baseIndex * indicesOneTime;
+            uint64_t inputIndex = baseIndex * inputOneTime;
+            uint64_t updatesIndex = baseIndex * updatesOneTime;
+            uint64_t currentIndices = indicesEach;
+            if (index == indicesLoop - 1) {
+                currentIndices = indicesLast;
+            }
+            inputExtParams = {(uint16_t)1, static_cast<uint32_t>(currentIndices * inputOneTime * sizeof(T)), 0, 0, 0};
+            indicesExtParams = {(uint16_t)1, static_cast<uint32_t>(currentIndices * indicesOneTime * sizeof(U)), 0, 0,
+                                0};
+            updatesExtParams = {(uint16_t)1, static_cast<uint32_t>(currentIndices * updatesOneTime * sizeof(T)), 0, 0,
+                                0};
+            // There is no previous output DMA to wait for on the first tile.
+            if (index != 0) {
+                PIPE_MTE3_MTE2();
+            }
+            CopyInIndex(indicesIndex);
+            DataCopyPad(updatesLocal, updatesGm[updatesIndex], updatesExtParams, tPadParams);
+            DataCopyPad(inputLocal, inputGm[inputIndex], inputExtParams, tPadParams);
+            ScatterElementsV2NS::PIPE_MTE2_S();
+            if constexpr (IS_CAST_INT) {
+                PIPE_MTE2_V();
+                Cast<int, U>(indices32Local, indicesLocal, RoundMode::CAST_NONE, indicesAlign);
+                ScatterElementsV2NS::PIPE_V_S();
+            }
+            for (uint64_t j = 0; j < currentIndices; ++j) {
+                for (uint64_t k = 0; k < indicesOneTime; ++k) {
+                    auto upIndex = j * updatesOneTime + k;
+                    auto inIndex = j * inputOneTime + indices32Local.GetValue(j * indicesOneTime + k);
+                    inputLocal.SetValue(inIndex, updatesLocal.GetValue(upIndex));
+                }
+            }
+            ScatterElementsV2NS::PIPE_S_MTE3();
+            DataCopyPad(inputGm[inputIndex], inputLocal, inputExtParams);
+        }
+        FreeLocalTensors();
+    }
+
+    __aicore__ inline void ProcessNoneScatter()
+    {
+        for (uint64_t index = start; index < start + currentNum; ++index) {
+            uint64_t inputIndex = index * inputOneTime + currentPiece * inputOnePiece;
+            uint64_t indicesIndex = index * indicesOneTime, updatesIndex = index * updatesOneTime;
+
+            for (uint64_t i = 0; i < inputLoop; ++i) {
+                PIPE_MTE3_MTE2();
+                uint64_t currentInput = pieceEach;
+                if (i == inputLoop - 1) {
+                    currentInput = pieceLast;
+                }
+                inputExtParams = {(uint16_t)1, static_cast<uint32_t>(currentInput * sizeof(T)), 0, 0, 0};
+                DataCopyPad(inputLocal, inputGm[inputIndex + i * pieceEach], inputExtParams, tPadParams);
+
+                for (uint64_t j = 0; j < indicesLoop; ++j) {
+                    uint64_t currentIndices = indicesEach;
+                    if (j == indicesLoop - 1) {
+                        currentIndices = indicesLast;
+                    }
+                    indicesExtParams = {(uint16_t)1, static_cast<uint32_t>(currentIndices * sizeof(U)), 0, 0, 0};
+                    updatesExtParams = {(uint16_t)1, static_cast<uint32_t>(currentIndices * sizeof(T)), 0, 0, 0};
+                    CopyInIndex(indicesIndex + j * indicesEach);
+                    DataCopyPad(updatesLocal, updatesGm[updatesIndex + j * indicesEach], updatesExtParams, tPadParams);
+                    ScatterElementsV2NS::PIPE_MTE2_S();
+                    PIPE_MTE2_V();
+                    if constexpr (IS_CAST_INT) {
+                        Cast<int, U>(indices32Local, indicesLocal, RoundMode::CAST_NONE, indicesAlign);
+                        PipeBarrier<PIPE_V>();
+                    }
+                    Adds(indices32Local, indices32Local,
+                         static_cast<int>(-i * pieceEach - currentPiece * inputOnePiece),
+                         static_cast<int>(indicesAlign));
+                    PIPE_V_S();
+                    for (uint64_t k = 0; k < currentIndices; ++k) {
+                        auto kIndex = indices32Local.GetValue(k);
+                        if (kIndex < 0 || kIndex >= currentInput) {
+                            continue;
+                        }
+                        inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
+                    }
+                }
+                ScatterElementsV2NS::PIPE_S_MTE3();
+                DataCopyPad(inputGm[inputIndex + i * pieceEach], inputLocal, inputExtParams);
+            }
+        }
+        FreeLocalTensors();
+    }
+
     __aicore__ inline void ProcessSmall()
     {
         for (uint64_t index = 0; index < indicesLoop; ++index) {
