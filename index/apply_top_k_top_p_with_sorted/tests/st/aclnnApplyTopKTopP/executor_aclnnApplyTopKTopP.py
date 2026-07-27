@@ -26,10 +26,14 @@ class AclnnIndexPut(BaseApi):
 
         logits = input_data.kwargs['logits']
         p = input_data.kwargs['p'].to(torch.float32)
-        k = input_data.kwargs['k']
+        
+        if 'k' not in input_data.kwargs:
+            kth_idx = torch.zeros([logits.size(0)]).to(torch.long)
+        else:
+            k = input_data.kwargs['k']
+            kth_idx = logits.size(1) - k.to(torch.long) if k.dim() != 0 and k.size(0) != 0 else torch.zeros([logits.size(0)]).to(torch.long)
 
         logits_sort, logits_idx = logits.sort(dim=-1, descending=False, stable=True)
-        kth_idx = logits_sort.size(1) - k.to(torch.long)
         kth_value = logits_sort.gather(1, kth_idx.unsqueeze(dim=1))
         top_k_mask = logits_sort < kth_value
         logits_sort.masked_fill_(top_k_mask, -float("inf"))

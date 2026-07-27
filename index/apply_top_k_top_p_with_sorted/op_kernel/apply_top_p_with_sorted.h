@@ -176,15 +176,17 @@ private:
     LocalTensor<inputT> sortedValueLocal;
     LocalTensor<int32_t> sortedIndicesLocal;
     LocalTensor<float> sortedValueLocalFp32;
-    LocalTensor<outputT> scatterLocal;
     LocalTensor<float> cumsumLocal;
+
+    // batch scatter tensor: scatterAlignedLocal stores values at 32B-aligned positions for DataCopyPad
+    LocalTensor<inputT> scatterAlignedLocal;
+    LocalTensor<int32_t> collectIndicesLocal;
 
     float pValue = 0;
     float maxValue = 0;
     float reduceSumValueInvert = 0;
     float reduceSumValue = 0;
     BinaryRepeatParams repeatParams = {1, 0, 1, 8, 0, 8};
-    DataCopyExtParams scatterCopyParams{1, (uint32_t)(sizeof(outputT)), 0, 0, 0};
 };
 
 template <typename inputT, typename calT, typename outputT>
@@ -248,11 +250,20 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::InitBuffer(TP
     cumSumInput1Local = totalUb.ReinterpretCast<float>();                                       // Take softmax local
     cumSumInput2Local = totalUb[softmaxLengthAligned * sizeof(float)].ReinterpretCast<float>(); // Take softmax res ub
 
-    // scatter ub
+    // scatter ub: layout = sortedValueLocal | sortedIndicesLocal | cumsumLocal | scatterAlignedLocal | collectIndicesLocal
+    // scatterAlignedLocal stores each value at 32B-aligned offset for direct DataCopyPad out
+    // collectIndicesLocal records destination GM indices for each collected value
+    constexpr uint32_t DATA_PER_BLOCK = BLOCK_BYTES / sizeof(inputT);
+    scatterLength = (calUbSize_ - RESERVED_UB - BLOCK_BYTES) /
+                    (SOFTMAX_UB_NUM * FLOAT_BYTES + sizeof(inputT) + BLOCK_BYTES + sizeof(int32_t)) /
+                    SCATTER_PART_LENGTH * SCATTER_PART_LENGTH;
     sortedValueLocal = totalUb[0].ReinterpretCast<inputT>();
     sortedIndicesLocal = totalUb[scatterLength * sizeof(inputT)].ReinterpretCast<int32_t>();
     cumsumLocal = totalUb[scatterLength * (FLOAT_BYTES + sizeof(inputT))].ReinterpretCast<float>();
-    scatterLocal = totalUb[calUbSize_ - RESERVED_UB + BLOCK_BYTES].ReinterpretCast<outputT>(); // 32 bytes
+    uint32_t alignedAreaOffset = scatterLength * (SOFTMAX_UB_NUM * FLOAT_BYTES + sizeof(inputT));
+    scatterAlignedLocal = totalUb[alignedAreaOffset].ReinterpretCast<inputT>();
+    uint32_t indicesOffset = alignedAreaOffset + scatterLength * BLOCK_BYTES;
+    collectIndicesLocal = totalUb[indicesOffset].ReinterpretCast<int32_t>();
 }
 
 template <typename inputT, typename calT, typename outputT>
@@ -314,7 +325,8 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::ScatterSingle
         uint32_t copyTimes = CeilDiv(vCurSingleCore, scatterLength);
         uint32_t copyLength = scatterLength;
         uint32_t copyLengthTail = vCurSingleCore - (copyTimes - 1) * scatterLength;
-        GetPValue(bCntIndex); // Get maxPValue.
+        GetPValue(bCntIndex);
+        constexpr uint32_t DATA_PER_BLOCK = BLOCK_BYTES / sizeof(inputT);
         for (uint32_t cpIndex = 0; cpIndex < copyTimes; cpIndex++) {
             uint32_t curCopyLength = cpIndex == (copyTimes - 1) ? copyLengthTail : copyLength;
             int64_t gmOffset = vCntIndex < singleCoreVTail ?
@@ -332,6 +344,7 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::ScatterSingle
             if (cumsumLocal.GetValue(curCopyLength - 1) <= pValue) {
                 continue;
             }
+            uint32_t collectCount = 0;
             uint32_t scatterLoop = CeilDiv(curCopyLength, SCATTER_PART_LENGTH);
             uint32_t scatterNumsTail = curCopyLength - (scatterLoop - 1) * SCATTER_PART_LENGTH;
             for (uint32_t scatterLoopIndex = 0; scatterLoopIndex < scatterLoop; scatterLoopIndex++) {
@@ -344,18 +357,26 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::ScatterSingle
                     if (cumsumLocal.GetValue(scatterOffset) <= pValue) {
                         continue;
                     }
-                    scatterLocal.SetValue(0, sortedValueLocal.GetValue(scatterOffset));
-                    int32_t lineIndex = sortedIndicesLocal.GetValue(scatterOffset);
-                    SToMTE3Sync();
-                    DataCopyPad(mGmOut_[bCntIndex * vocabSize_ + lineIndex],
-                                scatterLocal.template ReinterpretCast<outputT>(),
-                                {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
-                    MTE3ToSSync();
+                    scatterAlignedLocal.SetValue(collectCount * DATA_PER_BLOCK,
+                                                 sortedValueLocal.GetValue(scatterOffset));
+                    collectIndicesLocal.SetValue(collectCount, sortedIndicesLocal.GetValue(scatterOffset));
+                    collectCount++;
                 }
+            }
+            if (collectCount > 0) {
+                SToMTE3Sync();
+                for (uint32_t idx = 0; idx < collectCount; idx++) {
+                    int32_t lineIndex = collectIndicesLocal.GetValue(idx);
+                    DataCopyPad(mGmOut_[bCntIndex * vocabSize_ + lineIndex],
+                                scatterAlignedLocal[idx * DATA_PER_BLOCK],
+                                {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
+                }
+                MTE3ToSSync();
             }
         }
     }
 }
+
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::GetSoftMaxRes(uint32_t loopBatch)
 {
@@ -392,16 +413,12 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::GetSoftMaxRes
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::CumsumKoggleStone(uint32_t loopBatch)
 {
-    uint32_t loopDataNum = softmaxLength;
+    int64_t iteratOffset = 1; // 2^0 = 1, doubles each iteration
     for (uint32_t iterateTime = 0; iterateTime < iterateTimes; iterateTime++) {
-        int64_t iteratOffset = 1;
-        for (uint32_t powerIdx = 0; powerIdx < iterateTime; powerIdx++) {
-            iteratOffset = iteratOffset * 2;
-        }
-        uint32_t addLength = vocabSize_ - iteratOffset;
+        uint32_t addLength = vocabSize_ - static_cast<uint32_t>(iteratOffset);
         uint32_t innerLoopNum = addLength / softmaxLength;
         uint32_t dataTail = addLength - innerLoopNum * softmaxLength;
-        loopDataNum = softmaxLength;
+        uint32_t loopDataNum = softmaxLength;
         for (uint32_t innerLoopIdx = 0; innerLoopIdx < innerLoopNum; innerLoopIdx++) {
             // Copy data from right
             int64_t loopInnerOffset = dataTail + (innerLoopNum - 1 - innerLoopIdx) * softmaxLength;
@@ -429,6 +446,7 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::CumsumKoggleS
                         {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0});
             MTE3ToMTE2Sync();
         }
+        iteratOffset *= 2; // 2^(iterateTime+1)
     }
     MTE3ToVSync();
 }
@@ -437,13 +455,14 @@ template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::CopyOutLastValue(uint32_t loopBatch)
 {
     int64_t lastValueOffset = (static_cast<int64_t>(batchOffset_) + loopBatch + 1) * vocabSize_ - 1;
-    DataCopyPad(scatterLocal, mGmSortedValue_[lastValueOffset], {1, static_cast<uint32_t>(sizeof(inputT)), 0, 0, 0},
-                {false, 0, 0, 0});
+    DataCopyPad(scatterAlignedLocal, mGmSortedValue_[lastValueOffset],
+                {1, static_cast<uint32_t>(sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
     MTE2ToSSync();
     int32_t lineIndex = mGmSortedIndices_.GetValue(lastValueOffset);
     SToMTE3Sync();
     DataCopyPad(mGmOut_[(static_cast<int64_t>(batchOffset_) + loopBatch) * vocabSize_ + lineIndex],
-                scatterLocal.template ReinterpretCast<outputT>(), {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
+                scatterAlignedLocal.template ReinterpretCast<outputT>(),
+                {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
     MTE3ToVSync();
 }
 

@@ -61,7 +61,7 @@ static bool CheckDtypeValid(const aclTensor* logits, const aclTensor* p, const a
     if (p != nullptr) {
         OP_CHECK_DTYPE_NOT_SUPPORT(p, DTYPE_SUPPORT_LIST, return false);
     }
-    if (k != nullptr) {
+    if (k != nullptr && k->GetViewShape().GetDim(0) != 0) {
         OP_CHECK_DTYPE_NOT_SUPPORT(k, INT_DTYPE_SUPPORT_LIST, return false);
     }
     OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST, return false);
@@ -81,7 +81,7 @@ static bool CheckShapeValid(const aclTensor* logits, const aclTensor* p, const a
     if (p != nullptr) {
         OP_CHECK_WRONG_DIMENSION(p, EXPECTED_DIM_ONE, return false);
     }
-    if (k != nullptr) {
+    if (k != nullptr && k->GetViewShape().GetDim(0) != 0) {
         OP_CHECK_WRONG_DIMENSION(k, EXPECTED_DIM_ONE, return false);
     }
     if (p != nullptr && p->GetViewShape().GetDim(0) != logits->GetViewShape().GetDim(0)) {
@@ -89,7 +89,7 @@ static bool CheckShapeValid(const aclTensor* logits, const aclTensor* p, const a
                 p->GetViewShape().GetDim(0));
         return false;
     }
-    if (k != nullptr && k->GetViewShape().GetDim(0) != logits->GetViewShape().GetDim(0)) {
+    if (k != nullptr && k->GetViewShape().GetDim(0) != 0 && k->GetViewShape().GetDim(0) != logits->GetViewShape().GetDim(0)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected k.size(0) is equal to logits.size(0), but got %ld.",
                 k->GetViewShape().GetDim(0));
         return false;
@@ -107,7 +107,7 @@ static bool CheckFormatValid(const aclTensor* logits, const aclTensor* p, const 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "p format only support ND");
         return false;
     }
-    if (k != nullptr && k->GetStorageFormat() != Format::FORMAT_ND) {
+    if (k != nullptr && k->GetViewShape().GetDim(0) != 0 && k->GetStorageFormat() != Format::FORMAT_ND) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "k format only support ND");
         return false;
     }
@@ -154,7 +154,7 @@ aclnnStatus aclnnApplyTopKTopPGetWorkspaceSize(const aclTensor* logits, const ac
     if (p != nullptr) {
         pIsEmpty = p->IsEmpty();
     }
-    if (k != nullptr) {
+    if (k != nullptr && k->GetViewShape().GetDim(0) != 0) {
         kIsEmpty = k->IsEmpty();
     }
     if (logits->IsEmpty() || pIsEmpty || kIsEmpty) {
@@ -172,7 +172,7 @@ aclnnStatus aclnnApplyTopKTopPGetWorkspaceSize(const aclTensor* logits, const ac
         pContiguous = l0op::Contiguous(p, uniqueExecutor.get());
         CHECK_RET(pContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
-    if (k != nullptr) {
+    if (k != nullptr && k->GetViewShape().GetDim(0) != 0) {
         kContiguous = l0op::Contiguous(k, uniqueExecutor.get());
         CHECK_RET(kContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
