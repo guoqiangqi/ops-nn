@@ -47,6 +47,11 @@
 #endif
 
 #if IS_BLAZE
+// CANN 9.1 already provides Int helper overloads; keep tensor-api's fallback for older toolkits.
+#include "utils/std/type_traits.h"
+#if defined(IMPL_STD_ASCENDC_STD_INT_IMPL_H)
+#define IMPL_TENSOR_API_UTILS_INT_IMPL_H
+#endif
 #include "tensor_api/tensor.h"
 #include "qbmm_cube_tensor_api_blaze.h"
 #include "qbmm_mix_tensor_api_blaze.h"
