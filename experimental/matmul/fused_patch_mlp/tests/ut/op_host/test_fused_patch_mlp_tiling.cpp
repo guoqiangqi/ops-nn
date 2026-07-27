@@ -175,21 +175,18 @@ TEST_F(FusedPatchMlpTilingTest, LargeShapeUsesFlatUbTiling)
 
 TEST_F(FusedPatchMlpTilingTest, LargeHiddenUsesMdlMatmulPath)
 {
-    // CANN 9.1 AIC_ONLY: MDL and pipeline disabled, use generic path
-    RunTilingCase(ge::DT_FLOAT16, 1, 4096, GELU_MODE_FLAT, 5120, 3, 16);
-    RunTilingCase(ge::DT_BF16, 2, 4096, GELU_MODE_FLAT, 5120, 3, 16);
+    RunTilingCase(ge::DT_FLOAT16, 31, 4096, GELU_MODE_FLAT, 5120, 3, 16, 512, 256, 0, 4, 8);
+    RunTilingCase(ge::DT_BF16, 32, 4096, GELU_MODE_FLAT, 5120, 3, 16, 512, 256, 0, 4, 8);
 }
 
 TEST_F(FusedPatchMlpTilingTest, TwoLayersKeepStableNonPipelinedMdlPath)
 {
-    // CANN 9.1 AIC_ONLY: MDL disabled, use generic path
-    RunTilingCase(ge::DT_FLOAT16, 1, 4096, GELU_MODE_FLAT, 5120, 2, 16);
+    RunTilingCase(ge::DT_FLOAT16, 11, 4096, GELU_MODE_FLAT, 5120, 2, 16, 512, 256, 0, 4, 8);
 }
 
 TEST_F(FusedPatchMlpTilingTest, Hidden4096UsesLargeMWeightReuseGroup)
 {
-    // CANN 9.1 AIC_ONLY: MDL disabled, use generic path
-    RunTilingCase(ge::DT_FLOAT16, 1, 4096, GELU_MODE_FLAT, 4096, 3, 16);
+    RunTilingCase(ge::DT_FLOAT16, 11, 4096, GELU_MODE_FLAT, 4096, 3, 16, 512, 256, 0, 4, 8);
 }
 
 TEST_F(FusedPatchMlpTilingTest, SingleLayerUsesAicOnlyWithoutWorkspace)

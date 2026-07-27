@@ -125,8 +125,6 @@ void GenerateTiling(uint32_t m, uint32_t hidden, uint32_t patch, uint32_t layers
     tiling.geluTileSize = geluTileSize;
     tiling.geluMode = geluMode;
     tiling.numLayers = layers;
-    tiling.tilingKey = 0;  // 将由 ICPU_SET_TILING_KEY 设置
-    tiling.tilingKey = 0; // 将由 ICPU_SET_TILING_KEY 设置
     FillCubeTiling(tiling.mm0Tiling, m, hidden, patch, elementSize);
     FillCubeTiling(tiling.mmHTiling, m, hidden, layers >= 2 ? hidden : patch, elementSize);
 }

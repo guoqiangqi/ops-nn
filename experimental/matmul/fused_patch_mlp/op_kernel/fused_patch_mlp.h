@@ -148,7 +148,7 @@ __aicore__ inline void KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU>::Init(GM_A
 #else
     // Matmul owns the AIC local-memory pipeline. GELU queues and temporary tensors are used only by AIV tasks.
     // Initializing them on AIC as well needlessly reserves UB and can interfere with Matmul's registered buffers.
-    if (true) { // Always initialize GELU buffers for both AIC and AIV
+    if ASCEND_IS_AIV {
 #endif
         pipe.InitBuffer(inQ_, GELU_BUFFER_NUM, geluTileSize_ * sizeof(T));
         pipe.InitBuffer(outQ_, GELU_BUFFER_NUM, geluTileSize_ * sizeof(T));
@@ -354,8 +354,10 @@ __aicore__ inline void KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU>::Process()
 
             if (!lastLayer) {
                 SyncAll<false>();
-                GeluPass(cGm, cGm);
-                PipeBarrier<PIPE_MTE3>();
+                if ASCEND_IS_AIV {
+                    GeluPass(cGm, cGm);
+                    PipeBarrier<PIPE_MTE3>();
+                }
                 SyncAll<false>();
             }
         }

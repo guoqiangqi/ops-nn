@@ -259,7 +259,7 @@ static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
     tiling.set_geluTileSize(useFlatGelu ? flatTileSize : rowTileSize);
 
     const bool halfLikeDtype = xDesc->GetDataType() == ge::DT_FLOAT16 || xDesc->GetDataType() == ge::DT_BF16;
-    const bool requestMdlMatmul = false;
+    const bool requestMdlMatmul = halfLikeDtype && numLayers >= 2 && m >= 128U && hiddenU >= 1024U;
 
     OP_CHECK_IF(GenCubeTiling(platform, aicNum, m, hiddenU, patchU, mmDtype, biasDtype, false, tiling.mm0Tiling,
                               context->GetNodeName()) != ge::GRAPH_SUCCESS,
@@ -273,7 +273,9 @@ static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
         tiling.mmHTiling = tiling.mm0Tiling;
     }
     const bool useMdlMatmul = requestMdlMatmul && hiddenFixedSplit;
-    const bool usePipelinedGelu = false;
+    const bool usePipelinedGelu = useMdlMatmul && numLayers >= 3 && m == 4096U && hiddenU == 5120U &&
+                                  tiling.mmHTiling.get_singleCoreM() == 512U &&
+                                  tiling.mmHTiling.get_singleCoreN() == 256U && flatTileSize >= 256U;
     if (useMdlMatmul) {
         tilingKey += usePipelinedGelu ? TILING_KEY_PIPELINED_MDL_OFFSET : TILING_KEY_MDL_OFFSET;
     }
@@ -283,14 +285,7 @@ static ge::graphStatus FusedPatchMlpTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(aicNum);
     context->SetScheduleMode(1);
 
-    // 保护：确保 tilingKey 不为 0
-    if (tilingKey == 0) {
-        tilingKey = TILING_KEY_FP16;
-    }
-    // 将 tilingKey 保存到 Tiling 数据中，供 Kernel 使用
-    tiling.set_tilingKey(tilingKey);
     context->SetTilingKey(tilingKey);
-    tiling.set_tilingKey(tilingKey);
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
 
