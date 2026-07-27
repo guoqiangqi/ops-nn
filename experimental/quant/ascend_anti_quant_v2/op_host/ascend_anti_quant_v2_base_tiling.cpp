@@ -503,7 +503,7 @@ void AscendAntiQuantV2Base::CalcTiling()
             return;
         }
 
-        if (shape1 <= rowNdDmaTh) {
+        if (shape1 <= rowNdDmaTh && hasOffset_ == true) {
             blockAxis_ = 0;
             mode_ = static_cast<decltype(mode_)>(TPL_PER_CHANNEL_NDDMA);
             if (shape1 == 0) {
