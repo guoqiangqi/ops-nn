@@ -32,6 +32,7 @@ __aicore__ inline T1 CeilDiv(T1 a, T2 b)
 constexpr uint64_t TRANS_LEN = 16;
 constexpr uint64_t BUFFER_NUM = 1;
 constexpr uint64_t BLOCK_SIZE = 32;
+constexpr uint64_t BYTE8 = 8;
 constexpr uint64_t BYTE4 = 4;
 constexpr uint64_t BYTE2 = 2;
 constexpr uint8_t X_PROCESS = 0;
