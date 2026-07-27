@@ -294,6 +294,21 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetShapeAttrsInfo()
     GetDtype(*matmulInfoPtr_, context_);
     GetAttrs(*matmulInfoPtr_, context_);
     auto attrs = context_->GetAttrs();
+    if (attrs != nullptr) {
+        OP_LOGD(opName_, "[DEBUG] ===== ATTR DUMP START: GetAttrNum=%zu =====", attrs->GetAttrNum());
+        for (size_t dumpIdx = 0; dumpIdx < attrs->GetAttrNum(); dumpIdx++) {
+            auto int64Ptr = attrs->GetAttrPointer<int64_t>(dumpIdx);
+            auto boolPtr = attrs->GetAttrPointer<bool>(dumpIdx);
+            if (int64Ptr != nullptr) {
+                OP_LOGD(opName_, "[DEBUG]   idx[%zu] int64=%ld", dumpIdx, *int64Ptr);
+            } else if (boolPtr != nullptr) {
+                OP_LOGD(opName_, "[DEBUG]   idx[%zu] bool=%d", dumpIdx, *boolPtr ? 1 : 0);
+            } else {
+                OP_LOGD(opName_, "[DEBUG]   idx[%zu] NULL", dumpIdx);
+            }
+        }
+        OP_LOGD(opName_, "[DEBUG] ===== ATTR DUMP END =====");
+    }
     if (attrs != nullptr && attrs->GetAttrNum() > SHIFT_VALUE_INDEX) {
         auto shiftValuePtr = attrs->GetAttrPointer<int64_t>(SHIFT_VALUE_INDEX);
         shiftValue_ = shiftValuePtr ? *shiftValuePtr : 0;
@@ -311,7 +326,7 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetShapeAttrsInfo()
             enableUncache_ = (*enableUncacheAttr != 0);
         }
     } else if (attrs != nullptr) {
-        OP_LOGW(opName_, "enable_uncache attr not registered, use default.");
+        OP_LOGW(opName_, "[DEBUG] enable_uncache: GetAttrNum=%zu <= idx, attr not registered", attrs->GetAttrNum());
     }
     ConfigureReuseScenarios();
     OP_LOGD(opName_,
