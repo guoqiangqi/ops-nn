@@ -16,7 +16,6 @@
 #include <map>
 #include <string>
 #include "register/op_impl_registry.h"
-#include "register/tilingdata_base.h"
 #include "util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "scatter_tiling.h"
@@ -437,11 +436,10 @@ ge::graphStatus ScatterTiling::GetTilingParam()
     context_->SetLocalMemorySize(ubSize - SIMT_RESERVED_SIZE);
 
     if (oneCoreTemp) {
-        tilingData.set_simtThreadNum(simtThreadNum);
         if (totalDims <= simtThreadNum) {
-            tilingData.set_simtUsedCore(1);
-            tilingData.set_simtPerCoreNum(totalDims);
-            tilingData.set_simtTailCoreNum(totalDims);
+            simtUsedCore_ = 1;
+            simtPerCoreNum_ = totalDims;
+            simtTailCoreNum_ = totalDims;
             return ge::GRAPH_SUCCESS;
         }
     }
@@ -491,34 +489,39 @@ ge::graphStatus ScatterTiling::DoDeterministicTiling()
 
 void ScatterTiling::SetTilingData()
 {
-    tilingData.set_axis(axis);
-    tilingData.set_indicesDim(indicesDim);
-    tilingData.set_updatesDim0(updatesNewShape[DIM0]);
-    tilingData.set_updatesDim1(updatesNewShape[DIM1]);
-    tilingData.set_updatesDim2(updatesNewShape[DIM2]);
-    tilingData.set_updatesDim3(updatesNewShape[DIM3]);
-    tilingData.set_inputDim0(inputNewShape[DIM0]);
-    tilingData.set_inputDim1(inputNewShape[DIM1]);
-    tilingData.set_inputDim2(inputNewShape[DIM2]);
-    tilingData.set_inputDim3(inputNewShape[DIM3]);
-    tilingData.set_aivCoreNum(aivCoreNum);
-    tilingData.set_blockFactor(blockFactor);
-    tilingData.set_tailCoreNum(tailCoreNum);
-    tilingData.set_tailBlockData(tailBlockData);
-    tilingData.set_loopLength(loopLength);
-    tilingData.set_indicesUbSize(indicesUbSize);
-    tilingData.set_dtypeSize(static_cast<int64_t>(dtypeSize));
+    tilingDataPtr_ = context_->GetTilingData<ScatterTilingData>();
+    tilingDataPtr_->axis = axis;
+    tilingDataPtr_->indicesDim = indicesDim;
+    tilingDataPtr_->updatesDim0 = updatesNewShape[DIM0];
+    tilingDataPtr_->updatesDim1 = updatesNewShape[DIM1];
+    tilingDataPtr_->updatesDim2 = updatesNewShape[DIM2];
+    tilingDataPtr_->updatesDim3 = updatesNewShape[DIM3];
+    tilingDataPtr_->inputDim0 = inputNewShape[DIM0];
+    tilingDataPtr_->inputDim1 = inputNewShape[DIM1];
+    tilingDataPtr_->inputDim2 = inputNewShape[DIM2];
+    tilingDataPtr_->inputDim3 = inputNewShape[DIM3];
+    tilingDataPtr_->aivCoreNum = aivCoreNum;
+    tilingDataPtr_->blockFactor = blockFactor;
+    tilingDataPtr_->tailCoreNum = tailCoreNum;
+    tilingDataPtr_->tailBlockData = tailBlockData;
+    tilingDataPtr_->loopLength = loopLength;
+    tilingDataPtr_->indicesUbSize = indicesUbSize;
+    tilingDataPtr_->dtypeSize = static_cast<int64_t>(dtypeSize);
     // 32K for simt and 8K for simd
-    tilingData.set_ubSize(ubSize - SIMT_RESERVED_SIZE - SIMD_RESERVED_SIZE);
-    tilingData.set_normBlockColNum(normBlockColNum_);
-    tilingData.set_indicesUbFactor(indicesUbFactor_);
-    tilingData.set_updatesColUbFactor(updatesColUbFactor_);
-    tilingData.set_indicesLoop(indicesLoop_);
-    tilingData.set_indicesTailLoopNum(indicesTailLoopNum_);
-    tilingData.set_updatesNormBlockColLoop(updatesNormBlockColLoop_);
-    tilingData.set_updatesTailBlockColLoop(updatesTailBlockColLoop_);
-    tilingData.set_updatesNormBlockTailLoopSize(updatesNormBlockTailLoopSize_);
-    tilingData.set_updatesTailBlockTailLoopSize(updatesTailBlockTailLoopSize_);
+    tilingDataPtr_->ubSize = ubSize - SIMT_RESERVED_SIZE - SIMD_RESERVED_SIZE;
+    tilingDataPtr_->normBlockColNum = normBlockColNum_;
+    tilingDataPtr_->indicesUbFactor = indicesUbFactor_;
+    tilingDataPtr_->updatesColUbFactor = updatesColUbFactor_;
+    tilingDataPtr_->indicesLoop = indicesLoop_;
+    tilingDataPtr_->indicesTailLoopNum = indicesTailLoopNum_;
+    tilingDataPtr_->updatesNormBlockColLoop = updatesNormBlockColLoop_;
+    tilingDataPtr_->updatesTailBlockColLoop = updatesTailBlockColLoop_;
+    tilingDataPtr_->updatesNormBlockTailLoopSize = updatesNormBlockTailLoopSize_;
+    tilingDataPtr_->updatesTailBlockTailLoopSize = updatesTailBlockTailLoopSize_;
+    tilingDataPtr_->simtThreadNum = simtThreadNum;
+    tilingDataPtr_->simtUsedCore = simtUsedCore_;
+    tilingDataPtr_->simtPerCoreNum = simtPerCoreNum_;
+    tilingDataPtr_->simtTailCoreNum = simtTailCoreNum_;
 }
 
 ge::graphStatus ScatterTiling::DoOpTiling()
@@ -543,7 +546,6 @@ ge::graphStatus ScatterTiling::DoOpTiling()
         if (DoDeterministicTiling() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
-        SetTilingData();
         return ge::GRAPH_SUCCESS;
     }
 
@@ -568,7 +570,6 @@ ge::graphStatus ScatterTiling::DoOpTiling()
     if (GetTilingParam() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -694,47 +695,46 @@ ge::graphStatus ScatterTiling::GetWorkspaceSize()
 ge::graphStatus ScatterTiling::PostTiling()
 {
     InitTilingKeyMap();
-    tilingData.set_tilingKey(GetTilingKey());
+    SetTilingData();
+    tilingDataPtr_->tilingKey = GetTilingKey();
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(aivCoreNum);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     workspaces[0] = workspaceSize_;
-    tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 
 void ScatterTiling::DumpTilingInfo()
 {
     std::ostringstream info;
-    info << "tilingKey: " << tilingData.get_tilingKey();
-    info << ", ubSize: " << tilingData.get_ubSize();
-    info << ", aivCoreNum: " << tilingData.get_aivCoreNum();
-    info << ", tailCoreNum: " << tilingData.get_tailCoreNum();
-    info << ", blockFactor: " << tilingData.get_blockFactor();
-    info << ", axis: " << tilingData.get_axis();
-    info << ", indicesDim: " << tilingData.get_indicesDim();
-    info << ", inputDim0: " << tilingData.get_inputDim0();
-    info << ", inputDim1: " << tilingData.get_inputDim1();
-    info << ", inputDim2: " << tilingData.get_inputDim2();
-    info << ", inputDim3: " << tilingData.get_inputDim3();
-    info << ", updatesDim0: " << tilingData.get_updatesDim0();
-    info << ", updatesDim1: " << tilingData.get_updatesDim1();
-    info << ", updatesDim2: " << tilingData.get_updatesDim2();
-    info << ", updatesDim3: " << tilingData.get_updatesDim3();
-    info << ", tailBlockData: " << tilingData.get_tailBlockData();
-    info << ", loopLength: " << tilingData.get_loopLength();
-    info << ", indicesUbSize: " << tilingData.get_indicesUbSize();
-    info << ", dtypeSize: " << tilingData.get_dtypeSize();
-    info << ", normBlockColNum: " << tilingData.get_normBlockColNum();
-    info << ", indicesUbFactor: " << tilingData.get_indicesUbFactor();
-    info << ", updatesColUbFactor: " << tilingData.get_updatesColUbFactor();
-    info << ", indicesLoop: " << tilingData.get_indicesLoop();
-    info << ", indicesTailLoopNum: " << tilingData.get_indicesTailLoopNum();
-    info << ", updatesNormBlockColLoop: " << tilingData.get_updatesNormBlockColLoop();
-    info << ", updatesTailBlockColLoop: " << tilingData.get_updatesTailBlockColLoop();
-    info << ", updatesNormBlockTailLoopSize: " << tilingData.get_updatesNormBlockTailLoopSize();
-    info << ", updatesTailBlockTailLoopSize: " << tilingData.get_updatesTailBlockTailLoopSize();
+    info << "tilingKey: " << tilingDataPtr_->tilingKey;
+    info << ", ubSize: " << tilingDataPtr_->ubSize;
+    info << ", aivCoreNum: " << tilingDataPtr_->aivCoreNum;
+    info << ", tailCoreNum: " << tilingDataPtr_->tailCoreNum;
+    info << ", blockFactor: " << tilingDataPtr_->blockFactor;
+    info << ", axis: " << tilingDataPtr_->axis;
+    info << ", indicesDim: " << tilingDataPtr_->indicesDim;
+    info << ", inputDim0: " << tilingDataPtr_->inputDim0;
+    info << ", inputDim1: " << tilingDataPtr_->inputDim1;
+    info << ", inputDim2: " << tilingDataPtr_->inputDim2;
+    info << ", inputDim3: " << tilingDataPtr_->inputDim3;
+    info << ", updatesDim0: " << tilingDataPtr_->updatesDim0;
+    info << ", updatesDim1: " << tilingDataPtr_->updatesDim1;
+    info << ", updatesDim2: " << tilingDataPtr_->updatesDim2;
+    info << ", updatesDim3: " << tilingDataPtr_->updatesDim3;
+    info << ", tailBlockData: " << tilingDataPtr_->tailBlockData;
+    info << ", loopLength: " << tilingDataPtr_->loopLength;
+    info << ", indicesUbSize: " << tilingDataPtr_->indicesUbSize;
+    info << ", dtypeSize: " << tilingDataPtr_->dtypeSize;
+    info << ", normBlockColNum: " << tilingDataPtr_->normBlockColNum;
+    info << ", indicesUbFactor: " << tilingDataPtr_->indicesUbFactor;
+    info << ", updatesColUbFactor: " << tilingDataPtr_->updatesColUbFactor;
+    info << ", indicesLoop: " << tilingDataPtr_->indicesLoop;
+    info << ", indicesTailLoopNum: " << tilingDataPtr_->indicesTailLoopNum;
+    info << ", updatesNormBlockColLoop: " << tilingDataPtr_->updatesNormBlockColLoop;
+    info << ", updatesTailBlockColLoop: " << tilingDataPtr_->updatesTailBlockColLoop;
+    info << ", updatesNormBlockTailLoopSize: " << tilingDataPtr_->updatesNormBlockTailLoopSize;
+    info << ", updatesTailBlockTailLoopSize: " << tilingDataPtr_->updatesTailBlockTailLoopSize;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 

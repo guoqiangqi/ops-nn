@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
+#include "scatter_tiling_struct.h"
 
 namespace SCATTER {
 using namespace AscendC;

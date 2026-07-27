@@ -22,49 +22,10 @@
 #include "op_host/tiling_base.h"
 #include "register/op_impl_registry.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
-#include "register/tilingdata_base.h"
+#include "../../op_kernel/arch35/scatter_tiling_struct.h"
 
 namespace optiling {
 using namespace Ops::NN::Optiling;
-
-BEGIN_TILING_DATA_DEF(ScatterTilingData)
-
-TILING_DATA_FIELD_DEF(uint32_t, tilingKey);
-TILING_DATA_FIELD_DEF(uint32_t, ubSize);
-TILING_DATA_FIELD_DEF(uint32_t, aivCoreNum);
-TILING_DATA_FIELD_DEF(uint32_t, tailCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, blockFactor);
-TILING_DATA_FIELD_DEF(int32_t, axis);
-TILING_DATA_FIELD_DEF(uint32_t, indicesDim);
-TILING_DATA_FIELD_DEF(int64_t, inputDim0);
-TILING_DATA_FIELD_DEF(int64_t, inputDim1);
-TILING_DATA_FIELD_DEF(int64_t, inputDim2);
-TILING_DATA_FIELD_DEF(int64_t, inputDim3);
-TILING_DATA_FIELD_DEF(int64_t, updatesDim0);
-TILING_DATA_FIELD_DEF(int64_t, updatesDim1);
-TILING_DATA_FIELD_DEF(int64_t, updatesDim2);
-TILING_DATA_FIELD_DEF(int64_t, updatesDim3);
-TILING_DATA_FIELD_DEF(int64_t, tailBlockData);
-TILING_DATA_FIELD_DEF(int64_t, loopLength);
-TILING_DATA_FIELD_DEF(int64_t, indicesUbSize);
-TILING_DATA_FIELD_DEF(int64_t, dtypeSize);
-TILING_DATA_FIELD_DEF(int64_t, simtUsedCore);    // 使用核数
-TILING_DATA_FIELD_DEF(int64_t, simtPerCoreNum);  // 非尾核jisuan的元素个数
-TILING_DATA_FIELD_DEF(int64_t, simtTailCoreNum); // 尾核jisuan的元素个数
-TILING_DATA_FIELD_DEF(int64_t, simtThreadNum);   // 使用线程数
-TILING_DATA_FIELD_DEF(int64_t, normBlockColNum);
-TILING_DATA_FIELD_DEF(int64_t, indicesUbFactor);
-TILING_DATA_FIELD_DEF(int64_t, updatesColUbFactor);
-TILING_DATA_FIELD_DEF(int64_t, indicesLoop);
-TILING_DATA_FIELD_DEF(int64_t, indicesTailLoopNum);
-TILING_DATA_FIELD_DEF(int64_t, updatesNormBlockColLoop);
-TILING_DATA_FIELD_DEF(int64_t, updatesTailBlockColLoop);
-TILING_DATA_FIELD_DEF(int64_t, updatesNormBlockTailLoopSize);
-TILING_DATA_FIELD_DEF(int64_t, updatesTailBlockTailLoopSize);
-
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(Scatter, ScatterTilingData);
 
 class ScatterTiling : public TilingBaseClass {
 public:
@@ -140,7 +101,10 @@ private:
     gert::Shape updatesOriginShape;
     gert::Shape inputNewShape;
     gert::Shape updatesNewShape;
-    ScatterTilingData tilingData;
+    ScatterTilingData* tilingDataPtr_{nullptr};
+    int64_t simtUsedCore_{0};
+    int64_t simtPerCoreNum_{0};
+    int64_t simtTailCoreNum_{0};
     bool isUint64{false};
     bool isDeterministic_{false};
 };

@@ -17,6 +17,7 @@
 #include "arch35/scatter_simd.h"
 #include "arch35/scatter_simt.h"
 #include "arch35/scatter_deterministic.h"
+#include "arch35/scatter_tiling_struct.h"
 
 using namespace SCATTER;
 using namespace AscendC;
@@ -78,7 +79,8 @@ extern "C" __global__ __aicore__ void scatter(GM_ADDR x, GM_ADDR indices, GM_ADD
     if (userWs == nullptr) {
         return;
     }
-    GET_TILING_DATA(tilingData, tiling);
+    REGISTER_TILING_DEFAULT(ScatterTilingData);
+    GET_TILING_DATA_WITH_STRUCT(ScatterTilingData, tilingData, tiling);
     TPipe pipeOp;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     using VAR_T = typename std::conditional<sizeof(DTYPE_VAR) == sizeof(int8_t), int8_t, DTYPE_VAR>::type;
