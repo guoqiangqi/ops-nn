@@ -1,4 +1,4 @@
-# BnInferGrad
+# BNInferGrad
 
 ## 产品支持情况
 
@@ -93,7 +93,7 @@
   <tr>
     <td>图模式调用</td>
     <td><a href="./examples/test_geir_bn_infer_grad.cpp">test_geir_bn_infer_grad</a></td>
-    <td>通过<a href="./op_graph/bn_infer_grad_proto.h">算子IR</a>构图并调用BnInferGrad算子。</td>
+    <td>通过<a href="./op_graph/bn_infer_grad_proto.h">算子IR</a>构图并调用BNInferGrad算子。</td>
   </tr>
 </tbody></table>
 

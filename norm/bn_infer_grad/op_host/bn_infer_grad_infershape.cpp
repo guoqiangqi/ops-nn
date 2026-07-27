@@ -12,7 +12,7 @@
 
 /*!
  * \file bn_infer_grad_infershape.cpp
- * \brief BnInferGrad 算子形状推导实现
+ * \brief BNInferGrad 算子形状推导实现
  *
  * spec.yaml: x_backprop.shape = grads.shape, x_backprop.dtype = grads.dtype。
  * scale / batch_variance 沿 C 维广播，不影响输出 shape。
@@ -26,7 +26,7 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferShape4BnInferGrad(gert::InferShapeContext* context)
+static ge::graphStatus InferShape4BNInferGrad(gert::InferShapeContext* context)
 {
     const gert::Shape* gradsShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradsShape);
@@ -40,7 +40,7 @@ static ge::graphStatus InferShape4BnInferGrad(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4BnInferGrad(gert::InferDataTypeContext* context)
+static ge::graphStatus InferDataType4BNInferGrad(gert::InferDataTypeContext* context)
 {
     // x_backprop.dtype = grads.dtype
     auto gradsDtype = context->GetInputDataType(0);
@@ -48,8 +48,6 @@ static ge::graphStatus InferDataType4BnInferGrad(gert::InferDataTypeContext* con
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(BnInferGrad)
-    .InferShape(InferShape4BnInferGrad)
-    .InferDataType(InferDataType4BnInferGrad);
+IMPL_OP_INFERSHAPE(BNInferGrad).InferShape(InferShape4BNInferGrad).InferDataType(InferDataType4BNInferGrad);
 
 } // namespace ops

@@ -20,8 +20,7 @@ struct TilingCapacity {
     int64_t perBufElements;
 };
 
-inline bool GetTilingCapacity(
-    int64_t ubPerCore, int64_t physicalNodes, int64_t dtypeSize, TilingCapacity& capacity)
+inline bool GetTilingCapacity(int64_t ubPerCore, int64_t physicalNodes, int64_t dtypeSize, TilingCapacity& capacity)
 {
     capacity = {0, 0};
     if (ubPerCore <= 0 || physicalNodes <= 0 || dtypeSize <= 0) {
@@ -37,6 +36,6 @@ inline bool GetTilingCapacity(
     return capacity.perBufElements > 0;
 }
 
-}  // namespace bn_infer_grad
+} // namespace bn_infer_grad
 
-#endif  // BN_INFER_GRAD_TILING_CAPACITY_H_
+#endif // BN_INFER_GRAD_TILING_CAPACITY_H_
