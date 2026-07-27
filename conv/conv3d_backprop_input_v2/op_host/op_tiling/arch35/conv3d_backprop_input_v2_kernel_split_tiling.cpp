@@ -434,6 +434,14 @@ bool Conv3DDXV2KernelSplitTiling::TryKernelSplitHW(uint32_t bestBaseMN)
 
 bool Conv3DDXV2KernelSplitTiling::TryKernelSplitH(uint32_t bestBaseMN)
 {
+    const auto npuArch = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch;
+    // The split-H NDHWC path writes non-contiguous rows directly from L0C to GM. On 5102 this can generate an
+    // out-of-range MTE DDR address, so fall back to a non-kernel-split template for NDHWC output.
+    if ((npuArch == NpuArch::DAV_5102 || IsSocVersionFuse(context_)) &&
+        runInfo_.yFormat == ge::FORMAT_NDHWC) {
+        return false;
+    }
+
     constexpr int32_t kernelSplitStrideVal = 2;
     if (runInfo_.stride_h < kernelSplitStrideVal || runInfo_.kernel_h < kernelSplitStrideVal) {
         return false;
@@ -621,13 +629,6 @@ void Conv3DDXV2KernelSplitTiling::InitBaseMNK(L0TilingParams& l0Params)
         bestBaseK = BASIC_BLOCK_SIZE_64 / dtypeByteL0b_;
     }
 
-    // On the fused architecture, split-H writes NDHWC output directly from L0C to GM. A baseM of 512 can make
-    // the cross-row Fixpipe/MTE destination address increment exceed the instruction range. Limit the M block for
-    // this path; split-HW, NCDHW output, and non-fused architectures keep their original tiling policy.
-    if (IsSocVersionFuse(context_) && kernelSplitMode_ == KERNEL_SPLIT_H &&
-        runInfo_.yFormat == ge::FORMAT_NDHWC) {
-        bestBaseM = std::min(bestBaseM, BASIC_BLOCK_SIZE_256);
-    }
     l0Params.baseM = bestBaseM;
     l0Params.baseN = bestBaseN;
     l0Params.baseK = bestBaseK;
@@ -915,11 +916,10 @@ bool Conv3DDXV2KernelSplitTiling::GetTilingFromRepo()
         return false;
     }
 
-    if (IsSocVersionFuse(context_) && tunerTiling->kernelSplitMode == KERNEL_SPLIT_H &&
-        runInfo_.yFormat == ge::FORMAT_NDHWC && tunerTiling->baseM > BASIC_BLOCK_SIZE_256) {
-        OP_LOGD(context_->GetNodeName(),
-                "Ignore kernel split-H NDHWC knowledge tiling whose baseM exceeds %u on the fused architecture.",
-                BASIC_BLOCK_SIZE_256);
+    const auto npuArch = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch;
+    // Do not let knowledge tiling bypass the split-H NDHWC restriction above.
+    if ((npuArch == NpuArch::DAV_5102 || IsSocVersionFuse(context_)) &&
+        tunerTiling->kernelSplitMode == KERNEL_SPLIT_H && runInfo_.yFormat == ge::FORMAT_NDHWC) {
         return false;
     }
     Conv3DDXV2KernelSplitTiling::TranslateRunInfoData();
