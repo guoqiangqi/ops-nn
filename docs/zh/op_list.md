@@ -3794,7 +3794,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
     <td>AI Core</td>
     <td>实现FusedSgd融合优化器功能。</td>
   </tr>
@@ -4547,6 +4547,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>通过采样位置（sample location）、注意力权重（attention weights）、映射后的value特征、多尺度特征起始索引位置、多尺度特征图的空间大小（便于将采样位置由归一化的值变成绝对位置）等参数来遍历不同尺寸特征图的不同采样点。</td>
+  </tr>
+  <tr>
+    <td>vfusion</td>
+    <td><a href="../../vfusion/normalize_bbox/README.md">normalize_bbox</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将目标检测Prediction阶段筛选后的预选框绝对像素坐标，按对应图像的高与宽逐batch归一化到[0, 1]区间，得到相对坐标框。</td>
   </tr>
   <tr>
     <td>vfusion</td>
