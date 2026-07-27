@@ -368,44 +368,6 @@ __aicore__ inline void ExecuteMmad(Intf* self,
 }
 
 template <class Intf>
-__aicore__ inline void PrefetchNextMTE2(Intf* self, const Out2L1ScalarParams& out2L1Params,
-                                         uint64_t k, uint32_t kaIdx, uint32_t kbIdx,
-                                         uint64_t kaStepIdx, uint64_t kbStepIdx,
-                                         uint64_t curMKL1Idx, uint64_t curNKL1Idx,
-                                         bool isAL1PingPong, bool isBL1PingPong,
-                                         bool isLastStepKa, bool isLastStepKb,
-                                         bool& nextAPrefetched, bool& nextBPrefetched,
-                                         bool& prefetchA1Flag, bool& prefetchB1Flag)
-{
-    nextAPrefetched = false;
-    nextBPrefetched = false;
-
-    if (k + 1 >= self->ctx.kIter_) {
-        return;
-    }
-
-    uint32_t nextKaIdx = isLastStepKa ? 0 : kaIdx + 1;
-    uint32_t nextKbIdx = isLastStepKb ? 0 : kbIdx + 1;
-    uint64_t nextKaStepIdx = isLastStepKa ? kaStepIdx + 1 : kaStepIdx;
-    uint64_t nextKbStepIdx = isLastStepKb ? kbStepIdx + 1 : kbStepIdx;
-    bool nextIsLoadA1 = (nextKaIdx == 0);
-    bool nextIsLoadB1 = (nextKbIdx == 0);
-
-    if (nextIsLoadB1 && isBL1PingPong) {
-        prefetchB1Flag = (curNKL1Idx + nextKbStepIdx + 1) & 1;
-        bool dummySkip = false;
-        LoadToB1<Intf, typename Intf::SrcT>(self, prefetchB1Flag, out2L1Params, nextKbStepIdx, dummySkip, false);
-        nextBPrefetched = !dummySkip;
-    }
-    if (nextIsLoadA1 && isAL1PingPong) {
-        prefetchA1Flag = (curMKL1Idx + nextKaStepIdx + 1) & 1;
-        LoadToA1<Intf, typename Intf::SrcT>(self, prefetchA1Flag, k + 1, out2L1Params, true,
-                                             nextKaStepIdx, false);
-        nextAPrefetched = true;
-    }
-}
-
-template <class Intf>
 __aicore__ inline void PrefetchNextMTE2SplitKernelHW(Intf* self, const Out2L1ScalarParams& out2L1Params,
                                                       uint64_t k, uint32_t kaIdx, uint32_t kbIdx,
                                                       uint64_t kaStepIdx, uint64_t kbStepIdx,
@@ -446,66 +408,6 @@ __aicore__ inline void PrefetchNextMTE2SplitKernelHW(Intf* self, const Out2L1Sca
 }
 
 template <class Intf>
-__aicore__ inline void ComputeNormalKIter(Intf* self, Out2L1ScalarParams& out2L1Params,
-                                           LocalTensor<typename Intf::SrcT>& l0a,
-                                           LocalTensor<typename Intf::SrcT>& l0b,
-                                           LocalTensor<typename Intf::L0cT>& l0c,
-                                           bool& isFirstMmad,
-                                           bool isAL1PingPong, bool isBL1PingPong,
-                                           uint64_t curMKL1Idx, uint64_t curNKL1Idx,
-                                           uint64_t k, uint32_t kaIdx, uint32_t kbIdx,
-                                           uint64_t kaStepIdx, uint64_t kbStepIdx,
-                                           bool isLastKIter, bool isLastStepKa, bool isLastStepKb,
-                                           bool curAPrefetched, bool curBPrefetched,
-                                           bool& nextAPrefetched, bool& nextBPrefetched,
-                                           bool& skipCurrentHiCompute)
-{
-    bool a1PingPongFlag = true;
-    bool b1PingPongFlag = true;
-    bool isLoadA1 = (kaIdx == 0);
-    bool isLoadB1 = (kbIdx == 0);
-
-    if (isBL1PingPong) {
-        b1PingPongFlag = (curNKL1Idx + kbStepIdx + 1) & 1;
-    }
-    if (isLoadB1) {
-        LoadToB1<Intf, typename Intf::SrcT>(self, b1PingPongFlag, out2L1Params, kbStepIdx,
-                                             skipCurrentHiCompute, curBPrefetched);
-    }
-    if (skipCurrentHiCompute) {
-        nextAPrefetched = false;
-        nextBPrefetched = false;
-        return;
-    }
-    if (isAL1PingPong) {
-        a1PingPongFlag = (curMKL1Idx + kaStepIdx + 1) & 1;
-    }
-    LoadToA1<Intf, typename Intf::SrcT>(self, a1PingPongFlag, k, out2L1Params, isLoadA1,
-                                         kaStepIdx, curAPrefetched);
-
-    bool prefetchA1Flag = a1PingPongFlag;
-    bool prefetchB1Flag = b1PingPongFlag;
-    auto savedAlignedL1UseKa = self->ctx.alignedL1UseKa_;
-    auto savedB1HiCopyLenPing = self->ctx.bL1HiCopyLenPing;
-    auto savedB1HiCopyLenPong = self->ctx.bL1HiCopyLenPong;
-    auto savedB1PadUpPing = self->ctx.bL1PadUpPing;
-    auto savedB1PadUpPong = self->ctx.bL1PadUpPong;
-    PrefetchNextMTE2<Intf>(self, out2L1Params, k, kaIdx, kbIdx, kaStepIdx, kbStepIdx,
-                            curMKL1Idx, curNKL1Idx, isAL1PingPong, isBL1PingPong,
-                            isLastStepKa, isLastStepKb,
-                            nextAPrefetched, nextBPrefetched, prefetchA1Flag, prefetchB1Flag);
-    self->ctx.alignedL1UseKa_ = savedAlignedL1UseKa;
-    self->ctx.bL1HiCopyLenPing = savedB1HiCopyLenPing;
-    self->ctx.bL1HiCopyLenPong = savedB1HiCopyLenPong;
-    self->ctx.bL1PadUpPing = savedB1PadUpPing;
-    self->ctx.bL1PadUpPong = savedB1PadUpPong;
-
-    ExecuteMTE1<Intf>(self, out2L1Params, l0a, l0b, a1PingPongFlag, b1PingPongFlag,
-                       isLoadA1, isLoadB1, isLastStepKa, isLastStepKb, isLastKIter, k, kbIdx);
-    ExecuteMmad<Intf>(self, l0a, l0b, l0c, isFirstMmad);
-}
-
-template <class Intf>
 __aicore__ inline void ComputeNormalKLoop(Intf* self, Out2L1ScalarParams& out2L1Params,
                                            LocalTensor<typename Intf::SrcT>& l0a,
                                            LocalTensor<typename Intf::SrcT>& l0b,
@@ -513,7 +415,7 @@ __aicore__ inline void ComputeNormalKLoop(Intf* self, Out2L1ScalarParams& out2L1
                                            bool& isFirstMmad,
                                            uint64_t curMKL1Idx, uint64_t curNKL1Idx)
 {
-    bool isAL1PingPong = self->ctx.tiling_->al1Pbuffer > 1;
+bool isAL1PingPong = self->ctx.tiling_->al1Pbuffer > 1;
     bool isBL1PingPong = self->ctx.tiling_->bl1Pbuffer > 1;
     uint32_t kaIdx = 0, kbIdx = 0;
     uint64_t kaStepIdx = 0, kbStepIdx = 0;
@@ -530,14 +432,59 @@ __aicore__ inline void ComputeNormalKLoop(Intf* self, Out2L1ScalarParams& out2L1
         curAPrefetched = nextAPrefetched;
         curBPrefetched = nextBPrefetched;
 
-        ComputeNormalKIter<Intf>(self, out2L1Params, l0a, l0b, l0c, isFirstMmad,
-                                  isAL1PingPong, isBL1PingPong,
-                                  curMKL1Idx, curNKL1Idx,
-                                  k, kaIdx, kbIdx, kaStepIdx, kbStepIdx,
-                                  isLastKIter, isLastStepKa, isLastStepKb,
-                                  curAPrefetched, curBPrefetched,
-                                  nextAPrefetched, nextBPrefetched,
-                                  skipCurrentHiCompute);
+        bool b1PingPongFlag = true;
+        bool a1PingPongFlag = true;
+        bool isLoadA1 = (kaIdx == 0);
+        bool isLoadB1 = (kbIdx == 0);
+
+        if (isBL1PingPong) {
+            b1PingPongFlag = (curNKL1Idx + kbStepIdx + 1) & 1;
+        }
+        if (isLoadB1) {
+            LoadToB1<Intf, typename Intf::SrcT>(self, b1PingPongFlag, out2L1Params, kbStepIdx,
+                                                skipCurrentHiCompute, curBPrefetched);
+        }
+        if (skipCurrentHiCompute) {
+            nextAPrefetched = false;
+            nextBPrefetched = false;
+            UpdateIdx(isLastStepKa, isLastStepKb, kaIdx, kbIdx, kaStepIdx, kbStepIdx);
+            continue;
+        }
+        if (isAL1PingPong) {
+            a1PingPongFlag = (curMKL1Idx + kaStepIdx + 1) & 1;
+        }
+
+        if (isLoadA1) {
+            LoadToA1<Intf, typename Intf::SrcT>(self, a1PingPongFlag, k, out2L1Params, isLoadA1,
+                                                kaStepIdx, curAPrefetched);
+        }
+
+        nextAPrefetched = false;
+        nextBPrefetched = false;
+        if ((isLastStepKa || isLastStepKb) && (k + 1 < self->ctx.kIter_)) {
+            if (isLastStepKb && isBL1PingPong) {
+                uint64_t nextKbStepIdx = kbStepIdx + 1;
+                bool nextB1Flag = (curNKL1Idx + nextKbStepIdx + 1) & 1;
+                bool dummySkip = false;
+                LoadToB1<Intf, typename Intf::SrcT>(self, nextB1Flag, out2L1Params, nextKbStepIdx,
+                                                     dummySkip, false);
+                nextBPrefetched = !dummySkip;
+            }
+            if (isLastStepKa && isAL1PingPong) {
+                auto savedAlignedL1UseKa = self->ctx.alignedL1UseKa_;
+
+                uint64_t nextKaStepIdx = kaStepIdx + 1;
+                bool nextA1Flag = (curMKL1Idx + nextKaStepIdx + 1) & 1;
+                LoadToA1<Intf, typename Intf::SrcT>(self, nextA1Flag, k + 1, out2L1Params, isLoadA1,
+                                                    nextKaStepIdx, false);
+                nextAPrefetched = true;
+                self->ctx.alignedL1UseKa_ = savedAlignedL1UseKa;
+            }
+        }
+
+        ExecuteMTE1<Intf>(self, out2L1Params, l0a, l0b, a1PingPongFlag, b1PingPongFlag,
+                           isLoadA1, isLoadB1, isLastStepKa, isLastStepKb, isLastKIter, k, kbIdx);
+        ExecuteMmad<Intf>(self, l0a, l0b, l0c, isFirstMmad);
 
         self->ctx.l0aPingPongFlag_ ^= self->ctx.useL0PingPong_;
         UpdateIdx(isLastStepKa, isLastStepKb, kaIdx, kbIdx, kaStepIdx, kbStepIdx);
