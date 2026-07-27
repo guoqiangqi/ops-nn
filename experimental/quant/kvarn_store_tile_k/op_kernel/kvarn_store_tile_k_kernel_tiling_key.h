@@ -1,0 +1,18 @@
+#ifndef KVARN_STORE_TILE_K_KERNEL_TILING_KEY_H_
+#define KVARN_STORE_TILE_K_KERNEL_TILING_KEY_H_
+
+#include "ascendc/host_api/tiling/template_argument.h"
+
+#define KVARN_STORE_TILE_K_D128 0
+#define KVARN_STORE_TILE_K_D256 1
+
+ASCENDC_TPL_ARGS_DECL(
+    KvarnStoreTileKKernel,
+    ASCENDC_TPL_UINT_DECL(widthMode, 1, ASCENDC_TPL_UI_LIST, KVARN_STORE_TILE_K_D128,
+                          KVARN_STORE_TILE_K_D256));
+
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(
+    ASCENDC_TPL_UINT_SEL(widthMode, ASCENDC_TPL_UI_LIST, KVARN_STORE_TILE_K_D128,
+                         KVARN_STORE_TILE_K_D256)));
+
+#endif
