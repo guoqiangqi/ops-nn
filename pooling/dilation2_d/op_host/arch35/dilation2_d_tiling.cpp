@@ -116,10 +116,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static bool IsSupportedDtype(ge::DataType dtype)
 {
-    return dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT ||
-           dtype == ge::DT_INT8 || dtype == ge::DT_INT16 ||
-           dtype == ge::DT_INT32 || dtype == ge::DT_INT64 ||
-           dtype == ge::DT_UINT8 || dtype == ge::DT_UINT16;
+    return dtype == ge::DT_FLOAT16;
 }
 
 static ge::graphStatus CheckInputDtype(gert::TilingContext* context)
@@ -129,14 +126,10 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context)
         return ge::GRAPH_SUCCESS;
     }
     auto inputDtype = inputDesc->GetDataType();
-    if (inputDtype == ge::DT_DOUBLE) {
-        OP_LOGW(context, "Dilation2D: float64 not supported on Ascend950, fallback");
-        return ge::GRAPH_NOT_CHANGED;
-    }
     if (!IsSupportedDtype(inputDtype)) {
         OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
             ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
-            "float16, float32, int8, int16, int32, int64, uint8 and uint16");
+            "float16");
         return ge::GRAPH_FAILED;
     }
     auto filterDesc = context->GetInputDesc(1);

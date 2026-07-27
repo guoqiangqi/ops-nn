@@ -22,46 +22,28 @@ class Dilation2D : public OpDef {
 public:
     explicit Dilation2D(const char* name) : OpDef(name)
     {
-        // 输入 x: 8 种 dtype（不含 DT_DOUBLE，aicore 不支持双精度）
+        // 输入 x: 仅支持 float16（与 canndev ascend910b ops-info 一致）
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT,
-                       ge::DT_INT8, ge::DT_INT16, ge::DT_INT32, ge::DT_INT64,
-                       ge::DT_UINT8, ge::DT_UINT16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND,
-                     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                     ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND,
-                                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                                 ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType({ge::DT_FLOAT16})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
 
-        // 输入 filter: 与 x 相同的 8 种 dtype
+        // 输入 filter: 与 x 相同
         this->Input("filter")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT,
-                       ge::DT_INT8, ge::DT_INT16, ge::DT_INT32, ge::DT_INT64,
-                       ge::DT_UINT8, ge::DT_UINT16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND,
-                     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                     ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND,
-                                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                                 ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType({ge::DT_FLOAT16})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
 
-        // 输出 y: 与 x 相同的 8 种 dtype
+        // 输出 y: 与 x 相同
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT,
-                       ge::DT_INT8, ge::DT_INT16, ge::DT_INT32, ge::DT_INT64,
-                       ge::DT_UINT8, ge::DT_UINT16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND,
-                     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                     ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND,
-                                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                                 ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType({ge::DT_FLOAT16})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
 
         // 属性：strides 和 rates 为必填，其余为可选
