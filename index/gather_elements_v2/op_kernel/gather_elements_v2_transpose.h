@@ -368,10 +368,20 @@ private:
                                           .template ReinterpretCast<T_IDX>();
         LocalTensor<T_X> yLocal = dataOutQue_.AllocTensor<T_X>();
 
-        Muls(idxLocal, idxLocal, static_cast<T_IDX>(sizeof(T_X)), computeNum);
-        PipeBarrier<PIPE_V>();
-        LocalTensor<uint32_t> gatherOffsetLocal = idxLocal.template ReinterpretCast<uint32_t>();
-        Gather(yLocal, xLocal, gatherOffsetLocal, (uint32_t)0, computeNum);
+        if constexpr (std::is_same_v<T_IDX, int64_t>) {
+            LocalTensor<int32_t> idx32Local = idxLocal.template ReinterpretCast<int32_t>();
+            Cast(idx32Local, idxLocal, RoundMode::CAST_NONE, computeNum);
+            PipeBarrier<PIPE_V>();
+            Muls(idx32Local, idx32Local, static_cast<int32_t>(sizeof(T_X)), computeNum);
+            PipeBarrier<PIPE_V>();
+            LocalTensor<uint32_t> gatherOffsetLocal = idx32Local.template ReinterpretCast<uint32_t>();
+            Gather(yLocal, xLocal, gatherOffsetLocal, (uint32_t)0, computeNum);
+        } else {
+            Muls(idxLocal, idxLocal, static_cast<T_IDX>(sizeof(T_X)), computeNum);
+            PipeBarrier<PIPE_V>();
+            LocalTensor<uint32_t> gatherOffsetLocal = idxLocal.template ReinterpretCast<uint32_t>();
+            Gather(yLocal, xLocal, gatherOffsetLocal, (uint32_t)0, computeNum);
+        }
 
         dataInQue_.EnQue<T_X>(xLocal);
         dataOutQue_.EnQue<T_X>(yLocal);
@@ -489,11 +499,25 @@ private:
         LocalTensor<T_IDX> idxLocal = xLocal[CeilAlign(xGatherDimSlice, this->xAlign_)]
                                           .template ReinterpretCast<T_IDX>();
         uint64_t idxCountAlign = CeilAlign(idxGatherDimSlice, this->idxAlign_);
+        constexpr uint64_t INT32_ALIGN = BLOCK_SIZE / sizeof(int32_t);
+        uint64_t idx32CountAlign = CeilAlign(idxGatherDimSlice, INT32_ALIGN);
 
-        ShiftRight(idxLocal[idxCountAlign], idxLocal, RIGHT_SHIFT_LEN, idxGatherDimSlice);
-        Muls(idxLocal[idxCountAlign], idxLocal[idxCountAlign], -static_cast<int32_t>(this->xGatherDim_),
-             idxGatherDimSlice);
-        Add(idxLocal, idxLocal, idxLocal[idxCountAlign], idxGatherDimSlice);
+        if constexpr (std::is_same_v<T_IDX, int64_t>) {
+            LocalTensor<int32_t> idx32Local = idxLocal.template ReinterpretCast<int32_t>();
+            Cast(idx32Local, idxLocal, RoundMode::CAST_NONE, idxGatherDimSlice);
+            PipeBarrier<PIPE_V>();
+            ShiftRight(idx32Local[idx32CountAlign], idx32Local, RIGHT_SHIFT_LEN, idxGatherDimSlice);
+            Muls(idx32Local[idx32CountAlign], idx32Local[idx32CountAlign],
+                 -static_cast<int32_t>(this->xGatherDim_), idxGatherDimSlice);
+            Add(idx32Local, idx32Local, idx32Local[idx32CountAlign], idxGatherDimSlice);
+            PipeBarrier<PIPE_V>();
+            Cast(idxLocal, idx32Local, RoundMode::CAST_NONE, idxGatherDimSlice);
+        } else {
+            ShiftRight(idxLocal[idxCountAlign], idxLocal, RIGHT_SHIFT_LEN, idxGatherDimSlice);
+            Muls(idxLocal[idxCountAlign], idxLocal[idxCountAlign], -static_cast<T_IDX>(this->xGatherDim_),
+                 idxGatherDimSlice);
+            Add(idxLocal, idxLocal, idxLocal[idxCountAlign], idxGatherDimSlice);
+        }
 
         dataInQue_.EnQue<T_X>(xLocal);
     }

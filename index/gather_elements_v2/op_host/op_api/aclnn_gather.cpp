@@ -338,11 +338,19 @@ static const aclTensor* CalGather(const aclTensor* selfContiguous, const int64_t
         CHECK_RET(indexContiguousCasted != nullptr, nullptr);
         gatherElementsResult = l0op::GatherElements(selfContiguous, dimSize - 1, indexContiguousCasted, executor);
     } else if (dimFinal != dimSize - 1 && !needTranspose) {
-        const aclTensor* indexContiguousCasted = l0op::Cast(indexContiguous, DataType::DT_INT32, executor);
+        auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+        const aclTensor* indexContiguousCasted = indexContiguous;
+        if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
+            indexContiguousCasted = l0op::Cast(indexContiguous, DataType::DT_INT32, executor);
+        }
         CHECK_RET(indexContiguousCasted != nullptr, nullptr);
         gatherElementsResult = l0op::GatherElementsV2(selfContiguous, indexContiguousCasted, dimFinal, executor);
     } else if (dtypeAndSocCheckFlag) {
-        const aclTensor* indexContiguousCasted = l0op::Cast(indexContiguous, DataType::DT_INT32, executor);
+        auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+        const aclTensor* indexContiguousCasted = indexContiguous;
+        if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
+            indexContiguousCasted = l0op::Cast(indexContiguous, DataType::DT_INT32, executor);
+        }
         CHECK_RET(indexContiguousCasted != nullptr, nullptr);
         gatherElementsResult = l0op::GatherElementsV2(selfContiguous, indexContiguousCasted, dimSize - 1, executor);
     } else {
