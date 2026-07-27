@@ -64,4 +64,4 @@ public:
 };
 
 OP_ADD(LarsV2Update);
-}  // namespace ops
+} // namespace ops

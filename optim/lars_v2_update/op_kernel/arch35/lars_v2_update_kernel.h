@@ -43,8 +43,7 @@ using namespace AscendC;
 // LarsMulAddVF: grad_weight = w * wd + g  (MulAddDst 融合, in-place 覆写 g buf).
 // 对应公式 grad_weight = w·wd + g; MulAddDst(dst, src0, src1) = src0*src1+dst.
 template <typename T>
-__simd_vf__ inline void LarsMulAddVF(__ubuf__ T* gAddr, __ubuf__ T* wAddr,
-                                     __ubuf__ T* wdAddr, uint32_t count)
+__simd_vf__ inline void LarsMulAddVF(__ubuf__ T* gAddr, __ubuf__ T* wAddr, __ubuf__ T* wdAddr, uint32_t count)
 {
     constexpr uint32_t oneRepElm = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(T));
     uint16_t repTimes = static_cast<uint16_t>((count + oneRepElm - 1) / oneRepElm);
@@ -54,18 +53,17 @@ __simd_vf__ inline void LarsMulAddVF(__ubuf__ T* gAddr, __ubuf__ T* wAddr,
         uint32_t off = i * oneRepElm;
         uint32_t rem = count - off;
         mask = AscendC::Reg::UpdateMask<T>(rem);
-        AscendC::Reg::LoadAlign(wReg,  wAddr  + off);
+        AscendC::Reg::LoadAlign(wReg, wAddr + off);
         AscendC::Reg::LoadAlign(wdReg, wdAddr + off);
-        AscendC::Reg::LoadAlign(gReg,  gAddr  + off);
+        AscendC::Reg::LoadAlign(gReg, gAddr + off);
         AscendC::Reg::MulAddDst(gReg, wReg, wdReg, mask);  // gReg = w*wd + g
-        AscendC::Reg::StoreAlign(gAddr + off, gReg, mask);  // grad_weight → g buf
+        AscendC::Reg::StoreAlign(gAddr + off, gReg, mask); // grad_weight → g buf
     }
 }
 
 // LarsMulsVF: g_new = grad_weight * coeff  (标量 Muls, 公式末步).
 template <typename T>
-__simd_vf__ inline void LarsMulsVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr,
-                                   T scalarValue, uint32_t count)
+__simd_vf__ inline void LarsMulsVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, T scalarValue, uint32_t count)
 {
     constexpr uint32_t oneRepElm = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(T));
     uint16_t repTimes = static_cast<uint16_t>((count + oneRepElm - 1) / oneRepElm);
@@ -84,34 +82,32 @@ __simd_vf__ inline void LarsMulsVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr,
 // ===== Kernel class: LarsV2UpdateKernel<T, RANK> =====
 
 // Scalar slot offsets in scalarBuf_ (each slot is 32B aligned).
-constexpr uint32_t SLOT_WSS       = 0;
-constexpr uint32_t SLOT_GSS       = 32;
-constexpr uint32_t SLOT_WD        = 64;
-constexpr uint32_t SLOT_LR        = 96;
-constexpr uint32_t SLOT_WABS      = 128;
-constexpr uint32_t SLOT_GABS      = 160;
-constexpr uint32_t SLOT_WNORM     = 192;
-constexpr uint32_t SLOT_GNORM     = 224;
-constexpr uint32_t SLOT_NUM       = 256;
-constexpr uint32_t SLOT_WDWN      = 288;
-constexpr uint32_t SLOT_DENOM     = 320;
-constexpr uint32_t SLOT_COEFF     = 352;
-constexpr uint32_t SCALAR_BUF_SIZE = 512;   // 12 × 32B aligned slots = 384B, rounded to 512B
-constexpr uint32_t SCALAR_ELEM_COUNT = 1;   // each scalar slot holds 1 element
-constexpr uint32_t SCALAR_BYTE_SIZE = 4;    // sizeof(float)
-constexpr uint32_t NDDMA_MAX_DIMS  = 5;     // NDDMA hardware dimension limit
-constexpr float    CLIP_UPPER      = 1.0f;
-constexpr float    CLIP_LOWER      = 0.0f;
+constexpr uint32_t SLOT_WSS = 0;
+constexpr uint32_t SLOT_GSS = 32;
+constexpr uint32_t SLOT_WD = 64;
+constexpr uint32_t SLOT_LR = 96;
+constexpr uint32_t SLOT_WABS = 128;
+constexpr uint32_t SLOT_GABS = 160;
+constexpr uint32_t SLOT_WNORM = 192;
+constexpr uint32_t SLOT_GNORM = 224;
+constexpr uint32_t SLOT_NUM = 256;
+constexpr uint32_t SLOT_WDWN = 288;
+constexpr uint32_t SLOT_DENOM = 320;
+constexpr uint32_t SLOT_COEFF = 352;
+constexpr uint32_t SCALAR_BUF_SIZE = 512; // 12 × 32B aligned slots = 384B, rounded to 512B
+constexpr uint32_t SCALAR_ELEM_COUNT = 1; // each scalar slot holds 1 element
+constexpr uint32_t SCALAR_BYTE_SIZE = 4;  // sizeof(float)
+constexpr uint32_t NDDMA_MAX_DIMS = 5;    // NDDMA hardware dimension limit
+constexpr float CLIP_UPPER = 1.0f;
+constexpr float CLIP_LOWER = 0.0f;
 
 template <typename T, int64_t RANK>
 class LarsV2UpdateKernel {
 public:
     __aicore__ inline LarsV2UpdateKernel(AscendC::TPipe* pipe) : pipe_(pipe) {}
 
-    __aicore__ inline void Init(GM_ADDR w, GM_ADDR g, GM_ADDR wSquareSum,
-                                GM_ADDR gSquareSum, GM_ADDR weightDecay,
-                                GM_ADDR learningRate, GM_ADDR gNew,
-                                const LarsV2UpdateTilingData<RANK>* td)
+    __aicore__ inline void Init(GM_ADDR w, GM_ADDR g, GM_ADDR wSquareSum, GM_ADDR gSquareSum, GM_ADDR weightDecay,
+                                GM_ADDR learningRate, GM_ADDR gNew, const LarsV2UpdateTilingData<RANK>* td)
     {
         td_ = td;
         // w / g / g_new 共享布局 == max_bro_shape (ST 用例 w.shape==g.shape, 连续).
@@ -135,19 +131,21 @@ public:
 
     __aicore__ inline void Process()
     {
-        ComputeCoeff();  // 每核 1 次, tile 循环前
+        ComputeCoeff(); // 每核 1 次, tile 循环前
         uint32_t totalTiles = static_cast<uint32_t>(td_->multicore.total_tiles);
-        if (totalTiles == 0) { return; }  // 空 tensor
+        if (totalTiles == 0) {
+            return;
+        } // 空 tensor
 
         uint32_t blockIdx = AscendC::GetBlockIdx();
         uint32_t tilesMain = static_cast<uint32_t>(td_->multicore.tiles_main);
         uint32_t coresTail = static_cast<uint32_t>(td_->multicore.cores_tail);
         uint32_t myStart, myTiles;
         if (blockIdx < coresTail) {
-            myTiles = tilesMain + 1;                         // 主-尾 / 尾-尾
+            myTiles = tilesMain + 1; // 主-尾 / 尾-尾
             myStart = blockIdx * (tilesMain + 1);
         } else {
-            myTiles = tilesMain;                             // 主-主 / 尾-主
+            myTiles = tilesMain; // 主-主 / 尾-主
             myStart = coresTail * (tilesMain + 1) + (blockIdx - coresTail) * tilesMain;
         }
         for (uint32_t t = 0; t < myTiles; ++t) {
@@ -168,19 +166,19 @@ private:
         // 读 4 标量 (wss/gss/wd/lr) 到 32B 对齐 slot, MTE2.
         AscendC::LocalTensor<float> wssT = ScalarSlot(SLOT_WSS);
         AscendC::LocalTensor<float> gssT = ScalarSlot(SLOT_GSS);
-        AscendC::LocalTensor<float> wdT  = ScalarSlot(SLOT_WD);
-        AscendC::LocalTensor<float> lrT  = ScalarSlot(SLOT_LR);
+        AscendC::LocalTensor<float> wdT = ScalarSlot(SLOT_WD);
+        AscendC::LocalTensor<float> lrT = ScalarSlot(SLOT_LR);
         AscendC::DataCopyExtParams sp{SCALAR_ELEM_COUNT, SCALAR_BYTE_SIZE, 0, 0, 0};
         AscendC::DataCopyPadExtParams<float> pad{};
         AscendC::DataCopyPad(wssT, wssGm_[0], sp, pad);
         AscendC::DataCopyPad(gssT, gssGm_[0], sp, pad);
-        AscendC::DataCopyPad(wdT,  wdGm_[0],  sp, pad);
-        AscendC::DataCopyPad(lrT,  lrGm_[0],  sp, pad);
-        AscendC::PipeBarrier<PIPE_ALL>();  // MTE2→V
+        AscendC::DataCopyPad(wdT, wdGm_[0], sp, pad);
+        AscendC::DataCopyPad(lrT, lrGm_[0], sp, pad);
+        AscendC::PipeBarrier<PIPE_ALL>(); // MTE2→V
 
         // ‖w‖=√|wss|, ‖g‖=√|gss| (Abs 防御负零).
-        AscendC::LocalTensor<float> wAbsT  = ScalarSlot(SLOT_WABS);
-        AscendC::LocalTensor<float> gAbsT  = ScalarSlot(SLOT_GABS);
+        AscendC::LocalTensor<float> wAbsT = ScalarSlot(SLOT_WABS);
+        AscendC::LocalTensor<float> gAbsT = ScalarSlot(SLOT_GABS);
         AscendC::LocalTensor<float> wNormT = ScalarSlot(SLOT_WNORM);
         AscendC::LocalTensor<float> gNormT = ScalarSlot(SLOT_GNORM);
         AscendC::Abs(wAbsT, wssT, SCALAR_ELEM_COUNT);
@@ -189,24 +187,24 @@ private:
         AscendC::Sqrt(gNormT, gAbsT, SCALAR_ELEM_COUNT);
 
         // num=η·‖w‖; den=‖g‖+wd·‖w‖+ε (ε 防除零); coeff=num/den.
-        AscendC::LocalTensor<float> numT   = ScalarSlot(SLOT_NUM);
-        AscendC::LocalTensor<float> wdWNT  = ScalarSlot(SLOT_WDWN);
+        AscendC::LocalTensor<float> numT = ScalarSlot(SLOT_NUM);
+        AscendC::LocalTensor<float> wdWNT = ScalarSlot(SLOT_WDWN);
         AscendC::LocalTensor<float> denomT = ScalarSlot(SLOT_DENOM);
         AscendC::Muls(numT, wNormT, td_->hyperpara, SCALAR_ELEM_COUNT);
         AscendC::Mul(wdWNT, wNormT, wdT, SCALAR_ELEM_COUNT);            // wd·‖w‖
-        AscendC::Add(denomT, gNormT, wdWNT, SCALAR_ELEM_COUNT);          // ‖g‖+wd·‖w‖
-        AscendC::Adds(denomT, denomT, td_->epsilon, SCALAR_ELEM_COUNT);  // +ε
+        AscendC::Add(denomT, gNormT, wdWNT, SCALAR_ELEM_COUNT);         // ‖g‖+wd·‖w‖
+        AscendC::Adds(denomT, denomT, td_->epsilon, SCALAR_ELEM_COUNT); // +ε
 
         AscendC::LocalTensor<float> coeffT = ScalarSlot(SLOT_COEFF);
-        AscendC::Div(coeffT, numT, denomT, SCALAR_ELEM_COUNT);           // coeff = num/den
-        if (td_->use_clip) {  // use_clip 裁剪到 [0,1]
-            AscendC::Div(coeffT, coeffT, lrT, SCALAR_ELEM_COUNT);        // coeff/lr
+        AscendC::Div(coeffT, numT, denomT, SCALAR_ELEM_COUNT);            // coeff = num/den
+        if (td_->use_clip) {                                              // use_clip 裁剪到 [0,1]
+            AscendC::Div(coeffT, coeffT, lrT, SCALAR_ELEM_COUNT);         // coeff/lr
             AscendC::Mins(coeffT, coeffT, CLIP_UPPER, SCALAR_ELEM_COUNT); // min(.,1)
             AscendC::Maxs(coeffT, coeffT, CLIP_LOWER, SCALAR_ELEM_COUNT); // max(.,0)
         }
-        AscendC::PipeBarrier<PIPE_ALL>();  // V→GetValue (UB→scalar)
+        AscendC::PipeBarrier<PIPE_ALL>(); // V→GetValue (UB→scalar)
         coeff_ = coeffT.GetValue(0);
-        weightDecayVal_ = wdT.GetValue(0);  // 供 tile 循环 wd 广播
+        weightDecayVal_ = wdT.GetValue(0); // 供 tile 循环 wd 广播
     }
 
     // CopyInBrc: GM → UB. w/g 连续 (ST 用例 shape==max_bro_shape).
@@ -214,8 +212,7 @@ private:
     //   RANK>5 : nddmaOuterIters 外层 loop 逐段搬运 (Branch-8).
     //            ND=5 (NDDMA 硬件上限); 切分轴 axis 在 NDDMA 范围内→单段 (outerIters=1);
     //            axis 在外层→多段, 各段在 GM/UB 连续 (C-order), 等价单次扁平拷贝.
-    __aicore__ inline void CopyInBrc(AscendC::GlobalTensor<T> gm,
-                                     AscendC::TBuf<AscendC::TPosition::VECCALC>& tbuf,
+    __aicore__ inline void CopyInBrc(AscendC::GlobalTensor<T> gm, AscendC::TBuf<AscendC::TPosition::VECCALC>& tbuf,
                                      int64_t off, int64_t count)
     {
         AscendC::DataCopyPadExtParams<T> pad{};
@@ -274,15 +271,17 @@ private:
         int64_t a_o = td_->split.a_o;
         int64_t a_i_tail = td_->split.a_i_tail;
         int64_t rank = td_->rank;
-        int64_t innerCount = 1;  // ∏_{j>axis} max_bro_shape[j]
+        int64_t innerCount = 1; // ∏_{j>axis} max_bro_shape[j]
         for (int64_t j = axis + 1; j < rank; ++j) {
             innerCount *= td_->max_bro_shape[j];
         }
         int64_t outerIdx = static_cast<int64_t>(tileIdx) / a_o;
         int64_t aoOff = static_cast<int64_t>(tileIdx) % a_o;
-        int64_t aiSeg = (aoOff == a_o - 1) ? a_i_tail : a_i;  // GetUBSplitRange 尾块
+        int64_t aiSeg = (aoOff == a_o - 1) ? a_i_tail : a_i; // GetUBSplitRange 尾块
         int64_t count = aiSeg * innerCount;
-        if (count <= 0) { return; }  // 空 tile (空 tensor)
+        if (count <= 0) {
+            return;
+        } // 空 tile (空 tensor)
         int64_t axisStride = td_->max_bro_shape[axis] * innerCount;
         int64_t tileStride = a_i * innerCount;
         int64_t offset = outerIdx * axisStride + aoOff * tileStride;
@@ -298,21 +297,18 @@ private:
         AscendC::LocalTensor<float> b0 = b0_.Get<float>();
         AscendC::LocalTensor<float> b1 = b1_.Get<float>();
         AscendC::LocalTensor<float> b2 = b2_.Get<float>();
-        CopyInBrc(wGm_, b0_, offset, count);  // MTE2, w (RANK>5 走 nddmaOuterIters 多段搬运)
-        CopyInBrc(gGm_, b1_, offset, count);  // MTE2, g
-        AscendC::Duplicate<float>(b2, weightDecayVal_, static_cast<int32_t>(cnt));  // wd 标量广播
-        AscendC::PipeBarrier<PIPE_ALL>();  // MTE2_V: CopyIn 毕 → VF 读
+        CopyInBrc(wGm_, b0_, offset, count); // MTE2, w (RANK>5 走 nddmaOuterIters 多段搬运)
+        CopyInBrc(gGm_, b1_, offset, count); // MTE2, g
+        AscendC::Duplicate<float>(b2, weightDecayVal_, static_cast<int32_t>(cnt)); // wd 标量广播
+        AscendC::PipeBarrier<PIPE_ALL>();                                          // MTE2_V: CopyIn 毕 → VF 读
         // 连续 Vector 链: MulAddDst → Muls (asc_vf_call, 禁 UB API 分离调用)
-        asc_vf_call<LarsMulAddVF<float>>(
-            (__ubuf__ float*)b1.GetPhyAddr(),
-            (__ubuf__ float*)b0.GetPhyAddr(),
-            (__ubuf__ float*)b2.GetPhyAddr(), cnt);  // grad_weight = w*wd+g (in-place B1)
-        asc_vf_call<LarsMulsVF<float>>(
-            (__ubuf__ float*)b0.GetPhyAddr(),
-            (__ubuf__ float*)b1.GetPhyAddr(), coeff_, cnt);  // g_new = grad_weight*coeff (B0)
-        AscendC::PipeBarrier<PIPE_ALL>();  // V_MTE3: VF 毕 → CopyOut 读
-        AscendC::DataCopyPad(gNewGm_[off], b0, cp);  // MTE3, DataCopyPad 尾块安全
-        AscendC::PipeBarrier<PIPE_ALL>();  // MTE3_MTE2: B0 复用 WAR
+        asc_vf_call<LarsMulAddVF<float>>((__ubuf__ float*)b1.GetPhyAddr(), (__ubuf__ float*)b0.GetPhyAddr(),
+                                         (__ubuf__ float*)b2.GetPhyAddr(), cnt); // grad_weight = w*wd+g (in-place B1)
+        asc_vf_call<LarsMulsVF<float>>((__ubuf__ float*)b0.GetPhyAddr(), (__ubuf__ float*)b1.GetPhyAddr(), coeff_,
+                                       cnt);        // g_new = grad_weight*coeff (B0)
+        AscendC::PipeBarrier<PIPE_ALL>();           // V_MTE3: VF 毕 → CopyOut 读
+        AscendC::DataCopyPad(gNewGm_[off], b0, cp); // MTE3, DataCopyPad 尾块安全
+        AscendC::PipeBarrier<PIPE_ALL>();           // MTE3_MTE2: B0 复用 WAR
     }
 
     AscendC::TPipe* pipe_;
@@ -320,8 +316,8 @@ private:
     AscendC::GlobalTensor<T> wGm_, gGm_, gNewGm_;
     AscendC::GlobalTensor<float> wssGm_, gssGm_, wdGm_, lrGm_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> b0_, b1_, b2_, scalarBuf_;
-    float coeff_;            // 标量, 寄存器, 供 tile 循环 Muls
-    float weightDecayVal_;   // 标量, 供 tile 循环 wd 广播
+    float coeff_;          // 标量, 寄存器, 供 tile 循环 Muls
+    float weightDecayVal_; // 标量, 供 tile 循环 wd 广播
 };
 
 } // namespace NsLarsV2Update

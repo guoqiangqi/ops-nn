@@ -64,7 +64,7 @@ using std::vector;
 
 #define ADD_INPUT_ATTR(attrName, attrValue) larsV2Update1.set_attr_##attrName(attrValue)
 
-#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                        \
+#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                       \
     TensorDesc outputName##outputIndex##_desc = TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype); \
     larsV2Update1.update_output_desc_##outputName(outputName##outputIndex##_desc)
 

@@ -37,10 +37,12 @@ constexpr uint64_t kUbSizeFallback = 196608;
 std::vector<int64_t> ShapeToVector(const gert::StorageShape* shp)
 {
     std::vector<int64_t> v;
-    if (shp == nullptr) return v;
+    if (shp == nullptr)
+        return v;
     const gert::Shape& s = shp->GetOriginShape();
     v.reserve(s.GetDimNum());
-    for (size_t i = 0; i < s.GetDimNum(); i++) v.push_back(s.GetDim(i));
+    for (size_t i = 0; i < s.GetDimNum(); i++)
+        v.push_back(s.GetDim(i));
     return v;
 }
 
@@ -48,15 +50,14 @@ std::vector<int64_t> ShapeToVector(const gert::StorageShape* shp)
 // system (PrecomputeInputStrides/PrecomputeOutputStrides).
 // stride[d] = 0 on broadcast axes (normal[d]==1 && bro[d]>1), else the row-major
 // product of higher dims of the input's own shape.
-std::vector<int64_t> ComputeStrides(const std::vector<int64_t>& normal,
-                                    const std::vector<int64_t>& bro)
+std::vector<int64_t> ComputeStrides(const std::vector<int64_t>& normal, const std::vector<int64_t>& bro)
 {
     int64_t rank = (int64_t)normal.size();
     std::vector<int64_t> strides(rank, 0);
     int64_t acc = 1;
     for (int64_t d = rank - 1; d >= 0; d--) {
         if (normal[d] == 1 && bro[d] > 1) {
-            strides[d] = 0;  // broadcast axis: NDDMA stride=0 reuses the element
+            strides[d] = 0; // broadcast axis: NDDMA stride=0 reuses the element
         } else {
             strides[d] = acc;
         }
@@ -69,23 +70,20 @@ std::vector<int64_t> ComputeStrides(const std::vector<int64_t>& normal,
 // Dims beyond effective_rank are padded (shape=1, stride=0) — the kernel reads
 // only [0, rank) per the `rank` field.
 template <int64_t kRank>
-void FillTilingData(LarsV2UpdateTilingData<kRank>* td,
-                    const SplitResult& split, const MultiCoreResult& mc,
-                    int64_t eff_rank, int64_t per_buf_bytes,
-                    const std::vector<int64_t>& max_bro,
+void FillTilingData(LarsV2UpdateTilingData<kRank>* td, const SplitResult& split, const MultiCoreResult& mc,
+                    int64_t eff_rank, int64_t per_buf_bytes, const std::vector<int64_t>& max_bro,
                     const std::vector<std::vector<int64_t>>& normal_in,
-                    const std::vector<std::vector<int64_t>>& normal_out,
-                    const LarsAttrs& attrs)
+                    const std::vector<std::vector<int64_t>>& normal_out, const LarsAttrs& attrs)
 {
-    td->split          = split;
-    td->multicore      = mc;
-    td->rank           = eff_rank;
-    td->per_buf_bytes  = per_buf_bytes;
-    td->num_inputs     = kMaxInputSlots;
-    td->num_outputs    = kMaxOutputSlots;
-    td->hyperpara      = attrs.hyperpara;
-    td->epsilon        = attrs.epsilon;
-    td->use_clip       = attrs.use_clip;
+    td->split = split;
+    td->multicore = mc;
+    td->rank = eff_rank;
+    td->per_buf_bytes = per_buf_bytes;
+    td->num_inputs = kMaxInputSlots;
+    td->num_outputs = kMaxOutputSlots;
+    td->hyperpara = attrs.hyperpara;
+    td->epsilon = attrs.epsilon;
+    td->use_clip = attrs.use_clip;
 
     for (int64_t d = 0; d < kRank; d++) {
         td->max_bro_shape[d] = (d < eff_rank) ? max_bro[d] : 1;
@@ -131,10 +129,12 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     auto platformInfo = context->GetPlatformInfo();
     platform_ascendc::PlatformAscendC plat(platformInfo);
     uint32_t coreNum = plat.GetCoreNumAiv();
-    if (coreNum == 0) coreNum = 1;
+    if (coreNum == 0)
+        coreNum = 1;
     uint64_t ubSize = 0;
     plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    if (ubSize == 0) ubSize = kUbSizeFallback;
+    if (ubSize == 0)
+        ubSize = kUbSizeFallback;
 
     // --- step 1: collect 6 in / 1 out shapes + dtype_size + attrs ---
     std::vector<std::vector<int64_t>> in_shapes(kMaxInputSlots);
@@ -144,12 +144,12 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     std::vector<std::vector<int64_t>> out_shapes(kMaxOutputSlots);
     out_shapes[0] = ShapeToVector(context->GetOutputShape(0));
 
-    int64_t dtypeSize = 4;  // 固定 FP32
+    int64_t dtypeSize = 4; // 固定 FP32
 
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
-    const float* hpAttr  = (attrs != nullptr) ? attrs->GetFloat(0) : nullptr;
+    const float* hpAttr = (attrs != nullptr) ? attrs->GetFloat(0) : nullptr;
     const float* epsAttr = (attrs != nullptr) ? attrs->GetFloat(1) : nullptr;
-    const bool*  ucAttr  = (attrs != nullptr) ? attrs->GetBool(2)  : nullptr;
+    const bool* ucAttr = (attrs != nullptr) ? attrs->GetBool(2) : nullptr;
     LarsAttrs larsAttrs;
     ResolveAttrs(hpAttr, epsAttr, ucAttr, larsAttrs);
 
@@ -168,7 +168,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     // --- step 2: TilingKey dispatch ---
     int64_t tilingKey = ChooseTilingKey(eff_rank);
     if (tilingKey < 0) {
-        return ge::GRAPH_FAILED;  // effective rank > 8 unsupported
+        return ge::GRAPH_FAILED; // effective rank > 8 unsupported
     }
 
     // --- step 3: UB split + multi-core split + per_buf ---
@@ -187,15 +187,13 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (tilingKey == LARS_V2_UPDATE_RANK_8) {
         TilingData8* td = context->GetTilingData<TilingData8>();
         if (td != nullptr) {
-            FillTilingData<8>(td, split, mc, eff_rank, perBufBytes,
-                              max_bro, normal_in, normal_out, larsAttrs);
+            FillTilingData<8>(td, split, mc, eff_rank, perBufBytes, max_bro, normal_in, normal_out, larsAttrs);
         }
         context->SetTilingKey(GET_TPL_TILING_KEY(LARS_V2_UPDATE_RANK_8));
     } else {
         TilingData4* td = context->GetTilingData<TilingData4>();
         if (td != nullptr) {
-            FillTilingData<4>(td, split, mc, eff_rank, perBufBytes,
-                              max_bro, normal_in, normal_out, larsAttrs);
+            FillTilingData<4>(td, split, mc, eff_rank, perBufBytes, max_bro, normal_in, normal_out, larsAttrs);
         }
         context->SetTilingKey(GET_TPL_TILING_KEY(LARS_V2_UPDATE_RANK_4));
     }

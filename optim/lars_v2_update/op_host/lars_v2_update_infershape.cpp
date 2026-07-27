@@ -41,7 +41,6 @@ static ge::graphStatus InferShape4LarsV2Update(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(LarsV2Update)
-    .InferShape(InferShape4LarsV2Update);
+IMPL_OP_INFERSHAPE(LarsV2Update).InferShape(InferShape4LarsV2Update);
 
 } // namespace ops

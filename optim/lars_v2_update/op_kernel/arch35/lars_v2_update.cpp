@@ -21,10 +21,9 @@
 // ===== Kernel entry (template RANK dispatch) =====
 // dtype 固定 float32. RANK 由 ASCENDC_TPL_* 声明，框架根据 TilingKey 自动注入 (4 或 8).
 template <int64_t RANK>
-__global__ __aicore__ void lars_v2_update(
-    GM_ADDR w, GM_ADDR g, GM_ADDR wSquareSum, GM_ADDR gSquareSum,
-    GM_ADDR weightDecay, GM_ADDR learningRate,
-    GM_ADDR gNew, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void lars_v2_update(GM_ADDR w, GM_ADDR g, GM_ADDR wSquareSum, GM_ADDR gSquareSum,
+                                          GM_ADDR weightDecay, GM_ADDR learningRate, GM_ADDR gNew, GM_ADDR workspace,
+                                          GM_ADDR tiling)
 {
     AscendC::InitSocState();
     REGISTER_NONE_TILING;

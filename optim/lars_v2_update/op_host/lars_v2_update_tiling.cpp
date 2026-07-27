@@ -35,18 +35,18 @@ constexpr int64_t kFp32Bytes = 4;
 
 // PadAndSqueeze: 1-prepending pad to max_rank, then squeeze dims
 // where every input/output is 1. 6 inputs / 1 output.
-bool PadAndSqueeze(
-    const std::vector<std::vector<int64_t>>& input_shapes,
-    const std::vector<std::vector<int64_t>>& output_shapes,
-    std::vector<int64_t>&                    maximum_bro_shape,
-    std::vector<std::vector<int64_t>>&       normal_input_shapes,
-    std::vector<std::vector<int64_t>>&       normal_output_shapes)
+bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
+                   const std::vector<std::vector<int64_t>>& output_shapes, std::vector<int64_t>& maximum_bro_shape,
+                   std::vector<std::vector<int64_t>>& normal_input_shapes,
+                   std::vector<std::vector<int64_t>>& normal_output_shapes)
 {
-    int64_t num_inputs  = (int64_t)input_shapes.size();
+    int64_t num_inputs = (int64_t)input_shapes.size();
     int64_t num_outputs = (int64_t)output_shapes.size();
     int64_t max_rank = 0;
-    for (const auto& s : input_shapes)  max_rank = std::max(max_rank, (int64_t)s.size());
-    for (const auto& s : output_shapes) max_rank = std::max(max_rank, (int64_t)s.size());
+    for (const auto& s : input_shapes)
+        max_rank = std::max(max_rank, (int64_t)s.size());
+    for (const auto& s : output_shapes)
+        max_rank = std::max(max_rank, (int64_t)s.size());
 
     auto pad = [&](const std::vector<int64_t>& s) {
         std::vector<int64_t> p;
@@ -55,8 +55,10 @@ bool PadAndSqueeze(
         return p;
     };
     std::vector<std::vector<int64_t>> padded_in(num_inputs), padded_out(num_outputs);
-    for (int64_t i = 0; i < num_inputs; i++)  padded_in[i]  = pad(input_shapes[i]);
-    for (int64_t i = 0; i < num_outputs; i++) padded_out[i] = pad(output_shapes[i]);
+    for (int64_t i = 0; i < num_inputs; i++)
+        padded_in[i] = pad(input_shapes[i]);
+    for (int64_t i = 0; i < num_outputs; i++)
+        padded_out[i] = pad(output_shapes[i]);
 
     maximum_bro_shape.clear();
     normal_input_shapes.assign(num_inputs, std::vector<int64_t>());
@@ -64,19 +66,31 @@ bool PadAndSqueeze(
     for (int64_t d = 0; d < max_rank; d++) {
         bool all_one = true;
         int64_t max_dim = 0;
-        for (int64_t i = 0; i < num_inputs; i++)  { if (padded_in[i][d]  != 1) all_one = false; max_dim = std::max(max_dim, padded_in[i][d]); }
-        for (int64_t i = 0; i < num_outputs; i++) { if (padded_out[i][d] != 1) all_one = false; max_dim = std::max(max_dim, padded_out[i][d]); }
+        for (int64_t i = 0; i < num_inputs; i++) {
+            if (padded_in[i][d] != 1)
+                all_one = false;
+            max_dim = std::max(max_dim, padded_in[i][d]);
+        }
+        for (int64_t i = 0; i < num_outputs; i++) {
+            if (padded_out[i][d] != 1)
+                all_one = false;
+            max_dim = std::max(max_dim, padded_out[i][d]);
+        }
         if (!all_one) {
             maximum_bro_shape.push_back(max_dim);
-            for (int64_t i = 0; i < num_inputs; i++)  normal_input_shapes[i].push_back(padded_in[i][d]);
-            for (int64_t i = 0; i < num_outputs; i++) normal_output_shapes[i].push_back(padded_out[i][d]);
+            for (int64_t i = 0; i < num_inputs; i++)
+                normal_input_shapes[i].push_back(padded_in[i][d]);
+            for (int64_t i = 0; i < num_outputs; i++)
+                normal_output_shapes[i].push_back(padded_out[i][d]);
         }
     }
     // rank=0 scalar normalisation: keep at least one dim of size 1.
     if (maximum_bro_shape.empty()) {
         maximum_bro_shape.push_back(1);
-        for (int64_t i = 0; i < num_inputs; i++)  normal_input_shapes[i].push_back(1);
-        for (int64_t i = 0; i < num_outputs; i++) normal_output_shapes[i].push_back(1);
+        for (int64_t i = 0; i < num_inputs; i++)
+            normal_input_shapes[i].push_back(1);
+        for (int64_t i = 0; i < num_outputs; i++)
+            normal_output_shapes[i].push_back(1);
     }
     return true;
 }
@@ -84,34 +98,36 @@ bool PadAndSqueeze(
 // CheckBroadcastShape: per-dim, the first non-1 size is the ref;
 // every other non-1 size (in/out) must equal ref. bad_dim = first incompatible
 // dim, -1 if compatible.
-bool CheckBroadcastShape(
-    const std::vector<std::vector<int64_t>>& padded_in,
-    const std::vector<std::vector<int64_t>>& padded_out,
-    int64_t max_rank,
-    int64_t* bad_dim)
+bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
+                         const std::vector<std::vector<int64_t>>& padded_out, int64_t max_rank, int64_t* bad_dim)
 {
     for (int64_t d = 0; d < max_rank; d++) {
         int64_t ref = -1;
         for (size_t i = 0; i < padded_in.size(); i++) {
             if (padded_in[i][d] != 1) {
-                if (ref == -1) ref = padded_in[i][d];
+                if (ref == -1)
+                    ref = padded_in[i][d];
                 else if (padded_in[i][d] != ref) {
-                    if (bad_dim) *bad_dim = d;
+                    if (bad_dim)
+                        *bad_dim = d;
                     return false;
                 }
             }
         }
         for (size_t i = 0; i < padded_out.size(); i++) {
             if (padded_out[i][d] != 1) {
-                if (ref == -1) ref = padded_out[i][d];
+                if (ref == -1)
+                    ref = padded_out[i][d];
                 else if (padded_out[i][d] != ref) {
-                    if (bad_dim) *bad_dim = d;
+                    if (bad_dim)
+                        *bad_dim = d;
                     return false;
                 }
             }
         }
     }
-    if (bad_dim) *bad_dim = -1;
+    if (bad_dim)
+        *bad_dim = -1;
     return true;
 }
 
@@ -123,18 +139,14 @@ int64_t ComputePerBufBytes(int64_t ub_per_core, int64_t phys_nodes)
 }
 
 // per_buf_elems = per_buf_bytes / 4 (FP32 basis, independent of dtype).
-int64_t ComputePerBufElems(int64_t per_buf_bytes)
-{
-    return per_buf_bytes / kFp32Bytes;
-}
+int64_t ComputePerBufElems(int64_t per_buf_bytes) { return per_buf_bytes / kFp32Bytes; }
 
 // FindSplitAxis: pick the UB split axis. Walk dims from innermost
 // outward accumulating `inner`; the first dim whose full slice exceeds
 // per_buf_elems becomes the split axis. dtype_size kept for signature fidelity
 // (element count is always per_buf_bytes/4).
-bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape,
-                   int64_t /*dtype_size*/, int64_t ub_per_core, int64_t phys_nodes,
-                   SplitResult& out)
+bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t /*dtype_size*/, int64_t ub_per_core,
+                   int64_t phys_nodes, SplitResult& out)
 {
     int64_t per_buf_bytes = ComputePerBufBytes(ub_per_core, phys_nodes);
     int64_t per_buf_elems = ComputePerBufElems(per_buf_bytes);
@@ -155,7 +167,7 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape,
             out.axis = k;
             return true;
         }
-        if (k == 0) {  // whole tensor fits in one UB buffer
+        if (k == 0) { // whole tensor fits in one UB buffer
             out.axis = 0;
             out.a_i = max_bro_shape[0];
             out.a_o = 1;
@@ -168,36 +180,38 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape,
 }
 
 // MultiCoreSplit: total_tiles = outer_prod * a_o; map to cores.
-bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape,
-                    const SplitResult& ub_split, int64_t max_cores,
+bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape, const SplitResult& ub_split, int64_t max_cores,
                     MultiCoreResult& out)
 {
     int64_t k = ub_split.axis, outer_prod = 1;
-    for (int64_t j = 0; j < k; j++) outer_prod *= max_bro_shape[j];
+    for (int64_t j = 0; j < k; j++)
+        outer_prod *= max_bro_shape[j];
     out.total_tiles = outer_prod * ub_split.a_o;
-    out.num_cores   = (out.total_tiles < max_cores) ? out.total_tiles : max_cores;
-    if (out.num_cores < 1) out.num_cores = 1;
-    out.tiles_main  = out.total_tiles / out.num_cores;
-    out.cores_tail  = out.total_tiles % out.num_cores;
+    out.num_cores = (out.total_tiles < max_cores) ? out.total_tiles : max_cores;
+    if (out.num_cores < 1)
+        out.num_cores = 1;
+    out.tiles_main = out.total_tiles / out.num_cores;
+    out.cores_tail = out.total_tiles % out.num_cores;
     return true;
 }
 
 // TilingKey dispatch: effective rank -> 4 / 8 / -1.
 int64_t ChooseTilingKey(int64_t effective_rank)
 {
-    if (effective_rank <= kRankThreshold4) return kRankThreshold4;
-    if (effective_rank <= kRankThreshold8) return kRankThreshold8;
+    if (effective_rank <= kRankThreshold4)
+        return kRankThreshold4;
+    if (effective_rank <= kRankThreshold8)
+        return kRankThreshold8;
     return -1;
 }
 
 // attrs acquisition: resolve nullable attr pointers with defaults.
 //   hyperpara nullptr -> 0.001; epsilon nullptr -> 1e-5; use_clip nullptr/false -> 0.
-void ResolveAttrs(const float* hyperpara, const float* epsilon, const bool* use_clip,
-                  LarsAttrs& out)
+void ResolveAttrs(const float* hyperpara, const float* epsilon, const bool* use_clip, LarsAttrs& out)
 {
     out.hyperpara = hyperpara ? *hyperpara : kDefaultHyperpara;
-    out.epsilon   = epsilon   ? *epsilon   : kDefaultEpsilon;
-    out.use_clip  = (use_clip && *use_clip) ? 1LL : 0LL;
+    out.epsilon = epsilon ? *epsilon : kDefaultEpsilon;
+    out.use_clip = (use_clip && *use_clip) ? 1LL : 0LL;
 }
 
 // Branch-4 integrated tiling (tilingKey=4, RANK=4).
@@ -213,15 +227,14 @@ namespace {
 // in the broadcast coord system. stride[d] = 0 on broadcast axes
 // (normal[d]==1 && bro[d]>1, NDDMA reuses the element), else the row-major
 // product of higher dims of the input's own normal shape.
-std::vector<int64_t> ComputeStridesLocal(const std::vector<int64_t>& normal,
-                                         const std::vector<int64_t>& bro)
+std::vector<int64_t> ComputeStridesLocal(const std::vector<int64_t>& normal, const std::vector<int64_t>& bro)
 {
     int64_t rank = (int64_t)normal.size();
     std::vector<int64_t> strides(rank, 0);
     int64_t acc = 1;
     for (int64_t d = rank - 1; d >= 0; d--) {
         if (normal[d] == 1 && bro[d] > 1) {
-            strides[d] = 0;  // broadcast axis: NDDMA stride=0 reuses the element
+            strides[d] = 0; // broadcast axis: NDDMA stride=0 reuses the element
         } else {
             strides[d] = acc;
         }
@@ -233,45 +246,44 @@ std::vector<int64_t> ComputeStridesLocal(const std::vector<int64_t>& normal,
 // FillTilingData4 (RANK=4). Packs a TilingData4 from the computed tiling
 // quantities. Dims beyond effective_rank are padded (shape=1, stride=0); the
 // kernel reads only [0, rank) per the `rank` field.
-void FillTilingData4(TilingData4& td, const SplitResult& split,
-                     const MultiCoreResult& mc, int64_t eff_rank,
-                     int64_t per_buf_bytes,
-                     const std::vector<int64_t>& max_bro,
+void FillTilingData4(TilingData4& td, const SplitResult& split, const MultiCoreResult& mc, int64_t eff_rank,
+                     int64_t per_buf_bytes, const std::vector<int64_t>& max_bro,
                      const std::vector<std::vector<int64_t>>& normal_in,
-                     const std::vector<std::vector<int64_t>>& normal_out,
-                     const LarsAttrs& attrs)
+                     const std::vector<std::vector<int64_t>>& normal_out, const LarsAttrs& attrs)
 {
-    td.split          = split;
-    td.multicore      = mc;
-    td.rank           = eff_rank;
-    td.per_buf_bytes  = per_buf_bytes;
-    td.num_inputs     = kMaxInputSlots;   // 6
-    td.num_outputs    = kMaxOutputSlots;  // 1
-    td.hyperpara      = attrs.hyperpara;
-    td.epsilon        = attrs.epsilon;
-    td.use_clip       = attrs.use_clip;
+    td.split = split;
+    td.multicore = mc;
+    td.rank = eff_rank;
+    td.per_buf_bytes = per_buf_bytes;
+    td.num_inputs = kMaxInputSlots;   // 6
+    td.num_outputs = kMaxOutputSlots; // 1
+    td.hyperpara = attrs.hyperpara;
+    td.epsilon = attrs.epsilon;
+    td.use_clip = attrs.use_clip;
 
     for (int64_t d = 0; d < kRankThreshold4; d++) {
         td.max_bro_shape[d] = (d < eff_rank) ? max_bro[d] : 1;
     }
     for (int64_t i = 0; i < kMaxInputSlots; i++) {
         for (int64_t d = 0; d < kRankThreshold4; d++) {
-            td.input_shapes[i][d]  = (d < eff_rank) ? normal_in[i][d] : 1;
+            td.input_shapes[i][d] = (d < eff_rank) ? normal_in[i][d] : 1;
             td.input_strides[i][d] = 0;
         }
         if (i < (int64_t)normal_in.size() && (int64_t)normal_in[i].size() == eff_rank) {
             std::vector<int64_t> st = ComputeStridesLocal(normal_in[i], max_bro);
-            for (int64_t d = 0; d < eff_rank && d < kRankThreshold4; d++) td.input_strides[i][d] = st[d];
+            for (int64_t d = 0; d < eff_rank && d < kRankThreshold4; d++)
+                td.input_strides[i][d] = st[d];
         }
     }
     for (int64_t o = 0; o < kMaxOutputSlots; o++) {
         for (int64_t d = 0; d < kRankThreshold4; d++) {
-            td.output_shapes[o][d]  = (d < eff_rank) ? normal_out[o][d] : 1;
+            td.output_shapes[o][d] = (d < eff_rank) ? normal_out[o][d] : 1;
             td.output_strides[o][d] = 0;
         }
         if (o < (int64_t)normal_out.size() && (int64_t)normal_out[o].size() == eff_rank) {
             std::vector<int64_t> st = ComputeStridesLocal(normal_out[o], max_bro);
-            for (int64_t d = 0; d < eff_rank && d < kRankThreshold4; d++) td.output_strides[o][d] = st[d];
+            for (int64_t d = 0; d < eff_rank && d < kRankThreshold4; d++)
+                td.output_strides[o][d] = st[d];
         }
     }
 }
@@ -283,45 +295,44 @@ void FillTilingData4(TilingData4& td, const SplitResult& split,
 // kernel concern — TilingData8 carries the same field set as TilingData4 with
 // wider array dims (max_bro_shape[8] / input_strides[6][8] /
 // output_strides[1][8]).
-void FillTilingData8(TilingData8& td, const SplitResult& split,
-                     const MultiCoreResult& mc, int64_t eff_rank,
-                     int64_t per_buf_bytes,
-                     const std::vector<int64_t>& max_bro,
+void FillTilingData8(TilingData8& td, const SplitResult& split, const MultiCoreResult& mc, int64_t eff_rank,
+                     int64_t per_buf_bytes, const std::vector<int64_t>& max_bro,
                      const std::vector<std::vector<int64_t>>& normal_in,
-                     const std::vector<std::vector<int64_t>>& normal_out,
-                     const LarsAttrs& attrs)
+                     const std::vector<std::vector<int64_t>>& normal_out, const LarsAttrs& attrs)
 {
-    td.split          = split;
-    td.multicore      = mc;
-    td.rank           = eff_rank;
-    td.per_buf_bytes  = per_buf_bytes;
-    td.num_inputs     = kMaxInputSlots;   // 6
-    td.num_outputs    = kMaxOutputSlots;  // 1
-    td.hyperpara      = attrs.hyperpara;
-    td.epsilon        = attrs.epsilon;
-    td.use_clip       = attrs.use_clip;
+    td.split = split;
+    td.multicore = mc;
+    td.rank = eff_rank;
+    td.per_buf_bytes = per_buf_bytes;
+    td.num_inputs = kMaxInputSlots;   // 6
+    td.num_outputs = kMaxOutputSlots; // 1
+    td.hyperpara = attrs.hyperpara;
+    td.epsilon = attrs.epsilon;
+    td.use_clip = attrs.use_clip;
 
     for (int64_t d = 0; d < kRankThreshold8; d++) {
         td.max_bro_shape[d] = (d < eff_rank) ? max_bro[d] : 1;
     }
     for (int64_t i = 0; i < kMaxInputSlots; i++) {
         for (int64_t d = 0; d < kRankThreshold8; d++) {
-            td.input_shapes[i][d]  = (d < eff_rank) ? normal_in[i][d] : 1;
+            td.input_shapes[i][d] = (d < eff_rank) ? normal_in[i][d] : 1;
             td.input_strides[i][d] = 0;
         }
         if (i < (int64_t)normal_in.size() && (int64_t)normal_in[i].size() == eff_rank) {
             std::vector<int64_t> st = ComputeStridesLocal(normal_in[i], max_bro);
-            for (int64_t d = 0; d < eff_rank && d < kRankThreshold8; d++) td.input_strides[i][d] = st[d];
+            for (int64_t d = 0; d < eff_rank && d < kRankThreshold8; d++)
+                td.input_strides[i][d] = st[d];
         }
     }
     for (int64_t o = 0; o < kMaxOutputSlots; o++) {
         for (int64_t d = 0; d < kRankThreshold8; d++) {
-            td.output_shapes[o][d]  = (d < eff_rank) ? normal_out[o][d] : 1;
+            td.output_shapes[o][d] = (d < eff_rank) ? normal_out[o][d] : 1;
             td.output_strides[o][d] = 0;
         }
         if (o < (int64_t)normal_out.size() && (int64_t)normal_out[o].size() == eff_rank) {
             std::vector<int64_t> st = ComputeStridesLocal(normal_out[o], max_bro);
-            for (int64_t d = 0; d < eff_rank && d < kRankThreshold8; d++) td.output_strides[o][d] = st[d];
+            for (int64_t d = 0; d < eff_rank && d < kRankThreshold8; d++)
+                td.output_strides[o][d] = st[d];
         }
     }
 }
@@ -334,13 +345,12 @@ bool ComputeBranch4Tiling(const Branch4Inputs& in, TilingData4& out)
     // --- step 1: PadAndSqueeze (6 in / 1 out) + CheckBroadcastShape ---
     std::vector<int64_t> max_bro;
     std::vector<std::vector<int64_t>> normal_in, normal_out;
-    if (!PadAndSqueeze(in.input_shapes, in.output_shapes,
-                       max_bro, normal_in, normal_out)) {
+    if (!PadAndSqueeze(in.input_shapes, in.output_shapes, max_bro, normal_in, normal_out)) {
         return false;
     }
     int64_t eff_rank = (int64_t)max_bro.size();
     if (eff_rank > kRankThreshold4) {
-        return false;  // Branch-4 dispatch invariant: eff rank ≤ 4
+        return false; // Branch-4 dispatch invariant: eff rank ≤ 4
     }
     if (!CheckBroadcastShape(normal_in, normal_out, eff_rank, nullptr)) {
         return false;
@@ -358,8 +368,7 @@ bool ComputeBranch4Tiling(const Branch4Inputs& in, TilingData4& out)
     int64_t per_buf_bytes = ComputePerBufBytes(in.ub_per_core, kPhysNodes);
 
     // --- step 3: pack TilingData4 ---
-    FillTilingData4(out, split, mc, eff_rank, per_buf_bytes,
-                    max_bro, normal_in, normal_out, in.attrs);
+    FillTilingData4(out, split, mc, eff_rank, per_buf_bytes, max_bro, normal_in, normal_out, in.attrs);
     return true;
 }
 
@@ -378,8 +387,7 @@ bool ComputeBranch8Tiling(const Branch8Inputs& in, TilingData8& out)
     // --- step 1: PadAndSqueeze (6 in / 1 out) + CheckBroadcastShape ---
     std::vector<int64_t> max_bro;
     std::vector<std::vector<int64_t>> normal_in, normal_out;
-    if (!PadAndSqueeze(in.input_shapes, in.output_shapes,
-                       max_bro, normal_in, normal_out)) {
+    if (!PadAndSqueeze(in.input_shapes, in.output_shapes, max_bro, normal_in, normal_out)) {
         return false;
     }
     int64_t eff_rank = (int64_t)max_bro.size();
@@ -406,8 +414,7 @@ bool ComputeBranch8Tiling(const Branch8Inputs& in, TilingData8& out)
     int64_t per_buf_bytes = ComputePerBufBytes(in.ub_per_core, kPhysNodes);
 
     // --- step 3: pack TilingData8 ---
-    FillTilingData8(out, split, mc, eff_rank, per_buf_bytes,
-                    max_bro, normal_in, normal_out, in.attrs);
+    FillTilingData8(out, split, mc, eff_rank, per_buf_bytes, max_bro, normal_in, normal_out, in.attrs);
     return true;
 }
 

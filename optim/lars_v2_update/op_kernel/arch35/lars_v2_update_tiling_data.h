@@ -16,26 +16,26 @@
 
 // === 算子特定常量 ===
 // 6 入: w, g, w_square_sum, g_square_sum, weight_decay, learning_rate
-constexpr int64_t kMaxInputSlots  = 6;
+constexpr int64_t kMaxInputSlots = 6;
 // 1 出: g_new
 constexpr int64_t kMaxOutputSlots = 1;
 // 物理存活节点 P (= TBuf 槽位数)
-constexpr int64_t kPhysNodes      = 3;
+constexpr int64_t kPhysNodes = 3;
 
 // UB 切分结果 (来源: FindSplitAxis)
 struct SplitResult {
-    int64_t axis;       // UB 切分轴
-    int64_t a_i;        // 内轴 tile 大小 (元素数)
-    int64_t a_o;        // 外轴 tile 数
-    int64_t a_i_tail;   // 末块大小 (元素数)
+    int64_t axis;     // UB 切分轴
+    int64_t a_i;      // 内轴 tile 大小 (元素数)
+    int64_t a_o;      // 外轴 tile 数
+    int64_t a_i_tail; // 末块大小 (元素数)
 };
 
 // 多核切分结果 (来源: MultiCoreSplit)
 struct MultiCoreResult {
-    int64_t num_cores;    // 参与计算的核数
-    int64_t total_tiles;  // tile 总数
-    int64_t tiles_main;   // 每核主 tile 数
-    int64_t cores_tail;   // 多处理一个 tile 的核数
+    int64_t num_cores;   // 参与计算的核数
+    int64_t total_tiles; // tile 总数
+    int64_t tiles_main;  // 每核主 tile 数
+    int64_t cores_tail;  // 多处理一个 tile 的核数
 };
 
 // 全局模板 TilingData。两分支共用同一模板, 仅 RANK 实例化不同:
@@ -45,25 +45,25 @@ struct MultiCoreResult {
 // dtype 不入 TilingData (走模板参数 T).
 template <int64_t kRank>
 struct LarsV2UpdateTilingData {
-    SplitResult     split;            // UB 切分结果 (来源: FindSplitAxis)
-    MultiCoreResult multicore;        // 多核切分结果 (来源: MultiCoreSplit)
-    int64_t         rank;             // 实际有效 rank (去 1 补 1 后)
-    int64_t         per_buf_bytes;    // 单 buffer 字节数 = (ubSize / P) & ~31
-    int64_t         max_bro_shape[kRank];                  // 广播后各维大小 (坐标系)
-    int64_t         num_inputs;       // = 6
-    int64_t         num_outputs;      // = 1
-    int64_t         input_shapes [kMaxInputSlots][kRank];  // 各输入补 1 后 shape (标量输入全 1)
-    int64_t         input_strides[kMaxInputSlots][kRank];  // 各输入 GM stride (broadcast 轴 = 0)
-    int64_t         output_shapes[kMaxOutputSlots][kRank]; // g_new 补 1 后 shape = max_bro_shape
-    int64_t         output_strides[kMaxOutputSlots][kRank];
+    SplitResult split;                             // UB 切分结果 (来源: FindSplitAxis)
+    MultiCoreResult multicore;                     // 多核切分结果 (来源: MultiCoreSplit)
+    int64_t rank;                                  // 实际有效 rank (去 1 补 1 后)
+    int64_t per_buf_bytes;                         // 单 buffer 字节数 = (ubSize / P) & ~31
+    int64_t max_bro_shape[kRank];                  // 广播后各维大小 (坐标系)
+    int64_t num_inputs;                            // = 6
+    int64_t num_outputs;                           // = 1
+    int64_t input_shapes[kMaxInputSlots][kRank];   // 各输入补 1 后 shape (标量输入全 1)
+    int64_t input_strides[kMaxInputSlots][kRank];  // 各输入 GM stride (broadcast 轴 = 0)
+    int64_t output_shapes[kMaxOutputSlots][kRank]; // g_new 补 1 后 shape = max_bro_shape
+    int64_t output_strides[kMaxOutputSlots][kRank];
     // --- attrs (bool->int64_t, 不决定分发) ---
-    float    hyperpara;   // LARS η, 默认 0.001
-    float    epsilon;     // 防除零 ε, 默认 1e-5
-    int64_t  use_clip;    // 0/1 (bool->int64_t)
+    float hyperpara;  // LARS η, 默认 0.001
+    float epsilon;    // 防除零 ε, 默认 1e-5
+    int64_t use_clip; // 0/1 (bool->int64_t)
 };
 
 // 按 RANK 实例化为 4/8 两档别名
-using TilingData4 = LarsV2UpdateTilingData<4>;   // RANK<=4: 数组维度 [4]
-using TilingData8 = LarsV2UpdateTilingData<8>;   // RANK>4:  数组维度 [8]
+using TilingData4 = LarsV2UpdateTilingData<4>; // RANK<=4: 数组维度 [4]
+using TilingData8 = LarsV2UpdateTilingData<8>; // RANK>4:  数组维度 [8]
 
 #endif // LARS_V2_UPDATE_TILING_DATA_H
