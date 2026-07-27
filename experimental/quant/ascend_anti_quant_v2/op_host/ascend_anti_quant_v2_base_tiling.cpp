@@ -363,6 +363,10 @@ int64_t AscendAntiQuantV2Base::CalcMaxN(int64_t ubSize, int64_t base) const
         int64_t offsetDtypeSize = ge::GetSizeByDataType(scaleDtype_);
         leftXBytes -= base * offsetDtypeSize * BUFF_NUM;
     }
+    // 此处按各种模式中需要ub最大容量进行计算。
+    // 2 * base * sizeof(float) → 对应 nddma 中 bf16 时的 tmpBuf(当scale 和 offset 为bfloat16时）
+    // 3 * base * sizeof(float) → 对应 nddma 中的 fp32Buf（三个 float 数组：floatX、floats_b、floato_b）
+    // base * sizeof(int16_t) → 对应 nddma 中的 fp16Buf（一个 half 数组，用于 int8/int4 到 half 的中间转换）。
     leftXBytes -= 2 * base * sizeof(float);
     leftXBytes -= 3 * base * sizeof(float);
     leftXBytes -= base * sizeof(int16_t);
