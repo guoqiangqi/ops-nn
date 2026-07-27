@@ -204,11 +204,12 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
 
         // Scan hoFactor downward: the search above maximizes hoFactor for UB utilization,
         // but larger hoFactor means each batch iterates over more ho values (ho-fan-out).
-        // For moderate kH (kH << hIn), the union hiRange grows fast with hoFactor, causing
-        // many redundant (ho, batch) iterations. Find the hoFactor minimizing actual cost.
+        // Per-core compute ∝ blockFactor * totalWeighted / hoOuter. Use cross-multiply
+        // (cost * scanBestHoOuter vs scanBestCost * hoOuter) to compare without division.
         {
             uint64_t scanBestHoF = bestHoF;
             uint64_t scanBestCost = UINT64_MAX;
+            uint64_t scanBestHoOuter = 1;
             for (uint64_t tryHoF = 1; tryHoF <= bestHoF; tryHoF++) {
                 computeInfo_.hoFactor = tryHoF;
                 CalUbBlockFactor(computeInfo_);
@@ -223,10 +224,10 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
                     uint64_t batches = Ops::Base::CeilDiv(hiMax - hiMin, bestHiF);
                     totalWeighted += batches * hoSize;
                 }
-                uint64_t cost = computeInfo_.blockFactor *
-                                (totalWeighted * TILING_DOUBLE + hoOuter * TILING_DOUBLE);
-                if (cost < scanBestCost) {
+                uint64_t cost = computeInfo_.blockFactor * totalWeighted;
+                if (cost * scanBestHoOuter < scanBestCost * hoOuter) {
                     scanBestCost = cost;
+                    scanBestHoOuter = hoOuter;
                     scanBestHoF = tryHoF;
                 }
             }
