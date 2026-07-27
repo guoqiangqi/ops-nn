@@ -293,6 +293,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
     // x的数据维度不能超过8
     OP_CHECK_MAX_DIM(x, MAX_DIM_LEN, return false);
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch != NpuArch::DAV_3510) {
         const auto& scaleShape = scale->GetViewShape();
         const auto& xShape = x->GetViewShape();
 
