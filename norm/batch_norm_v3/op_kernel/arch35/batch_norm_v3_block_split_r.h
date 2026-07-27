@@ -179,12 +179,12 @@ public:
             LocalTensor<float> batchMeanRstdTensor = batchMeanRstdQueue.AllocTensor<float>();
             LocalTensor<float> batchMeanTensor = batchMeanRstdTensor;
             LocalTensor<float> batchRstdTensor = batchMeanRstdTensor[batchMeanRstdHalf];
-            LastFinalizeVF(batchMeanTensor, batchRstdTensor, allMeanTensor, allVarTensor, countTensor2, tmpTensor,
-                           static_cast<uint32_t>(currentAAlign), VL_F32, static_cast<uint16_t>(currentA),
-                           static_cast<uint16_t>(usedCoreNum), static_cast<uint16_t>(tilingData->lastBinaryAddQuotient),
-                           static_cast<uint16_t>(tilingData->lastBinaryAddK),
-                           static_cast<uint16_t>(tilingData->lastBinaryAddLast), this->lastNFactor,
-                           this->lastNCorrectionFactor);
+            LastFinalizeVF<true>(
+                batchMeanTensor, batchRstdTensor, allMeanTensor, allVarTensor, countTensor2, tmpTensor,
+                static_cast<uint32_t>(currentAAlign), VL_F32, static_cast<uint16_t>(currentA),
+                static_cast<uint16_t>(usedCoreNum), static_cast<uint16_t>(tilingData->lastBinaryAddQuotient),
+                static_cast<uint16_t>(tilingData->lastBinaryAddK),
+                static_cast<uint16_t>(tilingData->lastBinaryAddLast), this->lastNFactor, this->lastNCorrectionFactor);
             allMeanVarQueue.FreeTensor(allMeanVarTensor);
             LocalTensor<T_GAMMA> gammaBetaTensor = gammaBetaQueue.AllocTensor<T_GAMMA>();
             LocalTensor<T_GAMMA> gammaTensor = gammaBetaTensor;

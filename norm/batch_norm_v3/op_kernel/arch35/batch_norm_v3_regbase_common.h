@@ -813,6 +813,10 @@ __aicore__ inline void TwoRowAddPartialVarWithTail(
     Add(dst, dst, nextRow, preg);
 }
 
+// USE_ADDR_REG=false(默认): 原始仿射寻址,rar_block_split_r 调用点逐字节不变。
+// USE_ADDR_REG=true : 仅 BlockSplitR 启用,把 SyncAll 之后这一阶段的 BinaryAddVF 也切到地址寄存器。
+//                     此处 aIndex 循环 + BinaryAddVF 内层 i/j 恰好三层,满足三维 CreateAddrReg 的深度要求。
+template <bool USE_ADDR_REG = false>
 __aicore__ inline void LastFinalizeVF(
     LocalTensor<float>& batchMeanTensor, LocalTensor<float>& batchRstdTensor, LocalTensor<float>& meanTensor,
     LocalTensor<float>& varTensor, LocalTensor<float>& countTensor, LocalTensor<float>& tmpTensor, uint32_t currentAAlign, uint32_t vectorLen,
@@ -884,8 +888,8 @@ __aicore__ inline void LastFinalizeVF(
                          pregLoop);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            BinaryAddVF(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
-                        aLoopOffset, quot, rem, quotCount, remCount);
+            BinaryAddVF<USE_ADDR_REG>(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
+                                      pregLoop, aLoopOffset, quot, rem, quotCount, remCount, aIndex, vectorLen);
             DataCopy(resMean, ((__local_mem__ float*)tmpUbAddr + aLoopOffset));
             Muls(resMean, resMean, scaleCorrection, pregLoop);
             DataCopy(((__local_mem__ float*)batchMeanTensorAddr + aLoopOffset), resMean, pregLoop);
@@ -934,8 +938,8 @@ __aicore__ inline void LastFinalizeVF(
                          pregLoop);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            BinaryAddVF(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
-                        aLoopOffset, quot, rem, quotCount, remCount);
+            BinaryAddVF<USE_ADDR_REG>(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
+                                      pregLoop, aLoopOffset, quot, rem, quotCount, remCount, aIndex, vectorLen);
             DataCopy(resVar, ((__local_mem__ float*)tmpUbAddr + aLoopOffset));
             Muls(resVar, resVar, scaleCorrection, pregLoop);
             DataCopy(((__local_mem__ float*)batchRstdTensorAddr + aLoopOffset), resVar, pregLoop);
