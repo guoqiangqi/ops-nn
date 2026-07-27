@@ -17,8 +17,8 @@
 #include "matmul/common/op_host/op_api/matmul.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
+#include "matmul/mat_mul_v3/op_host/op_api/addmm_internal.h"
 #include "level0/muls.h"
-#include "aclnn_kernels/transpose.h"
 
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -51,7 +51,7 @@ static inline bool CheckNotNull(const aclTensor* A, const aclTensor* B, const ac
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+    return (npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series();
 }
 
 static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const aclTensor* C, const aclTensor* out)
@@ -200,6 +200,24 @@ static aclnnStatus GemmMulEmptyProcess(const aclTensor* C, float beta, aclTensor
     return ACLNN_SUCCESS;
 }
 
+static const aclTensor* CreateTransposeViewForAddmm(const aclTensor* tensor, int64_t transpose, aclOpExecutor* executor)
+{
+    if (transpose == 0) {
+        return tensor;
+    }
+
+    auto viewShape = tensor->GetViewShape();
+    auto viewStrides = tensor->GetViewStrides();
+    auto dim0 = viewShape.GetDim(0);
+    viewShape.SetDim(0, viewShape.GetDim(1));
+    viewShape.SetDim(1, dim0);
+    auto stride0 = viewStrides[0];
+    viewStrides[0] = viewStrides[1];
+    viewStrides[1] = stride0;
+
+    return executor->CreateView(tensor, viewShape, tensor->GetStorageShape(), viewStrides, tensor->GetViewOffset());
+}
+
 static const aclTensor* AddProcess(const aclTensor* mulOut, const aclTensor* matmulOut, float alpha,
                                    aclOpExecutor* executor)
 {
@@ -238,6 +256,26 @@ aclnnStatus aclnnGemmGetWorkspaceSize(const aclTensor* A, const aclTensor* B, co
     // 如果C是空tensor，返回空tensor。如果A 和B是空tensor，则乘积也是空tensor，返回空tensor
     if (C->IsEmpty() || CheckMulResIsEmpty(A, B, transA, transB)) {
         *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    // On Ascend 950, reuse the Addmm graph after representing Gemm's transpose attributes as tensor views.
+    // Both graphs must share the current executor, so this cannot call the public two-stage Addmm API directly.
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        auto mat1 = CreateTransposeViewForAddmm(A, transA, uniqueExecutor.get());
+        CHECK_RET(mat1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto mat2 = CreateTransposeViewForAddmm(B, transB, uniqueExecutor.get());
+        CHECK_RET(mat2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto betaScalar = uniqueExecutor->AllocScalar(beta);
+        CHECK_RET(betaScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto alphaScalar = uniqueExecutor->AllocScalar(alpha);
+        CHECK_RET(alphaScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto addmmStatus = Ops::NN::ExecAddmmGraph(C, mat1, mat2, betaScalar, alphaScalar, out, cubeMathType,
+                                                   uniqueExecutor.get());
+        CHECK_RET(addmmStatus == ACLNN_SUCCESS, addmmStatus);
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }

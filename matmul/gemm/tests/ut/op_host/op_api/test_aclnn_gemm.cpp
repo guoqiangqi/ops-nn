@@ -14,6 +14,7 @@
 
 #include "../../../../op_host/op_api/aclnn_gemm.h"
 #include "op_api/op_api_def.h"
+#include "opdev/platform.h"
 
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
@@ -481,4 +482,48 @@ TEST_F(l2_gemm_test, case_cubeMathType_KEEP_DTYPE)
     test_run({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {16, 16}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {16, 16},
              ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {16, 16}, ACL_FLOAT16, ACL_FORMAT_ND, alpha, beta, transA, transB,
              cubeMathType);
+}
+
+TEST_F(l2_gemm_test, case_ascend950_addmm_route_with_transpose)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    float alpha = 1.0;
+    float beta = 1.0;
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    test_run({4, 8}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {8, 5}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {5}, ACL_FLOAT16,
+             ACL_FORMAT_ND, {0, 2}, {4, 5}, ACL_FLOAT, ACL_FORMAT_ND, alpha, beta, 0, 0, cubeMathType);
+    test_run({8, 4}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {8, 5}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {1, 5},
+             ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {4, 5}, ACL_FLOAT, ACL_FORMAT_ND, alpha, beta, 1, 0, cubeMathType);
+    test_run({4, 8}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {5, 8}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {4, 1},
+             ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {4, 5}, ACL_FLOAT, ACL_FORMAT_ND, alpha, beta, 0, 1, cubeMathType);
+    test_run({8, 4}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {5, 8}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {1, 1},
+             ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {4, 5}, ACL_FLOAT, ACL_FORMAT_ND, alpha, beta, 1, 1, cubeMathType);
+}
+
+TEST_F(l2_gemm_test, case_ascend950_addmm_route_special_shapes)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    float alpha = 1.0;
+    float beta = 1.0;
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    test_run({4, 1}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {1, 5}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {5}, ACL_FLOAT16,
+             ACL_FORMAT_ND, {0, 2}, {4, 5}, ACL_FLOAT, ACL_FORMAT_ND, alpha, beta, 0, 0, cubeMathType);
+    test_run({0, 4}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {5, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {5}, ACL_FLOAT16,
+             ACL_FORMAT_ND, {0, 2}, {4, 5}, ACL_FLOAT, ACL_FORMAT_ND, alpha, beta, 1, 1, cubeMathType);
+}
+
+TEST_F(l2_gemm_test, case_ascend950_addmm_route_alpha_zero)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    test_run({8, 4}, ACL_BF16, ACL_FORMAT_ND, {0, 2}, {5, 8}, ACL_BF16, ACL_FORMAT_ND, {0, 2}, {5}, ACL_BF16,
+             ACL_FORMAT_ND, {0, 2}, {4, 5}, ACL_FLOAT, ACL_FORMAT_ND, 0.0, 2.0, 1, 1, KEEP_DTYPE);
+}
+
+TEST_F(l2_gemm_test, case_ascend950_addmm_route_use_fp32_add)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    test_run({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {32, 16}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {16},
+             ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {16, 16}, ACL_FLOAT16, ACL_FORMAT_ND, 1.0, 1.0, 0, 0, USE_FP32_ADD);
 }
