@@ -293,11 +293,36 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
     // x的数据维度不能超过8
     OP_CHECK_MAX_DIM(x, MAX_DIM_LEN, return false);
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch != NpuArch::DAV_3510) {
-        if (scale->GetViewShape().GetDimNum() != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dim num must be 1. scale:%zu", scale->GetViewShape().GetDimNum());
+        const auto& scaleShape = scale->GetViewShape();
+        const auto& xShape = x->GetViewShape();
+
+        // 1. 检查维度数量：scale 必须是 1 维或与 x 维数相同
+        bool dimValid = (scaleShape.GetDimNum() == 1) ||
+                        (scaleShape.GetDimNum() == xShape.GetDimNum());
+        if (!dimValid) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "scale dim num must be 1 or equal to x dim num. scale:%zu, x:%zu",
+                    scaleShape.GetDimNum(), xShape.GetDimNum());
             return false;
         }
+
+        // 2. 当 scale 与 x 维数相同时，检查广播兼容性（每个维度为1或与x对应维度相等）
+        bool compatible = true;
+        if (scaleShape.GetDimNum() == xShape.GetDimNum()) {
+            for (size_t i = 0; i < scaleShape.GetDimNum(); ++i) {
+                if (scaleShape.GetDim(i) != 1 && scaleShape.GetDim(i) != xShape.GetDim(i)) {
+                    compatible = false;
+                    break;
+                }
+            }
+        }
+        if (!compatible) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "scale shape does not satisfy broadcast rules. "
+                    "Expected: dim==1 or dim==x.dim. Actual scale dim:%zu",
+                    scaleShape.GetDimNum());
+            return false;
+        } 
         if (offset != nullptr) {
             if (offset->GetViewShape().GetDimNum() != 1) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "offset dim num must be 1. offset:%zu",
