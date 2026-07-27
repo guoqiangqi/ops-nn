@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <cstring>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -33,20 +32,6 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
         shape_size *= i;
     }
     return shape_size;
-}
-
-bool IsRegbaseSoc()
-{
-    const char* socName = aclrtGetSocName();
-    return socName != nullptr &&
-           (std::strstr(socName, "Ascend950") != nullptr || std::strstr(socName, "ascend950") != nullptr ||
-            std::strstr(socName, "MC62") != nullptr || std::strstr(socName, "mc62") != nullptr);
-}
-
-int64_t GetLogAlphaTailSize(int64_t maxTargetLength)
-{
-    int64_t tailSize = 2 * maxTargetLength + 1;
-    return IsRegbaseSoc() ? tailSize : (tailSize + 7) / 8 * 8;
 }
 
 int Init(int32_t deviceId, aclrtStream* stream)
@@ -99,7 +84,7 @@ int main()
     std::vector<int64_t> logProbsShape = {12, 4, 5};
     std::vector<int64_t> targetsShape = {4, 7};
     std::vector<int64_t> negLoglikelihoodOutShape = {4};
-    std::vector<int64_t> logAlphaOutShape = {4, 12, GetLogAlphaTailSize(5)};
+    std::vector<int64_t> logAlphaOutShape = {4, 12, 16};
     void* logProbsDeviceAddr = nullptr;
     void* targetsDeviceAddr = nullptr;
     void* negLoglikelihoodOutDeviceAddr = nullptr;
@@ -149,8 +134,35 @@ int main()
     std::vector<int64_t> targetsHostData = {1, 2, 1, 1, 2, 4, 1, 2, 2, 2, 2, 2, 2, 3,
                                             4, 2, 1, 4, 3, 1, 4, 4, 1, 4, 2, 2, 2, 3};
 
-    std::vector<float> negLoglikelihoodOutHostData(GetShapeSize(negLoglikelihoodOutShape), 0);
-    std::vector<float> logAlphaOutHostData(GetShapeSize(logAlphaOutShape), 0);
+    std::vector<float> negLoglikelihoodOutHostData = {0, 0, 0, 0};
+    std::vector<float> logAlphaOutHostData = {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     // 创建logProbs aclTensor
     ret = CreateAclTensor(logProbsHostData, logProbsShape, &logProbsDeviceAddr, aclDataType::ACL_FLOAT, &logProbs);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -158,12 +170,11 @@ int main()
     ret = CreateAclTensor(targetsHostData, targetsShape, &targetsDeviceAddr, aclDataType::ACL_INT64, &targets);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    const int DATA_SIZE = 4;
     std::vector<int64_t> inputLengthsSizeData = {10, 10, 10, 10};
-    inputLengths = aclCreateIntArray(inputLengthsSizeData.data(), DATA_SIZE);
+    inputLengths = aclCreateIntArray(inputLengthsSizeData.data(), 4);
     CHECK_RET(inputLengths != nullptr, return ACL_ERROR_BAD_ALLOC);
     std::vector<int64_t> targetLengthsSizeData = {2, 3, 1, 5};
-    targetLengths = aclCreateIntArray(targetLengthsSizeData.data(), DATA_SIZE);
+    targetLengths = aclCreateIntArray(targetLengthsSizeData.data(), 4);
     CHECK_RET(targetLengths != nullptr, return ACL_ERROR_BAD_ALLOC);
 
     // 创建negLoglikelihoodOut aclTensor
