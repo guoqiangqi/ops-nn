@@ -31,6 +31,9 @@ using namespace AscendC;
  */
 __aicore__ inline int64_t PoolStartIndex(int64_t v, int64_t inLen, int64_t outLen)
 {
+    if (outLen == 0) {
+        return 0;
+    }
     // floor(v * inLen / outLen)
     int64_t q = inLen / outLen;
     int64_t r = inLen - q * outLen;
@@ -39,6 +42,9 @@ __aicore__ inline int64_t PoolStartIndex(int64_t v, int64_t inLen, int64_t outLe
 
 __aicore__ inline int64_t PoolEndIndex(int64_t v, int64_t inLen, int64_t outLen)
 {
+    if (outLen == 0) {
+        return 0;
+    }
     // ceil(v * inLen / outLen)
     int64_t q = inLen / outLen;
     int64_t r = inLen - q * outLen;
