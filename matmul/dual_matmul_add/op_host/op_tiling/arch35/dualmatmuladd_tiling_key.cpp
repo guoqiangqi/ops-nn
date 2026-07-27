@@ -13,10 +13,7 @@
 namespace optiling {
 namespace dual_matmul_add {
 
-uint64_t DualMatmulAddTilingKey::GetTilingKey() const
-{
-    return GET_TPL_TILING_KEY(0UL, aTrans_, bTrans_);
-}
+uint64_t DualMatmulAddTilingKey::GetTilingKey() const { return GET_TPL_TILING_KEY(0UL, aTrans_, bTrans_); }
 
 } // namespace dual_matmul_add
 } // namespace optiling
