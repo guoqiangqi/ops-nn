@@ -415,7 +415,7 @@ __aicore__ inline void ComputeNormalKLoop(Intf* self, Out2L1ScalarParams& out2L1
                                            bool& isFirstMmad,
                                            uint64_t curMKL1Idx, uint64_t curNKL1Idx)
 {
-bool isAL1PingPong = self->ctx.tiling_->al1Pbuffer > 1;
+    bool isAL1PingPong = self->ctx.tiling_->al1Pbuffer > 1;
     bool isBL1PingPong = self->ctx.tiling_->bl1Pbuffer > 1;
     uint32_t kaIdx = 0, kbIdx = 0;
     uint64_t kaStepIdx = 0, kbStepIdx = 0;
@@ -475,7 +475,7 @@ bool isAL1PingPong = self->ctx.tiling_->al1Pbuffer > 1;
 
                 uint64_t nextKaStepIdx = kaStepIdx + 1;
                 bool nextA1Flag = (curMKL1Idx + nextKaStepIdx + 1) & 1;
-                LoadToA1<Intf, typename Intf::SrcT>(self, nextA1Flag, k + 1, out2L1Params, isLoadA1,
+                LoadToA1<Intf, typename Intf::SrcT>(self, nextA1Flag, k + 1, out2L1Params, true,
                                                     nextKaStepIdx, false);
                 nextAPrefetched = true;
                 self->ctx.alignedL1UseKa_ = savedAlignedL1UseKa;
