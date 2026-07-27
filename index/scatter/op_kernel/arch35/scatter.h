@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
+#include "scatter_tiling_struct.h"
 
 #include "simt_api/asc_simt.h"
 #include "simt_api/device_functions.h"

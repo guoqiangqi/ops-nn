@@ -14,7 +14,6 @@
  */
 #include "scatter_tiling.h"
 #include "register/op_impl_registry.h"
-#include "register/tilingdata_base.h"
 #include "scatter_tiling_arch35.h"
 
 namespace optiling {
