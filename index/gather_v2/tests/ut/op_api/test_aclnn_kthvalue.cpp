@@ -120,6 +120,20 @@ TEST_F(l2_kthvalue_test, l2_kthvalue_test_fp32_dim_neg0)
     EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
 
+// 4D输入在keepdim=false时输出降为3D，覆盖NCHW到NCL的格式变化
+TEST_F(l2_kthvalue_test, l2_kthvalue_test_keepdim_false_nchw_to_ncl)
+{
+    auto selfDesc = TensorDesc({1, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto valDesc = TensorDesc({1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto indDesc = TensorDesc({1, 1, 1}, ACL_INT64, ACL_FORMAT_NCL);
+
+    auto ut = OP_API_UT(aclnnKthvalue, INPUT(selfDesc, 1, 0, false), OUTPUT(valDesc, indDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
+}
+
 // 正常路径，float32,k为负数
 TEST_F(l2_kthvalue_test, l2_kthvalue_test_fp32_k_neg1)
 {

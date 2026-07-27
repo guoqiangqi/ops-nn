@@ -14,6 +14,7 @@
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/transdata.h"
 #include "op_api/gather_v2.h"
 #include "level0/squeeze.h"
 #include "aclnn_kernels/cast.h"
@@ -310,7 +311,9 @@ aclnnStatus aclnnKthvalueGetWorkspaceSize(const aclTensor* self, int64_t k, int6
 
     const aclTensor* values = nullptr;
     const aclTensor* indices = nullptr;
-    if (Ops::NN::AclnnUtil::IsRegbase() && reinterpret_cast<void*>(l0op::KthValue) != nullptr) {
+    const bool useNativeKthValue = Ops::NN::AclnnUtil::IsRegbase() &&
+                                   reinterpret_cast<void*>(l0op::KthValue) != nullptr;
+    if (useNativeKthValue) {
         // RegBase has native KthValue, so avoid full Sort+Gather when possible.
         auto kthvalueResult = DirectKthvalueCalculate(selfReshape, k, dimNum, positiveDim, lastDim,
                                                       uniqueExecutor.get());
@@ -383,14 +386,28 @@ aclnnStatus aclnnKthvalueGetWorkspaceSize(const aclTensor* self, int64_t k, int6
         CHECK_RET(CheckReduceOutShape(indicesSqueeze, indicesOut), ACLNN_ERR_PARAM_INVALID);
     }
 
+    // The RegBase KthValue result keeps the input view format. When keepdim is
+    // false, squeezing can change the canonical format (for example NCHW to
+    // NCL), so align the internal result with the caller-provided output before
+    // ViewCopy.
+    const aclTensor* valuesResult = keepdim ? values : valuesSqueeze;
+    if (useNativeKthValue && !keepdim && valuesResult->GetViewFormat() != valuesOut->GetViewFormat()) {
+        valuesResult = l0op::ReFormat(valuesResult, valuesOut->GetViewFormat(), uniqueExecutor.get());
+        CHECK_RET(valuesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
     // 将values结果拷贝到valuesOut上
-    auto viewCopyValuesResult = l0op::ViewCopy((keepdim ? values : valuesSqueeze), valuesOut, uniqueExecutor.get());
+    auto viewCopyValuesResult = l0op::ViewCopy(valuesResult, valuesOut, uniqueExecutor.get());
     CHECK_RET(viewCopyValuesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将结果indices进行cast，转换成int64类型
     auto indicesCastInt64 = l0op::Cast(keepdim ? indices : indicesSqueeze, op::DataType::DT_INT64,
                                        uniqueExecutor.get());
     CHECK_RET(indicesCastInt64 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (useNativeKthValue && !keepdim && indicesCastInt64->GetViewFormat() != indicesOut->GetViewFormat()) {
+        indicesCastInt64 = l0op::ReFormat(indicesCastInt64, indicesOut->GetViewFormat(), uniqueExecutor.get());
+        CHECK_RET(indicesCastInt64 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     // 将indices_cast_int64结果拷贝到indicesOut上
     auto viewCopyIndicesResult = l0op::ViewCopy(indicesCastInt64, indicesOut, uniqueExecutor.get());
