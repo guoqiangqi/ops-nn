@@ -526,15 +526,37 @@ __aicore__ inline void BatchNormV3MeanM2TensorInit(LocalTensor<float>& meanTenso
     }
 }
 
+// USE_ADDR_REG=false(默认): 原始仿射寻址,ra_welford / ra_full_reduce / LastFinalize 等调用点逐字节不变。
+// USE_ADDR_REG=true : 仅 BlockSplitR 启用。本函数被调用者的 aIndex 循环包住,内层再有 i/j 两层 ⇒ 嵌套深度 3,
+//                     故 CreateAddrReg 必须给三个 stride;每个 k 轮都从同一 base 重新起算,i 维 stride 取 0。
+//                     启用时需由调用方把 aIndex 与其步长传进来(地址寄存器只能用循环索引变量,不能用算好的 offset)。
+template <bool USE_ADDR_REG = false>
 __aicore__ inline void BinaryAddVF(__local_mem__ float* binaryAddTmpAddr, uint32_t rLoopStride, uint16_t binaryAddKLoop,
                                    uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop, MaskReg& pregLoop,
                                    uint32_t offset, RegTensor<float>& x1, RegTensor<float>& x2, RegTensor<float>& x3,
-                                   RegTensor<float>& x4)
+                                   RegTensor<float>& x4, uint16_t aIndex = 0, uint32_t aStride = 0)
 {
     uint16_t curBinaryAddInnerLoop = binaryAddInnerLoop;
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddInnerLoop = curBinaryAddInnerLoop / BATCH_NORM_V3_ROW_FOUR_OFFSET;
         for (uint16_t j = 0; j < curBinaryAddInnerLoop; j++) {
+            if constexpr (USE_ADDR_REG) {
+                AscendC::MicroAPI::AddrReg rdAddr = AscendC::MicroAPI::CreateAddrReg<float>(
+                    aIndex, aStride, i, 0, j, BATCH_NORM_V3_ROW_FOUR_OFFSET * rLoopStride);
+                AscendC::MicroAPI::AddrReg wrAddr =
+                    AscendC::MicroAPI::CreateAddrReg<float>(aIndex, aStride, i, 0, j, rLoopStride);
+                AscendC::Reg::LoadAlign(x1, (__ubuf__ float*)binaryAddTmpAddr, rdAddr);
+                AscendC::Reg::LoadAlign(x2, (__ubuf__ float*)(binaryAddTmpAddr + rLoopStride), rdAddr);
+                Add(x1, x1, x2, pregLoop);
+                AscendC::Reg::LoadAlign(
+                    x3, (__ubuf__ float*)(binaryAddTmpAddr + BATCH_NORM_V3_ROW_TWO_OFFSET * rLoopStride), rdAddr);
+                AscendC::Reg::LoadAlign(
+                    x4, (__ubuf__ float*)(binaryAddTmpAddr + BATCH_NORM_V3_ROW_THREE_OFFSET * rLoopStride), rdAddr);
+                Add(x3, x3, x4, pregLoop);
+                Add(x1, x1, x3, pregLoop);
+                AscendC::Reg::StoreAlign((__ubuf__ float*)binaryAddTmpAddr, x1, wrAddr, pregLoop);
+                continue;
+            }
             DataCopy(x1, ((__local_mem__ float*)binaryAddTmpAddr + (j * BATCH_NORM_V3_ROW_FOUR_OFFSET) * rLoopStride +
                           offset));
             DataCopy(x2, ((__local_mem__ float*)binaryAddTmpAddr +

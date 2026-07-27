@@ -318,19 +318,35 @@ private:
             uint32_t sreg0 = len;
             for (uint16_t i = 0; i < loopCount; i++) {
                 mask0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                LoadOneTensorForDtypeT(xTensorAddr, x1, mask0, i * VL_F32);
-                DataCopy(tmpMean, meanTensorAddr + i * VL_F32);
-                DataCopy(tmpM2, m2TensorAddr + i * VL_F32);
+                // x 读 / mean 读写 / M2 读写 五处访存共用同一个偏移 i*VL_F32(单层循环 → 一维地址寄存器)。
+                // stride 单位是各自元素数,x 是 T、mean/M2 是 float,故按元素宽度分别建。
+                AscendC::MicroAPI::AddrReg fAddr = AscendC::MicroAPI::CreateAddrReg<float>(i, VL_F32);
+                if constexpr (IsSameType<T, half>::value) {
+                    RegTensor<half> xFp16;
+                    AscendC::Reg::LoadAlign<half, LoadDist::DIST_UNPACK_B16>(
+                        xFp16, (__ubuf__ half*)xTensorAddr, AscendC::MicroAPI::CreateAddrReg<half>(i, VL_F32));
+                    Cast<float, half, NormCommon::castTraitB162B32>(x1, xFp16, mask0);
+                } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+                    RegTensor<bfloat16_t> xBf16;
+                    AscendC::Reg::LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(
+                        xBf16, (__ubuf__ bfloat16_t*)xTensorAddr,
+                        AscendC::MicroAPI::CreateAddrReg<bfloat16_t>(i, VL_F32));
+                    Cast<float, bfloat16_t, NormCommon::castTraitB162B32>(x1, xBf16, mask0);
+                } else {
+                    AscendC::Reg::LoadAlign(x1, (__ubuf__ float*)xTensorAddr, fAddr);
+                }
+                AscendC::Reg::LoadAlign(tmpMean, (__ubuf__ float*)meanTensorAddr, fAddr);
+                AscendC::Reg::LoadAlign(tmpM2, (__ubuf__ float*)m2TensorAddr, fAddr);
                 // delta1 = x1 - mean
                 Sub(delta1, x1, tmpMean, mask0);
                 // mean = mean + delta1 * scale (FMA: 乘加单次舍入,省 Muls+Add 两条为一条 Axpy)
                 Axpy(tmpMean, delta1, scale, mask0);
-                DataCopy(meanTensorAddr + i * VL_F32, tmpMean, mask0);
+                AscendC::Reg::StoreAlign((__ubuf__ float*)meanTensorAddr, tmpMean, fAddr, mask0);
                 // delta3 = x1 - mean(new)
                 Sub(delta3, x1, tmpMean, mask0);
                 // M2 = M2 + delta1 * delta3 (FMA: 省 Mul+Add 两条为一条 Mula)
                 Mula(tmpM2, delta1, delta3, mask0);
-                DataCopy(m2TensorAddr + i * VL_F32, tmpM2, mask0);
+                AscendC::Reg::StoreAlign((__ubuf__ float*)m2TensorAddr, tmpM2, fAddr, mask0);
             }
         }
         xQueue.FreeTensor(xTensor);
@@ -452,6 +468,7 @@ private:
         uint16_t quotientLoopCount = (tilingData->binaryAddQuotient / SCALE_COEF_FOUR) - remainderLoopCount;
         uint32_t remainderOffset = tilingData->binaryAddQuotient * rLoopStride;
         uint32_t remainderCountOffset = tilingData->binaryAddQuotient;
+        uint32_t quotBinOffset = static_cast<uint32_t>(remainderLoopCount) * rLoopStride;
         uint16_t binaryAddInnerLoop = tilingData->binaryAddQuotient / SCALE_COEF_FOUR;
         uint16_t binaryAddKLoop = tilingData->binaryAddK;
         uint16_t binaryAddLastLoop = tilingData->binaryAddLast;
@@ -479,19 +496,25 @@ private:
                     Add(r2, r2, t2, pregLoop);
                     Add(r3, r3, t3, pregLoop);
                     Radix4Add(r0, r1, r2, r3, pregLoop);
-                    DataCopy(((__local_mem__ float*)binaryAddTmpAddr + i * rLoopStride + aLoopOffset), r0, pregLoop);
+                    // 输出行地址是 (aIndex, i) 的二维仿射式,交给地址寄存器(VAG)生成;载入侧维持 post-increment
+                    // 不动 —— 那边一个自增指针要连推 4/8 次访存,自增更划算。
+                    AscendC::MicroAPI::AddrReg binAddr =
+                        AscendC::MicroAPI::CreateAddrReg<float>(aIndex, VL_F32, i, rLoopStride);
+                    AscendC::Reg::StoreAlign((__ubuf__ float*)binaryAddTmpAddr, r0, binAddr, pregLoop);
                 }
                 // 纯主行组:4 主行 → 1
                 for (uint16_t i = 0; i < quotientLoopCount; i++) {
                     LoadWeightMean4(quotPtr, quotCntPtr, rLoopStride, numScale, pregLoop, r0, r1, r2, r3);
                     Radix4Add(r0, r1, r2, r3, pregLoop);
-                    DataCopy(
-                        ((__local_mem__ float*)binaryAddTmpAddr + (remainderLoopCount + i) * rLoopStride + aLoopOffset),
-                        r0, pregLoop);
+                    // 起点比上一段靠后 remainderLoopCount 行,该常量并入 base
+                    AscendC::MicroAPI::AddrReg binAddr =
+                        AscendC::MicroAPI::CreateAddrReg<float>(aIndex, VL_F32, i, rLoopStride);
+                    AscendC::Reg::StoreAlign((__ubuf__ float*)(binaryAddTmpAddr + quotBinOffset), r0, binAddr,
+                                             pregLoop);
                 }
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
-                            pregLoop, aLoopOffset, r0, r1, r2, r3);
+                BinaryAddVF<true>(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop,
+                                  binaryAddLastLoop, pregLoop, aLoopOffset, r0, r1, r2, r3, aIndex, VL_F32);
                 DataCopy(r0, ((__local_mem__ float*)binaryAddTmpAddr + aLoopOffset));
                 Muls(r0, r0, scaleCorrection, pregLoop);
                 DataCopy(((__local_mem__ float*)batchMeanInUbAddr + aLoopOffset), r0, pregLoop);
@@ -514,6 +537,7 @@ private:
         uint16_t quotientLoopCount = (tilingData->binaryAddQuotient / SCALE_COEF_FOUR) - remainderLoopCount;
         uint32_t remainderOffset = tilingData->binaryAddQuotient * rLoopStride;
         uint32_t remainderCountOffset = tilingData->binaryAddQuotient;
+        uint32_t quotBinOffset = static_cast<uint32_t>(remainderLoopCount) * rLoopStride;
         uint16_t binaryAddInnerLoop = tilingData->binaryAddQuotient / SCALE_COEF_FOUR;
         uint16_t binaryAddKLoop = tilingData->binaryAddK;
         uint16_t binaryAddLastLoop = tilingData->binaryAddLast;
@@ -547,20 +571,26 @@ private:
                     Add(r2, r2, t2, pregLoop);
                     Add(r3, r3, t3, pregLoop);
                     Radix4Add(r0, r1, r2, r3, pregLoop);
-                    DataCopy(((__local_mem__ float*)binaryAddTmpAddr + i * rLoopStride + aLoopOffset), r0, pregLoop);
+                    // 输出行地址是 (aIndex, i) 的二维仿射式,交给地址寄存器(VAG)生成;载入侧维持 post-increment
+                    // 不动 —— 那边一个自增指针要连推 4/8 次访存,自增更划算。
+                    AscendC::MicroAPI::AddrReg binAddr =
+                        AscendC::MicroAPI::CreateAddrReg<float>(aIndex, VL_F32, i, rLoopStride);
+                    AscendC::Reg::StoreAlign((__ubuf__ float*)binaryAddTmpAddr, r0, binAddr, pregLoop);
                 }
                 // 纯主行组:4 主行 → 1
                 for (uint16_t i = 0; i < quotientLoopCount; i++) {
                     LoadWeightVar4(quotMeanPtr, quotM2Ptr, quotCntPtr, rLoopStride, saveMean, numScale, pregLoop, r0,
                                    r1, r2, r3);
                     Radix4Add(r0, r1, r2, r3, pregLoop);
-                    DataCopy(
-                        ((__local_mem__ float*)binaryAddTmpAddr + (remainderLoopCount + i) * rLoopStride + aLoopOffset),
-                        r0, pregLoop);
+                    // 起点比上一段靠后 remainderLoopCount 行,该常量并入 base
+                    AscendC::MicroAPI::AddrReg binAddr =
+                        AscendC::MicroAPI::CreateAddrReg<float>(aIndex, VL_F32, i, rLoopStride);
+                    AscendC::Reg::StoreAlign((__ubuf__ float*)(binaryAddTmpAddr + quotBinOffset), r0, binAddr,
+                                             pregLoop);
                 }
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
-                            pregLoop, aLoopOffset, r0, r1, r2, r3);
+                BinaryAddVF<true>(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop,
+                                  binaryAddLastLoop, pregLoop, aLoopOffset, r0, r1, r2, r3, aIndex, VL_F32);
                 DataCopy(r0, ((__local_mem__ float*)binaryAddTmpAddr + aLoopOffset));
                 Muls(r0, r0, scaleCorrection, pregLoop);
                 DataCopy(((__local_mem__ float*)batchRstdInUbAddr + aLoopOffset), r0, pregLoop);
