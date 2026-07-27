@@ -61,8 +61,7 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* sum, const aclTenso
 {
     auto xFormat = x->GetStorageFormat();
     // 一期支持 NCHW（4D）/ NCDHW（5D）；输出 ND。
-    if (xFormat != op::Format::FORMAT_NCHW && xFormat != op::Format::FORMAT_NCDHW &&
-        xFormat != op::Format::FORMAT_ND) {
+    if (xFormat != op::Format::FORMAT_NCHW && xFormat != op::Format::FORMAT_NCDHW && xFormat != op::Format::FORMAT_ND) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of x only supports [NCHW/NCDHW/ND], but format is [%s].",
                 op::ToString(xFormat).GetString());
         return false;
@@ -91,19 +90,19 @@ static bool CheckShape(const aclTensor* x, const aclTensor* sum, const aclTensor
 
     // rank 校验按 format 分路，与 tiling 层一致：NCHW→4D，NCDHW→5D，ND→2~8D
     if (xFormat == op::Format::FORMAT_NCHW) {
-        OP_CHECK(xRank == RANK_4D,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is expected rank of x is 4 when format is NCHW, but got %zu",
-                         xRank),
-                 return false);
+        OP_CHECK(
+            xRank == RANK_4D,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is expected rank of x is 4 when format is NCHW, but got %zu", xRank),
+            return false);
     } else if (xFormat == op::Format::FORMAT_NCDHW) {
-        OP_CHECK(xRank == RANK_5D,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is expected rank of x is 5 when format is NCDHW, but got %zu",
-                         xRank),
-                 return false);
+        OP_CHECK(
+            xRank == RANK_5D,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is expected rank of x is 5 when format is NCDHW, but got %zu", xRank),
+            return false);
     } else { // ND
         OP_CHECK(xRank >= ND_MIN_DIM_NUM && xRank <= ND_MAX_DIM_NUM,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is expected rank of x is in [2, 8] when format is ND, but got %zu",
-                         xRank),
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "It is expected rank of x is in [2, 8] when format is ND, but got %zu", xRank),
                  return false);
     }
     OP_CHECK(sumShape.GetDimNum() == xRank && squareSumShape.GetDimNum() == xRank,
@@ -117,8 +116,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* sum, const aclTensor
     // 输出 dim0=N、dim1=C、空间轴均为 1。
     for (auto* outShape : {&sumShape, &squareSumShape}) {
         if (outShape->GetDim(DIM_ZERO) != n || outShape->GetDim(DIM_ONE) != c) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "It is expected sum/squareSum [N,C]=[%ld,%ld], but got [%ld,%ld].", n, c,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is expected sum/squareSum [N,C]=[%ld,%ld], but got [%ld,%ld].", n, c,
                     outShape->GetDim(DIM_ZERO), outShape->GetDim(DIM_ONE));
             return false;
         }
@@ -172,8 +170,8 @@ aclnnStatus aclnnInTrainingReduceV2GetWorkspaceSize(const aclTensor* x, aclTenso
     CHECK_RET(xContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // L0 计算：输出 shape 直接取 sum 的 view shape（[N,C,1,1] / [N,C,1,1,1]），无需 squeeze/unsqueeze
-    std::array<aclTensor*, TENSOR_NUM> outTensor =
-        l0op::InTrainingReduceV2(xContiguous, sum->GetViewShape(), uniqueExecutor.get());
+    std::array<aclTensor*, TENSOR_NUM> outTensor = l0op::InTrainingReduceV2(xContiguous, sum->GetViewShape(),
+                                                                            uniqueExecutor.get());
     CHECK_RET(outTensor[0] != nullptr && outTensor[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 结果拷贝回用户输出

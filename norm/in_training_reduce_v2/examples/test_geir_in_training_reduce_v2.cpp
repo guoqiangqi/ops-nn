@@ -46,9 +46,12 @@ string GetTime()
 
 uint32_t GetDataTypeSize(DataType dt)
 {
-    if (dt == ge::DT_FLOAT) return 4;
-    if (dt == ge::DT_FLOAT16) return 2;
-    if (dt == ge::DT_BF16) return 2;
+    if (dt == ge::DT_FLOAT)
+        return 4;
+    if (dt == ge::DT_FLOAT16)
+        return 2;
+    if (dt == ge::DT_BF16)
+        return 2;
     return 4;
 }
 
@@ -56,14 +59,17 @@ int32_t GenFloatData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& d
 {
     desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
-    for (size_t i = 0; i < shapes.size(); i++) size *= shapes[i];
+    for (size_t i = 0; i < shapes.size(); i++)
+        size *= shapes[i];
     uint32_t byteSize = GetDataTypeSize(dtype);
     uint32_t data_len = size * byteSize;
     uint8_t* pData = new (std::nothrow) uint8_t[data_len];
-    if (pData == nullptr) return FAILED;
+    if (pData == nullptr)
+        return FAILED;
     if (dtype == ge::DT_FLOAT) {
         float* p = (float*)pData;
-        for (size_t i = 0; i < size; ++i) p[i] = static_cast<float>((i * 10 + 5) % 1000) / 1000.0f;
+        for (size_t i = 0; i < size; ++i)
+            p[i] = static_cast<float>((i * 10 + 5) % 1000) / 1000.0f;
     } else if (dtype == ge::DT_FLOAT16) {
         for (size_t i = 0; i < size; ++i) {
             float val = static_cast<float>((i * 10 + 5) % 1000) / 1000.0f;
@@ -105,18 +111,34 @@ int main(int argc, char* argv[])
 
     if (argc > 1) {
         string arg = argv[1];
-        if (arg == "fp16") { xDtype = DT_FLOAT16; }
-        if (arg == "bf16") { xDtype = DT_BF16; }
-        if (arg == "fp32") { xDtype = DT_FLOAT; }
+        if (arg == "fp16") {
+            xDtype = DT_FLOAT16;
+        }
+        if (arg == "bf16") {
+            xDtype = DT_BF16;
+        }
+        if (arg == "fp32") {
+            xDtype = DT_FLOAT;
+        }
     }
     if (argc > 2) {
         string fmt = argv[2];
-        if (fmt == "NCDHW") { xFormat = FORMAT_NCDHW; xShape = {2, 3, 4, 4, 8}; }
-        if (fmt == "ND") { xFormat = FORMAT_ND; xShape = {2, 3, 64}; }
-        if (fmt == "NCHW") { xFormat = FORMAT_NCHW; xShape = {2, 3, 8, 8}; }
+        if (fmt == "NCDHW") {
+            xFormat = FORMAT_NCDHW;
+            xShape = {2, 3, 4, 4, 8};
+        }
+        if (fmt == "ND") {
+            xFormat = FORMAT_ND;
+            xShape = {2, 3, 64};
+        }
+        if (fmt == "NCHW") {
+            xFormat = FORMAT_NCHW;
+            xShape = {2, 3, 8, 8};
+        }
     }
     printf("%s - INFO - [XIR]: x dtype=%d format=%d shape=[", GetTime().c_str(), xDtype, xFormat);
-    for (size_t i = 0; i < xShape.size(); i++) printf("%ld,", xShape[i]);
+    for (size_t i = 0; i < xShape.size(); i++)
+        printf("%ld,", xShape[i]);
     printf("]\n");
 
     auto xData = op::Data("placeholder_x").set_attr_index(0);
@@ -125,7 +147,10 @@ int main(int argc, char* argv[])
     xDesc.SetFormat(xFormat);
     Tensor tensor_x;
     ret = GenFloatData(xShape, tensor_x, xDesc, xDtype);
-    if (ret != SUCCESS) { printf("GenFloatData x failed\n"); return FAILED; }
+    if (ret != SUCCESS) {
+        printf("GenFloatData x failed\n");
+        return FAILED;
+    }
     xData.update_input_desc_x(xDesc);
     xData.update_output_desc_y(xDesc);
     input.push_back(tensor_x);
@@ -141,7 +166,10 @@ int main(int argc, char* argv[])
     std::map<AscendString, AscendString> build_options = {};
     printf("%s - INFO - [XIR]: Create session\n", GetTime().c_str());
     ge::Session* session = new Session(build_options);
-    if (session == nullptr) { printf("Create session failed\n"); return FAILED; }
+    if (session == nullptr) {
+        printf("Create session failed\n");
+        return FAILED;
+    }
 
     std::map<AscendString, AscendString> graph_options = {};
     uint32_t graph_id = 0;
@@ -176,14 +204,18 @@ int main(int argc, char* argv[])
         if (outDtype == ge::DT_FLOAT) {
             float* p = (float*)output[i].GetData();
             int64_t printCnt = outSize < 6 ? outSize : 6;
-            for (int64_t j = 0; j < printCnt; j++) printf("  result[%ld] = %f\n", j, p[j]);
+            for (int64_t j = 0; j < printCnt; j++)
+                printf("  result[%ld] = %f\n", j, p[j]);
         }
     }
 
     delete session;
     session = nullptr;
     ret = ge::GEFinalize();
-    if (ret != SUCCESS) { printf("GEFinalize failed\n"); return FAILED; }
+    if (ret != SUCCESS) {
+        printf("GEFinalize failed\n");
+        return FAILED;
+    }
     printf("%s - INFO - [XIR]: GEFinalize success\n", GetTime().c_str());
     return SUCCESS;
 }

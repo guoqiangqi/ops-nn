@@ -25,17 +25,13 @@ R3: aclnn golden 使用 torch.sum / torch.square 竞品接口；
 import numpy as np
 
 __golden__ = {
-    "kernel": {
-        "in_training_reduce_v2": "in_training_reduce_v2_golden"
-    },
-    "aclnn": {
-        "aclnnInTrainingReduceV2": "aclnn_in_training_reduce_v2_golden"
-    }
+    "kernel": {"in_training_reduce_v2": "in_training_reduce_v2_golden"},
+    "aclnn": {"aclnnInTrainingReduceV2": "aclnn_in_training_reduce_v2_golden"},
 }
 
 
 def in_training_reduce_v2_golden(x, *args, **kwargs):
-    '''
+    """
     Golden function for in_training_reduce_v2 (kernel level).
     All the parameters (names and order) follow @in_training_reduce_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -46,7 +42,7 @@ def in_training_reduce_v2_golden(x, *args, **kwargs):
 
     Returns:
         Tuple of (sum, square_sum), both numpy.ndarray of dtype float32.
-    '''
+    """
     x32 = x.astype(np.float32)
     axes = tuple(range(2, x32.ndim))
     if axes:
@@ -59,7 +55,7 @@ def in_training_reduce_v2_golden(x, *args, **kwargs):
 
 
 def aclnn_in_training_reduce_v2_golden(x, *args, **kwargs):
-    '''
+    """
     Aclnn golden for aclnnInTrainingReduceV2.
     All the parameters (name & order) follow
         function `aclnnInTrainingReduceV2GetWorkspaceSize` in @aclnn_in_training_reduce_v2.h
@@ -74,7 +70,7 @@ def aclnn_in_training_reduce_v2_golden(x, *args, **kwargs):
 
     Returns:
         Tuple of (sum, square_sum), both torch.Tensor of dtype float32.
-    '''
+    """
     import torch
 
     if not isinstance(x, torch.Tensor):

@@ -57,8 +57,8 @@ static const char* kCompileInfoStr = R"({
 // fmt：输入 format（NCHW/ND/NCDHW）。
 // 注意：shape 以非 const 引用传入——gert::TilingContextFaker 的 InputShapes/OutputShapes 需要
 // 非 const 的 StorageShape*，若用 const& 则 &x_shape 得 const 指针，导致 const void*→void* 转换失败。
-static uint64_t RunTiling(gert::StorageShape& x_shape, gert::StorageShape& out_shape,
-                          ge::DataType dtype, ge::Format fmt)
+static uint64_t RunTiling(gert::StorageShape& x_shape, gert::StorageShape& out_shape, ge::DataType dtype,
+                          ge::Format fmt)
 {
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
     map<string, string> soc_infos;
