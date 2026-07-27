@@ -130,6 +130,10 @@ int main()
     std::map<AscendString, AscendString> graph_opts;
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_opts);
+    if (ret != SUCCESS) {
+        printf("%s - ERROR - [XIR]: AddGraph failed\n", GetTime().c_str());
+        delete session; GEFinalize(); return FAILED;
+    }
     printf("%s - INFO - [XIR]: AddGraph success\n", GetTime().c_str());
 
     printf("%s - INFO - [XIR]: RunGraph start\n", GetTime().c_str());
