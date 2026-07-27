@@ -31,14 +31,6 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
     return ret;
 }
 
-static graphStatus InferDataTypeForFusedMulApplyMomentum(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    context->SetOutputDataType(1, context->GetInputDataType(1));
-    return GRAPH_SUCCESS;
-}
-
 IMPL_OP_INFERSHAPE(FusedMulApplyMomentum)
-    .InferShape(InferShapeForFusedMulApplyMomentum)
-    .InferDataType(InferDataTypeForFusedMulApplyMomentum);
+    .InferShape(InferShapeForFusedMulApplyMomentum);
 } // namespace ops
