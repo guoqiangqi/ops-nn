@@ -62,18 +62,22 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
         (computeInfo_.xDtypeSize < sizeof(float)) && (input_.wOut < input_.wIn) && (input_.hOut <= 16) &&
         (input_.hIn <= 100) && (input_.wIn >= 140) && (computeInfo_.kernelHMax >= 7) &&
         (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
+    bool isFp32WDownLargeWin =
+        (computeInfo_.xDtypeSize == sizeof(float)) && (input_.wOut < input_.wIn) &&
+        (input_.wIn >= 130) &&
+        (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
     bool isCapable = isWSmall && (isWUpsampling || isHDownsampling) && isNcEnough && isWOutBounded &&
                      !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel &&
-                     !isFp16StrongHDownSmallKernel && IsMeetUbSize();
+                     !isFp16StrongHDownSmallKernel && !isFp32WDownLargeWin && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitHTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
             "NC=%lu, isSmallKernelBetter=%s, isDmaPerOutputTooHigh=%s, isSingleRowSmallKernel=%s, "
-            "isFp16StrongHDownSmallKernel=%s, result=%s",
+            "isFp16StrongHDownSmallKernel=%s, isFp32WDownLargeWin=%s, result=%s",
             computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
             isSmallKernelBetter ? "true" : "false", isDmaPerOutputTooHigh ? "true" : "false",
             isSingleRowSmallKernel ? "true" : "false", isFp16StrongHDownSmallKernel ? "true" : "false",
-            isCapable ? "true" : "false");
+            isFp32WDownLargeWin ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
