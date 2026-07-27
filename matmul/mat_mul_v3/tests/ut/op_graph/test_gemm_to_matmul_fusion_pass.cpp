@@ -3,9 +3,9 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
+ * LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <cstdint>
@@ -74,9 +74,9 @@ void SetPlatformInfo310P()
 
 TensorDesc MakeTensorDesc(const std::vector<int64_t>& dims, DataType dtype, Format format = FORMAT_ND)
 {
-    TensorDesc desc(Shape(dims), format, dtype);
+    TensorDesc desc(ge::Shape(dims), format, dtype);
     desc.SetOriginFormat(format);
-    desc.SetOriginShape(Shape(dims));
+    desc.SetOriginShape(ge::Shape(dims));
     return desc;
 }
 
@@ -186,13 +186,11 @@ void CheckMatMulV2Attrs(const std::shared_ptr<Graph>& graph, bool expectedTransX
 
 class GemmToMatmulFusionPassTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    { SetPlatformInfo950(); }
+    static void SetUpTestCase() { SetPlatformInfo950(); }
 
     static void TearDownTestCase() {}
 
-    void SetUp() override
-    { SetPlatformInfo950(); }
+    void SetUp() override { SetPlatformInfo950(); }
 
     void TearDown() override {}
 };
@@ -240,8 +238,8 @@ TEST_F(GemmToMatmulFusionPassTest, gemm910BFp16FusionSuccess)
 
 TEST_F(GemmToMatmulFusionPassTest, gemmFp16FusionSuccess)
 {
-    auto graph = BuildGemmGraph("gemmFp16FusionSuccess", {16, 32}, {32, 16}, {16, 16}, {16, 16}, DT_FLOAT16,
-                                DT_FLOAT16, DT_FLOAT16, DT_FLOAT16);
+    auto graph = BuildGemmGraph("gemmFp16FusionSuccess", {16, 32}, {32, 16}, {16, 16}, {16, 16}, DT_FLOAT16, DT_FLOAT16,
+                                DT_FLOAT16, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -294,8 +292,8 @@ TEST_F(GemmToMatmulFusionPassTest, gemmTransposeFp16FusionSuccess)
 
 TEST_F(GemmToMatmulFusionPassTest, gemmInt8CastFp16FusionSuccess)
 {
-    auto graph = BuildGemmGraph("gemmInt8CastFp16", {16, 32}, {32, 16}, {16, 16}, {16, 16}, DT_INT8, DT_INT8,
-                                DT_FLOAT, DT_FLOAT);
+    auto graph = BuildGemmGraph("gemmInt8CastFp16", {16, 32}, {32, 16}, {16, 16}, {16, 16}, DT_INT8, DT_INT8, DT_FLOAT,
+                                DT_FLOAT);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
