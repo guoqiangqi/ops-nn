@@ -100,8 +100,8 @@ protected:
 
     // Compare(maskFp > 0) into a select bitmask. mask values are exactly {0,1} so fp32 compare is exact.
     __aicore__ inline void MaskToBits(LocalTensor<uint8_t> maskLocal, LocalTensor<half> maskHalf,
-                                      LocalTensor<float> maskFp, LocalTensor<float> zeroFp,
-                                      LocalTensor<uint8_t> bits, int32_t n)
+                                      LocalTensor<float> maskFp, LocalTensor<float> zeroFp, LocalTensor<uint8_t> bits,
+                                      int32_t n)
     {
         Cast(maskHalf, maskLocal, RoundMode::CAST_NONE, n); // uint8 -> half
         Cast(maskFp, maskHalf, RoundMode::CAST_NONE, n);    // half -> fp32
@@ -219,7 +219,7 @@ public:
         Cast(gradFp, gradientsLocal, RoundMode::CAST_NONE, n); // bf16 -> fp32
         this->MaskToBits(maskLocal, maskHalf, maskFp, zeroFp, bits, n);
         Select(outFp, bits, gradFp, zeroFp, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
-        Cast(backpropsLocal, outFp, RoundMode::CAST_RINT, n);  // fp32 -> bf16
+        Cast(backpropsLocal, outFp, RoundMode::CAST_RINT, n); // fp32 -> bf16
         this->FinishCompute(backpropsLocal, gradientsLocal, maskLocal);
     }
 
@@ -307,7 +307,7 @@ public:
         Cast(gradHalf, gradientsLocal, RoundMode::CAST_NONE, n); // int8/uint8 -> half (exact)
         this->MaskToBits(maskLocal, maskHalf, maskFp, zeroFp, bits, n);
         Select(outHalf, bits, gradHalf, zeroHalf, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
-        Cast(backpropsLocal, outHalf, RoundMode::CAST_RINT, n);  // half -> int8/uint8 (exact)
+        Cast(backpropsLocal, outHalf, RoundMode::CAST_RINT, n); // half -> int8/uint8 (exact)
         this->FinishCompute(backpropsLocal, gradientsLocal, maskLocal);
     }
 

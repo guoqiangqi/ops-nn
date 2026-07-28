@@ -34,7 +34,7 @@ __global__ __aicore__ void relu_grad_v4(GM_ADDR gradients, GM_ADDR features, GM_
         NsReluGradV4::KernelReluGradInt32<D_T_X> op; // grad * mask{0,1} (int32 mul, exact)
         op.Init(gradients, features, backprops, &tilingData, &pipe);
         op.Process();
-    } else { // int8_t / uint8_t
+    } else {                                        // int8_t / uint8_t
         NsReluGradV4::KernelReluGradInt8<D_T_X> op; // cast grad->half, half Select, cast back
         op.Init(gradients, features, backprops, &tilingData, &pipe);
         op.Process();

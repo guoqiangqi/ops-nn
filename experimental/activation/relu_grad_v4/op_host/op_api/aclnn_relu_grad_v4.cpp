@@ -35,14 +35,15 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = 
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT8, op::DataType::DT_UINT8,
     op::DataType::DT_INT32};
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_INT8,
-    op::DataType::DT_UINT8, op::DataType::DT_INT32};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
+    op::DataType::DT_INT8,  op::DataType::DT_UINT8,   op::DataType::DT_INT32};
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
     // GetSocVersion() is deprecated in op_api; use GetCurNpuArch() to gate bf16 support.
+    // Only DAV_2201 (Atlas A2/A3, configured in def.cpp) supports bf16; matches relu_grad_v2.
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool isBf16Support = (curArch == NpuArch::DAV_2201 || curArch == NpuArch::DAV_2002);
+    bool isBf16Support = (curArch == NpuArch::DAV_2201);
     if (isBf16Support || Ops::NN::AclnnUtil::IsRegbase()) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
     }
@@ -96,8 +97,8 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* sel
 }
 
 static aclnnStatus ExecReluGradV4GetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self,
-                                                         const aclScalar* threshold, aclTensor* out,
-                                                         uint64_t* workspaceSize, aclOpExecutor** executor)
+                                                  const aclScalar* threshold, aclTensor* out, uint64_t* workspaceSize,
+                                                  aclOpExecutor** executor)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -129,16 +130,15 @@ static aclnnStatus ExecReluGradV4GetWorkspaceSize(const aclTensor* gradOutput, c
 } // namespace
 
 aclnnStatus aclnnReluGradV4GetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self,
-                                                   const aclScalar* threshold, aclTensor* out, uint64_t* workspaceSize,
-                                                   aclOpExecutor** executor)
+                                            const aclScalar* threshold, aclTensor* out, uint64_t* workspaceSize,
+                                            aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnReluGradV4, DFX_IN(gradOutput, self, threshold), DFX_OUT(out));
     return ExecReluGradV4GetWorkspaceSize(gradOutput, self, threshold, out, workspaceSize, executor);
 }
 
-aclnnStatus aclnnReluGradV4(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                   const aclrtStream stream)
+aclnnStatus aclnnReluGradV4(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnReluGradV4);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

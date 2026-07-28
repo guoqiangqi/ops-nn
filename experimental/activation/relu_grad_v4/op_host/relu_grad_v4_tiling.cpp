@@ -86,7 +86,7 @@ static ge::graphStatus ExtractShapeAndDtype(gert::TilingContext* ctx, int64_t& e
     dtype = gDesc->GetDataType();
 
     const std::set<ge::DataType> kSupportedTypes = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,
-                                                    ge::DT_INT8,  ge::DT_UINT8,  ge::DT_INT32};
+                                                    ge::DT_INT8,  ge::DT_UINT8,   ge::DT_INT32};
     OP_CHECK_IF(kSupportedTypes.count(dtype) == 0, OP_LOGE(ctx, "unsupported gradients dtype"),
                 return ge::GRAPH_FAILED);
     // mask is always uint8 regardless of gradients dtype (ReluGradV4: backprops = mask ? gradients : 0).
@@ -156,8 +156,8 @@ static int64_t CalcAlignCount(ge::DataType dt, int64_t dtBytes)
     return baseAlign;
 }
 
-static ge::graphStatus ComputeCorePlan(gert::TilingContext* ctx, int64_t totalElems, ge::DataType dt,
-                                       uint64_t ubBytes, int64_t cores, CoreTilingPlan& plan)
+static ge::graphStatus ComputeCorePlan(gert::TilingContext* ctx, int64_t totalElems, ge::DataType dt, uint64_t ubBytes,
+                                       int64_t cores, CoreTilingPlan& plan)
 {
     uint32_t rawDtBytes = 0;
     ge::TypeUtils::GetDataTypeLength(dt, rawDtBytes);

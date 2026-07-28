@@ -31,7 +31,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用 `aclnnReluGradV4GetWorkspaceSize` 获取执行器和 workspace 大小，再调用第二段接口执行计算。
+每个算子分为[两段式接口](../../../../docs/zh/context/two_phase_api.md)，必须先调用 `aclnnReluGradV4GetWorkspaceSize` 获取执行器和 workspace 大小，再调用第二段接口执行计算。
 
 ```cpp
 aclnnStatus aclnnReluGradV4GetWorkspaceSize(
@@ -143,7 +143,7 @@ aclnnStatus aclnnReluGradV4(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -226,7 +226,7 @@ aclnnStatus aclnnReluGradV4(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 实现说明
 
@@ -262,6 +262,15 @@ aclnnStatus RunReluGradV4(const aclTensor *gradOutput,
     }
 
     ret = aclnnReluGradV4(workspace, workspaceSize, executor, stream);
+    if (ret != ACL_SUCCESS) {
+        if (workspace != nullptr) {
+            aclrtFree(workspace);
+        }
+        return ret;
+    }
+    // aclnnReluGradV4 下发 kernel 后异步返回，释放 workspace 前必须同步 stream，
+    // 否则 Device 侧 kernel 可能仍在读写该内存。
+    ret = aclrtSynchronizeStream(stream);
     if (workspace != nullptr) {
         aclrtFree(workspace);
     }
