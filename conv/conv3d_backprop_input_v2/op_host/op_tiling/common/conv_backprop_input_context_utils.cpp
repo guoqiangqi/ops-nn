@@ -1341,14 +1341,22 @@ static bool CalModifyBackpropPadD(const gert::TilingContext* context, Conv3dBpIn
     Shape& dedxShape = otherParams.c_shape;
 
     otherParams.pad_head_before = CalBackpropPadBefore(filterShape.d, runInfoV2.dilation_d, runInfoV2.pad_h);
-    int64_t pad_tail_after = CalBackpropPadAfter(dedxShape.d, dedyShape.d, runInfoV2.stride_d, runInfoV2.pad_h);
+    int64_t pad_tail_after;
+    if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
+        pad_tail_after = dedxShape.d - (static_cast<int64_t>(dedyShape.d - 1) * runInfoV2.stride_d + 1) +
+                         (filterShape.d - 1) * runInfoV2.dilation_d - otherParams.pad_head_before;
+    } else {
+        pad_tail_after = CalBackpropPadAfter(dedxShape.d, dedyShape.d, runInfoV2.stride_d, runInfoV2.pad_h);
+    }
     OP_CHECK_IF(IsOverflowInt32(pad_tail_after) || !CheckRange(static_cast<int32_t>(pad_tail_after), -kDimUp, kDimUp),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     context->GetNodeName(), "pad_tail_after = (inputD - outputD * strideD + padHead)",
                     std::to_string(pad_tail_after).c_str(),
                     FormatString("The value of pad_tail_after must be range [%d, %d]", -kDimUp, kDimUp).c_str()),
                 return false);
-    pad_tail_after = (pad_tail_after + abs(pad_tail_after)) / kNumTwo;
+    if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
+        pad_tail_after = (pad_tail_after + abs(pad_tail_after)) / kNumTwo;
+    }
     otherParams.pad_tail_after = pad_tail_after;
     runInfoV2.backprop_pad_h = otherParams.pad_head_before;
     runInfoV2.backprop_pad_t = otherParams.pad_tail_after;
