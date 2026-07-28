@@ -124,6 +124,8 @@ TUNING_TILING_DATA_FIELD_DEF(uint64_t, kSegmentTail);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, kValueSegment);
 TUNING_TILING_DATA_FIELD_DEF(bool, enableSplitK);
 TUNING_TILING_DATA_FIELD_DEF(bool, useUbAccumForSplitK);
+// 预留字段，1-4存放4个uint64_t类型的参数，5-6存放4个uint32_t类型的参数,
+// 7存放8个uint8_t类型的参数，8存放64个bool类型的参数
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, reservedParam1);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, reservedParam2);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, reservedParam3);
