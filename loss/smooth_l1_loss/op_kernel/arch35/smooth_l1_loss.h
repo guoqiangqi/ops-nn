@@ -14,18 +14,15 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "smooth_l1_loss_tilingdata.h"
-#ifndef __CCE_KT_TEST__
-#include "smooth_l1_loss_tiling_key.h"
-#endif
 
 namespace SmoothL1Loss {
 
 using namespace AscendC;
 
-template <typename T_IN, typename T_COMPUTE>
+template <typename T>
 class KernelSmoothL1Loss {
     static constexpr int32_t BUFFER_NUM = 1;
-    static constexpr bool NEED_CAST = !std::is_same<T_IN, T_COMPUTE>::value;
+    static constexpr bool NEED_CAST = !std::is_same<T, float>::value;
 
 public:
     __aicore__ inline KernelSmoothL1Loss() {}
@@ -49,9 +46,9 @@ private:
     TBuf<QuePosition::VECCALC> workBufMask_;
     TBuf<QuePosition::VECCALC> workBufCast_;
 
-    GlobalTensor<T_IN> predictGm_;
-    GlobalTensor<T_IN> labelGm_;
-    GlobalTensor<T_IN> lossGm_;
+    GlobalTensor<T> predictGm_;
+    GlobalTensor<T> labelGm_;
+    GlobalTensor<T> lossGm_;
 
     int64_t blockLength_ = 0;
     int64_t ubLength_ = 0;
@@ -60,9 +57,9 @@ private:
     float addsValue_ = -0.5f;
 };
 
-template <typename T_IN, typename T_COMPUTE>
-__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::Init(GM_ADDR predict, GM_ADDR label, GM_ADDR loss,
-                                                                 const SmoothL1LossTilingData* tilingData)
+template <typename T>
+__aicore__ inline void KernelSmoothL1Loss<T>::Init(GM_ADDR predict, GM_ADDR label, GM_ADDR loss,
+                                                   const SmoothL1LossTilingData* tilingData)
 {
     int64_t startOffset = tilingData->blockFactor * static_cast<int64_t>(GetBlockIdx());
     int64_t remaining = tilingData->totalNum - startOffset;
@@ -77,12 +74,12 @@ __aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::Init(GM_ADDR predict
     multiplyValue_ = tilingData->MultiplyValue;
     addsValue_ = tilingData->AddsValue;
 
-    predictGm_.SetGlobalBuffer((__gm__ T_IN*)predict + startOffset, blockLength_);
-    labelGm_.SetGlobalBuffer((__gm__ T_IN*)label + startOffset, blockLength_);
-    lossGm_.SetGlobalBuffer((__gm__ T_IN*)loss + startOffset, blockLength_);
+    predictGm_.SetGlobalBuffer((__gm__ T*)predict + startOffset, blockLength_);
+    labelGm_.SetGlobalBuffer((__gm__ T*)label + startOffset, blockLength_);
+    lossGm_.SetGlobalBuffer((__gm__ T*)loss + startOffset, blockLength_);
 
-    int64_t typeSize = sizeof(T_IN);
-    int64_t computeTypeSize = sizeof(T_COMPUTE);
+    int64_t typeSize = sizeof(T);
+    int64_t computeTypeSize = sizeof(float);
     int64_t alignElements = 256 / typeSize;
 
     if (ubLength_ < alignElements) {
@@ -106,8 +103,8 @@ __aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::Init(GM_ADDR predict
     }
 }
 
-template <typename T_IN, typename T_COMPUTE>
-__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::Process()
+template <typename T>
+__aicore__ inline void KernelSmoothL1Loss<T>::Process()
 {
     if (blockLength_ == 0) {
         return;
@@ -121,85 +118,85 @@ __aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::Process()
     }
 }
 
-template <typename T_IN, typename T_COMPUTE>
-__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::CopyIn(int64_t progress, int64_t currentNum)
+template <typename T>
+__aicore__ inline void KernelSmoothL1Loss<T>::CopyIn(int64_t progress, int64_t currentNum)
 {
-    auto predictLocal = inQueuePredict_.template AllocTensor<T_IN>();
-    auto labelLocal = inQueueLabel_.template AllocTensor<T_IN>();
+    auto predictLocal = inQueuePredict_.template AllocTensor<T>();
+    auto labelLocal = inQueueLabel_.template AllocTensor<T>();
     DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
-    copyParams.blockLen = static_cast<uint32_t>(currentNum * static_cast<int64_t>(sizeof(T_IN)));
+    copyParams.blockLen = static_cast<uint32_t>(currentNum * static_cast<int64_t>(sizeof(T)));
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
-    DataCopyPadExtParams<T_IN> padParams{false, 0, 0, 0};
+    DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
     DataCopyPad(predictLocal, predictGm_[progress * ubLength_], copyParams, padParams);
     DataCopyPad(labelLocal, labelGm_[progress * ubLength_], copyParams, padParams);
     inQueuePredict_.EnQue(predictLocal);
     inQueueLabel_.EnQue(labelLocal);
 }
 
-template <typename T_IN, typename T_COMPUTE>
-__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::Compute(int64_t currentNum)
+template <typename T>
+__aicore__ inline void KernelSmoothL1Loss<T>::Compute(int64_t currentNum)
 {
-    auto predictLocal = inQueuePredict_.template DeQue<T_IN>();
-    auto labelLocal = inQueueLabel_.template DeQue<T_IN>();
-    auto lossLocal = outQueueLoss_.template AllocTensor<T_IN>();
+    auto predictLocal = inQueuePredict_.template DeQue<T>();
+    auto labelLocal = inQueueLabel_.template DeQue<T>();
+    auto lossLocal = outQueueLoss_.template AllocTensor<T>();
 
     uint32_t elemCount = static_cast<uint32_t>(currentNum);
-    constexpr uint32_t COMPARE_ALIGN_ELEMENTS = 256 / static_cast<uint32_t>(sizeof(T_COMPUTE));
+    constexpr uint32_t COMPARE_ALIGN_ELEMENTS = 256 / static_cast<uint32_t>(sizeof(float));
     uint32_t alignedCount = (elemCount + COMPARE_ALIGN_ELEMENTS - 1) / COMPARE_ALIGN_ELEMENTS * COMPARE_ALIGN_ELEMENTS;
 
-    LocalTensor<T_COMPUTE> tmpTensor = workBufTmp_.Get<T_COMPUTE>();
-    LocalTensor<T_COMPUTE> sigmaTensor = workBufSigma_.Get<T_COMPUTE>();
+    LocalTensor<float> tmpTensor = workBufTmp_.Get<float>();
+    LocalTensor<float> sigmaTensor = workBufSigma_.Get<float>();
     LocalTensor<uint8_t> maskTensor = workBufMask_.Get<uint8_t>();
 
     if constexpr (NEED_CAST) {
-        LocalTensor<T_COMPUTE> predictFp32 = workBufCast_.Get<T_COMPUTE>();
+        LocalTensor<float> predictFp32 = workBufCast_.Get<float>();
         Cast(predictFp32, predictLocal, RoundMode::CAST_NONE, elemCount);
-        LocalTensor<T_COMPUTE> labelFp32 = sigmaTensor;
+        LocalTensor<float> labelFp32 = sigmaTensor;
         Cast(labelFp32, labelLocal, RoundMode::CAST_NONE, elemCount);
 
-        LocalTensor<T_COMPUTE> absTensor = tmpTensor;
+        LocalTensor<float> absTensor = tmpTensor;
         Sub(absTensor, predictFp32, labelFp32, elemCount);
         Abs(absTensor, absTensor, elemCount);
 
-        LocalTensor<T_COMPUTE> quadTensor = predictFp32;
-        Muls(quadTensor, absTensor, static_cast<T_COMPUTE>(multiplyValue_), elemCount);
+        LocalTensor<float> quadTensor = predictFp32;
+        Muls(quadTensor, absTensor, static_cast<float>(multiplyValue_), elemCount);
         Mul(quadTensor, quadTensor, absTensor, elemCount);
 
-        Duplicate(sigmaTensor, static_cast<T_COMPUTE>(sigma_), elemCount);
+        Duplicate(sigmaTensor, static_cast<float>(sigma_), elemCount);
         Compare(maskTensor, absTensor, sigmaTensor, CMPMODE::LT, alignedCount);
 
-        Adds(absTensor, absTensor, static_cast<T_COMPUTE>(addsValue_), elemCount);
+        Adds(absTensor, absTensor, static_cast<float>(addsValue_), elemCount);
 
-        LocalTensor<T_COMPUTE> resultFp32 = sigmaTensor;
+        LocalTensor<float> resultFp32 = sigmaTensor;
         Select(resultFp32, maskTensor, quadTensor, absTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE, elemCount);
-        if constexpr (std::is_same<T_IN, bfloat16_t>::value) {
-            Cast(lossLocal, resultFp32, RoundMode::CAST_ROUND, elemCount);
+        if constexpr (std::is_same<T, bfloat16_t>::value) {
+            Cast(lossLocal, resultFp32, RoundMode::CAST_RINT, elemCount);
         } else {
             Cast(lossLocal, resultFp32, RoundMode::CAST_NONE, elemCount);
         }
     } else {
-        LocalTensor<T_COMPUTE> predictFp32 = predictLocal.template ReinterpretCast<T_COMPUTE>();
-        LocalTensor<T_COMPUTE> labelFp32 = labelLocal.template ReinterpretCast<T_COMPUTE>();
+        LocalTensor<float> predictFp32 = predictLocal.template ReinterpretCast<float>();
+        LocalTensor<float> labelFp32 = labelLocal.template ReinterpretCast<float>();
 
-        LocalTensor<T_COMPUTE> absTensor = tmpTensor;
+        LocalTensor<float> absTensor = tmpTensor;
         Sub(absTensor, predictFp32, labelFp32, elemCount);
         Abs(absTensor, absTensor, elemCount);
 
-        LocalTensor<T_COMPUTE> quadTensor = lossLocal.template ReinterpretCast<T_COMPUTE>();
-        Muls(quadTensor, absTensor, static_cast<T_COMPUTE>(multiplyValue_), elemCount);
+        LocalTensor<float> quadTensor = lossLocal.template ReinterpretCast<float>();
+        Muls(quadTensor, absTensor, static_cast<float>(multiplyValue_), elemCount);
         Mul(quadTensor, quadTensor, absTensor, elemCount);
 
-        Duplicate(sigmaTensor, static_cast<T_COMPUTE>(sigma_), elemCount);
+        Duplicate(sigmaTensor, static_cast<float>(sigma_), elemCount);
         Compare(maskTensor, absTensor, sigmaTensor, CMPMODE::LT, alignedCount);
 
-        Adds(absTensor, absTensor, static_cast<T_COMPUTE>(addsValue_), elemCount);
+        Adds(absTensor, absTensor, static_cast<float>(addsValue_), elemCount);
 
-        LocalTensor<T_COMPUTE> resultFp32 = sigmaTensor;
+        LocalTensor<float> resultFp32 = sigmaTensor;
         Select(resultFp32, maskTensor, quadTensor, absTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE, elemCount);
-        LocalTensor<T_COMPUTE> lossFp32 = lossLocal.template ReinterpretCast<T_COMPUTE>();
-        Adds(lossFp32, resultFp32, static_cast<T_COMPUTE>(0), elemCount);
+        LocalTensor<float> lossFp32 = lossLocal.template ReinterpretCast<float>();
+        Adds(lossFp32, resultFp32, static_cast<float>(0), elemCount);
     }
 
     inQueuePredict_.FreeTensor(predictLocal);
@@ -207,16 +204,16 @@ __aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::Compute(int64_t curr
     outQueueLoss_.EnQue(lossLocal);
 }
 
-template <typename T_IN, typename T_COMPUTE>
-__aicore__ inline void KernelSmoothL1Loss<T_IN, T_COMPUTE>::CopyOut(int64_t progress, int64_t currentNum)
+template <typename T>
+__aicore__ inline void KernelSmoothL1Loss<T>::CopyOut(int64_t progress, int64_t currentNum)
 {
-    auto lossLocal = outQueueLoss_.template DeQue<T_IN>();
+    auto lossLocal = outQueueLoss_.template DeQue<T>();
     DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
-    copyParams.blockLen = static_cast<uint32_t>(currentNum * static_cast<int64_t>(sizeof(T_IN)));
+    copyParams.blockLen = static_cast<uint32_t>(currentNum * static_cast<int64_t>(sizeof(T)));
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
-    DataCopyPadExtParams<T_IN> padParams{false, 0, 0, 0};
+    DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
     DataCopyPad(lossGm_[progress * ubLength_], lossLocal, copyParams);
     outQueueLoss_.FreeTensor(lossLocal);
 }

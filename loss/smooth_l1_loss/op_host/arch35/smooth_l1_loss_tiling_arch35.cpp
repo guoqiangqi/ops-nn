@@ -127,15 +127,6 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
     }
 
     context->SetBlockDim(usedCoreNum);
-    uint32_t schMode = 0U;
-    if (dataType == ge::DT_FLOAT) {
-        schMode = 0U;
-    } else if (dataType == ge::DT_FLOAT16) {
-        schMode = 1U;
-    } else if (dataType == ge::DT_BF16) {
-        schMode = 2U;
-    }
-    ASCENDC_TPL_SEL_PARAM(context, schMode);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -13,7 +13,6 @@
 
 #include "register/op_impl_registry.h"
 #include "../../op_kernel/arch35/smooth_l1_loss_tilingdata.h"
-#include "../../op_kernel/arch35/smooth_l1_loss_tiling_key.h"
 
 namespace optiling {
 
