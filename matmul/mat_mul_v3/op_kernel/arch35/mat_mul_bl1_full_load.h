@@ -15,9 +15,9 @@
 #ifndef MAT_MUL_BL1_FULL_LOAD_H
 #define MAT_MUL_BL1_FULL_LOAD_H
 
-#include "blaze/gemm/kernel/kernel_matmul_b_full_load.h"
+#include "blaze/gemm/kernel/kernel_matmul_bl1_full_load.h"
 #include "blaze/gemm/block/block_mmad.h"
-#include "blaze/gemm/block/block_mmad_matmul_b_fullLoad_fixpipe_opti.h"
+#include "blaze/gemm/block/block_mmad_matmul_bl1_full_load.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "blaze/gemm/utils/layout_utils.h"
@@ -51,7 +51,7 @@ __aicore__ inline void MatMulBFullLoadTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_
                                                                          isNDFormat>;
 
     // 定义MMAD类型
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFullLoadOrFixpipe<L0C2OUT_MODEL, FULL_LOAD_MODE, FUSED_OP_TYPE,
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBFullLoad<L0C2OUT_MODEL, FULL_LOAD_MODE, FUSED_OP_TYPE,
                                                                           Blaze::Gemm::KernelMmadMultiBlockBFullLoad>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
