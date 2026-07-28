@@ -110,6 +110,8 @@ private:
     void UpdateBaseKParams(L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1, uint32_t coutB1);
     void ShrinkBaseKForKernelSplit(L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1,
                                    uint32_t coutB1);
+    bool IsSplitHNdL0AFull(uint32_t baseM, uint32_t baseK, uint32_t al0Pbuffer) const;
+    bool ReserveL0AForSplitHNd(L0TilingParams& l0Params);
 
     bool CheckBestBlockEnable(uint64_t nValue, uint64_t bestBlockCnt);
     bool CheckShapeConditions();
