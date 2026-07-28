@@ -25,10 +25,10 @@
 #include "aclnnop/aclnn_relu_grad_v4.h"
 
 #define CHECK_RET(cond, expr) \
-    do { \
-        if (!(cond)) { \
-            expr; \
-        } \
+    do {                      \
+        if (!(cond)) {        \
+            expr;             \
+        }                     \
     } while (0)
 
 namespace {
@@ -38,13 +38,13 @@ struct ReluGradConfig {
     std::string name;
 };
 
-int ReportAclError(const char *stage, int ret)
+int ReportAclError(const char* stage, int ret)
 {
     std::fprintf(stderr, "%s failed, ret=%d, msg=%s\n", stage, ret, aclGetRecentErrMsg());
     return ret;
 }
 
-int64_t GetShapeSize(const std::vector<int64_t> &shape)
+int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
     int64_t shape_size = 1;
     for (int64_t dim : shape) {
@@ -53,7 +53,7 @@ int64_t GetShapeSize(const std::vector<int64_t> &shape)
     return shape_size;
 }
 
-std::vector<int64_t> MakeStrides(const std::vector<int64_t> &shape)
+std::vector<int64_t> MakeStrides(const std::vector<int64_t>& shape)
 {
     if (shape.empty()) {
         return {};
@@ -65,7 +65,7 @@ std::vector<int64_t> MakeStrides(const std::vector<int64_t> &shape)
     return strides;
 }
 
-bool ParseDtype(const std::string &dtype_name, ReluGradConfig *config)
+bool ParseDtype(const std::string& dtype_name, ReluGradConfig* config)
 {
     if (dtype_name == "fp16" || dtype_name == "float16") {
         *config = {ACL_FLOAT16, sizeof(uint16_t), "fp16"};
@@ -94,7 +94,7 @@ bool ParseDtype(const std::string &dtype_name, ReluGradConfig *config)
     return false;
 }
 
-bool ParseShape(const std::string &shape_text, std::vector<int64_t> *shape)
+bool ParseShape(const std::string& shape_text, std::vector<int64_t>* shape)
 {
     shape->clear();
     if (shape_text.empty() || shape_text == "scalar") {
@@ -117,7 +117,7 @@ bool ParseShape(const std::string &shape_text, std::vector<int64_t> *shape)
     return true;
 }
 
-bool ReadFile(const std::string &path, std::vector<char> *buffer)
+bool ReadFile(const std::string& path, std::vector<char>* buffer)
 {
     std::ifstream stream(path, std::ios::binary);
     if (!stream.is_open()) {
@@ -133,7 +133,7 @@ bool ReadFile(const std::string &path, std::vector<char> *buffer)
     return size == 0 || stream.read(buffer->data(), size).good();
 }
 
-bool WriteFile(const std::string &path, const std::vector<char> &buffer)
+bool WriteFile(const std::string& path, const std::vector<char>& buffer)
 {
     std::ofstream stream(path, std::ios::binary);
     if (!stream.is_open()) {
@@ -143,34 +143,33 @@ bool WriteFile(const std::string &path, const std::vector<char> &buffer)
     return stream.good();
 }
 
-aclError CreateAclTensor(
-    const std::vector<int64_t> &shape, aclDataType dtype, void *device_addr, aclTensor **tensor)
+aclError CreateAclTensor(const std::vector<int64_t>& shape, aclDataType dtype, void* device_addr, aclTensor** tensor)
 {
     std::vector<int64_t> strides = MakeStrides(shape);
-    const int64_t *shape_ptr = shape.empty() ? nullptr : shape.data();
-    const int64_t *strides_ptr = strides.empty() ? nullptr : strides.data();
-    *tensor = aclCreateTensor(
-        shape_ptr, shape.size(), dtype, strides_ptr, 0, ACL_FORMAT_ND, shape_ptr, shape.size(), device_addr);
+    const int64_t* shape_ptr = shape.empty() ? nullptr : shape.data();
+    const int64_t* strides_ptr = strides.empty() ? nullptr : strides.data();
+    *tensor = aclCreateTensor(shape_ptr, shape.size(), dtype, strides_ptr, 0, ACL_FORMAT_ND, shape_ptr, shape.size(),
+                              device_addr);
     return *tensor == nullptr ? ACL_ERROR_FAILURE : ACL_SUCCESS;
 }
 
-int RunReluGradV4(const std::vector<char> &gradients_host, const std::vector<char> &features_host,
-                  const std::vector<int64_t> &shape, const ReluGradConfig &config, std::vector<char> *output_host,
+int RunReluGradV4(const std::vector<char>& gradients_host, const std::vector<char>& features_host,
+                  const std::vector<int64_t>& shape, const ReluGradConfig& config, std::vector<char>* output_host,
                   int32_t device_id)
 {
     int final_ret = ACL_SUCCESS;
     bool acl_initialized = false;
     bool device_set = false;
     aclrtStream stream = nullptr;
-    void *gradients_device = nullptr;
-    void *features_device = nullptr;
-    void *output_device = nullptr;
-    void *workspace = nullptr;
-    aclTensor *gradients_tensor = nullptr;
-    aclTensor *features_tensor = nullptr;
-    aclTensor *output_tensor = nullptr;
-    aclScalar *threshold_scalar = nullptr;
-    aclOpExecutor *executor = nullptr;
+    void* gradients_device = nullptr;
+    void* features_device = nullptr;
+    void* output_device = nullptr;
+    void* workspace = nullptr;
+    aclTensor* gradients_tensor = nullptr;
+    aclTensor* features_tensor = nullptr;
+    aclTensor* output_tensor = nullptr;
+    aclScalar* threshold_scalar = nullptr;
+    aclOpExecutor* executor = nullptr;
     uint64_t workspace_size = 0;
     const size_t bytes = static_cast<size_t>(GetShapeSize(shape)) * config.element_size;
     const size_t mask_bytes = static_cast<size_t>(GetShapeSize(shape)) * sizeof(uint8_t); // mask is uint8
@@ -287,8 +286,8 @@ int RunReluGradV4(const std::vector<char> &gradients_host, const std::vector<cha
         return cleanup();
     }
 
-    ret = aclnnReluGradV4GetWorkspaceSize(
-        gradients_tensor, features_tensor, threshold_scalar, output_tensor, &workspace_size, &executor);
+    ret = aclnnReluGradV4GetWorkspaceSize(gradients_tensor, features_tensor, threshold_scalar, output_tensor,
+                                          &workspace_size, &executor);
     if (ret != ACL_SUCCESS) {
         final_ret = ReportAclError("aclnnReluGradV4GetWorkspaceSize", ret);
         return cleanup();
@@ -326,7 +325,7 @@ int RunReluGradV4(const std::vector<char> &gradients_host, const std::vector<cha
 }
 
 template <typename T>
-std::vector<char> ToBytes(const std::vector<T> &values)
+std::vector<char> ToBytes(const std::vector<T>& values)
 {
     std::vector<char> buffer(values.size() * sizeof(T));
     if (!buffer.empty()) {
@@ -372,7 +371,7 @@ int RunDefaultExample()
     auto ret = RunReluGradV4(ToBytes(gradients), ToBytes(mask), shape, config, &output, 0);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    const float *result = reinterpret_cast<const float *>(output.data());
+    const float* result = reinterpret_cast<const float*>(output.data());
     const std::vector<float> expected = {0.0f, 0.0f, 0.0f, 0.0f, 5.0f, 6.0f, 7.0f, 8.0f};
     for (size_t i = 0; i < expected.size(); ++i) {
         if (result[i] != expected[i]) {
@@ -428,7 +427,7 @@ int RunAllExamples()
     // int8
     {
         ReluGradConfig cfg{ACL_INT8, sizeof(int8_t), "int8"};
-        std::vector<int8_t> grad = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
+        std::vector<int8_t> grad = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
         std::vector<char> out;
         int ret = RunReluGradV4(ToBytes(grad), ToBytes(mask), shape, cfg, &out, 0);
         std::printf("[%s] int8  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
@@ -437,7 +436,7 @@ int RunAllExamples()
     // uint8
     {
         ReluGradConfig cfg{ACL_UINT8, sizeof(uint8_t), "uint8"};
-        std::vector<uint8_t> grad = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
+        std::vector<uint8_t> grad = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
         std::vector<char> out;
         int ret = RunReluGradV4(ToBytes(grad), ToBytes(mask), shape, cfg, &out, 0);
         std::printf("[%s] uint8 shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
@@ -446,7 +445,7 @@ int RunAllExamples()
     // int32
     {
         ReluGradConfig cfg{ACL_INT32, sizeof(int32_t), "int32"};
-        std::vector<int32_t> grad = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
+        std::vector<int32_t> grad = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
         std::vector<char> out;
         int ret = RunReluGradV4(ToBytes(grad), ToBytes(mask), shape, cfg, &out, 0);
         std::printf("[%s] int32 shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
@@ -456,9 +455,9 @@ int RunAllExamples()
     std::printf("RunAllExamples: pass=%d fail=%d\n", pass, fail);
     return fail == 0 ? 0 : 1;
 }
-}  // namespace
+} // namespace
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
     if (argc == 1) {
         int ret = RunAllExamples();

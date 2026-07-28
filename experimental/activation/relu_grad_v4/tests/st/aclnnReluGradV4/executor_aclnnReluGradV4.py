@@ -17,7 +17,9 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 
 
-def relu_grad_v4_reference(grad_output: torch.Tensor, self_tensor: torch.Tensor) -> torch.Tensor:
+def relu_grad_v4_reference(
+    grad_output: torch.Tensor, self_tensor: torch.Tensor
+) -> torch.Tensor:
     if self_tensor.is_floating_point():
         return torch.ops.aten.relu_grad_v4.default(grad_output, self_tensor, 0)
     return torch.where(self_tensor > 0, grad_output, torch.zeros_like(grad_output))

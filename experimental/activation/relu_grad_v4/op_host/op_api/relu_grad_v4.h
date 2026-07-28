@@ -15,7 +15,7 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor *ReluGradV4(const aclTensor *gradients, const aclTensor *features, aclOpExecutor *executor);
+const aclTensor* ReluGradV4(const aclTensor* gradients, const aclTensor* features, aclOpExecutor* executor);
 }
 
 #endif
