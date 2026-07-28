@@ -19,7 +19,9 @@ namespace conv_ops_tiling {
 
 ge::graphStatus Conv2dBaseTiling::CheckC04Mdc()
 {
-    if (!IsMdcSoc(opInfo_->npuArch)) {
+    OP_LOGD(context_->GetNodeName(), "[ARCH_ADAPT_DBG] CheckC04Mdc: isCubeVectorFuse=%d",
+            static_cast<int>(opInfo_->isCubeVectorFuse));
+    if (!opInfo_->isCubeVectorFuse) {
         return ge::GRAPH_SUCCESS;
     }
 

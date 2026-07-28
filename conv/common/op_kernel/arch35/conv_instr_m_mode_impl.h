@@ -187,7 +187,9 @@ public:
             CopyOutInnerBatch<TensorTypeT, config.format, config>(output, offset, ubInfo);
         } else {
             FixpipeParamsC310<config.format> intriParams;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if defined(__DAV_35_FAMILY__)
+            printf("[ARCH_ADAPT_DBG] conv_instr_m_mode CopyOut: __DAV_35_FAMILY__ isFixedPoint=%d\n",
+                   static_cast<int>(Intf::isFixedPoint));
             if constexpr (Intf::isFixedPoint) {
                 intriParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - self_->ctx.convTilingData->fixedShiftValue;
             }
@@ -224,7 +226,9 @@ private:
                                              CopyUbInfo* ubInfo = nullptr)
     {
         FixpipeParamsC310<format> intriParams;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if defined(__DAV_35_FAMILY__)
+        printf("[ARCH_ADAPT_DBG] conv_instr_m_mode CopyOutInnerBatch: __DAV_35_FAMILY__ isFixedPoint=%d\n",
+               static_cast<int>(Intf::isFixedPoint));
         if constexpr (Intf::isFixedPoint) {
             intriParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - self_->ctx.convTilingData->fixedShiftValue;
         }
@@ -364,7 +368,9 @@ private:
         if constexpr (Intf::isExtendConv2d) {
             if constexpr (FixpipeIdx == 0) {
                 intriParams.reluEn = self_->ctx.convTilingData->reluMode0 != 0;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if defined(__DAV_35_FAMILY__)
+                printf("[ARCH_ADAPT_DBG] conv_instr_m_mode: __DAV_35_FAMILY__ FixpipeIdx=0, reluMode0=%u\n",
+                       self_->ctx.convTilingData->reluMode0);
                 intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTilingData->reluMode0);
                 if (self_->ctx.convTilingData->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                     intriParams.reluScalar = self_->ctx.preReluScalar0;
@@ -375,7 +381,9 @@ private:
                 intriParams.deqScalar = self_->ctx.deqScalar0;
             } else {
                 intriParams.reluEn = self_->ctx.convTilingData->reluMode1 != 0;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if defined(__DAV_35_FAMILY__)
+                printf("[ARCH_ADAPT_DBG] conv_instr_m_mode: __DAV_35_FAMILY__ FixpipeIdx=1, reluMode1=%u\n",
+                       self_->ctx.convTilingData->reluMode1);
                 intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTilingData->reluMode1);
                 if (self_->ctx.convTilingData->reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                     intriParams.reluScalar = self_->ctx.preReluScalar1;

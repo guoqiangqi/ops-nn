@@ -145,7 +145,7 @@ public:
                                     (IsSameType<FMAP_T, hifloat8_t>::value) ||
                                     (IsSameType<FMAP_T, fp8_e4m3fn_t>::value);
     constexpr static int8_t IS_EXTEND_CONV2D = CONV_CFG::isExtendConv2d;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if defined(__DAV_35_FAMILY__)
     constexpr static bool IS_OPTGROUP_PRELOAD = false;
 #else
     constexpr static bool IS_OPTGROUP_PRELOAD = (CONV_CFG::fmapTiling ==
@@ -157,6 +157,15 @@ public:
                                                     static_cast<int8_t>(ConvGroupType::OPT_GROUP_CONV) &&
                                                 CONV_CFG::l1PingPong == static_cast<int8_t>(ConvL1PingPong::ALL_OPEN);
 #endif
+    static __aicore__ inline void ArchAdaptDbgLog()
+    {
+#if defined(__DAV_35_FAMILY__)
+        printf("[ARCH_ADAPT_DBG] conv2d_v2: __DAV_35_FAMILY__ defined, IS_OPTGROUP_PRELOAD=false\n");
+#else
+        printf("[ARCH_ADAPT_DBG] conv2d_v2: __DAV_35_FAMILY__ NOT defined, IS_OPTGROUP_PRELOAD=%d\n",
+               static_cast<int>(IS_OPTGROUP_PRELOAD));
+#endif
+    }
     constexpr static bool DIS_CONTINUOUS = CONV_CFG::disContinuous ==
                                            static_cast<int8_t>(ConvDisContinuous::INPUT_HWNC);
 
