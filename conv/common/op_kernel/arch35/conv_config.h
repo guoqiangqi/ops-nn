@@ -6,6 +6,15 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
+op_host侧参考ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/common/conv_backprop_input_context_utils.cpp的IsSocVersionFuse来等价替换npuArch == NpuArch::DAV_5102。op_kernel侧有如下几个等价宏可以替换#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102) 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102) 
+#define __FIXED_POINT_ONLY_CUBE_TO_L0C__ 1
+#define __CUBE_S8S4_S4S4__ 1
+#define __LUT_SUPPORT__ 1
+#define __CUBE_VECTOR_FUSION_ONLY__ 1
+#define __DAV_35_FAMILY__ 1
+#endif
+开源整改要求不能出现5102这个npu arch，帮我把ops-nn/conv/下所有NpuArch::DAV_5102和__NPU_ARCH__关于5102的判断消除掉
  */
 
 /*!
