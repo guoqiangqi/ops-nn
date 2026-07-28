@@ -622,25 +622,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
-            /* Debug: dump x1 in L1 via DumpTensor (310P supports L1 dump).
-             * GetValue on L1 is invalid — S pipe cannot read L1 (spec line 51). */
-            if (loopK == 0 && coreIdx_ == 0) {
-                DumpTensor(x1L1Raw, 100, 256);
-            }
-
             /* LoadData2D: L1 → L0A */
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
             LoadData2DParams x1Ldp{};
             x1Ldp.repeatTimes = static_cast<uint8_t>(kFracCount);
             x1Ldp.srcStride = 1;
             LoadData(l0a, x1L1, x1Ldp);
-
-            /* Debug: dump L0A after LoadData2D. Note: DumpTensor docs list
-             * UB/L1/L0C/GM as supported; L0A (A2) not listed — may output
-             * garbage. If so, infer L0A correctness from L1 + L0C dumps. */
-            if (loopK == 0 && coreIdx_ == 0) {
-                DumpTensor(l0a, 101, 256);
-            }
 
             /* ── x2: GM(ND) → L1(NZ) → L0B(ZN) ──
              * Strided DataCopy GM→L1: per N-fractal, copy groupSize_ K-rows
@@ -677,12 +664,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             x2Ldp.repeatTimes = static_cast<uint8_t>(x2Fractals);
             x2Ldp.srcStride = 1;
             LoadData(l0b, x2L1, x2Ldp);
-
-            /* Debug: dump L0B after LoadData2D. Same caveat as L0A —
-             * DumpTensor may not support B2 position. */
-            if (loopK == 0 && coreIdx_ == 0) {
-                DumpTensor(l0b, 102, 256);
-            }
 
             SetFlag<HardEvent::MTE1_M>(EVENT_ID0);
             WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);
@@ -736,11 +717,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
             mmOutUb = vecInQueue_.DeQue<half>();
 
-            /* Debug: dump VDEQ16 result in UB (half = L0C × scale). */
-            if (loopK == 0 && coreIdx_ == 0) {
-                DumpTensor(mmOutUb, 103, 256);
-            }
-
             if (loopK == 0) {
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb, curSingleM * curSingleN);
             } else {
@@ -759,6 +735,26 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], tmpHalf, accCount);
             }
             vecInQueue_.FreeTensor(mmOutUb);
+        }
+
+        /* Post-loop debug: DumpTensor after K_G loop completes.
+         * PipeBarrier<PIPE_ALL> inside DumpTensor is safe here —
+         * the flag-based pipeline is complete, no active flags.
+         * Dumps last loopK iteration's L1 data and VDEQ16 result.
+         *
+         * Limitations (evidence: dav_m200/kernel_operator_dump_tensor_impl.h):
+         * - int4b_t NOT supported: GetTensorDataType returns ACL_MAX (line 564)
+         * - L0A/L0B positions NOT supported: CheckDumpTensorPosition (line 374)
+         *   only allows UB/L1/L0C
+         * - L1 path uses PipeBarrier<PIPE_ALL> x6 (SetDumpDataL12GM + WriteRingBufTlvData)
+         * - UB path uses PipeBarrier<PIPE_ALL> x2 (WriteRingBufTlvData line 533,544)
+         * All paths use PipeBarrier, so DumpTensor CANNOT be used inside the K_G loop. */
+        if (coreIdx_ == 0) {
+            LocalTensor<int8_t> x1L1Post = x1L1Buf_.Get<int8_t>();
+            DumpTensor(x1L1Post, 100, 256);
+            LocalTensor<int8_t> x2L1Post = x2L1Buf_.Get<int8_t>();
+            DumpTensor(x2L1Post, 200, 256);
+            DumpTensor(mmOutGlobal_[workSpaceOffset], 103, 256);
         }
     }
     cubeCount_++;
