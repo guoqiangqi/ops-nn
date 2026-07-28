@@ -223,8 +223,7 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::CheckContext() const
 bool QuantBatchMatmulV4TilingBase::CheckA8W4Params() const
 {
     OP_CHECK_IF(inputParams_.transA,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX1",
-                                                      "true",
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX1", "true",
                                                       "The value of transposeX1 must be false"),
                 return false);
     OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_ND && !inputParams_.transB,
@@ -880,8 +879,8 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetPlatformInfo()
 
     OP_LOGI(inputParams_.opName,
             "get platform: aivNum(%u) aicNum(%u) ubSize(%lu) l1Size(%lu) l0aSize(%lu) l0bSize(%lu) l0cSize(%lu)",
-            aivNum_, aicNum_, aicoreParams_.ubSize, aicoreParams_.l1Size, aicoreParams_.l0aSize,
-            aicoreParams_.l0bSize, aicoreParams_.l0cSize);
+            aivNum_, aicNum_, aicoreParams_.ubSize, aicoreParams_.l1Size, aicoreParams_.l0aSize, aicoreParams_.l0bSize,
+            aicoreParams_.l0cSize);
 
     if (inputParams_.bDtype == ge::DT_INT4) {
         OP_TILING_CHECK(!CalcUBSize(1UL, inputParams_.groupSize),
@@ -901,8 +900,7 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::CheckTilingDataCapacity(const void
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus QuantBatchMatmulV4TilingBase::SerializeTilingData(
-    const void* data, size_t size, uint32_t usedCoreNum)
+ge::graphStatus QuantBatchMatmulV4TilingBase::SerializeTilingData(const void* data, size_t size, uint32_t usedCoreNum)
 {
     OPS_CHECK_NULL_WITH_CONTEXT(context_, data);
     OP_TILING_CHECK(size % sizeof(uint64_t) != 0,
@@ -915,8 +913,8 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::SerializeTilingData(
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
 
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           data, size);
+    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), data,
+                           size);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;

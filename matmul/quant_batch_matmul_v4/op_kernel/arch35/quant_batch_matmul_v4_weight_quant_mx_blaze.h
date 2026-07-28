@@ -40,8 +40,7 @@ __aicore__ inline void RunWeightQuantMxBlazeSwat(
     using BiasType = DTYPE_BIAS;
 
     using LayoutA = AscendC::Te::NDExtLayoutPtn;
-    using LayoutB = AscendC::Std::conditional_t<
-        IS_WEIGHT_NZ, AscendC::Te::ZNLayoutPtn, AscendC::Te::DNExtLayoutPtn>;
+    using LayoutB = AscendC::Std::conditional_t<IS_WEIGHT_NZ, AscendC::Te::ZNLayoutPtn, AscendC::Te::DNExtLayoutPtn>;
     using LayoutC = AscendC::Te::NDExtLayoutPtn;
     using LayoutScaleA = AscendC::Te::ScaleANDLayoutPtn;
     using LayoutScaleB = AscendC::Te::ScaleBDNLayoutPtn;
@@ -57,19 +56,18 @@ __aicore__ inline void RunWeightQuantMxBlazeSwat(
     using KernelImpl = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, void, BlockScheduler>;
 
     typename KernelImpl::Params params{
-        AscendC::Te::MakeShape(
-            static_cast<int64_t>(tilingData.m), static_cast<int64_t>(tilingData.n),
-            static_cast<int64_t>(tilingData.k)),
+        AscendC::Te::MakeShape(static_cast<int64_t>(tilingData.m), static_cast<int64_t>(tilingData.n),
+                               static_cast<int64_t>(tilingData.k)),
         {x1, x1Scale, x2Scale, y,
-         AscendC::Te::MakeShape(
-             static_cast<int64_t>(tilingData.baseM), static_cast<int64_t>(tilingData.baseN),
-             static_cast<int64_t>(tilingData.tileShapeKL1), static_cast<int64_t>(tilingData.tileShapeScaleKL1)),
-         AscendC::Te::MakeShape(
-             static_cast<int64_t>(tilingData.baseM), static_cast<int64_t>(tilingData.baseN),
-             static_cast<int64_t>(tilingData.baseK)), tilingData.l1BufferNum, tilingData.hasBias != 0U},
+         AscendC::Te::MakeShape(static_cast<int64_t>(tilingData.baseM), static_cast<int64_t>(tilingData.baseN),
+                                static_cast<int64_t>(tilingData.tileShapeKL1),
+                                static_cast<int64_t>(tilingData.tileShapeScaleKL1)),
+         AscendC::Te::MakeShape(static_cast<int64_t>(tilingData.baseM), static_cast<int64_t>(tilingData.baseN),
+                                static_cast<int64_t>(tilingData.baseK)),
+         tilingData.l1BufferNum, tilingData.hasBias != 0U},
         {x2, bias, tilingData.kBubSize, tilingData.nBubSize},
-        {tilingData.baseM, tilingData.baseN, tilingData.mTailTile, tilingData.nTailTile,
-         tilingData.mBaseTailSplitCnt, tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain}};
+        {tilingData.baseM, tilingData.baseN, tilingData.mTailTile, tilingData.nTailTile, tilingData.mBaseTailSplitCnt,
+         tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain}};
     KernelImpl kernel;
     kernel(params);
 }

@@ -42,9 +42,8 @@ public:
     explicit WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum, bool allowConservativeFallback = false);
 
     bool Solve(const WeightQuantMxSwatPlatformParam& platform, const WeightQuantMxSwatShapeParam& shape,
-               uint64_t groupSize, bool hasBias, bool hasX1Scale, bool hasX2Scale, bool weightNz,
-               ge::DataType yDtype, qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData& tilingData,
-               std::string& reason);
+               uint64_t groupSize, bool hasBias, bool hasX1Scale, bool hasX2Scale, bool weightNz, ge::DataType yDtype,
+               qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData& tilingData, std::string& reason);
 
 private:
     struct RunInfo {

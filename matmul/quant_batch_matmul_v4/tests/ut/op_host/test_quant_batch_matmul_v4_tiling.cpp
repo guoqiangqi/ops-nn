@@ -252,12 +252,12 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
         if (!hasX2Table) {
             int64_t mxScaleGroupNum = (k + 63) / 64; // ceil(k/64) for MX E8M0 scale
             x1ScaleShape.MutableStorageShape() = x1ScaleDtype == ge::DT_FLOAT8_E8M0 ?
-                                                      gert::Shape({m, mxScaleGroupNum, 2}) :
-                                                      gert::Shape({m, groupNum});
+                                                     gert::Shape({m, mxScaleGroupNum, 2}) :
+                                                     gert::Shape({m, groupNum});
             if (transB) {
                 x2ScaleShape.MutableStorageShape() = x2ScaleDtype == ge::DT_FLOAT8_E8M0 ?
-                                                          gert::Shape({n, mxScaleGroupNum, 2}) :
-                                                          gert::Shape({n, groupNum});
+                                                         gert::Shape({n, mxScaleGroupNum, 2}) :
+                                                         gert::Shape({n, groupNum});
             } else {
                 x2ScaleShape.MutableStorageShape() = gert::Shape({groupNum, n});
             }

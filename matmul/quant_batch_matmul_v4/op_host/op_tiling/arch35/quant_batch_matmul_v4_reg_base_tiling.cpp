@@ -131,9 +131,9 @@ void QuantBatchMatmulV4RegBase::SetMatmulTiling()
     tilingData_.matmulTiling.stepKa = tilingRes.l1Param.stepKa;
     tilingData_.matmulTiling.stepKb = tilingRes.l1Param.stepKb;
     tilingData_.matmulTiling.depthA1 = tilingRes.l1Param.A1BufferNum * tilingRes.l1Param.stepM *
-                                        tilingRes.l1Param.stepKa;
+                                       tilingRes.l1Param.stepKa;
     tilingData_.matmulTiling.depthB1 = tilingRes.l1Param.B1BufferNum * tilingRes.l1Param.stepN *
-                                        tilingRes.l1Param.stepKb;
+                                       tilingRes.l1Param.stepKb;
     tilingData_.matmulTiling.iterateOrder = tilingRes.l1Param.iterateOrder;
 
     tilingData_.matmulTiling.isBias = static_cast<int32_t>(inputParams_.hasBias);
@@ -304,28 +304,22 @@ ge::graphStatus QuantBatchMatmulV4RegBase::InstantiateTilingData()
     return CheckTilingDataCapacity(&tilingData_, sizeof(tilingData_));
 }
 
-void QuantBatchMatmulV4RegBase::PrintTilingData(bool debugLevel)
-{
-    PrintCVTilingData(debugLevel);
-}
+void QuantBatchMatmulV4RegBase::PrintTilingData(bool debugLevel) { PrintCVTilingData(debugLevel); }
 
 void QuantBatchMatmulV4RegBase::PrintMatMulTiling() const
 {
     std::stringstream ss;
     auto& matmulTiling = tilingData_.matmulTiling;
-    ss << "usedCoreNum " << matmulTiling.usedCoreNum << " M " << matmulTiling.M << " N " << matmulTiling.N
-       << " Ka " << matmulTiling.Ka << " Kb " << matmulTiling.Kb
-       << " singleCoreM " << matmulTiling.singleCoreM << " singleCoreN " << matmulTiling.singleCoreN
-       << " singleCoreK " << matmulTiling.singleCoreK << " baseM " << matmulTiling.baseM
-       << " baseN " << matmulTiling.baseN << " baseK " << matmulTiling.baseK
-       << " depthA1 " << matmulTiling.depthA1 << " depthB1 " << matmulTiling.depthB1
-       << " stepM " << matmulTiling.stepM << " stepN " << matmulTiling.stepN
-       << " isBias " << matmulTiling.isBias << " transLength " << matmulTiling.transLength
-       << " iterateOrder " << matmulTiling.iterateOrder << " shareMode " << matmulTiling.shareMode
-       << " shareL1Size " << matmulTiling.shareL1Size << " shareL0CSize " << matmulTiling.shareL0CSize
-       << " shareUbSize " << matmulTiling.shareUbSize << " batchM " << matmulTiling.batchM
-       << " batchN " << matmulTiling.batchN << " stepKa " << matmulTiling.stepKa
-       << " stepKb " << matmulTiling.stepKb << " dbL0A " << matmulTiling.dbL0A
+    ss << "usedCoreNum " << matmulTiling.usedCoreNum << " M " << matmulTiling.M << " N " << matmulTiling.N << " Ka "
+       << matmulTiling.Ka << " Kb " << matmulTiling.Kb << " singleCoreM " << matmulTiling.singleCoreM << " singleCoreN "
+       << matmulTiling.singleCoreN << " singleCoreK " << matmulTiling.singleCoreK << " baseM " << matmulTiling.baseM
+       << " baseN " << matmulTiling.baseN << " baseK " << matmulTiling.baseK << " depthA1 " << matmulTiling.depthA1
+       << " depthB1 " << matmulTiling.depthB1 << " stepM " << matmulTiling.stepM << " stepN " << matmulTiling.stepN
+       << " isBias " << matmulTiling.isBias << " transLength " << matmulTiling.transLength << " iterateOrder "
+       << matmulTiling.iterateOrder << " shareMode " << matmulTiling.shareMode << " shareL1Size "
+       << matmulTiling.shareL1Size << " shareL0CSize " << matmulTiling.shareL0CSize << " shareUbSize "
+       << matmulTiling.shareUbSize << " batchM " << matmulTiling.batchM << " batchN " << matmulTiling.batchN
+       << " stepKa " << matmulTiling.stepKa << " stepKb " << matmulTiling.stepKb << " dbL0A " << matmulTiling.dbL0A
        << " dbL0B " << matmulTiling.dbL0B << " dbL0C " << matmulTiling.dbL0C;
 
     OPS_LOG_I(inputParams_.opName, "matmul tiling: %s", ss.str().c_str());

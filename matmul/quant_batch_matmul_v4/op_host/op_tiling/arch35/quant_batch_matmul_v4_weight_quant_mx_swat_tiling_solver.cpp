@@ -42,27 +42,17 @@ constexpr uint64_t K_ALIGN_SIZE_MX_L1 = 64UL;
 constexpr uint64_t K_ALIGN_SIZE_MX_BLOCK = 32UL;
 constexpr uint32_t ORDER_N = 1U;
 
-static uint64_t CeilDiv(uint64_t lhs, uint64_t rhs)
-{
-    return rhs == 0UL ? 0UL : (lhs + rhs - 1UL) / rhs;
-}
+static uint64_t CeilDiv(uint64_t lhs, uint64_t rhs) { return rhs == 0UL ? 0UL : (lhs + rhs - 1UL) / rhs; }
 
-static uint64_t Align(uint64_t value, uint64_t align)
-{
-    return align == 0UL ? value : CeilDiv(value, align) * align;
-}
+static uint64_t Align(uint64_t value, uint64_t align) { return align == 0UL ? value : CeilDiv(value, align) * align; }
 
-static uint64_t FloorAlign(uint64_t value, uint64_t align)
-{
-    return align == 0UL ? value : value / align * align;
-}
+static uint64_t FloorAlign(uint64_t value, uint64_t align) { return align == 0UL ? value : value / align * align; }
 } // namespace
 
 namespace optiling {
 using SwatTilingData = qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData;
 
-WeightQuantMxSwatTilingSolver::WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum,
-                                                             bool allowConservativeFallback)
+WeightQuantMxSwatTilingSolver::WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum, bool allowConservativeFallback)
     : targetL1BufferNum_(targetL1BufferNum), allowConservativeFallback_(allowConservativeFallback)
 {}
 
@@ -230,8 +220,8 @@ void WeightQuantMxSwatTilingSolver::AdjustBasicBlock()
         runInfo_.baseM = tempBaseM;
         runInfo_.baseN = tempBaseN;
         runInfo_.baseK = std::min(kAlignValue, kMaxValue);
-        runInfo_.baseK =
-            runInfo_.baseK > BASEK_LIMIT ? Align(runInfo_.baseK / NUM_TWO, BASIC_BLOCK_SIZE_256) : runInfo_.baseK;
+        runInfo_.baseK = runInfo_.baseK > BASEK_LIMIT ? Align(runInfo_.baseK / NUM_TWO, BASIC_BLOCK_SIZE_256) :
+                                                        runInfo_.baseK;
     }
 }
 
@@ -252,10 +242,9 @@ void WeightQuantMxSwatTilingSolver::OptimizeEdgeBasicBlock()
         uint64_t mergeWindowNum = 1UL;
         for (uint64_t mergeLen = tailWindowSize - 1UL; mergeLen < baseTailCntMax;
              mergeLen += windowSize, ++mergeWindowNum) {
-            uint64_t newTailMain =
-                Align(CeilDiv(mergeLen * runInfo_.baseM + mTailSize, mergeLen + 1UL), BLOCK_CUBE_SIZE);
-            uint64_t curPerf =
-                (mainWindowNum + 1UL - mergeWindowNum) * runInfo_.baseM + mergeWindowNum * newTailMain;
+            uint64_t newTailMain = Align(CeilDiv(mergeLen * runInfo_.baseM + mTailSize, mergeLen + 1UL),
+                                         BLOCK_CUBE_SIZE);
+            uint64_t curPerf = (mainWindowNum + 1UL - mergeWindowNum) * runInfo_.baseM + mergeWindowNum * newTailMain;
             if (curPerf <= perfRes) {
                 perfRes = curPerf;
                 runInfo_.mTailMain = newTailMain;
@@ -274,10 +263,9 @@ void WeightQuantMxSwatTilingSolver::OptimizeEdgeBasicBlock()
         uint64_t mergeWindowNum = 1UL;
         for (uint64_t mergeLen = tailWindowSize - 1UL; mergeLen < baseTailCntMax;
              mergeLen += windowSize, ++mergeWindowNum) {
-            uint64_t newTailMain =
-                Align(CeilDiv(mergeLen * runInfo_.baseN + nTailSize, mergeLen + 1UL), BLOCK_CUBE_SIZE);
-            uint64_t curPerf =
-                (mainWindowNum + 1UL - mergeWindowNum) * runInfo_.baseN + mergeWindowNum * newTailMain;
+            uint64_t newTailMain = Align(CeilDiv(mergeLen * runInfo_.baseN + nTailSize, mergeLen + 1UL),
+                                         BLOCK_CUBE_SIZE);
+            uint64_t curPerf = (mainWindowNum + 1UL - mergeWindowNum) * runInfo_.baseN + mergeWindowNum * newTailMain;
             if (curPerf <= perfRes) {
                 perfRes = curPerf;
                 runInfo_.nTailMain = newTailMain;
@@ -369,9 +357,8 @@ uint64_t WeightQuantMxSwatTilingSolver::CalcMaxScaleFactor(uint64_t stepK) const
 bool WeightQuantMxSwatTilingSolver::ValidateTilingResult() const
 {
     bool hasValidTileShape = runInfo_.baseM > 0UL && runInfo_.baseN > 0UL && runInfo_.baseK > 0UL &&
-                             runInfo_.baseK % matmul_v4::K_ALIGN_SIZE_MX == 0UL &&
-                             runInfo_.tileShapeKL1 > 0UL && runInfo_.tileShapeKL1 % runInfo_.baseK == 0UL &&
-                             runInfo_.tileShapeScaleKL1 > 0UL &&
+                             runInfo_.baseK % matmul_v4::K_ALIGN_SIZE_MX == 0UL && runInfo_.tileShapeKL1 > 0UL &&
+                             runInfo_.tileShapeKL1 % runInfo_.baseK == 0UL && runInfo_.tileShapeScaleKL1 > 0UL &&
                              runInfo_.tileShapeScaleKL1 % runInfo_.tileShapeKL1 == 0UL;
     if (!hasValidTileShape) {
         return false;
@@ -419,8 +406,8 @@ bool WeightQuantMxSwatTilingSolver::IsBubTilingValid(uint64_t nBubSize, uint64_t
            GetBubSize(targetL1BufferNum_, nBubSize, kBubSize) <= platform_.ubSize;
 }
 
-void WeightQuantMxSwatTilingSolver::BuildTilingData(uint64_t groupSize, bool hasBias, bool hasX1Scale,
-                                                    bool hasX2Scale, bool weightNz, ge::DataType yDtype,
+void WeightQuantMxSwatTilingSolver::BuildTilingData(uint64_t groupSize, bool hasBias, bool hasX1Scale, bool hasX2Scale,
+                                                    bool weightNz, ge::DataType yDtype,
                                                     SwatTilingData& tilingData) const
 {
     tilingData = {};
@@ -432,9 +419,9 @@ void WeightQuantMxSwatTilingSolver::BuildTilingData(uint64_t groupSize, bool has
     tilingData.baseK = static_cast<uint32_t>(runInfo_.baseK);
     tilingData.tileShapeKL1 = static_cast<uint32_t>(runInfo_.tileShapeKL1);
     tilingData.tileShapeScaleKL1 = static_cast<uint32_t>(runInfo_.tileShapeScaleKL1);
-    tilingData.usedCoreNum = static_cast<uint32_t>(
-        runInfo_.totalBlockCnt >= platform_.aicNum ? platform_.aicNum :
-                                                      CalUsedCoreNum(runInfo_.mTailTile, runInfo_.nTailTile));
+    tilingData.usedCoreNum = static_cast<uint32_t>(runInfo_.totalBlockCnt >= platform_.aicNum ?
+                                                       platform_.aicNum :
+                                                       CalUsedCoreNum(runInfo_.mTailTile, runInfo_.nTailTile));
     tilingData.cubeNumBlocksM = static_cast<uint32_t>(runInfo_.mBlockCnt);
     tilingData.cubeNumBlocksN = static_cast<uint32_t>(runInfo_.nBlockCnt);
     tilingData.iterateOrder = ORDER_N;
@@ -533,8 +520,8 @@ uint64_t WeightQuantMxSwatTilingSolver::CalUsedCoreNum(uint64_t mTile, uint64_t 
     return usedCoreNum;
 }
 
-uint64_t WeightQuantMxSwatTilingSolver::CalcValidSplitCount(uint64_t singleCoreM, uint64_t singleCoreN,
-                                                            uint64_t mTile, uint64_t nTile) const
+uint64_t WeightQuantMxSwatTilingSolver::CalcValidSplitCount(uint64_t singleCoreM, uint64_t singleCoreN, uint64_t mTile,
+                                                            uint64_t nTile) const
 {
     uint64_t singleCoreMSplit = Align(CeilDiv(singleCoreM, mTile), BLOCK_CUBE_SIZE);
     uint64_t singleCoreNSplit = Align(CeilDiv(singleCoreN, nTile), BLOCK_CUBE_SIZE);
@@ -543,8 +530,7 @@ uint64_t WeightQuantMxSwatTilingSolver::CalcValidSplitCount(uint64_t singleCoreM
     return validM * validN;
 }
 
-void WeightQuantMxSwatTilingSolver::GetLogicalTileCoord(uint64_t tileIdx, uint64_t& mTileIdx,
-                                                        uint64_t& nTileIdx) const
+void WeightQuantMxSwatTilingSolver::GetLogicalTileCoord(uint64_t tileIdx, uint64_t& mTileIdx, uint64_t& nTileIdx) const
 {
     uint64_t mCoreNum = std::min(TAIL_WINDOW_LEN, runInfo_.mBlockCnt);
     uint64_t mainRow = runInfo_.mBlockCnt / mCoreNum - 1UL;
