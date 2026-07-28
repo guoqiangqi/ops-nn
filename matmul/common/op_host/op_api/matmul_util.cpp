@@ -169,14 +169,14 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* mat2, const 
 static bool CheckShapeValid(const aclTensor* self, const aclTensor* mat2, bool transposeX2 = false,
                             bool isSlice = false)
 {
-    if (isSlice) {
-        OP_CHECK_WRONG_DIMENSION(self, DIMS_THREE, return false);
-    } else {
+    op::Shape selfShape = self->GetViewShape();
+    auto selfDims = selfShape.GetDimNum();
+    // isSlice场景允许3D(3D slice)或2D(2D slice2D), 非slice场景仅允许2D
+    if (selfDims != DIMS_TWO && !(isSlice && selfDims == DIMS_THREE)) {
         OP_CHECK_WRONG_DIMENSION(self, DIMS_TWO, return false);
     }
     OP_CHECK_WRONG_DIMENSION(mat2, DIMS_TWO, return false);
     op::Shape mat2Shape = mat2->GetViewShape();
-    op::Shape selfShape = self->GetViewShape();
     int64_t selfKDim = selfShape.GetDim(K_DIM_SELF_IDX); // self固定不转置
     int64_t mat2KDim = transposeX2 ? mat2Shape.GetDim(K_DIM_SELF_IDX) : mat2Shape.GetDim(M_DIM_SELF_IDX);
     if (isSlice) {
@@ -719,14 +719,22 @@ static bool ValidateSliceParams(const op::Shape& simpleShape, const op::Strides&
             return false;
         }
     }
-    // 2.限制只支持倒数第二维切片
+    // 2.限制只支持倒数第二维切片(3D)或最后一维切片(2D)
     for (int64_t i = dimNum - 1; i >= 0; i--) {
-        if (srcShape[i] != simpleShape[i] && i != (dimNum - DIMS_TWO)) {
-            return false;
+        if (srcShape[i] != simpleShape[i]) {
+            if (dimNum == DIMS_TWO && i == dimNum - 1) {
+                continue;
+            }
+            if (i != (dimNum - DIMS_TWO)) {
+                return false;
+            }
         }
     }
+    // 3.当3D场景倒数第二维切片后维度大小为16的倍数或者因数, 2D场景不限制
+    if (dimNum == DIMS_TWO) {
+        return true;
+    }
     int64_t sliceM = simpleShape[dimNum - 2];
-    // 3.当3D场景倒数第二维切片后维度大小为16的倍数或者因数
     return 16 % sliceM == 0;
 }
 
@@ -865,7 +873,7 @@ bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2)
         return false;
     }
     int64_t dimNum = self->GetViewShape().GetDimNum();
-    if (dimNum != 3) { // only support 2D or 3D
+    if (dimNum != 2 && dimNum != 3) {
         return false;
     }
     const auto& viewStrides = self->GetViewStrides();
@@ -1381,11 +1389,11 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
     // weightNZ转置属性刷新
     mmOpInfo.shapeInfo.transposeX2 = mmOpInfo.shapeInfo.transposeX2 || transposeX2;
     bool needFoldBatch = false;
-    // 校验非连续Slice场景shape
+    // 校验非连续Slice场景shape, needFoldBatch仅3D slice需要(batch合并到M), 2D slice无需fold
     if (isSelfSlice && !CheckNonContiguousShapeSupport(mmOpInfo)) {
         OP_LOGI("Current shape is not supported for slice.");
         isSelfSlice = false;
-        needFoldBatch = true;
+        needFoldBatch = (self->GetViewShape().GetDimNum() == DIMS_THREE);
     }
     // 左输入非连续转连续
     auto selfCastOut = self;

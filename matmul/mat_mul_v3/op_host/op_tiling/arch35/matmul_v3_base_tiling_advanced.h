@@ -395,12 +395,17 @@ protected:
         auto mat2Shape = context_->GetInputShape(1)->GetOriginShape();
         auto selfStorageShape = context_->GetInputShape(0)->GetStorageShape();
         // 非连续Slice校验
-        // TensorV2 & 3d && storageShape 1d
-        if (context_->InputIsView(0) && selfViewShape.GetDimNum() == 3 && mat2Shape.GetDimNum() == 2 &&
-            selfStorageShape.GetDimNum() == 1) {
+        // TensorV2 & (2d or 3d) && storageShape 1d
+        if (context_->InputIsView(0) && (selfViewShape.GetDimNum() == 3 || selfViewShape.GetDimNum() == 2) &&
+            mat2Shape.GetDimNum() == 2 && selfStorageShape.GetDimNum() == 1) {
             auto selfViewStride = context_->GetInputStride(0);
-            tilingData.sliceM = static_cast<uint32_t>(selfViewShape[1]); // sliceM=self[1], ndNum = baseM/sliceM
-            tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0)); // oriM * srcK
+            if (selfViewShape.GetDimNum() == 3) {
+                tilingData.sliceM = static_cast<uint32_t>(selfViewShape[1]);
+                tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0));
+            } else {
+                tilingData.sliceM = 1;
+                tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0));
+            }
         } else {
             tilingData.sliceM = runInfo_.baseM;
             tilingData.srcNdStride = 1;
@@ -460,12 +465,17 @@ protected:
         auto mat2Shape = mat2InputShape->GetOriginShape();
         auto selfStorageShape = selfInputShape->GetStorageShape();
         // 非连续Slice校验
-        // TensorV2 & 3d && storageShape 1d
-        if (context_->InputIsView(0) && selfViewShape.GetDimNum() == 3 && mat2Shape.GetDimNum() == 2 &&
-            selfStorageShape.GetDimNum() == 1) {
+        // TensorV2 & (2d or 3d) && storageShape 1d
+        if (context_->InputIsView(0) && (selfViewShape.GetDimNum() == 3 || selfViewShape.GetDimNum() == 2) &&
+            mat2Shape.GetDimNum() == 2 && selfStorageShape.GetDimNum() == 1) {
             auto selfViewStride = context_->GetInputStride(0);
-            tilingData.sliceM = static_cast<uint32_t>(selfViewShape[1]); // sliceM=self[1], ndNum = baseM/sliceM
-            tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0)); // oriM * srcK
+            if (selfViewShape.GetDimNum() == 3) {
+                tilingData.sliceM = static_cast<uint32_t>(selfViewShape[1]);
+                tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0));
+            } else {
+                tilingData.sliceM = 1;
+                tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0));
+            }
         } else {
             tilingData.sliceM = runInfo_.baseM;
             tilingData.srcNdStride = 1;
