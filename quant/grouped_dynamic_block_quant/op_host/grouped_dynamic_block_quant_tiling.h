@@ -46,6 +46,7 @@ TILING_DATA_FIELD_DEF(int64_t, tailBlockFactor);       // 切分轴上尾循环�
 TILING_DATA_FIELD_DEF(int64_t, groupBlockNumHeadCore); // 头核计算groupBlock个数
 TILING_DATA_FIELD_DEF(int64_t, groupBlockNumTailCore); // 尾核计算groupBlock个数
 TILING_DATA_FIELD_DEF(int64_t, maxUbRow);              // 每个group单次循环的数据大小
+TILING_DATA_FIELD_DEF(int64_t, colBatchFactor);        // 列方向批量处理的block数
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(GroupedDynamicBlockQuant, GroupedDynamicBlockQuantTilingData)
@@ -81,6 +82,7 @@ struct GroupedDynamicBlockQuantTilingParam {
     int64_t groupBlockNumHeadCore = 0;
     int64_t groupBlockNumTailCore = 0;
     int64_t maxUbRow = 0;
+    int64_t colBatchFactor = 1;
 };
 
 enum class RoundModeList : int64_t {
