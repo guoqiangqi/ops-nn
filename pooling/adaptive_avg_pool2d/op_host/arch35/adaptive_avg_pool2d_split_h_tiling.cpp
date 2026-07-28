@@ -202,41 +202,6 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
         computeInfo_.hiFactor = bestHiF;
         computeInfo_.hoFactor = bestHoF;
 
-        // Scan hoFactor downward: larger hoFactor causes ho-fan-out (redundant compute),
-        // but smaller hoFactor increases block count and DMA-call overhead.
-        // Cost = blockFactor * (totalWeighted * wIn + totalBatches * DMA_OVERHEAD).
-        // wIn scales compute per pair; DMA_OVERHEAD accounts for per-batch fixed cost.
-        {
-            constexpr uint64_t DMA_OVERHEAD = 256;
-            uint64_t scanBestHoF = bestHoF;
-            uint64_t scanBestCost = UINT64_MAX;
-            uint64_t scanBestHoOuter = 1;
-            for (uint64_t tryHoF = 1; tryHoF <= bestHoF; tryHoF++) {
-                computeInfo_.hoFactor = tryHoF;
-                CalUbBlockFactor(computeInfo_);
-                uint64_t hoOuter = computeInfo_.hoOuter;
-                uint64_t totalWeighted = 0;
-                uint64_t totalBatches = 0;
-                for (uint64_t hoIdx = 0; hoIdx < hoOuter; hoIdx++) {
-                    uint64_t hoStart = hoIdx * tryHoF;
-                    uint64_t hoEnd = std::min(hoStart + tryHoF, input_.hOut);
-                    uint64_t hoSize = hoEnd - hoStart;
-                    uint64_t hiMin = (hoStart * input_.hIn) / input_.hOut;
-                    uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
-                    uint64_t batches = Ops::Base::CeilDiv(hiMax - hiMin, bestHiF);
-                    totalWeighted += batches * hoSize;
-                    totalBatches += batches;
-                }
-                uint64_t cost = computeInfo_.blockFactor * (totalWeighted * input_.wIn + totalBatches * DMA_OVERHEAD);
-                if (cost * scanBestHoOuter < scanBestCost * hoOuter) {
-                    scanBestCost = cost;
-                    scanBestHoOuter = hoOuter;
-                    scanBestHoF = tryHoF;
-                }
-            }
-            computeInfo_.hoFactor = scanBestHoF;
-        }
-
         OptimizeHoFactorForCores(computeInfo_);
     } else {
         // W↑: also DMA-call-bound when wIn is small. Search hiF upward like W↓.
