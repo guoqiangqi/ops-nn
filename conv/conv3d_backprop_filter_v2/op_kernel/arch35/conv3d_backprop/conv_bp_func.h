@@ -71,7 +71,7 @@ __aicore__ inline void ComputeNormal(Intf* self, Out2L1ScalarParams& out2L1Param
 
     uint64_t batchDoutEndIdx = self->ctx.batchDoutStartIdx_ + self->ctx.singleShapeBatch_;
     for (uint64_t batchDoutIdx = self->ctx.batchDoutStartIdx_; batchDoutIdx < batchDoutEndIdx; batchDoutIdx++) {
-        bool skipCurrentDinCompute = false;
+        bool skipCurrentDinCompute = false; // dinIdx小于padFront或大于din+padFront则跳过本轮计算
         UpdateSrcAddrBaseOnBatchDoutIdx<Intf>(self, batchDoutIdx, out2L1Params, skipCurrentDinCompute);
         if (skipCurrentDinCompute) {
             continue;

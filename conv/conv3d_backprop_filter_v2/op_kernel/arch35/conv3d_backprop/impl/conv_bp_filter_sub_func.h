@@ -23,6 +23,7 @@
 
 namespace ConvolutionBackpropFunc {
 constexpr uint16_t MMAD_THRESHOLD = 2560;
+constexpr uint32_t L1_ALIGN_32 = 32;
 
 template <class Intf>
 __aicore__ inline void CheckTiling(Intf* self)
