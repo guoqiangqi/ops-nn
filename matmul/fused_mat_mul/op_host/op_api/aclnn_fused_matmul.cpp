@@ -375,15 +375,14 @@ static const aclTensor* BuildSplitEpilogueOp(const aclTensor* splitMmOut, const 
 {
     auto contiguousMmOut = l0op::Contiguous(splitMmOut, executor);
     CHECK_RET(contiguousMmOut != nullptr, nullptr);
-    const aclTensor* epilogueInput = contiguousMmOut;
     const aclTensor* fusionOut = nullptr;
     if (contiguousX3 != nullptr) {
-        if (epilogueInput->GetDataType() == DataType::DT_FLOAT && contiguousX3->GetDataType() != DataType::DT_FLOAT) {
+        if (contiguousMmOut->GetDataType() == DataType::DT_FLOAT && contiguousX3->GetDataType() != DataType::DT_FLOAT) {
             contiguousX3 = l0op::Cast(contiguousX3, DataType::DT_FLOAT, executor);
             CHECK_RET(contiguousX3 != nullptr, nullptr);
         }
         int64_t x3Numel = contiguousX3->GetViewShape().GetShapeSize();
-        int64_t mmOutNumel = epilogueInput->GetViewShape().GetShapeSize();
+        int64_t mmOutNumel = contiguousMmOut->GetViewShape().GetShapeSize();
         if (x3Numel <= 0 || mmOutNumel % x3Numel != 0) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                 "aclnnFusedMatmul", "mmOutNumel, x3Numel", FormatString("%ld, %ld", mmOutNumel, x3Numel).c_str(),
@@ -391,7 +390,7 @@ static const aclTensor* BuildSplitEpilogueOp(const aclTensor* splitMmOut, const 
             return nullptr;
         }
         int64_t batchDim = mmOutNumel / x3Numel;
-        auto flatMmOut = l0op::Reshape(epilogueInput, {batchDim, x3Numel}, executor);
+        auto flatMmOut = l0op::Reshape(contiguousMmOut, {batchDim, x3Numel}, executor);
         CHECK_RET(flatMmOut != nullptr, nullptr);
         auto flatX3 = l0op::Reshape(contiguousX3, {x3Numel}, executor);
         CHECK_RET(flatX3 != nullptr, nullptr);
@@ -402,7 +401,7 @@ static const aclTensor* BuildSplitEpilogueOp(const aclTensor* splitMmOut, const 
         }
         CHECK_RET(fusionOut != nullptr, nullptr);
     } else {
-        fusionOut = epilogueInput;
+        fusionOut = contiguousMmOut;
     }
     auto castOut = l0op::Cast(fusionOut, mmOpInfo.ori_info.output_dtype, executor);
     CHECK_RET(castOut != nullptr, nullptr);
