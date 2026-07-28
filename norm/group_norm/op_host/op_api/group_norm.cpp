@@ -54,4 +54,25 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*> GroupNorm(const aclTensor* 
     return GroupNormAICore(x, gamma, beta, numGroups, eps, isTraining, y, mean, variance, executor);
 }
 
+const std::tuple<aclTensor*, aclTensor*, aclTensor*> GroupNormRegbase(const aclTensor* x, const aclTensor* gamma,
+                                                                     const aclTensor* beta, int64_t N,
+                                                                     int64_t numGroups, float eps, bool isTraining,
+                                                                     aclOpExecutor* executor)
+{
+    L0_DFX(GroupNormRegbase, x, gamma, beta, N, numGroups, eps, isTraining);
+    auto y = executor->AllocTensor(x->GetViewShape(), x->GetDataType(), x->GetViewFormat());
+    auto mean = executor->AllocTensor(op::Shape({N, numGroups}), x->GetDataType(), op::Format::FORMAT_ND);
+    auto rstd = executor->AllocTensor(op::Shape({N, numGroups}), x->GetDataType(), op::Format::FORMAT_ND);
+    if (y == nullptr || mean == nullptr || rstd == nullptr) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "GroupNormRegbase alloc output tensor failed.");
+        return std::tuple(nullptr, nullptr, nullptr);
+    }
+    auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(
+        GroupNorm, OP_INPUT(x, gamma, beta), OP_OUTPUT(y, mean, rstd),
+        OP_ATTR(numGroups, op::ToString(op::Format::FORMAT_NHWC).GetString(), eps, isTraining));
+    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(retAicore != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr, nullptr),
+                                         "GroupNorm add to aicore launch list failed.");
+    return std::tie(y, mean, rstd);
+}
+
 } // namespace l0op
