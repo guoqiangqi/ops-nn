@@ -291,7 +291,7 @@ aclnnStatus aclnnChamferDistanceBackward(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnChamferDistanceBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnChamferDistanceBackward为确定性实现。
 
 ## 调用示例
 
