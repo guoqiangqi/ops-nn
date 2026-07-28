@@ -41,27 +41,27 @@ struct CTCLossV3TilingData4AscendC {
 #undef GET_TILING_DATA
 #endif
 
-#define GET_TILING_DATA(tilingData, tilingPointer)                                                    \
-    CTCLossV3TilingData4AscendC tilingData;                                                           \
-    auto tilingDataPointer = reinterpret_cast<CTCLossV3TilingData4AscendC*>(tilingPointer);            \
-    (tilingData).maxInputLength = tilingDataPointer->maxInputLength;                                   \
-    (tilingData).maxTargetLength = tilingDataPointer->maxTargetLength;                                 \
-    (tilingData).lpInputStride = tilingDataPointer->lpInputStride;                                     \
-    (tilingData).lpBatchStride = tilingDataPointer->lpBatchStride;                                     \
-    (tilingData).lpCharStride = tilingDataPointer->lpCharStride;                                       \
-    (tilingData).laBatchStride = tilingDataPointer->laBatchStride;                                     \
-    (tilingData).laInputStride = tilingDataPointer->laInputStride;                                     \
-    (tilingData).laTargetStride = tilingDataPointer->laTargetStride;                                   \
-    (tilingData).tgTargetStride = tilingDataPointer->tgTargetStride;                                   \
-    (tilingData).batchSize = tilingDataPointer->batchSize;                                             \
-    (tilingData).blank = tilingDataPointer->blank;                                                     \
-    (tilingData).zeroInfinity = tilingDataPointer->zeroInfinity;                                       \
-    (tilingData).blockDimX = tilingDataPointer->blockDimX;                                             \
-    (tilingData).blockDimY = tilingDataPointer->blockDimY;                                             \
-    (tilingData).targetsDim = tilingDataPointer->targetsDim;                                           \
-    (tilingData).tgBatchStride = tilingDataPointer->tgBatchStride;                                     \
-    (tilingData).workspaceSize = tilingDataPointer->workspaceSize;                                     \
-    (tilingData).gridY = tilingDataPointer->gridY;                                                     \
+#define GET_TILING_DATA(tilingData, tilingPointer)                                          \
+    CTCLossV3TilingData4AscendC tilingData;                                                 \
+    auto tilingDataPointer = reinterpret_cast<CTCLossV3TilingData4AscendC*>(tilingPointer); \
+    (tilingData).maxInputLength = tilingDataPointer->maxInputLength;                        \
+    (tilingData).maxTargetLength = tilingDataPointer->maxTargetLength;                      \
+    (tilingData).lpInputStride = tilingDataPointer->lpInputStride;                          \
+    (tilingData).lpBatchStride = tilingDataPointer->lpBatchStride;                          \
+    (tilingData).lpCharStride = tilingDataPointer->lpCharStride;                            \
+    (tilingData).laBatchStride = tilingDataPointer->laBatchStride;                          \
+    (tilingData).laInputStride = tilingDataPointer->laInputStride;                          \
+    (tilingData).laTargetStride = tilingDataPointer->laTargetStride;                        \
+    (tilingData).tgTargetStride = tilingDataPointer->tgTargetStride;                        \
+    (tilingData).batchSize = tilingDataPointer->batchSize;                                  \
+    (tilingData).blank = tilingDataPointer->blank;                                          \
+    (tilingData).zeroInfinity = tilingDataPointer->zeroInfinity;                            \
+    (tilingData).blockDimX = tilingDataPointer->blockDimX;                                  \
+    (tilingData).blockDimY = tilingDataPointer->blockDimY;                                  \
+    (tilingData).targetsDim = tilingDataPointer->targetsDim;                                \
+    (tilingData).tgBatchStride = tilingDataPointer->tgBatchStride;                          \
+    (tilingData).workspaceSize = tilingDataPointer->workspaceSize;                          \
+    (tilingData).gridY = tilingDataPointer->gridY;                                          \
     (tilingData).usedCoreNum = tilingDataPointer->usedCoreNum;
 
 #endif // CTC_LOSS_V3_ARCH35_UT_TILING_DATA_H_
