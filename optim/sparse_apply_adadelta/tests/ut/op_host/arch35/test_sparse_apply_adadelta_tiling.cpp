@@ -93,13 +93,26 @@ static SparseApplyAdadeltaTilingResult DoSparseApplyAdadeltaTilingCase(
         return result;
     }
 
+    std::vector<int64_t> varVec(varShape);
+    std::vector<int64_t> gradVec;
+    gradVec.push_back(*indicesShape.begin());
+    for (size_t i = 1; i < varVec.size(); i++) {
+        gradVec.push_back(varVec[i]);
+    }
+    gert::StorageShape gradStorage;
+    gradStorage.MutableShape().SetDimNum(gradVec.size());
+    gradStorage.MutableStorageShape().SetDimNum(gradVec.size());
+    for (size_t i = 0; i < gradVec.size(); i++) {
+        gradStorage.MutableShape().SetDim(i, gradVec[i]);
+        gradStorage.MutableStorageShape().SetDim(i, gradVec[i]);
+    }
+
     gert::StorageShape varStorage = {varShape, varShape};
     gert::StorageShape accumStorage = {varShape, varShape};
     gert::StorageShape accumUpdateStorage = {varShape, varShape};
     gert::StorageShape lrStorage = {{1}, {1}};
     gert::StorageShape rhoStorage = {{1}, {1}};
     gert::StorageShape epsilonStorage = {{1}, {1}};
-    gert::StorageShape gradStorage = {varShape, varShape};
     gert::StorageShape indicesStorage = {indicesShape, indicesShape};
 
     SparseApplyAdadeltaUtCompileInfo compileInfo;
