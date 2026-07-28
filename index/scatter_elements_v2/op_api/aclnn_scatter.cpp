@@ -763,8 +763,9 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         CHECK_COND(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "LinearIndex failed!");
     }
 
-    // Block A: AICPU precision defects for mean/min — only when include_self=true (unfixable).
-    // include_self=false cases are handled by the identity-clearing workaround in Block B below.
+// Block A (disabled): AICPU precision defects for mean/min — unreachable under current API-level
+// restriction (only fp32+sum+include_self=true enters ExecScatterBase, so reduction is always "add").
+#if 0
     if (includeSelf && (reduction == REDUCTION_MEAN || reduction == REDUCTION_MIN) &&
         CheckUseAicpu(selfContiguous, indexContiguous, srcContiguous, dimInput, reduction)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -775,10 +776,11 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
                 op::ToString(selfContiguous->GetViewShape()).GetString(), dimInput);
         return ACLNN_ERR_PARAM_INVALID;
     }
+#endif
 
-    // Block B: include_self=false with V2 unavailable → identity-clearing workaround.
-    // Replace self[index] with the identity value for this reduction, then call with include_self=true.
-    // Works for all reductions except mean (which needs per-position count tracking).
+// Block B (disabled): include_self=false identity-clearing workaround — unreachable under current API-level
+// restriction (only include_self=true enters ExecScatterBase).
+#if 0
     if (!includeSelf &&
         !l0op::UseScatterElementsV2(selfContiguous, indexContiguous, srcContiguous, dimInput, selfDimNum, reduction)) {
         if (reduction == REDUCTION_MEAN &&
@@ -843,6 +845,7 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         includeSelf = true;
         OP_LOGW("scatter_reduce: self[index] cleared to identity, proceeding with include_self=true.");
     }
+#endif
 
     bool isCopy = (flagRebase || aicore910b) && self->GetData() != out->GetData();
     const aclTensor* scatterRes = DoScatterElements(selfContiguous, indexContiguous, srcContiguous, dimInput, isCopy,
