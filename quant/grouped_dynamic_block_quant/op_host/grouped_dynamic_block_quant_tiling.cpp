@@ -398,24 +398,21 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, GroupedDynam
                                       tilingParam.colNum % tilingParam.colBlockSize;
 
     tilingParam.uo = Ops::Base::CeilDiv(tilingParam.colNum, tilingParam.colBlockSize);
-    int64_t splitCoreData = tilingParam.uo * tilingParam.batchNum;
-
-    bool isNotNeedCutGroup = splitCoreData >= tilingParam.totalCoreNum;
-    if (isNotNeedCutGroup) {
-        tilingParam.usedCoreNum = tilingParam.totalCoreNum;
-        tilingParam.groupBlockNumHeadCore = Ops::Base::CeilDiv(splitCoreData, tilingParam.usedCoreNum);
-        tilingParam.groupBlockNumTailCore = tilingParam.groupBlockNumHeadCore - 1;
-        tilingParam.tailCoreNum = tilingParam.groupBlockNumHeadCore * tilingParam.usedCoreNum - splitCoreData;
-        tilingParam.headCoreNum = tilingParam.usedCoreNum - tilingParam.tailCoreNum;
-        tilingParam.groupBlockNumHeadCore *= tilingParam.groupNum;
-        tilingParam.groupBlockNumTailCore *= tilingParam.groupNum;
+    int64_t totalElements = tilingParam.batchNum * tilingParam.rowNum * tilingParam.colNum;
+    constexpr int64_t ELEMS_TINY_THRESHOLD = 20000;
+    constexpr int64_t ELEMS_PER_CORE = 1024;
+    int64_t avgGroupSize = tilingParam.rowNum / tilingParam.groupNum;
+    int64_t estMBlocksPerGroup = (avgGroupSize > 0) ? Ops::Base::CeilDiv(avgGroupSize, tilingParam.rowBlockSize) : 1;
+    int64_t estTotalBlocks = tilingParam.batchNum * tilingParam.groupNum * estMBlocksPerGroup * tilingParam.uo;
+    if (totalElements <= ELEMS_TINY_THRESHOLD) {
+        int64_t dataCore = Ops::Base::CeilDiv(totalElements, ELEMS_PER_CORE);
+        int64_t batchCore = tilingParam.batchNum;
+        tilingParam.usedCoreNum = std::min(tilingParam.totalCoreNum,
+                                           std::max<int64_t>({DIGIT_ONE, dataCore, batchCore}));
+    } else if (estTotalBlocks < tilingParam.totalCoreNum) {
+        tilingParam.usedCoreNum = std::max<int64_t>(DIGIT_ONE, estTotalBlocks);
     } else {
-        splitCoreData *= tilingParam.groupNum;
-        tilingParam.usedCoreNum = std::min(splitCoreData, tilingParam.totalCoreNum);
-        tilingParam.groupBlockNumHeadCore = Ops::Base::CeilDiv(splitCoreData, tilingParam.usedCoreNum);
-        tilingParam.groupBlockNumTailCore = tilingParam.groupBlockNumHeadCore - 1;
-        tilingParam.tailCoreNum = tilingParam.groupBlockNumHeadCore * tilingParam.usedCoreNum - splitCoreData;
-        tilingParam.headCoreNum = tilingParam.usedCoreNum - tilingParam.tailCoreNum;
+        tilingParam.usedCoreNum = tilingParam.totalCoreNum;
     }
 
     // 推导公式
@@ -433,6 +430,29 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, GroupedDynam
                                    totalElementSize;
 
     CalcTilingKey(inDtype, outDtype, blockIsSmallThanUB, tilingParam);
+
+    // wide-N 优化：当 rowBlockSize=1 且 M 轴行数远小于 maxUbRow 时，UB 的 M 轴容量被浪费。
+    // 将 UB 容量从 M 轴转向 N 轴批量加载：每次 CopyIn 加载 nBatch 个 N 轴 sub-block，
+    // 在 UB 内循环计算每个 colBlockSize 元素的 scale，将 MTE 调度次数降低 nBatch 倍。
+    // 条件：rowBlockSize==1，M 轴总行数(rowNum*batchNum) 不足 maxUbRow 的一半，N 轴 block 数足够多。
+    // 支持 colNum 不能被 colBlockSize 整除的场景：最后一个 sub-block 的部分元素由 kernel 逐块处理。
+    if (blockIsSmallThanUB && tilingParam.rowBlockSize == BLOCK_SIZE_1 &&
+        tilingParam.rowNum * tilingParam.batchNum < tilingParam.maxUbRow / 2 && tilingParam.uo > 4) {
+        int64_t nBatchLimit = tilingParam.maxUbRow - 1;
+        int64_t nBatch = std::min(nBatchLimit, tilingParam.uo);
+        int64_t originalUo = tilingParam.uo;
+        tilingParam.blockFactor = nBatch * tilingParam.colBlockSize;
+        int64_t tailSubBlocks = (originalUo % nBatch == 0) ? nBatch : (originalUo % nBatch);
+        int64_t colTailSize = tilingParam.colNum % tilingParam.colBlockSize;
+        if (colTailSize == 0) {
+            tilingParam.tailBlockFactor = tailSubBlocks * tilingParam.colBlockSize;
+        } else {
+            tilingParam.tailBlockFactor = (tailSubBlocks - 1) * tilingParam.colBlockSize + colTailSize;
+        }
+        tilingParam.uo = Ops::Base::CeilDiv(originalUo, nBatch);
+        tilingParam.headCoreNum = nBatch;
+        tilingParam.tailCoreNum = colTailSize;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
