@@ -327,52 +327,73 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::ScatterSingle
         uint32_t copyLengthTail = vCurSingleCore - (copyTimes - 1) * scatterLength;
         GetPValue(bCntIndex);
         constexpr uint32_t DATA_PER_BLOCK = BLOCK_BYTES / sizeof(inputT);
+        bool thresholdCrossed = false;
         for (uint32_t cpIndex = 0; cpIndex < copyTimes; cpIndex++) {
             uint32_t curCopyLength = cpIndex == (copyTimes - 1) ? copyLengthTail : copyLength;
             int64_t gmOffset = vCntIndex < singleCoreVTail ?
                                    bCntIndex * vocabSize_ + vCntIndex * (singleCoreV + 1) + cpIndex * copyLength :
                                    bCntIndex * vocabSize_ + vCntIndex * singleCoreV + singleCoreVTail +
                                        cpIndex * copyLength;
-            DataCopyPad(cumsumLocal, softMaxGm[gmOffset],
-                        {1, static_cast<uint32_t>(curCopyLength * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+            if (!thresholdCrossed) {
+                DataCopyPad(cumsumLocal, softMaxGm[gmOffset],
+                            {1, static_cast<uint32_t>(curCopyLength * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+            }
             DataCopyPad(sortedIndicesLocal, mGmSortedIndices_[gmOffset],
                         {1, static_cast<uint32_t>(curCopyLength * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
             DataCopyPad(sortedValueLocal, mGmSortedValue_[gmOffset],
                         {1, static_cast<uint32_t>(curCopyLength * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
             MTE2ToSSync();
 
-            if (cumsumLocal.GetValue(curCopyLength - 1) <= pValue) {
+            if (!thresholdCrossed && cumsumLocal.GetValue(curCopyLength - 1) <= pValue) {
                 continue;
             }
-            uint32_t collectCount = 0;
-            uint32_t scatterLoop = CeilDiv(curCopyLength, SCATTER_PART_LENGTH);
-            uint32_t scatterNumsTail = curCopyLength - (scatterLoop - 1) * SCATTER_PART_LENGTH;
-            for (uint32_t scatterLoopIndex = 0; scatterLoopIndex < scatterLoop; scatterLoopIndex++) {
-                uint32_t curScatterNums = scatterLoopIndex == (scatterLoop - 1) ? scatterNumsTail : SCATTER_PART_LENGTH;
-                if (cumsumLocal.GetValue(scatterLoopIndex * SCATTER_PART_LENGTH + curScatterNums - 1) <= pValue) {
-                    continue;
-                }
-                for (uint32_t scatterIndex = 0; scatterIndex < curScatterNums; scatterIndex++) {
-                    int64_t scatterOffset = scatterLoopIndex * SCATTER_PART_LENGTH + scatterIndex;
-                    if (cumsumLocal.GetValue(scatterOffset) <= pValue) {
+
+            uint32_t startIdx = 0;
+            if (!thresholdCrossed) {
+                uint32_t scatterLoop = CeilDiv(curCopyLength, SCATTER_PART_LENGTH);
+                uint32_t scatterNumsTail = curCopyLength - (scatterLoop - 1) * SCATTER_PART_LENGTH;
+                for (uint32_t scatterLoopIndex = 0; scatterLoopIndex < scatterLoop; scatterLoopIndex++) {
+                    uint32_t curScatterNums =
+                        scatterLoopIndex == (scatterLoop - 1) ? scatterNumsTail : SCATTER_PART_LENGTH;
+                    uint32_t blockEndIdx = scatterLoopIndex * SCATTER_PART_LENGTH + curScatterNums - 1;
+                    if (cumsumLocal.GetValue(blockEndIdx) <= pValue) {
                         continue;
                     }
-                    scatterAlignedLocal.SetValue(collectCount * DATA_PER_BLOCK,
-                                                 sortedValueLocal.GetValue(scatterOffset));
-                    collectIndicesLocal.SetValue(collectCount, sortedIndicesLocal.GetValue(scatterOffset));
-                    collectCount++;
+                    for (uint32_t i = 0; i < curScatterNums; i++) {
+                        uint32_t offset = scatterLoopIndex * SCATTER_PART_LENGTH + i;
+                        if (cumsumLocal.GetValue(offset) > pValue) {
+                            startIdx = offset;
+                            thresholdCrossed = true;
+                            break;
+                        }
+                    }
+                    if (thresholdCrossed) {
+                        break;
+                    }
+                }
+                if (!thresholdCrossed) {
+                    continue;
                 }
             }
-            if (collectCount > 0) {
-                SToMTE3Sync();
-                for (uint32_t idx = 0; idx < collectCount; idx++) {
-                    int32_t lineIndex = collectIndicesLocal.GetValue(idx);
-                    DataCopyPad(mGmOut_[bCntIndex * vocabSize_ + lineIndex],
-                                scatterAlignedLocal[idx * DATA_PER_BLOCK],
-                                {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
-                }
-                MTE3ToSSync();
+
+            uint32_t collectCount = curCopyLength - startIdx;
+            constexpr uint32_t BRCB_ELEM_PER_REP = 8;
+            constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
+            uint32_t brcbAlignedStart = (startIdx / BRCB_SRC_ALIGN) * BRCB_SRC_ALIGN;
+            uint32_t brcbSrcCount = collectCount + (startIdx - brcbAlignedStart);
+            uint8_t brcbRepeatTimes = static_cast<uint8_t>(CeilDiv(brcbSrcCount, BRCB_ELEM_PER_REP));
+            Brcb(scatterAlignedLocal, sortedValueLocal[brcbAlignedStart], brcbRepeatTimes, {1, 8});
+            PipeBarrier<PIPE_V>();
+
+            uint32_t brcbValueOffset = startIdx - brcbAlignedStart;
+            SToMTE3Sync();
+            for (uint32_t idx = 0; idx < collectCount; idx++) {
+                int32_t lineIndex = sortedIndicesLocal.GetValue(startIdx + idx);
+                DataCopyPad(mGmOut_[bCntIndex * vocabSize_ + lineIndex],
+                            scatterAlignedLocal[(brcbValueOffset + idx) * DATA_PER_BLOCK],
+                            {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
             }
+            MTE3ToSSync();
         }
     }
 }
