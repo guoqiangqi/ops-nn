@@ -56,9 +56,8 @@ smooth_l1_loss/
 │   ├── smooth_l1_loss.cpp              # Kernel
 │   ├── CMakeLists.txt
 │   └── arch35/
-│       ├── smooth_l1_loss_dag.h        # DAG
-│       ├── smooth_l1_loss_tilingdata.h
-│       └── smooth_l1_loss_tiling_key.h
+│       ├── smooth_l1_loss.h            # Kernel 类
+│       └── smooth_l1_loss_tilingdata.h
 ├── op_graph/
 │   └── smooth_l1_loss_proto.h          # GEIR 原型
 ├── op_host/config/ascend950/
