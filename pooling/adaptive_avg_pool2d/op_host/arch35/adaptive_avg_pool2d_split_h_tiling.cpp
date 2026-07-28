@@ -94,15 +94,19 @@ bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
     if (input_.wOut > input_.wIn) {
         uint64_t baseOccupy = CalCommonUbOccupy(computeInfo_, input_.wIn);
         uint64_t wiBufSize = Ops::Base::CeilAlign(input_.wIn * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
-        // W↑ non-KW1 takes the kernel's two-phase path, which allocates tempSumBuf_ on top of the
-        // common buffers (see AdaptiveAvgPool2dSplitH::Init). Account for it here or the search can
-        // pick factors that overflow UB at runtime.
-        uint64_t tempSumBufSize = 0;
+        // W↑ non-KW1 takes the kernel's two-phase path, which allocates tempSumBuf_ *instead of*
+        // sumBuf_ (see AdaptiveAvgPool2dSplitH::Init). CalCommonUbOccupy above already counts
+        // sumBuf_ (wOutAlign*ncF*sizeof(float)), so swap it for tempSumBuf_ (wInAlign*ncF*sizeof(float)).
+        // Charging both left the search ~40KB short on shapes like 000381, capping hiFactor at 3
+        // when 6 fits.
         if (input_.wOut % input_.wIn != 0) {
             uint64_t wInAlignUp = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
-            tempSumBufSize = wInAlignUp * computeInfo_.ncFactor * sizeof(float);
+            uint64_t wOutAlignUp = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
+            uint64_t sumBufSize = wOutAlignUp * computeInfo_.ncFactor * sizeof(float);
+            uint64_t tempSumBufSize = wInAlignUp * computeInfo_.ncFactor * sizeof(float);
+            return (baseOccupy + wiBufSize + tempSumBufSize) <= (computeInfo_.availableUbSize + sumBufSize);
         }
-        return (baseOccupy + wiBufSize + tempSumBufSize) <= computeInfo_.availableUbSize;
+        return (baseOccupy + wiBufSize) <= computeInfo_.availableUbSize;
     }
     // W↓: compact layout with wOut and sizeof(T) for resQue. No sumBuf (SplitH doesn't use it).
     uint64_t wInAlign = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
