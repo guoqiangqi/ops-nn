@@ -35,7 +35,7 @@ public:
 
 private:
     ge::graphStatus GetShapeInfo();
-    template <int64_t R>
+    template<int64_t R>
     ge::graphStatus DoTilingAndSet();
 
     gert::TilingContext* ctx_;
