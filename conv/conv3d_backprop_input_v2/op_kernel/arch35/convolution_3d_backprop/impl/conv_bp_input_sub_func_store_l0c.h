@@ -289,7 +289,22 @@ static __aicore__ inline void LoadL0c2GmNdForKernelSplitH(Intf* self, const Glob
         dstOffset += self->ctx.headWi_ * self->ctx.tiling_->cin + skipDstOffset;
     }
 
-    if (self->ctx.midHi_ != 0) {                       // 需要中间块
+    if (self->ctx.midHi_ != 0) { // 需要中间块
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+        // A multi-row NDHWC Fixpipe can exceed the MTE address generator range on 5102 when dstNdStride is large.
+        // Keep the split-H computation and issue one independent Fixpipe instruction for each complete row.
+        fixPipeParams.params.ndNum = 1;
+        fixPipeParams.params.srcNdStride = 0;
+        fixPipeParams.params.dstNdStride = 0;
+        fixPipeParams.mSize = srcWi;
+        const int64_t dstRowStride =
+            skipDstOffset + static_cast<int64_t>(self->ctx.tiling_->wi) * self->ctx.tiling_->cin;
+        for (uint32_t hiIdx = 0; hiIdx < self->ctx.midHi_; ++hiIdx) {
+            LoadL0c2GMFixPipeRow(self, srcOffset, dstOffset, output, useC1Buf, fixPipeParams);
+            srcOffset += srcWi * BLOCK_CUBE;
+            dstOffset += dstRowStride;
+        }
+#else
         fixPipeParams.params.ndNum = self->ctx.midHi_; // 循环中间块的行数
         fixPipeParams.params.srcNdStride = srcWi;      // loop3_src_stride
         fixPipeParams.params.dstNdStride = skipDstOffset +
@@ -300,6 +315,7 @@ static __aicore__ inline void LoadL0c2GmNdForKernelSplitH(Intf* self, const Glob
         // BLOCK_CUBE: MMAD一次计算为16*16, fixpipe搬到gm的时候取L0c的数据应该固定c0为16，不能随数据类型变化
         srcOffset += self->ctx.midHi_ * srcWi * BLOCK_CUBE; // srcWi是一个子kernel中间块w的长度
         dstOffset += self->ctx.midHi_ * (fixPipeParams.params.dstNdStride);
+#endif
     }
 
     if (self->ctx.tailWi_ != 0) {             // 需要尾块
