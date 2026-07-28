@@ -95,12 +95,8 @@ __aicore__ inline void UpdateSrcAddrBaseOnBatchDoutIdx(Intf* self, uint64_t curL
 
 template <class Intf, class src0_T>
 __aicore__ inline void LoadToA1(Intf* self, bool cachePosA1, uint64_t kaIdx, const Out2L1ScalarParams& params,
-                                bool isLoadA1, uint64_t kaStepIdx, bool skipAlloc = false)
+                                uint64_t kaStepIdx)
 {
-    if (!isLoadA1) {
-        return;
-    }
-
     auto l1UseKa_ = (kaStepIdx + 1 == DivCeil(self->ctx.kIter_, self->ctx.tiling_->stepKa)) ?
                         self->ctx.singleShapeHo_ * self->ctx.singleShapeWo_ -
                             kaStepIdx * self->ctx.tiling_->stepKa * self->ctx.tiling_->baseK :
@@ -115,9 +111,6 @@ __aicore__ inline void LoadToA1(Intf* self, bool cachePosA1, uint64_t kaIdx, con
     }
 
     if (params.isLoad2L1A) {
-        if (skipAlloc) {
-            return;
-        }
         LocalTensor<typename Intf::SrcT> useA1Buf;
         if (cachePosA1) {
             useA1Buf = self->ctx.a1Ping_.template AllocTensor<typename Intf::SrcT>();
@@ -137,23 +130,13 @@ __aicore__ inline void LoadToA1(Intf* self, bool cachePosA1, uint64_t kaIdx, con
 
 template <class Intf, class src1_T>
 __aicore__ inline void LoadToB1(Intf* self, bool cachePosB1, const Out2L1ScalarParams& params, uint64_t kbStepIdx,
-                                bool& skipCurrentHiCompute, bool skipAlloc = false)
+                                bool& skipCurrentHiCompute)
 {
     skipCurrentHiCompute = false;
     if (params.isLoad2L1B) {
         B1HiCopyParams hiParams;
         if (CalB1HiCopyParams(self, kbStepIdx, params, hiParams)) {
             skipCurrentHiCompute = true;
-            return;
-        }
-        if (cachePosB1) {
-            self->ctx.bL1HiCopyLenPing = hiParams.hiCopyLen;
-            self->ctx.bL1PadUpPing = hiParams.padUp;
-        } else {
-            self->ctx.bL1HiCopyLenPong = hiParams.hiCopyLen;
-            self->ctx.bL1PadUpPong = hiParams.padUp;
-        }
-        if (skipAlloc) {
             return;
         }
         LocalTensor<typename Intf::SrcT> useB1Buf = cachePosB1 ?
@@ -166,8 +149,12 @@ __aicore__ inline void LoadToB1(Intf* self, bool cachePosB1, const Out2L1ScalarP
             LoadToB1Nd2Nz(self, hiParams.hiCopyLen, out2B1SrcAddrOffset, params, useB1Buf);
         }
         if (cachePosB1) {
+            self->ctx.bL1HiCopyLenPing = hiParams.hiCopyLen;
+            self->ctx.bL1PadUpPing = hiParams.padUp;
             self->ctx.b1Ping_.EnQue(useB1Buf);
         } else {
+            self->ctx.bL1HiCopyLenPong = hiParams.hiCopyLen;
+            self->ctx.bL1PadUpPong = hiParams.padUp;
             self->ctx.b1Pong_.EnQue(useB1Buf);
         }
     }
@@ -175,8 +162,7 @@ __aicore__ inline void LoadToB1(Intf* self, bool cachePosB1, const Out2L1ScalarP
 
 template <class Intf, class src1_T>
 __aicore__ inline void LoadToB1SplitKernelHW(Intf* self, bool cachePosB1, const Out2L1ScalarParams& params,
-                                             uint64_t kbStepIdx, uint64_t hkIdx, bool& skipCurrentHiCompute,
-                                             bool skipAlloc = false)
+                                             uint64_t kbStepIdx, uint64_t hkIdx, bool& skipCurrentHiCompute)
 {
     skipCurrentHiCompute = false;
     // 需要载入BL1的条件为，被计算的BL0块是BL1上的第一块数据，一次载入完整BL1大小
@@ -190,16 +176,6 @@ __aicore__ inline void LoadToB1SplitKernelHW(Intf* self, bool cachePosB1, const 
         B1HiCopyParams hiParams;
         if (CalB1HiCopyParamsSplitKernelHW(self, kbStepIdx, hkIdx, params, hiParams)) {
             skipCurrentHiCompute = true;
-            return;
-        }
-        if (cachePosB1) {
-            self->ctx.bL1HiCopyLenPing = hiParams.hiCopyLen;
-            self->ctx.bL1PadUpPing = Ceil(hiParams.padUp, self->ctx.tiling_->strideH);
-        } else {
-            self->ctx.bL1HiCopyLenPong = hiParams.hiCopyLen;
-            self->ctx.bL1PadUpPong = Ceil(hiParams.padUp, self->ctx.tiling_->strideH);
-        }
-        if (skipAlloc) {
             return;
         }
         LocalTensor<typename Intf::SrcT> useB1Buf = cachePosB1 ?
@@ -225,8 +201,12 @@ __aicore__ inline void LoadToB1SplitKernelHW(Intf* self, bool cachePosB1, const 
         }
 
         if (cachePosB1) {
+            self->ctx.bL1HiCopyLenPing = hiParams.hiCopyLen;
+            self->ctx.bL1PadUpPing = Ceil(hiParams.padUp, self->ctx.tiling_->strideH);
             self->ctx.b1Ping_.EnQue(useB1Buf);
         } else {
+            self->ctx.bL1HiCopyLenPong = hiParams.hiCopyLen;
+            self->ctx.bL1PadUpPong = Ceil(hiParams.padUp, self->ctx.tiling_->strideH);
             self->ctx.b1Pong_.EnQue(useB1Buf);
         }
     }

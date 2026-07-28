@@ -116,15 +116,14 @@ __aicore__ inline void InitTque(Intf* self)
     self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, AscendC::TOTAL_UB_SIZE);
 #endif
     if ASCEND_IS_AIC {
+        // 解L1 bank冲突，当前算子al1、bl1同时开db，此处简化处理
         uint32_t al1BoundByteSize = self->ctx.tiling_->al1Bound * sizeof(typename Intf::SrcT);
+        uint32_t al1BoundByteSizeAligned = AlignUp(al1BoundByteSize, L1_ALIGN_32);
         uint32_t bl1BoundByteSize = self->ctx.tiling_->bl1Bound * sizeof(typename Intf::SrcT);
-
-        // 解L1 bank冲突
-        constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
-        uint32_t al1BoundByteSizeAligned = AlignUp(al1BoundByteSize, 32);
-        uint32_t bl1BoundByteSizeAligned = AlignUp(bl1BoundByteSize, 32);
+        uint32_t bl1BoundByteSizeAligned = AlignUp(bl1BoundByteSize, L1_ALIGN_32);
 
         // 默认布局：A在offset 0，B紧接A；双缓冲pong在halfL1Size偏移处
+        constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
         auto addral1ping = Std::make_tuple(0U, al1BoundByteSizeAligned);
         auto addral1pong = Std::make_tuple(halfL1Size, al1BoundByteSizeAligned);
         auto addrbl1ping = Std::make_tuple(al1BoundByteSizeAligned, bl1BoundByteSizeAligned);
@@ -134,7 +133,7 @@ __aicore__ inline void InitTque(Intf* self)
         if (self->ctx.tiling_->al1Pbuffer > 1) {
             self->ctx.pipe_.InitBuffer(self->ctx.a1Pong_, addral1pong);
         }
-        
+
         self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, addrbl1ping);
         if (self->ctx.tiling_->bl1Pbuffer > 1) {
             self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, addrbl1pong);

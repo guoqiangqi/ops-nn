@@ -130,7 +130,7 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
         self->ctx.dstL0cOffset_ = dstL0cOffsetBase +
                                   (hwkLoopIdx - hwkLoopStart) * self->ctx.tiling_->baseM * self->ctx.tiling_->n0;
         initParasSplitKernelHW(self);
-        isFirstMmad = true;
+        bool isFirstMmad = true;
 
         uint64_t out2A1BatchDoutSrcAddrStart = out2L1Params.out2A1SrcAddr;
         uint64_t out2B1BatchDoutSrcAddrStart = out2L1Params.out2B1SrcAddr;
