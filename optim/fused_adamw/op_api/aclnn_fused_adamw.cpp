@@ -205,23 +205,23 @@ static aclnnStatus CheckParams(const aclTensorList* paramsRef, const aclTensorLi
     return ACLNN_SUCCESS;
 }
 
-const aclTensor* FlattenDims(const aclTensor* tensor, aclOpExecutor* executor)
-{
-    op::Shape shapeTensor = tensor->GetViewShape();
-    int64_t dimNum = shapeTensor.GetDimNum();
+// const aclTensor* FlattenDims(const aclTensor* tensor, aclOpExecutor* executor)
+// {
+//     op::Shape shapeTensor = tensor->GetViewShape();
+//     int64_t dimNum = shapeTensor.GetDimNum();
 
-    op::Shape newShape;
-    int64_t catdimSize = 1;
-    for (int64_t i = 0; i < dimNum; i++) {
-        catdimSize *= shapeTensor.GetDim(i);
-    }
-    newShape.AppendDim(catdimSize);
-    auto reshapeTensor = executor->CreateView(tensor, tensor->GetViewShape(), tensor->GetViewOffset());
-    reshapeTensor->SetViewShape(newShape);
-    reshapeTensor->SetOriginalShape(newShape);
-    reshapeTensor->SetStorageShape(newShape);
-    return reshapeTensor;
-}
+//     op::Shape newShape;
+//     int64_t catdimSize = 1;
+//     for (int64_t i = 0; i < dimNum; i++) {
+//         catdimSize *= shapeTensor.GetDim(i);
+//     }
+//     newShape.AppendDim(catdimSize);
+//     auto reshapeTensor = executor->CreateView(tensor, tensor->GetViewShape(), tensor->GetViewOffset());
+//     reshapeTensor->SetViewShape(newShape);
+//     reshapeTensor->SetOriginalShape(newShape);
+//     reshapeTensor->SetStorageShape(newShape);
+//     return reshapeTensor;
+// }
 
 static const aclTensorList* MakeContiguousTensorList(const aclTensorList* tensorList, aclOpExecutor* executor)
 {
@@ -232,7 +232,7 @@ static const aclTensorList* MakeContiguousTensorList(const aclTensorList* tensor
         }
         auto contiguous = l0op::Contiguous((*tensorList)[i], executor);
         CHECK_RET(contiguous != nullptr, nullptr);
-        contiguous = FlattenDims(contiguous, executor);
+        // contiguous = FlattenDims(contiguous, executor);
         contiguousTensors.emplace_back(contiguous);
     }
     return executor->AllocTensorList(contiguousTensors.data(), contiguousTensors.size());

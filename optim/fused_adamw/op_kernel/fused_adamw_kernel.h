@@ -185,7 +185,7 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP32(const uint64_t index, co
         }
     }
     
-    uint64_t offset = index * dataCount;
+    uint64_t offset = index * this->coreCalcMax;
     DataCopyParams copyParams = {1, static_cast<uint16_t>(dataCount * sizeof(float)), 0, 0};
     DataCopyPadParams padParams = {false, 0, 0, 0};
 

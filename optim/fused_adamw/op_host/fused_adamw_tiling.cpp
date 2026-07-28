@@ -50,7 +50,7 @@ constexpr uint32_t TENSOR_COUNT_BASE = 5;       // params, grads, exp_avg, exp_a
 constexpr uint32_t TENSOR_COUNT_AMSGRAD = 6;    // + max_exp_avg_sq
 constexpr uint32_t TENSOR_COUNT_BASE_OUT = 3;   // params, exp_avg, exp_avg_sq
 constexpr uint32_t TENSOR_COUNT_AMSGRAD_OUT = 4; // + max_exp_avg_sq
-constexpr uint32_t UB_EMPTY = 500; // + max_exp_avg_sq
+constexpr uint32_t UB_EMPTY = 1000; // + max_exp_avg_sq
 
 std::string FusedAdamWTiling::TilingDataToString() const
 {
