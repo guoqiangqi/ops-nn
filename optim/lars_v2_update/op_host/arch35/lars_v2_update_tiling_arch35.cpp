@@ -28,10 +28,6 @@ namespace {
 // TilingKey constants. The kernel binary uses these to select the
 // RANK=4 / RANK=8 template instantiation.
 // LARS_V2_UPDATE_RANK_4 / LARS_V2_UPDATE_RANK_8 defined in tiling_key.h
-// workspace = 16 MiB (same as adam).
-constexpr int64_t kWorkspaceBytes = 16 * 1024 * 1024;
-// Ascend950DT typical UB size fallback: 192 KiB.
-constexpr uint64_t kUbSizeFallback = 196608;
 
 // Extract an origin-shape dim list from a StorageShape (GetShapeInfo).
 std::vector<int64_t> ShapeToVector(const gert::StorageShape* shp)
@@ -119,7 +115,7 @@ void FillTilingData(LarsV2UpdateTilingData<kRank>* td, const SplitResult& split,
 //   1. GetShapeInfo — 6 in / 1 out shape + dtype_size + attrs; PadAndSqueeze; CheckBroadcastShape
 //   2. mapped = ChooseTilingKey(effective_rank)
 //   3. FindSplitAxis / MultiCoreSplit / per_buf_bytes / PrecomputeStrides
-//   4. SetTilingKey / SetBlockDim(multicore.num_cores) / workspaces[0]=16MB
+//   4. SetTilingKey / SetBlockDim(multicore.num_cores) / workspaces[0]=sysWorkspace
 //
 // key=4 -> TilingData4 (RANK=4 template), key=8 -> TilingData8 (RANK=8 template).
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
@@ -129,12 +125,10 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     auto platformInfo = context->GetPlatformInfo();
     platform_ascendc::PlatformAscendC plat(platformInfo);
     uint32_t coreNum = plat.GetCoreNumAiv();
-    if (coreNum == 0)
-        coreNum = 1;
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
     uint64_t ubSize = 0;
     plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    if (ubSize == 0)
-        ubSize = kUbSizeFallback;
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
 
     // --- step 1: collect 6 in / 1 out shapes + dtype_size + attrs ---
     std::vector<std::vector<int64_t>> in_shapes(kMaxInputSlots);
@@ -201,9 +195,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     context->SetBlockDim(static_cast<uint32_t>(mc.num_cores > 0 ? mc.num_cores : 1));
 
     size_t* ws = context->GetWorkspaceSizes(1);
-    if (ws != nullptr) {
-        ws[0] = static_cast<size_t>(kWorkspaceBytes);
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    ws[0] = static_cast<size_t>(plat.GetLibApiWorkSpaceSize());
     return ge::GRAPH_SUCCESS;
 }
 
