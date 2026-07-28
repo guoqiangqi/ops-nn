@@ -21,6 +21,8 @@ constexpr size_t MINIMUM_SHAPE_SIZE = 2UL;
 constexpr size_t MAXNUM_SHAPE_SIZE = 6UL;
 constexpr int64_t INT4_NUMS_IN_INT32 = 8UL;
 constexpr int64_t UNKNOWN_DIM_NUM = -2;
+constexpr size_t QUANT_SCALE_IDX = 4UL;
+constexpr size_t ATTR_DTYPE_IDX = 3UL;
 const char* NODE_NAME = "WeightQuantBatchMatmulV2";
 
 static bool BroadcastBatchDim(const int64_t dimA, const int64_t dimB, int64_t& dim)
@@ -154,11 +156,30 @@ static ge::graphStatus InferShapeForWeightQuantBatchMatmulV2(gert::InferShapeCon
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus InferDataTypeForWeightQuantBatchMatmulV2(gert::InferDataTypeContext* context)
+{
+    OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "context"), return ge::GRAPH_FAILED);
+    auto attrs = context->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const int64_t* outputDtype = attrs->GetAttrPointer<int64_t>(ATTR_DTYPE_IDX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, outputDtype);
+    auto xDtype = context->GetInputDataType(0);
+    auto quantScaleDtype = context->GetOptionalInputDataType(QUANT_SCALE_IDX);
+    bool isOutputDtypeINT8 = (*outputDtype == -1 && quantScaleDtype != ge::DT_UNDEFINED) ||
+                             (*outputDtype != -1 && static_cast<ge::DataType>(*outputDtype) == ge::DT_INT8);
+    context->SetOutputDataType(0, isOutputDtypeINT8 ? ge::DT_INT8 : xDtype);
+    OP_LOGD(context->GetNodeName(), "get x dtype %s, quant scale dtype %s and output dtype %ld, set y dtype %s",
+            ge::TypeUtils::DataTypeToAscendString(xDtype).GetString(),
+            ge::TypeUtils::DataTypeToAscendString(quantScaleDtype).GetString(), *outputDtype,
+            ge::TypeUtils::DataTypeToAscendString(context->GetOutputDataType(0)).GetString());
+    return ge::GRAPH_SUCCESS;
+}
 } // namespace
 
 namespace Ops::NN::MatMul {
 IMPL_OP_INFERSHAPE(WeightQuantBatchMatmulV2)
     .InferShape(InferShapeForWeightQuantBatchMatmulV2)
+    .InferDataType(InferDataTypeForWeightQuantBatchMatmulV2)
     .PrivateAttr("enable_uncache", (int64_t)0L)
     .PrivateAttr("fixed_shift_value", (int64_t)0L);
 }
