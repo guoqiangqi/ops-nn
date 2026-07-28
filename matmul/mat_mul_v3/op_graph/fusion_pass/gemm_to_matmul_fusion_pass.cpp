@@ -7,7 +7,21 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
+ 
+/*!
+ *                                        a            b
+ *                                        |            |
+ *                                     (cast_a)    (cast_b)  cast int8->fp16 if output dtype is fp32
+ *  a  b  c  alpha beta                     \        /
+ *  \  \  |    /    /                         matmul    alpha    c     beta
+ *        gemm               ===>                \       /        \     /
+ *          |                                       mul             mul
+ *        output                                       \           /
+ *                                                          add
+ *                                                            |
+ *                                                         output
+ */
+ 
 #include "gemm_to_matmul_fusion_pass.h"
 
 #include <cstdint>
@@ -21,6 +35,7 @@
 #include "ge/es_graph_builder.h"
 #include "ge/ge_utils.h"
 #include "ge/compliant_node_builder.h"
+#include "acl/acl_rt.h"
 
 using namespace ge;
 using namespace ge::es;
@@ -40,6 +55,17 @@ constexpr int32_t kGemmInputAlphaIdx = 3;
 constexpr int32_t kGemmInputBetaIdx = 4;
 constexpr int32_t kGemmOutputYIdx = 0;
 constexpr char kIntrinsicFixPipeL0c2Out[] = "Intrinsic_fix_pipe_l0c2out";
+constexpr int32_t kGeCompilerVersion900 = 90000000;
+
+int32_t GetGeCompilerVersionNum()
+{
+    int32_t version = 0;
+    if (aclsysGetVersionNum("ge_compiler", &version) != ACL_SUCCESS) {
+        OPS_LOG_E(kPassName, "Failed to get ge_compiler version, treat as 0.");
+        return 0;
+    }
+    return version;
+}
 
 es::EsTensorHolder CreateCastNode(const es::EsTensorHolder& input, const GNode& matchedNode, int64_t inputIdx,
                                   DataType dstDtype)
@@ -87,6 +113,36 @@ es::EsTensorHolder CreateMulNode(es::EsGraphBuilder& graphBuilder, const es::EsT
     AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), mulNode, 1);
     auto* yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(mulNode, 0);
     return es::EsTensorHolder(yHolder);
+}
+
+bool ValidateGemmNode(const GNode& matchedNode)
+{
+    TensorDesc aDesc;
+    TensorDesc bDesc;
+    TensorDesc cDesc;
+    TensorDesc alphaDesc;
+    TensorDesc betaDesc;
+    TensorDesc outDesc;
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputAIdx, aDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input a desc failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputBIdx, bDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input b desc failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputCIdx, cDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input c desc failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputAlphaIdx, alphaDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input alpha desc failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputBetaIdx, betaDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm input beta desc failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(kGemmOutputYIdx, outDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get gemm output desc failed."), return false);
+
+    ge::DataType outDtype = outDesc.GetDataType();
+    if (outDtype == DT_INT8) {
+        OPS_LOG_I(kPassName, "Output dtype is INT8, MatMulV2 does not support INT8 output, skip fusion.");
+        return false;
+    }
+
+    return true;
 }
 
 } // namespace
@@ -137,53 +193,20 @@ std::vector<PatternUniqPtr> GemmToMatmulFusionPass::Patterns()
 
 bool GemmToMatmulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
-    OPS_LOG_D(kPassName, "Enter MeetRequirements.");
+    OPS_LOG_D(kPassName, "Enter GemmToMatmulFusionPass MeetRequirements.");
+
+    if (GetGeCompilerVersionNum() < kGeCompilerVersion900) {
+        OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion.");
+        return false;
+    }
+
     NodeIo nodeIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get captured tensor."), return false);
     GNode matchedNode = nodeIo.node;
 
-    TensorDesc aDesc;
-    TensorDesc bDesc;
-    TensorDesc cDesc;
-    TensorDesc alphaDesc;
-    TensorDesc betaDesc;
-    TensorDesc outDesc;
-    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputAIdx, aDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm input a desc failed."), return false);
-    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputBIdx, bDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm input b desc failed."), return false);
-    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputCIdx, cDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm input c desc failed."), return false);
-    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputAlphaIdx, alphaDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm input alpha desc failed."), return false);
-    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kGemmInputBetaIdx, betaDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm input beta desc failed."), return false);
-    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(kGemmOutputYIdx, outDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get gemm output desc failed."), return false);
-
-    ge::DataType outDtype = outDesc.GetDataType();
-    if (outDtype == DT_INT8) {
-        OPS_LOG_I(kPassName, "Output dtype is INT8, MatMulV2 does not support INT8 output, skip fusion.");
+    if (!ValidateGemmNode(matchedNode)) {
         return false;
-    }
-
-    bool transposeA = false;
-    bool transposeB = false;
-    matchedNode.GetAttr("transpose_a", transposeA);
-    matchedNode.GetAttr("transpose_b", transposeB);
-
-    std::vector<int64_t> aDims = aDesc.GetShape().GetDims();
-    std::vector<int64_t> bDims = bDesc.GetShape().GetDims();
-    std::vector<int64_t> cDims = cDesc.GetShape().GetDims();
-    if (aDims.size() >= 2 && bDims.size() >= 2 && cDims.size() >= 2) {
-        int64_t m = transposeA ? aDims[aDims.size() - 1] : aDims[aDims.size() - 2];
-        int64_t n = transposeB ? bDims[bDims.size() - 2] : bDims[bDims.size() - 1];
-        if (m != cDims[cDims.size() - 2] || n != cDims[cDims.size() - 1]) {
-            OPS_LOG_I(kPassName, "MatMul result shape [m=%ld, n=%ld] != c shape [m=%ld, n=%ld], skip fusion.", m, n,
-                      cDims[cDims.size() - 2], cDims[cDims.size() - 1]);
-            return false;
-        }
     }
 
     PlatformInfo platformInfo;
@@ -200,19 +223,6 @@ bool GemmToMatmulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
     return true;
 }
 
-// clang-format off
-//                                        a            b
-//                                        |            |
-//                                     (cast_a)    (cast_b)  cast int8->fp16 if output dtype is fp32
-//  a  b  c  alpha beta                     \        /
-//  \  \  |    /    /                         matmul    alpha    c     beta
-//        gemm               ===>                \       /        \     /
-//          |                                       mul             mul
-//        output                                       \           /
-//                                                          add
-//                                                            |
-//                                                         output
-// clang-format on
 std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
 {
     OPS_LOG_D(kPassName, "Enter Replacement, begin building replacement graph.");
@@ -223,12 +233,8 @@ std::unique_ptr<Graph> GemmToMatmulFusionPass::Replacement(const std::unique_ptr
 
     bool transposeA = false;
     bool transposeB = false;
-    if (matchedNode.GetAttr("transpose_a", transposeA) != GRAPH_SUCCESS) {
-        OPS_LOG_W(kPassName, "Failed to get gemm's transpose_a.");
-    }
-    if (matchedNode.GetAttr("transpose_b", transposeB) != GRAPH_SUCCESS) {
-        OPS_LOG_W(kPassName, "Failed to get gemm's transpose_b.");
-    }
+    matchedNode.GetAttr("transpose_a", transposeA);
+    matchedNode.GetAttr("transpose_b", transposeB);
 
     TensorDesc aInDesc;
     TensorDesc bInDesc;
