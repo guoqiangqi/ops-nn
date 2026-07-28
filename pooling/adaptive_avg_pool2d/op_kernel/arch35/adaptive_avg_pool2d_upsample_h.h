@@ -64,8 +64,8 @@ private:
     __aicore__ inline void ClearOutBufRows(int64_t hoStart, int64_t hoCount);
     __aicore__ inline void EarlyCastTransOut(int64_t hoNum);
     __aicore__ inline void EarlyCastCopyOut(int64_t ncIdx, int64_t ncNum, int64_t hoGlobal, int64_t hoNum);
-    __aicore__ inline void CompactCopyOut(int64_t ncIdx, int64_t ncNum, int64_t compactHoNum,
-                                          int64_t hoGlobalStart, int64_t hoNum);
+    __aicore__ inline void CompactCopyOut(int64_t ncIdx, int64_t ncNum, int64_t compactHoNum, int64_t hoGlobalStart,
+                                          int64_t hoNum);
     __aicore__ inline void CompactEarlyCastCopyOut(int64_t ncIdx, int64_t ncNum, int64_t compactHoNum,
                                                    int64_t hoGlobalStart, int64_t hoNum);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
@@ -86,7 +86,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Init(GM_A
         return;
     }
     isWUpsample_ = (this->tilingData_->wOut > this->tilingData_->wIn);
-    isBulkWReduce_ = IsSameType<T, float>::value && !isWUpsample_ && (this->tilingData_->wIn == this->tilingData_->wOut + 1);
+    isBulkWReduce_ = IsSameType<T, float>::value && !isWUpsample_ &&
+                     (this->tilingData_->wIn == this->tilingData_->wOut + 1);
     uint64_t vfLenI32 = AAP_V_REG_SIZE / sizeof(int32_t);
     uint64_t wBufSize = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->wOut), vfLenI32) * sizeof(int32_t);
     uint64_t transRowAlign = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->hiFactor) * this->wInAlign_,
@@ -163,7 +164,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Accumulat
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::AccumulateWBulk(int64_t rowOffset,
-                                                                                        int64_t hoLocal)
+                                                                                       int64_t hoLocal)
 {
     if constexpr (IsSameType<T, float>::value) {
         LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
@@ -200,8 +201,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Accumulat
                     MicroAPI::Duplicate(sumReg, 0.0f);
                     ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + vfLenFp32);
                     MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg,
-                                                   inputOffset + this->vlNum_ + vfLenFp32);
+                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + this->vlNum_ + vfLenFp32);
                     MicroAPI::Add(sumReg, sumReg, inputReg, preg);
                     MicroAPI::DataCopy(outReg, outAddr + outOffset + vfLenFp32);
                     MicroAPI::Add(outReg, outReg, sumReg, preg);
@@ -516,8 +516,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAndScatterBulk(int64_t rowOffset,
-                                                                                              int64_t hoStart,
-                                                                                              int64_t hoCount)
+                                                                                             int64_t hoStart,
+                                                                                             int64_t hoCount)
 {
     if constexpr (IsSameType<T, float>::value) {
         LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
@@ -558,8 +558,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
                     MicroAPI::Duplicate(sumReg, 0.0f);
                     ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + vfLenFp32);
                     MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg,
-                                                   inputOffset + this->vlNum_ + vfLenFp32);
+                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + this->vlNum_ + vfLenFp32);
                     MicroAPI::Add(sumReg, sumReg, inputReg, preg);
                     for (uint16_t j = 0; j < hoCnt; j++) {
                         uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) * rowStride +
@@ -631,9 +630,10 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::EarlyCast
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CompactCopyOut(
-    int64_t ncIdx, int64_t ncNum, int64_t compactHoNum,
-    int64_t hoGlobalStart, int64_t hoNum)
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CompactCopyOut(int64_t ncIdx, int64_t ncNum,
+                                                                                      int64_t compactHoNum,
+                                                                                      int64_t hoGlobalStart,
+                                                                                      int64_t hoNum)
 {
     int64_t hIn = this->tilingData_->hIn;
     int64_t hOut = this->tilingData_->hOut;
@@ -710,8 +710,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CompactCo
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CompactEarlyCastCopyOut(
-    int64_t ncIdx, int64_t ncNum, int64_t compactHoNum,
-    int64_t hoGlobalStart, int64_t hoNum)
+    int64_t ncIdx, int64_t ncNum, int64_t compactHoNum, int64_t hoGlobalStart, int64_t hoNum)
 {
     int64_t hIn = this->tilingData_->hIn;
     int64_t hOut = this->tilingData_->hOut;

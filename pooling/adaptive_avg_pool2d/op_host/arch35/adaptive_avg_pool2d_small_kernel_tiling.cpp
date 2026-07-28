@@ -80,8 +80,7 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
     bool isCapable = isKernelSizeMeet && isNcLenEnough && !isHUpWDown && IsMeetUbSize();
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s (isHUpWDown=%s, isSimtFallbackHUpWDown=%s)",
-            isCapable ? "true" : "false", isHUpWDown ? "true" : "false",
-            isSimtFallbackHUpWDown ? "true" : "false");
+            isCapable ? "true" : "false", isHUpWDown ? "true" : "false", isSimtFallbackHUpWDown ? "true" : "false");
     return isCapable;
 }
 

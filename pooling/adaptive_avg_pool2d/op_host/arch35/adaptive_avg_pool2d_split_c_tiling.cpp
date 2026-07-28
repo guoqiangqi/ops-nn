@@ -48,10 +48,9 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     uint64_t nc = input_.nIn * input_.cIn;
     bool isShapeEfficient = !(input_.hIn <= SPLIT_C_LOW_HIN_THRESHOLD && nc < SPLIT_C_MIN_NC_FOR_LOW_HIN);
     bool isKLargeHOutTooSmall = (isKernelLarge && !isWBigKernel && !isHUpsampling &&
-                                input_.hOut <= SPLIT_C_KLARGE_MIN_HOUT);
-    bool isCapable = (isWBigKernel || isKernelLarge || isHUpsampling) && !isKLargeHOutTooSmall &&
-                     isWKernelBounded && isWDownsampling && isNcEnough && isHOutValid && isShapeEfficient &&
-                     IsMeetUbSize();
+                                 input_.hOut <= SPLIT_C_KLARGE_MIN_HOUT);
+    bool isCapable = (isWBigKernel || isKernelLarge || isHUpsampling) && !isKLargeHOutTooSmall && isWKernelBounded &&
+                     isWDownsampling && isNcEnough && isHOutValid && isShapeEfficient && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
@@ -59,8 +58,7 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
             "isKLargeHOutTooSmall=%s, result=%s",
             computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
             isHUpsampling ? "true" : "false", isHOutValid ? "true" : "false", isShapeEfficient ? "true" : "false",
-            isWKernelBounded ? "true" : "false", isKLargeHOutTooSmall ? "true" : "false",
-            isCapable ? "true" : "false");
+            isWKernelBounded ? "true" : "false", isKLargeHOutTooSmall ? "true" : "false", isCapable ? "true" : "false");
     return isCapable;
 }
 
