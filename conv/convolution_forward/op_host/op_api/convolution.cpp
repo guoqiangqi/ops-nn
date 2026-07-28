@@ -511,7 +511,7 @@ bool IsSupportConv1DTransposeTo3D()
 
 bool IsSupportConv2DTransposeTo3D(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
                                   const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
-                                  const aclIntArray* outputPadding, const int64_t groups, aclTensor* output)
+                                  const aclIntArray* outputPadding, const int64_t groups, const aclTensor* output)
 {
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         return true;
