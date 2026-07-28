@@ -93,6 +93,11 @@ public:
             .ExtendCfgInfo("opFile.value", "conv3d_backprop_input_v2")
             .ExtendCfgInfo("opInterface.value", "conv3d_backprop_input_v2")
             .ExtendCfgInfo("jitCompile.flag", "false");
+        aicore_config_vec.Input("input_size")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_INT32, ge::DT_INT32})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         aicore_config_vec.Input("filter")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_BF16})
