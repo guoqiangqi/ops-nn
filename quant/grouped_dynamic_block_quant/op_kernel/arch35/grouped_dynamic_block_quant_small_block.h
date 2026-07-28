@@ -18,17 +18,22 @@
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 #include "kernel_operator.h"
 #include "../inc/platform.h"
+#include "../../quant_common/grouped_split_base.h"
 
 namespace GroupedDynamicBlockQuant {
 using namespace AscendC;
 
 template <typename T, typename U, int64_t RMode>
-class GroupedDynamicBlockQuantSmallBlock {
+class GroupedDynamicBlockQuantSmallBlock : public GroupedSplitBase::GroupedSplit<
+                                               GroupedDynamicBlockQuantSmallBlock<T, U, RMode>> {
 public:
     __aicore__ inline GroupedDynamicBlockQuantSmallBlock(){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR groupList, GM_ADDR yOut, GM_ADDR scaleOut,
                                 const GroupedDynamicBlockQuantTilingData& tilingData);
     __aicore__ inline void Process();
+    __aicore__ inline void ProcessOneLoop(const int64_t curBlockRowSize, const int64_t curBlockColSize,
+                                          const int64_t blockRowIdx, const int64_t blockColIdx,
+                                          const int64_t groupStart, const int64_t groupIdx);
 
 private:
     __aicore__ inline void ParseTilingData(const GroupedDynamicBlockQuantTilingData& tilingData);
@@ -47,12 +52,9 @@ private:
     int64_t batchNum_ = 0;
     int64_t blockIdx_ = 0;    // 核ID
     int64_t usedCoreNum_ = 0; // 实际使用的核数
-    int64_t headCoreNum_ = 0;
-    int64_t groupBlockNumHeadCore_ = 0;
-    int64_t groupBlockNumTailCore_ = 0;
+    int64_t bIdx_ = 0;        // 当前batch索引
     int64_t blockFactor_ = 0;
     int64_t tailBlockFactor_ = 0;
-    int64_t blockLoopOffset_ = 0; // 当前核起始偏移
     int64_t uo_ = 0;              // N轴计算cacheline次数
     int64_t maxUbRow_ = 0;
     int64_t rowNum_ = 0;
@@ -80,11 +82,10 @@ private:
     bool isDataLenAlign32 = false;
 
     TPipe pipe_;
-    TQue<QuePosition::VECIN, DB_BUFFER> inQueue_;
-    TQue<QuePosition::VECOUT, DB_BUFFER> scaleQueue_;
-    TQue<QuePosition::VECOUT, DB_BUFFER> outQueue_;
+    TQue<QuePosition::VECIN, DIGIT_ONE> inQueue_;
+    TQue<QuePosition::VECOUT, DIGIT_ONE> scaleQueue_;
+    TQue<QuePosition::VECOUT, DIGIT_ONE> outQueue_;
     GlobalTensor<T> xGm_;
-    GlobalTensor<int32_t> groupListGm_;
     GlobalTensor<U> yOutGm_;
     GlobalTensor<uint32_t> scaleOutGm_;
 
@@ -117,9 +118,6 @@ __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::ParseTil
 {
     totalCoreNum_ = tilingData.totalCoreNum;
     usedCoreNum_ = tilingData.usedCoreNum;
-    headCoreNum_ = tilingData.headCoreNum;
-    groupBlockNumHeadCore_ = tilingData.groupBlockNumHeadCore;
-    groupBlockNumTailCore_ = tilingData.groupBlockNumTailCore;
     ubSize_ = tilingData.ubSize;
     vfLen_ = tilingData.vfLen;
     minScale_ = tilingData.minScale;
@@ -153,8 +151,8 @@ __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::Init(
         return;
     }
     infValue_ = FP32_INF_VALUE;
+    this->InitGroup(groupList);
     this->xGm_.SetGlobalBuffer((__gm__ T*)(x));
-    this->groupListGm_.SetGlobalBuffer((__gm__ int32_t*)(groupList));
     this->yOutGm_.SetGlobalBuffer((__gm__ U*)(yOut));
     this->scaleOutGm_.SetGlobalBuffer((__gm__ uint32_t*)(scaleOut));
 
@@ -202,46 +200,33 @@ __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::CopyOut(
 template <typename T, typename U, int64_t RMode>
 __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::Process()
 {
-    bool isTailBlock = blockIdx_ >= headCoreNum_;
-    int64_t loopNum = isTailBlock ? groupBlockNumTailCore_ : groupBlockNumHeadCore_;
-    blockLoopOffset_ = isTailBlock ?
-                           headCoreNum_ * groupBlockNumHeadCore_ + (blockIdx_ - headCoreNum_) * groupBlockNumTailCore_ :
-                           blockIdx_ * groupBlockNumHeadCore_;
-
-    for (int64_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
-        int64_t curLoopIdxInAllCore = loopIdx + blockLoopOffset_;
-        int64_t bIdx = curLoopIdxInAllCore / (uo_ * groupNum_);
-        int64_t nIdx = (curLoopIdxInAllCore - bIdx * groupNum_ * uo_) / groupNum_;
-        int64_t gIdx = curLoopIdxInAllCore % groupNum_;
-        int64_t dataLen = (nIdx == uo_ - 1) ? tailBlockFactor_ : blockFactor_;
-        isDataLenAlign32 = (dataLen % 32) == 0 || (dataLen % 32) > 16;
-
-        int64_t xBatchGmOffset = bIdx * rowNum_ * colNum_;
-        int64_t scaleBatchGmOffset = bIdx * scaleRowNum_ * scaleColNum_;
-        int64_t xTileGmOffset = nIdx * blockFactor_;
-        int64_t scaleTileGmOffset = nIdx;
-
-        int64_t gIdxValueStart = (gIdx > 0) ? groupListGm_.GetValue(gIdx - 1) : 0;
-        int64_t gIdxValueEnd = groupListGm_.GetValue(gIdx);
-        assert((0 <= gIdxValueEnd && gIdxValueEnd <= rowNum_), "groupList %lld = %lld out of range[0 %lld]!\n", gIdx,
-               gIdxValueEnd, rowNum_);
-        assert((gIdxValueStart <= gIdxValueEnd), "groupList %lld = %lld less than previous groupIdx = %lld!\n", gIdx,
-               gIdxValueEnd, gIdxValueStart);
-        int64_t groupSizeIdx = gIdxValueEnd - gIdxValueStart;
-        int64_t inLoopNum = ops::Ceil(groupSizeIdx, maxUbRow_);
-
-        int64_t xGroupOffset = xBatchGmOffset + xTileGmOffset + gIdxValueStart * colNum_;
-        int64_t scaleGroupOffset = scaleBatchGmOffset + scaleTileGmOffset +
-                                   (gIdxValueStart / rowBlockSize_ + gIdx) * scaleColNum_;
-        for (int64_t i = 0; i < inLoopNum; i++) {
-            int64_t blockCount = (i == inLoopNum - 1) ? groupSizeIdx - i * maxUbRow_ : maxUbRow_;
-            int64_t xGmOffset = xGroupOffset + i * maxUbRow_ * colNum_;
-            int64_t scaleGmOffset = scaleGroupOffset + i * (maxUbRow_ / rowBlockSize_) * scaleColNum_;
-            CopyIn(xGmOffset, blockCount, dataLen);
-            SplitMaxUbRowCompute(blockCount, dataLen);
-            CopyOut(xGmOffset, scaleGmOffset, blockCount, dataLen);
-        }
+    if (this->blockIdx_ >= this->usedCoreNum_) {
+        return;
     }
+    for (int64_t bIdx = 0; bIdx < batchNum_; bIdx++) {
+        bIdx_ = bIdx;
+        this->ProcessBase(totalCoreNum_, blockIdx_, groupNum_, maxUbRow_, blockFactor_, tailBlockFactor_, uo_);
+    }
+}
+
+template <typename T, typename U, int64_t RMode>
+__aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::ProcessOneLoop(
+    const int64_t curBlockRowSize, const int64_t curBlockColSize, const int64_t blockRowIdx,
+    const int64_t blockColIdx, const int64_t groupStart, const int64_t groupIdx)
+{
+    int64_t dataLen = curBlockRowSize;
+    int64_t blockCount = curBlockColSize;
+    isDataLenAlign32 = (dataLen % 32) == 0 || (dataLen % 32) > 16;
+
+    int64_t xGmOffset = bIdx_ * rowNum_ * colNum_ + blockRowIdx * blockFactor_ +
+                        (groupStart + blockColIdx * maxUbRow_) * colNum_;
+    int64_t scaleGmOffset = bIdx_ * scaleRowNum_ * scaleColNum_ + blockRowIdx +
+                            (groupStart / rowBlockSize_ + groupIdx +
+                             blockColIdx * (maxUbRow_ / rowBlockSize_)) * scaleColNum_;
+
+    CopyIn(xGmOffset, blockCount, dataLen);
+    SplitMaxUbRowCompute(blockCount, dataLen);
+    CopyOut(xGmOffset, scaleGmOffset, blockCount, dataLen);
 }
 
 template <typename T, typename U, int64_t RMode>
