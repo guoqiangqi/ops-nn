@@ -21,7 +21,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 class MatMulV3BasicAswtTiling : public MatMulV3AswTiling {
 public:
-    MatMulV3BasicAswtTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3AswTiling(context, cfg){};
+    MatMulV3BasicAswtTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3AswTiling(context, cfg) {};
     ~MatMulV3BasicAswtTiling() override = default;
     void CheckFp32SplitK();
     void CheckApiLevelAndModel();
@@ -39,6 +39,7 @@ protected:
     MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::BASIC_LEVEL};
     MatMulV3Model model_{MatMulV3Model::BASIC};
     bool isSlice_{false};
+    bool isSlice2D_{false};
 
 private:
     void ResetFullLoadLoadBalance();

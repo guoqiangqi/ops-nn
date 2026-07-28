@@ -320,8 +320,8 @@ bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* contex
     size_t selfDimNum = selfShape.GetDimNum();
     size_t mat2DimNum = mat2Shape.GetDimNum();
     // createView with TensorV2 & storageShape 1d ->  non contiguous
-    return (context->InputIsView(0) && selfStorageShape.GetDimNum() == NUM_ONE && selfDimNum == NUM_THREE &&
-            mat2DimNum == NUM_TWO);
+    return (context->InputIsView(0) && selfStorageShape.GetDimNum() == NUM_ONE &&
+            (selfDimNum == NUM_TWO || selfDimNum == NUM_THREE) && mat2DimNum == NUM_TWO);
 }
 
 bool MatMulV3TilingHelper::IsTransposeNonContiguous(const gert::TilingContext* context, uint64_t idx)
@@ -486,8 +486,9 @@ double MatMulV3TilingHelper::GetHbmBW(fe::PlatFormInfos* platformInfo)
     std::string ddrRateStr = "31";
     platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
-    // 32:default coreCntStr; 31:default ddrRateStr; 
-    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(ddrRateStr, 31) / KB_SIZE; 
+    // 32:default coreCntStr; 31:default ddrRateStr;
+    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(ddrRateStr, 31) /
+           KB_SIZE;
 }
 
 double MatMulV3TilingHelper::GetL2BW(fe::PlatFormInfos* platformInfo)
@@ -496,8 +497,9 @@ double MatMulV3TilingHelper::GetL2BW(fe::PlatFormInfos* platformInfo)
     std::string l2RateStr = "100";
     platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
-    // 32:default coreCntStr; 100:default coreCntStr; 
-    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(l2RateStr, 100) / KB_SIZE;
+    // 32:default coreCntStr; 100:default coreCntStr;
+    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(l2RateStr, 100) /
+           KB_SIZE;
 }
 
 double MatMulV3TilingHelper::GetCoreFreq(fe::PlatFormInfos* platformInfo)
