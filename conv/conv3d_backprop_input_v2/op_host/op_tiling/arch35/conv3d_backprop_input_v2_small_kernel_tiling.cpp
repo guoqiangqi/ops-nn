@@ -365,7 +365,7 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelComputationBudget() const
 bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
 {
     if (tilingRunInfo_.n0 == 0 || tilingRunInfo_.m0 == 0) {
-        OP_LOGD(opName_, "Enable small kernel tiling HasSmallKernelBufferBudget false", );
+        OP_LOGD(opName_, "Enable small kernel tiling HasSmallKernelBufferBudget false");
         return false;
     }
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
