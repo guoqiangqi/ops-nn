@@ -325,6 +325,8 @@ __aicore__ inline void InitParams(Intf* self)
     InitC04Params<Intf>(self);
 #endif
     self->ctx.hoExpand_ = self->ctx.tiling_->hoExpand;
+    self->ctx.tWi_ = self->ctx.tiling_->wi;
+    self->ctx.tBackpropPadUp_ = self->ctx.tiling_->backpropPadUp;
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }
@@ -920,14 +922,14 @@ struct SetStartIdx {
         self->ctx.curDinStartIdx_ = curDinStartIdx;
         self->ctx.curMStartIdx_ = curMStartIdx;
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-            self->ctx.curHoStartIdx_ = static_cast<int32_t>(curMStartIdx / self->ctx.tiling_->wi) -
-                                       self->ctx.tiling_->backpropPadUp;
+            self->ctx.curHoStartIdx_ = static_cast<int32_t>(curMStartIdx / self->ctx.tWi_) -
+                                       self->ctx.tBackpropPadUp_;
         } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            self->ctx.curBackPropPadUp_ = self->ctx.tiling_->backpropPadUp >> 1;
+            self->ctx.curBackPropPadUp_ = self->ctx.tBackpropPadUp_ >> 1;
             self->ctx.curHoStartIdx_ = static_cast<int32_t>(curMStartIdx / (self->ctx.splitWi_)) -
                                        self->ctx.curBackPropPadUp_;
         } else {
-            self->ctx.curHoStartIdx_ = static_cast<int32_t>(curMStartIdx / self->ctx.tiling_->wi) -
+            self->ctx.curHoStartIdx_ = static_cast<int32_t>(curMStartIdx / self->ctx.tWi_) -
                                        self->ctx.curBackPropPadUp_;
         }
         self->ctx.curCinStartIdx_ = curCinStartIdx;

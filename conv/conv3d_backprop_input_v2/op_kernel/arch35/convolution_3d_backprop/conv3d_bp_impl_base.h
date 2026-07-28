@@ -124,6 +124,9 @@ public:
         DEFINE_STUCT_FIELD(int32_t, curCoutStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, hoExpand_);
 
+        DEFINE_STUCT_FIELD(uint32_t, tWi_);
+        DEFINE_STUCT_FIELD(int32_t, tBackpropPadUp_);
+
         DEFINE_STUCT_FIELD(bool, enableSplitK_);
         DEFINE_STUCT_FIELD(bool, useUbAccumForSplitK_);
         DEFINE_STUCT_FIELD(bool, isLastKSegment_);
