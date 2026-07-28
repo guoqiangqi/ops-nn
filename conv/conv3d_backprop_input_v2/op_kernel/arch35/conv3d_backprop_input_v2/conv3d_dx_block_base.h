@@ -126,6 +126,14 @@ protected:
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
 
+    uint32_t tStrideH_ = 0;
+    uint32_t tWo_ = 0;
+    uint32_t tSingleCoreCout_ = 0;
+    uint32_t tSingleCoreCin_ = 0;
+    uint64_t tSingleCoreM_ = 0;
+    uint32_t tGroup_ = 0;
+    uint8_t tEnableFullLoad_ = 0;
+
     __aicore__ inline void InitBlockStride()
     {
         if constexpr (dedyCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
@@ -179,13 +187,21 @@ protected:
             }
             groupStrideC_ = cinStrideC_ * tiling_->cinG;
         }
+
+        tStrideH_ = tiling_->strideH;
+        tWo_ = tiling_->wo;
+        tSingleCoreCout_ = tiling_->singleCoreCout;
+        tSingleCoreCin_ = tiling_->singleCoreCin;
+        tSingleCoreM_ = tiling_->singleCoreM;
+        tGroup_ = tiling_->group;
+        tEnableFullLoad_ = tiling_->enableFullLoad;
     }
 
     __aicore__ inline void CalcBlockOffsetA(uint32_t batchIdx)
     {
         uint32_t alignedHoStartIdx = 0;
         if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-            alignedHoStartIdx = curHoStartIdx_ < 0 ? 0 : ((curHoStartIdx_ + tiling_->strideH - 1) / tiling_->strideH);
+            alignedHoStartIdx = curHoStartIdx_ < 0 ? 0 : ((curHoStartIdx_ + tStrideH_ - 1) / tStrideH_);
         } else {
             alignedHoStartIdx = curHoStartIdx_ < 0 ? 0 : curHoStartIdx_;
         }
@@ -193,13 +209,13 @@ protected:
         uint64_t mOffsetA = 0;
         if constexpr (kernelSplitMode != TPL_SPLIT_KERNEL_H) {
             if constexpr (dedyCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
-                mOffsetA = static_cast<uint64_t>(alignedHoStartIdx) * tiling_->wo;
+                mOffsetA = static_cast<uint64_t>(alignedHoStartIdx) * tWo_;
             } else {
-                mOffsetA = (static_cast<uint64_t>(alignedHoStartIdx) * tiling_->wo) * tiling_->cout;
+                mOffsetA = (static_cast<uint64_t>(alignedHoStartIdx) * tWo_) * tiling_->cout;
             }
         }
         uint64_t batchOffsetA = batchStrideA_ * batchIdx;
-        uint64_t coutOffsetA = coutStrideA_ * kCoreIdx_ * tiling_->singleCoreCout;
+        uint64_t coutOffsetA = coutStrideA_ * kCoreIdx_ * tSingleCoreCout_;
         offsetA_ = batchOffsetA + coutOffsetA + mOffsetA;
     }
 
@@ -208,15 +224,15 @@ protected:
         if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
             offsetB_ = 0;
         } else {
-            offsetB_ = cinStrideB_ * nCoreIdx_ * tiling_->singleCoreCin;
+            offsetB_ = cinStrideB_ * nCoreIdx_ * tSingleCoreCin_;
         }
     }
 
     __aicore__ inline void CalcBlockOffsetC(uint32_t batchIdx)
     {
         uint64_t batchOffsetC = batchStrideC_ * batchIdx;
-        uint64_t cinOffsetC = cinStrideC_ * nCoreIdx_ * tiling_->singleCoreCin;
-        uint64_t mOffsetC = mCoreIdx_ * tiling_->singleCoreM;
+        uint64_t cinOffsetC = cinStrideC_ * nCoreIdx_ * tSingleCoreCin_;
+        uint64_t mOffsetC = mCoreIdx_ * tSingleCoreM_;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             // singleCoreM 不一定会对齐wi，当不对齐时，需要计算非整行时输出地址
             uint64_t curSkipMSize = (mOffsetC / tiling_->wi) * static_cast<uint64_t>(tiling_->wi) *

@@ -204,8 +204,8 @@ protected:
     {
         uint64_t mnCnt = this->mCnt_ * this->nCnt_;
         uint64_t depthMNCnt = this->dinCnt_ * mnCnt;
-        if (unlikely(this->tiling_->group > 1)) {
-            uint64_t groupDepthMNCnt = static_cast<uint64_t>(this->tiling_->group) * depthMNCnt;
+        if (unlikely(tGroup_ > 1)) {
+            uint64_t groupDepthMNCnt = static_cast<uint64_t>(tGroup_) * depthMNCnt;
             this->batchCoreIdx_ = basicBlockIdx / groupDepthMNCnt;
             basicBlockIdx -= this->batchCoreIdx_ * groupDepthMNCnt;
             this->groupCoreIdx_ = basicBlockIdx / depthMNCnt;
@@ -302,17 +302,18 @@ protected:
     __aicore__ inline void CheckFullLoadEnable()
     {
         if (this->offsetB_ == this->preOffsetB_) {
-            this->preEnableFullLoad = this->tiling_->enableFullLoad;
+            this->preEnableFullLoad = tEnableFullLoad_;
             return;
         }
         this->preOffsetB_ = this->offsetB_;
         // 代表B矩阵偏移变化且上一轮是全载
-        if (this->tiling_->enableFullLoad == 1 && this->preEnableFullLoad == this->tiling_->enableFullLoad) {
+        if (tEnableFullLoad_ == 1 && this->preEnableFullLoad == tEnableFullLoad_) {
             // 释放上一轮全载且后续不全载
             this->dedx_.FreeB1Tensor();
             const_cast<conv_bp_v2_kernel::TConv3DInputV2Tiling*>(this->tiling_)->enableFullLoad = 0;
+            tEnableFullLoad_ = 0;
         }
-        this->preEnableFullLoad = this->tiling_->enableFullLoad;
+        this->preEnableFullLoad = tEnableFullLoad_;
     }
 
     __aicore__ inline void IterateAllForBias(bool& firstloadbias)
@@ -339,10 +340,10 @@ protected:
             uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
             uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
             uint64_t coutCoreUse = this->singleShapeK_;
-            if (unlikely(this->tiling_->group > 1)) {
-                coutCoreUse = (this->groupCoreIdx_ == (this->tiling_->group - 1)) ? this->coutGroupTail_ : coutCoreUse;
+            if (unlikely(tGroup_ > 1)) {
+                coutCoreUse = (this->groupCoreIdx_ == (tGroup_ - 1)) ? this->coutGroupTail_ : coutCoreUse;
                 if (unlikely(this->tiling_->cin % this->tiling_->cinG != 0 &&
-                             this->groupCoreIdx_ == (this->tiling_->group - 1))) {
+                             this->groupCoreIdx_ == (tGroup_ - 1))) {
                     if (this->nCoreIdx_ == this->nTailCnt_ - 1) {
                         nCoreUse = this->nGroupCoreTail_;
                     } else if (this->nCoreIdx_ > this->nTailCnt_ - 1) {
@@ -353,8 +354,8 @@ protected:
             this->dedx_.SetBatchCoreIdx(this->batchCoreIdx_);
             this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
             this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_,
-                                    this->mCoreIdx_ * this->tiling_->singleCoreM,
-                                    this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
+                                    this->mCoreIdx_ * tSingleCoreM_,
+                                    this->nCoreIdx_ * tSingleCoreCin_, 0);
             this->CalBasicBlockOffset();
             this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
             this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
