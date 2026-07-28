@@ -74,10 +74,10 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, tailM_);
         DEFINE_STUCT_FIELD(uint32_t, tailN_);
         DEFINE_STUCT_FIELD(uint32_t, tailK_);
-        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, a1UbPing_, TPosition::A1);
-        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, a1UbPong_, TPosition::A1);
-        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPing_, TPosition::B1);
-        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPong_, TPosition::B1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, a1Ping_, TPosition::A1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, a1Pong_, TPosition::A1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1Ping_, TPosition::B1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1Pong_, TPosition::B1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPing_, TPosition::CO1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPong_, TPosition::CO1, 1);
         DEFINE_STUCT_FIELD(uint8_t, l0cPingPongFlag_);

@@ -414,39 +414,30 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
 
+    bool a1DoubleBuf = self->ctx.tiling_->al1Pbuffer > 1;
+    bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
     if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIC_SCALAR {
-            self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
-            if (self->ctx.tiling_->bl1Pbuffer > 1) {
-                self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
-            }
-            self->ctx.pipe_.InitBuffer(self->ctx.a1UbPing_, aMatrixByteSize);
-            if (self->ctx.tiling_->al1Pbuffer > 1) {
-                self->ctx.pipe_.InitBuffer(self->ctx.a1UbPong_, aMatrixByteSize);
-            }
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
-            if (self->ctx.tiling_->al1Pbuffer > 1) {
-                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
-            }
+            self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, bMatrixByteSize);
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
-            if (self->ctx.tiling_->bl1Pbuffer > 1) {
+            if (b1DoubleBuf) {
+                self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, bMatrixByteSize);
                 SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
             }
         }
     } else {
-        self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
-        if (self->ctx.tiling_->bl1Pbuffer > 1) {
-            self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
+        self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, bMatrixByteSize);
+        if (b1DoubleBuf) {
+            self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, bMatrixByteSize);
         }
-        if ASCEND_IS_AIC_SCALAR {
-            self->ctx.pipe_.InitBuffer(self->ctx.a1UbPing_, aMatrixByteSize);
-            if (self->ctx.tiling_->al1Pbuffer > 1) {
-                self->ctx.pipe_.InitBuffer(self->ctx.a1UbPong_, aMatrixByteSize);
-            }
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
-            if (self->ctx.tiling_->al1Pbuffer > 1) {
-                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
-            }
+    }
+
+    if ASCEND_IS_AIC_SCALAR {
+        self->ctx.pipe_.InitBuffer(self->ctx.a1Ping_, aMatrixByteSize);
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
+        if (a1DoubleBuf) {
+            self->ctx.pipe_.InitBuffer(self->ctx.a1Pong_, aMatrixByteSize);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
         }
     }
 
