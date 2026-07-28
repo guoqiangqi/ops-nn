@@ -724,7 +724,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     // group (ORI) or one packed fweight (OPT) and runs M->cin-split->Fixpipe.
     for (uint32_t groupIter = 0; groupIter < this->singleGroupIter_; groupIter++) {
         uint32_t curActualCo = this->CalcActualCoForGroupIter(groupIter);
-        if (curActualCo == ~0u) {
+        if (curActualCo == INVALID_GROUP_ITER) {
             continue;
         }
         this->curGroupCoutOff_ = (static_cast<uint64_t>(this->groupIdx_) * this->groupBlockStride_ + groupIter) *
