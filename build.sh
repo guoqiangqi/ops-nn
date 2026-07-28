@@ -1519,6 +1519,43 @@ build_torch_extension_whl() {
     fi
 }
 
+build_pytorch_extension() {
+  PE_OPS=""
+  for category_dir in "${BASE_PATH}/experimental"/*/; do
+    for op_dir in "$category_dir"*/; do
+      if [ -f "$op_dir/CMakeLists.txt" ]; then
+        if grep -qE "^\s*add_sources\s*\(" "$op_dir/CMakeLists.txt" 2>/dev/null; then
+          category_name=$(basename "$category_dir")
+          op_name=$(basename "$op_dir")
+          if [ -n "$PE_OPS" ]; then
+            PE_OPS="$PE_OPS;$op_name"
+          else
+            PE_OPS="$op_name"
+          fi
+        fi
+      fi
+    done
+  done
+
+  if [[ -z "$PE_OPS" ]]; then
+    return 0
+  fi
+  ENABLE_BUILD_PE=FALSE
+  if [[ -n "$COMPILED_OPS" ]]; then
+    for op in ${COMPILED_OPS//;/ }; do
+      if [[ ";$PE_OPS;" == *";$op;"* ]]; then
+        ENABLE_BUILD_PE=TRUE
+        break
+      fi
+    done
+  else
+    ENABLE_BUILD_PE=TRUE
+  fi
+  if [[ "$ENABLE_BUILD_PE" == "TRUE" ]]; then
+    bash "${BASE_PATH}/scripts/torch_extension/build_torch_extension.sh" --ops=$COMPILED_OPS -j$THREAD_NUM --soc=$COMPUTE_UNIT
+  fi
+}
+
 main() {
   checkopts "$@"
   if [[ "$ENABLE_GENOP" == "TRUE" ]]; then
@@ -1573,6 +1610,9 @@ main() {
     build_pkg
     if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
       package_static
+    fi
+    if [[ "$ENABLE_TORCH_EXTENSION" == "TRUE" ]]; then
+      build_pytorch_extension
     fi
   fi
 }
