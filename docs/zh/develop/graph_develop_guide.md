@@ -107,7 +107,7 @@ IMPL_OP(AddExample).InferDataType(InferDataTypeAddExample);
 
 示例代码如下，展示了如何注册`AddExample`算子：
 
-```CPP
+```cpp
 REG_OP(AddExample)
     .INPUT(x1, TensorType({DT_FLOAT}))
     .INPUT(x2, TensorType({DT_FLOAT}))
