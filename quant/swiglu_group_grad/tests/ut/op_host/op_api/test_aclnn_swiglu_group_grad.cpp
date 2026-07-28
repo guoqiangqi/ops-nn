@@ -385,7 +385,8 @@ TEST_F(l2_swiglu_group_grad_test, l2_abnormal_nan_clamp_limit)
     auto dyDesc = TensorDesc({4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto xDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dxOutDesc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnSwigluGroupGrad, INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, std::numeric_limits<float>::quiet_NaN()),
+    auto ut = OP_API_UT(aclnnSwigluGroupGrad,
+                        INPUT(dyDesc, xDesc, nullptr, nullptr, nullptr, std::numeric_limits<float>::quiet_NaN()),
                         OUTPUT(dxOutDesc, nullptr));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
