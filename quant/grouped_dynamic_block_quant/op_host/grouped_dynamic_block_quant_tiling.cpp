@@ -87,7 +87,7 @@ inline static void PrintTilingData(const gert::TilingContext* context, GroupedDy
             "colNum:%ld,"
             "scaleRowNum:%ld, scaleColNum:%ld, uo:%ld, groupNum:%ld, blockFactor:%ld, tailBlockFactor:%ld, "
             "groupBlockNumHeadCore:%ld,"
-            "groupBlockNumTailCore:%ld, maxUbRow:%ld",
+            "groupBlockNumTailCore:%ld, maxUbRow:%ld, colBatchFactor:%ld",
             tilingData.get_tilingKey(), tilingData.get_totalCoreNum(), tilingData.get_ubSize(), tilingData.get_vfLen(),
             tilingData.get_usedCoreNum(), tilingData.get_headCoreNum(), tilingData.get_tailCoreNum(),
             tilingData.get_minScale(), tilingData.get_roundMode(), tilingData.get_dstType(),
@@ -95,7 +95,7 @@ inline static void PrintTilingData(const gert::TilingContext* context, GroupedDy
             tilingData.get_batchNum(), tilingData.get_rowNum(), tilingData.get_colNum(), tilingData.get_scaleRowNum(),
             tilingData.get_scaleColNum(), tilingData.get_uo(), tilingData.get_groupNum(), tilingData.get_blockFactor(),
             tilingData.get_tailBlockFactor(), tilingData.get_groupBlockNumHeadCore(),
-            tilingData.get_groupBlockNumTailCore(), tilingData.get_maxUbRow());
+            tilingData.get_groupBlockNumTailCore(), tilingData.get_maxUbRow(), tilingData.get_colBatchFactor());
 }
 
 static RoundModeList GetRoundMode(const std::string& roundMode)
@@ -398,25 +398,7 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, GroupedDynam
                                       tilingParam.colNum % tilingParam.colBlockSize;
 
     tilingParam.uo = Ops::Base::CeilDiv(tilingParam.colNum, tilingParam.colBlockSize);
-    int64_t splitCoreData = tilingParam.uo * tilingParam.batchNum;
-
-    bool isNotNeedCutGroup = splitCoreData >= tilingParam.totalCoreNum;
-    if (isNotNeedCutGroup) {
-        tilingParam.usedCoreNum = tilingParam.totalCoreNum;
-        tilingParam.groupBlockNumHeadCore = Ops::Base::CeilDiv(splitCoreData, tilingParam.usedCoreNum);
-        tilingParam.groupBlockNumTailCore = tilingParam.groupBlockNumHeadCore - 1;
-        tilingParam.tailCoreNum = tilingParam.groupBlockNumHeadCore * tilingParam.usedCoreNum - splitCoreData;
-        tilingParam.headCoreNum = tilingParam.usedCoreNum - tilingParam.tailCoreNum;
-        tilingParam.groupBlockNumHeadCore *= tilingParam.groupNum;
-        tilingParam.groupBlockNumTailCore *= tilingParam.groupNum;
-    } else {
-        splitCoreData *= tilingParam.groupNum;
-        tilingParam.usedCoreNum = std::min(splitCoreData, tilingParam.totalCoreNum);
-        tilingParam.groupBlockNumHeadCore = Ops::Base::CeilDiv(splitCoreData, tilingParam.usedCoreNum);
-        tilingParam.groupBlockNumTailCore = tilingParam.groupBlockNumHeadCore - 1;
-        tilingParam.tailCoreNum = tilingParam.groupBlockNumHeadCore * tilingParam.usedCoreNum - splitCoreData;
-        tilingParam.headCoreNum = tilingParam.usedCoreNum - tilingParam.tailCoreNum;
-    }
+    tilingParam.usedCoreNum = tilingParam.totalCoreNum;
 
     // 推导公式
     // (BYTES_OF_INPUT_TYPE+BYTES_OF_OUTPUT_TYPE)*colBlockSize*maxUbAvailableRows +
@@ -431,6 +413,26 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, GroupedDynam
                                maxUbAvailableRows / tilingParam.rowBlockSize * tilingParam.rowBlockSize :
                                tilingParam.rowBlockSize * ((tilingParam.ubSize - tilingParam.vfLen) / DB_BUFFER) /
                                    totalElementSize;
+
+    // rowBlockSize=1时，行方向最多1行有意义，改为列方向批量处理
+    if (tilingParam.rowBlockSize == BLOCK_SIZE_1) {
+        tilingParam.maxUbRow = BLOCK_SIZE_1;
+        int64_t perColBlockUb = tilingParam.colBlockSize * (BYTES_OF_INPUT_TYPE + BYTES_OF_OUTPUT_TYPE) +
+                                SCALE_ALIGN_NUM * BYTES_OF_SCALE_TYPE;
+        tilingParam.colBatchFactor = (tilingParam.ubSize / DB_BUFFER) / perColBlockUb;
+        tilingParam.colBatchFactor = std::min(tilingParam.colBatchFactor, tilingParam.uo);
+        // 确保足够多的任务数用于多核并行
+        // 最坏情况下有效行数 = rowNum × batchNum, 每行任务数 = ceil(uo / colBatchFactor)
+        // 总任务数应 >= totalCoreNum × 2 (留余量给负载均衡)
+        int64_t maxColBatchForParallelism = tilingParam.uo * tilingParam.rowNum * tilingParam.batchNum /
+                                            (tilingParam.totalCoreNum * DIGIT_TWO);
+        tilingParam.colBatchFactor = std::min(tilingParam.colBatchFactor, maxColBatchForParallelism);
+        if (tilingParam.colBatchFactor < 1) {
+            tilingParam.colBatchFactor = 1;
+        }
+    } else {
+        tilingParam.colBatchFactor = 1;
+    }
 
     CalcTilingKey(inDtype, outDtype, blockIsSmallThanUB, tilingParam);
 
@@ -465,6 +467,7 @@ inline static void SetTilingData(GroupedDynamicBlockQuantTilingData& tilingData,
     tilingData.set_groupBlockNumHeadCore(tilingParam.groupBlockNumHeadCore);
     tilingData.set_groupBlockNumTailCore(tilingParam.groupBlockNumTailCore);
     tilingData.set_maxUbRow(tilingParam.maxUbRow);
+    tilingData.set_colBatchFactor(tilingParam.colBatchFactor);
 }
 
 ge::graphStatus Tiling4GroupedDynamicBlockQuant(gert::TilingContext* context)
