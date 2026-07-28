@@ -130,8 +130,10 @@ static bool BuildTiling(uint8_t* buf, const std::vector<int64_t>& max_bro_shape,
     if (delta < 0)
         return false;
 
-    int64_t per_buf_bytes = (kUB / kPhysNodes) & ~(kUbAlignBytes - 1);
-    if (!FindSplitAxis(max_bro_shape, sizeof(float), kUB, kPhysNodes, t->split))
+    // 与 host tiling DoTilingAndSet 一致: physNodes = 3*kDbLoop+2 = 8 (3 TQue*2 DB + BRC_UB src)
+    constexpr int64_t kUtPhysNodes = 3 * kDbLoop + 2;
+    int64_t per_buf_bytes = (kUB / kUtPhysNodes) & ~(kUbAlignBytes - 1);
+    if (!FindSplitAxis(max_bro_shape, sizeof(float), kUB, kUtPhysNodes, t->split))
         return false;
     if (!MultiCoreSplit(max_bro_shape, t->split, core_num, t->multicore))
         return false;
@@ -169,6 +171,14 @@ static bool BuildTiling(uint8_t* buf, const std::vector<int64_t>& max_bro_shape,
         PadRow(t->output_shapes[0], out_shape.data(), rank_, delta, 1);
         PadRow(t->output_strides[0], st.data(), rank_, delta, 0);
     }
+
+    // 新增字段初始化 (UT 走广播路径, is_onedim=0, brc_mode=BRC_NDDMA)
+    t->is_onedim = 0;
+    for (int64_t i = 0; i < kMaxInputSlots; i++)
+        t->brc_mode[i] = kBrcNddma;
+    t->onedim.dim_len = 0;
+    t->onedim.tile_num = 0;
+    t->onedim.block_num = 0;
     return true;
 }
 
