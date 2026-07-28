@@ -16,6 +16,7 @@
  */
 
 #include <algorithm>
+#include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "platform/platform_ascendc.h"
 #include "util/math_util.h"
@@ -95,6 +96,10 @@ static ge::graphStatus SparseApplyAdagradV2TilingFunc(gert::TilingContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
     auto indicesStorageShape = indicesShape->GetStorageShape();
 
+    OP_CHECK_IF(varStorageShape.GetDimNum() < 2,
+                OP_LOGE(context, "var dim num %zu < 2, expected at least 2D shape (N, C)", varStorageShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
+
     OP_CHECK_IF(accumStorageShape.GetDimNum() != varStorageShape.GetDimNum(),
                 OP_LOGE(context, "accum dim num %zu != var dim num %zu", accumStorageShape.GetDimNum(),
                         varStorageShape.GetDimNum()),
@@ -142,27 +147,36 @@ static ge::graphStatus SparseApplyAdagradV2TilingFunc(gert::TilingContext* conte
     auto lrDtype = context->GetInputDesc(2)->GetDataType();
     auto epsilonDtype = context->GetInputDesc(3)->GetDataType();
     auto gradDtype = context->GetInputDesc(4)->GetDataType();
-    OP_CHECK_IF(varDtype != accumDtype,
-                OP_LOGE(context, "var dtype %d != accum dtype %d", static_cast<int32_t>(varDtype),
-                        static_cast<int32_t>(accumDtype)),
+    OP_CHECK_IF(
+        varDtype != accumDtype,
+        OP_LOGE(context, "var dtype %s != accum dtype %s", ge::TypeUtils::DataTypeToSerialString(varDtype).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(accumDtype).c_str()),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(varDtype != lrDtype,
+                OP_LOGE(context, "var dtype %s != lr dtype %s", ge::TypeUtils::DataTypeToSerialString(varDtype).c_str(),
+                        ge::TypeUtils::DataTypeToSerialString(lrDtype).c_str()),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        varDtype != lrDtype,
-        OP_LOGE(context, "var dtype %d != lr dtype %d", static_cast<int32_t>(varDtype), static_cast<int32_t>(lrDtype)),
+        varDtype != epsilonDtype,
+        OP_LOGE(context, "var dtype %s != epsilon dtype %s", ge::TypeUtils::DataTypeToSerialString(varDtype).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(epsilonDtype).c_str()),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(varDtype != epsilonDtype,
-                OP_LOGE(context, "var dtype %d != epsilon dtype %d", static_cast<int32_t>(varDtype),
-                        static_cast<int32_t>(epsilonDtype)),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(varDtype != gradDtype,
-                OP_LOGE(context, "var dtype %d != grad dtype %d", static_cast<int32_t>(varDtype),
-                        static_cast<int32_t>(gradDtype)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        varDtype != gradDtype,
+        OP_LOGE(context, "var dtype %s != grad dtype %s", ge::TypeUtils::DataTypeToSerialString(varDtype).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(gradDtype).c_str()),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        varDtype != ge::DT_FLOAT,
+        OP_LOGE(context, "var dtype must be float, got %s", ge::TypeUtils::DataTypeToSerialString(varDtype).c_str()),
+        return ge::GRAPH_FAILED);
 
     auto indicesDtype = context->GetInputDesc(5)->GetDataType();
-    OP_CHECK_IF(indicesDtype != ge::DT_INT32,
-                OP_LOGE(context, "indices dtype %d must be int32", static_cast<int32_t>(indicesDtype)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        indicesDtype != ge::DT_INT32,
+        OP_LOGE(context, "indices dtype %s must be int32", ge::TypeUtils::DataTypeToSerialString(indicesDtype).c_str()),
+        return ge::GRAPH_FAILED);
 
     int64_t firstDim = varStorageShape.GetDim(0);
     int64_t innerDim = 1;

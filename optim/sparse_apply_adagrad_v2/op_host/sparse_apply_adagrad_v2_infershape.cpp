@@ -15,6 +15,7 @@
  * \brief shape and dtype inference for sparse_apply_adagrad_v2
  */
 
+#include "graph/utils/type_utils.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
@@ -129,28 +130,32 @@ static ge::graphStatus InferDataTypeSparseApplyAdagradV2(gert::InferDataTypeCont
     auto epsilonDtype = context->GetInputDataType(IDX_EPSILON);
     auto gradDtype = context->GetInputDataType(IDX_GRAD);
 
-    OP_CHECK_IF(varDtype != accumDtype,
-                OP_LOGE(context, "var dtype %d != accum dtype %d", static_cast<int32_t>(varDtype),
-                        static_cast<int32_t>(accumDtype)),
+    OP_CHECK_IF(
+        varDtype != accumDtype,
+        OP_LOGE(context, "var dtype %s != accum dtype %s", ge::TypeUtils::DataTypeToSerialString(varDtype).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(accumDtype).c_str()),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(varDtype != lrDtype,
+                OP_LOGE(context, "var dtype %s != lr dtype %s", ge::TypeUtils::DataTypeToSerialString(varDtype).c_str(),
+                        ge::TypeUtils::DataTypeToSerialString(lrDtype).c_str()),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        varDtype != lrDtype,
-        OP_LOGE(context, "var dtype %d != lr dtype %d", static_cast<int32_t>(varDtype), static_cast<int32_t>(lrDtype)),
+        varDtype != epsilonDtype,
+        OP_LOGE(context, "var dtype %s != epsilon dtype %s", ge::TypeUtils::DataTypeToSerialString(varDtype).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(epsilonDtype).c_str()),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(varDtype != epsilonDtype,
-                OP_LOGE(context, "var dtype %d != epsilon dtype %d", static_cast<int32_t>(varDtype),
-                        static_cast<int32_t>(epsilonDtype)),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(varDtype != gradDtype,
-                OP_LOGE(context, "var dtype %d != grad dtype %d", static_cast<int32_t>(varDtype),
-                        static_cast<int32_t>(gradDtype)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        varDtype != gradDtype,
+        OP_LOGE(context, "var dtype %s != grad dtype %s", ge::TypeUtils::DataTypeToSerialString(varDtype).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(gradDtype).c_str()),
+        return ge::GRAPH_FAILED);
 
     // indices.dtype == int32
     auto indicesDtype = context->GetInputDataType(IDX_INDICES);
-    OP_CHECK_IF(indicesDtype != ge::DT_INT32,
-                OP_LOGE(context, "indices dtype %d must be int32", static_cast<int32_t>(indicesDtype)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        indicesDtype != ge::DT_INT32,
+        OP_LOGE(context, "indices dtype %s must be int32", ge::TypeUtils::DataTypeToSerialString(indicesDtype).c_str()),
+        return ge::GRAPH_FAILED);
 
     // 输出 var dtype = 输入 var dtype（原地更新）
     context->SetOutputDataType(IDX_VAR, varDtype);
