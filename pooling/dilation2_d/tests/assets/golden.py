@@ -73,6 +73,7 @@ def dilation2_d_golden(
     # ------------------------------------------------------------------
     if data_format == "NCHW":
         x = np.transpose(x, (0, 2, 3, 1))
+        filter = np.transpose(filter, (1, 2, 0))
         # NCHW strides/rates: [N, C, H, W] -> extract H, W from index 2, 3
         stride_h = strides[2]
         stride_w = strides[3]
@@ -206,14 +207,42 @@ def dilation2_d_golden(
         y = y_tf.numpy()
 
         # ----------------------------------------------------------------
-        # Step 6: Crop output to SE-computed oH x oW
+        # Step 6: Align output to canndev-computed oH x oW.
         #
-        # tf.nn.dilation2d VALID may produce more rows/cols than the SE doc
-        # formula (see Step 3 comment). Since window positions are aligned
-        # (both use ih = oh*stride_h + fh*rate_h - pad_top), the first oH
-        # rows and oW cols are the correct outputs.
+        # tf.nn.dilation2d VALID uses oH_tf = ceil((H_padded - filter_eff + 1) / stride),
+        # while canndev CALCULATED uses oH = ceil((H_padded - filter_eff) / stride) + 1.
+        # When (H_padded - filter_eff) % stride != 0, canndev produces one more
+        # row/col than TF. Window positions are aligned (ih = oh*stride + fh*rate
+        # in padded coords), so the first min(oH, oH_tf) rows/cols are identical.
+        # Extra rows/cols beyond TF's output are computed manually (same as kernel:
+        # out-of-bounds positions are skipped, i.e. treated as -inf).
         # ----------------------------------------------------------------
-        y = y[:, :oH, :oW, :]
+        tf_oH = y.shape[1]
+        tf_oW = y.shape[2]
+        if tf_oH < oH or tf_oW < oW:
+            x_np = x_padded.numpy()
+            f_np = filter.astype(compute_dtype)
+            full_y = np.full((N, oH, oW, C), -np.inf, dtype=compute_dtype)
+            full_y[:, : min(tf_oH, oH), : min(tf_oW, oW), :] = y[
+                :, : min(tf_oH, oH), : min(tf_oW, oW), :
+            ]
+            for b in range(N):
+                for oh in range(oH):
+                    for ow in range(oW):
+                        if oh < tf_oH and ow < tf_oW:
+                            continue
+                        for fh_idx in range(fH):
+                            for fw_idx in range(fW):
+                                ih = oh * stride_h + fh_idx * rate_h
+                                iw = ow * stride_w + fw_idx * rate_w
+                                if 0 <= ih < x_np.shape[1] and 0 <= iw < x_np.shape[2]:
+                                    val = x_np[b, ih, iw, :] + f_np[fh_idx, fw_idx, :]
+                                    full_y[b, oh, ow, :] = np.maximum(
+                                        full_y[b, oh, ow, :], val
+                                    )
+            y = full_y
+        else:
+            y = y[:, :oH, :oW, :]
 
         # ----------------------------------------------------------------
         # Step 7: Restore -inf for all-padded windows (only when padding
