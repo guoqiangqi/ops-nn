@@ -1350,7 +1350,7 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_empty_tiling_003)
 
 TEST_F(RmsNormGradTiling, rms_norm_grad_tiling_regbase_bigm_001)
 {
-    dlog_setlevel(0, 0, 1);
+    // dlog_setlevel(0, 0, 1);
     gert::StorageShape input_shape = {{4096, 30}, {4096, 30}};
     gert::StorageShape input1_shape = {{4096, 30}, {4096, 30}};
     gert::StorageShape input2_shape = {{4096}, {4096}};
@@ -1437,7 +1437,7 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_tiling_regbase_bigm_001)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 static std::string regbase_compile_info_950 = R"({
