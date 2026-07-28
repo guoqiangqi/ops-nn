@@ -131,9 +131,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
                 static_cast<uint64_t>(this->tilingData_->hiFactor) * this->wInAlign_,
                 static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
             uint64_t transBufSize = transRowAlign * this->vlNum_ * sizeof(T);
-            uint64_t outRowAlign = ops::CeilAlign(
-                static_cast<uint64_t>(this->tilingData_->hoFactor) * this->wOutAlign_,
-                static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
+            uint64_t outRowAlign = ops::CeilAlign(static_cast<uint64_t>(this->tilingData_->hoFactor) * this->wOutAlign_,
+                                                  static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
             uint64_t outBufSize = outRowAlign * this->vlNum_ * sizeof(float);
             this->pipe_->InitBuffer(this->inputQue_, 1, this->tilingData_->inputQueSize);
             this->pipe_->InitBuffer(this->resQue1_, 1, this->tilingData_->resQue1Size);
@@ -309,8 +308,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ClearTempBuf
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToTempBuf(
-    int64_t rowLoStart, int64_t rowLoEnd)
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToTempBuf(int64_t rowLoStart,
+                                                                                            int64_t rowLoEnd)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> tempLocal = tempSumBuf_.template Get<float>();
@@ -333,8 +332,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
         for (uint16_t wi = 0; wi < wiNum; wi++) {
             MicroAPI::Duplicate(sumReg, 0.0f);
             for (uint16_t r = rStart; r < rEnd; r++) {
-                uint32_t inOff = (static_cast<uint32_t>(r) * this->wInAlign_ +
-                                  static_cast<uint32_t>(wi)) * this->vlNum_;
+                uint32_t inOff = (static_cast<uint32_t>(r) * this->wInAlign_ + static_cast<uint32_t>(wi)) *
+                                 this->vlNum_;
                 ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inOff);
                 MicroAPI::Add(sumReg, sumReg, inputReg, preg);
             }
@@ -347,8 +346,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
             if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
                 MicroAPI::Duplicate(sumReg, 0.0f);
                 for (uint16_t r = rStart; r < rEnd; r++) {
-                    uint32_t inOff = (static_cast<uint32_t>(r) * this->wInAlign_ +
-                                      static_cast<uint32_t>(wi)) * this->vlNum_ + vfLenFp32;
+                    uint32_t inOff = (static_cast<uint32_t>(r) * this->wInAlign_ + static_cast<uint32_t>(wi)) *
+                                         this->vlNum_ +
+                                     vfLenFp32;
                     ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inOff);
                     MicroAPI::Add(sumReg, sumReg, inputReg, preg);
                 }
@@ -375,8 +375,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ScatterTempT
     __ubuf__ int32_t* wiWoCountAddr = (__ubuf__ int32_t*)wiWoCountLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
-    uint32_t outBase = static_cast<uint32_t>(hoLocal) *
-                       static_cast<uint32_t>(this->tilingData_->wOut) * this->vlNum_;
+    uint32_t outBase = static_cast<uint32_t>(hoLocal) * static_cast<uint32_t>(this->tilingData_->wOut) * this->vlNum_;
     uint16_t wiNum = static_cast<uint16_t>(this->tilingData_->wIn);
 
     __VEC_SCOPE__
@@ -443,11 +442,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows2Kw2(int64_t hoLocal,
-                                                                                               uint16_t woStart,
-                                                                                               uint16_t woEnd,
-                                                                                               int64_t rowLoStart,
-                                                                                               bool isFirst)
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows2Kw2(
+    int64_t hoLocal, uint16_t woStart, uint16_t woEnd, int64_t rowLoStart, bool isFirst)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
@@ -539,11 +535,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows2Kw3(int64_t hoLocal,
-                                                                                               uint16_t woStart,
-                                                                                               uint16_t woEnd,
-                                                                                               int64_t rowLoStart,
-                                                                                               bool isFirst)
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows2Kw3(
+    int64_t hoLocal, uint16_t woStart, uint16_t woEnd, int64_t rowLoStart, bool isFirst)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
@@ -651,11 +644,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows3Kw2(int64_t hoLocal,
-                                                                                               uint16_t woStart,
-                                                                                               uint16_t woEnd,
-                                                                                               int64_t rowLoStart,
-                                                                                               bool isFirst)
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows3Kw2(
+    int64_t hoLocal, uint16_t woStart, uint16_t woEnd, int64_t rowLoStart, bool isFirst)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
@@ -768,11 +758,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows3Kw3(int64_t hoLocal,
-                                                                                               uint16_t woStart,
-                                                                                               uint16_t woEnd,
-                                                                                               int64_t rowLoStart,
-                                                                                               bool isFirst)
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows3Kw3(
+    int64_t hoLocal, uint16_t woStart, uint16_t woEnd, int64_t rowLoStart, bool isFirst)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
@@ -960,10 +947,10 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
 
             MicroAPI::DataCopy(sumReg, outAddr + sumOffset);
             for (uint16_t k = 2; k < kernelW; k++) {
-                uint32_t colOff0 =
-                    (static_cast<uint32_t>(r0) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) * this->vlNum_;
-                uint32_t colOff1 =
-                    (static_cast<uint32_t>(r1) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) * this->vlNum_;
+                uint32_t colOff0 = (static_cast<uint32_t>(r0) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) *
+                                   this->vlNum_;
+                uint32_t colOff1 = (static_cast<uint32_t>(r1) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) *
+                                   this->vlNum_;
                 ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, colOff0);
                 MicroAPI::Add(sumReg, sumReg, inputReg, preg);
                 ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, colOff1);
@@ -974,14 +961,14 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
             if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
                 MicroAPI::DataCopy(sumReg, outAddr + sumOffset + vfLenFp32);
                 for (uint16_t k = 2; k < kernelW; k++) {
-                    uint32_t colOff0 =
-                        (static_cast<uint32_t>(r0) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) *
-                            this->vlNum_ +
-                        vfLenFp32;
-                    uint32_t colOff1 =
-                        (static_cast<uint32_t>(r1) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) *
-                            this->vlNum_ +
-                        vfLenFp32;
+                    uint32_t colOff0 = (static_cast<uint32_t>(r0) * this->wInAlign_ + wStart +
+                                        static_cast<uint32_t>(k)) *
+                                           this->vlNum_ +
+                                       vfLenFp32;
+                    uint32_t colOff1 = (static_cast<uint32_t>(r1) * this->wInAlign_ + wStart +
+                                        static_cast<uint32_t>(k)) *
+                                           this->vlNum_ +
+                                       vfLenFp32;
                     ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, colOff0);
                     MicroAPI::Add(sumReg, sumReg, inputReg, preg);
                     ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, colOff1);
@@ -1042,12 +1029,12 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
 
             MicroAPI::DataCopy(sumReg, outAddr + sumOffset);
             for (uint16_t k = 2; k < kernelW; k++) {
-                uint32_t colOff0 =
-                    (static_cast<uint32_t>(r0) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) * this->vlNum_;
-                uint32_t colOff1 =
-                    (static_cast<uint32_t>(r1) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) * this->vlNum_;
-                uint32_t colOff2 =
-                    (static_cast<uint32_t>(r2) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) * this->vlNum_;
+                uint32_t colOff0 = (static_cast<uint32_t>(r0) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) *
+                                   this->vlNum_;
+                uint32_t colOff1 = (static_cast<uint32_t>(r1) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) *
+                                   this->vlNum_;
+                uint32_t colOff2 = (static_cast<uint32_t>(r2) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) *
+                                   this->vlNum_;
                 ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, colOff0);
                 MicroAPI::Add(sumReg, sumReg, inputReg, preg);
                 ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, colOff1);
@@ -1060,18 +1047,18 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
             if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
                 MicroAPI::DataCopy(sumReg, outAddr + sumOffset + vfLenFp32);
                 for (uint16_t k = 2; k < kernelW; k++) {
-                    uint32_t colOff0 =
-                        (static_cast<uint32_t>(r0) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) *
-                            this->vlNum_ +
-                        vfLenFp32;
-                    uint32_t colOff1 =
-                        (static_cast<uint32_t>(r1) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) *
-                            this->vlNum_ +
-                        vfLenFp32;
-                    uint32_t colOff2 =
-                        (static_cast<uint32_t>(r2) * this->wInAlign_ + wStart + static_cast<uint32_t>(k)) *
-                            this->vlNum_ +
-                        vfLenFp32;
+                    uint32_t colOff0 = (static_cast<uint32_t>(r0) * this->wInAlign_ + wStart +
+                                        static_cast<uint32_t>(k)) *
+                                           this->vlNum_ +
+                                       vfLenFp32;
+                    uint32_t colOff1 = (static_cast<uint32_t>(r1) * this->wInAlign_ + wStart +
+                                        static_cast<uint32_t>(k)) *
+                                           this->vlNum_ +
+                                       vfLenFp32;
+                    uint32_t colOff2 = (static_cast<uint32_t>(r2) * this->wInAlign_ + wStart +
+                                        static_cast<uint32_t>(k)) *
+                                           this->vlNum_ +
+                                       vfLenFp32;
                     ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, colOff0);
                     MicroAPI::Add(sumReg, sumReg, inputReg, preg);
                     ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, colOff1);
@@ -1509,8 +1496,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
 
     int64_t hiMin = (hoGlobalStart * hIn) / hOut;
     int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut;
-    bool useTempBuf = !isKW1 && !isWDown && (hoNum == 1) &&
-                      (hiMax - hiMin > this->tilingData_->hiFactor);
+    bool useTempBuf = !isKW1 && !isWDown && (hoNum == 1) && (hiMax - hiMin > this->tilingData_->hiFactor);
 
     for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {
         int64_t hiBatch = this->tilingData_->hiFactor;
