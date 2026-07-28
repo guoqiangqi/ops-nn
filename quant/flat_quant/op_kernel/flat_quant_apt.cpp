@@ -13,6 +13,7 @@
  * \brief
  */
 #include "arch35/flat_quant_high_v2.h"
+#include "arch35/flat_quant_basic_cmct.h"
 #include "flat_quant_vec.h"
 #include "flat_quant_cube.h"
 #include "flat_quant_vec_one.h"
@@ -20,11 +21,14 @@
 #include "flat_quant_high.h"
 
 using namespace FlatQuantNS;
+using namespace Cmct;
+using namespace Cmct::Gemm;
 
-extern "C" __global__ __aicore__ void flat_quant(
-    GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR kronecker_p2, GM_ADDR out, GM_ADDR quant_scale, GM_ADDR workspace,
-    GM_ADDR tiling)
+extern "C" __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR kronecker_p2,
+                                                 GM_ADDR group_list, GM_ADDR out, GM_ADDR quant_scale,
+                                                 GM_ADDR workspace, GM_ADDR tiling)
 {
+    AscendC::InitSocState();
     GET_TILING_DATA(tilingData, tiling);
     const FlatQuantTilingData* __restrict tiling_data = &tilingData;
     const TCubeTiling* __restrict mmTilingR = &(tiling_data->matmulTilingR);
@@ -35,57 +39,16 @@ extern "C" __global__ __aicore__ void flat_quant(
             REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.matmulR, mmTilingR, op.matmulL, mmTilingL);
             op.Init(x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, &tilingData);
             op.Process();
+        } else if (TILING_KEY_IS(6)) {
+            FlatQuantCmctKernel<DTYPE_X, DTYPE_OUT, DTYPE_QUANT_SCALE, layout::RowMajor>(
+                x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, tilingData);
         }
     } else {
-        if (TILING_KEY_IS(1)) {
-            if ASCEND_IS_AIV {
-                FlatQuantVec<DTYPE_X, MM_BASE_MODE> op;
-                op.Init(kronecker_p1, out, quant_scale, workspace, &tilingData);
-                op.Process();
-            }
-            if ASCEND_IS_AIC {
-                FlatQuantCube<DTYPE_X, MM_BASE_MODE> op;
-                op.Init(x, kronecker_p1, kronecker_p2, workspace, &tilingData);
-                op.Process();
-            }
-        } else if (TILING_KEY_IS(2)) {
-            if ASCEND_IS_AIV {
-                FlatQuantVec<DTYPE_X, MM_DOUBLE_MODE> op;
-                op.Init(kronecker_p1, out, quant_scale, workspace, &tilingData);
-                op.Process();
-            }
-            if ASCEND_IS_AIC {
-                FlatQuantCube<DTYPE_X, MM_DOUBLE_MODE> op;
-                op.Init(x, kronecker_p1, kronecker_p2, workspace, &tilingData);
-                op.Process();
-            }
-        } else if (TILING_KEY_IS(3)) {
-            if ASCEND_IS_AIV {
-                FlatQuantVec<DTYPE_X, MM_SPLIT_MODE> op;
-                op.Init(kronecker_p1, out, quant_scale, workspace, &tilingData);
-                op.Process();
-            }
-            if ASCEND_IS_AIC {
-                FlatQuantCube<DTYPE_X, MM_SPLIT_MODE> op;
-                op.Init(x, kronecker_p1, kronecker_p2, workspace, &tilingData);
-                op.Process();
-            }
-        } else if (TILING_KEY_IS(4)) {
+        if (TILING_KEY_IS(4)) {
             FlatQuantHigh<DTYPE_X> op;
             REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.matmulR, mmTilingR, op.matmulL, mmTilingL);
-            op.Init(x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, &tilingData);
+            op.Init(x, kronecker_p1, kronecker_p2, group_list, out, quant_scale, workspace, &tilingData);
             op.Process();
-        } else if (TILING_KEY_IS(5)) {
-            if ASCEND_IS_AIV {
-                FlatQuantVecOne<DTYPE_X, MM_SPLIT_MODE> op;
-                op.Init(kronecker_p1, out, quant_scale, workspace, &tilingData);
-                op.Process();
-            }
-            if ASCEND_IS_AIC {
-                FlatQuantCubeOne<DTYPE_X, MM_SPLIT_MODE> op;
-                op.Init(x, kronecker_p1, kronecker_p2, workspace, &tilingData);
-                op.Process();
-            }
         }
     }
 }

@@ -31,6 +31,7 @@ struct BuiltInBatchMatmulToMulScheduler {};
 struct IterateKScheduler {};
 struct QuantIterateKScheduler {};
 struct QuantBatchMatmulV3Scheduler {};
+struct BuiltInFlatQuantScheduler {};
 struct BuiltInMulScheduler {};
 } // namespace Gemm
 } // namespace Cmct
