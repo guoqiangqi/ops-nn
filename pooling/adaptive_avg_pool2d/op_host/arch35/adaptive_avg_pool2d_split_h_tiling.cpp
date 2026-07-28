@@ -58,14 +58,14 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     // fp16 strong-H-down + moderate-W-down (case 000140: hIn=80,wIn=171,hOut=13,wOut=66,kH=8,kW=4):
     // SplitH's transpose + per-Ho RMW overhead loses to SmallKernel (priority 4), which reduces the
     // small (kH*kW<128) window directly. Narrow guard so only this shape class yields to SmallKernel.
-    bool isFp16StrongHDownSmallKernel =
-        (computeInfo_.xDtypeSize < sizeof(float)) && (input_.wOut < input_.wIn) && (input_.hOut <= 16) &&
-        (input_.hIn <= 100) && (input_.wIn >= 140) && (computeInfo_.kernelHMax >= 7) &&
-        (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
-    bool isFp32WDownLargeWin =
-        (computeInfo_.xDtypeSize == sizeof(float)) && (input_.wOut < input_.wIn) &&
-        (input_.wIn >= 130) &&
-        (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
+    bool isFp16StrongHDownSmallKernel = (computeInfo_.xDtypeSize < sizeof(float)) && (input_.wOut < input_.wIn) &&
+                                        (input_.hOut <= 16) && (input_.hIn <= 100) && (input_.wIn >= 140) &&
+                                        (computeInfo_.kernelHMax >= 7) &&
+                                        (computeInfo_.kernelHMax * computeInfo_.kernelWMax <
+                                         SPLIT_H_SMALL_KERNEL_LIMIT);
+    bool isFp32WDownLargeWin = (computeInfo_.xDtypeSize == sizeof(float)) && (input_.wOut < input_.wIn) &&
+                               (input_.wIn >= 130) &&
+                               (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
     bool isCapable = isWSmall && (isWUpsampling || isHDownsampling) && isNcEnough && isWOutBounded &&
                      !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel &&
                      !isFp16StrongHDownSmallKernel && !isFp32WDownLargeWin && IsMeetUbSize();
@@ -227,8 +227,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
                     totalWeighted += batches * hoSize;
                     totalBatches += batches;
                 }
-                uint64_t cost = computeInfo_.blockFactor *
-                    (totalWeighted * input_.wIn + totalBatches * DMA_OVERHEAD);
+                uint64_t cost = computeInfo_.blockFactor * (totalWeighted * input_.wIn + totalBatches * DMA_OVERHEAD);
                 if (cost * scanBestHoOuter < scanBestCost * hoOuter) {
                     scanBestCost = cost;
                     scanBestHoOuter = hoOuter;
@@ -250,6 +249,11 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
         CalUbBlockFactor(computeInfo_);
         uint64_t bestScaled = UINT64_MAX;
         uint64_t bestHoOuter = computeInfo_.hoOuter;
+        // Growing hiFactor steals UB from hoFactor, which raises hoOuter. hoOuter drives the
+        // outBuf read-modify-write count that SplitH exists to minimise, and the batch-count
+        // metric below does not price it in. Never accept a candidate whose hoOuter regresses
+        // past the UB-maximising baseline.
+        const uint64_t baseHoOuter = computeInfo_.hoOuter;
         {
             uint64_t totalBatches = 0;
             for (uint64_t hoIdx = 0; hoIdx < computeInfo_.hoOuter; hoIdx++) {
@@ -272,6 +276,9 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
             }
             CalUbBlockFactor(computeInfo_);
             uint64_t hoOuter = computeInfo_.hoOuter;
+            if (hoOuter > baseHoOuter) {
+                continue;
+            }
             uint64_t totalBatches = 0;
             for (uint64_t hoIdx = 0; hoIdx < hoOuter; hoIdx++) {
                 uint64_t hoStart = hoIdx * computeInfo_.hoFactor;
