@@ -133,8 +133,7 @@ static ge::graphStatus SparseApplyAdadeltaTilingFunc(gert::TilingContext* contex
     OP_CHECK_IF(accumUpdateDtype != ge::DT_FLOAT,
                 OP_LOGE(context, "accum_update dtype %d must be float32", static_cast<int32_t>(accumUpdateDtype)),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(lrDtype != ge::DT_FLOAT,
-                OP_LOGE(context, "lr dtype %d must be float32", static_cast<int32_t>(lrDtype)),
+    OP_CHECK_IF(lrDtype != ge::DT_FLOAT, OP_LOGE(context, "lr dtype %d must be float32", static_cast<int32_t>(lrDtype)),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(rhoDtype != ge::DT_FLOAT,
                 OP_LOGE(context, "rho dtype %d must be float32", static_cast<int32_t>(rhoDtype)),
@@ -153,10 +152,10 @@ static ge::graphStatus SparseApplyAdadeltaTilingFunc(gert::TilingContext* contex
     auto lrShape = context->GetInputShape(IDX_LR)->GetStorageShape();
     auto rhoShape = context->GetInputShape(IDX_RHO)->GetStorageShape();
     auto epsilonShape = context->GetInputShape(IDX_EPSILON)->GetStorageShape();
-    OP_CHECK_IF(lrShape.GetDimNum() != 0 && !(lrShape.GetDimNum() == 1 && lrShape.GetDim(0) == 1),
-                OP_LOGE(context, "lr must be a scalar (shape empty or [1]), but got shape with %zu dims",
-                        lrShape.GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        lrShape.GetDimNum() != 0 && !(lrShape.GetDimNum() == 1 && lrShape.GetDim(0) == 1),
+        OP_LOGE(context, "lr must be a scalar (shape empty or [1]), but got shape with %zu dims", lrShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(rhoShape.GetDimNum() != 0 && !(rhoShape.GetDimNum() == 1 && rhoShape.GetDim(0) == 1),
                 OP_LOGE(context, "rho must be a scalar (shape empty or [1]), but got shape with %zu dims",
                         rhoShape.GetDimNum()),
@@ -176,10 +175,10 @@ static ge::graphStatus SparseApplyAdadeltaTilingFunc(gert::TilingContext* contex
                 OP_LOGE(context, "grad first dim %ld != indices length %ld", gradShape.GetDim(0), kCount),
                 return ge::GRAPH_FAILED);
     for (size_t i = 1; i < varShape.GetDimNum(); i++) {
-        OP_CHECK_IF(gradShape.GetDim(i) != varShape.GetDim(i),
-                    OP_LOGE(context, "grad dim[%zu]=%ld != var dim[%zu]=%ld", i, gradShape.GetDim(i), i,
-                            varShape.GetDim(i)),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            gradShape.GetDim(i) != varShape.GetDim(i),
+            OP_LOGE(context, "grad dim[%zu]=%ld != var dim[%zu]=%ld", i, gradShape.GetDim(i), i, varShape.GetDim(i)),
+            return ge::GRAPH_FAILED);
     }
 
     auto accumInput = context->GetInputShape(IDX_ACCUM);
@@ -189,10 +188,10 @@ static ge::graphStatus SparseApplyAdadeltaTilingFunc(gert::TilingContext* contex
                 OP_LOGE(context, "accum dim num %zu != var dim num %zu", accumShape.GetDimNum(), varShape.GetDimNum()),
                 return ge::GRAPH_FAILED);
     for (size_t i = 0; i < varShape.GetDimNum(); i++) {
-        OP_CHECK_IF(accumShape.GetDim(i) != varShape.GetDim(i),
-                    OP_LOGE(context, "accum dim[%zu]=%ld != var dim[%zu]=%ld", i, accumShape.GetDim(i), i,
-                            varShape.GetDim(i)),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            accumShape.GetDim(i) != varShape.GetDim(i),
+            OP_LOGE(context, "accum dim[%zu]=%ld != var dim[%zu]=%ld", i, accumShape.GetDim(i), i, varShape.GetDim(i)),
+            return ge::GRAPH_FAILED);
     }
 
     auto accumUpdateInput = context->GetInputShape(IDX_ACCUM_UPDATE);
