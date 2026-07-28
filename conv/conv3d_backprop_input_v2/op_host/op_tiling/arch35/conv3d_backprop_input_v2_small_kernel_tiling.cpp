@@ -359,8 +359,8 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     if (tilingRunInfo_.n0 == 0 || tilingRunInfo_.m0 == 0) {
         return false;
     }
-    coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
-    if (coreNum_ == 1) {
+    auto coreNum = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
+    if (coreNum == 1) {
         return false;
     }
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
