@@ -126,7 +126,7 @@ aclnnStatus aclnnForeachMulScalarInplace(
 
   <!-- npu="950" id7 -->
   - <term>Ascend 950PR/Ascend 950DT</term>：
-    - 参数`x`支持包含的最大Tensor个数为50。
+    - 参数`x`支持包含的最大Tensor个数为256。
     - 参数`scalar`的数据类型与入参`x`的数据类型具有一定对应关系：
       - 当`x`的数据类型为FLOAT32、INT32时，数据类型与`x`的数据类型保持一致。
       - 当`x`的数据类型为BFLOAT16时，数据类型支持FLOAT32。
