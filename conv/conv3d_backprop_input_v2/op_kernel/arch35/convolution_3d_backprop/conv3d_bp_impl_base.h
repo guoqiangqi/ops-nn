@@ -127,6 +127,25 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, tWi_);
         DEFINE_STUCT_FIELD(int32_t, tBackpropPadUp_);
 
+        DEFINE_STUCT_FIELD(uint32_t, tBaseK_);
+        DEFINE_STUCT_FIELD(uint32_t, tBaseM_);
+        DEFINE_STUCT_FIELD(uint32_t, tBaseN_);
+        DEFINE_STUCT_FIELD(uint32_t, tStrideW_);
+        DEFINE_STUCT_FIELD(uint32_t, tStrideH_);
+        DEFINE_STUCT_FIELD(uint32_t, tWo_);
+        DEFINE_STUCT_FIELD(uint32_t, tWk_);
+        DEFINE_STUCT_FIELD(uint32_t, tHk_);
+        DEFINE_STUCT_FIELD(uint32_t, tCout_);
+        DEFINE_STUCT_FIELD(uint32_t, tCin_);
+        DEFINE_STUCT_FIELD(uint32_t, tCinG_);
+        DEFINE_STUCT_FIELD(uint32_t, tC0_);
+        DEFINE_STUCT_FIELD(uint32_t, tC0BitsB_);
+        DEFINE_STUCT_FIELD(uint32_t, tC0BitsA_);
+        DEFINE_STUCT_FIELD(int32_t, tBpPadLeft_);
+        DEFINE_STUCT_FIELD(int32_t, tBpPadRight_);
+        DEFINE_STUCT_FIELD(uint64_t, tHkWk_);
+        DEFINE_STUCT_FIELD(uint64_t, tDkHkWk_);
+
         DEFINE_STUCT_FIELD(bool, enableSplitK_);
         DEFINE_STUCT_FIELD(bool, useUbAccumForSplitK_);
         DEFINE_STUCT_FIELD(bool, isLastKSegment_);

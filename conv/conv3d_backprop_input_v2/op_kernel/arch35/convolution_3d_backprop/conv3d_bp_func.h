@@ -327,6 +327,24 @@ __aicore__ inline void InitParams(Intf* self)
     self->ctx.hoExpand_ = self->ctx.tiling_->hoExpand;
     self->ctx.tWi_ = self->ctx.tiling_->wi;
     self->ctx.tBackpropPadUp_ = self->ctx.tiling_->backpropPadUp;
+    self->ctx.tBaseK_ = self->ctx.tiling_->baseK;
+    self->ctx.tBaseM_ = self->ctx.tiling_->baseM;
+    self->ctx.tBaseN_ = self->ctx.tiling_->baseN;
+    self->ctx.tStrideW_ = self->ctx.tiling_->strideW;
+    self->ctx.tStrideH_ = self->ctx.tiling_->strideH;
+    self->ctx.tWo_ = self->ctx.tiling_->wo;
+    self->ctx.tWk_ = self->ctx.tiling_->wk;
+    self->ctx.tHk_ = self->ctx.tiling_->hk;
+    self->ctx.tCout_ = self->ctx.tiling_->cout;
+    self->ctx.tCin_ = self->ctx.tiling_->cin;
+    self->ctx.tCinG_ = self->ctx.tiling_->cinG;
+    self->ctx.tC0_ = self->ctx.tiling_->c0;
+    self->ctx.tC0BitsB_ = self->ctx.tiling_->c0BitsB;
+    self->ctx.tC0BitsA_ = self->ctx.tiling_->c0BitsA;
+    self->ctx.tBpPadLeft_ = self->ctx.tiling_->backpropPadLeft;
+    self->ctx.tBpPadRight_ = self->ctx.tiling_->backpropPadRight;
+    self->ctx.tHkWk_ = self->ctx.tiling_->hkWk;
+    self->ctx.tDkHkWk_ = self->ctx.tiling_->dkHkWk;
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }
@@ -595,12 +613,12 @@ template <class Intf>
 static __aicore__ inline void UpdateCurHoSize(Intf* self)
 {
     // 要从当前核hoStartIdx开始算，普通场景可以跨行，要从GM起点开始计算
-    uint32_t curWi = self->ctx.tiling_->wi;
+    uint32_t curWi = self->ctx.tWi_;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         curWi = self->ctx.splitWi_;
     }
 
-    uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM;
+    uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tBaseM_;
     uint32_t curHiIdx;
     uint32_t curWiIdx;
     if (curMIdx == 0) {
@@ -614,8 +632,8 @@ static __aicore__ inline void UpdateCurHoSize(Intf* self)
     uint32_t hiCal = DivCeil(self->ctx.baseUseM_ + curWiIdx, curWi);
     uint32_t endHoIdx = 0;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-        self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.tiling_->backpropPadUp;
-        endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH);
+        self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.tBackpropPadUp_;
+        endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.tHk_ - 1) * self->ctx.tiling_->dilationH);
     } else {
         self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.curBackPropPadUp_;
         endHoIdx = self->ctx.curHoIdx_ +
@@ -700,21 +718,21 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf* self)
 template <class Intf>
 static __aicore__ inline void UpdateL1ComputeInfo(Intf* self)
 {
-    self->ctx.baseUseM_ = (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
+    self->ctx.baseUseM_ = (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tBaseM_;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-        uint32_t Hd = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
-        uint32_t Wd = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
+        uint32_t Hd = (self->ctx.tHk_ - 1) * self->ctx.tiling_->dilationH + 1;
+        uint32_t Wd = (self->ctx.tWk_ - 1) * self->ctx.tiling_->dilationW + 1;
         // load3d指令的padList[3]固定为255
         uint32_t backpropPadDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown : 255;
-        uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tiling_->backpropPadUp + backpropPadDown;
-        uint32_t Wp = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1 +
-                      self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
+        uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tBackpropPadUp_ + backpropPadDown;
+        uint32_t Wp = (self->ctx.tWo_ - 1) * self->ctx.tStrideW_ + 1 +
+                      self->ctx.tBpPadLeft_ + self->ctx.tBpPadRight_;
         uint64_t M = (Hp - Hd + 1) * (Wp - Wd + 1);
         if (unlikely(M < self->ctx.baseUseM_) && self->ctx.mIter_ == 1) {
             self->ctx.baseUseM_ = M;
         }
     }
-    self->ctx.baseUseN_ = (self->ctx.curNIdx_ + 1 == self->ctx.nIter_) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
+    self->ctx.baseUseN_ = (self->ctx.curNIdx_ + 1 == self->ctx.nIter_) ? self->ctx.tailN_ : self->ctx.tBaseN_;
     self->ctx.needComputeFlag_ = true;
     UpdateCurHoSize<Intf>(self);
     UpdateKComputeStatus<Intf>(self);

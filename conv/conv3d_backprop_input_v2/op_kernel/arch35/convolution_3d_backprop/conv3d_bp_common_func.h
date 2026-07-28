@@ -83,15 +83,15 @@ template <class Intf>
 __aicore__ inline uint32_t CalFmapH(Intf* self, uint32_t mL1Size)
 {
     uint32_t hiCal;
-    if (mL1Size >= self->ctx.tiling_->wi) {
-        hiCal = mL1Size / self->ctx.tiling_->wi;
-        if (mL1Size != hiCal * self->ctx.tiling_->wi) {
+    if (mL1Size >= self->ctx.tWi_) {
+        hiCal = mL1Size / self->ctx.tWi_;
+        if (mL1Size != hiCal * self->ctx.tWi_) {
             hiCal += 2; // 多搬运首尾两行
         }
     } else {
-        hiCal = self->ctx.tiling_->wi % mL1Size == 0 ? 1 : 2; // 不能整除要跨行搬运
+        hiCal = self->ctx.tWi_ % mL1Size == 0 ? 1 : 2; // 不能整除要跨行搬运
     }
-    uint32_t curHk = self->ctx.tiling_->hk;
+    uint32_t curHk = self->ctx.tHk_;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         curHk = self->ctx.splitHkList_[0];
     }
@@ -100,7 +100,7 @@ __aicore__ inline uint32_t CalFmapH(Intf* self, uint32_t mL1Size)
         curHk = 1;
     }
 
-    uint32_t khDilation = (curHk == self->ctx.tiling_->hk) ? self->ctx.tiling_->khDilation :
+    uint32_t khDilation = (curHk == self->ctx.tHk_) ? self->ctx.tiling_->khDilation :
                                                              (curHk - 1) * self->ctx.tiling_->dilationH + 1;
     return (hiCal - 1) + khDilation;
 }
@@ -349,14 +349,14 @@ static __aicore__ inline void ComputeForBias(Intf* self, LocalTensor<typename In
             l0b = l0b[self->ctx.l0bPingPongAddr_];
         }
 
-        LoadL0Zero<Intf>(self, l0a, self->ctx.tiling_->baseM, l0b, self->ctx.tiling_->baseN);
+        LoadL0Zero<Intf>(self, l0a, self->ctx.tBaseM_, l0b, self->ctx.tBaseN_);
 
         SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
         WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
         CalcParamsMmad<Intf>(self, 0, isFirstDk);
         self->ctx.mmad_.k = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcBT);
         MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
-        self->ctx.mmad_.k = self->ctx.tiling_->baseK;
+        self->ctx.mmad_.k = self->ctx.tBaseK_;
         SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
         l0PingPongFlag ^= self->ctx.enableL0PingPong_;
     }
