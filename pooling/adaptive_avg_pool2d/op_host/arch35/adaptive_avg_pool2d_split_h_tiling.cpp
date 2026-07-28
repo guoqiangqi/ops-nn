@@ -181,6 +181,51 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
         OptimizeHoFactorForCores(computeInfo_);
     } else {
         StandardUbOptimization(computeInfo_, meetUb);
+
+        // hiFactor is only a DMA batch size, so it may exceed kernelHMax; ShrinkHiFactor above
+        // only searches downward from kernelHMax and cannot reach the larger values that cut the
+        // batch count. Cost = blockFactor * totalBatches: blockFactor is the per-core workload and
+        // totalBatches the DMA calls per block, so the product tracks per-core DMA cost. Both are
+        // needed — scoring batches alone picks shapes that shrink hoFactor and inflate hoOuter.
+        uint64_t bestHiF = computeInfo_.hiFactor;
+        uint64_t bestHoF = computeInfo_.hoFactor;
+        uint64_t bestNcF = computeInfo_.ncFactor;
+        CalUbBlockFactor(computeInfo_);
+        const uint64_t baseUseCoreNum = computeInfo_.useCoreNum;
+        uint64_t bestCost = UINT64_MAX;
+        for (uint64_t tryHiF = 1; tryHiF <= input_.hIn; tryHiF++) {
+            computeInfo_.hiFactor = tryHiF;
+            computeInfo_.hoFactor = input_.hOut;
+            BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
+            if (!meetUb()) {
+                continue;
+            }
+            CalUbBlockFactor(computeInfo_);
+            // A larger hiFactor costs UB, which shrinks hoFactor and can leave cores idle. Never
+            // trade away core occupancy for a lower DMA count.
+            if (computeInfo_.useCoreNum < baseUseCoreNum) {
+                continue;
+            }
+            uint64_t totalBatches = 0;
+            for (uint64_t hoIdx = 0; hoIdx < computeInfo_.hoOuter; hoIdx++) {
+                uint64_t hoStart = hoIdx * computeInfo_.hoFactor;
+                uint64_t hoEnd = std::min(hoStart + computeInfo_.hoFactor, input_.hOut);
+                uint64_t hiMin = (hoStart * input_.hIn) / input_.hOut;
+                uint64_t hiMax = Ops::Base::CeilDiv(hoEnd * input_.hIn, input_.hOut);
+                totalBatches += Ops::Base::CeilDiv(hiMax - hiMin, tryHiF);
+            }
+            uint64_t cost = computeInfo_.blockFactor * totalBatches;
+            if (cost < bestCost) {
+                bestCost = cost;
+                bestHiF = tryHiF;
+                bestHoF = computeInfo_.hoFactor;
+                bestNcF = computeInfo_.ncFactor;
+            }
+        }
+        computeInfo_.ncFactor = bestNcF;
+        computeInfo_.hiFactor = bestHiF;
+        computeInfo_.hoFactor = bestHoF;
+        CalUbBlockFactor(computeInfo_);
     }
 
     if (input_.hIn == 1 && computeInfo_.kernelWMax == 1) {
