@@ -14,36 +14,55 @@
  * \file chamfer_distance_grad_simt.h
  * \brief SIMT kernel for chamfer_distance_grad operator.
  *
- * 实现方案：
+ * Correctness-first deterministic implementation.
  *
- * 1. 按 batch 维度切核，每个 batch 仅由一个 AICore 处理，
- *    避免不同 AICore 同时读写相同输出区域。
+ * Golden graph:
  *
- * 2. 坐标维度由 tilingData->coordDim 指定，不再写死为 2。
+ *   dist1:
+ *     xyz1[b,n] <-> xyz2[b,idx1[b,n]]
  *
- * 3. 使用 FP32 user workspace 作为中间输出：
+ *   dist2:
+ *     xyz2[b,m] <-> xyz1[b,idx2[b,m]]
  *
- *      workspaceGradXyz1: [B, N, C], float32
- *      workspaceGradXyz2: [B, M, C], float32
+ * PyTorch3D CPU backward:
  *
- *    所有 scatter 累加均在 FP32 中完成，最终统一转换为输出 dtype。
+ *   diff = 2.0f * gradDistance * (p1 - p2)
  *
- * 4. Phase1：
+ *   gradP1 += diff
+ *   gradP2 += -1.0f * diff
  *
- *      gradXyz1[b,n,c] =
- *          2 * gradDist1[b,n] *
- *          (xyz1[b,n,c] - xyz2[b,idx1[b,n],c])
+ * Therefore:
  *
- *      gradXyz2[b,idx1[b,n],c] += -gradXyz1[b,n,c]
+ *   gradXyz1[b,n,c]
  *
- * 5. Phase2：
+ *     = directGrad1[b,n,c]
+ *     + sum(
+ *           -grad2[b,m,c],
+ *           for every m where idx2[b,m] == n
+ *       )
  *
- *      grad2 =
- *          2 * gradDist2[b,m] *
- *          (xyz2[b,m,c] - xyz1[b,idx2[b,m],c])
+ *   gradXyz2[b,m,c]
  *
- *      gradXyz2[b,m,c] += grad2
- *      gradXyz1[b,idx2[b,m],c] += -grad2
+ *     = sum(
+ *           -grad1[b,n,c],
+ *           for every n where idx1[b,n] == m
+ *       )
+ *     + directGrad2[b,m,c]
+ *
+ * Important special-value handling:
+ *
+ *   This implementation intentionally does NOT use atomic scatter.
+ *
+ *   Every output element is owned by exactly one SIMT thread.
+ *   Scatter contributions are reconstructed with deterministic gather loops.
+ *
+ *   This guarantees that:
+ *
+ *     +Inf + -Inf -> NaN
+ *     -Inf + +Inf -> NaN
+ *     NaN + x     -> NaN
+ *
+ *   without depending on atomic update ordering.
  */
 
 #ifndef CHAMFER_DISTANCE_GRAD_SIMT_H_
@@ -52,8 +71,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "simt_api/common_functions.h"
-#include "simt_api/device_atomic_functions.h"
-#include "simt_api/device_sync_functions.h"
+#include "simt_api/device_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "chamfer_distance_grad_tiling_data.h"
 #include "chamfer_distance_grad_tiling_key.h"
@@ -64,6 +82,14 @@ using namespace AscendC;
 
 static constexpr uint32_t THREAD_NUM = 512U;
 
+static constexpr uint32_t FP32_SIGN_MASK = 0x80000000U;
+static constexpr uint32_t FP32_ABS_MASK = 0x7FFFFFFFU;
+static constexpr uint32_t FP32_EXP_MASK = 0x7F800000U;
+static constexpr uint32_t FP32_FRAC_MASK = 0x007FFFFFU;
+
+static constexpr uint32_t FP32_POS_INF_BITS = 0x7F800000U;
+static constexpr uint32_t FP32_QNAN_BITS = 0x7FC00000U;
+
 __simt_callee__ inline float ToFloat(float value) { return value; }
 
 __simt_callee__ inline float ToFloat(half value) { return __half2float(value); }
@@ -72,19 +98,89 @@ __simt_callee__ inline void StoreFromFloat(__gm__ float* address, float value) {
 
 __simt_callee__ inline void StoreFromFloat(__gm__ half* address, float value) { *address = __float2half(value); }
 
-__simt_callee__ inline void AtomicAddFloat(__gm__ float* address, float value) { asc_atomic_add(address, value); }
+__simt_callee__ inline uint32_t FloatToBits(float value) { return __float_as_uint(value); }
 
-/**
- * 将 batch 尽量均匀地划分给 activeCoreNum 个 AICore。
- *
- * 例如：
- *
- * batch = 10, activeCoreNum = 3
- *
- * core 0: [0, 4)
- * core 1: [4, 7)
- * core 2: [7, 10)
- */
+__simt_callee__ inline float BitsToFloat(uint32_t value) { return __uint_as_float(value); }
+
+__simt_callee__ inline bool FloatBitsIsNan(uint32_t bits)
+{
+    return ((bits & FP32_EXP_MASK) == FP32_EXP_MASK) && ((bits & FP32_FRAC_MASK) != 0U);
+}
+
+__simt_callee__ inline bool FloatBitsIsInf(uint32_t bits) { return (bits & FP32_ABS_MASK) == FP32_POS_INF_BITS; }
+
+__simt_callee__ inline bool FloatBitsIsZero(uint32_t bits) { return (bits & FP32_ABS_MASK) == 0U; }
+
+__simt_callee__ inline float MakeQuietNan() { return BitsToFloat(FP32_QNAN_BITS); }
+
+__simt_callee__ inline float FloatNegIeee(float value) { return BitsToFloat(FloatToBits(value) ^ FP32_SIGN_MASK); }
+
+__simt_callee__ inline float FloatAddIeee(float lhs, float rhs)
+{
+    const uint32_t lhsBits = FloatToBits(lhs), rhsBits = FloatToBits(rhs);
+    const bool lhsNan = FloatBitsIsNan(lhsBits), rhsNan = FloatBitsIsNan(rhsBits);
+
+    if (lhsNan || rhsNan) {
+        return MakeQuietNan();
+    }
+
+    const bool lhsInf = FloatBitsIsInf(lhsBits), rhsInf = FloatBitsIsInf(rhsBits);
+
+    if (lhsInf && rhsInf) {
+        if (((lhsBits ^ rhsBits) & FP32_SIGN_MASK) != 0U) {
+            return MakeQuietNan();
+        }
+        return lhs;
+    }
+
+    if (lhsInf) {
+        return lhs;
+    }
+
+    if (rhsInf) {
+        return rhs;
+    }
+
+    return lhs + rhs;
+}
+
+__simt_callee__ inline float FloatSubIeee(float lhs, float rhs) { return FloatAddIeee(lhs, FloatNegIeee(rhs)); }
+
+__simt_callee__ inline float FloatMulIeee(float lhs, float rhs)
+{
+    const uint32_t lhsBits = FloatToBits(lhs), rhsBits = FloatToBits(rhs);
+    const bool lhsNan = FloatBitsIsNan(lhsBits), rhsNan = FloatBitsIsNan(rhsBits);
+
+    if (lhsNan || rhsNan) {
+        return MakeQuietNan();
+    }
+
+    const bool lhsInf = FloatBitsIsInf(lhsBits), rhsInf = FloatBitsIsInf(rhsBits);
+    const bool lhsZero = FloatBitsIsZero(lhsBits), rhsZero = FloatBitsIsZero(rhsBits);
+
+    if ((lhsInf && rhsZero) || (rhsInf && lhsZero)) {
+        return MakeQuietNan();
+    }
+
+    if (lhsInf || rhsInf) {
+        const uint32_t signBits = (lhsBits ^ rhsBits) & FP32_SIGN_MASK;
+        return BitsToFloat(signBits | FP32_POS_INF_BITS);
+    }
+
+    return lhs * rhs;
+}
+
+__simt_callee__ inline float ComputeGradientIeee(float gradDistance, float lhs, float rhs)
+{
+    const float scale = FloatMulIeee(2.0f, gradDistance);
+    const float difference = FloatSubIeee(lhs, rhs);
+
+    return FloatMulIeee(scale, difference);
+}
+
+
+__simt_callee__ inline float NegativeGradientIeee(float gradient) { return FloatMulIeee(-1.0f, gradient); }
+
 __simt_callee__ inline void GetBatchRange(int32_t batch, int32_t activeCoreNum, int32_t coreId, int32_t& batchStart,
                                           int32_t& batchEnd)
 {
@@ -101,13 +197,14 @@ template <typename T>
 __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void ChamferDistanceGradSimt(
     int32_t batch, int32_t numN, int32_t numM, int32_t coordDim, int32_t needCoreNum, int32_t coreId, __gm__ T* xyz1,
     __gm__ T* xyz2, __gm__ int32_t* idx1, __gm__ int32_t* idx2, __gm__ T* gradDist1, __gm__ T* gradDist2,
-    __gm__ float* workspaceGradXyz1, __gm__ float* workspaceGradXyz2, __gm__ T* gradXyz1, __gm__ T* gradXyz2)
+    __gm__ T* gradXyz1, __gm__ T* gradXyz2)
 {
     if (batch <= 0 || numN <= 0 || numM <= 0 || coordDim <= 0 || needCoreNum <= 0) {
         return;
     }
 
     int32_t activeCoreNum = needCoreNum;
+
     if (activeCoreNum > batch) {
         activeCoreNum = batch;
     }
@@ -116,118 +213,122 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void ChamferDistance
         return;
     }
 
-    int32_t batchStart = 0;
-    int32_t batchEnd = 0;
+    int32_t batchStart = 0, batchEnd = 0;
     GetBatchRange(batch, activeCoreNum, coreId, batchStart, batchEnd);
 
     if (batchStart >= batchEnd) {
         return;
     }
 
-    const uint64_t tid = static_cast<uint64_t>(threadIdx.x);
-    const uint64_t threadStep = static_cast<uint64_t>(blockDim.x);
-    const uint64_t numNU64 = static_cast<uint64_t>(numN);
-    const uint64_t numMU64 = static_cast<uint64_t>(numM);
-    const uint64_t coordDimU64 = static_cast<uint64_t>(coordDim);
-    const uint64_t xyz1BatchStride = numNU64 * coordDimU64;
-    const uint64_t xyz2BatchStride = numMU64 * coordDimU64;
+    const uint64_t tid = static_cast<uint64_t>(threadIdx.x), threadStep = static_cast<uint64_t>(blockDim.x);
 
-    /* Init：清零当前 AICore 负责的 batch 对应的 FP32 workspace。 */
-    for (int32_t batchIndex = batchStart; batchIndex < batchEnd; ++batchIndex) {
-        const uint64_t batchIndexU64 = static_cast<uint64_t>(batchIndex);
-        const uint64_t gradXyz1Base = batchIndexU64 * xyz1BatchStride;
-        const uint64_t gradXyz2Base = batchIndexU64 * xyz2BatchStride;
+    const uint64_t numNU64 = static_cast<uint64_t>(numN), numMU64 = static_cast<uint64_t>(numM),
+                   coordDimU64 = static_cast<uint64_t>(coordDim);
 
-        for (uint64_t index = tid; index < xyz1BatchStride; index += threadStep) {
-            workspaceGradXyz1[gradXyz1Base + index] = 0.0f;
-        }
-        for (uint64_t index = tid; index < xyz2BatchStride; index += threadStep) {
-            workspaceGradXyz2[gradXyz2Base + index] = 0.0f;
-        }
-    }
-    asc_syncthreads();
+    const uint64_t xyz1BatchStride = numNU64 * coordDimU64, xyz2BatchStride = numMU64 * coordDimU64;
 
-    /*
-     * Phase1：每个 n 由一个线程处理。
-     * 对于 gradXyz1[b,n,:]，每个位置只写一次，可以直接写。
-     * 对于 gradXyz2[b,idx1[b,n],:]，不同 n 可能指向相同 m，必须使用 FP32 atomic add。
-     */
     for (int32_t batchIndex = batchStart; batchIndex < batchEnd; ++batchIndex) {
         const uint64_t batchIndexU64 = static_cast<uint64_t>(batchIndex);
         const uint64_t batchOffsetN = batchIndexU64 * numNU64;
         const uint64_t batchOffsetM = batchIndexU64 * numMU64;
+        const uint64_t xyz1BatchBase = batchIndexU64 * xyz1BatchStride;
+        const uint64_t xyz2BatchBase = batchIndexU64 * xyz2BatchStride;
 
-        for (uint64_t n = tid; n < numNU64; n += threadStep) {
-            const uint64_t point1Index = batchOffsetN + n;
+        for (uint64_t linear = tid; linear < xyz1BatchStride; linear += threadStep) {
+            const uint64_t n = linear / coordDimU64, coord = linear - n * coordDimU64;
+
+            const uint64_t point1Index = batchOffsetN + n, xyz1Offset = xyz1BatchBase + n * coordDimU64 + coord;
+
+            const float xyz1Value = ToFloat(xyz1[xyz1Offset]);
+
+            float directGrad = 0.0f;
+
             const int32_t matchedM = idx1[point1Index];
 
-            if (matchedM < 0 || matchedM >= numM) {
-                continue;
+            if (matchedM >= 0 && matchedM < numM) {
+                const uint64_t xyz2Offset = xyz2BatchBase + static_cast<uint64_t>(matchedM) * coordDimU64 + coord;
+
+                const float xyz2Value = ToFloat(xyz2[xyz2Offset]), gradDistance = ToFloat(gradDist1[point1Index]);
+
+                directGrad = ComputeGradientIeee(gradDistance, xyz1Value, xyz2Value);
             }
 
-            const uint64_t point2Index = batchOffsetM + static_cast<uint64_t>(matchedM);
-            const uint64_t xyz1Offset = point1Index * coordDimU64;
-            const uint64_t xyz2Offset = point2Index * coordDimU64;
-            const float gradDistance = ToFloat(gradDist1[point1Index]);
+            float scatterGrad = 0.0f;
 
-            for (uint64_t coord = 0; coord < coordDimU64; ++coord) {
-                const float xyz1Value = ToFloat(xyz1[xyz1Offset + coord]);
-                const float xyz2Value = ToFloat(xyz2[xyz2Offset + coord]);
-                const float gradient = 2.0f * gradDistance * (xyz1Value - xyz2Value);
+            for (uint64_t m = 0; m < numMU64; ++m) {
+                const uint64_t point2Index = batchOffsetM + m;
+                const int32_t matchedN = idx2[point2Index];
 
-                workspaceGradXyz1[xyz1Offset + coord] = gradient;
-                AtomicAddFloat(workspaceGradXyz2 + xyz2Offset + coord, -gradient);
+                if (matchedN != static_cast<int32_t>(n)) {
+                    continue;
+                }
+
+                const uint64_t xyz2Offset = xyz2BatchBase + m * coordDimU64 + coord;
+
+                const float xyz2Value = ToFloat(xyz2[xyz2Offset]), gradDistance = ToFloat(gradDist2[point2Index]);
+
+                const float gradient = ComputeGradientIeee(gradDistance, xyz2Value, xyz1Value);
+
+                const float negativeGradient = NegativeGradientIeee(gradient);
+
+                scatterGrad = FloatAddIeee(scatterGrad, negativeGradient);
             }
+            const float finalGradient = FloatAddIeee(directGrad, scatterGrad);
+
+            StoreFromFloat(gradXyz1 + xyz1Offset, finalGradient);
         }
     }
-    asc_syncthreads();
 
-    /*
-     * Phase2：每个 m 由一个线程处理。
-     * workspaceGradXyz2[b,m,:]：每个 m 仅由一个线程处理，可以执行普通累加。
-     * workspaceGradXyz1[b,idx2[b,m],:]：不同 m 可能指向相同 n，必须使用 atomic add。
-     */
     for (int32_t batchIndex = batchStart; batchIndex < batchEnd; ++batchIndex) {
         const uint64_t batchIndexU64 = static_cast<uint64_t>(batchIndex);
         const uint64_t batchOffsetN = batchIndexU64 * numNU64;
         const uint64_t batchOffsetM = batchIndexU64 * numMU64;
+        const uint64_t xyz1BatchBase = batchIndexU64 * xyz1BatchStride;
+        const uint64_t xyz2BatchBase = batchIndexU64 * xyz2BatchStride;
 
-        for (uint64_t m = tid; m < numMU64; m += threadStep) {
-            const uint64_t point2Index = batchOffsetM + m;
+        for (uint64_t linear = tid; linear < xyz2BatchStride; linear += threadStep) {
+            const uint64_t m = linear / coordDimU64, coord = linear - m * coordDimU64;
+
+            const uint64_t point2Index = batchOffsetM + m, xyz2Offset = xyz2BatchBase + m * coordDimU64 + coord;
+
+            const float xyz2Value = ToFloat(xyz2[xyz2Offset]);
+
+            float scatterGrad = 0.0f;
+
+            for (uint64_t n = 0; n < numNU64; ++n) {
+                const uint64_t point1Index = batchOffsetN + n;
+                const int32_t matchedM = idx1[point1Index];
+
+                if (matchedM != static_cast<int32_t>(m)) {
+                    continue;
+                }
+
+                const uint64_t xyz1Offset = xyz1BatchBase + n * coordDimU64 + coord;
+
+                const float xyz1Value = ToFloat(xyz1[xyz1Offset]), gradDistance = ToFloat(gradDist1[point1Index]);
+
+                const float gradient = ComputeGradientIeee(gradDistance, xyz1Value, xyz2Value);
+
+                const float negativeGradient = NegativeGradientIeee(gradient);
+
+                scatterGrad = FloatAddIeee(scatterGrad, negativeGradient);
+            }
+
+            float directGrad = 0.0f;
+
             const int32_t matchedN = idx2[point2Index];
 
-            if (matchedN < 0 || matchedN >= numN) {
-                continue;
+            if (matchedN >= 0 && matchedN < numN) {
+                const uint64_t xyz1Offset = xyz1BatchBase + static_cast<uint64_t>(matchedN) * coordDimU64 + coord;
+
+                const float xyz1Value = ToFloat(xyz1[xyz1Offset]), gradDistance = ToFloat(gradDist2[point2Index]);
+
+                directGrad = ComputeGradientIeee(gradDistance, xyz2Value, xyz1Value);
             }
 
-            const uint64_t point1Index = batchOffsetN + static_cast<uint64_t>(matchedN);
-            const uint64_t xyz1Offset = point1Index * coordDimU64;
-            const uint64_t xyz2Offset = point2Index * coordDimU64;
-            const float gradDistance = ToFloat(gradDist2[point2Index]);
+            const float finalGradient = FloatAddIeee(scatterGrad, directGrad);
 
-            for (uint64_t coord = 0; coord < coordDimU64; ++coord) {
-                const float xyz2Value = ToFloat(xyz2[xyz2Offset + coord]);
-                const float xyz1Value = ToFloat(xyz1[xyz1Offset + coord]);
-                const float gradient = 2.0f * gradDistance * (xyz2Value - xyz1Value);
-
-                workspaceGradXyz2[xyz2Offset + coord] += gradient;
-                AtomicAddFloat(workspaceGradXyz1 + xyz1Offset + coord, -gradient);
-            }
-        }
-    }
-    asc_syncthreads();
-
-    /* CastOut：FP32 workspace 最终只转换一次。 */
-    for (int32_t batchIndex = batchStart; batchIndex < batchEnd; ++batchIndex) {
-        const uint64_t batchIndexU64 = static_cast<uint64_t>(batchIndex);
-        const uint64_t gradXyz1Base = batchIndexU64 * xyz1BatchStride;
-        const uint64_t gradXyz2Base = batchIndexU64 * xyz2BatchStride;
-
-        for (uint64_t index = tid; index < xyz1BatchStride; index += threadStep) {
-            StoreFromFloat(gradXyz1 + gradXyz1Base + index, workspaceGradXyz1[gradXyz1Base + index]);
-        }
-        for (uint64_t index = tid; index < xyz2BatchStride; index += threadStep) {
-            StoreFromFloat(gradXyz2 + gradXyz2Base + index, workspaceGradXyz2[gradXyz2Base + index]);
+            StoreFromFloat(gradXyz2 + xyz2Offset, finalGradient);
         }
     }
 }
@@ -237,30 +338,14 @@ __aicore__ inline void Process(GM_ADDR xyz1, GM_ADDR xyz2, GM_ADDR idx1, GM_ADDR
                                GM_ADDR gradDist2, GM_ADDR gradXyz1, GM_ADDR gradXyz2, GM_ADDR workspace,
                                const ChamferDistanceGradTilingData* tilingData, int32_t blockId)
 {
-    __gm__ T* xyz1Gm = (__gm__ T*)xyz1;
-    __gm__ T* xyz2Gm = (__gm__ T*)xyz2;
-    __gm__ int32_t* idx1Gm = (__gm__ int32_t*)idx1;
-    __gm__ int32_t* idx2Gm = (__gm__ int32_t*)idx2;
-    __gm__ T* gradDist1Gm = (__gm__ T*)gradDist1;
-    __gm__ T* gradDist2Gm = (__gm__ T*)gradDist2;
-    __gm__ T* gradXyz1Gm = (__gm__ T*)gradXyz1;
-    __gm__ T* gradXyz2Gm = (__gm__ T*)gradXyz2;
-
-    GM_ADDR userWorkspace = AscendC::GetUserWorkspace(workspace);
-    __gm__ float* workspaceFloat = (__gm__ float*)userWorkspace;
-
-    const uint64_t gradXyz1ElementNum = static_cast<uint64_t>(tilingData->batch) *
-                                        static_cast<uint64_t>(tilingData->numN) *
-                                        static_cast<uint64_t>(tilingData->coordDim);
-
-    /* User workspace 排布：[workspaceGradXyz1 | workspaceGradXyz2] */
-    __gm__ float* workspaceGradXyz1 = workspaceFloat;
-    __gm__ float* workspaceGradXyz2 = workspaceFloat + gradXyz1ElementNum;
+    __gm__ T *xyz1Gm = (__gm__ T*)xyz1, *xyz2Gm = (__gm__ T*)xyz2;
+    __gm__ int32_t *idx1Gm = (__gm__ int32_t*)idx1, *idx2Gm = (__gm__ int32_t*)idx2;
+    __gm__ T *gradDist1Gm = (__gm__ T*)gradDist1, *gradDist2Gm = (__gm__ T*)gradDist2;
+    __gm__ T *gradXyz1Gm = (__gm__ T*)gradXyz1, *gradXyz2Gm = (__gm__ T*)gradXyz2;
 
     asc_vf_call<ChamferDistanceGradSimt<T>>(dim3(THREAD_NUM), tilingData->batch, tilingData->numN, tilingData->numM,
                                             tilingData->coordDim, tilingData->needCoreNum, blockId, xyz1Gm, xyz2Gm,
-                                            idx1Gm, idx2Gm, gradDist1Gm, gradDist2Gm, workspaceGradXyz1,
-                                            workspaceGradXyz2, gradXyz1Gm, gradXyz2Gm);
+                                            idx1Gm, idx2Gm, gradDist1Gm, gradDist2Gm, gradXyz1Gm, gradXyz2Gm);
 }
 
 } // namespace NsChamferDistanceGrad
