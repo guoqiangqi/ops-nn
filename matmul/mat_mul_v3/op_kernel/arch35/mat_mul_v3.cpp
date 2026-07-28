@@ -123,7 +123,8 @@ __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 
     if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
-                  (MODEL == MAT_MUL_BASIC || MODEL == MAT_MUL_SLICE || MODEL == MAT_MUL_BASIC_SPLIT_K) &&
+                  (MODEL == MAT_MUL_BASIC || MODEL == MAT_MUL_SLICE || MODEL == MAT_MUL_SLICE_2D ||
+                   MODEL == MAT_MUL_BASIC_SPLIT_K) &&
                   L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // ASWT模板基础API
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
@@ -159,17 +160,17 @@ __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, 
         MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                                           B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, nullptr, tilingData);
 #endif
-    } else if (API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_SLICE &&
-               L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // ASWT模板非连续Slice场景TensorAPI
+    } else if (API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+               (MODEL == MAT_MUL_SLICE || MODEL == MAT_MUL_SLICE_2D) &&
+               L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // ASWT模板非连续Slice/Slice2D场景TensorAPI
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-#if IS_BLAZE
-        // Layout：左矩阵3D 右矩阵2D 实现
-        MatmulV3Advanced::MatMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, 0, 0,
-                                            1>(aGM, bGM, biasGM, cGM, nullptr, tilingData);
-#else
-        MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
-            aGM, bGM, biasGM, cGM, nullptr, tilingData);
-#endif
+        if (tilingData.sliceM == 1) {
+            MatmulV3Advanced::MatMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, 0,
+                                                0, 3>(aGM, bGM, biasGM, cGM, nullptr, tilingData);
+        } else {
+            MatmulV3Advanced::MatMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, 0,
+                                                0, 1>(aGM, bGM, biasGM, cGM, nullptr, tilingData);
+        }
     } else if constexpr (API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
                          MODEL == MAT_MUL_BASIC_SPLIT_K && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // 非全载基础模板切K
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
