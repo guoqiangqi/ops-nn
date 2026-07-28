@@ -293,14 +293,14 @@ static ge::graphStatus ComputeCalculatedPadding(gert::TilingContext* context, co
     }
     const bool* ceilModePtr = attrs->GetBool(ATTR_CEIL_MODE);
     bool ceilMode = (ceilModePtr != nullptr) ? *ceilModePtr : false;
-    int32_t hNum = params.H + padTop + padBottom - filterHEff + 1;
-    int32_t wNum = params.W + padLeft + padRight - filterWEff + 1;
+    int32_t hNum = params.H + padTop + padBottom - filterHEff;
+    int32_t wNum = params.W + padLeft + padRight - filterWEff;
     if (ceilMode) {
-        params.oH = std::max(0, (hNum + params.strideH - 1) / params.strideH);
-        params.oW = std::max(0, (wNum + params.strideW - 1) / params.strideW);
+        params.oH = std::max(0, (hNum + params.strideH - 1) / params.strideH + 1);
+        params.oW = std::max(0, (wNum + params.strideW - 1) / params.strideW + 1);
     } else {
-        params.oH = std::max(0, hNum / params.strideH);
-        params.oW = std::max(0, wNum / params.strideW);
+        params.oH = std::max(0, hNum / params.strideH + 1);
+        params.oW = std::max(0, wNum / params.strideW + 1);
     }
     params.padTop = padTop;
     params.padLeft = padLeft;

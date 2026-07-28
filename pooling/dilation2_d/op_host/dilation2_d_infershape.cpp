@@ -214,14 +214,14 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
         }
         const bool* ceilModePtr = attrs->GetBool(ATTR_CEIL_MODE);
         bool ceilMode = (ceilModePtr != nullptr) ? *ceilModePtr : false;
-        int64_t hNum = H + padTop + padBottom - filterHEff + 1;
-        int64_t wNum = W + padLeft + padRight - filterWEff + 1;
+        int64_t hNum = H + padTop + padBottom - filterHEff;
+        int64_t wNum = W + padLeft + padRight - filterWEff;
         if (ceilMode) {
-            oH = std::max((int64_t)0, (hNum + strideH - 1) / strideH);
-            oW = std::max((int64_t)0, (wNum + strideW - 1) / strideW);
+            oH = std::max((int64_t)0, (hNum + strideH - 1) / strideH + 1);
+            oW = std::max((int64_t)0, (wNum + strideW - 1) / strideW + 1);
         } else {
-            oH = std::max((int64_t)0, hNum / strideH);
-            oW = std::max((int64_t)0, wNum / strideW);
+            oH = std::max((int64_t)0, hNum / strideH + 1);
+            oW = std::max((int64_t)0, wNum / strideW + 1);
         }
     }
 

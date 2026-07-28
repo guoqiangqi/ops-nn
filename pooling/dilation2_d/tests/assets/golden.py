@@ -145,19 +145,19 @@ def dilation2_d_golden(
         pad_left = 0
         pad_right = 0
     else:
-        # CALCULATED mode: use explicit pads from the caller
+        # CALCULATED mode: pads = [H_top, H_bottom, W_left, W_right] (canndev compatible)
         pad_top = pads[0] if pads is not None and len(pads) > 0 else 0
-        pad_left = pads[1] if pads is not None and len(pads) > 1 else 0
-        pad_bottom = pads[2] if pads is not None and len(pads) > 2 else 0
+        pad_bottom = pads[1] if pads is not None and len(pads) > 1 else 0
+        pad_left = pads[2] if pads is not None and len(pads) > 2 else 0
         pad_right = pads[3] if pads is not None and len(pads) > 3 else 0
         H_padded = H + pad_top + pad_bottom
         W_padded = W + pad_left + pad_right
         if ceil_mode:
-            oH = int(np.ceil((H_padded - filter_h_eff + 1) / stride_h))
-            oW = int(np.ceil((W_padded - filter_w_eff + 1) / stride_w))
+            oH = int(np.ceil((H_padded - filter_h_eff) / stride_h)) + 1
+            oW = int(np.ceil((W_padded - filter_w_eff) / stride_w)) + 1
         else:
-            oH = int(np.floor((H_padded - filter_h_eff + 1) / stride_h))
-            oW = int(np.floor((W_padded - filter_w_eff + 1) / stride_w))
+            oH = int(np.floor((H_padded - filter_h_eff) / stride_h)) + 1
+            oW = int(np.floor((W_padded - filter_w_eff) / stride_w)) + 1
 
     oH = max(oH, 0)
     oW = max(oW, 0)
