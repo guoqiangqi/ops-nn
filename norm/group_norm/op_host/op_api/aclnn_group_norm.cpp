@@ -344,8 +344,14 @@ aclnnStatus aclnnGroupNormGetWorkspaceSize(const aclTensor* self, const aclTenso
     bool isNormSocLists = (npuArch == NpuArch::DAV_2201 || npuArch == NpuArch::DAV_2002 ||
                            Ops::NN::AclnnUtil::IsRegbase(npuArch));
     if (isNormSocLists) {
-        result = l0op::GroupNormSilu(selfContiguous, gammaContiguous, betaContiguous, group, static_cast<float>(eps),
-                                     false, uniqueExecutor.get());
+        if (Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
+            const bool isTraining = true;
+            result = l0op::GroupNormRegbase(selfContiguous, gammaContiguous, betaContiguous, N, group,
+                                            static_cast<float>(eps), isTraining, uniqueExecutor.get());
+        } else {
+            result = l0op::GroupNormSilu(selfContiguous, gammaContiguous, betaContiguous, group,
+                                         static_cast<float>(eps), false, uniqueExecutor.get());
+        }
     } else {
         const aclTensor* xCast = selfContiguous;
         const aclTensor* gammaCast = gammaContiguous;
