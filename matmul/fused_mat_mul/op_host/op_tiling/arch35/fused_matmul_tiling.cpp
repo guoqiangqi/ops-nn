@@ -63,6 +63,7 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
 
     auto attrs = context->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX));
     std::string fusedOpType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
 
     NpuArch npuArch;
