@@ -9,6 +9,8 @@
  */
 
 #include "aclnn_dual_matmul_add.h"
+#include "dual_matmul_add.h"
+#include "aclnn_kernels/contiguous.h"
 #include <cmath>
 #include <climits>
 #include <cstring>
@@ -155,18 +157,25 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* wHigh, const
 
 } // namespace
 
-aclnnStatus aclnnDualMatmulAddGetWorkspaceSize(const aclTensor* x, const aclTensor* w_high, const aclTensor* w_low,
+aclnnStatus aclnnDualMatmulAddGetWorkspaceSize(const aclTensor* x, const aclTensor* wHigh, const aclTensor* wLow,
                                                const aclTensor* y, float wLowScale, int8_t yDtype,
                                                uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnDualMatmulAdd, DFX_IN(x, w_high, w_low, y, wLowScale, yDtype), DFX_OUT(y));
+    L2_DFX_PHASE_1(aclnnDualMatmulAdd, DFX_IN(x, wHigh, wLow, y, wLowScale, yDtype), DFX_OUT(y));
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    auto ret = CheckParams(x, w_high, w_low, y, wLowScale, yDtype);
+    auto ret = CheckParams(x, wHigh, wLow, y, wLowScale, yDtype);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    *workspaceSize = 0;
+    auto result = l0op::DualMatmulAdd(x, wHigh, wLow, wLowScale, static_cast<int32_t>(yDtype),
+                                      uniqueExecutor.get());
+    CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto viewCopyResult = l0op::ViewCopy(result, y, uniqueExecutor.get());
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
 }
