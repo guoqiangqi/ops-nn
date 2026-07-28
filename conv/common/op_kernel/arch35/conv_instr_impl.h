@@ -101,9 +101,13 @@ public:
 
         // fixed-point multiplication should set cvt_mode = 2 and fix_val, which is encapsulated by basic api.
         DataCopyParams biasBtCopyParams(1, currentNL0_ * Intf::sizeOfBias / BT_BLOCK_SIZE, 0, 0);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if defined(__DAV_35_FAMILY__)
+        printf("[ARCH_ADAPT_DBG] conv_instr_impl LoadBias: __DAV_35_FAMILY__ isFixedPoint=%d\n",
+               static_cast<int>(Intf::isFixedPoint));
         if constexpr (Intf::isFixedPoint) {
             biasBtCopyParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - self_->ctx.convTilingData->fixedShiftValue;
+            printf("[ARCH_ADAPT_DBG] conv_instr_impl LoadBias: fixShiftVal=%u, fixedShiftValue=%u\n",
+                   biasBtCopyParams.fixShiftVal, self_->ctx.convTilingData->fixedShiftValue);
         }
 #endif
         DataCopy(biasBt, biasL1[offset], biasBtCopyParams);

@@ -152,24 +152,36 @@ static constexpr IsResetLoad3dConfig CONV_LOAD3DV2_DEFAULT_CONFIG = {false, fals
 const static uint8_t FIX_SHIFT_VAL_LEN_A16W16 = 58;
 
 constexpr FixpipeConfig CFG_COLUMN_MAJOR_FIXED_POINT = {CO2Layout::COLUMN_MAJOR, false,
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if defined(__DAV_35_FAMILY__)
                                                         true
 #endif
 };
 constexpr FixpipeConfig CFG_ROW_MAJOR_FIXED_POINT = {CO2Layout::ROW_MAJOR, false,
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if defined(__DAV_35_FAMILY__)
                                                      true
 #endif
 };
 constexpr FixpipeConfig CFG_ROW_MAJOR_UB = {CO2Layout::ROW_MAJOR, true};
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if defined(__DAV_35_FAMILY__)
 #define ASCEND_IS_AIC_CONV constexpr(true)
 #define ASCEND_IS_AIV_CONV constexpr(true)
 #else
 #define ASCEND_IS_AIC_CONV ASCEND_IS_AIC
 #define ASCEND_IS_AIV_CONV ASCEND_IS_AIV
 #endif
+
+static __aicore__ inline void ConvArchAdaptDbgPrint()
+{
+#if defined(__DAV_35_FAMILY__)
+    printf("[ARCH_ADAPT_DBG] conv_util: __DAV_35_FAMILY__ defined, "
+           "CFG_COLUMN_MAJOR_FIXED_POINT/CFG_ROW_MAJOR_FIXED_POINT third field=true, "
+           "ASCEND_IS_AIC_CONV=true, ASCEND_IS_AIV_CONV=true\n");
+#else
+    printf("[ARCH_ADAPT_DBG] conv_util: __DAV_35_FAMILY__ NOT defined, "
+           "ASCEND_IS_AIC_CONV=ASCEND_IS_AIC, ASCEND_IS_AIV_CONV=ASCEND_IS_AIV\n");
+#endif
+}
 
 // unit flag mode
 constexpr uint8_t UNIT_FLAG_DISABLE = 0;
