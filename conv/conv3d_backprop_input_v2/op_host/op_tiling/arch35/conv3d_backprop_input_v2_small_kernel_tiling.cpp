@@ -325,21 +325,28 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcMaxSingleCoreMByL1(uint64_t maxM, uint
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelDimensions() const
 {
-    return runInfo_.kernel_d == 1 && runInfo_.dedx_d == 1 && runInfo_.dedy_d == 1 && runInfo_.groups == 1;
+    bool res = runInfo_.kernel_d == 1 && runInfo_.dedx_d == 1 && runInfo_.dedy_d == 1 && runInfo_.groups == 1;
+    OP_LOGD(opName_, "Enable small kernel tiling HasSupportedSmallKernelDimensions %d", res);
+    return res;
 }
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelFormats() const
 {
-    return runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.filterFormat == ge::FORMAT_NDHWC &&
+    bool res = runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.filterFormat == ge::FORMAT_NDHWC &&
            runInfo_.yFormat == ge::FORMAT_NCDHW;
+    OP_LOGD(opName_, "Enable small kernel tiling HasSupportedSmallKernelFormats %d", res);
+    return res;
 }
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelPadding() const
 {
-    return runInfo_.backprop_pad_l >= 0 && runInfo_.backprop_pad_r >= 0 && runInfo_.backprop_pad_u >= 0 &&
+    bool res = runInfo_.backprop_pad_l >= 0 && runInfo_.backprop_pad_r >= 0 && runInfo_.backprop_pad_u >= 0 &&
            runInfo_.backprop_pad_d >= 0 && runInfo_.backprop_pad_l <= PAD_DIM_UP &&
            runInfo_.backprop_pad_r <= PAD_DIM_UP && runInfo_.backprop_pad_u <= PAD_DIM_UP &&
            runInfo_.backprop_pad_d <= PAD_DIM_UP;
+
+    OP_LOGD(opName_, "Enable small kernel tiling HasSupportedSmallKernelPadding %d", res);
+    return res;
 }
 
 bool Conv3DDXV2SmallKernelTiling::HasSmallKernelComputationBudget() const
@@ -350,12 +357,15 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelComputationBudget() const
     }
     uint64_t computation = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w * runInfo_.kernel_h *
                            runInfo_.kernel_w * runInfo_.dedy_cout_g * runInfo_.dedx_cin_g;
-    return computation < SMALL_KERNEL_COMPUTE_THRESHOLD;
+    bool res = computation < SMALL_KERNEL_COMPUTE_THRESHOLD;
+    OP_LOGD(opName_, "Enable small kernel tiling HasSmallKernelComputationBudget %d", res);
+    return res;
 }
 
 bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
 {
     if (tilingRunInfo_.n0 == 0 || tilingRunInfo_.m0 == 0) {
+        OP_LOGD(opName_, "Enable small kernel tiling HasSmallKernelBufferBudget false", );
         return false;
     }
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
@@ -364,7 +374,9 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t maxSingleCoreM = CalcMaxSingleCoreMByL1(std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN)), DB_OFF);
     uint64_t l1UsedSize = CalcSmallKernelL1FixedSize() + CalcSmallKernelA1Size(maxSingleCoreM);
-    return maxMByL0C >= tilingRunInfo_.m0 && maxSingleCoreM >= tilingRunInfo_.m0 && l1UsedSize <= platformInfo_.l1_size;
+    bool res = maxMByL0C >= tilingRunInfo_.m0 && maxSingleCoreM >= tilingRunInfo_.m0 && l1UsedSize <= platformInfo_.l1_size;
+    OP_LOGD(opName_, "Enable small kernel tiling HasSmallKernelBufferBudget %d", res);
+    return res;
 }
 
 bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
@@ -374,6 +386,8 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
     // }
     // 维度要求: D=1, group=1
     // format要求: outBackprop/y=NCDHW, filter=NDHWC
+    OP_LOGD(opName_, "Check Enable small kernel tiling");
+
     if (!HasSupportedSmallKernelDimensions() || !HasSupportedSmallKernelFormats() ||
         !HasSupportedSmallKernelPadding() || !HasSmallKernelComputationBudget()) {
         return false;
