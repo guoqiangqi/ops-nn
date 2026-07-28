@@ -35,7 +35,7 @@
 #include "tiling_context_faker.h"
 #include "tiling_case_executor.h"
 // CompileInfo 结构与 optiling 类声明（相对交付源 op_host/arch35）
-#include "../../../op_host/arch35/bn_infer_grad_tiling_arch35.h"
+#include "../../../../op_host/arch35/bn_infer_grad_tiling_arch35.h"
 
 namespace BNInferGradTilingUT {
 using namespace std;
