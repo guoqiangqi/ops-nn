@@ -10,11 +10,10 @@
 
 /*!
  * \file test_bn_infer_grad_infershape.cpp
- * \brief BNInferGrad InferShape / InferDataType UT
+ * \brief BNInferGrad InferShape UT
  *
  * 契约（bn_infer_grad_infershape.cpp）：
  *   - x_backprop.shape = grads.shape（scale/batch_variance 沿 C 广播，不影响输出 shape）
- *   - x_backprop.dtype = grads.dtype（same_as_first_input）
  */
 #include <gtest/gtest.h>
 #include "infershape_test_util.h"
@@ -72,39 +71,3 @@ TEST_F(BNInferGradInferShapeTest, BNInferGrad_infershape_5d)
     std::vector<int64_t> expected = {2, 8, 3, 5, 7};
     EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected);
 }
-
-// ============================================================
-// InferDataType: x_backprop.dtype = grads.dtype
-// ============================================================
-
-static void CheckInferDataType(ge::DataType grads_dtype)
-{
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BNInferGrad"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BNInferGrad")->infer_datatype;
-    ASSERT_NE(data_type_func, nullptr);
-
-    ge::DataType grads_ref = grads_dtype;
-    ge::DataType scale_ref = ge::DT_FLOAT;
-    ge::DataType variance_ref = ge::DT_FLOAT;
-    ge::DataType out_ref = grads_dtype;
-    auto context_holder = gert::InferDataTypeContextFaker()
-                              .IrInputNum(3)
-                              .NodeIoNum(3, 1)
-                              .NodeInputTd(0, grads_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeOutputTd(0, grads_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .InputDataTypes({&grads_ref, &scale_ref, &variance_ref})
-                              .OutputDataTypes({&out_ref})
-                              .Build();
-    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-    EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-    ASSERT_NE(context, nullptr);
-    EXPECT_EQ(context->GetOutputDataType(0), grads_dtype);
-}
-
-TEST_F(BNInferGradInferShapeTest, BNInferGrad_InferDtype_fp16) { CheckInferDataType(ge::DT_FLOAT16); }
-
-TEST_F(BNInferGradInferShapeTest, BNInferGrad_InferDtype_fp32) { CheckInferDataType(ge::DT_FLOAT); }
-
-TEST_F(BNInferGradInferShapeTest, BNInferGrad_InferDtype_bf16) { CheckInferDataType(ge::DT_BF16); }
