@@ -222,6 +222,11 @@ void Conv3dBaseTilingV2::TranslateApiTilingAux(shared_ptr<tuningtiling::Conv3DV2
     uint32_t kernelHxkernelW = convRepoTiling->kernelH * convRepoTiling->kernelW;
     uint32_t kernelValueInKSize = flagInfo_.isKernelSplit ? convRepoTiling->khL1 * convRepoTiling->kwL1 :
                                                             kernelHxkernelW;
+    if (kernelValueInKSize == 0) {
+        OP_LOGE(context_->GetNodeName(), "kernelValueInKSize is zero, khL1=%u, kwL1=%u, kernelH=%u, kernelW=%u",
+                convRepoTiling->khL1, convRepoTiling->kwL1, convRepoTiling->kernelH, convRepoTiling->kernelW);
+        return;
+    }
     uint32_t cinAInCore = convRepoTiling->kAL1 / kernelValueInKSize;
     uint32_t kAL1Tail = (ConvAlignB(convRepoTiling->singleCoreCi, convOpsConstParams_.k0) * kernelValueInKSize *
                          convRepoTiling->kernelD) %
