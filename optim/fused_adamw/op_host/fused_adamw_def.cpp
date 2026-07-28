@@ -113,6 +113,7 @@ public:
         this->Attr("amsgrad").AttrType(OPTIONAL).Bool(false);
         this->Attr("maximize").AttrType(OPTIONAL).Bool(false);
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend910_93");
     }
 };
 
