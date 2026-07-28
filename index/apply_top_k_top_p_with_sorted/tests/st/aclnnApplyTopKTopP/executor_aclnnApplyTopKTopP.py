@@ -10,28 +10,30 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import random
 import torch
 
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.configs.results_config import TaskResult
-from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
-@register("ascend_apply_top_k_top_p")            
-class AclnnIndexPut(BaseApi):  
+
+@register("ascend_apply_top_k_top_p")
+class AclnnIndexPut(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        ori_dtype = input_data.kwargs['logits'].dtype
+        ori_dtype = input_data.kwargs["logits"].dtype
 
-        logits = input_data.kwargs['logits']
-        p = input_data.kwargs['p'].to(torch.float32)
-        
-        if 'k' not in input_data.kwargs:
+        logits = input_data.kwargs["logits"]
+        p = input_data.kwargs["p"].to(torch.float32)
+
+        if "k" not in input_data.kwargs:
             kth_idx = torch.zeros([logits.size(0)]).to(torch.long)
         else:
-            k = input_data.kwargs['k']
-            kth_idx = logits.size(1) - k.to(torch.long) if k.dim() != 0 and k.size(0) != 0 else torch.zeros([logits.size(0)]).to(torch.long)
+            k = input_data.kwargs["k"]
+            kth_idx = (
+                logits.size(1) - k.to(torch.long)
+                if k.dim() != 0 and k.size(0) != 0
+                else torch.zeros([logits.size(0)]).to(torch.long)
+            )
 
         logits_sort, logits_idx = logits.sort(dim=-1, descending=False, stable=True)
         kth_value = logits_sort.gather(1, kth_idx.unsqueeze(dim=1))
@@ -44,6 +46,8 @@ class AclnnIndexPut(BaseApi):
         top_p_mask[:, -1] = False
         logits_sort.masked_fill_(top_p_mask, -float("inf"))
 
-        logits = torch.empty_like(logits_sort).scatter_(dim=-1, index=logits_idx, src=logits_sort)
-        
+        logits = torch.empty_like(logits_sort).scatter_(
+            dim=-1, index=logits_idx, src=logits_sort
+        )
+
         return logits.to(ori_dtype)

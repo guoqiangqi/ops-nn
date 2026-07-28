@@ -52,7 +52,7 @@ constexpr uint32_t ONLY_TOP_950_MAX_CORENUM = 48;
 namespace optiling {
 class ApplyTopKTopPWithSortedTiling {
 public:
-    explicit ApplyTopKTopPWithSortedTiling(gert::TilingContext* context) : tilingcontext(context){};
+    explicit ApplyTopKTopPWithSortedTiling(gert::TilingContext* context) : tilingcontext(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
 
@@ -192,7 +192,7 @@ void ApplyTopKTopPWithSortedTiling::GetUsedCore()
         coreNum_ = coreNum_ > ONLY_TOP_950_MAX_CORENUM ? ONLY_TOP_950_MAX_CORENUM : coreNum_;
     }
     if (coreNum_ > 0) {
-        batchPerCore_ = coreNum_ == uint32_t(0) ? batchSize_ : batchSize_ / coreNum_;
+        batchPerCore_ = batchSize_ / coreNum_;
         tailBatch_ = batchSize_ % coreNum_;
         usedCoreNum_ = coreNum_;
     }
