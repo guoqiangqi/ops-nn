@@ -290,12 +290,6 @@ protected:
         uint64_t bestWInFactor = origWInFactor;
         uint64_t bestCost = EstimateHUpsamplePerCoreCost(ci, origHoFactor, origWInFactor);
 
-        // Raising hoFactor steals UB from wInFactor, splitting wIn into more chunks. Each extra
-        // chunk costs a CopyInputBatch + TransInputBatch whose fixed DMA/transpose overhead the
-        // cost model above does not capture (it counts chunks linearly only). Reject any candidate
-        // that fragments wIn further than the wInFactor-first search already settled on; candidates
-        // that keep or reduce the chunk count are still free to win.
-        uint64_t baseNumChunks = Ops::Base::CeilDiv(input_.wIn, origWInFactor);
         uint64_t maxTry = std::min(input_.hOut, static_cast<uint64_t>(8));
         uint64_t ncTrials = (ci.xDtypeSize == TILING_DOUBLE) ? TILING_DOUBLE : 1;
         for (uint64_t ncIdx = 0; ncIdx < ncTrials; ncIdx++) {
@@ -306,9 +300,6 @@ protected:
                 BinarySearchMaxWInFactor(ci, input_.wIn, meetUb);
                 if (ci.wInFactor < ci.alignNum) {
                     break;
-                }
-                if (Ops::Base::CeilDiv(input_.wIn, ci.wInFactor) > baseNumChunks) {
-                    continue;
                 }
                 uint64_t cost = EstimateHUpsamplePerCoreCost(ci, tryHo, ci.wInFactor);
                 if (cost < bestCost) {
