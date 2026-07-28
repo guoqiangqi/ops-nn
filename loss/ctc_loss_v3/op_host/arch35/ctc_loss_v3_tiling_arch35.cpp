@@ -359,13 +359,13 @@ ge::graphStatus Tiling4CTCLossV3ForAscendC(gert::TilingContext* context)
     if (threadsTarget >= dim2) {
         threadsTarget = DIM2 * maxTargetLength + 1;
     }
-    int32_t threadsMaxBatch = MAX_THREAD / threadsTarget;
+    int32_t blockDimX = Ops::Base::CeilAlign(threadsTarget, BLOCK);
+    int32_t threadsMaxBatch = MAX_THREAD / blockDimX;
     OP_CHECK_IF(totalCoreNum == 0,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("Tiling4CTCLossV3ForAscendC", "parameter", "invalid",
                                                       "totalCoreNum is zero."),
                 return ge::GRAPH_FAILED);
     int32_t threadsPerBlockBatch = (logProbsDimSize1 + totalCoreNum - 1) / totalCoreNum;
-    blockDimX = threadsTarget;
     blockDimY = threadsPerBlockBatch < threadsMaxBatch ? threadsPerBlockBatch : threadsMaxBatch;
     threadsBatch = blockDimY;
     tilingData.set_blockDimX(blockDimX);

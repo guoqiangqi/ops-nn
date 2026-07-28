@@ -48,6 +48,7 @@ void TestCTCLossV3Kernel(vector<uint64_t>& logProbsShape, vector<uint64_t>& targ
     uint64_t C = logProbsShape[2];
     uint64_t maxTargetLength = targetLengthsShape[0];
     uint64_t laInputStride = 2 * maxTargetLength + 1;
+    uint64_t simtBlockDimX = ((laInputStride + 31) / 32) * 32;
     uint64_t laBatchStride = Time * laInputStride;
     uint64_t targetsDimLength = targetsShape[1];
 
@@ -95,7 +96,7 @@ void TestCTCLossV3Kernel(vector<uint64_t>& logProbsShape, vector<uint64_t>& targ
     tilingDatafromBin->batchSize = N;
     tilingDatafromBin->blank = 0;
     tilingDatafromBin->zeroInfinity = 0;
-    tilingDatafromBin->blockDimX = laInputStride;
+    tilingDatafromBin->blockDimX = simtBlockDimX;
     tilingDatafromBin->blockDimY = 1;
     tilingDatafromBin->targetsDim = 2;
     tilingDatafromBin->tgBatchStride = targetsDimLength;
