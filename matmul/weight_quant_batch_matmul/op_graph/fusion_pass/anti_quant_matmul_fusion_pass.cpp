@@ -438,6 +438,16 @@ static bool CalAntiQuantPara(const FusionCtx &ctx, uint16_t *antiquantScale, uin
     return true;
 }
 
+static void SetTensorDesc(ge::TensorDesc &desc, const ge::DataType &dtype, const ge::Shape &shape,
+                          const ge::Format &format)
+{
+    desc.SetDataType(dtype);
+    desc.SetShape(shape);
+    desc.SetFormat(format);
+    desc.SetOriginShape(shape);
+    desc.SetOriginFormat(format);
+}
+
 static void SetProducerOutputDesc(ge::GNode *producer, const ge::DataType &dtype, const ge::Shape &shape,
                                   const ge::Format &format)
 {
@@ -446,12 +456,20 @@ static void SetProducerOutputDesc(ge::GNode *producer, const ge::DataType &dtype
     }
     ge::TensorDesc desc;
     producer->GetOutputDesc(0, desc);
-    desc.SetDataType(dtype);
-    desc.SetShape(shape);
-    desc.SetFormat(format);
-    desc.SetOriginShape(shape);
-    desc.SetOriginFormat(format);
+    SetTensorDesc(desc, dtype, shape, format);
     producer->UpdateOutputDesc(0, desc);
+}
+
+static void SetConsumerInputDesc(ge::GNode *consumer, int64_t port, const ge::DataType &dtype,
+                                 const ge::Shape &shape, const ge::Format &format)
+{
+    if (consumer == nullptr) {
+        return;
+    }
+    ge::TensorDesc desc;
+    consumer->GetInputDesc(port, desc);
+    SetTensorDesc(desc, dtype, shape, format);
+    consumer->UpdateInputDesc(port, desc);
 }
 
 static bool CheckNode(const ge::GNode &matmulNode, bool supportV1, FusionCtx &ctx);
@@ -497,6 +515,17 @@ static ge::fusion::GraphUniqPtr BuildReplacementGraph(const FusionCtx &ctx, cons
         SetProducerOutputDesc(rBias.GetProducer(), biasDesc.GetDataType(), biasDesc.GetShape(), biasDesc.GetFormat());
     }
     SetProducerOutputDesc(rOut.GetProducer(), outDesc.GetDataType(), outDesc.GetShape(), outDesc.GetFormat());
+
+    ge::GNode *fusedNode = rOut.GetProducer();
+    SetConsumerInputDesc(fusedNode, kXPort, xDesc.GetDataType(), xDesc.GetShape(), xDesc.GetFormat());
+    SetConsumerInputDesc(fusedNode, kWeightPort, wDesc.GetDataType(), wDesc.GetShape(), wDesc.GetFormat());
+    SetConsumerInputDesc(fusedNode, kAntiQuantScalePort, ge::DT_FLOAT16, ge::Shape({scaleN}), ge::FORMAT_ND);
+    SetConsumerInputDesc(fusedNode, kAntiQuantOffsetPort, ge::DT_FLOAT16, ge::Shape({offsetN}), ge::FORMAT_ND);
+    if (hasBias) {
+        ge::TensorDesc biasDesc;
+        (void)ctx.nodeMatmul->GetInputDesc(kBiasIndex - 1, biasDesc);
+        SetConsumerInputDesc(fusedNode, kBiasPort, biasDesc.GetDataType(), biasDesc.GetShape(), biasDesc.GetFormat());
+    }
 
     return builder.BuildAndReset({rOut});
 }
