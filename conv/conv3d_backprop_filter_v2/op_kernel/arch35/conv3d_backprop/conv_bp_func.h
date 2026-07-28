@@ -66,7 +66,7 @@ __aicore__ inline void ComputeNormal(Intf* self, Out2L1ScalarParams& out2L1Param
     LocalTensor<typename Intf::SrcT> l0b;
     LocalTensor<typename Intf::L0cT> l0c;
     uint32_t baseUseMBak;
-    ComputeNormalInit<Intf>(self, out2L1Params, l0c, baseUseMBak);
+    ComputeInit<Intf>(self, out2L1Params, l0c, baseUseMBak);
     bool isFirstMmad = true;
 
     uint64_t batchDoutEndIdx = self->ctx.batchDoutStartIdx_ + self->ctx.singleShapeBatch_;
@@ -76,13 +76,13 @@ __aicore__ inline void ComputeNormal(Intf* self, Out2L1ScalarParams& out2L1Param
         if (skipCurrentDinCompute) {
             continue;
         }
-        const int32_t splitWo = self->ctx.tiling_->splitWo;
+
         uint64_t out2A1SrcAddrStart = out2L1Params.out2A1SrcAddr;
         uint64_t out2B1SrcAddrStart = out2L1Params.out2B1SrcAddr;
 
         int32_t woIterateTimes = 1;
+        const int32_t splitWo = self->ctx.tiling_->splitWo;
         calculateWoIterTimes(self, woIterateTimes, splitWo);
-
         for (int32_t splitWoIdx = 0; splitWoIdx < woIterateTimes; splitWoIdx++) {
             updateSingleShapeWoI(self, out2L1Params, woIterateTimes, splitWoIdx, splitWo);
             if (unlikely(self->ctx.isSplitWo_)) {
@@ -91,10 +91,9 @@ __aicore__ inline void ComputeNormal(Intf* self, Out2L1ScalarParams& out2L1Param
             if (!self->ctx.load3d_.l1W) {
                 continue;
             }
-
             uint64_t curMKL1Idx = self->ctx.stepKaRound * self->ctx.curMIdx_;
             uint64_t curNKL1Idx = self->ctx.stepKbRound * self->ctx.curNIdx_;
-            ComputeNormalKLoop<Intf>(self, out2L1Params, l0a, l0b, l0c, isFirstMmad, curMKL1Idx, curNKL1Idx);
+            ComputeLoop<Intf>(self, out2L1Params, l0a, l0b, l0c, isFirstMmad, curMKL1Idx, curNKL1Idx, 0);
         }
         out2L1Params.out2A1SrcAddr = out2A1SrcAddrStart;
         out2L1Params.out2B1SrcAddr = out2B1SrcAddrStart;

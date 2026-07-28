@@ -112,37 +112,19 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
     if ASCEND_IS_AIV {
         return;
     }
-    LocalTensor<typename Intf::L0cT> l0c;
-    if (self->ctx.l0cPingPongFlag_) {
-        l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
-    } else {
-        l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
-    }
-    ClearBaseMNL0C<Intf>(self, l0c);
 
-    CalcParamsL12L0a<Intf>(self);
-    // todo:
-    // baseUseM_=1会走到特殊的处理分支，使用Gemv实现mmad,当前按照m0进行对其，走通用分支使用GEMM，后续需要评估特殊分支是否有性能收益决定特殊分支是否有必要存在；
-    uint32_t baseUseMBak = self->ctx.baseUseM_;
-    if (self->ctx.baseUseM_ == 1) {
-        self->ctx.baseUseM_ = ShiftCeilM0(self->ctx.baseUseM_, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
-        self->ctx.mmad_.m = self->ctx.baseUseM_;
-        CalcParamsL12L0a<Intf>(self);
-    }
     LocalTensor<typename Intf::SrcT> l0a;
     LocalTensor<typename Intf::SrcT> l0b;
+    LocalTensor<typename Intf::L0cT> l0c;
+    uint32_t baseUseMBak;
+    ComputeInit<Intf>(self, out2L1Params, l0c, baseUseMBak);
 
-    CalcParamsL12L0b<Intf>(self);
-    CalcParamsMmad<Intf>(self);
-    CalOut2L1ScalarParams(self, out2L1Params);
-    bool isFirstMmad = true;
     uint64_t dstL0cOffsetBase = self->ctx.dstL0cOffset_;
     // 基本块模板中stepN一定等于1，此处使用curNL1Idx和curNL0Idx均可
     uint64_t usedN = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint64_t hwkLoopStart = usedN / self->ctx.tiling_->n0;
     uint64_t hwkLoopEnd = (usedN + self->ctx.baseUseN_) / self->ctx.tiling_->n0;
-    uint64_t hkIdx = 0;
-    uint64_t wkIdx = 0;
+    uint64_t hkIdx = 0, wkIdx = 0;
     for (uint64_t hwkLoopIdx = hwkLoopStart; hwkLoopIdx < hwkLoopEnd; hwkLoopIdx++) {
         getHWkIdx(self, hwkLoopIdx, hkIdx, wkIdx);
         self->ctx.dstL0cOffset_ = dstL0cOffsetBase +
@@ -180,8 +162,7 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
 
                 uint64_t curMKL1Idx = self->ctx.stepKaRound * self->ctx.curMIdx_;
                 uint64_t curNKL1Idx = self->ctx.stepKbRound * self->ctx.curNIdx_;
-                ComputeSplitKernelHWKLoop<Intf>(self, out2L1Params, l0a, l0b, l0c, isFirstMmad,
-                                                 curMKL1Idx, curNKL1Idx, hkIdx);
+                ComputeLoop<Intf>(self, out2L1Params, l0a, l0b, l0c, isFirstMmad, curMKL1Idx, curNKL1Idx, hkIdx);
             }
             out2L1Params.out2A1SrcAddr = out2A1SrcAddrStart;
             out2L1Params.out2B1SrcAddr = out2B1SrcAddrStart;
