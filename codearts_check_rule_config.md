@@ -436,7 +436,7 @@ void Fun(int ret)
 
 错误示例：
 
-```CPP
+```cpp
 VOS_UINT32 Download(VOS_UINT32 type, VOS_CHAR *pData,
  VOS_UINT32 dataLen, VOS_UINT32 dataNum) // 不符合：换行时没有缩进对齐
 ```
