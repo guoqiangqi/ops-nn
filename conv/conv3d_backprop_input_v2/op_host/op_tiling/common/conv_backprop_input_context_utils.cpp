@@ -1368,13 +1368,16 @@ static bool CalModifyBackpropPadHW(gert::TilingContext* context, Conv3dBpInputV2
     otherParams.shape_left_modify = (otherParams.pad_left_before - abs(otherParams.pad_left_before)) / kNumTwo;
     otherParams.shape_up_modify = (otherParams.pad_up_before - abs(otherParams.pad_up_before)) / kNumTwo;
 
-    int64_t pad_right_after = CalBackpropPadAfter(dedxShape.w, dedyShape.w, runInfoV2.stride_w, runInfoV2.pad_l);
+    int64_t pad_right_after;
     int64_t pad_down_after;
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
         otherParams.pad_head_before = CalBackpropPadBefore(filterShape.d, runInfoV2.dilation_d, runInfoV2.pad_h);
+        pad_right_after = dedxShape.w - (static_cast<int64_t>(dedyShape.w - 1) * runInfoV2.stride_w + 1) +
+                          (filterShape.w - 1) * runInfoV2.dilation_w - otherParams.pad_left_before;
         pad_down_after = dedxShape.h - (static_cast<int64_t>(dedyShape.h - 1) * runInfoV2.stride_h + 1) +
                          (filterShape.h - 1) * runInfoV2.dilation_h - otherParams.pad_up_before;
     } else {
+        pad_right_after = CalBackpropPadAfter(dedxShape.w, dedyShape.w, runInfoV2.stride_w, runInfoV2.pad_l);
         pad_down_after = CalBackpropPadAfter(dedxShape.h, dedyShape.h, runInfoV2.stride_h, runInfoV2.pad_u);
     }
 
