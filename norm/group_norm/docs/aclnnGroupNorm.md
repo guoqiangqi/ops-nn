@@ -4,47 +4,45 @@
 
 ## 产品支持情况
 
-<!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
-<!-- end id1 -->
-<!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
-<!-- end id2 -->
-<!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
-<!-- end id3 -->
-<!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
-<!-- end id4 -->
-<!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
-<!-- end id5 -->
-<!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
-<!-- end id6 -->
+| 产品 | 是否支持 |
+| :--- | :---: |
+| <term>Ascend 950PR/Ascend 950DT</term> | √ |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
+| <term>Atlas 200I/500 A2 推理产品</term> | × |
+| <term>Atlas 推理系列产品</term> | √ |
+| <term>Atlas 训练系列产品</term> | √ |
 
 ## 功能说明
 
-- 接口功能：计算输入self的组归一化结果out，均值meanOut，标准差的倒数rstdOut。
-- 计算公式：
-
-  记$x=self$，$E[x] = \bar{x}$代表$x$的均值，$Var[x] = \frac{1}{n} * \sum_{i=1}^n(x_i - E[x])^2$代表$x$的样本方差，则
-
-  $$
-  out = \frac{x - E[x]}{\sqrt{Var[x] + eps}} * \gamma + \beta
-  $$
+- 接口功能：将self的channel维划分为group组，在每个样本的每个组内计算均值和总体方差，
+  输出归一化及逐channel仿射变换结果out，同时输出meanOut和标准差倒数rstdOut。
+- 输入布局：self按`(N, C, *)`解释，`*`表示0个或多个空间维。设每组元素数量为
+  $M=(C/group)\times HxW$，则对每个样本、每个组有：
 
   $$
-  meanOut = E[x]
+  meanOut=\frac{1}{M}\sum_{i=1}^{M}self_i
   $$
 
   $$
-  rstdOut = \frac{1}{\sqrt{Var[x] + eps}}
+  Var=\frac{1}{M}\sum_{i=1}^{M}(self_i-meanOut)^2
   $$
+
+  $$
+  rstdOut=\frac{1}{\sqrt{Var+eps}}
+  $$
+
+  $$
+  out=(self-meanOut)\times rstdOut\times gamma+beta
+  $$
+
+  方差分母为`M`，与PyTorch GroupNorm的`unbiased=False`语义一致。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用`aclnnGroupNormGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnGroupNorm`接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用
+`aclnnGroupNormGetWorkspaceSize`接口获取计算所需workspace大小以及包含计算流程的执行器，
+再调用`aclnnGroupNorm`接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnGroupNormGetWorkspaceSize(
@@ -99,18 +97,18 @@ aclnnStatus aclnnGroupNorm(
     <tr>
       <td>self（aclTensor*）</td>
       <td>输入</td>
-      <td>表示进行归一化计算的输入，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li></ul></td>
+      <td>表示进行归一化计算的输入，对应公式中的`self`。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape按(N, C, *)解释。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>ND、NCL、NCHW、NCDHW</td>
       <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
-      <td>表示进行归一化计算的缩放因子（权重），对应公式中的`γ`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与self相同。</li><li>元素数量需与C相同。</li></ul></td>
+      <td>表示逐channel缩放因子（权重），对应公式中的`gamma`。</td>
+      <td><ul><li>可传入空指针，空指针按长度为C的全1 Tensor处理。</li><li>非空时数据类型与self相同。</li><li>非空时必须为一维，元素数量为C。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -119,8 +117,8 @@ aclnnStatus aclnnGroupNorm(
     <tr>
       <td>beta（aclTensor*）</td>
       <td>输入</td>
-      <td>表示进行归一化计算的偏移量，对应公式中的`β`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与self相同。</li><li>元素数量需与C相同。</li></ul></td>
+      <td>表示逐channel偏移量，对应公式中的`beta`。</td>
+      <td><ul><li>可传入空指针，空指针按长度为C的全0 Tensor处理。</li><li>非空时数据类型与self相同。</li><li>非空时必须为一维，元素数量为C。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -129,8 +127,8 @@ aclnnStatus aclnnGroupNorm(
     <tr>
       <td>N（int64_t）</td>
       <td>输入</td>
-      <td>表示输入self在N维度上的空间大小。</td>
-      <td>-</td>
+      <td>表示输入self第0维的大小。</td>
+      <td>取值必须等于self.shape[0]。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -139,8 +137,8 @@ aclnnStatus aclnnGroupNorm(
     <tr>
       <td>C（int64_t）</td>
       <td>输入</td>
-      <td>表示输入self在C维度上的空间大小。</td>
-      <td>-</td>
+      <td>表示输入self第1维的大小。</td>
+      <td>取值必须等于self.shape[1]。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -149,8 +147,8 @@ aclnnStatus aclnnGroupNorm(
     <tr>
       <td>HxW（int64_t）</td>
       <td>输入</td>
-      <td>表示输入self在除N、C维度外的空间大小。</td>
-      <td><ul><li>若无其他维度则为1。</li></ul></td>
+      <td>表示输入self从第2维开始的元素数量乘积。</td>
+      <td>取值必须等于product(self.shape[2:])；self为二维时必须为1。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -160,7 +158,7 @@ aclnnStatus aclnnGroupNorm(
       <td>group（int64_t）</td>
       <td>输入</td>
       <td>表示将输入self的C维度分为group组。</td>
-      <td><ul><li>group需大于0。</li></ul></td>
+      <td><ul><li>group必须大于0。</li><li>C必须可以被group整除。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -169,8 +167,8 @@ aclnnStatus aclnnGroupNorm(
     <tr>
       <td>eps（double）</td>
       <td>输入</td>
-      <td>out和rstdOut计算公式中的`eps`值，为数值稳定性而加到分母上的值。</td>
-      <td><ul><li>需大于0，若保持精度，则eps需大于等于1e-5。</li></ul></td>
+      <td>加到方差上的数值稳定项，对应公式中的`eps`。</td>
+      <td>必须大于0，建议不小于1e-5。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -182,7 +180,7 @@ aclnnStatus aclnnGroupNorm(
       <td>表示进行归一化计算的结果，对应公式中的`out`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型和shape与self相同。</li><li>数据格式和self相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>与self相同</td>
       <td>2-8</td>
       <td>√</td>
     </tr>
@@ -190,7 +188,7 @@ aclnnStatus aclnnGroupNorm(
       <td>meanOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示进行归一化后的均值，对应公式中的`meanOut`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与self相同。</li><li>shape为(N, group)。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与self相同。</li><li>shape为(N, group)。self为空时填充0。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -200,7 +198,7 @@ aclnnStatus aclnnGroupNorm(
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示进行归一化后标准差的倒数，对应公式中的`rstdOut`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与self相同。</li><li>shape为(N, group)。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与self相同。</li><li>shape为(N, group)。self为空时填充NaN。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -229,15 +227,13 @@ aclnnStatus aclnnGroupNorm(
   </tbody>
   </table>
 
-  <!-- npu="910,310p" id7 -->
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
 
     参数`self`、`gamma`、`beta`、`out`、`meanOut`、`rstdOut`的数据类型不支持BFLOAT16。
-  <!-- end id7 -->
 
 - **返回值**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -262,7 +258,7 @@ aclnnStatus aclnnGroupNorm(
     <tr>
       <td rowspan="15">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="15">161002</td>
-      <td>self、gamma、beta、out、meanOut、rstdOut数据类型不在支持的范围之内。</td>
+      <td>self、非空gamma、非空beta、out、meanOut或rstdOut的数据类型不在支持范围内。</td>
     </tr>
     <tr>
       <td>gamma、beta、out、meanOut、rstdOut的数据类型与self不同。</td>
@@ -280,7 +276,7 @@ aclnnStatus aclnnGroupNorm(
       <td>eps不大于0。</td>
     </tr>
     <tr>
-      <td>out的shape与x不同。</td>
+      <td>out的shape与self不同。</td>
     </tr>
     <tr>
       <td>meanOut与rstdOut的shape不为(N, group)。</td>
@@ -298,13 +294,13 @@ aclnnStatus aclnnGroupNorm(
       <td>self的元素数量不等于N*C*HxW。</td>
     </tr>
     <tr>
-      <td>gamma不为1维且元素数量不等于C。</td>
+      <td>gamma非空，且维度不为1或元素数量不等于C。</td>
     </tr>
     <tr>
-      <td>beta不为1维且元素数量不等于C。</td>
+      <td>beta非空，且维度不为1或元素数量不等于C。</td>
     </tr>
     <tr>
-      <td>self和out的格式不同时。</td>
+      <td>self和out的格式不同，或self使用不支持的格式。</td>
     </tr>
   </tbody></table>
 
@@ -349,16 +345,23 @@ aclnnStatus aclnnGroupNorm(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
+- self维度为2-8，按`(N, C, *)`解释；C必须可以被group整除。
+- self、非空gamma、非空beta、out、meanOut和rstdOut的数据类型必须相同。
+- gamma和beta可传入空指针，分别按全1和全0处理；非空时必须为一维且元素数量为C。
+- 支持空Tensor。self为空时，out为空，meanOut填充0，rstdOut填充NaN。
+- 支持非连续Tensor，接口内部会对输入连续化并将结果回写到用户输出的view。
+- 支持ND、NCL、NCHW、NCDHW格式，不支持私有格式、NHWC、HWCN和NDHWC格式。
+- 接口始终使用当前输入的统计量，不维护running mean或running variance。
 - 确定性计算：
   - aclnnGroupNorm默认确定性实现。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>
