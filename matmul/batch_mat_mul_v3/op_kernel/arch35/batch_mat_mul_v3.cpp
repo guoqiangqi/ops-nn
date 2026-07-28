@@ -233,7 +233,7 @@ __global__ __aicore__ void batch_mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bi
         BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
 #if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && IS_BLAZE
-        MatmulV3Advanced::MatMulBFullLoadTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, BATCH_FULL_LOAD>(
+        MatmulV3Advanced::MatMulBL1FullLoadKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC, BATCH_FULL_LOAD>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData.matMulTilingData, tilingData.batchDimAll);
 #else
         MatmulV3Advanced::MatMulActKernel<
