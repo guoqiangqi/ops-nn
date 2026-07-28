@@ -43,6 +43,8 @@ aclnnStatus aclnnDualMatmulAddGetWorkspaceSize(
   const aclTensor *w_high,
   const aclTensor *w_low,
   const aclTensor *y,
+  float            wLowScale,
+  int8_t           yDtype,
   uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
@@ -54,8 +56,6 @@ aclnnStatus aclnnDualMatmulAdd(
   aclOpExecutor   *executor,
   aclrtStream      stream)
 ```
-
-属性 `w_low_scale`（float）、`y_dtype`（int）、`transpose_x`（bool）、`transpose_w`（bool）通过算子原型属性传入，在 `GetWorkspaceSize` 阶段通过 `aclGetScalarAttrValue` 解析，不作为 aclnn 函数显式参数。
 
 ## aclnnDualMatmulAddGetWorkspaceSize
 
@@ -116,11 +116,31 @@ aclnnStatus aclnnDualMatmulAdd(
         <td>y</td>
         <td>输出</td>
         <td>表示计算的输出矩阵，对应公式中的y。</td>
-        <td><li>仅支持FP32输出（y_dtype=0）。</li><li>shape为[M, N]。</li></td>
+        <td><li>仅支持FP32输出（yDtype=0）。</li><li>shape为[M, N]。</li></td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>2</td>
         <td>√</td>
+      </tr>
+      <tr>
+        <td>wLowScale</td>
+        <td>输入</td>
+        <td>缩放因子，对应公式中的scale。</td>
+        <td><li>仅支持1/256（0.00390625）。</li><li>不能为NaN或Inf。</li></td>
+        <td>float</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>yDtype</td>
+        <td>输入</td>
+        <td>输出数据类型标识。</td>
+        <td><li>仅支持0（FP32）。</li></td>
+        <td>int8_t</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
@@ -143,15 +163,6 @@ aclnnStatus aclnnDualMatmulAdd(
         <td>-</td>
       </tr>
   </tbody></table>
-
-  算子属性（通过算子原型属性传入）：
-
-  | 属性名 | 必选/可选 | 类型 | 取值/约束 | 说明 |
-  | --- | --- | --- | --- | --- |
-  | w_low_scale | 必选 | Float | 仅支持1/256（0.00390625） | 缩放因子。 |
-  | y_dtype | 必选 | Int | 仅支持0 | 输出dtype：0=FP32。 |
-  | transpose_x | 可选 | Bool | {false, true}，默认false | false: x=[M,K]；true: x=[K,M]，内部按x^T参与计算。 |
-  | transpose_w | 可选 | Bool | {false, true}，默认false | false: w=[K,N]；true: w=[N,K]，内部按w^T参与计算。 |
 
 - **返回值**
 
@@ -184,16 +195,16 @@ aclnnStatus aclnnDualMatmulAdd(
         <td>y的数据类型不为FLOAT32。</td>
       </tr>
       <tr>
-        <td>y_dtype不为0。</td>
+        <td>yDtype不为0。</td>
       </tr>
       <tr>
-        <td>w_low_scale不等于1/256（0.00390625）。</td>
+        <td>wLowScale为NaN或Inf，或wLowScale不等于1/256（0.00390625）。</td>
       </tr>
       <tr>
-        <td>输入的维度不为2维，或K维度不匹配（x的K与w_high的K不一致），或y shape与[M, N]不匹配。</td>
+        <td>输入的数据格式不为ND。</td>
       </tr>
       <tr>
-        <td>w_low的shape与w_high不一致。</td>
+        <td>输入的维度不为2维，或K维度不匹配（x的K与w_high/w_low的K不一致），或w_low的shape与w_high不一致，或y shape与[M, N]不匹配，或M、K、N不在(0, INT32_MAX]范围内。</td>
       </tr>
   </tbody></table>
 
@@ -241,19 +252,18 @@ aclnnStatus aclnnDualMatmulAdd(
 ## 约束说明
 
 - **输入数据类型**：x、w_high、w_low必须为BFLOAT16。
-- **输出数据类型**：当前代码仅实现了FP32输出（y_dtype=0），BF16输出（y_dtype=1）暂未实现。y_dtype为其他值将报错返回ACLNN_ERR_PARAM_INVALID。
+- **输出数据类型**：当前代码仅实现了FP32输出（yDtype=0），BF16输出（yDtype=1）暂未实现。yDtype为其他值将报错返回ACLNN_ERR_PARAM_INVALID。
+- **数据格式**：x、w_high、w_low、y均仅支持ND格式。
 - **维度**：x、w_high、w_low、y均为2维。
 - **Shape约束**：
-  - transpose_x=false时x=[M, K]，transpose_x=true时x=[K, M]。
-  - transpose_w=false时w=[K, N]，transpose_w=true时w=[N, K]。
+  - x的shape为[M, K]，w_high的shape为[K, N]，w_low的shape与w_high完全一致。
   - x的K维度必须与w_high/w_low的K维度一致。
   - w_low的shape必须与w_high完全一致。
   - y的shape必须为[M, N]。
-  - M ≥ 1，K ≥ 1，N ≥ 1。
-- **w_low_scale约束**：必选属性，仅支持1/256（0.00390625），其他值将报错。
-- **y_dtype约束**：必选属性，仅支持0（FP32），其他值将报错。
-- **transpose_x / transpose_w**：可选属性，默认false。
-- **转置组合**：支持四种转置组合。
+  - M、K、N取值范围为(0, INT32_MAX]。
+- **wLowScale约束**：仅支持1/256（0.00390625），不能为NaN或Inf。
+- **yDtype约束**：仅支持0（FP32），其他值将报错。
+- **转置**：aclnn接口本身不接收转置属性。如需转置，调用方应在传入前对tensor做permute处理。
 
 ## 离线权重拆分工具
 
@@ -363,11 +373,14 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 3. 调用aclnnDualMatmulAdd
-  // 属性 w_low_scale / y_dtype / transpose_x / transpose_w 通过算子原型属性传入
+  // wLowScale: 缩放因子，仅支持1/256 (0.00390625)
+  // yDtype: 输出数据类型，仅支持0 (FP32)
+  float wLowScale = 0.00390625f;
+  int8_t yDtype = 0;
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor = nullptr;
 
-  ret = aclnnDualMatmulAddGetWorkspaceSize(x, wHigh, wLow, y, &workspaceSize, &executor);
+  ret = aclnnDualMatmulAddGetWorkspaceSize(x, wHigh, wLow, y, wLowScale, yDtype, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDualMatmulAddGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
   void* workspaceAddr = nullptr;
