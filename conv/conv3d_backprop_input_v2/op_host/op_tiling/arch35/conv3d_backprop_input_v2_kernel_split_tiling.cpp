@@ -566,14 +566,6 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
         // cout1不变，更新baseK,stepka,stepkb,满足完整加载hkwk要求
         ShrinkBaseKForKernelSplit(l1Params, l0Params, cout1A1, cout1B1);
     }
-    const uint32_t baseMBeforeReserve = l0Params.baseM;
-    if (!ReserveL0AForSplitHNd(l0Params)) {
-        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "cannot reserve L0A space for split-H NDHWC tiling.");
-        return ge::GRAPH_FAILED;
-    }
-    if (l0Params.baseM != baseMBeforeReserve) {
-        SetSingleCoreInfo(coreParams, l0Params);
-    }
     UpdateWorkSpaceSize(l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
     PrintTilingSummary();
@@ -628,7 +620,6 @@ void Conv3DDXV2KernelSplitTiling::InitBaseMNK(L0TilingParams& l0Params)
         bestBaseN = BASIC_BLOCK_SIZE_128;
         bestBaseK = BASIC_BLOCK_SIZE_64 / dtypeByteL0b_;
     }
-
     l0Params.baseM = bestBaseM;
     l0Params.baseN = bestBaseN;
     l0Params.baseK = bestBaseK;
@@ -916,12 +907,6 @@ bool Conv3DDXV2KernelSplitTiling::GetTilingFromRepo()
         return false;
     }
 
-    if (tunerTiling->kernelSplitMode == KERNEL_SPLIT_H &&
-        IsSplitHNdL0AFull(tunerTiling->baseM, tunerTiling->baseK, tunerTiling->al0Pbuffer)) {
-        OP_LOGD(context_->GetNodeName(),
-                "Ignore split-H NDHWC knowledge tiling that consumes the entire L0A buffer.");
-        return false;
-    }
     Conv3DDXV2KernelSplitTiling::TranslateRunInfoData();
     Conv3DDXV2KernelSplitTiling::TranslateTilingData(tunerTiling);
     Conv3DDXV2KernelSplitTiling::TranslateTilingRunInfo(tunerTiling);
@@ -930,40 +915,6 @@ bool Conv3DDXV2KernelSplitTiling::GetTilingFromRepo()
     } else {
         groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
     }
-    return true;
-}
-
-bool Conv3DDXV2KernelSplitTiling::IsSplitHNdL0AFull(uint32_t baseM, uint32_t baseK,
-                                                    uint32_t al0Pbuffer) const
-{
-    if (!IsSocVersionFuse(context_) || runInfo_.yFormat != ge::FORMAT_NDHWC) {
-        return false;
-    }
-    const uint64_t usedL0aSize = static_cast<uint64_t>(baseM) * baseK * dtypeByteL0a_ * al0Pbuffer;
-    return usedL0aSize >= platformInfo_.l0_ab_size;
-}
-
-bool Conv3DDXV2KernelSplitTiling::ReserveL0AForSplitHNd(L0TilingParams& l0Params)
-{
-    if (kernelSplitMode_ != KERNEL_SPLIT_H ||
-        !IsSplitHNdL0AFull(l0Params.baseM, l0Params.baseK, l0Params.al0Pbuffer)) {
-        return true;
-    }
-
-    const uint64_t baseMUnitSize =
-        static_cast<uint64_t>(l0Params.baseK) * dtypeByteL0a_ * l0Params.al0Pbuffer;
-    if (platformInfo_.l0_ab_size <= BYTE_BLOCK || baseMUnitSize == 0 || tilingRunInfo_.m0 == 0) {
-        return false;
-    }
-    uint64_t maxBaseM = (platformInfo_.l0_ab_size - BYTE_BLOCK) / baseMUnitSize;
-    maxBaseM = maxBaseM / tilingRunInfo_.m0 * tilingRunInfo_.m0;
-    if (maxBaseM < tilingRunInfo_.m0) {
-        return false;
-    }
-
-    OP_LOGD(context_->GetNodeName(), "Reserve L0A space for split-H NDHWC tiling, baseM changes from %u to %lu.",
-            l0Params.baseM, maxBaseM);
-    l0Params.baseM = std::min(static_cast<uint64_t>(l0Params.baseM), maxBaseM);
     return true;
 }
 
