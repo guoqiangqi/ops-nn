@@ -62,18 +62,23 @@ using TypeFalse = struct {
     __uint128_t _[1024];
 };
 
-static __aicore__ inline void CalcL0KIdx(uint32_t& l0aKIdx, uint32_t& l0bKIdx, uint32_t curStepKa,
+template <class Intf>
+static __aicore__ inline void CalcL0KIdx(Intf* self, uint32_t& l0aKIdx, uint32_t& l0bKIdx, uint32_t curStepKa,
                                          uint32_t curStepKb, bool& a1PingPongFlag, bool& b1PingPongFlag)
 {
     if (unlikely(l0aKIdx + 1 == curStepKa)) {
         l0aKIdx = 0;
-        a1PingPongFlag = !a1PingPongFlag;
+        if (self->ctx.tiling_->al1Pbuffer > 1) {
+            a1PingPongFlag = !a1PingPongFlag;
+        }
     } else {
         ++l0aKIdx;
     }
     if (unlikely(l0bKIdx + 1 == curStepKb)) {
         l0bKIdx = 0;
-        b1PingPongFlag = !b1PingPongFlag;
+        if (self->ctx.tiling_->bl1Pbuffer > 1) {
+            b1PingPongFlag = !b1PingPongFlag;
+        }
     } else {
         ++l0bKIdx;
     }
@@ -325,7 +330,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
 
             l0PingPongFlag ^= self->ctx.enableL0PingPong_;
         }
-        CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb, self->ctx.a1PingPongFlag_,
+        CalcL0KIdx<Intf>(self, l0aKIdx, l0bKIdx, curStepKa, curStepKb, self->ctx.a1PingPongFlag_,
                    self->ctx.b1PingPongFlag_);
     }
 }
