@@ -92,6 +92,7 @@ TUNING_TILING_DATA_FIELD_DEF(uint32_t, singleCoreK);
 TUNING_TILING_DATA_FIELD_DEF(bool, isSplitKernelHW);
 TUNING_TILING_DATA_FIELD_DEF(bool, groupEnlarge);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, coreBindDirection);
+// 预留字段，1-2存放2个uint64_t类型的参数，3-4存放4个uint32_t类型的参数, 5存放8个uint8_t类型的参数，6存放64个bool类型的参数
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, reservedParam1);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, reservedParam2);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, reservedParam3);
