@@ -95,6 +95,11 @@ static ge::graphStatus SparseApplyAdagradV2TilingFunc(gert::TilingContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
     auto indicesStorageShape = indicesShape->GetStorageShape();
 
+    OP_CHECK_IF(varStorageShape.GetDimNum() < 2,
+                OP_LOGE(context, "var dim num %zu < 2, expected at least 2D shape (N, C)",
+                        varStorageShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
+
     OP_CHECK_IF(accumStorageShape.GetDimNum() != varStorageShape.GetDimNum(),
                 OP_LOGE(context, "accum dim num %zu != var dim num %zu", accumStorageShape.GetDimNum(),
                         varStorageShape.GetDimNum()),
@@ -157,6 +162,10 @@ static ge::graphStatus SparseApplyAdagradV2TilingFunc(gert::TilingContext* conte
     OP_CHECK_IF(varDtype != gradDtype,
                 OP_LOGE(context, "var dtype %d != grad dtype %d", static_cast<int32_t>(varDtype),
                         static_cast<int32_t>(gradDtype)),
+                return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(varDtype != ge::DT_FLOAT,
+                OP_LOGE(context, "var dtype must be float, got %d", static_cast<int32_t>(varDtype)),
                 return ge::GRAPH_FAILED);
 
     auto indicesDtype = context->GetInputDesc(5)->GetDataType();
