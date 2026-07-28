@@ -230,8 +230,8 @@ public:
         int64_t nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         int64_t elemsPerBatch = static_cast<int64_t>(m_) * nAlign;
         int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(CType);
-        // Reserve one x3 staging row for the AIV selected by the current Ping/Pong buffer.
-        int64_t reserveElems = BlockEpilogue::GetMinFusionStageElems(nAlign);
+        // Reserve one x3 buffer row for the AIV selected by the current Ping/Pong buffer.
+        int64_t reserveElems = BlockEpilogue::GetMinX3BufferElems(nAlign);
         int64_t maxBatchPerUb = (ubElems - reserveElems) / elemsPerBatch;
         int64_t l0CEventID = 0;
         // Use the epilogue-owned UB as the Fixpipe destination shared by the AIC/AIV fusion pipeline.

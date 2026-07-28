@@ -64,10 +64,10 @@ public:
         fusionOp_.Init(params.fusionParams);
     }
 
-    __aicore__ inline static int64_t GetMinFusionStageElems(int64_t nAlign)
+    __aicore__ inline static int64_t GetMinX3BufferElems(int64_t nAlign)
     {
-        constexpr int64_t stageBytesPerElem = sizeof(X3Type) + (highPrecision ? sizeof(DataTypeIn) : 0);
-        int64_t reserveBytes = nAlign * stageBytesPerElem;
+        constexpr int64_t x3BytesPerElem = sizeof(X3Type) + (highPrecision ? sizeof(DataTypeIn) : 0);
+        int64_t reserveBytes = nAlign * x3BytesPerElem;
         return CeilDiv(reserveBytes, static_cast<int64_t>(sizeof(DataTypeIn)));
     }
 
@@ -102,27 +102,26 @@ public:
 
     __aicore__ inline void RunUbFusion(int64_t offsetC, int64_t curBatchCount)
     {
-        // Phase 1: place the complete MMAD result first, then use the remaining UB for staged x3 processing.
+        // Phase 1: place the complete MMAD result first and calculate the remaining UB for x3 processing.
         int64_t nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         int64_t resultRows = curBatchCount * m_;
-        int64_t stageOffset = resultRows * nAlign;
-        int64_t stageBytes = static_cast<int64_t>(AscendC::TOTAL_UB_SIZE) -
-                             stageOffset * static_cast<int64_t>(sizeof(DataTypeIn));
-        constexpr int64_t stageBytesPerElem = sizeof(X3Type) + (highPrecision ? sizeof(DataTypeIn) : 0);
-        int64_t stageRows = ops::FloorDiv(stageBytes, nAlign * stageBytesPerElem);
-        stageRows = AscendC::Std::min(stageRows, static_cast<int64_t>(UINT16_MAX));
+        int64_t resultElems = resultRows * nAlign;
+        int64_t freeUbBytes = static_cast<int64_t>(AscendC::TOTAL_UB_SIZE) -
+                              resultElems * static_cast<int64_t>(sizeof(DataTypeIn));
+        constexpr int64_t x3BytesPerElem = sizeof(X3Type) + (highPrecision ? sizeof(DataTypeIn) : 0);
+        int64_t rowsPerLoop = ops::FloorDiv(freeUbBytes, nAlign * x3BytesPerElem);
 
         // Phase 2: map the remaining UB to the raw x3 buffer and the optional high-precision cast buffer.
-        int64_t x3StorageElems = CeilDiv(stageRows * nAlign * static_cast<int64_t>(sizeof(X3Type)),
-                                         static_cast<int64_t>(sizeof(DataTypeIn)));
-        AscendC::LocalTensor<X3Type> x3Local = fusionUbLocal_[stageOffset].template ReinterpretCast<X3Type>();
-        int64_t castX3Offset = stageOffset + (highPrecision ? x3StorageElems : 0);
+        int64_t x3BufferElems = CeilDiv(rowsPerLoop * nAlign * static_cast<int64_t>(sizeof(X3Type)),
+                                        static_cast<int64_t>(sizeof(DataTypeIn)));
+        AscendC::LocalTensor<X3Type> x3Local = fusionUbLocal_[resultElems].template ReinterpretCast<X3Type>();
+        int64_t castX3Offset = resultElems + (highPrecision ? x3BufferElems : 0);
         AscendC::LocalTensor<DataTypeIn> castX3Local = fusionUbLocal_[castX3Offset];
         uint32_t outputSrcStride = static_cast<uint32_t>((nAlign - n_) * sizeof(DataTypeOut) / UB_ALIGN_SIZE);
 
-        // Phase 3: repeatedly load x3, apply add/mul, cast if needed, and copy each row stage to GM.
-        for (int64_t rowOffset = 0; rowOffset < resultRows; rowOffset += stageRows) {
-            int64_t curRows = AscendC::Std::min(stageRows, resultRows - rowOffset);
+        // Phase 3: repeatedly load x3, apply add/mul, cast if needed, and copy each row chunk to GM.
+        for (int64_t rowOffset = 0; rowOffset < resultRows; rowOffset += rowsPerLoop) {
+            int64_t curRows = AscendC::Std::min(rowsPerLoop, resultRows - rowOffset);
             int64_t curOffset = offsetC + rowOffset * n_;
             AscendC::LocalTensor<DataTypeIn> yLocal = fusionUbLocal_[rowOffset * nAlign];
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(0);
