@@ -1341,14 +1341,22 @@ static bool CalModifyBackpropPadD(const gert::TilingContext* context, Conv3dBpIn
     Shape& dedxShape = otherParams.c_shape;
 
     otherParams.pad_head_before = CalBackpropPadBefore(filterShape.d, runInfoV2.dilation_d, runInfoV2.pad_h);
-    int64_t pad_tail_after = CalBackpropPadAfter(dedxShape.d, dedyShape.d, runInfoV2.stride_d, runInfoV2.pad_h);
+    int64_t pad_tail_after;
+    if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
+        pad_tail_after = dedxShape.d - (static_cast<int64_t>(dedyShape.d - 1) * runInfoV2.stride_d + 1) +
+                         (filterShape.d - 1) * runInfoV2.dilation_d - otherParams.pad_head_before;
+    } else {
+        pad_tail_after = CalBackpropPadAfter(dedxShape.d, dedyShape.d, runInfoV2.stride_d, runInfoV2.pad_h);
+    }
     OP_CHECK_IF(IsOverflowInt32(pad_tail_after) || !CheckRange(static_cast<int32_t>(pad_tail_after), -kDimUp, kDimUp),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     context->GetNodeName(), "pad_tail_after = (inputD - outputD * strideD + padHead)",
                     std::to_string(pad_tail_after).c_str(),
                     FormatString("The value of pad_tail_after must be range [%d, %d]", -kDimUp, kDimUp).c_str()),
                 return false);
-    pad_tail_after = (pad_tail_after + abs(pad_tail_after)) / kNumTwo;
+    if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
+        pad_tail_after = (pad_tail_after + abs(pad_tail_after)) / kNumTwo;
+    }
     otherParams.pad_tail_after = pad_tail_after;
     runInfoV2.backprop_pad_h = otherParams.pad_head_before;
     runInfoV2.backprop_pad_t = otherParams.pad_tail_after;
@@ -1368,13 +1376,16 @@ static bool CalModifyBackpropPadHW(gert::TilingContext* context, Conv3dBpInputV2
     otherParams.shape_left_modify = (otherParams.pad_left_before - abs(otherParams.pad_left_before)) / kNumTwo;
     otherParams.shape_up_modify = (otherParams.pad_up_before - abs(otherParams.pad_up_before)) / kNumTwo;
 
-    int64_t pad_right_after = CalBackpropPadAfter(dedxShape.w, dedyShape.w, runInfoV2.stride_w, runInfoV2.pad_l);
+    int64_t pad_right_after;
     int64_t pad_down_after;
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
         otherParams.pad_head_before = CalBackpropPadBefore(filterShape.d, runInfoV2.dilation_d, runInfoV2.pad_h);
+        pad_right_after = dedxShape.w - (static_cast<int64_t>(dedyShape.w - 1) * runInfoV2.stride_w + 1) +
+                          (filterShape.w - 1) * runInfoV2.dilation_w - otherParams.pad_left_before;
         pad_down_after = dedxShape.h - (static_cast<int64_t>(dedyShape.h - 1) * runInfoV2.stride_h + 1) +
                          (filterShape.h - 1) * runInfoV2.dilation_h - otherParams.pad_up_before;
     } else {
+        pad_right_after = CalBackpropPadAfter(dedxShape.w, dedyShape.w, runInfoV2.stride_w, runInfoV2.pad_l);
         pad_down_after = CalBackpropPadAfter(dedxShape.h, dedyShape.h, runInfoV2.stride_h, runInfoV2.pad_u);
     }
 
@@ -2603,9 +2614,12 @@ void SetInitOutput(Conv3dBpInputV2RunInfo& runInfoV2, const optiling::OpTypeV2 o
 {
     int32_t doModulo = (otherParams.fmap_d_padding - otherParams.filter_d_dilation) % runInfoV2.stride_d;
     int32_t hoModulo = (otherParams.fmap_h_padding - otherParams.filter_h_dilation) % runInfoV2.stride_h;
-    if (doModulo > runInfoV2.pad_t || hoModulo > runInfoV2.pad_d || runInfoV2.stride_h > otherParams.b_shape.h ||
+    int32_t woModulo = (otherParams.fmap_w_padding - otherParams.filter_w_dilation) % runInfoV2.stride_w;
+    if (doModulo > runInfoV2.pad_t || hoModulo > runInfoV2.pad_d || woModulo > runInfoV2.pad_r ||
+        runInfoV2.stride_h > otherParams.b_shape.h || runInfoV2.stride_w > otherParams.b_shape.w ||
         ((opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) &&
-         (otherParams.output_padding.output_padding_d > 0 || otherParams.output_padding.output_padding_h > 0)) ||
+         (otherParams.output_padding.output_padding_d > 0 || otherParams.output_padding.output_padding_h > 0 ||
+          otherParams.output_padding.output_padding_w > 0)) ||
         runInfoV2.dilation_d > 1) {
         // 1 is init output with l0C, 2 is init output with l1, defualt is 0 means not init output
         runInfoV2.initOutputFlag = 1;
