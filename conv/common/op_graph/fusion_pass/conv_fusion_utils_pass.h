@@ -11,14 +11,12 @@
 #ifndef NN_CONV_FUSION_UTILS_PASS_H
 #define NN_CONV_FUSION_UTILS_PASS_H
 
-#include <map>
 #include <memory>
 #include <set>
 #include <string>
 #include <type_traits>
 #include <vector>
 
-#include "ge/compliant_node_builder.h"
 #include "ge/es_tensor_holder.h"
 #include "ge/fusion/subgraph_boundary.h"
 #include "graph/operator.h"
