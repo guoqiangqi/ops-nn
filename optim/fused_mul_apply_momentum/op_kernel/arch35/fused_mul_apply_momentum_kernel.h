@@ -270,8 +270,9 @@ __aicore__ inline void FusedMulApplyMomentumKernel<T, RANK>::ComputeStandard(
     for (int64_t d = td_->split.axis + 1; d < RANK; d++)
         inner_dims *= td_->max_bro_shape[d];
 
+    bool is_broadcast = (td_->output_shapes[OUT_VAR][td_->split.axis] == 1);
     int64_t total_a_i_seg = (count + inner_dims - 1) / inner_dims;
-    int64_t batch_a_i_seg_max = BATCH_SIZE / inner_dims;
+    int64_t batch_a_i_seg_max = is_broadcast ? total_a_i_seg : (BATCH_SIZE / inner_dims);
 
     for (int64_t off = 0; off < total_a_i_seg; off += batch_a_i_seg_max) {
         int64_t bseg = (off + batch_a_i_seg_max <= total_a_i_seg) ? batch_a_i_seg_max : (total_a_i_seg - off);
@@ -450,8 +451,9 @@ __aicore__ inline void FusedMulApplyMomentumKernel<T, RANK>::ComputeNesterov(
     for (int64_t d = td_->split.axis + 1; d < RANK; d++)
         inner_dims *= td_->max_bro_shape[d];
 
+    bool is_broadcast = (td_->output_shapes[OUT_VAR][td_->split.axis] == 1);
     int64_t total_a_i_seg = (count + inner_dims - 1) / inner_dims;
-    int64_t batch_a_i_seg_max = BATCH_SIZE / inner_dims;
+    int64_t batch_a_i_seg_max = is_broadcast ? total_a_i_seg : (BATCH_SIZE / inner_dims);
 
     for (int64_t off = 0; off < total_a_i_seg; off += batch_a_i_seg_max) {
         int64_t bseg = (off + batch_a_i_seg_max <= total_a_i_seg) ? batch_a_i_seg_max : (total_a_i_seg - off);
