@@ -60,6 +60,9 @@ static Status ParseParamsGemm(const Message* op_src, ge::Operator& op_dest)
     int input_size = node->input_size();
     op_dest.SetAttr("input_size", input_size);
 
+    int64_t enable_uncache = GetEnableUncacheFromNode(node);
+    op_dest.SetAttr("enable_uncache", enable_uncache);
+
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", 1);
     op_dest.SetAttr("original_type", "ai.onnx::14::Gemm");
