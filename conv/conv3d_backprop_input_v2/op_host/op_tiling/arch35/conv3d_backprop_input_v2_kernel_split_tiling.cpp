@@ -430,14 +430,6 @@ bool Conv3DDXV2KernelSplitTiling::TryKernelSplitHW(uint32_t bestBaseMN)
 
 bool Conv3DDXV2KernelSplitTiling::TryKernelSplitH(uint32_t bestBaseMN)
 {
-    const auto npuArch = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch;
-    // The split-H NDHWC path writes non-contiguous rows directly from L0C to GM. On 5102 this can generate an
-    // out-of-range MTE DDR address, so fall back to a non-kernel-split template for NDHWC output.
-    if ((npuArch == NpuArch::DAV_5102 || IsSocVersionFuse(context_)) &&
-        runInfo_.yFormat == ge::FORMAT_NDHWC) {
-        return false;
-    }
-
     constexpr int32_t kernelSplitStrideVal = 2;
     if (runInfo_.stride_h < kernelSplitStrideVal || runInfo_.kernel_h < kernelSplitStrideVal) {
         return false;
@@ -916,12 +908,6 @@ bool Conv3DDXV2KernelSplitTiling::GetTilingFromRepo()
         return false;
     }
 
-    const auto npuArch = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch;
-    // Do not let knowledge tiling bypass the split-H NDHWC restriction above.
-    if ((npuArch == NpuArch::DAV_5102 || IsSocVersionFuse(context_)) &&
-        tunerTiling->kernelSplitMode == KERNEL_SPLIT_H && runInfo_.yFormat == ge::FORMAT_NDHWC) {
-        return false;
-    }
     Conv3DDXV2KernelSplitTiling::TranslateRunInfoData();
     Conv3DDXV2KernelSplitTiling::TranslateTilingData(tunerTiling);
     Conv3DDXV2KernelSplitTiling::TranslateTilingRunInfo(tunerTiling);
