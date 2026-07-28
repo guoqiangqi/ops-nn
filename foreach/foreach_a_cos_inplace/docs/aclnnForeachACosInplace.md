@@ -84,7 +84,7 @@ aclnnStatus aclnnForeachACosInplace(
       <td>x（aclTensorList*）</td>
       <td>输入/输出</td>
       <td>表示进行反余弦运算的输入和输出张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>该参数中Tensor的数量取值范围为[1, 256]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -138,9 +138,12 @@ aclnnStatus aclnnForeachACosInplace(
       <td>传入的x是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>x的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>x中存在空指针Tensor。</td>
     </tr>
     <tr>
       <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>

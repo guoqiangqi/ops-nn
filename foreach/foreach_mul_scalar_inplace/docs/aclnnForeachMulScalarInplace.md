@@ -85,7 +85,7 @@ aclnnStatus aclnnForeachMulScalarInplace(
       <td>x（aclTensorList*）</td>
       <td>输入/输出</td>
       <td>表示乘法运算的输入和输出张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>该参数中Tensor的数量取值范围为[1, 256]。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -158,13 +158,16 @@ aclnnStatus aclnnForeachMulScalarInplace(
       <td>传入的x、scalar是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>x、scalar的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td>x中存在空指针Tensor。</td>
+    </tr>
+    <tr>
+      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="4">561002</td>
       <td>x中的Tensor的数据类型不一致。</td>
     </tr>
     <tr>
@@ -172,6 +175,9 @@ aclnnStatus aclnnForeachMulScalarInplace(
     </tr>
     <tr>
       <td>scalar元素个数不为1。</td>
+    </tr>
+    <tr>
+      <td>scalar维度超过8维。</td>
     </tr>
   </tbody></table>
 

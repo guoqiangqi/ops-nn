@@ -149,8 +149,8 @@ aclnnStatus aclnnForeachMulListInplace(
       <td>传入的x1、x2是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>x1、x2的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -160,11 +160,8 @@ aclnnStatus aclnnForeachMulListInplace(
       <td>x1、x2中存在空指针Tensor。</td>
     </tr>
     <tr>
-      <td>x1、x2中的Tensor数量超过256。</td>
-    </tr>
-    <tr>
-      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="5">561002</td>
+      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="4">561002</td>
       <td>x1、x2的shape不满足约束。</td>
     </tr>
     <tr>
@@ -175,9 +172,6 @@ aclnnStatus aclnnForeachMulListInplace(
     </tr>
     <tr>
       <td>x1、x2中的Tensor数量不一致。</td>
-    </tr>
-    <tr>
-      <td>x1、x2中的Tensor数量为0。</td>
     </tr>
   </tbody></table>
 

@@ -86,7 +86,7 @@ aclnnStatus aclnnForeachAddListInplace(
       <td>x1（aclTensorList*）</td>
       <td>输入/输出</td>
       <td>表示加法运算的第一个输入张量列表，同时也是原地更新的输出张量列表。对应公式中的`x1`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>该参数中Tensor的数量取值范围为[1, 256]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -160,16 +160,19 @@ aclnnStatus aclnnForeachAddListInplace(
       <td>传入的x1、x2、alpha是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>x1、x2、alpha的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x1、x2的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
+      <td>x1、x2中存在空指针Tensor。</td>
+    </tr>
+    <tr>
+      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="5">561002</td>
       <td>x1、x2的shape不满足约束。</td>
     </tr>
     <tr>
@@ -180,6 +183,9 @@ aclnnStatus aclnnForeachAddListInplace(
     </tr>
     <tr>
       <td>alpha元素个数不为1。</td>
+    </tr>
+    <tr>
+      <td>x1、x2的Tensor数量不一致。</td>
     </tr>
   </tbody></table>
 
