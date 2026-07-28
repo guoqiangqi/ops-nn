@@ -398,24 +398,18 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, GroupedDynam
                                       tilingParam.colNum % tilingParam.colBlockSize;
 
     tilingParam.uo = Ops::Base::CeilDiv(tilingParam.colNum, tilingParam.colBlockSize);
-    int64_t splitCoreData = tilingParam.uo * tilingParam.batchNum;
-
-    bool isNotNeedCutGroup = splitCoreData >= tilingParam.totalCoreNum;
-    if (isNotNeedCutGroup) {
-        tilingParam.usedCoreNum = tilingParam.totalCoreNum;
-        tilingParam.groupBlockNumHeadCore = Ops::Base::CeilDiv(splitCoreData, tilingParam.usedCoreNum);
-        tilingParam.groupBlockNumTailCore = tilingParam.groupBlockNumHeadCore - 1;
-        tilingParam.tailCoreNum = tilingParam.groupBlockNumHeadCore * tilingParam.usedCoreNum - splitCoreData;
-        tilingParam.headCoreNum = tilingParam.usedCoreNum - tilingParam.tailCoreNum;
-        tilingParam.groupBlockNumHeadCore *= tilingParam.groupNum;
-        tilingParam.groupBlockNumTailCore *= tilingParam.groupNum;
+    // 核数策略：仅对元素量极小的任务回退低核数，降低56核全开的启动/调度开销；
+    // 其余任务保持满核数，避免中等任务被过早削核导致并行度下降。
+    // 极小任务核数 = max(按数据量估算核数, batch核数)，保留batch并行、抑制行/列碎片化过度开核。
+    int64_t totalElements = tilingParam.batchNum * tilingParam.rowNum * tilingParam.colNum;
+    constexpr int64_t ELEMS_TINY_THRESHOLD = 20000;
+    constexpr int64_t ELEMS_PER_CORE = 1024;
+    if (totalElements <= ELEMS_TINY_THRESHOLD) {
+        int64_t dataCore = Ops::Base::CeilDiv(totalElements, ELEMS_PER_CORE);
+        int64_t batchCore = tilingParam.batchNum;
+        tilingParam.usedCoreNum = std::min(tilingParam.totalCoreNum, std::max<int64_t>({1, dataCore, batchCore}));
     } else {
-        splitCoreData *= tilingParam.groupNum;
-        tilingParam.usedCoreNum = std::min(splitCoreData, tilingParam.totalCoreNum);
-        tilingParam.groupBlockNumHeadCore = Ops::Base::CeilDiv(splitCoreData, tilingParam.usedCoreNum);
-        tilingParam.groupBlockNumTailCore = tilingParam.groupBlockNumHeadCore - 1;
-        tilingParam.tailCoreNum = tilingParam.groupBlockNumHeadCore * tilingParam.usedCoreNum - splitCoreData;
-        tilingParam.headCoreNum = tilingParam.usedCoreNum - tilingParam.tailCoreNum;
+        tilingParam.usedCoreNum = tilingParam.totalCoreNum;
     }
 
     // 推导公式
