@@ -398,25 +398,7 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, GroupedDynam
                                       tilingParam.colNum % tilingParam.colBlockSize;
 
     tilingParam.uo = Ops::Base::CeilDiv(tilingParam.colNum, tilingParam.colBlockSize);
-    int64_t splitCoreData = tilingParam.uo * tilingParam.batchNum;
-
-    bool isNotNeedCutGroup = splitCoreData >= tilingParam.totalCoreNum;
-    if (isNotNeedCutGroup) {
-        tilingParam.usedCoreNum = tilingParam.totalCoreNum;
-        tilingParam.groupBlockNumHeadCore = Ops::Base::CeilDiv(splitCoreData, tilingParam.usedCoreNum);
-        tilingParam.groupBlockNumTailCore = tilingParam.groupBlockNumHeadCore - 1;
-        tilingParam.tailCoreNum = tilingParam.groupBlockNumHeadCore * tilingParam.usedCoreNum - splitCoreData;
-        tilingParam.headCoreNum = tilingParam.usedCoreNum - tilingParam.tailCoreNum;
-        tilingParam.groupBlockNumHeadCore *= tilingParam.groupNum;
-        tilingParam.groupBlockNumTailCore *= tilingParam.groupNum;
-    } else {
-        splitCoreData *= tilingParam.groupNum;
-        tilingParam.usedCoreNum = std::min(splitCoreData, tilingParam.totalCoreNum);
-        tilingParam.groupBlockNumHeadCore = Ops::Base::CeilDiv(splitCoreData, tilingParam.usedCoreNum);
-        tilingParam.groupBlockNumTailCore = tilingParam.groupBlockNumHeadCore - 1;
-        tilingParam.tailCoreNum = tilingParam.groupBlockNumHeadCore * tilingParam.usedCoreNum - splitCoreData;
-        tilingParam.headCoreNum = tilingParam.usedCoreNum - tilingParam.tailCoreNum;
-    }
+    tilingParam.usedCoreNum = tilingParam.totalCoreNum;
 
     // 推导公式
     // (BYTES_OF_INPUT_TYPE+BYTES_OF_OUTPUT_TYPE)*colBlockSize*maxUbAvailableRows +
