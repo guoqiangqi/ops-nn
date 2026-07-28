@@ -433,6 +433,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
      * Also covers cross-kernel-launch L0A residue (RULE 22: L0A not cleared). */
     if (cubeCount_ > 0) {
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
+        /* K_G: wait for previous call's last VDEQ16 to finish reading L0C
+         * before this call's Mmad overwrites it. dbL0C=1 (single buffer). */
+        if constexpr (quantType == QuantType::K_G) {
+            WaitFlag<HardEvent::V_M>(EVENT_ID0);
+        }
     }
 
     uint32_t curSingleN = baseN_;
@@ -581,14 +586,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
     } else {
         /* ═══ K_G: loop over K-groups, per-group Mmad + VDEQ16, accumulate ═══ */
-        printf("K_G: V200:blk=%d K_G enter groupNum=%u groupSize=%u\n", GetBlockIdx(), groupNum_, groupSize_);
         for (uint32_t loopK = 0; loopK < groupNum_; loopK++) {
-            uint64_t kOff = static_cast<uint64_t>(loopK) * groupSize_;   // 当前的K组别在K方向上的起始offset [0, 256, 512...]
+            uint64_t kOff = static_cast<uint64_t>(loopK) * groupSize_;
 
             if (loopK > 0) {
                 WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
             }
-            if (loopK < 2) printf("V200:blk=%d KG it=%u before x1 DataCopy\n", GetBlockIdx(), loopK);
 
             /* ── x1: GM → L1 direct (per-K-column, srcStride, int8_t) ──
              * For each K-fractal column j, copy curSingleM rows from GM
@@ -596,75 +599,34 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
              * L1 fractal j starts at byte j*512 (16 rows × 32B).
              * srcStride = GM row gap in 32B units = kSize_/64 - 1.
              * dstStride = 0 (rows contiguous within each fractal). */
-            uint32_t kTileBytesInt8 = groupSize_ / INT4_SIZE;   // 256/2 = 128 用int8装的元素个数
-            uint32_t kFracCount = ops::CeilDiv(kTileBytesInt8, 32U);   // 分形的数量 128 / 32 = 4 个矩阵块（K方向）
+            uint32_t kTileBytesInt8 = groupSize_ / INT4_SIZE;
+            uint32_t kFracCount = ops::CeilDiv(kTileBytesInt8, 32U);
             uint16_t srdStride = static_cast<uint16_t>(kSize_ / INT4_SIZE / 32U - 1);
-            uint64_t gmBaseByte = (x1Offset) + kOff / INT4_SIZE;  /* byte offset */
-            uint64_t gmBaseInt4 = x1Offset + kOff;  /* int4b_t offset for debug print */
+            uint64_t gmBaseByte = (x1Offset) + kOff / INT4_SIZE;
 
             GlobalTensor<int8_t> x1GmInt8;
             x1GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
                 reinterpret_cast<const __gm__ int8_t*>(x1Global_.GetPhyAddr())));
             LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
-            LocalTensor<int8_t> x2L1Raw = x2L1Buf_.Get<int8_t>();
-            printf("x1Global pyh Addr : %p\n", (x1GmInt8.GetPhyAddr()));
-            printf("x1L1Raw pyh Addr : %p\n", (x1L1Raw.GetPhyAddr()));
-            printf("x2L1Raw pyh Addr : %p\n", (x2L1Raw.GetPhyAddr()));
-            // GM - > L1 
+            /* GM → L1: per-fractal strided DataCopy (no per-fractal sync needed;
+             * MTE2_MTE1 sync after the loop ensures all copies complete). */
             for (uint32_t j = 0; j < kFracCount; j++) {
                 DataCopy(x1L1Raw[j * baseM_ * 32U],
                         x1GmInt8[gmBaseByte + j * 32U],
                         DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
                                         srdStride, 0});
-                SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
-                WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
-                if (loopK > 1) continue;
-                printf("\ngm:\n");
-                for (uint32_t d = 0; d < 32; d++) {
-                    printf(" %d", static_cast<int>(x1GmInt8.GetValue(gmBaseByte + j * 32U + d)));
-                }
-                printf("\nl1:\n");
-                for (uint32_t d = 0; d < 32; d++) {
-                    printf(" %d", static_cast<int>(x1L1Raw.GetValue(j * 16U * 32U + d)));
-                }
-            }
-
-            /* Debug: verify x1 data in L1 for group 0, core 0.
-             * Data is written by MTE2 (GM→L1), sync MTE2→V for scalar read. */
-            if (loopK == 0 && coreIdx_ == 0) {
-                LocalTensor<int4b_t> x1L1I4 = x1L1Buf_.Get<int4b_t>();
-                for (uint32_t f = 0; f < 2 && f < kFracCount; f++) {
-                    uint64_t gmColElem = f * 64U;  /* int4b_t offset for K-column f */
-                    uint32_t l1BaseInt4 = f * 16U * 64U;  /* int4b_t offset in L1 */
-                    uint32_t l1M1Off = l1BaseInt4 + 64U;  /* row 1 = 64 int4b_t */
-                    printf("V200:KG0 GM m0 col%u[0:16]:", f);
-                    for (uint32_t i = 0; i < 16; i++) {
-                        printf(" %d", static_cast<int>(x1Global_.GetValue(gmBaseInt4 + 0 * kSize_ + gmColElem + i)));
-                    }
-                    printf("\n");
-                    printf("V200:KG0 L1 frac%u m0[0:16]:", f);
-                    for (uint32_t i = 0; i < 16; i++) {
-                        printf(" %d", static_cast<int>(x1L1I4.GetValue(l1BaseInt4 + i)));
-                    }
-                    printf("\n");
-                    printf("V200:KG0 GM m1 col%u[0:16]:", f);
-                    for (uint32_t i = 0; i < 16; i++) {
-                        printf(" %d", static_cast<int>(x1Global_.GetValue(gmBaseInt4 + 1 * kSize_ + gmColElem + i)));
-                    }
-                    printf("\n");
-                    printf("V200:KG0 L1 frac%u m1[0:16]:", f);
-                    for (uint32_t i = 0; i < 16; i++) {
-                        printf(" %d", static_cast<int>(x1L1I4.GetValue(l1M1Off + i)));
-                    }
-                    printf("\n");
-                }
             }
 
             /* Sync MTE2→MTE1: ensure GM→L1 DataCopy completes before
-             * LoadData2D reads L1. Placed after debug print so MTE1
-             * doesn't start LoadData2D during scalar L1 reads. */
+             * LoadData2D reads L1. */
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+
+            /* Debug: dump x1 in L1 via DumpTensor (310P supports L1 dump).
+             * GetValue on L1 is invalid — S pipe cannot read L1 (spec line 51). */
+            if (loopK == 0 && coreIdx_ == 0) {
+                DumpTensor(x1L1Raw, 100, 256);
+            }
 
             /* LoadData2D: L1 → L0A */
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
@@ -673,12 +635,41 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             x1Ldp.srcStride = 1;
             LoadData(l0a, x1L1, x1Ldp);
 
-            /* ── x2: GM → L1 → L0B (flat DataCopy, fractal-aligned repeatTimes) ── */
-            LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
-            DataCopy(x2L1, x2Global_[x2Offset + kOff * nSize_],
-                     DataCopyParams{1, static_cast<uint16_t>((curSingleN * groupSize_ / INT4_SIZE + 31U) / 32U), 0, 0});
+            /* Debug: dump L0A after LoadData2D. Note: DumpTensor docs list
+             * UB/L1/L0C/GM as supported; L0A (A2) not listed — may output
+             * garbage. If so, infer L0A correctness from L1 + L0C dumps. */
+            if (loopK == 0 && coreIdx_ == 0) {
+                DumpTensor(l0a, 101, 256);
+            }
+
+            /* ── x2: GM(ND) → L1(NZ) → L0B(ZN) ──
+             * Strided DataCopy GM→L1: per N-fractal, copy groupSize_ K-rows
+             * × 32B (64 N values per row). Analogous to x1's per-K-fractal
+             * strided copy. ND→NZ layout conversion done by the stride pattern;
+             * NZ→ZN conversion done by LoadData2D (load_cbuf_to_cb_s4).
+             *
+             * NZ int4 inner tile: [16K, 64N] row-major (transpose of ZN [64K, 16N]).
+             * Each row = 64 N values (32B) for a fixed K → contiguous in ND [K,N].
+             * Outer: [K/16, N/64] column-major (K-first) → tiles contiguous per nf. */
+            GlobalTensor<int8_t> x2GmInt8;
+            x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
+                reinterpret_cast<const __gm__ int8_t*>(x2Global_.GetPhyAddr())));
+            LocalTensor<int8_t> x2L1Raw = x2L1Buf_.Get<int8_t>();
+
+            uint32_t nFracCount = ops::CeilDiv(curSingleN, 64U);
+            uint16_t x2SrcStride = static_cast<uint16_t>(nSize_ / INT4_SIZE / 32U - 1);
+            uint64_t x2GmBaseByte = (x2Offset + kOff * nSize_) / INT4_SIZE;
+
+            for (uint32_t nf = 0; nf < nFracCount; nf++) {
+                DataCopy(x2L1Raw[nf * groupSize_ * 32U],
+                         x2GmInt8[x2GmBaseByte + nf * 32U],
+                         DataCopyParams{static_cast<uint16_t>(groupSize_), 1,
+                                        x2SrcStride, 0});
+            }
+
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
             LocalTensor<int4b_t> l0b = l0bBuf_.Get<int4b_t>();
             uint32_t x2Fractals = ops::CeilDiv(
                 curSingleN * groupSize_ / INT4_SIZE, 512U);
@@ -687,9 +678,19 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             x2Ldp.srcStride = 1;
             LoadData(l0b, x2L1, x2Ldp);
 
+            /* Debug: dump L0B after LoadData2D. Same caveat as L0A —
+             * DumpTensor may not support B2 position. */
+            if (loopK == 0 && coreIdx_ == 0) {
+                DumpTensor(l0b, 102, 256);
+            }
+
             SetFlag<HardEvent::MTE1_M>(EVENT_ID0);
             WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);
-            if (loopK < 2) printf("V200:blk=%d KG it=%u before Mmad\n", GetBlockIdx(), loopK);
+            /* Wait for previous iteration's VDEQ16 to finish reading L0C
+             * before this Mmad overwrites it. dbL0C=1 (single buffer). */
+            if (loopK > 0) {
+                WaitFlag<HardEvent::V_M>(EVENT_ID0);
+            }
 
             bool initC = (loopK == 0);
             LocalTensor<int4b_t> l0a = l0aBuf_.Get<int4b_t>();
@@ -700,16 +701,15 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::M_V>(EVENT_ID0);
             WaitFlag<HardEvent::M_V>(EVENT_ID0);
 
-            if (loopK < 2) printf("V200:blk=%d KG it=%u after Mmad\n", GetBlockIdx(), loopK);
-
-            /* per-group VDEQ16 with per-group scale */
+            /* per-group VDEQ16 with per-group scale.
+             * Scale offset: loopK*nSize_ (one scale vector of length nSize_
+             * per group), NOT kOff=loopK*groupSize_ (which is the K offset). */
             LocalTensor<uint64_t> grpScale = scaleU64Buf_.Get<uint64_t>();
             DataCopyExtParams grpScaleParams{1, static_cast<uint32_t>(curSingleN * sizeof(uint64_t)), 0, 0, 0};
-            DataCopyPadCustom(grpScale, x2ScaleGlobal_[kOff + x2Offset], grpScaleParams, DataCopyPadExtParams<uint64_t>{});
+            DataCopyPadCustom(grpScale, x2ScaleGlobal_[static_cast<uint64_t>(loopK) * nSize_ + x2Offset], grpScaleParams, DataCopyPadExtParams<uint64_t>{});
             SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID2);
             PipeBarrier<PIPE_V>();
-            if (loopK < 2) printf("V200:blk=%d KG it=%u before VDEQ16\n", GetBlockIdx(), loopK);
 
             LocalTensor<half> mmOutUb = vecInQueue_.AllocTensor<half>();
             DataCopyParams dcParams;
@@ -728,27 +728,17 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
             DataCopy(mmOutUb, l0c, dcParams, enParams);
             vecInQueue_.EnQue(mmOutUb);
+            /* Signal M that VDEQ16 has finished reading L0C.
+             * Next iteration's Mmad waits on this before overwriting L0C. */
+            SetFlag<HardEvent::V_M>(EVENT_ID0);
 
             SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
             mmOutUb = vecInQueue_.DeQue<half>();
 
-            /* Debug: print VDEQ16 result in UB (half = L0C × scale).
-             * DumpTensor on L0C has struct layout mismatch (dump_size/addr garbage),
-             * so use GetValue on the VDEQ16 result instead.
-             * To get raw L0C int32: L0C[i] = half_value / scale.
-             * Scale is printed for convenience (lower 32 bits of VDEQ16 uint64). */
-            if (loopK < 2 && coreIdx_ == 0) {
-                uint32_t dumpCnt = (64U < curSingleM * curSingleN) ? 64U : curSingleM * curSingleN;
-                uint64_t scaleEnc = grpScale.GetValue(0);
-                uint32_t scaleBits = static_cast<uint32_t>(scaleEnc);
-                float scaleVal = *reinterpret_cast<float*>(&scaleBits);
-                AscendC::PRINTF("V200:blk=0 KG it=%u scale=%f VDEQ16[0:%u] (half=L0C*scale):",
-                               loopK, scaleVal, dumpCnt);
-                for (uint32_t i = 0; i < dumpCnt; i++) {
-                    AscendC::PRINTF(" %f", static_cast<float>(mmOutUb.GetValue(i)));
-                }
-                AscendC::PRINTF("\n");
+            /* Debug: dump VDEQ16 result in UB (half = L0C × scale). */
+            if (loopK == 0 && coreIdx_ == 0) {
+                DumpTensor(mmOutUb, 103, 256);
             }
 
             if (loopK == 0) {
