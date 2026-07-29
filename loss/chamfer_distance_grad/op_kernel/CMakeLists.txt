@@ -12,3 +12,8 @@ add_kernel_sources(
     COMPUTE_UNITS ascend910b ascend910_93
     IMPL_MODE optional
 )
+add_kernel_sources(
+    KERNEL_SRC arch35/chamfer_distance_grad.cpp
+    COMPUTE_UNITS ascend950
+    AUTO_SYNC true
+)
