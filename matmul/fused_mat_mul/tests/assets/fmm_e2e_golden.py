@@ -17,7 +17,7 @@ import sys
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from aclnn_golden import torch_fused_matmul_core
+from fmm_aclnn_golden import torch_fused_matmul_core
 
 
 class TorchNpuFusedMatmulTestSpec:
