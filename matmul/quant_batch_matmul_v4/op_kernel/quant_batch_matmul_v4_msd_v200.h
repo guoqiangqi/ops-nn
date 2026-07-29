@@ -253,27 +253,27 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         AscendC::PRINTF("V200:x1 after preprocess: [2, %u] int4b_t, kSize=%u\n", ks, ks);
 
         /* High nibble row 0: int4b_t [0, 256) = bytes [0, 128) */
-        AscendC::PRINTF("V200:x1 high0 i4[0:16]:");
-        for (uint32_t k = 0; k < 16; k++) {
+        AscendC::PRINTF("V200:x1 high0 i4[0:128]:");
+        for (uint32_t k = 0; k < 128; k++) {
             AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(k)));
         }
         AscendC::PRINTF("\n");
         /* Same data as raw bytes (int8_t view): byte 0 contains i4[0] and i4[1] */
-        AscendC::PRINTF("V200:x1 high0 i8[0:16]:");
-        for (uint32_t k = 0; k < 16; k++) {
+        AscendC::PRINTF("V200:x1 high0 i8[0:128]:");
+        for (uint32_t k = 0; k < 128; k++) {
             AscendC::PRINTF(" %d", static_cast<int>(x1RawGlobal_.GetValue(k)));
         }
         AscendC::PRINTF("\n");
 
-        /* Low nibble row 0: int4b_t [K, K+16) = bytes [kSize_/2, kSize_/2+8) */
-        AscendC::PRINTF("V200:x1 low0 i4[0:16] (offset K=%u):", ks);
-        for (uint32_t k = 0; k < 16; k++) {
+        /* Low nibble row 0: int4b_t [K, K+128) = bytes [kSize_/2, kSize_/2+8) */
+        AscendC::PRINTF("V200:x1 low0 i4[0:128] (offset K=%u):", ks);
+        for (uint32_t k = 0; k < 128; k++) {
             AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(ks + k)));
         }
         AscendC::PRINTF("\n");
         /* Same data as raw bytes at byte kSize_/2 */
-        AscendC::PRINTF("V200:x1 low0 i8[0:16] (byte %u):", halfKs);
-        for (uint32_t k = 0; k < 16; k++) {
+        AscendC::PRINTF("V200:x1 low0 i8[0:128] (byte %u):", halfKs);
+        for (uint32_t k = 0; k < 128; k++) {
             AscendC::PRINTF(" %d", static_cast<int>(x1RawGlobal_.GetValue(halfKs + k)));
         }
         AscendC::PRINTF("\n");
@@ -741,16 +741,24 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
          * PipeBarrier<PIPE_ALL> inside DumpTensor is safe here —
          * the flag-based pipeline is complete, no active flags.
          *
-         * L1 dump (int8_t) produces garbage dump_size on host parser
-         * (likely struct layout mismatch). Switched to L0C (int32_t):
-         * - L0C position: supported by CheckDumpTensorPosition (line 377)
-         * - int32_t type: supported by GetTensorDataType (ACL_INT32)
-         * - L0C path: SetDumpDataL0C2GM (L0C→UB→GM, also uses PipeBarrier)
+         * Only L0C dump (int32_t). GM dump removed: L0C path's backup
+         * mechanism (SetDumpDataL0C2GM) writes UB backup to ring buffer
+         * at dst+copyLen, which overlaps with the next dump's struct
+         * position. The backup is NOT cleared (ClearGmData clears at
+         * gmBackAddr+alignDumpDataLen, not gmBackAddr), causing the
+         * next dump's dump_size field to be corrupted by stale backup
+         * data (e.g. dump_size=764161736 instead of 512).
+         *
+         * L0C dump itself has dump_size metadata issue (shows 96
+         * instead of 1024), but the actual data values are correct.
+         * The dump_size field is unreliable due to host parser struct
+         * layout mismatch (K_MAX_SHAPE_DIM or similar). The printed
+         * values can be trusted; the header dump_size cannot.
+         *
          * l0c holds last iteration's Mmad result (VDEQ16 reads but
          * doesn't clear L0C, so data is still valid after the loop). */
         if (coreIdx_ == 0) {
             DumpTensor(l0c, 100, 256);
-            DumpTensor(mmOutGlobal_[workSpaceOffset], 103, 256);
         }
     }
     cubeCount_++;
