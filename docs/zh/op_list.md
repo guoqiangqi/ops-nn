@@ -3468,36 +3468,36 @@
     <td>AI Core</td>
     <td>RmsNorm的反向计算。用于计算RmsNorm的梯度，即在反向传播过程中计算输入张量的梯度。</td>
   </tr>
-  <tr> 
-    <td>norm</td> 
-    <td><a href="../../norm/in_training_update_grad/README.md">in_training_update_grad</a></td> 
-    <td>✓</td> 
-    <td>✓</td> 
-    <td>✗</td> 
-    <td>✓</td> 
-    <td>AI Core</td> 
-    <td>InstanceNorm训练反向的第一阶段。对空间维归约，计算res_gamma=Σ(dy·x_norm)与res_beta=Σdy，保留per-(N,C)部分和。</td> 
-  </tr> 
-  <tr> 
-    <td>norm</td> 
-    <td><a href="../../norm/instance_norm_grad/README.md">instance_norm_grad</a></td> 
-    <td>✓</td> 
-    <td>✓</td> 
-    <td>✗</td> 
-    <td>✓</td> 
-    <td>AI Core</td> 
-    <td>InstanceNorm的反向计算。计算输入x、缩放gamma、偏移beta的梯度pd_x、pd_gamma、pd_beta。</td> 
-  </tr> 
-  <tr> 
-    <td>norm</td> 
-    <td><a href="../../norm/l2_normalize_grad/README.md">l2_normalize_grad</a></td> 
-    <td>✓</td> 
-    <td>✓</td> 
-    <td>✗</td> 
-    <td>✓</td> 
-    <td>AI Core</td> 
-    <td>L2Normalize的反向计算。计算输入x的梯度dx。</td> 
-  </tr>  
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/in_training_update_grad/README.md">in_training_update_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>InstanceNorm训练反向的第一阶段。对空间维归约，计算res_gamma=Σ(dy·x_norm)与res_beta=Σdy，保留per-(N,C)部分和。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/instance_norm_grad/README.md">instance_norm_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>InstanceNorm的反向计算。计算输入x、缩放gamma、偏移beta的梯度pd_x、pd_gamma、pd_beta。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/l2_normalize_grad/README.md">l2_normalize_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>L2Normalize的反向计算。计算输入x的梯度dx。</td>
+  </tr>
   <tr>
     <td>norm</td>
     <td><a href="../../norm/rms_norm_grad_quant/README.md">rms_norm_grad_quant</a></td>
@@ -3638,15 +3638,15 @@
     <td>AI Core</td>
     <td>执行Adadelta优化器的单步参数更新，根据当前梯度、梯度平方累积accum和更新量平方累积accum_update，原地更新权重参数var以及accum、accum_update。</td>
   </tr>
-  <tr> 
-    <td>optim</td> 
-    <td><a href="../../optim/inplace_apply_adadelta/README.md">inplace_apply_adadelta</a></td> 
-    <td>✓</td> 
-    <td>✓</td> 
-    <td>✗</td> 
-    <td>✓</td> 
-    <td>AI Core</td> 
-    <td>Adadelta 优化器三输出 inplace 参数更新，根据当前梯度、梯度平方累积accum和更新量平方累积accum_update，通过三显式inplace输出端口原地更新权重参数var以及accum、accum_update。</td> 
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/inplace_apply_adadelta/README.md">inplace_apply_adadelta</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Adadelta 优化器三输出 inplace 参数更新，根据当前梯度、梯度平方累积accum和更新量平方累积accum_update，通过三显式inplace输出端口原地更新权重参数var以及accum、accum_update。</td>
   </tr>
   <tr>
     <td>optim</td>
@@ -3768,16 +3768,16 @@
     <td>AI Core</td>
     <td>执行Centered RMSProp优化器的单步参数更新，在标准RMSProp基础上额外维护一阶梯度移动平均mg，以ms - mg²作为方差估计，根据当前梯度更新mg、ms和动量累积mom，原地更新权重参数var以及mg、ms、mom。对标TensorFlow的tf.raw_ops.ApplyCenteredRMSProp接口。</td>
   </tr>
-  <tr> 
-    <td>optim</td> 
-    <td><a href="../../optim/inplace_apply_centered_rms_prop/README.md">inplace_apply_centered_rms_prop</a></td> 
-    <td>✓</td> 
-    <td>✓</td> 
-    <td>✗</td> 
-    <td>✓</td> 
-    <td>AI Core</td> 
-    <td>Centered RMSProp优化器步进的in-place实现，每个训练步对一组持久状态（var/mg/ms/mom）执行就地更新，输出Tensor与对应输入Tensor共享GM地址减少显存占用。epsilon加在sqrt内部（sqrt(ms - mg² + ε)），对标TensorFlow的ResourceApplyCenteredRMSProp接口。</td> 
-  </tr>  
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/inplace_apply_centered_rms_prop/README.md">inplace_apply_centered_rms_prop</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Centered RMSProp优化器步进的in-place实现，每个训练步对一组持久状态（var/mg/ms/mom）执行就地更新，输出Tensor与对应输入Tensor共享GM地址减少显存占用。epsilon加在sqrt内部（sqrt(ms - mg² + ε)），对标TensorFlow的ResourceApplyCenteredRMSProp接口。</td>
+  </tr>
   <tr>
     <td>optim</td>
     <td><a href="../../optim/apply_adagrad_d/README.md">apply_adagrad_d</a></td>
