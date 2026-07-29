@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <sstream>
 #include <graph/utils/type_utils.h>
+#include "opdev/shape_utils.h"
 #include "register/op_impl_registry.h"
 #include "op_common/log/log.h"
 #include "tiling/platform/platform_ascendc.h"
@@ -37,31 +38,6 @@ using namespace ge;
 // Tiling 函数模块 — namespace bn_infer_grad（无状态）
 // ============================================================
 namespace bn_infer_grad {
-
-bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
-                         const std::vector<std::vector<int64_t>>& padded_out, int64_t max_rank)
-{
-    for (int64_t d = 0; d < max_rank; d++) {
-        int64_t ref = -1;
-        for (size_t i = 0; i < padded_in.size(); i++) {
-            if (padded_in[i][d] != 1) {
-                if (ref == -1)
-                    ref = padded_in[i][d];
-                else if (padded_in[i][d] != ref)
-                    return false;
-            }
-        }
-        for (size_t i = 0; i < padded_out.size(); i++) {
-            if (padded_out[i][d] != 1) {
-                if (ref == -1)
-                    ref = padded_out[i][d];
-                else if (padded_out[i][d] != ref)
-                    return false;
-            }
-        }
-    }
-    return true;
-}
 
 bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
                    const std::vector<std::vector<int64_t>>& output_shapes, std::vector<int64_t>& maximum_bro_shape,
@@ -362,8 +338,27 @@ ge::graphStatus BNInferGradTiling::GetShapeInfo()
     PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
     rank_ = (int64_t)max_bro_shape_.size();
 
-    OP_CHECK_IF(!CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_),
-                OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: check broadcast shape failed"), return ge::GRAPH_FAILED);
+    std::vector<op::Shape> inputShapes(normal_input_shapes_.size());
+    for (size_t inputIndex = 0; inputIndex < normal_input_shapes_.size(); inputIndex++) {
+        for (const int64_t dim : normal_input_shapes_[inputIndex]) {
+            inputShapes[inputIndex].AppendDim(dim);
+        }
+    }
+    for (size_t inputIndex = 1; inputIndex < inputShapes.size(); inputIndex++) {
+        OP_CHECK_IF(!op::CheckBroadcastShape(inputShapes[0], inputShapes[inputIndex]),
+                    OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: input shapes cannot broadcast"),
+                    return ge::GRAPH_FAILED);
+    }
+
+    bool shapeMatched = true;
+    if (!is_empty_) {
+        shapeMatched = normal_input_shapes_[0] == max_bro_shape_;
+        for (const auto& outputShape : normal_output_shapes_) {
+            shapeMatched = shapeMatched && outputShape == max_bro_shape_;
+        }
+    }
+    OP_CHECK_IF(!shapeMatched, OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: output shape must equal broadcast shape"),
+                return ge::GRAPH_FAILED);
 
     OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done grads_rank=%ld eff_rank=%ld dtype_size=%ld epsilon=%f", grads_rank,
             rank_, dtype_size_, epsilon_);
