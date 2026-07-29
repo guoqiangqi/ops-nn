@@ -25,6 +25,7 @@
 #include "opdev/shape_utils.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
+#include "matmul/common/op_host/op_api/matmul_util.h"
 
 using namespace op;
 using namespace Ops::NN;
@@ -247,7 +248,43 @@ aclnnStatus aclnnDualMatmulAddGetWorkspaceSize(const aclTensor* x, const aclTens
     auto ret = CheckParams(x, wHigh, wLow, y, wLowScale, yDtype);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    auto result = l0op::DualMatmulAdd(x, wHigh, wLow, wLowScale, static_cast<int32_t>(yDtype),
+    bool transposeX = Ops::NN::IsTransposeLastTwoDims(x);
+    bool transposeW = Ops::NN::IsTransposeLastTwoDims(wHigh);
+
+    auto contiguousX = x;
+    if (transposeX) {
+        contiguousX = uniqueExecutor->CreateView(x, Ops::NN::SwapLastTwoDimValue(x->GetViewShape()), x->GetViewOffset());
+        CHECK_RET(contiguousX != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        contiguousX = l0op::Contiguous(x, uniqueExecutor.get());
+        CHECK_RET(contiguousX != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    auto contiguousWHigh = wHigh;
+    if (transposeW) {
+        contiguousWHigh = uniqueExecutor->CreateView(wHigh, Ops::NN::SwapLastTwoDimValue(wHigh->GetViewShape()),
+                                                      wHigh->GetViewOffset());
+        CHECK_RET(contiguousWHigh != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        contiguousWHigh = l0op::Contiguous(wHigh, uniqueExecutor.get());
+        CHECK_RET(contiguousWHigh != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    auto contiguousWLow = wLow;
+    if (transposeW) {
+        contiguousWLow = uniqueExecutor->CreateView(wLow, Ops::NN::SwapLastTwoDimValue(wLow->GetViewShape()),
+                                                     wLow->GetViewOffset());
+        CHECK_RET(contiguousWLow != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        contiguousWLow = l0op::Contiguous(wLow, uniqueExecutor.get());
+        CHECK_RET(contiguousWLow != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    static constexpr int32_t Y_DTYPE_FP32 = 0;
+    auto outDtype = (yDtype == Y_DTYPE_FP32) ? op::DataType::DT_FLOAT : op::DataType::DT_BF16;
+
+    auto result = l0op::DualMatmulAdd(contiguousX, contiguousWHigh, contiguousWLow, outDtype,
+                                      wLowScale, static_cast<int32_t>(yDtype), transposeX, transposeW,
                                       uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
