@@ -10,7 +10,9 @@
 
 #include "dual_matmul_add.h"
 #include "opdev/make_op_executor.h"
+#include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
+#include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
@@ -21,23 +23,23 @@ namespace l0op {
 OP_TYPE_REGISTER(DualMatmulAdd);
 
 const aclTensor* DualMatmulAdd(const aclTensor* x, const aclTensor* wHigh, const aclTensor* wLow,
-                               float wLowScale, int32_t yDtype, aclOpExecutor* executor)
+                               op::DataType outDtype, float wLowScale, int32_t yDtype,
+                               bool transposeX, bool transposeW, aclOpExecutor* executor)
 {
-    L0_DFX(DualMatmulAdd, x, wHigh, wLow, wLowScale, yDtype);
+    L0_DFX(DualMatmulAdd, x, wHigh, wLow, outDtype, wLowScale, yDtype, transposeX, transposeW);
 
-    const auto& xShape = x->GetViewShape();
-    const auto& wHighShape = wHigh->GetViewShape();
-    op::Shape outShape({xShape[0], wHighShape[1]});
-
-    static constexpr int32_t Y_DTYPE_FP32 = 0;
-    auto outDtype = (yDtype == Y_DTYPE_FP32) ? op::DataType::DT_FLOAT : op::DataType::DT_BF16;
-    auto out = executor->AllocTensor(outShape, outDtype);
+    auto out = executor->AllocTensor(outDtype, Format::FORMAT_ND, Format::FORMAT_ND);
     OP_CHECK_NULL(out, return nullptr);
 
-    bool transposeX = false;
-    bool transposeW = false;
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(DualMatmulAdd, OP_INPUT(x, wHigh, wLow), OP_OUTPUT(out),
-                                           OP_ATTR(wLowScale, transposeX, transposeW, yDtype));
+    auto ret = INFER_SHAPE(DualMatmulAdd, OP_INPUT(x, wHigh, wLow), OP_OUTPUT(out),
+                           OP_ATTR(wLowScale, transposeX, transposeW, yDtype));
+    if (ret != ACLNN_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        return nullptr;
+    }
+
+    ret = ADD_TO_LAUNCHER_LIST_AICORE(DualMatmulAdd, OP_INPUT(x, wHigh, wLow), OP_OUTPUT(out),
+                                      OP_ATTR(wLowScale, transposeX, transposeW, yDtype));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr,
                                          "DualMatmulAdd ADD_TO_LAUNCHER_LIST_AICORE failed.");
     return out;
