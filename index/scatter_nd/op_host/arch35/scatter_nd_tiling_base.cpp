@@ -57,6 +57,11 @@ constexpr float THRESHOLD_FACTOR = 0.8;
 constexpr float THRESHOLD_FACTOR_2 = 0.1;
 
 constexpr uint64_t TEMPLATE_EMPTY_TENSOR = 999;
+constexpr uint64_t TEMPLATE_SCATTER_DATA_COPY = 1000;
+constexpr uint64_t SCATTER_DATA_COPY_SLICE_THRESHOLD = 128;
+constexpr uint64_t SCATTER_DATA_COPY_MIN_SLICE_CNT = 8;
+constexpr uint32_t CONST_BUF_RESERVED_SIZE = 128;
+constexpr uint32_t HALF_UB_PROCESS_INDICES_SIZE = 32768;
 } // namespace
 
 static const std::unordered_map<ge::DataType, uint64_t> INDICE_DATA_TYPE_TO_INT{{ge::DataType::DT_INT32, 100},
@@ -89,10 +94,7 @@ ge::graphStatus ScatterNdTiling::GetPlatformInfo()
     OP_CHECK_IF((ubSizePlatForm <= DCACHE_SIZE), OP_LOGE(opName, "ub size less than Dcache Size. please check"),
                 return ge::GRAPH_FAILED);
     // UB Size Need reserve space for Dcache / CCEC Compile Stack.
-    ubSize_ = static_cast<uint32_t>(ubSizePlatForm - DCACHE_SIZE);
-    auto res = context_->SetLocalMemorySize(ubSize_);
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(opName, "SetLocalMemorySize ubSize = %u failed.", ubSize_),
-                return ge::GRAPH_FAILED);
+    ubSize_ = static_cast<uint32_t>(ubSizePlatForm);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -201,15 +203,7 @@ void ScatterNdTiling::BlockTiling()
             " blockTilingSize = %d, tailBlockTilingSize = %d",
             updateShapeSize_, blockFactor, blockAlignFactor, blockTilingSize_, tailBlockTilingSize_);
 
-    auto clrBlockFactor = CeilDiv(outputShapeSize_, coreNum_);
-    auto clrBlockAlignFactor = CeilDiv(clrBlockFactor, alignFactor_) * alignFactor_;
-    clrBlockTilingSize_ = std::max(static_cast<uint64_t>(clrBlockAlignFactor), MIN_BLOCK_SIZE);
-    clrBlockNum_ = CeilDiv(outputShapeSize_, clrBlockTilingSize_);
-    clrTailBlockTilingSize_ = outputShapeSize_ - clrBlockTilingSize_ * (clrBlockNum_ - static_cast<uint64_t>(1));
-    OP_LOGD(opName,
-            "outputShapeSize = %lld, clrBlockFactor = %lld,"
-            " clrBlockTilingSize = %d, clrTailBlockTilingSize = %d",
-            outputShapeSize_, clrBlockFactor, clrBlockTilingSize_, clrTailBlockTilingSize_);
+    OutputBlockTiling();
     return;
 }
 
@@ -384,6 +378,105 @@ ge::graphStatus ScatterNdTiling::ScatterNdDeterministicTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+void ScatterNdTiling::OutputBlockTiling()
+{
+    auto clrBlockFactor = CeilDiv(outputShapeSize_, coreNum_);
+    auto clrBlockAlignFactor = CeilDiv(clrBlockFactor, alignFactor_) * alignFactor_;
+    clrBlockTilingSize_ = std::max(static_cast<uint64_t>(clrBlockAlignFactor), MIN_BLOCK_SIZE);
+    clrBlockNum_ = CeilDiv(outputShapeSize_, clrBlockTilingSize_);
+    clrTailBlockTilingSize_ = outputShapeSize_ - clrBlockTilingSize_ * (clrBlockNum_ - static_cast<uint64_t>(1));
+    OP_LOGD(opName,
+            "outputShapeSize = %lld, clrBlockFactor = %lld,"
+            " clrBlockTilingSize = %d, clrTailBlockTilingSize = %d",
+            outputShapeSize_, clrBlockFactor, clrBlockTilingSize_, clrTailBlockTilingSize_);
+}
+
+void ScatterNdTiling::SimdDmaBlockTiling()
+{
+    if (preAxis_ < TWO * coreNum_) {
+        isNotSimdDmaBlock_ = true;
+        return;
+    }
+    dmaBlockFactor_ = preAxis_ / coreNum_;
+    blockNum_ = coreNum_;
+    tailDmaBlockFactor_ = preAxis_ % coreNum_;
+
+    auto typeSize = ge::GetSizeByDataType(updateDtype);
+    alignFactor_ = Ops::Base::GetUbBlockSize(context_) / typeSize;
+    OutputBlockTiling();
+    return;
+}
+
+void ScatterNdTiling::IsSimdDmaTiling()
+{
+    ubBlock_ = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
+    SimdDmaBlockTiling();
+    sliceSize_ = afterAxis_;
+    auto sliceBytes = sliceSize_ * updateDtypeSize_;
+    oneSliceAlign_ = CeilDiv(sliceSize_, alignFactor_) * alignFactor_;
+    halfUbSize_ = (ubSize_ - CONST_BUF_RESERVED_SIZE - TWO * HALF_UB_PROCESS_INDICES_SIZE - TWO * ubBlock_) /
+                  BUFFER_NUM;
+    // todo：这里可以确认下 oneSliceBytesAlign_
+    // 是不是可以不使用对齐到32字节，localtensor要求起始地址32字节对齐，但是又说支持compact模式搬运。看来下文档中好像确实不支持，先使用这种方式吧。
+    oneSliceBytesAlign_ = oneSliceAlign_ * updateDtypeSize_;
+    if (!isNotSimdDmaBlock_ && sliceBytes > SCATTER_DATA_COPY_SLICE_THRESHOLD && isAscend96_ &&
+        halfUbSize_ / (oneSliceBytesAlign_ + static_cast<uint32_t>(indiceDtypeSize_)) >
+            SCATTER_DATA_COPY_MIN_SLICE_CNT) {
+        isScatterDataCopy_ = static_cast<uint64_t>(1);
+        return;
+    }
+}
+
+ge::graphStatus ScatterNdTiling::ScatterDataCopyTiling()
+{
+    uint32_t indiceBytesPerSlice = rankSize_ * static_cast<uint32_t>(indiceDtypeSize_);
+    ubIndicesFactor_ = HALF_UB_PROCESS_INDICES_SIZE / indiceBytesPerSlice;
+    int32_t idxOffsetDtypeSize = 8;
+    if (indiceDtypeSize_ < 8 && indiceShapeSize_ < INT32_MAX && updateShapeSize_ < INT32_MAX &&
+        outputShapeSize_ < INT32_MAX) {
+        idxOffsetDtypeSize = 4;
+    }
+    ubOutOffsetFactor_ = Ops::Base::CeilDiv(ubIndicesFactor_ * idxOffsetDtypeSize, ubBlock_) * ubBlock_;
+    uint64_t normBlockAllIndices = tailDmaBlockFactor_ > 0 ? dmaBlockFactor_ + 1 : dmaBlockFactor_;
+    normBlockIndicesLoop_ = Ops::Base::CeilDiv(normBlockAllIndices, static_cast<uint64_t>(ubIndicesFactor_));
+    normBlockIndicesTailNum_ = normBlockAllIndices - ((normBlockIndicesLoop_ - 1) * ubIndicesFactor_);
+    tailBlockIndicesLoop_ = Ops::Base::CeilDiv(dmaBlockFactor_, static_cast<uint64_t>(ubIndicesFactor_));
+    tailBlockIndicesTailNum_ = dmaBlockFactor_ - ((tailBlockIndicesLoop_ - 1) * ubIndicesFactor_);
+
+    halfUbSize_ -= ubOutOffsetFactor_;
+    ubSliceFactor_ = halfUbSize_ / oneSliceBytesAlign_;
+    ubSliceFactor_ = ubSliceFactor_ / (ubBlock_ / idxOffsetDtypeSize) * (ubBlock_ / idxOffsetDtypeSize);
+    normBlockUbLoop_ = Ops::Base::CeilDiv(ubIndicesFactor_, ubSliceFactor_);
+    normBlockUbTailNum_ = ubIndicesFactor_ - ((normBlockUbLoop_ - 1) * ubSliceFactor_);
+    normBlockTailLoop_ = Ops::Base::CeilDiv(normBlockIndicesTailNum_, ubSliceFactor_);
+    normBlockTailTailNum_ = normBlockIndicesTailNum_ - ((normBlockTailLoop_ - 1) * ubSliceFactor_);
+    tailBlockTailLoop_ = Ops::Base::CeilDiv(tailBlockIndicesTailNum_, ubSliceFactor_);
+    tailBlockTailTailNum_ = tailBlockIndicesTailNum_ - ((tailBlockTailLoop_ - 1) * ubSliceFactor_);
+
+    OP_LOGD(opName,
+            "ScatterDataCopyTiling: ubIndicesFactor_:%u, normBlockIndicesLoop_:%u, normBlockIndicesTailNum_:%u,"
+            "tailBlockIndicesLoop_:%u,"
+            "tailBlockIndicesTailNum_:%u, ubSliceFactor_:%u, normBlockUbLoop_:%u, normBlockUbTailNum_:%u,"
+            "normBlockTailLoop_:%u, normBlockTailTailNum_:%u, tailBlockTailLoop_:%u, "
+            "tailBlockTailTailNum_:%u",
+            ubIndicesFactor_, normBlockIndicesLoop_, normBlockIndicesTailNum_, tailBlockIndicesLoop_,
+            tailBlockIndicesTailNum_, ubSliceFactor_, normBlockUbLoop_, normBlockUbTailNum_, normBlockTailLoop_,
+            normBlockTailTailNum_, tailBlockTailLoop_, tailBlockTailTailNum_);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ScatterNdTiling::DoSimdDmaTiling()
+{
+    OP_LOGD(opName, "ScatterNd scatter data copy template is running");
+    if (ScatterDataCopyTiling() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    SetStride();
+    SetSimdDmaTilingData();
+    OP_LOGD(opName, "ScatterNd scatter data copy template success.");
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus ScatterNdTiling::DoOpTiling()
 {
     if (preAxis_ == 0) {
@@ -399,6 +492,14 @@ ge::graphStatus ScatterNdTiling::DoOpTiling()
         SetStride();
         SetTilingData();
         OP_LOGD(opName, "ScatterNdDeterministicTiling success.");
+        return ge::GRAPH_SUCCESS;
+    }
+
+    IsSimdDmaTiling();
+    if (isScatterDataCopy_) {
+        if (DoSimdDmaTiling() != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
         return ge::GRAPH_SUCCESS;
     }
 
@@ -437,10 +538,20 @@ uint64_t ScatterNdTiling::GetTilingKey() const
         OP_LOGE_FOR_INVALID_DTYPE(opName, "updates", Ops::Base::ToString(updateDtype).c_str(),
                                   "float16, float32 or int32");
     }
-    if (indiceShapeSize_ < UINT32_MAX && updateShapeSize_ < UINT32_MAX && outputShapeSize_ < UINT32_MAX) {
-        tilingKey += INPUT_ADDRESS_IN_INT32;
+    if (isScatterDataCopy_) {
+        tilingKey += TEMPLATE_SCATTER_DATA_COPY;
+        if (indiceDtypeSize_ < 8 && indiceShapeSize_ < INT32_MAX && updateShapeSize_ < INT32_MAX &&
+            outputShapeSize_ < INT32_MAX) {
+            tilingKey += INPUT_ADDRESS_IN_INT32;
+        } else {
+            tilingKey += INPUT_ADDRESS_IN_INT64;
+        }
     } else {
-        tilingKey += INPUT_ADDRESS_IN_INT64;
+        if (indiceShapeSize_ < UINT32_MAX && updateShapeSize_ < UINT32_MAX && outputShapeSize_ < UINT32_MAX) {
+            tilingKey += INPUT_ADDRESS_IN_INT32;
+        } else {
+            tilingKey += INPUT_ADDRESS_IN_INT64;
+        }
     }
     OP_LOGD(opName, "tilingKey = %lld.", tilingKey);
     return tilingKey;
@@ -475,6 +586,12 @@ ge::graphStatus ScatterNdTiling::PostTiling()
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     context_->SetScheduleMode(1);
+    // todo：这里把所有ub都开给simt了，使用simd后这里不应该给这么多，只能给一部分，剩下的空间用于搬运
+    if (!isScatterDataCopy_) {
+        auto res = context_->SetLocalMemorySize(ubSize_);
+        OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(opName, "SetLocalMemorySize ubSize = %u failed.", ubSize_),
+                    return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -537,6 +654,38 @@ void ScatterNdTiling::SetTilingData()
     return;
 }
 
+void ScatterNdTiling::SetSimdDmaTilingData()
+{
+    simdDmaTilingData.set_clrBlockNum(clrBlockNum_);
+    simdDmaTilingData.set_clrBlockTilingSize(clrBlockTilingSize_);
+    simdDmaTilingData.set_clrTailBlockTilingSize(clrTailBlockTilingSize_);
+    simdDmaTilingData.set_blockNum(blockNum_);
+    simdDmaTilingData.set_sliceSize(sliceSize_);
+    simdDmaTilingData.set_rankSize(rankSize_);
+    simdDmaTilingData.set_strideList(strideList);
+    simdDmaTilingData.set_outPutShape(outPutShape);
+    simdDmaTilingData.set_isScatterDataCopy(isScatterDataCopy_);
+    simdDmaTilingData.set_ubSliceFactor(ubSliceFactor_);
+    simdDmaTilingData.set_ubUpdateSize(ubSliceFactor_ * oneSliceBytesAlign_);
+    simdDmaTilingData.set_ubIndicesSize(HALF_UB_PROCESS_INDICES_SIZE);
+    simdDmaTilingData.set_dmaBlockFactor(dmaBlockFactor_);
+    simdDmaTilingData.set_tailDmaBlockFactor(tailDmaBlockFactor_);
+    simdDmaTilingData.set_normBlockIndicesLoop(normBlockIndicesLoop_);
+    simdDmaTilingData.set_normBlockIndicesTailNum(normBlockIndicesTailNum_);
+    simdDmaTilingData.set_tailBlockIndicesLoop(tailBlockIndicesLoop_);
+    simdDmaTilingData.set_tailBlockIndicesTailNum(tailBlockIndicesTailNum_);
+    simdDmaTilingData.set_normBlockTailLoop(normBlockTailLoop_);
+    simdDmaTilingData.set_normBlockTailTailNum(normBlockTailTailNum_);
+    simdDmaTilingData.set_tailBlockTailLoop(tailBlockTailLoop_);
+    simdDmaTilingData.set_tailBlockTailTailNum(tailBlockTailTailNum_);
+    simdDmaTilingData.set_ubIndicesFactor(ubIndicesFactor_);
+    simdDmaTilingData.set_normBlockUbLoop(normBlockUbLoop_);
+    simdDmaTilingData.set_normBlockUbTailNum(normBlockUbTailNum_);
+    simdDmaTilingData.set_oneSliceAlign(oneSliceAlign_);
+    simdDmaTilingData.set_ubOutOffsetFactor(ubOutOffsetFactor_);
+    return;
+}
+
 template <typename T>
 static std::string ToString(const T* value, size_t size)
 {
@@ -546,6 +695,29 @@ static std::string ToString(const T* value, size_t size)
     }
     r = r + "]";
     return r;
+}
+
+void ScatterNdTiling::DumpSimdDmaTilingInfo(std::ostringstream& info)
+{
+    info << "isScatterDataCopy: " << simdDmaTilingData.get_isScatterDataCopy() << std::endl;
+    info << "ubSliceFactor: " << simdDmaTilingData.get_ubSliceFactor() << std::endl;
+    info << "ubUpdateSize: " << simdDmaTilingData.get_ubUpdateSize() << std::endl;
+    info << "ubIndicesSize: " << simdDmaTilingData.get_ubIndicesSize() << std::endl;
+    info << "dmaBlockFactor: " << simdDmaTilingData.get_dmaBlockFactor() << std::endl;
+    info << "tailDmaBlockFactor: " << simdDmaTilingData.get_tailDmaBlockFactor() << std::endl;
+    info << "normBlockIndicesLoop: " << simdDmaTilingData.get_normBlockIndicesLoop() << std::endl;
+    info << "normBlockIndicesTailNum: " << simdDmaTilingData.get_normBlockIndicesTailNum() << std::endl;
+    info << "tailBlockIndicesLoop: " << simdDmaTilingData.get_tailBlockIndicesLoop() << std::endl;
+    info << "tailBlockIndicesTailNum: " << simdDmaTilingData.get_tailBlockIndicesTailNum() << std::endl;
+    info << "normBlockTailLoop: " << simdDmaTilingData.get_normBlockTailLoop() << std::endl;
+    info << "normBlockTailTailNum: " << simdDmaTilingData.get_normBlockTailTailNum() << std::endl;
+    info << "tailBlockTailLoop: " << simdDmaTilingData.get_tailBlockTailLoop() << std::endl;
+    info << "tailBlockTailTailNum: " << simdDmaTilingData.get_tailBlockTailTailNum() << std::endl;
+    info << "ubIndicesFactor: " << simdDmaTilingData.get_ubIndicesFactor() << std::endl;
+    info << "normBlockUbLoop: " << simdDmaTilingData.get_normBlockUbLoop() << std::endl;
+    info << "normBlockUbTailNum: " << simdDmaTilingData.get_normBlockUbTailNum() << std::endl;
+    info << "oneSliceAlign: " << simdDmaTilingData.get_oneSliceAlign() << std::endl;
+    info << "ubOutOffsetFactor: " << simdDmaTilingData.get_ubOutOffsetFactor() << std::endl;
 }
 
 void ScatterNdTiling::DumpTilingInfo()
@@ -593,7 +765,7 @@ void ScatterNdTiling::DumpTilingInfo()
     info << "isIdxSplit: " << tilingData.get_isIdxSplit() << std::endl;
     info << "isDeterministic: " << tilingData.get_isDeterministic() << std::endl;
     info << "isDeterminTemplate: " << tilingData.get_isDeterminTemplate() << std::endl;
-
+    DumpSimdDmaTilingInfo(info);
     OP_LOGI(opName, "Tiling inf is: %s", info.str().c_str());
 }
 
