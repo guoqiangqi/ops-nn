@@ -1,0 +1,115 @@
+{
+  "operator": "fused_sgd",
+  "tiling_file": "fused_sgd_tiling.cpp",
+  "kernel_file": "arch35/fused_sgd.cpp",
+  "paths": [
+    {
+      "id": "T1K1",
+      "tiling_key": 0,
+      "conditions": "ORIG_DTYPE_PARAMS==\"bfloat16\"",
+      "kernel_class": "FusedSgdRegbase<bfloat16_t, float>",
+      "tiling_line": 295
+    },
+    {
+      "id": "T1K2",
+      "tiling_key": 0,
+      "conditions": "ORIG_DTYPE_PARAMS==\"float16\"",
+      "kernel_class": "FusedSgdRegbase<half, float>",
+      "tiling_line": 295
+    },
+    {
+      "id": "T1K3",
+      "tiling_key": 0,
+      "conditions": "ORIG_DTYPE_PARAMS==\"float32\"",
+      "kernel_class": "FusedSgdRegbase<float, float>",
+      "tiling_line": 295
+    }
+  ],
+  "glossary": [
+    {
+      "tiling_var": "ORIG_DTYPE_PARAMS",
+      "semantic_name": "params_dtype",
+      "category": "input_variable",
+      "source": "framework_api",
+      "type": "enum",
+      "desc": "params 输入 tensor 的 dtype 编译期宏，kernel 侧通过 #if 编译期特化选择 FusedSgdRegbase 模板实例（BF16/FP16/FP32），host tiling 侧仅约束为 float/bfloat16/float16 三选一"
+    }
+  ],
+  "source_constraints": [
+    {
+      "id": "C1",
+      "source_expr": "context_->SetTilingKey(0);",
+      "source_location": "fused_sgd_tiling.cpp:295",
+      "variables": [],
+      "semantics": "tiling key 固定为 0，无 tiling 侧分支，dtype 分支由 kernel 侧编译期特化处理"
+    },
+    {
+      "id": "C2",
+      "source_expr": "bool isInvalidType = (paramsDtype != ge::DT_FLOAT) && (paramsDtype != ge::DT_BF16) && (paramsDtype != ge::DT_FLOAT16);",
+      "source_location": "fused_sgd_tiling.cpp:187",
+      "variables": ["paramsDtype"],
+      "semantics": "params dtype 必须为 float32/bfloat16/float16 之一，否则 tiling 失败，限定了可进入的三条 dtype 路径"
+    },
+    {
+      "id": "C3",
+      "source_expr": "bool isDiffDtype = (paramsDtype != gradsDtype);",
+      "source_location": "fused_sgd_tiling.cpp:164",
+      "variables": ["paramsDtype", "gradsDtype"],
+      "semantics": "params 与 grads dtype 必须相同，否则 tiling 失败"
+    },
+    {
+      "id": "C4",
+      "source_expr": "isDiffDtype = isDiffDtype || (paramsDtype != momentumDtype);",
+      "source_location": "fused_sgd_tiling.cpp:170",
+      "variables": ["paramsDtype", "momentumDtype", "useMomentum_"],
+      "semantics": "当 useMomentum_!=0 时，momentum_buffer_list dtype 也必须与 params 相同，否则 tiling 失败"
+    },
+    {
+      "id": "C5",
+      "source_expr": "#if (ORIG_DTYPE_PARAMS == DT_BF16)",
+      "source_location": "arch35/fused_sgd.cpp:62",
+      "variables": ["ORIG_DTYPE_PARAMS"],
+      "semantics": "kernel 编译期 BF16 分支，实例化 FusedSgdRegbase<bfloat16_t, float>"
+    },
+    {
+      "id": "C6",
+      "source_expr": "#elif (ORIG_DTYPE_PARAMS == DT_FLOAT16)",
+      "source_location": "arch35/fused_sgd.cpp:67",
+      "variables": ["ORIG_DTYPE_PARAMS"],
+      "semantics": "kernel 编译期 FP16 分支，实例化 FusedSgdRegbase<half, float>"
+    },
+    {
+      "id": "C7",
+      "source_expr": "#elif (ORIG_DTYPE_PARAMS == DT_FLOAT32)",
+      "source_location": "arch35/fused_sgd.cpp:72",
+      "variables": ["ORIG_DTYPE_PARAMS"],
+      "semantics": "kernel 编译期 FP32 分支，实例化 FusedSgdRegbase<float, float>"
+    }
+  ],
+  "completeness_checklist": {
+    "api_variants": {
+      "status": "na",
+      "evidence": ["单一入口 fused_sgd，仅 __CCE_UT_TEST__ 编译宏区分 UT/正式入口，运行路径一致"]
+    },
+    "format_variants": {
+      "status": "na",
+      "evidence": ["tiling 未读取 format，无格式分支"]
+    },
+    "mode_variants": {
+      "status": "na",
+      "evidence": ["tiling 无 mode 分支，useMomentum_/useGradScale_/nesterov_/maximize_/isFirstStep_ 均写入 tilingData 由 kernel 运行期读取，不产生 tiling key 或 kernel dispatch 分支"]
+    },
+    "quant_variants": {
+      "status": "na",
+      "evidence": ["无量化"]
+    },
+    "optional_input_combos": {
+      "status": "na",
+      "evidence": ["可选输入 grad_scale/momentum_buffer_list 的存在性写入 tilingData.useGradScale/useMomentum，由 kernel 运行期读取，不产生 tiling key 或 kernel dispatch 分支 (fused_sgd_tiling.cpp:100-152, 286-287)"]
+    },
+    "tiling_analysis": {
+      "status": "covered",
+      "evidence": ["Tiling4FusedSgd 全链路已分析：GetPlatformInfo/GetAttrInfo/GetInputTensorInfo/CalculateOutputInfo/SetTilingData，SetTilingKey(0) 单一固定 key"]
+    }
+  }
+}

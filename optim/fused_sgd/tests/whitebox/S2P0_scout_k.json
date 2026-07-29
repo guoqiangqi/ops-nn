@@ -1,0 +1,53 @@
+{
+  "operator": "fused_sgd",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "scan_baseline": {
+    "total_files": 2,
+    "valid_files": 1,
+    "excluded_files": 1
+  },
+  "entries": [
+    {
+      "file": "arch35/fused_sgd.cpp",
+      "dispatch_type": "C",
+      "entry_mechanism": "单 kernel 入口，无 dispatch 分支",
+      "entry_functions": [
+        {
+          "name": "fused_sgd",
+          "line": 24,
+          "is_template": false
+        },
+        {
+          "name": "fused_sgd",
+          "line": 45,
+          "is_template": false
+        }
+      ],
+      "keys": [
+        {
+          "value": 0,
+          "line": 45,
+          "active": true,
+          "note": "host 恒置 SetTilingKey(0) (fused_sgd_tiling.cpp:295)；kernel 侧无 TILING_KEY_IS/if constexpr 运行期分派，dtype 变体经预处理 #if (ORIG_DTYPE_PARAMS == DT_BF16/DT_FLOAT16/DT_FLOAT32) 编译期特化 FusedSgdRegbase 模板 (arch35/fused_sgd.cpp:62-77)，三变体共享同一 tiling key 0"
+        }
+      ],
+      "active_key_count": 1,
+      "total_key_count": 1
+    }
+  ],
+  "excluded": [
+    {
+      "file": "fused_sgd.cpp",
+      "reason": "Ascend910B 实现（非 arch35），目标 Ascend950 不可达",
+      "key_count": 0
+    }
+  ],
+  "cross_validation": {
+    "extracted_count": 0,
+    "grep_count": 0,
+    "match": true
+  }
+}

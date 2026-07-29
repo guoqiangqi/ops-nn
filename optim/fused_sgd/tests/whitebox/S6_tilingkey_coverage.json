@@ -1,0 +1,34 @@
+{
+  "operator": "fused_sgd",
+  "cases_file": "S5_mapped_cases_low.json",
+  "pytest_outcome": {"total": 19, "passed": 0, "xfail": 0, "skipped": 19, "failed": 0, "error": 0},
+  "tilingkey_coverage": {
+    "source": "pytest_plog",
+    "status": "not_applicable",
+    "reason": "fused_sgd has no torch_npu Python binding (torch_npu_api_exposure=null). The whitebox pytest cannot dispatch the aclnn-only custom op through torch_npu, so all 19 low cases SKIP at the NPU segment (legal per pytest-gen 02-constraints). No NPU kernel is launched, hence no Tiling Key is emitted to plog.",
+    "expected_keys": [0],
+    "observed_keys": [],
+    "global_coverage": null,
+    "per_group": {"default": null}
+  },
+  "substantive_coverage_path": {
+    "mechanism": "TTK kernel mode (python3 -m ttk kernel)",
+    "note": "Real NPU launch + tiling key 0 coverage for all 3 dtype paths (T1K1 bf16 / T1K2 fp16 / T1K3 fp32) is provided by the TTK kernel-acceptance module (enabled), which invokes the kernel via aclnn directly rather than through a torch_npu binding."
+  },
+  "ttk_kernel_execution": {
+    "suite": "ttk_fused_sgd_cases_low.csv",
+    "case_count": 19,
+    "compare_mode": "close",
+    "device": "real NPU (Ascend950PR)",
+    "result": {"passed": 19, "failed": 0, "precision_pass": 19},
+    "observed_tiling_keys": [0],
+    "dtype_paths_covered": ["T1K1 bf16", "T1K2 fp16", "T1K3 fp32"],
+    "boundary_cases_covered": [
+      "params_first_empty", "params_middle_empty", "params_last_empty",
+      "params_partial_empty", "params_all_empty"
+    ],
+    "prerequisite_tooling_fixes": "ISSUE-005 (TTK core impl_prefix for custom source; converter flat inplace indexes)",
+    "kernel_fix": "ISSUE-006 (host tiling/infershape momentum-list presence probe: leading-empty sub-tensor no longer disables whole-launch y writeback). 6b went 17/19 -> 19/19.",
+    "note": "6a single-case (fp16, N=1): DYN_PERF 2.529us, golden 100/100/100, tiling key 0. case00000 (N=37, 111 sub-tensors): 111/111 golden 100%."
+  }
+}

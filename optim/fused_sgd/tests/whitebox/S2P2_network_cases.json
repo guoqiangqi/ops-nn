@@ -1,0 +1,86 @@
+[
+  {
+    "tensorNum": 8,
+    "params_count": 8,
+    "shape": 589824,
+    "params_dtype": "float32",
+    "_group": "network"
+  },
+  {
+    "tensorNum": 16,
+    "params_count": 16,
+    "shape": 256,
+    "params_dtype": "float32",
+    "_group": "network"
+  },
+  {
+    "tensorNum": 2,
+    "params_count": 2,
+    "shape": 2048000,
+    "params_dtype": "float32",
+    "_group": "network"
+  },
+  {
+    "tensorNum": 6,
+    "params_count": 6,
+    "shape": 2359296,
+    "params_dtype": "float16",
+    "_group": "network"
+  },
+  {
+    "tensorNum": 7,
+    "params_count": 7,
+    "shape": 864,
+    "params_dtype": "float16",
+    "_group": "network"
+  },
+  {
+    "tensorNum": 6,
+    "params_count": 6,
+    "shape": 589824,
+    "params_dtype": "float16",
+    "_group": "network"
+  },
+  {
+    "tensorNum": 12,
+    "params_count": 12,
+    "shape": 768,
+    "params_dtype": "float16",
+    "_group": "network"
+  },
+  {
+    "tensorNum": 6,
+    "params_count": 6,
+    "shape": 1769472,
+    "params_dtype": "bfloat16",
+    "_group": "network"
+  },
+  {
+    "tensorNum": 6,
+    "params_count": 6,
+    "shape": 1769472,
+    "params_dtype": "bfloat16",
+    "_group": "network"
+  },
+  {
+    "tensorNum": 6,
+    "params_count": 6,
+    "shape": 16777216,
+    "params_dtype": "bfloat16",
+    "_group": "network"
+  },
+  {
+    "tensorNum": 2,
+    "params_count": 2,
+    "shape": 131072000,
+    "params_dtype": "float32",
+    "_group": "network"
+  },
+  {
+    "tensorNum": 50,
+    "params_count": 50,
+    "shape": 36864,
+    "params_dtype": "float32",
+    "_group": "network"
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "groups": ["default"],
+  "paths": [
+    {"id": "T1K1", "reachability": "reachable", "group": "default"},
+    {"id": "T1K2", "reachability": "reachable", "group": "default"},
+    {"id": "T1K3", "reachability": "reachable", "group": "default"}
+  ]
+}

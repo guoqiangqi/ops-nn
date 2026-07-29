@@ -1,0 +1,311 @@
+{
+  "status": "passed",
+  "stage": "2.wave2.a2_ut",
+  "operator": "fused_sgd",
+  "platform_focus": "ascend950 / DAV_3510 / arch35 RegBase (A5 new support)",
+  "date": "2026-07-28",
+  "no_regression_a2_a3": true,
+  "touched_a2_a3_business_code": false,
+  "layers": [
+    {
+      "layer": "op_host",
+      "command": "bash build.sh -u --ophost --ops=fused_sgd",
+      "passed": 12,
+      "total": 12,
+      "detail": "FusedSgdTiling 5 (fp32/fp16/bf16-ascend950 + dtype-mismatch + invalid-dtype) + FusedSgdInferShape 7 (same_shape/rank0/rank8/shape-mismatch + inferdatatype fp32/fp16/bf16)"
+    },
+    {
+      "layer": "op_api",
+      "command": "bash build.sh -u --opapi --ops=fused_sgd",
+      "passed": 20,
+      "total": 20,
+      "detail": "l2_fused_sgd_test: 910B2 + 950 dtype branches {fp32,fp16,bf16}, no_momentum, no_gradscale, nesterov + error codes 161001/161002 paths"
+    },
+    {
+      "layer": "op_kernel_base_arch22",
+      "command": "bash build.sh -u --opkernel --ops=fused_sgd",
+      "passed": 2,
+      "total": 2,
+      "detail": "FusedSgdKernelTest, ascend910B1 target (A2/A3 existing kernel UT, no regression)"
+    },
+    {
+      "layer": "op_kernel_arch35_a5",
+      "command": "bash build.sh -u --opkernel --ops=fused_sgd --soc=ascend950",
+      "passed": 15,
+      "total": 15,
+      "run_only_smoke": true,
+      "detail": "FusedSgdAptKernelTest, ascend950pr_9599 target. RegBase raw-VF MicroAPI not modeled under tikicpulib CPU-sim; UT verifies compile+launch+exit. Numerical golden (fp32=2^-13/fp16=2^-10/bf16=2^-7) deferred to NPU ST (汇合验证 + PyTorch ST)."
+    }
+  ],
+  "summary": {
+    "total": 49,
+    "passed": 49,
+    "failed": 0
+  },
+  "shared_framework_changes": [
+    "tests/CMakeLists.txt: only add_subdirectory(ut) to avoid pulling standalone ST project into UT config (matches apply_ftrl precedent; ST behavior unchanged)",
+    "op_kernel/CMakeLists.txt: added AddOpTestCase(fused_sgd ascend950pr_9599 ... MULTI_KERNEL_TARGET) for arch35 target; base ascend910B1 line unchanged"
+  ],
+  "results": [
+    {
+      "case_id": "FusedSgdAptKernelTest.bf16_first_step_no_gradscale",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.bf16_full_chain",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.bf16_nesterov",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.bf16_no_momentum_passthrough",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.bf16_ub_split_multitile",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.fp16_first_step_no_gradscale",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.fp16_full_chain",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.fp16_no_momentum_passthrough",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.fp16_ub_split_multitile",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.fp32_first_step_no_gradscale",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.fp32_full_chain",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.fp32_multi_tensor_list",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.fp32_nesterov",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.fp32_no_momentum_passthrough",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdAptKernelTest.fp32_ub_split_multitile",
+      "status": "passed",
+      "layer": "op_kernel_arch35_a5",
+      "note": "ascend950pr_9599 target; RegBase raw-VF MicroAPI compile+launch+exit smoke (numerical golden deferred to NPU ST)"
+    },
+    {
+      "case_id": "FusedSgdInferShape.test_fused_sgd_infer_datatype_bf16",
+      "status": "passed",
+      "layer": "op_host"
+    },
+    {
+      "case_id": "FusedSgdInferShape.test_fused_sgd_infer_datatype_fp16",
+      "status": "passed",
+      "layer": "op_host"
+    },
+    {
+      "case_id": "FusedSgdInferShape.test_fused_sgd_infer_datatype_fp32",
+      "status": "passed",
+      "layer": "op_host"
+    },
+    {
+      "case_id": "FusedSgdInferShape.test_fused_sgd_infershape_rank0_scalar",
+      "status": "passed",
+      "layer": "op_host"
+    },
+    {
+      "case_id": "FusedSgdInferShape.test_fused_sgd_infershape_rank8_max",
+      "status": "passed",
+      "layer": "op_host"
+    },
+    {
+      "case_id": "FusedSgdInferShape.test_fused_sgd_infershape_same_shape",
+      "status": "passed",
+      "layer": "op_host"
+    },
+    {
+      "case_id": "FusedSgdInferShape.test_fused_sgd_infershape_shape_mismatch_fails",
+      "status": "passed",
+      "layer": "op_host"
+    },
+    {
+      "case_id": "FusedSgdKernelTest.test_fp16_basic",
+      "status": "passed",
+      "layer": "op_kernel_base_arch22"
+    },
+    {
+      "case_id": "FusedSgdKernelTest.test_fp32_basic",
+      "status": "passed",
+      "layer": "op_kernel_base_arch22"
+    },
+    {
+      "case_id": "FusedSgdTiling.test_tiling_bf16_ascend950",
+      "status": "passed",
+      "layer": "op_host"
+    },
+    {
+      "case_id": "FusedSgdTiling.test_tiling_dtype_mismatch_fails",
+      "status": "passed",
+      "layer": "op_host"
+    },
+    {
+      "case_id": "FusedSgdTiling.test_tiling_float16",
+      "status": "passed",
+      "layer": "op_host"
+    },
+    {
+      "case_id": "FusedSgdTiling.test_tiling_float32",
+      "status": "passed",
+      "layer": "op_host"
+    },
+    {
+      "case_id": "FusedSgdTiling.test_tiling_invalid_dtype_fails",
+      "status": "passed",
+      "layer": "op_host"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend910B2_fused_sgd_success_bf16",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend910B2_fused_sgd_success_fp16",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend910B2_fused_sgd_success_fp32",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_attr_lr_negative",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_attr_momentum_negative",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_attr_momentum_zero_with_list",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_attr_nesterov_with_dampening",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_attr_weight_decay_negative",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_dim_gt8",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_dtype_mismatch",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_dtype_not_supported_int8",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_grads_nullptr",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_shape_mismatch",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_success_bf16",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_success_fp16",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_success_fp32",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_success_nesterov",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_success_no_gradscale",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_success_no_momentum",
+      "status": "passed",
+      "layer": "op_api"
+    },
+    {
+      "case_id": "l2_fused_sgd_test.ascend950_fused_sgd_tensorlist_count_mismatch",
+      "status": "passed",
+      "layer": "op_api"
+    }
+  ]
+}

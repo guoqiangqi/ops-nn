@@ -1,0 +1,26 @@
+[
+  {
+    "_group": "default",
+    "params_dtype": "float32",
+    "path": "T1K3",
+    "key": 0,
+    "tensorNum": 37,
+    "shape": 75
+  },
+  {
+    "_group": "default",
+    "params_dtype": "float16",
+    "path": "T1K2",
+    "key": 0,
+    "tensorNum": 1,
+    "shape": 27
+  },
+  {
+    "_group": "default",
+    "params_dtype": "bfloat16",
+    "path": "T1K1",
+    "key": 0,
+    "tensorNum": 20,
+    "shape": 130
+  }
+]

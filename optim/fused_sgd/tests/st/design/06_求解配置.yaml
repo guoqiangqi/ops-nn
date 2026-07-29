@@ -1,0 +1,331 @@
+# 求解配置
+# 基于约束定义自动生成
+# 
+# 依赖关系分析：
+# - IMPLICIT-SHAPE-params: params.shape <- params.dimensions (隐式)
+# - IMPLICIT-RANGE-params: params.value_range <- params.dtype (隐式)
+# - IMPLICIT-LENGTH-params: params.length <- params.length_ranges (隐式)
+# - IMPLICIT-SHAPE-LIST-params: params.shape_list <- params.length, params.dimensions (隐式)
+# - IMPLICIT-SHAPE-grads: grads.shape <- grads.dimensions (隐式)
+# - IMPLICIT-RANGE-grads: grads.value_range <- grads.dtype (隐式)
+# - IMPLICIT-LENGTH-grads: grads.length <- grads.length_ranges (隐式)
+# - IMPLICIT-SHAPE-LIST-grads: grads.shape_list <- grads.length, grads.dimensions (隐式)
+# - IMPLICIT-SHAPE-x: x.shape <- x.dimensions (隐式)
+# - IMPLICIT-RANGE-x: x.value_range <- x.dtype (隐式)
+# - IMPLICIT-LENGTH-x: x.length <- x.length_ranges (隐式)
+# - IMPLICIT-SHAPE-LIST-x: x.shape_list <- x.length, x.dimensions (隐式)
+# - IMPLICIT-SHAPE-grad_scale: grad_scale.shape <- grad_scale.dimensions (隐式)
+# - IMPLICIT-RANGE-grad_scale: grad_scale.value_range <- grad_scale.dtype (隐式)
+# - IMPLICIT-RANGE-weight_decay: weight_decay.value_range <- weight_decay.dtype (隐式)
+# - IMPLICIT-VALUE-weight_decay: weight_decay.value <- weight_decay.value_range (隐式)
+# - IMPLICIT-RANGE-momentum: momentum.value_range <- momentum.dtype (隐式)
+# - IMPLICIT-VALUE-momentum: momentum.value <- momentum.value_range (隐式)
+# - IMPLICIT-RANGE-lr: lr.value_range <- lr.dtype (隐式)
+# - IMPLICIT-VALUE-lr: lr.value <- lr.value_range (隐式)
+# - IMPLICIT-RANGE-dampening: dampening.value_range <- dampening.dtype (隐式)
+# - IMPLICIT-VALUE-dampening: dampening.value <- dampening.value_range (隐式)
+# - IMPLICIT-RANGE-nesterov: nesterov.value_range <- nesterov.dtype (隐式)
+# - IMPLICIT-VALUE-nesterov: nesterov.value <- nesterov.value_range (隐式)
+# - IMPLICIT-RANGE-maximize: maximize.value_range <- maximize.dtype (隐式)
+# - IMPLICIT-VALUE-maximize: maximize.value <- maximize.value_range (隐式)
+# - IMPLICIT-RANGE-is_first_step: is_first_step.value_range <- is_first_step.dtype (隐式)
+# - IMPLICIT-VALUE-is_first_step: is_first_step.value <- is_first_step.value_range (隐式)
+# - IMPLICIT-SHAPE-params_out: params_out.shape <- params_out.dimensions (隐式)
+# - IMPLICIT-LENGTH-params_out: params_out.length <- params_out.length_ranges (隐式)
+# - IMPLICIT-SHAPE-LIST-params_out: params_out.shape_list <- params_out.length, params_out.dimensions (隐式)
+# - IMPLICIT-SHAPE-grads_out: grads_out.shape <- grads_out.dimensions (隐式)
+# - IMPLICIT-LENGTH-grads_out: grads_out.length <- grads_out.length_ranges (隐式)
+# - IMPLICIT-SHAPE-LIST-grads_out: grads_out.shape_list <- grads_out.length, grads_out.dimensions (隐式)
+# - IMPLICIT-SHAPE-y: y.shape <- y.dimensions (隐式)
+# - IMPLICIT-LENGTH-y: y.length <- y.length_ranges (隐式)
+# - IMPLICIT-SHAPE-LIST-y: y.shape_list <- y.length, y.dimensions (隐式)
+# - C-TYPE-001: grads.dtype <- params.dtype
+# - C-TYPE-002: x.dtype <- params.dtype
+# - C-SHAPE-001: grads.dimensions <- params.dimensions
+# - C-SHAPE-002: x.dimensions <- params.dimensions
+# - C-SHAPE-003: grads.length <- params.length
+# - C-SHAPE-004: x.length <- params.length
+# - C-SHAPE-005: grads.shape_list <- params.shape_list
+# - C-SHAPE-006: x.shape_list <- params.shape_list
+# - C-OUT-001: params_out.dtype <- params.dtype
+# - C-OUT-002: grads_out.dtype <- grads.dtype
+# - C-OUT-003: y.dtype <- x.dtype
+# - C-OUT-004: params_out.dimensions <- params.dimensions
+# - C-OUT-005: grads_out.dimensions <- grads.dimensions
+# - C-OUT-006: y.dimensions <- x.dimensions
+
+solver:
+  strategy: topological
+  
+  # ========== 锚点因子 ==========
+  # 定义：入度为0的因子，无依赖，可独立随机采样
+  anchors:
+    # 类型锚点
+    - dampening.dtype
+    - grad_scale.dtype
+    - is_first_step.dtype
+    - lr.dtype
+    - maximize.dtype
+    - momentum.dtype
+    - nesterov.dtype
+    - params.dtype
+    - weight_decay.dtype
+    # 固定值因子（无依赖）
+    - dampening.exist
+    - grad_scale.dimensions
+    - grad_scale.exist
+    - grad_scale.format
+    - grads.exist
+    - grads.format
+    - grads.length_ranges
+    - grads_out.exist
+    - grads_out.format
+    - grads_out.length_ranges
+    - is_first_step.exist
+    - lr.exist
+    - maximize.exist
+    - momentum.exist
+    - nesterov.exist
+    - params.dimensions
+    - params.exist
+    - params.format
+    - params.length_ranges
+    - params_out.exist
+    - params_out.format
+    - params_out.length_ranges
+    - weight_decay.exist
+    - x.exist
+    - x.format
+    - x.length_ranges
+    - y.exist
+    - y.format
+    - y.length_ranges
+  
+  # ========== 推导顺序 ==========
+  derivation_order:
+    # Level 0: 锚点因子（无依赖，可独立采样）
+    level_0:
+      - dampening.dtype
+      - dampening.exist
+      - grad_scale.dimensions
+      - grad_scale.dtype
+      - grad_scale.exist
+      - grad_scale.format
+      - grads.exist
+      - grads.format
+      - grads.length_ranges
+      - grads_out.exist
+      - grads_out.format
+      - grads_out.length_ranges
+      - is_first_step.dtype
+      - is_first_step.exist
+      - lr.dtype
+      - lr.exist
+      - maximize.dtype
+      - maximize.exist
+      - momentum.dtype
+      - momentum.exist
+      - nesterov.dtype
+      - nesterov.exist
+      - params.dimensions
+      - params.dtype
+      - params.exist
+      - params.format
+      - params.length_ranges
+      - params_out.exist
+      - params_out.format
+      - params_out.length_ranges
+      - weight_decay.dtype
+      - weight_decay.exist
+      - x.exist
+      - x.format
+      - x.length_ranges
+      - y.exist
+      - y.format
+      - y.length_ranges
+    # Level 1: 从前面层级推导
+    #   - dampening.value_range <- [dampening.dtype]
+    #   - grad_scale.shape <- [grad_scale.dimensions]
+    #   - grad_scale.value_range <- [grad_scale.dtype]
+    #   - grads.dimensions <- [params.dimensions]
+    #   - grads.dtype <- [params.dtype]
+    #   ... (+16 more)
+    level_1:
+      - dampening.value_range
+      - grad_scale.shape
+      - grad_scale.value_range
+      - grads.dimensions
+      - grads.dtype
+      - grads_out.length
+      - is_first_step.value_range
+      - lr.value_range
+      - maximize.value_range
+      - momentum.value_range
+      - nesterov.value_range
+      - params.length
+      - params.shape
+      - params.value_range
+      - params_out.dimensions
+      - params_out.dtype
+      - params_out.length
+      - weight_decay.value_range
+      - x.dimensions
+      - x.dtype
+      - y.length
+    # Level 2: 从前面层级推导
+    #   - dampening.value <- [dampening.value_range]
+    #   - grads.length <- [grads.length_ranges, params.length]
+    #   - grads.shape <- [grads.dimensions]
+    #   - grads.value_range <- [grads.dtype]
+    #   - grads_out.dimensions <- [grads.dimensions]
+    #   ... (+15 more)
+    level_2:
+      - dampening.value
+      - grads.length
+      - grads.shape
+      - grads.value_range
+      - grads_out.dimensions
+      - grads_out.dtype
+      - is_first_step.value
+      - lr.value
+      - maximize.value
+      - momentum.value
+      - nesterov.value
+      - params.shape_list
+      - params_out.shape
+      - params_out.shape_list
+      - weight_decay.value
+      - x.length
+      - x.shape
+      - x.value_range
+      - y.dimensions
+      - y.dtype
+    # Level 3: 从前面层级推导
+    #   - grads.shape_list <- [grads.dimensions, grads.length, params.shape_list]
+    #   - grads_out.shape <- [grads_out.dimensions]
+    #   - grads_out.shape_list <- [grads_out.dimensions, grads_out.length]
+    #   - x.shape_list <- [params.shape_list, x.dimensions, x.length]
+    #   - y.shape <- [y.dimensions]
+    #   ... (+1 more)
+    level_3:
+      - grads.shape_list
+      - grads_out.shape
+      - grads_out.shape_list
+      - x.shape_list
+      - y.shape
+      - y.shape_list
+
+# ========== 隐式依赖说明 ==========
+# 
+# 隐式约束由 generate_implicit_constraints.py 自动生成，
+# 描述参数内部属性的推导关系。
+# 
+#   params.shape <- params.dimensions  (IMPLICIT-SHAPE-params: 根据dimensions生成params.shape)
+#   params.value_range <- params.dtype  (IMPLICIT-RANGE-params: 根据dtype选择params.value_range)
+#   params.length <- params.length_ranges  (IMPLICIT-LENGTH-params: 根据length_ranges生成params.length)
+#   params.shape_list <- params.length, params.dimensions  (IMPLICIT-SHAPE-LIST-params: 根据length和dimensions生成params.shape_list)
+#   grads.shape <- grads.dimensions  (IMPLICIT-SHAPE-grads: 根据dimensions生成grads.shape)
+#   grads.value_range <- grads.dtype  (IMPLICIT-RANGE-grads: 根据dtype选择grads.value_range)
+#   grads.length <- grads.length_ranges  (IMPLICIT-LENGTH-grads: 根据length_ranges生成grads.length)
+#   grads.shape_list <- grads.length, grads.dimensions  (IMPLICIT-SHAPE-LIST-grads: 根据length和dimensions生成grads.shape_list)
+#   x.shape <- x.dimensions  (IMPLICIT-SHAPE-x: 根据dimensions生成x.shape)
+#   x.value_range <- x.dtype  (IMPLICIT-RANGE-x: 根据dtype选择x.value_range)
+#   x.length <- x.length_ranges  (IMPLICIT-LENGTH-x: 根据length_ranges生成x.length)
+#   x.shape_list <- x.length, x.dimensions  (IMPLICIT-SHAPE-LIST-x: 根据length和dimensions生成x.shape_list)
+#   grad_scale.shape <- grad_scale.dimensions  (IMPLICIT-SHAPE-grad_scale: 根据dimensions生成grad_scale.shape)
+#   grad_scale.value_range <- grad_scale.dtype  (IMPLICIT-RANGE-grad_scale: 根据dtype选择grad_scale.value_range)
+#   weight_decay.value_range <- weight_decay.dtype  (IMPLICIT-RANGE-weight_decay: 根据dtype选择weight_decay.value_range)
+#   weight_decay.value <- weight_decay.value_range  (IMPLICIT-VALUE-weight_decay: 根据value_range生成weight_decay.value)
+#   momentum.value_range <- momentum.dtype  (IMPLICIT-RANGE-momentum: 根据dtype选择momentum.value_range)
+#   momentum.value <- momentum.value_range  (IMPLICIT-VALUE-momentum: 根据value_range生成momentum.value)
+#   lr.value_range <- lr.dtype  (IMPLICIT-RANGE-lr: 根据dtype选择lr.value_range)
+#   lr.value <- lr.value_range  (IMPLICIT-VALUE-lr: 根据value_range生成lr.value)
+#   dampening.value_range <- dampening.dtype  (IMPLICIT-RANGE-dampening: 根据dtype选择dampening.value_range)
+#   dampening.value <- dampening.value_range  (IMPLICIT-VALUE-dampening: 根据value_range生成dampening.value)
+#   nesterov.value_range <- nesterov.dtype  (IMPLICIT-RANGE-nesterov: 根据dtype选择nesterov.value_range)
+#   nesterov.value <- nesterov.value_range  (IMPLICIT-VALUE-nesterov: 根据value_range生成nesterov.value)
+#   maximize.value_range <- maximize.dtype  (IMPLICIT-RANGE-maximize: 根据dtype选择maximize.value_range)
+#   maximize.value <- maximize.value_range  (IMPLICIT-VALUE-maximize: 根据value_range生成maximize.value)
+#   is_first_step.value_range <- is_first_step.dtype  (IMPLICIT-RANGE-is_first_step: 根据dtype选择is_first_step.value_range)
+#   is_first_step.value <- is_first_step.value_range  (IMPLICIT-VALUE-is_first_step: 根据value_range生成is_first_step.value)
+#   params_out.shape <- params_out.dimensions  (IMPLICIT-SHAPE-params_out: 根据dimensions生成params_out.shape)
+#   params_out.length <- params_out.length_ranges  (IMPLICIT-LENGTH-params_out: 根据length_ranges生成params_out.length)
+#   params_out.shape_list <- params_out.length, params_out.dimensions  (IMPLICIT-SHAPE-LIST-params_out: 根据length和dimensions生成params_out.shape_list)
+#   grads_out.shape <- grads_out.dimensions  (IMPLICIT-SHAPE-grads_out: 根据dimensions生成grads_out.shape)
+#   grads_out.length <- grads_out.length_ranges  (IMPLICIT-LENGTH-grads_out: 根据length_ranges生成grads_out.length)
+#   grads_out.shape_list <- grads_out.length, grads_out.dimensions  (IMPLICIT-SHAPE-LIST-grads_out: 根据length和dimensions生成grads_out.shape_list)
+#   y.shape <- y.dimensions  (IMPLICIT-SHAPE-y: 根据dimensions生成y.shape)
+#   y.length <- y.length_ranges  (IMPLICIT-LENGTH-y: 根据length_ranges生成y.length)
+#   y.shape_list <- y.length, y.dimensions  (IMPLICIT-SHAPE-LIST-y: 根据length和dimensions生成y.shape_list)
+# 
+# ========== 依赖图说明 ==========
+# 
+# 类型依赖图：
+#   params.shape <- params.dimensions  (IMPLICIT-SHAPE-params)
+#   params.value_range <- params.dtype  (IMPLICIT-RANGE-params)
+#   params.length <- params.length_ranges  (IMPLICIT-LENGTH-params)
+#   params.shape_list <- params.length, params.dimensions  (IMPLICIT-SHAPE-LIST-params)
+#   grads.shape <- grads.dimensions  (IMPLICIT-SHAPE-grads)
+#   grads.value_range <- grads.dtype  (IMPLICIT-RANGE-grads)
+#   grads.length <- grads.length_ranges  (IMPLICIT-LENGTH-grads)
+#   grads.shape_list <- grads.length, grads.dimensions  (IMPLICIT-SHAPE-LIST-grads)
+#   x.shape <- x.dimensions  (IMPLICIT-SHAPE-x)
+#   x.value_range <- x.dtype  (IMPLICIT-RANGE-x)
+#   x.length <- x.length_ranges  (IMPLICIT-LENGTH-x)
+#   x.shape_list <- x.length, x.dimensions  (IMPLICIT-SHAPE-LIST-x)
+#   grad_scale.shape <- grad_scale.dimensions  (IMPLICIT-SHAPE-grad_scale)
+#   grad_scale.value_range <- grad_scale.dtype  (IMPLICIT-RANGE-grad_scale)
+#   weight_decay.value_range <- weight_decay.dtype  (IMPLICIT-RANGE-weight_decay)
+#   weight_decay.value <- weight_decay.value_range  (IMPLICIT-VALUE-weight_decay)
+#   momentum.value_range <- momentum.dtype  (IMPLICIT-RANGE-momentum)
+#   momentum.value <- momentum.value_range  (IMPLICIT-VALUE-momentum)
+#   lr.value_range <- lr.dtype  (IMPLICIT-RANGE-lr)
+#   lr.value <- lr.value_range  (IMPLICIT-VALUE-lr)
+#   dampening.value_range <- dampening.dtype  (IMPLICIT-RANGE-dampening)
+#   dampening.value <- dampening.value_range  (IMPLICIT-VALUE-dampening)
+#   nesterov.value_range <- nesterov.dtype  (IMPLICIT-RANGE-nesterov)
+#   nesterov.value <- nesterov.value_range  (IMPLICIT-VALUE-nesterov)
+#   maximize.value_range <- maximize.dtype  (IMPLICIT-RANGE-maximize)
+#   maximize.value <- maximize.value_range  (IMPLICIT-VALUE-maximize)
+#   is_first_step.value_range <- is_first_step.dtype  (IMPLICIT-RANGE-is_first_step)
+#   is_first_step.value <- is_first_step.value_range  (IMPLICIT-VALUE-is_first_step)
+#   params_out.shape <- params_out.dimensions  (IMPLICIT-SHAPE-params_out)
+#   params_out.length <- params_out.length_ranges  (IMPLICIT-LENGTH-params_out)
+#   params_out.shape_list <- params_out.length, params_out.dimensions  (IMPLICIT-SHAPE-LIST-params_out)
+#   grads_out.shape <- grads_out.dimensions  (IMPLICIT-SHAPE-grads_out)
+#   grads_out.length <- grads_out.length_ranges  (IMPLICIT-LENGTH-grads_out)
+#   grads_out.shape_list <- grads_out.length, grads_out.dimensions  (IMPLICIT-SHAPE-LIST-grads_out)
+#   y.shape <- y.dimensions  (IMPLICIT-SHAPE-y)
+#   y.length <- y.length_ranges  (IMPLICIT-LENGTH-y)
+#   y.shape_list <- y.length, y.dimensions  (IMPLICIT-SHAPE-LIST-y)
+#   grads.dtype <- params.dtype  (C-TYPE-001)
+#   x.dtype <- params.dtype  (C-TYPE-002)
+#   grads.dimensions <- params.dimensions  (C-SHAPE-001)
+#   x.dimensions <- params.dimensions  (C-SHAPE-002)
+#   grads.length <- params.length  (C-SHAPE-003)
+#   x.length <- params.length  (C-SHAPE-004)
+#   grads.shape_list <- params.shape_list  (C-SHAPE-005)
+#   x.shape_list <- params.shape_list  (C-SHAPE-006)
+#   params_out.dtype <- params.dtype  (C-OUT-001)
+#   grads_out.dtype <- grads.dtype  (C-OUT-002)
+#   y.dtype <- x.dtype  (C-OUT-003)
+#   params_out.dimensions <- params.dimensions  (C-OUT-004)
+#   grads_out.dimensions <- grads.dimensions  (C-OUT-005)
+#   y.dimensions <- x.dimensions  (C-OUT-006)
+# 
+# 形状依赖图：
+#   params.shape <- params.dimensions  (IMPLICIT-SHAPE-params)
+#   params.shape_list <- params.length, params.dimensions  (IMPLICIT-SHAPE-LIST-params)
+#   grads.shape <- grads.dimensions  (IMPLICIT-SHAPE-grads)
+#   grads.shape_list <- grads.length, grads.dimensions  (IMPLICIT-SHAPE-LIST-grads)
+#   x.shape <- x.dimensions  (IMPLICIT-SHAPE-x)
+#   x.shape_list <- x.length, x.dimensions  (IMPLICIT-SHAPE-LIST-x)
+#   grad_scale.shape <- grad_scale.dimensions  (IMPLICIT-SHAPE-grad_scale)
+#   params_out.shape <- params_out.dimensions  (IMPLICIT-SHAPE-params_out)
+#   params_out.shape_list <- params_out.length, params_out.dimensions  (IMPLICIT-SHAPE-LIST-params_out)
+#   grads_out.shape <- grads_out.dimensions  (IMPLICIT-SHAPE-grads_out)
+#   grads_out.shape_list <- grads_out.length, grads_out.dimensions  (IMPLICIT-SHAPE-LIST-grads_out)
+#   y.shape <- y.dimensions  (IMPLICIT-SHAPE-y)
+#   y.shape_list <- y.length, y.dimensions  (IMPLICIT-SHAPE-LIST-y)
+#   grads.shape_list <- params.shape_list  (C-SHAPE-005)
+#   x.shape_list <- params.shape_list  (C-SHAPE-006)

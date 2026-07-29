@@ -1,0 +1,179 @@
+aclnn_name: "aclnnFusedSgd"  # 从接口文档 aclnnFusedSgd.md 获取
+
+# ============================================================
+# fused_sgd 参数定义（以 spec.yaml 为真值源）
+# 输入: params(TensorList) / grads(TensorList) / x(动量,TensorList,可选) / grad_scale(Tensor,可选,float32)
+# 属性: weight_decay / momentum / lr / dampening / nesterov / maximize / is_first_step
+# 输出: params / grads / y（均原地更新，透传对应输入 dtype/shape）
+# dtype: params/grads/x 同型 ∈ {float16, float32, bfloat16}; grad_scale 恒 float32
+# ============================================================
+
+parameters:
+
+# ── params：待更新参数 θ（DYNAMIC TensorList，原地更新，不支持空 Tensor）──
+- name: "params"
+  type: "aclTensorList"
+  required: true
+  io_type: "input"
+  format: [["ND"]]
+  dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]   # rank 0~8（spec rank_range [0,8]）
+  length_ranges: [[1, 8]]
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [10, 1000], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-10, -2], [-1000, -10], [-1, 1], [-0.01, 0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-3.4028235e+38, 3.4028235e+38], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+    - dtype: "float16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [10, 1000], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-10, -2], [-1000, -10], [-1, 1], [-0.01, 0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-65504.0, 65504.0], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+    - dtype: "bfloat16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [10, 1000], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-10, -2], [-1000, -10], [-1, 1], [-0.01, 0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-3.38e+38, 3.38e+38], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+
+# ── grads：梯度 g（DYNAMIC TensorList，dtype/shape 与同索引 params 一致；缩放生效时回写）──
+- name: "grads"
+  type: "aclTensorList"
+  required: true
+  io_type: "input"
+  format: [["ND"]]
+  dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  length_ranges: [[1, 8]]
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [10, 1000], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-10, -2], [-1000, -10], [-1, 1], [-0.01, 0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-3.4028235e+38, 3.4028235e+38], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+    - dtype: "float16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [10, 1000], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-10, -2], [-1000, -10], [-1, 1], [-0.01, 0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-65504.0, 65504.0], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+    - dtype: "bfloat16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [10, 1000], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-10, -2], [-1000, -10], [-1, 1], [-0.01, 0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-3.38e+38, 3.38e+38], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+
+# ── x：动量 buffer v（OPTIONAL TensorList，dtype/shape 与同索引 params 一致；为空则无动量）──
+- name: "x"
+  type: "aclTensorList"
+  required: false
+  io_type: "input"
+  format: [["ND"]]
+  dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  length_ranges: [[1, 8]]
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [10, 1000], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-10, -2], [-1000, -10], [-1, 1], [-0.01, 0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-3.4028235e+38, 3.4028235e+38]]
+    - dtype: "float16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [10, 1000], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-10, -2], [-1000, -10], [-1, 1], [-0.01, 0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-65504.0, 65504.0]]
+    - dtype: "bfloat16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [10, 1000], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-10, -2], [-1000, -10], [-1, 1], [-0.01, 0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], [-3.38e+38, 3.38e+38]]
+
+# ── grad_scale：梯度缩放 s（OPTIONAL Tensor，恒 float32，shape=[1]；≠0）──
+- name: "grad_scale"
+  type: "aclTensor"
+  required: false
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1]                            # shape 恒 [1]
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [10, 1000], [-1, -0.01], [-2, -1], [-10, -2], [-1, 1]]   # 排除 0（grad_scale=0 属异常，L2 单列）
+
+# ── 属性：weight_decay（float，≥0）──
+- name: "weight_decay"
+  type: "float"
+  required: false
+  io_type: "input"
+  is_enum: false
+  dtype_with_values:
+    - dtype: "float32"
+      value_range: [[0, 0], [0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10]]
+
+# ── 属性：momentum（float，≥0；有动量>0，无动量=0）──
+- name: "momentum"
+  type: "float"
+  required: false
+  io_type: "input"
+  is_enum: false
+  dtype_with_values:
+    - dtype: "float32"
+      value_range: [[0, 0], [0.001, 0.01], [0.01, 1], [0.9, 0.9], [1, 2]]
+
+# ── 属性：lr（float，≥0，默认 1e-3）──
+- name: "lr"
+  type: "float"
+  required: false
+  io_type: "input"
+  is_enum: false
+  dtype_with_values:
+    - dtype: "float32"
+      value_range: [[0, 0], [0.001, 0.001], [0.001, 0.01], [0.01, 1], [1, 2]]
+
+# ── 属性：dampening（float，≥0）──
+- name: "dampening"
+  type: "float"
+  required: false
+  io_type: "input"
+  is_enum: false
+  dtype_with_values:
+    - dtype: "float32"
+      value_range: [[0, 0], [0.001, 0.01], [0.01, 1], [0.5, 0.5]]
+
+# ── 属性：nesterov（bool；启用时须 momentum>0 且 dampening=0）──
+- name: "nesterov"
+  type: "bool"
+  required: false
+  io_type: "input"
+  is_enum: false
+  dtype_with_values:
+    - dtype: "bool"
+      value_range: [[0, 0], [1, 1]]
+
+# ── 属性：maximize（bool）──
+- name: "maximize"
+  type: "bool"
+  required: false
+  io_type: "input"
+  is_enum: false
+  dtype_with_values:
+    - dtype: "bool"
+      value_range: [[0, 0], [1, 1]]
+
+# ── 属性：is_first_step（bool，默认 true）──
+- name: "is_first_step"
+  type: "bool"
+  required: false
+  io_type: "input"
+  is_enum: false
+  dtype_with_values:
+    - dtype: "bool"
+      value_range: [[0, 0], [1, 1]]
+
+# ── 输出：params（原地更新，透传输入 params dtype/shape）──
+- name: "params_out"
+  type: "aclTensorList"
+  required: true
+  io_type: "output"
+  format: [["ND"]]
+  dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  length_ranges: [[1, 8]]
+  dtype_with_ranges:
+    - dtype: "float32"
+    - dtype: "float16"
+    - dtype: "bfloat16"
+
+# ── 输出：grads（缩放后回写，透传输入 grads dtype/shape）──
+- name: "grads_out"
+  type: "aclTensorList"
+  required: true
+  io_type: "output"
+  format: [["ND"]]
+  dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  length_ranges: [[1, 8]]
+  dtype_with_ranges:
+    - dtype: "float32"
+    - dtype: "float16"
+    - dtype: "bfloat16"
+
+# ── 输出：y（动量更新，透传输入 x dtype/shape）──
+- name: "y"
+  type: "aclTensorList"
+  required: false
+  io_type: "output"
+  format: [["ND"]]
+  dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  length_ranges: [[1, 8]]
+  dtype_with_ranges:
+    - dtype: "float32"
+    - dtype: "float16"
+    - dtype: "bfloat16"

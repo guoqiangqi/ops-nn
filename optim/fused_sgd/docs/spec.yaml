@@ -1,0 +1,313 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+# ============================================================
+# fused_sgd — L0 数学约束 spec（融合 SGD 优化器 step）
+# 范式: Stateful（动量 buffer 为跨调用持久状态）+ Elementwise + FusedComposite
+# 平台: Ascend910B(A2) / Ascend910_93(A3) / Ascend950(A5, DAV_3510)；数学契约三平台一致
+# 权威基线: op_kernel/fused_sgd_f32.h + fused_sgd_f16_bf16.h（逐步核对）
+# ============================================================
+schema_version: 1
+
+op:
+  name: fused_sgd
+  version: "1.0"
+  description: "Fused SGD optimizer step: 梯度缩放 / 最大化 / 权重衰减 / 动量更新 / 参数更新 / 缩放梯度回写；动量 buffer 为跨调用持久状态"
+  category: Stateful
+  # Broadcast 仅来自可选标量 grad_scale=[1] 除法（grads / grad_scale）；params/grads/x 主路径逐元素无广播。
+  paradigms: [Stateful, Elementwise, FusedComposite, Broadcast]
+  lifecycle: stable
+  error_codes:
+    - null_input
+    - dtype_not_supported
+    - shape_mismatch
+    - attribute_value_out_of_range
+  platform_constraints:
+    supported_chips: [Ascend910B, Ascend950PR, Ascend950DT]
+    requires_hccl: false
+
+inputs:
+  - name: params
+    role: state
+    description: "待更新参数 θ（原地更新）；DYNAMIC TensorList，每个 tensor ≤ 8 维，不支持空 Tensor"
+    dtype_set: [float16, float32, bfloat16]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...params"]
+    contiguous: optional
+  - name: grads
+    role: tensor
+    description: "梯度 g；dtype/shape 与同索引 params 一致；缩放生效时回写缩放后的梯度"
+    dtype_set: [float16, float32, bfloat16]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...params"]
+    contiguous: optional
+  - name: x
+    role: state
+    description: "动量 buffer v（跨调用持久状态）；dtype/shape 与同索引 params 一致；OPTIONAL，为空则无动量分支"
+    dtype_set: [float16, float32, bfloat16]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...params"]
+    contiguous: optional
+    optional: true
+  - name: grad_scale
+    role: tensor
+    description: "梯度缩放值 s；恒为 FLOAT，shape=[1]；OPTIONAL，为空则跳过缩放"
+    dtype_set: [float32]
+    rank_range: [1, 1]
+    layout: ND
+    shape:
+      symbolic: [1]
+    contiguous: optional
+    optional: true
+
+attributes:
+  - name: weight_decay
+    type: float32
+    default: 0.0
+    semantics: "权重衰减系数；ḡ = ĝ + weight_decay·θ；须 ≥ 0"
+    machine_constraint:
+      kind: float_in_range
+      lower_inclusive: 0.0
+  - name: momentum
+    type: float32
+    default: 0.0
+    semantics: "动量因子 μ；有动量时须 > 0，无动量时须为 0；须 ≥ 0"
+    machine_constraint:
+      kind: float_in_range
+      lower_inclusive: 0.0
+  - name: lr
+    type: float32
+    default: 0.001
+    semantics: "学习率；θ_{t+1} = θ_t − lr·g_final；须 ≥ 0"
+    machine_constraint:
+      kind: float_in_range
+      lower_inclusive: 0.0
+  - name: dampening
+    type: float32
+    default: 0.0
+    semantics: "动量阻尼；v_{t+1} = μ·v_t + (1−dampening)·ḡ；须 ≥ 0"
+    machine_constraint:
+      kind: float_in_range
+      lower_inclusive: 0.0
+  - name: nesterov
+    type: bool
+    default: false
+    semantics: "是否启用 Nesterov 动量；启用时须 momentum > 0 且 dampening = 0"
+    machine_constraint:
+      kind: bool
+  - name: maximize
+    type: bool
+    default: false
+    semantics: "是否最大化目标函数（ĝ = −g̃）"
+    machine_constraint:
+      kind: bool
+  - name: is_first_step
+    type: bool
+    default: true
+    semantics: "是否首步更新；首步且有动量时 v_{t+1} = ḡ；无动量时无效（仅告警）"
+    machine_constraint:
+      kind: bool
+
+outputs:
+  - name: params
+    description: "更新后的参数 θ_{t+1}；原地更新，dtype/shape 与输入 params/grads 一致（三者同索引同 shape/dtype）"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      params.shape = grads.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      params.dtype = grads.dtype
+    layout: ND
+    aliasing: inplace_with(params)
+  - name: grads
+    description: "缩放后的梯度 g̃（仅缩放生效时回写）；原地更新，dtype/shape 与输入 params/grads 一致"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      grads.shape = params.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      grads.dtype = params.dtype
+    layout: ND
+    aliasing: inplace_with(grads)
+  - name: y
+    description: "更新后的动量 v_{t+1}；原地更新到输入 x，dtype/shape 透传自输入 x"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      y.shape = x.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      y.dtype = x.dtype
+    layout: ND
+    aliasing: inplace_with(x)
+
+shape_constraints:
+  symbols: {}
+  global_constraints:
+    - "rank(params) <= 8"
+    - "params / grads / x 同索引 tensor 的 shape 相同"
+    - "grad_scale.shape == [1]"
+  notes:
+    - "逐 tensor、逐元素计算；无广播、无归约"
+    - "params / grads / x 三者同 dtype；grad_scale 恒为 float32"
+
+dtype_policy:
+  promotion: same_as_first_input
+  supported_combinations:
+    - {inputs: {params: float32,  grads: float32,  x: float32,  grad_scale: float32}, outputs: {params: float32,  grads: float32,  y: float32}}
+    - {inputs: {params: float16,  grads: float16,  x: float16,  grad_scale: float32}, outputs: {params: float16,  grads: float16,  y: float16}}
+    - {inputs: {params: bfloat16, grads: bfloat16, x: bfloat16, grad_scale: float32}, outputs: {params: bfloat16, grads: bfloat16, y: bfloat16}}
+  accumulator_dtype: float32
+
+broadcast:
+  # params/grads/x 逐元素同 shape；grad_scale=[1] 为标量，按 numpy 规则广播到元素张量。
+  kind: numpy
+
+math_semantics:
+  formula_kind: numpy_expr
+  # 逐元素融合 SGD（对照 fused_sgd_f32.h 逐步核对）。低精度输入以 fp32 中间精度计算，
+  # 最终 cast 回原始类型（CAST_RINT）；下式为数学契约（fp32 语义），dtype cast 由实现负责。
+  formula: |
+    g_scaled = grads / grad_scale
+    g_max = np.where(maximize, -g_scaled, g_scaled)
+    g_wd = g_max + weight_decay * params
+    v_next = np.where(is_first_step, g_wd, momentum * x + (1.0 - dampening) * g_wd)
+    g_final = np.where(nesterov, g_wd + momentum * v_next, v_next)
+    params = params - lr * g_final
+    grads = g_scaled
+    y = v_next
+
+  reference_oracle:
+    framework: torch
+    api: torch._fused_sgd_
+    kwargs: {}
+    available_for_dtype: [float16, float32, bfloat16]
+    absent: false
+
+  invariants:
+    # FusedComposite: composition 中间 tensor（g_scaled/g_max/g_wd/g_final）不外漏到 outputs
+    - name: no_leak
+      kind: no_leak_intermediates
+      tolerance_inherit: false
+
+  # FusedComposite 范式必填：把逐元素融合公式白盒拆成原语序列
+  composition:
+    primitives:
+      - id: scale
+        op: elementwise_binary          # grads / grad_scale
+        inputs: [grads, grad_scale]
+        outputs: [g_scaled]
+      - id: maximize_neg
+        op: elementwise_unary           # maximize 时取负
+        inputs: [g_scaled]
+        outputs: [g_max]
+      - id: weight_decay_add
+        op: elementwise_binary          # g_max + weight_decay * params
+        inputs: [g_max, params]
+        outputs: [g_wd]
+      - id: momentum_update
+        op: elementwise_binary          # μ*v + (1-dampening)*g_wd
+        inputs: [x, g_wd]
+        outputs: [v_next]
+      - id: nesterov_combine
+        op: elementwise_binary          # nesterov: g_wd + μ*v_next；否则 v_next
+        inputs: [g_wd, v_next]
+        outputs: [g_final]
+      - id: param_update
+        op: elementwise_binary          # params - lr * g_final
+        inputs: [params, g_final]
+        outputs: [params_out]
+    dataflow:
+      intermediates: [g_scaled, g_max, g_wd, g_final]
+      no_leak: true
+      fusable_groups:
+        - [scale, maximize_neg, weight_decay_add, momentum_update, nesterov_combine, param_update]
+
+numerical_stability:
+  required: false
+  techniques: []
+  affects_invariants: false
+
+numerical_tolerance:
+  source: "ops-precision-standard/float_compute.md（MERE/MARE Threshold）"
+  per_dtype:
+    # Threshold 依 REQUIREMENTS §4.4：FP16=2^-10, BF16=2^-7, FP32=2^-13
+    float32:  {rtol: 1.220703125e-4, atol: 1.220703125e-4, metric: max_relative}   # 2^-13
+    float16:  {rtol: 9.765625e-4,    atol: 9.765625e-4,    metric: max_relative}   # 2^-10
+    bfloat16: {rtol: 7.8125e-3,      atol: 7.8125e-3,      metric: max_relative}   # 2^-7
+
+boundary_conditions:
+  - case: "输入 shape 完全一致（无广播；标准逐元素路径）"
+    tags: [shape_equal_no_broadcast]
+    synthesize: {params.shape: "[8]", grads.shape: "[8]", x.shape: "[8]"}
+    machine_check: {kind: matches_oracle}
+  - case: "跨调用状态保持：连续两次调用，动量 buffer 由第一次输出作为第二次输入，state 前后一致"
+    tags: [state_persists_across_calls]
+    synthesize: {params.shape: "[8]", attr.is_first_step: false}
+    machine_check: {kind: matches_oracle}
+  - case: "rank=0 标量输入（单元素 tensor 退化）"
+    synthesize: {params.shape: "[]"}
+    machine_check: {kind: matches_oracle}
+  - case: "空 TensorList（TensorList.Size()==0，无任何 tensor）→ no-op 成功返回"
+    tags: [empty_tensor_list_noop]
+    synthesize: {params.tensor_list_len: 0, grads.tensor_list_len: 0}
+    machine_check: {kind: returns_empty}
+  - case: "纯空 tensor list（TensorList 仅含 1 个 shape=[0] 空 tensor，越界不支持输入）→ 报错（A5 NPU 实测：ACLNN 通道 GetWorkspaceSize 干净返回 561103/ACLNN_ERR_INNER_NULLPTR，非崩溃、非 161002；runtime 码由 adapter 映射）"
+    tags: [pure_empty_tensor_list_raises]
+    synthesize: {params.shape: "[0]", grads.shape: "[0]", params.tensor_list_len: 1}
+    machine_check: {kind: raises_error, error_type: null_input}
+  - case: "混合 list（TensorList 同时含空 tensor 与非空 tensor，如 params={[0],[4]}）→ 跳过空槽、有效槽正常计算，等价于仅对有效槽计算"
+    tags: [mixed_empty_valid_list]
+    synthesize: {params.tensor_list_len: 2, grads.tensor_list_len: 2}
+    machine_check: {kind: matches_oracle}
+  - case: "必填输入 params/grads 为 null → 报错"
+    synthesize: {params.shape: "[2, 3]"}
+    machine_check: {kind: raises_error, error_type: null_input}
+  - case: "dtype 不在支持范围（如 int8）→ 报错"
+    synthesize: {params.shape: "[2, 3]"}
+    machine_check: {kind: raises_error, error_type: dtype_not_supported}
+  - case: "同索引 params/grads/x shape 不一致（不可广播，两侧维度冲突）→ 报错"
+    tags: [non_broadcastable_raises]
+    synthesize: {params.shape: "[2, 3]", grads.shape: "[2, 4]"}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "lr/momentum/weight_decay < 0 或 grad_scale=0 → 报错"
+    synthesize: {params.shape: "[2, 3]", attr.lr: -1.0}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+
+extreme_inputs:
+  - case: "含单个 NaN（逐元素传播到对应位置）"
+    synthesize:
+      shapes: {params: "[8]", grads: "[8]", x: "[8]"}
+      patterns:
+        - {pattern: inject_nan_one_element, target: grads}
+    machine_check: {kind: produces_nan, scope: "对应元素位置"}
+  - case: "含单个 +inf（逐元素传播）"
+    synthesize:
+      shapes: {params: "[8]", grads: "[8]", x: "[8]"}
+      patterns:
+        - {pattern: single_pos_inf, target: grads}
+    machine_check: {kind: matches_oracle}
+  - case: "全零输入（params=grads=x=0 → 输出 params 不变、动量为 0）"
+    synthesize:
+      shapes: {params: "[8]", grads: "[8]", x: "[8]"}
+      patterns:
+        - {pattern: "all_same(0.0)", target: params}
+        - {pattern: "all_same(0.0)", target: grads}
+        - {pattern: "all_same(0.0)", target: x}
+    machine_check: {kind: matches_oracle}
+
+determinism:
+  required: true
+  accumulation_order: none          # 逐元素运算，无跨元素累加 / 无归约
+  partition_constraint: "逐元素、按 tensor 独立切分；无跨核归约，多核切分不影响结果"
+  bitwise_reproducible: true

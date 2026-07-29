@@ -1,0 +1,489 @@
+metadata:
+  operator: "fused_sgd"
+  version: "1.0"
+  description: "fused_sgd 算子约束关系定义（以 spec.yaml 为真值源；params/grads/x 同 dtype 同 shape，grad_scale 恒 float32 shape[1]）"
+
+# ============================================================
+# 因子节点定义
+# ============================================================
+factors:
+  # ── params（TensorList，必填）──
+  params.dtype: {type: dtype, param: params, io_type: input}
+  params.exist: {type: exist, param: params, io_type: input}
+  params.format: {type: format, param: params, io_type: input}
+  params.dimensions: {type: dimensions, param: params, io_type: input}
+  params.length_ranges: {type: length_ranges, param: params, io_type: input}
+  params.length: {type: length, param: params, io_type: input}
+  params.shape_list: {type: shape_list, param: params, io_type: input}
+  params.value_range: {type: value_range, param: params, io_type: input}
+
+  # ── grads（TensorList，必填；同 params）──
+  grads.dtype: {type: dtype, param: grads, io_type: input}
+  grads.exist: {type: exist, param: grads, io_type: input}
+  grads.format: {type: format, param: grads, io_type: input}
+  grads.dimensions: {type: dimensions, param: grads, io_type: input}
+  grads.length_ranges: {type: length_ranges, param: grads, io_type: input}
+  grads.length: {type: length, param: grads, io_type: input}
+  grads.shape_list: {type: shape_list, param: grads, io_type: input}
+  grads.value_range: {type: value_range, param: grads, io_type: input}
+
+  # ── x 动量 buffer（TensorList，可选；同 params）──
+  x.dtype: {type: dtype, param: x, io_type: input}
+  x.exist: {type: exist, param: x, io_type: input}
+  x.format: {type: format, param: x, io_type: input}
+  x.dimensions: {type: dimensions, param: x, io_type: input}
+  x.length_ranges: {type: length_ranges, param: x, io_type: input}
+  x.length: {type: length, param: x, io_type: input}
+  x.shape_list: {type: shape_list, param: x, io_type: input}
+  x.value_range: {type: value_range, param: x, io_type: input}
+
+  # ── grad_scale（Tensor，可选，恒 float32，shape[1]）──
+  grad_scale.dtype: {type: dtype, param: grad_scale, io_type: input}
+  grad_scale.exist: {type: exist, param: grad_scale, io_type: input}
+  grad_scale.format: {type: format, param: grad_scale, io_type: input}
+  grad_scale.dimensions: {type: dimensions, param: grad_scale, io_type: input}
+  grad_scale.shape: {type: shape, param: grad_scale, io_type: input}
+  grad_scale.value_range: {type: value_range, param: grad_scale, io_type: input}
+
+  # ── 属性 ──
+  weight_decay.dtype: {type: dtype, param: weight_decay, io_type: input}
+  weight_decay.exist: {type: exist, param: weight_decay, io_type: input}
+  weight_decay.value_range: {type: value_range, param: weight_decay, io_type: input}
+  weight_decay.value: {type: value, param: weight_decay, io_type: input}
+  momentum.dtype: {type: dtype, param: momentum, io_type: input}
+  momentum.exist: {type: exist, param: momentum, io_type: input}
+  momentum.value_range: {type: value_range, param: momentum, io_type: input}
+  momentum.value: {type: value, param: momentum, io_type: input}
+  lr.dtype: {type: dtype, param: lr, io_type: input}
+  lr.exist: {type: exist, param: lr, io_type: input}
+  lr.value_range: {type: value_range, param: lr, io_type: input}
+  lr.value: {type: value, param: lr, io_type: input}
+  dampening.dtype: {type: dtype, param: dampening, io_type: input}
+  dampening.exist: {type: exist, param: dampening, io_type: input}
+  dampening.value_range: {type: value_range, param: dampening, io_type: input}
+  dampening.value: {type: value, param: dampening, io_type: input}
+  nesterov.dtype: {type: dtype, param: nesterov, io_type: input}
+  nesterov.exist: {type: exist, param: nesterov, io_type: input}
+  nesterov.value: {type: value, param: nesterov, io_type: input}
+  maximize.dtype: {type: dtype, param: maximize, io_type: input}
+  maximize.exist: {type: exist, param: maximize, io_type: input}
+  maximize.value: {type: value, param: maximize, io_type: input}
+  is_first_step.dtype: {type: dtype, param: is_first_step, io_type: input}
+  is_first_step.exist: {type: exist, param: is_first_step, io_type: input}
+  is_first_step.value: {type: value, param: is_first_step, io_type: input}
+
+  # ── 输出 ──
+  params_out.dtype: {type: dtype, param: params_out, io_type: output}
+  params_out.exist: {type: exist, param: params_out, io_type: output}
+  params_out.format: {type: format, param: params_out, io_type: output}
+  params_out.dimensions: {type: dimensions, param: params_out, io_type: output}
+  params_out.shape_list: {type: shape_list, param: params_out, io_type: output}
+  grads_out.dtype: {type: dtype, param: grads_out, io_type: output}
+  grads_out.exist: {type: exist, param: grads_out, io_type: output}
+  grads_out.format: {type: format, param: grads_out, io_type: output}
+  grads_out.dimensions: {type: dimensions, param: grads_out, io_type: output}
+  grads_out.shape_list: {type: shape_list, param: grads_out, io_type: output}
+  y.dtype: {type: dtype, param: y, io_type: output}
+  y.exist: {type: exist, param: y, io_type: output}
+  y.format: {type: format, param: y, io_type: output}
+  y.dimensions: {type: dimensions, param: y, io_type: output}
+  y.shape_list: {type: shape_list, param: y, io_type: output}
+
+# ============================================================
+# 约束定义（业务约束；隐式约束由脚本补全）
+# ============================================================
+constraints:
+
+  # ========================================
+  # 隐式约束（自动生成）
+  # ========================================
+
+  - id: "IMPLICIT-SHAPE-params"
+    type: calculate
+    sources: [params.dimensions]
+    target: "params.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成params.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-params"
+    type: calculate
+    sources: [params.dtype]
+    target: "params.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择params.value_range"
+    implicit: True
+  - id: "IMPLICIT-LENGTH-params"
+    type: calculate
+    sources: [params.length_ranges]
+    target: "params.length"
+    expression: "derive_length_from_length_ranges(sources[0])"
+    description: "根据length_ranges生成params.length"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-LIST-params"
+    type: calculate
+    sources: [params.length, params.dimensions]
+    target: "params.shape_list"
+    expression: "derive_shape_list_from_length_and_dimensions(sources[0], sources[1])"
+    description: "根据length和dimensions生成params.shape_list"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-grads"
+    type: calculate
+    sources: [grads.dimensions]
+    target: "grads.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成grads.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-grads"
+    type: calculate
+    sources: [grads.dtype]
+    target: "grads.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择grads.value_range"
+    implicit: True
+  - id: "IMPLICIT-LENGTH-grads"
+    type: calculate
+    sources: [grads.length_ranges]
+    target: "grads.length"
+    expression: "derive_length_from_length_ranges(sources[0])"
+    description: "根据length_ranges生成grads.length"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-LIST-grads"
+    type: calculate
+    sources: [grads.length, grads.dimensions]
+    target: "grads.shape_list"
+    expression: "derive_shape_list_from_length_and_dimensions(sources[0], sources[1])"
+    description: "根据length和dimensions生成grads.shape_list"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-x"
+    type: calculate
+    sources: [x.dimensions]
+    target: "x.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成x.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-x"
+    type: calculate
+    sources: [x.dtype]
+    target: "x.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择x.value_range"
+    implicit: True
+  - id: "IMPLICIT-LENGTH-x"
+    type: calculate
+    sources: [x.length_ranges]
+    target: "x.length"
+    expression: "derive_length_from_length_ranges(sources[0])"
+    description: "根据length_ranges生成x.length"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-LIST-x"
+    type: calculate
+    sources: [x.length, x.dimensions]
+    target: "x.shape_list"
+    expression: "derive_shape_list_from_length_and_dimensions(sources[0], sources[1])"
+    description: "根据length和dimensions生成x.shape_list"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-grad_scale"
+    type: calculate
+    sources: [grad_scale.dimensions]
+    target: "grad_scale.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成grad_scale.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-grad_scale"
+    type: calculate
+    sources: [grad_scale.dtype]
+    target: "grad_scale.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择grad_scale.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-weight_decay"
+    type: calculate
+    sources: [weight_decay.dtype]
+    target: "weight_decay.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择weight_decay.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-weight_decay"
+    type: calculate
+    sources: [weight_decay.value_range]
+    target: "weight_decay.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成weight_decay.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-momentum"
+    type: calculate
+    sources: [momentum.dtype]
+    target: "momentum.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择momentum.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-momentum"
+    type: calculate
+    sources: [momentum.value_range]
+    target: "momentum.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成momentum.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-lr"
+    type: calculate
+    sources: [lr.dtype]
+    target: "lr.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择lr.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-lr"
+    type: calculate
+    sources: [lr.value_range]
+    target: "lr.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成lr.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-dampening"
+    type: calculate
+    sources: [dampening.dtype]
+    target: "dampening.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择dampening.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-dampening"
+    type: calculate
+    sources: [dampening.value_range]
+    target: "dampening.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成dampening.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-nesterov"
+    type: calculate
+    sources: [nesterov.dtype]
+    target: "nesterov.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择nesterov.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-nesterov"
+    type: calculate
+    sources: [nesterov.value_range]
+    target: "nesterov.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成nesterov.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-maximize"
+    type: calculate
+    sources: [maximize.dtype]
+    target: "maximize.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择maximize.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-maximize"
+    type: calculate
+    sources: [maximize.value_range]
+    target: "maximize.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成maximize.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-is_first_step"
+    type: calculate
+    sources: [is_first_step.dtype]
+    target: "is_first_step.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择is_first_step.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-is_first_step"
+    type: calculate
+    sources: [is_first_step.value_range]
+    target: "is_first_step.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成is_first_step.value"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-params_out"
+    type: calculate
+    sources: [params_out.dimensions]
+    target: "params_out.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成params_out.shape"
+    implicit: True
+  - id: "IMPLICIT-LENGTH-params_out"
+    type: calculate
+    sources: [params_out.length_ranges]
+    target: "params_out.length"
+    expression: "derive_length_from_length_ranges(sources[0])"
+    description: "根据length_ranges生成params_out.length"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-LIST-params_out"
+    type: calculate
+    sources: [params_out.length, params_out.dimensions]
+    target: "params_out.shape_list"
+    expression: "derive_shape_list_from_length_and_dimensions(sources[0], sources[1])"
+    description: "根据length和dimensions生成params_out.shape_list"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-grads_out"
+    type: calculate
+    sources: [grads_out.dimensions]
+    target: "grads_out.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成grads_out.shape"
+    implicit: True
+  - id: "IMPLICIT-LENGTH-grads_out"
+    type: calculate
+    sources: [grads_out.length_ranges]
+    target: "grads_out.length"
+    expression: "derive_length_from_length_ranges(sources[0])"
+    description: "根据length_ranges生成grads_out.length"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-LIST-grads_out"
+    type: calculate
+    sources: [grads_out.length, grads_out.dimensions]
+    target: "grads_out.shape_list"
+    expression: "derive_shape_list_from_length_and_dimensions(sources[0], sources[1])"
+    description: "根据length和dimensions生成grads_out.shape_list"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-y"
+    type: calculate
+    sources: [y.dimensions]
+    target: "y.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成y.shape"
+    implicit: True
+  - id: "IMPLICIT-LENGTH-y"
+    type: calculate
+    sources: [y.length_ranges]
+    target: "y.length"
+    expression: "derive_length_from_length_ranges(sources[0])"
+    description: "根据length_ranges生成y.length"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-LIST-y"
+    type: calculate
+    sources: [y.length, y.dimensions]
+    target: "y.shape_list"
+    expression: "derive_shape_list_from_length_and_dimensions(sources[0], sources[1])"
+    description: "根据length和dimensions生成y.shape_list"
+    implicit: True
+
+  # ── 类型一致性：params 为锚点，grads/x 同 dtype（spec: 三者同型）──
+  - id: "C-TYPE-001"
+    type: calculate
+    sources: ["params.dtype"]
+    target: "grads.dtype"
+    expression: "sources[0]"
+    description: "grads.dtype == params.dtype（三者同型）"
+  - id: "C-TYPE-002"
+    type: calculate
+    sources: ["params.dtype"]
+    target: "x.dtype"
+    expression: "sources[0]"
+    description: "x(动量).dtype == params.dtype（三者同型）"
+
+  # ── 形状一致性：grads/x 的 dimensions 与 params 相同（同索引同 shape）──
+  - id: "C-SHAPE-001"
+    type: calculate
+    sources: ["params.dimensions"]
+    target: "grads.dimensions"
+    expression: "sources[0]"
+    description: "grads.dimensions == params.dimensions（同索引同 shape）"
+  - id: "C-SHAPE-002"
+    type: calculate
+    sources: ["params.dimensions"]
+    target: "x.dimensions"
+    expression: "sources[0]"
+    description: "x.dimensions == params.dimensions（同索引同 shape）"
+  - id: "C-SHAPE-003"
+    type: calculate
+    sources: ["params.length"]
+    target: "grads.length"
+    expression: "sources[0]"
+    description: "grads TensorList 长度 == params 长度"
+  - id: "C-SHAPE-004"
+    type: calculate
+    sources: ["params.length"]
+    target: "x.length"
+    expression: "sources[0]"
+    description: "x TensorList 长度 == params 长度"
+  - id: "C-SHAPE-005"
+    type: calculate
+    sources: ["params.shape_list"]
+    target: "grads.shape_list"
+    expression: "sources[0]"
+    description: "grads.shape_list == params.shape_list（逐 tensor 同 shape）"
+  - id: "C-SHAPE-006"
+    type: calculate
+    sources: ["params.shape_list"]
+    target: "x.shape_list"
+    expression: "sources[0]"
+    description: "x.shape_list == params.shape_list（逐 tensor 同 shape）"
+
+  # ── 输出透传：params_out/grads_out/y dtype 与 shape 透传对应输入 ──
+  - id: "C-OUT-001"
+    type: calculate
+    sources: ["params.dtype"]
+    target: "params_out.dtype"
+    expression: "sources[0]"
+    description: "params_out.dtype 透传 params.dtype"
+  - id: "C-OUT-002"
+    type: calculate
+    sources: ["grads.dtype"]
+    target: "grads_out.dtype"
+    expression: "sources[0]"
+    description: "grads_out.dtype 透传 grads.dtype"
+  - id: "C-OUT-003"
+    type: calculate
+    sources: ["x.dtype"]
+    target: "y.dtype"
+    expression: "sources[0]"
+    description: "y.dtype 透传 x.dtype"
+  - id: "C-OUT-004"
+    type: calculate
+    sources: ["params.dimensions"]
+    target: "params_out.dimensions"
+    expression: "sources[0]"
+    description: "params_out.dimensions 透传 params.dimensions"
+  - id: "C-OUT-005"
+    type: calculate
+    sources: ["grads.dimensions"]
+    target: "grads_out.dimensions"
+    expression: "sources[0]"
+    description: "grads_out.dimensions 透传 grads.dimensions"
+  - id: "C-OUT-006"
+    type: calculate
+    sources: ["x.dimensions"]
+    target: "y.dimensions"
+    expression: "sources[0]"
+    description: "y.dimensions 透传 x.dimensions"
+
+  # ── 存在性联动：x 动量为空 → y(动量输出) 也不存在 ──
+  - id: "C-EXIST-001"
+    type: existential
+    trigger: "x.exist"
+    trigger_value: false
+    effect:
+      target: "x.dtype"
+      action: set_na
+    description: "x(动量)不存在时，x.dtype 设为 NA（无动量分支）"
+  - id: "C-EXIST-002"
+    type: existential
+    trigger: "x.exist"
+    trigger_value: false
+    effect:
+      target: "y.exist"
+      action: set_na
+    description: "x 不存在时 y(动量输出)也不存在"
+  - id: "C-EXIST-003"
+    type: existential
+    trigger: "grad_scale.exist"
+    trigger_value: false
+    effect:
+      target: "grad_scale.dtype"
+      action: set_na
+    description: "grad_scale 不存在时，grad_scale.dtype 设为 NA（跳过缩放）"
+
+  # ── 条件约束：nesterov 启用须 momentum>0（有动量）──
+  - id: "C-COND-001"
+    type: conditional
+    condition:
+      factor: "nesterov.value"
+      expression: "== 1"
+    then:
+      type: require
+      target: "x"
+    else:
+      type: ignore
+      target: "x"
+    description: "nesterov 启用时须有动量（x 存在且 momentum>0）"

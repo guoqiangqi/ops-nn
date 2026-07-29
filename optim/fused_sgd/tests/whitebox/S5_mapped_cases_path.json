@@ -1,0 +1,2920 @@
+{
+  "cases": [
+    {
+      "params": {
+        "_group": "default",
+        "params_dtype": "float32",
+        "path": "T1K3",
+        "key": 0,
+        "tensorNum": 37,
+        "shape": 75,
+        "weight_decay": 0.0,
+        "momentum": 0.0,
+        "lr": 0.001,
+        "dampening": 0.0,
+        "nesterov": false,
+        "maximize": false,
+        "is_first_step": true
+      },
+      "tensors": {
+        "inputs": {
+          "params": [
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            }
+          ],
+          "grads": [
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            }
+          ],
+          "x": [
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            }
+          ],
+          "grad_scale": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "params": [
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            }
+          ],
+          "grads": [
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            }
+          ],
+          "y": [
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            },
+            {
+              "shape": [
+                5,
+                15
+              ],
+              "dtype": "float32"
+            }
+          ]
+        }
+      },
+      "id": "case00000"
+    },
+    {
+      "params": {
+        "_group": "default",
+        "params_dtype": "float16",
+        "path": "T1K2",
+        "key": 0,
+        "tensorNum": 1,
+        "shape": 27,
+        "weight_decay": 0.0,
+        "momentum": 0.0,
+        "lr": 0.001,
+        "dampening": 0.0,
+        "nesterov": false,
+        "maximize": false,
+        "is_first_step": true
+      },
+      "tensors": {
+        "inputs": {
+          "params": [
+            {
+              "shape": [
+                27
+              ],
+              "dtype": "float16"
+            }
+          ],
+          "grads": [
+            {
+              "shape": [
+                27
+              ],
+              "dtype": "float16"
+            }
+          ],
+          "x": [
+            {
+              "shape": [
+                27
+              ],
+              "dtype": "float16"
+            }
+          ],
+          "grad_scale": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "params": [
+            {
+              "shape": [
+                27
+              ],
+              "dtype": "float16"
+            }
+          ],
+          "grads": [
+            {
+              "shape": [
+                27
+              ],
+              "dtype": "float16"
+            }
+          ],
+          "y": [
+            {
+              "shape": [
+                27
+              ],
+              "dtype": "float16"
+            }
+          ]
+        }
+      },
+      "id": "case00001"
+    },
+    {
+      "params": {
+        "_group": "default",
+        "params_dtype": "bfloat16",
+        "path": "T1K1",
+        "key": 0,
+        "tensorNum": 20,
+        "shape": 130,
+        "weight_decay": 0.0,
+        "momentum": 0.0,
+        "lr": 0.001,
+        "dampening": 0.0,
+        "nesterov": false,
+        "maximize": false,
+        "is_first_step": true
+      },
+      "tensors": {
+        "inputs": {
+          "params": [
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            }
+          ],
+          "grads": [
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            }
+          ],
+          "x": [
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            }
+          ],
+          "grad_scale": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "params": [
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            }
+          ],
+          "grads": [
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            }
+          ],
+          "y": [
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            },
+            {
+              "shape": [
+                1,
+                1,
+                2,
+                5,
+                13
+              ],
+              "dtype": "bfloat16"
+            }
+          ]
+        }
+      },
+      "id": "case00002"
+    }
+  ]
+}

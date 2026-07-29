@@ -78,3 +78,126 @@ TEST_F(FusedSgdInferShape, test_fused_sgd_infershape_same_shape)
         EXPECT_EQ(ToVectorForFused(*tmpOutShape1), expectedOutputShape1);
     }
 }
+
+// ---------------------------------------------------------------------------
+// InferShape is platform-agnostic (no SoC branch) — the following cases strengthen
+// the shared A2/A3/A5 coverage: rank=0 scalar, rank=8 max-rank, no-momentum
+// (empty TensorList) passthrough, and shape-mismatch GRAPH_FAILED.
+// ---------------------------------------------------------------------------
+
+TEST_F(FusedSgdInferShape, test_fused_sgd_infershape_rank0_scalar)
+{
+    gert::StorageShape paramsShape = {{}, {}};
+    gert::StorageShape gradsShape = {{}, {}};
+    gert::StorageShape momentumShape = {{}, {}};
+    auto infershape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedSgd")->infer_shape;
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&paramsShape, &gradsShape, &momentumShape})
+                      .OutputShapes({&paramsShape, &gradsShape, &momentumShape})
+                      .Build();
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(infershape_func(context), ge::GRAPH_SUCCESS);
+
+    std::vector<int64_t> expected = {};
+    for (int i = 0; i < 3; i++) {
+        EXPECT_EQ(ToVectorForFused(*context->GetOutputShape(i)), expected);
+    }
+}
+
+TEST_F(FusedSgdInferShape, test_fused_sgd_infershape_rank8_max)
+{
+    gert::StorageShape paramsShape = {{2, 1, 2, 1, 2, 1, 2, 1}, {2, 1, 2, 1, 2, 1, 2, 1}};
+    gert::StorageShape gradsShape = paramsShape;
+    gert::StorageShape momentumShape = paramsShape;
+    auto infershape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedSgd")->infer_shape;
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&paramsShape, &gradsShape, &momentumShape})
+                      .OutputShapes({&paramsShape, &gradsShape, &momentumShape})
+                      .Build();
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(infershape_func(context), ge::GRAPH_SUCCESS);
+
+    std::vector<int64_t> expected = {2, 1, 2, 1, 2, 1, 2, 1};
+    for (int i = 0; i < 3; i++) {
+        EXPECT_EQ(ToVectorForFused(*context->GetOutputShape(i)), expected);
+    }
+}
+
+TEST_F(FusedSgdInferShape, test_fused_sgd_infershape_shape_mismatch_fails)
+{
+    gert::StorageShape paramsShape = {{2, 3}, {2, 3}};
+    gert::StorageShape gradsShape = {{2, 4}, {2, 4}};  // grads shape != params shape
+    gert::StorageShape momentumShape = {{2, 3}, {2, 3}};
+    auto infershape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedSgd")->infer_shape;
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&paramsShape, &gradsShape, &momentumShape})
+                      .OutputShapes({&paramsShape, &gradsShape, &momentumShape})
+                      .Build();
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(infershape_func(context), ge::GRAPH_FAILED);
+}
+
+// ---------------------------------------------------------------------------
+// InferDataType: params/grads/y outputs follow the (same) input dtype for each of
+// the three supported dtypes {float32, float16, bfloat16}. Platform-agnostic.
+// ---------------------------------------------------------------------------
+static void RunInferDataTypeCase(ge::DataType dt)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FusedSgd"), nullptr);
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedSgd")->infer_datatype;
+    ASSERT_NE(data_type_func, nullptr);
+
+    ge::DataType paramsDt = dt;
+    ge::DataType gradsDt = dt;
+    ge::DataType momentumDt = dt;
+    ge::DataType gradScaleDt = ge::DT_FLOAT;  // grad_scale is always float32
+    ge::DataType outParamsDt = dt;
+    ge::DataType outGradsDt = dt;
+    ge::DataType outYDt = dt;
+
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .NodeInputTd(0, paramsDt, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, gradsDt, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, momentumDt, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, gradScaleDt, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, gradScaleDt, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, outParamsDt, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, outGradsDt, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, outYDt, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&paramsDt, &gradsDt, &momentumDt, &gradScaleDt, &gradScaleDt})
+                      .OutputDataTypes({&outParamsDt, &outGradsDt, &outYDt})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), dt);
+    EXPECT_EQ(context->GetOutputDataType(1), dt);
+    EXPECT_EQ(context->GetOutputDataType(2), dt);
+}
+
+TEST_F(FusedSgdInferShape, test_fused_sgd_infer_datatype_fp32)
+{
+    RunInferDataTypeCase(ge::DT_FLOAT);
+}
+
+TEST_F(FusedSgdInferShape, test_fused_sgd_infer_datatype_fp16)
+{
+    RunInferDataTypeCase(ge::DT_FLOAT16);
+}
+
+TEST_F(FusedSgdInferShape, test_fused_sgd_infer_datatype_bf16)
+{
+    RunInferDataTypeCase(ge::DT_BF16);
+}

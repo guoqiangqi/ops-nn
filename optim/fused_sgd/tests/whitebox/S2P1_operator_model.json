@@ -1,0 +1,153 @@
+{
+  "op_name": "fused_sgd",
+  "platform": "ASCEND950 (npu_arch=DAV_3510, soc_version=ASCEND950, chip_model=Ascend950PR, core_count=64, ub_size=248)",
+
+  "inputs": [
+    {
+      "name": "params",
+      "param_type": "DYNAMIC",
+      "tensor_count": {
+        "param": "params_count",
+        "min": 1,
+        "max": 50,
+        "source": "aclnn_fused_sgd.cpp:85-88 CheckTensorListCount (Size==0 rejected); max capped to 50 (Ascend C DYNAMIC TensorList limit)"
+      },
+      "same_shape": true,
+      "same_dtype": true,
+      "dtype": {"values": ["float32", "float16", "bfloat16"]},
+      "rank": {"min": 1, "max": 8},
+      "shape": {"constraints": ["max dim len <= 8 (aclnn_fused_sgd.cpp:202 OP_CHECK_MAX_DIM)", "list internal tensors have identical shape"]},
+      "value_domain": null
+    },
+    {
+      "name": "grads",
+      "param_type": "DYNAMIC",
+      "tensor_count": {
+        "param": "grads_count",
+        "min": 1,
+        "max": 50,
+        "source": "aclnn_fused_sgd.cpp:90-93 CheckTensorListCount (must equal params count)"
+      },
+      "same_shape": true,
+      "same_dtype": true,
+      "dtype": {"sync_with": "params"},
+      "rank": {"sync_with": "params"},
+      "shape": {"sync_with": "params"},
+      "value_domain": null
+    },
+    {
+      "name": "x",
+      "param_type": "DYNAMIC",
+      "tensor_count": {
+        "param": "x_count",
+        "min": 0,
+        "max": 50,
+        "source": "aclnn_fused_sgd.cpp:94-97 CheckTensorListCount (if non-null must equal params count); may be empty -> treated as nullptr (aclnn_fused_sgd.cpp:129-139 CheckOptionalTensorListEmpty)"
+      },
+      "same_shape": true,
+      "same_dtype": true,
+      "dtype": {"sync_with": "params"},
+      "rank": {"sync_with": "params"},
+      "shape": {"sync_with": "params"},
+      "value_domain": null
+    },
+    {
+      "name": "grad_scale",
+      "param_type": "OPTIONAL",
+      "dtype": {"values": ["float32"]},
+      "rank": {"min": 0, "max": 8},
+      "shape": {"constraints": ["scalar grad scale factor; may be empty -> treated as nullptr (aclnn_fused_sgd.cpp:141-151 CheckOptionalTensorEmpty)"]},
+      "value_domain": null
+    }
+  ],
+
+  "attributes": [
+    {
+      "name": "weight_decay",
+      "type": "float",
+      "range": ">= 0",
+      "default": 0.0,
+      "source": "fused_sgd_def.cpp:66; range aclnn_fused_sgd.cpp:163-166"
+    },
+    {
+      "name": "momentum",
+      "type": "float",
+      "range": ">= 0; must be 0 when x(momentum_buffer) is empty/nullptr, must be > 0 when x is not nullptr",
+      "default": 0.0,
+      "source": "fused_sgd_def.cpp:67; range aclnn_fused_sgd.cpp:167-170,181-193"
+    },
+    {
+      "name": "lr",
+      "type": "float",
+      "range": ">= 0",
+      "default": 0.001,
+      "source": "fused_sgd_def.cpp:68; range aclnn_fused_sgd.cpp:171-174"
+    },
+    {
+      "name": "dampening",
+      "type": "float",
+      "range": "any float; must be 0 (|dampening| < 1e-6) when nesterov is true",
+      "default": 0.0,
+      "source": "fused_sgd_def.cpp:69; constraint aclnn_fused_sgd.cpp:176-180"
+    },
+    {
+      "name": "nesterov",
+      "type": "bool",
+      "range": "true | false; if true requires momentum > 0 and dampening == 0",
+      "default": false,
+      "source": "fused_sgd_def.cpp:70; constraint aclnn_fused_sgd.cpp:176-180"
+    },
+    {
+      "name": "maximize",
+      "type": "bool",
+      "range": "true | false",
+      "default": false,
+      "source": "fused_sgd_def.cpp:71"
+    },
+    {
+      "name": "is_first_step",
+      "type": "bool",
+      "range": "true | false; no effect when x(momentum_buffer) is empty",
+      "default": true,
+      "source": "fused_sgd_def.cpp:72; note aclnn_fused_sgd.cpp:153-158"
+    }
+  ],
+
+  "outputs": [
+    {
+      "name": "params",
+      "param_type": "DYNAMIC",
+      "tensor_count": {
+        "derived_from": "params",
+        "source": "fused_sgd_infershape.cpp:84,94 (output params count == input params instance num); inplace ViewCopy aclnn_fused_sgd.cpp:321"
+      },
+      "dtype": {"sync_with": "params"},
+      "shape": {"rule": "same_as_input", "input": "params", "source": "fused_sgd_infershape.cpp:94"},
+      "inplace": true
+    },
+    {
+      "name": "grads",
+      "param_type": "DYNAMIC",
+      "tensor_count": {
+        "derived_from": "params",
+        "source": "fused_sgd_infershape.cpp:86,95 (output grads count == input params instance num); inplace ViewCopy aclnn_fused_sgd.cpp:322"
+      },
+      "dtype": {"sync_with": "grads"},
+      "shape": {"rule": "same_as_input", "input": "grads", "source": "fused_sgd_infershape.cpp:95"},
+      "inplace": true
+    },
+    {
+      "name": "y",
+      "param_type": "DYNAMIC",
+      "tensor_count": {
+        "derived_from": "params",
+        "source": "fused_sgd_infershape.cpp:90,97 (momentum output count == input params instance num, only when x/momentum_buffer non-null); inplace ViewCopy aclnn_fused_sgd.cpp:323-325"
+      },
+      "dtype": {"sync_with": "x"},
+      "shape": {"rule": "same_as_input", "input": "x", "source": "fused_sgd_infershape.cpp:97"},
+      "inplace": true
+    }
+  ],
+
+  "torch_npu_api_exposure": null
+}

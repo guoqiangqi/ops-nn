@@ -1,0 +1,134 @@
+[
+  {
+    "network_name": "ResNet50_SGD",
+    "layer_context": "ResNet50 optimizer step, conv weight group (3x3 kernels, 256 channels), momentum SGD",
+    "shapes": {
+      "paramsRef_shapes": [[256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3]],
+      "gradsRef_shapes": [[256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3]],
+      "momentumBufferListOptionalRef_shapes": [[256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3], [256, 256, 3, 3]],
+      "gradScaleOptional_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ResNet50_SGD_bn",
+    "layer_context": "ResNet50 optimizer step, BatchNorm 1D weight/bias group (256 channels), momentum SGD",
+    "shapes": {
+      "paramsRef_shapes": [[256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256]],
+      "gradsRef_shapes": [[256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256]],
+      "momentumBufferListOptionalRef_shapes": [[256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256], [256]],
+      "gradScaleOptional_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ResNet50_SGD_fc",
+    "layer_context": "ResNet50 optimizer step, final FC classifier weight (1000x2048) and bias (1000), momentum SGD",
+    "shapes": {
+      "paramsRef_shapes": [[1000, 2048], [1000]],
+      "gradsRef_shapes": [[1000, 2048], [1000]],
+      "momentumBufferListOptionalRef_shapes": [[1000, 2048], [1000]],
+      "gradScaleOptional_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "VGG16_SGD",
+    "layer_context": "VGG16 optimizer step, large 3x3 conv weight group (512 channels), momentum SGD",
+    "shapes": {
+      "paramsRef_shapes": [[512, 512, 3, 3], [512, 512, 3, 3], [512, 512, 3, 3], [512, 512, 3, 3], [512, 512, 3, 3], [512, 512, 3, 3]],
+      "gradsRef_shapes": [[512, 512, 3, 3], [512, 512, 3, 3], [512, 512, 3, 3], [512, 512, 3, 3], [512, 512, 3, 3], [512, 512, 3, 3]],
+      "momentumBufferListOptionalRef_shapes": [[512, 512, 3, 3], [512, 512, 3, 3], [512, 512, 3, 3], [512, 512, 3, 3], [512, 512, 3, 3], [512, 512, 3, 3]],
+      "gradScaleOptional_shape": [1]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "MobileNetV2_SGD",
+    "layer_context": "MobileNetV2 optimizer step, depthwise conv weight group (3x3, single channel), momentum SGD",
+    "shapes": {
+      "paramsRef_shapes": [[96, 1, 3, 3], [96, 1, 3, 3], [96, 1, 3, 3], [144, 1, 3, 3], [144, 1, 3, 3], [192, 1, 3, 3], [192, 1, 3, 3]],
+      "gradsRef_shapes": [[96, 1, 3, 3], [96, 1, 3, 3], [96, 1, 3, 3], [144, 1, 3, 3], [144, 1, 3, 3], [192, 1, 3, 3], [192, 1, 3, 3]],
+      "momentumBufferListOptionalRef_shapes": [[96, 1, 3, 3], [96, 1, 3, 3], [96, 1, 3, 3], [144, 1, 3, 3], [144, 1, 3, 3], [192, 1, 3, 3], [192, 1, 3, 3]],
+      "gradScaleOptional_shape": [1]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "BERT_base_SGD",
+    "layer_context": "BERT-base optimizer step, attention/FFN dense weight group (768x768 and 3072x768), momentum SGD",
+    "shapes": {
+      "paramsRef_shapes": [[768, 768], [768, 768], [768, 768], [768, 768], [3072, 768], [768, 3072]],
+      "gradsRef_shapes": [[768, 768], [768, 768], [768, 768], [768, 768], [3072, 768], [768, 3072]],
+      "momentumBufferListOptionalRef_shapes": [[768, 768], [768, 768], [768, 768], [768, 768], [3072, 768], [768, 3072]],
+      "gradScaleOptional_shape": [1]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "BERT_base_SGD_bias",
+    "layer_context": "BERT-base optimizer step, LayerNorm/bias 1D group (768), momentum SGD",
+    "shapes": {
+      "paramsRef_shapes": [[768], [768], [768], [768], [768], [768], [768], [768], [768], [768], [768], [768]],
+      "gradsRef_shapes": [[768], [768], [768], [768], [768], [768], [768], [768], [768], [768], [768], [768]],
+      "momentumBufferListOptionalRef_shapes": [[768], [768], [768], [768], [768], [768], [768], [768], [768], [768], [768], [768]],
+      "gradScaleOptional_shape": [1]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "GPT2_SGD",
+    "layer_context": "GPT-2 optimizer step, transformer c_attn/c_proj dense weight group (768x2304, 768x768), momentum SGD",
+    "shapes": {
+      "paramsRef_shapes": [[768, 2304], [768, 768], [768, 3072], [3072, 768], [768, 2304], [768, 768]],
+      "gradsRef_shapes": [[768, 2304], [768, 768], [768, 3072], [3072, 768], [768, 2304], [768, 768]],
+      "momentumBufferListOptionalRef_shapes": [[768, 2304], [768, 768], [768, 3072], [3072, 768], [768, 2304], [768, 768]],
+      "gradScaleOptional_shape": [1]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "ViT_base_SGD",
+    "layer_context": "ViT-base/16 optimizer step, attention qkv/proj dense group (768x768, 2304x768), momentum SGD",
+    "shapes": {
+      "paramsRef_shapes": [[2304, 768], [768, 768], [3072, 768], [768, 3072], [2304, 768], [768, 768]],
+      "gradsRef_shapes": [[2304, 768], [768, 768], [3072, 768], [768, 3072], [2304, 768], [768, 768]],
+      "momentumBufferListOptionalRef_shapes": [[2304, 768], [768, 768], [3072, 768], [768, 3072], [2304, 768], [768, 768]],
+      "gradScaleOptional_shape": [1]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "LLaMA_7B_SGD",
+    "layer_context": "LLaMA-7B optimizer step, decoder attention/MLP weight group (4096x4096, 11008x4096), momentum SGD, bf16 mixed precision with grad scale",
+    "shapes": {
+      "paramsRef_shapes": [[4096, 4096], [4096, 4096], [4096, 4096], [4096, 4096], [11008, 4096], [4096, 11008]],
+      "gradsRef_shapes": [[4096, 4096], [4096, 4096], [4096, 4096], [4096, 4096], [11008, 4096], [4096, 11008]],
+      "momentumBufferListOptionalRef_shapes": [[4096, 4096], [4096, 4096], [4096, 4096], [4096, 4096], [11008, 4096], [4096, 11008]],
+      "gradScaleOptional_shape": [1]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "Transformer_embedding_SGD",
+    "layer_context": "Transformer optimizer step, token embedding and output projection (vocab 32000 x 4096), momentum SGD",
+    "shapes": {
+      "paramsRef_shapes": [[32000, 4096], [32000, 4096]],
+      "gradsRef_shapes": [[32000, 4096], [32000, 4096]],
+      "momentumBufferListOptionalRef_shapes": [[32000, 4096], [32000, 4096]],
+      "gradScaleOptional_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ResNet50_SGD_full_conv_truncated",
+    "layer_context": "ResNet50 full 3x3 conv small-channel group (64x64x3x3); truncated from 53 to 50 (TensorList hardware limit)",
+    "shapes": {
+      "paramsRef_shapes": [[64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3]],
+      "gradsRef_shapes": [[64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3]],
+      "momentumBufferListOptionalRef_shapes": [[64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3], [64, 64, 3, 3]],
+      "gradScaleOptional_shape": [1]
+    },
+    "dtypes": "float32"
+  }
+]

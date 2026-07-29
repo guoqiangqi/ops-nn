@@ -1,0 +1,64 @@
+{
+  "platform": "ASCEND950 (npu_arch=DAV_3510, soc_version=ASCEND950, chip_model=Ascend950PR, core_count=64, ub_size=248)",
+  "platform_cores": 64,
+  "tiling_keys": [
+    0
+  ],
+  "dtype_tensors": [
+    {
+      "tensor": "params",
+      "param": "params_dtype"
+    },
+    {
+      "tensor": "grad_scale",
+      "param": "grad_scale_dtype"
+    }
+  ],
+  "dtypes": [
+    "float32",
+    "float16",
+    "bfloat16"
+  ],
+  "groups": [
+    {
+      "id": "default",
+      "mode": "DEFAULT — SetTilingKey(0) 固定单一 key（fused_sgd_tiling.cpp:295），host tiling 侧无 shape 分支；dtype 分派由 kernel 编译期 #if ORIG_DTYPE_PARAMS 特化 FusedSgdRegbase<T, float>（arch35/fused_sgd.cpp:62-72）",
+      "constraint_note": "融合多张量逐元素 SGD 优化器；无用户可控路由 shape 维度，tiling key 恒为 0（fused_sgd_tiling.cpp:295）。tensorNum 为 params/grads/momentum_buffer_list 的张量个数（1..50，aclnn CheckTensorListCount + Ascend C DYNAMIC TensorList 上限），驱动多核切分 usedCoreNum=min(tensorNum,64)、tensorsPerCore（fused_sgd_tiling.cpp:251-252）。shape 为列表内每张量的逐元素长度，params/grads/momentum_buffer_list 三者同 shape 同 dtype（fused_sgd_tiling.cpp:222-243 校验），统一由 group_dims.shape 驱动。dtype∈{float32,float16,bfloat16}（fused_sgd_tiling.cpp:187-188），三 dtype 同一 tiling key 0、仅 kernel 编译期模板实例不同（bfloat16→FusedSgdRegbase<bfloat16_t,float>、float16→<half,float>、float32→<float,float>）。属性 weightDecay/momentum/lr/dampening/nesterov/maximize/isFirstStep 及可选输入存在性标志 useGradScale/useMomentum 均写入 tilingData 由 kernel 运行期读取，不产生 tiling key 或 kernel dispatch 分支（fused_sgd_tiling.cpp:100-152,286-287），由下游 case-mapper 注入默认值。tensorNum(50) * shape(200) 之积 ≤ 10000。",
+      "group_dims": {
+        "tensorNum": {
+          "lo": 1,
+          "hi": 50,
+          "count": 10
+        },
+        "shape": {
+          "lo": 1,
+          "hi": 200,
+          "count": 10
+        }
+      },
+      "per_dtype": {
+        "bfloat16": [
+          {
+            "path": "T1K1",
+            "key": 0,
+            "dims": {}
+          }
+        ],
+        "float16": [
+          {
+            "path": "T1K2",
+            "key": 0,
+            "dims": {}
+          }
+        ],
+        "float32": [
+          {
+            "path": "T1K3",
+            "key": 0,
+            "dims": {}
+          }
+        ]
+      }
+    }
+  ]
+}

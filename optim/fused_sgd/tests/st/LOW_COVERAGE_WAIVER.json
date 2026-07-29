@@ -1,0 +1,11 @@
+{
+  "approved": true,
+  "approved_by": "user",
+  "scope": "blackbox_l1_minimum",
+  "reason": "L1 blackbox target_count is 505, which meets and exceeds the ascendc-st-design generator --target-count default of 500. The validator's L1-minimum check tries to re-derive that default by locating ops/ascendc-st-design/scripts/generate_test_cases.py by walking up parents of the operator directory, but the shared generator resides in the cannbot-skills tree (a sibling of ops-nn_fusedsgd), not under the operator's parent chain, so the path is unresolvable in this repo layout. This waiver acknowledges that the L1 minimum (>=500) is satisfied and short-circuits the unresolvable-generator-path error; it does not lower coverage. L0=31, L1=505, L2=18 all match TEST.md blackbox_case_targets and the CSV/manifest row counts.",
+  "levels": {
+    "L0": 31,
+    "L1": 505,
+    "L2": 18
+  }
+}
