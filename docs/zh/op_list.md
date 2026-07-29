@@ -827,15 +827,15 @@
     <td>AI CPU</td>
     <td>断言给定条件为true，如果输入张量input_condition判定为false，则打印input_data中的张量列表。</td>
   </tr>
-  <tr> 
-    <td>control</td> 
-    <td><a href="../../control/sleep/README.md">sleep</a></td> 
-    <td>✓</td> 
-    <td>✓</td> 
-    <td>✓</td> 
-    <td>✓</td> 
-    <td>AI Core</td> 
-    <td>让NPU设备休眠指定的时钟周期数，通过忙等待实现精确的延时控制，语义与CUDA的torch.cuda._sleep一致。</td> 
+  <tr>
+    <td>control</td>
+    <td><a href="../../control/sleep/README.md">sleep</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>让NPU设备休眠指定的时钟周期数，通过忙等待实现精确的延时控制，语义与CUDA的torch.cuda._sleep一致。</td>
   </tr>
   <tr>
     <td>conv</td>
@@ -2558,15 +2558,15 @@
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr> 
-    <td>loss</td> 
-    <td><a href="../../loss/poisson_nll_loss/README.md">poisson_nll_loss</a></td> 
-    <td>✓</td> 
-    <td>✓</td> 
-    <td>✗</td> 
-    <td>✓</td> 
-    <td>AI Core</td> 
-    <td>计算泊松分布的负对数似然损失（Poisson negative log likelihood loss），常用于计数数据回归。</td> 
-   </tr>
+    <td>loss</td>
+    <td><a href="../../loss/poisson_nll_loss/README.md">poisson_nll_loss</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算泊松分布的负对数似然损失（Poisson negative log likelihood loss），常用于计数数据回归。</td>
+  </tr>
   <tr>
     <td>loss</td>
     <td><a href="../../loss/sigmoid_cross_entropy_with_logits_grad_v2/README.md">sigmoid_cross_entropy_with_logits_grad_v2</a></td>
