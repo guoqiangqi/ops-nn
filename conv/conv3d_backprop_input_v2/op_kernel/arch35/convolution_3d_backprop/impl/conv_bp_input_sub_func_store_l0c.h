@@ -92,7 +92,6 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf* self, const GlobalTensor<
     fixPipeParams.preReluMode = static_cast<ReluMode>(self->ctx.tiling_->enRelu);
 #endif
     uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
-    SetFixPipeQuantVal<Intf, CO2Layout::ROW_MAJOR>(self, fixPipeParams);
     if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) {
 #if !__CUBE_VECTOR_FUSION_ONLY__
         if constexpr (std::is_same<typename Intf::L0cT, int32_t>::value) {
@@ -133,6 +132,10 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf* self, const GlobalTensor<
     // loop2_dst_stride, element
     fixPipeParams.dstStride = self->ctx.tiling_->cin; // dst N stride, loop2_dst_stride (unit: element)
     SetFixPipeQuantVal<Intf, CO2Layout::ROW_MAJOR>(self, fixPipeParams);
+    // SplitK/SplitDk场景需将FP32中间结果写入workspace继续累加，避免Fixpipe提前量化为DstT
+    if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) {
+        fixPipeParams.quantPre = QuantMode_t::NoQuant;
+    }
     if (self->ctx.useUbAccumForSplitK_) {
 #if !__CUBE_VECTOR_FUSION_ONLY__
         // 写入workspace需要保证数据连续便于UB搬运和Cast
