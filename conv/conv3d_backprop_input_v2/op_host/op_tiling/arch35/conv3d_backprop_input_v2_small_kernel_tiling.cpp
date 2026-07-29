@@ -331,8 +331,8 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelDimensions() const
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelFormats() const
 {
-    return runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.filterFormat == ge::FORMAT_NDHWC &&
-           runInfo_.yFormat == ge::FORMAT_NCDHW;
+    return runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.yFormat == ge::FORMAT_NCDHW &&
+           (runInfo_.filterFormat == ge::FORMAT_NDHWC || runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z);
 }
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelPadding() const
@@ -345,13 +345,19 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelPadding() const
 
 bool Conv3DDXV2SmallKernelTiling::HasSmallKernelComputationBudget() const
 {
-    if (static_cast<int32_t>(dtypeByteL0a_) != ge::GetSizeByDataType(ge::DT_FLOAT16) ||
-        static_cast<int32_t>(dtypeByteL0b_) != ge::GetSizeByDataType(ge::DT_FLOAT16)) {
-        return true;
-    }
     uint64_t computation = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w * runInfo_.kernel_h *
                            runInfo_.kernel_w * runInfo_.dedy_cout_g * runInfo_.dedx_cin_g;
-    return computation < SMALL_KERNEL_COMPUTE_THRESHOLD;
+    bool isFp16Fp16 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
+                      static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_FLOAT16);
+    if (isFp16Fp16) {
+        return computation < SMALL_KERNEL_COMPUTE_THRESHOLD;
+    }
+    bool isA16W8 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
+                   static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_INT8);
+    if (isA16W8) {
+        return computation < SMALL_KERNEL_COMPUTE_THRESHOLD * TWO;
+    }
+    return true;
 }
 
 bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
