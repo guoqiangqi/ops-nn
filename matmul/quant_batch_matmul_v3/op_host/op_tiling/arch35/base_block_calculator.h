@@ -57,6 +57,7 @@ private:
     uint64_t GetBaseMAlignSize() const;
     uint64_t GetBaseNAlignSize() const;
     uint64_t GetBaseKAlignSize() const;
+    uint64_t GetStreamKSingleCoreKAlignSize() const;
     bool OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode);
     void OptimizeBaseBlockForLoadBalance();
     void SearchLoadBalanceBaseBlock(uint64_t roundLimit, uint64_t originLastRoundUsedCore,

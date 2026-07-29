@@ -36,6 +36,7 @@
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
 #include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
+#include "../../../op_host/op_tiling/arch35/base_block_calculator.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "platform/platform_infos_def.h"
 #include "ut_string_utils.h"
@@ -874,6 +875,55 @@ TEST(QuantBatchMatmulV3TilingCsv, ShouldLoadValidCases)
         }
         EXPECT_FALSE(loadResult.params.empty()) << "socVersion is: " << socVersion;
     }
+}
+
+static BaseBlockRes ComputeStreamKBaseBlock(bool isMxPerGroup, bool transA, bool transB, ge::DataType aDtype,
+                                            ge::DataType bDtype)
+{
+    QuantBatchMatmulInfo inputParams{};
+    inputParams.opName = "QuantBatchMatmulV3StreamKSingleCoreKAlignUt";
+    inputParams.mSize = 256UL;
+    inputParams.nSize = 256UL;
+    inputParams.kSize = 1000UL;
+    inputParams.batchC = 1UL;
+    inputParams.transA = transA;
+    inputParams.transB = transB;
+    inputParams.aDtype = aDtype;
+    inputParams.bDtype = bDtype;
+    inputParams.isMxPerGroup = isMxPerGroup;
+    inputParams.isPerTensor = !isMxPerGroup;
+
+    QuantBatchMatmulV3CompileInfo compileInfo{};
+    compileInfo.aicNum = 24U;
+    compileInfo.l0aSize = 65536UL;
+    compileInfo.l0bSize = 65536UL;
+    compileInfo.npuArch = NpuArch::DAV_3510;
+
+    BaseBlockCalculator calculator(inputParams, compileInfo);
+    EXPECT_TRUE(calculator.Compute(BaseBlockMode::STREAMK));
+    return calculator.GetOutput();
+}
+
+TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKAlignsTrailingKTo256Bytes)
+{
+    const auto result = ComputeStreamKBaseBlock(false, false, false, ge::DT_INT8, ge::DT_INT8);
+    EXPECT_EQ(result.singleCoreK, 256UL);
+    EXPECT_EQ(GetSizeWithDataType(result.singleCoreK, ge::DT_INT8) % 256UL, 0UL);
+}
+
+TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, MxStreamKAlignsTransposedBTrailingKTo256Bytes)
+{
+    const auto result =
+        ComputeStreamKBaseBlock(true, true, true, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E2M1);
+    EXPECT_EQ(result.singleCoreK, 512UL);
+    EXPECT_EQ(GetSizeWithDataType(result.singleCoreK, ge::DT_FLOAT4_E2M1) % 256UL, 0UL);
+}
+
+TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, DoesNotForce256BytesWithoutTrailingK)
+{
+    const auto result = ComputeStreamKBaseBlock(false, true, false, ge::DT_INT8, ge::DT_INT8);
+    EXPECT_EQ(result.singleCoreK, 64UL);
+    EXPECT_NE(GetSizeWithDataType(result.singleCoreK, ge::DT_INT8) % 256UL, 0UL);
 }
 
 TEST_P(TestQuantBatchMatmulV3Tiling, generalTest) { GetParam().Test(); }
