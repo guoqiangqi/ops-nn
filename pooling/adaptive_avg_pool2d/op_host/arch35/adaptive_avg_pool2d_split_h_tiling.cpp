@@ -55,15 +55,24 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     bool isDmaPerOutputTooHigh = (input_.hIn > SPLIT_H_DMA_PER_OUTPUT_LIMIT * input_.hOut * input_.wOut);
     bool isSingleRowSmallKernel = (input_.hOut <= 1) &&
                                   (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
+    // fp32 W-down with large wIn (cases 000135: 137x153x163->100x70, 000310: 234x170x130->36x40):
+    // SplitH pays a high transpose cost that outweighs the row-reduction benefit. SmallKernel
+    // (priority 4) reduces the small (kH*kW<128) window directly and wins on these shapes.
+    bool isFp32WDownLargeWin =
+        (computeInfo_.xDtypeSize == sizeof(float)) && (input_.wOut < input_.wIn) && (input_.wIn >= 130) &&
+        (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
     bool isCapable = isWSmall && (isWUpsampling || isHDownsampling) && isNcEnough && isWOutBounded &&
-                     !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel && IsMeetUbSize();
+                     !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel &&
+                     !isFp32WDownLargeWin && IsMeetUbSize();
 
     OP_LOGI(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitHTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
-            "NC=%lu, isSmallKernelBetter=%s, isDmaPerOutputTooHigh=%s, isSingleRowSmallKernel=%s, result=%s",
+            "NC=%lu, isSmallKernelBetter=%s, isDmaPerOutputTooHigh=%s, isSingleRowSmallKernel=%s, "
+            "isFp32WDownLargeWin=%s, result=%s",
             computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut, nc,
             isSmallKernelBetter ? "true" : "false", isDmaPerOutputTooHigh ? "true" : "false",
-            isSingleRowSmallKernel ? "true" : "false", isCapable ? "true" : "false");
+            isSingleRowSmallKernel ? "true" : "false", isFp32WDownLargeWin ? "true" : "false",
+            isCapable ? "true" : "false");
     return isCapable;
 }
 
