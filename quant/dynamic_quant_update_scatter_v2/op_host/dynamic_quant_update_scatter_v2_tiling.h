@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -35,6 +35,7 @@ REGISTER_TILING_DATA_CLASS(DynamicQuantUpdateScatterV2, DynamicQuantUpdateScatte
 struct DynamicQuantUpdateScatterV2CompileInfo {
     int32_t vectorCoreNum = 0;
     uint64_t ubSize = 0;
+    bool isRegbase = false;
 };
 } // namespace optiling
 
