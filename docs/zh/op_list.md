@@ -2439,6 +2439,16 @@
   </tr>
   <tr>
     <td>loss</td>
+    <td><a href="../../loss/cosine_embedding_loss/README.md">cosine_embedding_loss</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>根据两个输入张量和目标标签计算余弦嵌入损失，支持none、sum和mean归约方式。</td>
+  </tr>
+  <tr>
+    <td>loss</td>
     <td><a href="../../loss/kl_div_loss_grad/README.md">kl_div_loss_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4386,7 +4396,7 @@
     <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>将DynamicQuantV2和ScatterUpdate单算子自动融合为DynamicQuantUpdateScatterV2融合算子，以实现INT4类型的非对称量化。</td>
+    <td>将DynamicQuant和ScatterUpdate单算子自动融合为DynamicQuantUpdateScatter算子，对FLOAT16/BFLOAT16更新数据进行INT8动态量化并写回量化结果和scale。</td>
   </tr>
   <tr>
     <td>quant</td>
@@ -4827,6 +4837,26 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现带L1/L2正则化的近端梯度下降一步更新，常用于带稀疏正则的优化场景。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adam_with_amsgrad/README.md">apply_adam_with_amsgrad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Adam AMSGrad变体单步原地更新，用vhat历史最大值替代二阶矩参与权重更新，维护var/m/v/vhat状态以提升训练收敛稳定性。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adam_w_quant/README.md">apply_adam_w_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现AdamW优化器单步更新，并对m、v状态进行blockwise量化处理。</td>
   </tr>
     <tr>
     <td>optim</td>
