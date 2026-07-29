@@ -518,15 +518,13 @@ private:
         uint64_t idxCountAlign = CeilAlign(idxGatherDimSlice, this->idxAlign_);
 
         if constexpr (std::is_same_v<T_IDX, int64_t>) {
-            constexpr uint64_t INT32_ALIGN = BLOCK_SIZE / sizeof(int32_t);
-            uint64_t idx32CountAlign = CeilAlign(idxGatherDimSlice, INT32_ALIGN);
             LocalTensor<int32_t> idx32Local = idxLocal.template ReinterpretCast<int32_t>();
             Cast(idx32Local, idxLocal, RoundMode::CAST_NONE, idxGatherDimSlice);
             PipeBarrier<PIPE_V>();
-            ShiftRight(idx32Local[idx32CountAlign], idx32Local, RIGHT_SHIFT_LEN, idxGatherDimSlice);
-            Muls(idx32Local[idx32CountAlign], idx32Local[idx32CountAlign],
+            ShiftRight(idx32Local[idxCountAlign], idx32Local, RIGHT_SHIFT_LEN, idxGatherDimSlice);
+            Muls(idx32Local[idxCountAlign], idx32Local[idxCountAlign],
                  -static_cast<int32_t>(this->xGatherDim_), idxGatherDimSlice);
-            Add(idx32Local, idx32Local, idx32Local[idx32CountAlign], idxGatherDimSlice);
+            Add(idx32Local, idx32Local, idx32Local[idxCountAlign], idxGatherDimSlice);
             PipeBarrier<PIPE_V>();
             Cast(idxLocal, idx32Local, RoundMode::CAST_NONE, idxGatherDimSlice);
         } else {
