@@ -15,14 +15,13 @@
 
 #if __CCE_AICORE__ == 200
 #include "arch20/apply_top_k_top_p_with_sorted.h"
-#include "arch20/apply_top_p_with_sorted.h"
 #else
 #include "apply_top_k_top_p_with_sorted.h"
 #include "apply_top_p_with_sorted.h"
+using namespace ApplyTopPWithSortedOp;
 #endif
 using namespace AscendC;
 using namespace ApplyTopKTopPWithSortedOp;
-using namespace ApplyTopPWithSortedOp;
 
 extern "C" __global__ __aicore__ void apply_top_k_top_p_with_sorted(GM_ADDR sorted_value, GM_ADDR sorted_indices,
     GM_ADDR p, GM_ADDR k, GM_ADDR out, GM_ADDR workSpace, GM_ADDR tiling) {
