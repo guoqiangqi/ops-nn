@@ -173,7 +173,7 @@ TEST_F(ActULQClampMinGradInferShapeTest, infershape_unknown_rank_passthrough)
             {{{-2}, {-2}}, ge::DT_FLOAT, ge::FORMAT_ND},
         },
         {
-            {{, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
         });
     std::vector<std::vector<int64_t>> expectOutputShape = {{-2}};
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, expectOutputShape);

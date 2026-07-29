@@ -133,15 +133,41 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
         size *= shapes[i];
     }
     uint32_t data_len = size * GetDataTypeSize(data_type);
-    int32_t* pData = new (std::nothrow) int32_t[size];
+    uint8_t* pData = new (std::nothrow) uint8_t[data_len];
     if (pData == nullptr) {
         printf("ERROR: failed to allocate memory for input data\n");
         return FAILED;
     }
-    for (uint32_t i = 0; i < size; ++i) {
-        *(pData + i) = value;
+    if (data_type == ge::DT_FLOAT) {
+        float* pFloat = reinterpret_cast<float*>(pData);
+        for (uint32_t i = 0; i < size; ++i) {
+            pFloat[i] = static_cast<float>(value);
+        }
+    } else if (data_type == ge::DT_FLOAT16) {
+        float fval = static_cast<float>(value);
+        uint32_t bits;
+        memcpy(&bits, &fval, sizeof(float));
+        uint16_t sign = static_cast<uint16_t>((bits >> 31) & 0x1);
+        int32_t exp = static_cast<int32_t>((bits >> 23) & 0xFF) - 127 + 15;
+        uint16_t mantissa = static_cast<uint16_t>((bits >> 13) & 0x3FF);
+        uint16_t halfBits;
+        if (exp <= 0) {
+            halfBits = sign << 15;
+        } else if (exp >= 31) {
+            halfBits = static_cast<uint16_t>(sign << 15) | static_cast<uint16_t>(0x1F << 10);
+        } else {
+            halfBits = static_cast<uint16_t>(sign << 15) | static_cast<uint16_t>(exp << 10) | mantissa;
+        }
+        uint16_t* pHalf = reinterpret_cast<uint16_t*>(pData);
+        for (uint32_t i = 0; i < size; ++i) {
+            pHalf[i] = halfBits;
+        }
+    } else {
+        for (uint32_t i = 0; i < data_len; ++i) {
+            pData[i] = static_cast<uint8_t>(value);
+        }
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    input_tensor = Tensor(input_tensor_desc, pData, data_len);
     delete[] pData;
     return SUCCESS;
 }
