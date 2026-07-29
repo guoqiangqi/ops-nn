@@ -1,0 +1,68 @@
+[run.sh] ASCEND_HOME_PATH=/home/developer/Ascend/cann-9.0.0-beta.2
+[run.sh] Sourced custom opp env: /workspace/huangqiang/hq_claude/ops-nn_fusedsgd/optim/fused_sgd/tests/st/custom_opp_install/vendors/custom_nn/bin/set_env.bash
+-- The C compiler identification is GNU 13.3.0
+-- The CXX compiler identification is GNU 13.3.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- CANN_ROOT: /home/developer/Ascend/cann-9.0.0-beta.2
+-- Custom opp package: /workspace/huangqiang/hq_claude/ops-nn_fusedsgd/optim/fused_sgd/tests/st/custom_opp_install/vendors/custom_nn
+-- Custom op include dir: /workspace/huangqiang/hq_claude/ops-nn_fusedsgd/optim/fused_sgd/tests/st/custom_opp_install/vendors/custom_nn/op_api/include
+-- Custom op library: /workspace/huangqiang/hq_claude/ops-nn_fusedsgd/optim/fused_sgd/tests/st/custom_opp_install/vendors/custom_nn/op_api/lib/libcust_opapi.so
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /workspace/huangqiang/hq_claude/ops-nn_fusedsgd/optim/fused_sgd/examples/build
+[ 50%] Building CXX object CMakeFiles/test_aclnn_fused_sgd.dir/test_aclnn_fused_sgd.cpp.o
+[100%] Linking CXX executable test_aclnn_fused_sgd
+[100%] Built target test_aclnn_fused_sgd
+[run.sh] ===== Running test_aclnn_fused_sgd on device =====
+====== Tensor 1 paramsRef results ======
+result[0] is: 0.999890
+result[1] is: 1.999780
+result[2] is: 2.999670
+result[3] is: 3.999560
+result[4] is: 4.999450
+result[5] is: 5.999340
+result[6] is: 6.999230
+result[7] is: 7.999120
+====== Tensor 1 gradsRef results ======
+result[0] is: 0.100000
+result[1] is: 0.200000
+result[2] is: 0.300000
+result[3] is: 0.400000
+result[4] is: 0.500000
+result[5] is: 0.600000
+result[6] is: 0.700000
+result[7] is: 0.800000
+------ Momentum buffer 1 ------
+result[0] is: 0.110000
+result[1] is: 0.220000
+result[2] is: 0.330000
+result[3] is: 0.440000
+result[4] is: 0.550000
+result[5] is: 0.660000
+result[6] is: 0.770000
+result[7] is: 0.880000
+====== Tensor 2 paramsRef results ======
+result[0] is: 8.999010
+result[1] is: 9.998900
+result[2] is: 10.998790
+result[3] is: 11.998680
+====== Tensor 2 gradsRef results ======
+result[0] is: 0.900000
+result[1] is: 1.000000
+result[2] is: 1.100000
+result[3] is: 1.200000
+------ Momentum buffer 2 ------
+result[0] is: 0.990000
+result[1] is: 1.100000
+result[2] is: 1.210000
+result[3] is: 1.320000
+[run.sh] test_aclnn_fused_sgd exit code: 0
