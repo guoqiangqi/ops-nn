@@ -1,0 +1,489 @@
+{
+  "cases": [
+    {
+      "params": {
+        "_group": "sch_mode0",
+        "var_dtype": "bfloat16",
+        "path": "T1K1",
+        "key": 0,
+        "shape": 315
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              21,
+              15
+            ],
+            "dtype": "bfloat16"
+          },
+          "accum": {
+            "shape": [
+              21,
+              15
+            ],
+            "dtype": "bfloat16"
+          },
+          "linear": {
+            "shape": [
+              21,
+              15
+            ],
+            "dtype": "bfloat16"
+          },
+          "grad": {
+            "shape": [
+              21,
+              15
+            ],
+            "dtype": "bfloat16"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "bfloat16"
+          },
+          "l1": {
+            "shape": [
+              1
+            ],
+            "dtype": "bfloat16"
+          },
+          "l2": {
+            "shape": [
+              1
+            ],
+            "dtype": "bfloat16"
+          },
+          "lr_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "bfloat16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              21,
+              15
+            ],
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "id": "case00000"
+    },
+    {
+      "params": {
+        "_group": "sch_mode0",
+        "var_dtype": "float16",
+        "path": "T1K1",
+        "key": 0,
+        "shape": 6
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              6
+            ],
+            "dtype": "float16"
+          },
+          "accum": {
+            "shape": [
+              6
+            ],
+            "dtype": "float16"
+          },
+          "linear": {
+            "shape": [
+              6
+            ],
+            "dtype": "float16"
+          },
+          "grad": {
+            "shape": [
+              6
+            ],
+            "dtype": "float16"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float16"
+          },
+          "l1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float16"
+          },
+          "l2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float16"
+          },
+          "lr_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              6
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "case00001"
+    },
+    {
+      "params": {
+        "_group": "sch_mode0",
+        "var_dtype": "float32",
+        "path": "T1K1",
+        "key": 0,
+        "shape": 359
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              359,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "accum": {
+            "shape": [
+              359,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "linear": {
+            "shape": [
+              359,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              359,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "l1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "l2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              359,
+              1,
+              1,
+              1,
+              1
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00002"
+    },
+    {
+      "params": {
+        "_group": "sch_mode1",
+        "var_dtype": "bfloat16",
+        "path": "T2K1",
+        "key": 1,
+        "shape": 420
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              7,
+              5,
+              3,
+              4
+            ],
+            "dtype": "bfloat16"
+          },
+          "accum": {
+            "shape": [
+              7,
+              5,
+              3,
+              4
+            ],
+            "dtype": "bfloat16"
+          },
+          "linear": {
+            "shape": [
+              7,
+              5,
+              3,
+              4
+            ],
+            "dtype": "bfloat16"
+          },
+          "grad": {
+            "shape": [
+              7,
+              5,
+              3,
+              4
+            ],
+            "dtype": "bfloat16"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "bfloat16"
+          },
+          "l1": {
+            "shape": [
+              1
+            ],
+            "dtype": "bfloat16"
+          },
+          "l2": {
+            "shape": [
+              1
+            ],
+            "dtype": "bfloat16"
+          },
+          "lr_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "bfloat16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              7,
+              5,
+              3,
+              4
+            ],
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "id": "case00003"
+    },
+    {
+      "params": {
+        "_group": "sch_mode1",
+        "var_dtype": "float16",
+        "path": "T2K1",
+        "key": 1,
+        "shape": 326
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              163,
+              2,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "accum": {
+            "shape": [
+              163,
+              2,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "linear": {
+            "shape": [
+              163,
+              2,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "grad": {
+            "shape": [
+              163,
+              2,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float16"
+          },
+          "l1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float16"
+          },
+          "l2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float16"
+          },
+          "lr_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float16"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              163,
+              2,
+              1,
+              1
+            ],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "case00004"
+    },
+    {
+      "params": {
+        "_group": "sch_mode1",
+        "var_dtype": "float32",
+        "path": "T2K1",
+        "key": 1,
+        "shape": 285
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              19,
+              5,
+              3
+            ],
+            "dtype": "float32"
+          },
+          "accum": {
+            "shape": [
+              19,
+              5,
+              3
+            ],
+            "dtype": "float32"
+          },
+          "linear": {
+            "shape": [
+              19,
+              5,
+              3
+            ],
+            "dtype": "float32"
+          },
+          "grad": {
+            "shape": [
+              19,
+              5,
+              3
+            ],
+            "dtype": "float32"
+          },
+          "lr": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "l1": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "l2": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          },
+          "lr_power": {
+            "shape": [
+              1
+            ],
+            "dtype": "float32"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              19,
+              5,
+              3
+            ],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00005"
+    }
+  ]
+}

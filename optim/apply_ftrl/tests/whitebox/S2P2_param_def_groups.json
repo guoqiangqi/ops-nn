@@ -1,0 +1,66 @@
+{
+  "platform": "npu_arch=DAV_3510, soc_version=ASCEND950, chip_model=Ascend950PR, core_count=64, ub_size=248",
+  "platform_cores": 64,
+  "tiling_keys": [0, 1],
+  "dtype_tensors": [
+    {"tensor": "var", "param": "var_dtype"}
+  ],
+  "groups": [
+    {
+      "id": "sch_mode0",
+      "mode": "SCH_MODE_0 — elewiseTiling.scheMode==0，框架 ElewiseBaseTiling 依 tensor 规模选定 host 侧 tile 组织方式 0，经 GET_TPL_TILING_KEY 生成 tiling key 0",
+      "group_dims": {
+        "shape": [6, 61, 62, 271, 315, 359, 361, 374, 401, 432]
+      },
+      "per_dtype": {
+        "bfloat16": [
+          {
+            "path": "T1K1",
+            "key": 0
+          }
+        ],
+        "float16": [
+          {
+            "path": "T1K1",
+            "key": 0
+          }
+        ],
+        "float32": [
+          {
+            "path": "T1K1",
+            "key": 0
+          }
+        ]
+      },
+      "constraint_note": "纯逐元素算子；无用户可控路由维度（scheMode 由 ElewiseBaseTiling 框架内部依 tensor 规模决定，非输入可控）。var/accum/linear/grad 同 shape 同 dtype（apply_ftrl_tiling.cpp:57/68），由 group_dims.shape 统一驱动逐元素张量长度。lr/l1/l2/lr_power 为标量（0D 或 shape size 1，apply_ftrl_tiling.cpp:44），不驱动张量规模，由下游注入默认值。dtype∈{float32,float16,bfloat16}（apply_ftrl_tiling.cpp:129），dtype 不参与 key 公式。use_locking 恒为 false。三 dtype 走同一 RegBase 计算链 Kernel<DTYPE_VAR>（apply_ftrl.cpp:40），两 scheMode 仅 host tile 组织不同、计算链一致（apply_ftrl.cpp C6）。"
+    },
+    {
+      "id": "sch_mode1",
+      "mode": "SCH_MODE_1 — elewiseTiling.scheMode==1，框架 ElewiseBaseTiling 依 tensor 规模选定 host 侧 tile 组织方式 1，经 GET_TPL_TILING_KEY 生成 tiling key 1",
+      "group_dims": {
+        "shape": [16, 116, 146, 179, 254, 285, 326, 390, 420, 498]
+      },
+      "per_dtype": {
+        "bfloat16": [
+          {
+            "path": "T2K1",
+            "key": 1
+          }
+        ],
+        "float16": [
+          {
+            "path": "T2K1",
+            "key": 1
+          }
+        ],
+        "float32": [
+          {
+            "path": "T2K1",
+            "key": 1
+          }
+        ]
+      },
+      "constraint_note": "纯逐元素算子；无用户可控路由维度（scheMode 由 ElewiseBaseTiling 框架内部依 tensor 规模决定，非输入可控）。var/accum/linear/grad 同 shape 同 dtype（apply_ftrl_tiling.cpp:57/68），由 group_dims.shape 统一驱动逐元素张量长度。lr/l1/l2/lr_power 为标量（0D 或 shape size 1，apply_ftrl_tiling.cpp:44），不驱动张量规模，由下游注入默认值。dtype∈{float32,float16,bfloat16}（apply_ftrl_tiling.cpp:129），dtype 不参与 key 公式。use_locking 恒为 false。三 dtype 走同一 RegBase 计算链 Kernel<DTYPE_VAR>（apply_ftrl.cpp:40），两 scheMode 仅 host tile 组织不同、计算链一致（apply_ftrl.cpp C6）。"
+    }
+  ]
+}

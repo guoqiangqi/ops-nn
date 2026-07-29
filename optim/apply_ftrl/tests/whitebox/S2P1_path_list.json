@@ -1,0 +1,215 @@
+{
+  "paths": [
+    {
+      "id": "T1K1",
+      "tiling_key": 0,
+      "conditions": [
+        {
+          "var": "scheMode",
+          "op": "==",
+          "value": 0
+        }
+      ],
+      "name": "path_T1K1_key0",
+      "source": "apply_ftrl_tiling.cpp:149 -> apply_ftrl.cpp:30",
+      "key_instructions": [
+        "apply_ftrl<ELEMENTWISE_TPL_SCH_MODE_0>"
+      ],
+      "input_variables": [],
+      "caller_options": [],
+      "internal_variables": [
+        "scheMode"
+      ],
+      "reachability": "reachable",
+      "group": "sch_mode0"
+    },
+    {
+      "id": "T2K1",
+      "tiling_key": 1,
+      "conditions": [
+        {
+          "var": "scheMode",
+          "op": "==",
+          "value": 1
+        }
+      ],
+      "name": "path_T2K1_key1",
+      "source": "apply_ftrl_tiling.cpp:149 -> apply_ftrl.cpp:30",
+      "key_instructions": [
+        "apply_ftrl<ELEMENTWISE_TPL_SCH_MODE_1>"
+      ],
+      "input_variables": [],
+      "caller_options": [],
+      "internal_variables": [
+        "scheMode"
+      ],
+      "reachability": "reachable",
+      "group": "sch_mode1"
+    }
+  ],
+  "source_constraints": [
+    {
+      "id": "C1",
+      "source_expr": "tilingKey = GET_TPL_TILING_KEY(tiling_->elewiseTiling.scheMode);",
+      "source_location": "apply_ftrl_tiling.cpp:149",
+      "variables": [
+        "scheMode",
+        "tilingKey"
+      ],
+      "semantics": "tiling key 由 elewiseTiling.scheMode 经框架宏 GET_TPL_TILING_KEY 生成，scheMode 是唯一的 key 分量"
+    },
+    {
+      "id": "C2",
+      "source_expr": "ASCENDC_TPL_ARGS_DECL(ApplyFtrl, ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, ELEMENTWISE_TPL_SCH_MODE_0, ELEMENTWISE_TPL_SCH_MODE_1));",
+      "source_location": "apply_ftrl_tiling_key.h:24",
+      "variables": [
+        "schMode"
+      ],
+      "semantics": "schMode 模板参数的可取值域声明为 {0, 1}（ELEMENTWISE_TPL_SCH_MODE_0/1），构成 tiling key 的全部枚举空间"
+    },
+    {
+      "id": "C3",
+      "source_expr": "#define ELEMENTWISE_TPL_SCH_MODE_0 0",
+      "source_location": "apply_ftrl_tiling_key.h:19",
+      "variables": [
+        "schMode"
+      ],
+      "semantics": "schMode 值 0 的语义常量定义"
+    },
+    {
+      "id": "C4",
+      "source_expr": "#define ELEMENTWISE_TPL_SCH_MODE_1 1",
+      "source_location": "apply_ftrl_tiling_key.h:20",
+      "variables": [
+        "schMode"
+      ],
+      "semantics": "schMode 值 1 的语义常量定义"
+    },
+    {
+      "id": "C5",
+      "source_expr": "template <uint64_t schMode>\n__global__ __aicore__ void apply_ftrl(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR lr_power, GM_ADDR var_out, GM_ADDR workspace, GM_ADDR tiling)",
+      "source_location": "apply_ftrl.cpp:29",
+      "variables": [
+        "schMode"
+      ],
+      "semantics": "kernel 入口按模板参数 schMode 编译期 dispatch（无 TILING_KEY_IS 运行期分支）"
+    },
+    {
+      "id": "C6",
+      "source_expr": "ApplyFtrlRegbase::Kernel<DTYPE_VAR> op;",
+      "source_location": "apply_ftrl.cpp:40",
+      "variables": [
+        "DTYPE_VAR"
+      ],
+      "semantics": "两个 schMode 实例共用同一 RegBase VF 计算链 Kernel<DTYPE_VAR>，schMode 仅影响 host 侧 tile 组织，计算链完全一致"
+    },
+    {
+      "id": "C7",
+      "source_expr": "if (varDType == ge::DT_FLOAT) {\n        ret = eleBaseTiling.DoTiling<ApplyFtrlOp::ApplyFtrlDag<float, float>::OpDag>(tiling_->elewiseTiling);\n    } else if (varDType == ge::DT_FLOAT16) {\n        ret = eleBaseTiling.DoTiling<ApplyFtrlOp::ApplyFtrlDag<half, float>::OpDag>(tiling_->elewiseTiling);\n    } else if (varDType == ge::DT_BF16) {\n        ret = eleBaseTiling.DoTiling<ApplyFtrlOp::ApplyFtrlDag<bfloat16_t, float>::OpDag>(tiling_->elewiseTiling);\n    }",
+      "source_location": "apply_ftrl_tiling.cpp:129",
+      "variables": [
+        "varDType"
+      ],
+      "semantics": "var dtype 支持 fp32/fp16/bf16，选择对应的 ApplyFtrlDag 模板做 elewise tiling；dtype 不参与 tiling key 公式（key 仅由 scheMode 决定），kernel 侧经 DTYPE_VAR 消费"
+    },
+    {
+      "id": "C8",
+      "source_expr": "OP_CHECK_IF((!storageShape.IsScalar() && storageShape.GetShapeSize() != 1),",
+      "source_location": "apply_ftrl_tiling.cpp:44",
+      "variables": [
+        "lr",
+        "l1",
+        "l2",
+        "lr_power"
+      ],
+      "semantics": "标量输入(lr/l1/l2/lr_power)必须是 0D 标量或 shape size 为 1，否则 tiling 失败"
+    },
+    {
+      "id": "C9",
+      "source_expr": "if (curStorageShape != input0Shape) {\n        return ge::GRAPH_FAILED;\n    }",
+      "source_location": "apply_ftrl_tiling.cpp:57",
+      "variables": [
+        "accum",
+        "linear",
+        "grad",
+        "var"
+      ],
+      "semantics": "tensor 输入(accum/linear/grad)的 shape 必须与 var(input0) 相同，否则 tiling 失败"
+    },
+    {
+      "id": "C10",
+      "source_expr": "if (curDtype != input0Dtype) {\n        return ge::GRAPH_FAILED;\n    }",
+      "source_location": "apply_ftrl_tiling.cpp:68",
+      "variables": [
+        "accum",
+        "linear",
+        "grad",
+        "lr",
+        "l1",
+        "l2",
+        "lr_power",
+        "var"
+      ],
+      "semantics": "所有其他输入的 dtype 必须与 var 相同，否则 tiling 失败"
+    },
+    {
+      "id": "C11",
+      "source_expr": "OP_CHECK_IF(numBlocks <= 0, OP_LOGE(tilingContext_, \"Get numBlocks failed\"), return ge::GRAPH_FAILED);",
+      "source_location": "apply_ftrl_tiling.cpp:152",
+      "variables": [
+        "blockNum"
+      ],
+      "semantics": "框架计算的 blockNum 必须 > 0，否则 tiling 失败；blockNum 用于 SetBlockDim"
+    }
+  ],
+  "completeness_checklist": {
+    "api_variants": {
+      "status": "na",
+      "evidence": [
+        "单一入口 Tiling4ApplyFtrl (apply_ftrl_tiling.cpp:173)，无 inplace/scalar 等多入口变体"
+      ]
+    },
+    "format_variants": {
+      "status": "na",
+      "evidence": [
+        "elewise 算子，shape 校验只要求各 tensor 输入与 var 同 shape (apply_ftrl_tiling.cpp:57)，无 NCHW/NHWC 等格式分支"
+      ]
+    },
+    "mode_variants": {
+      "status": "covered",
+      "evidence": [
+        "scheMode ∈ {0,1} 构成 tiling key 全部枚举空间 (apply_ftrl_tiling_key.h:24)，两条路径 T1K1/T2K1 覆盖；两 mode 仅 host tile 组织不同，kernel 计算链一致 (apply_ftrl.cpp:37-40)"
+      ]
+    },
+    "quant_variants": {
+      "status": "na",
+      "evidence": [
+        "无量化输入/输出"
+      ]
+    },
+    "optional_input_combos": {
+      "status": "na",
+      "evidence": [
+        "8 个输入(var/accum/linear/grad/lr/l1/l2/lr_power)均为必选 (apply_ftrl_tiling.cpp:34 INPUT_NUM=8)，无可选输入"
+      ]
+    },
+    "tiling_analysis": {
+      "status": "delegated",
+      "evidence": [
+        "scheMode 的选择与 elewiseTiling 各字段计算委托 ElewiseBaseTiling 框架 (DoElewiseTiling@apply_ftrl_tiling.cpp:122-141 调用 eleBaseTiling.DoTiling)，框架实现 atvoss/elewise/elewise_tiling.h 在源码范围之外；本算子 tiling 层仅做 shape/dtype 校验、调用框架 tiling、写 key 与 blockDim"
+      ]
+    },
+    "dispatch_coverage": {
+      "status": "covered",
+      "evidence": [
+        "scout_k active keys: 2, declared: 2, orphan: 0 (all as dead paths), tiling_no_kernel: []"
+      ]
+    }
+  },
+  "op_name": "apply_ftrl",
+  "platform": "npu_arch=DAV_3510, soc_version=ASCEND950, chip_model=Ascend950PR, core_count=64, ub_size=248",
+  "groups": [
+    "sch_mode0",
+    "sch_mode1"
+  ]
+}

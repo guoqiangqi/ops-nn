@@ -1,0 +1,62 @@
+[
+  {
+    "shape": 1000000,
+    "var_dtype": "float32",
+    "_group": "network"
+  },
+  {
+    "shape": 500000,
+    "var_dtype": "float32",
+    "_group": "network"
+  },
+  {
+    "shape": 3200000,
+    "var_dtype": "float32",
+    "_group": "network"
+  },
+  {
+    "shape": 8192,
+    "var_dtype": "float32",
+    "_group": "network"
+  },
+  {
+    "shape": 1048576,
+    "var_dtype": "float32",
+    "_group": "network"
+  },
+  {
+    "shape": 1048576,
+    "var_dtype": "float16",
+    "_group": "network"
+  },
+  {
+    "shape": 2048000,
+    "var_dtype": "float32",
+    "_group": "network"
+  },
+  {
+    "shape": 23440896,
+    "var_dtype": "bfloat16",
+    "_group": "network"
+  },
+  {
+    "shape": 800000,
+    "var_dtype": "float32",
+    "_group": "network"
+  },
+  {
+    "shape": 4000000,
+    "var_dtype": "float32",
+    "_group": "network"
+  },
+  {
+    "shape": 2359296,
+    "var_dtype": "float16",
+    "_group": "network"
+  },
+  {
+    "shape": 256,
+    "var_dtype": "float32",
+    "_group": "network"
+  }
+]

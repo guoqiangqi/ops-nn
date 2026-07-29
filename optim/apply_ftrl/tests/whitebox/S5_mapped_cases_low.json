@@ -1,0 +1,1874 @@
+{
+  "cases": [
+    {
+      "params": {
+        "_group": "sch_mode0",
+        "var_dtype": "bfloat16",
+        "path": "T1K1",
+        "key": 0,
+        "shape": 315
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [21, 15],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [21, 15],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [21, 15],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [21, 15],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [21, 15],
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "id": "case00000"
+    },
+    {
+      "params": {
+        "_group": "sch_mode0",
+        "var_dtype": "float16",
+        "path": "T1K1",
+        "key": 0,
+        "shape": 6
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [6],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [6],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [6],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [6],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [6],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "case00001"
+    },
+    {
+      "params": {
+        "_group": "sch_mode0",
+        "var_dtype": "float32",
+        "path": "T1K1",
+        "key": 0,
+        "shape": 359
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [359, 1, 1, 1, 1],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [359, 1, 1, 1, 1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [359, 1, 1, 1, 1],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [359, 1, 1, 1, 1],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [359, 1, 1, 1, 1],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00002"
+    },
+    {
+      "params": {
+        "_group": "sch_mode1",
+        "var_dtype": "bfloat16",
+        "path": "T2K1",
+        "key": 1,
+        "shape": 420
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [7, 5, 3, 4],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [7, 5, 3, 4],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [7, 5, 3, 4],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [7, 5, 3, 4],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [7, 5, 3, 4],
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "id": "case00003"
+    },
+    {
+      "params": {
+        "_group": "sch_mode1",
+        "var_dtype": "float16",
+        "path": "T2K1",
+        "key": 1,
+        "shape": 326
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [163, 2, 1, 1],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [163, 2, 1, 1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [163, 2, 1, 1],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [163, 2, 1, 1],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [163, 2, 1, 1],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "case00004"
+    },
+    {
+      "params": {
+        "_group": "sch_mode1",
+        "var_dtype": "float32",
+        "path": "T2K1",
+        "key": 1,
+        "shape": 285
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [19, 5, 3],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [19, 5, 3],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [19, 5, 3],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [19, 5, 3],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [19, 5, 3],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00005"
+    },
+    {
+      "params": {
+        "shape": 1000000,
+        "var_dtype": "float32",
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [1000, 1000],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [1000, 1000],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [1000, 1000],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [1000, 1000],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [1000, 1000],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00000",
+      "_source": "WideAndDeep_FTRL",
+      "_reason": "Wide&Deep 推荐模型 wide 侧线性部分 FTRL 优化器 step，更新大规模稀疏 embedding 表参数；var/accum/linear/grad 同 shape，lr/l1/l2/lrPower 为标量"
+    },
+    {
+      "params": {
+        "shape": 500000,
+        "var_dtype": "float32",
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [500000],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [500000],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [500000],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [500000],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [500000],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00001",
+      "_source": "DeepFM_FTRL",
+      "_reason": "DeepFM CTR 模型 FM 一阶线性权重 FTRL step，稀疏特征 one-hot 权重更新"
+    },
+    {
+      "params": {
+        "shape": 3200000,
+        "var_dtype": "float32",
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [20, 20, 20, 20, 20],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [20, 20, 20, 20, 20],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [20, 20, 20, 20, 20],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [20, 20, 20, 20, 20],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [20, 20, 20, 20, 20],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00002",
+      "_source": "DLRM_FTRL",
+      "_reason": "DLRM 推荐模型 embedding 表 FTRL 优化器 step，embedding_dim=16 的稠密行更新"
+    },
+    {
+      "params": {
+        "shape": 8192,
+        "var_dtype": "float32",
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [16, 8, 8, 8],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [16, 8, 8, 8],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [16, 8, 8, 8],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [16, 8, 8, 8],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [16, 8, 8, 8],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00003",
+      "_source": "LinearRegression_FTRL",
+      "_reason": "在线学习线性回归/逻辑回归 FTRL step，经典 FTRL-Proximal 场景，单层线性权重"
+    },
+    {
+      "params": {
+        "shape": 1048576,
+        "var_dtype": "float32",
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [32, 32, 32, 32],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [32, 32, 32, 32],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [32, 32, 32, 32],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [32, 32, 32, 32],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [32, 32, 32, 32],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00004",
+      "_source": "DCN_FTRL",
+      "_reason": "Deep&Cross Network cross 层权重 FTRL step，稠密交叉特征权重更新"
+    },
+    {
+      "params": {
+        "shape": 1048576,
+        "var_dtype": "float16",
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [128, 128, 64],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [128, 128, 64],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [128, 128, 64],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [128, 128, 64],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [128, 128, 64],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00005",
+      "_source": "MLP_Dense_FTRL",
+      "_reason": "多层感知机全连接层 FTRL step，典型 hidden 层 weight 矩阵更新"
+    },
+    {
+      "params": {
+        "shape": 2048000,
+        "var_dtype": "float32",
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [1600, 1280],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [1600, 1280],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [1600, 1280],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [1600, 1280],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [1600, 1280],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00006",
+      "_source": "ResNet50_FC_FTRL",
+      "_reason": "ResNet50 分类头全连接层 FTRL step，1000 类 ImageNet 分类权重更新"
+    },
+    {
+      "params": {
+        "shape": 23440896,
+        "var_dtype": "bfloat16",
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [5087, 4608],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [5087, 4608],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [5087, 4608],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [5087, 4608],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "bfloat16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [5087, 4608],
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "id": "network00007",
+      "_source": "BERT_Embedding_FTRL",
+      "_reason": "BERT-base token embedding 表 FTRL step，词表 30522 x hidden 768 embedding 更新"
+    },
+    {
+      "params": {
+        "shape": 800000,
+        "var_dtype": "float32",
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [10, 10, 5, 5, 5, 8, 8],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [10, 10, 5, 5, 5, 8, 8],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [10, 10, 5, 5, 5, 8, 8],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [10, 10, 5, 5, 5, 8, 8],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [10, 10, 5, 5, 5, 8, 8],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00008",
+      "_source": "FactorizationMachine_FTRL",
+      "_reason": "因子分解机 FM 二阶隐向量 FTRL step，特征数 100000 x 隐因子维度 8"
+    },
+    {
+      "params": {
+        "shape": 4000000,
+        "var_dtype": "float32",
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [4000000],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [4000000],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [4000000],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [4000000],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [4000000],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00009",
+      "_source": "AdClickModel_FTRL",
+      "_reason": "广告点击率预估模型稀疏 bias 项 FTRL step，超大稀疏特征一维权重，典型 L1 稀疏化场景"
+    },
+    {
+      "params": {
+        "shape": 2359296,
+        "var_dtype": "float16",
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [2359296],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [2359296],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [2359296],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [2359296],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float16",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [2359296],
+            "dtype": "float16"
+          }
+        }
+      },
+      "id": "network00010",
+      "_source": "Transformer_FFN_FTRL",
+      "_reason": "Transformer 编码器前馈层 FFN weight FTRL step，hidden 768 x ffn 3072"
+    },
+    {
+      "params": {
+        "shape": 256,
+        "var_dtype": "float32",
+        "_group": "network"
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [16, 16],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [16, 16],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [16, 16],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [16, 16],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [16, 16],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "network00011",
+      "_source": "SmallScale_FTRL_Scalar0D",
+      "_reason": "小规模模型 FTRL step，标量参数使用 0D shape 形式，覆盖 lr/l1/l2/lrPower 的 0D 标量分支"
+    },
+    {
+      "params": {
+        "_group": "var_empty",
+        "var_dtype": "float32",
+        "path": "T2K1",
+        "key": 1,
+        "shape": 0
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [0, 5, 3],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [0, 5, 3],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [0, 5, 3],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [0, 5, 3],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [0, 5, 3],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00006_var_dim0_empty"
+    },
+    {
+      "params": {
+        "_group": "var_empty",
+        "var_dtype": "float32",
+        "path": "T2K1",
+        "key": 1,
+        "shape": 0
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [19, 0, 3],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [19, 0, 3],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [19, 0, 3],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [19, 0, 3],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [19, 0, 3],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00007_var_dim1_empty"
+    },
+    {
+      "params": {
+        "_group": "var_empty",
+        "var_dtype": "float32",
+        "path": "T2K1",
+        "key": 1,
+        "shape": 0
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [19, 5, 0],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [19, 5, 0],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [19, 5, 0],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [19, 5, 0],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [19, 5, 0],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00008_var_dim2_empty"
+    },
+    {
+      "params": {
+        "_group": "var_empty",
+        "var_dtype": "float32",
+        "path": "T2K1",
+        "key": 1,
+        "shape": 0
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [0, 0, 0],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "accum": {
+            "shape": [0, 0, 0],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "linear": {
+            "shape": [0, 0, 0],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [0, 0, 0],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "lr": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "positive",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l1": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "l2": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "non_negative",
+              "min": 0,
+              "max": null
+            }
+          },
+          "lr_power": {
+            "shape": [1],
+            "dtype": "float32",
+            "_data_range": "normal",
+            "_value_domain": {
+              "type": "range",
+              "min": null,
+              "max": 0
+            }
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [0, 0, 0],
+            "dtype": "float32"
+          }
+        }
+      },
+      "id": "case00009_var_all_empty"
+    }
+  ]
+}

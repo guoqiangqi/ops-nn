@@ -1,0 +1,44 @@
+[
+  {
+    "_group": "sch_mode0",
+    "var_dtype": "bfloat16",
+    "path": "T1K1",
+    "key": 0,
+    "shape": 315
+  },
+  {
+    "_group": "sch_mode0",
+    "var_dtype": "float16",
+    "path": "T1K1",
+    "key": 0,
+    "shape": 6
+  },
+  {
+    "_group": "sch_mode0",
+    "var_dtype": "float32",
+    "path": "T1K1",
+    "key": 0,
+    "shape": 359
+  },
+  {
+    "_group": "sch_mode1",
+    "var_dtype": "bfloat16",
+    "path": "T2K1",
+    "key": 1,
+    "shape": 420
+  },
+  {
+    "_group": "sch_mode1",
+    "var_dtype": "float16",
+    "path": "T2K1",
+    "key": 1,
+    "shape": 326
+  },
+  {
+    "_group": "sch_mode1",
+    "var_dtype": "float32",
+    "path": "T2K1",
+    "key": 1,
+    "shape": 285
+  }
+]

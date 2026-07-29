@@ -1,0 +1,182 @@
+[
+  {
+    "network_name": "WideAndDeep_FTRL",
+    "layer_context": "Wide&Deep 推荐模型 wide 侧线性部分 FTRL 优化器 step，更新大规模稀疏 embedding 表参数；var/accum/linear/grad 同 shape，lr/l1/l2/lrPower 为标量",
+    "shapes": {
+      "varRef_shape": [1000000, 1],
+      "accumRef_shape": [1000000, 1],
+      "linearRef_shape": [1000000, 1],
+      "grad_shape": [1000000, 1],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lrPower_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "DeepFM_FTRL",
+    "layer_context": "DeepFM CTR 模型 FM 一阶线性权重 FTRL step，稀疏特征 one-hot 权重更新",
+    "shapes": {
+      "varRef_shape": [500000, 1],
+      "accumRef_shape": [500000, 1],
+      "linearRef_shape": [500000, 1],
+      "grad_shape": [500000, 1],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lrPower_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "DLRM_FTRL",
+    "layer_context": "DLRM 推荐模型 embedding 表 FTRL 优化器 step，embedding_dim=16 的稠密行更新",
+    "shapes": {
+      "varRef_shape": [200000, 16],
+      "accumRef_shape": [200000, 16],
+      "linearRef_shape": [200000, 16],
+      "grad_shape": [200000, 16],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lrPower_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "LinearRegression_FTRL",
+    "layer_context": "在线学习线性回归/逻辑回归 FTRL step，经典 FTRL-Proximal 场景，单层线性权重",
+    "shapes": {
+      "varRef_shape": [8192],
+      "accumRef_shape": [8192],
+      "linearRef_shape": [8192],
+      "grad_shape": [8192],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lrPower_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "DCN_FTRL",
+    "layer_context": "Deep&Cross Network cross 层权重 FTRL step，稠密交叉特征权重更新",
+    "shapes": {
+      "varRef_shape": [1024, 1024],
+      "accumRef_shape": [1024, 1024],
+      "linearRef_shape": [1024, 1024],
+      "grad_shape": [1024, 1024],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lrPower_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "MLP_Dense_FTRL",
+    "layer_context": "多层感知机全连接层 FTRL step，典型 hidden 层 weight 矩阵更新",
+    "shapes": {
+      "varRef_shape": [2048, 512],
+      "accumRef_shape": [2048, 512],
+      "linearRef_shape": [2048, 512],
+      "grad_shape": [2048, 512],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lrPower_shape": [1]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "ResNet50_FC_FTRL",
+    "layer_context": "ResNet50 分类头全连接层 FTRL step，1000 类 ImageNet 分类权重更新",
+    "shapes": {
+      "varRef_shape": [2048, 1000],
+      "accumRef_shape": [2048, 1000],
+      "linearRef_shape": [2048, 1000],
+      "grad_shape": [2048, 1000],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lrPower_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "BERT_Embedding_FTRL",
+    "layer_context": "BERT-base token embedding 表 FTRL step，词表 30522 x hidden 768 embedding 更新",
+    "shapes": {
+      "varRef_shape": [30522, 768],
+      "accumRef_shape": [30522, 768],
+      "linearRef_shape": [30522, 768],
+      "grad_shape": [30522, 768],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lrPower_shape": [1]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "FactorizationMachine_FTRL",
+    "layer_context": "因子分解机 FM 二阶隐向量 FTRL step，特征数 100000 x 隐因子维度 8",
+    "shapes": {
+      "varRef_shape": [100000, 8],
+      "accumRef_shape": [100000, 8],
+      "linearRef_shape": [100000, 8],
+      "grad_shape": [100000, 8],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lrPower_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "AdClickModel_FTRL",
+    "layer_context": "广告点击率预估模型稀疏 bias 项 FTRL step，超大稀疏特征一维权重，典型 L1 稀疏化场景",
+    "shapes": {
+      "varRef_shape": [4000000],
+      "accumRef_shape": [4000000],
+      "linearRef_shape": [4000000],
+      "grad_shape": [4000000],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lrPower_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "Transformer_FFN_FTRL",
+    "layer_context": "Transformer 编码器前馈层 FFN weight FTRL step，hidden 768 x ffn 3072",
+    "shapes": {
+      "varRef_shape": [768, 3072],
+      "accumRef_shape": [768, 3072],
+      "linearRef_shape": [768, 3072],
+      "grad_shape": [768, 3072],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lrPower_shape": [1]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "SmallScale_FTRL_Scalar0D",
+    "layer_context": "小规模模型 FTRL step，标量参数使用 0D shape 形式，覆盖 lr/l1/l2/lrPower 的 0D 标量分支",
+    "shapes": {
+      "varRef_shape": [256],
+      "accumRef_shape": [256],
+      "linearRef_shape": [256],
+      "grad_shape": [256],
+      "lr_shape": [],
+      "l1_shape": [],
+      "l2_shape": [],
+      "lrPower_shape": []
+    },
+    "dtypes": "float32"
+  }
+]

@@ -1,0 +1,7 @@
+{
+  "groups": ["sch_mode0", "sch_mode1"],
+  "paths": [
+    {"id": "T1K1", "reachability": "reachable", "group": "sch_mode0"},
+    {"id": "T2K1", "reachability": "reachable", "group": "sch_mode1"}
+  ]
+}

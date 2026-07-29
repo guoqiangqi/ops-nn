@@ -1,0 +1,92 @@
+{
+  "op_name": "apply_ftrl",
+  "platform": "npu_arch=DAV_3510, soc_version=ASCEND950, chip_model=Ascend950PR, core_count=64, ub_size=248",
+
+  "inputs": [
+    {
+      "name": "var",
+      "param_type": "REQUIRED",
+      "dtype": {"values": ["bfloat16", "float16", "float32"]},
+      "rank": {"min": 1, "max": 8},
+      "shape": {"constraints": ["ND format", "作为逐元素算子的基准 shape，accum/linear/grad 与其相同"]},
+      "value_domain": null
+    },
+    {
+      "name": "accum",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"sync_with": "var"},
+      "shape": {"sync_with": "var"},
+      "value_domain": {"type": "non_negative", "min": 0, "max": null}
+    },
+    {
+      "name": "linear",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"sync_with": "var"},
+      "shape": {"sync_with": "var"},
+      "value_domain": null
+    },
+    {
+      "name": "grad",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"sync_with": "var"},
+      "shape": {"sync_with": "var"},
+      "value_domain": null
+    },
+    {
+      "name": "lr",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"min": 0, "max": 1},
+      "shape": {"constraints": ["标量：0D 或 shape size 为 1 (apply_ftrl_tiling.cpp:44)"]},
+      "value_domain": {"type": "positive", "min": 0, "max": null}
+    },
+    {
+      "name": "l1",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"min": 0, "max": 1},
+      "shape": {"constraints": ["标量：0D 或 shape size 为 1 (apply_ftrl_tiling.cpp:44)"]},
+      "value_domain": {"type": "non_negative", "min": 0, "max": null}
+    },
+    {
+      "name": "l2",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"min": 0, "max": 1},
+      "shape": {"constraints": ["标量：0D 或 shape size 为 1 (apply_ftrl_tiling.cpp:44)"]},
+      "value_domain": {"type": "non_negative", "min": 0, "max": null}
+    },
+    {
+      "name": "lr_power",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"min": 0, "max": 1},
+      "shape": {"constraints": ["标量：0D 或 shape size 为 1 (apply_ftrl_tiling.cpp:44)"]},
+      "value_domain": {"type": "range", "min": null, "max": 0}
+    }
+  ],
+
+  "attributes": [
+    {
+      "name": "use_locking",
+      "type": "bool",
+      "range": "{false}（仅支持 False）",
+      "default": false,
+      "source": "apply_ftrl_proto.h:69"
+    }
+  ],
+
+  "outputs": [
+    {
+      "name": "var",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "shape": {"rule": "same_as_input", "input": "var", "source": "apply_ftrl_infershape.cpp:54"}
+    }
+  ],
+
+  "torch_npu_api_exposure": {}
+}
