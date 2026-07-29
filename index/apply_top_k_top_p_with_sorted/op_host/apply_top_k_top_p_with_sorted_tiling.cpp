@@ -270,7 +270,13 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
     OP_LOGD(opName_, "tilingKey: %u.", tilingKey_);
     uint32_t syncWorkspaceSize = SYS_WORKSPACESIZE;
     size_t* currentWorkspace = tilingcontext->GetWorkspaceSizes(1);
-    currentWorkspace[0] = onlyTopP_ > 0 ? syncWorkspaceSize + batchSize_ * vocabSize_ * FLOAT_BYTES : syncWorkspaceSize + batchSize_ * BLOCK_BYTES * 2;
+    if (onlyTopP_ > 0) {
+        currentWorkspace[0] = syncWorkspaceSize + batchSize_ * vocabSize_ * FLOAT_BYTES;
+    } else if (socVersion_ == NpuArch::DAV_2002) {
+        currentWorkspace[0] = syncWorkspaceSize + batchSize_ * BLOCK_BYTES * 2;
+    } else {
+        currentWorkspace[0] = syncWorkspaceSize + batchSize_ * FLOAT_BYTES;
+    }
 
     tilingData.SaveToBuffer(tilingcontext->GetRawTilingData()->GetData(),
                             tilingcontext->GetRawTilingData()->GetCapacity());
