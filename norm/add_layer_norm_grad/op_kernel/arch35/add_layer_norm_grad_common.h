@@ -51,9 +51,9 @@ __simd_callee__ inline void CopyToTensor(__ubuf__ T* dstAddr, RegTensor<float>& 
     }
 }
 
-__simd_callee__ inline void ReduceSumToScalar(RegTensor<float>& acc, __ubuf__ float* tmpAddr, MaskReg& pregFull, MaskReg& pregMerge)
+__simd_callee__ inline void ReduceSumToScalar(RegTensor<float>& acc, __ubuf__ float* tmpAddr, MaskReg& pregReduce, MaskReg& pregMerge)
 {
-    ReduceSum(acc, acc, pregFull);
+    ReduceSum(acc, acc, pregReduce);
     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpAddr, acc, pregMerge);
 }
 
