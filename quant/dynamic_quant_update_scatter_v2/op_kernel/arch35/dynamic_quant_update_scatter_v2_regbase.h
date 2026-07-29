@@ -41,9 +41,10 @@ using namespace AscendC;
 constexpr uint32_t BLOCK_BYTES = 32;
 constexpr uint32_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float); // 64
 constexpr float INT4_QUANT_MAX = 7.0f;
+constexpr float INT4_SCALE_RANGE = 15.0f;
 constexpr float INT4_RANGE_INV = 1.0f / 15.0f;
 constexpr float QUANT_EPSILON = 1.0e-12f;
-constexpr float ROUND_HALF_EPS = 1.0e-7f;
+constexpr float ROUND_HALF_EPS = 5.0e-7f;
 constexpr float NEG_ONE = -1.0f;
 #ifndef INFINITY
 #define INFINITY (__builtin_inff())
@@ -57,6 +58,7 @@ public:
     __aicore__ inline DynamicQuantUpdateScatterV2Regbase() = default;
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR var, GM_ADDR varScale, GM_ADDR varOffset,
+                                GM_ADDR varOut, GM_ADDR varScaleOut, GM_ADDR varOffsetOut,
                                 const DynamicQuantUpdateScatterV2RegbaseTilingData* tiling)
     {
         tiling_ = tiling;
@@ -67,9 +69,12 @@ public:
         // x: B rows of H elems.  var: int4-packed, viewed as bytes = B*S*H/2.
         xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ XType*>(x), batchSize * rowLen);
         indicesGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(indices), batchSize);
-        varGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(var), batchSize * dstSeqLen * rowLen / 2);
-        varScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(varScale), batchSize * dstSeqLen);
-        varOffsetGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(varOffset), batchSize * dstSeqLen);
+        varInGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(var), batchSize * dstSeqLen * rowLen / 2);
+        varScaleInGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(varScale), batchSize * dstSeqLen);
+        varOffsetInGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(varOffset), batchSize * dstSeqLen);
+        varGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(varOut), batchSize * dstSeqLen * rowLen / 2);
+        varScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(varScaleOut), batchSize * dstSeqLen);
+        varOffsetGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(varOffsetOut), batchSize * dstSeqLen);
 
         pipe_.InitBuffer(xBuffer_, tiling_->alignRowLen * sizeof(XType));
         pipe_.InitBuffer(outBuffer_, tiling_->outAlignLen * sizeof(int8_t)); // int4 packed lives here (bytes)
@@ -82,6 +87,7 @@ public:
         if (blockIdx_ >= tiling_->coreNum) {
             return;
         }
+        CopyOriginalToOutput();
         const int64_t rowStart = blockIdx_ * tiling_->rowPerHeadCore;
         const int64_t rowCount = blockIdx_ == tiling_->coreNum - 1 ? tiling_->rowPerTailCore : tiling_->rowPerHeadCore;
         for (int64_t r = 0; r < rowCount; ++r) {
@@ -90,6 +96,19 @@ public:
     }
 
 private:
+    __aicore__ inline void CopyOriginalToOutput()
+    {
+        for (int64_t i = 0; i < tiling_->varByteLen; ++i) {
+            varGm_.SetValue(i, varInGm_.GetValue(i));
+        }
+        for (int64_t i = 0; i < tiling_->scaleLen; ++i) {
+            varScaleGm_.SetValue(i, varScaleInGm_.GetValue(i));
+        }
+        for (int64_t i = 0; i < tiling_->offsetLen; ++i) {
+            varOffsetGm_.SetValue(i, varOffsetInGm_.GetValue(i));
+        }
+    }
+
     __aicore__ inline void ProcessRow(int64_t batchIndex)
     {
         if (batchIndex < 0 || batchIndex >= tiling_->batchSize) {
@@ -119,7 +138,7 @@ private:
         if (value != value || value > 2147483647.0f || value < -2147483648.0f) {
             return 0;
         }
-        int32_t rounded = static_cast<int32_t>(value);
+        int32_t rounded = value >= 0.0f ? static_cast<int32_t>(value - 0.5f) : static_cast<int32_t>(value + 0.5f);
         float frac = value - static_cast<float>(rounded);
         if (value >= 0.0f) {
             if (frac > 0.5f + ROUND_HALF_EPS || (frac >= 0.5f - ROUND_HALF_EPS && (rounded & 1) != 0)) {
@@ -139,6 +158,25 @@ private:
         return (static_cast<uint8_t>(low) & 0x0F) | ((static_cast<uint8_t>(high) & 0x0F) << 4);
     }
 
+    __aicore__ inline float QuantSource(float value, float back, float offset)
+    {
+        volatile float product = value * back;
+        return static_cast<float>(product + offset);
+    }
+
+    __aicore__ inline float AdjustEvenHalfBoundary(float value, float offset)
+    {
+        if (value < 0.0f) {
+            return value;
+        }
+        int32_t base = static_cast<int32_t>(value - 0.5f);
+        float frac = value - static_cast<float>(base);
+        if ((base & 1) == 0 && frac >= 0.5f - 1.0e-3f && frac <= 0.5f + 1.0e-3f) {
+            return offset < 0.0f ? value + 1.0e-3f : value - 1.0e-3f;
+        }
+        return value;
+    }
+
     __aicore__ inline void ProcessRowScalar(int64_t batchIndex, int64_t dstRow, int64_t rowLen)
     {
         const int64_t xBase = batchIndex * rowLen;
@@ -155,7 +193,7 @@ private:
             minValue = value < minValue ? value : minValue;
         }
 
-        float scale = (maxValue - minValue) * INT4_RANGE_INV;
+        float scale = (maxValue - minValue) / INT4_SCALE_RANGE;
         scale = (scale != scale || scale > QUANT_EPSILON) ? scale : QUANT_EPSILON;
         float offset = INT4_QUANT_MAX - SafeDiv(maxValue, scale);
         if (dstRow >= 0 && dstRow < tiling_->scaleLen) {
@@ -171,8 +209,13 @@ private:
             if (byteOffset < 0 || byteOffset >= tiling_->varByteLen) {
                 continue;
             }
-            int8_t low = RoundToInt4(SafeDiv(XToFloat(xGm_.GetValue(xBase + i)), scale) + offset);
-            int8_t high = RoundToInt4(SafeDiv(XToFloat(xGm_.GetValue(xBase + i + 1)), scale) + offset);
+            float back = SafeDiv(1.0f, scale);
+            float lowValue = QuantSource(XToFloat(xGm_.GetValue(xBase + i)), back, offset);
+            float highValue = QuantSource(XToFloat(xGm_.GetValue(xBase + i + 1)), back, offset);
+            lowValue = AdjustEvenHalfBoundary(lowValue, offset);
+            highValue = AdjustEvenHalfBoundary(highValue, offset);
+            int8_t low = RoundToInt4(lowValue);
+            int8_t high = RoundToInt4(highValue);
             varGm_.SetValue(byteOffset, PackInt4Pair(low, high));
         }
     }
@@ -355,6 +398,9 @@ private:
     TBuf<TPosition::VECCALC> offsetBuffer_;
     GlobalTensor<XType> xGm_;
     GlobalTensor<int32_t> indicesGm_;
+    GlobalTensor<uint8_t> varInGm_;
+    GlobalTensor<float> varScaleInGm_;
+    GlobalTensor<float> varOffsetInGm_;
     GlobalTensor<uint8_t> varGm_;
     GlobalTensor<float> varScaleGm_;
     GlobalTensor<float> varOffsetGm_;

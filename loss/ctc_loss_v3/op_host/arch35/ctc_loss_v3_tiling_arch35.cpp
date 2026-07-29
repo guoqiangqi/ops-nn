@@ -30,6 +30,7 @@ static const size_t LOG_PROBS_IDX = 0;
 static const size_t TARGETS_IDX = 1;
 static const size_t INPUT_LENGTHS_IDX = 2;
 static const size_t TARGET_LENGTHS_IDX = 3;
+static const size_t LOG_ALPHA_IDX = 1;
 static const size_t ZERO_INFINITY_IDX = 2;
 
 static const size_t INT64_SIZE = 8;
@@ -128,6 +129,23 @@ inline static bool IsLargeSize(int64_t logProbsDimSize0, int64_t logProbsDimSize
            (maxTargetLength > INT32_MAX) || (logProbsDimSize0 * logProbsDimSize1 > INT32_MAX) ||
            (logProbsDimSize0 * logProbsDimSize1 * logProbsDimSize2 > INT32_MAX) ||
            (logProbsDimSize0 * logProbsDimSize1 * (DIM2 * maxTargetLength + DIM1) > INT32_MAX);
+}
+
+inline static int64_t GetFallbackMaxTargetFromOutput(gert::TilingContext* context, int64_t batchSize,
+                                                     int64_t maxInputLength, int64_t shapeFallback)
+{
+    auto logAlphaShape = context->GetOutputShape(LOG_ALPHA_IDX);
+    if (logAlphaShape == nullptr) {
+        OP_LOGI(context->GetNodeName(), "log_alpha output shape unavailable, using input shape fallback");
+        return shapeFallback;
+    }
+    const auto logAlphaStorageShape = logAlphaShape->GetStorageShape();
+    if (logAlphaStorageShape.GetDimNum() != DIM3 || logAlphaStorageShape.GetDim(DIM0) != batchSize ||
+        logAlphaStorageShape.GetDim(DIM1) != maxInputLength || logAlphaStorageShape.GetDim(DIM2) <= 0) {
+        OP_LOGI(context->GetNodeName(), "log_alpha output shape is not static N,T,S, using input shape fallback");
+        return shapeFallback;
+    }
+    return (logAlphaStorageShape.GetDim(DIM2) - 1) / static_cast<int64_t>(DIM2);
 }
 
 ge::graphStatus Tiling4CTCLossV3ForAscendC(gert::TilingContext* context)
@@ -244,7 +262,10 @@ ge::graphStatus Tiling4CTCLossV3ForAscendC(gert::TilingContext* context)
     bool hasTargetLengthsData = false;
     // For 1D targets: maxTargetLength <= sum(target_lengths) = targetsShapeSize, and <= maxInputLength
     // For 2D targets: maxTargetLength <= tgSDim (exact upper bound)
-    int64_t fallbackMaxTarget = (targetsDim == DIM2) ? tgSDim : std::min(targetsShape.GetShapeSize(), logProbsDimSize0);
+    int64_t shapeFallbackMaxTarget = (targetsDim == DIM2) ? tgSDim :
+                                                            std::min(targetsShape.GetShapeSize(), logProbsDimSize0);
+    int64_t fallbackMaxTarget = GetFallbackMaxTargetFromOutput(context, batchSize, maxInputLength,
+                                                               shapeFallbackMaxTarget);
     if (targetLengthsDtype == DT_INT32) {
         const auto targetLengthsDataInt32 = targetLengths->GetData<int32_t>();
         hasTargetLengthsData = (targetLengthsDataInt32 != nullptr);
@@ -359,7 +380,7 @@ ge::graphStatus Tiling4CTCLossV3ForAscendC(gert::TilingContext* context)
     if (threadsTarget >= dim2) {
         threadsTarget = DIM2 * maxTargetLength + 1;
     }
-    int32_t blockDimX = Ops::Base::CeilAlign(threadsTarget, BLOCK);
+    blockDimX = Ops::Base::CeilAlign(threadsTarget, static_cast<int32_t>(BLOCK));
     int32_t threadsMaxBatch = MAX_THREAD / blockDimX;
     OP_CHECK_IF(totalCoreNum == 0,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("Tiling4CTCLossV3ForAscendC", "parameter", "invalid",

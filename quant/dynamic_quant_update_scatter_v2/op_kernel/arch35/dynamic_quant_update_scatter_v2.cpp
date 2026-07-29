@@ -34,6 +34,6 @@ extern "C" __global__ __aicore__ void dynamic_quant_update_scatter_v2(GM_ADDR x,
     }
     GET_TILING_DATA_WITH_STRUCT(DynamicQuantUpdateScatterV2RegbaseTilingData, tilingData, tiling);
     DynamicQuantUpdateScatterV2Regbase<DTYPE_X, DTYPE_VAR> op;
-    op.Init(x, indices, varOut, varScaleOut, varOffsetOut, &tilingData);
+    op.Init(x, indices, var, varScale, varOffset, varOut, varScaleOut, varOffsetOut, &tilingData);
     op.Process();
 }
