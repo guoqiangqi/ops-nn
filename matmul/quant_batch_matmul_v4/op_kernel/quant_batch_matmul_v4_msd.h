@@ -148,23 +148,22 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::Init(GM_ADDR x, GM_ADDR y, GM_A
 
 __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTensor<int8_t> dst, const GlobalTensor<int8_t> src) {
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
-    // 310P: DataCopyPad is banned (api-replacement-table.md line 84).
-    // Replacement: DataCopyPadCustom pattern (api-replacement-table.md line 106-131).
-    // DataCopyExtParams.blockLen is in BYTES; DataCopyParams.blockLen is in 32B blocks.
-    // DataCopyPad copies exactly blockLen bytes; DataCopy rounds up to 32B boundary.
-    // For non-aligned sizes, DataCopy reads stale GM data into UB tail.
-    // DataCopyPadCustom handles this by copying aligned size and noting stale tail.
+    // 310P: DataCopyPad banned. Use moe_finalize_routing_v2 pattern
+    // (moe_finalize_routing_v2_common.h line 44-64).
+    // blockLen is in BYTES (DataCopyPad semantics), convert to 32B blocks for DataCopy.
     int64_t elem        = kSize_;                              // bytes = elements for int8_t
     int64_t numPerBlock = 32 / sizeof(int8_t);                 // = 32
     int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;
 
-    DataCopyParams cp = {1, static_cast<uint16_t>(alignElem / numPerBlock), 0, 0};
-    DataCopy(dst, src, cp);
-    // Unaligned tail (alignElem - elem bytes) contains stale GM data.
-    // Consumer (VectorCompute) processes exactly kSize_ elements via
-    // Cast/Muls/And with kSize_ count, so stale tail is not processed.
-    // Per api-replacement-table.md line 124-125: "UB tail bytes are stale
-    // and must be masked by the consumer (Duplicate / SetVectorMask)."
+    if (likely(alignElem == elem)) {
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 0, 0};
+        DataCopy(dst, src, copyParams);
+    } else {
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 0, 0};
+        for (uint32_t i = 0; i < 1; i++) {
+            DataCopy(dst[i * alignElem], src[i * elem], copyParams);
+        }
+    }
 #else
     DataCopyPadExtParams<int8_t> padParams;
     DataCopyExtParams xTensorParams{1, static_cast<uint32_t>(kSize_), 1, 1, 0};
@@ -172,41 +171,24 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTenso
 #endif
 }
 
-__aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyUbToGm(const GlobalTensor<int8_t> dst, const LocalTensor<int8_t> src) {
+__aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyUbToGm(GlobalTensor<int8_t> dst, const LocalTensor<int8_t> src) {
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
-    // 310P: DataCopyPad is banned (api-replacement-table.md line 84).
-    // Replacement: DataCopyCustom pattern with needBack rollback
-    // (api-replacement-table.md line 90-91, v200.h line 70-101).
+    // 310P: DataCopyPad banned. Use moe_finalize_routing_v2 pattern
+    // (moe_finalize_routing_v2_common.h line 66-87).
+    // blockLen is in BYTES (DataCopyPad semantics), convert to 32B blocks for DataCopy.
     // int4 packed as int8 in storage; kSize_/2 int8 bytes = kSize_ int4 elements.
-    uint32_t calCount = kSize_ / 2;  // int4 count -> int8 byte count
-    constexpr uint32_t numPerBlock = 32U / sizeof(int8_t);  // = 32
-    if (calCount % numPerBlock == 0) {
-        // Aligned: single burst — exact byte count, no stale data written to GM
-        DataCopyParams cp;
-        cp.blockLen = static_cast<uint16_t>(calCount / numPerBlock);
-        DataCopy(dst, src, cp);
+    int64_t elem        = kSize_ / 2;                          // int8 bytes
+    int64_t numPerBlock = 32 / sizeof(int8_t);                 // = 32
+    int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;
+
+    if (likely(alignElem == elem)) {
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 0, 0};
+        DataCopy(dst, src, copyParams);
     } else {
-        // Non-aligned: copy aligned part, then needBack rollback for tail
-        // (api-replacement-table.md line 90-91, v200.h line 80-99)
-        uint32_t numAligned = calCount / numPerBlock * numPerBlock;
-        if (calCount * sizeof(int8_t) < 32U) {
-            // Very small: element-by-element
-            for (uint32_t i = 0; i < calCount; ++i) {
-                dst.SetValue(i, src.GetValue(i));
-            }
-            return;
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 0, 0};
+        for (uint32_t i = 0; i < 1; i++) {
+            DataCopy(dst[i * elem], src[i * alignElem], copyParams);
         }
-        DataCopy(dst, src, numAligned);
-        event_t eventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
-        SetFlag<HardEvent::MTE3_S>(eventID);
-        WaitFlag<HardEvent::MTE3_S>(eventID);
-        uint32_t rollbackEle    = calCount - numAligned;
-        uint32_t rollbackDstIdx = numAligned - numPerBlock;
-        uint32_t rollbackSrcIdx = rollbackDstIdx + rollbackEle;
-        for (uint32_t i = 0; i < numPerBlock; ++i) {
-            src.SetValue(rollbackDstIdx + i, src.GetValue(rollbackSrcIdx + i));
-        }
-        DataCopy(dst[calCount - numPerBlock], src[rollbackDstIdx], numPerBlock);
     }
 #else
     DataCopyExtParams xTensorParams{1, static_cast<uint32_t>(kSize_ / 2), 1, 1, 0};
