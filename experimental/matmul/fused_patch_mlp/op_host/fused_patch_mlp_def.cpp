@@ -21,6 +21,7 @@ class FusedPatchMlp : public OpDef {
 public:
     explicit FusedPatchMlp(const char* name) : OpDef(name)
     {
+        // The generated Ascend C kernel receives this input dtype through the compile-time DTYPE_X macro.
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType(kDtypes)

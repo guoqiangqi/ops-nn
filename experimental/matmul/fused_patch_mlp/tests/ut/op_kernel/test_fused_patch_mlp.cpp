@@ -21,38 +21,41 @@
 #include "tikicpulib.h"
 #include "../../../op_kernel/fused_patch_mlp.h"
 
-#define FUSED_PATCH_MLP_UT_IMPL(T, USE_MDL)                     \
-    do {                                                        \
-        FusedPatchMlp::KernelFusedPatchMlp<T, USE_MDL> op;      \
-        op.Init(x, weights, biases, y, workspace, &tilingData); \
-        op.Process();                                           \
+#define FUSED_PATCH_MLP_UT_IMPL(T, USE_MDL, PIPELINE_GELU)                     \
+    do {                                                                       \
+        FusedPatchMlp::KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU> op;      \
+        op.Init(x, weights, biases, y, workspace, &tilingData);                \
+        op.Process();                                                          \
     } while (0)
 
 // The production entry is a MIX kernel. TmSim executes its AIC and AIV tasks as separate serial processes, which
 // cannot model the per-layer Matmul -> GELU dependency used by the __CCE_KT_TEST__ implementation. Keep that
 // production metadata out of the CPU UT and exercise the same kernel classes through a single-core AIC wrapper.
-extern "C" __global__ __aicore__ void fused_patch_mlp_aic_only_test_kernel(GM_ADDR x, GM_ADDR weights, GM_ADDR biases,
-                                                                           GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
-{
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-    // TmSim derives its launch mode from all kernel metadata linked into the UT executable. The production MIX
-    // entry can therefore make it start AIV processes even for this AIC-only wrapper. The __CCE_KT_TEST__ Process
-    // path performs Matmul and GELU sequentially on AIC, so the extra AIV processes must not enter Matmul.
-    if ASCEND_IS_AIV {
-        return;
+#define DEFINE_FUSED_PATCH_MLP_UT_KERNEL(NAME, T)                                                     \
+    extern "C" __global__ __aicore__ void NAME(GM_ADDR x, GM_ADDR weights, GM_ADDR biases, GM_ADDR y, \
+                                                 GM_ADDR workspace, GM_ADDR tiling)                    \
+    {                                                                                                  \
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);                                                \
+        if ASCEND_IS_AIV {                                                                             \
+            return;                                                                                    \
+        }                                                                                              \
+        GET_TILING_DATA(tilingData, tiling);                                                            \
+        if (TILING_KEY_IS(1)) {                                                                        \
+            FUSED_PATCH_MLP_UT_IMPL(T, false, false);                                                  \
+        } else if (TILING_KEY_IS(21)) {                                                                \
+            FUSED_PATCH_MLP_UT_IMPL(T, false, false);                                                  \
+        } else if (TILING_KEY_IS(11)) {                                                                \
+            FUSED_PATCH_MLP_UT_IMPL(T, true, false);                                                   \
+        } else if (TILING_KEY_IS(31)) {                                                                \
+            FUSED_PATCH_MLP_UT_IMPL(T, true, true);                                                    \
+        }                                                                                              \
     }
-    GET_TILING_DATA(tilingData, tiling);
-    if (TILING_KEY_IS(1)) {
-        FUSED_PATCH_MLP_UT_IMPL(half, false);
-    } else if (TILING_KEY_IS(2)) {
-        FUSED_PATCH_MLP_UT_IMPL(bfloat16_t, false);
-    } else if (TILING_KEY_IS(3)) {
-        FUSED_PATCH_MLP_UT_IMPL(float, false);
-    } else if (TILING_KEY_IS(11)) {
-        FUSED_PATCH_MLP_UT_IMPL(half, true);
-    }
-}
 
+DEFINE_FUSED_PATCH_MLP_UT_KERNEL(fused_patch_mlp_fp16_test_kernel, half)
+DEFINE_FUSED_PATCH_MLP_UT_KERNEL(fused_patch_mlp_bf16_test_kernel, bfloat16_t)
+DEFINE_FUSED_PATCH_MLP_UT_KERNEL(fused_patch_mlp_fp32_test_kernel, float)
+
+#undef DEFINE_FUSED_PATCH_MLP_UT_KERNEL
 #undef FUSED_PATCH_MLP_UT_IMPL
 
 namespace {
@@ -172,7 +175,13 @@ void RunOneCase(const std::string& dtype, uint64_t tilingKey, uint32_t elementSi
     auto* tiling = reinterpret_cast<FusedPatchMlpTilingData*>(rawTiling);
     GenerateTiling(m, hidden, patch, layers, elementSize, geluMode, geluTileSize, *tiling);
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(fused_patch_mlp_aic_only_test_kernel, 1, x, weights, biases, y, workspace, rawTiling);
+    if (dtype == "float16") {
+        ICPU_RUN_KF(fused_patch_mlp_fp16_test_kernel, 1, x, weights, biases, y, workspace, rawTiling);
+    } else if (dtype == "bfloat16") {
+        ICPU_RUN_KF(fused_patch_mlp_bf16_test_kernel, 1, x, weights, biases, y, workspace, rawTiling);
+    } else {
+        ICPU_RUN_KF(fused_patch_mlp_fp32_test_kernel, 1, x, weights, biases, y, workspace, rawTiling);
+    }
     WriteFile(directory + "/" + dtype + "_output_fused_patch_mlp.bin", y, ySize);
 
     AscendC::GmFree(x);
@@ -186,9 +195,9 @@ void RunOneCase(const std::string& dtype, uint64_t tilingKey, uint32_t elementSi
 
 TEST_F(FusedPatchMlpKernelTest, Float16RowWise) { RunOneCase("float16", 1, 2, 0, 64); }
 
-TEST_F(FusedPatchMlpKernelTest, Bfloat16RowWise) { RunOneCase("bfloat16", 2, 2, 0, 64); }
+TEST_F(FusedPatchMlpKernelTest, Bfloat16RowWise) { RunOneCase("bfloat16", 1, 2, 0, 64); }
 
-TEST_F(FusedPatchMlpKernelTest, Float32RowWise) { RunOneCase("float32", 3, 4, 0, 64); }
+TEST_F(FusedPatchMlpKernelTest, Float32RowWise) { RunOneCase("float32", 1, 4, 0, 64); }
 
 TEST_F(FusedPatchMlpKernelTest, Float16FlatTiled) { RunOneCase("float16", 1, 2, 1, 128); }
 

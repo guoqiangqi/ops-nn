@@ -160,23 +160,23 @@ void RunTilingCase(ge::DataType dtype, int64_t expectedKey, size_t rows, uint32_
 
 TEST_F(FusedPatchMlpTilingTest, SmallShapeKeepsRowWiseFp16Path) { RunTilingCase(ge::DT_FLOAT16, 1, 4, GELU_MODE_ROW); }
 
-TEST_F(FusedPatchMlpTilingTest, DtypeKeysRemainStable)
+TEST_F(FusedPatchMlpTilingTest, DtypesShareExecutionPathKey)
 {
-    RunTilingCase(ge::DT_BF16, 2, 4, GELU_MODE_ROW);
-    RunTilingCase(ge::DT_FLOAT, 3, 4, GELU_MODE_ROW);
+    RunTilingCase(ge::DT_BF16, 1, 4, GELU_MODE_ROW);
+    RunTilingCase(ge::DT_FLOAT, 1, 4, GELU_MODE_ROW);
 }
 
 TEST_F(FusedPatchMlpTilingTest, LargeShapeUsesFlatUbTiling)
 {
     // 192 KiB UB: the three-FP32-buffer half path uses an 8192-element tile; FP32 remains at 4096.
     RunTilingCase(ge::DT_FLOAT16, 1, 4096, GELU_MODE_FLAT, 256, 3, 64, 0, 0, 8192);
-    RunTilingCase(ge::DT_FLOAT, 3, 4096, GELU_MODE_FLAT, 256, 3, 64, 0, 0, 4096);
+    RunTilingCase(ge::DT_FLOAT, 1, 4096, GELU_MODE_FLAT, 256, 3, 64, 0, 0, 4096);
 }
 
 TEST_F(FusedPatchMlpTilingTest, LargeHiddenUsesMdlMatmulPath)
 {
     RunTilingCase(ge::DT_FLOAT16, 31, 4096, GELU_MODE_FLAT, 5120, 3, 16, 512, 256, 0, 4, 8);
-    RunTilingCase(ge::DT_BF16, 32, 4096, GELU_MODE_FLAT, 5120, 3, 16, 512, 256, 0, 4, 8);
+    RunTilingCase(ge::DT_BF16, 31, 4096, GELU_MODE_FLAT, 5120, 3, 16, 512, 256, 0, 4, 8);
 }
 
 TEST_F(FusedPatchMlpTilingTest, TwoLayersKeepStableNonPipelinedMdlPath)
