@@ -157,8 +157,7 @@ std::shared_ptr<Graph> BuildMatMulLikeGraph(const std::string& name, const char*
 }
 
 std::shared_ptr<Graph> BuildBatchMatMulReduceGraph(const std::string& name, const char* opType,
-                                                   const std::vector<int64_t>& aDims,
-                                                   const std::vector<int64_t>& bDims,
+                                                   const std::vector<int64_t>& aDims, const std::vector<int64_t>& bDims,
                                                    const std::vector<int64_t>& outDims,
                                                    const std::vector<int64_t>& reduceOutDims, DataType dtype,
                                                    bool transX1, bool transX2, bool withCast = false)
@@ -229,8 +228,7 @@ std::shared_ptr<Graph> BuildBatchMatMulReduceGraph(const std::string& name, cons
                           .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                           .IrDefAttrs({{"axes", CompliantNodeBuilder::kEsAttrRequired, "ListInt",
                                         CreateFrom(std::vector<int64_t>{0})},
-                                       {"keep_dims", CompliantNodeBuilder::kEsAttrRequired, "Bool",
-                                        CreateFrom(false)}})
+                                       {"keep_dims", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)}})
                           .Build();
     AddEdgeAndUpdatePeerDesc(*graph, *nextInput.GetProducer(), nextInput.GetProducerOutIndex(), reduceNode, 0);
     TensorDesc nextOutDesc;
@@ -388,8 +386,8 @@ TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusionKNot1NotChangedFail)
 TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusion91095NotChangedFail)
 {
     SetPlatformInfo91095();
-    auto graph = BuildMatMulLikeGraph("bmmToMul91095", "BatchMatMul", {4800, 300, 1}, {4800, 1, 256},
-                                      {4800, 300, 256}, DT_FLOAT, false, false);
+    auto graph = BuildMatMulLikeGraph("bmmToMul91095", "BatchMatMul", {4800, 300, 1}, {4800, 1, 256}, {4800, 300, 256},
+                                      DT_FLOAT, false, false);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
     BatchMatMulToMulFusionPass pass;
@@ -415,8 +413,8 @@ TEST_F(BatchMatMulToMulFusionPassTest, bmmV2ToReduceSumDNotChangedFail)
 // BatchMatMulV2 --> ReduceSumD --> Output; k!=1
 TEST_F(BatchMatMulToMulFusionPassTest, bmmV2ToReduceSumDKNot1NotChangedFail)
 {
-    auto graph = BuildBatchMatMulReduceGraph("bmmV2ToReduceSumDKNot1", "BatchMatMulV2", {5120, 35, 29},
-                                             {5120, 29, 64}, {5120, 35, 64}, {35, 64}, DT_FLOAT16, false, false);
+    auto graph = BuildBatchMatMulReduceGraph("bmmV2ToReduceSumDKNot1", "BatchMatMulV2", {5120, 35, 29}, {5120, 29, 64},
+                                             {5120, 35, 64}, {35, 64}, DT_FLOAT16, false, false);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
     BatchMatMulToMulFusionPass pass;
@@ -427,9 +425,8 @@ TEST_F(BatchMatMulToMulFusionPassTest, bmmV2ToReduceSumDKNot1NotChangedFail)
 // BatchMatMulV2 --> Cast32 --> ReduceSumD --> Output
 TEST_F(BatchMatMulToMulFusionPassTest, bmmV2ToCastReduceSumDNotChangedFail)
 {
-    auto graph = BuildBatchMatMulReduceGraph("bmmV2ToCastReduceSumD", "BatchMatMulV2", {5120, 512, 1},
-                                             {5120, 1, 1024}, {5120, 512, 1024}, {512, 1024}, DT_FLOAT16, false, false,
-                                             true);
+    auto graph = BuildBatchMatMulReduceGraph("bmmV2ToCastReduceSumD", "BatchMatMulV2", {5120, 512, 1}, {5120, 1, 1024},
+                                             {5120, 512, 1024}, {512, 1024}, DT_FLOAT16, false, false, true);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
     BatchMatMulToMulFusionPass pass;
@@ -441,8 +438,8 @@ TEST_F(BatchMatMulToMulFusionPassTest, bmmV2ToCastReduceSumDNotChangedFail)
 
 TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFp16Success)
 {
-    auto graph = BuildMatMulLikeGraph("bmmToMulFp16", "BatchMatMul", {4800, 300, 1}, {4800, 1, 256},
-                                      {4800, 300, 256}, DT_FLOAT16, false, false);
+    auto graph = BuildMatMulLikeGraph("bmmToMulFp16", "BatchMatMul", {4800, 300, 1}, {4800, 1, 256}, {4800, 300, 256},
+                                      DT_FLOAT16, false, false);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
     BatchMatMulToMulFusionPass pass;
@@ -455,8 +452,8 @@ TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFp16Success)
 
 TEST_F(BatchMatMulToMulFusionPassTest, bmmToMul4DimSuccess)
 {
-    auto graph = BuildMatMulLikeGraph("bmmToMul4Dim", "BatchMatMul", {7200, 2, 1, 1}, {7200, 2, 1, 1},
-                                      {7200, 2, 1, 1}, DT_FLOAT, false, false);
+    auto graph = BuildMatMulLikeGraph("bmmToMul4Dim", "BatchMatMul", {7200, 2, 1, 1}, {7200, 2, 1, 1}, {7200, 2, 1, 1},
+                                      DT_FLOAT, false, false);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
     BatchMatMulToMulFusionPass pass;
