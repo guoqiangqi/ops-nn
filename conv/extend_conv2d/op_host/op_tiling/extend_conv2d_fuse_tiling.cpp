@@ -9,19 +9,18 @@
  */
 
 /*!
- * \file conv2d_v2_mdc_tiling.cpp
+ * \file extend_conv2d_mdc_tiling.cpp
  * \brief
  */
-
-#include "arch35/conv2d_v2_base_tiling.h"
-
+#include "error_util.h"
+#include "conv2d_v2/op_host/op_tiling/arch35/conv2d_v2_base_tiling.h"
 #include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
-#include "common/op_host/op_tiling/conv_tiling_templates_registry.h"
+#include "../../../common/op_host/op_tiling/conv_tiling_templates_registry.h"
 
 using namespace optiling::conv_ops_tiling;
 
 namespace optiling {
-// using op_tiling register capability in "tiling_templates_registry" for AscendC conv2d operator
-CONV_REGISTER_TILING_TEMPLATE(Conv2DV2, Conv2dBaseTiling, static_cast<int32_t>(NpuArch::DAV_5102), 1);
+// using op_tiling register capability in "tiling_templates_registry" for AscendC extendconv2d operator
+CONV_REGISTER_TILING_TEMPLATE(ExtendConv2D, Conv2dBaseTiling, static_cast<int32_t>(NpuArch::DAV_5102), 1);
 } // namespace optiling

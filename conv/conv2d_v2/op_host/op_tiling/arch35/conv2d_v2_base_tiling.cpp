@@ -37,6 +37,7 @@ ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
         opInfo_->aicoreNum = ascendcPlatform.GetCoreNumAic();
         opInfo_->npuArch = ascendcPlatform.GetCurNpuArch();
+        opInfo_->isCubeVectorFuse = IsCubeVectorFuseSoc(platformInfoPtr);
         opInfo_->aivNum = ascendcPlatform.GetCoreNumAiv();
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, opInfo_->l1Size);
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, opInfo_->l0aSize);
@@ -55,6 +56,7 @@ ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
 void Conv2dBaseTiling::SetApiInputPlatformInfo()
 {
     apiInputPlatformInfo.npuArch = opInfo_->npuArch;
+    apiInputPlatformInfo.isCubeVectorFuse = opInfo_->isCubeVectorFuse;
     apiInputPlatformInfo.l1Size = opInfo_->l1Size;
     apiInputPlatformInfo.l0CSize = opInfo_->l0cSize;
     apiInputPlatformInfo.l0ASize = opInfo_->l0aSize;
@@ -206,7 +208,7 @@ void Conv2dBaseTiling::GetDescInfo()
         descInfo_.biasFormat = static_cast<ge::Format>(
             GetPrimaryFormat(context_->GetOptionalInputDesc(biasIndex)->GetStorageFormat()));
     }
-    if (IsMdcSoc(opInfo_->npuArch)) {
+    if (opInfo_->isCubeVectorFuse) {
         paramInfo_.paramsFormat = {descInfo_.fMapFormat, GetWeightFormat(), descInfo_.outFormat};
     } else {
         paramInfo_.paramsFormat = {descInfo_.fMapFormat, descInfo_.weightFormat, descInfo_.outFormat};
@@ -220,7 +222,7 @@ void Conv2dBaseTiling::GetDescInfo()
 
 bool Conv2dBaseTiling::IsEnableC04()
 {
-    if (IsMdcSoc(opInfo_->npuArch)) {
+    if (opInfo_->isCubeVectorFuse) {
         return descInfo_.weightFormat == ge::Format::FORMAT_FRACTAL_Z_C04;
     }
 
