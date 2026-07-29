@@ -13,6 +13,14 @@
 // 新增模板（无 CCE 对应），预留扩展
 // 初始版本不实现，blockSize>1 回退到模板 A
 
+// ───────────── 小白入门解读 ─────────────
+// 这个模板预留给 1 < blockSize ≤ 阈值 的中间场景(block 内不止 1 个元素，但也不算太多)。
+// 计划思路("分组归约"): 因为 block 内有多个元素，不能像 Template E 那样直接向量 Add，
+//   需要先用 ReduceSum 把每个 block 内的 blockSize 个元素归约成一个标量，
+//   再把这些标量跨 block 用向量 Add 累加，最终得到每个 slice 的范数。
+// 但当前初始版本尚未实现这个逻辑，所以当 blockSize > 1 时会回退到 Template A 处理。
+// 等后续补齐后，本模板才会在 blockSize 适中时启用以获得更好性能。
+
 #ifndef _RENORM_BM_VG_H_
 #define _RENORM_BM_VG_H_
 

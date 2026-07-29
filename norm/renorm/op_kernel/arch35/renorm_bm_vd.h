@@ -15,6 +15,26 @@
 // 累加方式: 向量 Add (无 ReduceSum, 无标量同步)
 // 两 Pass: Pass1 计算范数向量, Pass2 应用 scale
 
+// ───────────── 小白入门解读 ─────────────
+// 这个模板处理 blockSize=1 的特殊场景。回忆 renorm 的 GM 布局:
+//   [numBlocks, sliceCount, blockSize]，当 blockSize=1 时退化为 [numBlocks, sliceCount]。
+// 每一行(一个 block)有 sliceCount 个元素，renorm 要沿 sliceCount 维度算范数。
+//
+// 多核切分策略: sliceCount 足够大(≥核数)，所以把 sliceCount 维度切给多核，
+//   每核负责一段连续的 slice；每核都要遍历全部 numBlocks 个 block。
+//
+// 为什么用"向量累加"而不是 ReduceSum?
+//   普通做法是把一个 block 的 sliceCount 个元素 ReduceSum 归约成一个标量范数，
+//   但归约成标量后多核之间难以同步、且 ReduceSum 有额外开销。
+//   这里换思路: normLocal 是一个长度为 alignedLen(≈sliceTileLength) 的"范数向量"，
+//   每来一个 block，把它的 sliceTile 个元素 Cast 到 FP32 后直接 Add 到 normLocal 对应位置。
+//   遍历完 numBlocks 个 block 后，normLocal[i] 就是第 i 个 slice 的范数(累加值)。
+//   全程是向量运算，没有标量归约，也没有跨 block 的标量同步。
+//
+// 两个 Pass:
+//   Pass1: 遍历所有 block，把每个 block 的元素按 normMode 变换后向量 Add 到 normLocal → 得到范数向量
+//   Pass2: 用 normLocal 算出 scale 向量，再遍历所有 block，把 输入*scale 写回输出
+
 #ifndef _RENORM_BM_VD_H_
 #define _RENORM_BM_VD_H_
 
@@ -95,6 +115,11 @@ __aicore__ inline void RenormBmVd<D_T_X>::Init(GM_ADDR x, GM_ADDR y, const Renor
     int64_t typeSize = sizeof(D_T_X);
     int64_t alignedTile = (sliceTileLength_ + CMP_ALIGN - 1) / CMP_ALIGN * CMP_ALIGN;
 
+    // 双缓冲(double buffering): 分配 dataBuf0/dataBuf1 两个同样大小的输入缓冲区。
+    // 流水线中 MTE2(从 GM 加载数据到 UB) 和 V(向量计算) 是异步并行的:
+    //   当 V 正在处理 dataBuf0 的数据时，MTE2 可以同时把下一批数据加载到 dataBuf1；
+    //   下一轮两者交换角色。这样"加载"和"计算"重叠，隐藏了 GM 访存延迟。
+    // 如果只用一个 buffer，V 必须等 MTE2 加载完才能算，MTE2 必须等 V 算完才能覆写，串行执行慢一倍。
     pipe.InitBuffer(dataBuf0, alignedTile * typeSize);
     pipe.InitBuffer(dataBuf1, alignedTile * typeSize);
     pipe.InitBuffer(workBuf, alignedTile * sizeof(float));
@@ -173,9 +198,18 @@ __aicore__ inline void RenormBmVd<D_T_X>::Process()
         int64_t alignedLen = (currentSliceTile + CMP_ALIGN - 1) / CMP_ALIGN * CMP_ALIGN;
 
         // === Pass 1: 向量累加范数 (双缓冲) ===
+        // "向量累加"概念: normLocal 是一个 alignedLen 长度的 FP32 向量(不是标量)。
+        // 每个 block 的 sliceTile 个元素 Cast 到 FP32 后，直接 Add 到 normLocal 的对应位置。
+        // 注意: 这里不用 ReduceSum 把一个 block 归约成标量，而是保持向量形态，
+        // 让每个 normLocal[i] 独立累加第 i 个 slice 在所有 block 上的贡献。
+        // 遍历完 numBlocks 个 block 后，normLocal[i] 即为第 i 个 slice 的范数(未开根号等后处理)。
         Duplicate(normLocal, 0.0f, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
 
+        // V→MTE2 双缓冲同步: 预分配 2 个事件 ID，分别对应 dataBuf0/dataBuf1。
+        // V(MTE2)流水线异步执行: 当 V 正在对 buffer 做 Cast/Add 时，MTE2 不能覆写同一 buffer。
+        // 规则: 第 b 轮要覆写 dataBuf[b%2] 前，必须等待第 b-2 轮的 V(读取该 buffer)完成，
+        //       即 WaitFlag(v2mIds[b%2])。这样间隔 2 轮，保证 V 已读完。
         // 预分配 2 个 V→MTE2 事件 ID (双缓冲交替复用)
         TEventID v2mIds[2];
         v2mIds[0] = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
@@ -217,8 +251,12 @@ __aicore__ inline void RenormBmVd<D_T_X>::Process()
             // V→MTE2 信号: Cast(缓冲区读取) 已完成, b+2 可安全覆写
             SetFlag<HardEvent::V_MTE2>(v2mIds[b % 2]);
 
-            // normMode 分支
+            // normMode 分支: 对 workLocal 做不同变换，为后续向量累加(Add)或取最大(Max)做准备。
+            // 三个分支对应三种范数定义，全部用向量指令逐元素处理。
             if (normMode_ == NORM_MODE_P_ZERO) {
+                // P_ZERO (p=0): 范数 = 非零元素个数。
+                // 思路: 先 Abs，再 Compare(>0) 生成 mask，最后 Select 把"真(非零)"映射成 1.0、"假(零)"映射成 0.0。
+                // 这样 workLocal 变成 0/1 向量，后面 Add 累加就是计数非零个数。
                 // P_ZERO: 非零计数
                 Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
@@ -228,6 +266,9 @@ __aicore__ inline void RenormBmVd<D_T_X>::Process()
                 Select(workLocal, maskLocal, onesLocal, zerosLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
             } else if (normMode_ == NORM_MODE_P_INF) {
+                // P_INF (p=∞): 范数 = 最大绝对值。
+                // 用逐元素 Max 直接更新 normLocal: normLocal[i] = max(normLocal[i], |x[i]|)。
+                // 因为是取最大值而非求和，所以这里直接 continue，不走后面的 Add 累加。
                 // P_INF: 取 max (用 Maxs 逐元素更新)
                 Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
@@ -236,6 +277,11 @@ __aicore__ inline void RenormBmVd<D_T_X>::Process()
                 PipeBarrier<PIPE_V>();
                 continue; // P_INF 不用 Add
             } else {
+                // P_POSITIVE (p>0): 范数 = (Σ |x|^p)^(1/p)。
+                // 先 Abs 取绝对值，再按 p 的值选最快路径:
+                //   p=1: |x| 本身就是贡献，直接累加(下面 Add)
+                //   p=2: |x|^2 = x*x，用 Mul 自乘(比通用 pow 快)
+                //   通用 p: |x|^p = exp(p * log(|x|))，先 Maxs 防止 log(0)，再 Log→Muls(p)→Exp
                 // P_POSITIVE
                 Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
@@ -287,6 +333,14 @@ __aicore__ inline void RenormBmVd<D_T_X>::Process()
         }
 
         // === Scale: 向量化计算 ===
+        // 目标: scale = (norm > maxNorm) ? maxNorm / max(norm, eps) : 1.0
+        // 这是逐元素的条件表达式，用向量指令模拟"if-else"，避免标量分支:
+        //   1) Maxs: tmp = max(norm, eps)            ← 防止除零
+        //   2) Reciprocal: tmp = 1 / tmp
+        //   3) Muls: scale = tmp * maxNorm           ← 此时 scale = maxNorm/max(norm,eps)
+        //   4) Compare: mask = (norm > maxNorm)      ← 需要缩放的位置为真
+        //   5) Select: scale = mask ? scale : 1.0    ← 超过 maxNorm 用 scale，否则用 1.0(不缩放)
+        // 注意: 第 1-3 步对所有元素都算了 maxNorm/max(norm,eps)，第 5 步 Select 才真正"挑选"。
         // scale = (norm > maxNorm) ? maxNorm / max(norm, eps) : 1.0
         Maxs(tmpLocal, normLocal, eps_, static_cast<int32_t>(alignedLen));
         PipeBarrier<PIPE_V>();
@@ -304,6 +358,10 @@ __aicore__ inline void RenormBmVd<D_T_X>::Process()
         PipeBarrier<PIPE_V>();
 
         // === Pass 2: 向量化应用 scale (双缓冲) ===
+        // Pass2 再次遍历所有 block，把每个 block 的输入读出来，乘以 scaleLocal(向量) 后写回输出。
+        // 单个 block 的处理流水: MTE2加载 → Cast(FP32) → Mul(scale) → Cast(回原dtype) → MTE3写回。
+        // 同样用 dataBuf0/dataBuf1 双缓冲: 当 MTE3 正在写 dataBuf0 时，MTE2 可同时加载到 dataBuf1。
+        // 同步用 MTE3→MTE2 事件: 第 b 轮覆写 buffer 前等第 b-2 轮的 MTE3(写)完成。
         // 预分配 2 个 MTE3→MTE2 事件 ID (双缓冲交替复用)
         TEventID m3m2Ids[2];
         m3m2Ids[0] = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);

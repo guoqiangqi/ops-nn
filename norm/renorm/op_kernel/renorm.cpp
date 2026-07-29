@@ -46,8 +46,11 @@ __global__ __aicore__ void renorm(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_AD
         op.Process();
     } else if constexpr (TEMPLATE == 2) {
         // Template C: SM-CR (Slice-Major Cross-Core Reduction)
+        // 多核沿 R 轴分核, workspace 聚合 partial norm, SyncAll 跨核同步
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+        AscendC::TPipe pipe;
         NsRenormSmCr::RenormSmCr<D_T_X> op;
-        op.Init(x, y, workspace, &tilingData);
+        op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     } else if constexpr (TEMPLATE == 3) {
         // Template D: SM-ST (Slice-Major Stride)

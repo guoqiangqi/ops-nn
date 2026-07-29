@@ -126,6 +126,13 @@ __aicore__ inline void LoadStrideToUB(
 }
 
 // Stride 写回: 从 UB 以 stride 方式写回 GM
+//
+// 与 LoadStrideToUB 对称，区别是 srcStride=0、dstStride=(stride-1)*typeSize：
+//   blockCount = numElements : 要写的小段数量
+//   blockLen   = sizeof(D_T_X) : 每段 1 个元素
+//   srcStride  = 0 : UB 中数据连续排布
+//   dstStride  = (stride-1) * sizeof(D_T_X) : GM 目标地址每写一段后跳过的字节数，
+//                  使写出后在 GM 中也呈间隔分布，与输入布局一致。
 template <typename D_T_X>
 __aicore__ inline void StoreStrideFromUB(
     LocalTensor<D_T_X>& dataBuf,
@@ -134,7 +141,7 @@ __aicore__ inline void StoreStrideFromUB(
     int64_t numElements,
     int64_t stride)
 {
-    // V→MTE3 同步
+    // V→MTE3 同步：确保 V 流水线对 dataBuf 的写（Cast/Muls 结果）完成，MTE3 才能搬
     TEventID eventID1 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
     SetFlag<HardEvent::V_MTE3>(eventID1);
     WaitFlag<HardEvent::V_MTE3>(eventID1);
@@ -146,7 +153,7 @@ __aicore__ inline void StoreStrideFromUB(
     copyParams.dstStride = static_cast<uint32_t>((stride - 1) * sizeof(D_T_X));
     DataCopyPad(outputGM[gmOffset], dataBuf, copyParams);
 
-    // MTE3→MTE2 同步
+    // MTE3→MTE2 同步：写回完成后才能发起下一次 MTE2 加载（复用 dataBuf）
     TEventID eventID2 = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
     SetFlag<HardEvent::MTE3_MTE2>(eventID2);
     WaitFlag<HardEvent::MTE3_MTE2>(eventID2);

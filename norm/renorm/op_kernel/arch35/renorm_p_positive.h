@@ -14,6 +14,25 @@
 #include "kernel_operator.h"
 #include "common/renorm_common.h"
 
+/*
+ * ===================== p > 0 范数计算（正 p 范数）=====================
+ *
+ * 【数学公式】
+ *   p-范数: norm = ( Σ|x_i|^p )^(1/p)
+ *   即先对每个元素取绝对值的 p 次方，求和后开 1/p 次方。
+ *
+ * 【三条优化路径】
+ *   路径1（单元素快速路径）：当 blockSize==1 且 numBlocks==1 时，子张量只有一个元素，
+ *     norm = |x|，直接取绝对值即可，跳过所有幂运算和归约，最快。
+ *
+ *   路径2（p=1 / p=2 直接路径）：p=1 时 norm = Σ|x|，p=2 时 norm = sqrt(Σ|x|²)。
+ *     这两种情况中间值不会溢出，可以直接用 Abs→(Mul)→ReduceSum 计算，无需 log/exp。
+ *
+ *   路径3（通用 p 的 log-sum-exp 路径）：对任意 p，用 |x|^p = exp(p * log|x|) 来计算。
+ *     因为 Ascend C 没有逐元素的 Pow 指令，只能用 Log+Muls+Exp 组合实现。
+ *     最后用 ScalarPow 做 (sum)^(1/p) 后处理得到最终范数。
+ */
+
 namespace NsRenorm {
 
 using namespace AscendC;
@@ -85,6 +104,16 @@ __aicore__ inline float ComputeNormPPositive(
 
     // 通用 p: 直接计算 |x|^p = exp(p*log|x|)，与 CPU 行为一致（大值溢出到 inf）
     // norm = (sum(|x|^p))^(1/p)
+    //
+    // 【为什么用 exp(p*log|x|) 而不是直接 Pow】
+    //   Ascend C 没有逐元素 Pow 向量指令（即没有 x^p 的单条指令），
+    //   所以 |x|^p 只能拆解为：Log(|x|) → Muls(p) → Exp，即 exp(p * log|x|)。
+    //   这在数学上等价于 |x|^p，且大值会自然溢出到 inf（与 CPU 行为一致）。
+    //
+    // 【为什么需要 Maxs(eps)】
+    //   log(0) = -inf，如果某个元素 x=0，直接 Log 会产生 -inf，
+    //   后续 Exp(-inf*p) = 0 是对的，但 -inf 参与 ReduceSum 可能导致结果不确定。
+    //   Maxs(eps) 将所有 |x| 限制在不小于 eps，避免 log(0)=-inf 的问题。
     float sumPow = 0.0f;
     for (int64_t b = 0; b < numBlocks; ++b) {
         int64_t gmOffset = b * sliceCount * blockSize + sliceIdx * blockSize;
@@ -117,6 +146,13 @@ __aicore__ inline float ComputeNormPPositive(
     }
 
     // sumPow 为 inf 时，norm = inf，scale = 0，输出全零（与 CPU 一致）
+    //
+    // 【1/p 次方后处理】
+    //   上面循环累加得到 sumPow = Σ|x|^p，还需要开 1/p 次方才是最终范数：
+    //     norm = sumPow^(1/p)
+    //   ScalarPow 内部用 exp((1/p) * log(sumPow)) 实现，等价于 sumPow^(1/p)。
+    //   当 sumPow=inf（大值溢出）时，log(inf)=inf，exp(inf/p)=inf，norm=inf，
+    //   后续 scale = maxNorm/inf = 0，输出全零，与 CPU 行为一致。
     return ScalarPow(tmpBuf, sumPow, 1.0f / p, eps);
 }
 

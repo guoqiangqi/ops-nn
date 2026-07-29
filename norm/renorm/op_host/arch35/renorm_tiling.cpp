@@ -244,8 +244,7 @@ static bool ChooseHighPrecision(int64_t blockSize, int64_t numBlocks, int64_t sl
 // ChooseAtomic (对应 canndev ChooseAtomicAR)
 // AR atomic 触发条件 (reduce_tiling_v3.cc:256-263):
 //   条件1: A < cores && R > A * 512  (SMALL_SHAPE_THRESHOLD / 2)
-//   条件2: cores <= A < cores*blk/2 && A%cores!=0 && R > A * 4096 (SMALL_SHAPE_THRESHOLD * 4)
-// 简化: 只用条件1 (renorm 场景 A 通常较小)
+//   条件2: cores <= A && A%cores!=0 && R > A * 4096 (SMALL_SHAPE_THRESHOLD * 4)
 // 对应 Template C (SM-CR)
 static bool ChooseAtomic(int64_t totalOutputCount, int64_t totalReduceCount, int64_t coreNum)
 {
@@ -253,11 +252,12 @@ static bool ChooseAtomic(int64_t totalOutputCount, int64_t totalReduceCount, int
     if (totalOutputCount < coreNum) {
         return totalReduceCount > totalOutputCount * SMALL_SHAPE_THRESHOLD / BASE_2;
     }
-    // AR atomic 条件2: cores <= A < cores*blk/2 && A%cores!=0 && R > A * 4096
-    // blk = ubBlockSize, 简化用 coreNum 代替 (保守)
-    if (totalOutputCount < coreNum * BASE_2 / BASE_2 &&  // A >= cores
+    // AR atomic 条件2: cores <= A && A%cores!=0 && R > A * 512
+    // 注: canndev 原始阈值为 A*4096, 但 renorm 场景 R/A 较大时
+    // Template A 的逐 slice 遍历效率低, 降低阈值到 A*512 提前触发 Template C
+    if (totalOutputCount >= coreNum &&
         coreNum != 0 && totalOutputCount % coreNum != 0) {
-        return totalReduceCount > totalOutputCount * SMALL_SHAPE_THRESHOLD * 4;
+        return totalReduceCount > totalOutputCount * SMALL_SHAPE_THRESHOLD / BASE_2;
     }
     return false;
 }
@@ -380,14 +380,26 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
             userWsSize, workspaceSize);
     } else if (needAtomic) {
         // canndev atomic 模式: 沿 R 轴(numBlocks)分核 + 跨核聚合
-        // 对应 Template C (SM-CR), 未实现, fallback 到 A/E
-        // TODO: Template C 实现后改为 TEMPLATE_SLICE_MAJOR_CROSS_CORE_REDUCTION
-        OP_LOGI(context, "Renorm: atomic case (outputCount=%lld < coreNum=%lld, reduceCount=%lld), "
-            "fallback to %s",
-            static_cast<long long>(totalOutputCount), static_cast<long long>(coreNum),
-            static_cast<long long>(totalReduceCount),
-            (blockSize == 1) ? "Template E" : "Template A");
-        templateId = (blockSize == 1) ? TEMPLATE_BLOCK_MAJOR_VECTOR_DIRECT : TEMPLATE_SLICE_MAJOR_CONTINUOUS;
+        // 对应 Template C (SM-CR): 多核沿 R 轴分核, SetAtomicAdd 聚合 partial norm
+        templateId = TEMPLATE_SLICE_MAJOR_CROSS_CORE_REDUCTION;
+        int64_t blocksPerCore = CeilDiv(numBlocks, coreNum);
+        if (blocksPerCore <= 0) {
+            blocksPerCore = 1;
+        }
+        int64_t usedCoreNum = CeilDiv(numBlocks, blocksPerCore);
+        // SetAtomicAdd pattern: all cores atomically add to a single norm slot.
+        // Workspace: [wsStride] (single norm slot for SetAtomicAdd)
+        // No per-core slots needed - hardware guarantees atomic visibility.
+        int64_t wsStride = (sliceCount + ATOMIC_ALIGN_ELEMENTS - 1) / ATOMIC_ALIGN_ELEMENTS * ATOMIC_ALIGN_ELEMENTS;
+        size_t userWsSize = static_cast<size_t>(wsStride) * sizeof(float);
+        workspaceSize = ASCENDC_TOOLS_WORKSPACE + userWsSize;
+        OP_LOGI(context, "Renorm: atomic case (outputCount=%lld, reduceCount=%lld), "
+            "use Template C (SM-CR) SetAtomicAdd, usedCoreNum=%lld, coreNum=%lld, blocksPerCore=%lld, "
+            "userWsSize=%zu, totalWsSize=%zu",
+            static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
+            static_cast<long long>(usedCoreNum), static_cast<long long>(coreNum),
+            static_cast<long long>(blocksPerCore),
+            userWsSize, workspaceSize);
     } else if (needGroup) {
         // canndev groupReduce 模式: 沿 R 轴分核 + workspace 聚合
         // 对应 Template F (BM-VG), 未实现, fallback 到 A/E
@@ -478,11 +490,60 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
             static_cast<long long>(usedCoreNum), static_cast<long long>(blocksPerCore),
             static_cast<long long>(sliceTileLength),
             static_cast<long long>(tiling->workspaceSize), workspaceSize);
+    } else if (templateId == TEMPLATE_SLICE_MAJOR_CROSS_CORE_REDUCTION) {
+        // Template C: SM-CR (Slice-Major Cross-Core Reduction)
+        // blockSize>=1, GM layout: [numBlocks, sliceCount, blockSize]
+        // 多核沿 numBlocks(R轴) 分核, workspace 聚合 partial norm
+        // 需要系统 workspace (16MB for SyncAll) + 用户 workspace
+        int64_t blocksPerCore = CeilDiv(numBlocks, coreNum);
+        if (blocksPerCore <= 0) {
+            blocksPerCore = 1;
+        }
+        int64_t usedCoreNum = CeilDiv(numBlocks, blocksPerCore);
+        context->SetBlockDim(usedCoreNum);
+        // SetScheduleMode(1): batch mode, all cores start simultaneously
+        // Required for SyncAll() correctness (batch_norm_v3 pattern)
+        context->SetScheduleMode(1);
+
+        // alignedBlockSize: 对齐到 32 字节 (UB 对齐要求), 确保逐 slice 加载时
+        // dataLocal[sliceIdx * alignedBlockSize] 地址 32 字节对齐
+        int64_t ubAlignElements = MIN_UB_ALIGN / typeSize;  // FP32: 8, FP16/BF16: 16
+        int64_t alignedBlockSize = (blockSize + ubAlignElements - 1) / ubAlignElements * ubAlignElements;
+
+        // batchBlocks: 每次迭代处理的 block 数, 批量加载减少循环开销
+        // UB 布局: [sliceCount, batchBlocks * alignedBlockSize]
+        // 每元素开销: dataBuf(typeSize) + workBuf(4) + maskBuf(1) + zerosBuf(4) + onesBuf(4) + tmpBuf(4)
+        int64_t perElementBytes = typeSize + 17;
+        int64_t reservedUb = 8192;  // pipe overhead + fixed buffers + alignment + safety
+        int64_t availableUb = static_cast<int64_t>(ubSize) - reservedUb;
+        int64_t maxBatchElements = availableUb / perElementBytes;
+        int64_t batchBlocks = maxBatchElements / (sliceCount * alignedBlockSize);
+        if (batchBlocks > blocksPerCore) {
+            batchBlocks = blocksPerCore;
+        }
+        if (batchBlocks > 64) {
+            batchBlocks = 64;  // cap for safety
+        }
+        if (batchBlocks < 1) {
+            batchBlocks = 1;
+        }
+
+        tiling->tileLength = batchBlocks * sliceCount * alignedBlockSize;  // [sliceCount, batchBlocks*alignedBlockSize]
+        tiling->reduceSplitsPerCore = blocksPerCore;
+        tiling->blockFactor = batchBlocks;  // 传递 batchBlocks 给 kernel
+        // Store USER workspace size (excluding 16MB system workspace) for kernel SetGlobalBuffer
+        tiling->workspaceSize = static_cast<int64_t>(workspaceSize - ASCENDC_TOOLS_WORKSPACE);
+
+        OP_LOGI(context, "Renorm: Template C tiling, sliceCount=%lld, blockSize=%lld, numBlocks=%lld, "
+            "usedCoreNum=%lld, blocksPerCore=%lld, batchBlocks=%lld, userWsSize=%lld (coreNum=%lld slots)",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum),
+            static_cast<long long>(blocksPerCore), static_cast<long long>(batchBlocks),
+            static_cast<long long>(tiling->workspaceSize),
+            static_cast<long long>(coreNum));
     } else if (templateId == TEMPLATE_BLOCK_MAJOR_VECTOR_DIRECT) {
         // Template E: BM-VD
         // canndev normal 模式: 沿 A 轴(sliceCount)分核
-        // canndev atomic 模式(fallback): sliceCount < coreNum 时仍沿 sliceCount 分核,
-        //   但每核需遍历全部 numBlocks (性能待优化, 后续实现 Template C)
         int64_t usedCoreNum = std::min(sliceCount, coreNum);
         if (usedCoreNum <= 0) {
             usedCoreNum = 1;
@@ -490,9 +551,6 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         tiling->slicesPerCore = CeilDiv(sliceCount, usedCoreNum);
         usedCoreNum = CeilDiv(sliceCount, tiling->slicesPerCore);
         context->SetBlockDim(usedCoreNum);
-
-        // canndev 对齐: 记录模式标志 (供后续 Template B/C/F 使用)
-        tiling->reduceSplitsPerCore = needAtomic ? CeilDiv(numBlocks, usedCoreNum) : 0;
 
         OP_LOGI(context, "Renorm: Template E tiling, sliceCount=%lld, numBlocks=%lld, usedCoreNum=%lld, "
             "slicesPerCore=%lld, mode=%s",

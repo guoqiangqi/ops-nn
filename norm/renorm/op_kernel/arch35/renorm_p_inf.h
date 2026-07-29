@@ -14,6 +14,20 @@
 #include "kernel_operator.h"
 #include "common/renorm_common.h"
 
+/*
+ * ===================== p = inf 范数计算（无穷范数，最大绝对值）=====================
+ *
+ * 【数学定义】
+ *   inf-范数 = max(|x_i|)，即子张量中所有元素绝对值的最大值。
+ *
+ * 【实现方法】
+ *   由于 UB 容量有限，子张量的数据需要分 chunk 处理：
+ *     1. 每个 chunk：GM →(MTE2)→ UB →(V:Abs)→ |x| →(V:ReduceMax)→ 标量 chunkMax
+ *     2. 跨 chunk：用标量比较 if (chunkMax > maxVal) 更新全局最大值 maxVal
+ *   最终 maxVal 就是整个子张量的最大绝对值。
+ *   逐 chunk 取 ReduceMax 再跨 chunk 标量比较，等价于对全体元素取 ReduceMax。
+ */
+
 namespace NsRenorm {
 
 using namespace AscendC;
@@ -57,6 +71,10 @@ __aicore__ inline float ComputeNormPInf(
                 WaitFlag<HardEvent::V_S>(eventID);
             }
             float chunkMax = reduceLocal.GetValue(0);
+            // 为什么用标量比较更新 maxVal：ReduceMax 只能求单个 chunk 内的最大值，
+            // 但子张量被切分成多个 chunk，需要跨 chunk 累积全局最大值。
+            // 这里用 S 流水线的标量 if 比较逐个 chunk 的最大值，保留最大的那个，
+            // 最终 maxVal 就是整个子张量所有元素的最大绝对值。
             if (chunkMax > maxVal) {
                 maxVal = chunkMax;
             }
