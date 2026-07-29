@@ -359,8 +359,8 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     if (tilingRunInfo_.n0 == 0 || tilingRunInfo_.m0 == 0) {
         return false;
     }
-    auto coreNum = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
-    if (coreNum == 1) {
+    // The scheduling overhead of small kernel causes a severe performance regression in single-core scenarios.
+    if (coreNum_ == 1) {
         return false;
     }
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
