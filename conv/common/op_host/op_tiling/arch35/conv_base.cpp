@@ -190,23 +190,19 @@ void GetSupportedDataTypes(bool hasBias, bool quantFlag, std::vector<std::vector
     }
 }
 
-void GetSupportedDataTypes(const NpuArch& socVersion, bool quantFlag, ge::Format fMapFormat, bool exendConvFlag,
+void GetSupportedDataTypes(bool isCubeVectorFuse, bool quantFlag, ge::Format fMapFormat, bool exendConvFlag,
                            std::vector<std::vector<ge::DataType>>& supportTypes)
 {
     if (exendConvFlag) {
-        if (fMapFormat == ge::Format::FORMAT_NCHW &&
-            SOC_EXTENDCONV_SUPPORTED_TYPES_NCHW.find(socVersion) != SOC_EXTENDCONV_SUPPORTED_TYPES_NCHW.end()) {
-            supportTypes = SOC_EXTENDCONV_SUPPORTED_TYPES_NCHW.at(socVersion);
-        } else if (fMapFormat == ge::Format::FORMAT_NHWC &&
-                   SOC_EXTENDCONV_SUPPORTED_TYPES_NHWC.find(socVersion) != SOC_EXTENDCONV_SUPPORTED_TYPES_NHWC.end()) {
-            supportTypes = SOC_EXTENDCONV_SUPPORTED_TYPES_NHWC.at(socVersion);
+        if (fMapFormat == ge::Format::FORMAT_NCHW) {
+            supportTypes = isCubeVectorFuse ? EXTENDCONV2D_SUPPORTED_TYPES_FUSE : EXTENDCONV_SUPPORTED_TYPES_NCHW;
+        } else if (fMapFormat == ge::Format::FORMAT_NHWC) {
+            supportTypes = isCubeVectorFuse ? EXTENDCONV2D_SUPPORTED_TYPES_FUSE : EXTENDCONV_SUPPORTED_TYPES_NHWC;
         }
     } else if (quantFlag) {
         supportTypes = QUANTCONV_SUPPORTED_TYPES;
     } else {
-        if (SOC_CONV_SUPPORTED_TYPES.find(socVersion) != SOC_CONV_SUPPORTED_TYPES.end()) {
-            supportTypes = SOC_CONV_SUPPORTED_TYPES.at(socVersion);
-        }
+        supportTypes = isCubeVectorFuse ? CONV_SUPPORTED_TYPES_FUSE : CONV_SUPPORTED_TYPES_DAV;
     }
 }
 
@@ -387,11 +383,11 @@ void ConvBase::GetSupportedFormats(bool quantFlag, bool is2dFlag, std::stringstr
         } else {
             supportFormats = is2dFlag ? SUPPORT_CONV2D_DEFAULT_FORMAT_LIST : SUPPORT_CONV3D_DEFAULT_FORMAT_LIST;
         }
-    } else if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_5102) {
+    } else if (IsCubeVectorFuseSoc(platformInfoPtr)) {
         if (extendConvFlag) {
-            supportFormats = EXTENDCONV2D_SUPPORT_FORMAT_LIST_MDC;
+            supportFormats = EXTENDCONV2D_SUPPORT_FORMAT_LIST_FUSE;
         } else {
-            supportFormats = SUPPORT_CONV2D_FORMAT_LIST_MDC;
+            supportFormats = SUPPORT_CONV2D_FORMAT_LIST_FUSE;
         }
     } else {
         supportFormats = is2dFlag ? SUPPORT_CONV2D_DEFAULT_FORMAT_LIST : SUPPORT_CONV3D_DEFAULT_FORMAT_LIST;
