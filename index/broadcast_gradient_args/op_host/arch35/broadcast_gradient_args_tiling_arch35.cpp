@@ -20,6 +20,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
 #include "op_common/op_host/util/platform_util.h"
+// CI测试
 
 namespace optiling {
 constexpr size_t INDEX_X1 = 0;
