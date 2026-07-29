@@ -20,7 +20,7 @@ namespace ge {
 
 *@par Inputs:
 * @li x: A tensor. Must be one of the following types:uint8, int8,int16, int32,
- int64, float16, float, double.The format must be NHWC/NCHW.
+ int64, float16, float, double. The format must be NCHW/NHWC/NC1HWC0.
 
 *@par Attributes:
 *@li ksize: Kernel size. Input type is int.
@@ -31,9 +31,6 @@ namespace ge {
 
 *@par Outputs:
 *y_tensor: A  tensor with the same types as "x" .  \n
-*@par Third-party framework compatibility
-
-*Compatible with the TensorFlow operator Unbatch.
 */
 REG_OP(AvgPool1DAvgMatrix)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT16, DT_UINT8, DT_INT32, DT_INT64, DT_DOUBLE}))

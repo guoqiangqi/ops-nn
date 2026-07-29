@@ -38,6 +38,7 @@ constexpr uint8_t TILING_HK_WK = 2;
 constexpr uint8_t ENABLE_C04 = 1;
 constexpr uint8_t ENABLE_TILING_HK = 2;
 constexpr uint8_t ENABLE_TILING_HK_WK = 3;
+constexpr uint8_t ENABLE_SMALL_KERNEL = 4;
 constexpr uint32_t MAX_16_BIT_NUM = 65535;
 constexpr uint32_t USE_UB_SIZE = 32 * 1024;
 constexpr uint32_t F8_C0_BITS = 5;
@@ -51,6 +52,8 @@ const int32_t strideIndex = 0;
 const int32_t dilationIndex = 2;
 const int32_t groupIndex = 3;
 constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
+constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
+constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL_A16W8 = 13;
 } // namespace
 
 namespace Ops {
@@ -149,7 +152,17 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 
     const auto offset = context_->GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
     runInfo_.offsetX = (offset != nullptr) ? static_cast<int8_t>(*offset) : 0;
-
+    runInfo_.fixedShiftVal = 0;
+    if (IsSocVersionFuse(context_)) {
+        auto fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
+        auto fixedShiftValDefault = runInfo_.b_dtype_bytes == 1 ? DEFAULT_FIXED_SHIFT_VAL_A16W8 :
+                                                                  DEFAULT_FIXED_SHIFT_VAL;
+        if (fixedShiftVal == nullptr || static_cast<uint8_t>(*fixedShiftVal) == 0) {
+            runInfo_.fixedShiftVal = fixedShiftValDefault;
+        } else {
+            runInfo_.fixedShiftVal = static_cast<uint8_t>(*fixedShiftVal);
+        }
+    }
     blockSize_ = BYTE_BLOCK / runInfo_.b_dtype_bytes;
     dtypeByteL0a_ = runInfo_.a_dtype_bytes;
     dtypeByteL0b_ = runInfo_.b_dtype_bytes;
@@ -632,6 +645,8 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
         return ENABLE_TILING_HK; // 表示load2b1时只加载wk
     } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
         return ENABLE_TILING_HK_WK; // 表示load2b1时hk wk均不加载，每次只加载hkwk=1的数据
+    } else if (tilingRunInfo_.enableSmallKernel) {
+        return ENABLE_SMALL_KERNEL;
     }
     return 0;
 }
@@ -1075,6 +1090,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::PostTiling()
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
+    // kernel使用CrossCoreSetFlag接口的模式0，建议开启batchmode模式，使算子独占全部所需核资源，否则多流场景可能导致死锁
+    context_->SetScheduleMode(1);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -1765,6 +1782,7 @@ void Conv3DDXV2InnerProductTiling::SetRunInfoTiling(conv_bp_v2_kernel::TConv3DIn
     dxt.enRelu = runInfo_.enRelu;
     dxt.quantMode = runInfo_.quantMode;
     dxt.offsetX = runInfo_.offsetX;
+    dxt.fixedShiftVal = runInfo_.fixedShiftVal;
 }
 
 void Conv3DDXV2InnerProductTiling::SetRunBaseShapeInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)
@@ -1805,6 +1823,12 @@ void Conv3DDXV2InnerProductTiling::SetRunBaseShapeInfoTiling(conv_bp_v2_kernel::
     dxt.hk = runInfo_.kernel_h;
     dxt.wk = runInfo_.kernel_w;
     dxt.dk = runInfo_.kernel_d;
+    dxt.khDilation = (runInfo_.kernel_h - 1) * runInfo_.dilation_h + 1;
+    dxt.kwDilation = (runInfo_.kernel_w - 1) * runInfo_.dilation_w + 1;
+    dxt.hoExpand = (runInfo_.dedy_h - 1) * runInfo_.stride_h + 1;
+    dxt.woExpand = (runInfo_.dedy_w - 1) * runInfo_.stride_w + 1;
+    dxt.dkHkWk = static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w;
+    dxt.hkWk = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
 }
 
 void Conv3DDXV2InnerProductTiling::SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)

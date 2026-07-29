@@ -108,7 +108,6 @@ const static uint8_t CV_SYNC_ID_MTE3_MTE1 = 0;
 const static uint8_t CV_SYNC_ID_MTE1_MTE3 = 1;
 const static uint8_t CV_SYUC_ID_V_ROTATE = 2;
 const static uint8_t NDDMA_DIMS_BASE = 1;
-const static uint8_t NDDMA_DIMS_NO_TRANS = 2;
 const static uint8_t NDDMA_DIMS = 3;
 const static uint8_t NDDMA_DIMS_LOAD_FMAP = 3;
 const static uint8_t NDDMA_HWC_DIMS = 4;
@@ -148,6 +147,9 @@ const static uint16_t N_VALUE_MAX = 65535;
 
 const static uint64_t DEQ_SCALAR_ONE = 1065353216;
 static constexpr IsResetLoad3dConfig CONV_LOAD3DV2_DEFAULT_CONFIG = {false, false};
+
+// fixed point - fixed shift value len
+const static uint8_t FIX_SHIFT_VAL_LEN_A16W16 = 58;
 
 constexpr FixpipeConfig CFG_COLUMN_MAJOR_FIXED_POINT = {CO2Layout::COLUMN_MAJOR, false,
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
