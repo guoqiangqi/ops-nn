@@ -217,7 +217,8 @@ bool CheckSocNeedBatchMatMulToMul(const PlatformInfo& platformInfo, const BatchM
 {
     auto mmadIter = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_mmad");
     bool supportS8S4Mmad = mmadIter != platformInfo.ai_core_intrinsic_dtype_map.end() &&
-                           std::find(mmadIter->second.begin(), mmadIter->second.end(), "s8s4") != mmadIter->second.end();
+                           std::find(mmadIter->second.begin(), mmadIter->second.end(), "s8s4") !=
+                               mmadIter->second.end();
     if (supportS8S4Mmad) {
         return CheckSocNeedBatchMatMulToMulSupportS8S4(x1Dtype, x2Dtype, outDtype);
     }
@@ -385,7 +386,8 @@ bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args)
     TensorDesc inputDescX1;
     TensorDesc inputDescX2;
     TensorDesc outputDesc;
-    if (bmmNode.GetInputDesc(0, inputDescX1) != GRAPH_SUCCESS || bmmNode.GetInputDesc(1, inputDescX2) != GRAPH_SUCCESS ||
+    if (bmmNode.GetInputDesc(0, inputDescX1) != GRAPH_SUCCESS ||
+        bmmNode.GetInputDesc(1, inputDescX2) != GRAPH_SUCCESS ||
         bmmNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
         return false;
     }
@@ -449,8 +451,7 @@ es::EsTensorHolder CreateReshapeNode(es::EsGraphBuilder& builder, const es::EsTe
                            .Name(name.c_str())
                            .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}})
                            .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                           .IrDefAttrs({{"shape", CompliantNodeBuilder::kEsAttrRequired, "ListInt",
-                                         CreateFrom(shape)}})
+                           .IrDefAttrs({{"shape", CompliantNodeBuilder::kEsAttrRequired, "ListInt", CreateFrom(shape)}})
                            .Build();
     AddEdgeAndUpdatePeerDesc(*graph, *input.GetProducer(), input.GetProducerOutIndex(), reshapeNode, 0);
     reshapeNode.UpdateInputDesc(0, inputDesc);
