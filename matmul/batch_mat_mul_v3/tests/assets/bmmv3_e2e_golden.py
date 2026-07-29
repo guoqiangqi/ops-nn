@@ -18,7 +18,6 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../common/tests/st"))
 
 import bmmv3_aclnn_golden as _aclnn
 

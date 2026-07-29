@@ -19,57 +19,12 @@ import os
 import sys
 
 import numpy as np
-from ml_dtypes import bfloat16
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from golden_util import hf32_truncate_np
-
-_FRACTAL_DIMS = {
-    "float16": (16, 16),
-    "bfloat16": (16, 16),
-    "float32": (16, 8),
-}
-
-
-def _nz_to_nd(data, dtype_str, ori_shape=None):
-    m0, n0 = _FRACTAL_DIMS.get(dtype_str, (16, 16))
-    shape = data.shape
-    batch_dims = len(shape) - 4
-    perm = list(range(batch_dims)) + [
-        batch_dims + 1,
-        batch_dims + 2,
-        batch_dims + 0,
-        batch_dims + 3,
-    ]
-    data = np.transpose(data, perm)
-    m1 = shape[batch_dims + 1]
-    m0_actual = shape[batch_dims + 2]
-    n1 = shape[batch_dims + 0]
-    n0_actual = shape[batch_dims + 3]
-    data = data.reshape(*shape[:batch_dims], m1 * m0_actual, n1 * n0_actual)
-    if ori_shape is not None:
-        target_M = ori_shape[-2]
-        target_N = ori_shape[-1]
-        data = data[..., :target_M, :target_N]
-    return data
-
-
-def _dtype_to_str(dtype):
-    dtype_map = {
-        np.float16: "float16",
-        np.float32: "float32",
-        np.float64: "float64",
-        bfloat16: "bfloat16",
-    }
-    return dtype_map.get(dtype, str(dtype))
-
-
-def _cast_output_dtype(arr, dtype_name):
-    dtype_map = {"float16": np.float16, "float32": np.float32, "bfloat16": bfloat16}
-    target = dtype_map.get(dtype_name)
-    if target is not None:
-        return arr.astype(target)
-    return arr.astype(dtype_name)
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "../../../common/tests/st/arch35")
+)
+import matmul_golden_util as _util
 
 
 def _kernel_compute(
@@ -88,10 +43,10 @@ def _kernel_compute(
     x1_dtype = x1.dtype
 
     if enable_hf32 and x1_dtype == np.float32:
-        x1 = hf32_truncate_np(x1)
-        x2 = hf32_truncate_np(x2)
+        x1 = _util.hf32_truncate_np(x1)
+        x2 = _util.hf32_truncate_np(x2)
 
-    if x1_dtype in (np.float16, bfloat16):
+    if x1_dtype in (np.float16, _util.np_bfloat16):
         x1 = x1.astype(np.float32)
         x2 = x2.astype(np.float32)
         comp_dtype = np.float32
@@ -116,10 +71,12 @@ def _kernel_compute(
 
     if fused_op_type in ("add", "mul"):
         if enable_hf32 and x3 is not None and x3.dtype == np.float32:
-            x3 = hf32_truncate_np(x3)
+            x3 = _util.hf32_truncate_np(x3)
         output_dtypes = kwargs.get("output_dtypes", None)
-        if output_dtypes is not None and x1_dtype in (np.float16, bfloat16):
-            mm_out = _cast_output_dtype(mm_out, output_dtypes[0]).astype(comp_dtype)
+        if output_dtypes is not None and x1_dtype in (np.float16, _util.np_bfloat16):
+            mm_out = _util.cast_output_dtype(mm_out, output_dtypes[0]).astype(
+                comp_dtype
+            )
 
     if fused_op_type == "relu":
         mm_out = np.maximum(mm_out, 0)
@@ -140,7 +97,7 @@ def _kernel_compute(
 
     output_dtypes = kwargs.get("output_dtypes", None)
     if output_dtypes is not None:
-        mm_out = _cast_output_dtype(mm_out, output_dtypes[0])
+        mm_out = _util.cast_output_dtype(mm_out, output_dtypes[0])
 
     return [mm_out]
 
@@ -167,8 +124,7 @@ class FusedMatMulTestSpec:
         if len(input_formats) > 1 and input_formats[1] == "FRACTAL_NZ":
             ori_shape = input_ori_shapes[1] if len(input_ori_shapes) > 1 else None
             if ori_shape is not None and tuple(x2.shape) != tuple(ori_shape):
-                x2_dtype_str = _dtype_to_str(x2.dtype)
-                x2 = _nz_to_nd(x2, x2_dtype_str, ori_shape)
+                x2 = _util.nz_to_nd(x2, ori_shape)
 
         return _kernel_compute(
             x1,
