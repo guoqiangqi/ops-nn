@@ -21,6 +21,7 @@
 #include "loss/smooth_l1_loss_v2/op_kernel/arch35/smooth_l1_loss_v2_dag.h"
 #include "loss/smooth_l1_loss_v2/op_kernel/arch35/smooth_l1_loss_v2_tiling_key.h"
 #include "smooth_l1_loss_v2_tiling_arch35.h"
+// CI测试
 
 using namespace std;
 using namespace Ops::Base;
