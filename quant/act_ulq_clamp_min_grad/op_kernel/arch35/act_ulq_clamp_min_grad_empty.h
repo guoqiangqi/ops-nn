@@ -41,9 +41,9 @@ public:
     static constexpr bool kIsFp32 = std::is_same_v<D_T, float>;
     static constexpr bool kIsB16 = (sizeof(D_T) == 2);
 
-    static constexpr AscendC::Reg::CastTrait kCastF32ToB16{
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::CAST_RINT};
+    static constexpr AscendC::Reg::CastTrait kCastF32ToB16{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                           AscendC::Reg::MaskMergeMode::ZEROING,
+                                                           AscendC::RoundMode::CAST_RINT};
 
     static constexpr uint32_t kVlBytes = 256;
     static constexpr uint32_t kRepF32 = kVlBytes / sizeof(float); // = 64

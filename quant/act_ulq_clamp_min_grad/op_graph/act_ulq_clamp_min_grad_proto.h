@@ -27,16 +27,16 @@
 namespace ge {
 
 /**
-*@brief QAT ULQ clamp-min backward gradient.
-*   clamp_min_grad = sum_over_all_axes( y_grad * ((1 - clamp_min_mask) - x_clamped_loss) ).
-*@par Inputs:
-*Three inputs (identical shape, no broadcast):
-* @li y_grad: upstream gradient. Must be one of the following types: float16, float32.
-* @li clamp_min_mask: clamp-min mask (values in {0, 1}). Must be one of: bool, float16, float32.
-* @li x_clamped_loss: clamp loss term. Must be one of: float16, float32. \n
-*@par Outputs:
-*clamp_min_grad: 0-D scalar gradient for the learnable clamp-min bound. dtype follows y_grad.
-*/
+ *@brief QAT ULQ clamp-min backward gradient.
+ *   clamp_min_grad = sum_over_all_axes( y_grad * ((1 - clamp_min_mask) - x_clamped_loss) ).
+ *@par Inputs:
+ *Three inputs (identical shape, no broadcast):
+ * @li y_grad: upstream gradient. Must be one of the following types: float16, float32.
+ * @li clamp_min_mask: clamp-min mask (values in {0, 1}). Must be one of: bool, float16, float32.
+ * @li x_clamped_loss: clamp loss term. Must be one of: float16, float32. \n
+ *@par Outputs:
+ *clamp_min_grad: 0-D scalar gradient for the learnable clamp-min bound. dtype follows y_grad.
+ */
 REG_OP(ActULQClampMinGrad)
     .INPUT(y_grad, TensorType({DT_FLOAT16, DT_FLOAT}))
     .INPUT(clamp_min_mask, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT}))

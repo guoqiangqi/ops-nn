@@ -47,33 +47,31 @@ protected:
 // [IS-1a] normal 2D，fp16/fp16/fp16 → 输出标量 shape=()
 TEST_F(ActULQClampMinGradInferShapeTest, infershape_normal_2d_fp16)
 {
-    gert::InfershapeContextPara para(
-        OP_NAME,
-        {
-            {{{8, 8}, {8, 8}}, ge::DT_FLOAT16, ge::FORMAT_ND},  // y_grad
-            {{{8, 8}, {8, 8}}, ge::DT_FLOAT16, ge::FORMAT_ND},  // clamp_min_mask
-            {{{8, 8}, {8, 8}}, ge::DT_FLOAT16, ge::FORMAT_ND},  // x_clamped_loss
-        },
-        {
-            {{{}, {}}, ge::DT_FLOAT16, ge::FORMAT_ND},          // clamp_min_grad (待推导)
-        });
-    std::vector<std::vector<int64_t>> expectOutputShape = {{}};  // 0 维标量
+    gert::InfershapeContextPara para(OP_NAME,
+                                     {
+                                         {{{8, 8}, {8, 8}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // y_grad
+                                         {{{8, 8}, {8, 8}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // clamp_min_mask
+                                         {{{8, 8}, {8, 8}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // x_clamped_loss
+                                     },
+                                     {
+                                         {{{}, {}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // clamp_min_grad (待推导)
+                                     });
+    std::vector<std::vector<int64_t>> expectOutputShape = {{}}; // 0 维标量
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, expectOutputShape);
 }
 
 // [IS-1b] normal 2D，fp32/fp32/fp32 → 输出标量 shape=()
 TEST_F(ActULQClampMinGradInferShapeTest, infershape_normal_2d_fp32)
 {
-    gert::InfershapeContextPara para(
-        OP_NAME,
-        {
-            {{{256, 4096}, {256, 4096}}, ge::DT_FLOAT, ge::FORMAT_ND},
-            {{{256, 4096}, {256, 4096}}, ge::DT_FLOAT, ge::FORMAT_ND},
-            {{{256, 4096}, {256, 4096}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        },
-        {
-            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        });
+    gert::InfershapeContextPara para(OP_NAME,
+                                     {
+                                         {{{256, 4096}, {256, 4096}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                         {{{256, 4096}, {256, 4096}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                         {{{256, 4096}, {256, 4096}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     },
+                                     {
+                                         {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     });
     std::vector<std::vector<int64_t>> expectOutputShape = {{}};
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, expectOutputShape);
 }
@@ -81,16 +79,15 @@ TEST_F(ActULQClampMinGradInferShapeTest, infershape_normal_2d_fp32)
 // [IS-2] rank=0 标量输入 → 标量输出（boundary rank_zero_scalar）
 TEST_F(ActULQClampMinGradInferShapeTest, infershape_rank0_scalar)
 {
-    gert::InfershapeContextPara para(
-        OP_NAME,
-        {
-            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
-            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
-            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        },
-        {
-            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        });
+    gert::InfershapeContextPara para(OP_NAME,
+                                     {
+                                         {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                         {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                         {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     },
+                                     {
+                                         {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     });
     std::vector<std::vector<int64_t>> expectOutputShape = {{}};
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, expectOutputShape);
 }
@@ -98,16 +95,15 @@ TEST_F(ActULQClampMinGradInferShapeTest, infershape_rank0_scalar)
 // [IS-3] 空 Tensor [0,4] → infershape 端不短路，输出仍是 0 维标量
 TEST_F(ActULQClampMinGradInferShapeTest, infershape_empty_tensor)
 {
-    gert::InfershapeContextPara para(
-        OP_NAME,
-        {
-            {{{0, 4}, {0, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND},
-            {{{0, 4}, {0, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND},
-            {{{0, 4}, {0, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND},
-        },
-        {
-            {{{}, {}}, ge::DT_FLOAT16, ge::FORMAT_ND},
-        });
+    gert::InfershapeContextPara para(OP_NAME,
+                                     {
+                                         {{{0, 4}, {0, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                         {{{0, 4}, {0, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                         {{{0, 4}, {0, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                     },
+                                     {
+                                         {{{}, {}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                     });
     std::vector<std::vector<int64_t>> expectOutputShape = {{}};
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, expectOutputShape);
 }
@@ -132,16 +128,15 @@ TEST_F(ActULQClampMinGradInferShapeTest, infershape_rank8)
 // [IS-5] bool mask 组合（y_grad fp16 / mask bool / x_loss fp16）→ 标量输出（dtype 不影响 shape）
 TEST_F(ActULQClampMinGradInferShapeTest, infershape_bool_mask)
 {
-    gert::InfershapeContextPara para(
-        OP_NAME,
-        {
-            {{{8, 8}, {8, 8}}, ge::DT_FLOAT16, ge::FORMAT_ND},
-            {{{8, 8}, {8, 8}}, ge::DT_BOOL, ge::FORMAT_ND},
-            {{{8, 8}, {8, 8}}, ge::DT_FLOAT16, ge::FORMAT_ND},
-        },
-        {
-            {{{}, {}}, ge::DT_FLOAT16, ge::FORMAT_ND},
-        });
+    gert::InfershapeContextPara para(OP_NAME,
+                                     {
+                                         {{{8, 8}, {8, 8}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                         {{{8, 8}, {8, 8}}, ge::DT_BOOL, ge::FORMAT_ND},
+                                         {{{8, 8}, {8, 8}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                     },
+                                     {
+                                         {{{}, {}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                     });
     std::vector<std::vector<int64_t>> expectOutputShape = {{}};
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, expectOutputShape);
 }
@@ -149,34 +144,32 @@ TEST_F(ActULQClampMinGradInferShapeTest, infershape_bool_mask)
 // [IS-6] 三输入 shape 不一致 → GRAPH_FAILED（no broadcast 校验）
 TEST_F(ActULQClampMinGradInferShapeTest, infershape_shape_mismatch_fail)
 {
-    gert::InfershapeContextPara para(
-        OP_NAME,
-        {
-            {{{8, 8}, {8, 8}}, ge::DT_FLOAT, ge::FORMAT_ND},
-            {{{8, 4}, {8, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},  // 不一致
-            {{{8, 8}, {8, 8}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        },
-        {
-            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        });
+    gert::InfershapeContextPara para(OP_NAME,
+                                     {
+                                         {{{8, 8}, {8, 8}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                         {{{8, 4}, {8, 4}}, ge::DT_FLOAT, ge::FORMAT_ND}, // 不一致
+                                         {{{8, 8}, {8, 8}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     },
+                                     {
+                                         {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     });
     ExecuteTestCase(para, ge::GRAPH_FAILED, {});
 }
 
 // [IS-7] unknown rank([-2]) 透传 → 输出标 unknown rank [-2]
 TEST_F(ActULQClampMinGradInferShapeTest, infershape_unknown_rank_passthrough)
 {
-    gert::InfershapeContextPara para(
-        OP_NAME,
-        {
-            {{{-2}, {-2}}, ge::DT_FLOAT, ge::FORMAT_ND},
-            {{{-2}, {-2}}, ge::DT_FLOAT, ge::FORMAT_ND},
-            {{{-2}, {-2}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        },
-        {
-            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        });
+    gert::InfershapeContextPara para(OP_NAME,
+                                     {
+                                         {{{-2}, {-2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                         {{{-2}, {-2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                         {{{-2}, {-2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     },
+                                     {
+                                         {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                     });
     std::vector<std::vector<int64_t>> expectOutputShape = {{-2}};
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, expectOutputShape);
 }
 
-}  // namespace ActULQClampMinGradUT
+} // namespace ActULQClampMinGradUT

@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 """
 Golden function for ActULQClampMinGrad operator.
 
@@ -8,6 +17,7 @@ Golden function for ActULQClampMinGrad operator.
 TTK 靠 AST 静态解析顶层 __golden__ 字典（键与 CSV 的 op_name 一致），
 并以 golden_func(*context.input_arrays, **kwargs) 方式调用入口函数。
 """
+
 # Standard Packages
 from typing import Tuple
 
@@ -20,9 +30,7 @@ __golden__ = {"kernel": {"act_ulq_clamp_min_grad": "ttk_act_ulq_clamp_min_grad_g
 
 
 def act_ulq_clamp_min_grad_golden(
-    y_grad: np.ndarray,
-    clamp_min_mask: np.ndarray,
-    x_clamped_loss: np.ndarray
+    y_grad: np.ndarray, clamp_min_mask: np.ndarray, x_clamped_loss: np.ndarray
 ) -> Tuple[np.ndarray]:
     """
     ActULQClampMinGrad Golden 实现（torch 小算子拼接）

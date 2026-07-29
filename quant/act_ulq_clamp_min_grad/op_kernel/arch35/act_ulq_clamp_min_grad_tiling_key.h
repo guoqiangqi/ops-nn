@@ -29,28 +29,16 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-ASCENDC_TPL_ARGS_DECL(
-    ActULQClampMinGrad,
-    ASCENDC_TPL_BOOL_DECL(templateType, 0, 1),    // 0=normal/empty, 1=group
-    ASCENDC_TPL_BOOL_DECL(isEmptyTensor, 0, 1)    // 0=normal, 1=empty
+ASCENDC_TPL_ARGS_DECL(ActULQClampMinGrad, ASCENDC_TPL_BOOL_DECL(templateType, 0, 1), // 0=normal/empty, 1=group
+                      ASCENDC_TPL_BOOL_DECL(isEmptyTensor, 0, 1)                     // 0=normal, 1=empty
 );
 
 ASCENDC_TPL_SEL(
     // normal 模板：全轴 AR reduce_sum
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_BOOL_SEL(templateType, 0),
-        ASCENDC_TPL_BOOL_SEL(isEmptyTensor, 0)
-    ),
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_BOOL_SEL(templateType, 0), ASCENDC_TPL_BOOL_SEL(isEmptyTensor, 0)),
     // empty 模板：0 元素输入，输出标量 0
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_BOOL_SEL(templateType, 0),
-        ASCENDC_TPL_BOOL_SEL(isEmptyTensor, 1)
-    ),
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_BOOL_SEL(templateType, 0), ASCENDC_TPL_BOOL_SEL(isEmptyTensor, 1)),
     // group 模板：A 用不满核 + R 有并行度时的 A×R 2D 分核（isEmptyTensor 固定 0）
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_BOOL_SEL(templateType, 1),
-        ASCENDC_TPL_BOOL_SEL(isEmptyTensor, 0)
-    )
-);
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_BOOL_SEL(templateType, 1), ASCENDC_TPL_BOOL_SEL(isEmptyTensor, 0)));
 
 #endif // OPS_ACT_ULQ_CLAMP_MIN_GRAD_TILING_KEY_H_

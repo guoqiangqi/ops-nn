@@ -23,8 +23,8 @@
  *   needs_bisection = true（二分缓存树 Phase A/B，cacheBuf 16KB），
  *   is_fast_path = true（pre_elewise(pad=0) 在 fp32 视图等价 identity 0，不清行 pad）。
  *
- * pre-elewise 融合（fp32 视图）：signal = 1 - mask（Duplicate 1.0f + Sub）→ x_min_grad = signal - x_clamped_loss（Sub，符号负）
- *   → prod = y_grad × x_min_grad（Mul）。⚠ 与同族 Max 的 |mask|(Abs)+vadd 相反，不可互换。
+ * pre-elewise 融合（fp32 视图）：signal = 1 - mask（Duplicate 1.0f + Sub）→ x_min_grad = signal -
+ * x_clamped_loss（Sub，符号负） → prod = y_grad × x_min_grad（Mul）。⚠ 与同族 Max 的 |mask|(Abs)+vadd 相反，不可互换。
  *
  * dtype（编译期 if constexpr 分发）：
  *   DType（y_grad/x_clamped_loss/输出）：fp16→UNPACK_B16+Cast / fp32→直通
@@ -44,8 +44,8 @@ namespace NsActULQClampMinGrad {
 using namespace AscendC;
 
 // ─── 常量 ───
-constexpr uint32_t kVlBytes = 256;                          // VL = 256B
-constexpr uint32_t kRepF32 = kVlBytes / sizeof(float);      // = 64
+constexpr uint32_t kVlBytes = 256;                     // VL = 256B
+constexpr uint32_t kRepF32 = kVlBytes / sizeof(float); // = 64
 constexpr uint16_t kRepF32U = static_cast<uint16_t>(kRepF32);
 constexpr uint32_t kBlockBytes = 32;                        // 32B
 constexpr uint32_t kBlockF32 = kBlockBytes / sizeof(float); // = 8
@@ -83,9 +83,9 @@ public:
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
         AscendC::RoundMode::CAST_NONE};
     // CastTrait：fp32 → b16（缩位；仅 fp16 输出路径）
-    static constexpr AscendC::Reg::CastTrait kCastF32ToB16{
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::CAST_RINT};
+    static constexpr AscendC::Reg::CastTrait kCastF32ToB16{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                           AscendC::Reg::MaskMergeMode::ZEROING,
+                                                           AscendC::RoundMode::CAST_RINT};
 
     __aicore__ inline ActULQClampMinGradKernel() {}
 
@@ -94,14 +94,14 @@ public:
     __aicore__ inline void Process();
 
     // ─── group 模板（public：供 kernel 入口 <op>.cpp 调用）───
-    __aicore__ inline void InitGroup(GM_ADDR yGrad, GM_ADDR mask, GM_ADDR xLoss, GM_ADDR out,
-                                     GM_ADDR workspace, const ActULQClampMinGradTilingData* td);
+    __aicore__ inline void InitGroup(GM_ADDR yGrad, GM_ADDR mask, GM_ADDR xLoss, GM_ADDR out, GM_ADDR workspace,
+                                     const ActULQClampMinGradTilingData* td);
     __aicore__ inline void ProcessGroup();
 
 private:
     // ─── 索引解码 ───
-    __aicore__ inline void UnravelALoop(int64_t aLoopIdx, int64_t& aSplitChunkIdx,
-                                        int64_t& chunkGmOff, int64_t& chunkOutOff);
+    __aicore__ inline void UnravelALoop(int64_t aLoopIdx, int64_t& aSplitChunkIdx, int64_t& chunkGmOff,
+                                        int64_t& chunkOutOff);
     __aicore__ inline int64_t UnravelOuterR(int64_t rIdx, int64_t& rChunkIdxOut, int64_t& rLenOut) const;
     __aicore__ inline int64_t RLenOfChunk(int64_t rChunkIdx) const;
 
@@ -182,11 +182,11 @@ private:
     GlobalTensor<D_T> xLossGm_;
     GlobalTensor<D_T> outGm_;
     TPipe pipe_;
-    TQue<QuePosition::VECIN, 2> yGradQue_;   // 复用槽（DB=2）
-    TQue<QuePosition::VECIN, 2> maskQue_;    // 并行槽（承载 mask，DB=2 以简化流水）
-    TQue<QuePosition::VECIN, 2> xLossQue_;   // 并行槽
-    TBuf<QuePosition::VECCALC> tmpBuf_;      // fp32 主+尾 2 份
-    TBuf<QuePosition::VECCALC> cacheBuf_;    // fp32 缓存树 16KB
+    TQue<QuePosition::VECIN, 2> yGradQue_; // 复用槽（DB=2）
+    TQue<QuePosition::VECIN, 2> maskQue_;  // 并行槽（承载 mask，DB=2 以简化流水）
+    TQue<QuePosition::VECIN, 2> xLossQue_; // 并行槽
+    TBuf<QuePosition::VECCALC> tmpBuf_;    // fp32 主+尾 2 份
+    TBuf<QuePosition::VECCALC> cacheBuf_;  // fp32 缓存树 16KB
     // bool(uint8) mask 专用：MemBase 两步 Cast（uint8→half→fp32）暂存 buffer。
     //   uint8 mask 在 UB 的自然 lane 宽（8/16bit）与 fp32 y/x（32bit）不一致，无法在同一 VF 内
     //   按同一 UpdateMask<float> 逐 lane 混读；故 bool 分支先用 MemBase 整块 Cast 到 fp32，
@@ -274,8 +274,8 @@ __aicore__ inline int64_t ActULQClampMinGradKernel<DType, MaskType>::RLenOfChunk
 
 // rIdx → (外层 R chunk idx, rLen)；返回外层 R 贡献的 GM 偏移
 template <typename DType, typename MaskType>
-__aicore__ inline int64_t ActULQClampMinGradKernel<DType, MaskType>::UnravelOuterR(
-    int64_t rIdx, int64_t& rChunkIdxOut, int64_t& rLenOut) const
+__aicore__ inline int64_t ActULQClampMinGradKernel<DType, MaskType>::UnravelOuterR(int64_t rIdx, int64_t& rChunkIdxOut,
+                                                                                   int64_t& rLenOut) const
 {
     const int64_t rChunksOnSplit = (axisShape_[rSplit_] + rUbFactor_ - 1) / rUbFactor_;
     rChunkIdxOut = rIdx % rChunksOnSplit;
@@ -297,8 +297,9 @@ __aicore__ inline int64_t ActULQClampMinGradKernel<DType, MaskType>::UnravelOute
 // Init
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType, typename MaskType>
-__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::Init(
-    GM_ADDR yGrad, GM_ADDR mask, GM_ADDR xLoss, GM_ADDR out, const ActULQClampMinGradTilingData* td)
+__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::Init(GM_ADDR yGrad, GM_ADDR mask, GM_ADDR xLoss,
+                                                                       GM_ADDR out,
+                                                                       const ActULQClampMinGradTilingData* td)
 {
     axisNum_ = td->axisNum;
     for (int32_t i = 0; i < MAX_PATTERN_RANK; ++i) {
@@ -366,8 +367,10 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::Init(
 // UnravelALoop: aLoopIdx → (aSplitChunkIdx, chunkGmOff, chunkOutOff)
 // ────────────────────────────────────────────────────────────────────────────
 template <typename DType, typename MaskType>
-__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::UnravelALoop(
-    int64_t aLoopIdx, int64_t& aSplitChunkIdx, int64_t& chunkGmOff, int64_t& chunkOutOff)
+__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::UnravelALoop(int64_t aLoopIdx,
+                                                                               int64_t& aSplitChunkIdx,
+                                                                               int64_t& chunkGmOff,
+                                                                               int64_t& chunkOutOff)
 {
     int64_t rem = aLoopIdx;
     aSplitChunkIdx = rem % aSplitChunkCnt_;
@@ -436,8 +439,8 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::Process()
 // ProcessOneRChunk: 三输入 CopyIn → 融合 pre-elewise 写 tmpBuf[slot] → partial 清零
 // ────────────────────────────────────────────────────────────────────────────
 template <typename DType, typename MaskType>
-__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::ProcessOneRChunk(
-    int64_t outerGmOff, int64_t aLen, int64_t rIdx, uint32_t slot)
+__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::ProcessOneRChunk(int64_t outerGmOff, int64_t aLen,
+                                                                                   int64_t rIdx, uint32_t slot)
 {
     int64_t rChunk = 0, rLen = 0;
     const int64_t rOff = UnravelOuterR(rIdx, rChunk, rLen);
@@ -459,17 +462,14 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::ProcessOneRChu
     if constexpr (kMaskIsBool) {
         // bool(uint8) mask：整块 MemBase 两步 Cast uint8→half→fp32（口径同官方 cast op uint8→float），
         //   转到 maskF32Buf_ 后，融合 VF 以 fp32 视图统一加载（与 y/x 同 32bit lane，消除 lane 宽不匹配）。
-        const int64_t totalElems =
-            aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ * innerRProdAlign_;
+        const int64_t totalElems = aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ * innerRProdAlign_;
         auto mHalf = maskHalfBuf_.template Get<half>();
         auto mF32 = maskF32Buf_.template Get<float>();
         // DT_BOOL(kernel `bool`, 1B) reinterpret 为 int8_t 供 MemBase Cast（官方 cast 支持 int8→half→float）。
         auto mI8 = mDeq.template ReinterpretCast<int8_t>();
-        AscendC::Cast<half, int8_t>(mHalf, mI8, AscendC::RoundMode::CAST_NONE,
-                                    static_cast<uint32_t>(totalElems));
+        AscendC::Cast<half, int8_t>(mHalf, mI8, AscendC::RoundMode::CAST_NONE, static_cast<uint32_t>(totalElems));
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Cast<float, half>(mF32, mHalf, AscendC::RoundMode::CAST_NONE,
-                                   static_cast<uint32_t>(totalElems));
+        AscendC::Cast<float, half>(mF32, mHalf, AscendC::RoundMode::CAST_NONE, static_cast<uint32_t>(totalElems));
         AscendC::PipeBarrier<PIPE_V>();
         FusePreElewiseVfF32Mask(yDeq, mF32, xDeq, slot);
     } else {
@@ -515,8 +515,8 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::DoOneAChunk(in
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType, typename MaskType>
 template <typename EltT>
-__aicore__ inline int32_t ActULQClampMinGradKernel<DType, MaskType>::BuildUBAxes(
-    int64_t aLen, int64_t rLen, UBAxisDesc out[]) const
+__aicore__ inline int32_t ActULQClampMinGradKernel<DType, MaskType>::BuildUBAxes(int64_t aLen, int64_t rLen,
+                                                                                 UBAxisDesc out[]) const
 {
     int32_t k = 0;
     const int32_t lastR = LastRAxis();
@@ -577,9 +577,10 @@ __aicore__ inline int32_t ActULQClampMinGradKernel<DType, MaskType>::BuildUBAxes
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType, typename MaskType>
 template <typename EltT>
-__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::DoCopyInTile(
-    int64_t baseGmOff, int64_t aLen, int64_t rLen, const AscendC::GlobalTensor<EltT>& srcGm,
-    AscendC::LocalTensor<EltT>& preInLocal)
+__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::DoCopyInTile(int64_t baseGmOff, int64_t aLen,
+                                                                               int64_t rLen,
+                                                                               const AscendC::GlobalTensor<EltT>& srcGm,
+                                                                               AscendC::LocalTensor<EltT>& preInLocal)
 {
     UBAxisDesc ubAxes[MAX_PATTERN_RANK];
     const int32_t K = BuildUBAxes<EltT>(aLen, rLen, ubAxes);
@@ -604,15 +605,15 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::DoCopyInTile(
     }
     DataCopyPadExtParams<EltT> padParams{true, 0, rPad, static_cast<EltT>(0)};
 
-    const int64_t copyPadBytes =
-        (static_cast<int64_t>(extParams.blockLen) + kBlockBytes - 1) / kBlockBytes * kBlockBytes;
+    const int64_t copyPadBytes = (static_cast<int64_t>(extParams.blockLen) + kBlockBytes - 1) / kBlockBytes *
+                                 kBlockBytes;
     const int64_t target0Bytes = ubAxes[0].paddedSize * dtBytes;
     extParams.dstStride = static_cast<uint32_t>((target0Bytes - copyPadBytes) / static_cast<int64_t>(kBlockBytes));
 
     if (K >= 2) {
         extParams.blockCount = static_cast<uint16_t>(ubAxes[1].ubSize);
-        extParams.srcStride =
-            static_cast<uint32_t>(ubAxes[1].gmStride * dtBytes - static_cast<int64_t>(extParams.blockLen));
+        extParams.srcStride = static_cast<uint32_t>(ubAxes[1].gmStride * dtBytes -
+                                                    static_cast<int64_t>(extParams.blockLen));
     } else {
         extParams.blockCount = 1;
         extParams.srcStride = 0;
@@ -677,9 +678,10 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::DoCopyInTile(
 //   已在 ProcessOneRChunk 用 MemBase Cast 预转 fp32 → 走 FusePreElewiseVfF32Mask。
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType, typename MaskType>
-__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::FusePreElewiseVf(
-    AscendC::LocalTensor<D_T>& yGradIn, AscendC::LocalTensor<M_T>& maskIn,
-    AscendC::LocalTensor<D_T>& xLossIn, uint32_t slot)
+__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::FusePreElewiseVf(AscendC::LocalTensor<D_T>& yGradIn,
+                                                                                   AscendC::LocalTensor<M_T>& maskIn,
+                                                                                   AscendC::LocalTensor<D_T>& xLossIn,
+                                                                                   uint32_t slot)
 {
     auto tmpAll = tmpBuf_.Get<float>();
     auto tmpSlot = tmpAll[static_cast<int32_t>(slot) * static_cast<int32_t>(tmpSlotElems_)];
@@ -689,8 +691,8 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::FusePreElewise
     __ubuf__ D_T* xPtr = reinterpret_cast<__ubuf__ D_T*>(xLossIn.GetPhyAddr());
     __ubuf__ float* dstPtr = reinterpret_cast<__ubuf__ float*>(tmpSlot.GetPhyAddr());
 
-    const uint32_t totalElems =
-        static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ * innerRProdAlign_);
+    const uint32_t totalElems = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ *
+                                                      innerRProdAlign_);
     const uint16_t repeatTime = static_cast<uint16_t>((totalElems + kRepF32U - 1) / kRepF32U);
 
     __VEC_SCOPE__
@@ -747,8 +749,8 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::FusePreElewise
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType, typename MaskType>
 __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::FusePreElewiseVfF32Mask(
-    AscendC::LocalTensor<D_T>& yGradIn, AscendC::LocalTensor<float>& maskF32In,
-    AscendC::LocalTensor<D_T>& xLossIn, uint32_t slot)
+    AscendC::LocalTensor<D_T>& yGradIn, AscendC::LocalTensor<float>& maskF32In, AscendC::LocalTensor<D_T>& xLossIn,
+    uint32_t slot)
 {
     auto tmpAll = tmpBuf_.Get<float>();
     auto tmpSlot = tmpAll[static_cast<int32_t>(slot) * static_cast<int32_t>(tmpSlotElems_)];
@@ -758,8 +760,8 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::FusePreElewise
     __ubuf__ D_T* xPtr = reinterpret_cast<__ubuf__ D_T*>(xLossIn.GetPhyAddr());
     __ubuf__ float* dstPtr = reinterpret_cast<__ubuf__ float*>(tmpSlot.GetPhyAddr());
 
-    const uint32_t totalElems =
-        static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ * innerRProdAlign_);
+    const uint32_t totalElems = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ *
+                                                      innerRProdAlign_);
     const uint16_t repeatTime = static_cast<uint16_t>((totalElems + kRepF32U - 1) / kRepF32U);
 
     __VEC_SCOPE__
@@ -838,8 +840,8 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::ClearChunkExte
             int32_t aOff = static_cast<int32_t>(a) * static_cast<int32_t>(aStride);
             uint32_t remaining = extLanes;
             for (uint16_t r = 0; r < static_cast<uint16_t>(repPerA); ++r) {
-                int32_t off =
-                    aOff + static_cast<int32_t>(extStart) + static_cast<int32_t>(r) * static_cast<int32_t>(kRepF32);
+                int32_t off = aOff + static_cast<int32_t>(extStart) +
+                              static_cast<int32_t>(r) * static_cast<int32_t>(kRepF32);
                 auto mask = AscendC::Reg::UpdateMask<float>(remaining);
                 AscendC::Reg::StoreAlign(base + off, idReg, mask);
             }
@@ -857,8 +859,8 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::MergeTmpBufVf(
     __ubuf__ float* p0 = reinterpret_cast<__ubuf__ float*>(tmpAll.GetPhyAddr());
     __ubuf__ float* p1 = p0 + tmpSlotElems_;
 
-    const uint32_t totalElems =
-        static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ * innerRProdAlign_);
+    const uint32_t totalElems = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_ * rUbFactorAlign_ *
+                                                      innerRProdAlign_);
     const uint16_t repeatTime = static_cast<uint16_t>((totalElems + kRepF32U - 1) / kRepF32U);
 
     __VEC_SCOPE__
@@ -892,8 +894,8 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::ReduceRPattern
     const uint32_t rBundle = static_cast<uint32_t>(rUbFactorAlign_ * innerRProdAlign_);
 
     uint32_t srcShape[2] = {aBundle, rBundle};
-    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(
-        dst, src, srcShape, /*srcInnerPad=*/true);
+    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(dst, src, srcShape,
+                                                                                    /*srcInnerPad=*/true);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -927,8 +929,8 @@ template <typename DType, typename MaskType>
 __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::DoCachingVf(uint16_t cacheID)
 {
     auto tmpAll = tmpBuf_.Get<float>();
-    __ubuf__ float* srcPtr =
-        reinterpret_cast<__ubuf__ float*>(tmpAll[static_cast<int32_t>(tmpSlotElems_)].GetPhyAddr());
+    __ubuf__ float* srcPtr = reinterpret_cast<__ubuf__ float*>(
+        tmpAll[static_cast<int32_t>(tmpSlotElems_)].GetPhyAddr());
     __ubuf__ float* cachePtr = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr());
 
     const uint32_t laneN = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_);
@@ -1018,9 +1020,9 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::CopyOut(int64_
 // Group 模板：A×R 2D 分核 Phase 1 → SyncAll → Phase 2 RA mini-kernel
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType, typename MaskType>
-__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::InitGroup(
-    GM_ADDR yGrad, GM_ADDR mask, GM_ADDR xLoss, GM_ADDR out, GM_ADDR workspace,
-    const ActULQClampMinGradTilingData* td)
+__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::InitGroup(GM_ADDR yGrad, GM_ADDR mask, GM_ADDR xLoss,
+                                                                            GM_ADDR out, GM_ADDR workspace,
+                                                                            const ActULQClampMinGradTilingData* td)
 {
     Init(yGrad, mask, xLoss, out, td);
     wsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace));
@@ -1092,8 +1094,8 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::Phase1Process(
 }
 
 template <typename DType, typename MaskType>
-__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::DoOneAChunkGroup(
-    int64_t outerGmOff, int64_t aLen, int64_t rStart, int64_t rEnd)
+__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::DoOneAChunkGroup(int64_t outerGmOff, int64_t aLen,
+                                                                                   int64_t rStart, int64_t rEnd)
 {
     int64_t rCount = rEnd - rStart;
     if (rCount <= 0) {
@@ -1120,8 +1122,10 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::DoOneAChunkGro
 }
 
 template <typename DType, typename MaskType>
-__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::Phase1OutputToWorkspace(
-    int64_t wsColOff, int64_t aLen, int64_t rChunkIdx, int64_t rCount)
+__aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::Phase1OutputToWorkspace(int64_t wsColOff,
+                                                                                          int64_t aLen,
+                                                                                          int64_t rChunkIdx,
+                                                                                          int64_t rCount)
 {
     int64_t bisectionPos = static_cast<int64_t>(FindNearestPower2(static_cast<uint64_t>(rCount)));
     int64_t cacheCount = static_cast<int64_t>(CalLog2(static_cast<uint64_t>(bisectionPos))) + 1;
@@ -1199,8 +1203,8 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::Phase2Process(
             DataCopyExtParams ext;
             ext.blockLen = static_cast<uint32_t>(a_len * static_cast<int64_t>(sizeof(float)));
             ext.blockCount = static_cast<uint16_t>(rGroupCnt_);
-            ext.srcStride = static_cast<uint32_t>(
-                aTotal_ * static_cast<int64_t>(sizeof(float)) - static_cast<int64_t>(ext.blockLen));
+            ext.srcStride = static_cast<uint32_t>(aTotal_ * static_cast<int64_t>(sizeof(float)) -
+                                                  static_cast<int64_t>(ext.blockLen));
             ext.dstStride = 0;
             DataCopyPadExtParams<float> padParams{true, 0, static_cast<uint8_t>(a_len_ub - a_len), 0.0f};
             DataCopyPad(preInLocal, wsGm_[a_off], ext, padParams);
@@ -1243,8 +1247,8 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::Phase2Process(
                     } else {
                         AscendC::Reg::RegTensor<D_T> b16Reg;
                         AscendC::Reg::Cast<D_T, float, kCastF32ToB16>(b16Reg, f32Reg, mask);
-                        AscendC::Reg::StoreAlign<D_T, AscendC::Reg::StoreDist::DIST_PACK_B32>(
-                            dstPtr + off, b16Reg, mask);
+                        AscendC::Reg::StoreAlign<D_T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dstPtr + off, b16Reg,
+                                                                                              mask);
                     }
                 }
             }

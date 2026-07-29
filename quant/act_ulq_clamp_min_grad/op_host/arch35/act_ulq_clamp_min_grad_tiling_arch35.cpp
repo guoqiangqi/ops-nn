@@ -44,8 +44,8 @@
 
 namespace optiling {
 
-using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
+using Ops::Base::CeilDiv;
 using Ops::Base::FloorAlign;
 
 // 输入 / 输出索引
@@ -69,7 +69,7 @@ static constexpr int64_t kTmpBufCopies = 2;          // tmpBuf 主+尾 2 份 fp3
 //   为粒度读写，最后一个 repeat 会写满一整寄存器（越过逻辑尾部至 CeilAlign(unit,64)）。
 //   故承载 fp32 视图的 UB buffer 必须按 VL(256B) 对齐分配，否则末 repeat 整寄存器 Store 越界 → 507015
 //   (UB access address overflow)。rUbFactorAlign 仅 blockSize(32B) 对齐不足以覆盖此越界。
-static constexpr int64_t kVlBytes = 256;             // VL = 256B（= 64 fp32 lane）
+static constexpr int64_t kVlBytes = 256; // VL = 256B（= 64 fp32 lane）
 
 // 空 tensor 分类：本算子输出恒 0 维标量 → 仅 EMPTY_R（∃ 轴 size==0）；NORMAL 其余
 enum class EmptyKind { NORMAL = 0, EMPTY_R };
@@ -148,10 +148,9 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, Ctx& ctx)
 
     ctx.blockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context));
     ctx.cacheLineSize = static_cast<int64_t>(Ops::Base::GetCacheLineSize(context));
-    OP_CHECK_IF(
-        ctx.blockSize == 0 || ctx.cacheLineSize == 0,
-        OP_LOGE(context, "blockSize=%ld or cacheLineSize=%ld is 0", ctx.blockSize, ctx.cacheLineSize),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ctx.blockSize == 0 || ctx.cacheLineSize == 0,
+                OP_LOGE(context, "blockSize=%ld or cacheLineSize=%ld is 0", ctx.blockSize, ctx.cacheLineSize),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -172,14 +171,12 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, Ctx& ctx)
     const gert::Shape& xS = xLossShapePtr->GetStorageShape();
 
     // 三输入 shape 必须完全相同（broadcast.kind: none）
-    OP_CHECK_IF(
-        yS.GetDimNum() != mS.GetDimNum() || yS.GetDimNum() != xS.GetDimNum(),
-        OP_LOGE(context, "ActULQClampMinGrad: three inputs must have same rank"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(yS.GetDimNum() != mS.GetDimNum() || yS.GetDimNum() != xS.GetDimNum(),
+                OP_LOGE(context, "ActULQClampMinGrad: three inputs must have same rank"), return ge::GRAPH_FAILED);
     for (size_t i = 0; i < yS.GetDimNum(); ++i) {
-        OP_CHECK_IF(
-            yS.GetDim(i) != mS.GetDim(i) || yS.GetDim(i) != xS.GetDim(i),
-            OP_LOGE(context, "ActULQClampMinGrad: three inputs shape mismatch at dim %zu", i),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(yS.GetDim(i) != mS.GetDim(i) || yS.GetDim(i) != xS.GetDim(i),
+                    OP_LOGE(context, "ActULQClampMinGrad: three inputs shape mismatch at dim %zu", i),
+                    return ge::GRAPH_FAILED);
     }
 
     const size_t rank = yS.GetDimNum();
@@ -199,10 +196,9 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, Ctx& ctx)
     auto yDesc = context->GetInputDesc(kInputYGradIdx);
     OP_CHECK_NULL_WITH_CONTEXT(context, yDesc);
     ctx.dtype = yDesc->GetDataType();
-    OP_CHECK_IF(
-        ctx.dtype != ge::DT_FLOAT16 && ctx.dtype != ge::DT_FLOAT,
-        OP_LOGE(context, "unsupported y_grad dtype %d (expect fp16/fp32)", static_cast<int>(ctx.dtype)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ctx.dtype != ge::DT_FLOAT16 && ctx.dtype != ge::DT_FLOAT,
+                OP_LOGE(context, "unsupported y_grad dtype %d (expect fp16/fp32)", static_cast<int>(ctx.dtype)),
+                return ge::GRAPH_FAILED);
     ctx.dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(ctx.dtype));
     return ge::GRAPH_SUCCESS;
 }
@@ -311,11 +307,10 @@ static ge::graphStatus PreprocessPattern(gert::TilingContext* context, Ctx& ctx)
     // pattern 必形如 A R（A 起头 + 严格交替）；All Reduce 恒 axisNum=2
     for (int32_t i = 0; i < ctx.axisNum; ++i) {
         const bool wantR = (i % 2 == 1);
-        OP_CHECK_IF(
-            ctx.isReduceAxis[static_cast<size_t>(i)] != wantR,
-            OP_LOGE(context, "axis[%d] type mismatch (isR=%d want=%d)", i,
-                    static_cast<int>(ctx.isReduceAxis[i]), static_cast<int>(wantR)),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(ctx.isReduceAxis[static_cast<size_t>(i)] != wantR,
+                    OP_LOGE(context, "axis[%d] type mismatch (isR=%d want=%d)", i,
+                            static_cast<int>(ctx.isReduceAxis[i]), static_cast<int>(wantR)),
+                    return ge::GRAPH_FAILED);
     }
     ctx.isTailR = (ctx.axisNum % 2 == 0); // All Reduce 恒 true
     return ge::GRAPH_SUCCESS;
@@ -458,11 +453,10 @@ static ge::graphStatus ComputeRUbFactor(gert::TilingContext* context, Ctx& ctx)
     OP_CHECK_IF(lastR < 0, OP_LOGE(context, "no R axis after preprocessing"), return ge::GRAPH_FAILED);
 
     const int64_t rIMax = ComputeRiMax(ctx);
-    OP_CHECK_IF(
-        rIMax < 1,
-        OP_LOGE(context, "r_i_max < 1 (UB cannot hold one R element): aUFA=%ld iAPA=%ld",
-                ctx.aUbFactorAlign, ctx.innerAProdAlign),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(rIMax < 1,
+                OP_LOGE(context, "r_i_max < 1 (UB cannot hold one R element): aUFA=%ld iAPA=%ld", ctx.aUbFactorAlign,
+                        ctx.innerAProdAlign),
+                return ge::GRAPH_FAILED);
 
     ctx.innerRProd = 1;
     ctx.innerRProdAlign = 1;
@@ -499,10 +493,9 @@ static ge::graphStatus ComputeRUbFactor(gert::TilingContext* context, Ctx& ctx)
     //   ClearChunkExtensionVf 清理范围或全载无 padding）。
     if (ctx.isTailR && ctx.rSplitAxisIdx == lastR && ctx.rUbFactor < rAxisSize) {
         ctx.rUbFactor = ctx.rUbFactor / bsAElem * bsAElem;
-        OP_CHECK_IF(
-            ctx.rUbFactor == 0,
-            OP_LOGE(context, "rUbFactor floor-aligned to 0 (block=%ld elem rIMax=%ld)", bsAElem, rIMax),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(ctx.rUbFactor == 0,
+                    OP_LOGE(context, "rUbFactor floor-aligned to 0 (block=%ld elem rIMax=%ld)", bsAElem, rIMax),
+                    return ge::GRAPH_FAILED);
     }
 
     if (ctx.isTailR && ctx.rSplitAxisIdx == lastR) {
@@ -589,9 +582,8 @@ static ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* context, Ctx& 
     const int64_t aTotalUb = std::min(atmpNew / ctx.innerAProdAlign, aSize);
     if (!ctx.isTailR && ctx.aSplitAxisIdx == lastA) {
         const int64_t aFloor = aTotalUb / bsAElem * bsAElem;
-        OP_CHECK_IF(
-            aFloor == 0, OP_LOGE(context, "ExpandA FloorAlign to 0 (aTotalUb=%ld bs=%ld)", aTotalUb, bsAElem),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(aFloor == 0, OP_LOGE(context, "ExpandA FloorAlign to 0 (aTotalUb=%ld bs=%ld)", aTotalUb, bsAElem),
+                    return ge::GRAPH_FAILED);
         ctx.aUbFactor = aFloor;
         ctx.aUbFactorAlign = (aFloor + bsAElem - 1) / bsAElem * bsAElem;
     } else {
@@ -629,8 +621,7 @@ static void ComputeRLoopCnt(Ctx& ctx)
             outerR *= ctx.axisShape[static_cast<size_t>(i)];
         }
     }
-    const int64_t rChunks =
-        (ctx.axisShape[static_cast<size_t>(ctx.rSplitAxisIdx)] + ctx.rUbFactor - 1) / ctx.rUbFactor;
+    const int64_t rChunks = (ctx.axisShape[static_cast<size_t>(ctx.rSplitAxisIdx)] + ctx.rUbFactor - 1) / ctx.rUbFactor;
     ctx.rLoopCntTotal = outerR * rChunks;
 }
 
@@ -641,7 +632,7 @@ static void ComputeUbSizes(Ctx& ctx)
     // ⚠ VF 整寄存器(VL=64 fp32)读写：末 repeat 会写到 CeilAlign(unit, 64)。承载 fp32 视图的
     //   preIn / tmpBuf 必须容纳 CeilAlign(unit, 64) 个元素（再按 VL=256B 对齐字节），否则整寄存器
     //   Store 越界 → 507015（UB access address overflow，group 大 R 且 rUbFactorAlign 非 64 倍数时命中）。
-    const int64_t vlElems = kVlBytes / kFp32Bytes;                 // 64
+    const int64_t vlElems = kVlBytes / kFp32Bytes;                   // 64
     const int64_t unitVl = (unit + vlElems - 1) / vlElems * vlElems; // CeilAlign(unit, 64)
     ctx.preReduceUbSize = (unitVl * ctx.dtypeSize + kVlBytes - 1) / kVlBytes * kVlBytes;
     ctx.tmpBufUbSize = (unitVl * kFp32Bytes + kVlBytes - 1) / kVlBytes * kVlBytes;
@@ -713,9 +704,8 @@ static ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const 
 {
     ActULQClampMinGradTilingData* td = context->GetTilingData<ActULQClampMinGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, td);
-    OP_CHECK_IF(
-        memset_s(td, sizeof(ActULQClampMinGradTilingData), 0, sizeof(ActULQClampMinGradTilingData)) != EOK,
-        OP_LOGE(context, "memset tilingdata error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(memset_s(td, sizeof(ActULQClampMinGradTilingData), 0, sizeof(ActULQClampMinGradTilingData)) != EOK,
+                OP_LOGE(context, "memset tilingdata error"), return ge::GRAPH_FAILED);
 
     int64_t axisStride[MAX_PATTERN_RANK] = {0};
     ComputeAxisStrides(ctx, axisStride);
@@ -748,25 +738,19 @@ static ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const 
     td->cacheBufUbSize = kCacheBufBytes;
     td->rGroupCnt = ctx.rGroupCnt;
 
-    OP_LOGI(
-        context, "ActULQClampMinGrad tiling: dtype=%d axisNum=%d isTailR=%d usedCoreNum=%d isGroup=%d",
-        static_cast<int>(ctx.dtype), ctx.axisNum, static_cast<int>(ctx.isTailR), ctx.usedCoreNum,
-        static_cast<int>(ctx.isGroup));
-    OP_LOGI(
-        context, "  axisShape=[%ld,%ld] axisStride=[%ld,%ld] aLoopCntTotal=%ld aSplitChunkCnt=%ld",
-        td->axisShape[0], td->axisShape[1], td->axisStride[0], td->axisStride[1],
-        td->aLoopCntTotal, td->aSplitChunkCnt);
-    OP_LOGI(
-        context, "  bigCore=%ld*%d smallCore=%ld*%d aSplit=%d rSplit=%d",
-        td->aBigCoreLoopCnt, td->aBigCoreCnt, td->aSmallCoreLoopCnt, td->usedCoreNum - td->aBigCoreCnt,
-        td->aSplitAxisIdx, td->rSplitAxisIdx);
-    OP_LOGI(
-        context, "  aUbFactor=%ld/%ld rUbFactor=%ld/%ld innerAProd=%ld/%ld innerRProd=%ld/%ld rLoopCntTotal=%ld",
-        td->aUbFactor, td->aUbFactorAlign, td->rUbFactor, td->rUbFactorAlign, td->innerAProd, td->innerAProdAlign,
-        td->innerRProd, td->innerRProdAlign, td->rLoopCntTotal);
-    OP_LOGI(
-        context, "  UB: preRed=%ld postRed=%ld tmp=%ld cache=%ld rGroupCnt=%ld",
-        td->preReduceUbSize, td->postReduceUbSize, td->tmpBufUbSize, td->cacheBufUbSize, td->rGroupCnt);
+    OP_LOGI(context, "ActULQClampMinGrad tiling: dtype=%d axisNum=%d isTailR=%d usedCoreNum=%d isGroup=%d",
+            static_cast<int>(ctx.dtype), ctx.axisNum, static_cast<int>(ctx.isTailR), ctx.usedCoreNum,
+            static_cast<int>(ctx.isGroup));
+    OP_LOGI(context, "  axisShape=[%ld,%ld] axisStride=[%ld,%ld] aLoopCntTotal=%ld aSplitChunkCnt=%ld",
+            td->axisShape[0], td->axisShape[1], td->axisStride[0], td->axisStride[1], td->aLoopCntTotal,
+            td->aSplitChunkCnt);
+    OP_LOGI(context, "  bigCore=%ld*%d smallCore=%ld*%d aSplit=%d rSplit=%d", td->aBigCoreLoopCnt, td->aBigCoreCnt,
+            td->aSmallCoreLoopCnt, td->usedCoreNum - td->aBigCoreCnt, td->aSplitAxisIdx, td->rSplitAxisIdx);
+    OP_LOGI(context, "  aUbFactor=%ld/%ld rUbFactor=%ld/%ld innerAProd=%ld/%ld innerRProd=%ld/%ld rLoopCntTotal=%ld",
+            td->aUbFactor, td->aUbFactorAlign, td->rUbFactor, td->rUbFactorAlign, td->innerAProd, td->innerAProdAlign,
+            td->innerRProd, td->innerRProdAlign, td->rLoopCntTotal);
+    OP_LOGI(context, "  UB: preRed=%ld postRed=%ld tmp=%ld cache=%ld rGroupCnt=%ld", td->preReduceUbSize,
+            td->postReduceUbSize, td->tmpBufUbSize, td->cacheBufUbSize, td->rGroupCnt);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -814,9 +798,8 @@ static ge::graphStatus FillEmptyTilingData(gert::TilingContext* context, const C
 {
     ActULQClampMinGradTilingData* td = context->GetTilingData<ActULQClampMinGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, td);
-    OP_CHECK_IF(
-        memset_s(td, sizeof(ActULQClampMinGradTilingData), 0, sizeof(ActULQClampMinGradTilingData)) != EOK,
-        OP_LOGE(context, "memset tilingdata error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(memset_s(td, sizeof(ActULQClampMinGradTilingData), 0, sizeof(ActULQClampMinGradTilingData)) != EOK,
+                OP_LOGE(context, "memset tilingdata error"), return ge::GRAPH_FAILED);
 
     td->axisShape[0] = ctx.aTotalEmpty; // aTotal 走 axisShape[0]
     td->usedCoreNum = ctx.usedCoreNum;
@@ -829,9 +812,8 @@ static ge::graphStatus FillEmptyTilingData(gert::TilingContext* context, const C
     td->postReduceUbSize = ctx.postReduceUbSize;
     td->cacheBufUbSize = kCacheBufBytes; // 保持一致（kernel empty 不读）
 
-    OP_LOGI(
-        context, "ActULQClampMinGrad EMPTY_R: dtype=%d aTotal=%ld aUbFactor=%ld usedCoreNum=%d postRed=%ld",
-        static_cast<int>(ctx.dtype), ctx.aTotalEmpty, td->aUbFactor, td->usedCoreNum, td->postReduceUbSize);
+    OP_LOGI(context, "ActULQClampMinGrad EMPTY_R: dtype=%d aTotal=%ld aUbFactor=%ld usedCoreNum=%d postRed=%ld",
+            static_cast<int>(ctx.dtype), ctx.aTotalEmpty, td->aUbFactor, td->usedCoreNum, td->postReduceUbSize);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -840,9 +822,8 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, Ctx& ctx)
     ComputeEmptyRTiling(ctx);
     OP_CHECK_IF(FillEmptyTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(
-        static_cast<uint64_t>(0U),  // templateType
-        static_cast<uint64_t>(1U)); // isEmptyTensor
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(0U),  // templateType
+                                                  static_cast<uint64_t>(1U)); // isEmptyTensor
     context->SetTilingKey(tilingKey);
     context->SetBlockDim(static_cast<uint32_t>(std::max(ctx.usedCoreNum, 1)));
 
@@ -879,17 +860,15 @@ static ge::graphStatus ActULQClampMinGradTilingFunc(gert::TilingContext* context
 
     if (ShouldUseGroup(ctx)) {
         ComputeGroupSplit(ctx);
-        OP_CHECK_IF(
-            context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
-            OP_LOGE(context, "Failed to set ScheduleMode!"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Failed to set ScheduleMode!"),
+                    return ge::GRAPH_FAILED);
     }
     ComputeUbSizes(ctx);
 
     OP_CHECK_IF(FillAndLogTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(
-        static_cast<uint64_t>(ctx.isGroup ? 1U : 0U),  // templateType
-        static_cast<uint64_t>(0U));                    // isEmptyTensor
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(ctx.isGroup ? 1U : 0U), // templateType
+                                                  static_cast<uint64_t>(0U));                   // isEmptyTensor
     context->SetTilingKey(tilingKey);
     context->SetBlockDim(static_cast<uint32_t>(std::max(ctx.usedCoreNum, 1)));
 

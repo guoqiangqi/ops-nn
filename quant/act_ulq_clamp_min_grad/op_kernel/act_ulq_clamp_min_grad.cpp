@@ -28,9 +28,8 @@
 #include "arch35/act_ulq_clamp_min_grad_empty.h"
 
 template <bool templateType, bool isEmptyTensor>
-__global__ __aicore__ void act_ulq_clamp_min_grad(
-    GM_ADDR y_grad, GM_ADDR clamp_min_mask, GM_ADDR x_clamped_loss,
-    GM_ADDR clamp_min_grad, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void act_ulq_clamp_min_grad(GM_ADDR y_grad, GM_ADDR clamp_min_mask, GM_ADDR x_clamped_loss,
+                                                  GM_ADDR clamp_min_grad, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ActULQClampMinGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(ActULQClampMinGradTilingData, tilingData, tiling);

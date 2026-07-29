@@ -78,10 +78,9 @@ static ge::graphStatus InferShape4ActULQClampMinGrad(gert::InferShapeContext* co
     }
 
     // 校验三输入 shape 完全相同（broadcast.kind: none）
-    OP_CHECK_IF(
-        !ShapeEqual(*yGradShape, *maskShape) || !ShapeEqual(*yGradShape, *xLossShape),
-        OP_LOGE(context, "ActULQClampMinGrad: three inputs must have identical shape (no broadcast)"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!ShapeEqual(*yGradShape, *maskShape) || !ShapeEqual(*yGradShape, *xLossShape),
+                OP_LOGE(context, "ActULQClampMinGrad: three inputs must have identical shape (no broadcast)"),
+                return ge::GRAPH_FAILED);
 
     // 全轴归约 → 输出 0 维标量 shape=()
     outShape->SetDimNum(0);
