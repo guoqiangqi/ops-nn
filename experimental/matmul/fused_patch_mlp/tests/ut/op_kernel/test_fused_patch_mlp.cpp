@@ -21,11 +21,11 @@
 #include "tikicpulib.h"
 #include "../../../op_kernel/fused_patch_mlp.h"
 
-#define FUSED_PATCH_MLP_UT_IMPL(T, USE_MDL, PIPELINE_GELU)                     \
-    do {                                                                       \
-        FusedPatchMlp::KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU> op;      \
-        op.Init(x, weights, biases, y, workspace, &tilingData);                \
-        op.Process();                                                          \
+#define FUSED_PATCH_MLP_UT_IMPL(T, USE_MDL, PIPELINE_GELU)                \
+    do {                                                                  \
+        FusedPatchMlp::KernelFusedPatchMlp<T, USE_MDL, PIPELINE_GELU> op; \
+        op.Init(x, weights, biases, y, workspace, &tilingData);           \
+        op.Process();                                                     \
     } while (0)
 
 // The production entry is a MIX kernel. TmSim executes its AIC and AIV tasks as separate serial processes, which
@@ -33,22 +33,22 @@
 // production metadata out of the CPU UT and exercise the same kernel classes through a single-core AIC wrapper.
 #define DEFINE_FUSED_PATCH_MLP_UT_KERNEL(NAME, T)                                                     \
     extern "C" __global__ __aicore__ void NAME(GM_ADDR x, GM_ADDR weights, GM_ADDR biases, GM_ADDR y, \
-                                                 GM_ADDR workspace, GM_ADDR tiling)                    \
-    {                                                                                                  \
-        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);                                                \
-        if ASCEND_IS_AIV {                                                                             \
-            return;                                                                                    \
-        }                                                                                              \
-        GET_TILING_DATA(tilingData, tiling);                                                            \
-        if (TILING_KEY_IS(1)) {                                                                        \
-            FUSED_PATCH_MLP_UT_IMPL(T, false, false);                                                  \
-        } else if (TILING_KEY_IS(21)) {                                                                \
-            FUSED_PATCH_MLP_UT_IMPL(T, false, false);                                                  \
-        } else if (TILING_KEY_IS(11)) {                                                                \
-            FUSED_PATCH_MLP_UT_IMPL(T, true, false);                                                   \
-        } else if (TILING_KEY_IS(31)) {                                                                \
-            FUSED_PATCH_MLP_UT_IMPL(T, true, true);                                                    \
-        }                                                                                              \
+                                               GM_ADDR workspace, GM_ADDR tiling)                     \
+    {                                                                                                 \
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);                                               \
+        if ASCEND_IS_AIV {                                                                            \
+            return;                                                                                   \
+        }                                                                                             \
+        GET_TILING_DATA(tilingData, tiling);                                                          \
+        if (TILING_KEY_IS(1)) {                                                                       \
+            FUSED_PATCH_MLP_UT_IMPL(T, false, false);                                                 \
+        } else if (TILING_KEY_IS(21)) {                                                               \
+            FUSED_PATCH_MLP_UT_IMPL(T, false, false);                                                 \
+        } else if (TILING_KEY_IS(11)) {                                                               \
+            FUSED_PATCH_MLP_UT_IMPL(T, true, false);                                                  \
+        } else if (TILING_KEY_IS(31)) {                                                               \
+            FUSED_PATCH_MLP_UT_IMPL(T, true, true);                                                   \
+        }                                                                                             \
     }
 
 DEFINE_FUSED_PATCH_MLP_UT_KERNEL(fused_patch_mlp_fp16_test_kernel, half)
