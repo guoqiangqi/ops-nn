@@ -34,7 +34,6 @@ if [ "$TARGET_BRANCH" = "master" ];then
         opkernel)
             bash scripts/ci/check_kernel_ut.sh "pr_filelist.txt" "${repo_name}" "-j16" | tee output.txt
             ret=$?
-            coverage_save="true"
             ;;
     esac
 else
@@ -67,5 +66,15 @@ if [ $ret -eq 0 ]; then
     else
     echo "ut_process=ut_cov" >> $ATOMGIT_OUTPUT
     fi
+fi
+
+cd ${WORKSPACE}
+coverage_info=$(find ${WORKSPACE} -name "coverage.info" | head -n1)
+if  [ -f "${coverage_info}" ];then
+    lcov --list ${coverage_info}
+    mv ${coverage_info} coverage_ut_${ut_type}.info
+    exit $ret
+else
+    exit 0
 fi
 exit 0
