@@ -89,15 +89,51 @@ int32_t GenInputData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& i
     for (uint32_t i = 0; i < shapes.size(); i++) {
         size *= shapes[i];
     }
-    uint32_t data_len = size * GetDataTypeSize(data_type);
-    float* pData = new (std::nothrow) float[size];
+    uint32_t dtypeSize = GetDataTypeSize(data_type);
+    uint32_t data_len = size * dtypeSize;
+    uint8_t* pData = new (std::nothrow) uint8_t[data_len];
     if (pData == nullptr) {
         return FAILED;
     }
-    for (size_t i = 0; i < size; ++i) {
-        pData[i] = fill_value;
+    if (data_type == ge::DT_FLOAT) {
+        float val = fill_value;
+        for (size_t i = 0; i < size; ++i) {
+            memcpy(pData + i * dtypeSize, &val, dtypeSize);
+        }
+    } else if (data_type == ge::DT_FLOAT16) {
+        uint16_t fp16 = 0x3C00; // 1.0 in FP16
+        if (fill_value == 0.5f) {
+            fp16 = 0x3800; // 0.5 in FP16
+        } else if (fill_value == 0.3f) {
+            fp16 = 0x34CC; // ~0.3 in FP16
+        }
+        for (size_t i = 0; i < size; ++i) {
+            memcpy(pData + i * dtypeSize, &fp16, dtypeSize);
+        }
+    } else if (data_type == ge::DT_BF16) {
+        uint16_t bf16 = 0x3F80; // 1.0 in BF16
+        if (fill_value == 0.5f) {
+            bf16 = 0x3F00; // 0.5 in BF16
+        } else if (fill_value == 0.3f) {
+            bf16 = 0x3E99; // ~0.3 in BF16
+        }
+        for (size_t i = 0; i < size; ++i) {
+            memcpy(pData + i * dtypeSize, &bf16, dtypeSize);
+        }
+    } else if (data_type == ge::DT_INT64) {
+        int64_t val = static_cast<int64_t>(fill_value);
+        for (size_t i = 0; i < size; ++i) {
+            memcpy(pData + i * dtypeSize, &val, dtypeSize);
+        }
+    } else if (data_type == ge::DT_INT32) {
+        int32_t val = static_cast<int32_t>(fill_value);
+        for (size_t i = 0; i < size; ++i) {
+            memcpy(pData + i * dtypeSize, &val, dtypeSize);
+        }
+    } else {
+        memset(pData, 0, data_len);
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    input_tensor = Tensor(input_tensor_desc, pData, data_len);
     delete[] pData;
     return SUCCESS;
 }

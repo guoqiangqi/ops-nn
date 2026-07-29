@@ -2,9 +2,6 @@
 
 ## 产品支持情况
 
-<!-- npu="910_96" id1 -->
-- <term>Ascend 910_96</term>：不支持
-<!-- end id1 -->
 <!-- npu="950" id2 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id2 -->
@@ -29,24 +26,24 @@
 - 接口功能：SwigluGroupGrad算子实现SwiGLU激活函数反向传播计算。用于计算输入梯度`grad_x`和权重梯度`grad_weight`。
 - 计算公式：
 
-  步骤〇 GroupIndex处理（可选）→ 计算trunc：
+  步骤一 GroupIndex处理（可选）→ 计算trunc：
   $$\text{trunc} = \sum_{g=0}^{G-1} \text{groupIndex}[g]$$
 
   其中$G$为MoE专家分组数，`grad_x`仅保留前$\text{trunc}$行的有效梯度；`grad_weight`不应用该行掩码。
 
-  步骤一 输入切分（将x切分为x0和x1）：
+  步骤二 输入切分（将x切分为x0和x1）：
   $$\mathbf{x}_0[t, h] = \mathbf{x}[t, h], \quad h \in [0, H)$$
 
   $$\mathbf{x}_1[t, h] = \mathbf{x}[t, h + H], \quad h \in [0, H)$$
 
-  步骤二 Clamp处理（可选）：
+  步骤三 Clamp处理（可选）：
   $$\mathbf{x}_0'[t, h] = \min(\mathbf{x}_0[t, h], c)$$
 
   $$\mathbf{x}_1'[t, h] = \min(\max(\mathbf{x}_1[t, h], -c), c)$$
 
   其中$c$为`clamp_limit`。
 
-  步骤三 SwiGLU反向传播计算：
+  步骤四 SwiGLU反向传播计算：
 
   前向传播回顾：
   $$\text{Swish}(\mathbf{x}_0) = \mathbf{x}_0 \cdot \sigma(\mathbf{x}_0)$$
@@ -69,12 +66,12 @@
 
   其中$\mathbf{grad}_{y_0}$为处理后的梯度输入：如果提供了weight，则$\mathbf{grad}_{y_0} = \mathbf{grad}_{\text{output}} \cdot \mathbf{weight}$；如果未提供weight，则$\mathbf{grad}_{y_0} = \mathbf{grad}_{\text{output}}$。
 
-  步骤四 Weight梯度计算（可选）：
+  步骤五 Weight梯度计算（可选）：
   $$\mathbf{grad}_{\text{weight}}[t] = \sum_{h=0}^{H-1} \mathbf{grad}_{\text{output}}[t, h] \cdot \mathbf{y}_{\text{origin}}[t, h]$$
 
   其中$\mathbf{y}_{\text{origin}}$为SwiGLU前向输出；存在weight时，该输出已乘weight。沿最后一维（H维度）求和。当提供`groupIndex`时，`grad_weight`仍按完整行计算，不应用$\mathbb{I}(t < \text{trunc})$掩码。
 
-  步骤五 Clamp反向传播（可选）：
+  步骤六 Clamp反向传播（可选）：
   $$\mathbf{m}_{x_0}[t, h] = \mathbb{I}(\mathbf{x}_0[t, h] < c)$$
 
   $$\mathbf{m}_{x_1}[t, h] = \mathbb{I}(-c < \mathbf{x}_1[t, h] < c)$$
@@ -83,7 +80,7 @@
 
   $$\mathbf{grad}_{x_1}[t, h] = \mathbf{grad}_{x_1}[t, h] \cdot \mathbf{m}_{x_1}[t, h]$$
 
-  步骤六 梯度拼接与GroupIndex处理：
+  步骤七 梯度拼接与GroupIndex处理：
   $$\mathbf{grad}_x[t, h] = \begin{cases}
   \mathbf{grad}_{x_0}[t, h] & h \in [0, H) \\
   \mathbf{grad}_{x_1}[t, h-H] & h \in [H, 2H)
@@ -288,11 +285,6 @@ aclnnStatus aclnnSwigluGroupGrad(
     </tr>
     <tr>
       <td>参数数据类型不匹配。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_INNER</td>
-      <td>161003</td>
-      <td>内部错误，算子执行失败。</td>
     </tr>
   </tbody></table>
 
@@ -503,116 +495,3 @@ int main()
     return 0;
 }
 ```
-
-## 实现说明(不对外，代码上库评审需要，md上gitee前删除)
-
-### 计算图：SwigluGroupGrad完整流程
-
-**场景**：完整流程包括输入切分、Clamp反向传播、SwiGLU反向传播、Weight梯度计算、梯度拼接输出
-
-**注**：当提供groupIndex时，grad_x仅保留前trunc行有效梯度；grad_weight不应用该行掩码。
-
-```mermaid
-graph TB
-    gradOut[(gradOut)] --> l0op_MulWeight([l0op::Mul optional])
-    weight((weight)) --> l0op_MulWeight
-    l0op_MulWeight --> grad_y0[(grad_y0)]
-
-    gradOut --> l0op_MulYOrigin([l0op::Mul + ReduceSum])
-    yOrigin((yOrigin)) --> l0op_MulYOrigin
-    l0op_MulYOrigin --> grad_weight[(grad_weight)]
-
-    x[(x)] --> l0op_Split([l0op::Split])
-
-    l0op_Split --> x0[(x0)]
-    l0op_Split --> x1[(x1)]
-
-    clampLimit((clampLimit)) --> l0op_Clamp0([l0op::Clamp optional])
-    x0 --> l0op_Clamp0
-    l0op_Clamp0 --> x0_clamped[(x0_clamped)]
-
-    clampLimit --> l0op_Clamp1([l0op::Clamp optional])
-    x1 --> l0op_Clamp1
-    l0op_Clamp1 --> x1_clamped[(x1_clamped)]
-
-    x0_clamped --> l0op_Sigmoid([l0op::Sigmoid])
-    l0op_Sigmoid --> sigmoid_x0[(sigmoid_x0)]
-
-    x0_clamped --> l0op_MulSilu([l0op::Mul])
-    sigmoid_x0 --> l0op_MulSilu
-    l0op_MulSilu --> silu_x0[(silu_x0)]
-
-    x0_clamped --> l0op_SiluGrad([SiLU Gradient])
-    sigmoid_x0 --> l0op_SiluGrad
-    l0op_SiluGrad --> silu_grad_x0[(silu_grad_x0)]
-
-    grad_y0 --> l0op_MulGradX0([l0op::Mul])
-    x1_clamped --> l0op_MulGradX0
-    silu_grad_x0 --> l0op_MulGradX0
-    l0op_MulGradX0 --> grad_x0_raw[(grad_x0_raw)]
-
-    grad_y0 --> l0op_MulGradX1([l0op::Mul])
-    silu_x0 --> l0op_MulGradX1
-    l0op_MulGradX1 --> grad_x1_raw[(grad_x1_raw)]
-
-    x0 --> l0op_MaskX0([l0op::Mask optional])
-    clampLimit --> l0op_MaskX0
-    l0op_MaskX0 --> mask_x0[(mask_x0)]
-
-    grad_x0_raw --> l0op_ApplyMask0([l0op::Mul optional])
-    mask_x0 --> l0op_ApplyMask0
-    l0op_ApplyMask0 --> grad_x0[(grad_x0)]
-
-    x1 --> l0op_MaskX1([l0op::Mask optional])
-    clampLimit --> l0op_MaskX1
-    l0op_MaskX1 --> mask_x1[(mask_x1)]
-
-    grad_x1_raw --> l0op_ApplyMask1([l0op::Mul optional])
-    mask_x1 --> l0op_ApplyMask1
-    l0op_ApplyMask1 --> grad_x1[(grad_x1)]
-
-    grad_x0 --> l0op_Concat([l0op::Concat])
-    grad_x1 --> l0op_Concat
-    l0op_Concat --> grad_x[(grad_x)]
-```
-
-**实现路径说明**：
-
-**阶段1：Weight梯度计算**（可选）
-
-- **grad_weight = ReduceSum(gradOut × yOrigin)**：l0op::Mul + l0op::ReduceSum - 沿最后一维求和计算权重梯度
-- 仅当提供weight时才计算
-
-**阶段2：梯度预处理**
-
-- **grad_y0 = gradOut × weight**：l0op::Mul - MoE权重加权（可选）
-  - 无weight时：grad_y0 = gradOut
-  - 有weight时：grad_y0 = gradOut × weight
-
-**阶段3：输入切分**
-
-- **输入切分**：l0op::Split - 将x切分为x0和x1（各H维度）
-
-**阶段4：Clamp处理**（可选）
-
-- **x0_clamped = clamp(x0, max=clampLimit)**：l0op::Clamp - x0上限截断
-- **x1_clamped = clamp(x1, -clampLimit, clampLimit)**：l0op::Clamp - x1双向截断
-
-**阶段5：SwiGLU反向传播**
-
-- **sigmoid_x0 = sigmoid(x0_clamped)**：l0op::Sigmoid - Sigmoid计算
-- **silu_x0 = x0_clamped × sigmoid_x0**：l0op::Mul - SiLU前向值
-- **silu_grad_x0 = sigmoid_x0 × (1 + x0_clamped × (1 - sigmoid_x0))**：特殊函数 - SiLU梯度
-- **grad_x0_raw = grad_y0 × x1_clamped × silu_grad_x0**：l0op::Mul - x0梯度
-- **grad_x1_raw = grad_y0 × silu_x0**：l0op::Mul - x1梯度
-
-**阶段6：Clamp反向传播掩码**（可选）
-
-- **mask_x0 = (x0 < clampLimit)**：l0op::Compare - x0梯度掩码
-- **mask_x1 = (-clampLimit < x1 < clampLimit)**：l0op::Compare - x1梯度掩码
-- **grad_x0 = grad_x0_raw × mask_x0**：l0op::Mul - 应用x0掩码
-- **grad_x1 = grad_x1_raw × mask_x1**：l0op::Mul - 应用x1掩码
-
-**阶段7：梯度拼接**
-
-- **grad_x = Concat(grad_x0, grad_x1)**：l0op::Concat - 拼接为完整梯度

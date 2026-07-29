@@ -126,6 +126,8 @@
 
 ## 调用说明
 
-| 调用方式 | 调用样例                                                                   | 说明                                                             |
-|--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| 图模式调用 | [test_geir_swiglu_group_grad](./examples/test_geir_swiglu_group_grad.cpp)   | 通过[算子IR](./op_graph/swiglu_group_grad_proto.h)构图方式调用SwigluGroupGrad算子。 |
+| 调用方式  | 样例代码                                                     | 说明                                                         |
+| --------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| aclnn接口 | [test_aclnn_swiglu_group_grad](./examples/test_aclnn_swiglu_group_grad.cpp) | 通过[aclnnSwigluGroupGrad](./docs/aclnnSwigluGroupGrad.md)调用SwigluGroupGrad算子 |
+| 图模式 | [test_geir_swiglu_group_grad](./examples/test_geir_swiglu_group_grad.cpp) | 通过[算子IR](./op_graph/swiglu_group_grad_proto.h)调用SwigluGroupGrad算子 |
+| torch接口 | [test_torch_swiglu_group_grad](./examples/test_torch_swiglu_group_grad.py) | 通过`torch.ops.cann_ops_nn.swiglu_group_backward`调用SwigluGroupGrad算子 |
