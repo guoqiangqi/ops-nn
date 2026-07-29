@@ -58,9 +58,9 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     // fp32 W-down with large wIn (cases 000135: 137x153x163->100x70, 000310: 234x170x130->36x40):
     // SplitH pays a high transpose cost that outweighs the row-reduction benefit. SmallKernel
     // (priority 4) reduces the small (kH*kW<128) window directly and wins on these shapes.
-    bool isFp32WDownLargeWin =
-        (computeInfo_.xDtypeSize == sizeof(float)) && (input_.wOut < input_.wIn) && (input_.wIn >= 130) &&
-        (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
+    bool isFp32WDownLargeWin = (computeInfo_.xDtypeSize == sizeof(float)) && (input_.wOut < input_.wIn) &&
+                               (input_.wIn >= 130) &&
+                               (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
     bool isCapable = isWSmall && (isWUpsampling || isHDownsampling) && isNcEnough && isWOutBounded &&
                      !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel &&
                      !isFp32WDownLargeWin && IsMeetUbSize();
