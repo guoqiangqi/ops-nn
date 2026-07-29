@@ -95,8 +95,8 @@ static const aclTensor* NLLLossGradAiCpu(const aclTensor* gradOutput, const aclT
                                          const aclTensor* totalWeight, aclTensor* out, aclOpExecutor* executor)
 {
     L0_DFX(NLLLossGradAiCpu, gradOutput, self, target, weight, reduction, ignoreIndex, totalWeight);
-    static internal::AicpuTaskSpace space("NLLLossGrad");
-    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(NLLLossGrad, OP_ATTR_NAMES({"reduction", "ignore_index"}),
+    static internal::AicpuTaskSpace space("NllLossGrad");
+    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(NllLossGrad, OP_ATTR_NAMES({"reduction", "ignore_index"}),
                                           OP_INPUT(self, gradOutput, target, weight, totalWeight), OP_OUTPUT(out),
                                           OP_ATTR(reduction, ignoreIndex));
     CHECK_RET(ret == ACLNN_SUCCESS, nullptr);
