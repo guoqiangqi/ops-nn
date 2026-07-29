@@ -13,6 +13,7 @@
  * \brief
  */
 #include "batch_norm_tiling.h"
+// CI测试
 
 using namespace ge;
 
