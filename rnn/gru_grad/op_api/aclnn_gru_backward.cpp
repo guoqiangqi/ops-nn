@@ -360,6 +360,24 @@ static aclnnStatus GruBackwardSingleLayerDirec(int64_t layerIdx, int64_t directI
                   outputH != nullptr,
               ACLNN_ERR_PARAM_NULLPTR);
 
+    // 反向方向翻转 gate/dy 时序: 前向 "REDIRECTIONAL" 产出逆序 gate
+    if (directIdx != 0) {
+        const int64_t dimZero = 0;
+        aclIntArray* dims = executor->AllocIntArray(&dimZero, 1);
+        resetGate = l0op::ReverseV2(resetGate, dims, executor);
+        CHECK_RET(resetGate != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        updateGate = l0op::ReverseV2(updateGate, dims, executor);
+        CHECK_RET(updateGate != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        newGate = l0op::ReverseV2(newGate, dims, executor);
+        CHECK_RET(newGate != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        hiddenNew = l0op::ReverseV2(hiddenNew, dims, executor);
+        CHECK_RET(hiddenNew != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        outputH = l0op::ReverseV2(outputH, dims, executor);
+        CHECK_RET(outputH != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        dyDir = l0op::ReverseV2(dyDir, dims, executor);
+        CHECK_RET(dyDir != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
     const char* direction = "UNIDIRECTIONAL";
     auto l0out = l0op::GruGrad(x, wInput, wHidden, initH, outputH, resetGate, updateGate, newGate, hiddenNew, dyDir,
                                dhDir, batchSizes, direction, hasBias,
@@ -372,13 +390,6 @@ static aclnnStatus GruBackwardSingleLayerDirec(int64_t layerIdx, int64_t directI
     CHECK_RET(l0out[l0op::OUT_DB_HIDDEN_INDEX] != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     out.dx = l0out[l0op::OUT_DX_INDEX];
-    // 翻转 dx 时间维: kernel 输出为逆序 → 正序
-    {
-        const int64_t dimZero = 0;
-        aclIntArray* dims = executor->AllocIntArray(&dimZero, 1);
-        out.dx = l0op::ReverseV2(out.dx, dims, executor);
-        CHECK_RET(out.dx != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
     out.dhPrev = l0out[l0op::OUT_DH_PREV_INDEX];
     out.dwInput = l0out[l0op::OUT_DW_INPUT_INDEX];
     out.dwHidden = l0out[l0op::OUT_DW_HIDDEN_INDEX];
