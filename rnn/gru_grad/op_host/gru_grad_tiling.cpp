@@ -45,7 +45,7 @@ const int64_t INPUT_H = 4, INPUT_R = 5, INPUT_Z = 6, INPUT_N = 7, INPUT_HN = 8, 
 const int64_t OUT_DX = 0, OUT_DHP = 1, OUT_DWI = 2, OUT_DWH = 3, OUT_DBI = 4, OUT_DBH = 5;
 const int64_t T_IDX = 0, B_IDX = 1, S_IDX = 2;
 
-const std::vector<std::string> SUPPORT_DIRECTION = {"UNIDIRECTIONAL"};
+const std::vector<std::string> SUPPORT_DIRECTION = {"UNIDIRECTIONAL", "REDIRECTIONAL"};
 
 bool GruGradTiling::IsCapable() { return true; }
 
@@ -288,7 +288,7 @@ bool GruGradTiling::CheckAttr()
     const char* dir = attrs->GetAttrPointer<char>(0);
     OP_CHECK_IF(std::find(SUPPORT_DIRECTION.begin(), SUPPORT_DIRECTION.end(), dir) == SUPPORT_DIRECTION.end(),
                 OP_LOGE(nodeName_, "direction not supported"), return false);
-    tilingData_.direction = 0;
+    tilingData_.direction = (std::string(dir) == "REDIRECTIONAL") ? 1 : 0;
 
     const bool* hasBiasAttr = attrs->GetAttrPointer<bool>(1);
     tilingData_.isBias = (hasBiasAttr != nullptr && *hasBiasAttr) ? 1 : 0;

@@ -325,8 +325,9 @@ private:
             return;
         }
 
-        int64_t revT = this->T - 1 - tIdx;
-        int64_t tAOff = revT * this->B * this->H * GRU_GATE_SIZE;
+        bool isReverse = (this->tiling->direction != 0);
+        int64_t gateIdx = isReverse ? (this->T - 1 - tIdx) : tIdx;
+        int64_t tAOff = gateIdx * this->B * this->H * GRU_GATE_SIZE;
 
         this->dgateMM.SetTensorA(this->workGm.dGhGm[tAOff + this->dgateOffsets.AOffset], false);
         this->dgateMM.SetTensorB(this->inputGm.wHiddenGm[this->dgateOffsets.BOffset], false);
@@ -472,6 +473,8 @@ private:
     {
         const int64_t bTile = this->vecBTile_, hTile = this->vecHTile_;
 
+        const bool isReverse = (this->tiling->direction != 0);
+        const int64_t gateIdx = isReverse ? (this->T - 1 - tIdx) : tIdx;
         const int64_t revT = this->T - 1 - tIdx;
         const int64_t gm3H = this->H * GRU_GATE_SIZE;
         const int64_t gmGateStride = this->H * GATE_IDX_NEW;
@@ -496,8 +499,8 @@ private:
                     hLen = H - hOff;
                 int64_t hAligned = ((hLen + ALIGN_32B_FP32_MASK) / ALIGN_32B_FP32) * ALIGN_32B_FP32;
                 int64_t blkAligned = bRows * hAligned;
-                int64_t ghOff = tIdx * B * H + (mStart + bOff) * H + hOff;
-                int64_t gmOffGi = revT * B * gm3H + (mStart + bOff) * gm3H + hOff;
+                int64_t ghOff = gateIdx * B * H + (mStart + bOff) * H + hOff;
+                int64_t gmOffGi = gateIdx * B * gm3H + (mStart + bOff) * gm3H + hOff;
 
                 CopyInRow(this->inputGm.dyGm, this->ubGradH, ghOff, 0, bRows, hLen, blkAligned, 0);
                 if (tIdx == T - 1) {
@@ -523,8 +526,9 @@ private:
                     CopyInRow(this->inputGm.initHGm, this->ubHPrev, (mStart + bOff) * H + hOff, 0, bRows, hLen,
                               blkAligned, 0);
                 } else {
-                    CopyInRow(this->inputGm.outputHGm, this->ubHPrev, (tIdx - 1) * B * H + (mStart + bOff) * H + hOff,
-                              0, bRows, hLen, blkAligned, 0);
+                    int64_t prevIdx = isReverse ? (this->T - tIdx) : (tIdx - 1);
+                    CopyInRow(this->inputGm.outputHGm, this->ubHPrev, prevIdx * B * H + (mStart + bOff) * H + hOff, 0,
+                              bRows, hLen, blkAligned, 0);
                 }
 
                 PipeBarrier<PIPE_ALL>();
@@ -610,8 +614,8 @@ private:
                 }
 
                 PipeBarrier<PIPE_ALL>();
-                CopyOutRow(this->workGm.hPrevWsGm, this->ubTmp2, (revT * B + mStart + bOff) * H + hOff, 0, bRows, hLen,
-                           0, blkAligned);
+                CopyOutRow(this->workGm.hPrevWsGm, this->ubTmp2, (gateIdx * B + mStart + bOff) * H + hOff, 0, bRows,
+                           hLen, 0, blkAligned);
                 PipeBarrier<PIPE_ALL>();
             }
         }
@@ -621,7 +625,7 @@ private:
             CopyInRow(this->inputGm.xGm, this->ubTmp2, tIdx * B * I + iOff, 0, 1, iLen, iLen, 0);
 
             PipeBarrier<PIPE_ALL>();
-            CopyOutRow(this->workGm.xRevWsGm, this->ubTmp2, revT * B * I + +iOff, 0, 1, iLen, 0, iLen);
+            CopyOutRow(this->workGm.xRevWsGm, this->ubTmp2, gateIdx * B * I + iOff, 0, 1, iLen, 0, iLen);
             PipeBarrier<PIPE_ALL>();
         }
     }
