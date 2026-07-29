@@ -69,7 +69,7 @@ bool BatchMatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
 bool BatchMatMulV3BasicStreamKTiling::IsCapable()
 {
     // batch一致性控制，当开关等级为2或3时，拒绝切k模板，达到强一致性和batch一致性
-    OP_LOGI(args_.opName, "deterministic_level=%d", context_->GetDeterministicLevel());
+    OP_LOGD(args_.opName, "deterministic_level=%d", context_->GetDeterministicLevel());
     if (context_->GetDeterministicLevel() > 1) {
         return false;
     }
