@@ -415,35 +415,36 @@ ge::graphStatus Tiling4CTCLossV3ForAscendC(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus SetTotalCoreNum(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepare4CTCLossV3ForAscendC(gert::TilingParseContext* context)
 {
-    auto compileInfo4AscendC = context->GetCompiledInfo<CTCLossV3ForCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo4AscendC);
+    if (context == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME.c_str(), "context", "nullptr", "context is nullptr.");
+        return ge::GRAPH_FAILED;
+    }
+    auto compileInfo = context->GetCompiledInfo<CTCLossV3ForCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    compileInfo4AscendC->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo4AscendC->totalCoreNum <= 0),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
-                                                      "TilingPrepare4CTCLossV3 fail to get core num."),
+    compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
+    OP_CHECK_IF(compileInfo->totalCoreNum <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "totalCoreNum",
+                                                      std::to_string(compileInfo->totalCoreNum).c_str(),
+                                                      "Failed to get aiv core num."),
                 return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus Tiling4CTCLossV3(gert::TilingContext* context)
-{
-    OP_LOGD(OP_NAME.c_str(), "Tiling4CTCLossV3 rt2.0 is running.");
-
-    return Tiling4CTCLossV3ForAscendC(context);
-}
-
-static ge::graphStatus TilingPrepare4CTCLossV3([[maybe_unused]] gert::TilingParseContext* context)
-{
+    OP_CHECK_IF(
+        compileInfo->ubSize == 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ubSize",
+                                              std::to_string(compileInfo->ubSize).c_str(), "Failed to get ub size."),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_OPTILING(CTCLossV3)
-    .InputsDataDependency({INPUT_LENGTHS_IDX, TARGET_LENGTHS_IDX})
-    .Tiling(Tiling4CTCLossV3)
-    .TilingParse<CTCLossV3CompileInfo>(TilingPrepare4CTCLossV3);
+    .Tiling(Tiling4CTCLossV3ForAscendC)
+    .TilingParse<CTCLossV3ForCompileInfo>(TilingPrepare4CTCLossV3ForAscendC)
+    .TilingInputsDataDependency({2, 3});
+
 } // namespace optiling

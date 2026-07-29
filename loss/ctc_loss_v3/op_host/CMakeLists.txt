@@ -14,3 +14,9 @@ set(SUPPORT_TILING_DIR "arch22" "arch22" "arch35")
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE ctc_loss_v3 ACLNNTYPE aclnn_exclude
                     COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DEPENDENCIES ctc_loss_v2)
+
+if("${ASCEND_COMPUTE_UNIT}" STREQUAL "ascend950" AND TARGET ${OPHOST_NAME}_tiling_obj)
+    get_target_property(CTC_LOSS_V3_TILING_SRCS ${OPHOST_NAME}_tiling_obj SOURCES)
+    list(REMOVE_ITEM CTC_LOSS_V3_TILING_SRCS "${CMAKE_CURRENT_SOURCE_DIR}/ctc_loss_v3_tiling.cpp")
+    set_property(TARGET ${OPHOST_NAME}_tiling_obj PROPERTY SOURCES ${CTC_LOSS_V3_TILING_SRCS})
+endif()
