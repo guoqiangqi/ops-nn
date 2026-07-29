@@ -757,9 +757,9 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
          *
          * l0c holds last iteration's Mmad result (VDEQ16 reads but
          * doesn't clear L0C, so data is still valid after the loop). */
-        // if (coreIdx_ == 0) {
-        //     DumpTensor(l0c, 100, 256);
-        // }
+        if (coreIdx_ == 0) {
+            DumpTensor(l0c, 100, 256);
+        }
     }
     cubeCount_++;
 }
