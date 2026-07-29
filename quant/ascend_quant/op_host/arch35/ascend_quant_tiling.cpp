@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -31,15 +31,15 @@ static ge::graphStatus Tiling4AscendQuant(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "AscendQuantTiling running.");
     auto compile_info = reinterpret_cast<const AscendQuantCompileInfo*>(context->GetCompileInfo());
-    OP_CHECK_IF(
-        compile_info == nullptr, OP_LOGE(context->GetNodeName(), "compile_info is null."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compile_info == nullptr, OP_LOGE(context->GetNodeName(), "compile_info is null."),
+                return ge::GRAPH_FAILED);
 
     ascendquantregbase::AscendQuantRegbase tiling(context);
     ge::graphStatus status = tiling.DoAscendQuantTiling();
     return status;
 }
 
-static ge::graphStatus TilingPrepare4AscendQuant(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepare4AscendQuant([[maybe_unused]] gert::TilingParseContext* context)
 {
     return GRAPH_SUCCESS;
 }

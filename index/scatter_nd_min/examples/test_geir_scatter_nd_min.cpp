@@ -61,13 +61,20 @@ string GetTime()
 
 uint32_t GetDataTypeSize(DataType dt)
 {
-    if (dt == ge::DT_FLOAT) return 4;
-    if (dt == ge::DT_FLOAT16) return 2;
-    if (dt == ge::DT_BF16) return 2;
-    if (dt == ge::DT_INT8) return 1;
-    if (dt == ge::DT_HIFLOAT8) return 1;
-    if (dt == ge::DT_FLOAT8_E5M2) return 1;
-    if (dt == ge::DT_FLOAT8_E4M3FN) return 1;
+    if (dt == ge::DT_FLOAT)
+        return 4;
+    if (dt == ge::DT_FLOAT16)
+        return 2;
+    if (dt == ge::DT_BF16)
+        return 2;
+    if (dt == ge::DT_INT8)
+        return 1;
+    if (dt == ge::DT_HIFLOAT8)
+        return 1;
+    if (dt == ge::DT_FLOAT8_E5M2)
+        return 1;
+    if (dt == ge::DT_FLOAT8_E4M3FN)
+        return 1;
     return 1;
 }
 
@@ -84,6 +91,7 @@ int32_t GenFloatData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& i
         pData[i] = value;
     }
     input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), size * sizeof(float));
+    delete[] pData;
     return SUCCESS;
 }
 
@@ -101,6 +109,7 @@ int32_t GenInt32Data(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& i
         pData[i] = values[i];
     }
     input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), size * sizeof(int32_t));
+    delete[] pData;
     return SUCCESS;
 }
 
@@ -118,6 +127,7 @@ int32_t GenFloatValues(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc&
         pData[i] = values[i];
     }
     input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), size * sizeof(float));
+    delete[] pData;
     return SUCCESS;
 }
 
@@ -129,9 +139,8 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
     return SUCCESS;
 }
 
-int CreateOppInGraph(
-    DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
-    std::vector<Operator>& outputs, Graph& graph)
+int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
+                     std::vector<Operator>& outputs, Graph& graph)
 {
     Status ret = SUCCESS;
 

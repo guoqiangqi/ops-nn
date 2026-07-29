@@ -23,16 +23,13 @@ namespace transpose_batch_mat_mul_advanced {
 using namespace matmul_v3_advanced;
 class TransposeBatchMatMulAswTiling : public MatMulV3BaseTiling {
 public:
-    TransposeBatchMatMulAswTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
+    TransposeBatchMatMulAswTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
         : MatMulV3BaseTiling(context, cfg) {};
 
     ~TransposeBatchMatMulAswTiling() override = default;
 
 protected:
-    bool IsCapable() override
-    {
-        return true;
-    };
+    bool IsCapable() override { return true; };
 
     ge::graphStatus DoOpTiling() override;
 
@@ -48,12 +45,13 @@ private:
     void GetTransposeBatchMatMulInfo();
     void BaseLoadBalance();
     void ResetBasicBlock(uint64_t tempBaseM, uint64_t tempBaseN);
+    void CheckApiLevelAndModel();
 
     TBMMPermX1 permX1_ = TBMMPermX1::PERM_X1_0_1_2;
     TBMMPermX2 permX2_ = TBMMPermX2::PERM_X2_0_1_2;
     TBMMBatchSplit batchSplitMode_ = TBMMBatchSplit::BATCH_SPLIT_FALSE;
+    TBMMApiLevel apiLevel_{TBMMApiLevel::TBMM_HIGH_LEVEL};
     uint32_t batchSplitFactor_ = 1;
 };
-}
-}
-
+} // namespace transpose_batch_mat_mul_advanced
+} // namespace optiling

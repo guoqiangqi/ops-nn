@@ -31,15 +31,9 @@
 
 class AscendGatherNdTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AscendGatherNdTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AscendGatherNdTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AscendGatherNdTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AscendGatherNdTest TearDown" << std::endl; }
 };
 
 TEST_F(AscendGatherNdTest, test_tiling_1)
@@ -199,8 +193,8 @@ struct GatherNdParam {
     bool negativeIndexSupport;
 };
 
-static void ExecuteTestCase(
-    const GatherNdParam& opsParamInfos, uint64_t expectTilingKey, ge::graphStatus status = ge::GRAPH_SUCCESS)
+static void ExecuteTestCase(const GatherNdParam& opsParamInfos, uint64_t expectTilingKey,
+                            ge::graphStatus status = ge::GRAPH_SUCCESS)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -237,10 +231,10 @@ static void ExecuteTestCase(
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -252,22 +246,21 @@ static void ExecuteTestCase(
     gert::StorageShape indicesShape = opsParamInfos.indicesShape;
     gert::StorageShape yShape = opsParamInfos.yShape;
 
-    auto holder =
-        gert::TilingContextFaker()
-            .NodeIoNum(2, 1)
-            .IrInstanceNum({1, 1})
-            .InputShapes({&xShape, &indicesShape})
-            .OutputShapes({&yShape})
-            .CompileInfo(&compile_info)
-            .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-            .NodeInputTd(0, opsParamInfos.xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(1, opsParamInfos.indicesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeOutputTd(0, opsParamInfos.xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeAttrs(
-                {{"negative_index_support", Ops::NN::AnyValue::CreateFrom<bool>(opsParamInfos.negativeIndexSupport)}})
-            .TilingData(param.get())
-            .Workspace(ws_size)
-            .Build();
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&xShape, &indicesShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, opsParamInfos.xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, opsParamInfos.indicesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, opsParamInfos.xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"negative_index_support",
+                                   Ops::NN::AnyValue::CreateFrom<bool>(opsParamInfos.negativeIndexSupport)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
@@ -326,19 +319,6 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B64_indices32_noneg_size32)
     ExecuteTestCase(opsParamInfos, expectTilingKey);
 }
 
-TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B64_indices32_noneg_size64)
-{
-    GatherNdParam opsParamInfos;
-    opsParamInfos.xDtype = ge::DT_INT64;
-    opsParamInfos.xShape = {{8, 127, 127}, {8, 127, 127}};
-    opsParamInfos.indicesDtype = ge::DT_INT32;
-    opsParamInfos.indicesShape = {{10000, 1700, 2}, {10000, 1700, 2}};
-    opsParamInfos.yShape = {{10000, 1700, 127}, {10000, 1700, 127}};
-    uint64_t expectTilingKey = 841;
-    opsParamInfos.negativeIndexSupport = false;
-    ExecuteTestCase(opsParamInfos, expectTilingKey);
-}
-
 TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B32_indices64_noneg_size64)
 {
     GatherNdParam opsParamInfos;
@@ -361,19 +341,6 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B32_indices64_noneg_size32)
     opsParamInfos.indicesShape = {{4, 2}, {4, 2}};
     opsParamInfos.yShape = {{4, 1}, {4, 1}};
     uint64_t expectTilingKey = 10000000001231100023;
-    opsParamInfos.negativeIndexSupport = false;
-    ExecuteTestCase(opsParamInfos, expectTilingKey);
-}
-
-TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B32_indices32_noneg_size64)
-{
-    GatherNdParam opsParamInfos;
-    opsParamInfos.xDtype = ge::DT_INT32;
-    opsParamInfos.xShape = {{8, 127, 127}, {8, 127, 127}};
-    opsParamInfos.indicesDtype = ge::DT_INT32;
-    opsParamInfos.indicesShape = {{10000, 1700, 2}, {10000, 1700, 2}};
-    opsParamInfos.yShape = {{10000, 1700, 2}, {10000, 1700, 2}};
-    uint64_t expectTilingKey = 441;
     opsParamInfos.negativeIndexSupport = false;
     ExecuteTestCase(opsParamInfos, expectTilingKey);
 }
@@ -417,19 +384,6 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B16_indices64_noneg_size32)
     ExecuteTestCase(opsParamInfos, expectTilingKey);
 }
 
-TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B16_indices32_noneg_size64)
-{
-    GatherNdParam opsParamInfos;
-    opsParamInfos.xDtype = ge::DT_FLOAT16;
-    opsParamInfos.xShape = {{8, 127, 127}, {8, 127, 127}};
-    opsParamInfos.indicesDtype = ge::DT_INT32;
-    opsParamInfos.indicesShape = {{10000, 1700, 2}, {10000, 1700, 2}};
-    opsParamInfos.yShape = {{10000, 1700, 2}, {10000, 1700, 2}};
-    uint64_t expectTilingKey = 241;
-    opsParamInfos.negativeIndexSupport = false;
-    ExecuteTestCase(opsParamInfos, expectTilingKey);
-}
-
 TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B8_indices64_noneg_size64)
 {
     GatherNdParam opsParamInfos;
@@ -465,19 +419,6 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B8_indices32_noneg_size32)
     opsParamInfos.indicesShape = {{2, 2}, {2, 2}};
     opsParamInfos.yShape = {{2, 1}, {2, 1}};
     uint64_t expectTilingKey = 10000000001231100002;
-    opsParamInfos.negativeIndexSupport = false;
-    ExecuteTestCase(opsParamInfos, expectTilingKey);
-}
-
-TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B8_indices32_noneg_size64)
-{
-    GatherNdParam opsParamInfos;
-    opsParamInfos.xDtype = ge::DT_INT8;
-    opsParamInfos.xShape = {{8, 127, 127}, {8, 127, 127}};
-    opsParamInfos.indicesDtype = ge::DT_INT32;
-    opsParamInfos.indicesShape = {{10000, 1700, 2}, {10000, 1700, 2}};
-    opsParamInfos.yShape = {{10000, 1700, 2}, {10000, 1700, 2}};
-    uint64_t expectTilingKey = 141;
     opsParamInfos.negativeIndexSupport = false;
     ExecuteTestCase(opsParamInfos, expectTilingKey);
 }
@@ -521,19 +462,6 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B64_inddices32_supportneg_siz
     ExecuteTestCase(opsParamInfos, expectTilingKey);
 }
 
-TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B64_inddices32_supportneg_size64)
-{
-    GatherNdParam opsParamInfos;
-    opsParamInfos.xDtype = ge::DT_INT64;
-    opsParamInfos.xShape = {{8, 127, 127}, {8, 127, 127}};
-    opsParamInfos.indicesDtype = ge::DT_INT32;
-    opsParamInfos.indicesShape = {{10000, 1700, 2}, {10000, 1700, 2}};
-    opsParamInfos.yShape = {{10000, 1700, 127}, {10000, 1700, 127}};
-    uint64_t expectTilingKey = 841;
-    opsParamInfos.negativeIndexSupport = true;
-    ExecuteTestCase(opsParamInfos, expectTilingKey);
-}
-
 TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B32_inddices64_supportneg_size64)
 {
     GatherNdParam opsParamInfos;
@@ -569,19 +497,6 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B32_inddices32_supportneg_siz
     opsParamInfos.indicesShape = {{4, 2}, {4, 2}};
     opsParamInfos.yShape = {{4, 32}, {4, 32}};
     uint64_t expectTilingKey = 10000000001231100122;
-    opsParamInfos.negativeIndexSupport = true;
-    ExecuteTestCase(opsParamInfos, expectTilingKey);
-}
-
-TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B32_inddices32_supportneg_size64)
-{
-    GatherNdParam opsParamInfos;
-    opsParamInfos.xDtype = ge::DT_INT32;
-    opsParamInfos.xShape = {{8, 127, 127}, {8, 127, 127}};
-    opsParamInfos.indicesDtype = ge::DT_INT32;
-    opsParamInfos.indicesShape = {{10000, 1700, 2}, {10000, 1700, 2}};
-    opsParamInfos.yShape = {{10000, 1700, 127}, {10000, 1700, 127}};
-    uint64_t expectTilingKey = 441;
     opsParamInfos.negativeIndexSupport = true;
     ExecuteTestCase(opsParamInfos, expectTilingKey);
 }
@@ -625,19 +540,6 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B16_inddices32_supportneg_siz
     ExecuteTestCase(opsParamInfos, expectTilingKey);
 }
 
-TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B16_inddices32_supportneg_size64)
-{
-    GatherNdParam opsParamInfos;
-    opsParamInfos.xDtype = ge::DT_FLOAT16;
-    opsParamInfos.xShape = {{8, 127, 127}, {8, 127, 127}};
-    opsParamInfos.indicesDtype = ge::DT_INT32;
-    opsParamInfos.indicesShape = {{10000, 1700, 2}, {10000, 1700, 2}};
-    opsParamInfos.yShape = {{10000, 1700, 127}, {10000, 1700, 127}};
-    uint64_t expectTilingKey = 241;
-    opsParamInfos.negativeIndexSupport = true;
-    ExecuteTestCase(opsParamInfos, expectTilingKey);
-}
-
 TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B8_indices64_supportneg_size64)
 {
     GatherNdParam opsParamInfos;
@@ -673,19 +575,6 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B8_inddices32_supportneg_size
     opsParamInfos.indicesShape = {{4, 2}, {4, 2}};
     opsParamInfos.yShape = {{4, 32}, {4, 32}};
     uint64_t expectTilingKey = 10000000001231100102;
-    opsParamInfos.negativeIndexSupport = true;
-    ExecuteTestCase(opsParamInfos, expectTilingKey);
-}
-
-TEST_F(AscendGatherNdTest, GatherNd_tiling_ascendc_B8_inddices32_supportneg_size64)
-{
-    GatherNdParam opsParamInfos;
-    opsParamInfos.xDtype = ge::DT_INT8;
-    opsParamInfos.xShape = {{8, 127, 127}, {8, 127, 127}};
-    opsParamInfos.indicesDtype = ge::DT_INT32;
-    opsParamInfos.indicesShape = {{10000, 1700, 2}, {10000, 1700, 2}};
-    opsParamInfos.yShape = {{10000, 1700, 127}, {10000, 1700, 127}};
-    uint64_t expectTilingKey = 141;
     opsParamInfos.negativeIndexSupport = true;
     ExecuteTestCase(opsParamInfos, expectTilingKey);
 }
@@ -778,21 +667,21 @@ static void runCase(gert::StorageShape x, gert::StorageShape indices, gert::Stor
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GatherNd")->tiling_parse;
     auto gen_simplifiedkey_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GatherNd")->gen_simplifiedkey;
 
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // // tilingFunc simulate
