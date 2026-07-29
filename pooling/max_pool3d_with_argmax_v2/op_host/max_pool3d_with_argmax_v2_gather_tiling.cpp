@@ -369,7 +369,6 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsBasicConfigUnsupported() const
         isReduce) {
         return true;
     }
-
     return false;
 }
 
