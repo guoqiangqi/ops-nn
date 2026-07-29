@@ -9,6 +9,7 @@
  */
 
 #include <iostream>
+#include <memory>
 #include <vector>
 #include <cmath>
 #include "acl/acl.h"
@@ -17,6 +18,8 @@
 #include "aclnnop/aclnn_cast.h"
 
 // 线性层 / 输入权重转置场景：out = self @ weight.T，weight 物理 [N,K]，逻辑视图 [K,N]
+
+using IntArrayPtr = std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)>;
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -50,9 +53,9 @@ float Fp16ToFloat(uint16_t h)
         if (f == 0) {
             return s ? -0.0f : 0.0f;
         }
-        // Denormals
+        // Denormals: FP16 非规格化数指数为 1-15=-14
         float sig = f / 1024.0f;
-        float result = sig * pow(2, -24);
+        float result = sig * pow(2, -14);
         return s ? -result : result;
     } else if (e == 31) {
         // Infinity or NaN
@@ -115,8 +118,10 @@ int CreateAclTensorWeightBTrans(const std::vector<T>& hostData, const std::vecto
 
     // NZ 所需空间按逻辑 [K, N] 计算
     auto size = static_cast<uint64_t>(GetShapeSize(viewShape));
-    const aclIntArray* mat2Size = aclCreateIntArray(viewShape.data(), viewShape.size());
-    auto ret = aclnnCalculateMatmulWeightSize(mat2Size, &size);
+    aclIntArray* mat2SizeRaw = aclCreateIntArray(viewShape.data(), viewShape.size());
+    CHECK_RET(mat2SizeRaw != nullptr, LOG_PRINT("aclCreateIntArray failed.\n"); return 1);
+    IntArrayPtr mat2Size(mat2SizeRaw, aclDestroyIntArray);
+    auto ret = aclnnCalculateMatmulWeightSize(mat2Size.get(), &size);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCalculateMatmulWeightSize failed. ERROR: %d\n", ret); return ret);
     size *= sizeof(T);
 
