@@ -2,41 +2,37 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |    √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |    ×    |
-|  <term>Atlas 推理系列产品</term>    |    ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+|产品      | 是否支持 |
+|:----------------------------|:-----------:|
+|<term>Ascend 950PR/Ascend 950DT</term>|      √     |
+|<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>|      ×     |
+|<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>|      ×     |
+|<term>Atlas 200I/500 A2 推理产品</term>|      ×     |
+|<term>Atlas 推理系列产品</term>|      ×     |
+|<term>Atlas 训练系列产品</term>|      ×     |
 
 ## 功能说明
 
-- 接口功能：完成 ClampedSwiglu 激活函数的反向梯度计算。从上游梯度 `grad_y` 和前向输入 `x` 重算 clamp mask 与 sigmoid，输出 `grad_x` 与可选 `grad_weight`。
+- **算子功能**：完成ClampedSwiglu激活函数的反向梯度计算。从上游梯度`grad_y`和前向输入`x`重算clamp mask与sigmoid，输出`grad_x`与可选`grad_weight`。
+- **计算公式**：
 
-- 梯度公式（开区间约定）：
+  前向分解：x按hidden维劈半得到gate(g)和up(u)；可选clamp产生g̃ = min(c, g)、ũ = clip(u, −c, c)；SiLU(g̃) = g̃·σ(g̃)；y = SiLU(g̃)·ũ·w_t。
 
-  前向分解：x 按 hidden 维劈半得到 gate (g) 和 up (u)；可选 clamp 产生 g̃ = min(c, g)、ũ = clip(u, −c, c)；SiLU(g̃) = g̃·σ(g̃)；y = SiLU(g̃)·ũ·w_t。
+  $$silu'(g̃) = s + f − f·s$$
 
-  <p style="text-align: center">
-  SiLU'(g̃) = s + f − f·s （数值改写，避免 ∞·0）
-  </p>
-  <p style="text-align: center">
-  dg = grad_y · SiLU'(g̃) · ũ · w_t · I(g < c) · m_r
-  </p>
-  <p style="text-align: center">
-  du = grad_y · f · w_t · I(−c < u < c) · m_r
-  </p>
-  <p style="text-align: center">
-  grad_weight = Σ(grad_y · y_origin) along hidden dimension
-  </p>
+  $$dg = grad\_y \cdot silu'(g̃) \cdot ũ \cdot w_t \cdot I(g < c) \cdot m_r$$
 
-  其中 I 为开区间指示函数（边界值时 mask=0），m_r 为 group_index mask，w_t 为 weight 的 broadcast。
+  $$du = grad\_y \cdot f \cdot w_t \cdot I(−c < u < c) \cdot m_r$$
 
-  **约束**：weight 和 y_origin 必须同时提供或同时为空；成对提供时计算 grad_weight。
+  $$grad\_weight = \Sigma(grad\_y \cdot y\_origin) \text{ along hidden dim}$$
 
-  grad_x 拼回：gradX[..., :H] = dg，gradX[..., H:] = du。
+  其中I为开区间指示函数（边界值时mask=0），m_r为group_index mask，w_t为weight的broadcast。
+
+  **约束**：weight和y_origin必须同时提供或同时为空；成对提供时计算grad_weight。
+
+  grad_x拼回：gradX[..., :H] = dg，gradX[..., H:] = du。
+
+- **关键特性**：支持MoE场景的group_index动态分组和weight权重梯度计算。
 
 ## 参数说明
 
