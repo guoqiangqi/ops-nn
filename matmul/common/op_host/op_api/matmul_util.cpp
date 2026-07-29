@@ -719,19 +719,19 @@ static bool ValidateSliceParams(const op::Shape& simpleShape, const op::Strides&
             return false;
         }
     }
-    // 2.限制只支持倒数第二维切片(3D)或最后一维切片(2D)
+    // 2.限制只支持倒数第二维切片(3D M轴)或最后一维切片(2D K轴/3D K轴)
     for (int64_t i = dimNum - 1; i >= 0; i--) {
         if (srcShape[i] != simpleShape[i]) {
-            if (dimNum == DIMS_TWO && i == dimNum - 1) {
-                continue;
+            if (i == dimNum - 1) {
+                continue; // 允许最后一维切片(2D K轴或3D K轴)
             }
             if (i != (dimNum - DIMS_TWO)) {
                 return false;
             }
         }
     }
-    // 3.当3D场景倒数第二维切片后维度大小为16的倍数或者因数, 2D场景不限制
-    if (dimNum == DIMS_TWO) {
+    // 3.当3D M轴切片时倒数第二维维度大小为16的倍数或者因数, 2D K轴和3D K轴切片不限制
+    if (dimNum == DIMS_TWO || simpleShape[dimNum - 1] != srcShape[dimNum - 1]) {
         return true;
     }
     int64_t sliceM = simpleShape[dimNum - 2];
@@ -851,6 +851,26 @@ bool CheckGemmV3WithAlphaBeta(const aclTensor* bias, const aclTensor* self, cons
     }
     OP_LOGI("Check GemmV3WithAlphaBeta success.");
     return true;
+}
+
+// 3D K轴slice reshape为2D, 复用2D slice通路
+static bool TryReshape3DLastDimSlice(const aclTensor*& self, aclOpExecutor* executor)
+{
+    if (self->GetViewShape().GetDimNum() != DIMS_THREE) {
+        return false;
+    }
+    auto viewShape = self->GetViewShape();
+    if (viewShape[DIMS_TWO] == self->GetStorageShape().GetDim(DIMS_TWO)) {
+        return false;
+    }
+    int64_t newM = viewShape[0] * viewShape[1];
+    int64_t newK = viewShape[DIMS_TWO];
+    auto viewStrides = self->GetViewStrides();
+    op::Shape newShape{newM, newK};
+    op::Strides newStrides{viewStrides[1], viewStrides[DIMS_TWO]};
+    self = executor->CreateView(self, newShape, self->GetStorageShape(), newStrides, self->GetViewOffset());
+    OP_LOGI("3D last-dim slice reshaped to 2D: [%ld, %ld].", newM, newK);
+    return self != nullptr;
 }
 
 /*
@@ -1372,6 +1392,9 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
 
     // 左输入矩阵非连续
     bool isSelfSlice = IsSliceNonContiguous(self, mat2);
+    if (isSelfSlice) {
+        TryReshape3DLastDimSlice(self, executor);
+    }
     CHECK_RET(CheckShapeValid(self, mat2, transposeX2, isSelfSlice), nullptr);
 
     // 空Tensor处理逻辑
@@ -1389,7 +1412,7 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
     // weightNZ转置属性刷新
     mmOpInfo.shapeInfo.transposeX2 = mmOpInfo.shapeInfo.transposeX2 || transposeX2;
     bool needFoldBatch = false;
-    // 校验非连续Slice场景shape, needFoldBatch仅3D slice需要(batch合并到M), 2D slice无需fold
+    // 校验非连续Slice场景shape, 仅3D M轴slice需要fold(3D K轴已reshape为2D)
     if (isSelfSlice && !CheckNonContiguousShapeSupport(mmOpInfo)) {
         OP_LOGI("Current shape is not supported for slice.");
         isSelfSlice = false;
