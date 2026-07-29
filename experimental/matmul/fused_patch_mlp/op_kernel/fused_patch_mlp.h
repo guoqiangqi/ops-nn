@@ -18,8 +18,8 @@ namespace FusedPatchMlp {
 
 using namespace AscendC;
 
-// Keep these parameters identical to experimental/activation/gelu/op_kernel/gelu.h.
-constexpr float GELU_COEF_CUBIC = 0.0455399241f;
+// Match the documented standard tanh GELU used by FusedPatchMlp.
+constexpr float GELU_COEF_CUBIC = 0.044715f;
 constexpr float GELU_ALPHA = -1.595769122f;
 constexpr float SCALAR_ONE = 1.0f;
 constexpr uint32_t GELU_MODE_ROW = 0U;

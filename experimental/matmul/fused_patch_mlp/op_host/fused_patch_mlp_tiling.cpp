@@ -121,8 +121,8 @@ static ge::graphStatus GenCubeTiling(platform_ascendc::PlatformAscendC& platform
         *fixedSplitUsed = fixedSplitSucceeded;
     }
     OP_LOGD(opName,
-            "Matmul tiling: M=%u N=%u K=%u singleCore=%u/%u/%u base=%u/%u/%u stepK=%u/%u depth=%u/%u "
-            "dbL0C=%u fixed=%u.",
+            "Matmul tiling: M=%u N=%u K=%u singleCore=%d/%d/%d base=%d/%d/%d stepK=%d/%d depth=%d/%d "
+            "dbL0C=%d fixed=%u.",
             m, n, k, out.get_singleCoreM(), out.get_singleCoreN(), out.get_singleCoreK(), out.get_baseM(),
             out.get_baseN(), out.get_baseK(), out.get_stepKa(), out.get_stepKb(), out.get_depthA1(), out.get_depthB1(),
             out.get_dbL0C(), fixedSplitSucceeded ? 1U : 0U);

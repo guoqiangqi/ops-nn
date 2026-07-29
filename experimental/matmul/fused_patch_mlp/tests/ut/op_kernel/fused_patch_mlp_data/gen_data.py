@@ -42,9 +42,10 @@ def round_to_dtype(values, dtype):
 
 
 def gelu_reference(values):
-    """Match experimental/activation/gelu/op_kernel/gelu.h exactly."""
+    """Compute the documented standard tanh GELU independently of the kernel."""
     values = np.asarray(values, dtype=np.float32)
-    return values / (1.0 + np.exp(-1.595769122 * (values + 0.0455399241 * values**3)))
+    inner = np.sqrt(2.0 / np.pi) * (values + 0.044715 * values**3)
+    return 0.5 * values * (1.0 + np.tanh(inner))
 
 
 def write_tensor(path, values, dtype, force_float32=False):
