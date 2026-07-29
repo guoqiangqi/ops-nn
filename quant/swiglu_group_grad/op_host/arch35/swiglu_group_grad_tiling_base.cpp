@@ -128,7 +128,7 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
     const gert::Shape* groupIndexShape = nullptr;
     int64_t floatOptCount = 0;
     for (int64_t i = WEIGHT_INDEX; i <= GROUP_INDEX_INDEX; i++) {
-        auto shapePtr = context->GetInputShape(i);
+        auto shapePtr = context->GetOptionalInputShape(i);
         if (shapePtr == nullptr) {
             continue;
         }
@@ -136,7 +136,7 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
         if (optShape.GetDimNum() == 0) {
             continue;
         }
-        auto desc = context->GetInputDesc(i);
+        auto desc = context->GetOptionalInputDesc(i);
         if (desc == nullptr) {
             continue;
         }
