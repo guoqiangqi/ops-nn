@@ -493,8 +493,6 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_small_kernel_non_square_output)
     gert::StorageShape y_shape = {{1, 64, 3, 4}, {1, 64, 3, 4}};
     ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {3, 4}, ge::DT_FLOAT, 5);
 }
-<<<<<<< HEAD
-=======
 
 // UpsampleH guard: wOut=1 触发 isWOutValid=false → UpsampleH 拒绝
 // hOut=4 > hIn=2 → UpsampleH tries; wOut=1 → reject; H上采样 SplitH 也不适用
@@ -639,4 +637,3 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_small_kernel_simt_fallback_reject_sm
     gert::StorageShape y_shape = {{1, 56, 73, 69}, {1, 56, 73, 69}};
     ExecuteAdaptiveAvgPool2d950TestCase(x_shape, y_shape, {73, 69}, ge::DT_BF16, 2);
 }
->>>>>>> 14df0ef9d (perf(adaptive_avg_pool2d): add SplitH/SplitW/SplitC/UpsampleH templates for arch35)
