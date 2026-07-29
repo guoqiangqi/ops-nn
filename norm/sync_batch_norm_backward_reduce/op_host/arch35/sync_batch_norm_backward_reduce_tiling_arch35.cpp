@@ -23,6 +23,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include <graph/utils/type_utils.h>
 #include <iostream>
+// CI测试
 
 using namespace AscendC;
 using namespace ge;

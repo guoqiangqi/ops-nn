@@ -18,6 +18,7 @@
 #include "layer_norm_grad_v3_api.h"
 #include "layer_norm_grad_v3_base.h"
 #include "layer_norm_grad_v3_grouped_reduce.h"
+// CI测试
 
 namespace LayerNormGradV3 {
 using namespace AscendC;
