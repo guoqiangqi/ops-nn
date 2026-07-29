@@ -147,7 +147,7 @@ aclnnStatus aclnnSwigluGroupGrad(
       <td>gradY（aclTensor*）</td>
       <td>输入</td>
       <td>梯度输出张量，来自下游层的梯度。</td>
-      <td><ul><li>shape=[T, H]或[B, S, H]。</li></ul></td>
+      <td><ul><li>shape=[T, H]或[B, S, H]。</li><li>支持空Tensor，空Tensor时直接返回。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>2或3 ([T, H]或[B, S, H])</td>
@@ -157,7 +157,7 @@ aclnnStatus aclnnSwigluGroupGrad(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>前向传播的输入张量。</td>
-      <td><ul><li>shape=[T, 2H]或[B, S, 2H]。</li><li>最后一维必须为2H。</li></ul></td>
+      <td><ul><li>shape=[T, 2H]或[B, S, 2H]。</li><li>最后一维必须为2H。</li><li>支持空Tensor，空Tensor时直接返回。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>2或3 ([T, 2H]或[B, S, 2H])</td>
