@@ -90,7 +90,7 @@ aclnnStatus aclnnDualMatmulAdd(
         <td>BFLOAT16</td>
         <td>ND</td>
         <td>2</td>
-        <td>√</td>
+        <td>×</td>
       </tr>
       <tr>
         <td>w_high</td>
@@ -100,7 +100,7 @@ aclnnStatus aclnnDualMatmulAdd(
         <td>BFLOAT16</td>
         <td>ND</td>
         <td>2</td>
-        <td>√</td>
+        <td>×</td>
       </tr>
       <tr>
         <td>w_low</td>
@@ -110,7 +110,7 @@ aclnnStatus aclnnDualMatmulAdd(
         <td>BFLOAT16</td>
         <td>ND</td>
         <td>2</td>
-        <td>√</td>
+        <td>×</td>
       </tr>
       <tr>
         <td>y</td>
@@ -120,7 +120,7 @@ aclnnStatus aclnnDualMatmulAdd(
         <td>FLOAT32</td>
         <td>ND</td>
         <td>2</td>
-        <td>√</td>
+        <td>×</td>
       </tr>
       <tr>
         <td>wLowScale</td>
@@ -254,6 +254,7 @@ aclnnStatus aclnnDualMatmulAdd(
 - **输入数据类型**：x、w_high、w_low必须为BFLOAT16。
 - **输出数据类型**：当前代码仅实现了FP32输出（yDtype=0），BF16输出（yDtype=1）暂未实现。yDtype为其他值将报错返回ACLNN_ERR_PARAM_INVALID。
 - **数据格式**：x、w_high、w_low、y均仅支持ND格式。
+- **连续性**：x、w_high、w_low、y均仅支持连续Tensor，不支持非连续Tensor。
 - **维度**：x、w_high、w_low、y均为2维。
 - **Shape约束**：
   - x的shape为[M, K]，w_high的shape为[K, N]，w_low的shape与w_high完全一致。

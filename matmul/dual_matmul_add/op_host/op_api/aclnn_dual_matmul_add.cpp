@@ -17,26 +17,48 @@
 
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
+#include "opdev/data_type_utils.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "log/log.h"
+#include "matmul/common/op_host/log_format_util.h"
 
 using namespace op;
+using namespace Ops::NN;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 namespace {
-const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_BF16};
+static const char* const kOpName = "aclnnDualMatmulAddGetWorkspaceSize";
 static constexpr size_t DIM_LEN = 2;
 static constexpr int8_t Y_DTYPE_FP32 = 0;
 
-bool CheckNotNull(const aclTensor* x, const aclTensor* wHigh, const aclTensor* wLow, const aclTensor* y)
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> Y_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
+
+static bool CheckNotNull(const aclTensor* x, const aclTensor* wHigh, const aclTensor* wLow, const aclTensor* y)
 {
-    OP_CHECK_NULL(x, return false);
-    OP_CHECK_NULL(wHigh, return false);
-    OP_CHECK_NULL(wLow, return false);
-    OP_CHECK_NULL(y, return false);
+    OP_CHECK(x != nullptr,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "x", "nullptr", FormatString("The value of %s cannot be %s", "x", "null").c_str()),
+             return false);
+    OP_CHECK(wHigh != nullptr,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "w_high", "nullptr", FormatString("The value of %s cannot be %s", "w_high", "null").c_str()),
+             return false);
+    OP_CHECK(wLow != nullptr,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "w_low", "nullptr", FormatString("The value of %s cannot be %s", "w_low", "null").c_str()),
+             return false);
+    OP_CHECK(y != nullptr,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "y", "nullptr", FormatString("The value of %s cannot be %s", "y", "null").c_str()),
+             return false);
     return true;
 }
 
@@ -46,63 +68,116 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* wHigh, const aclTen
     auto fmtWHigh = ge::GetPrimaryFormat(wHigh->GetStorageFormat());
     auto fmtWLow = ge::GetPrimaryFormat(wLow->GetStorageFormat());
     auto fmtY = ge::GetPrimaryFormat(y->GetStorageFormat());
-    if (fmtX != ge::FORMAT_ND || fmtWHigh != ge::FORMAT_ND || fmtWLow != ge::FORMAT_ND || fmtY != ge::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DualMatmulAdd only supports ND format, got x=%d, w_high=%d, w_low=%d, y=%d",
-                static_cast<int32_t>(fmtX), static_cast<int32_t>(fmtWHigh), static_cast<int32_t>(fmtWLow),
-                static_cast<int32_t>(fmtY));
-        return false;
-    }
+    OP_CHECK(
+        fmtX == ge::FORMAT_ND && fmtWHigh == ge::FORMAT_ND && fmtWLow == ge::FORMAT_ND && fmtY == ge::FORMAT_ND,
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            kOpName, "x, w_high, w_low, y",
+            FormatString("%d, %d, %d, %d", static_cast<int32_t>(fmtX), static_cast<int32_t>(fmtWHigh),
+                         static_cast<int32_t>(fmtWLow), static_cast<int32_t>(fmtY))
+                .c_str(),
+            FormatString("The formats of %s must be %s", "x, w_high, w_low, y", "ND").c_str()),
+        return false);
     return true;
 }
 
 static bool CheckDtypeValid(const aclTensor* x, const aclTensor* wHigh, const aclTensor* wLow, const aclTensor* y,
                             int8_t yDtype)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(x, DTYPE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(wHigh, DTYPE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(wLow, DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK(CheckType(x->GetDataType(), DTYPE_SUPPORT_LIST),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                 kOpName, "x", op::ToString(x->GetDataType()).GetString(),
+                 FormatString("The dtype of %s must be in %s", "x", op::ToString(DTYPE_SUPPORT_LIST).GetString())
+                     .c_str()),
+             return false);
+    OP_CHECK(CheckType(wHigh->GetDataType(), DTYPE_SUPPORT_LIST),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                 kOpName, "w_high", op::ToString(wHigh->GetDataType()).GetString(),
+                 FormatString("The dtype of %s must be in %s", "w_high", op::ToString(DTYPE_SUPPORT_LIST).GetString())
+                     .c_str()),
+             return false);
+    OP_CHECK(CheckType(wLow->GetDataType(), DTYPE_SUPPORT_LIST),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                 kOpName, "w_low", op::ToString(wLow->GetDataType()).GetString(),
+                 FormatString("The dtype of %s must be in %s", "w_low", op::ToString(DTYPE_SUPPORT_LIST).GetString())
+                     .c_str()),
+             return false);
 
-    OP_CHECK_DTYPE_NOT_MATCH(wHigh, x->GetDataType(), return false);
-    OP_CHECK_DTYPE_NOT_MATCH(wLow, x->GetDataType(), return false);
+    OP_CHECK(wHigh->GetDataType() == x->GetDataType(),
+             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                 kOpName, "x, w_high",
+                 FormatString("%s, %s", op::ToString(x->GetDataType()).GetString(),
+                              op::ToString(wHigh->GetDataType()).GetString())
+                     .c_str(),
+                 FormatString("The dtypes of %s must be the same", "x and w_high").c_str()),
+             return false);
+    OP_CHECK(wLow->GetDataType() == x->GetDataType(),
+             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                 kOpName, "x, w_low",
+                 FormatString("%s, %s", op::ToString(x->GetDataType()).GetString(),
+                              op::ToString(wLow->GetDataType()).GetString())
+                     .c_str(),
+                 FormatString("The dtypes of %s must be the same", "x and w_low").c_str()),
+             return false);
 
-    if (yDtype != Y_DTYPE_FP32) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y_dtype only supports 0 (FP32), got %d", yDtype);
-        return false;
-    }
+    OP_CHECK(yDtype == Y_DTYPE_FP32,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "yDtype", FormatString("%d", yDtype).c_str(),
+                 FormatString("The value of %s must be %d", "yDtype", Y_DTYPE_FP32).c_str()),
+             return false);
 
-    OP_CHECK_DTYPE_NOT_SUPPORT(y, {op::DataType::DT_FLOAT}, return false);
+    OP_CHECK(CheckType(y->GetDataType(), Y_DTYPE_SUPPORT_LIST),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                 kOpName, "y", op::ToString(y->GetDataType()).GetString(),
+                 FormatString("The dtype of %s must be in %s", "y", op::ToString(Y_DTYPE_SUPPORT_LIST).GetString())
+                     .c_str()),
+             return false);
     return true;
 }
 
 static bool CheckScaleValid(float wLowScale)
 {
-    if (std::isnan(wLowScale)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "w_low_scale is NaN");
-        return false;
-    }
-    if (std::isinf(wLowScale)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "w_low_scale is Inf");
-        return false;
-    }
+    OP_CHECK(!std::isnan(wLowScale),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "wLowScale", "NaN",
+                                                   FormatString("The value of %s cannot be %s", "wLowScale", "NaN")
+                                                       .c_str()),
+             return false);
+    OP_CHECK(!std::isinf(wLowScale),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "wLowScale", "Inf",
+                                                   FormatString("The value of %s cannot be %s", "wLowScale", "Inf")
+                                                       .c_str()),
+             return false);
     constexpr float EXPECTED_SCALE = 0.00390625f;
     constexpr float SCALE_EPSILON = 1e-7f;
-    if (std::fabs(wLowScale - EXPECTED_SCALE) > SCALE_EPSILON) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "w_low_scale only supports 1/256 (0.00390625), got %f", wLowScale);
-        return false;
-    }
+    OP_CHECK(std::fabs(wLowScale - EXPECTED_SCALE) <= SCALE_EPSILON,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "wLowScale", FormatString("%f", wLowScale).c_str(),
+                 FormatString("The value of %s must be %f", "wLowScale", EXPECTED_SCALE).c_str()),
+             return false);
     return true;
 }
 
 static bool CheckShape(const aclTensor* x, const aclTensor* wHigh, const aclTensor* wLow, const aclTensor* y)
 {
-    OP_CHECK_MAX_DIM(x, DIM_LEN, return false);
-    OP_CHECK_MIN_DIM(x, DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(wHigh, DIM_LEN, return false);
-    OP_CHECK_MIN_DIM(wHigh, DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(wLow, DIM_LEN, return false);
-    OP_CHECK_MIN_DIM(wLow, DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(y, DIM_LEN, return false);
-    OP_CHECK_MIN_DIM(y, DIM_LEN, return false);
+    OP_CHECK(x->GetViewShape().GetDimNum() == DIM_LEN,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 kOpName, "x", FormatString("%zu", x->GetViewShape().GetDimNum()).c_str(),
+                 FormatString("The shape dim of %s must be %zu", "x", DIM_LEN).c_str()),
+             return false);
+    OP_CHECK(wHigh->GetViewShape().GetDimNum() == DIM_LEN,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 kOpName, "w_high", FormatString("%zu", wHigh->GetViewShape().GetDimNum()).c_str(),
+                 FormatString("The shape dim of %s must be %zu", "w_high", DIM_LEN).c_str()),
+             return false);
+    OP_CHECK(wLow->GetViewShape().GetDimNum() == DIM_LEN,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 kOpName, "w_low", FormatString("%zu", wLow->GetViewShape().GetDimNum()).c_str(),
+                 FormatString("The shape dim of %s must be %zu", "w_low", DIM_LEN).c_str()),
+             return false);
+    OP_CHECK(y->GetViewShape().GetDimNum() == DIM_LEN,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 kOpName, "y", FormatString("%zu", y->GetViewShape().GetDimNum()).c_str(),
+                 FormatString("The shape dim of %s must be %zu", "y", DIM_LEN).c_str()),
+             return false);
 
     const auto& xShape = x->GetViewShape();
     const auto& wHighShape = wHigh->GetViewShape();
@@ -116,30 +191,34 @@ static bool CheckShape(const aclTensor* x, const aclTensor* wHigh, const aclTens
     int64_t wLowK = wLowShape[0];
     int64_t wLowN = wLowShape[1];
 
-    if (m == 0 || m > static_cast<int64_t>(INT32_MAX) || n == 0 || n > static_cast<int64_t>(INT32_MAX) || k == 0 ||
-        k > static_cast<int64_t>(INT32_MAX)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "m, k, n must be within the range (0, INT32_MAX], got m=%ld, k=%ld, n=%ld", m,
-                k, n);
-        return false;
-    }
+    OP_CHECK(m > 0 && m <= static_cast<int64_t>(INT32_MAX) && n > 0 && n <= static_cast<int64_t>(INT32_MAX) &&
+                 k > 0 && k <= static_cast<int64_t>(INT32_MAX),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "m, k, n", FormatString("%ld, %ld, %ld", m, k, n).c_str(),
+                 FormatString("The values of %s must be in range %s", "m, k, n", "(0, INT32_MAX]").c_str()),
+             return false);
 
-    if (k != wHighK) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x K(%ld) must match w_high K(%ld)", k, wHighK);
-        return false;
-    }
-    if (k != wLowK) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x K(%ld) must match w_low K(%ld)", k, wLowK);
-        return false;
-    }
-    if (n != wLowN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "w_high N(%ld) must match w_low N(%ld)", n, wLowN);
-        return false;
-    }
+    OP_CHECK(k == wHighK,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "x K, w_high K", FormatString("%ld, %ld", k, wHighK).c_str(),
+                 FormatString("The value of %s must match %s", "x K", "w_high K").c_str()),
+             return false);
+    OP_CHECK(k == wLowK,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "x K, w_low K", FormatString("%ld, %ld", k, wLowK).c_str(),
+                 FormatString("The value of %s must match %s", "x K", "w_low K").c_str()),
+             return false);
+    OP_CHECK(n == wLowN,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "w_high N, w_low N", FormatString("%ld, %ld", n, wLowN).c_str(),
+                 FormatString("The value of %s must match %s", "w_high N", "w_low N").c_str()),
+             return false);
 
-    if (yShape[0] != m || yShape[1] != n) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y shape must be [%ld, %ld], but got [%ld, %ld]", m, n, yShape[0], yShape[1]);
-        return false;
-    }
+    OP_CHECK(yShape[0] == m && yShape[1] == n,
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                 kOpName, "y", op::ToString(yShape).GetString(),
+                 FormatString("The shape of %s must be [%ld, %ld]", "y", m, n).c_str()),
+             return false);
 
     return true;
 }
@@ -185,3 +264,7 @@ aclnnStatus aclnnDualMatmulAdd(void* workspace, uint64_t workspaceSize, aclOpExe
     L2_DFX_PHASE_2(aclnnDualMatmulAdd);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
+
+#ifdef __cplusplus
+}
+#endif

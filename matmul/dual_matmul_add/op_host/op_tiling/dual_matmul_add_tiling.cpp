@@ -10,6 +10,7 @@
 
 #include "arch35/dualmatmuladd_tiling.h"
 #include "arch35/dualmatmuladd_compile_info.h"
+#include "arch35/dualmatmuladd_simplifiedkey.h"
 
 #include "register/op_impl_registry.h"
 #include "error_util.h"
@@ -64,5 +65,6 @@ static ge::graphStatus TilingPrepareForDualMatmulAdd(gert::TilingParseContext* c
 
 IMPL_OP_OPTILING(DualMatmulAdd)
     .Tiling(DualMatmulAddTilingFunc)
-    .TilingParse<DualMatmulAddCompileInfo>(TilingPrepareForDualMatmulAdd);
+    .TilingParse<DualMatmulAddCompileInfo>(TilingPrepareForDualMatmulAdd)
+    .GenSimplifiedKey(dual_matmul_add::GenSimplifiedKey);
 } // namespace optiling
