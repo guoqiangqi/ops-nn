@@ -445,22 +445,15 @@ es::EsTensorHolder CreateReshapeNode(es::EsGraphBuilder& builder, const es::EsTe
                                      const std::vector<int64_t>& shape, const TensorDesc& inputDesc,
                                      const std::string& name)
 {
-    auto* graph = builder.GetCGraphBuilder()->GetGraph();
-    auto reshapeNode = CompliantNodeBuilder(graph)
-                           .OpType("Reshape")
-                           .Name(name.c_str())
-                           .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                           .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                           .IrDefAttrs({{"shape", CompliantNodeBuilder::kEsAttrRequired, "ListInt", CreateFrom(shape)}})
-                           .Build();
-    AddEdgeAndUpdatePeerDesc(*graph, *input.GetProducer(), input.GetProducerOutIndex(), reshapeNode, 0);
+    auto shapeConst = builder.CreateVector(shape);
+    auto reshapeOutput = es::Reshape(input, shapeConst);
+    GNode reshapeNode = *reshapeOutput.GetProducer();
     reshapeNode.UpdateInputDesc(0, inputDesc);
     TensorDesc outDesc = inputDesc;
     outDesc.SetShape(ge::Shape(shape));
     outDesc.SetOriginShape(ge::Shape(shape));
     reshapeNode.UpdateOutputDesc(0, outDesc);
-    auto* yHolder = builder.GetCGraphBuilder()->GetTensorHolderFromNode(reshapeNode, 0);
-    return EsTensorHolder(yHolder);
+    return reshapeOutput;
 }
 
 es::EsTensorHolder CreateMulNode(es::EsGraphBuilder& builder, const es::EsTensorHolder& x1,
