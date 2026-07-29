@@ -151,7 +151,7 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::Init(GM_ADDR x, GM_ADDR y, GM_A
     xLowHalfTensor2_ = tmpBuff_.GetWithOffset<half>(alignKSize_ * sizeof(half), alignKSize_ * sizeof(half));
 
     xLowI16Tensor_ = vecOutQueue0F_.AllocTensor<int16_t>();
-    // VectorCompute();
+    VectorCompute();
     vecInQueueX_.FreeTensor(xTensor_);
     vecOutQueueA1_.FreeTensor(xHighI4Tensor_);
     vecOutQueueA2_.FreeTensor(xLowI4Tensor_);
