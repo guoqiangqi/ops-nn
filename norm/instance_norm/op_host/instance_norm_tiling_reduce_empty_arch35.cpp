@@ -16,6 +16,7 @@
 #include <vector>
 #include <algorithm>
 #include "instance_norm_tiling.h"
+// CI测试
 
 using namespace ge;
 

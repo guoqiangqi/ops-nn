@@ -17,6 +17,7 @@
 #include "apply_ftrl_tiling_data.h"
 #include "kernel_operator.h"
 #include "atvoss/elewise/elewise_sch.h"
+// CI测试
 
 using namespace AscendC;
 using namespace ApplyFtrlOp;

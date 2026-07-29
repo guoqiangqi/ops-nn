@@ -23,6 +23,7 @@
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "op_host/tiling_templates_registry.h"
+// CI测试
 
 using namespace ge;
 using namespace ApplyAdamWV2RegbaseOp;

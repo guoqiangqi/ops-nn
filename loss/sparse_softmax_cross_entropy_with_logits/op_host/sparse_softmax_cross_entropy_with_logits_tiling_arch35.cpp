@@ -29,6 +29,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "../op_kernel/arch35/sparse_softmax_cross_entropy_with_logits_tiling_data.h"
 #include "../op_kernel/arch35/sparse_softmax_cross_entropy_with_logits_tiling_key.h"
+// CI测试
 
 namespace optiling {
 using namespace Ops::Base;

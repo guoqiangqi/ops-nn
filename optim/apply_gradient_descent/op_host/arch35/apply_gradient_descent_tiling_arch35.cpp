@@ -26,6 +26,7 @@
 
 #include <iostream>
 #include "op_host/tiling_templates_registry.h"
+// CI测试
 namespace optiling {
 using namespace ApplyGradientDescentOp;
 const size_t ASCEND_WORKSPACE = 16777216; // 16 * 1024 * 1024
