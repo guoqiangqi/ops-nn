@@ -19,7 +19,7 @@
 //   运行期: 算子本体编译安装后,libcust_opapi.so 提供 aclnnSwigluClamp 符号(dlsym 解析)。
 
 #include <torch/extension.h>
-#include "../common/aclnn_common.h" // ACLNN_CMD 宏: at::Tensor→aclTensor* 转换 + dlsym 调 aclnnSwigluClamp
+#include "aclnn_common.h" // ACLNN_CMD 宏(at::Tensor→aclTensor* + dlsym 调 aclnnSwigluClamp);靠 -I cann_ops_nn/common 解析,与 swiglu_group 等一致,不依赖 cpp 相对位置(适配 per-op 目录布局)
 
 namespace cann_ops_nn {
 namespace activation {
