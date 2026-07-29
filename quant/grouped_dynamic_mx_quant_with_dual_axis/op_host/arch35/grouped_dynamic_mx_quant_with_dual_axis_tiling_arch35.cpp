@@ -160,8 +160,8 @@ static ge::graphStatus CheckDtype(gert::TilingContext* context,
     auto groupIndexDesc = context->GetInputDesc(INDEX_INPUT_GROUP_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, groupIndexDesc);
     auto groupIndexDtype = groupIndexDesc->GetDataType();
-    OP_CHECK_IF(groupIndexDtype != ge::DT_INT64,
-                OP_LOGE(context, "group_index dtype should be INT64, but got %s.",
+    OP_CHECK_IF(groupIndexDtype != ge::DT_INT32,
+                OP_LOGE(context, "group_index dtype should be INT32, but got %s.",
                         ge::TypeUtils::DataTypeToSerialString(groupIndexDtype).c_str()),
                 return ge::GRAPH_FAILED);
 

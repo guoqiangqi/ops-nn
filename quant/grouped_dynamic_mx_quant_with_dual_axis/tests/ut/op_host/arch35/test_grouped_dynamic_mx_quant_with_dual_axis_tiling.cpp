@@ -37,7 +37,7 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType y1Dtype, ge::DataT
                             gert::StorageShape y1Shape, gert::StorageShape y1ScaleShape, gert::StorageShape y2Shape,
                             gert::StorageShape y2ScaleShape, const string& roundMode, int64_t scaleAlg,
                             int64_t dstDtype, float maxDtypeValue, ge::graphStatus status = ge::GRAPH_SUCCESS,
-                            ge::DataType groupIndexDtype = ge::DT_INT64)
+                            ge::DataType groupIndexDtype = ge::DT_INT32)
 {
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -354,7 +354,7 @@ TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_group_in
     gert::StorageShape y2ScaleShape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
                     xShape, groupIndexShape, y1Shape, y1ScaleShape, y2Shape, y2ScaleShape, "rint", 1, 36, 0.0f,
-                    ge::GRAPH_FAILED, ge::DT_INT32);
+                    ge::GRAPH_FAILED, ge::DT_INT64);
 }
 
 TEST_F(GroupedDynamicMxQuantWithDualAxisTilingTest, test_tiling_invalid_y1_dtype)

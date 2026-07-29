@@ -154,7 +154,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>输入</td>
       <td>量化分组索引，采用cumsum形式描述各group边界。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape为[G]。</li><li>每个元素表示一个group的结束行索引。</li></ul></td>
-      <td>INT64</td>
+      <td>INT32</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -497,7 +497,7 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     std::vector<int64_t> y2ScaleOutShape = {M / SCALE_AXIS_UNIT + G, N, SCALE_PAIR};
 
     // groupIndex: cumsum, last element must equal M
-    std::vector<int64_t> groupIndexHostData = {64, 128, 192, 256};
+    std::vector<int32_t> groupIndexHostData = {64, 128, 192, 256};
 
     // x data: BF16 (uint16_t storage), fill with deterministic pattern
     std::vector<uint16_t> xHostData(M * N, 0);
@@ -537,8 +537,8 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     std::unique_ptr<void, aclError (*)(void*)> xDeviceAddrPtr(xDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // create groupIndex (INT64)
-    ret = CreateAclTensor(groupIndexHostData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT64,
+    // create groupIndex (INT32)
+    ret = CreateAclTensor(groupIndexHostData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT32,
                           &groupIndex);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> groupIndexTensorPtr(groupIndex, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> groupIndexDeviceAddrPtr(groupIndexDeviceAddr, aclrtFree);

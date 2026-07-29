@@ -145,7 +145,7 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     std::vector<int64_t> y2ScaleOutShape = {M / SCALE_AXIS_UNIT + G, N, SCALE_PAIR};
 
     // groupIndex: cumsum, last element must equal M
-    std::vector<int64_t> groupIndexHostData = {64, 128, 192, 256};
+    std::vector<int32_t> groupIndexHostData = {64, 128, 192, 256};
 
     // x data: BF16 (uint16_t storage), fill with deterministic pattern
     std::vector<uint16_t> xHostData(M * N, 0);
@@ -185,8 +185,8 @@ int aclnnGroupedDynamicMxQuantWithDualAxisTest(int32_t deviceId)
     std::unique_ptr<void, aclError (*)(void*)> xDeviceAddrPtr(xDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // create groupIndex (INT64)
-    ret = CreateAclTensor(groupIndexHostData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT64,
+    // create groupIndex (INT32)
+    ret = CreateAclTensor(groupIndexHostData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT32,
                           &groupIndex);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> groupIndexTensorPtr(groupIndex, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> groupIndexDeviceAddrPtr(groupIndexDeviceAddr, aclrtFree);

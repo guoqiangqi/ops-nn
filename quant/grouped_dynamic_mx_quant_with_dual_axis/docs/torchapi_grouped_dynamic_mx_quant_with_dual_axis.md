@@ -117,7 +117,7 @@ torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
         <td>Tensor</td>
         <td>必选</td>
         <td>量化分组索引，采用cumsum形式描述各group边界。G表示分组数；每个元素值需大于0且非递减，最后一个元素需等于M。</td>
-        <td>torch.int64</td>
+        <td>torch.int32</td>
         <td>(G,)</td>
     </tr>
     <tr>
@@ -217,7 +217,7 @@ torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
 - 该接口仅支持单算子模式调用，不支持TorchAir图模式调用。
 - 数据类型约束：
   - `x`仅支持torch.float16、torch.bfloat16。
-  - `group_index`仅支持torch.int64。
+  - `group_index`仅支持torch.int32。
   - `y1`和`y2`的数据类型由`dst_type`指定，当前支持torch.float8_e4m3fn（24）和torch.float8_e5m2（23）。
   - `mxscale1`和`mxscale2`的数据类型为torch.uint8（FLOAT8_E8M0）。
 - Shape约束：
@@ -246,7 +246,7 @@ torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
 
     # 构造NPU输入
     x = torch.randn(M, N, dtype=torch.bfloat16).npu()
-    group_index = torch.tensor([64, 128, 192, 256], dtype=torch.int64).npu()
+    group_index = torch.tensor([64, 128, 192, 256], dtype=torch.int32).npu()
 
     # 调用双轴MX量化接口
     y1, mxscale1, y2, mxscale2 = (

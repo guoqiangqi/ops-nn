@@ -157,7 +157,7 @@ private:
     TPipe* pipe_{nullptr};
 
     GlobalTensor<XType> xGm_;
-    GlobalTensor<int64_t> groupIndexGm_;
+    GlobalTensor<int32_t> groupIndexGm_;
     GlobalTensor<uint8_t> y1Gm_;
     GlobalTensor<uint8_t> y1ScaleGm_;
     GlobalTensor<uint8_t> y2Gm_;
@@ -217,7 +217,7 @@ __aicore__ inline void GroupedDynamicMxQuantWithDualAxisBase<XType, YType, round
     pipe_->InitBuffer(y2ScaleMaxExpBuf_, SCALE2_ROW_SLOT_COUNT * scale2UbColSize * sizeof(uint16_t));
 
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ XType*>(x));
-    groupIndexGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(groupIndex));
+    groupIndexGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(groupIndex));
     y1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(y1));
     y1ScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(y1Scale));
     y2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(y2));
