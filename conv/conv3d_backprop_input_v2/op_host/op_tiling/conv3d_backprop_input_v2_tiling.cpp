@@ -30,6 +30,12 @@ namespace Conv {
 
 static ge::graphStatus Conv3DBackpropInputV2TilingFunc(gert::TilingContext* context)
 {
+    auto& cases = TilingRegistry::GetInstance().GetTilingTemplates("Conv3DBackpropInputV2");
+    OP_LOGD(context->GetNodeName(), "[DEBUG] Registered templates count: %zu", cases.size());
+    for (const auto& [priority, _] : cases) {
+        OP_LOGD(context->GetNodeName(), "[DEBUG]   priority=%d", priority);
+    }
+
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropInputV2", "context is null"),
                 return ge::GRAPH_FAILED);
     auto compileInfoPtr = context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>();
