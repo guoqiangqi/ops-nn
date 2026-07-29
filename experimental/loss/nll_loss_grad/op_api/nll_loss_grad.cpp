@@ -23,7 +23,7 @@ using namespace op;
 
 namespace l0op {
 
-OP_TYPE_REGISTER(NLLLossGrad);
+OP_TYPE_REGISTER(NllLossGrad);
 OP_TYPE_REGISTER(NLLLossGrad310p);
 
 static const std::initializer_list<op::DataType> ASCEND910_AICORE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
@@ -71,7 +71,7 @@ static const aclTensor* NLLLossGradAiCore(const aclTensor* gradOutput, const acl
 {
     L0_DFX(NLLLossGradAiCore, gradOutput, self, target, weight, reduction, ignoreIndex, totalWeight);
 
-    ADD_TO_LAUNCHER_LIST_AICORE(NLLLossGrad, OP_INPUT(self, gradOutput, target, weight, totalWeight), OP_OUTPUT(out),
+    ADD_TO_LAUNCHER_LIST_AICORE(NllLossGrad, OP_INPUT(self, gradOutput, target, weight, totalWeight), OP_OUTPUT(out),
                                 OP_ATTR(reduction, ignoreIndex));
 
     return out;
