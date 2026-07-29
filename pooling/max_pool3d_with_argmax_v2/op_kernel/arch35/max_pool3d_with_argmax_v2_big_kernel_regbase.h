@@ -883,8 +883,10 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCor
 // Phase 1: clip the window to input bounds for this output index, compute this sub-core's local
 // max/index over its W sub-range, and publish the result to workspace slot cBlockIdx.
 template <typename T1, typename TINDEX>
-__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCoreComputeLocal(
-    int64_t idx, int64_t innerBlockIdx, int64_t multiCoreNum, int64_t cBlockIdx)
+__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCoreComputeLocal(int64_t idx,
+                                                                                              int64_t innerBlockIdx,
+                                                                                              int64_t multiCoreNum,
+                                                                                              int64_t cBlockIdx)
 {
     int64_t curkD = 1;
     int64_t curkH = 1;
