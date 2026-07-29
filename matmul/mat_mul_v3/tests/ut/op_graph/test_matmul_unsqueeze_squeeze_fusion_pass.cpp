@@ -176,7 +176,7 @@ std::shared_ptr<Graph> BuildMatMulLikeGraph(const std::string& name, const char*
     const char* transAttr1 = isBatch ? "adj_x1" : "transpose_x1";
     const char* transAttr2 = isBatch ? "adj_x2" : "transpose_x2";
 
-    bool irHasOffsetW = (strcmp(opType, "BatchMatMul") != 0);
+    bool irHasOffsetW = (strcmp(opType, "MatMulV2") == 0 || strcmp(opType, "BatchMatMulV2") == 0);
     std::vector<CompliantNodeBuilder::IrInputDef> irInputs = {
         {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
         {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
@@ -644,8 +644,8 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, matMulX2OneDimDequantL0c2outFusionS
 {
     SetPlatformInfoWithL0c2out("Ascend950", "Ascend950");
 
-    auto graph = BuildMatMulLikeGraph("matMulX2OneDimDequant", "MatMul", {1000, 1536}, {1536}, {1000}, DT_INT8,
-                                      false, false, {}, {}, {true, DT_FLOAT16, {1}});
+    auto graph = BuildMatMulLikeGraph("matMulX2OneDimDequant", "MatMul", {1000, 1536}, {1536}, {1000}, DT_INT8, false,
+                                      false, {}, {}, {true, DT_FLOAT16, {1}});
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -666,8 +666,8 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, batchMatMulX2OneDimDequantL0c2outFu
 {
     SetPlatformInfoWithL0c2out("Ascend950", "Ascend950");
 
-    auto graph = BuildMatMulLikeGraph("batchMatMulX2OneDimDequant", "BatchMatMul", {8, 1000, 1536}, {1536},
-                                      {8, 1000}, DT_INT8, false, false, {}, {}, {true, DT_FLOAT16, {1}});
+    auto graph = BuildMatMulLikeGraph("batchMatMulX2OneDimDequant", "BatchMatMul", {8, 1000, 1536}, {1536}, {8, 1000},
+                                      DT_INT8, false, false, {}, {}, {true, DT_FLOAT16, {1}});
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);

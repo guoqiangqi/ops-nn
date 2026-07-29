@@ -154,10 +154,7 @@ static std::vector<int64_t> ParseShape(const std::string& value)
     return ParseInt64Vec(value);
 }
 
-static int64_t DtypeToInt64(const std::string& value)
-{
-    return static_cast<int64_t>(ParseDtype(value, DT_UNDEFINED));
-}
+static int64_t DtypeToInt64(const std::string& value) { return static_cast<int64_t>(ParseDtype(value, DT_UNDEFINED)); }
 
 static void SetPlatformInfo(const std::string& socVersion)
 {
@@ -342,8 +339,7 @@ static std::string TestName(const testing::TestParamInfo<ZZMatMulTOQBMMV3FusionP
 }
 } // namespace
 
-class ZZMatMulTOQBMMV3FusionPassTest
-    : public testing::TestWithParam<ZZMatMulTOQBMMV3FusionPassParam> {};
+class ZZMatMulTOQBMMV3FusionPassTest : public testing::TestWithParam<ZZMatMulTOQBMMV3FusionPassParam> {};
 
 TEST_P(ZZMatMulTOQBMMV3FusionPassTest, RunFusionPass)
 {
@@ -382,8 +378,8 @@ TEST_P(ZZMatMulTOQBMMV3FusionPassTest, RunFusionPass)
     }
 }
 
-INSTANTIATE_TEST_CASE_P(ZZMatMulTOQBMMV3FusionPass, ZZMatMulTOQBMMV3FusionPassTest,
-                        testing::ValuesIn(GetParams()), TestName);
+INSTANTIATE_TEST_CASE_P(ZZMatMulTOQBMMV3FusionPass, ZZMatMulTOQBMMV3FusionPassTest, testing::ValuesIn(GetParams()),
+                        TestName);
 
 class ZZMatMulTOQBMMV3FusionPassPatternTest : public testing::Test {};
 

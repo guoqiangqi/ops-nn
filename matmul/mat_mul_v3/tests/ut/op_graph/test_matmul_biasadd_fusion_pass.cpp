@@ -116,8 +116,9 @@ std::vector<CompliantNodeBuilder::IrAttrDef> BuildMatMulIrAttrs(const char* opTy
 std::shared_ptr<Graph> BuildMatMulBiasAddGraph(const std::string& name, const char* matmulOpType,
                                                const char* biasAddOpType, bool matmulIsFirstInput,
                                                const std::vector<int64_t>& aDims, const std::vector<int64_t>& bDims,
-                                               const std::vector<int64_t>& outDims, const std::vector<int64_t>& biasDims,
-                                               DataType dtype, DataType biasDtype = DT_UNDEFINED)
+                                               const std::vector<int64_t>& outDims,
+                                               const std::vector<int64_t>& biasDims, DataType dtype,
+                                               DataType biasDtype = DT_UNDEFINED)
 {
     auto graphBuilder = EsGraphBuilder(name.c_str());
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
@@ -236,8 +237,8 @@ protected:
 
 TEST_F(MatMulBiasAddFusionPassTest, batchMatMulBiasAddFp16FusionSuccess)
 {
-    auto graph = BuildMatMulBiasAddGraph("batchMatMulBiasAddFp16", "BatchMatMul", "BiasAdd", true,
-                                         {2, 2, 16, 16}, {2, 2, 16, 1024}, {2, 2, 16, 1024}, {1024}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("batchMatMulBiasAddFp16", "BatchMatMul", "BiasAdd", true, {2, 2, 16, 16},
+                                         {2, 2, 16, 1024}, {2, 2, 16, 1024}, {1024}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -251,8 +252,8 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulBiasAddFp16FusionSuccess)
 
 TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddMmFirstFp16FusionSuccess)
 {
-    auto graph = BuildMatMulBiasAddGraph("batchMatMulAddMmFirstFp16", "BatchMatMul", "Add", true,
-                                         {2, 2, 16, 16}, {2, 2, 16, 1024}, {2, 2, 16, 1024}, {1024}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("batchMatMulAddMmFirstFp16", "BatchMatMul", "Add", true, {2, 2, 16, 16},
+                                         {2, 2, 16, 1024}, {2, 2, 16, 1024}, {1024}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -266,8 +267,8 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddMmFirstFp16FusionSuccess)
 
 TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddMmSecondFp16FusionSuccess)
 {
-    auto graph = BuildMatMulBiasAddGraph("batchMatMulAddMmSecondFp16", "BatchMatMul", "Add", false,
-                                         {2, 2, 16, 16}, {2, 2, 16, 1024}, {2, 2, 16, 1024}, {1024}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("batchMatMulAddMmSecondFp16", "BatchMatMul", "Add", false, {2, 2, 16, 16},
+                                         {2, 2, 16, 1024}, {2, 2, 16, 1024}, {1024}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -281,9 +282,8 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddMmSecondFp16FusionSuccess)
 
 TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddNot1DBiasFail)
 {
-    auto graph = BuildMatMulBiasAddGraph("batchMatMulAddNot1DBias", "BatchMatMul", "Add", true,
-                                         {2, 2, 16, 16}, {2, 2, 16, 1024}, {2, 2, 16, 1024},
-                                         {2, 2, 16, 1024}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("batchMatMulAddNot1DBias", "BatchMatMul", "Add", true, {2, 2, 16, 16},
+                                         {2, 2, 16, 1024}, {2, 2, 16, 1024}, {2, 2, 16, 1024}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -294,8 +294,8 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddNot1DBiasFail)
 
 TEST_F(MatMulBiasAddFusionPassTest, matMulAddMmFirstFp16FusionSuccess)
 {
-    auto graph = BuildMatMulBiasAddGraph("matMulAddMmFirstFp16", "MatMul", "Add", true,
-                                         {16, 16}, {16, 1024}, {16, 1024}, {1024}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("matMulAddMmFirstFp16", "MatMul", "Add", true, {16, 16}, {16, 1024},
+                                         {16, 1024}, {1024}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -309,8 +309,8 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAddMmFirstFp16FusionSuccess)
 
 TEST_F(MatMulBiasAddFusionPassTest, matMulAddMmSecondFp16FusionSuccess)
 {
-    auto graph = BuildMatMulBiasAddGraph("matMulAddMmSecondFp16", "MatMul", "Add", false,
-                                         {16, 16}, {16, 1024}, {16, 1024}, {1024}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("matMulAddMmSecondFp16", "MatMul", "Add", false, {16, 16}, {16, 1024},
+                                         {16, 1024}, {1024}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -325,8 +325,8 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAddMmSecondFp16FusionSuccess)
 
 TEST_F(MatMulBiasAddFusionPassTest, matMulBiasAddFp16FusionSuccess)
 {
-    auto graph = BuildMatMulBiasAddGraph("matMulBiasAddFp16", "MatMul", "BiasAdd", true,
-                                         {16, 16}, {16, 1024}, {16, 1024}, {1024}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("matMulBiasAddFp16", "MatMul", "BiasAdd", true, {16, 16}, {16, 1024},
+                                         {16, 1024}, {1024}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -340,8 +340,8 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulBiasAddFp16FusionSuccess)
 
 TEST_F(MatMulBiasAddFusionPassTest, matMulAddBf16FusionSuccess)
 {
-    auto graph = BuildMatMulBiasAddGraph("matMulAddBf16", "MatMul", "Add", false,
-                                         {16, 16}, {16, 1024}, {16, 1024}, {1024}, DT_BF16);
+    auto graph = BuildMatMulBiasAddGraph("matMulAddBf16", "MatMul", "Add", false, {16, 16}, {16, 1024}, {16, 1024},
+                                         {1024}, DT_BF16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -354,8 +354,8 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAddBf16FusionSuccess)
 
 TEST_F(MatMulBiasAddFusionPassTest, matMulAddDynamicShapeFusionSuccess)
 {
-    auto graph = BuildMatMulBiasAddGraph("matMulAddDynamicShape", "MatMul", "Add", false,
-                                         {-1, -1}, {16, 1024}, {-1, 1024}, {-1}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("matMulAddDynamicShape", "MatMul", "Add", false, {-1, -1}, {16, 1024},
+                                         {-1, 1024}, {-1}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -368,8 +368,8 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAddDynamicShapeFusionSuccess)
 
 TEST_F(MatMulBiasAddFusionPassTest, matMulV2AddFp16FusionSuccess)
 {
-    auto graph = BuildMatMulBiasAddGraph("matMulV2AddFp16", "MatMulV2", "Add", true,
-                                         {16, 16}, {16, 1024}, {16, 1024}, {1024}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("matMulV2AddFp16", "MatMulV2", "Add", true, {16, 16}, {16, 1024}, {16, 1024},
+                                         {1024}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -383,8 +383,8 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulV2AddFp16FusionSuccess)
 
 TEST_F(MatMulBiasAddFusionPassTest, batchMatMulV2AddFp16FusionSuccess)
 {
-    auto graph = BuildMatMulBiasAddGraph("batchMatMulV2AddFp16", "BatchMatMulV2", "Add", false,
-                                         {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128}, {128}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("batchMatMulV2AddFp16", "BatchMatMulV2", "Add", false, {2, 3, 32, 64},
+                                         {2, 3, 64, 128}, {2, 3, 32, 128}, {128}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -398,8 +398,8 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulV2AddFp16FusionSuccess)
 
 TEST_F(MatMulBiasAddFusionPassTest, batchMatMulV2BiasAddBf16FusionSuccess)
 {
-    auto graph = BuildMatMulBiasAddGraph("batchMatMulV2BiasAddBf16", "BatchMatMulV2", "BiasAdd", true,
-                                         {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128}, {128}, DT_BF16);
+    auto graph = BuildMatMulBiasAddGraph("batchMatMulV2BiasAddBf16", "BatchMatMulV2", "BiasAdd", true, {2, 3, 32, 64},
+                                         {2, 3, 64, 128}, {2, 3, 32, 128}, {128}, DT_BF16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -412,8 +412,8 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulV2BiasAddBf16FusionSuccess)
 
 TEST_F(MatMulBiasAddFusionPassTest, matMulAddBiasDimMismatchFail)
 {
-    auto graph = BuildMatMulBiasAddGraph("matMulAddBiasDimMismatch", "MatMul", "Add", true,
-                                         {16, 16}, {16, 1024}, {16, 1024}, {512}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("matMulAddBiasDimMismatch", "MatMul", "Add", true, {16, 16}, {16, 1024},
+                                         {16, 1024}, {512}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -520,8 +520,9 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAlreadyHasBiasFail)
                                         {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
                                         {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""}})
                           .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                          .IrDefAttrs({{"transpose_x1", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
-                                       {"transpose_x2", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)}})
+                          .IrDefAttrs(
+                              {{"transpose_x1", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+                               {"transpose_x2", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)}})
                           .Build();
     AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), dataX1.GetProducerOutIndex(), matmulNode, 0);
     AddEdgeAndUpdatePeerDesc(*graph, *dataX2.GetProducer(), dataX2.GetProducerOutIndex(), matmulNode, 1);
@@ -581,8 +582,9 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulOutputToMultipleNodesFail)
                           .IrDefInputs({{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
                                         {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""}})
                           .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                          .IrDefAttrs({{"transpose_x1", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
-                                       {"transpose_x2", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)}})
+                          .IrDefAttrs(
+                              {{"transpose_x1", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+                               {"transpose_x2", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)}})
                           .Build();
     AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), dataX1.GetProducerOutIndex(), matmulNode, 0);
     AddEdgeAndUpdatePeerDesc(*graph, *dataX2.GetProducer(), dataX2.GetProducerOutIndex(), matmulNode, 1);
@@ -630,8 +632,8 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulOutputToMultipleNodesFail)
 
 TEST_F(MatMulBiasAddFusionPassTest, addNon1DBiasMmFirstFail)
 {
-    auto graph = BuildMatMulBiasAddGraph("addNon1DBiasMmFirst", "MatMul", "Add", true,
-                                         {16, 16}, {16, 1024}, {16, 1024}, {16, 1024}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("addNon1DBiasMmFirst", "MatMul", "Add", true, {16, 16}, {16, 1024}, {16, 1024},
+                                         {16, 1024}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -642,8 +644,8 @@ TEST_F(MatMulBiasAddFusionPassTest, addNon1DBiasMmFirstFail)
 
 TEST_F(MatMulBiasAddFusionPassTest, addNon1DBiasMmSecondFail)
 {
-    auto graph = BuildMatMulBiasAddGraph("addNon1DBiasMmSecond", "MatMul", "Add", false,
-                                         {16, 16}, {16, 1024}, {16, 1024}, {16, 1024}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("addNon1DBiasMmSecond", "MatMul", "Add", false, {16, 16}, {16, 1024},
+                                         {16, 1024}, {16, 1024}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -654,8 +656,8 @@ TEST_F(MatMulBiasAddFusionPassTest, addNon1DBiasMmSecondFail)
 
 TEST_F(MatMulBiasAddFusionPassTest, matMulAddMmFirstNon2DOutputFail)
 {
-    auto graph = BuildMatMulBiasAddGraph("matMulAddMmFirstNon2DOutput", "MatMul", "Add", true,
-                                         {16, 16, 16}, {16, 16, 1024}, {16, 16, 1024}, {1024}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("matMulAddMmFirstNon2DOutput", "MatMul", "Add", true, {16, 16, 16},
+                                         {16, 16, 1024}, {16, 16, 1024}, {1024}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -666,8 +668,8 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAddMmFirstNon2DOutputFail)
 
 TEST_F(MatMulBiasAddFusionPassTest, matMulAddMmSecondNon2DOutputFail)
 {
-    auto graph = BuildMatMulBiasAddGraph("matMulAddMmSecondNon2DOutput", "MatMul", "Add", false,
-                                         {16, 16, 16}, {16, 16, 1024}, {16, 16, 1024}, {1024}, DT_FLOAT16);
+    auto graph = BuildMatMulBiasAddGraph("matMulAddMmSecondNon2DOutput", "MatMul", "Add", false, {16, 16, 16},
+                                         {16, 16, 1024}, {16, 16, 1024}, {1024}, DT_FLOAT16);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
@@ -700,8 +702,9 @@ TEST_F(MatMulBiasAddFusionPassTest, biasAddOutputToMultipleNodesFusionSuccess)
                                         {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
                                         {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""}})
                           .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                          .IrDefAttrs({{"transpose_x1", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
-                                       {"transpose_x2", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)}})
+                          .IrDefAttrs(
+                              {{"transpose_x1", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+                               {"transpose_x2", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)}})
                           .Build();
     AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), dataX1.GetProducerOutIndex(), matmulNode, 0);
     AddEdgeAndUpdatePeerDesc(*graph, *dataX2.GetProducer(), dataX2.GetProducerOutIndex(), matmulNode, 1);

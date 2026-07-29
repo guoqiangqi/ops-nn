@@ -139,7 +139,7 @@ static bool CopyInt64Attr(const GNode& matchedNode, GNode& v3Node, const char* a
 {
     int64_t attrValue = 0;
     if (matchedNode.GetAttr(attrName, attrValue) == GRAPH_SUCCESS) {
-        OPS_LOG_D(passName.c_str(), "%s found, value: %ld.", attrName, attrValue);
+        OPS_LOG_D(passName.c_str(), "%s found, value: %lld.", attrName, static_cast<long long>(attrValue));
         if (v3Node.SetAttr(attrName, attrValue) != GRAPH_SUCCESS) {
             OPS_LOG_E(passName.c_str(), "Set %s failed.", attrName);
             return false;
@@ -163,7 +163,8 @@ bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node, const std::string& 
     // copy fixed_shift_value
     int64_t fixedShiftValue = 0;
     if (matchedNode.GetAttr("fixed_shift_value", fixedShiftValue) == GRAPH_SUCCESS) {
-        OPS_LOG_I(passName.c_str(), "Get fixed_shift_value succeeded, value: %ld.", fixedShiftValue);
+        OPS_LOG_I(passName.c_str(), "Get fixed_shift_value succeeded, value: %lld.",
+                  static_cast<long long>(fixedShiftValue));
         if (v3Node.SetAttr("fixed_shift_value", fixedShiftValue) != GRAPH_SUCCESS) {
             OPS_LOG_E(passName.c_str(), "Set fixed_shift_value failed.");
             return false;

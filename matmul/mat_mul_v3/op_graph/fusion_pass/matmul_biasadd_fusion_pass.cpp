@@ -99,8 +99,8 @@ bool IsType(const GNodePtr& nodePtr, const char* type)
 
 bool IsMatMulType(const GNodePtr& nodePtr)
 {
-    return IsType(nodePtr, kOpTypeMatMul) || IsType(nodePtr, kOpTypeMatMulV2) ||
-           IsType(nodePtr, kOpTypeBatchMatMul) || IsType(nodePtr, kOpTypeBatchMatMulV2);
+    return IsType(nodePtr, kOpTypeMatMul) || IsType(nodePtr, kOpTypeMatMulV2) || IsType(nodePtr, kOpTypeBatchMatMul) ||
+           IsType(nodePtr, kOpTypeBatchMatMulV2);
 }
 
 bool CheckAddDtype(const GNode& matmulOpNode, const GNode& addOpNode)
@@ -128,6 +128,9 @@ bool CheckAddDtype(const GNode& matmulOpNode, const GNode& addOpNode)
                 OPS_LOG_I(kPassName, "Matmul output shape no match.");
                 return false;
             }
+        } else if (firstShape.empty()) {
+            OPS_LOG_I(kPassName, "Matmul output shape is empty, skip fusion.");
+            return false;
         }
         biasDim = secondShape[0];
         inputNdim = firstShape[firstShape.size() - 1];
@@ -137,13 +140,17 @@ bool CheckAddDtype(const GNode& matmulOpNode, const GNode& addOpNode)
                 OPS_LOG_I(kPassName, "Matmul output shape no match.");
                 return false;
             }
+        } else if (secondShape.empty()) {
+            OPS_LOG_I(kPassName, "Matmul output shape is empty, skip fusion.");
+            return false;
         }
         biasDim = firstShape[0];
         inputNdim = secondShape[secondShape.size() - 1];
     }
 
     if (biasDim > 0 && inputNdim > 0 && biasDim != inputNdim) {
-        OPS_LOG_I(kPassName, "bias shape %ld, is not equal to input second dim %ld.", biasDim, inputNdim);
+        OPS_LOG_I(kPassName, "bias shape %lld, is not equal to input second dim %lld.", static_cast<long long>(biasDim),
+                  static_cast<long long>(inputNdim));
         return false;
     }
     return true;
@@ -267,9 +274,9 @@ GNode AddBiasToBatchMatMulNode(const GraphPtr& graph, GNode& matmulOpNode, GNode
                                      {"bias", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
                        .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                        .IrDefAttrs({{"adj_x1", ge::es::CompliantNodeBuilder::kEsAttrRequired, "Bool",
-                                      ge::es::CreateFrom(false)},
+                                     ge::es::CreateFrom(false)},
                                     {"adj_x2", ge::es::CompliantNodeBuilder::kEsAttrRequired, "Bool",
-                                      ge::es::CreateFrom(false)}})
+                                     ge::es::CreateFrom(false)}})
                        .Build();
 
     LinkBatchMatMulEdges(*rawGraph, matmulOpNode, biasDataNode, newNode);
@@ -284,8 +291,8 @@ GNode AddBiasToBatchMatMulNode(const GraphPtr& graph, GNode& matmulOpNode, GNode
 GNode AddBiasToMatMulNode(const GraphPtr& graph, GNode& matmulOpNode, GNode& biasDataNode, bool& createdNewNode)
 {
     AscendString opTypeStr;
-    FUSION_PASS_CHECK(matmulOpNode.GetType(opTypeStr) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get matmul type failed."), return matmulOpNode);
+    FUSION_PASS_CHECK(matmulOpNode.GetType(opTypeStr) != GRAPH_SUCCESS, OPS_LOG_E(kPassName, "Get matmul type failed."),
+                      return matmulOpNode);
 
     if (opTypeStr == kOpTypeBatchMatMul) {
         createdNewNode = true;
@@ -297,9 +304,10 @@ GNode AddBiasToMatMulNode(const GraphPtr& graph, GNode& matmulOpNode, GNode& bia
     FUSION_PASS_CHECK(biasDataNode.GetOutputDesc(0, biasDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get bias output desc failed."), return matmulOpNode);
 
-    FUSION_PASS_CHECK(graph->AddDataEdge(biasDataNode, 0, matmulOpNode, static_cast<int32_t>(kBiasInputIdx)) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "AddDataEdge for bias to matmul port %ld failed.", kBiasInputIdx),
-                      return matmulOpNode);
+    FUSION_PASS_CHECK(
+        graph->AddDataEdge(biasDataNode, 0, matmulOpNode, static_cast<int32_t>(kBiasInputIdx)) != GRAPH_SUCCESS,
+        OPS_LOG_E(kPassName, "AddDataEdge for bias to matmul port %d failed.", static_cast<int32_t>(kBiasInputIdx)),
+        return matmulOpNode);
     matmulOpNode.UpdateInputDesc(static_cast<int32_t>(kBiasInputIdx), biasDesc);
 
     bool hasBias = true;
@@ -375,6 +383,8 @@ Status CommitFusion(const GraphPtr& graph, GNode& addOpNode, int32_t matmulInput
 {
     auto matmulOpNodePtr = addOpNode.GetInDataNodesAndPortIndexs(matmulInputIdx).first;
     auto biasDataNodePtr = addOpNode.GetInDataNodesAndPortIndexs(biasInputIdx).first;
+    FUSION_PASS_CHECK(matmulOpNodePtr == nullptr || biasDataNodePtr == nullptr,
+                      OPS_LOG_E(kPassName, "matmul or bias node is null."), return GRAPH_FAILED);
 
     GNode oldMatmulOpNode = *matmulOpNodePtr;
     GNode biasDataNode = *biasDataNodePtr;

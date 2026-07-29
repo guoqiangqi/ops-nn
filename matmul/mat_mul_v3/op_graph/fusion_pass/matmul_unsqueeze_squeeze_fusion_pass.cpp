@@ -90,7 +90,7 @@ EsTensorHolder CreateSqueezeNode(EsGraphBuilder& builder, const EsTensorHolder& 
     TensorDesc inDesc;
     input.GetProducer()->GetOutputDesc(input.GetProducerOutIndex(), inDesc);
     auto inDims = inDesc.GetShape().GetDims();
-    if (axis < static_cast<int64_t>(inDims.size())) {
+    if (axis >= 0 && axis < static_cast<int64_t>(inDims.size())) {
         inDims.erase(inDims.begin() + axis);
     }
     TensorDesc outDesc(ge::Shape(inDims), inDesc.GetFormat(), inDesc.GetDataType());
@@ -183,12 +183,17 @@ bool GetMatchedNodeAttrs(const GNode& matchedMatmulNode, bool& isBatch, bool& tr
 
 TensorDesc CalcMatMulOutputDesc(size_t dimNumX1, size_t dimNumX2, bool bothOneDim, const TensorDesc& srcOutputDesc)
 {
+    auto matmulOutDims = srcOutputDesc.GetShape().GetDims();
+    if (matmulOutDims.empty()) {
+        OPS_LOG_E(kPassName, "Matmul output dims is empty.");
+        return srcOutputDesc;
+    }
+
     TensorDesc matmulOutDesc;
     matmulOutDesc.SetDataType(srcOutputDesc.GetDataType());
     matmulOutDesc.SetFormat(srcOutputDesc.GetFormat());
     matmulOutDesc.SetOriginFormat(srcOutputDesc.GetOriginFormat());
 
-    auto matmulOutDims = srcOutputDesc.GetShape().GetDims();
     if (bothOneDim) {
         matmulOutDims = {1, 1};
     } else if (dimNumX1 == 1) {
@@ -223,7 +228,8 @@ int64_t CreateReplaceInputs(const GNode& matchedMatmulNode, EsGraphBuilder& buil
     int64_t irInputNum = GetIrInputNum(matchedMatmulNode);
     TensorDesc matchedInputDesc;
     int64_t createIdx = 0;
-    for (int64_t idx = 0; idx < irInputNum; idx++) {
+    int64_t loopCount = std::min(irInputNum, kFourInputNum);
+    for (int64_t idx = 0; idx < loopCount; idx++) {
         if (matchedMatmulNode.GetInputDesc(idx, matchedInputDesc) != GRAPH_SUCCESS) {
             continue;
         }
@@ -235,8 +241,8 @@ int64_t CreateReplaceInputs(const GNode& matchedMatmulNode, EsGraphBuilder& buil
 
 int64_t CalcSqueezeAxis(size_t dimNumX1, size_t dimNumYNew)
 {
-    return dimNumX1 == 1 ? static_cast<int64_t>(dimNumYNew) - kSqueezeAxisOffsetX1
-                         : static_cast<int64_t>(dimNumYNew) - 1;
+    return dimNumX1 == 1 ? static_cast<int64_t>(dimNumYNew) - kSqueezeAxisOffsetX1 :
+                           static_cast<int64_t>(dimNumYNew) - 1;
 }
 
 bool IsSupportL0c2out(const PlatformInfo& platformInfo)
@@ -338,6 +344,57 @@ std::vector<PatternUniqPtr> BuildDequantPatterns(const std::string& prefix)
     return patterns;
 }
 
+GNode GetMatchedDequantNode(const std::unique_ptr<MatchResult>& matchResult, bool& isDequant)
+{
+    isDequant = matchResult->GetMatchedNodes().size() > 1;
+    if (!isDequant) {
+        return GNode();
+    }
+    NodeIo dequantIo;
+    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(1, dequantIo) != SUCCESS,
+                      OPS_LOG_E(kPassName, "Failed to get dequant captured tensor."), return GNode());
+    return dequantIo.node;
+}
+
+bool GetMatchedNodeDescs(const GNode& node, TensorDesc& x1Desc, TensorDesc& x2Desc, TensorDesc& outputDesc)
+{
+    FUSION_PASS_CHECK(node.GetInputDesc(kX1InputIdx, x1Desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get x1 input desc failed."), return false);
+    FUSION_PASS_CHECK(node.GetInputDesc(kX2InputIdx, x2Desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get x2 input desc failed."), return false);
+    FUSION_PASS_CHECK(node.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get output desc failed."), return false);
+    return true;
+}
+
+EsTensorHolder BuildMatMulNode(EsGraphBuilder& builder, const GNode& matchedMatmulNode, const char* opType,
+                               const FusionParams& params, const TensorDesc& outputDesc, int64_t& nextInputIdx)
+{
+    EsTensorHolder replaceInput[kFourInputNum];
+    nextInputIdx = CreateReplaceInputs(matchedMatmulNode, builder, replaceInput);
+    EsTensorHolder rX1 = replaceInput[kX1InputIdx];
+    EsTensorHolder rX2 = replaceInput[kX2InputIdx];
+    if (params.dimNumX1 == 1) {
+        rX1 = CreateUnsqueezeNode(builder, rX1, 0);
+    }
+    if (params.dimNumX2 == 1) {
+        rX2 = CreateUnsqueezeNode(builder, rX2, 1);
+    }
+    auto rMatMul = CreateMatMulLikeNode(builder, opType, rX1, rX2, replaceInput[kBiasInputIdx],
+                                        replaceInput[kOffsetWInputIdx]);
+    GNode matmulNode = *rMatMul.GetProducer();
+    matmulNode.UpdateOutputDesc(0,
+                                CalcMatMulOutputDesc(params.dimNumX1, params.dimNumX2, params.bothOneDim, outputDesc));
+    const char* transAttr1 = params.isBatch ? "adj_x1" : "transpose_x1";
+    const char* transAttr2 = params.isBatch ? "adj_x2" : "transpose_x2";
+    bool transX1 = params.transX1;
+    bool transX2 = params.transX2;
+    matmulNode.SetAttr(transAttr1, transX1);
+    matmulNode.SetAttr(transAttr2, transX2);
+    CopyOtherAttrs(matchedMatmulNode, matmulNode, kPassName);
+    return rMatMul;
+}
+
 } // namespace
 
 std::vector<PatternUniqPtr> MatMulUnsqueezeSqueezeFusionPass::Patterns()
@@ -405,56 +462,6 @@ bool MatMulUnsqueezeSqueezeFusionPass::MeetRequirements(const std::unique_ptr<Ma
     return true;
 }
 
-GNode GetMatchedDequantNode(const std::unique_ptr<MatchResult>& matchResult, bool& isDequant)
-{
-    isDequant = matchResult->GetMatchedNodes().size() > 1;
-    if (!isDequant) {
-        return GNode();
-    }
-    NodeIo dequantIo;
-    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(1, dequantIo) != SUCCESS,
-                      OPS_LOG_E(kPassName, "Failed to get dequant captured tensor."), return GNode());
-    return dequantIo.node;
-}
-
-bool GetMatchedNodeDescs(const GNode& node, TensorDesc& x1Desc, TensorDesc& x2Desc, TensorDesc& outputDesc)
-{
-    FUSION_PASS_CHECK(node.GetInputDesc(kX1InputIdx, x1Desc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get x1 input desc failed."), return false);
-    FUSION_PASS_CHECK(node.GetInputDesc(kX2InputIdx, x2Desc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get x2 input desc failed."), return false);
-    FUSION_PASS_CHECK(node.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get output desc failed."), return false);
-    return true;
-}
-
-EsTensorHolder BuildMatMulNode(EsGraphBuilder& builder, const GNode& matchedMatmulNode, const char* opType,
-                               const FusionParams& params, const TensorDesc& outputDesc, int64_t& nextInputIdx)
-{
-    EsTensorHolder replaceInput[kFourInputNum];
-    nextInputIdx = CreateReplaceInputs(matchedMatmulNode, builder, replaceInput);
-    EsTensorHolder rX1 = replaceInput[kX1InputIdx];
-    EsTensorHolder rX2 = replaceInput[kX2InputIdx];
-    if (params.dimNumX1 == 1) {
-        rX1 = CreateUnsqueezeNode(builder, rX1, 0);
-    }
-    if (params.dimNumX2 == 1) {
-        rX2 = CreateUnsqueezeNode(builder, rX2, 1);
-    }
-    auto rMatMul = CreateMatMulLikeNode(builder, opType, rX1, rX2, replaceInput[kBiasInputIdx],
-                                        replaceInput[kOffsetWInputIdx]);
-    GNode matmulNode = *rMatMul.GetProducer();
-    matmulNode.UpdateOutputDesc(0, CalcMatMulOutputDesc(params.dimNumX1, params.dimNumX2, params.bothOneDim, outputDesc));
-    const char* transAttr1 = params.isBatch ? "adj_x1" : "transpose_x1";
-    const char* transAttr2 = params.isBatch ? "adj_x2" : "transpose_x2";
-    bool transX1 = params.transX1;
-    bool transX2 = params.transX2;
-    matmulNode.SetAttr(transAttr1, transX1);
-    matmulNode.SetAttr(transAttr2, transX2);
-    CopyOtherAttrs(matchedMatmulNode, matmulNode, kPassName);
-    return rMatMul;
-}
-
 GraphUniqPtr MatMulUnsqueezeSqueezeFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
 {
     OPS_LOG_D(kPassName, "Begin to do MatMulUnsqueezeSqueezeFusionPass Replacement.");
@@ -505,8 +512,8 @@ GraphUniqPtr MatMulUnsqueezeSqueezeFusionPass::Replacement(const std::unique_ptr
     }
 
     GraphUniqPtr replaceGraph = builder.BuildAndReset({rY});
-    FUSION_PASS_CHECK(InferShape(replaceGraph, subgraphInputs) != SUCCESS,
-                      OPS_LOG_E(kPassName, "InferShape failed."), return nullptr);
+    FUSION_PASS_CHECK(InferShape(replaceGraph, subgraphInputs) != SUCCESS, OPS_LOG_E(kPassName, "InferShape failed."),
+                      return nullptr);
     return replaceGraph;
 }
 
