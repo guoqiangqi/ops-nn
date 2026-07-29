@@ -40,6 +40,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     }
     GetTransposeBatchMatMulInfo();
+    CheckApiLevelAndModel();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -222,10 +223,17 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetDepthA1B1(uint64_t leftSize, uin
     return depthInit * depthScale;
 }
 
+void TransposeQuantBatchMatMulAswTiling::CheckApiLevelAndModel()
+{
+    bool isNoSupportNpuArch = compileInfo_.npuArch == NpuArch::DAV_RESV;
+    apiLevel_ = !isNoSupportNpuArch ? TQBMMApiLevel::TQBMM_TENSOR_LEVEL : TQBMMApiLevel::TQBMM_HIGH_LEVEL;
+}
+
 uint64_t TransposeQuantBatchMatMulAswTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(permX1_), static_cast<uint64_t>(permX2_),
-                              static_cast<uint64_t>(batchSplitMode_), static_cast<uint64_t>(precisionMode_));
+                              static_cast<uint64_t>(batchSplitMode_), static_cast<uint64_t>(precisionMode_),
+                              static_cast<uint64_t>(apiLevel_));
 }
 
 uint64_t TransposeQuantBatchMatMulAswTiling::GetNumBlocks() const { return compileInfo_.aicNum; }
