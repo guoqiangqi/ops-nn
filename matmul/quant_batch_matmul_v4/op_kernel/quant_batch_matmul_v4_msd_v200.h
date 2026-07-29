@@ -740,20 +740,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         /* Post-loop debug: DumpTensor after K_G loop completes.
          * PipeBarrier<PIPE_ALL> inside DumpTensor is safe here —
          * the flag-based pipeline is complete, no active flags.
-         * Dumps last loopK iteration's L1 data and VDEQ16 result.
          *
-         * Limitations (evidence: dav_m200/kernel_operator_dump_tensor_impl.h):
-         * - int4b_t NOT supported: GetTensorDataType returns ACL_MAX (line 564)
-         * - L0A/L0B positions NOT supported: CheckDumpTensorPosition (line 374)
-         *   only allows UB/L1/L0C
-         * - L1 path uses PipeBarrier<PIPE_ALL> x6 (SetDumpDataL12GM + WriteRingBufTlvData)
-         * - UB path uses PipeBarrier<PIPE_ALL> x2 (WriteRingBufTlvData line 533,544)
-         * All paths use PipeBarrier, so DumpTensor CANNOT be used inside the K_G loop. */
+         * L1 dump (int8_t) produces garbage dump_size on host parser
+         * (likely struct layout mismatch). Switched to L0C (int32_t):
+         * - L0C position: supported by CheckDumpTensorPosition (line 377)
+         * - int32_t type: supported by GetTensorDataType (ACL_INT32)
+         * - L0C path: SetDumpDataL0C2GM (L0C→UB→GM, also uses PipeBarrier)
+         * l0c holds last iteration's Mmad result (VDEQ16 reads but
+         * doesn't clear L0C, so data is still valid after the loop). */
         if (coreIdx_ == 0) {
-            LocalTensor<int8_t> x1L1Post = x1L1Buf_.Get<int8_t>();
-            DumpTensor(x1L1Post, 100, 256);
-            LocalTensor<int8_t> x2L1Post = x2L1Buf_.Get<int8_t>();
-            DumpTensor(x2L1Post, 200, 256);
+            DumpTensor(l0c, 100, 256);
             DumpTensor(mmOutGlobal_[workSpaceOffset], 103, 256);
         }
     }
