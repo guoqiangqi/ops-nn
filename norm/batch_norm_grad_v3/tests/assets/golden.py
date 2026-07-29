@@ -54,14 +54,26 @@ def _np_dtype_from_str(dtype_str):
     return np.float32
 
 
-def batch_norm_grad_v3_golden(dy, x, weight, running_mean, running_var,
-                              save_mean, save_rstd, *,
-                              epsilon=1e-5, is_training=True, **kwargs):
+def batch_norm_grad_v3_golden(
+    dy,
+    x,
+    weight,
+    running_mean,
+    running_var,
+    save_mean,
+    save_rstd,
+    *,
+    epsilon=1e-5,
+    is_training=True,
+    **kwargs,
+):
     ori_dtype_dy = dy.dtype
     ori_dtype_weight = weight.dtype
     output_dtypes = kwargs.get("output_dtypes", None)
 
-    data_format = kwargs.get("input_formats", ["ND"])[0] if "input_formats" in kwargs else "NCHW"
+    data_format = (
+        kwargs.get("input_formats", ["ND"])[0] if "input_formats" in kwargs else "NCHW"
+    )
 
     dy = dy.astype(np.float32)
     x = x.astype(np.float32)
@@ -75,7 +87,6 @@ def batch_norm_grad_v3_golden(dy, x, weight, running_mean, running_var,
     dy, dy_orig_shape, dy_is_5d = _prepare_for_batch_norm(dy, data_format)
     x, _, _ = _prepare_for_batch_norm(x, data_format)
 
-    C = x.shape[1]
     M = np.float32(x.shape[0] * int(np.prod(x.shape[2:])))
     M_recip = np.float32(1.0 / M) if M > 0 else np.float32(0.0)
 
@@ -117,9 +128,21 @@ def batch_norm_grad_v3_golden(dy, x, weight, running_mean, running_var,
 
     dx = _restore_from_batch_norm(dx, dy_orig_shape, data_format, dy_is_5d)
 
-    dx_dtype = _np_dtype_from_str(output_dtypes[0]) if output_dtypes and len(output_dtypes) > 0 else ori_dtype_dy
-    dweight_dtype = _np_dtype_from_str(output_dtypes[1]) if output_dtypes and len(output_dtypes) > 1 else ori_dtype_weight
-    dbias_dtype = _np_dtype_from_str(output_dtypes[2]) if output_dtypes and len(output_dtypes) > 2 else ori_dtype_weight
+    dx_dtype = (
+        _np_dtype_from_str(output_dtypes[0])
+        if output_dtypes and len(output_dtypes) > 0
+        else ori_dtype_dy
+    )
+    dweight_dtype = (
+        _np_dtype_from_str(output_dtypes[1])
+        if output_dtypes and len(output_dtypes) > 1
+        else ori_dtype_weight
+    )
+    dbias_dtype = (
+        _np_dtype_from_str(output_dtypes[2])
+        if output_dtypes and len(output_dtypes) > 2
+        else ori_dtype_weight
+    )
 
     dx = dx.astype(dx_dtype, copy=False)
     dweight = dweight.astype(dweight_dtype, copy=False)

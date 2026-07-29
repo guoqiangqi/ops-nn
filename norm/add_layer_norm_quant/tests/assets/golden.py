@@ -14,11 +14,7 @@ import numpy as np
 import torch
 
 
-__golden__ = {
-    "kernel": {
-        "add_layer_norm_quant": "add_layer_norm_quant_golden"
-    }
-}
+__golden__ = {"kernel": {"add_layer_norm_quant": "add_layer_norm_quant_golden"}}
 
 
 def fused_axis(x_shape, gamma_shape):
@@ -27,7 +23,7 @@ def fused_axis(x_shape, gamma_shape):
     if dim_x == dim_gamma:
         reduce_shape = [1]
     else:
-        reduce_shape = x_shape[:(dim_x - dim_gamma)]
+        reduce_shape = x_shape[: (dim_x - dim_gamma)]
     N = 1
     D = 1
     for dn in reduce_shape:
@@ -35,7 +31,9 @@ def fused_axis(x_shape, gamma_shape):
     for dd in gamma_shape:
         D *= dd
     fused_x_shape = [N, D]
-    fused_last_shape = [D, ]
+    fused_last_shape = [
+        D,
+    ]
     return fused_x_shape, fused_last_shape, reduce_shape
 
 
@@ -95,10 +93,10 @@ def npt2ptt(npt, dtype, shape):
     if npt is None:
         return None
     str2Type = {
-        'bfloat16': torch.bfloat16,
-        'int8': torch.int8,
-        'float16': torch.float16,
-        'float32': torch.float32
+        "bfloat16": torch.bfloat16,
+        "int8": torch.int8,
+        "float16": torch.float16,
+        "float32": torch.float32,
     }
     return torch.tensor(npt.view(np.int8)).view(str2Type[dtype]).reshape(shape)
 
@@ -111,11 +109,23 @@ def _is_valid_input(arr):
     return True
 
 
-def add_layer_norm_quant_golden(x1, x2, gamma, beta, bias, scale1, scale2, zero_point1, zero_point2,
-                                epsilon: float = 1e-05, additional_output: bool = False,
-                                div_mode: bool = False, quant_mode: str = "static",
-                                **kwargs):
-    '''
+def add_layer_norm_quant_golden(
+    x1,
+    x2,
+    gamma,
+    beta,
+    bias,
+    scale1,
+    scale2,
+    zero_point1,
+    zero_point2,
+    epsilon: float = 1e-05,
+    additional_output: bool = False,
+    div_mode: bool = False,
+    quant_mode: str = "static",
+    **kwargs,
+):
+    """
     Golden function for add_layer_norm_quant.
     All the parameters (names and order) follow @add_layer_norm_quant_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -126,13 +136,13 @@ def add_layer_norm_quant_golden(x1, x2, gamma, beta, bias, scale1, scale2, zero_
 
     Returns:
         Output tensors
-    '''
+    """
     dtype_x = str(x1.dtype)
 
-    short_soc_version = kwargs.get('short_soc_version', '')
+    short_soc_version = kwargs.get("short_soc_version", "")
 
     if short_soc_version in ["Ascend910B", "Ascend910_93"]:
-        if 'float16' in dtype_x or 'bf16' in dtype_x:
+        if "float16" in dtype_x or "bf16" in dtype_x:
             dtype_hp = np.float32
             dtype_hp_pt = torch.float32
         else:
@@ -145,7 +155,11 @@ def add_layer_norm_quant_golden(x1, x2, gamma, beta, bias, scale1, scale2, zero_
         beta_tensor = torch.from_numpy(beta.astype(dtype_hp)).type(dtype_hp_pt)
         bias_tensor = torch.from_numpy(bias.astype(dtype_hp)).type(dtype_hp_pt)
         s1_tensor = torch.from_numpy(scale1.astype(dtype_hp)).type(dtype_hp_pt)
-        s2_tensor = torch.from_numpy(scale2.astype(dtype_hp)).type(dtype_hp_pt) if _is_valid_input(scale2) else s1_tensor
+        s2_tensor = (
+            torch.from_numpy(scale2.astype(dtype_hp)).type(dtype_hp_pt)
+            if _is_valid_input(scale2)
+            else s1_tensor
+        )
 
         x = x1_tensor + x2_tensor + bias_tensor
         mean = torch.mean(x, dim=-1, keepdim=True)
@@ -166,7 +180,9 @@ def add_layer_norm_quant_golden(x1, x2, gamma, beta, bias, scale1, scale2, zero_
         input_dtypes = kwargs.get("input_dtypes", ["float32"] * 9)
         dtype_scale = input_dtypes[5]
 
-        fused_x_shape, fused_last_shape, reduce_shape = fused_axis(x1.shape, gamma.shape)
+        fused_x_shape, fused_last_shape, reduce_shape = fused_axis(
+            x1.shape, gamma.shape
+        )
         x1_tensor = npt2ptt(x1, dtype_x, fused_x_shape)
         x2_tensor = npt2ptt(x2, dtype_x, fused_x_shape)
         gamma_tensor = npt2ptt(gamma, dtype_x, fused_last_shape)
@@ -175,12 +191,30 @@ def add_layer_norm_quant_golden(x1, x2, gamma, beta, bias, scale1, scale2, zero_
             bias_tensor = npt2ptt(bias, dtype_x, fused_x_shape)
         else:
             bias_tensor = npt2ptt(bias, dtype_x, fused_last_shape)
-        s1_tensor = npt2ptt(scale1, dtype_scale, fused_last_shape) if _is_valid_input(scale1) else None
-        s2_tensor = npt2ptt(scale2, dtype_scale, fused_last_shape) if _is_valid_input(scale2) else None
-        o1_tensor = npt2ptt(zero_point1, dtype_scale, fused_last_shape) if _is_valid_input(zero_point1) else None
-        o2_tensor = npt2ptt(zero_point2, dtype_scale, fused_last_shape) if _is_valid_input(zero_point2) else None
+        s1_tensor = (
+            npt2ptt(scale1, dtype_scale, fused_last_shape)
+            if _is_valid_input(scale1)
+            else None
+        )
+        s2_tensor = (
+            npt2ptt(scale2, dtype_scale, fused_last_shape)
+            if _is_valid_input(scale2)
+            else None
+        )
+        o1_tensor = (
+            npt2ptt(zero_point1, dtype_scale, fused_last_shape)
+            if _is_valid_input(zero_point1)
+            else None
+        )
+        o2_tensor = (
+            npt2ptt(zero_point2, dtype_scale, fused_last_shape)
+            if _is_valid_input(zero_point2)
+            else None
+        )
 
-        yFp32_tensor, x_tensor = add_layer_norm_cpu(x1_tensor, x2_tensor, gamma_tensor, beta_tensor, bias_tensor, epsilon)
+        yFp32_tensor, x_tensor = add_layer_norm_cpu(
+            x1_tensor, x2_tensor, gamma_tensor, beta_tensor, bias_tensor, epsilon
+        )
 
         if quant_mode == "dynamic":
             gq1_tensor, gs1_tensor = dynamic_quant_cpu(yFp32_tensor, s1_tensor)
@@ -198,8 +232,13 @@ def add_layer_norm_quant_golden(x1, x2, gamma, beta, bias, scale1, scale2, zero_
 
             if not additional_output:
                 gx = np.ones(x1.shape, dtype=x1.dtype)
-            return gq1.reshape(x1.shape), gq2.reshape(x1.shape), gx.reshape(x1.shape), gs1.reshape(
-                reduce_shape), gs2.reshape(reduce_shape)
+            return (
+                gq1.reshape(x1.shape),
+                gq2.reshape(x1.shape),
+                gx.reshape(x1.shape),
+                gs1.reshape(reduce_shape),
+                gs2.reshape(reduce_shape),
+            )
         else:
             gq1_tensor = static_quant_cpu(yFp32_tensor, s1_tensor, o1_tensor, div_mode)
 
@@ -208,7 +247,9 @@ def add_layer_norm_quant_golden(x1, x2, gamma, beta, bias, scale1, scale2, zero_
                 gq2 = np.ones(x1.shape, dtype=np.int8)
                 x = x_tensor.view(torch.int8).numpy().view(x1.dtype).reshape(x1.shape)
             else:
-                gq2_tensor = static_quant_cpu(yFp32_tensor, s2_tensor, o2_tensor, div_mode)
+                gq2_tensor = static_quant_cpu(
+                    yFp32_tensor, s2_tensor, o2_tensor, div_mode
+                )
                 gq1 = gq1_tensor.numpy()
                 gq2 = gq2_tensor.numpy()
                 x = x_tensor.view(torch.int8).numpy().view(x1.dtype).reshape(x1.shape)

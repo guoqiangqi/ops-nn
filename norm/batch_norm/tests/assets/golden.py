@@ -3,7 +3,7 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-# CANN Open Software Software License Agreement Version 2.0 (the "License").
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -41,8 +41,19 @@ def _unflatten_spatial(y_flat, target_shape):
     return y_flat.reshape(target_shape)
 
 
-def batch_norm_golden(x, scale, offset, mean=None, variance=None, *, epsilon=1e-4,
-                      data_format="NHWC", is_training=True, exponential_avg_factor=1.0, **kwargs):
+def batch_norm_golden(
+    x,
+    scale,
+    offset,
+    mean=None,
+    variance=None,
+    *,
+    epsilon=1e-4,
+    data_format="NHWC",
+    is_training=True,
+    exponential_avg_factor=1.0,
+    **kwargs,
+):
     ori_dtype = x.dtype
 
     x = x.astype("float32")
@@ -66,8 +77,9 @@ def batch_norm_golden(x, scale, offset, mean=None, variance=None, *, epsilon=1e-
     invstd = 1.0 / np.sqrt(variance + epsilon)
 
     if not bool(is_training):
-        y_flat = (x_flat - mean.reshape(1, -1, 1)) * invstd.reshape(1, -1, 1) \
-                 * scale.reshape(1, -1, 1) + offset.reshape(1, -1, 1)
+        y_flat = (x_flat - mean.reshape(1, -1, 1)) * invstd.reshape(
+            1, -1, 1
+        ) * scale.reshape(1, -1, 1) + offset.reshape(1, -1, 1)
 
         y_nc = _unflatten_spatial(y_flat, nc_shape)
         output = _from_nc_format(y_nc, data_format)
@@ -86,16 +98,20 @@ def batch_norm_golden(x, scale, offset, mean=None, variance=None, *, epsilon=1e-
     invstd_per_ch = 1.0 / np.sqrt(pop_var_per_ch + epsilon)
 
     if exponential_avg_factor != 1.0:
-        batch_var_out = exponential_avg_factor * batch_var_bessel \
-                       + (1.0 - exponential_avg_factor) * variance
-        batch_mean_out = exponential_avg_factor * mean_per_ch \
-                        + (1.0 - exponential_avg_factor) * mean
+        batch_var_out = (
+            exponential_avg_factor * batch_var_bessel
+            + (1.0 - exponential_avg_factor) * variance
+        )
+        batch_mean_out = (
+            exponential_avg_factor * mean_per_ch + (1.0 - exponential_avg_factor) * mean
+        )
     else:
         batch_var_out = batch_var_bessel
         batch_mean_out = mean_per_ch
 
-    y_flat = (x_flat - mean_per_ch.reshape(1, -1, 1)) * invstd_per_ch.reshape(1, -1, 1) \
-             * scale.reshape(1, -1, 1) + offset.reshape(1, -1, 1)
+    y_flat = (x_flat - mean_per_ch.reshape(1, -1, 1)) * invstd_per_ch.reshape(
+        1, -1, 1
+    ) * scale.reshape(1, -1, 1) + offset.reshape(1, -1, 1)
 
     y_nc = _unflatten_spatial(y_flat, nc_shape)
     output = _from_nc_format(y_nc, data_format)

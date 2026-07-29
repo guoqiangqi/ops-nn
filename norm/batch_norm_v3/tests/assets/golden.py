@@ -15,7 +15,7 @@ import numpy as np
 __golden__ = {"kernel": {"batch_norm_v3": "batch_norm_v3_golden"}}
 
 
-_POS_INF_F32 = np.float32(3.4028234663852886e+38)
+_POS_INF_F32 = np.float32(3.4028234663852886e38)
 
 
 def _fma32(a, b, c):
@@ -105,9 +105,19 @@ def _np_dtype_from_str(dtype_str):
     return np.float32
 
 
-def batch_norm_v3_golden(x, weight, bias, running_mean, running_var, *,
-                         epsilon=1e-5, momentum=0.1, is_training=True, **kwargs):
-    '''
+def batch_norm_v3_golden(
+    x,
+    weight,
+    bias,
+    running_mean,
+    running_var,
+    *,
+    epsilon=1e-5,
+    momentum=0.1,
+    is_training=True,
+    **kwargs,
+):
+    """
     Golden function for batch_norm_v3.
     All the parameters (names and order) follow @batch_norm_v3_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -118,11 +128,15 @@ def batch_norm_v3_golden(x, weight, bias, running_mean, running_var, *,
 
     Returns:
         Output tensors: y, running_mean_out, running_var_out, save_mean, save_rstd
-    '''
+    """
     import torch
 
     ori_dtype = x.dtype
-    data_format = kwargs.get("input_formats", ["ND"])[0] if "input_formats" in kwargs else kwargs.get("data_format", "NCHW")
+    data_format = (
+        kwargs.get("input_formats", ["ND"])[0]
+        if "input_formats" in kwargs
+        else kwargs.get("data_format", "NCHW")
+    )
     output_dtypes = kwargs.get("output_dtypes", None)
 
     x = x.astype("float32")
@@ -141,8 +155,14 @@ def batch_norm_v3_golden(x, weight, bias, running_mean, running_var, *,
 
     if is_training:
         output_t, save_mean_t, save_invstd_t = torch.ops.aten.native_batch_norm(
-            x_t, weight_t, bias_t, mean_t, var_t,
-            training=True, momentum=float(momentum), eps=float(epsilon)
+            x_t,
+            weight_t,
+            bias_t,
+            mean_t,
+            var_t,
+            training=True,
+            momentum=float(momentum),
+            eps=float(epsilon),
         )
         save_mean = save_mean_t.detach().cpu().numpy().astype(np.float32, copy=False)
         save_rstd = save_invstd_t.detach().cpu().numpy().astype(np.float32, copy=False)
@@ -161,14 +181,34 @@ def batch_norm_v3_golden(x, weight, bias, running_mean, running_var, *,
 
     output = output.astype(ori_dtype, copy=False)
 
-    running_mean_dtype = _np_dtype_from_str(output_dtypes[1]) if output_dtypes and len(output_dtypes) > 1 else np.float32
-    running_var_dtype = _np_dtype_from_str(output_dtypes[2]) if output_dtypes and len(output_dtypes) > 2 else np.float32
-    save_mean_dtype = _np_dtype_from_str(output_dtypes[3]) if output_dtypes and len(output_dtypes) > 3 else np.float32
-    save_rstd_dtype = _np_dtype_from_str(output_dtypes[4]) if output_dtypes and len(output_dtypes) > 4 else np.float32
+    running_mean_dtype = (
+        _np_dtype_from_str(output_dtypes[1])
+        if output_dtypes and len(output_dtypes) > 1
+        else np.float32
+    )
+    running_var_dtype = (
+        _np_dtype_from_str(output_dtypes[2])
+        if output_dtypes and len(output_dtypes) > 2
+        else np.float32
+    )
+    save_mean_dtype = (
+        _np_dtype_from_str(output_dtypes[3])
+        if output_dtypes and len(output_dtypes) > 3
+        else np.float32
+    )
+    save_rstd_dtype = (
+        _np_dtype_from_str(output_dtypes[4])
+        if output_dtypes and len(output_dtypes) > 4
+        else np.float32
+    )
 
     running_mean_out = running_mean_out.astype(running_mean_dtype, copy=False)
     running_var_out = running_var_out.astype(running_var_dtype, copy=False)
-    save_mean = save_mean.astype(save_mean_dtype, copy=False) if save_mean is not None else None
-    save_rstd = save_rstd.astype(save_rstd_dtype, copy=False) if save_rstd is not None else None
+    save_mean = (
+        save_mean.astype(save_mean_dtype, copy=False) if save_mean is not None else None
+    )
+    save_rstd = (
+        save_rstd.astype(save_rstd_dtype, copy=False) if save_rstd is not None else None
+    )
 
     return output, running_mean_out, running_var_out, save_mean, save_rstd

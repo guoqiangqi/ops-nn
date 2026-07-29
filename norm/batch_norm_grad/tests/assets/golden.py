@@ -15,10 +15,21 @@ import numpy as np
 __golden__ = {"kernel": {"batch_norm_grad": "batch_norm_grad_golden"}}
 
 
-def batch_norm_grad_golden(y_backprop, x, scale, reserve_space_1, reserve_space_2,
-                           reserve_space_3=None, *, epsilon=1e-4, data_format="NHWC",
-                           is_training=True, output_mask=[True, False, False], **kwargs):
-    '''
+def batch_norm_grad_golden(
+    y_backprop,
+    x,
+    scale,
+    reserve_space_1,
+    reserve_space_2,
+    reserve_space_3=None,
+    *,
+    epsilon=1e-4,
+    data_format="NHWC",
+    is_training=True,
+    output_mask=[True, False, False],
+    **kwargs,
+):
+    """
     Golden function for batch_norm_grad.
     All the parameters (names and order) follow @batch_norm_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -29,7 +40,7 @@ def batch_norm_grad_golden(y_backprop, x, scale, reserve_space_1, reserve_space_
 
     Returns:
         Output tensors: x_backprop, scale_backprop, offset_backprop
-    '''
+    """
     import torch
 
     data_dy = y_backprop
@@ -37,9 +48,6 @@ def batch_norm_grad_golden(y_backprop, x, scale, reserve_space_1, reserve_space_
     data_weight = scale
     data_running_mean = reserve_space_1
     data_running_var = reserve_space_2
-
-    ori_dtype = data_dy.dtype
-    need_promote = ori_dtype.name in ("float16", "bfloat16")
 
     data_dy = data_dy.astype("float32")
     data_x = data_x.astype("float32")
@@ -69,10 +77,16 @@ def batch_norm_grad_golden(y_backprop, x, scale, reserve_space_1, reserve_space_
         tensor_x = tensor_x.permute(0, 4, 1, 2, 3)
 
     res = torch.ops.aten.native_batch_norm_backward(
-        grad_out=tensor_dy, input=tensor_x, weight=tensor_weight,
-        running_mean=tensor_running_mean, running_var=tensor_running_var,
-        save_mean=tensor_running_mean, save_invstd=tensor_running_var,
-        train=training, eps=eps, output_mask=output_mask
+        grad_out=tensor_dy,
+        input=tensor_x,
+        weight=tensor_weight,
+        running_mean=tensor_running_mean,
+        running_var=tensor_running_var,
+        save_mean=tensor_running_mean,
+        save_invstd=tensor_running_var,
+        train=training,
+        eps=eps,
+        output_mask=output_mask,
     )
 
     dx, dweight, dbias = res

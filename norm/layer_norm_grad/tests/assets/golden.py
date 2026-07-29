@@ -15,11 +15,7 @@ import torch
 from typing import Tuple
 
 
-__golden__ = {
-    "kernel": {
-        "layer_norm_grad": "layer_norm_grad_golden"
-    }
-}
+__golden__ = {"kernel": {"layer_norm_grad": "layer_norm_grad_golden"}}
 
 
 def _layernorm_grad_dx_dgamma_dbeta_given_stats(
@@ -48,9 +44,15 @@ def _layernorm_grad_dx_dgamma_dbeta_given_stats(
     return dx, dgamma, dbeta
 
 
-def layer_norm_grad_golden(dy, x, variance, mean, gamma, # inputs
-                           **kwargs):
-    '''
+def layer_norm_grad_golden(
+    dy,
+    x,
+    variance,
+    mean,
+    gamma,  # inputs
+    **kwargs,
+):
+    """
     Golden function for layer_norm_grad.
     All the parameters (names and order) follow @layer_norm_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -61,7 +63,7 @@ def layer_norm_grad_golden(dy, x, variance, mean, gamma, # inputs
 
     Returns:
         Output tensor
-    '''
+    """
     output_dtypes = kwargs.get("output_dtypes", ["float32", "float32", "float32"])
 
     if x.dtype == np.float32:
@@ -104,7 +106,7 @@ def layer_norm_grad_golden(dy, x, variance, mean, gamma, # inputs
         gamma=gamma_flat,
         mean=mean_reshaped,
         variance=variance_reshaped,
-        eps=eps
+        eps=eps,
     )
 
     dx = dx.view(tensor_x.shape).numpy().astype(np.dtype(output_dtypes[0]))

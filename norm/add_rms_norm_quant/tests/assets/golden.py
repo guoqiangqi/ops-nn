@@ -12,18 +12,21 @@
 
 import numpy as np
 
-__golden__ = {
-    "kernel": {
-        "add_rms_norm_quant": "add_rms_norm_quant_golden"
-    }
-}
+__golden__ = {"kernel": {"add_rms_norm_quant": "add_rms_norm_quant_golden"}}
 
 
 def add_rms_norm_quant_golden(*input_tensors, **kwargs):
     import torch
 
-    input_x1, input_x2, input_gamma, input_scales1, input_scales2, input_zero_points1, input_zero_points2 = \
-        input_tensors[:7]
+    (
+        input_x1,
+        input_x2,
+        input_gamma,
+        input_scales1,
+        input_scales2,
+        input_zero_points1,
+        input_zero_points2,
+    ) = input_tensors[:7]
     input_beta = input_tensors[7] if len(input_tensors) > 7 else None
 
     epsilon = kwargs.get("epsilon")
@@ -33,13 +36,21 @@ def add_rms_norm_quant_golden(*input_tensors, **kwargs):
 
     n = len(input_x1.shape) - len(input_gamma.shape)
     input_gamma = input_gamma.reshape(np.multiply.reduce(np.array(input_gamma.shape)))
-    input_scales1 = input_scales1.reshape(np.multiply.reduce(np.array(input_scales1.shape)))
+    input_scales1 = input_scales1.reshape(
+        np.multiply.reduce(np.array(input_scales1.shape))
+    )
     if input_scales2 is not None:
-        input_scales2 = input_scales2.reshape(np.multiply.reduce(np.array(input_scales2.shape)))
+        input_scales2 = input_scales2.reshape(
+            np.multiply.reduce(np.array(input_scales2.shape))
+        )
     if input_zero_points1 is not None:
-        input_zero_points1 = input_zero_points1.reshape(np.multiply.reduce(np.array(input_zero_points1.shape)))
+        input_zero_points1 = input_zero_points1.reshape(
+            np.multiply.reduce(np.array(input_zero_points1.shape))
+        )
     if input_zero_points2 is not None:
-        input_zero_points2 = input_zero_points2.reshape(np.multiply.reduce(np.array(input_zero_points2.shape)))
+        input_zero_points2 = input_zero_points2.reshape(
+            np.multiply.reduce(np.array(input_zero_points2.shape))
+        )
     x1_shape = input_x1.shape[0:n] + input_gamma.shape
     input_x1 = input_x1.reshape(x1_shape)
     input_x2 = input_x2.reshape(x1_shape)
@@ -57,9 +68,9 @@ def add_rms_norm_quant_golden(*input_tensors, **kwargs):
     if input_x_dtype == np.float32:
         add_x = input_x1 + input_x2
     elif input_x_dtype == np.float16:
-        add_x = (input_x1.astype(np.float32) + input_x2.astype(np.float32))
+        add_x = input_x1.astype(np.float32) + input_x2.astype(np.float32)
     else:
-        add_x = (input_x1.astype(np.float32) + input_x2.astype(np.float32))
+        add_x = input_x1.astype(np.float32) + input_x2.astype(np.float32)
 
     if input_scales_dtype is not np.float32:
         input_scales1 = input_scales1.astype(np.float32)
@@ -117,11 +128,18 @@ def add_rms_norm_quant_golden(*input_tensors, **kwargs):
             tensor_scales2 = 1.0 / tensor_scales2
 
     y = torch.from_numpy(y_array).type(torch.float32)
-    y1 = torch.quantize_per_channel(y, tensor_scales1, tensor_zero_points1, axis, torch.qint8)
+    y1 = torch.quantize_per_channel(
+        y, tensor_scales1, tensor_zero_points1, axis, torch.qint8
+    )
     y1_np = y1.int_repr().detach().clone().cpu().numpy()
 
-    y2 = torch.quantize_per_channel(y, tensor_scales2, tensor_zero_points2, axis, torch.qint8)
+    y2 = torch.quantize_per_channel(
+        y, tensor_scales2, tensor_zero_points2, axis, torch.qint8
+    )
     y2_np = y2.int_repr().detach().clone().cpu().numpy()
 
-    return y1_np.reshape(input_x1.shape), y2_np.reshape(input_x1.shape), \
-           add_x.astype(input_x_dtype).reshape(input_x1.shape)
+    return (
+        y1_np.reshape(input_x1.shape),
+        y2_np.reshape(input_x1.shape),
+        add_x.astype(input_x_dtype).reshape(input_x1.shape),
+    )
