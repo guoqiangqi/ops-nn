@@ -182,6 +182,14 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
     int64_t rateH = isNCHW ? ratesData[2] : ratesData[1];
     int64_t rateW = isNCHW ? ratesData[3] : ratesData[2];
 
+    OP_CHECK_IF(
+        strideH <= 0 || strideW <= 0,
+        OP_LOGE(context, "Dilation2D: H/W strides must be positive, got strideH=%ld, strideW=%ld", strideH, strideW),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(rateH <= 0 || rateW <= 0,
+                OP_LOGE(context, "Dilation2D: H/W rates must be positive, got rateH=%ld, rateW=%ld", rateH, rateW),
+                return ge::GRAPH_FAILED);
+
     // padding_mode 已在前面校验，此处直接使用
     // 有效滤波器尺寸
     int64_t filterHEff = filterH + (filterH - 1) * (rateH - 1);

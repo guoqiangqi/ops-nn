@@ -82,7 +82,7 @@ __simt_callee__ __aicore__ inline T ComputeMaxVal(int32_t b, int32_t oh, int32_t
                 }
                 if constexpr (std::is_integral_v<T>) {
                     if constexpr (sizeof(T) <= 4) {
-                        int32_t raw = static_cast<int32_t>(x[xIdx]) + static_cast<int32_t>(filter[fIdx]);
+                        int64_t raw = static_cast<int64_t>(x[xIdx]) + static_cast<int64_t>(filter[fIdx]);
                         int32_t lo = static_cast<int32_t>(std::numeric_limits<T>::lowest());
                         int32_t hi = static_cast<int32_t>(std::numeric_limits<T>::max());
                         T val = static_cast<T>(raw < lo ? lo : (raw > hi ? hi : raw));

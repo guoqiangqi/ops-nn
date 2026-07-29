@@ -267,6 +267,18 @@ static ge::graphStatus ParseStridesAndRates(gert::TilingContext* context, const 
         params.rateH = static_cast<int32_t>(ratesData[NHWC_H_IDX]);
         params.rateW = static_cast<int32_t>(ratesData[NHWC_W_IDX]);
     }
+    if (params.strideH <= 0 || params.strideW <= 0) {
+        std::string s = "[" + std::to_string(params.strideH) + "," + std::to_string(params.strideW) + "]";
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "strides", s.c_str(),
+                                              "H and W dimensions of strides must be positive");
+        return ge::GRAPH_FAILED;
+    }
+    if (params.rateH <= 0 || params.rateW <= 0) {
+        std::string s = "[" + std::to_string(params.rateH) + "," + std::to_string(params.rateW) + "]";
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "rates", s.c_str(),
+                                              "H and W dimensions of rates must be positive");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
