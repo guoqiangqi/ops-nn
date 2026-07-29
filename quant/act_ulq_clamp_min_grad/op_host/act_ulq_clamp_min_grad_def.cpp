@@ -67,7 +67,7 @@ public:
         // AI Core 编译配置（只支持 ascend950 / arch35 / DAV_3510 RegBase）
         OpAICoreConfig aiCoreConfig;
         aiCoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
+            .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)

@@ -62,9 +62,9 @@ static constexpr int64_t kCacheBufBytes = 16 * 1024; // cacheBuf 固定 16 KB
 static constexpr int64_t kFp32Bytes = 4;             // ComputeT = fp32
 static constexpr int64_t kDbFactor = 2;              // 主链路 DB
 static constexpr int64_t kNPreReuse = 1;             // 复用槽（mask/y_grad）
-static constexpr int64_t kNPreParallel = 2;          // 并行槽（x_clamped_loss + mask 独立槽，简化实现三路 DB=2）
-static constexpr int64_t kNOut = 1;                  // clamp_min_grad 单输出
-static constexpr int64_t kTmpBufCopies = 2;          // tmpBuf 主+尾 2 份 fp32
+static constexpr int64_t kNPreParallel = 2; // 并行槽（x_clamped_loss + mask 独立槽，简化实现三路 DB=2）
+static constexpr int64_t kNOut = 1;         // clamp_min_grad 单输出
+static constexpr int64_t kTmpBufCopies = 2; // tmpBuf 主+尾 2 份 fp32
 // VL（向量寄存器宽度）= 256B = 64 fp32。Kernel VF 内 LoadAlign/StoreAlign 以整寄存器（64 fp32 lane）
 //   为粒度读写，最后一个 repeat 会写满一整寄存器（越过逻辑尾部至 CeilAlign(unit,64)）。
 //   故承载 fp32 视图的 UB buffer 必须按 VL(256B) 对齐分配，否则末 repeat 整寄存器 Store 越界 → 507015
