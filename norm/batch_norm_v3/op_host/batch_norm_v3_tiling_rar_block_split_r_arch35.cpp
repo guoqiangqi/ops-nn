@@ -15,6 +15,7 @@
 #include <vector>
 #include <algorithm>
 #include "batch_norm_v3_tiling.h"
+// CI测试
 
 using namespace ge;
 

@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "batch_norm_grad_common.h"
+// CI测试
 
 namespace BatchNormGrad {
 using namespace AscendC;
