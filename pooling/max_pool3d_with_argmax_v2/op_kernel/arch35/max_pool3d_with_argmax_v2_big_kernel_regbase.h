@@ -198,6 +198,11 @@ private:
                                               int64_t& curInOffset);
     // Multi-core-per-window (used only when tilingData_->multiCoreNum > 1)
     __aicore__ inline void MulCoreProcess();
+    // Phase 1: compute this sub-core's local max/index over its W sub-range and publish to workspace.
+    __aicore__ inline void MulCoreComputeLocal(int64_t idx, int64_t innerBlockIdx, int64_t multiCoreNum,
+                                               int64_t cBlockIdx);
+    // Phase 2: sub-core 0 reduces the multiCoreNum local results of one window and stores the final output.
+    __aicore__ inline void MulCoreReduceAndStore(int64_t idx, int64_t multiCoreNum);
     __aicore__ inline bool IsNanScalar(T1 v);
     __aicore__ inline float ToCmpFloat(T1 v);
     template <bool SPLIT_KERNEL>
@@ -734,8 +739,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Comput
     __VEC_SCOPE__
     {
         SetNegInfLocalMem<T1>(xLocalAddr, padNum, dataCount);
-        MicroAPI::RegTensor<calculateType> vd0_0;
-        MicroAPI::RegTensor<calculateType> vd0_1;
+        MicroAPI::RegTensor<calculateType> val0;
+        MicroAPI::RegTensor<calculateType> val1;
         MicroAPI::RegTensor<calculateType> res0;
         MicroAPI::RegTensor<calculateType> res1;
         MicroAPI::RegTensor<calIndexType> resIndex0;
@@ -759,16 +764,16 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Comput
 
         uint16_t halfLoops = repeatTimes / 2;
         for (uint16_t i = 0; i < halfLoops; i++) {
-            LoadOneRegTensor<T1, calculateType>(xLocalAddr, vd0_0, maskAll, 2 * i * repeatElm);
-            LoadOneRegTensor<T1, calculateType>(xLocalAddr, vd0_1, maskAll, (2 * i + 1) * repeatElm);
-            MicroAPI::Compare<calculateType, CMPMODE::NE>(nanReg0, vd0_0, vd0_0, maskAll);
-            MicroAPI::Compare<calculateType, CMPMODE::NE>(nanReg1, vd0_1, vd0_1, maskAll);
-            MicroAPI::Compare<calculateType, CMPMODE::GT>(gtReg0, vd0_0, res0, maskAll);
-            MicroAPI::Compare<calculateType, CMPMODE::GT>(gtReg1, vd0_1, res1, maskAll);
+            LoadOneRegTensor<T1, calculateType>(xLocalAddr, val0, maskAll, 2 * i * repeatElm);
+            LoadOneRegTensor<T1, calculateType>(xLocalAddr, val1, maskAll, (2 * i + 1) * repeatElm);
+            MicroAPI::Compare<calculateType, CMPMODE::NE>(nanReg0, val0, val0, maskAll);
+            MicroAPI::Compare<calculateType, CMPMODE::NE>(nanReg1, val1, val1, maskAll);
+            MicroAPI::Compare<calculateType, CMPMODE::GT>(gtReg0, val0, res0, maskAll);
+            MicroAPI::Compare<calculateType, CMPMODE::GT>(gtReg1, val1, res1, maskAll);
             MicroAPI::MaskXor(gtReg0, gtReg0, nanReg0, maskAll);
             MicroAPI::MaskXor(gtReg1, gtReg1, nanReg1, maskAll);
-            MicroAPI::Select(res0, vd0_0, res0, gtReg0);
-            MicroAPI::Select(res1, vd0_1, res1, gtReg1);
+            MicroAPI::Select(res0, val0, res0, gtReg0);
+            MicroAPI::Select(res1, val1, res1, gtReg1);
             MicroAPI::Select(resIndex0, index0, resIndex0, gtReg0);
             MicroAPI::Select(resIndex1, index1, resIndex1, gtReg1);
             MicroAPI::Adds(index0, index0, 2 * repeatElm, maskAll);
@@ -777,11 +782,11 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Comput
         // Odd tail: repeatTimes need not be even.
         uint16_t tailLoops = repeatTimes & 1;
         for (uint16_t t = 0; t < tailLoops; t++) {
-            LoadOneRegTensor<T1, calculateType>(xLocalAddr, vd0_0, maskAll, (repeatTimes - 1) * repeatElm);
-            MicroAPI::Compare<calculateType, CMPMODE::NE>(nanReg0, vd0_0, vd0_0, maskAll);
-            MicroAPI::Compare<calculateType, CMPMODE::GT>(gtReg0, vd0_0, res0, maskAll);
+            LoadOneRegTensor<T1, calculateType>(xLocalAddr, val0, maskAll, (repeatTimes - 1) * repeatElm);
+            MicroAPI::Compare<calculateType, CMPMODE::NE>(nanReg0, val0, val0, maskAll);
+            MicroAPI::Compare<calculateType, CMPMODE::GT>(gtReg0, val0, res0, maskAll);
             MicroAPI::MaskXor(gtReg0, gtReg0, nanReg0, maskAll);
-            MicroAPI::Select(res0, vd0_0, res0, gtReg0);
+            MicroAPI::Select(res0, val0, res0, gtReg0);
             MicroAPI::Select(resIndex0, index0, resIndex0, gtReg0);
         }
         // Merge stream 1 into stream 0
@@ -800,7 +805,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Comput
         MicroAPI::Select(res0, res1, res0, gtReg1);
 
         GetMaxAndIndex<calculateType, calIndexType>(res0, index0, res0, resIndex0, padIndex, maskAll, nanReg0, gtReg0,
-                                                    vd0_0);
+                                                    val0);
         MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<calculateType, MicroAPI::MaskPattern::VL1>();
         StoreOneNum<calculateType, calculateType>(resMidAddr, res0, pregOne, 0);
         StoreOneNum<calculateType, calculateType>(indexMidAddr, (MicroAPI::RegTensor<calculateType>&)index0, pregOne,
@@ -864,7 +869,23 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCor
     int64_t idx = cBlockIdx / multiCoreNum;
     int64_t innerBlockIdx = cBlockIdx % multiCoreNum;
 
-    // Phase 1: clip the window to input bounds for this output index, then take this sub-core's W sub-range.
+    MulCoreComputeLocal(idx, innerBlockIdx, multiCoreNum, cBlockIdx);
+
+    SyncAll();
+
+    // Phase 2: only sub-core 0 of each window reduces the multiCoreNum local results.
+    if (innerBlockIdx != 0) {
+        return;
+    }
+    MulCoreReduceAndStore(idx, multiCoreNum);
+}
+
+// Phase 1: clip the window to input bounds for this output index, compute this sub-core's local
+// max/index over its W sub-range, and publish the result to workspace slot cBlockIdx.
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCoreComputeLocal(
+    int64_t idx, int64_t innerBlockIdx, int64_t multiCoreNum, int64_t cBlockIdx)
+{
     int64_t curkD = 1;
     int64_t curkH = 1;
     int64_t curkW = 1;
@@ -890,30 +911,32 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCor
     // Publish local result (value + real linear index) to workspace slot cBlockIdx.
     LocalTensor<T1> maxOutLocal = maxUBOutput_.Get<T1>();
     LocalTensor<TINDEX> indexLocal = indexUBOutput_.Get<TINDEX>();
-    {
-        event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
-        WaitFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
-        DataCopyExtParams vParams;
-        vParams.blockCount = ONE;
-        vParams.blockLen = sizeof(T1);
-        vParams.srcStride = 0;
-        vParams.dstStride = 0;
-        DataCopyPad(maxValueWsGm_[cBlockIdx], maxOutLocal, vParams);
-        DataCopyExtParams iParams;
-        iParams.blockCount = ONE;
-        iParams.blockLen = sizeof(TINDEX);
-        iParams.srcStride = 0;
-        iParams.dstStride = 0;
-        DataCopyPad(indexWsGm_[cBlockIdx], indexLocal, iParams);
-    }
+    event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
+    DataCopyExtParams vParams;
+    vParams.blockCount = ONE;
+    vParams.blockLen = sizeof(T1);
+    vParams.srcStride = 0;
+    vParams.dstStride = 0;
+    DataCopyPad(maxValueWsGm_[cBlockIdx], maxOutLocal, vParams);
+    DataCopyExtParams iParams;
+    iParams.blockCount = ONE;
+    iParams.blockLen = sizeof(TINDEX);
+    iParams.srcStride = 0;
+    iParams.dstStride = 0;
+    DataCopyPad(indexWsGm_[cBlockIdx], indexLocal, iParams);
+}
 
-    SyncAll();
+// Phase 2: sub-core 0 reduces the multiCoreNum per-sub-core local results of one window and stores
+// the final max value and real linear index to the output GM.
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCoreReduceAndStore(int64_t idx,
+                                                                                                int64_t multiCoreNum)
+{
+    LocalTensor<T1> maxOutLocal = maxUBOutput_.Get<T1>();
+    LocalTensor<TINDEX> indexLocal = indexUBOutput_.Get<TINDEX>();
 
-    // Phase 2: only sub-core 0 of each window reduces the multiCoreNum local results.
-    if (innerBlockIdx != 0) {
-        return;
-    }
     int64_t startSlot = idx * multiCoreNum;
     T1 bestVal = maxOutLocal.GetValue(0);
     TINDEX bestIdx = indexLocal.GetValue(0);
