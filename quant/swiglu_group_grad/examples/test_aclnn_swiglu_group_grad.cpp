@@ -121,22 +121,22 @@ int main()
     std::vector<int64_t> gradWeightOutShape = {T, 1};
 
     // 设备地址
-    void *gradYDeviceAddr = nullptr;
-    void *xDeviceAddr = nullptr;
-    void *weightDeviceAddr = nullptr;
-    void *yOriginDeviceAddr = nullptr;
-    void *groupIndexDeviceAddr = nullptr;
-    void *gradXOutDeviceAddr = nullptr;
-    void *gradWeightOutDeviceAddr = nullptr;
+    void* gradYDeviceAddr = nullptr;
+    void* xDeviceAddr = nullptr;
+    void* weightDeviceAddr = nullptr;
+    void* yOriginDeviceAddr = nullptr;
+    void* groupIndexDeviceAddr = nullptr;
+    void* gradXOutDeviceAddr = nullptr;
+    void* gradWeightOutDeviceAddr = nullptr;
 
     // aclTensor
-    aclTensor *gradY = nullptr;
-    aclTensor *x = nullptr;
-    aclTensor *weight = nullptr;
-    aclTensor *yOrigin = nullptr;
-    aclTensor *groupIndex = nullptr;
-    aclTensor *gradXOut = nullptr;
-    aclTensor *gradWeightOut = nullptr;
+    aclTensor* gradY = nullptr;
+    aclTensor* x = nullptr;
+    aclTensor* weight = nullptr;
+    aclTensor* yOrigin = nullptr;
+    aclTensor* groupIndex = nullptr;
+    aclTensor* gradXOut = nullptr;
+    aclTensor* gradWeightOut = nullptr;
 
     // 创建 gradY tensor (BF16)
     std::vector<uint16_t> hostGradY(GetShapeSize(gradYShape), 0x3F80);
@@ -176,7 +176,7 @@ int main()
 
     // 1. 获取 workspace 大小
     uint64_t workspaceSize = 0;
-    aclOpExecutor *executor = nullptr;
+    aclOpExecutor* executor = nullptr;
 
     ret = aclnnSwigluGroupGradGetWorkspaceSize(gradY, x, weight, yOrigin, groupIndex, clampLimit, gradXOut,
                                                gradWeightOut, &workspaceSize, &executor);
@@ -184,7 +184,7 @@ int main()
               return ret);
 
     // 2. 申请 workspace
-    void *workspaceAddr = nullptr;
+    void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
