@@ -22,20 +22,12 @@
 using namespace std;
 using namespace op;
 
-class l2_matmul_test : public testing::Test
-{
+class l2_matmul_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_matmul_test SetUp" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "l2_matmul_test TearDown" << endl;
-    }
-    static void MatMulCommonTest(
-        TensorDesc a_desc, TensorDesc b_desc, TensorDesc out_desc, aclnnStatus expect_status,
-        int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION)
+    static void SetUpTestCase() { cout << "l2_matmul_test SetUp" << endl; }
+    static void TearDownTestCase() { cout << "l2_matmul_test TearDown" << endl; }
+    static void MatMulCommonTest(TensorDesc a_desc, TensorDesc b_desc, TensorDesc out_desc, aclnnStatus expect_status,
+                                 int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION)
     {
         auto ut = OP_API_UT(aclnnMatmul, INPUT(a_desc, b_desc), OUTPUT(out_desc), cubeMathType);
 
@@ -216,11 +208,10 @@ TEST_F(l2_matmul_test, test_null_ptr_input)
     TensorDesc b_desc = TensorDesc({16, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
     int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
-    auto ut = OP_API_UT(
-        aclnnMatmul,                        // host api第二段接口名称
-        INPUT((aclTensor*)nullptr, b_desc), // host api输入
-        OUTPUT(out_desc),
-        cubeMathType); // host api输出
+    auto ut = OP_API_UT(aclnnMatmul,                        // host api第二段接口名称
+                        INPUT((aclTensor*)nullptr, b_desc), // host api输入
+                        OUTPUT(out_desc),
+                        cubeMathType); // host api输出
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // todo: check op graph
@@ -308,23 +299,25 @@ TEST_F(l2_matmul_test, test_dot_fp16_d1_d1)
     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
 }
 
-//TEST_F(l2_matmul_test, test_mv_fp16_d2_d1)
-//{
-//    // 使用**Desc描述host api输入输出
-//    TensorDesc a_t_desc = TensorDesc({10, 10}, ACL_FLOAT16, ACL_FORMAT_ND);
-//    TensorDesc b_desc = TensorDesc({10}, ACL_FLOAT16, ACL_FORMAT_ND);
-//    TensorDesc out_desc = TensorDesc({10}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
-//    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
-//}
+// TEST_F(l2_matmul_test, test_mv_fp16_d2_d1)
+TEST_F(l2_matmul_test, test_mv_fp16_d2_d1)
+{
+    // 使用**Desc描述host api输入输出
+    TensorDesc a_t_desc = TensorDesc({10, 10}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({10}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({10}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+}
 
-//TEST_F(l2_matmul_test, test_mv_fp32_d1_d2)
-//{
-//    // 使用**Desc描述host api输入输出
-//    TensorDesc a_t_desc = TensorDesc({10}, ACL_FLOAT, ACL_FORMAT_ND);
-//    TensorDesc b_desc = TensorDesc({10, 10}, ACL_FLOAT, ACL_FORMAT_ND);
-//    TensorDesc out_desc = TensorDesc({10}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
-//    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
-//}
+// TEST_F(l2_matmul_test, test_mv_fp32_d1_d2)
+TEST_F(l2_matmul_test, test_mv_fp32_d1_d2)
+{
+    // 使用**Desc描述host api输入输出
+    TensorDesc a_t_desc = TensorDesc({10}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({10, 10}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({10}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+}
 
 TEST_F(l2_matmul_test, test_bmm_fp16_d2_d3)
 {
@@ -730,7 +723,7 @@ TEST_F(l2_matmul_test, cubeMathType_4_fp32_fp32)
 TEST_F(l2_matmul_test, ascend950_test_mm_slice_invalid)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
-    auto tensor_1_desc = TensorDesc({5,2,7}, ACL_FLOAT, ACL_FORMAT_ND, {42,7,1}, 21, {210}).ValueRange(-2, 2);
+    auto tensor_1_desc = TensorDesc({5, 2, 7}, ACL_FLOAT, ACL_FORMAT_ND, {42, 7, 1}, 21, {210}).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({7, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({15, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
     int8_t cube_math_type = 0;
@@ -745,7 +738,7 @@ TEST_F(l2_matmul_test, ascend950_test_mm_slice_valid)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     op::SetCubeCoreNum(32U);
-    auto tensor_1_desc = TensorDesc({5,3,7}, ACL_FLOAT, ACL_FORMAT_ND, {42,7,1}, 21, {210}).ValueRange(-2, 2);
+    auto tensor_1_desc = TensorDesc({5, 3, 7}, ACL_FLOAT, ACL_FORMAT_ND, {42, 7, 1}, 21, {210}).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({7, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({15, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
     int8_t cube_math_type = 0;
@@ -757,41 +750,43 @@ TEST_F(l2_matmul_test, ascend950_test_mm_slice_valid)
 }
 
 TEST_F(l2_matmul_test, ascend950_test_bmm_transpose_scene1)
-{   
+{
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     op::SetCubeCoreNum(32U);
     auto tensor_1_desc = TensorDesc({512, 150, 150}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     // 原始shape排布k b n 转换后 b k n
-    auto tensor_2_desc =
-        TensorDesc({512, 150, 32}, ACL_BF16, ACL_FORMAT_ND, {32, 16384, 1}, 0, {2457600}).ValueRange(0, 2);
-    auto out_tensor_desc =
-        TensorDesc({512, 150, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2).Precision(0.0001, 0.0001);
+    auto tensor_2_desc = TensorDesc({512, 150, 32}, ACL_BF16, ACL_FORMAT_ND, {32, 16384, 1}, 0, {2457600})
+                             .ValueRange(0, 2);
+    auto out_tensor_desc = TensorDesc({512, 150, 32}, ACL_BF16, ACL_FORMAT_ND)
+                               .ValueRange(0, 2)
+                               .Precision(0.0001, 0.0001);
 
     int8_t math_type = 1;
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = 0;
-    auto ut_false_false =
-        OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), math_type);
+    auto ut_false_false = OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc),
+                                    math_type);
     aclRet = ut_false_false.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
 TEST_F(l2_matmul_test, ascend950_test_bmm_transpose_scene2)
-{   
+{
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     op::SetCubeCoreNum(32U);
     auto tensor_1_desc = TensorDesc({512, 150, 150}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     // 原始shape排布n b k [32 512 150] 转换后 b k n [512 150 32]
-    auto tensor_2_desc =
-        TensorDesc({512, 150, 32}, ACL_BF16, ACL_FORMAT_ND, {150, 1, 76800}, 0, {2457600}).ValueRange(0, 2);
-    auto out_tensor_desc =
-        TensorDesc({512, 150, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2).Precision(0.0001, 0.0001);
+    auto tensor_2_desc = TensorDesc({512, 150, 32}, ACL_BF16, ACL_FORMAT_ND, {150, 1, 76800}, 0, {2457600})
+                             .ValueRange(0, 2);
+    auto out_tensor_desc = TensorDesc({512, 150, 32}, ACL_BF16, ACL_FORMAT_ND)
+                               .ValueRange(0, 2)
+                               .Precision(0.0001, 0.0001);
 
     int8_t math_type = 1;
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = 0;
-    auto ut_false_false =
-        OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), math_type);
+    auto ut_false_false = OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc),
+                                    math_type);
     aclRet = ut_false_false.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
@@ -801,8 +796,7 @@ TEST_F(l2_matmul_test, ascend950_fp16_fp16_fp32_output)
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TensorDesc a_desc = TensorDesc({128, 4096}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     TensorDesc b_desc = TensorDesc({4096, 256}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
-    TensorDesc out_desc =
-        TensorDesc({128, 256}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    TensorDesc out_desc = TensorDesc({128, 256}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
     MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS, KEEP_DTYPE);
 }
 
@@ -811,8 +805,7 @@ TEST_F(l2_matmul_test, ascend950_bf16_bf16_fp32_output)
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TensorDesc a_desc = TensorDesc({128, 4096}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
     TensorDesc b_desc = TensorDesc({4096, 256}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
-    TensorDesc out_desc =
-        TensorDesc({128, 256}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    TensorDesc out_desc = TensorDesc({128, 256}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
     MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS, KEEP_DTYPE);
 }
 // }
@@ -973,15 +966,103 @@ TEST_F(l2_matmul_test, matmul_310_FP32_FP32_FP16FP32_KEEP_DTYPE)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_matmul_test, matmul_310_FP32_FP16_FP16FP32_KEEP_DTYPE)
+TEST_F(l2_matmul_test, test_self_nz_format_invalid)
+{
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_matmul_test, test_out_nz_format_invalid)
+{
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_matmul_test, test_bmm_fp32_d5_d1)
+{
+    TensorDesc a_t_desc = TensorDesc({4, 10, 1, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({6}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({4, 10, 1, 5, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, test_weightnz_unsupported_arch)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910);
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 1, 16, 16});
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnMatmulWeightNz, INPUT(a_desc, b_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_matmul_test, test_weightnz_n_axis_1)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    TensorDesc a_desc = TensorDesc({16, 1}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnMatmulWeightNz, INPUT(a_desc, b_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_matmul_test, test_weightnz_k_mismatch)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({48, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 3, 16, 16});
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnMatmulWeightNz, INPUT(a_desc, b_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_matmul_test, test_weightnz_empty_self)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    TensorDesc a_desc = TensorDesc({0, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 1, 16, 16});
+    TensorDesc out_desc = TensorDesc({0, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+    auto ut = OP_API_UT(aclnnMatmulWeightNz, INPUT(a_desc, b_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, test_weightnz_310_fp32_nd_keepdtype)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
-    auto tensor_1_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto tensor_2_desc = TensorDesc({3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_tensor_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
-    int8_t cube_math_type = -1;
-    auto ut = OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    int8_t cube_math_type = KEEP_DTYPE;
+    auto ut = OP_API_UT(aclnnMatmulWeightNz, INPUT(a_desc, b_desc), OUTPUT(out_desc), cube_math_type);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
 
+TEST_F(l2_matmul_test, test_weightnz_fp32_in_fp16_out_keepdtype)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 1, 16, 16});
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int8_t cube_math_type = KEEP_DTYPE;
+    auto ut = OP_API_UT(aclnnMatmulWeightNz, INPUT(a_desc, b_desc), OUTPUT(out_desc), cube_math_type);
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);

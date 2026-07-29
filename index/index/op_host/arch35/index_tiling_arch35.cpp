@@ -45,9 +45,8 @@ ge::graphStatus InitTilingData(gert::TilingContext* context, T*& tilingData)
 {
     tilingData = context->GetTilingData<T>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
-    OP_CHECK_IF(
-        memset_s(tilingData, sizeof(T), 0, sizeof(T)) != EOK,
-        OP_LOGE(context->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(memset_s(tilingData, sizeof(T), 0, sizeof(T)) != EOK,
+                OP_LOGE(context->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -91,7 +90,13 @@ uint64_t IndexSimtTiling::UpdateTilingData()
     if (!accumulateMode_ && nonTailIndex) {
         uint64_t dataTypeBytes = GenXDtype();
         if (dataTypeBytes == 0UL) {
-            OP_LOGE("IndexSimt", "GenXDtype failed");
+            auto firstInput = context_->GetInputDesc(0);
+            if (firstInput != nullptr) {
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    "IndexSimt", "x", Ops::Base::ToString(firstInput->GetDataType()).c_str(),
+                    "x dtype not supported, must be in [DT_INT64, DT_INT32, DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8, "
+                    "DT_UINT8, DT_BOOL, DT_COMPLEX64]");
+            }
             return 0;
         }
         uint64_t factor = ParamsDtypeImprove(inputShapes_[inputDimNum_ - 1], dataTypeBytes);
@@ -162,7 +167,7 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
 
 ge::graphStatus IndexSimtTiling::GetShapeAttrsInfo()
 {
-    const char *op_type = context_->GetNodeType();
+    const char* op_type = context_->GetNodeType();
     OP_CHECK_NULL_WITH_CONTEXT(context_, op_type);
     OP_LOGD("IndexSimtTiling", "tiling for %s", op_type);
     isIndexPut_ = std::string_view(op_type) == "IndexPutV2";
@@ -172,7 +177,7 @@ ge::graphStatus IndexSimtTiling::GetShapeAttrsInfo()
         if (accumuMode != nullptr && *accumuMode) {
             accumulateMode_ = true;
             OP_LOGD("IndexPutV2", "accumulate mode enabled.");
-        } 
+        }
     }
 
     auto getResult = GetParamsShapeInfo();

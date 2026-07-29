@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -25,13 +25,9 @@ namespace optiling {
 struct AddExampleCompileInfo {};
 
 // tiling 分发入口
-static ge::graphStatus AddExampleTilingFunc(gert::TilingContext* context)
-{
-}
+static ge::graphStatus AddExampleTilingFunc(gert::TilingContext* context) {}
 
-static ge::graphStatus TilingParseForAddExample([[maybe_unused]] gert::TilingParseContext* context)
-{   
-}
+static ge::graphStatus TilingParseForAddExample([[maybe_unused]] gert::TilingParseContext* context) {}
 
 // tiling注册入口.
 IMPL_OP_OPTILING(AddExample).Tiling(AddExampleTilingFunc).TilingParse<AddExampleCompileInfo>(TilingParseForAddExample);

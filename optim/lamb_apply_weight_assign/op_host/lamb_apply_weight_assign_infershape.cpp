@@ -33,12 +33,17 @@ static ge::graphStatus InferShape4LambApplyWeightAssign(gert::InferShapeContext*
     auto output_shape = context->GetOutputShape(OUTPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, output_shape);
 
-    OP_CHECK_IF(
-        !BroadcastShape(update_shape, param_shape, output_shape),
-        OP_LOGE(
-            context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(*update_shape).c_str(),
-            ToString(*param_shape).c_str()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!BroadcastShape(update_shape, param_shape, output_shape),
+                OP_LOGE(context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(*update_shape).c_str(),
+                        ToString(*param_shape).c_str()),
+                return ge::GRAPH_FAILED);
+
+    // 标量归一：全标量输入 broadcast 得 0 维空 shape ()，与 A2 的 shape_util.scalar2tensor_one 对齐，归一为 (1,)。
+    // 否则动态 shape 编译期 DFX 生成会对空 shape 做 reduce 连乘（无初值）而报 TypeError 编译失败。
+    if (output_shape->GetDimNum() == 0) {
+        output_shape->SetDimNum(1);
+        output_shape->SetDim(0, 1);
+    }
 
     return GRAPH_SUCCESS;
 }
