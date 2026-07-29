@@ -21,6 +21,7 @@
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 #include "batch_norm_grad_v3_common.h"
+// CI测试
 
 namespace BatchNormGradV3 {
 using namespace AscendC;

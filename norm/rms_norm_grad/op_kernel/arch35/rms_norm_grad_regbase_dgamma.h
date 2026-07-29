@@ -19,6 +19,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "rms_norm_grad_dgamma_regbase_helper.h"
+// CI测试
 
 namespace RmsNormGrad {
 using namespace AscendC;

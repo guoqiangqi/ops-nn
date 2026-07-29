@@ -20,6 +20,7 @@
 #include "kernel_operator.h"
 #include "../../norm_common/reduce_common_regbase.h"
 #include "layer_norm_grad_api.h"
+// CI测试
 
 /**
  * Get the block size of unified buffer in bytes
