@@ -5,6 +5,7 @@ tests/st/custom_opp_install/
 tests/st/build-mock/
 tests/st/build-real/
 tests/st/build-*/
+tests/st/torch/build/
 
 # Python / tooling caches and transient dirs
 __pycache__/

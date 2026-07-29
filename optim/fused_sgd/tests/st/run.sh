@@ -13,28 +13,81 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 USE_MOCK=""   # 默认 Real 模式（NPU）
+USE_TORCH=""  # PyTorch 接入测试路径
 
 show_help() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  --mock          使用 Mock 模式（CPU golden 验证，无需 NPU）"
-    echo "  --real          使用 Real 模式（NPU 执行，默认）"
+    echo "  --mock          使用 Mock 模式（C++ CPU golden 验证，无需 NPU）"
+    echo "  --real          使用 Real 模式（C++ NPU 执行，默认）"
+    echo "  --torch         使用 PyTorch 接入测试（torch/ 适配层 + aclnn 两段式，Real/NPU）"
     echo "  --help          显示帮助信息"
     echo ""
     echo "Examples:"
     echo "  $0            # C++ Real 模式（默认，需要 NPU + 已安装 fused_sgd 算子包）"
     echo "  $0 --mock     # C++ Mock 模式（无 NPU 环境，CPU golden 自测 + 框架验证）"
+    echo "  $0 --torch    # PyTorch 接入测试（编译 libtorch_adapter.so + L0/L1 全量 NPU 精度对拍）"
 }
 
 while [[ $# -gt 0 ]]; do
     case $1 in
         --mock) USE_MOCK="-DUSE_MOCK=ON"; shift ;;
         --real) USE_MOCK=""; shift ;;
+        --torch) USE_TORCH="1"; shift ;;
         --help|-h) show_help; exit 0 ;;
         *) echo "未知参数: $1"; show_help; exit 1 ;;
     esac
 done
+
+# ============================================================================
+# PyTorch 接入测试路径（--torch）：编译 torch_adapter.so + 运行 test.py（L0+L1）
+# ============================================================================
+if [ -n "$USE_TORCH" ]; then
+    TORCH_DIR="${SCRIPT_DIR}/torch"
+    TORCH_BUILD="${TORCH_DIR}/build"
+    echo "========================================"
+    echo "fused_sgd PyTorch ST 测试 (A5/DAV_3510)"
+    echo "========================================"
+    echo "工作目录: ${TORCH_DIR}"
+
+    if ! command -v cmake &> /dev/null; then echo "错误: 未找到 cmake"; exit 1; fi
+    if ! python3 -c "import torch" &> /dev/null; then
+        echo "错误: 未找到 torch（PyTorch 接入测试需 torch + torch_npu）"; exit 1; fi
+
+    if [ -z "$ASCEND_HOME_PATH" ]; then
+        echo "警告: 未设置 ASCEND_HOME_PATH，请先 source CANN set_env.sh"
+    fi
+    # source 本地算子包 set_env.bash（ASCEND_CUSTOM_OPP_PATH / LD_LIBRARY_PATH）
+    PKG_ENV="${SCRIPT_DIR}/custom_opp_install/vendors/custom_nn/bin/set_env.bash"
+    if [ -f "${PKG_ENV}" ]; then
+        source "${PKG_ENV}"
+        echo "已 source 算子包 set_env.bash"
+    fi
+
+    LOCAL_OPP="${SCRIPT_DIR}/custom_opp_install/vendors/custom_nn/op_api"
+    EXTRA_CMAKE=""
+    if [ -f "${LOCAL_OPP}/lib/libcust_opapi.so" ]; then
+        EXTRA_CMAKE="-DCUSTOM_OP_INCLUDE_DIR=${LOCAL_OPP}/include -DCUSTOM_OP_LIBRARY=${LOCAL_OPP}/lib/libcust_opapi.so"
+        export LD_LIBRARY_PATH=${LOCAL_OPP}/lib:${LD_LIBRARY_PATH}
+    fi
+
+    mkdir -p "${TORCH_BUILD}"
+    cd "${TORCH_BUILD}"
+    echo ""
+    echo "CMake 配置..."
+    cmake .. -DCMAKE_PREFIX_PATH="$(python3 -c 'import torch; print(torch.utils.cmake_prefix_path)')" ${EXTRA_CMAKE}
+    echo ""
+    echo "编译 libtorch_adapter.so..."
+    make -j"$(nproc)"
+    echo "编译成功"
+    echo ""
+    echo "========================================"
+    echo "执行 PyTorch L0+L1 测试"
+    echo "========================================"
+    python3 "${TORCH_DIR}/test.py" --lib "${TORCH_BUILD}/libtorch_adapter.so"
+    exit $?
+fi
 
 if [ -n "$USE_MOCK" ]; then
     BUILD_DIR="${SCRIPT_DIR}/build-mock"
