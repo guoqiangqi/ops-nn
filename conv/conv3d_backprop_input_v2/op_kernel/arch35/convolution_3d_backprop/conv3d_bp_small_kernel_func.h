@@ -16,6 +16,8 @@
 #ifndef CONV3D_BP_SMALL_KERNEL_FUNC_ADVANCE_H
 #define CONV3D_BP_SMALL_KERNEL_FUNC_ADVANCE_H
 
+#include "../../../inc/macro.h"
+
 template <typename srcType>
 __aicore__ inline void InitL1ZeroValue(const LocalTensor<srcType>& tensor, bool useOffsetX = false)
 {
@@ -145,7 +147,7 @@ __aicore__ inline void LoadBiasToBT(uint32_t curN)
     LocalTensor<biasType> biasL1(TPosition::A1, GetBiasL1OffBytes(), tiling_->singleCoreCin);
     uint32_t blockCnt = DivCeil(curN * sizeof(biasType), 64) << 1;
     DataCopyParams dataCopyParams(1, static_cast<uint16_t>(blockCnt), 0, 0);
-#if (__NPU_ARCH__ == 5102)
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
     if constexpr (std::is_same<dedyType, half>::value && std::is_same<filterType, half>::value) {
         dataCopyParams.fixShiftVal = SHIFT_VALUE_LEN - static_cast<uint8_t>(tiling_->fixedShiftVal);
     }
@@ -160,17 +162,17 @@ __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedy
     LoadData3DParamsV2<dedyType> params;
     params.filterW = tiling_->wk;
     params.filterH = tiling_->hk;
-    params.filterSizeW = (tiling_->wk >> 8) & 255;
-    params.filterSizeH = (tiling_->hk >> 8) & 255;
+    params.filterSizeW = (tiling_->wk >> FILTER_SIZE_BIT_SHIFT) & FILTER_SIZE_BIT_MASK;
+    params.filterSizeH = (tiling_->hk >> FILTER_SIZE_BIT_SHIFT) & FILTER_SIZE_BIT_MASK;
     params.dilationFilterW = tiling_->dilationW;
     params.dilationFilterH = tiling_->dilationH;
     params.channelSize = coutAlign_;
     params.l1H = localHoSize;
     params.l1W = static_cast<uint32_t>(woExpand_);
-    params.padList[0] = static_cast<uint8_t>(tiling_->backpropPadLeft);
-    params.padList[1] = static_cast<uint8_t>(tiling_->backpropPadRight);
-    params.padList[2] = static_cast<uint8_t>(localPadUp);
-    params.padList[3] = 255;
+    params.padList[PAD_LIST_IDX_LEFT] = static_cast<uint8_t>(tiling_->backpropPadLeft);
+    params.padList[PAD_LIST_IDX_RIGHT] = static_cast<uint8_t>(tiling_->backpropPadRight);
+    params.padList[PAD_LIST_IDX_UP] = static_cast<uint8_t>(localPadUp);
+    params.padList[PAD_LIST_IDX_DOWN] = LOAD3D_PAD_DOWN_VALUE;
     params.strideW = 1;
     params.strideH = 1;
     params.mStartPt = localMStart;
@@ -270,7 +272,7 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
     params.nSize = curN;
     params.srcStride = curMAlign;
     params.dstStride = diHiWi_;
-#if (__NPU_ARCH__ == 5102)
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
     params.preReluMode = static_cast<ReluMode>(tiling_->enRelu);
     if constexpr (std::is_same<dedyType, half>::value && std::is_same<filterType, half>::value) {
         params.fixShiftVal = SHIFT_VALUE_LEN - static_cast<uint8_t>(tiling_->fixedShiftVal);
