@@ -293,15 +293,11 @@ __aicore__ inline void ComputeInit(Intf* self, Out2L1ScalarParams& out2L1Params,
 }
 
 template <class Intf>
-__aicore__ inline void ExecuteMTE1(Intf* self, Out2L1ScalarParams& out2L1Params, LocalTensor<typename Intf::SrcT>& l0a,
-                                   LocalTensor<typename Intf::SrcT>& l0b, bool a1PingPongFlag, bool b1PingPongFlag,
-                                   bool isLoadA1, bool isLoadB1, bool isLastStepKa, bool isLastStepKb, bool isLastKIter,
-                                   uint64_t k, uint32_t kbIdx)
+__aicore__ inline void ExecuteMTE1L0b(Intf* self, Out2L1ScalarParams& out2L1Params,
+                                      LocalTensor<typename Intf::SrcT>& l0b, bool b1PingPongFlag, bool isLoadB1,
+                                      bool isLastStepKb, bool isLastKIter, uint64_t k, uint32_t kbIdx)
 {
     constexpr uint32_t l0bPingPongAddr = TOTAL_L0B_SIZE / 2 / sizeof(typename Intf::SrcT);
-    constexpr uint32_t l0aPingPongAddr = TOTAL_L0A_SIZE / 2 / sizeof(typename Intf::SrcT);
-
-    WaitFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_ & 1);
 
     l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcT>();
     if (self->ctx.l0aPingPongFlag_) {
@@ -329,6 +325,14 @@ __aicore__ inline void ExecuteMTE1(Intf* self, Out2L1ScalarParams& out2L1Params,
     if (out2L1Params.isFreeBL1 && (isLastStepKb || isLastKIter)) {
         FreeB1Tensor(self, b1PingPongFlag);
     }
+}
+
+template <class Intf>
+__aicore__ inline void ExecuteMTE1L0a(Intf* self, Out2L1ScalarParams& out2L1Params,
+                                      LocalTensor<typename Intf::SrcT>& l0a, bool a1PingPongFlag, bool isLoadA1,
+                                      bool isLastStepKa, bool isLastKIter, uint64_t k)
+{
+    constexpr uint32_t l0aPingPongAddr = TOTAL_L0A_SIZE / 2 / sizeof(typename Intf::SrcT);
 
     l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcT>();
     if (self->ctx.l0aPingPongFlag_) {
@@ -362,7 +366,6 @@ __aicore__ inline void ExecuteMmad(Intf* self, const LocalTensor<typename Intf::
     self->ctx.mmad_.k = self->ctx.baseUseK_;
     MmadLocal<Intf>(self, l0a, l0b, l0c);
     isFirstMmad = false;
-    SetFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_);
 }
 
 template <class Intf>
@@ -408,9 +411,13 @@ __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params,
         if (isLoadA1) {
             LoadToA1<Intf, typename Intf::SrcT>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx);
         }
-        ExecuteMTE1<Intf>(self, out2L1Params, l0a, l0b, a1PingPongFlag, b1PingPongFlag, isLoadA1, isLoadB1,
-                          isLastStepKa, isLastStepKb, isLastKIter, k, kbIdx);
+
+        WaitFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_ & 1);
+        ExecuteMTE1L0b<Intf>(self, out2L1Params, l0b, b1PingPongFlag, isLoadB1, isLastStepKb, isLastKIter, k, kbIdx);
+        ExecuteMTE1L0a<Intf>(self, out2L1Params, l0a, a1PingPongFlag, isLoadA1, isLastStepKa, isLastKIter, k);
         ExecuteMmad<Intf>(self, l0a, l0b, l0c, isFirstMmad);
+        SetFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_);
+
         self->ctx.l0aPingPongFlag_ ^= self->ctx.useL0PingPong_;
         UpdateIdx(isLastStepKa, isLastStepKb, kaIdx, kbIdx, kaStepIdx, kbStepIdx);
     }
