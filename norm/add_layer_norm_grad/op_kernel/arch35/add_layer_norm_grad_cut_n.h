@@ -303,14 +303,16 @@ public:
                             CopyToTensor(xCenteredAddr + j * V_LENGTH, xCentered, pregLoop);
                             CopyToTensor(dyGammaAddr + j * V_LENGTH, dyGamma, pregLoop);
 
-                            // pdVar/pdMean: colLoopTimes==1 时累加到寄存器，
-                        // colLoopTimes>1 时写到 UB 不同位置
+                            // pdVar: colLoopTimes==1 累加到寄存器，colLoopTimes>1 局部ReduceSum写标量
                             Mul(tmp, xCentered, rstd3Reg, pregLoop);
                             Mul(tmp, dyGamma, tmp, pregLoop);
                             if (colLoopTimes > 1) {
-                                CopyToTensor(pdVarPartialAddr + j * V_LENGTH, tmp, pregLoop);
+                                RegTensor<float> pdVarTmp;
+                                ReduceSum(pdVarTmp, tmp, pregLoop);
+                                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(pdVarPartialAddr + j * V_LENGTH, pdVarTmp, pregMerge);
+                            } else {
+                                Add(pdVarAcc, pdVarAcc, tmp, pregLoop);
                             }
-                            Add(pdVarAcc, pdVarAcc, tmp, pregLoop);
 
                             Mul(tmp, xCentered, rstdReg, pregLoop);
                             Mul(tmp, dy, tmp, pregLoop);
@@ -326,32 +328,42 @@ public:
 
                             Mul(tmp, dyGamma, rstdReg, pregLoop);
                             if (colLoopTimes > 1) {
-                                CopyToTensor(pdMeanPartialAddr + j * V_LENGTH, tmp, pregLoop);
+                                RegTensor<float> pdMeanTmp;
+                                ReduceSum(pdMeanTmp, tmp, pregLoop);
+                                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(pdMeanPartialAddr + j * V_LENGTH, pdMeanTmp, pregMerge);
+                            } else {
+                                Sub(pdMeanAcc, pdMeanAcc, tmp, pregLoop);
                             }
-                            Sub(pdMeanAcc, pdMeanAcc, tmp, pregLoop);
                         }
 
-                        // colLoopTimes==1: 用 ReduceSumToScalar 带 mask（在 VEC_SCOPE 内）
+                        // colLoopTimes==1: 用 ReduceSumToScalar 带 mask
                         if (colLoopTimes == 1) {
                             MaskReg pregReduce = UpdateMask<float>(numLastDim);
                             ReduceSumToScalar(pdVarAcc, pdVarAddr, pregReduce, pregMerge);
                             ReduceSumToScalar(pdMeanAcc, pdMeanAddr, pregReduce, pregMerge);
                         }
-                    }
-                    PipeBarrier<PIPE_V>();
 
-                    // colLoopTimes>1: 用 SIMD ReduceSum
-                    if (colLoopTimes > 1) {
-                        uint32_t partialOffset = roundUpNumLastDimFp32 * 2 + V_LENGTH * 2;
-                        LocalTensor<float> pdVarLT = reduceLocal[partialOffset];
-                        LocalTensor<float> pdMeanLT = reduceLocal[partialOffset + partialSize];
-                        LocalTensor<float> tmpWork = reduceLocal[0];
-                        ReduceSum<float>(pdVarLT, pdVarLT, tmpWork, partialSize);
-                        PipeBarrier<PIPE_V>();
-                        ReduceSum<float>(pdMeanLT, pdMeanLT, tmpWork, partialSize);
-                        PipeBarrier<PIPE_V>();
-                        *pdVarAddr = pdVarLT.GetValue(0);
-                        *pdMeanAddr = -pdMeanLT.GetValue(0);
+                        // colLoopTimes>1: 在 VEC_SCOPE 内用 RegBase 合并标量
+                        if (colLoopTimes > 1) {
+                            RegTensor<float> pdVarSum;
+                            DataCopy(pdVarSum, pdVarPartialAddr);
+                            for (uint16_t j = 1; j < colLoopTimes; j++) {
+                                RegTensor<float> pdVarTmp;
+                                DataCopy(pdVarTmp, pdVarPartialAddr + j * V_LENGTH);
+                                Add(pdVarSum, pdVarSum, pdVarTmp, pregMerge);
+                            }
+                            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(pdVarAddr, pdVarSum, pregMerge);
+
+                            RegTensor<float> pdMeanSum;
+                            DataCopy(pdMeanSum, pdMeanPartialAddr);
+                            for (uint16_t j = 1; j < colLoopTimes; j++) {
+                                RegTensor<float> pdMeanTmp;
+                                DataCopy(pdMeanTmp, pdMeanPartialAddr + j * V_LENGTH);
+                                Add(pdMeanSum, pdMeanSum, pdMeanTmp, pregMerge);
+                            }
+                            Neg(pdMeanSum, pdMeanSum, pregMerge);
+                            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(pdMeanAddr, pdMeanSum, pregMerge);
+                        }
                     }
                     PipeBarrier<PIPE_V>();
 
