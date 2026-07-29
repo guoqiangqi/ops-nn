@@ -89,16 +89,14 @@ struct TConv3DInputV2Tiling {
     bool enableSplitK = false;
     bool useUbAccumForSplitK = false;
     int8_t offsetX = 0;
-};
-
-struct Conv3DBackpropInputV2Params {
-    uint32_t batchDim = 1;
-    uint32_t groupDim = 1;
-    uint32_t mDim = 1;
-    uint32_t kDim = 1;
-    uint32_t nDim = 1;
-    uint32_t dDim = 1;
     uint64_t coreNum = 1;
+    uint32_t khDilation = 1;
+    uint32_t kwDilation = 1;
+    uint32_t hoExpand = 1;
+    uint32_t woExpand = 1;
+    uint64_t dkHkWk = 1;
+    uint64_t hkWk = 1;
+    uint8_t fixedShiftVal = 0;
 };
 
 struct TConv3DInputV2KSTiling {
@@ -106,11 +104,10 @@ struct TConv3DInputV2KSTiling {
     uint32_t kSUseWorkSpace = 0;
 };
 
-struct Conv3DBackpropInputV2TilingData{
-    struct Conv3DBackpropInputV2Params params;
+struct Conv3DBackpropInputV2TilingData {
     struct TConv3DInputV2Tiling conv3DDxTiling;
     struct TConv3DInputV2KSTiling conv3DDxKSTiling;
 };
 
-}  // namespace conv_bp_v2_kernel
-#endif  // CONV3D_BACKPROP_INPUT_V2_TILING_DATA_ADVANCE_H
+} // namespace conv_bp_v2_kernel
+#endif // CONV3D_BACKPROP_INPUT_V2_TILING_DATA_ADVANCE_H
