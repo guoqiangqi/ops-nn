@@ -11,7 +11,13 @@
 #ifndef DEEP_NORM_GRAD_TILING_ARCH35_H
 #define DEEP_NORM_GRAD_TILING_ARCH35_H
 
+#include <cstdint>
 #include "register/op_def_registry.h"
+
+namespace gert {
+class TilingContext;
+class TilingParseContext;
+} // namespace gert
 
 namespace optiling {
 
@@ -19,6 +25,9 @@ struct DeepNormGradCompileInfo {
     uint64_t coreNum = 0;
     uint64_t ubSize = 0;
 };
+
+ge::graphStatus DeepNormGradTilingArch35(gert::TilingContext* context);
+ge::graphStatus DeepNormGradTilingParseArch35(gert::TilingParseContext* context);
 
 } // namespace optiling
 
