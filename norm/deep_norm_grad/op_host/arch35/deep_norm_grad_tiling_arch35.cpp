@@ -22,6 +22,7 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "register/op_def_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "../../op_kernel/arch35/deep_norm_grad_tiling_data.h"
 
@@ -299,5 +300,9 @@ ge::graphStatus DeepNormGradTilingParseArch35(gert::TilingParseContext* context)
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
     return ge::GRAPH_SUCCESS;
 }
+
+IMPL_OP_OPTILING(DeepNormGrad)
+    .Tiling(DeepNormGradTilingArch35)
+    .TilingParse<DeepNormGradCompileInfo>(DeepNormGradTilingParseArch35);
 
 } // namespace optiling

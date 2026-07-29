@@ -18,7 +18,6 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "../../../op_host/arch35/deep_norm_grad_tiling_arch35.h"
 
 using namespace ut_util;
 using namespace std;
@@ -30,6 +29,7 @@ protected:
 
     static void TearDownTestCase() { std::cout << "DeepNormGradTiling TearDown" << std::endl; }
 };
+struct DeepNormGradCompileInfo {};
 
 inline void runTest(gert::StorageShape& input_shape, gert::StorageShape& input1_shape, gert::StorageShape& input2_shape,
                     gert::StorageShape& input3_shape, gert::StorageShape& input4_shape,
@@ -57,7 +57,7 @@ inline void runTest(gert::StorageShape& input_shape, gert::StorageShape& input1_
     platform_info.Init();
     // compile info
     struct DeepNormCompileInfo {};
-    optiling::DeepNormGradCompileInfo compile_info;
+    DeepNormGradCompileInfo compile_info;
 
     std::string op_type("DeepNormGrad");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);

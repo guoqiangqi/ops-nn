@@ -15,7 +15,6 @@
 #include <iostream>
 #include <string>
 #include "deep_norm_grad_tiling.h"
-#include "arch35/deep_norm_grad_tiling_arch35.h"
 
 namespace optiling {
 
@@ -494,14 +493,6 @@ ge::graphStatus Tiling4DeepNormGradCompileInfo(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "[DeepNormGrad] TilingFunc begin");
     context->SetScheduleMode(BATCH_MODE);
-    {
-        auto platformInfo = context->GetPlatformInfo();
-        OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-        auto rootPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        if (rootPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
-            return DeepNormGradTilingArch35(context);
-        }
-    }
     DeepNormGradTilingData tiling;
     OP_TILING_CHECK(ge::GRAPH_SUCCESS != CheckInputOutputShapeNull(context),
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
@@ -598,6 +589,7 @@ static ge::graphStatus TilingPrepare4DeepNormGrad(gert::TilingParseContext* cont
     OP_LOGD(context, "Enter TilingPrepare4DeepNormGrad");
     return ge::GRAPH_SUCCESS;
 }
+struct DeepNormGradCompileInfo {};
 IMPL_OP_OPTILING(DeepNormGrad)
     .Tiling(Tiling4DeepNormGradCompileInfo)
     .TilingParse<DeepNormGradCompileInfo>(TilingPrepare4DeepNormGrad);
