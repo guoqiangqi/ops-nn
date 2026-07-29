@@ -834,6 +834,19 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 {
     uint32_t computeSize = curVecBaseM * alignBaseN;
     LocalTensor<half> mmOutInUb = vecInQueue_.DeQue<half>();
+    /* Zero-fill stale tail from DataCopyPadCustom (310P lacks DataCopyPad
+     * zero-fill). Tail = alignBaseN - curVecBaseN elements per row.
+     * Evidence: api-replacement-table.md line 124-125 recommends Duplicate
+     * for masking stale UB tail. Duplicate<half> on 310P has 128-element
+     * limit (behavior-differences.md line 157), but tail < 16, so safe.
+     * DeQue provides MTE2->V sync, so V pipe (Duplicate) can safely write. */
+    if (alignBaseN > curVecBaseN) {
+        uint32_t tailLen = alignBaseN - curVecBaseN;
+        for (uint32_t r = 0; r < curVecBaseM * 2; ++r) {
+            Duplicate(mmOutInUb[r * alignBaseN + curVecBaseN], half(0), tailLen);
+        }
+        PipeBarrier<PIPE_V>();
+    }
     uint32_t castSize = computeSize + ops::CeilDiv(computeSize, HALF_ALIGN) * HALF_ALIGN;
     Cast(buffer1_, mmOutInUb, RoundMode::CAST_NONE, castSize);
     PipeBarrier<PIPE_V>();
