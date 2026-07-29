@@ -12,4 +12,3 @@
 # technically reviewed for functional accuracy and security
 
 add_modules_sources(OPTYPE nll_loss_grad ACLNNTYPE aclnn_exclude)
-
