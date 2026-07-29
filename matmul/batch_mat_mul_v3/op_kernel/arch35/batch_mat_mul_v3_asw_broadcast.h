@@ -63,7 +63,7 @@ __aicore__ inline void BatchMatMulBroadcastKernel(GM_ADDR aGM, GM_ADDR bGM, GM_A
     Params params = {
         {tilingData.matMulTilingData.tCubeTiling.M, tilingData.matMulTilingData.tCubeTiling.N,
          tilingData.matMulTilingData.tCubeTiling.Ka, tilingData.cBatchDimAll}, // problemShape
-        {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1,
+        {aGM, bGM, cGM, biasGM, nullptr, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1,
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseK), tilingData.l1BufferNum,
