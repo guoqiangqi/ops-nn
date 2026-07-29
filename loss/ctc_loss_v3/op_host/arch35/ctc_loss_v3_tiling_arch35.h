@@ -51,9 +51,5 @@ struct CTCLossV3ForCompileInfo {
     uint64_t ubSize = 0;
 };
 
-struct CTCLossV3CompileInfo {
-    int32_t coreNum = 1;
-    int32_t ubSize = 1;
-};
 } // namespace optiling
 #endif // OPS_LOSS_CTC_LOSS_V3_OP_HOST_CTC_LOSS_V3_TILING_ARCH35_H_
