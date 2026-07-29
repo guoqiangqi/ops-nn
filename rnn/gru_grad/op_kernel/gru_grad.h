@@ -343,7 +343,7 @@ private:
             return;
         }
         this->dwIhMM.SetTensorA(this->workGm.dGiGm[this->dwIhOffsets.AOffset], true);
-        this->dwIhMM.SetTensorB(this->workGm.xRevWsGm[this->dwIhOffsets.BOffset], false);
+        this->dwIhMM.SetTensorB(this->inputGm.xGm[this->dwIhOffsets.BOffset], false);
         this->ApplyTailTrans(this->dwIhMM, this->dwIhMMTiling, this->dwIhTail);
         this->dwIhMM.IterateAll(this->outputGm.dwInputGm[this->dwIhOffsets.COffset], false);
     }
@@ -598,7 +598,7 @@ private:
             for (int64_t ht = 0; ht < hTiles; ht++) {
                 int64_t hLen = hTile;
                 hOff = ht * hTile;
-                if (hOff == hTiles - 1)
+                if (ht == hTiles - 1)
                     hLen = H - hOff;
                 int64_t hAligned = ((hLen + ALIGN_32B_FP32_MASK) / ALIGN_32B_FP32) * ALIGN_32B_FP32;
                 int64_t blkAligned = bRows * hAligned;
@@ -609,7 +609,8 @@ private:
                     CopyInRow(this->inputGm.initHGm, this->ubTmp2, (mStart + bOff) * H + hOff, 0, bRows, hLen,
                               blkAligned, 0);
                 } else {
-                    CopyInRow(this->inputGm.outputHGm, this->ubTmp2, (tIdx - 1) * B * H + (mStart + bOff) * H + hOff, 0,
+                    int64_t prevIdx = isReverse ? (this->T - tIdx) : (tIdx - 1);
+                    CopyInRow(this->inputGm.outputHGm, this->ubTmp2, prevIdx * B * H + (mStart + bOff) * H + hOff, 0,
                               bRows, hLen, blkAligned, 0);
                 }
 
@@ -618,15 +619,6 @@ private:
                            hLen, 0, blkAligned);
                 PipeBarrier<PIPE_ALL>();
             }
-        }
-        for (iOff = 0; iOff < I * B; iOff += allocLength) {
-            int64_t iLen = (I * B - iOff < allocLength) ? (I * B - iOff) : allocLength;
-            PipeBarrier<PIPE_V>();
-            CopyInRow(this->inputGm.xGm, this->ubTmp2, tIdx * B * I + iOff, 0, 1, iLen, iLen, 0);
-
-            PipeBarrier<PIPE_ALL>();
-            CopyOutRow(this->workGm.xRevWsGm, this->ubTmp2, gateIdx * B * I + iOff, 0, 1, iLen, 0, iLen);
-            PipeBarrier<PIPE_ALL>();
         }
     }
 

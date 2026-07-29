@@ -362,8 +362,7 @@ static aclnnStatus GruBackwardSingleLayerDirec(int64_t layerIdx, int64_t directI
 
     const char* direction = (directIdx == 0) ? "UNIDIRECTIONAL" : "REDIRECTIONAL";
     auto l0out = l0op::GruGrad(x, wInput, wHidden, initH, outputH, resetGate, updateGate, newGate, hiddenNew, dyDir,
-                               dhDir, batchSizes, direction, hasBias,
-                               /*isTraining=*/true, /*batchFirst=*/false, executor);
+                               dhDir, batchSizes, direction, hasBias, true, false, executor);
     CHECK_RET(l0out[l0op::OUT_DX_INDEX] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(l0out[l0op::OUT_DH_PREV_INDEX] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(l0out[l0op::OUT_DW_INPUT_INDEX] != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -372,13 +371,6 @@ static aclnnStatus GruBackwardSingleLayerDirec(int64_t layerIdx, int64_t directI
     CHECK_RET(l0out[l0op::OUT_DB_HIDDEN_INDEX] != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     out.dx = l0out[l0op::OUT_DX_INDEX];
-    if (directIdx == 0) {
-        const int64_t dimZero = 0;
-        aclIntArray* dims = executor->AllocIntArray(&dimZero, 1);
-        out.dx = l0op::ReverseV2(out.dx, dims, executor);
-        CHECK_RET(out.dx != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
-
     out.dhPrev = l0out[l0op::OUT_DH_PREV_INDEX];
     out.dwInput = l0out[l0op::OUT_DW_INPUT_INDEX];
     out.dwHidden = l0out[l0op::OUT_DW_HIDDEN_INDEX];
