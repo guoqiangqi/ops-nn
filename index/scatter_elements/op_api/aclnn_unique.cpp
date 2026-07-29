@@ -89,7 +89,7 @@ aclnnStatus ComputeUniqueViaAicore(const aclTensor* selfContiguous, bool returnI
                                                Format::FORMAT_ND);
     }
     auto uniqueConsRet = l0op::UniqueConsecutive(sortResult.sortedValues, false, false, NONE_N, valueOut,
-												 dummyInverseOut, dummyCountsOut, executor);
+                                                 dummyInverseOut, dummyCountsOut, executor);
     CHECK_RET(uniqueConsRet == ACLNN_SUCCESS, uniqueConsRet);
 
     // AdjDiff for inverseOut
