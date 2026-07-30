@@ -1,4 +1,4 @@
-/**
+index/non_zero_with_value/**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -95,7 +95,9 @@ __simd_vf__ inline void MulAddVF(__ubuf__ T* dstAddr, __ubuf__ T* src0Addr, __ub
 template <typename T, int64_t RANK>
 class AdamKernel {
     static constexpr int64_t ND = (RANK <= 5) ? RANK : 5;
-    static constexpr uint32_t VL = AscendC::GetVecLen() / sizeof(T);
+    static constexpr uint32_t VL = AscendC::GetVecLen() / sizeof(float);
+    static constexpr bool NEED_CAST = !std::is_same_v<T, float>;
+    static constexpr int TEMP = 5;
 
     AscendC::TPipe pipe_;
     const AdamTilingData<RANK>* td_;
@@ -140,7 +142,6 @@ public:
                 nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0;
                 nddmaParams_[inp].loopInfo.loopRpSize[nd] = 0;
             }
-            // outer loop 只覆盖 flat 层和 NDDMA 之间的 gap: d = k .. RANK-nddma_dims-1
             nddmaOuterIters_[inp] = 1;
             for (int64_t d = k; d < RANK - nddma_dims_; d++)
                 nddmaOuterIters_[inp] *= (d == k) ? td_->split.a_i : dstShape[d];
@@ -174,180 +175,214 @@ public:
             FlatToEffectiveCoord(flat, td_->max_bro_shape, RANK, td_->split.axis, td_->split.a_i, td_->split.a_o,
                                  coord);
 
-            // 上轮 CopyOut(MTE3) 结束 → 本轮 CopyIn(MTE2) 可以开始
             if (flat != start)
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
 
             // S1a: CopyInBrc IN0→UB0
-            // 执行前: 持有=[]
-            // 执行中: 持有=[UB0]                    ← MTE2 写 UB0
-            // 执行后: 持有=[UB0]                    ← UB0 后续 S1b/S2b 会读, 保留
-            CopyInBrc(coord, IN0, UB0, a_i_seg);
-            // RAW(UB0): MTE2→V
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            if constexpr (NEED_CAST) {
+                CopyInBrc(coord, IN0, TEMP, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::Cast(buf_[UB0].template Get<float>(), buf_[TEMP].template Get<T>(),
+                              AscendC::RoundMode::CAST_NONE, count);
+            } else {
+                CopyInBrc(coord, IN0, UB0, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            }
             // S1b: Mul(UB2, UB0, UB0)
-            // 执行前: 持有=[UB0]
-            // 执行中: 持有=[UB0, UB2]               ← V 读 UB0, 写 UB2
-            // 执行后: 持有=[UB0, UB2]               ← UB0 后续 S2b 会读, UB2 后续 S4b 会读
-            AscendC::Mul(buf_[UB2].Get<T>(), buf_[UB0].Get<T>(), buf_[UB0].Get<T>(), count);
+            AscendC::Mul(buf_[UB2].template Get<float>(), buf_[UB0].template Get<float>(),
+                         buf_[UB0].template Get<float>(), count);
 
             // S2a: CopyInBrc MUL1→UB1
-            // 执行前: 持有=[UB0, UB2]
-            // 执行中: 持有=[UB0, UB1, UB2]          ← MTE2 写 UB1
-            // 执行后: 持有=[UB0, UB1, UB2]          ← UB1 后续 S2b 会读
-            CopyInBrc(coord, MUL1, UB1, a_i_seg);
-            // RAW(UB1): MTE2→V
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            if constexpr (NEED_CAST) {
+                CopyInBrc(coord, MUL1, TEMP, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::Cast(buf_[UB1].template Get<float>(), buf_[TEMP].template Get<T>(),
+                              AscendC::RoundMode::CAST_NONE, count);
+            } else {
+                CopyInBrc(coord, MUL1, UB1, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            }
             // S2b: Mul(UB3, UB0, UB1)
-            // 执行前: 持有=[UB0, UB1, UB2]
-            // 执行中: 持有=[UB0, UB1, UB2, UB3]     ← V 读 UB0,UB1, 写 UB3
-            // 执行后: 持有=[UB2, UB3]               ← UB0,UB1 无未来消费者, 消失
-            AscendC::Mul(buf_[UB3].Get<T>(), buf_[UB0].Get<T>(), buf_[UB1].Get<T>(), count);
-            // WAR: UB0,UB1 V 读毕 → S3a/b MTE2 可覆写
+            AscendC::Mul(buf_[UB3].template Get<float>(), buf_[UB0].template Get<float>(),
+                         buf_[UB1].template Get<float>(), count);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
             // S3a: CopyInBrc IN2→UB0
-            // 执行前: 持有=[UB2, UB3]
-            // 执行中: 持有=[UB0, UB2, UB3]          ← MTE2 写 UB0
-            // 执行后: 持有=[UB0, UB2, UB3]
-            CopyInBrc(coord, IN2, UB0, a_i_seg);
+            if constexpr (NEED_CAST) {
+                CopyInBrc(coord, IN2, TEMP, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::Cast(buf_[UB0].template Get<float>(), buf_[TEMP].template Get<T>(),
+                              AscendC::RoundMode::CAST_NONE, count);
+            } else {
+                CopyInBrc(coord, IN2, UB0, a_i_seg);
+            }
             // S3b: CopyInBrc MUL→UB1
-            // 执行前: 持有=[UB0, UB2, UB3]
-            // 执行中: 持有=[UB0, UB1, UB2, UB3]     ← MTE2 写 UB1
-            // 执行后: 持有=[UB0, UB1, UB2, UB3]
-            CopyInBrc(coord, MUL, UB1, a_i_seg);
-            // RAW(UB0,UB1): MTE2→V
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            if constexpr (NEED_CAST) {
+                CopyInBrc(coord, MUL, TEMP, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::Cast(buf_[UB1].template Get<float>(), buf_[TEMP].template Get<T>(),
+                              AscendC::RoundMode::CAST_NONE, count);
+            } else {
+                CopyInBrc(coord, MUL, UB1, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            }
             // S3c: MulAddDst(UB3←UB1·UB0+UB3)
-            // 执行前: 持有=[UB0, UB1, UB2, UB3]
-            // 执行中: 持有=[UB0, UB1, UB2, UB3]     ← V 读 UB0,UB1,UB3, 写 UB3
-            // 执行后: 持有=[UB2, UB3]               ← UB0,UB1 无未来消费者; UB3→output1
-            uint16_t rep3 = AscendC::CeilDivision(count, VL);
-            asc_vf_call<MulAddVF<T>>((__ubuf__ T*)buf_[UB3].Get<T>().GetPhyAddr(),
-                                     (__ubuf__ T*)buf_[UB1].Get<T>().GetPhyAddr(),
-                                     (__ubuf__ T*)buf_[UB0].Get<T>().GetPhyAddr(), count, VL, rep3);
+            {
+                uint16_t rep3 = AscendC::CeilDivision(count, VL);
+                asc_vf_call<MulAddVF<float>>((__ubuf__ float*)buf_[UB3].template Get<float>().GetPhyAddr(),
+                                             (__ubuf__ float*)buf_[UB1].template Get<float>().GetPhyAddr(),
+                                             (__ubuf__ float*)buf_[UB0].template Get<float>().GetPhyAddr(), count, VL,
+                                             rep3);
+            }
 
             // S4a: CopyInBrc MUL3→UB4
-            // 执行前: 持有=[UB2, UB3]
-            // 执行中: 持有=[UB2, UB3, UB4]          ← MTE2 写 UB4
-            // 执行后: 持有=[UB2, UB3, UB4]          ← UB4 后续 S4b 会读
-            CopyInBrc(coord, MUL3, UB4, a_i_seg);
-            // RAW(UB4): MTE2→V
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            if constexpr (NEED_CAST) {
+                CopyInBrc(coord, MUL3, TEMP, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::Cast(buf_[UB4].template Get<float>(), buf_[TEMP].template Get<T>(),
+                              AscendC::RoundMode::CAST_NONE, count);
+            } else {
+                CopyInBrc(coord, MUL3, UB4, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            }
             // S4b: Mul(UB4, UB2, UB4)
-            // 执行前: 持有=[UB2, UB3, UB4]
-            // 执行中: 持有=[UB2, UB3, UB4]          ← V 读 UB2,UB4, 写 UB4 (in-place)
-            // 执行后: 持有=[UB3, UB4]               ← UB2 无未来消费者, 消失; UB4→mul_3
-            AscendC::Mul(buf_[UB4].Get<T>(), buf_[UB2].Get<T>(), buf_[UB4].Get<T>(), count);
-            // WAR: UB2 V 读毕 → S5b MTE2 可覆写
+            AscendC::Mul(buf_[UB4].template Get<float>(), buf_[UB2].template Get<float>(),
+                         buf_[UB4].template Get<float>(), count);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
             // S5a: CopyInBrc IN1→UB0
-            // 执行前: 持有=[UB3, UB4]
-            // 执行中: 持有=[UB0, UB3, UB4]          ← MTE2 写 UB0
-            // 执行后: 持有=[UB0, UB3, UB4]
-            CopyInBrc(coord, IN1, UB0, a_i_seg);
+            if constexpr (NEED_CAST) {
+                CopyInBrc(coord, IN1, TEMP, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::Cast(buf_[UB0].template Get<float>(), buf_[TEMP].template Get<T>(),
+                              AscendC::RoundMode::CAST_NONE, count);
+            } else {
+                CopyInBrc(coord, IN1, UB0, a_i_seg);
+            }
             // S5b: CopyInBrc MUL2→UB2
-            // 执行前: 持有=[UB0, UB3, UB4]
-            // 执行中: 持有=[UB0, UB2, UB3, UB4]     ← MTE2 写 UB2
-            // 执行后: 持有=[UB0, UB2, UB3, UB4]
-            CopyInBrc(coord, MUL2, UB2, a_i_seg);
-            // RAW(UB0,UB2): MTE2→V
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            if constexpr (NEED_CAST) {
+                CopyInBrc(coord, MUL2, TEMP, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::Cast(buf_[UB2].template Get<float>(), buf_[TEMP].template Get<T>(),
+                              AscendC::RoundMode::CAST_NONE, count);
+            } else {
+                CopyInBrc(coord, MUL2, UB2, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            }
             // S5c: MulAddDst(UB4←UB0·UB2+UB4)
-            // 执行前: 持有=[UB0, UB2, UB3, UB4]
-            // 执行中: 持有=[UB0, UB2, UB3, UB4]     ← V 读 UB0,UB2,UB4, 写 UB4
-            // 执行后: 持有=[UB3, UB4]               ← UB0,UB2 无未来消费者; UB4→output0
-            uint16_t rep5 = AscendC::CeilDivision(count, VL);
-            asc_vf_call<MulAddVF<T>>((__ubuf__ T*)buf_[UB4].Get<T>().GetPhyAddr(),
-                                     (__ubuf__ T*)buf_[UB0].Get<T>().GetPhyAddr(),
-                                     (__ubuf__ T*)buf_[UB2].Get<T>().GetPhyAddr(), count, VL, rep5);
-            // S5→S6 纯 V→V, 无跨流水线 hazard, 无需 V_MTE2
+            {
+                uint16_t rep5 = AscendC::CeilDivision(count, VL);
+                asc_vf_call<MulAddVF<float>>((__ubuf__ float*)buf_[UB4].template Get<float>().GetPhyAddr(),
+                                             (__ubuf__ float*)buf_[UB0].template Get<float>().GetPhyAddr(),
+                                             (__ubuf__ float*)buf_[UB2].template Get<float>().GetPhyAddr(), count, VL,
+                                             rep5);
+            }
 
             // S6: Sqrt(UB0, UB4)
-            // 执行前: 持有=[UB3, UB4]
-            // 执行中: 持有=[UB0, UB3, UB4]          ← V 读 UB4, 写 UB0
-            // 执行后: 持有=[UB0, UB3, UB4]          ← UB0=sqrt_result 后续 S7b 会读; UB4=output0 后续 CopyOut 会读
-            AscendC::Sqrt(buf_[UB0].Get<T>(), buf_[UB4].Get<T>(), count);
-            // WAR: UB2 V 读毕(S5c) → S7a MTE2 可覆写
+            AscendC::Sqrt(buf_[UB0].template Get<float>(), buf_[UB4].template Get<float>(), count);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
             // S7a: CopyInBrc ADD2→UB2
-            // 执行前: 持有=[UB0, UB3, UB4]
-            // 执行中: 持有=[UB0, UB2, UB3, UB4]     ← MTE2 写 UB2
-            // 执行后: 持有=[UB0, UB2, UB3, UB4]
-            CopyInBrc(coord, ADD2, UB2, a_i_seg);
-            // RAW(UB2): MTE2→V
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            if constexpr (NEED_CAST) {
+                CopyInBrc(coord, ADD2, TEMP, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::Cast(buf_[UB2].template Get<float>(), buf_[TEMP].template Get<T>(),
+                              AscendC::RoundMode::CAST_NONE, count);
+            } else {
+                CopyInBrc(coord, ADD2, UB2, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            }
             // S7b: Add(UB1, UB0, UB2)
-            // 执行前: 持有=[UB0, UB2, UB3, UB4]
-            // 执行中: 持有=[UB0, UB1, UB2, UB3, UB4] ← ★ 峰值 P=5
-            // 执行后: 持有=[UB1, UB3, UB4]          ← UB0,UB2 无未来消费者; UB1=add_2 后续 S8b 会读
-            AscendC::Add(buf_[UB1].Get<T>(), buf_[UB0].Get<T>(), buf_[UB2].Get<T>(), count);
+            AscendC::Add(buf_[UB1].template Get<float>(), buf_[UB0].template Get<float>(),
+                         buf_[UB2].template Get<float>(), count);
 
             // S8a: Muls(UB3, UB3, 1.0)
-            // 执行前: 持有=[UB1, UB3, UB4]
-            // 执行中: 持有=[UB1, UB3, UB4]          ← V 读 UB3, 写 UB3 (in-place)
-            // 执行后: 持有=[UB1, UB3, UB4]
-            AscendC::Muls(buf_[UB3].Get<T>(), buf_[UB3].Get<T>(), T(1.0), count);
+            AscendC::Muls(buf_[UB3].template Get<float>(), buf_[UB3].template Get<float>(), static_cast<float>(1.0),
+                          count);
             // S8b: Div(UB2, UB3, UB1)
-            // 执行前: 持有=[UB1, UB3, UB4]
-            // 执行中: 持有=[UB1, UB2, UB3, UB4]     ← V 读 UB3,UB1, 写 UB2
-            // 执行后: 持有=[UB2, UB3, UB4]          ← UB1 无未来消费者; UB2=truediv 后续 S9b 会读
-            AscendC::Div(buf_[UB2].Get<T>(), buf_[UB3].Get<T>(), buf_[UB1].Get<T>(), count);
-            // WAR: UB0 V 读毕(S7b) → S9a MTE2 可覆写
+            AscendC::Div(buf_[UB2].template Get<float>(), buf_[UB3].template Get<float>(),
+                         buf_[UB1].template Get<float>(), count);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
             // S9a: CopyInBrc IN4→UB0
-            // 执行前: 持有=[UB2, UB3, UB4]
-            // 执行中: 持有=[UB0, UB2, UB3, UB4]     ← MTE2 写 UB0
-            // 执行后: 持有=[UB0, UB2, UB3, UB4]
-            CopyInBrc(coord, IN4, UB0, a_i_seg);
-            // RAW(UB0): MTE2→V
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            if constexpr (NEED_CAST) {
+                CopyInBrc(coord, IN4, TEMP, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::Cast(buf_[UB0].template Get<float>(), buf_[TEMP].template Get<T>(),
+                              AscendC::RoundMode::CAST_NONE, count);
+            } else {
+                CopyInBrc(coord, IN4, UB0, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            }
             // S9b: Mul(UB1, UB2, UB0)
-            // 执行前: 持有=[UB0, UB2, UB3, UB4]
-            // 执行中: 持有=[UB0, UB1, UB2, UB3, UB4] ← ★ 峰值 P=5
-            // 执行后: 持有=[UB1, UB3, UB4]          ← UB0,UB2 无未来消费者; UB1=mul_4 后续 S10b 会读
-            AscendC::Mul(buf_[UB1].Get<T>(), buf_[UB2].Get<T>(), buf_[UB0].Get<T>(), count);
-            // WAR: UB0 V 读毕 → S10a MTE2 可覆写
+            AscendC::Mul(buf_[UB1].template Get<float>(), buf_[UB2].template Get<float>(),
+                         buf_[UB0].template Get<float>(), count);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
             // S10a: CopyInBrc IN3→UB0
-            // 执行前: 持有=[UB1, UB3, UB4]
-            // 执行中: 持有=[UB0, UB1, UB3, UB4]     ← MTE2 写 UB0
-            // 执行后: 持有=[UB0, UB1, UB3, UB4]
-            CopyInBrc(coord, IN3, UB0, a_i_seg);
-            // RAW(UB0): MTE2→V
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            if constexpr (NEED_CAST) {
+                CopyInBrc(coord, IN3, TEMP, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::Cast(buf_[UB0].template Get<float>(), buf_[TEMP].template Get<T>(),
+                              AscendC::RoundMode::CAST_NONE, count);
+            } else {
+                CopyInBrc(coord, IN3, UB0, a_i_seg);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            }
             // S10b: Sub(UB2, UB0, UB1)
-            // 执行前: 持有=[UB0, UB1, UB3, UB4]
-            // 执行中: 持有=[UB0, UB1, UB2, UB3, UB4] ← ★ 峰值 P=5
-            // 执行后: 持有=[UB2, UB3, UB4]          ← UB0,UB1 无未来消费者; UB2=output2
-            AscendC::Sub(buf_[UB2].Get<T>(), buf_[UB0].Get<T>(), buf_[UB1].Get<T>(), count);
+            AscendC::Sub(buf_[UB2].template Get<float>(), buf_[UB0].template Get<float>(),
+                         buf_[UB1].template Get<float>(), count);
 
-            // WAR: V 写毕(UB2,UB3,UB4) → MTE3 可读
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-
-            // CopyOut: MTE3 读 UB4,UB3,UB2 → GM
-            // CopyOut0(UB4): 执行后持有=[UB2,UB3] → CopyOut1(UB3): 执行后持有=[UB2] → CopyOut2(UB2): 执行后持有=[]
-            CopyOutOne(coord, OUT0, UB4, a_i_seg);
-            CopyOutOne(coord, OUT1, UB3, a_i_seg);
-            CopyOutOne(coord, OUT2, UB2, a_i_seg);
+            // CopyOut
+            if constexpr (NEED_CAST) {
+                // CopyOut0: Cast UB4(fp32)→TEMP(fp16)
+                AscendC::Cast(buf_[TEMP].template Get<T>(), buf_[UB4].template Get<float>(),
+                              AscendC::RoundMode::CAST_RINT, count);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                CopyOutOne(coord, OUT0, TEMP, a_i_seg);
+                // CopyOut1: Cast UB3(fp32)→TEMP(fp16)
+                AscendC::Cast(buf_[TEMP].template Get<T>(), buf_[UB3].template Get<float>(),
+                              AscendC::RoundMode::CAST_RINT, count);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                CopyOutOne(coord, OUT1, TEMP, a_i_seg);
+                // CopyOut2: Cast UB2(fp32)→TEMP(fp16)
+                AscendC::Cast(buf_[TEMP].template Get<T>(), buf_[UB2].template Get<float>(),
+                              AscendC::RoundMode::CAST_RINT, count);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                CopyOutOne(coord, OUT2, TEMP, a_i_seg);
+            } else {
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                CopyOutOne(coord, OUT0, UB4, a_i_seg);
+                CopyOutOne(coord, OUT1, UB3, a_i_seg);
+                CopyOutOne(coord, OUT2, UB2, a_i_seg);
+            }
 
             if (flat != end - 1)
                 AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
@@ -375,9 +410,9 @@ private:
                                                      AscendC::NdDmaConfig::unsetPad, false};
 
         if constexpr (RANK <= 5) {
-            AscendC::DataCopy<T, ND, cfg>(buf_[slot].Get<T>(), gmIn_[inputIdx][off], params);
+            AscendC::DataCopy<T, ND, cfg>(buf_[slot].template Get<T>(), gmIn_[inputIdx][off], params);
         } else {
-            AscendC::LocalTensor<T> buf = buf_[slot].Get<T>();
+            AscendC::LocalTensor<T> buf = buf_[slot].template Get<T>();
             int64_t elem_base = off;
             for (int64_t oi = 0; oi < nddmaOuterIters_[inputIdx]; oi++) {
                 int64_t elem_adj = 0, tmp = oi;
@@ -400,7 +435,7 @@ private:
         extParams.blockLen = cnt * sizeof(T);
         extParams.srcStride = 0;
         extParams.dstStride = 0;
-        AscendC::DataCopyPad(gmOut_[outputIdx][off], buf_[slot].Get<T>(), extParams);
+        AscendC::DataCopyPad(gmOut_[outputIdx][off], buf_[slot].template Get<T>(), extParams);
     }
 };
 

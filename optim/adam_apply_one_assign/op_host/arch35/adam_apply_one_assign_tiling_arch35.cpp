@@ -219,11 +219,9 @@ ge::graphStatus AdamTiling::GetShapeInfo()
     auto inputDesc = ctx_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
     ge::DataType dtype = inputDesc->GetDataType();
-    if (dtype == ge::DT_FLOAT16)
-        dtype_size_ = 2;
-    else if (dtype == ge::DT_FLOAT)
+    if (dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT) {
         dtype_size_ = 4;
-    else {
+    } else {
         OP_LOGE(ctx_->GetNodeName(), "Unsupported dtype");
         return GRAPH_FAILED;
     }
