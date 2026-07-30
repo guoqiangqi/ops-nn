@@ -34,7 +34,7 @@ struct BaseBlockRes {
 
 enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK };
 
-uint64_t GetStreamKSingleCoreKAlignSize(const QuantBatchMatmulInfo& inputParams);
+uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype);
 
 class BaseBlockCalculator {
 public:

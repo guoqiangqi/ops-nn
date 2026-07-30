@@ -61,13 +61,9 @@ namespace optiling {
 
 using Ops::NN::MathUtil;
 
-uint64_t GetStreamKSingleCoreKAlignSize(const QuantBatchMatmulInfo& inputParams)
+uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype)
 {
-    uint64_t baseKAlignSize = inputParams.isMxPerGroup ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
-        GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams.aDtype);
-    uint64_t aKAlignSize = GetShapeWithDataType(STREAMK_INNER_K_GM_ALIGN_SIZE, inputParams.aDtype);
-    uint64_t bKAlignSize = GetShapeWithDataType(STREAMK_INNER_K_GM_ALIGN_SIZE, inputParams.bDtype);
-    return std::max(baseKAlignSize, std::max(aKAlignSize, bKAlignSize));
+    return GetShapeWithDataType(STREAMK_INNER_K_GM_ALIGN_SIZE, inputDtype);
 }
 
 BaseBlockCalculator::BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams,
@@ -260,7 +256,7 @@ void BaseBlockCalculator::UpdateTailStreamKBase()
 bool BaseBlockCalculator::FinalizeStreamKBaseK()
 {
     uint64_t baseKAlignValue = GetBaseKAlignSize();
-    uint64_t singleCoreKAlignValue = GetStreamKSingleCoreKAlignSize(inputParams_);
+    uint64_t singleCoreKAlignValue = GetStreamKSingleCoreKAlignSize(inputParams_.aDtype);
     baseBlockRes_.singleCoreK = ops::CeilAlign(baseBlockRes_.singleCoreK, singleCoreKAlignValue);
     OP_TILING_CHECK(baseBlockRes_.singleCoreK == 0UL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid StreamK singleCoreK should be greater than 0."),
