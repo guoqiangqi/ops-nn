@@ -213,7 +213,6 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
     uint32_t blockSize = tiling_->c0 << 4;
     LoadData2DParamsV2 params;
     params.ifTranspose = 0;
-    params.srcStride = -static_cast<int32_t>(blockBaseN);
     params.mStep = blockBaseN;
     params.dstStride = blockBaseN;
     uint32_t hkWk = static_cast<uint32_t>(hkWk_);
@@ -222,16 +221,32 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
     uint32_t hwKStartIdx = kStartPos / hkWk;
     uint32_t hwKEndIdx = DivCeil(kEndPos, hkWk);
     uint32_t dstB2Offset = 0;
-    for (uint32_t i = 0; i < hwKEndIdx - hwKStartIdx; ++i) {
-        uint32_t curHWkStart = (hwKStartIdx + i) * hkWk;
-        uint32_t curHWkEnd = curHWkStart + hkWk;
-        uint32_t kStepStart = curHWkStart < kStartPos ? kStartPos : curHWkStart;
-        uint32_t kStepEnd = curHWkEnd > kEndPos ? kEndPos : curHWkEnd;
-        params.kStep = kStepEnd - kStepStart;
-        params.kStartPosition = curHWkStart;
-        params.mStartPosition = (curHWkEnd - 1 - kStepStart) * blockBaseN;
-        LoadData(b0[dstB2Offset], b1, params);
-        dstB2Offset += (kStepEnd - kStepStart) * blockBaseN * blockSize;
+    if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
+        params.srcStride = static_cast<int32_t>(blockBaseN);
+        for (uint32_t i = 0; i < hwKEndIdx - hwKStartIdx; ++i) {
+            uint32_t curHWkStart = (hwKStartIdx + i) * hkWk;
+            uint32_t curHWkEnd = curHWkStart + hkWk;
+            uint32_t kStepStart = curHWkStart < kStartPos ? kStartPos : curHWkStart;
+            uint32_t kStepEnd = curHWkEnd > kEndPos ? kEndPos : curHWkEnd;
+            params.kStep = kStepEnd - kStepStart;
+            params.kStartPosition = curHWkStart;
+            params.mStartPosition = (kStepStart - curHWkStart) * blockBaseN;
+            LoadData(b0[dstB2Offset], b1, params);
+            dstB2Offset += (kStepEnd - kStepStart) * blockBaseN * blockSize;
+        }
+    } else {
+        params.srcStride = -static_cast<int32_t>(blockBaseN);
+        for (uint32_t i = 0; i < hwKEndIdx - hwKStartIdx; ++i) {
+            uint32_t curHWkStart = (hwKStartIdx + i) * hkWk;
+            uint32_t curHWkEnd = curHWkStart + hkWk;
+            uint32_t kStepStart = curHWkStart < kStartPos ? kStartPos : curHWkStart;
+            uint32_t kStepEnd = curHWkEnd > kEndPos ? kEndPos : curHWkEnd;
+            params.kStep = kStepEnd - kStepStart;
+            params.kStartPosition = curHWkStart;
+            params.mStartPosition = (curHWkEnd - 1 - kStepStart) * blockBaseN;
+            LoadData(b0[dstB2Offset], b1, params);
+            dstB2Offset += (kStepEnd - kStepStart) * blockBaseN * blockSize;
+        }
     }
 }
 
