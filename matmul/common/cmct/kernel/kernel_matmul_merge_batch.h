@@ -185,43 +185,6 @@ public:
         }
     }
 
-    __aicore__ inline void WaitAivDone(int64_t l0CEventID)
-    {
-        if (l0CEventID <= 0) {
-            return;
-        }
-        int64_t lastPingPongId = (l0CEventID - 1) & 0x1;
-        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + lastPingPongId * FLAG_ID_MAX);
-        if (l0CEventID > 1) {
-            AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG +
-                                                                      (lastPingPongId ^ 0x1) * FLAG_ID_MAX);
-        }
-    }
-
-    template <class BlockMmadOp_, class BlockEpilogueOp_, class CTensor>
-    __aicore__ inline void RunUbFusionChunk(BlockMmadOp_& blockMmadOp, BlockEpilogueOp_& epilogueOp, CTensor cLocal,
-                                            int64_t offsetA, int64_t offsetB, int64_t offsetC, int64_t curBatchCount,
-                                            int64_t& l0CEventID)
-    {
-        int64_t pingPongId = l0CEventID & 0x1;
-        if ASCEND_IS_AIC {
-            if (l0CEventID > 1) {
-                AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + pingPongId * FLAG_ID_MAX);
-            }
-            blockMmadOp(cLocal, aGlobal_[offsetA], bGlobal_[offsetB], curBatchCount);
-            AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + pingPongId * FLAG_ID_MAX);
-        }
-        if ASCEND_IS_AIV {
-            if (pingPongId == static_cast<int64_t>(AscendC::GetSubBlockIdx())) {
-                AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE2>(AIC_SYNC_AIV_FLAG);
-                // Apply add/mul to the complete UB result on the AIV selected by Ping/Pong parity.
-                epilogueOp.RunUbFusion(offsetC, curBatchCount);
-                AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIV_SYNC_AIC_FLAG);
-            }
-        }
-        l0CEventID++;
-    }
-
     template <class BlockMmadOp_, class BlockEpilogueOp_>
     __aicore__ inline void RunUbFusionTiles(BlockMmadOp_& blockMmadOp, BlockEpilogueOp_& epilogueOp,
                                             BlockSchedulerOp& bs, int64_t curBlockIdx, int64_t blockNum,
@@ -250,12 +213,38 @@ public:
                 int64_t offsetC = Get<2>(blockOffset) +
                                   batchOffset * static_cast<int64_t>(m_) * static_cast<int64_t>(n_);
                 // Run one MMAD-to-UB chunk on the AIV selected by the Ping/Pong parity.
-                RunUbFusionChunk(blockMmadOp, epilogueOp, cLocal, offsetA, offsetB, offsetC, curBatchCount, l0CEventID);
+                int64_t pingPongId = l0CEventID & 0x1;
+                if ASCEND_IS_AIC {
+                    if (l0CEventID > 1) {
+                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG +
+                                                                                  pingPongId * FLAG_ID_MAX);
+                    }
+                    blockMmadOp(cLocal, aGlobal_[offsetA], bGlobal_[offsetB], curBatchCount);
+                    AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG +
+                                                                             pingPongId * FLAG_ID_MAX);
+                }
+                if ASCEND_IS_AIV {
+                    if (pingPongId == static_cast<int64_t>(AscendC::GetSubBlockIdx())) {
+                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE2>(AIC_SYNC_AIV_FLAG);
+                        // Apply add/mul to the complete UB result on the AIV selected by Ping/Pong parity.
+                        epilogueOp.RunUbFusion(offsetC, curBatchCount);
+                        AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIV_SYNC_AIC_FLAG);
+                    }
+                }
+                l0CEventID++;
             }
         }
         if ASCEND_IS_AIC {
             // Wait for the last outstanding Ping and Pong owners before the AIC exits.
-            WaitAivDone(l0CEventID);
+            if (l0CEventID <= 0) {
+                return;
+            }
+            int64_t lastPingPongId = (l0CEventID - 1) & 0x1;
+            AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + lastPingPongId * FLAG_ID_MAX);
+            if (l0CEventID > 1) {
+                AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG +
+                                                                          (lastPingPongId ^ 0x1) * FLAG_ID_MAX);
+            }
         }
     }
 
