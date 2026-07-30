@@ -201,6 +201,7 @@ ge::graphStatus SoftmaxV2TilingBase::GetShapeAttrsInfo()
     OP_CHECK_IF(context_ == nullptr, OP_LOGE("SoftmaxV2TilingBase", "context is nullptr."), return ge::GRAPH_FAILED);
 
     // 获取确定性级别，如果为3开启batch一致性
+    OP_LOGD(context_->GetNodeName(), "deterministic_level=%d", context_->GetDeterministicLevel());
     enableBatchInvariant_ = context_->GetDeterministicLevel() == BATCH_INVARIANT_LEVEL;
 
     OP_CHECK_IF(GetAndCheckDtypes() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
