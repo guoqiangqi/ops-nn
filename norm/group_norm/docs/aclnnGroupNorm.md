@@ -237,6 +237,11 @@ aclnnStatus aclnnGroupNorm(
   </tbody>
   </table>
 
+  Ascend 950底层GroupNorm算子支持FLOAT32、FLOAT16、BFLOAT16三种同类型组合，以及
+  FLOAT16或BFLOAT16输入配合FLOAT32 gamma/beta的两种mixed affine组合。当前
+  `aclnnGroupNorm`接口不开放mixed affine组合，非空gamma、非空beta和三个输出的数据类型必须与
+  self相同。mixed affine组合仅供图模式和L0算子调用使用。
+
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
 
     参数`self`、`gamma`、`beta`、`out`、`meanOut`、`rstdOut`的数据类型不支持BFLOAT16。

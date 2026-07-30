@@ -24,16 +24,16 @@ namespace ge {
 
 * @par Inputs:
 * Three inputs
-* @li x: A ND tensor of type float16, float32. The input feature map will be processed by group normalization.
+* @li x: A ND tensor of type float16, bfloat16 or float32. The input feature map will be processed by group normalization.
 * "x" supports 2-8 dimensions (N, C, *), the calculation logic only cares about the first two dimensions (N and C),
 * and the rest can all be combined into one dimension.
 * The data type and shape of x must meet the following conditions:
 * - When the data type of x is float32, C/num_groups must be a multiple of 8.
 * - When the data type of x is float16, C/num_groups must be a multiple of 16.
-* @li gamma: A ND tensor of type float16, float32. Must be 1D. Specifies the scaling factor.
-* The value of "gamma" needs to be consistent with the C-axis value of "x". Has the same dype as "x".
-* @li beta: A ND tensor of type float16, float32. Must be 1D. Specifies the offset.
-* The value of "beta" needs to be consistent with the C-axis value of "x". Has the same dype as "x". \n
+* @li gamma: An optional ND tensor of type float16, bfloat16 or float32. Must be 1D. Specifies the scaling factor.
+* It has the same dtype as "x", or is float32 when "x" is float16 or bfloat16.
+* @li beta: An optional ND tensor of type float16, bfloat16 or float32. Must be 1D. Specifies the offset.
+* It has the same dtype as "gamma". \n
 
 * @par Attributes:
 * @li num_groups: An required int32, specifying the number of group.
@@ -48,11 +48,11 @@ does not take effect.
 
 * @par Outputs:
 * Three outputs
-* @li y: A ND tensor of type float16, float32 for the normalized "x". Has the same type, format and shape as
+* @li y: A ND tensor of type float16, bfloat16 or float32 for the normalized "x". Has the same type, format and shape as
 "x".
-* @li mean: A ND tensor of type float16, float32. Must be 2D (N, num_groups). Specifies the mean of "x".
+* @li mean: A ND tensor of type float16, bfloat16 or float32. Must be 2D (N, num_groups). Specifies the mean of "x".
 * Has the same dype as "x".
-* @li variance: A ND tensor of type float16, float32. Must be 2D (N, num_groups). Specifies the reciprocal
+* @li variance: A ND tensor of type float16, bfloat16 or float32. Must be 2D (N, num_groups). Specifies the reciprocal
 * standard deviation of "x".
 * Has the same dype as "x". \n
 
@@ -62,8 +62,8 @@ does not take effect.
 */
 REG_OP(GroupNorm)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OPTIONAL_INPUT(gamma, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OPTIONAL_INPUT(gamma, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(mean, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(variance, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
