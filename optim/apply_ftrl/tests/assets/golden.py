@@ -13,15 +13,10 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "apply_ftrl": "apply_ftrl_golden"
-    }
-}
+__golden__ = {"kernel": {"apply_ftrl": "apply_ftrl_golden"}}
 
 
-def apply_ftrl_golden(var, accum, linear, grad, lr, l1, l2, lr_power,
-                      **kwargs):
+def apply_ftrl_golden(var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs):
     input_dtype = var.dtype
     if input_dtype.name in ("float16", "bfloat16"):
         var = var.astype(np.float32)
@@ -39,7 +34,13 @@ def apply_ftrl_golden(var, accum, linear, grad, lr, l1, l2, lr_power,
     lr_power_val = lr_power[0]
 
     accum_new = accum + grad * grad
-    linear_new = linear + grad - (np.power(accum_new, -lr_power_val) - np.power(accum, -lr_power_val)) / lr_val * var
+    linear_new = (
+        linear
+        + grad
+        - (np.power(accum_new, -lr_power_val) - np.power(accum, -lr_power_val))
+        / lr_val
+        * var
+    )
     quadratic = np.power(accum_new, -lr_power_val) / lr_val + 2 * l2_val
 
     linear_sign = np.sign(linear_new)
@@ -48,9 +49,11 @@ def apply_ftrl_golden(var, accum, linear, grad, lr, l1, l2, lr_power,
     var_new = np.where(
         np.abs(linear_new) > l1_val,
         (linear_sign * l1_val - linear_new) / quadratic,
-        0.0
+        0.0,
     )
 
-    return (var_new.astype(input_dtype, copy=False),
-            accum_new.astype(input_dtype, copy=False),
-            linear_new.astype(input_dtype, copy=False))
+    return (
+        var_new.astype(input_dtype, copy=False),
+        accum_new.astype(input_dtype, copy=False),
+        linear_new.astype(input_dtype, copy=False),
+    )

@@ -11,11 +11,7 @@
 
 import numpy as np
 
-__golden__ = {
-    "kernel": {
-        "apply_gradient_descent": "apply_gradient_descent_golden"
-    }
-}
+__golden__ = {"kernel": {"apply_gradient_descent": "apply_gradient_descent_golden"}}
 
 
 def apply_gradient_descent_golden(var, alpha, delta, use_locking=False, **kwargs):

@@ -10,20 +10,20 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
+
+__golden__ = {"kernel": {"apply_momentum": "apply_momentum_golden"}}
 
 
-__golden__ = {
-    "kernel": {
-        "apply_momentum": "apply_momentum_golden"
-    }
-}
-
-
-def apply_momentum_golden(var, accum, lr, grad, momentum, # inputs
-                          use_nesterov: bool=False, # attributes
-                          **kwargs):
-    '''
+def apply_momentum_golden(
+    var,
+    accum,
+    lr,
+    grad,
+    momentum,  # inputs
+    use_nesterov: bool = False,  # attributes
+    **kwargs,
+):
+    """
     Golden function for apply_momentum.
     All the parameters (names and order) follow @apply_momentum_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -34,7 +34,7 @@ def apply_momentum_golden(var, accum, lr, grad, momentum, # inputs
 
     Returns:
         Output tensor
-    '''
+    """
 
     input_dtype = var.dtype
     if input_dtype.name in ("bfloat16", "float16"):

@@ -18,7 +18,7 @@ __golden__ = {
 
 
 def sparse_softmax_cross_entropy_with_logits_golden(features, labels, **kwargs):
-    '''Golden for sparse_softmax_cross_entropy_with_logits.
+    """Golden for sparse_softmax_cross_entropy_with_logits.
     All the parameters (names and order) follow @sparse_softmax_cross_entropy_with_logits_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
 
@@ -33,7 +33,7 @@ def sparse_softmax_cross_entropy_with_logits_golden(features, labels, **kwargs):
         [loss, backprop]
         loss: per-sample cross-entropy loss, shape [N], same dtype as features
         backprop: gradient w.r.t. features, shape [N, C], same dtype as features
-    '''
+    """
     features_dtype = features.dtype
     features = features.astype(np.float32)
     labels = labels.astype(np.int64)

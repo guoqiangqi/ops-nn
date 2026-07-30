@@ -13,17 +13,25 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "apply_adam": "apply_adam_golden"
-    }
-}
+__golden__ = {"kernel": {"apply_adam": "apply_adam_golden"}}
 
 
-def apply_adam_golden(var, m, v, beta1_power, beta2_power, lr, beta1, beta2, epsilon, grad, # inputs
-                      use_locking: bool=False, use_nesterov: bool=False, # attributes
-                      **kwargs):
-    '''
+def apply_adam_golden(
+    var,
+    m,
+    v,
+    beta1_power,
+    beta2_power,
+    lr,
+    beta1,
+    beta2,
+    epsilon,
+    grad,  # inputs
+    use_locking: bool = False,
+    use_nesterov: bool = False,  # attributes
+    **kwargs,
+):
+    """
     Golden function for apply_adam.
     All the parameters (names and order) follow @apply_adam_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -34,7 +42,7 @@ def apply_adam_golden(var, m, v, beta1_power, beta2_power, lr, beta1, beta2, eps
 
     Returns:
         Output tensor
-    '''
+    """
 
     input_dtype = var.dtype
     if input_dtype.name in ("bfloat16", "float16"):

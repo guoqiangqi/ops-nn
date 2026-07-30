@@ -13,17 +13,18 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "instance_norm": "instance_norm_golden"
-    }
-}
+__golden__ = {"kernel": {"instance_norm": "instance_norm_golden"}}
 
 
-def instance_norm_golden(x, gamma, beta, # inputs
-                         data_format: str="NDHWC", epsilon: float=1e-6, # attributes
-                         **kwargs):
-    '''
+def instance_norm_golden(
+    x,
+    gamma,
+    beta,  # inputs
+    data_format: str = "NDHWC",
+    epsilon: float = 1e-6,  # attributes
+    **kwargs,
+):
+    """
     Golden function for instance_norm.
     All the parameters (names and order) follow @instance_norm_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -34,7 +35,7 @@ def instance_norm_golden(x, gamma, beta, # inputs
 
     Returns:
         Output tensor
-    '''
+    """
     output_dtypes = kwargs.get("output_dtypes", ["float32", "float32", "float32"])
 
     input_dtype = x.dtype

@@ -10,15 +10,23 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
 __golden__ = {"kernel": {"cross_entropy_loss": "cross_entropy_loss_golden"}}
 
 
-def cross_entropy_loss_golden(input_data, target, weight=None, *,
-                              reduction="mean", ignore_index=-100, label_smoothing=0.0,
-                              lse_square_scale_for_zloss=0.0, return_zloss=False, **kwargs):
-    '''
+def cross_entropy_loss_golden(
+    input_data,
+    target,
+    weight=None,
+    *,
+    reduction="mean",
+    ignore_index=-100,
+    label_smoothing=0.0,
+    lse_square_scale_for_zloss=0.0,
+    return_zloss=False,
+    **kwargs,
+):
+    """
     Golden function for cross_entropy_loss.
     All the parameters (names and order) follow @cross_entropy_loss_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -29,7 +37,7 @@ def cross_entropy_loss_golden(input_data, target, weight=None, *,
 
     Returns:
         Output tensors: loss, log_prob, zloss, lse_for_zloss
-    '''
+    """
     import torch
 
     input_dtype = input_data.dtype
@@ -74,7 +82,9 @@ def cross_entropy_loss_golden(input_data, target, weight=None, *,
         else:
             smooth_sum = -log_softmax.sum(dim=1)
         smooth_sum[ignore_mask] = 0.0
-        loss_per_sample = (1 - label_smoothing) * nll_part + (label_smoothing / C) * smooth_sum
+        loss_per_sample = (1 - label_smoothing) * nll_part + (
+            label_smoothing / C
+        ) * smooth_sum
     else:
         loss_per_sample = nll_part
 
@@ -96,7 +106,7 @@ def cross_entropy_loss_golden(input_data, target, weight=None, *,
 
     if return_zloss and lse_square_scale_for_zloss > 0:
         lse = torch.logsumexp(input_t, dim=1)
-        zloss = lse_square_scale_for_zloss * lse ** 2
+        zloss = lse_square_scale_for_zloss * lse**2
         zloss = zloss.detach().cpu().numpy().astype(numpy_dtype, copy=False)
         lse_for_zloss = lse.detach().cpu().numpy().astype(numpy_dtype, copy=False)
     else:

@@ -11,15 +11,21 @@
 import numpy as np
 
 __golden__ = {
-    "kernel": {
-        "sync_batch_norm_gather_stats": "sync_batch_norm_gather_stats_golden"
-    }
+    "kernel": {"sync_batch_norm_gather_stats": "sync_batch_norm_gather_stats_golden"}
 }
 
 
-def sync_batch_norm_gather_stats_golden(total_sum, total_square_sum, sample_count, mean, variance,
-                                        momentum=0.01, eps=0.01, **kwargs):
-    '''Golden for sync_batch_norm_gather_stats.
+def sync_batch_norm_gather_stats_golden(
+    total_sum,
+    total_square_sum,
+    sample_count,
+    mean,
+    variance,
+    momentum=0.01,
+    eps=0.01,
+    **kwargs,
+):
+    """Golden for sync_batch_norm_gather_stats.
     All the parameters (names and order) follow @sync_batch_norm_gather_stats_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
 
@@ -37,7 +43,7 @@ def sync_batch_norm_gather_stats_golden(total_sum, total_square_sum, sample_coun
 
     Returns:
         [batch_mean, batch_invstd, mean_update, variance_update]
-    '''
+    """
     axes = [0]
     data_total_sum_tmp = total_sum.astype(np.float32)
     data_total_square_sum_tmp = total_square_sum.astype(np.float32)

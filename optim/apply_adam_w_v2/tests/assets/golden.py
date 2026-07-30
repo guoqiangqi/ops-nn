@@ -14,15 +14,24 @@ import numpy as np
 import torch
 
 
-__golden__ = {
-    "kernel": {
-        "apply_adam_w_v2": "apply_adam_w_v2_golden"
-    }
-}
+__golden__ = {"kernel": {"apply_adam_w_v2": "apply_adam_w_v2_golden"}}
 
 
-def _single_tensor_adamw(param, exp_avg, exp_avg_sq, grad, step_t, max_exp_avg_sq,
-                          lr, beta1, beta2, weight_decay, eps, amsgrad, maximize):
+def _single_tensor_adamw(
+    param,
+    exp_avg,
+    exp_avg_sq,
+    grad,
+    step_t,
+    max_exp_avg_sq,
+    lr,
+    beta1,
+    beta2,
+    weight_decay,
+    eps,
+    amsgrad,
+    maximize,
+):
     dtype1 = param.dtype
     dtype2 = grad.dtype
 
@@ -46,8 +55,8 @@ def _single_tensor_adamw(param, exp_avg, exp_avg_sq, grad, step_t, max_exp_avg_s
     exp_avg.lerp_(grad, 1 - beta1)
     exp_avg_sq.mul_(beta2).addcmul_(grad, grad, value=1 - beta2)
 
-    bias_correction1 = 1 - beta1 ** step
-    bias_correction2 = 1 - beta2 ** step
+    bias_correction1 = 1 - beta1**step
+    bias_correction2 = 1 - beta2**step
 
     step_size = lr / bias_correction1
     bias_correction2_sqrt = np.sqrt(bias_correction2)
@@ -64,13 +73,24 @@ def _single_tensor_adamw(param, exp_avg, exp_avg_sq, grad, step_t, max_exp_avg_s
     return param.numpy(), exp_avg.numpy(), exp_avg_sq.numpy(), max_exp_avg_sq.numpy()
 
 
-def apply_adam_w_v2_golden(var, m, v, grad, step, max_grad_norm,
-                           amsgrad: bool=False, maximize: bool=False,
-                           lr: float=0.1, beta1: float=0.1, beta2: float=0.1,
-                           weight_decay: float=0.1, eps: float=0.1,
-                           **kwargs):
-    var_dtype, m_dtype, v_dtype = var.dtype, m.dtype, v.dtype
-    grad_dtype, step_dtype, max_grad_norm_dtype = grad.dtype, step.dtype, max_grad_norm.dtype
+def apply_adam_w_v2_golden(
+    var,
+    m,
+    v,
+    grad,
+    step,
+    max_grad_norm,
+    amsgrad: bool = False,
+    maximize: bool = False,
+    lr: float = 0.1,
+    beta1: float = 0.1,
+    beta2: float = 0.1,
+    weight_decay: float = 0.1,
+    eps: float = 0.1,
+    **kwargs,
+):
+    var_dtype = var.dtype
+    grad_dtype, step_dtype = grad.dtype, step.dtype
 
     if var_dtype.name in ("bfloat16", "float16"):
         var, m, v = var.astype(np.float32), m.astype(np.float32), v.astype(np.float32)
@@ -88,13 +108,27 @@ def apply_adam_w_v2_golden(var, m, v, grad, step, max_grad_norm,
     max_grad_norm_tensor = torch.tensor(max_grad_norm).clone()
 
     res_var, res_m, res_v, res_max_grad_norm = _single_tensor_adamw(
-        var_tensor, m_tensor, v_tensor, grad_tensor,
-        step, max_grad_norm_tensor, lr,
-        beta1, beta2, weight_decay, eps,
-        amsgrad, maximize)
+        var_tensor,
+        m_tensor,
+        v_tensor,
+        grad_tensor,
+        step,
+        max_grad_norm_tensor,
+        lr,
+        beta1,
+        beta2,
+        weight_decay,
+        eps,
+        amsgrad,
+        maximize,
+    )
 
     if var_dtype.name in ("bfloat16", "float16"):
-        res_var, res_m, res_v = res_var.astype(var_dtype), res_m.astype(var_dtype), res_v.astype(var_dtype)
+        res_var, res_m, res_v = (
+            res_var.astype(var_dtype),
+            res_m.astype(var_dtype),
+            res_v.astype(var_dtype),
+        )
         res_max_grad_norm = res_max_grad_norm.astype(var_dtype)
     elif grad_dtype.name in ("bfloat16", "float16"):
         res_max_grad_norm = res_max_grad_norm.astype(grad_dtype)
