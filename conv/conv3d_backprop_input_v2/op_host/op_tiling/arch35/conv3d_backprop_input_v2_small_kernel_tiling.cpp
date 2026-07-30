@@ -395,7 +395,7 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
     return HasSmallKernelBufferBudget();
 }
 
-REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2SmallKernelTiling, 98);
+REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2SmallKernelTiling, 96);
 
 } // namespace Conv
 } // namespace NN
