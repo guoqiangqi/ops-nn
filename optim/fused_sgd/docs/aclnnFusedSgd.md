@@ -264,7 +264,7 @@ aclnnStatus aclnnFusedSgd(
       <td>161002</td>
       <td><ul><li>paramsRef、gradsRef、momentumBufferListOptionalRef、grad_scale的数据类型不在支持的范围之内。</li>
       <li>paramsRef、gradsRef与momentumBufferListOptionalRef及其中各个tensor的数据类型不同。</li>
-      <li>paramsRef、gradsRef与momentumBufferListOptionalRef中tensor的shape维度小于等于8。</li>
+      <li>paramsRef、gradsRef与momentumBufferListOptionalRef中tensor的shape维度大于8。</li>
       <li>paramsRef、gradsRef与momentumBufferListOptionalRef（momentumBufferListOptionalRef不为空时）中相同索引tensor的shape不同。</li>
       <li>paramsRef、gradsRef与momentumBufferListOptionalRef（momentumBufferListOptionalRef不为空时）中有空指针。</li>
       <li>lr、momentum、weightDecay、dampening的值小于0。</li>

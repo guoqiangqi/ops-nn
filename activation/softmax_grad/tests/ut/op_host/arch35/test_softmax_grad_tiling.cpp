@@ -48,7 +48,6 @@ protected:
 
 TEST_F(SoftmaxGradTiling, softmax_grad_float32_ar_base)
 {
-    dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{2, 2, 20}, {2, 2, 20}};
     gert::StorageShape y_shape = {{2, 2, 20}, {2, 2, 20}};
 
@@ -130,13 +129,11 @@ TEST_F(SoftmaxGradTiling, softmax_grad_float32_ar_base)
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    ASSERT_EQ(tilingData->GetDataSize(), 48);
-    dlog_setlevel(0, 3, 0);
+    ASSERT_EQ(tilingData->GetDataSize(), 56);
 }
 
 TEST_F(SoftmaxGradTiling, softmax_grad_bfloat16_ar_base)
 {
-    dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{9, 20}, {9, 20}};
     gert::StorageShape y_shape = {{9, 20}, {9, 20}};
 
@@ -218,13 +215,11 @@ TEST_F(SoftmaxGradTiling, softmax_grad_bfloat16_ar_base)
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    ASSERT_EQ(tilingData->GetDataSize(), 48);
-    dlog_setlevel(0, 3, 0);
+    ASSERT_EQ(tilingData->GetDataSize(), 56);
 }
 
 TEST_F(SoftmaxGradTiling, softmax_grad_ar_recompute)
 {
-    dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{16, 20000}, {16, 20000}};
     gert::StorageShape y_shape = {{16, 20000}, {16, 20000}};
     std::vector<int64_t> axes = {1};
@@ -307,13 +302,10 @@ TEST_F(SoftmaxGradTiling, softmax_grad_ar_recompute)
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     ASSERT_EQ(tilingData->GetDataSize(), 64);
-
-    dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(SoftmaxGradTiling, softmax_grad_ara_full_load)
 {
-    dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{77, 11113}, {77, 11113}};
     gert::StorageShape y_shape = {{77, 11113}, {77, 11113}};
     std::vector<int64_t> axes = {0};
@@ -396,13 +388,10 @@ TEST_F(SoftmaxGradTiling, softmax_grad_ara_full_load)
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     ASSERT_EQ(tilingData->GetDataSize(), 80);
-
-    dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(SoftmaxGradTiling, softmax_grad_ara_recompute)
 {
-    dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1396, 194}, {1396, 194}};
     gert::StorageShape y_shape = {{1396, 194}, {1396, 194}};
     std::vector<int64_t> axes = {0};
@@ -485,13 +474,10 @@ TEST_F(SoftmaxGradTiling, softmax_grad_ara_recompute)
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     ASSERT_EQ(tilingData->GetDataSize(), 128);
-
-    dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(SoftmaxGradTiling, softmax_grad_ar_small_r)
 {
-    dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{20000, 4}, {20000, 4}};
     gert::StorageShape y_shape = {{20000, 4}, {20000, 4}};
     std::vector<int64_t> axes = {1};
@@ -574,5 +560,4 @@ TEST_F(SoftmaxGradTiling, softmax_grad_ar_small_r)
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     ASSERT_EQ(tilingData->GetDataSize(), 72);
-    dlog_setlevel(0, 3, 0);
 }

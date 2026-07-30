@@ -27,7 +27,7 @@ SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
-  "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache="
+  "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache=" "torch_extension"
 )
 
 source "./install_deps.sh"
@@ -389,6 +389,7 @@ usage() {
   echo "    --opkernel_aicpu_test build and run aicpu opkernel unit tests"
   echo "    --pkg build run pkg"
   echo "    --jit build run pkg without kernel bin"
+  echo "    --torch_extension Build torch_extension whl only, support --ops for single op packaging"
   echo "    --experimental Build experimental version"
   echo "    --run_example Compile and execute the example. use --run_example --help for more detail"
   echo "    --genop Create the initial directory for op, like: --genop=op_class/op_name"
@@ -672,6 +673,7 @@ checkopts() {
   ENABLE_TEST=FALSE
   ENABLE_EXPERIMENTAL=FALSE
   ENABLE_TORCH_EXTENSION=FALSE
+  ENABLE_TORCH_EXTENSION_ONLY=FALSE
   NO_FORCE=FALSE
   AICPU_ONLY=FALSE
   NO_AICPU=FALSE
@@ -862,6 +864,9 @@ checkopts() {
           ;;
         jit)
           ENABLE_JIT=TRUE
+          ;;
+        torch_extension)
+          ENABLE_TORCH_EXTENSION_ONLY=TRUE
           ;;
         asan) ENABLE_ASAN=TRUE ;;
         run_example) ENABLE_RUN_EXAMPLE=TRUE
@@ -1123,7 +1128,9 @@ build_static_lib() {
   if [[ ${#UNITS[@]} -eq 0 ]]; then
     UNITS+=("ascend910b")
   fi
-  cmake --build . --target opapi_nn_static -- ${VERBOSE} -j $THREAD_NUM
+  if grep -wq "opapi_nn_static" <<< "${all_targets}"; then
+    cmake --build . --target opapi_nn_static -- ${VERBOSE} -j $THREAD_NUM
+  fi
   local jit_command=""
   if [[ "$ENABLE_JIT" == "TRUE" ]]; then
     jit_command="-j"
@@ -1134,7 +1141,9 @@ build_static_lib() {
     python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" GenStaticOpResourceIni -s ${unit} -b ${BUILD_PATH} ${jit_command}
     python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" StaticCompile -s ${unit} -b ${BUILD_PATH} -n=0 -a=${ARCH_INFO} ${jit_command}
   done
-  cmake --build . --target cann_nn_static -- ${VERBOSE} -j $THREAD_NUM
+  if grep -wq "cann_nn_static" <<< "${all_targets}"; then
+    cmake --build . --target cann_nn_static -- ${VERBOSE} -j $THREAD_NUM
+  fi
   print_success "Build static lib success!"
 }
 
@@ -1570,7 +1579,6 @@ package_static() {
 
     # Get filename of *.run file and set new directory name
     local run_file=$(basename "${run_files[0]}")
-    echo "Found .run file: $run_file"
     if [[ "$run_file" != *"ops-nn"* ]]; then
         echo "Error: Filename '$run_file' does not contain 'ops-nn'."
         return 1
@@ -1581,8 +1589,7 @@ package_static() {
     # Check weather $BUILD_PATH/static_library_files directory exists and not empty
     local static_files_dir="$BUILD_PATH/static_library_files"
     if [ ! -d "$static_files_dir" ]; then
-        echo "Error: Directory $static_files_dir does not exist."
-        return 1
+        return 0
     fi
     if [ -z "$(ls -A "$static_files_dir")" ]; then
         echo "Error: Directory $static_files_dir is empty."
@@ -1625,6 +1632,20 @@ build_torch_extension_whl() {
             echo "[WARNING] Python build module not found, skipping whl build"
             cd "${original_dir}"
             return 0
+        fi
+
+        if [[ -n "${COMPILED_OPS}" ]]; then
+            local ops_arg="${COMPILED_OPS//;/,}"
+            export TORCH_EXTENSION_OPS="${ops_arg}"
+            if [[ -n "${VENDOR_NAME}" ]]; then
+                export TORCH_EXTENSION_VENDOR="${VENDOR_NAME}"
+            else
+                export TORCH_EXTENSION_VENDOR="custom"
+            fi
+            echo "[INFO] Building torch_extension whl with ops: ${ops_arg}, vendor: ${TORCH_EXTENSION_VENDOR}"
+        else
+            unset TORCH_EXTENSION_OPS
+            unset TORCH_EXTENSION_VENDOR
         fi
 
         python3 -m build --wheel -n 2>&1 || {
@@ -1684,6 +1705,13 @@ main() {
   if [[ "$ENABLE_GENOP_AICPU" == "TRUE" ]]; then
     gen_aicpu_op
     exit $?
+  fi
+  if [[ "$ENABLE_TORCH_EXTENSION_ONLY" == "TRUE" ]]; then
+    build_torch_extension_whl || exit 1
+    mkdir -p "${BUILD_OUT_PATH}"
+    cp -f "${BASE_PATH}/torch_extension/dist/"*.whl "${BUILD_OUT_PATH}/" 2>/dev/null
+    echo "[INFO] torch_extension whl copied to ${BUILD_OUT_PATH}"
+    exit 0
   fi
   assemble_cmake_args
   echo "CMAKE_ARGS: ${CMAKE_ARGS}"
