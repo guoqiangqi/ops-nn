@@ -750,3 +750,39 @@ TEST_F(l2BatchNormTest, ascend950PR_3807_l2_batch_norm_bf16_input_fp16_weight_bi
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }
+
+TEST_F(l2BatchNormTest, l2_batch_norm_infer_empty_input_null_save_mean_var)
+{
+    auto selfDesc = TensorDesc({0, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto weightDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1});
+    auto biasDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0});
+    auto rMeanDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0});
+    auto rVarDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1});
+    auto outDesc = TensorDesc({0, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnBatchNorm, INPUT(selfDesc, weightDesc, biasDesc, rMeanDesc, rVarDesc, false, 0.1, 1e-5),
+                        OUTPUT(outDesc, nullptr, nullptr));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+TEST_F(l2BatchNormTest, l2_batch_norm_infer_empty_input_with_save_mean_var)
+{
+    auto selfDesc = TensorDesc({0, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto weightDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1});
+    auto biasDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0});
+    auto rMeanDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0});
+    auto rVarDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1});
+    auto outDesc = TensorDesc({0, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto meanDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto varDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnBatchNorm, INPUT(selfDesc, weightDesc, biasDesc, rMeanDesc, rVarDesc, false, 0.1, 1e-5),
+                        OUTPUT(outDesc, meanDesc, varDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}

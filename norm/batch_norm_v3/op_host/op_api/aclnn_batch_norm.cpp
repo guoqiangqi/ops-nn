@@ -286,11 +286,15 @@ aclnnStatus aclnnBatchNormGetWorkspaceSize(const aclTensor* input, const aclTens
     CHECK_RET(CheckNotNull(input, output, saveMean, saveInvstd, training), ACLNN_ERR_PARAM_NULLPTR);
 
     if (input->IsEmpty()) {
-        auto ret = op::ProcessEmptyTensorWithValue(saveMean, 0, uniqueExecutor.get());
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        ret = op::ProcessEmptyTensorWithValue(saveInvstd, std::numeric_limits<float>::quiet_NaN(),
-                                              uniqueExecutor.get());
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        if (saveMean != nullptr) {
+            auto ret = op::ProcessEmptyTensorWithValue(saveMean, 0, uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        if (saveInvstd != nullptr) {
+            auto ret = op::ProcessEmptyTensorWithValue(saveInvstd, std::numeric_limits<float>::quiet_NaN(),
+                                                       uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
