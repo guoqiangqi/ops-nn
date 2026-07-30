@@ -8,8 +8,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+import os
+
 import torch
 from torch.library import impl
+from torch.utils.cpp_extension import load
 
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
@@ -17,9 +20,10 @@ from cann_ops_nn.op_builder import OpBuilder, get_as_library
 class SwigluGroupQuantBackwardOpBuilder(OpBuilder):
     def __init__(self):
         super().__init__("swiglu_group_quant_backward")
+        self._op_dir = os.path.dirname(os.path.abspath(__file__))
 
     def sources(self):
-        return ["csrc/activation/swiglu_group_quant_backward.cpp"]
+        return ["csrc/swiglu_group_quant_backward.cpp"]
 
     def schema(self):
         return (
@@ -39,6 +43,22 @@ class SwigluGroupQuantBackwardOpBuilder(OpBuilder):
             else:
                 grad_weight = x.new_empty([0], dtype=torch.float32)
             return grad_x, grad_weight
+
+    def load(self, verbose=True):
+        self._ensure_initialized()
+        if self.name in self.__class__._loaded_ops:
+            return self.__class__._loaded_ops[self.name]
+
+        op_module = load(
+            name=self.name,
+            sources=[os.path.join(self._op_dir, s) for s in self.sources()],
+            extra_include_paths=self.get_absolute_paths(self.include_paths()),
+            extra_cflags=self.cxx_args(),
+            extra_ldflags=self.extra_ldflags(),
+            verbose=verbose,
+        )
+        self.__class__._loaded_ops[self.name] = op_module
+        return op_module
 
 
 builder = SwigluGroupQuantBackwardOpBuilder()
