@@ -1,4 +1,4 @@
-# aclnnSituGluBackward
+# aclnnSituGluGrad
 
 [ 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/situ_glu_grad)
 
@@ -42,13 +42,13 @@
 
 ## 功能说明
 
-- 接口功能：SiTU门控线性单元（SiTU Gated Linear Unit）激活函数的反向梯度计算。根据上游梯度grad_y和前向输入x，计算输入x的梯度grad_x。
+- 接口功能：SiTU门控线性单元（SiTU Gated Linear Unit）激活函数的反向梯度计算。根据上游梯度gradY和前向输入x，计算输入x的梯度grad_x。
 
 - 计算公式：
 
-  对给定的输入张量x（维度为[..., cut]，cut为偶数，令h = cut // 2）和上游梯度grad_y（维度为[..., h]），aclnnSituGluBackward对其执行以下计算：
+  对给定的输入张量x（维度为[..., cut]，cut为偶数，令h = cut // 2）和上游梯度gradY（维度为[..., h]），aclnnSituGluGrad对其执行以下计算：
 
-  1. 根据activate_left切分x为gate和up（各shape为[..., h]）。
+  1. 根据activateLeft切分x为gate和up（各shape为[..., h]）。
 
   2. 计算前向中间量：
 
@@ -56,10 +56,10 @@
      t = \tanh\left(\frac{gate}{\beta}\right), \quad s = \sigma(gate), \quad situ\_a = \beta \cdot t \cdot s
      $$
 
-     当linear_beta > 0时：
+     当linearBeta > 0时：
 
      $$
-     up' = linear\_beta \cdot \tanh\left(\frac{up}{linear\_beta}\right)
+     up' = linearBeta \cdot \tanh\left(\frac{up}{linearBeta}\right)
      $$
 
      否则up' = up。
@@ -67,7 +67,7 @@
   3. 乘积法则：
 
      $$
-     grad\_situ\_a = grad\_y \cdot up', \quad grad\_up' = grad\_y \cdot situ\_a
+     grad\_situ\_a = gradY \cdot up', \quad grad\_up' = gradY \cdot situ\_a
      $$
 
   4. gate梯度：
@@ -78,46 +78,46 @@
 
   5. up梯度：
 
-     - linear_beta > 0时：
+     - linearBeta > 0时：
 
      $$
-     grad\_up = grad\_up' \cdot \left(1 - \tanh^2\left(\frac{up}{linear\_beta}\right)\right)
+     grad\_up = grad\_up' \cdot \left(1 - \tanh^2\left(\frac{up}{linearBeta}\right)\right)
      $$
 
-     - linear_beta ≤ 0时：
+     - linearBeta ≤ 0时：
 
      $$
      grad\_up = grad\_up'
      $$
 
-  6. 根据activate_left将grad_gate、grad_up拼接为grad_x（shape与x一致）。
+  6. 根据activateLeft将grad_gate、grad_up拼接为grad_x（shape与x一致）。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用"aclnnSituGluBackwardGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnSituGluBackward"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用"aclnnSituGluGradGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnSituGluGrad"接口执行计算。
 
 ```cpp
-aclnnStatus aclnnSituGluBackwardGetWorkspaceSize(
-    const aclTensor *grad_y,
+aclnnStatus aclnnSituGluGradGetWorkspaceSize(
+    const aclTensor *gradY,
     const aclTensor *x,
-    int64_t          dim,
-    double           beta,
-    double           linear_beta,
-    bool             activate_left,
-    const aclTensor *grad_x,
-    uint64_t        *workspaceSize,
-    aclOpExecutor   **executor)
+    int64_t dim,
+    double beta,
+    double linearBeta,
+    bool activateLeft,
+    const aclTensor *out,
+    uint64_t *workspaceSize,
+    aclOpExecutor **executor)
 ```
 
 ```cpp
-aclnnStatus aclnnSituGluBackward(
-    void          *workspace,
-    uint64_t       workspaceSize,
+aclnnStatus aclnnSituGluGrad(
+    void *workspace,
+    uint64_t workspaceSize,
     aclOpExecutor *executor,
-    aclrtStream    stream)
+    aclrtStream stream)
 ```
 
-## aclnnSituGluBackwardGetWorkspaceSize
+## aclnnSituGluGradGetWorkspaceSize
 
 - **参数说明**
 
@@ -144,10 +144,10 @@ aclnnStatus aclnnSituGluBackward(
     </tr></thead>
   <tbody>
     <tr>
-      <td>grad_y（aclTensor*）</td>
+      <td>gradY（aclTensor*）</td>
       <td>输入</td>
-      <td>公式中的输入grad_y，表示上游梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>输入不支持包含±inf或nan。</li><li>shape在入参dim对应的维度上为x的一半，其他维度与x一致。</li><li>数据类型与x一致。</li></ul></td>
+      <td>公式中的输入gradY，表示上游梯度。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape在入参dim对应的维度上为x的一半，其他维度与x一致。</li><li>数据类型与x一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -157,7 +157,7 @@ aclnnStatus aclnnSituGluBackward(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入x，表示前向输入。</td>
-      <td><ul><li>不支持空Tensor。</li><li>输入不支持包含±inf或nan。</li><li>shape必须在入参dim对应的维度上为偶数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape必须在入参dim对应的维度上为偶数。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -167,7 +167,7 @@ aclnnStatus aclnnSituGluBackward(
       <td>dim（int64_t）</td>
       <td>输入</td>
       <td>公式中的输入dim，表示对x进行合轴以及切分的维度序号。</td>
-      <td>取值范围为[-x.dim(), x.dim()-1]，默认-1。</td>
+      <td>取值范围为[-x.dim(), x.dim()-1]。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -177,34 +177,34 @@ aclnnStatus aclnnSituGluBackward(
       <td>beta（double）</td>
       <td>输入</td>
       <td>公式中的输入beta，SiTU门控部分的缩放系数。</td>
-      <td>建议为非零值，默认1.0。</td>
+      <td>建议为非零值。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>linear_beta（double）</td>
+      <td>linearBeta（double）</td>
       <td>输入</td>
-      <td>公式中的输入linear_beta，up路径线性tanh的缩放系数。小于等于0时up路径不进行变换。</td>
-      <td>默认0.0。</td>
+      <td>公式中的输入linearBeta，up路径线性tanh的缩放系数。小于等于0时up路径不进行变换。</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>activate_left（bool）</td>
+      <td>activateLeft（bool）</td>
       <td>输入</td>
-      <td>公式中的输入activate_left，表示切分x时gate是否为前半部分。</td>
-      <td>true表示gate为前半、up为后半；false表示gate为后半、up为前半。默认true。</td>
+      <td>公式中的输入activateLeft，表示切分x时gate是否为前半部分。</td>
+      <td>true表示gate为前半、up为后半；false表示gate为后半、up为前半。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>grad_x（aclTensor*）</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的输出grad_x，表示输入梯度。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape与x一致。</li><li>数据类型与x一致。</li></ul></td>
@@ -257,28 +257,28 @@ aclnnStatus aclnnSituGluBackward(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>grad_y、x、grad_x存在空指针。</td>
+      <td>gradY、x、out存在空指针。</td>
     </tr>
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="5">161002</td>
-      <td>grad_y、x或grad_x的数据类型不在支持的范围之内。</td>
+      <td>gradY、x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>grad_y、x或grad_x的shape维度不在支持的范围之内。</td>
+      <td>gradY、x或out的shape维度不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>dim不在指定的取值范围内或x在dim对应维度上不能被2整除。</td>
     </tr>
     <tr>
-      <td>grad_y的维度数与x不一致，或grad_y在dim对应维度上的大小不等于x的一半。</td>
+      <td>gradY的维度数与x不一致，或gradY在dim对应维度上的大小不等于x的一半。</td>
     </tr>
     <tr>
-      <td>grad_y的数据类型与x不匹配。</td>
+      <td>gradY的数据类型与x不匹配。</td>
     </tr>
   </tbody></table>
 
-## aclnnSituGluBackward
+## aclnnSituGluGrad
 
 - **参数说明**
 
@@ -303,7 +303,7 @@ aclnnStatus aclnnSituGluBackward(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnSituGluBackwardGetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnSituGluGradGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -323,13 +323,12 @@ aclnnStatus aclnnSituGluBackward(
 
 ## 约束说明
 
-- 确定性说明：aclnnSituGluBackward默认确定性实现。
+- 确定性说明：aclnnSituGluGrad默认确定性实现。
 - 输入数据类型支持FLOAT（float32）、FLOAT16（fp16）、BFLOAT16（bf16），输出数据类型与输入保持一致；fp16/bf16输入时算子内部统一转为float32计算后再转回原数据类型。
-- 输入x在dim维度上的大小必须为偶数，grad_y在dim维度上的大小为x的一半。
-- dim取值范围为[-x.dim(), x.dim()-1]，默认-1。
-- 输入不支持包含±inf或nan。
-- grad_y的维度数与x一致，grad_y在dim对应维度上的大小不等于x的一半。
-- grad_x的shape与x一致，数据类型与x一致。
+- 输入x在dim维度上的大小必须为偶数，gradY在dim维度上的大小为x的一半。
+- dim取值范围为[-x.dim(), x.dim()-1]。
+- gradY的维度数与x一致，gradY在dim对应维度上的大小等于x的一半。
+- out的shape与x一致，数据类型与x一致。
 - 不支持非连续Tensor。
 
 ## 调用示例
@@ -342,7 +341,7 @@ aclnnStatus aclnnSituGluBackward(
   #include <iostream>
   #include <vector>
   #include "acl/acl.h"
-  #include "aclnnop/aclnn_situ_glu_backward.h"
+  #include "aclnnop/aclnn_situ_glu_grad.h"
 
   #define CHECK_RET(cond, return_expr) \
       do {                             \
@@ -425,8 +424,8 @@ aclnnStatus aclnnSituGluBackward(
 
       int64_t dim = -1;
       double beta = 1.0;
-      double linear_beta = 0.0;
-      bool activate_left = true;
+      double linearBeta = 0.0;
+      bool activateLeft = true;
       ret = CreateAclTensor(gradYHostData, gradYShape, &gradYDeviceAddr, aclDataType::ACL_FLOAT, &gradY);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
@@ -436,16 +435,16 @@ aclnnStatus aclnnSituGluBackward(
 
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
-      ret = aclnnSituGluBackwardGetWorkspaceSize(gradY, x, dim, beta, linear_beta, activate_left, gradX,
-                                                  &workspaceSize, &executor);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+      ret = aclnnSituGluGradGetWorkspaceSize(gradY, x, dim, beta, linearBeta, activateLeft, gradX,
+                                              &workspaceSize, &executor);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
       void* workspaceAddr = nullptr;
       if (workspaceSize > 0) {
           ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
           CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
       }
-      ret = aclnnSituGluBackward(workspaceAddr, workspaceSize, executor, stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluBackward failed. ERROR: %d\n", ret); return ret);
+      ret = aclnnSituGluGrad(workspaceAddr, workspaceSize, executor, stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluGrad failed. ERROR: %d\n", ret); return ret);
 
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
@@ -479,13 +478,13 @@ aclnnStatus aclnnSituGluBackward(
 
 <font color="#FF0000">**（暂时只对内，md文件上传gitee前需删除！！）**</font>
 
-### 计算图一：
+### 计算图：
 
-场景：当输入数据类型为FLOAT（float32）时，直接使用float32完成反向梯度计算。
+场景：L0层计算图，描述算子的数学计算流程。
 
 ```mermaid
 graph LR
-    A[(grad_y)] --> B[grad_y]
+    A[(gradY)] --> B[gradY]
     C[(x)] --> D([Split])
     D --> E[gate]
     D --> F[up]
@@ -496,74 +495,29 @@ graph LR
     I --> K([beta * t * s])
     J --> K
     K --> L[situ_a]
-    F --> M{linear_beta > 0?}
-    M -->|是| N([linear_beta * tanh up/linear_beta])
-    M -->|否| O[up 原值]
+    F --> M{linearBeta > 0?}
+    M -->|是| N([linearBeta * tanh up/linearBeta])
+    M -->|否| O[up]
     N --> P[up']
     O --> P
-    B --> Q([grad_y * up'])
+    B --> Q([gradY * up'])
     P --> Q
     Q --> R[grad_situ_a]
-    B --> S([grad_y * situ_a])
+    B --> S([gradY * situ_a])
     L --> S
     S --> T[grad_up']
     R --> U([grad_situ_a * s * 1-t^2 + beta*t*1-s])
     J --> U
     I --> U
     U --> V[grad_gate]
-    T --> W{linear_beta > 0?}
-    W -->|是| X([grad_up' * 1 - tanh^2 up/linear_beta])
+    T --> W{linearBeta > 0?}
+    W -->|是| X([grad_up' * 1 - tanh^2 up/linearBeta])
     W -->|否| Y[grad_up']
     X --> Z[grad_up]
     Y --> Z
     V --> AA([Concat])
     Z --> AA
     AA --> AB[(grad_x)]
-```
-
-### 计算图二：
-
-场景：当输入数据类型为FLOAT16（fp16）或BFLOAT16（bf16）时，先将输入转为float32计算，最后再转回原数据类型。
-
-```mermaid
-graph LR
-    A[(grad_y fp16/bf16)] --> A2([Cast to fp32])
-    B[(x fp16/bf16)] --> B2([Cast to fp32])
-    A2 --> C[grad_y fp32]
-    B2 --> D([Split])
-    D --> E[gate fp32]
-    D --> F[up fp32]
-    E --> G([tanh gate/beta])
-    E --> H([sigmoid gate])
-    G --> I[t]
-    H --> J[s]
-    I --> K([beta * t * s])
-    J --> K
-    K --> L[situ_a]
-    F --> M{linear_beta > 0?}
-    M -->|是| N([linear_beta * tanh up/linear_beta])
-    M -->|否| O[up 原值]
-    N --> P[up']
-    O --> P
-    C --> Q([grad_y * up'])
-    P --> Q
-    Q --> R[grad_situ_a]
-    C --> S([grad_y * situ_a])
-    L --> S
-    S --> T[grad_up']
-    R --> U([grad_gate 计算])
-    J --> U
-    I --> U
-    U --> V[grad_gate]
-    T --> W{linear_beta > 0?}
-    W -->|是| X([grad_up' * 1 - tanh^2])
-    W -->|否| Y[grad_up']
-    X --> Z[grad_up]
-    Y --> Z
-    V --> AA([Concat])
-    Z --> AA
-    AA --> AB([Cast to fp16/bf16])
-    AB --> AC[(grad_x)]
 ```
 
 ## 附录（不对外，代码上库评审需要，md文件上gitcode前删除）
@@ -614,14 +568,14 @@ REG_OP(SituGluGrad)
 
 以下场景会出现参数校验异常：
 
-1. 传入的grad_y、x、grad_x是空指针时。
-2. grad_y或x的数据类型不在支持的范围之内。
-3. grad_y或x的shape维度不在支持的范围之内。
+1. 传入的gradY、x、out是空指针时。
+2. gradY或x的数据类型不在支持的范围之内。
+3. gradY或x的shape维度不在支持的范围之内。
 4. dim不在取值范围[-x.dim(), x.dim()-1]内。
 5. x在dim对应维度上的大小不能被2整除。
-6. grad_y的维度数与x不一致。
-7. grad_y在dim对应维度上的大小不等于x的一半。
-8. grad_y的数据类型与x不匹配。
+6. gradY的维度数与x不一致。
+7. gradY在dim对应维度上的大小不等于x的一半。
+8. gradY的数据类型与x不匹配。
 
 ### 6. 兼容性说明
 
