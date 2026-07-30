@@ -18,6 +18,7 @@
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
+#include "op_host/tiling_util.h"
 
 using namespace std;
 namespace optiling {
@@ -306,6 +307,10 @@ void FusedSgdTiling::SetTilingData(FusedSgdTilingData* tilingData)
 ge::graphStatus Tiling4FusedSgd(gert::TilingContext* context)
 {
     OP_LOGD(context, "Tiling4FusedSgd");
+    // A5 (Ascend950 / DAV_3510) RegBase 走独立 tiling（隔离 UB 字节模型）；A2/A3 走以下 MemBase 路径。
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        return Tiling4FusedSgdRegbase(context);
+    }
     FusedSgdTiling tiling(context);
     OP_CHECK_IF(tiling.GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
                 return ge::GRAPH_FAILED);

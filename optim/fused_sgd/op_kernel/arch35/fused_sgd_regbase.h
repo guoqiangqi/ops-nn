@@ -36,6 +36,114 @@ constexpr int32_t INDEX_GRADS = 1;
 constexpr int32_t INDEX_MOMENTUM = 2;
 constexpr int32_t VL_SIZE = platform::GetVRegSize();
 
+// ===========================================================================
+// VF 拆分（VF_CALL 风格）：融合链拆为 3 组阶段 __simd_vf__ 自由函数，经 asc_vf_call 调用。
+//   组间 fp32 中间值经单块 fp32 临时 UB（tmpUb）缓存；Load/Store 用 ops_vf:: 的
+//   __simd_callee__ 辅助（VF 内合法调用，传 RegTensor 引用）。数学语义、边界、
+//   g̃/mom/param 回写值与单 VF 版本逐步对齐。
+// ---------------------------------------------------------------------------
+
+// 组 A：gradscale + 捕获 g̃ + maximize + weight_decay → g_wd，Store 到 fp32 临时 UB。
+template <typename T>
+__simd_vf__ inline void FusedSgdStageAVF(__local_mem__ T* inParamsUb, __local_mem__ T* inGradsUb,
+                                         __local_mem__ T* outGradsUb, __local_mem__ float* tmpUb, float invGradScale,
+                                         float weightDecay, bool hasGradScale, bool maximize, bool hasWeightDecay,
+                                         uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+{
+    using AscendC::MicroAPI::Add, AscendC::MicroAPI::Muls;
+    MaskReg maskReg;
+    RegTensor<float> paramReg;
+    RegTensor<float> gradReg;
+    RegTensor<float> gScaledReg;  // g̃：缩放后未取负，用于回写 grads_ref
+    RegTensor<float> tmpReg;
+    uint32_t sreg = count;
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        uint32_t off = i * oneRepeatSize;
+        maskReg = UpdateMask<float>(sreg);
+        ops_vf::LoadOneTensorForDtypeT<T>(inParamsUb, paramReg, maskReg, off);
+        ops_vf::LoadOneTensorForDtypeT<T>(inGradsUb, gradReg, maskReg, off);
+        // Step 1: g_scaled = grads * (1/grad_scale)，并捕获 g̃ 回写 out grads 槽
+        if (hasGradScale) {
+            Muls(gradReg, gradReg, invGradScale, maskReg);
+            Muls(gScaledReg, gradReg, 1.0f, maskReg);
+            ops_vf::StoreOneTensorForDtypeT<T>(outGradsUb, gScaledReg, maskReg, off);
+        }
+        // Step 2: 最大化 g_max = -g_scaled（在 g̃ 捕获之后）
+        if (maximize) {
+            Muls(gradReg, gradReg, -1.0f, maskReg);
+        }
+        // Step 3: 权重衰减 g_wd = g_max + weight_decay * params
+        if (hasWeightDecay) {
+            Muls(tmpReg, paramReg, weightDecay, maskReg);
+            Add(gradReg, gradReg, tmpReg, maskReg);
+        }
+        // g_wd → fp32 临时 UB（fp32 helper 无 cast）
+        ops_vf::StoreOneTensorForDtypeT<float>(tmpUb, gradReg, maskReg, off);
+    }
+}
+
+// 组 B：动量更新（读 g_wd + mom）→ 回写 mom + 计算 g_final → 覆盖临时 UB。
+template <typename T>
+__simd_vf__ inline void FusedSgdStageBVF(__local_mem__ T* inMomentumUb, __local_mem__ T* outMomentumUb,
+                                         __local_mem__ float* tmpUb, float momentum, float oneMinusDampening,
+                                         bool isFirstStep, bool nesterov, uint32_t count, uint32_t oneRepeatSize,
+                                         uint16_t repeatTimes)
+{
+    using AscendC::MicroAPI::Add, AscendC::MicroAPI::Muls;
+    MaskReg maskReg;
+    RegTensor<float> gradReg;  // 入：g_wd；出：g_final
+    RegTensor<float> momReg;
+    RegTensor<float> tmpReg;
+    uint32_t sreg = count;
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        uint32_t off = i * oneRepeatSize;
+        maskReg = UpdateMask<float>(sreg);
+        ops_vf::LoadOneTensorForDtypeT<float>(tmpUb, gradReg, maskReg, off);
+        ops_vf::LoadOneTensorForDtypeT<T>(inMomentumUb, momReg, maskReg, off);
+        // Step 4: 动量更新
+        if (isFirstStep) {
+            Muls(momReg, gradReg, 1.0f, maskReg);  // v_next = g_wd
+        } else {
+            // v_next = momentum * x + (1 - dampening) * g_wd
+            Muls(momReg, momReg, momentum, maskReg);
+            Muls(tmpReg, gradReg, oneMinusDampening, maskReg);
+            Add(momReg, momReg, tmpReg, maskReg);
+        }
+        ops_vf::StoreOneTensorForDtypeT<T>(outMomentumUb, momReg, maskReg, off);
+        // Step 5: nesterov / final grad
+        if (nesterov) {
+            Muls(tmpReg, momReg, momentum, maskReg);  // g_final = g_wd + momentum * v_next
+            Add(gradReg, gradReg, tmpReg, maskReg);
+        } else {
+            Muls(gradReg, momReg, 1.0f, maskReg);  // g_final = v_next
+        }
+        ops_vf::StoreOneTensorForDtypeT<float>(tmpUb, gradReg, maskReg, off);
+    }
+}
+
+// 组 C：读 param + g_final → params = params - lr * g_final，Store 到 out params 槽。
+template <typename T>
+__simd_vf__ inline void FusedSgdStageCVF(__local_mem__ T* inParamsUb, __local_mem__ T* outParamsUb,
+                                         __local_mem__ float* tmpUb, float lr, uint32_t count, uint32_t oneRepeatSize,
+                                         uint16_t repeatTimes)
+{
+    using AscendC::MicroAPI::Muls, AscendC::MicroAPI::Sub;
+    MaskReg maskReg;
+    RegTensor<float> paramReg;
+    RegTensor<float> gradReg;  // g_final
+    uint32_t sreg = count;
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        uint32_t off = i * oneRepeatSize;
+        maskReg = UpdateMask<float>(sreg);
+        ops_vf::LoadOneTensorForDtypeT<T>(inParamsUb, paramReg, maskReg, off);
+        ops_vf::LoadOneTensorForDtypeT<float>(tmpUb, gradReg, maskReg, off);
+        // Step 6: 参数更新 params = params - lr * g_final
+        Muls(gradReg, gradReg, lr, maskReg);
+        Sub(paramReg, paramReg, gradReg, maskReg);
+        ops_vf::StoreOneTensorForDtypeT<T>(outParamsUb, paramReg, maskReg, off);
+    }
+}
+
 // T = 输入/输出窄类型（float / half / bfloat16_t）；ScalarT 恒 float（fp32 中间计算）。
 template <typename T, typename ScalarT>
 class FusedSgdRegbase {
@@ -69,16 +177,13 @@ public:
             momentumOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(momentum_buffer_list_out));
         }
 
-        // UB 布局对齐 A2/A3：
-        //  - FP32 分支：inQue = outQue = coreCalcMax * sizeof(T) * 3
-        //  - FP16/BF16 分支：inQue = coreCalcMax*(sizeof(T)+sizeof(float))*3，outQue = coreCalcMax*sizeof(float)*3
-        if constexpr (IsSameType<T, float>::value) {
-            pipe_->InitBuffer(inQue_, BUFFER_NUM, coreCalcMax_ * sizeof(T) * 3);
-            pipe_->InitBuffer(outQue_, BUFFER_NUM, coreCalcMax_ * sizeof(T) * 3);
-        } else {
-            pipe_->InitBuffer(inQue_, BUFFER_NUM, coreCalcMax_ * (sizeof(T) + sizeof(float)) * 3);
-            pipe_->InitBuffer(outQue_, BUFFER_NUM, coreCalcMax_ * sizeof(float) * 3);
-        }
+        // UB 布局（RegBase 专用字节模型，与 host CalculateOutputInfoRegbase 一致）：
+        //  窄类型槽即为最终布局，inQue = outQue = coreCalcMax * sizeof(T) * 3（3 槽：params/grads/momentum）。
+        //  VF 拆分实验：融合链拆为 3 组阶段 VF，组间 fp32 中间值经单块 fp32 临时 UB 缓存
+        //  （单缓冲，coreCalcMax 个 fp32；host coreOnesize 已 +sizeof(float) 预留）。
+        pipe_->InitBuffer(inQue_, BUFFER_NUM, coreCalcMax_ * sizeof(T) * 3);
+        pipe_->InitBuffer(outQue_, BUFFER_NUM, coreCalcMax_ * sizeof(T) * 3);
+        pipe_->InitBuffer(tmpBuf_, coreCalcMax_ * sizeof(float));
 
         paramsOffset_ = coreCalcMax_ * INDEX_PARAMS;
         gradsOffset_ = coreCalcMax_ * INDEX_GRADS;
@@ -128,33 +233,26 @@ public:
     }
 
 private:
-    template <AscendC::HardEvent hardEvent>
-    __aicore__ inline void PipeSync()
+    // 三段式流水（CopyIn / Compute / CopyOut），经 TQue EnQue/DeQue 让框架自动插入跨流水依赖并
+    // 启用双缓冲（BUFFER_NUM=2）：MTE2(N+1) ∥ V(N) ∥ MTE3(N-1) 在 tile / tensor 间重叠。
+    // 取代旧的逐点 PipeSync 全栅栏（SetFlag 紧接 WaitFlag）串行模型。
+    __aicore__ inline void CopyIn(const uint64_t offset, const uint64_t dataCount)
     {
-        int32_t eventID = static_cast<int32_t>(GetTPipePtr()->FetchEventID(hardEvent));
-        AscendC::SetFlag<hardEvent>(eventID);
-        AscendC::WaitFlag<hardEvent>(eventID);
-    }
-
-    __aicore__ inline void ComputeTile(const uint64_t index, const uint64_t dataCount)
-    {
-        uint64_t offset = index * coreCalcMax_;
         DataCopyParams copyParams = {1, static_cast<uint16_t>(dataCount * sizeof(T)), 0, 0};
         DataCopyPadParams padParams = {false, 0, 0, 0};
-
         LocalTensor<T> inLocal = inQue_.template AllocTensor<T>();
-        LocalTensor<T> outLocal = outQue_.template AllocTensor<T>();
-
-        // CopyIn：GM -> UB（params/grads，有动量时 x）
-        PipeSync<AscendC::HardEvent::MTE3_MTE2>();
-        PipeSync<AscendC::HardEvent::S_MTE2>();
-        PipeSync<AscendC::HardEvent::V_MTE2>();
         DataCopyPad(inLocal[paramsOffset_], gmParams_[offset], copyParams, padParams);
         DataCopyPad(inLocal[gradsOffset_], gmGrads_[offset], copyParams, padParams);
         if (useMomentum_) {
             DataCopyPad(inLocal[momentumOffset_], gmMomentum_[offset], copyParams, padParams);
         }
-        PipeSync<AscendC::HardEvent::MTE2_V>();
+        inQue_.EnQue(inLocal);
+    }
+
+    __aicore__ inline void Compute(const uint64_t dataCount)
+    {
+        LocalTensor<T> inLocal = inQue_.template DeQue<T>();
+        LocalTensor<T> outLocal = outQue_.template AllocTensor<T>();
 
         // 窄类型输出槽（out UB 为 fp32 中间区，Store 时由 helper Cast 回窄类型；
         // fp32 分支 out UB 即窄类型本身）。out 三槽复用为 g̃ / momentum / params 输出。
@@ -162,7 +260,7 @@ private:
         __local_mem__ T* outUb = (__ubuf__ T*)outLocal.GetPhyAddr();
 
         // 三个输出 UB 槽（窄类型视角偏移与输入一致）
-        __local_mem__ T* outGradsUb = outUb + gradsOffset_;      // g̃ 输出
+        __local_mem__ T* outGradsUb = outUb + gradsOffset_;       // g̃ 输出
         __local_mem__ T* outMomentumUb = outUb + momentumOffset_; // v_next 输出
         __local_mem__ T* outParamsUb = outUb + paramsOffset_;     // params 输出
 
@@ -172,7 +270,6 @@ private:
 
         uint32_t dataCountPerLoop = VL_SIZE / sizeof(float);
         uint16_t repeatTimes = static_cast<uint16_t>((dataCount + dataCountPerLoop - 1) / dataCountPerLoop);
-        uint32_t sreg = static_cast<uint32_t>(dataCount);
 
         float invGradScale = invGradScale_;
         float weightDecay = weightDecay_;
@@ -186,86 +283,36 @@ private:
         bool isFirstStep = (isFirstStep_ != 0);
         bool nesterov = (nesterov_ != 0);
 
-        // 单 VF 作用域完成整条融合链：所有中间值保留在 RegTensor<float>。
-        // g̃（缩放后、maximize 前）在寄存器内捕获后 Store 到 out grads 槽；
-        // GM 回写全部在 VF 作用域外、按 A2/A3 时序执行。
-        __VEC_SCOPE__
-        {
-            MaskReg maskReg;
-            RegTensor<float> paramReg;
-            RegTensor<float> gradReg;
-            RegTensor<float> momReg;
-            RegTensor<float> gScaledReg;  // g̃：缩放后未取负，用于回写 grads_ref
-            RegTensor<float> tmpReg;
+        // VF 拆分（VF_CALL 风格）：融合链拆为 3 组阶段 __simd_vf__ 自由函数，经 asc_vf_call 调用；
+        // 组间 fp32 中间值经单块 fp32 临时 UB（tmpUb）缓存（Compute 内产生并消费，故保持 TBuf）。
+        LocalTensor<float> tmpLocal = tmpBuf_.Get<float>();
+        __local_mem__ float* tmpUb = (__ubuf__ float*)tmpLocal.GetPhyAddr();
 
-            for (uint16_t i = 0; i < repeatTimes; i++) {
-                uint32_t off = i * dataCountPerLoop;
-                maskReg = UpdateMask<float>(sreg);
+        // 组 A：gradscale + 捕获 g̃ + maximize + weight_decay → g_wd → fp32 临时 UB
+        asc_vf_call<FusedSgdStageAVF<T>>(inParamsUb, inGradsUb, outGradsUb, tmpUb, invGradScale, weightDecay,
+                                         hasGradScale, maximize, hasWeightDecay, static_cast<uint32_t>(dataCount),
+                                         dataCountPerLoop, repeatTimes);
 
-                // Load + (fp16/bf16) Cast 升 fp32
-                ops::LoadOneTensorForDtypeT<T>(inParamsUb, paramReg, maskReg, off);
-                ops::LoadOneTensorForDtypeT<T>(inGradsUb, gradReg, maskReg, off);
-                if (useMomentum) {
-                    ops::LoadOneTensorForDtypeT<T>(inMomentumUb, momReg, maskReg, off);
-                }
-
-                // Step 1: 梯度缩放 g_scaled = grads * (1/grad_scale)
-                if (hasGradScale) {
-                    Muls(gradReg, gradReg, invGradScale, maskReg);
-                }
-                // 捕获 g̃（= g_scaled，缩放后未取负），Store 到 out grads 槽用于回写 grads_ref
-                if (hasGradScale) {
-                    Muls(gScaledReg, gradReg, 1.0f, maskReg);
-                    ops::StoreOneTensorForDtypeT<T>(outGradsUb, gScaledReg, maskReg, off);
-                }
-
-                // Step 2: 最大化 g_max = -g_scaled（在 g̃ 捕获之后，不污染回写值）
-                if (maximize) {
-                    Muls(gradReg, gradReg, -1.0f, maskReg);
-                }
-
-                // Step 3: 权重衰减 g_wd = g_max + weight_decay * params
-                if (hasWeightDecay) {
-                    Muls(tmpReg, paramReg, weightDecay, maskReg);
-                    Add(gradReg, gradReg, tmpReg, maskReg);
-                }
-
-                // Step 4: 动量更新
-                if (useMomentum) {
-                    if (isFirstStep) {
-                        // v_next = g_wd
-                        Muls(momReg, gradReg, 1.0f, maskReg);
-                    } else {
-                        // v_next = momentum * x + (1 - dampening) * g_wd
-                        Muls(momReg, momReg, momentum, maskReg);
-                        Muls(tmpReg, gradReg, oneMinusDampening, maskReg);
-                        Add(momReg, momReg, tmpReg, maskReg);
-                    }
-                    // 动量写回 out momentum 槽（GM 回写在作用域外）
-                    ops::StoreOneTensorForDtypeT<T>(outMomentumUb, momReg, maskReg, off);
-
-                    // Step 5: nesterov / final grad
-                    if (nesterov) {
-                        // g_final = g_wd + momentum * v_next
-                        Muls(tmpReg, momReg, momentum, maskReg);
-                        Add(gradReg, gradReg, tmpReg, maskReg);
-                    } else {
-                        // g_final = v_next
-                        Muls(gradReg, momReg, 1.0f, maskReg);
-                    }
-                }
-                // 无动量：gradReg 保持 g_wd，即 g_final（对齐 A2/A3）
-
-                // Step 6: 参数更新 params = params - lr * g_final
-                Muls(gradReg, gradReg, lr, maskReg);
-                Sub(paramReg, paramReg, gradReg, maskReg);
-                ops::StoreOneTensorForDtypeT<T>(outParamsUb, paramReg, maskReg, off);
-            }
+        // 组 B：动量更新 → 回写 mom + g_final → 覆盖临时 UB（无动量则临时 UB 已持有 g_wd == g_final）
+        if (useMomentum) {
+            asc_vf_call<FusedSgdStageBVF<T>>(inMomentumUb, outMomentumUb, tmpUb, momentum, oneMinusDampening,
+                                             isFirstStep, nesterov, static_cast<uint32_t>(dataCount), dataCountPerLoop,
+                                             repeatTimes);
         }
 
-        // GM 回写（VF 作用域外，时序对齐 A2/A3）：
-        //  ① grads（g̃）仅缩放生效时回写；② momentum 有动量时回写；③ params 始终回写。
-        PipeSync<AscendC::HardEvent::V_MTE3>();
+        // 组 C：params = params - lr * g_final → out params 槽
+        asc_vf_call<FusedSgdStageCVF<T>>(inParamsUb, outParamsUb, tmpUb, lr, static_cast<uint32_t>(dataCount),
+                                         dataCountPerLoop, repeatTimes);
+
+        outQue_.EnQue(outLocal);
+        inQue_.FreeTensor(inLocal);
+    }
+
+    __aicore__ inline void CopyOut(const uint64_t offset, const uint64_t dataCount)
+    {
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(dataCount * sizeof(T)), 0, 0};
+        LocalTensor<T> outLocal = outQue_.template DeQue<T>();
+        // GM 回写：① grads（g̃）仅缩放生效时回写；② momentum 有动量时回写；③ params 始终回写。
         if (hasGradScale_) {
             DataCopyPad(gmGradsRef_[offset], outLocal[gradsOffset_], copyParams);
         }
@@ -273,15 +320,21 @@ private:
             DataCopyPad(gmMomentumOut_[offset], outLocal[momentumOffset_], copyParams);
         }
         DataCopyPad(gmParamsRef_[offset], outLocal[paramsOffset_], copyParams);
-        PipeSync<AscendC::HardEvent::MTE3_V>();
-
-        inQue_.FreeTensor(inLocal);
         outQue_.FreeTensor(outLocal);
+    }
+
+    __aicore__ inline void ComputeTile(const uint64_t index, const uint64_t dataCount)
+    {
+        uint64_t offset = index * coreCalcMax_;
+        CopyIn(offset, dataCount);
+        Compute(dataCount);
+        CopyOut(offset, dataCount);
     }
 
     TPipe* pipe_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQue_;
+    TBuf<TPosition::VECCALC> tmpBuf_;  // VF 组间 fp32 中间值缓存（单缓冲，coreCalcMax 个 fp32）
 
     GlobalTensor<T> gmParams_;
     GlobalTensor<T> gmGrads_;
