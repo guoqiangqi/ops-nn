@@ -13,7 +13,7 @@
  * \brief ApplyAdamV2 tiling implementation for arch35
  */
 #include "apply_adam_v2_tiling_arch35.h"
-#include "../../op_kernel/arch35/apply_adam_v2_struct.h"
+#include "optim/apply_adam_v2/op_kernel/arch35/apply_adam_v2_struct.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -286,6 +286,7 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
     FindSplitAxis(max_bro_shape_, compute_dtype_size, ub_per_core, kPhysNodes, tiling->split);
     MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore);
     tiling->per_buf_bytes = per_buf_bytes;
+    tiling->per_buf_elems = per_buf_bytes / compute_dtype_size;
 
     int64_t num_in  = (int64_t)normal_input_shapes_.size();
     int64_t num_out = (int64_t)normal_output_shapes_.size();
@@ -384,22 +385,16 @@ ge::graphStatus ApplyAdamV2Tiling::RunTiling()
         return ret;
     }
 
-    // Select TilingKey based on dtype + adam_mode
-    // Iteration 1: only FP32 adam mode (Key 0)
     int64_t tilingKeyValue = 0;
-    if (dtype_size_ == 4) {  // FP32
+    if (dtype_size_ == 4) {
         tilingKeyValue = (adam_mode_flag_ == 0) ?
             APPLY_ADAM_V2_FP32_ADAM : APPLY_ADAM_V2_FP32_MBART;
-    } else {  // FP16
+    } else {
         tilingKeyValue = (adam_mode_flag_ == 0) ?
             APPLY_ADAM_V2_FP16_ADAM : APPLY_ADAM_V2_FP16_MBART;
     }
 
-    // ALWAYS use R=8 for tiling data to match kernel's opParaSize (2104 bytes).
-    // For rank <= 4, the extra array slots are front-padded with 1s (shape) and 0s (stride).
     ret = DoTilingAndSet<8>();
-
-    // Set TilingKey (maps to ASCENDC_TPL_SEL index)
     ctx_->SetTilingKey(GET_TPL_TILING_KEY(tilingKeyValue));
 
     return ret;

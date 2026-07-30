@@ -16,6 +16,8 @@
 constexpr int64_t kMaxInputSlots  = 12;  // max inputs (var,m,v,lr,beta1,beta2,epsilon,grad,max_grad_norm,global_grad_norm,weight_decay,step_size)
 constexpr int64_t kMaxOutputSlots = 3;   // max outputs (var_out, m_out, v_out)
 constexpr int64_t kPhysNodes      = 5;   // physical survival nodes P (= TBuf slots)
+constexpr int64_t kMaxRank        = 8;   // Maximum supported tensor rank
+constexpr int64_t kMaxNDDMA       = 5;   // Maximum NDDMA loop dimensions
 
 struct SplitResult {
     int64_t axis;
@@ -51,4 +53,5 @@ struct ApplyAdamV2TilingData {
     int64_t         has_step_size;      // 1 if step_size optional input is provided, 0 otherwise
     float           step_size_val;      // step_size scalar value (for mbart_adam mode, host-read from GM)
     float           lr_val;             // lr scalar value (host-read from GM, used as fallback for step_size)
+    int64_t         per_buf_elems;     // Single buffer elements = per_buf_bytes / sizeof(compute_dtype)
 };

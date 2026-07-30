@@ -15,8 +15,7 @@
 #pragma once
 #include <cstdint>
 #include <vector>
-#include <exe_graph/runtime/tiling_context.h>
-#include "../../op_kernel/arch35/apply_adam_v2_tiling_struct.h"
+#include "optim/apply_adam_v2/op_kernel/arch35/apply_adam_v2_tiling_data.h"
 
 // ============================================================
 // Tiling function module (stateless, zero coupling with CANN framework)
@@ -58,9 +57,9 @@ bool PrecomputeOutputStrides(const std::vector<int64_t>& s, std::vector<int64_t>
 namespace optiling {
 
 struct ApplyAdamV2CompileInfo {
-    uint64_t coreNum;
-    uint64_t ubSize;
-    int64_t adamModeFlag;  // 0=adam, 1=mbart_adam (read from node attribute at compile time)
+    uint64_t ubSize = 0;
+    uint64_t coreNum = 0;
+    int64_t adamModeFlag = 0;
 };
 
 class ApplyAdamV2Tiling {

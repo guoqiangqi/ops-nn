@@ -28,7 +28,7 @@
  */
 #pragma once
 #include "kernel_operator.h"
-#include "apply_adam_v2_tiling_struct.h"
+#include "apply_adam_v2_tiling_data.h"
 #include "apply_adam_v2_struct.h"
 
 // ============================================================
@@ -68,16 +68,7 @@ __aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* max_bro
     return true;
 }
 
-__aicore__ inline int64_t CalcInputOffset(
-    const int64_t* eff_coord, const int64_t* strides, int64_t rank)
-{
-    int64_t offset = 0;
-    for (int64_t d = 0; d < rank; d++)
-        offset += eff_coord[d] * strides[d];
-    return offset;
-}
-
-__aicore__ inline int64_t CalcOutputOffset(
+__aicore__ inline int64_t CalcOffset(
     const int64_t* eff_coord, const int64_t* strides, int64_t rank)
 {
     int64_t offset = 0;
@@ -374,8 +365,13 @@ public:
         }
     }
 
+    template<int KEY>
     __aicore__ inline void Process()
     {
+        constexpr bool IS_MBART = (KEY == APPLY_ADAM_V2_FP32_MBART || KEY == APPLY_ADAM_V2_FP16_MBART);
+        constexpr bool IS_ADAM  = !IS_MBART;
+        constexpr bool IS_FP16  = (KEY == APPLY_ADAM_V2_FP16_ADAM || KEY == APPLY_ADAM_V2_FP16_MBART);
+
         int32_t evMTE2toV    = static_cast<int32_t>(
             GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
         int32_t evVtoMTE3    = static_cast<int32_t>(
@@ -387,65 +383,48 @@ public:
         GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tiles_main,
                      td_->multicore.cores_tail, start, end);
 
-        // Buffer slot mapping (from P trace)
-        constexpr int B0 = 0, B1 = 1, B2 = 2, B3 = 3, B4 = 4;
-        // Input indices: var=0, m=1, v=2, lr=3, beta1=4, beta2=5, epsilon=6,
-        //                grad=7, max_grad_norm=8, global_grad_norm=9, weight_decay=10, step_size=11
-        constexpr int IN_VAR = 0, IN_M = 1, IN_V = 2, IN_GRAD = 7;
         constexpr int IN_LR = 3, IN_BETA1 = 4, IN_BETA2 = 5, IN_EPSILON = 6;
         constexpr int IN_MAX_GRAD_NORM = 8, IN_GLOBAL_GRAD_NORM = 9;
         constexpr int IN_WEIGHT_DECAY = 10, IN_STEP_SIZE = 11;
-        // Output indices: var_out=0, m_out=1, v_out=2
-        constexpr int OUT_VAR = 0, OUT_M = 1, OUT_V = 2;
 
-        // Inner element count (dimensions after split axis)
         int64_t inner_count = 1;
         for (int64_t d = td_->split.axis + 1; d < RANK; d++)
             inner_count *= td_->max_bro_shape[d];
 
-        // Read scalar parameters from GM (shape=[1] tensors) via direct pointer dereference
         float lr         = static_cast<float>(*(gmInPtr_[IN_LR]));
         float beta1      = static_cast<float>(*(gmInPtr_[IN_BETA1]));
         float beta2      = static_cast<float>(*(gmInPtr_[IN_BETA2]));
         float epsilon    = static_cast<float>(*(gmInPtr_[IN_EPSILON]));
         float weightDecay = static_cast<float>(*(gmInPtr_[IN_WEIGHT_DECAY]));
 
-        // Compute clip_coeff from GM scalar values (adam mode only)
-        float clipCoeff = 1.0f;  // default: no clipping
-        if (td_->adam_mode_flag == 0 && td_->has_max_grad_norm) {
-            float maxGradNorm = static_cast<float>(*(gmInPtr_[IN_MAX_GRAD_NORM]));
-            float globalGradNorm = static_cast<float>(*(gmInPtr_[IN_GLOBAL_GRAD_NORM]));
-            // NaN/Inf guard: if globalGradNorm is NaN or Inf, skip clipping
-            bool isNaN = (globalGradNorm != globalGradNorm);
-            bool isInf = (globalGradNorm > 1e30f || globalGradNorm < -1e30f);
-            if (isNaN || isInf) {
-                clipCoeff = 1.0f;
-            } else {
-                // global_grad_norm < 1e-10 → set to 1.0 (prevent reciprocal explosion)
-                if (globalGradNorm < 1e-10f) globalGradNorm = 1.0f;
-                // clip_coeff = (max_grad_norm > 0 && global_grad_norm > 1) ? 1/global_grad_norm : 1.0
-                if (maxGradNorm > 0.0f && globalGradNorm > 1.0f) {
-                    clipCoeff = 1.0f / globalGradNorm;
+        float clipCoeff = 1.0f;
+        if constexpr (IS_ADAM) {
+            if (td_->has_max_grad_norm) {
+                float maxGradNorm = static_cast<float>(*(gmInPtr_[IN_MAX_GRAD_NORM]));
+                float globalGradNorm = static_cast<float>(*(gmInPtr_[IN_GLOBAL_GRAD_NORM]));
+                bool isNaN = (globalGradNorm != globalGradNorm);
+                bool isInf = (globalGradNorm > 1e30f || globalGradNorm < -1e30f);
+                if (isNaN || isInf) {
+                    clipCoeff = 1.0f;
+                } else {
+                    if (globalGradNorm < 1e-10f) globalGradNorm = 1.0f;
+                    if (maxGradNorm > 0.0f && globalGradNorm > 1.0f) {
+                        clipCoeff = 1.0f / globalGradNorm;
+                    }
                 }
             }
         }
 
-        // Read step_size for mbart_adam mode
         float stepSize = 0.0f;
-        if (td_->adam_mode_flag == 1) {
+        if constexpr (IS_MBART) {
             if (td_->has_step_size) {
                 stepSize = static_cast<float>(*(gmInPtr_[IN_STEP_SIZE]));
             } else {
-                // Fallback: use lr as step_size if step_size not provided
                 stepSize = lr;
             }
         }
 
-        // FP16 path: use FP32 VL for VF function calls (after Cast to FP32)
-        constexpr uint32_t VL_FP32 = AscendC::GetVecLen() / sizeof(float);
-        constexpr bool IS_FP16 = (sizeof(T) == 2);
-
-        int64_t coord[8] = {};
+        int64_t coord[kMaxRank] = {};
         for (int64_t flat = start; flat < end; flat++) {
             int64_t a_i_seg = GetUBSplitRange(flat % td_->split.a_o, td_->split.a_o,
                                               td_->split.a_i, td_->split.a_i_tail);
@@ -453,119 +432,259 @@ public:
             FlatToEffectiveCoord(flat, td_->max_bro_shape, RANK,
                                  td_->split.axis, td_->split.a_i, td_->split.a_o, coord);
 
-            // === Sync: MTE3_MTE2 (non-first iteration) ===
             if (flat != start) AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
 
-            // === CopyIn: 4 element tensors → UB (MTE2) ===
-            CopyInBrc(coord, IN_GRAD, B0, a_i_seg);
-            CopyInBrc(coord, IN_M, B1, a_i_seg);
-            CopyInBrc(coord, IN_V, B2, a_i_seg);
-            CopyInBrc(coord, IN_VAR, B3, a_i_seg);
-
-            // === Sync: MTE2_V (RAW) ===
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-
-            // === FP16 path: Cast FP16→FP32 (in-place, 4 buffers) ===
-            if constexpr (IS_FP16) {
-                AscendC::Cast(buf_[B0].Get<float>(), buf_[B0].Get<T>(),
-                              AscendC::RoundMode::CAST_NONE, count);
-                AscendC::Cast(buf_[B1].Get<float>(), buf_[B1].Get<T>(),
-                              AscendC::RoundMode::CAST_NONE, count);
-                AscendC::Cast(buf_[B2].Get<float>(), buf_[B2].Get<T>(),
-                              AscendC::RoundMode::CAST_NONE, count);
-                AscendC::Cast(buf_[B3].Get<float>(), buf_[B3].Get<T>(),
-                              AscendC::RoundMode::CAST_NONE, count);
-            }
-
-            // === VF chain: Moments → Div → Update ===
-            // Use FP32 type for VF calls in FP16 path (after Cast)
-            using ComputeT = typename std::conditional<IS_FP16, float, T>::type;
-            uint16_t repCount = AscendC::CeilDivision(count, VL_FP32);
-
-            // Moments VF: adam or mbart_adam
-            if (td_->adam_mode_flag == 0) {
-                // adam mode: AdamMomentsVF (with gradient clipping)
-                asc_vf_call<AdamMomentsVF<ComputeT>>(
-                    (__ubuf__ ComputeT*)buf_[B0].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B1].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B2].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B3].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B4].Get<ComputeT>().GetPhyAddr(),
-                    count, VL_FP32, repCount,
-                    clipCoeff, beta1, beta2);
+            if constexpr (KEY == APPLY_ADAM_V2_FP32_ADAM) {
+                ProcessAdam(coord, count, a_i_seg,
+                            clipCoeff, beta1, beta2, epsilon, weightDecay, lr,
+                            evMTE2toV, evVtoMTE3);
+            } else if constexpr (KEY == APPLY_ADAM_V2_FP32_MBART) {
+                ProcessMbartAdam(coord, count, a_i_seg,
+                                 beta1, beta2, epsilon, weightDecay, stepSize, lr,
+                                 evMTE2toV, evVtoMTE3);
+            } else if constexpr (KEY == APPLY_ADAM_V2_FP16_ADAM) {
+                ProcessAdamFp16(coord, count, a_i_seg,
+                                clipCoeff, beta1, beta2, epsilon, weightDecay, lr,
+                                evMTE2toV, evVtoMTE3);
             } else {
-                // mbart_adam mode: MbartMomentsVF (no gradient clipping)
-                asc_vf_call<MbartMomentsVF<ComputeT>>(
-                    (__ubuf__ ComputeT*)buf_[B0].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B1].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B2].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B3].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B4].Get<ComputeT>().GetPhyAddr(),
-                    count, VL_FP32, repCount,
-                    beta1, beta2);
+                ProcessMbartAdamFp16(coord, count, a_i_seg,
+                                     beta1, beta2, epsilon, weightDecay, stepSize, lr,
+                                     evMTE2toV, evVtoMTE3);
             }
 
-            // Div VF: shared between both modes
-            asc_vf_call<AdamDivVF<ComputeT>>(
-                (__ubuf__ ComputeT*)buf_[B0].Get<ComputeT>().GetPhyAddr(),
-                (__ubuf__ ComputeT*)buf_[B2].Get<ComputeT>().GetPhyAddr(),
-                (__ubuf__ ComputeT*)buf_[B4].Get<ComputeT>().GetPhyAddr(),
-                count, VL_FP32, repCount,
-                epsilon);
-
-            // Update VF: adam or mbart_adam
-            if (td_->adam_mode_flag == 0) {
-                // adam mode: AdamUpdateVF (weight_decay * var, lr * u_final)
-                asc_vf_call<AdamUpdateVF<ComputeT>>(
-                    (__ubuf__ ComputeT*)buf_[B0].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B2].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B3].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B4].Get<ComputeT>().GetPhyAddr(),
-                    count, VL_FP32, repCount,
-                    weightDecay, lr);
-            } else {
-                // mbart_adam mode: MbartUpdateVF (step_size * u, weight_decay * lr * var)
-                asc_vf_call<MbartUpdateVF<ComputeT>>(
-                    (__ubuf__ ComputeT*)buf_[B0].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B2].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B3].Get<ComputeT>().GetPhyAddr(),
-                    (__ubuf__ ComputeT*)buf_[B4].Get<ComputeT>().GetPhyAddr(),
-                    count, VL_FP32, repCount,
-                    weightDecay, stepSize, lr);
-            }
-
-            // === FP16 path: Cast FP32→FP16 (output buffers only: B0, B4, B2) ===
-            if constexpr (IS_FP16) {
-                AscendC::Cast(buf_[B0].Get<T>(), buf_[B0].Get<float>(),
-                              AscendC::RoundMode::CAST_RINT, count);
-                AscendC::Cast(buf_[B4].Get<T>(), buf_[B4].Get<float>(),
-                              AscendC::RoundMode::CAST_RINT, count);
-                AscendC::Cast(buf_[B2].Get<T>(), buf_[B2].Get<float>(),
-                              AscendC::RoundMode::CAST_RINT, count);
-            }
-
-            // === Sync: V_MTE3 (WAR) ===
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-
-            // === CopyOut: 3 outputs (MTE3) ===
-            CopyOutOne(coord, OUT_VAR, B0, a_i_seg);  // var_out
-            CopyOutOne(coord, OUT_M, B4, a_i_seg);    // m_out
-            CopyOutOne(coord, OUT_V, B2, a_i_seg);    // v_out
-
-            // === Sync: MTE3_MTE2 (non-last iteration) ===
             if (flat != end - 1)
                 AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
         }
     }
 
 private:
+    __aicore__ inline void ProcessAdam(
+        const int64_t* coord, int64_t count, int64_t a_i_seg,
+        float clipCoeff, float beta1, float beta2, float epsilon, float weightDecay, float lr,
+        int32_t evMTE2toV, int32_t evVtoMTE3)
+    {
+        constexpr int B0 = 0, B1 = 1, B2 = 2, B3 = 3, B4 = 4;
+        constexpr int IN_VAR = 0, IN_M = 1, IN_V = 2, IN_GRAD = 7;
+        constexpr int OUT_VAR = 0, OUT_M = 1, OUT_V = 2;
+
+        CopyInBrc(coord, IN_GRAD, B0, a_i_seg);
+        CopyInBrc(coord, IN_M, B1, a_i_seg);
+        CopyInBrc(coord, IN_V, B2, a_i_seg);
+        CopyInBrc(coord, IN_VAR, B3, a_i_seg);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+
+        constexpr uint32_t VL_FP32 = AscendC::GetVecLen() / sizeof(float);
+        uint16_t repCount = AscendC::CeilDivision(count, VL_FP32);
+
+        asc_vf_call<AdamMomentsVF<T>>(
+            (__ubuf__ T*)buf_[B0].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B1].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B2].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B3].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B4].template Get<T>().GetPhyAddr(),
+            count, VL_FP32, repCount, clipCoeff, beta1, beta2);
+
+        asc_vf_call<AdamDivVF<T>>(
+            (__ubuf__ T*)buf_[B0].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B2].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B4].template Get<T>().GetPhyAddr(),
+            count, VL_FP32, repCount, epsilon);
+
+        asc_vf_call<AdamUpdateVF<T>>(
+            (__ubuf__ T*)buf_[B0].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B2].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B3].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B4].template Get<T>().GetPhyAddr(),
+            count, VL_FP32, repCount, weightDecay, lr);
+
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+        CopyOutOne(coord, OUT_VAR, B0, a_i_seg);
+        CopyOutOne(coord, OUT_M, B4, a_i_seg);
+        CopyOutOne(coord, OUT_V, B2, a_i_seg);
+    }
+
+    __aicore__ inline void ProcessMbartAdam(
+        const int64_t* coord, int64_t count, int64_t a_i_seg,
+        float beta1, float beta2, float epsilon, float weightDecay, float stepSize, float lr,
+        int32_t evMTE2toV, int32_t evVtoMTE3)
+    {
+        constexpr int B0 = 0, B1 = 1, B2 = 2, B3 = 3, B4 = 4;
+        constexpr int IN_VAR = 0, IN_M = 1, IN_V = 2, IN_GRAD = 7;
+        constexpr int OUT_VAR = 0, OUT_M = 1, OUT_V = 2;
+
+        CopyInBrc(coord, IN_GRAD, B0, a_i_seg);
+        CopyInBrc(coord, IN_M, B1, a_i_seg);
+        CopyInBrc(coord, IN_V, B2, a_i_seg);
+        CopyInBrc(coord, IN_VAR, B3, a_i_seg);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+
+        constexpr uint32_t VL_FP32 = AscendC::GetVecLen() / sizeof(float);
+        uint16_t repCount = AscendC::CeilDivision(count, VL_FP32);
+
+        asc_vf_call<MbartMomentsVF<T>>(
+            (__ubuf__ T*)buf_[B0].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B1].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B2].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B3].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B4].template Get<T>().GetPhyAddr(),
+            count, VL_FP32, repCount, beta1, beta2);
+
+        asc_vf_call<AdamDivVF<T>>(
+            (__ubuf__ T*)buf_[B0].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B2].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B4].template Get<T>().GetPhyAddr(),
+            count, VL_FP32, repCount, epsilon);
+
+        asc_vf_call<MbartUpdateVF<T>>(
+            (__ubuf__ T*)buf_[B0].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B2].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B3].template Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[B4].template Get<T>().GetPhyAddr(),
+            count, VL_FP32, repCount, weightDecay, stepSize, lr);
+
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+        CopyOutOne(coord, OUT_VAR, B0, a_i_seg);
+        CopyOutOne(coord, OUT_M, B4, a_i_seg);
+        CopyOutOne(coord, OUT_V, B2, a_i_seg);
+    }
+
+    __aicore__ inline void ProcessAdamFp16(
+        const int64_t* coord, int64_t count, int64_t a_i_seg,
+        float clipCoeff, float beta1, float beta2, float epsilon, float weightDecay, float lr,
+        int32_t evMTE2toV, int32_t evVtoMTE3)
+    {
+        constexpr int B0 = 0, B1 = 1, B2 = 2, B3 = 3, B4 = 4;
+        constexpr int IN_VAR = 0, IN_M = 1, IN_V = 2, IN_GRAD = 7;
+        constexpr int OUT_VAR = 0, OUT_M = 1, OUT_V = 2;
+        using FT = float;
+        constexpr uint32_t VL_FP32 = AscendC::GetVecLen() / sizeof(float);
+
+        CopyInBrc(coord, IN_GRAD, B0, a_i_seg);
+        CopyInBrc(coord, IN_M, B1, a_i_seg);
+        CopyInBrc(coord, IN_V, B2, a_i_seg);
+        CopyInBrc(coord, IN_VAR, B3, a_i_seg);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+
+        AscendC::Cast(buf_[B0].template Get<FT>(), buf_[B0].template Get<T>(),
+                      AscendC::RoundMode::CAST_NONE, count);
+        AscendC::Cast(buf_[B1].template Get<FT>(), buf_[B1].template Get<T>(),
+                      AscendC::RoundMode::CAST_NONE, count);
+        AscendC::Cast(buf_[B2].template Get<FT>(), buf_[B2].template Get<T>(),
+                      AscendC::RoundMode::CAST_NONE, count);
+        AscendC::Cast(buf_[B3].template Get<FT>(), buf_[B3].template Get<T>(),
+                      AscendC::RoundMode::CAST_NONE, count);
+
+        uint16_t repCount = AscendC::CeilDivision(count, VL_FP32);
+
+        asc_vf_call<AdamMomentsVF<FT>>(
+            (__ubuf__ FT*)buf_[B0].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B1].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B2].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B3].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B4].template Get<FT>().GetPhyAddr(),
+            count, VL_FP32, repCount, clipCoeff, beta1, beta2);
+
+        asc_vf_call<AdamDivVF<FT>>(
+            (__ubuf__ FT*)buf_[B0].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B2].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B4].template Get<FT>().GetPhyAddr(),
+            count, VL_FP32, repCount, epsilon);
+
+        asc_vf_call<AdamUpdateVF<FT>>(
+            (__ubuf__ FT*)buf_[B0].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B2].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B3].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B4].template Get<FT>().GetPhyAddr(),
+            count, VL_FP32, repCount, weightDecay, lr);
+
+        AscendC::Cast(buf_[B0].template Get<T>(), buf_[B0].template Get<FT>(),
+                      AscendC::RoundMode::CAST_RINT, count);
+        AscendC::Cast(buf_[B4].template Get<T>(), buf_[B4].template Get<FT>(),
+                      AscendC::RoundMode::CAST_RINT, count);
+        AscendC::Cast(buf_[B2].template Get<T>(), buf_[B2].template Get<FT>(),
+                      AscendC::RoundMode::CAST_RINT, count);
+
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+        CopyOutOne(coord, OUT_VAR, B0, a_i_seg);
+        CopyOutOne(coord, OUT_M, B4, a_i_seg);
+        CopyOutOne(coord, OUT_V, B2, a_i_seg);
+    }
+
+    __aicore__ inline void ProcessMbartAdamFp16(
+        const int64_t* coord, int64_t count, int64_t a_i_seg,
+        float beta1, float beta2, float epsilon, float weightDecay, float stepSize, float lr,
+        int32_t evMTE2toV, int32_t evVtoMTE3)
+    {
+        constexpr int B0 = 0, B1 = 1, B2 = 2, B3 = 3, B4 = 4;
+        constexpr int IN_VAR = 0, IN_M = 1, IN_V = 2, IN_GRAD = 7;
+        constexpr int OUT_VAR = 0, OUT_M = 1, OUT_V = 2;
+        using FT = float;
+        constexpr uint32_t VL_FP32 = AscendC::GetVecLen() / sizeof(float);
+
+        CopyInBrc(coord, IN_GRAD, B0, a_i_seg);
+        CopyInBrc(coord, IN_M, B1, a_i_seg);
+        CopyInBrc(coord, IN_V, B2, a_i_seg);
+        CopyInBrc(coord, IN_VAR, B3, a_i_seg);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+
+        AscendC::Cast(buf_[B0].template Get<FT>(), buf_[B0].template Get<T>(),
+                      AscendC::RoundMode::CAST_NONE, count);
+        AscendC::Cast(buf_[B1].template Get<FT>(), buf_[B1].template Get<T>(),
+                      AscendC::RoundMode::CAST_NONE, count);
+        AscendC::Cast(buf_[B2].template Get<FT>(), buf_[B2].template Get<T>(),
+                      AscendC::RoundMode::CAST_NONE, count);
+        AscendC::Cast(buf_[B3].template Get<FT>(), buf_[B3].template Get<T>(),
+                      AscendC::RoundMode::CAST_NONE, count);
+
+        uint16_t repCount = AscendC::CeilDivision(count, VL_FP32);
+
+        asc_vf_call<MbartMomentsVF<FT>>(
+            (__ubuf__ FT*)buf_[B0].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B1].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B2].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B3].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B4].template Get<FT>().GetPhyAddr(),
+            count, VL_FP32, repCount, beta1, beta2);
+
+        asc_vf_call<AdamDivVF<FT>>(
+            (__ubuf__ FT*)buf_[B0].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B2].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B4].template Get<FT>().GetPhyAddr(),
+            count, VL_FP32, repCount, epsilon);
+
+        asc_vf_call<MbartUpdateVF<FT>>(
+            (__ubuf__ FT*)buf_[B0].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B2].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B3].template Get<FT>().GetPhyAddr(),
+            (__ubuf__ FT*)buf_[B4].template Get<FT>().GetPhyAddr(),
+            count, VL_FP32, repCount, weightDecay, stepSize, lr);
+
+        AscendC::Cast(buf_[B0].template Get<T>(), buf_[B0].template Get<FT>(),
+                      AscendC::RoundMode::CAST_RINT, count);
+        AscendC::Cast(buf_[B4].template Get<T>(), buf_[B4].template Get<FT>(),
+                      AscendC::RoundMode::CAST_RINT, count);
+        AscendC::Cast(buf_[B2].template Get<T>(), buf_[B2].template Get<FT>(),
+                      AscendC::RoundMode::CAST_RINT, count);
+
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+        CopyOutOne(coord, OUT_VAR, B0, a_i_seg);
+        CopyOutOne(coord, OUT_M, B4, a_i_seg);
+        CopyOutOne(coord, OUT_V, B2, a_i_seg);
+    }
+
     __aicore__ inline void CopyInBrc(
         const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg)
     {
         int64_t k = td_->split.axis;
-        int64_t off = CalcInputOffset(coord, td_->input_strides[inputIdx], RANK);
+        int64_t off = CalcOffset(coord, td_->input_strides[inputIdx], RANK);
 
         // Compute total contiguous element count for this tile
         int64_t inner_count = 1;
@@ -574,7 +693,7 @@ private:
         int64_t count = a_i_seg * inner_count;
 
         // Simple 1D DataCopyPad (same pattern as working probe)
-        AscendC::LocalTensor<T> bufLocal = buf_[slot].Get<T>();
+        AscendC::LocalTensor<T> bufLocal = buf_[slot].template Get<T>();
         AscendC::DataCopyPad(bufLocal, gmIn_[inputIdx][off],
             {1, static_cast<uint16_t>(count * sizeof(T)), 0, 0},
             {false, 0, 0, 0});
@@ -583,7 +702,7 @@ private:
     __aicore__ inline void CopyOutOne(
         const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg)
     {
-        int64_t off = CalcOutputOffset(coord, td_->output_strides[outputIdx], RANK);
+        int64_t off = CalcOffset(coord, td_->output_strides[outputIdx], RANK);
         int64_t cnt = CalcOutputTransferCount(td_->output_shapes[outputIdx], RANK,
                                               td_->split.axis, a_i_seg);
         AscendC::DataCopyExtParams extParams;
@@ -591,6 +710,6 @@ private:
         extParams.blockLen   = cnt * sizeof(T);
         extParams.srcStride  = 0;
         extParams.dstStride  = 0;
-        AscendC::DataCopyPad(gmOut_[outputIdx][off], buf_[slot].Get<T>(), extParams);
+        AscendC::DataCopyPad(gmOut_[outputIdx][off], buf_[slot].template Get<T>(), extParams);
     }
 };
