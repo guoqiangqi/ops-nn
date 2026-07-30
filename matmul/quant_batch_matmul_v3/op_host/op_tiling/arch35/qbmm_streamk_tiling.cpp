@@ -867,43 +867,57 @@ bool QBMMV3StreamKTiling::IsMxInput() const
 
 bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
 {
-    bool isFp8OrHif8 = (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
-                        inputParams_.aDtype == ge::DT_HIFLOAT8) &&
-                       (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_FLOAT8_E5M2 ||
-                        inputParams_.bDtype == ge::DT_HIFLOAT8);
-    bool isInt8 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8;
-    bool isFloatScale = inputParams_.scaleDtype == ge::DT_FLOAT || inputParams_.scaleDtype == ge::DT_BF16;
-    bool isIntScale = inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64;
-    bool isInt8Out = inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16;
-    bool isFp8OrHif8Out = inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16 ||
-                          inputParams_.cDtype == ge::DT_FLOAT;
-    bool isSupportedOut = (isInt8 && isInt8Out) || (isFp8OrHif8 && isFp8OrHif8Out);
-    bool isSupportedFormat = inputParams_.aFormat == ge::FORMAT_ND && inputParams_.cFormat == ge::FORMAT_ND &&
-                             (inputParams_.bFormat == ge::FORMAT_ND || inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
+    const bool isSupportedFormat =
+        inputParams_.aFormat == ge::FORMAT_ND && inputParams_.cFormat == ge::FORMAT_ND &&
+        (inputParams_.bFormat == ge::FORMAT_ND || inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
     // 本 StreamK 扩展只覆盖非 MX 的 per-tensor 量化：x2Scale 为 {1}；
     // x1Scale(接口名 pertokenScaleOptional)若存在，也必须是 {1}，对应 isDoubleScale。
     // shape 为 {M} 的真正 per-token 行广播场景暂不纳入该模板，避免误走 StreamK。
-    bool isSupportedQuantMode = inputParams_.isPerTensor && !inputParams_.isPertoken &&
-                                !inputParams_.isPerChannel && !inputParams_.isMxPerGroup &&
-                                !inputParams_.isPerBlock && !inputParams_.isPerBlockPerToken;
+    const bool isSupportedQuantMode = inputParams_.isPerTensor && !inputParams_.isPertoken &&
+                                      !inputParams_.isPerChannel && !inputParams_.isMxPerGroup &&
+                                      !inputParams_.isPerBlock && !inputParams_.isPerBlockPerToken;
+    if (!isSupportedFormat || !isSupportedQuantMode) {
+        return false;
+    }
+
     // 非 MX StreamK 路径把 raw accumulator 写入 workspace，最终在 AIV/UB 上统一做 scale/bias 反量化。
     // float/bf16 scale 直接作为数值乘；uint64/int64 scale 按低 32bit 的 deq_scale 编码解出 fp32 后再乘。
-    bool isInt8FloatScale = isInt8 && !inputParams_.isDoubleScale && isFloatScale &&
-                            inputParams_.cDtype == ge::DT_BF16;
-    bool isInt8IntScale = isInt8 && !inputParams_.isDoubleScale && isIntScale && isInt8Out;
-    bool isFp8OrHif8IntScale = isFp8OrHif8 && !inputParams_.isDoubleScale && isIntScale && isFp8OrHif8Out;
-    bool isFp8OrHif8DoubleScale = isFp8OrHif8 && inputParams_.isDoubleScale && inputParams_.isPerTensor &&
-                                  inputParams_.scaleDtype == ge::DT_FLOAT &&
-                                  inputParams_.perTokenScaleDtype == ge::DT_FLOAT;
-    bool isSupportedScale = isInt8FloatScale || isInt8IntScale || isFp8OrHif8IntScale || isFp8OrHif8DoubleScale;
-    bool isInt8Bias = isInt8 && ((isIntScale && inputParams_.biasDtype == ge::DT_INT32) ||
-                                (isFloatScale && (inputParams_.biasDtype == ge::DT_INT32 ||
-                                                  inputParams_.biasDtype == ge::DT_FLOAT ||
-                                                  inputParams_.biasDtype == ge::DT_BF16)));
-    bool isFp8OrHif8Bias = isFp8OrHif8 && inputParams_.biasDtype == ge::DT_FLOAT;
-    bool isSupportedBias = !inputParams_.hasBias || isInt8Bias || isFp8OrHif8Bias;
-    return (isInt8 || isFp8OrHif8) && isSupportedScale && isSupportedOut && isSupportedFormat &&
-           isSupportedQuantMode && isSupportedBias;
+    const bool isIntScale = inputParams_.scaleDtype == ge::DT_UINT64 ||
+                            inputParams_.scaleDtype == ge::DT_INT64;
+    const bool isFloatScale = inputParams_.scaleDtype == ge::DT_FLOAT ||
+                              inputParams_.scaleDtype == ge::DT_BF16;
+
+    const bool isInt8 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8;
+    if (isInt8) {
+        const bool isSupportedScaleAndOutput =
+            !inputParams_.isDoubleScale &&
+            ((isIntScale &&
+              (inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16)) ||
+             (isFloatScale && inputParams_.cDtype == ge::DT_BF16));
+        const bool isSupportedBias =
+            !inputParams_.hasBias || (isIntScale && inputParams_.biasDtype == ge::DT_INT32) ||
+            (isFloatScale && (inputParams_.biasDtype == ge::DT_INT32 ||
+                              inputParams_.biasDtype == ge::DT_FLOAT ||
+                              inputParams_.biasDtype == ge::DT_BF16));
+        return isSupportedScaleAndOutput && isSupportedBias;
+    }
+
+    const auto isFp8OrHif8 = [](ge::DataType dtype) {
+        return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2 || dtype == ge::DT_HIFLOAT8;
+    };
+    if (!isFp8OrHif8(inputParams_.aDtype) || !isFp8OrHif8(inputParams_.bDtype)) {
+        return false;
+    }
+
+    const bool isSupportedOutput = inputParams_.cDtype == ge::DT_FLOAT16 ||
+                                   inputParams_.cDtype == ge::DT_BF16 ||
+                                   inputParams_.cDtype == ge::DT_FLOAT;
+    const bool isSupportedScale =
+        (!inputParams_.isDoubleScale && isIntScale) ||
+        (inputParams_.isDoubleScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
+         inputParams_.perTokenScaleDtype == ge::DT_FLOAT);
+    const bool isSupportedBias = !inputParams_.hasBias || inputParams_.biasDtype == ge::DT_FLOAT;
+    return isSupportedScale && isSupportedOutput && isSupportedBias;
 }
 
 bool QBMMV3StreamKTiling::IsCapable()
