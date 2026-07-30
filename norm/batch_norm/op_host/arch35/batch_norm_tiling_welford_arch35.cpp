@@ -53,8 +53,8 @@ protected:
         // 该场景 r1_ * r0_ 很小，BatchNormFullReduceTilingBase（优先级 20000）的 UB 判据必然通过，
         // 会先行接管；其 kernel 侧用 CeilDiv + 掩码处理不足一个 VL 的归约，天然支持这一档。
         if (r1_ * r0_ <= vlFp32_) {
-            OP_LOGI(context_->GetNodeName(),
-                    "BatchNormWelfordReduce not capable: r1(%ld) * r0(%ld) <= vlFp32(%ld).", r1_, r0_, vlFp32_);
+            OP_LOGI(context_->GetNodeName(), "BatchNormWelfordReduce not capable: r1(%ld) * r0(%ld) <= vlFp32(%ld).",
+                    r1_, r0_, vlFp32_);
             return false;
         }
         return true;

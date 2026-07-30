@@ -194,7 +194,8 @@ static void RunBatchNormTrainingTilingForTest(gert::StorageShape& xShape, ge::Fo
                           "Intrinsic_data_move_l12ub": true,
                           "Intrinsic_data_move_l0c2ub": true,
                           "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": )" + std::to_string(ubSize) + R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "UB_SIZE": )" +
+                               std::to_string(ubSize) + R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                           "CORE_NUM": 64, "socVersion": "Ascend950"}
                           })";
@@ -768,4 +769,3 @@ TEST_F(BatchNormTilingTest, batch_norm_tiling_welford_ub_align_to_zero_arch35)
     gert::StorageShape ndShape = {{256, 512, 8}, {256, 512, 8}};
     RunBatchNormTrainingTilingForTest(ndShape, ge::FORMAT_ND, 512, 0, nullptr, 2624, true);
 }
-

@@ -77,8 +77,8 @@ protected:
         // 取整块循环次数），而它的下限就是一个 vlFp32。因此归约长度 r1 * r0 不超过一个
         // vlFp32 时，不存在合法取值，本模板不支持。
         if (r1 * r0 <= static_cast<int64_t>(vlFp32)) {
-            OP_LOGI(context_->GetNodeName(),
-                    "BatchNormV3WelfordReduce not capable: r1(%ld) * r0(%ld) <= vlFp32(%lu).", r1, r0, vlFp32);
+            OP_LOGI(context_->GetNodeName(), "BatchNormV3WelfordReduce not capable: r1(%ld) * r0(%ld) <= vlFp32(%lu).",
+                    r1, r0, vlFp32);
             return false;
         }
         return true;
