@@ -451,6 +451,10 @@ aclnnStatus aclnnSituGlu(
 ```mermaid
 graph LR
     A[(x)] --> O[SituGlu]
+    B[dim] --> O
+    C[beta] --> O
+    D[linearBeta] --> O
+    E[activateLeft] --> O
     O --> Y[(y)]
 ```
 

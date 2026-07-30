@@ -486,6 +486,10 @@ aclnnStatus aclnnSituGluGrad(
 graph LR
     A[(gradY)] --> O[SituGluGrad]
     B[(x)] --> O
+    C[dim] --> O
+    D[beta] --> O
+    E[linearBeta] --> O
+    F[activateLeft] --> O
     O --> G[(grad_x)]
 ```
 
