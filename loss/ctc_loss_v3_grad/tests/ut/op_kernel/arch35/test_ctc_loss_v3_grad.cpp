@@ -34,6 +34,15 @@
 
 namespace {
 constexpr uint64_t WORKSPACE_SIZE = 16ULL * 1024ULL * 1024ULL;
+constexpr int64_t SIMT_THREAD_ALIGN = 32;
+
+int64_t AlignSimtThreadNum(const int64_t threadNum)
+{
+    if (threadNum <= 0) {
+        return 0;
+    }
+    return ((threadNum + SIMT_THREAD_ALIGN - 1) / SIMT_THREAD_ALIGN) * SIMT_THREAD_ALIGN;
+}
 
 void FillTiling(CTCLossV3GradTilingData4AscendC& tilingData)
 {
@@ -53,12 +62,12 @@ void FillTiling(CTCLossV3GradTilingData4AscendC& tilingData)
     tilingData.targetsNum = 1;
     tilingData.BLANK = 0;
     tilingData.zeroInfinity = 0;
-    tilingData.blockDimX = alphaLength;
+    tilingData.blockDimX = AlignSimtThreadNum(alphaLength);
     tilingData.blockDimY = 1;
     tilingData.logAlphaT = maxInputLength;
-    tilingData.logBetaThreadNum = alphaLength;
-    tilingData.updateLcabThreadNum = maxInputLength;
-    tilingData.calGradThreadNum = gradElems;
+    tilingData.logBetaThreadNum = tilingData.blockDimX * tilingData.blockDimY;
+    tilingData.updateLcabThreadNum = AlignSimtThreadNum(maxInputLength);
+    tilingData.calGradThreadNum = AlignSimtThreadNum(gradElems);
     tilingData.initGradGmStartBlock = 0;
     tilingData.initGradGmEndBlock = 0;
     tilingData.initGradGmSizePerBlock = gradElems;

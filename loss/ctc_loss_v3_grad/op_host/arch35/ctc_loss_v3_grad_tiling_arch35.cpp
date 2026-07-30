@@ -64,6 +64,7 @@ constexpr int64_t MAX_THREAD_NUM_256 = 256;
 constexpr int64_t MAX_THREAD_NUM_512 = 512;
 constexpr int64_t INIT_GM_NUM = 3;
 constexpr int64_t MAX_UB_SIZE = 221184;
+constexpr int64_t SIMT_THREAD_ALIGN = 32;
 
 constexpr size_t TILING_KEY_INT32 = 0;
 constexpr size_t TILING_KEY_INT64 = 1;
@@ -72,6 +73,14 @@ static const size_t INPUT_LENGTHS_IDX = 2;
 static const size_t TARGET_LENGTHS_IDX = 3;
 
 const std::string OP_NAME = "CTCLossV3Grad";
+
+static int64_t AlignSimtThreadNum(const int64_t threadNum)
+{
+    if (threadNum <= 0) {
+        return 0;
+    }
+    return ((threadNum + SIMT_THREAD_ALIGN - 1) / SIMT_THREAD_ALIGN) * SIMT_THREAD_ALIGN;
+}
 
 class CTCLossV3GradTiling4AscendC {
 public:
@@ -172,14 +181,16 @@ void CTCLossV3GradTiling4AscendC::InitCalGradThreadParams(const int64_t maxThrea
 {
     int64_t totalThreadNum = batchSize * maxInputLength * symbolSet;
     int64_t threadNumPerBlock = (totalThreadNum + coreNum - 1) / coreNum;
-    calGradThreadNum = threadNumPerBlock < maxThreadNum ? threadNumPerBlock : maxThreadNum;
+    int64_t threadNum = threadNumPerBlock < maxThreadNum ? threadNumPerBlock : maxThreadNum;
+    calGradThreadNum = AlignSimtThreadNum(threadNum);
 }
 
 void CTCLossV3GradTiling4AscendC::InitUpdateLcabThreadParams(const int64_t maxThreadNum)
 {
     int64_t totalThreadNum = batchSize * maxInputLength;
     int64_t threadNumPerBlock = (totalThreadNum + coreNum - 1) / coreNum;
-    updateLcabThreadNum = threadNumPerBlock < maxThreadNum ? threadNumPerBlock : maxThreadNum;
+    int64_t threadNum = threadNumPerBlock < maxThreadNum ? threadNumPerBlock : maxThreadNum;
+    updateLcabThreadNum = AlignSimtThreadNum(threadNum);
 }
 
 void CTCLossV3GradTiling4AscendC::InitLogBetaThreadParams(const int64_t maxThreadNum)
@@ -188,10 +199,15 @@ void CTCLossV3GradTiling4AscendC::InitLogBetaThreadParams(const int64_t maxThrea
     if (threadsTarget >= S_COE * maxTargetLength + 1) {
         threadsTarget = S_COE * maxTargetLength + 1;
     }
+    blockDimX = AlignSimtThreadNum(threadsTarget);
+    if (blockDimX == 0) {
+        blockDimY = 0;
+        logBetaThreadNum = 0;
+        return;
+    }
     // 计算blockDimY的值
-    int64_t threadsMaxBatch = maxThreadNum / threadsTarget;
+    int64_t threadsMaxBatch = maxThreadNum / blockDimX;
     int64_t threadsPerBlockBatch = (batchSize + coreNum - 1) / coreNum;
-    blockDimX = threadsTarget;
     blockDimY = threadsPerBlockBatch < threadsMaxBatch ? threadsPerBlockBatch : threadsMaxBatch;
     logBetaThreadNum = blockDimX * blockDimY;
 }

@@ -57,8 +57,8 @@ inline void InitCTCLossV3GradArch35TilingData(uint8_t* tiling, CTCLossV3GradTili
 #undef GET_TILING_DATA
 #endif
 
-#define GET_TILING_DATA(tilingData, tilingPointer)     \
-    CTCLossV3GradTilingData4AscendC tilingData;        \
+#define GET_TILING_DATA(tilingData, tilingPointer) \
+    CTCLossV3GradTilingData4AscendC tilingData;    \
     InitCTCLossV3GradArch35TilingData(reinterpret_cast<uint8_t*>(tilingPointer), &tilingData)
 
 #endif // OPS_LOSS_CTC_LOSS_V3_GRAD_ARCH35_UT_TILING_DEF_H_

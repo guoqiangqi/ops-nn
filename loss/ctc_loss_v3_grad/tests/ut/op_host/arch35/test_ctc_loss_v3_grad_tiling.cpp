@@ -39,6 +39,9 @@ constexpr size_t SYMBOL_SET_IDX = 2;
 constexpr size_t BATCH_SIZE_IDX = 3;
 constexpr size_t BLOCK_DIM_X_IDX = 9;
 constexpr size_t BLOCK_DIM_Y_IDX = 10;
+constexpr size_t LOG_BETA_THREAD_NUM_IDX = 12;
+constexpr size_t UPDATE_LCAB_THREAD_NUM_IDX = 13;
+constexpr size_t CAL_GRAD_THREAD_NUM_IDX = 14;
 
 void InitAscend950Platform(fe::PlatFormInfos& platformInfo, std::map<std::string, std::string>& socInfos,
                            std::map<std::string, std::string>& aicoreSpec,
@@ -129,6 +132,9 @@ TEST_F(CTCLossV3GradArch35Tiling, ctc_loss_v3_grad_tilingkey_fp32_int64)
     EXPECT_EQ(td[ALPHA_LENGTH_IDX], 65);
     EXPECT_EQ(td[SYMBOL_SET_IDX], 1024);
     EXPECT_EQ(td[BATCH_SIZE_IDX], 1);
-    EXPECT_EQ(td[BLOCK_DIM_X_IDX], 65);
+    EXPECT_EQ(td[BLOCK_DIM_X_IDX], 96);
     EXPECT_EQ(td[BLOCK_DIM_Y_IDX], 1);
+    EXPECT_EQ(td[LOG_BETA_THREAD_NUM_IDX], 96);
+    EXPECT_EQ(td[UPDATE_LCAB_THREAD_NUM_IDX], 32);
+    EXPECT_EQ(td[CAL_GRAD_THREAD_NUM_IDX], 512);
 }
