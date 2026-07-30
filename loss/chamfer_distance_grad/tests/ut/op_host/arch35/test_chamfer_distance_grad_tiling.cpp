@@ -20,10 +20,7 @@
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
 #include "register/op_impl_registry.h"
-
-namespace optiling {
-struct ChamferDistanceGradCompileInfo {};
-} // namespace optiling
+#include "../../../../op_host/chamfer_distance_grad_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -40,11 +37,18 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
 {
     auto data = tiling_data->GetData();
     string result;
-    for (size_t i = 0; i < tiling_data->GetDataSize(); i += sizeof(int64_t)) {
-        result += std::to_string((reinterpret_cast<const int64_t*>(tiling_data->GetData())[i / sizeof(int64_t)]));
+    auto ptr64 = reinterpret_cast<const int64_t*>(tiling_data->GetData());
+    constexpr size_t int64Count = 5;
+    for (size_t i = 0; i < int64Count; ++i) {
+        result += std::to_string(ptr64[i]);
         result += " ";
     }
-
+    auto ptr32 = reinterpret_cast<const int32_t*>(ptr64 + int64Count);
+    constexpr size_t int32Count = 5;
+    for (size_t i = 0; i < int32Count; ++i) {
+        result += std::to_string(ptr32[i]);
+        result += " ";
+    }
     return result;
 }
 
@@ -162,7 +166,7 @@ TEST_F(ChamferDistanceGradArch35Tiling, chamfer_distance_grad_fp32)
     std::initializer_list<int64_t> gradDist2Shape = {2, 4};
     std::initializer_list<int64_t> gradXyz1Shape = {2, 4, 2};
     std::initializer_list<int64_t> gradXyz2Shape = {2, 4, 2};
-    std::string expectStr = "2 4 261120 1 8 1 ";
+    std::string expectStr = "8 8 16 16 16777216 2 2 4 4 2 ";
     DoChamferDistanceGradTilingCase(xyz1Shape, xyz2Shape, idx1Shape, idx2Shape, gradDist1Shape, gradDist2Shape,
                                     gradXyz1Shape, gradXyz2Shape, ge::DT_FLOAT, expectStr);
 }
@@ -177,7 +181,7 @@ TEST_F(ChamferDistanceGradArch35Tiling, chamfer_distance_grad_fp16)
     std::initializer_list<int64_t> gradDist2Shape = {2, 4};
     std::initializer_list<int64_t> gradXyz1Shape = {2, 4, 2};
     std::initializer_list<int64_t> gradXyz2Shape = {2, 4, 2};
-    std::string expectStr = "2 4 261120 1 8 1 ";
+    std::string expectStr = "8 8 16 16 16777216 2 2 4 4 2 ";
     DoChamferDistanceGradTilingCase(xyz1Shape, xyz2Shape, idx1Shape, idx2Shape, gradDist1Shape, gradDist2Shape,
                                     gradXyz1Shape, gradXyz2Shape, ge::DT_FLOAT16, expectStr);
 }
