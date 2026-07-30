@@ -8,6 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["situ_glu_backward"]
+__all__ = ["situ_glu_grad"]
 
-from .situ_glu_grad import situ_glu_backward
+from .situ_glu_grad import situ_glu_grad

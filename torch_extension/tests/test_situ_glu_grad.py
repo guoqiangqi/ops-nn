@@ -32,7 +32,7 @@ def situ_glu_cpu(x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
     return (situ_a * up).to(x.dtype)
 
 
-def situ_glu_backward_cpu(grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
+def situ_glu_grad_cpu(grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
     d = x.shape[dim] // 2
     left, right = x.split(d, dim=dim)
     if activate_left:
@@ -89,7 +89,7 @@ def test_situ_glu_grad_autograd(shape, beta, linear_beta, activate_left):
     y = situ_glu_cpu(x, dim=-1, beta=beta, linear_beta=linear_beta, activate_left=activate_left)
     grad_y = torch.randn_like(y)
     grad_x_auto = torch.autograd.grad(y, x, grad_outputs=grad_y)[0]
-    grad_x_manual = situ_glu_backward_cpu(
+    grad_x_manual = situ_glu_grad_cpu(
         grad_y, x.detach(), dim=-1, beta=beta, linear_beta=linear_beta, activate_left=activate_left
     )
     assert torch.allclose(grad_x_auto, grad_x_manual, atol=1e-6, rtol=1e-4), (
@@ -106,10 +106,10 @@ def test_situ_glu_grad_autograd(shape, beta, linear_beta, activate_left):
 def test_situ_glu_grad_basic(shape, activate_left):
     x = torch.randn(*shape, dtype=torch.float32).npu()
     grad_y = _make_grad_y(x, dim=-1)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(
         grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=activate_left
     )
-    grad_x_cpu = situ_glu_backward_cpu(
+    grad_x_cpu = situ_glu_grad_cpu(
         grad_y.cpu(), x.cpu(), dim=-1, beta=1.0, linear_beta=0.0, activate_left=activate_left
     )
     compare_results(grad_x, grad_x_cpu, torch.float32, name="situ_glu_grad_basic")
@@ -119,8 +119,8 @@ def test_situ_glu_grad_basic(shape, activate_left):
 def test_situ_glu_grad_beta(beta):
     x = torch.randn(4, 64, dtype=torch.float32).npu()
     grad_y = _make_grad_y(x)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(grad_y, x, beta=beta)
-    grad_x_cpu = situ_glu_backward_cpu(grad_y.cpu(), x.cpu(), beta=beta)
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(grad_y, x, beta=beta)
+    grad_x_cpu = situ_glu_grad_cpu(grad_y.cpu(), x.cpu(), beta=beta)
     compare_results(grad_x, grad_x_cpu, torch.float32, name=f"situ_glu_grad_beta_{beta}")
 
 
@@ -128,24 +128,24 @@ def test_situ_glu_grad_beta(beta):
 def test_situ_glu_grad_linear_beta(linear_beta):
     x = torch.randn(4, 64, dtype=torch.float32).npu()
     grad_y = _make_grad_y(x)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(grad_y, x, linear_beta=linear_beta)
-    grad_x_cpu = situ_glu_backward_cpu(grad_y.cpu(), x.cpu(), linear_beta=linear_beta)
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(grad_y, x, linear_beta=linear_beta)
+    grad_x_cpu = situ_glu_grad_cpu(grad_y.cpu(), x.cpu(), linear_beta=linear_beta)
     compare_results(grad_x, grad_x_cpu, torch.float32, name=f"situ_glu_grad_linear_beta_{linear_beta}")
 
 
 def test_situ_glu_grad_default():
     x = torch.randn(2, 32, dtype=torch.float32).npu()
     grad_y = _make_grad_y(x)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(grad_y, x)
-    grad_x_cpu = situ_glu_backward_cpu(grad_y.cpu(), x.cpu())
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(grad_y, x)
+    grad_x_cpu = situ_glu_grad_cpu(grad_y.cpu(), x.cpu())
     compare_results(grad_x, grad_x_cpu, torch.float32, name="situ_glu_grad_default")
 
 
 def test_situ_glu_grad_1d():
     x = torch.randn(64, dtype=torch.float32).npu()
     grad_y = _make_grad_y(x, dim=0)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(grad_y, x, dim=0)
-    grad_x_cpu = situ_glu_backward_cpu(grad_y.cpu(), x.cpu(), dim=0)
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(grad_y, x, dim=0)
+    grad_x_cpu = situ_glu_grad_cpu(grad_y.cpu(), x.cpu(), dim=0)
     compare_results(grad_x, grad_x_cpu, torch.float32, name="situ_glu_grad_1d")
 
 
@@ -162,10 +162,10 @@ def test_situ_glu_grad_1d():
 def test_situ_glu_grad_dim(shape, dim, activate_left):
     x = torch.randn(*shape, dtype=torch.float32).npu()
     grad_y = _make_grad_y(x, dim=dim)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(
         grad_y, x, dim=dim, beta=1.0, linear_beta=0.0, activate_left=activate_left
     )
-    grad_x_cpu = situ_glu_backward_cpu(
+    grad_x_cpu = situ_glu_grad_cpu(
         grad_y.cpu(), x.cpu(), dim=dim, beta=1.0, linear_beta=0.0, activate_left=activate_left
     )
     compare_results(grad_x, grad_x_cpu, torch.float32, name=f"situ_glu_grad_dim_{shape}_{dim}_act{activate_left}")
@@ -215,10 +215,10 @@ def _make_grad_y_for(x, dim=-1):
 def test_situ_glu_grad_large_activate_left(shape, dtype, activate_left):
     x = _make_x(shape, dtype)
     grad_y = _make_grad_y_for(x)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(
         grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=activate_left
     )
-    grad_x_cpu = situ_glu_backward_cpu(
+    grad_x_cpu = situ_glu_grad_cpu(
         grad_y.cpu(), x.cpu(), dim=-1, beta=1.0, linear_beta=0.0, activate_left=activate_left
     )
     assert grad_x.dtype == x.dtype
@@ -231,8 +231,8 @@ def test_situ_glu_grad_large_activate_left(shape, dtype, activate_left):
 def test_situ_glu_grad_large_beta(shape, dtype, beta):
     x = _make_x(shape, dtype)
     grad_y = _make_grad_y_for(x)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(grad_y, x, beta=beta)
-    grad_x_cpu = situ_glu_backward_cpu(grad_y.cpu(), x.cpu(), beta=beta)
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(grad_y, x, beta=beta)
+    grad_x_cpu = situ_glu_grad_cpu(grad_y.cpu(), x.cpu(), beta=beta)
     assert grad_x.dtype == x.dtype
     compare_results(grad_x, grad_x_cpu, dtype, name=f"large_beta_{shape}_{dtype}_{beta}")
 
@@ -243,8 +243,8 @@ def test_situ_glu_grad_large_beta(shape, dtype, beta):
 def test_situ_glu_grad_large_linear_beta(shape, dtype, linear_beta):
     x = _make_x(shape, dtype)
     grad_y = _make_grad_y_for(x)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(grad_y, x, linear_beta=linear_beta)
-    grad_x_cpu = situ_glu_backward_cpu(grad_y.cpu(), x.cpu(), linear_beta=linear_beta)
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(grad_y, x, linear_beta=linear_beta)
+    grad_x_cpu = situ_glu_grad_cpu(grad_y.cpu(), x.cpu(), linear_beta=linear_beta)
     assert grad_x.dtype == x.dtype
     compare_results(grad_x, grad_x_cpu, dtype, name=f"large_lb_{shape}_{dtype}_{linear_beta}")
 
@@ -272,10 +272,10 @@ def _make_grad_y_low(x, dim=-1):
 def test_situ_glu_grad_dtype_basic(dtype, shape, activate_left):
     x = _to_low_precision(shape, dtype)
     grad_y = _make_grad_y_low(x)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(
         grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=activate_left
     )
-    grad_x_cpu = situ_glu_backward_cpu(
+    grad_x_cpu = situ_glu_grad_cpu(
         grad_y.cpu(), x.cpu(), dim=-1, beta=1.0, linear_beta=0.0, activate_left=activate_left
     )
     assert grad_x.dtype == x.dtype, f"output dtype {grad_x.dtype} != input dtype {x.dtype}"
@@ -287,8 +287,8 @@ def test_situ_glu_grad_dtype_basic(dtype, shape, activate_left):
 def test_situ_glu_grad_dtype_beta(dtype, beta):
     x = _to_low_precision((4, 64), dtype)
     grad_y = _make_grad_y_low(x)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(grad_y, x, beta=beta)
-    grad_x_cpu = situ_glu_backward_cpu(grad_y.cpu(), x.cpu(), beta=beta)
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(grad_y, x, beta=beta)
+    grad_x_cpu = situ_glu_grad_cpu(grad_y.cpu(), x.cpu(), beta=beta)
     assert grad_x.dtype == x.dtype
     compare_results(grad_x, grad_x_cpu, dtype, name=f"situ_glu_grad_dtype_beta_{dtype}_{beta}")
 
@@ -298,8 +298,8 @@ def test_situ_glu_grad_dtype_beta(dtype, beta):
 def test_situ_glu_grad_dtype_linear_beta(dtype, linear_beta):
     x = _to_low_precision((4, 64), dtype)
     grad_y = _make_grad_y_low(x)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(grad_y, x, linear_beta=linear_beta)
-    grad_x_cpu = situ_glu_backward_cpu(grad_y.cpu(), x.cpu(), linear_beta=linear_beta)
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(grad_y, x, linear_beta=linear_beta)
+    grad_x_cpu = situ_glu_grad_cpu(grad_y.cpu(), x.cpu(), linear_beta=linear_beta)
     assert grad_x.dtype == x.dtype
     compare_results(grad_x, grad_x_cpu, dtype, name=f"situ_glu_grad_dtype_lb_{dtype}_{linear_beta}")
 
@@ -308,8 +308,8 @@ def test_situ_glu_grad_dtype_linear_beta(dtype, linear_beta):
 def test_situ_glu_grad_dtype_default(dtype):
     x = _to_low_precision((2, 32), dtype)
     grad_y = _make_grad_y_low(x)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(grad_y, x)
-    grad_x_cpu = situ_glu_backward_cpu(grad_y.cpu(), x.cpu())
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(grad_y, x)
+    grad_x_cpu = situ_glu_grad_cpu(grad_y.cpu(), x.cpu())
     assert grad_x.dtype == x.dtype
     compare_results(grad_x, grad_x_cpu, dtype, name=f"situ_glu_grad_dtype_default_{dtype}")
 
@@ -318,8 +318,8 @@ def test_situ_glu_grad_dtype_default(dtype):
 def test_situ_glu_grad_dtype_1d(dtype):
     x = _to_low_precision((64,), dtype)
     grad_y = _make_grad_y_low(x, dim=0)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(grad_y, x, dim=0)
-    grad_x_cpu = situ_glu_backward_cpu(grad_y.cpu(), x.cpu(), dim=0)
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(grad_y, x, dim=0)
+    grad_x_cpu = situ_glu_grad_cpu(grad_y.cpu(), x.cpu(), dim=0)
     assert grad_x.dtype == x.dtype
     compare_results(grad_x, grad_x_cpu, dtype, name=f"situ_glu_grad_dtype_1d_{dtype}")
 
@@ -334,10 +334,10 @@ def test_situ_glu_grad_dtype_1d(dtype):
 def test_situ_glu_grad_dtype_dim(dtype, shape, dim, activate_left):
     x = _to_low_precision(shape, dtype)
     grad_y = _make_grad_y_low(x, dim=dim)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(
         grad_y, x, dim=dim, beta=1.0, linear_beta=0.0, activate_left=activate_left
     )
-    grad_x_cpu = situ_glu_backward_cpu(
+    grad_x_cpu = situ_glu_grad_cpu(
         grad_y.cpu(), x.cpu(), dim=dim, beta=1.0, linear_beta=0.0, activate_left=activate_left
     )
     assert grad_x.dtype == x.dtype, f"output dtype {grad_x.dtype} != input dtype {x.dtype}"

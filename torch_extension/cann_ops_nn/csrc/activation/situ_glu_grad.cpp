@@ -36,7 +36,7 @@ void ValidateDim(const at::Tensor& x, int64_t dim)
 }
 } // namespace
 
-at::Tensor situ_glu_backward(const at::Tensor& grad_y, const at::Tensor& x,
+at::Tensor situ_glu_grad(const at::Tensor& grad_y, const at::Tensor& x,
                              int64_t dim, double beta, double linear_beta, bool activate_left)
 {
     CheckNpuTensor(grad_y, "grad_y");
@@ -54,5 +54,5 @@ at::Tensor situ_glu_backward(const at::Tensor& grad_y, const at::Tensor& x,
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {
-    m.def("situ_glu_backward", &cann_ops_nn::activation::situ_glu_backward, "SituGluBackward on NPU");
+    m.def("situ_glu_grad", &cann_ops_nn::activation::situ_glu_grad, "SituGluGrad on NPU");
 }

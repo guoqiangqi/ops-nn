@@ -36,7 +36,7 @@ def situ_glu_cpu(x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
     return (situ_a * up).to(x.dtype)
 
 
-def situ_glu_backward_cpu(grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
+def situ_glu_grad_cpu(grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
     d = x.shape[dim] // 2
     left, right = x.split(d, dim=dim)
     if activate_left:
@@ -91,6 +91,12 @@ NETWORK_SHAPES = [
     (21764, 3072),
     (22116, 3072),
     (27076, 3072),
+    (15908, 6144),
+    (27076, 6144),
+    # dim=-1 trailing-axis precision coverage: 67584 / 12288 (6144 above)
+    (1, 4624, 67584),
+    (1, 4624, 12288),
+    (15908, 12288),
 ]
 
 ALL_DTYPES = [torch.float32, torch.float16, torch.bfloat16]
@@ -120,11 +126,11 @@ def _make_grad_y_for(x, dim=-1):
 def test_situ_glu_grad_network(shape, dtype):
     x = _make_x(shape, dtype)
     grad_y = _make_grad_y_for(x, dim=NET_DIM)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_backward(
+    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(
         grad_y, x, dim=NET_DIM, beta=NET_BETA, linear_beta=NET_LINEAR_BETA,
         activate_left=NET_ACTIVATE_LEFT,
     )
-    grad_x_cpu = situ_glu_backward_cpu(
+    grad_x_cpu = situ_glu_grad_cpu(
         grad_y.cpu(), x.cpu(), dim=NET_DIM, beta=NET_BETA, linear_beta=NET_LINEAR_BETA,
         activate_left=NET_ACTIVATE_LEFT,
     )
