@@ -74,7 +74,7 @@ struct BaseTilingData {
 
 class SoftmaxCrossEntropyWithLogitsRegbaseTiling {
 public:
-    explicit SoftmaxCrossEntropyWithLogitsRegbaseTiling(gert::TilingContext* context) : context_(context){};
+    explicit SoftmaxCrossEntropyWithLogitsRegbaseTiling(gert::TilingContext* context) : context_(context) {};
 
     ge::graphStatus Init();
     ge::graphStatus DoTiling();

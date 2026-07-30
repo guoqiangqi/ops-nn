@@ -32,7 +32,7 @@ constexpr int64_t IN_OUT_NODE_NUM = 4;
 constexpr int64_t FLAG_NODE_NUM = 4;
 class BroadcastGradientArgsTilingImpl {
 public:
-    explicit BroadcastGradientArgsTilingImpl(gert::TilingContext* context) : context_(context){};
+    explicit BroadcastGradientArgsTilingImpl(gert::TilingContext* context) : context_(context) {};
 
     ge::graphStatus Init()
     {
