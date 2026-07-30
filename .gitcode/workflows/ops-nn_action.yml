@@ -1,5 +1,13 @@
 name: PR-pipeline_ops-nn
 
+concurrency: #并发策略
+    max: 15 #并发个数限制，1-5
+    exceed-action: QUEUE #IGNORE:忽略不执行 QUEUE:排队等待
+    enable: true #是否启用，默认为true
+    preemption: #抢占策略
+      enable: true #是否启用，默认为true
+      events: [mr_id] #抢占事件，限制只能配置不超过10个, 参考github action的on的用法
+
 on:
   pull_request_comment:
     types: [created]
@@ -269,7 +277,7 @@ stages:
           image_version: ${{ jobs.JOB_image.outputs.staticcheck }}
     pre:
     - type: auto
-    fail-fast: false
+    fail-fast: true
   stage3:
     name: UT
     jobs:
@@ -303,7 +311,7 @@ stages:
           image_version: ${{ jobs.JOB_image.outputs.UT_Test_opgraph }}
     pre:
     - type: auto
-    fail-fast: false
+    fail-fast: true
   stage4:
     name: PreSmoke
     jobs:
