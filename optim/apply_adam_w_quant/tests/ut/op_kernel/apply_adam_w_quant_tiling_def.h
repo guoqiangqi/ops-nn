@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file test_apply_adam_w_quant.h
+ * \file apply_adam_w_quant_tiling_def.h
  * \brief
  */
-#ifndef _APPLY_ADAM_W_QUANT_TILING_H_
-#define _APPLY_ADAM_W_QUANT_TILING_H_
+#ifndef _APPLY_ADAM_W_QUANT_TILING_DEF_H_
+#define _APPLY_ADAM_W_QUANT_TILING_DEF_H_
 
 #include "kernel_tiling/kernel_tiling.h"
 
@@ -42,4 +42,4 @@ inline void InitApplyAdamWQuantTilingData(uint8_t* tiling, ApplyAdamWQuantTiling
 #define GET_TILING_DATA(tilingData, tilingPointer) \
     ApplyAdamWQuantTilingDataTest tilingData;      \
     InitApplyAdamWQuantTilingData(tilingPointer, &tilingData)
-#endif // _APPLY_ADAM_W_QUANT_TILING_H_
+#endif // _APPLY_ADAM_W_QUANT_TILING_DEF_H_
