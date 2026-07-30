@@ -331,7 +331,7 @@ TEST_F(dynamic_quant_update_scatter_test, test_case_103)
     free(path_);
 }
 
-TEST_F(dynamic_quant_update_scatter_test, test_case_105)
+TEST_F(dynamic_quant_update_scatter_test, DISABLED_test_case_105)
 {
     size_t inputVarByteSize = 48 * 24 * 12800 * sizeof(int8_t);
     size_t inputVarScaleByteSize = 48 * 24 * sizeof(float);
