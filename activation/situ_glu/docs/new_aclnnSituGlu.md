@@ -446,26 +446,12 @@ aclnnStatus aclnnSituGlu(
 
 ### 计算图：
 
-场景：L0层计算图，描述算子的数学计算流程。
+场景：L0接口级计算图，算子内部实现以算子名代替。
 
 ```mermaid
 graph LR
-    A[(x)] --> B([Split])
-    B --> C[gate]
-    B --> D[up]
-    C --> E([tanh gate/beta])
-    C --> F([sigmoid gate])
-    E --> G([beta * tanh * sigmoid])
-    F --> G
-    G --> H[situ_a]
-    D --> I{linearBeta > 0?}
-    I -->|是| J([linearBeta * tanh up/linearBeta])
-    I -->|否| K[up]
-    J --> L[up']
-    K --> L
-    H --> M([situ_a * up'])
-    L --> M
-    M --> N[(y)]
+    A[(x)] --> O[SituGlu]
+    O --> Y[(y)]
 ```
 
 ## 附录（不对外，代码上库评审需要，md文件上gitcode前删除）
