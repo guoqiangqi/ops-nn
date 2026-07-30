@@ -8,11 +8,13 @@ tests/st/build-*/
 tests/st/torch/build/
 examples/build/
 
+# Development-process docs (requirements/design/test/spec/logs/issues — not delivered)
+dev_docs/
+
 # Python / tooling caches and transient dirs
 __pycache__/
 tmp/
 .spec-to-design/
-docs/.validate_completeness.log
 
 # Large regenerable test-design intermediate (11M factor-values CSV)
 tests/st/design/07_因子值.csv
