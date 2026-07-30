@@ -39,13 +39,13 @@ private:
     ge::graphStatus DoTilingAndSet();
 
     gert::TilingContext* ctx_;
-    std::vector<std::vector<int64_t>> raw_input_shapes_;
-    std::vector<std::vector<int64_t>> raw_output_shapes_;
-    std::vector<int64_t> max_bro_shape_;
-    std::vector<std::vector<int64_t>> normal_input_shapes_;
-    std::vector<std::vector<int64_t>> normal_output_shapes_;
+    std::vector<std::vector<int64_t>> rawInputShapes_;
+    std::vector<std::vector<int64_t>> rawOutputShapes_;
+    std::vector<int64_t> maxBroShape_;
+    std::vector<std::vector<int64_t>> normalInputShapes_;
+    std::vector<std::vector<int64_t>> normalOutputShapes_;
     int64_t rank_ = 0;
-    int64_t dtype_size_ = 4;
+    int64_t dtypeSize_ = 4;
 };
 
 } // namespace optiling

@@ -125,7 +125,6 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape,
 {
     int64_t per_buf_bytes = (ub_per_core / phys_nodes) & ~(kUBAlignBytes - 1);
     int64_t per_buf_elems = per_buf_bytes / dtype_size;
-    // Limit per_buf_elems to 4096 to work around Ascend C API count limit
     constexpr int64_t MAX_COUNT = 4096;
     if (per_buf_elems > MAX_COUNT) {
         per_buf_elems = MAX_COUNT;
@@ -277,34 +276,34 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         std::vector<int64_t> dims;
         gert::Shape s = shape->GetStorageShape();
         for (size_t d = 0; d < s.GetDimNum(); ++d) dims.push_back(s.GetDim(d));
-        raw_input_shapes_.push_back(dims);
+        rawInputShapes_.push_back(dims);
     }
     for (size_t i = 0; i < ctx_->GetComputeNodeInfo()->GetOutputsNum(); ++i) {
         auto shape = ctx_->GetOutputShape(i); OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
         std::vector<int64_t> dims;
         gert::Shape s = shape->GetStorageShape();
         for (size_t d = 0; d < s.GetDimNum(); ++d) dims.push_back(s.GetDim(d));
-        raw_output_shapes_.push_back(dims);
+        rawOutputShapes_.push_back(dims);
     }
 
     auto inputDesc = ctx_->GetInputDesc(0); OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
     ge::DataType dtype = inputDesc->GetDataType();
-    if (dtype == ge::DT_FLOAT16)      dtype_size_ = 2;
-    else if (dtype == ge::DT_FLOAT)   dtype_size_ = 4;
+    if (dtype == ge::DT_FLOAT16)      dtypeSize_ = 2;
+    else if (dtype == ge::DT_FLOAT)   dtypeSize_ = 4;
     else {
         OP_LOGE(ctx_->GetNodeName(), "Unsupported dtype");
         return GRAPH_FAILED;
     }
 
-    PadAndSqueeze(raw_input_shapes_, raw_output_shapes_,
-                  max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
-    rank_ = (int64_t)max_bro_shape_.size();
+    PadAndSqueeze(rawInputShapes_, rawOutputShapes_,
+                  maxBroShape_, normalInputShapes_, normalOutputShapes_);
+    rank_ = (int64_t)maxBroShape_.size();
 
     OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done rank %ld dtype %ld ub %llu core %lu",
-        rank_, dtype_size_, (unsigned long long)compileInfo->ubSize, compileInfo->coreNum);
+        rank_, dtypeSize_, (unsigned long long)compileInfo->ubSize, compileInfo->coreNum);
 
     OP_CHECK_IF(
-        !CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_),
+        !CheckBroadcastShape(normalInputShapes_, normalOutputShapes_, rank_),
         OP_LOGE(ctx_->GetNodeName(), "check broadcast shape failed"),
         return ge::GRAPH_FAILED);
 
@@ -335,26 +334,23 @@ ge::graphStatus FusedMulApplyMomentumTiling::DoTilingAndSet()
     int64_t ub_per_core = (int64_t)compileInfo->ubSize;
     int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~(kUBAlignBytes - 1);
 
-    // FIX: Use computation dtype size (FP32=4) for per_buf_elems and FindSplitAxis.
-    // FP16 inputs are cast to FP32 for computation, so buffer capacity must be
-    // measured in FP32 elements (the computation dtype), not I/O dtype.
     int64_t comp_dtype_size = kCompDtypeSize;
-    FindSplitAxis(max_bro_shape_, comp_dtype_size, ub_per_core, kPhysNodes, tiling->split);
-    MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore);
+    FindSplitAxis(maxBroShape_, comp_dtype_size, ub_per_core, kPhysNodes, tiling->split);
+    MultiCoreSplit(maxBroShape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore);
     tiling->per_buf_bytes = per_buf_bytes;
     tiling->per_buf_elems = per_buf_bytes / comp_dtype_size;
 
     tiling->use_nesterov = ReadUseNesterovAttr(ctx_);
 
-    int64_t num_in  = (int64_t)normal_input_shapes_.size();
-    int64_t num_out = (int64_t)normal_output_shapes_.size();
+    int64_t num_in  = (int64_t)normalInputShapes_.size();
+    int64_t num_out = (int64_t)normalOutputShapes_.size();
     std::vector<std::vector<int64_t>> in_strides(num_in), out_strides(num_out);
-    for (int64_t i = 0; i < num_in; i++) PrecomputeStrides(normal_input_shapes_[i], in_strides[i]);
-    for (int64_t i = 0; i < num_out; i++) PrecomputeStrides(normal_output_shapes_[i], out_strides[i]);
+    for (int64_t i = 0; i < num_in; i++) PrecomputeStrides(normalInputShapes_[i], in_strides[i]);
+    for (int64_t i = 0; i < num_out; i++) PrecomputeStrides(normalOutputShapes_[i], out_strides[i]);
 
     int64_t delta = R - rank_;
-    PadAndFillSlots<R>(tiling, normal_input_shapes_, normal_output_shapes_,
-                       in_strides, out_strides, rank_, delta, max_bro_shape_);
+    PadAndFillSlots<R>(tiling, normalInputShapes_, normalOutputShapes_,
+                       in_strides, out_strides, rank_, delta, maxBroShape_);
 
     ctx_->SetBlockDim(tiling->multicore.num_cores);
 
