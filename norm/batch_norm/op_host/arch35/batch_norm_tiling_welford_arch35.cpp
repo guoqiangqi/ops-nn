@@ -45,7 +45,20 @@ public:
     }
 
 protected:
-    bool IsCapable() override { return true; }
+    bool IsCapable() override
+    {
+        // 二分折叠要求 binaryAddQuotient 是整数个 vlFp32_（kernel 侧按 dichotomyAddPower / VL_FP32
+        // 取整块循环次数），而它的下限就是一个 vlFp32_。因此归约长度 r1_ * r0_ 不超过一个
+        // vlFp32_ 时，不存在合法取值，本模板不支持。
+        // 该场景 r1_ * r0_ 很小，BatchNormFullReduceTilingBase（优先级 20000）的 UB 判据必然通过，
+        // 会先行接管；其 kernel 侧用 CeilDiv + 掩码处理不足一个 VL 的归约，天然支持这一档。
+        if (r1_ * r0_ <= vlFp32_) {
+            OP_LOGI(context_->GetNodeName(),
+                    "BatchNormWelfordReduce not capable: r1(%ld) * r0(%ld) <= vlFp32(%ld).", r1_, r0_, vlFp32_);
+            return false;
+        }
+        return true;
+    }
 
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;

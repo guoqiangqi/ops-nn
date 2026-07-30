@@ -66,9 +66,7 @@ protected:
     bool IsCapable() override
     {
         OP_LOGI(context_->GetNodeName(), "BatchNormRARBlockSplitRTiling IsCapable: enter IsCapable function to judge.");
-        if (xFormat_ != FORMAT_NCHW && xFormat_ != FORMAT_NCDHW) {
-            return false;
-        }
+        // 不按 format 过滤，理由同 BatchNormFullReduceTilingBase::IsCapable
         if (a_ * NUM_TWO >= static_cast<int64_t>(aicoreParams_.blockDim)) {
             return false;
         }
