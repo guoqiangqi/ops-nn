@@ -8,22 +8,15 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 """broadcast_gradient_args golden and input plugins"""
+
 import random
 
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "broadcast_gradient_args": "broadcast_gradient_args_golden"
-    }
-}
+__golden__ = {"kernel": {"broadcast_gradient_args": "broadcast_gradient_args_golden"}}
 
-__input__ = {
-    "kernel": {
-        "broadcast_gradient_args": "broadcast_gradient_args_input"
-    }
-}
+__input__ = {"kernel": {"broadcast_gradient_args": "broadcast_gradient_args_input"}}
 
 
 def broadcast_gradient_args_golden(*input_tensors, **kwargs):
@@ -37,9 +30,9 @@ def broadcast_gradient_args_golden(*input_tensors, **kwargs):
     x1_padded = np.ones(max_len, dtype=dtype)
     x2_padded = np.ones(max_len, dtype=dtype)
     if len1 > 0:
-        x1_padded[max_len - len1:] = x1
+        x1_padded[max_len - len1 :] = x1
     if len2 > 0:
-        x2_padded[max_len - len2:] = x2
+        x2_padded[max_len - len2 :] = x2
 
     if len1 == len2 and np.array_equal(x1, x2):
         return (np.array([], dtype=dtype), np.array([], dtype=dtype))

@@ -1,3 +1,14 @@
+#!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+"""dequant_swiglu_quant golden and input plugins"""
+
 import numpy as np
 
 from ttk.utilities.dtypes import (
@@ -92,7 +103,9 @@ def _transform_output(y, dst_type, round_mode):
         return y.astype(_DST_DTYPE_MAP[dst_type])
 
 
-def _dequant(x_part, bias_part, weight_scale_part, activation_scale_part, x_dtype, bias_type):
+def _dequant(
+    x_part, bias_part, weight_scale_part, activation_scale_part, x_dtype, bias_type
+):
     if "int32" in x_dtype:
         if bias_type == "int32" and bias_part is not None:
             x_part = x_part + bias_part
@@ -201,13 +214,19 @@ def dequant_swiglu_quant_golden(
             if g_size == 0:
                 continue
 
-            x_part = x_2d[offset:offset + g_size]
+            x_part = x_2d[offset : offset + g_size]
 
             if is_int32:
                 ws_part = weight_scale[g_idx] if weight_scale is not None else None
-                act_s_part = activation_scale[offset:offset + g_size] if activation_scale is not None else None
+                act_s_part = (
+                    activation_scale[offset : offset + g_size]
+                    if activation_scale is not None
+                    else None
+                )
                 bias_part = bias[g_idx] if bias is not None else None
-                x_part = _dequant(x_part, bias_part, ws_part, act_s_part, x_dtype, bias_type)
+                x_part = _dequant(
+                    x_part, bias_part, ws_part, act_s_part, x_dtype, bias_type
+                )
             else:
                 x_part = x_part.astype(np.float32)
 
@@ -227,7 +246,11 @@ def dequant_swiglu_quant_golden(
                     y1 = _silu(right) * left
 
             if not is_dynamic:
-                qs = quant_scale[g_idx] if quant_scale is not None else np.array([1], dtype=np.float32)
+                qs = (
+                    quant_scale[g_idx]
+                    if quant_scale is not None
+                    else np.array([1], dtype=np.float32)
+                )
                 qo = quant_offset[g_idx]
                 y1 = y1 / qs
                 y1 = y1 + qo
@@ -246,9 +269,9 @@ def dequant_swiglu_quant_golden(
             else:
                 y1 = np.clip(y1, -max_val, max_val)
 
-            y_out[offset:offset + g_size] = y1
+            y_out[offset : offset + g_size] = y1
             if y_scale is not None:
-                scale_out[offset:offset + g_size] = y_scale
+                scale_out[offset : offset + g_size] = y_scale
             offset += g_size
 
         y_final = y_out.reshape(*orig_shape[:-1], half_H)
@@ -261,7 +284,9 @@ def dequant_swiglu_quant_golden(
             x_2d = x.reshape(-1, orig_shape[-1]).astype(np.float32)
 
         if is_int32:
-            x_dequant = _dequant(x_2d, bias, weight_scale, activation_scale, x_dtype, bias_type)
+            x_dequant = _dequant(
+                x_2d, bias, weight_scale, activation_scale, x_dtype, bias_type
+            )
         else:
             x_dequant = x_2d.astype(np.float32)
 
@@ -372,7 +397,9 @@ def dequant_swiglu_quant_input(
         if bias is not None:
             bias_np = _to_numpy(bias)
             if bias_np.ndim == 1 and n > 1:
-                bias_2d = np.broadcast_to(bias_np.reshape(1, -1), (n, bias_np.shape[0])).copy()
+                bias_2d = np.broadcast_to(
+                    bias_np.reshape(1, -1), (n, bias_np.shape[0])
+                ).copy()
                 if hasattr(bias, "reshape") and not hasattr(bias, "copy_"):
                     bias = bias_2d
                 else:
@@ -380,4 +407,12 @@ def dequant_swiglu_quant_input(
 
                     bias = torch.from_numpy(bias_2d).to(bias.dtype)
 
-    return x, weight_scale, activation_scale, bias, quant_scale, quant_offset, group_index
+    return (
+        x,
+        weight_scale,
+        activation_scale,
+        bias,
+        quant_scale,
+        quant_offset,
+        group_index,
+    )
