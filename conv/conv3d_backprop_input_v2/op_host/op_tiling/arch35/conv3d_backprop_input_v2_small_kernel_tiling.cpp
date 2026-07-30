@@ -381,7 +381,7 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     uint64_t l1UsedSize = CalcSmallKernelL1FixedSize() + CalcSmallKernelA1Size(maxSingleCoreM);
     bool res = maxMByL0C >= tilingRunInfo_.m0 && maxSingleCoreM >= tilingRunInfo_.m0 && l1UsedSize <= platformInfo_.l1_size;
     OP_LOGD(opName_, "maxMByL0C=%d, m0=%d, maxSingleCoreM=%d, l1UsedSize=%d, l1_size=%d", 
-        maxMByL0C,tilingRunInfo_.m0, maxSingleCoreM, l1UsedSize, l1_size);
+        maxMByL0C, tilingRunInfo_.m0, maxSingleCoreM, l1UsedSize, platformInfo_.l1_size);
     OP_LOGD(opName_, "Enable small kernel tiling HasSmallKernelBufferBudget %d", res);
     return res;
 }
