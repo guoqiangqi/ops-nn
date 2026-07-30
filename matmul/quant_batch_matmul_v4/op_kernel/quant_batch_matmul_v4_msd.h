@@ -156,6 +156,7 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTenso
     int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;  // 向32取整
     PRINTF("DataCopyGmToUb: kSize = %u, numPerBlock = %ld, alignElem = %ld, blockLen=%d",
     kSize_, numPerBlock, alignElem, static_cast<uint16_t>(alignElem / numPerBlock));
+    // kSize = 256, numPerBlock = 32, alignElem = 256, blockLen=8
 
     if (likely(alignElem == elem)) {
         // blockCount(数据块个数1); blockLen(每个数据连续传输长度，32B) ; 
@@ -192,6 +193,7 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyUbToGm(GlobalTensor<int
     int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;
     PRINTF("DataCopyUbToGm: kSize = %u, numPerBlock = %ld, alignElem = %ld, blockLen=%d",
     kSize_, numPerBlock, alignElem, static_cast<uint16_t>(alignElem / numPerBlock));
+    // kSize = 256, numPerBlock = 32, alignElem = 128, blockLen=4
 
     if (likely(alignElem == elem)) {
         DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 1, 1};
