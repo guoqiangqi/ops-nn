@@ -25,8 +25,8 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
     OP_LOGD(context, "InferShapeForFusedMulApplyMomentum begin.");
     ge::graphStatus ret = ge::GRAPH_FAILED;
     ret = Ops::Base::InferShape4Elewise(context);
-    OP_CHECK_IF(ret == ge::GRAPH_FAILED,
-                OP_LOGE(context, "InferShapeForFusedMulApplyMomentum failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ret == ge::GRAPH_FAILED, OP_LOGE(context, "InferShapeForFusedMulApplyMomentum failed."),
+                return ge::GRAPH_FAILED);
     OP_LOGD(context, "InferShapeForFusedMulApplyMomentum end");
     return ret;
 }
