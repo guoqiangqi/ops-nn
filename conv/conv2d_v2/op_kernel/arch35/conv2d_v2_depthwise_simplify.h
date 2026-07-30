@@ -29,7 +29,9 @@ constexpr uint8_t G_CV_SYNC_ID_MTE1_MTE3 = 1;
 constexpr uint8_t G_NDDMA_LOOP0_INDEX = 0;
 constexpr uint8_t G_NDDMA_LOOP1_INDEX = 1;
 constexpr uint8_t G_NDDMA_LOOP2_INDEX = 2;
+constexpr uint8_t G_NDDMA_LOOP3_INDEX = 3;
 constexpr uint8_t G_NDDMA_DIMS = 3;
+constexpr uint8_t G_NDDMA_HWC_DIMS = 4;
 constexpr uint16_t G_REG_SIZE = 256;
 constexpr uint16_t G_CO0_LOOP_TIMES = 2;
 constexpr uint8_t G_NUM_AIV = 2;
@@ -339,21 +341,29 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
             SetFlag<HardEvent::V_MTE2>(EVENT_ID0);
             WaitFlag<HardEvent::V_MTE2>(EVENT_ID0);
 
-            MultiCopyParams<DTYPE, G_NDDMA_DIMS> copyParams;
             if constexpr (aFormat == ConvFormat::NHWC) {
                 uint32_t co1Opt = GCeilDiv(t.coutOpt, GN0);
                 uint32_t coOptAlign = co1Opt * GN0;
-                uint32_t coOpt = enlargeActual_ * (t.cout / t.groups);
-                copyParams.loopInfo.loopSize[G_NDDMA_LOOP0_INDEX] = coOpt;
-                copyParams.loopInfo.loopSrcStride[G_NDDMA_LOOP0_INDEX] = 1;
-                copyParams.loopInfo.loopDstStride[G_NDDMA_LOOP0_INDEX] = 1;
-                copyParams.loopInfo.loopSize[G_NDDMA_LOOP1_INDEX] = (t.cin / t.groups);
-                copyParams.loopInfo.loopSrcStride[G_NDDMA_LOOP1_INDEX] = t.cout;
-                copyParams.loopInfo.loopDstStride[G_NDDMA_LOOP1_INDEX] = coOptAlign;
-                copyParams.loopInfo.loopSize[G_NDDMA_LOOP2_INDEX] = khkw;
-                copyParams.loopInfo.loopSrcStride[G_NDDMA_LOOP2_INDEX] = (t.cin / t.groups) * t.cout;
-                copyParams.loopInfo.loopDstStride[G_NDDMA_LOOP2_INDEX] = coOptAlign * cinAligned_;
+                MultiCopyParams<DTYPE, G_NDDMA_HWC_DIMS> copyParamsHWC;
+                copyParamsHWC.loopInfo.loopSize[G_NDDMA_LOOP0_INDEX] = (t.cout / t.groups);
+                copyParamsHWC.loopInfo.loopSrcStride[G_NDDMA_LOOP0_INDEX] = 1;
+                copyParamsHWC.loopInfo.loopDstStride[G_NDDMA_LOOP0_INDEX] = 1;
+
+                copyParamsHWC.loopInfo.loopSize[G_NDDMA_LOOP1_INDEX] = (t.cin / t.groups);
+                copyParamsHWC.loopInfo.loopSrcStride[G_NDDMA_LOOP1_INDEX] = t.cout;
+                copyParamsHWC.loopInfo.loopDstStride[G_NDDMA_LOOP1_INDEX] = coOptAlign;
+
+                copyParamsHWC.loopInfo.loopSize[G_NDDMA_LOOP2_INDEX] = enlargeActual_;
+                copyParamsHWC.loopInfo.loopSrcStride[G_NDDMA_LOOP2_INDEX] = (t.cout / t.groups);
+                copyParamsHWC.loopInfo.loopDstStride[G_NDDMA_LOOP2_INDEX] = coOptAlign * (t.cin / t.groups) +
+                                                                            (t.cout / t.groups);
+
+                copyParamsHWC.loopInfo.loopSize[G_NDDMA_LOOP3_INDEX] = khkw;
+                copyParamsHWC.loopInfo.loopSrcStride[G_NDDMA_LOOP3_INDEX] = t.cout * (t.cin / t.groups);
+                copyParamsHWC.loopInfo.loopDstStride[G_NDDMA_LOOP3_INDEX] = coOptAlign * cinAligned_;
+                DataCopy<DTYPE, G_NDDMA_HWC_DIMS, kDefaultMultiCopyConfig>(ubNd, filterGm_[0], copyParamsHWC);
             } else {
+                MultiCopyParams<DTYPE, G_NDDMA_DIMS> copyParams;
                 uint64_t srcKSize = (t.cin / t.groups) * khkw;
                 copyParams.loopInfo.loopSize[G_NDDMA_LOOP0_INDEX] = static_cast<uint32_t>(srcKSize);
                 copyParams.loopInfo.loopSrcStride[G_NDDMA_LOOP0_INDEX] = 1;
@@ -365,8 +375,8 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
                 copyParams.loopInfo.loopSrcStride[G_NDDMA_LOOP2_INDEX] = (t.cout / t.groups) * srcKSize;
                 copyParams.loopInfo.loopDstStride[G_NDDMA_LOOP2_INDEX] = (t.cout / t.groups) * kUbSize_ +
                                                                          static_cast<uint32_t>(srcKSize);
+                DataCopy<DTYPE, G_NDDMA_DIMS, kDefaultMultiCopyConfig>(ubNd, filterGm_[0], copyParams);
             }
-            DataCopy<DTYPE, G_NDDMA_DIMS, kDefaultMultiCopyConfig>(ubNd, filterGm_[0], copyParams);
 
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
@@ -487,8 +497,10 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
     const auto& t = Tiling();
     LocalTensor<IndexT> indexTensor(TPosition::VECIN, ubIndexOffBytes_, G_REG_SIZE / sizeof(IndexT));
     uint32_t khkw = t.kh * t.kw;
+    uint32_t co1Opt = GCeilDiv(t.coutOpt, GN0);
+    uint32_t coOptAlign = co1Opt * GN0;
     IndexT curValue = 0;
-    uint32_t gatherStep = (aFormat == ConvFormat::NHWC) ? 1 : khkw;
+    uint32_t gatherStep = (aFormat == ConvFormat::NHWC) ? coOptAlign : khkw;
     for (uint8_t idx = 0; idx < K0_VAL; ++idx) {
         indexTensor.SetValue(idx, curValue);
         curValue += static_cast<IndexT>(gatherStep);
@@ -502,7 +514,7 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
     uint8_t dstOffset = K0_VAL;
     uint8_t elesPerRepeat = K0_VAL;
     uint32_t maskL = K0_VAL;
-    uint16_t nStride = static_cast<uint16_t>(kUbSize_);
+    uint16_t nStride = static_cast<uint16_t>((aFormat == ConvFormat::NHWC) ? 1 : kUbSize_);
 
     __VEC_SCOPE__
     {
@@ -536,9 +548,9 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
     uint32_t srcKhKwStride;
     uint32_t srcCoStride;
     if constexpr (aFormat == ConvFormat::NHWC) {
-        srcCiStride = coOptAlign * (t.cin / t.groups);
-        srcKhKwStride = coOptAlign * (t.cin / t.groups);
-        srcCoStride = coPerReg * kUbSize_;
+        srcCiStride = coOptAlign * K0_VAL;
+        srcKhKwStride = coOptAlign * cinAligned_;
+        srcCoStride = coPerReg;
     } else {
         srcCiStride = khkw * K0_VAL;
         srcKhKwStride = 1;
