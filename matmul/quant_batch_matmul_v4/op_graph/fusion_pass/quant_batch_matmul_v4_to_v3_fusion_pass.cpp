@@ -156,6 +156,11 @@ GraphUniqPtr QuantBatchMatmulV4ToV3FusionPass::Replacement(const std::unique_ptr
             v3Input[v3idx] = replaceGraphBuilder.CreateInput(index++);
         }
     }
+    for (int v3idx = 0; v3idx < V3_IR_INPUT_NUMBER; v3idx++) {
+        if (v3Input[v3idx].GetCTensorHolder() == nullptr) {
+            v3Input[v3idx] = replaceGraphBuilder.CreateInput(index++);
+        }
+    }
     TensorDesc outputDesc;
     if (quantBatchMatmulV4GNode.GetOutputDesc(0, outputDesc) != SUCCESS) {
         OPS_LOG_E(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME, "Failed to GetOutputDesc for y.");
