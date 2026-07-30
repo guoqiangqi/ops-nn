@@ -140,8 +140,7 @@ TilingResult RunTiling(const std::vector<int64_t>& xDims, const std::vector<int6
 
 TEST(DynamicQuantUpdateScatterV2TilingArch35, Bf16Rank3)
 {
-    auto result = RunTiling({192, 1, 128}, {192}, {192, 1075, 1, 128}, {192, 1075}, {192, 1075, 128},
-                            ge::DT_BF16);
+    auto result = RunTiling({192, 1, 128}, {192}, {192, 1075, 1, 128}, {192, 1075}, {192, 1075, 128}, ge::DT_BF16);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.key, TILING_KEY_REGBASE);
     EXPECT_EQ(result.blockDim, 1);

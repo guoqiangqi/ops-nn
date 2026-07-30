@@ -75,15 +75,15 @@ ge::graphStatus TilingPrepareForDynamicQuantUpdateScatterV2Regbase(gert::TilingP
         return ge::GRAPH_FAILED;
     }
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
-                                                      "platformInfo is null"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        platformInfo == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "platformInfo is null"),
+        return ge::GRAPH_FAILED);
     auto compileInfo = context->GetCompiledInfo<DynamicQuantUpdateScatterV2CompileInfo>();
-    OP_CHECK_IF(compileInfo == nullptr,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
-                                                      "compileInfo is null"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        compileInfo == nullptr,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "compileInfo is null"),
+        return ge::GRAPH_FAILED);
 
     platform_ascendc::PlatformAscendC platform(platformInfo);
     compileInfo->vectorCoreNum = platform.GetCoreNumAiv();
