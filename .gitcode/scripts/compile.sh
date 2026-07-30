@@ -9,6 +9,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+echo "WORKSPACE: ${WORKSPACE}"
+echo "TARGET_BRANCH: ${TARGET_BRANCH}"
+echo "OS_TYPE: ${OS_TYPE}"
+echo "task_name: ${task_name}"
+
 cd ${WORKSPACE}
 echo $(grep -E "^VERSION_ID=" /etc/os-release | cut -d'"' -f2)
 if [[ "${task_name}" == *ubuntu24* ]]; then
