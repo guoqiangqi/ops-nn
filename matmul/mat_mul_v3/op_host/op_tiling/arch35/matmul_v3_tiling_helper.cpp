@@ -358,10 +358,9 @@ bool MatMulV3TilingHelper::IsTransposeNonContiguous(const gert::TilingContext* c
     for (auto it = strideIndexPairs.begin(); it != strideIndexPairs.end(); it++) {
         indexs.push_back(it->second.first);
     }
-    // 3D场景只有下标符合{1 0 2} * {2 0 1}才是满足支持transpose场景，右矩阵转置为{1 0 2}
-    std::set<std::vector<int>> transposeIndexs = {{1, 0, 2}};
-    auto isNoNeedSwap = find(transposeIndexs.begin(), transposeIndexs.end(), indexs);
-    return isNoNeedSwap != transposeIndexs.end();
+    // ACLNN已将需要交换末两维的场景归一化，tiling侧仅接收{1, 0, 2}
+    const std::vector<int> transposeIndexs = {1, 0, 2};
+    return indexs == transposeIndexs;
 }
 
 bool MatMulV3TilingHelper::IsContiguousStride(StrideIndexPairs& strideIndexPairs)
@@ -486,8 +485,9 @@ double MatMulV3TilingHelper::GetHbmBW(fe::PlatFormInfos* platformInfo)
     std::string ddrRateStr = "31";
     platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
-    // 32:default coreCntStr; 31:default ddrRateStr; 
-    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(ddrRateStr, 31) / KB_SIZE; 
+    // 32:default coreCntStr; 31:default ddrRateStr;
+    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(ddrRateStr, 31) /
+           KB_SIZE;
 }
 
 double MatMulV3TilingHelper::GetL2BW(fe::PlatFormInfos* platformInfo)
@@ -496,8 +496,9 @@ double MatMulV3TilingHelper::GetL2BW(fe::PlatFormInfos* platformInfo)
     std::string l2RateStr = "100";
     platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
-    // 32:default coreCntStr; 100:default coreCntStr; 
-    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(l2RateStr, 100) / KB_SIZE;
+    // 32:default coreCntStr; 100:default coreCntStr;
+    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(l2RateStr, 100) /
+           KB_SIZE;
 }
 
 double MatMulV3TilingHelper::GetCoreFreq(fe::PlatFormInfos* platformInfo)
