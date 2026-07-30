@@ -12,10 +12,8 @@ __all__ = [
     "swiglu_group",
     "swiglu_group_quant",
     "swiglu_group_quant_backward",
-    "swiglu_group_backward",
 ]
 
 from .swiglu_group import swiglu_group
 from .swiglu_group_quant import swiglu_group_quant
 from .swiglu_group_quant_backward import swiglu_group_quant_backward
-from .swiglu_group_backward import swiglu_group_backward
