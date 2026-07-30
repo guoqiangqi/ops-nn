@@ -15,6 +15,36 @@
 #include "graph/operator_reg.h"
 
 namespace ge {
+/**
+ * @brief Applies the Adam optimization algorithm to update model parameters.
+ * Supports both standard Adam and mBART Adam modes, with optional gradient clipping.
+ *
+ * @par Inputs:
+ * @li var: An ND tensor. Model weights to be updated. Types: float16, float32.
+ * @li m: An ND tensor. First moment estimate (mean of gradients). Types: float16, float32.
+ * @li v: An ND tensor. Second moment estimate (mean of squared gradients). Types: float16, float32.
+ * @li lr: An ND tensor. Learning rate scalar. Types: float16, float32.
+ * @li beta1: An ND tensor. Exponential decay rate for first moment. Types: float16, float32.
+ * @li beta2: An ND tensor. Exponential decay rate for second moment. Types: float16, float32.
+ * @li epsilon: An ND tensor. Small constant for numerical stability. Types: float16, float32.
+ * @li grad: An ND tensor. Gradient of the loss with respect to var. Types: float16, float32.
+ * @li max_grad_norm: An optional ND tensor. Gradient clipping threshold. Types: float16, float32.
+ * @li global_grad_norm: An ND tensor. Global gradient norm for clipping. Types: float16, float32.
+ * @li weight_decay: An ND tensor. Weight decay coefficient. Types: float16, float32.
+ * @li step_size: An optional ND tensor. Step size scaling factor (mBART mode). Types: float16, float32.
+ *
+ * @par Attributes:
+ * @li adam_mode: An optional string. Computation mode, either "adam" or "mbart_adam". Defaults to "adam".
+ *
+ * @par Outputs:
+ * @li var: An ND tensor. Updated model weights. Same type and shape as input var.
+ * @li m: An ND tensor. Updated first moment. Same type and shape as input m.
+ * @li v: An ND tensor. Updated second moment. Same type and shape as input v.
+ *
+ * @par Third-party framework compatibility
+ * @li Compatible with PyTorch's Adam optimizer
+ * @li Compatible with TensorFlow's Adam optimizer
+ */
 REG_OP(ApplyAdamV2)
     .INPUT(var, TensorType({ DT_FLOAT, DT_FLOAT16 }))
     .INPUT(m, TensorType({ DT_FLOAT, DT_FLOAT16 }))
