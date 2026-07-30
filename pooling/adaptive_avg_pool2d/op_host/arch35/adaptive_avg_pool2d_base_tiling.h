@@ -30,7 +30,6 @@
 #include "../../op_kernel/arch35/adaptive_avg_pool2d_struct.h"
 
 namespace optiling {
-using namespace std;
 using Ops::NN::Optiling::TilingBaseClass;
 using namespace AdaptiveAvgPool2dOp;
 constexpr int64_t MAX_INT32 = 2147483647;
@@ -55,6 +54,12 @@ constexpr uint64_t KERNEL_CALC_COUNT_THERSHOLD = 10000;
 constexpr uint64_t TILING_DOUBLE = 2;
 constexpr uint64_t TILING_TRANS_ADDR_LEN = 16;
 constexpr uint64_t TILING_INT32_MAX_VALUE = 2147483647UL;
+// Window area (kH*kW) above which a b16 shape is retried with half ncFactor: a larger window
+// needs more UB per nc, so trading vector width for hoFactor usually pays off. Distinct from
+// SPLIT_C_KERNEL_W_LINE, which is a single-dimension kW threshold that happens to share the value.
+constexpr uint64_t TILING_LARGE_KERNEL_AREA = 32;
+// Upper bound on the hoFactor values tried when H is upsampled.
+constexpr uint64_t TILING_HUPSAMPLE_MAX_HO_TRY = 8;
 
 struct CommonComputeInfo {
     uint64_t xDtypeSize{0};
@@ -223,7 +228,7 @@ protected:
         ci.ncFactor = ci.vfLen;
         ShrinkHiFactor(ci, meetUb);
         BinarySearchMaxHoFactor(ci, input_.hOut, meetUb);
-        if (ci.xDtypeSize == TILING_DOUBLE && ci.kernelHMax * ci.kernelWMax > 32) {
+        if (ci.xDtypeSize == TILING_DOUBLE && ci.kernelHMax * ci.kernelWMax > TILING_LARGE_KERNEL_AREA) {
             TryHalfNcFactor(ci, input_.hOut, meetUb);
         }
         OptimizeHoFactorForCores(ci);
@@ -290,7 +295,7 @@ protected:
         uint64_t bestWInFactor = origWInFactor;
         uint64_t bestCost = EstimateHUpsamplePerCoreCost(ci, origHoFactor, origWInFactor);
 
-        uint64_t maxTry = std::min(input_.hOut, static_cast<uint64_t>(8));
+        uint64_t maxTry = std::min(input_.hOut, TILING_HUPSAMPLE_MAX_HO_TRY);
         uint64_t ncTrials = (ci.xDtypeSize == TILING_DOUBLE) ? TILING_DOUBLE : 1;
         for (uint64_t ncIdx = 0; ncIdx < ncTrials; ncIdx++) {
             ci.ncFactor = (ncIdx == 0) ? ci.vfLen : ci.vfLen / TILING_DOUBLE;

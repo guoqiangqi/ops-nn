@@ -18,13 +18,15 @@
 
 // SplitH benefits any genuine H-downsampling (hOut<hIn): vector Add count is the same,
 // but outBuf read-modify-write drops O(hIn)->O(hOut). Small kernelH is in fact SplitH's best
-// form (one batch per Ho window, isFirst always true, single outBuf write per Ho). So we only
-// require kernelHMax>=2 (== genuine downsampling, since hOut<hIn implies some window has 2 rows).
-constexpr uint64_t SPLIT_H_KERNEL_H_LINE = 2;
+// form (one batch per Ho window, isFirst always true, single outBuf write per Ho), so the
+// admission gate is hOut<hIn itself rather than any kernelHMax floor.
 constexpr uint64_t SPLIT_H_WIN_THRESHOLD = 256;
 constexpr uint64_t SPLIT_H_MAX_WOUT = 512;
 constexpr uint64_t SPLIT_H_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t SPLIT_H_DMA_PER_OUTPUT_LIMIT = 90;
+// wIn above which fp32 W-down pays more for the transpose than it gains from row reduction,
+// so SmallKernel (priority 4) wins instead. Tuned on cases 000135 and 000310.
+constexpr uint64_t SPLIT_H_FP32_WDOWN_WIN_LIMIT = 130;
 
 namespace optiling {
 
@@ -55,11 +57,11 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
     bool isDmaPerOutputTooHigh = (input_.hIn > SPLIT_H_DMA_PER_OUTPUT_LIMIT * input_.hOut * input_.wOut);
     bool isSingleRowSmallKernel = (input_.hOut <= 1) &&
                                   (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
-    // fp32 W-down with large wIn (cases 000135: 137x153x163->100x70, 000310: 234x170x130->36x40):
-    // SplitH pays a high transpose cost that outweighs the row-reduction benefit. SmallKernel
-    // (priority 4) reduces the small (kH*kW<128) window directly and wins on these shapes.
+    // fp32 W-down with large wIn: SplitH pays a high transpose cost that outweighs the
+    // row-reduction benefit. SmallKernel (priority 4) reduces the small (kH*kW<128) window
+    // directly and wins on these shapes.
     bool isFp32WDownLargeWin = (computeInfo_.xDtypeSize == sizeof(float)) && (input_.wOut < input_.wIn) &&
-                               (input_.wIn >= 130) &&
+                               (input_.wIn >= SPLIT_H_FP32_WDOWN_WIN_LIMIT) &&
                                (computeInfo_.kernelHMax * computeInfo_.kernelWMax < SPLIT_H_SMALL_KERNEL_LIMIT);
     bool isCapable = isWSmall && (isWUpsampling || isHDownsampling) && isNcEnough && isWOutBounded &&
                      !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel &&
@@ -106,8 +108,8 @@ bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
         // W↑ non-KW1 takes the kernel's two-phase path, which allocates tempSumBuf_ *instead of*
         // sumBuf_ (see AdaptiveAvgPool2dSplitH::Init). CalCommonUbOccupy above already counts
         // sumBuf_ (wOutAlign*ncF*sizeof(float)), so swap it for tempSumBuf_ (wInAlign*ncF*sizeof(float)).
-        // Charging both left the search ~40KB short on shapes like 000381, capping hiFactor at 3
-        // when 6 fits.
+        // Charging both left the search ~40KB short on some W↑ non-KW1 shapes, capping
+        // hiFactor at 3 when 6 fits.
         if (input_.wOut % input_.wIn != 0) {
             uint64_t wInAlignUp = Ops::Base::CeilAlign(input_.wIn, computeInfo_.alignNum);
             uint64_t wOutAlignUp = Ops::Base::CeilAlign(input_.wOut, computeInfo_.alignNum);
@@ -127,8 +129,11 @@ bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
     uint64_t transBufSize = transRowAlign * vlNum * computeInfo_.xDtypeSize;
     uint64_t outBufSize = outTransAlign * vlNum * sizeof(float);
     uint64_t wBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock) * TILING_DOUBLE;
+    // The kernel unconditionally allocates extraWoIdxBuf_ on the W↓ path (see
+    // AdaptiveAvgPool2dSplitH::Init); keep this term in sync with that InitBuffer size.
+    uint64_t extraWoIdxBufSize = Ops::Base::CeilAlign(input_.wOut * sizeof(int32_t), dataBlock);
     uint64_t totalOccupy = computeInfo_.inputQueSize + computeInfo_.resQue1Size + computeInfo_.resQue2Size +
-                           transBufSize + outBufSize + wBufSize;
+                           transBufSize + outBufSize + wBufSize + extraWoIdxBufSize;
     return totalOccupy <= computeInfo_.availableUbSize;
 }
 

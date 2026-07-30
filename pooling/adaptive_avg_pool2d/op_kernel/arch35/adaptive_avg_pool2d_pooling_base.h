@@ -16,6 +16,11 @@
  *        CalWKernelInfo, CalAvgOneHo) and shared member declarations.
  *        Derived classes shadow TransOut/CopyOut/CopyInputBatch/TransInputBatch
  *        when their layouts differ from the default padded-wOutAlign version.
+ *
+ * \arch  Ascend950 / A5 / DAV_3510 only, RegBase (MicroAPI) main path, VL = 256 Byte.
+ *        [RegBase-native] Enforced on the host side: AdaptivePool2dBaseTiling::
+ *        GetShapeAttrsInfo rejects GetCurNpuArch() != NpuArch::DAV_3510, so these
+ *        templates are never dispatched on another architecture.
  */
 
 #ifndef ADAPTIVE_AVG_POOL2D_POOLING_BASE_H_
@@ -33,9 +38,11 @@ using namespace AscendC;
 using namespace ops;
 using namespace AdaptiveAvgPool2dOp;
 
-// Unified constants
+// TransDataTo5HD operates on a fixed 16x16 b16 / 16x8 b32 fractal, so these two are
+// instruction-level constants rather than tunable sizes. [general]
 constexpr static uint64_t AAP_TRANS_ADDR_LEN = 16;
 constexpr static uint64_t AAP_TRANS_LEN_B32 = 8;
+// UB block size and VL come from the platform interface, so they follow the target chip.
 constexpr static uint32_t AAP_UB_BLOCK_SIZE = platform::GetUbBlockSize();
 constexpr static uint32_t AAP_V_REG_SIZE = platform::GetVRegSize();
 
@@ -186,6 +193,8 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
             dstList[i * 2] = static_cast<uint64_t>(dst[i * rowNum].GetPhyAddr());
             dstList[i * 2 + 1] = static_cast<uint64_t>(dst[i * rowNum + transPoseAlign].GetPhyAddr());
         }
+        // TransDataTo5HD requires both RepStride fields to be 0 when repeatTimes == 1;
+        // a non-zero stride is rejected in that case. [general]
         if (transDataParams.repeatTimes == 1) {
             transDataParams.srcRepStride = 0;
             transDataParams.dstRepStride = 0;
@@ -232,6 +241,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
             srcList[i] = static_cast<uint64_t>(src[i * transPoseAlign].GetPhyAddr());
             dstList[i] = static_cast<uint64_t>(dst[i * rowNum].GetPhyAddr());
         }
+        // Both RepStride fields must be 0 when repeatTimes == 1. [general]
         if (transDataParams.repeatTimes == 1) {
             transDataParams.srcRepStride = 0;
             transDataParams.dstRepStride = 0;
@@ -296,8 +306,10 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
         IndexRegType endIdxReg;
         IndexRegType kerSizeReg;
         IndexRegType dupReg;
-        MicroAPI::RegTensor<int32_t> startDstReg;
-        MicroAPI::RegTensor<int32_t> kSizeDstReg;
+        // Pack narrows b64->b32 and only supports unsigned destinations; wStart/wKerSize
+        // are non-negative and far below 2^31, so the uint32->int32 store is value-preserving.
+        MicroAPI::RegTensor<uint32_t> startDstReg;
+        MicroAPI::RegTensor<uint32_t> kSizeDstReg;
         MicroAPI::MaskReg calMask;
 
         MicroAPI::Duplicate(dupReg, static_cast<ID_T>(wOutDim));
@@ -319,10 +331,13 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
             MicroAPI::Sub(kerSizeReg, endIdxReg, startIdxReg, calMask);
 
             if constexpr (IsSameType<ID_T, int64_t>::value) {
-                startDstReg = (AscendC::MicroAPI::RegTensor<int32_t>&)startIdxReg.reg[0];
-                kSizeDstReg = (AscendC::MicroAPI::RegTensor<int32_t>&)kerSizeReg.reg[0];
-                MicroAPI::DataCopy(wStartAddr + i * vfLen, startDstReg, calMask);
-                MicroAPI::DataCopy(wKerSizeAddr + i * vfLen, kSizeDstReg, calMask);
+                // Narrow the RegTraitNumTwo pair (reg[0]+reg[1], 64 int64 lanes) into a single
+                // b32 register. Reinterpreting reg[0] alone would only produce 32 valid lanes
+                // and leave lanes 32-63 of each vfLen=64 store untouched.
+                MicroAPI::Pack<uint32_t, uint64_t, MicroAPI::HighLowPart::LOWEST>(startDstReg, startIdxReg);
+                MicroAPI::Pack<uint32_t, uint64_t, MicroAPI::HighLowPart::LOWEST>(kSizeDstReg, kerSizeReg);
+                MicroAPI::DataCopy((__ubuf__ uint32_t*)wStartAddr + i * vfLen, startDstReg, calMask);
+                MicroAPI::DataCopy((__ubuf__ uint32_t*)wKerSizeAddr + i * vfLen, kSizeDstReg, calMask);
             } else {
                 MicroAPI::DataCopy(wStartAddr + i * vfLen, startIdxReg, calMask);
                 MicroAPI::DataCopy(wKerSizeAddr + i * vfLen, kerSizeReg, calMask);

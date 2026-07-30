@@ -19,6 +19,9 @@
 constexpr uint64_t UPSAMPLE_H_MAX_WOUT = 512;
 constexpr uint64_t UPSAMPLE_H_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t UPSAMPLE_H_FP32_WUP_MIN_WOUT = 32;
+// Slack factor on coreNum: only keep shrinking hoFactor for core occupancy while totalOuter
+// stays within this multiple of the core count, so the search cannot run away on large hOut.
+constexpr uint64_t UPSAMPLE_H_CORE_OCCUPY_SLACK = 4;
 
 namespace optiling {
 
@@ -101,7 +104,7 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
     bool hoFactorStuckAt1 = (computeInfo_.hoFactor <= 1);
-    bool largeKernel = (computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32);
+    bool largeKernel = (computeInfo_.kernelHMax * computeInfo_.kernelWMax > TILING_LARGE_KERNEL_AREA);
     if (computeInfo_.xDtypeSize < sizeof(float) && (hoFactorStuckAt1 || largeKernel)) {
         uint64_t origNcFactor = computeInfo_.ncFactor;
         uint64_t origHiFactor = computeInfo_.hiFactor;
@@ -119,7 +122,7 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
 
     CalUbBlockFactor(computeInfo_);
     while (computeInfo_.useCoreNum < input_.coreNum && computeInfo_.hoFactor > 1 &&
-           computeInfo_.totalOuter <= input_.coreNum * 4) {
+           computeInfo_.totalOuter <= input_.coreNum * UPSAMPLE_H_CORE_OCCUPY_SLACK) {
         uint64_t lastBlockFactor = computeInfo_.blockFactor;
         computeInfo_.hoFactor--;
         CalUbBlockFactor(computeInfo_);

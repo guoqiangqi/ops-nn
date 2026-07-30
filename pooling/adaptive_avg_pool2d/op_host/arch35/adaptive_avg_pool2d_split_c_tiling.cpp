@@ -36,7 +36,7 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     // NC must be at least vfLen/2 for vectorization to have sufficient efficiency;
     // below that threshold, the vector utilization is too low and BigKernel/SIMT
     // handles the case more efficiently. This matches SplitW's NC threshold.
-    // For H-upsampling (hOut > hIn), the kernel uses WReduceChunkAndScatter to
+    // For H-upsampling (hOut > hIn), the kernel uses WReduceChunkToSum + ScatterSumToHo to
     // W-reduce each (hi, chunk) once and scatter to all covering ho positions.
     bool isWBigKernel = (computeInfo_.kernelWMax >= SPLIT_C_KERNEL_W_LINE);
     bool isKernelLarge = (computeInfo_.kernelHMax * computeInfo_.kernelWMax >= SPLIT_C_SMALL_KERNEL_LIMIT);
@@ -87,7 +87,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
     BinarySearchMaxHoFactor(computeInfo_, input_.hOut, meetUb);
 
     if (computeInfo_.xDtypeSize == TILING_DOUBLE &&
-        (computeInfo_.hoFactor <= 1 || computeInfo_.kernelHMax * computeInfo_.kernelWMax > 32)) {
+        (computeInfo_.hoFactor <= 1 || computeInfo_.kernelHMax * computeInfo_.kernelWMax > TILING_LARGE_KERNEL_AREA)) {
         TryHalfNcFactorSplitC(computeInfo_, meetUb);
     }
 
@@ -112,6 +112,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitCTiling::SetTilingData()
         return ret;
     }
     auto* tilingData = context_->GetTilingData<AdaptivePool2dSplitCTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
     tilingData->wInFactor = static_cast<int64_t>(computeInfo_.wInFactor);
     return ge::GRAPH_SUCCESS;
 }

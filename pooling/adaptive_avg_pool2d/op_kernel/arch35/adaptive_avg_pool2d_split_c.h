@@ -25,10 +25,14 @@
  *        WReduceChunkToSum (W-reduce one hi row's chunk to sumBuf_) +
  *        ScatterSumToHo (scatter sumBuf_ to all covering ho positions in
  *        outBuf_). This avoids redundant W-reduction when one hi maps to
- *        multiple ho. Pattern follows UpsampleH's WReduceOneRow+ScatterSumToHo.
+ *        multiple ho. Pattern mirrors UpsampleH's WReduceAndScatter.
  *
  *        Hides base CopyInputBatch/TransInputBatch with wi-chunk versions
  *        (different signatures: wiBase/wiLen/wChunkAlign parameters).
+ *
+ * \arch Ascend950 / A5 / DAV_3510 only, RegBase (MicroAPI) main path, VL = 256 Byte.
+ *       [RegBase-native] Host-side gate: AdaptivePool2dBaseTiling::GetShapeAttrsInfo
+ *       rejects GetCurNpuArch() != NpuArch::DAV_3510.
  */
 
 #ifndef ADAPTIVE_AVG_POOL2D_SPLIT_C_H_
@@ -402,7 +406,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t hOut = this->tilingData_->hOut;
 
     this->ClearOutBuf();
-    this->CalWKernelInfo();
 
     int64_t hiMin = (hoGlobalStart * hIn) / hOut;
     int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut;
@@ -487,6 +490,15 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::Process()
     if (GetBlockIdx() >= this->tilingData_->useCoreNum) {
         return;
     }
+
+    // wStart/wKerSize depend only on wIn/wOut, so compute them once for all blocks.
+    // The V_S fence is required because CalWoChunkRange binary-searches these buffers
+    // with scalar loads, and there is no hardware ordering between the VF stores above
+    // and those scalar reads.
+    this->CalWKernelInfo();
+    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventIdVToS);
+    WaitFlag<HardEvent::V_S>(eventIdVToS);
 
     for (int64_t curIdx = this->startBlockIdx_; curIdx < this->endBlockIdx_; curIdx++) {
         BlockParam blockPara;

@@ -16,6 +16,10 @@
  *        inner k<kernelW accumulate loop, so arbitrarily large kernels are handled
  *        without the SmallKernel kernel<128 restriction (which would otherwise fall
  *        through to the slow scalar BigKernel path).
+ *
+ * \arch Ascend950 / A5 / DAV_3510 only, RegBase (MicroAPI) main path, VL = 256 Byte.
+ *       [RegBase-native] Host-side gate: AdaptivePool2dBaseTiling::GetShapeAttrsInfo
+ *       rejects GetCurNpuArch() != NpuArch::DAV_3510.
  */
 
 #ifndef ADAPTIVE_AVG_POOL2D_SPLIT_W_H_
@@ -58,6 +62,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::Init(GM_ADDR
 
 // Scalar W-kernel indices are read from UB pointers inside the vector scope
 // (stack-array dynamic indexing would trigger "Unsupported Inst must be hoisted").
+// [RegBase-native] Compiler limitation seen with CANN 9.0.0 (V100R001C10SPC001B250).
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::AccumulateW(int64_t rowOffset, int64_t hoLocal)
 {
