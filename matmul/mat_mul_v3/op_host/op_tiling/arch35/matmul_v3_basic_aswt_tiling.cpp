@@ -291,7 +291,6 @@ void MatMulV3BasicAswtTiling::CheckFp32SplitK()
     // Slice非连续校验，根据storageshape 1d和左矩阵(2d或3d) 右矩阵维度2d判断
     isSlice_ = context_->InputIsView(0) && (selfStorageShape.GetDimNum() == 1) &&
                (selfDimNum == 3 || selfDimNum == 2) && mat2DimNum == 2;
-    isSlice2D_ = isSlice_ && (selfDimNum == 2);
 
     // FP32切K判断
     bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
@@ -307,10 +306,9 @@ void MatMulV3BasicAswtTiling::CheckApiLevelAndModel()
 {
     bool isMatmul = strcmp(context_->GetNodeType(), "MatMulV3") == 0;
     apiLevel_ = (isMatmul && !args_.isAvoidTensorApi) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
-    // 非连续slice单独设置model=slice/slice_2d
-    if (isSlice2D_) {
-        model_ = MatMulV3Model::SLICE_2D;
-    } else if (isSlice_) {
+    // 非连续3D M轴slice单独设置model=slice, 2D slice走BASIC由kernel运行时判断
+    auto selfDimNum = context_->GetInputShape(0)->GetOriginShape().GetDimNum();
+    if (isSlice_ && selfDimNum == 3) {
         model_ = MatMulV3Model::SLICE;
     }
 

@@ -39,7 +39,6 @@
 #define MAT_MUL_SLICE 5
 #define MAT_MUL_BASIC_SPLIT_K 6
 #define MAT_MUL_SK_SPLIT_K 7
-#define MAT_MUL_SLICE_2D 8
 
 #define MAT_MUL_NO_FULL_LOAD 0
 #define MAT_MUL_A_FULL_LOAD 1
@@ -79,8 +78,7 @@ enum class MatMulV3Model : std::uint8_t {
     TO_MULTI_MUL = MAT_MUL_TO_MULTI_MUL,
     SLICE = MAT_MUL_SLICE,
     BASIC_SPLIT_K = MAT_MUL_BASIC_SPLIT_K,
-    SK_SPLIT_K = MAT_MUL_SK_SPLIT_K,
-    SLICE_2D = MAT_MUL_SLICE_2D
+    SK_SPLIT_K = MAT_MUL_SK_SPLIT_K
 };
 
 enum class MatMulV3FullLoad : std::uint8_t {
