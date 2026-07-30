@@ -45,7 +45,20 @@ public:
     }
 
 protected:
-    bool IsCapable() override { return true; }
+    bool IsCapable() override
+    {
+        // 二分折叠要求 binaryAddQuotient 是整数个 vlFp32_（kernel 侧按 dichotomyAddPower / VL_FP32
+        // 取整块循环次数），而它的下限就是一个 vlFp32_。因此归约长度 r1_ * r0_ 不超过一个
+        // vlFp32_ 时，不存在合法取值，本模板不支持。
+        // 该场景 r1_ * r0_ 很小，BatchNormFullReduceTilingBase（优先级 20000）的 UB 判据必然通过，
+        // 会先行接管；其 kernel 侧用 CeilDiv + 掩码处理不足一个 VL 的归约，天然支持这一档。
+        if (r1_ * r0_ <= vlFp32_) {
+            OP_LOGI(context_->GetNodeName(),
+                    "BatchNormWelfordReduce not capable: r1(%ld) * r0(%ld) <= vlFp32(%ld).", r1_, r0_, vlFp32_);
+            return false;
+        }
+        return true;
+    }
 
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
@@ -100,12 +113,20 @@ ge::graphStatus BatchNormWelfordReduceTilingBase::DoOpTiling()
                               tilingData.get_vlLenFp32();
     int64_t binaryAddBufSize = ((binaryAddBufNum * FLOAT32_BYTES + blockSize_ - 1) / blockSize_) * blockSize_;
 
-    uint64_t ubRemain = totalUBSize - smallUbSize - binaryAddBufSize - blockSize_ * BLOCK_RESERVE_NUMBER;
+    // smallUbSize / blockSize_ 是无符号数，直接相减会在表达式内下溢（算术转换发生在赋值之前，
+    // 只改左值类型无效），这里统一转成有符号数计算。
+    int64_t ubRemain = static_cast<int64_t>(totalUBSize) - static_cast<int64_t>(smallUbSize) - binaryAddBufSize -
+                       static_cast<int64_t>(blockSize_) * BLOCK_RESERVE_NUMBER;
 
     // processSize is max ub size.
     int64_t ubSize = ubRemain /
                      (DOUBLE_BUFFER * elemSize * LARGE_BUFFER_NUM_QUEUE + FLOAT32_BYTES * LARGE_BUFFER_NUM_TMP);
     int64_t ubSizeAlign = ubSize / elemAlignNum * elemAlignNum;
+    // 放在对齐之后校验：ubRemain 为负时 ubSizeAlign 同样不为正，为正但不足一个对齐单位时会被
+    // 抹成 0，这一条同时覆盖两种情况。
+    OP_CHECK_IF(ubSizeAlign <= 0,
+                OP_LOGE(opName, "ub size %d is not enough, ubSizeAlign %ld.", totalUBSize, ubSizeAlign),
+                return ge::GRAPH_FAILED);
 
     if (r0_ >= ubSizeAlign) {
         tilingData.set_r0Factor(ubSizeAlign);
