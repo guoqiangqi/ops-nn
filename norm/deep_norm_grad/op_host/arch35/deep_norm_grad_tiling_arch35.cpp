@@ -258,7 +258,7 @@ ge::graphStatus SetTilingData(gert::TilingContext* context, uint64_t numRows, ui
     tiling->tileLength = tileLength;
     tiling->tileLengthAlign = tileLength;
     tiling->alpha = alpha;
-    tiling->invCols = 1.0f / static_cast<float>(numCols);
+    tiling->invCols = static_cast<float>(1.0 / static_cast<double>(numCols));
 
     context->SetBlockDim(static_cast<uint32_t>(blockDim));
     context->SetTilingKey(0);

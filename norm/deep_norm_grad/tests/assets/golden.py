@@ -24,6 +24,8 @@ DICHOTOMY_ADD_COEFF = 2
 
 def _flatten_shape(x, gamma):
     cols = int(np.prod(gamma.shape, dtype=np.int64))
+    if cols == 0:
+        return 0, 0
     rows = x.size // cols
     return rows, cols
 
@@ -123,7 +125,7 @@ def _fp32(x):
     return np.asarray(x).astype(np.float32)
 
 
-def deep_norm_grad_input(dy, x, gx, gamma, mean, rstd, alpha=0.3, **kwargs):
+def deep_norm_grad_input(dy, x, gx, gamma, mean, rstd, alpha=0.3, epsilon=1e-6, **kwargs):
     """Generate forward-consistent mean and rstd while preserving TTK random inputs."""
     rows, cols = _flatten_shape(x, gamma)
     alpha32 = np.float32(alpha)
@@ -135,7 +137,7 @@ def deep_norm_grad_input(dy, x, gx, gamma, mean, rstd, alpha=0.3, **kwargs):
         x_centered * x_centered, axis=-1, keepdims=True, dtype=np.float32
     )
     rstd32 = np.reciprocal(
-        np.sqrt(variance32 + np.float32(1e-5), dtype=np.float32), dtype=np.float32
+        np.sqrt(variance32 + np.float32(epsilon), dtype=np.float32), dtype=np.float32
     )
     mean = mean32.reshape(mean.shape).astype(np.float32, copy=False)
     rstd = rstd32.reshape(rstd.shape).astype(np.float32, copy=False)

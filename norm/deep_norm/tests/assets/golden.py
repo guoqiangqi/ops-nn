@@ -268,3 +268,4 @@ def deep_norm_aclnn_input(
 ):
     """Inject deterministic special values for ACLNN DFX cases."""
     _apply_special_inputs(testcase_name, x, gx, beta, gamma)
+    return [x, gx, beta, gamma]

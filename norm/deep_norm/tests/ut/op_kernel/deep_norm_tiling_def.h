@@ -12,6 +12,8 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 
+#ifndef DEEP_NORM_ARCH35_KERNEL_UT
+
 #define DT_BF16 bfloat16_t
 #define ORIG_DTYPE_START DT_BF16
 #define __CCE_UT_TEST__
@@ -55,4 +57,6 @@ struct DeepNormTilingData {
     (tilingData).eps_str = tilingDataPointer->eps_str;                           \
     (tilingData).ave_str = tilingDataPointer->ave_str;                           \
     (tilingData).alpha_str = tilingDataPointer->alpha_str;
+
+#endif // DEEP_NORM_ARCH35_KERNEL_UT
 #endif

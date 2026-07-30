@@ -18,6 +18,7 @@
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
 #include "ut_op_util.h"
+#include "../../../../op_kernel/arch35/deep_norm_grad_tiling_data.h"
 #include "../../../../op_host/arch35/deep_norm_grad_tiling_arch35.h"
 
 namespace {
@@ -28,6 +29,7 @@ struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     uint64_t key = UINT64_MAX;
     uint32_t blockDim = 0;
+    float invCols = 0.0f;
 };
 
 gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
@@ -137,6 +139,11 @@ TilingResult RunTiling(const std::vector<int64_t>& leadingDims, const std::vecto
     if (result.status == ge::GRAPH_SUCCESS) {
         result.key = context->GetTilingKey();
         result.blockDim = context->GetBlockDim();
+        auto rawTilingData = context->GetRawTilingData();
+        if (rawTilingData != nullptr && rawTilingData->GetData() != nullptr) {
+            auto tiling = reinterpret_cast<const DeepNormGradTilingDataArch35*>(rawTilingData->GetData());
+            result.invCols = tiling->invCols;
+        }
     }
     return result;
 }
@@ -156,6 +163,15 @@ TEST(DeepNormGradTilingArch35, Fp16LargeDSplit)
     auto result = RunTiling({2}, {65537}, ge::DT_FLOAT16);
     EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.key, 0);
+}
+
+TEST(DeepNormGradTilingArch35, InvColsUsesDoubleBeforeFloatCast)
+{
+    constexpr uint64_t cols = 16777217ULL;
+    auto result = RunTiling({1}, {static_cast<int64_t>(cols)}, ge::DT_FLOAT);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_FLOAT_EQ(result.invCols, static_cast<float>(1.0 / static_cast<double>(cols)));
+    EXPECT_NE(result.invCols, 1.0f / static_cast<float>(cols));
 }
 
 TEST(DeepNormGradTilingArch35, Bf16MultiDimGamma)
