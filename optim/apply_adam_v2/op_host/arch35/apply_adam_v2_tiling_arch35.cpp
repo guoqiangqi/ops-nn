@@ -202,11 +202,15 @@ static std::string Arr2String(const int64_t* arr, int64_t n)
 
 ApplyAdamV2Tiling::ApplyAdamV2Tiling(gert::TilingContext* ctx) : ctx_(ctx) {}
 
+void ApplyAdamV2Tiling::SetCompileInfo(uint64_t coreNum, uint64_t ubSize, int64_t adamModeFlag)
+{
+    core_num_ = coreNum;
+    ub_size_ = ubSize;
+    adam_mode_flag_ = adamModeFlag;
+}
+
 ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
 {
-    auto compileInfo = reinterpret_cast<const ApplyAdamV2CompileInfo*>(ctx_->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
-
     // Read input shapes (12 inputs: var,m,v,lr,beta1,beta2,epsilon,grad,max_grad_norm,global_grad_norm,weight_decay,step_size)
     for (size_t i = 0; i < ctx_->GetComputeNodeInfo()->GetInputsNum(); ++i) {
         auto shape = ctx_->GetInputShape(i); OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
@@ -234,9 +238,6 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
         return GRAPH_FAILED;
     }
 
-    // Read adam_mode attribute from compile info (already declared at line 197)
-    adam_mode_flag_ = compileInfo->adamModeFlag;
-
     // Determine optional input presence based on input count
     // Input indices: max_grad_norm=8, step_size=11
     // If the input count is less than 12, optional inputs may be missing
@@ -256,7 +257,7 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
     rank_ = (int64_t)max_bro_shape_.size();
 
     OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done rank %ld dtype %ld ub %lu core %lu adam_mode %ld",
-        rank_, dtype_size_, compileInfo->ubSize, compileInfo->coreNum, adam_mode_flag_);
+        rank_, dtype_size_, ub_size_, core_num_, adam_mode_flag_);
 
     OP_CHECK_IF(
         !CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_),
@@ -272,16 +273,14 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
     auto* tiling = ctx_->GetTilingData<ApplyAdamV2TilingData<R>>();
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
 
-    auto* compileInfo = reinterpret_cast<const ApplyAdamV2CompileInfo*>(
-        ctx_->GetCompileInfo());
-    int64_t ub_per_core = (int64_t)compileInfo->ubSize;
+    int64_t ub_per_core = (int64_t)ub_size_;
     int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~31LL;
 
     // Use max(dtype_size, 4) for UB split: FP16 path casts to FP32 in UB,
     // so each element needs 4 bytes of buffer space after Cast.
     int64_t compute_dtype_size = (dtype_size_ < 4) ? 4 : dtype_size_;
     FindSplitAxis(max_bro_shape_, compute_dtype_size, ub_per_core, kPhysNodes, tiling->split);
-    MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore);
+    MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)core_num_, tiling->multicore);
     tiling->per_buf_bytes = per_buf_bytes;
     tiling->per_buf_elems = per_buf_bytes / compute_dtype_size;
 
@@ -400,7 +399,27 @@ ge::graphStatus ApplyAdamV2Tiling::RunTiling()
 static ge::graphStatus TilingFuncApplyAdamV2(gert::TilingContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Enter ApplyAdamV2TilingFunc");
+
+    // Read platform info
+    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto ap = platform_ascendc::PlatformAscendC(platformInfo);
+    uint64_t coreNum = ap.GetCoreNumAiv();
+    uint64_t ubSize = 0;
+    ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+
+    // Read adam_mode attribute (default "adam" → flag=0)
+    int64_t adamModeFlag = 0;
+    const gert::RuntimeAttrs* attrs = context->GetAttrs();
+    if (attrs != nullptr && attrs->GetAttrNum() > 0) {
+        const char* adamMode = attrs->GetStr(0);
+        if (adamMode != nullptr && std::string(adamMode) == "mbart_adam") {
+            adamModeFlag = 1;
+        }
+    }
+
     ApplyAdamV2Tiling tiling(context);
+    tiling.SetCompileInfo(coreNum, ubSize, adamModeFlag);
     auto ret = tiling.RunTiling();
     if (ret != GRAPH_SUCCESS) {
         return ret;
@@ -413,24 +432,6 @@ static ge::graphStatus TilingFuncApplyAdamV2(gert::TilingContext* context)
 
 ge::graphStatus TilingPrepareForApplyAdamV2(gert::TilingParseContext* context)
 {
-    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
-    auto compileInfo = context->GetCompiledInfo<ApplyAdamV2CompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    auto ap = platform_ascendc::PlatformAscendC(platformInfo);
-    compileInfo->coreNum = ap.GetCoreNumAiv();
-    ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
-
-    // Read adam_mode attribute (default "adam" → flag=0)
-    compileInfo->adamModeFlag = 0;  // default: adam mode
-    const gert::RuntimeAttrs* attrs = context->GetAttrs();
-    if (attrs != nullptr && attrs->GetAttrNum() > 0) {
-        const char* adamMode = attrs->GetStr(0);  // index 0 = adam_mode (first registered attr)
-        if (adamMode != nullptr && std::string(adamMode) == "mbart_adam") {
-            compileInfo->adamModeFlag = 1;
-        }
-    }
-
     return GRAPH_SUCCESS;
 }
 

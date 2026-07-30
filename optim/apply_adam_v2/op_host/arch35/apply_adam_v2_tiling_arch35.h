@@ -29,6 +29,7 @@ class ApplyAdamV2Tiling {
 public:
     explicit ApplyAdamV2Tiling(gert::TilingContext* ctx);
     ge::graphStatus RunTiling();
+    void SetCompileInfo(uint64_t coreNum, uint64_t ubSize, int64_t adamModeFlag);
 
 private:
     ge::graphStatus GetShapeInfo();
@@ -46,6 +47,8 @@ private:
     float   clip_coeff_ = 1.0f;   // host-precomputed gradient clipping coefficient
     bool    has_max_grad_norm_ = false;  // whether max_grad_norm optional input is provided
     bool    has_step_size_ = false;      // whether step_size optional input is provided
+    uint64_t core_num_ = 0;
+    uint64_t ub_size_ = 0;
 };
 
 } // namespace optiling
