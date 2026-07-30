@@ -760,9 +760,16 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
 
     auto reformatedX1 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1);
     params.x1 = reformatedX1;
-    QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor);
-    MxScaleContiguousProcess(params.x1Scale, params.transposeX1, executor);
-    MxScaleContiguousProcess(params.x2Scale, params.transposeX2, executor);
+    CHECK_RET(QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor),
+              ACLNN_ERR_INNER_NULLPTR);
+    if (params.bias != nullptr) {
+        bool biasTransposeValue = false;
+        CHECK_RET(
+            QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.bias, biasTransposeValue, executor),
+            ACLNN_ERR_INNER_NULLPTR);
+    }
+    CHECK_RET(MxScaleContiguousProcess(params.x1Scale, params.transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(MxScaleContiguousProcess(params.x2Scale, params.transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
 
     // 设置x2的OriginalShape为它的ViewShape
     auto retNZProcess = QuantMatmulActivationQuantAclnnCheck::WeightNZCaseProcess(params.x2, params.transposeX2,
