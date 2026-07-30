@@ -32,28 +32,23 @@ case "${task_name}" in
     x86_compile*)
         bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16
         echo "exec cmd: [bash build.sh --pkg --soc=kirinx90 --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16]"
-        exit 0
         ;;
     x86_compile_ubuntu24)
         sed -i "1i set(CMAKE_EXPORT_COMPILE_COMMANDS ON)" "CMakeLists.txt"
         bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16
         echo "exec cmd: [bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16]"
-        exit 0
         ;;
     X86_monitor_910b)
         bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16 --soc=ascend910b
         echo "exec cmd: [bash build.sh --pkg --jit -j16 --soc=ascend910b]"
-        exit 0
         ;;
     X86_monitor_910c)
         bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16 --soc=ascend910_93
         echo "exec cmd: [bash build.sh --pkg --jit -j16 --soc=ascend910_93]"
-        exit 0
         ;;
     X86_monitor_950)
         bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16 --soc=ascend950
         echo "exec cmd: [bash build.sh --pkg --jit -j16 --soc=ascend950]"
-        exit 0
         ;;
     Compile_Ascend_X86_950*)
         export ASCEND_3RD_LIB_PATH=/home/jenkins/opensource
@@ -64,7 +59,6 @@ case "${task_name}" in
             mkdir build_out
             touch build_out/cann-ops-nn-950_linux-x86_64.run
         fi
-        exit 0
         ;;
     Pre_compile)
         bash build.sh --pkg --ops="fatrelu_mul" --cann_3rd_lib_path=/home/jenkins/opensource
@@ -72,7 +66,6 @@ case "${task_name}" in
         ls build_out
         mv build_out/*.run ${WORKSPACE}/build_out/cann-ops-nn-fatrelu_mul_linux-aarch64.run
         ls build_out
-        exit 0
         ;;
     compile_single*)
         if [ "${target_branch}" = "master" ];then
@@ -88,7 +81,6 @@ case "${task_name}" in
     arm_compile*)
         bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16
         echo "exec cmd: [bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16]"
-        exit 0
         ;;
     Compile_Ascend_experimental)
         sh scripts/ci/check_experimental_pkg.sh "pr_filelist.txt"
@@ -97,7 +89,6 @@ case "${task_name}" in
             mkdir -p build_out
             touch build_out/cann-ops-nn-experimental_linux-aarch64.run
         fi
-        exit 0
         ;;
     Compile_Ascend_ARM_950)
         export ASCEND_3RD_LIB_PATH=/home/jenkins/opensource
@@ -108,7 +99,6 @@ case "${task_name}" in
             mkdir build_out
             touch build_out/cann-ops-nn-950_linux-aarch64.run
         fi
-        exit 0
         ;;
 esac
 
