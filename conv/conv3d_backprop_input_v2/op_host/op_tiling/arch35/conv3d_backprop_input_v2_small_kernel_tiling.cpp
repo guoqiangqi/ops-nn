@@ -333,7 +333,7 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelDimensions() const
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelFormats() const
 {
-    bool res = runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.filterFormat == ge::FORMAT_NDHWC &&
+    bool res = runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && (runInfo_.filterFormat == ge::FORMAT_NDHWC || runInfo_.filterFormat == ge::FORMAT_NCDHW) &&
            runInfo_.yFormat == ge::FORMAT_NCDHW;
     OP_LOGD(opName_, "Enable small kernel tiling HasSupportedSmallKernelFormats %d", res);
     return res;
