@@ -4869,37 +4869,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(SoftmaxFocalLoss)
 
     /**
-    * @brief Computes the regression box of the RPN. It is a FasterRCNN operator.
-
-    * @par Inputs:
-    * Two inputs, including:
-    * @li predict: A multi-dimensional Tensor of type float16 or float32 or bfloat16, specifying the predictive value.
-    * The maximum dimension is 8.
-    * @li label: A multi-dimensional Tensor of type float16 or float32 or bfloat16, specifying the target value.
-    * The maximum dimension is 8, predict and label can be broadcast.
-
-    * @par Attributes:
-    * sigma: Must be a floating point number. Defaults to "1.0".
-
-    * @par Outputs:
-    * loss: Indicates the loss between the predictive value and target value.
-    * Has the same dtype and dimensions as "predict".
-
-    * @attention Constraints:
-    * This operator does not perform the "reduce" operation on the loss value.
-    * Call other reduce operators to perform "reduce" operation on the loss if required.
-
-    * @par Third-party framework compatibility
-    * Compatible with the scenario where "reduction" is set to "none"of PyTorch operator SmoothL1Loss.
-    */
-    REG_OP(SmoothL1Loss)
-    .INPUT(predict, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(label, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(loss, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .ATTR(sigma, Float, 1.0)
-    .OP_END_FACTORY_REG(SmoothL1Loss)
-
-    /**
     * @brief Performs the backpropagation of SmoothL1Loss for training scenarios .
 
     * @par Inputs:
