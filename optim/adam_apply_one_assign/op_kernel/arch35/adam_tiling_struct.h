@@ -18,7 +18,7 @@
 // 这些值随算子而变，抄代码时必须替换为你的算子的实际值
 constexpr int64_t kMaxInputSlots = 10; // 本算子最大输入数
 constexpr int64_t kMaxOutputSlots = 3; // 本算子最大输出数
-constexpr int64_t kPhysNodes = 5;      // 物理存活节点 P（= TBuf 槽位数）
+constexpr int64_t kPhysNodes = 6;      // 物理存活节点 P（= TBuf 槽位数），fp16升精度需额外1个Cast临时槽
 
 struct SplitResult {
     int64_t axis;
