@@ -9,7 +9,7 @@
 #include <random>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_situ_glu.h"
-#include "aclnnop/aclnn_situ_glu_backward.h"
+#include "aclnnop/aclnn_situ_glu_grad.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -267,14 +267,14 @@ void run_situ_glu_grad(void* gyDev, void* xDev, void* gxDev, aclTensor* gy, aclT
 {
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    auto ret = aclnnSituGluBackwardGetWorkspaceSize(gy, x, dim, beta, linear_beta, activate_left, gx, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return);
+    auto ret = aclnnSituGluGradGetWorkspaceSize(gy, x, dim, beta, linear_beta, activate_left, gx, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluGradGetWorkspaceSize failed. ERROR: %d\n", ret); return);
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     }
-    ret = aclnnSituGluBackward(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluBackward failed. ERROR: %d\n", ret); return);
+    ret = aclnnSituGluGrad(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluGrad failed. ERROR: %d\n", ret); return);
     aclrtSynchronizeStream(stream);
     if (workspaceAddr) aclrtFree(workspaceAddr);
 }
