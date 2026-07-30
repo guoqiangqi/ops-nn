@@ -8,5 +8,5 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-message(STATUS "=== Debug: CURRENT_DIRS =${CURRENT_DIRS} ")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE situ_glu_grad ACLNNTYPE aclnn)
+get_filename_component(SITU_GLU_GRAD_ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${SITU_GLU_GRAD_ROOT_DIR} OPTYPE situ_glu_grad ACLNNTYPE aclnn_exclude)
