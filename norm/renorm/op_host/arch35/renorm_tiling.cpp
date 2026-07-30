@@ -67,6 +67,10 @@ constexpr int64_t BASE_2 = 2;
 // REDUCE_PRODUCT_COEFFICIENT: group reduce 的 reduceProduct 门槛系数
 constexpr int64_t REDUCE_PRODUCT_COEFFICIENT = 64;
 
+// Template D (SM-ST) 触发阈值: numBlocks <= 此值时使用 stride 模式
+// stride 访问适合 numBlocks 较小 (一个 stride tile 能装下) 的场景
+constexpr int64_t STRIDE_NUMBLOCKS_THRESHOLD = 256;
+
 // normMode 常量
 constexpr int32_t NORM_MODE_P_POSITIVE = 0;
 constexpr int32_t NORM_MODE_P_ZERO = 1;
@@ -401,25 +405,60 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
             static_cast<long long>(blocksPerCore),
             userWsSize, workspaceSize);
     } else if (needGroup) {
-        // canndev groupReduce 模式: 沿 R 轴分核 + workspace 聚合
-        // 对应 Template F (BM-VG), 未实现, fallback 到 A/E
-        // TODO: Template F 实现后改为 TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED
-        OP_LOGI(context, "Renorm: groupReduce case (reduceCount=%lld >= %lld), fallback to %s",
-            static_cast<long long>(totalReduceCount),
-            static_cast<long long>(coreNum * REDUCE_PRODUCT_COEFFICIENT),
-            (blockSize == 1) ? "Template E" : "Template A");
-        templateId = (blockSize == 1) ? TEMPLATE_BLOCK_MAJOR_VECTOR_DIRECT : TEMPLATE_SLICE_MAJOR_CONTINUOUS;
+        // canndev groupReduce 模式: R >= cores*64
+        // blockSize > 1 → Template F (BM-VG): block-major 向量分组归约
+        // blockSize == 1 → Template D (SM-ST) 或 E (BM-VD)
+        if (blockSize > 1) {
+            templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED;
+            OP_LOGI(context, "Renorm: groupReduce case (reduceCount=%lld >= %lld), "
+                "use Template F (BM-VG), blockSize=%lld",
+                static_cast<long long>(totalReduceCount),
+                static_cast<long long>(coreNum * REDUCE_PRODUCT_COEFFICIENT),
+                static_cast<long long>(blockSize));
+        } else if (numBlocks <= STRIDE_NUMBLOCKS_THRESHOLD) {
+            templateId = TEMPLATE_SLICE_MAJOR_STRIDE;
+            OP_LOGI(context, "Renorm: groupReduce case (reduceCount=%lld >= %lld), "
+                "use Template D (SM-ST), numBlocks=%lld <= %lld",
+                static_cast<long long>(totalReduceCount),
+                static_cast<long long>(coreNum * REDUCE_PRODUCT_COEFFICIENT),
+                static_cast<long long>(numBlocks),
+                static_cast<long long>(STRIDE_NUMBLOCKS_THRESHOLD));
+        } else {
+            templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_DIRECT;
+            OP_LOGI(context, "Renorm: groupReduce case (reduceCount=%lld >= %lld), "
+                "use Template E (BM-VD)",
+                static_cast<long long>(totalReduceCount),
+                static_cast<long long>(coreNum * REDUCE_PRODUCT_COEFFICIENT));
+        }
     } else {
         // canndev normal 模式: 沿 A 轴(sliceCount)分核
         if (blockSize == 1) {
-            templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_DIRECT;
+            // blockSize==1: 选择 Template D (stride) 或 Template E (vector direct)
+            // D 适合 numBlocks 较小的场景 (stride 访问开销低)
+            // E 适合 numBlocks 较大的场景 (向量累加效率高)
+            if (numBlocks <= STRIDE_NUMBLOCKS_THRESHOLD) {
+                templateId = TEMPLATE_SLICE_MAJOR_STRIDE;
+                OP_LOGI(context, "Renorm: normal case (outputCount=%lld, reduceCount=%lld), "
+                    "use Template D (SM-ST), numBlocks=%lld <= %lld",
+                    static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
+                    static_cast<long long>(numBlocks),
+                    static_cast<long long>(STRIDE_NUMBLOCKS_THRESHOLD));
+            } else {
+                templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_DIRECT;
+                OP_LOGI(context, "Renorm: normal case (outputCount=%lld, reduceCount=%lld), "
+                    "use Template E (BM-VD)",
+                    static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount));
+            }
         } else {
-            templateId = TEMPLATE_SLICE_MAJOR_CONTINUOUS;
+            // blockSize > 1: Template F (BM-VG) 向量分组归约, 比 Template A 标量逐 slice 更高效
+            // Template A 逐 slice 标量 ReduceSum, 小 blockSize 时 GM 访问碎片化严重
+            // Template F block-major 遍历 + Pattern Reduce, 向量化处理多 slice
+            templateId = TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED;
+            OP_LOGI(context, "Renorm: normal case (outputCount=%lld, reduceCount=%lld), "
+                "use Template F (BM-VG), blockSize=%lld",
+                static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
+                static_cast<long long>(blockSize));
         }
-        OP_LOGI(context, "Renorm: normal case (outputCount=%lld, reduceCount=%lld), "
-            "use Template %s",
-            static_cast<long long>(totalOutputCount), static_cast<long long>(totalReduceCount),
-            (blockSize == 1) ? "E (BM-VD)" : "A (SM-CT)");
     }
 
     // 设置 workspace (Template C 需要 workspace)
@@ -574,6 +613,77 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
         }
         tiling->sliceTileLength = sliceTileLength;
         tiling->tileLength = sliceTileLength;  // 复用 tileLength 字段
+    } else if (templateId == TEMPLATE_SLICE_MAJOR_STRIDE) {
+        // Template D: SM-ST (Slice-Major, Single Buffer)
+        // blockSize==1, 沿 sliceCount 分核, 单缓冲 block-major 遍历
+        int64_t usedCoreNum = std::min(sliceCount, coreNum);
+        if (usedCoreNum <= 0) {
+            usedCoreNum = 1;
+        }
+        tiling->slicesPerCore = CeilDiv(sliceCount, usedCoreNum);
+        usedCoreNum = CeilDiv(sliceCount, tiling->slicesPerCore);
+        context->SetBlockDim(usedCoreNum);
+
+        // sliceTileLength: sliceCount 方向的 tile 大小 (单缓冲)
+        // UB: dataBuf(typeSize) + workBuf(4) + normBuf(4) + scaleBuf(4)
+        //     + maskBuf(1) + zerosBuf(4) + onesBuf(4) + maxNormBuf(4) + tmpBuf(4)
+        //     = typeSize + 25 bytes/element (单缓冲, 比 Template E 少一个 dataBuf)
+        int64_t overhead = 512;
+        int64_t bytesPerElement = typeSize + 4 + 4 + 4 + 1 + 4 + 4 + 4 + 4;
+        int64_t availableUb = static_cast<int64_t>(ubSize) - overhead;
+        int64_t sliceTileLength = availableUb / bytesPerElement;
+        sliceTileLength = FloorAlign(sliceTileLength, CMP_ALIGN_ELEMENTS);
+        if (sliceTileLength <= 0) {
+            OP_LOGE(context, "Renorm: invalid sliceTileLength=%lld for Template D, ubSize=%u, typeSize=%lld",
+                static_cast<long long>(sliceTileLength), ubSize, static_cast<long long>(typeSize));
+            return ge::GRAPH_FAILED;
+        }
+        tiling->sliceTileLength = sliceTileLength;
+
+        OP_LOGI(context, "Renorm: Template D tiling, sliceCount=%lld, numBlocks=%lld, usedCoreNum=%lld, "
+            "slicesPerCore=%lld, sliceTileLength=%lld, mode=%s",
+            static_cast<long long>(sliceCount), static_cast<long long>(numBlocks),
+            static_cast<long long>(usedCoreNum), static_cast<long long>(tiling->slicesPerCore),
+            static_cast<long long>(sliceTileLength),
+            needGroup ? "groupReduce" : "normal");
+    } else if (templateId == TEMPLATE_BLOCK_MAJOR_VECTOR_GROUPED) {
+        // Template F: BM-VG (Block-Major Vector Grouped)
+        // blockSize > 1, 沿 sliceCount 分核, block-major 遍历 + 组内 Pattern Reduce
+        int64_t usedCoreNum = std::min(sliceCount, coreNum);
+        if (usedCoreNum <= 0) {
+            usedCoreNum = 1;
+        }
+        tiling->slicesPerCore = CeilDiv(sliceCount, usedCoreNum);
+        usedCoreNum = CeilDiv(sliceCount, tiling->slicesPerCore);
+        context->SetBlockDim(usedCoreNum);
+
+        // alignedBlockSize: blockSize 对齐到 CMP_ALIGN (8), 与 kernel 中一致
+        int64_t alignedBlockSize = (blockSize + CMP_ALIGN_ELEMENTS - 1) / CMP_ALIGN_ELEMENTS * CMP_ALIGN_ELEMENTS;
+
+        // sliceTileLength: sliceCount 方向的 tile 大小
+        // UB 布局: [sliceTile, alignedBlockSize] per buffer
+        //   dataBuf(typeSize) + workBuf(4) + scaleTensorBuf(4) + maskBuf(1) + zerosBuf(4) + onesBuf(4)
+        //   = (typeSize + 13) * alignedBlockSize bytes per slice element
+        //   + normBuf(4) + scaleBuf(4) + maxNormBuf(4) + tmpBuf(4) = 16 bytes per slice element
+        int64_t overhead = 512;
+        int64_t availableUb = static_cast<int64_t>(ubSize) - overhead;
+        int64_t bytesPerSlice = alignedBlockSize * (typeSize + 4 + 4 + 1 + 4 + 4) + 4 * 4;
+        int64_t sliceTileLength = availableUb / bytesPerSlice;
+        sliceTileLength = FloorAlign(sliceTileLength, CMP_ALIGN_ELEMENTS);
+        if (sliceTileLength <= 0) {
+            OP_LOGE(context, "Renorm: invalid sliceTileLength=%lld for Template F, ubSize=%u, typeSize=%lld, blockSize=%lld",
+                static_cast<long long>(sliceTileLength), ubSize, static_cast<long long>(typeSize),
+                static_cast<long long>(blockSize));
+            return ge::GRAPH_FAILED;
+        }
+        tiling->sliceTileLength = sliceTileLength;
+
+        OP_LOGI(context, "Renorm: Template F tiling, sliceCount=%lld, blockSize=%lld, numBlocks=%lld, "
+            "usedCoreNum=%lld, slicesPerCore=%lld, sliceTileLength=%lld, alignedBlockSize=%lld",
+            static_cast<long long>(sliceCount), static_cast<long long>(blockSize),
+            static_cast<long long>(numBlocks), static_cast<long long>(usedCoreNum),
+            static_cast<long long>(tiling->slicesPerCore), static_cast<long long>(sliceTileLength),
+            static_cast<long long>(alignedBlockSize));
     } else {
         // Template A: SM-CT (默认, blockSize > 1)
         // canndev normal 模式: 沿 A 轴(sliceCount)分核

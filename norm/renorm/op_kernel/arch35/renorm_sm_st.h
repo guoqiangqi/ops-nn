@@ -8,10 +8,13 @@
  * See LICENSE in the root directory of the software repository for the full text of the License.
  */
 
-// Template D: Slice-Major Stride (SM-ST)
-// 适用条件: blockSize = 1 且 numBlocks ≥ coreNum
-// 归约轴数据在 GM 中非连续 (stride = sliceCount)，使用 stride DataCopy
-// 对应 CCE: G3/G8/G14/G17 (stride 访问, copy_gm_to_ubuf_align_b32)
+// Template D: Slice-Major Stride (SM-ST) — Simplified Block-Major
+// 适用条件: blockSize = 1 且 numBlocks 较小 (<= 256)
+// 沿 sliceCount 分核, 每核处理若干连续 slice
+// 与 Template E 的区别: 单缓冲 (无双缓冲), 适合 numBlocks 较小的场景
+//   - 单缓冲: UB 占用更少, 可用更大 tileLength
+//   - 无双缓冲事件管理开销, 同步更简单
+//   - numBlocks 小时, 双缓冲的流水线重叠收益不足以抵消其开销
 
 #ifndef _RENORM_SM_ST_H_
 #define _RENORM_SM_ST_H_
@@ -31,6 +34,9 @@ constexpr int32_t NORM_MODE_P_ZERO = 1;
 constexpr int32_t NORM_MODE_P_INF = 2;
 constexpr int32_t NORM_MODE_MAXNORM_ZERO = 3;
 
+// Compare/Select 对齐要求: 32 字节 = 8 个 FP32
+constexpr int64_t CMP_ALIGN = 8;
+
 template <typename D_T_X>
 class RenormSmSt {
 public:
@@ -40,22 +46,24 @@ public:
 
 private:
     TPipe pipe;
-    TBuf<QuePosition::VECCALC> dataBuf;    // 输入数据 (stride 加载)
+    TBuf<QuePosition::VECCALC> dataBuf;    // 输入数据 (单缓冲)
     TBuf<QuePosition::VECCALC> workBuf;    // FP32 工作空间
+    TBuf<QuePosition::VECCALC> normBuf;    // 范数累加器 (向量)
+    TBuf<QuePosition::VECCALC> scaleBuf;   // 缩放因子 (向量)
     TBuf<QuePosition::VECCALC> maskBuf;    // Compare mask
-    TBuf<QuePosition::VECCALC> zerosBuf;
-    TBuf<QuePosition::VECCALC> onesBuf;
-    TBuf<QuePosition::VECCALC> reduceBuf;
-    TBuf<QuePosition::VECCALC> tmpBuf;
+    TBuf<QuePosition::VECCALC> zerosBuf;   // 零常量
+    TBuf<QuePosition::VECCALC> onesBuf;    // 一常量
+    TBuf<QuePosition::VECCALC> maxNormBuf; // maxNorm 广播
+    TBuf<QuePosition::VECCALC> tmpBuf;     // Reciprocal 临时
 
     GlobalTensor<D_T_X> inputGM;
     GlobalTensor<D_T_X> outputGM;
 
     int64_t totalElements_ = 0;
     int64_t sliceCount_ = 0;
-    int64_t numBlocks_ = 0;         // blockSize = 1
-    int64_t tileLength_ = 0;        // 每次 stride 加载的 block 数
-    int64_t blocksPerCore_ = 0;
+    int64_t numBlocks_ = 0;          // blockSize = 1
+    int64_t sliceTileLength_ = 0;    // sliceCount 方向的 tile 大小
+    int64_t slicesPerCore_ = 0;
     float p_ = 0.0f;
     float maxNorm_ = 0.0f;
     float eps_ = 0.0f;
@@ -68,273 +76,270 @@ __aicore__ inline void RenormSmSt<D_T_X>::Init(GM_ADDR x, GM_ADDR y, const Renor
     totalElements_ = tilingData->totalElements;
     sliceCount_ = tilingData->sliceCount;
     numBlocks_ = tilingData->numBlocks;
-    tileLength_ = tilingData->tileLength;
-    blocksPerCore_ = tilingData->slicesPerCore; // 复用 slicesPerCore 字段表示每核 block 数
+    sliceTileLength_ = tilingData->sliceTileLength;
+    slicesPerCore_ = tilingData->slicesPerCore;
     p_ = tilingData->p;
     maxNorm_ = tilingData->maxNorm;
     eps_ = tilingData->eps;
     normMode_ = tilingData->normMode;
 
-    if (totalElements_ == 0 || sliceCount_ == 0 || numBlocks_ == 0) {
+    if (totalElements_ == 0 || sliceCount_ == 0 || numBlocks_ == 0 || sliceTileLength_ == 0) {
         return;
     }
 
     inputGM.SetGlobalBuffer((__gm__ D_T_X*)x, totalElements_);
     outputGM.SetGlobalBuffer((__gm__ D_T_X*)y, totalElements_);
 
-    // blockSize=1, tileLength 为每次 stride 加载的 block 数
     int64_t typeSize = sizeof(D_T_X);
-    int64_t alignedTileLen = (tileLength_ + 63) / 64 * 64;
-    pipe.InitBuffer(dataBuf, alignedTileLen * typeSize);
-    pipe.InitBuffer(workBuf, alignedTileLen * sizeof(float));
-    pipe.InitBuffer(maskBuf, alignedTileLen);
-    pipe.InitBuffer(zerosBuf, alignedTileLen * sizeof(float));
-    pipe.InitBuffer(onesBuf, alignedTileLen * sizeof(float));
-    pipe.InitBuffer(reduceBuf, 32);
-    pipe.InitBuffer(tmpBuf, 32);
-}
+    int64_t alignedTile = (sliceTileLength_ + CMP_ALIGN - 1) / CMP_ALIGN * CMP_ALIGN;
 
-// Stride 加载: 从 GM 以 stride 方式加载 numElements 个元素到 UB
-// 每个元素间隔 stride 个元素 (= sliceCount)
-template <typename D_T_X>
-__aicore__ inline void LoadStrideToUB(
-    LocalTensor<D_T_X>& dataBuf,
-    GlobalTensor<D_T_X>& inputGM,
-    int64_t gmOffset,
-    int64_t numElements,
-    int64_t stride)
-{
-    // V→MTE2 同步
-    TEventID eventIDV = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
-    SetFlag<HardEvent::V_MTE2>(eventIDV);
-    WaitFlag<HardEvent::V_MTE2>(eventIDV);
-
-    // 使用 DataCopyExtParams 的 stride 模式
-    // blockCount = numElements, blockLen = typeSize, srcStride = stride * typeSize
-    DataCopyExtParams copyParams;
-    copyParams.blockCount = static_cast<uint32_t>(numElements);
-    copyParams.blockLen = static_cast<uint32_t>(sizeof(D_T_X));
-    copyParams.srcStride = static_cast<uint32_t>((stride - 1) * sizeof(D_T_X));
-    copyParams.dstStride = 0;
-    DataCopyPadExtParams<D_T_X> padParams = {false, 0, 0, 0};
-    DataCopyPad(dataBuf, inputGM[gmOffset], copyParams, padParams);
-
-    // MTE2→V 同步
-    TEventID eventID0 = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
-    SetFlag<HardEvent::MTE2_V>(eventID0);
-    WaitFlag<HardEvent::MTE2_V>(eventID0);
-}
-
-// Stride 写回: 从 UB 以 stride 方式写回 GM
-//
-// 与 LoadStrideToUB 对称，区别是 srcStride=0、dstStride=(stride-1)*typeSize：
-//   blockCount = numElements : 要写的小段数量
-//   blockLen   = sizeof(D_T_X) : 每段 1 个元素
-//   srcStride  = 0 : UB 中数据连续排布
-//   dstStride  = (stride-1) * sizeof(D_T_X) : GM 目标地址每写一段后跳过的字节数，
-//                  使写出后在 GM 中也呈间隔分布，与输入布局一致。
-template <typename D_T_X>
-__aicore__ inline void StoreStrideFromUB(
-    LocalTensor<D_T_X>& dataBuf,
-    GlobalTensor<D_T_X>& outputGM,
-    int64_t gmOffset,
-    int64_t numElements,
-    int64_t stride)
-{
-    // V→MTE3 同步：确保 V 流水线对 dataBuf 的写（Cast/Muls 结果）完成，MTE3 才能搬
-    TEventID eventID1 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
-    SetFlag<HardEvent::V_MTE3>(eventID1);
-    WaitFlag<HardEvent::V_MTE3>(eventID1);
-
-    DataCopyExtParams copyParams;
-    copyParams.blockCount = static_cast<uint32_t>(numElements);
-    copyParams.blockLen = static_cast<uint32_t>(sizeof(D_T_X));
-    copyParams.srcStride = 0;
-    copyParams.dstStride = static_cast<uint32_t>((stride - 1) * sizeof(D_T_X));
-    DataCopyPad(outputGM[gmOffset], dataBuf, copyParams);
-
-    // MTE3→MTE2 同步：写回完成后才能发起下一次 MTE2 加载（复用 dataBuf）
-    TEventID eventID2 = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
-    SetFlag<HardEvent::MTE3_MTE2>(eventID2);
-    WaitFlag<HardEvent::MTE3_MTE2>(eventID2);
+    // 单缓冲: 只需 1 个 dataBuf (Template E 需要 2 个)
+    // UB 开销: dataBuf(typeSize) + workBuf(4) + normBuf(4) + scaleBuf(4)
+    //         + maskBuf(1) + zerosBuf(4) + onesBuf(4) + maxNormBuf(4) + tmpBuf(4)
+    //         = typeSize + 25 bytes/element
+    pipe.InitBuffer(dataBuf, alignedTile * typeSize);
+    pipe.InitBuffer(workBuf, alignedTile * sizeof(float));
+    pipe.InitBuffer(normBuf, alignedTile * sizeof(float));
+    pipe.InitBuffer(scaleBuf, alignedTile * sizeof(float));
+    pipe.InitBuffer(maskBuf, alignedTile);  // uint8_t, 1 byte per element
+    pipe.InitBuffer(zerosBuf, alignedTile * sizeof(float));
+    pipe.InitBuffer(onesBuf, alignedTile * sizeof(float));
+    pipe.InitBuffer(maxNormBuf, alignedTile * sizeof(float));
+    pipe.InitBuffer(tmpBuf, alignedTile * sizeof(float));
 }
 
 template <typename D_T_X>
 __aicore__ inline void RenormSmSt<D_T_X>::Process()
 {
-    if (totalElements_ == 0 || sliceCount_ == 0 || numBlocks_ == 0) {
+    if (totalElements_ == 0 || sliceCount_ == 0 || numBlocks_ == 0 || sliceTileLength_ == 0) {
         return;
     }
 
     int64_t blockIdx = GetBlockIdx();
-    int64_t startBlock = blockIdx * blocksPerCore_;
-    int64_t endBlock = startBlock + blocksPerCore_;
-    if (endBlock > numBlocks_) {
-        endBlock = numBlocks_;
+    int64_t startSlice = blockIdx * slicesPerCore_;
+    int64_t endSlice = startSlice + slicesPerCore_;
+    if (endSlice > sliceCount_) {
+        endSlice = sliceCount_;
     }
 
-    LocalTensor<float> workLocal = workBuf.Get<float>();
     LocalTensor<D_T_X> dataLocal = dataBuf.Get<D_T_X>();
+    LocalTensor<float> workLocal = workBuf.Get<float>();
+    LocalTensor<float> normLocal = normBuf.Get<float>();
+    LocalTensor<float> scaleLocal = scaleBuf.Get<float>();
     LocalTensor<uint8_t> maskLocal = maskBuf.Get<uint8_t>();
     LocalTensor<float> zerosLocal = zerosBuf.Get<float>();
     LocalTensor<float> onesLocal = onesBuf.Get<float>();
-    LocalTensor<uint8_t> reduceLocal = reduceBuf.Get<uint8_t>();
+    LocalTensor<float> maxNormLocal = maxNormBuf.Get<float>();
     LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
-    LocalTensor<float> reduceFloat = reduceLocal.ReinterpretCast<float>();
 
-    for (int64_t block = startBlock; block < endBlock; ++block) {
-        for (int64_t sliceIdx = 0; sliceIdx < sliceCount_; ++sliceIdx) {
-            // blockSize=1, GM layout: [numBlocks, sliceCount, 1]
-            // 每个 block 的 sliceIdx 元素地址: block * sliceCount + sliceIdx
-            // 归约轴 = numBlocks, stride = sliceCount
+    int64_t alignedTile = (sliceTileLength_ + CMP_ALIGN - 1) / CMP_ALIGN * CMP_ALIGN;
 
-            if (normMode_ == NORM_MODE_MAXNORM_ZERO) {
-                // 输出全零
-                Duplicate(dataLocal, static_cast<D_T_X>(0), 1);
-                TEventID eventID1 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
-                SetFlag<HardEvent::V_MTE3>(eventID1);
-                WaitFlag<HardEvent::V_MTE3>(eventID1);
+    // 预初始化常量 buffer
+    Duplicate(zerosLocal, 0.0f, static_cast<int32_t>(alignedTile));
+    Duplicate(onesLocal, 1.0f, static_cast<int32_t>(alignedTile));
+    Duplicate(maxNormLocal, maxNorm_, static_cast<int32_t>(alignedTile));
+    PipeBarrier<PIPE_V>();
+
+    // maxNorm=0: 直接输出全零
+    if (normMode_ == NORM_MODE_MAXNORM_ZERO) {
+        for (int64_t sliceTile = startSlice; sliceTile < endSlice; sliceTile += sliceTileLength_) {
+            int64_t currentTile = (sliceTileLength_ < (endSlice - sliceTile)) ? sliceTileLength_ : (endSlice - sliceTile);
+            int64_t alignedLen = (currentTile + CMP_ALIGN - 1) / CMP_ALIGN * CMP_ALIGN;
+
+            Duplicate(dataLocal, static_cast<D_T_X>(0), static_cast<int32_t>(alignedLen));
+            TEventID eventID1 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
+            SetFlag<HardEvent::V_MTE3>(eventID1);
+            WaitFlag<HardEvent::V_MTE3>(eventID1);
+
+            for (int64_t b = 0; b < numBlocks_; ++b) {
+                int64_t offset = b * sliceCount_ + sliceTile;
                 DataCopyExtParams copyParams;
                 copyParams.blockCount = 1;
-                copyParams.blockLen = static_cast<uint32_t>(sizeof(D_T_X));
+                copyParams.blockLen = static_cast<uint32_t>(currentTile * sizeof(D_T_X));
                 copyParams.srcStride = 0;
                 copyParams.dstStride = 0;
-                DataCopyPad(outputGM[block * sliceCount_ + sliceIdx], dataLocal, copyParams);
-                continue;
+                DataCopyPad(outputGM[offset], dataLocal, copyParams);
+
+                TEventID eventID2 = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
+                SetFlag<HardEvent::MTE3_MTE2>(eventID2);
+                WaitFlag<HardEvent::MTE3_MTE2>(eventID2);
             }
+        }
+        return;
+    }
 
-            // Stride 加载: 从 block*sliceCount+sliceIdx 开始, 加载 numBlocks 个元素, stride=sliceCount
-            // 实际上这里一次加载一个 slice 的所有 block 元素
-            // 但由于 stride 模式效率低, 分 chunk 加载
-            float norm = 0.0f;
-            int64_t remaining = numBlocks_;
-            int64_t chunkStart = 0;
+    // 按 sliceTile 迭代处理
+    for (int64_t sliceTile = startSlice; sliceTile < endSlice; sliceTile += sliceTileLength_) {
+        int64_t currentTile = (sliceTileLength_ < (endSlice - sliceTile)) ? sliceTileLength_ : (endSlice - sliceTile);
+        int64_t alignedLen = (currentTile + CMP_ALIGN - 1) / CMP_ALIGN * CMP_ALIGN;
+        int64_t padLen = alignedLen - currentTile;
 
-            while (remaining > 0) {
-                int64_t chunkLen = (remaining > tileLength_) ? tileLength_ : remaining;
-                int64_t alignedLen = NsRenorm::AlignUpFp32(chunkLen);
+        // === Pass 1: 向量累加范数 (单缓冲, block-major 遍历) ===
+        Duplicate(normLocal, 0.0f, static_cast<int32_t>(alignedLen));
+        PipeBarrier<PIPE_V>();
 
-                // Stride 加载: 从 block=chunkStart 开始, 每个 block 取 sliceIdx 位置的元素
-                // GM offset = chunkStart * sliceCount + sliceIdx
-                // stride = sliceCount (跳到下一个 block 的同一 sliceIdx)
-                LoadStrideToUB<D_T_X>(dataLocal, inputGM,
-                    chunkStart * sliceCount_ + sliceIdx, chunkLen, sliceCount_);
+        for (int64_t b = 0; b < numBlocks_; ++b) {
+            int64_t gmOffset = b * sliceCount_ + sliceTile;
 
-                // Cast 到 FP32
-                if constexpr (sizeof(D_T_X) == sizeof(float)) {
-                    DataCopy(workLocal, dataLocal, static_cast<int32_t>(alignedLen));
-                } else {
-                    Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(alignedLen));
-                }
+            // V→MTE2 同步 (确保上一轮 V 读 dataLocal 完成)
+            TEventID eventIDV = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
+            SetFlag<HardEvent::V_MTE2>(eventIDV);
+            WaitFlag<HardEvent::V_MTE2>(eventIDV);
+
+            // 连续加载 currentTile 个元素
+            DataCopyExtParams copyParams;
+            copyParams.blockCount = 1;
+            copyParams.blockLen = static_cast<uint32_t>(currentTile * sizeof(D_T_X));
+            copyParams.srcStride = 0;
+            copyParams.dstStride = 0;
+            DataCopyPadExtParams<D_T_X> padParams = {true, 0, static_cast<uint8_t>(padLen), 0};
+            DataCopyPad(dataLocal, inputGM[gmOffset], copyParams, padParams);
+
+            // MTE2→V 同步
+            TEventID eventID0 = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+            SetFlag<HardEvent::MTE2_V>(eventID0);
+            WaitFlag<HardEvent::MTE2_V>(eventID0);
+
+            // Cast 到 FP32
+            if constexpr (sizeof(D_T_X) == sizeof(float)) {
+                DataCopy(workLocal, dataLocal, static_cast<int32_t>(alignedLen));
+            } else {
+                Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(alignedLen));
+            }
+            PipeBarrier<PIPE_V>();
+
+            // normMode 变换
+            if (normMode_ == NORM_MODE_P_ZERO) {
+                Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
-
-                // 计算范数
-                if (normMode_ == NORM_MODE_P_ZERO) {
-                    Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
-                    PipeBarrier<PIPE_V>();
-                    Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
-                    PipeBarrier<PIPE_V>();
-                    // Select 1.0 where > 0, else 0.0
-                    // 需要将 mask 转为 float
-                    // 简化: 直接用 ReduceSum 对 abs 结果判断
-                    ReduceSum<float>(reduceFloat, workLocal, workLocal, static_cast<uint32_t>(alignedLen));
-                    TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
-                    SetFlag<HardEvent::V_S>(eventID);
-                    WaitFlag<HardEvent::V_S>(eventID);
-                    // P_ZERO 应该是非零计数, 这里简化处理
-                    norm += reduceFloat.GetValue(0) > 0 ? 1.0f : 0.0f;
-                    break; // 一次处理完
-                } else if (normMode_ == NORM_MODE_P_INF) {
-                    Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
-                    PipeBarrier<PIPE_V>();
-                    ReduceMax<float>(reduceFloat, workLocal, workLocal, static_cast<uint32_t>(alignedLen));
-                    TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
-                    SetFlag<HardEvent::V_S>(eventID);
-                    WaitFlag<HardEvent::V_S>(eventID);
-                    float maxVal = reduceFloat.GetValue(0);
-                    if (maxVal > norm) {
-                        norm = maxVal;
-                    }
-                } else {
-                    // P_POSITIVE
-                    Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
-                    PipeBarrier<PIPE_V>();
-                    if (p_ == 1.0f || p_ == 2.0f) {
-                        if (p_ == 2.0f) {
-                            Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(alignedLen));
-                            PipeBarrier<PIPE_V>();
-                        }
-                        ReduceSum<float>(reduceFloat, workLocal, workLocal, static_cast<uint32_t>(alignedLen));
-                        TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
-                        SetFlag<HardEvent::V_S>(eventID);
-                        WaitFlag<HardEvent::V_S>(eventID);
-                        norm += reduceFloat.GetValue(0);
-                    } else {
-                        Maxs(workLocal, workLocal, eps_, static_cast<int32_t>(alignedLen));
-                        PipeBarrier<PIPE_V>();
-                        Log(workLocal, workLocal, static_cast<int32_t>(alignedLen));
-                        PipeBarrier<PIPE_V>();
-                        Muls(workLocal, workLocal, p_, static_cast<int32_t>(alignedLen));
-                        PipeBarrier<PIPE_V>();
-                        Exp(workLocal, workLocal, static_cast<int32_t>(alignedLen));
-                        PipeBarrier<PIPE_V>();
-                        ReduceSum<float>(reduceFloat, workLocal, workLocal, static_cast<uint32_t>(alignedLen));
-                        TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
-                        SetFlag<HardEvent::V_S>(eventID);
-                        WaitFlag<HardEvent::V_S>(eventID);
-                        norm += reduceFloat.GetValue(0);
-                    }
-                }
-                remaining -= chunkLen;
-                chunkStart += chunkLen;
-            }
-
-            // 后处理
-            if (normMode_ == NORM_MODE_P_POSITIVE) {
-                if (p_ == 2.0f) {
-                    norm = NsRenorm::ScalarSqrt(tmpLocal, norm);
-                } else if (p_ != 1.0f) {
-                    norm = NsRenorm::ScalarPow(tmpLocal, norm, 1.0f / p_, eps_);
-                }
-            }
-
-            float scale = NsRenorm::ComputeScale(norm, maxNorm_, eps_);
-
-            // Stride 写回: 对该 slice 的所有 block 元素乘以 scale
-            remaining = numBlocks_;
-            chunkStart = 0;
-            while (remaining > 0) {
-                int64_t chunkLen = (remaining > tileLength_) ? tileLength_ : remaining;
-                int64_t alignedLen = NsRenorm::AlignUpFp32(chunkLen);
-
-                // Stride 加载
-                LoadStrideToUB<D_T_X>(dataLocal, inputGM,
-                    chunkStart * sliceCount_ + sliceIdx, chunkLen, sliceCount_);
-
-                // Cast → FP32 → Muls → Cast back
-                if constexpr (sizeof(D_T_X) == sizeof(float)) {
-                    DataCopy(workLocal, dataLocal, static_cast<int32_t>(alignedLen));
-                } else {
-                    Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(alignedLen));
-                }
+                Compare(maskLocal, workLocal, zerosLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
-
-                Muls(workLocal, workLocal, scale, static_cast<int32_t>(alignedLen));
+                Select(workLocal, maskLocal, onesLocal, zerosLocal,
+                    SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
                 PipeBarrier<PIPE_V>();
-
-                if constexpr (sizeof(D_T_X) == sizeof(float)) {
-                    DataCopy(dataLocal, workLocal, static_cast<int32_t>(alignedLen));
+            } else if (normMode_ == NORM_MODE_P_INF) {
+                Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
+                PipeBarrier<PIPE_V>();
+                Max(normLocal, normLocal, workLocal, static_cast<int32_t>(alignedLen));
+                PipeBarrier<PIPE_V>();
+                continue;  // P_INF 不用 Add
+            } else {
+                Abs(workLocal, workLocal, static_cast<int32_t>(alignedLen));
+                PipeBarrier<PIPE_V>();
+                if (p_ == 1.0f) {
+                    // 直接累加 |x|
+                } else if (p_ == 2.0f) {
+                    Mul(workLocal, workLocal, workLocal, static_cast<int32_t>(alignedLen));
+                    PipeBarrier<PIPE_V>();
                 } else {
-                    Cast(dataLocal, workLocal, RoundMode::CAST_RINT, static_cast<int32_t>(alignedLen));
+                    Maxs(workLocal, workLocal, eps_, static_cast<int32_t>(alignedLen));
+                    PipeBarrier<PIPE_V>();
+                    Log(workLocal, workLocal, static_cast<int32_t>(alignedLen));
+                    PipeBarrier<PIPE_V>();
+                    Muls(workLocal, workLocal, p_, static_cast<int32_t>(alignedLen));
+                    PipeBarrier<PIPE_V>();
+                    Exp(workLocal, workLocal, static_cast<int32_t>(alignedLen));
+                    PipeBarrier<PIPE_V>();
                 }
-
-                // Stride 写回
-                StoreStrideFromUB<D_T_X>(dataLocal, outputGM,
-                    chunkStart * sliceCount_ + sliceIdx, chunkLen, sliceCount_);
-
-                remaining -= chunkLen;
-                chunkStart += chunkLen;
             }
+
+            // 向量累加
+            Add(normLocal, normLocal, workLocal, static_cast<int32_t>(alignedLen));
+            PipeBarrier<PIPE_V>();
+        }
+
+        // 后处理: Sqrt/Pow 向量化
+        if (normMode_ == NORM_MODE_P_POSITIVE) {
+            if (p_ == 2.0f) {
+                Sqrt(normLocal, normLocal, static_cast<int32_t>(alignedLen));
+                PipeBarrier<PIPE_V>();
+            } else if (p_ != 1.0f) {
+                Maxs(normLocal, normLocal, eps_, static_cast<int32_t>(alignedLen));
+                PipeBarrier<PIPE_V>();
+                Log(normLocal, normLocal, static_cast<int32_t>(alignedLen));
+                PipeBarrier<PIPE_V>();
+                Muls(normLocal, normLocal, 1.0f / p_, static_cast<int32_t>(alignedLen));
+                PipeBarrier<PIPE_V>();
+                Exp(normLocal, normLocal, static_cast<int32_t>(alignedLen));
+                PipeBarrier<PIPE_V>();
+            }
+        }
+
+        // === Scale: 向量化计算 ===
+        // scale = (norm > maxNorm) ? maxNorm / max(norm, eps) : 1.0
+        Maxs(tmpLocal, normLocal, eps_, static_cast<int32_t>(alignedLen));
+        PipeBarrier<PIPE_V>();
+        Reciprocal(tmpLocal, tmpLocal, static_cast<int32_t>(alignedLen));
+        PipeBarrier<PIPE_V>();
+        Muls(scaleLocal, tmpLocal, maxNorm_, static_cast<int32_t>(alignedLen));
+        PipeBarrier<PIPE_V>();
+
+        Compare(maskLocal, normLocal, maxNormLocal, CMPMODE::GT, static_cast<int32_t>(alignedLen));
+        PipeBarrier<PIPE_V>();
+
+        Select(scaleLocal, maskLocal, scaleLocal, onesLocal,
+            SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<int32_t>(alignedLen));
+        PipeBarrier<PIPE_V>();
+
+        // === Pass 2: 向量化应用 scale (单缓冲) ===
+        for (int64_t b = 0; b < numBlocks_; ++b) {
+            int64_t gmOffset = b * sliceCount_ + sliceTile;
+
+            // V→MTE2 同步
+            TEventID eventIDV = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
+            SetFlag<HardEvent::V_MTE2>(eventIDV);
+            WaitFlag<HardEvent::V_MTE2>(eventIDV);
+
+            // 加载
+            DataCopyExtParams copyParams;
+            copyParams.blockCount = 1;
+            copyParams.blockLen = static_cast<uint32_t>(currentTile * sizeof(D_T_X));
+            copyParams.srcStride = 0;
+            copyParams.dstStride = 0;
+            DataCopyPadExtParams<D_T_X> padParams = {true, 0, static_cast<uint8_t>(padLen), 0};
+            DataCopyPad(dataLocal, inputGM[gmOffset], copyParams, padParams);
+
+            // MTE2→V 同步
+            TEventID eventID0 = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
+            SetFlag<HardEvent::MTE2_V>(eventID0);
+            WaitFlag<HardEvent::MTE2_V>(eventID0);
+
+            // Cast → FP32
+            if constexpr (sizeof(D_T_X) == sizeof(float)) {
+                DataCopy(workLocal, dataLocal, static_cast<int32_t>(alignedLen));
+            } else {
+                Cast(workLocal, dataLocal, RoundMode::CAST_NONE, static_cast<int32_t>(alignedLen));
+            }
+            PipeBarrier<PIPE_V>();
+
+            // 逐元素向量乘
+            Mul(workLocal, workLocal, scaleLocal, static_cast<int32_t>(alignedLen));
+            PipeBarrier<PIPE_V>();
+
+            // Cast 回原 dtype
+            if constexpr (sizeof(D_T_X) == sizeof(float)) {
+                DataCopy(dataLocal, workLocal, static_cast<int32_t>(alignedLen));
+            } else {
+                Cast(dataLocal, workLocal, RoundMode::CAST_RINT, static_cast<int32_t>(alignedLen));
+            }
+
+            // V→MTE3 同步
+            TEventID eventID1 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
+            SetFlag<HardEvent::V_MTE3>(eventID1);
+            WaitFlag<HardEvent::V_MTE3>(eventID1);
+
+            // 写回 outputGM
+            DataCopyExtParams storeParams;
+            storeParams.blockCount = 1;
+            storeParams.blockLen = static_cast<uint32_t>(currentTile * sizeof(D_T_X));
+            storeParams.srcStride = 0;
+            storeParams.dstStride = 0;
+            DataCopyPad(outputGM[gmOffset], dataLocal, storeParams);
+
+            // MTE3→MTE2 同步
+            TEventID eventID2 = GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2);
+            SetFlag<HardEvent::MTE3_MTE2>(eventID2);
+            WaitFlag<HardEvent::MTE3_MTE2>(eventID2);
         }
     }
 }

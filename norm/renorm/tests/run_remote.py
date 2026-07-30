@@ -1,4 +1,4 @@
-"""Remote execution helper for A5 machine (192.168.13.241)."""
+"""Remote execution helper for A5 machine (192.168.13.241, Ascend950)."""
 import paramiko
 import os
 import sys
@@ -10,19 +10,38 @@ USER = "npu_user1"
 PASS = "KEueOcOerriTg61y"
 REMOTE_BASE = "/home/npu_user1/r00858213/code/ops-nn/norm/renorm"
 
+# A5 env from atk.md
+A5_ENV = (
+    'source /home/npu_user1/miniconda3/etc/profile.d/conda.sh && conda activate rrh && '
+    'source /home/npu_user1/r00858213/zhengbao/0625/cann/set_env.sh && '
+    'export ASCEND_CUSTOM_OPP_PATH=/home/npu_user1/r00858213/zhengbao/0625/cann/opp'
+)
+
 FILES = [
     (r"d:\code\ops-nn\norm\renorm\op_kernel\arch35\renorm_sm_cr.h",
      f"{REMOTE_BASE}/op_kernel/arch35/renorm_sm_cr.h"),
+    (r"d:\code\ops-nn\norm\renorm\op_kernel\arch35\renorm_sm_st.h",
+     f"{REMOTE_BASE}/op_kernel/arch35/renorm_sm_st.h"),
+    (r"d:\code\ops-nn\norm\renorm\op_kernel\arch35\renorm_bm_vg.h",
+     f"{REMOTE_BASE}/op_kernel/arch35/renorm_bm_vg.h"),
+    (r"d:\code\ops-nn\norm\renorm\op_kernel\arch35\renorm_bm_vd.h",
+     f"{REMOTE_BASE}/op_kernel/arch35/renorm_bm_vd.h"),
+    (r"d:\code\ops-nn\norm\renorm\op_kernel\arch35\renorm_tiling_data.h",
+     f"{REMOTE_BASE}/op_kernel/arch35/renorm_tiling_data.h"),
+    (r"d:\code\ops-nn\norm\renorm\op_kernel\arch35\renorm_tiling_key.h",
+     f"{REMOTE_BASE}/op_kernel/arch35/renorm_tiling_key.h"),
+    (r"d:\code\ops-nn\norm\renorm\op_kernel\arch35\common\renorm_common.h",
+     f"{REMOTE_BASE}/op_kernel/arch35/common/renorm_common.h"),
     (r"d:\code\ops-nn\norm\renorm\op_host\arch35\renorm_tiling.cpp",
      f"{REMOTE_BASE}/op_host/arch35/renorm_tiling.cpp"),
     (r"d:\code\ops-nn\norm\renorm\op_kernel\renorm.cpp",
      f"{REMOTE_BASE}/op_kernel/renorm.cpp"),
-    (r"d:\code\ops-nn\norm\renorm\tests\test_minimal_c.py",
-     f"{REMOTE_BASE}/tests/test_minimal_c.py"),
-    (r"d:\code\ops-nn\norm\renorm\tests\perf_compare_c.py",
-     f"{REMOTE_BASE}/tests/perf_compare_c.py"),
-    (r"d:\code\ops-nn\norm\renorm\tests\perf_big_p.py",
-     f"{REMOTE_BASE}/tests/perf_big_p.py"),
+    (r"d:\code\ops-nn\norm\renorm\tests\perf_template_df.py",
+     f"{REMOTE_BASE}/tests/perf_template_df.py"),
+    (r"d:\code\ops-nn\norm\renorm\tests\perf_bm_vg.py",
+     f"{REMOTE_BASE}/tests/perf_bm_vg.py"),
+    (r"d:\code\ops-nn\norm\renorm\tests\perf_a2_baseline.py",
+     f"{REMOTE_BASE}/tests/perf_a2_baseline.py"),
 ]
 
 def connect(max_attempts=15, base_wait=30):
@@ -85,27 +104,24 @@ def main():
                 "build_out/ kernels/ 2>/dev/null; echo 'Cache cleaned'",
                 timeout=30)
             exit_code, _ = run_cmd(client,
+                f"{A5_ENV} && "
                 "cd /home/npu_user1/r00858213/code/ops-nn && "
-                "source /usr/local/Ascend/ascend-toolkit/set_env.sh && "
-                "export CMAKE_CXX_FLAGS='-I/home/npu_user1/r00858213/code/ops-nn/third_party/opbase/include' && "
-                "export OPC_PARALLEL_NUM=1 && "
-                "bash build.sh --ops=renorm --soc=ascend950 -j8 --pkg 2>&1 | tail -80",
+                "bash build.sh --pkg --soc=ascend950 --ops=renorm 2>&1 | tail -80",
                 timeout=600)
 
         if action in ("install", "all", "compile"):
             run_cmd(client,
+                f"{A5_ENV} && "
                 "cd /home/npu_user1/r00858213/code/ops-nn/build_out && "
                 "ls -la *.run 2>/dev/null && "
                 "RUN_FILE=$(ls cann-ops-nn-custom_linux-*.run 2>/dev/null | head -1) && "
-                "echo \"Installing $RUN_FILE...\" && "
-                "unset ASCEND_CUSTOM_OPP_PATH && "
-                "./$RUN_FILE --force --install-path=/home/npu_user1/r00858213/custom_opp 2>&1 | tail -10",
+                'echo "Installing $RUN_FILE..." && '
+                "./$RUN_FILE --force 2>&1 | tail -15",
                 timeout=120)
 
         if action in ("test", "all"):
             run_cmd(client,
-                "source /usr/local/Ascend/ascend-toolkit/set_env.sh && "
-                "source /home/npu_user1/r00858213/custom_opp/vendors/custom_nn/bin/set_env.bash && "
+                f"{A5_ENV} && "
                 "export ASCEND_RT_VISIBLE_DEVICES=1 && "
                 "cd /home/npu_user1/r00858213/code/ops-nn/norm/renorm && "
                 "timeout 120 python3 tests/test_minimal_c.py 2>&1",
@@ -113,11 +129,36 @@ def main():
 
         if action == "perf":
             run_cmd(client,
-                "source /usr/local/Ascend/ascend-toolkit/set_env.sh && "
-                "source /home/npu_user1/r00858213/custom_opp/vendors/custom_nn/bin/set_env.bash && "
+                f"{A5_ENV} && "
                 "export ASCEND_RT_VISIBLE_DEVICES=1 && "
                 "cd /home/npu_user1/r00858213/code/ops-nn/norm/renorm && "
                 "timeout 300 python3 tests/perf_big_p.py 2>&1",
+                timeout=360)
+
+        if action == "perf_df":
+            run_cmd(client,
+                f"{A5_ENV} && "
+                "export ASCEND_RT_VISIBLE_DEVICES=1 && "
+                "cd /home/npu_user1/r00858213/code/ops-nn/norm/renorm && "
+                "timeout 300 python3 tests/perf_template_df.py 2>&1",
+                timeout=360)
+
+        if action == "perf_bm_vg":
+            run_cmd(client,
+                f"{A5_ENV} && "
+                "export ASCEND_RT_VISIBLE_DEVICES=1 && "
+                "cd /home/npu_user1/r00858213/code/ops-nn/norm/renorm && "
+                "timeout 300 python3 tests/perf_bm_vg.py 2>&1",
+                timeout=360)
+
+        if action == "perf_a2":
+            # Run WITHOUT custom op env to use built-in CANN renorm
+            run_cmd(client,
+                f"{A5_ENV} && "
+                "unset ASCEND_CUSTOM_OPP_PATH && "
+                "export ASCEND_RT_VISIBLE_DEVICES=1 && "
+                "cd /home/npu_user1/r00858213/code/ops-nn/norm/renorm && "
+                "timeout 300 python3 tests/perf_a2_baseline.py 2>&1",
                 timeout=360)
 
     finally:
