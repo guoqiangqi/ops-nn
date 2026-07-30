@@ -63,6 +63,18 @@ jobs:
             BuildAccelerate bash compile.sh
           AC_SERVER_IP: ${{ vars.AC_SERVER_IP }}
       -
+        name: rename_package
+        if: ${{ inputs.package_name != '' }}
+        run: |
+          cd ${{ steps.process_checkout.outputs.path }}/build_out
+          for f in *.run; do
+            [ -f "$f" ] || continue
+            [ "$f" = "${{ inputs.package_name }}" ] && continue
+            mv "$f" "${{ inputs.package_name }}"
+            echo "Renamed: $f -> ${{ inputs.package_name }}"
+            break
+          done
+      -
         name: api-check
         identifier: api-check
         uses: cann/.gitcode/actions/api-check@master

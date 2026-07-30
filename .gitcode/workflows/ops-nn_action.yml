@@ -120,39 +120,44 @@ stages:
           precommit_image_version: ${{ jobs.JOB_image.outputs.precommit }}
           codecheck_image_version: ${{ jobs.JOB_image.outputs.codecheck }}
       JOB_x86_compile:
-        name: x86_compile
+        name: Compile_X86
         uses: .gitcode/workflows/compile_action.yml
         with:
           task_name: 'x86_compile'
           arch: 'x64'
+          package_name: 'cann-ops-nn_9.1.0_linux-x86_64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_X86 }}
       JOB_x86_compile_ubuntu24:
-        name: x86_compile_ubuntu24
+        name: Compile_X86_ubuntu24
         uses: .gitcode/workflows/compile_action.yml
         with:
           task_name: 'x86_compile_ubuntu24'
           arch: 'x64'
+          package_name: 'cann-ops-nn_9.1.0_linux-x86_64_ubuntu24.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_X86_ubuntu24 }}
       JOB_X86_monitor_910b:
-        name: X86_monitor_910b
+        name: Compile_X86_monitor_910b
         uses: .gitcode/workflows/compile_action.yml
         with:
           task_name: 'X86_monitor_910b'
           arch: 'x64'
+          package_name: 'cann-ops-nn-monitor-910b_linux-x86_64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_X86_monitor_910b }}
       JOB_X86_monitor_910c:
-        name: X86_monitor_910c
+        name: Compile_X86_monitor_910c
         uses: .gitcode/workflows/compile_action.yml
         with:
           task_name: 'X86_monitor_910c'
           arch: 'x64'
+          package_name: 'cann-ops-nn-monitor-910c_linux-x86_64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_X86_monitor_910c }}
       JOB_X86_monitor_950:
-        name: X86_monitor_950
+        name: Compile_X86_monitor_950
         uses: .gitcode/workflows/compile_action.yml
         with:
           task_name: 'X86_monitor_950'
           arch: 'x64'
+          package_name: 'cann-ops-nn-monitor-950_linux-x86_64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_X86_monitor_9_0_0 }}
       JOB_Compile_Ascend_X86_950_ubuntu24:
         name: Compile_Ascend_X86_950_ubuntu24
@@ -160,6 +165,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_X86_950_ubuntu24'
           arch: 'x64'
+          package_name: 'cann-ops-nn-custom_linux-x86_64_950_ubuntu24.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_X86_950_ubuntu24 }}
       JOB_Compile_Ascend_X86_mobile_station:
         name: Compile_Ascend_X86_mobile_station
@@ -167,6 +173,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_X86_mobile_station'
           arch: 'x64'
+          package_name: 'cann-ops-nn-kirinx90_linux-x86_64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_X86_mobile_station }}
       JOB_Compile_Ascend_X86_mobile_station_ubuntu24:
         name: Compile_Ascend_X86_mobile_station_ubuntu24
@@ -174,6 +181,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_X86_mobile_station_ubuntu24'
           arch: 'x64'
+          package_name: 'cann-ops-nn-kirinx90_linux-x86_64_ubuntu24.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_X86_mobile_station_ubuntu24 }}
       JOB_Compile_Ascend_X86_950:
         name: Compile_Ascend_X86_950
@@ -181,37 +189,41 @@ stages:
         with:
           task_name: 'Compile_Ascend_X86_950'
           arch: 'x64'
+          package_name: 'cann-ops-nn-custom_linux-x86_64_950.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_X86_950 }}
       JOB_Pre_compile:
-        name: Pre_compile
+        name: Compile_Pre
         uses: .gitcode/workflows/compile_action.yml
         with:
           task_name: 'Pre_compile'
           arch: 'arm64'
+          package_name: 'cann-ops-nn-fatrelu_mul_linux-aarch64.run'
           image_version: ${{ jobs.JOB_image.outputs.Pre_Compile }}
       JOB_compile_single:
-        name: compile_single
+        name: Compile_single
         uses: .gitcode/workflows/compile_action.yml
         with:
           task_name: 'compile_single'
           arch: 'arm64'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_single }}
       JOB_arm_compile:
-        name: arm_compile
+        name: Compile_arm
         uses: .gitcode/workflows/compile_action.yml
         with:
           task_name: 'arm_compile'
           arch: 'arm64'
+          package_name: 'cann-ops-nn_linux-aarch64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_ARM }}
       JOB_arm_compile_ubuntu24:
-        name: arm_compile_ubuntu24
+        name: Compile_arm_ubuntu24
         uses: .gitcode/workflows/compile_action.yml
         with:
           task_name: 'arm_compile_ubuntu24'
           arch: 'arm64'
+          package_name: 'cann-ops-nn_linux-aarch64_ubuntu24.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_ARM_ubuntu24 }}
       JOB_compile_single_ubuntu24:
-        name: compile_single_ubuntu24
+        name: Compile_single_ubuntu24
         uses: .gitcode/workflows/compile_action.yml
         with:
           task_name: 'compile_single_ubuntu24'
@@ -223,6 +235,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_experimental'
           arch: 'arm64'
+          package_name: 'cann-ops-nn-experimental_linux-aarch64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_experimental }}
       JOB_Compile_Ascend_experimental_ubuntu24:
         name: Compile_Ascend_experimental_ubuntu24
@@ -230,6 +243,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_experimental_ubuntu24'
           arch: 'arm64'
+          package_name: 'cann-ops-nn-experimental_linux-aarch64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_experimental_ubuntu24 }}
       JOB_Compile_Ascend_ARM_950_ubuntu24:
         name: Compile_Ascend_ARM_950_ubuntu24
@@ -237,6 +251,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_ARM_950_ubuntu24'
           arch: 'arm64'
+          package_name: 'cann-ops-nn-950_linux-aarch64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_ARM_950_ubuntu24 }}
       JOB_Compile_Ascend_ARM_950:
         name: Compile_Ascend_ARM_950
@@ -244,6 +259,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_ARM_950'
           arch: 'arm64'
+          package_name: 'cann-ops-nn-950_linux-aarch64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_ARM_950 }}
       JOB_staticcheck_markdown:
         name: CodeCheck_staticcheck_markdown
@@ -398,8 +414,27 @@ stages:
               repo: ${{ steps.process_checkout.outputs.path }}
               file_path: ${{ steps.process_checkout.outputs.path }}/ci/smoke-conf/smoke-A2.yaml
 
-        if: "${{ default() }}"
+        if: env.TARGET_BRANCH == 'master'
         runs-on: ['self-hosted','arch=arm','smoke=204']
     pre:
     - type: auto
     fail-fast: true
+
+post:
+  jobs:
+    job_post:
+      name: Test_finish
+      steps:
+        -
+          name: query_pipeline
+          uses: cann/.gitcode/actions/query-pipeline@master
+          with:
+            owner: ${{ env.org_name }}
+            repo: ${{ env.repo_name }}
+            run_id: ${{atomgit. workflow_run_id}}
+            token: ${{ secrets.GIT_TOKEN }}
+            pr_number: ${{ env.MERGE_ID }}
+            apply_label: ${{ vars.APPLY_LABEL }}
+      runs-on: [dedicate-hosted, x64, small]
+      container:
+        image: swr.cn-north-4.myhuaweicloud.com/ci_cann/${{ jobs.JOB_image.outputs.codecheck }}
