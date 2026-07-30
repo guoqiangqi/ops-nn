@@ -331,11 +331,12 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
             MicroAPI::Sub(kerSizeReg, endIdxReg, startIdxReg, calMask);
 
             if constexpr (IsSameType<ID_T, int64_t>::value) {
-                // Narrow the RegTraitNumTwo pair (reg[0]+reg[1], 64 int64 lanes) into a single
-                // b32 register. Reinterpreting reg[0] alone would only produce 32 valid lanes
-                // and leave lanes 32-63 of each vfLen=64 store untouched.
-                MicroAPI::Pack<uint32_t, uint64_t, MicroAPI::HighLowPart::LOWEST>(startDstReg, startIdxReg);
-                MicroAPI::Pack<uint32_t, uint64_t, MicroAPI::HighLowPart::LOWEST>(kSizeDstReg, kerSizeReg);
+                // Narrow b64 indices to b32 for the int32 UB buffers. Under RegTraitNumTwo the
+                // low words of all 64 elements live in reg[0] (reg[1] holds the high words), so
+                // Pack reduces to a copy of reg[0] -- matching the vfLen=64 store stride and the
+                // b32 mask that UpdateMask<int64_t, RegTraitNumTwo> produces.
+                MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(startDstReg, startIdxReg);
+                MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(kSizeDstReg, kerSizeReg);
                 MicroAPI::DataCopy((__ubuf__ uint32_t*)wStartAddr + i * vfLen, startDstReg, calMask);
                 MicroAPI::DataCopy((__ubuf__ uint32_t*)wKerSizeAddr + i * vfLen, kSizeDstReg, calMask);
             } else {

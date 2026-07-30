@@ -315,10 +315,10 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CalWiToWo
             MicroAPI::Sub(countReg, endIdxReg, startIdxReg, calMask);
 
             if constexpr (IsSameType<ID_T, int64_t>::value) {
-                // Narrow the reg[0]+reg[1] pair; reinterpreting reg[0] alone would leave
-                // lanes 32-63 of each vfLen=64 store unwritten.
-                MicroAPI::Pack<uint32_t, uint64_t, MicroAPI::HighLowPart::LOWEST>(startDstReg, startIdxReg);
-                MicroAPI::Pack<uint32_t, uint64_t, MicroAPI::HighLowPart::LOWEST>(countDstReg, countReg);
+                // Narrow b64 indices to b32; see CalWKernelInfo. Under RegTraitNumTwo
+                // reg[0] already holds the low words of all 64 elements.
+                MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(startDstReg, startIdxReg);
+                MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(countDstReg, countReg);
                 MicroAPI::DataCopy((__ubuf__ uint32_t*)wiWoStartAddr + i * vfLen, startDstReg, calMask);
                 MicroAPI::DataCopy((__ubuf__ uint32_t*)wiWoCountAddr + i * vfLen, countDstReg, calMask);
             } else {
