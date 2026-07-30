@@ -32,16 +32,16 @@ TEST_F(ChamferDistanceGradTest, chamfer_distance_grad_infer_shape_fp32)
 {
     ge::op::ChamferDistanceGrad op;
     op.UpdateInputDesc("xyz1",
-                       create_desc_with_ori({20, 15, 2}, ge::DT_FLOAT, ge::FORMAT_ND, {20, 15, 2}, ge::FORMAT_ND));
+                       create_desc_with_ori({20, 15, 3}, ge::DT_FLOAT, ge::FORMAT_ND, {20, 15, 3}, ge::FORMAT_ND));
     op.UpdateInputDesc("xyz2",
-                       create_desc_with_ori({20, 15, 2}, ge::DT_FLOAT, ge::FORMAT_ND, {20, 15, 2}, ge::FORMAT_ND));
+                       create_desc_with_ori({20, 15, 3}, ge::DT_FLOAT, ge::FORMAT_ND, {20, 15, 3}, ge::FORMAT_ND));
     op.UpdateInputDesc("idx1", create_desc_with_ori({20, 15}, ge::DT_INT32, ge::FORMAT_ND, {20, 15}, ge::FORMAT_ND));
     op.UpdateInputDesc("idx2", create_desc_with_ori({20, 15}, ge::DT_INT32, ge::FORMAT_ND, {20, 15}, ge::FORMAT_ND));
     op.UpdateInputDesc("grad_dist1",
                        create_desc_with_ori({20, 15}, ge::DT_FLOAT, ge::FORMAT_ND, {20, 15}, ge::FORMAT_ND));
     op.UpdateInputDesc("grad_dist2",
                        create_desc_with_ori({20, 15}, ge::DT_FLOAT, ge::FORMAT_ND, {20, 15}, ge::FORMAT_ND));
-    std::vector<int64_t> expected_output_shape = {20, 15, 2};
+    std::vector<int64_t> expected_output_shape = {20, 15, 3};
     Runtime2TestParam chamfer_distance_grad_param{{}};
     EXPECT_EQ(InferShapeTest(op, chamfer_distance_grad_param), ge::GRAPH_SUCCESS);
     auto output0_desc = op.GetOutputDesc(0);
