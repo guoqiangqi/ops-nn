@@ -133,7 +133,8 @@ TEST_F(CTCLossV3GradArch35Kernel, ctc_loss_v3_grad_fp32_int64_smoke)
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(ctc_loss_v3_grad, 3, gradOutGm, logProbsGm, targetsGm, inputLengthsGm, targetLengthsGm,
+    const uint32_t numBlocks = static_cast<uint32_t>(tilingData->logBetaThreadNum);
+    ICPU_RUN_KF(ctc_loss_v3_grad, numBlocks, gradOutGm, logProbsGm, targetsGm, inputLengthsGm, targetLengthsGm,
                 negLogLikelihoodGm, logAlphaGm, gradGm, workspace, tiling);
 
     std::memcpy(grad.data(), gradGm, grad.size() * sizeof(float));
