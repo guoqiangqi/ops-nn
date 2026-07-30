@@ -357,7 +357,8 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelFormats() const
         // must match curNAlign = AlignUp16(CeilAlign(cin, n0))
         uint64_t cinAlignN0 = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
                                                     static_cast<uint64_t>(tilingRunInfo_.n0));
-        uint64_t cinAlign16 = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g), 16ULL);
+        uint64_t cinAlign16 = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
+                                                    static_cast<uint64_t>(16));
         return cinAlignN0 == cinAlign16;
     }
     return false;
