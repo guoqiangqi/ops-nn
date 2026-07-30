@@ -33,8 +33,6 @@ constexpr uint64_t STREAMK_RPC_WORKSPACE_MB = 16UL;
 constexpr uint32_t SMALL_MN_EXPAND_RATIO = 3U;
 constexpr uint64_t ASWT_A_FULL_LOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t ASWT_A_FULL_LOAD_WINDOW_LEN = 4UL;
-// StreamK K-split starts are GM offsets. A trailing K axis requires 256-byte aligned MTE2 source addresses.
-constexpr uint64_t STREAMK_INNER_K_GM_ALIGN_SIZE = 256UL;
 constexpr uint64_t UINT64_SATURATED = std::numeric_limits<uint64_t>::max();
 
 using optiling::qmmv3_tiling_const::BASIC_BLOCK_SIZE_256;
@@ -181,21 +179,6 @@ uint64_t GetBenefitBaseKAlign(const optiling::QuantBatchMatmulInfo& inputParams)
 {
     return inputParams.isMxPerGroup ? MXFP_DIVISOR_SIZE :
                                       GetShapeWithDataTypeLocal(CUBE_REDUCE_BLOCK, inputParams.aDtype);
-}
-
-uint64_t GetBenefitSingleCoreKAlign(const optiling::QuantBatchMatmulInfo& inputParams)
-{
-    uint64_t singleCoreKAlign = GetBenefitBaseKAlign(inputParams);
-    // Keep the performance model's split schedule identical to the final StreamK tiling.
-    if (!inputParams.transA) {
-        singleCoreKAlign = std::max(
-            singleCoreKAlign, GetShapeWithDataTypeLocal(STREAMK_INNER_K_GM_ALIGN_SIZE, inputParams.aDtype));
-    }
-    if (inputParams.transB) {
-        singleCoreKAlign = std::max(
-            singleCoreKAlign, GetShapeWithDataTypeLocal(STREAMK_INNER_K_GM_ALIGN_SIZE, inputParams.bDtype));
-    }
-    return singleCoreKAlign;
 }
 
 std::vector<uint64_t> BuildBaseCandidates(uint64_t shape, uint64_t align, uint64_t coreNum)
@@ -432,7 +415,7 @@ bool UpdateActualStreamKSchedule(const optiling::QuantBatchMatmulInfo& inputPara
             shape.streamKCnt = SafeCeilDiv(inputParams.kSize, shape.singleCoreK);
         }
     }
-    shape.singleCoreK = ops::CeilAlign(shape.singleCoreK, GetBenefitSingleCoreKAlign(inputParams));
+    shape.singleCoreK = ops::CeilAlign(shape.singleCoreK, optiling::GetStreamKSingleCoreKAlignSize(inputParams));
     return shape.singleCoreK != 0UL;
 }
 

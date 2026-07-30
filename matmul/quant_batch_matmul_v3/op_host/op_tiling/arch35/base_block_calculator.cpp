@@ -27,7 +27,7 @@ constexpr uint64_t LOAD_BALANCE_BASE_N_128_ALIGN_K_THRESHOLD = 2560UL;
 constexpr uint64_t BASEM_BASEN_RATIO = 2UL;
 // Oversized baseK candidates are halved above this supported tiling range.
 constexpr uint64_t BASEK_LIMIT = 4095UL;
-// StreamK K-split starts are GM offsets. A trailing K axis requires 256-byte aligned MTE2 source addresses.
+// Use one 256-byte K-split alignment for every StreamK layout and input type.
 constexpr uint64_t STREAMK_INNER_K_GM_ALIGN_SIZE = 256UL;
 constexpr uint32_t DOUBLE_CORE_NUM = 2U;
 // Epsilon for comparing score ratios during base-block search.
@@ -60,6 +60,15 @@ double GetMemoryComputeScore(uint64_t baseM, uint64_t baseN)
 namespace optiling {
 
 using Ops::NN::MathUtil;
+
+uint64_t GetStreamKSingleCoreKAlignSize(const QuantBatchMatmulInfo& inputParams)
+{
+    uint64_t baseKAlignSize = inputParams.isMxPerGroup ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
+        GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams.aDtype);
+    uint64_t aKAlignSize = GetShapeWithDataType(STREAMK_INNER_K_GM_ALIGN_SIZE, inputParams.aDtype);
+    uint64_t bKAlignSize = GetShapeWithDataType(STREAMK_INNER_K_GM_ALIGN_SIZE, inputParams.bDtype);
+    return std::max(baseKAlignSize, std::max(aKAlignSize, bKAlignSize));
+}
 
 BaseBlockCalculator::BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams,
                                          const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt)
@@ -251,7 +260,7 @@ void BaseBlockCalculator::UpdateTailStreamKBase()
 bool BaseBlockCalculator::FinalizeStreamKBaseK()
 {
     uint64_t baseKAlignValue = GetBaseKAlignSize();
-    uint64_t singleCoreKAlignValue = GetStreamKSingleCoreKAlignSize();
+    uint64_t singleCoreKAlignValue = GetStreamKSingleCoreKAlignSize(inputParams_);
     baseBlockRes_.singleCoreK = ops::CeilAlign(baseBlockRes_.singleCoreK, singleCoreKAlignValue);
     OP_TILING_CHECK(baseBlockRes_.singleCoreK == 0UL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid StreamK singleCoreK should be greater than 0."),
@@ -302,21 +311,6 @@ uint64_t BaseBlockCalculator::GetBaseKAlignSize() const
 {
     return inputParams_.isMxPerGroup ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
                                        GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
-}
-
-uint64_t BaseBlockCalculator::GetStreamKSingleCoreKAlignSize() const
-{
-    uint64_t singleCoreKAlignSize = GetBaseKAlignSize();
-    // A is stored as [..., M, K] for TA0; B is stored as [..., N, K] for TB1.
-    if (!inputParams_.transA) {
-        singleCoreKAlignSize = std::max(
-            singleCoreKAlignSize, GetShapeWithDataType(STREAMK_INNER_K_GM_ALIGN_SIZE, inputParams_.aDtype));
-    }
-    if (inputParams_.transB) {
-        singleCoreKAlignSize = std::max(
-            singleCoreKAlignSize, GetShapeWithDataType(STREAMK_INNER_K_GM_ALIGN_SIZE, inputParams_.bDtype));
-    }
-    return singleCoreKAlignSize;
 }
 
 bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode)

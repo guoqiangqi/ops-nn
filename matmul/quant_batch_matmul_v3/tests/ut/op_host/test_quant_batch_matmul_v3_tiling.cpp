@@ -911,26 +911,27 @@ static BaseBlockRes ComputeStreamKBaseBlock(bool isMxPerGroup, bool transA, bool
     return calculator.GetOutput();
 }
 
-TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKAlignsTrailingKTo256Bytes)
+TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKAlignsEveryTransposeTo256Bytes)
 {
-    const auto result = ComputeStreamKBaseBlock(false, false, false, ge::DT_INT8, ge::DT_INT8);
-    EXPECT_EQ(result.singleCoreK, 256UL);
-    EXPECT_EQ(GetSizeWithDataType(result.singleCoreK, ge::DT_INT8) % 256UL, 0UL);
+    for (bool transA : {false, true}) {
+        for (bool transB : {false, true}) {
+            const auto result = ComputeStreamKBaseBlock(false, transA, transB, ge::DT_INT8, ge::DT_INT8);
+            EXPECT_EQ(result.singleCoreK, 256UL) << "transA=" << transA << ", transB=" << transB;
+            EXPECT_EQ(GetSizeWithDataType(result.singleCoreK, ge::DT_INT8) % 256UL, 0UL);
+        }
+    }
 }
 
-TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, MxStreamKAlignsTransposedBTrailingKTo256Bytes)
+TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, MxStreamKAlignsEveryTransposeTo256Bytes)
 {
-    const auto result =
-        ComputeStreamKBaseBlock(true, true, true, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E2M1);
-    EXPECT_EQ(result.singleCoreK, 512UL);
-    EXPECT_EQ(GetSizeWithDataType(result.singleCoreK, ge::DT_FLOAT4_E2M1) % 256UL, 0UL);
-}
-
-TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, DoesNotForce256BytesWithoutTrailingK)
-{
-    const auto result = ComputeStreamKBaseBlock(false, true, false, ge::DT_INT8, ge::DT_INT8);
-    EXPECT_EQ(result.singleCoreK, 64UL);
-    EXPECT_NE(GetSizeWithDataType(result.singleCoreK, ge::DT_INT8) % 256UL, 0UL);
+    for (bool transA : {false, true}) {
+        for (bool transB : {false, true}) {
+            const auto result =
+                ComputeStreamKBaseBlock(true, transA, transB, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E2M1);
+            EXPECT_EQ(result.singleCoreK, 512UL) << "transA=" << transA << ", transB=" << transB;
+            EXPECT_EQ(GetSizeWithDataType(result.singleCoreK, ge::DT_FLOAT4_E2M1) % 256UL, 0UL);
+        }
+    }
 }
 
 TEST_P(TestQuantBatchMatmulV3Tiling, generalTest) { GetParam().Test(); }
