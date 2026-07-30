@@ -49,30 +49,30 @@
 
   1. 将x基于输入参数dim进行合轴，合轴后维度为[pre, cut]。其中cut轴为需要切分为两个张量的轴，cut必须为偶数。令h = cut // 2。
 
-  2. 根据输入参数activate_left对x进行前后切分：
+  2. 根据输入参数activateLeft对x进行前后切分：
 
-     - activate_left为true时：
+     - activateLeft为true时：
 
      $$
      gate = x[:, :h], \quad up = x[:, h:]
      $$
 
-     - activate_left为false时：
+     - activateLeft为false时：
 
      $$
      gate = x[:, h:], \quad up = x[:, :h]
      $$
 
-  3. 根据输入参数beta、linear_beta进行SiTU计算：
+  3. 根据输入参数beta、linearBeta进行SiTU计算：
 
      $$
      situ\_a = \beta \cdot \tanh\left(\frac{gate}{\beta}\right) \cdot \text{sigmoid}(gate)
      $$
 
-     当linear_beta > 0时：
+     当linearBeta > 0时：
 
      $$
-     up = linear\_beta \cdot \tanh\left(\frac{up}{linear\_beta}\right)
+     up = linearBeta \cdot \tanh\left(\frac{up}{linearBeta}\right)
      $$
 
   4. 输出：
@@ -90,21 +90,21 @@
 ```cpp
 aclnnStatus aclnnSituGluGetWorkspaceSize(
     const aclTensor *x,
-    int64_t          dim,
-    double           beta,
-    double           linear_beta,
-    bool             activate_left,
+    int64_t dim,
+    double beta,
+    double linearBeta,
+    bool activateLeft,
     const aclTensor *out,
-    uint64_t        *workspaceSize,
-    aclOpExecutor   **executor)
+    uint64_t *workspaceSize,
+    aclOpExecutor **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnSituGlu(
-    void          *workspace,
-    uint64_t       workspaceSize,
+    void *workspace,
+    uint64_t workspaceSize,
     aclOpExecutor *executor,
-    aclrtStream    stream)
+    aclrtStream stream)
 ```
 
 ## aclnnSituGluGetWorkspaceSize
@@ -137,7 +137,7 @@ aclnnStatus aclnnSituGlu(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入x。</td>
-      <td><ul><li>不支持空Tensor。</li><li>输入不支持包含±inf或nan。</li><li>shape必须在入参dim对应的维度上为偶数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape必须在入参dim对应的维度上为偶数。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -147,7 +147,7 @@ aclnnStatus aclnnSituGlu(
       <td>dim（int64_t）</td>
       <td>输入</td>
       <td>公式中的输入dim，表示对x进行合轴以及切分的维度序号。</td>
-      <td>取值范围为[-x.dim(), x.dim()-1]，默认-1。</td>
+      <td>取值范围为[-x.dim(), x.dim()-1]。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -157,27 +157,27 @@ aclnnStatus aclnnSituGlu(
       <td>beta（double）</td>
       <td>输入</td>
       <td>公式中的输入beta，SiTU门控部分的缩放系数。</td>
-      <td>建议为非零值，默认1.0。</td>
+      <td>建议为非零值。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>linear_beta（double）</td>
+      <td>linearBeta（double）</td>
       <td>输入</td>
-      <td>公式中的输入linear_beta，up路径线性tanh的缩放系数。小于等于0时up路径不进行变换。</td>
-      <td>默认0.0。</td>
+      <td>公式中的输入linearBeta，up路径线性tanh的缩放系数。小于等于0时up路径不进行变换。</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>activate_left（bool）</td>
+      <td>activateLeft（bool）</td>
       <td>输入</td>
-      <td>公式中的输入activate_left，表示切分x时gate是否为前半部分。</td>
-      <td>true表示gate为前半、up为后半；false表示gate为后半、up为前半。默认true。</td>
+      <td>公式中的输入activateLeft，表示切分x时gate是否为前半部分。</td>
+      <td>true表示gate为前半、up为后半；false表示gate为后半、up为前半。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -306,8 +306,7 @@ aclnnStatus aclnnSituGlu(
 - 确定性说明：aclnnSituGlu默认确定性实现。
 - 输入数据类型支持FLOAT（float32）、FLOAT16（fp16）、BFLOAT16（bf16），输出数据类型与输入保持一致；fp16/bf16输入时算子内部统一转为float32计算后再转回原数据类型。
 - 输入x在dim维度上的大小必须为偶数。
-- dim取值范围为[-x.dim(), x.dim()-1]，默认-1。
-- 输入不支持包含±inf或nan。
+- dim取值范围为[-x.dim(), x.dim()-1]。
 - 不支持非连续Tensor。
 
 ## 调用示例
@@ -396,8 +395,8 @@ aclnnStatus aclnnSituGlu(
 
       int64_t dim = -1;
       double beta = 1.0;
-      double linear_beta = 0.0;
-      bool activate_left = true;
+      double linearBeta = 0.0;
+      bool activateLeft = true;
       ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
@@ -405,7 +404,7 @@ aclnnStatus aclnnSituGlu(
 
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
-      ret = aclnnSituGluGetWorkspaceSize(x, dim, beta, linear_beta, activate_left, out, &workspaceSize, &executor);
+      ret = aclnnSituGluGetWorkspaceSize(x, dim, beta, linearBeta, activateLeft, out, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
       void* workspaceAddr = nullptr;
       if (workspaceSize > 0) {
@@ -445,9 +444,9 @@ aclnnStatus aclnnSituGlu(
 
 <font color="#FF0000">**（暂时只对内，md文件上传gitee前需删除！！）**</font>
 
-### 计算图一：
+### 计算图：
 
-场景：当输入数据类型为FLOAT（float32）时，直接使用float32完成计算。
+场景：L0层计算图，描述算子的数学计算流程。
 
 ```mermaid
 graph LR
@@ -459,40 +458,14 @@ graph LR
     E --> G([beta * tanh * sigmoid])
     F --> G
     G --> H[situ_a]
-    D --> I{linear_beta > 0?}
-    I -->|是| J([linear_beta * tanh up/linear_beta])
-    I -->|否| K[up 原值]
+    D --> I{linearBeta > 0?}
+    I -->|是| J([linearBeta * tanh up/linearBeta])
+    I -->|否| K[up]
     J --> L[up']
     K --> L
     H --> M([situ_a * up'])
     L --> M
     M --> N[(y)]
-```
-
-### 计算图二：
-
-场景：当输入数据类型为FLOAT16（fp16）或BFLOAT16（bf16）时，先将输入转为float32计算，最后再转回原数据类型。
-
-```mermaid
-graph LR
-    A[(x fp16/bf16)] --> B([Cast to fp32])
-    B --> C([Split])
-    C --> D[gate fp32]
-    C --> E[up fp32]
-    D --> F([tanh gate/beta])
-    D --> G([sigmoid gate])
-    F --> H([beta * tanh * sigmoid])
-    G --> H
-    H --> I[situ_a fp32]
-    E --> J{linear_beta > 0?}
-    J -->|是| K([linear_beta * tanh up/linear_beta])
-    J -->|否| L[up 原值]
-    K --> M[up' fp32]
-    L --> M
-    I --> N([situ_a * up'])
-    M --> N
-    N --> O([Cast to fp16/bf16])
-    O --> P[(y)]
 ```
 
 ## 附录（不对外，代码上库评审需要，md文件上gitcode前删除）
