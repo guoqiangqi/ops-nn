@@ -326,7 +326,6 @@ static ge::graphStatus TilingPrepare4ApplyAdamWQuant(gert::TilingParseContext* c
     OP_LOGD(context, "TilingPrepare4ApplyAdamWQuant enter.");
     auto compileInfo = context->GetCompiledInfo<Tiling4ApplyAdamWQuantCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    compileInfo->isRegbase = true;
     OP_LOGD(context, "TilingPrepare4ApplyAdamWQuant exit.");
     return ge::GRAPH_SUCCESS;
 }

@@ -15,8 +15,7 @@
  * \file test_apply_adam_w_quant_arch35_tiling.cpp
  * \brief ApplyAdamWQuant arch35 (Ascend950) regbase tiling UT.
  *
- * 覆盖 arch35 的 isRegbase 派发路径:平台置 Ascend950 + compileInfo.isRegbase=true,
- * 直接调 tiling_func 走 ApplyAdamWQuantRegbaseTiling。验证 3 个 dtype 的 TilingKey
+ * 覆盖 arch35 regbase tiling 路径:直接调 tiling_func 走 ApplyAdamWQuantRegbaseTiling。验证 3 个 dtype 的 TilingKey
  * (fp32=100/fp16=200/bf16=300)与非法 block_size 拒绝。
  */
 
@@ -74,9 +73,7 @@ static void Arch35TilingTest(std::initializer_list<int64_t> varShape,    // var/
     fe::PlatFormInfos platform_info;
     platform_info.Init();
 
-    // compileInfo.isRegbase=true → 走 arch35 regbase 路径
     optiling::Tiling4ApplyAdamWQuantCompileInfo compile_info;
-    compile_info.isRegbase = true;
 
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
