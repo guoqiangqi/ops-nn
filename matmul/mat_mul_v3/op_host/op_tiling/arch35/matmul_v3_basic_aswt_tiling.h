@@ -39,7 +39,6 @@ protected:
     MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::BASIC_LEVEL};
     MatMulV3Model model_{MatMulV3Model::BASIC};
     bool isSlice_{false};
-    bool isSlice2D_{false};
 
 private:
     void ResetFullLoadLoadBalance();
