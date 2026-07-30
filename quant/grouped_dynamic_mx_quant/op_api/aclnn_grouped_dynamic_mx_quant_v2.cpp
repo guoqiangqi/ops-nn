@@ -177,7 +177,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2GetWorkspaceSize(const aclTensor* x, con
     }
 
     // 当输入是FP4时，不支持非连续
-    if ((y->GetDataType() == op::DataType::DT_FLOAT4_E2M1 || y->GetDataType() == op::DataType::DT_FLOAT4_E1M2) && !IsContiguous(x)) {
+    if ((y->GetDataType() == op::DataType::DT_FLOAT4_E2M1 || y->GetDataType() == op::DataType::DT_FLOAT4_E1M2) && !IsContiguous(y)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the data type of y is float4, it must be contiguous");
         return ACLNN_ERR_PARAM_INVALID;
     }
