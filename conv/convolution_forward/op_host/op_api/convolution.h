@@ -152,7 +152,7 @@ bool IsSupportConv3DToConv3DV2();
 bool IsSupportConv1DTransposeTo3D();
 bool IsSupportConv2DTransposeTo3D(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
                                   const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
-                                  const aclIntArray* outputPadding, const int64_t groups, const aclTensor* output);
+                                  const aclIntArray* outputPadding, const int64_t groups, aclTensor* output);
 bool CheckTransposeN2HEnable(const aclTensor* input, const aclTensor* weight, aclIntArray* stride5,
                              aclIntArray* dilation5, aclIntArray* pad5, int groups);
 bool CheckPreTransposeEnable(const aclTensor* weight, int groups);
