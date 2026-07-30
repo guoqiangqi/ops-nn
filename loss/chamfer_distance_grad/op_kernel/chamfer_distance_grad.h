@@ -19,6 +19,18 @@
 #include "kernel_tiling/kernel_tiling.h"
 using namespace AscendC;
 
+#ifdef __CCE_KT_TEST__
+struct ChamferDistanceGradTilingData {
+    uint64_t batch_size = 0;
+    uint64_t num = 0;
+    uint64_t ub_size = 0;
+    uint64_t task_per_core = 0;
+    uint64_t core_used = 0;
+    uint64_t task_tail_core = 0;
+};
+using TestUtDefaultTilingStruct = ChamferDistanceGradTilingData;
+#endif
+
 template <typename T>
 class ChamferDistanceGrad {
 private:

@@ -4,21 +4,31 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>     |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：ChamferDistance（倒角距离）的反向算子，根据正向的输入对输出的贡献及初始梯度求出输入对应的梯度。
 - 计算公式：
 
-  假设有两个点集：  xyz1=[B,N,2], xyz2=[B,M,2]
+  假设有两个点集：xyz1=[B,N,2], xyz2=[B,M,2]
 
   - ChamferDistance（倒角距离）正向算子计算公式为：
 
@@ -26,23 +36,23 @@
     $dist2_i=Min((x_{2_i}-x_1)^2+(y_{2_i}-y_1)^2)，x_1, y_1∈xyz1$
 
   - 反向算子即为对该公式求导，计算公式为：
-    - $dist1_i$ 对$x_{1_i}$ 的导数 $=2*grad\_dist1*(x_{1_i}-x_2)$
+    - $dist1_i$对$x_{1_i}$的导数 $=2*grad\_dist1*(x_{1_i}-x_2)$
 
       其中：$x_{1_i}∈xyz1$，$x_2$是根据正向输出的id1的索引值从xyz2中取出距离最小的点的横坐标，单点求导公式如上，因为单点梯度更新的位置是连续的，所以考虑多点并行计算。
 
-    - $dist1_i对y_{1_i}$ 的导数 $=2*grad\_dist1*(y_{1_i}-y_2)$
+    - $dist1_i$对$y_{1_i}$的导数 $=2*grad\_dist1*(y_{1_i}-y_2)$
 
       其中$y_{1_i}∈xyz1$，$y_2$是根据正向输出的id1的索引值从xyz2中取出距离最小的点的纵坐标，单点求导公式如上，因为单点梯度更新的位置是连续的，所以也可以考虑多点并行计算。
 
-    - $dist1_i$ 对 $x_2$的导数 $=-2*grad\_dist1*(x_1-x_{2_i})$
+    - $dist1_i$对$x_2$的导数 $=-2*grad\_dist1*(x_1-x_{2_i})$
 
       其中$x_{2_i}∈xyz2，x_1$是根据正向输出的id1的索引值从xyz2中取出距离最小的点的横坐标，单点求导公式如上，因为单点梯度需要根据最小距离值对应的索引值去更新，所以这块无法并行只能单点计算。
 
-    - $dist1_i$ 对$y_2$的导数$=-2*grad\_dist1*(y_1-y_{2_i})$
+    - $dist1_i$对$y_2$的导数$=-2*grad\_dist1*(y_1-y_{2_i})$
 
       其中$y_{2_i}∈xyz2$，$y_1$是根据正向输出的id1的索引值从xyz2中取出距离最小的点的纵坐标，单点求导公式如上，因为单点梯度需要根据最小值对应的索引值去更新，所以这块也无法并行只能单点计算。
 
-  对应$dist2_i$对$x_{2_i}$ 、$x_1$、$y_{2_i}$ 、$y_1$的导数和上述过程类似，这里不再赘述。
+  对应$dist2_i$对$x_{2_i}$、$x_1$、$y_{2_i}$、$y_1$的导数和上述过程类似，这里不再赘述。
 
   最终计算公式如下，i∈[0,n)：
 
@@ -110,7 +120,7 @@ aclnnStatus aclnnChamferDistanceBackward(
       <td class="tg-0pky">xyz1（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">算子正向输入的点集1的坐标。</td>
-      <td class="tg-0pky">shape为(B,N,2)。</td>
+      <td class="tg-0pky">shape为(B,N,3)。</td>
       <td class="tg-0pky">FLOAT、FLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">3</td>
@@ -120,7 +130,7 @@ aclnnStatus aclnnChamferDistanceBackward(
       <td class="tg-0pky">xyz2（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">算子正向输入的点集2的坐标。</td>
-      <td class="tg-0pky">shape为(B,M,2)。</td>
+      <td class="tg-0pky">shape为(B,M,3)。</td>
       <td class="tg-0pky">FLOAT、FLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">3</td>
@@ -140,7 +150,7 @@ aclnnStatus aclnnChamferDistanceBackward(
       <td class="tg-0pky">idx2（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">算子正向输出的距离xyz2最小距离的xyz1中的点的索引tensor。</td>
-      <td class="tg-0pky">shape为(B,N)。</td>
+      <td class="tg-0pky">shape为(B,M)。</td>
       <td class="tg-0pky">INT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">2</td>
@@ -160,7 +170,7 @@ aclnnStatus aclnnChamferDistanceBackward(
       <td class="tg-0pky">gradDist2（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">正向输出dist2的反向梯度，也是反向算子的初始梯度。</td>
-      <td class="tg-0pky">shape为(B,N)。</td>
+      <td class="tg-0pky">shape为(B,M)。</td>
       <td class="tg-0pky">FLOAT、FLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">2</td>
@@ -170,7 +180,7 @@ aclnnStatus aclnnChamferDistanceBackward(
       <td class="tg-0pky">gradXyz1（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
       <td class="tg-0pky">梯度更新之后正向算子输入xyz1对应的梯度。</td>
-      <td class="tg-0pky">shape为(B,N,2)。</td>
+      <td class="tg-0pky">shape为(B,N,3)。</td>
       <td class="tg-0pky">FLOAT、FLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">3</td>
@@ -180,7 +190,7 @@ aclnnStatus aclnnChamferDistanceBackward(
       <td class="tg-0pky">gradXyz2（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
       <td class="tg-0pky">梯度更新之后正向算子输入xyz2对应的梯度。</td>
-      <td class="tg-0pky">shape为(B,N,2)。</td>
+      <td class="tg-0pky">shape为(B,M,3)。</td>
       <td class="tg-0pky">FLOAT、FLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">3</td>
@@ -291,7 +301,7 @@ aclnnStatus aclnnChamferDistanceBackward(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnChamferDistanceBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnChamferDistanceBackward为确定性实现。
 
 ## 调用示例
 
