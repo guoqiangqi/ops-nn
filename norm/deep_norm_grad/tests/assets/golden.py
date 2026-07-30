@@ -125,7 +125,9 @@ def _fp32(x):
     return np.asarray(x).astype(np.float32)
 
 
-def deep_norm_grad_input(dy, x, gx, gamma, mean, rstd, alpha=0.3, epsilon=1e-6, **kwargs):
+def deep_norm_grad_input(
+    dy, x, gx, gamma, mean, rstd, alpha=0.3, epsilon=1e-6, **kwargs
+):
     """Generate forward-consistent mean and rstd while preserving TTK random inputs."""
     rows, cols = _flatten_shape(x, gamma)
     alpha32 = np.float32(alpha)
