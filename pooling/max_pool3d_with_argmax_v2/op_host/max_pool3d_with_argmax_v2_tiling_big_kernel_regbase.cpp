@@ -248,7 +248,7 @@ bool MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::IsCapable()
 
     if (inputData.dilation[D_DIM] == 1 && inputData.dilation[H_DIM] == 1 && inputData.dilation[W_DIM] == 1 &&
         maxCount_ > MIN_COUNT && inputData.inputFormat == ge::Format::FORMAT_NCDHW &&
-        inputData.kernelSize[W_DIM] * dtypeSize >= KW_THRESHOLD) {
+        inputData.kernelSize[W_DIM] * dtypeSize >= 64) {
         return true;
     }
     return false;
