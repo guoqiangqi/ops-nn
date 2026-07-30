@@ -388,7 +388,17 @@ __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params,
         bool a1PingPongFlag = true;
         bool isLoadA1 = (kaIdx == 0);
         bool isLoadB1 = (kbIdx == 0);
-
+        /*
+            通过M*K的奇偶判断load到L1A ping还是L1A pong, BL1同理
+                        kL1Idx=0  kL1Idx=1 kL1Idx=2
+                        ----------------------------
+            mL1Idx=0    |  ping  |  pong  |  ping  |
+                        ----------------------------
+            mL1Idx=1    |  pong  |  ping  |  pong  |
+                        ----------------------------
+            mL1Idx=2    |  ping  |  pong  |  ping  |
+                        ----------------------------
+        */
         if (isBL1PingPong) {
             b1PingPongFlag = (curNKL1Idx + kbStepIdx + 1) & 1;
         }
