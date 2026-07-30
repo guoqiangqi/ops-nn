@@ -171,7 +171,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2(
       <td>表示算子输入的Tensor。计算公式中的输入x。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT16、BFLOAT16</td>
-      <td>ND</td>
+      <td>√</td>
       <td>2</td>
       <td>FLOAT8支持非连续，FLOAT4不支持非连续</td>
     </tr>
