@@ -179,7 +179,7 @@ static bool CheckShapeValid(const aclTensor* self, const aclTensor* mat2, bool t
     op::Shape mat2Shape = mat2->GetViewShape();
     int64_t selfKDim = selfShape.GetDim(K_DIM_SELF_IDX); // self固定不转置
     int64_t mat2KDim = transposeX2 ? mat2Shape.GetDim(K_DIM_SELF_IDX) : mat2Shape.GetDim(M_DIM_SELF_IDX);
-    if (isSlice) {
+    if (isSlice && selfDims > DIMS_TWO) {
         selfKDim = selfShape.GetDim(OUTER_AXIS);
     }
     if (mat2KDim != selfKDim) {
