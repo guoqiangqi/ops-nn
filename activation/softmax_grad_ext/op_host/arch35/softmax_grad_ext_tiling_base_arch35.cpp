@@ -184,7 +184,7 @@ ge::graphStatus SoftmaxGradExtTilingBase::GetAndCheckAxes()
     reduceAxes_ = xShapeSize_ - CONST_ONE;
     OP_TILING_CHECK(
         (*attrAxis != -1 && *attrAxis != reduceAxes_),
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Dimension is: %ld, axes only support -1 or %ld",
+        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Axes is: %ld, axes only support -1 or %ld",
                                         *attrAxis, reduceAxes_),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
