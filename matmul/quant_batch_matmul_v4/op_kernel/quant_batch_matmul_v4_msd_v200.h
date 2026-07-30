@@ -601,7 +601,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
              * dstStride = 0 (rows contiguous within each fractal). */
             uint32_t kTileBytesInt8 = groupSize_ / INT4_SIZE;
             uint32_t kFracCount = ops::CeilDiv(kTileBytesInt8, 32U);
-            uint16_t srdStride = static_cast<uint16_t>(kSize_ / INT4_SIZE / 32U - 1);
+            uint16_t srcStride = static_cast<uint16_t>(kSize_ / INT4_SIZE / 32U - 1);
             uint64_t gmBaseByte = (x1Offset) + kOff / INT4_SIZE;
 
             GlobalTensor<int8_t> x1GmInt8;
@@ -614,18 +614,18 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DataCopy(x1L1Raw[j * baseM_ * 32U],
                         x1GmInt8[gmBaseByte + j * 32U],
                         DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
-                                        srdStride, 0});
+                                        srcStride, 0});
                 if (loopK > 1) continue;
                 AscendC::PipeBarrier<PIPE_ALL>();
                 printf("\ngm:\n");
                 for (uint32_t d = 0; d < 32; d++) {
                     printf(" %d", static_cast<int>(x1GmInt8.GetValue(gmBaseByte + j * 32U + d)));
                 }
-                printf("\nl1:\n");
-                for (uint32_t d = 0; d < 32; d++) {
-                    printf(" %d", static_cast<int>(x1L1Raw.GetValue(j * 16U * 32U + d)));
-                }
-                DumpTensor(x1GmInt8, 100, 256);
+                // printf("\nl1:\n");
+                // for (uint32_t d = 0; d < 32; d++) {
+                //     printf(" %d", static_cast<int>(x1L1Raw.GetValue(j * 16U * 32U + d)));
+                // }
+                // DumpTensor(x1GmInt8, 100, 256);
                 DumpTensor(x1L1Raw, 101, 256);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
