@@ -10,4 +10,16 @@
 
 message(STATUS "=== Debug: start ops.quant.dynamic_quant_update_scatter.op_host.CMakeLists.txt ")
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE dynamic_quant_update_scatter ACLNNTYPE aclnn_exclude)
+set(SUPPORT_COMPUTE_UNIT "ascend910_93" "ascend910b" "kirinx90" "kirin9030" "ascend950")
+set(SUPPORT_TILING_DIR "arch22" "arch22" "arch22" "arch22" "arch35")
+
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
+                    OPTYPE dynamic_quant_update_scatter ACLNNTYPE aclnn_exclude
+                    COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR})
+
+if("${ASCEND_COMPUTE_UNIT}" STREQUAL "ascend950" AND TARGET ${OPHOST_NAME}_tiling_obj)
+    get_target_property(DYNAMIC_QUANT_UPDATE_SCATTER_TILING_SRCS ${OPHOST_NAME}_tiling_obj SOURCES)
+    list(REMOVE_ITEM DYNAMIC_QUANT_UPDATE_SCATTER_TILING_SRCS
+         "${CMAKE_CURRENT_SOURCE_DIR}/dynamic_quant_update_scatter_tiling.cpp")
+    set_property(TARGET ${OPHOST_NAME}_tiling_obj PROPERTY SOURCES ${DYNAMIC_QUANT_UPDATE_SCATTER_TILING_SRCS})
+endif()
