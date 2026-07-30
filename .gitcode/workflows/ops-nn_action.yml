@@ -205,6 +205,7 @@ stages:
         with:
           task_name: 'compile_single'
           arch: 'arm64'
+          package_name: 'single.tar.gz'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_single }}
       JOB_arm_compile:
         name: Compile_arm
@@ -228,6 +229,7 @@ stages:
         with:
           task_name: 'compile_single_ubuntu24'
           arch: 'arm64'
+          package_name: 'single_ubuntu24.tar.gz'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_single_ubuntu24 }}
       JOB_Compile_Ascend_experimental:
         name: Compile_Ascend_experimental
@@ -243,7 +245,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_experimental_ubuntu24'
           arch: 'arm64'
-          package_name: 'cann-ops-nn-experimental_linux-aarch64.run'
+          package_name: 'cann-ops-nn-experimental_linux-aarch64_ubuntu24.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_experimental_ubuntu24 }}
       JOB_Compile_Ascend_ARM_950_ubuntu24:
         name: Compile_Ascend_ARM_950_ubuntu24
@@ -251,7 +253,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_ARM_950_ubuntu24'
           arch: 'arm64'
-          package_name: 'cann-ops-nn-950_linux-aarch64.run'
+          package_name: 'cann-ops-nn-950_linux-aarch64_ubuntu24.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_ARM_950_ubuntu24 }}
       JOB_Compile_Ascend_ARM_950:
         name: Compile_Ascend_ARM_950
