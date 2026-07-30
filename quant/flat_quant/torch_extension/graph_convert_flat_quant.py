@@ -54,17 +54,6 @@ if _TORCHAIR_AVAILABLE:
                 "group_list_type": attr.Int(group_list_type),
             },
             outputs=["out", "quant_scale"],
-            ir=IrDef("FlatQuant")
-            .input("x", "DT_FLOAT16, DT_BF16")
-            .input("kronecker_p1", "DT_FLOAT16, DT_BF16")
-            .input("kronecker_p2", "DT_FLOAT16, DT_BF16")
-            .optional_input("group_list", "DT_INT64")
-            .attr("clip_ratio", attr.Float(1.0))
-            .attr("dst_dtype", attr.Int(29))
-            .attr("dst_type_max", attr.Float(0.0))
-            .attr("group_list_type", attr.Int(0))
-            .output("out", "DT_INT4, DT_FLOAT4_E2M1")
-            .output("quant_scale", "DT_FLOAT, DT_FLOAT8_E8M0"),
         )
         if dst_dtype == 16:
             y_shape_int32 = ge.Div(
