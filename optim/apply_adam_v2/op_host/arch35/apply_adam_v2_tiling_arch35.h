@@ -17,43 +17,6 @@
 #include "tiling/tiling_api.h"
 #include "optim/apply_adam_v2/op_kernel/arch35/apply_adam_v2_tiling_data.h"
 
-// ============================================================
-// Tiling function module (stateless, zero coupling with CANN framework)
-// Scope: namespace apply_adam_v2
-// ============================================================
-
-namespace apply_adam_v2 {
-
-bool CheckBroadcastShape(
-    const std::vector<std::vector<int64_t>>& padded_in,
-    const std::vector<std::vector<int64_t>>& padded_out,
-    int64_t max_rank);
-
-bool PadAndSqueeze(
-    const std::vector<std::vector<int64_t>>& input_shapes,
-    const std::vector<std::vector<int64_t>>& output_shapes,
-    std::vector<int64_t>&                    maximum_bro_shape,
-    std::vector<std::vector<int64_t>>&       normal_input_shapes,
-    std::vector<std::vector<int64_t>>&       normal_output_shapes);
-
-bool FindSplitAxis(
-    const std::vector<int64_t>& max_bro_shape,
-    int64_t dtype_size, int64_t ub_per_core, int64_t phys_nodes,
-    SplitResult& out);
-
-bool MultiCoreSplit(
-    const std::vector<int64_t>& max_bro_shape,
-    const SplitResult& ub_split, int64_t max_cores,
-    MultiCoreResult& out);
-
-bool PrecomputeInputStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides);
-bool PrecomputeOutputStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides);
-
-} // namespace apply_adam_v2
-
-// ============================================================
-// ApplyAdamV2Tiling - CANN mainline: normalize -> map rank -> template fill
-// ============================================================
 namespace optiling {
 
 struct ApplyAdamV2CompileInfo {
