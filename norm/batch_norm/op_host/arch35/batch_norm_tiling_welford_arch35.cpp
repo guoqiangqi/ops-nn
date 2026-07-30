@@ -45,7 +45,20 @@ public:
     }
 
 protected:
-    bool IsCapable() override { return true; }
+    bool IsCapable() override
+    {
+        // 二分折叠要求 binaryAddQuotient 是整数个 vlFp32_（kernel 侧按 dichotomyAddPower / VL_FP32
+        // 取整块循环次数），而它的下限就是一个 vlFp32_。因此归约长度 r1_ * r0_ 不超过一个
+        // vlFp32_ 时，不存在合法取值，本模板不支持。
+        // 该场景 r1_ * r0_ 很小，BatchNormFullReduceTilingBase（优先级 20000）的 UB 判据必然通过，
+        // 会先行接管；其 kernel 侧用 CeilDiv + 掩码处理不足一个 VL 的归约，天然支持这一档。
+        if (r1_ * r0_ <= vlFp32_) {
+            OP_LOGI(context_->GetNodeName(),
+                    "BatchNormWelfordReduce not capable: r1(%ld) * r0(%ld) <= vlFp32(%ld).", r1_, r0_, vlFp32_);
+            return false;
+        }
+        return true;
+    }
 
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
@@ -100,7 +113,12 @@ ge::graphStatus BatchNormWelfordReduceTilingBase::DoOpTiling()
                               tilingData.get_vlLenFp32();
     int64_t binaryAddBufSize = ((binaryAddBufNum * FLOAT32_BYTES + blockSize_ - 1) / blockSize_) * blockSize_;
 
-    uint64_t ubRemain = totalUBSize - smallUbSize - binaryAddBufSize - blockSize_ * BLOCK_RESERVE_NUMBER;
+    // smallUbSize / blockSize_ 是无符号数，直接相减会在表达式内下溢（算术转换发生在赋值之前，
+    // 只改左值类型无效），这里统一转成有符号数计算，再校验剩余空间。
+    int64_t ubRemain = static_cast<int64_t>(totalUBSize) - static_cast<int64_t>(smallUbSize) - binaryAddBufSize -
+                       static_cast<int64_t>(blockSize_) * BLOCK_RESERVE_NUMBER;
+    OP_CHECK_IF(ubRemain <= 0, OP_LOGE(opName, "ub size %d is not enough, ubRemain %ld.", totalUBSize, ubRemain),
+                return ge::GRAPH_FAILED);
 
     // processSize is max ub size.
     int64_t ubSize = ubRemain /
