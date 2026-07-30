@@ -153,19 +153,29 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTenso
     // blockLen is in BYTES (DataCopyPad semantics), convert to 32B blocks for DataCopy.
     int64_t elem        = kSize_;                              // bytes = elements for int8_t
     int64_t numPerBlock = 32 / sizeof(int8_t);                 // = 32
-    int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;
+    int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;  // 向32取整
+    PRINTF("DataCopyGmToUb: kSize = %u, numPerBlock = %ld, alignElem = %ld, blockLen=%d",
+    kSize_, numPerBlock, alignElem, static_cast<uint16_t>(alignElem / numPerBlock));
 
     if (likely(alignElem == elem)) {
-        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 0, 0};
+        // blockCount(数据块个数1); blockLen(每个数据连续传输长度，32B) ; 
+        // srcStride(相邻块 尾到头的间隔，单位32B） dstStride(相邻块 尾到头的间隔，单位32B）
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 1, 1};
         DataCopy(dst, src, copyParams);
     } else {
-        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 0, 0};
-        for (uint32_t i = 0; i < 1; i++) {
-            DataCopy(dst[i * alignElem], src[i * elem], copyParams);
-        }
+        // 非对齐时，前 n-1块可以copy，最后一块？？
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 1, 1};
+        DataCopy(dst, src, copyParams);
     }
 #else
+    // bool isPad = false;
+    // uint8_t leftPadding = 0;
+    // uint8_t rightPadding = 0;
+    // TYPE paddingValue = 0;
     DataCopyPadExtParams<int8_t> padParams;
+    // blockCount(数据块个数1) blockLen(每个数据连续传输长度，字节) 
+    // srcStride(相邻块 尾到头的间隔，VECIN/VECOUT单位32B，源操作位置GM时，单位字节)
+    // dstStride(相邻块 尾到头的间隔，VECIN/VECOUT单位32B，目的操作位置GM时，单位字节)
     DataCopyExtParams xTensorParams{1, static_cast<uint32_t>(kSize_), 1, 1, 0};
     DataCopyPad(dst, src, xTensorParams, padParams);
 #endif
@@ -180,17 +190,20 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyUbToGm(GlobalTensor<int
     int64_t elem        = kSize_ / 2;                          // int8 bytes
     int64_t numPerBlock = 32 / sizeof(int8_t);                 // = 32
     int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;
+    PRINTF("DataCopyUbToGm: kSize = %u, numPerBlock = %ld, alignElem = %ld, blockLen=%d",
+    kSize_, numPerBlock, alignElem, static_cast<uint16_t>(alignElem / numPerBlock));
 
     if (likely(alignElem == elem)) {
-        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 0, 0};
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 1, 1};
         DataCopy(dst, src, copyParams);
     } else {
-        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 0, 0};
-        for (uint32_t i = 0; i < 1; i++) {
-            DataCopy(dst[i * elem], src[i * alignElem], copyParams);
-        }
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 1, 1};
+        DataCopy(dst, src, copyParams);
     }
 #else
+    // blockCount(数据块个数1) blockLen(每个数据连续传输长度，字节) 
+    // srcStride(相邻块 尾到头的间隔，VECIN/VECOUT单位32B，源操作位置GM时，单位字节)
+    // dstStride(相邻块 尾到头的间隔，VECIN/VECOUT单位32B，目的操作位置GM时，单位字节)
     DataCopyExtParams xTensorParams{1, static_cast<uint32_t>(kSize_ / 2), 1, 1, 0};
     DataCopyPad(dst, src, xTensorParams);
 #endif
