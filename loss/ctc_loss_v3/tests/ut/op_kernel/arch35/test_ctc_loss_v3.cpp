@@ -22,6 +22,7 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
+#include "ctc_loss_v3_arch35_tiling_def.h"
 #include "arch35/ctc_loss_v3.cpp"
 
 #ifndef DTYPE_TARGET_LENGTHS
