@@ -41,8 +41,8 @@
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 | :--- | :--- | :--- | :--- | :--- |
 | x | 输入 | 待归一化的输入，对应公式中的`x`。shape为`(N, C, *)`，维度为2-8。 | FLOAT32、FLOAT16、BFLOAT16 | ND |
-| gamma | 可选输入 | 逐channel缩放参数，对应公式中的`gamma`。一维Tensor，元素数量为C。 | FLOAT32、FLOAT16 | ND |
-| beta | 可选输入 | 逐channel偏移参数，对应公式中的`beta`。一维Tensor，元素数量为C。 | FLOAT32、FLOAT16 | ND |
+| gamma | 可选输入 | 逐channel缩放参数，对应公式中的`gamma`。一维Tensor，元素数量为C。 | FLOAT32、FLOAT16、BFLOAT16 | ND |
+| beta | 可选输入 | 逐channel偏移参数，对应公式中的`beta`。一维Tensor，元素数量为C。 | FLOAT32、FLOAT16、BFLOAT16 | ND |
 | num_groups | 必选属性 | channel维的分组数量，对应公式中的`G`。取值大于0，且C必须可以被num_groups整除。 | INT | - |
 | data_format | 可选属性 | 数据格式标识，默认值为`NHWC`。当前为保留属性，不改变按`(N, C, *)`解释输入的计算逻辑。 | STRING | - |
 | eps | 可选属性 | 加到方差上的数值稳定项，对应公式中的`eps`，默认值为`1e-4`。 | FLOAT | - |
@@ -51,7 +51,19 @@
 | mean | 输出 | 每个样本、每个组的均值，shape为`(N, num_groups)`，数据类型与x相同。 | FLOAT32、FLOAT16、BFLOAT16 | ND |
 | variance | 输出 | 每个样本、每个组的标准差倒数，shape为`(N, num_groups)`，数据类型与x相同。 | FLOAT32、FLOAT16、BFLOAT16 | ND |
 
-- <term>Ascend 950PR/Ascend 950DT</term>图模式下，x为BFLOAT16时，gamma和beta为FLOAT32，输出数据类型为BFLOAT16。
+- <term>Ascend 950PR/Ascend 950DT</term>底层算子支持以下五种类型组合：
+
+  | x | gamma/beta | y/mean/variance |
+  | --- | --- | --- |
+  | FLOAT32 | FLOAT32 | FLOAT32 |
+  | FLOAT16 | FLOAT16 | FLOAT16 |
+  | BFLOAT16 | BFLOAT16 | BFLOAT16 |
+  | FLOAT16 | FLOAT32 | FLOAT16 |
+  | BFLOAT16 | FLOAT32 | BFLOAT16 |
+
+  后两种为图模式和L0调用使用的mixed affine组合。低精度输入和仿射参数在Vector寄存器中转换为
+  FLOAT32完成统计与归一化，三个输出仍跟随x的数据类型。该类型集合与GroupNormSilu底层算子的输入
+  组合保持一致，但保留GroupNorm自身的输出类型契约。
 - aclnn接口要求self、非空gamma、非空beta和三个输出的数据类型相同。
 - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>不支持BFLOAT16。
 
@@ -59,6 +71,7 @@
 
 - `x`按`(N, C, *)`解释，`C`必须可以被`num_groups`整除。
 - gamma和beta不为空时必须为一维，元素数量为C，且二者数据类型相同。
+- gamma和beta的数据类型必须与x相同；Ascend 950图模式下，当x为FLOAT16或BFLOAT16时也可以为FLOAT32。
 - aclnn接口支持空Tensor。self为空时，y为空，mean输出0，rstd输出NaN。
 - aclnn接口支持非连续Tensor，会在内部完成连续化和输出回写。
 - aclnn接口支持ND、NCL、NCHW、NCDHW格式，不支持私有格式、NHWC、HWCN和NDHWC格式。
