@@ -9,5 +9,6 @@
 # -----------------------------------------------------------------------------------------------------------
 
 from .mx_to_block_mx_quant import mx_to_block_mx_quant
+from .flat_quant import flat_quant
 
-__all__ = ["mx_to_block_mx_quant"]
+__all__ = ["mx_to_block_mx_quant", "flat_quant"]
