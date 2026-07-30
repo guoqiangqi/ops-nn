@@ -475,7 +475,7 @@ $$
     <tr>
       <td>output_origin</td>
       <td>属性</td>
-      <td>是否输出量化前的SwiGLU结果。true表示支持输出原始激活值yOrigin，false表示不支持输出原始激活值yOrigin。quantMode为0或1时支持false。quantMode为2或3时true/false都支持。</td>
+      <td>是否输出量化前的SwiGLU结果。true表示支持输出原始激活值yOrigin，false表示不支持输出原始激活值yOrigin。quantMode为0时仅支持false；quantMode为1且dstType为FLOAT8_E4M3FN或FLOAT8_E5M2时支持true/false，dstType为FLOAT4_E2M1或FLOAT4_E1M2时仅支持false；quantMode为2或3时支持true/false。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>

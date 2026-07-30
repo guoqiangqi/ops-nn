@@ -556,7 +556,7 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>outputOrigin（bool）</td>
       <td>输入</td>
       <td>是否输出量化前的SwiGLU结果。</td>
-      <td><ul><li>true表示支持输出原始激活值yOrigin，false表示不支持输出原始激活值yOrigin。</li><li>quantMode为0或1时支持false。</li><li>quantMode为2或3时true/false都支持。</li></ul></td>
+      <td><ul><li>true表示支持输出原始激活值yOrigin，false表示不支持输出原始激活值yOrigin。</li><li>quantMode为0时仅支持false。</li><li>quantMode为1且dstType为FLOAT8_E4M3FN或FLOAT8_E5M2时支持true/false，dstType为FLOAT4_E2M1或FLOAT4_E1M2时仅支持false。</li><li>quantMode为2或3时支持true/false。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
