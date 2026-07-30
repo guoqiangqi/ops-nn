@@ -480,44 +480,13 @@ aclnnStatus aclnnSituGluGrad(
 
 ### 计算图：
 
-场景：L0层计算图，描述算子的数学计算流程。
+场景：L0接口级计算图，算子内部实现以算子名代替。
 
 ```mermaid
 graph LR
-    A[(gradY)] --> B[gradY]
-    C[(x)] --> D([Split])
-    D --> E[gate]
-    D --> F[up]
-    E --> G([tanh gate/beta])
-    E --> H([sigmoid gate])
-    G --> I[t]
-    H --> J[s]
-    I --> K([beta * t * s])
-    J --> K
-    K --> L[situ_a]
-    F --> M{linearBeta > 0?}
-    M -->|是| N([linearBeta * tanh up/linearBeta])
-    M -->|否| O[up]
-    N --> P[up']
-    O --> P
-    B --> Q([gradY * up'])
-    P --> Q
-    Q --> R[grad_situ_a]
-    B --> S([gradY * situ_a])
-    L --> S
-    S --> T[grad_up']
-    R --> U([grad_situ_a * s * 1-t^2 + beta*t*1-s])
-    J --> U
-    I --> U
-    U --> V[grad_gate]
-    T --> W{linearBeta > 0?}
-    W -->|是| X([grad_up' * 1 - tanh^2 up/linearBeta])
-    W -->|否| Y[grad_up']
-    X --> Z[grad_up]
-    Y --> Z
-    V --> AA([Concat])
-    Z --> AA
-    AA --> AB[(grad_x)]
+    A[(gradY)] --> O[SituGluGrad]
+    B[(x)] --> O
+    O --> G[(grad_x)]
 ```
 
 ## 附录（不对外，代码上库评审需要，md文件上gitcode前删除）
