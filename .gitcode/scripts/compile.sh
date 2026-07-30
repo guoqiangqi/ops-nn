@@ -68,7 +68,7 @@ case "${task_name}" in
         ls build_out
         ;;
     compile_single*)
-        if [ "${target_branch}" = "master" ];then
+        if [ "${TARGET_BRANCH}" = "master" ];then
             export ASCEND_3RD_LIB_PATH=/home/jenkins/opensource
             bash scripts/ci/check_pkg.sh "pr_filelist.txt" "-j16"
             echo "exec cmd: [bash scripts/ci/check_pkg.sh pr_filelist.txt]"
@@ -102,7 +102,7 @@ case "${task_name}" in
         ;;
 esac
 
-case "${task_name}|${GIT_TARGET_BRANCH}" in
+case "${task_name}|${TARGET_BRANCH}" in
     "Compile_Ascend_X86_mobile_station|master")
         wget -nv https://kiri-obs.obs.cn-north-4.myhuaweicloud.com/Cann%20Large%20Model%20Foundation%208.5.0.beta005/cann-bisheng-compiler_9.0.0_linux-x86_64.run
         chmod +x *.run
@@ -116,7 +116,7 @@ case "${task_name}|${GIT_TARGET_BRANCH}" in
         touch single.tar.gz
         ;;
 esac
-case "${task_name}|${GIT_TARGET_BRANCH}" in
+case "${task_name}|${TARGET_BRANCH}" in
     "Compile_Ascend_X86_mobile_station_ubuntu24|master")
         wget -nv https://kiri-obs.obs.cn-north-4.myhuaweicloud.com/Cann%20Large%20Model%20Foundation%208.5.0.beta005/cann-bisheng-compiler_9.0.0_linux-x86_64.run
         chmod +x *.run
