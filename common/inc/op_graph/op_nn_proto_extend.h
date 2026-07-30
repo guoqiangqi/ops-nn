@@ -56,6 +56,53 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(AdaCast)
 
     /**
+    *@brief Updates "var" according to the AddSign update . \n
+
+    *@par Inputs:
+    *Seven inputs, including:
+    * @li var: A ND Tensor of type TensorType::NumberType().
+    * @li m: A ND Tensor of the same type as "var".
+    * @li lr: A Tensor of the same type as "var", for the scaling factor. Must be a scalar.
+    *     Support Dimension: 1D.
+    *     Support format: ND.
+    * @li alpha: A Tensor of the same type as "var". Must be a scalar.
+    *     Support Dimension: 1D.
+    *     Support format: ND.
+    * @li sign_decay: A Tensor of the same type as "var". Must be a scalar.
+    *     Support Dimension: 1D.
+    *     Support format: ND.
+    * @li beta: A Tensor of the same type as "var". Must be a scalar.
+    *     Support Dimension: 1D.
+    *     Support format: ND.
+    * @li grad: A Tensor of the same type as "var", for the gradient.
+    *     Support format: ND.
+    *     Support Dimension: 2D.
+
+    *@par Attributes:
+    *use_locking: An optional bool. Defaults to "False".
+    *     If "True", updating of the "var" and "m" tensors will be
+    *     protected by a lock; otherwise the behavior is undefined,
+    *     but may exhibit less contention . \n
+
+    *@par Outputs:
+    *var: A ND Tensor. Has the same type and shape with "var" . \n
+
+    *@par Third-party framework compatibility
+    * Compatible with the TensorFlow operator ApplyAddSign.
+    */
+    REG_OP(ApplyAddSign)
+    .INPUT(var, TensorType::NumberType())
+    .INPUT(m, TensorType::NumberType())
+    .INPUT(lr, TensorType::NumberType())
+    .INPUT(alpha, TensorType::NumberType())
+    .INPUT(sign_decay, TensorType::NumberType())
+    .INPUT(beta, TensorType::NumberType())
+    .INPUT(grad, TensorType::NumberType())
+    .OUTPUT(var, TensorType::NumberType())
+    .ATTR(use_locking, Bool, false)
+    .OP_END_FACTORY_REG(ApplyAddSign)
+
+    /**
      * @brief Anti quantizes the input . \n
      * @par Inputs:
      * x: A multi-dimensional tensor of type int8, specifying the input.
@@ -2291,6 +2338,33 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(IndexByTensor)
 
     /**
+     *@brief Computes gradients for SparseSegmentMean.
+
+     *@par Inputs:
+     *@li x: A Tensor. Must be one of the following types: float16, float, double, bfloat16.
+     gradient propagated to the SparseSegmentMean op.
+     *@li indices: A Tensor. Must be one of the following types: int32, int64.
+     indices passed to the corresponding SparseSegmentMean op.
+     *@li segment_ids: A Tensor. Must be one of the following types: int32, int64. segment_ids passed to the
+     corresponding SparseSegmentMean op.
+     *@li output_dim0: A Tensor of type int32. dimension 0 of "x" passed to
+     SparseSegmentMean op. \n
+
+     *@par Outputs:
+     *y:A Tensor. Has the same type as x. \n
+
+     *@par Third-party framework compatibility
+     *Compatible with tensorflow SparseSegmentMeanGrad operator.
+     */
+    REG_OP(SparseSegmentMeanGrad)
+    .INPUT(x, TensorType({DT_FLOAT, DT_DOUBLE, DT_FLOAT16, DT_BFLOAT16}))
+    .INPUT(indices, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(segment_ids, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(output_dim0, TensorType({DT_INT32}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_DOUBLE, DT_FLOAT16, DT_BFLOAT16}))
+    .OP_END_FACTORY_REG(SparseSegmentMeanGrad)
+
+    /**
     * @brief Gather slices from "params" according to "indices"."indices" must be
         an integer tensor of any dimension(usually 0-D or 1-D).
         Produces an output tensor with shape "indices.shape + params.shape[1:]" .
@@ -2744,33 +2818,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OUTPUT(output_y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(lambd, Float, 0.5)
     .OP_END_FACTORY_REG(SoftShrink)
-
-    /**
-    * @brief Calculate the reversed outputs of the function "soft_shrink".
-
-    * @par Inputs:
-    * Two inputs, including:
-    * @li input_grad: A tensor. The shape should be within the range of 0D to 8D. Must be one of the following types:
-    *     float16, float32, bfloat16. \n
-    * @li input_x: A tensor of the same dtype and shape as "input_grad". The shape should be within the range of 0D to
-    8D. \n
-
-    * @par Attributes:
-    * lambd: An optional float. Defaults to 0.5. lambd should be greater or equal to 0. \n
-
-    * @par Outputs:
-    * output_y: A Tensor of the same dtype and shape as "input_grad". The shape should be within the range of 0D to 8D.
-    \n
-
-    * @par Third-party framework compatibility
-    * Compatible with the Pytorch operator SoftShrinkGrad. \n
-    */
-    REG_OP(SoftShrinkGrad)
-    .INPUT(input_grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(output_y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .ATTR(lambd, Float, 0.5)
-    .OP_END_FACTORY_REG(SoftShrinkGrad)
 
     /**
      *@brief Operators for managing cache memory.
@@ -5259,33 +5306,6 @@ REG_OP(AdaptiveMaxPool2d)
     .ATTR(transpose_a, Bool, false)
     .ATTR(transpose_b, Bool, false)
     .OP_END_FACTORY_REG(GEMM)
-
-    /**
-    * @par Inputs:
-    * Three inputs, including:
-    * @li x: An ND Tensor .
-
-    * Must be one of the following types: float
-    * @li indices: An ND Tensor . \n
-
-    * Must be one of the following types: int32
-    * @li updates: An ND Tensor .
-
-    * Must be one of the following types: float
-
-    * @par Outputs:
-    * y: A Tensor. Has the same type and format as input "x" . \n
-
-    * @par Outputs:
-    * argmax: A Tensor. Has the same type and format as input "indices" . \n
-    */
-    REG_OP(ScatterMaxWithArgmax)
-    .INPUT(x, TensorType({DT_FLOAT}))
-    .INPUT(indices, TensorType({DT_INT32}))
-    .INPUT(updates, TensorType({DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT}))
-    .OUTPUT(argmax, TensorType({DT_INT32}))
-    .OP_END_FACTORY_REG(ScatterMaxWithArgmax)
 
     /**
     * @brief Concatenates a list of N tensors along the first dimension.
