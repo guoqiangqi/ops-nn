@@ -19,6 +19,7 @@
 #include "dequant_swiglu_quant_tiling.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_util.h"
+// CI测试
 
 using namespace AscendC;
 using namespace ge;
@@ -219,7 +220,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetAttrActivateDim()
                     ("the split dim(" + std::to_string(activateDim_) + "dimension) must be even").c_str()),
                 return ge::GRAPH_FAILED);
 
-    //如果activateDim不是尾轴，则不允许输入group
+    // 如果activateDim不是尾轴，则不允许输入group
     if (activateDim_ != static_cast<int64_t>(xDimNum_ - 1)) {
         OP_CHECK_IF(hasGroupIndex_ == true,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -970,8 +971,8 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::DoOpTilingNotFull()
     }
     // 当实际输出尾轴长度小于搬运长度时的适配
     if (ubFactorDimy > outDimy_) {
-        //获取一个block内y的元素个数，当y为4bit类型时(0.5Byte)，一个block内元素个数等于BLOCK_SIZE * 2,
-        //否则y为8bit类型，一个block内元素个数等于BLOCK_SIZE
+        // 获取一个block内y的元素个数，当y为4bit类型时(0.5Byte)，一个block内元素个数等于BLOCK_SIZE * 2,
+        // 否则y为8bit类型，一个block内元素个数等于BLOCK_SIZE
         int64_t numPerBlock = (yDtype == ge::DT_FLOAT4_E2M1 or yDtype == ge::DT_FLOAT4_E1M2) ? BLOCK_SIZE * 2 :
                                                                                                BLOCK_SIZE;
         ubFactorDimy = Ops::Base::CeilDiv(outDimy_, numPerBlock) * numPerBlock;

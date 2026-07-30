@@ -22,6 +22,7 @@
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "../op_kernel/arch35/softmax_cross_entropy_with_logits_tiling_data.h"
 #include "../op_kernel/arch35/softmax_cross_entropy_with_logits_tiling_key.h"
+// CI测试
 
 namespace optiling {
 using namespace Ops::Base;
@@ -73,7 +74,7 @@ struct BaseTilingData {
 
 class SoftmaxCrossEntropyWithLogitsRegbaseTiling {
 public:
-    explicit SoftmaxCrossEntropyWithLogitsRegbaseTiling(gert::TilingContext* context) : context_(context){};
+    explicit SoftmaxCrossEntropyWithLogitsRegbaseTiling(gert::TilingContext* context) : context_(context) {};
 
     ge::graphStatus Init();
     ge::graphStatus DoTiling();

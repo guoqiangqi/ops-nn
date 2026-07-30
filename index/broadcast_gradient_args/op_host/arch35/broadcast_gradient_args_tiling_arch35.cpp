@@ -20,6 +20,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
 #include "op_common/op_host/util/platform_util.h"
+// CI测试
 
 namespace optiling {
 constexpr size_t INDEX_X1 = 0;
@@ -31,7 +32,7 @@ constexpr int64_t IN_OUT_NODE_NUM = 4;
 constexpr int64_t FLAG_NODE_NUM = 4;
 class BroadcastGradientArgsTilingImpl {
 public:
-    explicit BroadcastGradientArgsTilingImpl(gert::TilingContext* context) : context_(context){};
+    explicit BroadcastGradientArgsTilingImpl(gert::TilingContext* context) : context_(context) {};
 
     ge::graphStatus Init()
     {

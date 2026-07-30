@@ -15,6 +15,7 @@
 #ifndef OPP_SWI_GLU_BF16_HPP
 #define OPP_SWI_GLU_BF16_HPP
 #include "kernel_operator.h"
+// CI测试
 
 using namespace AscendC;
 template <typename inType, typename calcType, typename outType, uint16_t bufferNum>
