@@ -22,6 +22,7 @@
 
 #include "deep_norm_tiling_arch35.h"
 #include <algorithm>
+#include <string>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
@@ -50,9 +51,13 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "coreNum is 0"),
+                return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "ubSize is 0"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -71,12 +76,18 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& numCo
     // Note: x.dim > gamma.dim is already enforced by CheckDeepNormShapeDim (called at tiling entry).
 
     numCol = gammaShape.GetShapeSize();
-    OP_CHECK_IF(numCol <= 0, OP_LOGE(context, "numCol must be positive"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(numCol <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "numCol must be positive"),
+                return ge::GRAPH_FAILED);
     numRow = 1;
     for (size_t i = 0; i < xDimNum - gammaDimNum; ++i) {
         numRow *= xShape.GetDim(i);
     }
-    OP_CHECK_IF(numRow <= 0, OP_LOGE(context, "numRow must be positive"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(numRow <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "numRow must be positive"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -98,7 +109,10 @@ static ge::graphStatus CalcTilingParams(gert::TilingContext* context, int64_t nu
                                         int64_t& powerSplit)
 {
     rowPerCore = CeilDiv(numRow, coreNum);
-    OP_CHECK_IF(rowPerCore <= 0, OP_LOGE(context, "rowPerCore must be positive"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(rowPerCore <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "rowPerCore must be positive"),
+                return ge::GRAPH_FAILED);
     usedCoreNum = CeilDiv(numRow, rowPerCore);
 
     numColAlign = CeilAlign(numCol, static_cast<int64_t>(VL_FP32));
@@ -112,7 +126,9 @@ static ge::graphStatus CalcTilingParams(gert::TilingContext* context, int64_t nu
 
     // Range guard: tiling-data fields are uint32; reject shapes that would silently truncate.
     OP_CHECK_IF(numRow > static_cast<int64_t>(UINT32_MAX) || numColAlign > static_cast<int64_t>(UINT32_MAX),
-                OP_LOGE(context, "numRow/numColAlign exceeds uint32 range"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "numRow/numColAlign exceeds uint32 range"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -125,11 +141,15 @@ static ge::graphStatus CheckUbCapacity(gert::TilingContext* context, int64_t num
     auto xDescPtr = context->GetInputDesc(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xDescPtr);
     int64_t dtSize = GetSizeByDataType(xDescPtr->GetDataType());
-    OP_CHECK_IF(dtSize <= 0, OP_LOGE(context, "invalid x dtype size"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        dtSize <= 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "invalid x dtype size"),
+        return ge::GRAPH_FAILED);
     int64_t ubRequired = numColAlign * (UB_QUEUE_COUNT * dtSize + static_cast<int64_t>(sizeof(float))) +
                          UB_RESERVED_SIZE;
     OP_CHECK_IF(ubRequired > static_cast<int64_t>(ubSize),
-                OP_LOGE(context, "numCol %ld needs UB %ld over capacity %lu", numCol, ubRequired, ubSize),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "numCol", std::to_string(numCol).c_str(),
+                                                      "required UB exceeds available capacity"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -145,8 +165,10 @@ static ge::graphStatus SetTilingData(gert::TilingContext* context, int64_t usedC
 
     DeepNormTilingData* tiling = context->GetTilingData<DeepNormTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(DeepNormTilingData), 0, sizeof(DeepNormTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(DeepNormTilingData), 0, sizeof(DeepNormTilingData)) != EOK,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "set tiling data error"),
+        return ge::GRAPH_FAILED);
 
     tiling->numCore = static_cast<uint32_t>(usedCoreNum);
     tiling->numCol = static_cast<uint32_t>(numCol);
@@ -165,17 +187,25 @@ static ge::graphStatus SetTilingData(gert::TilingContext* context, int64_t usedC
 
 static ge::graphStatus DeepNormTilingFunc(gert::TilingContext* context)
 {
-    OP_CHECK_IF(CheckDeepNormShapeDim(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Input shape dim invalid."),
+    OP_CHECK_IF(CheckDeepNormShapeDim(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "Input shape dim invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckDeepNormShapeValue(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Input shape value invalid."),
+    OP_CHECK_IF(CheckDeepNormShapeValue(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "Input shape value invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckDeepNormDtype(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Input dtype invalid."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckDeepNormDtype(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "Input dtype invalid."),
+        return ge::GRAPH_FAILED);
 
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "GetPlatformInfo error"),
+        return ge::GRAPH_FAILED);
 
     int64_t numCol = 0;
     int64_t numRow = 0;
