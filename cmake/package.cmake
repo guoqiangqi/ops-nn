@@ -141,5 +141,5 @@ function(pack_built_in)
   endif()
 
   include(${CMAKE_SOURCE_DIR}/cmake/runtimeKB.cmake)
-  set_cann_cpack_config(ops-nn ENABLE_DEVICE ${ENABLE_DEVICE} COMPUTE_UNIT ${ASCEND_COMPUTE_UNIT} SHARE_INFO_NAME ops_nn)
+  set_cann_cpack_config(ops-nn ENABLE_DEVICE ${ENABLE_DEVICE} COMPUTE_UNIT ${ASCEND_COMPUTE_UNIT} SHARE_INFO_NAME ops_nn PACKAGE_TYPE "${PACKAGE_TYPE}")
 endfunction()
