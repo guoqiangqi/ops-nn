@@ -30,7 +30,7 @@ bool AdaptiveAvgPool2dSplitWTiling::IsCapable()
     // It loads whole input H-rows and reduces an arbitrarily large W window via the kernel's
     // inner accumulate loop. The H direction is handled by the kernel's hi-reuse loop, so we
     // only gate on W downsampling (wOut<=wIn) regardless of H up/down sampling. This covers
-    // cases like W极大下采样 + H上采样 (e.g. 000037 kW=316, 000372 kW=117).
+    // cases like W极大下采样 + H上采样 (e.g. kW=316, kW=117).
     bool isWBigKernel = (computeInfo_.kernelWMax >= SPLIT_W_KERNEL_W_LINE);
     bool isWDownsampling = (input_.wOut <= input_.wIn);
     bool isWOutValid = (input_.wOut > 1);

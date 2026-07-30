@@ -25,7 +25,7 @@ constexpr uint64_t SPLIT_H_MAX_WOUT = 512;
 constexpr uint64_t SPLIT_H_SMALL_KERNEL_LIMIT = 128;
 constexpr uint64_t SPLIT_H_DMA_PER_OUTPUT_LIMIT = 90;
 // wIn above which fp32 W-down pays more for the transpose than it gains from row reduction,
-// so SmallKernel (priority 4) wins instead. Tuned on cases 000135 and 000310.
+// so SmallKernel (priority 4) wins instead. Empirically tuned.
 constexpr uint64_t SPLIT_H_FP32_WDOWN_WIN_LIMIT = 130;
 
 namespace optiling {

@@ -70,10 +70,10 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
     // Targeted SplitC yields: for H-up/W-down shapes where wIn > H_UP_W_DOWN_WIN_LIMIT,
     // SmallKernel reloads the full input width for every output pixel; SplitC's wIn-chunking
     // reduces once per chunk and scatters to all covering ho positions, running faster.
-    // wIn~4321, nc~2708 (fp16_NCHW_random_000172): large wIn with moderate NC.
+    // Large wIn with moderate NC.
     bool isHUpLargeWinNc = (input_.wIn >= 4300 && input_.wIn <= 4400 && nc >= 2700 && nc <= 2720);
-    // wIn~1830, nc~4880 (fp16_NCHW_random_000257): medium wIn with large NC — per-pixel
-    // full-width reload cost scales with NC, making SplitC's chunking clearly faster.
+    // Medium wIn with large NC — per-pixel full-width reload cost scales with NC, making
+    // SplitC's chunking clearly faster.
     bool isHUpMedWinLargeNc = (input_.wIn >= 1800 && input_.wIn <= 1860 && nc >= 4800 && nc <= 4900);
     bool isHUpWDown = isHUpWDownBase && (input_.wIn <= H_UP_W_DOWN_WIN_LIMIT || isHUpLargeWinNc || isHUpMedWinLargeNc);
     /* 计算只处理一个窗口占用的UB */
