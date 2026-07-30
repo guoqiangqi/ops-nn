@@ -626,7 +626,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 //     printf(" %d", static_cast<int>(x1L1Raw.GetValue(j * 16U * 32U + d)));
                 // }
                 // DumpTensor(x1GmInt8, 100, 256);
-                DumpTensor(x1L1Raw, 101, 256);
+                DumpTensor(x1L1Raw[j * baseM_ * 32U], 101, 64);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
 
