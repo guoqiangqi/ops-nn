@@ -42,6 +42,7 @@ constexpr uint64_t PER_BLOCK_SIZE = 128UL;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2U;
 constexpr uint32_t DATA_SIZE_L0C = 4U;
 constexpr uint8_t L1_TWO_BUFFER = 2U;
+constexpr uint8_t L1_THREE_BUFFER = 3U;
 constexpr uint8_t L1_FOUR_BUFFER = 4U;
 constexpr uint32_t NUM_HALF = 2U;
 // Mix/per-block templates require the AIC:AIV core ratio to be 1:2.
@@ -53,6 +54,13 @@ constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
 constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
 constexpr uint32_t SCALER_FACTOR_MAX = 127U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;
+// Fixed Ascend 950 theoretical parameters used by the DAV_3510 MX performance model.
+constexpr double ASCEND_950_MAX_HBM_BW_TBPS = 4.0;
+constexpr double ASCEND_950_MAX_L2_BW_TBPS = 5.2;
+// One TB/s transfers 10^6 bytes per microsecond.
+constexpr double BYTES_PER_US_PER_TBPS = 1000.0 * 1000.0;
+constexpr double ASCEND_950_CUBE_FREQ_MHZ = 1650.0;
+constexpr uint64_t MXFP8_CUBE_MACS_PER_CYCLE = 16UL * 32UL * 16UL;
 } // namespace qmmv3_tiling_const
 
 struct BasicRunInfoTiling {
@@ -150,6 +158,19 @@ inline bool IsFp8OrHif8TTFloatBiasMix(const QuantBatchMatmulInfo& inputParams)
     bool isFp32Scale = inputParams.scaleDtype == ge::DT_FLOAT && inputParams.perTokenScaleDtype == ge::DT_FLOAT;
     bool hasFp32Bias = inputParams.hasBias && inputParams.biasDtype == ge::DT_FLOAT;
     return isFp8OrHif8Input && isPertensorDoubleScale && isFp32Scale && hasFp32Bias;
+}
+
+inline bool IsMixTensorapi(const QuantBatchMatmulInfo& inputParams)
+{
+    // INT8 + BF16 output path: A is INT8, C is BF16, bias (if any) is BF16 or FP32
+    bool isInt8Input = inputParams.aDtype == ge::DT_INT8 && inputParams.cDtype == ge::DT_BF16 &&
+                       (!inputParams.hasBias || inputParams.biasDtype == ge::DT_BF16 ||
+                        inputParams.biasDtype == ge::DT_FLOAT);
+    // FP8 / HiFloat8 path: A is FP8 or HiFloat8, bias (if any) must be FP32
+    bool isFp8OrHif8Input = (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_HIFLOAT8) &&
+                            (!inputParams.hasBias || inputParams.biasDtype == ge::DT_FLOAT);
+    return (isInt8Input || isFp8OrHif8Input) && inputParams.aDtype == inputParams.bDtype &&
+           inputParams.cDtype != ge::DT_INT32;
 }
 
 inline bool IsNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
