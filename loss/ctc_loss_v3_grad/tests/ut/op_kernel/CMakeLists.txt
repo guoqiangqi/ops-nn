@@ -9,4 +9,5 @@
 # ----------------------------------------------------------------------------
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(ctc_loss_v3_grad "ascend910B1" "-DDTYPE_GRAD=float -DDTYPE_TARGETS=int64_t")
+    AddOpTestCase(ctc_loss_v3_grad "ascend950pr_9599" "-DDTYPE_GRAD=float -DDTYPE_TARGETS=int64_t" MULTI_KERNEL_TARGET)
 endif()
