@@ -12,7 +12,6 @@
 #define GE_OP_APPLY_ADAM_V2_PROTO_H
 
 #include "graph/operator_reg.h"
-#include "graph/operator.h"
 
 namespace ge {
 REG_OP(ApplyAdamV2)
