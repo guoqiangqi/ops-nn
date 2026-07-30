@@ -269,7 +269,7 @@ stages:
           image_version: ${{ jobs.JOB_image.outputs.staticcheck }}
     pre:
     - type: auto
-    fail-fast: true
+    fail-fast: false
   stage3:
     name: UT
     jobs:
@@ -303,7 +303,7 @@ stages:
           image_version: ${{ jobs.JOB_image.outputs.UT_Test_opgraph }}
     pre:
     - type: auto
-    fail-fast: true
+    fail-fast: false
   stage4:
     name: PreSmoke
     jobs:
