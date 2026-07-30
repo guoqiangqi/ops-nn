@@ -54,7 +54,7 @@ __simd_vf__ inline void FusedSgdStageAVF(__local_mem__ T* inParamsUb, __local_me
     MaskReg maskReg;
     RegTensor<float> paramReg;
     RegTensor<float> gradReg;
-    RegTensor<float> gScaledReg;  // g̃：缩放后未取负，用于回写 grads_ref
+    RegTensor<float> gScaledReg; // g̃：缩放后未取负，用于回写 grads_ref
     RegTensor<float> tmpReg;
     uint32_t sreg = count;
     for (uint16_t i = 0; i < repeatTimes; i++) {
@@ -91,7 +91,7 @@ __simd_vf__ inline void FusedSgdStageBVF(__local_mem__ T* inMomentumUb, __local_
 {
     using AscendC::MicroAPI::Add, AscendC::MicroAPI::Muls;
     MaskReg maskReg;
-    RegTensor<float> gradReg;  // 入：g_wd；出：g_final
+    RegTensor<float> gradReg; // 入：g_wd；出：g_final
     RegTensor<float> momReg;
     RegTensor<float> tmpReg;
     uint32_t sreg = count;
@@ -102,7 +102,7 @@ __simd_vf__ inline void FusedSgdStageBVF(__local_mem__ T* inMomentumUb, __local_
         ops_vf::LoadOneTensorForDtypeT<T>(inMomentumUb, momReg, maskReg, off);
         // Step 4: 动量更新
         if (isFirstStep) {
-            Muls(momReg, gradReg, 1.0f, maskReg);  // v_next = g_wd
+            Muls(momReg, gradReg, 1.0f, maskReg); // v_next = g_wd
         } else {
             // v_next = momentum * x + (1 - dampening) * g_wd
             Muls(momReg, momReg, momentum, maskReg);
@@ -112,10 +112,10 @@ __simd_vf__ inline void FusedSgdStageBVF(__local_mem__ T* inMomentumUb, __local_
         ops_vf::StoreOneTensorForDtypeT<T>(outMomentumUb, momReg, maskReg, off);
         // Step 5: nesterov / final grad
         if (nesterov) {
-            Muls(tmpReg, momReg, momentum, maskReg);  // g_final = g_wd + momentum * v_next
+            Muls(tmpReg, momReg, momentum, maskReg); // g_final = g_wd + momentum * v_next
             Add(gradReg, gradReg, tmpReg, maskReg);
         } else {
-            Muls(gradReg, momReg, 1.0f, maskReg);  // g_final = v_next
+            Muls(gradReg, momReg, 1.0f, maskReg); // g_final = v_next
         }
         ops_vf::StoreOneTensorForDtypeT<float>(tmpUb, gradReg, maskReg, off);
     }
@@ -130,7 +130,7 @@ __simd_vf__ inline void FusedSgdStageCVF(__local_mem__ T* inParamsUb, __local_me
     using AscendC::MicroAPI::Muls, AscendC::MicroAPI::Sub;
     MaskReg maskReg;
     RegTensor<float> paramReg;
-    RegTensor<float> gradReg;  // g_final
+    RegTensor<float> gradReg; // g_final
     uint32_t sreg = count;
     for (uint16_t i = 0; i < repeatTimes; i++) {
         uint32_t off = i * oneRepeatSize;
@@ -211,7 +211,7 @@ public:
                 tensorDataNum *= desc_.GetShape(j);
             }
             if (tensorDataNum == 0) {
-                continue;  // 空 tensor 跳过（对齐 A2/A3）
+                continue; // 空 tensor 跳过（对齐 A2/A3）
             }
 
             gmParams_.SetGlobalBuffer(paramsList_.GetDataPtr<T>(idx), tensorDataNum);
@@ -334,7 +334,7 @@ private:
     TPipe* pipe_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQue_;
-    TBuf<TPosition::VECCALC> tmpBuf_;  // VF 组间 fp32 中间值缓存（单缓冲，coreCalcMax 个 fp32）
+    TBuf<TPosition::VECCALC> tmpBuf_; // VF 组间 fp32 中间值缓存（单缓冲，coreCalcMax 个 fp32）
 
     GlobalTensor<T> gmParams_;
     GlobalTensor<T> gmGrads_;
@@ -374,6 +374,6 @@ private:
     float invGradScale_;
 };
 
-}  // namespace FusedSgdRegbaseNs
+} // namespace FusedSgdRegbaseNs
 
-#endif  // FUSED_SGD_REGBASE_H
+#endif // FUSED_SGD_REGBASE_H

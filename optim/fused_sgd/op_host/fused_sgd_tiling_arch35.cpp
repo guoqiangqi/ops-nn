@@ -48,7 +48,8 @@ ge::graphStatus FusedSgdTiling::CalculateOutputInfoRegbase()
     uint64_t bufferSize = ubSize_ - tBuffersize;
     // VF 拆分实验：新增单块 fp32 临时 UB（单缓冲，coreCalcMax 个 fp32）缓存组间中间值，
     // 每元素额外预留 sizeof(float) 字节（不乘 BUFFER_NUM）。
-    uint64_t coreOnesize = static_cast<uint64_t>(dtypeSize_) * REGBASE_NUM_THREE * REGBASE_NUM_TWO * REGBASE_BUFFER_NUM +
+    uint64_t coreOnesize = static_cast<uint64_t>(dtypeSize_) * REGBASE_NUM_THREE * REGBASE_NUM_TWO *
+                               REGBASE_BUFFER_NUM +
                            REGBASE_FP32_DTYPE_SIZE;
     uint64_t alignSize = dtypeSize_ == REGBASE_FP32_DTYPE_SIZE ? REGBASE_ONE_BLK_NUM_FP32 : REGBASE_ONE_BLK_NUM;
     OP_LOGI(context_, "regbase bufferSize = %lu", bufferSize);
