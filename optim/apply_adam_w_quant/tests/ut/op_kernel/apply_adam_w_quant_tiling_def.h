@@ -17,7 +17,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 
-struct ApplyAdamWQuantTilingDataTest {
+struct ApplyAdamWQuantTilingData {
     uint64_t use_num_core;
     uint64_t last_pre_core_row_work;
     uint64_t not_last_core_num;
@@ -31,15 +31,17 @@ struct ApplyAdamWQuantTilingDataTest {
     float gnorm_scale;
     int64_t block_size;
     uint64_t one_core_do_block_num_per_row;
-    uint32_t tiling_key;
+    uint64_t tiling_key;
 };
 
-inline void InitApplyAdamWQuantTilingData(uint8_t* tiling, ApplyAdamWQuantTilingDataTest* const_data)
+using ApplyAdamWQuantTilingDataTest = ApplyAdamWQuantTilingData;
+
+inline void InitApplyAdamWQuantTilingData(uint8_t* tiling, ApplyAdamWQuantTilingData* const_data)
 {
-    memcpy(const_data, tiling, sizeof(ApplyAdamWQuantTilingDataTest));
+    memcpy(const_data, tiling, sizeof(ApplyAdamWQuantTilingData));
 }
 
 #define GET_TILING_DATA(tilingData, tilingPointer) \
-    ApplyAdamWQuantTilingDataTest tilingData;      \
+    ApplyAdamWQuantTilingData tilingData;          \
     InitApplyAdamWQuantTilingData(tilingPointer, &tilingData)
 #endif // _APPLY_ADAM_W_QUANT_TILING_DEF_H_
