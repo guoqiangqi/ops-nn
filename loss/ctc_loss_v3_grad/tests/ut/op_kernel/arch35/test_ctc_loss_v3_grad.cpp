@@ -29,6 +29,7 @@
 #define DTYPE_TARGETS int64_t
 #endif
 
+#include "ctc_loss_v3_grad_arch35_tiling_def.h"
 #include "arch35/ctc_loss_v3_grad.cpp"
 
 namespace {
