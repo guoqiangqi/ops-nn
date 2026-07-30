@@ -116,7 +116,7 @@ torch.ops.cann_ops_nn.grouped_dynamic_mx_quant_with_dual_axis(
         <td>group_index</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>量化分组索引，采用cumsum形式描述各group边界。G表示分组数；每个元素值需非负且非递减，最后一个元素需等于M；M=0时最后一个元素为0。</td>
+        <td>量化分组索引，采用cumsum形式描述各group边界。G表示分组数；每个元素值需非负且非递减，最后一个元素需等于M。</td>
         <td>torch.int64</td>
         <td>(G,)</td>
     </tr>

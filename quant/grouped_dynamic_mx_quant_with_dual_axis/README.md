@@ -104,7 +104,7 @@
       <td>group_index</td>
       <td>输入</td>
       <td>量化分组索引，采用 cumsum 形式描述各 group 边界。</td>
-      <td><ul><li>每个元素表示一个 group 的结束行索引。</li><li>索引值需要非负且非递减；M=0 时最后一个元素为 0。</li><li>最后一个元素需要等于 M。</li></ul></td>
+      <td><ul><li>每个元素表示一个 group 的结束行索引。</li><li>索引值需要非负且非递减。</li><li>最后一个元素需要等于 M。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
