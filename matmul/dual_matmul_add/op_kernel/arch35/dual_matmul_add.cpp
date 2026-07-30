@@ -16,24 +16,28 @@
 #include "blaze/gemm/kernel/kernel_dual_matmul_add.h"
 
 using namespace AscendC;
-using namespace DualMatmulAdd;
 
-#define DUAL_MATMUL_ADD_DISPATCH(KernelClass, layoutA, layoutB)                               \
-    do {                                                                                      \
-        using Kc = KernelClass<layoutA, layoutB>;                                             \
-        typename Kc::BlockMmad::Params mmadParams{x,                                          \
-                                                  wHigh,                                      \
-                                                  wLow,                                       \
-                                                  static_cast<uint64_t>(tilingData.kL1),      \
-                                                  tilingData.baseM,                           \
-                                                  tilingData.baseN,                           \
-                                                  tilingData.baseK,                           \
-                                                  tilingData.usedCoreNum};                    \
-        DualMatmulAddEpilogue::Params epilogueParams{y, tilingData.scale};                    \
-        typename Kc::ProblemShape problemShape{tilingData.m, tilingData.n, tilingData.k, 1L}; \
-        typename Kc::Params params{problemShape, mmadParams, epilogueParams};                 \
-        Kc kernel;                                                                            \
-        kernel(params);                                                                       \
+using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+
+#define DUAL_MATMUL_ADD_DISPATCH(layoutA, layoutB)                                                                  \
+    do {                                                                                                            \
+        using BlockMmad = Blaze::Gemm::Block::BlockMmad<Blaze::Gemm::DualMatmulAddPolicy, bfloat16_t, layoutA,      \
+                                                        bfloat16_t, layoutB, float, void, void, void>;              \
+        using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueGating;                                              \
+        using Kernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, int>;             \
+        typename BlockMmad::Params mmadParams{x,                                                                    \
+                                              wHigh,                                                                \
+                                              wLow,                                                                 \
+                                              static_cast<uint64_t>(tilingData.k),                                  \
+                                              static_cast<uint64_t>(tilingData.kL1),                                \
+                                              tilingData.baseM,                                                     \
+                                              tilingData.baseN,                                                     \
+                                              tilingData.baseK,                                                     \
+                                              tilingData.usedCoreNum};                                              \
+        typename BlockEpilogue::Params epilogueParams{y, tilingData.scale};                                         \
+        typename Kernel::Params params{{tilingData.m, tilingData.n, tilingData.k, 1L}, mmadParams, epilogueParams}; \
+        Kernel kernel;                                                                                              \
+        kernel(params);                                                                                             \
     } while (0)
 
 template <int8_t API_LEVEL, int8_t A_TRANS, int8_t B_TRANS>
@@ -49,7 +53,7 @@ __global__ __aicore__ void dual_matmul_add(GM_ADDR x, GM_ADDR wHigh, GM_ADDR wLo
 
     using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
     using layoutB = AscendC::Std::conditional_t<bTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
-    DUAL_MATMUL_ADD_DISPATCH(DualMatmulAddKernelFused, layoutA, layoutB);
+    DUAL_MATMUL_ADD_DISPATCH(layoutA, layoutB);
 }
 
 #endif
