@@ -72,7 +72,7 @@ static const aclTensor* NLLLossGradAiCore(const aclTensor* gradOutput, const acl
     L0_DFX(NLLLossGradAiCore, gradOutput, self, target, weight, reduction, ignoreIndex, totalWeight);
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(NllLossGrad, OP_INPUT(self, gradOutput, target, weight, totalWeight),
-                                              OP_OUTPUT(out), OP_ATTR(reduction, ignoreIndex));
+                                           OP_OUTPUT(out), OP_ATTR(reduction, ignoreIndex));
     CHECK_RET(ret == ACLNN_SUCCESS, nullptr);
 
     return out;
