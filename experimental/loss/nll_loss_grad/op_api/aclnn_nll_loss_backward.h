@@ -66,4 +66,4 @@ ACLNN_API aclnnStatus aclnnNLLLossBackward(void* workspace, uint64_t workspaceSi
 }
 #endif
 
-#endif // OP_API_INC_ADD_H_
+#endif // OP_API_INC_NLL_LOSS_BACKWARD_H_

@@ -24,7 +24,6 @@ using namespace op;
 namespace l0op {
 
 OP_TYPE_REGISTER(NllLossGrad);
-OP_TYPE_REGISTER(NLLLossGrad310p);
 
 static const std::initializer_list<op::DataType> ASCEND910_AICORE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 
@@ -34,9 +33,10 @@ static const std::initializer_list<op::DataType> ASCEND910B_AICORE_DTYPE_SUPPORT
 static const std::initializer_list<op::DataType> ASCEND950_AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
 
+// reduction encoding: must match kernel/tiling convention (NONE=0, SUM=1, MEAN=2)
 static const int64_t NONE = 0;
-static const int64_t MEAN = 1;
-static const int64_t SUM = 2;
+static const int64_t SUM = 1;
+static const int64_t MEAN = 2;
 
 static inline const std::initializer_list<op::DataType>& GetAiCoreDtypeSupportListBySocVersion()
 {
@@ -71,20 +71,9 @@ static const aclTensor* NLLLossGradAiCore(const aclTensor* gradOutput, const acl
 {
     L0_DFX(NLLLossGradAiCore, gradOutput, self, target, weight, reduction, ignoreIndex, totalWeight);
 
-    ADD_TO_LAUNCHER_LIST_AICORE(NllLossGrad, OP_INPUT(self, gradOutput, target, weight, totalWeight), OP_OUTPUT(out),
-                                OP_ATTR(reduction, ignoreIndex));
-
-    return out;
-}
-
-static const aclTensor* NLLLossGradAiCore310p(const aclTensor* gradOutput, const aclTensor* self,
-                                              const aclTensor* target, const aclTensor* weight, int64_t reduction,
-                                              int64_t ignoreIndex, const aclTensor* totalWeight, aclTensor* out,
-                                              aclOpExecutor* executor)
-{
-    L0_DFX(NLLLossGradAiCore310p, gradOutput, self, target, weight, reduction, ignoreIndex, totalWeight);
-    ADD_TO_LAUNCHER_LIST_AICORE(NLLLossGrad310p, OP_INPUT(gradOutput, self, target, weight, totalWeight),
-                                OP_OUTPUT(out), OP_ATTR(reduction, ignoreIndex));
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(NllLossGrad, OP_INPUT(self, gradOutput, target, weight, totalWeight),
+                                              OP_OUTPUT(out), OP_ATTR(reduction, ignoreIndex));
+    CHECK_RET(ret == ACLNN_SUCCESS, nullptr);
 
     return out;
 }
@@ -108,27 +97,11 @@ const aclTensor* NLLLossGrad(const aclTensor* gradOutput, const aclTensor* self,
                              const aclTensor* totalWeight, aclOpExecutor* executor)
 {
     auto out = executor->AllocTensor(self->GetViewShape(), self->GetDataType(), self->GetStorageFormat());
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND310P) {
-        int64_t reduction_int = 0;
-        if (reduction == "none") {
-            reduction_int = NONE;
-        }
-        if (reduction == "mean") {
-            reduction_int = MEAN;
-        }
-        if (reduction == "sum") {
-            reduction_int = SUM;
-        }
-        return NLLLossGradAiCore310p(gradOutput, self, target, weight, reduction_int, ignoreIndex, totalWeight, out,
-                                     executor);
-    }
     if (IsAiCoreSupport(self)) {
         return NLLLossGradAiCore(gradOutput, self, target, weight, reduction, ignoreIndex, totalWeight, out, executor);
     } else {
         return NLLLossGradAiCpu(gradOutput, self, target, weight, reduction, ignoreIndex, totalWeight, out, executor);
     }
-    return out;
 }
 
 } // namespace l0op

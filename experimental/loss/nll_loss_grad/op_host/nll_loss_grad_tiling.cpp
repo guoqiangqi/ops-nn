@@ -203,7 +203,7 @@ static ge::graphStatus NllLossGradTilingFunc(gert::TilingContext* context)
     tiling->reduction = reduction;
     tiling->ignoreIndex = ignoreIndex;
     tiling->bigWeight = bigWeight;
-    tiling->maxLine = baseLine + 1;
+    tiling->maxLine = (tailLine > 0) ? (baseLine + 1) : baseLine;
     tiling->lowerLine = baseLine;
     tiling->redundantLine = tailLine;
     tiling->lineTile = lineTile;
