@@ -2609,6 +2609,16 @@
   </tr>
   <tr>
     <td>loss</td>
+    <td><a href="../../loss/smooth_l1_loss/README.md">smooth_l1_loss</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算预测值与标签值之间的平滑L1损失（element-wise，无reduction）。</td>
+  </tr>
+  <tr>
+    <td>loss</td>
     <td><a href="../../loss/smooth_l1_loss_grad_v2/README.md">smooth_l1_loss_grad_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3136,6 +3146,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对一个批次的数据做批量归一化处理，正则化之后生成的数据的统计结果为0均值、1标准差。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/bn_infer_grad/README.md">bn_infer_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算Batch Normalization推理模式下输入的反向梯度。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -4050,6 +4070,16 @@
   </tr>
   <tr>
     <td>pooling</td>
+    <td><a href="../../pooling/dilation2_d/README.md">dilation2_d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入图像的每个通道独立执行滑窗操作：在每个窗口位置，取输入值与滤波器值之和的最大值作为输出。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
     <td><a href="../../pooling/global_lp_pool/README.md">global_lp_pool</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4608,6 +4638,26 @@
     <td>AI Core</td>
     <td>基础循环神经网络(Recurrent Neural Network)算子，用于处理序列数据。它通过隐藏状态传递时序信息，适合处理具有时间/顺序依赖性的数据，仅支持单层RNN。</td>
   </tr>
+    <tr>
+    <td>rnn</td>
+    <td><a href="../../rnn/gru/README.md">gru</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>实现门控循环单元（Gated Recurrent Unit, GRU）计算，支持多层堆叠、双向、定长序列和不定长序列（PackedSequence）两种输入模式。训练模式下可输出各门控中间结果（r、z、n、hn、h），用于反向传播。</td>
+  </tr>
+  <tr>
+    <td>rnn</td>
+    <td><a href="../../rnn/gru_grad/README.md">gru_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>GRU的反向传播，计算正向输入input、权重params、初始状态hx的梯度。</td>
+  </tr>
   <tr>
     <td>index</td>
     <td><a href="../../index/unsorted_segment_max/README.md">unsorted_segment_max</a></td>
@@ -4837,18 +4887,9 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现带L1/L2正则化的近端梯度下降一步更新，常用于带稀疏正则的优化场景。</td>
-  </tr>
-    <tr>
-    <td>optim</td>
-    <td><a href="../../optim/apply_adam_with_amsgrad_v2/README.md">apply_adam_with_amsgrad_v2</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>Adam AMSGrad变体单步原地更新，用vhat历史最大值替代二阶矩抑制学习率振荡，提升训练收敛稳定性。</td>
-  </tr>
-  <tr>
+	    <td>实现带L1/L2正则化的近端梯度下降一步更新，常用于带稀疏正则的优化场景。</td>
+	  </tr>
+	  <tr>
     <td>optim</td>
     <td><a href="../../optim/sparse_apply_adagrad_v2/README.md">sparse_apply_adagrad_v2</a></td>
     <td>✓</td>
