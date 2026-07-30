@@ -15,20 +15,20 @@ from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 class SituGluGradOpBuilder(OpBuilder):
     def __init__(self):
-        super().__init__("situ_glu_backward")
+        super().__init__("situ_glu_grad")
 
     def sources(self):
         return ["csrc/activation/situ_glu_grad.cpp"]
 
     def schema(self):
         return (
-            "situ_glu_backward(Tensor grad_y, Tensor x, *, int dim=-1, "
+            "situ_glu_grad(Tensor grad_y, Tensor x, *, int dim=-1, "
             "float beta=1.0, float linear_beta=0.0, bool activate_left=True) -> Tensor"
         )
 
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
-        def situ_glu_backward_meta(grad_y, x, *, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
+        def situ_glu_grad_meta(grad_y, x, *, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
             return x.new_empty(x.sizes())
 
 
@@ -37,6 +37,6 @@ builder._ensure_initialized()
 
 
 @impl(get_as_library(), builder.name, "PrivateUse1")
-def situ_glu_backward(grad_y, x, *, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
+def situ_glu_grad(grad_y, x, *, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
     op_module = builder.load()
-    return op_module.situ_glu_backward(grad_y, x, dim, beta, linear_beta, activate_left)
+    return op_module.situ_glu_grad(grad_y, x, dim, beta, linear_beta, activate_left)

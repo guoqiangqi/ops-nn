@@ -64,8 +64,8 @@ aclnnSituGlu(workspace, wsSize, executor, stream)
 
 **反向：**
 ```
-aclnnSituGluBackwardGetWorkspaceSize(grad_y, x, dim, beta, linear_beta, activate_left, grad_x, wsSize, executor)
-aclnnSituGluBackward(workspace, wsSize, executor, stream)
+aclnnSituGluGradGetWorkspaceSize(grad_y, x, dim, beta, linear_beta, activate_left, grad_x, wsSize, executor)
+aclnnSituGluGrad(workspace, wsSize, executor, stream)
 ```
 - `grad_y` shape `[..., h]`，`x` shape `[..., 2h]`，`grad_x` shape 与 x 一致
 
@@ -283,14 +283,14 @@ $$\text{grad\_up} = \begin{cases} \text{grad\_up'} \cdot (1 - t_u^2) & \text{if 
 1. **探查测试目录与算子实现**
    - 读 `test_situ_glu_network.py`（正向网络用例，16 shape × 3 dtype，固定网络参数 dim=-1/beta=4/linear_beta=25/activate_left=True）和 `test_situ_glu_grad_network.py`（反向网络用例，同 shape/参数）
    - 读 `conftest.py`、`run.sh`、`utils/common.py`、`cann_ops_nn/ops/activation/situ_glu/situ_glu.py`
-   - 确认 CPU 参考实现 `situ_glu_cpu` / `situ_glu_backward_cpu` 使用 `torch.tanh`+`torch.sigmoid`+`torch.cat`+`split`+逐元素乘，可在 NPU 张量上执行
+   - 确认 CPU 参考实现 `situ_glu_cpu` / `situ_glu_grad_cpu` 使用 `torch.tanh`+`torch.sigmoid`+`torch.cat`+`split`+逐元素乘，可在 NPU 张量上执行
 
 2. **加载技能 torch-ops-profiler**：该技能规定 warmup=5/active=5 固定 schedule、双路径对比报告、JSONL 用例格式、`op_statistic.csv` 的 `Total Time(us)` 求和 ÷ active 步数作为指标
 
 3. **环境与算子可用性验证**：
    - `npu-smi info`：910B3 ×8 卡，NPU 0 已用 48GB/65GB
-   - 验证 `torch.ops.cann_ops_nn.situ_glu` 正向 OK、`situ_glu_backward` 反向 OK
-   - 验证标杆路径（`situ_glu_cpu` / `situ_glu_backward_cpu` 以 NPU 张量运行）OK，输出在 npu:0
+   - 验证 `torch.ops.cann_ops_nn.situ_glu` 正向 OK、`situ_glu_grad` 反向 OK
+   - 验证标杆路径（`situ_glu_cpu` / `situ_glu_grad_cpu` 以 NPU 张量运行）OK，输出在 npu:0
 
 4. **创建性能用例 JSONL**（`tests/perf/situ_glu_perf_cases.jsonl`）：
    - 从 16 个网络 shape 中选 6 个代表性 shape（覆盖 3D 大/中、2D 小/中/大/最大）
@@ -298,7 +298,7 @@ $$\text{grad\_up} = \begin{cases} \text{grad\_up'} \cdot (1 - t_u^2) & \text{if 
 
 5. **编写公共模块** `situ_glu_profiler_common.py`：
    - `load_cases` / `build_inputs`：解析 JSONL，构建 x + grad_y + 参数
-   - `forward` / `backward`：双路径分发（custom = `torch.ops.cann_ops_nn.*`，baseline = `situ_glu_cpu` / `situ_glu_backward_cpu` 以 NPU 张量运行）
+   - `forward` / `backward`：双路径分发（custom = `torch.ops.cann_ops_nn.*`，baseline = `situ_glu_cpu` / `situ_glu_grad_cpu` 以 NPU 张量运行）
    - `run_one_profiler_block`：单次 `torch_npu.profiler.profile` 采集，`_ExperimentalConfig(ProfilerLevel.Level1)`，schedule wait=0/warmup=5/active=5/repeat=1
    - `sum_total_time_us`：兼容 BOM 与列名变体的 CSV 解析
    - `render_report_md`：统一对比表 + 全量汇总 + 按 dtype 汇总 + 自动简短分析
@@ -327,7 +327,7 @@ $$\text{grad\_up} = \begin{cases} \text{grad\_up'} \cdot (1 - t_u^2) & \text{if 
     | 方向 | 平均加速比 | 自定义更优 |
     |---|---|---|
     | 正向 situ_glu | 4.304 | 18 / 18 |
-    | 反向 situ_glu_backward | 7.788 | 18 / 18 |
+    | 反向 situ_glu_grad | 7.788 | 18 / 18 |
 
     | DType | 平均加速比 |
     |---|---|
@@ -413,7 +413,7 @@ $$\text{grad\_up} = \begin{cases} \text{grad\_up'} \cdot (1 - t_u^2) & \text{if 
 ### 3.8 性能对比测试经验（torch_npu.profiler）
 
 1. **固定 schedule 不可变**：`torch_npu.profiler` 采集必须 `warmup=5`、`active=5`（技能 torch-ops-profiler 强制约定），`wait=0`、`repeat=1`。指标口径为 `op_statistic.csv` 各算子 `Total Time(us)` 求和 ÷ active 步数（5），即 per-step 平均耗时
-2. **双路径对比始终呈现**：即使无标杆等价 API（如 situ_glu 无 `torch.nn.functional.*` 直接对应），也必须实现"小算子拼接"标杆路径（`situ_glu_cpu` / `situ_glu_backward_cpu` 以 NPU 张量运行 `torch.tanh`+`torch.sigmoid`+`torch.cat`+`split`），禁止退化为单路径报告。标杆必须以张量操作为主、在 NPU 上执行，否则 profiler 采集的是 CPU 逻辑而非 NPU 算子
+2. **双路径对比始终呈现**：即使无标杆等价 API（如 situ_glu 无 `torch.nn.functional.*` 直接对应），也必须实现"小算子拼接"标杆路径（`situ_glu_cpu` / `situ_glu_grad_cpu` 以 NPU 张量运行 `torch.tanh`+`torch.sigmoid`+`torch.cat`+`split`），禁止退化为单路径报告。标杆必须以张量操作为主、在 NPU 上执行，否则 profiler 采集的是 CPU 逻辑而非 NPU 算子
 3. **用例从网络测试 shape 选取**：性能用例优先复用已有网络测试中的 shape（`test_situ_glu_network.py` 的 16 个网络 shape），选 6 个代表性 shape（覆盖 3D 大/中、2D 小/中/大/最大）× 3 dtype = 18 条，避免全量 48 条带来的过长运行时间
 4. **grad_y 从 x 推导**：backward 用例的 `grad_y` shape 由 `x` 在 `dim` 上减半得到，在 `build_inputs` 中自动计算，无需在 JSONL 中重复定义
 5. **偶发崩溃恢复机制**：长时全量运行（18 用例 × 2 方向 × 2 路径 = 72 个 profiler block）可能因内存压力偶发崩溃（非 kernel bug）。应对策略：每个 block 独立落盘 `op_statistic.csv`，编写 `aggregate_situ_glu_report.py` 恢复脚本从已落盘 CSV 重新聚合生成报告，再用 `--only-case N` 补跑缺失用例

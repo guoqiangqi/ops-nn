@@ -57,4 +57,4 @@
 
 ## 接口
 
-- aclnn 接口：[aclnnSituGluBackward](./docs/aclnnSituGluBackward.md)
+- aclnn 接口：[aclnnSituGluGrad](./docs/aclnnSituGluGrad.md)

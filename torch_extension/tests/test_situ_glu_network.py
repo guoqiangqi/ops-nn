@@ -53,6 +53,12 @@ NETWORK_SHAPES = [
     (21764, 3072),
     (22116, 3072),
     (27076, 3072),
+    (15908, 6144),
+    (27076, 6144),
+    # dim=-1 trailing-axis precision coverage: 67584 / 12288 (6144 above)
+    (1, 4624, 67584),
+    (1, 4624, 12288),
+    (15908, 12288),
 ]
 
 ALL_DTYPES = [torch.float32, torch.float16, torch.bfloat16]
