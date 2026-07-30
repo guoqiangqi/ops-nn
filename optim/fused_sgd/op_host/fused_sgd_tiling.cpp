@@ -123,31 +123,38 @@ void FusedSgdTiling::CheckOptionalInputs()
         useGradScale_ = 0;
     }
 
-    // 判断tensorlist为空
-    auto momentumBufferListInput = context_->GetDynamicInputShape(INPUT_MOMENTUM_BUFFER_IDX, 0);
-    if (momentumBufferListInput != nullptr) {
-        const gert::Shape& inputShapeMomentumBufferList = momentumBufferListInput->GetStorageShape();
-        uint32_t momentumBufferListDims = inputShapeMomentumBufferList.GetDimNum();
-        bool flag = true;
-        if (momentumBufferListDims < 1) {
-            flag = false;
-        }
-        if (flag) {
-            for (uint32_t i = 0; i < momentumBufferListDims; i++) {
-                int64_t dimValue = inputShapeMomentumBufferList.GetDim(i);
-                if (dimValue == 0) {
-                    flag = false;
+    // 判断 momentum_buffer(x) 列表是否提供。
+    // 语义（对齐 aclnnFusedSgd「支持空Tensor」）：momentum 是否启用取决于「整条列表是否提供
+    // 且包含非空子张量」，而非首个子张量是否为空。单个空子张量为合法空 Tensor，由 kernel 逐
+    // 子张量的 numel==0 continue 分支单独跳过，不得据此关闭整launch 的动量回写。
+    // 旧实现仅探测子张量 0：当首位子张量 numel=0（leading-empty）时误判 useMomentum_=0，导致
+    // 后续所有非空子张量的 y(动量) 输出被整体跳过写回（ISSUE-006）。
+    useMomentum_ = 0;
+    auto momentumInstanceInfo = context_->GetComputeNodeInfo()->GetInputInstanceInfo(INPUT_MOMENTUM_BUFFER_IDX);
+    if (momentumInstanceInfo != nullptr) {
+        uint64_t momentumNum = static_cast<uint64_t>(momentumInstanceInfo->GetInstanceNum());
+        // 列表实例数须与 params 一致（每个 index 与 params 一一对应）；任一子张量非空即启用动量。
+        if (momentumNum == tensorNum_) {
+            for (uint64_t i = 0; i < momentumNum; i++) {
+                auto momentumShapePtr = context_->GetDynamicInputShape(INPUT_MOMENTUM_BUFFER_IDX, i);
+                if (momentumShapePtr == nullptr) {
+                    continue;
+                }
+                const gert::Shape& momentumShape = momentumShapePtr->GetStorageShape();
+                uint32_t dims = momentumShape.GetDimNum();
+                if (dims < 1) {
+                    continue;
+                }
+                int64_t numel = 1;
+                for (uint32_t d = 0; d < dims; d++) {
+                    numel *= momentumShape.GetDim(d);
+                }
+                if (numel != 0) {
+                    useMomentum_ = 1;
                     break;
                 }
             }
         }
-        if (flag) {
-            useMomentum_ = 1;
-        } else {
-            useMomentum_ = 0;
-        }
-    } else {
-        useMomentum_ = 0;
     }
 }
 
