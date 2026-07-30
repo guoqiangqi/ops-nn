@@ -90,8 +90,7 @@ int CreateGraph(std::vector<Tensor>& graphInputs, std::vector<Operator>& inputs,
     TensorDesc x1Desc = TensorDesc(Shape(inputShape), FORMAT_ND, DT_FLOAT);
     x1Desc.SetPlacement(kPlacementHost);
     Tensor x1Tensor;
-    CHECK_RET(GenTensor({1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f}, inputShape, x1Tensor, x1Desc) == SUCCESS,
-              return FAILED);
+    CHECK_RET(GenTensor({1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f}, inputShape, x1Tensor, x1Desc) == SUCCESS, return FAILED);
     x1.update_input_desc_x(x1Desc);
     x1.update_output_desc_y(x1Desc);
     graphInputs.push_back(x1Tensor);
@@ -103,8 +102,7 @@ int CreateGraph(std::vector<Tensor>& graphInputs, std::vector<Operator>& inputs,
     TensorDesc x2Desc = TensorDesc(Shape(inputShape), FORMAT_ND, DT_FLOAT);
     x2Desc.SetPlacement(kPlacementHost);
     Tensor x2Tensor;
-    CHECK_RET(GenTensor({1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f}, inputShape, x2Tensor, x2Desc) == SUCCESS,
-              return FAILED);
+    CHECK_RET(GenTensor({1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f}, inputShape, x2Tensor, x2Desc) == SUCCESS, return FAILED);
     x2.update_input_desc_x(x2Desc);
     x2.update_output_desc_y(x2Desc);
     graphInputs.push_back(x2Tensor);

@@ -27,8 +27,7 @@
 namespace {
 constexpr uint64_t WORKSPACE_SIZE = 32ULL * 1024ULL * 1024ULL;
 
-void FillCosineTiling(CosineEmbeddingLossTilingData& tilingData, int64_t n, int64_t d, uint32_t reduction,
-                      float margin)
+void FillCosineTiling(CosineEmbeddingLossTilingData& tilingData, int64_t n, int64_t d, uint32_t reduction, float margin)
 {
     tilingData.n = n;
     tilingData.d = d;
