@@ -76,7 +76,11 @@ right now.
  * @li offset_x: Optional. Defaults to 0. Reserved.
  * @li fusion_mode: Optional. Only support 0 or 1, Indicates whether relu is enabled for the output. Defaults to 0.
 * If 0, relu is disable for the output.
-* @li y_quant_mode: Optional. Defaults to 0. Reserved. \n
+ * @li y_quant_mode: Optional. Defaults to 0. Reserved. \n
+ * @li dual_output: Optional. Indicates whether dual outputs are used. Defaults to false.
+ * When dual_output is false, only y0 is connected to the graph. When dual_output is true, both y0 and y1 are used.
+ * @li dtype0: Optional. Indicates the dtype of y0. Defaults to -1, which means using the output descriptor dtype.
+ * @li dtype1: Optional. Indicates the dtype of y1. Defaults to -1, which means using the output descriptor dtype. \n
 
 *@par Outputs:
  * @li y0: A tensor of type int8 or float16.
@@ -100,6 +104,9 @@ REG_OP(ExtendConvTranspose)
     .ATTR(offset_x, Int, 0)
     .ATTR(fusion_mode, Int, 0)
     .ATTR(y_quant_mode, Int, 0)
+    .ATTR(dual_output, Bool, false)
+    .ATTR(dtype0, Int, -1)
+    .ATTR(dtype1, Int, -1)
     .OP_END_FACTORY_REG(ExtendConvTranspose)
 } // namespace ge
 

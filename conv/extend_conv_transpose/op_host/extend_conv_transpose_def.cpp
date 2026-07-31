@@ -29,6 +29,9 @@ public:
         this->Attr("offset_x").AttrType(OPTIONAL).Int(0);
         this->Attr("fusion_mode").AttrType(OPTIONAL).Int(0);
         this->Attr("y_quant_mode").AttrType(OPTIONAL).Int(0);
+        this->Attr("dual_output").AttrType(OPTIONAL).Bool(false);
+        this->Attr("dtype0").AttrType(OPTIONAL).Int(-1);
+        this->Attr("dtype1").AttrType(OPTIONAL).Int(-1);
 
         OpAICoreConfig aicore_config_950;
         aicore_config_950.DynamicCompileStaticFlag(true)
