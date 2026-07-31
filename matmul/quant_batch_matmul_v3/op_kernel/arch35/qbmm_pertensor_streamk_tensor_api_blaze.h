@@ -17,7 +17,7 @@
 #include "blaze/gemm/kernel/kernel_qbmm_pertensor_streamk.h"
 #include "blaze/epilogue/block/block_epilogue_qbmm_pertensor_streamk.h"
 #include "blaze/gemm/block/block_scheduler_matmul_streamk.h"
-#include "blaze/gemm/block/block_mmad_a8w8_pertensor_streamk.h"
+#include "blaze/gemm/block/block_mmad_qbmm_pertensor_streamk.h"
 
 template <class A_TYPE, class B_TYPE, class SCALE_TYPE, class C_TYPE, class BIAS_TYPE, class aLayout, class bLayout,
           class cLayout, uint64_t FULL_LOAD_MODE = 0>
