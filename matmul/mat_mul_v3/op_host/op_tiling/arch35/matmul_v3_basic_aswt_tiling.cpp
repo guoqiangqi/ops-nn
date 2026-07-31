@@ -323,11 +323,17 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
 {
     MatMulV3AswTiling::DoOpTiling();
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_);
-    if (CheckAL1FullLoad()) {
+    // 3D M轴slice: 3D copy不支持全载, 强制走BASIC模板
+    auto selfDimNum = context_->GetInputShape(0)->GetOriginShape().GetDimNum();
+    auto selfStorageShape = context_->GetInputShape(0)->GetStorageShape();
+    auto mat2DimNum = context_->GetInputShape(1)->GetOriginShape().GetDimNum();
+    bool is3DMSlice = context_->InputIsView(0) && (selfStorageShape.GetDimNum() == 1) && (selfDimNum == 3) &&
+                      mat2DimNum == 2;
+    if (!is3DMSlice && CheckAL1FullLoad()) {
         DoAL1FullLoad();
         CheckFp32SplitK();
         CheckApiLevelAndModel();
-    } else if (CheckBL1FullLoad()) {
+    } else if (!is3DMSlice && CheckBL1FullLoad()) {
         DoBL1FullLoad();
         CheckApiLevelAndModel();
     } else if (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY) {
