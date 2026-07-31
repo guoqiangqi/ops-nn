@@ -401,14 +401,17 @@ protected:
             auto selfViewStride = context_->GetInputStride(0);
             if (selfViewShape.GetDimNum() == 3) {
                 tilingData.sliceM = static_cast<uint32_t>(selfViewShape[1]);
-                tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0));
+                tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0)); // 3D Slice场景b轴的stride
+                tilingData.rowStride = static_cast<uint32_t>(selfViewStride->GetStride(1)); // 3D Slice场景m轴的stride
             } else {
                 tilingData.sliceM = 1;
                 tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0));
+                tilingData.rowStride = static_cast<uint32_t>(selfViewStride->GetStride(0)); // 2D Slice场景m轴的stride
             }
         } else {
             tilingData.sliceM = runInfo_.baseM;
             tilingData.srcNdStride = 1;
+            tilingData.rowStride = 0; // 连续场景
         }
         tilingData.innerBatch = runInfo_.innerBatch;
         tilingData.iterBatchL1 = static_cast<uint32_t>(runInfo_.iterBatchL1);
@@ -471,14 +474,17 @@ protected:
             auto selfViewStride = context_->GetInputStride(0);
             if (selfViewShape.GetDimNum() == 3) {
                 tilingData.sliceM = static_cast<uint32_t>(selfViewShape[1]);
-                tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0));
+                tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0)); // 3D Slice场景b轴的stride
+                tilingData.rowStride = static_cast<uint32_t>(selfViewStride->GetStride(1)); // 3D Slice场景m轴的stride
             } else {
                 tilingData.sliceM = 1;
                 tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0));
+                tilingData.rowStride = static_cast<uint32_t>(selfViewStride->GetStride(0)); // 2D Slice场景m轴的stride
             }
         } else {
             tilingData.sliceM = runInfo_.baseM;
             tilingData.srcNdStride = 1;
+            tilingData.rowStride = 0; // 连续场景
         }
         tilingData.innerBatch = runInfo_.innerBatch;
         return ge::GRAPH_SUCCESS;
