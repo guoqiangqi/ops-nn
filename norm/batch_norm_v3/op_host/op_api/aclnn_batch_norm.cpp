@@ -558,20 +558,24 @@ aclnnStatus BatchNormProcDavid(const aclTensor* input, const aclTensor* weight, 
             auto bnRunningVarViewCopy = l0op::ViewCopy(bnRunningVarCast, runningVar, executor);
             CHECK_RET(bnRunningVarViewCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
-    }
 
-    if (saveMean != nullptr && !saveMean->IsEmpty()) {
-        auto saveMeanResCast = l0op::Cast(outTensor[MEAN_INDEX], saveMean->GetDataType(), executor);
-        CHECK_RET(saveMeanResCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto saveMeanResViewCopy = l0op::ViewCopy(saveMeanResCast, saveMean, executor);
-        CHECK_RET(saveMeanResViewCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
+        // training 时 kernel 产出有效 batch 统计量,才拷进可选输出 saveMean/saveInvstd。
+        // 推理(training=false)走 infer kernel,不计算 batch 均值/方差,outTensor[MEAN/VAR]
+        // 指向未被 kernel 写入的 workspace,拷出会是垃圾值,故推理时跳过(与非 950 的
+        // BNInfer 路径及空 tensor 分支保持语义一致:推理不向可选输出写入无效内容)。
+        if (saveMean != nullptr && !saveMean->IsEmpty()) {
+            auto saveMeanResCast = l0op::Cast(outTensor[MEAN_INDEX], saveMean->GetDataType(), executor);
+            CHECK_RET(saveMeanResCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto saveMeanResViewCopy = l0op::ViewCopy(saveMeanResCast, saveMean, executor);
+            CHECK_RET(saveMeanResViewCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
 
-    if (saveInvstd != nullptr && !saveInvstd->IsEmpty()) {
-        auto saveInvstdResCast = l0op::Cast(outTensor[VAR_INDEX], saveInvstd->GetDataType(), executor);
-        CHECK_RET(saveInvstdResCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto saveInvstdResViewCopy = l0op::ViewCopy(saveInvstdResCast, saveInvstd, executor);
-        CHECK_RET(saveInvstdResViewCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (saveInvstd != nullptr && !saveInvstd->IsEmpty()) {
+            auto saveInvstdResCast = l0op::Cast(outTensor[VAR_INDEX], saveInvstd->GetDataType(), executor);
+            CHECK_RET(saveInvstdResCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto saveInvstdResViewCopy = l0op::ViewCopy(saveInvstdResCast, saveInvstd, executor);
+            CHECK_RET(saveInvstdResViewCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
     }
     return ACLNN_SUCCESS;
 }
