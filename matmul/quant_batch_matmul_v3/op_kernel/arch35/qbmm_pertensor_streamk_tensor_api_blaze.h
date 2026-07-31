@@ -14,7 +14,7 @@
  */
 #pragma once
 
-#include "blaze/gemm/kernel/kernel_qbmm_streamk.h"
+#include "blaze/gemm/kernel/kernel_qbmm_pertensor_streamk.h"
 #include "blaze/epilogue/block/block_epilogue_qbmm_pertensor_streamk.h"
 #include "blaze/gemm/block/block_scheduler_matmul_streamk.h"
 #include "blaze/gemm/block/block_mmad_a8w8_pertensor_streamk.h"
