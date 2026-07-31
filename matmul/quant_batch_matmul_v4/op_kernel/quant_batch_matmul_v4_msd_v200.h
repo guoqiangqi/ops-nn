@@ -219,8 +219,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
      * K_G L1 print is removed — PipeBarrier<PIPE_ALL> inside K_G loop destroys
      * the flag-based pipeline, causing timeout. Verify DataCopy indirectly:
      * if GM input (printed here) is correct and L0C output is correct, L1 is correct. */
-    if (GetBlockIdx() == 0) {
-    printf("V200:blk=0 Init dump begin (min-verify scheme)\n");
+    // if (GetBlockIdx() == 0) {
+    // printf("V200:blk=0 Init dump begin (min-verify scheme)\n");
 
     /* DumpTensor FIRST — before any GetValue+printf, to avoid ring buffer
      * corruption from 512 scalar GM reads trampling the dump metadata.
@@ -232,86 +232,86 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
      * dumpSize field (last field in DumpTensorTlvInfoHead struct) reads
      * garbage due to likely K_MAX_SHAPE_DIM mismatch between kernel and
      * host parser. GetValue reads the actual float values directly. */
-    {
-        uint32_t yOffCnt = (32U < tilingData->nSize) ? 32U : tilingData->nSize;
-        AscendC::PRINTF("V200:yOffset[0:%u] (float, GM):", yOffCnt);
-        // for (uint32_t i = 0; i < yOffCnt; i++) {
-        //     AscendC::PRINTF(" %f", static_cast<float>(yOffsetGlobal_.GetValue(i)));
-        // }
-        AscendC::PRINTF("\n");
-    }
+    // {
+    //     uint32_t yOffCnt = (32U < tilingData->nSize) ? 32U : tilingData->nSize;
+    //     AscendC::PRINTF("V200:yOffset[0:%u] (float, GM):", yOffCnt);
+    //     // for (uint32_t i = 0; i < yOffCnt; i++) {
+    //     //     AscendC::PRINTF(" %f", static_cast<float>(yOffsetGlobal_.GetValue(i)));
+    //     // }
+    //     AscendC::PRINTF("\n");
+    // }
 
     /* x1: [M*2, K] int4b_t (GM) after preprocessing.
      * Layout: high_0 at byte 0 (kSize_/2 bytes), low_0 at byte kSize_/2.
      * In int4b_t: high_0 at [0, K), low_0 at [K, 2K).
      * Print both int4b_t view (via x1Global_) and int8_t view (via x1RawGlobal_)
      * to verify sizeof(int4b_t) behavior and high/low nibble correctness. */
-    {
-        uint32_t x1Cols = (256U < tilingData->groupSize) ? 256U : tilingData->groupSize;
-        uint32_t ks = tilingData->kSize;
-        uint32_t halfKs = ks / 2;  /* bytes per int4 row = kSize_ int4b_t */
-        AscendC::PRINTF("V200:x1 after preprocess: [2, %u] int4b_t, kSize=%u\n", ks, ks);
+    // {
+    //     uint32_t x1Cols = (256U < tilingData->groupSize) ? 256U : tilingData->groupSize;
+    //     uint32_t ks = tilingData->kSize;
+    //     uint32_t halfKs = ks / 2;  /* bytes per int4 row = kSize_ int4b_t */
+    //     AscendC::PRINTF("V200:x1 after preprocess: [2, %u] int4b_t, kSize=%u\n", ks, ks);
 
-        /* High nibble row 0: int4b_t [0, 256) = bytes [0, 128) */
-        AscendC::PRINTF("V200:x1 high0 i4[0:128]:");
-        for (uint32_t k = 0; k < 128; k++) {
-            AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(k)));
-        }
-        AscendC::PRINTF("\n");
-        /* Same data as raw bytes (int8_t view): byte 0 contains i4[0] and i4[1] */
-        AscendC::PRINTF("V200:x1 high0 i8[0:128]:");
-        for (uint32_t k = 0; k < 128; k++) {
-            AscendC::PRINTF(" %d", static_cast<int>(x1RawGlobal_.GetValue(k)));
-        }
-        AscendC::PRINTF("\n");
+    //     /* High nibble row 0: int4b_t [0, 256) = bytes [0, 128) */
+    //     AscendC::PRINTF("V200:x1 high0 i4[0:128]:");
+    //     for (uint32_t k = 0; k < 128; k++) {
+    //         AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(k)));
+    //     }
+    //     AscendC::PRINTF("\n");
+    //     /* Same data as raw bytes (int8_t view): byte 0 contains i4[0] and i4[1] */
+    //     AscendC::PRINTF("V200:x1 high0 i8[0:128]:");
+    //     for (uint32_t k = 0; k < 128; k++) {
+    //         AscendC::PRINTF(" %d", static_cast<int>(x1RawGlobal_.GetValue(k)));
+    //     }
+    //     AscendC::PRINTF("\n");
 
-        /* Low nibble row 0: int4b_t [K, K+128) = bytes [kSize_/2, kSize_/2+8) */
-        AscendC::PRINTF("V200:x1 low0 i4[0:128] (offset K=%u):", ks);
-        for (uint32_t k = 0; k < 128; k++) {
-            AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(ks + k)));
-        }
-        AscendC::PRINTF("\n");
-        /* Same data as raw bytes at byte kSize_/2 */
-        AscendC::PRINTF("V200:x1 low0 i8[0:128] (byte %u):", halfKs);
-        for (uint32_t k = 0; k < 128; k++) {
-            AscendC::PRINTF(" %d", static_cast<int>(x1RawGlobal_.GetValue(halfKs + k)));
-        }
-        AscendC::PRINTF("\n");
+    //     /* Low nibble row 0: int4b_t [K, K+128) = bytes [kSize_/2, kSize_/2+8) */
+    //     AscendC::PRINTF("V200:x1 low0 i4[0:128] (offset K=%u):", ks);
+    //     for (uint32_t k = 0; k < 128; k++) {
+    //         AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(ks + k)));
+    //     }
+    //     AscendC::PRINTF("\n");
+    //     /* Same data as raw bytes at byte kSize_/2 */
+    //     AscendC::PRINTF("V200:x1 low0 i8[0:128] (byte %u):", halfKs);
+    //     for (uint32_t k = 0; k < 128; k++) {
+    //         AscendC::PRINTF(" %d", static_cast<int>(x1RawGlobal_.GetValue(halfKs + k)));
+    //     }
+    //     AscendC::PRINTF("\n");
 
-        /* Full 256 values for high0 and low0 */
-        AscendC::PRINTF("V200:x1 high0 i4[0:256]:");
-        for (uint32_t k = 0; k < x1Cols; k++) {
-            AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(k)));
-        }
-        AscendC::PRINTF("\n");
-        AscendC::PRINTF("V200:x1 low0 i4[0:256]:");
-        for (uint32_t k = 0; k < x1Cols; k++) {
-            AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(ks + k)));
-        }
-        AscendC::PRINTF("\n");
-    }
+    //     /* Full 256 values for high0 and low0 */
+    //     AscendC::PRINTF("V200:x1 high0 i4[0:256]:");
+    //     for (uint32_t k = 0; k < x1Cols; k++) {
+    //         AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(k)));
+    //     }
+    //     AscendC::PRINTF("\n");
+    //     AscendC::PRINTF("V200:x1 low0 i4[0:256]:");
+    //     for (uint32_t k = 0; k < x1Cols; k++) {
+    //         AscendC::PRINTF(" %d", static_cast<int>(x1Global_.GetValue(ks + k)));
+    //     }
+    //     AscendC::PRINTF("\n");
+    // }
 
     /* x2: [K, N] int4b_t (GM), printing group0 first cols [min(32,groupSize), min(32,N)]
      * NOTE: index assumes non-transposed [K,N] layout. For bTrans=true, x2 is [N,K]
      * and the correct index would be n*kSize+k. Adjust if debugging transposed mode. */
-    {
-        uint32_t x2Rows = (32U < tilingData->groupSize) ? 32U : tilingData->groupSize;
-        uint32_t x2Cols = (32U < tilingData->nSize) ? 32U : tilingData->nSize;
-        uint32_t x2Stride = tilingData->nSize;
-        PRINTF("V200:x2 shape: [%u, %u] int4b_t (GM), printing [%u, %u] group0 first cols\n",
-               tilingData->kSize, tilingData->nSize, x2Rows, x2Cols);
-        for (uint32_t k = 0; k < x2Rows; k++) {
-            PRINTF("  k=%u:", k);
-            for (uint32_t n = 0; n < x2Cols; n++) {
-                PRINTF(" %d", static_cast<int>(x2Global_.GetValue(k * x2Stride + n)));
-            }
-            PRINTF("\n");
-        }
-    }
+    // {
+    //     uint32_t x2Rows = (32U < tilingData->groupSize) ? 32U : tilingData->groupSize;
+    //     uint32_t x2Cols = (32U < tilingData->nSize) ? 32U : tilingData->nSize;
+    //     uint32_t x2Stride = tilingData->nSize;
+    //     PRINTF("V200:x2 shape: [%u, %u] int4b_t (GM), printing [%u, %u] group0 first cols\n",
+    //            tilingData->kSize, tilingData->nSize, x2Rows, x2Cols);
+    //     for (uint32_t k = 0; k < x2Rows; k++) {
+    //         PRINTF("  k=%u:", k);
+    //         for (uint32_t n = 0; n < x2Cols; n++) {
+    //             PRINTF(" %d", static_cast<int>(x2Global_.GetValue(k * x2Stride + n)));
+    //         }
+    //         PRINTF("\n");
+    //     }
+    // }
 
     /* y is NOT dumped here — it's uninitialized at Init time (no computation yet). */
-        AscendC::PRINTF("V200:blk=0 Init dump end\n");
-    } /* end core 0 only */
+        // AscendC::PRINTF("V200:blk=0 Init dump end\n");
+    // } /* end core 0 only */
 
     tilingData_   = tilingData;
     matmulTiling_ = &(tilingData->matmulTiling);
@@ -378,7 +378,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     pipe_->InitBuffer(x2L1Buf_, x2L1Size);
     pipe_->InitBuffer(l0bBuf_, x2L1Size);
     pipe_->InitBuffer(l0cBuf_, baseM_ * baseN_ * sizeof(int32_t));  // L0c为什么不用向上取整
-    printf("x1L1Size = %d, x2L1Size = %d, l0cSIZE = %d\n", x1L1Size, x2L1Size, baseM_ * baseN_ * sizeof(int32_t));
+    // printf("x1L1Size = %d, x2L1Size = %d, l0cSIZE = %d\n", x1L1Size, x2L1Size, baseM_ * baseN_ * sizeof(int32_t));
 
     /* UB staging buffer for GM→UB→L1 two-step x1 load.
      * Size = flat data size = 16 * kTileBytesInt8 ≤ x1L1Size. */
@@ -393,7 +393,7 @@ template <typename xType, typename wType, typename scaleType, typename yType,
 __aicore__ inline void
 QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, weightNz>::Process()
 {
-    printf("V200:blk=%d Process enter coreNum=%u coreIdx=%u\n", GetBlockIdx(), tilingData_->coreNum, coreIdx_);
+    // printf("V200:blk=%d Process enter coreNum=%u coreIdx=%u\n", GetBlockIdx(), tilingData_->coreNum, coreIdx_);
     if (coreIdx_ >= tilingData_->coreNum) { return; }
 
     blockDimN_ = ops::CeilDiv(nSize_, baseN_);
@@ -401,16 +401,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     uint32_t curCount  = blockDimN_ * blockDimM_;
     uint32_t curBlock  = coreIdx_;
     uint32_t mmBaseBlockOffset = baseN_ * baseM_;
-    printf("V200:blk=%d Process mSize=%u nSize=%u kSize=%u baseM=%u baseN=%u bdM=%u bdN=%u curCount=%u\n",
-           GetBlockIdx(), mSize_, nSize_, kSize_, baseM_, baseN_, blockDimM_, blockDimN_, curCount);
+    // printf("V200:blk=%d Process mSize=%u nSize=%u kSize=%u baseM=%u baseN=%u bdM=%u bdN=%u curCount=%u\n",
+    //        GetBlockIdx(), mSize_, nSize_, kSize_, baseM_, baseN_, blockDimM_, blockDimN_, curCount);
 
     while (curBlock < curCount) {
         uint32_t mIdx = curBlock / blockDimN_;
         uint32_t nIdx = curBlock % blockDimN_;
         workSpaceOffset_ = mmBaseBlockOffset * (coreIdx_ + (cubeCount_ % tilingData_->parallNum) * tilingData_->coreNum);
-        if (cubeCount_ == 0) {
-            printf("V200:blk=%d loop0 mIdx=%u nIdx=%u parallNum=%u\n", GetBlockIdx(), mIdx, nIdx, tilingData_->parallNum);
-        }
+        // if (cubeCount_ == 0) {
+        //     printf("V200:blk=%d loop0 mIdx=%u nIdx=%u parallNum=%u\n", GetBlockIdx(), mIdx, nIdx, tilingData_->parallNum);
+        // }
 
         MMCompute(mIdx, nIdx, workSpaceOffset_);
         VectorCompute(mIdx, nIdx, workSpaceOffset_);
@@ -627,7 +627,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 // }
                 // DumpTensor(x1GmInt8, 100, 256);
                 AscendC::PipeBarrier<PIPE_ALL>();
-                DumpTensor(x1L1Raw[j * baseM_ * 32U], 101, 64);
+                DumpTensor(x1L1Raw[j * baseM_ * 32U], 101+j, 64);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
 

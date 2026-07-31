@@ -136,14 +136,14 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::Init(GM_ADDR x, GM_ADDR y, GM_A
     vecOutQueueA2_.FreeTensor(xLowI4Tensor_);
     vecOutQueue0F_.FreeTensor(xLowI16Tensor_);
 
-    if (GetBlockIdx() == 0) {
-        PRINTF("Pre after process\n");
-        PRINTF("Pre:blk=0 y[0:256] (int8, GM):");
-        for (uint32_t i = 0; i < 256; i++) {
-            PRINTF(" %d", static_cast<int>(yGlobal_.GetValue(i)));
-        }
-        PRINTF("\n");
-    }
+    // if (GetBlockIdx() == 0) {
+    //     PRINTF("Pre after process\n");
+    //     PRINTF("Pre:blk=0 y[0:256] (int8, GM):");
+    //     for (uint32_t i = 0; i < 256; i++) {
+    //         PRINTF(" %d", static_cast<int>(yGlobal_.GetValue(i)));
+    //     }
+    //     PRINTF("\n");
+    // }
 }
 
 __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTensor<int8_t> dst, const GlobalTensor<int8_t> src) {
@@ -154,8 +154,8 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTenso
     int64_t elem        = kSize_;                              // bytes = elements for int8_t
     int64_t numPerBlock = 32 / sizeof(int8_t);                 // = 32
     int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;  // 向32取整
-    PRINTF("DataCopyGmToUb: kSize = %u, numPerBlock = %ld, alignElem = %ld, blockLen=%d",
-    kSize_, numPerBlock, alignElem, static_cast<uint16_t>(alignElem / numPerBlock));
+    // PRINTF("DataCopyGmToUb: kSize = %u, numPerBlock = %ld, alignElem = %ld, blockLen=%d",
+    // kSize_, numPerBlock, alignElem, static_cast<uint16_t>(alignElem / numPerBlock));
     // kSize = 256, numPerBlock = 32, alignElem = 256, blockLen=8
 
     if (likely(alignElem == elem)) {
@@ -191,8 +191,8 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyUbToGm(GlobalTensor<int
     int64_t elem        = kSize_ / 2;                          // int8 bytes
     int64_t numPerBlock = 32 / sizeof(int8_t);                 // = 32
     int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;
-    PRINTF("DataCopyUbToGm: kSize = %u, numPerBlock = %ld, alignElem = %ld, blockLen=%d",
-    kSize_, numPerBlock, alignElem, static_cast<uint16_t>(alignElem / numPerBlock));
+    // PRINTF("DataCopyUbToGm: kSize = %u, numPerBlock = %ld, alignElem = %ld, blockLen=%d",
+    // kSize_, numPerBlock, alignElem, static_cast<uint16_t>(alignElem / numPerBlock));
     // kSize = 256, numPerBlock = 32, alignElem = 128, blockLen=4
 
     if (likely(alignElem == elem)) {
