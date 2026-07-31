@@ -37,6 +37,7 @@
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
 #include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 #include "../../../op_host/op_tiling/arch35/base_block_calculator.h"
+#include "../../../op_host/op_tiling/arch35/qbmm_streamk_tiling.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "platform/platform_infos_def.h"
 #include "ut_string_utils.h"
@@ -479,6 +480,9 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo& c
     } else if (quantMode == 5) { // dynamic T-C: x1Scale is per-tensor, x2Scale is per-channel.
         pertokenShape.MutableStorageShape() = gert::Shape({1});
         scaleShape.MutableStorageShape() = gert::Shape({n});
+    } else if (quantMode == 6) { // double per-tensor scale: x1Scale {1}, x2Scale {1}.
+        pertokenShape.MutableStorageShape() = gert::Shape({1});
+        scaleShape.MutableStorageShape() = gert::Shape({1});
     }
 
     biasShape.MutableStorageShape() = gert::Shape({n});
@@ -685,6 +689,9 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     } else if (quantMode == 5) { // dynamic T-C: x1Scale is per-tensor, x2Scale is per-channel.
         pertokenShape.MutableStorageShape() = gert::Shape({1});
         scaleShape.MutableStorageShape() = gert::Shape({n});
+    } else if (quantMode == 6) { // double per-tensor scale: x1Scale {1}, x2Scale {1}.
+        pertokenShape.MutableStorageShape() = gert::Shape({1});
+        scaleShape.MutableStorageShape() = gert::Shape({1});
     }
 
     biasShape.MutableStorageShape() = gert::Shape({n});
@@ -944,6 +951,32 @@ TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKKeepsByteAlignmentWhe
     EXPECT_EQ(result.singleCoreK, 768UL);
     EXPECT_EQ(GetSizeWithDataType(result.singleCoreK, ge::DT_INT8) % 256UL, 0UL);
     EXPECT_NE(result.singleCoreK % result.baseK, 0UL);
+}
+
+TEST(QuantBatchMatmulV3StreamKPostDequantBias, SupportsDoubleFp32ScaleWithFp32BiasOnlyForAllSk)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    auto& input = tiling.inputParams_;
+    input.aFormat = ge::FORMAT_ND;
+    input.bFormat = ge::FORMAT_ND;
+    input.cFormat = ge::FORMAT_ND;
+    input.aDtype = ge::DT_FLOAT8_E4M3FN;
+    input.bDtype = ge::DT_FLOAT8_E4M3FN;
+    input.cDtype = ge::DT_FLOAT16;
+    input.scaleDtype = ge::DT_FLOAT;
+    input.perTokenScaleDtype = ge::DT_FLOAT;
+    input.biasDtype = ge::DT_FLOAT;
+    input.isPerTensor = true;
+    input.isDoubleScale = true;
+    input.hasBias = true;
+
+    tiling.compileInfo_.aicNum = 32U;
+
+    EXPECT_TRUE(tiling.IsPostDequantBiasInput());
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+    EXPECT_TRUE(tiling.IsPostDequantBiasScheduleSupported(1UL));
+    EXPECT_FALSE(tiling.IsPostDequantBiasScheduleSupported(32UL));
+    EXPECT_FALSE(tiling.IsPostDequantBiasScheduleSupported(33UL));
 }
 
 TEST_P(TestQuantBatchMatmulV3Tiling, generalTest) { GetParam().Test(); }
