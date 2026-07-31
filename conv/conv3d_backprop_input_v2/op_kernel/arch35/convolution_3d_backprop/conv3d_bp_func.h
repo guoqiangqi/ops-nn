@@ -414,36 +414,50 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
 
+    constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
+    uint32_t aMatrixByteSizeAligned = AlignUp(aMatrixByteSize, 32);
+    uint32_t bMatrixByteSizeAligned = AlignUp(bMatrixByteSize, 32);
+    uint32_t l1Used = (aMatrixByteSizeAligned + bMatrixByteSizeAligned) > halfL1Size
+                        ? aMatrixByteSizeAligned + bMatrixByteSizeAligned
+                        : halfL1Size;
+
     bool a1DoubleBuf = self->ctx.tiling_->al1Pbuffer > 1;
     bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
+
+    TBuf<TPosition::A1> l1TBuf_;
+    self->ctx.pipe_.InitBuffer(l1TBuf_, TOTAL_L1_SIZE);
+
+    if (a1DoubleBuf && !b1DoubleBuf) {
+        self->ctx.a1TPing_ = l1TBuf_.Get<typename Intf::SrcAT>()[0];
+        self->ctx.a1TPong_ = l1TBuf_.Get<typename Intf::SrcAT>()[l1Used];
+        self->ctx.b1TPing_ = l1TBuf_.Get<typename Intf::SrcBT>()[aMatrixByteSizeAligned];
+    } else if (b1DoubleBuf && !a1DoubleBuf) {
+        self->ctx.a1TPing_ = l1TBuf_.Get<typename Intf::SrcAT>()[bMatrixByteSizeAligned];
+        self->ctx.b1TPing_ = l1TBuf_.Get<typename Intf::SrcBT>()[0];
+        self->ctx.b1TPong_ = l1TBuf_.Get<typename Intf::SrcBT>()[l1Used];
+    } else {
+        // 都开db或者都没开的场景按默认分块
+        self->ctx.a1TPing_ = l1TBuf_.Get<typename Intf::SrcAT>()[0];
+        self->ctx.a1TPong_ = l1TBuf_.Get<typename Intf::SrcAT>()[halfL1Size];
+        self->ctx.b1TPing_ = l1TBuf_.Get<typename Intf::SrcBT>()[aMatrixByteSizeAligned];
+        self->ctx.b1TPong_ = l1TBuf_.Get<typename Intf::SrcBT>()[halfL1Size + aMatrixByteSizeAligned];
+    }
+
     if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIC_SCALAR {
-            self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, bMatrixByteSize);
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
             if (b1DoubleBuf) {
-                self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, bMatrixByteSize);
                 SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
             }
         }
-    } else {
-        self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, bMatrixByteSize);
-        if (b1DoubleBuf) {
-            self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, bMatrixByteSize);
-        }
     }
 
     if ASCEND_IS_AIC_SCALAR {
-        self->ctx.pipe_.InitBuffer(self->ctx.a1Ping_, aMatrixByteSize);
         SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
         if (a1DoubleBuf) {
-            self->ctx.pipe_.InitBuffer(self->ctx.a1Pong_, aMatrixByteSize);
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
         }
-    }
 
-    if ASCEND_IS_AIC_SCALAR {
-        self->ctx.a1PingPongFlag_ = true;
-        self->ctx.b1PingPongFlag_ = true;
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
             self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);

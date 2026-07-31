@@ -450,7 +450,6 @@ __aicore__ inline void LoadGmDataToB1DHWCN2NzTranspose(Intf* self, uint32_t curC
 template <class Intf, class src1_T, bool ksCoutFullLoad>
 __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkIdx)
 {
-    LocalTensor<typename Intf::SrcBT> useB1Buf = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
     event_t b1EventId = GetB1EventIdByFlag(self->ctx.b1PingPongFlag_);
     WaitFlag<HardEvent::MTE1_MTE2>(b1EventId);
 
@@ -469,9 +468,11 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
                                        curCinIdx +
                                        curDkIdx * self->ctx.tiling_->hkWk * AlignUp16(self->ctx.tiling_->cinG);
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-            LoadToB1Nd2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+            LoadToB1Nd2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset,
+                                   GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_));
         } else {
-            LoadToB1Nd2NzForKernelSplit(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+            LoadToB1Nd2NzForKernelSplit(self, curCinSize, curCoutSize, out2B1SrcAddrOffset,
+                                        GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_));
         }
     } else {
         if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
@@ -479,20 +480,23 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
                                                self->ctx.tiling_->dkHkWk +
                                            curCinIdx * self->ctx.tiling_->dkHkWk + curDkIdx * self->ctx.tiling_->hkWk +
                                            self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_;
-            LoadGmDataToB1ForDn2Nz<Intf, ksCoutFullLoad>(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+            LoadGmDataToB1ForDn2Nz<Intf, ksCoutFullLoad>(self, curCinSize, curCoutSize, out2B1SrcAddrOffset,
+                                                         GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_));
         } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::DHWCN) {
             uint64_t out2B1SrcAddrOffset = curCoutIdx + static_cast<uint64_t>(curCinIdx) * self->ctx.tiling_->cout +
                                            (curDkIdx * self->ctx.tiling_->hkWk +
                                             self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) *
                                                self->ctx.tiling_->cinG * self->ctx.tiling_->cout;
-            LoadGmDataToB1DHWCN2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+            LoadGmDataToB1DHWCN2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset,
+                                            GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_));
         } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::FRACTALZ) {
             uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->hkWk *
                                                AlignUp16(self->ctx.tiling_->cinG) +
                                            (self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) *
                                                self->ctx.tiling_->cinG * self->ctx.tiling_->c0 +
                                            curCinIdx * self->ctx.tiling_->c0;
-            LoadGmDataToB1ForFz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+            LoadGmDataToB1ForFz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset,
+                                GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_));
         } else { // NDHWC
             uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->cinG *
                                                self->ctx.tiling_->dkHkWk +
@@ -500,7 +504,8 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
                                            (curDkIdx * self->ctx.tiling_->hkWk +
                                             self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) *
                                                self->ctx.tiling_->cinG;
-            LoadGmDataToB1ForNd2Nz<Intf, ksCoutFullLoad>(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+            LoadGmDataToB1ForNd2Nz<Intf, ksCoutFullLoad>(self, curCinSize, curCoutSize, out2B1SrcAddrOffset,
+                                                         GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_));
         }
     }
 
