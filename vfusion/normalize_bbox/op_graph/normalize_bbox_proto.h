@@ -15,7 +15,7 @@
  * Declares the graph-level prototype so NormalizeBBox is usable in GE graph mode
  * (compiled into libopgraph_nn.so via add_graph_plugin_sources).
  * Compared with the legacy built-in declaration (nn_detect_ops.h, fp16/fp32 only),
- * this prototype additionally declares DT_BF16, consistent with the OpDef/aclnn/kernel
+ * this prototype additionally declares DT_BF16, consistent with the OpDef/kernel
  * implementations delivered in this repository (Ascend950).
  */
 #ifndef OPS_VFUSION_NORMALIZE_BBOX_PROTO_H_
