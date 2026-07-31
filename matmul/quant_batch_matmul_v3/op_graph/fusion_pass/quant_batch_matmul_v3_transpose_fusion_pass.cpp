@@ -41,8 +41,6 @@
 
 #include <algorithm>
 #include <array>
-#include <map>
-#include <string>
 #include <vector>
 
 #include "ge/fusion/pass/pattern_fusion_pass.h"
@@ -102,18 +100,16 @@ bool IsTransposeType(const GNodePtr& node)
 // 边方向：srcNode:srcOutputPort  --->  dstNode:dstInputPort
 // 返回srcNode，并可选地将源节点输出端口写入srcOutputPort。
 // torchair框架会为可选输入创建占位节点，GEIR框架不会。
-// GEIR中可选输入未连接时不创建anchor，且实际anchor索引可能与IR定义索引不同
-// （如offset/bias不存在时pertoken_scale的实际索引可能不是5）。
-// 通过GetInputIndexByName按IR名字解析实际索引，再用该索引获取输入节点。
+// pertoken_scale是可选输入，GEIR中未连接时不创建anchor，直接按IR index(5)访问
+// 会打印GELOGE错误日志。通过GetInputIndexByName判断pertoken_scale是否存在，
+// 存在则用解析到的实际索引获取输入节点，不存在则返回nullptr。
 GNodePtr GetInputNode(const GNode& dstNode, int64_t dstInputPort, int64_t* srcOutputPort = nullptr)
 {
-    static const std::map<int64_t, std::string> irInputNames = {
-        {X1_INDEX, "x1"}, {X2_INDEX, "x2"}, {X2_SCALE_INDEX, "scale"}, {X1_SCALE_INDEX, "pertoken_scale"}};
-    auto it = irInputNames.find(dstInputPort);
     int32_t actualIndex = static_cast<int32_t>(dstInputPort);
-    if (it != irInputNames.end()) {
-        if (const_cast<GNode&>(dstNode).GetInputIndexByName(AscendString(it->second.c_str()), actualIndex) !=
-            GRAPH_SUCCESS) {
+    if (dstInputPort == X1_SCALE_INDEX) {
+        if (const_cast<GNode&>(dstNode).GetInputIndexByName(AscendString("pertoken_scale"), actualIndex) !=
+                GRAPH_SUCCESS ||
+            actualIndex < 0) {
             if (srcOutputPort != nullptr) {
                 *srcOutputPort = 0;
             }
