@@ -31,6 +31,7 @@ public:
 
 protected:
     bool IsCapable() override;
+    std::vector<size_t> GetWorkspaceSize() const override;
 };
 
 class FusedMatMulBatchStreamKTiling : public BatchMatMulV3BasicStreamKTiling {

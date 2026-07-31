@@ -168,6 +168,9 @@ public:
 
     __aicore__ inline bool CheckIsSkScene(int64_t tileIdx)
     {
+        if (tileNum_ <= totalMNTileNumInDP_) {
+            return false;
+        }
         return CeilDiv((tileIdx + 1), usedCoreNum_) == CeilDiv(tileNum_, usedCoreNum_); // true is sk, false is dp
     }
 
@@ -185,6 +188,42 @@ public:
             kTileIdx_ = 0;
             mnIdxInCurLoop = mnkTileIdx / curKTileNum_;
         }
+        DecodeMnIdx(mnIdxInCurLoop);
+    }
+
+    __aicore__ inline BlockShape GetMnTileShape(int64_t mnIdx)
+    {
+        int64_t perBatch = mTileNum_ * nTileNum_;
+        int64_t b = mnIdx / perBatch;
+        int64_t mnInBatch = mnIdx % perBatch;
+        bTileIdx_ = b;
+        DecodeMnIdx(mnInBatch);
+        int64_t tailL1M = m_ - (mTileNum_ - 1) * mL1_;
+        int64_t tailL1N = n_ - (nTileNum_ - 1) * nL1_;
+        int64_t blkM = (mTileIdx_ == (mTileNum_ - 1)) ? tailL1M : mL1_;
+        int64_t blkN = (nTileIdx_ == (nTileNum_ - 1)) ? tailL1N : nL1_;
+        return {blkM, blkN, 0, 0};
+    }
+
+    __aicore__ inline bool IsMnTileSk(int64_t mnIdx)
+    {
+        if (tileNum_ <= totalMNTileNumInDP_) {
+            return false; // pure-DP: no SK tiles
+        }
+        return mnIdx >= totalMNTileNumInDP_;
+    }
+
+    __aicore__ inline int64_t GetMnTileNum() { return mTileNum_ * nTileNum_ * batch_; }
+
+    __aicore__ inline int64_t GetSkKTileNum() { return skKTileNum_; }
+
+    __aicore__ inline int64_t GetSkKSingleCoreK() { return skKSingleCore_; }
+
+    __aicore__ inline BlockCoord GetMnTileCoord() { return {mTileIdx_, nTileIdx_, 0, bTileIdx_}; }
+
+private:
+    __aicore__ inline void DecodeMnIdx(int64_t mnIdxInCurLoop)
+    {
         int64_t mainWindow = AscendC::Std::min(WINDOW_LEN, mTileNum_);
         int64_t mainRow = mTileNum_ / mainWindow - 1UL;
         int64_t tailWindow = mTileNum_ - mainRow * mainWindow;
