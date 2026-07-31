@@ -16,6 +16,7 @@
 #include "op_host/tiling_util.h"
 #include "op_api/runtime2_util.h"
 #include "layer_norm_tiling_arch35.h"
+// CI测试
 
 namespace optiling {
 static ge::graphStatus TilingPrepare4LayerNorm(gert::TilingParseContext* context)

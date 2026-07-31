@@ -18,6 +18,7 @@
 
 #include "layer_norm_v4_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
+// CI测试
 
 namespace LayerNormV4 {
 using namespace AscendC;
