@@ -818,13 +818,6 @@ bool CheckNonContiguousShapeSupport(MmOpInfo& mmOpInfo)
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not support this shape in sk or dp-sk tiling.");
         return false;
     }
-    // 判断小于一轮
-    uint64_t mCore = MathUtil::CeilDivision(mmOpInfo.shapeInfo.mDim, BASIC_BLOCK_SIZE_256);
-    uint64_t nCore = MathUtil::CeilDivision(mmOpInfo.shapeInfo.nDim, BASIC_BLOCK_SIZE_256);
-    if (mCore * nCore > static_cast<uint64_t>(mmOpInfo.aiCoreCnt)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "mCnt[%lu] and nCnt[%lu] is not in matmulv3 basic shape range", mCore, nCore);
-        return false;
-    }
     // 非FP32大K
     if (mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT && !mmOpInfo.enableHf32 &&
         mmOpInfo.shapeInfo.kDim > FP32_SPLIT_K_THRESHOLD) {
