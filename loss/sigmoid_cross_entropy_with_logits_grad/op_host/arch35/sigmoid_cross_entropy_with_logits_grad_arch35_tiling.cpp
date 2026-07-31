@@ -85,11 +85,9 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
     OP_CHECK_NULL_WITH_CONTEXT(context, doutShapePtr);
     auto doutShape = doutShapePtr->GetStorageShape();
     OP_CHECK_IF(predictShape.GetShapeSize() != targetShape.GetShapeSize(),
-                OP_LOGE(nodeName, "predict and target shape size must be equal"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(nodeName, "predict and target shape size must be equal"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(predictShape.GetShapeSize() != doutShape.GetShapeSize(),
-                OP_LOGE(nodeName, "predict and dout shape size must be equal"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(nodeName, "predict and dout shape size must be equal"), return ge::GRAPH_FAILED);
 
     SigmoidCrossEntropyWithLogitsGradTilingData*
         tilingData = context->GetTilingData<SigmoidCrossEntropyWithLogitsGradTilingData>();
