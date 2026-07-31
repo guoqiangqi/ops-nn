@@ -616,17 +616,17 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                         DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
                                         srcStride, 0});
                 if (loopK > 1) continue;
-                AscendC::PipeBarrier<PIPE_ALL>();
-                printf("\ngm:\n");
-                for (uint32_t d = 0; d < 32; d++) {
-                    printf(" %d", static_cast<int>(x1GmInt8.GetValue(gmBaseByte + j * 32U + d)));
-                }
-                AscendC::PipeBarrier<PIPE_ALL>();
+                // AscendC::PipeBarrier<PIPE_ALL>();
+                // printf("\ngm:\n");
+                // for (uint32_t d = 0; d < 32; d++) {
+                //     printf(" %d", static_cast<int>(x1GmInt8.GetValue(gmBaseByte + j * 32U + d)));
+                // }
                 // printf("\nl1:\n");
                 // for (uint32_t d = 0; d < 32; d++) {
                 //     printf(" %d", static_cast<int>(x1L1Raw.GetValue(j * 16U * 32U + d)));
                 // }
                 // DumpTensor(x1GmInt8, 100, 256);
+                AscendC::PipeBarrier<PIPE_ALL>();
                 DumpTensor(x1L1Raw[j * baseM_ * 32U], 101, 64);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
