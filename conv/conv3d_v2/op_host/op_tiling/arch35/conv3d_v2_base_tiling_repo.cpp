@@ -103,7 +103,6 @@ bool Conv3dBaseTilingV2::TranslateRepoTiling(tuningtiling::TuningTilingDefPtr& t
     flagInfo_.convGroupType = GetGroupsInfo();
     TranslateApiTilingAux(convRepoTiling);
 
-
     return true;
 }
 
