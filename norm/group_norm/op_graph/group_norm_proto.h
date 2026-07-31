@@ -22,6 +22,9 @@ namespace ge {
 /**
 * @brief Performs group normalization . \n
 
+* @par Supported Platforms:
+* @li In graph mode, GroupNorm supports only Ascend 950.
+
 * @par Inputs:
 * Three inputs
 * @li x: A ND tensor of type float16, bfloat16 or float32. The input feature map will be processed by group normalization.
