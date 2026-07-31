@@ -27,14 +27,20 @@ from functools import reduce
 __golden__ = {"kernel": {"group_norm_grad": "group_norm_grad_golden"}}
 
 
-def group_norm_grad_golden(dy, mean, rstd, x, gamma,
-                           *,
-                           num_groups: int,
-                           data_format: str = "NCHW",
-                           dx_is_require: bool = True,
-                           dgamma_is_require: bool = True,
-                           dbeta_is_require: bool = True,
-                           **kwargs):
+def group_norm_grad_golden(
+    dy,
+    mean,
+    rstd,
+    x,
+    gamma,
+    *,
+    num_groups: int,
+    data_format: str = "NCHW",
+    dx_is_require: bool = True,
+    dgamma_is_require: bool = True,
+    dbeta_is_require: bool = True,
+    **kwargs,
+):
     import torch
 
     x_dtype = x.dtype
@@ -55,7 +61,7 @@ def group_norm_grad_golden(dy, mean, rstd, x, gamma,
         gamma = gamma.astype("float32")
 
     def _to_torch(arr):
-        if arr.dtype.name == 'bfloat16':
+        if arr.dtype.name == "bfloat16":
             return torch.from_numpy(arr.view(np.int16)).view(torch.bfloat16)
         return torch.from_numpy(arr)
 
@@ -73,9 +79,17 @@ def group_norm_grad_golden(dy, mean, rstd, x, gamma,
         gamma_tensor = gamma_tensor.to(torch.float32)
 
     grad_x, grad_gamma, grad_beta = torch.ops.aten.native_group_norm_backward(
-        dy_tensor, x_tensor, mean_tensor, rstd_tensor, gamma_tensor,
-        N, C, HxW, num_groups,
-        [dx_is_require, dgamma_is_require, dbeta_is_require])
+        dy_tensor,
+        x_tensor,
+        mean_tensor,
+        rstd_tensor,
+        gamma_tensor,
+        N,
+        C,
+        HxW,
+        num_groups,
+        [dx_is_require, dgamma_is_require, dbeta_is_require],
+    )
 
     if dx_is_require:
         grad_x = grad_x.numpy().astype(x_dtype)

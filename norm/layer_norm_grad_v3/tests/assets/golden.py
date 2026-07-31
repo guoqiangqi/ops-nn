@@ -36,8 +36,15 @@ def layer_norm_grad_v3_golden(dy, x, rstd, mean, gamma, *, output_mask=None, **k
     normalized_shape = tensor_gamma.shape
 
     tensor_dx, tensor_dw, tensor_db = torch.ops.aten.native_layer_norm_backward(
-        tensor_dy, tensor_x, normalized_shape, tensor_mean, tensor_rstd,
-        tensor_gamma, tensor_gamma, output_mask)
+        tensor_dy,
+        tensor_x,
+        normalized_shape,
+        tensor_mean,
+        tensor_rstd,
+        tensor_gamma,
+        tensor_gamma,
+        output_mask,
+    )
 
     out_dtypes = kwargs.get("output_dtypes", ["float32", "float32", "float32"])
     convert_to_float = any("bfloat16" in str(dtype) for dtype in out_dtypes)

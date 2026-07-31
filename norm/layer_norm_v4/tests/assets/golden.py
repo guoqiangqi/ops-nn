@@ -21,7 +21,9 @@ def _np_dtype(dtype_str):
     return dtype_str
 
 
-def layer_norm_v4_golden(x, normalized_shape, gamma=None, beta=None, *, epsilon=1e-5, **kwargs):
+def layer_norm_v4_golden(
+    x, normalized_shape, gamma=None, beta=None, *, epsilon=1e-5, **kwargs
+):
     import torch
 
     tensor_x = torch.from_numpy(x.astype(np.float64))
@@ -38,7 +40,8 @@ def layer_norm_v4_golden(x, normalized_shape, gamma=None, beta=None, *, epsilon=
         tensor_beta = None
 
     tensor_out, tensor_mean, tensor_rstd = torch.ops.aten.native_layer_norm(
-        tensor_x, normalized_shape_tuple, tensor_gamma, tensor_beta, epsilon)
+        tensor_x, normalized_shape_tuple, tensor_gamma, tensor_beta, epsilon
+    )
 
     if "bfloat16" in str(tensor_out.dtype):
         numpy_out = tensor_out.float().numpy()

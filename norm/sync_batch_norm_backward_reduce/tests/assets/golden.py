@@ -12,10 +12,16 @@
 
 import numpy as np
 
-__golden__ = {"kernel": {"sync_batch_norm_backward_reduce": "sync_batch_norm_backward_reduce_golden"}}
+__golden__ = {
+    "kernel": {
+        "sync_batch_norm_backward_reduce": "sync_batch_norm_backward_reduce_golden"
+    }
+}
 
 
-def sync_batch_norm_backward_reduce_golden(sum_dy, sum_dy_dx_pad, mean, invert_std, **kwargs):
+def sync_batch_norm_backward_reduce_golden(
+    sum_dy, sum_dy_dx_pad, mean, invert_std, **kwargs
+):
     ori_dtype = sum_dy.dtype
 
     sum_dy_fp32 = sum_dy.astype(np.float32)
@@ -27,4 +33,6 @@ def sync_batch_norm_backward_reduce_golden(sum_dy, sum_dy_dx_pad, mean, invert_s
     sum_dy_xmu = np.subtract(sum_dy_dx_pad_fp32, dy_mean)
     grad_weight_res = np.multiply(sum_dy_xmu, invert_std_fp32)
 
-    return sum_dy_xmu.astype(ori_dtype, copy=False), grad_weight_res.astype(ori_dtype, copy=False)
+    return sum_dy_xmu.astype(ori_dtype, copy=False), grad_weight_res.astype(
+        ori_dtype, copy=False
+    )

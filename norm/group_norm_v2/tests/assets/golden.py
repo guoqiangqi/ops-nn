@@ -24,13 +24,17 @@ import numpy as np
 __golden__ = {"kernel": {"group_norm_v2": "group_norm_v2_golden"}}
 
 
-def group_norm_v2_golden(x, gamma=None, beta=None,
-                         *,
-                         num_groups: int,
-                         data_format: str = "NHWC",
-                         eps: float = 1e-5,
-                         is_training: bool = True,
-                         **kwargs):
+def group_norm_v2_golden(
+    x,
+    gamma=None,
+    beta=None,
+    *,
+    num_groups: int,
+    data_format: str = "NHWC",
+    eps: float = 1e-5,
+    is_training: bool = True,
+    **kwargs,
+):
     import torch
 
     x_dtype = x.dtype
@@ -63,9 +67,18 @@ def group_norm_v2_golden(x, gamma=None, beta=None,
         return x.astype(x_dtype, copy=False), nan_array, nan_array
     else:
         res = torch.ops.aten.native_group_norm(
-            input=tensor_x, weight=tensor_gamma, bias=tensor_beta,
-            N=shape_x[0], C=shape_x[1], HxW=hw, group=num_groups, eps=eps)
+            input=tensor_x,
+            weight=tensor_gamma,
+            bias=tensor_beta,
+            N=shape_x[0],
+            C=shape_x[1],
+            HxW=hw,
+            group=num_groups,
+            eps=eps,
+        )
 
-        return (res[0].numpy().astype(x_dtype, copy=False),
-                res[1].numpy().astype(x_dtype, copy=False),
-                res[2].numpy().astype(x_dtype, copy=False))
+        return (
+            res[0].numpy().astype(x_dtype, copy=False),
+            res[1].numpy().astype(x_dtype, copy=False),
+            res[2].numpy().astype(x_dtype, copy=False),
+        )

@@ -21,7 +21,9 @@ def _np_dtype(dtype_str):
     return dtype_str
 
 
-def layer_norm_golden(x, gamma, beta, *, begin_norm_axis=0, begin_params_axis=0, epsilon=1e-12, **kwargs):
+def layer_norm_golden(
+    x, gamma, beta, *, begin_norm_axis=0, begin_params_axis=0, epsilon=1e-12, **kwargs
+):
     import torch
 
     tensor_x = torch.from_numpy(x.astype(np.float64))
@@ -30,7 +32,8 @@ def layer_norm_golden(x, gamma, beta, *, begin_norm_axis=0, begin_params_axis=0,
     normalized_shape = tensor_gamma.shape
 
     tensor_out, tensor_mean, tensor_rstd = torch.ops.aten.native_layer_norm(
-        tensor_x, normalized_shape, tensor_gamma, tensor_beta, epsilon)
+        tensor_x, normalized_shape, tensor_gamma, tensor_beta, epsilon
+    )
 
     numpy_out = tensor_out.numpy()
     numpy_mean = tensor_mean.numpy()

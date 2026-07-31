@@ -12,10 +12,16 @@
 
 import numpy as np
 
-__golden__ = {"kernel": {"sync_batch_norm_backward_elemt": "sync_batch_norm_backward_elemt_golden"}}
+__golden__ = {
+    "kernel": {
+        "sync_batch_norm_backward_elemt": "sync_batch_norm_backward_elemt_golden"
+    }
+}
 
 
-def sync_batch_norm_backward_elemt_golden(grad_out, save_input, mean, invstd, weight, mean_dy, mean_dy_xmu, **kwargs):
+def sync_batch_norm_backward_elemt_golden(
+    grad_out, save_input, mean, invstd, weight, mean_dy, mean_dy_xmu, **kwargs
+):
     ori_dtype = grad_out.dtype
 
     grad_out_fp32 = grad_out.astype(np.float32)
