@@ -494,7 +494,7 @@ aclnnStatus BatchNormV3Proc(const aclTensor* input, const aclTensor* weight, con
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus BatchNormProcDavid(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
+aclnnStatus BatchNormProcRegbase(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
                                aclTensor* runningMean, aclTensor* runningVar, float momentum, float eps, bool training,
                                aclTensor** output, aclTensor* saveMean, aclTensor* saveInvstd, aclOpExecutor* executor)
 {
@@ -636,7 +636,7 @@ aclnnStatus BatchNorm(const aclTensor* input, const aclTensor* weight, const acl
 
     aclTensor* result = nullptr;
     if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
-        CHECK_RET(BatchNormProcDavid(inputPre, weight, bias, runningMean, runningVar, momentum, eps, training, &result,
+        CHECK_RET(BatchNormProcRegbase(inputPre, weight, bias, runningMean, runningVar, momentum, eps, training, &result,
                                      saveMean, saveInvstd, executor) == ACLNN_SUCCESS,
                   ACLNN_ERR_INNER_NULLPTR);
     } else if (isBNV3Supported(inputPre) && training) {
