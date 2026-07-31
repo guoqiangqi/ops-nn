@@ -885,13 +885,14 @@ TEST(QuantBatchMatmulV3TilingCsv, ShouldLoadValidCases)
 }
 
 static BaseBlockRes ComputeStreamKBaseBlock(bool isMxPerGroup, bool transA, bool transB, ge::DataType aDtype,
-                                            ge::DataType bDtype)
+                                            ge::DataType bDtype, uint64_t mSize = 256UL,
+                                            uint64_t nSize = 256UL, uint64_t kSize = 1000UL)
 {
     QuantBatchMatmulInfo inputParams{};
     inputParams.opName = "QuantBatchMatmulV3StreamKSingleCoreKAlignUt";
-    inputParams.mSize = 256UL;
-    inputParams.nSize = 256UL;
-    inputParams.kSize = 1000UL;
+    inputParams.mSize = mSize;
+    inputParams.nSize = nSize;
+    inputParams.kSize = kSize;
     inputParams.batchC = 1UL;
     inputParams.transA = transA;
     inputParams.transB = transB;
@@ -932,6 +933,17 @@ TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, MxStreamKAlignsEveryTransposeTo2
             EXPECT_EQ(GetSizeWithDataType(result.singleCoreK, ge::DT_FLOAT4_E2M1) % 256UL, 0UL);
         }
     }
+}
+
+TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKKeepsByteAlignmentWhenBaseKIsNotFactor)
+{
+    const auto result =
+        ComputeStreamKBaseBlock(false, false, false, ge::DT_INT8, ge::DT_INT8, 270UL, 16UL, 8192UL);
+
+    ASSERT_EQ(result.baseK, 224UL);
+    EXPECT_EQ(result.singleCoreK, 768UL);
+    EXPECT_EQ(GetSizeWithDataType(result.singleCoreK, ge::DT_INT8) % 256UL, 0UL);
+    EXPECT_NE(result.singleCoreK % result.baseK, 0UL);
 }
 
 TEST_P(TestQuantBatchMatmulV3Tiling, generalTest) { GetParam().Test(); }

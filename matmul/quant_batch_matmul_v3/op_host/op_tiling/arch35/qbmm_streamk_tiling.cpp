@@ -881,7 +881,7 @@ bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
     }
 
     // 非 MX StreamK 路径把 raw accumulator 写入 workspace，最终在 AIV/UB 上统一做 scale/bias 反量化。
-    // float/bf16 scale 直接作为数值乘；uint64/int64 scale 按低 32bit 的 deq_scale 编码解出 fp32 后再乘。
+    // X2 scale 按 Fixpipe 乘法字段掩码后再乘；uint64/int64 输入从低 32bit 的 deq_scale 编码中取该字段。
     const bool isIntScale = inputParams_.scaleDtype == ge::DT_UINT64 ||
                             inputParams_.scaleDtype == ge::DT_INT64;
     const bool isFloatScale = inputParams_.scaleDtype == ge::DT_FLOAT ||
@@ -925,7 +925,8 @@ bool QBMMV3StreamKTiling::IsCapable()
     bool isMxInput = IsMxInput();
     bool isPertensorStreamKInput = IsPertensorStreamKInput();
     if (!isMxInput && !isPertensorStreamKInput) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports MX per-group or non-MX per-tensor vector-dequant input.");
+        OP_LOGD(inputParams_.opName,
+                "QBMM StreamK only supports MX per-group or non-MX per-tensor vector-dequant input.");
         return false;
     }
     if (inputParams_.batchC != 1UL) {
@@ -978,14 +979,6 @@ bool QBMMV3StreamKTiling::CalcBaseBlock()
     basicTiling_.singleCoreM = std::min(inputParams_.mSize, baseBlockRes.baseM);
     basicTiling_.singleCoreN = std::min(inputParams_.nSize, baseBlockRes.baseN);
     basicTiling_.singleCoreK = static_cast<uint32_t>(baseBlockRes.singleCoreK);
-    if (!inputParams_.isMxPerGroup && basicTiling_.baseK != 0U) {
-        // 非 MX 的 vector-dequant StreamK 会把每个 split-K partial 写入 workspace 后再由 AIV reduce。
-        // singleCoreK 如果不是 baseK 的整数倍，每个 partial 都会产生一个很小的 K 尾块；fp8/hif8
-        // 底层 MMAD/L0C 搬出对这种重复尾块很敏感，所以这里对齐到 baseK，只保留全局最后一个 K 尾块。
-        uint64_t alignedSingleCoreK = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.singleCoreK),
-                                                     static_cast<uint64_t>(basicTiling_.baseK));
-        basicTiling_.singleCoreK = static_cast<uint32_t>(std::min<uint64_t>(inputParams_.kSize, alignedSingleCoreK));
-    }
     mCnt_ = baseBlockRes.mCnt;
     nCnt_ = baseBlockRes.nCnt;
     streamKCnt_ = baseBlockRes.streamKCnt;
