@@ -2092,6 +2092,32 @@ static aclnnStatus GenConvMmDwInputByMode(BatchMatmulInput& batchMmInput, Convol
     return ACLNN_SUCCESS;
 }
 
+static aclnnStatus GenConvMmDwInputBy1x1Mode(BatchMatmulInput& batchMmInput, ConvolutionBackwardInputTensor& inputTensor,
+                                             aclOpExecutor* executor)
+{
+    auto gradOutput = inputTensor.gradOutput;
+    auto input = inputTensor.input;
+    op::Shape gradOutputShape2d = op::Shape(
+        {1, gradOutput->GetViewShape()[1],
+         CalcCountByAxisVec(gradOutput->GetViewShape(), {2, 3, 4})});
+    auto gradOutput2d = ViewWithShape(gradOutput, gradOutputShape2d, executor);
+    CHECK_RET(gradOutput2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto gradOutputND = l0op::ReFormat(gradOutput2d, op::Format::FORMAT_ND);
+
+    op::Shape inputShape2d = op::Shape(
+        {1, input->GetViewShape()[1],
+         CalcCountByAxisVec(input->GetViewShape(), {2, 3, 4})});
+    auto input2d = ViewWithShape(input, inputShape2d, executor);
+    CHECK_RET(input2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto inputND = l0op::ReFormat(input2d, op::Format::FORMAT_ND);
+
+    batchMmInput.leftData = gradOutputND;
+    batchMmInput.isLeftTranspose = false;
+    batchMmInput.rightData = inputND;
+    batchMmInput.isRightTranspose = true;
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus GenConvMmDwOutputByMode(aclTensor*& mmDwOutput, ConvolutionBackwardResult& outputTensor,
                                            aclOpExecutor* executor, [[maybe_unused]] Conv3DBp2MmMode conv2MmMode)
 {
@@ -2113,10 +2139,11 @@ static aclnnStatus GenConvMmDwOutputByMode(aclTensor*& mmDwOutput, ConvolutionBa
 static aclnnStatus CalculateConv3DBackwardDwByMmMode(ConvolutionBackwardInputTensor& inputTensor,
                                                      ConvolutionBackwardResult& outputTensor,
                                                      ConvolutionBackwardParams& params, aclOpExecutor* executor,
-                                                     Conv3DBp2MmMode conv2MmMode)
+                                                     Conv3DBp2MmMode conv2MmMode, bool is1x1 = false)
 {
     BatchMatmulInput batchMmInput;
-    auto status = GenConvMmDwInputByMode(batchMmInput, inputTensor, executor);
+    auto status = is1x1 ? GenConvMmDwInputBy1x1Mode(batchMmInput, inputTensor, executor) :
+                         GenConvMmDwInputByMode(batchMmInput, inputTensor, executor);
     if (status != ACLNN_SUCCESS) {
         return status;
     }
@@ -2239,6 +2266,40 @@ static bool IsW1B1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTens
     return true;
 }
 
+static bool Is1x1DwSupportMatmul(const ConvolutionBackwardInputTensor& inputTensor,
+                                 const ConvolutionBackwardParams& params)
+{
+    op::Shape weightShape = inputTensor.weight->GetViewShape();
+    // 5D NCDHW weight + 1x1x1 kernel
+    if (weightShape.GetDimNum() != 5 || weightShape[2] != 1 || weightShape[3] != 1 || weightShape[4] != 1) {
+        return false;
+    }
+    // batch=1
+    if (inputTensor.input->GetViewShape()[0] != 1) {
+        return false;
+    }
+    // groups=1
+    if (params.groups != 1) {
+        return false;
+    }
+    // stride=1
+    if ((*params.stride)[CONV3D_ATTR_D_IDX] != 1 || (*params.stride)[CONV3D_ATTR_H_IDX] != 1 ||
+        (*params.stride)[CONV3D_ATTR_W_IDX] != 1) {
+        return false;
+    }
+    // pad=0
+    if ((*params.padding)[CONV3D_ATTR_D_IDX] != 0 || (*params.padding)[CONV3D_ATTR_H_IDX] != 0 ||
+        (*params.padding)[CONV3D_ATTR_W_IDX] != 0) {
+        return false;
+    }
+    // dilation=1
+    if ((*params.dilation)[CONV3D_ATTR_D_IDX] != 1 || (*params.dilation)[CONV3D_ATTR_H_IDX] != 1 ||
+        (*params.dilation)[CONV3D_ATTR_W_IDX] != 1) {
+        return false;
+    }
+    return true;
+}
+
 static aclnnStatus CalculateW1B1FmNDxByMm(ConvolutionBackwardInputTensor& inputTensor,
                                           ConvolutionBackwardResult& outputTensor, ConvolutionBackwardParams& params,
                                           aclOpExecutor* executor)
@@ -2326,9 +2387,14 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
             conv3DBp2MatmulMask[0] = true;
         }
     }
-    // 当前dw的实现仅支持FM等于Kernel场景
-    if ((*params.outputMask)[1] && conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL) {
-        auto status = CalculateConv3DBackwardDwByMmMode(inputTensor, outputTensor, params, executor, conv2MmMode);
+    // dw: FM=KERNEL场景 或 1x1x1 kernel + batch=1 + stride=1 + pad=0 + dilation=1 + groups=1场景
+    // 两者都满足时优先走FM=KERNEL原有逻辑
+    bool is1x1Dw = Is1x1DwSupportMatmul(inputTensor, params) &&
+                   conv2MmMode != Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL;
+    if ((*params.outputMask)[1] &&
+        (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL || is1x1Dw)) {
+        auto status = CalculateConv3DBackwardDwByMmMode(inputTensor, outputTensor, params, executor, conv2MmMode,
+                                                        is1x1Dw);
         CHECK_RET(status == ACLNN_SUCCESS, status);
         conv3DBp2MatmulMask[1] = true;
     }
