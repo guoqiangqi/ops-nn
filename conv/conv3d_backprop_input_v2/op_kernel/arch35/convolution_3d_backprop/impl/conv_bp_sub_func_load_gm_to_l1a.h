@@ -506,9 +506,11 @@ __aicore__ inline void LoadToA1(Intf* self, uint32_t kIdx, uint32_t curDoutIdx, 
     WaitFlag<HardEvent::MTE1_MTE2>(a1EventId);
 
     if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
-        LoadToA1ForDn2Nz<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_), kIdx, curDoutIdx);
+        LoadToA1ForDn2Nz<Intf, typename Intf::SrcAT, ksCoutFullLoad>(
+            self, self->ctx.a1PingPongFlag_ ? self->ctx.a1TPing_ : self->ctx.a1TPong_, kIdx, curDoutIdx);
     } else {
-        LoadToA1ForNd2Nz<Intf, typename Intf::SrcAT>(self, GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_), kIdx, curDoutIdx);
+        LoadToA1ForNd2Nz<Intf, typename Intf::SrcAT>(
+            self, self->ctx.a1PingPongFlag_ ? self->ctx.a1TPing_ : self->ctx.a1TPong_, kIdx, curDoutIdx);
     }
     SetFlag<HardEvent::MTE2_MTE1>(a1EventId);
 }

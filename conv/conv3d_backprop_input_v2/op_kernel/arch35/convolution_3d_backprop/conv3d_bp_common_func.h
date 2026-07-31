@@ -28,12 +28,6 @@ constexpr event_t EVENT_ID_L1_A1_PONG = static_cast<event_t>(1);
 constexpr event_t EVENT_ID_L1_B1_PING = static_cast<event_t>(2);
 constexpr event_t EVENT_ID_L1_B1_PONG = static_cast<event_t>(3);
 
-template <class Intf>
-__aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, bool flag)
-{
-    return flag ? self->ctx.a1TPing_ : self->ctx.a1TPong_;
-}
-
 __aicore__ inline event_t GetA1EventIdByFlag(bool flag)
 {
     return flag ? EVENT_ID_L1_A1_PING : EVENT_ID_L1_A1_PONG;
@@ -42,12 +36,6 @@ __aicore__ inline event_t GetA1EventIdByFlag(bool flag)
 __aicore__ inline event_t GetB1EventIdByFlag(bool flag)
 {
     return flag ? EVENT_ID_L1_B1_PING : EVENT_ID_L1_B1_PONG;
-}
-
-template <class Intf>
-__aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1TbufByFlag(Intf* self, bool flag)
-{
-    return flag ? self->ctx.b1TPing_ : self->ctx.b1TPong_;
 }
 } // namespace Convolution3DBackpropFunc
 
@@ -182,7 +170,7 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
         WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curA1EventId_);
     }
 
-    LoadToA2<Intf>(self, GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_), l0a);
+    LoadToA2<Intf>(self, self->ctx.a1PingPongFlag_ ? self->ctx.a1TPing_ : self->ctx.a1TPong_, l0a);
 
     if ((l0aKIdx == curStepKa - 1) &&
         (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_))) {
@@ -200,7 +188,7 @@ static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t 
         WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curA1EventId_);
     }
 
-    LoadToA2<Intf>(self, GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_), l0a);
+    LoadToA2<Intf>(self, self->ctx.a1PingPongFlag_ ? self->ctx.a1TPing_ : self->ctx.a1TPong_, l0a);
 
     if (l0aKIdx == curStepKa - 1) {
         SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curA1EventId_);
@@ -218,7 +206,7 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
         WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curB1EventId_);
     }
 
-    LoadToB2<Intf, ksCoutFullLoad>(self, GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_), l0bKIdx, l0b);
+    LoadToB2<Intf, ksCoutFullLoad>(self, self->ctx.b1PingPongFlag_ ? self->ctx.b1TPing_ : self->ctx.b1TPong_, l0bKIdx, l0b);
 
     if ((l0bKIdx == curStepKb - 1) &&
         (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
@@ -243,7 +231,7 @@ static __aicore__ inline void ComputeL0BForTBufData(Intf* self, uint32_t l0bKIdx
     }
 
     if ASCEND_IS_AIC_SCALAR {
-        LoadToB2<Intf, false>(self, GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_), l0bKIdx, l0b);
+        LoadToB2<Intf, false>(self, self->ctx.b1PingPongFlag_ ? self->ctx.b1TPing_ : self->ctx.b1TPong_, l0bKIdx, l0b);
     }
 
     if ((l0bKIdx == curStepKb - 1) &&
