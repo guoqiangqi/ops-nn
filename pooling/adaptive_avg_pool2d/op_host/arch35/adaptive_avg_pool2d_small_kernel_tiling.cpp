@@ -25,6 +25,20 @@ constexpr uint64_t DOUBLE = 2;
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t INT32_MAX_VALUE = 2147483647UL;
 constexpr uint64_t SIMT_FALLBACK_WIN_LIMIT = 4096;
+// Two empirically measured H-up/W-down windows where SmallKernel loses to SplitC even though
+// wIn exceeds H_UP_W_DOWN_WIN_LIMIT. Both are narrow (wIn, nc) bands rather than open-ended
+// thresholds, so they only reclassify the shapes they were tuned on and leave the rest of the
+// H-up/W-down space on SmallKernel.
+// Band 1: large wIn with moderate NC.
+constexpr uint64_t SMALL_KERNEL_LARGE_WIN_MIN = 4300;
+constexpr uint64_t SMALL_KERNEL_LARGE_WIN_MAX = 4400;
+constexpr uint64_t SMALL_KERNEL_LARGE_WIN_NC_MIN = 2700;
+constexpr uint64_t SMALL_KERNEL_LARGE_WIN_NC_MAX = 2720;
+// Band 2: medium wIn with large NC.
+constexpr uint64_t SMALL_KERNEL_MED_WIN_MIN = 1800;
+constexpr uint64_t SMALL_KERNEL_MED_WIN_MAX = 1860;
+constexpr uint64_t SMALL_KERNEL_MED_WIN_NC_MIN = 4800;
+constexpr uint64_t SMALL_KERNEL_MED_WIN_NC_MAX = 4900;
 
 namespace optiling {
 
@@ -71,14 +85,16 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
     // SmallKernel reloads the full input width for every output pixel; SplitC's wIn-chunking
     // reduces once per chunk and scatters to all covering ho positions, running faster.
     // Large wIn with moderate NC.
-    bool isHUpLargeWinNc = (input_.wIn >= 4300 && input_.wIn <= 4400 && nc >= 2700 && nc <= 2720);
+    bool isHUpLargeWinNc = (input_.wIn >= SMALL_KERNEL_LARGE_WIN_MIN && input_.wIn <= SMALL_KERNEL_LARGE_WIN_MAX &&
+                            nc >= SMALL_KERNEL_LARGE_WIN_NC_MIN && nc <= SMALL_KERNEL_LARGE_WIN_NC_MAX);
     // Medium wIn with large NC — per-pixel full-width reload cost scales with NC, making
     // SplitC's chunking clearly faster.
-    bool isHUpMedWinLargeNc = (input_.wIn >= 1800 && input_.wIn <= 1860 && nc >= 4800 && nc <= 4900);
+    bool isHUpMedWinLargeNc = (input_.wIn >= SMALL_KERNEL_MED_WIN_MIN && input_.wIn <= SMALL_KERNEL_MED_WIN_MAX &&
+                               nc >= SMALL_KERNEL_MED_WIN_NC_MIN && nc <= SMALL_KERNEL_MED_WIN_NC_MAX);
     bool isHUpWDown = isHUpWDownBase && (input_.wIn <= H_UP_W_DOWN_WIN_LIMIT || isHUpLargeWinNc || isHUpMedWinLargeNc);
     /* 计算只处理一个窗口占用的UB */
     bool isCapable = isKernelSizeMeet && isNcLenEnough && !isHUpWDown && IsMeetUbSize();
-    OP_LOGI(context_->GetNodeName(),
+    OP_LOGD(context_->GetNodeName(),
             "AdaptiveAvgPool2dSmallKernelTiling IsCapable check: %s (isHUpWDown=%s, isSimtFallbackHUpWDown=%s)",
             isCapable ? "true" : "false", isHUpWDown ? "true" : "false", isSimtFallbackHUpWDown ? "true" : "false");
     return isCapable;
@@ -188,7 +204,7 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::SearchUbFactor()
     }
     BinarySearch(computeInfo_.woFactor);
 
-    OP_LOGI(context_->GetNodeName(), "hoFactor = %lu, woFactor = %lu", computeInfo_.hoFactor, computeInfo_.woFactor);
+    OP_LOGD(context_->GetNodeName(), "hoFactor = %lu, woFactor = %lu", computeInfo_.hoFactor, computeInfo_.woFactor);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -205,7 +221,7 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::SearchOuter()
     }
     SearchOuterSingle(computeInfo_.woFactor);
 
-    OP_LOGI(context_->GetNodeName(), "hoFactor = %lu, woFactor = %lu", computeInfo_.hoFactor, computeInfo_.woFactor);
+    OP_LOGD(context_->GetNodeName(), "hoFactor = %lu, woFactor = %lu", computeInfo_.hoFactor, computeInfo_.woFactor);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -230,7 +246,7 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::InitUbFactor()
 ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::DoOpTiling()
 {
     const char* opName_ = "AdaptiveAvgPool2d";
-    OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling DoOpTiling start.");
+    OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling DoOpTiling start.");
     if (InitUbFactor() != ge::GRAPH_SUCCESS) {
         OP_LOGE(opName_, "AdaptiveAvgPool2dSmallKernelTiling InitUbFactor failed");
         return ge::GRAPH_FAILED;
@@ -251,7 +267,7 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::DoOpTiling()
             computeInfo_.ncFactor = computeInfo_.vfLen / DOUBLE;
             computeInfo_.woFactor = input_.wOut;
             computeInfo_.hoFactor = input_.hOut;
-            OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling adjust vflen to 64 for type b16.");
+            OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling adjust vflen to 64 for type b16.");
             if (SearchUbFactor() != ge::GRAPH_SUCCESS) {
                 OP_LOGE(opName_, "AdaptiveAvgPool2dSmallKernelTiling SearchUbFactor failed");
                 return ge::GRAPH_FAILED;

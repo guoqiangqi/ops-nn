@@ -67,7 +67,7 @@ bool AdaptiveAvgPool2dSplitHTiling::IsCapable()
                      !isSmallKernelBetter && !isDmaPerOutputTooHigh && !isSingleRowSmallKernel &&
                      !isFp32WDownLargeWin && IsMeetUbSize();
 
-    OP_LOGI(context_->GetNodeName(),
+    OP_LOGD(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitHTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
             "NC=%lu, isSmallKernelBetter=%s, isDmaPerOutputTooHigh=%s, isSingleRowSmallKernel=%s, "
             "isFp32WDownLargeWin=%s, result=%s",
@@ -139,7 +139,7 @@ bool AdaptiveAvgPool2dSplitHTiling::IsMeetUbSize()
 
 ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
 {
-    OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSplitHTiling DoOpTiling start.");
+    OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dSplitHTiling DoOpTiling start.");
 
     auto meetUb = [this]() { return IsMeetUbSize(); };
 
@@ -264,7 +264,7 @@ ge::graphStatus AdaptiveAvgPool2dSplitHTiling::DoOpTiling()
             computeInfo_.resQue1Size = slimResQue;
             computeInfo_.resQue2Size = slimResQue;
             CalUbBlockFactor(computeInfo_);
-            OP_LOGI(context_->GetNodeName(), "SplitH slim: hIn=1 kW=1 hoFactor=%lu slimTotal=%lu avail=%lu",
+            OP_LOGD(context_->GetNodeName(), "SplitH slim: hIn=1 kW=1 hoFactor=%lu slimTotal=%lu avail=%lu",
                     computeInfo_.hoFactor, slimTotal, computeInfo_.availableUbSize);
         } else {
             CalUbSplitSize();

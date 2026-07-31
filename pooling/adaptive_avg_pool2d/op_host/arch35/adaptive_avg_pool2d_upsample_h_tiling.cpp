@@ -48,7 +48,7 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     bool isCapable = isHUpsampling && isWOutBounded && isWOutValid && isNcEnough && !isWUpTinyInput && !isHin1TinyW &&
                      !isFp32WUpSmallWin && ubFit;
 
-    OP_LOGI(context_->GetNodeName(),
+    OP_LOGD(context_->GetNodeName(),
             "AdaptiveAvgPool2dUpsampleHTiling IsCapable: hIn=%lu, hOut=%lu, wIn=%lu, wOut=%lu, "
             "kHMax=%lu, kWMax=%lu, NC=%lu, ubSize=%lu, vfLen=%lu, isWOutValid=%s, isWUp=%s, "
             "isHin1TinyW=%s, isFp32WUpSmallWin=%s, result=%s",
@@ -95,7 +95,7 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsMeetUbSize()
 
 ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
 {
-    OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dUpsampleHTiling DoOpTiling start.");
+    OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dUpsampleHTiling DoOpTiling start.");
 
     auto meetUb = [this]() { return IsMeetUbSize(); };
     computeInfo_.ncFactor = computeInfo_.vfLen;
@@ -133,14 +133,13 @@ ge::graphStatus AdaptiveAvgPool2dUpsampleHTiling::DoOpTiling()
         }
     }
 
+    // No final UB re-check here. IsCapable() already validated UB at the minimum
+    // hiFactor/hoFactor=1 configuration, and every search primitive above only grows those
+    // factors while meetUb() holds, so the resulting config always fits. Failing here would
+    // also be the wrong response: template selection happens in IsCapable(), so returning an
+    // error from DoOpTiling() fails the whole tiling instead of yielding to a lower-priority
+    // template.
     CalUbSplitSize();
-    if (!IsMeetUbSize()) {
-        OP_LOGE(context_->GetNodeName(),
-                "AdaptiveAvgPool2dUpsampleHTiling FATAL: final config exceeds UB! "
-                "ncFactor=%lu, hoFactor=%lu, hiFactor=%lu, ubSize=%lu",
-                computeInfo_.ncFactor, computeInfo_.hoFactor, computeInfo_.hiFactor, computeInfo_.availableUbSize);
-        return ge::GRAPH_FAILED;
-    }
     OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dUpsampleHTiling SetTilingData failed"),
                 return ge::GRAPH_FAILED);

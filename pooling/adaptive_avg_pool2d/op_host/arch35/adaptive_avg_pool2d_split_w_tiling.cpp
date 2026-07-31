@@ -37,7 +37,7 @@ bool AdaptiveAvgPool2dSplitWTiling::IsCapable()
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / TILING_DOUBLE);
     bool isCapable = isWBigKernel && isWDownsampling && isWOutValid && isNcEnough && IsMeetUbSize();
 
-    OP_LOGI(context_->GetNodeName(),
+    OP_LOGD(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitWTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
             "NC=%lu, isWOutValid=%s, result=%s",
             computeInfo_.kernelHMax, computeInfo_.kernelWMax, input_.wIn, input_.wOut, input_.hIn, input_.hOut,
@@ -55,7 +55,7 @@ bool AdaptiveAvgPool2dSplitWTiling::IsMeetUbSize()
 
 ge::graphStatus AdaptiveAvgPool2dSplitWTiling::DoOpTiling()
 {
-    OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSplitWTiling DoOpTiling start.");
+    OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dSplitWTiling DoOpTiling start.");
 
     auto meetUb = [this]() { return IsMeetUbSize(); };
     StandardUbOptimization(computeInfo_, meetUb);

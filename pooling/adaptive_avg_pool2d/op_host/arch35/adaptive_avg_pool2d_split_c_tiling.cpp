@@ -52,7 +52,7 @@ bool AdaptiveAvgPool2dSplitCTiling::IsCapable()
     bool isCapable = (isWBigKernel || isKernelLarge || isHUpsampling) && !isKLargeHOutTooSmall && isWKernelBounded &&
                      isWDownsampling && isNcEnough && isHOutValid && isShapeEfficient && IsMeetUbSize();
 
-    OP_LOGI(context_->GetNodeName(),
+    OP_LOGD(context_->GetNodeName(),
             "AdaptiveAvgPool2dSplitCTiling IsCapable: kHMax=%lu, kWMax=%lu, wIn=%lu, wOut=%lu, hIn=%lu, hOut=%lu, "
             "NC=%lu, isHUpsampling=%s, isHOutValid=%s, isShapeEfficient=%s, isWKernelBounded=%s, "
             "isKLargeHOutTooSmall=%s, result=%s",
@@ -72,7 +72,7 @@ bool AdaptiveAvgPool2dSplitCTiling::IsMeetUbSize()
 
 ge::graphStatus AdaptiveAvgPool2dSplitCTiling::DoOpTiling()
 {
-    OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSplitCTiling DoOpTiling start.");
+    OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dSplitCTiling DoOpTiling start.");
 
     auto meetUb = [this]() { return IsMeetUbSize(); };
     computeInfo_.ncFactor = computeInfo_.vfLen;

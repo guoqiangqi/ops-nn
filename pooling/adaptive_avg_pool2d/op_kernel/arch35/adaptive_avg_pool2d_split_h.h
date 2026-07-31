@@ -50,13 +50,21 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void AccumulateRowsToHo(int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd, bool isFirst);
-    __aicore__ inline void AccumulateRowsToHoRows2(int64_t hoLocal, int64_t rowLoStart, bool isFirst);
-    __aicore__ inline void AccumulateRowsToHoRows3(int64_t hoLocal, int64_t rowLoStart, bool isFirst);
+    // IS_FIRST selects "store" vs "load+add+store" on the outBuf scatter. It is loop-invariant
+    // across the whole VF, so it is a template parameter rather than a runtime flag: the branch
+    // is resolved at compile time and each instantiation stays a single straight-line vector loop.
+    template <bool IS_FIRST>
+    __aicore__ inline void AccumulateRowsToHo(int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd);
+    template <bool IS_FIRST>
+    __aicore__ inline void AccumulateRowsToHoRows2(int64_t hoLocal, int64_t rowLoStart);
+    template <bool IS_FIRST>
+    __aicore__ inline void AccumulateRowsToHoRows3(int64_t hoLocal, int64_t rowLoStart);
+    template <bool IS_FIRST>
     __aicore__ inline void AccumulateRowsToHoRows2Kw2(int64_t hoLocal, uint16_t woStart, uint16_t woEnd,
-                                                      int64_t rowLoStart, bool isFirst);
+                                                      int64_t rowLoStart);
+    template <bool IS_FIRST>
     __aicore__ inline void AccumulateRowsToHoRows3Kw2(int64_t hoLocal, uint16_t woStart, uint16_t woEnd,
-                                                      int64_t rowLoStart, bool isFirst);
+                                                      int64_t rowLoStart);
     __aicore__ inline void AccumulateExtraColRows2(int64_t hoLocal, uint16_t woStart, uint16_t woEnd,
                                                    int64_t rowLoStart);
     __aicore__ inline void AccumulateExtraColRows3(int64_t hoLocal, uint16_t woStart, uint16_t woEnd,
@@ -65,8 +73,8 @@ private:
     __aicore__ inline void ClearTempBuf();
     __aicore__ inline void AccumulateRowsToTempBuf(int64_t rowLoStart, int64_t rowLoEnd);
     __aicore__ inline void ScatterTempToOutBuf(int64_t hoLocal);
-    __aicore__ inline void AccumulateRowsToHoWUpsampleKW1(int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd,
-                                                          bool isFirst);
+    template <bool IS_FIRST>
+    __aicore__ inline void AccumulateRowsToHoWUpsampleKW1(int64_t hoLocal, int64_t rowLoStart, int64_t rowLoEnd);
     __aicore__ inline void CalAvgOneHoKW1(int64_t kernelH, int64_t hoLocal);
     __aicore__ inline void CalWiToWoInfo();
     __aicore__ inline void TransOut(int64_t hoNum);
@@ -418,36 +426,39 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ScatterTempT
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+template <bool IS_FIRST>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows2(int64_t hoLocal,
-                                                                                            int64_t rowLoStart,
-                                                                                            bool isFirst)
+                                                                                            int64_t rowLoStart)
 {
     uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
 
     // Pass 1: all wo treated as kW=2 (one VF entry)
-    AccumulateRowsToHoRows2Kw2(hoLocal, 0, woNum, rowLoStart, isFirst);
+    AccumulateRowsToHoRows2Kw2<IS_FIRST>(hoLocal, 0, woNum, rowLoStart);
 
     // Pass 2: all kW>2 positions in one single VF entry
     AccumulateExtraColRows2(hoLocal, 0, woNum, rowLoStart);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+template <bool IS_FIRST>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows3(int64_t hoLocal,
-                                                                                            int64_t rowLoStart,
-                                                                                            bool isFirst)
+                                                                                            int64_t rowLoStart)
 {
     uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
 
     // Pass 1: all wo treated as kW=2 (one VF entry)
-    AccumulateRowsToHoRows3Kw2(hoLocal, 0, woNum, rowLoStart, isFirst);
+    AccumulateRowsToHoRows3Kw2<IS_FIRST>(hoLocal, 0, woNum, rowLoStart);
 
     // Pass 2: all kW>2 positions in one single VF entry
     AccumulateExtraColRows3(hoLocal, 0, woNum, rowLoStart);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows2Kw2(
-    int64_t hoLocal, uint16_t woStart, uint16_t woEnd, int64_t rowLoStart, bool isFirst)
+template <bool IS_FIRST>
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows2Kw2(int64_t hoLocal,
+                                                                                               uint16_t woStart,
+                                                                                               uint16_t woEnd,
+                                                                                               int64_t rowLoStart)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
@@ -461,7 +472,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
     uint16_t r0 = static_cast<uint16_t>(rowLoStart);
     uint16_t r1 = static_cast<uint16_t>(rowLoStart + 1);
 
-    if (isFirst) {
+    if constexpr (IS_FIRST) {
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<float> inputReg;
@@ -539,8 +550,11 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows3Kw2(
-    int64_t hoLocal, uint16_t woStart, uint16_t woEnd, int64_t rowLoStart, bool isFirst)
+template <bool IS_FIRST>
+__aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoRows3Kw2(int64_t hoLocal,
+                                                                                               uint16_t woStart,
+                                                                                               uint16_t woEnd,
+                                                                                               int64_t rowLoStart)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
@@ -555,7 +569,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
     uint16_t r1 = static_cast<uint16_t>(rowLoStart + 1);
     uint16_t r2 = static_cast<uint16_t>(rowLoStart + 2);
 
-    if (isFirst) {
+    if constexpr (IS_FIRST) {
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<float> inputReg;
@@ -826,9 +840,10 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateEx
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+template <bool IS_FIRST>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHo(int64_t hoLocal,
                                                                                        int64_t rowLoStart,
-                                                                                       int64_t rowLoEnd, bool isFirst)
+                                                                                       int64_t rowLoEnd)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
@@ -845,12 +860,12 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
     uint16_t rStart = static_cast<uint16_t>(rowLoStart);
     uint16_t rEnd = static_cast<uint16_t>(rowLoEnd);
 
-    // isFirst is loop-invariant across the whole VEC_SCOPE, so hoist it out and
-    // emit two branch-free straight-line paths: keeping the if inside __VEC_SCOPE__
+    // IS_FIRST is a template parameter, so this resolves at compile time into two
+    // branch-free straight-line paths: keeping the if inside __VEC_SCOPE__
     // breaks the software-pipeline scheduling of the vector loop.
     // [RegBase-native] Observed with the CANN 9.0.0 (V100R001C10SPC001B250) compiler;
     // re-measure before assuming it still holds on a newer toolchain.
-    if (isFirst) {
+    if constexpr (IS_FIRST) {
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<float> inputReg;
@@ -1012,12 +1027,12 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::CopyOut(int6
 }
 
 // kW=1 fast path: when wOut%wIn==0, each wo receives exactly one wi's contribution.
-// Skips ClearOutBuf; isFirst=true stores directly, isFirst=false does load+add+store.
+// Skips ClearOutBuf; IS_FIRST=true stores directly, IS_FIRST=false does load+add+store.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+template <bool IS_FIRST>
 __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRowsToHoWUpsampleKW1(int64_t hoLocal,
                                                                                                    int64_t rowLoStart,
-                                                                                                   int64_t rowLoEnd,
-                                                                                                   bool isFirst)
+                                                                                                   int64_t rowLoEnd)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
@@ -1035,11 +1050,11 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::AccumulateRo
     uint16_t rStart = static_cast<uint16_t>(rowLoStart);
     uint16_t rEnd = static_cast<uint16_t>(rowLoEnd);
 
-    // isFirst is loop-invariant across the whole VEC_SCOPE; hoist it out into two
-    // branch-free straight-line paths so the vector loop's software pipeline is
+    // IS_FIRST is a compile-time parameter, giving two branch-free straight-line
+    // paths so the vector loop's software pipeline is
     // not broken by an in-scope branch. The W-reduce part is identical in both
     // paths; only the scatter (store vs load+add+store) differs.
-    if (isFirst) {
+    if constexpr (IS_FIRST) {
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<float> inputReg;
@@ -1238,7 +1253,11 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
             int64_t rowCount = rowLoEnd - rowLoStart;
             bool isFirst = (hStart >= batchLo);
             if (isKW1) {
-                AccumulateRowsToHoWUpsampleKW1(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd, isFirst);
+                if (isFirst) {
+                    AccumulateRowsToHoWUpsampleKW1<true>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                } else {
+                    AccumulateRowsToHoWUpsampleKW1<false>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                }
             } else if (wOut > wIn) {
                 if (useTempBuf) {
                     if (isFirst) {
@@ -1252,11 +1271,23 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
                     AccumulateRowsToHoWUpsample(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
                 }
             } else if (rowCount == 2 && isKwGe2) {
-                AccumulateRowsToHoRows2(hoGlobal - hoGlobalStart, rowLoStart, isFirst);
+                if (isFirst) {
+                    AccumulateRowsToHoRows2<true>(hoGlobal - hoGlobalStart, rowLoStart);
+                } else {
+                    AccumulateRowsToHoRows2<false>(hoGlobal - hoGlobalStart, rowLoStart);
+                }
             } else if (rowCount == 3 && isKwGe2) {
-                AccumulateRowsToHoRows3(hoGlobal - hoGlobalStart, rowLoStart, isFirst);
+                if (isFirst) {
+                    AccumulateRowsToHoRows3<true>(hoGlobal - hoGlobalStart, rowLoStart);
+                } else {
+                    AccumulateRowsToHoRows3<false>(hoGlobal - hoGlobalStart, rowLoStart);
+                }
             } else {
-                AccumulateRowsToHo(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd, isFirst);
+                if (isFirst) {
+                    AccumulateRowsToHo<true>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                } else {
+                    AccumulateRowsToHo<false>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                }
             }
         }
     }
