@@ -52,4 +52,4 @@
 
 | 调用方式 | 调用样例 | 说明 |
 |---|---|---|
-| 图模式调用 | - | 通过[算子IR](op_graph/cosine_embedding_loss_proto.h)构图方式调用 `CosineEmbeddingLoss` 算子。 |
+| 图模式调用 | [test_geir_cosine_embedding_loss.cpp](examples/arch35/test_geir_cosine_embedding_loss.cpp) | 通过[算子IR](op_graph/cosine_embedding_loss_proto.h)构图方式调用 `CosineEmbeddingLoss` 算子。 |
