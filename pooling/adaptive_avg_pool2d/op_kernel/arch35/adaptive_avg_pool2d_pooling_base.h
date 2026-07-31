@@ -57,6 +57,108 @@ struct BlockParam {
     int64_t hoNum;
 };
 
+// int64 index math needs a two-register tensor; int32 fits one. Declared at namespace scope so
+// the free VF functions below can name it too (the class re-exports it as IndexRegType).
+template <typename ID_T>
+using AapIndexRegType = typename std::conditional<
+    IsSameType<ID_T, int64_t>::value, typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
+    typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
+
+// ---------------------------------------------------------------------------
+// VF functions extracted from the base class vector-scope blocks. They must be
+// defined before the class, and take plain scalars/__ubuf__ pointers because a VF
+// cannot reach `this`.
+// ---------------------------------------------------------------------------
+
+__simd_vf__ inline void ClearOutBufVf(__ubuf__ float* outAddr, uint16_t loopSize, uint32_t remaining,
+                                      uint32_t vfLenFp32)
+{
+    MicroAPI::RegTensor<float> zeroReg;
+    MicroAPI::Duplicate(zeroReg, 0.0f);
+    for (uint16_t i = 0; i < loopSize; i++) {
+        MicroAPI::MaskReg mask = MicroAPI::UpdateMask<float>(remaining);
+        MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<float>(i, vfLenFp32);
+        MicroAPI::DataCopy(outAddr, zeroReg, offset, mask);
+    }
+}
+
+template <typename ID_T>
+__simd_vf__ inline void CalWKernelInfoVf(__ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
+                                         uint16_t loopSize, uint32_t dataLen, uint16_t vfLen, int64_t wIn,
+                                         int64_t wOutDim)
+{
+    AapIndexRegType<ID_T> startIdxReg;
+    AapIndexRegType<ID_T> endIdxReg;
+    AapIndexRegType<ID_T> kerSizeReg;
+    AapIndexRegType<ID_T> dupReg;
+    // Pack narrows b64->b32 and only supports unsigned destinations; wStart/wKerSize
+    // are non-negative and far below 2^31, so the uint32->int32 store is value-preserving.
+    MicroAPI::RegTensor<uint32_t> startDstReg;
+    MicroAPI::RegTensor<uint32_t> kSizeDstReg;
+    MicroAPI::MaskReg calMask;
+
+    MicroAPI::Duplicate(dupReg, static_cast<ID_T>(wOutDim));
+    for (uint16_t i = 0; i < loopSize; i++) {
+        if constexpr (IsSameType<ID_T, int64_t>::value) {
+            calMask = MicroAPI::UpdateMask<ID_T, MicroAPI::RegTraitNumTwo>(dataLen);
+        } else {
+            calMask = MicroAPI::UpdateMask<ID_T>(dataLen);
+        }
+        ID_T startIdx = i * vfLen;
+        MicroAPI::Arange(startIdxReg, startIdx);
+        MicroAPI::Adds(endIdxReg, startIdxReg, static_cast<ID_T>(1), calMask);
+        MicroAPI::Muls(startIdxReg, startIdxReg, static_cast<ID_T>(wIn), calMask);
+        MicroAPI::Muls(endIdxReg, endIdxReg, static_cast<ID_T>(wIn), calMask);
+        MicroAPI::Adds(endIdxReg, endIdxReg, static_cast<ID_T>(wOutDim - 1), calMask);
+
+        MicroAPI::Div(startIdxReg, startIdxReg, dupReg, calMask);
+        MicroAPI::Div(endIdxReg, endIdxReg, dupReg, calMask);
+        MicroAPI::Sub(kerSizeReg, endIdxReg, startIdxReg, calMask);
+
+        if constexpr (IsSameType<ID_T, int64_t>::value) {
+            // Narrow b64 indices to b32 for the int32 UB buffers. Under RegTraitNumTwo the
+            // low words of all 64 elements live in reg[0] (reg[1] holds the high words), so
+            // Pack reduces to a copy of reg[0] -- matching the vfLen=64 store stride and the
+            // b32 mask that UpdateMask<int64_t, RegTraitNumTwo> produces.
+            MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(startDstReg, startIdxReg);
+            MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(kSizeDstReg, kerSizeReg);
+            MicroAPI::DataCopy((__ubuf__ uint32_t*)wStartAddr + i * vfLen, startDstReg, calMask);
+            MicroAPI::DataCopy((__ubuf__ uint32_t*)wKerSizeAddr + i * vfLen, kSizeDstReg, calMask);
+        } else {
+            MicroAPI::DataCopy(wStartAddr + i * vfLen, startIdxReg, calMask);
+            MicroAPI::DataCopy(wKerSizeAddr + i * vfLen, kerSizeReg, calMask);
+        }
+    }
+}
+
+template <const uint32_t NC_FACTOR>
+__simd_vf__ inline void CalAvgOneHoVf(__ubuf__ float* outAddr, __ubuf__ int32_t* wKerSizeAddr, uint16_t woNum,
+                                      uint32_t outBaseOffset, uint32_t vlNum, uint32_t vfLenFp32, int32_t kh)
+{
+    MicroAPI::RegTensor<float> sumReg;
+    MicroAPI::RegTensor<float> avgReg;
+    MicroAPI::RegTensor<int32_t> divisorReg;
+    MicroAPI::RegTensor<float> divisorCastReg;
+    MicroAPI::MaskReg calMask = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+
+    for (uint16_t wo = 0; wo < woNum; wo++) {
+        uint32_t offset = outBaseOffset + static_cast<uint32_t>(wo) * vlNum;
+        int32_t totalKer = kh * wKerSizeAddr[wo];
+
+        MicroAPI::Duplicate(divisorReg, totalKer);
+        MicroAPI::Cast<float, int32_t, aapCastTraitI32F32>(divisorCastReg, divisorReg, calMask);
+        MicroAPI::DataCopy(sumReg, outAddr + offset);
+        MicroAPI::Div(avgReg, sumReg, divisorCastReg, calMask);
+        MicroAPI::DataCopy(outAddr + offset, avgReg, calMask);
+
+        if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
+            MicroAPI::DataCopy(sumReg, outAddr + offset + vfLenFp32);
+            MicroAPI::Div(avgReg, sumReg, divisorCastReg, calMask);
+            MicroAPI::DataCopy(outAddr + offset + vfLenFp32, avgReg, calMask);
+        }
+    }
+}
+
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 class AdaptiveAvgPool2dPoolingBase {
 protected:
@@ -172,10 +274,7 @@ protected:
     uint32_t wOutAlign_;
 
     const TilingT* tilingData_;
-    using IndexRegType = typename std::conditional<
-        IsSameType<ID_T, int64_t>::value,
-        typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
-        typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
+    using IndexRegType = AapIndexRegType<ID_T>;
 };
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
@@ -295,16 +394,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     uint16_t loopSize = ops::CeilDiv(totalCount, vfLenFp32);
     uint32_t remaining = totalCount;
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<float> zeroReg;
-        MicroAPI::Duplicate(zeroReg, 0.0f);
-        for (uint16_t i = 0; i < loopSize; i++) {
-            MicroAPI::MaskReg mask = MicroAPI::UpdateMask<float>(remaining);
-            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<float>(i, vfLenFp32);
-            MicroAPI::DataCopy(outAddr, zeroReg, offset, mask);
-        }
-    }
+    ClearOutBufVf(outAddr, loopSize, remaining, vfLenFp32);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
@@ -322,51 +412,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     uint16_t loopSize = ops::CeilDiv(static_cast<uint16_t>(wOut), vfLen);
     uint32_t dataLen = wOut;
 
-    __VEC_SCOPE__
-    {
-        IndexRegType startIdxReg;
-        IndexRegType endIdxReg;
-        IndexRegType kerSizeReg;
-        IndexRegType dupReg;
-        // Pack narrows b64->b32 and only supports unsigned destinations; wStart/wKerSize
-        // are non-negative and far below 2^31, so the uint32->int32 store is value-preserving.
-        MicroAPI::RegTensor<uint32_t> startDstReg;
-        MicroAPI::RegTensor<uint32_t> kSizeDstReg;
-        MicroAPI::MaskReg calMask;
-
-        MicroAPI::Duplicate(dupReg, static_cast<ID_T>(wOutDim));
-        for (uint16_t i = 0; i < loopSize; i++) {
-            if constexpr (IsSameType<ID_T, int64_t>::value) {
-                calMask = MicroAPI::UpdateMask<ID_T, MicroAPI::RegTraitNumTwo>(dataLen);
-            } else {
-                calMask = MicroAPI::UpdateMask<ID_T>(dataLen);
-            }
-            ID_T startIdx = i * vfLen;
-            MicroAPI::Arange(startIdxReg, startIdx);
-            MicroAPI::Adds(endIdxReg, startIdxReg, static_cast<ID_T>(1), calMask);
-            MicroAPI::Muls(startIdxReg, startIdxReg, static_cast<ID_T>(wIn), calMask);
-            MicroAPI::Muls(endIdxReg, endIdxReg, static_cast<ID_T>(wIn), calMask);
-            MicroAPI::Adds(endIdxReg, endIdxReg, static_cast<ID_T>(wOutDim - 1), calMask);
-
-            MicroAPI::Div(startIdxReg, startIdxReg, dupReg, calMask);
-            MicroAPI::Div(endIdxReg, endIdxReg, dupReg, calMask);
-            MicroAPI::Sub(kerSizeReg, endIdxReg, startIdxReg, calMask);
-
-            if constexpr (IsSameType<ID_T, int64_t>::value) {
-                // Narrow b64 indices to b32 for the int32 UB buffers. Under RegTraitNumTwo the
-                // low words of all 64 elements live in reg[0] (reg[1] holds the high words), so
-                // Pack reduces to a copy of reg[0] -- matching the vfLen=64 store stride and the
-                // b32 mask that UpdateMask<int64_t, RegTraitNumTwo> produces.
-                MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(startDstReg, startIdxReg);
-                MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(kSizeDstReg, kerSizeReg);
-                MicroAPI::DataCopy((__ubuf__ uint32_t*)wStartAddr + i * vfLen, startDstReg, calMask);
-                MicroAPI::DataCopy((__ubuf__ uint32_t*)wKerSizeAddr + i * vfLen, kSizeDstReg, calMask);
-            } else {
-                MicroAPI::DataCopy(wStartAddr + i * vfLen, startIdxReg, calMask);
-                MicroAPI::DataCopy(wKerSizeAddr + i * vfLen, kerSizeReg, calMask);
-            }
-        }
-    }
+    CalWKernelInfoVf<ID_T>(wStartAddr, wKerSizeAddr, loopSize, dataLen, vfLen, wIn, wOutDim);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
@@ -385,31 +431,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     uint16_t woNum = static_cast<uint16_t>(tilingData_->wOut);
     int32_t kh = static_cast<int32_t>(kernelH);
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<float> sumReg;
-        MicroAPI::RegTensor<float> avgReg;
-        MicroAPI::RegTensor<int32_t> divisorReg;
-        MicroAPI::RegTensor<float> divisorCastReg;
-        MicroAPI::MaskReg calMask = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-
-        for (uint16_t wo = 0; wo < woNum; wo++) {
-            uint32_t offset = outBaseOffset + static_cast<uint32_t>(wo) * vlNum_;
-            int32_t totalKer = kh * wKerSizeAddr[wo];
-
-            MicroAPI::Duplicate(divisorReg, totalKer);
-            MicroAPI::Cast<float, int32_t, aapCastTraitI32F32>(divisorCastReg, divisorReg, calMask);
-            MicroAPI::DataCopy(sumReg, outAddr + offset);
-            MicroAPI::Div(avgReg, sumReg, divisorCastReg, calMask);
-            MicroAPI::DataCopy(outAddr + offset, avgReg, calMask);
-
-            if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
-                MicroAPI::DataCopy(sumReg, outAddr + offset + vfLenFp32);
-                MicroAPI::Div(avgReg, sumReg, divisorCastReg, calMask);
-                MicroAPI::DataCopy(outAddr + offset + vfLenFp32, avgReg, calMask);
-            }
-        }
-    }
+    CalAvgOneHoVf<NC_FACTOR>(outAddr, wKerSizeAddr, woNum, outBaseOffset, vlNum_, vfLenFp32, kh);
 }
 
 // SplitH shadows with compact wOut stride + early Cast.
