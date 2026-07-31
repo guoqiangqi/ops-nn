@@ -12,7 +12,7 @@
 #define NN_CONV_FUSION_UTILS_PASS_H
 
 #include <map>
-#include <memory>
+#include <map>
 #include <set>
 #include <string>
 #include <type_traits>
