@@ -176,22 +176,6 @@ __aicore__ inline void NotifyCubeAfterLoadToB1(Intf* self)
 }
 
 template <class Intf>
-__aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const uint64_t kIdx)
-{
-    bool b1PingPongFlag = true;
-    if (self->ctx.tiling_->bl1Pbuffer > 1) {
-        b1PingPongFlag = (1 + kIdx / self->ctx.tiling_->stepKb) & 1;
-    }
-    LocalTensor<typename Intf::SrcBT> useB1Tbuf;
-    if (b1PingPongFlag) {
-        useB1Tbuf = self->ctx.b1UbPing_.template Get<typename Intf::SrcBT>();
-    } else {
-        useB1Tbuf = self->ctx.b1UbPong_.template Get<typename Intf::SrcBT>();
-    }
-    return useB1Tbuf;
-}
-
-template <class Intf>
 __aicore__ inline uint32_t CalcCurCinSizeB1(Intf* self, uint32_t curCinIdx)
 {
     uint32_t curCinSize = self->ctx.tiling_->baseN;
@@ -1301,7 +1285,7 @@ __aicore__ inline void GroupTransdataWeight(Intf* self, uint32_t kIdx, uint32_t 
         return;
     }
 
-    LocalTensor<typename Intf::SrcBT> useB1Tbuf = GetB1Tbuf<Intf>(self, kIdx);
+    LocalTensor<typename Intf::SrcBT> useB1Tbuf = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
 
     uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint32_t curCinSize = CalcCurCinSizeB1(self, curCinIdx);
@@ -1551,7 +1535,7 @@ template <class Intf>
 __aicore__ inline void C04TransdataWeight(Intf* self, const uint32_t kIdx, uint32_t curDkIdx)
 {
     WaitForCubeBeforeLoadToB1<Intf>(self);
-    LocalTensor<typename Intf::SrcBT> useB1Tbuf = GetB1Tbuf<Intf>(self, kIdx);
+    LocalTensor<typename Intf::SrcBT> useB1Tbuf = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
 
     if (GetSubBlockIdx() == (self->ctx.c04LoadToB1IterIdx_ & 1)) {
         uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
