@@ -149,7 +149,7 @@ __aicore__ inline void LoadToB1(Intf* self, bool cachePosB1, const Out2L1ScalarP
 
 template <class Intf>
 __aicore__ inline void ComputeLoadToB1(Intf* self, bool b1PingPongFlag, const Out2L1ScalarParams& out2L1Params,
-                                       uint64_t kbStepIdx, bool& isFirstLoadB1, bool isBL1PingPong, bool isLoadB1,
+                                       uint64_t kbStepIdx, bool& isB1NormalLoad, bool isBL1PingPong, bool isLoadB1,
                                        bool& skipCurrentHiCompute, bool& skipCurrentHiComputePreLoad)
 {
     if (!isLoadB1) {
@@ -161,14 +161,14 @@ __aicore__ inline void ComputeLoadToB1(Intf* self, bool b1PingPongFlag, const Ou
         if (skipCurrentHiComputePreLoad) {
             skipCurrentHiComputePreLoad = false;
             skipCurrentHiCompute = true;
-            isFirstLoadB1 = true;
+            isB1NormalLoad = true;
             return;
         }
         // 开pingpong时第一次走正常流程LoadB1
-        if (!isFirstLoadB1) {
+        if (!isB1NormalLoad) {
             return;
         }
-        isFirstLoadB1 = false;
+        isB1NormalLoad = false;
     }
     LoadToB1<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, skipCurrentHiCompute);
 }
@@ -192,7 +192,7 @@ __aicore__ inline void ComputeLoadToB1PreLoad(Intf* self, bool b1PingPongFlag, c
 
 template <class Intf>
 __aicore__ inline void ComputeLoadToA1(Intf* self, bool a1PingPongFlag, uint64_t k,
-                                       const Out2L1ScalarParams& out2L1Params, uint64_t kaStepIdx, bool isBL1PingPong,
+                                       const Out2L1ScalarParams& out2L1Params, uint64_t kaStepIdx, bool isAL1PingPong,
                                        bool isLoadA1)
 {
     if (!isLoadA1) {
@@ -213,7 +213,7 @@ __aicore__ inline void ComputeLoadToA1(Intf* self, bool a1PingPongFlag, uint64_t
     }
 
     if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
-        if (isBL1PingPong && k != 0) {
+        if (isAL1PingPong && k != 0) {
             return;
         }
     }
@@ -223,9 +223,9 @@ __aicore__ inline void ComputeLoadToA1(Intf* self, bool a1PingPongFlag, uint64_t
 template <class Intf>
 __aicore__ inline void ComputeLoadToA1PreLoad(Intf* self, bool a1PingPongFlag, uint64_t k,
                                               const Out2L1ScalarParams& out2L1Params, uint64_t kaStepIdx,
-                                              bool isBL1PingPong, bool isLoadA1)
+                                              bool isAL1PingPong, bool isLoadA1)
 {
-    if (!isLoadA1 || !isBL1PingPong) {
+    if (!isLoadA1 || !isAL1PingPong) {
         return;
     }
 

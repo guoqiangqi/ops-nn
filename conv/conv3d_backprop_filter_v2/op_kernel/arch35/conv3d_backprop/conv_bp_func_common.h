@@ -379,7 +379,7 @@ __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params,
     uint64_t kaStepIdx = 0, kbStepIdx = 0;
     bool skipCurrentHiCompute = false;
     bool skipCurrentHiComputePreLoad = false;
-    bool isFirstLoadB1 = true;
+    bool isB1NormalLoad = true;
 
     for (uint64_t k = 0; k < self->ctx.kIter_; k++) {
         bool isLastKIter = k + 1 == self->ctx.kIter_;
@@ -405,8 +405,8 @@ __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params,
             b1PingPongFlag = (curNKL1Idx + kbStepIdx + 1) & 1;
         }
         if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
-            ComputeLoadToB1<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, isFirstLoadB1, isBL1PingPong, isLoadB1,
-                                  skipCurrentHiCompute, skipCurrentHiComputePreLoad);
+            ComputeLoadToB1<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, isB1NormalLoad, isBL1PingPong,
+                                  isLoadB1, skipCurrentHiCompute, skipCurrentHiComputePreLoad);
         } else {
             LoadToB1SplitKernelHW<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, hkIdx, isLoadB1,
                                         skipCurrentHiCompute);
@@ -419,13 +419,13 @@ __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params,
         if (isAL1PingPong) {
             a1PingPongFlag = (curMKL1Idx + kaStepIdx + 1) & 1;
         }
-        ComputeLoadToA1<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, isBL1PingPong, isLoadA1);
+        ComputeLoadToA1<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, isAL1PingPong, isLoadA1);
 
         // MTE2流水中对L1B、L1A进行预取处理
         if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
             ComputeLoadToB1PreLoad<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, k, isBL1PingPong, isLoadB1,
                                          skipCurrentHiComputePreLoad);
-            ComputeLoadToA1PreLoad<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, isBL1PingPong, isLoadA1);
+            ComputeLoadToA1PreLoad<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, isAL1PingPong, isLoadA1);
         }
 
         WaitFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_ & 1);
