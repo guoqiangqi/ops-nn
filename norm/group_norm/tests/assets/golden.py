@@ -20,6 +20,12 @@ def _numpy_group_norm(x, gamma, beta, num_groups, eps):
     input_dtype = x.dtype
     work = x.astype(np.float32)
     n, c = work.shape[:2]
+    if work.size == 0:
+        return [
+            x.copy(),
+            np.zeros((n, int(num_groups)), dtype=input_dtype),
+            np.full((n, int(num_groups)), np.nan, dtype=input_dtype),
+        ]
     grouped = work.reshape(n, int(num_groups), -1)
     mean = grouped.mean(axis=-1)
     variance = grouped.var(axis=-1)
@@ -27,8 +33,10 @@ def _numpy_group_norm(x, gamma, beta, num_groups, eps):
     normalized = ((grouped - mean[..., None]) * rstd[..., None]).reshape(work.shape)
 
     affine_shape = [1, c] + [1] * (work.ndim - 2)
-    y = normalized * gamma.astype(np.float32).reshape(affine_shape)
-    y += beta.astype(np.float32).reshape(affine_shape)
+    gamma_work = np.ones((c,), dtype=np.float32) if gamma is None else gamma.astype(np.float32)
+    beta_work = np.zeros((c,), dtype=np.float32) if beta is None else beta.astype(np.float32)
+    y = normalized * gamma_work.reshape(affine_shape)
+    y += beta_work.reshape(affine_shape)
     return [
         y.astype(input_dtype, copy=False),
         mean.astype(input_dtype, copy=False),

@@ -21,7 +21,7 @@ public:
     {
         this->Attr("num_groups").AttrType(REQUIRED).Int();
         this->Attr("data_format").AttrType(OPTIONAL).String("NHWC");
-        this->Attr("eps").AttrType(OPTIONAL).Float(1e-4);
+        this->Attr("eps").AttrType(OPTIONAL).Float(1e-5);
         this->Attr("is_training").AttrType(OPTIONAL).Bool(true);
 
         OpAICoreConfig config950;

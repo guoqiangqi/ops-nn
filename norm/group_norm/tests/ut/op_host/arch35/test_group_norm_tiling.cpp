@@ -29,6 +29,8 @@ struct TilingCase {
     ge::DataType affineDtype;
     uint64_t expectedKey;
     int64_t expectedParallelN{-1};
+    bool hasGamma{true};
+    bool hasBeta{true};
 };
 
 struct GroupNormTilingDataForTest {
@@ -125,14 +127,16 @@ TEST_P(GroupNormTilingTest, SelectsExpectedKey)
     auto x = MakeStorageShape(testCase.xShape);
     auto gamma = MakeStorageShape({c});
     auto beta = MakeStorageShape({c});
+    auto gammaPtr = testCase.hasGamma ? &gamma : nullptr;
+    auto betaPtr = testCase.hasBeta ? &beta : nullptr;
     auto y = MakeStorageShape(testCase.xShape);
     auto mean = MakeStorageShape({n, testCase.numGroups});
     auto rstd = MakeStorageShape({n, testCase.numGroups});
 
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(3, 3)
-                      .IrInstanceNum({1, 1, 1})
-                      .InputShapes({&x, &gamma, &beta})
+                      .IrInstanceNum({1, testCase.hasGamma ? 1 : 0, testCase.hasBeta ? 1 : 0})
+                      .InputShapes({&x, gammaPtr, betaPtr})
                       .OutputShapes({&y, &mean, &rstd})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -192,4 +196,76 @@ INSTANTIATE_TEST_SUITE_P(
         TilingCase{"twopass_generalized", {1, 5120, 1, 88}, 32, ge::DT_FLOAT, ge::DT_FLOAT, 1130},
         TilingCase{"twopass_generalized_bf16", {1, 5120, 1, 192}, 32, ge::DT_BF16, ge::DT_BF16, 1130},
         TilingCase{"twopass_generalized_mix", {1, 5120, 1, 176}, 32, ge::DT_FLOAT16, ge::DT_FLOAT, 1131},
-        TilingCase{"twopass_generalized_mix_bf16", {1, 5120, 1, 176}, 32, ge::DT_BF16, ge::DT_FLOAT, 1131}));
+        TilingCase{"twopass_generalized_mix_bf16", {1, 5120, 1, 176}, 32, ge::DT_BF16, ge::DT_FLOAT, 1131},
+        TilingCase{"twopass_no_gamma", {2, 32, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, 1110, -1, false, true},
+        TilingCase{"twopass_no_beta", {2, 32, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, 1110, -1, true, false},
+        TilingCase{"twopass_no_affine", {2, 32, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, 1110, -1, false, false},
+        TilingCase{"empty_batch", {0, 32, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, 1110, 0}));
+
+class GroupNormInvalidShapeTilingTest : public testing::TestWithParam<std::vector<int64_t>> {};
+
+TEST_P(GroupNormInvalidShapeTilingTest, RejectsInvalidShape)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNorm");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->tiling, nullptr);
+
+    fe::PlatFormInfos platformInfo;
+    std::map<std::string, std::string> socInfos;
+    std::map<std::string, std::string> aicoreSpec;
+    std::map<std::string, std::string> intrinsics;
+    std::map<std::string, std::string> socVersion = {{"Short_SoC_version", "ASCEND950"}};
+    InitPlatform(platformInfo, socInfos, aicoreSpec, intrinsics, socVersion);
+
+    optiling::GroupNormCompileInfo compileInfo;
+    compileInfo.coreNum = 64;
+    compileInfo.ubSize = 253952;
+    compileInfo.blockSize = 32;
+    compileInfo.vectorLength = 256;
+
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(tilingData, nullptr);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+
+    auto x = MakeStorageShape(GetParam());
+    auto gamma = MakeStorageShape({32});
+    auto beta = MakeStorageShape({32});
+    auto y = MakeStorageShape(GetParam());
+    auto mean = MakeStorageShape({2, 4});
+    auto rstd = MakeStorageShape({2, 4});
+
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(3, 3)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&x, &gamma, &beta})
+                      .OutputShapes({&y, &mean, &rstd})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(4)},
+                                  {"eps", Ops::NN::AnyValue::CreateFrom<float>(1e-5F)}})
+                      .TilingData(tilingData.get())
+                      .Workspace(workspace)
+                      .Build();
+
+    auto context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_NE(context->GetPlatformInfo(), nullptr);
+    context->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    context->GetPlatformInfo()->SetPlatformRes("version", socVersion);
+
+    EXPECT_EQ(opImpl->tiling(context), ge::GRAPH_FAILED);
+}
+
+INSTANTIATE_TEST_SUITE_P(Arch35InvalidShapes, GroupNormInvalidShapeTilingTest,
+                         testing::Values(std::vector<int64_t>{2, 0, 8, 8}, std::vector<int64_t>{2, 32, 0, 8},
+                                         std::vector<int64_t>{2, 32, 8, 0}));

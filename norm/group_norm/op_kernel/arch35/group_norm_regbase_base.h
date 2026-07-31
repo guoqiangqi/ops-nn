@@ -106,21 +106,29 @@ __aicore__ inline void LoadInputData(RegTensor<float>& dst, __local_mem__ T* src
     }
 }
 
-template <typename T>
+template <typename T, bool hasGamma, bool hasBeta>
 __aicore__ inline void LoadGammaAndBetaData(RegTensor<float>& gamma, RegTensor<float>& beta,
                                             __local_mem__ T* gammaLocal, __local_mem__ T* betaLocal, MaskReg pregLoop,
                                             uint32_t srcOffset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(gamma, gammaLocal + srcOffset);
-        DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(beta, betaLocal + srcOffset);
+        if constexpr (hasGamma) {
+            DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(gamma, gammaLocal + srcOffset);
+        }
+        if constexpr (hasBeta) {
+            DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(beta, betaLocal + srcOffset);
+        }
     } else {
-        RegTensor<T> gammaB16;
-        DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(gammaB16, gammaLocal + srcOffset);
-        Cast<float, T, castTraitB162B32Even>(gamma, gammaB16, pregLoop);
-        RegTensor<T> betaB16;
-        DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(betaB16, betaLocal + srcOffset);
-        Cast<float, T, castTraitB162B32Even>(beta, betaB16, pregLoop);
+        if constexpr (hasGamma) {
+            RegTensor<T> gammaB16;
+            DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(gammaB16, gammaLocal + srcOffset);
+            Cast<float, T, castTraitB162B32Even>(gamma, gammaB16, pregLoop);
+        }
+        if constexpr (hasBeta) {
+            RegTensor<T> betaB16;
+            DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(betaB16, betaLocal + srcOffset);
+            Cast<float, T, castTraitB162B32Even>(beta, betaB16, pregLoop);
+        }
     }
 }
 
@@ -1159,21 +1167,26 @@ __aicore__ inline void CalMeanAndRstd(__local_mem__ T* xLocal, __local_mem__ flo
     CalMeanAndRstdSpecial(xLocal, meanLocal, rstdLocal, numPerCoreProcess, reduceCount, scale, eps);
 }
 
+template <bool hasGamma, bool hasBeta>
 __aicore__ inline void VFInnerNormalize(RegTensor<float>& x, RegTensor<float>& mean, RegTensor<float>& rstd,
                                         RegTensor<float>& gamma, RegTensor<float>& beta, RegTensor<float>& y,
                                         MaskReg& preg)
 {
-    Sub(x, x, mean, preg);
-    Mul(x, x, rstd, preg);
-    Mul(x, x, gamma, preg);
-    Add(y, x, beta, preg);
+    Sub(y, x, mean, preg);
+    Mul(y, y, rstd, preg);
+    if constexpr (hasGamma) {
+        Mul(y, y, gamma, preg);
+    }
+    if constexpr (hasBeta) {
+        Add(y, y, beta, preg);
+    }
 }
 
-template <typename T1, typename T2>
-__aicore__ inline void VFNormalizeUnAlign(__local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal,
-                                          __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
-                                          __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint32_t rowsCount,
-                                          int32_t reduceCount)
+template <typename T1, typename T2, bool hasGamma, bool hasBeta>
+__aicore__ inline void VFInnerNormalizeUnAlign(__local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal,
+                                               __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
+                                               __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal,
+                                               uint32_t rowsCount, int32_t reduceCount)
 {
     uint16_t VL = GetVLSize<T1>();
     uint32_t loopCountTmp = reduceCount / VL;
@@ -1204,7 +1217,7 @@ __aicore__ inline void VFNormalizeUnAlign(__local_mem__ T1* xLocal, __local_mem_
         DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(mean, meanLocal);
         DataCopyUnAlignPre<T1>(uSrc, xLocal);
         for (uint16_t i = 0; i < static_cast<uint16_t>(rowsCount); i++) {
-            LoadGammaAndBetaData<T2>(gamma, beta, gammaLocal, betaLocal, pregMain, i);
+            LoadGammaAndBetaData<T2, hasGamma, hasBeta>(gamma, beta, gammaLocal, betaLocal, pregMain, i);
             if constexpr (IsSameType<T1, half>::value || IsSameType<T1, bfloat16_t>::value) {
                 RegTensor<T1> xTmp;
                 RegTensor<T1> yEvenTmp;
@@ -1214,8 +1227,8 @@ __aicore__ inline void VFNormalizeUnAlign(__local_mem__ T1* xLocal, __local_mem_
                     DataCopyUnAlign(xTmp, uSrc, xLocal, VL);
                     Cast<float, T1, castTraitB162B32Even>(xEven, xTmp, pregMain);
                     Cast<float, T1, castTraitB162B32Odd>(xOdd, xTmp, pregMain);
-                    VFInnerNormalize(xEven, mean, rstd, gamma, beta, yEven, pregMain);
-                    VFInnerNormalize(xOdd, mean, rstd, gamma, beta, yOdd, pregMain);
+                    VFInnerNormalize<hasGamma, hasBeta>(xEven, mean, rstd, gamma, beta, yEven, pregMain);
+                    VFInnerNormalize<hasGamma, hasBeta>(xOdd, mean, rstd, gamma, beta, yOdd, pregMain);
                     Cast<T1, float, castTraitB322B16Even>(yEvenTmp, yEven, pregMain);
                     Cast<T1, float, castTraitB322B16Odd>(yOddTmp, yOdd, pregMain);
                     Or((RegTensor<int16_t>&)yTmp, (RegTensor<int16_t>&)yEvenTmp, (RegTensor<int16_t>&)yOddTmp,
@@ -1228,8 +1241,8 @@ __aicore__ inline void VFNormalizeUnAlign(__local_mem__ T1* xLocal, __local_mem_
                     DataCopyUnAlign(xTmp, uSrc, xLocal, tailNum);
                     Cast<float, T1, castTraitB162B32Even>(xEven, xTmp, pregLoop);
                     Cast<float, T1, castTraitB162B32Odd>(xOdd, xTmp, pregLoop);
-                    VFInnerNormalize(xEven, mean, rstd, gamma, beta, yEven, pregLoop);
-                    VFInnerNormalize(xOdd, mean, rstd, gamma, beta, yOdd, pregLoop);
+                    VFInnerNormalize<hasGamma, hasBeta>(xEven, mean, rstd, gamma, beta, yEven, pregLoop);
+                    VFInnerNormalize<hasGamma, hasBeta>(xOdd, mean, rstd, gamma, beta, yOdd, pregLoop);
                     Cast<T1, float, castTraitB322B16Even>(yEvenTmp, yEven, pregLoop);
                     Cast<T1, float, castTraitB322B16Odd>(yOddTmp, yOdd, pregLoop);
                     Or((RegTensor<int16_t>&)yTmp, (RegTensor<int16_t>&)yEvenTmp, (RegTensor<int16_t>&)yOddTmp,
@@ -1240,14 +1253,14 @@ __aicore__ inline void VFNormalizeUnAlign(__local_mem__ T1* xLocal, __local_mem_
             } else {
                 for (uint16_t j = 0; j < loopCount; j++) {
                     DataCopyUnAlign(x, uSrc, xLocal, VL_FP32);
-                    VFInnerNormalize(x, mean, rstd, gamma, beta, y, pregMain);
+                    VFInnerNormalize<hasGamma, hasBeta>(x, mean, rstd, gamma, beta, y, pregMain);
                     DataCopyUnAlign(yLocal, y, uDst, VL_FP32);
                 }
                 uint32_t sreg0 = tailNum;
                 for (uint16_t k = 0; k < tailLoop; k++) {
                     pregLoop = UpdateMask<float>(sreg0);
                     DataCopyUnAlign(x, uSrc, xLocal, tailNum);
-                    VFInnerNormalize(x, mean, rstd, gamma, beta, y, pregLoop);
+                    VFInnerNormalize<hasGamma, hasBeta>(x, mean, rstd, gamma, beta, y, pregLoop);
                     DataCopyUnAlign(yLocal, y, uDst, tailNum);
                 }
                 DataCopyUnAlignPost(yLocal, uDst, 0);
@@ -1257,10 +1270,31 @@ __aicore__ inline void VFNormalizeUnAlign(__local_mem__ T1* xLocal, __local_mem_
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void VFNormalizeAlign(__local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal,
-                                        __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
-                                        __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint16_t rowsCount,
-                                        int32_t reduceCount)
+__aicore__ inline void VFNormalizeUnAlign(__local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal,
+                                          __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
+                                          __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint32_t rowsCount,
+                                          int32_t reduceCount, bool hasGamma, bool hasBeta)
+{
+    if (hasGamma && hasBeta) {
+        VFInnerNormalizeUnAlign<T1, T2, true, true>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yLocal,
+                                                    rowsCount, reduceCount);
+    } else if (hasGamma && !hasBeta) {
+        VFInnerNormalizeUnAlign<T1, T2, true, false>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yLocal,
+                                                     rowsCount, reduceCount);
+    } else if (!hasGamma && hasBeta) {
+        VFInnerNormalizeUnAlign<T1, T2, false, true>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yLocal,
+                                                     rowsCount, reduceCount);
+    } else {
+        VFInnerNormalizeUnAlign<T1, T2, false, false>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yLocal,
+                                                      rowsCount, reduceCount);
+    }
+}
+
+template <typename T1, typename T2, bool hasGamma, bool hasBeta>
+__aicore__ inline void VFInnerNormalizeAlign(__local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal,
+                                             __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
+                                             __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal,
+                                             uint16_t rowsCount, int32_t reduceCount)
 {
     uint32_t loopCountTmp = CeilDiv(reduceCount, VL_FP32);
     if (loopCountTmp > UINT16_MAX_VALUE) {
@@ -1282,14 +1316,35 @@ __aicore__ inline void VFNormalizeAlign(__local_mem__ T1* xLocal, __local_mem__ 
         DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(mean, meanLocal);
         for (uint16_t i = 0; i < rowsCount; i++) {
             uint32_t sreg0 = reduceCount;
-            LoadGammaAndBetaData<T2>(gamma, beta, gammaLocal, betaLocal, pregMain, i);
+            LoadGammaAndBetaData<T2, hasGamma, hasBeta>(gamma, beta, gammaLocal, betaLocal, pregMain, i);
             for (uint16_t j = 0; j < loopCount; j++) {
                 pregLoop = UpdateMask<float>(sreg0);
                 LoadInputData<T1>(x, xLocal, pregLoop, i * reduceCountAlign + j * VL_FP32);
-                VFInnerNormalize(x, mean, rstd, gamma, beta, y, pregLoop);
+                VFInnerNormalize<hasGamma, hasBeta>(x, mean, rstd, gamma, beta, y, pregLoop);
                 StoreOutputData<T1>(yLocal, y, pregLoop, i * reduceCountAlign + j * VL_FP32);
             }
         }
+    }
+}
+
+template <typename T1, typename T2>
+__aicore__ inline void VFNormalizeAlign(__local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal,
+                                        __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
+                                        __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint16_t rowsCount,
+                                        int32_t reduceCount, bool hasGamma, bool hasBeta)
+{
+    if (hasGamma && hasBeta) {
+        VFInnerNormalizeAlign<T1, T2, true, true>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yLocal,
+                                                  rowsCount, reduceCount);
+    } else if (hasGamma && !hasBeta) {
+        VFInnerNormalizeAlign<T1, T2, true, false>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yLocal,
+                                                   rowsCount, reduceCount);
+    } else if (!hasGamma && hasBeta) {
+        VFInnerNormalizeAlign<T1, T2, false, true>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yLocal,
+                                                   rowsCount, reduceCount);
+    } else {
+        VFInnerNormalizeAlign<T1, T2, false, false>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yLocal,
+                                                    rowsCount, reduceCount);
     }
 }
 
