@@ -101,19 +101,18 @@ bool IsTransposeType(const GNodePtr& node)
 
 // 边方向：srcNode:srcOutputPort  --->  dstNode:dstInputPort
 // 返回srcNode，并可选地将源节点输出端口写入srcOutputPort。
-// torchair框架会为可选输入创建占位节点（空anchor），GEIR框架不会。
-// GetInputsSize()返回已连接输入数量，GetInputDesc/GetInDataNodesAndPortIndexs在GEIR中
-// index >= GetAllInputsSize()时会打印GELOGE错误日志。
-// GetInputIndexByName通过IR定义查名字->索引，不依赖anchor是否存在，不会打印错误日志。
-// 先用它验证端口对应的IR输入存在，再调用GetInDataNodesAndPortIndexs获取实际连接的源节点。
+// torchair框架会为可选输入创建占位节点，GEIR框架不会。
+// GEIR中可选输入未连接时不创建anchor，且实际anchor索引可能与IR定义索引不同
+// （如offset/bias不存在时pertoken_scale的实际索引可能不是5）。
+// 通过GetInputIndexByName按IR名字解析实际索引，再用该索引获取输入节点。
 GNodePtr GetInputNode(const GNode& dstNode, int64_t dstInputPort, int64_t* srcOutputPort = nullptr)
 {
     static const std::map<int64_t, std::string> irInputNames = {
         {X1_INDEX, "x1"}, {X2_INDEX, "x2"}, {X2_SCALE_INDEX, "scale"}, {X1_SCALE_INDEX, "pertoken_scale"}};
     auto it = irInputNames.find(dstInputPort);
+    int32_t actualIndex = static_cast<int32_t>(dstInputPort);
     if (it != irInputNames.end()) {
-        int32_t irIndex = -1;
-        if (const_cast<GNode&>(dstNode).GetInputIndexByName(AscendString(it->second.c_str()), irIndex) !=
+        if (const_cast<GNode&>(dstNode).GetInputIndexByName(AscendString(it->second.c_str()), actualIndex) !=
             GRAPH_SUCCESS) {
             if (srcOutputPort != nullptr) {
                 *srcOutputPort = 0;
@@ -121,7 +120,7 @@ GNodePtr GetInputNode(const GNode& dstNode, int64_t dstInputPort, int64_t* srcOu
             return nullptr;
         }
     }
-    auto [srcNode, resolvedSrcOutputPort] = dstNode.GetInDataNodesAndPortIndexs(dstInputPort);
+    auto [srcNode, resolvedSrcOutputPort] = dstNode.GetInDataNodesAndPortIndexs(actualIndex);
     if (srcOutputPort != nullptr) {
         *srcOutputPort = resolvedSrcOutputPort;
     }
