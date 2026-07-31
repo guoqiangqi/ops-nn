@@ -44,10 +44,7 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
 static const std::initializer_list<op::DataType> TARGET_DTYPE_SUPPORT_LIST = {DataType::DT_INT64, DataType::DT_UINT8,
                                                                               DataType::DT_INT32};
 
-static const std::initializer_list<DataType>& GetSelfDtypeSupportList()
-{
-    return ASCEND910B_DTYPE_SUPPORT_LIST;
-}
+static const std::initializer_list<DataType>& GetSelfDtypeSupportList() { return ASCEND910B_DTYPE_SUPPORT_LIST; }
 
 static const std::string& GetReductionStr(int64_t reduction)
 {
