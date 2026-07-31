@@ -306,10 +306,10 @@ public:
         // TBuf initialization: 5 slots, using per_buf_bytes from TilingData
         // per_buf_bytes = (UB / P) & ~31, computed by host tiling
         for (int i = 0; i < kPhysNodes; i++)
-            pipe_.InitBuffer(buf_[i], td_->per_buf_bytes);
+            pipe_.InitBuffer(buf_[i], td_->perBufBytes);
 
         // NDDMA parameter precomputation (following adam kernel.h:116-142)
-        const int64_t* dstShape = td_->max_bro_shape;
+        const int64_t* dstShape = td_->maxBroShape;
         int64_t k = td_->split.axis;
         nddma_dims_ = (RANK - k <= ND) ? (RANK - k) : ND;
         for (int inp = 0; inp < kMaxInputSlots; inp++) {
@@ -317,11 +317,11 @@ public:
             int64_t nd = 0;
             for (int64_t d = RANK - 1; d >= k && nd < ND; d--) {
                 nddmaParams_[inp].loopInfo.loopSize[nd] = (d == k) ? 0 : dstShape[d];
-                nddmaParams_[inp].loopInfo.loopSrcStride[nd] = td_->input_strides[inp][d];
+                nddmaParams_[inp].loopInfo.loopSrcStride[nd] = td_->inputStrides[inp][d];
                 nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;
                 nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0;
                 nddmaParams_[inp].loopInfo.loopRpSize[nd] = 0;
-                inner *= (d == k) ? td_->split.a_i : dstShape[d];
+                inner *= (d == k) ? td_->split.aI : dstShape[d];
                 nd++;
             }
             for (; nd < ND; nd++) {
@@ -333,7 +333,7 @@ public:
             }
             nddmaOuterIters_[inp] = 1;
             for (int64_t d = k; d < RANK - nddma_dims_; d++)
-                nddmaOuterIters_[inp] *= (d == k) ? td_->split.a_i : dstShape[d];
+                nddmaOuterIters_[inp] *= (d == k) ? td_->split.aI : dstShape[d];
         }
     }
 
@@ -349,7 +349,7 @@ public:
         int32_t evMTE3toMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
 
         int64_t start, end;
-        GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tiles_main, td_->multicore.cores_tail, start, end);
+        GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tilesMain, td_->multicore.coresTail, start, end);
 
         constexpr int IN_LR = 3, IN_BETA1 = 4, IN_BETA2 = 5, IN_EPSILON = 6;
         constexpr int IN_MAX_GRAD_NORM = 8, IN_GLOBAL_GRAD_NORM = 9;
@@ -357,7 +357,7 @@ public:
 
         int64_t inner_count = 1;
         for (int64_t d = td_->split.axis + 1; d < RANK; d++)
-            inner_count *= td_->max_bro_shape[d];
+            inner_count *= td_->maxBroShape[d];
 
         float lr = static_cast<float>(*(gmInPtr_[IN_LR]));
         float beta1 = static_cast<float>(*(gmInPtr_[IN_BETA1]));
@@ -367,7 +367,7 @@ public:
 
         float clipCoeff = 1.0f;
         if constexpr (IS_ADAM) {
-            if (td_->has_max_grad_norm) {
+            if (td_->hasMaxGradNorm) {
                 float maxGradNorm = static_cast<float>(*(gmInPtr_[IN_MAX_GRAD_NORM]));
                 float globalGradNorm = static_cast<float>(*(gmInPtr_[IN_GLOBAL_GRAD_NORM]));
                 bool isNaN = (globalGradNorm != globalGradNorm);
@@ -386,7 +386,7 @@ public:
 
         float stepSize = 0.0f;
         if constexpr (IS_MBART) {
-            if (td_->has_step_size) {
+            if (td_->hasStepSize) {
                 stepSize = static_cast<float>(*(gmInPtr_[IN_STEP_SIZE]));
             } else {
                 stepSize = lr;
@@ -395,11 +395,9 @@ public:
 
         int64_t coord[kMaxRank] = {};
         for (int64_t flat = start; flat < end; flat++) {
-            int64_t a_i_seg = GetUBSplitRange(flat % td_->split.a_o, td_->split.a_o, td_->split.a_i,
-                                              td_->split.a_i_tail);
+            int64_t a_i_seg = GetUBSplitRange(flat % td_->split.aO, td_->split.aO, td_->split.aI, td_->split.aITail);
             int64_t count = a_i_seg * inner_count;
-            FlatToEffectiveCoord(flat, td_->max_bro_shape, RANK, td_->split.axis, td_->split.a_i, td_->split.a_o,
-                                 coord);
+            FlatToEffectiveCoord(flat, td_->maxBroShape, RANK, td_->split.axis, td_->split.aI, td_->split.aO, coord);
 
             if (flat != start)
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
@@ -611,12 +609,12 @@ private:
     __aicore__ inline void CopyInBrc(const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg)
     {
         int64_t k = td_->split.axis;
-        int64_t off = CalcOffset(coord, td_->input_strides[inputIdx], RANK);
+        int64_t off = CalcOffset(coord, td_->inputStrides[inputIdx], RANK);
 
         // Compute total contiguous element count for this tile
         int64_t inner_count = 1;
         for (int64_t d = k + 1; d < RANK; d++)
-            inner_count *= td_->max_bro_shape[d];
+            inner_count *= td_->maxBroShape[d];
         int64_t count = a_i_seg * inner_count;
 
         // Simple 1D DataCopyPad (same pattern as working probe)
@@ -627,8 +625,8 @@ private:
 
     __aicore__ inline void CopyOutOne(const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg)
     {
-        int64_t off = CalcOffset(coord, td_->output_strides[outputIdx], RANK);
-        int64_t cnt = CalcOutputTransferCount(td_->output_shapes[outputIdx], RANK, td_->split.axis, a_i_seg);
+        int64_t off = CalcOffset(coord, td_->outputStrides[outputIdx], RANK);
+        int64_t cnt = CalcOutputTransferCount(td_->outputShapes[outputIdx], RANK, td_->split.axis, a_i_seg);
         AscendC::DataCopyExtParams extParams;
         extParams.blockCount = 1;
         extParams.blockLen = cnt * sizeof(T);

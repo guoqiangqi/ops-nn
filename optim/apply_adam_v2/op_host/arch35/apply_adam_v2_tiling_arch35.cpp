@@ -127,18 +127,18 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dtype_size
     int64_t inner = 1;
     for (int64_t k = rank - 1; k >= 0; k--) {
         if (max_bro_shape[k] * inner > per_buf_elems) {
-            out.a_i = per_buf_elems / inner;
-            out.a_o = (max_bro_shape[k] + out.a_i - 1) / out.a_i;
-            int64_t rem = max_bro_shape[k] % out.a_i;
-            out.a_i_tail = (rem == 0) ? out.a_i : rem;
+            out.aI = per_buf_elems / inner;
+            out.aO = (max_bro_shape[k] + out.aI - 1) / out.aI;
+            int64_t rem = max_bro_shape[k] % out.aI;
+            out.aITail = (rem == 0) ? out.aI : rem;
             out.axis = k;
             return true;
         }
         if (k == 0) {
             out.axis = 0;
-            out.a_i = max_bro_shape[0];
-            out.a_o = 1;
-            out.a_i_tail = max_bro_shape[0];
+            out.aI = max_bro_shape[0];
+            out.aO = 1;
+            out.aITail = max_bro_shape[0];
             return true;
         }
         inner *= max_bro_shape[k];
@@ -152,10 +152,10 @@ bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape, const SplitResult
     int64_t k = ub_split.axis, outer_prod = 1;
     for (int64_t j = 0; j < k; j++)
         outer_prod *= max_bro_shape[j];
-    out.total_tiles = outer_prod * ub_split.a_o;
-    out.num_cores = (out.total_tiles < max_cores) ? out.total_tiles : max_cores;
-    out.tiles_main = out.total_tiles / out.num_cores;
-    out.cores_tail = out.total_tiles % out.num_cores;
+    out.totalTiles = outer_prod * ub_split.aO;
+    out.numCores = (out.totalTiles < max_cores) ? out.totalTiles : max_cores;
+    out.tilesMain = out.totalTiles / out.numCores;
+    out.coresTail = out.totalTiles % out.numCores;
     return true;
 }
 
@@ -299,8 +299,8 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
     int64_t compute_dtype_size = (dtype_size_ < 4) ? 4 : dtype_size_;
     FindSplitAxis(max_bro_shape_, compute_dtype_size, ub_per_core, kPhysNodes, tiling->split);
     MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)core_num_, tiling->multicore);
-    tiling->per_buf_bytes = per_buf_bytes;
-    tiling->per_buf_elems = per_buf_bytes / compute_dtype_size;
+    tiling->perBufBytes = per_buf_bytes;
+    tiling->perBufElems = per_buf_bytes / compute_dtype_size;
 
     int64_t num_in = (int64_t)normal_input_shapes_.size();
     int64_t num_out = (int64_t)normal_output_shapes_.size();
@@ -315,61 +315,61 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
 
     // max_bro_shape: front-pad with 1s, actual values shifted right
     for (int64_t d = 0; d < delta; d++)
-        tiling->max_bro_shape[d] = 1;
+        tiling->maxBroShape[d] = 1;
     for (int64_t d = 0; d < rank_; d++)
-        tiling->max_bro_shape[d + delta] = max_bro_shape_[d];
+        tiling->maxBroShape[d + delta] = max_bro_shape_[d];
 
     // split axis shifted right by delta
     tiling->split.axis += delta;
 
-    tiling->num_inputs = num_in;
-    tiling->num_outputs = num_out;
+    tiling->numInputs = num_in;
+    tiling->numOutputs = num_out;
 
     // Each input: front-pad shape=1 stride=0, actual values shifted right
     for (int64_t i = 0; i < num_in; i++) {
         for (int64_t d = 0; d < delta; d++) {
-            tiling->input_shapes[i][d] = 1;
-            tiling->input_strides[i][d] = 0;
+            tiling->inputShapes[i][d] = 1;
+            tiling->inputStrides[i][d] = 0;
         }
         for (int64_t d = 0; d < rank_; d++) {
-            tiling->input_shapes[i][d + delta] = normal_input_shapes_[i][d];
-            tiling->input_strides[i][d + delta] = in_strides[i][d];
+            tiling->inputShapes[i][d + delta] = normal_input_shapes_[i][d];
+            tiling->inputStrides[i][d + delta] = in_strides[i][d];
         }
     }
     // Unused input slots: fill with shape=1, stride=0
     for (int64_t i = num_in; i < kMaxInputSlots; i++)
         for (int64_t d = 0; d < R; d++) {
-            tiling->input_shapes[i][d] = 1;
-            tiling->input_strides[i][d] = 0;
+            tiling->inputShapes[i][d] = 1;
+            tiling->inputStrides[i][d] = 0;
         }
 
     // Each output: front-pad shape=1 stride=0, actual values shifted right
     for (int64_t i = 0; i < num_out; i++) {
         for (int64_t d = 0; d < delta; d++) {
-            tiling->output_shapes[i][d] = 1;
-            tiling->output_strides[i][d] = 0;
+            tiling->outputShapes[i][d] = 1;
+            tiling->outputStrides[i][d] = 0;
         }
         for (int64_t d = 0; d < rank_; d++) {
-            tiling->output_shapes[i][d + delta] = normal_output_shapes_[i][d];
-            tiling->output_strides[i][d + delta] = out_strides[i][d];
+            tiling->outputShapes[i][d + delta] = normal_output_shapes_[i][d];
+            tiling->outputStrides[i][d + delta] = out_strides[i][d];
         }
     }
     // Unused output slots: fill with shape=1, stride=0
     for (int64_t i = num_out; i < kMaxOutputSlots; i++)
         for (int64_t d = 0; d < R; d++) {
-            tiling->output_shapes[i][d] = 1;
-            tiling->output_strides[i][d] = 0;
+            tiling->outputShapes[i][d] = 1;
+            tiling->outputStrides[i][d] = 0;
         }
 
     // ApplyAdamV2 specific fields
-    tiling->adam_mode_flag = adam_mode_flag_;
-    tiling->clip_coeff = clip_coeff_;
-    tiling->has_max_grad_norm = has_max_grad_norm_ ? 1 : 0;
-    tiling->has_step_size = has_step_size_ ? 1 : 0;
-    tiling->step_size_val = 0.0f; // kernel reads from GM if needed
-    tiling->lr_val = 0.0f;        // kernel reads from GM if needed
+    tiling->adamModeFlag = adam_mode_flag_;
+    tiling->clipCoeff = clip_coeff_;
+    tiling->hasMaxGradNorm = has_max_grad_norm_ ? 1 : 0;
+    tiling->hasStepSize = has_step_size_ ? 1 : 0;
+    tiling->stepSizeVal = 0.0f; // kernel reads from GM if needed
+    tiling->lrVal = 0.0f;       // kernel reads from GM if needed
 
-    ctx_->SetBlockDim(tiling->multicore.num_cores);
+    ctx_->SetBlockDim(tiling->multicore.numCores);
 
     OP_LOGI(ctx_->GetNodeName(),
             "TilingData: per_buf_bytes=%ld rank=%ld->R=%d "
@@ -377,17 +377,17 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
             "split(axis=%ld a_i=%ld a_o=%ld a_i_tail=%ld) "
             "multi(cores=%ld tiles=%ld main=%ld core_tail=%ld) num_in=%ld num_out=%ld "
             "adam_mode=%ld clip_coeff=%f",
-            tiling->per_buf_bytes, rank_, (int)R, Arr2String(tiling->max_bro_shape, R).c_str(), tiling->split.axis,
-            tiling->split.a_i, tiling->split.a_o, tiling->split.a_i_tail, tiling->multicore.num_cores,
-            tiling->multicore.total_tiles, tiling->multicore.tiles_main, tiling->multicore.cores_tail, num_in, num_out,
-            tiling->adam_mode_flag, tiling->clip_coeff);
+            tiling->perBufBytes, rank_, (int)R, Arr2String(tiling->maxBroShape, R).c_str(), tiling->split.axis,
+            tiling->split.aI, tiling->split.aO, tiling->split.aITail, tiling->multicore.numCores,
+            tiling->multicore.totalTiles, tiling->multicore.tilesMain, tiling->multicore.coresTail, num_in, num_out,
+            tiling->adamModeFlag, tiling->clipCoeff);
 
     for (int64_t i = 0; i < num_in; i++)
         OP_LOGI(ctx_->GetNodeName(), "TilingData input[%ld]: shape=%s stride=%s", i,
-                Arr2String(tiling->input_shapes[i], R).c_str(), Arr2String(tiling->input_strides[i], R).c_str());
+                Arr2String(tiling->inputShapes[i], R).c_str(), Arr2String(tiling->inputStrides[i], R).c_str());
     for (int64_t i = 0; i < num_out; i++)
         OP_LOGI(ctx_->GetNodeName(), "TilingData output[%ld]: shape=%s stride=%s", i,
-                Arr2String(tiling->output_shapes[i], R).c_str(), Arr2String(tiling->output_strides[i], R).c_str());
+                Arr2String(tiling->outputShapes[i], R).c_str(), Arr2String(tiling->outputStrides[i], R).c_str());
 
     return GRAPH_SUCCESS;
 }
