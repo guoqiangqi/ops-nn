@@ -20,7 +20,7 @@ constexpr float DEFAULT_LINEAR_BETA = 0.0;
 
 static const std::vector<ge::DataType> xDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
 static const std::vector<ge::Format> xFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
-static const std::vector<ge::Format> xUnknownFormat = {ge::FORMAT_ND};
+static const std::vector<ge::Format> xUnknownFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
 class SituGluGrad : public OpDef {
 public:

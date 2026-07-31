@@ -39,9 +39,9 @@ namespace ge {
 * @li activate_left: An optional bool. Whether the left (front) half of x is the gate. default is true.
 */
 REG_OP(SituGluGrad)
-    .INPUT(grad_y, TensorType({DT_FLOAT}))
-    .INPUT(x, TensorType({DT_FLOAT}))
-    .OUTPUT(grad_x, TensorType({DT_FLOAT}))
+    .INPUT(grad_y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(grad_x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(dim, Int, -1)
     .ATTR(beta, Float, 1.0)
     .ATTR(linear_beta, Float, 0.0)

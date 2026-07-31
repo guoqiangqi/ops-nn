@@ -8,3 +8,4 @@ cd ./torch_extension && python3 -m pytest tests/test_situ_glu.py -v
 cd ./torch_extension && python3 -m pytest tests/test_situ_glu_grad.py -v
 cd ./torch_extension && python3 -m pytest tests/test_situ_glu_network.py -v
 cd ./torch_extension && python3 -m pytest tests/test_situ_glu_grad_network.py -v
+cd ./torch_extension && python3 -m pytest tests/test_situ_glu_graph_mode.py -v

@@ -23,11 +23,11 @@ namespace ge {
 
 * @par Inputs:
 * One input:
-* @li x: A tensor. Type is float32. The dim dimension must be divisible by 2.
+* @li x: A tensor. Type is float32/float16/bfloat16. The dim dimension must be divisible by 2.
 
 * @par Outputs:
 * One output:
-* y: A tensor. Type is float32. The dim dimension is half of x.
+* y: A tensor. Type is float32/float16/bfloat16. The dim dimension is half of x.
 
 * @par Attributes:
 * Four attributes:
@@ -43,8 +43,8 @@ namespace ge {
 * divided by 2.
 */
 REG_OP(SituGlu)
-    .INPUT(x, TensorType({DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(dim, Int, -1)
     .ATTR(beta, Float, 1.0)
     .ATTR(linear_beta, Float, 0.0)
