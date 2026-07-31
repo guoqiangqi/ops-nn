@@ -168,6 +168,14 @@ public:
 
     __aicore__ inline bool CheckIsSkScene(int64_t tileIdx)
     {
+        // Pure-DP short-circuit: when tailMNTileNum == 0 there are no SK tiles, i.e.
+        // tileNum_ == totalMNTileNumInDP_. In that case the round-based check below would
+        // still flag the last `usedCoreNum_` tiles as SK (because CeilDiv(tileNum, usedCoreNum)
+        // matches their round), mapping their mnIdx to `>= totalMNTileNumInDP_` and producing
+        // out-of-range mTileIdx_/nTileIdx_ -> garbage offsets -> all-zero output. Guard it.
+        if (tileNum_ <= totalMNTileNumInDP_) {
+            return false;
+        }
         return CeilDiv((tileIdx + 1), usedCoreNum_) == CeilDiv(tileNum_, usedCoreNum_); // true is sk, false is dp
     }
 
