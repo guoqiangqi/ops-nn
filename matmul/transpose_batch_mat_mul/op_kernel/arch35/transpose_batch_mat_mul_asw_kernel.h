@@ -69,11 +69,11 @@ __aicore__ inline void TBMMTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
         {tilingData.matMulTilingData.tCubeTiling.M, tilingData.matMulTilingData.tCubeTiling.N,
          tilingData.matMulTilingData.tCubeTiling.Ka, tilingData.cBatchDimAll,
          tilingData.batchSplitFactor}, // problemShape
-        {aGM, bGM, cGM, biasGM, nullptr, nullptr, scalesGM, tilingData.mL1, tilingData.nL1, tilingData.kL1,
+        {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1,
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseK), tilingData.l1BufferNum,
-         static_cast<uint8_t>(tilingData.matMulTilingData.tCubeTiling.dbL0C)}, // blockMmad args
+         static_cast<uint8_t>(tilingData.matMulTilingData.tCubeTiling.dbL0C), scalesGM}, // blockMmad args
         {},                                                                    // blockEpilogue args
         {tilingData.mL1, tilingData.nL1, tilingData.kL1,                       // blockScheduler args
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
