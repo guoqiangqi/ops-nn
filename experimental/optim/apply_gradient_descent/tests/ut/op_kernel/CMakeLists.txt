@@ -9,5 +9,7 @@
 # ----------------------------------------------------------------------------
 
 if((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(apply_gradient_descent "ascend910B1" "-DDTYPE_X=float")
+    # DTYPE_VAR is what the real build defines per dtype binary; the UT pins it to float and
+    # covers fp16 / bf16 through explicitly typed kernel instantiations in the test.
+    AddOpTestCase(apply_gradient_descent "ascend910B1" "-DDTYPE_VAR=float")
 endif()

@@ -11,7 +11,8 @@
 /*!
  * \file apply_gradient_descent.cpp
  * \brief apply_gradient_descent classic (ascend910b) kernel entry.
- *        Dispatches on the dtype tiling key: 1 = float16, 2 = float32, 3 = bfloat16.
+ *        The element type comes from DTYPE_VAR, the schedule from the templated tiling key
+ *        schMode (see apply_gradient_descent_tiling_key.h).
  */
 
 #include "kernel_operator.h"
@@ -21,46 +22,15 @@
 using namespace AscendC;
 using namespace ApplyGradientDescentClassic;
 
-namespace {
-template <typename T>
-__aicore__ inline void RunApplyGradientDescent(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta, GM_ADDR var_out,
-                                               const ApplyGradientDescentTilingData& tilingData, TPipe* pipe)
+template <uint32_t schMode>
+__global__ __aicore__ void apply_gradient_descent(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta, GM_ADDR var_out,
+                                                  GM_ADDR workspace, GM_ADDR tiling)
 {
-    ApplyGradientDescentKernel<T> op(pipe);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    REGISTER_TILING_DEFAULT(ApplyGradientDescentTilingData);
+    GET_TILING_DATA_WITH_STRUCT(ApplyGradientDescentTilingData, tilingData, tiling);
+    TPipe pipe;
+    ApplyGradientDescentKernel<DTYPE_VAR, schMode> op(&pipe);
     op.Init(var, alpha, delta, var_out, tilingData);
     op.Process();
 }
-} // namespace
-
-#ifdef __CCE_UT_TEST__
-extern "C" __global__ __aicore__ void apply_gradient_descent(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta, GM_ADDR var_out,
-                                                             GM_ADDR workspace, GM_ADDR tiling)
-{
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    TPipe pipe;
-    GET_TILING_DATA_WITH_STRUCT(ApplyGradientDescentTilingData, tilingData, tiling);
-    if (TILING_KEY_IS(1)) {
-        RunApplyGradientDescent<half>(var, alpha, delta, var_out, tilingData, &pipe);
-    } else if (TILING_KEY_IS(2)) {
-        RunApplyGradientDescent<float>(var, alpha, delta, var_out, tilingData, &pipe);
-    } else if (TILING_KEY_IS(3)) {
-        RunApplyGradientDescent<bfloat16_t>(var, alpha, delta, var_out, tilingData, &pipe);
-    }
-}
-#else
-extern "C" __global__ __aicore__ void apply_gradient_descent(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta, GM_ADDR var_out,
-                                                             GM_ADDR workspace, GM_ADDR tiling)
-{
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    TPipe pipe;
-    REGISTER_TILING_DEFAULT(ApplyGradientDescentTilingData);
-    GET_TILING_DATA_WITH_STRUCT(ApplyGradientDescentTilingData, tilingData, tiling);
-    if (TILING_KEY_IS(1)) {
-        RunApplyGradientDescent<half>(var, alpha, delta, var_out, tilingData, &pipe);
-    } else if (TILING_KEY_IS(2)) {
-        RunApplyGradientDescent<float>(var, alpha, delta, var_out, tilingData, &pipe);
-    } else if (TILING_KEY_IS(3)) {
-        RunApplyGradientDescent<bfloat16_t>(var, alpha, delta, var_out, tilingData, &pipe);
-    }
-}
-#endif
