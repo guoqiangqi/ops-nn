@@ -31,14 +31,14 @@ static const aclTensor* FusedMatMulCommon(const aclTensor* x1, const aclTensor* 
     L0_DFX(FusedMatMulCommon, x1, x2, bias, x3, transposeX1, transposeX2, enableHf32, fusedOpType, innerPrecise);
     auto mm_out = executor->AllocTensor(output_dtype, output_format, output_ori_format);
     OP_CHECK_NULL(mm_out, return nullptr);
-    auto ret = INFER_SHAPE(FusedMatMul, OP_INPUT(x1, x2, bias, x3), OP_OUTPUT(mm_out),
+    auto ret = INFER_SHAPE(FusedMatMul, OP_INPUT(x1, x2, bias, x3, nullptr, nullptr), OP_OUTPUT(mm_out),
                            OP_ATTR(transposeX1, transposeX2, enableHf32, fusedOpType, innerPrecise));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
         return nullptr;
     }
     uint32_t execMode = enableHf32 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(FusedMatMul, OP_INPUT(x1, x2, bias, x3), OP_OUTPUT(mm_out),
+    ret = ADD_TO_LAUNCHER_LIST_AICORE(FusedMatMul, OP_INPUT(x1, x2, bias, x3, nullptr, nullptr), OP_OUTPUT(mm_out),
                                       OP_ATTR(transposeX1, transposeX2, enableHf32, fusedOpType, innerPrecise),
                                       OP_MODE(execMode));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr, "Add to launcher list aicore failed.");
@@ -63,4 +63,28 @@ const aclTensor* FusedMatMul16Cast32(const aclTensor* x1, const aclTensor* x2, c
     return FusedMatMulCommon(x1, x2, bias, x3, DataType::DT_FLOAT, Format::FORMAT_ND, Format::FORMAT_ND, transposeX1,
                              transposeX2, enableHf32, fusedOpType, innerPrecise, executor);
 };
+
+const aclTensor* FusedMatMulV2(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
+                               const aclTensor* x3, const aclTensor* alphaOptional, const aclTensor* betaOptional,
+                               const char* fusedOpType, aclTensor* y, aclOpExecutor* executor)
+{
+    L0_DFX(FusedMatMulV2, x1, x2, bias, x3, alphaOptional, betaOptional, fusedOpType);
+    constexpr bool transposeX1 = false;
+    constexpr bool transposeX2 = false;
+    constexpr bool enableHf32 = false;
+    constexpr int64_t innerPrecise = 1;
+
+    auto ret = INFER_SHAPE(FusedMatMul, OP_INPUT(x1, x2, bias, x3, alphaOptional, betaOptional), OP_OUTPUT(y),
+                           OP_ATTR(transposeX1, transposeX2, enableHf32, fusedOpType, innerPrecise));
+    if (ret != ACLNN_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed for FusedMatMulV2.");
+        return nullptr;
+    }
+    ret = ADD_TO_LAUNCHER_LIST_AICORE(
+        FusedMatMul, OP_INPUT(x1, x2, bias, x3, alphaOptional, betaOptional), OP_OUTPUT(y),
+        OP_ATTR(transposeX1, transposeX2, enableHf32, fusedOpType, innerPrecise));
+    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr,
+                                         "Add FusedMatMulV2 to launcher list aicore failed.");
+    return y;
+}
 } // namespace l0op

@@ -16,17 +16,13 @@
 #pragma once
 
 #include "blaze/epilogue/block/block_epilogue_muon_bmm_scale_add.h"
-#include "blaze/gemm/block/block_mmad.h"
-#include "blaze/gemm/block/block_scheduler_matmul_basic.h"
 #include "blaze/gemm/kernel/kernel_muon_bmm_scale_add.h"
-#include "blaze/gemm/policy/dispatch_policy.h"
-#include "matmul/mat_mul_v3/op_kernel/arch35/mat_mul_tiling_data.h"
+#include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 
 namespace FusedMatMulAdvanced {
 
-template <bool HasAlpha_, bool HasBeta_>
 __aicore__ inline void MuonBmmScaleAddAswBasicKernel(
-    GM_ADDR x1Gm, GM_ADDR x2Gm, GM_ADDR biasGm, GM_ADDR alphaGm, GM_ADDR betaGm, GM_ADDR yGm,
+    GM_ADDR x1Gm, GM_ADDR x2Gm, GM_ADDR x3Gm, GM_ADDR alphaGm, GM_ADDR betaGm, GM_ADDR yGm,
     GM_ADDR workspaceGm, const BatchMatMulV3BasicTilingData& tilingData)
 {
     using ElementType = bfloat16_t;
@@ -40,8 +36,7 @@ __aicore__ inline void MuonBmmScaleAddAswBasicKernel(
         Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, Blaze::Gemm::NONE_FULL_LOAD_MODE, false, true>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<
         DispatchPolicy, ElementType, Layout, ElementType, Layout, AccType, Layout, ElementType, Layout>;
-    using BlockEpilogue =
-        Blaze::Epilogue::Block::BlockEpilogueMuonBmmScaleAdd<HasBeta_, HasAlpha_>;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueMuonBmmScaleAdd;
     using Kernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
 
     const auto& matmulTiling = tilingData.matMulTilingData;
@@ -50,7 +45,7 @@ __aicore__ inline void MuonBmmScaleAddAswBasicKernel(
         {x1Gm, x2Gm, nullptr, nullptr, nullptr, workspaceGm, matmulTiling.k, matmulTiling.mL1, matmulTiling.nL1,
          matmulTiling.kL1, matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
          matmulTiling.l1BufferNum, matmulTiling.l0cDB, 1, 1},
-        {biasGm, yGm, alphaGm, betaGm},
+        {x3Gm, yGm, alphaGm, betaGm},
         {matmulTiling.mL1, matmulTiling.nL1, matmulTiling.kL1, matmulTiling.baseM, matmulTiling.baseN,
          matmulTiling.baseK, matmulTiling.mTailCnt, matmulTiling.nTailCnt, matmulTiling.mBaseTailSplitCnt,
          matmulTiling.nBaseTailSplitCnt, matmulTiling.mTailMain, matmulTiling.nTailMain, matmulTiling.isHf32,

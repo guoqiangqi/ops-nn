@@ -36,11 +36,12 @@ protected:
 
 private:
     bool CheckTensorContract() const;
-    bool CheckOptionalScalar(size_t index, bool& isPresent) const;
-
-    bool hasAlpha_{false};
-    bool hasBeta_{false};
+    bool CheckRequiredScalar(size_t index) const;
 };
+
+// Entry used by the regular FusedMatMul tiling dispatcher when the special
+// v2 fused-op marker is present.
+ge::graphStatus FusedMatMulV2TilingFunc(gert::TilingContext* context);
 
 } // namespace fused_matmul
 } // namespace optiling

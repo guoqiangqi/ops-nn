@@ -12,6 +12,7 @@
 #include "gtest/gtest.h"
 
 #include "../../../op_host/op_api/aclnn_fused_matmul.h"
+#include "../../../op_host/op_api/aclnn_fused_matmul_v2.h"
 #include "op_api/op_api_def.h"
 
 #include "op_api_ut_common/op_api_ut.h"
@@ -26,6 +27,60 @@ protected:
     static void SetUpTestCase() { cout << "l2_fusedmatmul_test SetUp" << endl; }
     static void TearDownTestCase() { cout << "l2_fusedmatmul_test TearDown" << endl; }
 };
+
+TEST_F(l2_fusedmatmul_test, ascend950_test_fused_matmul_v2_rejects_invalid_fused_op_type)
+{
+    TensorDesc x1Desc = TensorDesc({2, 16, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc x2Desc = TensorDesc({2, 32, 24}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc x3Desc = TensorDesc({2, 16, 24}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc outDesc = TensorDesc({2, 16, 24}, ACL_BF16, ACL_FORMAT_ND);
+    ScalarDesc alpha = ScalarDesc(0.5F);
+    ScalarDesc beta = ScalarDesc(-1.25F);
+    int8_t cubeMathType = op::KEEP_DTYPE;
+    auto ut = OP_API_UT(
+        aclnnFusedMatmulV2,
+        INPUT(x1Desc, x2Desc, (aclTensor*)nullptr, x3Desc, alpha, beta, "add", cubeMathType),
+        OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_fusedmatmul_test, ascend950_test_fused_matmul_v2_rejects_bias)
+{
+    TensorDesc x1Desc = TensorDesc({2, 16, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc x2Desc = TensorDesc({2, 32, 24}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc biasDesc = TensorDesc({2, 16, 24}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc x3Desc = TensorDesc({2, 16, 24}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc outDesc = TensorDesc({2, 16, 24}, ACL_BF16, ACL_FORMAT_ND);
+    ScalarDesc alpha = ScalarDesc(1.0F);
+    ScalarDesc beta = ScalarDesc(1.0F);
+    int8_t cubeMathType = op::KEEP_DTYPE;
+    auto ut = OP_API_UT(
+        aclnnFusedMatmulV2,
+        INPUT(x1Desc, x2Desc, biasDesc, x3Desc, alpha, beta, "fused_matmul_v2", cubeMathType), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_fusedmatmul_test, ascend950_test_fused_matmul_v2_accepts_x3)
+{
+    TensorDesc x1Desc = TensorDesc({2, 16, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc x2Desc = TensorDesc({2, 32, 24}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc x3Desc = TensorDesc({2, 16, 24}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc outDesc = TensorDesc({2, 16, 24}, ACL_BF16, ACL_FORMAT_ND);
+    ScalarDesc alpha = ScalarDesc(1.0F);
+    ScalarDesc beta = ScalarDesc(1.0F);
+    int8_t cubeMathType = op::KEEP_DTYPE;
+    auto ut = OP_API_UT(
+        aclnnFusedMatmulV2,
+        INPUT(x1Desc, x2Desc, (aclTensor*)nullptr, x3Desc, alpha, beta, "fused_matmul_v2", cubeMathType),
+        OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
 
 TEST_F(l2_fusedmatmul_test, ascend950_test_middle_shape_fp16)
 {

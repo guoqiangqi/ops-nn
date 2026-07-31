@@ -33,14 +33,10 @@
   $$
 
   $$
-  Y_b = \alpha C_b +
-  \begin{cases}
-  \beta P_b, & \mathrm{HAS\_BETA}=1, \\
-  P_b, & \mathrm{HAS\_BETA}=0.
-  \end{cases}
+  Y_b = \alpha C_b + \beta P_b
   $$
 
-  其中，$A_L$、$A_R$和$C$分别表示输入`x1`、`x2`和`bias`，$P$表示批量矩阵乘结果，$Y$表示输出`y`；$B$表示批量大小，$M$、$N$和$K$表示矩阵维度。当`beta`不等于`1.0`时，$\mathrm{HAS\_BETA}=1$；`beta=None`或`beta=1.0`时，$\mathrm{HAS\_BETA}=0$，此时不执行$\beta P_b$乘法。`beta=None`的数学语义等价于`beta=1.0`。
+  其中，$A_L$、$A_R$和$C$分别表示输入`x1`、`x2`和`bias`，$P$表示批量矩阵乘结果，$Y$表示输出`y`；$B$表示批量大小，$M$、$N$和$K$表示矩阵维度。`alpha`和`beta`的默认值均为`1.0`。
 
 ## 函数原型
 
@@ -49,9 +45,9 @@ torch.ops.cann_ops_nn.muon_bmm_scale_add(
     x1,
     x2,
     bias,
-    alpha,
+    alpha=1.0,
     *,
-    beta=None,
+    beta=1.0,
 ) -> Tensor
 ```
 
@@ -62,8 +58,8 @@ torch.ops.cann_ops_nn.muon_bmm_scale_add(
 | `x1` | Tensor | 必选 | 批量矩阵乘的左矩阵，对应公式中的`x1`。 | `torch.bfloat16` | $(B, M, K)$ |
 | `x2` | Tensor | 必选 | 批量矩阵乘的右矩阵，对应公式中的`x2`。 | `torch.bfloat16` | $(B, K, N)$ |
 | `bias` | Tensor | 必选 | 偏置矩阵，对应公式中的`bias`，不支持广播。 | `torch.bfloat16` | $(B, M, N)$ |
-| `alpha` | float | 必选 | `bias`的缩放系数，对应公式中的$alpha$。 | float32 | - |
-| `beta` | float | 可选 | 批量矩阵乘结果的缩放系数，对应公式中的$beta$，默认值为`None`；传入`None`时等价于`1.0`。 | float32 | - |
+| `alpha` | float | 可选 | `bias`的缩放系数，对应公式中的$alpha$，默认值为`1.0`。 | float32 | - |
+| `beta` | float | 可选 | 批量矩阵乘结果的缩放系数，对应公式中的$beta$，默认值为`1.0`。 | float32 | - |
 
 ## 返回值说明
 
@@ -113,14 +109,13 @@ torch.ops.cann_ops_nn.muon_bmm_scale_add(
       beta=beta,
   )
 
-  # beta不传或传入None时，矩阵乘结果的缩放系数为1.0。
-  y_default_beta = torch.ops.cann_ops_nn.muon_bmm_scale_add(
+  # alpha和beta不传时，两个缩放系数均为1.0。
+  y_default_scalars = torch.ops.cann_ops_nn.muon_bmm_scale_add(
       x1,
       x2,
       bias,
-      alpha=alpha,
   )
 
   print(y.shape, y.dtype)
-  print(y_default_beta.shape, y_default_beta.dtype)
+  print(y_default_scalars.shape, y_default_scalars.dtype)
   ```

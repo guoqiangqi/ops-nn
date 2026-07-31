@@ -179,6 +179,12 @@ inline c10::SmallVector<int64_t, SIZE> array_to_small_vector(c10::IntArrayRef sh
 typedef struct {
     const at::Tensor& tensor;
     aclDataType dtype;
+    aclFormat format = ACL_FORMAT_UNDEFINED;
+
+    operator const at::Tensor&() const
+    {
+        return tensor;
+    }
 } TensorWrapper;
 
 typedef struct {
@@ -592,6 +598,9 @@ inline aclTensor* ConvertType(const TensorWrapper& tensor_wrapper)
 
     aclDataType acl_data_type = tensor_wrapper.dtype;
     auto meta = PrepareTensorMeta(at_tensor, acl_data_type);
+    if (tensor_wrapper.format != ACL_FORMAT_UNDEFINED) {
+        meta.format = tensor_wrapper.format;
+    }
 
     auto acl_tensor =
         aclCreateTensor(meta.wrapperShape.data(), at_tensor.sizes().size(), acl_data_type, meta.wrapperStride.data(),
@@ -834,6 +843,9 @@ struct is_at_tensor : std::false_type {};
 
 template <>
 struct is_at_tensor<at::Tensor> : std::true_type {};
+
+template <>
+struct is_at_tensor<TensorWrapper> : std::true_type {};
 
 /**
  * 判断参数是否为 at::TensorList

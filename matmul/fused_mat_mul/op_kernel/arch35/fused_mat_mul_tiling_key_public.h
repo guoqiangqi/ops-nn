@@ -32,6 +32,11 @@
 #define F_OPTYPE_RELU 5
 #define F_OPTYPE_16CAST32 6
 
+// FusedMatmulV2 (BatchMatMul + scaled bias/add) has one dedicated entry.
+// The ACLNN path materializes default alpha/beta values as scalar tensors, so
+// the kernel does not need separate presence combinations.
+#define F_OPTYPE_FUSED_MATMUL_V2 7
+
 #define F_INNER_PRECISE_HIGH_PRECISION 0
 #define F_INNER_PRECISE_HIGH_PERFORMANCE 1
 
