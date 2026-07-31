@@ -93,12 +93,21 @@ static bool isMixType(const gert::TilingContext* context)
 {
     auto xDtype = context->GetInputDesc(INPUT_IDX_X)->GetDataType();
     int64_t xDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(xDtype));
-    auto gammaDesc = context->GetInputDesc(INPUT_IDX_GAMMA);
-    int64_t gammaDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(gammaDesc->GetDataType()));
-    if (gammaDtypeSize == xDtypeSize) {
-        return false;
+    auto gammaDesc = context->GetOptionalInputDesc(INPUT_IDX_GAMMA);
+    if (gammaDesc != nullptr) {
+        int64_t gammaDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(gammaDesc->GetDataType()));
+        if (gammaDtypeSize != xDtypeSize) {
+            return true;
+        }
     }
-    return true;
+    auto betaDesc = context->GetOptionalInputDesc(INPUT_IDX_BETA);
+    if (betaDesc != nullptr) {
+        int64_t betaDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(betaDesc->GetDataType()));
+        if (betaDtypeSize != xDtypeSize) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static ge::graphStatus CheckInputXShape(const gert::TilingContext* context, const gert::Shape& xShape)
@@ -107,13 +116,31 @@ static ge::graphStatus CheckInputXShape(const gert::TilingContext* context, cons
     for (size_t i = 0; i < xDims; i++) {
         int64_t curDim = xShape.GetDim(i);
         OP_CHECK_IF(
-            (curDim <= 0),
+            (curDim < 0),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
-                ("The dim[" + std::to_string(i) + "] of x must be greater than 0, got " + std::to_string(curDim))
+                ("The dim[" + std::to_string(i) + "] of x must be greater than or equal to 0, got " +
+                 std::to_string(curDim))
                     .c_str()),
             return ge::GRAPH_FAILED);
     }
+    int64_t channel = xShape.GetDim(DIM_1);
+    OP_CHECK_IF(
+        (channel <= 0),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+            ("The dim[1] of x must be greater than 0, got " + std::to_string(channel)).c_str()),
+        return ge::GRAPH_FAILED);
+    int64_t hwNum = 1;
+    for (size_t i = MIN_LEN; i < xDims; i++) {
+        hwNum *= xShape.GetDim(i);
+    }
+    OP_CHECK_IF((hwNum <= 0),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+                    ("The product of x dims after dim[1] must be greater than 0, got " + std::to_string(hwNum))
+                        .c_str()),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -130,6 +157,83 @@ static ge::graphStatus CheckMixType(const ge::DataType& xDtype, const ge::DataTy
         return ge::GRAPH_SUCCESS;
     }
     return ge::GRAPH_FAILED;
+}
+
+static ge::graphStatus CheckGammaOrBetaShape(const gert::TilingContext* context, const gert::Shape& shape,
+                                             int64_t channel, const std::string& inputName)
+{
+    int64_t inputSize = shape.GetDim(DIM_0);
+    OP_CHECK_IF(shape.GetDimNum() != 1,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), inputName.c_str(),
+                                                         std::to_string(shape.GetDimNum()).c_str(),
+                                                         ("The shape dim of " + inputName + " must be 1").c_str()),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputSize != channel,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), inputName.c_str(), Ops::Base::ToString(shape).c_str(),
+                    ("The shape of " + inputName + " must be the same as channel(dim[1] of input x) size, got " +
+                     inputName + " size = " + std::to_string(inputSize) + ", channel = " + std::to_string(channel))
+                        .c_str()),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus CheckGammaAndBetaParams(const gert::TilingContext* context, ge::DataType xDtype, int64_t channel)
+{
+    auto gammaShapePtr = context->GetOptionalInputShape(INPUT_IDX_GAMMA);
+    auto betaShapePtr = context->GetOptionalInputShape(INPUT_IDX_BETA);
+    bool hasGamma = gammaShapePtr != nullptr;
+    bool hasBeta = betaShapePtr != nullptr;
+    if (!hasGamma && !hasBeta) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    auto gammaDtypePtr = context->GetOptionalInputDesc(INPUT_IDX_GAMMA);
+    auto betaDtypePtr = context->GetOptionalInputDesc(INPUT_IDX_BETA);
+    if (hasGamma) {
+        OP_CHECK_NULL_WITH_CONTEXT(context, gammaDtypePtr);
+        auto gammaShape = gammaShapePtr->GetStorageShape();
+        OP_CHECK_IF((CheckGammaOrBetaShape(context, gammaShape, channel, "gamma") != ge::GRAPH_SUCCESS),
+                    OP_LOGE(context->GetNodeName(), "Check gamma shape failed."), return ge::GRAPH_FAILED);
+        auto gammaDtype = gammaDtypePtr->GetDataType();
+        OP_CHECK_IF((CheckMixType(xDtype, gammaDtype) == ge::GRAPH_FAILED),
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                        context->GetNodeName(), "x, gamma",
+                        (ge::TypeUtils::DataTypeToSerialString(xDtype) + ", " +
+                         ge::TypeUtils::DataTypeToSerialString(gammaDtype))
+                            .c_str(),
+                        "The dtype of gamma must be the same as x, or be float32 when x is float16 or bfloat16"),
+                    return ge::GRAPH_FAILED);
+    }
+    if (hasBeta) {
+        OP_CHECK_NULL_WITH_CONTEXT(context, betaDtypePtr);
+        auto betaShape = betaShapePtr->GetStorageShape();
+        OP_CHECK_IF((CheckGammaOrBetaShape(context, betaShape, channel, "beta") != ge::GRAPH_SUCCESS),
+                    OP_LOGE(context->GetNodeName(), "Check beta shape failed."), return ge::GRAPH_FAILED);
+        auto betaDtype = betaDtypePtr->GetDataType();
+        OP_CHECK_IF((CheckMixType(xDtype, betaDtype) == ge::GRAPH_FAILED),
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                        context->GetNodeName(), "x, beta",
+                        (ge::TypeUtils::DataTypeToSerialString(xDtype) + ", " +
+                         ge::TypeUtils::DataTypeToSerialString(betaDtype))
+                            .c_str(),
+                        "The dtype of beta must be the same as x, or be float32 when x is float16 or bfloat16"),
+                    return ge::GRAPH_FAILED);
+    }
+    if (hasGamma && hasBeta) {
+        auto gammaDtype = gammaDtypePtr->GetDataType();
+        auto betaDtype = betaDtypePtr->GetDataType();
+        int64_t gammaDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(gammaDtype));
+        int64_t betaDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(betaDtype));
+        OP_CHECK_IF((gammaDtypeSize < 0 || gammaDtypeSize != betaDtypeSize),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        context->GetNodeName(), "gamma",
+                        (ge::TypeUtils::DataTypeToSerialString(gammaDtype)).c_str(),
+                        "The datatype size of gamma must be greater than or equal to 0, "
+                        "and the dtype of gamma must be same as beta."),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
@@ -151,58 +255,9 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
     }
 
     // check gamma and beta
-    auto gammaShapePtr = context->GetInputShape(INPUT_IDX_GAMMA);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gammaShapePtr);
-    auto gammaShape = gammaShapePtr->GetStorageShape();
-    uint64_t gammaSizes = gammaShape.GetDim(DIM_0);
-    OP_CHECK_IF(gammaShape.GetDimNum() != 1,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "gamma",
-                                                         std::to_string(gammaShape.GetDimNum()).c_str(),
-                                                         "The shape dim of gamma must be 1"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(gammaSizes != channel,
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context->GetNodeName(), "gamma", Ops::Base::ToString(gammaShape).c_str(),
-                    ("The shape of gamma must be the same as channel(dim[1] of input x) size, "
-                     "got gamma size = " +
-                     std::to_string(gammaSizes) + ", channel = " + std::to_string(channel))
-                        .c_str()),
-                return ge::GRAPH_FAILED);
-    auto betaShapePtr = context->GetInputShape(INPUT_IDX_BETA);
-    OP_CHECK_NULL_WITH_CONTEXT(context, betaShapePtr);
-    auto betaShape = betaShapePtr->GetStorageShape();
-    int64_t betaSizes = betaShape.GetDim(DIM_0);
-    OP_CHECK_IF((betaShape.GetDimNum() != 1 || betaSizes != channel),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context->GetNodeName(), "beta", Ops::Base::ToString(betaShape).c_str(),
-                    ("The shape dim of beta should be 1, and the shape of beta must be the same as "
-                     "channel(dim[1] of input x) size, got beta size = " +
-                     std::to_string(betaSizes) + ", channel = " + std::to_string(channel))
-                        .c_str()),
-                return ge::GRAPH_FAILED);
-    auto gammaDtypePtr = context->GetInputDesc(INPUT_IDX_GAMMA);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gammaDtypePtr);
-    auto gammaDtype = gammaDtypePtr->GetDataType();
-    int64_t gammaDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(gammaDtype));
-    auto betaDtypePtr = context->GetInputDesc(INPUT_IDX_BETA);
-    OP_CHECK_NULL_WITH_CONTEXT(context, betaDtypePtr);
-    auto betaDtype = betaDtypePtr->GetDataType();
-    int64_t betaDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(betaDtype));
-    OP_CHECK_IF((gammaDtypeSize < 0 || gammaDtypeSize != betaDtypeSize),
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "gamma",
-                                                      (ge::TypeUtils::DataTypeToSerialString(gammaDtype)).c_str(),
-                                                      "The datatype size of gamma must be greater than or equal to 0, "
-                                                      "and the dtype of gamma must be same as beta."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        (CheckMixType(xDtype, gammaDtype) == ge::GRAPH_FAILED),
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            context->GetNodeName(), "x, gamma, beta",
-            (ge::TypeUtils::DataTypeToSerialString(xDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(gammaDtype) +
-             ", " + ge::TypeUtils::DataTypeToSerialString(betaDtype))
-                .c_str(),
-            "The dtype of gamma and beta must be the same as x, or be float32 when x is float16 or bfloat16"),
-        return ge::GRAPH_FAILED);
+    if (CheckGammaAndBetaParams(context, xDtype, channel) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -341,6 +396,33 @@ static void SetUbTiling(GroupNormTilingData& tilingData)
     tilingData.set_innerLoopNum(CeilDiv(tilingData.get_hwNum(), tilingData.get_processSize()));
     tilingData.set_innerLoopTail(tilingData.get_hwNum() -
                                  tilingData.get_processSize() * (tilingData.get_innerLoopNum() - 1));
+}
+
+static void SetDichotomyAddParams(const gert::TilingContext* context, GroupNormTilingData& tilingData);
+
+static bool IsEmptyBatch(const gert::TilingContext* context)
+{
+    auto inputX = context->GetInputTensor(INPUT_IDX_X);
+    auto xShape = inputX->GetStorageShape();
+    return xShape.GetDim(DIM_0) == 0;
+}
+
+static ge::graphStatus SetEmptyBatchTiling(const gert::TilingContext* context, GroupNormTilingData& tilingData)
+{
+    auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
+    tilingData.set_realCoreNum(1);
+    tilingData.set_numPerCore(0);
+    tilingData.set_numLastCore(0);
+    tilingData.set_processSize(PROCESSSIZE);
+    tilingData.set_loopNum(0);
+    tilingData.set_loopTail(0);
+    tilingData.set_innerLoopNum(0);
+    tilingData.set_innerLoopTail(0);
+    tilingData.set_tilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_TWOPASS_PERF));
+    tilingData.set_parallelN(0);
+    tilingData.set_ubSize(compileInfo->ubSize);
+    SetDichotomyAddParams(context, tilingData);
+    return ge::GRAPH_SUCCESS;
 }
 
 /*
@@ -674,6 +756,18 @@ ge::graphStatus SetTilingData(gert::TilingContext* context)
                 OP_LOGE(context->GetNodeName(), "Set attrParams failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF((SetTilingParams(context, tilingData) != ge::GRAPH_SUCCESS),
                 OP_LOGE(context->GetNodeName(), "Set tilingParams failed."), return ge::GRAPH_FAILED);
+    if (IsEmptyBatch(context)) {
+        OP_CHECK_IF((SetEmptyBatchTiling(context, tilingData) != ge::GRAPH_SUCCESS),
+                    OP_LOGE(context->GetNodeName(), "Set empty batch tiling failed."), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(GroupNormSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context->GetNodeName(), "GroupNormSetTilingData set tiling data fail."),
+                    return ge::GRAPH_FAILED);
+        context->SetBlockDim(tilingData.get_realCoreNum());
+        context->SetTilingKey(tilingData.get_tilingKey());
+        size_t* workspaces = context->GetWorkspaceSizes(1);
+        workspaces[0] = RESERVED_WORKSPACE_SIZE_950;
+        return ge::GRAPH_SUCCESS;
+    }
     OP_CHECK_IF((SetBlockTiling(context, tilingData) != ge::GRAPH_SUCCESS),
                 OP_LOGE(context->GetNodeName(), "Set blockTiling failed."), return ge::GRAPH_FAILED);
     SetUbTiling(tilingData);

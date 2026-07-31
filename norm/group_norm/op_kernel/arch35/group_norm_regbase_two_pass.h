@@ -145,7 +145,8 @@ private:
                                                  .GetPhyAddr();
             __local_mem__ float* rstdLocal = (__local_mem__ float*)rstdTensor[numPerCoreLoop * onceNumPerCore + i]
                                                  .GetPhyAddr();
-            VFNormalizeUnAlign<T1, T2>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yOutLocal, shapeD, hwNum);
+            VFNormalizeUnAlign<T1, T2>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yOutLocal, shapeD, hwNum,
+                                       hasGamma, hasBeta);
         }
     }
 
@@ -154,11 +155,13 @@ private:
         if (curNumPerCore != 0) {
             return;
         }
-        CopyGammaAndBeta2UB<T2>(gammaGm, betaGm, gammaTensor, betaTensor, 1, shapeC);
-        auto eventIDMte2ToV = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
-        SetFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
-        WaitFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(eventIDMte2ToV);
+        CopyGammaAndBeta2UB<T2>(gammaGm, betaGm, gammaTensor, betaTensor, 1, shapeC, hasGamma, hasBeta);
+        if (hasGamma || hasBeta) {
+            auto eventIDMte2ToV = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
+            SetFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
+            WaitFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
+            GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(eventIDMte2ToV);
+        }
     }
 
     __aicore__ inline void ParseTilingData()

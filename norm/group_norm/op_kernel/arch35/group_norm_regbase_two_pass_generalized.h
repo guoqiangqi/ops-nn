@@ -149,15 +149,19 @@ private:
                                                  .GetPhyAddr();
             __local_mem__ float* rstdLocal = (__local_mem__ float*)rstdTensor[numPerCoreLoop * onceNumPerCore + i]
                                                  .GetPhyAddr();
-            __local_mem__ T2* gammaLocal = (__local_mem__ T2*)gammaTensor.GetPhyAddr();
-            __local_mem__ T2* betaLocal = (__local_mem__ T2*)betaTensor.GetPhyAddr();
+            __local_mem__ T2* gammaLocal = hasGamma ? (__local_mem__ T2*)gammaTensor.GetPhyAddr() : nullptr;
+            __local_mem__ T2* betaLocal = hasBeta ? (__local_mem__ T2*)betaTensor.GetPhyAddr() : nullptr;
             if (i > 0) {
                 WaitFlag<HardEvent::V_MTE2>(eventIDVToMte2);
             }
-            CopyGammaAndBeta2UB<T2>(gammaGm[gammaOffset], betaGm[betaOffset], gammaTensor, betaTensor, 1, shapeD);
-            SetFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
-            WaitFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
-            VFNormalizeUnAlign<T1, T2>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yOutLocal, shapeD, hwNum);
+            CopyGammaAndBeta2UB<T2>(gammaGm[gammaOffset], betaGm[betaOffset], gammaTensor, betaTensor, 1, shapeD,
+                                    hasGamma, hasBeta);
+            if (hasGamma || hasBeta) {
+                SetFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
+                WaitFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
+            }
+            VFNormalizeUnAlign<T1, T2>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yOutLocal, shapeD, hwNum,
+                                       hasGamma, hasBeta);
             if (i < numPerCoreProcess - 1) {
                 SetFlag<HardEvent::V_MTE2>(eventIDVToMte2);
             }
