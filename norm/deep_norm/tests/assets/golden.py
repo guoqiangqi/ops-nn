@@ -11,6 +11,8 @@
 # ----------------------------------------------------------------------------
 """Torch CPU input and golden plugin for DeepNorm."""
 
+import hashlib
+
 import numpy as np
 import torch
 import ml_dtypes  # noqa: F401 - registers bfloat16 with NumPy
@@ -228,6 +230,51 @@ def _fill_constant(value, target):
     np.asarray(target)[...] = value
 
 
+def _stable_seed(testcase_name, input_index):
+    key = f"{testcase_name}:{input_index}".encode("utf-8")
+    return int.from_bytes(hashlib.sha256(key).digest()[:8], "little")
+
+
+def _numeric_bounds(data_range):
+    if not isinstance(data_range, (tuple, list)) or len(data_range) != 2:
+        return None
+    low, high = data_range
+    if not isinstance(low, (int, float, np.number)) or not isinstance(
+        high, (int, float, np.number)
+    ):
+        return None
+    return float(low), float(high)
+
+
+def _fill_stable_uniform(target, data_range, seed):
+    if target is None:
+        return
+    bounds = _numeric_bounds(data_range)
+    if bounds is None:
+        return
+    low, high = bounds
+    shape = tuple(target.shape)
+    rng = np.random.default_rng(seed)
+    values = rng.uniform(low, high, size=shape).astype(np.float32)
+    if _is_torch_tensor(target):
+        source = torch.from_numpy(values).to(device=target.device, dtype=target.dtype)
+        target.copy_(source)
+        return
+    arr = np.asarray(target)
+    arr[...] = values.astype(arr.dtype, copy=False)
+
+
+def _apply_stable_inputs(testcase_name, inputs, input_ranges):
+    if not testcase_name or not input_ranges:
+        return
+    for index, target in enumerate(inputs):
+        if index >= len(input_ranges):
+            break
+        _fill_stable_uniform(
+            target, input_ranges[index], _stable_seed(testcase_name, index)
+        )
+
+
 def _apply_special_inputs(testcase_name, x, gx, beta, gamma):
     name = testcase_name or ""
     if "zero_var" in name:
@@ -246,9 +293,18 @@ def _apply_special_inputs(testcase_name, x, gx, beta, gamma):
 
 
 def deep_norm_input(
-    x, gx, beta, gamma, alpha=0.3, epsilon=1e-6, testcase_name=None, **kwargs
+    x,
+    gx,
+    beta,
+    gamma,
+    alpha=0.3,
+    epsilon=1e-6,
+    testcase_name=None,
+    input_ranges=None,
+    **kwargs,
 ):
     """Inject deterministic special values for kernel DFX cases."""
+    _apply_stable_inputs(testcase_name, (x, gx, beta, gamma), input_ranges)
     _apply_special_inputs(testcase_name, x, gx, beta, gamma)
     return [x, gx, beta, gamma]
 
@@ -264,8 +320,10 @@ def deep_norm_aclnn_input(
     rstd_out=None,
     y_out=None,
     testcase_name=None,
+    input_ranges=None,
     **kwargs,
 ):
     """Inject deterministic special values for ACLNN DFX cases."""
+    _apply_stable_inputs(testcase_name, (x, gx, beta, gamma), input_ranges)
     _apply_special_inputs(testcase_name, x, gx, beta, gamma)
     return [x, gx, beta, gamma]

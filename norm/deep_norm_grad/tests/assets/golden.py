@@ -12,6 +12,7 @@
 """Torch CPU input and golden plugin for DeepNormGrad."""
 
 import numpy as np
+import torch
 import ml_dtypes  # noqa: F401 - registers bfloat16 with NumPy
 
 
@@ -23,11 +24,65 @@ DICHOTOMY_ADD_COEFF = 2
 
 
 def _flatten_shape(x, gamma):
-    cols = int(np.prod(gamma.shape, dtype=np.int64))
+    cols = int(np.prod(_shape_of(gamma), dtype=np.int64))
     if cols == 0:
         return 0, 0
-    rows = x.size // cols
+    rows = _numel(x) // cols
     return rows, cols
+
+
+def _shape_of(value):
+    if isinstance(value, torch.Tensor):
+        return tuple(int(dim) for dim in value.shape)
+    return tuple(int(dim) for dim in np.asarray(value).shape)
+
+
+def _numel(value):
+    if isinstance(value, torch.Tensor):
+        return int(value.numel())
+    return int(np.asarray(value).size)
+
+
+def _numpy_dtype(value):
+    if isinstance(value, torch.Tensor):
+        if value.dtype == torch.bfloat16:
+            return np.dtype(ml_dtypes.bfloat16)
+        if value.dtype == torch.float16:
+            return np.float16
+        if value.dtype == torch.float32:
+            return np.float32
+        if value.dtype == torch.float64:
+            return np.float64
+        return np.float32
+    return np.asarray(value).dtype
+
+
+def _to_torch_float32(value):
+    if isinstance(value, torch.Tensor):
+        return value.detach().to(device="cpu", dtype=torch.float32)
+    return torch.as_tensor(np.asarray(value, dtype=np.float32), dtype=torch.float32)
+
+
+def _to_numpy_float32(value):
+    if isinstance(value, torch.Tensor):
+        return value.detach().cpu().to(torch.float32).numpy()
+    return np.asarray(value, dtype=np.float32)
+
+
+def _semantic_shape(x, gamma):
+    x_shape = _shape_of(x)
+    gamma_rank = len(_shape_of(gamma))
+    if gamma_rank == 0 or gamma_rank > len(x_shape):
+        return x_shape
+    return x_shape[: len(x_shape) - gamma_rank] + (1,) * gamma_rank
+
+
+def _compute_mean_rstd(x32, gx32, rows, cols, semantic_shape, alpha32, epsilon):
+    hidden = x32.reshape(rows, cols) * alpha32 + gx32.reshape(rows, cols)
+    mean32 = torch.mean(hidden, dim=-1, keepdim=True)
+    variance32 = torch.mean((hidden - mean32) * (hidden - mean32), dim=-1, keepdim=True)
+    rstd32 = torch.rsqrt(variance32 + torch.tensor(float(epsilon), dtype=torch.float32))
+    return mean32.reshape(semantic_shape), rstd32.reshape(semantic_shape)
 
 
 def _get_power_split(count):
@@ -130,45 +185,53 @@ def deep_norm_grad_input(
 ):
     """Generate forward-consistent mean and rstd while preserving TTK random inputs."""
     rows, cols = _flatten_shape(x, gamma)
-    alpha32 = np.float32(alpha)
-    x_sum = _fp32(x).reshape(rows, cols) * alpha32
-    x_sum = x_sum + _fp32(gx).reshape(rows, cols)
-    mean32 = np.mean(x_sum, axis=-1, keepdims=True, dtype=np.float32)
-    x_centered = x_sum - mean32
-    variance32 = np.mean(
-        x_centered * x_centered, axis=-1, keepdims=True, dtype=np.float32
-    )
-    rstd32 = np.reciprocal(
-        np.sqrt(variance32 + np.float32(epsilon), dtype=np.float32), dtype=np.float32
-    )
-    mean = mean32.reshape(mean.shape).astype(np.float32, copy=False)
-    rstd = rstd32.reshape(rstd.shape).astype(np.float32, copy=False)
+    semantic_shape = _semantic_shape(x, gamma)
+    if rows == 0 or cols == 0:
+        zero = np.zeros(semantic_shape, dtype=np.float32)
+        return [dy, x, gx, gamma, zero, zero]
+
+    alpha32 = torch.tensor(float(alpha), dtype=torch.float32)
+    x32 = _to_torch_float32(x)
+    gx32 = _to_torch_float32(gx)
+    mean32, rstd32 = _compute_mean_rstd(x32, gx32, rows, cols, semantic_shape, alpha32, epsilon)
+    mean = _to_numpy_float32(mean32)
+    rstd = _to_numpy_float32(rstd32)
     return [dy, x, gx, gamma, mean, rstd]
 
 
 def deep_norm_grad_golden(dy, x, gx, gamma, mean, rstd, alpha=0.3, **kwargs):
     """Compute dx, dgx, dbeta and dgamma with device-aligned FP32 order."""
     rows, cols = _flatten_shape(x, gamma)
-    output_dtype = x.dtype
-    if x.size == 0 or cols == 0:
+    x_shape = _shape_of(x)
+    gx_shape = _shape_of(gx)
+    gamma_shape = _shape_of(gamma)
+    output_dtype = _numpy_dtype(x)
+    if _numel(x) == 0 or cols == 0:
         return [
-            np.zeros(x.shape, dtype=output_dtype),
-            np.zeros(gx.shape, dtype=output_dtype),
-            np.zeros(gamma.shape, dtype=np.float32),
-            np.zeros(gamma.shape, dtype=np.float32),
+            np.zeros(x_shape, dtype=output_dtype),
+            np.zeros(gx_shape, dtype=output_dtype),
+            np.zeros(gamma_shape, dtype=np.float32),
+            np.zeros(gamma_shape, dtype=np.float32),
         ]
 
-    alpha32 = np.float32(alpha)
+    alpha32 = torch.tensor(float(alpha), dtype=torch.float32)
     inv_cols32 = np.float32(1.0 / float(cols))
-    dy32 = _fp32(dy).reshape(rows, cols)
-    x32 = _fp32(x).reshape(rows, cols)
-    gx32 = _fp32(gx).reshape(rows, cols)
-    gamma32 = _fp32(gamma).reshape(1, cols)
-    mean32 = _fp32(mean).reshape(rows, 1)
-    rstd32 = _fp32(rstd).reshape(rows, 1)
+    dy32 = _to_torch_float32(dy).reshape(rows, cols)
+    x32 = _to_torch_float32(x).reshape(rows, cols)
+    gx32 = _to_torch_float32(gx).reshape(rows, cols)
+    gamma32 = _to_torch_float32(gamma).reshape(1, cols)
+    mean32 = _to_torch_float32(mean)
+    rstd32 = _to_torch_float32(rstd)
+    semantic_shape = _semantic_shape(x, gamma)
+    if mean32.numel() != rows or rstd32.numel() != rows:
+        mean32, rstd32 = _compute_mean_rstd(
+            x32, gx32, rows, cols, semantic_shape, alpha32, 1e-6
+        )
+    else:
+        mean32 = mean32.reshape(rows, 1)
+        rstd32 = rstd32.reshape(rows, 1)
 
-    x_sum = x32 * alpha32
-    x_sum = x_sum + gx32
+    x_sum = x32 * alpha32 + gx32
     x_centered = x_sum - mean32
     tmp = dy32 * gamma32
     tmp_norm = tmp * rstd32
@@ -176,27 +239,32 @@ def deep_norm_grad_golden(dy, x, gx, gamma, mean, rstd, alpha=0.3, **kwargs):
     product = product * rstd32
     product = product * x_centered
     product = product * tmp
-    pd_var = _reduce_sum_regbase(product, axis=1).reshape(rows, 1) * np.float32(
+    product_np = _to_numpy_float32(product)
+    tmp_norm_np = _to_numpy_float32(tmp_norm)
+    pd_var = _reduce_sum_regbase(product_np, axis=1).reshape(rows, 1) * np.float32(
         -inv_cols32
     )
-    pd_mean = _reduce_sum_regbase(tmp_norm, axis=1).reshape(rows, 1) * np.float32(
+    pd_mean = _reduce_sum_regbase(tmp_norm_np, axis=1).reshape(rows, 1) * np.float32(
         -inv_cols32
     )
     if _dtype_name(output_dtype) != "float16":
         pd_mean = np.where(
-            _is_row_constant(tmp_norm), -tmp_norm[:, :1], pd_mean
+            _is_row_constant(tmp_norm_np), -tmp_norm_np[:, :1], pd_mean
         ).astype(np.float32)
-    dgx = tmp_norm + x_centered * pd_var
-    dgx = dgx + pd_mean
+    pd_var_t = torch.as_tensor(pd_var, dtype=torch.float32)
+    pd_mean_t = torch.as_tensor(pd_mean, dtype=torch.float32)
+    dgx = tmp_norm + x_centered * pd_var_t
+    dgx = dgx + pd_mean_t
     dx = dgx * alpha32
 
     normalized = x_centered * rstd32
-    dbeta = _reduce_sum_rows(dy32).reshape(gamma.shape)
-    dgamma = _reduce_sum_rows(dy32 * normalized).reshape(gamma.shape)
+    dy_np = _to_numpy_float32(dy32)
+    dbeta = _reduce_sum_rows(dy_np).reshape(gamma_shape)
+    dgamma = _reduce_sum_rows(_to_numpy_float32(dy32 * normalized)).reshape(gamma_shape)
 
     return [
-        dx.reshape(x.shape).astype(output_dtype, copy=False),
-        dgx.reshape(gx.shape).astype(output_dtype, copy=False),
+        _to_numpy_float32(dx.reshape(x_shape)).astype(output_dtype, copy=False),
+        _to_numpy_float32(dgx.reshape(gx_shape)).astype(output_dtype, copy=False),
         dbeta.astype(np.float32, copy=False),
         dgamma.astype(np.float32, copy=False),
     ]
