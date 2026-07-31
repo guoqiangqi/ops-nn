@@ -33,6 +33,22 @@ constexpr uint64_t ADD_MUL_K_LIMIT = 4096UL;
 constexpr uint64_t ADD_MUL_BASE_M_LARGE = 1024UL;
 constexpr uint64_t ADD_MUL_BASE_M_SMALL = 512UL;
 
+// Pure-DP StreamK admission threshold — mirrors FusedMatMulStreamKTiling::IsCapable() in
+// fused_matmul_basic_streamk_tiling.cpp. Keep both sides identical so a shape yielded by the
+// ASWT template is guaranteed to be admitted by the StreamK template.
+constexpr uint64_t STREAM_K_BLOCK_SIZE = 256UL;
+constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
+
+inline bool IsPureDpStreamKShape(const MatMulV3Args& args, uint64_t aicNum)
+{
+    bool mnAligned = (args.mValue % STREAM_K_BLOCK_SIZE == 0UL) && (args.nValue % STREAM_K_BLOCK_SIZE == 0UL);
+    uint64_t mCnt = (args.mValue + STREAM_K_BLOCK_SIZE - 1UL) / STREAM_K_BLOCK_SIZE;
+    uint64_t nCnt = (args.nValue + STREAM_K_BLOCK_SIZE - 1UL) / STREAM_K_BLOCK_SIZE;
+    uint64_t totalMNCnt = mCnt * nCnt;
+    bool kLargeEnough = static_cast<uint64_t>(args.kValue) >= STREAM_K_MIN_K_THRESHOLD;
+    return mnAligned && kLargeEnough && (totalMNCnt >= aicNum) && (totalMNCnt % aicNum == 0UL);
+}
+
 inline bool IsSmallNShape(const MatMulV3Args& args, string opType)
 {
     if (opType == "add" || opType == "mul") {
@@ -127,6 +143,17 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
         // AIV epilogue ops require one AIC paired with two AIVs.
         if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
             OP_LOGD(args_.opName, "FusedMatMul aswt model only support aivNum == aicNum *2");
+            return false;
+        }
+    }
+    // Yield large-K pure-DP add/mul shapes to the StreamK Mix path (cube fixpipe -> shared
+    // UB -> AIV add/mul). The threshold below MUST stay in sync with
+    // FusedMatMulStreamKTiling::IsCapable() in fused_matmul_basic_streamk_tiling.cpp: a shape
+    // yielded here is expected to be admitted there, otherwise it would fall through to a
+    // later, less-optimal template. gelu is not yielded (Mix kernel only binds add/mul).
+    if (opType == "add" || opType == "mul") {
+        if (IsPureDpStreamKShape(args_, compileInfo_.aicNum)) {
+            OP_LOGD(args_.opName, "FusedMatMul aswt yield pure-DP large-K shape to streamk mix");
             return false;
         }
     }

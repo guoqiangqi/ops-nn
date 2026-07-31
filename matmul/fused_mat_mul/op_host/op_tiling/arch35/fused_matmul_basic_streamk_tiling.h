@@ -31,6 +31,11 @@ public:
 
 protected:
     bool IsCapable() override;
+
+    // add/mul take the two-phase Mix path where BOTH DP and SK tiles land in workspace GM
+    // (DP as kCnt=1, SK as kCnt=skKTileNum). That needs totalMNCnt*skKTileNum float slots,
+    // larger than the parent's aicNum slots. Other opTypes keep the parent size.
+    std::vector<size_t> GetWorkspaceSize() const override;
 };
 
 class FusedMatMulBatchStreamKTiling : public BatchMatMulV3BasicStreamKTiling {

@@ -168,6 +168,14 @@ public:
 
     __aicore__ inline bool CheckIsSkScene(int64_t tileIdx)
     {
+        // Pure-DP short-circuit: when tailMNTileNum == 0 there are no SK tiles, i.e.
+        // tileNum_ == totalMNTileNumInDP_. In that case the round-based check below would
+        // still flag the last `usedCoreNum_` tiles as SK (because CeilDiv(tileNum, usedCoreNum)
+        // matches their round), mapping their mnIdx to `>= totalMNTileNumInDP_` and producing
+        // out-of-range mTileIdx_/nTileIdx_ -> garbage offsets -> all-zero output. Guard it.
+        if (tileNum_ <= totalMNTileNumInDP_) {
+            return false;
+        }
         return CeilDiv((tileIdx + 1), usedCoreNum_) == CeilDiv(tileNum_, usedCoreNum_); // true is sk, false is dp
     }
 
@@ -185,6 +193,52 @@ public:
             kTileIdx_ = 0;
             mnIdxInCurLoop = mnkTileIdx / curKTileNum_;
         }
+        DecodeMnIdx(mnIdxInCurLoop);
+    }
+
+    // Two-phase AIV path: decode a global mn-tile linear index (across batch) into its
+    // (mTile, nTile, bTile) coord + blkM/blkN + whether it is an SK tile + its K-slice count.
+    // mnIdx layout: b*(mTileNum*nTileNum) + windowedIndex(m,n), consistent with the workspace
+    // slot key ((b*nTileNum+n)*mTileNum+m)*skKTileNum+k used by both AIC writes and AIV reads.
+    // SK tiles are the trailing (mTileNum*nTileNum*batch - totalMNTileNumInDP_) mn tiles.
+    __aicore__ inline BlockShape GetMnTileShape(int64_t mnIdx)
+    {
+        int64_t perBatch = mTileNum_ * nTileNum_;
+        int64_t b = mnIdx / perBatch;
+        int64_t mnInBatch = mnIdx % perBatch;
+        bTileIdx_ = b;
+        DecodeMnIdx(mnInBatch);
+        int64_t tailL1M = m_ - (mTileNum_ - 1) * mL1_;
+        int64_t tailL1N = n_ - (nTileNum_ - 1) * nL1_;
+        int64_t blkM = (mTileIdx_ == (mTileNum_ - 1)) ? tailL1M : mL1_;
+        int64_t blkN = (nTileIdx_ == (nTileNum_ - 1)) ? tailL1N : nL1_;
+        return {blkM, blkN, 0, 0};
+    }
+
+    // For the two-phase AIV path: is mnIdx an SK tile (needs skKTileNum K-slices accumulated)?
+    __aicore__ inline bool IsMnTileSk(int64_t mnIdx)
+    {
+        if (tileNum_ <= totalMNTileNumInDP_) {
+            return false; // pure-DP: no SK tiles
+        }
+        return mnIdx >= totalMNTileNumInDP_;
+    }
+
+    __aicore__ inline int64_t GetMnTileNum() { return mTileNum_ * nTileNum_ * batch_; }
+
+    __aicore__ inline int64_t GetSkKTileNum() { return skKTileNum_; }
+
+    __aicore__ inline int64_t GetSkKSingleCoreK() { return skKSingleCore_; }
+
+    // coord for the two-phase AIV path (call after GetMnTileShape).
+    __aicore__ inline BlockCoord GetMnTileCoord() { return {mTileIdx_, nTileIdx_, 0, bTileIdx_}; }
+
+private:
+    // windowed (4-wide) + odd-row-n-reverse decode of an in-batch mn linear index into
+    // (mTileIdx_, nTileIdx_). Extracted from the original UpdateMNTileIdx so both the
+    // tileIdx-based (AIC) and mnIdx-based (AIV) paths share identical decoding.
+    __aicore__ inline void DecodeMnIdx(int64_t mnIdxInCurLoop)
+    {
         int64_t mainWindow = AscendC::Std::min(WINDOW_LEN, mTileNum_);
         int64_t mainRow = mTileNum_ / mainWindow - 1UL;
         int64_t tailWindow = mTileNum_ - mainRow * mainWindow;
