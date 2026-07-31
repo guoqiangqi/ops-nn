@@ -25,43 +25,17 @@ namespace l0op {
 
 OP_TYPE_REGISTER(NllLossGrad);
 
-static const std::initializer_list<op::DataType> ASCEND910_AICORE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
-
 static const std::initializer_list<op::DataType> ASCEND910B_AICORE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
                                                                                          op::DataType::DT_BF16};
-
-static const std::initializer_list<op::DataType> ASCEND950_AICORE_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
-
-// reduction encoding: must match kernel/tiling convention (NONE=0, SUM=1, MEAN=2)
-static const int64_t NONE = 0;
-static const int64_t SUM = 1;
-static const int64_t MEAN = 2;
-
-static inline const std::initializer_list<op::DataType>& GetAiCoreDtypeSupportListBySocVersion()
-{
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    switch (curArch) {
-        case NpuArch::DAV_2201: {
-            return ASCEND910B_AICORE_DTYPE_SUPPORT_LIST;
-        }
-        case NpuArch::DAV_3510: {
-            return ASCEND950_AICORE_DTYPE_SUPPORT_LIST;
-        }
-        case NpuArch::DAV_1001: {
-            return ASCEND910_AICORE_DTYPE_SUPPORT_LIST;
-        }
-        default: {
-            return ASCEND910_AICORE_DTYPE_SUPPORT_LIST;
-        }
-    }
-}
 
 // 根据芯片类型、dtype判断算子是否支持走aicore
 static bool IsAiCoreSupport(const aclTensor* self)
 {
-    // NLLLossGrad只需要判断dtype
-    return CheckType(self->GetDataType(), GetAiCoreDtypeSupportListBySocVersion());
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch != NpuArch::DAV_2201) {
+        return false;
+    }
+    return CheckType(self->GetDataType(), ASCEND910B_AICORE_DTYPE_SUPPORT_LIST);
 }
 
 // AICORE算子kernel

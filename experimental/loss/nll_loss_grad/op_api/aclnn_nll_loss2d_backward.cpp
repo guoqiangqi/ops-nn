@@ -37,9 +37,6 @@ static const std::string REDUCTION_SUM = "sum";
 static const int64_t MAX_REDUCTION = 2;
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
-                                                                                 op::DataType::DT_FLOAT16};
-
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
@@ -49,11 +46,7 @@ static const std::initializer_list<op::DataType> TARGET_DTYPE_SUPPORT_LIST = {Da
 
 static const std::initializer_list<DataType>& GetSelfDtypeSupportList()
 {
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201 || curArch == NpuArch::DAV_3510 || Ops::NN::AclnnUtil::IsRegbase()) {
-        return ASCEND910B_DTYPE_SUPPORT_LIST;
-    }
-    return ASCEND910_DTYPE_SUPPORT_LIST;
+    return ASCEND910B_DTYPE_SUPPORT_LIST;
 }
 
 static const std::string& GetReductionStr(int64_t reduction)
