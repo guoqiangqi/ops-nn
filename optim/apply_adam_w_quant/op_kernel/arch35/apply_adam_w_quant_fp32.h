@@ -592,9 +592,11 @@ private:
                                       AscendC::LocalTensor<uint8_t>& qState, const AscendC::LocalTensor<T>& absMax,
                                       AscendC::TBuf<>& calcBuf, int32_t singleBlockNum)
     {
-        CalcAbsMaxFp32(state, absMax, calcBuf, singleBlockNum);
+        NormlizeFp32(state, absMax, calcBuf, singleBlockNum);
+        AscendC::Adds<T>(state, state, static_cast<T>(1e-7f), singleSize);
+        AscendC::PipeBarrier<PIPE_V>();
 
-        BinarySearchScaledFp32(state, qMap, absMax, qState, calcBuf, singleBlockNum);
+        BinarySearchFp32(state, qMap, qState, calcBuf, singleBlockNum);
     }
 
     __aicore__ inline void DeQuantFp32(const AscendC::LocalTensor<uint8_t>& state, const AscendC::LocalTensor<T>& qMap,
