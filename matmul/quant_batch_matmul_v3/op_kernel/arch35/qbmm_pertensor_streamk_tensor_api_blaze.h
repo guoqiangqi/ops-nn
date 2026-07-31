@@ -15,7 +15,7 @@
 #pragma once
 
 #include "blaze/gemm/kernel/kernel_qbmm_streamk.h"
-#include "blaze/epilogue/block/block_epilogue_matmul_streamk.h"
+#include "blaze/epilogue/block/block_epilogue_qbmm_pertensor_streamk.h"
 #include "blaze/gemm/block/block_scheduler_matmul_streamk.h"
 #include "blaze/gemm/block/block_mmad_a8w8_pertensor_streamk.h"
 
@@ -40,8 +40,8 @@ __aicore__ inline void QbmmPertensorStreamKTensorApiKernel(GM_ADDR aGM, GM_ADDR 
         DispatchPolicy, AType, aLayout, AscendC::Std::tuple<BType, X2ScaleType>, bLayout, OutType, cLayout, BiasType,
         cLayout>;
     using WorkspaceType = typename BlockMmad::WorkspaceType;
-    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueMatmulStreamK<
-        WorkspaceType, OutType, EpilogueDispatchPolicy, BiasType, X2ScaleType, float>;
+    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueQbmmPertensorStreamK<
+        WorkspaceType, OutType, EpilogueDispatchPolicy, X2ScaleType, float>;
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
 
@@ -70,8 +70,8 @@ __aicore__ inline void QbmmPertensorStreamKTensorApiKernel(GM_ADDR aGM, GM_ADDR 
          2U, static_cast<uint16_t>(matmulTiling.dbL0C),
          quantBmmTilingData->params.x1QuantMode, quantBmmTilingData->params.x2QuantMode},
         {cGM, workspaceGm, scale, perTokenScale, biasEpilogueGm,
-         quantBmmTilingData->params.x1QuantMode, quantBmmTilingData->params.x2QuantMode,
-         biasEpilogueGm != nullptr, quantBmmTilingData->params.biasDtype},
+         quantBmmTilingData->params.x1QuantMode, biasEpilogueGm != nullptr,
+         quantBmmTilingData->params.biasDtype},
         {AscendC::GetBlockNum(), matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
          quantBmmTilingData->streamKTiling.singleCoreK, static_cast<int64_t>(kernelKL1)}};
 
