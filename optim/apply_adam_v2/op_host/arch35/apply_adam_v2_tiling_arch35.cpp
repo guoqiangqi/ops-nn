@@ -28,29 +28,29 @@ using namespace ge;
 
 namespace apply_adam_v2 {
 
-bool CheckBroadcastShape(
-    const std::vector<std::vector<int64_t>>& padded_in,
-    const std::vector<std::vector<int64_t>>& padded_out,
-    int64_t max_rank)
+bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
+                         const std::vector<std::vector<int64_t>>& padded_out, int64_t max_rank)
 {
     for (int64_t d = 0; d < max_rank; d++) {
         int64_t ref = -1;
         for (size_t i = 0; i < padded_in.size(); i++) {
             if (padded_in[i][d] != 1) {
-                if (ref == -1) ref = padded_in[i][d];
+                if (ref == -1)
+                    ref = padded_in[i][d];
                 else if (padded_in[i][d] != ref) {
-                    OP_LOGE("CheckBroadcastShape", "dim %d broadcast incompatible: input[%d] size %d != %d",
-                            (int)d, (int)i, (int)padded_in[i][d], (int)ref);
+                    OP_LOGE("CheckBroadcastShape", "dim %d broadcast incompatible: input[%d] size %d != %d", (int)d,
+                            (int)i, (int)padded_in[i][d], (int)ref);
                     return false;
                 }
             }
         }
         for (size_t i = 0; i < padded_out.size(); i++) {
             if (padded_out[i][d] != 1) {
-                if (ref == -1) ref = padded_out[i][d];
+                if (ref == -1)
+                    ref = padded_out[i][d];
                 else if (padded_out[i][d] != ref) {
-                    OP_LOGE("CheckBroadcastShape", "dim %d broadcast incompatible: output[%d] size %d != %d",
-                            (int)d, (int)i, (int)padded_out[i][d], (int)ref);
+                    OP_LOGE("CheckBroadcastShape", "dim %d broadcast incompatible: output[%d] size %d != %d", (int)d,
+                            (int)i, (int)padded_out[i][d], (int)ref);
                     return false;
                 }
             }
@@ -59,14 +59,12 @@ bool CheckBroadcastShape(
     return true;
 }
 
-bool PadAndSqueeze(
-    const std::vector<std::vector<int64_t>>& input_shapes,
-    const std::vector<std::vector<int64_t>>& output_shapes,
-    std::vector<int64_t>&                    maximum_bro_shape,
-    std::vector<std::vector<int64_t>>&       normal_input_shapes,
-    std::vector<std::vector<int64_t>>&       normal_output_shapes)
+bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
+                   const std::vector<std::vector<int64_t>>& output_shapes, std::vector<int64_t>& maximum_bro_shape,
+                   std::vector<std::vector<int64_t>>& normal_input_shapes,
+                   std::vector<std::vector<int64_t>>& normal_output_shapes)
 {
-    int64_t num_inputs  = (int64_t)input_shapes.size();
+    int64_t num_inputs = (int64_t)input_shapes.size();
     int64_t num_outputs = (int64_t)output_shapes.size();
     int64_t max_rank = 0;
     for (auto& s : input_shapes)
@@ -81,8 +79,10 @@ bool PadAndSqueeze(
         return p;
     };
     std::vector<std::vector<int64_t>> padded_in(num_inputs), padded_out(num_outputs);
-    for (int64_t i = 0; i < num_inputs; i++) padded_in[i]  = pad(input_shapes[i]);
-    for (int64_t i = 0; i < num_outputs; i++) padded_out[i] = pad(output_shapes[i]);
+    for (int64_t i = 0; i < num_inputs; i++)
+        padded_in[i] = pad(input_shapes[i]);
+    for (int64_t i = 0; i < num_outputs; i++)
+        padded_out[i] = pad(output_shapes[i]);
 
     maximum_bro_shape.clear();
     normal_input_shapes.assign(num_inputs, std::vector<int64_t>());
@@ -91,29 +91,35 @@ bool PadAndSqueeze(
         bool all_one = true;
         int64_t max_dim = 0;
         for (int64_t i = 0; i < num_inputs; i++) {
-            if (padded_in[i][d] != 1) all_one = false;
+            if (padded_in[i][d] != 1)
+                all_one = false;
             max_dim = std::max(max_dim, padded_in[i][d]);
         }
         for (int64_t i = 0; i < num_outputs; i++) {
-            if (padded_out[i][d] != 1) all_one = false;
+            if (padded_out[i][d] != 1)
+                all_one = false;
             max_dim = std::max(max_dim, padded_out[i][d]);
         }
         if (!all_one) {
             maximum_bro_shape.push_back(max_dim);
-            for (int64_t i = 0; i < num_inputs; i++) normal_input_shapes[i].push_back(padded_in[i][d]);
-            for (int64_t i = 0; i < num_outputs; i++) normal_output_shapes[i].push_back(padded_out[i][d]);
+            for (int64_t i = 0; i < num_inputs; i++)
+                normal_input_shapes[i].push_back(padded_in[i][d]);
+            for (int64_t i = 0; i < num_outputs; i++)
+                normal_output_shapes[i].push_back(padded_out[i][d]);
         }
     }
     if (maximum_bro_shape.empty()) {
         maximum_bro_shape.push_back(1);
-        for (int64_t i = 0; i < num_inputs; i++) normal_input_shapes[i].push_back(1);
-        for (int64_t i = 0; i < num_outputs; i++) normal_output_shapes[i].push_back(1);
+        for (int64_t i = 0; i < num_inputs; i++)
+            normal_input_shapes[i].push_back(1);
+        for (int64_t i = 0; i < num_outputs; i++)
+            normal_output_shapes[i].push_back(1);
     }
     return true;
 }
 
-bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape,
-    int64_t dtype_size, int64_t ub_per_core, int64_t phys_nodes, SplitResult& out)
+bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dtype_size, int64_t ub_per_core,
+                   int64_t phys_nodes, SplitResult& out)
 {
     int64_t per_buf_bytes = (ub_per_core / phys_nodes) & ~31LL;
     int64_t per_buf_elems = per_buf_bytes / dtype_size;
@@ -140,37 +146,48 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape,
     return true;
 }
 
-bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape,
-    const SplitResult& ub_split, int64_t max_cores, MultiCoreResult& out)
+bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape, const SplitResult& ub_split, int64_t max_cores,
+                    MultiCoreResult& out)
 {
     int64_t k = ub_split.axis, outer_prod = 1;
-    for (int64_t j = 0; j < k; j++) outer_prod *= max_bro_shape[j];
+    for (int64_t j = 0; j < k; j++)
+        outer_prod *= max_bro_shape[j];
     out.total_tiles = outer_prod * ub_split.a_o;
-    out.num_cores   = (out.total_tiles < max_cores) ? out.total_tiles : max_cores;
-    out.tiles_main  = out.total_tiles / out.num_cores;
-    out.cores_tail  = out.total_tiles % out.num_cores;
+    out.num_cores = (out.total_tiles < max_cores) ? out.total_tiles : max_cores;
+    out.tiles_main = out.total_tiles / out.num_cores;
+    out.cores_tail = out.total_tiles % out.num_cores;
     return true;
 }
 
-bool PrecomputeInputStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides) {
+bool PrecomputeInputStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides)
+{
     int64_t rank = (int64_t)s.size();
     strides.assign(rank, 0);
     for (int64_t d = rank - 1; d >= 0; d--) {
-        if (s[d] == 1) { strides[d] = 0; continue; }
+        if (s[d] == 1) {
+            strides[d] = 0;
+            continue;
+        }
         int64_t prod = 1;
-        for (int64_t j = d + 1; j < rank; j++) prod *= s[j];
+        for (int64_t j = d + 1; j < rank; j++)
+            prod *= s[j];
         strides[d] = prod;
     }
     return true;
 }
 
-bool PrecomputeOutputStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides) {
+bool PrecomputeOutputStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides)
+{
     int64_t rank = (int64_t)s.size();
     strides.assign(rank, 0);
     for (int64_t d = rank - 1; d >= 0; d--) {
-        if (s[d] == 1) { strides[d] = 0; continue; }
+        if (s[d] == 1) {
+            strides[d] = 0;
+            continue;
+        }
         int64_t prod = 1;
-        for (int64_t j = d + 1; j < rank; j++) prod *= s[j];
+        for (int64_t j = d + 1; j < rank; j++)
+            prod *= s[j];
         strides[d] = prod;
     }
     return true;
@@ -211,28 +228,36 @@ void ApplyAdamV2Tiling::SetCompileInfo(uint64_t coreNum, uint64_t ubSize, int64_
 
 ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
 {
-    // Read input shapes (12 inputs: var,m,v,lr,beta1,beta2,epsilon,grad,max_grad_norm,global_grad_norm,weight_decay,step_size)
+    // Read input shapes (12 inputs:
+    // var,m,v,lr,beta1,beta2,epsilon,grad,max_grad_norm,global_grad_norm,weight_decay,step_size)
     for (size_t i = 0; i < ctx_->GetComputeNodeInfo()->GetInputsNum(); ++i) {
-        auto shape = ctx_->GetInputShape(i); OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
+        auto shape = ctx_->GetInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
         std::vector<int64_t> dims;
         gert::Shape s = shape->GetStorageShape();
-        for (size_t d = 0; d < s.GetDimNum(); ++d) dims.push_back(s.GetDim(d));
+        for (size_t d = 0; d < s.GetDimNum(); ++d)
+            dims.push_back(s.GetDim(d));
         raw_input_shapes_.push_back(dims);
     }
     // Read output shapes (3 outputs: var_out, m_out, v_out)
     for (size_t i = 0; i < ctx_->GetComputeNodeInfo()->GetOutputsNum(); ++i) {
-        auto shape = ctx_->GetOutputShape(i); OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
+        auto shape = ctx_->GetOutputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
         std::vector<int64_t> dims;
         gert::Shape s = shape->GetStorageShape();
-        for (size_t d = 0; d < s.GetDimNum(); ++d) dims.push_back(s.GetDim(d));
+        for (size_t d = 0; d < s.GetDimNum(); ++d)
+            dims.push_back(s.GetDim(d));
         raw_output_shapes_.push_back(dims);
     }
 
     // Read dtype from first input (var)
-    auto inputDesc = ctx_->GetInputDesc(0); OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
+    auto inputDesc = ctx_->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
     ge::DataType dtype = inputDesc->GetDataType();
-    if (dtype == ge::DT_FLOAT16)      dtype_size_ = 2;
-    else if (dtype == ge::DT_FLOAT)   dtype_size_ = 4;
+    if (dtype == ge::DT_FLOAT16)
+        dtype_size_ = 2;
+    else if (dtype == ge::DT_FLOAT)
+        dtype_size_ = 4;
     else {
         OP_LOGE(ctx_->GetNodeName(), "Unsupported dtype");
         return GRAPH_FAILED;
@@ -241,33 +266,26 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
     // Determine optional input presence based on input count
     // Input indices: max_grad_norm=8, step_size=11
     // If the input count is less than 12, optional inputs may be missing
-    has_max_grad_norm_ = (raw_input_shapes_.size() > 8 &&
-                          !raw_input_shapes_[8].empty() &&
-                          raw_input_shapes_[8][0] > 0);
-    has_step_size_ = (raw_input_shapes_.size() > 11 &&
-                      !raw_input_shapes_[11].empty() &&
-                      raw_input_shapes_[11][0] > 0);
+    has_max_grad_norm_ = (raw_input_shapes_.size() > 8 && !raw_input_shapes_[8].empty() && raw_input_shapes_[8][0] > 0);
+    has_step_size_ = (raw_input_shapes_.size() > 11 && !raw_input_shapes_[11].empty() && raw_input_shapes_[11][0] > 0);
 
     // clip_coeff will be computed in the kernel from GM scalar values
     // (scalar tensor values are not available at host tiling time)
-    clip_coeff_ = 1.0f;  // default: no clipping (kernel will override if needed)
+    clip_coeff_ = 1.0f; // default: no clipping (kernel will override if needed)
 
-    PadAndSqueeze(raw_input_shapes_, raw_output_shapes_,
-                  max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
+    PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
     rank_ = (int64_t)max_bro_shape_.size();
 
-    OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done rank %ld dtype %ld ub %lu core %lu adam_mode %ld",
-        rank_, dtype_size_, ub_size_, core_num_, adam_mode_flag_);
+    OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done rank %ld dtype %ld ub %lu core %lu adam_mode %ld", rank_,
+            dtype_size_, ub_size_, core_num_, adam_mode_flag_);
 
-    OP_CHECK_IF(
-        !CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_),
-        OP_LOGE(ctx_->GetNodeName(), "check broadcast shape failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_),
+                OP_LOGE(ctx_->GetNodeName(), "check broadcast shape failed"), return ge::GRAPH_FAILED);
 
     return GRAPH_SUCCESS;
 }
 
-template<int64_t R>
+template <int64_t R>
 ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
 {
     auto* tiling = ctx_->GetTilingData<ApplyAdamV2TilingData<R>>();
@@ -284,58 +302,62 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
     tiling->per_buf_bytes = per_buf_bytes;
     tiling->per_buf_elems = per_buf_bytes / compute_dtype_size;
 
-    int64_t num_in  = (int64_t)normal_input_shapes_.size();
+    int64_t num_in = (int64_t)normal_input_shapes_.size();
     int64_t num_out = (int64_t)normal_output_shapes_.size();
     std::vector<std::vector<int64_t>> in_strides(num_in), out_strides(num_out);
-    for (int64_t i = 0; i < num_in; i++) PrecomputeInputStrides(normal_input_shapes_[i], in_strides[i]);
-    for (int64_t i = 0; i < num_out; i++) PrecomputeOutputStrides(normal_output_shapes_[i], out_strides[i]);
+    for (int64_t i = 0; i < num_in; i++)
+        PrecomputeInputStrides(normal_input_shapes_[i], in_strides[i]);
+    for (int64_t i = 0; i < num_out; i++)
+        PrecomputeOutputStrides(normal_output_shapes_[i], out_strides[i]);
 
     tiling->rank = rank_;
-    int64_t delta = R - rank_;  // front-padding count
+    int64_t delta = R - rank_; // front-padding count
 
     // max_bro_shape: front-pad with 1s, actual values shifted right
-    for (int64_t d = 0; d < delta; d++) tiling->max_bro_shape[d] = 1;
-    for (int64_t d = 0; d < rank_; d++) tiling->max_bro_shape[d + delta] = max_bro_shape_[d];
+    for (int64_t d = 0; d < delta; d++)
+        tiling->max_bro_shape[d] = 1;
+    for (int64_t d = 0; d < rank_; d++)
+        tiling->max_bro_shape[d + delta] = max_bro_shape_[d];
 
     // split axis shifted right by delta
     tiling->split.axis += delta;
 
-    tiling->num_inputs  = num_in;
+    tiling->num_inputs = num_in;
     tiling->num_outputs = num_out;
 
     // Each input: front-pad shape=1 stride=0, actual values shifted right
     for (int64_t i = 0; i < num_in; i++) {
         for (int64_t d = 0; d < delta; d++) {
-            tiling->input_shapes[i][d]  = 1;
+            tiling->input_shapes[i][d] = 1;
             tiling->input_strides[i][d] = 0;
         }
         for (int64_t d = 0; d < rank_; d++) {
-            tiling->input_shapes[i][d + delta]  = normal_input_shapes_[i][d];
+            tiling->input_shapes[i][d + delta] = normal_input_shapes_[i][d];
             tiling->input_strides[i][d + delta] = in_strides[i][d];
         }
     }
     // Unused input slots: fill with shape=1, stride=0
     for (int64_t i = num_in; i < kMaxInputSlots; i++)
         for (int64_t d = 0; d < R; d++) {
-            tiling->input_shapes[i][d]  = 1;
+            tiling->input_shapes[i][d] = 1;
             tiling->input_strides[i][d] = 0;
         }
 
     // Each output: front-pad shape=1 stride=0, actual values shifted right
     for (int64_t i = 0; i < num_out; i++) {
         for (int64_t d = 0; d < delta; d++) {
-            tiling->output_shapes[i][d]  = 1;
+            tiling->output_shapes[i][d] = 1;
             tiling->output_strides[i][d] = 0;
         }
         for (int64_t d = 0; d < rank_; d++) {
-            tiling->output_shapes[i][d + delta]  = normal_output_shapes_[i][d];
+            tiling->output_shapes[i][d + delta] = normal_output_shapes_[i][d];
             tiling->output_strides[i][d + delta] = out_strides[i][d];
         }
     }
     // Unused output slots: fill with shape=1, stride=0
     for (int64_t i = num_out; i < kMaxOutputSlots; i++)
         for (int64_t d = 0; d < R; d++) {
-            tiling->output_shapes[i][d]  = 1;
+            tiling->output_shapes[i][d] = 1;
             tiling->output_strides[i][d] = 0;
         }
 
@@ -344,32 +366,28 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
     tiling->clip_coeff = clip_coeff_;
     tiling->has_max_grad_norm = has_max_grad_norm_ ? 1 : 0;
     tiling->has_step_size = has_step_size_ ? 1 : 0;
-    tiling->step_size_val = 0.0f;  // kernel reads from GM if needed
-    tiling->lr_val = 0.0f;         // kernel reads from GM if needed
+    tiling->step_size_val = 0.0f; // kernel reads from GM if needed
+    tiling->lr_val = 0.0f;        // kernel reads from GM if needed
 
     ctx_->SetBlockDim(tiling->multicore.num_cores);
 
-    OP_LOGI(ctx_->GetNodeName(), "TilingData: per_buf_bytes=%ld rank=%ld->R=%d "
+    OP_LOGI(ctx_->GetNodeName(),
+            "TilingData: per_buf_bytes=%ld rank=%ld->R=%d "
             "max_bro_shape=%s "
             "split(axis=%ld a_i=%ld a_o=%ld a_i_tail=%ld) "
             "multi(cores=%ld tiles=%ld main=%ld core_tail=%ld) num_in=%ld num_out=%ld "
             "adam_mode=%ld clip_coeff=%f",
-            tiling->per_buf_bytes, rank_, (int)R,
-            Arr2String(tiling->max_bro_shape, R).c_str(),
-            tiling->split.axis, tiling->split.a_i, tiling->split.a_o, tiling->split.a_i_tail,
-            tiling->multicore.num_cores, tiling->multicore.total_tiles,
-            tiling->multicore.tiles_main, tiling->multicore.cores_tail,
-            num_in, num_out,
+            tiling->per_buf_bytes, rank_, (int)R, Arr2String(tiling->max_bro_shape, R).c_str(), tiling->split.axis,
+            tiling->split.a_i, tiling->split.a_o, tiling->split.a_i_tail, tiling->multicore.num_cores,
+            tiling->multicore.total_tiles, tiling->multicore.tiles_main, tiling->multicore.cores_tail, num_in, num_out,
             tiling->adam_mode_flag, tiling->clip_coeff);
 
     for (int64_t i = 0; i < num_in; i++)
-        OP_LOGI(ctx_->GetNodeName(), "TilingData input[%ld]: shape=%s stride=%s",
-                i, Arr2String(tiling->input_shapes[i], R).c_str(),
-                   Arr2String(tiling->input_strides[i], R).c_str());
+        OP_LOGI(ctx_->GetNodeName(), "TilingData input[%ld]: shape=%s stride=%s", i,
+                Arr2String(tiling->input_shapes[i], R).c_str(), Arr2String(tiling->input_strides[i], R).c_str());
     for (int64_t i = 0; i < num_out; i++)
-        OP_LOGI(ctx_->GetNodeName(), "TilingData output[%ld]: shape=%s stride=%s",
-                i, Arr2String(tiling->output_shapes[i], R).c_str(),
-                   Arr2String(tiling->output_strides[i], R).c_str());
+        OP_LOGI(ctx_->GetNodeName(), "TilingData output[%ld]: shape=%s stride=%s", i,
+                Arr2String(tiling->output_shapes[i], R).c_str(), Arr2String(tiling->output_strides[i], R).c_str());
 
     return GRAPH_SUCCESS;
 }
@@ -383,11 +401,9 @@ ge::graphStatus ApplyAdamV2Tiling::RunTiling()
 
     int64_t tilingKeyValue = 0;
     if (dtype_size_ == 4) {
-        tilingKeyValue = (adam_mode_flag_ == 0) ?
-            APPLY_ADAM_V2_FP32_ADAM : APPLY_ADAM_V2_FP32_MBART;
+        tilingKeyValue = (adam_mode_flag_ == 0) ? APPLY_ADAM_V2_FP32_ADAM : APPLY_ADAM_V2_FP32_MBART;
     } else {
-        tilingKeyValue = (adam_mode_flag_ == 0) ?
-            APPLY_ADAM_V2_FP16_ADAM : APPLY_ADAM_V2_FP16_MBART;
+        tilingKeyValue = (adam_mode_flag_ == 0) ? APPLY_ADAM_V2_FP16_ADAM : APPLY_ADAM_V2_FP16_MBART;
     }
 
     ret = DoTilingAndSet<8>();
@@ -430,11 +446,10 @@ static ge::graphStatus TilingFuncApplyAdamV2(gert::TilingContext* context)
     return GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepareForApplyAdamV2(gert::TilingParseContext* context)
-{
-    return GRAPH_SUCCESS;
-}
+ge::graphStatus TilingPrepareForApplyAdamV2(gert::TilingParseContext* context) { return GRAPH_SUCCESS; }
 
-IMPL_OP_OPTILING(ApplyAdamV2).Tiling(TilingFuncApplyAdamV2).TilingParse<ApplyAdamV2CompileInfo>(TilingPrepareForApplyAdamV2);
+IMPL_OP_OPTILING(ApplyAdamV2)
+    .Tiling(TilingFuncApplyAdamV2)
+    .TilingParse<ApplyAdamV2CompileInfo>(TilingPrepareForApplyAdamV2);
 
 } // namespace optiling

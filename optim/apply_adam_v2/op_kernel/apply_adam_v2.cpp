@@ -16,16 +16,14 @@
 
 using TilingData8 = ApplyAdamV2TilingData<8>;
 
-template<int KEY>
-__global__ __aicore__ void apply_adam_v2(
-    GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR lr, GM_ADDR beta1,
-    GM_ADDR beta2, GM_ADDR epsilon, GM_ADDR grad, GM_ADDR max_grad_norm,
-    GM_ADDR global_grad_norm, GM_ADDR weight_decay, GM_ADDR step_size,
-    GM_ADDR var_out, GM_ADDR m_out, GM_ADDR v_out,
-    GM_ADDR workspace, GM_ADDR tiling)
+template <int KEY>
+__global__ __aicore__ void apply_adam_v2(GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR lr, GM_ADDR beta1, GM_ADDR beta2,
+                                         GM_ADDR epsilon, GM_ADDR grad, GM_ADDR max_grad_norm, GM_ADDR global_grad_norm,
+                                         GM_ADDR weight_decay, GM_ADDR step_size, GM_ADDR var_out, GM_ADDR m_out,
+                                         GM_ADDR v_out, GM_ADDR workspace, GM_ADDR tiling)
 {
-    GM_ADDR ins[12] = {var, m, v, lr, beta1, beta2, epsilon, grad,
-                       max_grad_norm, global_grad_norm, weight_decay, step_size};
+    GM_ADDR ins[12] = {var,          m,        v, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm,
+                       weight_decay, step_size};
     GM_ADDR outs[3] = {var_out, m_out, v_out};
 
     REGISTER_NONE_TILING;

@@ -35,9 +35,8 @@ TEST_F(ApplyAdamV2InferShape, infershape_case_0)
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(12, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&varShape, &mShape, &vShape, &scalarShape, &scalarShape,
-                                    &scalarShape, &scalarShape, &varShape, &scalarShape,
-                                    &scalarShape, &scalarShape, &scalarShape})
+                      .InputShapes({&varShape, &mShape, &vShape, &scalarShape, &scalarShape, &scalarShape, &scalarShape,
+                                    &varShape, &scalarShape, &scalarShape, &scalarShape, &scalarShape})
                       .OutputShapes({&varShape, &mShape, &vShape})
                       .Build();
 
@@ -55,9 +54,8 @@ TEST_F(ApplyAdamV2InferShape, infershape_rank_6)
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(12, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&tensorShape, &tensorShape, &tensorShape, &scalarShape,
-                                    &scalarShape, &scalarShape, &scalarShape, &tensorShape,
-                                    &scalarShape, &scalarShape, &scalarShape, &scalarShape})
+                      .InputShapes({&tensorShape, &tensorShape, &tensorShape, &scalarShape, &scalarShape, &scalarShape,
+                                    &scalarShape, &tensorShape, &scalarShape, &scalarShape, &scalarShape, &scalarShape})
                       .OutputShapes({&tensorShape, &tensorShape, &tensorShape})
                       .Build();
 

@@ -25,8 +25,7 @@ static ge::graphStatus InferShapeForApplyAdamV2(gert::InferShapeContext* context
     OP_LOGD(context, "InferShapeForApplyAdamV2 begin.");
     ge::graphStatus ret = ge::GRAPH_FAILED;
     ret = Ops::Base::InferShape4Elewise(context);
-    OP_CHECK_IF(ret == ge::GRAPH_FAILED,
-                OP_LOGE(context, "InferShapeForApplyAdamV2 failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ret == ge::GRAPH_FAILED, OP_LOGE(context, "InferShapeForApplyAdamV2 failed."), return ge::GRAPH_FAILED);
     OP_LOGD(context, "InferShapeForApplyAdamV2 end");
     return ret;
 }
@@ -39,7 +38,5 @@ static graphStatus InferDataTypeForApplyAdamV2(gert::InferDataTypeContext* conte
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ApplyAdamV2)
-    .InferShape(InferShapeForApplyAdamV2)
-    .InferDataType(InferDataTypeForApplyAdamV2);
+IMPL_OP_INFERSHAPE(ApplyAdamV2).InferShape(InferShapeForApplyAdamV2).InferDataType(InferDataTypeForApplyAdamV2);
 } // namespace ops

@@ -33,20 +33,21 @@ public:
 
 private:
     ge::graphStatus GetShapeInfo();
-    template<int64_t R> ge::graphStatus DoTilingAndSet();
+    template <int64_t R>
+    ge::graphStatus DoTilingAndSet();
 
     gert::TilingContext* ctx_;
     std::vector<std::vector<int64_t>> raw_input_shapes_;
     std::vector<std::vector<int64_t>> raw_output_shapes_;
-    std::vector<int64_t>              max_bro_shape_;
+    std::vector<int64_t> max_bro_shape_;
     std::vector<std::vector<int64_t>> normal_input_shapes_;
     std::vector<std::vector<int64_t>> normal_output_shapes_;
     int64_t dtype_size_ = 0;
     int64_t rank_ = 0;
-    int64_t adam_mode_flag_ = 0;  // 0=adam, 1=mbart_adam
-    float   clip_coeff_ = 1.0f;   // host-precomputed gradient clipping coefficient
-    bool    has_max_grad_norm_ = false;  // whether max_grad_norm optional input is provided
-    bool    has_step_size_ = false;      // whether step_size optional input is provided
+    int64_t adam_mode_flag_ = 0;     // 0=adam, 1=mbart_adam
+    float clip_coeff_ = 1.0f;        // host-precomputed gradient clipping coefficient
+    bool has_max_grad_norm_ = false; // whether max_grad_norm optional input is provided
+    bool has_step_size_ = false;     // whether step_size optional input is provided
     uint64_t core_num_ = 0;
     uint64_t ub_size_ = 0;
 };

@@ -72,9 +72,8 @@ static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataTyp
                       .SetOpType(opType)
                       .NodeIoNum(12, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&tensorShape, &tensorShape, &tensorShape, &scalarShape, &scalarShape,
-                                    &scalarShape, &scalarShape, &tensorShape, &scalarShape,
-                                    &scalarShape, &scalarShape, &scalarShape})
+                      .InputShapes({&tensorShape, &tensorShape, &tensorShape, &scalarShape, &scalarShape, &scalarShape,
+                                    &scalarShape, &tensorShape, &scalarShape, &scalarShape, &scalarShape, &scalarShape})
                       .OutputShapes({&tensorShape, &tensorShape, &tensorShape})
                       .CompileInfo(nullptr)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
