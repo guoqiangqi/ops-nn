@@ -305,8 +305,8 @@ void MatMulV3BasicAswtTiling::CheckApiLevelAndModel()
 {
     bool isMatmul = strcmp(context_->GetNodeType(), "MatMulV3") == 0;
     apiLevel_ = (isMatmul && !args_.isAvoidTensorApi) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
-    bool isTensorApiUnsupportedSlice = isSelfSlice_ && (fullLoad_ != MatMulV3FullLoad::NONE_FULL_LOAD ||
-                                                        l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY);
+    bool isTensorApiUnsupportedSlice = isSlice_ && (fullLoad_ != MatMulV3FullLoad::NONE_FULL_LOAD ||
+                                                    l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY);
     // Tensor API仅支持非全载、OnTheFly的非连续Slice场景，其余场景回退基础API
     if (isTensorApiUnsupportedSlice) {
         apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
