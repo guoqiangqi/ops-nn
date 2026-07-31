@@ -39,6 +39,15 @@ bool FusedMatMulBatchAswBasicApiTiling::IsCapable()
     if (opType != "relu" && opType != "add" && opType != "mul" && !opType.empty()) {
         return false;
     }
+    // Last template ahead of BASIC_STREAM_K in the DAV_3510 priority vector. Without this yield it
+    // would claim the pure-DP large-K add/mul shapes that AL1/BL1 full load just released, and the
+    // Mix StreamK kernel would still never run.
+    if (opType == "add" || opType == "mul") {
+        if (ShouldYieldToStreamKMix(args_, compileInfo_.aicNum)) {
+            OP_LOGD(args_.opName, "FusedMatMul batch aswt yield pure-DP large-K shape to streamk mix");
+            return false;
+        }
+    }
     return BatchMatMulV3AswBasicTiling::IsCapable();
 }
 

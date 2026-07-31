@@ -33,6 +33,10 @@ constexpr uint64_t ADD_MUL_K_LIMIT = 4096UL;
 constexpr uint64_t ADD_MUL_BASE_M_LARGE = 1024UL;
 constexpr uint64_t ADD_MUL_BASE_M_SMALL = 512UL;
 
+// ShouldYieldToStreamKMix() lives in fused_matmul_builtin_tiling_strategy.h so the AL1/BL1
+// full-load templates (which sit ahead of this one in the priority vector) share one definition
+// instead of diverging copies. It mirrors MatMulV3BasicStreamKTiling::IsCapable() exactly.
+
 inline bool IsSmallNShape(const MatMulV3Args& args, string opType)
 {
     if (opType == "add" || opType == "mul") {
@@ -127,6 +131,17 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
         // AIV epilogue ops require one AIC paired with two AIVs.
         if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
             OP_LOGD(args_.opName, "FusedMatMul aswt model only support aivNum == aicNum *2");
+            return false;
+        }
+    }
+    // Yield large-K pure-DP add/mul shapes to the StreamK Mix path (cube fixpipe -> shared
+    // UB -> AIV add/mul). The threshold below MUST stay in sync with
+    // FusedMatMulStreamKTiling::IsCapable() in fused_matmul_basic_streamk_tiling.cpp: a shape
+    // yielded here is expected to be admitted there, otherwise it would fall through to a
+    // later, less-optimal template. gelu is not yielded (Mix kernel only binds add/mul).
+    if (opType == "add" || opType == "mul") {
+        if (ShouldYieldToStreamKMix(args_, compileInfo_.aicNum)) {
+            OP_LOGD(args_.opName, "FusedMatMul aswt yield pure-DP large-K shape to streamk mix");
             return false;
         }
     }
