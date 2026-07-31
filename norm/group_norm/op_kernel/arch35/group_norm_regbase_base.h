@@ -36,6 +36,7 @@ static constexpr int32_t BASIC_NUM = 1024;
 static constexpr int32_t GROUP_NUM = 8;
 static constexpr int32_t MAX_ONCE_NUM_PER_CORE = 2048;
 static constexpr int32_t VL_FP32 = VECTOR_REG_WIDTH / sizeof(float);
+static constexpr uint32_t UINT16_MAX_VALUE = 65535;
 static constexpr float ZERO = 0.0f;
 constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32Even = {
     AscendC::MicroAPI::RegLayout::ZERO, // even
@@ -141,7 +142,11 @@ __aicore__ inline void VFInnerWelfordParallelUpdateWithInit(__local_mem__ T* x1L
                                                             __local_mem__ float* tmpVarLocal, uint64_t calLen,
                                                             float scale)
 {
-    uint16_t loopCount = CeilDiv(calLen, VL_FP32);
+    uint32_t loopCountTmp = CeilDiv(calLen, VL_FP32);
+    if (loopCountTmp > UINT16_MAX_VALUE) {
+        return;
+    }
+    uint16_t loopCount = static_cast<uint16_t>(loopCountTmp);
     __VEC_SCOPE__
     {
         RegTensor<float> x1;
@@ -150,7 +155,7 @@ __aicore__ inline void VFInnerWelfordParallelUpdateWithInit(__local_mem__ T* x1L
         RegTensor<float> delta1;
         RegTensor<float> delta2;
         RegTensor<float> delta3;
-        RegTensor<float> delat4;
+        RegTensor<float> delta4;
         MaskReg pregLoop;
         uint32_t sreg0 = calLen;
         for (uint16_t i = 0; i < loopCount; i++) {
@@ -164,8 +169,8 @@ __aicore__ inline void VFInnerWelfordParallelUpdateWithInit(__local_mem__ T* x1L
 
             Duplicate(tmpVar, 0.0, pregLoop);
             Sub(delta3, x1, tmpMean, pregLoop);
-            Mul(delat4, delta1, delta3, pregLoop);
-            Add(tmpVar, tmpVar, delat4, pregLoop);
+            Mul(delta4, delta1, delta3, pregLoop);
+            Add(tmpVar, tmpVar, delta4, pregLoop);
             DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
         }
     }
@@ -184,7 +189,11 @@ template <typename T>
 __aicore__ inline void VFInnerWelfordParallelUpdate(__local_mem__ T* x1Local, __local_mem__ float* tmpMeanLocal,
                                                     __local_mem__ float* tmpVarLocal, uint64_t calLen, float scale)
 {
-    uint16_t loopCount = CeilDiv(calLen, VL_FP32);
+    uint32_t loopCountTmp = CeilDiv(calLen, VL_FP32);
+    if (loopCountTmp > UINT16_MAX_VALUE) {
+        return;
+    }
+    uint16_t loopCount = static_cast<uint16_t>(loopCountTmp);
     __VEC_SCOPE__
     {
         RegTensor<float> x1;
@@ -193,7 +202,7 @@ __aicore__ inline void VFInnerWelfordParallelUpdate(__local_mem__ T* x1Local, __
         RegTensor<float> delta1;
         RegTensor<float> delta2;
         RegTensor<float> delta3;
-        RegTensor<float> delat4;
+        RegTensor<float> delta4;
         MaskReg pregLoop;
         uint32_t sreg0 = calLen;
         for (uint16_t i = 0; i < loopCount; i++) {
@@ -207,8 +216,8 @@ __aicore__ inline void VFInnerWelfordParallelUpdate(__local_mem__ T* x1Local, __
 
             DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(tmpVar, tmpVarLocal + i * VL_FP32);
             Sub(delta3, x1, tmpMean, pregLoop);
-            Mul(delat4, delta1, delta3, pregLoop);
-            Add(tmpVar, tmpVar, delat4, pregLoop);
+            Mul(delta4, delta1, delta3, pregLoop);
+            Add(tmpVar, tmpVar, delta4, pregLoop);
             DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
         }
     }
@@ -1167,7 +1176,11 @@ __aicore__ inline void VFNormalizeUnAlign(__local_mem__ T1* xLocal, __local_mem_
                                           int32_t reduceCount)
 {
     uint16_t VL = GetVLSize<T1>();
-    uint16_t loopCount = reduceCount / VL;
+    uint32_t loopCountTmp = reduceCount / VL;
+    if (loopCountTmp > UINT16_MAX_VALUE) {
+        return;
+    }
+    uint16_t loopCount = static_cast<uint16_t>(loopCountTmp);
     uint16_t tailNum = reduceCount - loopCount * VL;
     uint16_t tailLoop = CeilDiv(tailNum, VL);
     __VEC_SCOPE__
@@ -1249,7 +1262,11 @@ __aicore__ inline void VFNormalizeAlign(__local_mem__ T1* xLocal, __local_mem__ 
                                         __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, uint16_t rowsCount,
                                         int32_t reduceCount)
 {
-    uint16_t loopCount = CeilDiv(reduceCount, VL_FP32);
+    uint32_t loopCountTmp = CeilDiv(reduceCount, VL_FP32);
+    if (loopCountTmp > UINT16_MAX_VALUE) {
+        return;
+    }
+    uint16_t loopCount = static_cast<uint16_t>(loopCountTmp);
     uint32_t reduceCountAlign = RoundUp<T1>(reduceCount);
     __VEC_SCOPE__
     {
@@ -1348,7 +1365,11 @@ __aicore__ inline void ProcessMeanAndRstd(LocalTensor<float>& meanTensor, LocalT
         __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor.GetPhyAddr();
         __local_mem__ T1* rstdOutLocal = (__local_mem__ T1*)rstdOutTensor.GetPhyAddr();
         __local_mem__ float* rstdLocal = (__local_mem__ float*)rstdTensor.GetPhyAddr();
-        uint16_t loopCount = CeilDiv(curNumPerCore, VL_FP32);
+        uint32_t loopCountTmp = CeilDiv(curNumPerCore, VL_FP32);
+        if (loopCountTmp > UINT16_MAX_VALUE) {
+            return;
+        }
+        uint16_t loopCount = static_cast<uint16_t>(loopCountTmp);
         __VEC_SCOPE__
         {
             uint32_t sreg0 = curNumPerCore;
