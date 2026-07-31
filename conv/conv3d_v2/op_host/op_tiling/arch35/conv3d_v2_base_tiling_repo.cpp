@@ -278,6 +278,8 @@ bool Conv3dBaseTilingV2::TranslateApiTilingAux(shared_ptr<tuningtiling::Conv3DV2
     tilingData_.singleCoreGroups = singleGroups;
     tilingData_.singleCoreGroupOpt = singleGroupOpt;
     SetUnionDataXt(convRepoTiling);
+
+    return true;
 }
 
 void Conv3dBaseTilingV2::SetUnionDataXt(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling)
