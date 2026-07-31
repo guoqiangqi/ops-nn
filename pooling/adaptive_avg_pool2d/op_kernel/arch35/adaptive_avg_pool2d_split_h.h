@@ -1218,8 +1218,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
         this->ClearOutBuf();
     }
 
-    int64_t hiMin = (hoGlobalStart * hIn) / hOut;
-    int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut;
+    int64_t hiMin = 0;
+    int64_t hiMax = 0;
+    this->CalHiRange(hoGlobalStart, hoNum, hiMin, hiMax);
     bool useTempBuf = !isKW1 && !isWDown && (hoNum == 1) && (hiMax - hiMin > this->tilingData_->hiFactor);
 
     for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {

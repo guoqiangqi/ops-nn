@@ -130,8 +130,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::ProcessOneBl
 
     this->ClearOutBuf();
 
-    int64_t hiMin = (hoGlobalStart * hIn) / hOut;
-    int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut; // exclusive
+    int64_t hiMin = 0;
+    int64_t hiMax = 0; // exclusive
+    this->CalHiRange(hoGlobalStart, hoNum, hiMin, hiMax);
 
     int64_t hoCursor = 0;
 
@@ -144,19 +145,11 @@ __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::ProcessOneBl
         this->TransInputBatch(hiBatch);
         for (int64_t hiOffset = 0; hiOffset < hiBatch; hiOffset++) {
             int64_t hi = hiBase + hiOffset;
-            while (hoCursor < hoNum) {
-                int64_t hoGlobal = hoGlobalStart + hoCursor;
-                int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
-                if (hEnd <= hi) {
-                    hoCursor++;
-                } else {
-                    break;
-                }
+            while (hoCursor < hoNum && this->CalHoEnd(hoGlobalStart + hoCursor) <= hi) {
+                hoCursor++;
             }
             for (int64_t hoLocal = hoCursor; hoLocal < hoNum; hoLocal++) {
-                int64_t hoGlobal = hoGlobalStart + hoLocal;
-                int64_t hStart = (hoGlobal * hIn) / hOut;
-                if (hStart <= hi) {
+                if (this->CalHoStart(hoGlobalStart + hoLocal) <= hi) {
                     AccumulateW(hiOffset * this->wInAlign_, hoLocal);
                 } else {
                     break;

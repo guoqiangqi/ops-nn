@@ -407,8 +407,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
 
     this->ClearOutBuf();
 
-    int64_t hiMin = (hoGlobalStart * hIn) / hOut;
-    int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut;
+    int64_t hiMin = 0;
+    int64_t hiMax = 0;
+    this->CalHiRange(hoGlobalStart, hoNum, hiMin, hiMax);
     int64_t wIn = this->tilingData_->wIn;
     int64_t wInTile = this->tilingData_->wInFactor;
     bool isHUpsample = (hOut > hIn && hoNum > 1);

@@ -126,6 +126,28 @@ protected:
     __aicore__ inline void CopyInputBatch(int64_t ncIdx, int64_t ncNum, int64_t hiStart, int64_t hiBatch);
     __aicore__ inline void TransInputBatch(int64_t hiBatch);
 
+    // Adaptive-pooling H window arithmetic, shared by every split template:
+    //   ho covers input rows [hStart, hEnd) with hStart = ho*hIn/hOut, hEnd = ceil((ho+1)*hIn/hOut).
+    __aicore__ inline int64_t CalHoStart(int64_t hoGlobal) const
+    {
+        return (hoGlobal * tilingData_->hIn) / tilingData_->hOut;
+    }
+
+    __aicore__ inline int64_t CalHoEnd(int64_t hoGlobal) const
+    {
+        int64_t hOut = tilingData_->hOut;
+        return ((hoGlobal + 1) * tilingData_->hIn + hOut - 1) / hOut;
+    }
+
+    __aicore__ inline int64_t CalKernelH(int64_t hoGlobal) const { return CalHoEnd(hoGlobal) - CalHoStart(hoGlobal); }
+
+    // Half-open input-row range touched by [hoGlobalStart, hoGlobalStart+hoNum).
+    __aicore__ inline void CalHiRange(int64_t hoGlobalStart, int64_t hoNum, int64_t& hiMin, int64_t& hiMax) const
+    {
+        hiMin = CalHoStart(hoGlobalStart);
+        hiMax = CalHoEnd(hoGlobalStart + hoNum - 1);
+    }
+
     TPipe* pipe_ = nullptr;
     TQue<QuePosition::VECIN, 1> inputQue_;
     TQue<QuePosition::VECOUT, 1> resQue1_;

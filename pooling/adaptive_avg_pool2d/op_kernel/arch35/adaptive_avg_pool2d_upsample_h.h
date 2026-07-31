@@ -71,6 +71,20 @@ private:
                                                    int64_t hoGlobalStart, int64_t hoNum);
     __aicore__ inline void ProcessOneBlock(const BlockParam& blockPara);
 
+    // ProcessOneBlock helpers. The block splits into two parallel strategies -- plain
+    // (one outBuf row per ho) and compact (kernelH==1 runs share a row) -- each of which
+    // scans input rows, averages, then writes out.
+    __aicore__ inline void LoadHiBatchCached(int64_t ncIdx, int64_t ncNum, int64_t hiBase, int64_t hiBatch);
+    __aicore__ inline void FindHoScatterRange(int64_t hi, int64_t hoGlobalStart, int64_t hoNum, int64_t& hoCursor,
+                                              int64_t& hoScatterStart, int64_t& hoScatterCount) const;
+    __aicore__ inline int64_t CountKh1Group(int64_t hoGlobalStart, int64_t hoLocal, int64_t hoNum) const;
+    __aicore__ inline void ReduceRowToHo(int64_t rowOffset, int64_t hoLocal);
+    __aicore__ inline void ReduceRowToHoRange(int64_t rowOffset, int64_t hoStart, int64_t hoCount);
+    __aicore__ inline int64_t BuildCompactMap(int64_t hoGlobalStart, int64_t hoNum, int64_t* hoToCompact) const;
+    __aicore__ inline void ProcessBlockPlain(const BlockParam& blockPara, int64_t hiMin, int64_t hiMax);
+    __aicore__ inline void ProcessBlockCompact(const BlockParam& blockPara, int64_t hiMin, int64_t hiMax,
+                                               const int64_t* hoToCompact, int64_t compactHoNum);
+
     TBuf<QuePosition::VECCALC> wiWoStartBuf_;
     TBuf<QuePosition::VECCALC> wiWoCountBuf_;
     bool isWUpsample_ = false;
@@ -694,262 +708,236 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CompactEa
     this->resQue1_.FreeTensor(resOutLocal);
 }
 
+// CopyIn+Transpose the [hiBase, hiBase+hiBatch) rows unless they are already resident.
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOneBlock(const BlockParam& blockPara)
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::LoadHiBatchCached(int64_t ncIdx, int64_t ncNum,
+                                                                                         int64_t hiBase,
+                                                                                         int64_t hiBatch)
+{
+    if (hiBase == cachedHiBase_ && hiBatch == cachedHiBatch_) {
+        return;
+    }
+    this->CopyInputBatch(ncIdx, ncNum, hiBase, hiBatch);
+    this->TransInputBatch(hiBatch);
+    cachedHiBase_ = hiBase;
+    cachedHiBatch_ = hiBatch;
+}
+
+// Advance hoCursor past the Ho windows that already ended, then count the ones covering hi.
+// Ho windows are monotonic in hi, so the cursor never moves backwards across a block.
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::FindHoScatterRange(
+    int64_t hi, int64_t hoGlobalStart, int64_t hoNum, int64_t& hoCursor, int64_t& hoScatterStart,
+    int64_t& hoScatterCount) const
+{
+    while (hoCursor < hoNum && this->CalHoEnd(hoGlobalStart + hoCursor) <= hi) {
+        hoCursor++;
+    }
+    hoScatterStart = hoCursor;
+    hoScatterCount = 0;
+    for (int64_t hoLocal = hoCursor; hoLocal < hoNum; hoLocal++) {
+        if (this->CalHoStart(hoGlobalStart + hoLocal) > hi) {
+            break;
+        }
+        hoScatterCount++;
+    }
+}
+
+// Length of the run of consecutive Ho starting at hoLocal that share one input row (all kernelH==1).
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline int64_t AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CountKh1Group(int64_t hoGlobalStart,
+                                                                                        int64_t hoLocal,
+                                                                                        int64_t hoNum) const
+{
+    int64_t hStart = this->CalHoStart(hoGlobalStart + hoLocal);
+    int64_t groupCount = 1;
+    for (int64_t j = hoLocal + 1; j < hoNum; j++) {
+        int64_t hoG = hoGlobalStart + j;
+        if (this->CalHoStart(hoG) == hStart && this->CalKernelH(hoG) == 1) {
+            groupCount++;
+        } else {
+            break;
+        }
+    }
+    return groupCount;
+}
+
+// W-reduce one input row into a single Ho accumulator, picking the W variant for this shape.
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ReduceRowToHo(int64_t rowOffset, int64_t hoLocal)
+{
+    if (isWUpsample_) {
+        AccumulateWUpsample(rowOffset, hoLocal);
+    } else if (isBulkWReduce_) {
+        AccumulateWBulk(rowOffset, hoLocal);
+    } else {
+        AccumulateW(rowOffset, hoLocal);
+    }
+}
+
+// Same as ReduceRowToHo but spread over hoCount consecutive accumulators. The non-upsample
+// paths reduce once and scatter; W upsampling has no shared intermediate, so it loops.
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ReduceRowToHoRange(int64_t rowOffset,
+                                                                                          int64_t hoStart,
+                                                                                          int64_t hoCount)
+{
+    if (isWUpsample_) {
+        for (int64_t j = 0; j < hoCount; j++) {
+            AccumulateWUpsample(rowOffset, hoStart + j);
+        }
+    } else if (isBulkWReduce_) {
+        WReduceAndScatterBulk(rowOffset, hoStart, hoCount);
+    } else {
+        WReduceAndScatter(rowOffset, hoStart, hoCount);
+    }
+}
+
+// Map each Ho to an outBuf row, collapsing runs of kernelH==1 Ho that read the same input row
+// into one shared row. Returns the compact row count (== hoNum when nothing can be shared).
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline int64_t AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::BuildCompactMap(int64_t hoGlobalStart,
+                                                                                          int64_t hoNum,
+                                                                                          int64_t* hoToCompact) const
+{
+    int64_t compactHoNum = 0;
+    int64_t prevHStart = -1;
+    int64_t prevKH = -1;
+    for (int64_t ho = 0; ho < hoNum; ho++) {
+        int64_t hoGlobal = hoGlobalStart + ho;
+        int64_t hStart = this->CalHoStart(hoGlobal);
+        int64_t kH = this->CalKernelH(hoGlobal);
+        if (ho == 0 || kH != 1 || prevKH != 1 || hStart != prevHStart) {
+            compactHoNum++;
+        }
+        hoToCompact[ho] = compactHoNum - 1;
+        prevHStart = hStart;
+        prevKH = kH;
+    }
+    return compactHoNum;
+}
+
+// One outBuf row per Ho.
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessBlockPlain(const BlockParam& blockPara,
+                                                                                         int64_t hiMin, int64_t hiMax)
 {
     int64_t ncIdx = blockPara.ncIdx;
     int64_t ncNum = blockPara.ncNum;
-    int64_t hoGlobalStart = blockPara.hoIdx * this->tilingData_->hoFactor;
-    int64_t hIn = this->tilingData_->hIn;
     int64_t hoNum = blockPara.hoNum;
-    int64_t hOut = this->tilingData_->hOut;
-
-    if (ncIdx != cachedNcIdx_) {
-        cachedHiBase_ = -1;
-        cachedHiBatch_ = 0;
-        cachedNcIdx_ = ncIdx;
-    }
-
-    int64_t hiMin = (hoGlobalStart * hIn) / hOut;
-    int64_t hiMax = ((hoGlobalStart + hoNum) * hIn + hOut - 1) / hOut;
-
-    constexpr int64_t MAX_COMPACT_HO = 128;
-    int64_t hoToCompact[MAX_COMPACT_HO];
-    int64_t compactHoNum = 0;
-    bool useCompact = (hoNum <= MAX_COMPACT_HO);
-
-    if (useCompact) {
-        int64_t prevHStart = -1;
-        int64_t prevKH = -1;
-        for (int64_t ho = 0; ho < hoNum; ho++) {
-            int64_t hoGlobal = hoGlobalStart + ho;
-            int64_t hStart = (hoGlobal * hIn) / hOut;
-            int64_t kH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - hStart;
-            if (ho == 0 || kH != 1 || prevKH != 1 || hStart != prevHStart) {
-                compactHoNum++;
-            }
-            hoToCompact[ho] = compactHoNum - 1;
-            prevHStart = hStart;
-            prevKH = kH;
-        }
-        if (compactHoNum == hoNum) {
-            useCompact = false;
-        }
-    }
-
-    if (!useCompact) {
-        int64_t hoCursor = 0;
-        int64_t hoCleared = 0;
-        for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {
-            int64_t hiBatch = (hiBase + this->tilingData_->hiFactor > hiMax) ? (hiMax - hiBase) :
-                                                                               this->tilingData_->hiFactor;
-            if (hiBase != cachedHiBase_ || hiBatch != cachedHiBatch_) {
-                this->CopyInputBatch(ncIdx, ncNum, hiBase, hiBatch);
-                this->TransInputBatch(hiBatch);
-                cachedHiBase_ = hiBase;
-                cachedHiBatch_ = hiBatch;
-            }
-            for (int64_t hiOff = 0; hiOff < hiBatch; hiOff++) {
-                int64_t hi = hiBase + hiOff;
-                while (hoCursor < hoNum) {
-                    int64_t hoGlobal = hoGlobalStart + hoCursor;
-                    int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
-                    if (hEnd <= hi) {
-                        hoCursor++;
-                    } else {
-                        break;
-                    }
-                }
-                int64_t hoScatterStart = hoCursor;
-                int64_t hoScatterCount = 0;
-                for (int64_t hoLocal = hoCursor; hoLocal < hoNum; hoLocal++) {
-                    int64_t hoGlobal = hoGlobalStart + hoLocal;
-                    int64_t hStart = (hoGlobal * hIn) / hOut;
-                    if (hStart <= hi) {
-                        hoScatterCount++;
-                    } else {
-                        break;
-                    }
-                }
-                if (hoScatterCount > 0) {
-                    int64_t scatterEnd = hoScatterStart + hoScatterCount;
-                    if (scatterEnd > hoCleared) {
-                        int64_t clearStart = (hoCleared > hoScatterStart) ? hoCleared : hoScatterStart;
-                        ClearOutBufRows(clearStart, scatterEnd - clearStart);
-                        hoCleared = scatterEnd;
-                    }
-                }
-                if (hoScatterCount > 1) {
-                    int64_t hoG0 = hoGlobalStart + hoScatterStart;
-                    int64_t kH0 = ((hoG0 + 1) * hIn + hOut - 1) / hOut - (hoG0 * hIn) / hOut;
-                    if (isWUpsample_) {
-                        if (kH0 == 1) {
-                            AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart);
-                            BroadcastOutBufRow(hoScatterStart, hoScatterStart + 1, hoScatterCount - 1);
-                        } else {
-                            for (int64_t j = 0; j < hoScatterCount; j++) {
-                                AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart + j);
-                            }
-                        }
-                    } else {
-                        if (kH0 == 1) {
-                            if (isBulkWReduce_) {
-                                AccumulateWBulk(hiOff * this->wInAlign_, hoScatterStart);
-                            } else {
-                                AccumulateW(hiOff * this->wInAlign_, hoScatterStart);
-                            }
-                            BroadcastOutBufRow(hoScatterStart, hoScatterStart + 1, hoScatterCount - 1);
-                        } else {
-                            if (isBulkWReduce_) {
-                                WReduceAndScatterBulk(hiOff * this->wInAlign_, hoScatterStart, hoScatterCount);
-                            } else {
-                                WReduceAndScatter(hiOff * this->wInAlign_, hoScatterStart, hoScatterCount);
-                            }
-                        }
-                    }
-                } else if (hoScatterCount == 1) {
-                    if (isWUpsample_) {
-                        AccumulateWUpsample(hiOff * this->wInAlign_, hoScatterStart);
-                    } else {
-                        if (isBulkWReduce_) {
-                            AccumulateWBulk(hiOff * this->wInAlign_, hoScatterStart);
-                        } else {
-                            AccumulateW(hiOff * this->wInAlign_, hoScatterStart);
-                        }
-                    }
-                }
-            }
-        }
-
-        for (int64_t hoLocal = 0; hoLocal < hoNum;) {
-            int64_t hoGlobal = hoGlobalStart + hoLocal;
-            int64_t kernelH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - (hoGlobal * hIn) / hOut;
-            this->CalAvgOneHo(kernelH, hoLocal);
-            int64_t groupCount = 1;
-            if (kernelH == 1) {
-                int64_t hStart = (hoGlobal * hIn) / hOut;
-                for (int64_t j = hoLocal + 1; j < hoNum; j++) {
-                    int64_t hoG = hoGlobalStart + j;
-                    int64_t kHj = ((hoG + 1) * hIn + hOut - 1) / hOut - (hoG * hIn) / hOut;
-                    if ((hoG * hIn) / hOut == hStart && kHj == 1) {
-                        groupCount++;
-                    } else {
-                        break;
-                    }
-                }
-                if (groupCount > 1) {
-                    BroadcastOutBufRow(hoLocal, hoLocal + 1, groupCount - 1);
-                }
-            }
-            hoLocal += groupCount;
-        }
-
-        if constexpr (IsSameType<T, float>::value) {
-            this->TransOut(hoNum);
-            this->CopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
-        } else {
-            EarlyCastTransOut(hoNum);
-            EarlyCastCopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
-        }
-        return;
-    }
+    int64_t hoGlobalStart = blockPara.hoIdx * this->tilingData_->hoFactor;
 
     int64_t hoCursor = 0;
-    int64_t compactCleared = 0;
-
+    int64_t hoCleared = 0;
     for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {
         int64_t hiBatch = (hiBase + this->tilingData_->hiFactor > hiMax) ? (hiMax - hiBase) :
                                                                            this->tilingData_->hiFactor;
-        if (hiBase != cachedHiBase_ || hiBatch != cachedHiBatch_) {
-            this->CopyInputBatch(ncIdx, ncNum, hiBase, hiBatch);
-            this->TransInputBatch(hiBatch);
-            cachedHiBase_ = hiBase;
-            cachedHiBatch_ = hiBatch;
-        }
+        LoadHiBatchCached(ncIdx, ncNum, hiBase, hiBatch);
 
         for (int64_t hiOff = 0; hiOff < hiBatch; hiOff++) {
-            int64_t hi = hiBase + hiOff;
-            while (hoCursor < hoNum) {
-                int64_t hoGlobal = hoGlobalStart + hoCursor;
-                int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
-                if (hEnd <= hi) {
-                    hoCursor++;
-                } else {
-                    break;
-                }
-            }
-
-            int64_t hoScatterStart = hoCursor;
+            int64_t hoScatterStart = 0;
             int64_t hoScatterCount = 0;
-            for (int64_t hoLocal = hoCursor; hoLocal < hoNum; hoLocal++) {
-                int64_t hoGlobal = hoGlobalStart + hoLocal;
-                int64_t hStart = (hoGlobal * hIn) / hOut;
-                if (hStart <= hi) {
-                    hoScatterCount++;
-                } else {
-                    break;
-                }
+            FindHoScatterRange(hiBase + hiOff, hoGlobalStart, hoNum, hoCursor, hoScatterStart, hoScatterCount);
+            if (hoScatterCount == 0) {
+                continue;
             }
 
-            if (hoScatterCount > 0) {
-                int64_t cStart = hoToCompact[hoScatterStart];
-                int64_t cEnd = hoToCompact[hoScatterStart + hoScatterCount - 1] + 1;
-                if (cEnd > compactCleared) {
-                    int64_t clearFrom = (compactCleared > cStart) ? compactCleared : cStart;
-                    ClearOutBufRows(clearFrom, cEnd - clearFrom);
-                    compactCleared = cEnd;
-                }
+            // Clear accumulators lazily, the first time a row is scattered into.
+            int64_t scatterEnd = hoScatterStart + hoScatterCount;
+            if (scatterEnd > hoCleared) {
+                int64_t clearStart = (hoCleared > hoScatterStart) ? hoCleared : hoScatterStart;
+                ClearOutBufRows(clearStart, scatterEnd - clearStart);
+                hoCleared = scatterEnd;
+            }
 
-                int64_t compactCount = cEnd - cStart;
-                if (compactCount > 1) {
-                    if (isWUpsample_) {
-                        for (int64_t j = 0; j < compactCount; j++) {
-                            AccumulateWUpsample(hiOff * this->wInAlign_, cStart + j);
-                        }
-                    } else {
-                        if (isBulkWReduce_) {
-                            WReduceAndScatterBulk(hiOff * this->wInAlign_, cStart, compactCount);
-                        } else {
-                            WReduceAndScatter(hiOff * this->wInAlign_, cStart, compactCount);
-                        }
-                    }
-                } else {
-                    if (isWUpsample_) {
-                        AccumulateWUpsample(hiOff * this->wInAlign_, cStart);
-                    } else {
-                        if (isBulkWReduce_) {
-                            AccumulateWBulk(hiOff * this->wInAlign_, cStart);
-                        } else {
-                            AccumulateW(hiOff * this->wInAlign_, cStart);
-                        }
-                    }
-                }
+            int64_t rowOffset = hiOff * this->wInAlign_;
+            if (hoScatterCount == 1) {
+                ReduceRowToHo(rowOffset, hoScatterStart);
+            } else if (this->CalKernelH(hoGlobalStart + hoScatterStart) == 1) {
+                // Every covered Ho reads only this row, so reduce once and broadcast.
+                ReduceRowToHo(rowOffset, hoScatterStart);
+                BroadcastOutBufRow(hoScatterStart, hoScatterStart + 1, hoScatterCount - 1);
+            } else {
+                ReduceRowToHoRange(rowOffset, hoScatterStart, hoScatterCount);
             }
         }
     }
 
-    {
-        int64_t ci = 0;
-        for (int64_t ho = 0; ho < hoNum;) {
-            int64_t hoGlobal = hoGlobalStart + ho;
-            int64_t hStart = (hoGlobal * hIn) / hOut;
-            int64_t kH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - hStart;
-            this->CalAvgOneHo(kH, ci);
-            int64_t groupCount = 1;
-            if (kH == 1) {
-                for (int64_t j = ho + 1; j < hoNum; j++) {
-                    int64_t hoG = hoGlobalStart + j;
-                    int64_t kHj = ((hoG + 1) * hIn + hOut - 1) / hOut - (hoG * hIn) / hOut;
-                    if ((hoG * hIn) / hOut == hStart && kHj == 1) {
-                        groupCount++;
-                    } else {
-                        break;
-                    }
-                }
+    for (int64_t hoLocal = 0; hoLocal < hoNum;) {
+        int64_t kernelH = this->CalKernelH(hoGlobalStart + hoLocal);
+        this->CalAvgOneHo(kernelH, hoLocal);
+        int64_t groupCount = 1;
+        if (kernelH == 1) {
+            groupCount = CountKh1Group(hoGlobalStart, hoLocal, hoNum);
+            if (groupCount > 1) {
+                BroadcastOutBufRow(hoLocal, hoLocal + 1, groupCount - 1);
             }
-            ho += groupCount;
-            ci++;
         }
+        hoLocal += groupCount;
+    }
+
+    if constexpr (IsSameType<T, float>::value) {
+        this->TransOut(hoNum);
+        this->CopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
+    } else {
+        EarlyCastTransOut(hoNum);
+        EarlyCastCopyOut(ncIdx, ncNum, hoGlobalStart, hoNum);
+    }
+}
+
+// Runs of kernelH==1 Ho share one outBuf row, so the averaged row is expanded only at CopyOut.
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessBlockCompact(const BlockParam& blockPara,
+                                                                                           int64_t hiMin, int64_t hiMax,
+                                                                                           const int64_t* hoToCompact,
+                                                                                           int64_t compactHoNum)
+{
+    int64_t ncIdx = blockPara.ncIdx;
+    int64_t ncNum = blockPara.ncNum;
+    int64_t hoNum = blockPara.hoNum;
+    int64_t hoGlobalStart = blockPara.hoIdx * this->tilingData_->hoFactor;
+
+    int64_t hoCursor = 0;
+    int64_t compactCleared = 0;
+    for (int64_t hiBase = hiMin; hiBase < hiMax; hiBase += this->tilingData_->hiFactor) {
+        int64_t hiBatch = (hiBase + this->tilingData_->hiFactor > hiMax) ? (hiMax - hiBase) :
+                                                                           this->tilingData_->hiFactor;
+        LoadHiBatchCached(ncIdx, ncNum, hiBase, hiBatch);
+
+        for (int64_t hiOff = 0; hiOff < hiBatch; hiOff++) {
+            int64_t hoScatterStart = 0;
+            int64_t hoScatterCount = 0;
+            FindHoScatterRange(hiBase + hiOff, hoGlobalStart, hoNum, hoCursor, hoScatterStart, hoScatterCount);
+            if (hoScatterCount == 0) {
+                continue;
+            }
+
+            int64_t cStart = hoToCompact[hoScatterStart];
+            int64_t cEnd = hoToCompact[hoScatterStart + hoScatterCount - 1] + 1;
+            if (cEnd > compactCleared) {
+                int64_t clearFrom = (compactCleared > cStart) ? compactCleared : cStart;
+                ClearOutBufRows(clearFrom, cEnd - clearFrom);
+                compactCleared = cEnd;
+            }
+
+            int64_t rowOffset = hiOff * this->wInAlign_;
+            int64_t compactCount = cEnd - cStart;
+            if (compactCount > 1) {
+                ReduceRowToHoRange(rowOffset, cStart, compactCount);
+            } else {
+                ReduceRowToHo(rowOffset, cStart);
+            }
+        }
+    }
+
+    // Average each compact row once, using the kernelH of the Ho run it represents.
+    int64_t ci = 0;
+    for (int64_t ho = 0; ho < hoNum;) {
+        int64_t kH = this->CalKernelH(hoGlobalStart + ho);
+        this->CalAvgOneHo(kH, ci);
+        int64_t groupCount = (kH == 1) ? CountKh1Group(hoGlobalStart, ho, hoNum) : 1;
+        ho += groupCount;
+        ci++;
     }
 
     if constexpr (IsSameType<T, float>::value) {
@@ -959,6 +947,35 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOn
         EarlyCastTransOut(compactHoNum);
         CompactEarlyCastCopyOut(ncIdx, ncNum, compactHoNum, hoGlobalStart, hoNum);
     }
+}
+
+template <typename T, typename ID_T, const uint32_t NC_FACTOR>
+__aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ProcessOneBlock(const BlockParam& blockPara)
+{
+    int64_t hoNum = blockPara.hoNum;
+    int64_t hoGlobalStart = blockPara.hoIdx * this->tilingData_->hoFactor;
+
+    if (blockPara.ncIdx != cachedNcIdx_) {
+        cachedHiBase_ = -1;
+        cachedHiBatch_ = 0;
+        cachedNcIdx_ = blockPara.ncIdx;
+    }
+
+    int64_t hiMin = 0;
+    int64_t hiMax = 0;
+    this->CalHiRange(hoGlobalStart, hoNum, hiMin, hiMax);
+
+    // Prefer the compact layout, but only when it actually merges rows and the map fits.
+    constexpr int64_t MAX_COMPACT_HO = 128;
+    int64_t hoToCompact[MAX_COMPACT_HO];
+    if (hoNum <= MAX_COMPACT_HO) {
+        int64_t compactHoNum = BuildCompactMap(hoGlobalStart, hoNum, hoToCompact);
+        if (compactHoNum != hoNum) {
+            ProcessBlockCompact(blockPara, hiMin, hiMax, hoToCompact, compactHoNum);
+            return;
+        }
+    }
+    ProcessBlockPlain(blockPara, hiMin, hiMax);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
