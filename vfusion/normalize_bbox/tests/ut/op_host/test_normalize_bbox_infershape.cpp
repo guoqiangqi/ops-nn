@@ -193,7 +193,7 @@ TEST_F(NormalizeBBoxProto, normalize_bbox_infershape_unknown_rank)
 // ============================================================================================
 // Iteration-3: round out InferShape (layout) x InferDataType coverage.
 //   InferShape copies boxes->y verbatim (layout/dtype agnostic); InferDataType is a pure
-//   passthrough of boxes' dtype. dtype *rejection* lives in the host tiling / op_api L2 layers,
+//   passthrough of boxes' dtype. dtype *rejection* lives in the host tiling layer,
 //   NOT in the proto layer — the bf16 passthrough below documents that layering boundary.
 // ============================================================================================
 
@@ -220,7 +220,7 @@ TEST_F(NormalizeBBoxProto, normalize_bbox_infershape_reversed_large_shape)
 }
 
 // InferDataType: proto layer is a pure passthrough — bf16 in -> bf16 out (NOT rejected here;
-// dtype rejection is enforced by the tiling / op_api L2 layers, see tiling_fail_dtype_bf16).
+// dtype rejection is enforced by the tiling layer, see tiling_fail_dtype_bf16).
 TEST_F(NormalizeBBoxProto, normalize_bbox_inferdtype_bf16_passthrough)
 {
     auto dataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("NormalizeBBox")->infer_datatype;
