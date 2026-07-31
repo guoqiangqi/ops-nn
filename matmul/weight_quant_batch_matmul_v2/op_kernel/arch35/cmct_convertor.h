@@ -19,6 +19,7 @@
 #include "cmct/utils/integral_constant.h"
 #include "cmct/utils/gemm_type.h"
 #include "cmct/utils/constant.h"
+#include "blaze/gemm/kernel/kernel_weight_quant_batch_matmul.h"
 
 using AscendC::int4b_t;
 
@@ -485,8 +486,8 @@ __aicore__ inline void InvokeKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquant
                                                     2 :
                                                     4;
 
-    ScmcKernel<UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TransA, TransB, ANTIQUANT_TYPE, HasAntiquantOffset, IsBiasFp32,
-               IsWeightNz>{}(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace,
+    Blaze::Gemm::Kernel::WeightQuantBatchMatmulKernel<UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TransA, TransB,
+               static_cast<Blaze::Gemm::QuantType>(AntiquantType), HasAntiquantOffset, IsBiasFp32, IsWeightNz>{}(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace,
                              tiling);
 }
 } // namespace WeightQuantBatchMatmulV2
