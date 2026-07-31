@@ -49,24 +49,17 @@
     do {                                                                                                                            \
         GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4MsdTilingData, tilingDataIn, tiling);                                         \
         if (MSD_DO_PREPROCESS) {                                                                                                     \
-            printf("MSD:blk=%d pre-processing ENTER\n", GetBlockIdx());                                                         \
             QuantBatchMatmulV4MsdPre opPre;                                                                                         \
             opPre.Init(x1, x1, userWS, &tilingDataIn, &tPipe);                                                                      \
             opPre.Process();                                                                                                        \
-            printf("MSD:blk=%d pre-processing DONE\n", GetBlockIdx());                                                          \
             tPipe.Reset();                                                                                                          \
             tPipe.Destroy();                                                                                                        \
             tPipe.Init();                                                                                                           \
         }                                                                                                                           \
         SyncAll<false>();                                                                                                           \
-        printf("MSD:blk=%d after SyncAll\n", GetBlockIdx());                                                                        \
         QBMMV4_MSD_CLASS<AscendC::int4b_t, AscendC::int4b_t, float, DTYPE_Y, quantType, bTrans, weightNz> op;                       \
         op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);       \
-        printf("MSD:blk=%d after Init coreNum=%u mSize=%u nSize=%u kSize=%u baseM=%u baseN=%u\n",                                   \
-               GetBlockIdx(), tilingDataIn.coreNum, tilingDataIn.mSize, tilingDataIn.nSize,                                        \
-               tilingDataIn.kSize, tilingDataIn.matmulTiling.baseM, tilingDataIn.matmulTiling.baseN);                              \
         op.Process();                                                                                                               \
-        printf("MSD:blk=%d after Process\n", GetBlockIdx());                                                                       \
     } while(0)
 
 template <int TRANS, int QUANT_TYPE, int OPTION_ATTRS, int WEIGHTNZ, int KERNEL_TEMPLATE_TYPE>
@@ -84,15 +77,6 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     if (userWS == nullptr) {
         return;
     }
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
-    printf("V4:blk=%d 310P unified core\n", GetBlockIdx());
-#else
-    if ASCEND_IS_AIV { 
-        printf("V4:blk=%d AIV=1\n", GetBlockIdx()); 
-    } else { printf("V4:blk=%d AIV=0\n", GetBlockIdx()); }
-#endif
-    printf("V4:blk=%d kernel enter TRANS=%d QTYPE=%d OPT=%d WNZ=%d KTT=%d\n",
-           GetBlockIdx(), TRANS, QUANT_TYPE, OPTION_ATTRS, WEIGHTNZ, KERNEL_TEMPLATE_TYPE);
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV4MsdTilingData);
     AscendC::TPipe tPipe;
     constexpr bool weightNz = (WEIGHTNZ == QUANT_BATCH_MATMUL_V4_IS_WEIGHT_NZ) ? true : false;
