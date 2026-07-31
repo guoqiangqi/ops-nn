@@ -741,6 +741,16 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(const aclTensor* self, con
 
 } // namespace
 
+aclnnStatus Ops::NN::ExecAddmmGraph(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2,
+                                    const aclScalar* beta, const aclScalar* alpha, aclTensor* out, int8_t cubeMathType,
+                                    aclOpExecutor* executor)
+{
+    std::shared_ptr<MatmulGraphImpl> matmulGraph = CreateAddmmGraphImpl(self, mat1, mat2, beta, alpha, out,
+                                                                        cubeMathType, executor, false);
+    CHECK_RET(matmulGraph != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return matmulGraph->Execute();
+}
+
 aclnnStatus aclnnAddmmGetWorkspaceSize(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2,
                                        const aclScalar* beta, const aclScalar* alpha, aclTensor* out,
                                        int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -764,12 +774,10 @@ aclnnStatus aclnnAddmmGetWorkspaceSize(const aclTensor* self, const aclTensor* m
     }
 
     // 根据不同的输入选择不同的计算图
-    std::shared_ptr<MatmulGraphImpl> matmulGraph = CreateAddmmGraphImpl(self, mat1, mat2, beta, alpha, out,
-                                                                        cubeMathType, uniqueExecutor.get(), false);
-    CHECK_RET(matmulGraph != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto executeStatus = Ops::NN::ExecAddmmGraph(self, mat1, mat2, beta, alpha, out, cubeMathType,
+                                                 uniqueExecutor.get());
 
     // 执行计算图
-    auto executeStatus = matmulGraph->Execute();
     CHECK_RET(executeStatus == ACLNN_SUCCESS, executeStatus);
 
     // return
