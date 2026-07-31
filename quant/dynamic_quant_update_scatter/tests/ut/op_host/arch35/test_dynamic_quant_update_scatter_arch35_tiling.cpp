@@ -30,7 +30,8 @@ struct DynamicQuantUpdateScatterCompileInfo {
 
 namespace {
 constexpr uint64_t UB_SIZE = 245760;
-constexpr uint64_t TILING_KEY_REGBASE = 0;
+constexpr uint64_t TILING_KEY_REGBASE_NO_SMOOTH = 0;
+constexpr uint64_t TILING_KEY_REGBASE_WITH_SMOOTH = 1;
 
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
@@ -179,7 +180,7 @@ TEST(DynamicQuantUpdateScatterTilingArch35, Fp16Rank1NoSmoothAndMultipleUpdates)
 {
     auto result = RunTiling({8, 2, 4, 128}, {8, 2, 2, 128}, {8}, ge::DT_FLOAT16, ge::DT_INT32, -2, false);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.key, TILING_KEY_REGBASE);
+    EXPECT_EQ(result.key, TILING_KEY_REGBASE_NO_SMOOTH);
     EXPECT_EQ(result.blockDim, 32);
     EXPECT_EQ(result.data.updateAxisShape, 2);
     EXPECT_EQ(result.data.quantReptNum, 1);
@@ -189,6 +190,7 @@ TEST(DynamicQuantUpdateScatterTilingArch35, Bf16Rank2WithSmooth)
 {
     auto result = RunTiling({6, 3, 8, 128}, {4, 3, 2, 128}, {4, 2}, ge::DT_BF16, ge::DT_INT64, -2);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.key, TILING_KEY_REGBASE_WITH_SMOOTH);
     EXPECT_EQ(result.data.indicesShapeRank, 2);
     EXPECT_EQ(result.data.numHead, 3);
     EXPECT_EQ(result.data.lastCoreBsNum, 1);

@@ -20,6 +20,9 @@
 using namespace AscendC;
 using namespace DynamicQuantUpdateScatterND;
 
+#define TILING_KEY_REGBASE_NO_SMOOTH 0
+#define TILING_KEY_REGBASE_WITH_SMOOTH 1
+
 extern "C" __global__ __aicore__ void dynamic_quant_update_scatter(GM_ADDR var, GM_ADDR varScale, GM_ADDR indices,
                                                                    GM_ADDR updates, GM_ADDR smoothScales,
                                                                    GM_ADDR varOut, GM_ADDR varScaleOut,
@@ -32,11 +35,11 @@ extern "C" __global__ __aicore__ void dynamic_quant_update_scatter(GM_ADDR var, 
     }
 
     GET_TILING_DATA_WITH_STRUCT(DynamicQuantUpdateScatterRegbaseTilingData, tilingData, tiling);
-    if (smoothScales == nullptr) {
+    if (TILING_KEY_IS(TILING_KEY_REGBASE_NO_SMOOTH)) {
         DynamicQuantUpdateScatterRegbase<DTYPE_INDICES, DTYPE_UPDATES, false> op;
         op.Init(var, varScale, indices, updates, smoothScales, &tilingData);
         op.Process();
-    } else {
+    } else if (TILING_KEY_IS(TILING_KEY_REGBASE_WITH_SMOOTH)) {
         DynamicQuantUpdateScatterRegbase<DTYPE_INDICES, DTYPE_UPDATES, true> op;
         op.Init(var, varScale, indices, updates, smoothScales, &tilingData);
         op.Process();

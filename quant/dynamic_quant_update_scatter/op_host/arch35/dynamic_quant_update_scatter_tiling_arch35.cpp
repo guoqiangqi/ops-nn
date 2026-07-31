@@ -51,7 +51,8 @@ constexpr int64_t BYTES_PER_BLOCK = 32;
 constexpr int64_t VECTOR_LENGTH_FP32 = 64;
 constexpr int64_t UB_RESERVED_BYTES = 16 * 1024;
 constexpr int64_t WORKSPACE_BYTES = 32 * 1024 * 1024;
-constexpr uint64_t TILING_KEY_REGBASE = 0;
+constexpr uint64_t TILING_KEY_REGBASE_NO_SMOOTH = 0;
+constexpr uint64_t TILING_KEY_REGBASE_WITH_SMOOTH = 1;
 
 struct Shape4D {
     int64_t batch = 0;
@@ -396,7 +397,7 @@ ge::graphStatus FillTilingData(gert::TilingContext* context, const TilingInputs&
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     workspaces[0] = WORKSPACE_BYTES;
     context->SetBlockDim(usedCoreNum);
-    context->SetTilingKey(TILING_KEY_REGBASE);
+    context->SetTilingKey(inputs.hasSmoothScales ? TILING_KEY_REGBASE_WITH_SMOOTH : TILING_KEY_REGBASE_NO_SMOOTH);
     OP_LOGD(context->GetNodeName(),
             "RegBase tiling: cores=%ld groups/core=%ld last=%ld groups=%ld segments=%ld row=%ld tile=%ld "
             "B/H/U/Q=%ld/%ld/%ld/%ld",
