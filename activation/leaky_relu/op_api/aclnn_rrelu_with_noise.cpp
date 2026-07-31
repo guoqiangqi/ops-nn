@@ -26,6 +26,7 @@
 #include "opdev/platform.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "op_api/aclnn_util.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/shape_utils.h"
@@ -68,8 +69,8 @@ static const std::initializer_list<op::DataType> SCALAR_DTYPE_SUPPORT_LIST = {
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_DTYPE_SUPPORT_LIST;
@@ -114,13 +115,18 @@ static bool CheckFormatValid(const aclTensor* self, const aclTensor* noise, cons
     return true;
 }
 
-static bool CheckShapeValid(const aclTensor* self, const aclTensor* out, bool training, int64_t selfTensorSize,
-                            int64_t noiseTensorSize)
+static bool CheckShapeValid(const aclTensor* self, const aclTensor* noise, const aclTensor* out, bool training,
+                            int64_t selfTensorSize, int64_t noiseTensorSize)
 {
     OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
 
     if (training == false) {
         return true;
+    }
+
+    if (self->GetViewShape() != noise->GetViewShape()) {
+        OP_LOGE(ACL_ERROR_INVALID_PARAM, "shape of self and noise should be same when training is true.");
+        return false;
     }
 
     if (selfTensorSize > noiseTensorSize) {
@@ -143,7 +149,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* noise, co
     CHECK_RET(CheckDtypeValid(self, noise, lower, upper, out), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查self.size 是否小于 noise.size
-    CHECK_RET(CheckShapeValid(self, out, training, selfTensorSize, noiseTensorSize), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShapeValid(self, noise, out, training, selfTensorSize, noiseTensorSize), ACLNN_ERR_PARAM_INVALID);
 
     // 4. Check format
     CHECK_RET(CheckFormatValid(self, noise, out), ACLNN_ERR_PARAM_INVALID);
