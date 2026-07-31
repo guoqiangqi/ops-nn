@@ -8,6 +8,22 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file batch_matmul_to_mul_fusion_pass.cpp
+ * \brief batch_matmul to mul fusion pass(batchmatmul K==1 --> mul)
+ *
+ * fusion rule like this:
+ *    data      data                data         data
+ *       \      /                     |            |
+ *        \    /                   reshape      reshape
+ *   matmul/batch_matmul               \          /
+ *          |                              mul
+ *          |           ---->               |
+ *          v                               |
+ *         out                              v
+ *                                         out
+ */
+
 #include "batch_matmul_to_mul_fusion_pass.h"
 
 #include <algorithm>
@@ -421,7 +437,7 @@ bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args)
     return true;
 }
 
-bool ValidateNodeInputs(const GNode& matchedNode)
+bool ValidateNodeInputs(const GNode& matchedNode, BatchMatMulToMulArgs& args)
 {
     TensorDesc x1Desc;
     TensorDesc x2Desc;
@@ -436,6 +452,17 @@ bool ValidateNodeInputs(const GNode& matchedNode)
     }
     if (matchedNode.GetOutputDesc(0, outputTensor) != GRAPH_SUCCESS) {
         OPS_LOG_E(kPassName, "Get output desc failed.");
+        return false;
+    }
+    args.matmulFlag = IsMatMulType(matchedNode);
+    const char* transStrX1 = args.matmulFlag ? "transpose_x1" : "adj_x1";
+    const char* transStrX2 = args.matmulFlag ? "transpose_x2" : "adj_x2";
+    if (matchedNode.GetAttr(transStrX1, args.adjX1) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get %s attr failed.", transStrX1);
+        return false;
+    }
+    if (matchedNode.GetAttr(transStrX2, args.adjX2) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get %s attr failed.", transStrX2);
         return false;
     }
     return true;
@@ -522,26 +549,9 @@ bool BatchMatMulToMulFusionPass::MeetRequirements(const std::unique_ptr<MatchRes
         return false;
     }
     GNode matchedNode = nodeIo.node;
-    if (!ValidateNodeInputs(matchedNode)) {
-        return false;
-    }
-
-    AscendString opTypeStr;
-    if (matchedNode.GetType(opTypeStr) != GRAPH_SUCCESS) {
-        return false;
-    }
-    std::string opType = opTypeStr.GetString();
 
     BatchMatMulToMulArgs args;
-    args.matmulFlag = IsMatMulType(matchedNode);
-    const char* transStrX1 = args.matmulFlag ? "transpose_x1" : "adj_x1";
-    const char* transStrX2 = args.matmulFlag ? "transpose_x2" : "adj_x2";
-    if (matchedNode.GetAttr(transStrX1, args.adjX1) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Get %s attr failed.", transStrX1);
-        return false;
-    }
-    if (matchedNode.GetAttr(transStrX2, args.adjX2) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Get %s attr failed.", transStrX2);
+    if (!ValidateNodeInputs(matchedNode, args)) {
         return false;
     }
 
@@ -556,21 +566,6 @@ bool BatchMatMulToMulFusionPass::MeetRequirements(const std::unique_ptr<MatchRes
     return true;
 }
 
-/*!
- * @brief: parse nodes matched in mapping and call graph DoFusion. fusion rule like this:
- *    data      data                data         data
- *       \      /                     |            |
- *        \    /                   reshape      reshape
- *   matmul/batch_matmul               \          /
- *          |                              mul
- *          |           ---->               |
- *          v                               |
- *         out                              v
- *                                         out
- *
- * @param [in] matchResult: matched pattern result
- * @return std::unique_ptr<Graph>: replacement graph
- */
 std::unique_ptr<Graph> BatchMatMulToMulFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
 {
     NodeIo nodeIo;
@@ -581,15 +576,7 @@ std::unique_ptr<Graph> BatchMatMulToMulFusionPass::Replacement(const std::unique
     GNode matchedNode = nodeIo.node;
 
     BatchMatMulToMulArgs args;
-    args.matmulFlag = IsMatMulType(matchedNode);
-    const char* transStrX1 = args.matmulFlag ? "transpose_x1" : "adj_x1";
-    const char* transStrX2 = args.matmulFlag ? "transpose_x2" : "adj_x2";
-    if (matchedNode.GetAttr(transStrX1, args.adjX1) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Get %s attr failed.", transStrX1);
-        return nullptr;
-    }
-    if (matchedNode.GetAttr(transStrX2, args.adjX2) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Get %s attr failed.", transStrX2);
+    if (!ValidateNodeInputs(matchedNode, args)) {
         return nullptr;
     }
 
@@ -676,6 +663,7 @@ std::unique_ptr<Graph> BatchMatMulToMulFusionPass::Replacement(const std::unique
         return nullptr;
     }
 
+    OPS_LOG_D(kPassName, "BatchMatMul to Mul fusion success.");
     return result;
 }
 
