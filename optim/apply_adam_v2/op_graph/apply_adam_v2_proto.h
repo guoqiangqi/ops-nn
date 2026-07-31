@@ -20,26 +20,27 @@ namespace ge {
  * Supports both standard Adam and mBART Adam modes, with optional gradient clipping.
  *
  * @par Inputs:
- * @li var: An ND tensor. Model weights to be updated. Types: float16, float32.
- * @li m: An ND tensor. First moment estimate (mean of gradients). Types: float16, float32.
- * @li v: An ND tensor. Second moment estimate (mean of squared gradients). Types: float16, float32.
- * @li lr: An ND tensor. Learning rate scalar. Types: float16, float32.
- * @li beta1: An ND tensor. Exponential decay rate for first moment. Types: float16, float32.
- * @li beta2: An ND tensor. Exponential decay rate for second moment. Types: float16, float32.
- * @li epsilon: An ND tensor. Small constant for numerical stability. Types: float16, float32.
- * @li grad: An ND tensor. Gradient of the loss with respect to var. Types: float16, float32.
- * @li max_grad_norm: An optional ND tensor. Gradient clipping threshold. Types: float16, float32.
- * @li global_grad_norm: An ND tensor. Global gradient norm for clipping. Types: float16, float32.
- * @li weight_decay: An ND tensor. Weight decay coefficient. Types: float16, float32.
- * @li step_size: An optional ND tensor. Step size scaling factor (mBART mode). Types: float16, float32.
+ * @li var: An ND tensor of shape [d_0, d_1, ..., d_n]. Model weights to be updated.
+ *     Must be one of the following types: float16, float32.
+ * @li m: An ND tensor. Same type and shape as var. First moment estimate (mean of gradients).
+ * @li v: An ND tensor. Same type and shape as var. Second moment estimate (mean of squared gradients).
+ * @li lr: An ND tensor of shape [1]. Same type as var. Learning rate scalar.
+ * @li beta1: An ND tensor of shape [1]. Same type as var. Exponential decay rate for first moment.
+ * @li beta2: An ND tensor of shape [1]. Same type as var. Exponential decay rate for second moment.
+ * @li epsilon: An ND tensor of shape [1]. Same type as var. Small constant for numerical stability.
+ * @li grad: An ND tensor. Same type and shape as var. Gradient of the loss with respect to var.
+ * @li max_grad_norm: An optional ND tensor of shape [1]. Same type as var. Gradient clipping threshold.
+ * @li global_grad_norm: An ND tensor of shape [1]. Same type as var. Global gradient norm for clipping.
+ * @li weight_decay: An ND tensor of shape [1]. Same type as var. Weight decay coefficient.
+ * @li step_size: An optional ND tensor of shape [1]. Same type as var. Step size scaling factor (mBART mode).
  *
  * @par Attributes:
  * @li adam_mode: An optional string. Computation mode, either "adam" or "mbart_adam". Defaults to "adam".
  *
  * @par Outputs:
- * @li var: An ND tensor. Updated model weights. Same type and shape as input var.
- * @li m: An ND tensor. Updated first moment. Same type and shape as input m.
- * @li v: An ND tensor. Updated second moment. Same type and shape as input v.
+ * @li var: An ND tensor. Same type and shape as input var. Updated model weights.
+ * @li m: An ND tensor. Same type and shape as input m. Updated first moment.
+ * @li v: An ND tensor. Same type and shape as input v. Updated second moment.
  *
  * @par Third-party framework compatibility
  * @li Compatible with PyTorch's Adam optimizer
