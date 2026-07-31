@@ -43,6 +43,263 @@ using namespace ops;
 using namespace AdaptiveAvgPool2dOp;
 using namespace AdaptiveAvgPool2dPoolingBaseNs;
 
+template <typename T, const uint32_t NC_FACTOR>
+__simd_vf__ inline void UpsampleHAccumulateWVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
+                                               __ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
+                                               uint32_t rowBase, uint32_t outBase, uint16_t woNum, uint32_t vlNum,
+                                               uint32_t vfLenFp32)
+{
+    MicroAPI::RegTensor<float> inputReg;
+    MicroAPI::RegTensor<float> sumReg;
+    MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+
+    for (uint16_t wo = 0; wo < woNum; wo++) {
+        uint32_t baseOffset = (rowBase + static_cast<uint32_t>(wStartAddr[wo])) * vlNum;
+        uint16_t kernelW = static_cast<uint16_t>(wKerSizeAddr[wo]);
+        uint32_t sumOffset = outBase + static_cast<uint32_t>(wo) * vlNum;
+
+        MicroAPI::DataCopy(sumReg, outAddr + sumOffset);
+        for (uint16_t k = 0; k < kernelW; k++) {
+            uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * vlNum;
+            ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
+            MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+        }
+        MicroAPI::DataCopy(outAddr + sumOffset, sumReg, preg);
+
+        if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
+            MicroAPI::DataCopy(sumReg, outAddr + sumOffset + vfLenFp32);
+            for (uint16_t k = 0; k < kernelW; k++) {
+                uint32_t inputOffset1 = baseOffset + static_cast<uint32_t>(k) * vlNum + vfLenFp32;
+                ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset1);
+                MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+            }
+            MicroAPI::DataCopy(outAddr + sumOffset + vfLenFp32, sumReg, preg);
+        }
+    }
+}
+
+template <typename T, const uint32_t NC_FACTOR>
+__simd_vf__ inline void UpsampleHAccumulateWBulkVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr, uint32_t rowBase,
+                                                   uint32_t outBase, uint16_t woNum, uint32_t vlNum, uint32_t vfLenFp32)
+{
+    MicroAPI::RegTensor<float> inputReg;
+    MicroAPI::RegTensor<float> sumReg;
+    MicroAPI::RegTensor<float> outReg;
+    MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+
+    for (uint16_t wo = 0; wo < woNum; wo++) {
+        uint32_t inputOffset = (rowBase + static_cast<uint32_t>(wo)) * vlNum;
+        uint32_t outOffset = outBase + static_cast<uint32_t>(wo) * vlNum;
+
+        MicroAPI::Duplicate(sumReg, 0.0f);
+        ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
+        MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+        ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + vlNum);
+        MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+        MicroAPI::DataCopy(outReg, outAddr + outOffset);
+        MicroAPI::Add(outReg, outReg, sumReg, preg);
+        MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
+
+        if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
+            MicroAPI::Duplicate(sumReg, 0.0f);
+            ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + vfLenFp32);
+            MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+            ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + vlNum + vfLenFp32);
+            MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+            MicroAPI::DataCopy(outReg, outAddr + outOffset + vfLenFp32);
+            MicroAPI::Add(outReg, outReg, sumReg, preg);
+            MicroAPI::DataCopy(outAddr + outOffset + vfLenFp32, outReg, preg);
+        }
+    }
+}
+
+template <typename T, const uint32_t NC_FACTOR>
+__simd_vf__ inline void UpsampleHAccumulateWUpsampleVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
+                                                       __ubuf__ int32_t* wiWoStartAddr, __ubuf__ int32_t* wiWoCountAddr,
+                                                       uint32_t rowBase, uint32_t outBase, uint16_t wiNum,
+                                                       uint32_t vlNum, uint32_t vfLenFp32)
+{
+    MicroAPI::RegTensor<float> inputReg;
+    MicroAPI::RegTensor<float> outReg;
+    MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+
+    for (uint16_t wi = 0; wi < wiNum; wi++) {
+        uint32_t inputOffset = (rowBase + static_cast<uint32_t>(wi)) * vlNum;
+        ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
+
+        uint32_t woStart = static_cast<uint32_t>(wiWoStartAddr[wi]);
+        uint16_t woCount = static_cast<uint16_t>(wiWoCountAddr[wi]);
+        for (uint16_t j = 0; j < woCount; j++) {
+            uint32_t wo = woStart + static_cast<uint32_t>(j);
+            uint32_t outOffset = outBase + wo * vlNum;
+            MicroAPI::DataCopy(outReg, outAddr + outOffset);
+            MicroAPI::Add(outReg, outReg, inputReg, preg);
+            MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
+        }
+
+        if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
+            uint32_t inputOffset1 = inputOffset + vfLenFp32;
+            ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset1);
+            for (uint16_t j = 0; j < woCount; j++) {
+                uint32_t wo = woStart + static_cast<uint32_t>(j);
+                uint32_t outOffset1 = outBase + wo * vlNum + vfLenFp32;
+                MicroAPI::DataCopy(outReg, outAddr + outOffset1);
+                MicroAPI::Add(outReg, outReg, inputReg, preg);
+                MicroAPI::DataCopy(outAddr + outOffset1, outReg, preg);
+            }
+        }
+    }
+}
+
+template <typename ID_T>
+__simd_vf__ inline void UpsampleHCalWiToWoInfoVf(__ubuf__ int32_t* wiWoStartAddr, __ubuf__ int32_t* wiWoCountAddr,
+                                                 uint16_t loopSize, uint32_t dataLen, uint16_t vfLen, int64_t wInDim,
+                                                 int64_t wOutDim)
+{
+    AapIndexRegType<ID_T> startIdxReg;
+    AapIndexRegType<ID_T> endIdxReg;
+    AapIndexRegType<ID_T> countReg;
+    AapIndexRegType<ID_T> dupReg;
+    // See CalWKernelInfo: Pack narrows b64->b32 and requires an unsigned destination.
+    MicroAPI::RegTensor<uint32_t> startDstReg;
+    MicroAPI::RegTensor<uint32_t> countDstReg;
+    MicroAPI::MaskReg calMask;
+
+    MicroAPI::Duplicate(dupReg, static_cast<ID_T>(wInDim));
+    for (uint16_t i = 0; i < loopSize; i++) {
+        if constexpr (IsSameType<ID_T, int64_t>::value) {
+            calMask = MicroAPI::UpdateMask<ID_T, MicroAPI::RegTraitNumTwo>(dataLen);
+        } else {
+            calMask = MicroAPI::UpdateMask<ID_T>(dataLen);
+        }
+        ID_T startIdx = i * vfLen;
+        MicroAPI::Arange(startIdxReg, startIdx);
+        MicroAPI::Adds(endIdxReg, startIdxReg, static_cast<ID_T>(1), calMask);
+        MicroAPI::Muls(startIdxReg, startIdxReg, static_cast<ID_T>(wOutDim), calMask);
+        MicroAPI::Muls(endIdxReg, endIdxReg, static_cast<ID_T>(wOutDim), calMask);
+        MicroAPI::Adds(endIdxReg, endIdxReg, static_cast<ID_T>(wInDim - 1), calMask);
+        MicroAPI::Div(startIdxReg, startIdxReg, dupReg, calMask);
+        MicroAPI::Div(endIdxReg, endIdxReg, dupReg, calMask);
+        MicroAPI::Sub(countReg, endIdxReg, startIdxReg, calMask);
+
+        if constexpr (IsSameType<ID_T, int64_t>::value) {
+            // Narrow b64 indices to b32; see CalWKernelInfo. Under RegTraitNumTwo
+            // reg[0] already holds the low words of all 64 elements.
+            MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(startDstReg, startIdxReg);
+            MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(countDstReg, countReg);
+            MicroAPI::DataCopy((__ubuf__ uint32_t*)wiWoStartAddr + i * vfLen, startDstReg, calMask);
+            MicroAPI::DataCopy((__ubuf__ uint32_t*)wiWoCountAddr + i * vfLen, countDstReg, calMask);
+        } else {
+            MicroAPI::DataCopy(wiWoStartAddr + i * vfLen, startIdxReg, calMask);
+            MicroAPI::DataCopy(wiWoCountAddr + i * vfLen, countReg, calMask);
+        }
+    }
+}
+
+__simd_vf__ inline void UpsampleHBroadcastRowVf(__ubuf__ float* outAddr, uint32_t srcOffset, uint32_t dstOffset,
+                                                uint16_t loopSize, uint32_t remaining, uint32_t vfLenFp32)
+{
+    MicroAPI::RegTensor<float> rowReg;
+    for (uint16_t i = 0; i < loopSize; i++) {
+        MicroAPI::MaskReg mask = MicroAPI::UpdateMask<float>(remaining);
+        MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<float>(i, vfLenFp32);
+        MicroAPI::DataCopy(rowReg, outAddr + srcOffset, offset);
+        MicroAPI::DataCopy(outAddr + dstOffset, rowReg, offset, mask);
+    }
+}
+
+template <typename T, const uint32_t NC_FACTOR>
+__simd_vf__ inline void UpsampleHWReduceAndScatterVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
+                                                     __ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
+                                                     uint32_t rowBase, uint16_t woNum, uint16_t hoCnt, uint32_t vlNum,
+                                                     uint32_t wOutAlign, uint32_t vfLenFp32, int64_t hoStart)
+{
+    MicroAPI::RegTensor<float> inputReg;
+    MicroAPI::RegTensor<float> sumReg;
+    MicroAPI::RegTensor<float> outReg;
+    MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+
+    for (uint16_t wo = 0; wo < woNum; wo++) {
+        uint32_t baseOffset = (rowBase + static_cast<uint32_t>(wStartAddr[wo])) * vlNum;
+        uint16_t kernelW = static_cast<uint16_t>(wKerSizeAddr[wo]);
+
+        MicroAPI::Duplicate(sumReg, 0.0f);
+        for (uint16_t k = 0; k < kernelW; k++) {
+            uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * vlNum;
+            ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
+            MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+        }
+
+        for (uint16_t j = 0; j < hoCnt; j++) {
+            uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) * wOutAlign * vlNum +
+                                 static_cast<uint32_t>(wo) * vlNum;
+            MicroAPI::DataCopy(outReg, outAddr + outOffset);
+            MicroAPI::Add(outReg, outReg, sumReg, preg);
+            MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
+        }
+
+        if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
+            MicroAPI::Duplicate(sumReg, 0.0f);
+            for (uint16_t k = 0; k < kernelW; k++) {
+                uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * vlNum + vfLenFp32;
+                ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
+                MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+            }
+            for (uint16_t j = 0; j < hoCnt; j++) {
+                uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) * wOutAlign * vlNum +
+                                     static_cast<uint32_t>(wo) * vlNum + vfLenFp32;
+                MicroAPI::DataCopy(outReg, outAddr + outOffset);
+                MicroAPI::Add(outReg, outReg, sumReg, preg);
+                MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
+            }
+        }
+    }
+}
+
+template <typename T, const uint32_t NC_FACTOR>
+__simd_vf__ inline void UpsampleHWReduceAndScatterBulkVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
+                                                         uint32_t rowBase, uint32_t rowStride, uint16_t woNum,
+                                                         uint16_t hoCnt, uint32_t vlNum, uint32_t vfLenFp32,
+                                                         int64_t hoStart)
+{
+    MicroAPI::RegTensor<float> inputReg;
+    MicroAPI::RegTensor<float> sumReg;
+    MicroAPI::RegTensor<float> outReg;
+    MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+
+    for (uint16_t wo = 0; wo < woNum; wo++) {
+        uint32_t inputOffset = (rowBase + static_cast<uint32_t>(wo)) * vlNum;
+
+        MicroAPI::Duplicate(sumReg, 0.0f);
+        ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
+        MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+        ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + vlNum);
+        MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+        for (uint16_t j = 0; j < hoCnt; j++) {
+            uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) * rowStride +
+                                 static_cast<uint32_t>(wo) * vlNum;
+            MicroAPI::DataCopy(outReg, outAddr + outOffset);
+            MicroAPI::Add(outReg, outReg, sumReg, preg);
+            MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
+        }
+
+        if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
+            MicroAPI::Duplicate(sumReg, 0.0f);
+            ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + vfLenFp32);
+            MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+            ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + vlNum + vfLenFp32);
+            MicroAPI::Add(sumReg, sumReg, inputReg, preg);
+            for (uint16_t j = 0; j < hoCnt; j++) {
+                uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) * rowStride +
+                                     static_cast<uint32_t>(wo) * vlNum + vfLenFp32;
+                MicroAPI::DataCopy(outReg, outAddr + outOffset);
+                MicroAPI::Add(outReg, outReg, sumReg, preg);
+                MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
+            }
+        }
+    }
+}
+
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 class AdaptiveAvgPool2dUpsampleH
     : protected AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dUpsampleHTilingData> {
@@ -145,36 +402,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Accumulat
     uint32_t outBase = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;
     uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<float> inputReg;
-        MicroAPI::RegTensor<float> sumReg;
-        MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-
-        for (uint16_t wo = 0; wo < woNum; wo++) {
-            uint32_t baseOffset = (rowBase + static_cast<uint32_t>(wStartAddr[wo])) * this->vlNum_;
-            uint16_t kernelW = static_cast<uint16_t>(wKerSizeAddr[wo]);
-            uint32_t sumOffset = outBase + static_cast<uint32_t>(wo) * this->vlNum_;
-
-            MicroAPI::DataCopy(sumReg, outAddr + sumOffset);
-            for (uint16_t k = 0; k < kernelW; k++) {
-                uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_;
-                ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
-                MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-            }
-            MicroAPI::DataCopy(outAddr + sumOffset, sumReg, preg);
-
-            if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
-                MicroAPI::DataCopy(sumReg, outAddr + sumOffset + vfLenFp32);
-                for (uint16_t k = 0; k < kernelW; k++) {
-                    uint32_t inputOffset1 = baseOffset + static_cast<uint32_t>(k) * this->vlNum_ + vfLenFp32;
-                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset1);
-                    MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-                }
-                MicroAPI::DataCopy(outAddr + sumOffset + vfLenFp32, sumReg, preg);
-            }
-        }
-    }
+    UpsampleHAccumulateWVf<T, NC_FACTOR>(inputAddr, outAddr, wStartAddr, wKerSizeAddr, rowBase, outBase, woNum,
+                                         this->vlNum_, vfLenFp32);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -192,38 +421,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Accumulat
         uint32_t outBase = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;
         uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
 
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<float> inputReg;
-            MicroAPI::RegTensor<float> sumReg;
-            MicroAPI::RegTensor<float> outReg;
-            MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-
-            for (uint16_t wo = 0; wo < woNum; wo++) {
-                uint32_t inputOffset = (rowBase + static_cast<uint32_t>(wo)) * this->vlNum_;
-                uint32_t outOffset = outBase + static_cast<uint32_t>(wo) * this->vlNum_;
-
-                MicroAPI::Duplicate(sumReg, 0.0f);
-                ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
-                MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-                ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + this->vlNum_);
-                MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-                MicroAPI::DataCopy(outReg, outAddr + outOffset);
-                MicroAPI::Add(outReg, outReg, sumReg, preg);
-                MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
-
-                if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
-                    MicroAPI::Duplicate(sumReg, 0.0f);
-                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + vfLenFp32);
-                    MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + this->vlNum_ + vfLenFp32);
-                    MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-                    MicroAPI::DataCopy(outReg, outAddr + outOffset + vfLenFp32);
-                    MicroAPI::Add(outReg, outReg, sumReg, preg);
-                    MicroAPI::DataCopy(outAddr + outOffset + vfLenFp32, outReg, preg);
-                }
-            }
-        }
+        UpsampleHAccumulateWBulkVf<T, NC_FACTOR>(inputAddr, outAddr, rowBase, outBase, woNum, this->vlNum_, vfLenFp32);
     } else {
         AccumulateW(rowOffset, hoLocal);
     }
@@ -248,39 +446,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Accumulat
     uint32_t outBase = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;
     uint16_t wiNum = static_cast<uint16_t>(this->tilingData_->wIn);
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<float> inputReg;
-        MicroAPI::RegTensor<float> outReg;
-        MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-
-        for (uint16_t wi = 0; wi < wiNum; wi++) {
-            uint32_t inputOffset = (rowBase + static_cast<uint32_t>(wi)) * this->vlNum_;
-            ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
-
-            uint32_t woStart = static_cast<uint32_t>(wiWoStartAddr[wi]);
-            uint16_t woCount = static_cast<uint16_t>(wiWoCountAddr[wi]);
-            for (uint16_t j = 0; j < woCount; j++) {
-                uint32_t wo = woStart + static_cast<uint32_t>(j);
-                uint32_t outOffset = outBase + wo * this->vlNum_;
-                MicroAPI::DataCopy(outReg, outAddr + outOffset);
-                MicroAPI::Add(outReg, outReg, inputReg, preg);
-                MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
-            }
-
-            if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
-                uint32_t inputOffset1 = inputOffset + vfLenFp32;
-                ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset1);
-                for (uint16_t j = 0; j < woCount; j++) {
-                    uint32_t wo = woStart + static_cast<uint32_t>(j);
-                    uint32_t outOffset1 = outBase + wo * this->vlNum_ + vfLenFp32;
-                    MicroAPI::DataCopy(outReg, outAddr + outOffset1);
-                    MicroAPI::Add(outReg, outReg, inputReg, preg);
-                    MicroAPI::DataCopy(outAddr + outOffset1, outReg, preg);
-                }
-            }
-        }
-    }
+    UpsampleHAccumulateWUpsampleVf<T, NC_FACTOR>(inputAddr, outAddr, wiWoStartAddr, wiWoCountAddr, rowBase, outBase,
+                                                 wiNum, this->vlNum_, vfLenFp32);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -300,47 +467,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CalWiToWo
 
     using IndexRegType = typename Base::IndexRegType;
 
-    __VEC_SCOPE__
-    {
-        IndexRegType startIdxReg;
-        IndexRegType endIdxReg;
-        IndexRegType countReg;
-        IndexRegType dupReg;
-        // See CalWKernelInfo: Pack narrows b64->b32 and requires an unsigned destination.
-        MicroAPI::RegTensor<uint32_t> startDstReg;
-        MicroAPI::RegTensor<uint32_t> countDstReg;
-        MicroAPI::MaskReg calMask;
-
-        MicroAPI::Duplicate(dupReg, static_cast<ID_T>(wInDim));
-        for (uint16_t i = 0; i < loopSize; i++) {
-            if constexpr (IsSameType<ID_T, int64_t>::value) {
-                calMask = MicroAPI::UpdateMask<ID_T, MicroAPI::RegTraitNumTwo>(dataLen);
-            } else {
-                calMask = MicroAPI::UpdateMask<ID_T>(dataLen);
-            }
-            ID_T startIdx = i * vfLen;
-            MicroAPI::Arange(startIdxReg, startIdx);
-            MicroAPI::Adds(endIdxReg, startIdxReg, static_cast<ID_T>(1), calMask);
-            MicroAPI::Muls(startIdxReg, startIdxReg, static_cast<ID_T>(wOutDim), calMask);
-            MicroAPI::Muls(endIdxReg, endIdxReg, static_cast<ID_T>(wOutDim), calMask);
-            MicroAPI::Adds(endIdxReg, endIdxReg, static_cast<ID_T>(wInDim - 1), calMask);
-            MicroAPI::Div(startIdxReg, startIdxReg, dupReg, calMask);
-            MicroAPI::Div(endIdxReg, endIdxReg, dupReg, calMask);
-            MicroAPI::Sub(countReg, endIdxReg, startIdxReg, calMask);
-
-            if constexpr (IsSameType<ID_T, int64_t>::value) {
-                // Narrow b64 indices to b32; see CalWKernelInfo. Under RegTraitNumTwo
-                // reg[0] already holds the low words of all 64 elements.
-                MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(startDstReg, startIdxReg);
-                MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(countDstReg, countReg);
-                MicroAPI::DataCopy((__ubuf__ uint32_t*)wiWoStartAddr + i * vfLen, startDstReg, calMask);
-                MicroAPI::DataCopy((__ubuf__ uint32_t*)wiWoCountAddr + i * vfLen, countDstReg, calMask);
-            } else {
-                MicroAPI::DataCopy(wiWoStartAddr + i * vfLen, startIdxReg, calMask);
-                MicroAPI::DataCopy(wiWoCountAddr + i * vfLen, countReg, calMask);
-            }
-        }
-    }
+    UpsampleHCalWiToWoInfoVf<ID_T>(wiWoStartAddr, wiWoCountAddr, loopSize, dataLen, vfLen, wInDim, wOutDim);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -361,16 +488,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Broadcast
     for (int64_t j = 0; j < dstHoCount; j++) {
         uint32_t dstOffset = static_cast<uint32_t>(dstHoStart + j) * rowElems;
         uint32_t remaining = rowElems;
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<float> rowReg;
-            for (uint16_t i = 0; i < loopSize; i++) {
-                MicroAPI::MaskReg mask = MicroAPI::UpdateMask<float>(remaining);
-                MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<float>(i, vfLenFp32);
-                MicroAPI::DataCopy(rowReg, outAddr + srcOffset, offset);
-                MicroAPI::DataCopy(outAddr + dstOffset, rowReg, offset, mask);
-            }
-        }
+        UpsampleHBroadcastRowVf(outAddr, srcOffset, dstOffset, loopSize, remaining, vfLenFp32);
     }
 }
 
@@ -383,21 +501,13 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ClearOutB
     uint32_t startOffset = static_cast<uint32_t>(hoStart) * rowElems;
     uint32_t totalElems = static_cast<uint32_t>(hoCount) * rowElems;
 
-    // Same RegBase idiom as the base ClearOutBuf, restricted to [hoStart, hoStart+hoCount).
+    // Identical to the base ClearOutBuf loop, just restricted to [hoStart, hoStart+hoCount),
+    // so reuse its VF instead of emitting a second copy.
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint16_t loopSize = ops::CeilDiv(totalElems, vfLenFp32);
     uint32_t remaining = totalElems;
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<float> zeroReg;
-        MicroAPI::Duplicate(zeroReg, 0.0f);
-        for (uint16_t i = 0; i < loopSize; i++) {
-            MicroAPI::MaskReg mask = MicroAPI::UpdateMask<float>(remaining);
-            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<float>(i, vfLenFp32);
-            MicroAPI::DataCopy(outAddr + startOffset, zeroReg, offset, mask);
-        }
-    }
+    ClearOutBufVf(outAddr + startOffset, loopSize, remaining, vfLenFp32);
 }
 
 // Fused W-reduction + scatter: keeps sumReg in register across Ho iterations.
@@ -420,51 +530,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
     uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
     uint16_t hoCnt = static_cast<uint16_t>(hoCount);
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<float> inputReg;
-        MicroAPI::RegTensor<float> sumReg;
-        MicroAPI::RegTensor<float> outReg;
-        MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-
-        for (uint16_t wo = 0; wo < woNum; wo++) {
-            uint32_t baseOffset = (rowBase + static_cast<uint32_t>(wStartAddr[wo])) * this->vlNum_;
-            uint16_t kernelW = static_cast<uint16_t>(wKerSizeAddr[wo]);
-
-            MicroAPI::Duplicate(sumReg, 0.0f);
-            for (uint16_t k = 0; k < kernelW; k++) {
-                uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_;
-                ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
-                MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-            }
-
-            for (uint16_t j = 0; j < hoCnt; j++) {
-                uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) * this->wOutAlign_ *
-                                         this->vlNum_ +
-                                     static_cast<uint32_t>(wo) * this->vlNum_;
-                MicroAPI::DataCopy(outReg, outAddr + outOffset);
-                MicroAPI::Add(outReg, outReg, sumReg, preg);
-                MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
-            }
-
-            if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
-                MicroAPI::Duplicate(sumReg, 0.0f);
-                for (uint16_t k = 0; k < kernelW; k++) {
-                    uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_ + vfLenFp32;
-                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
-                    MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-                }
-                for (uint16_t j = 0; j < hoCnt; j++) {
-                    uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) *
-                                             this->wOutAlign_ * this->vlNum_ +
-                                         static_cast<uint32_t>(wo) * this->vlNum_ + vfLenFp32;
-                    MicroAPI::DataCopy(outReg, outAddr + outOffset);
-                    MicroAPI::Add(outReg, outReg, sumReg, preg);
-                    MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
-                }
-            }
-        }
-    }
+    UpsampleHWReduceAndScatterVf<T, NC_FACTOR>(inputAddr, outAddr, wStartAddr, wKerSizeAddr, rowBase, woNum, hoCnt,
+                                               this->vlNum_, this->wOutAlign_, vfLenFp32, hoStart);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -484,45 +551,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
         uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
         uint16_t hoCnt = static_cast<uint16_t>(hoCount);
 
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<float> inputReg;
-            MicroAPI::RegTensor<float> sumReg;
-            MicroAPI::RegTensor<float> outReg;
-            MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-
-            for (uint16_t wo = 0; wo < woNum; wo++) {
-                uint32_t inputOffset = (rowBase + static_cast<uint32_t>(wo)) * this->vlNum_;
-
-                MicroAPI::Duplicate(sumReg, 0.0f);
-                ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
-                MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-                ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + this->vlNum_);
-                MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-                for (uint16_t j = 0; j < hoCnt; j++) {
-                    uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) * rowStride +
-                                         static_cast<uint32_t>(wo) * this->vlNum_;
-                    MicroAPI::DataCopy(outReg, outAddr + outOffset);
-                    MicroAPI::Add(outReg, outReg, sumReg, preg);
-                    MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
-                }
-
-                if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
-                    MicroAPI::Duplicate(sumReg, 0.0f);
-                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + vfLenFp32);
-                    MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset + this->vlNum_ + vfLenFp32);
-                    MicroAPI::Add(sumReg, sumReg, inputReg, preg);
-                    for (uint16_t j = 0; j < hoCnt; j++) {
-                        uint32_t outOffset = (static_cast<uint32_t>(hoStart) + static_cast<uint32_t>(j)) * rowStride +
-                                             static_cast<uint32_t>(wo) * this->vlNum_ + vfLenFp32;
-                        MicroAPI::DataCopy(outReg, outAddr + outOffset);
-                        MicroAPI::Add(outReg, outReg, sumReg, preg);
-                        MicroAPI::DataCopy(outAddr + outOffset, outReg, preg);
-                    }
-                }
-            }
-        }
+        UpsampleHWReduceAndScatterBulkVf<T, NC_FACTOR>(inputAddr, outAddr, rowBase, rowStride, woNum, hoCnt,
+                                                       this->vlNum_, vfLenFp32, hoStart);
     } else {
         WReduceAndScatter(rowOffset, hoStart, hoCount);
     }
