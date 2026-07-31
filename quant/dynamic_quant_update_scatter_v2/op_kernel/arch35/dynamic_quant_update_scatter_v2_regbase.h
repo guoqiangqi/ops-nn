@@ -24,10 +24,11 @@
  *     s = indices[b]; dst = b * dstSeqLen + s
  *     var[dst, :] = q ; var_scale[dst] = scale ; var_offset[dst] = -offset
  *
- * All VF work for a row lives in ONE __VEC_SCOPE__ (min/max -> scale/offset ->
- * quantize) so scale/offset stay in registers, mirroring the proven
- * dynamic_quant int4 asymmetric reference. The int4 output GM is addressed as a
- * byte (uint8) view: byte offset = elem/2, byte length = elem/2.
+ * Scale follows the A2 formula. Back-scale and offset use its range-based
+ * algebraic form to preserve the A2 result across A5 scalar rounding.
+ * Quantization uses the A5 RegBase equivalent of A2's
+ * Muls/Adds/RINT/ROUND/TRUNC sequence. The int4 output GM is addressed as a
+ * byte view and clipped to the physical inplace input length.
  */
 #ifndef DYNAMIC_QUANT_UPDATE_SCATTER_V2_REGBASE_H
 #define DYNAMIC_QUANT_UPDATE_SCATTER_V2_REGBASE_H
@@ -42,15 +43,7 @@ constexpr uint32_t BLOCK_BYTES = 32;
 constexpr uint32_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float); // 64
 constexpr float INT4_QUANT_MAX = 7.0f;
 constexpr float INT4_SCALE_RANGE = 15.0f;
-constexpr float INT4_RANGE_INV = 1.0f / 15.0f;
 constexpr float QUANT_EPSILON = 1.0e-12f;
-constexpr float ROUND_HALF_EPS = 5.0e-7f;
-constexpr float NEG_ONE = -1.0f;
-#ifndef INFINITY
-#define INFINITY (__builtin_inff())
-#endif
-constexpr float POS_INF = INFINITY;
-constexpr float NEG_INF = -INFINITY;
 
 template <typename XType, typename VarType>
 class DynamicQuantUpdateScatterV2Regbase {
@@ -78,8 +71,6 @@ public:
 
         pipe_.InitBuffer(xBuffer_, tiling_->alignRowLen * sizeof(XType));
         pipe_.InitBuffer(outBuffer_, tiling_->outAlignLen * sizeof(int8_t)); // int4 packed lives here (bytes)
-        pipe_.InitBuffer(scaleBuffer_, BLOCK_BYTES);
-        pipe_.InitBuffer(offsetBuffer_, BLOCK_BYTES);
     }
 
     __aicore__ inline void Process()
@@ -121,69 +112,45 @@ private:
         }
         const int64_t dstRow = batchIndex * tiling_->dstSeqLen + validIdx;
 
-        ProcessRowScalar(batchIndex, dstRow, rowLen);
+        float scale = 0.0f;
+        float offset = 0.0f;
+        float backScale = 0.0f;
+        ComputeScaleAndOffset(batchIndex, rowLen, scale, offset, backScale);
+        if (dstRow < tiling_->scaleLen) {
+            varScaleGm_.SetValue(dstRow, scale);
+        }
+        if (dstRow < tiling_->offsetLen) {
+            varOffsetGm_.SetValue(dstRow, -offset);
+        }
+        CopyInRow(batchIndex * rowLen, rowLen);
+        QuantizeVF(static_cast<uint32_t>(rowLen), backScale, offset);
+        CopyOutVar(dstRow, rowLen);
     }
 
     __aicore__ inline float XToFloat(XType value)
     {
         if constexpr (IsSameType<XType, bfloat16_t>::value) {
             return ToFloat(value);
-        } else {
-            return static_cast<float>(value);
         }
+        return static_cast<float>(value);
     }
 
-    __aicore__ inline int8_t RoundToInt4(float value)
+    __aicore__ inline float SafeDiv(float numerator, float denominator)
     {
-        if (value != value || value > 2147483647.0f || value < -2147483648.0f) {
-            return 0;
+        if (denominator < QUANT_EPSILON && denominator > -QUANT_EPSILON) {
+            return numerator;
         }
-        int32_t rounded = value >= 0.0f ? static_cast<int32_t>(value - 0.5f) : static_cast<int32_t>(value + 0.5f);
-        float frac = value - static_cast<float>(rounded);
-        if (value >= 0.0f) {
-            if (frac > 0.5f + ROUND_HALF_EPS || (frac >= 0.5f - ROUND_HALF_EPS && (rounded & 1) != 0)) {
-                ++rounded;
-            }
-        } else {
-            if (frac < -0.5f - ROUND_HALF_EPS || (frac <= -0.5f + ROUND_HALF_EPS && (rounded & 1) != 0)) {
-                --rounded;
-            }
-        }
-        int32_t wrapped = ((rounded + 8) & 15) - 8;
-        return static_cast<int8_t>(wrapped);
+        return numerator / denominator;
     }
 
-    __aicore__ inline uint8_t PackInt4Pair(int8_t low, int8_t high)
-    {
-        return (static_cast<uint8_t>(low) & 0x0F) | ((static_cast<uint8_t>(high) & 0x0F) << 4);
-    }
-
-    __aicore__ inline float QuantSource(float value, float back, float offset)
-    {
-        volatile float product = value * back;
-        return static_cast<float>(product + offset);
-    }
-
-    __aicore__ inline float AdjustEvenHalfBoundary(float value, float offset)
-    {
-        if (value < 0.0f) {
-            return value;
-        }
-        int32_t base = static_cast<int32_t>(value - 0.5f);
-        float frac = value - static_cast<float>(base);
-        if ((base & 1) == 0 && frac >= 0.5f - 1.0e-3f && frac <= 0.5f + 1.0e-3f) {
-            return offset < 0.0f ? value + 1.0e-3f : value - 1.0e-3f;
-        }
-        return value;
-    }
-
-    __aicore__ inline void ProcessRowScalar(int64_t batchIndex, int64_t dstRow, int64_t rowLen)
+    __aicore__ inline void ComputeScaleAndOffset(int64_t batchIndex, int64_t rowLen, float& scale, float& offset,
+                                                  float& backScale)
     {
         const int64_t xBase = batchIndex * rowLen;
         float maxValue = -3.402823466e+38f;
         float minValue = 3.402823466e+38f;
         for (int64_t i = 0; i < rowLen; ++i) {
-            float value = XToFloat(xGm_.GetValue(xBase + i));
+            const float value = XToFloat(xGm_.GetValue(xBase + i));
             if (value != value) {
                 maxValue = value;
                 minValue = value;
@@ -192,40 +159,16 @@ private:
             maxValue = value > maxValue ? value : maxValue;
             minValue = value < minValue ? value : minValue;
         }
-
-        float scale = (maxValue - minValue) / INT4_SCALE_RANGE;
+        const float valueRange = maxValue - minValue;
+        scale = valueRange / INT4_SCALE_RANGE;
         scale = (scale != scale || scale > QUANT_EPSILON) ? scale : QUANT_EPSILON;
-        float offset = INT4_QUANT_MAX - SafeDiv(maxValue, scale);
-        if (dstRow >= 0 && dstRow < tiling_->scaleLen) {
-            varScaleGm_.SetValue(dstRow, scale);
+        if (scale > QUANT_EPSILON) {
+            backScale = SafeDiv(INT4_SCALE_RANGE, valueRange);
+            offset = SafeDiv(INT4_QUANT_MAX * valueRange - INT4_SCALE_RANGE * maxValue, valueRange);
+        } else {
+            offset = INT4_QUANT_MAX - SafeDiv(maxValue, scale);
+            backScale = SafeDiv(1.0f, scale);
         }
-        if (dstRow >= 0 && dstRow < tiling_->offsetLen) {
-            varOffsetGm_.SetValue(dstRow, -offset);
-        }
-
-        const int64_t byteBase = dstRow * rowLen / 2;
-        for (int64_t i = 0; i < rowLen; i += 2) {
-            const int64_t byteOffset = byteBase + i / 2;
-            if (byteOffset < 0 || byteOffset >= tiling_->varByteLen) {
-                continue;
-            }
-            float back = SafeDiv(1.0f, scale);
-            float lowValue = QuantSource(XToFloat(xGm_.GetValue(xBase + i)), back, offset);
-            float highValue = QuantSource(XToFloat(xGm_.GetValue(xBase + i + 1)), back, offset);
-            lowValue = AdjustEvenHalfBoundary(lowValue, offset);
-            highValue = AdjustEvenHalfBoundary(highValue, offset);
-            int8_t low = RoundToInt4(lowValue);
-            int8_t high = RoundToInt4(highValue);
-            varGm_.SetValue(byteOffset, PackInt4Pair(low, high));
-        }
-    }
-
-    __aicore__ inline float SafeDiv(float a, float b)
-    {
-        if (b < QUANT_EPSILON && b > -QUANT_EPSILON) {
-            return a;
-        }
-        return a / b;
     }
 
     __aicore__ inline void CopyInRow(int64_t srcOffset, int64_t count)
@@ -241,109 +184,34 @@ private:
         WaitFlag<HardEvent::MTE2_V>(mte2ToV);
     }
 
-    __aicore__ inline void ComputeVF(uint32_t count)
+    __aicore__ inline void QuantizeVF(uint32_t count, float backScale, float offset)
     {
         LocalTensor<XType> xLocal = xBuffer_.Get<XType>();
         LocalTensor<int8_t> outLocal = outBuffer_.Get<int8_t>();
-        LocalTensor<float> scaleLocal = scaleBuffer_.Get<float>();
-        LocalTensor<float> offsetLocal = offsetBuffer_.Get<float>();
         __local_mem__ XType* xAddr = reinterpret_cast<__local_mem__ XType*>(xLocal.GetPhyAddr());
         __local_mem__ uint8_t* outAddr = reinterpret_cast<__local_mem__ uint8_t*>(outLocal.GetPhyAddr());
-        __local_mem__ float* scaleAddr = reinterpret_cast<__local_mem__ float*>(scaleLocal.GetPhyAddr());
-        __local_mem__ float* offsetAddr = reinterpret_cast<__local_mem__ float*>(offsetLocal.GetPhyAddr());
 
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<XType> inB16;
             MicroAPI::RegTensor<float> inFp32;
-            MicroAPI::RegTensor<float> maxAcc;
-            MicroAPI::RegTensor<float> minAcc;
-            MicroAPI::RegTensor<float> rMax;
-            MicroAPI::RegTensor<float> rMin;
-            MicroAPI::RegTensor<float> rMaxTail;
-            MicroAPI::RegTensor<float> rMinTail;
-            MicroAPI::RegTensor<float> finalMax;
-            MicroAPI::RegTensor<float> finalMin;
-            MicroAPI::RegTensor<float> maxSubMin;
-            MicroAPI::RegTensor<float> scale;
-            MicroAPI::RegTensor<float> eps;
-            MicroAPI::RegTensor<float> maxDivScale;
-            MicroAPI::RegTensor<float> negMaxDivScale;
-            MicroAPI::RegTensor<float> offsetQuant;
-            MicroAPI::RegTensor<float> negOffset;
-            MicroAPI::RegTensor<float> scaleBrc;
-            MicroAPI::RegTensor<float> offsetBrc;
-            MicroAPI::RegTensor<float> xDivScale;
+            MicroAPI::RegTensor<float> scaledInput;
             MicroAPI::RegTensor<float> qFp32;
             MicroAPI::RegTensor<int16_t> qInt16;
             MicroAPI::RegTensor<half> qFp16;
             MicroAPI::RegTensor<uint16_t> qPacked;
             MicroAPI::RegTensor<uint8_t> qInt4;
-            MicroAPI::MaskReg all = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::MaskReg one = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
             MicroAPI::MaskReg packMask = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::H>();
-            MicroAPI::MaskReg tailMask;
             MicroAPI::MaskReg mask;
-            MicroAPI::UnalignReg uScale;
-            MicroAPI::UnalignReg uOffset;
 
-            // ---- min / max over the row ----
-            MicroAPI::Duplicate(maxAcc, NEG_INF, all);
-            MicroAPI::Duplicate(minAcc, POS_INF, all);
-            const uint16_t fullLoops = static_cast<uint16_t>(count / VL);
-            const uint32_t tail = count - static_cast<uint32_t>(fullLoops) * VL;
-            for (uint16_t loop = 0; loop < fullLoops; ++loop) {
-                MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_UNPACK_B16>(inB16, xAddr + loop * VL);
-                MicroAPI::Cast<float, XType, CAST_B16_TO_FP32>(inFp32, inB16, all);
-                MicroAPI::Max(maxAcc, inFp32, maxAcc, all);
-                MicroAPI::Min(minAcc, inFp32, minAcc, all);
-            }
-            MicroAPI::ReduceMax(rMax, maxAcc, all);
-            MicroAPI::ReduceMin(rMin, minAcc, all);
-            if (tail > 0) {
-                uint32_t remaining = tail;
-                tailMask = MicroAPI::UpdateMask<float>(remaining);
-                MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_UNPACK_B16>(inB16, xAddr + fullLoops * VL);
-                MicroAPI::Cast<float, XType, CAST_B16_TO_FP32>(inFp32, inB16, tailMask);
-                MicroAPI::ReduceMax(rMaxTail, inFp32, tailMask);
-                MicroAPI::ReduceMin(rMinTail, inFp32, tailMask);
-                MicroAPI::Max(finalMax, rMax, rMaxTail, one);
-                MicroAPI::Min(finalMin, rMin, rMinTail, one);
-            } else {
-                MicroAPI::Duplicate(finalMax, rMax, one);
-                MicroAPI::Duplicate(finalMin, rMin, one);
-            }
-
-            // ---- scale = max((max-min)/15, eps) ; offset = 7 - max/scale ----
-            MicroAPI::Sub(maxSubMin, finalMax, finalMin, one);
-            MicroAPI::Muls(scale, maxSubMin, INT4_RANGE_INV, one);
-            MicroAPI::Duplicate(eps, QUANT_EPSILON, one);
-            MicroAPI::Max(scale, scale, eps, one);
-            MicroAPI::Div<float, &DIV_MODE>(maxDivScale, finalMax, scale, one);
-            MicroAPI::Muls(negMaxDivScale, maxDivScale, NEG_ONE, one);
-            MicroAPI::Adds(offsetQuant, negMaxDivScale, INT4_QUANT_MAX, one);
-            MicroAPI::Muls(negOffset, offsetQuant, NEG_ONE, one);
-
-            // ---- persist scale and -offset (single float each) for the GM scatter ----
-            MicroAPI::DataCopyUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(scaleAddr, scale, uScale, 1);
-            MicroAPI::DataCopyUnAlignPost(scaleAddr, uScale, 0);
-            MicroAPI::DataCopyUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(offsetAddr, negOffset, uOffset,
-                                                                                      1);
-            MicroAPI::DataCopyUnAlignPost(offsetAddr, uOffset, 0);
-
-            // ---- broadcast scale / quant-offset for the quantize loop ----
-            MicroAPI::Duplicate(scaleBrc, scale, all);
-            MicroAPI::Duplicate(offsetBrc, offsetQuant, all);
-
-            // ---- quantize: q = round(x/scale + offset) -> int4, packed 2/byte ----
             uint32_t remaining = count;
             const uint16_t loops = static_cast<uint16_t>((count + VL - 1) / VL);
             for (uint16_t loop = 0; loop < loops; ++loop) {
                 mask = MicroAPI::UpdateMask<float>(remaining);
                 MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_UNPACK_B16>(inB16, xAddr + loop * VL);
                 MicroAPI::Cast<float, XType, CAST_B16_TO_FP32>(inFp32, inB16, mask);
-                MicroAPI::Div<float, &DIV_MODE>(xDivScale, inFp32, scaleBrc, mask);
-                MicroAPI::Add(qFp32, xDivScale, offsetBrc, mask);
+                MicroAPI::Muls(scaledInput, inFp32, backScale, mask);
+                MicroAPI::Adds(qFp32, scaledInput, offset, mask);
                 MicroAPI::Cast<int16_t, float, CAST_FP32_TO_INT16>(qInt16, qFp32, mask);
                 MicroAPI::Cast<half, int16_t, CAST_INT16_TO_FP16>(qFp16, qInt16, mask);
                 MicroAPI::Pack(qPacked, (MicroAPI::RegTensor<uint32_t>&)qFp16);
@@ -351,38 +219,28 @@ private:
                                                                   (MicroAPI::RegTensor<half>&)qPacked, mask);
                 MicroAPI::DataCopy<uint8_t, MicroAPI::StoreDist::DIST_PACK4_B32>(outAddr + loop * VL / 2, qInt4,
                                                                                  packMask);
-                remaining = remaining > VL ? remaining - VL : 0;
             }
         }
     }
 
-    __aicore__ inline void CopyOut(int64_t dstRow, int64_t count)
+    __aicore__ inline void CopyOutVar(int64_t dstRow, int64_t count)
     {
         LocalTensor<int8_t> outLocal = outBuffer_.Get<int8_t>();
-        LocalTensor<float> scaleLocal = scaleBuffer_.Get<float>();
-        LocalTensor<float> offsetLocal = offsetBuffer_.Get<float>();
         event_t vToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(vToS);
         WaitFlag<HardEvent::V_S>(vToS);
-        // scale / -offset : one float each
-        DataCopyExtParams oneFloat{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-        DataCopyPad(varScaleGm_[dstRow], scaleLocal, oneFloat);
-        DataCopyPad(varOffsetGm_[dstRow], offsetLocal, oneFloat);
-        // MTE3 stores are block-granular on small int4 rows.  Write packed bytes
-        // scalar-wise to avoid touching TTK guard bytes when H/2 < 32.
         LocalTensor<uint8_t> outBytes = outLocal.ReinterpretCast<uint8_t>();
         const int64_t byteBase = dstRow * count / 2;
         const int64_t byteCount = count / 2;
         for (int64_t i = 0; i < byteCount; ++i) {
-            varGm_.SetValue(byteBase + i, outBytes.GetValue(i));
+            const int64_t byteOffset = byteBase + i;
+            if (byteOffset >= 0 && byteOffset < tiling_->varByteLen) {
+                varGm_.SetValue(byteOffset, outBytes.GetValue(i));
+            }
         }
-        event_t mte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
-        SetFlag<HardEvent::MTE3_MTE2>(mte3ToMte2);
-        WaitFlag<HardEvent::MTE3_MTE2>(mte3ToMte2);
     }
 
 private:
-    static constexpr MicroAPI::DivSpecificMode DIV_MODE = {MicroAPI::MaskMergeMode::ZEROING, true};
     static constexpr MicroAPI::CastTrait CAST_B16_TO_FP32 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
                                                              MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
     static constexpr MicroAPI::CastTrait CAST_FP32_TO_INT16 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
@@ -395,8 +253,6 @@ private:
     TPipe pipe_;
     TBuf<TPosition::VECCALC> xBuffer_;
     TBuf<TPosition::VECCALC> outBuffer_;
-    TBuf<TPosition::VECCALC> scaleBuffer_;
-    TBuf<TPosition::VECCALC> offsetBuffer_;
     GlobalTensor<XType> xGm_;
     GlobalTensor<int32_t> indicesGm_;
     GlobalTensor<uint8_t> varInGm_;

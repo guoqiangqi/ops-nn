@@ -77,6 +77,7 @@ struct TilingInputs {
     int64_t indicesRank = 0;
     int64_t coreNum = 0;
     int64_t ubSize = 0;
+    int64_t varDtypeSize = 0;
     int64_t updateDtypeSize = 0;
     bool hasSmoothScales = false;
 };
@@ -233,15 +234,22 @@ ge::graphStatus GetShapesAndDtypes(const gert::TilingContext* context, TilingInp
     OP_CHECK_NULL_WITH_CONTEXT(context, varScaleDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context, updatesDesc);
+    const ge::DataType varDtype = varDesc->GetDataType();
+    const ge::DataType varScaleDtype = varScaleDesc->GetDataType();
     const ge::DataType indicesDtype = indicesDesc->GetDataType();
     const ge::DataType updatesDtype = updatesDesc->GetDataType();
-    OP_CHECK_IF(varDesc->GetDataType() != ge::DT_INT8 || varScaleDesc->GetDataType() != ge::DT_FLOAT ||
+    OP_CHECK_IF(varDtype != ge::DT_INT8 || varScaleDtype != ge::DT_FLOAT ||
                     (indicesDtype != ge::DT_INT32 && indicesDtype != ge::DT_INT64) ||
                     (updatesDtype != ge::DT_FLOAT16 && updatesDtype != ge::DT_BF16),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input", "unsupported dtype combination",
                                                       "input dtype combination is not supported"),
                 return ge::GRAPH_FAILED);
+    inputs.varDtypeSize = ge::GetSizeByDataType(varDtype);
     inputs.updateDtypeSize = ge::GetSizeByDataType(updatesDtype);
+    OP_CHECK_IF(inputs.varDtypeSize == 0 || inputs.updateDtypeSize == 0,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input", "dtype size is zero",
+                                                      "input dtype size must not be zero"),
+                return ge::GRAPH_FAILED);
 
     if (inputs.hasSmoothScales) {
         auto smoothDesc = context->GetOptionalInputDesc(INDEX_SMOOTH_SCALES);
@@ -368,7 +376,7 @@ ge::graphStatus FillTilingData(gert::TilingContext* context, const TilingInputs&
     tiling->numHead = inputs.var4d.head;
     tiling->sizePerHead = inputs.var4d.tail;
     tiling->dataAxisShape = inputs.var4d.axis;
-    tiling->numOneBlock = BYTES_PER_BLOCK;
+    tiling->numOneBlock = BYTES_PER_BLOCK / inputs.varDtypeSize;
     tiling->innerLoopEle = tileElements;
     tiling->indicesShapeRank = inputs.indicesRank;
     tiling->srcFirBsStride = inputs.updates4d.head * inputs.updates4d.axis * inputs.updates4d.tail;

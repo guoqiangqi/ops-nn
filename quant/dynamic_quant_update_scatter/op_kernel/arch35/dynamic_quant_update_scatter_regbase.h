@@ -202,7 +202,6 @@ private:
                 }
                 MicroAPI::Abs(absValue, inputFp32, mask);
                 MicroAPI::Max(maxValue, absValue, maxValue, all);
-                remaining = remaining > VECTOR_LENGTH_FP32 ? remaining - VECTOR_LENGTH_FP32 : 0;
             }
             MicroAPI::ReduceMax(reducedMax, maxValue, all);
             MicroAPI::DataCopyUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(scaleAddr, reducedMax, unalign,
@@ -312,7 +311,6 @@ private:
                 MicroAPI::Cast<int8_t, half, CAST_FP16_TO_INT8>(quantizedInt8, quantizedFp16, mask);
                 MicroAPI::DataCopy<int8_t, MicroAPI::StoreDist::DIST_PACK4_B32>(outputAddr + loop * VECTOR_LENGTH_FP32,
                                                                                 quantizedInt8, mask);
-                remaining = remaining > VECTOR_LENGTH_FP32 ? remaining - VECTOR_LENGTH_FP32 : 0;
             }
         }
 
