@@ -2,7 +2,7 @@
   "op_type": "GroupNorm",
   "op_list": [
     {
-      "bin_filename": "GroupNorm_0",
+      "bin_filename": "GroupNorm_90087ec278edd9079447b7a92b4fce00",
       "inputs": [
         {
           "name": "x",
@@ -91,7 +91,7 @@
       ]
     },
     {
-      "bin_filename": "GroupNorm_1",
+      "bin_filename": "GroupNorm_42ce20907ab74f73b452d0cce4aaadef",
       "inputs": [
         {
           "name": "x",
@@ -180,7 +180,7 @@
       ]
     },
     {
-      "bin_filename": "GroupNorm_2",
+      "bin_filename": "GroupNorm_60af73e7b153d8ce1b2f552357c44533",
       "inputs": [
         {
           "name": "x",
@@ -269,7 +269,7 @@
       ]
     },
     {
-      "bin_filename": "GroupNorm_3",
+      "bin_filename": "GroupNorm_a7df9aab13b54d5fb8b19b14cb3577f4",
       "inputs": [
         {
           "name": "x",
@@ -330,7 +330,7 @@
       ]
     },
     {
-      "bin_filename": "GroupNorm_4",
+      "bin_filename": "GroupNorm_6740a8c0d63d7465e3dee9eb050d2e6f",
       "inputs": [
         {
           "name": "x",
