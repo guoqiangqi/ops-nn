@@ -22,31 +22,60 @@
 #include "tikicpulib.h"
 
 #include "../cosine_embedding_loss_tiling_def.h"
-#include "cosine_embedding_loss.cpp"
+#include "../../../../op_kernel/arch35/cosine_embedding_loss.cpp"
 
 namespace {
 constexpr uint64_t WORKSPACE_SIZE = 32ULL * 1024ULL * 1024ULL;
 
-void FillCosineTiling(CosineEmbeddingLossTilingData& tilingData, int64_t n, int64_t d, uint32_t reduction, float margin)
+int64_t Product(const std::vector<int64_t>& dims)
 {
-    tilingData.n = n;
-    tilingData.d = d;
-    tilingData.dAlign = ((d + 15) / 16) * 16;
-    tilingData.rowsPerCore = n;
-    tilingData.tailRows = n;
+    int64_t result = 1;
+    for (auto dim : dims) {
+        result *= dim;
+    }
+    return result;
+}
+
+void FillStrides(int64_t dst[COSINE_EMBEDDING_LOSS_MAX_RANK], const std::vector<int64_t>& src)
+{
+    for (size_t i = 0; i < src.size(); ++i) {
+        dst[i] = src[i];
+    }
+}
+
+void FillCosineTiling(CosineEmbeddingLossTilingData& tilingData, const std::vector<int64_t>& outputShape,
+                      int64_t reduceDim, const std::vector<int64_t>& x1OutStrides,
+                      const std::vector<int64_t>& x2OutStrides, const std::vector<int64_t>& targetOutStrides,
+                      int64_t x1ReduceStride, int64_t x2ReduceStride, uint32_t reduction, float margin)
+{
+    tilingData.n = Product(outputShape);
+    tilingData.d = reduceDim;
+    tilingData.dAlign = ((reduceDim + 15) / 16) * 16;
+    tilingData.rowsPerCore = tilingData.n;
+    tilingData.tailRows = tilingData.n;
     tilingData.usedCoreNum = 1;
-    tilingData.ubTileRows = n;
-    tilingData.reduceTmpBytes = 4096;
+    tilingData.ubTileRows = 1;
+    tilingData.reduceTmpBytes = 0;
     tilingData.reduction = reduction;
     tilingData.dtypeKey = 0;
+    tilingData.outputRank = static_cast<uint32_t>(outputShape.size());
+    tilingData.xBroadcastRank = static_cast<uint32_t>(outputShape.size() + 1);
     tilingData.margin = margin;
-    tilingData.meanCoef = (reduction == 2) ? (1.0f / static_cast<float>(n)) : 1.0f;
+    tilingData.meanCoef = (reduction == 2) ? (1.0f / static_cast<float>(tilingData.n)) : 1.0f;
     tilingData.eps = 1e-12f;
+    FillStrides(tilingData.outputShape, outputShape);
+    FillStrides(tilingData.x1OutStrides, x1OutStrides);
+    FillStrides(tilingData.x2OutStrides, x2OutStrides);
+    FillStrides(tilingData.targetOutStrides, targetOutStrides);
+    tilingData.x1ReduceStride = x1ReduceStride;
+    tilingData.x2ReduceStride = x2ReduceStride;
 }
 
 void RunCosineKernel(const std::vector<float>& x1Host, const std::vector<float>& x2Host,
-                     const std::vector<float>& targetHost, int64_t n, int64_t d, uint32_t reduction, float margin,
-                     std::vector<float>& yHost)
+                     const std::vector<float>& targetHost, const std::vector<int64_t>& outputShape, int64_t reduceDim,
+                     const std::vector<int64_t>& x1OutStrides, const std::vector<int64_t>& x2OutStrides,
+                     const std::vector<int64_t>& targetOutStrides, int64_t x1ReduceStride, int64_t x2ReduceStride,
+                     uint32_t reduction, float margin, std::vector<float>& yHost)
 {
     const size_t matrixBytes = x1Host.size() * sizeof(float);
     const size_t targetBytes = targetHost.size() * sizeof(float);
@@ -67,7 +96,8 @@ void RunCosineKernel(const std::vector<float>& x1Host, const std::vector<float>&
     std::memset(workspace, 0, WORKSPACE_SIZE);
 
     auto* tilingData = reinterpret_cast<CosineEmbeddingLossTilingData*>(tiling);
-    FillCosineTiling(*tilingData, n, d, reduction, margin);
+    FillCosineTiling(*tilingData, outputShape, reduceDim, x1OutStrides, x2OutStrides, targetOutStrides, x1ReduceStride,
+                     x2ReduceStride, reduction, margin);
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(0);
@@ -97,7 +127,7 @@ TEST_F(CosineEmbeddingLossArch35Kernel, none_fp32_two_rows)
     std::vector<float> target = {1.0f, -1.0f};
     std::vector<float> y(2, 0.0f);
 
-    RunCosineKernel(x1, x2, target, 2, 3, 0, 0.2f, y);
+    RunCosineKernel(x1, x2, target, {2}, 3, {3}, {3}, {1}, 1, 1, 0, 0.2f, y);
 
     EXPECT_NEAR(y[0], 0.0f, 1e-4f);
     EXPECT_NEAR(y[1], 0.8f, 1e-4f);
@@ -110,7 +140,58 @@ TEST_F(CosineEmbeddingLossArch35Kernel, mean_fp32_two_rows)
     std::vector<float> target = {1.0f, -1.0f};
     std::vector<float> y(1, 0.0f);
 
-    RunCosineKernel(x1, x2, target, 2, 3, 2, 0.2f, y);
+    RunCosineKernel(x1, x2, target, {2}, 3, {3}, {3}, {1}, 1, 1, 2, 0.2f, y);
 
     EXPECT_NEAR(y[0], 0.4f, 1e-4f);
+}
+
+TEST_F(CosineEmbeddingLossArch35Kernel, none_fp32_ignores_non_pm_one_target)
+{
+    std::vector<float> x1 = {
+        1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f,
+    };
+    std::vector<float> x2 = {
+        0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0.0f,
+    };
+    std::vector<float> target = {2.0f, 0.0f, -2.0f, 1.0f};
+    std::vector<float> y(4, 0.0f);
+
+    RunCosineKernel(x1, x2, target, {4}, 2, {2}, {2}, {1}, 1, 1, 0, 0.2f, y);
+
+    EXPECT_NEAR(y[0], 0.0f, 1e-4f);
+    EXPECT_NEAR(y[1], 0.0f, 1e-4f);
+    EXPECT_NEAR(y[2], 0.0f, 1e-4f);
+    EXPECT_NEAR(y[3], 0.0f, 1e-4f);
+}
+
+TEST_F(CosineEmbeddingLossArch35Kernel, none_fp32_axis1_3d)
+{
+    std::vector<float> x1 = {
+        1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f,
+    };
+    std::vector<float> x2 = x1;
+    std::vector<float> target = {1.0f, -1.0f, 2.0f, 1.0f};
+    std::vector<float> y(4, 0.0f);
+
+    RunCosineKernel(x1, x2, target, {2, 2}, 3, {6, 1}, {6, 1}, {2, 1}, 2, 2, 0, 0.2f, y);
+
+    EXPECT_NEAR(y[0], 0.0f, 1e-4f);
+    EXPECT_NEAR(y[1], 0.8f, 1e-4f);
+    EXPECT_NEAR(y[2], 0.0f, 1e-4f);
+    EXPECT_NEAR(y[3], 0.0f, 1e-4f);
+}
+
+TEST_F(CosineEmbeddingLossArch35Kernel, none_fp32_broadcast_x_and_target)
+{
+    std::vector<float> x1(6, 1.0f);            // shape [1, 3, 2]
+    std::vector<float> x2(6, 1.0f);            // shape [2, 3, 1]
+    std::vector<float> target = {1.0f, -1.0f}; // shape [2], broadcasts on output's last dim
+    std::vector<float> y(4, 0.0f);
+
+    RunCosineKernel(x1, x2, target, {2, 2}, 3, {0, 1}, {3, 0}, {0, 1}, 2, 1, 0, 0.2f, y);
+
+    EXPECT_NEAR(y[0], 0.0f, 1e-4f);
+    EXPECT_NEAR(y[1], 0.8f, 1e-4f);
+    EXPECT_NEAR(y[2], 0.0f, 1e-4f);
+    EXPECT_NEAR(y[3], 0.8f, 1e-4f);
 }

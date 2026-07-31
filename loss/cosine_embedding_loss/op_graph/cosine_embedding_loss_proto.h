@@ -24,16 +24,16 @@ namespace ge {
 * values 1 or -1. \n
 
 * @par Inputs:
-* @li x1: A Tensor. Must be one of int32, float16, float32.
-* @li x2: A Tensor. Has the same type and shape as x1.
-* @li target: A Tensor of labels (+1 / -1). \n
+* @li x1: A Tensor. Must be one of int32, float16, float32. Broadcasting with x2 is supported.
+* @li x2: A Tensor. Must be one of int32, float16, float32. Broadcasting with x1 is supported.
+* @li target: A Tensor of labels (+1 / -1). It broadcasts with the x1/x2 shape after axis-1 reduction. \n
 
 * @par Attributes:
 * @li margin: A Float. Should be a number from -1 to 1. Defaults to 0.
 * @li reduction: A String. Specifies the reduction: "none", "mean", "sum". Defaults to "mean". \n
 
 * @par Outputs:
-* y: A Tensor of type float32. "none" keeps the batch shape; "mean"/"sum" produce a scalar. \n
+* y: A Tensor of type float32. "none" returns the broadcast loss shape; "mean"/"sum" produce shape [1]. \n
 
 * @par Third-party framework compatibility
 * Compatible with the PyTorch operator CosineEmbeddingLoss.

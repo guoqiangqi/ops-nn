@@ -20,14 +20,6 @@ __golden__ = {"kernel": {"cosine_embedding_loss": "__golden_cosine_embedding_los
 EPS = 1.0e-12
 
 
-def _to_2d_tensor(x):
-    arr = np.asarray(x).astype(np.float32)
-    tensor = torch.as_tensor(arr, dtype=torch.float32)
-    if tensor.dim() <= 1:
-        return tensor.reshape(1, -1)
-    return tensor.reshape(-1, tensor.shape[-1])
-
-
 def _resolve(kwargs, margin, reduction):
     attrs = kwargs.get("attrs")
     if isinstance(attrs, dict):
@@ -40,12 +32,12 @@ def cosine_embedding_loss_golden(
     x1, x2, target, margin=0.0, reduction="mean", **kwargs
 ):
     margin, reduction = _resolve(kwargs, margin, reduction)
-    x1_arr = np.asarray(x1)
-    a = _to_2d_tensor(x1)
-    b = _to_2d_tensor(x2)
-    t = torch.as_tensor(
-        np.asarray(target).astype(np.float32), dtype=torch.float32
-    ).reshape(-1)
+    a = torch.as_tensor(np.asarray(x1).astype(np.float32), dtype=torch.float32)
+    b = torch.as_tensor(np.asarray(x2).astype(np.float32), dtype=torch.float32)
+    a, b = torch.broadcast_tensors(a, b)
+    if a.dim() < 2:
+        raise ValueError("broadcast rank of x1 and x2 must be at least 2")
+    t = torch.as_tensor(np.asarray(target).astype(np.float32), dtype=torch.float32)
 
     dot = torch.sum(a * b, dim=1, dtype=torch.float32)
     s1 = torch.sum(a * a, dim=1, dtype=torch.float32)
@@ -54,6 +46,7 @@ def cosine_embedding_loss_golden(
     denom = torch.sqrt(s1 + eps) * torch.sqrt(s2 + eps)
     cos = dot / denom
 
+    cos, t = torch.broadcast_tensors(cos, t)
     pos = torch.tensor(1.0, dtype=torch.float32) - cos
     neg = torch.maximum(
         torch.tensor(0.0, dtype=torch.float32),
@@ -64,18 +57,14 @@ def cosine_embedding_loss_golden(
     )
 
     if reduction == "none":
-        if x1_arr.ndim <= 1:
-            return loss.reshape(-1)[0].numpy().astype(np.float32, copy=False)
-        return loss.reshape(x1_arr.shape[:-1]).numpy().astype(np.float32, copy=False)
+        return loss.numpy().astype(np.float32, copy=False)
     if reduction == "sum":
-        return (
-            torch.sum(loss, dtype=torch.float32).numpy().astype(np.float32, copy=False)
+        return np.asarray(
+            [torch.sum(loss, dtype=torch.float32).item()], dtype=np.float32
         )
     denom_n = loss.numel() if loss.numel() > 0 else 1
-    return (
-        (torch.sum(loss, dtype=torch.float32) / denom_n)
-        .numpy()
-        .astype(np.float32, copy=False)
+    return np.asarray(
+        [(torch.sum(loss, dtype=torch.float32) / denom_n).item()], dtype=np.float32
     )
 
 

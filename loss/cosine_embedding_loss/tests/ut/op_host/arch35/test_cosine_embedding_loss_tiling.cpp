@@ -51,15 +51,6 @@ void InitAscend950Platform(fe::PlatFormInfos& platformInfo, std::map<std::string
     platformInfo.Init();
 }
 
-int64_t Product(const std::vector<int64_t>& dims)
-{
-    int64_t num = 1;
-    for (auto dim : dims) {
-        num *= dim;
-    }
-    return num;
-}
-
 uint32_t ExpectedDtypeKey(ge::DataType dtype)
 {
     if (dtype == ge::DT_FLOAT) {
@@ -79,8 +70,15 @@ void AppendShape(gert::StorageShape& shape, const std::vector<int64_t>& dims)
     }
 }
 
-void RunTilingCase(const std::vector<int64_t>& xDims, const std::vector<int64_t>& targetDims, ge::DataType dtype,
-                   float margin, const std::string& reduction, bool expectSuccess, uint32_t expectReduction)
+uint32_t PackedDtypeKey(ge::DataType x1, ge::DataType x2, ge::DataType target)
+{
+    return ExpectedDtypeKey(x1) * 9 + ExpectedDtypeKey(x2) * 3 + ExpectedDtypeKey(target);
+}
+
+void RunTilingCase(const std::vector<int64_t>& x1Dims, const std::vector<int64_t>& x2Dims,
+                   const std::vector<int64_t>& targetDims, const std::vector<int64_t>& yDims, ge::DataType x1Dtype,
+                   ge::DataType x2Dtype, ge::DataType targetDtype, float margin, const std::string& reduction,
+                   bool expectSuccess, uint32_t expectReduction, int64_t expectN = 0, int64_t expectD = 0)
 {
     fe::PlatFormInfos platformInfo;
     std::map<std::string, std::string> socInfos;
@@ -94,16 +92,13 @@ void RunTilingCase(const std::vector<int64_t>& xDims, const std::vector<int64_t>
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
 
     gert::StorageShape xShape;
+    gert::StorageShape x2Shape;
     gert::StorageShape targetShape;
     gert::StorageShape yShape;
-    AppendShape(xShape, xDims);
+    AppendShape(xShape, x1Dims);
+    AppendShape(x2Shape, x2Dims);
     AppendShape(targetShape, targetDims);
-    if (reduction == "none") {
-        if (xDims.size() > 1) {
-            yShape.MutableOriginShape().AppendDim(xDims[0]);
-            yShape.MutableStorageShape().AppendDim(xDims[0]);
-        }
-    }
+    AppendShape(yShape, yDims);
 
     optiling::CosineEmbeddingLossCompileInfo compileInfo;
     auto param = gert::TilingData::CreateCap(4096);
@@ -115,13 +110,13 @@ void RunTilingCase(const std::vector<int64_t>& xDims, const std::vector<int64_t>
                       .SetOpType(opType)
                       .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1, 1})
-                      .InputShapes({&xShape, &xShape, &targetShape})
+                      .InputShapes({&xShape, &x2Shape, &targetShape})
                       .OutputShapes({&yShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-                      .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, x2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, targetDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"margin", Ops::NN::AnyValue::CreateFrom<float>(margin)},
                                   {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)}})
@@ -150,18 +145,19 @@ void RunTilingCase(const std::vector<int64_t>& xDims, const std::vector<int64_t>
     const auto* td = reinterpret_cast<const CosineEmbeddingLossTilingData*>(rawTiling->GetData());
     ASSERT_NE(td, nullptr);
 
-    const int64_t rank = static_cast<int64_t>(xDims.size());
-    const int64_t d = rank <= 1 ? xDims[0] : xDims.back();
-    const int64_t n = rank <= 1 ? 1 : Product(std::vector<int64_t>(xDims.begin(), xDims.end() - 1));
-    EXPECT_EQ(td->n, n);
-    EXPECT_EQ(td->d, d);
-    EXPECT_EQ(td->dAlign, ((d + 15) / 16) * 16);
+    EXPECT_EQ(td->n, expectN);
+    EXPECT_EQ(td->d, expectD);
+    EXPECT_EQ(td->dAlign, ((expectD + 15) / 16) * 16);
     EXPECT_GT(td->ubTileRows, 0);
     EXPECT_EQ(td->reduction, expectReduction);
-    EXPECT_EQ(td->dtypeKey, ExpectedDtypeKey(dtype));
+    EXPECT_EQ(td->dtypeKey, PackedDtypeKey(x1Dtype, x2Dtype, targetDtype));
+    ASSERT_EQ(td->outputRank, yDims.size());
+    for (size_t i = 0; i < yDims.size(); ++i) {
+        EXPECT_EQ(td->outputShape[i], yDims[i]);
+    }
     EXPECT_FLOAT_EQ(td->margin, margin);
     if (expectReduction == REDUCTION_MEAN) {
-        EXPECT_NEAR(td->meanCoef, 1.0f / static_cast<float>(n), 1e-9f);
+        EXPECT_NEAR(td->meanCoef, 1.0f / static_cast<float>(expectN), 1e-9f);
         EXPECT_EQ(td->usedCoreNum, 1);
     }
     if (expectReduction == REDUCTION_SUM) {
@@ -179,25 +175,47 @@ protected:
 
 TEST_F(CosineEmbeddingLossArch35Tiling, none_fp32)
 {
-    RunTilingCase({4, 7}, {4}, ge::DT_FLOAT, 0.2f, "none", true, REDUCTION_NONE);
+    RunTilingCase({2, 3, 4}, {2, 3, 4}, {2, 4}, {2, 4}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, 0.2f, "none", true,
+                  REDUCTION_NONE, 8, 3);
 }
 
-TEST_F(CosineEmbeddingLossArch35Tiling, mean_fp16)
+TEST_F(CosineEmbeddingLossArch35Tiling, mean_fp16_broadcast_x)
 {
-    RunTilingCase({2, 17}, {2}, ge::DT_FLOAT16, 0.5f, "mean", true, REDUCTION_MEAN);
+    RunTilingCase({1, 3, 4}, {2, 3, 1}, {4}, {1}, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, 0.5f, "mean", true,
+                  REDUCTION_MEAN, 8, 3);
 }
 
-TEST_F(CosineEmbeddingLossArch35Tiling, sum_int32)
+TEST_F(CosineEmbeddingLossArch35Tiling, sum_int32_target_adds_leading_broadcast_dim)
 {
-    RunTilingCase({3, 5}, {3}, ge::DT_INT32, -0.1f, "sum", true, REDUCTION_SUM);
+    RunTilingCase({3}, {2, 3}, {2, 2}, {1}, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, -0.1f, "sum", true, REDUCTION_SUM,
+                  4, 3);
+}
+
+TEST_F(CosineEmbeddingLossArch35Tiling, mixed_dtype)
+{
+    RunTilingCase({2, 3}, {2, 3}, {2}, {2}, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, 0.0f, "none", true,
+                  REDUCTION_NONE, 2, 3);
 }
 
 TEST_F(CosineEmbeddingLossArch35Tiling, invalid_target_shape)
 {
-    RunTilingCase({4, 7}, {3}, ge::DT_FLOAT, 0.0f, "none", false, REDUCTION_NONE);
+    RunTilingCase({2, 3, 4}, {2, 3, 4}, {3, 4}, {}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, 0.0f, "none", false,
+                  REDUCTION_NONE);
+}
+
+TEST_F(CosineEmbeddingLossArch35Tiling, invalid_x_broadcast)
+{
+    RunTilingCase({2, 3, 4}, {2, 4, 4}, {2, 4}, {}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, 0.0f, "none", false,
+                  REDUCTION_NONE);
+}
+
+TEST_F(CosineEmbeddingLossArch35Tiling, invalid_broadcast_rank)
+{
+    RunTilingCase({3}, {3}, {}, {}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, 0.0f, "none", false, REDUCTION_NONE);
 }
 
 TEST_F(CosineEmbeddingLossArch35Tiling, invalid_reduction)
 {
-    RunTilingCase({4, 7}, {4}, ge::DT_FLOAT, 0.0f, "bogus", false, REDUCTION_NONE);
+    RunTilingCase({2, 3}, {2, 3}, {2}, {}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, 0.0f, "bogus", false,
+                  REDUCTION_NONE);
 }

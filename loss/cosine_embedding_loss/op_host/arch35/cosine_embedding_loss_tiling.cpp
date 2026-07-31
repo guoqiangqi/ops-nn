@@ -12,9 +12,9 @@
  * \file cosine_embedding_loss_tiling.cpp
  * \brief CosineEmbeddingLoss RegBase (arch35 / ascend950) tiling.
  *
- * Flattens x1/x2 to [N, D] (N = product of leading dims, D = last dim), splits the N
- * rows across AIV cores, and sizes a UB tile of ubTileRows rows.  The per-row reduce +
- * vectorized branch/combine live in op_kernel/arch35/cosine_embedding_loss.h.
+ * Broadcasts x1/x2 to a common ND shape, reduces fixed axis 1, then broadcasts target
+ * with the reduced x shape. The kernel uses the generated row-major strides to support
+ * non-contiguous axis-1 reduction and broadcasted inputs.
  */
 #include "cosine_embedding_loss_tiling.h"
 
@@ -23,12 +23,15 @@
 #include <limits>
 #include <securec.h>
 #include <string>
+#include <vector>
 
 #include "error_util.h"
+#include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
 #include "util/math_util.h"
+#include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "../../op_kernel/arch35/cosine_embedding_loss_tiling_data.h"
 
@@ -41,121 +44,190 @@ constexpr size_t INPUT_X2 = 1;
 constexpr size_t INPUT_TARGET = 2;
 constexpr size_t ATTR_MARGIN = 0;
 constexpr size_t ATTR_REDUCTION = 1;
-constexpr int64_t BYTES_PER_BLOCK = 32;
-constexpr int64_t D_ALIGN = 16; // covers both fp16/bf16 (16/blk) and fp32 (8/blk) load strides
-constexpr int64_t UB_RESERVED_BYTES = 16 * 1024;
+constexpr int64_t D_ALIGN = 16;
 constexpr int64_t WORKSPACE_BYTES = 1 * 1024 * 1024;
-constexpr int64_t REDUCE_DST_PAD_ELEMS = 64;
-constexpr int64_t REDUCE_WORK_ELEMS = 2 * 64;
 
 // dtype set aligned to the A2/A3 legacy CosineEmbeddingLoss: int32 / fp16 / fp32
-int64_t DtypeKey(ge::DataType dt)
+uint32_t DtypeKey(ge::DataType dt)
 {
-    if (dt == ge::DT_FLOAT)
+    if (dt == ge::DT_FLOAT) {
         return 0;
-    if (dt == ge::DT_FLOAT16)
+    }
+    if (dt == ge::DT_FLOAT16) {
         return 1;
+    }
     return 2; // int32
 }
 
-int64_t DtypeSize(ge::DataType dt)
+uint32_t PackDtypeKey(ge::DataType x1, ge::DataType x2, ge::DataType target)
 {
-    return dt == ge::DT_FLOAT16 ? 2 : 4; // fp32 / int32 = 4B, fp16 = 2B
+    return DtypeKey(x1) * 9 + DtypeKey(x2) * 3 + DtypeKey(target);
 }
 
 bool IsSupportedDtype(ge::DataType dt) { return dt == ge::DT_FLOAT || dt == ge::DT_FLOAT16 || dt == ge::DT_INT32; }
 
-int64_t AlignBytes(int64_t bytes) { return Ops::Base::CeilAlign(bytes, BYTES_PER_BLOCK); }
-
-bool IsSameShape(const gert::Shape& lhs, const gert::Shape& rhs)
+bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& out)
 {
-    if (lhs.GetDimNum() != rhs.GetDimNum()) {
+    if (lhs != 0 && rhs > std::numeric_limits<int64_t>::max() / lhs) {
         return false;
     }
-    for (size_t i = 0; i < lhs.GetDimNum(); ++i) {
-        if (lhs.GetDim(i) != rhs.GetDim(i)) {
+    out = lhs * rhs;
+    return true;
+}
+
+bool Product(const std::vector<int64_t>& dims, int64_t& elements)
+{
+    elements = 1;
+    for (auto dim : dims) {
+        if (!CheckedMul(elements, dim, elements)) {
             return false;
         }
     }
     return true;
 }
 
-bool ShapeElements(const gert::Shape& shape, int64_t& elements)
+bool ShapeToVector(const gert::Shape& shape, std::vector<int64_t>& dims)
 {
-    elements = 1;
+    if (shape.GetDimNum() > COSINE_EMBEDDING_LOSS_MAX_RANK) {
+        return false;
+    }
+    dims.clear();
+    dims.reserve(shape.GetDimNum());
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         const int64_t dim = shape.GetDim(i);
         if (dim <= 0) {
             return false;
         }
-        if (elements > std::numeric_limits<int64_t>::max() / dim) {
-            return false;
-        }
-        elements *= dim;
+        dims.push_back(dim);
     }
     return true;
 }
 
-// Exact sum of every InitBuffer allocation except the shared advanced-ReduceSum workspace.
-int64_t ExplicitUbBytes(int64_t rows, int64_t dAlign, int64_t dtypeSize)
+bool BroadcastShapes(const std::vector<int64_t>& lhs, const std::vector<int64_t>& rhs, std::vector<int64_t>& out)
 {
-    const int64_t matrixElems = rows * dAlign;
-    const int64_t inputQueues = 4 * matrixElems * dtypeSize; // x1/x2, both double-buffered
-    const int64_t inputTargetQueue = 2 * AlignBytes(rows * dtypeSize);
-    const int64_t outputQueue = 2 * AlignBytes(rows * static_cast<int64_t>(sizeof(float)));
-    const int64_t matrixScratch = 4 * matrixElems * static_cast<int64_t>(sizeof(float));
-    const int64_t reduceDst = 3 * AlignBytes((rows + REDUCE_DST_PAD_ELEMS) * static_cast<int64_t>(sizeof(float)));
-    const int64_t vectorScratch = 2 * AlignBytes(rows * static_cast<int64_t>(sizeof(float)));
-    const int64_t scalarBuffers = 2 * BYTES_PER_BLOCK;
-    const int64_t reduceWork = REDUCE_WORK_ELEMS * static_cast<int64_t>(sizeof(float));
-    return inputQueues + inputTargetQueue + outputQueue + matrixScratch + reduceDst + vectorScratch + scalarBuffers +
-           reduceWork;
+    const size_t rank = std::max(lhs.size(), rhs.size());
+    if (rank > COSINE_EMBEDDING_LOSS_MAX_RANK) {
+        return false;
+    }
+    out.assign(rank, 1);
+    for (size_t i = 0; i < rank; ++i) {
+        const int64_t lhsDim = i < lhs.size() ? lhs[lhs.size() - 1 - i] : 1;
+        const int64_t rhsDim = i < rhs.size() ? rhs[rhs.size() - 1 - i] : 1;
+        if (lhsDim != rhsDim && lhsDim != 1 && rhsDim != 1) {
+            return false;
+        }
+        out[rank - 1 - i] = std::max(lhsDim, rhsDim);
+    }
+    return true;
 }
 
-int64_t ReduceTmpBytes(int64_t rows, int64_t dAlign)
+std::vector<int64_t> ReduceAxis1Shape(const std::vector<int64_t>& xShape)
 {
-    auto shape = ge::Shape({rows, dAlign});
-    uint32_t maxValue = 0;
-    uint32_t minValue = 0;
-    AscendC::GetReduceSumMaxMinTmpSize(shape, ge::DT_FLOAT, AscendC::ReducePattern::AR, true, false, maxValue,
-                                       minValue);
-    return AlignBytes(static_cast<int64_t>(maxValue));
-}
-
-bool SelectUbTile(int64_t n, int64_t dAlign, int64_t dtypeSize, int64_t ubSize, int64_t& tileRows,
-                  int64_t& reduceTmpBytes, int64_t& explicitBytes)
-{
-    // Matrix buffers dominate the per-row cost. This bounds the starting point; the exact check
-    // also includes row vectors, fixed buffers, and the advanced-API workspace.
-    const int64_t matrixBytesPerRow = dAlign * (4 * dtypeSize + 4 * static_cast<int64_t>(sizeof(float)));
-    int64_t candidate = std::min<int64_t>(n, (ubSize - UB_RESERVED_BYTES) / matrixBytesPerRow);
-    for (; candidate > 0; --candidate) {
-        const int64_t candidateExplicitBytes = ExplicitUbBytes(candidate, dAlign, dtypeSize);
-        const int64_t candidateReduceTmpBytes = ReduceTmpBytes(candidate, dAlign);
-        if (candidateExplicitBytes + candidateReduceTmpBytes + UB_RESERVED_BYTES <= ubSize) {
-            tileRows = candidate;
-            reduceTmpBytes = candidateReduceTmpBytes;
-            explicitBytes = candidateExplicitBytes;
-            return true;
+    std::vector<int64_t> reduced;
+    reduced.reserve(xShape.size() - 1);
+    for (size_t i = 0; i < xShape.size(); ++i) {
+        if (i != 1) {
+            reduced.push_back(xShape[i]);
         }
     }
-    return false;
+    return reduced;
 }
 
-ge::graphStatus GetPlatform(gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
+std::string DimsToString(const std::vector<int64_t>& dims)
+{
+    gert::Shape shape;
+    shape.SetDimNum(dims.size());
+    for (size_t i = 0; i < dims.size(); ++i) {
+        shape.SetDim(i, dims[i]);
+    }
+    return Ops::Base::ToString(shape);
+}
+
+bool MakeRowMajorStrides(const std::vector<int64_t>& dims, std::vector<int64_t>& strides)
+{
+    strides.assign(dims.size(), 0);
+    int64_t running = 1;
+    for (int64_t i = static_cast<int64_t>(dims.size()) - 1; i >= 0; --i) {
+        strides[static_cast<size_t>(i)] = running;
+        if (!CheckedMul(running, dims[static_cast<size_t>(i)], running)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool MakeBroadcastFullStrides(const std::vector<int64_t>& inputShape, const std::vector<int64_t>& broadcastShape,
+                              std::vector<int64_t>& fullStrides)
+{
+    std::vector<int64_t> inputStrides;
+    if (!MakeRowMajorStrides(inputShape, inputStrides)) {
+        return false;
+    }
+    const size_t rankOffset = broadcastShape.size() - inputShape.size();
+    fullStrides.assign(broadcastShape.size(), 0);
+    for (size_t axis = 0; axis < broadcastShape.size(); ++axis) {
+        if (axis < rankOffset) {
+            continue;
+        }
+        const size_t inAxis = axis - rankOffset;
+        if (inputShape[inAxis] != 1 || broadcastShape[axis] == 1) {
+            fullStrides[axis] = inputStrides[inAxis];
+        }
+    }
+    return true;
+}
+
+void FillOutputStridesFromFull(const std::vector<int64_t>& reducedShape, const std::vector<int64_t>& outputShape,
+                               const std::vector<int64_t>& fullStrides, int64_t outStrides[])
+{
+    const int64_t offset = static_cast<int64_t>(outputShape.size()) - static_cast<int64_t>(reducedShape.size());
+    for (size_t reducedAxis = 0; reducedAxis < reducedShape.size(); ++reducedAxis) {
+        const int64_t outAxis = offset + static_cast<int64_t>(reducedAxis);
+        const size_t fullAxis = reducedAxis == 0 ? 0 : reducedAxis + 1;
+        if (outAxis >= 0 && (reducedShape[reducedAxis] != 1 || outputShape[static_cast<size_t>(outAxis)] == 1)) {
+            outStrides[static_cast<size_t>(outAxis)] = fullStrides[fullAxis];
+        }
+    }
+}
+
+bool FillTargetOutputStrides(const std::vector<int64_t>& targetShape, const std::vector<int64_t>& outputShape,
+                             int64_t outStrides[])
+{
+    std::vector<int64_t> targetStrides;
+    if (!MakeRowMajorStrides(targetShape, targetStrides)) {
+        return false;
+    }
+    const int64_t offset = static_cast<int64_t>(outputShape.size()) - static_cast<int64_t>(targetShape.size());
+    for (size_t targetAxis = 0; targetAxis < targetShape.size(); ++targetAxis) {
+        const int64_t outAxis = offset + static_cast<int64_t>(targetAxis);
+        if (outAxis >= 0 && (targetShape[targetAxis] != 1 || outputShape[static_cast<size_t>(outAxis)] == 1)) {
+            outStrides[static_cast<size_t>(outAxis)] = targetStrides[targetAxis];
+        }
+    }
+    return true;
+}
+
+ge::graphStatus GetPlatform(gert::TilingContext* context, int64_t& coreNum)
 {
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto platform = platform_ascendc::PlatformAscendC(platformInfo);
     coreNum = static_cast<int64_t>(platform.GetCoreNumAiv());
-    uint64_t ub = 0;
-    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
-    ubSize = static_cast<int64_t>(ub);
     OP_CHECK_IF(
-        coreNum <= 0 || ubSize <= UB_RESERVED_BYTES,
+        coreNum <= 0,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "platform", std::to_string(coreNum).c_str(),
-                                              "core num should be positive and UB size should exceed reserved bytes"),
+                                              "AIV core num should be positive"),
         return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus CheckSupportedDtype(gert::TilingContext* context, const char* name, ge::DataType dtype)
+{
+    OP_CHECK_IF(!IsSupportedDtype(dtype),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), name,
+                                                      ge::TypeUtils::DataTypeToSerialString(dtype).c_str(),
+                                                      "dtype should be int32, float16 or float32"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 } // namespace
@@ -164,9 +236,8 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     int64_t coreNum = 0;
-    int64_t ubSize = 0;
     OP_CHECK_IF(
-        GetPlatform(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
+        GetPlatform(context, coreNum) != ge::GRAPH_SUCCESS,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "get platform failed"),
         return ge::GRAPH_FAILED);
 
@@ -185,37 +256,52 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
     const gert::Shape& shp = x1Shape->GetStorageShape();
     const gert::Shape& x2StorageShape = x2Shape->GetStorageShape();
     const gert::Shape& targetStorageShape = targetShape->GetStorageShape();
-    const size_t rank = shp.GetDimNum();
-    const ge::DataType dt = x1Desc->GetDataType();
-    OP_CHECK_IF(!IsSupportedDtype(dt) || x2Desc->GetDataType() != dt || targetDesc->GetDataType() != dt,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "input dtype", "invalid",
-                                                      "x1, x2 and target should use the same supported dtype"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!IsSameShape(shp, x2StorageShape),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x2", "shape mismatch",
-                                                      "x2 shape should match x1"),
+    const ge::DataType x1Dt = x1Desc->GetDataType();
+    const ge::DataType x2Dt = x2Desc->GetDataType();
+    const ge::DataType targetDt = targetDesc->GetDataType();
+    if (CheckSupportedDtype(context, "x1", x1Dt) != ge::GRAPH_SUCCESS ||
+        CheckSupportedDtype(context, "x2", x2Dt) != ge::GRAPH_SUCCESS ||
+        CheckSupportedDtype(context, "target", targetDt) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    std::vector<int64_t> x1Dims;
+    std::vector<int64_t> x2Dims;
+    std::vector<int64_t> targetDims;
+    OP_CHECK_IF(!ShapeToVector(shp, x1Dims) || !ShapeToVector(x2StorageShape, x2Dims) ||
+                    !ShapeToVector(targetStorageShape, targetDims),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "input", "invalid shape",
+                                                      "rank should be <= 8 and all runtime dimensions should be > 0"),
                 return ge::GRAPH_FAILED);
 
-    int64_t n = 1;
-    int64_t d = 1;
-    if (rank <= 1) {
-        d = rank == 0 ? 1 : shp.GetDim(0);
-        n = 1;
-    } else {
-        for (size_t i = 0; i + 1 < rank; ++i) {
-            n *= shp.GetDim(i);
-        }
-        d = shp.GetDim(rank - 1);
-    }
-    OP_CHECK_IF(d <= 0 || n <= 0,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x1", std::to_string(d).c_str(),
-                                                         "N and D should be positive"),
+    std::vector<int64_t> xBroadcastDims;
+    OP_CHECK_IF(!BroadcastShapes(x1Dims, x2Dims, xBroadcastDims),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "x1 and x2",
+                    (Ops::Base::ToString(shp) + " and " + Ops::Base::ToString(x2StorageShape)).c_str(),
+                    "x1 and x2 should be broadcastable"),
                 return ge::GRAPH_FAILED);
-    int64_t targetElements = 0;
-    OP_CHECK_IF(!ShapeElements(targetStorageShape, targetElements) || targetElements != n,
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "target", "invalid shape",
-                                                      "target should contain one label for each flattened input row"),
+    OP_CHECK_IF(xBroadcastDims.size() < 2,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x1 and x2",
+                                                         std::to_string(xBroadcastDims.size()).c_str(),
+                                                         "broadcast rank should be at least 2 for axis=1 reduction"),
                 return ge::GRAPH_FAILED);
+
+    std::vector<int64_t> xReducedDims = ReduceAxis1Shape(xBroadcastDims);
+    std::vector<int64_t> outputDims;
+    OP_CHECK_IF(!BroadcastShapes(xReducedDims, targetDims, outputDims),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "target",
+                    (Ops::Base::ToString(targetStorageShape) + " to " + DimsToString(xReducedDims)).c_str(),
+                    "target should be broadcastable with x1/x2 shape after reducing axis 1"),
+                return ge::GRAPH_FAILED);
+
+    int64_t n = 0;
+    OP_CHECK_IF(!Product(outputDims, n) || n <= 0,
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "y", "invalid shape size",
+                                                          "output element count should be positive and fit int64"),
+                return ge::GRAPH_FAILED);
+    const int64_t d = xBroadcastDims[1];
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -234,16 +320,7 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
         return ge::GRAPH_FAILED;
     }
 
-    const int64_t dtSize = DtypeSize(dt);
     const int64_t dAlign = Ops::Base::CeilAlign(d, D_ALIGN);
-
-    int64_t ubTileRows = 0;
-    int64_t reduceTmpBytes = 0;
-    int64_t explicitBytes = 0;
-    OP_CHECK_IF(!SelectUbTile(n, dAlign, dtSize, ubSize, ubTileRows, reduceTmpBytes, explicitBytes),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "D", std::to_string(d).c_str(),
-                                                      "insufficient UB for selected tile"),
-                return ge::GRAPH_FAILED);
 
     // "none": split rows across cores (each core writes its own y rows).
     // "sum"/"mean": reduce on a single core (all rows on core 0) -> the scalar y[0] is
@@ -269,13 +346,31 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
     tiling->rowsPerCore = rowsPerCore;
     tiling->tailRows = tailRows;
     tiling->usedCoreNum = usedCoreNum;
-    tiling->ubTileRows = ubTileRows;
-    tiling->reduceTmpBytes = reduceTmpBytes;
+    tiling->ubTileRows = 1;
+    tiling->reduceTmpBytes = 0;
     tiling->reduction = reduction;
-    tiling->dtypeKey = static_cast<uint32_t>(DtypeKey(dt));
+    tiling->dtypeKey = PackDtypeKey(x1Dt, x2Dt, targetDt);
+    tiling->outputRank = static_cast<uint32_t>(outputDims.size());
+    tiling->xBroadcastRank = static_cast<uint32_t>(xBroadcastDims.size());
     tiling->margin = margin;
     tiling->meanCoef = (reduction == 2 && n > 0) ? (1.0f / static_cast<float>(n)) : 1.0f;
     tiling->eps = 1e-12f; // A2/A3 legacy: added inside sqrt(sum(x^2)+eps)
+    for (size_t i = 0; i < outputDims.size(); ++i) {
+        tiling->outputShape[i] = outputDims[i];
+    }
+
+    std::vector<int64_t> x1FullStrides;
+    std::vector<int64_t> x2FullStrides;
+    OP_CHECK_IF(!MakeBroadcastFullStrides(x1Dims, xBroadcastDims, x1FullStrides) ||
+                    !MakeBroadcastFullStrides(x2Dims, xBroadcastDims, x2FullStrides) ||
+                    !FillTargetOutputStrides(targetDims, outputDims, tiling->targetOutStrides),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "stride", "invalid",
+                                                      "failed to build row-major broadcast strides"),
+                return ge::GRAPH_FAILED);
+    FillOutputStridesFromFull(xReducedDims, outputDims, x1FullStrides, tiling->x1OutStrides);
+    FillOutputStridesFromFull(xReducedDims, outputDims, x2FullStrides, tiling->x2OutStrides);
+    tiling->x1ReduceStride = x1FullStrides[1];
+    tiling->x2ReduceStride = x2FullStrides[1];
 
     auto workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
@@ -283,10 +378,8 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
     context->SetBlockDim(usedCoreNum);
     context->SetTilingKey(0);
     OP_LOGD(context->GetNodeName(),
-            "CEL tiling: N=%ld D=%ld dAlign=%ld cores=%ld rows/core=%ld tail=%ld tile=%ld "
-            "explicitUB=%ld reduceTmp=%ld reserve=%ld red=%u",
-            n, d, dAlign, usedCoreNum, rowsPerCore, tailRows, ubTileRows, explicitBytes, reduceTmpBytes,
-            UB_RESERVED_BYTES, reduction);
+            "CEL tiling: outputNum=%ld reduceDim=%ld xRank=%u outRank=%u cores=%ld rows/core=%ld tail=%ld red=%u", n, d,
+            tiling->xBroadcastRank, tiling->outputRank, usedCoreNum, rowsPerCore, tailRows, reduction);
     return ge::GRAPH_SUCCESS;
 }
 

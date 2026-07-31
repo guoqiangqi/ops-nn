@@ -8,14 +8,15 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "graph/utils/type_utils.h"
 #include "runtime/infer_shape_context.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/shape_util.h"
 
-#include <limits>
+#include <algorithm>
+#include <cstring>
 #include <string>
+#include <vector>
 
 using namespace ge;
 namespace ops {
@@ -25,68 +26,84 @@ constexpr size_t INPUT_X2 = 1;
 constexpr size_t INPUT_TARGET = 2;
 constexpr size_t OUTPUT_Y = 0;
 constexpr size_t ATTR_REDUCTION = 1;
+constexpr size_t MAX_RANK = 8;
 
-bool IsSameShape(const gert::Shape* lhs, const gert::Shape* rhs)
+bool ShapeToVector(const gert::Shape* shape, std::vector<int64_t>& dims)
 {
-    if (lhs->GetDimNum() != rhs->GetDimNum()) {
+    if (shape->GetDimNum() > MAX_RANK) {
         return false;
     }
-    for (size_t i = 0; i < lhs->GetDimNum(); ++i) {
-        if (lhs->GetDim(i) != rhs->GetDim(i)) {
-            return false;
-        }
+    dims.clear();
+    dims.reserve(shape->GetDimNum());
+    for (size_t i = 0; i < shape->GetDimNum(); ++i) {
+        dims.push_back(shape->GetDim(i));
     }
     return true;
 }
 
-bool HasUnknownDim(const gert::Shape* shape)
+bool BroadcastDim(int64_t lhs, int64_t rhs, int64_t& out)
 {
-    for (size_t i = 0; i < shape->GetDimNum(); ++i) {
-        if (shape->GetDim(i) < 0) {
-            return true;
-        }
+    if (lhs == rhs) {
+        out = lhs;
+        return true;
+    }
+    if (lhs == 1) {
+        out = rhs;
+        return true;
+    }
+    if (rhs == 1) {
+        out = lhs;
+        return true;
+    }
+    if (lhs < 0 || rhs < 0) {
+        out = -1;
+        return true;
     }
     return false;
 }
 
-bool ShapeElements(const gert::Shape* shape, int64_t& elements)
+bool BroadcastShapes(const std::vector<int64_t>& lhs, const std::vector<int64_t>& rhs, std::vector<int64_t>& out)
 {
-    elements = 1;
-    for (size_t i = 0; i < shape->GetDimNum(); ++i) {
-        const int64_t dim = shape->GetDim(i);
-        if (dim <= 0) {
+    const size_t rank = std::max(lhs.size(), rhs.size());
+    if (rank > MAX_RANK) {
+        return false;
+    }
+    out.assign(rank, 1);
+    for (size_t i = 0; i < rank; ++i) {
+        const int64_t lhsDim = i < lhs.size() ? lhs[lhs.size() - 1 - i] : 1;
+        const int64_t rhsDim = i < rhs.size() ? rhs[rhs.size() - 1 - i] : 1;
+        int64_t outDim = 1;
+        if (!BroadcastDim(lhsDim, rhsDim, outDim)) {
             return false;
         }
-        if (elements > std::numeric_limits<int64_t>::max() / dim) {
-            return false;
-        }
-        elements *= dim;
+        out[rank - 1 - i] = outDim;
     }
     return true;
 }
 
-bool BatchElements(const gert::Shape* shape, int64_t& elements)
+std::vector<int64_t> ReduceAxis1Shape(const std::vector<int64_t>& xShape)
 {
-    elements = 1;
-    if (shape->GetDimNum() <= 1) {
-        return true;
-    }
-    for (size_t i = 0; i + 1 < shape->GetDimNum(); ++i) {
-        const int64_t dim = shape->GetDim(i);
-        if (dim <= 0) {
-            return false;
+    std::vector<int64_t> reduced;
+    reduced.reserve(xShape.size() - 1);
+    for (size_t i = 0; i < xShape.size(); ++i) {
+        if (i != 1) {
+            reduced.push_back(xShape[i]);
         }
-        if (elements > std::numeric_limits<int64_t>::max() / dim) {
-            return false;
-        }
-        elements *= dim;
     }
-    return true;
+    return reduced;
+}
+
+void SetShape(gert::Shape* shape, const std::vector<int64_t>& dims)
+{
+    shape->SetDimNum(dims.size());
+    for (size_t i = 0; i < dims.size(); ++i) {
+        shape->SetDim(i, dims[i]);
+    }
 }
 } // namespace
 
-// y = batch shape (all dims of x1 except the last / feature dim) for reduction "none";
-// scalar for "sum"/"mean".  Rank-1 input [D] is a single sample -> batch shape is scalar.
+// y = broadcast(remove_axis_1(broadcast(x1, x2)), target) for reduction "none";
+// y = [1] for "sum"/"mean".
 static ge::graphStatus InferShapeCosineEmbeddingLoss(gert::InferShapeContext* context)
 {
     auto x1_shape = context->GetInputShape(INPUT_X1);
@@ -101,42 +118,65 @@ static ge::graphStatus InferShapeCosineEmbeddingLoss(gert::InferShapeContext* co
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
     const char* reduction = attrs->GetAttrPointer<char>(ATTR_REDUCTION); // margin(0), reduction(1)
-    OP_CHECK_NULL_WITH_CONTEXT(context, reduction);
-    if (!IsSameShape(x1_shape, x2_shape)) {
-        std::string shapeMsg = Ops::Base::ToString(*x1_shape) + " and " + Ops::Base::ToString(*x2_shape);
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x1 and x2", shapeMsg.c_str(),
-                                               "x2 shape should match x1");
+    const char* reductionValue = reduction == nullptr ? "mean" : reduction;
+    if (strcmp(reductionValue, "none") != 0 && strcmp(reductionValue, "sum") != 0 &&
+        strcmp(reductionValue, "mean") != 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "reduction", reductionValue,
+                                              "reduction should be none, sum or mean");
         return GRAPH_FAILED;
     }
-    if (!HasUnknownDim(x1_shape) && !HasUnknownDim(target_shape)) {
-        int64_t batchElements = 0;
-        int64_t targetElements = 0;
-        if (!BatchElements(x1_shape, batchElements) || !ShapeElements(target_shape, targetElements) ||
-            batchElements != targetElements) {
-            std::string shapeMsg = Ops::Base::ToString(*target_shape);
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "target", shapeMsg.c_str(),
-                                                  "target should contain one label for each flattened input row");
-            return GRAPH_FAILED;
+
+    if (Ops::Base::IsUnknownRank(*x1_shape) || Ops::Base::IsUnknownRank(*x2_shape) ||
+        Ops::Base::IsUnknownRank(*target_shape)) {
+        if (strcmp(reductionValue, "none") == 0) {
+            Ops::Base::SetUnknownRank(*out_shape);
+        } else {
+            *out_shape = gert::Shape({1});
         }
+        return GRAPH_SUCCESS;
     }
 
-    if (strcmp(reduction, "none") == 0) {
-        const size_t rank = x1_shape->GetDimNum();
-        if (rank <= 1) {
-            out_shape->SetDimNum(0); // 1-D input -> single sample -> scalar loss
-        } else {
-            out_shape->SetDimNum(rank - 1);
-            for (size_t i = 0; i + 1 < rank; ++i) {
-                out_shape->SetDim(i, x1_shape->GetDim(i));
-            }
-        }
-    } else {
-        out_shape->SetDimNum(0);
+    std::vector<int64_t> x1Dims;
+    std::vector<int64_t> x2Dims;
+    std::vector<int64_t> targetDims;
+    if (!ShapeToVector(x1_shape, x1Dims) || !ShapeToVector(x2_shape, x2Dims) ||
+        !ShapeToVector(target_shape, targetDims)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "input", "invalid shape",
+                                              "input rank should be <= 8");
+        return GRAPH_FAILED;
     }
+
+    std::vector<int64_t> xBroadcastDims;
+    if (!BroadcastShapes(x1Dims, x2Dims, xBroadcastDims)) {
+        std::string shapeMsg = Ops::Base::ToString(*x1_shape) + " and " + Ops::Base::ToString(*x2_shape);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x1 and x2", shapeMsg.c_str(),
+                                               "x1 and x2 should be broadcastable");
+        return GRAPH_FAILED;
+    }
+    if (xBroadcastDims.size() < 2) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x1 and x2",
+                                                 std::to_string(xBroadcastDims.size()).c_str(),
+                                                 "broadcast rank should be at least 2 for axis=1 reduction");
+        return GRAPH_FAILED;
+    }
+
+    const std::vector<int64_t> xReducedDims = ReduceAxis1Shape(xBroadcastDims);
+    std::vector<int64_t> outputDims;
+    if (!BroadcastShapes(xReducedDims, targetDims, outputDims)) {
+        std::string shapeMsg = Ops::Base::ToString(*target_shape);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "target", shapeMsg.c_str(),
+                                              "target should be broadcastable with x1/x2 shape after reducing axis 1");
+        return GRAPH_FAILED;
+    }
+    if (strcmp(reductionValue, "none") != 0) {
+        *out_shape = gert::Shape({1});
+        return GRAPH_SUCCESS;
+    }
+    SetShape(out_shape, outputDims);
     return GRAPH_SUCCESS;
 }
 
-// y is always fp32 (IR: .OUTPUT(y, DT_FLOAT)), regardless of x1/x2 dtype.
+// y is always fp32 (IR: .OUTPUT(y, DT_FLOAT)), regardless of input dtype.
 static ge::graphStatus InferDataTypeCosineEmbeddingLoss(gert::InferDataTypeContext* context)
 {
     context->SetOutputDataType(0, ge::DT_FLOAT);

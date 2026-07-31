@@ -10,31 +10,49 @@
 
 #include "register/op_def_registry.h"
 
+#include <vector>
+
 namespace ops {
+namespace {
+const std::vector<ge::DataType> kX1Dtypes = {
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,
+    ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32};
+const std::vector<ge::DataType> kX2Dtypes = {
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32,
+    ge::DT_INT32,   ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32};
+const std::vector<ge::DataType> kTargetDtypes = {
+    ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_FLOAT,
+    ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16,
+    ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32,
+    ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32};
+const std::vector<ge::DataType> kOutputDtypes = {
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+const std::vector<ge::Format> kNdFormats = {
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+} // namespace
+
 class CosineEmbeddingLoss : public OpDef {
 public:
     explicit CosineEmbeddingLoss(const char* name) : OpDef(name)
     {
-        this->Input("x1")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("x2")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+        this->Input("x1").ParamType(REQUIRED).DataType(kX1Dtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
+        this->Input("x2").ParamType(REQUIRED).DataType(kX2Dtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
         this->Input("target")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("y")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(kTargetDtypes)
+            .Format(kNdFormats)
+            .UnknownShapeFormat(kNdFormats);
+        this->Output("y").ParamType(REQUIRED).DataType(kOutputDtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
         this->Attr("margin").AttrType(OPTIONAL).Float(0.0f);
         this->Attr("reduction").AttrType(OPTIONAL).String("mean");
 
