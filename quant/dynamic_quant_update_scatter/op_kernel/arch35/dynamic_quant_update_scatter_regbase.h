@@ -17,7 +17,7 @@
 namespace DynamicQuantUpdateScatterND {
 using namespace AscendC;
 
-constexpr uint32_t BUFFER_NUM = 1;
+constexpr uint32_t QUEUE_DEPTH = 1;
 constexpr uint32_t BLOCK_BYTES = 32;
 constexpr uint32_t VECTOR_LENGTH_FP32 = AscendC::VECTOR_REG_WIDTH / sizeof(float);
 constexpr float QUANT_MAX = 127.0f;
@@ -44,11 +44,11 @@ public:
         }
 
         const uint32_t tileElements = static_cast<uint32_t>(tiling_->innerLoopEle);
-        pipe_.InitBuffer(updatesQueue_, BUFFER_NUM, tileElements * sizeof(UpdatesType));
+        pipe_.InitBuffer(updatesQueue_, QUEUE_DEPTH, tileElements * sizeof(UpdatesType));
         if constexpr (HasSmoothScales) {
-            pipe_.InitBuffer(smoothScalesQueue_, BUFFER_NUM, tileElements * sizeof(UpdatesType));
+            pipe_.InitBuffer(smoothScalesQueue_, QUEUE_DEPTH, tileElements * sizeof(UpdatesType));
         }
-        pipe_.InitBuffer(outputQueue_, BUFFER_NUM, tileElements * sizeof(int8_t));
+        pipe_.InitBuffer(outputQueue_, QUEUE_DEPTH, tileElements * sizeof(int8_t));
         pipe_.InitBuffer(scaleBuffer_, BLOCK_BYTES);
     }
 
@@ -343,9 +343,9 @@ private:
                                                               MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
 
     TPipe pipe_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> updatesQueue_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> smoothScalesQueue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outputQueue_;
+    TQue<QuePosition::VECIN, QUEUE_DEPTH> updatesQueue_;
+    TQue<QuePosition::VECIN, QUEUE_DEPTH> smoothScalesQueue_;
+    TQue<QuePosition::VECOUT, QUEUE_DEPTH> outputQueue_;
     TBuf<TPosition::VECCALC> scaleBuffer_;
     GlobalTensor<int8_t> varGm_;
     GlobalTensor<float> varScaleGm_;
