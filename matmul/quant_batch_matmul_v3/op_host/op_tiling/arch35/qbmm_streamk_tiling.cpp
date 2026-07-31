@@ -894,11 +894,9 @@ bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
             ((isIntScale &&
               (inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16)) ||
              (isFloatScale && inputParams_.cDtype == ge::DT_BF16));
-        const bool isSupportedBias =
-            !inputParams_.hasBias || (isIntScale && inputParams_.biasDtype == ge::DT_INT32) ||
-            (isFloatScale && (inputParams_.biasDtype == ge::DT_INT32 ||
-                              inputParams_.biasDtype == ge::DT_FLOAT ||
-                              inputParams_.biasDtype == ge::DT_BF16));
+        // DP blocks are dequantized by Fixpipe and do not enter the AIV epilogue, so bias must be
+        // representable in the MMAD accumulation domain.
+        const bool isSupportedBias = !inputParams_.hasBias || inputParams_.biasDtype == ge::DT_INT32;
         return isSupportedScaleAndOutput && isSupportedBias;
     }
 
@@ -916,7 +914,9 @@ bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
         (!inputParams_.isDoubleScale && isIntScale) ||
         (inputParams_.isDoubleScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
          inputParams_.perTokenScaleDtype == ge::DT_FLOAT);
-    const bool isSupportedBias = !inputParams_.hasBias || inputParams_.biasDtype == ge::DT_FLOAT;
+    // FP8/HIF8 float bias can be accumulated by MMAD only with encoded integer dequant scale.
+    // Double-float scale requires post-dequant bias, which cannot be applied to DP blocks here.
+    const bool isSupportedBias = !inputParams_.hasBias || (isIntScale && inputParams_.biasDtype == ge::DT_FLOAT);
     return isSupportedScale && isSupportedOutput && isSupportedBias;
 }
 

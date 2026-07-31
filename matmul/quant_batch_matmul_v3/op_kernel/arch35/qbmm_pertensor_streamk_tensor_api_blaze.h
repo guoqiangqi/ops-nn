@@ -17,7 +17,7 @@
 #include "blaze/gemm/kernel/kernel_qbmm_pertensor_streamk.h"
 #include "blaze/epilogue/block/block_epilogue_qbmm_pertensor_streamk.h"
 #include "blaze/gemm/block/block_scheduler_matmul_streamk.h"
-#include "blaze/gemm/block/block_mmad_qbmm_pertensor_streamk.h"
+#include "blaze/gemm/block/block_mmad_a8w8_fixpipe_quant.h"
 
 template <class A_TYPE, class B_TYPE, class SCALE_TYPE, class C_TYPE, class BIAS_TYPE, class aLayout, class bLayout,
           class cLayout, uint64_t FULL_LOAD_MODE = 0>
@@ -49,31 +49,16 @@ __aicore__ inline void QbmmPertensorStreamKTensorApiKernel(GM_ADDR aGM, GM_ADDR 
         static_cast<const DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData*>(tilingData);
     DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData->matmulTiling;
     bool hasBias = matmulTiling.isBias != 0U;
-    constexpr bool isIntScale = AscendC::IsSameType<X2ScaleType, uint64_t>::value ||
-                                AscendC::IsSameType<X2ScaleType, int64_t>::value;
-    constexpr bool isFp8Input = !AscendC::IsSameType<AType, int8_t>::value;
-    bool biasInMmad = hasBias &&
-                      ((quantBmmTilingData->params.biasDtype == DT_INT32 &&
-                        AscendC::IsSameType<BiasType, int32_t>::value) ||
-                       (isFp8Input && isIntScale && quantBmmTilingData->params.biasDtype == DT_FLOAT &&
-                        AscendC::IsSameType<BiasType, float>::value));
-    GM_ADDR biasMmadGm = biasInMmad ? bias : nullptr;
-    GM_ADDR biasEpilogueGm = (hasBias && !biasInMmad) ? bias : nullptr;
+    GM_ADDR biasMmadGm = hasBias && BlockMmad::BIAS_IN_MMAD ? bias : nullptr;
 
     uint64_t kernelKL1 = quantBmmTilingData->streamKTiling.kL1;
 
-    Params params{
-        {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData->params.batchC},
-        {aGM, bGM, cGM, biasMmadGm, perTokenScale, scale, workspaceGm,
-         matmulTiling.baseM, matmulTiling.baseN, kernelKL1,
-         matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
-         2U, static_cast<uint16_t>(matmulTiling.dbL0C),
-         quantBmmTilingData->params.x1QuantMode, quantBmmTilingData->params.x2QuantMode},
-        {cGM, workspaceGm, scale, perTokenScale, biasEpilogueGm,
-         quantBmmTilingData->params.x1QuantMode, biasEpilogueGm != nullptr,
-         quantBmmTilingData->params.biasDtype},
-        {AscendC::GetBlockNum(), matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
-         quantBmmTilingData->streamKTiling.singleCoreK, static_cast<int64_t>(kernelKL1)}};
+    Params params{{matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData->params.batchC},
+                  {aGM, bGM, cGM, biasMmadGm, perTokenScale, scale},
+                  {cGM, workspaceGm, scale, perTokenScale, nullptr, quantBmmTilingData->params.x1QuantMode, false,
+                   quantBmmTilingData->params.biasDtype},
+                  {AscendC::GetBlockNum(), matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
+                   quantBmmTilingData->streamKTiling.singleCoreK, static_cast<int64_t>(kernelKL1)}};
 
     MatmulKernel qbmm;
     qbmm(params);
