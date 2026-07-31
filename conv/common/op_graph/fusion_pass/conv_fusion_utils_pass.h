@@ -11,6 +11,7 @@
 #ifndef NN_CONV_FUSION_UTILS_PASS_H
 #define NN_CONV_FUSION_UTILS_PASS_H
 
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
