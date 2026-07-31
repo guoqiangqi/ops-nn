@@ -596,3 +596,45 @@ TEST_F(l2_rrelu_with_noise_test, ascend910B2_case_dtype_inconsistent)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
+
+// bf16 not training
+TEST_F(l2_rrelu_with_noise_test, ascend950_case_bf16_not_training)
+{
+    auto self = TensorDesc({5, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto noise = TensorDesc({5, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto lower = ScalarDesc(0.1f);
+    auto upper = ScalarDesc(0.5f);
+    bool training = false;
+    int64_t seed = 0;
+    int64_t offset = 0;
+    auto out = TensorDesc({5, 5}, ACL_BF16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+
+    auto ut = OP_API_UT(aclnnRReluWithNoise, INPUT(self, noise, lower, upper, training, seed, offset), OUTPUT(out));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+// bf16 training
+TEST_F(l2_rrelu_with_noise_test, ascend950_case_bf16_training)
+{
+    auto self = TensorDesc({5, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto noise = TensorDesc({5, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto lower = ScalarDesc(0.1f);
+    auto upper = ScalarDesc(0.5f);
+    bool training = true;
+    int64_t seed = 0;
+    int64_t offset = 0;
+    auto out = TensorDesc({5, 5}, ACL_BF16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+
+    auto ut = OP_API_UT(aclnnRReluWithNoise, INPUT(self, noise, lower, upper, training, seed, offset), OUTPUT(out));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+
+    ut.TestPrecision();
+}
