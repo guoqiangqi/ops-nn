@@ -56,10 +56,12 @@ constexpr int64_t NUM_FOUR = 4;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t NUM_TWELVE = 12;
 const std::string OP_NAME = "CTCLossV3";
+const char* const FLOAT_DTYPE_DESC = "float16, float32 or bfloat16";
+const char* const INT_DTYPE_DESC = "int32 or int64";
 
 class CTCLossV3Tiling {
 public:
-    explicit CTCLossV3Tiling(gert::TilingContext* ctx) : context(ctx){};
+    explicit CTCLossV3Tiling(gert::TilingContext* ctx) : context(ctx) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     bool CheckShapeInfo();
@@ -111,38 +113,41 @@ bool CTCLossV3Tiling::CheckDtypeInfo()
     auto nodeName = context->GetNodeName();
     auto logProbsDtype = context->GetInputDesc(0)->GetDataType();
     if (logProbsDtype != ge::DT_FLOAT16 && logProbsDtype != ge::DT_FLOAT && logProbsDtype != ge::DT_BF16) {
-        OP_LOGE(nodeName, "CTCLossV3: logProbsDtype must FP16 or FP32 or BF16");
+        OP_LOGE_FOR_INVALID_DTYPE(nodeName, "log_probs", Ops::Base::ToString(logProbsDtype).c_str(), FLOAT_DTYPE_DESC);
         return false;
     }
     auto targetsDtype = context->GetInputDesc(1)->GetDataType();
     if (targetsDtype != ge::DataType::DT_INT32 && targetsDtype != ge::DataType::DT_INT64) {
-        OP_LOGE(nodeName, "CTCLossV3: targetsDtype must be int32 or int64");
+        OP_LOGE_FOR_INVALID_DTYPE(nodeName, "targets", Ops::Base::ToString(targetsDtype).c_str(), INT_DTYPE_DESC);
         return false;
     }
     auto inputLengthsDesc = context->GetInputDesc(INPUT_INPUT_LENGTHS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputLengthsDesc);
     auto inputLengthsDtype = inputLengthsDesc->GetDataType();
     if (inputLengthsDtype != ge::DataType::DT_INT32 && inputLengthsDtype != ge::DataType::DT_INT64) {
-        OP_LOGE(nodeName, "CTCLossV3: inputLengthDtype must be int32 or int64");
+        OP_LOGE_FOR_INVALID_DTYPE(nodeName, "input_lengths", Ops::Base::ToString(inputLengthsDtype).c_str(),
+                                  INT_DTYPE_DESC);
         return false;
     }
     auto targetLengthsDtype = context->GetInputDesc(INPUT_TARGET_LENGTHS_IDX)->GetDataType();
     if (targetLengthsDtype != ge::DataType::DT_INT32 && targetLengthsDtype != ge::DataType::DT_INT64) {
-        OP_LOGE(nodeName, "CTCLossV3: targetLengthDtype must be int32 or int64");
+        OP_LOGE_FOR_INVALID_DTYPE(nodeName, "target_lengths", Ops::Base::ToString(targetLengthsDtype).c_str(),
+                                  INT_DTYPE_DESC);
         return false;
     }
     auto lossDtype = context->GetOutputDesc(0)->GetDataType();
     if (lossDtype != ge::DT_FLOAT16 && lossDtype != ge::DT_FLOAT && lossDtype != ge::DT_BF16) {
-        OP_LOGE(nodeName, "CTCLossV3: lossDtype must FP16 or FP32 or BF16");
+        OP_LOGE_FOR_INVALID_DTYPE(nodeName, "loss", Ops::Base::ToString(lossDtype).c_str(), FLOAT_DTYPE_DESC);
         return false;
     }
     auto logAlphaDtype = context->GetOutputDesc(1)->GetDataType();
     if (logAlphaDtype != ge::DT_FLOAT16 && logAlphaDtype != ge::DT_FLOAT && logAlphaDtype != ge::DT_BF16) {
-        OP_LOGE(nodeName, "CTCLossV3: logAlphaDtype must FP16 or FP32 or BF16");
+        OP_LOGE_FOR_INVALID_DTYPE(nodeName, "log_alpha", Ops::Base::ToString(logAlphaDtype).c_str(), FLOAT_DTYPE_DESC);
         return false;
     }
     if (logProbsDtype != lossDtype || lossDtype != logAlphaDtype) {
-        OP_LOGE(nodeName, "CTCLossV3: logProbs, loss, logAlpha Dtype must be same");
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName, "log_probs, loss and log_alpha", "mismatched",
+                                               "log_probs, loss and log_alpha dtypes must be same");
         return false;
     }
     return true;
@@ -156,20 +161,24 @@ bool CTCLossV3Tiling::CheckShapeInfoForN()
     OP_CHECK_NULL_WITH_CONTEXT(context, inputLengthsShape);
     auto const inputLengthsShapeVal = inputLengthsShape->GetStorageShape();
     OP_CHECK_IF(inputLengthsShapeVal.GetDimNum() != LOSS_DIM_NUM,
-                OP_LOGE(nodeName, "Check input_lengths shape failed, the dims of input_lengths not equal 1."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "input_lengths",
+                                             std::to_string(inputLengthsShapeVal.GetDimNum()).c_str(), "1"),
                 return false);
     inputLengthsN = inputLengthsShapeVal.GetDim(BATCH_DIM);
     auto const targetLengthsShape = context->GetInputShape(INPUT_TARGET_LENGTHS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, targetLengthsShape);
     auto const targetLengthsShapeVal = targetLengthsShape->GetStorageShape();
     OP_CHECK_IF(targetLengthsShapeVal.GetDimNum() != LOSS_DIM_NUM,
-                OP_LOGE(nodeName, "Check target_lengths shape failed, the dims not equal 1."), return false);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "target_lengths",
+                                             std::to_string(targetLengthsShapeVal.GetDimNum()).c_str(), "1"),
+                return false);
     targetLengthsN = targetLengthsShapeVal.GetDim(BATCH_DIM);
     auto const lossShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, lossShape);
     auto const lossShapeVal = lossShape->GetStorageShape();
     OP_CHECK_IF(lossShapeVal.GetDimNum() != LOSS_DIM_NUM,
-                OP_LOGE(nodeName, "Check loss shape failed, the dims of grad not equal 1."), return false);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "loss", std::to_string(lossShapeVal.GetDimNum()).c_str(), "1"),
+                return false);
     lossN = lossShapeVal.GetDim(BATCH_DIM);
     return true;
 }
@@ -181,8 +190,10 @@ bool CTCLossV3Tiling::CheckShapeInfoForCT()
     auto const logProbsShape = context->GetInputShape(INPUT_LOG_PROB_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, logProbsShape);
     auto const logProbsShapeVal = logProbsShape->GetStorageShape();
-    OP_CHECK_IF(logProbsShapeVal.GetDimNum() != PROB_DIM_NUM,
-                OP_LOGE(nodeName, "Check log_probs shape failed, the dims of log_probs not equal 3."), return false);
+    OP_CHECK_IF(
+        logProbsShapeVal.GetDimNum() != PROB_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "log_probs", std::to_string(logProbsShapeVal.GetDimNum()).c_str(), "3"),
+        return false);
     timeStep = logProbsShapeVal.GetDim(T_DIM);
     batchSize = logProbsShapeVal.GetDim(N_DIM);
     symbleSet = logProbsShapeVal.GetDim(C_DIM);
@@ -191,10 +202,13 @@ bool CTCLossV3Tiling::CheckShapeInfoForCT()
     auto const targetsShapeVal = targetsShape->GetStorageShape();
     targetsDimNum = targetsShapeVal.GetDimNum();
     OP_CHECK_IF(targetsDimNum != LOSS_DIM_NUM && targetsDimNum != TARGETS_DIM_NUM,
-                OP_LOGE(nodeName, "Check targets shape failed, the dims of targets not equal 1 or 2."), return false);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "targets", std::to_string(targetsDimNum).c_str(), "1 or 2"),
+                return false);
     targetsN = targetsNum = targetsShapeVal.GetDim(BATCH_DIM);
     auto ret = GetMaxTargetLengths();
-    OP_CHECK_IF(!ret, OP_LOGE(nodeName, "GetMaxTargetLengths failed."), return false);
+    OP_CHECK_IF(!ret,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "target_lengths", "GetMaxTargetLengths failed"),
+                return false);
     if (targetsDimNum > LOSS_DIM_NUM) {
         targetsNum = targetsNum * targetsShapeVal.GetDim(1);
         targetsDimLength = targetsShapeVal.GetDim(1);
@@ -205,8 +219,10 @@ bool CTCLossV3Tiling::CheckShapeInfoForCT()
     auto const logAlphaShape = context->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, logAlphaShape);
     auto const logAlphaShapeVal = logAlphaShape->GetStorageShape();
-    OP_CHECK_IF(logAlphaShapeVal.GetDimNum() != PROB_DIM_NUM,
-                OP_LOGE(nodeName, "Check logAlpha shape failed, the dims of grad not equal 3."), return false);
+    OP_CHECK_IF(
+        logAlphaShapeVal.GetDimNum() != PROB_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "log_alpha", std::to_string(logAlphaShapeVal.GetDimNum()).c_str(), "3"),
+        return false);
     logAlphaN = logAlphaShapeVal.GetDim(T_DIM);
     logAlphaT = logAlphaShapeVal.GetDim(N_DIM);
     alphaLength = logAlphaShapeVal.GetDim(C_DIM);
@@ -219,7 +235,9 @@ bool CTCLossV3Tiling::GetMaxTargetLengths()
     auto targetLengthsDtype = context->GetInputDesc(INPUT_TARGET_LENGTHS_IDX)->GetDataType();
     if (targetLengthsDtype == ge::DataType::DT_INT64) {
         const int64_t* targetLengthsValue = targetLengthsTensor->GetData<int64_t>();
-        OP_CHECK_IF(targetLengthsValue == nullptr, OP_LOGE(context->GetNodeName(), "Get const input failed."),
+        OP_CHECK_IF(targetLengthsValue == nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "target_lengths", "nullptr",
+                                                          "get const input failed"),
                     return false);
         for (int64_t i = 0; i < batchSize; i++) {
             maxTargetLength = std::max(maxTargetLength, static_cast<int64_t>(targetLengthsValue[i]));
@@ -227,7 +245,9 @@ bool CTCLossV3Tiling::GetMaxTargetLengths()
     } else if (targetLengthsDtype == ge::DataType::DT_INT32) {
         int32_t maxTargetLengthTmp = 1;
         const int32_t* targetLengthsValue = targetLengthsTensor->GetData<int32_t>();
-        OP_CHECK_IF(targetLengthsValue == nullptr, OP_LOGE(context->GetNodeName(), "Get const input failed."),
+        OP_CHECK_IF(targetLengthsValue == nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "target_lengths", "nullptr",
+                                                          "get const input failed"),
                     return false);
         for (int64_t i = 0; i < batchSize; i++) {
             maxTargetLengthTmp = std::max(maxTargetLengthTmp, static_cast<int32_t>(targetLengthsValue[i]));
@@ -248,14 +268,23 @@ bool CTCLossV3Tiling::CheckShapeInfo()
     bool NCheck = batchSize == inputLengthsN && inputLengthsN == targetLengthsN && targetLengthsN == lossN &&
                   lossN == logAlphaN;
     NCheck = targetsDimNum > 1 ? (NCheck && (batchSize == targetsN)) : NCheck;
-    OP_CHECK_IF(!NCheck, OP_LOGE(nodeName, "Check batchSize failed."), return false);
+    OP_CHECK_IF(
+        !NCheck,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "batch", "batch size of inputs and outputs must be same"),
+        return false);
 
-    OP_CHECK_IF(logAlphaN > MAX_BATCH, OP_LOGE(nodeName, "batchSize is too large, AICPU recommended."), return false);
+    OP_CHECK_IF(logAlphaN > MAX_BATCH,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName, "batch_size", std::to_string(logAlphaN).c_str(),
+                                                      "batchSize is too large, AICPU recommended"),
+                return false);
 
     bool TCheck = timeStep == logAlphaT;
-    OP_CHECK_IF(!TCheck, OP_LOGE(nodeName, "Check max time failed."), return false);
+    OP_CHECK_IF(!TCheck, OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "time_step", "max time must be same"),
+                return false);
     OP_CHECK_IF(symbleSet > MAX_SYMBOL_SET_LEN_V3 || maxTargetLength > MAX_LABEL_LEN,
-                OP_LOGE(nodeName, "symbleSet or max targetLength is too large, AICPU recommended."), return false);
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(nodeName, "symbol_set and max_target_length", "out of range",
+                                                       "AICPU recommended"),
+                return false);
     return true;
 }
 
@@ -280,7 +309,9 @@ ge::graphStatus CTCLossV3Tiling::Init()
     const auto* blankPtr = attrs->GetAttrPointer<int64_t>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, blankPtr);
     blankAtr = *blankPtr;
-    OP_CHECK_IF(blankAtr < 0 || blankAtr >= symbleSet, OP_LOGE(nodeName, "blank is pout of range, AICPU recommended."),
+    OP_CHECK_IF(blankAtr < 0 || blankAtr >= symbleSet,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName, "blank", std::to_string(blankAtr).c_str(),
+                                                      "blank is out of range, AICPU recommended"),
                 return false);
     const auto* zeroInfinityPtr = attrs->GetAttrPointer<int64_t>(ZERO_INFINITY_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, zeroInfinityPtr);
@@ -365,7 +396,7 @@ static ge::graphStatus TilingFunc4CTCLossV3(gert::TilingContext* context)
 {
     CTCLossV3Tiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "Init failed!");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "Init failed");
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunKernelTiling();
@@ -374,7 +405,7 @@ static ge::graphStatus TilingFunc4CTCLossV3(gert::TilingContext* context)
 ge::graphStatus TilingPrepare4CTCLossV3(gert::TilingParseContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE(OP_NAME.c_str(), "context is nullptr.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME.c_str(), "context", "nullptr", "context is nullptr");
         return ge::GRAPH_FAILED;
     }
     auto nodeName = context->GetNodeName();
@@ -385,14 +416,22 @@ ge::graphStatus TilingPrepare4CTCLossV3(gert::TilingParseContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(nodeName, "Failed to get core num."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    nodeName, "core_num", std::to_string(compileInfo->coreNum).c_str(), "Failed to get core num"),
+                return ge::GRAPH_FAILED);
     compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_CHECK_IF((compileInfo->sysWorkspaceSize <= 0U),
-                OP_LOGE(nodeName, "sysWorkspaceSize should be greater than or equal to zero"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName, "sys_workspace_size",
+                                                      std::to_string(compileInfo->sysWorkspaceSize).c_str(),
+                                                      "sysWorkspaceSize should be greater than or equal to zero"),
+                return ge::GRAPH_FAILED);
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(nodeName, "Failed to get ub size."),
+    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    nodeName, "ub_size", std::to_string(compileInfo->ubSizePlatForm).c_str(), "Failed to get ub size"),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context, "TilingPrepare4CTCLossV3 end.");
 
