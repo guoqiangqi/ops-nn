@@ -24,17 +24,7 @@ using namespace AscendC;
 extern "C" __global__ __aicore__ void cosine_embedding_loss(GM_ADDR x1, GM_ADDR x2, GM_ADDR target, GM_ADDR y,
                                                             GM_ADDR workspace, GM_ADDR tiling)
 {
-    if (g_coreType == AIC) {
-        return;
-    }
-    if (workspace == nullptr) {
-        return;
-    }
-    SetSysWorkspace(workspace);                   // sys area (used by SyncAll)
     GM_ADDR userWS = GetUserWorkspace(workspace); // per-core partial area
-    if (userWS == nullptr) {
-        return;
-    }
     REGISTER_TILING_DEFAULT(CosineEmbeddingLossTilingData);
     GET_TILING_DATA_WITH_STRUCT(CosineEmbeddingLossTilingData, tilingData, tiling);
     TPipe pipe;

@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -46,8 +47,10 @@ void FillStrides(int64_t dst[COSINE_EMBEDDING_LOSS_MAX_RANK], const std::vector<
 void FillCosineTiling(CosineEmbeddingLossTilingData& tilingData, const std::vector<int64_t>& outputShape,
                       int64_t reduceDim, const std::vector<int64_t>& x1OutStrides,
                       const std::vector<int64_t>& x2OutStrides, const std::vector<int64_t>& targetOutStrides,
-                      int64_t x1ReduceStride, int64_t x2ReduceStride, uint32_t reduction, float margin)
+                      int64_t x1ReduceStride, int64_t x2ReduceStride, uint32_t reduction, float margin,
+                      uint32_t fastPath, int64_t featureTile)
 {
+    tilingData = {};
     tilingData.n = Product(outputShape);
     tilingData.d = reduceDim;
     tilingData.dAlign = ((reduceDim + 15) / 16) * 16;
@@ -55,8 +58,10 @@ void FillCosineTiling(CosineEmbeddingLossTilingData& tilingData, const std::vect
     tilingData.tailRows = tilingData.n;
     tilingData.usedCoreNum = 1;
     tilingData.ubTileRows = 1;
+    tilingData.featureTile = featureTile;
     tilingData.reduceTmpBytes = 0;
     tilingData.reduction = reduction;
+    tilingData.fastPath = fastPath;
     tilingData.outputRank = static_cast<uint32_t>(outputShape.size());
     tilingData.xBroadcastRank = static_cast<uint32_t>(outputShape.size() + 1);
     tilingData.margin = margin;
@@ -74,29 +79,31 @@ void RunCosineKernel(const std::vector<float>& x1Host, const std::vector<float>&
                      const std::vector<float>& targetHost, const std::vector<int64_t>& outputShape, int64_t reduceDim,
                      const std::vector<int64_t>& x1OutStrides, const std::vector<int64_t>& x2OutStrides,
                      const std::vector<int64_t>& targetOutStrides, int64_t x1ReduceStride, int64_t x2ReduceStride,
-                     uint32_t reduction, float margin, std::vector<float>& yHost)
+                     uint32_t reduction, float margin, std::vector<float>& yHost,
+                     uint32_t fastPath = COSINE_EMBEDDING_LOSS_GENERIC_PATH, int64_t featureTile = 0)
 {
-    const size_t matrixBytes = x1Host.size() * sizeof(float);
+    const size_t x1Bytes = x1Host.size() * sizeof(float);
+    const size_t x2Bytes = x2Host.size() * sizeof(float);
     const size_t targetBytes = targetHost.size() * sizeof(float);
     const size_t outputBytes = yHost.size() * sizeof(float);
     const size_t tilingBytes = sizeof(CosineEmbeddingLossTilingData);
 
-    auto* x1 = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(matrixBytes));
-    auto* x2 = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(matrixBytes));
+    auto* x1 = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(x1Bytes));
+    auto* x2 = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(x2Bytes));
     auto* target = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(targetBytes));
     auto* y = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(outputBytes));
     auto* workspace = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(WORKSPACE_SIZE));
     auto* tiling = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(tilingBytes));
 
-    std::memcpy(x1, x1Host.data(), matrixBytes);
-    std::memcpy(x2, x2Host.data(), matrixBytes);
+    std::memcpy(x1, x1Host.data(), x1Bytes);
+    std::memcpy(x2, x2Host.data(), x2Bytes);
     std::memcpy(target, targetHost.data(), targetBytes);
     std::memset(y, 0, outputBytes);
     std::memset(workspace, 0, WORKSPACE_SIZE);
 
     auto* tilingData = reinterpret_cast<CosineEmbeddingLossTilingData*>(tiling);
     FillCosineTiling(*tilingData, outputShape, reduceDim, x1OutStrides, x2OutStrides, targetOutStrides, x1ReduceStride,
-                     x2ReduceStride, reduction, margin);
+                     x2ReduceStride, reduction, margin, fastPath, featureTile);
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(0);
@@ -193,4 +200,93 @@ TEST_F(CosineEmbeddingLossArch35Kernel, none_fp32_broadcast_x_and_target)
     EXPECT_NEAR(y[1], 0.8f, 1e-4f);
     EXPECT_NEAR(y[2], 0.0f, 1e-4f);
     EXPECT_NEAR(y[3], 0.8f, 1e-4f);
+}
+
+TEST_F(CosineEmbeddingLossArch35Kernel, fast_none_fp32_feature_tail)
+{
+    constexpr int64_t featureSize = 70;
+    std::vector<float> x1(2 * featureSize, 0.0f);
+    std::vector<float> x2(2 * featureSize, 0.0f);
+    x1[0] = 1.0f;
+    x2[0] = 1.0f;
+    x1[featureSize] = 1.0f;
+    x2[featureSize + 1] = 1.0f;
+    std::vector<float> target = {1.0f, -1.0f};
+    std::vector<float> y(2, 0.0f);
+
+    RunCosineKernel(x1, x2, target, {2}, featureSize, {featureSize}, {featureSize}, {1}, 1, 1, 0, 0.2f, y,
+                    COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH, 64);
+
+    EXPECT_NEAR(y[0], 0.0f, 1e-4f);
+    EXPECT_NEAR(y[1], 0.0f, 1e-4f);
+}
+
+TEST_F(CosineEmbeddingLossArch35Kernel, fast_sum_and_mean_fp32)
+{
+    constexpr int64_t featureSize = 70;
+    std::vector<float> x1(2 * featureSize, 0.0f);
+    std::vector<float> x2(2 * featureSize, 0.0f);
+    x1[0] = 1.0f;
+    x2[0] = 1.0f;
+    x1[featureSize] = 1.0f;
+    x2[featureSize] = 1.0f;
+    std::vector<float> target = {1.0f, -1.0f};
+    std::vector<float> sumY(1, 0.0f);
+    std::vector<float> meanY(1, 0.0f);
+
+    RunCosineKernel(x1, x2, target, {2}, featureSize, {featureSize}, {featureSize}, {1}, 1, 1, 1, 0.2f, sumY,
+                    COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH, 64);
+    RunCosineKernel(x1, x2, target, {2}, featureSize, {featureSize}, {featureSize}, {1}, 1, 1, 2, 0.2f, meanY,
+                    COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH, 64);
+
+    EXPECT_NEAR(sumY[0], 0.8f, 1e-4f);
+    EXPECT_NEAR(meanY[0], 0.4f, 1e-4f);
+}
+
+TEST_F(CosineEmbeddingLossArch35Kernel, none_fp32_nan_inf_semantics)
+{
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    std::vector<float> x1 = {nan, 0.0f, inf, 0.0f, nan, 0.0f};
+    std::vector<float> x2 = {1.0f, 0.0f, inf, 0.0f, 1.0f, 0.0f};
+    std::vector<float> target = {-1.0f, 1.0f, 0.0f};
+    std::vector<float> y(3, 1.0f);
+
+    RunCosineKernel(x1, x2, target, {3}, 2, {2}, {2}, {1}, 1, 1, 0, 0.2f, y);
+
+    EXPECT_TRUE(std::isnan(y[0]));
+    EXPECT_TRUE(std::isnan(y[1]));
+    EXPECT_FLOAT_EQ(y[2], 0.0f);
+}
+
+TEST_F(CosineEmbeddingLossArch35Kernel, fast_sum_fp32_nan_propagates)
+{
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    std::vector<float> x1(64, 0.0f);
+    std::vector<float> x2(64, 0.0f);
+    x1[0] = nan;
+    x2[0] = 1.0f;
+    std::vector<float> target = {-1.0f};
+    std::vector<float> y(1, 0.0f);
+
+    RunCosineKernel(x1, x2, target, {1}, 64, {64}, {64}, {0}, 1, 1, 1, 0.2f, y,
+                    COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH, 64);
+
+    EXPECT_TRUE(std::isnan(y[0]));
+}
+
+TEST_F(CosineEmbeddingLossArch35Kernel, fast_mean_fp32_inf_produces_nan)
+{
+    const float inf = std::numeric_limits<float>::infinity();
+    std::vector<float> x1(64, 0.0f);
+    std::vector<float> x2(64, 0.0f);
+    x1[0] = inf;
+    x2[0] = inf;
+    std::vector<float> target = {1.0f};
+    std::vector<float> y(1, 0.0f);
+
+    RunCosineKernel(x1, x2, target, {1}, 64, {64}, {64}, {0}, 1, 1, 2, 0.2f, y,
+                    COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH, 64);
+
+    EXPECT_TRUE(std::isnan(y[0]));
 }

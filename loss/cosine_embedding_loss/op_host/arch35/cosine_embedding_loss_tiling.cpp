@@ -33,6 +33,7 @@
 #include "util/math_util.h"
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
+#include "../cosine_embedding_loss_common.h"
 #include "../../op_kernel/arch35/cosine_embedding_loss_tiling_data.h"
 
 using namespace ge;
@@ -45,7 +46,11 @@ constexpr size_t INPUT_TARGET = 2;
 constexpr size_t ATTR_MARGIN = 0;
 constexpr size_t ATTR_REDUCTION = 1;
 constexpr int64_t D_ALIGN = 16;
-constexpr int64_t WORKSPACE_BYTES = 1 * 1024 * 1024;
+constexpr int64_t VECTOR_LENGTH_FP32 = 64;
+constexpr int64_t OUTPUT_BLOCK_ELEMENTS_FP32 = 8;
+constexpr uint64_t UB_RESERVED_BYTES = 4UL * 1024UL;
+constexpr size_t SYS_WORKSPACE_BYTES = 16UL * 1024UL * 1024UL;
+namespace cel = ops::cosine_embedding_loss;
 
 bool IsSupportedDtype(ge::DataType dt) { return dt == ge::DT_FLOAT || dt == ge::DT_FLOAT16 || dt == ge::DT_INT32; }
 
@@ -58,62 +63,18 @@ bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& out)
     return true;
 }
 
-bool Product(const std::vector<int64_t>& dims, int64_t& elements)
+bool CheckedAlignUp(int64_t value, int64_t alignment, int64_t& aligned)
 {
-    elements = 1;
-    for (auto dim : dims) {
-        if (!CheckedMul(elements, dim, elements)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-bool ShapeToVector(const gert::Shape& shape, std::vector<int64_t>& dims)
-{
-    if (shape.GetDimNum() > COSINE_EMBEDDING_LOSS_MAX_RANK) {
+    if (value <= 0 || alignment <= 0) {
         return false;
     }
-    dims.clear();
-    dims.reserve(shape.GetDimNum());
-    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
-        const int64_t dim = shape.GetDim(i);
-        if (dim <= 0) {
-            return false;
-        }
-        dims.push_back(dim);
-    }
-    return true;
-}
-
-bool BroadcastShapes(const std::vector<int64_t>& lhs, const std::vector<int64_t>& rhs, std::vector<int64_t>& out)
-{
-    const size_t rank = std::max(lhs.size(), rhs.size());
-    if (rank > COSINE_EMBEDDING_LOSS_MAX_RANK) {
+    const int64_t remainder = value % alignment;
+    const int64_t increment = remainder == 0 ? 0 : alignment - remainder;
+    if (value > std::numeric_limits<int64_t>::max() - increment) {
         return false;
     }
-    out.assign(rank, 1);
-    for (size_t i = 0; i < rank; ++i) {
-        const int64_t lhsDim = i < lhs.size() ? lhs[lhs.size() - 1 - i] : 1;
-        const int64_t rhsDim = i < rhs.size() ? rhs[rhs.size() - 1 - i] : 1;
-        if (lhsDim != rhsDim && lhsDim != 1 && rhsDim != 1) {
-            return false;
-        }
-        out[rank - 1 - i] = std::max(lhsDim, rhsDim);
-    }
+    aligned = value + increment;
     return true;
-}
-
-std::vector<int64_t> ReduceAxis1Shape(const std::vector<int64_t>& xShape)
-{
-    std::vector<int64_t> reduced;
-    reduced.reserve(xShape.size() - 1);
-    for (size_t i = 0; i < xShape.size(); ++i) {
-        if (i != 1) {
-            reduced.push_back(xShape[i]);
-        }
-    }
-    return reduced;
 }
 
 std::string DimsToString(const std::vector<int64_t>& dims)
@@ -190,16 +151,22 @@ bool FillTargetOutputStrides(const std::vector<int64_t>& targetShape, const std:
     return true;
 }
 
-ge::graphStatus GetPlatform(gert::TilingContext* context, int64_t& coreNum)
+int64_t DtypeBytes(ge::DataType dtype)
+{
+    return dtype == ge::DT_FLOAT16 ? static_cast<int64_t>(sizeof(uint16_t)) : static_cast<int64_t>(sizeof(uint32_t));
+}
+
+ge::graphStatus GetPlatform(gert::TilingContext* context, int64_t& coreNum, uint64_t& ubSize)
 {
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto platform = platform_ascendc::PlatformAscendC(platformInfo);
     coreNum = static_cast<int64_t>(platform.GetCoreNumAiv());
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(
-        coreNum <= 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "platform", std::to_string(coreNum).c_str(),
-                                              "AIV core num should be positive"),
+        coreNum <= 0 || ubSize == 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "platform", "invalid",
+                                              "AIV core num and UB size should be positive"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -219,8 +186,9 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     int64_t coreNum = 0;
+    uint64_t ubSize = 0;
     OP_CHECK_IF(
-        GetPlatform(context, coreNum) != ge::GRAPH_SUCCESS,
+        GetPlatform(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid", "get platform failed"),
         return ge::GRAPH_FAILED);
 
@@ -255,17 +223,17 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
         return ge::GRAPH_FAILED;
     }
 
-    std::vector<int64_t> x1Dims;
-    std::vector<int64_t> x2Dims;
-    std::vector<int64_t> targetDims;
-    OP_CHECK_IF(!ShapeToVector(shp, x1Dims) || !ShapeToVector(x2StorageShape, x2Dims) ||
-                    !ShapeToVector(targetStorageShape, targetDims),
+    cel::Dims x1Dims;
+    cel::Dims x2Dims;
+    cel::Dims targetDims;
+    OP_CHECK_IF(!cel::RuntimeShapeToDims(shp, x1Dims) || !cel::RuntimeShapeToDims(x2StorageShape, x2Dims) ||
+                    !cel::RuntimeShapeToDims(targetStorageShape, targetDims),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "input", "invalid shape",
-                                                      "rank should be <= 8 and all runtime dimensions should be > 0"),
+                                                      "rank should be in [1, 8] and all runtime dimensions should be > 0"),
                 return ge::GRAPH_FAILED);
 
-    std::vector<int64_t> xBroadcastDims;
-    OP_CHECK_IF(!BroadcastShapes(x1Dims, x2Dims, xBroadcastDims),
+    cel::Dims xBroadcastDims;
+    OP_CHECK_IF(!cel::BroadcastShapes(x1Dims, x2Dims, xBroadcastDims),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     context->GetNodeName(), "x1 and x2",
                     (Ops::Base::ToString(shp) + " and " + Ops::Base::ToString(x2StorageShape)).c_str(),
@@ -277,9 +245,13 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
                                                          "broadcast rank should be at least 2 for axis=1 reduction"),
                 return ge::GRAPH_FAILED);
 
-    std::vector<int64_t> xReducedDims = ReduceAxis1Shape(xBroadcastDims);
-    std::vector<int64_t> outputDims;
-    OP_CHECK_IF(!BroadcastShapes(xReducedDims, targetDims, outputDims),
+    cel::Dims xReducedDims;
+    OP_CHECK_IF(!cel::RemoveAxis(xBroadcastDims, cel::kFeatureAxis, xReducedDims),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axis", "1",
+                                                      "failed to remove the feature axis"),
+                return ge::GRAPH_FAILED);
+    cel::Dims outputDims;
+    OP_CHECK_IF(!cel::BroadcastShapes(xReducedDims, targetDims, outputDims),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     context->GetNodeName(), "target",
                     (Ops::Base::ToString(targetStorageShape) + " to " + DimsToString(xReducedDims)).c_str(),
@@ -287,7 +259,7 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
                 return ge::GRAPH_FAILED);
 
     int64_t n = 0;
-    OP_CHECK_IF(!Product(outputDims, n) || n <= 0,
+    OP_CHECK_IF(!cel::ElementCount(outputDims, n) || n <= 0,
                 OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "y", "invalid shape size",
                                                           "output element count should be positive and fit int64"),
                 return ge::GRAPH_FAILED);
@@ -299,30 +271,25 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
     const char* reductionStr = attrs->GetAttrPointer<char>(ATTR_REDUCTION);
     OP_CHECK_NULL_WITH_CONTEXT(context, reductionStr);
     const float margin = marginPtr != nullptr ? *marginPtr : 0.0f;
-    uint32_t reduction = 2; // mean
-    if (strcmp(reductionStr, "none") == 0)
-        reduction = 0;
-    else if (strcmp(reductionStr, "sum") == 0)
-        reduction = 1;
-    else if (strcmp(reductionStr, "mean") != 0) {
+    uint32_t reduction = cel::kReductionMean;
+    if (!cel::ParseReduction(reductionStr, reduction)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "reduction", reductionStr,
                                               "reduction should be none, sum or mean");
         return ge::GRAPH_FAILED;
     }
 
-    const int64_t dAlign = Ops::Base::CeilAlign(d, D_ALIGN);
+    int64_t dAlign = 0;
+    OP_CHECK_IF(!CheckedAlignUp(d, D_ALIGN, dAlign),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "x1 and x2", "invalid shape size",
+                                                          "aligned feature dimension should fit int64"),
+                return ge::GRAPH_FAILED);
 
-    // "none": split rows across cores (each core writes its own y rows).
-    // "sum"/"mean": reduce on a single core (all rows on core 0) -> the scalar y[0] is
-    // produced with no cross-core barrier/atomic, which keeps the reduction path simple
-    // and robust (perf TODO: tree cross-core reduce).
-    int64_t rowsPerCore = Ops::Base::CeilDiv(n, coreNum);
+    // All modes split output rows across cores. sum/mean merge one fp32 partial per core
+    // through 32B-aligned workspace slots after the per-core row computation.
+    const int64_t availableCoreNum = std::min(coreNum, COSINE_EMBEDDING_LOSS_MAX_CORE_NUM);
+    int64_t rowsPerCore = Ops::Base::CeilDiv(n, availableCoreNum);
     int64_t usedCoreNum = Ops::Base::CeilDiv(n, rowsPerCore);
-    if (reduction != 0) {
-        rowsPerCore = n;
-        usedCoreNum = 1;
-    }
-    const int64_t tailRows = n - rowsPerCore * (usedCoreNum - 1);
+    int64_t tailRows = n - rowsPerCore * (usedCoreNum - 1);
 
     auto tiling = context->GetTilingData<CosineEmbeddingLossTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -337,12 +304,13 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
     tiling->tailRows = tailRows;
     tiling->usedCoreNum = usedCoreNum;
     tiling->ubTileRows = 1;
+    tiling->featureTile = 0;
     tiling->reduceTmpBytes = 0;
     tiling->reduction = reduction;
     tiling->outputRank = static_cast<uint32_t>(outputDims.size());
     tiling->xBroadcastRank = static_cast<uint32_t>(xBroadcastDims.size());
     tiling->margin = margin;
-    tiling->meanCoef = (reduction == 2 && n > 0) ? (1.0f / static_cast<float>(n)) : 1.0f;
+    tiling->meanCoef = (reduction == cel::kReductionMean && n > 0) ? (1.0f / static_cast<float>(n)) : 1.0f;
     tiling->eps = 1e-12f; // A2/A3 legacy: added inside sqrt(sum(x^2)+eps)
     for (size_t i = 0; i < outputDims.size(); ++i) {
         tiling->outputShape[i] = outputDims[i];
@@ -361,14 +329,48 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
     tiling->x1ReduceStride = x1FullStrides[1];
     tiling->x2ReduceStride = x2FullStrides[1];
 
+    const bool isContiguous2D = xBroadcastDims.size() == 2 && outputDims.size() == 1 &&
+                                tiling->x1ReduceStride == 1 && tiling->x2ReduceStride == 1 &&
+                                (tiling->targetOutStrides[0] == 0 || tiling->targetOutStrides[0] == 1);
+    if (isContiguous2D && ubSize > UB_RESERVED_BYTES) {
+        const int64_t availableBytes = static_cast<int64_t>(ubSize - UB_RESERVED_BYTES);
+        const int64_t rawFeatureTile = availableBytes / (2 * DtypeBytes(x1Dt));
+        const int64_t maxFeatureTile = Ops::Base::FloorAlign(rawFeatureTile, VECTOR_LENGTH_FP32);
+        if (maxFeatureTile >= VECTOR_LENGTH_FP32) {
+            const int64_t featureTile = d < maxFeatureTile ? Ops::Base::CeilAlign(d, VECTOR_LENGTH_FP32)
+                                                           : maxFeatureTile;
+            tiling->fastPath = COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH;
+            tiling->featureTile = featureTile;
+            tiling->reduceTmpBytes = 32;
+        }
+    }
+
+    if (tiling->fastPath == COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH && reduction == cel::kReductionNone &&
+        usedCoreNum > 1) {
+        // Each non-tail core owns complete 32B output blocks, so 4B MTE writes from different cores never overlap.
+        rowsPerCore = Ops::Base::CeilAlign(rowsPerCore, OUTPUT_BLOCK_ELEMENTS_FP32);
+        usedCoreNum = Ops::Base::CeilDiv(n, rowsPerCore);
+        tailRows = n - rowsPerCore * (usedCoreNum - 1);
+        tiling->rowsPerCore = rowsPerCore;
+        tiling->usedCoreNum = usedCoreNum;
+        tiling->tailRows = tailRows;
+    }
+
     auto workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
-    workspaces[0] = WORKSPACE_BYTES;
+    workspaces[0] = SYS_WORKSPACE_BYTES + static_cast<size_t>(usedCoreNum) *
+                                              COSINE_EMBEDDING_LOSS_WS_CORE_STRIDE * sizeof(float);
     context->SetBlockDim(usedCoreNum);
+    if (reduction != cel::kReductionNone) {
+        // The cross-core reduction calls SyncAll, so every launched AIV must be co-resident.
+        context->SetScheduleMode(1);
+    }
     context->SetTilingKey(0);
     OP_LOGD(context->GetNodeName(),
-            "CEL tiling: outputNum=%ld reduceDim=%ld xRank=%u outRank=%u cores=%ld rows/core=%ld tail=%ld red=%u", n, d,
-            tiling->xBroadcastRank, tiling->outputRank, usedCoreNum, rowsPerCore, tailRows, reduction);
+            "CEL tiling: outputNum=%ld reduceDim=%ld xRank=%u outRank=%u cores=%ld rows/core=%ld tail=%ld red=%u "
+            "fast=%u featureTile=%ld",
+            n, d, tiling->xBroadcastRank, tiling->outputRank, usedCoreNum, rowsPerCore, tailRows, reduction,
+            tiling->fastPath, tiling->featureTile);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -23,17 +23,28 @@
 #include <cstdint>
 
 constexpr uint32_t COSINE_EMBEDDING_LOSS_MAX_RANK = 8;
+constexpr uint32_t COSINE_EMBEDDING_LOSS_GENERIC_PATH = 0;
+constexpr uint32_t COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH = 1;
+constexpr uint32_t COSINE_EMBEDDING_LOSS_REDUCTION_NONE = 0;
+constexpr uint32_t COSINE_EMBEDDING_LOSS_REDUCTION_SUM = 1;
+constexpr uint32_t COSINE_EMBEDDING_LOSS_REDUCTION_MEAN = 2;
+constexpr int64_t COSINE_EMBEDDING_LOSS_WS_CORE_STRIDE = 8; // 8 fp32 = 32B per core
+constexpr int64_t COSINE_EMBEDDING_LOSS_MAX_CORE_NUM = 64;
+constexpr int64_t COSINE_EMBEDDING_LOSS_PARTIAL_BUF_ELEMS =
+    COSINE_EMBEDDING_LOSS_MAX_CORE_NUM * COSINE_EMBEDDING_LOSS_WS_CORE_STRIDE;
 
 struct CosineEmbeddingLossTilingData {
     int64_t n = 0;      // number of output loss elements before reduction
     int64_t d = 0;      // feature length: broadcast(x1, x2).shape[1]
-    int64_t dAlign = 0; // kept for diagnostics/UTs; scalar path does not use padded D
+    int64_t dAlign = 0; // kept for diagnostics and host/kernel contract checks
     int64_t rowsPerCore = 0;
     int64_t tailRows = 0;
     int64_t usedCoreNum = 0;
-    int64_t ubTileRows = 1;     // scalar generic path processes one output element at a time
-    int64_t reduceTmpBytes = 0; // scalar generic path has no UB reduce workspace
-    uint32_t reduction = 2;     // 0 none, 1 sum, 2 mean
+    int64_t ubTileRows = 1;
+    int64_t featureTile = 0;    // contiguous feature elements staged in UB per iteration
+    int64_t reduceTmpBytes = 0; // UB scratch used by the fast-path feature reduction
+    uint32_t reduction = COSINE_EMBEDDING_LOSS_REDUCTION_MEAN;
+    uint32_t fastPath = COSINE_EMBEDDING_LOSS_GENERIC_PATH;
     uint32_t outputRank = 0;
     uint32_t xBroadcastRank = 0;
     float margin = 0.0f;
