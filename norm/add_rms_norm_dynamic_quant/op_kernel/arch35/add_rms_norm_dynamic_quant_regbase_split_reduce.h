@@ -162,6 +162,7 @@ public:
             SubProcessRstd<true>(rstdLocal, 0, xGmOffset, masterLoop, powerTailLoop, powerTailTail, avgFactor_,
                                  epsilon_);
             // Process reducemax & Store (rmsout*smooth) to workSpace
+            SetOverflowMode<T_Y>(0);
             SubProcessReduceMax(scale1Local, scale2Local, rstdLocal, mIdx);
             // Process scale
             PipeBarrier<PIPE_V>();
@@ -169,6 +170,7 @@ public:
             // Copy out y
             PipeBarrier<PIPE_V>();
             SubProcessY(scale1Local, scale2Local, mIdx);
+            SetOverflowMode<T_Y>(oriOverflowMode_);
             // Copy out scale
             outQueueScale1_.EnQue<float>(scale1Local);
             if (hasY2Scale2_) {
@@ -369,7 +371,6 @@ private:
             SetFlag<HardEvent::MTE2_V>(eventMTE2V);
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 
-            SetOverflowMode<T_Y>(0);
             DispatchReduceMax<T_X, T_SMOOTH_SCALE, T_Y>(scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal,
                                                         betaLocal, smoothScale1Local, 0, baseNDtypeAlign_,
                                                         hasSmoothScale1_, hasBeta_);
@@ -378,7 +379,6 @@ private:
                                                             gammaLocal, betaLocal, smoothScale2Local, 0,
                                                             baseNDtypeAlign_, hasSmoothScale2_, hasBeta_);
             }
-            SetOverflowMode<T_Y>(oriOverflowMode_);
 
             inQueueGamma_.FreeTensor(gammaLocal);
             if (hasSmoothScale1_) {
