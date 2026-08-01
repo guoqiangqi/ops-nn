@@ -9,5 +9,9 @@
 # ----------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(apply_adam_w_quant "ascend910B1" "-DORIG_DTYPE_VAR=DT_FLOAT16")
+    if("ascend950" IN_LIST ASCEND_COMPUTE_UNIT OR "ascend950pr_9599" IN_LIST ASCEND_COMPUTE_UNIT)
+        AddOpTestCase(apply_adam_w_quant "ascend950pr_9599" "-DORIG_DTYPE_VAR=DT_FLOAT16 -D__CCE_AICORE__=350")
+    else()
+        AddOpTestCase(apply_adam_w_quant "ascend910B1" "-DORIG_DTYPE_VAR=DT_FLOAT16")
+    endif()
 endif()

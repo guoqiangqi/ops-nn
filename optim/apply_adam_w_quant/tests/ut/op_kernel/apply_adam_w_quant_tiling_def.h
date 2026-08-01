@@ -32,6 +32,7 @@ struct ApplyAdamWQuantTilingData {
     int64_t block_size;
     uint64_t one_core_do_block_num_per_row;
     uint64_t tiling_key;
+    uint64_t last_block_size;
 };
 
 using ApplyAdamWQuantTilingDataTest = ApplyAdamWQuantTilingData;
@@ -44,4 +45,9 @@ inline void InitApplyAdamWQuantTilingData(uint8_t* tiling, ApplyAdamWQuantTiling
 #define GET_TILING_DATA(tilingData, tilingPointer) \
     ApplyAdamWQuantTilingData tilingData;          \
     InitApplyAdamWQuantTilingData(tilingPointer, &tilingData)
+
+#ifndef GET_TILING_DATA_WITH_STRUCT
+#define GET_TILING_DATA_WITH_STRUCT(tilingStruct, tilingData, tilingPointer) \
+    tilingStruct tilingData = *reinterpret_cast<const tilingStruct*>(tilingPointer)
+#endif
 #endif // _APPLY_ADAM_W_QUANT_TILING_DEF_H_

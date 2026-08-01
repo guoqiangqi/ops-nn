@@ -178,6 +178,20 @@ TEST_F(ApplyAdamWQuantArch35Tiling, arch35_partial_last_block_fp32)
     Arch35TilingTest({100000}, {391}, 256, ge::DT_FLOAT, ge::GRAPH_SUCCESS, 100, 160);
 }
 
+TEST_F(ApplyAdamWQuantArch35Tiling, arch35_unaligned_partial_last_blocks_fp32)
+{
+    for (int64_t tail : {1, 7, 8, 9, 255}) {
+        SCOPED_TRACE(testing::Message() << "tail=" << tail);
+        Arch35TilingTest({256 + tail}, {2}, 256, ge::DT_FLOAT, ge::GRAPH_SUCCESS, 100, tail);
+    }
+}
+
+TEST_F(ApplyAdamWQuantArch35Tiling, arch35_short_absmax_rejected)
+{
+    // 257 个状态元素需要 2 个 absmax，不能按 floor(size / block_size) 仅提供 1 个。
+    Arch35TilingTest({257}, {1}, 256, ge::DT_FLOAT, ge::GRAPH_FAILED, 0);
+}
+
 TEST_F(ApplyAdamWQuantArch35Tiling, arch35_invalid_block_size_rejected)
 {
     // block_size != 256 应被拒绝

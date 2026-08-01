@@ -39,6 +39,8 @@ constexpr size_t INDEX_IN_M = 2;
 constexpr size_t INDEX_IN_V = 3;
 constexpr size_t INDEX_IN_QMAP_M = 4;
 constexpr size_t INDEX_IN_QMAP_V = 5;
+constexpr size_t INDEX_IN_ABSMAX_M = 6;
+constexpr size_t INDEX_IN_ABSMAX_V = 7;
 constexpr size_t INDEX_IN_STEP = 8;
 
 constexpr size_t INDEX_ATTR_LR = 0;
@@ -130,6 +132,10 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::CheckInputShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, qmapMShapePtr);
     auto qmapVShapePtr = tilingContext_->GetInputShape(INDEX_IN_QMAP_V);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, qmapVShapePtr);
+    auto absmaxMShapePtr = tilingContext_->GetInputShape(INDEX_IN_ABSMAX_M);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, absmaxMShapePtr);
+    auto absmaxVShapePtr = tilingContext_->GetInputShape(INDEX_IN_ABSMAX_V);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, absmaxVShapePtr);
     auto stepShapePtr = tilingContext_->GetInputShape(INDEX_IN_STEP);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, stepShapePtr);
 
@@ -139,12 +145,18 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::CheckInputShape()
     const gert::Shape& vShape = vShapePtr->GetStorageShape();
     const gert::Shape& qmapMShape = qmapMShapePtr->GetStorageShape();
     const gert::Shape& qmapVShape = qmapVShapePtr->GetStorageShape();
+    const gert::Shape& absmaxMShape = absmaxMShapePtr->GetStorageShape();
+    const gert::Shape& absmaxVShape = absmaxVShapePtr->GetStorageShape();
     const gert::Shape& stepShape = stepShapePtr->GetStorageShape();
 
     bool isDiffShape = !IsSameShape(varShape, gradShape) || !IsSameShape(varShape, mShape) ||
                        !IsSameShape(varShape, vShape);
     bool isQmapDiffShape = !IsSameShape(qmapMShape, qmapVShape) ||
                            static_cast<uint64_t>(qmapMShape.GetShapeSize()) != QMAP_SIZE;
+    uint64_t expectedAbsmaxSize =
+        CeilDiv(static_cast<uint64_t>(varShape.GetShapeSize()), static_cast<uint64_t>(blockSize_));
+    bool isAbsmaxDiffShape = static_cast<uint64_t>(absmaxMShape.GetShapeSize()) != expectedAbsmaxSize ||
+                             static_cast<uint64_t>(absmaxVShape.GetShapeSize()) != expectedAbsmaxSize;
     OP_CHECK_IF(isDiffShape,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
                                                       "var,grad,m,v should have same shape, please check."),
@@ -154,6 +166,11 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::CheckInputShape()
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
                                               "qmapM and qmapV should be same shape,shape is [256], please check."),
         return ge::GRAPH_FAILED);
+    OP_CHECK_IF(isAbsmaxDiffShape,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    tilingContext_->GetNodeName(), "parameter", "invalid",
+                    "absmaxM and absmaxV should each contain ceil(var size / block_size) elements, please check."),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(stepShape.GetDimNum() != 1 || stepShape.GetDim(0) != 1,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "parameter", "invalid",
                                                       "step should have only one element, please check."),

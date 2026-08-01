@@ -122,14 +122,8 @@ public:
 
             PipeSync<AscendC::HardEvent::MTE2_V>();
 
-            DeQuant(stateM, qMapM, absMaxM, calcBuf, singleBlockNum);
-            DeQuant(stateV, qMapV, absMaxV, calcBuf, singleBlockNum);
-            if (validSize < static_cast<uint32_t>(singleSize)) {
-                uint32_t paddingSize = singleSize - validSize;
-                AscendC::Duplicate<T>(stateM.template ReinterpretCast<T>()[validSize], static_cast<T>(0), paddingSize);
-                AscendC::Duplicate<T>(stateV.template ReinterpretCast<T>()[validSize], static_cast<T>(0), paddingSize);
-                AscendC::PipeBarrier<PIPE_V>();
-            }
+            DeQuant(stateM, qMapM, absMaxM, calcBuf, singleBlockNum, validSize);
+            DeQuant(stateV, qMapV, absMaxV, calcBuf, singleBlockNum, validSize);
             DataCopyIn<T_VAR_GRAD>(var, varGm[blockOffset], validSize);
             DataCopyIn<T_VAR_GRAD>(grad, gradGm[blockOffset], validSize);
             PipeSync<AscendC::HardEvent::MTE2_V>();
@@ -478,7 +472,7 @@ private:
         AscendC::LocalTensor<uint8_t> qNegMask = calcBuf.GetWithOffset<uint8_t>(maskBytes, offset);
         AscendC::LocalTensor<half> halfBuf = gatherOffset.template ReinterpretCast<half>();
 
-        const int32_t selRepeat = singleSize / REPEAT_NUM;
+        const int32_t selRepeat = singleSize / REPEAT_NUM_128;
 
         // idxI = int16(qState) — exact since values are 0-255
         AscendC::Cast<half, uint8_t>(halfBuf, qState, AscendC::RoundMode::CAST_NONE, singleSize);
@@ -510,12 +504,12 @@ private:
         AscendC::Adds<int16_t>(adjustedI, idxI, static_cast<int16_t>(1), singleSize);
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Select<int16_t, uint8_t>(idxI, normPosMask, adjustedI, idxI, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
-                                          REPEAT_NUM, selRepeat, {1, 1, 1, 8, 8, 8});
+                                          REPEAT_NUM_128, selRepeat, {1, 1, 1, 8, 8, 8});
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Adds<int16_t>(adjustedI, idxI, static_cast<int16_t>(-1), singleSize);
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Select<int16_t, uint8_t>(idxI, normNegMask, adjustedI, idxI, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
-                                          REPEAT_NUM, selRepeat, {1, 1, 1, 8, 8, 8});
+                                          REPEAT_NUM_128, selRepeat, {1, 1, 1, 8, 8, 8});
         AscendC::PipeBarrier<PIPE_V>();
 
         // Clamp to [0, 255]
@@ -595,16 +589,12 @@ private:
                                   AscendC::TBuf<>& calcBuf, int32_t singleBlockNum)
     {
         Normlize(state, absMax, calcBuf, singleBlockNum);
-        // Compensate DAV_3510 Div rounding so nonnegative v matches the validated golden codes; this is not a
-        // generic upper-on-tie rule. Signed m uses CheckSign, where the same positive bias would change semantics.
-        AscendC::Adds<T>(state, state, static_cast<T>(1e-7f), singleSize);
-        AscendC::PipeBarrier<PIPE_V>();
-
         BinarySearch(state, qMap, qState, calcBuf, singleBlockNum);
     }
 
     __aicore__ inline void DeQuant(const AscendC::LocalTensor<uint8_t>& state, const AscendC::LocalTensor<T>& qMap,
-                                   AscendC::LocalTensor<T>& absMax, AscendC::TBuf<>& calcBuf, int32_t singleBlockNum)
+                                   AscendC::LocalTensor<T>& absMax, AscendC::TBuf<>& calcBuf, int32_t singleBlockNum,
+                                   uint32_t validSize)
     {
         uint32_t offset = 0;
         AscendC::LocalTensor<T> dqState = calcBuf.GetWithOffset<T>(singleSize, offset);
@@ -633,7 +623,11 @@ private:
         uint32_t dstShape[2] = {static_cast<uint32_t>(singleBlockNum), blockSize};
         AscendC::Broadcast<T, BROADCAST_DIM2, BROADCAST_AXIS1>(absMaxBrcb, absMax, dstShape, srcShape);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Mul<T>(state.template ReinterpretCast<T>(), dqState, absMaxBrcb, singleSize);
+        if (validSize < static_cast<uint32_t>(singleSize)) {
+            AscendC::Duplicate<T>(state.template ReinterpretCast<T>(), static_cast<T>(0), singleSize);
+            AscendC::PipeBarrier<PIPE_V>();
+        }
+        AscendC::Mul<T>(state.template ReinterpretCast<T>(), dqState, absMaxBrcb, validSize);
         AscendC::PipeBarrier<PIPE_V>();
     }
 
