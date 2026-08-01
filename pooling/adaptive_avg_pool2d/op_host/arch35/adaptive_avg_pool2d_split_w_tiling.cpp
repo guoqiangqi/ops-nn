@@ -86,5 +86,5 @@ ge::graphStatus AdaptiveAvgPool2dSplitWTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dSplitWTiling, 3);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dSplitWTiling, 2);
 } // namespace optiling

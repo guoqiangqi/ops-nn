@@ -362,5 +362,5 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dSmallKernelTiling, 4);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dSmallKernelTiling, 3);
 } // namespace optiling
