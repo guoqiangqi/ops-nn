@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -125,9 +125,13 @@ static bool IsV2AiCoreSupport(const aclTensor* logProbs, const aclTensor* logAlp
 }
 
 // 根据size判断算子是否支持走aicore CTCLossV3Grad
-static bool IsV3AiCoreSupport(const aclTensor* logProbs, const aclTensor* logAlpha, const aclTensor* targets)
+static bool IsV3AiCoreSupport(const aclTensor* logProbs, const aclTensor* logAlpha, const aclTensor* targets,
+                              bool is910bSocVersion)
 {
     if (targets->IsEmpty()) {
+        return false;
+    }
+    if (!is910bSocVersion) {
         return false;
     }
     auto logAlphaShape = logAlpha->GetViewShape();
@@ -224,7 +228,9 @@ const aclTensor* CtcLossV2Grad(const aclTensor* gradOut, const aclTensor* logPro
 
     // 申请输出tensor的空间
     auto result = executor->AllocTensor(outputShape, logProbs->GetDataType(), op::Format::FORMAT_ND);
-    if (IsV3AiCoreSupport(logProbs, logAlpha, targets)) {
+    bool is910bSocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+                             GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
+    if (IsV3AiCoreSupport(logProbs, logAlpha, targets, is910bSocVersion)) {
         return CtcLossV3GradAiCore(gradOut, logProbs, targets, inputLengthsTensor, targetLengthsTensor,
                                    negLogLikelihood, logAlpha, blank, zeroInfinity, result, executor);
     } else if (IsV2AiCoreSupport(logProbs, logAlpha, targets, inputLengthsTensor) ||

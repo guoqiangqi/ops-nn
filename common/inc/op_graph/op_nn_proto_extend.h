@@ -2839,36 +2839,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(Cmo)
 
     /**
-    *@brief Creates a criterion that measures the loss given input tensors x1 x2 and a Tensor label y with values 1 or
-    -1.
-
-    *@par Inputs:
-    *@li x1: A ND Tensor with one of the following types: int8, uint8, int32, float16, float32, int16, int64, double.
-    *@li x2: A ND Tensor with one of the following types: int8, uint8, int32, float16, float32, int16, int64, double.
-    * x1 and x2 can be broadcast.
-    *@li target: A ND Tensor with one of the following types: int8, uint8, int32, float16, float32, int16, int64,
-    double.
-    * target and x1, x2 can be broadcast.\n
-
-    *@par Attributes:
-    *@li margin: An optional float32. Defaults to "0.0".
-    *@li reduction: An optional string. Defaults to "mean". \n
-
-    *@par Outputs:
-    *@li y: A ND Tensor with Must be float32.
-    *@par Third-party framework compatibility
-    * Compatible with the PyTorch operator CosineEmbeddingLoss.
-    */
-    REG_OP(CosineEmbeddingLoss)
-    .INPUT(x1, TensorType({DT_INT8, DT_UINT8, DT_INT16, DT_INT32, DT_INT64, DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
-    .INPUT(x2, TensorType({DT_INT8, DT_UINT8, DT_INT16, DT_INT32, DT_INT64, DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
-    .INPUT(target, TensorType({DT_INT8, DT_UINT8, DT_INT16, DT_INT32, DT_INT64, DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
-    .ATTR(margin, Float, 0)
-    .ATTR(reduction, String, "mean")
-    .OUTPUT(y, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(CosineEmbeddingLoss)
-
-    /**
     *@brief Count adam result. \n
 
     *@par Inputs:
