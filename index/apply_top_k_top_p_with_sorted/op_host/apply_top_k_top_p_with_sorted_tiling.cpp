@@ -33,6 +33,7 @@ constexpr int32_t SORTED_VALUE_INPUT_INDEX = 0;
 constexpr int32_t SORTED_INDICES_INPUT_INDEX = 1;
 constexpr int32_t P_INPUT_INDEX = 2;
 constexpr int32_t K_INPUT_INDEX = 3;
+constexpr int32_t LOGITS_INPUT_INDEX = 4;
 constexpr uint32_t DIM_INDEX0 = 0;
 constexpr uint32_t FLOAT_BYTES = 4;
 static std::map<ge::DataType, uint32_t> DTYPE_MAP = {{ge::DT_BF16, 2}, {ge::DT_FLOAT16, 1}, {ge::DT_FLOAT, 0}};
@@ -94,6 +95,7 @@ private:
     uint32_t iterateTimes_ = 0;
     uint32_t onlyTopK_ = 0;
     uint32_t onlyTopP_ = 0;
+    uint32_t useCompareSelect_ = 0;
     uint64_t platformUbSize_ = 0;
     NpuArch socVersion_;
 };
@@ -237,6 +239,7 @@ void ApplyTopKTopPWithSortedTiling::FillTilingData()
     tilingData.set_tailUbFactorElementAligned(tailUbFactorElementAligned_);
     tilingData.set_calUbSize(calUbSize_);
     tilingData.set_iterateTimes(iterateTimes_);
+    tilingData.set_useCompareSelect(useCompareSelect_);
 }
 
 void ApplyTopKTopPWithSortedTiling::PrintTilingData()
@@ -263,6 +266,17 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
     SetTilingKey();
     GetUsedCore();
     CalDataPerCore();
+
+    // Decide whether to use CompareSelect path for TopP-only
+    useCompareSelect_ = 0;
+    if (onlyTopP_ > 0) {
+        auto logitsShapePtr = tilingcontext->GetOptionalInputShape(LOGITS_INPUT_INDEX);
+        bool logitsAvailable = (logitsShapePtr != nullptr && logitsShapePtr->GetStorageShape().GetDimNum() > 0);
+        if (logitsAvailable && batchSize_ > 0 && vocabSize_ > 0) {
+            useCompareSelect_ = 1;
+        }
+    }
+
     FillTilingData();
     PrintTilingData();
 
