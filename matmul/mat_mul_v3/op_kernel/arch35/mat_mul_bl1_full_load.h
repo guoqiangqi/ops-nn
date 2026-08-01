@@ -65,7 +65,7 @@ __aicore__ inline void MatMulBFullLoadTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_
     Params params = {{tilingData.m, tilingData.n, tilingData.k, batch}, // shape
                      {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.k, tilingData.mL1, tilingData.nL1,
                       tilingData.kL1, tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum,
-                      tilingData.l0cDB, tilingData.rowStride},
+                      tilingData.l0cDB, 0, tilingData.ubDB, tilingData.rowStride},
                      {}, // epilogue args
                      {tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM, tilingData.baseN,
                       tilingData.baseK, tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt,
