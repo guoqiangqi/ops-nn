@@ -16,7 +16,13 @@
 #include <algorithm>
 
 static constexpr int INPUT_X1_IDX = 0;
+static constexpr int INPUT_X2_IDX = 1;
+static constexpr int INPUT_GAMMA_IDX = 2;
+static constexpr int INPUT_SCALES1_IDX = 3;
 static constexpr int INPUT_SCALE2_IDX = 4;
+static constexpr int INPUT_ZP1_IDX = 5;
+static constexpr int INPUT_ZP2_IDX = 6;
+static constexpr int INPUT_BETA_IDX = 7;
 static constexpr int OUTPUT_Y1_IDX = 0;
 static constexpr int OUTPUT_Y2_IDX = 1;
 static constexpr int OUTPUT_X_IDX = 2;
@@ -28,6 +34,93 @@ using namespace ge;
 namespace ops {
 static const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2,
                                                                   DT_FLOAT8_E4M3FN};
+
+static ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* context)
+{
+    auto x1Dtype = context->GetInputDataType(INPUT_X1_IDX);
+    auto x2Dtype = context->GetInputDataType(INPUT_X2_IDX);
+    auto gammaDtype = context->GetInputDataType(INPUT_GAMMA_IDX);
+    auto scales1Dtype = context->GetInputDataType(INPUT_SCALES1_IDX);
+    if (x1Dtype != x2Dtype || x1Dtype != gammaDtype) {
+        OP_LOGE(context, "The dtypes of x1, x2 and gamma should be the same, but got x1=%d, x2=%d, gamma=%d.",
+                static_cast<int>(x1Dtype), static_cast<int>(x2Dtype), static_cast<int>(gammaDtype));
+        return ge::GRAPH_FAILED;
+    }
+    if (x1Dtype != scales1Dtype && scales1Dtype != ge::DT_FLOAT) {
+        OP_LOGE(context, "The dtype of scales1 should be fp32 when it is not the same as x1, x1=%d, scales1=%d.",
+                static_cast<int>(x1Dtype), static_cast<int>(scales1Dtype));
+        return ge::GRAPH_FAILED;
+    }
+    auto scales2Dtype = context->GetInputDataType(INPUT_SCALE2_IDX);
+    if (scales2Dtype != ge::DT_UNDEFINED && scales2Dtype != scales1Dtype) {
+        OP_LOGE(context, "The dtype of scales2 should be the same as scales1, scales1=%d, scales2=%d.",
+                static_cast<int>(scales1Dtype), static_cast<int>(scales2Dtype));
+        return ge::GRAPH_FAILED;
+    }
+    auto betaDtype = context->GetInputDataType(INPUT_BETA_IDX);
+    if (betaDtype != ge::DT_UNDEFINED && betaDtype != x1Dtype) {
+        OP_LOGE(context, "The dtype of beta should be the same as x1, x1=%d, beta=%d.", static_cast<int>(x1Dtype),
+                static_cast<int>(betaDtype));
+        return ge::GRAPH_FAILED;
+    }
+    auto zp1Dtype = context->GetInputDataType(INPUT_ZP1_IDX);
+    auto zp2Dtype = context->GetInputDataType(INPUT_ZP2_IDX);
+    bool hasZp1 = (zp1Dtype != ge::DT_UNDEFINED);
+    bool hasZp2 = (zp2Dtype != ge::DT_UNDEFINED);
+    if (hasZp2 && scales2Dtype == ge::DT_UNDEFINED) {
+        OP_LOGE(context, "The scales2 should not be null when zeroPoints2 exists.");
+        return ge::GRAPH_FAILED;
+    }
+    ge::DataType zpDtype = ge::DT_UNDEFINED;
+    if (hasZp1) {
+        zpDtype = zp1Dtype;
+    } else if (hasZp2) {
+        zpDtype = zp2Dtype;
+    }
+    if (zpDtype != ge::DT_UNDEFINED) {
+        if (x1Dtype == ge::DT_FLOAT) {
+            if (zpDtype != ge::DT_FLOAT) {
+                OP_LOGE(context, "The dtype of zero_points should be fp32 when x is fp32, but got %d.",
+                        static_cast<int>(zpDtype));
+                return ge::GRAPH_FAILED;
+            }
+        } else if (x1Dtype == ge::DT_FLOAT16) {
+            if (scales1Dtype == ge::DT_FLOAT) {
+                if (zpDtype != ge::DT_FLOAT && zpDtype != ge::DT_INT32) {
+                    OP_LOGE(context,
+                            "The dtype of zero_points should be fp32 or int32 when x is fp16 and scales1 is fp32, "
+                            "but got %d.",
+                            static_cast<int>(zpDtype));
+                    return ge::GRAPH_FAILED;
+                }
+            } else if (scales1Dtype == ge::DT_FLOAT16) {
+                if (zpDtype != ge::DT_FLOAT16) {
+                    OP_LOGE(context, "The dtype of zero_points should be fp16 when x and scales1 are fp16, but got %d.",
+                            static_cast<int>(zpDtype));
+                    return ge::GRAPH_FAILED;
+                }
+            }
+        } else if (x1Dtype == ge::DT_BF16) {
+            if (scales1Dtype == ge::DT_FLOAT) {
+                if (zpDtype != ge::DT_FLOAT && zpDtype != ge::DT_INT32) {
+                    OP_LOGE(context,
+                            "The dtype of zero_points should be fp32 or int32 when x is bf16 and scales1 is fp32, "
+                            "but got %d.",
+                            static_cast<int>(zpDtype));
+                    return ge::GRAPH_FAILED;
+                }
+            } else if (scales1Dtype == ge::DT_BF16) {
+                if (zpDtype != ge::DT_BF16) {
+                    OP_LOGE(context, "The dtype of zero_points should be bf16 when x and scales1 are bf16, but got %d.",
+                            static_cast<int>(zpDtype));
+                    return ge::GRAPH_FAILED;
+                }
+            }
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus InferShape4AddRmsNormQuant(gert::InferShapeContext* context)
 {
     OP_LOGD(context, "Begin to do InferShape4AddRmsNormQuant");
@@ -60,6 +153,9 @@ static ge::graphStatus InferShape4AddRmsNormQuant(gert::InferShapeContext* conte
 static graphStatus InferDataType4AddRmsNormQuant(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context, "Begin to do InferDataType4AddRmsNormQuant");
+    if (CheckInputDtypeCombination(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     ge::DataType yDtype = ge::DT_INT8;
     auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
@@ -117,6 +213,9 @@ static ge::graphStatus InferShape4AddRmsNormQuantV2(gert::InferShapeContext* con
 static graphStatus InferDataType4AddRmsNormQuantV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context, "Begin to do InferDataType4AddRmsNormQuantV2");
+    if (CheckInputDtypeCombination(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     ge::DataType yDtype = ge::DT_INT8;
     auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
