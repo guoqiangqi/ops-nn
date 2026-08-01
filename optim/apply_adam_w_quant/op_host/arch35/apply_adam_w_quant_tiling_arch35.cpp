@@ -27,7 +27,6 @@
 #include "error_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "../apply_adam_w_quant_tiling_def.h"
 #include "op_host/tiling_templates_registry.h"
 
 using namespace ge;
@@ -324,7 +323,7 @@ ge::graphStatus Tiling4ApplyAdamWQuant(gert::TilingContext* context)
 static ge::graphStatus TilingPrepare4ApplyAdamWQuant(gert::TilingParseContext* context)
 {
     OP_LOGD(context, "TilingPrepare4ApplyAdamWQuant enter.");
-    auto compileInfo = context->GetCompiledInfo<Tiling4ApplyAdamWQuantCompileInfo>();
+    auto compileInfo = context->GetCompiledInfo<ApplyAdamWQuantRegbaseCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     OP_LOGD(context, "TilingPrepare4ApplyAdamWQuant exit.");
     return ge::GRAPH_SUCCESS;
@@ -332,5 +331,5 @@ static ge::graphStatus TilingPrepare4ApplyAdamWQuant(gert::TilingParseContext* c
 
 IMPL_OP_OPTILING(ApplyAdamWQuant)
     .Tiling(Tiling4ApplyAdamWQuant)
-    .TilingParse<Tiling4ApplyAdamWQuantCompileInfo>(TilingPrepare4ApplyAdamWQuant);
+    .TilingParse<ApplyAdamWQuantRegbaseCompileInfo>(TilingPrepare4ApplyAdamWQuant);
 } // namespace optiling

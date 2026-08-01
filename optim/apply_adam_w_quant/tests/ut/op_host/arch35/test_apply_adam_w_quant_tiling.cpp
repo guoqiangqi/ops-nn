@@ -22,7 +22,6 @@
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
-#include "../../../../op_host/apply_adam_w_quant_tiling_def.h"
 #include "../../../../op_host/arch35/apply_adam_w_quant_tiling_arch35.h"
 #include "log/log.h"
 #include "ut_op_common.h"
@@ -73,7 +72,7 @@ static void Arch35TilingTest(std::initializer_list<int64_t> varShape,    // var/
     fe::PlatFormInfos platform_info;
     platform_info.Init();
 
-    optiling::Tiling4ApplyAdamWQuantCompileInfo compile_info;
+    optiling::ApplyAdamWQuantRegbaseCompileInfo compile_info;
 
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);

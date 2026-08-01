@@ -22,6 +22,8 @@
 #include "../../op_kernel/arch35/apply_adam_w_quant_tiling_data.h"
 
 namespace optiling {
+struct ApplyAdamWQuantRegbaseCompileInfo {};
+
 class ApplyAdamWQuantRegbaseTiling {
 public:
     explicit ApplyAdamWQuantRegbaseTiling(gert::TilingContext* context) : tilingContext_(context) {}

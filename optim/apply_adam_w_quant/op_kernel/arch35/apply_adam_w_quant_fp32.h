@@ -133,7 +133,7 @@ public:
             PipeSync<AscendC::HardEvent::MTE2_V>();
 
             UpdateStateAndParamFp32(stateM.template ReinterpretCast<T>(), stateV.template ReinterpretCast<T>(), grad,
-                                    var, calcBuf, validSize);
+                                    var, validSize);
             PipeSync<AscendC::HardEvent::V_MTE3>();
 
             DataCopyOut<T>(varRefGm[blockOffset], var, validSize);
@@ -593,6 +593,8 @@ private:
                                       AscendC::TBuf<>& calcBuf, int32_t singleBlockNum)
     {
         NormlizeFp32(state, absMax, calcBuf, singleBlockNum);
+        // Compensate DAV_3510 Div rounding so nonnegative v matches the validated golden codes; this is not a
+        // generic upper-on-tie rule. Signed m uses CheckSign, where the same positive bias would change semantics.
         AscendC::Adds<T>(state, state, static_cast<T>(1e-7f), singleSize);
         AscendC::PipeBarrier<PIPE_V>();
 
@@ -638,43 +640,15 @@ private:
     __aicore__ inline void UpdateStateAndParamFp32(const AscendC::LocalTensor<T>& dqStateM,
                                                    const AscendC::LocalTensor<T>& dqStateV,
                                                    AscendC::LocalTensor<T>& grad, AscendC::LocalTensor<T>& var,
-                                                   AscendC::TBuf<>& calcBuf, uint32_t validSize)
+                                                   uint32_t validSize)
     {
-        AscendC::LocalTensor<T> tmpVar = calcBuf.GetWithOffset<T>(singleSize, 0);
-        uint32_t count = validSize;
-
-        AscendC::Muls<T>(grad, grad, static_cast<T>(gnormScale), count);
-        AscendC::Muls<T>(dqStateM, dqStateM, static_cast<T>(beta1), count);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Muls<T>(tmpVar, grad, static_cast<T>(1 - beta1), count);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Add<T>(dqStateM, dqStateM, tmpVar, count);
-
-        AscendC::Muls<T>(dqStateV, dqStateV, static_cast<T>(beta2), count);
-        AscendC::Mul<T>(grad, grad, grad, count);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Muls<T>(tmpVar, grad, static_cast<T>(1 - beta2), count);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Add<T>(dqStateV, dqStateV, tmpVar, count);
-        AscendC::PipeBarrier<PIPE_V>();
-
-        AscendC::Sqrt<T>(tmpVar, dqStateV, count);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Adds<T>(tmpVar, tmpVar, static_cast<T>(eps * correction2), count);
-        AscendC::PipeBarrier<PIPE_V>();
-
-        AscendC::LocalTensor<T> tmpVar1 = grad;
-        AscendC::Muls<T>(tmpVar1, dqStateM, static_cast<T>(stepSize), count);
-        AscendC::PipeBarrier<PIPE_V>();
-
-        AscendC::Div<T>(tmpVar, tmpVar1, tmpVar, count);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Add<T>(var, var, tmpVar, count);
-        AscendC::PipeBarrier<PIPE_V>();
-
-        if (weightDecay > 0) {
-            AscendC::Muls<T>(var, var, static_cast<T>(1 - lr * weightDecay), count);
-        }
+        constexpr uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(T);
+        uint16_t repeatTimes = AscendC::CeilDivision(validSize, oneRepeatSize);
+        float weightDecayFactor = weightDecay > 0.0f ? 1.0f - lr * weightDecay : 1.0f;
+        asc_vf_call<AdamWQuantUpdateVF<T>>(
+            (__ubuf__ T*)dqStateM.GetPhyAddr(), (__ubuf__ T*)dqStateV.GetPhyAddr(), (__ubuf__ T*)var.GetPhyAddr(),
+            (__ubuf__ T*)grad.GetPhyAddr(), gnormScale, beta1, 1.0f - beta1, beta2, 1.0f - beta2, eps * correction2,
+            stepSize, weightDecayFactor, validSize, oneRepeatSize, repeatTimes);
     }
 
 private:
