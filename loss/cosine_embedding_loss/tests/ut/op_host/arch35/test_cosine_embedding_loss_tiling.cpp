@@ -159,14 +159,14 @@ protected:
 
 TEST_F(CosineEmbeddingLossArch35Tiling, none_fp32)
 {
-    RunTilingCase({2, 3, 4}, {2, 3, 4}, {2, 4}, {2, 4}, {2, 4}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, 0.2f,
-                  "none", true, REDUCTION_NONE, 8, 3);
+    RunTilingCase({2, 3, 4}, {2, 3, 4}, {2, 4}, {2, 4}, {2, 4}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, 0.2f, "none",
+                  true, REDUCTION_NONE, 8, 3);
 }
 
 TEST_F(CosineEmbeddingLossArch35Tiling, mean_fp16_broadcast_x)
 {
-    RunTilingCase({1, 3, 4}, {2, 3, 1}, {4}, {1}, {2, 4}, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, 0.5f,
-                  "mean", true, REDUCTION_MEAN, 8, 3);
+    RunTilingCase({1, 3, 4}, {2, 3, 1}, {4}, {1}, {2, 4}, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, 0.5f, "mean",
+                  true, REDUCTION_MEAN, 8, 3);
 }
 
 TEST_F(CosineEmbeddingLossArch35Tiling, sum_int32_target_adds_leading_broadcast_dim)
@@ -201,8 +201,7 @@ TEST_F(CosineEmbeddingLossArch35Tiling, invalid_x_broadcast)
 
 TEST_F(CosineEmbeddingLossArch35Tiling, invalid_broadcast_rank)
 {
-    RunTilingCase({3}, {3}, {}, {}, {}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, 0.0f, "none", false,
-                  REDUCTION_NONE);
+    RunTilingCase({3}, {3}, {}, {}, {}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, 0.0f, "none", false, REDUCTION_NONE);
 }
 
 TEST_F(CosineEmbeddingLossArch35Tiling, invalid_reduction)
