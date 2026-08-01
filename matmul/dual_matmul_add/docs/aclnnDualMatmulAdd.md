@@ -40,8 +40,8 @@
 ```cpp
 aclnnStatus aclnnDualMatmulAddGetWorkspaceSize(
   const aclTensor *x,
-  const aclTensor *w_high,
-  const aclTensor *w_low,
+  const aclTensor *wHigh,
+  const aclTensor *wLow,
   const aclTensor *y,
   float            wLowScale,
   int8_t           yDtype,
@@ -90,27 +90,27 @@ aclnnStatus aclnnDualMatmulAdd(
         <td>BFLOAT16</td>
         <td>ND</td>
         <td>2</td>
-        <td>×</td>
+        <td>√</td>
       </tr>
       <tr>
-        <td>w_high</td>
+        <td>wHigh</td>
         <td>输入</td>
         <td>表示高位权重，对应公式中的W_high。</td>
         <td><li>数据类型必须为BF16，与x一致。</li><li>transpose_w=false时shape为[K, N]；transpose_w=true时shape为[N, K]。</li></td>
         <td>BFLOAT16</td>
         <td>ND</td>
         <td>2</td>
-        <td>×</td>
+        <td>√</td>
       </tr>
       <tr>
-        <td>w_low</td>
+        <td>wLow</td>
         <td>输入</td>
         <td>表示低位残差权重，对应公式中的W_low。</td>
         <td><li>数据类型必须为BF16，与x一致。</li><li>shape必须与w_high完全一致。</li></td>
         <td>BFLOAT16</td>
         <td>ND</td>
         <td>2</td>
-        <td>×</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>y</td>
@@ -120,7 +120,7 @@ aclnnStatus aclnnDualMatmulAdd(
         <td>FLOAT32</td>
         <td>ND</td>
         <td>2</td>
-        <td>×</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>wLowScale</td>
@@ -254,7 +254,7 @@ aclnnStatus aclnnDualMatmulAdd(
 - **输入数据类型**：x、w_high、w_low必须为BFLOAT16。
 - **输出数据类型**：当前代码仅实现了FP32输出（yDtype=0），BF16输出（yDtype=1）暂未实现。yDtype为其他值将报错返回ACLNN_ERR_PARAM_INVALID。
 - **数据格式**：x、w_high、w_low、y均仅支持ND格式。
-- **连续性**：x、w_high、w_low、y均仅支持连续Tensor，不支持非连续Tensor。
+- **连续性**：x、w_high、w_low、y均支持非连续Tensor。
 - **维度**：x、w_high、w_low、y均为2维。
 - **Shape约束**：
   - x的shape为[M, K]，w_high的shape为[K, N]，w_low的shape与w_high完全一致。
@@ -264,7 +264,7 @@ aclnnStatus aclnnDualMatmulAdd(
   - M、K、N取值范围为(0, INT32_MAX]。
 - **wLowScale约束**：仅支持1/256（0.00390625），不能为NaN或Inf。
 - **yDtype约束**：仅支持0（FP32），其他值将报错。
-- **转置**：aclnn接口本身不接收转置属性。如需转置，调用方应在传入前对tensor做permute处理。
+- **转置**：aclnn接口本身不接收转置属性。如需转置，调用方应在传入前对tensor做permute处理，算子支持非连续Tensor，无需额外做contiguous。
 
 ## 离线权重拆分工具
 
@@ -345,7 +345,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出
-  // x: BF16 [128, 256], w_high/w_low: BF16 [256, 128], y: FP32 [128, 128]
+  // x: BF16 [128, 256], wHigh/wLow: BF16 [256, 128], y: FP32 [128, 128]
   std::vector<int64_t> xShape = {128, 256};
   std::vector<int64_t> wShape = {256, 128};
   std::vector<int64_t> yShape = {128, 128};

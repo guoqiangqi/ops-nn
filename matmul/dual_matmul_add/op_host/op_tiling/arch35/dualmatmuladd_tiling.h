@@ -32,9 +32,32 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
+    // Extract phases
+    void ExtractDtype();
+    void ExtractFormat();
+    ge::graphStatus ExtractAttrs();
+    ge::graphStatus ExtractShape();
+
+    // Validate phases
+    ge::graphStatus ValidateDtype();
+    ge::graphStatus ValidateFormat();
+    ge::graphStatus ValidateShape();
+    ge::graphStatus ValidateAttrs();
+
+    // Tiling calculation phases
+    void CalcBaseMN();
+    void CalcBasicBlock();
+    void CalcBaseK();
+    void CalcKL1();
+    void CalcCoreNum();
+    void SetTilingData();
+
     uint64_t m_{0};
     uint64_t n_{0};
     uint64_t k_{0};
+    uint64_t wHighK_{0};
+    uint64_t wLowK_{0};
+    uint64_t wLowN_{0};
     float scale_{0.00390625f};
     bool transX_{false};
     bool transW_{false};
@@ -46,6 +69,11 @@ private:
     uint64_t l0cSize_{0};
     uint64_t ubSize_{0};
     uint64_t tilingKey_{0};
+    uint64_t baseM_{0};
+    uint64_t baseN_{0};
+    uint64_t baseK_{0};
+    uint64_t kL1_{0};
+    uint64_t usedCoreNum_{0};
     DualMatmulAddTilingData tilingData_{};
 };
 
