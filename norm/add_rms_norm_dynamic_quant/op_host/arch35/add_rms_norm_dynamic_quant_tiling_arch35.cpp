@@ -18,7 +18,6 @@
 
 namespace optiling {
 using namespace NormCheck;
-constexpr uint64_t V_LENGTH = 64; // vector register length for float32
 
 constexpr uint64_t EPS_ATTR_INDEX = 0;
 constexpr uint32_t LOG_2 = 2;
