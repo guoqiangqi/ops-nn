@@ -144,7 +144,7 @@ private:
     }
 
     __aicore__ inline void ComputeScaleAndOffset(int64_t batchIndex, int64_t rowLen, float& scale, float& offset,
-                                                  float& backScale)
+                                                 float& backScale)
     {
         const int64_t xBase = batchIndex * rowLen;
         float maxValue = -3.402823466e+38f;
