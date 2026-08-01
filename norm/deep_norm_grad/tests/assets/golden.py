@@ -193,7 +193,9 @@ def deep_norm_grad_input(
     alpha32 = torch.tensor(float(alpha), dtype=torch.float32)
     x32 = _to_torch_float32(x)
     gx32 = _to_torch_float32(gx)
-    mean32, rstd32 = _compute_mean_rstd(x32, gx32, rows, cols, semantic_shape, alpha32, epsilon)
+    mean32, rstd32 = _compute_mean_rstd(
+        x32, gx32, rows, cols, semantic_shape, alpha32, epsilon
+    )
     mean = _to_numpy_float32(mean32)
     rstd = _to_numpy_float32(rstd32)
     return [dy, x, gx, gamma, mean, rstd]

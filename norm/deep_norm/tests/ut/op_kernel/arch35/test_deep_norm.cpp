@@ -86,10 +86,8 @@ void RunPartialLoadCase(const PartialLoadCase& testCase)
     auto betaData = reinterpret_cast<T*>(beta);
     auto gammaData = reinterpret_cast<T*>(gamma);
     for (uint32_t i = 0; i < total; ++i) {
-        float xValue =
-            testCase.zeroVariance ? 0.0f : static_cast<float>(static_cast<int32_t>(i % 17) - 8) * 0.03125f;
-        float gxValue =
-            testCase.zeroVariance ? 0.0f : static_cast<float>(static_cast<int32_t>(i % 13) - 6) * 0.015625f;
+        float xValue = testCase.zeroVariance ? 0.0f : static_cast<float>(static_cast<int32_t>(i % 17) - 8) * 0.03125f;
+        float gxValue = testCase.zeroVariance ? 0.0f : static_cast<float>(static_cast<int32_t>(i % 13) - 6) * 0.015625f;
         xData[i] = static_cast<T>(xValue);
         gxData[i] = static_cast<T>(gxValue);
     }
@@ -111,17 +109,15 @@ void RunPartialLoadCase(const PartialLoadCase& testCase)
         float variance = 0.0f;
         for (uint32_t c = 0; c < cols; ++c) {
             uint32_t idx = r * cols + c;
-            float centered =
-                alpha * static_cast<float>(xData[idx]) + static_cast<float>(gxData[idx]) - expectMean[r];
+            float centered = alpha * static_cast<float>(xData[idx]) + static_cast<float>(gxData[idx]) - expectMean[r];
             variance += centered * centered;
         }
         expectRstd[r] = 1.0f / std::sqrt(variance / static_cast<float>(cols) + eps);
         for (uint32_t c = 0; c < cols; ++c) {
             uint32_t idx = r * cols + c;
-            float centered =
-                alpha * static_cast<float>(xData[idx]) + static_cast<float>(gxData[idx]) - expectMean[r];
-            expectY[idx] =
-                centered * expectRstd[r] * static_cast<float>(gammaData[c]) + static_cast<float>(betaData[c]);
+            float centered = alpha * static_cast<float>(xData[idx]) + static_cast<float>(gxData[idx]) - expectMean[r];
+            expectY[idx] = centered * expectRstd[r] * static_cast<float>(gammaData[c]) +
+                           static_cast<float>(betaData[c]);
         }
     }
 
