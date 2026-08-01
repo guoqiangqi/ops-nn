@@ -16,6 +16,9 @@ DEV="${DEV:-0}"
 # Control concurrency: lower = fewer SQLite conflicts, higher = faster
 # Default 4 is a good balance
 MAX_TASK="${MAX_TASK:-3}"
+generalization_ori_times="/mnt/workspace/gitCode/Nice_try/ops-nn-work/index/apply_top_k_top_p_with_sorted/tests/st/aclnnApplyTopKTopP/atk_output_V0/atk_aclnnApplyTopKTopP_single_topP_generalization_2026-07-28-20-17-25-047917/report/atk_aclnnApplyTopKTopP_single_topP_generalization_reports_2026-07-28-20-17-25.xlsx"
+largeScale_ori_times="/mnt/workspace/gitCode/Nice_try/ops-nn-work/index/apply_top_k_top_p_with_sorted/tests/st/aclnnApplyTopKTopP/atk_output_V0/atk_aclnnApplyTopKTopP_single_topP_largeScale_2026-07-28-20-19-25-248461/report/atk_aclnnApplyTopKTopP_single_topP_largeScale_reports_2026-07-28-20-19-26.xlsx"
+comprehensive_ori_times="/mnt/workspace/gitCode/Nice_try/ops-nn-work/index/apply_top_k_top_p_with_sorted/tests/st/aclnnApplyTopKTopP/atk_output_V0/atk_aclnnApplyTopKTopP_single_topP_comprehensive_2026-07-28-20-21-42-478035/report/atk_aclnnApplyTopKTopP_single_topP_comprehensive_reports_2026-07-28-20-21-43.xlsx"
 cd "$HERE"
 
 # Clean ATK cache to avoid SQLite corruption
@@ -23,9 +26,11 @@ cd "$HERE"
 # rm -rf ~/.atk/ /tmp/atk* atk_output/
 
 echo "ASCEND_CUSTOM_OPP_PATH=$ASCEND_CUSTOM_OPP_PATH"
-echo "task=accuracy dev=$DEV max_task=$MAX_TASK"
+echo "dev=$DEV max_task=$MAX_TASK"
 
 # Run with controlled concurrency to balance speed and stability
+
+# accuracy
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu \
@@ -34,25 +39,44 @@ echo "task=accuracy dev=$DEV max_task=$MAX_TASK"
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu \
-#     task -c atk_aclnnApplyTopKTopP_single_topP_generalization.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
-#     --max_task "$MAX_TASK" --performance_data 400,50,36
-
-# atk node --backend pyaclnn --devices "$DEV" \
-#     node --backend cpu --is_compare False node --backend pyaclnn --devices 0 --bm_file /mnt/workspace/gitCode/Nice_try/ops-nn-work/index/apply_top_k_top_p_with_sorted/tests/st/aclnnApplyTopKTopP/atk_output/ori_gen_prof/report/atk_aclnnApplyTopKTopP_single_topP_generalization_reports_2026-07-27-19-28-20.xlsx \
-#     task -c atk_aclnnApplyTopKTopP_single_topP_generalization.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
-#     --max_task "$MAX_TASK" --performance_data 400,50,36
+#     task -c atk_aclnnApplyTopKTopP_single_topP_largeScale.json -p executor_aclnnApplyTopKTopP.py --task accuracy -cp \
+#     --max_task "$MAX_TASK"
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu \
-#     task -c atk_aclnnApplyTopKTopP_single_topP_largeScale.json -p executor_aclnnApplyTopKTopP.py --task accuracy -cp \
+#     task -c atk_aclnnApplyTopKTopP_single_topP_comprehensive.json -p executor_aclnnApplyTopKTopP.py --task accuracy -cp \
 #     --max_task "$MAX_TASK"
+
+# performance
+
+# atk node --backend pyaclnn --devices "$DEV" \
+#     node --backend cpu \
+#     task -c atk_aclnnApplyTopKTopP_single_topP_generalization.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
+#     --max_task "$MAX_TASK" --performance_data 400,50,36
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu \
 #     task -c atk_aclnnApplyTopKTopP_single_topP_largeScale.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
 #     --max_task "$MAX_TASK" --performance_data 400,50,36
 
+# atk node --backend pyaclnn --devices "$DEV" \
+#     node --backend cpu \
+#     task -c atk_aclnnApplyTopKTopP_single_topP_comprehensive.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
+#     --max_task "$MAX_TASK" --performance_data 400,50,36
+
+# performance compare
+
 atk node --backend pyaclnn --devices "$DEV" \
-    node --backend cpu --is_compare False node --backend pyaclnn --devices 0 --bm_file /mnt/workspace/gitCode/Nice_try/ops-nn-work/index/apply_top_k_top_p_with_sorted/tests/st/aclnnApplyTopKTopP/atk_output/ori-lar-perf/report/atk_aclnnApplyTopKTopP_single_topP_largeScale_reports_2026-07-27-19-31-13.xlsx \
+    node --backend cpu --is_compare False node --backend pyaclnn --devices 0 --bm_file "$generalization_ori_times" \
+    task -c atk_aclnnApplyTopKTopP_single_topP_generalization.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
+    --max_task "$MAX_TASK" --performance_data 400,50,36
+
+atk node --backend pyaclnn --devices "$DEV" \
+    node --backend cpu --is_compare False node --backend pyaclnn --devices 0 --bm_file "$largeScale_ori_times" \
     task -c atk_aclnnApplyTopKTopP_single_topP_largeScale.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
+    --max_task "$MAX_TASK" --performance_data 400,50,36
+
+atk node --backend pyaclnn --devices "$DEV" \
+    node --backend cpu --is_compare False node --backend pyaclnn --devices 0 --bm_file "$comprehensive_ori_times" \
+    task -c atk_aclnnApplyTopKTopP_single_topP_comprehensive.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
     --max_task "$MAX_TASK" --performance_data 400,50,36
