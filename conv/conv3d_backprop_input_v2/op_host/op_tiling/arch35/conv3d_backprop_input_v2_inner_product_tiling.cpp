@@ -1533,6 +1533,78 @@ void Conv3DDXV2InnerProductTiling::CalStepK(L1TilingParams& l1Params, const L0Ti
         l1Params.stepKa = params2.stepKa;
         l1Params.stepKb = params2.stepKb;
     }
+
+    TryEnlargeStepKaByDisableL1PingPong(l1Params, l0Params);
+}
+
+uint64_t Conv3DDXV2InnerProductTiling::CalcLoadToA1TileSize(uint32_t stepKa, const L0TilingParams& l0Params) const
+{
+    bool isL1SplitHk = tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK;
+    int32_t hoCal = CalFmapH(static_cast<int32_t>(l0Params.baseM), isL1SplitHk);
+    uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
+    if (tilingRunInfo_.tilingHkWkMode == TILING_HK) {
+        kernelHW = runInfo_.kernel_w;
+    } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
+        kernelHW = ONE_U64;
+    }
+    uint64_t coutNum = std::max(static_cast<uint64_t>(stepKa) * l0Params.baseK / kernelHW, ONE_U64);
+    uint64_t nValue = static_cast<uint64_t>(hoCal) * runInfo_.dedy_w * runInfo_.stride_w;
+    if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK ||
+        (tilingRunInfo_.tilingHkWkMode == TILING_HK && runInfo_.dedx_w == 1)) {
+        nValue = BASIC_BLOCK_SIZE_256;
+    }
+    return nValue * coutNum * dtypeByteL0a_;
+}
+
+void Conv3DDXV2InnerProductTiling::TryEnlargeStepKaByDisableL1PingPong(L1TilingParams& l1Params,
+                                                                        const L0TilingParams& l0Params)
+{
+    if (l1Params.al1Pbuffer != DB_ON) {
+        return;
+    }
+
+    uint64_t curTileSize = CalcLoadToA1TileSize(l1Params.stepKa, l0Params);
+    constexpr uint64_t DN2NZ_LOW_BANDWIDTH_THRESHOLD = 32 * 1024;
+    if (curTileSize >= DN2NZ_LOW_BANDWIDTH_THRESHOLD) {
+        return;
+    }
+
+    constexpr uint64_t MIN_COMPUTE_BLOCK_FOR_CUBE_BOUND = 4096;
+    if (static_cast<uint64_t>(l0Params.baseM) * l0Params.baseN > MIN_COMPUTE_BLOCK_FOR_CUBE_BOUND) {
+        return;
+    }
+
+    L1TilingParams tryEqual = {DB_OFF, l1Params.bl1Pbuffer, 1, 1, l1Params.iterateOrder};
+    EqualL1MatchStepMNK(tryEqual, l0Params);
+
+    L1TilingParams tryLadder = {DB_OFF, l1Params.bl1Pbuffer, 1, 1, l1Params.iterateOrder};
+    LadderMatchStepMNK(tryLadder, l0Params);
+
+    const L1TilingParams* bestTry = nullptr;
+    if (IsL1ParamsValid(tryEqual, l0Params) && IsL1ParamsValid(tryLadder, l0Params)) {
+        bestTry = (tryEqual.stepKa + tryEqual.stepKb >= tryLadder.stepKa + tryLadder.stepKb) ? &tryEqual : &tryLadder;
+    } else if (IsL1ParamsValid(tryEqual, l0Params)) {
+        bestTry = &tryEqual;
+    } else if (IsL1ParamsValid(tryLadder, l0Params)) {
+        bestTry = &tryLadder;
+    }
+
+    if (bestTry == nullptr) {
+        return;
+    }
+
+    if (bestTry->stepKa < l1Params.stepKa * BUFFER_NUM_DB) {
+        return;
+    }
+
+    uint64_t newTileSize = CalcLoadToA1TileSize(bestTry->stepKa, l0Params);
+    if (newTileSize <= curTileSize) {
+        return;
+    }
+
+    l1Params.al1Pbuffer = DB_OFF;
+    l1Params.stepKa = bestTry->stepKa;
+    l1Params.stepKb = bestTry->stepKb;
 }
 
 void Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(L1TilingParams& l1Params,

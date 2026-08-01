@@ -189,6 +189,8 @@ protected:
     TilingRunInfo tilingRunInfo_;
 
 private:
+    void TryEnlargeStepKaByDisableL1PingPong(L1TilingParams& l1Params, const L0TilingParams& l0Params);
+    uint64_t CalcLoadToA1TileSize(uint32_t stepKa, const L0TilingParams& l0Params) const;
     bool CheckC04Enable();
     bool CheckBasicSplitKCondition();
 
