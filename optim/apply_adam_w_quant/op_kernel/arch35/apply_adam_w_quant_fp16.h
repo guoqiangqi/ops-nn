@@ -645,10 +645,10 @@ private:
         constexpr uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(T);
         uint16_t repeatTimes = AscendC::CeilDivision(validSize, oneRepeatSize);
         float weightDecayFactor = weightDecay > 0.0f ? 1.0f - lr * weightDecay : 1.0f;
-        asc_vf_call<AdamWQuantUpdateVF<T>>(
-            (__ubuf__ T*)dqStateM.GetPhyAddr(), (__ubuf__ T*)dqStateV.GetPhyAddr(), (__ubuf__ T*)var.GetPhyAddr(),
-            (__ubuf__ T*)grad.GetPhyAddr(), gnormScale, beta1, 1.0f - beta1, beta2, 1.0f - beta2, eps * correction2,
-            stepSize, weightDecayFactor, validSize, oneRepeatSize, repeatTimes);
+        asc_vf_call<AdamWQuantUpdateVF<T>>((__ubuf__ T*)dqStateM.GetPhyAddr(), (__ubuf__ T*)dqStateV.GetPhyAddr(),
+                                           (__ubuf__ T*)var.GetPhyAddr(), (__ubuf__ T*)grad.GetPhyAddr(), gnormScale,
+                                           beta1, 1.0f - beta1, beta2, 1.0f - beta2, eps * correction2, stepSize,
+                                           weightDecayFactor, validSize, oneRepeatSize, repeatTimes);
     }
 
 private:
