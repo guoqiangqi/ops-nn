@@ -518,6 +518,140 @@ static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsN
     return true;
 }
 
+static bool CheckScalesZeroPointsCombinationV2(const AddRmsNormQuantV2InputTensor& inputTensor)
+{
+    if (inputTensor.zeroPoints2Optional != nullptr && inputTensor.scales2Optional == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The scales2 should not be null when zeroPoints2 exists.");
+        return false;
+    }
+    return true;
+}
+
+static bool CheckDtypeCombinationV2(const AddRmsNormQuantV2InputTensor& inputTensor)
+{
+    auto x1Dtype = inputTensor.x1->GetDataType();
+    auto scales1Dtype = inputTensor.scales1->GetDataType();
+    if (nullptr != inputTensor.scales2Optional && inputTensor.scales2Optional->GetDataType() != scales1Dtype) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The dtype of scales2 should be the same as scales1, scales1 is %s, scales2 is %s.",
+                op::ToString(scales1Dtype).GetString().c_str(),
+                op::ToString(inputTensor.scales2Optional->GetDataType()).GetString().c_str());
+        return false;
+    }
+    if (nullptr != inputTensor.betaOptional && inputTensor.betaOptional->GetDataType() != x1Dtype) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The dtype of beta should be the same as x1, x1 is %s, beta is %s.",
+                op::ToString(x1Dtype).GetString().c_str(),
+                op::ToString(inputTensor.betaOptional->GetDataType()).GetString().c_str());
+        return false;
+    }
+    if (x1Dtype != scales1Dtype && scales1Dtype != op::DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The dtype of scales1 should be fp32 when it is not the same as x1, x1 is %s, scales1 is %s.",
+                op::ToString(x1Dtype).GetString().c_str(), op::ToString(scales1Dtype).GetString().c_str());
+        return false;
+    }
+    op::DataType zpDtype = op::DataType::DT_BOOL;
+    bool hasZeroPoints = false;
+    if (inputTensor.zeroPoints1Optional != nullptr) {
+        zpDtype = inputTensor.zeroPoints1Optional->GetDataType();
+        hasZeroPoints = true;
+    } else if (inputTensor.scales2Optional != nullptr && inputTensor.zeroPoints2Optional != nullptr) {
+        zpDtype = inputTensor.zeroPoints2Optional->GetDataType();
+        hasZeroPoints = true;
+    }
+    if (hasZeroPoints) {
+        if (x1Dtype == op::DataType::DT_FLOAT) {
+            if (zpDtype != op::DataType::DT_FLOAT) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "The dtype of zero_points should be fp32 when x is fp32, but got %s.",
+                        op::ToString(zpDtype).GetString().c_str());
+                return false;
+            }
+        } else if (x1Dtype == op::DataType::DT_FLOAT16) {
+            if (scales1Dtype == op::DataType::DT_FLOAT) {
+                if (zpDtype != op::DataType::DT_FLOAT && zpDtype != op::DataType::DT_INT32) {
+                    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                            "The dtype of zero_points should be fp32 or int32 when x is fp16 and scales1 is fp32, "
+                            "but got %s.",
+                            op::ToString(zpDtype).GetString().c_str());
+                    return false;
+                }
+            } else if (scales1Dtype == op::DataType::DT_FLOAT16) {
+                if (zpDtype != op::DataType::DT_FLOAT16) {
+                    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                            "The dtype of zero_points should be fp16 when x and scales1 are fp16, but got %s.",
+                            op::ToString(zpDtype).GetString().c_str());
+                    return false;
+                }
+            } else {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "The dtype of scales1 should be fp32 or fp16 when x is fp16, but got %s.",
+                        op::ToString(scales1Dtype).GetString().c_str());
+                return false;
+            }
+        } else if (x1Dtype == op::DataType::DT_BF16) {
+            if (scales1Dtype == op::DataType::DT_FLOAT) {
+                if (zpDtype != op::DataType::DT_FLOAT && zpDtype != op::DataType::DT_INT32) {
+                    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                            "The dtype of zero_points should be fp32 or int32 when x is bf16 and scales1 is fp32, "
+                            "but got %s.",
+                            op::ToString(zpDtype).GetString().c_str());
+                    return false;
+                }
+            } else if (scales1Dtype == op::DataType::DT_BF16) {
+                if (zpDtype != op::DataType::DT_BF16) {
+                    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                            "The dtype of zero_points should be bf16 when x and scales1 are bf16, but got %s.",
+                            op::ToString(zpDtype).GetString().c_str());
+                    return false;
+                }
+            } else {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "The dtype of scales1 should be fp32 or bf16 when x is bf16, but got %s.",
+                        op::ToString(scales1Dtype).GetString().c_str());
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static bool CheckFormatV2(const AddRmsNormQuantV2InputTensor& inputTensor,
+                          const AddRmsNormQuantV2OutputTensor& outputTensor)
+{
+    const auto checkNd = [](const aclTensor* t, const char* name) -> bool {
+        if (t == nullptr) {
+            return true;
+        }
+        if (t->GetFormat() != op::Format::FORMAT_ND) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "The format of %s should be ND, but got %s.",
+                    name, op::ToString(t->GetFormat()).GetString().c_str());
+            return false;
+        }
+        return true;
+    };
+    const char* names[] = {"x1", "x2", "gamma", "scales1", "beta", "scales2", "zeroPoints1", "zeroPoints2"};
+    const aclTensor* tensors[] = {inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.scales1,
+                                  inputTensor.betaOptional, inputTensor.scales2Optional,
+                                  inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional};
+    for (size_t i = 0; i < sizeof(tensors) / sizeof(tensors[0]); i++) {
+        if (!checkNd(tensors[i], names[i])) {
+            return false;
+        }
+    }
+    const char* outNames[] = {"y1", "y2", "resOut", "x"};
+    const aclTensor* outTensors[] = {outputTensor.y1Out, outputTensor.y2Out, outputTensor.resOut, outputTensor.xOut};
+    for (size_t i = 0; i < sizeof(outTensors) / sizeof(outTensors[0]); i++) {
+        if (!checkNd(outTensors[i], outNames[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor)
 {
     OP_CHECK_MAX_DIM(inputTensor.x1, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -573,6 +707,15 @@ static aclnnStatus CheckParamsV2(AddRmsNormQuantV2InputTensor& inputTensor, AddR
 
     // 1. 检查输入/输出的数据类型是否合法
     CHECK_RET(CheckDtypeValidV2(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID);
+
+    if (IsSocVersion950()) {
+        // 950: 检查 zeroPoints2/scales2 组合合法性
+        CHECK_RET(CheckScalesZeroPointsCombinationV2(inputTensor), ACLNN_ERR_PARAM_INVALID);
+        // 950: 检查输入/输出的数据类型组合是否合法
+        CHECK_RET(CheckDtypeCombinationV2(inputTensor), ACLNN_ERR_PARAM_INVALID);
+        // 950: 检查输入/输出的format是否合法
+        CHECK_RET(CheckFormatV2(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID);
+    }
 
     // 2. 检查输入/输出的shape大小
     CHECK_RET(CheckShapeDimV2(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID);

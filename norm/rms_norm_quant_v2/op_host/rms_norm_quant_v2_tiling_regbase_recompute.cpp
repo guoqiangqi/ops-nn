@@ -22,7 +22,6 @@ using namespace Ops::Base;
 using namespace ge;
 
 namespace optiling {
-constexpr int64_t R_MAX_VALUE = 16384;
 constexpr uint32_t CONST_ZERO = 0;
 constexpr uint32_t CONST_ONE = 1;
 constexpr uint32_t CONST_TWO = 2;

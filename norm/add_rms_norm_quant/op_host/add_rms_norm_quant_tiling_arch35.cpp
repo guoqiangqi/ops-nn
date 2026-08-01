@@ -30,7 +30,6 @@ constexpr uint32_t LEVEL_BUFFER_CNT = 3;
 constexpr uint32_t MULTI_FACTOR_2 = 2;
 constexpr uint32_t ZERO_POINTS1_BIN_OFFSET = 2;
 constexpr uint32_t SCALES2_BIN_OFFSET = 1;
-constexpr uint32_t FULL_LOAD_R_MAX = 16384;
 constexpr uint32_t ALIGN_SPACE = 256;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t CONST_ZERO = 0;
@@ -516,9 +515,6 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::GetShapeAttrsInfo()
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputShapeValue(), OP_LOGE(nodeName.c_str(), "The input shape relationship is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE(nodeName.c_str(), "The input dtype is invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE(nodeName.c_str(), "The output dtype is invalid."),
-                return ge::GRAPH_FAILED);
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(nodeName.c_str(), "Set input shape failed."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -636,7 +632,8 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetTilingParams()
     // 1. 全载模板修改
     int64_t tmpPower = 0;
     int64_t fullLoadBaseM = CalFullLoadBaseM(tilingParams.numN, tmpPower);
-    if (fullLoadBaseM >= 1 && tilingParams.numN <= FULL_LOAD_R_MAX) {
+    int64_t fullLoadRMax = 2 * static_cast<int64_t>(tilingParams.vecLength) * tilingParams.vecLength * 2;
+    if (fullLoadBaseM >= 1 && tilingParams.numN <= fullLoadRMax) {
         tilingParams.baseN = tilingParams.numN;
         tilingParams.baseM = std::min(fullLoadBaseM, static_cast<int64_t>(tilingParams.mPerCore));
         tilingParams.powerSplit = tmpPower;

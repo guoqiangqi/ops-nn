@@ -83,10 +83,62 @@ void CopyInputDimsToOutput(size_t inputIdx, size_t outputIdx, gert::InferShapeCo
 constexpr size_t INPUT_X = 0;
 constexpr size_t INPUT_GAMMA = 1;
 constexpr size_t INPUT_BETA = 2;
+constexpr size_t INPUT_SCALE = 3;
+constexpr size_t INPUT_OFFSET = 4;
 
 constexpr size_t OUTPUT_Y = 0;
 constexpr size_t OUTPUT_RES_OUT = 1;
 constexpr size_t ATTR_DST_TYPE = 3;
+
+static ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* context)
+{
+    auto xDtype = context->GetInputDataType(INPUT_X);
+    auto gammaDtype = context->GetInputDataType(INPUT_GAMMA);
+    if (xDtype != gammaDtype) {
+        OP_LOGE(context, "The dtypes of x and gamma should be the same, but got x=%d, gamma=%d.",
+                static_cast<int>(xDtype), static_cast<int>(gammaDtype));
+        return ge::GRAPH_FAILED;
+    }
+    auto betaDtype = context->GetInputDataType(INPUT_BETA);
+    if (betaDtype != ge::DT_UNDEFINED && betaDtype != xDtype) {
+        OP_LOGE(context, "The dtype of beta should be the same as x, x=%d, beta=%d.",
+                static_cast<int>(xDtype), static_cast<int>(betaDtype));
+        return ge::GRAPH_FAILED;
+    }
+    auto scaleDtype = context->GetInputDataType(INPUT_SCALE);
+    if (xDtype != scaleDtype && scaleDtype != ge::DT_FLOAT) {
+        OP_LOGE(context, "The dtype of scale should be fp32 when it is not the same as x, x=%d, scale=%d.",
+                static_cast<int>(xDtype), static_cast<int>(scaleDtype));
+        return ge::GRAPH_FAILED;
+    }
+    auto offsetDtype = context->GetInputDataType(INPUT_OFFSET);
+    if (offsetDtype != ge::DT_UNDEFINED) {
+        if (xDtype == ge::DT_FLOAT) {
+            if (offsetDtype != ge::DT_FLOAT) {
+                OP_LOGE(context, "The dtype of offset should be fp32 when x is fp32, but got %d.",
+                        static_cast<int>(offsetDtype));
+                return ge::GRAPH_FAILED;
+            }
+        } else if (xDtype == ge::DT_FLOAT16 || xDtype == ge::DT_BF16) {
+            if (scaleDtype == ge::DT_FLOAT) {
+                if (offsetDtype != ge::DT_FLOAT && offsetDtype != ge::DT_INT32 && offsetDtype != ge::DT_INT8) {
+                    OP_LOGE(context,
+                            "The dtype of offset should be fp32, int32 or int8 when x is %d and scale is fp32, "
+                            "but got %d.", static_cast<int>(xDtype), static_cast<int>(offsetDtype));
+                    return ge::GRAPH_FAILED;
+                }
+            } else {
+                if (offsetDtype != scaleDtype && offsetDtype != ge::DT_INT8) {
+                    OP_LOGE(context,
+                            "The dtype of offset should be the same as scale or int8 when scale is not fp32, "
+                            "scale=%d, offset=%d.", static_cast<int>(scaleDtype), static_cast<int>(offsetDtype));
+                    return ge::GRAPH_FAILED;
+                }
+            }
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
 static ge::graphStatus InferShape4RmsNormQuant(gert::InferShapeContext* context)
 {
@@ -148,6 +200,9 @@ static ge::graphStatus InferShape4RmsNormQuant(gert::InferShapeContext* context)
 
 static graphStatus InferDataType4RmsNormQuant(gert::InferDataTypeContext* context)
 {
+    if (CheckInputDtypeCombination(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     ge::DataType y_dtype = DT_INT8;
     auto dstTypePtr = context->GetAttrs()->GetInt(ATTR_DST_TYPE);
     if (dstTypePtr != nullptr) {
