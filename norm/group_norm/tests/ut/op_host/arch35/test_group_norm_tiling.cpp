@@ -77,8 +77,7 @@ gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
 }
 
 void InitPlatform(fe::PlatFormInfos& platformInfo, std::map<std::string, std::string>& socInfos,
-                  std::map<std::string, std::string>& aicoreSpec,
-                  std::map<std::string, std::string>& intrinsics,
+                  std::map<std::string, std::string>& aicoreSpec, std::map<std::string, std::string>& intrinsics,
                   std::map<std::string, std::string>& socVersion)
 {
     const std::string compileInfo = R"({
@@ -191,8 +190,8 @@ INSTANTIATE_TEST_SUITE_P(
         TilingCase{"welford_generalized_bf16", {1, 5120, 32, 32}, 32, ge::DT_BF16, ge::DT_BF16, 1120},
         TilingCase{"welford_generalized_mix", {1, 5120, 32, 32}, 32, ge::DT_FLOAT16, ge::DT_FLOAT, 1121},
         TilingCase{"welford_generalized_mix_bf16", {1, 5120, 32, 32}, 32, ge::DT_BF16, ge::DT_FLOAT, 1121},
-        TilingCase{"welford_generalized_ub_recalculation", {1, 32768, 1, 1}, 1, ge::DT_FLOAT, ge::DT_FLOAT, 1120,
-                   14896},
+        TilingCase{
+            "welford_generalized_ub_recalculation", {1, 32768, 1, 1}, 1, ge::DT_FLOAT, ge::DT_FLOAT, 1120, 14896},
         TilingCase{"twopass_generalized", {1, 5120, 1, 88}, 32, ge::DT_FLOAT, ge::DT_FLOAT, 1130},
         TilingCase{"twopass_generalized_bf16", {1, 5120, 1, 192}, 32, ge::DT_BF16, ge::DT_BF16, 1130},
         TilingCase{"twopass_generalized_mix", {1, 5120, 1, 176}, 32, ge::DT_FLOAT16, ge::DT_FLOAT, 1131},

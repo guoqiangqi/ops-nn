@@ -55,9 +55,9 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*> GroupNorm(const aclTensor* 
 }
 
 const std::tuple<aclTensor*, aclTensor*, aclTensor*> GroupNormRegbase(const aclTensor* x, const aclTensor* gamma,
-                                                                     const aclTensor* beta, int64_t N,
-                                                                     int64_t numGroups, float eps, bool isTraining,
-                                                                     aclOpExecutor* executor)
+                                                                      const aclTensor* beta, int64_t N,
+                                                                      int64_t numGroups, float eps, bool isTraining,
+                                                                      aclOpExecutor* executor)
 {
     L0_DFX(GroupNormRegbase, x, gamma, beta, N, numGroups, eps, isTraining);
     auto y = executor->AllocTensor(x->GetViewShape(), x->GetDataType(), x->GetViewFormat());

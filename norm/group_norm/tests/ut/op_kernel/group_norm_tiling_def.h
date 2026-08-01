@@ -49,11 +49,9 @@ inline void InitTilingData(uint8_t* tiling, T* constData)
 }
 
 #define GET_TILING_DATA_WITH_STRUCT(tilingStruct, tilingData, tilingArg) \
-    tilingStruct tilingData;                                               \
+    tilingStruct tilingData;                                             \
     InitTilingData<tilingStruct>(tilingArg, &tilingData)
 
-#define GET_TILING_DATA(tilingData, tilingArg) \
-    GET_TILING_DATA_WITH_STRUCT(GroupNormTilingData, tilingData, tilingArg)
+#define GET_TILING_DATA(tilingData, tilingArg) GET_TILING_DATA_WITH_STRUCT(GroupNormTilingData, tilingData, tilingArg)
 
 #endif // GROUP_NORM_TILING_DEF_H_
-

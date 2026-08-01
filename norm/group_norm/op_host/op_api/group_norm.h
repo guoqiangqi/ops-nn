@@ -24,9 +24,9 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*> GroupNorm(const aclTensor* 
 
 // Native RegBase kernel. Mean and rstd have shape (N, numGroups).
 const std::tuple<aclTensor*, aclTensor*, aclTensor*> GroupNormRegbase(const aclTensor* x, const aclTensor* gamma,
-                                                                     const aclTensor* beta, int64_t N,
-                                                                     int64_t numGroups, float eps, bool isTraining,
-                                                                     aclOpExecutor* executor);
-}
+                                                                      const aclTensor* beta, int64_t N,
+                                                                      int64_t numGroups, float eps, bool isTraining,
+                                                                      aclOpExecutor* executor);
+} // namespace l0op
 
 #endif // OP_API_INC_LEVEL0_OP_GROUP_NORM_OP_H_
