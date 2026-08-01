@@ -182,11 +182,17 @@ __aicore__ inline void NormalizeBBoxKernel<T, reversedBox>::BuildDivisorNormal(c
     LocalTensor<CompT> divisor = divisorBuf_.Get<CompT>();
     Duplicate(divisor, h, divWidth); // all lanes = h
     PipeBarrier<PIPE_V>();
-    // overwrite odd lanes (x-system coords) with w via masked level-0 Duplicate
-    int32_t repeatTime = divWidth / static_cast<int32_t>(NB_MASK_ELEM_WIDTH);
+    // overwrite odd lanes (x-system coords) with w via masked Duplicate.
+    // DAV_3510 Vector lane count is dtype-dependent: 128 for 2-byte (half), 64 for 4-byte (float).
+    // mask[2] has 128 bits, but only the first 64 are effective for 4-byte CompT on 3510,
+    // so elements 64+ would keep h instead of w if we used a single 128-element repeat.
+    // Process in chunks of 256/sizeof(CompT) elements (64 for float, 128 for half) to cover all dtypes.
+    constexpr int32_t maskElemWidth = 256 / static_cast<int32_t>(sizeof(CompT));
     uint64_t mask[2] = {NB_ODD_LANE_MASK, NB_ODD_LANE_MASK};
-    Duplicate(divisor, w, mask, static_cast<uint8_t>(repeatTime), 1, 8);
-    PipeBarrier<PIPE_V>();
+    for (int32_t off = 0; off < divWidth; off += maskElemWidth) {
+        Duplicate(divisor[off], w, mask, static_cast<uint8_t>(1), 1, 8);
+        PipeBarrier<PIPE_V>();
+    }
 }
 
 // reversed layout divisor: single constant block (all h or all w), in CompT
