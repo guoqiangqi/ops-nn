@@ -91,10 +91,83 @@ static bool CheckShapeValid(const aclTensor* x, const aclTensor* gamma, const ac
     return true;
 }
 
+static bool CheckDtypeCombination(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale,
+                                  const aclTensor* offset, const aclTensor* beta, aclTensor* y)
+{
+    OP_CHECK_DTYPE_NOT_SAME(x, gamma, return false);
+    if (beta != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(x, beta, return false);
+    }
+    auto xDtype = x->GetDataType();
+    auto scaleDtype = scale->GetDataType();
+    if (xDtype != scaleDtype && scaleDtype != op::DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The dtype of scale should be fp32 when it is not the same as x, x is %s, scale is %s.",
+                op::ToString(xDtype).GetString(), op::ToString(scaleDtype).GetString());
+        return false;
+    }
+    if (offset != nullptr) {
+        auto offsetDtype = offset->GetDataType();
+        if (xDtype == op::DataType::DT_FLOAT) {
+            if (offsetDtype != op::DataType::DT_FLOAT) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dtype of offset should be fp32 when x is fp32, but got %s.",
+                        op::ToString(offsetDtype).GetString());
+                return false;
+            }
+        } else if (xDtype == op::DataType::DT_FLOAT16 || xDtype == op::DataType::DT_BF16) {
+            if (scaleDtype == op::DataType::DT_FLOAT) {
+                if (offsetDtype != op::DataType::DT_FLOAT && offsetDtype != op::DataType::DT_INT32 &&
+                    offsetDtype != op::DataType::DT_INT8) {
+                    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                            "The dtype of offset should be fp32, int32 or int8 when x is %s and scale is fp32, "
+                            "but got %s.",
+                            op::ToString(xDtype).GetString(), op::ToString(offsetDtype).GetString());
+                    return false;
+                }
+            } else {
+                if (offsetDtype != scaleDtype && offsetDtype != op::DataType::DT_INT8) {
+                    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                            "The dtype of offset should be the same as scale or int8 when scale is not fp32, "
+                            "scale is %s, offset is %s.",
+                            op::ToString(scaleDtype).GetString(), op::ToString(offsetDtype).GetString());
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+static bool CheckFormatValid(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale,
+                             const aclTensor* offset, const aclTensor* beta, aclTensor* y, aclTensor* rstd)
+{
+    const auto checkNd = [](const aclTensor* t, const char* name) -> bool {
+        if (t == nullptr) {
+            return true;
+        }
+        if (t->GetViewFormat() != op::Format::FORMAT_ND) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The format of %s should be ND, but got %s.", name,
+                    op::ToString(t->GetViewFormat()).GetString());
+            return false;
+        }
+        return true;
+    };
+    const char* names[] = {"x", "gamma", "scale", "offset", "beta", "y", "rstd"};
+    const aclTensor* tensors[] = {x, gamma, scale, offset, beta, y, rstd};
+    for (size_t i = 0; i < sizeof(tensors) / sizeof(tensors[0]); i++) {
+        if (!checkNd(tensors[i], names[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale, aclTensor* y,
-                               bool outputRstd, aclTensor* rstd)
+                               bool outputRstd, aclTensor* rstd, const aclTensor* offset, const aclTensor* beta)
 {
     CHECK_RET(CheckNotNull(x, gamma, scale, y, outputRstd, rstd), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckDtypeCombination(x, gamma, scale, offset, beta, y), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormatValid(x, gamma, scale, offset, beta, y, rstd), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShapeValid(x, gamma, scale, y), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
@@ -183,7 +256,7 @@ aclnnStatus aclnnRmsNormQuantV3GetWorkspaceSize(const aclTensor* x, const aclTen
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 参数校验
-    auto paramRet = CheckParams(x, gamma, scale, y, outputRstd, rstd);
+    auto paramRet = CheckParams(x, gamma, scale, y, outputRstd, rstd, offset, beta);
     CHECK_RET(paramRet == ACLNN_SUCCESS, paramRet);
 
     // 从输出y的dtype推导yType，INT32表示实际输出为INT4

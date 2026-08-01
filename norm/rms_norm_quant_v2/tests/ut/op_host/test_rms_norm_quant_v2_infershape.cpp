@@ -65,12 +65,12 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_0)
                                   .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
+                                                   &zero_point_ref, &input_ref})
                                   .OutputDataTypes({&output_ref, &output_ref, &input_ref})
                                   .Build();
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -124,13 +124,13 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_1)
                                   .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeAttrs({{"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}})
                                   .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
+                                                   &zero_point_ref, &input_ref})
                                   .OutputDataTypes({&output_ref, &output_ref, &input_ref})
                                   .Build();
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -184,7 +184,7 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_2)
                                   .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(0, ge::DT_HIFLOAT8, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(1, ge::DT_HIFLOAT8, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -192,7 +192,7 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_2)
                                               {"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                               {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(34)}})
                                   .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
+                                                   &zero_point_ref, &input_ref})
                                   .OutputDataTypes({&output_ref, &output_ref, &input_ref})
                                   .Build();
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -246,7 +246,7 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_3)
                                   .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(1, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -254,7 +254,7 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_3)
                                               {"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                               {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}})
                                   .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
+                                                   &zero_point_ref, &input_ref})
                                   .OutputDataTypes({&output_ref, &output_ref, &input_ref})
                                   .Build();
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -308,7 +308,7 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_4)
                                   .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(1, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -316,7 +316,7 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_4)
                                               {"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                               {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(36)}})
                                   .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
+                                                   &zero_point_ref, &input_ref})
                                   .OutputDataTypes({&output_ref, &output_ref, &input_ref})
                                   .Build();
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();

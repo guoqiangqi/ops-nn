@@ -470,7 +470,7 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
     if (tilingParams.hasZeroPoints1) {
         zeroPoints1Dtype = context_->GetOptionalInputTensor(ZERO_POINTS1_INDEX)->GetDataType();
     }
-    if (tilingParams.hasScales2 && tilingParams.hasZeroPoints2) { //没有scales2就不用有zeropoints2
+    if (tilingParams.hasScales2 && tilingParams.hasZeroPoints2) { // 没有scales2就不用有zeropoints2
         zeroPoints2Dtype = context_->GetOptionalInputTensor(ZERO_POINTS2_INDEX)->GetDataType();
     }
     if (tilingParams.hasZeroPoints1) {
@@ -685,11 +685,7 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::GetShapeAttrsInfo()
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputShapeValue(), OP_LOGE(context_->GetNodeName(), "The input shape relationship is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
-                return ge::GRAPH_FAILED);
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE(context_->GetNodeName(), "The output dtype is invalid."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckOutputShape(), OP_LOGE(context_->GetNodeName(), "Set Output shape failed."),
                 return ge::GRAPH_FAILED);
