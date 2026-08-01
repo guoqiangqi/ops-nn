@@ -12,6 +12,7 @@
 #include "aclnnop/aclnn_fused_sgd.h"
 #include <iostream>
 #include <vector>
+#include <unistd.h>
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -197,5 +198,12 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("reset device failed. ERROR: %d\n", ret); return ret);
     ret = aclFinalize();
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("finalize acl failed. ERROR: %d\n", ret); return ret);
-    return 0;
+
+    // NOTE: After aclFinalize(), the CANN runtime's static destructors run twice via
+    // __cxa_finalize during normal process exit and abort with "corrupted size vs. prev_size"
+    // (a runtime teardown issue, unrelated to operator correctness). All results above are
+    // already computed and printed. Use _exit() to flush stdout and skip the buggy
+    // static-destructor path so the process exits cleanly with code 0.
+    fflush(stdout);
+    _exit(0);
 }

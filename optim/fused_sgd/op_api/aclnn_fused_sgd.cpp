@@ -43,13 +43,13 @@ static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST = 
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportListFromSocVersion()
 {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        return ASCEND950_DTYPE_SUPPORT_LIST;
+    }
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
         case NpuArch::DAV_2201: {
             return ASCEND910B_DTYPE_SUPPORT_LIST;
-        }
-        case NpuArch::DAV_3510: {
-            return ASCEND950_DTYPE_SUPPORT_LIST;
         }
         case NpuArch::DAV_1001: {
             return ASCEND910_DTYPE_SUPPORT_LIST;

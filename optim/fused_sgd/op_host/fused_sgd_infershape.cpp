@@ -39,26 +39,16 @@ static ge::graphStatus InferShapeForFusedSgd(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // 判断tensorlist是否为空
-    auto momentumBufferListInput = context->GetDynamicInputShape(INPUT_MOMENTUM_BUFFER_INDEX, 0);
-    if (momentumBufferListInput != nullptr) {
-        uint32_t momentumBufferListDims = momentumBufferListInput->GetDimNum();
-        bool flag = true;
-        if (momentumBufferListDims < 1) {
-            flag = false;
-        }
-        if (flag) {
-            for (uint32_t i = 0; i < momentumBufferListDims; i++) {
-                int64_t dimValue = momentumBufferListInput->GetDim(i);
-                if (dimValue == 0) {
-                    flag = false;
-                    break;
-                }
-            }
-        }
-        if (!flag) {
-            momentumBufferListInput = nullptr;
-        }
+    // 判断 momentum_buffer(x) 列表是否提供：以实例数是否与 params 一致为准，而非首位子张量
+    // 是否为空。旧实现仅探测子张量 0 的 shape，一旦首位子张量 numel=0（leading-empty）便把整条
+    // 列表判为「不存在」，导致后续所有子张量的 y(动量) 输出 shape 未被设置（ISSUE-006 根因之一）。
+    // 单个空子张量为合法空 Tensor（对齐 aclnnFusedSgd「支持空Tensor」），其对应 y 输出 shape 亦为
+    // 空，逐 index 从各自输入 shape 派生即可。
+    bool hasMomentumList = false;
+    auto momentumInstanceInfo = computeNodeInfo->GetInputInstanceInfo(INPUT_MOMENTUM_BUFFER_INDEX);
+    if (momentumInstanceInfo != nullptr &&
+        static_cast<uint64_t>(momentumInstanceInfo->GetInstanceNum()) == static_cast<uint64_t>(inputNum)) {
+        hasMomentumList = true;
     }
 
     auto paramsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_PARAMS_INDEX);
@@ -71,7 +61,7 @@ static ge::graphStatus InferShapeForFusedSgd(gert::InferShapeContext* context)
         const gert::Shape* gradsShape = context->GetDynamicInputShape(INPUT_GRADS_INDEX, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, gradsShape);
         const gert::Shape* momentumShape = nullptr;
-        if (momentumBufferListInput != nullptr) {
+        if (hasMomentumList) {
             momentumShape = context->GetDynamicInputShape(INPUT_MOMENTUM_BUFFER_INDEX, i);
             OP_CHECK_NULL_WITH_CONTEXT(context, momentumShape);
         }
@@ -86,14 +76,14 @@ static ge::graphStatus InferShapeForFusedSgd(gert::InferShapeContext* context)
         gert::Shape* gradsRefShape = context->GetOutputShape(gradsOutInstanceInfo->GetInstanceStart() + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, gradsRefShape);
         gert::Shape* momentumRefShape = nullptr;
-        if (momentumBufferListInput != nullptr) {
+        if (hasMomentumList) {
             momentumRefShape = context->GetOutputShape(momentumOutInstanceInfo->GetInstanceStart() + i);
             OP_CHECK_NULL_WITH_CONTEXT(context, momentumRefShape);
         }
 
         *paramsRefShape = *paramsShape;
         *gradsRefShape = *gradsShape;
-        if (momentumBufferListInput != nullptr) {
+        if (hasMomentumList) {
             *momentumRefShape = *momentumShape;
         }
     }

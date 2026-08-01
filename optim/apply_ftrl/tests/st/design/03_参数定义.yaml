@@ -1,0 +1,161 @@
+aclnn_name: "aclnnApplyFtrl"
+
+# ============================================================
+# apply_ftrl 参数定义
+# 来源: docs/spec.yaml（真值源）+ docs/aclnnApplyFtrl.md + docs/REQUIREMENTS.md
+# 8 输入 tensor（4 张量 var/accum/linear/grad + 4 标量 lr/l1/l2/lr_power）
+#   + useLocking（bool，仅 False）+ 1 显式输出 var（原地）
+# dtype 三组同 dtype 组合：bfloat16 / float16 / float32（8 输入 dtype 必须与 var 一致）
+# value_range 依据 FTRL 数学语义裁剪：
+#   - accum 为梯度平方累积项（非负，Ln 定义域 accum>=0）
+#   - lr 为除数（含 0 退化）；l1/l2 为正则系数（非负为主，含 0）；lr_power 幂次（0~1 典型 + 0/负退化）
+#   - 保留 inf/nan/±0 等特殊值覆盖极端输入传播
+# ============================================================
+
+parameters:
+
+# ────────────── 4 个张量输入（var/accum/linear/grad，同形同 dtype，ND，rank 0~8）──────────────
+
+# var：待更新参数张量（输入/输出，原地 Out0）
+- name: "var"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  dtype_with_ranges:
+    - dtype: "bfloat16"
+      value_range: [[-1, 1], [0.01, 1], [1, 2], [-1, -0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+    - dtype: "float16"
+      value_range: [[-1, 1], [0.01, 1], [1, 2], [-1, -0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+    - dtype: "float32"
+      value_range: [[-1, 1], [0.01, 1], [1, 2], [-1, -0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+
+# accum：梯度平方累积项（输入/输出，原地 Out1）。非负为主（Ln 定义域），含 0 退化
+- name: "accum"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  dtype_with_ranges:
+    - dtype: "bfloat16"
+      value_range: [[0.01, 1], [1, 2], [2, 10], [10, 1000], [0, 0], ["+0", "+0"], ["inf", "inf"], ["nan", "nan"]]
+    - dtype: "float16"
+      value_range: [[0.01, 1], [1, 2], [2, 10], [10, 1000], [0, 0], ["+0", "+0"], ["inf", "inf"], ["nan", "nan"]]
+    - dtype: "float32"
+      value_range: [[0.01, 1], [1, 2], [2, 10], [10, 1000], [0, 0], ["+0", "+0"], ["inf", "inf"], ["nan", "nan"]]
+
+# linear：FTRL 校正项（输入/输出，原地 Out2）。含正负与 0（sign(0)=0、|linear|==l1 边界）
+- name: "linear"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  dtype_with_ranges:
+    - dtype: "bfloat16"
+      value_range: [[-1, 1], [0.01, 1], [1, 2], [-1, -0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+    - dtype: "float16"
+      value_range: [[-1, 1], [0.01, 1], [1, 2], [-1, -0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+    - dtype: "float32"
+      value_range: [[-1, 1], [0.01, 1], [1, 2], [-1, -0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+
+# grad：当前梯度（输入）。含正负、0 与 NaN/±inf（极端传播）
+- name: "grad"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  dtype_with_ranges:
+    - dtype: "bfloat16"
+      value_range: [[-1, 1], [0.01, 1], [1, 2], [-1, -0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+    - dtype: "float16"
+      value_range: [[-1, 1], [0.01, 1], [1, 2], [-1, -0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+    - dtype: "float32"
+      value_range: [[-1, 1], [0.01, 1], [1, 2], [-1, -0.01], [-100, 100], [0, 0], ["+0", "+0"], ["-0", "-0"], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+
+# ────────────── 4 个标量输入（lr/l1/l2/lr_power，0D 或 size-1，dtype 与 var 一致，ND）──────────────
+
+# lr：学习率（除数，含 0 退化 → Inf/NaN）
+- name: "lr"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [0, 1]
+  dtype_with_ranges:
+    - dtype: "bfloat16"
+      value_range: [[0.01, 1], [0.001, 0.01], [1, 2], [0, 0], ["+0", "+0"]]
+    - dtype: "float16"
+      value_range: [[0.01, 1], [0.001, 0.01], [1, 2], [0, 0], ["+0", "+0"]]
+    - dtype: "float32"
+      value_range: [[0.01, 1], [0.001, 0.01], [1, 2], [0, 0], ["+0", "+0"]]
+
+# l1：L1 正则化系数（非负为主）。作为 |linear|>l1 阈值，含 0
+- name: "l1"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [0, 1]
+  dtype_with_ranges:
+    - dtype: "bfloat16"
+      value_range: [[0.01, 1], [0.001, 0.01], [1, 2], [0, 0], ["+0", "+0"]]
+    - dtype: "float16"
+      value_range: [[0.01, 1], [0.001, 0.01], [1, 2], [0, 0], ["+0", "+0"]]
+    - dtype: "float32"
+      value_range: [[0.01, 1], [0.001, 0.01], [1, 2], [0, 0], ["+0", "+0"]]
+
+# l2：L2 正则化系数（非负为主）。参与 quadratic = .../lr + 2*l2
+- name: "l2"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [0, 1]
+  dtype_with_ranges:
+    - dtype: "bfloat16"
+      value_range: [[0.01, 1], [0.001, 0.01], [1, 2], [0, 0], ["+0", "+0"]]
+    - dtype: "float16"
+      value_range: [[0.01, 1], [0.001, 0.01], [1, 2], [0, 0], ["+0", "+0"]]
+    - dtype: "float32"
+      value_range: [[0.01, 1], [0.001, 0.01], [1, 2], [0, 0], ["+0", "+0"]]
+
+# lr_power：学习率幂次（公式以 -lr_power 作幂指数）。典型 (0,1]，含 0（accum^0=1 退化）
+- name: "lr_power"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [0, 1]
+  dtype_with_ranges:
+    - dtype: "bfloat16"
+      value_range: [[0.01, 1], [0.001, 0.01], [1, 2], [0, 0], ["+0", "+0"]]
+    - dtype: "float16"
+      value_range: [[0.01, 1], [0.001, 0.01], [1, 2], [0, 0], ["+0", "+0"]]
+    - dtype: "float32"
+      value_range: [[0.01, 1], [0.001, 0.01], [1, 2], [0, 0], ["+0", "+0"]]
+
+# ────────────── 属性：useLocking（bool，仅支持 False）──────────────
+- name: "useLocking"
+  type: "bool"
+  required: true
+  io_type: "input"
+  is_enum: true
+  dtype_with_values:
+    - dtype: "bool"
+      value: [0]
+
+# ────────────── 显式输出：var（原地 Out0，与输入 var 同形同 dtype）──────────────
+- name: "out"
+  type: "aclTensor"
+  required: true
+  io_type: "output"
+  format: ["ND"]
+  dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  dtype_with_ranges:
+    - dtype: "bfloat16"
+    - dtype: "float16"
+    - dtype: "float32"

@@ -25,11 +25,12 @@ struct FusedSgdCompileInfo {};
 
 class FusedSgdTiling {
 public:
-    explicit FusedSgdTiling(gert::TilingContext* context) : context_(context){};
+    explicit FusedSgdTiling(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus GetAttrInfo();
     ge::graphStatus GetInputTensorInfo();
     ge::graphStatus CalculateOutputInfo();
+    ge::graphStatus CalculateOutputInfoRegbase();
     void CheckOptionalInputs();
     void SetTilingData(FusedSgdTilingData* tilingData);
     std::string TilingDataToString() const;
@@ -54,5 +55,8 @@ private:
     uint64_t tensorNum_{0};
     uint64_t coreCalcMax_{0};
 };
+
+// A5 (Ascend950 / DAV_3510) RegBase tiling 入口，定义于 fused_sgd_tiling_arch35.cpp。
+ge::graphStatus Tiling4FusedSgdRegbase(gert::TilingContext* context);
 } // namespace optiling
 #endif // OPS_BUILD_IN_OP_TILING_RUNTIME_FUSED_SGD_TILING_H_

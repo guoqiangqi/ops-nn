@@ -9,10 +9,11 @@
 # ----------------------------------------------------------------------------
 
 message(STATUS "=== Debug: start ops.optim.fused_sgd.tests.CMakeLists.txt ")
-file(GLOB CURRENT_SOURCE_DIRS LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/*)
-message(STATUS "=== Debug: CURRENT_SOURCE_DIRS =${CURRENT_SOURCE_DIRS} ")
-foreach(SUB_DIR ${CURRENT_SOURCE_DIRS})
-    if(EXISTS "${SUB_DIR}/CMakeLists.txt")
-        add_subdirectory(${SUB_DIR})
-    endif()
-endforeach()
+# Only the UT subtree participates in the main (build.sh -u) build. The ST harness
+# under tests/st/ is a standalone CMake project (own project()/find_path for the
+# installed custom-op package) built separately via tests/st/run.sh; pulling it in
+# here would FATAL_ERROR during UT configuration when the operator is not installed.
+# (Matches the optim/apply_ftrl sibling precedent.)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ut/CMakeLists.txt")
+    add_subdirectory(ut)
+endif()
