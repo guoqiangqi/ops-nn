@@ -33,6 +33,43 @@ using namespace ops;
 using namespace AdaptiveAvgPool2dOp;
 using namespace AdaptiveAvgPool2dPoolingBaseNs;
 
+// VF functions must be defined before the class that calls them. Class members the loop needs
+// (vlNum_, tilingData_->wOut, ...) are passed in as plain scalars since VF cannot touch `this`.
+template <typename T, const uint32_t NC_FACTOR>
+__simd_vf__ inline void SplitWAccumulateWVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
+                                            __ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
+                                            uint32_t rowBase, uint32_t outBase, uint16_t woNum, uint32_t vlNum,
+                                            uint32_t vfLenFp32)
+{
+    MicroAPI::RegTensor<float> inputReg;
+    MicroAPI::RegTensor<float> sumRegtensor;
+    MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+
+    for (uint16_t w_o = 0; w_o < woNum; w_o++) {
+        uint32_t baseOffset = (rowBase + static_cast<uint32_t>(wStartAddr[w_o])) * vlNum;
+        uint16_t kernelW = static_cast<uint16_t>(wKerSizeAddr[w_o]);
+        uint32_t sumOffset = outBase + static_cast<uint32_t>(w_o) * vlNum;
+
+        MicroAPI::DataCopy(sumRegtensor, outAddr + sumOffset);
+        for (uint16_t k = 0; k < kernelW; k++) {
+            uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * vlNum;
+            ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
+            MicroAPI::Add(sumRegtensor, sumRegtensor, inputReg, preg);
+        }
+        MicroAPI::DataCopy(outAddr + sumOffset, sumRegtensor, preg);
+
+        if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
+            MicroAPI::DataCopy(sumRegtensor, outAddr + sumOffset + vfLenFp32);
+            for (uint16_t k = 0; k < kernelW; k++) {
+                uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * vlNum + vfLenFp32;
+                ops_vf::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
+                MicroAPI::Add(sumRegtensor, sumRegtensor, inputReg, preg);
+            }
+            MicroAPI::DataCopy(outAddr + sumOffset + vfLenFp32, sumRegtensor, preg);
+        }
+    }
+}
+
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 class AdaptiveAvgPool2dSplitW
     : protected AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, AdaptivePool2dSplitWTilingData> {
@@ -81,36 +118,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::AccumulateW(
     uint32_t outBase = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;
     uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<float> inputReg;
-        MicroAPI::RegTensor<float> sumRegtensor;
-        MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-
-        for (uint16_t w_o = 0; w_o < woNum; w_o++) {
-            uint32_t baseOffset = (rowBase + static_cast<uint32_t>(wStartAddr[w_o])) * this->vlNum_;
-            uint16_t kernelW = static_cast<uint16_t>(wKerSizeAddr[w_o]);
-            uint32_t sumOffset = outBase + static_cast<uint32_t>(w_o) * this->vlNum_;
-
-            MicroAPI::DataCopy(sumRegtensor, outAddr + sumOffset);
-            for (uint16_t k = 0; k < kernelW; k++) {
-                uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_;
-                ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
-                MicroAPI::Add(sumRegtensor, sumRegtensor, inputReg, preg);
-            }
-            MicroAPI::DataCopy(outAddr + sumOffset, sumRegtensor, preg);
-
-            if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
-                MicroAPI::DataCopy(sumRegtensor, outAddr + sumOffset + vfLenFp32);
-                for (uint16_t k = 0; k < kernelW; k++) {
-                    uint32_t inputOffset = baseOffset + static_cast<uint32_t>(k) * this->vlNum_ + vfLenFp32;
-                    ops::LoadOneTensorForDtypeT<T>(inputAddr, inputReg, preg, inputOffset);
-                    MicroAPI::Add(sumRegtensor, sumRegtensor, inputReg, preg);
-                }
-                MicroAPI::DataCopy(outAddr + sumOffset + vfLenFp32, sumRegtensor, preg);
-            }
-        }
-    }
+    SplitWAccumulateWVf<T, NC_FACTOR>(inputAddr, outAddr, wStartAddr, wKerSizeAddr, rowBase, outBase, woNum,
+                                      this->vlNum_, vfLenFp32);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
