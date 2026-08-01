@@ -368,11 +368,24 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::ScatterSingle
         uint32_t collectCount = curCopyLength - startIdx;
         constexpr uint32_t BRCB_ELEM_PER_REP = 8;
         constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
+        constexpr uint32_t BRCB_ALIGN_REPEATS = BRCB_SRC_ALIGN / BRCB_ELEM_PER_REP;
+        constexpr uint32_t MAX_BRCB_REPEAT = 255;
+        constexpr uint32_t ALIGNED_MAX_REPEAT =
+            (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
         uint32_t brcbAlignedStart = (startIdx / BRCB_SRC_ALIGN) * BRCB_SRC_ALIGN;
         uint32_t brcbSrcCount = collectCount + (startIdx - brcbAlignedStart);
-        uint8_t brcbRepeatTimes = static_cast<uint8_t>(CeilDiv(brcbSrcCount, BRCB_ELEM_PER_REP));
+        uint32_t totalRepeat = CeilDiv(brcbSrcCount, BRCB_ELEM_PER_REP);
         MTE3ToVSync();
-        Brcb(scatterAlignedLocal, sortedValueLocal[brcbAlignedStart], brcbRepeatTimes, {1, 8});
+
+        uint32_t brcbDone = 0;
+        while (brcbDone < totalRepeat) {
+            uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
+                                 ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
+            Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
+                 sortedValueLocal[brcbAlignedStart + brcbDone * BRCB_ELEM_PER_REP],
+                 curRepeat, {1, 8});
+            brcbDone += curRepeat;
+        }
         VToMTE3Sync();
 
         uint32_t brcbValueOffset = startIdx - brcbAlignedStart;
