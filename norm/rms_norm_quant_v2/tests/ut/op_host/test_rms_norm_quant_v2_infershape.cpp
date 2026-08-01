@@ -65,12 +65,12 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_0)
                                   .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
+                                                   &zero_point_ref, &input_ref})
                                   .OutputDataTypes({&output_ref, &output_ref, &input_ref})
                                   .Build();
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -124,13 +124,13 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_1)
                                   .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeAttrs({{"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}})
                                   .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
+                                                   &zero_point_ref, &input_ref})
                                   .OutputDataTypes({&output_ref, &output_ref, &input_ref})
                                   .Build();
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -184,7 +184,7 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_2)
                                   .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(0, ge::DT_HIFLOAT8, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(1, ge::DT_HIFLOAT8, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -192,7 +192,7 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_2)
                                               {"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                               {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(34)}})
                                   .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
+                                                   &zero_point_ref, &input_ref})
                                   .OutputDataTypes({&output_ref, &output_ref, &input_ref})
                                   .Build();
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -246,7 +246,7 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_3)
                                   .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(1, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -254,7 +254,7 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_3)
                                               {"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                               {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}})
                                   .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
+                                                   &zero_point_ref, &input_ref})
                                   .OutputDataTypes({&output_ref, &output_ref, &input_ref})
                                   .Build();
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -264,6 +264,135 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_3)
         EXPECT_EQ(context->GetOutputDataType(0), output_ref);
         EXPECT_EQ(context->GetOutputDataType(1), output_ref);
     }
+}
+
+// ===================== CheckInputDtypeCombination error branches =====================
+
+static ge::graphStatus RunInferDtypeV2(ge::DataType x, ge::DataType gamma, ge::DataType scales1, ge::DataType scales2,
+                                       ge::DataType zp1, ge::DataType zp2, ge::DataType beta)
+{
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormQuantV2")->infer_datatype;
+    if (data_type_func == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto context_holder = gert::InferDataTypeContextFaker()
+                              .IrInputNum(7)
+                              .NodeIoNum(7, 3)
+                              .NodeInputTd(0, x, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(1, gamma, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(2, scales1, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(3, scales2, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(4, zp1, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(5, zp2, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(6, beta, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(2, x, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .InputDataTypes({&x, &gamma, &scales1, &scales2, &zp1, &zp2, &beta})
+                              .OutputDataTypes({&x, &x, &x})
+                              .Build();
+    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+    return data_type_func(context);
+}
+
+TEST_F(RmsNormQuantV2, InferDtype_x_gamma_mismatch)
+{
+    EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
+                              ge::DT_FLOAT16),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV2, InferDtype_scales1_invalid)
+{
+    EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
+                              ge::DT_FLOAT16),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV2, InferDtype_scales2_invalid)
+{
+    EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, ge::DT_INT32,
+                              ge::DT_FLOAT16),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV2, InferDtype_beta_mismatch)
+{
+    EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
+                              ge::DT_BF16),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV2, InferDtype_zp2_without_scales2)
+{
+    EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_UNDEFINED, ge::DT_UNDEFINED,
+                              ge::DT_INT32, ge::DT_FLOAT16),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV2, InferDtype_fp32_zp_wrong)
+{
+    EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
+                              ge::DT_FLOAT),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV2, InferDtype_fp16_scales1_fp16_zp_wrong)
+{
+    EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32,
+                              ge::DT_INT32, ge::DT_FLOAT16),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV2, InferDtype_bf16_scales1_bf16_zp_wrong)
+{
+    EXPECT_EQ(
+        RunInferDtypeV2(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_INT32, ge::DT_INT32, ge::DT_BF16),
+        ge::GRAPH_FAILED);
+}
+
+// ===================== Happy path for uncovered branches =====================
+
+TEST_F(RmsNormQuantV2, InferDtype_fp32_happy)
+{
+    EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                              ge::DT_FLOAT),
+              ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RmsNormQuantV2, InferDtype_bf16_scales1_fp32_happy)
+{
+    EXPECT_EQ(
+        RunInferDtypeV2(ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, ge::DT_BF16),
+        ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RmsNormQuantV2, InferDtype_bf16_scales1_bf16_happy)
+{
+    EXPECT_EQ(
+        RunInferDtypeV2(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16),
+        ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RmsNormQuantV2, InferDtype_fp16_scales1_fp16_zp_int8_happy)
+{
+    EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8,
+                              ge::DT_FLOAT16),
+              ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RmsNormQuantV2, InferDtype_bf16_scales1_fp32_zp_int8_happy)
+{
+    EXPECT_EQ(
+        RunInferDtypeV2(ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT8, ge::DT_BF16),
+        ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RmsNormQuantV2, InferDtype_fp16_scales1_fp16_zp_fp32_happy)
+{
+    EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT,
+                              ge::DT_FLOAT, ge::DT_FLOAT16),
+              ge::GRAPH_SUCCESS);
 }
 
 TEST_F(RmsNormQuantV2, RmsNormQuantV2_infershape_case_4)
@@ -308,7 +437,7 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_4)
                                   .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(1, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -316,7 +445,7 @@ TEST_F(RmsNormQuantV2, RmsNormQuantV2_InferDtype_case_4)
                                               {"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                               {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(36)}})
                                   .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
+                                                   &zero_point_ref, &input_ref})
                                   .OutputDataTypes({&output_ref, &output_ref, &input_ref})
                                   .Build();
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();

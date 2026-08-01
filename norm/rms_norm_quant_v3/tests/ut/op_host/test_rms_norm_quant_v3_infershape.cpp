@@ -207,3 +207,133 @@ TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_m_0_n_0_true)
     EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
 }
+
+// ===================== CheckInputDtypeCombination error branches =====================
+
+static ge::graphStatus RunInferDtypeV3(ge::DataType x, ge::DataType gamma, ge::DataType scales1, ge::DataType scales2,
+                                       ge::DataType zp1, ge::DataType zp2, ge::DataType beta)
+{
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormQuantV3")->infer_datatype;
+    if (data_type_func == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto context_holder = gert::InferDataTypeContextFaker()
+                              .IrInputNum(7)
+                              .NodeIoNum(7, 3)
+                              .NodeInputTd(0, x, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(1, gamma, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(2, scales1, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(3, scales2, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(4, zp1, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(5, zp2, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(6, beta, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeAttrs({{"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}})
+                              .InputDataTypes({&x, &gamma, &scales1, &scales2, &zp1, &zp2, &beta})
+                              .OutputDataTypes({&x, &x, &x})
+                              .Build();
+    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+    return data_type_func(context);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_x_gamma_mismatch)
+{
+    EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
+                              ge::DT_FLOAT16),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_scales1_invalid)
+{
+    EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
+                              ge::DT_FLOAT16),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_scales2_invalid)
+{
+    EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, ge::DT_INT32,
+                              ge::DT_FLOAT16),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_beta_mismatch)
+{
+    EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
+                              ge::DT_BF16),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_zp2_without_scales2)
+{
+    EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_UNDEFINED, ge::DT_UNDEFINED,
+                              ge::DT_INT32, ge::DT_FLOAT16),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_fp32_zp_wrong)
+{
+    EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
+                              ge::DT_FLOAT),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_fp16_scales1_fp16_zp_wrong)
+{
+    EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32,
+                              ge::DT_INT32, ge::DT_FLOAT16),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_bf16_scales1_bf16_zp_wrong)
+{
+    EXPECT_EQ(
+        RunInferDtypeV3(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_INT32, ge::DT_INT32, ge::DT_BF16),
+        ge::GRAPH_FAILED);
+}
+
+// ===================== Happy path for uncovered branches =====================
+
+TEST_F(RmsNormQuantV3Test, InferDtype_fp32_happy)
+{
+    EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                              ge::DT_FLOAT),
+              ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_bf16_scales1_fp32_happy)
+{
+    EXPECT_EQ(
+        RunInferDtypeV3(ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, ge::DT_BF16),
+        ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_bf16_scales1_bf16_happy)
+{
+    EXPECT_EQ(
+        RunInferDtypeV3(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16),
+        ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_fp16_scales1_fp16_zp_int8_happy)
+{
+    EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8,
+                              ge::DT_FLOAT16),
+              ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_bf16_scales1_fp32_zp_int8_happy)
+{
+    EXPECT_EQ(
+        RunInferDtypeV3(ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT8, ge::DT_BF16),
+        ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_fp16_scales1_fp16_zp_fp32_happy)
+{
+    EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT,
+                              ge::DT_FLOAT, ge::DT_FLOAT16),
+              ge::GRAPH_SUCCESS);
+}

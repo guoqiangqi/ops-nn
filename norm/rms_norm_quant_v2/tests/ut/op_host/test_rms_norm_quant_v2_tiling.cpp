@@ -559,7 +559,8 @@ TEST_F(RmsNormQuantV2Tiling, rms_norm_quant_v2_tiling_dtype_not_support)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    // dtype校验已前移到geir/aclnn层，tiling不再校验dtype，期望SUCCESS
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // dlog_setlevel(0, 3, 0);
 }
 
@@ -663,7 +664,8 @@ TEST_F(RmsNormQuantV2Tiling, rms_norm_quant_v2_tiling_scales2_zeropoints_mismatc
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    // dtype校验已前移到geir/aclnn层，tiling不再校验dtype，期望SUCCESS
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // dlog_setlevel(0, 3, 0);
 }
 

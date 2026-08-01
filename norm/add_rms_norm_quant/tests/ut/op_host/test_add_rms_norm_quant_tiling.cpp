@@ -2264,7 +2264,8 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_beta_dtype_mismatch)
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     tiling_context->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    // dtype校验已前移到geir/aclnn层，tiling不再校验dtype，期望SUCCESS
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_with_beta_fp16)
