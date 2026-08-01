@@ -14,39 +14,31 @@
 
 namespace ops {
 namespace {
-const std::vector<ge::DataType> kX1Dtypes = {
-    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
-    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,
-    ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32};
-const std::vector<ge::DataType> kX2Dtypes = {
-    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32,
-    ge::DT_INT32,   ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_FLOAT16,
-    ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
-    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32};
+// A2-compatible combinations: x1/x2 share a dtype and target varies independently.
+const std::vector<ge::DataType> kXDtypes = {
+    ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT,   ge::DT_INT32, ge::DT_FLOAT16,
+    ge::DT_FLOAT, ge::DT_INT32,   ge::DT_FLOAT16, ge::DT_FLOAT,
+};
 const std::vector<ge::DataType> kTargetDtypes = {
-    ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_FLOAT,
-    ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16,
-    ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32,
-    ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_INT32};
+    ge::DT_INT32,   ge::DT_INT32, ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT16,
+    ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+};
 const std::vector<ge::DataType> kOutputDtypes = {
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+};
 const std::vector<ge::Format> kNdFormats = {
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+};
 } // namespace
 
 class CosineEmbeddingLoss : public OpDef {
 public:
     explicit CosineEmbeddingLoss(const char* name) : OpDef(name)
     {
-        this->Input("x1").ParamType(REQUIRED).DataType(kX1Dtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
-        this->Input("x2").ParamType(REQUIRED).DataType(kX2Dtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
+        this->Input("x1").ParamType(REQUIRED).DataType(kXDtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
+        this->Input("x2").ParamType(REQUIRED).DataType(kXDtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
         this->Input("target")
             .ParamType(REQUIRED)
             .DataType(kTargetDtypes)

@@ -34,7 +34,6 @@ struct CosineEmbeddingLossTilingData {
     int64_t ubTileRows = 1;     // scalar generic path processes one output element at a time
     int64_t reduceTmpBytes = 0; // scalar generic path has no UB reduce workspace
     uint32_t reduction = 2;     // 0 none, 1 sum, 2 mean
-    uint32_t dtypeKey = 0;      // base-3 packed keys: x1 * 9 + x2 * 3 + target; 0 fp32, 1 fp16, 2 int32
     uint32_t outputRank = 0;
     uint32_t xBroadcastRank = 0;
     float margin = 0.0f;

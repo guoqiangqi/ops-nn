@@ -57,7 +57,6 @@ void FillCosineTiling(CosineEmbeddingLossTilingData& tilingData, const std::vect
     tilingData.ubTileRows = 1;
     tilingData.reduceTmpBytes = 0;
     tilingData.reduction = reduction;
-    tilingData.dtypeKey = 0;
     tilingData.outputRank = static_cast<uint32_t>(outputShape.size());
     tilingData.xBroadcastRank = static_cast<uint32_t>(outputShape.size() + 1);
     tilingData.margin = margin;

@@ -15,6 +15,10 @@
 
 #include "../../../op_kernel/arch35/cosine_embedding_loss_tiling_data.h"
 
+#define DTYPE_X1 float
+#define DTYPE_X2 float
+#define DTYPE_TARGET float
+
 template <typename T>
 inline void InitTilingData(uint8_t* tiling, T* constData)
 {

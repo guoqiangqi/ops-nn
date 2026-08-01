@@ -47,23 +47,6 @@ constexpr size_t ATTR_REDUCTION = 1;
 constexpr int64_t D_ALIGN = 16;
 constexpr int64_t WORKSPACE_BYTES = 1 * 1024 * 1024;
 
-// dtype set aligned to the A2/A3 legacy CosineEmbeddingLoss: int32 / fp16 / fp32
-uint32_t DtypeKey(ge::DataType dt)
-{
-    if (dt == ge::DT_FLOAT) {
-        return 0;
-    }
-    if (dt == ge::DT_FLOAT16) {
-        return 1;
-    }
-    return 2; // int32
-}
-
-uint32_t PackDtypeKey(ge::DataType x1, ge::DataType x2, ge::DataType target)
-{
-    return DtypeKey(x1) * 9 + DtypeKey(x2) * 3 + DtypeKey(target);
-}
-
 bool IsSupportedDtype(ge::DataType dt) { return dt == ge::DT_FLOAT || dt == ge::DT_FLOAT16 || dt == ge::DT_INT32; }
 
 bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& out)
@@ -264,6 +247,13 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
         CheckSupportedDtype(context, "target", targetDt) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    if (x1Dt != x2Dt) {
+        const std::string dtypeMsg = ge::TypeUtils::DataTypeToSerialString(x1Dt) + " and " +
+                                     ge::TypeUtils::DataTypeToSerialString(x2Dt);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x1 and x2", dtypeMsg.c_str(),
+                                               "x1 and x2 should have the same dtype");
+        return ge::GRAPH_FAILED;
+    }
 
     std::vector<int64_t> x1Dims;
     std::vector<int64_t> x2Dims;
@@ -349,7 +339,6 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
     tiling->ubTileRows = 1;
     tiling->reduceTmpBytes = 0;
     tiling->reduction = reduction;
-    tiling->dtypeKey = PackDtypeKey(x1Dt, x2Dt, targetDt);
     tiling->outputRank = static_cast<uint32_t>(outputDims.size());
     tiling->xBroadcastRank = static_cast<uint32_t>(xBroadcastDims.size());
     tiling->margin = margin;

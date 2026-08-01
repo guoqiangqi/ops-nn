@@ -36,7 +36,7 @@
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 |---|---|---|---|---|
 | x1 | 输入 | 第一个输入张量，与 `x2` 支持 ND 广播；广播后第 1 维为特征归约维。 | INT32、FLOAT16、FLOAT32 | ND |
-| x2 | 输入 | 第二个输入张量，与 `x1` 支持 ND 广播；数据类型可与 `x1` 不同。 | INT32、FLOAT16、FLOAT32 | ND |
+| x2 | 输入 | 第二个输入张量，与 `x1` 支持 ND 广播，数据类型必须与 `x1` 相同。 | INT32、FLOAT16、FLOAT32 | ND |
 | target | 输入 | 标签张量，与 `remove_axis_1(broadcast(x1.shape, x2.shape))` 支持 ND 广播；支持取值 1 或 -1，其他取值按 0 loss 处理。 | INT32、FLOAT16、FLOAT32 | ND |
 | margin | 属性 | 不相似样本分支的间隔，默认 0.0。 | FLOAT | - |
 | reduction | 属性 | 归约方式，支持 `none`、`sum`、`mean`，默认 `mean`。 | STRING | - |
@@ -45,6 +45,7 @@
 ## 约束说明
 
 - `x1` 与 `x2` 必须可广播，且广播后 rank 至少为 2。
+- `x1` 与 `x2` 的数据类型必须相同；`target` 可独立使用 INT32、FLOAT16 或 FLOAT32。
 - `target` 必须可广播到 `x1/x2` 广播 shape 删除第 1 维后的 shape；也支持通过额外前导维扩展最终逐元素输出 shape。
 - 输入 rank 最大支持 8；tiling 阶段要求运行时维度为正数。
 - `reduction` 仅支持 `none`、`sum`、`mean`。
