@@ -2142,8 +2142,13 @@ static aclnnStatus CalculateConv3DBackwardDwByMmMode(ConvolutionBackwardInputTen
                                                      Conv3DBp2MmMode conv2MmMode, bool w1B1FmNDwTransToMmFlag = false)
 {
     BatchMatmulInput batchMmInput;
-    auto status = w1B1FmNDwTransToMmFlag ? GenConvMmDwInputBy1x1Mode(batchMmInput, inputTensor, executor) :
-                         GenConvMmDwInputByMode(batchMmInput, inputTensor, executor);
+    aclnnStatus status;
+    if (w1B1FmNDwTransToMmFlag) {
+        OP_LOGD("Enter 1x1 dw matmul optimization path");
+        status = GenConvMmDwInputBy1x1Mode(batchMmInput, inputTensor, executor);
+    } else {
+        status = GenConvMmDwInputByMode(batchMmInput, inputTensor, executor);
+    }
     if (status != ACLNN_SUCCESS) {
         return status;
     }
