@@ -15,7 +15,6 @@
 #include "transpose_batch_mat_mul.h"
 #include "pp_matmul_ein_sum_kernel.h"
 #include "transpose_batch_mat_mul_tiling_key.h"
-#include "transpose_batch_mat_mul_exp_toggle.h"
 using namespace TransposeBatchMatmulSpace;
 
 using namespace AscendC;
@@ -66,47 +65,39 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         }                                                                                       \
     } while (0)
 
-template <int BATCH_SPLIT, int PP_MAT_MUL_EINSUM_MODE, int PERM_X1, int PERM_X2>
+template <int BATCH_SPLIT, int PP_MAT_MUL_EINSUM_MODE, int PERM_X1, int PERM_X2, int BATCH_INVARIANT>
 __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR scalesGM,
                                                    GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
     __gm__ uint8_t* user = GetUserWorkspace(workspaceGM);
     REGISTER_TILING_DEFAULT(TBMMTilingData);
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
-#if TBMM_EXP_CLOSE_K_SHIFT
-    // ===== 实验新增：Base NZ 非错峰配置（#else 中为原有错峰分支，保持不动）=====
     if constexpr (BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
                   PP_MAT_MUL_EINSUM_MODE == TRANSPOSE_BATCH_MAT_MUL_PP_MAT_MUL_EINSUM_MODE_FALSE &&
                   PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 &&
                   PERM_X2 == TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_1_2) {
         GET_TILING_DATA_WITH_STRUCT(TBMMTilingData, tilingData, tilingGM);
-        BMMV3_IMPL_CLASS_COMMON(TransposeBatchMatMulKernel, static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS),
-                                TransposeBatchMatMulBlock, MM_CFG_NO_PRELOAD);
+        if constexpr (BATCH_INVARIANT == TRANSPOSE_BATCH_MAT_MUL_BATCH_INVARIANT_TRUE) {
+            // batch 一致：关闭 Base NZ K-shift（走非错峰配置）
+            BMMV3_IMPL_CLASS_COMMON(TransposeBatchMatMulKernel, static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS),
+                                    TransposeBatchMatMulBlock, MM_CFG_NO_PRELOAD);
+        } else {
+            BMMV3_IMPL_CLASS_COMMON(TransposeBatchMatMulKernel, static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS),
+                                    TransposeBatchMatMulBlock, MM_CFG_K_SHIFT);
+        }
     } else if constexpr (BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_TRUE &&
                          PP_MAT_MUL_EINSUM_MODE == TRANSPOSE_BATCH_MAT_MUL_PP_MAT_MUL_EINSUM_MODE_FALSE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 &&
                          PERM_X2 == TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_1_2) {
         GET_TILING_DATA_WITH_STRUCT(TBMMTilingData, tilingData, tilingGM);
-        BMMV3_IMPL_CLASS_COMMON(TransposeBatchMatMulKernel, static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS_TRANS),
-                                TransposeBatchMatMulBlock, MM_CFG_NO_PRELOAD);
+        if constexpr (BATCH_INVARIANT == TRANSPOSE_BATCH_MAT_MUL_BATCH_INVARIANT_TRUE) {
+            BMMV3_IMPL_CLASS_COMMON(TransposeBatchMatMulKernel, static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS_TRANS),
+                                    TransposeBatchMatMulBlock, MM_CFG_NO_PRELOAD);
+        } else {
+            BMMV3_IMPL_CLASS_COMMON(TransposeBatchMatMulKernel, static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS_TRANS),
+                                    TransposeBatchMatMulBlock, MM_CFG_K_SHIFT);
+        }
     }
-#else
-    if constexpr (BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
-                  PP_MAT_MUL_EINSUM_MODE == TRANSPOSE_BATCH_MAT_MUL_PP_MAT_MUL_EINSUM_MODE_FALSE &&
-                  PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 &&
-                  PERM_X2 == TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_1_2) {
-        GET_TILING_DATA_WITH_STRUCT(TBMMTilingData, tilingData, tilingGM);
-        BMMV3_IMPL_CLASS_COMMON(TransposeBatchMatMulKernel, static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS),
-                                TransposeBatchMatMulBlock, MM_CFG_K_SHIFT);
-    } else if constexpr (BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_TRUE &&
-                         PP_MAT_MUL_EINSUM_MODE == TRANSPOSE_BATCH_MAT_MUL_PP_MAT_MUL_EINSUM_MODE_FALSE &&
-                         PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 &&
-                         PERM_X2 == TRANSPOSE_BATCH_MAT_MUL_PERM_X2_0_1_2) {
-        GET_TILING_DATA_WITH_STRUCT(TBMMTilingData, tilingData, tilingGM);
-        BMMV3_IMPL_CLASS_COMMON(TransposeBatchMatMulKernel, static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS_TRANS),
-                                TransposeBatchMatMulBlock, MM_CFG_K_SHIFT);
-    }
-#endif
 #else
     if constexpr (BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
                   PP_MAT_MUL_EINSUM_MODE == TRANSPOSE_BATCH_MAT_MUL_PP_MAT_MUL_EINSUM_MODE_FALSE &&

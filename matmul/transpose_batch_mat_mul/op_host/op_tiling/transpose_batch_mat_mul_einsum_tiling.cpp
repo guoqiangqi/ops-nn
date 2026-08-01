@@ -25,7 +25,6 @@
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "../../op_kernel/transpose_batch_mat_mul_tiling_key.h"
-#include "../../op_kernel/transpose_batch_mat_mul_exp_toggle.h"
 
 #include <tiling/platform/platform_ascendc.h>
 
@@ -118,10 +117,11 @@ ge::graphStatus IsPpMatmulEinsumMode(gert::TilingContext* context)
 
 bool GetCloseKShiftFlag(const gert::TilingContext* context)
 {
-#if TBMM_EXP_CLOSE_K_SHIFT
-    OP_LOGI(context->GetNodeName(), "GetCloseKShiftFlag: true (TBMM_EXP_CLOSE_K_SHIFT)");
-    return true;   // 临时实验：强制关闭 Einsum K-shuffle → enShuffleK=0
-#endif
+    constexpr bool kBatchInvariant = true;   // 临时开关：true=关闭 Einsum K-shuffle(batch一致)，false=原行为
+    if (kBatchInvariant) {
+        OP_LOGI(context->GetNodeName(), "GetCloseKShiftFlag: true (kBatchInvariant)");
+        return true;
+    }
     if (context->GetDeterministicLevel() == INT32_MAX) {
         OP_LOGW(context->GetNodeName(), "GetDeterministicLevel() failed.");
         OP_LOGI(context->GetNodeName(), "GetCloseKShiftFlag: false");
@@ -218,7 +218,9 @@ bool TransposeBatchMatMulEinsumTiling::GetTilingKey()
 {
     uint64_t batchSplitMode = 0;
     uint64_t ppMatmulMode = 1;
-    uint64_t tilingKey = GET_TPL_TILING_KEY(batchSplitMode, ppMatmulMode, matMulInfo_.transA, matMulInfo_.transB);
+    // Einsum 的 K-shuffle 由运行时 enShuffleK 控制（见 PostTiling），故 TilingKey 恒填 FALSE
+    uint64_t tilingKey = GET_TPL_TILING_KEY(batchSplitMode, ppMatmulMode, matMulInfo_.transA, matMulInfo_.transB,
+                                            TRANSPOSE_BATCH_MAT_MUL_BATCH_INVARIANT_FALSE);
     ppMatmulDefaultTilingData_.tilingKey = tilingKey;
     OP_LOGI(context_->GetNodeName(), "tilingKey: %ld.", tilingKey);
     return true;

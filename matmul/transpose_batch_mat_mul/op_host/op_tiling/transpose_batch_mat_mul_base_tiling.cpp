@@ -356,7 +356,11 @@ void TransposeBatchMatMulBaseTiling::DoCommonTiling()
     } else if (transA_ == 123UL) {
         permX1 = 0;
     }
-    tilingKey_ = GET_TPL_TILING_KEY(batchSplitMode, ppMatmulMode, permX1, permX2, );
+    constexpr bool kBatchInvariant = true;   // 临时开关：true=关闭K轴错峰(batch一致)，false=原行为
+    // 仅 TRANS_*（perm_x1=[1,0,2]，即 Base NZ 有 K-shift 的模板）才填 TRUE；
+    // BMM_*（perm_x1=[0,1,2]）本就无 K-shift，恒填 FALSE 以匹配现有 TilingKey 条目。
+    uint64_t batchInvariantMode = (kBatchInvariant && transA_ == 213UL) ? 1UL : 0UL;
+    tilingKey_ = GET_TPL_TILING_KEY(batchSplitMode, ppMatmulMode, permX1, permX2, batchInvariantMode);
 }
 
 bool TransposeBatchMatMulBaseTiling::CheckBMMTilingDataIsVaild() const
