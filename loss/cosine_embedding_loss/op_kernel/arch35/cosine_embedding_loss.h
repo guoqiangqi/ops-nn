@@ -126,7 +126,7 @@ private:
             s2 += b * b;
         }
 
-        const float denom = sqrtf(s1 + td_->eps) * sqrtf(s2 + td_->eps);
+        const float denom = sqrt(s1 + td_->eps) * sqrt(s2 + td_->eps);
         const float cos = dot / denom;
         const float target = ReadAsFloat(tgtGm_, targetOffset);
         if (target == 1.0f) {
