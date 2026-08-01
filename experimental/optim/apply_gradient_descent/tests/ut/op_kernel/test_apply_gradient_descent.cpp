@@ -19,11 +19,24 @@
 #include "apply_gradient_descent_tiling_def.h"
 #include "data_utils.h"
 
+// Pulls in the shipped entry `apply_gradient_descent<schMode>`; its element type is DTYPE_VAR,
+// which the kernel-UT build fixes to float (see CMakeLists.txt).
+#include "../../../op_kernel/apply_gradient_descent.cpp"
+
 using namespace std;
 
-// Kernel entry: var_out = var - alpha * delta. Dispatch (tiling key): 1=fp16, 2=fp32, 3=bf16.
-extern "C" __global__ __aicore__ void apply_gradient_descent(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta, GM_ADDR var_out,
-                                                             GM_ADDR workspace, GM_ADDR tiling);
+// The shipped entry only exists for DTYPE_VAR. The other dtypes get the same body with T bound
+// explicitly, so fp16 / bf16 (Cast + Axpy compute chain, bf16 scalar alpha read) stay covered.
+template <typename T, uint32_t schMode>
+__global__ __aicore__ void apply_gradient_descent_dtype_entry(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta,
+                                                              GM_ADDR var_out, GM_ADDR workspace, GM_ADDR tiling)
+{
+    GET_TILING_DATA_WITH_STRUCT(ApplyGradientDescentTilingData, tilingData, tiling);
+    AscendC::TPipe pipe;
+    ApplyGradientDescentClassic::ApplyGradientDescentKernel<T, schMode> op(&pipe);
+    op.Init(var, alpha, delta, var_out, tilingData);
+    op.Process();
+}
 
 class apply_gradient_descent_test : public testing::Test {
 protected:
@@ -33,6 +46,9 @@ protected:
 
 static constexpr int64_t TOTAL = 30 * 4 * 2; // 240 elements
 static constexpr size_t ALPHA_BUF = 32;      // one 32B block, holds the single alpha element
+static constexpr uint64_t BLOCK_ELEMS = 32;
+static constexpr uint64_t TILE_LOOP_TILE = 128;   // < TOTAL -> several tiles per core
+static constexpr uint64_t SINGLE_TILE_TILE = 256; // >= TOTAL -> the core's whole chunk in one tile
 
 // Locate the checked-in data/scripts dir by walking up from the runtime working directory
 // (the UT executable's cwd lives somewhere under the repo build tree), so the copy does not
@@ -51,7 +67,8 @@ static std::string DataSrcDir()
     return rel;
 }
 
-static void RunKernelCase(const char* dtypeStr, uint64_t tilingKey, size_t elemBytes)
+template <typename KernelFn>
+static void RunKernelCase(const char* dtypeStr, size_t elemBytes, uint64_t tileDataCount, KernelFn kernel)
 {
     std::string cpCmd = std::string("cp -rf ") + DataSrcDir() + " ./";
     system(cpCmd.c_str());
@@ -80,15 +97,14 @@ static void RunKernelCase(const char* dtypeStr, uint64_t tilingKey, size_t elemB
 
     ApplyGradientDescentTilingData* td = reinterpret_cast<ApplyGradientDescentTilingData*>(tiling);
     td->totalDataCount = static_cast<uint64_t>(TOTAL);
-    td->tileDataCount = 128;
-    td->blockElems = 32;
-    td->blocksPerCore = (static_cast<uint64_t>(TOTAL) + td->blockElems - 1) / td->blockElems; // 8
+    td->tileDataCount = tileDataCount;
+    td->blockElems = static_cast<uint32_t>(BLOCK_ELEMS);
+    td->blocksPerCore = (static_cast<uint64_t>(TOTAL) + BLOCK_ELEMS - 1) / BLOCK_ELEMS; // 8
     td->needCoreNum = 1;
     td->remCoreNum = 0;
     td->reserved = 0;
 
-    ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(apply_gradient_descent, blockDim, var, alpha, delta, varOut, workspace, tiling);
+    ICPU_RUN_KF(kernel, blockDim, var, alpha, delta, varOut, workspace, tiling);
 
     WriteFile(dataDir + "out_var.bin", varOut, ioSize);
 
@@ -104,8 +120,51 @@ static void RunKernelCase(const char* dtypeStr, uint64_t tilingKey, size_t elemB
     EXPECT_EQ(cmpRet, 0) << "precision compare failed for dtype " << dtypeStr;
 }
 
-TEST_F(apply_gradient_descent_test, test_case_float32) { RunKernelCase("float32", 2, sizeof(float)); }
+template <typename T, uint32_t schMode>
+static void RunDtypeCase(const char* dtypeStr, uint64_t tileDataCount)
+{
+    auto kernel = [](GM_ADDR var, GM_ADDR alpha, GM_ADDR delta, GM_ADDR varOut, GM_ADDR ws, GM_ADDR tiling) {
+        ::apply_gradient_descent_dtype_entry<T, schMode>(var, alpha, delta, varOut, ws, tiling);
+    };
+    RunKernelCase(dtypeStr, sizeof(T), tileDataCount, kernel);
+}
 
-TEST_F(apply_gradient_descent_test, test_case_float16) { RunKernelCase("float16", 1, sizeof(uint16_t)); }
+// float32 goes through the shipped entry (DTYPE_VAR == float in this UT build).
+template <uint32_t schMode>
+static void RunOpEntryCase(uint64_t tileDataCount)
+{
+    auto kernel = [](GM_ADDR var, GM_ADDR alpha, GM_ADDR delta, GM_ADDR varOut, GM_ADDR ws, GM_ADDR tiling) {
+        ::apply_gradient_descent<schMode>(var, alpha, delta, varOut, ws, tiling);
+    };
+    RunKernelCase("float32", sizeof(DTYPE_VAR), tileDataCount, kernel);
+}
 
-TEST_F(apply_gradient_descent_test, test_case_bfloat16) { RunKernelCase("bfloat16", 3, sizeof(uint16_t)); }
+TEST_F(apply_gradient_descent_test, test_case_float32_tile_loop)
+{
+    RunOpEntryCase<APPLY_GRADIENT_DESCENT_TPL_SCH_MODE_TILE_LOOP>(TILE_LOOP_TILE);
+}
+
+TEST_F(apply_gradient_descent_test, test_case_float32_single_tile)
+{
+    RunOpEntryCase<APPLY_GRADIENT_DESCENT_TPL_SCH_MODE_SINGLE_TILE>(SINGLE_TILE_TILE);
+}
+
+TEST_F(apply_gradient_descent_test, test_case_float16_tile_loop)
+{
+    RunDtypeCase<half, APPLY_GRADIENT_DESCENT_TPL_SCH_MODE_TILE_LOOP>("float16", TILE_LOOP_TILE);
+}
+
+TEST_F(apply_gradient_descent_test, test_case_float16_single_tile)
+{
+    RunDtypeCase<half, APPLY_GRADIENT_DESCENT_TPL_SCH_MODE_SINGLE_TILE>("float16", SINGLE_TILE_TILE);
+}
+
+TEST_F(apply_gradient_descent_test, test_case_bfloat16_tile_loop)
+{
+    RunDtypeCase<bfloat16_t, APPLY_GRADIENT_DESCENT_TPL_SCH_MODE_TILE_LOOP>("bfloat16", TILE_LOOP_TILE);
+}
+
+TEST_F(apply_gradient_descent_test, test_case_bfloat16_single_tile)
+{
+    RunDtypeCase<bfloat16_t, APPLY_GRADIENT_DESCENT_TPL_SCH_MODE_SINGLE_TILE>("bfloat16", SINGLE_TILE_TILE);
+}

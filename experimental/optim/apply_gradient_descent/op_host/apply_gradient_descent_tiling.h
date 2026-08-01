@@ -37,6 +37,7 @@ private:
     ge::graphStatus CheckShape();
     void SplitCore();
     void CalcTileDataCount();
+    void SelectSchMode();
     void SetTilingData(ApplyGradientDescentTilingData* tilingData);
 
     gert::TilingContext* context_ = nullptr;
@@ -50,7 +51,7 @@ private:
     uint32_t needCoreNum_ = 0;
     uint32_t blockElems_ = 0;
     uint32_t remCoreNum_ = 0;
-    uint64_t tilingKey_ = 0;
+    uint64_t schMode_ = 0;
 };
 
 } // namespace optiling

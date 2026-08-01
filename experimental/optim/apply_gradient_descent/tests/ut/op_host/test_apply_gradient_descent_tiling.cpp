@@ -47,9 +47,10 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
     return storageShape;
 }
 
+// expectSchMode: templated tiling key, 0 = TILE_LOOP, 1 = SINGLE_TILE (dtype is not part of the key).
 static void RunApplyGradientDescentTilingCase(const std::vector<int64_t>& varDims,
                                               const std::vector<int64_t>& alphaDims, ge::DataType dtype,
-                                              uint64_t expectTilingKey)
+                                              uint64_t expectSchMode)
 {
     gert::StorageShape varShape = MakeStorageShape(varDims);
     gert::StorageShape alphaShape = MakeStorageShape(alphaDims);
@@ -125,13 +126,13 @@ static void RunApplyGradientDescentTilingCase(const std::vector<int64_t>& varDim
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling_context->GetTilingKey(), expectTilingKey);
+    EXPECT_EQ(tiling_context->GetTilingKey(), expectSchMode);
     EXPECT_GT(tiling_context->GetBlockDim(), 0U);
 }
 
 TEST_F(ApplyGradientDescentTiling, apply_gradient_descent_tiling_float32)
 {
-    RunApplyGradientDescentTilingCase({2048, 1, 48}, {1}, ge::DT_FLOAT, 2);
+    RunApplyGradientDescentTilingCase({2048, 1, 48}, {1}, ge::DT_FLOAT, 1);
 }
 
 TEST_F(ApplyGradientDescentTiling, apply_gradient_descent_tiling_float16)
@@ -141,10 +142,23 @@ TEST_F(ApplyGradientDescentTiling, apply_gradient_descent_tiling_float16)
 
 TEST_F(ApplyGradientDescentTiling, apply_gradient_descent_tiling_bfloat16)
 {
-    RunApplyGradientDescentTilingCase({128, 128}, {1}, ge::DT_BF16, 3);
+    RunApplyGradientDescentTilingCase({128, 128}, {1}, ge::DT_BF16, 1);
 }
 
 TEST_F(ApplyGradientDescentTiling, apply_gradient_descent_tiling_small_shape)
 {
-    RunApplyGradientDescentTilingCase({10}, {1}, ge::DT_FLOAT, 2);
+    RunApplyGradientDescentTilingCase({10}, {1}, ge::DT_FLOAT, 1);
+}
+
+// 1M fp32 elements over 48 cores: ~22016 elements per core against a 7424-element UB tile,
+// so the per-core chunk no longer fits one tile and tiling must fall back to the tile loop.
+TEST_F(ApplyGradientDescentTiling, apply_gradient_descent_tiling_large_shape_tile_loop)
+{
+    RunApplyGradientDescentTilingCase({1024, 1024}, {1}, ge::DT_FLOAT, 0);
+}
+
+// 1M bf16 elements: 8192-element tile cap, still ~22016 elements per core -> tile loop.
+TEST_F(ApplyGradientDescentTiling, apply_gradient_descent_tiling_large_shape_bf16_tile_loop)
+{
+    RunApplyGradientDescentTilingCase({1024, 1024}, {1}, ge::DT_BF16, 0);
 }

@@ -12,7 +12,8 @@
  * \file apply_gradient_descent_tiling.cpp
  * \brief apply_gradient_descent classic (ascend910b) tiling.
  *
- * TilingKey selection (dtype): 1 = float16, 2 = float32, 3 = bfloat16.
+ * The tiling key only carries the schedule (schMode, see op_kernel/..._tiling_key.h);
+ * dtype reaches the kernel through DTYPE_VAR, one binary per dtype.
  */
 
 #include "apply_gradient_descent_tiling.h"
@@ -21,6 +22,7 @@
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
+#include "../op_kernel/apply_gradient_descent_tiling_key.h"
 
 namespace optiling {
 
@@ -34,10 +36,6 @@ constexpr uint64_t UB_RESERVE = 16384; // reserved UB for tiling struct / sync /
 constexpr uint32_t FP32_SIZE = 4;
 constexpr uint32_t FP16_BF16_SIZE = 2;
 constexpr uint64_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
-
-constexpr uint64_t TILING_KEY_FLOAT16 = 1;
-constexpr uint64_t TILING_KEY_FLOAT32 = 2;
-constexpr uint64_t TILING_KEY_BFLOAT16 = 3;
 
 ge::graphStatus ApplyGradientDescentTiling::CheckDtype()
 {
@@ -63,16 +61,7 @@ ge::graphStatus ApplyGradientDescentTiling::CheckDtype()
                 OP_LOGE(context_, "dtypes of var/alpha/delta/output var must all be the same."),
                 return ge::GRAPH_FAILED);
 
-    if (varDtype_ == ge::DT_FLOAT) {
-        dtypeSize_ = FP32_SIZE;
-        tilingKey_ = TILING_KEY_FLOAT32;
-    } else if (varDtype_ == ge::DT_FLOAT16) {
-        dtypeSize_ = FP16_BF16_SIZE;
-        tilingKey_ = TILING_KEY_FLOAT16;
-    } else {
-        dtypeSize_ = FP16_BF16_SIZE;
-        tilingKey_ = TILING_KEY_BFLOAT16;
-    }
+    dtypeSize_ = (varDtype_ == ge::DT_FLOAT) ? FP32_SIZE : FP16_BF16_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -121,9 +110,10 @@ void ApplyGradientDescentTiling::SplitCore()
 void ApplyGradientDescentTiling::CalcTileDataCount()
 {
     uint64_t ubAvail = (ubSize_ > UB_RESERVE) ? (ubSize_ - UB_RESERVE) : (ubSize_ / 2);
-    // per-element UB bytes:
-    //   fp32     : 3 T queues * BUFFER_NUM(2) * 4 bytes = 24
-    //   fp16/bf16: 3 T queues * 2 * dtypeSize + 2 fp32 temp buffers * 4 = 20
+    // per-element UB bytes, always priced at the double-buffered upper bound (SINGLE_TILE only
+    // allocates fewer buffers, never more, so the tile size stays valid for both schedules):
+    //   fp32     : 3 T queues * 2 buffers * 4 bytes = 24
+    //   fp16/bf16: 3 T queues * 2 buffers * dtypeSize + 2 fp32 temp buffers * 4 = 20
     uint64_t perElemBytes = (varDtype_ == ge::DT_FLOAT) ? (3ULL * 2ULL * FP32_SIZE) :
                                                           (3ULL * 2ULL * dtypeSize_ + 2ULL * FP32_SIZE);
     uint64_t maxTile = ubAvail / perElemBytes;
@@ -137,6 +127,14 @@ void ApplyGradientDescentTiling::CalcTileDataCount()
     tileDataCount_ = maxTile;
 }
 
+void ApplyGradientDescentTiling::SelectSchMode()
+{
+    // Largest per-core element count over all cores (the first remCoreNum_ cores take one extra block).
+    uint64_t maxCoreElems = (blocksPerCore_ + ((remCoreNum_ > 0) ? 1ULL : 0ULL)) * blockElems_;
+    schMode_ = (maxCoreElems <= tileDataCount_) ? APPLY_GRADIENT_DESCENT_TPL_SCH_MODE_SINGLE_TILE :
+                                                  APPLY_GRADIENT_DESCENT_TPL_SCH_MODE_TILE_LOOP;
+}
+
 void ApplyGradientDescentTiling::SetTilingData(ApplyGradientDescentTilingData* tilingData)
 {
     tilingData->totalDataCount = totalDataCount_;
@@ -147,7 +145,7 @@ void ApplyGradientDescentTiling::SetTilingData(ApplyGradientDescentTilingData* t
     tilingData->remCoreNum = remCoreNum_;
     tilingData->reserved = 0;
 
-    context_->SetTilingKey(tilingKey_);
+    context_->SetTilingKey(GET_TPL_TILING_KEY(schMode_));
     context_->SetBlockDim(needCoreNum_);
 
     size_t* workspaceSize = context_->GetWorkspaceSizes(1);
@@ -168,6 +166,7 @@ ge::graphStatus ApplyGradientDescentTiling::RunTiling()
 
     SplitCore();
     CalcTileDataCount();
+    SelectSchMode();
 
     ApplyGradientDescentTilingData* tilingData = context_->GetTilingData<ApplyGradientDescentTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);

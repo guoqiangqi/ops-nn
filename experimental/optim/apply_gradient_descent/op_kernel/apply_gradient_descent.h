@@ -12,6 +12,8 @@
  * \file apply_gradient_descent.h
  * \brief apply_gradient_descent classic (ascend910b) elementwise kernel:
  *        var_out = var - alpha * delta, fully elementwise, computed in fp32.
+ *        T comes from DTYPE_VAR, schMode from the templated tiling key
+ *        (see apply_gradient_descent_tiling_key.h).
  */
 
 #ifndef APPLY_GRADIENT_DESCENT_H
@@ -20,11 +22,13 @@
 #include <type_traits>
 #include "kernel_operator.h"
 #include "apply_gradient_descent_tiling_data.h"
+#include "apply_gradient_descent_tiling_key.h"
 
 namespace ApplyGradientDescentClassic {
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t DOUBLE_BUFFER_NUM = 2;
+constexpr int32_t SINGLE_BUFFER_NUM = 1;
 constexpr int32_t ONE_BLK_SIZE = 32;
 
 template <AscendC::HardEvent hardEvent>
@@ -35,7 +39,7 @@ __aicore__ inline void PipeSync()
     AscendC::WaitFlag<hardEvent>(eventID);
 }
 
-template <typename T>
+template <typename T, uint32_t schMode>
 class ApplyGradientDescentKernel {
 public:
     __aicore__ inline ApplyGradientDescentKernel(TPipe* pipe) : pipe_(pipe){};
@@ -44,6 +48,12 @@ public:
     __aicore__ inline void Process();
 
 private:
+    // One tile per core means there is no next tile to prefetch, so the second buffer would only
+    // reserve UB nobody reads.
+    static constexpr int32_t BUFFER_NUM = (schMode == APPLY_GRADIENT_DESCENT_TPL_SCH_MODE_SINGLE_TILE) ?
+                                              SINGLE_BUFFER_NUM :
+                                              DOUBLE_BUFFER_NUM;
+
     __aicore__ inline void ReadAlpha(GM_ADDR alpha);
     __aicore__ inline void ComputeTile(uint64_t offset, uint64_t count);
 
@@ -66,8 +76,8 @@ private:
     uint64_t tileDataCount_ = 0;
 };
 
-template <typename T>
-__aicore__ inline void ApplyGradientDescentKernel<T>::ReadAlpha(GM_ADDR alpha)
+template <typename T, uint32_t schMode>
+__aicore__ inline void ApplyGradientDescentKernel<T, schMode>::ReadAlpha(GM_ADDR alpha)
 {
     GlobalTensor<T> gmAlpha;
     gmAlpha.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(alpha), 1);
@@ -89,9 +99,10 @@ __aicore__ inline void ApplyGradientDescentKernel<T>::ReadAlpha(GM_ADDR alpha)
     }
 }
 
-template <typename T>
-__aicore__ inline void ApplyGradientDescentKernel<T>::Init(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta, GM_ADDR var_out,
-                                                           const ApplyGradientDescentTilingData& tiling)
+template <typename T, uint32_t schMode>
+__aicore__ inline void ApplyGradientDescentKernel<T, schMode>::Init(GM_ADDR var, GM_ADDR alpha, GM_ADDR delta,
+                                                                    GM_ADDR var_out,
+                                                                    const ApplyGradientDescentTilingData& tiling)
 {
     uint32_t blockIdx = GetBlockIdx();
     tileDataCount_ = tiling.tileDataCount;
@@ -134,22 +145,22 @@ __aicore__ inline void ApplyGradientDescentKernel<T>::Init(GM_ADDR var, GM_ADDR 
     ReadAlpha(alpha);
 }
 
-template <typename T>
-__aicore__ inline void ApplyGradientDescentKernel<T>::ComputeTile(uint64_t offset, uint64_t count)
+template <typename T, uint32_t schMode>
+__aicore__ inline void ApplyGradientDescentKernel<T, schMode>::ComputeTile(uint64_t offset, uint64_t count)
 {
     DataCopyParams copyParams = {1, static_cast<uint16_t>(count * sizeof(T)), 0, 0};
     DataCopyPadParams padParams = {false, 0, 0, 0};
 
-    LocalTensor<T> varLocal = varInQue_.AllocTensor<T>();
-    LocalTensor<T> deltaLocal = deltaInQue_.AllocTensor<T>();
+    LocalTensor<T> varLocal = varInQue_.template AllocTensor<T>();
+    LocalTensor<T> deltaLocal = deltaInQue_.template AllocTensor<T>();
     DataCopyPad(varLocal, gmVar_[offset], copyParams, padParams);
     DataCopyPad(deltaLocal, gmDelta_[offset], copyParams, padParams);
     varInQue_.EnQue(varLocal);
     deltaInQue_.EnQue(deltaLocal);
 
-    varLocal = varInQue_.DeQue<T>();
-    deltaLocal = deltaInQue_.DeQue<T>();
-    LocalTensor<T> outLocal = outQue_.AllocTensor<T>();
+    varLocal = varInQue_.template DeQue<T>();
+    deltaLocal = deltaInQue_.template DeQue<T>();
+    LocalTensor<T> outLocal = outQue_.template AllocTensor<T>();
 
     if constexpr (std::is_same_v<T, float>) {
         // var_out = var - alpha * delta, all in fp32
@@ -176,27 +187,32 @@ __aicore__ inline void ApplyGradientDescentKernel<T>::ComputeTile(uint64_t offse
     deltaInQue_.FreeTensor(deltaLocal);
     outQue_.EnQue(outLocal);
 
-    outLocal = outQue_.DeQue<T>();
+    outLocal = outQue_.template DeQue<T>();
     DataCopyParams outCopyParams = {1, static_cast<uint16_t>(count * sizeof(T)), 0, 0};
     DataCopyPad(gmVarOut_[offset], outLocal, outCopyParams);
     outQue_.FreeTensor(outLocal);
 }
 
-template <typename T>
-__aicore__ inline void ApplyGradientDescentKernel<T>::Process()
+template <typename T, uint32_t schMode>
+__aicore__ inline void ApplyGradientDescentKernel<T, schMode>::Process()
 {
     if (coreDataCount_ == 0) {
         return;
     }
-    uint64_t loopNum = (coreDataCount_ + tileDataCount_ - 1) / tileDataCount_;
-    for (uint64_t i = 0; i < loopNum; i++) {
-        uint64_t offset = startElem_ + i * tileDataCount_;
-        uint64_t count = tileDataCount_;
-        uint64_t remain = coreDataCount_ - i * tileDataCount_;
-        if (remain < count) {
-            count = remain;
+    if constexpr (schMode == APPLY_GRADIENT_DESCENT_TPL_SCH_MODE_SINGLE_TILE) {
+        // Host guarantees coreDataCount_ <= tileDataCount_ for every core in this mode.
+        ComputeTile(startElem_, coreDataCount_);
+    } else {
+        uint64_t loopNum = (coreDataCount_ + tileDataCount_ - 1) / tileDataCount_;
+        for (uint64_t i = 0; i < loopNum; i++) {
+            uint64_t offset = startElem_ + i * tileDataCount_;
+            uint64_t count = tileDataCount_;
+            uint64_t remain = coreDataCount_ - i * tileDataCount_;
+            if (remain < count) {
+                count = remain;
+            }
+            ComputeTile(offset, count);
         }
-        ComputeTile(offset, count);
     }
 }
 
