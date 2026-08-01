@@ -15,7 +15,7 @@ import torch
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.configs.report_config import AccuracyConfig
+from atk.configs.results_config import AccuracyConfig
 from atk.tasks.post_process.base_compare import BaseAccuracyCompare
 from atk.tasks.post_process import ACCURACY_REGISTRY
 
@@ -62,15 +62,15 @@ class Compare(BaseAccuracyCompare):
         remote_mask = torch.isfinite(remote_output)
         mask = local_mask & remote_mask
         max_diff = (
-            local_output[local_mask].float() - remote_output[remote_mask].float()
+            local_output[mask].float() - remote_output[mask].float()
         ).abs().max().item()
         mask_diff_count = (local_mask ^ remote_mask).to(torch.int32).sum().item()
         if max_diff > 0:
             return AccuracyConfig(
                 result=False,
                 error_info=(
-                    "Accuracy failed, ",
-                    f"max_diff={max_diff:.4g}, ",
+                    f"Accuracy failed, "
+                    f"max_diff={max_diff:.4g}, "
                     f"mask_diff_count={mask_diff_count}"
                 ),
                 filename=data_file
@@ -78,8 +78,8 @@ class Compare(BaseAccuracyCompare):
         return AccuracyConfig(
                 result=True,
                 error_info=(
-                    "Accuracy pass, ",
-                    f"max_diff={max_diff:.4g}, ",
+                    f"Accuracy pass, "
+                    f"max_diff={max_diff:.4g}, "
                     f"mask_diff_count={mask_diff_count}"
                 ),
                 filename=data_file
