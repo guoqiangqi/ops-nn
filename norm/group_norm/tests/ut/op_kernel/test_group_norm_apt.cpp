@@ -19,7 +19,7 @@
 #endif
 
 extern "C" __global__ __aicore__ void group_norm(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
-                                                  GM_ADDR rstd, GM_ADDR workspace, GM_ADDR tiling);
+                                                 GM_ADDR rstd, GM_ADDR workspace, GM_ADDR tiling);
 
 namespace {
 int64_t ShapeSize(const std::vector<int64_t>& shape)
@@ -116,4 +116,3 @@ TEST_F(GroupNormKernelTest, TwoPassPerfFloat32)
     tiling.dichotomyAddLastNum = 4;
     ExecuteCase({2, 32, 8, 8}, {32}, {2, 4}, 8, tiling);
 }
-

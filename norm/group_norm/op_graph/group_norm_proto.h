@@ -27,7 +27,8 @@ namespace ge {
 
 * @par Inputs:
 * Three inputs
-* @li x: A ND tensor of type float16, bfloat16 or float32. The input feature map will be processed by group normalization.
+* @li x: A ND tensor of type float16, bfloat16 or float32. The input feature map will be processed by group
+normalization.
 * "x" supports 2-8 dimensions (N, C, *), the calculation logic only cares about the first two dimensions (N and C),
 * and the rest can all be combined into one dimension.
 * The data type and shape of x must meet the following conditions:

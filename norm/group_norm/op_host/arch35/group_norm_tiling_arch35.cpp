@@ -115,32 +115,30 @@ static ge::graphStatus CheckInputXShape(const gert::TilingContext* context, cons
     size_t xDims = xShape.GetDimNum();
     for (size_t i = 0; i < xDims; i++) {
         int64_t curDim = xShape.GetDim(i);
-        OP_CHECK_IF(
-            (curDim < 0),
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
-                ("The dim[" + std::to_string(i) + "] of x must be greater than or equal to 0, got " +
-                 std::to_string(curDim))
-                    .c_str()),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF((curDim < 0),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+                        ("The dim[" + std::to_string(i) + "] of x must be greater than or equal to 0, got " +
+                         std::to_string(curDim))
+                            .c_str()),
+                    return ge::GRAPH_FAILED);
     }
     int64_t channel = xShape.GetDim(DIM_1);
-    OP_CHECK_IF(
-        (channel <= 0),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
-            ("The dim[1] of x must be greater than 0, got " + std::to_string(channel)).c_str()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((channel <= 0),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+                    ("The dim[1] of x must be greater than 0, got " + std::to_string(channel)).c_str()),
+                return ge::GRAPH_FAILED);
     int64_t hwNum = 1;
     for (size_t i = MIN_LEN; i < xDims; i++) {
         hwNum *= xShape.GetDim(i);
     }
-    OP_CHECK_IF((hwNum <= 0),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
-                    ("The product of x dims after dim[1] must be greater than 0, got " + std::to_string(hwNum))
-                        .c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (hwNum <= 0),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+            ("The product of x dims after dim[1] must be greater than 0, got " + std::to_string(hwNum)).c_str()),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -227,8 +225,7 @@ static ge::graphStatus CheckGammaAndBetaParams(const gert::TilingContext* contex
         int64_t betaDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(betaDtype));
         OP_CHECK_IF((gammaDtypeSize < 0 || gammaDtypeSize != betaDtypeSize),
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        context->GetNodeName(), "gamma",
-                        (ge::TypeUtils::DataTypeToSerialString(gammaDtype)).c_str(),
+                        context->GetNodeName(), "gamma", (ge::TypeUtils::DataTypeToSerialString(gammaDtype)).c_str(),
                         "The datatype size of gamma must be greater than or equal to 0, "
                         "and the dtype of gamma must be same as beta."),
                     return ge::GRAPH_FAILED);
@@ -474,7 +471,7 @@ static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& 
     otherUbSize += dichotomyAddExtraSize;
 
     ubRemain = ubSize <= otherUbSize ? 0 : ubSize - otherUbSize;
-    OP_CHECK_IF((xDtypeSize == 0), OP_LOGE(context->GetNodeName(), "xDtypeSize is zero."), return );
+    OP_CHECK_IF((xDtypeSize == 0), OP_LOGE(context->GetNodeName(), "xDtypeSize is zero."), return);
     maxReduceCount = (ubRemain / (DOUBLE_BUFFER * BUFFER_NUM)) / xDtypeSize;
 
     if (maxReduceCount > reduceCount) {
@@ -510,9 +507,8 @@ static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& 
     int64_t meanAndRstdSize = meanUbSize + rstdUbSize + meanUbExtraSize + rstdUbExtraSize;
     if (isLargeChannel) {
         ubRemain = ubSize - meanAndRstdSize;
-        int64_t tilingKey = mixType ?
-                                static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_GENERALIZED_MIX_TYPE) :
-                                static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_GENERALIZED);
+        int64_t tilingKey = mixType ? static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_GENERALIZED_MIX_TYPE) :
+                                      static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_GENERALIZED);
         tilingData.set_tilingKey(tilingKey);
     } else {
         ubRemain = ubSize - meanAndRstdSize - gammaUbSize - betaUbSize;
@@ -542,8 +538,7 @@ static ge::graphStatus SetWelfordParallelN(const gert::TilingContext* context, i
 {
     auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
     int64_t blockSize = compileInfo->blockSize;
-    OP_CHECK_IF((xDtypeSize == 0), OP_LOGE(context->GetNodeName(), "xDtypeSize is zero."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((xDtypeSize == 0), OP_LOGE(context->GetNodeName(), "xDtypeSize is zero."), return ge::GRAPH_FAILED);
     int64_t coeff = FLOAT32_BYTES / xDtypeSize;
     int64_t totalNum = BUFFER_NUM * (coeff + 1);
     int64_t welfordBase = blockSize / xDtypeSize;
@@ -572,8 +567,8 @@ static ge::graphStatus SetWelfordParallelN(const gert::TilingContext* context, i
     }
     OP_CHECK_IF((ubCurUse > ubRemain),
                 OP_LOGE(context->GetNodeName(),
-                        "Failed to set valid parallelN, ubCurUse: %ld, ubRemain: %ld, maxParallelN: %ld.",
-                        ubCurUse, ubRemain, maxParallelN),
+                        "Failed to set valid parallelN, ubCurUse: %ld, ubRemain: %ld, maxParallelN: %ld.", ubCurUse,
+                        ubRemain, maxParallelN),
                 return ge::GRAPH_FAILED);
 
     if (maxParallelN > tilingData.get_elemNum()) {
@@ -594,12 +589,10 @@ static ge::graphStatus SetUbTiling4TwoPass(const gert::TilingContext* context, G
     auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
     int64_t blockSize = compileInfo->blockSize;
     int64_t elemNum = tilingData.get_elemNum();
-    OP_CHECK_IF((xDtypeSize == 0), OP_LOGE(context->GetNodeName(), "xDtypeSize is zero."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((xDtypeSize == 0), OP_LOGE(context->GetNodeName(), "xDtypeSize is zero."), return ge::GRAPH_FAILED);
     int64_t elemNumAlign = RoundUp(elemNum, blockSize / xDtypeSize);
     SetDichotomyAddParams(context, tilingData);
-    OP_CHECK_IF((elemNumAlign == 0), OP_LOGE(context->GetNodeName(), "ElemNumAlign is zero."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((elemNumAlign == 0), OP_LOGE(context->GetNodeName(), "ElemNumAlign is zero."), return ge::GRAPH_FAILED);
     int64_t count = maxReduceCount / elemNumAlign;
     int64_t processSize = count * elemNumAlign;
     OP_CHECK_IF((processSize <= 0),
@@ -657,8 +650,9 @@ static ge::graphStatus SetUbTiling4WelfordPerf(const gert::TilingContext* contex
     tilingData.set_innerLoopTail(result.innerLoopTail);
     return ge::GRAPH_SUCCESS;
 }
-static ge::graphStatus SetUbTiling4WelfordGeneralized(const gert::TilingContext* context, GroupNormTilingData& tilingData,
-                                                      int64_t ubRemain, int64_t xDtypeSize)
+static ge::graphStatus SetUbTiling4WelfordGeneralized(const gert::TilingContext* context,
+                                                      GroupNormTilingData& tilingData, int64_t ubRemain,
+                                                      int64_t xDtypeSize)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
     int64_t blockSize = compileInfo->blockSize;
@@ -720,8 +714,7 @@ static ge::graphStatus SetUbTiling4Welford(const gert::TilingContext* context, G
 }
 
 static ge::graphStatus SetUbTiling4Ascend950(const gert::TilingContext* context, int64_t maxReduceCount,
-                                             int64_t ubRemain, bool isReduceFullLoad,
-                                             GroupNormTilingData& tilingData)
+                                             int64_t ubRemain, bool isReduceFullLoad, GroupNormTilingData& tilingData)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
     int64_t ubSize = compileInfo->ubSize;
