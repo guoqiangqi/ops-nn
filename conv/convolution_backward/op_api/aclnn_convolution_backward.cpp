@@ -2139,10 +2139,10 @@ static aclnnStatus GenConvMmDwOutputByMode(aclTensor*& mmDwOutput, ConvolutionBa
 static aclnnStatus CalculateConv3DBackwardDwByMmMode(ConvolutionBackwardInputTensor& inputTensor,
                                                      ConvolutionBackwardResult& outputTensor,
                                                      ConvolutionBackwardParams& params, aclOpExecutor* executor,
-                                                     Conv3DBp2MmMode conv2MmMode, bool is1x1 = false)
+                                                     Conv3DBp2MmMode conv2MmMode, bool w1B1FmNDwTransToMmFlag = false)
 {
     BatchMatmulInput batchMmInput;
-    auto status = is1x1 ? GenConvMmDwInputBy1x1Mode(batchMmInput, inputTensor, executor) :
+    auto status = w1B1FmNDwTransToMmFlag ? GenConvMmDwInputBy1x1Mode(batchMmInput, inputTensor, executor) :
                          GenConvMmDwInputByMode(batchMmInput, inputTensor, executor);
     if (status != ACLNN_SUCCESS) {
         return status;
@@ -2266,7 +2266,7 @@ static bool IsW1B1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTens
     return true;
 }
 
-static bool Is1x1DwSupportMatmul(const ConvolutionBackwardInputTensor& inputTensor,
+static bool Is1x1DwTransToMm(const ConvolutionBackwardInputTensor& inputTensor,
                                  const ConvolutionBackwardParams& params)
 {
     op::Shape weightShape = inputTensor.weight->GetViewShape();
@@ -2359,7 +2359,11 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
     // 是否满足新的条件
     bool w1B1FmNDxTransToMmFlag = IsW1B1FmNDxTransToMm(inputTensor, params); // 判定条件函数
     auto conv2MmMode = GetConv3DBp2MmMode(inputTensor, params);
-    if (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_NO_MM && !w1B1FmNDxTransToMmFlag) {
+    // dw: FM=KERNEL场景 或 1x1x1 kernel + batch=1 + stride=1 + pad=0 + dilation=1 + groups=1场景
+    // 两者都满足时优先走FM=KERNEL原有逻辑
+    bool w1B1FmNDwTransToMmFlag = Is1x1DwTransToMm(inputTensor, params) &&
+                   conv2MmMode != Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL;
+    if (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_NO_MM && !w1B1FmNDxTransToMmFlag && !w1B1FmNDwTransToMmFlag) {
         return ACLNN_SUCCESS;
     }
     if ((*params.outputMask)[0]) {
@@ -2369,32 +2373,30 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
             CHECK_RET(status == ACLNN_SUCCESS, status);
             conv3DBp2MatmulMask[0] = true;
         } else {
-            BatchMatmulInput batchMmInput;
-            auto status = GenDxInOutByConvBp2MmMode(batchMmInput, inputTensor, outputTensor, executor, conv2MmMode);
-            CHECK_RET(status == ACLNN_SUCCESS, status);
-            OP_LOGD("Enter Conv3DBackpropInput Calculation By Matmul Implementation.");
-            auto gradInputND = ExecBatchMatmulOp(batchMmInput.leftData, batchMmInput.rightData, batchMmInput.outputData,
-                                                 batchMmInput.isLeftTranspose, batchMmInput.isRightTranspose,
-                                                 params.cubeMathType, executor);
-            OP_CHECK(gradInputND != nullptr,
-                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Mamtul In Conv3DBackpropInput Return Nullptr."),
-                     return ACLNN_ERR_INNER_NULLPTR);
-            auto gradInputNCDHW = DoPostMatmulForConv3dBpInput(gradInputND, inputTensor, outputTensor, executor,
-                                                               conv2MmMode);
-            CHECK_RET(gradInputNCDHW != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            status = OutputPostProcess(outputTensor.gradInput, gradInputNCDHW, "gradInput", params.groups, executor);
-            CHECK_RET(status == ACLNN_SUCCESS, status);
-            conv3DBp2MatmulMask[0] = true;
+            if (conv2MmMode != Conv3DBp2MmMode::CONV3D_BP_NO_MM) {
+                BatchMatmulInput batchMmInput;
+                auto status = GenDxInOutByConvBp2MmMode(batchMmInput, inputTensor, outputTensor, executor, conv2MmMode);
+                CHECK_RET(status == ACLNN_SUCCESS, status);
+                OP_LOGD("Enter Conv3DBackpropInput Calculation By Matmul Implementation.");
+                auto gradInputND = ExecBatchMatmulOp(batchMmInput.leftData, batchMmInput.rightData, batchMmInput.outputData,
+                                                     batchMmInput.isLeftTranspose, batchMmInput.isRightTranspose,
+                                                     params.cubeMathType, executor);
+                OP_CHECK(gradInputND != nullptr,
+                         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Mamtul In Conv3DBackpropInput Return Nullptr."),
+                         return ACLNN_ERR_INNER_NULLPTR);
+                auto gradInputNCDHW = DoPostMatmulForConv3dBpInput(gradInputND, inputTensor, outputTensor, executor,
+                                                                   conv2MmMode);
+                CHECK_RET(gradInputNCDHW != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                status = OutputPostProcess(outputTensor.gradInput, gradInputNCDHW, "gradInput", params.groups, executor);
+                CHECK_RET(status == ACLNN_SUCCESS, status);
+                conv3DBp2MatmulMask[0] = true;
+            }
         }
     }
-    // dw: FM=KERNEL场景 或 1x1x1 kernel + batch=1 + stride=1 + pad=0 + dilation=1 + groups=1场景
-    // 两者都满足时优先走FM=KERNEL原有逻辑
-    bool is1x1Dw = Is1x1DwSupportMatmul(inputTensor, params) &&
-                   conv2MmMode != Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL;
     if ((*params.outputMask)[1] &&
-        (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL || is1x1Dw)) {
+        (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL || w1B1FmNDwTransToMmFlag)) {
         auto status = CalculateConv3DBackwardDwByMmMode(inputTensor, outputTensor, params, executor, conv2MmMode,
-                                                        is1x1Dw);
+                                                        w1B1FmNDwTransToMmFlag);
         CHECK_RET(status == ACLNN_SUCCESS, status);
         conv3DBp2MatmulMask[1] = true;
     }
