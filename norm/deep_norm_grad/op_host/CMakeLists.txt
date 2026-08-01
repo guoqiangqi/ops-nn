@@ -13,9 +13,3 @@ set(SUPPORT_TILING_DIR "arch22" "arch22" "arch22" "arch35")
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE deep_norm_grad
                     ACLNNTYPE aclnn COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR}
                     DISABLE_IN_OPP TRUE DEPENDENCIES norm_common)
-
-if("${ASCEND_COMPUTE_UNIT}" STREQUAL "ascend950" AND TARGET ${OPHOST_NAME}_tiling_obj)
-    get_target_property(DEEP_NORM_GRAD_TILING_SRCS ${OPHOST_NAME}_tiling_obj SOURCES)
-    list(REMOVE_ITEM DEEP_NORM_GRAD_TILING_SRCS "${CMAKE_CURRENT_SOURCE_DIR}/deep_norm_grad_tiling.cpp")
-    set_property(TARGET ${OPHOST_NAME}_tiling_obj PROPERTY SOURCES ${DEEP_NORM_GRAD_TILING_SRCS})
-endif()
