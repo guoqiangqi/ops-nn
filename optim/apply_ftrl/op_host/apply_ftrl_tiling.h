@@ -15,14 +15,14 @@
 #ifndef RUNTIME_V2_OP_IMPL_APPLY_FTRL_REGBASE_TILING_H_
 #define RUNTIME_V2_OP_IMPL_APPLY_FTRL_REGBASE_TILING_H_
 
-#include "atvoss/elewise/elewise_tiling.h"
 #include "register/tilingdata_base.h"
-#include "../op_kernel/arch35/apply_ftrl_dag.h"
+#include "register/op_impl_registry.h"
+#include "exe_graph/runtime/tiling_context.h"
+#include "graph/utils/type_utils.h"
 #include "../op_kernel/arch35/apply_ftrl_tiling_key.h"
 #include "../op_kernel/arch35/apply_ftrl_tiling_data.h"
 
 namespace optiling {
-using namespace Ops::Base;
 using namespace ApplyFtrlOpTiling;
 class ApplyFtrlRegbaseTiling {
 public:

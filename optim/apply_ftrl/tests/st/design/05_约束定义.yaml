@@ -1,0 +1,290 @@
+metadata:
+  operator: "apply_ftrl"
+  version: "1.0"
+  description: "apply_ftrl 算子约束关系定义（8 输入同 dtype；4 张量同形；4 标量 0D/size-1；out=var）。来源 spec.yaml shape_constraints + dtype_policy"
+
+factors:
+  # ── 4 张量输入 ──
+  var.dtype: {type: dtype, param: var, io_type: input}
+  var.shape: {type: shape, param: var, io_type: input}
+  var.format: {type: format, param: var, io_type: input}
+  var.exist: {type: exist, param: var, io_type: input}
+  var.dimensions: {type: dimensions, param: var, io_type: input}
+  var.value_range: {type: value_range, param: var, io_type: input}
+
+  accum.dtype: {type: dtype, param: accum, io_type: input}
+  accum.shape: {type: shape, param: accum, io_type: input}
+  accum.format: {type: format, param: accum, io_type: input}
+  accum.exist: {type: exist, param: accum, io_type: input}
+  accum.dimensions: {type: dimensions, param: accum, io_type: input}
+  accum.value_range: {type: value_range, param: accum, io_type: input}
+
+  linear.dtype: {type: dtype, param: linear, io_type: input}
+  linear.shape: {type: shape, param: linear, io_type: input}
+  linear.format: {type: format, param: linear, io_type: input}
+  linear.exist: {type: exist, param: linear, io_type: input}
+  linear.dimensions: {type: dimensions, param: linear, io_type: input}
+  linear.value_range: {type: value_range, param: linear, io_type: input}
+
+  grad.dtype: {type: dtype, param: grad, io_type: input}
+  grad.shape: {type: shape, param: grad, io_type: input}
+  grad.format: {type: format, param: grad, io_type: input}
+  grad.exist: {type: exist, param: grad, io_type: input}
+  grad.dimensions: {type: dimensions, param: grad, io_type: input}
+  grad.value_range: {type: value_range, param: grad, io_type: input}
+
+  # ── 4 标量输入（0D 或 size-1）──
+  lr.dtype: {type: dtype, param: lr, io_type: input}
+  lr.shape: {type: shape, param: lr, io_type: input}
+  lr.format: {type: format, param: lr, io_type: input}
+  lr.exist: {type: exist, param: lr, io_type: input}
+  lr.dimensions: {type: dimensions, param: lr, io_type: input}
+  lr.value_range: {type: value_range, param: lr, io_type: input}
+
+  l1.dtype: {type: dtype, param: l1, io_type: input}
+  l1.shape: {type: shape, param: l1, io_type: input}
+  l1.format: {type: format, param: l1, io_type: input}
+  l1.exist: {type: exist, param: l1, io_type: input}
+  l1.dimensions: {type: dimensions, param: l1, io_type: input}
+  l1.value_range: {type: value_range, param: l1, io_type: input}
+
+  l2.dtype: {type: dtype, param: l2, io_type: input}
+  l2.shape: {type: shape, param: l2, io_type: input}
+  l2.format: {type: format, param: l2, io_type: input}
+  l2.exist: {type: exist, param: l2, io_type: input}
+  l2.dimensions: {type: dimensions, param: l2, io_type: input}
+  l2.value_range: {type: value_range, param: l2, io_type: input}
+
+  lr_power.dtype: {type: dtype, param: lr_power, io_type: input}
+  lr_power.shape: {type: shape, param: lr_power, io_type: input}
+  lr_power.format: {type: format, param: lr_power, io_type: input}
+  lr_power.exist: {type: exist, param: lr_power, io_type: input}
+  lr_power.dimensions: {type: dimensions, param: lr_power, io_type: input}
+  lr_power.value_range: {type: value_range, param: lr_power, io_type: input}
+
+  # ── 属性 ──
+  useLocking.dtype: {type: dtype, param: useLocking, io_type: input}
+  useLocking.exist: {type: exist, param: useLocking, io_type: input}
+  useLocking.value: {type: value, param: useLocking, io_type: input}
+
+  # ── 输出 ──
+  out.dtype: {type: dtype, param: out, io_type: output}
+  out.shape: {type: shape, param: out, io_type: output}
+  out.format: {type: format, param: out, io_type: output}
+  out.exist: {type: exist, param: out, io_type: output}
+  out.dimensions: {type: dimensions, param: out, io_type: output}
+
+constraints:
+
+  # ========================================
+  # 隐式约束（自动生成）
+  # ========================================
+
+  - id: "IMPLICIT-SHAPE-var"
+    type: calculate
+    sources: [var.dimensions]
+    target: "var.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成var.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-var"
+    type: calculate
+    sources: [var.dtype]
+    target: "var.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择var.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-accum"
+    type: calculate
+    sources: [accum.dtype]
+    target: "accum.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择accum.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-linear"
+    type: calculate
+    sources: [linear.dtype]
+    target: "linear.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择linear.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-grad"
+    type: calculate
+    sources: [grad.dtype]
+    target: "grad.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择grad.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-lr"
+    type: calculate
+    sources: [lr.dtype]
+    target: "lr.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择lr.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-l1"
+    type: calculate
+    sources: [l1.dtype]
+    target: "l1.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择l1.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-l2"
+    type: calculate
+    sources: [l2.dtype]
+    target: "l2.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择l2.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-lr_power"
+    type: calculate
+    sources: [lr_power.dtype]
+    target: "lr_power.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择lr_power.value_range"
+    implicit: True
+
+  # ─────────── dtype 约束：8 输入同 dtype（var 为锚点），out = var ───────────
+  - id: "C-DTYPE-001"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "accum.dtype"
+    expression: "sources[0]"
+    description: "accum.dtype 与 var 一致（spec dtype_policy 同 dtype 组合）"
+
+  - id: "C-DTYPE-002"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "linear.dtype"
+    expression: "sources[0]"
+    description: "linear.dtype 与 var 一致"
+
+  - id: "C-DTYPE-003"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "grad.dtype"
+    expression: "sources[0]"
+    description: "grad.dtype 与 var 一致"
+
+  - id: "C-DTYPE-004"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "lr.dtype"
+    expression: "sources[0]"
+    description: "lr.dtype 与 var 一致"
+
+  - id: "C-DTYPE-005"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "l1.dtype"
+    expression: "sources[0]"
+    description: "l1.dtype 与 var 一致"
+
+  - id: "C-DTYPE-006"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "l2.dtype"
+    expression: "sources[0]"
+    description: "l2.dtype 与 var 一致"
+
+  - id: "C-DTYPE-007"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "lr_power.dtype"
+    expression: "sources[0]"
+    description: "lr_power.dtype 与 var 一致"
+
+  - id: "C-DTYPE-008"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "out.dtype"
+    expression: "sources[0]"
+    description: "out.dtype = var.dtype（infershape InferDataTypeForApplyFtrl）"
+
+  # ─────────── dimensions 约束：4 张量同 rank（var 为锚点），out = var ───────────
+  - id: "C-DIM-001"
+    type: calculate
+    sources: ["var.dimensions"]
+    target: "accum.dimensions"
+    expression: "sources[0]"
+    description: "accum rank 与 var 一致（4 张量同形前置）"
+
+  - id: "C-DIM-002"
+    type: calculate
+    sources: ["var.dimensions"]
+    target: "linear.dimensions"
+    expression: "sources[0]"
+    description: "linear rank 与 var 一致"
+
+  - id: "C-DIM-003"
+    type: calculate
+    sources: ["var.dimensions"]
+    target: "grad.dimensions"
+    expression: "sources[0]"
+    description: "grad rank 与 var 一致"
+
+  - id: "C-DIM-004"
+    type: calculate
+    sources: ["var.dimensions"]
+    target: "out.dimensions"
+    expression: "sources[0]"
+    description: "out rank = var rank"
+
+  # ─────────── shape 约束：4 张量严格同形（var 为锚点），out = var ───────────
+  - id: "C-SHAPE-001"
+    type: calculate
+    sources: ["var.shape"]
+    target: "accum.shape"
+    expression: "sources[0]"
+    description: "shape(accum) == shape(var)（spec shape_constraints 严格同形）"
+
+  - id: "C-SHAPE-002"
+    type: calculate
+    sources: ["var.shape"]
+    target: "linear.shape"
+    expression: "sources[0]"
+    description: "shape(linear) == shape(var)"
+
+  - id: "C-SHAPE-003"
+    type: calculate
+    sources: ["var.shape"]
+    target: "grad.shape"
+    expression: "sources[0]"
+    description: "shape(grad) == shape(var)"
+
+  - id: "C-SHAPE-004"
+    type: calculate
+    sources: ["var.shape"]
+    target: "out.shape"
+    expression: "sources[0]"
+    description: "out.shape = var.shape（infershape InferShapeForApplyFtrl）"
+
+  # ─────────── 标量 shape：numel==1（0D 或 size-1）───────────
+  # lr/l1/l2/lr_power 的 dimensions ∈ {0,1}（04_测试因子已限定）；size-1 时形状为 [1]
+  - id: "C-SCALAR-LR"
+    type: calculate
+    sources: ["lr.dimensions"]
+    target: "lr.shape"
+    expression: "[1] if sources[0] == 1 else []"
+    description: "lr 为标量：0D→[] 或 1D size-1→[1]（numel==1）"
+
+  - id: "C-SCALAR-L1"
+    type: calculate
+    sources: ["l1.dimensions"]
+    target: "l1.shape"
+    expression: "[1] if sources[0] == 1 else []"
+    description: "l1 为标量：0D→[] 或 1D size-1→[1]（numel==1）"
+
+  - id: "C-SCALAR-L2"
+    type: calculate
+    sources: ["l2.dimensions"]
+    target: "l2.shape"
+    expression: "[1] if sources[0] == 1 else []"
+    description: "l2 为标量：0D→[] 或 1D size-1→[1]（numel==1）"
+
+  - id: "C-SCALAR-LRPOWER"
+    type: calculate
+    sources: ["lr_power.dimensions"]
+    target: "lr_power.shape"
+    expression: "[1] if sources[0] == 1 else []"
+    description: "lr_power 为标量：0D→[] 或 1D size-1→[1]（numel==1）"
