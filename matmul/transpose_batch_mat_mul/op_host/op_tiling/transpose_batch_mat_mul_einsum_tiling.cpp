@@ -25,6 +25,7 @@
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "../../op_kernel/transpose_batch_mat_mul_tiling_key.h"
+#include "../../op_kernel/transpose_batch_mat_mul_exp_toggle.h"
 
 #include <tiling/platform/platform_ascendc.h>
 
@@ -117,6 +118,10 @@ ge::graphStatus IsPpMatmulEinsumMode(gert::TilingContext* context)
 
 bool GetCloseKShiftFlag(const gert::TilingContext* context)
 {
+#if TBMM_EXP_CLOSE_K_SHIFT
+    OP_LOGI(context->GetNodeName(), "GetCloseKShiftFlag: true (TBMM_EXP_CLOSE_K_SHIFT)");
+    return true;   // 临时实验：强制关闭 Einsum K-shuffle → enShuffleK=0
+#endif
     if (context->GetDeterministicLevel() == INT32_MAX) {
         OP_LOGW(context->GetNodeName(), "GetDeterministicLevel() failed.");
         OP_LOGI(context->GetNodeName(), "GetCloseKShiftFlag: false");
