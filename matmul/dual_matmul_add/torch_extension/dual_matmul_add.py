@@ -48,12 +48,16 @@ class DualMatmulAddOpBuilder(OpBuilder):
             w_low_scale: float = 0.00390625,
             y_dtype: int = 0,
         ):
-            torch._check(x.dim() == 2, lambda: f"The input x should be 2D, but got {x.dim()}D.")
             torch._check(
-                w_high.dim() == 2, lambda: f"The input w_high should be 2D, but got {w_high.dim()}D."
+                x.dim() == 2, lambda: f"The input x should be 2D, but got {x.dim()}D."
             )
             torch._check(
-                w_low.dim() == 2, lambda: f"The input w_low should be 2D, but got {w_low.dim()}D."
+                w_high.dim() == 2,
+                lambda: f"The input w_high should be 2D, but got {w_high.dim()}D.",
+            )
+            torch._check(
+                w_low.dim() == 2,
+                lambda: f"The input w_low should be 2D, but got {w_low.dim()}D.",
             )
             torch._check(
                 w_high.size() == w_low.size(),

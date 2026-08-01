@@ -22,9 +22,9 @@ namespace l0op {
 
 OP_TYPE_REGISTER(DualMatmulAdd);
 
-const aclTensor* DualMatmulAdd(const aclTensor* x, const aclTensor* wHigh, const aclTensor* wLow,
-                               op::DataType outDtype, float wLowScale, int32_t yDtype,
-                               bool transposeX, bool transposeW, aclOpExecutor* executor)
+const aclTensor* DualMatmulAdd(const aclTensor* x, const aclTensor* wHigh, const aclTensor* wLow, op::DataType outDtype,
+                               float wLowScale, int32_t yDtype, bool transposeX, bool transposeW,
+                               aclOpExecutor* executor)
 {
     L0_DFX(DualMatmulAdd, x, wHigh, wLow, outDtype, wLowScale, yDtype, transposeX, transposeW);
 

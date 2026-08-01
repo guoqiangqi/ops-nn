@@ -27,7 +27,6 @@ struct alignas(8) DualMatmulAddTilingData {
     uint32_t baseK{0};
     uint32_t kL1{0};
     uint32_t usedCoreNum{0};
-    uint8_t l0cDB{1};
     uint8_t transX{0};
     uint8_t transW{0};
     uint8_t yDtype{0};

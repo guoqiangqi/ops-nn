@@ -23,7 +23,7 @@ using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
     do {                                                                                                            \
         using BlockMmad = Blaze::Gemm::Block::BlockMmad<Blaze::Gemm::DualMatmulAddPolicy, bfloat16_t, layoutA,      \
                                                         bfloat16_t, layoutB, float, void, void, void>;              \
-        using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueGating;                                              \
+        using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueMulsAdd;                                             \
         using Kernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, int>;             \
         typename BlockMmad::Params mmadParams{x,                                                                    \
                                               wHigh,                                                                \

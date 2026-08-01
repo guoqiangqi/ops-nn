@@ -45,8 +45,8 @@ static const std::initializer_list<op::DataType> Y_DTYPE_SUPPORT_LIST = {op::Dat
 static bool CheckNotNull(const aclTensor* x, const aclTensor* wHigh, const aclTensor* wLow, const aclTensor* y)
 {
     OP_CHECK(x != nullptr,
-             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                 kOpName, "x", "nullptr", FormatString("The value of %s cannot be %s", "x", "null").c_str()),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x", "nullptr",
+                                                   FormatString("The value of %s cannot be %s", "x", "null").c_str()),
              return false);
     OP_CHECK(wHigh != nullptr,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -57,8 +57,8 @@ static bool CheckNotNull(const aclTensor* x, const aclTensor* wHigh, const aclTe
                  kOpName, "w_low", "nullptr", FormatString("The value of %s cannot be %s", "w_low", "null").c_str()),
              return false);
     OP_CHECK(y != nullptr,
-             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                 kOpName, "y", "nullptr", FormatString("The value of %s cannot be %s", "y", "null").c_str()),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "y", "nullptr",
+                                                   FormatString("The value of %s cannot be %s", "y", "null").c_str()),
              return false);
     return true;
 }
@@ -69,27 +69,26 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* wHigh, const aclTen
     auto fmtWHigh = ge::GetPrimaryFormat(wHigh->GetStorageFormat());
     auto fmtWLow = ge::GetPrimaryFormat(wLow->GetStorageFormat());
     auto fmtY = ge::GetPrimaryFormat(y->GetStorageFormat());
-    OP_CHECK(
-        fmtX == ge::FORMAT_ND && fmtWHigh == ge::FORMAT_ND && fmtWLow == ge::FORMAT_ND && fmtY == ge::FORMAT_ND,
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-            kOpName, "x, w_high, w_low, y",
-            FormatString("%d, %d, %d, %d", static_cast<int32_t>(fmtX), static_cast<int32_t>(fmtWHigh),
-                         static_cast<int32_t>(fmtWLow), static_cast<int32_t>(fmtY))
-                .c_str(),
-            FormatString("The formats of %s must be %s", "x, w_high, w_low, y", "ND").c_str()),
-        return false);
+    OP_CHECK(fmtX == ge::FORMAT_ND && fmtWHigh == ge::FORMAT_ND && fmtWLow == ge::FORMAT_ND && fmtY == ge::FORMAT_ND,
+             OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+                 kOpName, "x, w_high, w_low, y",
+                 FormatString("%d, %d, %d, %d", static_cast<int32_t>(fmtX), static_cast<int32_t>(fmtWHigh),
+                              static_cast<int32_t>(fmtWLow), static_cast<int32_t>(fmtY))
+                     .c_str(),
+                 FormatString("The formats of %s must be %s", "x, w_high, w_low, y", "ND").c_str()),
+             return false);
     return true;
 }
 
 static bool CheckDtypeValid(const aclTensor* x, const aclTensor* wHigh, const aclTensor* wLow, const aclTensor* y,
                             int8_t yDtype)
 {
-    OP_CHECK(CheckType(x->GetDataType(), DTYPE_SUPPORT_LIST),
-             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                 kOpName, "x", op::ToString(x->GetDataType()).GetString(),
-                 FormatString("The dtype of %s must be in %s", "x", op::ToString(DTYPE_SUPPORT_LIST).GetString())
-                     .c_str()),
-             return false);
+    OP_CHECK(
+        CheckType(x->GetDataType(), DTYPE_SUPPORT_LIST),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            kOpName, "x", op::ToString(x->GetDataType()).GetString(),
+            FormatString("The dtype of %s must be in %s", "x", op::ToString(DTYPE_SUPPORT_LIST).GetString()).c_str()),
+        return false);
     OP_CHECK(CheckType(wHigh->GetDataType(), DTYPE_SUPPORT_LIST),
              OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                  kOpName, "w_high", op::ToString(wHigh->GetDataType()).GetString(),
@@ -126,26 +125,24 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* wHigh, const ac
                  FormatString("The value of %s must be %d", "yDtype", Y_DTYPE_FP32).c_str()),
              return false);
 
-    OP_CHECK(CheckType(y->GetDataType(), Y_DTYPE_SUPPORT_LIST),
-             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                 kOpName, "y", op::ToString(y->GetDataType()).GetString(),
-                 FormatString("The dtype of %s must be in %s", "y", op::ToString(Y_DTYPE_SUPPORT_LIST).GetString())
-                     .c_str()),
-             return false);
+    OP_CHECK(
+        CheckType(y->GetDataType(), Y_DTYPE_SUPPORT_LIST),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            kOpName, "y", op::ToString(y->GetDataType()).GetString(),
+            FormatString("The dtype of %s must be in %s", "y", op::ToString(Y_DTYPE_SUPPORT_LIST).GetString()).c_str()),
+        return false);
     return true;
 }
 
 static bool CheckScaleValid(float wLowScale)
 {
     OP_CHECK(!std::isnan(wLowScale),
-             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "wLowScale", "NaN",
-                                                   FormatString("The value of %s cannot be %s", "wLowScale", "NaN")
-                                                       .c_str()),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "wLowScale", "NaN", FormatString("The value of %s cannot be %s", "wLowScale", "NaN").c_str()),
              return false);
     OP_CHECK(!std::isinf(wLowScale),
-             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "wLowScale", "Inf",
-                                                   FormatString("The value of %s cannot be %s", "wLowScale", "Inf")
-                                                       .c_str()),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "wLowScale", "Inf", FormatString("The value of %s cannot be %s", "wLowScale", "Inf").c_str()),
              return false);
     constexpr float EXPECTED_SCALE = 0.00390625f;
     constexpr float SCALE_EPSILON = 1e-7f;
@@ -192,34 +189,34 @@ static bool CheckShape(const aclTensor* x, const aclTensor* wHigh, const aclTens
     int64_t wLowK = wLowShape[0];
     int64_t wLowN = wLowShape[1];
 
-    OP_CHECK(m > 0 && m <= static_cast<int64_t>(INT32_MAX) && n > 0 && n <= static_cast<int64_t>(INT32_MAX) &&
-                 k > 0 && k <= static_cast<int64_t>(INT32_MAX),
+    OP_CHECK(m > 0 && m <= static_cast<int64_t>(INT32_MAX) && n > 0 && n <= static_cast<int64_t>(INT32_MAX) && k > 0 &&
+                 k <= static_cast<int64_t>(INT32_MAX),
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                  kOpName, "m, k, n", FormatString("%ld, %ld, %ld", m, k, n).c_str(),
                  FormatString("The values of %s must be in range %s", "m, k, n", "(0, INT32_MAX]").c_str()),
              return false);
 
-    OP_CHECK(k == wHighK,
-             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                 kOpName, "x K, w_high K", FormatString("%ld, %ld", k, wHighK).c_str(),
-                 FormatString("The value of %s must match %s", "x K", "w_high K").c_str()),
-             return false);
-    OP_CHECK(k == wLowK,
-             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                 kOpName, "x K, w_low K", FormatString("%ld, %ld", k, wLowK).c_str(),
-                 FormatString("The value of %s must match %s", "x K", "w_low K").c_str()),
-             return false);
+    OP_CHECK(
+        k == wHighK,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x K, w_high K", FormatString("%ld, %ld", k, wHighK).c_str(),
+                                              FormatString("The value of %s must match %s", "x K", "w_high K").c_str()),
+        return false);
+    OP_CHECK(
+        k == wLowK,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x K, w_low K", FormatString("%ld, %ld", k, wLowK).c_str(),
+                                              FormatString("The value of %s must match %s", "x K", "w_low K").c_str()),
+        return false);
     OP_CHECK(n == wLowN,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                  kOpName, "w_high N, w_low N", FormatString("%ld, %ld", n, wLowN).c_str(),
                  FormatString("The value of %s must match %s", "w_high N", "w_low N").c_str()),
              return false);
 
-    OP_CHECK(yShape[0] == m && yShape[1] == n,
-             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                 kOpName, "y", op::ToString(yShape).GetString(),
-                 FormatString("The shape of %s must be [%ld, %ld]", "y", m, n).c_str()),
-             return false);
+    OP_CHECK(
+        yShape[0] == m && yShape[1] == n,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(kOpName, "y", op::ToString(yShape).GetString(),
+                                              FormatString("The shape of %s must be [%ld, %ld]", "y", m, n).c_str()),
+        return false);
 
     return true;
 }
@@ -253,7 +250,8 @@ aclnnStatus aclnnDualMatmulAddGetWorkspaceSize(const aclTensor* x, const aclTens
 
     auto contiguousX = x;
     if (transposeX) {
-        contiguousX = uniqueExecutor->CreateView(x, Ops::NN::SwapLastTwoDimValue(x->GetViewShape()), x->GetViewOffset());
+        contiguousX = uniqueExecutor->CreateView(x, Ops::NN::SwapLastTwoDimValue(x->GetViewShape()),
+                                                 x->GetViewOffset());
         CHECK_RET(contiguousX != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
         contiguousX = l0op::Contiguous(x, uniqueExecutor.get());
@@ -263,7 +261,7 @@ aclnnStatus aclnnDualMatmulAddGetWorkspaceSize(const aclTensor* x, const aclTens
     auto contiguousWHigh = wHigh;
     if (transposeW) {
         contiguousWHigh = uniqueExecutor->CreateView(wHigh, Ops::NN::SwapLastTwoDimValue(wHigh->GetViewShape()),
-                                                      wHigh->GetViewOffset());
+                                                     wHigh->GetViewOffset());
         CHECK_RET(contiguousWHigh != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
         contiguousWHigh = l0op::Contiguous(wHigh, uniqueExecutor.get());
@@ -273,7 +271,7 @@ aclnnStatus aclnnDualMatmulAddGetWorkspaceSize(const aclTensor* x, const aclTens
     auto contiguousWLow = wLow;
     if (transposeW) {
         contiguousWLow = uniqueExecutor->CreateView(wLow, Ops::NN::SwapLastTwoDimValue(wLow->GetViewShape()),
-                                                     wLow->GetViewOffset());
+                                                    wLow->GetViewOffset());
         CHECK_RET(contiguousWLow != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
         contiguousWLow = l0op::Contiguous(wLow, uniqueExecutor.get());
@@ -283,9 +281,8 @@ aclnnStatus aclnnDualMatmulAddGetWorkspaceSize(const aclTensor* x, const aclTens
     static constexpr int32_t Y_DTYPE_FP32 = 0;
     auto outDtype = (yDtype == Y_DTYPE_FP32) ? op::DataType::DT_FLOAT : op::DataType::DT_BF16;
 
-    auto result = l0op::DualMatmulAdd(contiguousX, contiguousWHigh, contiguousWLow, outDtype,
-                                      wLowScale, static_cast<int32_t>(yDtype), transposeX, transposeW,
-                                      uniqueExecutor.get());
+    auto result = l0op::DualMatmulAdd(contiguousX, contiguousWHigh, contiguousWLow, outDtype, wLowScale,
+                                      static_cast<int32_t>(yDtype), transposeX, transposeW, uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto viewCopyResult = l0op::ViewCopy(result, y, uniqueExecutor.get());
