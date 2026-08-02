@@ -367,10 +367,7 @@ __aicore__ inline void DeepNormPartialLoad<T>::ProcessRow(uint64_t row)
         xQue_.FreeTensor(x);
         gxQue_.FreeTensor(gx);
     }
-    __VEC_SCOPE__
-    {
-        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-    }
+    __VEC_SCOPE__ { LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>(); }
     NormCommon::ComputeRstdNewtonRaphson<true, true>(rstd, rstd, 1, eps_, avgFactor_, DEEP_NORM_VL_FP32);
     rstdQue_.EnQue(rstd);
     rstd = rstdQue_.template DeQue<float>();
