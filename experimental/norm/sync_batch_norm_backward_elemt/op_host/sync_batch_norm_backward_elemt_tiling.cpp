@@ -162,9 +162,10 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
     uint64_t ubSize;
     int64_t realCoreNum;
     if (context == nullptr) {
-        OP_LOGE("SyncBatchNormBackwardElemt", "[SyncBatchNormBackwardElemt] SyncBatchNormBackwardElemtTiling got context is nullptr.");
+        OP_LOGE("SyncBatchNormBackwardElemt",
+                "[SyncBatchNormBackwardElemt] SyncBatchNormBackwardElemtTiling got context is nullptr.");
         return ge::GRAPH_FAILED;
-    }    
+    }
     ge::graphStatus ret = GetPlatformInfo(context, ubSize, realCoreNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 

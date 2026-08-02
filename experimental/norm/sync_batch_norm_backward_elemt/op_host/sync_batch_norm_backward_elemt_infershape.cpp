@@ -24,7 +24,8 @@ static constexpr int64_t IDX_0 = 0;
 static ge::graphStatus InferShapeSyncBatchNormBackwardElemt(gert::InferShapeContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE("SyncBatchNormBackwardElemt", "[SyncBatchNormBackwardElemt] SyncBatchNormBackwardElemtInferDataType got context is nullptr.");
+        OP_LOGE("SyncBatchNormBackwardElemt",
+                "[SyncBatchNormBackwardElemt] SyncBatchNormBackwardElemtInferDataType got context is nullptr.");
         return GRAPH_FAILED;
     }
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeSyncBatchNormBackwardElemt");
