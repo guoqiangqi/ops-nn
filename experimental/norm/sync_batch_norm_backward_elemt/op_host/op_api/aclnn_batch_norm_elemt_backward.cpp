@@ -210,8 +210,9 @@ static aclnnStatus CheckParams(const aclTensor* gradOut, const aclTensor* input,
                ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed!");
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
+    auto curArchs = GetCurrentPlatformInfo().GetCurNpuArch();
+
+    if (curArchs == NpuArch::DAV_2201) {
         CHECK_COND(Check910BDtypeValid(gradOut, input, mean, invstd, weight), ACLNN_ERR_PARAM_INVALID,
                    "CheckDtypeValid failed!");
         CHECK_COND(Check910BOtherDtypeValid(sumDy, sumDyXmu, counter, gradInput), ACLNN_ERR_PARAM_INVALID,

@@ -15,7 +15,6 @@
 #ifndef SYNC_BATCH_NORM_BACKWARD_ELEMT_H_
 #define SYNC_BATCH_NORM_BACKWARD_ELEMT_H_
 
-// #include <math.h>
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "sync_batch_norm_backward_elemt_tilingdata.h"

@@ -41,12 +41,6 @@ constexpr uint32_t MAX_TILEDATA = 2048;  // 最大可以到4864
 
 struct SyncBatchNormBackwardElemtCompileInfo {};
 
-static ge::graphStatus TilingParseForSyncBatchNormBackwardElemt([[maybe_unused]] gert::TilingParseContext* context)
-{
-    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
 // 获取平台信息如ubSize, coreNum
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
@@ -108,6 +102,7 @@ static ge::graphStatus CalcAndSetTilingData(uint64_t inputNum, uint32_t typeLeng
 
     int64_t needCoreNum = (inputLengthAlgin512 + tileDataNum * BUFFER_NUM - 1) / (tileDataNum * BUFFER_NUM);
     int64_t coreNum = ((realCoreNum) < needCoreNum) ? realCoreNum : needCoreNum;
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
     uint64_t needCoreDataNum = ((inputLengthAlgin512 + coreNum - 1) / coreNum);
     // 如果所需要的aicore数量少于1/4的核心数，将核心数*2
     if ((coreNum < realCoreNum / 4) && (needCoreDataNum > max_tileDataNum / 4)) {
@@ -166,14 +161,25 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
     // 1、获取平台运行信息
     uint64_t ubSize;
     int64_t realCoreNum;
+    if (context == nullptr) {
+        OP_LOGE("SyncBatchNormBackwardElemt", "[SyncBatchNormBackwardElemt] SyncBatchNormBackwardElemtTiling got context is nullptr.");
+        return ge::GRAPH_FAILED;
+    }    
     ge::graphStatus ret = GetPlatformInfo(context, ubSize, realCoreNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     SyncBatchNormBackwardElemtTilingData* tiling = context->GetTilingData<SyncBatchNormBackwardElemtTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+
+    auto inputXIdx0 = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputXIdx0);
     uint64_t inputNum;
-    inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
+    inputNum = inputXIdx0->GetStorageShape().GetShapeSize();
+
+    auto inputDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     uint32_t typeLength = 0;
-    ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
+    ge::TypeUtils::GetDataTypeLength(inputDesc->GetDataType(), typeLength);
 
     auto xInput = context->GetInputShape(GRAD_OUTPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xInput);
@@ -206,8 +212,9 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepareForSyncBatchNormBackwardElemt([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepareForSyncBatchNormBackwardElemt([[maybe_unused]] gert::TilingParseContext* context)
 {
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
