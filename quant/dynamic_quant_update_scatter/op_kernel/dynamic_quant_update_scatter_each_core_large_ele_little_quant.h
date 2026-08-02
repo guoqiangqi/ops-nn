@@ -73,7 +73,7 @@ private:
             this->CopyUpdatesIn(srcOffset, tilingPtr->varOrigLastDimSize);
             this->ComputeForLittleQuant(tilingPtr, scalesQuant);
             varScaleOutLocal.SetValue(quantIndex, scalesQuant);
-            this->CopyVarOut(dstBaseOffset, tilingPtr->varOrigLastDimSize);
+            this->CopyVarOut(dstOffset, tilingPtr->varOrigLastDimSize);
         }
 
         this->varScaleOutQueue.EnQue(varScaleOutLocal);

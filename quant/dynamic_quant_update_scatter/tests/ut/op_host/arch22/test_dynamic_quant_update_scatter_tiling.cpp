@@ -51,6 +51,94 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     return result;
 }
 
+static ge::graphStatus RunTiling(gert::StorageShape& var_shape, gert::StorageShape& var_scales_shape,
+                                 gert::StorageShape& indices_shape, gert::StorageShape& updates_shape,
+                                 gert::StorageShape& smooth_shape, int64_t axis)
+{
+    gert::StorageShape y_shape = var_shape;
+    gert::StorageShape scale_shape = var_scales_shape;
+    const string compile_info_string = R"({
+        "hardware_info": {
+            "BT_SIZE": 0,
+            "load3d_constraints": "1",
+            "Intrinsic_fix_pipe_l0c2out": false,
+            "Intrinsic_data_move_l12ub": true,
+            "Intrinsic_data_move_l0c2ub": true,
+            "Intrinsic_data_move_out2l1_nd2nz": false,
+            "UB_SIZE": 196608,
+            "L2_SIZE": 33554432,
+            "L1_SIZE": 524288,
+            "L0A_SIZE": 65536,
+            "L0B_SIZE": 65536,
+            "L0C_SIZE": 131072,
+            "CORE_NUM": 48
+        }
+    })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::DynamicQuantUpdateScatterCompileInfo compile_info;
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl("DynamicQuantUpdateScatter");
+    if (op_impl == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    auto parse_holder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                     reinterpret_cast<void*>(&platform_info)})
+                            .Outputs({&compile_info})
+                            .Build();
+    auto parse_context = parse_holder.GetContext<gert::TilingParseContext>();
+    if (parse_context == nullptr || !parse_context->GetPlatformInfo()->Init()) {
+        return ge::GRAPH_FAILED;
+    }
+    parse_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    parse_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    parse_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    parse_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    if (op_impl->tiling_parse(parse_holder.GetContext<gert::KernelContext>()) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    auto tiling_data = gert::TilingData::CreateCap(4096);
+    auto workspace_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspace_holder.get());
+    string reduction = "update";
+    auto tiling_holder = gert::TilingContextFaker()
+                             .NodeIoNum(5, 2)
+                             .IrInstanceNum({1, 1, 1, 1, 1})
+                             .InputShapes({&var_shape, &var_scales_shape, &indices_shape, &updates_shape, &smooth_shape})
+                             .OutputShapes({&y_shape, &scale_shape})
+                             .CompileInfo(&compile_info)
+                             .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                             .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)},
+                                         {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
+                             .TilingData(tiling_data.get())
+                             .Workspace(workspace)
+                             .Build();
+    auto tiling_context = tiling_holder.GetContext<gert::TilingContext>();
+    if (tiling_context == nullptr || tiling_context->GetPlatformInfo() == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    return op_impl->tiling(tiling_context);
+}
+
 TEST_F(DynamicQuantUpdateScatterTiling, dynamic_quant_update_scatter_tiling_01)
 {
     gert::StorageShape var_shape = {{24, 1, 128}, {24, 1, 128}};
@@ -777,4 +865,28 @@ TEST_F(DynamicQuantUpdateScatterTiling, dynamic_quant_update_scatter_tiling_07)
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
+}
+
+TEST_F(DynamicQuantUpdateScatterTiling, RejectIndicesThatLeaveNoComputeUb)
+{
+    gert::StorageShape var_shape = {{48128, 1, 2, 32}, {48128, 1, 2, 32}};
+    gert::StorageShape var_scales_shape = {{48128, 1, 2, 1}, {48128, 1, 2, 1}};
+    gert::StorageShape indices_shape = {{48128}, {48128}};
+    gert::StorageShape updates_shape = {{48128, 1, 1, 32}, {48128, 1, 1, 32}};
+    gert::StorageShape smooth_shape = {{32}, {32}};
+
+    EXPECT_EQ(RunTiling(var_shape, var_scales_shape, indices_shape, updates_shape, smooth_shape, -2),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(DynamicQuantUpdateScatterTiling, RejectRankThreeLastAxis)
+{
+    gert::StorageShape var_shape = {{1, 2, 32}, {1, 2, 32}};
+    gert::StorageShape var_scales_shape = {{1, 2, 1}, {1, 2, 1}};
+    gert::StorageShape indices_shape = {{1}, {1}};
+    gert::StorageShape updates_shape = {{1, 2, 32}, {1, 2, 32}};
+    gert::StorageShape smooth_shape = {{32}, {32}};
+
+    EXPECT_EQ(RunTiling(var_shape, var_scales_shape, indices_shape, updates_shape, smooth_shape, -1),
+              ge::GRAPH_FAILED);
 }

@@ -71,16 +71,16 @@ private:
             srcBaseOffset = srcBaseOffsetOrg + updateAxisIndex * tilingPtr->sizeSrcPerHead;
             LocalTensor<float> varScaleOutLocal = this->varScaleOutQueue.template AllocTensor<float>();
             for (int64_t quantIndex = 0; quantIndex < tilingPtr->quantReptNum; quantIndex++) {
-                srcOffset = srcBaseOffset + quantIndex * tilingPtr->varOrigLastDimSize;
-                dstOffset = dstBaseOffset + quantIndex * tilingPtr->varOrigLastDimSize;
+                const int64_t srcRowOffset = srcBaseOffset + quantIndex * tilingPtr->varOrigLastDimSize;
+                const int64_t dstRowOffset = dstBaseOffset + quantIndex * tilingPtr->varOrigLastDimSize;
                 maxUpdatesValue = MIN_FLOAT_VALUE;
                 for (int64_t loopIndex = 0; loopIndex < tilingPtr->innerLoopTimes; loopIndex++) {
-                    srcOffset = srcOffset + loopIndex * tilingPtr->innerLoopEle;
+                    srcOffset = srcRowOffset + loopIndex * tilingPtr->innerLoopEle;
                     this->CopyUpdatesAndScalesByEle(srcOffset, loopIndex, tilingPtr->innerLoopEle, tilingPtr);
                     this->ComputeGetMaxUpdates(tilingPtr->innerLoopEle, maxUpdatesValue);
                 }
                 if (tilingPtr->innerLoopTail != 0) {
-                    srcOffset = srcBaseOffset + tilingPtr->innerLoopTimes * tilingPtr->innerLoopEle;
+                    srcOffset = srcRowOffset + tilingPtr->innerLoopTimes * tilingPtr->innerLoopEle;
                     this->CopyUpdatesAndScalesByEle(srcOffset, tilingPtr->innerLoopTimes, tilingPtr->innerLoopTail,
                                                     tilingPtr);
                     this->ComputeGetMaxUpdates(tilingPtr->innerLoopTail, maxUpdatesValue);
@@ -93,15 +93,15 @@ private:
                 varScaleOutLocal.SetValue(quantIndex, 1 / temp.GetValue(0));
 
                 for (int64_t loopIndex = 0; loopIndex < tilingPtr->innerLoopTimes; loopIndex++) {
-                    srcOffset = srcBaseOffset + loopIndex * tilingPtr->innerLoopEle;
-                    dstOffset = dstBaseOffset + loopIndex * tilingPtr->innerLoopEle;
+                    srcOffset = srcRowOffset + loopIndex * tilingPtr->innerLoopEle;
+                    dstOffset = dstRowOffset + loopIndex * tilingPtr->innerLoopEle;
                     this->CopyUpdatesAndScalesByEle(srcOffset, loopIndex, tilingPtr->innerLoopEle, tilingPtr);
                     this->ComputeByEle(scale, tilingPtr->innerLoopEle);
                     this->CopyVarOut(dstOffset, tilingPtr->innerLoopEle);
                 }
                 if (tilingPtr->innerLoopTail != 0) {
-                    srcOffset = srcBaseOffset + tilingPtr->innerLoopTimes * tilingPtr->innerLoopEle;
-                    dstOffset = dstBaseOffset + tilingPtr->innerLoopTimes * tilingPtr->innerLoopEle;
+                    srcOffset = srcRowOffset + tilingPtr->innerLoopTimes * tilingPtr->innerLoopEle;
+                    dstOffset = dstRowOffset + tilingPtr->innerLoopTimes * tilingPtr->innerLoopEle;
                     this->CopyUpdatesAndScalesByEle(srcOffset, tilingPtr->innerLoopTimes, tilingPtr->innerLoopTail,
                                                     tilingPtr);
                     this->ComputeByEle(scale, tilingPtr->innerLoopTail);
