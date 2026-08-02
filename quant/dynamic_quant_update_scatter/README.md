@@ -70,7 +70,7 @@
     <tr>
       <td>axis</td>
       <td>属性</td>
-      <td>scatter轴。支持除首轴、尾轴外的任意内轴，默认值为-2。</td>
+      <td>scatter轴。只支持-2。</td>
       <td>-</td>
       <td>-</td>
     </tr>

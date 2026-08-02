@@ -36,7 +36,7 @@ namespace ge {
 * Must be one of the following types: bfloat16，float16 \n
 
 * @par Attributes:
-* @li axis: An optional attribute. Defaults to -2 and must be an inner dimension.
+* @li axis: An optional attribute. Defaults to 0, not support -1.
 * @li reduce: A required attribute. "update", "none", and an empty string use update semantics. \n
 
 * @par Outputs:
@@ -55,7 +55,7 @@ REG_OP(DynamicQuantUpdateScatter)
     .OUTPUT(var, TensorType({DT_INT8}))
     .OUTPUT(var_scale, TensorType({DT_FLOAT}))
     .REQUIRED_ATTR(reduce, String)
-    .ATTR(axis, Int, -2)
+    .ATTR(axis, Int, 0)
     .OP_END_FACTORY_REG(DynamicQuantUpdateScatter)
 
 } // namespace ge

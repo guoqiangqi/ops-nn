@@ -14,8 +14,6 @@
  */
 #include "dynamic_quant_update_scatter_tiling.h"
 
-#include <limits>
-
 using namespace ge;
 using namespace AscendC;
 
@@ -58,27 +56,6 @@ static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
         return g_vec_1_shape;
     }
     return inShape;
-}
-
-static bool SafeMul(int64_t lhs, int64_t rhs, int64_t& result)
-{
-    if (lhs < 0 || rhs < 0 || (lhs != 0 && rhs > std::numeric_limits<int64_t>::max() / lhs)) {
-        return false;
-    }
-    result = lhs * rhs;
-    return true;
-}
-
-static bool ShapeSize(const gert::Shape& shape, int64_t& size)
-{
-    size = 1;
-    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
-        const int64_t dim = shape.GetDim(i);
-        if (dim <= 0 || !SafeMul(size, dim, size)) {
-            return false;
-        }
-    }
-    return true;
 }
 
 struct DynamicQuantUpdateScatterComputeParams {
@@ -180,7 +157,7 @@ float GetUpdateUbRatio(const DynamicQuantUpdateScatterComputeParams& computePara
     return ratio;
 }
 
-bool CalcTilingDataForLargeEleLargeQuant(TilingParams& param,
+void CalcTilingDataForLargeEleLargeQuant(TilingParams& param,
                                          const DynamicQuantUpdateScatterComputeParams& computeParams)
 {
     // calc update can use ub
@@ -193,9 +170,6 @@ bool CalcTilingDataForLargeEleLargeQuant(TilingParams& param,
     param.innerLoopEle = (param.innerLoopEle > MAX_RPT_FLOAT_NUM) ?
                              MAX_RPT_FLOAT_NUM / FLOAT_NUM_ONE_RPT * FLOAT_NUM_ONE_RPT :
                              param.innerLoopEle;
-    if (param.innerLoopEle <= 0) {
-        return false;
-    }
     param.innerLoopTimes = param.varOrigLastDimSize / param.innerLoopEle;
     param.innerLoopTail = param.varOrigLastDimSize % param.innerLoopEle;
 
@@ -206,10 +180,10 @@ bool CalcTilingDataForLargeEleLargeQuant(TilingParams& param,
     param.updateDim0 = computeParams.updateOriginShape.GetDim(0);
     param.updateDim1 = computeParams.updateOriginShape.GetDim(1);
 
-    return true;
+    return;
 }
 
-bool CalcTilingDataForLargeBatchLargeQuant(TilingParams& param,
+void CalcTilingDataForLargeBatchLargeQuant(TilingParams& param,
                                            const DynamicQuantUpdateScatterComputeParams& computeParams)
 {
     // calc update can use ub
@@ -221,9 +195,6 @@ bool CalcTilingDataForLargeBatchLargeQuant(TilingParams& param,
     param.innerLoopEle = (param.innerLoopEle > MAX_RPT_FLOAT_NUM) ?
                              MAX_RPT_FLOAT_NUM / FLOAT_NUM_ONE_RPT * FLOAT_NUM_ONE_RPT :
                              param.innerLoopEle;
-    if (param.innerLoopEle <= 0) {
-        return false;
-    }
     param.innerLoopTimes = param.varOrigLastDimSize / param.innerLoopEle;
     param.innerLoopTail = param.varOrigLastDimSize % param.innerLoopEle;
     param.updateAxisShape = computeParams.updateOriginShape.GetDim(DIM_2);
@@ -235,10 +206,10 @@ bool CalcTilingDataForLargeBatchLargeQuant(TilingParams& param,
     param.updateDim0 = computeParams.updateOriginShape.GetDim(0);
     param.updateDim1 = computeParams.updateOriginShape.GetDim(1);
 
-    return true;
+    return;
 }
 
-bool CalcTilingDataForLargeEleLittleQuant(TilingParams& param,
+void CalcTilingDataForLargeEleLittleQuant(TilingParams& param,
                                           const DynamicQuantUpdateScatterComputeParams& computeParams)
 {
     // calc update can use ub
@@ -256,14 +227,8 @@ bool CalcTilingDataForLargeEleLittleQuant(TilingParams& param,
                              MAX_RPT_FLOAT_NUM / FLOAT_NUM_ONE_RPT * FLOAT_NUM_ONE_RPT /
                                  computeParams.varOrigLastDimSize * computeParams.varOrigLastDimSize :
                              param.innerLoopEle;
-    if (param.innerLoopEle <= 0) {
-        return false;
-    }
 
     param.innerLoopFullRpt = param.innerLoopEle / computeParams.updateOriginShape.GetDim(DIM_3);
-    if (param.innerLoopFullRpt <= 0) {
-        return false;
-    }
     param.innerLoopTimes = param.eachCoreBsNum / param.innerLoopFullRpt;
     param.innerLoopTail = param.eachCoreBsNum % param.innerLoopFullRpt;
     param.innerLoopTimesLastCore = param.lastCoreBsNum / param.innerLoopFullRpt;
@@ -276,10 +241,10 @@ bool CalcTilingDataForLargeEleLittleQuant(TilingParams& param,
     param.updateDim0 = computeParams.updateOriginShape.GetDim(0);
     param.updateDim1 = computeParams.updateOriginShape.GetDim(1);
 
-    return true;
+    return;
 }
 
-bool CalcTilingDataForLargeBatchLittleQuant(TilingParams& param,
+void CalcTilingDataForLargeBatchLittleQuant(TilingParams& param,
                                             const DynamicQuantUpdateScatterComputeParams& computeParams)
 {
     // calc update can use ub
@@ -308,7 +273,7 @@ bool CalcTilingDataForLargeBatchLittleQuant(TilingParams& param,
     param.updateDim0 = computeParams.updateOriginShape.GetDim(0);
     param.updateDim1 = computeParams.updateOriginShape.GetDim(1);
 
-    return param.innerLoopEle > 0;
+    return;
 }
 
 int64_t CalcQuantUbSize(const DynamicQuantUpdateScatterComputeParams& computeParams, const TilingParams& param,
@@ -374,26 +339,18 @@ ge::graphStatus GetTilingNeg2(const gert::TilingContext* context, TilingParams& 
 
             if (maxInnerLoopEle > computeParams.updateOriginShape.GetDim(DIM_3)) {
                 SetLargeEleLitteQuantTilingMode(param, computeParams);
-                OP_CHECK_IF(!CalcTilingDataForLargeEleLittleQuant(param, computeParams),
-                            OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "UB cannot hold one quantized row."),
-                            return ge::GRAPH_FAILED);
+                CalcTilingDataForLargeEleLittleQuant(param, computeParams);
             } else {
                 param.tilingMode = TILING_MODE_AXIS_NEG_2_LARGE_ELE_LARGE_QUANT;
-                OP_CHECK_IF(!CalcTilingDataForLargeEleLargeQuant(param, computeParams),
-                            OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "UB cannot hold one vector tile."),
-                            return ge::GRAPH_FAILED);
+                CalcTilingDataForLargeEleLargeQuant(param, computeParams);
             }
         } else {
             if (maxInnerLoopEle > computeParams.varOrigLastDimSize) {
                 param.tilingMode = TILING_MODE_AXIS_NEG_2_LARGE_BATCH_LITTLE_QUANT;
-                OP_CHECK_IF(!CalcTilingDataForLargeBatchLittleQuant(param, computeParams),
-                            OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "UB cannot hold one quantized row."),
-                            return ge::GRAPH_FAILED);
+                CalcTilingDataForLargeBatchLittleQuant(param, computeParams);
             } else {
                 param.tilingMode = TILING_MODE_AXIS_NEG_2_LARGE_BATCH_LARGE_QUANT;
-                OP_CHECK_IF(!CalcTilingDataForLargeBatchLargeQuant(param, computeParams),
-                            OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "UB cannot hold one vector tile."),
-                            return ge::GRAPH_FAILED);
+                CalcTilingDataForLargeBatchLargeQuant(param, computeParams);
             }
         }
     } else if (CalcQuantUbSize(computeParams, param, param.eachCoreBsNum) >
@@ -438,10 +395,7 @@ ge::graphStatus GetTilingParam(gert::TilingContext* context, DynamicQuantUpdateS
                                TilingParams& param)
 {
     // # tiling policy
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    auto axis = attrs->GetAttrPointer<int64_t>(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, axis);
+    auto axis = context->GetAttrs()->GetAttrPointer<int64_t>(1);
     int64_t tmpAxis = *axis;
     tmpAxis = NewAxis(*axis, computeParams);
     param.indicesShapeRank = computeParams.indicesShapeRank;
@@ -453,27 +407,18 @@ ge::graphStatus GetTilingParam(gert::TilingContext* context, DynamicQuantUpdateS
         computeParams.actualCoreNum = 1;
     }
 
-    OP_CHECK_IF(computeParams.actualCoreNum <= 0, OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "coreNum is invalid."),
+    OP_CHECK_IF(computeParams.actualCoreNum == 0, OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "coreNum is zero."),
                 return ge::GRAPH_FAILED);
 
     computeParams.varMergedLastDimSize = computeParams.updateOriginShape[DIM_3];
     computeParams.varScalesMergedLastDimSize = computeParams.varMergedLastDimSize / computeParams.varOrigLastDimSize;
 
-    OP_CHECK_IF(computeParams.ubSize <= static_cast<int64_t>(UB_SIZE_REV),
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "UB is smaller than reserved space."),
-                return ge::GRAPH_FAILED);
-    const int64_t indexUbLimit = computeParams.ubSize - static_cast<int64_t>(UB_SIZE_REV);
-    OP_CHECK_IF(computeParams.indexElements > indexUbLimit / computeParams.indexDtypeSize,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "index_size is larger than UB."),
-                return ge::GRAPH_FAILED);
-    computeParams.indexUbSize = computeParams.indexElements * computeParams.indexDtypeSize;
-    OP_CHECK_IF(computeParams.indexUbSize >= indexUbLimit,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "index_size leaves no compute UB."),
-                return ge::GRAPH_FAILED);
-
     UpdateTilingParam(computeParams, param);
     computeParams.caleUbSize = computeParams.ubSize - computeParams.indexUbSize - static_cast<int64_t>(UB_SIZE_REV);
     computeParams.maxUbFreeSize = computeParams.caleUbSize;
+
+    OP_CHECK_IF(computeParams.ubSize < static_cast<int64_t>(computeParams.indexUbSize + UB_SIZE_REV),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "index_size is larger to ub."), return ge::GRAPH_FAILED);
 
     param.dstBsStride = computeParams.varOriginShape.GetDim(DIM_2) * computeParams.varOriginShape.GetDim(DIM_3);
     param.numHead = computeParams.varOriginShape.GetDim(1);
@@ -511,12 +456,10 @@ ge::graphStatus PrepareTilingParams(const gert::TilingContext* context,
     computeParams.varScalesOriginShape = EnsureNotScalar(varScalesShape->GetOriginShape());
     computeParams.indicesOriginShape = EnsureNotScalar(indicesShape->GetOriginShape());
     computeParams.updateOriginShape = EnsureNotScalar(updatesShape->GetOriginShape());
-    OP_CHECK_IF(!ShapeSize(computeParams.varOriginShape, computeParams.varElements) ||
-                    !ShapeSize(computeParams.varScalesOriginShape, computeParams.varScalesElements) ||
-                    !ShapeSize(computeParams.indicesOriginShape, computeParams.indexElements) ||
-                    !ShapeSize(computeParams.updateOriginShape, computeParams.updatesElements),
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "input shape is non-positive or overflows int64."),
-                return ge::GRAPH_FAILED);
+    computeParams.varElements = computeParams.varOriginShape.GetShapeSize();
+    computeParams.varScalesElements = computeParams.varScalesOriginShape.GetShapeSize();
+    computeParams.indexElements = computeParams.indicesOriginShape.GetShapeSize();
+    computeParams.updatesElements = computeParams.updateOriginShape.GetShapeSize();
 
     computeParams.varOrigLastDimSize = computeParams.updateOriginShape[computeParams.updateOriginShape.GetDimNum() - 1];
     auto smoothScalesShape = context->GetOptionalInputShape(INDEX_SMOOTH_SCALES);
@@ -524,26 +467,20 @@ ge::graphStatus PrepareTilingParams(const gert::TilingContext* context,
         computeParams.smoothScalesElements = 0;
     } else {
         computeParams.smoothScalesShape = EnsureNotScalar(smoothScalesShape->GetOriginShape());
-        OP_CHECK_IF(!ShapeSize(computeParams.smoothScalesShape, computeParams.smoothScalesElements),
-                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "smooth_scales shape is invalid."),
-                    return ge::GRAPH_FAILED);
+        computeParams.smoothScalesElements = computeParams.smoothScalesShape.GetShapeSize();
     }
 
     // get varDtypeSize and indexDtypeSize
     auto dataDesc = context->GetInputDesc(INDEX_VAR);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dataDesc);
     computeParams.varDtypeSize = ge::GetSizeByDataType(dataDesc->GetDataType());
 
     auto varScalesDesc = context->GetInputDesc(INDEX_VAR_SCALE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varScalesDesc);
     computeParams.varScalesDtypeSize = ge::GetSizeByDataType(varScalesDesc->GetDataType());
 
     auto indicesDesc = context->GetInputDesc(INDEX_INDICES);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
     computeParams.indexDtypeSize = ge::GetSizeByDataType(indicesDesc->GetDataType());
 
     auto updateDesc = context->GetInputDesc(INDEX_UPDATES);
-    OP_CHECK_NULL_WITH_CONTEXT(context, updateDesc);
     computeParams.updateDtypeSize = ge::GetSizeByDataType(updateDesc->GetDataType());
 
     OP_CHECK_IF((computeParams.varDtypeSize == 0) || (computeParams.indexDtypeSize == 0) ||
@@ -554,9 +491,6 @@ ge::graphStatus PrepareTilingParams(const gert::TilingContext* context,
     if (smoothScalesDesc != nullptr) {
         const ge::DataType smoothScalesDtype = smoothScalesDesc->GetDataType();
         computeParams.smoothScalesDtypeSize = ge::GetSizeByDataType(smoothScalesDtype);
-        OP_CHECK_IF(computeParams.smoothScalesDtypeSize == 0,
-                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "smooth_scales dtype size is zero."),
-                    return ge::GRAPH_FAILED);
     } else {
         computeParams.smoothScalesDtypeSize = 0;
     }
@@ -584,7 +518,6 @@ ge::graphStatus VerifyQuantParam(const gert::TilingContext* context,
         return ge::GRAPH_FAILED);
 
     auto updatesDesc = context->GetInputDesc(INDEX_UPDATES);
-    OP_CHECK_NULL_WITH_CONTEXT(context, updatesDesc);
     const ge::DataType updatesDtype = updatesDesc->GetDataType();
     auto smoothScalesDesc = context->GetOptionalInputDesc(INDEX_SMOOTH_SCALES);
     if (smoothScalesDesc != nullptr) {
@@ -608,10 +541,7 @@ ge::graphStatus VerifyNullTenosr(const gert::TilingContext* context,
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "date or indice shouldn't be null."),
                 return ge::GRAPH_FAILED);
 
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const char* reduceAxisPtr = attrs->GetAttrPointer<char>(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, reduceAxisPtr);
+    const char* reduceAxisPtr = context->GetAttrs()->GetAttrPointer<char>(0);
     std::string reduceAxis(reduceAxisPtr);
 
     OP_CHECK_IF(reduceAxis != "update" && reduceAxis != "none" && reduceAxis != "",
@@ -632,10 +562,7 @@ ge::graphStatus VerifyNullTenosr(const gert::TilingContext* context,
 
 ge::graphStatus MergeDims(const gert::TilingContext* context, DynamicQuantUpdateScatterComputeParams& computeParams)
 {
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const auto axis = attrs->GetAttrPointer<int64_t>(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, axis);
+    const auto axis = context->GetAttrs()->GetAttrPointer<int64_t>(1);
 
     int64_t tmpAbsAxis = int64_t(*axis);
     tmpAbsAxis = tmpAbsAxis < 0 ? (computeParams.varOriginShape.GetDimNum() + tmpAbsAxis) : tmpAbsAxis;
@@ -649,8 +576,8 @@ ge::graphStatus MergeDims(const gert::TilingContext* context, DynamicQuantUpdate
 
     size_t absAxis = size_t(tmpAbsAxis);
     OP_CHECK_IF(absAxis == computeParams.varOriginShape.GetDimNum() - 1 || absAxis == 0,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "axis cannot be the first or last dimension."),
-                return ge::GRAPH_FAILED);
+                OP_LOGD(context->GetNodeName(), "axis be first or last dims,connot merge dims."),
+                return ge::GRAPH_SUCCESS);
     gert::Shape dataNewShape;
     gert::Shape updataNewShape;
 
@@ -660,13 +587,11 @@ ge::graphStatus MergeDims(const gert::TilingContext* context, DynamicQuantUpdate
     dataNewShape.AppendDim(computeParams.varOriginShape[0]);
     updataNewShape.AppendDim(computeParams.updateOriginShape[0]);
 
-    int64_t dataSecondDims = 1;
-    int64_t updataSecondDims = 1;
+    size_t dataSecondDims = 1;
+    size_t updataSecondDims = 1;
     for (size_t i = 1; i < absAxis; i++) {
-        OP_CHECK_IF(!SafeMul(dataSecondDims, computeParams.varOriginShape[i], dataSecondDims) ||
-                        !SafeMul(updataSecondDims, computeParams.updateOriginShape[i], updataSecondDims),
-                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "shape merge overflows int64."),
-                    return ge::GRAPH_FAILED);
+        dataSecondDims *= computeParams.varOriginShape[i];
+        updataSecondDims *= computeParams.updateOriginShape[i];
     }
     dataNewShape.AppendDim(dataSecondDims);
     updataNewShape.AppendDim(updataSecondDims);
@@ -674,13 +599,11 @@ ge::graphStatus MergeDims(const gert::TilingContext* context, DynamicQuantUpdate
     dataNewShape.AppendDim(computeParams.varOriginShape[absAxis]);
     updataNewShape.AppendDim(computeParams.updateOriginShape[absAxis]);
 
-    int64_t dataFourthDims = 1;
-    int64_t updataFourthDims = 1;
+    size_t dataFourthDims = 1UL;
+    size_t updataFourthDims = 1UL;
     for (size_t i = absAxis + 1UL; i < computeParams.varOriginShape.GetDimNum(); i++) {
-        OP_CHECK_IF(!SafeMul(dataFourthDims, computeParams.varOriginShape[i], dataFourthDims) ||
-                        !SafeMul(updataFourthDims, computeParams.updateOriginShape[i], updataFourthDims),
-                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "shape merge overflows int64."),
-                    return ge::GRAPH_FAILED);
+        dataFourthDims *= computeParams.varOriginShape[i];
+        updataFourthDims *= computeParams.updateOriginShape[i];
     }
 
     dataNewShape.AppendDim(dataFourthDims);
@@ -694,9 +617,6 @@ ge::graphStatus MergeDims(const gert::TilingContext* context, DynamicQuantUpdate
 ge::graphStatus VerifyTilingParams(const gert::TilingContext* context,
                                    DynamicQuantUpdateScatterComputeParams& computeParams)
 {
-    OP_CHECK_IF(
-        computeParams.varOriginShape.GetDimNum() != VAR_DIM || computeParams.updateOriginShape.GetDimNum() != VAR_DIM,
-        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "merged var and updates must be 4D."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(computeParams.updateOriginShape[0] != computeParams.indicesOriginShape[0],
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
                                        "updateOriginShape[0] should be same with indicesOriginShape[0]."),
@@ -717,10 +637,7 @@ ge::graphStatus VerifyTilingParams(const gert::TilingContext* context,
 
     int64_t eleOneBlock = static_cast<int64_t>(BYTES_ONE_BLOCK / computeParams.varDtypeSize);
 
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const auto axis = attrs->GetAttrPointer<int64_t>(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, axis);
+    const auto axis = context->GetAttrs()->GetAttrPointer<int64_t>(1);
     int64_t tmpAxis = *axis;
     tmpAxis = NewAxis(*axis, computeParams);
     if (tmpAxis == static_cast<int64_t>(DIM_2) || tmpAxis == static_cast<int64_t>(DIM_NEG_2)) {

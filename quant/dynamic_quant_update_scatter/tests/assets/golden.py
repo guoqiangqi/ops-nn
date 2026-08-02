@@ -39,7 +39,7 @@ def dynamic_quant_update_scatter_input(
     updates,
     smooth_scales=None,
     reduce="update",
-    axis=-2,
+    axis=0,
     **kwargs,
 ):
     axis_n = _norm_axis(axis, var.ndim)
@@ -74,7 +74,7 @@ def dynamic_quant_update_scatter_golden(
     updates,
     smooth_scales=None,
     reduce="update",
-    axis=-2,
+    axis=0,
     **kwargs,
 ):
     var_t = _to_torch(var).clone()
