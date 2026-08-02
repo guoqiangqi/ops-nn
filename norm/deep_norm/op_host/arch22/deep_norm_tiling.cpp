@@ -69,20 +69,29 @@ static bool CheckInputOutputShapeDim(const gert::TilingContext* context)
 
     // Check shape dim range
     OP_CHECK_IF((xDimNum > MAX_DIM_X) || (xDimNum < MIN_DIM_X),
-                OP_LOGE(context, "Input x shape invaild, dim num should in range[%lu, %lu].", MIN_DIM_X, MAX_DIM_X),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x", "invalid",
+                                                      "dim num should be in range [2, 8]"),
                 return false);
-    OP_CHECK_IF(
-        (gammaDimNum > MAX_DIM_GAMMA) || (gammaDimNum < MIN_DIM_GAMMA),
-        OP_LOGE(context, "Input gamma shape invaild, dim num should in range[%lu, %lu].", MIN_DIM_GAMMA, MAX_DIM_GAMMA),
-        return false);
+    OP_CHECK_IF((gammaDimNum > MAX_DIM_GAMMA) || (gammaDimNum < MIN_DIM_GAMMA),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "gamma", "invalid",
+                                                      "dim num should be in range [1, 7]"),
+                return false);
     // Check shape dim relationship
-    OP_CHECK_IF(gxDimNum != xDimNum, OP_LOGE(context, "Input gx shape invaild, dim num is not equal x dim."),
+    OP_CHECK_IF(gxDimNum != xDimNum,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "gx", "invalid",
+                                                      "dim num should equal x dim num"),
                 return false);
     OP_CHECK_IF((yDimNum != xDimNum) || (meanDimNum != xDimNum) || (rstdDimNum != xDimNum),
-                OP_LOGE(context, "Output y/mean/rstd shape invaild, dim num is not equal x dim."), return false);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "y/mean/rstd", "invalid",
+                                                      "dim num should equal x dim num"),
+                return false);
     OP_CHECK_IF(betaDimNum != gammaDimNum,
-                OP_LOGE(context, "Input beta shape invaild, dim num is not equal gamma dim."), return false);
-    OP_CHECK_IF(xDimNum <= gammaDimNum, OP_LOGE(context, "x dim num should not be smaller than gamma dim num."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "beta", "invalid",
+                                                      "dim num should equal gamma dim num"),
+                return false);
+    OP_CHECK_IF(xDimNum <= gammaDimNum,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x", "invalid",
+                                                      "x dim num should be greater than gamma dim num"),
                 return false);
     return true;
 }
@@ -102,24 +111,32 @@ static bool CheckInputOutputShapeValue(const gert::TilingContext* context)
 
     // Check shape value
     for (uint32_t i = 0; i < xDimNum; i++) {
-        OP_CHECK_IF(xShape->GetStorageShape().GetDim(i) == 0, OP_LOGE(context, "Input x shape can not be 0."),
+        OP_CHECK_IF(xShape->GetStorageShape().GetDim(i) == 0,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x", "0", "shape dim cannot be 0"),
                     return false);
         OP_CHECK_IF(gxShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i),
-                    OP_LOGE(context, "Input gx shape invaild, shape is not equal x shape."), return false);
-        OP_CHECK_IF((yShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)),
-                    OP_LOGE(context, "Input y shape invaild, shape is not equal x shape."), return false);
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "gx", "invalid",
+                                                          "shape should equal x shape"),
+                    return false);
+        OP_CHECK_IF(
+            (yShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)),
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "y", "invalid", "shape should equal x shape"),
+            return false);
     }
     for (uint32_t i = 0; i < xDimNum - gammaDimNum; i++) {
         OP_CHECK_IF((rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)) ||
                         (meanShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)),
-                    OP_LOGE(context, "Output rstd/mean shape invaild, shape is not equal x first few dim."),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "rstd/mean", "invalid",
+                                                          "shape should equal x leading dimensions"),
                     return false);
     }
     for (uint32_t i = 0; i < gammaDimNum; i++) {
         OP_CHECK_IF(
             (gammaShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(xDimNum - gammaDimNum + i)) ||
                 (betaShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(xDimNum - gammaDimNum + i)),
-            OP_LOGE(context, "Input gamma shape invaild, gamma shape is not equal x last few dim."), return false);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "gamma/beta", "invalid",
+                                                  "shape should equal x trailing dimensions"),
+            return false);
     }
     return true;
 }
@@ -145,9 +162,13 @@ static void SetTilingKey4DeepNorm(gert::TilingContext* context, uint32_t& numCol
 static ge::graphStatus Tiling4DeepNorm(gert::TilingContext* context)
 {
     DeepNormTilingData tiling;
-    OP_CHECK_IF(!CheckInputOutputShapeDim(context), OP_LOGE(context, "Input shape dim invalid."),
+    OP_CHECK_IF(!CheckInputOutputShapeDim(context),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "Input shape dim invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputOutputShapeValue(context), OP_LOGE(context, "Input shape value invalid."),
+    OP_CHECK_IF(!CheckInputOutputShapeValue(context),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                      "Input shape value invalid."),
                 return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint64_t maxUbSize;
@@ -194,12 +215,17 @@ static ge::graphStatus Tiling4DeepNorm(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
     const float* tempAlphaPtr = attrs->GetFloat(0);
-    OP_CHECK_IF(nullptr == tempAlphaPtr, OP_LOGE(context, "Get required attr tempAlphaPtr failed. "),
+    OP_CHECK_IF(nullptr == tempAlphaPtr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "tempAlpha", "invalid",
+                                                      "Get required attr tempAlphaPtr failed."),
                 return ge::GRAPH_FAILED);
     float tempAlpha = *tempAlphaPtr;
     float tempAve = numCol == 0U ? 1 : float(1.0 / numCol);
     const float* epsPtr = attrs->GetFloat(1);
-    OP_CHECK_IF(nullptr == epsPtr, OP_LOGE(context, "Get required attr epsPtr failed. "), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(nullptr == epsPtr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "eps", "invalid",
+                                                      "Get required attr epsPtr failed."),
+                return ge::GRAPH_FAILED);
     float eps = *epsPtr;
 
     // About tiling
