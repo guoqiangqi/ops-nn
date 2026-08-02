@@ -726,36 +726,6 @@ __aicore__ inline void CalculateRLessThanVF(__local_mem__ float* xInUb, __local_
     }
 }
 
-__aicore__ inline void TwoRowAddPartialMeanWithTail(RegTensor<float>& dst, __local_mem__ float* input,
-                                                    __local_mem__ float* tCount, MaskReg& preg, uint32_t offset1,
-                                                    uint32_t offset2, uint32_t offset3, uint32_t offset4,
-                                                    uint32_t offset5, uint32_t offset6, uint32_t offset7,
-                                                    uint32_t offset8, RegTensor<float>& rem, RegTensor<float>& nextRow,
-                                                    RegTensor<float>& remNextRow, RegTensor<float>& dstCount,
-                                                    RegTensor<float>& remCount, RegTensor<float>& nextRowCount,
-                                                    RegTensor<float>& remNextRowCount, float n)
-{
-    DataCopy(dst, ((__local_mem__ float*)(input) + (offset1)));
-    DataCopy(rem, ((__local_mem__ float*)(input) + (offset2)));
-    DataCopy<float, LoadDist::DIST_BRC_B32>(dstCount, ((__local_mem__ float*)(tCount) + (offset5)));
-    DataCopy<float, LoadDist::DIST_BRC_B32>(remCount, ((__local_mem__ float*)(tCount) + (offset6)));
-    Mul(dst, dst, dstCount, preg);
-    Mul(rem, rem, remCount, preg);
-    Muls(dst, dst, n, preg);
-    Muls(rem, rem, n, preg);
-    Add(dst, dst, rem, preg);
-    DataCopy(nextRow, ((__local_mem__ float*)(input) + (offset3)));
-    DataCopy(remNextRow, ((__local_mem__ float*)(input) + (offset4)));
-    DataCopy<float, LoadDist::DIST_BRC_B32>(nextRowCount, ((__local_mem__ float*)(tCount) + (offset7)));
-    DataCopy<float, LoadDist::DIST_BRC_B32>(remNextRowCount, ((__local_mem__ float*)(tCount) + (offset8)));
-    Mul(nextRow, nextRow, nextRowCount, preg);
-    Mul(remNextRow, remNextRow, remNextRowCount, preg);
-    Muls(nextRow, nextRow, n, preg);
-    Muls(remNextRow, remNextRow, n, preg);
-    Add(nextRow, nextRow, remNextRow, preg);
-    Add(dst, dst, nextRow, preg);
-}
-
 __aicore__ inline void TwoRowAddPartialMean(RegTensor<float>& dst, __local_mem__ float* input,
                                             __local_mem__ float* tCount, MaskReg& preg, uint32_t offset1,
                                             uint32_t offset2, uint32_t offset5, uint32_t offset6, RegTensor<float>& rem,
@@ -770,6 +740,28 @@ __aicore__ inline void TwoRowAddPartialMean(RegTensor<float>& dst, __local_mem__
     Muls(dst, dst, n, preg);
     Muls(rem, rem, n, preg);
     Add(dst, dst, rem, preg);
+}
+
+__aicore__ inline void TwoRowAddPartialMeanWithTail(RegTensor<float>& dst, __local_mem__ float* input,
+                                                    __local_mem__ float* tCount, MaskReg& preg, uint32_t offset1,
+                                                    uint32_t offset2, uint32_t offset3, uint32_t offset4,
+                                                    uint32_t offset5, uint32_t offset6, uint32_t offset7,
+                                                    uint32_t offset8, RegTensor<float>& rem, RegTensor<float>& nextRow,
+                                                    RegTensor<float>& remNextRow, RegTensor<float>& dstCount,
+                                                    RegTensor<float>& remCount, RegTensor<float>& nextRowCount,
+                                                    RegTensor<float>& remNextRowCount, float n)
+{
+    TwoRowAddPartialMean(dst, input, tCount, preg, offset1, offset2, offset5, offset6, rem, dstCount, remCount, n);
+    DataCopy(nextRow, ((__local_mem__ float*)(input) + (offset3)));
+    DataCopy(remNextRow, ((__local_mem__ float*)(input) + (offset4)));
+    DataCopy<float, LoadDist::DIST_BRC_B32>(nextRowCount, ((__local_mem__ float*)(tCount) + (offset7)));
+    DataCopy<float, LoadDist::DIST_BRC_B32>(remNextRowCount, ((__local_mem__ float*)(tCount) + (offset8)));
+    Mul(nextRow, nextRow, nextRowCount, preg);
+    Mul(remNextRow, remNextRow, remNextRowCount, preg);
+    Muls(nextRow, nextRow, n, preg);
+    Muls(remNextRow, remNextRow, n, preg);
+    Add(nextRow, nextRow, remNextRow, preg);
+    Add(dst, dst, nextRow, preg);
 }
 
 __aicore__ inline void TwoRowAddPartialVar(RegTensor<float>& dst, __local_mem__ float* tmpMean,

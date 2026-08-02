@@ -112,7 +112,8 @@ static ge::graphStatus RunTiling(gert::StorageShape& var_shape, gert::StorageSha
     auto tiling_holder = gert::TilingContextFaker()
                              .NodeIoNum(5, 2)
                              .IrInstanceNum({1, 1, 1, 1, 1})
-                             .InputShapes({&var_shape, &var_scales_shape, &indices_shape, &updates_shape, &smooth_shape})
+                             .InputShapes(
+                                 {&var_shape, &var_scales_shape, &indices_shape, &updates_shape, &smooth_shape})
                              .OutputShapes({&y_shape, &scale_shape})
                              .CompileInfo(&compile_info)
                              .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -875,8 +876,7 @@ TEST_F(DynamicQuantUpdateScatterTiling, RejectIndicesThatLeaveNoComputeUb)
     gert::StorageShape updates_shape = {{48128, 1, 1, 32}, {48128, 1, 1, 32}};
     gert::StorageShape smooth_shape = {{32}, {32}};
 
-    EXPECT_EQ(RunTiling(var_shape, var_scales_shape, indices_shape, updates_shape, smooth_shape, -2),
-              ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling(var_shape, var_scales_shape, indices_shape, updates_shape, smooth_shape, -2), ge::GRAPH_FAILED);
 }
 
 TEST_F(DynamicQuantUpdateScatterTiling, RejectRankThreeLastAxis)
@@ -887,6 +887,5 @@ TEST_F(DynamicQuantUpdateScatterTiling, RejectRankThreeLastAxis)
     gert::StorageShape updates_shape = {{1, 2, 32}, {1, 2, 32}};
     gert::StorageShape smooth_shape = {{32}, {32}};
 
-    EXPECT_EQ(RunTiling(var_shape, var_scales_shape, indices_shape, updates_shape, smooth_shape, -1),
-              ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling(var_shape, var_scales_shape, indices_shape, updates_shape, smooth_shape, -1), ge::GRAPH_FAILED);
 }

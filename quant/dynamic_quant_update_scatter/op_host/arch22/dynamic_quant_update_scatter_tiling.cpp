@@ -694,10 +694,9 @@ ge::graphStatus MergeDims(const gert::TilingContext* context, DynamicQuantUpdate
 ge::graphStatus VerifyTilingParams(const gert::TilingContext* context,
                                    DynamicQuantUpdateScatterComputeParams& computeParams)
 {
-    OP_CHECK_IF(computeParams.varOriginShape.GetDimNum() != VAR_DIM ||
-                    computeParams.updateOriginShape.GetDimNum() != VAR_DIM,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "merged var and updates must be 4D."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        computeParams.varOriginShape.GetDimNum() != VAR_DIM || computeParams.updateOriginShape.GetDimNum() != VAR_DIM,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "merged var and updates must be 4D."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(computeParams.updateOriginShape[0] != computeParams.indicesOriginShape[0],
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
                                        "updateOriginShape[0] should be same with indicesOriginShape[0]."),
