@@ -132,13 +132,16 @@ public:
 
     __aicore__ inline float GetMax(float a, float b) { return a > b ? a : b; }
 
-    __aicore__ inline uint64_t GetDstOffset(uint64_t rowIndex, uint64_t coreBatchIndex,
-                                            const LocalTensor<int32_t>& indicesLocal)
+    __aicore__ inline bool GetDstOffset(uint64_t rowIndex, uint64_t coreBatchIndex,
+                                        const LocalTensor<int32_t>& indicesLocal, uint64_t& dstOffset)
     {
         uint64_t indexIdx = blockIdx * rowPerHeadCore + coreBatchIndex * multiRowNum + rowIndex;
-        uint64_t validIdx = indicesLocal.GetValue(indexIdx);
-        uint64_t dstOffset = (indexIdx * tilingData_.dstSeqLen + validIdx) * tilingData_.rowLen;
-        return dstOffset;
+        int64_t validIdx = static_cast<int64_t>(indicesLocal.GetValue(indexIdx));
+        if (validIdx < 0 || validIdx >= static_cast<int64_t>(tilingData_.dstSeqLen)) {
+            return false;
+        }
+        dstOffset = (indexIdx * tilingData_.dstSeqLen + static_cast<uint64_t>(validIdx)) * tilingData_.rowLen;
+        return true;
     }
 
 protected:

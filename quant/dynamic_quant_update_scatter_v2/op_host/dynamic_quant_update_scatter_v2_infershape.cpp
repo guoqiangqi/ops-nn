@@ -60,6 +60,11 @@ static ge::graphStatus DynamicQuantUpdateScatterV2InferShape(gert::InferShapeCon
     gert::Shape* varScaleOutShape = context->GetOutputShape(1);
     gert::Shape* varOffsetOutShape = context->GetOutputShape(2);
 
+    if (xShape == nullptr || varShape == nullptr || varScaleShape == nullptr || varOffsetShape == nullptr ||
+        xShape->GetDimNum() != 3) {
+        return GRAPH_FAILED;
+    }
+
     varOutShape->SetDimNum(xShape->GetDimNum());
     varScaleOutShape->SetDimNum(xShape->GetDimNum());
     varOffsetOutShape->SetDimNum(xShape->GetDimNum());

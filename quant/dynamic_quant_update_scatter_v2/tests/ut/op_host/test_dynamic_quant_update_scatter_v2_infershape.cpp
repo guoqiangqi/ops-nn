@@ -49,6 +49,18 @@ TEST_F(DynamicQuantUpdateScatterV2Test, DynamicQuantUpdateScatterV2_infershape_c
     EXPECT_EQ(output_var_offset.GetShape().GetDims(), expected_var_offset_shape);
 }
 
+TEST_F(DynamicQuantUpdateScatterV2Test, DynamicQuantUpdateScatterV2_reject_rank2_x)
+{
+    ge::op::DynamicQuantUpdateScatterV2 op;
+    op.UpdateInputDesc("x", create_desc({8, 128}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("indices", create_desc({8}, ge::DT_INT32));
+    op.UpdateInputDesc("var", create_desc({8, 4, 128}, ge::DT_INT4));
+    op.UpdateInputDesc("var_scale", create_desc({8, 4}, ge::DT_FLOAT));
+    op.UpdateInputDesc("var_offset", create_desc({8, 4}, ge::DT_FLOAT));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
+
 TEST_F(DynamicQuantUpdateScatterV2Test, DynamicQuantUpdateScatterV2_InferDtype_case_0)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("DynamicQuantUpdateScatterV2"), nullptr);
