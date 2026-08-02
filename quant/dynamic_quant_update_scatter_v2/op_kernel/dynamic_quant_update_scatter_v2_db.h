@@ -159,10 +159,7 @@ private:
             event_t event_v_mte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(event_v_mte3);
             WaitFlag<HardEvent::V_MTE3>(event_v_mte3);
-            uint64_t dstOffset = 0;
-            if (!GetDstOffset(i, loopNum, indicesLocal, dstOffset)) {
-                continue;
-            }
+            uint64_t dstOffset = GetDstOffset(i, loopNum, indicesLocal);
             event_t eventSMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
             SetFlag<HardEvent::S_MTE3>(eventSMTE3);
             WaitFlag<HardEvent::S_MTE3>(eventSMTE3);

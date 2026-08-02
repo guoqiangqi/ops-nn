@@ -139,10 +139,7 @@ private:
         LocalTensor<float> scaleLocal = scaleQueue.DeQue<float>();
         LocalTensor<float> offsetLocal = offsetQueue.DeQue<float>();
 
-        uint64_t dstOffset = 0;
-        if (!GetDstOffset(loopNum, 0, indicesLocal, dstOffset)) {
-            return;
-        }
+        uint64_t dstOffset = GetDstOffset(loopNum, 0, indicesLocal);
         event_t eventSMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
         SetFlag<HardEvent::S_MTE3>(eventSMTE3);
         WaitFlag<HardEvent::S_MTE3>(eventSMTE3);
