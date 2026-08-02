@@ -153,8 +153,8 @@ ge::graphStatus ApplyAdamWQuantRegbaseTiling::CheckInputShape()
                        !IsSameShape(varShape, vShape);
     bool isQmapDiffShape = !IsSameShape(qmapMShape, qmapVShape) ||
                            static_cast<uint64_t>(qmapMShape.GetShapeSize()) != QMAP_SIZE;
-    uint64_t expectedAbsmaxSize =
-        CeilDiv(static_cast<uint64_t>(varShape.GetShapeSize()), static_cast<uint64_t>(blockSize_));
+    uint64_t expectedAbsmaxSize = CeilDiv(static_cast<uint64_t>(varShape.GetShapeSize()),
+                                          static_cast<uint64_t>(blockSize_));
     bool isAbsmaxDiffShape = static_cast<uint64_t>(absmaxMShape.GetShapeSize()) != expectedAbsmaxSize ||
                              static_cast<uint64_t>(absmaxVShape.GetShapeSize()) != expectedAbsmaxSize;
     OP_CHECK_IF(isDiffShape,

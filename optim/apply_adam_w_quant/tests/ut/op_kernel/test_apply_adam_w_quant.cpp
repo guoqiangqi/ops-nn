@@ -356,8 +356,8 @@ TEST_F(apply_adam_w_quant_test, arch35_fp32_quant_and_unaligned_tail)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(100);
-    ICPU_RUN_KF(apply_adam_w_quant, blockDim, reinterpret_cast<uint8_t*>(var), reinterpret_cast<uint8_t*>(grad),
-                stateM, stateV, reinterpret_cast<uint8_t*>(qmapM), reinterpret_cast<uint8_t*>(qmapV),
+    ICPU_RUN_KF(apply_adam_w_quant, blockDim, reinterpret_cast<uint8_t*>(var), reinterpret_cast<uint8_t*>(grad), stateM,
+                stateV, reinterpret_cast<uint8_t*>(qmapM), reinterpret_cast<uint8_t*>(qmapV),
                 reinterpret_cast<uint8_t*>(absmaxM), reinterpret_cast<uint8_t*>(absmaxV),
                 reinterpret_cast<uint8_t*>(step), reinterpret_cast<uint8_t*>(varOut), stateMOut, stateVOut,
                 reinterpret_cast<uint8_t*>(absmaxMOut), reinterpret_cast<uint8_t*>(absmaxVOut), workspace,
