@@ -76,7 +76,9 @@ public:
 
         this->cur_core_task_num = tiling_data->task_per_core;
         this->start_task_id = tiling_data->task_per_core * this->cur_block_idx;
-        if (this->cur_block_idx == tiling_data->core_used - 1) {
+        if (this->cur_block_idx >= tiling_data->core_used) {
+            this->cur_core_task_num = 0;
+        } else if (this->cur_block_idx == tiling_data->core_used - 1) {
             this->cur_core_task_num = tiling_data->task_tail_core;
         }
         uint32_t block_bytes = 32;
