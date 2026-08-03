@@ -1,0 +1,35 @@
+[
+  {
+    "id": 1,
+    "name": "torch.heaviside",
+    "aclnn_name": "Heaviside",
+    "api_type": "function",
+    "standard": {"acc": {"single_bm": {"type": "high_performance"}}, "perf": "not_key"},
+    "inputs": [
+      {"name": "x", "type": "tensor", "required": true, "dtype": "fp16", "shape": [128], "range_values": {"name": "\u006e\u0064", "mean": [-4, 4], "std": [1, 2]}},
+      {"name": "values", "type": "tensor", "required": true, "dtype": "fp16", "shape": [128], "range_values": {"name": "\u006e\u0064", "mean": [-4, 4], "std": [1, 2]}}
+    ]
+  },
+  {
+    "id": 2,
+    "name": "torch.heaviside",
+    "aclnn_name": "Heaviside",
+    "api_type": "function",
+    "standard": {"acc": {"single_bm": {"type": "high_performance"}}, "perf": "not_key"},
+    "inputs": [
+      {"name": "x", "type": "tensor", "required": true, "dtype": "bf16", "shape": [64, 256], "range_values": {"name": "\u006e\u0064", "mean": [-4, 4], "std": [1, 2]}},
+      {"name": "values", "type": "tensor", "required": true, "dtype": "bf16", "shape": [64, 256], "range_values": {"name": "\u006e\u0064", "mean": [-4, 4], "std": [1, 2]}}
+    ]
+  },
+  {
+    "id": 3,
+    "name": "torch.heaviside",
+    "aclnn_name": "Heaviside",
+    "api_type": "function",
+    "standard": {"acc": {"single_bm": {"type": "high_performance"}}, "perf": "not_key"},
+    "inputs": [
+      {"name": "x", "type": "tensor", "required": true, "dtype": "fp32", "shape": [32], "range_values": [0, 0]},
+      {"name": "values", "type": "tensor", "required": true, "dtype": "fp32", "shape": [32], "range_values": [-5, 5]}
+    ]
+  }
+]
