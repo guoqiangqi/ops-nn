@@ -75,3 +75,4 @@ oat_reports/
 
 log/
 torch_extension/extra-info/
+torch_extension/extra-info/data-dump/0/exception_info.*
