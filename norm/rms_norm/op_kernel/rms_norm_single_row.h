@@ -36,10 +36,10 @@ public:
         }
 
         xGm.SetGlobalBuffer((__gm__ T*)x + static_cast<uint64_t>(blockIdx_) * blockFactor * numCol,
-                            rowWork * numCol);
+                            static_cast<uint64_t>(rowWork) * numCol);
         gammaGm.SetGlobalBuffer((__gm__ T_GAMMA*)gamma, numCol);
         yGm.SetGlobalBuffer((__gm__ T*)y + static_cast<uint64_t>(blockIdx_) * blockFactor * numCol,
-                            rowWork * numCol);
+                            static_cast<uint64_t>(rowWork) * numCol);
         rstdGm.SetGlobalBuffer((__gm__ float*)rstd + static_cast<uint64_t>(blockIdx_) * blockFactor, blockFactor);
 
         pipe.InitBuffer(inQueueX, BUFFER_NUM, ubFactor * sizeof(T_GAMMA));
