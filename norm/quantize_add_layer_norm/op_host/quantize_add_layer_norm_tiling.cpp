@@ -13,8 +13,10 @@
  * \brief
  */
 #include "quantize_add_layer_norm_tiling.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
 
 static constexpr int64_t UB_RESERVED_BYTE = 256;
 static constexpr int64_t BLOCK_SIZE = 32;
@@ -136,6 +138,8 @@ static ge::graphStatus CanUseRegbase(gert::TilingContext* context, bool& useRegb
     }
     return ge::GRAPH_SUCCESS;
 }
+
+static ge::graphStatus Tiling4QuantizeAddLayerNormMembase(gert::TilingContext* context);
 
 static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
 {
