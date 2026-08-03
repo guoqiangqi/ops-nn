@@ -5,11 +5,11 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3训练系列产品/Atlas A3推理系列产品</term>   |     √    |
-|  <term>Atlas A2训练系列产品/Atlas A2推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
-|  <term>Atlas推理系列产品</term>    |     √    |
-|  <term>Atlas训练系列产品</term>    |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     √    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -47,7 +47,7 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td><ul><li>表示需要规约的输入特征图，对应公式中的`x`。</li><li>仅沿空间轴规约，N、C轴保留。</li><li>NCHW：shape支持4D。</li><li>NCDHW：shape支持5D。</li><li>ND：shape支持2~8D，其中第2维固定为C轴。</li><li>支持空Tensor，仅支持规约（空间）轴输入为0，不支持N轴和C轴输入为0。</li></ul></td>
+      <td><ul><li>表示需要规约的输入特征图，对应公式中的`x`。</li><li>仅沿空间轴规约，N、C轴保留。</li><li>NCHW：shape支持4D。</li><li>NCDHW：shape支持5D。</li><li>ND：shape支持2~8D，其中第2维固定为C轴。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>NCHW/NCDHW/ND</td>
     </tr>
