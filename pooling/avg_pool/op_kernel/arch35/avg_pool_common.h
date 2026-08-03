@@ -267,27 +267,16 @@ __aicore__ inline void AvgPoolB32Impl(RegDstT& res, __local_mem__ T* srcAddr, Mi
     MicroAPI::RegTensor<U> v0;
     MicroAPI::RegTensor<U> v1;
     MicroAPI::RegTensor<float32_t> divisorReg;
-    MicroAPI::RegTensor<T> comp;
-    MicroAPI::RegTensor<T> y;
-    MicroAPI::RegTensor<T> t;
-    MicroAPI::RegTensor<T> zeroReg;
 
     MicroAPI::Duplicate(res, (T)0);
-    MicroAPI::Duplicate(comp, (T)0);
-    MicroAPI::Duplicate(zeroReg, (T)0);
     for (uint16_t hIdx = 0; hIdx < kH; hIdx++) {
         MicroAPI::Adds(v0, index, hIdx * rowStrideInub, pMask);
         for (uint16_t wIdx = 0; wIdx < kW; wIdx++) {
             MicroAPI::Adds(v1, v0, wIdx * channels, pMask);
             MicroAPI::DataCopyGather(vd1, srcAddr, v1, pMask);
-            MicroAPI::Sub(y, vd1, comp, pMask);
-            MicroAPI::Add(t, res, y, pMask);
-            MicroAPI::Sub(comp, t, res, pMask);
-            MicroAPI::Sub(comp, comp, y, pMask);
-            MicroAPI::Add(res, zeroReg, t, pMask);
+            MicroAPI::Add(res, vd1, res, pMask);
         }
     }
-    MicroAPI::Add(res, res, comp, pMask);
     if constexpr (!NO_DIV) {
         MicroAPI::Duplicate(divisorReg, divisor);
         MicroAPI::Div<float32_t, &divHighPrecisionMode>(res, res, divisorReg, pMask);
