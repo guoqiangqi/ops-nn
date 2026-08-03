@@ -42,8 +42,8 @@ public:
 
 class Conv3dBaseTilingV2 : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit Conv3dBaseTilingV2(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context){};
-    ~Conv3dBaseTilingV2() override{};
+    explicit Conv3dBaseTilingV2(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) {};
+    ~Conv3dBaseTilingV2() override {};
 
 protected:
     bool IsCapable() override { return true; };
