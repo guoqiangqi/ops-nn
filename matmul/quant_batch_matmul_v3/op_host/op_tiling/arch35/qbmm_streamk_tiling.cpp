@@ -1142,12 +1142,6 @@ void QBMMV3StreamKTiling::SetStreamKQuantMode()
     if (IsMxInput()) {
         tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
         tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
-    } else if (inputParams_.isDoubleScale) {
-        // x1Scale 使用接口入参 pertokenScaleOptional，但 shape 为 {1} 时语义是 x1 侧 per-tensor scale。
-        tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::PERTENSOR_MODE);
-        tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::PERTENSOR_MODE);
-    } else if (inputParams_.isPerTensor) {
-        tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::PERTENSOR_MODE);
     }
 }
 
