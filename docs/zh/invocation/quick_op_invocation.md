@@ -113,7 +113,7 @@
         ./test_aclnn_transpose_batch_mat_mul
         ```
 
-        \$\{static_lib_path\}表示静态库统一放置路径；\$\{ASCEND_INSTALL_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径；最终可执行文件名请替换为**实际算子可执行文件名**。  
+        \$\{static_lib_path\}表示静态库统一放置路径；\$\{ASCEND_INSTALL_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径；最终可执行文件名请替换为**实际算子可执行文件名**。
 
         其中lcann_nn_static、lcann_math_static、lcann_legacy_static表示算子依赖的静态库文件，从静态库统一放置路径\$\{static_lib_path\}中获取；
         lgraph、lmetadef等表示算子依赖的底层库文件，可在CANN toolkit包获取。
@@ -381,11 +381,11 @@
     else
         _ASCEND_INSTALL_PATH="/usr/local/Ascend/cann"
     fi
-    
+
     source ${_ASCEND_INSTALL_PATH}/bin/setenv.bash
-    
+
     rm -rf build
-    mkdir -p build 
+    mkdir -p build
     cd build
     cmake ../ -DCMAKE_CXX_COMPILER=g++ -DCMAKE_SKIP_RPATH=TRUE  # 执行构建命令
     make
@@ -431,41 +431,41 @@
    int main() {
        // 1. 创建图对象
        Graph graph(graphName);
-   
+
        // 2. 图全局编译选项初始化
        Status ret = ge::GEInitialize(globalOptions);
-   
+
        // 3. 创建AddExample算子实例
        auto add1 = op::AddExample("add1");
-   
+
        // 4. 定义图输入输出向量
        std::vector<Operator> inputs{};
        std::vector<Operator> outputs{};
-   
+
        // 5. 准备输入数据
        std::vector<int64_t> xShape = {32,4,4,4};
        // 宏展开方式处理变量赋值
        ADD_INPUT(1, x1, inDtype, xShape);
        ADD_INPUT(2, x2, inDtype, xShape);
        ADD_OUTPUT(1, y, inDtype, xShape);
-   
+
        outputs.push_back(add1);
-   
+
        // 6. 设置图对象的输入算子和输出算子
        graph.SetInputs(inputs).SetOutputs(outputs);
-   
+
        // 7. 创建session对象
        ge::Session* session = new Session(buildOptions);
-   
+
        // 8. session添加图
        ret = session->AddGraph(graphId, graph, graphOptions);
-   
+
        // 9. 运行图
        ret = session->RunGraph(graphId, input, output);
-   
+
        // 10. 释放资源
        GEFinalize();
-   
+
        return 0;
    }
    ```
@@ -476,10 +476,10 @@
 
     ```cmake
    cmake_minimum_required(VERSION 3.14)
-   
+
    # 设置工程名
    project(GE_IR_EXAMPLE)
-   
+
    if(NOT "$ENV{ASCEND_OPP_PATH}" STREQUAL "")
        get_filename_component(ASCEND_PATH $ENV{ASCEND_OPP_PATH} DIRECTORY)
    elseif(NOT "$ENV{ASCEND_HOME_PATH}" STREQUAL "")
@@ -487,31 +487,31 @@
    else()
        set(ASCEND_PATH "/usr/local/Ascend/cann")
    endif()
-   
+
    set(FWK_INCLUDE_DIR "${ASCEND_PATH}/compiler/include")
-   
+
    message(STATUS "ASCEND_PATH: ${ASCEND_PATH}")
-   
+
    file(GLOB files CONFIGURE_DEPENDS
-        ${test_geir_op_name}.cpp         
+        ${test_geir_op_name}.cpp
    )
-   
+
    # 添加可执行文件（请替换为实际算子可执行文件）
-   add_executable(${test_geir_op_name} ${files})      
-   
+   add_executable(${test_geir_op_name} ${files})
+
    find_library(GRAPH_LIBRARY_DIR libgraph.so "${ASCEND_PATH}/compiler/lib64/stub")
    find_library(GE_RUNNER_LIBRARY_DIR libge_runner.so "${ASCEND_PATH}/compiler/lib64/stub")
    find_library(GRAPH_BASE_LIBRARY_DIR libgraph_base.so "${ASCEND_PATH}/compiler/lib64")
-   
+
    # 链接所需的动态库
    target_link_libraries(${test_geir_op_name} PRIVATE      
         ${GRAPH_LIBRARY_DIR}
         ${GE_RUNNER_LIBRARY_DIR}
         ${GRAPH_BASE_LIBRARY_DIR}
    )
-   
+
    # 设置头文件路径
-   target_include_directories(${test_geir_op_name} PRIVATE       
+   target_include_directories(${test_geir_op_name} PRIVATE
         ${FWK_INCLUDE_DIR}/graph/
         ${FWK_INCLUDE_DIR}/ge/
         ${ASCEND_PATH}/opp/built-in/op_proto/inc/
@@ -532,11 +532,11 @@
     else
         _ASCEND_INSTALL_PATH="/usr/local/Ascend/cann"
     fi
-   
-    source ${_ASCEND_INSTALL_PATH}/bin/setenv.bash               
-   
-    rm -rf build                 
-    mkdir -p build 
+
+    source ${_ASCEND_INSTALL_PATH}/bin/setenv.bash
+
+    rm -rf build
+    mkdir -p build
     cd build
     cmake ../ -DCMAKE_CXX_COMPILER=g++ -DCMAKE_SKIP_RPATH=TRUE  # 执行构建命令
     make
