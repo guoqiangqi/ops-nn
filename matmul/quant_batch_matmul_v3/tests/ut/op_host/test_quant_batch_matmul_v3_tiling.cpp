@@ -1081,9 +1081,17 @@ TEST(QuantBatchMatmulV3StreamKCapability, RejectsBatchBeforeBenefitEvaluation)
     input.cFormat = ge::FORMAT_ND;
     input.aDtype = ge::DT_INT8;
     input.bDtype = ge::DT_INT8;
-    input.cDtype = ge::DT_FLOAT16;
-    input.scaleDtype = ge::DT_UINT64;
+    input.cDtype = ge::DT_BF16;
+    input.scaleDtype = ge::DT_FLOAT;
+    input.biasDtype = ge::DT_FLOAT;
     input.isPerTensor = true;
+    input.isDoubleScale = false;
+    input.isPertoken = false;
+    input.isPerChannel = false;
+    input.isMxPerGroup = false;
+    input.isPerBlock = false;
+    input.isPerBlockPerToken = false;
+    input.hasBias = true;
     input.batchC = 2UL;
 
     EXPECT_TRUE(tiling.IsPertensorStreamKInput());
