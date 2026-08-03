@@ -41,14 +41,15 @@ const std::map<ge::Format, std::vector<int32_t>> FORMAT_TO_NCHW_DIM_MAP = {{ge::
 
 AscendString DepthwiseDwMulFusionPass::GetNodeType() const { return PASS_NAME; }
 
-bool DepthwiseDwMulFusionPass::GetResizeDepthwiseFilterShape(const std::vector<int64_t>& oriShape, ge::Format format,
-                                                             std::vector<int64_t>& resizeShape)
+bool DepthwiseDwMulFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t>& resizeShape)
 {
+    ge::Format format = outputDesc.GetOriginFormat();
     if (FORMAT_TO_NCHW_DIM_MAP.find(format) == FORMAT_TO_NCHW_DIM_MAP.end()) {
         OP_LOGE(GetNodeType().GetString(), "filter format only supports HWCN and NCHW, got %d",
                 static_cast<int>(format));
         return false;
     }
+    std::vector<int64_t> oriShape = outputDesc.GetShape().GetDims();
     if (oriShape.size() != FILTER_DIM_EXPECT) {
         OP_LOGE(GetNodeType().GetString(), "filter dim only supports 4 dims, got %zu.", oriShape.size());
         return false;
@@ -62,7 +63,7 @@ bool DepthwiseDwMulFusionPass::GetResizeDepthwiseFilterShape(const std::vector<i
     return true;
 }
 
-bool DepthwiseDwMulFusionPass::ValidateArch35Descs(const TensorDesc& outputDesc)
+bool DepthwiseDwMulFusionPass::ValidateArch35Descs()
 {
     auto outputOriShapeDims = outputDesc.GetOriginShape().GetDims();
     for (auto filterDim : outputOriShapeDims) {
@@ -76,7 +77,7 @@ bool DepthwiseDwMulFusionPass::ValidateArch35Descs(const TensorDesc& outputDesc)
 bool DepthwiseDwMulFusionPass::ValidateFilterDesc(const GNode& matchedNode)
 {
     if (isArch35) {
-        OP_CHECK_IF(!ValidateArch35Descs(outputDesc), OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"),
+        OP_CHECK_IF(!ValidateArch35Descs(), OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"),
                     return false);
     }
     int64_t groups = 0;
@@ -183,7 +184,7 @@ bool DepthwiseDwMulFusionPass::UpdateTargetNodeDescs(GNode& targetNode, TensorDe
     targetOutDesc = TensorDesc(outputDesc);
     std::vector<int64_t> filterResetShape;
     ge::Format originFormat = outputDesc.GetOriginFormat();
-    OP_CHECK_IF(!GetResizeDepthwiseFilterShape(outputDesc.GetShape().GetDims(), originFormat, filterResetShape),
+    OP_CHECK_IF(!GetResizeDepthwiseFilterShape(filterResetShape),
                 OP_LOGE(GetNodeType().GetString(), "Compute filter reset shape failed"), return false);
     targetOutDesc.SetShape(ge::Shape(filterResetShape));
     targetOutDesc.SetOriginShape(ge::Shape(filterResetShape));
@@ -215,8 +216,7 @@ bool DepthwiseDwMulFusionPass::BuildTargetNode(EsGraphBuilder& builder, const st
 
 bool DepthwiseDwMulFusionPass::BuildReshapeNode(EsGraphBuilder& builder, const std::string& nodeNamePrefix,
                                                 GNode& targetNode, std::vector<int64_t>& reshapeOutShape,
-                                                const TensorDesc& reshapeInDesc,
-                                                const TensorDesc& reshapeOutDescTemplate, EsTensorHolder& reshapeOutput,
+                                                const TensorDesc& reshapeInDesc, EsTensorHolder& reshapeOutput,
                                                 TensorDesc& reshapeOutDesc)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
@@ -286,7 +286,7 @@ GraphUniqPtr DepthwiseDwMulFusionPass::Replacement(const GNode& matchedNode)
                 OP_LOGE(GetNodeType().GetString(), "GetNodeName failed"), return nullptr);
     ge::Format originFormat = outputDesc.GetOriginFormat();
     std::vector<int64_t> filterResetShape;
-    OP_CHECK_IF(!GetResizeDepthwiseFilterShape(outputDesc.GetShape().GetDims(), originFormat, filterResetShape),
+    OP_CHECK_IF(!GetResizeDepthwiseFilterShape(filterResetShape),
                 OP_LOGE(GetNodeType().GetString(), "Compute filter resize shape failed"), return nullptr);
     auto builder = EsGraphBuilder("replacement");
     OP_CHECK_IF(builder.GetCGraphBuilder()->GetGraph() == nullptr,
@@ -307,8 +307,8 @@ GraphUniqPtr DepthwiseDwMulFusionPass::Replacement(const GNode& matchedNode)
     }
     EsTensorHolder reshapeOutput;
     TensorDesc reshapeOutDesc;
-    OP_CHECK_IF(!BuildReshapeNode(builder, nodeNamePrefix, targetNode, reshapeOutShape, targetOutDesc, outputDesc,
-                                  reshapeOutput, reshapeOutDesc),
+    OP_CHECK_IF(!BuildReshapeNode(builder, nodeNamePrefix, targetNode, reshapeOutShape, targetOutDesc, reshapeOutput,
+                                  reshapeOutDesc),
                 OP_LOGE(GetNodeType().GetString(), "BuildReshapeNode failed"), return nullptr);
     EsTensorHolder finalOutput;
     TensorDesc finalOutDesc;

@@ -31,9 +31,8 @@ protected:
 
 private:
     bool ValidateFilterDesc(const GNode& matchedNode);
-    bool GetResizeDepthwiseFilterShape(const std::vector<int64_t>& oriShape, ge::Format format,
-                                       std::vector<int64_t>& resizeShape);
-    bool ValidateArch35Descs(const ge::TensorDesc& outputDesc);
+    bool GetResizeDepthwiseFilterShape(std::vector<int64_t>& resizeShape);
+    bool ValidateArch35Descs();
     void CreateBoundaryInputs(EsGraphBuilder& builder, EsTensorHolder& iXHolder, EsTensorHolder& iFilterSizeHolder,
                               EsTensorHolder& iGradOutputHolder);
     bool BuildTargetNode(EsGraphBuilder& builder, const std::string& targetOpType, const std::string& targetNodeName,
@@ -45,8 +44,7 @@ private:
     bool UpdateTargetNodeDescs(GNode& targetNode, TensorDesc& targetOutDesc);
     bool BuildReshapeNode(EsGraphBuilder& builder, const std::string& nodeNamePrefix, GNode& targetNode,
                           std::vector<int64_t>& reshapeOutShape, const TensorDesc& reshapeInDesc,
-                          const TensorDesc& reshapeOutDescTemplate, EsTensorHolder& reshapeOutput,
-                          TensorDesc& reshapeOutDesc);
+                          EsTensorHolder& reshapeOutput, TensorDesc& reshapeOutDesc);
     bool BuildOptionalTranspose(EsGraphBuilder& builder, ge::Format originFormat, const std::string& nodeNamePrefix,
                                 EsTensorHolder& reshapeOutput, TensorDesc& finalOutDesc, EsTensorHolder& finalOutput);
 };
