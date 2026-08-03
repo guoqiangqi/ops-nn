@@ -46,9 +46,11 @@ const std::map<ge::Format, std::vector<int32_t>> FORMAT_TO_NCHW_DIM_MAP = {{ge::
 
 AscendString DepthwiseDfFusionPass::GetNodeType() const { return PASS_NAME; }
 
-bool DepthwiseDfFusionPass::GetResizeDepthwiseFilterShape(const std::vector<int64_t>& oriShape, ge::Format format,
-                                                          std::vector<int64_t>& resizeShape)
+bool DepthwiseDfFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t>& resizeShape)
 {
+    const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
+    const auto& oriShape = filterDesc.GetShape().GetDims();
+    ge::Format format = filterDesc.GetOriginFormat();
     if (FORMAT_TO_NCHW_DIM_MAP.find(format) == FORMAT_TO_NCHW_DIM_MAP.end()) {
         OP_LOGE(GetNodeType().GetString(), "filter format only supports HWCN and NCHW, got %d",
                 static_cast<int>(format));
@@ -67,9 +69,10 @@ bool DepthwiseDfFusionPass::GetResizeDepthwiseFilterShape(const std::vector<int6
     return true;
 }
 
-bool DepthwiseDfFusionPass::ValidateArch35Descs(const TensorDesc& filterDesc, const TensorDesc& dedyDesc,
-                                                const TensorDesc& outputDesc)
+bool DepthwiseDfFusionPass::ValidateArch35Descs()
 {
+    const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
+    const TensorDesc& dedyDesc = isDynamic ? input2Desc : input1Desc;
     auto filterOriShapeDims = filterDesc.GetOriginShape().GetDims();
     for (auto filterDim : filterOriShapeDims) {
         OP_CHECK_IF(filterDim <= 0,
@@ -94,11 +97,9 @@ bool DepthwiseDfFusionPass::ValidateArch35Descs(const TensorDesc& filterDesc, co
 
 bool DepthwiseDfFusionPass::ValidateFilterDesc(const GNode& matchedNode)
 {
-    const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
-    const TensorDesc& dedyDesc = isDynamic ? input2Desc : input1Desc;
     if (isArch35) {
-        OP_CHECK_IF(!ValidateArch35Descs(filterDesc, dedyDesc, outputDesc),
-                    OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"), return false);
+        OP_CHECK_IF(!ValidateArch35Descs(), OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"),
+                    return false);
     }
     int64_t groups = 0;
     OP_CHECK_IF(matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS,
@@ -145,11 +146,12 @@ void DepthwiseDfFusionPass::CreateBoundaryInputs(EsGraphBuilder& builder, EsTens
     ConvBackpropFusionUtilsPass::SetPlaceholderDesc(iGradOutputHolder, TENSOR_DEFAULT_OUTPUT_INDEX, gradOutputDesc);
 }
 
-bool DepthwiseDfFusionPass::BuildOptionalTranspose(EsGraphBuilder& builder, ge::Format originFormat,
-                                                   const std::string& nodeNamePrefix, const TensorDesc& filterDesc,
+bool DepthwiseDfFusionPass::BuildOptionalTranspose(EsGraphBuilder& builder, const std::string& nodeNamePrefix,
                                                    EsTensorHolder& iFilterHolder, EsTensorHolder& reshapeInputHolder,
                                                    TensorDesc& reshapeInputDesc)
 {
+    const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
+    ge::Format originFormat = filterDesc.GetOriginFormat();
     reshapeInputHolder = iFilterHolder;
     reshapeInputDesc = filterDesc;
     if (originFormat != ge::FORMAT_NCHW) {
@@ -178,9 +180,10 @@ bool DepthwiseDfFusionPass::BuildOptionalTranspose(EsGraphBuilder& builder, ge::
 
 bool DepthwiseDfFusionPass::BuildReshapeNode(EsGraphBuilder& builder, std::vector<int64_t>& filterResetShape,
                                              const std::string& nodeNamePrefix, EsTensorHolder& reshapeInputHolder,
-                                             const TensorDesc& reshapeInputDesc, const TensorDesc& filterDesc,
-                                             EsTensorHolder& reshapeOutput, TensorDesc& targetFilterDesc)
+                                             const TensorDesc& reshapeInputDesc, EsTensorHolder& reshapeOutput,
+                                             TensorDesc& targetFilterDesc)
 {
+    const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     auto* reshapeInProducer = reshapeInputHolder.GetProducer();
     OP_CHECK_IF(reshapeInProducer == nullptr, OP_LOGE(GetNodeType().GetString(), "Reshape input producer nullptr"),
@@ -300,10 +303,8 @@ GraphUniqPtr DepthwiseDfFusionPass::Replacement(const GNode& matchedNode)
     std::string nodeNamePrefix;
     OP_CHECK_IF(!ConvBackpropFusionUtilsPass::GetNodeName(matchedNode, nodeNamePrefix),
                 OP_LOGE(GetNodeType().GetString(), "GetNodeName failed"), return nullptr);
-    const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
-    ge::Format originFormat = filterDesc.GetOriginFormat();
     std::vector<int64_t> filterResetShape;
-    OP_CHECK_IF(!GetResizeDepthwiseFilterShape(filterDesc.GetShape().GetDims(), originFormat, filterResetShape),
+    OP_CHECK_IF(!GetResizeDepthwiseFilterShape(filterResetShape),
                 OP_LOGE(GetNodeType().GetString(), "Compute filter resize shape failed"), return nullptr);
     auto builder = EsGraphBuilder("replacement");
     OP_CHECK_IF(builder.GetCGraphBuilder()->GetGraph() == nullptr,
@@ -312,13 +313,12 @@ GraphUniqPtr DepthwiseDfFusionPass::Replacement(const GNode& matchedNode)
     CreateBoundaryInputs(builder, iFilterHolder, iGradOutputHolder, iInputSizeHolder);
     EsTensorHolder reshapeInputHolder;
     TensorDesc reshapeInputDesc;
-    OP_CHECK_IF(!BuildOptionalTranspose(builder, originFormat, nodeNamePrefix, filterDesc, iFilterHolder,
-                                        reshapeInputHolder, reshapeInputDesc),
+    OP_CHECK_IF(!BuildOptionalTranspose(builder, nodeNamePrefix, iFilterHolder, reshapeInputHolder, reshapeInputDesc),
                 OP_LOGE(GetNodeType().GetString(), "BuildOptionalTranspose failed"), return nullptr);
     EsTensorHolder reshapeOutput;
     TensorDesc targetFilterDesc;
     OP_CHECK_IF(!BuildReshapeNode(builder, filterResetShape, nodeNamePrefix, reshapeInputHolder, reshapeInputDesc,
-                                  filterDesc, reshapeOutput, targetFilterDesc),
+                                  reshapeOutput, targetFilterDesc),
                 OP_LOGE(GetNodeType().GetString(), "BuildReshapeNode failed"), return nullptr);
     std::string targetOpType = matchedType;
     if (isArch35) {

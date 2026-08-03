@@ -30,22 +30,19 @@ protected:
     GraphUniqPtr Replacement(const GNode& matchedNode) override;
 
     bool ValidateFilterDesc(const GNode& matchedNode);
-    bool GetResizeDepthwiseFilterShape(const std::vector<int64_t>& oriShape, ge::Format format,
-                                       std::vector<int64_t>& resizeShape);
+    bool GetResizeDepthwiseFilterShape(std::vector<int64_t>& resizeShape);
 
 private:
-    bool ValidateArch35Descs(const ge::TensorDesc& filterDesc, const ge::TensorDesc& dedyDesc,
-                             const ge::TensorDesc& outputDesc);
+    bool ValidateArch35Descs();
     void CreateBoundaryInputs(ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& iFilterHolder,
                               ge::es::EsTensorHolder& iGradOutputHolder, ge::es::EsTensorHolder& iInputSizeHolder);
-    bool BuildOptionalTranspose(ge::es::EsGraphBuilder& builder, ge::Format originFormat,
-                                const std::string& nodeNamePrefix, const ge::TensorDesc& filterDesc,
+    bool BuildOptionalTranspose(ge::es::EsGraphBuilder& builder, const std::string& nodeNamePrefix,
                                 ge::es::EsTensorHolder& iFilterHolder, ge::es::EsTensorHolder& reshapeInputHolder,
                                 ge::TensorDesc& reshapeInputDesc);
     bool BuildReshapeNode(ge::es::EsGraphBuilder& builder, std::vector<int64_t>& filterResetShape,
                           const std::string& nodeNamePrefix, ge::es::EsTensorHolder& reshapeInputHolder,
-                          const ge::TensorDesc& reshapeInputDesc, const ge::TensorDesc& filterDesc,
-                          ge::es::EsTensorHolder& reshapeOutput, ge::TensorDesc& targetFilterDesc);
+                          const ge::TensorDesc& reshapeInputDesc, ge::es::EsTensorHolder& reshapeOutput,
+                          ge::TensorDesc& targetFilterDesc);
     GraphUniqPtr BuildDynamicTargetNode(ge::es::EsGraphBuilder& builder, const std::string& targetOpType,
                                         const std::string& targetNodeName, ge::es::EsTensorHolder& iInputSizeHolder,
                                         ge::es::EsTensorHolder& iGradOutputHolder,
