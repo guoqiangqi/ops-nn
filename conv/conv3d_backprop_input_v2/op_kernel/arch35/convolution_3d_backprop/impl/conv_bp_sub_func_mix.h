@@ -1285,8 +1285,6 @@ __aicore__ inline void GroupTransdataWeight(Intf* self, uint32_t kIdx, uint32_t 
         return;
     }
 
-    LocalTensor<typename Intf::SrcBT> useB1Tbuf = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
-
     uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint32_t curCinSize = CalcCurCinSizeB1(self, curCinIdx);
     uint32_t curCoutIdx = 0;
@@ -1312,7 +1310,8 @@ __aicore__ inline void GroupTransdataWeight(Intf* self, uint32_t kIdx, uint32_t 
     if constexpr (!std::is_same<typename Intf::SrcBT, hifloat8_t>::value &&
                   !std::is_same<typename Intf::SrcBT, fp8_e4m3fn_t>::value &&
                   !std::is_same<typename Intf::SrcBT, int8_t>::value) {
-        GroupTransdataWeightCore<Intf>(self, curCinSize, curCoutSize, srcGmOffset, srcUbOffset, useB1Tbuf);
+        GroupTransdataWeightCore<Intf>(self, curCinSize, curCoutSize, srcGmOffset, srcUbOffset,
+                                       self->ctx.b1PingPongFlag_ ? self->ctx.b1TPing_ : self->ctx.b1TPong_);
     }
 }
 
@@ -1535,7 +1534,6 @@ template <class Intf>
 __aicore__ inline void C04TransdataWeight(Intf* self, const uint32_t kIdx, uint32_t curDkIdx)
 {
     WaitForCubeBeforeLoadToB1<Intf>(self);
-    LocalTensor<typename Intf::SrcBT> useB1Tbuf = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
 
     if (GetSubBlockIdx() == (self->ctx.c04LoadToB1IterIdx_ & 1)) {
         uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
@@ -1550,7 +1548,8 @@ __aicore__ inline void C04TransdataWeight(Intf* self, const uint32_t kIdx, uint3
             if (GetSubBlockIdx() == self->ctx.c04LoadToB1IterIdx_) {
                 InitUbZero4C04<Intf>(self, b1CinSize); // VDup
             }
-            C04TransdataWeightCore<Intf>(self, b1CinSize, srcGmOffset, useB1Tbuf, curDkIdx);
+            C04TransdataWeightCore<Intf>(self, b1CinSize, srcGmOffset,
+                                         self->ctx.b1PingPongFlag_ ? self->ctx.b1TPing_ : self->ctx.b1TPong_, curDkIdx);
         }
     }
 
