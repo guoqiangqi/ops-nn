@@ -1,0 +1,2141 @@
+{
+  "version": "1.0.0",
+  "gitCommitHash": "319f069b9419c7c1b3e6a01828f64d24eec6fdca",
+  "generatedAt": "2026-07-21T08:25:52.440Z",
+  "files": {
+    "examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp": {
+      "filePath": "examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp",
+      "contentHash": "4954e04ba894b6825ffdfaa972c4d459fafaf656b55e9fbca6e9ad6ec3e030fb",
+      "functions": [
+        {
+          "name": "GetShapeSize",
+          "params": [
+            "shape"
+          ],
+          "returnType": "int64_t",
+          "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "Init",
+          "params": [
+            "deviceId",
+            "stream"
+          ],
+          "returnType": "int",
+          "exported": true,
+          "lineCount": 11
+        },
+        {
+          "name": "Finalize",
+          "params": [
+            "deviceId",
+            "stream"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "aclnnConvolutionBackwardTest",
+          "params": [
+            "deviceId",
+            "stream"
+          ],
+          "returnType": "int",
+          "exported": true,
+          "lineCount": 124
+        },
+        {
+          "name": "main",
+          "params": [],
+          "returnType": "int",
+          "exported": true,
+          "lineCount": 12
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "iostream",
+          "specifiers": [
+            "iostream"
+          ]
+        },
+        {
+          "source": "memory",
+          "specifiers": [
+            "memory"
+          ]
+        },
+        {
+          "source": "vector",
+          "specifiers": [
+            "vector"
+          ]
+        },
+        {
+          "source": "acl/acl.h",
+          "specifiers": [
+            "acl/acl.h"
+          ]
+        },
+        {
+          "source": "aclnnop/aclnn_convolution_backward.h",
+          "specifiers": [
+            "aclnnop/aclnn_convolution_backward.h"
+          ]
+        }
+      ],
+      "exports": [
+        "GetShapeSize",
+        "Init",
+        "Finalize",
+        "aclnnConvolutionBackwardTest",
+        "main"
+      ],
+      "totalLines": 248,
+      "hasStructuralAnalysis": true
+    },
+    "op_host/op_tiling/arch35/conv3d_backprop_input_v2_common.h": {
+      "filePath": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_common.h",
+      "contentHash": "765afeae28c6f9b64aac50dcdbd3d0737862fcc7c13274bda0f3c7b8f6860ff1",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 108,
+      "hasStructuralAnalysis": true
+    },
+    "op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp": {
+      "filePath": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp",
+      "contentHash": "e45bb9f9f46747dd2c86244caa2a4480fbbd7508c9ffdf2330cdf234d033882c",
+      "functions": [
+        {
+          "name": "IsCapable",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 52
+        },
+        {
+          "name": "DoLibApiTiling",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 39
+        },
+        {
+          "name": "InitBaseMNK",
+          "params": [
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 40
+        },
+        {
+          "name": "CalStepK",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "AdjustSingleCoreInfo",
+          "params": [
+            "coreParams",
+            "batchDepthCnt",
+            "nCnt"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 28
+        },
+        {
+          "name": "SetSingleCoreInfo",
+          "params": [
+            "coreParams",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 30
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "map",
+          "specifiers": [
+            "map"
+          ]
+        },
+        {
+          "source": "numeric",
+          "specifiers": [
+            "numeric"
+          ]
+        },
+        {
+          "source": "log/log.h",
+          "specifiers": [
+            "log/log.h"
+          ]
+        },
+        {
+          "source": "error_util.h",
+          "specifiers": [
+            "error_util.h"
+          ]
+        },
+        {
+          "source": "util/math_util.h",
+          "specifiers": [
+            "util/math_util.h"
+          ]
+        },
+        {
+          "source": "graph/utils/type_utils.h",
+          "specifiers": [
+            "graph/utils/type_utils.h"
+          ]
+        },
+        {
+          "source": "register/op_impl_registry.h",
+          "specifiers": [
+            "register/op_impl_registry.h"
+          ]
+        },
+        {
+          "source": "op_host/tiling_templates_registry.h",
+          "specifiers": [
+            "op_host/tiling_templates_registry.h"
+          ]
+        },
+        {
+          "source": "conv/common/op_host/op_tiling/conv_math_util.h",
+          "specifiers": [
+            "conv/common/op_host/op_tiling/conv_math_util.h"
+          ]
+        },
+        {
+          "source": "conv/common/op_host/op_tiling/conv_platform_util.h",
+          "specifiers": [
+            "conv/common/op_host/op_tiling/conv_platform_util.h"
+          ]
+        },
+        {
+          "source": "conv3d_backprop_input_v2_fullLoad_tiling.h",
+          "specifiers": [
+            "conv3d_backprop_input_v2_fullLoad_tiling.h"
+          ]
+        }
+      ],
+      "exports": [
+        "IsCapable",
+        "DoLibApiTiling",
+        "InitBaseMNK",
+        "CalStepK",
+        "AdjustSingleCoreInfo",
+        "SetSingleCoreInfo"
+      ],
+      "totalLines": 240,
+      "hasStructuralAnalysis": true
+    },
+    "op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.h": {
+      "filePath": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.h",
+      "contentHash": "af13e7c5051e74bdb9f356f444a4f40a832b2e0ede7f2731696385925bd38b3c",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 50,
+      "hasStructuralAnalysis": true
+    },
+    "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp": {
+      "filePath": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "contentHash": "8d6d79128b29563eb5a14b60673c1e40f066be357e1000e13a8ca8c9bec75c41",
+      "functions": [
+        {
+          "name": "GetPlatformInfo",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 1
+        },
+        {
+          "name": "Reset",
+          "params": [],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "CalFmapH",
+          "params": [
+            "mL1Size",
+            "isL1SplitHk"
+          ],
+          "returnType": "int32_t",
+          "exported": true,
+          "lineCount": 16
+        },
+        {
+          "name": "GetLargeHkWkTilingMode",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 39
+        },
+        {
+          "name": "GetPublicShapeAttrsInfo",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 51
+        },
+        {
+          "name": "CheckBasicSplitKCondition",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 10
+        },
+        {
+          "name": "SetSplitKRunInfo",
+          "params": [
+            "hkWk",
+            "coutThreshold",
+            "coutSegmentCount"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 23
+        },
+        {
+          "name": "CalcKSegment",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 39
+        },
+        {
+          "name": "SetCoreMemSizeInfo",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 18
+        },
+        {
+          "name": "GetShapeFormatInfo",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 24
+        },
+        {
+          "name": "AnalyzeFuseDtype",
+          "params": [
+            "flags",
+            "outputBackpropDtype",
+            "filterDtype",
+            "yDtype"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 17
+        },
+        {
+          "name": "ComputeDtypeFlags",
+          "params": [
+            "outputBackpropDtype",
+            "filterDtype",
+            "yDtype"
+          ],
+          "returnType": "DtypeFlags",
+          "exported": true,
+          "lineCount": 19
+        },
+        {
+          "name": "CheckDtypeFormatAttrs",
+          "params": [
+            "aMatrixesIndex",
+            "bMatrixesIndex",
+            "hif8flag",
+            "fp8e4m3flag"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 26
+        },
+        {
+          "name": "AnalyzeDtype",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 51
+        },
+        {
+          "name": "GetShapeAttrsInfo",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 36
+        },
+        {
+          "name": "GetShapeAttrsInfoBase",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 17
+        },
+        {
+          "name": "SetGroupConvMode",
+          "params": [
+            "dxt"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "GetCVRation",
+          "params": [],
+          "returnType": "uint64_t",
+          "exported": true,
+          "lineCount": 14
+        },
+        {
+          "name": "CheckC04Enable",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 32
+        },
+        {
+          "name": "IsCapable",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 13
+        },
+        {
+          "name": "DoOpTiling",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 1
+        },
+        {
+          "name": "CheckVecTrans16bitPlus",
+          "params": [
+            "coreParams",
+            "l0Params"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 33
+        },
+        {
+          "name": "CheckVecTransEnable",
+          "params": [
+            "coreParams",
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 59
+        },
+        {
+          "name": "GetLoadB1Condition",
+          "params": [],
+          "returnType": "uint32_t",
+          "exported": true,
+          "lineCount": 11
+        },
+        {
+          "name": "GetLoadB2Condition",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "uint32_t",
+          "exported": true,
+          "lineCount": 25
+        },
+        {
+          "name": "GetLoadB2ConditionByFormatAndKernel",
+          "params": [
+            "l0Params"
+          ],
+          "returnType": "uint32_t",
+          "exported": true,
+          "lineCount": 17
+        },
+        {
+          "name": "SetTilingCondition",
+          "params": [
+            "coreParams",
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "SetCommonTilingData",
+          "params": [
+            "coreParams",
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 33
+        },
+        {
+          "name": "SetTilingData",
+          "params": [
+            "coreParams",
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 27
+        },
+        {
+          "name": "GetTilingFromRepo",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 22
+        },
+        {
+          "name": "GetKnowledgeTiling",
+          "params": [],
+          "returnType": "std::shared_ptr<tuningtiling::TuningTilingDef>",
+          "exported": true,
+          "lineCount": 37
+        },
+        {
+          "name": "GetTilingInputArgs",
+          "params": [
+            "inputArgs",
+            "inputArgsSize"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 54
+        },
+        {
+          "name": "TranslateRunInfoData",
+          "params": [],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 30
+        },
+        {
+          "name": "TranslateTilingData",
+          "params": [
+            "tunerTiling"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 50
+        },
+        {
+          "name": "TranslateTilingRunInfo",
+          "params": [
+            "tunerTiling"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 14
+        },
+        {
+          "name": "DoLibApiTiling",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 47
+        },
+        {
+          "name": "GetWorkspaceSize",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 36
+        },
+        {
+          "name": "GetTilingKey",
+          "params": [],
+          "returnType": "uint64_t",
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "PostTiling",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 22
+        },
+        {
+          "name": "IsHkWkAligned",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 12
+        },
+        {
+          "name": "CalcBL1Size",
+          "params": [
+            "l1Params",
+            "l0Params",
+            "bL1Size"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 15
+        },
+        {
+          "name": "IsL1ParamsValid",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 39
+        },
+        {
+          "name": "CloseL0PingPong",
+          "params": [
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "InitBaseMNK",
+          "params": [
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 50
+        },
+        {
+          "name": "CalculateMaxBaseM",
+          "params": [
+            "baseN"
+          ],
+          "returnType": "uint32_t",
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "AdjustBaseMWhenSmallN",
+          "params": [
+            "baseM",
+            "baseN",
+            "l0Params",
+            "tilingRunInfo"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 23
+        },
+        {
+          "name": "AdjustBaseNWhenSmallM",
+          "params": [
+            "baseN",
+            "baseM",
+            "l0Params",
+            "tilingRunInfo"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 12
+        },
+        {
+          "name": "CalculateOptimalBaseK",
+          "params": [
+            "baseM",
+            "baseN",
+            "l0Params",
+            "tilingRunInfo"
+          ],
+          "returnType": "uint32_t",
+          "exported": true,
+          "lineCount": 32
+        },
+        {
+          "name": "UpdateL0CBufferMode",
+          "params": [
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "AdjustBaseMNCommon",
+          "params": [
+            "l0Params",
+            "tilingRunInfo",
+            "baseM",
+            "baseN",
+            "baseK"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 22
+        },
+        {
+          "name": "AdjustBaseKForSplitK",
+          "params": [
+            "l0Params",
+            "tilingRunInfo"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 33
+        },
+        {
+          "name": "AdjustBaseMNK",
+          "params": [
+            "l0Params",
+            "tilingRunInfo"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 16
+        },
+        {
+          "name": "UpdateIsBiasFullLoad",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 19
+        },
+        {
+          "name": "InitL1Params",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "GetMaxDivisor",
+          "params": [
+            "a",
+            "b",
+            "step"
+          ],
+          "returnType": "uint32_t",
+          "exported": false,
+          "lineCount": 10
+        },
+        {
+          "name": "AlignCout1",
+          "params": [
+            "cout1A",
+            "cout1B",
+            "adaptFP32"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 33
+        },
+        {
+          "name": "EqualL1MatchStepMNKCore",
+          "params": [
+            "l1Params",
+            "l0Params",
+            "curHiWiSize",
+            "isNeedShrinkStepKa"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 45
+        },
+        {
+          "name": "EqualL1MatchStepMNK",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 14
+        },
+        {
+          "name": "CalStepK",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 20
+        },
+        {
+          "name": "LadderMatchStepKWithFullLoad",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 16
+        },
+        {
+          "name": "LadderMatchStepMNK",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 21
+        },
+        {
+          "name": "ShrinkBaseK",
+          "params": [
+            "l1Params",
+            "l0Params",
+            "maxBaseK"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 22
+        },
+        {
+          "name": "ShrinkBaseMN",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 32
+        },
+        {
+          "name": "ShrinkBasicBlock",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 31
+        },
+        {
+          "name": "LegalProtection",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 30
+        },
+        {
+          "name": "SetSingleCoreInfoCore",
+          "params": [
+            "coreParams",
+            "l0Params",
+            "hwI",
+            "kernelDHW",
+            "kSCnt"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 43
+        },
+        {
+          "name": "SetSingleCoreInfo",
+          "params": [
+            "coreParams",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 14
+        },
+        {
+          "name": "SetRunInfoTiling",
+          "params": [
+            "dxt"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 30
+        },
+        {
+          "name": "SetRunBaseShapeInfoTiling",
+          "params": [
+            "dxt"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 45
+        },
+        {
+          "name": "SetBackpropPadInfo",
+          "params": [
+            "dxt"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 26
+        },
+        {
+          "name": "PrintInputsAttrs",
+          "params": [
+            "tiling"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 75
+        },
+        {
+          "name": "PrintTilingData",
+          "params": [],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 38
+        },
+        {
+          "name": "PrintRunInfoData",
+          "params": [],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 28
+        },
+        {
+          "name": "PrintTilingRunInfo",
+          "params": [],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 10
+        },
+        {
+          "name": "PrintTilingSummary",
+          "params": [],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 6
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "conv3d_backprop_input_v2_inner_product_tiling.h",
+          "specifiers": [
+            "conv3d_backprop_input_v2_inner_product_tiling.h"
+          ]
+        },
+        {
+          "source": "map",
+          "specifiers": [
+            "map"
+          ]
+        },
+        {
+          "source": "numeric",
+          "specifiers": [
+            "numeric"
+          ]
+        },
+        {
+          "source": "log/log.h",
+          "specifiers": [
+            "log/log.h"
+          ]
+        },
+        {
+          "source": "util/math_util.h",
+          "specifiers": [
+            "util/math_util.h"
+          ]
+        },
+        {
+          "source": "graph/utils/type_utils.h",
+          "specifiers": [
+            "graph/utils/type_utils.h"
+          ]
+        },
+        {
+          "source": "register/op_impl_registry.h",
+          "specifiers": [
+            "register/op_impl_registry.h"
+          ]
+        },
+        {
+          "source": "op_host/tiling_templates_registry.h",
+          "specifiers": [
+            "op_host/tiling_templates_registry.h"
+          ]
+        },
+        {
+          "source": "op_host/tiling_key.h",
+          "specifiers": [
+            "op_host/tiling_key.h"
+          ]
+        },
+        {
+          "source": "error_util.h",
+          "specifiers": [
+            "error_util.h"
+          ]
+        },
+        {
+          "source": "conv/common/op_host/op_tiling/conv_platform_util.h",
+          "specifiers": [
+            "conv/common/op_host/op_tiling/conv_platform_util.h"
+          ]
+        },
+        {
+          "source": "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h",
+          "specifiers": [
+            "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
+          ]
+        },
+        {
+          "source": "runtime_kb_api.h",
+          "specifiers": [
+            "runtime_kb_api.h"
+          ]
+        },
+        {
+          "source": "conv/common/op_host/op_tiling/conv_math_util.h",
+          "specifiers": [
+            "conv/common/op_host/op_tiling/conv_math_util.h"
+          ]
+        },
+        {
+          "source": "conv/common/op_host/op_tiling/convbp_tiling_debug_util.h",
+          "specifiers": [
+            "conv/common/op_host/op_tiling/convbp_tiling_debug_util.h"
+          ]
+        }
+      ],
+      "exports": [
+        "GetPlatformInfo",
+        "Reset",
+        "CalFmapH",
+        "GetLargeHkWkTilingMode",
+        "GetPublicShapeAttrsInfo",
+        "CheckBasicSplitKCondition",
+        "SetSplitKRunInfo",
+        "CalcKSegment",
+        "SetCoreMemSizeInfo",
+        "GetShapeFormatInfo",
+        "AnalyzeFuseDtype",
+        "ComputeDtypeFlags",
+        "CheckDtypeFormatAttrs",
+        "AnalyzeDtype",
+        "GetShapeAttrsInfo",
+        "GetShapeAttrsInfoBase",
+        "SetGroupConvMode",
+        "GetCVRation",
+        "CheckC04Enable",
+        "IsCapable",
+        "DoOpTiling",
+        "CheckVecTrans16bitPlus",
+        "CheckVecTransEnable",
+        "GetLoadB1Condition",
+        "GetLoadB2Condition",
+        "GetLoadB2ConditionByFormatAndKernel",
+        "SetTilingCondition",
+        "SetCommonTilingData",
+        "SetTilingData",
+        "GetTilingFromRepo",
+        "GetKnowledgeTiling",
+        "GetTilingInputArgs",
+        "TranslateRunInfoData",
+        "TranslateTilingData",
+        "TranslateTilingRunInfo",
+        "DoLibApiTiling",
+        "GetWorkspaceSize",
+        "GetTilingKey",
+        "PostTiling",
+        "IsHkWkAligned",
+        "CalcBL1Size",
+        "IsL1ParamsValid",
+        "CloseL0PingPong",
+        "InitBaseMNK",
+        "CalculateMaxBaseM",
+        "AdjustBaseMWhenSmallN",
+        "AdjustBaseNWhenSmallM",
+        "CalculateOptimalBaseK",
+        "UpdateL0CBufferMode",
+        "AdjustBaseMNCommon",
+        "AdjustBaseKForSplitK",
+        "AdjustBaseMNK",
+        "UpdateIsBiasFullLoad",
+        "InitL1Params",
+        "AlignCout1",
+        "EqualL1MatchStepMNKCore",
+        "EqualL1MatchStepMNK",
+        "CalStepK",
+        "LadderMatchStepKWithFullLoad",
+        "LadderMatchStepMNK",
+        "ShrinkBaseK",
+        "ShrinkBaseMN",
+        "ShrinkBasicBlock",
+        "LegalProtection",
+        "SetSingleCoreInfoCore",
+        "SetSingleCoreInfo",
+        "SetRunInfoTiling",
+        "SetRunBaseShapeInfoTiling",
+        "SetBackpropPadInfo",
+        "PrintInputsAttrs",
+        "PrintTilingData",
+        "PrintRunInfoData",
+        "PrintTilingRunInfo",
+        "PrintTilingSummary"
+      ],
+      "totalLines": 2023,
+      "hasStructuralAnalysis": true
+    },
+    "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.h": {
+      "filePath": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.h",
+      "contentHash": "e31968b8e9f5dbb5f712def31689698d5e3005c2039e1eb17fe9a750fe9fa19d",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 228,
+      "hasStructuralAnalysis": true
+    },
+    "op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp": {
+      "filePath": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp",
+      "contentHash": "38d03c1fd7939e603b86e6a91abe2b90324a3fca0d2ea123380a3abf727a790f",
+      "functions": [
+        {
+          "name": "IsCapable",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 27
+        },
+        {
+          "name": "DoLibApiTiling",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 39
+        },
+        {
+          "name": "InitBaseMNK",
+          "params": [
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 27
+        },
+        {
+          "name": "ApplyL0CapacityLimit",
+          "params": [
+            "baseM",
+            "baseN",
+            "baseK",
+            "l0abMaxNum",
+            "l0cMaxNum"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 21
+        },
+        {
+          "name": "AdjustBaseMNK",
+          "params": [
+            "l0Params",
+            "tilingRunInfo"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 60
+        },
+        {
+          "name": "CalStepK",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 12
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "map",
+          "specifiers": [
+            "map"
+          ]
+        },
+        {
+          "source": "numeric",
+          "specifiers": [
+            "numeric"
+          ]
+        },
+        {
+          "source": "log/log.h",
+          "specifiers": [
+            "log/log.h"
+          ]
+        },
+        {
+          "source": "error_util.h",
+          "specifiers": [
+            "error_util.h"
+          ]
+        },
+        {
+          "source": "util/math_util.h",
+          "specifiers": [
+            "util/math_util.h"
+          ]
+        },
+        {
+          "source": "register/op_impl_registry.h",
+          "specifiers": [
+            "register/op_impl_registry.h"
+          ]
+        },
+        {
+          "source": "graph/utils/type_utils.h",
+          "specifiers": [
+            "graph/utils/type_utils.h"
+          ]
+        },
+        {
+          "source": "op_host/tiling_templates_registry.h",
+          "specifiers": [
+            "op_host/tiling_templates_registry.h"
+          ]
+        },
+        {
+          "source": "conv/common/op_host/op_tiling/conv_platform_util.h",
+          "specifiers": [
+            "conv/common/op_host/op_tiling/conv_platform_util.h"
+          ]
+        },
+        {
+          "source": "conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h",
+          "specifiers": [
+            "conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h"
+          ]
+        }
+      ],
+      "exports": [
+        "IsCapable",
+        "DoLibApiTiling",
+        "InitBaseMNK",
+        "ApplyL0CapacityLimit",
+        "AdjustBaseMNK",
+        "CalStepK"
+      ],
+      "totalLines": 228,
+      "hasStructuralAnalysis": true
+    },
+    "op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h": {
+      "filePath": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h",
+      "contentHash": "2865b5e65b73f8c10961a7b6ce4bafa46feee1c1848c551c6e57ceecd6be11d2",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 55,
+      "hasStructuralAnalysis": true
+    },
+    "op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp": {
+      "filePath": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp",
+      "contentHash": "08feab2f554b71447b244025dca48d48493cdd47ed6b68f2e7f07d3b1ed65fda",
+      "functions": [
+        {
+          "name": "GetShapeAttrsInfo",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 34
+        },
+        {
+          "name": "IsCapable",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 17
+        },
+        {
+          "name": "GetTilingKey",
+          "params": [],
+          "returnType": "uint64_t",
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "CalFmapHForKernelSplit",
+          "params": [
+            "mL1Size",
+            "isKernelSplitOnlyH"
+          ],
+          "returnType": "int32_t",
+          "exported": true,
+          "lineCount": 18
+        },
+        {
+          "name": "SetParamForKernelSplit",
+          "params": [
+            "isKernelSplitOnlyH"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 28
+        },
+        {
+          "name": "CheckKernelSplitHW11Enable",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 46
+        },
+        {
+          "name": "CheckBestBlockEnable",
+          "params": [
+            "nValue",
+            "bestBlockCnt"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "CheckShapeConditions",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 29
+        },
+        {
+          "name": "IsBaseShapeFitKernelSplitHW",
+          "params": [
+            "bestBaseMN"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 35
+        },
+        {
+          "name": "CheckKernelSplitHWEnable",
+          "params": [
+            "isEnableKernelSplitFlag2",
+            "kernelSplitStrideVal",
+            "bestBaseMN"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 19
+        },
+        {
+          "name": "IsBaseShapeFitKernelSplitH",
+          "params": [
+            "bestBaseMN"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 13
+        },
+        {
+          "name": "CheckKernelSplitHEnable",
+          "params": [
+            "bestBaseMN"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 20
+        },
+        {
+          "name": "CheckDtypeCompatibility",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 27
+        },
+        {
+          "name": "CheckBasicConstraints",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 13
+        },
+        {
+          "name": "CheckShapeValue",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 10
+        },
+        {
+          "name": "CheckKernelSizeStrideMatch",
+          "params": [
+            "kernelSplitStrideVal",
+            "splitKernelSize1",
+            "splitKernelSize2",
+            "splitKernelSize3",
+            "splitKernelSize4"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 9
+        },
+        {
+          "name": "TryKernelSplitHW",
+          "params": [
+            "bestBaseMN"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 27
+        },
+        {
+          "name": "TryKernelSplitH",
+          "params": [
+            "bestBaseMN"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 10
+        },
+        {
+          "name": "CheckKernelSplitEnable",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 19
+        },
+        {
+          "name": "UpdateWorkSpaceSize",
+          "params": [
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 24
+        },
+        {
+          "name": "SetTilingCondition",
+          "params": [
+            "coreParams",
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "SetTilingData",
+          "params": [
+            "coreParams",
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 24
+        },
+        {
+          "name": "DoLibApiTiling",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 48
+        },
+        {
+          "name": "GetWorkspaceSize",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 30
+        },
+        {
+          "name": "InitBaseMNK",
+          "params": [
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 26
+        },
+        {
+          "name": "UpdateL0CBufferMode",
+          "params": [
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 10
+        },
+        {
+          "name": "EqualL1MatchStepMNK",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "LadderMatchStepMNK",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 14
+        },
+        {
+          "name": "IsL1ParamsValid",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 32
+        },
+        {
+          "name": "ShrinkBaseMN",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 32
+        },
+        {
+          "name": "ShrinkBaseKForKernelSplit",
+          "params": [
+            "l1Params",
+            "l0Params",
+            "coutA1",
+            "coutB1"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 17
+        },
+        {
+          "name": "UpdateBaseKParams",
+          "params": [
+            "l1Params",
+            "l0Params",
+            "coutA1",
+            "coutB1"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 27
+        },
+        {
+          "name": "ShrinkCoutA1B1",
+          "params": [
+            "l1Params",
+            "l0Params",
+            "minAl1Size",
+            "minBl1Size"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 35
+        },
+        {
+          "name": "LegalProtection",
+          "params": [
+            "l1Params",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 34
+        },
+        {
+          "name": "SetSingleCoreInfo",
+          "params": [
+            "coreParams",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 48
+        },
+        {
+          "name": "GetTilingFromRepo",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 22
+        },
+        {
+          "name": "TranslateTilingRunInfo",
+          "params": [
+            "tunerTiling"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 14
+        },
+        {
+          "name": "PrintTilingRunInfo",
+          "params": [],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 11
+        },
+        {
+          "name": "PrintTilingSummary",
+          "params": [],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 6
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "conv3d_backprop_input_v2_kernel_split_tiling.h",
+          "specifiers": [
+            "conv3d_backprop_input_v2_kernel_split_tiling.h"
+          ]
+        },
+        {
+          "source": "map",
+          "specifiers": [
+            "map"
+          ]
+        },
+        {
+          "source": "numeric",
+          "specifiers": [
+            "numeric"
+          ]
+        },
+        {
+          "source": "log/log.h",
+          "specifiers": [
+            "log/log.h"
+          ]
+        },
+        {
+          "source": "error_util.h",
+          "specifiers": [
+            "error_util.h"
+          ]
+        },
+        {
+          "source": "util/math_util.h",
+          "specifiers": [
+            "util/math_util.h"
+          ]
+        },
+        {
+          "source": "register/op_impl_registry.h",
+          "specifiers": [
+            "register/op_impl_registry.h"
+          ]
+        },
+        {
+          "source": "graph/utils/type_utils.h",
+          "specifiers": [
+            "graph/utils/type_utils.h"
+          ]
+        },
+        {
+          "source": "op_host/tiling_templates_registry.h",
+          "specifiers": [
+            "op_host/tiling_templates_registry.h"
+          ]
+        },
+        {
+          "source": "op_host/tiling_key.h",
+          "specifiers": [
+            "op_host/tiling_key.h"
+          ]
+        },
+        {
+          "source": "conv/common/op_host/op_tiling/conv_platform_util.h",
+          "specifiers": [
+            "conv/common/op_host/op_tiling/conv_platform_util.h"
+          ]
+        },
+        {
+          "source": "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h",
+          "specifiers": [
+            "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
+          ]
+        }
+      ],
+      "exports": [
+        "GetShapeAttrsInfo",
+        "IsCapable",
+        "GetTilingKey",
+        "CalFmapHForKernelSplit",
+        "SetParamForKernelSplit",
+        "CheckKernelSplitHW11Enable",
+        "CheckBestBlockEnable",
+        "CheckShapeConditions",
+        "IsBaseShapeFitKernelSplitHW",
+        "CheckKernelSplitHWEnable",
+        "IsBaseShapeFitKernelSplitH",
+        "CheckKernelSplitHEnable",
+        "CheckDtypeCompatibility",
+        "CheckBasicConstraints",
+        "CheckShapeValue",
+        "CheckKernelSizeStrideMatch",
+        "TryKernelSplitHW",
+        "TryKernelSplitH",
+        "CheckKernelSplitEnable",
+        "UpdateWorkSpaceSize",
+        "SetTilingCondition",
+        "SetTilingData",
+        "DoLibApiTiling",
+        "GetWorkspaceSize",
+        "InitBaseMNK",
+        "UpdateL0CBufferMode",
+        "EqualL1MatchStepMNK",
+        "LadderMatchStepMNK",
+        "IsL1ParamsValid",
+        "ShrinkBaseMN",
+        "ShrinkBaseKForKernelSplit",
+        "UpdateBaseKParams",
+        "ShrinkCoutA1B1",
+        "LegalProtection",
+        "SetSingleCoreInfo",
+        "GetTilingFromRepo",
+        "TranslateTilingRunInfo",
+        "PrintTilingRunInfo",
+        "PrintTilingSummary"
+      ],
+      "totalLines": 944,
+      "hasStructuralAnalysis": true
+    },
+    "op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.h": {
+      "filePath": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.h",
+      "contentHash": "0fab4da96aafd2083857d589021308d86e142ff031ffef7bf609dc4c71122a1a",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 123,
+      "hasStructuralAnalysis": true
+    },
+    "op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.cpp": {
+      "filePath": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.cpp",
+      "contentHash": "2a8794ccdb734678cb939ed315587af7565deb6441baef700877baf8c3dee402",
+      "functions": [
+        {
+          "name": "IsCapable",
+          "params": [],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 44
+        },
+        {
+          "name": "DoLibApiTiling",
+          "params": [],
+          "returnType": "ge::graphStatus",
+          "exported": true,
+          "lineCount": 40
+        },
+        {
+          "name": "AdjustSingleCoreAndL0Info",
+          "params": [
+            "coreParams",
+            "l0Params"
+          ],
+          "returnType": "void",
+          "exported": true,
+          "lineCount": 64
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "map",
+          "specifiers": [
+            "map"
+          ]
+        },
+        {
+          "source": "numeric",
+          "specifiers": [
+            "numeric"
+          ]
+        },
+        {
+          "source": "log/log.h",
+          "specifiers": [
+            "log/log.h"
+          ]
+        },
+        {
+          "source": "error_util.h",
+          "specifiers": [
+            "error_util.h"
+          ]
+        },
+        {
+          "source": "util/math_util.h",
+          "specifiers": [
+            "util/math_util.h"
+          ]
+        },
+        {
+          "source": "graph/utils/type_utils.h",
+          "specifiers": [
+            "graph/utils/type_utils.h"
+          ]
+        },
+        {
+          "source": "register/op_impl_registry.h",
+          "specifiers": [
+            "register/op_impl_registry.h"
+          ]
+        },
+        {
+          "source": "op_host/tiling_templates_registry.h",
+          "specifiers": [
+            "op_host/tiling_templates_registry.h"
+          ]
+        },
+        {
+          "source": "conv/common/op_host/op_tiling/conv_platform_util.h",
+          "specifiers": [
+            "conv/common/op_host/op_tiling/conv_platform_util.h"
+          ]
+        },
+        {
+          "source": "conv3d_backprop_input_v2_small_shape_tiling.h",
+          "specifiers": [
+            "conv3d_backprop_input_v2_small_shape_tiling.h"
+          ]
+        }
+      ],
+      "exports": [
+        "IsCapable",
+        "DoLibApiTiling",
+        "AdjustSingleCoreAndL0Info"
+      ],
+      "totalLines": 187,
+      "hasStructuralAnalysis": true
+    },
+    "op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.h": {
+      "filePath": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.h",
+      "contentHash": "baaba89e72126aa373a681ee01fb343d5969a077835fed68b894ca16f293cfad",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 50,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output.h": {
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output.h",
+      "contentHash": "4fa51b15fccd30390abcaf8b45f20f3d598c69e6ec0a001375e0d66d41d097cb",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 117,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h": {
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h",
+      "contentHash": "dcc2dc4859fea01123ec464c25dc3921d860219e23ce06faaede893e229abe3a",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 114,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h": {
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h",
+      "contentHash": "f60f03722f6adcd283114f2d415696f72673dc6edb8880cd9a5e30d878e698c4",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 283,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input.h": {
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input.h",
+      "contentHash": "1ef733d1e0ab4c09d6d098717ecac2624b469aa5a98900b3b00e031eb310b453",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 30,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_config.h": {
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_config.h",
+      "contentHash": "01707bb565888e3323585fcb0743121f9fa025c276f000ef72686cdad74ef510",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 36,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_impl.h": {
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_impl.h",
+      "contentHash": "3d7f30bc7bd6dac0ee930d31632f7248cb0269c64fe8656bc38d909475f9442c",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 37,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_intf.h": {
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_intf.h",
+      "contentHash": "43059364b2aac028dc55606043ec2bd10d50a19147bc60a67dd52c08c4a6866a",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 32,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_block_base.h": {
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_block_base.h",
+      "contentHash": "a46c4f6608055e98499f77147683dd9333952f3121906ff692376d54cd41c8ee",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 289,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_kernel_split_block.h": {
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_kernel_split_block.h",
+      "contentHash": "3a2ac170be7cb92db0b6c97cfdad860aee56c47b6947e01ec7833ef499335b2c",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 353,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h": {
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h",
+      "contentHash": "d7d7d6ea1d6e9d2adb110ed94653df88acb2f282935303d693f2d5595b1fd4c5",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 398,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/conv3d_backprop_input_v2_arch35.h": {
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2_arch35.h",
+      "contentHash": "c2ac3b6ad1a7ddf05e34e0a8de30896b0264ab48ff74d25ce31ceb95e6bf13eb",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 82,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_common_func.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_common_func.h",
+      "contentHash": "6ea9ed56a0ba486c9c8bdb5a34ec8ade433405bfaa3870af91baac2a76bd0dbb",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 350,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_config_base.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_config_base.h",
+      "contentHash": "073988586a856b194326a832827362e011ec38a820ec44e884871c86aeb5af87",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 152,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func.h",
+      "contentHash": "867bc6d651a4c73af6bb7542a4a2df525666a3dc42c564436048f32b03b38d10",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 1172,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_impl_base.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_impl_base.h",
+      "contentHash": "e6a80b70e8ac3c9583f41e02862fbe2bf2904ecaccff9c2fba1f5ffa4b02c492",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 226,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_intf_base.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_intf_base.h",
+      "contentHash": "e0b23dec912ad0ad5379913f60ceba431e8d2e9f5a63b8f40f7b02bda6224378",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 228,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_kernel_split_func.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_kernel_split_func.h",
+      "contentHash": "91af34b8b71252ac5727d6c533d9de5922b88725090d54b7e364cefcb875ec92",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 435,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_large_attribute_func.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_large_attribute_func.h",
+      "contentHash": "2e02cc99fcf5c709ebc729ffb483908d1d01127653e7bd56e6c68b1e81928f7c",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 188,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_register.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_register.h",
+      "contentHash": "8868454c1b875740368d8bf69b5c99974378c8c2bd1222534580f560397c8201",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 31,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_util.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_util.h",
+      "contentHash": "019c4d13536eee9624ab673bdc662303692537f6fff9353122e6d738c42a2594",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 180,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func.h",
+      "contentHash": "f9725345d170b45cb3320f6b9fe67ffdd4328029e079e780c48205a356f7f1b9",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 271,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_gm_to_l1.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_gm_to_l1.h",
+      "contentHash": "7b18ae1af862489be09d1cb12833743e89a859b4c9b2baff7008f6dbbe253d67",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 534,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_l1_to_l0.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_l1_to_l0.h",
+      "contentHash": "a72d6b102e79f26f97636a01cdd2973ffa4bfd045a37ac45d34b4c8d4be1ac24",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 317,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c.h",
+      "contentHash": "01eb663dd03b563e6991bdc1f670e015e0f73e7db3a0bdef8956fa7c681a21df",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 303,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c_dispatch.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c_dispatch.h",
+      "contentHash": "6e365ccf993b6359de469e58ec509248223b9132446a444f9243b43c36271a01",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 144,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_load_gm_to_l1a.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_load_gm_to_l1a.h",
+      "contentHash": "a3578e89e7c5385eb4365f5ab5640f6ec220e867e70a259e7715ef960cd66b8d",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 517,
+      "hasStructuralAnalysis": true
+    },
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_mix.h": {
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_mix.h",
+      "contentHash": "f1a8a253f70e8f69e45afb2bf6635c8564a3faba675f884cb29d0e5c556a5ca5",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 1717,
+      "hasStructuralAnalysis": true
+    }
+  }
+}

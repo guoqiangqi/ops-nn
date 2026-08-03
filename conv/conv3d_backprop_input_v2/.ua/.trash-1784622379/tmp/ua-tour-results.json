@@ -1,0 +1,1228 @@
+{
+  "scriptCompleted": true,
+  "entryPointCandidates": [
+    {
+      "id": "file:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp",
+      "score": 2,
+      "name": "test_aclnn_conv3d_backprop_input_v2.cpp",
+      "summary": "演示 Conv3DBackpropInputV2 ACLNN 接口的端到端调用，负责构造张量、初始化运行环境、执行反向输入计算并校验运行结果。"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_common.h",
+      "score": 2,
+      "name": "conv3d_backprop_input_v2_common.h",
+      "summary": "定义 arch35 host tiling 共用常量、辅助类型和基础约束，为各 tiling 策略共享参数语义。"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp",
+      "score": 2,
+      "name": "conv3d_backprop_input_v2_fullLoad_tiling.cpp",
+      "summary": "实现常规全载 tiling 策略，评估适用性并计算基础 M/N/K、单核任务和 K 步长。"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.h",
+      "score": 2,
+      "name": "conv3d_backprop_input_v2_fullLoad_tiling.h",
+      "summary": "声明对应 tiling 策略类及其能力判断、切分和参数生成接口，供 host 侧策略调度使用。"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "score": 2,
+      "name": "conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "summary": "实现 Conv3D 反向输入的通用 inner-product tiling 主流程，涵盖形状与数据类型分析、策略选择、知识库查询、基础块搜索、工作空间计算及 tiling 数据落盘。"
+    }
+  ],
+  "fanInRanking": [
+    {
+      "id": "function:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp:aclnnConvolutionBackwardTest",
+      "fanIn": 2,
+      "name": "aclnnConvolutionBackwardTest"
+    },
+    {
+      "id": "function:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp:Finalize",
+      "fanIn": 2,
+      "name": "Finalize"
+    },
+    {
+      "id": "function:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp:GetShapeSize",
+      "fanIn": 2,
+      "name": "GetShapeSize"
+    },
+    {
+      "id": "function:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp:Init",
+      "fanIn": 2,
+      "name": "Init"
+    },
+    {
+      "id": "function:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp:main",
+      "fanIn": 2,
+      "name": "main"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp:AdjustSingleCoreInfo",
+      "fanIn": 2,
+      "name": "AdjustSingleCoreInfo"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp:CalStepK",
+      "fanIn": 2,
+      "name": "CalStepK"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp:DoLibApiTiling",
+      "fanIn": 2,
+      "name": "DoLibApiTiling"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp:InitBaseMNK",
+      "fanIn": 2,
+      "name": "InitBaseMNK"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp:IsCapable",
+      "fanIn": 2,
+      "name": "IsCapable"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp:SetSingleCoreInfo",
+      "fanIn": 2,
+      "name": "SetSingleCoreInfo"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AdjustBaseKForSplitK",
+      "fanIn": 2,
+      "name": "AdjustBaseKForSplitK"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AdjustBaseMNCommon",
+      "fanIn": 2,
+      "name": "AdjustBaseMNCommon"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AdjustBaseMNK",
+      "fanIn": 2,
+      "name": "AdjustBaseMNK"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AdjustBaseMWhenSmallN",
+      "fanIn": 2,
+      "name": "AdjustBaseMWhenSmallN"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AdjustBaseNWhenSmallM",
+      "fanIn": 2,
+      "name": "AdjustBaseNWhenSmallM"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AlignCout1",
+      "fanIn": 2,
+      "name": "AlignCout1"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AnalyzeDtype",
+      "fanIn": 2,
+      "name": "AnalyzeDtype"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AnalyzeFuseDtype",
+      "fanIn": 2,
+      "name": "AnalyzeFuseDtype"
+    },
+    {
+      "id": "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:CalcBL1Size",
+      "fanIn": 2,
+      "name": "CalcBL1Size"
+    }
+  ],
+  "fanOutRanking": [
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "fanOut": 150,
+      "name": "conv3d_backprop_input_v2_inner_product_tiling.cpp"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp",
+      "fanOut": 79,
+      "name": "conv3d_backprop_input_v2_kernel_split_tiling.cpp"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp",
+      "fanOut": 13,
+      "name": "conv3d_backprop_input_v2_fullLoad_tiling.cpp"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp",
+      "fanOut": 13,
+      "name": "conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp"
+    },
+    {
+      "id": "file:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp",
+      "fanOut": 10,
+      "name": "test_aclnn_conv3d_backprop_input_v2.cpp"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.cpp",
+      "fanOut": 7,
+      "name": "conv3d_backprop_input_v2_small_shape_tiling.cpp"
+    },
+    {
+      "id": "table:tests/st/arch35/ttk_kernel_conv3d_backprop_input_v2.csv:testcases",
+      "fanOut": 1,
+      "name": "conv3d_backprop_input_v2 测试用例表"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_common.h",
+      "fanOut": 0,
+      "name": "conv3d_backprop_input_v2_common.h"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.h",
+      "fanOut": 0,
+      "name": "conv3d_backprop_input_v2_fullLoad_tiling.h"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.h",
+      "fanOut": 0,
+      "name": "conv3d_backprop_input_v2_inner_product_tiling.h"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h",
+      "fanOut": 0,
+      "name": "conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.h",
+      "fanOut": 0,
+      "name": "conv3d_backprop_input_v2_kernel_split_tiling.h"
+    },
+    {
+      "id": "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.h",
+      "fanOut": 0,
+      "name": "conv3d_backprop_input_v2_small_shape_tiling.h"
+    },
+    {
+      "id": "file:op_kernel/arch35/conv3d_backprop_input_v2_arch35.h",
+      "fanOut": 0,
+      "name": "conv3d_backprop_input_v2_arch35.h"
+    },
+    {
+      "id": "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output.h",
+      "fanOut": 0,
+      "name": "conv3d_backprop_input_v2_init_output.h"
+    },
+    {
+      "id": "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h",
+      "fanOut": 0,
+      "name": "conv3d_backprop_input_v2_tiling_data.h"
+    },
+    {
+      "id": "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h",
+      "fanOut": 0,
+      "name": "conv3d_backprop_input_v2_vec_transpose.h"
+    },
+    {
+      "id": "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_config.h",
+      "fanOut": 0,
+      "name": "conv3d_bp_input_config.h"
+    },
+    {
+      "id": "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_impl.h",
+      "fanOut": 0,
+      "name": "conv3d_bp_input_impl.h"
+    },
+    {
+      "id": "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_intf.h",
+      "fanOut": 0,
+      "name": "conv3d_bp_input_intf.h"
+    }
+  ],
+  "bfsTraversal": {
+    "startNode": "file:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp",
+    "order": [
+      "file:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp"
+    ],
+    "depthMap": {
+      "file:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp": 0
+    },
+    "byDepth": {
+      "0": [
+        "file:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp"
+      ]
+    }
+  },
+  "nonCodeFiles": {
+    "documentation": [],
+    "infrastructure": [],
+    "data": [
+      {
+        "id": "table:tests/st/arch35/ttk_kernel_conv3d_backprop_input_v2.csv:testcases",
+        "name": "conv3d_backprop_input_v2 测试用例表",
+        "type": "table",
+        "summary": "列出 arch35 上 Conv3DBackpropInputV2 的系统测试样例，覆盖 float16、bfloat16、float32、不同 stride/pad/dilation、group 以及 2D 退化形态。"
+      }
+    ],
+    "config": []
+  },
+  "clusters": [],
+  "layers": {
+    "count": 6,
+    "list": [
+      {
+        "id": "layer:example-entry",
+        "name": "示例与调用入口层",
+        "description": "提供 arch35 上通过 ACLNN 构造输入、执行 Conv3DBackpropInputV2 并检查结果的端到端调用入口。",
+        "nodeIds": [
+          "file:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp"
+        ]
+      },
+      {
+        "id": "layer:host-tiling",
+        "name": "Host Tiling 策略层",
+        "description": "在 Host 侧分析形状与硬件资源，并为常规全载、kernel-split 和小 shape 场景选择切分策略及生成运行参数。",
+        "nodeIds": [
+          "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_common.h",
+          "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp",
+          "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.h",
+          "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+          "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.h",
+          "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp",
+          "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h",
+          "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp",
+          "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.h",
+          "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.cpp",
+          "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.h"
+        ]
+      },
+      {
+        "id": "layer:kernel-interface",
+        "name": "Kernel 接口与装配层",
+        "description": "定义 Host 与 Device 之间的 tiling 契约、编译期配置和对外模板接口，并将 arch35 的具体实现装配为 kernel 入口。",
+        "nodeIds": [
+          "file:op_kernel/arch35/conv3d_backprop_input_v2_arch35.h",
+          "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output.h",
+          "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h",
+          "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_config.h",
+          "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_impl.h",
+          "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_intf.h",
+          "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input.h"
+        ]
+      },
+      {
+        "id": "layer:kernel-control",
+        "name": "Device 计算控制层",
+        "description": "组织 Ascend C kernel 的运行状态、计算块抽象、迭代调度、kernel-split 与大属性分支，以及编译期实现注册和分派。",
+        "nodeIds": [
+          "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h",
+          "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_block_base.h",
+          "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_kernel_split_block.h",
+          "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_common_func.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_config_base.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_impl_base.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_intf_base.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_kernel_split_func.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_large_attribute_func.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_register.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_util.h"
+        ]
+      },
+      {
+        "id": "layer:device-data-path",
+        "name": "Device 数据通路层",
+        "description": "实现 GM、L1 与 L0 间的数据搬运和布局转换，执行 MMAD，并处理 Split-K、原子累加及最终结果写回。",
+        "nodeIds": [
+          "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_gm_to_l1.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_l1_to_l0.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c_dispatch.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_load_gm_to_l1a.h",
+          "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_mix.h"
+        ]
+      },
+      {
+        "id": "layer:system-test",
+        "name": "系统测试数据层",
+        "description": "以 CSV 用例表覆盖 arch35 上不同数据类型、卷积属性、group 和二维退化形态的系统测试组合。",
+        "nodeIds": [
+          "table:tests/st/arch35/ttk_kernel_conv3d_backprop_input_v2.csv:testcases"
+        ]
+      }
+    ]
+  },
+  "nodeSummaryIndex": {
+    "file:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp": {
+      "name": "test_aclnn_conv3d_backprop_input_v2.cpp",
+      "type": "file",
+      "summary": "演示 Conv3DBackpropInputV2 ACLNN 接口的端到端调用，负责构造张量、初始化运行环境、执行反向输入计算并校验运行结果。"
+    },
+    "function:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp:GetShapeSize": {
+      "name": "GetShapeSize",
+      "type": "function",
+      "summary": "读取并规范化输入 shape、格式及卷积属性，为后续切分决策建立统一参数。"
+    },
+    "function:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp:Init": {
+      "name": "Init",
+      "type": "function",
+      "summary": "初始化或重置 tiling 计算所需的内部状态与基础参数。"
+    },
+    "function:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp:Finalize": {
+      "name": "Finalize",
+      "type": "function",
+      "summary": "实现 Finalize 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp:aclnnConvolutionBackwardTest": {
+      "name": "aclnnConvolutionBackwardTest",
+      "type": "function",
+      "summary": "创建输入输出张量并调用 ACLNN 接口执行 Conv3D 反向输入示例。"
+    },
+    "function:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp:main": {
+      "name": "main",
+      "type": "function",
+      "summary": "初始化示例参数并驱动 ACLNN Conv3D 反向输入测试流程。"
+    },
+    "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_common.h": {
+      "name": "conv3d_backprop_input_v2_common.h",
+      "type": "file",
+      "summary": "定义 arch35 host tiling 共用常量、辅助类型和基础约束，为各 tiling 策略共享参数语义。"
+    },
+    "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp": {
+      "name": "conv3d_backprop_input_v2_fullLoad_tiling.cpp",
+      "type": "file",
+      "summary": "实现常规全载 tiling 策略，评估适用性并计算基础 M/N/K、单核任务和 K 步长。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp:IsCapable": {
+      "name": "IsCapable",
+      "type": "function",
+      "summary": "依据 shape、格式、数据类型和硬件资源约束判断当前 tiling 策略是否适用。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp:DoLibApiTiling": {
+      "name": "DoLibApiTiling",
+      "type": "function",
+      "summary": "执行该策略的 tiling 主流程，完成基础块规划并生成运行所需参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp:InitBaseMNK": {
+      "name": "InitBaseMNK",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp:CalStepK": {
+      "name": "CalStepK",
+      "type": "function",
+      "summary": "实现 CalStepK 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp:AdjustSingleCoreInfo": {
+      "name": "AdjustSingleCoreInfo",
+      "type": "function",
+      "summary": "在资源或合法性约束下收缩、调整并更新候选 tiling 参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp:SetSingleCoreInfo": {
+      "name": "SetSingleCoreInfo",
+      "type": "function",
+      "summary": "计算并记录单核任务量、核间切分和最终运行信息。"
+    },
+    "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.h": {
+      "name": "conv3d_backprop_input_v2_fullLoad_tiling.h",
+      "type": "file",
+      "summary": "声明对应 tiling 策略类及其能力判断、切分和参数生成接口，供 host 侧策略调度使用。"
+    },
+    "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp": {
+      "name": "conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "type": "file",
+      "summary": "实现 Conv3D 反向输入的通用 inner-product tiling 主流程，涵盖形状与数据类型分析、策略选择、知识库查询、基础块搜索、工作空间计算及 tiling 数据落盘。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetPlatformInfo": {
+      "name": "GetPlatformInfo",
+      "type": "function",
+      "summary": "实现 GetPlatformInfo 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:Reset": {
+      "name": "Reset",
+      "type": "function",
+      "summary": "初始化或重置 tiling 计算所需的内部状态与基础参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:CalFmapH": {
+      "name": "CalFmapH",
+      "type": "function",
+      "summary": "实现 CalFmapH 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetLargeHkWkTilingMode": {
+      "name": "GetLargeHkWkTilingMode",
+      "type": "function",
+      "summary": "实现 GetLargeHkWkTilingMode 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetPublicShapeAttrsInfo": {
+      "name": "GetPublicShapeAttrsInfo",
+      "type": "function",
+      "summary": "读取并规范化输入 shape、格式及卷积属性，为后续切分决策建立统一参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:CheckBasicSplitKCondition": {
+      "name": "CheckBasicSplitKCondition",
+      "type": "function",
+      "summary": "分析并配置 kernel 或 K 维切分模式，生成相应分段与并行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:SetSplitKRunInfo": {
+      "name": "SetSplitKRunInfo",
+      "type": "function",
+      "summary": "分析并配置 kernel 或 K 维切分模式，生成相应分段与并行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:CalcKSegment": {
+      "name": "CalcKSegment",
+      "type": "function",
+      "summary": "实现 CalcKSegment 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:SetCoreMemSizeInfo": {
+      "name": "SetCoreMemSizeInfo",
+      "type": "function",
+      "summary": "实现 SetCoreMemSizeInfo 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetShapeFormatInfo": {
+      "name": "GetShapeFormatInfo",
+      "type": "function",
+      "summary": "读取并规范化输入 shape、格式及卷积属性，为后续切分决策建立统一参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AnalyzeFuseDtype": {
+      "name": "AnalyzeFuseDtype",
+      "type": "function",
+      "summary": "分析数据类型与格式组合，选择兼容的 C04 或向量转置优化路径。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:ComputeDtypeFlags": {
+      "name": "ComputeDtypeFlags",
+      "type": "function",
+      "summary": "分析数据类型与格式组合，选择兼容的 C04 或向量转置优化路径。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:CheckDtypeFormatAttrs": {
+      "name": "CheckDtypeFormatAttrs",
+      "type": "function",
+      "summary": "分析数据类型与格式组合，选择兼容的 C04 或向量转置优化路径。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AnalyzeDtype": {
+      "name": "AnalyzeDtype",
+      "type": "function",
+      "summary": "分析数据类型与格式组合，选择兼容的 C04 或向量转置优化路径。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetShapeAttrsInfo": {
+      "name": "GetShapeAttrsInfo",
+      "type": "function",
+      "summary": "读取并规范化输入 shape、格式及卷积属性，为后续切分决策建立统一参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetShapeAttrsInfoBase": {
+      "name": "GetShapeAttrsInfoBase",
+      "type": "function",
+      "summary": "读取并规范化输入 shape、格式及卷积属性，为后续切分决策建立统一参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:SetGroupConvMode": {
+      "name": "SetGroupConvMode",
+      "type": "function",
+      "summary": "实现 SetGroupConvMode 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetCVRation": {
+      "name": "GetCVRation",
+      "type": "function",
+      "summary": "实现 GetCVRation 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:CheckC04Enable": {
+      "name": "CheckC04Enable",
+      "type": "function",
+      "summary": "分析数据类型与格式组合，选择兼容的 C04 或向量转置优化路径。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:IsCapable": {
+      "name": "IsCapable",
+      "type": "function",
+      "summary": "依据 shape、格式、数据类型和硬件资源约束判断当前 tiling 策略是否适用。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:DoOpTiling": {
+      "name": "DoOpTiling",
+      "type": "function",
+      "summary": "执行该策略的 tiling 主流程，完成基础块规划并生成运行所需参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:CheckVecTrans16bitPlus": {
+      "name": "CheckVecTrans16bitPlus",
+      "type": "function",
+      "summary": "分析数据类型与格式组合，选择兼容的 C04 或向量转置优化路径。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:CheckVecTransEnable": {
+      "name": "CheckVecTransEnable",
+      "type": "function",
+      "summary": "分析数据类型与格式组合，选择兼容的 C04 或向量转置优化路径。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetLoadB1Condition": {
+      "name": "GetLoadB1Condition",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetLoadB2Condition": {
+      "name": "GetLoadB2Condition",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetLoadB2ConditionByFormatAndKernel": {
+      "name": "GetLoadB2ConditionByFormatAndKernel",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:SetTilingCondition": {
+      "name": "SetTilingCondition",
+      "type": "function",
+      "summary": "将计算得到的切分方案和运行信息写入 tiling 数据结构。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:SetCommonTilingData": {
+      "name": "SetCommonTilingData",
+      "type": "function",
+      "summary": "将计算得到的切分方案和运行信息写入 tiling 数据结构。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:SetTilingData": {
+      "name": "SetTilingData",
+      "type": "function",
+      "summary": "将计算得到的切分方案和运行信息写入 tiling 数据结构。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetTilingFromRepo": {
+      "name": "GetTilingFromRepo",
+      "type": "function",
+      "summary": "构造知识库查询参数并尝试复用已知高性能 tiling 方案。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetKnowledgeTiling": {
+      "name": "GetKnowledgeTiling",
+      "type": "function",
+      "summary": "构造知识库查询参数并尝试复用已知高性能 tiling 方案。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetTilingInputArgs": {
+      "name": "GetTilingInputArgs",
+      "type": "function",
+      "summary": "实现 GetTilingInputArgs 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:TranslateRunInfoData": {
+      "name": "TranslateRunInfoData",
+      "type": "function",
+      "summary": "在知识库返回结构与本算子 tiling 数据结构之间转换运行参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:TranslateTilingData": {
+      "name": "TranslateTilingData",
+      "type": "function",
+      "summary": "将计算得到的切分方案和运行信息写入 tiling 数据结构。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:TranslateTilingRunInfo": {
+      "name": "TranslateTilingRunInfo",
+      "type": "function",
+      "summary": "将计算得到的切分方案和运行信息写入 tiling 数据结构。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:DoLibApiTiling": {
+      "name": "DoLibApiTiling",
+      "type": "function",
+      "summary": "执行该策略的 tiling 主流程，完成基础块规划并生成运行所需参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetWorkspaceSize": {
+      "name": "GetWorkspaceSize",
+      "type": "function",
+      "summary": "根据切分模式和并行任务数量计算或更新 workspace 容量。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetTilingKey": {
+      "name": "GetTilingKey",
+      "type": "function",
+      "summary": "实现 GetTilingKey 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:PostTiling": {
+      "name": "PostTiling",
+      "type": "function",
+      "summary": "实现 PostTiling 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:IsHkWkAligned": {
+      "name": "IsHkWkAligned",
+      "type": "function",
+      "summary": "校验候选 tiling 参数是否满足形状、对齐、容量和硬件执行约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:CalcBL1Size": {
+      "name": "CalcBL1Size",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:IsL1ParamsValid": {
+      "name": "IsL1ParamsValid",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:CloseL0PingPong": {
+      "name": "CloseL0PingPong",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:InitBaseMNK": {
+      "name": "InitBaseMNK",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:CalculateMaxBaseM": {
+      "name": "CalculateMaxBaseM",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AdjustBaseMWhenSmallN": {
+      "name": "AdjustBaseMWhenSmallN",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AdjustBaseNWhenSmallM": {
+      "name": "AdjustBaseNWhenSmallM",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:CalculateOptimalBaseK": {
+      "name": "CalculateOptimalBaseK",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:UpdateL0CBufferMode": {
+      "name": "UpdateL0CBufferMode",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AdjustBaseMNCommon": {
+      "name": "AdjustBaseMNCommon",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AdjustBaseKForSplitK": {
+      "name": "AdjustBaseKForSplitK",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AdjustBaseMNK": {
+      "name": "AdjustBaseMNK",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:UpdateIsBiasFullLoad": {
+      "name": "UpdateIsBiasFullLoad",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:InitL1Params": {
+      "name": "InitL1Params",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:GetMaxDivisor": {
+      "name": "GetMaxDivisor",
+      "type": "function",
+      "summary": "实现 GetMaxDivisor 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:AlignCout1": {
+      "name": "AlignCout1",
+      "type": "function",
+      "summary": "实现 AlignCout1 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:EqualL1MatchStepMNKCore": {
+      "name": "EqualL1MatchStepMNKCore",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:EqualL1MatchStepMNK": {
+      "name": "EqualL1MatchStepMNK",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:CalStepK": {
+      "name": "CalStepK",
+      "type": "function",
+      "summary": "实现 CalStepK 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:LadderMatchStepKWithFullLoad": {
+      "name": "LadderMatchStepKWithFullLoad",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:LadderMatchStepMNK": {
+      "name": "LadderMatchStepMNK",
+      "type": "function",
+      "summary": "校验候选 tiling 参数是否满足形状、对齐、容量和硬件执行约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:ShrinkBaseK": {
+      "name": "ShrinkBaseK",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:ShrinkBaseMN": {
+      "name": "ShrinkBaseMN",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:ShrinkBasicBlock": {
+      "name": "ShrinkBasicBlock",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:LegalProtection": {
+      "name": "LegalProtection",
+      "type": "function",
+      "summary": "校验候选 tiling 参数是否满足形状、对齐、容量和硬件执行约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:SetSingleCoreInfoCore": {
+      "name": "SetSingleCoreInfoCore",
+      "type": "function",
+      "summary": "计算并记录单核任务量、核间切分和最终运行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:SetSingleCoreInfo": {
+      "name": "SetSingleCoreInfo",
+      "type": "function",
+      "summary": "计算并记录单核任务量、核间切分和最终运行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:SetRunInfoTiling": {
+      "name": "SetRunInfoTiling",
+      "type": "function",
+      "summary": "计算并记录单核任务量、核间切分和最终运行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:SetRunBaseShapeInfoTiling": {
+      "name": "SetRunBaseShapeInfoTiling",
+      "type": "function",
+      "summary": "计算并记录单核任务量、核间切分和最终运行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:SetBackpropPadInfo": {
+      "name": "SetBackpropPadInfo",
+      "type": "function",
+      "summary": "实现 SetBackpropPadInfo 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:PrintInputsAttrs": {
+      "name": "PrintInputsAttrs",
+      "type": "function",
+      "summary": "输出 tiling 输入、运行参数或最终摘要，辅助调试与问题定位。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:PrintTilingData": {
+      "name": "PrintTilingData",
+      "type": "function",
+      "summary": "将计算得到的切分方案和运行信息写入 tiling 数据结构。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:PrintRunInfoData": {
+      "name": "PrintRunInfoData",
+      "type": "function",
+      "summary": "输出 tiling 输入、运行参数或最终摘要，辅助调试与问题定位。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:PrintTilingRunInfo": {
+      "name": "PrintTilingRunInfo",
+      "type": "function",
+      "summary": "将计算得到的切分方案和运行信息写入 tiling 数据结构。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp:PrintTilingSummary": {
+      "name": "PrintTilingSummary",
+      "type": "function",
+      "summary": "输出 tiling 输入、运行参数或最终摘要，辅助调试与问题定位。"
+    },
+    "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.h": {
+      "name": "conv3d_backprop_input_v2_inner_product_tiling.h",
+      "type": "file",
+      "summary": "声明对应 tiling 策略类及其能力判断、切分和参数生成接口，供 host 侧策略调度使用。"
+    },
+    "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp": {
+      "name": "conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp",
+      "type": "file",
+      "summary": "实现 kernel-split 场景下的全载 tiling 策略，在 L0/L1 容量约束内调整基础块并计算 K 方向步长。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp:IsCapable": {
+      "name": "IsCapable",
+      "type": "function",
+      "summary": "依据 shape、格式、数据类型和硬件资源约束判断当前 tiling 策略是否适用。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp:DoLibApiTiling": {
+      "name": "DoLibApiTiling",
+      "type": "function",
+      "summary": "执行该策略的 tiling 主流程，完成基础块规划并生成运行所需参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp:InitBaseMNK": {
+      "name": "InitBaseMNK",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp:ApplyL0CapacityLimit": {
+      "name": "ApplyL0CapacityLimit",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp:AdjustBaseMNK": {
+      "name": "AdjustBaseMNK",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp:CalStepK": {
+      "name": "CalStepK",
+      "type": "function",
+      "summary": "实现 CalStepK 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h": {
+      "name": "conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h",
+      "type": "file",
+      "summary": "声明对应 tiling 策略类及其能力判断、切分和参数生成接口，供 host 侧策略调度使用。"
+    },
+    "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp": {
+      "name": "conv3d_backprop_input_v2_kernel_split_tiling.cpp",
+      "type": "file",
+      "summary": "实现 kernel-split tiling 策略的能力判定、H/HW 切分选择、基础块收缩、工作空间计算和运行参数生成。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:GetShapeAttrsInfo": {
+      "name": "GetShapeAttrsInfo",
+      "type": "function",
+      "summary": "读取并规范化输入 shape、格式及卷积属性，为后续切分决策建立统一参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:IsCapable": {
+      "name": "IsCapable",
+      "type": "function",
+      "summary": "依据 shape、格式、数据类型和硬件资源约束判断当前 tiling 策略是否适用。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:GetTilingKey": {
+      "name": "GetTilingKey",
+      "type": "function",
+      "summary": "实现 GetTilingKey 对应的 tiling 辅助计算或运行参数处理逻辑。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:CalFmapHForKernelSplit": {
+      "name": "CalFmapHForKernelSplit",
+      "type": "function",
+      "summary": "分析并配置 kernel 或 K 维切分模式，生成相应分段与并行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:SetParamForKernelSplit": {
+      "name": "SetParamForKernelSplit",
+      "type": "function",
+      "summary": "分析并配置 kernel 或 K 维切分模式，生成相应分段与并行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:CheckKernelSplitHW11Enable": {
+      "name": "CheckKernelSplitHW11Enable",
+      "type": "function",
+      "summary": "分析并配置 kernel 或 K 维切分模式，生成相应分段与并行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:CheckBestBlockEnable": {
+      "name": "CheckBestBlockEnable",
+      "type": "function",
+      "summary": "校验候选 tiling 参数是否满足形状、对齐、容量和硬件执行约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:CheckShapeConditions": {
+      "name": "CheckShapeConditions",
+      "type": "function",
+      "summary": "校验候选 tiling 参数是否满足形状、对齐、容量和硬件执行约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:IsBaseShapeFitKernelSplitHW": {
+      "name": "IsBaseShapeFitKernelSplitHW",
+      "type": "function",
+      "summary": "分析并配置 kernel 或 K 维切分模式，生成相应分段与并行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:CheckKernelSplitHWEnable": {
+      "name": "CheckKernelSplitHWEnable",
+      "type": "function",
+      "summary": "分析并配置 kernel 或 K 维切分模式，生成相应分段与并行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:IsBaseShapeFitKernelSplitH": {
+      "name": "IsBaseShapeFitKernelSplitH",
+      "type": "function",
+      "summary": "分析并配置 kernel 或 K 维切分模式，生成相应分段与并行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:CheckKernelSplitHEnable": {
+      "name": "CheckKernelSplitHEnable",
+      "type": "function",
+      "summary": "分析并配置 kernel 或 K 维切分模式，生成相应分段与并行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:CheckDtypeCompatibility": {
+      "name": "CheckDtypeCompatibility",
+      "type": "function",
+      "summary": "分析数据类型与格式组合，选择兼容的 C04 或向量转置优化路径。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:CheckBasicConstraints": {
+      "name": "CheckBasicConstraints",
+      "type": "function",
+      "summary": "校验候选 tiling 参数是否满足形状、对齐、容量和硬件执行约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:CheckShapeValue": {
+      "name": "CheckShapeValue",
+      "type": "function",
+      "summary": "校验候选 tiling 参数是否满足形状、对齐、容量和硬件执行约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:CheckKernelSizeStrideMatch": {
+      "name": "CheckKernelSizeStrideMatch",
+      "type": "function",
+      "summary": "校验候选 tiling 参数是否满足形状、对齐、容量和硬件执行约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:TryKernelSplitHW": {
+      "name": "TryKernelSplitHW",
+      "type": "function",
+      "summary": "分析并配置 kernel 或 K 维切分模式，生成相应分段与并行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:TryKernelSplitH": {
+      "name": "TryKernelSplitH",
+      "type": "function",
+      "summary": "分析并配置 kernel 或 K 维切分模式，生成相应分段与并行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:CheckKernelSplitEnable": {
+      "name": "CheckKernelSplitEnable",
+      "type": "function",
+      "summary": "分析并配置 kernel 或 K 维切分模式，生成相应分段与并行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:UpdateWorkSpaceSize": {
+      "name": "UpdateWorkSpaceSize",
+      "type": "function",
+      "summary": "在资源或合法性约束下收缩、调整并更新候选 tiling 参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:SetTilingCondition": {
+      "name": "SetTilingCondition",
+      "type": "function",
+      "summary": "将计算得到的切分方案和运行信息写入 tiling 数据结构。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:SetTilingData": {
+      "name": "SetTilingData",
+      "type": "function",
+      "summary": "将计算得到的切分方案和运行信息写入 tiling 数据结构。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:DoLibApiTiling": {
+      "name": "DoLibApiTiling",
+      "type": "function",
+      "summary": "执行该策略的 tiling 主流程，完成基础块规划并生成运行所需参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:GetWorkspaceSize": {
+      "name": "GetWorkspaceSize",
+      "type": "function",
+      "summary": "根据切分模式和并行任务数量计算或更新 workspace 容量。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:InitBaseMNK": {
+      "name": "InitBaseMNK",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:UpdateL0CBufferMode": {
+      "name": "UpdateL0CBufferMode",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:EqualL1MatchStepMNK": {
+      "name": "EqualL1MatchStepMNK",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:LadderMatchStepMNK": {
+      "name": "LadderMatchStepMNK",
+      "type": "function",
+      "summary": "校验候选 tiling 参数是否满足形状、对齐、容量和硬件执行约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:IsL1ParamsValid": {
+      "name": "IsL1ParamsValid",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:ShrinkBaseMN": {
+      "name": "ShrinkBaseMN",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:ShrinkBaseKForKernelSplit": {
+      "name": "ShrinkBaseKForKernelSplit",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:UpdateBaseKParams": {
+      "name": "UpdateBaseKParams",
+      "type": "function",
+      "summary": "搜索并调整基础 M/N/K 计算块，使其满足片上存储与并行度约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:ShrinkCoutA1B1": {
+      "name": "ShrinkCoutA1B1",
+      "type": "function",
+      "summary": "在资源或合法性约束下收缩、调整并更新候选 tiling 参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:LegalProtection": {
+      "name": "LegalProtection",
+      "type": "function",
+      "summary": "校验候选 tiling 参数是否满足形状、对齐、容量和硬件执行约束。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:SetSingleCoreInfo": {
+      "name": "SetSingleCoreInfo",
+      "type": "function",
+      "summary": "计算并记录单核任务量、核间切分和最终运行信息。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:GetTilingFromRepo": {
+      "name": "GetTilingFromRepo",
+      "type": "function",
+      "summary": "构造知识库查询参数并尝试复用已知高性能 tiling 方案。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:TranslateTilingRunInfo": {
+      "name": "TranslateTilingRunInfo",
+      "type": "function",
+      "summary": "将计算得到的切分方案和运行信息写入 tiling 数据结构。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:PrintTilingRunInfo": {
+      "name": "PrintTilingRunInfo",
+      "type": "function",
+      "summary": "将计算得到的切分方案和运行信息写入 tiling 数据结构。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp:PrintTilingSummary": {
+      "name": "PrintTilingSummary",
+      "type": "function",
+      "summary": "输出 tiling 输入、运行参数或最终摘要，辅助调试与问题定位。"
+    },
+    "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.h": {
+      "name": "conv3d_backprop_input_v2_kernel_split_tiling.h",
+      "type": "file",
+      "summary": "声明对应 tiling 策略类及其能力判断、切分和参数生成接口，供 host 侧策略调度使用。"
+    },
+    "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.cpp": {
+      "name": "conv3d_backprop_input_v2_small_shape_tiling.cpp",
+      "type": "file",
+      "summary": "实现小 shape 专用 tiling 策略，针对低计算量场景调整单核负载与 L0 缓冲区配置。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.cpp:IsCapable": {
+      "name": "IsCapable",
+      "type": "function",
+      "summary": "依据 shape、格式、数据类型和硬件资源约束判断当前 tiling 策略是否适用。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.cpp:DoLibApiTiling": {
+      "name": "DoLibApiTiling",
+      "type": "function",
+      "summary": "执行该策略的 tiling 主流程，完成基础块规划并生成运行所需参数。"
+    },
+    "function:op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.cpp:AdjustSingleCoreAndL0Info": {
+      "name": "AdjustSingleCoreAndL0Info",
+      "type": "function",
+      "summary": "评估片上 L0/L1 缓冲区容量与加载策略，修正 ping-pong 或全载配置。"
+    },
+    "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.h": {
+      "name": "conv3d_backprop_input_v2_small_shape_tiling.h",
+      "type": "file",
+      "summary": "声明对应 tiling 策略类及其能力判断、切分和参数生成接口，供 host 侧策略调度使用。"
+    },
+    "file:op_kernel/arch35/conv3d_backprop_input_v2_arch35.h": {
+      "name": "conv3d_backprop_input_v2_arch35.h",
+      "type": "file",
+      "summary": "作为 arch35 kernel 聚合入口，连接 tiling 数据、实现配置及不同计算路径。"
+    },
+    "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output.h": {
+      "name": "conv3d_backprop_input_v2_init_output.h",
+      "type": "file",
+      "summary": "提供 device 侧输出张量初始化逻辑，在计算前按任务切分清零或准备输出缓冲区。"
+    },
+    "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h": {
+      "name": "conv3d_backprop_input_v2_tiling_data.h",
+      "type": "file",
+      "summary": "定义 host 与 device kernel 之间传递的 Conv3D 反向输入 tiling 数据结构和寄存宏。"
+    },
+    "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h": {
+      "name": "conv3d_backprop_input_v2_vec_transpose.h",
+      "type": "file",
+      "summary": "实现 device 侧向量转置与数据搬运辅助逻辑，用于适配 Conv3D 反向输入的数据布局。"
+    },
+    "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_config.h": {
+      "name": "conv3d_bp_input_config.h",
+      "type": "file",
+      "summary": "定义 Conv3D 反向输入 kernel 的编译期配置与类型组合。"
+    },
+    "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_impl.h": {
+      "name": "conv3d_bp_input_impl.h",
+      "type": "file",
+      "summary": "聚合 Conv3D 反向输入 kernel 的具体实现依赖，形成实现层入口。"
+    },
+    "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_intf.h": {
+      "name": "conv3d_bp_input_intf.h",
+      "type": "file",
+      "summary": "声明 Conv3D 反向输入 kernel 的对外模板接口并衔接实现层。"
+    },
+    "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input.h": {
+      "name": "conv3d_bp_input.h",
+      "type": "file",
+      "summary": "汇总 Conv3D 反向输入 kernel 的核心声明与实现入口，供 arch35 调度代码引用。"
+    },
+    "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_block_base.h": {
+      "name": "conv3d_dx_block_base.h",
+      "type": "file",
+      "summary": "定义 Conv3D 反向输入 device 计算块的公共基类能力，封装地址计算、流水同步和共享状态。"
+    },
+    "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_kernel_split_block.h": {
+      "name": "conv3d_dx_kernel_split_block.h",
+      "type": "file",
+      "summary": "实现 kernel-split 路径的 device 计算块，组织切分卷积的载入、矩阵计算与结果写回。"
+    },
+    "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h": {
+      "name": "conv3d_dx_rowc_block.h",
+      "type": "file",
+      "summary": "实现 RowC 路径的 device 计算块，按输出通道与空间维度调度数据搬运和矩阵计算。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_common_func.h": {
+      "name": "conv3d_bp_common_func.h",
+      "type": "file",
+      "summary": "提供 Conv3D 反向计算 kernel 共用的地址、切分、边界和数据搬运辅助逻辑。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_config_base.h": {
+      "name": "conv3d_bp_config_base.h",
+      "type": "file",
+      "summary": "定义 Conv3D 反向计算的基础编译期配置、模板参数和硬件相关常量。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func.h": {
+      "name": "conv3d_bp_func.h",
+      "type": "file",
+      "summary": "实现 Conv3D 输入反向传播内核的主控制流程，负责 tiling 校验、运行参数初始化、队列与缓冲区配置、迭代计算、Split-K 归约及最终结果处理。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_impl_base.h": {
+      "name": "conv3d_bp_impl_base.h",
+      "type": "file",
+      "summary": "定义 ConvBpImpl 实现基类，集中保存 AscendC 管线队列、L1/L0 张量、MMAD 参数以及卷积反向计算的动态状态。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_intf_base.h": {
+      "name": "conv3d_bp_intf_base.h",
+      "type": "file",
+      "summary": "定义 ConvBpIntf 静态接口层，统一暴露数据类型、配置常量与底层实现类型，为主计算函数提供编译期访问入口。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_kernel_split_func.h": {
+      "name": "conv3d_bp_kernel_split_func.h",
+      "type": "file",
+      "summary": "实现卷积核 H/HW 切分路径的参数重算、子核 padding、输出高度推进、迭代状态维护和跨核同步。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_large_attribute_func.h": {
+      "name": "conv3d_bp_large_attribute_func.h",
+      "type": "file",
+      "summary": "处理大卷积核属性场景下的 Hk/Wk 分块计算，按 dilation 与输出窗口推进卷积核循环并更新计算状态。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_register.h": {
+      "name": "conv3d_bp_register.h",
+      "type": "file",
+      "summary": "提供 REGISTER_DX_IMPL 宏，将配置、接口和实现类型注册为具体的 Conv3D 输入反向传播实现。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_util.h": {
+      "name": "conv3d_bp_util.h",
+      "type": "file",
+      "summary": "提供 AIC/AIV 核类型判断、成员能力探测、实现选择以及配置结构字段生成等编译期元编程宏。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func.h": {
+      "name": "conv_bp_input_sub_func.h",
+      "type": "file",
+      "summary": "封装输入反向传播的 MMAD 参数设置与矩阵乘执行，并负责 bias、scale 的加载以及 L0 清零等辅助操作。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_gm_to_l1.h": {
+      "name": "conv_bp_input_sub_func_load_gm_to_l1.h",
+      "type": "file",
+      "summary": "实现权重从 GM 到 L1/B1 的搬运与格式转换，覆盖 Dn2Nz、Nd2Nz、转置、kernel split 和 DHWCN 等多种布局路径。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_l1_to_l0.h": {
+      "name": "conv_bp_input_sub_func_load_l1_to_l0.h",
+      "type": "file",
+      "summary": "配置并执行 L1 到 L0A/L0B 的载入，根据 K/M/N 分块、反转与 kernel split 状态选择对应 LoadData 路径。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c.h": {
+      "name": "conv_bp_input_sub_func_store_l0c.h",
+      "type": "file",
+      "summary": "计算输出与 Split-K workspace 偏移，将 L0C 累加结果以 NZ→DN/ND 等路径写回 GM，并专门处理 kernel split H 的裁剪与行搬运。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c_dispatch.h": {
+      "name": "conv_bp_input_sub_func_store_l0c_dispatch.h",
+      "type": "file",
+      "summary": "作为 L0C 写回分派层，管理 C1 缓冲出队与释放、原子累加开关，并按目标布局选择具体的写回实现。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_load_gm_to_l1a.h": {
+      "name": "conv_bp_sub_func_load_gm_to_l1a.h",
+      "type": "file",
+      "summary": "计算特征图搬运参数并将 dout 从 GM 加载到 L1/A1，处理 stride、padding、边界裁剪、Dn2Nz/Nd2Nz 与 kernel split 场景。"
+    },
+    "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_mix.h": {
+      "name": "conv_bp_sub_func_mix.h",
+      "type": "file",
+      "summary": "汇集设备侧通用数学、跨核同步、混合 AIC/AIV 流水、权重转置、group/C04 特殊格式处理及 FixPipe 辅助逻辑，是数据通路的综合支撑层。"
+    },
+    "table:tests/st/arch35/ttk_kernel_conv3d_backprop_input_v2.csv:testcases": {
+      "name": "conv3d_backprop_input_v2 测试用例表",
+      "type": "table",
+      "summary": "列出 arch35 上 Conv3DBackpropInputV2 的系统测试样例，覆盖 float16、bfloat16、float32、不同 stride/pad/dilation、group 以及 2D 退化形态。"
+    }
+  },
+  "totalNodes": 174,
+  "totalEdges": 273
+}
