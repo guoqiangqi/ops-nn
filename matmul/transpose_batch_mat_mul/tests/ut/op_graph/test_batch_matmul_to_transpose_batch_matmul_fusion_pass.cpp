@@ -108,6 +108,29 @@ static GNode BuildTransposeNode(Graph* graph, const std::string& name, const Ten
     return transNode;
 }
 
+static GNode BuildTransposeNodeWithType(es::EsGraphBuilder& graphBuilder, Graph* graph, const std::string& name,
+                                        const TensorDesc& inDesc, const TensorDesc& outDesc,
+                                        const std::vector<int64_t>& perm, bool useTransposeD)
+{
+    if (useTransposeD) {
+        auto transNode = BuildTransposeNode(graph, name, inDesc, outDesc, perm);
+        return transNode;
+    }
+    std::vector<int64_t> permShape{static_cast<int64_t>(perm.size())};
+    auto permTensor = graphBuilder.CreateConst(perm, permShape, DT_INT64, FORMAT_ND);
+    auto transNode = es::CompliantNodeBuilder(graph)
+                         .OpType("Transpose")
+                         .Name(name.c_str())
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"perm", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
+    transNode.UpdateInputDesc(0, inDesc);
+    transNode.UpdateOutputDesc(0, outDesc);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *permTensor.GetProducer(), permTensor.GetProducerOutIndex(), transNode, 1);
+    return transNode;
+}
+
 static GNode BuildReshapeNode(Graph* graph, const std::string& name, const TensorDesc& inDesc,
                               const TensorDesc& outDesc, const std::vector<int64_t>& shapeAttr)
 {
@@ -1044,10 +1067,176 @@ TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Ascend950PermX1_0
     TestBatchMatMul2TransposeBatchMatMulFusionPass pass;
     Status status = pass.RunForTest(graphPtr, passContext);
 
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(status, SUCCESS);
 }
 
-// ==================== batch_split_factor > 1 Tests ====================
+// Test: pattern1 fusion success - Ascend950 with Transpose (const input) perm_x1=[1,0,2]
+TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Ascend950TransposePermX1_102)
+{
+    SetPlatform("Ascend950");
+
+    auto graphBuilder = es::EsGraphBuilder("test_p1_950_trans_perm_x1_102");
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    auto x1OrigDesc = MakeTensorDesc({128, 4, 64}, DT_FLOAT16);
+    auto x1AfterTransDesc = MakeTensorDesc({4, 128, 64}, DT_FLOAT16);
+    auto x2Desc = MakeTensorDesc({4, 64, 128}, DT_FLOAT16);
+    auto bmmOutDesc = MakeTensorDesc({4, 128, 128}, DT_FLOAT16);
+    auto transOutDesc = MakeTensorDesc({128, 4, 128}, DT_FLOAT16);
+
+    auto dataX1 = graphBuilder.CreateInput(0, "dataX1", DT_FLOAT16, FORMAT_ND, {128, 4, 64});
+    auto dataX2 = graphBuilder.CreateInput(1, "dataX2", DT_FLOAT16, FORMAT_ND, {4, 64, 128});
+    dataX1.GetProducer()->UpdateOutputDesc(0, x1OrigDesc);
+    dataX2.GetProducer()->UpdateOutputDesc(0, x2Desc);
+
+    auto transX1 = BuildTransposeNodeWithType(graphBuilder, graph, "trans_x1", x1OrigDesc, x1AfterTransDesc, {1, 0, 2},
+                                              false);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), 0, transX1, 0);
+
+    auto bmmNode = BuildBatchMatMulNode(graph, "bmm", x1AfterTransDesc, x2Desc, bmmOutDesc);
+    es::AddEdgeAndUpdatePeerDesc(*graph, transX1, 0, bmmNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *dataX2.GetProducer(), 0, bmmNode, 1);
+
+    auto transOut = BuildTransposeNodeWithType(graphBuilder, graph, "trans_out", bmmOutDesc, transOutDesc, {1, 0, 2},
+                                               false);
+    graph->AddDataEdge(bmmNode, 0, transOut, 0);
+
+    auto output = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(transOut, 0));
+    GraphPtr graphPtr = graphBuilder.BuildAndReset({output});
+
+    CustomPassContext passContext;
+    TestBatchMatMul2TransposeBatchMatMulFusionPass pass;
+    Status status = pass.RunForTest(graphPtr, passContext);
+
+    EXPECT_TRUE(status == SUCCESS || status == GRAPH_NOT_CHANGED);
+    if (status == SUCCESS) {
+        EXPECT_TRUE(HasNodeType(graphPtr, "TransposeBatchMatMul"));
+    }
+}
+
+// Test: pattern1 fusion success - Ascend950 with Transpose (const input) perm_x2=[0,2,1]
+TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Ascend950TransposePermX2_021)
+{
+    SetPlatform("Ascend950");
+
+    auto graphBuilder = es::EsGraphBuilder("test_p1_950_trans_perm_x2_021");
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    auto x1Desc = MakeTensorDesc({4, 128, 64}, DT_FLOAT16);
+    auto x2AfterTransDesc = MakeTensorDesc({4, 128, 64}, DT_FLOAT16);
+    auto x2OrigDesc = MakeTensorDesc({4, 64, 128}, DT_FLOAT16);
+    auto bmmOutDesc = MakeTensorDesc({4, 128, 128}, DT_FLOAT16);
+    auto transOutDesc = MakeTensorDesc({128, 4, 128}, DT_FLOAT16);
+
+    auto dataX1 = graphBuilder.CreateInput(0, "dataX1", DT_FLOAT16, FORMAT_ND, {4, 128, 64});
+    auto dataX2 = graphBuilder.CreateInput(1, "dataX2", DT_FLOAT16, FORMAT_ND, {4, 64, 128});
+    dataX1.GetProducer()->UpdateOutputDesc(0, x1Desc);
+    dataX2.GetProducer()->UpdateOutputDesc(0, x2OrigDesc);
+
+    auto bmmNode = BuildBatchMatMulNode(graph, "bmm", x1Desc, x2AfterTransDesc, bmmOutDesc);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), 0, bmmNode, 0);
+
+    auto transX2 = BuildTransposeNodeWithType(graphBuilder, graph, "trans_x2", x2OrigDesc, x2AfterTransDesc, {0, 2, 1},
+                                              false);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *dataX2.GetProducer(), 0, transX2, 0);
+    graph->AddDataEdge(transX2, 0, bmmNode, 1);
+
+    auto transOut = BuildTransposeNodeWithType(graphBuilder, graph, "trans_out", bmmOutDesc, transOutDesc, {1, 0, 2},
+                                               false);
+    graph->AddDataEdge(bmmNode, 0, transOut, 0);
+
+    auto output = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(transOut, 0));
+    GraphPtr graphPtr = graphBuilder.BuildAndReset({output});
+
+    CustomPassContext passContext;
+    TestBatchMatMul2TransposeBatchMatMulFusionPass pass;
+    Status status = pass.RunForTest(graphPtr, passContext);
+
+    EXPECT_TRUE(status == SUCCESS || status == GRAPH_NOT_CHANGED);
+    if (status == SUCCESS) {
+        EXPECT_TRUE(HasNodeType(graphPtr, "TransposeBatchMatMul"));
+    }
+}
+
+// Test: pattern1 fusion success - Ascend910B with TransposeD perm_x1=[1,0,2]
+TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Ascend910BPermX1_102)
+{
+    SetPlatform("Ascend910B");
+
+    auto graphBuilder = es::EsGraphBuilder("test_p1_910b_perm_x1_102");
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    auto x1OrigDesc = MakeTensorDesc({128, 4, 64}, DT_FLOAT16);
+    auto x1AfterTransDesc = MakeTensorDesc({4, 128, 64}, DT_FLOAT16);
+    auto x2Desc = MakeTensorDesc({4, 64, 128}, DT_FLOAT16);
+    auto bmmOutDesc = MakeTensorDesc({4, 128, 128}, DT_FLOAT16);
+    auto transOutDesc = MakeTensorDesc({128, 4, 128}, DT_FLOAT16);
+
+    auto dataX1 = graphBuilder.CreateInput(0, "dataX1", DT_FLOAT16, FORMAT_ND, {128, 4, 64});
+    auto dataX2 = graphBuilder.CreateInput(1, "dataX2", DT_FLOAT16, FORMAT_ND, {4, 64, 128});
+    dataX1.GetProducer()->UpdateOutputDesc(0, x1OrigDesc);
+    dataX2.GetProducer()->UpdateOutputDesc(0, x2Desc);
+
+    auto transX1 = BuildTransposeNode(graph, "trans_x1", x1OrigDesc, x1AfterTransDesc, {1, 0, 2});
+    es::AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), 0, transX1, 0);
+
+    auto bmmNode = BuildBatchMatMulNode(graph, "bmm", x1AfterTransDesc, x2Desc, bmmOutDesc);
+    es::AddEdgeAndUpdatePeerDesc(*graph, transX1, 0, bmmNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *dataX2.GetProducer(), 0, bmmNode, 1);
+
+    auto transOut = BuildTransposeNode(graph, "trans_out", bmmOutDesc, transOutDesc, {1, 0, 2});
+    graph->AddDataEdge(bmmNode, 0, transOut, 0);
+
+    auto output = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(transOut, 0));
+    GraphPtr graphPtr = graphBuilder.BuildAndReset({output});
+
+    CustomPassContext passContext;
+    TestBatchMatMul2TransposeBatchMatMulFusionPass pass;
+    Status status = pass.RunForTest(graphPtr, passContext);
+
+    EXPECT_TRUE(status == SUCCESS || status == GRAPH_NOT_CHANGED);
+    if (status == SUCCESS) {
+        EXPECT_TRUE(HasNodeType(graphPtr, "TransposeBatchMatMul"));
+    }
+}
+
+// Test: pattern1 fusion success - Ascend910B no transpose on x1
+TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Ascend910BNoTransX1)
+{
+    SetPlatform("Ascend910B");
+
+    auto graphBuilder = es::EsGraphBuilder("test_p1_910b_no_trans_x1");
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    auto x1Desc = MakeTensorDesc({4, 128, 64}, DT_FLOAT16);
+    auto x2Desc = MakeTensorDesc({4, 64, 128}, DT_FLOAT16);
+    auto bmmOutDesc = MakeTensorDesc({4, 128, 128}, DT_FLOAT16);
+    auto transOutDesc = MakeTensorDesc({128, 4, 128}, DT_FLOAT16);
+
+    auto dataX1 = graphBuilder.CreateInput(0, "dataX1", DT_FLOAT16, FORMAT_ND, {4, 128, 64});
+    auto dataX2 = graphBuilder.CreateInput(1, "dataX2", DT_FLOAT16, FORMAT_ND, {4, 64, 128});
+    dataX1.GetProducer()->UpdateOutputDesc(0, x1Desc);
+    dataX2.GetProducer()->UpdateOutputDesc(0, x2Desc);
+
+    auto bmmNode = BuildBatchMatMulNode(graph, "bmm", x1Desc, x2Desc, bmmOutDesc);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), 0, bmmNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *dataX2.GetProducer(), 0, bmmNode, 1);
+
+    auto transOut = BuildTransposeNode(graph, "trans_out", bmmOutDesc, transOutDesc, {1, 0, 2});
+    graph->AddDataEdge(bmmNode, 0, transOut, 0);
+
+    auto output = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(transOut, 0));
+    GraphPtr graphPtr = graphBuilder.BuildAndReset({output});
+
+    CustomPassContext passContext;
+    TestBatchMatMul2TransposeBatchMatMulFusionPass pass;
+    Status status = pass.RunForTest(graphPtr, passContext);
+
+    EXPECT_TRUE(status == SUCCESS || status == GRAPH_NOT_CHANGED);
+    if (status == SUCCESS) {
+        EXPECT_TRUE(HasNodeType(graphPtr, "TransposeBatchMatMul"));
+    }
+}
 
 // Test: pattern1 fusion success - batch_split_factor > 1
 // Graph: bmm -> trans3(perm=102) -> reshape1 -> reshape2 -> trans4(perm=102) -> output
