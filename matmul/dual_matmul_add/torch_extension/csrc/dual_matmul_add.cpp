@@ -20,26 +20,27 @@ static constexpr int8_t Y_DTYPE_FP32 = 0;
 static constexpr int8_t Y_DTYPE_BF16 = 1;
 static constexpr float EXPECTED_W_LOW_SCALE = 0.00390625f;
 
-at::Tensor dual_matmul_add(
-    const at::Tensor& x, const at::Tensor& w_high, const at::Tensor& w_low,
-    double w_low_scale, int64_t y_dtype)
+at::Tensor dual_matmul_add(const at::Tensor& x, const at::Tensor& w_high, const at::Tensor& w_low, double w_low_scale,
+                           int64_t y_dtype)
 {
     TORCH_CHECK(x.device().type() == at::kPrivateUse1, "The input x must be on an NPU device, but got ", x.device());
-    TORCH_CHECK(w_high.device().type() == at::kPrivateUse1,
-                "The input w_high must be on an NPU device, but got ", w_high.device());
-    TORCH_CHECK(w_low.device().type() == at::kPrivateUse1,
-                "The input w_low must be on an NPU device, but got ", w_low.device());
+    TORCH_CHECK(w_high.device().type() == at::kPrivateUse1, "The input w_high must be on an NPU device, but got ",
+                w_high.device());
+    TORCH_CHECK(w_low.device().type() == at::kPrivateUse1, "The input w_low must be on an NPU device, but got ",
+                w_low.device());
     TORCH_CHECK(x.device() == w_high.device() && x.device() == w_low.device(),
-                "All inputs must be on the same device, but got x=", x.device(),
-                " w_high=", w_high.device(), " w_low=", w_low.device());
+                "All inputs must be on the same device, but got x=", x.device(), " w_high=", w_high.device(),
+                " w_low=", w_low.device());
     TORCH_CHECK(x.dim() == DIM_NUM, "The input x should be 2D, but got ", x.dim(), "D");
     TORCH_CHECK(w_high.dim() == DIM_NUM, "The input w_high should be 2D, but got ", w_high.dim(), "D");
     TORCH_CHECK(w_low.dim() == DIM_NUM, "The input w_low should be 2D, but got ", w_low.dim(), "D");
     TORCH_CHECK(x.scalar_type() == at::kBFloat16, "The input x must be bfloat16, but got ", x.scalar_type());
-    TORCH_CHECK(w_high.scalar_type() == at::kBFloat16, "The input w_high must be bfloat16, but got ", w_high.scalar_type());
-    TORCH_CHECK(w_low.scalar_type() == at::kBFloat16, "The input w_low must be bfloat16, but got ", w_low.scalar_type());
-    TORCH_CHECK(w_high.sizes() == w_low.sizes(),
-                "w_low shape must match w_high shape, but got ", w_low.sizes(), " vs ", w_high.sizes());
+    TORCH_CHECK(w_high.scalar_type() == at::kBFloat16, "The input w_high must be bfloat16, but got ",
+                w_high.scalar_type());
+    TORCH_CHECK(w_low.scalar_type() == at::kBFloat16, "The input w_low must be bfloat16, but got ",
+                w_low.scalar_type());
+    TORCH_CHECK(w_high.sizes() == w_low.sizes(), "w_low shape must match w_high shape, but got ", w_low.sizes(), " vs ",
+                w_high.sizes());
     TORCH_CHECK(y_dtype == Y_DTYPE_FP32 || y_dtype == Y_DTYPE_BF16,
                 "y_dtype only supports 0(FP32) or 1(BF16), but got ", y_dtype);
     TORCH_CHECK(std::abs(static_cast<float>(w_low_scale) - EXPECTED_W_LOW_SCALE) < 1e-7f,
