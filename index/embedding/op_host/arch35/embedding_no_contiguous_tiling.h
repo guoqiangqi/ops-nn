@@ -30,6 +30,7 @@
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "error_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "embedding_no_contiguous_simd_tiling.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -57,6 +58,15 @@ REGISTER_TILING_DATA_CLASS(Embedding_111, EmbeddingNoContiguousTilingData)
 REGISTER_TILING_DATA_CLASS(Embedding_112, EmbeddingNoContiguousTilingData)
 REGISTER_TILING_DATA_CLASS(Embedding_114, EmbeddingNoContiguousTilingData)
 REGISTER_TILING_DATA_CLASS(Embedding_118, EmbeddingNoContiguousTilingData)
+
+REGISTER_TILING_DATA_CLASS(Embedding_151, EmbeddingNoContiguousSimdTilingData)
+REGISTER_TILING_DATA_CLASS(Embedding_152, EmbeddingNoContiguousSimdTilingData)
+REGISTER_TILING_DATA_CLASS(Embedding_154, EmbeddingNoContiguousSimdTilingData)
+REGISTER_TILING_DATA_CLASS(Embedding_158, EmbeddingNoContiguousSimdTilingData)
+REGISTER_TILING_DATA_CLASS(Embedding_161, EmbeddingNoContiguousSimdTilingData)
+REGISTER_TILING_DATA_CLASS(Embedding_162, EmbeddingNoContiguousSimdTilingData)
+REGISTER_TILING_DATA_CLASS(Embedding_164, EmbeddingNoContiguousSimdTilingData)
+REGISTER_TILING_DATA_CLASS(Embedding_168, EmbeddingNoContiguousSimdTilingData)
 
 class EmbeddingNoContiguousTiling : public TilingBaseClass {
 public:
@@ -92,6 +102,10 @@ private:
     ge::graphStatus CheckInAndOutDtype();
     ge::graphStatus CheckOutShape();
     void CalcuCore();
+    void SimdCalcuCore();
+    bool IsSimdNoContiguous();
+    void SetSimdTilingData();
+    void ShowSimdTilingData();
     bool IsContiguous(const gert::Shape& xShape, const gert::Stride& xStride);
     ge::graphStatus GetContiguousTensorInfo(gert::Shape& shape, gert::Stride& stride, size_t idx, bool isOut);
     ge::graphStatus GetTensorInfo(gert::Shape& shape, gert::Stride& stride, size_t idx, bool isOut = false);
@@ -132,6 +146,8 @@ private:
 
     const char* opName_ = "Embedding";
     EmbeddingNoContiguousTilingData m_tilingData_;
+    EmbeddingNoContiguousSimdTilingData simdTilingData_;
+    bool isSimd_ = false;
 };
 } // namespace optiling
 #endif // EMBEDDING_NO_CONTIGUOUS_TILING_H
