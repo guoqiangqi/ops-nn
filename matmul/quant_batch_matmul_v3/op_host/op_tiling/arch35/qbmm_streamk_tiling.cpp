@@ -255,8 +255,8 @@ bool AddMte2TensorBytes(uint64_t repeatCnt, uint64_t outerDim, uint64_t innerDim
 
 uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, uint64_t mCnt, uint64_t nCnt)
 {
-    if (GetDtypeBytes(inputParams.scaleDtype) == 0UL ||
-        ((inputParams.isMxPerGroup || inputParams.isDoubleScale) &&
+    if (inputParams.isMxPerGroup &&
+        (GetDtypeBytes(inputParams.scaleDtype) == 0UL ||
          GetDtypeBytes(inputParams.perTokenScaleDtype) == 0UL)) {
         return 0UL;
     }
@@ -269,12 +269,8 @@ uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, ui
     }
 
     if (!inputParams.isMxPerGroup) {
-        // Non-MX per-tensor input carries one X2 scale scalar and an optional X1 scale scalar.
-        ok = AddMte2TensorBytes(1UL, 1UL, 1UL, inputParams.scaleDtype, totalBytes);
-        if (inputParams.isDoubleScale) {
-            ok = ok && AddMte2TensorBytes(1UL, 1UL, 1UL, inputParams.perTokenScaleDtype, totalBytes);
-        }
-        return ok ? totalBytes : UINT64_SATURATED;
+        // The one or two scalar scales used by non-MX per-tensor input are negligible in this traffic model.
+        return totalBytes;
     }
 
     uint64_t scaleK = SaturatingMul(SafeCeilDiv(inputParams.kSize, MXFP_DIVISOR_SIZE), MXFP_MULTI_BASE_SIZE);
