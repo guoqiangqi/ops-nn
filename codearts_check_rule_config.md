@@ -879,7 +879,7 @@ switch (var) {
     case CASE1:         // 符合：缩进
         DoSomething1(); // 符合：缩进
         break;
-    case CASE2: {       // 符合：带大括号格式  
+    case CASE2: {       // 符合：带大括号格式
         DoSomething2();
         break;
     }
