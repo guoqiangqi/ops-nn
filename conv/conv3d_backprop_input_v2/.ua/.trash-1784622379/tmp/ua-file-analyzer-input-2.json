@@ -1,0 +1,37 @@
+{
+  "projectRoot": "C:/Users/Tim/CodexWorkspace/ops-nn/conv/conv3d_backprop_input_v2",
+  "batchFiles": [
+    {"path":"op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func.h","language":"c","sizeLines":1171,"fileCategory":"code"},
+    {"path":"op_kernel/arch35/convolution_3d_backprop/conv3d_bp_impl_base.h","language":"c","sizeLines":225,"fileCategory":"code"},
+    {"path":"op_kernel/arch35/convolution_3d_backprop/conv3d_bp_intf_base.h","language":"c","sizeLines":227,"fileCategory":"code"},
+    {"path":"op_kernel/arch35/convolution_3d_backprop/conv3d_bp_kernel_split_func.h","language":"c","sizeLines":434,"fileCategory":"code"},
+    {"path":"op_kernel/arch35/convolution_3d_backprop/conv3d_bp_large_attribute_func.h","language":"c","sizeLines":187,"fileCategory":"code"},
+    {"path":"op_kernel/arch35/convolution_3d_backprop/conv3d_bp_register.h","language":"c","sizeLines":30,"fileCategory":"code"},
+    {"path":"op_kernel/arch35/convolution_3d_backprop/conv3d_bp_util.h","language":"c","sizeLines":179,"fileCategory":"code"},
+    {"path":"op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func.h","language":"c","sizeLines":270,"fileCategory":"code"},
+    {"path":"op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_gm_to_l1.h","language":"c","sizeLines":533,"fileCategory":"code"},
+    {"path":"op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_l1_to_l0.h","language":"c","sizeLines":316,"fileCategory":"code"},
+    {"path":"op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c.h","language":"c","sizeLines":302,"fileCategory":"code"},
+    {"path":"op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c_dispatch.h","language":"c","sizeLines":143,"fileCategory":"code"},
+    {"path":"op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_load_gm_to_l1a.h","language":"c","sizeLines":516,"fileCategory":"code"},
+    {"path":"op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_mix.h","language":"c","sizeLines":1716,"fileCategory":"code"},
+    {"path":"tests/st/arch35/ttk_kernel_conv3d_backprop_input_v2.csv","language":"csv","sizeLines":17,"fileCategory":"data"}
+  ],
+  "batchImportData": {
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func.h":[],
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_impl_base.h":[],
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_intf_base.h":[],
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_kernel_split_func.h":[],
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_large_attribute_func.h":[],
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_register.h":[],
+    "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_util.h":[],
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func.h":[],
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_gm_to_l1.h":[],
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_l1_to_l0.h":[],
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c.h":[],
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c_dispatch.h":[],
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_load_gm_to_l1a.h":[],
+    "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_mix.h":[],
+    "tests/st/arch35/ttk_kernel_conv3d_backprop_input_v2.csv":[]
+  }
+}
