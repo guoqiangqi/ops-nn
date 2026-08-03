@@ -276,6 +276,11 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
     PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
     rank_ = (int64_t)max_bro_shape_.size();
 
+    if (rank_ > kMaxRank) {
+        OP_LOGE(ctx_->GetNodeName(), "Rank %ld exceeds maximum supported rank %ld", rank_, kMaxRank);
+        return ge::GRAPH_FAILED;
+    }
+
     OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done rank %ld dtype %ld ub %lu core %lu adam_mode %ld", rank_,
             dtype_size_, ub_size_, core_num_, adam_mode_flag_);
 
@@ -429,8 +434,14 @@ static ge::graphStatus TilingFuncApplyAdamV2(gert::TilingContext* context)
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
     if (attrs != nullptr && attrs->GetAttrNum() > 0) {
         const char* adamMode = attrs->GetStr(0);
-        if (adamMode != nullptr && std::string(adamMode) == "mbart_adam") {
-            adamModeFlag = 1;
+        if (adamMode != nullptr) {
+            std::string modeStr(adamMode);
+            if (modeStr == "mbart_adam") {
+                adamModeFlag = 1;
+            } else if (modeStr != "adam") {
+                OP_LOGE(context->GetNodeName(), "Unsupported adam_mode: %s, only adam or mbart_adam allowed", adamMode);
+                return ge::GRAPH_FAILED;
+            }
         }
     }
 
