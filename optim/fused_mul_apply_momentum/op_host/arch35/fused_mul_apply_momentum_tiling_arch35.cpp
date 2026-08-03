@@ -310,8 +310,36 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         return GRAPH_FAILED;
     }
 
+    constexpr size_t kNumInputs = 6;
+    for (size_t i = 1; i < kNumInputs; ++i) {
+        auto desc = ctx_->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
+        ge::DataType inputDtype = desc->GetDataType();
+        if (inputDtype != dtype) {
+            OP_LOGE(ctx_->GetNodeName(), "dtype mismatch: input 0 dtype %d != input %zu dtype %d",
+                    (int)dtype, i, (int)inputDtype);
+            return GRAPH_FAILED;
+        }
+    }
+
+    const char* inputNames[kNumInputs] = {"var", "accum", "lr", "x1", "momentum", "x2"};
+    for (size_t i = 0; i < kNumInputs; ++i) {
+        auto desc = ctx_->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
+        auto format = desc->GetFormat().GetStorageFormat();
+        if (format != ge::FORMAT_ND) {
+            OP_LOGE(ctx_->GetNodeName(), "input %s format not supported, only ND is supported", inputNames[i]);
+            return GRAPH_FAILED;
+        }
+    }
+
     PadAndSqueeze(rawInputShapes_, rawOutputShapes_, maxBroShape_, normalInputShapes_, normalOutputShapes_);
     rank_ = (int64_t)maxBroShape_.size();
+
+    if (rank_ > kMaxRank) {
+        OP_LOGE(ctx_->GetNodeName(), "rank %ld exceeds maximum supported rank %ld", rank_, kMaxRank);
+        return GRAPH_FAILED;
+    }
 
     OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done rank %ld dtype %ld ub %llu core %lu", rank_, dtypeSize_,
             (unsigned long long)compileInfo->ubSize, compileInfo->coreNum);
