@@ -850,15 +850,17 @@ bool CheckGemmV3WithAlphaBeta(const aclTensor* bias, const aclTensor* self, cons
 static bool TryReshape3DLastDimSlice(const aclTensor*& self, aclOpExecutor* executor)
 {
     if (self->GetViewShape().GetDimNum() != DIMS_THREE) {
+        OP_LOGI("self 2D slice shape no need to reshape.");
         return false;
     }
     auto viewShape = self->GetViewShape();
-    if (viewShape[DIMS_TWO] == self->GetStorageShape().GetDim(DIMS_TWO)) {
+    auto viewStrides = self->GetViewStrides();
+    // 排除3D M轴slice场景
+    if (viewStrides[0] != viewShape[1] * viewStrides[1]) {
         return false;
     }
     int64_t newM = viewShape[0] * viewShape[1];
     int64_t newK = viewShape[DIMS_TWO];
-    auto viewStrides = self->GetViewStrides();
     op::Shape newShape{newM, newK};
     op::Strides newStrides{viewStrides[1], viewStrides[DIMS_TWO]};
     self = executor->CreateView(self, newShape, self->GetStorageShape(), newStrides, self->GetViewOffset());
