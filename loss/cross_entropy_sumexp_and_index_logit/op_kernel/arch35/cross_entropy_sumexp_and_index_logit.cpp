@@ -33,7 +33,7 @@ extern "C" __global__ __aicore__ void cross_entropy_sumexp_and_index_logit(GM_AD
         GET_TILING_DATA_WITH_STRUCT(CrossEntropySumexpAndIndexLogitRegBaseTilingData, tilingData, tiling);
         KernelCrossEntropyRegbase<DTYPE_VOCAB_PARALLEL_LOGITS> op;
         op.Init(vocab_parallel_logits, target, global_logits_max, predicted_logits, sum_exp_logits, exp_logits,
-            target_offset, target_mask, tilingData);
+            target_offset, target_mask, &tilingData);
         op.Process();
     }
 }

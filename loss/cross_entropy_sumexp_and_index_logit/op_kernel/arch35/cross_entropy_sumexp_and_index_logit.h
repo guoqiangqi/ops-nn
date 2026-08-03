@@ -42,30 +42,30 @@ class KernelCrossEntropyRegbase {
 public:
     __aicore__ inline void Init(GM_ADDR vocabParallelLogits, GM_ADDR target, GM_ADDR globalLogitsMax,
         GM_ADDR predictedLogits, GM_ADDR sumExpLogits, GM_ADDR expLogits, GM_ADDR targetOffset, GM_ADDR targetMask,
-        CrossEntropySumexpAndIndexLogitRegBaseTilingData& t)
+        const CrossEntropySumexpAndIndexLogitRegBaseTilingData* t)
     {
-        vLocal_ = t.vLocal;
-        vTile_ = t.vTile;
-        vLoopNum_ = t.vLoopNum;
-        lastVTile_ = t.lastVTile;
-        vocabStart_ = t.vocabStart;
-        vocabEnd_ = t.vocabEnd;
-        rowBlockMax_ = t.rowBlockMax;
-        reduceTmpBytes_ = t.reduceTmpBytes;
+        vLocal_ = t->vLocal;
+        vTile_ = t->vTile;
+        vLoopNum_ = t->vLoopNum;
+        lastVTile_ = t->lastVTile;
+        vocabStart_ = t->vocabStart;
+        vocabEnd_ = t->vocabEnd;
+        rowBlockMax_ = t->rowBlockMax;
+        reduceTmpBytes_ = t->reduceTmpBytes;
 
         // 两级均衡切分：核间 floor+remainder 均分 token，每核独立内循环参数
         //   头核(blockIdx < headCoreNum): tokensPerCore, blockNum=headBlockNum
         //   尾核(blockIdx >= headCoreNum): tokensPerCoreTail, blockNum=tailBlockNum
         int64_t blockIdx = GetBlockIdx();
-        int64_t headCoreNum = t.headCoreNum;
+        int64_t headCoreNum = t->headCoreNum;
         if (blockIdx < headCoreNum) {
-            tokensThisCore_ = t.tokensPerCore;
-            blockNum_ = t.headBlockNum;
+            tokensThisCore_ = t->tokensPerCore;
+            blockNum_ = t->headBlockNum;
             baseToken_ = blockIdx * tokensThisCore_;
         } else {
-            tokensThisCore_ = t.tokensPerCoreTail;
-            blockNum_ = t.tailBlockNum;
-            baseToken_ = headCoreNum * t.tokensPerCore + (blockIdx - headCoreNum) * tokensThisCore_;
+            tokensThisCore_ = t->tokensPerCoreTail;
+            blockNum_ = t->tailBlockNum;
+            baseToken_ = headCoreNum * t->tokensPerCore + (blockIdx - headCoreNum) * tokensThisCore_;
         }
         blockBase_ = (blockNum_ > 0) ? (tokensThisCore_ / blockNum_) : 0;
         blockRem_ = (blockNum_ > 0) ? (tokensThisCore_ % blockNum_) : 0;
