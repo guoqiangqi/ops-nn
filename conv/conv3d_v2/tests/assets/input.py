@@ -102,6 +102,12 @@ def conv3dv2_input(x, filter, bias=None, scale=None, offset=None, offset_w=None,
     offset_input = offset
     offset_w_input = offset_w
 
+    if x.dtype == np.int8 and scale is not None:
+        if bias is not None and bias.dtype != np.float32:
+            bias_input = bias.astype(np.float32)
+        if scale is not None and scale.dtype != np.float32:
+            scale_input = scale.astype(np.float32)
+
     if x.dtype == np.float32 and enable_hf32:
         x_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(x)))
         filter_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(filter)))

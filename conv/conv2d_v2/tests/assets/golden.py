@@ -230,7 +230,7 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,
         x_np = simulate_hf32_precision(x_np.astype(np.float32), short_soc_version)
         filter_np = simulate_hf32_precision(filter_np.astype(np.float32), short_soc_version)
     else:
-        calc_dtype = np.float64 if x_dtype_str == FP32_STR else np.float32
+        calc_dtype = np.float32
         x_np = x_np.astype(calc_dtype)
         filter_np = filter_np.astype(calc_dtype)
     
@@ -241,7 +241,10 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,
     
     if isinstance(strides, (list, tuple)):
         if len(strides) == 4:
-            stride_h, stride_w = int(strides[2]), int(strides[3])
+            if input_format == "NHWC":
+                stride_h, stride_w = int(strides[1]), int(strides[2])
+            else:
+                stride_h, stride_w = int(strides[2]), int(strides[3])
         elif len(strides) == 2:
             stride_h, stride_w = int(strides[0]), int(strides[1])
         else:
@@ -251,7 +254,10 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,
     
     if isinstance(dilations, (list, tuple)):
         if len(dilations) == 4:
-            dilation_h, dilation_w = int(dilations[2]), int(dilations[3])
+            if input_format == "NHWC":
+                dilation_h, dilation_w = int(dilations[1]), int(dilations[2])
+            else:
+                dilation_h, dilation_w = int(dilations[2]), int(dilations[3])
         elif len(dilations) == 2:
             dilation_h, dilation_w = int(dilations[0]), int(dilations[1])
         else:
