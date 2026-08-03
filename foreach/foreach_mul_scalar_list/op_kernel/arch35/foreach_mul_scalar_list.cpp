@@ -14,7 +14,7 @@
  */
 #include "foreach_mul_scalar_list_regbase.h"
 
-using namespace ForeachMulScalarList;
+using namespace ForeachMulScalarList; 
 
 template <typename T, typename ScalarT>
 __aicore__ inline void ForeachMulScalarListImpl(GM_ADDR tensor1, GM_ADDR scalars, GM_ADDR outputs, GM_ADDR workspace,
