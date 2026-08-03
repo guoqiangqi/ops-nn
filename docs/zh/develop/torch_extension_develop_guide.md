@@ -156,11 +156,7 @@ add_sources()
 ### 安装依赖
 
 ```bash
-<<<<<<< HEAD
 pip install build pyyaml "numpy<2" pytest
-=======
-pip install build pyyaml 'numpy<2' pytest
->>>>>>> f7f0d44f57de1272d2e5ddff753a4fdd9b24a52c
 ```
 
 ### 编译命令
