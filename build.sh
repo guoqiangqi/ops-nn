@@ -28,6 +28,7 @@ SUPPORTED_LONG_OPTS=(
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
   "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache=" "torch_extension"
+  "ut_mode=" "ut_timeout="
 )
 
 source "./install_deps.sh"
@@ -230,10 +231,16 @@ usage() {
         echo "    --opgraph -u           Same as opgraph test"
         echo "    --opapi -u             Same as opapi test"
         echo "    --opkernel -u          Same as opkernel test"
+        echo "    --ut_mode=<MODE>       Kernel UT mode for --opkernel (MODE: debug/fast)"
+        echo "                           debug: enable addr2line symbolization, -g, -O0 (for development)"
+        echo "                           fast:  disable symbolization, -g0, -O2 (for quick validation, anti-hang)"
+        echo "                           Default: debug"
+        echo "    --ut_timeout=<N>       Per-case timeout in seconds for kernel UT, Default: 30"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh -u"
         echo "    bash build.sh -u --ophost"
+        echo "    bash build.sh -u --opkernel --ut_mode=fast --ut_timeout=60"
         return
         ;;
       clean)
@@ -400,6 +407,11 @@ usage() {
   echo "    --bisheng_flags Specify bisheng compiler config, like: --bisheng_flags=ccec_g,oom, use ',' to separate different compiler flags"
   echo "    --kernel_template_input Specify kernel template input arguments, like: --kernel_template_input="args0=args0;args1=args1;args2=args2;args3=args3""
   echo "                                                                                                  Use ';' to separate different kernel template args, can only specify a single kernel template input"
+  echo "    --ut_mode=<MODE>       Kernel UT mode for --opkernel (MODE: debug/fast)"
+  echo "                           debug: enable addr2line symbolization, -g, -O0 (for development)"
+  echo "                           fast:  disable symbolization, -g0, -O2 (for quick validation, anti-hang)"
+  echo "                           Default: debug"
+  echo "    --ut_timeout=<N>       Per-case timeout in seconds for kernel UT, Default: 30"
   echo "to be continued ..."
 }
 
@@ -706,6 +718,11 @@ checkopts() {
   NO_ACLNN=FALSE
   ENABLE_CCACHE=TRUE
 
+  ENABLE_UT_SYMBOLIZE=TRUE
+  UT_CASE_TIMEOUT=30
+  UT_MODE=debug
+  UT_DEBUG_FLAG=-g
+
   if [ $# -eq 0 ]; then
     usage "$SHOW_HELP"
     exit 0
@@ -894,6 +911,29 @@ checkopts() {
             ENABLE_CCACHE=FALSE
           fi
           ;;
+        ut_mode=*)
+          UT_MODE=${OPTARG#*=}
+          if [[ "$UT_MODE" == "fast" ]]; then
+            ENABLE_UT_SYMBOLIZE=FALSE
+            UT_DEBUG_FLAG=-g0
+            if [[ -z "$BUILD_MODE" ]]; then
+              BUILD_MODE="-O2"
+            fi
+          elif [[ "$UT_MODE" == "debug" ]]; then
+            ENABLE_UT_SYMBOLIZE=TRUE
+            UT_DEBUG_FLAG=-g
+          else
+            print_error "--ut_mode only support debug/fast"
+            exit 1
+          fi
+          ;;
+        ut_timeout=*)
+          UT_CASE_TIMEOUT=${OPTARG#*=}
+          if ! [[ "$UT_CASE_TIMEOUT" =~ ^[0-9]+$ ]] || [[ "$UT_CASE_TIMEOUT" -eq 0 ]]; then
+            print_error "--ut_timeout must be a positive integer"
+            exit 1
+          fi
+          ;;
         *)
           ## 如果不在RELEASE_TARGETS，不做处理
           if ! in_array "$OPTARG" "${RELEASE_TARGETS[@]}"; then
@@ -1025,6 +1065,9 @@ assemble_cmake_args() {
   CMAKE_ARGS="$CMAKE_ARGS -DOP_KERNEL_UT=${OP_KERNEL_UT}"
   CMAKE_ARGS="$CMAKE_ARGS -DOP_KERNEL_AICPU_UT=${OP_KERNEL_AICPU_UT}"
   CMAKE_ARGS="$CMAKE_ARGS -DUT_TEST_ALL=${UT_TEST_ALL}"
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_UT_SYMBOLIZE=${ENABLE_UT_SYMBOLIZE}"
+  CMAKE_ARGS="$CMAKE_ARGS -DUT_CASE_TIMEOUT=${UT_CASE_TIMEOUT}"
+  CMAKE_ARGS="$CMAKE_ARGS -DUT_DEBUG_FLAG=${UT_DEBUG_FLAG}"
   if [[ "x$BISHENG_FLAGS" != "x" ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DBISHENG_FLAGS=${BISHENG_FLAGS}"
   fi
@@ -1059,6 +1102,13 @@ assemble_cmake_args() {
     CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_TEMPLATE_INPUT=${KERNEL_TEMPLATE_INPUT}"
     NO_FORCE=TRUE
     CMAKE_ARGS="$CMAKE_ARGS -DNO_FORCE=${NO_FORCE}"
+  fi
+  if [[ "$ENABLE_CCACHE" == "TRUE" ]] && command -v ccache &>/dev/null; then
+    local _ccache_max
+    _ccache_max=$(ccache -p 2>/dev/null | grep -oP 'max_size\s*=\s*\K[\d.]+' | head -1)
+    if [[ -z "$_ccache_max" ]] || awk -v m="$_ccache_max" 'BEGIN{exit !(m < 30)}'; then
+      ccache -M 30G 2>/dev/null || echo "[WARN] ccache: failed to set max size to 30G, using default"
+    fi
   fi
 }
 
