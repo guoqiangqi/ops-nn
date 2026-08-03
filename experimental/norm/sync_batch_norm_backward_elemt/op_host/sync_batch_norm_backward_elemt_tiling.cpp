@@ -110,7 +110,7 @@ static ge::graphStatus CalcAndSetTilingData(uint64_t inputNum, uint32_t typeLeng
         needCoreDataNum = ((inputLengthAlgin512 + coreNum - 1) / coreNum);
     }
     uint32_t bufferNum = BUFFER_NUM;
-    uint32_t usedDb = 1;
+    uint64_t usedDb = 1;
     if (needCoreDataNum < (max_tileDataNum / 2)) {
         bufferNum = 1;
         usedDb = 0;
@@ -127,19 +127,6 @@ static ge::graphStatus CalcAndSetTilingData(uint64_t inputNum, uint32_t typeLeng
     uint64_t bigCoreDataNum = smallCoreDataNum + elemsPerGmBlock;
     uint64_t finalBigTileNum = (bigCoreDataNum + tileDataNum - 1) / tileDataNum;
     uint64_t bigTailDataNum = bigCoreDataNum - (finalBigTileNum - 1) * tileDataNum;
-
-    // 计算最后一个包的处理参数
-    // 最后一个包的实际大小。
-    uint64_t realLastPackLength = smallTailDataNum - (inputLengthAlgin512 - inputNum);
-
-    uint64_t elemsPerRepeat = (REPEAT_ALIGN / typeLength);
-    uint32_t lastCalcLength = (realLastPackLength + elemsPerRepeat - 1) / elemsPerRepeat * elemsPerRepeat;
-
-    uint64_t elemsPerUbBlock = (UB_ALIGN / typeLength);
-    uint32_t lastCopyLength = (realLastPackLength + elemsPerUbBlock - 1) / elemsPerUbBlock * elemsPerUbBlock;
-
-    uint32_t rightPaddingElemNums = lastCopyLength - realLastPackLength;
-
     // 填充tiling数据结构
     tiling->smallCoreDataNum = smallCoreDataNum;
     tiling->bigCoreDataNum = bigCoreDataNum;
@@ -202,7 +189,10 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
     const gert::Shape& meandyInputShape = meandyInput->GetStorageShape();
     const gert::Shape& meandyxmuInputShape = meandyxmuInput->GetStorageShape();
 
-    CalcAndSetTilingData(inputNum, typeLength, realCoreNum, tiling, context);
+    ret = CalcAndSetTilingData(inputNum, typeLength, realCoreNum, tiling, context);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, 
+        OP_LOGE("CalcAndSetTilingData", "CalcAndSetTilingData failed with ret=%d", static_cast<int>(ret)), 
+        return ge::GRAPH_FAILED);
 
     ret = GetWorkspaceSize(context);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
