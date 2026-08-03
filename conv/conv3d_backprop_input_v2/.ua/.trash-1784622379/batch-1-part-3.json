@@ -1,0 +1,103 @@
+{
+  "nodes": [
+    {
+      "id": "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_intf.h",
+      "type": "file",
+      "name": "conv3d_bp_input_intf.h",
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_intf.h",
+      "summary": "声明 Conv3D 反向输入 kernel 的对外模板接口并衔接实现层。",
+      "tags": [
+        "kernel",
+        "device侧",
+        "arch35"
+      ],
+      "complexity": "simple",
+      "languageNotes": "采用 C++ 模板与头文件内联实现组织 Ascend C 编译期特化。"
+    },
+    {
+      "id": "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input.h",
+      "type": "file",
+      "name": "conv3d_bp_input.h",
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input.h",
+      "summary": "汇总 Conv3D 反向输入 kernel 的核心声明与实现入口，供 arch35 调度代码引用。",
+      "tags": [
+        "kernel",
+        "device侧",
+        "arch35"
+      ],
+      "complexity": "simple",
+      "languageNotes": "采用 C++ 模板与头文件内联实现组织 Ascend C 编译期特化。"
+    },
+    {
+      "id": "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_block_base.h",
+      "type": "file",
+      "name": "conv3d_dx_block_base.h",
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_block_base.h",
+      "summary": "定义 Conv3D 反向输入 device 计算块的公共基类能力，封装地址计算、流水同步和共享状态。",
+      "tags": [
+        "kernel",
+        "device侧",
+        "arch35"
+      ],
+      "complexity": "complex",
+      "languageNotes": "采用 C++ 模板与头文件内联实现组织 Ascend C 编译期特化。"
+    },
+    {
+      "id": "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_kernel_split_block.h",
+      "type": "file",
+      "name": "conv3d_dx_kernel_split_block.h",
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_kernel_split_block.h",
+      "summary": "实现 kernel-split 路径的 device 计算块，组织切分卷积的载入、矩阵计算与结果写回。",
+      "tags": [
+        "kernel",
+        "device侧",
+        "arch35"
+      ],
+      "complexity": "complex",
+      "languageNotes": "采用 C++ 模板与头文件内联实现组织 Ascend C 编译期特化。"
+    },
+    {
+      "id": "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h",
+      "type": "file",
+      "name": "conv3d_dx_rowc_block.h",
+      "filePath": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h",
+      "summary": "实现 RowC 路径的 device 计算块，按输出通道与空间维度调度数据搬运和矩阵计算。",
+      "tags": [
+        "kernel",
+        "device侧",
+        "arch35"
+      ],
+      "complexity": "complex",
+      "languageNotes": "采用 C++ 模板与头文件内联实现组织 Ascend C 编译期特化。"
+    },
+    {
+      "id": "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_common_func.h",
+      "type": "file",
+      "name": "conv3d_bp_common_func.h",
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_common_func.h",
+      "summary": "提供 Conv3D 反向计算 kernel 共用的地址、切分、边界和数据搬运辅助逻辑。",
+      "tags": [
+        "kernel",
+        "device侧",
+        "arch35"
+      ],
+      "complexity": "complex",
+      "languageNotes": "采用 C++ 模板与头文件内联实现组织 Ascend C 编译期特化。"
+    },
+    {
+      "id": "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_config_base.h",
+      "type": "file",
+      "name": "conv3d_bp_config_base.h",
+      "filePath": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_config_base.h",
+      "summary": "定义 Conv3D 反向计算的基础编译期配置、模板参数和硬件相关常量。",
+      "tags": [
+        "kernel",
+        "device侧",
+        "arch35"
+      ],
+      "complexity": "moderate",
+      "languageNotes": "采用 C++ 模板与头文件内联实现组织 Ascend C 编译期特化。"
+    }
+  ],
+  "edges": []
+}
