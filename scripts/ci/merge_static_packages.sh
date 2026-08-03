@@ -13,6 +13,11 @@ set -euo pipefail
 SOC="910b"
 ARCH_INFO=$(uname -m)
 
+HAS_PIGZ=0
+command -v pigz >/dev/null 2>&1 && HAS_PIGZ=1
+
+NJOBS=${NJOBS:-$(nproc 2>/dev/null || echo 4)}
+
 log_info() {
     echo "=== $1 ==="
 }
@@ -91,16 +96,23 @@ extract_packages() {
     mkdir -p "$TMPDIR"
 
     log_info "Extracting packages"
-    PKG_COUNT=0
-    for pkg in "$PACKAGES_DIR"/*.tar.gz; do
-        [[ ! -f "$pkg" ]] && continue
-        echo "  Extracting: $(basename "$pkg")"
-        tar -xzf "$pkg" -C "$TMPDIR"
-        PKG_COUNT=$((PKG_COUNT + 1))
-    done
+    PKGS=("$PACKAGES_DIR"/*.tar.gz)
+    PKG_COUNT=${#PKGS[@]}
 
     [[ $PKG_COUNT -eq 0 ]] && { log_error "no .tar.gz files found in '$PACKAGES_DIR'"; exit 0; }
     echo "  Total packages: $PKG_COUNT"
+
+    local njobs=$NJOBS
+    [[ $njobs -gt $PKG_COUNT ]] && njobs=$PKG_COUNT
+
+    if [[ $HAS_PIGZ -eq 1 ]]; then
+        printf '%s\0' "${PKGS[@]}" | xargs -0 -r -n 1 -P "$njobs" -I{} \
+            tar -x --use-compress-program=pigz -f {} -C "$TMPDIR"
+    else
+        printf '%s\0' "${PKGS[@]}" | xargs -0 -r -n 1 -P "$njobs" -I{} \
+            tar -xzf {} -C "$TMPDIR"
+    fi
+    echo "  Extracted $PKG_COUNT packages with $njobs parallel jobs (pigz: $HAS_PIGZ)"
 }
 
 merge_include() {
@@ -122,30 +134,67 @@ merge_static_lib() {
 
     local pkg_name
     pkg_name="$(basename "$pkg_dir")"; pkg_name="${pkg_name##*static-}"; pkg_name="${pkg_name%%_linux*}"
-    local count=0
 
     ar x "$other_lib"
-    o_files=($(ls *.o))
 
-    for o_file in "${o_files[@]}"; do
-        local name=$(basename ${o_file})
-        local dst="$base_dir/lib64/$o_file"
+    local -a new_files=()
+    local -a overwrite_files=()
+    local -a resource_files=()
+
+    local o_file dst
+    shopt -s nullglob
+    for o_file in *.o; do
+        dst="$base_dir/lib64/$o_file"
         if [[ ! -f "$dst" ]]; then
-            cp "$o_file" "$dst"
-            continue
-        fi
-
-        # 非生成的资源代码，直接复制
-        if [[ "$o_file" == *"op_resource.cpp.o" ]]; then
-            if [[ $(stat -c%s "$o_file") -gt $(stat -c%s "$dst") ]]; then
-                cp "$o_file" "$dst"
-            fi
+            new_files+=("$o_file")
+        elif [[ "$o_file" == *"op_resource.cpp.o" ]]; then
+            resource_files+=("$o_file")
         else
-            cp "$o_file" "$dst"
+            overwrite_files+=("$o_file")
+        fi
+    done
+    shopt -u nullglob
+
+    local merged=0
+    local skipped=0
+
+    if [[ ${#new_files[@]} -gt 0 ]]; then
+        if cp -l -t "$base_dir/lib64/" "${new_files[@]}" 2>/dev/null; then
+            merged=${#new_files[@]}
+        else
+            cp -f -t "$base_dir/lib64/" "${new_files[@]}"
+            merged=${#new_files[@]}
+        fi
+    fi
+
+    for o_file in "${resource_files[@]}"; do
+        dst="$base_dir/lib64/$o_file"
+        if [[ $(stat -c%s "$o_file") -gt $(stat -c%s "$dst") ]]; then
+            cp -f "$o_file" "$dst"
+            merged=$((merged + 1))
+        else
+            skipped=$((skipped + 1))
         fi
     done
 
+    if [[ ${#overwrite_files[@]} -gt 0 ]]; then
+        local -a to_overwrite=()
+        for o_file in "${overwrite_files[@]}"; do
+            dst="$base_dir/lib64/$o_file"
+            if cmp -s "$o_file" "$dst"; then
+                skipped=$((skipped + 1))
+            else
+                to_overwrite+=("$o_file")
+            fi
+        done
+        if [[ ${#to_overwrite[@]} -gt 0 ]]; then
+            cp -f -t "$base_dir/lib64/" "${to_overwrite[@]}"
+            merged=$((merged + ${#to_overwrite[@]}))
+        fi
+    fi
+
     popd > /dev/null
+    echo "    [$pkg_name] merged ${merged} objects, skipped ${skipped}"
 }
 
 merge_packages() {
@@ -183,12 +232,23 @@ package_result() {
     local base_name="$2"
 
     pushd "$base_dir/lib64" > /dev/null
-    ar rcs libcann_nn_static.a ./*.o
-    rm -f *.o
+    shopt -s nullglob
+    local o_files=( *.o )
+    shopt -u nullglob
+    if [[ ${#o_files[@]} -gt 0 ]]; then
+        ar rcs libcann_nn_static.a "${o_files[@]}"
+        rm -f "${o_files[@]}"
+    else
+        ar rcs libcann_nn_static.a
+    fi
     popd > /dev/null
 
     pushd "$TMPDIR" > /dev/null
-    tar -czf "${base_name}.tar.gz" "$base_name"
+    if [[ $HAS_PIGZ -eq 1 ]]; then
+        tar -c --use-compress-program=pigz -f "${base_name}.tar.gz" "$base_name"
+    else
+        tar -czf "${base_name}.tar.gz" "$base_name"
+    fi
     mv "${base_name}.tar.gz" "$OUTPUT_DIR"
     popd > /dev/null
 
