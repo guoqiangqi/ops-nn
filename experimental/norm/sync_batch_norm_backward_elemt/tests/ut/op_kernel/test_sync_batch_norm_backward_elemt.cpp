@@ -41,15 +41,16 @@ protected:
 
 TEST_F(sync_batch_norm_backward_elemt_test, test_case_001)
 {
-    size_t inputGradOutputByteSize = 24 * sizeof(float);
-    size_t inputSaveInputByteSize = 24 * sizeof(float);
-    size_t inputMeanByteSize = 24 * sizeof(float);
-    size_t inputInvstdByteSize = 24 * sizeof(float);
-    size_t inputWeightByteSize = 24 * sizeof(float);
-    size_t inputMeanDyByteSize = 24 * sizeof(float);
-    size_t inputMeanDyXmuByteSize = 24 * sizeof(float);
+    size_t dataCount = 320;  // 稍大于 bigCoreDataNum=256
+    size_t inputGradOutputByteSize = dataCount * sizeof(float);
+    size_t inputSaveInputByteSize = dataCount * sizeof(float);
+    size_t inputMeanByteSize = dataCount * sizeof(float);
+    size_t inputInvstdByteSize = dataCount * sizeof(float);
+    size_t inputWeightByteSize = dataCount * sizeof(float);
+    size_t inputMeanDyByteSize = dataCount * sizeof(float);
+    size_t inputMeanDyXmuByteSize = dataCount * sizeof(float);
 
-    size_t outputGradInputByteSize = 24 * sizeof(float);
+    size_t outputGradInputByteSize = dataCount * sizeof(float);
     size_t tilingDataSize = sizeof(SyncBatchNormBackwardElemtTilingData);
 
     uint8_t* grad_output = (uint8_t*)AscendC::GmAlloc(inputGradOutputByteSize);
