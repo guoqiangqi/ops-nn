@@ -19,7 +19,7 @@ __golden__ = {
         "aclnnConvolutionBackward": "aclnn_convolution_backward_golden",
         "aclnnConvTbcBackward": "aclnn_conv_tbc_backward_golden",
     },
-    "torch_api": {
+    "e2e": {
         "torch.ops.aten.convolution_backward": "aten_convolution_backward_golden",
     }
 }
@@ -84,11 +84,20 @@ def _compute_conv_backward(gradOutput, input, weight, stride, padding,
     outputPadding = ensure_list(outputPadding, conv_dim)
 
     if isinstance(gradOutput, np.ndarray):
-        gradOutput = torch.from_numpy(gradOutput)
+        if gradOutput.dtype not in (np.float32, np.float16, np.float64, np.int64, np.int32, np.int16, np.int8, np.uint64, np.uint32, np.uint16, np.uint8, np.bool_):
+            gradOutput = torch.from_numpy(gradOutput.astype(np.float32))
+        else:
+            gradOutput = torch.from_numpy(gradOutput)
     if isinstance(input, np.ndarray):
-        input = torch.from_numpy(input)
+        if input.dtype not in (np.float32, np.float16, np.float64, np.int64, np.int32, np.int16, np.int8, np.uint64, np.uint32, np.uint16, np.uint8, np.bool_):
+            input = torch.from_numpy(input.astype(np.float32))
+        else:
+            input = torch.from_numpy(input)
     if isinstance(weight, np.ndarray):
-        weight = torch.from_numpy(weight)
+        if weight.dtype not in (np.float32, np.float16, np.float64, np.int64, np.int32, np.int16, np.int8, np.uint64, np.uint32, np.uint16, np.uint8, np.bool_):
+            weight = torch.from_numpy(weight.astype(np.float32))
+        else:
+            weight = torch.from_numpy(weight)
 
     if gradOutput is not None:
         gradOutput = gradOutput.float()
@@ -161,7 +170,42 @@ def aclnn_convolution_backward_golden(
         cubeMathType=cubeMathType, short_soc_version=short_soc_version
     )
     
-    return (grad_input, grad_weight, grad_bias)
+    tensor_dtypes = kwargs.get("tensor_dtypes", None)
+    
+    def _convert_output(out, idx):
+        if out is None:
+            return None
+        if isinstance(out, torch.Tensor):
+            out_np = out.detach().numpy()
+        else:
+            out_np = np.asarray(out)
+        if tensor_dtypes and idx < len(tensor_dtypes):
+            dtype_str = str(tensor_dtypes[idx]) if tensor_dtypes[idx] else None
+            if dtype_str in ('hifloat8', 'float8_e4m3fn', 'float8_e5m2'):
+                from ttk.utilities import numpy_hifloat8
+                import ml_dtypes
+                np_dtype_map = {"hifloat8": numpy_hifloat8(), "float8_e4m3fn": ml_dtypes.float8_e4m3fn, "float8_e5m2": ml_dtypes.float8_e5m2}
+                np_dtype = np_dtype_map.get(dtype_str)
+                if np_dtype is not None:
+                    out_np = out_np.astype(np_dtype)
+                    return np.ascontiguousarray(out_np)
+            elif dtype_str in ('float16', 'bfloat16'):
+                try:
+                    import ml_dtypes
+                    dtype_map = {'float16': np.float16, 'bfloat16': ml_dtypes.bfloat16}
+                    np_dtype = dtype_map.get(dtype_str)
+                    if np_dtype is not None:
+                        out_np = out_np.astype(np_dtype)
+                        return np.ascontiguousarray(out_np)
+                except ImportError:
+                    pass
+        return np.ascontiguousarray(out_np.astype(np.float32))
+    
+    grad_input_result = _convert_output(grad_input, 3)
+    grad_weight_result = _convert_output(grad_weight, 4)
+    grad_bias_result = _convert_output(grad_bias, 5)
+    
+    return (grad_input_result, grad_weight_result, grad_bias_result)
 
 
 def aclnn_conv_tbc_backward_golden(

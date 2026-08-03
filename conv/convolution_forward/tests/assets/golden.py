@@ -318,16 +318,22 @@ def aclnn_conv_tbc_golden(
     short_soc_version = kwargs.get("short_soc_version", None)
 
     if isinstance(self, np.ndarray):
-        self = torch.from_numpy(self)
+        self = torch.from_numpy(self.astype(np.float32))
     if isinstance(weight, np.ndarray):
-        weight = torch.from_numpy(weight)
+        weight = torch.from_numpy(weight.astype(np.float32))
     if bias is not None and isinstance(bias, np.ndarray):
-        bias = torch.from_numpy(bias)
+        bias = torch.from_numpy(bias.astype(np.float32))
     
     self = to_float32(self)
     weight = to_float32(weight)
     if bias is not None:
         bias = to_float32(bias)
+
+    if weight.dim() == 3:
+        weight = weight.permute(2, 1, 0).contiguous()
+
+    if self.dim() == 3:
+        self = self.permute(1, 2, 0).contiguous()
 
     input_dtype_str = str(self.dtype).split('.')[-1]
     if input_dtype_str == 'float32':
@@ -348,8 +354,26 @@ def aclnn_conv_tbc_golden(
     out = torch.ops.aten.convolution(
         self, weight, bias, [1], [pad], [1], False, [0], 1
     )
-    
-    return out
+
+    if out.dim() == 3:
+        out = out.permute(2, 0, 1).contiguous()
+
+    out_np = out.numpy().astype(np.float32)
+    tensor_dtypes = kwargs.get('tensor_dtypes', [])
+    if tensor_dtypes:
+        out_dtype = tensor_dtypes[-1]
+        if out_dtype in ('hifloat8', 'float8_e4m3fn', 'float8_e5m2'):
+            from ttk.utilities import numpy_hifloat8
+            import ml_dtypes
+            np_dtype_map = {"hifloat8": numpy_hifloat8(), "float8_e4m3fn": ml_dtypes.float8_e4m3fn, "float8_e5m2": ml_dtypes.float8_e5m2}
+            np_dtype = np_dtype_map.get(out_dtype)
+            if np_dtype is not None:
+                out_np = out_np.astype(np_dtype)
+                return out_np
+        else:
+            out_np = convert_output_dtype(out_np, out_dtype)
+
+    return out_np
 
 
 def aclnn_conv_depthwise2d_golden(
@@ -520,7 +544,7 @@ def aclnn_quant_conv_golden(
             x_torch = F.pad(x_torch, (pad_left, pad_right, pad_top, pad_bottom),
                            "constant", pad_value)
 
-    bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
+    bias_torch = None
 
     out = torch.ops.aten.convolution(
         x_torch, w_torch, bias_torch,
@@ -530,9 +554,21 @@ def aclnn_quant_conv_golden(
 
     out_np = out.numpy()
 
-    if scale_np is not None:
-        scale_shape = (1, scale_np.shape[0]) + (1,) * conv_dim
-        out_np = out_np * scale_np.reshape(scale_shape)
+    orig_x_dtype = str(x.dtype).split('.')[-1] if isinstance(x, torch.Tensor) else (str(getattr(x, 'dtype', '')))
+    if orig_x_dtype == 'int8':
+        if scale_np is not None:
+            scale_shape = (1, scale_np.shape[0]) + (1,) * conv_dim
+            out_np = out_np * scale_np.reshape(scale_shape)
+        if bias_np is not None:
+            bias_shape = (1, bias_np.shape[0]) + (1,) * conv_dim
+            out_np = out_np + bias_np.reshape(bias_shape)
+    else:
+        if bias_np is not None:
+            bias_shape = (1, bias_np.shape[0]) + (1,) * conv_dim
+            out_np = out_np + bias_np.reshape(bias_shape)
+        if scale_np is not None:
+            scale_shape = (1, scale_np.shape[0]) + (1,) * conv_dim
+            out_np = out_np * scale_np.reshape(scale_shape)
 
     resolved_dtype = output_dtype
     if resolved_dtype is None:
@@ -544,16 +580,28 @@ def aclnn_quant_conv_golden(
             resolved_dtype = tensor_dtypes
 
     pre_round_dtypes = {"float16", "bfloat16"}
+    np_float8_dtypes = {"hifloat8", "float8_e4m3fn", "float8_e5m2"}
     dtype_name = resolved_dtype if isinstance(resolved_dtype, str) else str(resolved_dtype).split('.')[-1] if isinstance(resolved_dtype, torch.dtype) else None
     if dtype_name in pre_round_dtypes:
-        out_np = convert_output_dtype(out_np, resolved_dtype)
-        if roundMode in ["rint", "round"]:
-            out_np = np.rint(out_np).astype(out_np.dtype)
-        elif roundMode == "floor":
-            out_np = np.floor(out_np).astype(out_np.dtype)
-        elif roundMode == "ceil":
-            out_np = np.ceil(out_np).astype(out_np.dtype)
+        out_np = out_np.astype(np.float32)
+        if dtype_name == "float16":
+            out_np = out_np.astype(np.float16)
+        elif dtype_name == "bfloat16":
+            try:
+                import ml_dtypes
+                out_np = out_np.astype(ml_dtypes.bfloat16)
+            except ImportError:
+                out_np = out_np.astype(np.float32)
         return out_np
+
+    if dtype_name in np_float8_dtypes:
+        from ttk.utilities import numpy_hifloat8
+        import ml_dtypes
+        np_dtype_map = {"hifloat8": numpy_hifloat8(), "float8_e4m3fn": ml_dtypes.float8_e4m3fn, "float8_e5m2": ml_dtypes.float8_e5m2}
+        np_dtype = np_dtype_map.get(dtype_name)
+        if np_dtype is not None:
+            out_np = out_np.astype(np_dtype)
+            return out_np
 
     return convert_output_dtype(out_np, resolved_dtype)
 
@@ -682,6 +730,7 @@ def aten_convolution_golden(
     benchmark: bool = False,
     deterministic: bool = False,
     cudnn_allow_tf32: bool = True,
+    enable_hf32: bool = False,
     **kwargs
 ):
     """
@@ -693,6 +742,9 @@ def aten_convolution_golden(
     weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
     conv_dim = get_conv_dim(input_shape, weight_shape)
     short_soc_version = kwargs.get("short_soc_version", None)
+
+    if enable_hf32:
+        cubeMathType = 1
 
     out = _compute_conv_forward(input, weight, bias, stride, padding,
                                 dilation, groups, conv_dim, transposed, output_padding, 
