@@ -41,7 +41,7 @@ __aicore__ inline void QbmmPertensorStreamKTensorApiKernel(GM_ADDR aGM, GM_ADDR 
         DispatchPolicy, AType, aLayout, AscendC::Std::tuple<BType, X2ScaleType>, bLayout, OutType, cLayout, BiasType,
         cLayout>;
     using WorkspaceType = typename BlockMmad::WorkspaceType;
-    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueQbmmPertensorStreamK<
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueQbmmPertensorStreamK<
         WorkspaceType, OutType, EpilogueDispatchPolicy, X2ScaleType, float>;
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;

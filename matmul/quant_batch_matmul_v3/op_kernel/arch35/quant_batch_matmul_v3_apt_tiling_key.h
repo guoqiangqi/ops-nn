@@ -83,8 +83,8 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 // 3. x1/x2: int8, scale: bf16, perTokenScale: null, bias: int32/bf16, y: bf16;
 // 4. x1/x2: fp8_e4m3fn/fp8_e5m2/hifloat8, scale: uint64/int64, perTokenScale: null, bias: fp32,
 //    y: fp16/bf16/fp32;
-// 5. x1/x2: fp8_e4m3fn/fp8_e5m2/hifloat8, scale/perTokenScale: fp32/fp32, bias: fp32,
-//    y: fp16/bf16/fp32. The two matrix input dtypes may be mixed within this FP8/HiFloat8 set.
+// 5. x1/x2: both FP8 (e4m3fn/e5m2 may be mixed) or both hifloat8, scale/perTokenScale: fp32/fp32,
+//    bias: fp32, y: fp16/bf16/fp32. Hifloat8 and FP8 matrix inputs cannot be mixed.
 // This key block filters A/B, scale, output and ND/Weight-NZ layout. Host tiling additionally checks
 // per-tensor mode, perTokenScale/bias, single batch, and the all-SK requirement for post-dequant bias.
 // Keep the predicate available to both tiling-key selection and kernel-source compilation. Guard each dtype
@@ -105,11 +105,12 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
     defined(DT_UINT64) && defined(DT_INT64) && defined(DT_FLOAT) && defined(DT_BF16) &&                       \
     defined(DT_FLOAT16) && defined(DT_HIFLOAT8) && defined(DT_FLOAT8_E4M3FN) &&                               \
     defined(DT_FLOAT8_E5M2)
-#define QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(dtype) \
-    ((dtype) == DT_FLOAT8_E4M3FN || (dtype) == DT_FLOAT8_E5M2 || (dtype) == DT_HIFLOAT8)
+#define QBMMV3_IS_FP8_DTYPE_TPL(dtype) ((dtype) == DT_FLOAT8_E4M3FN || (dtype) == DT_FLOAT8_E5M2)
+#define QBMMV3_IS_FP8_OR_HIF8_PAIR_TPL                                                                \
+    (((ORIG_DTYPE_X1 == DT_HIFLOAT8) && (ORIG_DTYPE_X2 == DT_HIFLOAT8)) ||                           \
+     (QBMMV3_IS_FP8_DTYPE_TPL(ORIG_DTYPE_X1) && QBMMV3_IS_FP8_DTYPE_TPL(ORIG_DTYPE_X2)))
 #define QBMMV3_IS_FP8_PERTENSOR_STREAMK_TPL                                                      \
-    (QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(ORIG_DTYPE_X1) &&                                           \
-     QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(ORIG_DTYPE_X2) &&                                           \
+    (QBMMV3_IS_FP8_OR_HIF8_PAIR_TPL &&                                                            \
      ((ORIG_DTYPE_SCALE == DT_UINT64) || (ORIG_DTYPE_SCALE == DT_INT64) ||                        \
       (ORIG_DTYPE_SCALE == DT_FLOAT)) &&                                                          \
      ((ORIG_DTYPE_Y == DT_FLOAT16) || (ORIG_DTYPE_Y == DT_BF16) || (ORIG_DTYPE_Y == DT_FLOAT)))

@@ -36,6 +36,7 @@
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
 #include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
+#include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_checker.h"
 #include "../../../op_host/op_tiling/arch35/base_block_calculator.h"
 #include "../../../op_host/op_tiling/arch35/qbmm_streamk_tiling.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
@@ -953,7 +954,7 @@ TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKKeepsByteAlignmentWhe
     EXPECT_NE(result.singleCoreK % result.baseK, 0UL);
 }
 
-TEST(QuantBatchMatmulV3StreamKPostDequantBias, SupportsDoubleFp32ScaleWithFp32BiasOnlyForAllSk)
+TEST(QuantBatchMatmulV3StreamKAllSk, DoubleFp32ScaleRequiresAllSkWithOrWithoutBias)
 {
     QBMMV3StreamKTiling tiling(nullptr);
     auto& input = tiling.inputParams_;
@@ -974,9 +975,15 @@ TEST(QuantBatchMatmulV3StreamKPostDequantBias, SupportsDoubleFp32ScaleWithFp32Bi
 
     EXPECT_TRUE(tiling.IsPostDequantBiasInput());
     EXPECT_TRUE(tiling.IsPertensorStreamKInput());
-    EXPECT_TRUE(tiling.IsPostDequantBiasScheduleSupported(1UL));
-    EXPECT_FALSE(tiling.IsPostDequantBiasScheduleSupported(32UL));
-    EXPECT_FALSE(tiling.IsPostDequantBiasScheduleSupported(33UL));
+    EXPECT_TRUE(tiling.IsAllSkScheduleSupported(1UL));
+    EXPECT_FALSE(tiling.IsAllSkScheduleSupported(32UL));
+    EXPECT_FALSE(tiling.IsAllSkScheduleSupported(33UL));
+
+    input.hasBias = false;
+    EXPECT_FALSE(tiling.IsPostDequantBiasInput());
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+    EXPECT_TRUE(tiling.IsAllSkScheduleSupported(31UL));
+    EXPECT_FALSE(tiling.IsAllSkScheduleSupported(32UL));
 }
 
 TEST(QuantBatchMatmulV3StreamKPostDequantBias, SupportsInt8MatchingFloatingBiasOnlyForAllSk)
@@ -999,8 +1006,8 @@ TEST(QuantBatchMatmulV3StreamKPostDequantBias, SupportsInt8MatchingFloatingBiasO
 
     EXPECT_TRUE(tiling.IsPostDequantBiasInput());
     EXPECT_TRUE(tiling.IsPertensorStreamKInput());
-    EXPECT_TRUE(tiling.IsPostDequantBiasScheduleSupported(31UL));
-    EXPECT_FALSE(tiling.IsPostDequantBiasScheduleSupported(32UL));
+    EXPECT_TRUE(tiling.IsAllSkScheduleSupported(31UL));
+    EXPECT_FALSE(tiling.IsAllSkScheduleSupported(32UL));
 
     input.scaleDtype = ge::DT_BF16;
     input.biasDtype = ge::DT_BF16;
@@ -1015,6 +1022,72 @@ TEST(QuantBatchMatmulV3StreamKPostDequantBias, SupportsInt8MatchingFloatingBiasO
     input.biasDtype = ge::DT_BF16;
     EXPECT_FALSE(tiling.IsPostDequantBiasInput());
     EXPECT_FALSE(tiling.IsPertensorStreamKInput());
+}
+
+TEST(QuantBatchMatmulV3StreamKDtype, RejectsHifloat8AndFp8MixedPair)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    auto& input = tiling.inputParams_;
+    input.aFormat = ge::FORMAT_ND;
+    input.bFormat = ge::FORMAT_ND;
+    input.cFormat = ge::FORMAT_ND;
+    input.cDtype = ge::DT_FLOAT;
+    input.scaleDtype = ge::DT_FLOAT;
+    input.perTokenScaleDtype = ge::DT_FLOAT;
+    input.isPerTensor = true;
+    input.isDoubleScale = true;
+    input.hasBias = false;
+
+    input.aDtype = ge::DT_FLOAT8_E4M3FN;
+    input.bDtype = ge::DT_FLOAT8_E5M2;
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+
+    input.aDtype = ge::DT_HIFLOAT8;
+    input.bDtype = ge::DT_HIFLOAT8;
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+
+    input.bDtype = ge::DT_FLOAT8_E4M3FN;
+    EXPECT_FALSE(tiling.IsPertensorStreamKInput());
+}
+
+TEST(QuantBatchMatmulV3StreamKChecker, AllowsWeightNzDoublePertensorButRejectsDynamicTc)
+{
+    QuantBatchMatmulInfo input{};
+    input.opName = "QuantBatchMatmulV3StreamKWeightNzCheckerUt";
+    input.aDtype = ge::DT_HIFLOAT8;
+    input.bDtype = ge::DT_HIFLOAT8;
+    input.bFormat = ge::FORMAT_FRACTAL_NZ;
+    input.scaleDtype = ge::DT_FLOAT;
+    input.perTokenScaleDtype = ge::DT_FLOAT;
+    input.mSize = 256UL;
+    input.nSize = 256UL;
+    input.isMxPerGroup = false;
+
+    QuantBatchMatmulV3Checker checker(nullptr, input);
+    gert::StorageShape perTokenShape;
+    perTokenShape.MutableStorageShape() = gert::Shape({1});
+    perTokenShape.MutableOriginShape() = perTokenShape.MutableStorageShape();
+
+    EXPECT_TRUE(checker.PerTokenDimValueCheck(gert::Shape({1}), &perTokenShape));
+    EXPECT_FALSE(checker.PerTokenDimValueCheck(gert::Shape({static_cast<int64_t>(input.nSize)}), &perTokenShape));
+}
+
+TEST(QuantBatchMatmulV3StreamKCapability, RejectsBatchBeforeBenefitEvaluation)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    auto& input = tiling.inputParams_;
+    input.aFormat = ge::FORMAT_ND;
+    input.bFormat = ge::FORMAT_ND;
+    input.cFormat = ge::FORMAT_ND;
+    input.aDtype = ge::DT_INT8;
+    input.bDtype = ge::DT_INT8;
+    input.cDtype = ge::DT_FLOAT16;
+    input.scaleDtype = ge::DT_UINT64;
+    input.isPerTensor = true;
+    input.batchC = 2UL;
+
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+    EXPECT_FALSE(tiling.IsCapable());
 }
 
 TEST_P(TestQuantBatchMatmulV3Tiling, generalTest) { GetParam().Test(); }

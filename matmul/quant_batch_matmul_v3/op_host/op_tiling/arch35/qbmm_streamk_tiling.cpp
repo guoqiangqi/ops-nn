@@ -888,13 +888,16 @@ bool QBMMV3StreamKTiling::IsPostDequantBiasInput() const
     return isInt8SingleScale || isDoubleFp32Scale;
 }
 
-bool QBMMV3StreamKTiling::IsPostDequantBiasScheduleSupported(uint64_t mnCnt) const
+bool QBMMV3StreamKTiling::IsAllSkScheduleSupported(uint64_t mnCnt) const
 {
-    // The current DP path writes its fixpipe-dequantized result directly to C and bypasses the AIV epilogue.
-    // Post-dequant bias is therefore enabled only when every output tile is scheduled as an SK tile.
+    const bool isDoubleFp32Scale = inputParams_.isDoubleScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
+                                   inputParams_.perTokenScaleDtype == ge::DT_FLOAT;
+    const bool requiresAllSk = IsPostDequantBiasInput() || isDoubleFp32Scale;
+    // The DP path combines the two scales before applying the fixpipe mask, while the SK epilogue masks x2 scale
+    // before multiplying x1 scale. Post-dequant bias also bypasses DP. Keep either case on a uniform all-SK path.
     // The device scheduler uses usedCoreNum == aicNum and computes DP tiles as mnCnt - mnCnt % usedCoreNum;
     // requiring mnCnt < aicNum makes that value exactly zero.
-    return !IsPostDequantBiasInput() || (compileInfo_.aicNum != 0UL && mnCnt < compileInfo_.aicNum);
+    return !requiresAllSk || (compileInfo_.aicNum != 0UL && mnCnt < compileInfo_.aicNum);
 }
 
 bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
@@ -933,10 +936,13 @@ bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
         return isSupportedScaleAndOutput && isSupportedBias;
     }
 
-    const auto isFp8OrHif8 = [](ge::DataType dtype) {
-        return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2 || dtype == ge::DT_HIFLOAT8;
+    const auto isFp8 = [](ge::DataType dtype) {
+        return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2;
     };
-    if (!isFp8OrHif8(inputParams_.aDtype) || !isFp8OrHif8(inputParams_.bDtype)) {
+    const bool isHif8Pair =
+        inputParams_.aDtype == ge::DT_HIFLOAT8 && inputParams_.bDtype == ge::DT_HIFLOAT8;
+    const bool isFp8Pair = isFp8(inputParams_.aDtype) && isFp8(inputParams_.bDtype);
+    if (!isHif8Pair && !isFp8Pair) {
         return false;
     }
 
@@ -999,9 +1005,9 @@ bool QBMMV3StreamKTiling::IsCapable()
         OP_LOGD(inputParams_.opName, "QBMM StreamK capability gate result: reject reason=%s.", benefitGate.reason);
         return false;
     }
-    if (!IsPostDequantBiasScheduleSupported(benefitGate.skMnCnt)) {
+    if (!IsAllSkScheduleSupported(benefitGate.skMnCnt)) {
         OP_LOGD(inputParams_.opName,
-                "QBMM StreamK post-dequant bias requires an all-SK schedule, mnCnt=%lu aicNum=%u.",
+                "QBMM StreamK double FP32 scale or post-dequant bias requires all-SK, mnCnt=%lu aicNum=%u.",
                 benefitGate.skMnCnt, compileInfo_.aicNum);
         return false;
     }
