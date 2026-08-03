@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -64,6 +65,11 @@ constexpr uint64_t kDbSize = 2UL;
 constexpr uint64_t kHf32EnableBit = 0x40UL;
 constexpr int64_t kKNAlignValue = 128;
 constexpr int64_t kMaxBatchKnThreshold = 65536;
+constexpr int32_t kTargetVersionNum = 90100000;
+constexpr int64_t kPattern2InnerAxisLimit = 65536;
+constexpr char kPlatAscend910B[] = "Ascend910B";
+constexpr char kPlatAscend910_93[] = "Ascend910_93";
+constexpr char kPlatAscend950[] = "Ascend950";
 
 constexpr int32_t kBatchDimIdx = 0;
 constexpr int32_t kMDimIdx = 1;
@@ -83,7 +89,7 @@ bool IsTargetVersion()
     int32_t version = 0;
     char geCompilerName[] = "ge-compiler";
     aclsysGetVersionNum(geCompilerName, &version);
-    if (version >= 90100000) {
+    if (version >= kTargetVersionNum) {
         return true;
     }
     return false;
@@ -149,7 +155,7 @@ std::string GetPlatform()
     FUSION_PASS_CHECK(
         fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
         OPS_LOG_W(kPassName, "Get platform info failed."), return "");
-    static const std::set<std::string> supportPlatList = {"Ascend910B", "Ascend910_93", "Ascend950"};
+    static const std::set<std::string> supportPlatList = {kPlatAscend910B, kPlatAscend910_93, kPlatAscend950};
     const std::string currentPlat = platformInfo.str_info.short_soc_version;
     FUSION_PASS_CHECK(supportPlatList.count(currentPlat) == 0,
                       OPS_LOG_I(kPassName, "Fusion TransposeBatchMatMul not supported in this platform."), return "");
@@ -175,14 +181,16 @@ bool GetTransposePermFromConst(const GNode& transNode, std::vector<int64_t>& per
     if (permDtype == ge::DT_INT32) {
         size = permConst.GetSize() / sizeof(int32_t);
         for (size_t i = 0; i < size; ++i) {
-            const int32_t* data = reinterpret_cast<const int32_t*>(permData);
-            permValue.push_back(*(data + i));
+            int32_t val = 0;
+            std::memcpy(&val, permData + i * sizeof(int32_t), sizeof(int32_t));
+            permValue.push_back(static_cast<int64_t>(val));
         }
     } else if (permDtype == ge::DT_INT64) {
         size = permConst.GetSize() / sizeof(int64_t);
         for (size_t i = 0; i < size; ++i) {
-            const int64_t* data = reinterpret_cast<const int64_t*>(permData);
-            permValue.push_back(*(data + i));
+            int64_t val = 0;
+            std::memcpy(&val, permData + i * sizeof(int64_t), sizeof(int64_t));
+            permValue.push_back(val);
         }
     }
     FUSION_PASS_CHECK(permDtype != ge::DT_INT32 && permDtype != ge::DT_INT64,
@@ -192,18 +200,19 @@ bool GetTransposePermFromConst(const GNode& transNode, std::vector<int64_t>& per
 
 bool CheckTransposeNode(const GNodePtr& transNode, const std::vector<int64_t>& allowedPerm)
 {
-    FUSION_PASS_CHECK(transNode == nullptr, OPS_LOG_W(kPassName, "node is null, not support fusion"), return false);
-    FUSION_PASS_CHECK(!IsTransposeType(*transNode), OPS_LOG_I(kPassName, "node is not transpose, not support fusion"),
+    FUSION_PASS_CHECK(transNode == nullptr, OPS_LOG_W(kPassName, "node is null, fusion is not supported"),
                       return false);
+    FUSION_PASS_CHECK(!IsTransposeType(*transNode),
+                      OPS_LOG_I(kPassName, "node is not transpose, fusion is not supported"), return false);
     std::vector<int64_t> permList;
     if (IsType(*transNode, kOpTypeTransposeD)) {
         FUSION_PASS_CHECK(transNode->GetAttr("perm", permList) != GRAPH_SUCCESS,
                           OPS_LOG_I(kPassName, "Get perm attr failed."), return false);
     } else {
         FUSION_PASS_CHECK(!GetTransposePermFromConst(*transNode, permList),
-                          OPS_LOG_I(kPassName, "GetTransposePerm fail"), return false);
+                          OPS_LOG_I(kPassName, "GetTransposePerm failed"), return false);
     }
-    FUSION_PASS_CHECK(permList != allowedPerm, OPS_LOG_I(kPassName, "perm list not support, not support fusion"),
+    FUSION_PASS_CHECK(permList != allowedPerm, OPS_LOG_I(kPassName, "perm list not supported, fusion is not supported"),
                       return false);
     return true;
 }
@@ -211,7 +220,7 @@ bool CheckTransposeNode(const GNodePtr& transNode, const std::vector<int64_t>& a
 bool CheckReshapeNode(const GNodePtr& reshapeNode)
 {
     FUSION_PASS_CHECK(reshapeNode == nullptr, OPS_LOG_W(kPassName, "reshape_node is null."), return false);
-    FUSION_PASS_CHECK(!IsType(*reshapeNode, kOpTypeReshape), OPS_LOG_I(kPassName, "reshape_node type match failed."),
+    FUSION_PASS_CHECK(!IsType(*reshapeNode, kOpTypeReshape), OPS_LOG_I(kPassName, "reshape_node type does not match."),
                       return false);
     FUSION_PASS_CHECK(GetOutputConsumerCount(*reshapeNode, 0) > 1,
                       OPS_LOG_I(kPassName, "reshape_node links to more than one node."), return false);
@@ -251,6 +260,9 @@ bool CheckShapeEqualToMul(const fe::PlatformInfo& platformInfo, uint64_t dtypeSi
     uint64_t alignNum = kBlockByteSize / dtypeSize;
     uint64_t alignM = CeilAlign(inputM, alignNum);
     uint64_t alignN = CeilAlign(inputN, alignNum);
+    if (alignM > platformInfo.ai_core_spec.ub_size / dtypeSize / (alignN + 1UL)) {
+        return false;
+    }
     if (static_cast<uint64_t>((alignM + alignN + alignM * alignN) * dtypeSize) > platformInfo.ai_core_spec.ub_size) {
         return false;
     }
@@ -266,10 +278,24 @@ bool CheckIterBatchMatmul(const fe::PlatformInfo& platformInfo, uint64_t dtypeSi
     uint64_t inputN = static_cast<uint64_t>(inputShapeX2[kNDimIdx]);
     uint64_t batchNum = static_cast<uint64_t>(inputShapeX1[kBatchDimIdx]);
     uint64_t aicNum = static_cast<uint64_t>(platformInfo.soc_info.ai_core_cnt);
+    if (aicNum == 0UL) {
+        return false;
+    }
     uint64_t alignM = CeilAlign(inputM, kBasicBlockSize16);
     uint64_t alignK = CeilAlign(inputK, kBasicBlockSize16);
     uint64_t alignN = CeilAlign(inputN, kBasicBlockSize16);
-    uint64_t inputSizeOneBatch = (alignM * alignK + alignK * alignN) * dtypeSize;
+    if (alignM == 0UL || alignK == 0UL || alignN == 0UL) {
+        return false;
+    }
+    if (alignM > UINT64_MAX / alignK || alignK > UINT64_MAX / alignN) {
+        return false;
+    }
+    uint64_t mkSize = alignM * alignK;
+    uint64_t knSize = alignK * alignN;
+    if (mkSize > UINT64_MAX - knSize || mkSize + knSize > UINT64_MAX / dtypeSize) {
+        return false;
+    }
+    uint64_t inputSizeOneBatch = (mkSize + knSize) * dtypeSize;
     uint64_t iterBatch = FloorDiv(platformInfo.ai_core_spec.l1_size, inputSizeOneBatch);
     if (iterBatch > 1UL) {
         uint64_t preCoreBatch = CeilDiv(batchNum, aicNum);
@@ -285,7 +311,7 @@ bool CheckIterBatchMatmul(const fe::PlatformInfo& platformInfo, uint64_t dtypeSi
     uint64_t iterBatchL0C = FloorDiv(FloorDiv(platformInfo.ai_core_spec.l0_c_size, kDbSize),
                                      alignM * alignN * kFloat32Size);
     uint64_t iterBatchL1 = FloorDiv(FloorDiv(platformInfo.ai_core_spec.l1_size, kDbSize),
-                                    (alignM * alignK + alignK * alignN) * dtypeSize);
+                                    (mkSize + knSize) * dtypeSize);
     constexpr double defaultBalanceOfBatch = 0.8;
     if (std::min({iterBatchL0A, iterBatchL0B, iterBatchL0C}) < 1UL) {
         double avgIterBatch = static_cast<double>(batchNum) / static_cast<double>(aicNum);
@@ -346,13 +372,13 @@ void GetBatchSplitFactor(const GNode& bmmNode, int64_t& batchSplitFactor, int64_
     FUSION_PASS_CHECK(
         outputDescTrans3.GetShape().GetDimNum() != kAllowDim || outputDescTrans4.GetShape().GetDimNum() != kAllowDim,
         OPS_LOG_I(kPassName, "output dim num of trans_node should be 3"), return);
-    FUSION_PASS_CHECK(
-        batch % outShapeTrans4[kBatchDimIdx] != 0 || outShapeTrans3[kBatchDimIdx] != outShapeTrans4[kMDimIdx],
-        OPS_LOG_I(kPassName,
-                  "the firstdim of out_shape[%ld] should be factor of batch[%ld], "
-                  "and m_dim[%ld] should not be splited.",
-                  outShapeTrans4[kBatchDimIdx], batch, outShapeTrans4[kMDimIdx]),
-        return);
+    FUSION_PASS_CHECK(outShapeTrans4[kBatchDimIdx] == 0 || batch % outShapeTrans4[kBatchDimIdx] != 0 ||
+                          outShapeTrans3[kBatchDimIdx] != outShapeTrans4[kMDimIdx],
+                      OPS_LOG_I(kPassName,
+                                "the firstdim of out_shape[%ld] should be factor of batch[%ld], "
+                                "and m_dim[%ld] should not be split.",
+                                outShapeTrans4[kBatchDimIdx], batch, outShapeTrans4[kMDimIdx]),
+                      return);
     batchSplitFactor = outShapeTrans4[kBatchDimIdx];
 }
 
@@ -464,7 +490,7 @@ bool CheckBatchMatMulNodePattern1(const GNode& bmmNode, GNodePtr& transNode1, co
     bool x2TransFlag = false;
     bmmNode.GetAttr("adj_x1", x1TransFlag);
     bmmNode.GetAttr("adj_x2", x2TransFlag);
-    FUSION_PASS_CHECK(x1TransFlag || x2TransFlag, OPS_LOG_I(kPassName, "bmm node's attr only support no trans"),
+    FUSION_PASS_CHECK(x1TransFlag || x2TransFlag, OPS_LOG_I(kPassName, "bmm node's attr only supports no trans"),
                       return false);
 
     TensorDesc x1Desc;
@@ -476,13 +502,13 @@ bool CheckBatchMatMulNodePattern1(const GNode& bmmNode, GNodePtr& transNode1, co
 
     bool isDynamic = IsUnknownShape(x1Desc.GetShape()) || IsUnknownShape(x2Desc.GetShape()) ||
                      IsUnknownShape(outputDesc.GetShape());
-    FUSION_PASS_CHECK(isDynamic, OPS_LOG_I(kPassName, "only support static shape"), return false);
+    FUSION_PASS_CHECK(isDynamic, OPS_LOG_I(kPassName, "only static shape is supported"), return false);
 
-    bool isBf16Fp16Fp32 = (ge::DT_FLOAT == x1Desc.GetDataType() || ge::DT_FLOAT16 == x1Desc.GetDataType() ||
-                           ge::DT_BF16 == x1Desc.GetDataType()) &&
+    bool isBf16Fp16Fp32 = (x1Desc.GetDataType() == ge::DT_FLOAT || x1Desc.GetDataType() == ge::DT_FLOAT16 ||
+                           x1Desc.GetDataType() == ge::DT_BF16) &&
                           x1Desc.GetDataType() == x2Desc.GetDataType() &&
                           x1Desc.GetDataType() == outputDesc.GetDataType();
-    FUSION_PASS_CHECK(!isBf16Fp16Fp32, OPS_LOG_I(kPassName, "only support bf16/fp16/fp32"), return false);
+    FUSION_PASS_CHECK(!isBf16Fp16Fp32, OPS_LOG_I(kPassName, "only bf16/fp16/fp32 are supported"), return false);
 
     FUSION_PASS_CHECK(x1Desc.GetShape().GetDimNum() != kAllowDim || x2Desc.GetShape().GetDimNum() != kAllowDim,
                       OPS_LOG_I(kPassName, "input shape dim is not as expected"), return false);
@@ -490,10 +516,10 @@ bool CheckBatchMatMulNodePattern1(const GNode& bmmNode, GNodePtr& transNode1, co
     auto inputShapeX2 = x2Desc.GetShape().GetDims();
     batch = inputShapeX2[kBatchDimIdx];
 
-    FUSION_PASS_CHECK(bmmNode.GetInputsSize() > kInputSizeWithoutBias, OPS_LOG_I(kPassName, "tbmm unsupport bias"),
-                      return false);
+    FUSION_PASS_CHECK(bmmNode.GetInputsSize() > kInputSizeWithoutBias,
+                      OPS_LOG_I(kPassName, "tbmm does not support bias"), return false);
 
-    if (currentPlat != "Ascend950") {
+    if (currentPlat != kPlatAscend950) {
         int64_t inputK = inputShapeX2[kMDimIdx];
         int64_t inputN = inputShapeX2[kNDimIdx];
         bool isFp32 = x1Desc.GetDataType() == ge::DT_FLOAT && x1Desc.GetDataType() == x2Desc.GetDataType() &&
@@ -509,10 +535,10 @@ bool CheckBatchMatMulNodePattern1(const GNode& bmmNode, GNodePtr& transNode1, co
             transNode1 = nullptr;
         }
         FUSION_PASS_CHECK(!(supportTransNode1 || notSupportTransNode1),
-                          OPS_LOG_I(kPassName, "bmm node's shape not support fusion"), return false);
+                          OPS_LOG_I(kPassName, "bmm node's shape does not support fusion"), return false);
     } else {
         FUSION_PASS_CHECK(transNode1 == nullptr && CheckOptimizedBatch(bmmNode),
-                          OPS_LOG_I(kPassName, "bmm node's shape not support fusion."), return false);
+                          OPS_LOG_I(kPassName, "bmm node's shape does not support fusion."), return false);
     }
 
     batchSplitFactor = 1;
@@ -526,7 +552,7 @@ bool CheckBatchMatMulNodePattern2(const GNode& bmmNode, TensorDesc& x1Desc, Tens
 {
     bool x1TransFlag = false;
     bmmNode.GetAttr("adj_x1", x1TransFlag);
-    FUSION_PASS_CHECK(x1TransFlag, OPS_LOG_I(kPassName, "bmm node's attr not support A trans"), return false);
+    FUSION_PASS_CHECK(x1TransFlag, OPS_LOG_I(kPassName, "bmm node's attr does not support A trans"), return false);
 
     bmmNode.GetInputDesc(kX1InputIdx, x1Desc);
     bmmNode.GetInputDesc(kX2InputIdx, x2Desc);
@@ -534,18 +560,19 @@ bool CheckBatchMatMulNodePattern2(const GNode& bmmNode, TensorDesc& x1Desc, Tens
 
     bool isDynamic = IsUnknownShape(x1Desc.GetShape()) || IsUnknownShape(x2Desc.GetShape()) ||
                      IsUnknownShape(outputDesc.GetShape());
-    FUSION_PASS_CHECK(isDynamic, OPS_LOG_I(kPassName, "only support static shape"), return false);
+    FUSION_PASS_CHECK(isDynamic, OPS_LOG_I(kPassName, "only static shape is supported"), return false);
 
     auto inputShapeX1 = x1Desc.GetShape().GetDims();
     auto inputShapeX2 = x2Desc.GetShape().GetDims();
 
     const std::string currentPlat = GetPlatform();
-    bool supportInnerAxis = (currentPlat == "Ascend950" ||
-                             inputShapeX1[kPattern2B1DimIdx] * inputShapeX1[kPattern2LastDimIdx] < 65536);
-    FUSION_PASS_CHECK(!supportInnerAxis, OPS_LOG_I(kPassName, "inner axis must <65536"), return false);
+    bool supportInnerAxis = (currentPlat == kPlatAscend950 ||
+                             inputShapeX1[kPattern2B1DimIdx] * inputShapeX1[kPattern2LastDimIdx] <
+                                 kPattern2InnerAxisLimit);
+    FUSION_PASS_CHECK(!supportInnerAxis, OPS_LOG_I(kPassName, "inner axis must be less than 65536"), return false);
 
-    FUSION_PASS_CHECK(bmmNode.GetInputsSize() > kInputSizeWithoutBias, OPS_LOG_I(kPassName, "tbmm unsupport bias"),
-                      return false);
+    FUSION_PASS_CHECK(bmmNode.GetInputsSize() > kInputSizeWithoutBias,
+                      OPS_LOG_I(kPassName, "tbmm does not support bias"), return false);
 
     return true;
 }
@@ -570,12 +597,12 @@ bool CheckPattern2Limit(const GNode& bmmNode)
         inputShapeX1[kPattern2B1DimIdx] != inputShapeX2[kPattern2B1DimIdx] ||
         (inputShapeX1[kPattern2LastDimIdx] != inputShapeX2[kPattern2DummyDimIdx] &&
          inputShapeX1[kPattern2LastDimIdx] != inputShapeX2[kPattern2LastDimIdx])) {
-        OPS_LOG_D(kPassName, "Pattern2 input shape not match A(B2,B1,1,K) B(1,B1,K,N)/(1,B1,N,K).");
+        OPS_LOG_D(kPassName, "Pattern2 input shape does not match A(B2,B1,1,K) B(1,B1,K,N)/(1,B1,N,K).");
         return false;
     }
     if (x1Desc.GetDataType() != ge::DT_FLOAT || x1Desc.GetDataType() != x2Desc.GetDataType() ||
         x1Desc.GetDataType() != outputDesc.GetDataType()) {
-        OPS_LOG_D(kPassName, "Pattern2 only support fp32.");
+        OPS_LOG_D(kPassName, "Pattern2 only supports fp32.");
         return false;
     }
     return true;
@@ -586,14 +613,14 @@ bool CheckPattern2Limit(const GNode& bmmNode)
 bool CheckBmmTransposePattern1(GNodePtr& transNode1, GNodePtr& transNode2)
 {
     FUSION_PASS_CHECK(CheckTransposeNode(transNode1, kPerm021),
-                      OPS_LOG_I(kPassName, "bmm node's attr not support A trans"), return true);
+                      OPS_LOG_I(kPassName, "bmm node's attr does not support A trans"), return true);
     if (!CheckTransposeNode(transNode2, kPerm021) || GetOutputConsumerCount(*transNode2, 0) != 1) {
         transNode2 = nullptr;
     }
     return false;
 }
 
-Status CollectTransposeNodesPattern1(GNode& bmmNode, const std::string& currentPlat, GNodePtr& transNode1,
+Status CollectTransposeNodesPattern1(const GNode& bmmNode, const std::string& currentPlat, GNodePtr& transNode1,
                                      GNodePtr& transNode2, GNodePtr& transNode3)
 {
     transNode1 = GetInputNode(bmmNode, 0);
@@ -601,26 +628,29 @@ Status CollectTransposeNodesPattern1(GNode& bmmNode, const std::string& currentP
     if (!CheckTransposeNode(transNode1, kPerm102)) {
         transNode1 = nullptr;
     }
-    if (currentPlat != "Ascend950") {
+    if (currentPlat != kPlatAscend950) {
         transNode2 = nullptr;
     } else {
         FUSION_PASS_CHECK(CheckBmmTransposePattern1(transNode1, transNode2),
-                          OPS_LOG_I(kPassName, "bmm node's attr not support trans"), return GRAPH_NOT_CHANGED);
+                          OPS_LOG_I(kPassName, "bmm node's attr does not support trans"), return GRAPH_NOT_CHANGED);
     }
     transNode3 = GetOutputNode(bmmNode, 0);
     FUSION_PASS_CHECK(!CheckTransposeNode(transNode3, kPerm102),
-                      OPS_LOG_I(kPassName, "bmm output node is invalid, not support fusion"), return GRAPH_NOT_CHANGED);
+                      OPS_LOG_I(kPassName, "bmm output node is invalid, fusion is not supported"),
+                      return GRAPH_NOT_CHANGED);
     if (transNode1 != nullptr && GetOutputConsumerCount(*transNode1, 0) > 1) {
         transNode1 = nullptr;
     }
     return SUCCESS;
 }
 
-Status CreateAndSetupTbmmNodePattern1(const GraphPtr& graph, GNode& bmmNode, GNodePtr& transNode1, GNodePtr& transNode2,
-                                      GNodePtr& transNode3, int64_t batchSplitFactor, GNode& tbmmNode)
+Status CreateAndSetupTbmmNodePattern1(const GraphPtr& graph, const GNode& bmmNode, GNodePtr& transNode1,
+                                      GNodePtr& transNode2, GNodePtr& transNode3, int64_t batchSplitFactor,
+                                      GNode& tbmmNode)
 {
     AscendString bmmName;
-    bmmNode.GetName(bmmName);
+    FUSION_PASS_CHECK(bmmNode.GetName(bmmName) != GRAPH_SUCCESS, OPS_LOG_E(kPassName, "Get bmm node name failed."),
+                      return FAILED);
     std::string tbmmName = std::string(bmmName.GetString()) + "_to_tranpose_batch_matmul";
     tbmmNode = CreateTransposeBatchMatMulNode(graph.get(), tbmmName);
 
@@ -658,8 +688,8 @@ Status CreateAndSetupTbmmNodePattern1(const GraphPtr& graph, GNode& bmmNode, GNo
     return SUCCESS;
 }
 
-void ReportFusionPattern1(GNode& bmmNode, GNodePtr& transNode1, GNodePtr& transNode2, GNodePtr& transNode3,
-                          GNode& tbmmNode, CustomPassContext& passContext)
+void ReportFusionPattern1(const GNode& bmmNode, GNodePtr& transNode1, GNodePtr& transNode2, GNodePtr& transNode3,
+                          const GNode& tbmmNode, CustomPassContext& passContext)
 {
     std::vector<GNode> nodesBeforeFuse;
     nodesBeforeFuse.emplace_back(bmmNode);
@@ -832,7 +862,7 @@ Status CreateInputReshapeNode(const GraphPtr& graph, GNode& bmmNode, const std::
     TensorDesc reshapeOutDesc = srcOutDesc;
     reshapeOutDesc.SetShape(ge::Shape(tbmmShape));
     reshapeOutDesc.SetOriginShape(ge::Shape(tbmmShape));
-    reshapeNode = CreateReshapeNode(graph.get(), namePrefix + "_Reshape_" + static_cast<char>(inputPort), srcOutDesc,
+    reshapeNode = CreateReshapeNode(graph.get(), namePrefix + "_Reshape_" + std::to_string(inputPort), srcOutDesc,
                                     reshapeOutDesc, tbmmShape);
     FUSION_PASS_CHECK(graph->RemoveEdge(*srcNode, srcOutPort, bmmNode, inputPort) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "remove edge failed."), return FAILED);
@@ -925,7 +955,8 @@ Status DoFusionPattern2(const GraphPtr& graph, GNode& bmmNode, CustomPassContext
                                        shapeY[kPattern2LastDimIdx]};
 
     AscendString bmmName;
-    bmmNode.GetName(bmmName);
+    FUSION_PASS_CHECK(bmmNode.GetName(bmmName) != GRAPH_SUCCESS, OPS_LOG_E(kPassName, "Get bmm node name failed."),
+                      return FAILED);
     std::string namePrefix = std::string(bmmName.GetString()) + "_cann";
 
     GNode reshape1Node;
@@ -989,14 +1020,14 @@ Status ProcessBatchMatMulNode(const GraphPtr& graph, GNode& bmmNode, CustomPassC
         OP_LOGI(kPassName, "Match pattern2, begin DoFusionPattern2.");
         auto status = DoFusionPattern2(graph, bmmNode, passContext);
         if (status != SUCCESS) {
-            OP_LOGI(kPassName, "Bmm Node in Pattern 2 not satisfy condition.");
+            OP_LOGI(kPassName, "Bmm Node in Pattern 2 does not satisfy condition.");
         }
         return status;
     }
     OP_LOGI(kPassName, "Match pattern1, begin DoFusionPattern1.");
     auto status = DoFusionPattern1(graph, bmmNode, currentPlat, passContext);
     if (status != SUCCESS) {
-        OP_LOGI(kPassName, "Bmm Node in Pattern 1 not satisfy condition.");
+        OP_LOGI(kPassName, "Bmm Node in Pattern 1 does not satisfy condition.");
     }
     return status;
 }
