@@ -41,7 +41,7 @@ protected:
 
 TEST_F(sync_batch_norm_backward_elemt_test, test_case_001)
 {
-    size_t dataCount = 320;  // 稍大于 bigCoreDataNum=256
+    size_t dataCount = 320; // 稍大于 bigCoreDataNum=256
     size_t inputGradOutputByteSize = dataCount * sizeof(float);
     size_t inputSaveInputByteSize = dataCount * sizeof(float);
     size_t inputMeanByteSize = dataCount * sizeof(float);
