@@ -29,7 +29,7 @@ protected:
     bool MeetRequirements(const GNode& matchedNode) override;
     GraphUniqPtr Replacement(const GNode& matchedNode) override;
 
-    bool ValidateFilterDesc(const GNode& matchedNode, bool isArch35);
+    bool ValidateFilterDesc(const GNode& matchedNode);
     bool GetResizeDepthwiseFilterShape(const std::vector<int64_t>& oriShape, ge::Format format,
                                        std::vector<int64_t>& resizeShape);
 
@@ -38,7 +38,7 @@ private:
                              const ge::TensorDesc& outputDesc);
     void CreateBoundaryInputs(ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& iFilterHolder,
                               ge::es::EsTensorHolder& iGradOutputHolder, ge::es::EsTensorHolder& iInputSizeHolder);
-    bool BuildOptionalTranspose(ge::es::EsGraphBuilder& builder, bool isArch35, ge::Format originFormat,
+    bool BuildOptionalTranspose(ge::es::EsGraphBuilder& builder, ge::Format originFormat,
                                 const std::string& nodeNamePrefix, const ge::TensorDesc& filterDesc,
                                 ge::es::EsTensorHolder& iFilterHolder, ge::es::EsTensorHolder& reshapeInputHolder,
                                 ge::TensorDesc& reshapeInputDesc);
