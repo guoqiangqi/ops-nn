@@ -13,9 +13,9 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor* DualMatmulAdd(const aclTensor* x, const aclTensor* wHigh, const aclTensor* wLow,
-                               op::DataType outDtype, float wLowScale, int32_t yDtype,
-                               bool transposeX, bool transposeW, aclOpExecutor* executor);
+const aclTensor* DualMatmulAdd(const aclTensor* x, const aclTensor* wHigh, const aclTensor* wLow, op::DataType outDtype,
+                               float wLowScale, int32_t yDtype, bool transposeX, bool transposeW,
+                               aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // OP_API_INC_LEVEL0_DUAL_MATMUL_ADD_H_
