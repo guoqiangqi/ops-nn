@@ -264,6 +264,7 @@ aclnnStatus aclnnGemmGetWorkspaceSize(const aclTensor* A, const aclTensor* B, co
 
     // 950系列将Gemm的转置属性转换成tensor view后，复用Addmm的校验和计算图。
     if (IsNpuArch3510Series()) {
+        OP_LOGI("Gemm routes to Addmm on Ascend 950 series.");
         auto mat1 = CreateTransposeViewForAddmm(A, transA, uniqueExecutor.get());
         CHECK_RET(mat1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto mat2 = CreateTransposeViewForAddmm(B, transB, uniqueExecutor.get());
