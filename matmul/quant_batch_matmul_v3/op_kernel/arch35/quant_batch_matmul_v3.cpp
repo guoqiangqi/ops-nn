@@ -158,8 +158,17 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     (AscendC::IsSameType<type, half>::value || AscendC::IsSameType<type, bfloat16_t>::value)
 #define QBMMV3_IS_INT_SCALE_TYPE(type) \
     (AscendC::IsSameType<type, uint64_t>::value || AscendC::IsSameType<type, int64_t>::value)
-// Keep this compile-time gate aligned with SUPPORT_NON_MX_STREAMK_TILING_KEY. Host tiling additionally checks
-// per-tensor quant mode, bias/scale pairing, single-batch input, and all-SK scheduling for post-dequant bias.
+// Non-MX per-tensor StreamK template dtype combinations (bias is optional):
+// 1. x1/x2: int8, scale: uint64/int64, perTokenScale: null, bias: int32, y: fp16/bf16;
+// 2. x1/x2: int8, scale: fp32, perTokenScale: null, bias: int32/fp32, y: bf16;
+// 3. x1/x2: int8, scale: bf16, perTokenScale: null, bias: int32/bf16, y: bf16;
+// 4. x1/x2: fp8_e4m3fn/fp8_e5m2/hifloat8, scale: uint64/int64, perTokenScale: null, bias: fp32,
+//    y: fp16/bf16/fp32;
+// 5. x1/x2: fp8_e4m3fn/fp8_e5m2/hifloat8, scale/perTokenScale: fp32/fp32, bias: fp32,
+//    y: fp16/bf16/fp32. The two matrix input dtypes may be mixed within this FP8/HiFloat8 set.
+// INT32 bias and FP32 bias paired with encoded scale are accumulated by MMAD. Matching floating bias is applied
+// by the AIV epilogue.
+// Host tiling checks the bias/scale pairing, per-tensor mode, single batch, and all-SK post-dequant-bias schedule.
 #define QBMMV3_IS_INT8_PERTENSOR_STREAMK_TYPE_SUPPORTED                                                \
     (AscendC::IsSameType<DTYPE_X1, int8_t>::value && AscendC::IsSameType<DTYPE_X2, int8_t>::value &&   \
      ((QBMMV3_IS_INT_SCALE_TYPE(DTYPE_SCALE) && QBMMV3_IS_HALF_OR_BF16_TYPE(DTYPE_Y)) ||                \
@@ -264,8 +273,8 @@ constexpr CubeFormat format_y = CubeFormat::ND;
                                            cLayout, fullLoadMode>(x1, x2, scale, bias, pertokenScale, y, &tilingData); \
     } while (0)
 
-// Non-MX per-tensor StreamK keeps MMAD results unscaled in workspace. AIV reduces all K partials, applies X2
-// scale and an optional X1 scale, adds post-dequant bias when required, then casts and writes the final C tile.
+// Instantiate the dtype combinations listed above. MMAD writes unscaled partials to workspace; AIV reduces them,
+// applies scale and optional post-dequant bias, then casts and writes the final C tile.
 #define QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                      \
     do {                                                                                                             \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling);    \

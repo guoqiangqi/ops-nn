@@ -77,10 +77,16 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define SUPPORT_MX_WITHOUT_BATCH_TILING_KEY false
 #endif
 
-// Kernel type 15 is also used by the non-MX per-tensor StreamK path:
-// AIC MMAD -> raw split-K partials in workspace -> AIV reduction -> scale -> optional post-dequant bias -> C.
-// This block only limits compile-time dtype/layout combinations. Host tiling validates the per-tensor quant mode,
-// bias/scale pairing, single-batch input, and the all-SK requirement for post-dequant bias.
+// Non-MX per-tensor StreamK key dtype combinations (bias is optional and is validated by host tiling):
+// 1. x1/x2: int8, scale: uint64/int64, perTokenScale: null, bias: int32, y: fp16/bf16;
+// 2. x1/x2: int8, scale: fp32, perTokenScale: null, bias: int32/fp32, y: bf16;
+// 3. x1/x2: int8, scale: bf16, perTokenScale: null, bias: int32/bf16, y: bf16;
+// 4. x1/x2: fp8_e4m3fn/fp8_e5m2/hifloat8, scale: uint64/int64, perTokenScale: null, bias: fp32,
+//    y: fp16/bf16/fp32;
+// 5. x1/x2: fp8_e4m3fn/fp8_e5m2/hifloat8, scale/perTokenScale: fp32/fp32, bias: fp32,
+//    y: fp16/bf16/fp32. The two matrix input dtypes may be mixed within this FP8/HiFloat8 set.
+// This key block filters A/B, scale, output and ND/Weight-NZ layout. Host tiling additionally checks
+// per-tensor mode, perTokenScale/bias, single batch, and the all-SK requirement for post-dequant bias.
 #if defined(__CCE_AICORE__) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) && \
     defined(ORIG_DTYPE_Y) && defined(FORMAT_X2) && defined(FORMAT_ND) && defined(FORMAT_FRACTAL_NZ) &&         \
     defined(DT_INT8) && defined(DT_UINT64) && defined(DT_INT64) && defined(DT_FLOAT) && defined(DT_BF16) &&   \
@@ -89,13 +95,11 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
     ((dtype) == DT_FLOAT8_E4M3FN || (dtype) == DT_FLOAT8_E5M2 || (dtype) == DT_HIFLOAT8)
 #define QBMMV3_IS_HALF_OR_BF16_DTYPE_TPL(dtype) ((dtype) == DT_FLOAT16 || (dtype) == DT_BF16)
 #define QBMMV3_IS_INT_SCALE_DTYPE_TPL(dtype) ((dtype) == DT_UINT64 || (dtype) == DT_INT64)
-// INT8 supports an encoded integer scale with FP16/BF16 output, or an FP32/BF16 scale with BF16 output.
 #define QBMMV3_IS_INT8_PERTENSOR_STREAMK_TPL                                                            \
     ((ORIG_DTYPE_X1 == DT_INT8) && (ORIG_DTYPE_X2 == DT_INT8) &&                                        \
      ((QBMMV3_IS_INT_SCALE_DTYPE_TPL(ORIG_DTYPE_SCALE) &&                                               \
        QBMMV3_IS_HALF_OR_BF16_DTYPE_TPL(ORIG_DTYPE_Y)) ||                                               \
       ((ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16) && ORIG_DTYPE_Y == DT_BF16)))
-// FP8/HiFloat8 supports an encoded integer X2 scale, or FP32 X1/X2 scales validated by host tiling.
 #define QBMMV3_IS_FP8_PERTENSOR_STREAMK_TPL                                                             \
     (QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(ORIG_DTYPE_X1) &&                                                  \
      QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(ORIG_DTYPE_X2) &&                                                  \
