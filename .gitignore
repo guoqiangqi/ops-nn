@@ -51,6 +51,9 @@ cmake-build-release
 *.tmp
 *.temp
 
+# Local code analysis cache
+.ua/
+
 # ModelArts
 .arts
 
