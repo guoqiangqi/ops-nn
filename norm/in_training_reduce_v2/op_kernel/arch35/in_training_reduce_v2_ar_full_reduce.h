@@ -210,11 +210,11 @@ private:
             RegTensor<float> x;
             RegTensor<float> sum;
 
+            uint32_t sreg0 = reduceNum;
+            MaskReg pregLoop = UpdateMask<float>(sreg0);
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
             for (uint16_t i = 0; i < curRows; i++) {
-                uint32_t sreg0 = reduceNum;
-                MaskReg pregLoop = UpdateMask<float>(sreg0);
                 LoadTensorForDtypeTIn<T_X>(xInUb, x, pregLoop, i * numColAlign);
                 ReduceSum(sum, x, pregLoop); // Σx：对原始 x 规约
                 StoreOneElementForDtypeTOut<T_SUM>(sumUb, sum, pregOne, i);
@@ -230,11 +230,11 @@ private:
             RegTensor<float> x;
             RegTensor<float> vsq;
 
+            uint32_t sreg0 = reduceNum;
+            MaskReg pregLoop = UpdateMask<float>(sreg0);
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
             for (uint16_t i = 0; i < curRows; i++) {
-                uint32_t sreg0 = reduceNum;
-                MaskReg pregLoop = UpdateMask<float>(sreg0);
                 LoadTensorForDtypeTIn<T_X>(xInUb, x, pregLoop, i * numColAlign);
                 Mul(x, x, x, pregLoop);      // 先逐元素平方
                 ReduceSum(vsq, x, pregLoop); // Σx²：对平方值规约
@@ -256,8 +256,8 @@ private:
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg pregTail = UpdateMask<float>(tailLen);
             for (uint16_t i = 0; i < curRows; ++i) {
-                MaskReg pregTail = UpdateMask<float>(tailLen);
                 LoadTensorForDtypeTIn<T_X>(xInUb, x, pregFull, i * numColAlign);
                 LoadTensorForDtypeTIn<T_X>(xInUb + VL_FP32, xFold, pregTail, i * numColAlign);
                 ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregTail);
@@ -280,8 +280,8 @@ private:
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg pregTail = UpdateMask<float>(tailLen);
             for (uint16_t i = 0; i < curRows; ++i) {
-                MaskReg pregTail = UpdateMask<float>(tailLen);
                 LoadTensorForDtypeTIn<T_X>(xInUb, x, pregFull, i * numColAlign);
                 LoadTensorForDtypeTIn<T_X>(xInUb + VL_FP32, xFold, pregTail, i * numColAlign);
                 ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregTail);
