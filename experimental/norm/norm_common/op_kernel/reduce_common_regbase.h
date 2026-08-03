@@ -528,4 +528,4 @@ __aicore__ inline void ComputeMultiLevelRstd(LocalTensor<float>& dstLocal, uint3
 }
 } // namespace NormCommon
 
-#endif // _REDUCE_COMMON_REBASE_H_
+#endif // REDUCE_COMMON_REGBASE_H_RMS_NORM
