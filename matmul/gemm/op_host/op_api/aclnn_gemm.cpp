@@ -213,14 +213,9 @@ static const aclTensor* CreateTransposeViewForAddmm(const aclTensor* tensor, int
         return tensor;
     }
 
-    auto viewShape = tensor->GetViewShape();
+    auto viewShape = SwapLastTwoDimValue(tensor->GetViewShape());
     auto viewStrides = tensor->GetViewStrides();
-    auto dim0 = viewShape.GetDim(0);
-    viewShape.SetDim(0, viewShape.GetDim(1));
-    viewShape.SetDim(1, dim0);
-    auto stride0 = viewStrides[0];
-    viewStrides[0] = viewStrides[1];
-    viewStrides[1] = stride0;
+    std::swap(viewStrides[0], viewStrides[1]);
 
     return executor->CreateView(tensor, viewShape, tensor->GetStorageShape(), viewStrides, tensor->GetViewOffset());
 }
