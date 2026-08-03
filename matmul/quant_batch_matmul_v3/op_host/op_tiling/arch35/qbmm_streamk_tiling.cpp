@@ -255,22 +255,35 @@ bool AddMte2TensorBytes(uint64_t repeatCnt, uint64_t outerDim, uint64_t innerDim
 
 uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, uint64_t mCnt, uint64_t nCnt)
 {
-    uint64_t scaleBytes = GetDtypeBytes(inputParams.scaleDtype);
-    uint64_t pertokenScaleBytes = GetDtypeBytes(inputParams.perTokenScaleDtype);
-    if (scaleBytes == 0UL || pertokenScaleBytes == 0UL) {
+    if (GetDtypeBytes(inputParams.scaleDtype) == 0UL ||
+        ((inputParams.isMxPerGroup || inputParams.isDoubleScale) &&
+         GetDtypeBytes(inputParams.perTokenScaleDtype) == 0UL)) {
         return 0UL;
+    }
+
+    uint64_t totalBytes = 0UL;
+    bool ok = AddMte2TensorBytes(nCnt, inputParams.mSize, inputParams.kSize, inputParams.aDtype, totalBytes) &&
+              AddMte2TensorBytes(mCnt, inputParams.nSize, inputParams.kSize, inputParams.bDtype, totalBytes);
+    if (!ok) {
+        return UINT64_SATURATED;
+    }
+
+    if (!inputParams.isMxPerGroup) {
+        // Non-MX per-tensor input carries one X2 scale scalar and an optional X1 scale scalar.
+        ok = AddMte2TensorBytes(1UL, 1UL, 1UL, inputParams.scaleDtype, totalBytes);
+        if (inputParams.isDoubleScale) {
+            ok = ok && AddMte2TensorBytes(1UL, 1UL, 1UL, inputParams.perTokenScaleDtype, totalBytes);
+        }
+        return ok ? totalBytes : UINT64_SATURATED;
     }
 
     uint64_t scaleK = SaturatingMul(SafeCeilDiv(inputParams.kSize, MXFP_DIVISOR_SIZE), MXFP_MULTI_BASE_SIZE);
     if (scaleK == UINT64_SATURATED) {
         return UINT64_SATURATED;
     }
-
-    uint64_t totalBytes = 0UL;
-    bool ok = AddMte2TensorBytes(nCnt, inputParams.mSize, inputParams.kSize, inputParams.aDtype, totalBytes) &&
-              AddMte2TensorBytes(mCnt, inputParams.nSize, inputParams.kSize, inputParams.bDtype, totalBytes) &&
-              AddMte2TensorBytes(nCnt, inputParams.mSize, scaleK, inputParams.perTokenScaleDtype, totalBytes) &&
-              AddMte2TensorBytes(mCnt, inputParams.nSize, scaleK, inputParams.scaleDtype, totalBytes);
+    // MX scale tensors use [M, ceil(K / 64) * 2] and [ceil(K / 64) * 2, N] layouts.
+    ok = AddMte2TensorBytes(nCnt, inputParams.mSize, scaleK, inputParams.perTokenScaleDtype, totalBytes) &&
+         AddMte2TensorBytes(mCnt, inputParams.nSize, scaleK, inputParams.scaleDtype, totalBytes);
     return ok ? totalBytes : UINT64_SATURATED;
 }
 
