@@ -72,7 +72,6 @@ static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
 // 获取平台信息（核数 / UB 容量动态获取）
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
 {
-    const char* opName = context->GetNodeName();
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
@@ -82,12 +81,12 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
     }
     if (*coreNum == 0) {
         *coreNum = 1;
-        OP_LOGW(opName, "GetCoreNumAiv/Aic both 0, fallback to coreNum=1");
+        OP_LOGW(context, "GetCoreNumAiv/Aic both 0, fallback to coreNum=1");
     }
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubSize);
     if (*ubSize == 0) {
         *ubSize = DEFAULT_UB_SIZE;
-        OP_LOGW(opName, "ubSize is 0, fallback to 192KB");
+        OP_LOGW(context, "ubSize is 0, fallback to 192KB");
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -103,10 +102,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto varShape = EnsureNotScalar(inputVar->GetStorageShape());
     *totalElements = varShape.GetShapeSize();
 
-    if (varShape.GetDimNum() > MAX_DIM_NUM) {
-        OP_LOGE(opName, "The dim num of var must be less than or equal to 8, got %zu", varShape.GetDimNum());
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(varShape.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName, "var", std::to_string(varShape.GetDimNum()).c_str(),
+                                                         "The dim num of var must be less than or equal to 8"),
+                return ge::GRAPH_FAILED);
 
     auto inputAccum = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputAccum);
@@ -115,7 +114,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
     auto gradShape = EnsureNotScalar(inputGrad->GetStorageShape());
     if (varShape != accumShape || varShape != gradShape) {
-        OP_LOGE(opName, "var, accum, grad shapes must be identical");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "var, accum, grad", "var, accum, grad",
+                                               "var, accum, grad shapes must be identical");
         return ge::GRAPH_FAILED;
     }
 
@@ -125,39 +125,38 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 
     const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     if (supportedDtypes.count(*dataType) == 0) {
-        OP_LOGE(opName, "var dtype is unsupported, expected DT_FLOAT, DT_FLOAT16, DT_BF16");
+        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "var", "unsupported", "DT_FLOAT, DT_FLOAT16, DT_BF16");
         return ge::GRAPH_FAILED;
     }
 
     auto varFormat = inputDesc->GetFormat().GetStorageFormat();
-    if (varFormat != ge::FORMAT_ND) {
-        OP_LOGE(opName, "var format must be ND, got %d", static_cast<int32_t>(varFormat));
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(varFormat != ge::FORMAT_ND,
+                OP_LOGE(opName, "var format must be ND, got %d", static_cast<int32_t>(varFormat)),
+                return ge::GRAPH_FAILED);
 
     auto accumDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, accumDesc);
     if (accumDesc->GetDataType() != *dataType) {
-        OP_LOGE(opName, "accum dtype mismatch, expected same as var");
+        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "accum", "mismatch", "same as var");
         return ge::GRAPH_FAILED;
     }
     auto gradDesc = context->GetInputDesc(3);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradDesc);
     if (gradDesc->GetDataType() != *dataType) {
-        OP_LOGE(opName, "grad dtype mismatch, expected same as var");
+        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "grad", "mismatch", "same as var");
         return ge::GRAPH_FAILED;
     }
 
     auto lrDesc = context->GetInputDesc(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, lrDesc);
     if (lrDesc->GetDataType() != ge::DT_FLOAT) {
-        OP_LOGE(opName, "lr dtype is not float32, expected DT_FLOAT");
+        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "lr", "not float32", "DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
     auto momentumDesc = context->GetInputDesc(4);
     OP_CHECK_NULL_WITH_CONTEXT(context, momentumDesc);
     if (momentumDesc->GetDataType() != ge::DT_FLOAT) {
-        OP_LOGE(opName, "momentum dtype is not float32, expected DT_FLOAT");
+        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "momentum", "not float32", "DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
 
@@ -165,14 +164,14 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, lrShape);
     auto lrStorageShape = lrShape->GetStorageShape();
     if (!lrStorageShape.IsScalar() && lrStorageShape.GetShapeSize() != 1) {
-        OP_LOGE(opName, "lr must be scalar or size=1");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "lr", "not scalar", "lr must be scalar or size=1");
         return ge::GRAPH_FAILED;
     }
     auto momentumShape = context->GetInputShape(4);
     OP_CHECK_NULL_WITH_CONTEXT(context, momentumShape);
     auto momentumStorageShape = momentumShape->GetStorageShape();
     if (!momentumStorageShape.IsScalar() && momentumStorageShape.GetShapeSize() != 1) {
-        OP_LOGE(opName, "momentum must be scalar or size=1");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "momentum", "not scalar", "momentum must be scalar or size=1");
         return ge::GRAPH_FAILED;
     }
 
@@ -236,36 +235,27 @@ static void CalcBlockTiling(InplaceApplyKerasMomentumTilingData* tiling, int64_t
 
 static ge::graphStatus InplaceApplyKerasMomentumTilingFunc(gert::TilingContext* context)
 {
-    const char* opName = context->GetNodeName();
-    OP_LOGI(opName, "Enter InplaceApplyKerasMomentumTilingFunc");
+    OP_LOGI(context->GetNodeName(), "Enter InplaceApplyKerasMomentumTilingFunc");
 
     uint64_t ubSize;
     int64_t coreNum;
-    if (GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(opName, "GetPlatformInfo error");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalElements;
     ge::DataType dataType;
     uint8_t useNesterov = 0;
-    if (GetShapeAttrsInfo(context, &totalElements, &dataType, &useNesterov) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(opName, "GetShapeAttrsInfo error");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(GetShapeAttrsInfo(context, &totalElements, &dataType, &useNesterov) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
-    if (GetWorkspaceSize(context) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(opName, "GetWorkspaceSize error");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     InplaceApplyKerasMomentumTilingData* tiling = context->GetTilingData<InplaceApplyKerasMomentumTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    if (memset_s(tiling, sizeof(InplaceApplyKerasMomentumTilingData), 0, sizeof(InplaceApplyKerasMomentumTilingData)) !=
-        EOK) {
-        OP_LOGE(opName, "memset tiling error");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(memset_s(tiling, sizeof(InplaceApplyKerasMomentumTilingData), 0,
+                         sizeof(InplaceApplyKerasMomentumTilingData)) != EOK,
+                OP_LOGE(context, "memset tiling error"), return ge::GRAPH_FAILED);
 
     uint32_t dtypeSize = (dataType == ge::DT_FLOAT) ? FP32_DTYPE_SIZE : HALF_DTYPE_SIZE;
     uint32_t minDtypeBits = dtypeSize * 8;
@@ -273,7 +263,7 @@ static ge::graphStatus InplaceApplyKerasMomentumTilingFunc(gert::TilingContext* 
     if (totalElements == 0) {
         tiling->totalElements = 0;
         context->SetBlockDim(1);
-        OP_LOGD(opName, "empty tensor path | dtype=%d", static_cast<int>(dataType));
+        OP_LOGD(context, "InplaceApplyKerasMomentum: empty tensor path | dtype=%d", static_cast<int>(dataType));
         return ge::GRAPH_SUCCESS;
     }
 
@@ -285,8 +275,8 @@ static ge::graphStatus InplaceApplyKerasMomentumTilingFunc(gert::TilingContext* 
 
     context->SetBlockDim(tiling->blockNum);
 
-    OP_LOGD(opName,
-            "dtype=%d | useNesterov=%u | "
+    OP_LOGD(context,
+            "InplaceApplyKerasMomentum: dtype=%d | useNesterov=%u | "
             "totalElements=%ld, tileLength=%u, blockFormer=%u, blockNum=%u",
             static_cast<int>(dataType), useNesterov, totalElements, tiling->tileLength, tiling->blockFormer,
             tiling->blockNum);
