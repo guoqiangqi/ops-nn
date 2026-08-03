@@ -67,7 +67,9 @@ protected:
     void Reset();
 
 private:
-    const char* opName = "BatchNormWelfordReduce";
+    // 不再声明本类私有的 opName：基类 BatchNormTilingBase 已有同名 protected 成员，
+    // 并在 GetPlatformInfo 中赋值为 context_->GetNodeName()。此前的私有声明遮蔽了它，
+    // 又在 Reset() 中被置为 nullptr 且无处赋回，导致本文件所有 OP_LOGE 都打成 nil。
     int64_t binaryAddQuotient;
     int64_t parallelN;
     BatchNormWelfordRegbaseTilingData tilingData;
@@ -75,7 +77,6 @@ private:
 
 void BatchNormWelfordReduceTilingBase::Reset()
 {
-    opName = nullptr;
     binaryAddQuotient = 0;
     parallelN = 0;
     return;

@@ -214,18 +214,12 @@ ge::graphStatus BatchNormV3WelfordReduceTilingBase::GetShapeAttrsInfo()
         for (size_t i = static_cast<size_t>(DIM_2); i < xStorageShape.GetDimNum(); ++i) {
             r0 *= xStorageShape.GetDim(i);
         }
-        tilingData.set_r1(r1);
-        tilingData.set_a0(a0);
-        tilingData.set_r0(r0);
     } else if (format == FORMAT_NCHW) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NCHW_DIM_NUM,
             OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x",
                                          std::to_string(xStorageShape.GetDimNum()).c_str(), "4D with NCHW format"),
             return ge::GRAPH_FAILED);
-        tilingData.set_r1(xStorageShape.GetDim(DIM_0));
-        tilingData.set_a0(xStorageShape.GetDim(DIM_1));
-        tilingData.set_r0(xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3));
         r1 = xStorageShape.GetDim(DIM_0);
         a0 = xStorageShape.GetDim(DIM_1);
         r0 = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
@@ -238,9 +232,6 @@ ge::graphStatus BatchNormV3WelfordReduceTilingBase::GetShapeAttrsInfo()
         r1 = xStorageShape.GetDim(DIM_0);
         a0 = xStorageShape.GetDim(DIM_1);
         r0 = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3) * xStorageShape.GetDim(DIM_4);
-        tilingData.set_r1(r1);
-        tilingData.set_a0(a0);
-        tilingData.set_r0(r0);
     } else if (format == FORMAT_NHWC) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NHWC_DIM_NUM,
@@ -250,9 +241,6 @@ ge::graphStatus BatchNormV3WelfordReduceTilingBase::GetShapeAttrsInfo()
         r1 = xStorageShape.GetDim(DIM_0) * xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2);
         a0 = xStorageShape.GetDim(DIM_3);
         r0 = 1;
-        tilingData.set_r1(r1);
-        tilingData.set_a0(a0);
-        tilingData.set_r0(r0);
     } else if (format == FORMAT_NDHWC) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NDHWC_DIM_NUM,
@@ -263,14 +251,16 @@ ge::graphStatus BatchNormV3WelfordReduceTilingBase::GetShapeAttrsInfo()
              xStorageShape.GetDim(DIM_3);
         a0 = xStorageShape.GetDim(DIM_4);
         r0 = 1;
-        tilingData.set_r1(r1);
-        tilingData.set_a0(a0);
-        tilingData.set_r0(r0);
     } else {
         OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", ge::TypeUtils::FormatToSerialString(format).c_str(),
                                    "ND, NCHW, NCDHW, NHWC or NDHWC");
         return ge::GRAPH_FAILED;
     }
+
+    // 五个分支只负责折算出 (r1, a0, r0)，setter 在此统一调用一次，避免逐分支重复。
+    tilingData.set_r1(r1);
+    tilingData.set_a0(a0);
+    tilingData.set_r0(r0);
     return ge::GRAPH_SUCCESS;
 }
 
