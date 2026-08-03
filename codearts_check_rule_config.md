@@ -1098,7 +1098,7 @@ const char* const VERSION = "V100"; // 符合：跟随类型（可选"*"两边�
 
 ```CPP
 // 不符合：行尾有空格
-void Foo(int x); 
+void Foo(int x);    
 ```
 
 场景2：小括号内两侧有空格
