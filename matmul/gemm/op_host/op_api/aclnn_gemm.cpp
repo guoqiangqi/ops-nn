@@ -58,7 +58,7 @@ static inline bool CheckNotNull(const aclTensor* A, const aclTensor* B, const ac
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series();
+    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
 }
 
 static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const aclTensor* C, const aclTensor* out)
