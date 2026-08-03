@@ -84,7 +84,7 @@
         ```bash
         # 静态库文件路径
         static_lib_path=""
-        
+
         # 环境变量生效
         if [ -n "$ASCEND_INSTALL_PATH" ]; then
             _ASCEND_INSTALL_PATH=$ASCEND_INSTALL_PATH
@@ -93,9 +93,9 @@
         else
             _ASCEND_INSTALL_PATH="/usr/local/Ascend/cann"
         fi
-        
+
         source ${_ASCEND_INSTALL_PATH}/bin/setenv.bash
-        
+
         # 编译可执行文件
         g++ test_aclnn_transpose_batch_mat_mul.cpp \
         -I ${static_lib_path}/include \
@@ -108,7 +108,7 @@
         -lpthread -lmmpa -lmetadef -lascendalog -lregister -lopp_registry -lops_base -lascendcl -ltiling_api -lplatform \
         -ldl -lc_sec -lnnopbase -lruntime -lerror_manager -lunified_dlog \
         -o test_aclnn_transpose_batch_mat_mul   # 替换为实际算子可执行文件名
-        
+
         # 执行程序
         ./test_aclnn_transpose_batch_mat_mul
         ```
@@ -241,7 +241,7 @@
    {
        int32_t deviceId = 0;
        aclrtStream stream;
-       
+
        auto ret = aclnnAddExampleTest(deviceId, stream);
        // 释放device资源以及acl去初始化
        aclrtDestroyStream(stream);
@@ -269,18 +269,18 @@
         add_compile_options(-std=c++11)
 
         # 设置编译输出目录为当前目录下的bin文件夹
-        set(CMAKE_RUNTIME_OUTPUT_DIRECTORY  "./bin")    
+        set(CMAKE_RUNTIME_OUTPUT_DIRECTORY  "./bin")
 
         # 设置调试和发布模式的编译选项
         set(CMAKE_CXX_FLAGS_DEBUG "-fPIC -O0 -g -Wall")
         set(CMAKE_CXX_FLAGS_RELEASE "-fPIC -O2 -Wall")
 
         # 添加可执行文件（自定义：替换为实际调用算子的*.cpp文件）
-        add_executable(${test_aclnn_op_name}              
-        ${test_aclnn_op_name}.cpp)         
+        add_executable(${test_aclnn_op_name}
+        ${test_aclnn_op_name}.cpp)
 
         # ASCEND_PATH（如遇CANN包路径有误，请根据实际路径修改）
-        if(NOT "$ENV{ASCEND_HOME_PATH}" STREQUAL "")      
+        if(NOT "$ENV{ASCEND_HOME_PATH}" STREQUAL "")
             set(ASCEND_PATH $ENV{ASCEND_HOME_PATH})
         else()
             set(ASCEND_PATH "/usr/local/Ascend/cann")
@@ -296,7 +296,7 @@
         endforeach()
 
         if(NOT DEFINED TARGET_SUBDIR)
-            message(FATAL_ERROR "在路径${ASCEND_PATH}中未找到自定义算子包") 
+            message(FATAL_ERROR "在路径${ASCEND_PATH}中未找到自定义算子包")
         endif()
 
         # 设置头文件路径
@@ -310,7 +310,7 @@
         )
 
         # 链接所需的动态库（自定义：替换为实际算子可执行文件）
-        target_link_libraries(${test_aclnn_op_name} PRIVATE    
+        target_link_libraries(${test_aclnn_op_name} PRIVATE
             ${ASCEND_PATH}/lib64/libascendcl.so
             ${ASCEND_PATH}/lib64/libnnopbase.so
             ${TARGET_SUBDIR}/op_api/lib/libcust_opapi.so      # 链接自定义算子库文件
@@ -319,7 +319,7 @@
             "-Wl,-rpath,${TARGET_SUBDIR}/op_api/lib"
         )
 
-        # 安装目标文件到bin目录（自定义：替换为实际算子可执行文件）  
+        # 安装目标文件到bin目录（自定义：替换为实际算子可执行文件）
         install(TARGETS ${test_aclnn_op_name} DESTINATION ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
         ```
 
@@ -329,43 +329,43 @@
         cmake_minimum_required(VERSION 3.14)
         # 设置工程名
         project(ACLNN_EXAMPLE)
-        
+
         # 设置C++编译标准
         add_compile_options(-std=c++11)
-        
+
         # 设置编译输出目录为当前目录下的bin文件夹
         set(CMAKE_RUNTIME_OUTPUT_DIRECTORY  "./bin")
-        
+
         # 设置调试和发布模式的编译选项
         set(CMAKE_CXX_FLAGS_DEBUG "-fPIC -O0 -g -Wall")
         set(CMAKE_CXX_FLAGS_RELEASE "-fPIC -O2 -Wall")
-        
+
         # 添加可执行文件（自定义：替换为实际调用算子的*.cpp文件）
         add_executable(${test_aclnn_op_name}
         ${test_aclnn_op_name}.cpp)
-        
+
         # ASCEND_PATH（如遇CANN包路径有误，请根据实际路径修改）
         if(NOT "$ENV{ASCEND_HOME_PATH}" STREQUAL "")
             set(ASCEND_PATH $ENV{ASCEND_HOME_PATH})
         else()
             set(ASCEND_PATH "/usr/local/Ascend/cann")
         endif()
-        
+
         # 设置头文件路径
         set(INCLUDE_BASE_DIR "${ASCEND_PATH}/include")
         include_directories(
             ${INCLUDE_BASE_DIR}
             ${ASCEND_PATH}/include/aclnnop
         )
-        
+
         # 链接所需的动态库（自定义：替换为实际算子可执行文件）
         target_link_libraries(${test_aclnn_op_name} PRIVATE
             ${ASCEND_PATH}/lib64/libascendcl.so
             ${ASCEND_PATH}/lib64/libnnopbase.so
             ${ASCEND_PATH}/lib64/libopapi_nn.so            # 链接内置算子库文件
         )
-        
-        # 安装目标文件到bin目录（自定义：替换为实际算子可执行文件）  
+
+        # 安装目标文件到bin目录（自定义：替换为实际算子可执行文件）
         install(TARGETS ${test_aclnn_op_name} DESTINATION ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
         ```
 
