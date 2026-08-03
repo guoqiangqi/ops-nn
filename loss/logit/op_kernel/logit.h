@@ -171,17 +171,25 @@ __aicore__ inline void LogitND<T>::ComputeStepOne(int64_t dataCount)
     Compare(selMaskThree, x1TensorFp32, x1TensorFp32, CMPMODE::EQ, tmpDataCount);
     PipeBarrier<PIPE_V>();
 
-    CompareScalar(selMaskOne, x1TensorFp32, (float)eps, CMPMODE::GE, tmpDataCount);
-    PipeBarrier<PIPE_V>();
+    if (eps > static_cast<float>(0.5)) {
+        CompareScalar(selMaskOne, x1TensorFp32, (float)eps, CMPMODE::GE, tmpDataCount);
+        PipeBarrier<PIPE_V>();
 
-    CompareScalar(selMaskTwo, x1TensorFp32, (float)hi, CMPMODE::LE, tmpDataCount);
-    PipeBarrier<PIPE_V>();
+        CompareScalar(selMaskTwo, x1TensorFp32, (float)hi, CMPMODE::LE, tmpDataCount);
+        PipeBarrier<PIPE_V>();
 
-    Select(x1TensorFp32, selMaskTwo, x1TensorFp32, (float)hi, SELMODE::VSEL_TENSOR_SCALAR_MODE, dataCount);
-    PipeBarrier<PIPE_V>();
+        Select(x1TensorFp32, selMaskTwo, x1TensorFp32, (float)hi, SELMODE::VSEL_TENSOR_SCALAR_MODE, dataCount);
+        PipeBarrier<PIPE_V>();
 
-    Select(x1TensorFp32, selMaskOne, x1TensorFp32, (float)eps, SELMODE::VSEL_TENSOR_SCALAR_MODE, dataCount);
-    PipeBarrier<PIPE_V>();
+        Select(x1TensorFp32, selMaskOne, x1TensorFp32, (float)eps, SELMODE::VSEL_TENSOR_SCALAR_MODE, dataCount);
+        PipeBarrier<PIPE_V>();
+    } else {
+        Mins(x1TensorFp32, x1TensorFp32, static_cast<float>(hi), tmpDataCount);
+        PipeBarrier<PIPE_V>();
+
+        Maxs(x1TensorFp32, x1TensorFp32, static_cast<float>(eps), tmpDataCount);
+        PipeBarrier<PIPE_V>();
+    }
 
     Select(x1TensorFp32, selMaskThree, x1TensorFp32, (float)nanValue, SELMODE::VSEL_TENSOR_SCALAR_MODE, dataCount);
     PipeBarrier<PIPE_V>();
