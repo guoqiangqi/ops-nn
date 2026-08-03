@@ -237,8 +237,8 @@ TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_002)
 // ---------- ascend950 (regbase) tiling cases ----------
 // faked Ascend950 platform; quant_shape is the shape used for both scales(idx5) and zero_points(idx6)
 // (per-channel -> gamma_shape; per_tensor -> scalar [1]). bias(idx4) is always gamma_shape (broadcast).
-static void RunRegbaseTilingCase(const gert::StorageShape& input_shape, const gert::StorageShape& gamma_shape,
-                                 const gert::StorageShape& out_shape, const gert::StorageShape& quant_shape,
+static void RunRegbaseTilingCase(gert::StorageShape& input_shape, gert::StorageShape& gamma_shape,
+                                 gert::StorageShape& out_shape, gert::StorageShape& quant_shape,
                                  int64_t axis, ge::DataType xDtype, ge::DataType scaleDtype, uint32_t expectedKey,
                                  uint32_t expectedBlockDim)
 {
@@ -295,7 +295,7 @@ static void RunRegbaseTilingCase(const gert::StorageShape& input_shape, const ge
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input_shape, &input_shape, &gamma_shape, &gamma_shape, &gamma_shape,
                                     &quant_shape, &quant_shape})
-                      .OutputShapes({&out_shape, &out_shape})
+                      .OutputShapes(std::vector<gert::StorageShape*>{&out_shape, &out_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
