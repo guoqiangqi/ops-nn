@@ -979,6 +979,44 @@ TEST(QuantBatchMatmulV3StreamKPostDequantBias, SupportsDoubleFp32ScaleWithFp32Bi
     EXPECT_FALSE(tiling.IsPostDequantBiasScheduleSupported(33UL));
 }
 
+TEST(QuantBatchMatmulV3StreamKPostDequantBias, SupportsInt8MatchingFloatingBiasOnlyForAllSk)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    auto& input = tiling.inputParams_;
+    input.aFormat = ge::FORMAT_ND;
+    input.bFormat = ge::FORMAT_ND;
+    input.cFormat = ge::FORMAT_ND;
+    input.aDtype = ge::DT_INT8;
+    input.bDtype = ge::DT_INT8;
+    input.cDtype = ge::DT_BF16;
+    input.scaleDtype = ge::DT_FLOAT;
+    input.biasDtype = ge::DT_FLOAT;
+    input.isPerTensor = true;
+    input.isDoubleScale = false;
+    input.hasBias = true;
+
+    tiling.compileInfo_.aicNum = 32U;
+
+    EXPECT_TRUE(tiling.IsPostDequantBiasInput());
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+    EXPECT_TRUE(tiling.IsPostDequantBiasScheduleSupported(31UL));
+    EXPECT_FALSE(tiling.IsPostDequantBiasScheduleSupported(32UL));
+
+    input.scaleDtype = ge::DT_BF16;
+    input.biasDtype = ge::DT_BF16;
+    EXPECT_TRUE(tiling.IsPostDequantBiasInput());
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+
+    input.biasDtype = ge::DT_FLOAT;
+    EXPECT_FALSE(tiling.IsPostDequantBiasInput());
+    EXPECT_FALSE(tiling.IsPertensorStreamKInput());
+
+    input.scaleDtype = ge::DT_FLOAT;
+    input.biasDtype = ge::DT_BF16;
+    EXPECT_FALSE(tiling.IsPostDequantBiasInput());
+    EXPECT_FALSE(tiling.IsPertensorStreamKInput());
+}
+
 TEST_P(TestQuantBatchMatmulV3Tiling, generalTest) { GetParam().Test(); }
 
 static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParams910B2 = GetParams("Ascend910B2");

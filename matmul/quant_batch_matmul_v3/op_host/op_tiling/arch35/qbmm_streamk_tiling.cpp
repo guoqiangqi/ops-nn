@@ -867,15 +867,24 @@ bool QBMMV3StreamKTiling::IsMxInput() const
 
 bool QBMMV3StreamKTiling::IsPostDequantBiasInput() const
 {
-    return inputParams_.isDoubleScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
-           inputParams_.perTokenScaleDtype == ge::DT_FLOAT && inputParams_.hasBias &&
-           inputParams_.biasDtype == ge::DT_FLOAT;
+    const bool isInt8 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8;
+    const bool isInt8SingleScale =
+        isInt8 && !inputParams_.isDoubleScale && inputParams_.hasBias &&
+        (inputParams_.scaleDtype == ge::DT_FLOAT || inputParams_.scaleDtype == ge::DT_BF16) &&
+        inputParams_.biasDtype == inputParams_.scaleDtype;
+    const bool isDoubleFp32Scale =
+        inputParams_.isDoubleScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
+        inputParams_.perTokenScaleDtype == ge::DT_FLOAT && inputParams_.hasBias &&
+        inputParams_.biasDtype == ge::DT_FLOAT;
+    return isInt8SingleScale || isDoubleFp32Scale;
 }
 
 bool QBMMV3StreamKTiling::IsPostDequantBiasScheduleSupported(uint64_t mnCnt) const
 {
     // The current DP path writes its fixpipe-dequantized result directly to C and bypasses the AIV epilogue.
     // Post-dequant bias is therefore enabled only when every output tile is scheduled as an SK tile.
+    // The device scheduler uses usedCoreNum == aicNum and computes DP tiles as mnCnt - mnCnt % usedCoreNum;
+    // requiring mnCnt < aicNum makes that value exactly zero.
     return !IsPostDequantBiasInput() || (compileInfo_.aicNum != 0UL && mnCnt < compileInfo_.aicNum);
 }
 
@@ -908,9 +917,10 @@ bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
             ((isIntScale &&
               (inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16)) ||
              (isFloatScale && inputParams_.cDtype == ge::DT_BF16));
-        // DP blocks are dequantized by Fixpipe and do not enter the AIV epilogue, so bias must be
-        // representable in the MMAD accumulation domain.
-        const bool isSupportedBias = !inputParams_.hasBias || inputParams_.biasDtype == ge::DT_INT32;
+        // INT32 bias stays in the MMAD accumulation domain. Matching FP32/BF16 scale and bias are
+        // applied by the AIV epilogue; IsCapable limits that combination to an all-SK schedule.
+        const bool isSupportedBias =
+            !inputParams_.hasBias || inputParams_.biasDtype == ge::DT_INT32 || IsPostDequantBiasInput();
         return isSupportedScaleAndOutput && isSupportedBias;
     }
 
@@ -982,7 +992,7 @@ bool QBMMV3StreamKTiling::IsCapable()
     }
     if (!IsPostDequantBiasScheduleSupported(benefitGate.skMnCnt)) {
         OP_LOGD(inputParams_.opName,
-                "QBMM StreamK post-dequant FP32 bias requires an all-SK schedule, mnCnt=%lu aicNum=%u.",
+                "QBMM StreamK post-dequant bias requires an all-SK schedule, mnCnt=%lu aicNum=%u.",
                 benefitGate.skMnCnt, compileInfo_.aicNum);
         return false;
     }
@@ -1048,7 +1058,7 @@ ge::graphStatus QBMMV3StreamKTiling::DoOpTiling()
     uint64_t mnCnt = SaturatingMul(mCnt_, nCnt_);
     if (!IsPostDequantBiasScheduleSupported(mnCnt)) {
         OP_LOGE(inputParams_.opName,
-                "QBMM StreamK post-dequant FP32 bias requires an all-SK schedule, mnCnt=%lu aicNum=%u.",
+                "QBMM StreamK post-dequant bias requires an all-SK schedule, mnCnt=%lu aicNum=%u.",
                 mnCnt, compileInfo_.aicNum);
         return ge::GRAPH_FAILED;
     }
