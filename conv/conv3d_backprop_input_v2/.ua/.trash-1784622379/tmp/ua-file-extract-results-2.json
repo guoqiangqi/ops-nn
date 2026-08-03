@@ -1,0 +1,5196 @@
+{
+  "scriptCompleted": true,
+  "filesAnalyzed": 14,
+  "filesSkipped": [
+    "tests/st/arch35/ttk_kernel_conv3d_backprop_input_v2.csv"
+  ],
+  "analysisOutcomes": {
+    "structure": {
+      "succeeded": 14,
+      "failed": 0
+    },
+    "callGraph": {
+      "succeeded": 14,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "results": [
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 1171,
+      "nonEmptyLines": 1090,
+      "callGraph": [
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 51
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 53
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 55
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 57
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 59
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 61
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 63
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 65
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 67
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 69
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 71
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 73
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 75
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 77
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 79
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 81
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 83
+        },
+        {
+          "caller": "CheckTiling",
+          "callee": "ascendc_assert",
+          "lineNumber": 85
+        },
+        {
+          "caller": "InitStepMParams",
+          "callee": "DivCeil",
+          "lineNumber": 93
+        },
+        {
+          "caller": "InitStepMParams",
+          "callee": "ascendc_assert",
+          "lineNumber": 96
+        },
+        {
+          "caller": "InitStepKParams",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 106
+        },
+        {
+          "caller": "InitStepKParams",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 108
+        },
+        {
+          "caller": "InitStepKParams",
+          "callee": "RecalcStepForKernelSplit<Intf>",
+          "lineNumber": 111
+        },
+        {
+          "caller": "InitStepKParams",
+          "callee": "DivCeilC0<Intf>",
+          "lineNumber": 117
+        },
+        {
+          "caller": "InitStepKParams",
+          "callee": "DivCeil",
+          "lineNumber": 121
+        },
+        {
+          "caller": "InitStepKParams",
+          "callee": "DivCeil",
+          "lineNumber": 123
+        },
+        {
+          "caller": "InitStepKParams",
+          "callee": "DivCeil",
+          "lineNumber": 124
+        },
+        {
+          "caller": "InitStepKParams",
+          "callee": "ascendc_assert",
+          "lineNumber": 128
+        },
+        {
+          "caller": "InitStepNParams",
+          "callee": "DivCeil",
+          "lineNumber": 135
+        },
+        {
+          "caller": "InitStepNParams",
+          "callee": "ascendc_assert",
+          "lineNumber": 138
+        },
+        {
+          "caller": "InitParamsForSplitDkSplit",
+          "callee": "ascendc_assert",
+          "lineNumber": 147
+        },
+        {
+          "caller": "InitParamsForSplitDkSplit",
+          "callee": "static_cast<int>",
+          "lineNumber": 148
+        },
+        {
+          "caller": "InitC04Params",
+          "callee": "DivDtypeByte<typename Intf::SrcBT>",
+          "lineNumber": 194
+        },
+        {
+          "caller": "InitC04Params",
+          "callee": "AlignUp",
+          "lineNumber": 196
+        },
+        {
+          "caller": "InitParamsForNormal",
+          "callee": "DivHkWk<Intf>",
+          "lineNumber": 274
+        },
+        {
+          "caller": "InitParamsForNormal",
+          "callee": "AlignUpC0<Intf>",
+          "lineNumber": 275
+        },
+        {
+          "caller": "InitParamsForNormal",
+          "callee": "CalFmapH<Intf>",
+          "lineNumber": 280
+        },
+        {
+          "caller": "InitParams",
+          "callee": "InitSingleShapeParams<Intf>",
+          "lineNumber": 302
+        },
+        {
+          "caller": "InitParams",
+          "callee": "InitParamsForSplitDkSplit<Intf>",
+          "lineNumber": 307
+        },
+        {
+          "caller": "InitParams",
+          "callee": "InitParamsForKernelSplitHW<Intf>",
+          "lineNumber": 311
+        },
+        {
+          "caller": "InitParams",
+          "callee": "InitParamsForKernelSplitH<Intf>",
+          "lineNumber": 313
+        },
+        {
+          "caller": "InitParams",
+          "callee": "InitParamsForNormal<Intf>",
+          "lineNumber": 315
+        },
+        {
+          "caller": "InitParams",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 318
+        },
+        {
+          "caller": "InitParams",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 320
+        },
+        {
+          "caller": "InitParams",
+          "callee": "InitFullLoadFlag<Intf>",
+          "lineNumber": 323
+        },
+        {
+          "caller": "InitParams",
+          "callee": "InitC04Params<Intf>",
+          "lineNumber": 324
+        },
+        {
+          "caller": "InitParams",
+          "callee": "DivDtypeByte<typename Intf::SrcAT>",
+          "lineNumber": 331
+        },
+        {
+          "caller": "InitParams",
+          "callee": "DivDtypeByte<typename Intf::SrcBT>",
+          "lineNumber": 332
+        },
+        {
+          "caller": "InitParams",
+          "callee": "InitLoadToA2Params<Intf>",
+          "lineNumber": 334
+        },
+        {
+          "caller": "InitParams",
+          "callee": "InitLoadToB2Params<Intf>",
+          "lineNumber": 335
+        },
+        {
+          "caller": "InitParams",
+          "callee": "InitParamsPart2<Intf>",
+          "lineNumber": 336
+        },
+        {
+          "caller": "InitParams",
+          "callee": "InitParamsPart3<Intf>",
+          "lineNumber": 337
+        },
+        {
+          "caller": "CalcMatrixByteSize",
+          "callee": "CalFmapHMaxForKernelSplit",
+          "lineNumber": 344
+        },
+        {
+          "caller": "CalcMatrixByteSize",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 361
+        },
+        {
+          "caller": "CalcMatrixByteSize",
+          "callee": "static_cast<uint32_t>",
+          "lineNumber": 362
+        },
+        {
+          "caller": "CalcMatrixByteSize",
+          "callee": "DivHkWk<Intf>",
+          "lineNumber": 370
+        },
+        {
+          "caller": "CalcMatrixByteSize",
+          "callee": "DivHkWk<Intf>",
+          "lineNumber": 374
+        },
+        {
+          "caller": "InitBiasTque",
+          "callee": "DivCeil",
+          "lineNumber": 387
+        },
+        {
+          "caller": "InitBiasTque",
+          "callee": "DivCeil",
+          "lineNumber": 388
+        },
+        {
+          "caller": "InitBiasTque",
+          "callee": "InitBuffer",
+          "lineNumber": 389
+        },
+        {
+          "caller": "InitBiasTque",
+          "callee": "InitBuffer",
+          "lineNumber": 390
+        },
+        {
+          "caller": "InitScaleTque",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 397
+        },
+        {
+          "caller": "InitScaleTque",
+          "callee": "DivCeil",
+          "lineNumber": 398
+        },
+        {
+          "caller": "InitScaleTque",
+          "callee": "InitBuffer",
+          "lineNumber": 400
+        },
+        {
+          "caller": "InitTque",
+          "callee": "CalcMatrixByteSize",
+          "lineNumber": 409
+        },
+        {
+          "caller": "InitTque",
+          "callee": "ascendc_assert",
+          "lineNumber": 413
+        },
+        {
+          "caller": "InitTque",
+          "callee": "InitBuffer",
+          "lineNumber": 418
+        },
+        {
+          "caller": "FreeFullLoadL1Tensor",
+          "callee": "if",
+          "lineNumber": 452
+        },
+        {
+          "caller": "FreeFullLoadL1Tensor",
+          "callee": "FreeTensor",
+          "lineNumber": 453
+        },
+        {
+          "caller": "ComputeForNoTilingHWk",
+          "callee": "ComputeForKIter<Intf, hasBias, true>",
+          "lineNumber": 486
+        },
+        {
+          "caller": "ComputeForNoTilingHWk",
+          "callee": "ComputeForKIter<Intf, hasBias, false>",
+          "lineNumber": 489
+        },
+        {
+          "caller": "ComputeForNoTilingHWk",
+          "callee": "ComputeForBias<Intf, hasBias>",
+          "lineNumber": 496
+        },
+        {
+          "caller": "ComputeStart",
+          "callee": "InitMmadParams<Intf>",
+          "lineNumber": 505
+        },
+        {
+          "caller": "ComputeStart",
+          "callee": "UpdateLoadToA2ParamsM<Intf>",
+          "lineNumber": 506
+        },
+        {
+          "caller": "ComputeStart",
+          "callee": "UpdateLoadToB2ParamsN<Intf>",
+          "lineNumber": 507
+        },
+        {
+          "caller": "ComputeStart",
+          "callee": "template AllocTensor<typename Intf::L0cT>",
+          "lineNumber": 509
+        },
+        {
+          "caller": "ComputeStart",
+          "callee": "template AllocTensor<typename Intf::L0cT>",
+          "lineNumber": 511
+        },
+        {
+          "caller": "ComputeEnd",
+          "callee": "if",
+          "lineNumber": 522
+        },
+        {
+          "caller": "ComputeEnd",
+          "callee": "EnQue",
+          "lineNumber": 523
+        },
+        {
+          "caller": "NoNeedComputeHandle",
+          "callee": "FreeFullLoadL1Tensor<Intf>",
+          "lineNumber": 537
+        },
+        {
+          "caller": "NoNeedComputeHandle",
+          "callee": "ComputeStart<Intf>",
+          "lineNumber": 544
+        },
+        {
+          "caller": "NoNeedComputeHandle",
+          "callee": "ComputeForBias<Intf, hasBias>",
+          "lineNumber": 547
+        },
+        {
+          "caller": "NoNeedComputeHandle",
+          "callee": "FreeFullLoadL1Tensor<Intf>",
+          "lineNumber": 549
+        },
+        {
+          "caller": "NoNeedComputeHandle",
+          "callee": "ComputeEnd<Intf>",
+          "lineNumber": 550
+        },
+        {
+          "caller": "Compute",
+          "callee": "NoNeedComputeHandle<Intf, hasBias>",
+          "lineNumber": 557
+        },
+        {
+          "caller": "Compute",
+          "callee": "ComputeStart<Intf>",
+          "lineNumber": 564
+        },
+        {
+          "caller": "Compute",
+          "callee": "ComputeForNoTilingHWk<Intf, hasBias>",
+          "lineNumber": 567
+        },
+        {
+          "caller": "Compute",
+          "callee": "ComputeForTilingHkWk<Intf, hasBias>",
+          "lineNumber": 569
+        },
+        {
+          "caller": "Compute",
+          "callee": "ComputeEnd<Intf>",
+          "lineNumber": 571
+        },
+        {
+          "caller": "UpdateCurHoSize",
+          "callee": "DivCeil",
+          "lineNumber": 587
+        },
+        {
+          "caller": "UpdateCurHoSize",
+          "callee": "static_cast<int32_t>",
+          "lineNumber": 590
+        },
+        {
+          "caller": "UpdateCurHoSize",
+          "callee": "static_cast<int32_t>",
+          "lineNumber": 593
+        },
+        {
+          "caller": "UpdateCurHoSize",
+          "callee": "UpdateCurHoSizeCore<Intf>",
+          "lineNumber": 597
+        },
+        {
+          "caller": "UpdateKComputeStatus",
+          "callee": "UpdateHkComputeStatus<Intf>",
+          "lineNumber": 624
+        },
+        {
+          "caller": "UpdateFullLoadL1Status",
+          "callee": "CheckFreeA1ForKernelSplit",
+          "lineNumber": 660
+        },
+        {
+          "caller": "UpdateL1ComputeInfo",
+          "callee": "unlikely",
+          "lineNumber": 686
+        },
+        {
+          "caller": "UpdateL1ComputeInfo",
+          "callee": "UpdateCurHoSize<Intf>",
+          "lineNumber": 692
+        },
+        {
+          "caller": "UpdateL1ComputeInfo",
+          "callee": "UpdateKComputeStatus<Intf>",
+          "lineNumber": 693
+        },
+        {
+          "caller": "UpdateL1ComputeInfo",
+          "callee": "UpdateFullLoadL1Status<Intf>",
+          "lineNumber": 694
+        },
+        {
+          "caller": "UpdateSplitKTail",
+          "callee": "DivCeilC0<Intf>",
+          "lineNumber": 706
+        },
+        {
+          "caller": "UpdateSplitKTail",
+          "callee": "DivCeil",
+          "lineNumber": 709
+        },
+        {
+          "caller": "UpdateSplitKTail",
+          "callee": "DivCeil",
+          "lineNumber": 711
+        },
+        {
+          "caller": "UpdateSplitKTail",
+          "callee": "DivCeil",
+          "lineNumber": 712
+        },
+        {
+          "caller": "CalcInWorkspace",
+          "callee": "CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>",
+          "lineNumber": 730
+        },
+        {
+          "caller": "CalcInWorkspace",
+          "callee": "AccumulateSegmentOnWorkspace<Intf>",
+          "lineNumber": 731
+        },
+        {
+          "caller": "SetDequantScale",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 739
+        },
+        {
+          "caller": "SetDequantScale",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 740
+        },
+        {
+          "caller": "SetDequantScale",
+          "callee": "FetchEventID",
+          "lineNumber": 740
+        },
+        {
+          "caller": "SetDequantScale",
+          "callee": "SetFlag<HardEvent::FIX_MTE2>",
+          "lineNumber": 741
+        },
+        {
+          "caller": "SetDequantScale",
+          "callee": "WaitFlag<HardEvent::FIX_MTE2>",
+          "lineNumber": 742
+        },
+        {
+          "caller": "SetDequantScale",
+          "callee": "Convolution3DBackpropFunc::FullLoadToScaleL1<Intf>",
+          "lineNumber": 743
+        },
+        {
+          "caller": "CalcSplitK_",
+          "callee": "unlikely",
+          "lineNumber": 757
+        },
+        {
+          "caller": "CalcSplitK_",
+          "callee": "UpdateSplitKTail<Intf>",
+          "lineNumber": 763
+        },
+        {
+          "caller": "CalcSplitK_",
+          "callee": "template Iterate<sync>",
+          "lineNumber": 767
+        },
+        {
+          "caller": "CalcSplitK_",
+          "callee": "template GetTensorC<sync>",
+          "lineNumber": 769
+        },
+        {
+          "caller": "CalcSplitK_",
+          "callee": "unlikely",
+          "lineNumber": 770
+        },
+        {
+          "caller": "CalcSplitK_",
+          "callee": "template VecPostProcess<sync>",
+          "lineNumber": 775
+        },
+        {
+          "caller": "CalcSplitK_",
+          "callee": "CalcInWorkspace<Intf>",
+          "lineNumber": 778
+        },
+        {
+          "caller": "call",
+          "callee": "SetHF32Mode",
+          "lineNumber": 791
+        },
+        {
+          "caller": "call",
+          "callee": "CheckTiling<Intf>",
+          "lineNumber": 793
+        },
+        {
+          "caller": "call",
+          "callee": "InitParams<Intf>",
+          "lineNumber": 794
+        },
+        {
+          "caller": "call",
+          "callee": "InitTque<Intf>",
+          "lineNumber": 795
+        },
+        {
+          "caller": "call",
+          "callee": "CrossCoreSetHeadForMix<Intf>",
+          "lineNumber": 797
+        },
+        {
+          "caller": "call",
+          "callee": "FreeTensor",
+          "lineNumber": 807
+        },
+        {
+          "caller": "call",
+          "callee": "FreeTensor",
+          "lineNumber": 808
+        },
+        {
+          "caller": "call",
+          "callee": "InitStepMParams<Intf>",
+          "lineNumber": 861
+        },
+        {
+          "caller": "call",
+          "callee": "InitStepNParams<Intf>",
+          "lineNumber": 866
+        },
+        {
+          "caller": "call",
+          "callee": "InitStepKParams<Intf>",
+          "lineNumber": 871
+        },
+        {
+          "caller": "call",
+          "callee": "InitStepKParams<Intf>",
+          "lineNumber": 875
+        },
+        {
+          "caller": "call",
+          "callee": "DivCeil16",
+          "lineNumber": 881
+        },
+        {
+          "caller": "call",
+          "callee": "static_cast<int32_t>",
+          "lineNumber": 898
+        },
+        {
+          "caller": "call",
+          "callee": "static_cast<int32_t>",
+          "lineNumber": 902
+        },
+        {
+          "caller": "call",
+          "callee": "static_cast<int32_t>",
+          "lineNumber": 905
+        },
+        {
+          "caller": "ProcessKernelSplitIteration",
+          "callee": "IterateForKernelSplit<Intf>",
+          "lineNumber": 956
+        },
+        {
+          "caller": "ProcessKernelSplitIteration",
+          "callee": "UpdateFullLoadL1Status<Intf>",
+          "lineNumber": 957
+        },
+        {
+          "caller": "ProcessKernelSplitIteration",
+          "callee": "unlikely",
+          "lineNumber": 958
+        },
+        {
+          "caller": "ProcessKernelSplitIteration",
+          "callee": "unlikely",
+          "lineNumber": 961
+        },
+        {
+          "caller": "ProcessKernelSplitIteration",
+          "callee": "Compute<Intf, true>",
+          "lineNumber": 962
+        },
+        {
+          "caller": "ProcessKernelSplitIteration",
+          "callee": "Compute<Intf, false>",
+          "lineNumber": 964
+        },
+        {
+          "caller": "call",
+          "callee": "unlikely",
+          "lineNumber": 1014
+        },
+        {
+          "caller": "call",
+          "callee": "unlikely",
+          "lineNumber": 1017
+        },
+        {
+          "caller": "call",
+          "callee": "InitFirstIterState<Intf>",
+          "lineNumber": 1018
+        },
+        {
+          "caller": "call",
+          "callee": "ProcessKernelSplitIteration<Intf>",
+          "lineNumber": 1020
+        },
+        {
+          "caller": "call",
+          "callee": "AdvanceIterIndices<Intf>",
+          "lineNumber": 1023
+        },
+        {
+          "caller": "call",
+          "callee": "UpdateL1ComputeInfo<Intf>",
+          "lineNumber": 1028
+        },
+        {
+          "caller": "call",
+          "callee": "unlikely",
+          "lineNumber": 1029
+        },
+        {
+          "caller": "call",
+          "callee": "Compute<Intf, true>",
+          "lineNumber": 1030
+        },
+        {
+          "caller": "call",
+          "callee": "Compute<Intf, false>",
+          "lineNumber": 1032
+        },
+        {
+          "caller": "call",
+          "callee": "unlikely",
+          "lineNumber": 1045
+        },
+        {
+          "caller": "call",
+          "callee": "FreeTensor",
+          "lineNumber": 1048
+        },
+        {
+          "caller": "call",
+          "callee": "FreeTensor",
+          "lineNumber": 1049
+        },
+        {
+          "caller": "call",
+          "callee": "Convolution3DBackpropFunc::FullLoadBias<Intf>",
+          "lineNumber": 1053
+        },
+        {
+          "caller": "static_cast<uint8_t>",
+          "callee": "FreeTensor",
+          "lineNumber": 1074
+        },
+        {
+          "caller": "call",
+          "callee": "LoadL0c2Gm<Intf>",
+          "lineNumber": 1087
+        },
+        {
+          "caller": "call",
+          "callee": "unlikely",
+          "lineNumber": 1097
+        },
+        {
+          "caller": "call",
+          "callee": "CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_FIX>",
+          "lineNumber": 1100
+        },
+        {
+          "caller": "call",
+          "callee": "Rearrange2Gm<Intf>",
+          "lineNumber": 1113
+        },
+        {
+          "caller": "call",
+          "callee": "unlikely",
+          "lineNumber": 1115
+        },
+        {
+          "caller": "call",
+          "callee": "CvCrossCoreSet<Intf, PIPE_FIX, PIPE_MTE2>",
+          "lineNumber": 1117
+        },
+        {
+          "caller": "call",
+          "callee": "if",
+          "lineNumber": 1120
+        },
+        {
+          "caller": "call",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1120
+        },
+        {
+          "caller": "call",
+          "callee": "CrossCoreWaitTailForMix<Intf>",
+          "lineNumber": 1145
+        },
+        {
+          "caller": "call",
+          "callee": "FreeAllEvent",
+          "lineNumber": 1147
+        },
+        {
+          "caller": "call",
+          "callee": "FreeAllEvent",
+          "lineNumber": 1148
+        },
+        {
+          "caller": "call",
+          "callee": "FreeAllEvent",
+          "lineNumber": 1150
+        },
+        {
+          "caller": "call",
+          "callee": "FreeAllEvent",
+          "lineNumber": 1152
+        },
+        {
+          "caller": "call",
+          "callee": "unlikely",
+          "lineNumber": 1155
+        },
+        {
+          "caller": "call",
+          "callee": "FreeAllEvent",
+          "lineNumber": 1156
+        },
+        {
+          "caller": "call",
+          "callee": "FreeAllEvent",
+          "lineNumber": 1157
+        },
+        {
+          "caller": "call",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 1161
+        },
+        {
+          "caller": "call",
+          "callee": "FreeAllEvent",
+          "lineNumber": 1162
+        },
+        {
+          "caller": "call",
+          "callee": "SetHF32Mode",
+          "lineNumber": 1166
+        }
+      ],
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    },
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_impl_base.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 225,
+      "nonEmptyLines": 212,
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    },
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_intf_base.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 227,
+      "nonEmptyLines": 199,
+      "callGraph": [
+        {
+          "caller": "Init",
+          "callee": "CHECK_FUN",
+          "lineNumber": 52
+        },
+        {
+          "caller": "Init",
+          "callee": "Local::call",
+          "lineNumber": 53
+        },
+        {
+          "caller": "SetFmap",
+          "callee": "CHECK_FUN",
+          "lineNumber": 60
+        },
+        {
+          "caller": "SetFmap",
+          "callee": "Local::call",
+          "lineNumber": 61
+        },
+        {
+          "caller": "SetWeight",
+          "callee": "CHECK_FUN",
+          "lineNumber": 68
+        },
+        {
+          "caller": "SetWeight",
+          "callee": "Local::call",
+          "lineNumber": 69
+        },
+        {
+          "caller": "SetOutBackprop",
+          "callee": "CHECK_FUN",
+          "lineNumber": 76
+        },
+        {
+          "caller": "SetOutBackprop",
+          "callee": "Local::call",
+          "lineNumber": 77
+        },
+        {
+          "caller": "SetBias",
+          "callee": "CHECK_FUN",
+          "lineNumber": 84
+        },
+        {
+          "caller": "SetBias",
+          "callee": "Local::call",
+          "lineNumber": 85
+        },
+        {
+          "caller": "SetScale",
+          "callee": "CHECK_FUN",
+          "lineNumber": 92
+        },
+        {
+          "caller": "SetScale",
+          "callee": "Local::call",
+          "lineNumber": 93
+        },
+        {
+          "caller": "SetKernelSplitParams",
+          "callee": "CHECK_FUN",
+          "lineNumber": 100
+        },
+        {
+          "caller": "SetKernelSplitParams",
+          "callee": "Local::call",
+          "lineNumber": 101
+        },
+        {
+          "caller": "SetSingleShapeParams",
+          "callee": "CHECK_FUN",
+          "lineNumber": 108
+        },
+        {
+          "caller": "SetSingleShapeParams",
+          "callee": "Local::call",
+          "lineNumber": 109
+        },
+        {
+          "caller": "SetSingleShape",
+          "callee": "CHECK_FUN",
+          "lineNumber": 117
+        },
+        {
+          "caller": "SetSingleShape",
+          "callee": "Local::call",
+          "lineNumber": 119
+        },
+        {
+          "caller": "SetStartIdx",
+          "callee": "CHECK_FUN",
+          "lineNumber": 127
+        },
+        {
+          "caller": "SetStartIdx",
+          "callee": "Local::call",
+          "lineNumber": 129
+        },
+        {
+          "caller": "SetBatchCoreIdx",
+          "callee": "CHECK_FUN",
+          "lineNumber": 136
+        },
+        {
+          "caller": "SetBatchCoreIdx",
+          "callee": "Local::call",
+          "lineNumber": 137
+        },
+        {
+          "caller": "FreeB1Tensor",
+          "callee": "CHECK_FUN",
+          "lineNumber": 144
+        },
+        {
+          "caller": "FreeB1Tensor",
+          "callee": "Local::call",
+          "lineNumber": 145
+        },
+        {
+          "caller": "FreeBiasTensor",
+          "callee": "CHECK_FUN",
+          "lineNumber": 152
+        },
+        {
+          "caller": "FreeBiasTensor",
+          "callee": "Local::call",
+          "lineNumber": 153
+        },
+        {
+          "caller": "Iterate",
+          "callee": "CHECK_FUN",
+          "lineNumber": 161
+        },
+        {
+          "caller": "Iterate",
+          "callee": "Local::call",
+          "lineNumber": 162
+        },
+        {
+          "caller": "IterateAll",
+          "callee": "CHECK_FUN",
+          "lineNumber": 171
+        },
+        {
+          "caller": "IterateAll",
+          "callee": "Local::call",
+          "lineNumber": 173
+        },
+        {
+          "caller": "IterateAllForKernelSplit",
+          "callee": "CHECK_FUN",
+          "lineNumber": 181
+        },
+        {
+          "caller": "IterateAllForKernelSplit",
+          "callee": "Local::call",
+          "lineNumber": 182
+        },
+        {
+          "caller": "GetTensorC",
+          "callee": "CHECK_FUN",
+          "lineNumber": 191
+        },
+        {
+          "caller": "GetTensorC",
+          "callee": "Local::call",
+          "lineNumber": 192
+        },
+        {
+          "caller": "VecPreProcess",
+          "callee": "CHECK_FUN",
+          "lineNumber": 201
+        },
+        {
+          "caller": "VecPreProcess",
+          "callee": "Local::call",
+          "lineNumber": 202
+        },
+        {
+          "caller": "VecPostProcess",
+          "callee": "CHECK_FUN",
+          "lineNumber": 211
+        },
+        {
+          "caller": "VecPostProcess",
+          "callee": "Local::call",
+          "lineNumber": 212
+        },
+        {
+          "caller": "End",
+          "callee": "CHECK_FUN",
+          "lineNumber": 219
+        },
+        {
+          "caller": "End",
+          "callee": "Local::call",
+          "lineNumber": 220
+        }
+      ],
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    },
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_kernel_split_func.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 434,
+      "nonEmptyLines": 396,
+      "callGraph": [
+        {
+          "caller": "RecalcStepForKernelSplit",
+          "callee": "DivCeil",
+          "lineNumber": 30
+        },
+        {
+          "caller": "RecalcStepForKernelSplit",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 31
+        },
+        {
+          "caller": "RecalcStepForKernelSplit",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 32
+        },
+        {
+          "caller": "RecalcStepForKernelSplit",
+          "callee": "DivCeil",
+          "lineNumber": 33
+        },
+        {
+          "caller": "RecalcStepForKernelSplit",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 34
+        },
+        {
+          "caller": "RecalcStepForKernelSplit",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 35
+        },
+        {
+          "caller": "CalFmapHForKernelSplit",
+          "callee": "CalFmapHForKernelSplitInner",
+          "lineNumber": 62
+        },
+        {
+          "caller": "CalFmapHMaxForKernelSplit",
+          "callee": "CalFmapHForKernelSplitInner",
+          "lineNumber": 68
+        },
+        {
+          "caller": "CalcSubKernelPadListForKernelSplit",
+          "callee": "CalcSubKernelBackpadBegin",
+          "lineNumber": 113
+        },
+        {
+          "caller": "CalcSubKernelPadListForKernelSplit",
+          "callee": "CalcSubKernelBackpadBegin",
+          "lineNumber": 115
+        },
+        {
+          "caller": "CalcSubKernelPadListForKernelSplit",
+          "callee": "CalcSubKernelBackpadEnd",
+          "lineNumber": 119
+        },
+        {
+          "caller": "CalcSubKernelPadListForKernelSplit",
+          "callee": "CalcSubKernelBackpadEnd",
+          "lineNumber": 122
+        },
+        {
+          "caller": "CalcSubKernelPadListForKernelSplit",
+          "callee": "CalcSubKernelBackpadBegin",
+          "lineNumber": 127
+        },
+        {
+          "caller": "CalcSubKernelPadListForKernelSplit",
+          "callee": "CalcSubKernelBackpadBegin",
+          "lineNumber": 130
+        },
+        {
+          "caller": "InitParamsForKernelSplitHW",
+          "callee": "ascendc_assert",
+          "lineNumber": 140
+        },
+        {
+          "caller": "InitParamsForKernelSplitHW",
+          "callee": "ascendc_assert",
+          "lineNumber": 141
+        },
+        {
+          "caller": "InitParamsForKernelSplitHW",
+          "callee": "DivCeil",
+          "lineNumber": 150
+        },
+        {
+          "caller": "InitParamsForKernelSplitHW",
+          "callee": "DivCeil",
+          "lineNumber": 158
+        },
+        {
+          "caller": "InitParamsForKernelSplitHW",
+          "callee": "DivCeil",
+          "lineNumber": 171
+        },
+        {
+          "caller": "InitParamsForKernelSplitHW",
+          "callee": "AlignUpC0<Intf>",
+          "lineNumber": 173
+        },
+        {
+          "caller": "InitParamsForKernelSplitHW",
+          "callee": "CalFmapHForKernelSplit",
+          "lineNumber": 182
+        },
+        {
+          "caller": "InitParamsForKernelSplitHW",
+          "callee": "CalcSubKernelPadListForKernelSplit<Intf>",
+          "lineNumber": 183
+        },
+        {
+          "caller": "InitParamsForKernelSplitH",
+          "callee": "DivCeil",
+          "lineNumber": 192
+        },
+        {
+          "caller": "InitParamsForKernelSplitH",
+          "callee": "AlignUpC0<Intf>",
+          "lineNumber": 195
+        },
+        {
+          "caller": "InitParamsForKernelSplitH",
+          "callee": "CalFmapH<Intf>",
+          "lineNumber": 200
+        },
+        {
+          "caller": "UpdateHoSizeForKernelSplit",
+          "callee": "DivCeil",
+          "lineNumber": 207
+        },
+        {
+          "caller": "UpdateHoSizeForKernelSplit",
+          "callee": "UpdateCurHoSizeCore<Intf>",
+          "lineNumber": 210
+        },
+        {
+          "caller": "UpdateHoIdxForKernelSplit",
+          "callee": "UpdateHoSizeForKernelSplit<Intf>",
+          "lineNumber": 219
+        },
+        {
+          "caller": "UpdateHoIdxForKernelSplit",
+          "callee": "UpdateHoSizeForKernelSplit<Intf>",
+          "lineNumber": 227
+        },
+        {
+          "caller": "RecalcBaseUseMForKernelSplit",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 237
+        },
+        {
+          "caller": "IterateForKernelSplit",
+          "callee": "RecalcBaseUseMForKernelSplit<Intf>",
+          "lineNumber": 267
+        },
+        {
+          "caller": "IterateForKernelSplit",
+          "callee": "UpdateHoIdxForKernelSplit<Intf>",
+          "lineNumber": 269
+        },
+        {
+          "caller": "IterateForKernelSplit",
+          "callee": "RecalcStepForKernelSplit<Intf>",
+          "lineNumber": 270
+        },
+        {
+          "caller": "IterateForKernelSplit",
+          "callee": "DivCeil",
+          "lineNumber": 275
+        },
+        {
+          "caller": "IterateForKernelSplit",
+          "callee": "DivCeil",
+          "lineNumber": 277
+        },
+        {
+          "caller": "IterateForKernelSplit",
+          "callee": "DivCeil",
+          "lineNumber": 278
+        },
+        {
+          "caller": "call",
+          "callee": "RecalcStepForKernelSplit<Intf>",
+          "lineNumber": 310
+        },
+        {
+          "caller": "call",
+          "callee": "FreeTensor",
+          "lineNumber": 332
+        },
+        {
+          "caller": "call",
+          "callee": "FreeTensor",
+          "lineNumber": 340
+        },
+        {
+          "caller": "CrossCoreCSeitVForKS",
+          "callee": "CvCrossCoreSet<Intf, PIPE_FIX, PIPE_MTE2>",
+          "lineNumber": 352
+        },
+        {
+          "caller": "CrossCoreCSeitVForKS",
+          "callee": "CvCrossCoreSet<Intf, PIPE_FIX, PIPE_V>",
+          "lineNumber": 354
+        },
+        {
+          "caller": "CrossCoreCWaitVForKS",
+          "callee": "CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_FIX>",
+          "lineNumber": 365
+        },
+        {
+          "caller": "CrossCoreVSeitCForKS",
+          "callee": "CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_FIX>",
+          "lineNumber": 375
+        },
+        {
+          "caller": "CrossCoreVWaitCForKS",
+          "callee": "CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>",
+          "lineNumber": 387
+        },
+        {
+          "caller": "CrossCoreVWaitCForKS",
+          "callee": "CvCrossCoreWait<Intf, PIPE_FIX, PIPE_V>",
+          "lineNumber": 389
+        },
+        {
+          "caller": "call",
+          "callee": "template Iterate<sync>",
+          "lineNumber": 403
+        },
+        {
+          "caller": "call",
+          "callee": "unlikely",
+          "lineNumber": 404
+        },
+        {
+          "caller": "call",
+          "callee": "if",
+          "lineNumber": 408
+        },
+        {
+          "caller": "call",
+          "callee": "CrossCoreCWaitVForKS<Intf>",
+          "lineNumber": 409
+        },
+        {
+          "caller": "call",
+          "callee": "template GetTensorC<sync>",
+          "lineNumber": 412
+        },
+        {
+          "caller": "call",
+          "callee": "CrossCoreCSeitVForKS<Intf>",
+          "lineNumber": 415
+        }
+      ],
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    },
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_large_attribute_func.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 187,
+      "nonEmptyLines": 171,
+      "callGraph": [
+        {
+          "caller": "ComputeForWkLoop",
+          "callee": "static_cast<int32_t>",
+          "lineNumber": 37
+        },
+        {
+          "caller": "ComputeForWkLoop",
+          "callee": "abs",
+          "lineNumber": 43
+        },
+        {
+          "caller": "ComputeForWkLoop",
+          "callee": "DivCeil",
+          "lineNumber": 44
+        },
+        {
+          "caller": "ComputeForWkLoop",
+          "callee": "DivCeil",
+          "lineNumber": 45
+        },
+        {
+          "caller": "ComputeForTilingHkWk",
+          "callee": "CalcCurDoutIdx<Intf>",
+          "lineNumber": 72
+        },
+        {
+          "caller": "ComputeForTilingHkWk",
+          "callee": "DivCeil",
+          "lineNumber": 79
+        },
+        {
+          "caller": "ComputeForTilingHkWk",
+          "callee": "static_cast<int32_t>",
+          "lineNumber": 80
+        },
+        {
+          "caller": "ComputeForTilingHkWk",
+          "callee": "ComputeForWkLoop<Intf>",
+          "lineNumber": 102
+        },
+        {
+          "caller": "ComputeForTilingHkWk",
+          "callee": "ComputeForKIter<Intf, hasBias, false>",
+          "lineNumber": 105
+        },
+        {
+          "caller": "ComputeForTilingHkWk",
+          "callee": "ComputeForBias<Intf, true>",
+          "lineNumber": 114
+        },
+        {
+          "caller": "UpdateWkComputeStatus",
+          "callee": "static_cast<int32_t>",
+          "lineNumber": 135
+        },
+        {
+          "caller": "UpdateWkComputeStatus",
+          "callee": "DivCeil",
+          "lineNumber": 139
+        },
+        {
+          "caller": "UpdateWkComputeStatus",
+          "callee": "DivCeil",
+          "lineNumber": 139
+        },
+        {
+          "caller": "UpdateHkComputeStatus",
+          "callee": "DivCeil",
+          "lineNumber": 161
+        },
+        {
+          "caller": "UpdateHkComputeStatus",
+          "callee": "static_cast<int32_t>",
+          "lineNumber": 162
+        },
+        {
+          "caller": "UpdateHkComputeStatus",
+          "callee": "DivCeil",
+          "lineNumber": 173
+        },
+        {
+          "caller": "UpdateHkComputeStatus",
+          "callee": "DivCeil",
+          "lineNumber": 173
+        },
+        {
+          "caller": "UpdateHkComputeStatus",
+          "callee": "UpdateWkComputeStatus<Intf>",
+          "lineNumber": 183
+        }
+      ],
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    },
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_register.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 30,
+      "nonEmptyLines": 26,
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    },
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_util.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 179,
+      "nonEmptyLines": 159,
+      "callGraph": [
+        {
+          "caller": "GetAicBlockIdx",
+          "callee": "AscendC::GetBlockIdx",
+          "lineNumber": 38
+        },
+        {
+          "caller": "GetAicBlockIdx",
+          "callee": "AscendC::GetBlockIdx",
+          "lineNumber": 40
+        },
+        {
+          "caller": "GetAicBlockIdx",
+          "callee": "AscendC::GetBlockIdx",
+          "lineNumber": 45
+        }
+      ],
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    },
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 270,
+      "nonEmptyLines": 241,
+      "callGraph": [
+        {
+          "caller": "MmadLocal",
+          "callee": "Mmad",
+          "lineNumber": 74
+        },
+        {
+          "caller": "MmadLocal",
+          "callee": "Mmad",
+          "lineNumber": 78
+        },
+        {
+          "caller": "MmadLocal",
+          "callee": "Mmad",
+          "lineNumber": 81
+        },
+        {
+          "caller": "UpdateL1KParams",
+          "callee": "unlikely",
+          "lineNumber": 88
+        },
+        {
+          "caller": "UpdateL1KParams",
+          "callee": "unlikely",
+          "lineNumber": 95
+        },
+        {
+          "caller": "UpdateL1KParams",
+          "callee": "AlignUp",
+          "lineNumber": 99
+        },
+        {
+          "caller": "UpdateL1KParams",
+          "callee": "unlikely",
+          "lineNumber": 105
+        },
+        {
+          "caller": "UpdateL1KParams",
+          "callee": "unlikely",
+          "lineNumber": 109
+        },
+        {
+          "caller": "LoadL0Zero",
+          "callee": "GetDataBlockSizeInBytes",
+          "lineNumber": 121
+        },
+        {
+          "caller": "LoadL0Zero",
+          "callee": "GetDataBlockSizeInBytes",
+          "lineNumber": 122
+        },
+        {
+          "caller": "LoadL0Zero",
+          "callee": "AlignUp",
+          "lineNumber": 140
+        },
+        {
+          "caller": "LoadL0Zero",
+          "callee": "AlignUp",
+          "lineNumber": 155
+        },
+        {
+          "caller": "LoadL0Zero",
+          "callee": "AlignUp",
+          "lineNumber": 159
+        },
+        {
+          "caller": "LoadL0Zero",
+          "callee": "SetLoadDataRepeatWithStride",
+          "lineNumber": 165
+        },
+        {
+          "caller": "LoadL0Zero",
+          "callee": "LoadDataWithStride",
+          "lineNumber": 167
+        },
+        {
+          "caller": "LoadL0Zero",
+          "callee": "LoadDataWithStride",
+          "lineNumber": 168
+        },
+        {
+          "caller": "LoadL0Zero",
+          "callee": "SetLoadDataRepeat",
+          "lineNumber": 172
+        },
+        {
+          "caller": "LoadL0Zero",
+          "callee": "LoadData",
+          "lineNumber": 174
+        },
+        {
+          "caller": "LoadL0Zero",
+          "callee": "LoadData",
+          "lineNumber": 175
+        },
+        {
+          "caller": "FullLoadBias",
+          "callee": "template AllocTensor<typename Intf::BiasT>",
+          "lineNumber": 186
+        },
+        {
+          "caller": "FullLoadBias",
+          "callee": "InitZeroValue<Intf, typename Intf::BiasT>",
+          "lineNumber": 190
+        },
+        {
+          "caller": "FullLoadBias",
+          "callee": "DivCeil",
+          "lineNumber": 193
+        },
+        {
+          "caller": "FullLoadBias",
+          "callee": "DataCopyPad<typename Intf::BiasT>",
+          "lineNumber": 197
+        },
+        {
+          "caller": "FullLoadBias",
+          "callee": "EnQue",
+          "lineNumber": 199
+        },
+        {
+          "caller": "FullLoadBias",
+          "callee": "template DeQue<typename Intf::BiasT>",
+          "lineNumber": 200
+        },
+        {
+          "caller": "FullLoadBias",
+          "callee": "template AllocTensor<typename Intf::L0cT>",
+          "lineNumber": 203
+        },
+        {
+          "caller": "FullLoadBias",
+          "callee": "DivCeil",
+          "lineNumber": 205
+        },
+        {
+          "caller": "FullLoadBias",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 208
+        },
+        {
+          "caller": "FullLoadBias",
+          "callee": "DataCopy",
+          "lineNumber": 211
+        },
+        {
+          "caller": "FullLoadBias",
+          "callee": "EnQue",
+          "lineNumber": 212
+        },
+        {
+          "caller": "FullLoadBias",
+          "callee": "template DeQue<typename Intf::L0cT>",
+          "lineNumber": 213
+        },
+        {
+          "caller": "LoadBiasToBT",
+          "callee": "template AllocTensor<typename Intf::BiasT>",
+          "lineNumber": 225
+        },
+        {
+          "caller": "LoadBiasToBT",
+          "callee": "InitZeroValue<Intf, typename Intf::BiasT>",
+          "lineNumber": 229
+        },
+        {
+          "caller": "LoadBiasToBT",
+          "callee": "DivCeil",
+          "lineNumber": 232
+        },
+        {
+          "caller": "LoadBiasToBT",
+          "callee": "DataCopyPad<typename Intf::BiasT>",
+          "lineNumber": 236
+        },
+        {
+          "caller": "LoadBiasToBT",
+          "callee": "EnQue",
+          "lineNumber": 238
+        },
+        {
+          "caller": "LoadBiasToBT",
+          "callee": "template DeQue<typename Intf::BiasT>",
+          "lineNumber": 239
+        },
+        {
+          "caller": "LoadBiasToBT",
+          "callee": "template AllocTensor<typename Intf::L0cT>",
+          "lineNumber": 242
+        },
+        {
+          "caller": "LoadBiasToBT",
+          "callee": "DivCeil",
+          "lineNumber": 244
+        },
+        {
+          "caller": "LoadBiasToBT",
+          "callee": "DataCopy",
+          "lineNumber": 245
+        },
+        {
+          "caller": "LoadBiasToBT",
+          "callee": "FreeTensor",
+          "lineNumber": 246
+        },
+        {
+          "caller": "LoadBiasToBT",
+          "callee": "EnQue",
+          "lineNumber": 247
+        },
+        {
+          "caller": "LoadBiasToBT",
+          "callee": "template DeQue<typename Intf::L0cT>",
+          "lineNumber": 248
+        },
+        {
+          "caller": "FullLoadToScaleL1",
+          "callee": "template AllocTensor<typename Intf::ScaleT>",
+          "lineNumber": 257
+        },
+        {
+          "caller": "FullLoadToScaleL1",
+          "callee": "DivCeil",
+          "lineNumber": 261
+        },
+        {
+          "caller": "FullLoadToScaleL1",
+          "callee": "DataCopyPad<typename Intf::ScaleT>",
+          "lineNumber": 263
+        },
+        {
+          "caller": "FullLoadToScaleL1",
+          "callee": "EnQue",
+          "lineNumber": 264
+        },
+        {
+          "caller": "FullLoadToScaleL1",
+          "callee": "template DeQue<typename Intf::ScaleT>",
+          "lineNumber": 265
+        }
+      ],
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    },
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_gm_to_l1.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 533,
+      "nonEmptyLines": 471,
+      "callGraph": [
+        {
+          "caller": "InitZeroValue",
+          "callee": "GetSize",
+          "lineNumber": 31
+        },
+        {
+          "caller": "InitZeroValue",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 35
+        },
+        {
+          "caller": "InitZeroValue",
+          "callee": "static_cast<uint16_t>",
+          "lineNumber": 36
+        },
+        {
+          "caller": "InitZeroValue",
+          "callee": "static_cast<uint16_t>",
+          "lineNumber": 36
+        },
+        {
+          "caller": "InitZeroValue",
+          "callee": "InitConstValue",
+          "lineNumber": 41
+        },
+        {
+          "caller": "InitZeroValue",
+          "callee": "template ReinterpretCast<uint16_t>",
+          "lineNumber": 41
+        },
+        {
+          "caller": "InitZeroValue",
+          "callee": "static_cast<uint16_t>",
+          "lineNumber": 41
+        },
+        {
+          "caller": "InitZeroValue",
+          "callee": "(SrcType)",
+          "lineNumber": 47
+        },
+        {
+          "caller": "InitZeroValue",
+          "callee": "InitConstValue",
+          "lineNumber": 48
+        },
+        {
+          "caller": "InitZeroValue",
+          "callee": "PipeBarrier<PIPE_MTE2>",
+          "lineNumber": 50
+        },
+        {
+          "caller": "LoadToB1Dn2Nz",
+          "callee": "AlignUp16",
+          "lineNumber": 57
+        },
+        {
+          "caller": "LoadToB1Dn2Nz",
+          "callee": "InitZeroValue<Intf, typename Intf::SrcBT>",
+          "lineNumber": 59
+        },
+        {
+          "caller": "LoadToB1Dn2Nz",
+          "callee": "DataCopy",
+          "lineNumber": 77
+        },
+        {
+          "caller": "LoadToB1Nd2Nz",
+          "callee": "AlignUp16",
+          "lineNumber": 84
+        },
+        {
+          "caller": "LoadToB1Nd2Nz",
+          "callee": "InitZeroValue<Intf, typename Intf::SrcBT>",
+          "lineNumber": 86
+        },
+        {
+          "caller": "LoadToB1Nd2Nz",
+          "callee": "DataCopy",
+          "lineNumber": 104
+        },
+        {
+          "caller": "LoadToB1TransposeForDkHkWkIsOne",
+          "callee": "AlignUp16",
+          "lineNumber": 112
+        },
+        {
+          "caller": "LoadToB1TransposeForDkHkWkIsOne",
+          "callee": "InitZeroValue<Intf, typename Intf::SrcBT>",
+          "lineNumber": 114
+        },
+        {
+          "caller": "LoadToB1TransposeForDkHkWkIsOne",
+          "callee": "DataCopy",
+          "lineNumber": 131
+        },
+        {
+          "caller": "LoadToB1Dn2NzTranspose",
+          "callee": "AlignUp16",
+          "lineNumber": 139
+        },
+        {
+          "caller": "LoadToB1Dn2NzTranspose",
+          "callee": "InitZeroValue<Intf, typename Intf::SrcBT>",
+          "lineNumber": 141
+        },
+        {
+          "caller": "LoadToB1Dn2NzTranspose",
+          "callee": "DataCopy",
+          "lineNumber": 159
+        },
+        {
+          "caller": "LoadToB1Dn2NzTransposeForKernelSplitH",
+          "callee": "AlignUp16",
+          "lineNumber": 167
+        },
+        {
+          "caller": "LoadToB1Dn2NzTransposeForKernelSplitH",
+          "callee": "InitZeroValue",
+          "lineNumber": 169
+        },
+        {
+          "caller": "LoadToB1Dn2NzTransposeForKernelSplitH",
+          "callee": "DataCopy",
+          "lineNumber": 192
+        },
+        {
+          "caller": "LoadToB1Dn2NzTransposeForKernelSplitH",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 193
+        },
+        {
+          "caller": "LoadToB1Dn2NzTransposeForKernelSplitHW",
+          "callee": "AlignUp16",
+          "lineNumber": 206
+        },
+        {
+          "caller": "LoadToB1Dn2NzTransposeForKernelSplitHW",
+          "callee": "InitZeroValue",
+          "lineNumber": 208
+        },
+        {
+          "caller": "LoadToB1Dn2NzTransposeForKernelSplitHW",
+          "callee": "DataCopy",
+          "lineNumber": 232
+        },
+        {
+          "caller": "LoadToB1Nd2NzForDkHkWkIsOne",
+          "callee": "AlignUp16",
+          "lineNumber": 245
+        },
+        {
+          "caller": "LoadToB1Nd2NzForDkHkWkIsOne",
+          "callee": "InitZeroValue<Intf, typename Intf::SrcBT>",
+          "lineNumber": 247
+        },
+        {
+          "caller": "LoadToB1Nd2NzForDkHkWkIsOne",
+          "callee": "DataCopy",
+          "lineNumber": 265
+        },
+        {
+          "caller": "LoadToB1Nd2NzTranspose",
+          "callee": "AlignUp16",
+          "lineNumber": 273
+        },
+        {
+          "caller": "LoadToB1Nd2NzTranspose",
+          "callee": "InitZeroValue<Intf, typename Intf::SrcBT>",
+          "lineNumber": 275
+        },
+        {
+          "caller": "LoadToB1Nd2NzTranspose",
+          "callee": "AlignUp16",
+          "lineNumber": 285
+        },
+        {
+          "caller": "LoadToB1Nd2NzTranspose",
+          "callee": "AlignUp16",
+          "lineNumber": 286
+        },
+        {
+          "caller": "LoadToB1Nd2NzTranspose",
+          "callee": "DataCopy",
+          "lineNumber": 298
+        },
+        {
+          "caller": "LoadToB1Nd2NzForKernelSplit",
+          "callee": "AlignUp16",
+          "lineNumber": 308
+        },
+        {
+          "caller": "LoadToB1Nd2NzForKernelSplit",
+          "callee": "InitZeroValue<Intf, typename Intf::SrcBT>",
+          "lineNumber": 310
+        },
+        {
+          "caller": "LoadToB1Nd2NzForKernelSplit",
+          "callee": "AlignUp16",
+          "lineNumber": 315
+        },
+        {
+          "caller": "LoadToB1Nd2NzForKernelSplit",
+          "callee": "DataCopy",
+          "lineNumber": 340
+        },
+        {
+          "caller": "LoadToB1Nd2NzForKernelSplit",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 341
+        },
+        {
+          "caller": "LoadGmDataToB1ForDn2Nz",
+          "callee": "LoadToB1Nd2NzForDkHkWkIsOne",
+          "lineNumber": 352
+        },
+        {
+          "caller": "LoadGmDataToB1ForDn2Nz",
+          "callee": "LoadToB1Dn2Nz",
+          "lineNumber": 354
+        },
+        {
+          "caller": "LoadGmDataToB1ForDn2Nz",
+          "callee": "LoadToB1TransposeForDkHkWkIsOne",
+          "lineNumber": 357
+        },
+        {
+          "caller": "LoadGmDataToB1ForDn2Nz",
+          "callee": "LoadToB1Dn2NzTransposeForKernelSplitH",
+          "lineNumber": 360
+        },
+        {
+          "caller": "LoadGmDataToB1ForDn2Nz",
+          "callee": "LoadToB1Dn2NzTransposeForKernelSplitHW",
+          "lineNumber": 362
+        },
+        {
+          "caller": "LoadGmDataToB1ForDn2Nz",
+          "callee": "LoadToB1Dn2NzTranspose",
+          "lineNumber": 364
+        },
+        {
+          "caller": "LoadGmDataToB1ForNd2Nz",
+          "callee": "LoadToB1Nd2NzForDkHkWkIsOne",
+          "lineNumber": 376
+        },
+        {
+          "caller": "LoadGmDataToB1ForNd2Nz",
+          "callee": "LoadToB1Nd2Nz",
+          "lineNumber": 378
+        },
+        {
+          "caller": "LoadGmDataToB1ForNd2Nz",
+          "callee": "LoadToB1TransposeForDkHkWkIsOne",
+          "lineNumber": 381
+        },
+        {
+          "caller": "LoadGmDataToB1ForNd2Nz",
+          "callee": "LoadToB1Nd2NzForKernelSplit",
+          "lineNumber": 385
+        },
+        {
+          "caller": "LoadGmDataToB1ForNd2Nz",
+          "callee": "LoadToB1Nd2NzTranspose",
+          "lineNumber": 387
+        },
+        {
+          "caller": "LoadGmDataToB1ForNd2Nz",
+          "callee": "LoadToB1Nd2NzForKernelSplit",
+          "lineNumber": 390
+        },
+        {
+          "caller": "LoadGmDataToB1ForNd2Nz",
+          "callee": "LoadToB1Nd2NzTranspose",
+          "lineNumber": 392
+        },
+        {
+          "caller": "LoadGmDataToB1ForFz",
+          "callee": "AlignUp16",
+          "lineNumber": 407
+        },
+        {
+          "caller": "LoadGmDataToB1ForFz",
+          "callee": "AlignUp",
+          "lineNumber": 407
+        },
+        {
+          "caller": "LoadGmDataToB1ForFz",
+          "callee": "DivCeil",
+          "lineNumber": 411
+        },
+        {
+          "caller": "LoadGmDataToB1ForFz",
+          "callee": "AlignUp",
+          "lineNumber": 411
+        },
+        {
+          "caller": "LoadGmDataToB1ForFz",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 413
+        },
+        {
+          "caller": "LoadGmDataToB1ForFz",
+          "callee": "AlignUp16",
+          "lineNumber": 413
+        },
+        {
+          "caller": "LoadGmDataToB1ForFz",
+          "callee": "AlignUp16",
+          "lineNumber": 415
+        },
+        {
+          "caller": "LoadGmDataToB1ForFz",
+          "callee": "DataCopyPad<typename Intf::SrcBT>",
+          "lineNumber": 418
+        },
+        {
+          "caller": "LoadGmDataToB1DHWCN2NzTranspose",
+          "callee": "AlignUp16",
+          "lineNumber": 427
+        },
+        {
+          "caller": "LoadGmDataToB1DHWCN2NzTranspose",
+          "callee": "InitZeroValue<Intf, typename Intf::SrcBT>",
+          "lineNumber": 429
+        },
+        {
+          "caller": "LoadGmDataToB1DHWCN2NzTranspose",
+          "callee": "DataCopy",
+          "lineNumber": 447
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "template AllocTensor<typename Intf::SrcBT>",
+          "lineNumber": 453
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "CalcCurCinSizeB1",
+          "lineNumber": 456
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "CalcCoutIndexAndSizeB1<Intf, ksCoutFullLoad>",
+          "lineNumber": 459
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 465
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "AlignUp16",
+          "lineNumber": 465
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "AlignUp16",
+          "lineNumber": 468
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "LoadToB1Nd2NzTranspose",
+          "lineNumber": 470
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "LoadToB1Nd2NzForKernelSplit",
+          "lineNumber": 472
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 476
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "LoadGmDataToB1ForDn2Nz<Intf, ksCoutFullLoad>",
+          "lineNumber": 480
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 482
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "LoadGmDataToB1DHWCN2NzTranspose",
+          "lineNumber": 486
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 488
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "AlignUp16",
+          "lineNumber": 489
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "LoadGmDataToB1ForFz",
+          "lineNumber": 493
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 495
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "LoadGmDataToB1ForNd2Nz<Intf, ksCoutFullLoad>",
+          "lineNumber": 501
+        },
+        {
+          "caller": "LoadGmDataToB1",
+          "callee": "EnQue",
+          "lineNumber": 505
+        },
+        {
+          "caller": "LoadToB1",
+          "callee": "unlikely",
+          "lineNumber": 511
+        },
+        {
+          "caller": "LoadToB1",
+          "callee": "GroupTransdataWeight<Intf>",
+          "lineNumber": 517
+        }
+      ],
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    },
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_l1_to_l0.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 316,
+      "nonEmptyLines": 296,
+      "callGraph": [
+        {
+          "caller": "UpdateLoadToA2ParamsM",
+          "callee": "static_cast<uint16_t>",
+          "lineNumber": 81
+        },
+        {
+          "caller": "UpdateLoadToA2ParamsM",
+          "callee": "DivCeil16",
+          "lineNumber": 81
+        },
+        {
+          "caller": "UpdateLoadToA2ParamsM",
+          "callee": "SetLoadDataRepeatWithStride",
+          "lineNumber": 82
+        },
+        {
+          "caller": "UpdateLoadToA2ParamsM",
+          "callee": "static_cast<uint16_t>",
+          "lineNumber": 84
+        },
+        {
+          "caller": "UpdateLoadToA2ParamsM",
+          "callee": "DivCeil16",
+          "lineNumber": 84
+        },
+        {
+          "caller": "UpdateLoadToA2ParamsM",
+          "callee": "SetLoadDataRepeat",
+          "lineNumber": 85
+        },
+        {
+          "caller": "UpdateLoadToB2ParamsN",
+          "callee": "DivCeil16",
+          "lineNumber": 114
+        },
+        {
+          "caller": "LoadToB2NoTransposeNoReverse",
+          "callee": "DivCeilC0<Intf>",
+          "lineNumber": 174
+        },
+        {
+          "caller": "LoadToB2NoTransposeNoReverse",
+          "callee": "AlignUp16",
+          "lineNumber": 175
+        },
+        {
+          "caller": "LoadToB2NoTransposeNoReverse",
+          "callee": "LoadData",
+          "lineNumber": 176
+        },
+        {
+          "caller": "LoadToB2ReverseOnlyCommon",
+          "callee": "DivHkWk<Intf>",
+          "lineNumber": 194
+        },
+        {
+          "caller": "LoadToB2ReverseOnlyCommon",
+          "callee": "DivCeilHkWk<Intf>",
+          "lineNumber": 195
+        },
+        {
+          "caller": "LoadToB2ReverseOnlyCommon",
+          "callee": "LoadData",
+          "lineNumber": 205
+        },
+        {
+          "caller": "LoadToB2ForKernelSplitB1FullLoad",
+          "callee": "LoadData",
+          "lineNumber": 221
+        },
+        {
+          "caller": "LoadToB2ForKernelSplitB1FullLoad",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 226
+        },
+        {
+          "caller": "LoadToB2ForKernelSplitB1FullLoad",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 227
+        },
+        {
+          "caller": "LoadToB2ForKernelSplitB1FullLoad",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 228
+        },
+        {
+          "caller": "LoadToB2ForKernelSplitB1FullLoad",
+          "callee": "LoadData",
+          "lineNumber": 240
+        },
+        {
+          "caller": "LoadToB2ReverseOnly",
+          "callee": "LoadToB2ForKernelSplitB1FullLoad",
+          "lineNumber": 253
+        },
+        {
+          "caller": "LoadToB2ReverseOnly",
+          "callee": "LoadToB2ReverseOnlyCommon",
+          "lineNumber": 255
+        },
+        {
+          "caller": "LoadToB2ReverseOnly",
+          "callee": "LoadToB2NoTransposeNoReverse",
+          "lineNumber": 260
+        },
+        {
+          "caller": "LoadToB2ReverseOnly",
+          "callee": "LoadToB2ReverseOnlyCommon",
+          "lineNumber": 262
+        },
+        {
+          "caller": "LoadToB2",
+          "callee": "LoadData",
+          "lineNumber": 281
+        },
+        {
+          "caller": "LoadToB2",
+          "callee": "LoadToB2ReverseOnly<Intf, ksCoutFullLoad>",
+          "lineNumber": 284
+        },
+        {
+          "caller": "LoadToB2",
+          "callee": "LoadToB2NoTransposeNoReverse",
+          "lineNumber": 286
+        },
+        {
+          "caller": "LoadToB2",
+          "callee": "DivHkWk<Intf>",
+          "lineNumber": 289
+        },
+        {
+          "caller": "LoadToB2",
+          "callee": "DivHkWk<Intf>",
+          "lineNumber": 293
+        },
+        {
+          "caller": "LoadToB2",
+          "callee": "LoadData",
+          "lineNumber": 296
+        },
+        {
+          "caller": "LoadToA2",
+          "callee": "LoadDataWithStride",
+          "lineNumber": 308
+        },
+        {
+          "caller": "LoadToA2",
+          "callee": "LoadData",
+          "lineNumber": 310
+        }
+      ],
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    },
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 302,
+      "nonEmptyLines": 270,
+      "callGraph": [
+        {
+          "caller": "CalSplitKWorkspaceOffset",
+          "callee": "AlignUp",
+          "lineNumber": 24
+        },
+        {
+          "caller": "CalSplitKWorkspaceOffset",
+          "callee": "AlignUp",
+          "lineNumber": 25
+        },
+        {
+          "caller": "ComputeDstOffset",
+          "callee": "AlignUp",
+          "lineNumber": 43
+        },
+        {
+          "caller": "ComputeDstOffset",
+          "callee": "AlignUp",
+          "lineNumber": 44
+        },
+        {
+          "caller": "ComputeDstOffset",
+          "callee": "GetBlockIdx",
+          "lineNumber": 51
+        },
+        {
+          "caller": "ComputeDstOffset",
+          "callee": "CalSplitKWorkspaceOffset<Intf>",
+          "lineNumber": 54
+        },
+        {
+          "caller": "ComputeDstOffset",
+          "callee": "GetBlockIdx",
+          "lineNumber": 54
+        },
+        {
+          "caller": "ComputeDstOffset",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 58
+        },
+        {
+          "caller": "ComputeDstOffset",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 60
+        },
+        {
+          "caller": "ComputeDstOffset",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 61
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Dn",
+          "callee": "SetFixPipeQuantVal<Intf>",
+          "lineNumber": 72
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Dn",
+          "callee": "AlignUp16",
+          "lineNumber": 83
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Dn",
+          "callee": "static_cast<ReluMode>",
+          "lineNumber": 86
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Dn",
+          "callee": "ComputeDstOffset",
+          "lineNumber": 88
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Dn",
+          "callee": "SetFixPipeQuantVal<Intf, CO2Layout::ROW_MAJOR>",
+          "lineNumber": 89
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Dn",
+          "callee": "Fixpipe<float, float, CFG_COLUMN_MAJOR>",
+          "lineNumber": 93
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Dn",
+          "callee": "template ReinterpretCast<float>",
+          "lineNumber": 94
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Dn",
+          "callee": "Fixpipe<float, float, CFG_COLUMN_MAJOR>",
+          "lineNumber": 96
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Dn",
+          "callee": "LoadL0c2GMFixPipeCol",
+          "lineNumber": 100
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Nd",
+          "callee": "CalSplitKWorkspaceOffset<Intf>",
+          "lineNumber": 110
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Nd",
+          "callee": "GetBlockIdx",
+          "lineNumber": 110
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Nd",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 112
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Nd",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 113
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Nd",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 115
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Nd",
+          "callee": "AlignUp16",
+          "lineNumber": 126
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Nd",
+          "callee": "SetFixPipeQuantVal<Intf, CO2Layout::ROW_MAJOR>",
+          "lineNumber": 129
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Nd",
+          "callee": "Fixpipe<float, float, CFG_ROW_MAJOR>",
+          "lineNumber": 134
+        },
+        {
+          "caller": "LoadL0c2GmForNz2Nd",
+          "callee": "LoadL0c2GMFixPipeRow",
+          "lineNumber": 137
+        },
+        {
+          "caller": "CalcCutInWIndexForOnlyH",
+          "callee": "static_cast<uint32_t>",
+          "lineNumber": 155
+        },
+        {
+          "caller": "CalcCutInWIndexForOnlyH",
+          "callee": "static_cast<uint32_t>",
+          "lineNumber": 156
+        },
+        {
+          "caller": "LoadL0c2GmRowForKernelSplitHFixPipe",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 165
+        },
+        {
+          "caller": "LoadL0c2GmRowForKernelSplitHFixPipe",
+          "callee": "Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_ROW_MAJOR>",
+          "lineNumber": 167
+        },
+        {
+          "caller": "LoadL0c2GmRowForKernelSplitHFixPipe",
+          "callee": "Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_ROW_MAJOR>",
+          "lineNumber": 170
+        },
+        {
+          "caller": "LoadL0c2GmDnForKernelSplitH",
+          "callee": "CalcCutInWIndexForOnlyH<Intf>",
+          "lineNumber": 188
+        },
+        {
+          "caller": "LoadL0c2GmDnForKernelSplitH",
+          "callee": "SetFixPipeQuantVal<Intf>",
+          "lineNumber": 191
+        },
+        {
+          "caller": "LoadL0c2GmDnForKernelSplitH",
+          "callee": "AlignUp16",
+          "lineNumber": 195
+        },
+        {
+          "caller": "LoadL0c2GmDnForKernelSplitH",
+          "callee": "static_cast<ReluMode>",
+          "lineNumber": 200
+        },
+        {
+          "caller": "LoadL0c2GmDnForKernelSplitH",
+          "callee": "LoadL0c2GMFixPipeCol",
+          "lineNumber": 210
+        },
+        {
+          "caller": "LoadL0c2GmDnForKernelSplitH",
+          "callee": "LoadL0c2GMFixPipeCol",
+          "lineNumber": 222
+        },
+        {
+          "caller": "LoadL0c2GmDnForKernelSplitH",
+          "callee": "LoadL0c2GMFixPipeCol",
+          "lineNumber": 234
+        },
+        {
+          "caller": "LoadL0c2GmNdForKernelSplitH",
+          "callee": "CalcCutInWIndexForOnlyH<Intf>",
+          "lineNumber": 251
+        },
+        {
+          "caller": "LoadL0c2GmNdForKernelSplitH",
+          "callee": "SetFixPipeQuantVal<Intf, CO2Layout::ROW_MAJOR>",
+          "lineNumber": 254
+        },
+        {
+          "caller": "LoadL0c2GmNdForKernelSplitH",
+          "callee": "AlignUp16",
+          "lineNumber": 257
+        },
+        {
+          "caller": "LoadL0c2GmNdForKernelSplitH",
+          "callee": "static_cast<ReluMode>",
+          "lineNumber": 262
+        },
+        {
+          "caller": "LoadL0c2GmNdForKernelSplitH",
+          "callee": "LoadL0c2GMFixPipeRow",
+          "lineNumber": 271
+        },
+        {
+          "caller": "LoadL0c2GmNdForKernelSplitH",
+          "callee": "LoadL0c2GMFixPipeRow",
+          "lineNumber": 284
+        },
+        {
+          "caller": "LoadL0c2GmNdForKernelSplitH",
+          "callee": "LoadL0c2GMFixPipeRow",
+          "lineNumber": 296
+        }
+      ],
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    },
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c_dispatch.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 143,
+      "nonEmptyLines": 129,
+      "callGraph": [
+        {
+          "caller": "FreeTensorC1Buf",
+          "callee": "if",
+          "lineNumber": 26
+        },
+        {
+          "caller": "FreeTensorC1Buf",
+          "callee": "FreeTensor",
+          "lineNumber": 27
+        },
+        {
+          "caller": "L0CDeQue",
+          "callee": "template DeQue<typename Intf::L0cT>",
+          "lineNumber": 45
+        },
+        {
+          "caller": "L0CDeQue",
+          "callee": "template DeQue<typename Intf::L0cT>",
+          "lineNumber": 47
+        },
+        {
+          "caller": "SetEnAtomic",
+          "callee": "SetAtomicAdd<typename Intf::DstT>",
+          "lineNumber": 56
+        },
+        {
+          "caller": "SetEnAtomic",
+          "callee": "SetAtomicAdd<float>",
+          "lineNumber": 68
+        },
+        {
+          "caller": "SetEnAtomic",
+          "callee": "SetAtomicAdd<float>",
+          "lineNumber": 73
+        },
+        {
+          "caller": "LoadL0c2OutForNz2Dn",
+          "callee": "LoadL0c2OutForKernelSplitHW<Intf>",
+          "lineNumber": 84
+        },
+        {
+          "caller": "LoadL0c2OutForNz2Dn",
+          "callee": "LoadL0c2GmDnForKernelSplitH<Intf>",
+          "lineNumber": 86
+        },
+        {
+          "caller": "LoadL0c2OutForNz2Dn",
+          "callee": "LoadL0c2GmForNz2Dn<Intf>",
+          "lineNumber": 88
+        },
+        {
+          "caller": "LoadL0c2OutForNz2Nd",
+          "callee": "LoadL0c2GmNdForKernelSplitH<Intf>",
+          "lineNumber": 97
+        },
+        {
+          "caller": "LoadL0c2OutForNz2Nd",
+          "callee": "LoadL0c2GmForNz2Nd<Intf>",
+          "lineNumber": 99
+        },
+        {
+          "caller": "LoadL0c2Gm",
+          "callee": "L0CDeQue<Intf>",
+          "lineNumber": 119
+        },
+        {
+          "caller": "LoadL0c2Gm",
+          "callee": "SetEnAtomic<Intf>",
+          "lineNumber": 120
+        },
+        {
+          "caller": "LoadL0c2Gm",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 121
+        },
+        {
+          "caller": "LoadL0c2Gm",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 122
+        },
+        {
+          "caller": "LoadL0c2Gm",
+          "callee": "FetchEventID",
+          "lineNumber": 122
+        },
+        {
+          "caller": "LoadL0c2Gm",
+          "callee": "SetFlag<HardEvent::MTE2_FIX>",
+          "lineNumber": 123
+        },
+        {
+          "caller": "LoadL0c2Gm",
+          "callee": "WaitFlag<HardEvent::MTE2_FIX>",
+          "lineNumber": 124
+        },
+        {
+          "caller": "LoadL0c2Gm",
+          "callee": "LoadL0c2OutForNz2Dn<Intf>",
+          "lineNumber": 127
+        },
+        {
+          "caller": "LoadL0c2Gm",
+          "callee": "LoadL0c2OutForNz2Nd<Intf>",
+          "lineNumber": 129
+        },
+        {
+          "caller": "LoadL0c2Gm",
+          "callee": "SetAtomicNone",
+          "lineNumber": 135
+        },
+        {
+          "caller": "LoadL0c2Gm",
+          "callee": "FreeTensorC1Buf",
+          "lineNumber": 138
+        }
+      ],
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    },
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_load_gm_to_l1a.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 516,
+      "nonEmptyLines": 479,
+      "callGraph": [
+        {
+          "caller": "CalcSetFmatrixParams",
+          "callee": "DivCeil",
+          "lineNumber": 55
+        },
+        {
+          "caller": "CalcSetFmatrixParams",
+          "callee": "abs",
+          "lineNumber": 55
+        },
+        {
+          "caller": "CalcSetFmatrixParams",
+          "callee": "DivCeil",
+          "lineNumber": 65
+        },
+        {
+          "caller": "CalcSetFmatrixParams",
+          "callee": "abs",
+          "lineNumber": 73
+        },
+        {
+          "caller": "CalcSetFmatrixParams",
+          "callee": "abs",
+          "lineNumber": 79
+        },
+        {
+          "caller": "CalcSetFmatrixParams",
+          "callee": "abs",
+          "lineNumber": 80
+        },
+        {
+          "caller": "CalcCurCoutSizeA1",
+          "callee": "unlikely",
+          "lineNumber": 99
+        },
+        {
+          "caller": "CalcCurCoutSizeA1",
+          "callee": "DivHkWk<Intf>",
+          "lineNumber": 107
+        },
+        {
+          "caller": "CalcCurHoSize4KernelSplit",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 146
+        },
+        {
+          "caller": "CalcCurHoSize4KernelSplit",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 150
+        },
+        {
+          "caller": "CalcLoadToA1Dn2NzParams4KernelSplit",
+          "callee": "CalcRealWo4KernelSplit",
+          "lineNumber": 177
+        },
+        {
+          "caller": "CalcLoadToA1Dn2NzParams4KernelSplit",
+          "callee": "DivHkWk<Intf>",
+          "lineNumber": 180
+        },
+        {
+          "caller": "CalcLoadToA1Dn2NzParams4KernelSplit",
+          "callee": "CalcCurCoutSizeA1<Intf, ksCoutFullLoad>",
+          "lineNumber": 182
+        },
+        {
+          "caller": "CalcLoadToA1Dn2NzParams4KernelSplit",
+          "callee": "CalcCurHoSize4KernelSplit",
+          "lineNumber": 183
+        },
+        {
+          "caller": "CalcLoadToA1Dn2NzParams4KernelSplit",
+          "callee": "CalcSetFmatrixParams",
+          "lineNumber": 204
+        },
+        {
+          "caller": "CalcLoadToA1Nd2NzParams4KernelSplit",
+          "callee": "CalcSetFmatrixParams",
+          "lineNumber": 222
+        },
+        {
+          "caller": "CalcOutToA1DstAddr",
+          "callee": "AlignUp",
+          "lineNumber": 233
+        },
+        {
+          "caller": "CalcOutToA1DstAddr",
+          "callee": "DivCeil",
+          "lineNumber": 236
+        },
+        {
+          "caller": "CalcOutToA1DstAddr",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 238
+        },
+        {
+          "caller": "CalcOutToA1DstAddr",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 240
+        },
+        {
+          "caller": "CalcOutToA1DstAddr",
+          "callee": "AlignDown",
+          "lineNumber": 251
+        },
+        {
+          "caller": "CalcOutToA1DstAddr",
+          "callee": "AlignUp",
+          "lineNumber": 258
+        },
+        {
+          "caller": "CalcLoadToA1Dn2NzParams",
+          "callee": "CalcCurCoutSizeA1<Intf, false>",
+          "lineNumber": 282
+        },
+        {
+          "caller": "CalcLoadToA1Dn2NzParams",
+          "callee": "DivCeil",
+          "lineNumber": 287
+        },
+        {
+          "caller": "CalcLoadToA1Dn2NzParams",
+          "callee": "abs",
+          "lineNumber": 287
+        },
+        {
+          "caller": "CalcLoadToA1Dn2NzParams",
+          "callee": "DivCeil",
+          "lineNumber": 290
+        },
+        {
+          "caller": "CalcLoadToA1Dn2NzParams",
+          "callee": "DivCeil",
+          "lineNumber": 291
+        },
+        {
+          "caller": "CalcLoadToA1Dn2NzParams",
+          "callee": "CalcOutToA1DstAddr",
+          "lineNumber": 296
+        },
+        {
+          "caller": "CalcLoadToA1Dn2NzParams",
+          "callee": "unlikely",
+          "lineNumber": 298
+        },
+        {
+          "caller": "CalcLoadToA1Dn2NzParams",
+          "callee": "CalcSetFmatrixParams",
+          "lineNumber": 322
+        },
+        {
+          "caller": "CalcLoadToA1Nd2NzParams",
+          "callee": "CalcCurCoutSizeA1<Intf, false>",
+          "lineNumber": 336
+        },
+        {
+          "caller": "CalcLoadToA1Nd2NzParams",
+          "callee": "DivCeil",
+          "lineNumber": 340
+        },
+        {
+          "caller": "CalcLoadToA1Nd2NzParams",
+          "callee": "DivCeil",
+          "lineNumber": 344
+        },
+        {
+          "caller": "CalcLoadToA1Nd2NzParams",
+          "callee": "abs",
+          "lineNumber": 344
+        },
+        {
+          "caller": "CalcLoadToA1Nd2NzParams",
+          "callee": "DivCeil",
+          "lineNumber": 348
+        },
+        {
+          "caller": "CalcLoadToA1Nd2NzParams",
+          "callee": "CalcOutToA1DstAddr",
+          "lineNumber": 354
+        },
+        {
+          "caller": "CalcLoadToA1Nd2NzParams",
+          "callee": "unlikely",
+          "lineNumber": 356
+        },
+        {
+          "caller": "CalcLoadToA1Nd2NzParams",
+          "callee": "CalcSetFmatrixParams",
+          "lineNumber": 380
+        },
+        {
+          "caller": "LoadToA1ForDn2Nz",
+          "callee": "DivHkWk<Intf>",
+          "lineNumber": 399
+        },
+        {
+          "caller": "LoadToA1ForDn2Nz",
+          "callee": "CalcLoadToA1Dn2NzParams4KernelSplit<Intf, ksCoutFullLoad>",
+          "lineNumber": 404
+        },
+        {
+          "caller": "LoadToA1ForDn2Nz",
+          "callee": "unlikely",
+          "lineNumber": 411
+        },
+        {
+          "caller": "LoadToA1ForDn2Nz",
+          "callee": "InitZeroValue<Intf, typename Intf::SrcAT>",
+          "lineNumber": 412
+        },
+        {
+          "caller": "LoadToA1ForDn2Nz",
+          "callee": "CalcLoadToA1Dn2NzParams<Intf, typename Intf::SrcAT>",
+          "lineNumber": 414
+        },
+        {
+          "caller": "LoadToA1ForDn2Nz",
+          "callee": "DivCeil",
+          "lineNumber": 419
+        },
+        {
+          "caller": "LoadToA1ForDn2Nz",
+          "callee": "DivCeil",
+          "lineNumber": 419
+        },
+        {
+          "caller": "LoadToA1ForDn2Nz",
+          "callee": "DivCeil",
+          "lineNumber": 424
+        },
+        {
+          "caller": "LoadToA1ForDn2Nz",
+          "callee": "DivCeil",
+          "lineNumber": 426
+        },
+        {
+          "caller": "LoadToA1ForDn2Nz",
+          "callee": "abs",
+          "lineNumber": 426
+        },
+        {
+          "caller": "LoadToA1ForDn2Nz",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 428
+        },
+        {
+          "caller": "LoadToA1ForDn2Nz",
+          "callee": "DataCopy<typename Intf::SrcAT, true>",
+          "lineNumber": 432
+        },
+        {
+          "caller": "LoadToA1ForDn2Nz",
+          "callee": "DataCopy",
+          "lineNumber": 435
+        },
+        {
+          "caller": "LoadToA1ForNd2Nz",
+          "callee": "CalcLoadToA1Nd2NzParams4KernelSplit",
+          "lineNumber": 454
+        },
+        {
+          "caller": "LoadToA1ForNd2Nz",
+          "callee": "unlikely",
+          "lineNumber": 460
+        },
+        {
+          "caller": "LoadToA1ForNd2Nz",
+          "callee": "InitZeroValue<Intf, typename Intf::SrcAT>",
+          "lineNumber": 461
+        },
+        {
+          "caller": "LoadToA1ForNd2Nz",
+          "callee": "DivHkWk<Intf>",
+          "lineNumber": 465
+        },
+        {
+          "caller": "LoadToA1ForNd2Nz",
+          "callee": "CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>",
+          "lineNumber": 468
+        },
+        {
+          "caller": "LoadToA1ForNd2Nz",
+          "callee": "DivCeil",
+          "lineNumber": 474
+        },
+        {
+          "caller": "LoadToA1ForNd2Nz",
+          "callee": "DivCeil",
+          "lineNumber": 474
+        },
+        {
+          "caller": "LoadToA1ForNd2Nz",
+          "callee": "DivCeil",
+          "lineNumber": 482
+        },
+        {
+          "caller": "LoadToA1ForNd2Nz",
+          "callee": "DivCeil",
+          "lineNumber": 484
+        },
+        {
+          "caller": "LoadToA1ForNd2Nz",
+          "callee": "abs",
+          "lineNumber": 484
+        },
+        {
+          "caller": "LoadToA1ForNd2Nz",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 487
+        },
+        {
+          "caller": "LoadToA1ForNd2Nz",
+          "callee": "DataCopy<typename Intf::SrcAT, true>",
+          "lineNumber": 491
+        },
+        {
+          "caller": "LoadToA1ForNd2Nz",
+          "callee": "DataCopy",
+          "lineNumber": 494
+        },
+        {
+          "caller": "LoadToA1",
+          "callee": "unlikely",
+          "lineNumber": 502
+        },
+        {
+          "caller": "LoadToA1",
+          "callee": "template AllocTensor<typename Intf::SrcAT>",
+          "lineNumber": 505
+        },
+        {
+          "caller": "LoadToA1",
+          "callee": "LoadToA1ForDn2Nz<Intf, typename Intf::SrcAT, ksCoutFullLoad>",
+          "lineNumber": 508
+        },
+        {
+          "caller": "LoadToA1",
+          "callee": "LoadToA1ForNd2Nz<Intf, typename Intf::SrcAT>",
+          "lineNumber": 510
+        },
+        {
+          "caller": "LoadToA1",
+          "callee": "EnQue",
+          "lineNumber": 512
+        }
+      ],
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    },
+    {
+      "path": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_sub_func_mix.h",
+      "language": "c",
+      "fileCategory": "code",
+      "totalLines": 1716,
+      "nonEmptyLines": 1554,
+      "callGraph": [
+        {
+          "caller": "AlignUp16",
+          "callee": "DivCeil16",
+          "lineNumber": 58
+        },
+        {
+          "caller": "CvCrossCoreSet",
+          "callee": "SetFlag",
+          "lineNumber": 122
+        },
+        {
+          "caller": "CvCrossCoreSet",
+          "callee": "CrossCoreSetFlag<SYNC_MODE, srcPipe>",
+          "lineNumber": 124
+        },
+        {
+          "caller": "CvCrossCoreWait",
+          "callee": "WaitFlag",
+          "lineNumber": 133
+        },
+        {
+          "caller": "CvCrossCoreWait",
+          "callee": "CrossCoreWaitFlag<SYNC_MODE, dstPipe>",
+          "lineNumber": 135
+        },
+        {
+          "caller": "WaitForVecBeforeLoadToB2",
+          "callee": "CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_MTE1>",
+          "lineNumber": 143
+        },
+        {
+          "caller": "WaitForVecBeforeLoadToB2",
+          "callee": "CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_MTE1>",
+          "lineNumber": 145
+        },
+        {
+          "caller": "NotifyVecAfterLoadToB2",
+          "callee": "CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_V>",
+          "lineNumber": 154
+        },
+        {
+          "caller": "NotifyVecAfterLoadToB2",
+          "callee": "CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_MTE3>",
+          "lineNumber": 156
+        },
+        {
+          "caller": "WaitForCubeBeforeLoadToB1",
+          "callee": "CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_MTE3>",
+          "lineNumber": 165
+        },
+        {
+          "caller": "NotifyCubeAfterLoadToB1",
+          "callee": "CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_MTE1>",
+          "lineNumber": 173
+        },
+        {
+          "caller": "GetB1Tbuf",
+          "callee": "template Get<typename Intf::SrcBT>",
+          "lineNumber": 186
+        },
+        {
+          "caller": "GetB1Tbuf",
+          "callee": "template Get<typename Intf::SrcBT>",
+          "lineNumber": 188
+        },
+        {
+          "caller": "CalcCoutIndexAndSizeB1",
+          "callee": "unlikely",
+          "lineNumber": 215
+        },
+        {
+          "caller": "CalcCoutIndexAndSizeB1",
+          "callee": "DivHkWk<Intf>",
+          "lineNumber": 224
+        },
+        {
+          "caller": "CalcCoutIndexAndSizeB1",
+          "callee": "DivHkWk<Intf>",
+          "lineNumber": 226
+        },
+        {
+          "caller": "CalcCutInWIndex",
+          "callee": "AlignUp",
+          "lineNumber": 239
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeCol",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 260
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeCol",
+          "callee": "Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>",
+          "lineNumber": 262
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeCol",
+          "callee": "Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>",
+          "lineNumber": 265
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeRow",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 275
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeRow",
+          "callee": "Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_ROW_MAJOR>",
+          "lineNumber": 277
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeRow",
+          "callee": "Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_ROW_MAJOR>",
+          "lineNumber": 281
+        },
+        {
+          "caller": "LoadL0c2UbFixPipe",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 293
+        },
+        {
+          "caller": "LoadL0c2UbFixPipe",
+          "callee": "Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>",
+          "lineNumber": 295
+        },
+        {
+          "caller": "LoadL0c2UbFixPipe",
+          "callee": "Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>",
+          "lineNumber": 298
+        },
+        {
+          "caller": "LoadL0c2GMForKernelSplitInner",
+          "callee": "DivCeil",
+          "lineNumber": 316
+        },
+        {
+          "caller": "LoadL0c2GMForKernelSplitInner",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 317
+        },
+        {
+          "caller": "LoadL0c2GMForKernelSplitInner",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 317
+        },
+        {
+          "caller": "LoadL0c2GMForKernelSplitInner",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 322
+        },
+        {
+          "caller": "LoadL0c2GMForKernelSplitInner",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 323
+        },
+        {
+          "caller": "LoadL0c2GMForKernelSplitInner",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 323
+        },
+        {
+          "caller": "LoadL0c2GMForKernelSplitInner",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 324
+        },
+        {
+          "caller": "LoadL0c2GMForKernelSplitInner",
+          "callee": "GetAicBlockIdx",
+          "lineNumber": 327
+        },
+        {
+          "caller": "LoadL0c2GMForKernelSplitInner",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 334
+        },
+        {
+          "caller": "LoadL0c2GMForKernelSplitInner",
+          "callee": "LoadL0c2GMFixPipeCol",
+          "lineNumber": 340
+        },
+        {
+          "caller": "LoadL0c2GMForKernelSplitInner",
+          "callee": "LoadL0c2GMFixPipeCol",
+          "lineNumber": 352
+        },
+        {
+          "caller": "LoadL0c2GMForKernelSplitInner",
+          "callee": "static_cast<int64_t>",
+          "lineNumber": 355
+        },
+        {
+          "caller": "LoadL0c2GMForKernelSplitInner",
+          "callee": "LoadL0c2GMFixPipeCol",
+          "lineNumber": 364
+        },
+        {
+          "caller": "LoadL0c2UbForKernelSplitInner",
+          "callee": "template Get<typename Intf::DstT>",
+          "lineNumber": 374
+        },
+        {
+          "caller": "LoadL0c2UbForKernelSplitInner",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 385
+        },
+        {
+          "caller": "LoadL0c2UbForKernelSplitInner",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 386
+        },
+        {
+          "caller": "LoadL0c2UbForKernelSplitInner",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 387
+        },
+        {
+          "caller": "LoadL0c2UbForKernelSplitInner",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 396
+        },
+        {
+          "caller": "LoadL0c2UbForKernelSplitInner",
+          "callee": "LoadL0c2UbFixPipe",
+          "lineNumber": 402
+        },
+        {
+          "caller": "LoadL0c2UbForKernelSplitInner",
+          "callee": "LoadL0c2UbFixPipe",
+          "lineNumber": 414
+        },
+        {
+          "caller": "LoadL0c2UbForKernelSplitInner",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 425
+        },
+        {
+          "caller": "LoadL0c2UbForKernelSplitInner",
+          "callee": "LoadL0c2UbFixPipe",
+          "lineNumber": 426
+        },
+        {
+          "caller": "SetQuantInt32ToHalf",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 434
+        },
+        {
+          "caller": "SetQuantInt32ToHalf",
+          "callee": "GetValue",
+          "lineNumber": 438
+        },
+        {
+          "caller": "SetQuantInt8",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 450
+        },
+        {
+          "caller": "SetQuantInt8",
+          "callee": "GetValue",
+          "lineNumber": 454
+        },
+        {
+          "caller": "SetFixPipeQuantVal",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 467
+        },
+        {
+          "caller": "SetFixPipeQuantVal",
+          "callee": "SetQuantInt32ToHalf<Intf, layout>",
+          "lineNumber": 474
+        },
+        {
+          "caller": "SetFixPipeQuantVal",
+          "callee": "SetQuantInt8<Intf, layout>",
+          "lineNumber": 484
+        },
+        {
+          "caller": "LoadL0c2OutForKernelSplitHW",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 492
+        },
+        {
+          "caller": "LoadL0c2OutForKernelSplitHW",
+          "callee": "CalcCutInWIndex<Intf>",
+          "lineNumber": 496
+        },
+        {
+          "caller": "LoadL0c2OutForKernelSplitHW",
+          "callee": "SetFixPipeQuantVal<Intf>",
+          "lineNumber": 499
+        },
+        {
+          "caller": "LoadL0c2OutForKernelSplitHW",
+          "callee": "static_cast<ReluMode>",
+          "lineNumber": 504
+        },
+        {
+          "caller": "LoadL0c2OutForKernelSplitHW",
+          "callee": "AlignUp16",
+          "lineNumber": 507
+        },
+        {
+          "caller": "LoadL0c2OutForKernelSplitHW",
+          "callee": "LoadL0c2GMForKernelSplitInner<Intf>",
+          "lineNumber": 510
+        },
+        {
+          "caller": "LoadL0c2OutForKernelSplitHW",
+          "callee": "LoadL0c2UbForKernelSplitInner<Intf>",
+          "lineNumber": 512
+        },
+        {
+          "caller": "SetDataCopyPadLoopInfo",
+          "callee": "SetLoopModePara",
+          "lineNumber": 527
+        },
+        {
+          "caller": "DataCopyUbToGmForKernelSplit",
+          "callee": "AlignUp",
+          "lineNumber": 535
+        },
+        {
+          "caller": "DataCopyUbToGmForKernelSplit",
+          "callee": "DataCopyPad",
+          "lineNumber": 553
+        },
+        {
+          "caller": "DataCopyUbToGmForKernelSplit",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 554
+        },
+        {
+          "caller": "DataCopyUbToGmForKernelSplit",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 560
+        },
+        {
+          "caller": "DataCopyUbToGmForKernelSplit",
+          "callee": "DataCopyPad",
+          "lineNumber": 566
+        },
+        {
+          "caller": "DataCopyUbToGmForKernelSplit",
+          "callee": "DataCopyPad",
+          "lineNumber": 575
+        },
+        {
+          "caller": "LoadUbToGmForKernelSplit",
+          "callee": "AlignUp",
+          "lineNumber": 584
+        },
+        {
+          "caller": "LoadUbToGmForKernelSplit",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 589
+        },
+        {
+          "caller": "LoadUbToGmForKernelSplit",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 591
+        },
+        {
+          "caller": "LoadUbToGmForKernelSplit",
+          "callee": "SetDataCopyPadLoopInfo",
+          "lineNumber": 597
+        },
+        {
+          "caller": "LoadUbToGmForKernelSplit",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 599
+        },
+        {
+          "caller": "LoadUbToGmForKernelSplit",
+          "callee": "DataCopyUbToGmForKernelSplit",
+          "lineNumber": 600
+        },
+        {
+          "caller": "LoadUbToGmForKernelSplit",
+          "callee": "ResetLoopModePara",
+          "lineNumber": 601
+        },
+        {
+          "caller": "InterleaveKernelSplitNormal",
+          "callee": "AscendC::Reg::CreateMask<ReDstT, AscendC::Reg::MaskPattern::ALL>",
+          "lineNumber": 609
+        },
+        {
+          "caller": "InterleaveKernelSplitNormal",
+          "callee": "AscendC::Reg::LoadAlign",
+          "lineNumber": 615
+        },
+        {
+          "caller": "InterleaveKernelSplitNormal",
+          "callee": "AscendC::Reg::LoadAlign",
+          "lineNumber": 616
+        },
+        {
+          "caller": "InterleaveKernelSplitNormal",
+          "callee": "AscendC::Reg::Interleave",
+          "lineNumber": 618
+        },
+        {
+          "caller": "InterleaveKernelSplitNormal",
+          "callee": "AscendC::Reg::StoreAlign",
+          "lineNumber": 619
+        },
+        {
+          "caller": "InterleaveKernelSplitNormal",
+          "callee": "AscendC::Reg::StoreAlign",
+          "lineNumber": 620
+        },
+        {
+          "caller": "InterleaveKernelSplit1x1",
+          "callee": "AscendC::Reg::CreateMask<ReDstT, AscendC::Reg::MaskPattern::ALL>",
+          "lineNumber": 629
+        },
+        {
+          "caller": "InterleaveKernelSplit1x1",
+          "callee": "AscendC::Reg::LoadAlign",
+          "lineNumber": 636
+        },
+        {
+          "caller": "InterleaveKernelSplit1x1",
+          "callee": "AscendC::Reg::Duplicate",
+          "lineNumber": 637
+        },
+        {
+          "caller": "InterleaveKernelSplit1x1",
+          "callee": "AscendC::Reg::Interleave",
+          "lineNumber": 638
+        },
+        {
+          "caller": "InterleaveKernelSplit1x1",
+          "callee": "AscendC::Reg::StoreAlign",
+          "lineNumber": 639
+        },
+        {
+          "caller": "InterleaveKernelSplit1x1",
+          "callee": "AscendC::Reg::StoreAlign",
+          "lineNumber": 640
+        },
+        {
+          "caller": "InterleaveUbOutForKernelSplit",
+          "callee": "platform::GetVRegSize",
+          "lineNumber": 647
+        },
+        {
+          "caller": "InterleaveUbOutForKernelSplit",
+          "callee": "GetPhyAddr",
+          "lineNumber": 652
+        },
+        {
+          "caller": "InterleaveUbOutForKernelSplit",
+          "callee": "GetPhyAddr",
+          "lineNumber": 653
+        },
+        {
+          "caller": "InterleaveUbOutForKernelSplit",
+          "callee": "GetPhyAddr",
+          "lineNumber": 654
+        },
+        {
+          "caller": "InterleaveUbOutForKernelSplit",
+          "callee": "GetPhyAddr",
+          "lineNumber": 655
+        },
+        {
+          "caller": "InterleaveUbOutForKernelSplit",
+          "callee": "likely",
+          "lineNumber": 658
+        },
+        {
+          "caller": "InterleaveUbOutForKernelSplit",
+          "callee": "InterleaveKernelSplitNormal<ReDstT>",
+          "lineNumber": 659
+        },
+        {
+          "caller": "InterleaveUbOutForKernelSplit",
+          "callee": "InterleaveKernelSplit1x1<ReDstT>",
+          "lineNumber": 662
+        },
+        {
+          "caller": "ExpandGatherIdxByStride",
+          "callee": "AscendC::Reg::LoadAlign<IndexT>",
+          "lineNumber": 671
+        },
+        {
+          "caller": "ExpandGatherIdxByStride",
+          "callee": "AscendC::Reg::UpdateMask<IndexT>",
+          "lineNumber": 672
+        },
+        {
+          "caller": "ExpandGatherIdxByStride",
+          "callee": "AscendC::Reg::Adds<IndexT, IndexT>",
+          "lineNumber": 677
+        },
+        {
+          "caller": "ExpandGatherIdxByStride",
+          "callee": "AscendC::Reg::StoreAlign<IndexT>",
+          "lineNumber": 678
+        },
+        {
+          "caller": "GatherDn2Nz4Group",
+          "callee": "AscendC::Reg::CreateMask<SrcBT, AscendC::Reg::MaskPattern::ALL>",
+          "lineNumber": 691
+        },
+        {
+          "caller": "GatherDn2Nz4Group",
+          "callee": "AscendC::Reg::LoadAlign<IndexT>",
+          "lineNumber": 694
+        },
+        {
+          "caller": "GatherDn2Nz4Group",
+          "callee": "AscendC::Reg::Gather<SrcBT, SrcBT, IndexT>",
+          "lineNumber": 703
+        },
+        {
+          "caller": "GatherDn2Nz4Group",
+          "callee": "AscendC::Reg::StoreAlign<SrcBT>",
+          "lineNumber": 705
+        },
+        {
+          "caller": "GatherDn2Nz4C04",
+          "callee": "AscendC::Reg::CreateMask<SrcBT, AscendC::Reg::MaskPattern::ALL>",
+          "lineNumber": 719
+        },
+        {
+          "caller": "GatherDn2Nz4C04",
+          "callee": "AscendC::Reg::LoadAlign<IndexT>",
+          "lineNumber": 722
+        },
+        {
+          "caller": "GatherDn2Nz4C04",
+          "callee": "AscendC::Reg::Gather<SrcBT, SrcBT, IndexT>",
+          "lineNumber": 729
+        },
+        {
+          "caller": "GatherDn2Nz4C04",
+          "callee": "AscendC::Reg::StoreAlign<SrcBT>",
+          "lineNumber": 730
+        },
+        {
+          "caller": "GatherDn2Nz4C04",
+          "callee": "AscendC::Reg::CreateMask<SrcBT, AscendC::Reg::MaskPattern::ALL>",
+          "lineNumber": 734
+        },
+        {
+          "caller": "GatherDn2Nz4C04",
+          "callee": "AscendC::Reg::LoadAlign<uint32_t>",
+          "lineNumber": 736
+        },
+        {
+          "caller": "GatherDn2Nz4C04",
+          "callee": "AscendC::Reg::Gather<SrcBT, SrcBT, IndexT>",
+          "lineNumber": 741
+        },
+        {
+          "caller": "GatherDn2Nz4C04",
+          "callee": "AscendC::Reg::StoreAlign<SrcBT>",
+          "lineNumber": 742
+        },
+        {
+          "caller": "LoadWorkSpaceDataToUbInner",
+          "callee": "DataCopyPad<uint8_t, PaddingMode::Compact>",
+          "lineNumber": 754
+        },
+        {
+          "caller": "LoadWorkSpaceDataToUbInner",
+          "callee": "template ReinterpretCast<uint8_t>",
+          "lineNumber": 755
+        },
+        {
+          "caller": "LoadWorkSpaceDataToUbInner",
+          "callee": "template ReinterpretCast<uint8_t>",
+          "lineNumber": 756
+        },
+        {
+          "caller": "LoadWorkSpaceDataToUbInner",
+          "callee": "DataCopyPad<typename Intf::DstT, PaddingMode::Compact>",
+          "lineNumber": 759
+        },
+        {
+          "caller": "LoadWorkSpaceDataToUb",
+          "callee": "template Get<typename Intf::DstT>",
+          "lineNumber": 768
+        },
+        {
+          "caller": "LoadWorkSpaceDataToUb",
+          "callee": "LoadWorkSpaceDataToUbInner",
+          "lineNumber": 774
+        },
+        {
+          "caller": "LoadWorkSpaceDataToUb",
+          "callee": "LoadWorkSpaceDataToUbInner",
+          "lineNumber": 778
+        },
+        {
+          "caller": "LoadWorkSpaceDataToUb",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 780
+        },
+        {
+          "caller": "LoadWorkSpaceDataToUb",
+          "callee": "FetchEventID",
+          "lineNumber": 780
+        },
+        {
+          "caller": "LoadWorkSpaceDataToUb",
+          "callee": "GetTPipePtr",
+          "lineNumber": 780
+        },
+        {
+          "caller": "LoadWorkSpaceDataToUb",
+          "callee": "SetFlag<HardEvent::MTE2_V>",
+          "lineNumber": 781
+        },
+        {
+          "caller": "LoadWorkSpaceDataToUb",
+          "callee": "WaitFlag<HardEvent::MTE2_V>",
+          "lineNumber": 782
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "DivCeil",
+          "lineNumber": 790
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "DivCeil",
+          "lineNumber": 792
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "DivCeil",
+          "lineNumber": 796
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "static_cast<int64_t>",
+          "lineNumber": 797
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 797
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "GetAicBlockIdx",
+          "lineNumber": 799
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 802
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "FetchEventID",
+          "lineNumber": 802
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "GetTPipePtr",
+          "lineNumber": 802
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 803
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "FetchEventID",
+          "lineNumber": 803
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "GetTPipePtr",
+          "lineNumber": 803
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "likely",
+          "lineNumber": 805
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "WaitFlag<HardEvent::MTE3_MTE2>",
+          "lineNumber": 806
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "LoadWorkSpaceDataToUb",
+          "lineNumber": 810
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "InterleaveUbOutForKernelSplit<Intf, uint8_t>",
+          "lineNumber": 814
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "InterleaveUbOutForKernelSplit<Intf, typename Intf::DstT>",
+          "lineNumber": 816
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "SetFlag<HardEvent::V_MTE3>",
+          "lineNumber": 819
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "WaitFlag<HardEvent::V_MTE3>",
+          "lineNumber": 820
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "LoadUbToGmForKernelSplit",
+          "lineNumber": 821
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "likely",
+          "lineNumber": 824
+        },
+        {
+          "caller": "Rearrange2GmForL0cToWorkSpace",
+          "callee": "SetFlag<HardEvent::MTE3_MTE2>",
+          "lineNumber": 825
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 837
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "template Get<typename Intf::DstT>",
+          "lineNumber": 841
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "CalcCutInWIndex<Intf>",
+          "lineNumber": 845
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 852
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 853
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "AlignUpByDtype",
+          "lineNumber": 854
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "Rearrange2GmForL0cToWorkSpace",
+          "lineNumber": 857
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "InterleaveUbOutForKernelSplit<Intf, uint8_t>",
+          "lineNumber": 862
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "InterleaveUbOutForKernelSplit<Intf, typename Intf::DstT>",
+          "lineNumber": 864
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 867
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "FetchEventID",
+          "lineNumber": 867
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "GetTPipePtr",
+          "lineNumber": 867
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "SetFlag<HardEvent::V_MTE3>",
+          "lineNumber": 868
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "WaitFlag<HardEvent::V_MTE3>",
+          "lineNumber": 869
+        },
+        {
+          "caller": "Rearrange2Gm",
+          "callee": "LoadUbToGmForKernelSplit",
+          "lineNumber": 870
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "static_cast<uint32_t>",
+          "lineNumber": 883
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 886
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 888
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 889
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 897
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 898
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 900
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 910
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 911
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 912
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "DataCopyPad<typename Intf::DstT, PaddingMode::Compact>",
+          "lineNumber": 921
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "template ReinterpretCast<typename Intf::DstT>",
+          "lineNumber": 922
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "DataCopyPad<typename Intf::DstT, PaddingMode::Compact>",
+          "lineNumber": 924
+        },
+        {
+          "caller": "DataCopyCastVecToOutput",
+          "callee": "template ReinterpretCast<typename Intf::SrcT>",
+          "lineNumber": 925
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 937
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "AlignUp",
+          "lineNumber": 946
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "AlignUp",
+          "lineNumber": 947
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "GetAicBlockIdx",
+          "lineNumber": 954
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "template Get<float>",
+          "lineNumber": 955
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "DataCopyPad<float, PaddingMode::Compact>",
+          "lineNumber": 962
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 965
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "FetchEventID",
+          "lineNumber": 965
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "GetTPipePtr",
+          "lineNumber": 965
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "SetFlag<HardEvent::MTE2_V>",
+          "lineNumber": 966
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "WaitFlag<HardEvent::MTE2_V>",
+          "lineNumber": 967
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "Cast",
+          "lineNumber": 970
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "template ReinterpretCast<typename Intf::SrcT>",
+          "lineNumber": 970
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 973
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "FetchEventID",
+          "lineNumber": 973
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "GetTPipePtr",
+          "lineNumber": 973
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "SetFlag<HardEvent::V_MTE3>",
+          "lineNumber": 974
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "WaitFlag<HardEvent::V_MTE3>",
+          "lineNumber": 975
+        },
+        {
+          "caller": "CastToDstType",
+          "callee": "DataCopyCastVecToOutput",
+          "lineNumber": 976
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "AlignUp",
+          "lineNumber": 985
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "AlignUp",
+          "lineNumber": 986
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "GetAicBlockIdx",
+          "lineNumber": 989
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "template Get<float>",
+          "lineNumber": 993
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "static_cast<uint32_t>",
+          "lineNumber": 995
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 998
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "FetchEventID",
+          "lineNumber": 998
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "GetTPipePtr",
+          "lineNumber": 998
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 999
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "FetchEventID",
+          "lineNumber": 999
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "GetTPipePtr",
+          "lineNumber": 999
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 1000
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "FetchEventID",
+          "lineNumber": 1000
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "GetTPipePtr",
+          "lineNumber": 1000
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 1006
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 1009
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "WaitFlag<HardEvent::MTE3_MTE2>",
+          "lineNumber": 1012
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "DataCopyPad<float, PaddingMode::Compact>",
+          "lineNumber": 1021
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "SetFlag<HardEvent::MTE2_V>",
+          "lineNumber": 1024
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "WaitFlag<HardEvent::MTE2_V>",
+          "lineNumber": 1025
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "Cast",
+          "lineNumber": 1028
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "template ReinterpretCast<typename Intf::SrcT>",
+          "lineNumber": 1028
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "SetFlag<HardEvent::V_MTE3>",
+          "lineNumber": 1032
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "WaitFlag<HardEvent::V_MTE3>",
+          "lineNumber": 1033
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "DataCopyCastVecToOutput<Intf>",
+          "lineNumber": 1036
+        },
+        {
+          "caller": "MoveFromUsrSpaceToUbCast",
+          "callee": "SetFlag<HardEvent::MTE3_MTE2>",
+          "lineNumber": 1040
+        },
+        {
+          "caller": "AccumulateSegmentOnWorkspace",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1055
+        },
+        {
+          "caller": "AccumulateSegmentOnWorkspace",
+          "callee": "MoveFromUsrSpaceToUbCast<Intf>",
+          "lineNumber": 1063
+        },
+        {
+          "caller": "InitUbZero4Group",
+          "callee": "template Get<typename Intf::SrcBT>",
+          "lineNumber": 1071
+        },
+        {
+          "caller": "InitUbZero4Group",
+          "callee": "Duplicate<typename Intf::SrcBT>",
+          "lineNumber": 1075
+        },
+        {
+          "caller": "LoadUbDiag4GroupNCDHW",
+          "callee": "unlikely",
+          "lineNumber": 1085
+        },
+        {
+          "caller": "LoadUbDiag4GroupNCDHW",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1085
+        },
+        {
+          "caller": "LoadUbDiag4GroupNCDHW",
+          "callee": "DataCopy<typename Intf::SrcBT, GROUP_NDDMA_DIM_NUM, nddmaConfig>",
+          "lineNumber": 1110
+        },
+        {
+          "caller": "LoadUbDiag4GroupNDHWC",
+          "callee": "unlikely",
+          "lineNumber": 1117
+        },
+        {
+          "caller": "LoadUbDiag4GroupNDHWC",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1117
+        },
+        {
+          "caller": "LoadUbDiag4GroupNDHWC",
+          "callee": "DataCopy<typename Intf::SrcBT, GROUP_NDDMA_DIM_NUM, nddmaConfig>",
+          "lineNumber": 1140
+        },
+        {
+          "caller": "LoadUbDiag4GroupDHWCN",
+          "callee": "unlikely",
+          "lineNumber": 1147
+        },
+        {
+          "caller": "LoadUbDiag4GroupDHWCN",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1147
+        },
+        {
+          "caller": "LoadUbDiag4GroupDHWCN",
+          "callee": "DataCopy<typename Intf::SrcBT, GROUP_NDDMA_DIM_NUM, nddmaConfig>",
+          "lineNumber": 1169
+        },
+        {
+          "caller": "SetGatherIdxDn2Nz",
+          "callee": "template Get<typename Intf::IndexT>",
+          "lineNumber": 1183
+        },
+        {
+          "caller": "SetGatherIdxDn2Nz",
+          "callee": "SetValue",
+          "lineNumber": 1187
+        },
+        {
+          "caller": "SetGatherIdxDn2Nz",
+          "callee": "static_cast<typename Intf::IndexT>",
+          "lineNumber": 1188
+        },
+        {
+          "caller": "SetGatherIdxDn2Nz",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 1192
+        },
+        {
+          "caller": "SetGatherIdxDn2Nz",
+          "callee": "FetchEventID",
+          "lineNumber": 1192
+        },
+        {
+          "caller": "SetGatherIdxDn2Nz",
+          "callee": "SetFlag<HardEvent::S_V>",
+          "lineNumber": 1193
+        },
+        {
+          "caller": "SetGatherIdxDn2Nz",
+          "callee": "WaitFlag<HardEvent::S_V>",
+          "lineNumber": 1194
+        },
+        {
+          "caller": "SetGatherIdxDn2Nz",
+          "callee": "GetPhyAddr",
+          "lineNumber": 1196
+        },
+        {
+          "caller": "SetGatherIdxDn2Nz",
+          "callee": "static_cast<uint16_t>",
+          "lineNumber": 1197
+        },
+        {
+          "caller": "SetGatherIdxDn2Nz",
+          "callee": "static_cast<typename Intf::IndexT>",
+          "lineNumber": 1202
+        },
+        {
+          "caller": "SetGatherIdxDn2Nz",
+          "callee": "ExpandGatherIdxByStride<typename Intf::IndexT>",
+          "lineNumber": 1204
+        },
+        {
+          "caller": "Dn2Nz4Group",
+          "callee": "unlikely",
+          "lineNumber": 1213
+        },
+        {
+          "caller": "Dn2Nz4Group",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1213
+        },
+        {
+          "caller": "Dn2Nz4Group",
+          "callee": "SetGatherIdxDn2Nz<Intf>",
+          "lineNumber": 1214
+        },
+        {
+          "caller": "Dn2Nz4Group",
+          "callee": "PipeBarrier<PIPE_V>",
+          "lineNumber": 1215
+        },
+        {
+          "caller": "Dn2Nz4Group",
+          "callee": "template Get<typename Intf::SrcBT>",
+          "lineNumber": 1228
+        },
+        {
+          "caller": "Dn2Nz4Group",
+          "callee": "GetPhyAddr",
+          "lineNumber": 1230
+        },
+        {
+          "caller": "Dn2Nz4Group",
+          "callee": "GetPhyAddr",
+          "lineNumber": 1231
+        },
+        {
+          "caller": "Dn2Nz4Group",
+          "callee": "GetPhyAddr",
+          "lineNumber": 1232
+        },
+        {
+          "caller": "Dn2Nz4Group",
+          "callee": "static_cast<uint16_t>",
+          "lineNumber": 1236
+        },
+        {
+          "caller": "Dn2Nz4Group",
+          "callee": "DivCeilC0<Intf>",
+          "lineNumber": 1236
+        },
+        {
+          "caller": "Dn2Nz4Group",
+          "callee": "static_cast<uint16_t>",
+          "lineNumber": 1237
+        },
+        {
+          "caller": "Dn2Nz4Group",
+          "callee": "static_cast<uint16_t>",
+          "lineNumber": 1238
+        },
+        {
+          "caller": "Dn2Nz4Group",
+          "callee": "GatherDn2Nz4Group<typename Intf::SrcBT, typename Intf::IndexT>",
+          "lineNumber": 1241
+        },
+        {
+          "caller": "CopyUb2L14Group",
+          "callee": "DataCopy",
+          "lineNumber": 1257
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "AlignUp16",
+          "lineNumber": 1265
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "DivCeilC0<Intf>",
+          "lineNumber": 1266
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "DivCeil16",
+          "lineNumber": 1267
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_V>",
+          "lineNumber": 1269
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1272
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "PipeBarrier<PIPE_V>",
+          "lineNumber": 1273
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "InitUbZero4Group<Intf>",
+          "lineNumber": 1275
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 1278
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "FetchEventID",
+          "lineNumber": 1278
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "SetFlag<HardEvent::V_MTE2>",
+          "lineNumber": 1279
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "WaitFlag<HardEvent::V_MTE2>",
+          "lineNumber": 1280
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "LoadUbDiag4GroupNCDHW<Intf>",
+          "lineNumber": 1282
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "LoadUbDiag4GroupNDHWC<Intf>",
+          "lineNumber": 1284
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "LoadUbDiag4GroupDHWCN<Intf>",
+          "lineNumber": 1286
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 1290
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "FetchEventID",
+          "lineNumber": 1290
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "SetFlag<HardEvent::MTE2_V>",
+          "lineNumber": 1291
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "WaitFlag<HardEvent::MTE2_V>",
+          "lineNumber": 1292
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "Dn2Nz4Group<Intf>",
+          "lineNumber": 1293
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 1296
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "FetchEventID",
+          "lineNumber": 1296
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "SetFlag<HardEvent::V_S>",
+          "lineNumber": 1297
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "WaitFlag<HardEvent::V_S>",
+          "lineNumber": 1298
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 1301
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "FetchEventID",
+          "lineNumber": 1301
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "SetFlag<HardEvent::V_MTE3>",
+          "lineNumber": 1302
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "WaitFlag<HardEvent::V_MTE3>",
+          "lineNumber": 1303
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "CopyUb2L14Group<Intf>",
+          "lineNumber": 1304
+        },
+        {
+          "caller": "GroupTransdataWeightCore",
+          "callee": "CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_MTE1>",
+          "lineNumber": 1306
+        },
+        {
+          "caller": "GroupTransdataWeight",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1313
+        },
+        {
+          "caller": "GroupTransdataWeight",
+          "callee": "GetB1Tbuf<Intf>",
+          "lineNumber": 1317
+        },
+        {
+          "caller": "GroupTransdataWeight",
+          "callee": "CalcCurCinSizeB1",
+          "lineNumber": 1320
+        },
+        {
+          "caller": "GroupTransdataWeight",
+          "callee": "CalcCoutIndexAndSizeB1<Intf, false>",
+          "lineNumber": 1323
+        },
+        {
+          "caller": "GroupTransdataWeight",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 1330
+        },
+        {
+          "caller": "GroupTransdataWeight",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 1332
+        },
+        {
+          "caller": "GroupTransdataWeight",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 1335
+        },
+        {
+          "caller": "GroupTransdataWeight",
+          "callee": "GroupTransdataWeightCore<Intf>",
+          "lineNumber": 1344
+        },
+        {
+          "caller": "InitUbZero4C04",
+          "callee": "template Get<typename Intf::SrcBT>",
+          "lineNumber": 1351
+        },
+        {
+          "caller": "InitUbZero4C04",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 1353
+        },
+        {
+          "caller": "InitUbZero4C04",
+          "callee": "DivDtypeByte<typename Intf::SrcBT>",
+          "lineNumber": 1354
+        },
+        {
+          "caller": "InitUbZero4C04",
+          "callee": "Duplicate<typename Intf::SrcBT>",
+          "lineNumber": 1357
+        },
+        {
+          "caller": "LoadUb4C04",
+          "callee": "SetLoopModePara",
+          "lineNumber": 1372
+        },
+        {
+          "caller": "LoadUb4C04",
+          "callee": "static_cast<uint32_t>",
+          "lineNumber": 1376
+        },
+        {
+          "caller": "LoadUb4C04",
+          "callee": "AlignUp",
+          "lineNumber": 1378
+        },
+        {
+          "caller": "LoadUb4C04",
+          "callee": "DivDtypeByte<typename Intf::SrcBT>",
+          "lineNumber": 1379
+        },
+        {
+          "caller": "LoadUb4C04",
+          "callee": "DivDtypeByte<typename Intf::SrcBT>",
+          "lineNumber": 1388
+        },
+        {
+          "caller": "LoadUb4C04",
+          "callee": "DataCopyPad<typename Intf::SrcBT, PaddingMode::Normal>",
+          "lineNumber": 1389
+        },
+        {
+          "caller": "SetGatherIdx4C04",
+          "callee": "template Get<typename Intf::IndexT>",
+          "lineNumber": 1396
+        },
+        {
+          "caller": "SetGatherIdx4C04",
+          "callee": "SetValue",
+          "lineNumber": 1402
+        },
+        {
+          "caller": "SetGatherIdx4C04",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 1408
+        },
+        {
+          "caller": "SetGatherIdx4C04",
+          "callee": "FetchEventID",
+          "lineNumber": 1408
+        },
+        {
+          "caller": "SetGatherIdx4C04",
+          "callee": "SetFlag<HardEvent::S_V>",
+          "lineNumber": 1409
+        },
+        {
+          "caller": "SetGatherIdx4C04",
+          "callee": "WaitFlag<HardEvent::S_V>",
+          "lineNumber": 1410
+        },
+        {
+          "caller": "SetGatherIdx4C04",
+          "callee": "GetPhyAddr",
+          "lineNumber": 1412
+        },
+        {
+          "caller": "SetGatherIdx4C04",
+          "callee": "static_cast<uint16_t>",
+          "lineNumber": 1413
+        },
+        {
+          "caller": "SetGatherIdx4C04",
+          "callee": "DivDtypeByte<typename Intf::IndexT>",
+          "lineNumber": 1413
+        },
+        {
+          "caller": "SetGatherIdx4C04",
+          "callee": "static_cast<typename Intf::IndexT>",
+          "lineNumber": 1419
+        },
+        {
+          "caller": "SetGatherIdx4C04",
+          "callee": "ExpandGatherIdxByStride<typename Intf::IndexT>",
+          "lineNumber": 1421
+        },
+        {
+          "caller": "SetGatherTailMask4C04",
+          "callee": "template Get<uint32_t>",
+          "lineNumber": 1427
+        },
+        {
+          "caller": "SetGatherTailMask4C04",
+          "callee": "static_cast<uint8_t>",
+          "lineNumber": 1445
+        },
+        {
+          "caller": "SetGatherTailMask4C04",
+          "callee": "DivDtypeByte<typename Intf::IndexT>",
+          "lineNumber": 1445
+        },
+        {
+          "caller": "SetGatherTailMask4C04",
+          "callee": "SetValue",
+          "lineNumber": 1448
+        },
+        {
+          "caller": "SetIdxAndMask4C04",
+          "callee": "likely",
+          "lineNumber": 1456
+        },
+        {
+          "caller": "SetIdxAndMask4C04",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1456
+        },
+        {
+          "caller": "SetIdxAndMask4C04",
+          "callee": "SetGatherIdx4C04<Intf>",
+          "lineNumber": 1459
+        },
+        {
+          "caller": "SetIdxAndMask4C04",
+          "callee": "PipeBarrier<PIPE_V>",
+          "lineNumber": 1460
+        },
+        {
+          "caller": "SetIdxAndMask4C04",
+          "callee": "SetGatherTailMask4C04<Intf>",
+          "lineNumber": 1462
+        },
+        {
+          "caller": "SetIdxAndMask4C04",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 1463
+        },
+        {
+          "caller": "SetIdxAndMask4C04",
+          "callee": "FetchEventID",
+          "lineNumber": 1463
+        },
+        {
+          "caller": "SetIdxAndMask4C04",
+          "callee": "SetFlag<HardEvent::S_V>",
+          "lineNumber": 1464
+        },
+        {
+          "caller": "SetIdxAndMask4C04",
+          "callee": "WaitFlag<HardEvent::S_V>",
+          "lineNumber": 1465
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "SetIdxAndMask4C04<Intf>",
+          "lineNumber": 1471
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "DivDtypeByte<typename Intf::IndexT>",
+          "lineNumber": 1473
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "static_cast<uint16_t>",
+          "lineNumber": 1476
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "DivCeil",
+          "lineNumber": 1476
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "static_cast<uint16_t>",
+          "lineNumber": 1477
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "DivCeil16",
+          "lineNumber": 1477
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "AlignUp16",
+          "lineNumber": 1482
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "template Get<typename Intf::SrcBT>",
+          "lineNumber": 1484
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "GetPhyAddr",
+          "lineNumber": 1486
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "GetPhyAddr",
+          "lineNumber": 1487
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "DivDtypeByte<typename Intf::SrcBT>",
+          "lineNumber": 1488
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "GetPhyAddr",
+          "lineNumber": 1490
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "GetPhyAddr",
+          "lineNumber": 1491
+        },
+        {
+          "caller": "Dn2Nz4C04",
+          "callee": "GatherDn2Nz4C04<typename Intf::SrcBT, typename Intf::IndexT>",
+          "lineNumber": 1493
+        },
+        {
+          "caller": "CopyUb2L14C04",
+          "callee": "AlignUp16",
+          "lineNumber": 1504
+        },
+        {
+          "caller": "CopyUb2L14C04",
+          "callee": "AlignUp",
+          "lineNumber": 1505
+        },
+        {
+          "caller": "CopyUb2L14C04",
+          "callee": "DataCopy",
+          "lineNumber": 1510
+        },
+        {
+          "caller": "CopyUb2L14C04",
+          "callee": "DivCeil",
+          "lineNumber": 1514
+        },
+        {
+          "caller": "CopyUb2L14C04",
+          "callee": "AlignUp16",
+          "lineNumber": 1515
+        },
+        {
+          "caller": "CopyUb2L14C04",
+          "callee": "AlignUp16",
+          "lineNumber": 1517
+        },
+        {
+          "caller": "CopyUb2L14C04",
+          "callee": "AlignUp16",
+          "lineNumber": 1517
+        },
+        {
+          "caller": "CopyUb2L14C04",
+          "callee": "DataCopy",
+          "lineNumber": 1518
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "DivCeil",
+          "lineNumber": 1526
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 1532
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "FetchEventID",
+          "lineNumber": 1532
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "SetFlag<HardEvent::V_MTE2>",
+          "lineNumber": 1533
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "WaitFlag<HardEvent::V_MTE2>",
+          "lineNumber": 1534
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "LoadUb4C04<Intf>",
+          "lineNumber": 1536
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 1537
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 1540
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "FetchEventID",
+          "lineNumber": 1540
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "SetFlag<HardEvent::MTE2_V>",
+          "lineNumber": 1541
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "WaitFlag<HardEvent::MTE2_V>",
+          "lineNumber": 1542
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 1544
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "FetchEventID",
+          "lineNumber": 1544
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "SetFlag<HardEvent::MTE3_V>",
+          "lineNumber": 1545
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "WaitFlag<HardEvent::MTE3_V>",
+          "lineNumber": 1546
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "Dn2Nz4C04<Intf>",
+          "lineNumber": 1548
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "static_cast<event_t>",
+          "lineNumber": 1551
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "FetchEventID",
+          "lineNumber": 1551
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "SetFlag<HardEvent::V_MTE3>",
+          "lineNumber": 1552
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "WaitFlag<HardEvent::V_MTE3>",
+          "lineNumber": 1553
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "CopyUb2L14C04<Intf>",
+          "lineNumber": 1555
+        },
+        {
+          "caller": "C04TransdataWeightCore",
+          "callee": "AlignUp16",
+          "lineNumber": 1556
+        },
+        {
+          "caller": "C04TransdataWeight",
+          "callee": "WaitForCubeBeforeLoadToB1<Intf>",
+          "lineNumber": 1566
+        },
+        {
+          "caller": "C04TransdataWeight",
+          "callee": "GetB1Tbuf<Intf>",
+          "lineNumber": 1567
+        },
+        {
+          "caller": "C04TransdataWeight",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1569
+        },
+        {
+          "caller": "C04TransdataWeight",
+          "callee": "CalcCurCinSizeB1",
+          "lineNumber": 1571
+        },
+        {
+          "caller": "C04TransdataWeight",
+          "callee": "static_cast<uint64_t>",
+          "lineNumber": 1572
+        },
+        {
+          "caller": "C04TransdataWeight",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1579
+        },
+        {
+          "caller": "C04TransdataWeight",
+          "callee": "InitUbZero4C04<Intf>",
+          "lineNumber": 1580
+        },
+        {
+          "caller": "C04TransdataWeight",
+          "callee": "C04TransdataWeightCore<Intf>",
+          "lineNumber": 1582
+        },
+        {
+          "caller": "C04TransdataWeight",
+          "callee": "NotifyCubeAfterLoadToB1<Intf>",
+          "lineNumber": 1586
+        },
+        {
+          "caller": "InitUbByteSize",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1595
+        },
+        {
+          "caller": "InitUbByteSize",
+          "callee": "InitBuffer",
+          "lineNumber": 1599
+        },
+        {
+          "caller": "InitUbByteSize",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1605
+        },
+        {
+          "caller": "InitUbByteSize",
+          "callee": "InitBuffer",
+          "lineNumber": 1610
+        },
+        {
+          "caller": "InitUbByteSize",
+          "callee": "InitBuffer",
+          "lineNumber": 1613
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeRow",
+          "callee": "InitBuffer",
+          "lineNumber": 1618
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeRow",
+          "callee": "InitBuffer",
+          "lineNumber": 1619
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeRow",
+          "callee": "InitBuffer",
+          "lineNumber": 1620
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeRow",
+          "callee": "InitBuffer",
+          "lineNumber": 1627
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeRow",
+          "callee": "InitBuffer",
+          "lineNumber": 1628
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeRow",
+          "callee": "InitBuffer",
+          "lineNumber": 1629
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeRow",
+          "callee": "InitBuffer",
+          "lineNumber": 1630
+        },
+        {
+          "caller": "LoadL0c2GMFixPipeRow",
+          "callee": "InitBuffer",
+          "lineNumber": 1634
+        },
+        {
+          "caller": "CrossCoreSetHead",
+          "callee": "CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_V>",
+          "lineNumber": 1646
+        },
+        {
+          "caller": "CrossCoreSetHead",
+          "callee": "CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_V>",
+          "lineNumber": 1649
+        },
+        {
+          "caller": "CrossCoreWaitTail",
+          "callee": "GetSubBlockIdx",
+          "lineNumber": 1663
+        },
+        {
+          "caller": "CrossCoreWaitTail",
+          "callee": "CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_V>",
+          "lineNumber": 1664
+        },
+        {
+          "caller": "CrossCoreWaitTail",
+          "callee": "CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_V>",
+          "lineNumber": 1667
+        },
+        {
+          "caller": "CrossCoreSetHeadForMix",
+          "callee": "CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_FIX>",
+          "lineNumber": 1682
+        },
+        {
+          "caller": "CrossCoreSetHeadForMix",
+          "callee": "CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_FIX>",
+          "lineNumber": 1684
+        },
+        {
+          "caller": "CrossCoreSetHeadForMix",
+          "callee": "CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_MTE3>",
+          "lineNumber": 1689
+        },
+        {
+          "caller": "CrossCoreSetHeadForMix",
+          "callee": "CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_MTE3>",
+          "lineNumber": 1690
+        },
+        {
+          "caller": "CrossCoreWaitTailForMix",
+          "callee": "CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_FIX>",
+          "lineNumber": 1702
+        },
+        {
+          "caller": "CrossCoreWaitTailForMix",
+          "callee": "CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_FIX>",
+          "lineNumber": 1704
+        },
+        {
+          "caller": "CrossCoreWaitTailForMix",
+          "callee": "CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_MTE3>",
+          "lineNumber": 1709
+        }
+      ],
+      "metrics": {
+        "importCount": 0,
+        "exportCount": 0,
+        "functionCount": 0,
+        "classCount": 0
+      }
+    }
+  ]
+}

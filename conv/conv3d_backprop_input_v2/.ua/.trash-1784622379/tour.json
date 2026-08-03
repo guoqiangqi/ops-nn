@@ -1,0 +1,61 @@
+[
+  {
+    "order": 1,
+    "title": "端到端调用入口",
+    "description": "从 ACLNN 示例进入整个算子：这里构造输入张量、初始化运行环境、执行 Conv3DBackpropInputV2，并检查运行结果。它先建立“调用方看到什么”的整体印象，为后续追踪 Host 切分与 Device 计算提供明确起点。",
+    "nodeIds": ["file:examples/arch35/test_aclnn_conv3d_backprop_input_v2.cpp"],
+    "languageLesson": "C++ 示例通常用 RAII 之外的显式 Init/Finalize 管理设备资源；阅读时要特别关注错误路径是否与正常路径保持对称清理。"
+  },
+  {
+    "order": 2,
+    "title": "切分公共语义",
+    "description": "进入 Host 侧后，公共头文件定义各切分策略共享的常量、辅助类型与基础约束。理解这些共同语义后，后续策略之间的差异就可以聚焦在能力判断和 M/N/K 分块方式，而不必反复解释同一套参数。",
+    "nodeIds": ["file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_common.h"]
+  },
+  {
+    "order": 3,
+    "title": "通用切分主流程",
+    "description": "inner-product tiling 是 Host 侧覆盖面最广的主流程，也是图中扇出最高的文件。它依次完成形状与数据类型分析、策略选择、知识库查询、基础块搜索、工作空间计算和参数落盘，把第一步的算子调用翻译成设备可执行的任务描述。",
+    "nodeIds": ["file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp"],
+    "languageLesson": "Tiling 的核心是把卷积映射为分块矩阵计算；M/N/K 不只是数学维度，还共同约束核间负载均衡和 L0/L1 缓冲容量。"
+  },
+  {
+    "order": 4,
+    "title": "常规与小形状策略",
+    "description": "在通用流程之上，全载策略为资源允许的常规场景计算基础 M/N/K、单核任务与 K 步长，小 shape 策略则针对计算量较低的输入重新调整单核负载和 L0 配置。将两者并读可以看清策略选择如何随工作集规模变化，并理解性能优化不是单一路径。",
+    "nodeIds": ["file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp", "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.cpp"]
+  },
+  {
+    "order": 5,
+    "title": "Kernel Split 策略",
+    "description": "当常规切分不足以适配形状或资源约束时，kernel-split 策略选择 H/HW 切分、收缩基础块并计算额外工作空间。配套的全载变体继续在 L0/L1 容量边界内优化 K 步长，展示 Host 如何为专用 Device 路径准备精确参数。",
+    "nodeIds": ["file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp", "file:op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp"]
+  },
+  {
+    "order": 6,
+    "title": "Host Device 契约",
+    "description": "接下来跨过 Host 与 Device 的边界：tiling 数据结构承载前面计算出的运行参数，arch35 聚合入口把配置、接口和具体实现装配起来。对外模板接口与实现聚合层进一步隔离调用契约和实现细节，使多种计算路径可以共享统一入口。",
+    "nodeIds": ["file:op_kernel/arch35/conv3d_backprop_input_v2_arch35.h", "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h", "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_intf.h", "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_input_impl.h"],
+    "languageLesson": "模板接口与注册宏把编译期配置映射到具体实现类型，以静态分派换取 kernel 热路径中更少的运行时判断。"
+  },
+  {
+    "order": 7,
+    "title": "设备计算控制",
+    "description": "Device 控制层以实现基类集中保存流水队列、L1/L0 张量、MMAD 参数和动态状态，再由 RowC 与 kernel-split 计算块组织不同路径的载入、计算和写回。注册宏最终把配置、接口和实现绑定为可实例化的 Conv3D 反向输入实现，承接第六步的统一装配入口。",
+    "nodeIds": ["file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_impl_base.h", "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h", "file:op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_kernel_split_block.h", "file:op_kernel/arch35/convolution_3d_backprop/conv3d_bp_register.h"]
+  },
+  {
+    "order": 8,
+    "title": "数据搬运与写回",
+    "description": "真正的数据通路先把权重从 GM 搬到 L1，并完成 Dn2Nz、Nd2Nz、转置或 kernel-split 等布局转换，再按 K/M/N 分块载入 L0A/L0B。MMAD 累加完成后，写回分派层管理缓冲出队和原子累加，并将 L0C 结果按目标布局或 Split-K workspace 写回 GM。",
+    "nodeIds": ["file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_gm_to_l1.h", "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_load_l1_to_l0.h", "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c_dispatch.h", "file:op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c.h"],
+    "languageLesson": "Ascend C 数据通路围绕 GM→L1→L0→GM 分级存储展开；队列与双缓冲让搬运和计算重叠，而布局转换决定矩阵指令能否高效消费数据。"
+  },
+  {
+    "order": 9,
+    "title": "系统测试收尾",
+    "description": "最后用 CSV 系统测试表反向检验前述架构是否覆盖真实输入空间。用例横跨 float16、bfloat16、float32、不同 stride/pad/dilation、group 和二维退化形态，可用于把 Host 策略分支、Device 路径及布局处理逐一映射到可验证场景。",
+    "nodeIds": ["table:tests/st/arch35/ttk_kernel_conv3d_backprop_input_v2.csv:testcases"],
+    "languageLesson": "表驱动测试把形状、属性和期望行为声明为数据，便于系统性扩展组合覆盖并减少重复测试代码。"
+  }
+]
