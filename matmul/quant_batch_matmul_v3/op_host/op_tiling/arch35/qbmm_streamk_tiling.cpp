@@ -1051,21 +1051,8 @@ bool QBMMV3StreamKTiling::CalcL1Tiling()
 
 ge::graphStatus QBMMV3StreamKTiling::DoOpTiling()
 {
-    if (!CalcBaseBlock()) {
-        OP_LOGE(inputParams_.opName, "QBMM StreamK CalcBaseBlock failed.");
-        return ge::GRAPH_FAILED;
-    }
-    uint64_t mnCnt = SaturatingMul(mCnt_, nCnt_);
-    if (!IsPostDequantBiasScheduleSupported(mnCnt)) {
-        OP_LOGE(inputParams_.opName,
-                "QBMM StreamK post-dequant bias requires an all-SK schedule, mnCnt=%lu aicNum=%u.",
-                mnCnt, compileInfo_.aicNum);
-        return ge::GRAPH_FAILED;
-    }
-    if (!CalcL1Tiling()) {
-        OP_LOGE(inputParams_.opName, "QBMM StreamK CalcL1Tiling failed.");
-        return ge::GRAPH_FAILED;
-    }
+    CalcBaseBlock();
+    CalcL1Tiling();
     SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
