@@ -2419,6 +2419,16 @@
   </tr>
   <tr>
     <td>loss</td>
+    <td><a href="../../loss/cosine_embedding_loss/README.md">cosine_embedding_loss</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据两个输入张量和目标标签计算余弦嵌入损失，支持none、sum和mean归约方式。</td>
+  </tr>
+  <tr>
+    <td>loss</td>
     <td><a href="../../loss/ctc_loss_v3/README.md">ctc_loss_v3</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4810,6 +4820,16 @@
   </tr>
   <tr>
     <td>optim</td>
+    <td><a href="../../optim/apply_adam_v2/README.md">apply_adam_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现adam优化器V2版本功能，支持FP32和FP16数据类型。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
     <td><a href="../../optim/apply_adam_d/README.md">apply_adam_d</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4948,6 +4968,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>执行Keras Momentum优化器的单步参数更新，根据动量系数momentum、学习率lr和梯度grad更新累积量accum，并按标准模式或Nesterov模式原地更新权重参数var。对标TensorFlow的ResourceApplyKerasMomentum接口。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/fused_mul_apply_momentum/README.md">fused_mul_apply_momentum</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>CANN图模式融合训练算子，将梯度缩放（Mul）与带动量的参数更新（ApplyMomentum）融合为单次逐元素更新，支持标准动量与Nesterov动量。</td>
   </tr>
   <tr>
     <td>optim</td>
