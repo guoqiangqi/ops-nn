@@ -14,9 +14,8 @@
  *
  * Declares the graph-level prototype so NormalizeBBox is usable in GE graph mode
  * (compiled into libopgraph_nn.so via add_graph_plugin_sources).
- * Compared with the legacy built-in declaration (nn_detect_ops.h, fp16/fp32 only),
- * this prototype additionally declares DT_BF16, consistent with the OpDef/kernel
- * implementations delivered in this repository (Ascend950).
+ * dtype list aligns with the legacy built-in declaration (nn_detect_ops.h):
+ * fp16/fp32 only.
  */
 #ifndef OPS_VFUSION_NORMALIZE_BBOX_PROTO_H_
 #define OPS_VFUSION_NORMALIZE_BBOX_PROTO_H_
@@ -31,7 +30,7 @@ namespace ge {
  *
  * @par Inputs:
  * Inputs include:
- * @li boxes: A Tensor. Must be float16, float32 or bfloat16.
+ * @li boxes: A Tensor. Must be float16 or float32.
  *            rank in [2, 8]; dim0 = batch; coord axis (size 4) at the last dim
  *            (reversed_box=false) or at dim1 (reversed_box=true); the product of
  *            the remaining middle dims is the box number per batch.
@@ -48,9 +47,9 @@ namespace ge {
  * y: A Tensor. Must have the same type and shape as boxes.
  */
 REG_OP(NormalizeBBox)
-    .INPUT(boxes, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(boxes, TensorType({DT_FLOAT16, DT_FLOAT}))
     .INPUT(shape_hw, TensorType({DT_INT32}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
     .ATTR(reversed_box, Bool, false)
     .OP_END_FACTORY_REG(NormalizeBBox)
 } // namespace ge

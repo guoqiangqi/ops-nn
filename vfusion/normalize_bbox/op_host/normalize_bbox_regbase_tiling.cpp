@@ -58,9 +58,9 @@ ge::graphStatus NormalizeBBoxTilingForRegbase::GetDtypeAndAttr()
     auto boxesDesc = context_->GetInputDesc(INPUT_BOXES);
     OP_CHECK_NULL_WITH_CONTEXT(context_, boxesDesc);
     boxesDType_ = boxesDesc->GetDataType();
-    OP_CHECK_IF((boxesDType_ != ge::DT_FLOAT16 && boxesDType_ != ge::DT_FLOAT && boxesDType_ != ge::DT_BF16),
+    OP_CHECK_IF((boxesDType_ != ge::DT_FLOAT16 && boxesDType_ != ge::DT_FLOAT),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "boxes", Ops::Base::ToString(boxesDType_),
-                                                      "only fp16/fp32/bf16 supported"),
+                                                      "only fp16/fp32 supported"),
                 return ge::GRAPH_FAILED);
     boxesDtypeSize_ = ge::GetSizeByDataType(boxesDType_);
 
@@ -178,10 +178,8 @@ ge::graphStatus NormalizeBBoxTilingForRegbase::GetShapeAttrsInfo()
 
 void NormalizeBBoxTilingForRegbase::ComputeTileLen()
 {
-    bool isBf16 = (boxesDType_ == ge::DT_BF16);
-    uint64_t compRatio = isBf16 ? 2 : 1;
     uint64_t divisorBlocks = reversedBox_ ? 2 : 1;
-    uint64_t ubBufFactor = 2 + 2 + divisorBlocks * compRatio + (isBf16 ? compRatio : 0);
+    uint64_t ubBufFactor = 2 + 2 + divisorBlocks;
     uint64_t blockAlignElems = VREPEAT_SIZE / boxesDtypeSize_;
     uint64_t tileLen = 0;
     if (ubSize_ > UB_RESERVE) {

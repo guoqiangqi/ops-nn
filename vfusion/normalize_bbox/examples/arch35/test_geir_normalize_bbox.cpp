@@ -50,8 +50,6 @@ uint32_t GetDataTypeSize(DataType dt)
         return 4;
     if (dt == ge::DT_FLOAT16)
         return 2;
-    if (dt == ge::DT_BF16)
-        return 2;
     if (dt == ge::DT_INT32)
         return 4;
     return 4;
@@ -87,14 +85,6 @@ int32_t GenFloatData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& d
                 uint16_t zero = 0;
                 memcpy(pData + i * 2, &zero, 2);
             }
-        }
-    } else if (dtype == ge::DT_BF16) {
-        for (size_t i = 0; i < size; ++i) {
-            float val = static_cast<float>((i * 10 + 5) % 1000);
-            uint32_t bits;
-            memcpy(&bits, &val, sizeof(uint32_t));
-            uint16_t bf16Bits = static_cast<uint16_t>(bits >> 16);
-            memcpy(pData + i * 2, &bf16Bits, 2);
         }
     }
     input_tensor = Tensor(desc, pData, data_len);
@@ -141,8 +131,6 @@ int main(int argc, char* argv[])
         string arg = argv[1];
         if (arg == "fp16")
             boxesDtype = DT_FLOAT16;
-        if (arg == "bf16")
-            boxesDtype = DT_BF16;
         if (arg == "fp32")
             boxesDtype = DT_FLOAT;
     }

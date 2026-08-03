@@ -194,7 +194,7 @@ TEST_F(NormalizeBBoxProto, normalize_bbox_infershape_unknown_rank)
 // Iteration-3: round out InferShape (layout) x InferDataType coverage.
 //   InferShape copies boxes->y verbatim (layout/dtype agnostic); InferDataType is a pure
 //   passthrough of boxes' dtype. dtype *rejection* lives in the host tiling layer,
-//   NOT in the proto layer — the bf16 passthrough below documents that layering boundary.
+//   NOT in the proto layer.
 // ============================================================================================
 
 // InferShape: reversed large layout (batch, 4, num) preserved verbatim
@@ -217,30 +217,4 @@ TEST_F(NormalizeBBoxProto, normalize_bbox_infershape_reversed_large_shape)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto context = holder.GetContext<gert::InferShapeContext>();
     ASSERT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), "[8, 4, 4096]");
-}
-
-// InferDataType: proto layer is a pure passthrough — bf16 in -> bf16 out (NOT rejected here;
-// dtype rejection is enforced by the tiling layer, see tiling_fail_dtype_bf16).
-TEST_F(NormalizeBBoxProto, normalize_bbox_inferdtype_bf16_passthrough)
-{
-    auto dataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("NormalizeBBox")->infer_datatype;
-    ASSERT_NE(dataTypeFunc, nullptr);
-
-    ge::DataType boxesRef = ge::DT_BF16;
-    ge::DataType shapeHwRef = ge::DT_INT32;
-    ge::DataType outputRef = ge::DT_BF16;
-    auto context_holder = gert::InferDataTypeContextFaker()
-                              .IrInputNum(2)
-                              .NodeIoNum(2, 1)
-                              .IrInstanceNum({1, 1})
-                              .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .InputDataTypes({&boxesRef, &shapeHwRef})
-                              .OutputDataTypes({&outputRef})
-                              .Build();
-    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-    ASSERT_NE(context, nullptr);
-    EXPECT_EQ(dataTypeFunc(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_BF16); // passthrough, no proto-layer guard
 }

@@ -44,7 +44,7 @@
     <td>boxes</td>
     <td>输入</td>
     <td>表示传入的框绝对坐标张量，公式中的boxes。rank 2-8，dim0=batch，coord轴大小为4，中间维乘积为num。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16</td>
+    <td>FLOAT、FLOAT16</td>
     <td>ND</td>
     </tr>
     <tr>
@@ -65,7 +65,7 @@
     <td>y</td>
     <td>输出</td>
     <td>表示归一化后的输出张量，公式中的y。dtype/shape与boxes一致。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16</td>
+    <td>FLOAT、FLOAT16</td>
     <td>ND</td>
     </tr>
 </tbody>

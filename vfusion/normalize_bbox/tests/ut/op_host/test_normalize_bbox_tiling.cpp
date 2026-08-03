@@ -262,13 +262,6 @@ TEST_F(NormalizeBBoxTiling, tiling_fail_batch_mismatch)
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
 }
 
-// 6. bf16 supported -> tiling success
-TEST_F(NormalizeBBoxTiling, tiling_success_dtype_bf16)
-{
-    auto r = RunTiling({2, 8, 4}, {2, 3}, /*reversedBox=*/false, ge::DT_BF16);
-    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
-}
-
 // ============================================================================================
 // TilingParse prepare path (platform info -> NormalizeBBoxCompileInfo) + tiling end-to-end
 // ============================================================================================

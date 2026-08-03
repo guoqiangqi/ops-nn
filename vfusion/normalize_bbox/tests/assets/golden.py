@@ -22,14 +22,11 @@ def _compute(boxes, shape_hw, reversed_box):
 
     y = boxes / [h, w, h, w]  (per batch, h=shapeHw[b,0], w=shapeHw[b,1], int32->float)
 
-    The kernel computes in three dtype-dependent paths; the golden must
+    The kernel computes in two dtype-dependent paths; the golden must
     replicate each cast chain to avoid half-ulp systematic bias:
 
       - fp16 : h/w int32->f32->half, divisor half, Div on half        (CompT == half)
       - fp32 : h/w int32->f32,       divisor f32,  Div on float        (CompT == float)
-      - bf16 : h/w int32->f32 (no precision loss), boxes bf16->f32,
-               Div on f32, result f32->bf16.  DAV_3510 Div has no bf16
-               overload so kernel uses float; golden matches.
     """
     if not hasattr(boxes, "detach"):
         boxes = torch.from_numpy(np.ascontiguousarray(boxes))
@@ -41,12 +38,8 @@ def _compute(boxes, shape_hw, reversed_box):
     hw = shape_hw.to(torch.int32).to(torch.float32).reshape(batch, -1)
     h = hw[:, 0]
     w = hw[:, 1]
-    if dt == torch.bfloat16:
-        div4 = torch.stack([h, w, h, w], dim=1).to(torch.float32)
-        bx = boxes.to(torch.float32)
-    else:
-        div4 = torch.stack([h, w, h, w], dim=1).to(dt)
-        bx = boxes
+    div4 = torch.stack([h, w, h, w], dim=1).to(dt)
+    bx = boxes
     rank = bx.ndim
     if not reversed_box:
         div_shape = (batch,) + (1,) * (rank - 2) + (4,)
