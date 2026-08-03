@@ -190,9 +190,9 @@ static ge::graphStatus TilingForSyncBatchNormBackwardElemt(gert::TilingContext* 
     const gert::Shape& meandyxmuInputShape = meandyxmuInput->GetStorageShape();
 
     ret = CalcAndSetTilingData(inputNum, typeLength, realCoreNum, tiling, context);
-    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, 
-        OP_LOGE("CalcAndSetTilingData", "CalcAndSetTilingData failed with ret=%d", static_cast<int>(ret)), 
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
+                OP_LOGE("CalcAndSetTilingData", "CalcAndSetTilingData failed with ret=%d", static_cast<int>(ret)),
+                return ge::GRAPH_FAILED);
 
     ret = GetWorkspaceSize(context);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);

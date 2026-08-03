@@ -132,30 +132,25 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
     ASSERT_NE(param, nullptr);
 
     auto holder = gert::TilingContextFaker()
-                    .SetOpType(op_type)
-                    .NodeIoNum(7, 1)                          // 7种输入，1种输出
-                    .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})    // 7种输入各1个实例
-                    .InputShapes({&grad_output_shape, 
-                                    &save_input_shape,
-                                    &mean_shape,
-                                    &invstd_shape,
-                                    &weight_shape,
-                                    &mean_dy_shape,
-                                    &mean_dy_xmu_shape})
-                    .OutputShapes({&grad_input_shape})
-                    .CompileInfo(&compile_info)
-                    .PlatformInfo(&platform_info)
-                    .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)   // grad_output
-                    .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)   // save_input
-                    .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)   // mean
-                    .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)   // invstd
-                    .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)   // weight
-                    .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)   // mean_dy
-                    .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)   // mean_dy_xmu
-                    .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)  // grad_input
-                    .TilingData(param.get())
-                    .Workspace(ws_size)
-                    .Build();
+                      .SetOpType(op_type)
+                      .NodeIoNum(7, 1)                      // 7种输入，1种输出
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1}) // 7种输入各1个实例
+                      .InputShapes({&grad_output_shape, &save_input_shape, &mean_shape, &invstd_shape, &weight_shape,
+                                    &mean_dy_shape, &mean_dy_xmu_shape})
+                      .OutputShapes({&grad_input_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(&platform_info)
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)  // grad_output
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)  // save_input
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)  // mean
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)  // invstd
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)  // weight
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)  // mean_dy
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)  // mean_dy_xmu
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // grad_input
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
@@ -168,7 +163,7 @@ TEST_F(SyncBatchNormBackwardElemtTiling, sync_batch_norm_backward_elemt_tiling_9
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 0);    
+    ASSERT_EQ(tiling_key, 0);
 
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
