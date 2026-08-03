@@ -77,6 +77,60 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define SUPPORT_MX_WITHOUT_BATCH_TILING_KEY false
 #endif
 
+// Non-MX per-tensor StreamK key dtype combinations (bias is optional and is validated by host tiling):
+// 1. x1/x2: int8, scale: uint64/int64, perTokenScale: null, bias: int32, y: fp16/bf16;
+// 2. x1/x2: int8, scale: fp32, perTokenScale: null, bias: int32/fp32, y: bf16;
+// 3. x1/x2: int8, scale: bf16, perTokenScale: null, bias: int32/bf16, y: bf16;
+// 4. x1/x2: fp8_e4m3fn/fp8_e5m2/hifloat8, scale: uint64/int64, perTokenScale: null, bias: fp32,
+//    y: fp16/bf16/fp32;
+// 5. x1/x2: fp8_e4m3fn/fp8_e5m2/hifloat8, scale/perTokenScale: fp32/fp32, bias: fp32,
+//    y: fp16/bf16/fp32. The two matrix input dtypes may be mixed within this FP8/HiFloat8 set.
+// This key block filters A/B, scale, output and ND/Weight-NZ layout. Host tiling additionally checks
+// per-tensor mode, perTokenScale/bias, single batch, and the all-SK requirement for post-dequant bias.
+// Keep the predicate available to both tiling-key selection and kernel-source compilation. Guard each dtype
+// family independently so missing FP8 type macros do not disable valid INT8 template keys.
+#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) && defined(ORIG_DTYPE_Y) && \
+    defined(DT_INT8) && defined(DT_UINT64) && defined(DT_INT64) && defined(DT_FLOAT) && defined(DT_BF16) &&  \
+    defined(DT_FLOAT16)
+#define QBMMV3_IS_INT8_PERTENSOR_STREAMK_TPL                                                           \
+    ((ORIG_DTYPE_X1 == DT_INT8) && (ORIG_DTYPE_X2 == DT_INT8) &&                                       \
+     ((((ORIG_DTYPE_SCALE == DT_UINT64) || (ORIG_DTYPE_SCALE == DT_INT64)) &&                          \
+       ((ORIG_DTYPE_Y == DT_FLOAT16) || (ORIG_DTYPE_Y == DT_BF16))) ||                                 \
+      (((ORIG_DTYPE_SCALE == DT_FLOAT) || (ORIG_DTYPE_SCALE == DT_BF16)) && ORIG_DTYPE_Y == DT_BF16)))
+#else
+#define QBMMV3_IS_INT8_PERTENSOR_STREAMK_TPL false
+#endif
+
+#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) && defined(ORIG_DTYPE_Y) && \
+    defined(DT_UINT64) && defined(DT_INT64) && defined(DT_FLOAT) && defined(DT_BF16) &&                       \
+    defined(DT_FLOAT16) && defined(DT_HIFLOAT8) && defined(DT_FLOAT8_E4M3FN) &&                               \
+    defined(DT_FLOAT8_E5M2)
+#define QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(dtype) \
+    ((dtype) == DT_FLOAT8_E4M3FN || (dtype) == DT_FLOAT8_E5M2 || (dtype) == DT_HIFLOAT8)
+#define QBMMV3_IS_FP8_PERTENSOR_STREAMK_TPL                                                      \
+    (QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(ORIG_DTYPE_X1) &&                                           \
+     QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(ORIG_DTYPE_X2) &&                                           \
+     ((ORIG_DTYPE_SCALE == DT_UINT64) || (ORIG_DTYPE_SCALE == DT_INT64) ||                        \
+      (ORIG_DTYPE_SCALE == DT_FLOAT)) &&                                                          \
+     ((ORIG_DTYPE_Y == DT_FLOAT16) || (ORIG_DTYPE_Y == DT_BF16) || (ORIG_DTYPE_Y == DT_FLOAT)))
+#else
+#define QBMMV3_IS_FP8_PERTENSOR_STREAMK_TPL false
+#endif
+
+#if defined(FORMAT_X2) && defined(FORMAT_ND) && defined(FORMAT_FRACTAL_NZ)
+#define QBMMV3_IS_PERTENSOR_STREAMK_FORMAT_TPL \
+    (FORMAT_X2 == FORMAT_ND || FORMAT_X2 == FORMAT_FRACTAL_NZ)
+#else
+#define QBMMV3_IS_PERTENSOR_STREAMK_FORMAT_TPL false
+#endif
+
+#define QBMMV3_IS_PERTENSOR_STREAMK_DTYPE_TPL \
+    (QBMMV3_IS_INT8_PERTENSOR_STREAMK_TPL || QBMMV3_IS_FP8_PERTENSOR_STREAMK_TPL)
+#define SUPPORT_NON_MX_STREAMK_TILING_KEY                                                \
+    (!QBMMV3_IS_MX_DTYPE_TPL && QBMMV3_IS_PERTENSOR_STREAMK_DTYPE_TPL &&                \
+     QBMMV3_IS_PERTENSOR_STREAMK_FORMAT_TPL)
+
+// Keep the existing non-MX Cube ND/API-level classification independent from StreamK key selection.
 #if defined(__CCE_AICORE__) && defined(ORIG_DTYPE_SCALE) && defined(FORMAT_X2) && defined(FORMAT_ND) && \
     defined(DT_UINT64) && defined(DT_INT64) && defined(DT_FLOAT) && defined(DT_BF16)
 #define QBMMV3_IS_NON_MX_CUBE_ND_TPL                                                                   \
@@ -121,7 +175,8 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL false
 #endif
 
-#define SUPPORT_MX_STREAMK_TILING_KEY SUPPORT_MX_WITHOUT_BATCH_TILING_KEY
+// Kernel type 15 is shared by the original MX StreamK path and the non-MX per-tensor StreamK path above.
+#define SUPPORT_STREAMK_TILING_KEY (SUPPORT_MX_WITHOUT_BATCH_TILING_KEY || SUPPORT_NON_MX_STREAMK_TILING_KEY)
 
 // Bias Mode
 #define TPL_EXCLUDE_FROM_TEMPLATE 0
@@ -178,7 +233,7 @@ ASCENDC_TPL_SEL(
 #if ((!defined(__CCE_AICORE__)) || (defined(ORIG_DTYPE_SCALE) && defined(DT_FLOAT) && defined(DT_BF16) && \
                                     (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)))
 #if SUPPORT_MIX_WITHOUT_BATCH_TILING_KEY
-    ASCENDC_TPL_ARGS_SEL( // kernel type {2, 16, 17} * ATRANS {0} * BTRANS {0, 1} * APILEVEL {2}
+    ASCENDC_TPL_ARGS_SEL( // kernel type {2, 16, 17} * ATRANS {0} * BTRANS {0, 1}
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0),
         ASCENDC_TPL_UINT_SEL(BTRANS, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(BIASMODE, ASCENDC_TPL_UI_LIST, TPL_EXCLUDE_FROM_TEMPLATE),
@@ -212,8 +267,8 @@ ASCENDC_TPL_SEL(
                              TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BLAZE)),
 #endif
-#if ((!defined(__CCE_AICORE__)) || (SUPPORT_MX_STREAMK_TILING_KEY))
-    ASCENDC_TPL_ARGS_SEL( // kernel type {15} * ATRANS {0, 1} * BTRANS {0, 1}
+#if ((!defined(__CCE_AICORE__)) || (SUPPORT_STREAMK_TILING_KEY))
+    ASCENDC_TPL_ARGS_SEL( // kernel type {15}: AIC split-K workspace + AIV scale/bias epilogue
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(BTRANS, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(BIASMODE, ASCENDC_TPL_UI_LIST, TPL_EXCLUDE_FROM_TEMPLATE),
@@ -264,7 +319,8 @@ ASCENDC_TPL_SEL(
 #endif
 #if ((!defined(__CCE_AICORE__)) ||                                   \
      (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && IS_BLAZE && \
-      (QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL || QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL)))
+      (QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL || \
+       QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL)))
     ASCENDC_TPL_ARGS_SEL( // kernel type {0, 1} * api level {2} * ATRANS {0, 1} * BTRANS {0, 1}
 #ifdef IS_A4W4I
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),

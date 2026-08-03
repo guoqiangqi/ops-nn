@@ -44,10 +44,14 @@ protected:
 private:
     void Reset();
     bool IsMxInput() const;
+    bool IsPertensorStreamKInput() const;
+    bool IsPostDequantBiasInput() const;
+    bool IsPostDequantBiasScheduleSupported(uint64_t mnCnt) const;
     bool CalcBaseBlock();
     bool CalcL1Tiling();
     void SetTilingData();
     void CalculateNBufferNum4MX();
+    void SetStreamKQuantMode();
     uint64_t GetBiasMode() const;
     uint64_t GetKernelType() const;
 
