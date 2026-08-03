@@ -286,7 +286,7 @@ static ge::graphStatus CheckAttrParams(const gert::TilingContext* context)
 
 static int64_t GetOptionalInputTensorSize(const gert::TilingContext* context, int64_t index, int64_t specifiedValue = 0)
 {
-    auto tensorDesc = context->GetInputDesc(index);
+    auto tensorDesc = context->GetOptionalInputDesc(index);
     if (tensorDesc == nullptr) {
         return 0;
     }
@@ -297,7 +297,7 @@ static int64_t GetOptionalInputTensorSize(const gert::TilingContext* context, in
         return RoundUp(specifiedValue * static_cast<int64_t>(dtypeSize), blockSize);
     }
 
-    auto storageShape = context->GetInputShape(index);
+    auto storageShape = context->GetOptionalInputShape(index);
     OP_CHECK_NULL_WITH_CONTEXT(context, storageShape);
     auto shape = storageShape->GetStorageShape();
     int64_t num = 1;

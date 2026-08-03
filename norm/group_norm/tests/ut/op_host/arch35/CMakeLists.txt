@@ -10,4 +10,12 @@
 
 if(UT_TEST_ALL OR OP_HOST_UT)
     add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    # The ophost UT is configured without ASCEND_COMPUTE_UNIT, so the arch35 tiling
+    # implementation (which carries IMPL_OP_OPTILING(GroupNorm)) is not pulled into
+    # ophost_nn_tiling_obj. Compile it into the tiling cases object explicitly so the
+    # tiling registry is populated and the tiling test can exercise Tiling4GroupNorm.
+    if(TARGET ${OP_TILING_MODULE_NAME}_cases_obj)
+        target_sources(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../../../op_host/arch35/group_norm_tiling_arch35.cpp)
+    endif()
 endif()
