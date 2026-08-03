@@ -413,8 +413,56 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
                               bMatrixByteSize * self->ctx.tiling_->bl1Pbuffer;
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
-
     if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
+        if ASCEND_IS_AIC_SCALAR {
+            //解L1 bank冲突
+            constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
+            uint32_t aMatrixByteSizeAligned = AlignUp(aMatrixByteSize, 32);
+            uint32_t bMatrixByteSizeAligned = AlignUp(bMatrixByteSize, 32);
+            uint32_t l1UseRate = (aMatrixByteSizeAligned + bMatrixByteSizeAligned) > halfL1Size
+                                ? aMatrixByteSizeAligned + bMatrixByteSizeAligned : halfL1Size;
+            bool al1Db = self->ctx.tiling_->al1Pbuffer > 1;
+            bool bl1Db = self->ctx.tiling_->bl1Pbuffer > 1;
+
+            // 默认布局：A在offset 0，B紧接A；双缓冲pong在halfL1Size偏移处
+            auto addral1ping = Std::make_tuple(0U, aMatrixByteSizeAligned);
+            auto addral1pong = Std::make_tuple(halfL1Size, aMatrixByteSizeAligned);
+            auto addrbl1ping = Std::make_tuple(aMatrixByteSizeAligned, bMatrixByteSizeAligned);
+            auto addrbl1pong = Std::make_tuple(halfL1Size + aMatrixByteSizeAligned, bMatrixByteSizeAligned);
+
+            // 仅单边DB时覆盖默认布局
+            if (al1Db && !bl1Db) {
+                addral1pong = Std::make_tuple(l1UseRate, aMatrixByteSizeAligned);
+            } else if (!al1Db && bl1Db) {
+                addrbl1ping = Std::make_tuple(0U, bMatrixByteSizeAligned);
+                addral1ping = Std::make_tuple(bMatrixByteSizeAligned, aMatrixByteSizeAligned);
+                addrbl1pong = Std::make_tuple(l1UseRate, bMatrixByteSizeAligned);
+            }
+            // al1Db==bl1Db（都DB或都不DB）使用默认值
+
+            if (bl1Db) {
+                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, addrbl1ping, addrbl1pong);
+            } else {
+                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, addrbl1ping);
+            }
+            if (al1Db) {
+                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, addral1ping, addral1pong);
+            } else {
+                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, addral1ping);
+            }
+        }
+    } else {
+        //Tbuf 场景无法指定地址
+        self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
+        if (self->ctx.tiling_->bl1Pbuffer > 1) {
+            self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
+        }
+        if ASCEND_IS_AIC_SCALAR {
+            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
+        }
+    }
+
+/*     if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIC_SCALAR {
             self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, self->ctx.tiling_->bl1Pbuffer, bMatrixByteSize);
         }
@@ -423,10 +471,10 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         if (self->ctx.tiling_->bl1Pbuffer > 1) {
             self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
         }
-    }
+    } */
 
     if ASCEND_IS_AIC_SCALAR {
-        self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
+        //self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
             self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
