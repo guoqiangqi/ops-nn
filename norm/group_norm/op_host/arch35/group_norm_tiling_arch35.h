@@ -66,7 +66,5 @@ enum class GroupNormTilingKey : int64_t {
     TILINGKEY_TWOPASS_GENERALIZED = 1130, // 950 basic template and use twopass for mean/rstd, R is full Load
     TILINGKEY_TWOPASS_GENERALIZED_MIX_TYPE = 1131
 };
-
-ge::graphStatus SetTilingData(gert::TilingContext* context);
 } // namespace optiling
 #endif

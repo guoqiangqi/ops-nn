@@ -736,7 +736,7 @@ static ge::graphStatus SetTilingForAscend950(const gert::TilingContext* context,
     return SetUbTiling4Ascend950(context, maxReduceCount, ubRemain, reduceFullLoad, tilingData);
 }
 
-ge::graphStatus SetTilingData(gert::TilingContext* context)
+static ge::graphStatus SetTilingData(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Start running Tiling4GroupNorm.");
     OP_CHECK_IF((CheckInputParams(context) != ge::GRAPH_SUCCESS),
