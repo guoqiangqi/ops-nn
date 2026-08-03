@@ -488,7 +488,6 @@ aclnnStatus aclnnMatmulWeightNz(
   #include <iostream>
   #include <memory>
   #include <vector>
-  #include <cmath>
   #include "acl/acl.h"
   #include "aclnnop/aclnn_matmul.h"
   #include "aclnnop/aclnn_trans_matmul_weight.h"
@@ -517,30 +516,6 @@ aclnnStatus aclnnMatmulWeightNz(
           shapeSize *= i;
       }
       return shapeSize;
-  }
-
-  // 将FP16的uint16_t表示转换为float表示
-  float Fp16ToFloat(uint16_t h)
-  {
-      int s = (h >> 15) & 0x1;  // sign
-      int e = (h >> 10) & 0x1F; // exponent
-      int f = h & 0x3FF;        // fraction
-      if (e == 0) {
-          // Zero or Denormal
-          if (f == 0) {
-              return s ? -0.0f : 0.0f;
-          }
-          // Denormals: FP16 非规格化数指数为 1-15=-14
-          float sig = f / 1024.0f;
-          float result = sig * pow(2, -14);
-          return s ? -result : result;
-      } else if (e == 31) {
-          // Infinity or NaN
-          return f == 0 ? (s ? -INFINITY : INFINITY) : NAN;
-      }
-      // Normalized
-      float result = (1.0f + f / 1024.0f) * pow(2, e - 15);
-      return s ? -result : result;
   }
 
   int Init(int32_t deviceId, aclrtStream* stream)
@@ -701,14 +676,14 @@ aclnnStatus aclnnMatmulWeightNz(
 
       // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(outShape);
-      std::vector<uint16_t> resultData(static_cast<size_t>(size), 0);
+      std::vector<aclFloat16> resultData(static_cast<size_t>(size), 0);
       ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
                         size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
       // 输出规模较大，仅打印前若干个元素作参考
       int64_t printNum = size < 8 ? size : 8;
       for (int64_t i = 0; i < printNum; i++) {
-          float fp16Float = Fp16ToFloat(resultData[static_cast<size_t>(i)]);
+          float fp16Float = aclFloat16ToFloat(resultData[static_cast<size_t>(i)]);
           LOG_PRINT("result[%ld] is: %f\n", i, fp16Float);
       }
 
