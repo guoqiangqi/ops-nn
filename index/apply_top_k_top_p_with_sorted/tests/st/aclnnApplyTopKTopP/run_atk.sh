@@ -11,7 +11,6 @@ source /home/npu_user7/z00981887/Ascend/ascend-toolkit/set_env.sh
 # libcust_opapi.so (vendor names from vendors/config.ini). So ASCEND_CUSTOM_OPP_PATH must be the PARENT
 # of vendors/ (NOT the vendor dir itself), and a vendors/config.ini must list the vendor.
 export ASCEND_CUSTOM_OPP_PATH="/home/npu_user7/z00981887/Ascend/cann/opp"
-
 DEV="${DEV:-7}"
 # Control concurrency: lower = fewer SQLite conflicts, higher = faster
 # Default 4 is a good balance
@@ -27,13 +26,14 @@ p1verify_ori_times=""
 # brcbVsCompare_pUpperBound: 甜点区间 × p∈{0.9,0.95,0.99} 定点扫描（108 case），标定 Brcb 仍赢的 p 上界
 pUpperBound_ori_times=""
 cd "$HERE"
+export ATK_TOPP_ROUTE=brcb
 
 # Clean ATK cache to avoid SQLite corruption
 # echo "Cleaning ATK cache..."
 # rm -rf ~/.atk/ /tmp/atk* atk_output/
 
 echo "ASCEND_CUSTOM_OPP_PATH=$ASCEND_CUSTOM_OPP_PATH"
-echo "dev=$DEV max_task=$MAX_TASK"
+echo "dev=$DEV path=$ATK_TOPP_ROUTE"
 
 # Run with controlled concurrency to balance speed and stability
 
@@ -41,18 +41,15 @@ echo "dev=$DEV max_task=$MAX_TASK"
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu \
-#     task -c atk_aclnnApplyTopKTopP_single_topP_generalization.json -p executor_aclnnApplyTopKTopP.py --task accuracy -cp \
-#     --max_task "$MAX_TASK"
+#     task -c atk_aclnnApplyTopKTopP_single_topP_generalization.json -p executor_aclnnApplyTopKTopP.py --task accuracy -cp
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu \
-#     task -c atk_aclnnApplyTopKTopP_single_topP_largeScale.json -p executor_aclnnApplyTopKTopP.py --task accuracy -cp \
-#     --max_task "$MAX_TASK"
+#     task -c atk_aclnnApplyTopKTopP_single_topP_largeScale.json -p executor_aclnnApplyTopKTopP.py --task accuracy -cp
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu \
-#     task -c atk_aclnnApplyTopKTopP_single_topP_comprehensive.json -p executor_aclnnApplyTopKTopP.py --task accuracy -cp \
-#     --max_task "$MAX_TASK"
+#     task -c atk_aclnnApplyTopKTopP_single_topP_comprehensive.json -p executor_aclnnApplyTopKTopP.py --task accuracy -cp
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu \
@@ -71,17 +68,17 @@ echo "dev=$DEV max_task=$MAX_TASK"
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu \
 #     task -c atk_aclnnApplyTopKTopP_single_topP_generalization.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
-#     --max_task "$MAX_TASK" --performance_data 400,50,36
+#     --performance_data 400,50,36
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu \
 #     task -c atk_aclnnApplyTopKTopP_single_topP_largeScale.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
-#     --max_task "$MAX_TASK" --performance_data 400,50,36
+#     --performance_data 400,50,36
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu \
 #     task -c atk_aclnnApplyTopKTopP_single_topP_comprehensive.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
-#     --max_task "$MAX_TASK" --performance_data 400,50,36
+#     --performance_data 400,50,36
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu \
@@ -103,17 +100,17 @@ echo "dev=$DEV max_task=$MAX_TASK"
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu --is_compare False node --backend pyaclnn --devices 0 --bm_file "$generalization_ori_times" \
 #     task -c atk_aclnnApplyTopKTopP_single_topP_generalization.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
-#     --max_task "$MAX_TASK" --performance_data 400,50,36
+#     --performance_data 400,50,36
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu --is_compare False node --backend pyaclnn --devices 0 --bm_file "$largeScale_ori_times" \
 #     task -c atk_aclnnApplyTopKTopP_single_topP_largeScale.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
-#     --max_task "$MAX_TASK" --performance_data 400,50,36
+#     --performance_data 400,50,36
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu --is_compare False node --backend pyaclnn --devices 0 --bm_file "$comprehensive_ori_times" \
 #     task -c atk_aclnnApplyTopKTopP_single_topP_comprehensive.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
-#     --max_task "$MAX_TASK" --performance_data 400,50,36
+#     --performance_data 400,50,36
 
 # atk node --backend pyaclnn --devices "$DEV" \
 #     node --backend cpu --is_compare False node --backend pyaclnn --devices 0 --bm_file "$brcbVsCompare_ori_times" \
@@ -125,7 +122,7 @@ echo "dev=$DEV max_task=$MAX_TASK"
 #     task -c atk_aclnnApplyTopKTopP_single_topP_brcbVsCompare_p1verify.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
 #     --performance_data 400,50,36
 
-atk node --backend pyaclnn --devices "$DEV" \
-    node --backend cpu --is_compare False node --backend pyaclnn --devices 0 --bm_file "$pUpperBound_ori_times" \
-    task -c atk_aclnnApplyTopKTopP_single_topP_brcbVsCompare_pUpperBound.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
-    --performance_data 400,50,36
+# atk node --backend pyaclnn --devices "$DEV" \
+#     node --backend cpu --is_compare False node --backend pyaclnn --devices 0 --bm_file "$pUpperBound_ori_times" \
+#     task -c atk_aclnnApplyTopKTopP_single_topP_brcbVsCompare_pUpperBound.json -p executor_aclnnApplyTopKTopP.py --task performance_device -cp \
+#     --performance_data 400,50,36

@@ -371,7 +371,12 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::CompareSelect
         }
     }
     if (firstIndex >= vocabSize_) {
-        return;
+        // 没有任何元素的 cumsum 超过 pValue(1-p)，即 top-p 截断后一个元素都不保留
+        //（如 p=0 时 pValue=1.0，cumsum 末位 <= 1.0 恒成立）。
+        // 与 host executor 的 top_p_mask[:, -1]=False 语义对齐：退化为只保留排序末位
+        //（最大值），避免整个 batch 输出未写入（Compare 路径不预写 -inf，early return
+        // 会使输出为未初始化垃圾值）。
+        firstIndex = vocabSize_ - 1;
     }
 
     // Get threshold value = sortedValue[firstIndex]
