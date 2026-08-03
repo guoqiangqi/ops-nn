@@ -1,0 +1,41 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file squared_relu.cpp
+ * \brief SquaredRelu算子的kernel入口函数
+ */
+
+#include "squared_relu.h"
+
+template <uint32_t schMode>
+__global__ __aicore__ void squared_relu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+{
+    REGISTER_TILING_DEFAULT(SquaredReluTilingData);
+    GET_TILING_DATA_WITH_STRUCT(SquaredReluTilingData, tilingData, tiling);
+
+#ifdef __CCE_KT_TEST__
+    // UT（CPU 模拟）路径：schMode 模板参数区分数据类型，支持一份二进制测多种 dtype
+    if constexpr (schMode == 0) {
+        NsSquaredRelu::KernelSquaredRelu<float> op;
+        op.Init(x, y, &tilingData);
+        op.Process();
+    } else if constexpr (schMode == 1) {
+        NsSquaredRelu::KernelSquaredRelu<half> op;
+        op.Init(x, y, &tilingData);
+        op.Process();
+    }
+#else
+    // NPU 路径：编译系统按 def DataType 注入 DTYPE_X 宏，编译出对应 dtype 的 .o
+    NsSquaredRelu::KernelSquaredRelu<DTYPE_X> op;
+    op.Init(x, y, &tilingData);
+    op.Process();
+#endif
+}
