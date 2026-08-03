@@ -28,7 +28,7 @@
 #include "tbe_tiling_api.h"
 #include "../common/conv_backprop_input_context_utils.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_tiling_key.h"
-#include "conv/conv3d_backprop_input_v2/op_kernel/arch32/conv3d_backprop_input_v2_tiling_data.h"
+#include "conv/conv3d_backprop_input_v2/op_kernel/arch22/conv3d_backprop_input_v2_tiling_data.h"
 #include "conv3d_backprop_input_v2_base_tiling.h"
 
 using Ops::NN::GetTbeTiling;

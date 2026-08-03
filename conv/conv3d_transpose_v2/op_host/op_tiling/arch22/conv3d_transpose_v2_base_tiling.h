@@ -15,7 +15,7 @@
 #ifndef CONV3D_TRANSPOSE_V2_BASE_TILING_H
 #define CONV3D_TRANSPOSE_V2_BASE_TILING_H
 
-#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch32/conv3d_backprop_input_v2_base_tiling.h"
+#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch22/conv3d_backprop_input_v2_base_tiling.h"
 
 namespace Ops {
 namespace NN {
