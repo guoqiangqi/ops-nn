@@ -267,8 +267,7 @@ aclnnStatus aclnnGemmGetWorkspaceSize(const aclTensor* A, const aclTensor* B, co
         return ACLNN_SUCCESS;
     }
 
-    // On the Ascend 950 series, reuse the Addmm graph after representing Gemm's transpose attributes as tensor views.
-    // Both graphs must share the current executor, so this cannot call the public two-stage Addmm API directly.
+    // 950系列将Gemm的转置属性转换成tensor view后，复用Addmm的校验和计算图。
     if (IsNpuArch3510Series()) {
         auto mat1 = CreateTransposeViewForAddmm(A, transA, uniqueExecutor.get());
         CHECK_RET(mat1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
