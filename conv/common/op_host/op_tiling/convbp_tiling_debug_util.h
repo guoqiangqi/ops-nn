@@ -72,7 +72,7 @@ inline TensorInfo GetTensorInfo(gert::TilingContext* context, int64_t index, boo
     return info;
 }
 
-inline std::vector<int64_t> GetAttrVector(gert::TilingContext* context, int attrIndex, int expectedSize,
+inline std::vector<int64_t> GetAttrVector(gert::TilingContext* context, int attrIndex, size_t expectedSize,
                                           const char* attrName)
 {
     auto attrs = context->GetAttrs();
