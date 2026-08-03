@@ -15,7 +15,7 @@
 
 #include "conv3d_dx_v2_basic_block_tiling.h"
 #include "conv3d_backprop_input_v2_base_tiling.h"
-#include "../../../op_kernel/arch32/conv3d_backprop_input_v2_tiling_data.h"
+#include "../../../op_kernel/arch22/conv3d_backprop_input_v2_tiling_data.h"
 
 #include <map>
 #include <numeric>

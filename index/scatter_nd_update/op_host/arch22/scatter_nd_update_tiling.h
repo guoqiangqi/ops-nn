@@ -10,7 +10,7 @@
 
 /*!
  * \file scatter_nd_update_tiling.h
- * \brief scatter_nd_update arch32 tiling data definition
+ * \brief scatter_nd_update arch22 tiling data definition
  */
 
 #ifndef SCATTER_ND_UPDATE_ARCH32_TILING_H

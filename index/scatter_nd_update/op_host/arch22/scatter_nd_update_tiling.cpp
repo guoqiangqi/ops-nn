@@ -10,7 +10,7 @@
 
 /*!
  * \file scatter_nd_update_tiling.cpp
- * \brief scatter_nd_update arch32 tiling implementation
+ * \brief scatter_nd_update arch22 tiling implementation
  */
 
 #include "log/log.h"
