@@ -62,7 +62,7 @@ bool DepthwiseDwMulFusionPass::GetResizeDepthwiseFilterShape(const std::vector<i
     return true;
 }
 
-bool DepthwiseDwMulFusionPass::ValidateArch35Descs(const TensorDesc& outputDesc, const TensorDesc& dedyDesc)
+bool DepthwiseDwMulFusionPass::ValidateArch35Descs(const TensorDesc& outputDesc)
 {
     auto outputOriShapeDims = outputDesc.GetOriginShape().GetDims();
     for (auto filterDim : outputOriShapeDims) {
@@ -70,33 +70,16 @@ bool DepthwiseDwMulFusionPass::ValidateArch35Descs(const TensorDesc& outputDesc,
                     OP_LOGE(GetNodeType().GetString(), "%ld in filter shape should be positive.", filterDim),
                     return false);
     }
-    auto dedyOriShape = dedyDesc.GetOriginShape();
-    size_t dedyDims = dedyOriShape.GetDims().size();
-    OP_CHECK_IF(dedyDims != static_cast<size_t>(INPUT_2D_DIM) &&
-                    (dedyDims != UNKNOWN_RANK_DIM || dedyOriShape.GetDim(0) != UNKNOWN_RANK_DIM_VALUE),
-                OP_LOGE(GetNodeType().GetString(), "out_backprop dims should be 4 or shape is [-2], but got dims=%zu",
-                        dedyDims),
-                return false);
-    ge::Format gradOutputFormat = dedyDesc.GetOriginFormat();
-    ge::Format outputFormat = outputDesc.GetOriginFormat();
-    if (outputFormat != gradOutputFormat) {
-        OP_LOGE(GetNodeType().GetString(), "output origin format and out_backprop origin format are not consistent.");
-        return false;
-    }
     return true;
 }
 
 bool DepthwiseDwMulFusionPass::ValidateFilterDesc(const GNode& matchedNode)
 {
     TensorDesc filterOutDesc;
-    TensorDesc dedyDesc;
     OP_CHECK_IF(matchedNode.GetOutputDesc(OUTPUT_INDEX, filterOutDesc) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "Failed to get output desc"), return false);
     if (isArch35) {
-        uint32_t dedyIndex = isDynamic ? OUT_BACKPROP_INDEX_DYN : OUT_BACKPROP_INDEX_D;
-        OP_CHECK_IF(matchedNode.GetInputDesc(dedyIndex, dedyDesc) != GRAPH_SUCCESS,
-                    OP_LOGE(GetNodeType().GetString(), "Failed to get dedy desc"), return false);
-        OP_CHECK_IF(!ValidateArch35Descs(filterOutDesc, dedyDesc),
+        OP_CHECK_IF(!ValidateArch35Descs(filterOutDesc),
                     OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"), return false);
     }
     int64_t groups = 0;
