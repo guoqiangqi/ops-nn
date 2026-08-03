@@ -75,12 +75,9 @@ bool DepthwiseDwMulFusionPass::ValidateArch35Descs(const TensorDesc& outputDesc)
 
 bool DepthwiseDwMulFusionPass::ValidateFilterDesc(const GNode& matchedNode)
 {
-    TensorDesc filterOutDesc;
-    OP_CHECK_IF(matchedNode.GetOutputDesc(OUTPUT_INDEX, filterOutDesc) != GRAPH_SUCCESS,
-                OP_LOGE(GetNodeType().GetString(), "Failed to get output desc"), return false);
     if (isArch35) {
-        OP_CHECK_IF(!ValidateArch35Descs(filterOutDesc),
-                    OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"), return false);
+        OP_CHECK_IF(!ValidateArch35Descs(outputDesc), OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"),
+                    return false);
     }
     int64_t groups = 0;
     OP_CHECK_IF(matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS,
@@ -97,12 +94,10 @@ bool DepthwiseDwMulFusionPass::MeetRequirements(const GNode& matchedNode)
                 OP_LOGD(GetNodeType().GetString(), "GetType failed"), return false);
     isDynamic = (matchedTypeAsc.GetString() == std::string(DEPTHWISE_DYN.GetString()));
     isArch35 = ConvBackpropFusionUtilsPass::IsArch35();
+    OP_CHECK_IF(!GetNodeDesc(matchedNode), OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"), return false);
     OP_CHECK_IF(!ValidateFilterDesc(matchedNode), OP_LOGD(GetNodeType().GetString(), "ValidateFilterDesc failed"),
                 return false);
-    TensorDesc filterOutDesc;
-    OP_CHECK_IF(matchedNode.GetOutputDesc(OUTPUT_INDEX, filterOutDesc) != GRAPH_SUCCESS,
-                OP_LOGE(GetNodeType().GetString(), "Failed to get output desc in MeetRequirements"), return false);
-    ge::Format originFormat = filterOutDesc.GetOriginFormat();
+    ge::Format originFormat = outputDesc.GetOriginFormat();
     OP_CHECK_IF(FORMAT_TO_NCHW_DIM_MAP.find(originFormat) == FORMAT_TO_NCHW_DIM_MAP.end(),
                 OP_LOGE(GetNodeType().GetString(), "filter origin format only supports NCHW or HWCN, got %d",
                         static_cast<int>(originFormat)),
@@ -285,7 +280,6 @@ GraphUniqPtr DepthwiseDwMulFusionPass::Replacement(const GNode& matchedNode)
     OP_CHECK_IF(matchedNode.GetType(matchedTypeAsc) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "GetType failed"), return nullptr);
     std::string targetOpType(matchedTypeAsc.GetString());
-    OP_CHECK_IF(!GetNodeDesc(matchedNode), OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"), return nullptr);
     OP_CHECK_IF(!GetNodeAttrs(matchedNode), OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed"), return nullptr);
     std::string nodeNamePrefix;
     OP_CHECK_IF(!ConvBackpropFusionUtilsPass::GetNodeName(matchedNode, nodeNamePrefix),

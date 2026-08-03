@@ -94,17 +94,8 @@ bool DepthwiseDfFusionPass::ValidateArch35Descs(const TensorDesc& filterDesc, co
 
 bool DepthwiseDfFusionPass::ValidateFilterDesc(const GNode& matchedNode)
 {
-    uint32_t filterIndex = isDynamic ? FILTER_INDEX_DYN : FILTER_INDEX_D;
-    uint32_t outBackpropIndex = isDynamic ? GRAD_OUTPUT_INDEX_DYN : GRAD_OUTPUT_INDEX_D;
-    TensorDesc filterDesc;
-    TensorDesc dedyDesc;
-    TensorDesc outputDesc;
-    OP_CHECK_IF(matchedNode.GetInputDesc(filterIndex, filterDesc) != GRAPH_SUCCESS,
-                OP_LOGE(GetNodeType().GetString(), "Failed to get filter desc"), return false);
-    OP_CHECK_IF(matchedNode.GetInputDesc(outBackpropIndex, dedyDesc) != GRAPH_SUCCESS,
-                OP_LOGE(GetNodeType().GetString(), "Failed to get out_backprop desc"), return false);
-    OP_CHECK_IF(matchedNode.GetOutputDesc(OUTPUT_INDEX, outputDesc) != GRAPH_SUCCESS,
-                OP_LOGE(GetNodeType().GetString(), "Failed to get output desc"), return false);
+    const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
+    const TensorDesc& dedyDesc = isDynamic ? input2Desc : input1Desc;
     if (isArch35) {
         OP_CHECK_IF(!ValidateArch35Descs(filterDesc, dedyDesc, outputDesc),
                     OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"), return false);
@@ -124,12 +115,10 @@ bool DepthwiseDfFusionPass::MeetRequirements(const GNode& matchedNode)
                 OP_LOGD(GetNodeType().GetString(), "GetType failed"), return false);
     isDynamic = (matchedTypeAsc.GetString() == std::string(DEPTHWISE_DYN.GetString()));
     isArch35 = ConvBackpropFusionUtilsPass::IsArch35();
+    OP_CHECK_IF(!GetNodeDesc(matchedNode), OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"), return false);
     OP_CHECK_IF(!ValidateFilterDesc(matchedNode), OP_LOGD(GetNodeType().GetString(), "ValidateFilterDesc failed"),
                 return false);
-    uint32_t filterIndex = isDynamic ? FILTER_INDEX_DYN : FILTER_INDEX_D;
-    TensorDesc filterDesc;
-    OP_CHECK_IF(matchedNode.GetInputDesc(filterIndex, filterDesc) != GRAPH_SUCCESS,
-                OP_LOGE(GetNodeType().GetString(), "Failed to get filter desc in MeetRequirements"), return false);
+    const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
     ge::Format originFormat = filterDesc.GetOriginFormat();
     OP_CHECK_IF(FORMAT_TO_NCHW_DIM_MAP.find(originFormat) == FORMAT_TO_NCHW_DIM_MAP.end(),
                 OP_LOGE(GetNodeType().GetString(), "filter origin format only supports NCHW or HWCN, got %d",
@@ -307,8 +296,6 @@ GraphUniqPtr DepthwiseDfFusionPass::Replacement(const GNode& matchedNode)
     OP_CHECK_IF(matchedNode.GetType(matchedTypeAsc) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "GetType failed"), return nullptr);
     std::string matchedType(matchedTypeAsc.GetString());
-    isDynamic = (matchedType == DEPTHWISE_DYN.GetString());
-    OP_CHECK_IF(!GetNodeDesc(matchedNode), OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"), return nullptr);
     OP_CHECK_IF(!GetNodeAttrs(matchedNode), OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed"), return nullptr);
     std::string nodeNamePrefix;
     OP_CHECK_IF(!ConvBackpropFusionUtilsPass::GetNodeName(matchedNode, nodeNamePrefix),
