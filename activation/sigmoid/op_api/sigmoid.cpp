@@ -12,6 +12,7 @@
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/op_log.h"
 #include "opdev/op_executor.h"
+#include "opdev/platform.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/shape_utils.h"
 #include "opdev/op_def.h"
@@ -28,6 +29,9 @@ OP_TYPE_REGISTER(Sigmoid);
 static const std::initializer_list<op::DataType> AICORE_ASCEND950_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
+static const std::initializer_list<op::DataType> AICORE_ARCH32_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
     op::DataType::DT_INT16, op::DataType::DT_INT8,    op::DataType::DT_UINT8};
@@ -36,6 +40,9 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
 inline static bool IsAiCoreSupport(const aclTensor* self)
 {
     // Sigmoid只需要判断dtype
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3003) {
+        return CheckType(self->GetDataType(), AICORE_ARCH32_DTYPE_SUPPORT_LIST);
+    }
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         return CheckType(self->GetDataType(), AICORE_ASCEND950_DTYPE_SUPPORT_LIST);
     }
