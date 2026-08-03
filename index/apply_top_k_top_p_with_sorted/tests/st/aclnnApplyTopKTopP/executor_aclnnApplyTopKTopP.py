@@ -75,6 +75,11 @@ class Compare(BaseAccuracyCompare):
                 ),
                 filename=data_file
             )
+        print(
+                f"Accuracy pass, "
+                f"max_diff={max_diff:.4g}, "
+                f"mask_diff_count={mask_diff_count}"
+            )
         return AccuracyConfig(
                 result=True,
                 error_info=(
