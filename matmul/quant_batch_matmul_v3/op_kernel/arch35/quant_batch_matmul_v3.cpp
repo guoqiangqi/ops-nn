@@ -158,11 +158,20 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     (AscendC::IsSameType<type, half>::value || AscendC::IsSameType<type, bfloat16_t>::value)
 #define QBMMV3_IS_INT_SCALE_TYPE(type) \
     (AscendC::IsSameType<type, uint64_t>::value || AscendC::IsSameType<type, int64_t>::value)
+// Keep this compile-time gate aligned with SUPPORT_NON_MX_STREAMK_TILING_KEY. Host tiling additionally checks
+// per-tensor quant mode, bias/scale pairing, single-batch input, and all-SK scheduling for post-dequant bias.
+#define QBMMV3_IS_INT8_PERTENSOR_STREAMK_TYPE_SUPPORTED                                                \
+    (AscendC::IsSameType<DTYPE_X1, int8_t>::value && AscendC::IsSameType<DTYPE_X2, int8_t>::value &&   \
+     ((QBMMV3_IS_INT_SCALE_TYPE(DTYPE_SCALE) && QBMMV3_IS_HALF_OR_BF16_TYPE(DTYPE_Y)) ||                \
+      ((AscendC::IsSameType<DTYPE_SCALE, float>::value ||                                               \
+        AscendC::IsSameType<DTYPE_SCALE, bfloat16_t>::value) &&                                         \
+       AscendC::IsSameType<DTYPE_Y, bfloat16_t>::value)))
+#define QBMMV3_IS_FP8_PERTENSOR_STREAMK_TYPE_SUPPORTED                                                 \
+    (QBMMV3_IS_FP8_OR_HIF8_TYPE(DTYPE_X1) && QBMMV3_IS_FP8_OR_HIF8_TYPE(DTYPE_X2) &&                    \
+     (QBMMV3_IS_INT_SCALE_TYPE(DTYPE_SCALE) || AscendC::IsSameType<DTYPE_SCALE, float>::value) &&       \
+     (QBMMV3_IS_HALF_OR_BF16_TYPE(DTYPE_Y) || AscendC::IsSameType<DTYPE_Y, float>::value))
 #define QBMMV3_PERTENSOR_STREAMK_TYPE_SUPPORTED \
-    ((AscendC::IsSameType<DTYPE_X1, int8_t>::value && AscendC::IsSameType<DTYPE_X2, int8_t>::value && \
-      QBMMV3_IS_HALF_OR_BF16_TYPE(DTYPE_Y)) || \
-     (QBMMV3_IS_FP8_OR_HIF8_TYPE(DTYPE_X1) && QBMMV3_IS_FP8_OR_HIF8_TYPE(DTYPE_X2) && \
-      (QBMMV3_IS_HALF_OR_BF16_TYPE(DTYPE_Y) || AscendC::IsSameType<DTYPE_Y, float>::value)))
+    (QBMMV3_IS_INT8_PERTENSOR_STREAMK_TYPE_SUPPORTED || QBMMV3_IS_FP8_PERTENSOR_STREAMK_TYPE_SUPPORTED)
 
 #define QUANT_BMMV3_IMPL_CLASS(formatX1, formatX2, formatY, transposeX1, transposeX2, templateClass, ...)             \
     do {                                                                                                              \
@@ -255,6 +264,8 @@ constexpr CubeFormat format_y = CubeFormat::ND;
                                            cLayout, fullLoadMode>(x1, x2, scale, bias, pertokenScale, y, &tilingData); \
     } while (0)
 
+// Non-MX per-tensor StreamK keeps MMAD results unscaled in workspace. AIV reduces all K partials, applies X2
+// scale and an optional X1 scale, adds post-dequant bias when required, then casts and writes the final C tile.
 #define QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                      \
     do {                                                                                                             \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling);    \
@@ -731,6 +742,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #if CUBE_TEMPLATE_ND
 #if IS_BLAZE
+            // ND B matrix: instantiate the same per-tensor StreamK data path for all A/B transpose layouts.
             if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                           TPL_APILEVEL == TPL_API_LEVEL_BLAZE && QBMMV3_PERTENSOR_STREAMK_TYPE_SUPPORTED) {
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
@@ -818,6 +830,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
             }
 #elif defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
 #if IS_BLAZE
+            // Weight-NZ B matrix: only the B layout tag changes; workspace reduction and AIV epilogue stay the same.
             if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                           TPL_APILEVEL == TPL_API_LEVEL_BLAZE && QBMMV3_PERTENSOR_STREAMK_TYPE_SUPPORTED) {
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
