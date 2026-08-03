@@ -305,7 +305,7 @@ protected:
 
     __aicore__ inline void CheckFullLoadEnable()
     {
-        auto* tiling = const_cast<conv_bp_v2_kernel::TConv3DInputV2Tiling*>(this->tiling_);
+        const auto* tiling = this->tiling_;
         if (this->offsetB_ == this->preOffsetB_) {
             this->preEnableFullLoad = tiling->enableFullLoad;
             return;
@@ -315,7 +315,7 @@ protected:
         if (tiling->enableFullLoad == 1 && this->preEnableFullLoad == tiling->enableFullLoad) {
             // 释放上一轮全载且后续不全载
             this->dedx_.FreeB1Tensor();
-            tiling->enableFullLoad = 0;
+            const_cast<conv_bp_v2_kernel::TConv3DInputV2Tiling*>(this->tiling_)->enableFullLoad = 0;
         }
         this->preEnableFullLoad = tiling->enableFullLoad;
     }

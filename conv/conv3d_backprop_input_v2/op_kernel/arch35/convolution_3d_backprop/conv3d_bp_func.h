@@ -300,6 +300,26 @@ __aicore__ inline void InitSingleShapeParams(Intf* self)
 template <class Intf>
 __aicore__ inline void InitParams(Intf* self)
 {
+    self->ctx.tWi_ = self->ctx.tiling_->wi;
+    self->ctx.tBackpropPadUp_ = self->ctx.tiling_->backpropPadUp;
+    self->ctx.tBaseK_ = self->ctx.tiling_->baseK;
+    self->ctx.tBaseM_ = self->ctx.tiling_->baseM;
+    self->ctx.tBaseN_ = self->ctx.tiling_->baseN;
+    self->ctx.tStrideW_ = self->ctx.tiling_->strideW;
+    self->ctx.tStrideH_ = self->ctx.tiling_->strideH;
+    self->ctx.tWo_ = self->ctx.tiling_->wo;
+    self->ctx.tWk_ = self->ctx.tiling_->wk;
+    self->ctx.tHk_ = self->ctx.tiling_->hk;
+    self->ctx.tCout_ = self->ctx.tiling_->cout;
+    self->ctx.tCin_ = self->ctx.tiling_->cin;
+    self->ctx.tCinG_ = self->ctx.tiling_->cinG;
+    self->ctx.tC0_ = self->ctx.tiling_->c0;
+    self->ctx.tC0BitsB_ = self->ctx.tiling_->c0BitsB;
+    self->ctx.tC0BitsA_ = self->ctx.tiling_->c0BitsA;
+    self->ctx.tBpPadLeft_ = self->ctx.tiling_->backpropPadLeft;
+    self->ctx.tBpPadRight_ = self->ctx.tiling_->backpropPadRight;
+    self->ctx.tHkWk_ = self->ctx.tiling_->hkWk;
+    self->ctx.tDkHkWk_ = self->ctx.tiling_->dkHkWk;
     InitSingleShapeParams<Intf>(self);
     self->ctx.l0cPingPongFlag_ = 1;
     self->ctx.isFirstIter_ = true;
@@ -325,26 +345,6 @@ __aicore__ inline void InitParams(Intf* self)
     InitC04Params<Intf>(self);
 #endif
     self->ctx.hoExpand_ = self->ctx.tiling_->hoExpand;
-    self->ctx.tWi_ = self->ctx.tiling_->wi;
-    self->ctx.tBackpropPadUp_ = self->ctx.tiling_->backpropPadUp;
-    self->ctx.tBaseK_ = self->ctx.tiling_->baseK;
-    self->ctx.tBaseM_ = self->ctx.tiling_->baseM;
-    self->ctx.tBaseN_ = self->ctx.tiling_->baseN;
-    self->ctx.tStrideW_ = self->ctx.tiling_->strideW;
-    self->ctx.tStrideH_ = self->ctx.tiling_->strideH;
-    self->ctx.tWo_ = self->ctx.tiling_->wo;
-    self->ctx.tWk_ = self->ctx.tiling_->wk;
-    self->ctx.tHk_ = self->ctx.tiling_->hk;
-    self->ctx.tCout_ = self->ctx.tiling_->cout;
-    self->ctx.tCin_ = self->ctx.tiling_->cin;
-    self->ctx.tCinG_ = self->ctx.tiling_->cinG;
-    self->ctx.tC0_ = self->ctx.tiling_->c0;
-    self->ctx.tC0BitsB_ = self->ctx.tiling_->c0BitsB;
-    self->ctx.tC0BitsA_ = self->ctx.tiling_->c0BitsA;
-    self->ctx.tBpPadLeft_ = self->ctx.tiling_->backpropPadLeft;
-    self->ctx.tBpPadRight_ = self->ctx.tiling_->backpropPadRight;
-    self->ctx.tHkWk_ = self->ctx.tiling_->hkWk;
-    self->ctx.tDkHkWk_ = self->ctx.tiling_->dkHkWk;
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }
