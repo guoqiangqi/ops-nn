@@ -33,7 +33,8 @@ __aicore__ inline void QbmmPertensorStreamKTensorApiKernel(GM_ADDR aGM, GM_ADDR 
 
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
-    using DispatchPolicy = Blaze::Gemm::MatmulWithScalePertensorStreamK<FULL_LOAD_MODE, false>;
+    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleFixpipeQuant<
+        FULL_LOAD_MODE, false, Blaze::Gemm::KernelQbmmPertensorMultiBlockStreamK>;
     using EpilogueDispatchPolicy = DispatchPolicy;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulStreamK<ProblemShape>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<
