@@ -133,9 +133,15 @@ def aclnn_quant_conv2d_input(
         scale_float = np.bitwise_and(scale_float.view(np.uint32), 0xffffe000).view(np.float32)
         scale_encoded = torch.from_numpy(scale_float.view(np.uint32).astype(np.int64))
         if isinstance(scale, torch.Tensor):
-            scale.copy_(scale_encoded)
+            if scale.dtype == torch.int64:
+                scale.copy_(scale_encoded)
+            else:
+                scale.copy_(torch.from_numpy(scale_float))
         elif isinstance(scale, np.ndarray):
-            scale[:] = scale_encoded.numpy()
+            if scale.dtype == np.int64:
+                scale[:] = scale_encoded.numpy()
+            else:
+                scale[:] = scale_float
         else:
             scale = scale_encoded
 
@@ -193,11 +199,18 @@ def torch_conv1d_input(
     padding: int = 0,
     dilation: int = 1,
     groups: int = 1,
+    enable_hf32: bool = False,
     **kwargs
 ):
     """
     Input function for torch.conv1d / torch.nn.functional.conv1d.
     """
+    if enable_hf32:
+        try:
+            import torch_npu
+            torch_npu.conv.allow_hf32 = True
+        except (ImportError, AttributeError):
+            pass
     return [input, weight, bias]
 
 

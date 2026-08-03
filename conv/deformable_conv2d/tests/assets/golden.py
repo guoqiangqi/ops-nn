@@ -34,6 +34,9 @@ import torch
 __golden__ = {
     "aclnn": {
         "aclnnDeformableConv2d": "deformable_conv2d_golden",
+    },
+    "e2e": {
+        "torch_npu.npu_deformable_conv2d": "deformable_conv2d_golden",
     }
 }
 
@@ -155,11 +158,14 @@ def compute_deform_out(x, offset, kernel_size, stride, padding, dilation, deform
     N, inC, inH, inW = x.shape
     kH, kW = kernel_size[0], kernel_size[1] if len(kernel_size) >= 2 else kernel_size
     stride_h, stride_w = stride[2], stride[3]
-    pad_h, pad_w = padding[0], padding[2]
+    pad_top, pad_bottom = padding[0], padding[1]
+    pad_left, pad_right = padding[2], padding[3]
+    pad_h = pad_top
+    pad_w = pad_left
     dilation_h, dilation_w = dilation[2], dilation[3]
     
-    outH = (inH + pad_h + pad_h - (kH - 1) * dilation_h - 1) // stride_h + 1
-    outW = (inW + pad_w + pad_w - (kW - 1) * dilation_w - 1) // stride_w + 1
+    outH = (inH + pad_top + pad_bottom - (kH - 1) * dilation_h - 1) // stride_h + 1
+    outW = (inW + pad_left + pad_right - (kW - 1) * dilation_w - 1) // stride_w + 1
     
     out_shape = (N, inC, outH * kH, outW * kW)
     deformOut = np.zeros(out_shape, dtype=x.dtype)
@@ -175,7 +181,6 @@ def compute_deform_out(x, offset, kernel_size, stride, padding, dilation, deform
                 base_w = out_w_pos * stride_w - pad_w
                 
                 for dg in range(deformable_groups):
-                    offset_group_start = dg * offset_channels_per_group
                     
                     for c in range(k_per_group):
                         channel_idx = dg * k_per_group + c
@@ -184,10 +189,14 @@ def compute_deform_out(x, offset, kernel_size, stride, padding, dilation, deform
                             for kj in range(kW):
                                 kernel_idx = ki * kW + kj
                                 
-                                offset_addr = offset_group_start + kernel_idx
-                                height_offset_val = offset[n, offset_addr + k_elems, out_h_pos, out_w_pos]
-                                width_offset_val = offset[n, offset_addr, out_h_pos, out_w_pos]
-                                mask_val = offset[n, offset_addr + 2 * k_elems, out_h_pos, out_w_pos] if modulated else 1.0
+                                w_offset_base = 0 * deformable_groups * k_elems
+                                h_offset_base = 1 * deformable_groups * k_elems
+                                m_offset_base = 2 * deformable_groups * k_elems
+                                offset_in_group = dg * k_elems + kernel_idx
+                                
+                                height_offset_val = offset[n, h_offset_base + offset_in_group, out_h_pos, out_w_pos]
+                                width_offset_val = offset[n, w_offset_base + offset_in_group, out_h_pos, out_w_pos]
+                                mask_val = offset[n, m_offset_base + offset_in_group, out_h_pos, out_w_pos] if modulated else 1.0
                                 
                                 point_h = base_h + ki * dilation_h + height_offset_val
                                 point_w = base_w + kj * dilation_w + width_offset_val
@@ -248,8 +257,13 @@ def deformable_conv2d_golden(
           Default values are for documentation purpose only.
     """
     bias = bias_optional
-    kernelSize = kernel_size
-    deformableGroups = deformable_groups
+    kernelSize = kernel_size if kernel_size is not None else kwargs.get('kernelSize')
+    deformableGroups = deformable_groups if deformable_groups != 1 else kwargs.get('deformableGroups', deformable_groups)
+    stride = stride if stride != [1, 1, 1, 1] else kwargs.get('stride', stride)
+    padding = padding if padding != [0, 0, 0, 0] else kwargs.get('padding', padding)
+    dilation = dilation if dilation != [1, 1, 1, 1] else kwargs.get('dilation', dilation)
+    groups = groups if groups != 1 else kwargs.get('groups', groups)
+    modulated = modulated if modulated else kwargs.get('modulated', modulated)
     
     input_dtypes = kwargs.get("input_dtypes", None)
     tensor_dtypes = kwargs.get("tensor_dtypes", None)
