@@ -86,13 +86,20 @@ static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
 // 获取平台信息
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
 {
+    const char* opName = context->GetNodeName();
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     *coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(*coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    if (*coreNum == 0) {
+        OP_LOGE(opName, "coreNum is 0");
+        return ge::GRAPH_FAILED;
+    }
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubSize);
-    OP_CHECK_IF(*ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    if (*ubSize == 0) {
+        OP_LOGE(opName, "ubSize is 0");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -100,38 +107,42 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* totalNum, ge::DataType* dataType,
                                          float* p, float* epsilon)
 {
+    const char* opName = context->GetNodeName();
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
     auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
     *totalNum = inputShapeX.GetShapeSize();
 
-    OP_CHECK_IF(inputShapeX.GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
-                                                         std::to_string(inputShapeX.GetDimNum()).c_str(),
-                                                         "The dim num of x must be less than or equal to 8"),
-                return ge::GRAPH_FAILED);
+    if (inputShapeX.GetDimNum() > MAX_DIM_NUM) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName, "x", std::to_string(inputShapeX.GetDimNum()).c_str(),
+                                                 "The dim num of x must be less than or equal to 8");
+        return ge::GRAPH_FAILED;
+    }
 
     auto outY = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outY);
     auto outShapeY = EnsureNotScalar(outY->GetStorageShape());
-    OP_CHECK_IF(inputShapeX.GetShapeSize() != outShapeY.GetShapeSize(),
-                OP_LOGE(context, "LpNormUpdate: input and output shape size mismatch: x=%ld, y=%ld",
-                        inputShapeX.GetShapeSize(), outShapeY.GetShapeSize()),
-                return ge::GRAPH_FAILED);
+    if (inputShapeX.GetShapeSize() != outShapeY.GetShapeSize()) {
+        OP_LOGE(opName, "LpNormUpdate: input and output shape size mismatch: x=%ld, y=%ld", inputShapeX.GetShapeSize(),
+                outShapeY.GetShapeSize());
+        return ge::GRAPH_FAILED;
+    }
 
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     *dataType = inputDesc->GetDataType();
 
     const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
-    OP_CHECK_IF(supportedDtypes.count(*dataType) == 0,
-                OP_LOGE_WITH_INVALID_INPUT_DTYPE(context->GetNodeName(), "x", "unsupported", "DT_FLOAT16, DT_FLOAT"),
-                return ge::GRAPH_FAILED);
+    if (supportedDtypes.count(*dataType) == 0) {
+        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "x", "unsupported", "DT_FLOAT16, DT_FLOAT");
+        return ge::GRAPH_FAILED;
+    }
 
     auto xFormat = inputDesc->GetFormat().GetStorageFormat();
-    OP_CHECK_IF(xFormat != ge::FORMAT_ND,
-                OP_LOGE(context->GetNodeName(), "x format must be ND, got %d", static_cast<int32_t>(xFormat)),
-                return ge::GRAPH_FAILED);
+    if (xFormat != ge::FORMAT_ND) {
+        OP_LOGE(opName, "x format must be ND, got %d", static_cast<int32_t>(xFormat));
+        return ge::GRAPH_FAILED;
+    }
 
     // 获取属性 p 和 epsilon
     auto attrs = context->GetAttrs();
@@ -143,12 +154,15 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     *epsilon = (epsilonPtr == nullptr) ? 1.0e-12f : *epsilonPtr;
 
     // 校验 p 非零或 ±inf（p=0 走恒等路径；有限非零 p 含负值走 Power 路径，与 PyTorch 对齐）
-    OP_CHECK_IF(*p == 0.0f && !IsPosInf(*p) && !IsNegInf(*p),
-                OP_LOGE(context, "LpNormUpdate: p must be != 0 or ±inf(INT_MAX/INT_MIN), got p=%f", *p),
-                return ge::GRAPH_FAILED);
+    if (*p == 0.0f && !IsPosInf(*p) && !IsNegInf(*p)) {
+        OP_LOGE(opName, "LpNormUpdate: p must be != 0 or ±inf(INT_MAX/INT_MIN), got p=%f", *p);
+        return ge::GRAPH_FAILED;
+    }
     // 校验 epsilon >= 0
-    OP_CHECK_IF(*epsilon < 0.0f, OP_LOGE(context, "LpNormUpdate: epsilon must be >= 0, got epsilon=%f", *epsilon),
-                return ge::GRAPH_FAILED);
+    if (*epsilon < 0.0f) {
+        OP_LOGE(opName, "LpNormUpdate: epsilon must be >= 0, got epsilon=%f", *epsilon);
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -272,28 +286,39 @@ struct TilingInputInfo {
 
 static ge::graphStatus PrepareTilingInput(gert::TilingContext* context, TilingInputInfo& info)
 {
-    OP_LOGI(context->GetNodeName(), "Enter LpNormUpdateTilingFunc");
-    OP_CHECK_IF(GetPlatformInfo(context, &info.ubSize, &info.coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        GetShapeAttrsInfo(context, &info.totalNum, &info.dataType, &info.pVal, &info.epsilonVal) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
+    const char* opName = context->GetNodeName();
+    OP_LOGI(opName, "Enter LpNormUpdateTilingFunc");
+    if (GetPlatformInfo(context, &info.ubSize, &info.coreNum) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(opName, "GetPlatformInfo error");
+        return ge::GRAPH_FAILED;
+    }
+    if (GetShapeAttrsInfo(context, &info.totalNum, &info.dataType, &info.pVal, &info.epsilonVal) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(opName, "GetShapeAttrsInfo error");
+        return ge::GRAPH_FAILED;
+    }
+    if (GetWorkspaceSize(context) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(opName, "GetWorkspaceSize error");
+        return ge::GRAPH_FAILED;
+    }
     info.tiling = context->GetTilingData<LpNormUpdateTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, info.tiling);
-    OP_CHECK_IF(memset_s(info.tiling, sizeof(LpNormUpdateTilingData), 0, sizeof(LpNormUpdateTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    if (memset_s(info.tiling, sizeof(LpNormUpdateTilingData), 0, sizeof(LpNormUpdateTilingData)) != EOK) {
+        OP_LOGE(opName, "set tiling data error");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
 // tiling 分发入口
 static ge::graphStatus LpNormUpdateTilingFunc(gert::TilingContext* context)
 {
+    const char* opName = context->GetNodeName();
     // 1、获取平台/属性信息并初始化 TilingData
     TilingInputInfo info{};
-    OP_CHECK_IF(PrepareTilingInput(context, info) != ge::GRAPH_SUCCESS, OP_LOGE(context, "PrepareTilingInput failed"),
-                return ge::GRAPH_FAILED);
+    if (PrepareTilingInput(context, info) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(opName, "PrepareTilingInput failed");
+        return ge::GRAPH_FAILED;
+    }
 
     // 2、计算 eps_eff + TilingKey
     float epsEff = CalcEpsEff(info.dataType, info.epsilonVal);
@@ -309,10 +334,11 @@ static ge::graphStatus LpNormUpdateTilingFunc(gert::TilingContext* context)
 
     // 4、多核切分 + UB 切分 + Power buffer
     TilingSplitResult splitResult{};
-    OP_CHECK_IF(CalcTilingSplit(info.totalNum, info.coreNum, info.ubSize, info.dataType, tilingKey, splitResult) !=
-                    ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "LpNormUpdate: ubFactor invalid (ubSize=%lu, tilingKey=%d)", info.ubSize, tilingKey),
-                return ge::GRAPH_FAILED);
+    if (CalcTilingSplit(info.totalNum, info.coreNum, info.ubSize, info.dataType, tilingKey, splitResult) !=
+        ge::GRAPH_SUCCESS) {
+        OP_LOGE(opName, "LpNormUpdate: ubFactor invalid (ubSize=%lu, tilingKey=%d)", info.ubSize, tilingKey);
+        return ge::GRAPH_FAILED;
+    }
 
     int64_t usedCoreNum = CeilDiv(info.totalNum, splitResult.blockFactor);
 
@@ -326,7 +352,7 @@ static ge::graphStatus LpNormUpdateTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(usedCoreNum);
     ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(tilingKey));
 
-    OP_LOGI(context,
+    OP_LOGI(opName,
             "LpNormUpdate: tilingKey=%d | p=%f, epsEff=%f, invP=%f | totalNum=%ld, blockFactor=%ld, ubFactor=%ld, "
             "usedCoreNum=%ld",
             tilingKey, info.pVal, epsEff, invP, info.totalNum, splitResult.blockFactor, splitResult.ubFactor,
