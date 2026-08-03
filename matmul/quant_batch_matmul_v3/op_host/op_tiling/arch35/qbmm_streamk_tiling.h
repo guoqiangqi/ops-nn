@@ -51,7 +51,6 @@ private:
     bool CalcL1Tiling();
     void SetTilingData();
     void CalculateNBufferNum4MX();
-    void SetStreamKQuantMode();
     uint64_t GetBiasMode() const;
     uint64_t GetKernelType() const;
 

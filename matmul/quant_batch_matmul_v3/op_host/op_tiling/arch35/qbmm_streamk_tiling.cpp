@@ -1096,7 +1096,6 @@ void QBMMV3StreamKTiling::SetTilingData()
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
     tilingData_.matmulTiling.weightMustHitL2 =
         static_cast<uint8_t>(IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
-    SetStreamKQuantMode();
     tilingData_.matmulTiling.m = static_cast<uint32_t>(inputParams_.mSize);
     tilingData_.matmulTiling.n = static_cast<uint32_t>(inputParams_.nSize);
     tilingData_.matmulTiling.k = static_cast<uint32_t>(inputParams_.kSize);
@@ -1133,16 +1132,6 @@ void QBMMV3StreamKTiling::SetTilingData()
             tilingData_.streamKTiling.singleCoreK, tilingData_.streamKTiling.kL1, tilingData_.matmulTiling.scaleKL1,
             basicTiling_.usedCoreNum, tilingData_.matmulTiling.kAL1, tilingData_.matmulTiling.kBL1,
             tilingData_.matmulTiling.nBufferNum);
-}
-
-void QBMMV3StreamKTiling::SetStreamKQuantMode()
-{
-    tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::DEFAULT);
-    tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::DEFAULT);
-    if (IsMxInput()) {
-        tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
-        tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
-    }
 }
 
 ge::graphStatus QBMMV3StreamKTiling::DoLibApiTiling()
