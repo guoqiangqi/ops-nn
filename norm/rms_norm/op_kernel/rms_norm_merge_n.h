@@ -110,7 +110,7 @@ public:
     }
 
 private:
-    __aicore__ inline void CopyIn(uint32_t gm_bias, uint32_t calc_row_num)
+    __aicore__ inline void CopyIn(uint64_t gm_bias, uint32_t calc_row_num)
     {
         LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
         if (isNumColAlign) {
@@ -188,7 +188,7 @@ private:
     }
 
     __aicore__ inline void ComputeSingleRow(uint32_t i_o, uint32_t calc_row_num, LocalTensor<float> gammaLocal,
-                                            uint32_t gm_bias)
+                                            uint64_t gm_bias)
     {
         LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
@@ -291,7 +291,7 @@ private:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void CopyOutY(uint32_t progress, uint32_t calc_row_num)
+    __aicore__ inline void CopyOutY(uint64_t progress, uint32_t calc_row_num)
     {
         LocalTensor<T> yLocal = outQueueY.DeQue<T>();
         if (isNumColAlign) {

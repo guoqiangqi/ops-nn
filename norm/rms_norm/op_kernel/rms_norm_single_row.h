@@ -85,7 +85,7 @@ public:
     {
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
         for (uint32_t indexInner = 0; indexInner < calcRowNum; indexInner++) {
-            uint32_t gmBias = (indexOuter * rowFactor + indexInner) * numCol;
+            uint64_t gmBias = (static_cast<uint64_t>(indexOuter) * rowFactor + indexInner) * numCol;
             CopyIn(gmBias);
             ComputeMixDtype(indexInner, gammaLocal, rstdLocal);
             CopyOutY(gmBias);
@@ -95,7 +95,7 @@ public:
     }
 
 private:
-    __aicore__ inline void CopyIn(uint32_t gmBias)
+    __aicore__ inline void CopyIn(uint64_t gmBias)
     {
         // Copy in x
         LocalTensor<T_GAMMA> xLocal = inQueueX.AllocTensor<T_GAMMA>();
@@ -151,7 +151,7 @@ private:
         outQueueY.EnQue<T>(yLocal);
     }
 
-    __aicore__ inline void CopyOutY(uint32_t progress)
+    __aicore__ inline void CopyOutY(uint64_t progress)
     {
         LocalTensor<T> yLocal = outQueueY.DeQue<T>();
         DataCopyCustom<T>(yGm[progress], yLocal, numCol);
