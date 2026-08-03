@@ -151,14 +151,8 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 #define DTYPE_X2 AscendC::int4b_t
 #endif
 
-#define QBMMV3_IS_FP8_OR_HIF8_TYPE(type) \
-    (AscendC::IsSameType<type, fp8_e4m3fn_t>::value || AscendC::IsSameType<type, fp8_e5m2_t>::value || \
-     AscendC::IsSameType<type, hifloat8_t>::value)
-#define QBMMV3_IS_HALF_OR_BF16_TYPE(type) \
-    (AscendC::IsSameType<type, half>::value || AscendC::IsSameType<type, bfloat16_t>::value)
-#define QBMMV3_IS_INT_SCALE_TYPE(type) \
-    (AscendC::IsSameType<type, uint64_t>::value || AscendC::IsSameType<type, int64_t>::value)
-// Non-MX per-tensor StreamK template dtype combinations (bias is optional):
+// Non-MX per-tensor StreamK template dtype combinations are selected once by
+// SUPPORT_NON_MX_STREAMK_TILING_KEY in quant_batch_matmul_v3_apt_tiling_key.h (bias is optional):
 // 1. x1/x2: int8, scale: uint64/int64, perTokenScale: null, bias: int32, y: fp16/bf16;
 // 2. x1/x2: int8, scale: fp32, perTokenScale: null, bias: int32/fp32, y: bf16;
 // 3. x1/x2: int8, scale: bf16, perTokenScale: null, bias: int32/bf16, y: bf16;
@@ -169,18 +163,6 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 // INT32 bias and FP32 bias paired with encoded scale are accumulated by MMAD. Matching floating bias is applied
 // by the AIV epilogue.
 // Host tiling checks the bias/scale pairing, per-tensor mode, single batch, and all-SK post-dequant-bias schedule.
-#define QBMMV3_IS_INT8_PERTENSOR_STREAMK_TYPE_SUPPORTED                                                \
-    (AscendC::IsSameType<DTYPE_X1, int8_t>::value && AscendC::IsSameType<DTYPE_X2, int8_t>::value &&   \
-     ((QBMMV3_IS_INT_SCALE_TYPE(DTYPE_SCALE) && QBMMV3_IS_HALF_OR_BF16_TYPE(DTYPE_Y)) ||                \
-      ((AscendC::IsSameType<DTYPE_SCALE, float>::value ||                                               \
-        AscendC::IsSameType<DTYPE_SCALE, bfloat16_t>::value) &&                                         \
-       AscendC::IsSameType<DTYPE_Y, bfloat16_t>::value)))
-#define QBMMV3_IS_FP8_PERTENSOR_STREAMK_TYPE_SUPPORTED                                                 \
-    (QBMMV3_IS_FP8_OR_HIF8_TYPE(DTYPE_X1) && QBMMV3_IS_FP8_OR_HIF8_TYPE(DTYPE_X2) &&                    \
-     (QBMMV3_IS_INT_SCALE_TYPE(DTYPE_SCALE) || AscendC::IsSameType<DTYPE_SCALE, float>::value) &&       \
-     (QBMMV3_IS_HALF_OR_BF16_TYPE(DTYPE_Y) || AscendC::IsSameType<DTYPE_Y, float>::value))
-#define QBMMV3_PERTENSOR_STREAMK_TYPE_SUPPORTED \
-    (QBMMV3_IS_INT8_PERTENSOR_STREAMK_TYPE_SUPPORTED || QBMMV3_IS_FP8_PERTENSOR_STREAMK_TYPE_SUPPORTED)
 
 #define QUANT_BMMV3_IMPL_CLASS(formatX1, formatX2, formatY, transposeX1, transposeX2, templateClass, ...)             \
     do {                                                                                                              \
@@ -752,8 +734,9 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #if CUBE_TEMPLATE_ND
 #if IS_BLAZE
             // ND B matrix: instantiate the same per-tensor StreamK data path for all A/B transpose layouts.
+#if SUPPORT_NON_MX_STREAMK_TILING_KEY
             if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
-                          TPL_APILEVEL == TPL_API_LEVEL_BLAZE && QBMMV3_PERTENSOR_STREAMK_TYPE_SUPPORTED) {
+                          TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                     QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn,
                                                                  AscendC::Te::NDExtLayoutPtn,
@@ -772,6 +755,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                                                                  AscendC::Te::NDExtLayoutPtn, 0);
                 }
             }
+#endif
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
                           TPL_APILEVEL == TPL_API_LEVEL_BLAZE) { // Kernel Type = 0;
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
@@ -840,8 +824,9 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #elif defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
 #if IS_BLAZE
             // Weight-NZ B matrix: only the B layout tag changes; workspace reduction and AIV epilogue stay the same.
+#if SUPPORT_NON_MX_STREAMK_TILING_KEY
             if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
-                          TPL_APILEVEL == TPL_API_LEVEL_BLAZE && QBMMV3_PERTENSOR_STREAMK_TYPE_SUPPORTED) {
+                          TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                     QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn,
                                                                  AscendC::Te::NZLayoutPtn,
@@ -860,6 +845,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                                                                  AscendC::Te::NDExtLayoutPtn, 0);
                 }
             }
+#endif
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                     QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn,
