@@ -193,11 +193,18 @@ def torch_conv1d_input(
     padding: int = 0,
     dilation: int = 1,
     groups: int = 1,
+    enable_hf32: bool = False,
     **kwargs
 ):
     """
     Input function for torch.conv1d / torch.nn.functional.conv1d.
     """
+    if enable_hf32:
+        try:
+            import torch_npu
+            torch_npu.conv.allow_hf32 = True
+        except (ImportError, AttributeError):
+            pass
     return [input, weight, bias]
 
 
