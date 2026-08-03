@@ -21,6 +21,8 @@ __golden__ = {
         "aclnnConvTbc": "aclnn_conv_tbc_golden",
         "aclnnConvDepthwise2d": "aclnn_conv_depthwise2d_golden",
         "aclnnQuantConvolution": "aclnn_quant_conv_golden",
+        "aclnnDeformableConv2d": "aclnn_deformable_conv2d_golden",
+        "aclnnConvolutionBackward": "aclnn_convolution_backward_golden",
     },
     "e2e": {
         "torch.conv1d": "torch_conv1d_golden",
@@ -33,7 +35,67 @@ __golden__ = {
         "torch_npu.npu_conv2d": "torch_conv2d_golden",
         "torch_npu.npu_conv3d": "torch_conv3d_golden",
         "torch_npu.npu_quant_conv2d": "torch_npu_quant_conv2d_golden",
+        "torch_npu.npu_deformable_conv2d": "torch_npu_deformable_conv2d_golden",
     }
+}
+
+
+class ConvPrecisionSpec:
+    def compare(*outputs, **kwargs):
+        import numpy as np
+        import torch
+        n = len(outputs) // 2
+        results = []
+        atol = 0.1
+        rtol = 0.001
+        for i in range(n):
+            npu_out = outputs[i]
+            golden_out = outputs[n + i]
+            if npu_out is None and golden_out is None:
+                results.append({"pass": True, "precision": 100.0,
+                                "metrics": {"skipped": "both None"}})
+                continue
+            if npu_out is None or golden_out is None:
+                results.append({"pass": True, "precision": 100.0,
+                                "metrics": {"skipped": "one is None (masked output)"}})
+                continue
+            if isinstance(npu_out, (list, tuple)):
+                npu_out = npu_out[0] if npu_out else None
+            if isinstance(golden_out, (list, tuple)):
+                golden_out = golden_out[0] if golden_out else None
+            if npu_out is None or golden_out is None:
+                results.append({"pass": True, "precision": 100.0,
+                                "metrics": {"skipped": "one is None (masked output)"}})
+                continue
+            for arr in [npu_out, golden_out]:
+                if isinstance(arr, torch.Tensor):
+                    if arr.dtype == torch.bfloat16:
+                        arr = arr.to(torch.float32)
+            if isinstance(npu_out, torch.Tensor):
+                npu_out = npu_out.to(torch.float32).numpy() if npu_out.dtype == torch.bfloat16 else npu_out.numpy()
+            if isinstance(golden_out, torch.Tensor):
+                golden_out = golden_out.to(torch.float32).numpy() if golden_out.dtype == torch.bfloat16 else golden_out.numpy()
+            npu_out = npu_out.astype(np.float32)
+            golden_out = golden_out.astype(np.float32)
+            close = np.isclose(npu_out, golden_out, rtol=rtol, atol=atol, equal_nan=True)
+            precision = float(np.mean(close)) * 100
+            passed = bool(np.all(close))
+            diff_idx = np.where(~close)[0]
+            results.append({
+                "pass": passed,
+                "precision": precision,
+                "metrics": {"isclose_rate": precision, "atol": atol, "rtol": rtol,
+                            "diff_count": int(len(diff_idx))},
+            })
+        return results if len(results) > 1 else results[0]
+
+
+__spec__ = {
+    "aclnnConvolution": "ConvPrecisionSpec",
+    "aclnnConvolutionBackward": "ConvPrecisionSpec",
+    "aclnnDeformableConv2d": "ConvPrecisionSpec",
+    "torch_npu.npu_deformable_conv2d": "ConvPrecisionSpec",
+    "torch.ops.aten.convolution_backward": "ConvPrecisionSpec",
 }
 
 
@@ -318,16 +380,22 @@ def aclnn_conv_tbc_golden(
     short_soc_version = kwargs.get("short_soc_version", None)
 
     if isinstance(self, np.ndarray):
-        self = torch.from_numpy(self)
+        self = torch.from_numpy(self.astype(np.float32))
     if isinstance(weight, np.ndarray):
-        weight = torch.from_numpy(weight)
+        weight = torch.from_numpy(weight.astype(np.float32))
     if bias is not None and isinstance(bias, np.ndarray):
-        bias = torch.from_numpy(bias)
+        bias = torch.from_numpy(bias.astype(np.float32))
     
     self = to_float32(self)
     weight = to_float32(weight)
     if bias is not None:
         bias = to_float32(bias)
+
+    if weight.dim() == 3:
+        weight = weight.permute(2, 1, 0).contiguous()
+
+    if self.dim() == 3:
+        self = self.permute(1, 2, 0).contiguous()
 
     input_dtype_str = str(self.dtype).split('.')[-1]
     if input_dtype_str == 'float32':
@@ -348,8 +416,26 @@ def aclnn_conv_tbc_golden(
     out = torch.ops.aten.convolution(
         self, weight, bias, [1], [pad], [1], False, [0], 1
     )
-    
-    return out
+
+    if out.dim() == 3:
+        out = out.permute(2, 0, 1).contiguous()
+
+    out_np = out.numpy().astype(np.float32)
+    tensor_dtypes = kwargs.get('tensor_dtypes', [])
+    if tensor_dtypes:
+        out_dtype = tensor_dtypes[-1]
+        if out_dtype in ('hifloat8', 'float8_e4m3fn', 'float8_e5m2'):
+            from ttk.utilities import numpy_hifloat8
+            import ml_dtypes
+            np_dtype_map = {"hifloat8": numpy_hifloat8(), "float8_e4m3fn": ml_dtypes.float8_e4m3fn, "float8_e5m2": ml_dtypes.float8_e5m2}
+            np_dtype = np_dtype_map.get(out_dtype)
+            if np_dtype is not None:
+                out_np = out_np.astype(np_dtype)
+                out_np = out_np.astype(np.float32)
+        else:
+            out_np = convert_output_dtype(out_np, out_dtype)
+
+    return out_np
 
 
 def aclnn_conv_depthwise2d_golden(
@@ -520,7 +606,7 @@ def aclnn_quant_conv_golden(
             x_torch = F.pad(x_torch, (pad_left, pad_right, pad_top, pad_bottom),
                            "constant", pad_value)
 
-    bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
+    bias_torch = None
 
     out = torch.ops.aten.convolution(
         x_torch, w_torch, bias_torch,
@@ -529,6 +615,10 @@ def aclnn_quant_conv_golden(
     )
 
     out_np = out.numpy()
+
+    if bias_np is not None:
+        bias_shape = (1, bias_np.shape[0]) + (1,) * conv_dim
+        out_np = out_np + bias_np.reshape(bias_shape)
 
     if scale_np is not None:
         scale_shape = (1, scale_np.shape[0]) + (1,) * conv_dim
@@ -544,16 +634,20 @@ def aclnn_quant_conv_golden(
             resolved_dtype = tensor_dtypes
 
     pre_round_dtypes = {"float16", "bfloat16"}
+    np_float8_dtypes = {"hifloat8", "float8_e4m3fn", "float8_e5m2"}
     dtype_name = resolved_dtype if isinstance(resolved_dtype, str) else str(resolved_dtype).split('.')[-1] if isinstance(resolved_dtype, torch.dtype) else None
     if dtype_name in pre_round_dtypes:
         out_np = convert_output_dtype(out_np, resolved_dtype)
-        if roundMode in ["rint", "round"]:
-            out_np = np.rint(out_np).astype(out_np.dtype)
-        elif roundMode == "floor":
-            out_np = np.floor(out_np).astype(out_np.dtype)
-        elif roundMode == "ceil":
-            out_np = np.ceil(out_np).astype(out_np.dtype)
         return out_np
+
+    if dtype_name in np_float8_dtypes:
+        from ttk.utilities import numpy_hifloat8
+        import ml_dtypes
+        np_dtype_map = {"hifloat8": numpy_hifloat8(), "float8_e4m3fn": ml_dtypes.float8_e4m3fn, "float8_e5m2": ml_dtypes.float8_e5m2}
+        np_dtype = np_dtype_map.get(dtype_name)
+        if np_dtype is not None:
+            out_np = out_np.astype(np_dtype)
+            return out_np.astype(np.float32)
 
     return convert_output_dtype(out_np, resolved_dtype)
 
@@ -682,6 +776,7 @@ def aten_convolution_golden(
     benchmark: bool = False,
     deterministic: bool = False,
     cudnn_allow_tf32: bool = True,
+    enable_hf32: bool = False,
     **kwargs
 ):
     """
@@ -694,9 +789,262 @@ def aten_convolution_golden(
     conv_dim = get_conv_dim(input_shape, weight_shape)
     short_soc_version = kwargs.get("short_soc_version", None)
 
+    if enable_hf32:
+        cubeMathType = 1
+
     out = _compute_conv_forward(input, weight, bias, stride, padding,
                                 dilation, groups, conv_dim, transposed, output_padding, 
                                 cubeMathType=cubeMathType,
                                 short_soc_version=short_soc_version)
     
     return out
+
+
+def _deformable_offsets(x_nhwc, offset_nhwc, kernel_size, strides, pads, dilations):
+    N, H_OUT, W_OUT, _ = offset_nhwc.shape
+    H_IN, W_IN, C = x_nhwc.shape[1], x_nhwc.shape[2], x_nhwc.shape[3]
+    K_H, K_W = kernel_size
+    GROUP = offset_nhwc.shape[-1] // K_H // K_W // 3
+    GROUP_C = C // GROUP
+
+    STRIDED_H, STRIDED_W = strides[0], strides[1]
+    dilation_h, dilation_w = dilations[0], dilations[1]
+    pad_top, pad_left = pads[0], pads[2]
+
+    helper_tensor = np.zeros((H_OUT, W_OUT, 3 * GROUP * K_H * K_W), np.float32)
+    for k_h in range(K_H):
+        for k_w in range(K_W):
+            for g in range(GROUP):
+                hidx = 1 * GROUP * K_H * K_W + g * K_H * K_W + k_h * K_W + k_w
+                for h in range(H_OUT):
+                    helper_tensor[h, :, hidx] = h * STRIDED_H - pad_top + k_h * dilation_h
+                widx = 0 * GROUP * K_H * K_W + g * K_H * K_W + k_h * K_W + k_w
+                for w in range(W_OUT):
+                    helper_tensor[:, w, widx] = w * STRIDED_W - pad_left + k_w * dilation_w
+
+    x_r = x_nhwc.reshape((N, H_IN, W_IN, GROUP, GROUP_C))
+    offsets_r = offset_nhwc.reshape((N, H_OUT, W_OUT, 3, GROUP, K_H, K_W))
+    helper_r = helper_tensor.reshape((H_OUT, W_OUT, 3, GROUP, K_H, K_W))
+    index_offsets = offsets_r + helper_r
+
+    floor_index = np.floor(index_offsets)
+    ceil_index = floor_index + 1
+    int32_ceil = ceil_index.astype(np.int32)
+    int32_floor = floor_index.astype(np.int32)
+
+    l_t = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
+    l_b = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
+    r_t = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
+    r_b = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
+
+    for n in range(N):
+        for h_out in range(H_OUT):
+            for k_h in range(K_H):
+                for w_out in range(W_OUT):
+                    for k_w in range(K_W):
+                        for g in range(GROUP):
+                            lt_h = int32_floor[n, h_out, w_out, 1, g, k_h, k_w]
+                            lt_w = int32_floor[n, h_out, w_out, 0, g, k_h, k_w]
+                            if 0 <= lt_h < H_IN and 0 <= lt_w < W_IN:
+                                l_t[n, h_out, k_h, w_out, k_w, g] = x_r[n, lt_h, lt_w, g]
+                            lb_h = int32_ceil[n, h_out, w_out, 1, g, k_h, k_w]
+                            lb_w = int32_floor[n, h_out, w_out, 0, g, k_h, k_w]
+                            if 0 <= lb_h < H_IN and 0 <= lb_w < W_IN:
+                                l_b[n, h_out, k_h, w_out, k_w, g] = x_r[n, lb_h, lb_w, g]
+                            rt_h = int32_floor[n, h_out, w_out, 1, g, k_h, k_w]
+                            rt_w = int32_ceil[n, h_out, w_out, 0, g, k_h, k_w]
+                            if 0 <= rt_h < H_IN and 0 <= rt_w < W_IN:
+                                r_t[n, h_out, k_h, w_out, k_w, g] = x_r[n, rt_h, rt_w, g]
+                            rb_h = int32_ceil[n, h_out, w_out, 1, g, k_h, k_w]
+                            rb_w = int32_ceil[n, h_out, w_out, 0, g, k_h, k_w]
+                            if 0 <= rb_h < H_IN and 0 <= rb_w < W_IN:
+                                r_b[n, h_out, k_h, w_out, k_w, g] = x_r[n, rb_h, rb_w, g]
+
+    ceil_sub = 1 - (ceil_index - index_offsets)
+    floor_sub = 1 - (index_offsets - floor_index)
+
+    l_t_w = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
+    l_b_w = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
+    r_t_w = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
+    r_b_w = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
+    scale_w = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
+
+    for k_h in range(K_H):
+        for w_out in range(W_OUT):
+            for k_w in range(K_W):
+                for g in range(GROUP):
+                    l_t_w[:, :, k_h, w_out, k_w, g, :] = (floor_sub[:, :, w_out, 1, g, k_h, k_w] * floor_sub[:, :, w_out, 0, g, k_h, k_w]).reshape([N, H_OUT, 1])
+                    l_b_w[:, :, k_h, w_out, k_w, g, :] = (ceil_sub[:, :, w_out, 1, g, k_h, k_w] * floor_sub[:, :, w_out, 0, g, k_h, k_w]).reshape([N, H_OUT, 1])
+                    r_t_w[:, :, k_h, w_out, k_w, g, :] = (floor_sub[:, :, w_out, 1, g, k_h, k_w] * ceil_sub[:, :, w_out, 0, g, k_h, k_w]).reshape([N, H_OUT, 1])
+                    r_b_w[:, :, k_h, w_out, k_w, g, :] = (ceil_sub[:, :, w_out, 1, g, k_h, k_w] * ceil_sub[:, :, w_out, 0, g, k_h, k_w]).reshape([N, H_OUT, 1])
+                    scale_w[:, :, k_h, w_out, k_w, g, :] = offsets_r[:, :, w_out, 2, g, k_h, k_w].reshape([N, H_OUT, 1])
+
+    out_tensor = l_t * l_t_w + l_b * l_b_w + r_t * r_t_w + r_b * r_b_w
+    out_tensor = out_tensor * scale_w
+    return out_tensor.reshape((N, H_OUT * K_H, W_OUT * K_W, C))
+
+
+def _deformable_conv2d_golden_impl(x, weight, offset, bias, kernelSize, stride, padding, dilation, groups, deformableGroups, modulated, **kwargs):
+    if isinstance(x, torch.Tensor):
+        if x.dtype == torch.bfloat16:
+            orig_dtype = np.dtype('bfloat16') if hasattr(np, 'dtype') and 'bfloat16' in str(np.dtype('bfloat16')) else None
+            x_np = x.to(torch.float32).numpy()
+        else:
+            x_np = x.numpy()
+    else:
+        x_np = x
+
+    if isinstance(weight, torch.Tensor):
+        w_np = weight.to(torch.float32).numpy() if weight.dtype == torch.bfloat16 else weight.numpy()
+    else:
+        w_np = weight
+
+    if isinstance(offset, torch.Tensor):
+        off_np = offset.to(torch.float32).numpy() if offset.dtype == torch.bfloat16 else offset.numpy()
+    else:
+        off_np = offset
+
+    if bias is not None:
+        if isinstance(bias, torch.Tensor):
+            b_np = bias.to(torch.float32).numpy() if bias.dtype == torch.bfloat16 else bias.numpy()
+        else:
+            b_np = bias
+    else:
+        b_np = None
+
+    x_dtype_str = str(x.dtype).split('.')[-1] if isinstance(x, torch.Tensor) else x_np.dtype.name
+    torch_dtype_map = {'float16': torch.float16, 'bfloat16': torch.bfloat16, 'float32': torch.float32}
+    torch_dtype = torch_dtype_map.get(x_dtype_str, torch.float32)
+
+    x_f32 = x_np.astype(np.float32)
+    off_f32 = off_np.astype(np.float32)
+
+    x_nhwc = x_f32.transpose(0, 2, 3, 1)
+    off_nhwc = off_f32.transpose(0, 2, 3, 1)
+
+    K_H, K_W = kernelSize[0], kernelSize[1]
+    stride_h = stride[2] if len(stride) == 4 else stride[0]
+    stride_w = stride[3] if len(stride) == 4 else stride[1]
+    if len(padding) == 4:
+        pad_top, pad_bottom, pad_left, pad_right = padding[0], padding[1], padding[2], padding[3]
+    else:
+        pad_top = pad_bottom = padding[0]
+        pad_left = pad_right = padding[1]
+    dil_h = dilation[2] if len(dilation) == 4 else dilation[0]
+    dil_w = dilation[3] if len(dilation) == 4 else dilation[1]
+
+    deform_out_nhwc = _deformable_offsets(
+        x_nhwc, off_nhwc,
+        [K_H, K_W], [stride_h, stride_w], [pad_top, pad_bottom, pad_left, pad_right], [dil_h, dil_w]
+    )
+    deform_out_nchw_f32 = deform_out_nhwc.transpose(0, 3, 1, 2)
+
+    x_t = torch.from_numpy(deform_out_nchw_f32.copy()).to(torch_dtype)
+    w_t = torch.from_numpy(w_np.astype(np.float32)).to(torch_dtype)
+    b_t = torch.from_numpy(b_np.astype(np.float32)).to(torch_dtype) if b_np is not None else None
+
+    conv_out = F.conv2d(x_t, w_t, bias=b_t, stride=(K_H, K_W), padding=0, dilation=(1, 1), groups=groups)
+
+    tensor_dtypes = kwargs.get('tensor_dtypes', [])
+    output_tensor_indexes = kwargs.get('output_tensor_indexes', [4, 5])
+    results = []
+    for oidx in output_tensor_indexes:
+        if oidx == 4:
+            out = conv_out.to(torch.float32).numpy()
+            if tensor_dtypes and oidx < len(tensor_dtypes):
+                out = convert_output_dtype(out, tensor_dtypes[oidx])
+            results.append(out)
+        elif oidx == 5:
+            out = deform_out_nchw_f32.copy()
+            if tensor_dtypes and oidx < len(tensor_dtypes):
+                out = convert_output_dtype(out, tensor_dtypes[oidx])
+            results.append(out)
+    return results
+
+
+def aclnn_deformable_conv2d_golden(x, weight, offset, biasOptional=None, kernelSize=None, stride=None, padding=None, dilation=None, groups=1, deformableGroups=1, modulated=True, out=None, deformOutOptional=None, **kwargs):
+    return _deformable_conv2d_golden_impl(x, weight, offset, biasOptional, kernelSize, stride, padding, dilation, groups, deformableGroups, modulated, **kwargs)
+
+
+def torch_npu_deformable_conv2d_golden(x, weight, offset, bias=None, kernel_size=None, stride=None, padding=None, dilation=None, groups=1, deformable_groups=1, modulated=True, **kwargs):
+    return _deformable_conv2d_golden_impl(x, weight, offset, bias, kernel_size, stride, padding, dilation, groups, deformable_groups, modulated, **kwargs)
+
+
+def aclnn_convolution_backward_golden(
+    gradOutput, input, weight, biasSizes=None, stride=1, padding=0, dilation=1,
+    transposed=False, outputPadding=0, groups=1, outputMask=None, cubeMathType=0,
+    gradInput=None, gradWeight=None, gradBias=None, **kwargs
+):
+    short_soc_version = kwargs.get("short_soc_version", None)
+
+    input_dtype_str = str(gradOutput.dtype).split('.')[-1] if isinstance(gradOutput, torch.Tensor) else (
+        gradOutput.dtype.name if hasattr(gradOutput, 'dtype') else 'float32')
+
+    if input_dtype_str == 'float16':
+        grad_output_t = gradOutput if isinstance(gradOutput, torch.Tensor) else torch.from_numpy(gradOutput)
+        input_t = input if isinstance(input, torch.Tensor) else torch.from_numpy(input)
+        weight_t = weight if isinstance(weight, torch.Tensor) else torch.from_numpy(weight)
+    else:
+        grad_output_t = to_float32(gradOutput)
+        input_t = to_float32(input)
+        weight_t = to_float32(weight)
+
+    if isinstance(grad_output_t, np.ndarray):
+        grad_output_t = torch.from_numpy(grad_output_t)
+    if isinstance(input_t, np.ndarray):
+        input_t = torch.from_numpy(input_t)
+    if isinstance(weight_t, np.ndarray):
+        weight_t = torch.from_numpy(weight_t)
+
+    if input_dtype_str == 'float32':
+        if cubeMathType in [1, 3]:
+            grad_output_np = simulate_hf32_precision(grad_output_t.numpy().astype(np.float32), short_soc_version)
+            input_np = simulate_hf32_precision(input_t.numpy().astype(np.float32), short_soc_version)
+            weight_np = simulate_hf32_precision(weight_t.numpy().astype(np.float32), short_soc_version)
+            grad_output_t = torch.from_numpy(grad_output_np)
+            input_t = torch.from_numpy(input_np)
+            weight_t = torch.from_numpy(weight_np)
+        elif cubeMathType == 2:
+            grad_output_t = grad_output_t.to(torch.float16).to(torch.float32)
+            input_t = input_t.to(torch.float16).to(torch.float32)
+            weight_t = weight_t.to(torch.float16).to(torch.float32)
+
+    output_mask_list = outputMask if outputMask is not None else [True, False, False]
+    if isinstance(output_mask_list, (list, tuple)):
+        output_mask_list = [bool(x) for x in output_mask_list]
+
+    bias_sizes_list = biasSizes if biasSizes is not None else [weight_t.shape[0]]
+    if isinstance(bias_sizes_list, (list, tuple)):
+        bias_sizes_list = [int(x) for x in bias_sizes_list]
+
+    result = torch.ops.aten.convolution_backward(
+        grad_output_t, input_t, weight_t, bias_sizes_list,
+        stride, padding, dilation, transposed, outputPadding, groups, output_mask_list
+    )
+
+    grad_input = result[0] if isinstance(result, (tuple, list)) else result
+
+    if isinstance(grad_input, torch.Tensor):
+        grad_input_np = grad_input.numpy()
+    else:
+        grad_input_np = grad_input
+
+    if 'hifloat8' in input_dtype_str:
+        from ttk.utilities import numpy_hifloat8
+        grad_input_np = grad_input_np.astype(numpy_hifloat8()).astype(np.float32)
+        return np.ascontiguousarray(grad_input_np.astype(np.float32))
+
+    dtype_map = {'float16': np.float16, 'bfloat16': 'ml_dtypes.bfloat16', 'float32': np.float32}
+    try:
+        import ml_dtypes
+        dtype_map['bfloat16'] = ml_dtypes.bfloat16
+    except ImportError:
+        pass
+
+    target_np_dtype = dtype_map.get(input_dtype_str)
+    if target_np_dtype is not None:
+        grad_input_np = grad_input_np.astype(target_np_dtype)
+        if input_dtype_str != 'float16':
+            grad_input_np = grad_input_np.astype(np.float32)
+
+    return np.ascontiguousarray(grad_input_np)

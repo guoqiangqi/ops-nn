@@ -20,6 +20,7 @@ __input__ = {
         "aclnnConvTbc": "aclnn_conv_tbc_input",
         "aclnnConvDepthwise2d": "aclnn_conv_depthwise2d_input",
         "aclnnQuantConvolution": "aclnn_quant_conv2d_input",
+        "aclnnDeformableConv2d": "aclnn_deformable_conv2d_input",
     },
     "e2e": {
         "torch.conv1d": "torch_conv1d_input",
@@ -31,6 +32,7 @@ __input__ = {
         "torch_npu.npu_conv2d": "torch_conv2d_input",
         "torch_npu.npu_conv3d": "torch_conv3d_input",
         "torch_npu.npu_quant_conv2d": "torch_npu_quant_conv2d_input",
+        "torch_npu.npu_deformable_conv2d": "torch_npu_deformable_conv2d_input",
         "torch.ops.aten.convolution": "aten_convolution_input",
     }
 }
@@ -193,11 +195,18 @@ def torch_conv1d_input(
     padding: int = 0,
     dilation: int = 1,
     groups: int = 1,
+    enable_hf32: bool = False,
     **kwargs
 ):
     """
     Input function for torch.conv1d / torch.nn.functional.conv1d.
     """
+    if enable_hf32:
+        try:
+            import torch_npu
+            torch_npu.conv.allow_hf32 = True
+        except (ImportError, AttributeError):
+            pass
     return [input, weight, bias]
 
 
@@ -253,3 +262,11 @@ def aten_convolution_input(
     Supports 1D, 2D, 3D convolutions based on input tensor dimensions.
     """
     return [input, weight, bias]
+
+
+def aclnn_deformable_conv2d_input(x, weight, offset, biasOptional=None, kernelSize=None, stride=None, padding=None, dilation=None, groups=1, deformableGroups=1, modulated=True, out=None, deformOutOptional=None, **kwargs):
+    return [x, weight, offset, biasOptional]
+
+
+def torch_npu_deformable_conv2d_input(x, weight, offset, bias=None, kernel_size=None, stride=None, padding=None, dilation=None, groups=1, deformable_groups=1, modulated=True, **kwargs):
+    return [x, weight, offset, bias]

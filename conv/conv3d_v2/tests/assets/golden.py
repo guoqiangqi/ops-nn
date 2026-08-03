@@ -132,6 +132,7 @@ def determine_c0(dtype, target_shape):
         "float4_e2m1",
         "float4_e1m2",
         "hifloat8",
+        "int8",
     ]:
         return 32
     else:
@@ -201,13 +202,13 @@ def process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups):
     return x, filter
 
 
-def process_formats_a5(x, filter, input_formats):
+def process_formats_a5(x, filter, input_formats, input_ori_shapes=None, groups=1):
     """
     Process format conversion for Ascend 950PR/950DT (A5).
 
     Constraints:
     - x supports: NCDHW, NDHWC
-    - filter supports: NCDHW, DHWCN
+    - filter supports: NCDHW, DHWCN, FRACTAL_Z_3D
     """
     input_data_format, input_filter_format = input_formats[0], input_formats[1]
     
@@ -216,6 +217,9 @@ def process_formats_a5(x, filter, input_formats):
     
     if input_filter_format == "DHWCN":
         filter = filter.transpose(4, 3, 0, 1, 2)
+    elif input_filter_format == "FRACTAL_Z_3D":
+        if input_ori_shapes is not None and input_ori_shapes[1] is not None:
+            filter = to_NCDHW_from_FRACTAL_Z_3D(filter, input_ori_shapes[1], groups)
     
     return x, filter
 
@@ -273,22 +277,23 @@ def to_NCDHW_from_NDC1HWC0(data, ori_shape):
 def to_NCDHW_from_FRACTAL_Z_3D(data, ori_shape, groups=1):
     """Convert from FRACTAL_Z_3D to NCDHW format"""
     n, c_in, d, h, w = ori_shape
-    c0 = 16
+    c0 = determine_c0(data.dtype.name, None)
+    n0 = 16
     cin_ori = c_in // groups
     cout_ori = n // groups
     
     mag_factor0 = _lcm(cin_ori, c0) // cin_ori
-    mag_factor1 = _lcm(cout_ori, c0) // cout_ori
+    mag_factor1 = _lcm(cout_ori, n0) // cout_ori
     mag_factor = min(_lcm(mag_factor0, mag_factor1), groups)
     
     cin_g = align(mag_factor * cin_ori, c0)
-    cout_g = align(mag_factor * cout_ori, c0)
+    cout_g = align(mag_factor * cout_ori, n0)
     real_g = ceil_div(groups, mag_factor)
     cin1_g = cin_g // c0
-    cout1_g = cout_g // c0
+    cout1_g = cout_g // n0
     
-    # FRACTAL_Z_3D shape: (real_g * d * cin1_g * h * w, cout1_g, c0, c0)
-    data = data.reshape((real_g, d, cin1_g, h, w, cout_g, c0))
+    # FRACTAL_Z_3D shape: (real_g * d * cin1_g * h * w, cout1_g, n0, c0)
+    data = data.reshape((real_g, d, cin1_g, h, w, cout1_g, n0, c0))
     
     # Reverse the mapping
     result = np.zeros((n, c_in, d, h, w), dtype=data.dtype)
@@ -300,7 +305,7 @@ def to_NCDHW_from_FRACTAL_Z_3D(data, ori_shape, groups=1):
                 dst_cout = e * cout_ori + co
                 src_cout = g * cout_ori + co
                 result[src_cout, ci, :, :, :] = \
-                    data[g // mag_factor, :, dst_cin // c0, :, :, dst_cout, dst_cin % c0]
+                    data[g // mag_factor, :, dst_cin // c0, :, :, dst_cout // n0, dst_cout % n0, dst_cin % c0]
     
     return result
 
@@ -561,7 +566,7 @@ def conv3d_v2_golden(x, filter, bias=None, scale=None, offset=None, offset_w=Non
     x_dtype_str = x.dtype.name 
     
     if is_950:
-        x_np, filter_np = process_formats_a5(x, filter, input_formats)
+        x_np, filter_np = process_formats_a5(x, filter, input_formats, input_ori_shapes, groups)
     else:
         x_np, filter_np = process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups)
     
@@ -619,7 +624,9 @@ def conv3d_v2_golden(x, filter, bias=None, scale=None, offset=None, offset_w=Non
 
     input_torch = torch.from_numpy(input_pad)
     weight_torch = torch.from_numpy(filter_np)
-    bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
+    
+    is_dequant = x_dtype_str == "int8" and scale_np is not None
+    bias_torch = torch.from_numpy(bias_np) if bias_np is not None and not is_dequant else None
 
     stridedhw = [stride_d, stride_h, stride_w]
     dilationdhw = [dilation_d, dilation_h, dilation_w]
@@ -641,7 +648,11 @@ def conv3d_v2_golden(x, filter, bias=None, scale=None, offset=None, offset_w=Non
             scale_tensor = torch.from_numpy(scale_np)
         else:
             raise ValueError(f"scale must be 1D or 5D, got {scale_np.ndim}D with shape {scale_np.shape}")
-        out = torch.multiply(out, scale_tensor).numpy()
+        out = torch.multiply(out, scale_tensor)
+        if is_dequant and bias_np is not None:
+            bias_tensor = torch.from_numpy(bias_np.reshape(1, -1, 1, 1, 1))
+            out = torch.add(out, bias_tensor)
+        out = out.numpy()
     else:
         out = out.numpy()
     

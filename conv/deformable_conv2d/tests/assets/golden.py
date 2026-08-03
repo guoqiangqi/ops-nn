@@ -34,6 +34,9 @@ import torch
 __golden__ = {
     "aclnn": {
         "aclnnDeformableConv2d": "deformable_conv2d_golden",
+    },
+    "e2e": {
+        "torch_npu.npu_deformable_conv2d": "deformable_conv2d_golden",
     }
 }
 
@@ -248,8 +251,13 @@ def deformable_conv2d_golden(
           Default values are for documentation purpose only.
     """
     bias = bias_optional
-    kernelSize = kernel_size
-    deformableGroups = deformable_groups
+    kernelSize = kernel_size if kernel_size is not None else kwargs.get('kernelSize')
+    deformableGroups = deformable_groups if deformable_groups != 1 else kwargs.get('deformableGroups', deformable_groups)
+    stride = stride if stride != [1, 1, 1, 1] else kwargs.get('stride', stride)
+    padding = padding if padding != [0, 0, 0, 0] else kwargs.get('padding', padding)
+    dilation = dilation if dilation != [1, 1, 1, 1] else kwargs.get('dilation', dilation)
+    groups = groups if groups != 1 else kwargs.get('groups', groups)
+    modulated = modulated if modulated else kwargs.get('modulated', modulated)
     
     input_dtypes = kwargs.get("input_dtypes", None)
     tensor_dtypes = kwargs.get("tensor_dtypes", None)
