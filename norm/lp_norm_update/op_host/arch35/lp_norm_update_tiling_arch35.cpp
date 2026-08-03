@@ -114,8 +114,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     *totalNum = inputShapeX.GetShapeSize();
 
     if (inputShapeX.GetDimNum() > MAX_DIM_NUM) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName, "x", std::to_string(inputShapeX.GetDimNum()).c_str(),
-                                                 "The dim num of x must be less than or equal to 8");
+        OP_LOGE(opName, "The dim num of x must be less than or equal to 8, got %zu", inputShapeX.GetDimNum());
         return ge::GRAPH_FAILED;
     }
 
@@ -134,7 +133,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 
     const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
     if (supportedDtypes.count(*dataType) == 0) {
-        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "x", "unsupported", "DT_FLOAT16, DT_FLOAT");
+        OP_LOGE(opName, "x dtype is unsupported, expected DT_FLOAT16, DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
 

@@ -104,8 +104,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     *totalElements = varShape.GetShapeSize();
 
     if (varShape.GetDimNum() > MAX_DIM_NUM) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName, "var", std::to_string(varShape.GetDimNum()).c_str(),
-                                                 "The dim num of var must be less than or equal to 8");
+        OP_LOGE(opName, "The dim num of var must be less than or equal to 8, got %zu", varShape.GetDimNum());
         return ge::GRAPH_FAILED;
     }
 
@@ -116,8 +115,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
     auto gradShape = EnsureNotScalar(inputGrad->GetStorageShape());
     if (varShape != accumShape || varShape != gradShape) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "var, accum, grad", "var, accum, grad",
-                                               "var, accum, grad shapes must be identical");
+        OP_LOGE(opName, "var, accum, grad shapes must be identical");
         return ge::GRAPH_FAILED;
     }
 
@@ -127,7 +125,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 
     const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     if (supportedDtypes.count(*dataType) == 0) {
-        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "var", "unsupported", "DT_FLOAT, DT_FLOAT16, DT_BF16");
+        OP_LOGE(opName, "var dtype is unsupported, expected DT_FLOAT, DT_FLOAT16, DT_BF16");
         return ge::GRAPH_FAILED;
     }
 
@@ -140,26 +138,26 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto accumDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, accumDesc);
     if (accumDesc->GetDataType() != *dataType) {
-        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "accum", "mismatch", "same as var");
+        OP_LOGE(opName, "accum dtype mismatch, expected same as var");
         return ge::GRAPH_FAILED;
     }
     auto gradDesc = context->GetInputDesc(3);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradDesc);
     if (gradDesc->GetDataType() != *dataType) {
-        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "grad", "mismatch", "same as var");
+        OP_LOGE(opName, "grad dtype mismatch, expected same as var");
         return ge::GRAPH_FAILED;
     }
 
     auto lrDesc = context->GetInputDesc(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, lrDesc);
     if (lrDesc->GetDataType() != ge::DT_FLOAT) {
-        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "lr", "not float32", "DT_FLOAT");
+        OP_LOGE(opName, "lr dtype is not float32, expected DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
     auto momentumDesc = context->GetInputDesc(4);
     OP_CHECK_NULL_WITH_CONTEXT(context, momentumDesc);
     if (momentumDesc->GetDataType() != ge::DT_FLOAT) {
-        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "momentum", "not float32", "DT_FLOAT");
+        OP_LOGE(opName, "momentum dtype is not float32, expected DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
 
@@ -167,14 +165,14 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, lrShape);
     auto lrStorageShape = lrShape->GetStorageShape();
     if (!lrStorageShape.IsScalar() && lrStorageShape.GetShapeSize() != 1) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "lr", "not scalar", "lr must be scalar or size=1");
+        OP_LOGE(opName, "lr must be scalar or size=1");
         return ge::GRAPH_FAILED;
     }
     auto momentumShape = context->GetInputShape(4);
     OP_CHECK_NULL_WITH_CONTEXT(context, momentumShape);
     auto momentumStorageShape = momentumShape->GetStorageShape();
     if (!momentumStorageShape.IsScalar() && momentumStorageShape.GetShapeSize() != 1) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "momentum", "not scalar", "momentum must be scalar or size=1");
+        OP_LOGE(opName, "momentum must be scalar or size=1");
         return ge::GRAPH_FAILED;
     }
 
