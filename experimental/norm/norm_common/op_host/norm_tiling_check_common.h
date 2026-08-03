@@ -116,4 +116,4 @@ inline bool CheckDimBiggerZero(const gert::StorageShape* srcShape, const uint32_
 }
 } // namespace NormCheck
 
-#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_NORM_COMMON_NORM_TILING_CHECK_COMMON_H_
+#endif // NORM_COMMON_NORM_TILING_CHECK_COMMON_H_
