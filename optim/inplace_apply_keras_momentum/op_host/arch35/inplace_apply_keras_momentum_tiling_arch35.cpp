@@ -273,7 +273,7 @@ static ge::graphStatus InplaceApplyKerasMomentumTilingFunc(gert::TilingContext* 
     if (totalElements == 0) {
         tiling->totalElements = 0;
         context->SetBlockDim(1);
-        OP_LOGD(opName, "InplaceApplyKerasMomentum: empty tensor path | dtype=%d", static_cast<int>(dataType));
+        OP_LOGD(opName, "empty tensor path | dtype=%d", static_cast<int>(dataType));
         return ge::GRAPH_SUCCESS;
     }
 
@@ -286,7 +286,7 @@ static ge::graphStatus InplaceApplyKerasMomentumTilingFunc(gert::TilingContext* 
     context->SetBlockDim(tiling->blockNum);
 
     OP_LOGD(opName,
-            "InplaceApplyKerasMomentum: dtype=%d | useNesterov=%u | "
+            "dtype=%d | useNesterov=%u | "
             "totalElements=%ld, tileLength=%u, blockFormer=%u, blockNum=%u",
             static_cast<int>(dataType), useNesterov, totalElements, tiling->tileLength, tiling->blockFormer,
             tiling->blockNum);

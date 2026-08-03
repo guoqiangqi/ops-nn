@@ -122,7 +122,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, outY);
     auto outShapeY = EnsureNotScalar(outY->GetStorageShape());
     if (inputShapeX.GetShapeSize() != outShapeY.GetShapeSize()) {
-        OP_LOGE(opName, "LpNormUpdate: input and output shape size mismatch: x=%ld, y=%ld", inputShapeX.GetShapeSize(),
+        OP_LOGE(opName, "input and output shape size mismatch: x=%ld, y=%ld", inputShapeX.GetShapeSize(),
                 outShapeY.GetShapeSize());
         return ge::GRAPH_FAILED;
     }
@@ -154,12 +154,12 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 
     // 校验 p 非零或 ±inf（p=0 走恒等路径；有限非零 p 含负值走 Power 路径，与 PyTorch 对齐）
     if (*p == 0.0f && !IsPosInf(*p) && !IsNegInf(*p)) {
-        OP_LOGE(opName, "LpNormUpdate: p must be != 0 or ±inf(INT_MAX/INT_MIN), got p=%f", *p);
+        OP_LOGE(opName, "p must be != 0 or ±inf(INT_MAX/INT_MIN), got p=%f", *p);
         return ge::GRAPH_FAILED;
     }
     // 校验 epsilon >= 0
     if (*epsilon < 0.0f) {
-        OP_LOGE(opName, "LpNormUpdate: epsilon must be >= 0, got epsilon=%f", *epsilon);
+        OP_LOGE(opName, "epsilon must be >= 0, got epsilon=%f", *epsilon);
         return ge::GRAPH_FAILED;
     }
 
@@ -335,7 +335,7 @@ static ge::graphStatus LpNormUpdateTilingFunc(gert::TilingContext* context)
     TilingSplitResult splitResult{};
     if (CalcTilingSplit(info.totalNum, info.coreNum, info.ubSize, info.dataType, tilingKey, splitResult) !=
         ge::GRAPH_SUCCESS) {
-        OP_LOGE(opName, "LpNormUpdate: ubFactor invalid (ubSize=%lu, tilingKey=%d)", info.ubSize, tilingKey);
+        OP_LOGE(opName, "ubFactor invalid (ubSize=%lu, tilingKey=%d)", info.ubSize, tilingKey);
         return ge::GRAPH_FAILED;
     }
 
