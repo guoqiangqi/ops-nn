@@ -166,4 +166,4 @@ __aicore__ inline float ReduceSumHalfInterval(const LocalTensor<float>& src_loca
     WaitFlag<HardEvent::V_S>(event_v_s);
     return src_local2.GetValue(0);
 }
-#endif // _REDUCE_COMMON_H_
+#endif // REDUCE_COMMON_H_RMS_NORM
