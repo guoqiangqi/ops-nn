@@ -215,3 +215,39 @@ TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_nd_c0_guard_graph_fai
     uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_ND);
     ASSERT_EQ(key, UINT64_MAX);
 }
+
+// ---------------------------------------------------------------------------
+// sub-R 分块路径：R 超大（超单次 UB 容量）时触发 DoSubRTiling，
+// TilingKey 仍为 200000（同 key + isSubRTiling 标志区分）。
+// fp32 [1,1,316,316] → R=99856，单行全载超 UB → sub-R 分块。
+// ---------------------------------------------------------------------------
+TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_nchw_fp32_200000_009)
+{
+    gert::StorageShape x_shape = {{1, 1, 316, 316}, {1, 1, 316, 316}};
+    gert::StorageShape out_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+    uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NCHW);
+    ASSERT_EQ(key, 200000U);
+}
+
+// ---------------------------------------------------------------------------
+// sub-R 分块路径：fp16 输入，5D NCDHW，R 超大 → sub-R 分块。
+// [1,1,100,100,100] → R=1,000,000，fp16 elemSize=2 → sub-R。
+// ---------------------------------------------------------------------------
+TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_ncdhw_fp16_200000_010)
+{
+    gert::StorageShape x_shape = {{1, 1, 100, 100, 100}, {1, 1, 100, 100, 100}};
+    gert::StorageShape out_shape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT16, ge::FORMAT_NCDHW);
+    ASSERT_EQ(key, 200000U);
+}
+
+// ---------------------------------------------------------------------------
+// sub-R 分块路径：ND format，3D [1,1,1000000] → R=1,000,000，fp32 → sub-R。
+// ---------------------------------------------------------------------------
+TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_nd_fp32_200000_011)
+{
+    gert::StorageShape x_shape = {{1, 1, 1000000}, {1, 1, 1000000}};
+    gert::StorageShape out_shape = {{1, 1, 1}, {1, 1, 1}};
+    uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_ND);
+    ASSERT_EQ(key, 200000U);
+}
