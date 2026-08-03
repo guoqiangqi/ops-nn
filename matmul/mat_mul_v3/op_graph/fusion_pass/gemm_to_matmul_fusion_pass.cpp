@@ -35,7 +35,6 @@
 #include "ge/es_graph_builder.h"
 #include "ge/ge_utils.h"
 #include "ge/compliant_node_builder.h"
-#include "acl/acl_rt.h"
 
 using namespace ge;
 using namespace ge::es;
@@ -56,16 +55,6 @@ constexpr int32_t kGemmInputBetaIdx = 4;
 constexpr int32_t kGemmOutputYIdx = 0;
 constexpr char kIntrinsicFixPipeL0c2Out[] = "Intrinsic_fix_pipe_l0c2out";
 constexpr int32_t kGeCompilerVersion900 = 90000000;
-
-int32_t GetGeCompilerVersionNum()
-{
-    int32_t version = 0;
-    if (aclsysGetVersionNum("ge_compiler", &version) != ACL_SUCCESS) {
-        OPS_LOG_E(kPassName, "Failed to get ge_compiler version, treat as 0.");
-        return 0;
-    }
-    return version;
-}
 
 es::EsTensorHolder CreateCastNode(const es::EsTensorHolder& input, const GNode& matchedNode, int64_t inputIdx,
                                   DataType dstDtype)
