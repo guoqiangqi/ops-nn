@@ -87,34 +87,47 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 //    y: fp16/bf16/fp32. The two matrix input dtypes may be mixed within this FP8/HiFloat8 set.
 // This key block filters A/B, scale, output and ND/Weight-NZ layout. Host tiling additionally checks
 // per-tensor mode, perTokenScale/bias, single batch, and the all-SK requirement for post-dequant bias.
+// Guard each dtype family independently. Missing FP8 type macros must not disable valid INT8 template keys.
 #if defined(__CCE_AICORE__) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) && \
-    defined(ORIG_DTYPE_Y) && defined(FORMAT_X2) && defined(FORMAT_ND) && defined(FORMAT_FRACTAL_NZ) &&         \
-    defined(DT_INT8) && defined(DT_UINT64) && defined(DT_INT64) && defined(DT_FLOAT) && defined(DT_BF16) &&   \
-    defined(DT_FLOAT16) && defined(DT_HIFLOAT8) && defined(DT_FLOAT8_E4M3FN) && defined(DT_FLOAT8_E5M2)
+    defined(ORIG_DTYPE_Y) && defined(DT_INT8) && defined(DT_UINT64) && defined(DT_INT64) &&                  \
+    defined(DT_FLOAT) && defined(DT_BF16) && defined(DT_FLOAT16)
+#define QBMMV3_IS_INT8_PERTENSOR_STREAMK_TPL                                                           \
+    ((ORIG_DTYPE_X1 == DT_INT8) && (ORIG_DTYPE_X2 == DT_INT8) &&                                       \
+     ((((ORIG_DTYPE_SCALE == DT_UINT64) || (ORIG_DTYPE_SCALE == DT_INT64)) &&                          \
+       ((ORIG_DTYPE_Y == DT_FLOAT16) || (ORIG_DTYPE_Y == DT_BF16))) ||                                 \
+      (((ORIG_DTYPE_SCALE == DT_FLOAT) || (ORIG_DTYPE_SCALE == DT_BF16)) && ORIG_DTYPE_Y == DT_BF16)))
+#else
+#define QBMMV3_IS_INT8_PERTENSOR_STREAMK_TPL false
+#endif
+
+#if defined(__CCE_AICORE__) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) && \
+    defined(ORIG_DTYPE_Y) && defined(DT_UINT64) && defined(DT_INT64) && defined(DT_FLOAT) &&                  \
+    defined(DT_BF16) && defined(DT_FLOAT16) && defined(DT_HIFLOAT8) && defined(DT_FLOAT8_E4M3FN) &&          \
+    defined(DT_FLOAT8_E5M2)
 #define QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(dtype) \
     ((dtype) == DT_FLOAT8_E4M3FN || (dtype) == DT_FLOAT8_E5M2 || (dtype) == DT_HIFLOAT8)
-#define QBMMV3_IS_HALF_OR_BF16_DTYPE_TPL(dtype) ((dtype) == DT_FLOAT16 || (dtype) == DT_BF16)
-#define QBMMV3_IS_INT_SCALE_DTYPE_TPL(dtype) ((dtype) == DT_UINT64 || (dtype) == DT_INT64)
-#define QBMMV3_IS_INT8_PERTENSOR_STREAMK_TPL                                                            \
-    ((ORIG_DTYPE_X1 == DT_INT8) && (ORIG_DTYPE_X2 == DT_INT8) &&                                        \
-     ((QBMMV3_IS_INT_SCALE_DTYPE_TPL(ORIG_DTYPE_SCALE) &&                                               \
-       QBMMV3_IS_HALF_OR_BF16_DTYPE_TPL(ORIG_DTYPE_Y)) ||                                               \
-      ((ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16) && ORIG_DTYPE_Y == DT_BF16)))
-#define QBMMV3_IS_FP8_PERTENSOR_STREAMK_TPL                                                             \
-    (QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(ORIG_DTYPE_X1) &&                                                  \
-     QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(ORIG_DTYPE_X2) &&                                                  \
-     (QBMMV3_IS_INT_SCALE_DTYPE_TPL(ORIG_DTYPE_SCALE) || ORIG_DTYPE_SCALE == DT_FLOAT) &&                \
-     (QBMMV3_IS_HALF_OR_BF16_DTYPE_TPL(ORIG_DTYPE_Y) || ORIG_DTYPE_Y == DT_FLOAT))
-#define QBMMV3_IS_PERTENSOR_STREAMK_DTYPE_TPL \
-    (QBMMV3_IS_INT8_PERTENSOR_STREAMK_TPL || QBMMV3_IS_FP8_PERTENSOR_STREAMK_TPL)
+#define QBMMV3_IS_FP8_PERTENSOR_STREAMK_TPL                                                      \
+    (QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(ORIG_DTYPE_X1) &&                                           \
+     QBMMV3_IS_FP8_OR_HIF8_DTYPE_TPL(ORIG_DTYPE_X2) &&                                           \
+     ((ORIG_DTYPE_SCALE == DT_UINT64) || (ORIG_DTYPE_SCALE == DT_INT64) ||                        \
+      (ORIG_DTYPE_SCALE == DT_FLOAT)) &&                                                          \
+     ((ORIG_DTYPE_Y == DT_FLOAT16) || (ORIG_DTYPE_Y == DT_BF16) || (ORIG_DTYPE_Y == DT_FLOAT)))
+#else
+#define QBMMV3_IS_FP8_PERTENSOR_STREAMK_TPL false
+#endif
+
+#if defined(__CCE_AICORE__) && defined(FORMAT_X2) && defined(FORMAT_ND) && defined(FORMAT_FRACTAL_NZ)
 #define QBMMV3_IS_PERTENSOR_STREAMK_FORMAT_TPL \
     (FORMAT_X2 == FORMAT_ND || FORMAT_X2 == FORMAT_FRACTAL_NZ)
-#define SUPPORT_NON_MX_STREAMK_TILING_KEY \
-    (!QBMMV3_IS_MX_DTYPE_TPL && QBMMV3_IS_PERTENSOR_STREAMK_DTYPE_TPL && \
-     QBMMV3_IS_PERTENSOR_STREAMK_FORMAT_TPL)
 #else
-#define SUPPORT_NON_MX_STREAMK_TILING_KEY false
+#define QBMMV3_IS_PERTENSOR_STREAMK_FORMAT_TPL false
 #endif
+
+#define QBMMV3_IS_PERTENSOR_STREAMK_DTYPE_TPL \
+    (QBMMV3_IS_INT8_PERTENSOR_STREAMK_TPL || QBMMV3_IS_FP8_PERTENSOR_STREAMK_TPL)
+#define SUPPORT_NON_MX_STREAMK_TILING_KEY                                                \
+    (!QBMMV3_IS_MX_DTYPE_TPL && QBMMV3_IS_PERTENSOR_STREAMK_DTYPE_TPL &&                \
+     QBMMV3_IS_PERTENSOR_STREAMK_FORMAT_TPL)
 
 // Keep the existing non-MX Cube ND/API-level classification independent from StreamK key selection.
 #if defined(__CCE_AICORE__) && defined(ORIG_DTYPE_SCALE) && defined(FORMAT_X2) && defined(FORMAT_ND) && \
