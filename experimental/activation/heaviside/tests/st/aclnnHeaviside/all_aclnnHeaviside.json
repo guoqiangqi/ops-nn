@@ -1,0 +1,24 @@
+[
+  {
+    "id": 1,
+    "name": "torch.heaviside",
+    "aclnn_name": "Heaviside",
+    "api_type": "function",
+    "standard": {"acc": {"single_bm": {"type": "high_performance"}}, "perf": "not_key"},
+    "inputs": [
+      {"name": "x", "type": "tensor", "required": true, "dtype": "fp16", "shape": [128], "range_values": {"name": "nd", "mean": [-4, 4], "std": [1, 2]}},
+      {"name": "values", "type": "tensor", "required": true, "dtype": "fp16", "shape": [128], "range_values": {"name": "nd", "mean": [-4, 4], "std": [1, 2]}}
+    ]
+  },
+  {
+    "id": 2,
+    "name": "torch.heaviside",
+    "aclnn_name": "Heaviside",
+    "api_type": "function",
+    "standard": {"acc": {"single_bm": {"type": "high_performance"}}, "perf": "not_key"},
+    "inputs": [
+      {"name": "x", "type": "tensor", "required": true, "dtype": "bf16", "shape": [64, 256], "range_values": {"name": "nd", "mean": [-4, 4], "std": [1, 2]}},
+      {"name": "values", "type": "tensor", "required": true, "dtype": "bf16", "shape": [64, 256], "range_values": {"name": "nd", "mean": [-4, 4], "std": [1, 2]}}
+    ]
+  }
+]
