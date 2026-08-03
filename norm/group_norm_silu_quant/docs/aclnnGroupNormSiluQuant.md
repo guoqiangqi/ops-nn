@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    x     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |     ×    |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -43,29 +53,29 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGroupNormSiluQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupNormSiluQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnGroupNormSiluQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupNormSiluQuant”接口执行计算。
 
 ```c++
 aclnnStatus aclnnGroupNormSiluQuantGetWorkspaceSize(
-    const aclTensor* self, 
-    const aclTensor* gammaOptional, 
-    const aclTensor* betaOptional, 
-    const aclTensor* quantScale, 
-    int64_t          group, 
-    double           eps, 
-    bool             activateSilu, 
-    aclTensor*       out, 
-    aclTensor*       meanOut, 
-    aclTensor*       rstdOut, 
-    uint64_t*        workspaceSize, 
+    const aclTensor* self,
+    const aclTensor* gammaOptional,
+    const aclTensor* betaOptional,
+    const aclTensor* quantScale,
+    int64_t          group,
+    double           eps,
+    bool             activateSilu,
+    aclTensor*       out,
+    aclTensor*       meanOut,
+    aclTensor*       rstdOut,
+    uint64_t*        workspaceSize,
     aclOpExecutor**  executor);
 ```
 
 ```c++
 aclnnStatus aclnnGroupNormSiluQuant(
-    void *         workspace, 
-    uint64_t       workspaceSize, 
-    aclOpExecutor *executor, 
+    void *         workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
     aclrtStream    stream)
 ```
 
@@ -99,7 +109,7 @@ aclnnStatus aclnnGroupNormSiluQuant(
         <td>self</td>
         <td>输入</td>
         <td>计算公式中的x。</td>
-        <td>-</td>
+        <td>支持空Tensor（任意维度为0）。此时out为空，meanOut填充为0，rstdOut填充为NAN。</td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>2-8，其中第0维为N，第1维为C</td>
@@ -192,7 +202,7 @@ aclnnStatus aclnnGroupNormSiluQuant(
         <td>数据类型与self保持一致，shape中N与self的第0维度保持一致。</td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
-        <td>(N, group)</td>  
+        <td>(N, group)</td>
         <td>-</td>
     </tr>
     <tr>
@@ -219,8 +229,8 @@ aclnnStatus aclnnGroupNormSiluQuant(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
@@ -273,7 +283,7 @@ aclnnStatus aclnnGroupNormSiluQuant(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -282,7 +292,7 @@ aclnnStatus aclnnGroupNormSiluQuant(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```c++
 #include <iostream>
@@ -356,8 +366,8 @@ int main() {
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   std::vector<int64_t> selfShape = {1, 2, 4, 4};    // 主输入
   std::vector<int64_t> gammaShape = {2};      // gamma参数
-  std::vector<int64_t> betaShape = {2};       // beta参数  
-  std::vector<int64_t> quantScaleShape = {1}; // 量化缩放因子 
+  std::vector<int64_t> betaShape = {2};       // beta参数
+  std::vector<int64_t> quantScaleShape = {1}; // 量化缩放因子
   std::vector<int64_t> outShape = {1, 2, 4, 4};     // 量化输出
   std::vector<int64_t> meanOutShape = {1, 2};  // 均值输出 [N, G]
   std::vector<int64_t> rstdOutShape = {1, 2};   // 倒数标准差输出 [N, G]
@@ -390,7 +400,7 @@ int main() {
   std::vector<uint16_t> gammaHostData = {0x3C00, 0x3C00}; // 1.0, 1.0 的FP16位模式
   std::vector<uint16_t> betaHostData = {0x0000, 0x0000}; // 0.0, 0.0 的FP16位模式
   std::vector<float> quantScaleHostData = {1.0};
-  std::vector<int8_t> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
+  std::vector<int8_t> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; // 初始化为0，实际由算子填充
   // 统计量输出也使用半精度格式
   std::vector<uint16_t> meanOutHostData = {0x0000, 0x0000}; // 初始化为0
