@@ -159,17 +159,6 @@ TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_nchw_fp16_200000_002)
 }
 
 // ---------------------------------------------------------------------------
-// AR_FULL_REDUCE：bf16 输入同样走 200000
-// ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_nchw_bf16_200000_003)
-{
-    gert::StorageShape x_shape = {{2, 8, 16, 16}, {2, 8, 16, 16}};
-    gert::StorageShape out_shape = {{2, 8, 1, 1}, {2, 8, 1, 1}};
-    uint64_t key = RunTiling(x_shape, out_shape, ge::DT_BF16, ge::FORMAT_NCHW);
-    ASSERT_EQ(key, 200000U);
-}
-
-// ---------------------------------------------------------------------------
 // AR_FULL_REDUCE：5D NCDHW [2,3,4,5,6] → [2,3,1,1,1]，IsCapable true，200000
 // ---------------------------------------------------------------------------
 TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_ncdhw_5d_200000_004)

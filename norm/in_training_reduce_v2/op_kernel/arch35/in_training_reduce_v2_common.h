@@ -40,7 +40,7 @@ constexpr uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
 constexpr uint32_t BLK_B32 = BLOCK_SIZE / sizeof(float);
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 
-// fp16/bf16 → fp32 提升（输入侧）。输出恒 fp32，故本算子无 fp32→fp16 回写的 castTraitB322B16。
+// fp16 → fp32 提升（输入侧）。输出恒 fp32，故本算子无 fp32→fp16 回写的 castTraitB322B16。
 constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
     AscendC::Reg::RegLayout::ZERO,
     AscendC::Reg::SatMode::UNKNOWN,
@@ -48,7 +48,7 @@ constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
     AscendC::RoundMode::UNKNOWN,
 };
 
-// 加载一整段（VL 宽）输入到 fp32 寄存器：fp32 直载；fp16/bf16 解包后 Cast 提升 fp32。
+// 加载一整段（VL 宽）输入到 fp32 寄存器：fp32 直载；fp16 解包后 Cast 提升 fp32。
 template <typename T_IN>
 __aicore__ inline void LoadTensorForDtypeTIn(__local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
                                              uint32_t offset)

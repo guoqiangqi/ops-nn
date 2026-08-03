@@ -14,7 +14,7 @@
  *   契约（spec.yaml / DESIGN §6.2）：
  *     - InferShape：输入 x [N,C,H,W] → sum/square_sum shape 均为 [N,C,1,1]
  *                   （N,C 取自 x、空间轴置 1）；5D [N,C,D,H,W] → [N,C,1,1,1]。
- *     - InferDataType：输入 fp32/fp16/bf16 → 输出 sum/square_sum 恒 DT_FLOAT（不随输入变）。
+ *     - InferDataType：输入 fp32/fp16 → 输出 sum/square_sum 恒 DT_FLOAT（不随输入变）。
  */
 
 #include <gtest/gtest.h>
@@ -120,20 +120,6 @@ TEST_F(InTrainingReduceV2InferTest, infer_dtype_float16_to_float32)
     using namespace ge;
     auto test_op = op::InTrainingReduceV2("InTrainingReduceV2");
     test_op.UpdateInputDesc("x", create_desc({4, 16, 32, 32}, ge::DT_FLOAT16));
-
-    EXPECT_EQ(InferDataTypeTest(test_op), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(test_op.GetOutputDesc("sum").GetDataType(), ge::DT_FLOAT);
-    EXPECT_EQ(test_op.GetOutputDesc("square_sum").GetDataType(), ge::DT_FLOAT);
-}
-
-// ---------------------------------------------------------------------------
-// InferDataType：输入 bf16 → 输出恒 DT_FLOAT（不随输入变）
-// ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2InferTest, infer_dtype_bfloat16_to_float32)
-{
-    using namespace ge;
-    auto test_op = op::InTrainingReduceV2("InTrainingReduceV2");
-    test_op.UpdateInputDesc("x", create_desc({4, 16, 32, 32}, ge::DT_BF16));
 
     EXPECT_EQ(InferDataTypeTest(test_op), ge::GRAPH_SUCCESS);
     EXPECT_EQ(test_op.GetOutputDesc("sum").GetDataType(), ge::DT_FLOAT);

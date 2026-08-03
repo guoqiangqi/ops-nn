@@ -48,7 +48,7 @@
       <td>x</td>
       <td>输入</td>
       <td><ul><li>表示需要规约的输入特征图，对应公式中的`x`。</li><li>仅沿空间轴规约，N、C轴保留。</li><li>NCHW：shape支持4D。</li><li>NCDHW：shape支持5D。</li><li>ND：shape支持2~8D，其中第2维固定为C轴。</li><li>支持空Tensor，仅支持规约（空间）轴输入为0，不支持N轴和C轴输入为0。</li></ul></td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>FLOAT32、FLOAT16</td>
       <td>NCHW/NCDHW/ND</td>
     </tr>
     <tr>
@@ -69,7 +69,7 @@
 
 ## 约束说明
 
-- 输出`sum`、`square_sum`的数据类型恒为FLOAT32，与输入`x`的dtype无关；FLOAT16/BFLOAT16输入全程提升FLOAT32计算与累加。
+- 输出`sum`、`square_sum`的数据类型恒为FLOAT32，与输入`x`的dtype无关；FLOAT16输入全程提升FLOAT32计算与累加。
 - 输出为原始和（Σx、Σx²），不做1/R缩放；均值/方差由下游`InTrainingUpdateV2`计算。
 - 输出`sum`、`square_sum`的空间（规约）轴大小为1，N、C与输入`x`一致。
 

@@ -16,7 +16,7 @@ InTrainingReduceV2 golden reference.
   sum        = Σ x        (over spatial axes dim2..end)
   square_sum = Σ x^2      (over spatial axes dim2..end)
 保留 dim0=N、dim1=C，归约 dim2..末（NCHW 归 H,W；NCDHW 归 D,H,W；ND 归 dim2..末）。
-fp16/bf16 输入按 kernel 行为先升 fp32 再累加；输出恒 fp32。
+fp16 输入按 kernel 行为先升 fp32 再累加；输出恒 fp32。
 
 R3: kernel golden 使用 torch.sum / torch.square 竞品接口。
 """

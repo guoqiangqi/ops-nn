@@ -31,7 +31,7 @@ constexpr int64_t DIM_2 = 2;
 constexpr int64_t DIM_3 = 3;
 constexpr int64_t DIM_4 = 4;
 
-const std::vector<ge::DataType> DTYPE_LIST = {ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16, ge::DataType::DT_FLOAT};
+const std::vector<ge::DataType> DTYPE_LIST = {ge::DataType::DT_FLOAT16, ge::DataType::DT_FLOAT};
 } // namespace
 
 namespace optiling {
@@ -143,11 +143,10 @@ ge::graphStatus InTrainingReduceV2RegbaseTilingBase::ParseShapeByFormat()
 
 ge::graphStatus InTrainingReduceV2RegbaseTilingBase::CheckDtypeValid()
 {
-    // 校验 x 数据类型 ∈ {fp16, bf16, fp32}
-    OP_CHECK_IF(
-        std::find(DTYPE_LIST.begin(), DTYPE_LIST.end(), dataType) == DTYPE_LIST.end(),
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", ToString(dataType).c_str(), "FLOAT, FLOAT16 or BF16"),
-        return ge::GRAPH_FAILED);
+    // 校验 x 数据类型 ∈ {fp16, fp32}
+    OP_CHECK_IF(std::find(DTYPE_LIST.begin(), DTYPE_LIST.end(), dataType) == DTYPE_LIST.end(),
+                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", ToString(dataType).c_str(), "FLOAT or FLOAT16"),
+                return ge::GRAPH_FAILED);
 
     // 校验输出 sum / square_sum 数据类型恒 fp32
     auto sumDesc = context_->GetOutputDesc(OUTPUT_SUM_INDEX);

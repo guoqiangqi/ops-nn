@@ -41,7 +41,7 @@ bool InTrainingReduceV2ARFullReduceTiling::IsCapable()
     uint64_t ubfp32 = ubBlockSize / sizeof(float);
     // 数据类型的元素宽度
     int64_t elemSize = FP32_BYTE;
-    if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
+    if (dataType == ge::DT_FLOAT16) {
         elemSize = FP16_BYTE;
     }
 
