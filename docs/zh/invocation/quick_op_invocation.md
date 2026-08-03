@@ -504,7 +504,7 @@
    find_library(GRAPH_BASE_LIBRARY_DIR libgraph_base.so "${ASCEND_PATH}/compiler/lib64")
 
    # 链接所需的动态库
-   target_link_libraries(${test_geir_op_name} PRIVATE      
+   target_link_libraries(${test_geir_op_name} PRIVATE
         ${GRAPH_LIBRARY_DIR}
         ${GE_RUNNER_LIBRARY_DIR}
         ${GRAPH_BASE_LIBRARY_DIR}
