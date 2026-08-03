@@ -200,66 +200,108 @@ private:
                                           int64_t indicesAxis, bool isDiffShape)
     {
         int32_t blockIdx = GetBlockIdx();
-        int64_t indicesPerCore = indicesNumEachCore_;
-        int64_t indicesStart = blockIdx * indicesPerCore;
-        int64_t indicesCount = (blockIdx == needCoreNum_ - 1)
-                                   ? (indicesNum_ - indicesStart)
-                                   : indicesPerCore;
-        if (indicesCount <= 0) return;
 
         int64_t xTotal = paramsTotal_;
         uint32_t xAligned = DivCeil(xTotal, BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T))) *
                             (BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T)));
 
         TBuf<TPosition::VECCALC> xBuf;
-        TBuf<TPosition::VECCALC> idxBuf;
-        TBuf<TPosition::VECCALC> resBuf;
         pipe_->InitBuffer(xBuf, xAligned * sizeof(X_T));
+        auto xUb = xBuf.Get<X_T>();
+        DataCopy(xUb, xGm_, xAligned);
 
+        int64_t coreBase = blockIdx * indicesNumEachCore_;
+        for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
+            ProcessSmallXChunk(xUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
+                               coreBase + loop * indicesRowNumOnce_, indicesRowNumOnce_);
+        }
+        if (indicesRowNumLast_ > 0) {
+            ProcessSmallXChunk(xUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
+                               coreBase + indicesLoopNum_ * indicesRowNumOnce_, indicesRowNumLast_);
+        }
+        
+        int64_t paramSmallerThanIndices =
+            sizeof(INDEX_T) / sizeof(X_T) > 0 ? sizeof(INDEX_T) / sizeof(X_T) : 1;
+        int64_t indicesBlockNumLarge = paramSmallerThanIndices * (BLOCK_SIZE / static_cast<int64_t>(sizeof(INDEX_T)));
+        if (indicesNumRemaining_ > 0 && blockIdx < remainingBlockNum_) {
+            int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
+            ProcessSmallXChunk(xUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, indicesBlockNumLarge);
+        }
+        if (indicesNumRemaining_ > 0 && blockIdx == remainingBlockNum_ && remainingBlockRemain_ > 0) {
+            int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
+            ProcessSmallXChunk(xUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, remainingBlockRemain_);
+        }
+    }
+
+    __aicore__ inline void ProcessSmallXChunk(const LocalTensor<X_T>& xUb,
+                                               int64_t paramsAxis, int64_t paramsRow, int64_t indicesAxis,
+                                               bool isDiffShape, int64_t startOffset, int64_t count)
+    {
+        if (count <= 0) return;
         int64_t blockSizeIdx = BLOCK_SIZE / static_cast<int32_t>(sizeof(INDEX_T));
         int64_t blockSizeX = BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T));
-        uint32_t idxAligned = DivCeil(indicesCount, blockSizeIdx) * blockSizeIdx;
-        uint32_t resAligned = DivCeil(indicesCount, blockSizeX) * blockSizeX;
+        uint32_t idxAligned = DivCeil(count, blockSizeIdx) * blockSizeIdx;
+        uint32_t resAligned = DivCeil(count, blockSizeX) * blockSizeX;
 
+        TBuf<TPosition::VECCALC> idxBuf;
+        TBuf<TPosition::VECCALC> resBuf;
         pipe_->InitBuffer(idxBuf, idxAligned * sizeof(INDEX_T));
         pipe_->InitBuffer(resBuf, resAligned * sizeof(X_T));
 
-        auto xUb = xBuf.Get<X_T>();
         auto idxUb = idxBuf.Get<INDEX_T>();
         auto resUb = resBuf.Get<X_T>();
 
-        DataCopy(xUb, xGm_, xAligned);
+        DataCopy(idxUb, indexGm_[startOffset], idxAligned);
 
-        DataCopy(idxUb, indexGm_[indicesStart], idxAligned);
-
-        for (int64_t i = 0; i < indicesCount; i++) {
+        for (int64_t i = 0; i < count; i++) {
             int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
             idx = (idx % paramsAxis + paramsAxis) % paramsAxis;
-            int64_t pre = i / (indicesAxis * paramsRow);
-            int64_t row = i % paramsRow;
+            int64_t pre = (startOffset + i) / (indicesAxis * paramsRow);
+            int64_t row = (startOffset + i) % paramsRow;
             int64_t srcOffset;
             if (isDiffShape) {
-                srcOffset = MapDiffShapeOffset(indicesStart + i, pre) * paramsAxis * paramsRow + idx * paramsRow + row;
+                srcOffset = MapDiffShapeOffset(startOffset + i, pre) * paramsAxis * paramsRow + idx * paramsRow + row;
             } else {
                 srcOffset = pre * paramsAxis * paramsRow + idx * paramsRow + row;
             }
             resUb.SetValue(i, xUb.GetValue(srcOffset));
         }
 
-        DataCopy(yGm_[indicesStart], resUb, resAligned);
+        DataCopy(yGm_[startOffset], resUb, resAligned);
     }
 
     __aicore__ inline void ProcessSlicedX(int64_t paramsAxis, int64_t paramsRow,
                                            int64_t indicesAxis, bool isDiffShape)
     {
         int32_t blockIdx = GetBlockIdx();
-        int64_t indicesPerCore = indicesNumEachCore_;
-        int64_t indicesStart = blockIdx * indicesPerCore;
-        int64_t indicesCount = (blockIdx == needCoreNum_ - 1)
-                                   ? (indicesNum_ - indicesStart)
-                                   : indicesPerCore;
-        if (indicesCount <= 0) return;
 
+        int64_t coreBase = blockIdx * indicesNumEachCore_;
+        for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
+            ProcessSlicedXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape,
+                                coreBase + loop * indicesRowNumOnce_, indicesRowNumOnce_);
+        }
+        if (indicesRowNumLast_ > 0) {
+            ProcessSlicedXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape,
+                                coreBase + indicesLoopNum_ * indicesRowNumOnce_, indicesRowNumLast_);
+        }
+       
+        int64_t paramSmallerThanIndices =
+            sizeof(INDEX_T) / sizeof(X_T) > 0 ? sizeof(INDEX_T) / sizeof(X_T) : 1;
+        int64_t indicesBlockNumLarge = paramSmallerThanIndices * (BLOCK_SIZE / static_cast<int64_t>(sizeof(INDEX_T)));
+        if (indicesNumRemaining_ > 0 && blockIdx < remainingBlockNum_) {
+            int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
+            ProcessSlicedXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape, off, indicesBlockNumLarge);
+        }
+        if (indicesNumRemaining_ > 0 && blockIdx == remainingBlockNum_ && remainingBlockRemain_ > 0) {
+            int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
+            ProcessSlicedXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape, off, remainingBlockRemain_);
+        }
+    }
+
+    __aicore__ inline void ProcessSlicedXChunk(int64_t paramsAxis, int64_t paramsRow, int64_t indicesAxis,
+                                                bool isDiffShape, int64_t startOffset, int64_t count)
+    {
+        if (count <= 0) return;
         int64_t sliceOnce = sliceThicknessOnce_;
         int64_t sliceLast = sliceThicknessLast_;
         int64_t sliceNum = sliceNum_;
@@ -267,8 +309,8 @@ private:
         int64_t blockSizeIdx = BLOCK_SIZE / static_cast<int32_t>(sizeof(INDEX_T));
 
         uint32_t xSliceAligned = DivCeil(sliceOnce, blockSizeX) * blockSizeX;
-        uint32_t idxAligned = DivCeil(indicesCount, blockSizeIdx) * blockSizeIdx;
-        uint32_t resAligned = DivCeil(indicesCount, blockSizeX) * blockSizeX;
+        uint32_t idxAligned = DivCeil(count, blockSizeIdx) * blockSizeIdx;
+        uint32_t resAligned = DivCeil(count, blockSizeX) * blockSizeX;
 
         TBuf<TPosition::VECCALC> xBuf;
         TBuf<TPosition::VECCALC> idxBuf;
@@ -281,7 +323,7 @@ private:
         auto idxUb = idxBuf.Get<INDEX_T>();
         auto resUb = resBuf.Get<X_T>();
 
-        DataCopy(idxUb, indexGm_[indicesStart], idxAligned);
+        DataCopy(idxUb, indexGm_[startOffset], idxAligned);
 
         for (int64_t s = 0; s < sliceNum; s++) {
             int64_t curThick = (s == sliceNum - 1) ? sliceLast : sliceOnce;
@@ -290,14 +332,14 @@ private:
 
             DataCopy(xUb, xGm_[sliceOffset], curAligned);
 
-            for (int64_t i = 0; i < indicesCount; i++) {
+            for (int64_t i = 0; i < count; i++) {
                 int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
                 idx = (idx % paramsAxis + paramsAxis) % paramsAxis;
-                int64_t pre = (indicesStart + i) / (indicesAxis * paramsRow);
-                int64_t row = (indicesStart + i) % paramsRow;
+                int64_t pre = (startOffset + i) / (indicesAxis * paramsRow);
+                int64_t row = (startOffset + i) % paramsRow;
                 int64_t gmOffset;
                 if (isDiffShape) {
-                    gmOffset = MapDiffShapeOffset(indicesStart + i, pre) * paramsAxis * paramsRow +
+                    gmOffset = MapDiffShapeOffset(startOffset + i, pre) * paramsAxis * paramsRow +
                                idx * paramsRow + row;
                 } else {
                     gmOffset = pre * paramsAxis * paramsRow + idx * paramsRow + row;
@@ -308,44 +350,64 @@ private:
             }
         }
 
-        DataCopy(yGm_[indicesStart], resUb, resAligned);
+        DataCopy(yGm_[startOffset], resUb, resAligned);
     }
 
     __aicore__ inline void ProcessLargeX(int64_t paramsAxis, int64_t paramsRow,
                                           int64_t indicesAxis, bool isDiffShape)
     {
         int32_t blockIdx = GetBlockIdx();
-        int64_t indicesPerCore = indicesNumEachCore_;
-        int64_t indicesStart = blockIdx * indicesPerCore;
-        int64_t indicesCount = (blockIdx == needCoreNum_ - 1)
-                                   ? (indicesNum_ - indicesStart)
-                                   : indicesPerCore;
-        if (indicesCount <= 0) return;
 
+        int64_t coreBase = blockIdx * indicesNumEachCore_;
+        for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
+            ProcessLargeXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape,
+                               coreBase + loop * indicesRowNumOnce_, indicesRowNumOnce_);
+        }
+        if (indicesRowNumLast_ > 0) {
+            ProcessLargeXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape,
+                               coreBase + indicesLoopNum_ * indicesRowNumOnce_, indicesRowNumLast_);
+        }
+        
+        int64_t paramSmallerThanIndices =
+            sizeof(INDEX_T) / sizeof(X_T) > 0 ? sizeof(INDEX_T) / sizeof(X_T) : 1;
+        int64_t indicesBlockNumLarge = paramSmallerThanIndices * (BLOCK_SIZE / static_cast<int64_t>(sizeof(INDEX_T)));
+        if (indicesNumRemaining_ > 0 && blockIdx < remainingBlockNum_) {
+            int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
+            ProcessLargeXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape, off, indicesBlockNumLarge);
+        }
+        if (indicesNumRemaining_ > 0 && blockIdx == remainingBlockNum_ && remainingBlockRemain_ > 0) {
+            int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
+            ProcessLargeXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape, off, remainingBlockRemain_);
+        }
+    }
+
+    __aicore__ inline void ProcessLargeXChunk(int64_t paramsAxis, int64_t paramsRow, int64_t indicesAxis,
+                                               bool isDiffShape, int64_t startOffset, int64_t count)
+    {
+        if (count <= 0) return;
         int64_t blockSizeIdx = BLOCK_SIZE / static_cast<int32_t>(sizeof(INDEX_T));
-        int64_t blockSizeX = BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T));
 
-        uint32_t idxAligned = DivCeil(indicesCount, blockSizeIdx) * blockSizeIdx;
+        uint32_t idxAligned = DivCeil(count, blockSizeIdx) * blockSizeIdx;
         TBuf<TPosition::VECCALC> idxBuf;
         pipe_->InitBuffer(idxBuf, idxAligned * sizeof(INDEX_T));
         auto idxUb = idxBuf.Get<INDEX_T>();
 
-        DataCopy(idxUb, indexGm_[indicesStart], idxAligned);
+        DataCopy(idxUb, indexGm_[startOffset], idxAligned);
 
-        for (int64_t i = 0; i < indicesCount; i++) {
+        for (int64_t i = 0; i < count; i++) {
             int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
             idx = (idx % paramsAxis + paramsAxis) % paramsAxis;
-            int64_t pre = (indicesStart + i) / (indicesAxis * paramsRow);
-            int64_t row = (indicesStart + i) % paramsRow;
+            int64_t pre = (startOffset + i) / (indicesAxis * paramsRow);
+            int64_t row = (startOffset + i) % paramsRow;
             int64_t srcOffset;
             if (isDiffShape) {
-                srcOffset = MapDiffShapeOffset(indicesStart + i, pre) * paramsAxis * paramsRow +
+                srcOffset = MapDiffShapeOffset(startOffset + i, pre) * paramsAxis * paramsRow +
                             idx * paramsRow + row;
             } else {
                 srcOffset = pre * paramsAxis * paramsRow + idx * paramsRow + row;
             }
             X_T val = xGm_.GetValue(srcOffset);
-            yGm_.SetValue(indicesStart + i, val);
+            yGm_.SetValue(startOffset + i, val);
         }
     }
 
