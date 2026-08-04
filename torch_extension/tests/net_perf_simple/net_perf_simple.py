@@ -15,11 +15,50 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import glob
+import os
+import sys
 import time
 
 import torch
 import torch_npu
-import cann_ops_nn
+
+
+def _purge_stale_jit_locks():
+    cache = os.path.expanduser("~/.cache/torch_extensions")
+    for lock in glob.glob(os.path.join(cache, "**", "lock"), recursive=True):
+        try:
+            os.remove(lock)
+        except OSError:
+            pass
+
+
+_purge_stale_jit_locks()
+
+
+@contextlib.contextmanager
+def _silence_build():
+    _saved_out = os.dup(1)
+    _saved_err = os.dup(2)
+    _devnull = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(_devnull, 1)
+    os.dup2(_devnull, 2)
+    try:
+        yield
+    finally:
+        os.dup2(_saved_out, 1)
+        os.dup2(_saved_err, 2)
+        os.close(_devnull)
+        os.close(_saved_out)
+        os.close(_saved_err)
+
+
+_DEV_ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
+if _DEV_ROOT not in sys.path:
+    sys.path.insert(0, _DEV_ROOT)
+
+import cann_ops_nn  # noqa: F401
 
 
 # ---- 测试配置（网络场景）----------------------------------------------------
@@ -128,10 +167,18 @@ def main():
         f"dtype={args.dtype}  beta={BETA}  linear_beta={LINEAR_BETA}  "
         f"dim={DIM}  activate_left={ACTIVATE_LEFT}\n"
         f"warmup={args.warmup}  iters={args.iters}  device={args.device}\n"
-        f"标杆 = 小算子拼接 (tanh+sigmoid+split+cat+逐元素乘, NPU 张量)\n"
+        f"标杆 = 小算子拼接 (forward) + torch.autograd (backward), NPU 张量\n"
         f"------------------------------------------"
     )
     print(header)
+
+    kw0 = dict(dim=DIM, beta=BETA, linear_beta=LINEAR_BETA, activate_left=ACTIVATE_LEFT)
+    x0 = make_x((2, 32), dtype, device)
+    gy0 = make_grad_y(x0, DIM)
+    with _silence_build():
+        torch.ops.cann_ops_nn.situ_glu(x0, **kw0)
+        torch.ops.cann_ops_nn.situ_glu_grad(gy0, x0, **kw0)
+    del x0, gy0
 
     rows = []
     for shape in SHAPES:
