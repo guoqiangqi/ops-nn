@@ -116,14 +116,18 @@ aclnnStatus aclnnNonzeroV2GetWorkspaceSize(const aclTensor* self, aclTensor* out
     // 固定写法，将输入self转换成连续的tensor
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto outContiguous = l0op::Contiguous(out, uniqueExecutor.get());
+    CHECK_RET(outContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto outC = const_cast<aclTensor*>(outContiguous);
 
     // 还原out的StorageShape和OriginalShape为ViewShape
-    auto outViewShape = out->GetViewShape();
-    out->SetStorageShape(outViewShape);
-    out->SetOriginalShape(outViewShape);
+    auto outViewShape = outC->GetViewShape();
+    outC->SetStorageShape(outViewShape);
+    outC->SetOriginalShape(outViewShape);
 
     // 调用主体计算函数
-    out = l0op::Nonzero(selfContiguous, out, uniqueExecutor.get(), true);
+    out = l0op::Nonzero(selfContiguous, outC, uniqueExecutor.get(), true);
     CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
