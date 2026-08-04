@@ -72,9 +72,9 @@ protected:
     int64_t startTileIdx_ = 0;
     int64_t endTileIdx_ = 0;
 
-    uint32_t vfLen_ = 0;      // VREG size / sizeof(T)   -> channels per row
-    uint32_t vfLenFp32_ = 0;  // VREG size / sizeof(float)
-    uint32_t idxVLSize_ = 0;  // VREG size / sizeof(RangeType_)
+    uint32_t vfLen_ = 0;     // VREG size / sizeof(T)   -> channels per row
+    uint32_t vfLenFp32_ = 0; // VREG size / sizeof(float)
+    uint32_t idxVLSize_ = 0; // VREG size / sizeof(RangeType_)
     uint32_t ubAlignFp32_ = 0;
     const AdaptivePool3DTiling::AdaptivePool3dGatherTransTilingData tilingData_;
 };
@@ -94,7 +94,14 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::Init(GM_ADDR x, GM
     vfLenFp32_ = platform::GetVRegSize() / sizeof(float);
     idxVLSize_ = platform::GetVRegSize() / sizeof(RangeType_);
     ubAlignFp32_ = platform::GetUbBlockSize() / sizeof(float);
-    outDHWAlign_ = ops::CeilAlign(outDHW_, static_cast<int64_t>(ubAlignFp32_));
+    // outDHWAlign_ is the row stride of both yTransBuf_ (float) and outQue_ (T). It must keep
+    // every row 32B-aligned for *both* dtypes, otherwise DataCopyPad cannot express the gap:
+    // its srcStride is counted in 32B dataBlocks and each block is padded up to a whole
+    // dataBlock on the UB side. For bf16/fp16 a stride of CeilAlign(outDHW_, 8) elements is
+    // only 16B-aligned, which would make DataCopyPad skip every other channel.
+    uint32_t ubAlignT = platform::GetUbBlockSize() / sizeof(T);
+    uint32_t alignUnit = ubAlignFp32_ > ubAlignT ? ubAlignFp32_ : ubAlignT;
+    outDHWAlign_ = ops::CeilAlign(outDHW_, static_cast<int64_t>(alignUnit));
 
     int64_t curTileNum = tilingData_.blockFactor;
     if (GetBlockIdx() == tilingData_.useCoreNum - 1) {
@@ -118,10 +125,10 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::Init(GM_ADDR x, GM
     // outQue: [vfLen, outDHWAlign] of T (cast result)
     pipe_.InitBuffer(outQue_, 1, vfLen_ * outDHWAlign_ * sizeof(T));
     // index buffer: enough for max(vfLen, outDHW) int32 entries
-    uint64_t idxCnt = static_cast<uint64_t>(vfLen_) > static_cast<uint64_t>(outDHW_)
-                          ? static_cast<uint64_t>(vfLen_)
-                          : static_cast<uint64_t>(outDHW_);
-    pipe_.InitBuffer(idxBuf_, ops::CeilAlign(idxCnt * sizeof(int32_t), static_cast<uint64_t>(platform::GetUbBlockSize())));
+    uint64_t idxCnt = static_cast<uint64_t>(vfLen_) > static_cast<uint64_t>(outDHW_) ? static_cast<uint64_t>(vfLen_) :
+                                                                                       static_cast<uint64_t>(outDHW_);
+    pipe_.InitBuffer(idxBuf_,
+                     ops::CeilAlign(idxCnt * sizeof(int32_t), static_cast<uint64_t>(platform::GetUbBlockSize())));
 }
 
 template <typename T, typename ID_T>
@@ -281,12 +288,13 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::CopyOut(int64_t nc
     // generate idx[o] = o * vfLen for o in [0, outDHW)
     __VEC_SCOPE__
     {
+        uint32_t genBudget = outLen;
         AscendC::MicroAPI::RegTensor<int32_t> srcReg;
         AscendC::MicroAPI::RegTensor<int32_t> dstReg;
         AscendC::MicroAPI::MaskReg genMask;
         AscendC::Reg::Arange(srcReg, 0);
         for (uint16_t i = 0; i < static_cast<uint16_t>(genLoop); ++i) {
-            genMask = AscendC::MicroAPI::UpdateMask<int32_t>(outLen);
+            genMask = AscendC::MicroAPI::UpdateMask<int32_t>(genBudget);
             AscendC::Reg::Muls(dstReg, srcReg, rowStride, genMask);
             AscendC::Reg::DataCopy(idxAddr + static_cast<uint32_t>(i) * vfLenFp32_, dstReg, genMask);
             AscendC::Reg::Adds(srcReg, srcReg, static_cast<int32_t>(vfLenFp32_), genMask);
@@ -296,13 +304,15 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::CopyOut(int64_t nc
     // transpose back: yTrans[c, o] = out[o, c]
     __VEC_SCOPE__
     {
+        uint32_t transBudget = outLen;
         AscendC::MicroAPI::RegTensor<float> fReg;
         AscendC::MicroAPI::RegTensor<int32_t> idxReg;
-        for (uint16_t c = 0; c < static_cast<uint16_t>(ncNum); ++c) {
-            for (uint16_t chunk = 0; chunk < static_cast<uint16_t>(outLen); chunk += static_cast<uint16_t>(vfLenFp32_)) {
-                uint32_t curLen = (outLen - chunk) < vfLenFp32_ ? (outLen - chunk) : vfLenFp32_;
-                AscendC::MicroAPI::MaskReg mask = AscendC::MicroAPI::UpdateMask<float>(curLen);
-                AscendC::Reg::DataCopy(idxReg, idxAddr + chunk);
+        AscendC::MicroAPI::MaskReg mask;
+        for (uint16_t i = 0; i < static_cast<uint16_t>(genLoop); ++i) {
+            uint32_t chunk = static_cast<uint32_t>(i) * vfLenFp32_;
+            mask = AscendC::MicroAPI::UpdateMask<float>(transBudget);
+            AscendC::Reg::DataCopy(idxReg, idxAddr + chunk);
+            for (uint16_t c = 0; c < static_cast<uint16_t>(ncNum); ++c) {
                 AscendC::Reg::DataCopyGather((AscendC::Reg::RegTensor<float>&)fReg, outAddr + c,
                                              (AscendC::Reg::RegTensor<uint32_t>&)idxReg, mask);
                 AscendC::Reg::DataCopy(yTransAddr + static_cast<uint32_t>(c) * outDHWAlign_ + chunk, fReg, mask);
@@ -314,17 +324,26 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::CopyOut(int64_t nc
     DataCopyExtParams params;
     params.blockCount = static_cast<uint16_t>(ncNum);
     params.blockLen = static_cast<uint32_t>(outDHW_ * sizeof(T));
-    params.srcStride = static_cast<uint32_t>((outDHWAlign_ - outDHW_) * sizeof(T));
+    // src is in UB (VECOUT), so srcStride is in 32-byte dataBlock units, not bytes.
+    // A non-32B-aligned blockLen is padded up to a whole dataBlock on the UB side, so the
+    // gap is measured from the padded end of one row to the start of the next.
+    int64_t ubBlock = static_cast<int64_t>(platform::GetUbBlockSize());
+    int64_t rowBytes = outDHWAlign_ * static_cast<int64_t>(sizeof(T));
+    int64_t usedBytes = ops::CeilAlign(outDHW_ * static_cast<int64_t>(sizeof(T)), ubBlock);
+    params.srcStride = static_cast<uint32_t>((rowBytes - usedBytes) / ubBlock);
     params.dstStride = 0;
     params.rsv = 0;
 
     if constexpr (IsSameType<T, float>::value) {
-        LocalTensor<T> yOutLocal = outQue_.AllocTensor<T>();
-        DataCopy(yOutLocal, yTransLocal, static_cast<uint32_t>(ncNum * outDHWAlign_));
-        outQue_.EnQue(yOutLocal);
-        yOutLocal = outQue_.DeQue<T>();
-        DataCopyPad(yGm_[ncStart * outDHW_], yOutLocal, params);
-        outQue_.FreeTensor(yOutLocal);
+        event_t eventVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventVToMte3);
+        WaitFlag<HardEvent::V_MTE3>(eventVToMte3);
+        DataCopyPad(yGm_[ncStart * outDHW_], yTransLocal, params);
+        // WAR: next tile's transpose writes yTransBuf_ again, wait for this copy to drain.
+        event_t eventMte3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+        SetFlag<HardEvent::MTE3_V>(eventMte3ToV);
+        WaitFlag<HardEvent::MTE3_V>(eventMte3ToV);
+
     } else {
         LocalTensor<T> yOutLocal = outQue_.AllocTensor<T>();
         if constexpr (IsSameType<T, half>::value) {

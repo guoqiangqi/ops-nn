@@ -115,7 +115,7 @@ void AdaptiveAvgPool3dGatherTransTiling::SetTilingData()
 {
     AdaptivePool3DTiling::AdaptivePool3dGatherTransTilingData*
         tilingData = context_->GetTilingData<AdaptivePool3dGatherTransTilingData>();
-    OP_CHECK_IF(tilingData == nullptr, OP_LOGE(context_->GetNodeName(), "tilingData is null"), return );
+    OP_CHECK_IF(tilingData == nullptr, OP_LOGE(context_->GetNodeName(), "tilingData is null"), return);
 
     tilingData->dIn = input_.dIn;
     tilingData->hIn = input_.hIn;
@@ -162,8 +162,8 @@ uint64_t AdaptiveAvgPool3dGatherTransTiling::GetTilingKey() const
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dGatherTransTiling GetTilingKey start.");
     int64_t maxIdxValue = std::max({input_.dIn * input_.dOut, input_.hIn * input_.hOut, input_.wIn * input_.wOut});
-    uint64_t idxTypeMode =
-        static_cast<uint64_t>(maxIdxValue) < GT_INT32_MAX_VALUE ? TPL_INT32_UINT32 : TPL_INT64_UINT64;
+    uint64_t idxTypeMode = static_cast<uint64_t>(maxIdxValue) < GT_INT32_MAX_VALUE ? TPL_INT32_UINT32 :
+                                                                                     TPL_INT64_UINT64;
 
     return GET_TPL_TILING_KEY(TPL_MODE_0, idxTypeMode, TPL_MULTI_MODE_1, TPL_DATA_FORMAT_MODE_0);
 }
@@ -175,5 +175,5 @@ ge::graphStatus AdaptiveAvgPool3dGatherTransTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3d, AdaptiveAvgPool3dGatherTransTiling, 1);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3d, AdaptiveAvgPool3dGatherTransTiling, 0);
 } // namespace optiling
