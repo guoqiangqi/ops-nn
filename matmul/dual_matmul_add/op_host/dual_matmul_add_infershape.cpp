@@ -22,14 +22,12 @@ const size_t kIdxN = 1;
 const size_t kAttrWLowScaleIdx = 0;
 const size_t kAttrTransXIdx = 1;
 const size_t kAttrTransWIdx = 2;
-const size_t kAttrYDtypeIdx = 3;
-const int32_t kYDtypeFp32 = 0;
-const int32_t kYDtypeBf16 = 1;
 } // namespace
 
 namespace Ops::NN::MatMul {
 ge::graphStatus InferShapeForDualMatmulAdd(gert::InferShapeContext* context)
 {
+    OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("DualMatmulAdd", "context is null"), return ge::GRAPH_FAILED);
     auto op_name = context->GetNodeName();
     auto xShape = context->GetInputShape(kXIdx);
     auto wHighShape = context->GetInputShape(kWHighIdx);
@@ -71,22 +69,8 @@ ge::graphStatus InferShapeForDualMatmulAdd(gert::InferShapeContext* context)
 
 ge::graphStatus InferDataTypeForDualMatmulAdd(gert::InferDataTypeContext* context)
 {
-    auto op_name = context->GetNodeName();
-    auto attrs = context->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr, CUBE_INNER_ERR_REPORT(op_name, "attrs is null"), return ge::GRAPH_FAILED);
-
-    int32_t yDtype = kYDtypeFp32;
-    auto yDtypePtr = attrs->GetAttrPointer<int32_t>(kAttrYDtypeIdx);
-    if (yDtypePtr != nullptr) {
-        yDtype = *yDtypePtr;
-    }
-
-    ge::DataType outDtype = ge::DT_FLOAT;
-    if (yDtype == kYDtypeBf16) {
-        outDtype = ge::DT_BF16;
-    }
-
-    context->SetOutputDataType(kYIdx, outDtype);
+    OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("DualMatmulAdd", "context is null"), return ge::GRAPH_FAILED);
+    context->SetOutputDataType(kYIdx, ge::DT_FLOAT);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -17,7 +17,6 @@ namespace matmul {
 
 static constexpr int64_t DIM_NUM = 2;
 static constexpr int8_t Y_DTYPE_FP32 = 0;
-static constexpr int8_t Y_DTYPE_BF16 = 1;
 static constexpr float EXPECTED_W_LOW_SCALE = 0.00390625f;
 
 at::Tensor dual_matmul_add(const at::Tensor& x, const at::Tensor& w_high, const at::Tensor& w_low, double w_low_scale,
@@ -41,12 +40,11 @@ at::Tensor dual_matmul_add(const at::Tensor& x, const at::Tensor& w_high, const 
                 w_low.scalar_type());
     TORCH_CHECK(w_high.sizes() == w_low.sizes(), "w_low shape must match w_high shape, but got ", w_low.sizes(), " vs ",
                 w_high.sizes());
-    TORCH_CHECK(y_dtype == Y_DTYPE_FP32 || y_dtype == Y_DTYPE_BF16,
-                "y_dtype only supports 0(FP32) or 1(BF16), but got ", y_dtype);
+    TORCH_CHECK(y_dtype == Y_DTYPE_FP32, "y_dtype only supports 0(FP32), but got ", y_dtype);
     TORCH_CHECK(std::abs(static_cast<float>(w_low_scale) - EXPECTED_W_LOW_SCALE) < 1e-7f,
                 "w_low_scale only supports 1/256 (0.00390625), but got ", w_low_scale);
 
-    at::ScalarType out_dtype = (y_dtype == Y_DTYPE_FP32) ? at::kFloat : at::kBFloat16;
+    at::ScalarType out_dtype = at::kFloat;
     at::Tensor y = at::empty({x.size(0), w_high.size(1)}, x.options().dtype(out_dtype));
 
     float w_low_scale_f = static_cast<float>(w_low_scale);

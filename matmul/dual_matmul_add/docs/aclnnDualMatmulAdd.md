@@ -251,7 +251,7 @@ aclnnStatus aclnnDualMatmulAdd(
 
 ## 约束说明
 
-- **输出数据类型**：当前代码仅实现了FP32输出（yDtype=0），BF16输出（yDtype=1）暂未实现。yDtype为其他值将报错返回ACLNN_ERR_PARAM_INVALID。
+- **输出数据类型**：仅支持FP32输出（yDtype=0），yDtype为其他值将报错返回ACLNN_ERR_PARAM_INVALID。
 - **数据格式**：x、w_high、w_low、y均仅支持ND格式。
 - **连续性**：x、w_high、w_low、y均支持非连续Tensor。
 - **维度**：x、w_high、w_low、y均为2维。

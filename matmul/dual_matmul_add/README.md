@@ -104,7 +104,7 @@
     <tr>
       <td>y_dtype</td>
       <td>属性</td>
-      <td>指定y的输出数据类型。0表示FP32，1表示BF16。</td>
+      <td>指定y的输出数据类型。0表示FP32。</td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -120,12 +120,27 @@
   - x的K维度必须与w_high/w_low的K维度一致。
   - y的shape必须为[M, N]。
   - M、K、N取值范围为(0, INT32_MAX]。
-  - w_low_scale仅支持1/256（0.00390625），不能为NaN或Inf。
-  - y_dtype仅支持0（FP32）和1（BF16），其他值将报错。
+  - w_low_scale仅支持1/256（0.00390625），其他值将报错。
+  - y_dtype仅支持0（FP32），其他值将报错。
   - transpose_x和transpose_w默认为false，aclnn接口本身不接收转置属性，如需转置调用方应在传入前对tensor做permute处理。
 
 ## 调用说明
 
-| 调用方式   | 样例代码           | 说明                                         |
-| ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [aclnnDualMatmulAdd](docs/aclnnDualMatmulAdd.md) | 通过[aclnnDualMatmulAdd](docs/aclnnDualMatmulAdd.md)等方式调用DualMatmulAdd算子。 |
+<table style="undefined;table-layout: fixed; width: 900px"><colgroup>
+    <col style="width: 170px">
+    <col style="width: 300px">
+    <col style="width: 430px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>调用方式</th>
+        <th>样例代码</th>
+        <th>说明</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>aclnn接口</td>
+        <td><a href="examples/arch35/test_aclnn_dual_matmul_add.cpp">test_aclnn_dual_matmul_add</a></td>
+        <td>通过<a href="docs/aclnnDualMatmulAdd.md">aclnnDualMatmulAdd</a>接口方式调用DualMatmulAdd算子</td>
+      </tr>
+  </tbody></table>
