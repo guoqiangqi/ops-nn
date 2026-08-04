@@ -186,7 +186,7 @@ __aicore__ inline void ComputeDim1Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
     __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
     __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
-    uint32_t inputMask = indexUbFactor;
+    uint32_t inputMask = 0;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<OFFSET_T> RegIndex;
@@ -195,6 +195,7 @@ __aicore__ inline void ComputeDim1Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
         MicroAPI::MaskReg maskReg = MicroAPI::CreateMask<OFFSET_T, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg maskRegInput;
         for (uint16_t i = 0; i < repeatNum; i++) {
+            inputMask = (i == repeatNum - 1) ? static_cast<uint32_t>(indexUbFactor - i * oneRepeatSize) : static_cast<uint32_t>(oneRepeatSize);
             if constexpr ((std::is_same<X_T, uint64_t>::value || std::is_same<X_T, int64_t>::value) &&
                           (std::is_same<INDEX_T, int32_t>::value)) {
                 maskRegInput = MicroAPI::UpdateMask<X_T>(inputMask);
@@ -228,7 +229,7 @@ __aicore__ inline void ComputeDim2Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
     __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
     __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
-    uint32_t inputMask = indexUbFactor;
+    uint32_t inputMask = 0;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<OFFSET_T> RegIndex;
@@ -244,6 +245,7 @@ __aicore__ inline void ComputeDim2Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
         MicroAPI::MaskReg maskRegInput;
         for (uint16_t i = 0; i < repeatNum; i++) {
             maskReg = MicroAPI::CreateMask<OFFSET_T, MicroAPI::MaskPattern::ALL>();
+            inputMask = (i == repeatNum - 1) ? static_cast<uint32_t>(indexUbFactor - i * oneRepeatSize) : static_cast<uint32_t>(oneRepeatSize);
             if constexpr ((std::is_same<X_T, uint64_t>::value || std::is_same<X_T, int64_t>::value) &&
                           (std::is_same<INDEX_T, int32_t>::value)) {
                 maskRegInput = MicroAPI::UpdateMask<X_T>(inputMask);
@@ -289,7 +291,7 @@ __aicore__ inline void ComputeDim3Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
     __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
     __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
-    uint32_t inputMask = indexUbFactor;
+    uint32_t inputMask = 0;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<OFFSET_T> RegIndex;
@@ -308,6 +310,7 @@ __aicore__ inline void ComputeDim3Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
         MicroAPI::MaskReg maskRegInput;
         for (uint16_t i = 0; i < repeatNum; i++) {
             maskReg = MicroAPI::CreateMask<OFFSET_T, MicroAPI::MaskPattern::ALL>();
+            inputMask = (i == repeatNum - 1) ? static_cast<uint32_t>(indexUbFactor - i * oneRepeatSize) : static_cast<uint32_t>(oneRepeatSize);
             if constexpr ((std::is_same<X_T, uint64_t>::value || std::is_same<X_T, int64_t>::value) &&
                           (std::is_same<INDEX_T, int32_t>::value)) {
                 maskRegInput = MicroAPI::UpdateMask<X_T>(inputMask);
@@ -359,7 +362,7 @@ __aicore__ inline void ComputeDim4Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
     __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
     __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
-    uint32_t inputMask = indexUbFactor;
+    uint32_t inputMask = 0;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<OFFSET_T> RegIndex;
@@ -380,6 +383,7 @@ __aicore__ inline void ComputeDim4Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
         MicroAPI::MaskReg maskRegInput;
         for (uint16_t i = 0; i < repeatNum; i++) {
             maskReg = MicroAPI::CreateMask<OFFSET_T, MicroAPI::MaskPattern::ALL>();
+            inputMask = (i == repeatNum - 1) ? static_cast<uint32_t>(indexUbFactor - i * oneRepeatSize) : static_cast<uint32_t>(oneRepeatSize);
             if constexpr ((std::is_same<X_T, uint64_t>::value || std::is_same<X_T, int64_t>::value) &&
                           (std::is_same<INDEX_T, int32_t>::value)) {
                 maskRegInput = MicroAPI::UpdateMask<X_T>(inputMask);
@@ -438,7 +442,7 @@ __aicore__ inline void ComputeDim5Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
     __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
     __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
-    uint32_t inputMask = indexUbFactor;
+    uint32_t inputMask = 0;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<OFFSET_T> RegIndex;
@@ -461,6 +465,7 @@ __aicore__ inline void ComputeDim5Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
         MicroAPI::MaskReg maskRegInput;
         for (uint16_t i = 0; i < repeatNum; i++) {
             maskReg = MicroAPI::CreateMask<OFFSET_T, MicroAPI::MaskPattern::ALL>();
+            inputMask = (i == repeatNum - 1) ? static_cast<uint32_t>(indexUbFactor - i * oneRepeatSize) : static_cast<uint32_t>(oneRepeatSize);
             if constexpr ((std::is_same<X_T, uint64_t>::value || std::is_same<X_T, int64_t>::value) &&
                           (std::is_same<INDEX_T, int32_t>::value)) {
                 maskRegInput = MicroAPI::UpdateMask<X_T>(inputMask);
@@ -526,7 +531,7 @@ __aicore__ inline void ComputeDim6Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
     __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
     __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
-    uint32_t inputMask = indexUbFactor;
+    uint32_t inputMask = 0;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<OFFSET_T> RegIndex;
@@ -551,6 +556,7 @@ __aicore__ inline void ComputeDim6Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
         MicroAPI::MaskReg maskRegInput;
         for (uint16_t i = 0; i < repeatNum; i++) {
             maskReg = MicroAPI::CreateMask<OFFSET_T, MicroAPI::MaskPattern::ALL>();
+            inputMask = (i == repeatNum - 1) ? static_cast<uint32_t>(indexUbFactor - i * oneRepeatSize) : static_cast<uint32_t>(oneRepeatSize);
             if constexpr ((std::is_same<X_T, uint64_t>::value || std::is_same<X_T, int64_t>::value) &&
                           (std::is_same<INDEX_T, int32_t>::value)) {
                 maskRegInput = MicroAPI::UpdateMask<X_T>(inputMask);
@@ -622,7 +628,7 @@ __aicore__ inline void ComputeDim7Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
     __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
     __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
-    uint32_t inputMask = indexUbFactor;
+    uint32_t inputMask = 0;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<OFFSET_T> RegIndex;
@@ -649,6 +655,7 @@ __aicore__ inline void ComputeDim7Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
         MicroAPI::MaskReg maskRegInput;
         for (uint16_t i = 0; i < repeatNum; i++) {
             maskReg = MicroAPI::CreateMask<OFFSET_T, MicroAPI::MaskPattern::ALL>();
+            inputMask = (i == repeatNum - 1) ? static_cast<uint32_t>(indexUbFactor - i * oneRepeatSize) : static_cast<uint32_t>(oneRepeatSize);
             if constexpr ((std::is_same<X_T, uint64_t>::value || std::is_same<X_T, int64_t>::value) &&
                           (std::is_same<INDEX_T, int32_t>::value)) {
                 maskRegInput = MicroAPI::UpdateMask<X_T>(inputMask);
@@ -727,7 +734,7 @@ __aicore__ inline void ComputeDim8Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
     __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
     __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
-    uint32_t inputMask = indexUbFactor;
+    uint32_t inputMask = 0;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<OFFSET_T> RegIndex;
@@ -756,6 +763,7 @@ __aicore__ inline void ComputeDim8Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
         MicroAPI::MaskReg maskRegInput;
         for (uint16_t i = 0; i < repeatNum; i++) {
             maskReg = MicroAPI::CreateMask<OFFSET_T, MicroAPI::MaskPattern::ALL>();
+            inputMask = (i == repeatNum - 1) ? static_cast<uint32_t>(indexUbFactor - i * oneRepeatSize) : static_cast<uint32_t>(oneRepeatSize);
             if constexpr ((std::is_same<X_T, uint64_t>::value || std::is_same<X_T, int64_t>::value) &&
                           (std::is_same<INDEX_T, int32_t>::value)) {
                 maskRegInput = MicroAPI::UpdateMask<X_T>(inputMask);
