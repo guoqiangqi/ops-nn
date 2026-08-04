@@ -13,7 +13,7 @@
 # ApplyFtrl 调用示例执行脚本 — kernel 直调（真机 Ascend950PR / arch35）
 # ----------------------------------------------------------------------------
 #   路线B：ApplyFtrl A5 基线无 op_api/aclnn（git 确认），调用/验证走 graph/kernel 直调，
-#   复用 tests/st / probe/probe_full_chain 直调范式。
+#   复用 tests/harness / probe/probe_full_chain 直调范式。
 #
 #   流程: 编译（--npu-arch=dav-3510）→ [for dtype in fp32 fp16 bf16] gen_data → NPU 下发
 #         生产 RegBase kernel → verify（三路原地回写 var/accum/linear vs CPU golden）。

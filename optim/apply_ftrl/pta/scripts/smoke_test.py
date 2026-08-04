@@ -23,7 +23,7 @@ import apply_ftrl_pta
 
 
 def golden(var, accum, linear, grad, lr, l1, l2, lr_power):
-    """Reference FTRL update — mirrors tests/st/scripts/golden.py exactly.
+    """Reference FTRL update — mirrors tests/harness/scripts/golden.py exactly.
 
     Carried in float32 (matching the kernel's in-VF fp32 accumulation) and uses the
     Exp((-lr_power)*Ln(x)) Power identity — NOT np.power / fp64 — so the reference
@@ -86,7 +86,7 @@ def main():
 
     tol = 1.3e-4
     ok = True
-    # Mixed abs+rel criterion, identical to tests/st/scripts/verify_result.py:
+    # Mixed abs+rel criterion, identical to tests/harness/scripts/verify_result.py:
     # PASS iff abs_err <= tol*(1+|g|) elementwise (denom floor 1.0). A pure-relative
     # rule with a 1e-6 floor spuriously fails near-zero var elements at the l1 mask
     # boundary, where (sign*l1 - linear_new) nearly cancels.

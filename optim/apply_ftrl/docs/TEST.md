@@ -136,16 +136,16 @@ FTRL-proximal 无单一 framework callable 精确对齐 arch35 DAG（含 `sign(0
 
 | 级别 | 说明 | 数量 | 文件 |
 |---|---|---|---|
-| **L0（门禁）** | 单因子覆盖，因子值 162/162 = 100% | 13 | `tests/st/testcases/aclnnApplyFtrl_l0_test_cases.csv` |
-| **L1（功能）** | 两两组合覆盖（pairwise），seed=42，dtype 均衡 | 500 | `tests/st/testcases/aclnnApplyFtrl_l1_test_cases.csv` |
-| **L2（异常）** | dtype/dtype组合/维度超限/format/shape不匹配/空张量异常 | 6 | `tests/st/testcases/aclnnApplyFtrl_l2_test_cases.csv` |
-| **Directed（定向）** | spec 10 boundary + 5 extreme + dtype 变体（BND/EXT） | 19 | `tests/st/testcases/aclnnApplyFtrl_directed_test_cases.csv` |
+| **L0（门禁）** | 单因子覆盖，因子值 162/162 = 100% | 13 | `tests/harness/testcases/aclnnApplyFtrl_l0_test_cases.csv` |
+| **L1（功能）** | 两两组合覆盖（pairwise），seed=42，dtype 均衡 | 500 | `tests/harness/testcases/aclnnApplyFtrl_l1_test_cases.csv` |
+| **L2（异常）** | dtype/dtype组合/维度超限/format/shape不匹配/空张量异常 | 6 | `tests/harness/testcases/aclnnApplyFtrl_l2_test_cases.csv` |
+| **Directed（定向）** | spec 10 boundary + 5 extreme + dtype 变体（BND/EXT） | 19 | `tests/harness/testcases/aclnnApplyFtrl_directed_test_cases.csv` |
 
 **合计 537 条真机执行**（黑盒证据链分级：L0 32 + L1 500 + L2 5，见下 `blackbox_case_targets`）。
 
 > 分级语义：L0=门禁（快速冒烟 + 单因子覆盖），L1=功能主体（组合覆盖 + 确定性补充），L2=异常/错误码，Directed=spec 契约边界/极端定向断言（1.4R 与 CP2 的核心验收对象）。
 
-> **黑盒证据链分级（CP2 真值源）**：directed 19 条契约边界/极端用例并入 L0 门禁级（关键契约点须在门禁阶段全通过），故黑盒执行分级为 L0 32（原 L0 13 + directed 19）+ L1 500 + L2 5，与 4 份 CSV 的 `level` 列逐行一致，亦与 `tests/st/case_manifest.json` / `tests/st/results/st_dev_result.json` 的 per-level 计数逐项相等。
+> **黑盒证据链分级（CP2 真值源）**：directed 19 条契约边界/极端用例并入 L0 门禁级（关键契约点须在门禁阶段全通过），故黑盒执行分级为 L0 32（原 L0 13 + directed 19）+ L1 500 + L2 5，与 4 份 CSV 的 `level` 列逐行一致，亦与 `tests/harness/case_manifest.json` / `tests/harness/results/st_dev_result.json` 的 per-level 计数逐项相等。
 
 blackbox_case_targets:
 - L0: 32
@@ -175,13 +175,13 @@ blackbox_case_targets:
 ## 8. 执行与验收
 
 - **执行平台**：真实 NPU（Ascend950PR / Ascend950DT，spec `platform_constraints`）。
-- **调用载体**：graph/kernel **直调 harness**（`tests/st/`，`bash run.sh`）——host driver（`op_host/apply_ftrl_st.asc`）+ kernel wrapper（`op_kernel/apply_ftrl_st_kernel.asc`，`#include apply_ftrl_regbase.h`，device pass 执行 `Process()`）；编译 `--npu-arch=dav-3510`；per-case × per-dtype 数据由 `scripts/gen_data.py` 生成、`scripts/verify_result.py` 对拍。
+- **调用载体**：graph/kernel **直调 harness**（`tests/harness/`，`bash run.sh`）——host driver（`op_host/apply_ftrl_st.asc`）+ kernel wrapper（`op_kernel/apply_ftrl_st_kernel.asc`，`#include apply_ftrl_regbase.h`，device pass 执行 `Process()`）；编译 `--npu-arch=dav-3510`；per-case × per-dtype 数据由 `scripts/gen_data.py` 生成、`scripts/verify_result.py` 对拍。
 - **精度比对**：按 §4 per-dtype `max_relative` 阈值 + §4 特殊值分类断言（三路原地回写 var/accum/linear 全部校验）。
 - **验收门槛**：directed（BND/EXT 全覆盖）+ L0 100% 通过；L1 通过率 100%；L2 异常由 UT host 校验分支覆盖（直调无 aclnn 错误码层，见 §7）。
 - **确定性**：重复执行逐位一致（§3.3）。
 - **功能一致性**：与 DAG 基线在相同精度标准下一致（§5，REQUIREMENTS §8.4 / §9）。
 
-### 8.1 直调 ST 用例映射（tests/st/scripts/cases.py）
+### 8.1 直调 ST 用例映射（tests/harness/scripts/cases.py）
 
 directed（BND/EXT）与 L0 核心用例通过直调 harness 的 12 个 case（× bf16/fp16/fp32 = 36 组）在真机执行：
 
@@ -208,17 +208,17 @@ directed（BND/EXT）与 L0 核心用例通过直调 harness 的 12 个 case（�
 
 | 产物 | 路径 |
 |---|---|
-| 参数定义 | `tests/st/design/03_参数定义.yaml` |
-| 测试因子 | `tests/st/design/04_测试因子.yaml` |
-| 约束定义 | `tests/st/design/05_约束定义.yaml` |
-| 求解配置 | `tests/st/design/06_求解配置.yaml` |
-| 因子值 | `tests/st/design/07_因子值.csv`（3000 行，seed=42） |
-| L0 覆盖报告 | `tests/st/testcases/aclnnApplyFtrl_l0_coverage_report.yaml` |
-| L0/L1/L2/Directed 用例 | `tests/st/testcases/aclnnApplyFtrl_{l0,l1,l2,directed}_test_cases.csv` |
-| 直调 ST harness | `tests/st/{run.sh,CMakeLists.txt,op_host/,op_kernel/,scripts/}` |
-| 直调 case 注册表 | `tests/st/scripts/cases.py`（12 case × 3 dtype 单一真值源） |
+| 参数定义 | `tests/harness/design/03_参数定义.yaml` |
+| 测试因子 | `tests/harness/design/04_测试因子.yaml` |
+| 约束定义 | `tests/harness/design/05_约束定义.yaml` |
+| 求解配置 | `tests/harness/design/06_求解配置.yaml` |
+| 因子值 | `tests/harness/design/07_因子值.csv`（3000 行，seed=42） |
+| L0 覆盖报告 | `tests/harness/testcases/aclnnApplyFtrl_l0_coverage_report.yaml` |
+| L0/L1/L2/Directed 用例 | `tests/harness/testcases/aclnnApplyFtrl_{l0,l1,l2,directed}_test_cases.csv` |
+| 直调 ST harness | `tests/harness/{run.sh,CMakeLists.txt,scripts/}` |
+| 直调 case 注册表 | `tests/harness/scripts/cases.py`（12 case × 3 dtype 单一真值源） |
 
-> 注：`aclnnApplyFtrl_*` CSV 为测试设计阶段（1.4）产出的因子/用例矩阵，文件名沿用历史命名。ApplyFtrl 无 aclnn 接口，实际执行载体为 `tests/st/` 直调 harness；CSV 用例矩阵的**覆盖设计**（rank/shape/dtype/边界/极端）不变，directed + L0 契约用例的真机执行经由直调 harness 承载（见 §8.1）。
+> 注：`aclnnApplyFtrl_*` CSV 为测试设计阶段（1.4）产出的因子/用例矩阵，文件名沿用历史命名。ApplyFtrl 无 aclnn 接口，实际执行载体为 `tests/harness/` 直调 harness；CSV 用例矩阵的**覆盖设计**（rank/shape/dtype/边界/极端）不变，directed + L0 契约用例的真机执行经由直调 harness 承载（见 §8.1）。
 
 ---
 
@@ -228,4 +228,4 @@ directed（BND/EXT）与 L0 核心用例通过直调 harness 的 12 个 case（�
 |---|---|---|---|
 | v1.0 | — | 初版测试设计（1.4，以 aclnn 两段式为默认调用载体假设） | 1.4 测试设计 |
 | v1.1 | 2026-07-28 | **调用方式变更：aclnn 两段式 → graph/kernel 直调**。ApplyFtrl A5 基线经 git 确认**无 op_api/aclnn 接口**，aclnn ST 在 --real 模式无法编译（无 op_api，CMake exit 1）。测试载体改为复用 probe_full_chain 直调 harness 范式（`#include apply_ftrl_regbase.h`，device pass 执行 `Process()`，`<<<>>>` 启动 per-dtype kernel，CPU FP32 Golden 对拍）。移除 aclnn 错误码（161001/161002）层，异常语义下沉为 host 参数/shape 校验（由 UT host 校验分支覆盖）。**用例覆盖设计（§3 矩阵/边界/极端、§4 精度标准、§5 Golden 语义）保持不变**，仅调用载体与异常承载方式调整。新增 §8.1 直调 ST 用例映射。真机验收：Ascend950PR device 0，36 组（12 case × 3 dtype）100% 通过，见 `tests/reports/ST_DIRECT_INVOKE_ACCEPTANCE.md`。 | 用户决策（DESIGN v1.1 路线，2026-07-28） |
-| v1.2 | 2026-07-29 | **黑盒证据链全量化（CP2 门禁）**：直调 harness 泛化为 CSV 驱动（`tests/st/scripts/{csv_case,gen_data_csv,run_all_cases}.py`），逐行消费 4 份设计 CSV 全部 **537 行**（L0 32 + L1 500 + L2 5），在真机 Ascend950PR device 0 上端到端执行——ORACLE 行启动生产 RegBase kernel + FP32 Golden 三路回写对拍（per-dtype max_relative + Inf/NaN 分类）、EMPTY 行 returns_empty 结构性通过、NEGATIVE 行（L2 5 条 + BND_006）host 校验拒绝非法输入即通过。**结果 537/537 全通过**（`tests/st/results/st_dev_result.json` status=passed，route=st_real）。新增分级 `level` 列（directed 19 并入 L0）、`tests/st/case_manifest.json`、本文 §6 `blackbox_case_targets` 标记（L0 32/L1 500/L2 5，与 CSV/manifest/result per-level 逐项一致）。ApplyFtrl 为纯逐元素算子，L1 大 shape 按 `EXEC_NUMEL_CAP=1<<20` 下采样执行（design_numel/exec_numel 逐例透明记录，逐元素语义与 numel 无关，不隐藏）。**覆盖设计不变**，仅将真机执行从 36 组扩展为 537 行全量证据。见 `tests/reports/ST_DIRECT_INVOKE_ACCEPTANCE.md` 与 `tests/reports/st_full_run_537.log`。 | CP2 黑盒证据校验（validate-workflow-state.py --stage cp2） |
+| v1.2 | 2026-07-29 | **黑盒证据链全量化（CP2 门禁）**：直调 harness 泛化为 CSV 驱动（`tests/harness/scripts/{csv_case,gen_data_csv,run_all_cases}.py`），逐行消费 4 份设计 CSV 全部 **537 行**（L0 32 + L1 500 + L2 5），在真机 Ascend950PR device 0 上端到端执行——ORACLE 行启动生产 RegBase kernel + FP32 Golden 三路回写对拍（per-dtype max_relative + Inf/NaN 分类）、EMPTY 行 returns_empty 结构性通过、NEGATIVE 行（L2 5 条 + BND_006）host 校验拒绝非法输入即通过。**结果 537/537 全通过**（`tests/harness/results/st_dev_result.json` status=passed，route=st_real）。新增分级 `level` 列（directed 19 并入 L0）、`tests/harness/case_manifest.json`、本文 §6 `blackbox_case_targets` 标记（L0 32/L1 500/L2 5，与 CSV/manifest/result per-level 逐项一致）。ApplyFtrl 为纯逐元素算子，L1 大 shape 按 `EXEC_NUMEL_CAP=1<<20` 下采样执行（design_numel/exec_numel 逐例透明记录，逐元素语义与 numel 无关，不隐藏）。**覆盖设计不变**，仅将真机执行从 36 组扩展为 537 行全量证据。见 `tests/reports/ST_DIRECT_INVOKE_ACCEPTANCE.md` 与 `tests/reports/st_full_run_537.log`。 | CP2 黑盒证据校验（validate-workflow-state.py --stage cp2） |

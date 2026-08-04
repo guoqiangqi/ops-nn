@@ -5,7 +5,7 @@
 ## 目录结构
 
 ```
-tests/st/
+tests/harness/
 ├── design/                          # 设计中间产物（8 步流水线）
 │   ├── 03_参数定义.yaml             # 8 tensor 输入 + useLocking + out
 │   ├── 04_测试因子.yaml             # 63 因子（dtype/shape/dimensions/value_range/format/exist）

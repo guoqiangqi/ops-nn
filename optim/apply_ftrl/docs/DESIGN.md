@@ -543,7 +543,8 @@ fp16/bf16: ubFormer = UB_CAP_FP16BF16 = 4096 → 4096 × 44 B = 176 KB ≤ 248 K
 - `op_kernel/`：arch35 RegBase kernel（VF `__VEC_SCOPE__` 计算体，替换 atvoss DAG + `ElementwiseSch`），三路原地回写
 - `op_graph/`：图模式适配（`apply_ftrl_proto.h`，`REG_OP(ApplyFtrl)`），对外调用主入口
 - `tests/ut/`：Host UT
-- `tests/st/`：ST 用例（graph 图模式 / kernel 直调，复用 `probe/probe_full_chain/` 直调范式；三 dtype + 边界 + 退化输入 + 标量广播）
+- `tests/st/`：上库 ST 用例（`arch35/` TTK kernel 直调 CSV）
+- `tests/harness/`：本地直调 harness（复用 `probe/probe_full_chain/` 直调范式；三 dtype + 边界 + 退化输入 + 标量广播）
 - `CMakeLists.txt`：构建配置
 - `README.md`：算子说明
 - `docs/TEST.md`：测试设计文档

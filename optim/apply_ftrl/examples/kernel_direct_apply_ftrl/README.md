@@ -7,7 +7,7 @@
 - ApplyFtrl 为 **RegBase 重写 + 原地开发**，走 **路线B**：**不暴露 aclnn / op_api / torch_npu 接口**，与原始 A5 完全一致（原始 A5 从来没有 `aclnnApplyFtrl` 两段式接口，git 历史已确认）。
 - 因此标准工作流模板中的 `examples/test_aclnn_apply_ftrl.cpp`（依赖 `aclnnApplyFtrlGetWorkspaceSize` / `aclnnApplyFtrl` 两段式接口）在路线B 下**结构性无法生成**——补 aclnn 会直接违背路线B 与 A5 一致性，故**不提供** `test_aclnn_*.cpp`。
 - `docs/aclnnApplyFtrl.md` 仅作为**公式/参数/dtype/约束的数学契约参考**，其中描述的 aclnn 接口在路线B 下并未实际暴露。
-- 本示例改为提供**与生产同路径的 kernel 直调示例**：host 下发 + 直接 `#include` 生产 RegBase kernel 头 + 一组输入 + 三路原地回写结果打印/校验。该范式复用已在 Ascend950PR 真机验证过的 `tests/st` 与 `probe/probe_full_chain` 直调 harness。
+- 本示例改为提供**与生产同路径的 kernel 直调示例**：host 下发 + 直接 `#include` 生产 RegBase kernel 头 + 一组输入 + 三路原地回写结果打印/校验。该范式复用已在 Ascend950PR 真机验证过的 `tests/harness` 与 `probe/probe_full_chain` 直调 harness。
 
 > `examples/test_geir_apply_ftrl.cpp` 为原始 A5 模板遗留的图模式示例，依赖 `op_graph/apply_ftrl_proto.h` 构图路径；它不是本次 RegBase 重写的生产调用路径，生产调用路径以本目录 kernel 直调为准。
 

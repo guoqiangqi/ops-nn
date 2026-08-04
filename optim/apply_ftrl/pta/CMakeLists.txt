@@ -12,7 +12,7 @@
 # apply_ftrl PTA (PyTorch Adapter) — kernel 直调 单一实现.
 # ----------------------------------------------------------------------------
 #   本目录是 ApplyFtrl 直调流程的唯一实现（op_host + op_kernel），examples/ 与
-#   tests/st/ 直接引用这里的 .asc 源，不再各自拷贝。本 CMake 产出两个消费端：
+#   tests/harness/ 直接引用这里的 .asc 源，不再各自拷贝。本 CMake 产出两个消费端：
 #     * apply_ftrl_direct  —— CLI 直调 harness（example/ST 共用可执行）
 #     * apply_ftrl_pta.so  —— torch_npu pybind 适配层（PyTorch Adapter）
 #
