@@ -369,14 +369,6 @@ inline void* GetOpApiFuncAddr(const char* api_name)
         }
     }
 
-    static auto nn_op_api_handler = GetOpApiLibHandler(GetNnOpApiLibName());
-    if (nn_op_api_handler != nullptr) {
-        auto func_addr = GetOpApiFuncAddrInLib(nn_op_api_handler, GetNnOpApiLibName(), api_name);
-        if (func_addr != nullptr) {
-            return func_addr;
-        }
-    }
-
     static auto op_api_handler = GetOpApiLibHandler(GetOpApiLibName());
     if (op_api_handler == nullptr) {
         return nullptr;
