@@ -117,14 +117,32 @@ aclnnStatus aclnnNonzeroV2GetWorkspaceSize(const aclTensor* self, aclTensor* out
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 还原out的StorageShape和OriginalShape为ViewShape
-    auto outViewShape = out->GetViewShape();
-    out->SetStorageShape(outViewShape);
-    out->SetOriginalShape(outViewShape);
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        auto outContiguous = l0op::Contiguous(out, uniqueExecutor.get());
+        CHECK_RET(outContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto outC = const_cast<aclTensor*>(outContiguous);
 
-    // 调用主体计算函数
-    out = l0op::Nonzero(selfContiguous, out, uniqueExecutor.get(), true);
-    CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 还原out的StorageShape和OriginalShape为ViewShape
+        auto outCViewShape = outC->GetViewShape();
+        outC->SetStorageShape(outCViewShape);
+        outC->SetOriginalShape(outCViewShape);
+
+        // 调用主体计算函数
+        outC = l0op::Nonzero(selfContiguous, outC, uniqueExecutor.get(), true);
+        CHECK_RET(outC != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto viewCopyResult = l0op::ViewCopy(outC, out, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        // 还原out的StorageShape和OriginalShape为ViewShape
+        auto outViewShape = out->GetViewShape();
+        out->SetStorageShape(outViewShape);
+        out->SetOriginalShape(outViewShape);
+
+        // 调用主体计算函数
+        out = l0op::Nonzero(selfContiguous, out, uniqueExecutor.get(), true);
+        CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
