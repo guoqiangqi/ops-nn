@@ -387,9 +387,39 @@ bool BatchMatMulReduceFusionCheck(const GNode& bmmNode, const BatchMatMulToMulAr
     return true;
 }
 
-bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args, const TensorDesc& inputDescX1,
-                const TensorDesc& inputDescX2, const TensorDesc& outputDesc)
+bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args)
 {
+    // 获取输入/输出 desc
+    TensorDesc inputDescX1;
+    TensorDesc inputDescX2;
+    TensorDesc outputDesc;
+    if (bmmNode.GetInputDesc(kX1InputIdx, inputDescX1) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get x1 input desc failed.");
+        return false;
+    }
+    if (bmmNode.GetInputDesc(kX2InputIdx, inputDescX2) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get x2 input desc failed.");
+        return false;
+    }
+    if (bmmNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get output desc failed.");
+        return false;
+    }
+
+    // 获取转置属性
+    args.matmulFlag = IsMatMulType(bmmNode);
+    const char* transStrX1 = args.matmulFlag ? "transpose_x1" : "adj_x1";
+    const char* transStrX2 = args.matmulFlag ? "transpose_x2" : "adj_x2";
+    if (bmmNode.GetAttr(transStrX1, args.adjX1) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get %s attr failed.", transStrX1);
+        return false;
+    }
+    if (bmmNode.GetAttr(transStrX2, args.adjX2) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get %s attr failed.", transStrX2);
+        return false;
+    }
+
+    // 平台校验
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
@@ -400,6 +430,7 @@ bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args, const TensorDe
         return false;
     }
 
+    // shape 校验
     if (IsUnknownShape(inputDescX1.GetShape()) || IsUnknownShape(inputDescX2.GetShape()) ||
         IsUnknownShape(outputDesc.GetShape())) {
         return false;
@@ -407,6 +438,8 @@ bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args, const TensorDe
     if (bmmNode.GetInputsSize() > kInputSizeWithoutBias) {
         return false;
     }
+
+    // 计算 M/K/N
     std::vector<int64_t> inputShapeX1 = inputDescX1.GetShape().GetDims();
     std::vector<int64_t> inputShapeX2 = inputDescX2.GetShape().GetDims();
     int64_t inputShapeSizeX1 = static_cast<int64_t>(inputShapeX1.size());
@@ -415,46 +448,19 @@ bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args, const TensorDe
     args.k = args.adjX1 ? inputShapeX1[inputShapeSizeX1 - kSecondLast] : inputShapeX1[inputShapeSizeX1 - kLastOne];
     args.n = args.adjX2 ? inputShapeX2[inputShapeSizeX2 - kSecondLast] : inputShapeX2[inputShapeSizeX2 - kLastOne];
 
+    // 平台 dtype/shape 条件
     if (!CheckSocNeedBatchMatMulToMul(platformInfo, args, inputDescX1.GetDataType(), inputDescX2.GetDataType(),
                                       outputDesc.GetDataType(), inputShapeX1, inputShapeX2)) {
         return false;
     }
 
+    // K == 1
     if (args.k != 1) {
         return false;
     }
     if (!args.matmulFlag) {
         args.batchX1.assign(inputShapeX1.begin(), inputShapeX1.end() - kSecondLast);
         args.batchX2.assign(inputShapeX2.begin(), inputShapeX2.end() - kSecondLast);
-    }
-    return true;
-}
-
-bool ValidateNodeInputs(const GNode& matchedNode, BatchMatMulToMulArgs& args, TensorDesc& x1Desc, TensorDesc& x2Desc,
-                        TensorDesc& outputDesc)
-{
-    if (matchedNode.GetInputDesc(kX1InputIdx, x1Desc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Get x1 input desc failed.");
-        return false;
-    }
-    if (matchedNode.GetInputDesc(kX2InputIdx, x2Desc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Get x2 input desc failed.");
-        return false;
-    }
-    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Get output desc failed.");
-        return false;
-    }
-    args.matmulFlag = IsMatMulType(matchedNode);
-    const char* transStrX1 = args.matmulFlag ? "transpose_x1" : "adj_x1";
-    const char* transStrX2 = args.matmulFlag ? "transpose_x2" : "adj_x2";
-    if (matchedNode.GetAttr(transStrX1, args.adjX1) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Get %s attr failed.", transStrX1);
-        return false;
-    }
-    if (matchedNode.GetAttr(transStrX2, args.adjX2) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Get %s attr failed.", transStrX2);
-        return false;
     }
     return true;
 }
@@ -542,19 +548,12 @@ bool BatchMatMulToMulFusionPass::MeetRequirements(const std::unique_ptr<MatchRes
     GNode matchedNode = nodeIo.node;
 
     BatchMatMulToMulArgs args;
-    TensorDesc inputDescX1;
-    TensorDesc inputDescX2;
-    TensorDesc outputDesc;
-    if (!ValidateNodeInputs(matchedNode, args, inputDescX1, inputDescX2, outputDesc)) {
+    if (!NeedFusion(matchedNode, args)) {
         return false;
     }
 
     // BatchMatMulReduceFusion fusion b,k,m --> b*k,m, in those cases, BatchMatMul2MulFusionPass must not be trigged.
     if (!args.matmulFlag && BatchMatMulReduceFusionCheck(matchedNode, args)) {
-        return false;
-    }
-
-    if (!NeedFusion(matchedNode, args, inputDescX1, inputDescX2, outputDesc)) {
         return false;
     }
     return true;
@@ -569,15 +568,21 @@ std::unique_ptr<Graph> BatchMatMulToMulFusionPass::Replacement(const std::unique
     }
     GNode matchedNode = nodeIo.node;
 
+    // MeetRequirements 已校验过节点合法性，此处只获取 desc
     BatchMatMulToMulArgs args;
+    args.matmulFlag = IsMatMulType(matchedNode);
+    const char* transStrX1 = args.matmulFlag ? "transpose_x1" : "adj_x1";
+    const char* transStrX2 = args.matmulFlag ? "transpose_x2" : "adj_x2";
+    matchedNode.GetAttr(transStrX1, args.adjX1);
+    matchedNode.GetAttr(transStrX2, args.adjX2);
+
     TensorDesc inputDescX1;
     TensorDesc inputDescX2;
     TensorDesc outputDesc;
-    if (!ValidateNodeInputs(matchedNode, args, inputDescX1, inputDescX2, outputDesc)) {
-        return nullptr;
-    }
+    matchedNode.GetInputDesc(kX1InputIdx, inputDescX1);
+    matchedNode.GetInputDesc(kX2InputIdx, inputDescX2);
+    matchedNode.GetOutputDesc(0, outputDesc);
 
-    // recompute args (NeedFusion was already passed in MeetRequirements)
     std::vector<int64_t> inputShapeX1 = inputDescX1.GetShape().GetDims();
     std::vector<int64_t> inputShapeX2 = inputDescX2.GetShape().GetDims();
     int64_t inputShapeSizeX1 = static_cast<int64_t>(inputShapeX1.size());
