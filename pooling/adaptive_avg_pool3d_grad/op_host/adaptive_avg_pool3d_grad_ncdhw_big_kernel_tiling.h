@@ -107,6 +107,8 @@ protected:
 
     void InitializationVars();
     void DoBufferCalculate();
+    int64_t GetIndexBytes() const;
+    int64_t GetPackedVectorLanes() const;
     bool IsMeetTargetCoreNum();
     bool IsMeetUBSize();
     bool TrySplitNC();

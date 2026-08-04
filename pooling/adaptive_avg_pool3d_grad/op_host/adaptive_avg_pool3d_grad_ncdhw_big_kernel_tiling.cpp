@@ -69,6 +69,39 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
 }
 
+int64_t AdaptiveAvgPool3dGradTilingBigKernel::GetIndexBytes() const
+{
+    int64_t outDataCount = gradOutputN * gradOutputC * gradOutputD * gradOutputH * gradOutputW;
+    int64_t inDataCount = gradInputN * gradInputC * gradInputD * gradInputH * gradInputW;
+    bool needInt64 = (outDataCount > MAX_INT32 || inDataCount > MAX_INT32 ||
+                      gradInputD * gradOutputD > MAX_INT32 || gradInputH * gradOutputH > MAX_INT32 ||
+                      gradInputW * gradOutputW > MAX_INT32);
+    return needInt64 ? INT64_SIZE : INT32_SIZE;
+}
+
+// Mirrors the branch selection in the kernel's DoGradInputAccUb and returns how many vector lanes
+// that branch keeps busy. The window is clamped to the tile (CalAndCopyGradInputStAndEdSingle), so
+// the packing factor must be derived from the post-tiling extents, not from the full kernel.
+int64_t AdaptiveAvgPool3dGradTilingBigKernel::GetPackedVectorLanes() const
+{
+    const int64_t indexBytes = GetIndexBytes();
+    const int64_t vlFull = baseData.vRegSize / indexBytes;
+    const int64_t tileKernelD = std::min(kernelD, splitData.dOutputInner);
+    const int64_t tileKernelH = std::min(kernelH, splitData.hOutputInner);
+    const int64_t tileKernelW = std::min(kernelW, splitData.wOutputInner);
+
+    if (tileKernelW * DOUBLE_BUFFER * indexBytes > baseData.vRegSize) {
+        return std::min(tileKernelW, vlFull);
+    }
+    if (tileKernelH * tileKernelW * DOUBLE_BUFFER * indexBytes > baseData.vRegSize) {
+        return (vlFull / tileKernelW) * tileKernelW;
+    }
+    if (tileKernelD * tileKernelH * tileKernelW * DOUBLE_BUFFER * indexBytes > baseData.vRegSize) {
+        return (vlFull / (tileKernelH * tileKernelW)) * tileKernelH * tileKernelW;
+    }
+    return tileKernelD * tileKernelH * tileKernelW;
+}
+
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
 {
     InitializationVars();
@@ -78,8 +111,7 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
     kernelD = Ops::Base::CeilDiv(gradOutputD, gradInputD);
     kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
-    if ((kernelD * kernelH * kernelW < ADAPTIVE_BIG_KERNEL_SIZE) ||
-        (kernelW <= (baseData.vRegSize / baseData.inputBytes / DOUBLE_BUFFER))) {
+    if (kernelD * kernelH * kernelW < ADAPTIVE_BIG_KERNEL_SIZE) {
         return false;
     }
 
@@ -88,7 +120,22 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
     splitData.hOutputInner = 1;
     splitData.wOutputInner = std::min(gradOutputW, baseData.proDataNumInOneBeatT2);
     DoBufferCalculate();
-    return splitData.totalBufferSize <= baseData.availableUb;
+    if (splitData.totalBufferSize > baseData.availableUb) {
+        return false;
+    }
+
+    // A kernel wide enough in W fills the vector on its own through the W-split branch.
+    if (kernelW > (baseData.vRegSize / baseData.inputBytes / DOUBLE_BUFFER)) {
+        return true;
+    }
+
+    // Narrow W is still profitable when the H/D extents can be packed into the register: the
+    // HW-packed and DHW-packed branches exist for exactly this shape. They only pay off if the
+    // tiling keeps the covering window inside one tile -- once SearchBestTiling has to drive
+    // dOutputInner and hOutputInner down to 1, the per-tile window collapses to kernelW lanes and
+    // every gradInput point is revisited once per tile it spans, which loses to the SIMT template.
+    SearchBestTiling();
+    return GetPackedVectorLanes() * DOUBLE_BUFFER >= baseData.vRegSize / GetIndexBytes();
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsMeetTargetCoreNum()
