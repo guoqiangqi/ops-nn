@@ -474,6 +474,8 @@ ge::graphStatus GatherElementsTiling::Init()
 ge::graphStatus GatherElementsTiling::SetKernelTiling()
 {
     tilingContext_->SetBlockDim(tilingData_.get_need_core_num());
+    size_t* currentWorkSpace = tilingContext_->GetWorkspaceSizes(1);
+    currentWorkSpace[0] = compileInfo_->sysWorkspaceSize;
     tilingData_.SaveToBuffer(tilingContext_->GetRawTilingData()->GetData(),
                              tilingContext_->GetRawTilingData()->GetCapacity());
     tilingContext_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
@@ -559,6 +561,8 @@ ge::graphStatus TilingPrepare4GatherElements(gert::TilingParseContext *context)
     OP_CHECK_IF((compileInfo->ub_size <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size"),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu", compileInfo->ub_size);
+    compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    OP_LOGD(context->GetNodeName(), "sysWorkspaceSize is %lu", compileInfo->sysWorkspaceSize);
     OP_LOGD(context->GetNodeName(), "Tiling prepare for gather elements end.");
     return ge::GRAPH_SUCCESS;
 }

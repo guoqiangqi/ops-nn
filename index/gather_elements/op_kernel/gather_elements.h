@@ -222,7 +222,9 @@ private:
         TBuf<TPosition::VECCALC> xBuf;
         pipe_->InitBuffer(xBuf, xAligned * sizeof(X_T));
         auto xUb = xBuf.Get<X_T>();
-        DataCopy(xUb, xGm_, xAligned);
+        DataCopyPadExtParams<X_T> padParams = {true, 0, 0, static_cast<X_T>(0)};
+        DataCopyExtParams copyParams = {1, static_cast<uint32_t>(xAligned * sizeof(X_T)), 0, 0, 0};
+        DataCopyPad(xUb, xGm_, copyParams, padParams);
         SyncM2toV();
 
         int64_t coreBase = blockIdx * indicesNumEachCore_;
@@ -266,7 +268,11 @@ private:
         auto idxUb = idxBuf.Get<INDEX_T>();
         auto resUb = resBuf.Get<X_T>();
 
-        DataCopy(idxUb, indexGm_[startOffset], idxAligned);
+        {
+            DataCopyPadExtParams<INDEX_T> padParams = {true, 0, 0, static_cast<INDEX_T>(0)};
+            DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(INDEX_T)), 0, 0, 0};
+            DataCopyPad(idxUb, indexGm_[startOffset], copyParams, padParams);
+        }
         SyncM2toV();
 
         for (int64_t i = 0; i < count; i++) {
@@ -284,7 +290,8 @@ private:
         }
 
         SyncVtoM3();
-        DataCopy(yGm_[startOffset], resUb, resAligned);
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(count * sizeof(X_T)), 0, 0};
+        DataCopyPad<X_T>(yGm_[startOffset], resUb, copyParams);
     }
 
     __aicore__ inline void ProcessSlicedX(int64_t paramsAxis, int64_t paramsRow,
@@ -340,7 +347,11 @@ private:
         auto idxUb = idxBuf.Get<INDEX_T>();
         auto resUb = resBuf.Get<X_T>();
 
-        DataCopy(idxUb, indexGm_[startOffset], idxAligned);
+        {
+            DataCopyPadExtParams<INDEX_T> padParams = {true, 0, 0, static_cast<INDEX_T>(0)};
+            DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(INDEX_T)), 0, 0, 0};
+            DataCopyPad(idxUb, indexGm_[startOffset], copyParams, padParams);
+        }
         SyncM2toV();
 
         for (int64_t s = 0; s < sliceNum; s++) {
@@ -348,7 +359,11 @@ private:
             int64_t sliceOffset = s * sliceOnce;
             uint32_t curAligned = DivCeil(curThick, blockSizeX) * blockSizeX;
 
-            DataCopy(xUb, xGm_[sliceOffset], curAligned);
+            {
+                DataCopyPadExtParams<X_T> padParams = {true, 0, 0, static_cast<X_T>(0)};
+                DataCopyExtParams copyParams = {1, static_cast<uint32_t>(curThick * sizeof(X_T)), 0, 0, 0};
+                DataCopyPad(xUb, xGm_[sliceOffset], copyParams, padParams);
+            }
             SyncM2toV();
 
             for (int64_t i = 0; i < count; i++) {
@@ -370,7 +385,8 @@ private:
         }
 
         SyncVtoM3();
-        DataCopy(yGm_[startOffset], resUb, resAligned);
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(count * sizeof(X_T)), 0, 0};
+        DataCopyPad<X_T>(yGm_[startOffset], resUb, copyParams);
     }
 
     __aicore__ inline void ProcessLargeX(int64_t paramsAxis, int64_t paramsRow,
@@ -412,7 +428,11 @@ private:
         pipe_->InitBuffer(idxBuf, idxAligned * sizeof(INDEX_T));
         auto idxUb = idxBuf.Get<INDEX_T>();
 
-        DataCopy(idxUb, indexGm_[startOffset], idxAligned);
+        {
+            DataCopyPadExtParams<INDEX_T> padParams = {true, 0, 0, static_cast<INDEX_T>(0)};
+            DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(INDEX_T)), 0, 0, 0};
+            DataCopyPad(idxUb, indexGm_[startOffset], copyParams, padParams);
+        }
         SyncM2toV();
 
         for (int64_t i = 0; i < count; i++) {
@@ -457,47 +477,60 @@ private:
         int64_t coreNum = needCoreNum_;
         if (numTasks <= 0) return;
 
+        int64_t rowsPerTask = repeatPerCore_ > 0 ? repeatPerCore_ : 1;
+
         int64_t blockSizeX = BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T));
         int64_t blockSizeIdx = BLOCK_SIZE / static_cast<int32_t>(sizeof(INDEX_T));
         int64_t blockSizeIdx32 = BLOCK_SIZE / static_cast<int32_t>(sizeof(int32_t));
 
+        uint32_t xAligned = DivCeil(paramsAxis, blockSizeX) * blockSizeX;
+        uint32_t idxAligned = DivCeil(indicesAxis, blockSizeIdx) * blockSizeIdx;
+        uint32_t resAligned = DivCeil(indicesAxis, blockSizeX) * blockSizeX;
         uint32_t idx32Aligned = DivCeil(indicesAxis, blockSizeIdx32) * blockSizeIdx32;
+
+        TBuf<TPosition::VECCALC> xBuf;
+        TBuf<TPosition::VECCALC> idxBuf;
+        TBuf<TPosition::VECCALC> resBuf;
         TBuf<TPosition::VECCALC> idx32Buf;
+        pipe_->InitBuffer(xBuf, xAligned * sizeof(X_T));
+        pipe_->InitBuffer(idxBuf, idxAligned * sizeof(INDEX_T));
+        pipe_->InitBuffer(resBuf, resAligned * sizeof(X_T));
         pipe_->InitBuffer(idx32Buf, idx32Aligned * sizeof(int32_t));
 
         for (int64_t t = blockIdx; t < numTasks; t += coreNum) {
-            int64_t indicesGmOff = t * indicesAxis;
-            int64_t preIdx = t;
-            if (tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_DIFF_SHAPE) {
-                preIdx = MapLastAxisPreOffset(t);
+            for (int64_t r = 0; r < rowsPerTask; r++) {
+                int64_t row = t * rowsPerTask + r;
+                int64_t indicesGmOff = row * indicesAxis;
+                int64_t preIdx = row;
+                if (tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_DIFF_SHAPE) {
+                    preIdx = MapLastAxisPreOffset(row);
+                }
+                int64_t xGmOff = preIdx * paramsAxis;
+
+                auto xUb = xBuf.Get<X_T>();
+                auto idxUb = idxBuf.Get<INDEX_T>();
+                auto idx32Ub = idx32Buf.Get<int32_t>();
+                auto resUb = resBuf.Get<X_T>();
+
+                {
+                    DataCopyPadExtParams<X_T> xPadParams = {true, 0, 0, static_cast<X_T>(0)};
+                    DataCopyExtParams xCopyParams = {1, static_cast<uint32_t>(paramsAxis * sizeof(X_T)), 0, 0, 0};
+                    DataCopyPad(xUb, xGm_[xGmOff], xCopyParams, xPadParams);
+                }
+                {
+                    DataCopyPadExtParams<INDEX_T> idxPadParams = {true, 0, 0, static_cast<INDEX_T>(0)};
+                    DataCopyExtParams idxCopyParams = {1, static_cast<uint32_t>(indicesAxis * sizeof(INDEX_T)), 0, 0, 0};
+                    DataCopyPad(idxUb, indexGm_[indicesGmOff], idxCopyParams, idxPadParams);
+                }
+                SyncM2toV();
+
+                GatherRow(xUb, idxUb, idx32Ub, resUb, paramsAxis, indicesAxis,
+                          tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_GATHER);
+
+                SyncVtoM3();
+                DataCopyParams copyParams = {1, static_cast<uint16_t>(indicesAxis * sizeof(X_T)), 0, 0};
+                DataCopyPad<X_T>(yGm_[indicesGmOff], resUb, copyParams);
             }
-            int64_t xGmOff = preIdx * paramsAxis;
-
-            uint32_t xAligned = DivCeil(paramsAxis, blockSizeX) * blockSizeX;
-            uint32_t idxAligned = DivCeil(indicesAxis, blockSizeIdx) * blockSizeIdx;
-            uint32_t resAligned = DivCeil(indicesAxis, blockSizeX) * blockSizeX;
-
-            TBuf<TPosition::VECCALC> xBuf;
-            TBuf<TPosition::VECCALC> idxBuf;
-            TBuf<TPosition::VECCALC> resBuf;
-            pipe_->InitBuffer(xBuf, xAligned * sizeof(X_T));
-            pipe_->InitBuffer(idxBuf, idxAligned * sizeof(INDEX_T));
-            pipe_->InitBuffer(resBuf, resAligned * sizeof(X_T));
-
-            auto xUb = xBuf.Get<X_T>();
-            auto idxUb = idxBuf.Get<INDEX_T>();
-            auto idx32Ub = idx32Buf.Get<int32_t>();
-            auto resUb = resBuf.Get<X_T>();
-
-            DataCopy(xUb, xGm_[xGmOff], xAligned);
-            DataCopy(idxUb, indexGm_[indicesGmOff], idxAligned);
-            SyncM2toV();
-
-            GatherRow(xUb, idxUb, idx32Ub, resUb, paramsAxis, indicesAxis,
-                      tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_GATHER);
-
-            SyncVtoM3();
-            DataCopy(yGm_[indicesGmOff], resUb, resAligned);
         }
     }
 

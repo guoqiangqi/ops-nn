@@ -27,6 +27,7 @@ namespace optiling {
 struct GatherElementsCompileInfo {
   int32_t core_num;
   int32_t ub_size;
+  uint64_t sysWorkspaceSize;
 };
 
 BEGIN_TILING_DATA_DEF(GatherElementsTilingData)
