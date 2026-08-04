@@ -12,6 +12,7 @@
 #include "fused_mul_apply_momentum_tiling_arch35.h"
 #include "optim/fused_mul_apply_momentum/op_kernel/arch35/fused_mul_apply_momentum_struct.h"
 #include <algorithm>
+#include <set>
 
 using namespace ge;
 
@@ -23,6 +24,7 @@ namespace fused_mul_apply_momentum {
 
 constexpr int64_t kUBAlignBytes = 32;
 constexpr int64_t kCompDtypeSize = 4; // FP32 internal computation dtype
+constexpr size_t MAX_DIM_NUM = 8;
 
 bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
                          const std::vector<std::vector<int64_t>>& padded_out, int64_t max_rank)
@@ -276,6 +278,7 @@ FusedMulApplyMomentumTiling::FusedMulApplyMomentumTiling(gert::TilingContext* ct
 
 ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
 {
+    const char* opName = ctx_->GetNodeName();
     auto compileInfo = reinterpret_cast<const FusedMulApplyMomentumCompileInfo*>(ctx_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
 
@@ -288,6 +291,15 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
             dims.push_back(s.GetDim(d));
         rawInputShapes_.push_back(dims);
     }
+
+    auto firstInputShape = ctx_->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(ctx_, firstInputShape);
+    auto varShape = firstInputShape->GetStorageShape();
+    if (varShape.GetDimNum() > MAX_DIM_NUM) {
+        OP_LOGE(opName, "The dim num of var must be less than or equal to 8, got %zu", varShape.GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+
     for (size_t i = 0; i < ctx_->GetComputeNodeInfo()->GetOutputsNum(); ++i) {
         auto shape = ctx_->GetOutputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
@@ -301,14 +313,14 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
     auto inputDesc = ctx_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
     ge::DataType dtype = inputDesc->GetDataType();
-    if (dtype == ge::DT_FLOAT16)
-        dtypeSize_ = 2;
-    else if (dtype == ge::DT_FLOAT)
-        dtypeSize_ = 4;
-    else {
-        OP_LOGE(ctx_->GetNodeName(), "Unsupported dtype");
-        return GRAPH_FAILED;
+
+    const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
+    if (supportedDtypes.count(dtype) == 0) {
+        OP_LOGE(opName, "var dtype is unsupported, expected DT_FLOAT16, DT_FLOAT");
+        return ge::GRAPH_FAILED;
     }
+
+    dtypeSize_ = (dtype == ge::DT_FLOAT16) ? 2 : 4;
 
     constexpr size_t kNumInputs = 6;
     for (size_t i = 1; i < kNumInputs; ++i) {
@@ -316,9 +328,8 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
         ge::DataType inputDtype = desc->GetDataType();
         if (inputDtype != dtype) {
-            OP_LOGE(ctx_->GetNodeName(), "dtype mismatch: input 0 dtype %d != input %zu dtype %d",
-                    (int)dtype, i, (int)inputDtype);
-            return GRAPH_FAILED;
+            OP_LOGE(opName, "dtype mismatch: input 0 dtype %d != input %zu dtype %d", (int)dtype, i, (int)inputDtype);
+            return ge::GRAPH_FAILED;
         }
     }
 
@@ -328,8 +339,8 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
         auto format = desc->GetFormat().GetStorageFormat();
         if (format != ge::FORMAT_ND) {
-            OP_LOGE(ctx_->GetNodeName(), "input %s format not supported, only ND is supported", inputNames[i]);
-            return GRAPH_FAILED;
+            OP_LOGE(opName, "input %s format must be ND, got %d", inputNames[i], static_cast<int32_t>(format));
+            return ge::GRAPH_FAILED;
         }
     }
 
@@ -337,15 +348,17 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
     rank_ = (int64_t)maxBroShape_.size();
 
     if (rank_ > kMaxRank) {
-        OP_LOGE(ctx_->GetNodeName(), "rank %ld exceeds maximum supported rank %ld", rank_, kMaxRank);
+        OP_LOGE(opName, "rank %ld exceeds maximum supported rank %ld", rank_, kMaxRank);
         return GRAPH_FAILED;
     }
 
-    OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done rank %ld dtype %ld ub %llu core %lu", rank_, dtypeSize_,
+    OP_LOGI(opName, "GetShapeInfo done rank %ld dtype %ld ub %llu core %lu", rank_, dtypeSize_,
             (unsigned long long)compileInfo->ubSize, compileInfo->coreNum);
 
-    OP_CHECK_IF(!CheckBroadcastShape(normalInputShapes_, normalOutputShapes_, rank_),
-                OP_LOGE(ctx_->GetNodeName(), "check broadcast shape failed"), return ge::GRAPH_FAILED);
+    if (!CheckBroadcastShape(normalInputShapes_, normalOutputShapes_, rank_)) {
+        OP_LOGE(opName, "check broadcast shape failed");
+        return ge::GRAPH_FAILED;
+    }
 
     return GRAPH_SUCCESS;
 }

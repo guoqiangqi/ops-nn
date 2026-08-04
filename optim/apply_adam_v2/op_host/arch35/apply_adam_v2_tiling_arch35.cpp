@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <set>
 #include <graph/utils/type_utils.h>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -27,6 +28,8 @@ using namespace ge;
 // ============================================================
 
 namespace apply_adam_v2 {
+
+constexpr size_t MAX_DIM_NUM = 8;
 
 bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
                          const std::vector<std::vector<int64_t>>& padded_out, int64_t max_rank)
@@ -228,6 +231,8 @@ void ApplyAdamV2Tiling::SetCompileInfo(uint64_t coreNum, uint64_t ubSize, int64_
 
 ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
 {
+    const char* opName = ctx_->GetNodeName();
+
     // Read input shapes (12 inputs:
     // var,m,v,lr,beta1,beta2,epsilon,grad,max_grad_norm,global_grad_norm,weight_decay,step_size)
     for (size_t i = 0; i < ctx_->GetComputeNodeInfo()->GetInputsNum(); ++i) {
@@ -239,6 +244,15 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
             dims.push_back(s.GetDim(d));
         raw_input_shapes_.push_back(dims);
     }
+
+    auto firstInputShape = ctx_->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(ctx_, firstInputShape);
+    auto varShape = firstInputShape->GetStorageShape();
+    if (varShape.GetDimNum() > MAX_DIM_NUM) {
+        OP_LOGE(opName, "The dim num of var must be less than or equal to 8, got %zu", varShape.GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+
     // Read output shapes (3 outputs: var_out, m_out, v_out)
     for (size_t i = 0; i < ctx_->GetComputeNodeInfo()->GetOutputsNum(); ++i) {
         auto shape = ctx_->GetOutputShape(i);
@@ -254,13 +268,19 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
     auto inputDesc = ctx_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
     ge::DataType dtype = inputDesc->GetDataType();
-    if (dtype == ge::DT_FLOAT16)
-        dtype_size_ = 2;
-    else if (dtype == ge::DT_FLOAT)
-        dtype_size_ = 4;
-    else {
-        OP_LOGE(ctx_->GetNodeName(), "Unsupported dtype");
-        return GRAPH_FAILED;
+
+    const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
+    if (supportedDtypes.count(dtype) == 0) {
+        OP_LOGE(opName, "var dtype is unsupported, expected DT_FLOAT16, DT_FLOAT");
+        return ge::GRAPH_FAILED;
+    }
+
+    dtype_size_ = (dtype == ge::DT_FLOAT16) ? 2 : 4;
+
+    auto varFormat = inputDesc->GetFormat().GetStorageFormat();
+    if (varFormat != ge::FORMAT_ND) {
+        OP_LOGE(opName, "var format must be ND, got %d", static_cast<int32_t>(varFormat));
+        return ge::GRAPH_FAILED;
     }
 
     // Determine optional input presence based on input count
@@ -277,15 +297,17 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
     rank_ = (int64_t)max_bro_shape_.size();
 
     if (rank_ > kMaxRank) {
-        OP_LOGE(ctx_->GetNodeName(), "Rank %ld exceeds maximum supported rank %ld", rank_, kMaxRank);
+        OP_LOGE(opName, "Rank %ld exceeds maximum supported rank %ld", rank_, kMaxRank);
         return ge::GRAPH_FAILED;
     }
 
-    OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done rank %ld dtype %ld ub %lu core %lu adam_mode %ld", rank_,
+    OP_LOGI(opName, "GetShapeInfo done rank %ld dtype %ld ub %lu core %lu adam_mode %ld", rank_,
             dtype_size_, ub_size_, core_num_, adam_mode_flag_);
 
-    OP_CHECK_IF(!CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_),
-                OP_LOGE(ctx_->GetNodeName(), "check broadcast shape failed"), return ge::GRAPH_FAILED);
+    if (!CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_)) {
+        OP_LOGE(opName, "check broadcast shape failed");
+        return ge::GRAPH_FAILED;
+    }
 
     return GRAPH_SUCCESS;
 }
@@ -439,7 +461,7 @@ static ge::graphStatus TilingFuncApplyAdamV2(gert::TilingContext* context)
             if (modeStr == "mbart_adam") {
                 adamModeFlag = 1;
             } else if (modeStr != "adam") {
-                OP_LOGE(context->GetNodeName(), "Unsupported adam_mode: %s, only adam or mbart_adam allowed", adamMode);
+                OP_LOGE(context, "Unsupported adam_mode: %s, only adam or mbart_adam allowed", adamMode);
                 return ge::GRAPH_FAILED;
             }
         }
