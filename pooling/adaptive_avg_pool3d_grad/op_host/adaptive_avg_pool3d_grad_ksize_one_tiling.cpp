@@ -9,10 +9,10 @@
  */
 
 /*!
- * \file adaptive_avg_pool3d_grad_copy_tiling.cpp
+ * \file adaptive_avg_pool3d_grad_ksize_one_tiling.cpp
  * \brief
  */
-#include "adaptive_avg_pool3d_grad_copy_tiling.h"
+#include "adaptive_avg_pool3d_grad_ksize_one_tiling.h"
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
 
@@ -26,7 +26,7 @@ static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t MIN_DATA_SIZE = 1024;
 static constexpr int64_t ALIGN_LENTH = 512;
 
-bool AdaptiveAvgPool3dGradTilingCopy::IsCapable()
+bool AdaptiveAvgPool3dGradTilingKsizeOne::IsCapable()
 {
     // kernel=1 in all dims means x_grad == y_grad, a pure memcpy
     if (inputData.dX != inputData.dGrad || inputData.hX != inputData.hGrad || inputData.wX != inputData.wGrad) {
@@ -35,14 +35,14 @@ bool AdaptiveAvgPool3dGradTilingCopy::IsCapable()
     return true;
 }
 
-uint64_t AdaptiveAvgPool3dGradTilingCopy::GetTilingKey() const
+uint64_t AdaptiveAvgPool3dGradTilingKsizeOne::GetTilingKey() const
 {
     uint32_t idxDtype = TPL_INT32;
     uint32_t isChannelLast = (inputData.inputFormat == ge::Format::FORMAT_NDHWC) ? 1 : 0;
-    return GET_TPL_TILING_KEY(TPL_COPY_KERNEL, idxDtype, isChannelLast);
+    return GET_TPL_TILING_KEY(TPL_KSIZE_ONE_KERNEL, idxDtype, isChannelLast);
 }
 
-void AdaptiveAvgPool3dGradTilingCopy::DoUBTiling()
+void AdaptiveAvgPool3dGradTilingKsizeOne::DoUBTiling()
 {
     int64_t inputBytes = (inputData.inputDtype == ge::DT_FLOAT) ? FLOAT32_SIZE : FLOAT16_SIZE;
     ubFactor_ = (ubSize_ - UB_RESVERVED_SIZE) / BUFFER_NUM / inputBytes;
@@ -60,12 +60,12 @@ void AdaptiveAvgPool3dGradTilingCopy::DoUBTiling()
     tailCoreTailUbFactor_ = tailBlockFactor_ - (tailCoreLoop_ - 1) * ubFactor_;
 }
 
-ge::graphStatus AdaptiveAvgPool3dGradTilingCopy::DoOpTiling()
+ge::graphStatus AdaptiveAvgPool3dGradTilingKsizeOne::DoOpTiling()
 {
     DoUBTiling();
 
-    AdaptiveAvgPool3dGradCopyTilingDataV35* tilingData =
-        context_->GetTilingData<AdaptiveAvgPool3dGradCopyTilingDataV35>();
+    AdaptiveAvgPool3dGradKsizeOneTilingDataV35* tilingData =
+        context_->GetTilingData<AdaptiveAvgPool3dGradKsizeOneTilingDataV35>();
     tilingData->usedCoreNum = usedCoreNum_;
     tilingData->blockFactor = blockFactor_;
     tilingData->tailBlockFactor = tailBlockFactor_;
@@ -77,7 +77,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingCopy::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3dGradTilingCopy::GetWorkspaceSize()
+ge::graphStatus AdaptiveAvgPool3dGradTilingKsizeOne::GetWorkspaceSize()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
@@ -85,14 +85,14 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingCopy::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3dGradTilingCopy::PostTiling()
+ge::graphStatus AdaptiveAvgPool3dGradTilingKsizeOne::PostTiling()
 {
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(usedCoreNum_);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3dGradTilingCopy::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
+ge::graphStatus AdaptiveAvgPool3dGradTilingKsizeOne::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingCopy, 5);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingKsizeOne, 5);
 } // namespace optiling

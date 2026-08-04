@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file adaptive_avg_pool3d_grad_copy_tiling.h
+ * \file adaptive_avg_pool3d_grad_ksize_one_tiling.h
  * \brief
  */
 
-#ifndef ADAPTIVE_AVG_POOL3D_GRAD_COPY_TILING_H_
-#define ADAPTIVE_AVG_POOL3D_GRAD_COPY_TILING_H_
+#ifndef ADAPTIVE_AVG_POOL3D_GRAD_KSIZE_ONE_TILING_H_
+#define ADAPTIVE_AVG_POOL3D_GRAD_KSIZE_ONE_TILING_H_
 
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
@@ -24,13 +24,13 @@
 
 namespace optiling {
 
-class AdaptiveAvgPool3dGradTilingCopy : public AdaptiveAvgPool3dGradTilingBaseV35 {
+class AdaptiveAvgPool3dGradTilingKsizeOne : public AdaptiveAvgPool3dGradTilingBaseV35 {
 public:
-    explicit AdaptiveAvgPool3dGradTilingCopy(gert::TilingContext* context)
+    explicit AdaptiveAvgPool3dGradTilingKsizeOne(gert::TilingContext* context)
         : AdaptiveAvgPool3dGradTilingBaseV35(context)
     {}
 
-    ~AdaptiveAvgPool3dGradTilingCopy() override {}
+    ~AdaptiveAvgPool3dGradTilingKsizeOne() override {}
 
 protected:
     bool IsCapable() override;
@@ -54,4 +54,4 @@ protected:
 
 } // namespace optiling
 
-#endif // ADAPTIVE_AVG_POOL3D_GRAD_COPY_TILING_H_
+#endif // ADAPTIVE_AVG_POOL3D_GRAD_KSIZE_ONE_TILING_H_

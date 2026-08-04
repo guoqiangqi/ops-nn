@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file adaptive_avg_pool3d_grad_copy.h
+ * \file adaptive_avg_pool3d_grad_ksize_one.h
  * \brief pure-copy kernel for grad shape == x shape (kernel=1x1x1)
  */
 
-#ifndef ADAPTIVE_AVG_POOL3D_GRAD_COPY_H_
-#define ADAPTIVE_AVG_POOL3D_GRAD_COPY_H_
+#ifndef ADAPTIVE_AVG_POOL3D_GRAD_KSIZE_ONE_H_
+#define ADAPTIVE_AVG_POOL3D_GRAD_KSIZE_ONE_H_
 
 #include "kernel_operator.h"
 
@@ -24,9 +24,9 @@ using namespace AscendC;
 constexpr int64_t COPY_DB_BUFFER = 2;
 
 template <typename T>
-class AdaptiveAvgPool3dGradCopy {
+class AdaptiveAvgPool3dGradKsizeOne {
 public:
-    __aicore__ inline AdaptiveAvgPool3dGradCopy(TPipe* pipe, const AdaptiveAvgPool3dGradCopyTilingDataV35* tilingData)
+    __aicore__ inline AdaptiveAvgPool3dGradKsizeOne(TPipe* pipe, const AdaptiveAvgPool3dGradKsizeOneTilingDataV35* tilingData)
         : pipe_(pipe), tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR y_grad, GM_ADDR x_grad);
     __aicore__ inline void Process();
@@ -40,12 +40,12 @@ private:
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, COPY_DB_BUFFER> dataQueue_;
     GlobalTensor<T> gradGm_;
     GlobalTensor<T> xGradGm_;
-    const AdaptiveAvgPool3dGradCopyTilingDataV35* tilingData_;
+    const AdaptiveAvgPool3dGradKsizeOneTilingDataV35* tilingData_;
     int64_t blockIdx_ = 0;
 };
 
 template <typename T>
-__aicore__ inline void AdaptiveAvgPool3dGradCopy<T>::Init(GM_ADDR y_grad, GM_ADDR x_grad)
+__aicore__ inline void AdaptiveAvgPool3dGradKsizeOne<T>::Init(GM_ADDR y_grad, GM_ADDR x_grad)
 {
     blockIdx_ = GetBlockIdx();
     int64_t blockOffset = blockIdx_ * tilingData_->blockFactor;
@@ -57,7 +57,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradCopy<T>::Init(GM_ADDR y_grad, GM_ADD
 }
 
 template <typename T>
-__aicore__ inline void AdaptiveAvgPool3dGradCopy<T>::CopyIn(int64_t offset, int64_t dataLen)
+__aicore__ inline void AdaptiveAvgPool3dGradKsizeOne<T>::CopyIn(int64_t offset, int64_t dataLen)
 {
     DataCopyExtParams extParams;
     extParams.blockCount = 1;
@@ -71,7 +71,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradCopy<T>::CopyIn(int64_t offset, int6
 }
 
 template <typename T>
-__aicore__ inline void AdaptiveAvgPool3dGradCopy<T>::CopyOut(int64_t offset, int64_t dataLen)
+__aicore__ inline void AdaptiveAvgPool3dGradKsizeOne<T>::CopyOut(int64_t offset, int64_t dataLen)
 {
     DataCopyExtParams extParams;
     extParams.blockCount = 1;
@@ -84,7 +84,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradCopy<T>::CopyOut(int64_t offset, int
 }
 
 template <typename T>
-__aicore__ inline void AdaptiveAvgPool3dGradCopy<T>::Process()
+__aicore__ inline void AdaptiveAvgPool3dGradKsizeOne<T>::Process()
 {
     if (blockIdx_ >= tilingData_->usedCoreNum) {
         return;
@@ -112,4 +112,4 @@ __aicore__ inline void AdaptiveAvgPool3dGradCopy<T>::Process()
 
 } // namespace AdaptiveAvgPool3dGradOp
 
-#endif // ADAPTIVE_AVG_POOL3D_GRAD_COPY_H_
+#endif // ADAPTIVE_AVG_POOL3D_GRAD_KSIZE_ONE_H_
