@@ -1,0 +1,249 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+# ============================================================
+# apply_ftrl — L0 数学约束 spec
+# 覆盖范式: Stateful, MaskPredicate, Broadcast
+# 来源: docs/REQUIREMENTS.md + op_kernel/arch35/apply_ftrl_dag.h（功能真值）
+# ============================================================
+schema_version: 1
+
+op:
+  name: apply_ftrl
+  version: "1.0"
+  description: "In-place FTRL-proximal optimizer update of var/accum/linear (Ascend950 RegBase rewrite, functionally identical to arch35 DAG baseline)"
+  category: Stateful
+  paradigms: [Stateful, MaskPredicate, Broadcast]
+  # 无属性驱动的模式切换：MaskPredicate（|linear|>l1 分支 select）与 Broadcast（标量广播）
+  # 始终在同一 elementwise 计算链中串联执行；无横向组合（combination）语义，故不声明 paradigm_groups。
+  # stage 2 会给 combination_should_exist 的 WARN（非阻塞），此为预期。
+  error_codes:
+    - null_input
+    - shape_mismatch
+  platform_constraints:
+    supported_chips: [Ascend950PR, Ascend950DT]
+
+
+inputs:
+  # 4 个张量输入：var/accum/linear/grad 同形同 dtype ND；var/accum/linear 为原地更新状态
+  - name: var
+    role: state
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...var"]
+  - name: accum
+    role: state
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...accum"]
+  - name: linear
+    role: state
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...linear"]
+  - name: grad
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...grad"]
+  # 4 个标量输入：lr/l1/l2/lr_power，0D 或 size-1，按标量语义广播到张量 shape
+  - name: lr
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 1]
+    layout: ND
+    shape:
+      symbolic: ["...lr"]
+  - name: l1
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 1]
+    layout: ND
+    shape:
+      symbolic: ["...l1"]
+  - name: l2
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 1]
+    layout: ND
+    shape:
+      symbolic: ["...l2"]
+  - name: lr_power
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 1]
+    layout: ND
+    shape:
+      symbolic: ["...lr_power"]
+
+attributes:
+  []
+
+outputs:
+  # 显式输出 var（DAG Out0），与输入 var 原地共享内存；accum/linear 的原地回写通过 role=state 表达
+  - name: var
+    shape_rule_kind: numpy_expr
+    # 输出 var 与输入 var/accum/linear/grad 同形；引用 grad（避免输入/输出同名 var 的求值器名字遮蔽）
+    shape_rule: |
+      var.shape = grad.shape
+    dtype_rule_kind: numpy_expr
+    # 输出 var dtype = 输入 var dtype；8 输入同 dtype，引用 grad 等价（同名 var 被输出槽遮蔽）
+    dtype_rule: |
+      var.dtype = grad.dtype
+    layout: ND
+    aliasing: inplace_with(var)
+
+
+
+shape_constraints:
+  symbols: {}
+  global_constraints:
+    - "rank(var) <= 8"
+    - "shape(var) == shape(accum) == shape(linear) == shape(grad)  # 4 张量严格同形，张量间不广播"
+    - "numel(lr) == 1 and numel(l1) == 1 and numel(l2) == 1 and numel(lr_power) == 1  # 标量：0D 或 size-1"
+    - "dtype(var) == dtype(accum) == dtype(linear) == dtype(grad) == dtype(lr) == dtype(l1) == dtype(l2) == dtype(lr_power)  # 8 输入同 dtype，无隐式提升"
+  notes:
+    - "标量 lr/l1/l2/lr_power 按标量语义广播到 var 形状（基线通过 Duplicate/Muls/Adds 实现，非 tensor-tensor broadcast）"
+
+dtype_policy:
+  promotion: same_as_first_input
+  supported_combinations:
+    - {inputs: {var: bfloat16, accum: bfloat16, linear: bfloat16, grad: bfloat16, lr: bfloat16, l1: bfloat16, l2: bfloat16, lr_power: bfloat16}, outputs: {var: bfloat16}}
+    - {inputs: {var: float16, accum: float16, linear: float16, grad: float16, lr: float16, l1: float16, l2: float16, lr_power: float16}, outputs: {var: float16}}
+    - {inputs: {var: float32, accum: float32, linear: float32, grad: float32, lr: float32, l1: float32, l2: float32, lr_power: float32}, outputs: {var: float32}}
+
+
+broadcast:
+  kind: numpy
+
+math_semantics:
+  formula_kind: numpy_expr
+  # FTRL-proximal 完整更新（中间统一 FP32，末端 Cast 回原 dtype；此处以 numpy 语义表达数学真值）
+  # 步骤: accum_new = accum + grad^2
+  #       linear   = linear + grad - (accum_new^(-lr_power) - accum^(-lr_power)) / lr * var
+  #       quadratic= accum_new^(-lr_power) / lr + 2*l2
+  #       var      = (sign(linear)*l1 - linear) / quadratic  若 |linear| > l1 否则 0
+  #       accum    = accum_new  （原地回写）
+  formula: |
+    accum_new = accum + grad * grad
+    accum_new_pow = accum_new ** (-lr_power)
+    accum_pow = accum ** (-lr_power)
+    linear_new = linear + grad - (accum_new_pow - accum_pow) / lr * var
+    quadratic = accum_new_pow / lr + 2.0 * l2
+    var = np.where(np.abs(linear_new) > l1,
+                   (np.sign(linear_new) * l1 - linear_new) / quadratic,
+                   np.zeros_like(linear_new))
+
+  reference_oracle:
+    # FTRL-proximal 无单一 framework callable 精确对齐 arch35 DAG（含 sign(0)=0 与严格 |linear|>l1 分支）；
+    # 语义真值以 FP32 CPU Golden（按 formula 实现）+ invariants + boundary/extreme cases 断言。
+    framework: numpy
+    api: numpy
+    kwargs: {}
+    available_for_dtype: [float32]
+    absent: true
+
+  invariants:
+    # var 输出取值受分支约束：|linear|<=l1 处严格为 0（else 分支）
+    - name: var_zero_in_else_branch
+      kind: elementwise_eq
+      value: 0.0
+      tolerance_inherit: true
+
+
+
+numerical_stability:
+  required: false
+  techniques: []
+  affects_invariants: false
+
+numerical_tolerance:
+  # 依据 ops-precision-standard 浮点计算类（MERE/MARE 单标杆）；REQUIREMENTS §4.4
+  source: "ops-precision-standard/float_compute.md"
+  per_dtype:
+    bfloat16: {rtol: 7.8e-03, atol: 7.8e-03, metric: max_relative}   # 2^-7 ≈ 0.00781
+    float16: {rtol: 9.8e-04, atol: 9.8e-04, metric: max_relative}    # 2^-10 ≈ 0.000977
+    float32: {rtol: 1.3e-04, atol: 1.3e-04, metric: max_relative}    # 2^-13 ≈ 0.000122
+
+boundary_conditions:
+  - case: "4 张量 shape 完全一致（标准路径，无 tensor-tensor 广播）"
+    synthesize: { var.shape: "[8]" }
+    machine_check: {kind: matches_oracle}
+  - case: "rank=0 标量张量输入（var/accum/linear/grad 均 0-dim）"
+    synthesize: { var.shape: "[]" }
+    machine_check: {kind: matches_oracle}
+  - case: "空 Tensor / 0 元素输入（elementwise 无计算，输出同形空张量）"
+    synthesize: { var.shape: "[0]" }
+    machine_check: {kind: returns_empty}
+  - case: "跨调用状态保持：var/accum/linear 原地回写，第二次调用读到更新后的 state"
+    synthesize: { var.shape: "[8]" }
+    machine_check: {kind: matches_oracle}
+  - case: "标量参数按 size-1 维广播到张量（lr/l1/l2/lr_power 广播）"
+    synthesize: { var.shape: "[4, 8]" }
+    machine_check: {kind: matches_oracle}
+  - case: "张量间不可广播 → 报错（var/accum/linear/grad 形状冲突，非广播兼容）"
+    synthesize: { var.shape: "[2, 3]" }
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "|linear| == l1 相等边界（严格 > 判定，走 else 分支 var=0）"
+    synthesize: { var.shape: "[8]" }
+    machine_check: {kind: matches_oracle}
+  - case: "sign(0)=0：linear 恰为 0 时符号函数取 0（分支内 sign 语义）"
+    synthesize: { var.shape: "[8]" }
+    machine_check: {kind: matches_oracle}
+  - case: "lr=0 退化输入：公式除以 lr，产生 Inf/NaN，行为与 DAG 基线一致"
+    synthesize: { var.shape: "[8]" }
+    machine_check: {kind: matches_oracle}
+  - case: "accum=0 且 lr_power!=0 退化输入：accum^(-lr_power) 底数 0 指数负 → Inf，与基线一致"
+    synthesize: { var.shape: "[8]" }
+    machine_check: {kind: matches_oracle}
+
+extreme_inputs:
+  - case: "grad 含 NaN：NaN 沿计算链传播至 var（与基线逐位一致）"
+    synthesize:
+      shapes: { grad: "[8]" }
+      patterns:
+        - {pattern: inject_nan_one_element, target: grad}
+    machine_check: {kind: produces_nan, scope: "整张量"}
+  - case: "grad 含 +inf：grad^2 溢出为 +inf 并沿链传播"
+    synthesize:
+      shapes: { grad: "[8]" }
+      patterns:
+        - {pattern: single_pos_inf, target: grad}
+    machine_check: {kind: matches_oracle}
+  - case: "全零输入（var/accum/linear/grad 全 0）：退化路径，与基线一致"
+    synthesize:
+      shapes: { var: "[8]" }
+      patterns:
+        - {pattern: all_zero, target: var}
+    machine_check: {kind: matches_oracle}
+  - case: "全 True mask（|linear|>l1 处处成立）：var 处处走真分支 (sign*l1-linear)/quadratic"
+    synthesize:
+      shapes: { linear: "[8]" }
+      patterns:
+        - {pattern: all_same, target: linear}
+    machine_check: {kind: matches_oracle}
+  - case: "全 False mask（|linear|<=l1 处处成立）：var 处处为 0（else 分支）"
+    synthesize:
+      shapes: { linear: "[8]" }
+      patterns:
+        - {pattern: all_zero, target: linear}
+    machine_check: {kind: matches_invariant, name: var_zero_in_else_branch}
+
+determinism:
+  required: true
+  accumulation_order: none
+  partition_constraint: "各元素独立计算，多核元素级切分不改变单元素结果（无 Reduce/无跨核依赖）"
+  bitwise_reproducible: true

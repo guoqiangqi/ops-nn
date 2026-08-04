@@ -25,7 +25,6 @@
 #include "op_host/tiling_templates_registry.h"
 
 using namespace ge;
-using namespace ApplyFtrlOp;
 using namespace ApplyFtrlOpTiling;
 
 namespace optiling {
@@ -119,25 +118,111 @@ ge::graphStatus ApplyFtrlRegbaseTiling::CheckShapeAndType()
     return ge::GRAPH_SUCCESS;
 }
 
+// ---------------------------------------------------------------------------
+// Self-written elementwise core-split (replaces atvoss ElewiseBaseTiling::DoTiling).
+//
+// WHY self-written instead of atvoss: the deployed graph kernel is the hand-written RegBase
+// DB+3vf kernel (op_kernel/arch35/apply_ftrl_regbase.h), which does NOT execute the atvoss
+// DAG. The previous flow ran atvoss DoTiling (whose core-split formula ships only as a binary
+// .so, no source) to seed ubFormer from the DAG's single-buffer footprint, then clamped it
+// back to the kernel's real DB+3vf footprint — a two-step seed-then-clamp that dragged in the
+// whole atvoss/elewise header + .so dependency for a value we then overwrote. Since ubFormer
+// is fully determined by the kernel's own per-dtype UB footprint, we compute the split
+// directly and drop atvoss entirely. The split matches the kernel's consumption contract
+// (op_kernel/arch35/apply_ftrl_regbase.h): blockOffset = blockFormer*blockIdx, last active
+// core owns the tail, per-core loop/tail counts derived from ubFormer.
+//
+// UB footprint: 7 payload tiles x depth-2 ping-pong + 4 single-buffered fp32 cross-VF carriers
+// => fp32 72 B/elem, fp16/bf16 44 B/elem (per-elem derivation in code). ubFormer is NOT a fixed
+// literal: it is derived at runtime from the live UB size queried via
+// PlatformAscendC::GetCoreMemSize(UB) — we take the largest 64-aligned tile that fits
+// (UB - system reserve) / bytesPerElem, so the split tracks whatever UB the platform reports.
 ge::graphStatus ApplyFtrlRegbaseTiling::DoElewiseTiling()
 {
-    ElewiseBaseTiling eleBaseTiling(tilingContext_);
+    constexpr int32_t FP32_VL = 64; // 256B reg / 4B fp32 => 64 elems (vector-length grain)
+    // Kernel per-element UB demand (op_kernel/arch35/apply_ftrl_regbase.h):
+    //   7 payload tiles, depth-2 double-buffered  => NUM_DB_TILES * DB_DEPTH * sizeof(dtype)
+    //   + 4 single-buffered fp32 cross-VF carriers => NUM_FP32_CARRIERS * sizeof(fp32)
+    // => fp32 = 7*2*4 + 4*4 = 72 B/elem ; fp16/bf16 = 7*2*2 + 4*4 = 44 B/elem.
+    constexpr int32_t NUM_DB_TILES = 7;      // payload tiles that are double-buffered
+    constexpr int32_t DB_DEPTH = 2;          // ping-pong depth
+    constexpr int32_t NUM_FP32_CARRIERS = 4; // single-buffered fp32 cross-VF carriers
+    constexpr int32_t FP32_BYTES = 4;
+
     auto varDesc = tilingContext_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, varDesc);
     ge::DataType varDType = varDesc->GetDataType();
-    ge::graphStatus ret = ge::GRAPH_FAILED;
-    if (varDType == ge::DT_FLOAT) {
-        ret = eleBaseTiling.DoTiling<ApplyFtrlOp::ApplyFtrlDag<float, float>::OpDag>(tiling_->elewiseTiling);
-    } else if (varDType == ge::DT_FLOAT16) {
-        ret = eleBaseTiling.DoTiling<ApplyFtrlOp::ApplyFtrlDag<half, float>::OpDag>(tiling_->elewiseTiling);
-    } else if (varDType == ge::DT_BF16) {
-        ret = eleBaseTiling.DoTiling<ApplyFtrlOp::ApplyFtrlDag<bfloat16_t, float>::OpDag>(tiling_->elewiseTiling);
-    } else {
+    OP_CHECK_IF(
+        varDType != ge::DT_FLOAT && varDType != ge::DT_FLOAT16 && varDType != ge::DT_BF16,
         OP_LOGE_FOR_INVALID_DTYPE(tilingContext_->GetNodeName(), "var",
-                                  ge::TypeUtils::DataTypeToSerialString(varDType).c_str(), "fp32, fp16 or bf16");
-        ret = ge::GRAPH_FAILED;
+                                  ge::TypeUtils::DataTypeToSerialString(varDType).c_str(), "fp32, fp16 or bf16"),
+        return ge::GRAPH_FAILED);
+
+    // Platform: aiv core count drives the core-split; UB size (queried here) drives ubFormer.
+    auto platformInfo = tilingContext_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    int32_t coreNum = static_cast<int32_t>(ascendcPlatform.GetCoreNumAiv());
+    OP_CHECK_IF(coreNum <= 0, OP_LOGE(tilingContext_, "Get aiv core num failed"), return ge::GRAPH_FAILED);
+
+    uint64_t ubSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(tilingContext_, "Get UB size failed"), return ge::GRAPH_FAILED);
+
+    // Fused axis: elementwise op, so collapse all dims into a single element count.
+    auto inputShape = tilingContext_->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, inputShape);
+    auto storageShape = inputShape->GetStorageShape();
+    int64_t elemNum = 1;
+    for (size_t i = 0; i < storageShape.GetDimNum(); ++i) {
+        int64_t dim = storageShape.GetDim(i);
+        OP_CHECK_IF(dim <= 0, OP_LOGE(tilingContext_, "var dim %zu must be > 0, got %ld", i, dim),
+                    return ge::GRAPH_FAILED);
+        elemNum *= dim;
     }
-    return ret;
+
+    // ubFormer: derive the largest FP32_VL-aligned tile that fits the live UB.
+    // bytesPerElem is the kernel's real per-element UB demand; dividing the queried UB by it then
+    // flooring to FP32_VL guarantees ubFormer * bytesPerElem <= UB (overflow-safe), and the tile
+    // auto-tracks the platform's reported UB instead of a hardcoded literal.
+    int32_t dtypeSize = (varDType == ge::DT_FLOAT) ? FP32_BYTES : 2;
+    int32_t bytesPerElem = NUM_DB_TILES * DB_DEPTH * dtypeSize + NUM_FP32_CARRIERS * FP32_BYTES;
+    int32_t ubFormer = static_cast<int32_t>(ubSize / static_cast<uint64_t>(bytesPerElem));
+    ubFormer = (ubFormer / FP32_VL) * FP32_VL; // floor-align to vector length
+    if (ubFormer <= 0) {
+        ubFormer = FP32_VL;
+    }
+
+    auto ceilDiv = [](int64_t a, int64_t b) -> int64_t { return (a + b - 1) / b; };
+
+    // Core-split (64-aligned) matching the kernel contract: blockOffset = blockFormer*blockIdx,
+    // last active core owns the remainder. blockNum is naturally <= coreNum.
+    int64_t blockFormer = ((ceilDiv(elemNum, coreNum) + FP32_VL - 1) / FP32_VL) * FP32_VL;
+    if (blockFormer < FP32_VL) {
+        blockFormer = FP32_VL;
+    }
+    int64_t blockNum = ceilDiv(elemNum, blockFormer);
+    int64_t blockTail = elemNum - (blockNum - 1) * blockFormer; // tail-core element count, > 0
+
+    // Per-core UB loop / tail counts (last tile of each block = its ub-tail element count).
+    int64_t ubLoopOfFormerBlock = ceilDiv(blockFormer, ubFormer);
+    int64_t ubTailOfFormerBlock = blockFormer - (ubLoopOfFormerBlock - 1) * static_cast<int64_t>(ubFormer);
+    int64_t ubLoopOfTailBlock = ceilDiv(blockTail, ubFormer);
+    int64_t ubTailOfTailBlock = blockTail - (ubLoopOfTailBlock - 1) * static_cast<int64_t>(ubFormer);
+
+    auto& t = tiling_->elewiseTiling;
+    t.dim0 = elemNum;
+    t.coreNum = coreNum;
+    t.ubFormer = ubFormer;
+    t.blockFormer = blockFormer;
+    t.blockNum = blockNum;
+    t.ubLoopOfFormerBlock = ubLoopOfFormerBlock;
+    t.ubLoopOfTailBlock = ubLoopOfTailBlock;
+    t.ubTailOfFormerBlock = ubTailOfFormerBlock;
+    t.ubTailOfTailBlock = ubTailOfTailBlock;
+    t.elemNum = elemNum;
+    t.scheMode = 0;
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus ApplyFtrlRegbaseTiling::SetTilingData()
@@ -146,7 +231,15 @@ ge::graphStatus ApplyFtrlRegbaseTiling::SetTilingData()
     size_t* currentWorkspace = tilingContext_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, currentWorkspace);
     currentWorkspace[0] = SYS_WORKSPACE;
-    tilingKey = GET_TPL_TILING_KEY(tiling_->elewiseTiling.scheMode);
+    // RegBase single-path collapse (方案 A): the deployed graph kernel is the hand-written
+    // RegBase DB+3vf kernel (ApplyFtrlRegbase::Kernel), which drives its own fixed tile loop
+    // and does NOT participate in schMode-based scheduling. The schMode key space is collapsed
+    // to a single value (SCH_MODE_0) in apply_ftrl_tiling_key.h. We therefore force the tiling
+    // key to the single fixed value 0 rather than deriving it from atvoss's scheMode: whatever
+    // scheMode (0 or 1) atvoss DoTiling filled, there is exactly ONE RegBase kernel instance, so
+    // GE must select that unique instance. (Passing scheMode=1 into the collapsed single-value
+    // DECL would resolve to INVALID_TILING_KEY, so the literal 0 is required for correctness.)
+    tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
     tilingContext_->SetTilingKey(tilingKey);
     uint32_t numBlocks = static_cast<uint32_t>(tiling_->elewiseTiling.blockNum);
     OP_CHECK_IF(numBlocks <= 0, OP_LOGE(tilingContext_, "Get numBlocks failed"), return ge::GRAPH_FAILED);

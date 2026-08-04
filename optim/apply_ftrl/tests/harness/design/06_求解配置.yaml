@@ -1,0 +1,205 @@
+# 求解配置
+# 基于约束定义自动生成
+#
+# 依赖关系分析：
+# - IMPLICIT-SHAPE-var: var.shape <- var.dimensions (隐式)
+# - IMPLICIT-RANGE-var: var.value_range <- var.dtype (隐式)
+# - IMPLICIT-RANGE-accum: accum.value_range <- accum.dtype (隐式)
+# - IMPLICIT-RANGE-linear: linear.value_range <- linear.dtype (隐式)
+# - IMPLICIT-RANGE-grad: grad.value_range <- grad.dtype (隐式)
+# - IMPLICIT-RANGE-lr: lr.value_range <- lr.dtype (隐式)
+# - IMPLICIT-RANGE-l1: l1.value_range <- l1.dtype (隐式)
+# - IMPLICIT-RANGE-l2: l2.value_range <- l2.dtype (隐式)
+# - IMPLICIT-RANGE-lr_power: lr_power.value_range <- lr_power.dtype (隐式)
+# - C-DTYPE-001: accum.dtype <- var.dtype
+# - C-DTYPE-002: linear.dtype <- var.dtype
+# - C-DTYPE-003: grad.dtype <- var.dtype
+# - C-DTYPE-004: lr.dtype <- var.dtype
+# - C-DTYPE-005: l1.dtype <- var.dtype
+# - C-DTYPE-006: l2.dtype <- var.dtype
+# - C-DTYPE-007: lr_power.dtype <- var.dtype
+# - C-DTYPE-008: out.dtype <- var.dtype
+# - C-DIM-001: accum.dimensions <- var.dimensions
+# - C-DIM-002: linear.dimensions <- var.dimensions
+# - C-DIM-003: grad.dimensions <- var.dimensions
+# - C-DIM-004: out.dimensions <- var.dimensions
+# - C-SHAPE-001: accum.shape <- var.shape
+# - C-SHAPE-002: linear.shape <- var.shape
+# - C-SHAPE-003: grad.shape <- var.shape
+# - C-SHAPE-004: out.shape <- var.shape
+# - C-SCALAR-LR: lr.shape <- lr.dimensions
+# - C-SCALAR-L1: l1.shape <- l1.dimensions
+# - C-SCALAR-L2: l2.shape <- l2.dimensions
+# - C-SCALAR-LRPOWER: lr_power.shape <- lr_power.dimensions
+
+solver:
+  strategy: topological
+
+  # ========== 锚点因子 ==========
+  # 定义：入度为0的因子，无依赖，可独立随机采样
+  anchors:
+    # 类型锚点
+    - useLocking.dtype
+    - useLocking.value
+    - var.dtype
+    # 固定值因子（无依赖）
+    - accum.exist
+    - accum.format
+    - grad.exist
+    - grad.format
+    - l1.dimensions
+    - l1.exist
+    - l1.format
+    - l2.dimensions
+    - l2.exist
+    - l2.format
+    - linear.exist
+    - linear.format
+    - lr.dimensions
+    - lr.exist
+    - lr.format
+    - lr_power.dimensions
+    - lr_power.exist
+    - lr_power.format
+    - out.exist
+    - out.format
+    - useLocking.exist
+    - var.dimensions
+    - var.exist
+    - var.format
+
+  # ========== 推导顺序 ==========
+  derivation_order:
+    # Level 0: 锚点因子（无依赖，可独立采样）
+    level_0:
+      - accum.exist
+      - accum.format
+      - grad.exist
+      - grad.format
+      - l1.dimensions
+      - l1.exist
+      - l1.format
+      - l2.dimensions
+      - l2.exist
+      - l2.format
+      - linear.exist
+      - linear.format
+      - lr.dimensions
+      - lr.exist
+      - lr.format
+      - lr_power.dimensions
+      - lr_power.exist
+      - lr_power.format
+      - out.exist
+      - out.format
+      - useLocking.dtype
+      - useLocking.exist
+      - useLocking.value
+      - var.dimensions
+      - var.dtype
+      - var.exist
+      - var.format
+    # Level 1: 从前面层级推导
+    #   - accum.dimensions <- [var.dimensions]
+    #   - accum.dtype <- [var.dtype]
+    #   - grad.dimensions <- [var.dimensions]
+    #   - grad.dtype <- [var.dtype]
+    #   - l1.dtype <- [var.dtype]
+    #   ... (+13 more)
+    level_1:
+      - accum.dimensions
+      - accum.dtype
+      - grad.dimensions
+      - grad.dtype
+      - l1.dtype
+      - l1.shape
+      - l2.dtype
+      - l2.shape
+      - linear.dimensions
+      - linear.dtype
+      - lr.dtype
+      - lr.shape
+      - lr_power.dtype
+      - lr_power.shape
+      - out.dimensions
+      - out.dtype
+      - var.shape
+      - var.value_range
+    # Level 2: 从前面层级推导
+    #   - accum.shape <- [var.shape]
+    #   - accum.value_range <- [accum.dtype]
+    #   - grad.shape <- [var.shape]
+    #   - grad.value_range <- [grad.dtype]
+    #   - l1.value_range <- [l1.dtype]
+    #   ... (+6 more)
+    level_2:
+      - accum.shape
+      - accum.value_range
+      - grad.shape
+      - grad.value_range
+      - l1.value_range
+      - l2.value_range
+      - linear.shape
+      - linear.value_range
+      - lr.value_range
+      - lr_power.value_range
+      - out.shape
+
+# ========== 隐式依赖说明 ==========
+#
+# 隐式约束由 generate_implicit_constraints.py 自动生成，
+# 描述参数内部属性的推导关系。
+#
+#   var.shape <- var.dimensions  (IMPLICIT-SHAPE-var: 根据dimensions生成var.shape)
+#   var.value_range <- var.dtype  (IMPLICIT-RANGE-var: 根据dtype选择var.value_range)
+#   accum.value_range <- accum.dtype  (IMPLICIT-RANGE-accum: 根据dtype选择accum.value_range)
+#   linear.value_range <- linear.dtype  (IMPLICIT-RANGE-linear: 根据dtype选择linear.value_range)
+#   grad.value_range <- grad.dtype  (IMPLICIT-RANGE-grad: 根据dtype选择grad.value_range)
+#   lr.value_range <- lr.dtype  (IMPLICIT-RANGE-lr: 根据dtype选择lr.value_range)
+#   l1.value_range <- l1.dtype  (IMPLICIT-RANGE-l1: 根据dtype选择l1.value_range)
+#   l2.value_range <- l2.dtype  (IMPLICIT-RANGE-l2: 根据dtype选择l2.value_range)
+#   lr_power.value_range <- lr_power.dtype  (IMPLICIT-RANGE-lr_power: 根据dtype选择lr_power.value_range)
+#
+# ========== 依赖图说明 ==========
+#
+# 类型依赖图：
+#   var.shape <- var.dimensions  (IMPLICIT-SHAPE-var)
+#   var.value_range <- var.dtype  (IMPLICIT-RANGE-var)
+#   accum.value_range <- accum.dtype  (IMPLICIT-RANGE-accum)
+#   linear.value_range <- linear.dtype  (IMPLICIT-RANGE-linear)
+#   grad.value_range <- grad.dtype  (IMPLICIT-RANGE-grad)
+#   lr.value_range <- lr.dtype  (IMPLICIT-RANGE-lr)
+#   l1.value_range <- l1.dtype  (IMPLICIT-RANGE-l1)
+#   l2.value_range <- l2.dtype  (IMPLICIT-RANGE-l2)
+#   lr_power.value_range <- lr_power.dtype  (IMPLICIT-RANGE-lr_power)
+#   accum.dtype <- var.dtype  (C-DTYPE-001)
+#   linear.dtype <- var.dtype  (C-DTYPE-002)
+#   grad.dtype <- var.dtype  (C-DTYPE-003)
+#   lr.dtype <- var.dtype  (C-DTYPE-004)
+#   l1.dtype <- var.dtype  (C-DTYPE-005)
+#   l2.dtype <- var.dtype  (C-DTYPE-006)
+#   lr_power.dtype <- var.dtype  (C-DTYPE-007)
+#   out.dtype <- var.dtype  (C-DTYPE-008)
+#   accum.dimensions <- var.dimensions  (C-DIM-001)
+#   linear.dimensions <- var.dimensions  (C-DIM-002)
+#   grad.dimensions <- var.dimensions  (C-DIM-003)
+#   out.dimensions <- var.dimensions  (C-DIM-004)
+#   accum.shape <- var.shape  (C-SHAPE-001)
+#   linear.shape <- var.shape  (C-SHAPE-002)
+#   grad.shape <- var.shape  (C-SHAPE-003)
+#   out.shape <- var.shape  (C-SHAPE-004)
+#   lr.shape <- lr.dimensions  (C-SCALAR-LR)
+#   l1.shape <- l1.dimensions  (C-SCALAR-L1)
+#   l2.shape <- l2.dimensions  (C-SCALAR-L2)
+#   lr_power.shape <- lr_power.dimensions  (C-SCALAR-LRPOWER)
+#
+# 形状依赖图：
+#   var.shape <- var.dimensions  (IMPLICIT-SHAPE-var)
+#   accum.shape <- var.shape  (C-SHAPE-001)
+#   linear.shape <- var.shape  (C-SHAPE-002)
+#   grad.shape <- var.shape  (C-SHAPE-003)
+#   out.shape <- var.shape  (C-SHAPE-004)
+#   lr.shape <- lr.dimensions  (C-SCALAR-LR)
+#   l1.shape <- l1.dimensions  (C-SCALAR-L1)
+#   l2.shape <- l2.dimensions  (C-SCALAR-L2)
+#   lr_power.shape <- lr_power.dimensions  (C-SCALAR-LRPOWER)
