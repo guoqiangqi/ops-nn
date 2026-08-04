@@ -27,6 +27,8 @@ protected:
     ge::AscendString GetNodeType() const override;
     bool MeetRequirements(const ge::GNode& matchedNode) override;
     ge::fusion::GraphUniqPtr Replacement(const ge::GNode& matchedNode) override;
+    bool GetNodeAttrs(const ge::GNode& node) override;
+    void SetNodeAttrs(ge::GNode& outNode) override;
 
 private:
     bool ValidateFilterDesc(const ge::GNode& matchedNode);

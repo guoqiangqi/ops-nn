@@ -134,6 +134,26 @@ bool DepthwiseDfFusionPass::MeetRequirements(const GNode& matchedNode)
     return true;
 }
 
+bool DepthwiseDfFusionPass::GetNodeAttrs(const GNode& node)
+{
+    OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
+                OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
+    if (!isDynamic) {
+        if (node.GetAttr("input_size", convBpAttr.input_size) != GRAPH_SUCCESS) {
+            OP_LOGD(GetNodeType().GetString(), "Get input_size attrs, set default value");
+        }
+    }
+    return true;
+}
+
+void DepthwiseDfFusionPass::SetNodeAttrs(GNode& outNode)
+{
+    ConvBackpropFusionBasePass::SetNodeAttrs(outNode);
+    if (!isDynamic) {
+        outNode.SetAttr("input_size", convBpAttr.input_size);
+    }
+}
+
 void DepthwiseDfFusionPass::CreateBoundaryInputs(EsGraphBuilder& builder, EsTensorHolder& iFilterHolder,
                                                  EsTensorHolder& iGradOutputHolder, EsTensorHolder& iInputSizeHolder)
 {
@@ -227,13 +247,14 @@ GraphUniqPtr DepthwiseDfFusionPass::BuildDynamicTargetNode(EsGraphBuilder& build
                                                            const TensorDesc& targetFilterDesc)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
+    const std::string outputName = isArch35 ? "y" : "input_grad";
     GNode targetNode = CompliantNodeBuilder(graph)
                            .OpType(targetOpType.c_str())
                            .Name(targetNodeName.c_str())
                            .IrDefInputs({{"input_size", CompliantNodeBuilder::kEsIrInputRequired, ""},
                                          {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""},
                                          {"out_backprop", CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                           .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .IrDefOutputs({{outputName, CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                            .Build();
     auto* inputSizeProducer = iInputSizeHolder.GetProducer();
     OP_CHECK_IF(inputSizeProducer == nullptr, OP_LOGE(GetNodeType().GetString(), "input_size producer nullptr"),
@@ -278,7 +299,7 @@ GraphUniqPtr DepthwiseDfFusionPass::BuildStaticTargetNode(EsGraphBuilder& builde
                            .Name(targetNodeName.c_str())
                            .IrDefInputs({{"filter", CompliantNodeBuilder::kEsIrInputRequired, ""},
                                          {"out_backprop", CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                           .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .IrDefOutputs({{"input_grad", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                            .Build();
     auto* reshapeProducer = reshapeOutput.GetProducer();
     OP_CHECK_IF(reshapeProducer == nullptr, OP_LOGE(GetNodeType().GetString(), "reshape output producer nullptr"),

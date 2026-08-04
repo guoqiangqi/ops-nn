@@ -30,6 +30,8 @@ struct ConvBackpropAttrs {
     std::vector<int64_t> strides;
     std::vector<int64_t> pads;
     std::vector<int64_t> dilations;
+    std::vector<int64_t> input_size;
+    std::vector<int64_t> filter_size;
     int64_t groups = 0;
     std::string dataFormat;
     int64_t opImplModeEnum = 0;
@@ -70,7 +72,7 @@ protected:
 
     virtual bool UpdateNodeInputDescInfo(ge::GNode* node);
 
-    void SetNodeAttrs(ge::GNode& outNode);
+    virtual void SetNodeAttrs(ge::GNode& outNode);
 
     virtual ge::AscendString GetNodeType() const = 0;
 
