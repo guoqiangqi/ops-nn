@@ -175,7 +175,8 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
                       (singleUbFormer * xLastAlign_ * SWI_FACTOR) * sizeof(TXtype) +
                           (singleUbFormer * aScaleAlignB32_ * SWI_FACTOR) * sizeof(float));
     // weight_scale + quant_scale
-    pipe_->InitBuffer(inScaleQueue_, 1, (xLastAlignB32_ + xLastAlignB32_) * sizeof(float));
+    int64_t quantScaleUbSpace = tl_->quantScaleIsOne ? sizeof(float) : xLastAlignB32_ * sizeof(float);
+    pipe_->InitBuffer(inScaleQueue_, 1, (xLastAlignB32_ + quantScaleUbSpace) * sizeof(float));
 
     pipe_->InitBuffer(yQueue_, DOUBLE_BUFFER, singleUbFormer * yLastAlign_ * sizeof(TYtype));
     pipe_->InitBuffer(scaleQueue_, 1, singleUbFormer * aScaleAlignB32_ * sizeof(float));
