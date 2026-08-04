@@ -44,7 +44,7 @@ protected:
     static void TearDownTestCase() { std::cout << "MaskedScatterV1Tiling TearDown" << std::endl; }
 };
 
-TEST_F(MaskedScatterTiling, test_masked_scatter_tilingKey0)
+TEST_F(MaskedScatterV1Tiling, test_masked_scatter_tilingKey0)
 {
     std::string op_type("MaskedScatter");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -130,7 +130,7 @@ TEST_F(MaskedScatterTiling, test_masked_scatter_tilingKey0)
     ASSERT_EQ(tiling_key, 0);
 }
 
-TEST_F(MaskedScatterTiling, test_masked_scatter_tilingKey1)
+TEST_F(MaskedScatterV1Tiling, test_masked_scatter_tilingKey1)
 {
     std::string op_type("MaskedScatter");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
