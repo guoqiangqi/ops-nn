@@ -138,15 +138,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
     const INDEX_T threadStride = static_cast<INDEX_T>(gridDim.x) * static_cast<INDEX_T>(blockDim.x);
 
     for (INDEX_T index = threadStart; index < count; index += threadStride) {
-        const INDEX_T temp1 = index / static_cast<INDEX_T>(inW);
-        const DIV_T w = static_cast<DIV_T>(index - temp1 * static_cast<INDEX_T>(inW));
-        const INDEX_T temp2 = temp1 / static_cast<INDEX_T>(inH);
-        const DIV_T h = static_cast<DIV_T>(temp1 - temp2 * static_cast<INDEX_T>(inH));
-        const INDEX_T temp3 = temp2 / static_cast<INDEX_T>(inD);
-        const DIV_T d = static_cast<DIV_T>(temp2 - temp3 * static_cast<INDEX_T>(inD));
-        const INDEX_T n64 = temp3 / static_cast<INDEX_T>(cDims);
-        const DIV_T n = static_cast<DIV_T>(n64);
-        const DIV_T c = static_cast<DIV_T>(temp3 - n64 * static_cast<INDEX_T>(cDims));
+        // 索引解算：整数除法极慢，改用预计算的魔数除法（与 2d SIMT 一致）。
+        // 注意 INDEX_T 为 uint64_t，先按 DIV_T(uint32_t) 处理后再抬升，避免 64 位除法。
+        const DIV_T idxDiv = static_cast<DIV_T>(index);
+        const DIV_T temp1 = Simt::UintDiv<DIV_T>(idxDiv, magicInW, shiftInW);
+        const DIV_T w = idxDiv - temp1 * inW;
+        const DIV_T temp2 = Simt::UintDiv<DIV_T>(temp1, magicInH, shiftInH);
+        const DIV_T h = temp1 - temp2 * inH;
+        const DIV_T temp3 = Simt::UintDiv<DIV_T>(temp2, magicInD, shiftInD);
+        const DIV_T d = temp2 - temp3 * inD;
+        const DIV_T temp4 = Simt::UintDiv<DIV_T>(temp3, magicC, shiftC);
+        const DIV_T n = temp4;
+        const DIV_T c = temp3 - temp4 * cDims;
 
         DIV_T odStarts = StartIndexIn2Out<DIV_T>(d, outD, magicInD, shiftInD);
         DIV_T odEnds = EndIndexIn2Out<DIV_T>(d, inD, outD, magicInD, shiftInD);
@@ -168,7 +171,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
                     DIV_T iw0 = StartIndexOut2In<DIV_T>(ow, inW, magicOsizeW, shiftOsizeW);
                     DIV_T iw1 = EndIndexOut2In<DIV_T>(ow, outW, inW, magicOsizeW, shiftOsizeW);
                     DIV_T kW = iw1 - iw0;
-                    DIV_T div = kD * kH * kW;
+                    // 除法远比乘法贵，且这个循环每覆盖一个输出窗口就执行一次；
+                    // 改成乘倒数（float 精度下语义一致），div 只在窗口边界变化，
+                    // 因此每窗口一次 1.0f/div 的代价远低于每元素一次整数除法。
+                    const float invDiv = 1.0f / static_cast<float>(kD * kH * kW);
 
                     const INDEX_T outputIdx = static_cast<INDEX_T>(n) * static_cast<INDEX_T>(cDims) *
                                                   static_cast<INDEX_T>(outD) * static_cast<INDEX_T>(outH) *
@@ -180,7 +186,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
                                               static_cast<INDEX_T>(oh) * static_cast<INDEX_T>(outW) +
                                               static_cast<INDEX_T>(ow);
 
-                    gradient += static_cast<float>(gradY[outputIdx]) / static_cast<float>(div);
+                    gradient += static_cast<float>(gradY[outputIdx]) * invDiv;
                 }
             }
         }
@@ -222,15 +228,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
     const INDEX_T threadStride = static_cast<INDEX_T>(gridDim.x) * static_cast<INDEX_T>(blockDim.x);
 
     for (INDEX_T index = threadStart; index < count; index += threadStride) {
-        const INDEX_T temp1 = index / static_cast<INDEX_T>(cDims);
-        const DIV_T c = static_cast<DIV_T>(index - temp1 * static_cast<INDEX_T>(cDims));
-        const INDEX_T temp2 = temp1 / static_cast<INDEX_T>(inW);
-        const DIV_T w = static_cast<DIV_T>(temp1 - temp2 * static_cast<INDEX_T>(inW));
-        const INDEX_T temp3 = temp2 / static_cast<INDEX_T>(inH);
-        const DIV_T h = static_cast<DIV_T>(temp2 - temp3 * static_cast<INDEX_T>(inH));
-        const INDEX_T n64 = temp3 / static_cast<INDEX_T>(inD);
-        const DIV_T n = static_cast<DIV_T>(n64);
-        const DIV_T d = static_cast<DIV_T>(temp3 - n64 * static_cast<INDEX_T>(inD));
+        const DIV_T idxDiv = static_cast<DIV_T>(index);
+        const DIV_T temp1 = Simt::UintDiv<DIV_T>(idxDiv, magicC, shiftC);
+        const DIV_T c = idxDiv - temp1 * cDims;
+        const DIV_T temp2 = Simt::UintDiv<DIV_T>(temp1, magicInW, shiftInW);
+        const DIV_T w = temp1 - temp2 * inW;
+        const DIV_T temp3 = Simt::UintDiv<DIV_T>(temp2, magicInH, shiftInH);
+        const DIV_T h = temp2 - temp3 * inH;
+        const DIV_T temp4 = Simt::UintDiv<DIV_T>(temp3, magicInD, shiftInD);
+        const DIV_T n = temp4;
+        const DIV_T d = temp3 - temp4 * inD;
 
         DIV_T odStarts = StartIndexIn2Out<DIV_T>(d, outD, magicInD, shiftInD);
         DIV_T odEnds = EndIndexIn2Out<DIV_T>(d, inD, outD, magicInD, shiftInD);
@@ -252,7 +259,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
                     DIV_T iw0 = StartIndexOut2In<DIV_T>(ow, inW, magicOsizeW, shiftOsizeW);
                     DIV_T iw1 = EndIndexOut2In<DIV_T>(ow, outW, inW, magicOsizeW, shiftOsizeW);
                     DIV_T kW = iw1 - iw0;
-                    DIV_T div = kD * kH * kW;
+                    // 除法远比乘法贵；见 Ncdhw 同位置注释。
+                    const float invDiv = 1.0f / static_cast<float>(kD * kH * kW);
 
                     const INDEX_T outputIdx = static_cast<INDEX_T>(n) * static_cast<INDEX_T>(outD) *
                                                   static_cast<INDEX_T>(outH) * static_cast<INDEX_T>(outW) *
@@ -264,7 +272,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
                                               static_cast<INDEX_T>(ow) * static_cast<INDEX_T>(cDims) +
                                               static_cast<INDEX_T>(c);
 
-                    gradient += static_cast<float>(gradY[outputIdx]) / static_cast<float>(div);
+                    gradient += static_cast<float>(gradY[outputIdx]) * invDiv;
                 }
             }
         }
