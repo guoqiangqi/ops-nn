@@ -22,6 +22,7 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <cmath>
 #include "assert.h"
 #include "graph.h"
 #include "types.h"
@@ -181,6 +182,54 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     return SUCCESS;
 }
 
+float SigmoidCrossEntropyWithLogitsGradGolden(float predict, float target, float dout)
+{
+    float sigmoid = 1.0f / (1.0f + std::exp(-predict));
+    return dout * (sigmoid - target);
+}
+
+bool VerifyOutput(std::vector<ge::Tensor>& output, vector<int64_t>& expectedShape, DataType expectedDtype,
+                  float predictVal, float targetVal, float doutVal, int64_t elemCount)
+{
+    if (output.empty()) {
+        printf("ERROR: output is empty\n");
+        return false;
+    }
+
+    auto outDesc = output[0].GetTensorDesc();
+    auto outShape = outDesc.GetShape().GetDims();
+    auto outDtype = outDesc.GetDataType();
+
+    if (outShape.size() != expectedShape.size()) {
+        printf("ERROR: output shape rank mismatch, expected %zu, got %zu\n", expectedShape.size(), outShape.size());
+        return false;
+    }
+    for (size_t i = 0; i < expectedShape.size(); i++) {
+        if (outShape[i] != expectedShape[i]) {
+            printf("ERROR: output shape dim %zu mismatch, expected %ld, got %ld\n", i, expectedShape[i], outShape[i]);
+            return false;
+        }
+    }
+    if (outDtype != expectedDtype) {
+        printf("ERROR: output dtype mismatch, expected %d, got %d\n", (int)expectedDtype, (int)outDtype);
+        return false;
+    }
+
+    float* resultData = (float*)output[0].GetData();
+    float expected = SigmoidCrossEntropyWithLogitsGradGolden(predictVal, targetVal, doutVal);
+    bool allPassed = true;
+    for (int64_t i = 0; i < elemCount; i++) {
+        float actual = resultData[i];
+        float diff = fabs(actual - expected);
+        if (diff > 1e-3f) {
+            printf("ERROR: result[%ld] mismatch, expected %f, got %f, diff %f\n", i, expected, actual, diff);
+            allPassed = false;
+        }
+        LOG_PRINT("result[%ld] is: %f (expected: %f)\n", i, actual, expected);
+    }
+    return allPassed;
+}
+
 int main(int argc, char* argv[])
 {
     const char* graph_name = "tc_ge_irrun_test";
@@ -261,10 +310,21 @@ int main(int argc, char* argv[])
         std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
         uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
         WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i);
-        float* resultData = (float*)output_data_i;
-        for (int64_t j = 0; j < output_shape; j++) {
-            LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
-        }
+    }
+
+    vector<int64_t> expectedShape = {4, 2};
+    int64_t elemCount = 8;
+
+    bool passed = VerifyOutput(output, expectedShape, inDtype, 0.5f, 0.3f, 1.0f, elemCount);
+
+    if (passed) {
+        printf("Shape, dtype and values PASSED for [4,2]\n");
+        printf("SigmoidCrossEntropyWithLogitsGrad static GEIR verification PASSED\n");
+    } else {
+        printf("Shape, dtype and values FAILED for [4,2]\n");
+        delete session;
+        GEFinalize();
+        return FAILED;
     }
 
     ge::AscendString error_msg = ge::GEGetErrorMsgV2();

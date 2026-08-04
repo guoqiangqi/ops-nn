@@ -102,9 +102,144 @@ void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
 }
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
+    constexpr uint32_t GRAD_OUTPUT_INDEX = 0;
     constexpr uint32_t INPUT_INDEX = 1;
     constexpr uint32_t SCALE_INDEX = 2;
     constexpr uint32_t SHIFT_INDEX = 3;
+
+    auto isSupportedDtype = [](ge::DataType dt) {
+        return dt == ge::DT_FLOAT || dt == ge::DT_FLOAT16 || dt == ge::DT_BF16;
+    };
+
+    auto gradOutputDesc = context->GetInputDesc(GRAD_OUTPUT_INDEX);
+    if (gradOutputDesc == nullptr) {
+        OP_LOGE(context, "ModulateGrad: grad_Output desc is null");
+        return ge::GRAPH_FAILED;
+    }
+    ge::DataType gradOutputDtype = gradOutputDesc->GetDataType();
+    if (!isSupportedDtype(gradOutputDtype)) {
+        OP_LOGE(context, "ModulateGrad: grad_Output dtype %d not supported, only float16/bf16/float32",
+                static_cast<int32_t>(gradOutputDtype));
+        return ge::GRAPH_FAILED;
+    }
+
+    auto inputDesc = context->GetInputDesc(INPUT_INDEX);
+    if (inputDesc == nullptr) {
+        OP_LOGE(context, "ModulateGrad: Input desc is null");
+        return ge::GRAPH_FAILED;
+    }
+    ge::DataType inputDtype = inputDesc->GetDataType();
+    if (!isSupportedDtype(inputDtype)) {
+        OP_LOGE(context, "ModulateGrad: Input dtype %d not supported, only float16/bf16/float32",
+                static_cast<int32_t>(inputDtype));
+        return ge::GRAPH_FAILED;
+    }
+
+    if (gradOutputDtype != inputDtype) {
+        OP_LOGE(context, "ModulateGrad: grad_Output dtype %d and Input dtype %d must be the same",
+                static_cast<int32_t>(gradOutputDtype), static_cast<int32_t>(inputDtype));
+        return ge::GRAPH_FAILED;
+    }
+
+    auto scaleDesc = context->GetOptionalInputDesc(SCALE_INDEX);
+    if (scaleDesc != nullptr) {
+        ge::DataType scaleDtype = scaleDesc->GetDataType();
+        if (!isSupportedDtype(scaleDtype)) {
+            OP_LOGE(context, "ModulateGrad: Scale dtype %d not supported, only float16/bf16/float32",
+                    static_cast<int32_t>(scaleDtype));
+            return ge::GRAPH_FAILED;
+        }
+        if (scaleDtype != gradOutputDtype) {
+            OP_LOGE(context, "ModulateGrad: Scale dtype %d must match grad_Output dtype %d",
+                    static_cast<int32_t>(scaleDtype), static_cast<int32_t>(gradOutputDtype));
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    auto shiftDesc = context->GetOptionalInputDesc(SHIFT_INDEX);
+    if (shiftDesc != nullptr) {
+        ge::DataType shiftDtype = shiftDesc->GetDataType();
+        if (!isSupportedDtype(shiftDtype)) {
+            OP_LOGE(context, "ModulateGrad: Shift dtype %d not supported, only float16/bf16/float32",
+                    static_cast<int32_t>(shiftDtype));
+            return ge::GRAPH_FAILED;
+        }
+        if (shiftDtype != gradOutputDtype) {
+            OP_LOGE(context, "ModulateGrad: Shift dtype %d must match grad_Output dtype %d",
+                    static_cast<int32_t>(shiftDtype), static_cast<int32_t>(gradOutputDtype));
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    auto gradOutputFormat = gradOutputDesc->GetFormat().GetStorageFormat();
+    if (gradOutputFormat != ge::FORMAT_ND) {
+        OP_LOGE(context, "ModulateGrad: grad_Output format must be ND, got %d",
+                static_cast<int32_t>(gradOutputFormat));
+        return ge::GRAPH_FAILED;
+    }
+    auto inputFormat = inputDesc->GetFormat().GetStorageFormat();
+    if (inputFormat != ge::FORMAT_ND) {
+        OP_LOGE(context, "ModulateGrad: Input format must be ND, got %d",
+                static_cast<int32_t>(inputFormat));
+        return ge::GRAPH_FAILED;
+    }
+    if (scaleDesc != nullptr) {
+        auto scaleFormat = scaleDesc->GetFormat().GetStorageFormat();
+        if (scaleFormat != ge::FORMAT_ND) {
+            OP_LOGE(context, "ModulateGrad: Scale format must be ND, got %d",
+                    static_cast<int32_t>(scaleFormat));
+            return ge::GRAPH_FAILED;
+        }
+    }
+    if (shiftDesc != nullptr) {
+        auto shiftFormat = shiftDesc->GetFormat().GetStorageFormat();
+        if (shiftFormat != ge::FORMAT_ND) {
+            OP_LOGE(context, "ModulateGrad: Shift format must be ND, got %d",
+                    static_cast<int32_t>(shiftFormat));
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    auto gradOutputShapePtr = context->GetInputShape(GRAD_OUTPUT_INDEX);
+    if (gradOutputShapePtr == nullptr) {
+        OP_LOGE(context, "ModulateGrad: grad_Output shape is null");
+        return ge::GRAPH_FAILED;
+    }
+    auto gradOutputStorageShape = gradOutputShapePtr->GetStorageShape();
+    if (gradOutputStorageShape.GetDimNum() == 9) {
+        OP_LOGE(context, "ModulateGrad: rank 9 tensor not supported");
+        return ge::GRAPH_FAILED;
+    }
+
+    auto inputShapePtr = context->GetInputShape(INPUT_INDEX);
+    if (inputShapePtr == nullptr) {
+        OP_LOGE(context, "ModulateGrad: Input shape is null");
+        return ge::GRAPH_FAILED;
+    }
+    auto inputStorageShape = inputShapePtr->GetStorageShape();
+    if (inputStorageShape.GetDimNum() == 9) {
+        OP_LOGE(context, "ModulateGrad: rank 9 tensor not supported");
+        return ge::GRAPH_FAILED;
+    }
+
+    if (gradOutputStorageShape.GetDimNum() != inputStorageShape.GetDimNum()) {
+        OP_LOGE(context, "ModulateGrad: grad_Output rank %zu and Input rank %zu must be equal",
+                gradOutputStorageShape.GetDimNum(), inputStorageShape.GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+    if (gradOutputStorageShape.GetDimNum() != 3) {
+        OP_LOGE(context, "ModulateGrad: input rank must be 3 [B, L, D], got %zu",
+                gradOutputStorageShape.GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+
+    for (size_t i = 0; i < gradOutputStorageShape.GetDimNum(); ++i) {
+        if (gradOutputStorageShape.GetDim(i) != inputStorageShape.GetDim(i)) {
+            OP_LOGE(context, "ModulateGrad: grad_Output and Input shape mismatch at dim %zu", i);
+            return ge::GRAPH_FAILED;
+        }
+    }
+
     uint32_t has_scale = 0;
     uint32_t has_shift = 0;
     context->SetTilingKey(0);
