@@ -15,22 +15,10 @@ class DualMatmulAdd : public OpDef {
 public:
     explicit DualMatmulAdd(const char* name) : OpDef(name)
     {
-        this->Input("x")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("w_high")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("w_low")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("y")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
+        this->Input("x").ParamType(REQUIRED).DataType({ge::DT_BF16}).Format({ge::FORMAT_ND});
+        this->Input("w_high").ParamType(REQUIRED).DataType({ge::DT_BF16}).Format({ge::FORMAT_ND});
+        this->Input("w_low").ParamType(REQUIRED).DataType({ge::DT_BF16}).Format({ge::FORMAT_ND});
+        this->Output("y").ParamType(REQUIRED).DataType({ge::DT_FLOAT}).Format({ge::FORMAT_ND});
         this->Attr("w_low_scale").AttrType(REQUIRED).Float(0.00390625);
         this->Attr("transpose_x").AttrType(OPTIONAL).Bool(false);
         this->Attr("transpose_w").AttrType(OPTIONAL).Bool(false);

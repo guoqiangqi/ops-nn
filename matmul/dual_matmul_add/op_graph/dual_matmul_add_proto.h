@@ -34,14 +34,14 @@ namespace ge {
 * The shape must be identical to w_high. The format supports ND. \n
 *
 * @par Outputs:
-* @li y: A tensor. Output matrix.
-* Must be one of the following types: float32, bfloat16. The format supports ND. \n
+ * @li y: A tensor. Output matrix.
+ * Must be one of the following types: float32. The format supports ND. \n
 *
 * @par Attributes:
 * @li w_low_scale: A required float. Scale factor for the low-bit residual weight. Defaults to 0.00390625 (1/256). \n
 * @li transpose_x: An optional bool. Specifies whether to transpose input x. Defaults to false. \n
 * @li transpose_w: An optional bool. Specifies whether to transpose weights w_high/w_low. Defaults to false. \n
-* @li y_dtype: A required int. Specifies the output data type of y. 0 for FP32, 1 for BF16. Defaults to 0. \n
+ * @li y_dtype: A required int. Specifies the output data type of y. 0 for FP32. Defaults to 0. \n
 
 * @par Constraints:
 * Ascend 950 Series Products: \n
@@ -52,20 +52,19 @@ namespace ge {
 * - y shape must be [M, N].
 * - M, K, N range: (0, INT32_MAX].
 * - w_low_scale only supports 1/256 (0.00390625), must not be NaN or Inf.
-* - y_dtype only supports 0 (FP32) and 1 (BF16).
+ * - y_dtype only supports 0 (FP32).
 * - transpose_x and transpose_w default to false. The aclnn interface does not accept transpose attributes;
 *   callers should permute tensors before passing them in. \n
 
-* | x     | w_high | w_low | y      |
-* |-------|--------|-------|--------|
-* | BF16  | BF16   | BF16  | FLOAT  |
-* | BF16  | BF16   | BF16  | BF16   |
-*/
+ * | x     | w_high | w_low | y      |
+ * |-------|--------|-------|--------|
+ * | BF16  | BF16   | BF16  | FLOAT  |
+ */
 REG_OP(DualMatmulAdd)
     .INPUT(x, TensorType({DT_BF16}))
     .INPUT(w_high, TensorType({DT_BF16}))
     .INPUT(w_low, TensorType({DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT}))
     .ATTR(w_low_scale, Float, 0.00390625)
     .ATTR(transpose_x, Bool, false)
     .ATTR(transpose_w, Bool, false)

@@ -76,8 +76,6 @@ def dual_matmul_add_golden(
     output_dtypes = kwargs.get("output_dtypes", None)
     if output_dtypes is not None:
         out = _cast_output_dtype(out, output_dtypes[0])
-    elif y_dtype == 1:
-        out = out.astype(bfloat16)
     else:
         out = out.astype(np.float32)
 
@@ -102,7 +100,6 @@ class DualMatmulAddAssets:
             self.transpose_x = transpose_x
             self.transpose_w = transpose_w
             self.scale = scale
-            self.y_dtype = y_dtype
 
         def __call__(self, x, w_high, w_low, **kwargs):
             import torch
@@ -121,8 +118,6 @@ class DualMatmulAddAssets:
             out_low = torch.matmul(x_f, w_low_f)
 
             out = out_high + out_low * self.scale
-            if self.y_dtype == 1:
-                out = out.to(torch.bfloat16)
             return [out]
 
     third_party = {"torch": ThirdPartyImpl}
@@ -135,14 +130,6 @@ class DualMatmulAddAssets:
             "rmse_rtol": 2.0,
             "small_value": 1e-6,
             "small_value_atol": 1e-9,
-        },
-        "bfloat16": {
-            "standard": "BenchmarkCompareStandard",
-            "avg_re_rtol": 2.0,
-            "max_re_rtol": 10.0,
-            "rmse_rtol": 2.0,
-            "small_value": 0.001,
-            "small_value_atol": 1e-5,
         },
     }
 
