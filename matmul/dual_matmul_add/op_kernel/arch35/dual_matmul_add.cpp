@@ -24,7 +24,7 @@ using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
         using BlockMmad = Blaze::Gemm::Block::BlockMmad<Blaze::Gemm::DualMatmulAddPolicy, bfloat16_t, layoutA,      \
                                                         bfloat16_t, layoutB, float, void, void, void>;              \
         using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueMulsAdd;                                             \
-        using Kernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, int>;             \
+        using Kernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, void>;            \
         typename BlockMmad::Params mmadParams{x,                                                                    \
                                               wHigh,                                                                \
                                               wLow,                                                                 \
@@ -46,7 +46,6 @@ __global__ __aicore__ void dual_matmul_add(GM_ADDR x, GM_ADDR wHigh, GM_ADDR wLo
 {
     REGISTER_TILING_DEFAULT(DualMatmulAddTilingData);
     GET_TILING_DATA_WITH_STRUCT(DualMatmulAddTilingData, tilingData, tilingGm);
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
 
     constexpr bool aTran = (A_TRANS == DUAL_MATMUL_ADD_TRANS);
     constexpr bool bTran = (B_TRANS == DUAL_MATMUL_ADD_TRANS);
