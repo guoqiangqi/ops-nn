@@ -19,6 +19,19 @@
 
 cmake_minimum_required(VERSION 3.16)
 
+# 本示例是本地开发/测试工具（kernel 直调 CLI harness），只在 Ascend950PR（dav-3510 /
+# arch35）真机验证，不进上库编包流程。ops-nn 编包时 cmake/func.cmake::add_op_subdirectory
+# 会 glob 算子子目录并 add_subdirectory examples/ → 本目录，若不拦截，本示例会随包编译，
+# 其硬编码的 --npu-arch=dav-3510 在非 950 SoC（如 kirinx90）的 bisheng 上
+# `error: unsupported option '--npu-arch=dav-3510'` 导致整包失败。standalone 构建
+# （run.sh 直接 `cmake <kernel_direct_apply_ftrl>`）时本目录为顶层，
+# CMAKE_SOURCE_DIR == 本目录，正常构建；被 ops-nn 顶层 add_subdirectory 拉入时两者不等，
+# 直接 return，不产出任何 target。
+if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    message(STATUS "apply_ftrl/examples/kernel_direct: skipped in package build (dev/test-only, not packaged)")
+    return()
+endif()
+
 find_package(ASC REQUIRED)
 
 project(apply_ftrl_example LANGUAGES ASC CXX)
