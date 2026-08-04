@@ -61,7 +61,7 @@ TEST_F(DualMatmulAddInferShape, DualMatmulAdd_infershape_case_0)
                       .NodeAttrs({{"w_low_scale", Ops::NN::AnyValue::CreateFrom<float>(0.00390625f)},
                                   {"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                   {"transpose_w", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"y_dtype", Ops::NN::AnyValue::CreateFrom<int32_t>(0)}})
+                                  {"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .Build();
 
     auto context = holder.GetContext<gert::InferShapeContext>();
@@ -104,7 +104,7 @@ TEST_F(DualMatmulAddInferShape, DualMatmulAdd_infershape_case_1)
                       .NodeAttrs({{"w_low_scale", Ops::NN::AnyValue::CreateFrom<float>(0.00390625f)},
                                   {"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                   {"transpose_w", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"y_dtype", Ops::NN::AnyValue::CreateFrom<int32_t>(0)}})
+                                  {"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .Build();
 
     auto context = holder.GetContext<gert::InferShapeContext>();
@@ -147,7 +147,7 @@ TEST_F(DualMatmulAddInferShape, DualMatmulAdd_infershape_k_mismatch_fail)
                       .NodeAttrs({{"w_low_scale", Ops::NN::AnyValue::CreateFrom<float>(0.00390625f)},
                                   {"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                   {"transpose_w", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"y_dtype", Ops::NN::AnyValue::CreateFrom<int32_t>(0)}})
+                                  {"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .Build();
 
     auto context = holder.GetContext<gert::InferShapeContext>();
@@ -184,7 +184,7 @@ TEST_F(DualMatmulAddInferShape, DualMatmulAdd_infershape_wlow_n_mismatch_fail)
                       .NodeAttrs({{"w_low_scale", Ops::NN::AnyValue::CreateFrom<float>(0.00390625f)},
                                   {"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                   {"transpose_w", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"y_dtype", Ops::NN::AnyValue::CreateFrom<int32_t>(0)}})
+                                  {"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .Build();
 
     auto context = holder.GetContext<gert::InferShapeContext>();
@@ -220,7 +220,7 @@ TEST_F(DualMatmulAddInferShape, DualMatmulAdd_InferDtype_case_0)
                               .NodeAttrs({{"w_low_scale", Ops::NN::AnyValue::CreateFrom<float>(0.00390625f)},
                                           {"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                           {"transpose_w", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                          {"y_dtype", Ops::NN::AnyValue::CreateFrom<int32_t>(0)}})
+                                          {"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                               .InputDataTypes({&input_x_ref, &input_wHigh_ref, &input_wLow_ref})
                               .OutputDataTypes({&output_y_ref})
                               .Build();
