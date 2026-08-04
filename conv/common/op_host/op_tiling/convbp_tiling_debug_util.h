@@ -82,7 +82,7 @@ inline std::vector<int64_t> GetAttrVector(gert::TilingContext* context, int attr
                 OP_LOGE(context->GetNodeName(), "%s of context dim len is invalid.", attrName), return {});
 
     const auto data = static_cast<const int64_t*>(attr->GetData());
-    return std::vector<int64_t>(data, data + static_cast<size_t>(expectedSize));
+    return std::vector<int64_t>(data, data + expectedSize);
 }
 
 } // namespace Conv
