@@ -112,26 +112,6 @@ bool DepthwiseDwMulFusionPass::MeetRequirements(const GNode& matchedNode)
     return true;
 }
 
-bool DepthwiseDwMulFusionPass::GetNodeAttrs(const GNode& node)
-{
-    OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
-                OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
-    if (!isDynamic) {
-        if (node.GetAttr("filter_size", convBpAttr.filter_size) != GRAPH_SUCCESS) {
-            OP_LOGD(GetNodeType().GetString(), "Get filter_size attrs failed, set default value");
-        }
-    }
-    return true;
-}
-
-void DepthwiseDwMulFusionPass::SetNodeAttrs(GNode& outNode)
-{
-    ConvBackpropFusionBasePass::SetNodeAttrs(outNode);
-    if (!isDynamic) {
-        outNode.SetAttr("filter_size", convBpAttr.filter_size);
-    }
-}
-
 void DepthwiseDwMulFusionPass::CreateBoundaryInputs(EsGraphBuilder& builder, EsTensorHolder& iXHolder,
                                                     EsTensorHolder& iFilterSizeHolder,
                                                     EsTensorHolder& iGradOutputHolder)
@@ -157,15 +137,13 @@ bool DepthwiseDwMulFusionPass::BuildTargetGNode(EsGraphBuilder& builder, const s
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     OP_CHECK_IF(graph == nullptr, OP_LOGE(GetNodeType().GetString(), "Get graph failed"), return false);
     if (isDynamic) {
-        const std::string inputName = isArch35 ? "x" : "input";
-        const std::string outputName = isArch35 ? "y" : "filter_grad";
         targetNode = CompliantNodeBuilder(graph)
                          .OpType(targetOpType.c_str())
                          .Name(targetNodeName.c_str())
-                         .IrDefInputs({{inputName, CompliantNodeBuilder::kEsIrInputRequired, ""},
+                         .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
                                        {"filter_size", CompliantNodeBuilder::kEsIrInputRequired, ""},
                                        {"out_backprop", CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                         .IrDefOutputs({{outputName, CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                          .Build();
         auto* filterSizeProducer = iFilterSizeHolder.GetProducer();
         OP_CHECK_IF(filterSizeProducer == nullptr, OP_LOGE(GetNodeType().GetString(), "filter_size producer nullptr"),
@@ -216,6 +194,11 @@ bool DepthwiseDwMulFusionPass::UpdateTargetNodeDescs(GNode& targetNode, TensorDe
                 OP_LOGE(GetNodeType().GetString(), "Compute filter reset shape failed"), return false);
     targetOutDesc.SetShape(ge::Shape(filterResetShape));
     targetOutDesc.SetOriginShape(ge::Shape(filterResetShape));
+
+    if (!isDynamic) {
+        OP_CHECK_IF(targetNode.SetAttr("filter_size", filterResetShape) != GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Set filter_size attr failed"), return false);
+    }
 
     OP_CHECK_IF(targetNode.UpdateInputDesc(X_INDEX, input0Desc) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "Update target input x desc failed"), return false);
@@ -328,9 +311,7 @@ GraphUniqPtr DepthwiseDwMulFusionPass::Replacement(const GNode& matchedNode)
                 OP_LOGE(GetNodeType().GetString(), "Get graph failed"), return nullptr);
     EsTensorHolder iXHolder, iFilterSizeHolder, iGradOutputHolder;
     CreateBoundaryInputs(builder, iXHolder, iFilterSizeHolder, iGradOutputHolder);
-    if (isArch35) {
-        targetOpType.erase(0, strlen(DEPTHWISE_PREFIX));
-    }
+    targetOpType.erase(0, strlen(DEPTHWISE_PREFIX));
     GNode targetNode;
     TensorDesc targetOutDesc;
     OP_CHECK_IF(!BuildTargetNode(builder, targetOpType, nodeNamePrefix + "/dw", iXHolder, iFilterSizeHolder,
