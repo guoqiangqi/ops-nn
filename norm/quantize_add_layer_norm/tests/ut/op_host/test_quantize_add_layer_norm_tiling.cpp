@@ -236,12 +236,14 @@ TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_002)
 
 // ---------- ascend950 (regbase) tiling cases ----------
 // faked Ascend950 platform; quant_shape is the shape used for both scales(idx5) and zero_points(idx6)
-// (per-channel -> gamma_shape; per_tensor -> scalar [1]). bias(idx4) is always gamma_shape (broadcast).
+// (per-channel -> gamma_shape; per_tensor -> scalar [1]). bias(idx4) defaults to gamma_shape (broadcast);
+// pass bias_shape = &input_shape for the elewise-bias keys.
 static void RunRegbaseTilingCase(gert::StorageShape& input_shape, gert::StorageShape& gamma_shape,
                                  gert::StorageShape& out_shape, gert::StorageShape& quant_shape,
                                  int64_t axis, ge::DataType xDtype, ge::DataType scaleDtype, uint32_t expectedKey,
-                                 uint32_t expectedBlockDim)
+                                 uint32_t expectedBlockDim, gert::StorageShape* bias_shape = nullptr)
 {
+    gert::StorageShape& bias_ref = (bias_shape != nullptr) ? *bias_shape : gamma_shape;
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
     std::map<std::string, std::string> intrinsics;
@@ -293,7 +295,7 @@ static void RunRegbaseTilingCase(gert::StorageShape& input_shape, gert::StorageS
                       .SetOpType(op_type)
                       .NodeIoNum(7, 2)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&input_shape, &input_shape, &gamma_shape, &gamma_shape, &gamma_shape,
+                      .InputShapes({&input_shape, &input_shape, &gamma_shape, &gamma_shape, &bias_ref,
                                     &quant_shape, &quant_shape})
                       .OutputShapes(std::vector<gert::StorageShape*>{&out_shape, &out_shape})
                       .CompileInfo(&compile_info)
@@ -368,4 +370,63 @@ TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_regbase_welfor
     gert::StorageShape gamma_shape = {{32768}, {32768}};
     gert::StorageShape out_shape = {{1, 1024, 32768}, {1, 1024, 32768}};
     RunRegbaseTilingCase(input_shape, gamma_shape, out_shape, gamma_shape, -1, ge::DT_FLOAT16, ge::DT_FLOAT, 8112, 64);
+}
+
+// full_load + per_channel(div) + elewise bias, fp16 -> key 8011
+TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_regbase_fullload_perchannel_elewise_001)
+{
+    gert::StorageShape input_shape = {{1, 1024, 768}, {1, 1024, 768}};
+    gert::StorageShape gamma_shape = {{768}, {768}};
+    gert::StorageShape out_shape = {{1, 1024, 768}, {1, 1024, 768}};
+    RunRegbaseTilingCase(input_shape, gamma_shape, out_shape, gamma_shape, -1, ge::DT_FLOAT16, ge::DT_FLOAT, 8011, 64,
+                         &input_shape);
+}
+
+// full_load + mul_mode(axis=-65535) + elewise bias, fp16 -> key 8001
+TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_regbase_fullload_mulmode_elewise_001)
+{
+    gert::StorageShape input_shape = {{1, 1024, 768}, {1, 1024, 768}};
+    gert::StorageShape gamma_shape = {{768}, {768}};
+    gert::StorageShape out_shape = {{1, 1024, 768}, {1, 1024, 768}};
+    RunRegbaseTilingCase(input_shape, gamma_shape, out_shape, gamma_shape, -65535, ge::DT_FLOAT16, ge::DT_FLOAT, 8001,
+                         64, &input_shape);
+}
+
+// full_load + per_tensor(axis=65535, scalar scale) + elewise bias, fp16 -> key 8021
+TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_regbase_fullload_pertensor_elewise_001)
+{
+    gert::StorageShape input_shape = {{1, 1024, 768}, {1, 1024, 768}};
+    gert::StorageShape gamma_shape = {{768}, {768}};
+    gert::StorageShape out_shape = {{1, 1024, 768}, {1, 1024, 768}};
+    gert::StorageShape scalar_shape = {{1}, {1}};
+    RunRegbaseTilingCase(input_shape, gamma_shape, out_shape, scalar_shape, 65535, ge::DT_FLOAT16, ge::DT_FLOAT, 8021,
+                         64, &input_shape);
+}
+
+// welford + per_channel(div) + elewise bias, fp16, large cols -> key 8111
+TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_regbase_welford_perchannel_elewise_001)
+{
+    gert::StorageShape input_shape = {{1, 1024, 32768}, {1, 1024, 32768}};
+    gert::StorageShape gamma_shape = {{32768}, {32768}};
+    gert::StorageShape out_shape = {{1, 1024, 32768}, {1, 1024, 32768}};
+    RunRegbaseTilingCase(input_shape, gamma_shape, out_shape, gamma_shape, -1, ge::DT_FLOAT16, ge::DT_FLOAT, 8111, 64,
+                         &input_shape);
+}
+
+// full_load + per_channel(div) + brc bias, bf16 x with bf16 scales -> key 8012
+TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_regbase_fullload_perchannel_bf16_001)
+{
+    gert::StorageShape input_shape = {{1, 1024, 768}, {1, 1024, 768}};
+    gert::StorageShape gamma_shape = {{768}, {768}};
+    gert::StorageShape out_shape = {{1, 1024, 768}, {1, 1024, 768}};
+    RunRegbaseTilingCase(input_shape, gamma_shape, out_shape, gamma_shape, -1, ge::DT_BF16, ge::DT_BF16, 8012, 64);
+}
+
+// full_load + per_channel(div) + brc bias, fp32 x with fp32 scales -> key 8012
+TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_regbase_fullload_perchannel_fp32_001)
+{
+    gert::StorageShape input_shape = {{1, 1024, 768}, {1, 1024, 768}};
+    gert::StorageShape gamma_shape = {{768}, {768}};
+    gert::StorageShape out_shape = {{1, 1024, 768}, {1, 1024, 768}};
+    RunRegbaseTilingCase(input_shape, gamma_shape, out_shape, gamma_shape, -1, ge::DT_FLOAT, ge::DT_FLOAT, 8012, 64);
 }
