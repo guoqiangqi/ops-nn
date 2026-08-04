@@ -1,0 +1,560 @@
+var:
+  type: aclTensor
+  factors:
+    var.exist:
+    - true
+    var.format:
+    - ND
+    var.dimensions:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    var.dtype:
+    - bfloat16
+    - float16
+    - float32
+    var.value_range_bfloat16:
+    - - -1
+      - 1
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - -1
+      - -0.01
+    - - -100
+      - 100
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    - - "-0"
+      - "-0"
+    - - "inf"
+      - "inf"
+    - - "-inf"
+      - "-inf"
+    - - "nan"
+      - "nan"
+    var.value_range_float16:
+    - - -1
+      - 1
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - -1
+      - -0.01
+    - - -100
+      - 100
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    - - "-0"
+      - "-0"
+    - - "inf"
+      - "inf"
+    - - "-inf"
+      - "-inf"
+    - - "nan"
+      - "nan"
+    var.value_range_float32:
+    - - -1
+      - 1
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - -1
+      - -0.01
+    - - -100
+      - 100
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    - - "-0"
+      - "-0"
+    - - "inf"
+      - "inf"
+    - - "-inf"
+      - "-inf"
+    - - "nan"
+      - "nan"
+accum:
+  type: aclTensor
+  factors:
+    accum.exist:
+    - true
+    accum.format:
+    - ND
+    accum.dimensions:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    accum.dtype:
+    - bfloat16
+    - float16
+    - float32
+    accum.value_range_bfloat16:
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - 2
+      - 10
+    - - 10
+      - 1000
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    - - "inf"
+      - "inf"
+    - - "nan"
+      - "nan"
+    accum.value_range_float16:
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - 2
+      - 10
+    - - 10
+      - 1000
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    - - "inf"
+      - "inf"
+    - - "nan"
+      - "nan"
+    accum.value_range_float32:
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - 2
+      - 10
+    - - 10
+      - 1000
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    - - "inf"
+      - "inf"
+    - - "nan"
+      - "nan"
+linear:
+  type: aclTensor
+  factors:
+    linear.exist:
+    - true
+    linear.format:
+    - ND
+    linear.dimensions:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    linear.dtype:
+    - bfloat16
+    - float16
+    - float32
+    linear.value_range_bfloat16:
+    - - -1
+      - 1
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - -1
+      - -0.01
+    - - -100
+      - 100
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    - - "-0"
+      - "-0"
+    - - "inf"
+      - "inf"
+    - - "-inf"
+      - "-inf"
+    - - "nan"
+      - "nan"
+    linear.value_range_float16:
+    - - -1
+      - 1
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - -1
+      - -0.01
+    - - -100
+      - 100
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    - - "-0"
+      - "-0"
+    - - "inf"
+      - "inf"
+    - - "-inf"
+      - "-inf"
+    - - "nan"
+      - "nan"
+    linear.value_range_float32:
+    - - -1
+      - 1
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - -1
+      - -0.01
+    - - -100
+      - 100
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    - - "-0"
+      - "-0"
+    - - "inf"
+      - "inf"
+    - - "-inf"
+      - "-inf"
+    - - "nan"
+      - "nan"
+grad:
+  type: aclTensor
+  factors:
+    grad.exist:
+    - true
+    grad.format:
+    - ND
+    grad.dimensions:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    grad.dtype:
+    - bfloat16
+    - float16
+    - float32
+    grad.value_range_bfloat16:
+    - - -1
+      - 1
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - -1
+      - -0.01
+    - - -100
+      - 100
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    - - "-0"
+      - "-0"
+    - - "inf"
+      - "inf"
+    - - "-inf"
+      - "-inf"
+    - - "nan"
+      - "nan"
+    grad.value_range_float16:
+    - - -1
+      - 1
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - -1
+      - -0.01
+    - - -100
+      - 100
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    - - "-0"
+      - "-0"
+    - - "inf"
+      - "inf"
+    - - "-inf"
+      - "-inf"
+    - - "nan"
+      - "nan"
+    grad.value_range_float32:
+    - - -1
+      - 1
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - -1
+      - -0.01
+    - - -100
+      - 100
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    - - "-0"
+      - "-0"
+    - - "inf"
+      - "inf"
+    - - "-inf"
+      - "-inf"
+    - - "nan"
+      - "nan"
+lr:
+  type: aclTensor
+  factors:
+    lr.exist:
+    - true
+    lr.format:
+    - ND
+    lr.dimensions:
+    - 0
+    - 1
+    lr.dtype:
+    - bfloat16
+    - float16
+    - float32
+    lr.value_range_bfloat16:
+    - - 0.01
+      - 1
+    - - 0.001
+      - 0.01
+    - - 1
+      - 2
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    lr.value_range_float16:
+    - - 0.01
+      - 1
+    - - 0.001
+      - 0.01
+    - - 1
+      - 2
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    lr.value_range_float32:
+    - - 0.01
+      - 1
+    - - 0.001
+      - 0.01
+    - - 1
+      - 2
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+l1:
+  type: aclTensor
+  factors:
+    l1.exist:
+    - true
+    l1.format:
+    - ND
+    l1.dimensions:
+    - 0
+    - 1
+    l1.dtype:
+    - bfloat16
+    - float16
+    - float32
+    l1.value_range_bfloat16:
+    - - 0.01
+      - 1
+    - - 0.001
+      - 0.01
+    - - 1
+      - 2
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    l1.value_range_float16:
+    - - 0.01
+      - 1
+    - - 0.001
+      - 0.01
+    - - 1
+      - 2
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    l1.value_range_float32:
+    - - 0.01
+      - 1
+    - - 0.001
+      - 0.01
+    - - 1
+      - 2
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+l2:
+  type: aclTensor
+  factors:
+    l2.exist:
+    - true
+    l2.format:
+    - ND
+    l2.dimensions:
+    - 0
+    - 1
+    l2.dtype:
+    - bfloat16
+    - float16
+    - float32
+    l2.value_range_bfloat16:
+    - - 0.01
+      - 1
+    - - 0.001
+      - 0.01
+    - - 1
+      - 2
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    l2.value_range_float16:
+    - - 0.01
+      - 1
+    - - 0.001
+      - 0.01
+    - - 1
+      - 2
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    l2.value_range_float32:
+    - - 0.01
+      - 1
+    - - 0.001
+      - 0.01
+    - - 1
+      - 2
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+lr_power:
+  type: aclTensor
+  factors:
+    lr_power.exist:
+    - true
+    lr_power.format:
+    - ND
+    lr_power.dimensions:
+    - 0
+    - 1
+    lr_power.dtype:
+    - bfloat16
+    - float16
+    - float32
+    lr_power.value_range_bfloat16:
+    - - 0.01
+      - 1
+    - - 0.001
+      - 0.01
+    - - 1
+      - 2
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    lr_power.value_range_float16:
+    - - 0.01
+      - 1
+    - - 0.001
+      - 0.01
+    - - 1
+      - 2
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+    lr_power.value_range_float32:
+    - - 0.01
+      - 1
+    - - 0.001
+      - 0.01
+    - - 1
+      - 2
+    - - 0
+      - 0
+    - - "+0"
+      - "+0"
+useLocking:
+  type: bool
+  factors:
+    useLocking.exist:
+    - true
+    useLocking.dtype:
+    - bool
+    useLocking.value:
+    - 0
+out:
+  type: aclTensor
+  factors:
+    out.exist:
+    - true
+    out.format:
+    - ND
+    out.dimensions:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    out.dtype:
+    - bfloat16
+    - float16
+    - float32
