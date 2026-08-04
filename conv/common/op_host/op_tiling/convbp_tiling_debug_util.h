@@ -72,17 +72,17 @@ inline TensorInfo GetTensorInfo(gert::TilingContext* context, int64_t index, boo
     return info;
 }
 
-inline std::vector<int64_t> GetAttrVector(gert::TilingContext* context, int attrIndex, size_t expectedSize,
+inline std::vector<int64_t> GetAttrVector(gert::TilingContext* context, int attrIndex, int expectedSize,
                                           const char* attrName)
 {
     auto attrs = context->GetAttrs();
     const auto attr = attrs->GetAttrPointer<gert::ContinuousVector>(attrIndex);
     OP_CHECK_IF(attr == nullptr, OP_LOGE(context->GetNodeName(), "get %s from context fail.", attrName), return {});
-    OP_CHECK_IF(attr->GetSize() != expectedSize,
+    OP_CHECK_IF(attr->GetSize() != static_cast<size_t>(expectedSize),
                 OP_LOGE(context->GetNodeName(), "%s of context dim len is invalid.", attrName), return {});
 
     const auto data = static_cast<const int64_t*>(attr->GetData());
-    return std::vector<int64_t>(data, data + expectedSize);
+    return std::vector<int64_t>(data, data + static_cast<size_t>(expectedSize));
 }
 
 } // namespace Conv
