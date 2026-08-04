@@ -105,8 +105,8 @@ __aicore__ inline void LoadWeightL1(const LocalTensor<filterType>& b1, uint32_t 
         DataCopyPadExtParams<filterType> padParams;
         DataCopyExtParams dataCopyParams;
         dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = Convolution3DBackpropFunc::AlignUp16(tiling_->cin) * 
-            AlignUp(tiling_->cout, tiling_->c0) * hkWk_ * sizeof(filterType);
+        dataCopyParams.blockLen = Convolution3DBackpropFunc::AlignUp16(tiling_->cin) *
+                                  AlignUp(tiling_->cout, tiling_->c0) * hkWk_ * sizeof(filterType);
         dataCopyParams.srcStride = 0;
         DataCopyPad<filterType>(b1, filterGm_[srcOffset], dataCopyParams, padParams);
     } else {

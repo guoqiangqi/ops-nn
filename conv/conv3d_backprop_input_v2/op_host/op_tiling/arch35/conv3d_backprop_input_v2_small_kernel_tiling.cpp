@@ -143,8 +143,8 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
 
     uint64_t maxSingleCoreMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, l0Params.cl0Pbuffer);
     uint64_t maxM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
-    uint64_t maxSingleCoreM =
-        std::min({maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF)});
+    uint64_t maxSingleCoreM = std::min(
+        {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF)});
     if (maxSingleCoreM < m0) {
         coreParams.singleCoreM = 0;
         l0Params.baseM = 0;
@@ -176,8 +176,8 @@ uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreMWithBuffering(uint64
     if (!enableA1Db_) {
         return bestSingleCoreM;
     }
-    uint64_t maxSingleCoreMByDb =
-        std::min({maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_ON), CalcMaxSingleCoreMByL1(maxM, DB_ON)});
+    uint64_t maxSingleCoreMByDb = std::min(
+        {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_ON), CalcMaxSingleCoreMByL1(maxM, DB_ON)});
     if (maxSingleCoreMByDb < m0) {
         enableA1Db_ = false;
         return bestSingleCoreM;
@@ -272,8 +272,7 @@ void Conv3DDXV2SmallKernelTiling::SetTilingCondition(const CoreTilingParams& cor
                                                      const L0TilingParams& l0Params)
 {
     loadB1Condition_ = ENABLE_SMALL_KERNEL;
-    loadB2Condition_ = (runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z) ?
-                            B2_NO_TRANSPOSE_NO_REVERSE : REVERSE_ONLY;
+    loadB2Condition_ = (runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z) ? B2_NO_TRANSPOSE_NO_REVERSE : REVERSE_ONLY;
     kernelSplitMode_ = NO_SPLIT_KERNEL;
     groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     tilingRunInfo_.enableVecTransFlag = false;
@@ -397,8 +396,8 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t maxSingleCoreM = CalcMaxSingleCoreMByL1(std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN)), DB_OFF);
     uint64_t l1UsedSize = CalcSmallKernelL1FixedSize() + CalcSmallKernelA1Size(maxSingleCoreM);
-    return maxMByL0C >= tilingRunInfo_.m0 && maxMByL0A >= tilingRunInfo_.m0 &&
-           maxSingleCoreM >= tilingRunInfo_.m0 && l1UsedSize <= platformInfo_.l1_size;
+    return maxMByL0C >= tilingRunInfo_.m0 && maxMByL0A >= tilingRunInfo_.m0 && maxSingleCoreM >= tilingRunInfo_.m0 &&
+           l1UsedSize <= platformInfo_.l1_size;
 }
 
 bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
