@@ -14,6 +14,7 @@
 
 namespace l0op {
 const aclTensor* ZerosLike(const aclTensor* self, aclOpExecutor* executor);
+const aclTensor* InplaceZerosLike(const aclTensor* self, aclOpExecutor* executor);
 
 }
 
