@@ -80,12 +80,54 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto varShape = EnsureNotScalar(inputVar->GetStorageShape());
     *totalElements = varShape.GetShapeSize();
 
+    OP_CHECK_IF(varShape.GetDimNum() > 8,
+                OP_LOGE(context, "InplaceApplyMomentum: rank %ld exceeds max 8", varShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
+
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     *dataType = inputDesc->GetDataType();
 
     const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
-    OP_CHECK_IF(supportedDtypes.count(*dataType) == 0, OP_LOGE(context, "Unsupported dtype"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(supportedDtypes.count(*dataType) == 0,
+                OP_LOGE(context, "InplaceApplyMomentum: unsupported dtype %d", static_cast<int>(*dataType)),
+                return ge::GRAPH_FAILED);
+
+    constexpr int64_t TOTAL_INPUTS = 5;
+    const char* inputNames[] = {"var", "accum", "lr", "grad", "momentum"};
+    for (int64_t i = 1; i < TOTAL_INPUTS; ++i) {
+        auto desc = context->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        auto dt = desc->GetDataType();
+        OP_CHECK_IF(dt != *dataType,
+                    OP_LOGE(context, "InplaceApplyMomentum: input %s dtype %d mismatch with var dtype %d",
+                            inputNames[i], static_cast<int>(dt), static_cast<int>(*dataType)),
+                    return ge::GRAPH_FAILED);
+    }
+
+    auto accumInput = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, accumInput);
+    auto accumShape = EnsureNotScalar(accumInput->GetStorageShape());
+    auto gradInput = context->GetInputShape(3);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradInput);
+    auto gradShape = EnsureNotScalar(gradInput->GetStorageShape());
+    OP_CHECK_IF(
+        varShape.GetShapeSize() != accumShape.GetShapeSize() || varShape.GetShapeSize() != gradShape.GetShapeSize(),
+        OP_LOGE(context, "InplaceApplyMomentum: var/accum/grad shape size mismatch: var=%ld accum=%ld grad=%ld",
+                varShape.GetShapeSize(), accumShape.GetShapeSize(), gradShape.GetShapeSize()),
+        return ge::GRAPH_FAILED);
+
+    const char* scalarNames[] = {"lr", "momentum"};
+    constexpr int64_t scalarIndices[] = {2, 4};
+    for (size_t i = 0; i < sizeof(scalarIndices) / sizeof(scalarIndices[0]); ++i) {
+        auto scalarInput = context->GetInputShape(scalarIndices[i]);
+        OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
+        auto scalarShape = EnsureNotScalar(scalarInput->GetStorageShape());
+        OP_CHECK_IF(scalarShape.GetShapeSize() != 1,
+                    OP_LOGE(context, "InplaceApplyMomentum: %s must be a scalar (shape_size=1), got %ld",
+                            scalarNames[i], scalarShape.GetShapeSize()),
+                    return ge::GRAPH_FAILED);
+    }
 
     const bool* useNesterovAttr = context->GetAttrs()->GetAttrPointer<bool>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, useNesterovAttr);
