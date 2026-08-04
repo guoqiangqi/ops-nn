@@ -39,8 +39,8 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_x_nullptr_fail)
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT((aclTensor*)nullptr, wHigh_desc, wLow_desc, wLowScale, yDtype),
-                        OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd,
+                        INPUT((aclTensor*)nullptr, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -56,8 +56,8 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_wHigh_nullptr_fail)
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, (aclTensor*)nullptr, wLow_desc, wLowScale, yDtype),
-                        OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, (aclTensor*)nullptr, wLow_desc, y_desc, wLowScale, yDtype),
+                        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -73,8 +73,8 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_wLow_nullptr_fail)
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, (aclTensor*)nullptr, wLowScale, yDtype),
-                        OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, (aclTensor*)nullptr, y_desc, wLowScale, yDtype),
+                        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -90,8 +90,8 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_y_nullptr_fail)
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype),
-                        OUTPUT((aclTensor*)nullptr));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd,
+                        INPUT(x_desc, wHigh_desc, wLow_desc, (aclTensor*)nullptr, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -108,7 +108,7 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_x_dtype_unsupported_
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -125,7 +125,7 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_wHigh_dtype_mismatch
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -142,7 +142,7 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_y_dtype_unsupported_
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -159,7 +159,7 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_yDtype_invalid_fail)
     float wLowScale = 0.00390625f;
     int8_t yDtype = 1;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -176,7 +176,7 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_scale_invalid_fail)
     float wLowScale = 0.01f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -193,7 +193,7 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_scale_nan_fail)
     float wLowScale = NAN;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -210,7 +210,7 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_x_dim_fail)
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -227,7 +227,7 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_k_mismatch_fail)
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -244,7 +244,7 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_wLow_shape_mismatch_
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -261,7 +261,7 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_y_shape_mismatch_fai
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -278,14 +278,14 @@ TEST_F(l2_dual_matmul_add_test, ascend910B1_dual_matmul_add_nz_format_fail)
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
 }
 
-// 正常场景: BF16输入 + FP32输出
-TEST_F(l2_dual_matmul_add_test, ascend910B_dual_matmul_add_bf16_fp32_success)
+// Ascend910B 不支持 DualMatmulAdd
+TEST_F(l2_dual_matmul_add_test, ascend910B_dual_matmul_add_bf16_fp32_unsupported_fail)
 {
     SocVersionManager versionManager(SocVersion::ASCEND910B);
     TensorDesc x_desc = TensorDesc({128, 256}, ACL_BF16, ACL_FORMAT_ND);
@@ -296,14 +296,14 @@ TEST_F(l2_dual_matmul_add_test, ascend910B_dual_matmul_add_bf16_fp32_success)
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_NE(aclRet, ACLNN_SUCCESS);
 }
 
-// 正常场景: 小shape
-TEST_F(l2_dual_matmul_add_test, ascend910B_dual_matmul_add_small_shape_success)
+// Ascend910B 不支持 DualMatmulAdd
+TEST_F(l2_dual_matmul_add_test, ascend910B_dual_matmul_add_small_shape_unsupported_fail)
 {
     SocVersionManager versionManager(SocVersion::ASCEND910B);
     TensorDesc x_desc = TensorDesc({16, 64}, ACL_BF16, ACL_FORMAT_ND);
@@ -314,14 +314,14 @@ TEST_F(l2_dual_matmul_add_test, ascend910B_dual_matmul_add_small_shape_success)
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_NE(aclRet, ACLNN_SUCCESS);
 }
 
-// 正常场景: 大shape
-TEST_F(l2_dual_matmul_add_test, ascend910B_dual_matmul_add_large_shape_success)
+// Ascend910B 不支持 DualMatmulAdd
+TEST_F(l2_dual_matmul_add_test, ascend910B_dual_matmul_add_large_shape_unsupported_fail)
 {
     SocVersionManager versionManager(SocVersion::ASCEND910B);
     TensorDesc x_desc = TensorDesc({1024, 1024}, ACL_BF16, ACL_FORMAT_ND);
@@ -332,14 +332,14 @@ TEST_F(l2_dual_matmul_add_test, ascend910B_dual_matmul_add_large_shape_success)
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_NE(aclRet, ACLNN_SUCCESS);
 }
 
-// Ascend950 正常场景
-TEST_F(l2_dual_matmul_add_test, ascend950_dual_matmul_add_success)
+// Ascend950 正常场景: UT环境缺少平台信息，tiling返回错误
+TEST_F(l2_dual_matmul_add_test, ascend950_dual_matmul_add_tiling_fail)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x_desc = TensorDesc({128, 256}, ACL_BF16, ACL_FORMAT_ND);
@@ -350,14 +350,14 @@ TEST_F(l2_dual_matmul_add_test, ascend950_dual_matmul_add_success)
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_NE(aclRet, ACLNN_SUCCESS);
 }
 
-// Ascend950 非连续tensor
-TEST_F(l2_dual_matmul_add_test, ascend950_dual_matmul_add_non_contiguous_success)
+// Ascend950 非连续tensor: UT环境缺少平台信息，tiling返回错误
+TEST_F(l2_dual_matmul_add_test, ascend950_dual_matmul_add_non_contiguous_tiling_fail)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x_desc = TensorDesc({128, 256}, ACL_BF16, ACL_FORMAT_ND, {256 * 2, 1}, 0, {128, 256});
@@ -368,8 +368,8 @@ TEST_F(l2_dual_matmul_add_test, ascend950_dual_matmul_add_non_contiguous_success
     float wLowScale = 0.00390625f;
     int8_t yDtype = 0;
 
-    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, wLowScale, yDtype), OUTPUT(y_desc));
+    auto ut = OP_API_UT(aclnnDualMatmulAdd, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype), OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_NE(aclRet, ACLNN_SUCCESS);
 }

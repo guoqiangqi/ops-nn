@@ -86,7 +86,7 @@ aclnnStatus aclnnDualMatmulAdd(
         <td>x</td>
         <td>输入</td>
         <td>表示激活矩阵，对应公式中的X。</td>
-        <td><li>数据类型必须为BF16。</li><li>transpose_x=false时shape为[M, K]；transpose_x=true时shape为[K, M]。</li></td>
+        <td><li>数据类型必须为BF16。</li></td>
         <td>BFLOAT16</td>
         <td>ND</td>
         <td>2</td>
@@ -96,7 +96,7 @@ aclnnStatus aclnnDualMatmulAdd(
         <td>wHigh</td>
         <td>输入</td>
         <td>表示高位权重，对应公式中的W_high。</td>
-        <td><li>数据类型必须为BF16，与x一致。</li><li>transpose_w=false时shape为[K, N]；transpose_w=true时shape为[N, K]。</li></td>
+        <td><li>数据类型必须为BF16，与x一致。</li></td>
         <td>BFLOAT16</td>
         <td>ND</td>
         <td>2</td>
@@ -113,20 +113,10 @@ aclnnStatus aclnnDualMatmulAdd(
         <td>√</td>
       </tr>
       <tr>
-        <td>y</td>
-        <td>输出</td>
-        <td>表示计算的输出矩阵，对应公式中的y。</td>
-        <td><li>仅支持FP32输出（yDtype=0）。</li><li>shape为[M, N]。</li></td>
-        <td>FLOAT32</td>
-        <td>ND</td>
-        <td>2</td>
-        <td>√</td>
-      </tr>
-      <tr>
         <td>wLowScale</td>
         <td>输入</td>
         <td>缩放因子，对应公式中的scale。</td>
-        <td><li>仅支持1/256（0.00390625）。</li><li>不能为NaN或Inf。</li></td>
+        <td><li>仅支持1/256（0.00390625）。</li></td>
         <td>float</td>
         <td>-</td>
         <td>-</td>
@@ -141,6 +131,16 @@ aclnnStatus aclnnDualMatmulAdd(
         <td>-</td>
         <td>-</td>
         <td>-</td>
+      </tr>
+      <tr>
+        <td>y</td>
+        <td>输出</td>
+        <td>表示计算的输出矩阵，对应公式中的y。</td>
+        <td><li>仅支持FP32输出（yDtype=0）。</li><li>shape为[M, N]。</li></td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>2</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
@@ -251,19 +251,13 @@ aclnnStatus aclnnDualMatmulAdd(
 
 ## 约束说明
 
-- **输入数据类型**：x、w_high、w_low必须为BFLOAT16。
 - **输出数据类型**：当前代码仅实现了FP32输出（yDtype=0），BF16输出（yDtype=1）暂未实现。yDtype为其他值将报错返回ACLNN_ERR_PARAM_INVALID。
 - **数据格式**：x、w_high、w_low、y均仅支持ND格式。
 - **连续性**：x、w_high、w_low、y均支持非连续Tensor。
 - **维度**：x、w_high、w_low、y均为2维。
 - **Shape约束**：
   - x的shape为[M, K]，w_high的shape为[K, N]，w_low的shape与w_high完全一致。
-  - x的K维度必须与w_high/w_low的K维度一致。
-  - w_low的shape必须与w_high完全一致。
-  - y的shape必须为[M, N]。
   - M、K、N取值范围为(0, INT32_MAX]。
-- **wLowScale约束**：仅支持1/256（0.00390625），不能为NaN或Inf。
-- **yDtype约束**：仅支持0（FP32），其他值将报错。
 - **转置**：aclnn接口本身不接收转置属性。如需转置，调用方应在传入前对tensor做permute处理，算子支持非连续Tensor，无需额外做contiguous。
 
 ## 离线权重拆分工具
