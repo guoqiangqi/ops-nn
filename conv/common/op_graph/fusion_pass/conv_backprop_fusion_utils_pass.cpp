@@ -108,7 +108,8 @@ bool ConvBackpropFusionUtilsPass::CreateTransposeNodeImpl(EsGraphBuilder& builde
     if (inDescOverride != nullptr) {
         inDesc = *inDescOverride;
     } else {
-        producer->GetOutputDesc(config.input.GetProducerOutIndex(), inDesc);
+        OP_CHECK_IF(producer->GetOutputDesc(config.input.GetProducerOutIndex(), inDesc) != GRAPH_SUCCESS,
+                    OP_LOGE(opType.GetString(), "Get output desc failed"), return false);
     }
 
     GNode transposeNode;
@@ -132,11 +133,13 @@ bool ConvBackpropFusionUtilsPass::CreateTransposeNodeImpl(EsGraphBuilder& builde
     OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*graph, *producer, config.input.GetProducerOutIndex(), transposeNode,
                                                  TRANSPOSE_INPUT_X_INDEX) != GRAPH_SUCCESS,
                 OP_LOGE(opType.GetString(), "Add edge for transpose x input failed"), return false);
-    transposeNode.UpdateInputDesc(TRANSPOSE_INPUT_X_INDEX, inDesc);
+    OP_CHECK_IF(transposeNode.UpdateInputDesc(TRANSPOSE_INPUT_X_INDEX, inDesc) != GRAPH_SUCCESS,
+                OP_LOGE(opType.GetString(), "Update transpose input desc failed"), return false);
 
     if (isTransposeD) {
         std::vector<int32_t> perm(config.perm.begin(), config.perm.end());
-        transposeNode.SetAttr("perm", perm);
+        OP_CHECK_IF(transposeNode.SetAttr("perm", perm) != GRAPH_SUCCESS,
+                    OP_LOGE(opType.GetString(), "Set perm attr failed"), return false);
     } else {
         auto permTensorHolder = builder.CreateVector(config.perm);
         auto* permTensorProducer = permTensorHolder.GetProducer();
@@ -146,8 +149,10 @@ bool ConvBackpropFusionUtilsPass::CreateTransposeNodeImpl(EsGraphBuilder& builde
                                                      transposeNode, TRANSPOSE_INPUT_PERM_INDEX) != GRAPH_SUCCESS,
                     OP_LOGE(opType.GetString(), "Add edge for transpose perm failed"), return false);
         TensorDesc permTensorDesc;
-        permTensorProducer->GetOutputDesc(TENSOR_DEFAULT_OUTPUT_INDEX, permTensorDesc);
-        transposeNode.UpdateInputDesc(TRANSPOSE_INPUT_PERM_INDEX, permTensorDesc);
+        OP_CHECK_IF(permTensorProducer->GetOutputDesc(TENSOR_DEFAULT_OUTPUT_INDEX, permTensorDesc) != GRAPH_SUCCESS,
+                    OP_LOGE(opType.GetString(), "Get perm tensor desc failed"), return false);
+        OP_CHECK_IF(transposeNode.UpdateInputDesc(TRANSPOSE_INPUT_PERM_INDEX, permTensorDesc) != GRAPH_SUCCESS,
+                    OP_LOGE(opType.GetString(), "Update perm input desc failed"), return false);
     }
 
     outDesc.SetDataType(inDesc.GetDataType());
@@ -156,7 +161,8 @@ bool ConvBackpropFusionUtilsPass::CreateTransposeNodeImpl(EsGraphBuilder& builde
     outDesc.SetOriginShape(Shape(outShape));
     outDesc.SetFormat(config.format);
     outDesc.SetOriginFormat(config.format);
-    transposeNode.UpdateOutputDesc(TRANSPOSE_OUTPUT_Y_INDEX, outDesc);
+    OP_CHECK_IF(transposeNode.UpdateOutputDesc(TRANSPOSE_OUTPUT_Y_INDEX, outDesc) != GRAPH_SUCCESS,
+                OP_LOGE(opType.GetString(), "Update transpose output desc failed"), return false);
 
     output = EsTensorHolder(
         builder.GetCGraphBuilder()->GetTensorHolderFromNode(transposeNode, TRANSPOSE_OUTPUT_Y_INDEX));

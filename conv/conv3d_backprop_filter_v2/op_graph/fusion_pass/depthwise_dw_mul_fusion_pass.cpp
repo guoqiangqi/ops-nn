@@ -18,6 +18,9 @@
 #include "platform/platform_info.h"
 
 namespace ops {
+using namespace ge;
+using namespace ge::es;
+using namespace ge::fusion;
 using namespace ConvBackpropFusionUtils;
 namespace {
 
@@ -36,6 +39,8 @@ const std::vector<int32_t> TRANSPOSE_PERM = {1, 0, 2, 3};
 
 const std::map<ge::Format, std::vector<int32_t>> FORMAT_TO_NCHW_DIM_MAP = {{ge::FORMAT_NCHW, {0, 1, 2, 3}},
                                                                            {ge::FORMAT_HWCN, {3, 2, 0, 1}}};
+
+constexpr const char* DEPTHWISE_PREFIX = "Depthwise";
 
 } // anonymous namespace
 
@@ -179,7 +184,8 @@ bool DepthwiseDwMulFusionPass::UpdateTargetNodeDescs(GNode& targetNode, TensorDe
 {
     SetNodeAttrs(targetNode);
     convBpAttr.from_depthwise = true;
-    targetNode.SetAttr("from_depthwise", convBpAttr.from_depthwise);
+    OP_CHECK_IF(targetNode.SetAttr("from_depthwise", convBpAttr.from_depthwise) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Set from_depthwise attr failed"), return false);
 
     targetOutDesc = TensorDesc(outputDesc);
     std::vector<int64_t> filterResetShape;
@@ -189,14 +195,18 @@ bool DepthwiseDwMulFusionPass::UpdateTargetNodeDescs(GNode& targetNode, TensorDe
     targetOutDesc.SetShape(ge::Shape(filterResetShape));
     targetOutDesc.SetOriginShape(ge::Shape(filterResetShape));
 
-    targetNode.UpdateInputDesc(X_INDEX, input0Desc);
+    OP_CHECK_IF(targetNode.UpdateInputDesc(X_INDEX, input0Desc) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Update target input x desc failed"), return false);
     if (isDynamic) {
-        targetNode.UpdateInputDesc(FILTER_SIZE_INDEX_DYN, input1Desc);
-        targetNode.UpdateInputDesc(OUT_BACKPROP_INDEX_DYN, input2Desc);
+        OP_CHECK_IF(targetNode.UpdateInputDesc(FILTER_SIZE_INDEX_DYN, input1Desc) != GRAPH_SUCCESS ||
+                        targetNode.UpdateInputDesc(OUT_BACKPROP_INDEX_DYN, input2Desc) != GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Update target input desc failed"), return false);
     } else {
-        targetNode.UpdateInputDesc(OUT_BACKPROP_INDEX_D, input1Desc);
+        OP_CHECK_IF(targetNode.UpdateInputDesc(OUT_BACKPROP_INDEX_D, input1Desc) != GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Update target input desc failed"), return false);
     }
-    targetNode.UpdateOutputDesc(OUTPUT_INDEX, targetOutDesc);
+    OP_CHECK_IF(targetNode.UpdateOutputDesc(OUTPUT_INDEX, targetOutDesc) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Update target output desc failed"), return false);
     return true;
 }
 
@@ -215,7 +225,7 @@ bool DepthwiseDwMulFusionPass::BuildTargetNode(EsGraphBuilder& builder, const st
 }
 
 bool DepthwiseDwMulFusionPass::BuildReshapeNode(EsGraphBuilder& builder, const std::string& nodeNamePrefix,
-                                                GNode& targetNode, std::vector<int64_t>& reshapeOutShape,
+                                                GNode& targetNode, const std::vector<int64_t>& reshapeOutShape,
                                                 const TensorDesc& reshapeInDesc, EsTensorHolder& reshapeOutput,
                                                 TensorDesc& reshapeOutDesc)
 {
@@ -236,9 +246,12 @@ bool DepthwiseDwMulFusionPass::BuildReshapeNode(EsGraphBuilder& builder, const s
     reshapeOutDesc.SetShape(ge::Shape(reshapeOutShape));
     reshapeOutDesc.SetOriginShape(ge::Shape(reshapeOutShape));
 
-    reshapeNode.UpdateInputDesc(0, reshapeInDesc);
-    reshapeNode.UpdateOutputDesc(0, reshapeOutDesc);
-    reshapeNode.SetAttr("shape", reshapeOutShape);
+    OP_CHECK_IF(reshapeNode.UpdateInputDesc(0, reshapeInDesc) != GRAPH_SUCCESS ||
+                    reshapeNode.UpdateOutputDesc(0, reshapeOutDesc) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Update reshape node desc failed"), return false);
+    std::vector<int64_t> shapeAttr = reshapeOutShape;
+    OP_CHECK_IF(reshapeNode.SetAttr("shape", shapeAttr) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Set shape attr failed"), return false);
 
     reshapeOutput = EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(reshapeNode, OUTPUT_INDEX));
     OP_LOGD(GetNodeType().GetString(), "Build reshape node success");
@@ -294,7 +307,7 @@ GraphUniqPtr DepthwiseDwMulFusionPass::Replacement(const GNode& matchedNode)
     EsTensorHolder iXHolder, iFilterSizeHolder, iGradOutputHolder;
     CreateBoundaryInputs(builder, iXHolder, iFilterSizeHolder, iGradOutputHolder);
     if (isArch35) {
-        targetOpType.erase(0, strlen("Depthwise"));
+        targetOpType.erase(0, strlen(DEPTHWISE_PREFIX));
     }
     GNode targetNode;
     TensorDesc targetOutDesc;

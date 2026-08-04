@@ -16,20 +16,18 @@
 #include "register/register_custom_pass.h"
 
 namespace ops {
-using namespace ge;
-using namespace ge::fusion;
-using namespace ge::es;
 
 class __attribute__((visibility("default"))) DepthwiseDfFusionPass : public ConvBackpropFusionBasePass {
 public:
-    explicit DepthwiseDfFusionPass(const std::vector<AscendString>& opTypes) : ConvBackpropFusionBasePass(opTypes) {}
+    explicit DepthwiseDfFusionPass(const std::vector<ge::AscendString>& opTypes) : ConvBackpropFusionBasePass(opTypes)
+    {}
 
 protected:
     ge::AscendString GetNodeType() const override;
-    bool MeetRequirements(const GNode& matchedNode) override;
-    GraphUniqPtr Replacement(const GNode& matchedNode) override;
+    bool MeetRequirements(const ge::GNode& matchedNode) override;
+    ge::fusion::GraphUniqPtr Replacement(const ge::GNode& matchedNode) override;
 
-    bool ValidateFilterDesc(const GNode& matchedNode);
+    bool ValidateFilterDesc(const ge::GNode& matchedNode);
     bool GetResizeDepthwiseFilterShape(std::vector<int64_t>& resizeShape);
 
 private:
@@ -39,17 +37,21 @@ private:
     bool BuildOptionalTranspose(ge::es::EsGraphBuilder& builder, const std::string& nodeNamePrefix,
                                 ge::es::EsTensorHolder& iFilterHolder, ge::es::EsTensorHolder& reshapeInputHolder,
                                 ge::TensorDesc& reshapeInputDesc);
-    bool BuildReshapeNode(ge::es::EsGraphBuilder& builder, std::vector<int64_t>& filterResetShape,
+    bool BuildReshapeNode(ge::es::EsGraphBuilder& builder, const std::vector<int64_t>& filterResetShape,
                           const std::string& nodeNamePrefix, ge::es::EsTensorHolder& reshapeInputHolder,
                           const ge::TensorDesc& reshapeInputDesc, ge::es::EsTensorHolder& reshapeOutput,
                           ge::TensorDesc& targetFilterDesc);
-    GraphUniqPtr BuildDynamicTargetNode(ge::es::EsGraphBuilder& builder, const std::string& targetOpType,
-                                        const std::string& targetNodeName, ge::es::EsTensorHolder& iInputSizeHolder,
-                                        ge::es::EsTensorHolder& iGradOutputHolder,
-                                        ge::es::EsTensorHolder& reshapeOutput, const ge::TensorDesc& targetFilterDesc);
-    GraphUniqPtr BuildStaticTargetNode(ge::es::EsGraphBuilder& builder, const std::string& targetOpType,
-                                       const std::string& targetNodeName, ge::es::EsTensorHolder& iGradOutputHolder,
-                                       ge::es::EsTensorHolder& reshapeOutput, const ge::TensorDesc& targetFilterDesc);
+    ge::fusion::GraphUniqPtr BuildDynamicTargetNode(ge::es::EsGraphBuilder& builder, const std::string& targetOpType,
+                                                    const std::string& targetNodeName,
+                                                    ge::es::EsTensorHolder& iInputSizeHolder,
+                                                    ge::es::EsTensorHolder& iGradOutputHolder,
+                                                    ge::es::EsTensorHolder& reshapeOutput,
+                                                    const ge::TensorDesc& targetFilterDesc);
+    ge::fusion::GraphUniqPtr BuildStaticTargetNode(ge::es::EsGraphBuilder& builder, const std::string& targetOpType,
+                                                   const std::string& targetNodeName,
+                                                   ge::es::EsTensorHolder& iGradOutputHolder,
+                                                   ge::es::EsTensorHolder& reshapeOutput,
+                                                   const ge::TensorDesc& targetFilterDesc);
 };
 
 } // namespace ops

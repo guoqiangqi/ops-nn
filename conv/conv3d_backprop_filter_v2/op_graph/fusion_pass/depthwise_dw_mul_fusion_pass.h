@@ -16,37 +16,39 @@
 #include "register/register_custom_pass.h"
 
 namespace ops {
-using namespace ge;
-using namespace ge::fusion;
-using namespace ge::es;
 
 class __attribute__((visibility("default"))) DepthwiseDwMulFusionPass : public ConvBackpropFusionBasePass {
 public:
-    explicit DepthwiseDwMulFusionPass(const std::vector<AscendString>& opTypes) : ConvBackpropFusionBasePass(opTypes) {}
+    explicit DepthwiseDwMulFusionPass(const std::vector<ge::AscendString>& opTypes)
+        : ConvBackpropFusionBasePass(opTypes)
+    {}
 
 protected:
     ge::AscendString GetNodeType() const override;
-    bool MeetRequirements(const GNode& matchedNode) override;
-    GraphUniqPtr Replacement(const GNode& matchedNode) override;
+    bool MeetRequirements(const ge::GNode& matchedNode) override;
+    ge::fusion::GraphUniqPtr Replacement(const ge::GNode& matchedNode) override;
 
 private:
-    bool ValidateFilterDesc(const GNode& matchedNode);
+    bool ValidateFilterDesc(const ge::GNode& matchedNode);
     bool GetResizeDepthwiseFilterShape(std::vector<int64_t>& resizeShape);
     bool ValidateArch35Descs();
-    void CreateBoundaryInputs(EsGraphBuilder& builder, EsTensorHolder& iXHolder, EsTensorHolder& iFilterSizeHolder,
-                              EsTensorHolder& iGradOutputHolder);
-    bool BuildTargetNode(EsGraphBuilder& builder, const std::string& targetOpType, const std::string& targetNodeName,
-                         EsTensorHolder& iXHolder, EsTensorHolder& iFilterSizeHolder, EsTensorHolder& iGradOutputHolder,
-                         GNode& targetNode, TensorDesc& targetOutDesc);
-    bool BuildTargetGNode(EsGraphBuilder& builder, const std::string& targetOpType, const std::string& targetNodeName,
-                          EsTensorHolder& iXHolder, EsTensorHolder& iFilterSizeHolder,
-                          EsTensorHolder& iGradOutputHolder, GNode& targetNode);
-    bool UpdateTargetNodeDescs(GNode& targetNode, TensorDesc& targetOutDesc);
-    bool BuildReshapeNode(EsGraphBuilder& builder, const std::string& nodeNamePrefix, GNode& targetNode,
-                          std::vector<int64_t>& reshapeOutShape, const TensorDesc& reshapeInDesc,
-                          EsTensorHolder& reshapeOutput, TensorDesc& reshapeOutDesc);
-    bool BuildOptionalTranspose(EsGraphBuilder& builder, ge::Format originFormat, const std::string& nodeNamePrefix,
-                                EsTensorHolder& reshapeOutput, TensorDesc& finalOutDesc, EsTensorHolder& finalOutput);
+    void CreateBoundaryInputs(ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& iXHolder,
+                              ge::es::EsTensorHolder& iFilterSizeHolder, ge::es::EsTensorHolder& iGradOutputHolder);
+    bool BuildTargetNode(ge::es::EsGraphBuilder& builder, const std::string& targetOpType,
+                         const std::string& targetNodeName, ge::es::EsTensorHolder& iXHolder,
+                         ge::es::EsTensorHolder& iFilterSizeHolder, ge::es::EsTensorHolder& iGradOutputHolder,
+                         ge::GNode& targetNode, ge::TensorDesc& targetOutDesc);
+    bool BuildTargetGNode(ge::es::EsGraphBuilder& builder, const std::string& targetOpType,
+                          const std::string& targetNodeName, ge::es::EsTensorHolder& iXHolder,
+                          ge::es::EsTensorHolder& iFilterSizeHolder, ge::es::EsTensorHolder& iGradOutputHolder,
+                          ge::GNode& targetNode);
+    bool UpdateTargetNodeDescs(ge::GNode& targetNode, ge::TensorDesc& targetOutDesc);
+    bool BuildReshapeNode(ge::es::EsGraphBuilder& builder, const std::string& nodeNamePrefix, ge::GNode& targetNode,
+                          const std::vector<int64_t>& reshapeOutShape, const ge::TensorDesc& reshapeInDesc,
+                          ge::es::EsTensorHolder& reshapeOutput, ge::TensorDesc& reshapeOutDesc);
+    bool BuildOptionalTranspose(ge::es::EsGraphBuilder& builder, ge::Format originFormat,
+                                const std::string& nodeNamePrefix, ge::es::EsTensorHolder& reshapeOutput,
+                                ge::TensorDesc& finalOutDesc, ge::es::EsTensorHolder& finalOutput);
 };
 
 } // namespace ops
