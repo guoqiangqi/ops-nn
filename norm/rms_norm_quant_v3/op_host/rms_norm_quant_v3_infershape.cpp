@@ -52,20 +52,20 @@ static ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* co
                 static_cast<int>(xDtype), static_cast<int>(scales1Dtype));
         return ge::GRAPH_FAILED;
     }
-    auto scales2Dtype = context->GetInputDataType(INPUT_SCALE2_IDX);
+    auto scales2Dtype = context->GetOptionalInputDataType(INPUT_SCALE2_IDX);
     if (scales2Dtype != ge::DT_UNDEFINED && scales2Dtype != ge::DT_FLOAT && scales2Dtype != xDtype) {
         OP_LOGE(context, "The dtype of scales2 should be fp32 or same as x, x=%d, scales2=%d.",
                 static_cast<int>(xDtype), static_cast<int>(scales2Dtype));
         return ge::GRAPH_FAILED;
     }
-    auto betaDtype = context->GetInputDataType(INPUT_BETA_IDX);
+    auto betaDtype = context->GetOptionalInputDataType(INPUT_BETA_IDX);
     if (betaDtype != ge::DT_UNDEFINED && betaDtype != xDtype) {
         OP_LOGE(context, "The dtype of beta should be the same as x, x=%d, beta=%d.", static_cast<int>(xDtype),
                 static_cast<int>(betaDtype));
         return ge::GRAPH_FAILED;
     }
-    auto zp1Dtype = context->GetInputDataType(INPUT_ZP1_IDX);
-    auto zp2Dtype = context->GetInputDataType(INPUT_ZP2_IDX);
+    auto zp1Dtype = context->GetOptionalInputDataType(INPUT_ZP1_IDX);
+    auto zp2Dtype = context->GetOptionalInputDataType(INPUT_ZP2_IDX);
     bool hasZp1 = (zp1Dtype != ge::DT_UNDEFINED);
     bool hasZp2 = (zp2Dtype != ge::DT_UNDEFINED);
     if (hasZp2 && scales2Dtype == ge::DT_UNDEFINED) {
