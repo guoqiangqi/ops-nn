@@ -59,7 +59,11 @@ struct Shapes3 {
 Shapes3 MakeShapes3(const vector<int64_t>& logitsShape, int64_t targetElems, int64_t gmaxElems)
 {
     Shapes3 s;
-    s.logits = gert::StorageShape(logitsShape, logitsShape);
+    // gert::StorageShape 只支持 initializer_list 构造，vector 需逐维 AppendDim
+    for (const int64_t dim : logitsShape) {
+        s.logits.MutableOriginShape().AppendDim(dim);
+        s.logits.MutableStorageShape().AppendDim(dim);
+    }
     s.target = gert::StorageShape({targetElems}, {targetElems});
     s.gmax = gert::StorageShape({gmaxElems}, {gmaxElems});
     return s;
@@ -266,6 +270,42 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_fp32_multi_core)
     EXPECT_EQ(result.tiling.lastVTile, 64u);
     EXPECT_GE(result.tiling.headBlockNum, 1u);
     EXPECT_GE(result.tiling.tailBlockNum, 1u);
+}
+
+// FP32 大 V=37888 [4096, 37888]：核内 V 多轮切分（vLoopNum > 1）+ 满核整除
+TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_fp32_large_v_multi_vloop)
+{
+    auto shapes = MakeShapes3({4096, 37888}, 4096, 4096);
+    auto result = RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32,
+                                 ge::DT_FLOAT, 0, 37888);
+
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, CE_REGBASE);
+    // usedCores = min(4096, 64) = 64；4096 % 64 == 0 → 无 head 核
+    EXPECT_EQ(result.blockDim, 64u);
+    EXPECT_EQ(result.tiling.N, 4096u);
+    EXPECT_EQ(result.tiling.vLocal, 37888u);
+    EXPECT_EQ(result.tiling.usedCores, 64u);
+    EXPECT_EQ(result.tiling.headCoreNum, 0u);
+    EXPECT_EQ(result.tiling.tokensPerCore, 64u);
+    EXPECT_EQ(result.tiling.tokensPerCoreTail, 64u);
+    // vTile 固定 2048；vLoopNum = ceil(37888 / 2048) = 19；lastVTile = 37888 - 2048*18 = 1024
+    EXPECT_EQ(result.tiling.vTile, 2048u);
+    EXPECT_EQ(result.tiling.vLoopNum, 19u);
+    EXPECT_EQ(result.tiling.lastVTile, 1024u);
+    EXPECT_EQ(result.tiling.vocabStart, 0);
+    EXPECT_EQ(result.tiling.vocabEnd, 37888);
+    // rowBlockMax 由 UB 反推，与 N/V_local 无关：CoreSplit 固定用常量 V_TILE=2048 询问 tmp，
+    // 只取决于 dtype(FP32) / UB_SIZE(253952)：
+    //   perRow = 2*2048*4(logitsIn) + 2*2048*4(expOut) = 32768, avail = 253952 - 3072 = 250880
+    //   tmp(r) = max(blkTmp=1024r, GetReduceSumMaxMinTmpSize([r,2048], FP32, AR)) —— 后者由 API 决定，非公式推导
+    //   r=7 不自洽（32768*7 + tmp(7) > avail），r=6 自洽 → rowBlockMax = 6
+    // 下面两个期望值来自实跑该 API 的观测结果，若 CANN 版本调整 tmp 策略需同步更新。
+    EXPECT_EQ(result.tiling.rowBlockMax, 6u);
+    EXPECT_EQ(result.tiling.reduceTmpBytes, 24576u);
+    // blockNum = ceil(tokensPerCore / rowBlockMax) = ceil(64 / 6) = 11
+    EXPECT_EQ(result.tiling.headBlockNum, 11u);
+    EXPECT_EQ(result.tiling.tailBlockNum, 11u);
 }
 
 // ==================== 异常用例 ====================

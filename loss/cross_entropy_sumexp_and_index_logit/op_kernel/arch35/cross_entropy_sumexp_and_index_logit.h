@@ -272,6 +272,7 @@ private:
             // 逐行调用 VF3（每行独立减 global_max 标量），exp 结果 StoreAlign 到 xout
             for (int64_t row = 0; row < curN; ++row) {
                 float gmaxScalar = gmax.GetValue(row);
+                SetWaitFlag<HardEvent::S_V>();
                 uint16_t rt = static_cast<uint16_t>(
                     CeilDiv(curV, static_cast<uint32_t>(REPEAT_SIZE / sizeof(float))));
                 asc_vf_call<ExpSumTileVF<T>>(
