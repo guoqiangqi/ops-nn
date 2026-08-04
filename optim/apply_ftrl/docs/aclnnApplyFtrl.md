@@ -218,7 +218,7 @@ aclnnStatus aclnnApplyFtrl(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -277,7 +277,7 @@ aclnnStatus aclnnApplyFtrl(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -295,4 +295,4 @@ aclnnStatus aclnnApplyFtrl(
 - **图模式调用**：通过[算子 IR](../op_graph/apply_ftrl_proto.h) 构图，参见 [test_geir_apply_ftrl](../examples/test_geir_apply_ftrl.cpp)。
 - **Kernel 直调**：直接 `#include` 生产 RegBase kernel（反映 DB+3vf 实现），在 NPU 上验证三路原地回写精度，参见 [kernel_direct_apply_ftrl](../examples/kernel_direct_apply_ftrl/)，可执行 `examples/kernel_direct_apply_ftrl/run.sh` 复现。
 
-编译与运行环境准备请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+编译与运行环境准备请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
