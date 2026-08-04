@@ -273,7 +273,7 @@ void AdaptiveAvgPool3dParaPoolTiling::SetTilingData()
 {
     AdaptivePool3DTiling::AdaptivePool3dParaKernelTilingData*
         tilingData = context_->GetTilingData<AdaptivePool3dParaKernelTilingData>();
-    OP_CHECK_IF(tilingData == nullptr, OP_LOGE(context_->GetNodeName(), "tilingData is null"), return );
+    OP_CHECK_IF(tilingData == nullptr, OP_LOGE(context_->GetNodeName(), "tilingData is null"), return);
 
     tilingData->useCoreNum = avgComptuteInfo_.useCoreNum;
     tilingData->dIn = input_.dIn;
@@ -347,5 +347,5 @@ ge::graphStatus AdaptiveAvgPool3dParaPoolTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3d, AdaptiveAvgPool3dParaPoolTiling, 0);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3d, AdaptiveAvgPool3dParaPoolTiling, 1);
 } // namespace optiling
