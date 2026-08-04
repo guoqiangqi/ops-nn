@@ -414,7 +414,20 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
 
-    constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
+    uint32_t l1AbSize = TOTAL_L1_SIZE;
+    if (unlikely(hasBias)) {
+        uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
+                        (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
+                        (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
+        l1AbSize -= biasSize;
+    }
+    if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+        self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+        uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT), ONE_BLK_SIZE) *
+                             ONE_BLK_SIZE;
+        l1AbSize -= scaleSize;
+    }
+    constexpr uint32_t halfL1Size = l1AbSize / 2;
     uint32_t aMatrixByteSizeAligned = AlignUp(aMatrixByteSize, 32);
     uint32_t bMatrixByteSizeAligned = AlignUp(bMatrixByteSize, 32);
     uint32_t l1Used = (aMatrixByteSizeAligned + bMatrixByteSizeAligned) > halfL1Size
@@ -425,7 +438,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
 
     TBuf<TPosition::A1> l1TBuf_;
-    self->ctx.pipe_.InitBuffer(l1TBuf_, TOTAL_L1_SIZE);
+    self->ctx.pipe_.InitBuffer(l1TBuf_, l1AbSize);
 
     if (a1DoubleBuf && !b1DoubleBuf) {
         self->ctx.a1TPing_ = l1TBuf_.Get<typename Intf::SrcAT>()[0];
