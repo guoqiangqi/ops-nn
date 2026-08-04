@@ -120,7 +120,7 @@ def _compute_conv_backward(gradOutput, input, weight, stride, padding,
             input = torch.from_numpy(input_np)
             weight = torch.from_numpy(weight_np)
             gradOutput = torch.from_numpy(gradOutput_np)
-        elif cubeMathType == 2:
+        elif cubeMathType == 2 and not is_bfloat16_input:
             gradOutput = gradOutput.to(torch.float16).to(torch.float32)
             input = input.to(torch.float16).to(torch.float32)
             weight = weight.to(torch.float16).to(torch.float32)
@@ -147,7 +147,10 @@ def _compute_conv_backward(gradOutput, input, weight, stride, padding,
     if outputMask[2] and results[2] is not None and gradOutput_original is not None:
         dims_to_sum = [d for d in range(gradOutput_original.dim()) if d != 1]
         results = list(results)
-        results[2] = gradOutput_original.sum(dim=dims_to_sum)
+        bias_grad = gradOutput_original.sum(dim=dims_to_sum)
+        if is_bfloat16_input:
+            bias_grad = bias_grad.to(torch.bfloat16).to(torch.float32)
+        results[2] = bias_grad
         results = tuple(results)
 
     if is_bfloat16_input:
@@ -360,14 +363,20 @@ def aten_convolution_backward_golden(
     so force cubeMathType=0 to avoid HF32 simulation mismatch.
     """
     cubeMathType = 0
-    # Ascend950 NPU uses HF32 by default for float32 convolution.
-    # Simulate HF32 (cubeMathType=1) for float32 input to match NPU behavior.
     if isinstance(input, torch.Tensor) and input.dtype == torch.float32:
         cubeMathType = 1
 
     input_shape = input.shape if isinstance(input, torch.Tensor) or hasattr(input, 'shape') else None
     weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
     conv_dim = get_conv_dim(input_shape, weight_shape)
+
+    if cubeMathType == 1 and input_shape is not None and weight_shape is not None and not transposed:
+        spatial_dims = input_shape[2:]
+        kernel_dims = weight_shape[2:]
+        all_unit = all(d == 1 for d in spatial_dims) and all(d == 1 for d in kernel_dims)
+        if all_unit:
+            cubeMathType = 0
+
     short_soc_version = kwargs.get("short_soc_version", None)
 
     grad_input, grad_weight, grad_bias = _compute_conv_backward(

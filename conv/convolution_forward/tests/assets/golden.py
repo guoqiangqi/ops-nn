@@ -271,12 +271,17 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
             if bias is not None:
                 bias = bias.to(torch.float16).to(torch.float32)
 
-    if input_dtype_str in ('float32', 'bfloat16', 'float16'):
+    if input_dtype_str in ('bfloat16', 'float16'):
         if transposed or cubeMathType in [1, 3]:
             input = input.to(torch.float64)
             weight = weight.to(torch.float64)
             if bias is not None:
                 bias = bias.to(torch.float64)
+    elif input_dtype_str == 'float32' and cubeMathType in [1, 3]:
+        input = input.to(torch.float64)
+        weight = weight.to(torch.float64)
+        if bias is not None:
+            bias = bias.to(torch.float64)
 
     if transposed:
         conv_bias = None if is_bias_split else bias
@@ -802,15 +807,20 @@ def aten_convolution_golden(
     so force cubeMathType=0 to avoid HF32 simulation mismatch.
     """
     cubeMathType = 0
-    # Ascend950 NPU uses HF32 by default for float32 convolution.
-    # Simulate HF32 (cubeMathType=1) for float32 input to match NPU behavior.
-    # bfloat16/float16 inputs are not affected by cubeMathType.
     if isinstance(input, torch.Tensor) and input.dtype == torch.float32:
         cubeMathType = 1
-    
+
     input_shape = input.shape if isinstance(input, torch.Tensor) or hasattr(input, 'shape') else None
     weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
     conv_dim = get_conv_dim(input_shape, weight_shape)
+
+    if cubeMathType == 1 and input_shape is not None and weight_shape is not None:
+        spatial_dims = input_shape[2:]
+        kernel_dims = weight_shape[2:]
+        all_unit = all(d == 1 for d in spatial_dims) and all(d == 1 for d in kernel_dims)
+        if all_unit:
+            cubeMathType = 0
+
     short_soc_version = kwargs.get("short_soc_version", None)
 
     orig_dtype = None
