@@ -9,9 +9,8 @@
 # -----------------------------------------------------------------------------------------------------------
 
 # BNInferGrad 的 CMakeLists（norm/bn_infer_grad/CMakeLists.txt）声明 ACLNNTYPE aclnn_exclude，
-# 不产出 aclnn L0/L2 接口，故此处不注册 op_api UT，仅覆盖 tiling + infershape。
-file(GLOB CURRENT_DIR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
+# 不产出 aclnn L0/L2 接口；InferShape 复用 runtime2.0 通用实现，此处覆盖 tiling + infershape。
 if(UT_TEST_ALL OR OP_HOST_UT)
-    add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}/arch35)
     add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
