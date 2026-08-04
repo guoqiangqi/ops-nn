@@ -178,6 +178,20 @@ private:
         yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ X_T*>(y));
     }
 
+    __aicore__ inline void SyncM2toV()
+    {
+        event_t eventId = static_cast<event_t>(pipe_->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventId);
+        WaitFlag<HardEvent::MTE2_V>(eventId);
+    }
+
+    __aicore__ inline void SyncVtoM3()
+    {
+        event_t eventId = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventId);
+        WaitFlag<HardEvent::V_MTE3>(eventId);
+    }
+
     __aicore__ inline void ProcessBatch()
     {
         bool isDiffShape = (tilingMode_ > Tiling_MODE_X_SLICE_INDICES_LARGE);
@@ -209,6 +223,7 @@ private:
         pipe_->InitBuffer(xBuf, xAligned * sizeof(X_T));
         auto xUb = xBuf.Get<X_T>();
         DataCopy(xUb, xGm_, xAligned);
+        SyncM2toV();
 
         int64_t coreBase = blockIdx * indicesNumEachCore_;
         for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
@@ -252,6 +267,7 @@ private:
         auto resUb = resBuf.Get<X_T>();
 
         DataCopy(idxUb, indexGm_[startOffset], idxAligned);
+        SyncM2toV();
 
         for (int64_t i = 0; i < count; i++) {
             int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
@@ -267,6 +283,7 @@ private:
             resUb.SetValue(i, xUb.GetValue(srcOffset));
         }
 
+        SyncVtoM3();
         DataCopy(yGm_[startOffset], resUb, resAligned);
     }
 
@@ -324,6 +341,7 @@ private:
         auto resUb = resBuf.Get<X_T>();
 
         DataCopy(idxUb, indexGm_[startOffset], idxAligned);
+        SyncM2toV();
 
         for (int64_t s = 0; s < sliceNum; s++) {
             int64_t curThick = (s == sliceNum - 1) ? sliceLast : sliceOnce;
@@ -331,6 +349,7 @@ private:
             uint32_t curAligned = DivCeil(curThick, blockSizeX) * blockSizeX;
 
             DataCopy(xUb, xGm_[sliceOffset], curAligned);
+            SyncM2toV();
 
             for (int64_t i = 0; i < count; i++) {
                 int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
@@ -350,6 +369,7 @@ private:
             }
         }
 
+        SyncVtoM3();
         DataCopy(yGm_[startOffset], resUb, resAligned);
     }
 
@@ -393,6 +413,7 @@ private:
         auto idxUb = idxBuf.Get<INDEX_T>();
 
         DataCopy(idxUb, indexGm_[startOffset], idxAligned);
+        SyncM2toV();
 
         for (int64_t i = 0; i < count; i++) {
             int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
@@ -470,10 +491,12 @@ private:
 
             DataCopy(xUb, xGm_[xGmOff], xAligned);
             DataCopy(idxUb, indexGm_[indicesGmOff], idxAligned);
+            SyncM2toV();
 
             GatherRow(xUb, idxUb, idx32Ub, resUb, paramsAxis, indicesAxis,
                       tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_GATHER);
 
+            SyncVtoM3();
             DataCopy(yGm_[indicesGmOff], resUb, resAligned);
         }
     }
