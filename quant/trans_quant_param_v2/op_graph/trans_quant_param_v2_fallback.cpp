@@ -24,27 +24,27 @@ constexpr size_t OUTPUT_INDEX = 0;
 static graphStatus TransQuantParamV2ExecuteFunc(OpExecuteContext* host_api_ctx)
 {
     OP_CHECK_IF(host_api_ctx == nullptr, OP_LOGE("aclnnfallback trans_quant_param_v2", "host_api_ctx is null"),
-                return GRAPH_FAILED);
+             return GRAPH_FAILED);
     auto scale = host_api_ctx->GetInputTensor(INPUTSCALE_INDEX);
     OP_CHECK_IF(scale == nullptr, OP_LOGE("aclnnfallback trans_quant_param_v2", "scale is null"), return GRAPH_FAILED);
     auto offset = host_api_ctx->GetOptionalInputTensor(INPUTOFFSET_INDEX);
     auto output = host_api_ctx->GetOutputTensor(OUTPUT_INDEX);
     OP_CHECK_IF(output == nullptr, OP_LOGE("aclnnfallback trans_quant_param_v2", "output is null"),
-                return GRAPH_FAILED);
+             return GRAPH_FAILED);
     auto attrs = host_api_ctx->GetAttrs();
     OP_CHECK_IF(attrs == nullptr, OP_LOGE("aclnnfallback trans_quant_param_v2", "attrs is null"), return GRAPH_FAILED);
     int64_t roundMode = (attrs->GetInt(0) == nullptr) ? 0 : (*(attrs->GetInt(0)));
     // execute opapi
     auto apiRet = EXEC_OPAPI_CMD(aclnnTransQuantParamV3, scale, offset, roundMode, output);
     OP_CHECK_IF(apiRet != GRAPH_SUCCESS, OP_LOGE("aclnnfallback trans_quant_param_v2", "apiRet faild:%d", apiRet),
-                return GRAPH_FAILED);
+             return GRAPH_FAILED);
 
     return GRAPH_SUCCESS;
 }
 
 IMPL_OP(TransQuantParamV2).OpExecuteFunc(TransQuantParamV2ExecuteFunc);
 
-} // namespace fallback
+}  // namespace fallback
 
 #ifdef __cplusplus
 }
