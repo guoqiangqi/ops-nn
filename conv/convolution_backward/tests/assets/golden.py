@@ -107,6 +107,8 @@ def _compute_conv_backward(gradOutput, input, weight, stride, padding,
     if weight is not None:
         weight = weight.float()
 
+    gradOutput_original = gradOutput.clone()
+
     input_dtype_str = str(input.dtype).split('.')[-1] if input is not None else 'float32'
     is_bfloat16_input = orig_dtype is not None and 'bfloat16' in str(orig_dtype)
 
@@ -141,6 +143,12 @@ def _compute_conv_backward(gradOutput, input, weight, stride, padding,
             )
         else:
             raise
+
+    if outputMask[2] and results[2] is not None and gradOutput_original is not None:
+        dims_to_sum = [d for d in range(gradOutput_original.dim()) if d != 1]
+        results = list(results)
+        results[2] = gradOutput_original.sum(dim=dims_to_sum)
+        results = tuple(results)
 
     if is_bfloat16_input:
         results = tuple(
