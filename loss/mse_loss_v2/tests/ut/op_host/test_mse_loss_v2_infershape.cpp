@@ -87,3 +87,56 @@ TEST_F(MSELossV2, MSELossV2_infershape_bf16_case_0)
         EXPECT_EQ(context->GetOutputDataType(0), output_ref);
     }
 }
+
+// -2 UNKNOWN_RANK：红线 R4 点名的必验项。infershape 对 reduction=none 走整体拷贝，
+// unknown-rank 应原样透传；sum/mean 恒为标量(rank 0)，与输入 rank 是否已知无关。
+TEST_F(MSELossV2, MSELossV2_infershape_unknown_rank_none)
+{
+    gert::StorageShape input_shape = {{-2}, {-2}};
+    gert::StorageShape target_shape = {{-2}, {-2}};
+    gert::StorageShape output_shape = {{-2}, {-2}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("MSELossV2")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&input_shape, &target_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>("none")}})
+                      .Build();
+
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MSELossV2")->infer_shape;
+    EXPECT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
+
+    std::vector<int64_t> expected = {-2};
+    EXPECT_EQ(ToVectorForMseLossV2(*context->GetOutputShape(0)), expected);
+}
+
+TEST_F(MSELossV2, MSELossV2_infershape_unknown_rank_mean_is_scalar)
+{
+    gert::StorageShape input_shape = {{-2}, {-2}};
+    gert::StorageShape target_shape = {{-2}, {-2}};
+    gert::StorageShape output_shape = {{-2}, {-2}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("MSELossV2")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&input_shape, &target_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>("mean")}})
+                      .Build();
+
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MSELossV2")->infer_shape;
+    EXPECT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
+
+    EXPECT_EQ(context->GetOutputShape(0)->GetDimNum(), 0U);
+}

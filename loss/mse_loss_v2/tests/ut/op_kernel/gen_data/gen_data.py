@@ -1,8 +1,8 @@
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
@@ -12,7 +12,11 @@ import sys
 import numpy as np
 import torch
 import ast
-from bfloat16 import bfloat16
+
+# 副作用导入：给 numpy 注册 bfloat16 dtype，下面 astype(dtype)/ori_type == "bfloat16"
+# 的 bf16 用例依赖它。看着"未使用"但删不得（ruff F401 会误删）。
+from bfloat16 import bfloat16  # noqa: F401
+
 
 def get_cpu_data(data_shape, input_predict, input_target, reduction):
     ori_type = input_predict.dtype
@@ -22,16 +26,24 @@ def get_cpu_data(data_shape, input_predict, input_target, reduction):
     else:
         input_predict = torch.from_numpy(input_predict)
         input_target = torch.from_numpy(input_target)
-    output = torch.nn.functional.mse_loss(input_predict, input_target, reduction=reduction).numpy().astype(ori_type)
-    if reduction == 'none':
+    output = (
+        torch.nn.functional.mse_loss(input_predict, input_target, reduction=reduction)
+        .numpy()
+        .astype(ori_type)
+    )
+    if reduction == "none":
         return output
     golden = np.zeros_like(data_shape)
     golden.ravel()[0] = output
     return golden
 
+
 def gen_data_and_golden(data_shape, data_range, dtype, reduction):
     range_lo, range_hi = ast.literal_eval(data_range)
     data_shape = ast.literal_eval(data_shape)
+    # 固定种子：UT 每次输入必须一致，否则失败不可复现、无法回放定位；
+    # 更要紧的是边界语义会靠运气覆盖（某些分支只在特定取值区间才走到）。
+    np.random.seed(0)
     input_predict = np.random.uniform(range_lo, range_hi, data_shape).astype(dtype)
     input_target = np.random.uniform(range_lo, range_hi, data_shape).astype(dtype)
     output = get_cpu_data(data_shape, input_predict, input_target, reduction)
