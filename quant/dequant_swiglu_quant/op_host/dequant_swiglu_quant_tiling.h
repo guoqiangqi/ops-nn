@@ -244,6 +244,7 @@ TILING_DATA_FIELD_DEF(int64_t, ubTailOfTailBlock0);
 TILING_DATA_FIELD_DEF(int64_t, ubTailOfTailBlock1);
 TILING_DATA_FIELD_DEF(int64_t, actRight);
 TILING_DATA_FIELD_DEF(int64_t, roundMode);
+TILING_DATA_FIELD_DEF(int64_t, quantScaleIsOne);
 END_TILING_DATA_DEF;
 
 struct DequantSwigluQuantCompileInfo {

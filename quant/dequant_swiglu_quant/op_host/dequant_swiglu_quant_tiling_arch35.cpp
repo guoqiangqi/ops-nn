@@ -1388,6 +1388,17 @@ ge::graphStatus DequantSwigluQuantV35NlastTiling::DoOpTiling()
     int64_t hasAScale = actScaleDesc != nullptr;
     int64_t hasQScale = quantScaleDesc != nullptr;
 
+    bool quantScaleIsOne = false;
+    if (hasQScale) {
+        auto qScaleShape = context_->GetOptionalInputShape(QUANT_SCALE_INDEX);
+        if (qScaleShape != nullptr) {
+            int64_t qScaleDimNum = qScaleShape->GetStorageShape().GetDimNum();
+            int64_t qScaleSize = qScaleShape->GetStorageShape().GetShapeSize();
+            quantScaleIsOne = (qScaleSize == 1);
+        }
+    }
+    tilingData_.set_quantScaleIsOne(static_cast<int64_t>(quantScaleIsOne));
+
     tilingKey_ = 1 * ACTIVATE_DIM_FACTOR + biasDtypeValue_ * BIAS_FACTOR + hasAScale * ACT_SCALE_FACTOR +
                  hasQScale * QUANT_SCALE_FACTOR + 0 * GROUP_INDEX_FACTOR;
 
