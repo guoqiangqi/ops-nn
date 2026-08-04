@@ -40,7 +40,7 @@ __aicore__ inline event_t GetB1EventIdByFlag(bool flag)
 } // namespace Convolution3DBackpropFunc
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
-#include "impl/conv_bp_input_sub_func.h"
+#include "impl/conv_bp_sub_func_mmad_bias.h"
 #endif
 namespace Convolution3DBackpropFunc {
 

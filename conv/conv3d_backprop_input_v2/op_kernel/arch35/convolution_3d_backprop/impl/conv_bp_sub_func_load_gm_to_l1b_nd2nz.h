@@ -9,14 +9,16 @@
  */
 
 /*!
- * \file conv_bp_input_sub_func_load_gm_to_l1.h
- * \brief
+ * \file conv_bp_sub_func_load_gm_to_l1b_nd2nz.h
+ * \brief B1 normal loading: Dn2Nz, Nd2Nz, Fz, DHWCN format implementations
  */
 
-#ifndef CONV3D_BP_INPUT_SUB_FUNC_LOAD_GM_TO_L1_ADVANCE_H
-#define CONV3D_BP_INPUT_SUB_FUNC_LOAD_GM_TO_L1_ADVANCE_H
+#ifndef CONV3D_BP_SUB_FUNC_LOAD_GM_TO_L1B_ND2NZ_H
+#define CONV3D_BP_SUB_FUNC_LOAD_GM_TO_L1B_ND2NZ_H
 
-#include "conv_bp_sub_func_mix.h"
+#include "conv_bp_math_util.h"
+#include "conv_bp_sub_func_load_gm_to_l1b_util.h"
+#include "../../../../inc/macro.h"
 
 using AscendC::DivCeil;
 using AscendC::Dn2NzParams;
@@ -25,30 +27,6 @@ using AscendC::LocalTensor;
 using AscendC::Nd2NzParams;
 
 namespace Convolution3DBackpropFunc {
-template <class Intf, typename SrcType>
-__aicore__ inline void InitZeroValue(Intf* self, const LocalTensor<SrcType>& buf, bool useOffsetX = false)
-{
-    uint32_t len = buf.GetSize() * sizeof(SrcType);
-    uint16_t padValue = 0;
-    if constexpr (std::is_same<SrcType, int8_t>::value) {
-        if (useOffsetX) {
-            uint8_t offsetX = static_cast<uint8_t>(self->ctx.tiling_->offsetX);
-            padValue = (static_cast<uint16_t>(offsetX)) << 8 | (static_cast<uint16_t>(offsetX));
-        }
-    }
-    if constexpr (std::is_same<SrcType, hifloat8_t>::value || std::is_same<SrcType, fp8_e4m3fn_t>::value ||
-                  std::is_same<SrcType, int8_t>::value) {
-        InitConstValue(buf.template ReinterpretCast<uint16_t>(), {1, static_cast<uint16_t>(len >> 5), 0, padValue});
-    } else {
-        AscendC::InitConstValueParams<SrcType> initConstValueParams;
-        initConstValueParams.repeatTimes = 1;
-        initConstValueParams.blockNum = len >> 5;
-        initConstValueParams.dstGap = 0;
-        initConstValueParams.initValue = (SrcType)(0);
-        InitConstValue(buf, initConstValueParams);
-    }
-    PipeBarrier<PIPE_MTE2>();
-}
 
 template <class Intf>
 __aicore__ inline void LoadToB1Dn2Nz(Intf* self, uint32_t curCinSize, uint32_t curCoutSize,
@@ -447,94 +425,6 @@ __aicore__ inline void LoadGmDataToB1DHWCN2NzTranspose(Intf* self, uint32_t curC
     DataCopy(useB1Buf, self->ctx.weightGlobal_[out2B1SrcAddrOffset], nd2NzParams);
 }
 
-template <class Intf, class src1_T, bool ksCoutFullLoad>
-__aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkIdx)
-{
-    event_t b1EventId = GetB1EventIdByFlag(self->ctx.b1PingPongFlag_);
-    WaitFlag<HardEvent::MTE1_MTE2>(b1EventId);
-
-    uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
-    uint32_t curCinSize = CalcCurCinSizeB1(self, curCinIdx);
-    uint32_t curCoutIdx = 0;
-    uint32_t curCoutSize = 0;
-    CalcCoutIndexAndSizeB1<Intf, ksCoutFullLoad>(self, kIdx, curCoutIdx, curCoutSize);
-
-    // 1982 kernel gm shape: (cout, cin, dk, hk, wk)
-    // because l1 not cut hk and wk, so,
-    // srcAddrOffset = coutIdx * coutStride + cinIdx * cinStride + dkIdx *  dkStride
-    if (self->ctx.tiling_->enableVecTrans) {
-        uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * AlignUp16(self->ctx.tiling_->cinG) *
-                                           self->ctx.tiling_->dkHkWk +
-                                       curCinIdx +
-                                       curDkIdx * self->ctx.tiling_->hkWk * AlignUp16(self->ctx.tiling_->cinG);
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-            LoadToB1Nd2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset,
-                                   self->ctx.b1PingPongFlag_ ? self->ctx.b1TPing_ : self->ctx.b1TPong_);
-        } else {
-            LoadToB1Nd2NzForKernelSplit(self, curCinSize, curCoutSize, out2B1SrcAddrOffset,
-                                        self->ctx.b1PingPongFlag_ ? self->ctx.b1TPing_ : self->ctx.b1TPong_);
-        }
-    } else {
-        if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
-            uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->cinG *
-                                               self->ctx.tiling_->dkHkWk +
-                                           curCinIdx * self->ctx.tiling_->dkHkWk + curDkIdx * self->ctx.tiling_->hkWk +
-                                           self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_;
-            LoadGmDataToB1ForDn2Nz<Intf, ksCoutFullLoad>(self, curCinSize, curCoutSize, out2B1SrcAddrOffset,
-                                                         self->ctx.b1PingPongFlag_ ? self->ctx.b1TPing_ : self->ctx.b1TPong_);
-        } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::DHWCN) {
-            uint64_t out2B1SrcAddrOffset = curCoutIdx + static_cast<uint64_t>(curCinIdx) * self->ctx.tiling_->cout +
-                                           (curDkIdx * self->ctx.tiling_->hkWk +
-                                            self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) *
-                                               self->ctx.tiling_->cinG * self->ctx.tiling_->cout;
-            LoadGmDataToB1DHWCN2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset,
-                                            self->ctx.b1PingPongFlag_ ? self->ctx.b1TPing_ : self->ctx.b1TPong_);
-        } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::FRACTALZ) {
-            uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->hkWk *
-                                               AlignUp16(self->ctx.tiling_->cinG) +
-                                           (self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) *
-                                               self->ctx.tiling_->cinG * self->ctx.tiling_->c0 +
-                                           curCinIdx * self->ctx.tiling_->c0;
-            LoadGmDataToB1ForFz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset,
-                                self->ctx.b1PingPongFlag_ ? self->ctx.b1TPing_ : self->ctx.b1TPong_);
-        } else { // NDHWC
-            uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->cinG *
-                                               self->ctx.tiling_->dkHkWk +
-                                           curCinIdx +
-                                           (curDkIdx * self->ctx.tiling_->hkWk +
-                                            self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) *
-                                               self->ctx.tiling_->cinG;
-            LoadGmDataToB1ForNd2Nz<Intf, ksCoutFullLoad>(self, curCinSize, curCoutSize, out2B1SrcAddrOffset,
-                                                         self->ctx.b1PingPongFlag_ ? self->ctx.b1TPing_ : self->ctx.b1TPong_);
-        }
-    }
-
-    SetFlag<HardEvent::MTE2_MTE1>(b1EventId);
-}
-
-template <class Intf, class src1_T, bool ksCoutFullLoad>
-__aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bool loadFlag)
-{
-    if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isB1FullLoadFlag_ && !self->ctx.isLoadB1_))) {
-        return;
-    }
-
-    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
-        if ASCEND_IS_AIV_SCALAR {
-            GroupTransdataWeight<Intf>(self, kIdx, curDkIdx);
-        }
-        self->ctx.groupIterIdx_ += 1;
-    } else if constexpr (Intf::conv3dConfig.enableC04Flag) {
-        if ASCEND_IS_AIV_SCALAR {
-            C04TransdataWeight<Intf>(self, kIdx, curDkIdx);
-        }
-        self->ctx.c04LoadToB1IterIdx_ += 1;
-    } else {
-        if ASCEND_IS_AIC_SCALAR {
-            LoadGmDataToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curDkIdx);
-        }
-    }
-}
 } // namespace Convolution3DBackpropFunc
 
 #endif

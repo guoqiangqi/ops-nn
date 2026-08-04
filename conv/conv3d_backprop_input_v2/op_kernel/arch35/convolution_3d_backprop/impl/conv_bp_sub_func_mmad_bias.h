@@ -9,17 +9,16 @@
  */
 
 /*!
- * \file conv_bp_input_sub_func.h
- * \brief
+ * \file conv_bp_sub_func_mmad_bias.h
+ * \brief MMAD parameters, Bias/Scale loading, and aggregator header for conv3d backprop input
  */
 
-#ifndef CONV3D_BP_INPUT_SUB_FUNC_ADVANCE_H
-#define CONV3D_BP_INPUT_SUB_FUNC_ADVANCE_H
+#ifndef CONV3D_BP_SUB_FUNC_MMAD_BIAS_H
+#define CONV3D_BP_SUB_FUNC_MMAD_BIAS_H
 
-#include "conv_bp_input_sub_func_load_gm_to_l1.h"
-#include "conv_bp_input_sub_func_load_l1_to_l0.h"
-#include "conv_bp_input_sub_func_store_l0c.h"
-#include "conv_bp_input_sub_func_store_l0c_dispatch.h"
+#include "conv_bp_sub_func_load_gm_to_l1b.h"
+#include "conv_bp_sub_func_load_l1_to_l0.h"
+#include "conv_bp_sub_func_store_l0c.h"
 #include "conv_bp_sub_func_load_gm_to_l1a.h"
 #include "../../../../inc/macro.h"
 
@@ -33,7 +32,7 @@ using AscendC::SetAtomicNone;
 
 namespace Convolution3DBackpropFunc {
 template <class Intf>
-static __aicore__ inline void InitMmadParams(Intf* self)
+__aicore__ inline void InitMmadParams(Intf* self)
 {
     self->ctx.mmad_.m = self->ctx.baseUseM_;
     if (self->ctx.curMIdx_ == self->ctx.mIter_ - 1) {
@@ -54,13 +53,13 @@ static __aicore__ inline void InitMmadParams(Intf* self)
 }
 
 template <class Intf>
-static __aicore__ inline void CalcParamsMmad(Intf* self, uint32_t kPos, bool isFirstDk)
+__aicore__ inline void CalcParamsMmad(Intf* self, uint32_t kPos, bool isFirstDk)
 {
     self->ctx.mmad_.cmatrixInitVal = (kPos == 0 && isFirstDk);
 }
 
 template <class Intf, bool hasBias>
-static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename Intf::SrcAT>& l0a,
+__aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename Intf::SrcAT>& l0a,
                                         const LocalTensor<typename Intf::SrcBT>& l0b,
                                         LocalTensor<typename Intf::L0cT>& l0c)
 {
@@ -84,7 +83,7 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, uint32_t& curStepKa, uint32_t& curStepKb)
+__aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, uint32_t& curStepKa, uint32_t& curStepKb)
 {
     if (unlikely(kIdx == 0)) {
         self->ctx.curLoadKbl1_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK;
@@ -114,7 +113,7 @@ static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, u
 }
 
 template <class Intf>
-static __aicore__ inline void LoadL0Zero(Intf* self, const LocalTensor<typename Intf::SrcAT>& l0a, uint32_t baseM,
+__aicore__ inline void LoadL0Zero(Intf* self, const LocalTensor<typename Intf::SrcAT>& l0a, uint32_t baseM,
                                          const LocalTensor<typename Intf::SrcBT>& l0b, uint32_t baseN)
 {
     LocalTensor<typename Intf::SrcAT> dummyL1A(TPosition::A1, 0, 0);

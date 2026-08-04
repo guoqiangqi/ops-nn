@@ -9,18 +9,20 @@
  */
 
 /*!
- * \file conv_bp_input_sub_func_load_l1_to_l0.h
+ * \file conv_bp_sub_func_load_l1_to_l0.h
  * \brief L1 to L0 load functions for conv3d backprop input
  */
 
-#ifndef CONV3D_BP_INPUT_SUB_FUNC_LOAD_L1_TO_L0_H
-#define CONV3D_BP_INPUT_SUB_FUNC_LOAD_L1_TO_L0_H
+#ifndef CONV3D_BP_SUB_FUNC_LOAD_L1_TO_L0_H
+#define CONV3D_BP_SUB_FUNC_LOAD_L1_TO_L0_H
+
+#include "conv_bp_math_util.h"
 
 namespace Convolution3DBackpropFunc {
 
 // 计算Load2A2的指令参数
 template <class Intf>
-static __aicore__ inline void InitLoadToA2Params(Intf* self)
+__aicore__ inline void InitLoadToA2Params(Intf* self)
 {
     // load3dStepM
     self->ctx.load3d_.mExtension = self->ctx.tiling_->baseM;
@@ -72,7 +74,7 @@ static __aicore__ inline void InitLoadToA2Params(Intf* self)
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateLoadToA2ParamsM(Intf* self)
+__aicore__ inline void UpdateLoadToA2ParamsM(Intf* self)
 {
     // load3dStepM
     self->ctx.load3d_.mExtension = self->ctx.baseUseM_;
@@ -87,7 +89,7 @@ static __aicore__ inline void UpdateLoadToA2ParamsM(Intf* self)
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateLoadToA2ParamsK(Intf* self, uint32_t kPos)
+__aicore__ inline void UpdateLoadToA2ParamsK(Intf* self, uint32_t kPos)
 {
     // posK
     self->ctx.load3d_.kStartPt = kPos * self->ctx.tiling_->baseK;
@@ -95,7 +97,7 @@ static __aicore__ inline void UpdateLoadToA2ParamsK(Intf* self, uint32_t kPos)
 
 // 计算B2参数
 template <class Intf>
-static __aicore__ inline void InitLoadToB2Params(Intf* self)
+__aicore__ inline void InitLoadToB2Params(Intf* self)
 {
     self->ctx.load2dv2_.mStartPosition = 0;
     self->ctx.load2dv2_.kStartPosition = 0;
@@ -109,7 +111,7 @@ static __aicore__ inline void InitLoadToB2Params(Intf* self)
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateLoadToB2ParamsN(Intf* self)
+__aicore__ inline void UpdateLoadToB2ParamsN(Intf* self)
 {
     self->ctx.blockBaseN_ = DivCeil16(self->ctx.baseUseN_);
     uint32_t blockSize = self->ctx.tiling_->c0 << 4;
@@ -141,7 +143,7 @@ static __aicore__ inline void UpdateLoadToB2ParamsN(Intf* self)
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateLoadToB2ParamsK(Intf* self, uint32_t kPos)
+__aicore__ inline void UpdateLoadToB2ParamsK(Intf* self, uint32_t kPos)
 {
     if constexpr (Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY) {
         self->ctx.load2dv2_.srcStride = self->ctx.curLoadKbl1_ >> self->ctx.tiling_->c0BitsB;
@@ -149,7 +151,7 @@ static __aicore__ inline void UpdateLoadToB2ParamsK(Intf* self, uint32_t kPos)
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateLoadToB2ParamsKForKernelSplit(Intf* self, uint32_t kPos)
+__aicore__ inline void UpdateLoadToB2ParamsKForKernelSplit(Intf* self, uint32_t kPos)
 {
     uint32_t kRepeat = self->ctx.tiling_->baseK / self->ctx.splitHkWkC0List_[self->ctx.splitIndex_]; // cout1
     self->ctx.startAddrOffset_ = self->ctx.tiling_->hkWk * kPos * kRepeat; // 跳过多少个cout
@@ -163,7 +165,7 @@ static __aicore__ inline void UpdateLoadToB2ParamsKForKernelSplit(Intf* self, ui
 }
 
 template <class Intf>
-static __aicore__ inline void LoadToB2NoTransposeNoReverse(Intf* self,
+__aicore__ inline void LoadToB2NoTransposeNoReverse(Intf* self,
                                                            const LocalTensor<typename Intf::SrcBT>& l1B1Matrix,
                                                            uint32_t srcB1Offset, uint32_t kPos,
                                                            LocalTensor<typename Intf::SrcBT>& l0b)
@@ -177,7 +179,7 @@ static __aicore__ inline void LoadToB2NoTransposeNoReverse(Intf* self,
 }
 
 template <class Intf>
-static __aicore__ inline void LoadToB2ReverseOnlyCommon(Intf* self, const LocalTensor<typename Intf::SrcBT>& l1B1Matrix,
+__aicore__ inline void LoadToB2ReverseOnlyCommon(Intf* self, const LocalTensor<typename Intf::SrcBT>& l1B1Matrix,
                                                         uint32_t blockSize, uint32_t srcB1Offset, uint32_t dstB2Offset,
                                                         const uint32_t kPos, LocalTensor<typename Intf::SrcBT>& l0b)
 {
@@ -208,7 +210,7 @@ static __aicore__ inline void LoadToB2ReverseOnlyCommon(Intf* self, const LocalT
 }
 
 template <class Intf>
-static __aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(Intf* self,
+__aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(Intf* self,
                                                                const LocalTensor<typename Intf::SrcBT>& l1B1Matrix,
                                                                uint32_t blockSize, uint32_t srcB1Offset,
                                                                uint32_t dstB2Offset,
@@ -244,7 +246,7 @@ static __aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(Intf* self,
 }
 
 template <class Intf, bool ksCoutFullLoad>
-static __aicore__ inline void LoadToB2ReverseOnly(Intf* self, const LocalTensor<typename Intf::SrcBT>& l1B1Matrix,
+__aicore__ inline void LoadToB2ReverseOnly(Intf* self, const LocalTensor<typename Intf::SrcBT>& l1B1Matrix,
                                                   uint32_t blockSize, uint32_t srcB1Offset, uint32_t dstB2Offset,
                                                   const uint32_t kPos, LocalTensor<typename Intf::SrcBT>& l0b)
 {
@@ -265,7 +267,7 @@ static __aicore__ inline void LoadToB2ReverseOnly(Intf* self, const LocalTensor<
 }
 
 template <class Intf, bool ksCoutFullLoad>
-static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename Intf::SrcBT>& l1B1Matrix, uint32_t kPos,
+__aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename Intf::SrcBT>& l1B1Matrix, uint32_t kPos,
                                        LocalTensor<typename Intf::SrcBT>& l0b)
 {
     uint32_t blockSize = self->ctx.tiling_->c0 << 4;
@@ -301,7 +303,7 @@ static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename In
 
 // 数据从A1加载到A2
 template <class Intf>
-static __aicore__ inline void LoadToA2(Intf* self, const LocalTensor<typename Intf::SrcAT>& l1A1Matrix,
+__aicore__ inline void LoadToA2(Intf* self, const LocalTensor<typename Intf::SrcAT>& l1A1Matrix,
                                        LocalTensor<typename Intf::SrcAT>& l0a)
 {
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
