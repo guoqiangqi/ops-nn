@@ -358,6 +358,20 @@ void RelinkOutputEdges(const GraphPtr& graph, GNode& addOpNode, GNode& newMatmul
     }
 }
 
+void TransferCtrlEdges(const GraphPtr& graph, GNode& addOpNode, GNode& newMatmulOpNode)
+{
+    for (auto& srcNodePtr : addOpNode.GetInControlNodes()) {
+        if (srcNodePtr != nullptr) {
+            graph->AddControlEdge(*srcNodePtr, newMatmulOpNode);
+        }
+    }
+    for (auto& dstNodePtr : addOpNode.GetOutControlNodes()) {
+        if (dstNodePtr != nullptr) {
+            graph->AddControlEdge(newMatmulOpNode, *dstNodePtr);
+        }
+    }
+}
+
 void RemoveFusedNodes(const GraphPtr& graph, GNode& oldMatmulOpNode, GNode& addOpNode, GNode& biasDataNode,
                       int32_t matmulInputIdx, int32_t biasInputIdx, bool createdNewNode)
 {
@@ -401,6 +415,8 @@ Status CommitFusion(const GraphPtr& graph, GNode& addOpNode, int32_t matmulInput
     }
 
     RelinkOutputEdges(graph, addOpNode, newMatmulOpNode);
+
+    TransferCtrlEdges(graph, addOpNode, newMatmulOpNode);
 
     std::vector<GNode> nodesBeforeFuse = {oldMatmulOpNode, addOpNode};
     ReportFusion(nodesBeforeFuse, {newMatmulOpNode}, passContext, kPassName);
