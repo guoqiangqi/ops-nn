@@ -32,7 +32,15 @@ public:
     constexpr static uint32_t ImplType = Config::implType;
 
 public:
-    __aicore__ inline Conv2dApiImpl() {}
+    __aicore__ inline Conv2dApiImpl()
+    {
+#if !defined(__DAV_35_FAMILY__)
+        Ascend::printf(
+            "[ARCH_ADAPT_DBG] conv2d_v2_api_impl: weight UB trans mode members included (non-DAV_35_FAMILY)\n");
+#else
+        Ascend::printf("[ARCH_ADAPT_DBG] conv2d_v2_api_impl: weight UB trans mode members excluded (DAV_35_FAMILY)\n");
+#endif
+    }
 
     CONV_REG_IMPL(Config, Conv2dFunc, Init);
     CONV_REG_IMPL(Config, ConvFunc, SetFmap);

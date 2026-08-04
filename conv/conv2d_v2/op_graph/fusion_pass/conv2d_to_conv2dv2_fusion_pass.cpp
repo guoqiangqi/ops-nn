@@ -44,6 +44,9 @@ bool Conv2dToConv2dV2FusionPass::MeetRequirements(const GNode& convNode)
     }
     const auto& convSupportList = (npuArch == NpuArch::DAV_3510) ? CONV_SUPPORT_DTYPES_DAV_3510 :
                                                                    CONV_SUPPORT_DTYPES_FUSE;
+    OP_LOGD(convDescInfo.nodeNameStr, "[ARCH_ADAPT_DBG] MeetRequirements: npuArch=%d, selected %s dtype list",
+            static_cast<int>(npuArch),
+            (npuArch == NpuArch::DAV_3510) ? "CONV_SUPPORT_DTYPES_DAV_3510" : "CONV_SUPPORT_DTYPES_FUSE");
     FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSupportList<DataType>(convSupportList, convDtypes),
                       OP_LOGD(convDescInfo.nodeNameStr, "Conv2D dtype not supported, no fusion."), return false);
 

@@ -891,8 +891,12 @@ __aicore__ void Iterate<Intf, ImplType>::IterateK(Intf* self)
 {
     MmadParams mmadParams;
 #if defined(__DAV_35_FAMILY__)
+    Ascend::printf("[ARCH_ADAPT_DBG] conv_iterate_impl IterateK: __DAV_35_FAMILY__ active, FmapT is half=%d\n",
+                   static_cast<int>(AscendC::IsSameType<typename Intf::FmapT, half>::value));
     if constexpr (AscendC::IsSameType<typename Intf::FmapT, half>::value) {
         mmadParams.fixShiftVal = self->ctx.convTilingData->fixedShiftValue;
+        Ascend::printf("[ARCH_ADAPT_DBG] conv_iterate_impl IterateK: fixShiftVal=%u, fixedShiftValue=%u\n",
+                       mmadParams.fixShiftVal, self->ctx.convTilingData->fixedShiftValue);
     }
 #endif
     SetMNBeforeIterateK<Intf>(self, mmadParams);

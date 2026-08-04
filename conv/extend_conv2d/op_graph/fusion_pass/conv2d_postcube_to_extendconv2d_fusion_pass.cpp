@@ -59,6 +59,9 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::MeetRequirements(const GNode& convN
     // Check cur node's formats whether it is supported.
     std::vector<Format> convFormats = {convDescInfo.fmapFormat, convDescInfo.filterFormat, convDescInfo.outputFormat};
     auto convSupportFormats = npuArch != NpuArch::DAV_3510 ? CONV_SUPPORT_FORMATS_FUSE : CONV_SUPPORT_FORMATS_DAV_3510;
+    OP_LOGD(convDescInfo.nodeNameStr, "[ARCH_ADAPT_DBG] MeetRequirements: npuArch=%d, selected %s format list",
+            static_cast<int>(npuArch),
+            (npuArch != NpuArch::DAV_3510) ? "CONV_SUPPORT_FORMATS_FUSE" : "CONV_SUPPORT_FORMATS_DAV_3510");
     FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSupportList<Format>(convSupportFormats, convFormats),
                       OP_LOGD(convDescInfo.nodeNameStr, "Conv2D format not supported, no fusion."), return false);
 
@@ -275,6 +278,10 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::CheckConvPostCubeDtype(const GNodeP
 
     auto supportedDtypes = npuArch != NpuArch::DAV_3510 ? SUPPORTED_DTYPES_WITH_POST_CUBE_FUSE :
                                                           SUPPORTED_DTYPES_WITH_POST_CUBE_DAV_3510;
+    OP_LOGD(convDescInfo.nodeNameStr, "[ARCH_ADAPT_DBG] CheckConvPostCubeDtype: npuArch=%d, selected %s dtype list",
+            static_cast<int>(npuArch),
+            (npuArch != NpuArch::DAV_3510) ? "SUPPORTED_DTYPES_WITH_POST_CUBE_FUSE" :
+                                             "SUPPORTED_DTYPES_WITH_POST_CUBE_DAV_3510");
     if (!ConvFusionUtilsPass::CheckSupportList<DataType>(supportedDtypes, checkDtypes)) {
         std::string incorrectDtypes = VectorToString(checkDtypes);
         std::string reason = "The dtypes of these parameters support only the following combinations: " +

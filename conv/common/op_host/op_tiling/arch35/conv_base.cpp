@@ -193,16 +193,28 @@ void GetSupportedDataTypes(bool hasBias, bool quantFlag, std::vector<std::vector
 void GetSupportedDataTypes(bool isCubeVectorFuse, bool quantFlag, ge::Format fMapFormat, bool exendConvFlag,
                            std::vector<std::vector<ge::DataType>>& supportTypes)
 {
+    OP_LOGD("NO_OP_NAME",
+            "[ARCH_ADAPT_DBG] GetSupportedDataTypes: isCubeVectorFuse=%d, quantFlag=%d, "
+            "extendConvFlag=%d, fMapFormat=%d",
+            static_cast<int>(isCubeVectorFuse), static_cast<int>(quantFlag), static_cast<int>(exendConvFlag),
+            static_cast<int>(fMapFormat));
     if (exendConvFlag) {
         if (fMapFormat == ge::Format::FORMAT_NCHW) {
             supportTypes = isCubeVectorFuse ? EXTENDCONV2D_SUPPORTED_TYPES_FUSE : EXTENDCONV_SUPPORTED_TYPES_NCHW;
+            OP_LOGD("NO_OP_NAME", "[ARCH_ADAPT_DBG] GetSupportedDataTypes: extendConv NCHW, selected %s types",
+                    isCubeVectorFuse ? "EXTENDCONV2D_SUPPORTED_TYPES_FUSE" : "EXTENDCONV_SUPPORTED_TYPES_NCHW");
         } else if (fMapFormat == ge::Format::FORMAT_NHWC) {
             supportTypes = isCubeVectorFuse ? EXTENDCONV2D_SUPPORTED_TYPES_FUSE : EXTENDCONV_SUPPORTED_TYPES_NHWC;
+            OP_LOGD("NO_OP_NAME", "[ARCH_ADAPT_DBG] GetSupportedDataTypes: extendConv NHWC, selected %s types",
+                    isCubeVectorFuse ? "EXTENDCONV2D_SUPPORTED_TYPES_FUSE" : "EXTENDCONV_SUPPORTED_TYPES_NHWC");
         }
     } else if (quantFlag) {
         supportTypes = QUANTCONV_SUPPORTED_TYPES;
+        OP_LOGD("NO_OP_NAME", "[ARCH_ADAPT_DBG] GetSupportedDataTypes: quant, selected QUANTCONV_SUPPORTED_TYPES");
     } else {
         supportTypes = isCubeVectorFuse ? CONV_SUPPORTED_TYPES_FUSE : CONV_SUPPORTED_TYPES_DAV;
+        OP_LOGD("NO_OP_NAME", "[ARCH_ADAPT_DBG] GetSupportedDataTypes: conv, selected %s types",
+                isCubeVectorFuse ? "CONV_SUPPORTED_TYPES_FUSE" : "CONV_SUPPORTED_TYPES_DAV");
     }
 }
 
@@ -384,6 +396,8 @@ void ConvBase::GetSupportedFormats(bool quantFlag, bool is2dFlag, std::stringstr
             supportFormats = is2dFlag ? SUPPORT_CONV2D_DEFAULT_FORMAT_LIST : SUPPORT_CONV3D_DEFAULT_FORMAT_LIST;
         }
     } else if (IsCubeVectorFuseSoc(platformInfoPtr)) {
+        OP_LOGD(nodeType.c_str(),
+                "[ARCH_ADAPT_DBG] GetSupportedFormats: IsCubeVectorFuseSoc=true, using FUSE format list");
         if (extendConvFlag) {
             supportFormats = EXTENDCONV2D_SUPPORT_FORMAT_LIST_FUSE;
         } else {

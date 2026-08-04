@@ -157,6 +157,15 @@ public:
                                                     static_cast<int8_t>(ConvGroupType::OPT_GROUP_CONV) &&
                                                 CONV_CFG::l1PingPong == static_cast<int8_t>(ConvL1PingPong::ALL_OPEN);
 #endif
+    static __aicore__ inline void ArchAdaptDbgLog()
+    {
+#if defined(__DAV_35_FAMILY__)
+        Ascend::printf("[ARCH_ADAPT_DBG] conv2d_v2: __DAV_35_FAMILY__ defined, IS_OPTGROUP_PRELOAD=false\n");
+#else
+        Ascend::printf("[ARCH_ADAPT_DBG] conv2d_v2: __DAV_35_FAMILY__ NOT defined, IS_OPTGROUP_PRELOAD=%d\n",
+                       static_cast<int>(IS_OPTGROUP_PRELOAD));
+#endif
+    }
     constexpr static bool DIS_CONTINUOUS = CONV_CFG::disContinuous ==
                                            static_cast<int8_t>(ConvDisContinuous::INPUT_HWNC);
 

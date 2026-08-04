@@ -171,6 +171,18 @@ constexpr FixpipeConfig CFG_ROW_MAJOR_UB = {CO2Layout::ROW_MAJOR, true};
 #define ASCEND_IS_AIV_CONV ASCEND_IS_AIV
 #endif
 
+static __aicore__ inline void ConvArchAdaptDbgPrint()
+{
+#if defined(__DAV_35_FAMILY__)
+    Ascend::printf("[ARCH_ADAPT_DBG] conv_util: __DAV_35_FAMILY__ defined, "
+                   "CFG_COLUMN_MAJOR_FIXED_POINT/CFG_ROW_MAJOR_FIXED_POINT third field=true, "
+                   "ASCEND_IS_AIC_CONV=true, ASCEND_IS_AIV_CONV=true\n");
+#else
+    Ascend::printf("[ARCH_ADAPT_DBG] conv_util: __DAV_35_FAMILY__ NOT defined, "
+                   "ASCEND_IS_AIC_CONV=ASCEND_IS_AIC, ASCEND_IS_AIV_CONV=ASCEND_IS_AIV\n");
+#endif
+}
+
 // unit flag mode
 constexpr uint8_t UNIT_FLAG_DISABLE = 0;
 constexpr uint8_t UNIT_FLAG_RESERVED = 1;

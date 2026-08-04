@@ -24,11 +24,15 @@ namespace conv_ops_tiling {
 inline bool IsCubeVectorFuseSoc(fe::PlatFormInfos* platformInfoPtr)
 {
     if (platformInfoPtr == nullptr) {
+        OP_LOGD("NO_OP_NAME", "[ARCH_ADAPT_DBG] IsCubeVectorFuseSoc: platformInfoPtr is nullptr, return false");
         return false;
     }
     std::string cubeVecState;
     platformInfoPtr->GetPlatformRes("SoCInfo", "cube_vector_combine", cubeVecState);
-    return cubeVecState == "fuse";
+    bool result = cubeVecState == "fuse";
+    OP_LOGD("NO_OP_NAME", "[ARCH_ADAPT_DBG] IsCubeVectorFuseSoc: cube_vector_combine='%s', result=%d",
+            cubeVecState.c_str(), static_cast<int>(result));
+    return result;
 }
 
 enum class QuantMode : std::uint8_t { NO_QUANT = 0, SCALAR_QUANT, VECTOR_QUANT, UNDEFINED };

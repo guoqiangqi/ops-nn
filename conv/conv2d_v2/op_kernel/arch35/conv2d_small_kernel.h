@@ -56,8 +56,16 @@ public:
     using Output1T = out1Type;
 #if defined(__DAV_35_FAMILY__)
     using L0cT = int32_t;
+    static __aicore__ inline void ArchAdaptDbgL0cT()
+    {
+        Ascend::printf("[ARCH_ADAPT_DBG] conv2d_small_kernel: L0cT = int32_t (__DAV_35_FAMILY__)\n");
+    }
 #else
     using L0cT = float;
+    static __aicore__ inline void ArchAdaptDbgL0cT()
+    {
+        Ascend::printf("[ARCH_ADAPT_DBG] conv2d_small_kernel: L0cT = float (non-DAV_35_FAMILY)\n");
+    }
 #endif
     const static uint32_t GK0 = C0_SIZE / sizeof(WeightT);
 
@@ -350,8 +358,11 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 {
     MmadParams mp;
 #if defined(__DAV_35_FAMILY__)
+    Ascend::printf("[ARCH_ADAPT_DBG] conv2d_small_kernel MmadAccumulateTile: __DAV_35_FAMILY__ FmapT is half=%d\n",
+                   static_cast<int>(AscendC::IsSameType<FmapType, half>::value));
     if constexpr (AscendC::IsSameType<FmapType, half>::value) {
         mp.fixShiftVal = tiling_->fixedShiftValue;
+        Ascend::printf("[ARCH_ADAPT_DBG] conv2d_small_kernel MmadAccumulateTile: fixShiftVal=%u\n", mp.fixShiftVal);
     }
 #endif
     mp.m = curMAlign;
@@ -933,8 +944,12 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t blkCnt = AlignB(actualCo_ * sizeof(BiasT), BT_ALIGN) / 32;
     DataCopyParams cp(1, static_cast<uint16_t>(blkCnt), 0, 0);
 #if defined(__DAV_35_FAMILY__)
+    Ascend::printf("[ARCH_ADAPT_DBG] conv2d_small_kernel LoadBias: __DAV_35_FAMILY__ weightType is half=%d\n",
+                   static_cast<int>(AscendC::IsSameType<weightType, half>::value));
     if constexpr (AscendC::IsSameType<weightType, half>::value) {
         cp.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - tiling_->fixedShiftValue;
+        Ascend::printf("[ARCH_ADAPT_DBG] conv2d_small_kernel LoadBias: fixShiftVal=%u, fixedShiftValue=%u\n",
+                       cp.fixShiftVal, tiling_->fixedShiftValue);
     }
 #endif
     DataCopy(biasBT, biasL1src[0], cp);
@@ -1107,8 +1122,12 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
     FixpipeParamsC310<Layout> fp;
 #if defined(__DAV_35_FAMILY__)
+    Ascend::printf("[ARCH_ADAPT_DBG] conv2d_small_kernel CopyOut: __DAV_35_FAMILY__ weightType is half=%d\n",
+                   static_cast<int>(AscendC::IsSameType<weightType, half>::value));
     if constexpr (AscendC::IsSameType<weightType, half>::value) {
         fp.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - tiling_->fixedShiftValue;
+        Ascend::printf("[ARCH_ADAPT_DBG] conv2d_small_kernel CopyOut: fixShiftVal=%u, fixedShiftValue=%u\n",
+                       fp.fixShiftVal, tiling_->fixedShiftValue);
     }
 #endif
     fp.nSize = actualCo;
@@ -1137,6 +1156,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     }
 
 #if defined(__DAV_35_FAMILY__)
+    Ascend::printf("[ARCH_ADAPT_DBG] conv2d_small_kernel CopyOut: __DAV_35_FAMILY__ preReluMode, reluMode=%u\n",
+                   reluMode);
     fp.preReluMode = static_cast<ReluMode>(reluMode);
     if (reluMode == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
         float m2 = IsOutput0 ? reluWeight0Gm_.GetValue(0) : reluWeight1Gm_.GetValue(0);
