@@ -247,10 +247,10 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 // 1. x1/x2: int8, scale: uint64/int64, perTokenScale: null, bias: int32, y: fp16/bf16;
 // 2. x1/x2: int8, scale: fp32, perTokenScale: null, bias: int32/fp32, y: bf16;
 // 3. x1/x2: int8, scale: bf16, perTokenScale: null, bias: int32/bf16, y: bf16;
-// 4. x1/x2: fp8_e4m3fn/fp8_e5m2/hifloat8, scale: uint64/int64, perTokenScale: null, bias: fp32,
-//    y: fp16/bf16/fp32;
-// 5. x1/x2: fp8_e4m3fn/fp8_e5m2/hifloat8, scale/perTokenScale: fp32/fp32, bias: fp32,
-//    y: fp16/bf16/fp32. The two matrix input dtypes may be mixed within this FP8/HiFloat8 set.
+// 4. x1/x2: both FP8 (e4m3fn/e5m2 may be mixed) or both hifloat8, scale: uint64/int64,
+//    perTokenScale: null, bias: fp32, y: fp16/bf16/fp32;
+// 5. x1/x2: both FP8 (e4m3fn/e5m2 may be mixed) or both hifloat8, scale/perTokenScale: fp32/fp32,
+//    bias: fp32, y: fp16/bf16/fp32. Hifloat8 and FP8 matrix inputs cannot be mixed.
 // MMAD writes unscaled partials to workspace; AIV reduces them, applies scale and optional post-dequant bias,
 // then casts and writes the final C tile. INT32 bias and FP32 bias paired with encoded scale are accumulated by
 // MMAD; matching floating bias is applied by the AIV epilogue. Host tiling checks the bias/scale pairing,
