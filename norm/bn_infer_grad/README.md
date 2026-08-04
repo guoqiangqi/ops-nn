@@ -43,21 +43,21 @@
     <td>输入</td>
     <td>上游梯度，支持2D至5D张量。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
-    <td>ND</td>
+    <td>NHWC、NCHW、NC1HWC0</td>
   </tr>
   <tr>
     <td>scale</td>
     <td>输入</td>
     <td>缩放参数，必须为一维张量，长度等于grads的C维。</td>
     <td>FLOAT</td>
-    <td>ND</td>
+    <td>与grads一致</td>
   </tr>
   <tr>
     <td>batch_variance</td>
     <td>输入</td>
     <td>推理阶段使用的方差，必须为一维张量，长度等于grads的C维。</td>
     <td>FLOAT</td>
-    <td>ND</td>
+    <td>与grads一致</td>
   </tr>
   <tr>
     <td>epsilon</td>
@@ -71,14 +71,18 @@
     <td>输出</td>
     <td>输入梯度，shape和数据类型与grads一致。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
-    <td>ND</td>
+    <td>与grads一致</td>
   </tr>
 </tbody></table>
 
 ## 约束说明
 
-- grads的第二维必须等于scale和batch_variance的长度。
+- grads的逻辑C维（NCHW的第二维、NHWC的最后一维）必须等于scale和batch_variance的长度。
 - scale和batch_variance仅支持FLOAT。
+- 原型的逻辑格式支持NHWC、NCHW或NC1HWC0；scale、batch_variance和x_backprop的逻辑格式与grads一致。
+- Ascend950 Vector分支仅支持属于ND类格式的NHWC和NCHW；不支持NC1HWC0。
+- x_backprop的shape、数据类型和数据格式与grads一致。
+- epsilon仅限定为FLOAT标量，无额外范围、枚举或步长约束。
 
 ## 调用说明
 
