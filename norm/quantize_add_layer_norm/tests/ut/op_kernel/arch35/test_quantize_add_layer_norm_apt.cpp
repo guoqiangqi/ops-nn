@@ -140,6 +140,96 @@ TEST_F(quantize_add_layer_norm_apt_test, test_case_fp32_full_load)
     AscendC::GmFree(tiling);
 }
 
+// diagnostic: D=64 <= vlFp32 -> VFCalcMeanVarFast (single ReduceSum per row, no binary-add
+// tree). Discriminates the binary-add/mask path from the mean->quant chain on the simulator.
+TEST_F(quantize_add_layer_norm_apt_test, test_case_fp32_full_load_fast)
+{
+    system("cp -rf "
+           "../../../../norm/quantize_add_layer_norm/tests/ut/op_kernel/quantize_add_layer_norm_data ./");
+    system("chmod -R 755 ./quantize_add_layer_norm_data/");
+    system("cd ./quantize_add_layer_norm_data/ && python3 gen_data.py '(4, 64)' '(64)' 'float32'");
+
+    int N = 4;
+    int D = 64;
+    size_t inputByteSize = N * D * sizeof(float);
+    size_t weightByteSize = D * sizeof(float);
+    size_t yByteSize = N * D * sizeof(int8_t);
+    size_t tiling_data_size = sizeof(QuantizeAddLayerNormRegbaseTilingData);
+
+    uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
+    uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
+    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(weightByteSize);
+    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(weightByteSize);
+    uint8_t* bias = (uint8_t*)AscendC::GmAlloc(inputByteSize);
+    uint8_t* scales = (uint8_t*)AscendC::GmAlloc(weightByteSize);
+    uint8_t* zeroPoints = (uint8_t*)AscendC::GmAlloc(weightByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(64);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 1;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+
+    std::string fileName = "./quantize_add_layer_norm_data/float32_input_";
+    ReadFile(fileName + "x1.bin", inputByteSize, x1, inputByteSize);
+    ReadFile(fileName + "x2.bin", inputByteSize, x2, inputByteSize);
+    ReadFile(fileName + "gamma.bin", weightByteSize, gamma, weightByteSize);
+    ReadFile(fileName + "beta.bin", weightByteSize, beta, weightByteSize);
+    ReadFile(fileName + "bias.bin", inputByteSize, bias, inputByteSize);
+    ReadFile(fileName + "scales.bin", weightByteSize, scales, weightByteSize);
+    ReadFile(fileName + "zero_points.bin", weightByteSize, zeroPoints, weightByteSize);
+
+    QuantizeAddLayerNormRegbaseTilingData* tilingDatafromBin =
+        reinterpret_cast<QuantizeAddLayerNormRegbaseTilingData*>(tiling);
+    tilingDatafromBin->rowsPerCore = N;
+    tilingDatafromBin->rowsPerTailCore = N;
+    tilingDatafromBin->rowsPerLoop = N;
+    tilingDatafromBin->cols = D;
+    tilingDatafromBin->colsPerLoop = D;
+    tilingDatafromBin->colsLoopCount = 1;
+    tilingDatafromBin->colsTail = D;
+    tilingDatafromBin->binaryAddNum = VL_FP32_UT; // cols <= vlFp32 -> fast path, tree unused
+    tilingDatafromBin->binaryAddK = 0;
+    tilingDatafromBin->binaryAddLastNum = 1;
+    tilingDatafromBin->eps = 1e-5;
+    tilingDatafromBin->outputX = 1;
+
+    std::string outFilePath = "./quantize_add_layer_norm_data/float32_output_";
+
+    ICPU_SET_TILING_KEY(8001);
+    ICPU_RUN_KF(quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+                (uint8_t*)(tilingDatafromBin));
+    WriteFile(outFilePath + "y.bin", y, yByteSize);
+    WriteFile(outFilePath + "x.bin", x, inputByteSize);
+    EXPECT_EQ(RunGoldenCompare("mul"), 0);
+
+    ICPU_SET_TILING_KEY(8011);
+    ICPU_RUN_KF(quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+                (uint8_t*)(tilingDatafromBin));
+    WriteFile(outFilePath + "y.bin", y, yByteSize);
+    WriteFile(outFilePath + "x.bin", x, inputByteSize);
+    EXPECT_EQ(RunGoldenCompare("div"), 0);
+
+    ICPU_SET_TILING_KEY(8021);
+    ICPU_RUN_KF(quantize_add_layer_norm, blockDim, x1, x2, gamma, beta, bias, scales, zeroPoints, y, x, workspace,
+                (uint8_t*)(tilingDatafromBin));
+    WriteFile(outFilePath + "y.bin", y, yByteSize);
+    WriteFile(outFilePath + "x.bin", x, inputByteSize);
+    EXPECT_EQ(RunGoldenCompare("per_tensor"), 0);
+
+    AscendC::GmFree(x1);
+    AscendC::GmFree(x2);
+    AscendC::GmFree(gamma);
+    AscendC::GmFree(beta);
+    AscendC::GmFree(bias);
+    AscendC::GmFree(scales);
+    AscendC::GmFree(zeroPoints);
+    AscendC::GmFree(y);
+    AscendC::GmFree(x);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
 // welford policy: (8, 6400) cut into 2 cols slices, 2 cores; keys 8101(mul) / 8111(div) / 8121(per_tensor)
 // per-slice UB ~ 74*C bytes (C = colsPerLoopAlign); C = 3200 keeps the pool under the 256KB sim limit
 TEST_F(quantize_add_layer_norm_apt_test, test_case_fp32_welford)
