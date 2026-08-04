@@ -735,23 +735,14 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #if SUPPORT_NON_MX_STREAMK_TILING_KEY
             if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                           TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
-                if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn,
-                                                                 AscendC::Te::NDExtLayoutPtn,
-                                                                 AscendC::Te::NDExtLayoutPtn, 0);
-                } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn,
-                                                                 AscendC::Te::DNExtLayoutPtn,
-                                                                 AscendC::Te::NDExtLayoutPtn, 0);
-                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
-                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::DNExtLayoutPtn,
-                                                                 AscendC::Te::NDExtLayoutPtn,
-                                                                 AscendC::Te::NDExtLayoutPtn, 0);
-                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
-                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::DNExtLayoutPtn,
-                                                                 AscendC::Te::DNExtLayoutPtn,
-                                                                 AscendC::Te::NDExtLayoutPtn, 0);
-                }
+                using StreamKALayout = typename AscendC::Conditional<
+                    static_cast<bool>(TPL_ATRANS), AscendC::Te::DNExtLayoutPtn,
+                    AscendC::Te::NDExtLayoutPtn>::type;
+                using StreamKBLayout = typename AscendC::Conditional<
+                    static_cast<bool>(TPL_BTRANS), AscendC::Te::DNExtLayoutPtn,
+                    AscendC::Te::NDExtLayoutPtn>::type;
+                QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(
+                    StreamKALayout, StreamKBLayout, AscendC::Te::NDExtLayoutPtn, 0);
             }
 #endif
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
@@ -825,23 +816,14 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #if SUPPORT_NON_MX_STREAMK_TILING_KEY
             if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                           TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
-                if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn,
-                                                                 AscendC::Te::NZLayoutPtn,
-                                                                 AscendC::Te::NDExtLayoutPtn, 0);
-                } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn,
-                                                                 AscendC::Te::ZNLayoutPtn,
-                                                                 AscendC::Te::NDExtLayoutPtn, 0);
-                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
-                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::DNExtLayoutPtn,
-                                                                 AscendC::Te::NZLayoutPtn,
-                                                                 AscendC::Te::NDExtLayoutPtn, 0);
-                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
-                    QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(AscendC::Te::DNExtLayoutPtn,
-                                                                 AscendC::Te::ZNLayoutPtn,
-                                                                 AscendC::Te::NDExtLayoutPtn, 0);
-                }
+                using StreamKALayout = typename AscendC::Conditional<
+                    static_cast<bool>(TPL_ATRANS), AscendC::Te::DNExtLayoutPtn,
+                    AscendC::Te::NDExtLayoutPtn>::type;
+                using StreamKBLayout = typename AscendC::Conditional<
+                    static_cast<bool>(TPL_BTRANS), AscendC::Te::ZNLayoutPtn,
+                    AscendC::Te::NZLayoutPtn>::type;
+                QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(
+                    StreamKALayout, StreamKBLayout, AscendC::Te::NDExtLayoutPtn, 0);
             }
 #endif
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
