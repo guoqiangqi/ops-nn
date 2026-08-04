@@ -115,22 +115,6 @@ ge::graphStatus MuonBmmScaleAddBatchAswBasicTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MuonBmmScaleAddBatchAswBasicTiling::AdjustOpTiling()
-{
-    const ge::graphStatus status = BatchMatMulV3AswBasicTiling::AdjustOpTiling();
-    if (status != ge::GRAPH_SUCCESS) {
-        return status;
-    }
-
-    // The scheduler emits mL1 x nL1 tiles. Keep each tile within one base tile:
-    // this BlockMmad does not split M, and its multi-N UB layout is not row-major
-    // across baseN chunks as required by the Muon epilogue.
-    runInfo_.stepM = 1;
-    runInfo_.stepN = 1;
-    runInfo_.dbL0C = 1;
-    return ge::GRAPH_SUCCESS;
-}
-
 uint64_t MuonBmmScaleAddBatchAswBasicTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(

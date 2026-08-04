@@ -16,7 +16,8 @@
 #pragma once
 
 #include "blaze/epilogue/block/block_epilogue_muon_bmm_scale_add.h"
-#include "blaze/gemm/kernel/kernel_muon_bmm_scale_add.h"
+#include "blaze/gemm/block/block_scheduler_matmul_basic.h"
+#include "blaze/gemm/kernel/kernel_matmul_fixpipe_opti.h"
 #include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 
 namespace FusedMatMulAdvanced {
