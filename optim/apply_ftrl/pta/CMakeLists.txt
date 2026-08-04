@@ -22,6 +22,17 @@
 
 cmake_minimum_required(VERSION 3.16)
 
+# pta 是本地开发/测试工具（CLI 直调 harness + torch_npu pybind 适配层），不进上库
+# 编包流程：ops-nn 编包时 cmake/func.cmake::add_op_subdirectory 会 glob 算子子目录并
+# add_subdirectory 每个含 CMakeLists.txt 的目录，若不拦截，pta 的 pybind 会随包编译，
+# 其 torch 头在 CI 老 GCC(<9) 上 #error 导致整包失败。standalone 构建（pta/build.sh
+# 直接 `cmake <pta>`）时 pta 为顶层，CMAKE_SOURCE_DIR == 本目录，正常构建；被 ops-nn
+# 顶层 add_subdirectory 拉入时两者不等，直接 return，不产出任何 target。
+if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    message(STATUS "apply_ftrl/pta: skipped in package build (dev/test-only, not packaged)")
+    return()
+endif()
+
 find_package(ASC REQUIRED)
 
 project(apply_ftrl_pta LANGUAGES ASC CXX)
