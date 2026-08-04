@@ -9,15 +9,13 @@
 # ----------------------------------------------------------------------------------------------------------
 
 # ============================================================================
-# CMake build config — apply_ftrl ST (graph/kernel 直调).
+# CMake build config — apply_ftrl ST (kernel 直调)
 # ----------------------------------------------------------------------------
 #   Route: DESIGN v1.1 — ApplyFtrl A5 baseline has NO op_api/aclnn interface.
-#   ST verifies the PRODUCTION RegBase kernel (op_kernel/arch35/apply_ftrl_regbase.h,
-#   __VEC_SCOPE__ MicroAPI) on real Ascend950PR (dav-3510 / arch35) by directly
-#   #include-ing the kernel header — the被测代码即为在测代码 — across bf16/fp16/fp32,
-#   comparing three in-place writeback tensors (var/accum/linear) vs CPU golden.
-#
-#   Harness pattern reused from probe/probe_full_chain (validated 3/3 dtype on NPU).
+#   直调流程的 op_host / op_kernel 代码已收敛到 optim/apply_ftrl/pta/（唯一实现）；
+#   ST 不再自带副本，直接编译 pta 的 .asc 源，产出 CLI 可执行 apply_ftrl_direct，
+#   在真机 Ascend950PR（dav-3510 / arch35）上下发被测生产 RegBase kernel，覆盖
+#   bf16/fp16/fp32，逐 case 比对三路原地回写（var/accum/linear）与 CPU golden。
 # ============================================================================
 
 cmake_minimum_required(VERSION 3.16)
@@ -28,27 +26,24 @@ project(apply_ftrl_st LANGUAGES ASC CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 
-set(ACL_INCLUDE_DIR "$ENV{ASCEND_HOME_PATH}/aarch64-linux/include")
-set(ACL_LIB_DIR "$ENV{ASCEND_HOME_PATH}/lib64")
-
-# atvoss 头文件根（apply_ftrl_tiling_data.h -> atvoss/elewise/elewise_base_struct.h）
+# atvoss 头文件根（kernel 头依赖 atvoss/elewise）
 set(ATVOSS_INC_ROOT "$ENV{ASCEND_HOME_PATH}/x86_64-linux/pkg_inc/op_common")
 if(NOT EXISTS "${ATVOSS_INC_ROOT}/atvoss/elewise/elewise_base_struct.h")
     set(ATVOSS_INC_ROOT "$ENV{ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/op_common")
 endif()
 
-# 生产 kernel/tiling-data 头文件目录（被测代码）；ST 位于 tests/st，op_kernel 在 ../../
+# 生产 kernel/tiling-data 头目录（被测代码）与 pta 直调源目录
 set(OP_KERNEL_ARCH35 "${CMAKE_CURRENT_SOURCE_DIR}/../../op_kernel/arch35")
+set(PTA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../pta")
 
-# The production RegBase kernel header (apply_ftrl_regbase.h) uses AscendC::MicroAPI
-# RegTensor / __VEC_SCOPE__ at __aicore__ namespace scope. Those symbols only exist
-# in the DEVICE pass (__NPU_ARCH__==3510). Compile the kernel wrapper as its OWN .asc
-# translation unit so the production header is confined to the device kernel TU; the
-# host driver TU (apply_ftrl_st.asc) only forward-declares the extern "C" entries.
+# 直接编译 pta 单一实现的三个 .asc（CLI main + <<<>>> dispatch + device kernel）。
 add_executable(apply_ftrl_st
-    op_host/apply_ftrl_st.asc
-    op_kernel/apply_ftrl_st_kernel.asc
+    ${PTA_DIR}/op_host/apply_ftrl_direct.asc
+    ${PTA_DIR}/op_host/apply_ftrl_launch.asc
+    ${PTA_DIR}/op_kernel/apply_ftrl_direct_kernel.asc
 )
+# CLI 二进制统一命名 apply_ftrl_direct（run.sh 依赖此名）。
+set_target_properties(apply_ftrl_st PROPERTIES OUTPUT_NAME apply_ftrl_direct)
 
 target_link_libraries(apply_ftrl_st PRIVATE
     tiling_api
@@ -61,8 +56,7 @@ target_link_libraries(apply_ftrl_st PRIVATE
 )
 
 target_include_directories(apply_ftrl_st PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel
-    ${CMAKE_CURRENT_SOURCE_DIR}/op_host
+    ${PTA_DIR}/op_host
     ${OP_KERNEL_ARCH35}
     ${ATVOSS_INC_ROOT}
 )
@@ -72,6 +66,7 @@ target_compile_options(apply_ftrl_st PRIVATE
     $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-3510>
 )
 
-message(STATUS "apply_ftrl_st executable will be built for --npu-arch=dav-3510 (Ascend950PR / arch35)")
+message(STATUS "apply_ftrl_st -> apply_ftrl_direct (pta 直调源) for --npu-arch=dav-3510 (Ascend950PR / arch35)")
 message(STATUS "  atvoss include root: ${ATVOSS_INC_ROOT}")
 message(STATUS "  op_kernel/arch35   : ${OP_KERNEL_ARCH35}")
+message(STATUS "  pta 直调源目录     : ${PTA_DIR}")

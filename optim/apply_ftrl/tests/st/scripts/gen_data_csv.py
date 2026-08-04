@@ -12,7 +12,7 @@
 # CSV-driven ST data generation — writes input/output bins + meta.txt for ONE
 # materialised design-CSV row, then computes the CPU golden (scripts/golden.py)
 # from the dtype-rounded inputs. Consumed by run_all_cases.py which then launches
-# the PRODUCTION RegBase kernel (op_host/apply_ftrl_st.asc) on real NPU.
+# the PRODUCTION RegBase kernel (pta/op_host/apply_ftrl_launch.asc) on real NPU.
 #
 # The prebuilt `case` dict (from csv_case.build_row_case) is passed in-process, so
 # there is no re-parse drift between generation and verification.

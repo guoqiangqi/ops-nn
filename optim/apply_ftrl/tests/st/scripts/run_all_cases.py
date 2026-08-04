@@ -16,7 +16,7 @@
 # linear) against the CPU FP32 golden at the row's per-dtype spec tolerance.
 #
 # For each CSV row (case_id = testcase_name):
-#   ORACLE   : gen_data -> run ./apply_ftrl_st <dtype> (op_host launches the
+#   ORACLE   : gen_data -> run ./apply_ftrl_direct <dtype> (op_host launches the
 #              production kernel) -> verify 3 writebacks within spec tol
 #              (Inf/NaN pointwise classified). PASS iff all 3 within tol.
 #   EMPTY    : returns_empty structural pass (0-byte writeback, no launch).
@@ -143,7 +143,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--testcases-dir", required=True)
     ap.add_argument(
-        "--op-bin", required=True, help="path to compiled apply_ftrl_st binary"
+        "--op-bin", required=True, help="path to compiled apply_ftrl_direct binary"
     )
     ap.add_argument(
         "--work-dir", required=True, help="cwd for input/output bins (build dir)"
@@ -266,7 +266,7 @@ def main():
             )
             f.write(
                 "# IMPLEMENTATION_UNDER_TEST=op_kernel/arch35/apply_ftrl_regbase.h "
-                "(production RegBase kernel, launched by op_host/apply_ftrl_st.asc)\n"
+                "(production RegBase kernel, launched by pta/op_host/apply_ftrl_launch.asc)\n"
             )
             f.write(f"# route={ROUTE} total={total} passed={passed} failed={failed}\n")
             for r in results:

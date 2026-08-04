@@ -33,7 +33,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 
-OP_NAME="apply_ftrl_example"
+OP_NAME="apply_ftrl_direct"
 ALL_DTYPES=(fp32 fp16 bf16)
 
 SKIP_BUILD=0

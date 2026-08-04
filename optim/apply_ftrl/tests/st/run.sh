@@ -32,7 +32,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 
-OP_NAME="apply_ftrl_st"
+OP_NAME="apply_ftrl_direct"
 
 # All required cases (L0 core + boundary + extreme). Order mirrors scripts/cases.py.
 ALL_CASES=(STD8 RANK0 EMPTY EQ_L1 SIGN0 LR0 ACCUM0 GRAD_NAN GRAD_INF ALL_ZERO MASK_ALL_TRUE MASK_ALL_FALSE)
