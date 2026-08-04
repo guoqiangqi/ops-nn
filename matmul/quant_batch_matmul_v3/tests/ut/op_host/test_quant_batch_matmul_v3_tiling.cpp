@@ -954,7 +954,7 @@ TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKKeepsByteAlignmentWhe
     EXPECT_NE(result.singleCoreK % result.baseK, 0UL);
 }
 
-TEST(QuantBatchMatmulV3StreamKAllSk, DoubleFp32ScaleRequiresAllSkWithOrWithoutBias)
+TEST(QuantBatchMatmulV3StreamKAllSk, DoubleFp32ScaleRequiresAllSkOnlyWithPostBias)
 {
     QBMMV3StreamKTiling tiling(nullptr);
     auto& input = tiling.inputParams_;
@@ -983,7 +983,8 @@ TEST(QuantBatchMatmulV3StreamKAllSk, DoubleFp32ScaleRequiresAllSkWithOrWithoutBi
     EXPECT_FALSE(tiling.IsPostDequantBiasInput());
     EXPECT_TRUE(tiling.IsPertensorStreamKInput());
     EXPECT_TRUE(tiling.IsAllSkScheduleSupported(31UL));
-    EXPECT_FALSE(tiling.IsAllSkScheduleSupported(32UL));
+    EXPECT_TRUE(tiling.IsAllSkScheduleSupported(32UL));
+    EXPECT_TRUE(tiling.IsAllSkScheduleSupported(33UL));
 }
 
 TEST(QuantBatchMatmulV3StreamKPostDequantBias, SupportsInt8MatchingFloatingBiasOnlyForAllSk)

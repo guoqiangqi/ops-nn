@@ -890,14 +890,11 @@ bool QBMMV3StreamKTiling::IsPostDequantBiasInput() const
 
 bool QBMMV3StreamKTiling::IsAllSkScheduleSupported(uint64_t mnCnt) const
 {
-    const bool isDoubleFp32Scale = inputParams_.isDoubleScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
-                                   inputParams_.perTokenScaleDtype == ge::DT_FLOAT;
-    const bool requiresAllSk = IsPostDequantBiasInput() || isDoubleFp32Scale;
-    // The DP path combines the two scales before applying the fixpipe mask, while the SK epilogue masks x2 scale
-    // before multiplying x1 scale. Post-dequant bias also bypasses DP. Keep either case on a uniform all-SK path.
+    // DP cannot add a bias after dequantization, so post-dequant bias must use a uniform all-SK schedule. Without
+    // post-dequant bias, both DP and SK combine the two per-tensor scales before applying the fixpipe mask.
     // The device scheduler uses usedCoreNum == aicNum and computes DP tiles as mnCnt - mnCnt % usedCoreNum;
     // requiring mnCnt < aicNum makes that value exactly zero.
-    return !requiresAllSk || (compileInfo_.aicNum != 0UL && mnCnt < compileInfo_.aicNum);
+    return !IsPostDequantBiasInput() || (compileInfo_.aicNum != 0UL && mnCnt < compileInfo_.aicNum);
 }
 
 bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
@@ -1007,7 +1004,7 @@ bool QBMMV3StreamKTiling::IsCapable()
     }
     if (!IsAllSkScheduleSupported(benefitGate.skMnCnt)) {
         OP_LOGD(inputParams_.opName,
-                "QBMM StreamK double FP32 scale or post-dequant bias requires all-SK, mnCnt=%lu aicNum=%u.",
+                "QBMM StreamK post-dequant bias requires all-SK, mnCnt=%lu aicNum=%u.",
                 benefitGate.skMnCnt, compileInfo_.aicNum);
         return false;
     }
