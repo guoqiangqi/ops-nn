@@ -61,10 +61,12 @@ def compare_float(out_path, golden_path):
     if out.shape != golden.shape:
         print("[FAIL] x shape mismatch: out={} golden={}".format(out.shape, golden.shape))
         return False
-    if not np.allclose(out, golden, rtol=1e-5, atol=1e-6):
-        bad = np.where(~np.isclose(out, golden, rtol=1e-5, atol=1e-6))[0]
+    bad = np.where(~np.isclose(out, golden, rtol=1e-5, atol=1e-6))[0]
+    total = out.size
+    print("x(fp32) total={} ok={} mismatch={}".format(total, total - bad.size, bad.size))
+    if bad.size > 0:
         idx = int(bad[0])
-        print("[FAIL] x mismatch at [{}] out={} golden={}".format(idx, out[idx], golden[idx]))
+        print("[FAIL] x first mismatch at [{}] out={} golden={}".format(idx, out[idx], golden[idx]))
         return False
     return True
 
