@@ -28,6 +28,9 @@ static constexpr int64_t ALIGN_LENTH = 512;
 
 bool AdaptiveAvgPool3dGradTilingKsizeOne::IsCapable()
 {
+    if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
+        return false;
+    }
     // kernel=1 in all dims means x_grad == y_grad, a pure memcpy
     if (inputData.dX != inputData.dGrad || inputData.hX != inputData.hGrad || inputData.wX != inputData.wGrad) {
         return false;
