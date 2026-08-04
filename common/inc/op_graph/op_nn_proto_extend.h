@@ -2940,8 +2940,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OUTPUT(y, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(CosineEmbeddingLoss)
 
-
-
     /**
      *@brief Forwards the value of an available tensor from input "x" to output "y".
      *       Merge waits for at least one of the input tensors to become available.

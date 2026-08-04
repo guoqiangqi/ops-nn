@@ -301,8 +301,8 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
         return ge::GRAPH_FAILED;
     }
 
-    OP_LOGI(opName, "GetShapeInfo done rank %ld dtype %ld ub %lu core %lu adam_mode %ld", rank_,
-            dtype_size_, ub_size_, core_num_, adam_mode_flag_);
+    OP_LOGI(opName, "GetShapeInfo done rank %ld dtype %ld ub %lu core %lu adam_mode %ld", rank_, dtype_size_, ub_size_,
+            core_num_, adam_mode_flag_);
 
     if (!CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_)) {
         OP_LOGE(opName, "check broadcast shape failed");
