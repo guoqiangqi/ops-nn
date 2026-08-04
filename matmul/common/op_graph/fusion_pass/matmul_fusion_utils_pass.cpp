@@ -125,7 +125,7 @@ int32_t GetGeCompilerVersionNum()
 
 ge::CustomPassStage GetCompatPassStage()
 {
-#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000) // mirrors kGeCompilerVersion900
     if (GetGeCompilerVersionNum() >= kGeCompilerVersion900) {
         return ge::CustomPassStage::kCompatibleInherited;
     }
