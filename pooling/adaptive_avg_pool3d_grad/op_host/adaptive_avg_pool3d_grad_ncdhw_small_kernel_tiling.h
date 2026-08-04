@@ -37,6 +37,14 @@ constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int64_t ALIGN_NUM = 32;
 constexpr int64_t MAX_INT32 = 2147483647;
 
+// Exhaustive search cost model constants
+constexpr double COST_HIGH_AXIS_PADDING_FACTOR = 4.0;
+constexpr double COST_PARTIAL_VL_FACTOR = 2.0;
+constexpr double COST_TRANS_ALIGN_FACTOR = 1.5;
+constexpr double COST_IDLE_CORE_FACTOR = 3.0;
+constexpr int64_t SEARCH_DHW_SIZE_LIMIT = 200000;
+constexpr int64_t NC_SEARCH_MAX = 256;
+
 struct AdaptiveAvgPool3dGradNCDHWBaseInfo {
     int64_t vRegSize{0};
     int64_t ubBlockSize{0};
@@ -88,6 +96,13 @@ struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
     int64_t totalBufferSize{0};
     int64_t computeSrcBufferSize{0};
     int64_t computeAccumBufferSize{0};
+
+    // Best tiling record for exhaustive search
+    double bestCost{std::numeric_limits<double>::max()};
+    int64_t bestHighAxisInner{0};
+    int64_t bestDOutputInner{0};
+    int64_t bestHOutputInner{0};
+    int64_t bestWOutputInner{0};
 };
 
 class AdaptiveAvgPool3dGradTilingSmallKernel : public AdaptiveAvgPool3dGradTilingBaseV35 {
@@ -117,6 +132,11 @@ protected:
     bool TrySplitNC();
     void SplitAlignDHW();
     void SearchBestTiling();
+    void ExhaustiveSearchBestTiling();
+    double EvalTilingCandidate();
+    double AddCostPenalties(double baseCost);
+    bool TryRecordBetterTiling(double candidateCost);
+    void ApplyCoarseFallback();
     void DoUBTiling();
     void DynamicAdjustmentAlignDWH();
     void DoBlockTiling();
