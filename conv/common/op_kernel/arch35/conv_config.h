@@ -134,13 +134,13 @@ struct GetDstType<half> {
     using Type = int32_t;
     static __aicore__ inline void ArchAdaptDbgLog()
     {
-        Ascend::printf("[ARCH_ADAPT_DBG] conv_config: GetDstType<half>::Type = int32_t (__DAV_35_FAMILY__)\n");
+        printf("[ARCH_ADAPT_DBG] conv_config: GetDstType<half>::Type = int32_t (__DAV_35_FAMILY__)\n");
     }
 #else
     using Type = float;
     static __aicore__ inline void ArchAdaptDbgLog()
     {
-        Ascend::printf("[ARCH_ADAPT_DBG] conv_config: GetDstType<half>::Type = float (non-DAV_35_FAMILY)\n");
+        printf("[ARCH_ADAPT_DBG] conv_config: GetDstType<half>::Type = float (non-DAV_35_FAMILY)\n");
     }
 #endif
 };

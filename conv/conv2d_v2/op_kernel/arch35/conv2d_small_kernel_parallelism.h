@@ -684,9 +684,9 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
             LocalTensor<L0cT> cl0(TPosition::CO1, 0, this->L0C_ELEMS);
             MmadParams mp;
 #if defined(__DAV_35_FAMILY__)
-            Ascend::printf("[ARCH_ADAPT_DBG] conv2d_small_kernel_parallelism MmadAccumulateTileW: __DAV_35_FAMILY__ "
-                           "FmapT is half=%d\n",
-                           static_cast<int>(AscendC::IsSameType<FmapType, half>::value));
+            printf("[ARCH_ADAPT_DBG] conv2d_small_kernel_parallelism MmadAccumulateTileW: __DAV_35_FAMILY__ "
+                   "FmapT is half=%d\n",
+                   static_cast<int>(AscendC::IsSameType<FmapType, half>::value));
             if constexpr (AscendC::IsSameType<FmapType, half>::value) {
                 mp.fixShiftVal = this->tiling_->fixedShiftValue;
             }
@@ -781,9 +781,9 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
             MmadParams mp;
 #if defined(__DAV_35_FAMILY__)
-            Ascend::printf("[ARCH_ADAPT_DBG] conv2d_small_kernel_parallelism MmadAccumulateTileH: __DAV_35_FAMILY__ "
-                           "FmapT is half=%d\n",
-                           static_cast<int>(AscendC::IsSameType<FmapType, half>::value));
+            printf("[ARCH_ADAPT_DBG] conv2d_small_kernel_parallelism MmadAccumulateTileH: __DAV_35_FAMILY__ "
+                   "FmapT is half=%d\n",
+                   static_cast<int>(AscendC::IsSameType<FmapType, half>::value));
             if constexpr (AscendC::IsSameType<FmapType, half>::value) {
                 mp.fixShiftVal = this->tiling_->fixedShiftValue;
             }

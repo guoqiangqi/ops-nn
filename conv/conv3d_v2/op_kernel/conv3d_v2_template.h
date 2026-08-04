@@ -27,11 +27,11 @@ using namespace conv;
 static __aicore__ inline void Conv3dV2ArchAdaptDbgPrint()
 {
 #if defined(__DAV_35_FAMILY__)
-    Ascend::printf("[ARCH_ADAPT_DBG] conv3d_v2_template: __DAV_35_FAMILY__ defined, arch35/conv3d_v2.h included\n");
+    printf("[ARCH_ADAPT_DBG] conv3d_v2_template: __DAV_35_FAMILY__ defined, arch35/conv3d_v2.h included\n");
 #elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-    Ascend::printf("[ARCH_ADAPT_DBG] conv3d_v2_template: __NPU_ARCH__==3510, arch35/conv3d_v2.h included\n");
+    printf("[ARCH_ADAPT_DBG] conv3d_v2_template: __NPU_ARCH__==3510, arch35/conv3d_v2.h included\n");
 #else
-    Ascend::printf("[ARCH_ADAPT_DBG] conv3d_v2_template: arch35/conv3d_v2.h NOT included\n");
+    printf("[ARCH_ADAPT_DBG] conv3d_v2_template: arch35/conv3d_v2.h NOT included\n");
 #endif
 }
 constexpr ConvFormat fmapFormat = ConvFormat::NCDHW;

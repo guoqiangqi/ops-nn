@@ -96,10 +96,10 @@ struct Conv2dIntf {
     static __aicore__ inline void ArchAdaptDbgLog()
     {
 #if defined(__DAV_35_FAMILY__)
-        Ascend::printf("[ARCH_ADAPT_DBG] conv2d_v2_intf: __DAV_35_FAMILY__ defined, groupOptPreloadFlag=false\n");
+        printf("[ARCH_ADAPT_DBG] conv2d_v2_intf: __DAV_35_FAMILY__ defined, groupOptPreloadFlag=false\n");
 #else
-        Ascend::printf("[ARCH_ADAPT_DBG] conv2d_v2_intf: __DAV_35_FAMILY__ NOT defined, groupOptPreloadFlag=%d\n",
-                       static_cast<int>(groupOptPreloadFlag));
+        printf("[ARCH_ADAPT_DBG] conv2d_v2_intf: __DAV_35_FAMILY__ NOT defined, groupOptPreloadFlag=%d\n",
+               static_cast<int>(groupOptPreloadFlag));
 #endif
     }
     constexpr static bool iterateMFirstFlag = ConvParam::iterOrder == 0;
