@@ -185,11 +185,25 @@ private:
         WaitFlag<HardEvent::MTE2_V>(eventId);
     }
 
+    __aicore__ inline void SyncVtoM2()
+    {
+        event_t eventId = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(eventId);
+        WaitFlag<HardEvent::V_MTE2>(eventId);
+    }
+
     __aicore__ inline void SyncVtoM3()
     {
         event_t eventId = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventId);
         WaitFlag<HardEvent::V_MTE3>(eventId);
+    }
+
+    __aicore__ inline void SyncM3toV()
+    {
+        event_t eventId = static_cast<event_t>(pipe_->FetchEventID(HardEvent::MTE3_V));
+        SetFlag<HardEvent::MTE3_V>(eventId);
+        WaitFlag<HardEvent::MTE3_V>(eventId);
     }
 
     __aicore__ inline void ProcessBatch()
@@ -268,6 +282,9 @@ private:
         auto idxUb = idxBuf.Get<INDEX_T>();
         auto resUb = resBuf.Get<X_T>();
 
+        // Wait until the previous chunk's scalar reads of idxUb / writes of resUb
+        // finish before overwriting them for this chunk.
+        SyncVtoM2();
         {
             DataCopyPadExtParams<INDEX_T> padParams = {true, 0, 0, static_cast<INDEX_T>(0)};
             DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(INDEX_T)), 0, 0, 0};
@@ -292,6 +309,8 @@ private:
         SyncVtoM3();
         DataCopyParams copyParams = {1, static_cast<uint16_t>(count * sizeof(X_T)), 0, 0};
         DataCopyPad<X_T>(yGm_[startOffset], resUb, copyParams);
+        // Wait for the MTE3 write-back to finish before the next chunk reuses resUb.
+        SyncM3toV();
     }
 
     __aicore__ inline void ProcessSlicedX(int64_t paramsAxis, int64_t paramsRow,
@@ -347,6 +366,9 @@ private:
         auto idxUb = idxBuf.Get<INDEX_T>();
         auto resUb = resBuf.Get<X_T>();
 
+        // Wait until the previous chunk's scalar reads of idxUb / writes of resUb
+        // finish before overwriting them for this chunk.
+        SyncVtoM2();
         {
             DataCopyPadExtParams<INDEX_T> padParams = {true, 0, 0, static_cast<INDEX_T>(0)};
             DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(INDEX_T)), 0, 0, 0};
@@ -359,6 +381,9 @@ private:
             int64_t sliceOffset = s * sliceOnce;
             uint32_t curAligned = DivCeil(curThick, blockSizeX) * blockSizeX;
 
+            // Wait until the previous slice's V reads of xUb finish before
+            // overwriting it with the next slice.
+            SyncVtoM2();
             {
                 DataCopyPadExtParams<X_T> padParams = {true, 0, 0, static_cast<X_T>(0)};
                 DataCopyExtParams copyParams = {1, static_cast<uint32_t>(curThick * sizeof(X_T)), 0, 0, 0};
@@ -387,6 +412,8 @@ private:
         SyncVtoM3();
         DataCopyParams copyParams = {1, static_cast<uint16_t>(count * sizeof(X_T)), 0, 0};
         DataCopyPad<X_T>(yGm_[startOffset], resUb, copyParams);
+        // Wait for the MTE3 write-back to finish before the next chunk reuses resUb.
+        SyncM3toV();
     }
 
     __aicore__ inline void ProcessLargeX(int64_t paramsAxis, int64_t paramsRow,
@@ -428,6 +455,9 @@ private:
         pipe_->InitBuffer(idxBuf, idxAligned * sizeof(INDEX_T));
         auto idxUb = idxBuf.Get<INDEX_T>();
 
+        // Wait until the previous chunk's scalar reads of idxUb finish before
+        // overwriting it with the next chunk's indices.
+        SyncVtoM2();
         {
             DataCopyPadExtParams<INDEX_T> padParams = {true, 0, 0, static_cast<INDEX_T>(0)};
             DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(INDEX_T)), 0, 0, 0};
@@ -512,6 +542,9 @@ private:
                 auto idx32Ub = idx32Buf.Get<int32_t>();
                 auto resUb = resBuf.Get<X_T>();
 
+                // Wait until the previous iteration's MTE3 write-back has finished
+                // reading resUb before this iteration's V instructions touch it again.
+                SyncVtoM2();
                 {
                     DataCopyPadExtParams<X_T> xPadParams = {true, 0, 0, static_cast<X_T>(0)};
                     DataCopyExtParams xCopyParams = {1, static_cast<uint32_t>(paramsAxis * sizeof(X_T)), 0, 0, 0};
@@ -530,6 +563,9 @@ private:
                 SyncVtoM3();
                 DataCopyParams copyParams = {1, static_cast<uint16_t>(indicesAxis * sizeof(X_T)), 0, 0};
                 DataCopyPad<X_T>(yGm_[indicesGmOff], resUb, copyParams);
+                // Wait for the MTE3 write-back to finish reading resUb before the
+                // next iteration reuses it.
+                SyncM3toV();
             }
         }
     }
