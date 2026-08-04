@@ -50,26 +50,11 @@ def situ_glu_baseline(x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
 
 
 def situ_glu_grad_baseline(grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
-    d = x.shape[dim] // 2
-    left, right = x.split(d, dim=dim)
-    gate, up = (left, right) if activate_left else (right, left)
-    gate = gate.to(torch.float32)
-    up = up.to(torch.float32)
-    grad_y = grad_y.to(torch.float32)
-
-    t = torch.tanh(gate / beta)
-    s = torch.sigmoid(gate)
-    situ_a = beta * t * s
-    up_prime = linear_beta * torch.tanh(up / linear_beta) if linear_beta > 0 else up
-
-    grad_situ_a = grad_y * up_prime
-    grad_up_prime = grad_y * situ_a
-    grad_gate = grad_situ_a * s * ((1 - t * t) + beta * t * (1 - s))
-    grad_up = grad_up_prime * (1 - torch.tanh(up / linear_beta) ** 2) if linear_beta > 0 else grad_up_prime
-
-    grad_gate = grad_gate.to(x.dtype)
-    grad_up = grad_up.to(x.dtype)
-    return torch.cat([grad_gate, grad_up], dim=dim) if activate_left else torch.cat([grad_up, grad_gate], dim=dim)
+    """situ_glu 反向标杆（torch.autograd 形式），参考 test_situ_glu_grad.py。"""
+    x_req = x.detach().requires_grad_(True)
+    y = situ_glu_baseline(x_req, dim=dim, beta=beta, linear_beta=linear_beta, activate_left=activate_left)
+    grad_x = torch.autograd.grad(y, x_req, grad_outputs=grad_y)[0]
+    return grad_x
 
 
 # ---- 计时工具 ---------------------------------------------------------------
