@@ -248,8 +248,8 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
     }
 }
 
-template <typename outputType>
-__aicore__ inline void SetFixpipeQuant(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& params, bool output1 = false)
+template <typename outputType, bool output1 = false>
+__aicore__ inline void SetFixpipeQuant(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& params)
 {
     if constexpr (std::is_same<outputType, bfloat16_t>::value) {
         params.quantPre = QuantMode_t::F322BF16;
@@ -259,7 +259,11 @@ __aicore__ inline void SetFixpipeQuant(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR
                 params.quantPre = QuantMode_t::VDEQF16;
             } else {
                 params.quantPre = QuantMode_t::DEQF16;
-                params.deqScalar = output1 ? scale1Gm_.GetValue(0) : scaleGm_.GetValue(0);
+                if constexpr (output1) {
+                    params.deqScalar = scale1Gm_.GetValue(0);
+                } else {
+                    params.deqScalar = scaleGm_.GetValue(0);
+                }
             }
         } else {
             params.quantPre = QuantMode_t::DEQF16;
@@ -273,7 +277,11 @@ __aicore__ inline void SetFixpipeQuant(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR
                 params.quantPre = QuantMode_t::VREQ8;
             } else {
                 params.quantPre = QuantMode_t::REQ8;
-                params.deqScalar = output1 ? scale1Gm_.GetValue(0) : scaleGm_.GetValue(0);
+                if constexpr (output1) {
+                    params.deqScalar = scale1Gm_.GetValue(0);
+                } else {
+                    params.deqScalar = scaleGm_.GetValue(0);
+                }
             }
         } else {
             params.quantPre = QuantMode_t::REQ8;
@@ -314,7 +322,7 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
     }
     if (hasSecondOutput_) {
         FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> params1 = params;
-        SetFixpipeQuant<y1Type>(params1, true);
+        SetFixpipeQuant<y1Type, true>(params1);
         if (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             LocalTensor<scaleType> scale1L1(TPosition::A1, GetScale1L1OffBytes(), tiling_->singleCoreCin);

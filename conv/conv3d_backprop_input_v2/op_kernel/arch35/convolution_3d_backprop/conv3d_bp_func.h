@@ -399,7 +399,9 @@ __aicore__ inline void InitScaleTque(Intf* self)
         uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT), ONE_BLK_SIZE) *
                              ONE_BLK_SIZE;
         self->ctx.pipe_.InitBuffer(self->ctx.scaleL1Que_, 1, scaleSize);
-        self->ctx.pipe_.InitBuffer(self->ctx.scale1L1Que_, 1, scaleSize);
+        if (self->ctx.hasSecondOutput_) {
+            self->ctx.pipe_.InitBuffer(self->ctx.scale1L1Que_, 1, scaleSize);
+        }
     }
 }
 
@@ -734,7 +736,7 @@ static __aicore__ inline void CalcInWorkspace(Intf* self, const GlobalTensor<typ
     }
 }
 
-template <class Intf>
+template <class Intf, bool dualOutput = false>
 static __aicore__ inline void SetDequantScale(Intf* self)
 {
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
@@ -742,7 +744,7 @@ static __aicore__ inline void SetDequantScale(Intf* self)
             event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::FIX_MTE2));
             SetFlag<HardEvent::FIX_MTE2>(eventId);
             WaitFlag<HardEvent::FIX_MTE2>(eventId);
-            Convolution3DBackpropFunc::FullLoadToScaleL1<Intf>(self);
+            Convolution3DBackpropFunc::FullLoadToScaleL1<Intf, dualOutput>(self);
         }
     }
 }
@@ -785,9 +787,10 @@ struct Init {
     // 定义call函数的默认重载函数，支持任意类型任意数量的参数
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf* self, const Conv3DBackpropInputArch35TilingData& tiling,
-                                       const bool hasBias)
+                                       const bool hasBias, const bool hasSecondOutput)
     {
         self->ctx.hasBias_ = hasBias;
+        self->ctx.hasSecondOutput_ = hasSecondOutput;
         // kernel侧通过ctx持有tiling指针，供后续全流程访问，避免向kernel内部逐层传递引用
         self->ctx.tiling_ = &(tiling);
         if (self->ctx.tiling_->hf32Flag) {
@@ -1041,8 +1044,10 @@ struct Iterate {
 template <class Intf, bool sync>
 struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::DstT>& output, uint8_t enAtomic,
-                                       bool fullLoadBiasFlag_, bool freeBiasFlag_)
+    template <bool dualOutput>
+    static __aicore__ inline void CallImpl(Intf* self, const GlobalTensor<typename Intf::DstT>& output0,
+                                           const GlobalTensor<typename Intf::Dst1T>* output1, uint8_t enAtomic,
+                                           bool fullLoadBiasFlag_, bool freeBiasFlag_)
     {
         bool hasBias = self->ctx.hasBias_;
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
@@ -1056,31 +1061,65 @@ struct IterateAll {
                 Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
             }
         }
-        SetDequantScale<Intf>(self);
+        SetDequantScale<Intf, dualOutput>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.enableSplitK_) {
-                CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
+                CalcSplitK_<Intf, sync>(self, enAtomic, output0, hasBias);
+                if constexpr (dualOutput) {
+                    if (self->ctx.useUbAccumForSplitK_ && self->ctx.needComputeFlag_) {
+                        using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
+                        auto* self1 = reinterpret_cast<Intf1*>(self);
+                        auto scale0 = self->ctx.scaleGlobal_;
+                        auto scale0L1 = self->ctx.scaleL1Buf_;
+                        self->ctx.scaleGlobal_ = self->ctx.scale1Global_;
+                        self->ctx.scaleL1Buf_ = self->ctx.scale1L1Buf_;
+                        AccumulateSegmentOnWorkspace<Intf1>(self1, *output1);
+                        self->ctx.scaleGlobal_ = scale0;
+                        self->ctx.scaleL1Buf_ = scale0L1;
+                    }
+                }
             } else {
                 while (self->template Iterate<sync>(false, hasBias)) {
-                    self->template VecPreProcess<sync>(output, enAtomic);
-                    self->template GetTensorC<sync>(output, enAtomic);
-                    self->template VecPostProcess<sync>(output, enAtomic);
+                    self->template VecPreProcess<sync>(output0, enAtomic);
+                    if constexpr (dualOutput) {
+                        self->template GetTensorC<sync>(output0, *output1, enAtomic);
+                    } else {
+                        self->template GetTensorC<sync>(output0, enAtomic);
+                    }
+                    self->template VecPostProcess<sync>(output0, enAtomic);
                 }
             }
         } else {
-            self->template IterateAllForKernelSplit<sync>(output, enAtomic);
+            if constexpr (dualOutput) {
+                self->template IterateAllForKernelSplit<sync>(output0, *output1, enAtomic);
+            } else {
+                self->template IterateAllForKernelSplit<sync>(output0, enAtomic);
+            }
         }
 
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             if ASCEND_IS_AIC_SCALAR {
                 self->ctx.scaleL1Que_.FreeTensor(self->ctx.scaleL1Buf_);
-                if (self->ctx.hasSecondOutput_) {
+                if constexpr (dualOutput) {
                     self->ctx.scale1L1Que_.FreeTensor(self->ctx.scale1L1Buf_);
                 }
             }
         }
         self->ctx.isFirstIter_ = true;
+    }
+
+    static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::DstT>& output, uint8_t enAtomic,
+                                       bool fullLoadBiasFlag_, bool freeBiasFlag_)
+    {
+        CallImpl<false>(self, output, nullptr, enAtomic, fullLoadBiasFlag_, freeBiasFlag_);
+    }
+
+    static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::DstT>& output0,
+                                       const GlobalTensor<typename Intf::Dst1T>& output1, uint8_t enAtomic,
+                                       bool fullLoadBiasFlag_, bool freeBiasFlag_)
+    {
+        CallImpl<true>(self, output0, &output1, enAtomic, fullLoadBiasFlag_, freeBiasFlag_);
     }
 };
 
@@ -1166,7 +1205,9 @@ struct End {
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             self->ctx.scaleL1Que_.FreeAllEvent();
-            self->ctx.scale1L1Que_.FreeAllEvent();
+            if (self->ctx.hasSecondOutput_) {
+                self->ctx.scale1L1Que_.FreeAllEvent();
+            }
         }
 
         if (self->ctx.tiling_->hf32Flag) {
