@@ -156,6 +156,15 @@ ge::graphStatus BatchNormWelfordReduceTilingBase::DoOpTiling()
         tilingData.set_cutR1OrR0(1);
     }
 
+    // parallelN 才是二分折叠的实际输入：它取 ubSizeAlign（r0_ >= ubSizeAlign 分支）或
+    // r0_ * r1Factor（另一分支），两者恒小于等于 r1_ * r0_。UB 紧张时 ubSizeAlign 可以小到
+    // 一个 vlFp32_ 以内，此时 IsCapable 里按 r1_ * r0_ 判的守卫拦不住：binaryAddQuotient
+    // 仍会退化成半个 VL，vcaddNum 与 binaryAddLastNum 双双为 0，归约结果恒为 0。
+    OP_CHECK_IF(parallelN <= vlFp32_,
+                OP_LOGE(opName, "ub size %d is not enough, parallelN %ld should be greater than vlFp32 %ld.",
+                        totalUBSize, parallelN, vlFp32_),
+                return ge::GRAPH_FAILED);
+
     // binary add param
     int64_t vlLenFp32 = tilingData.get_vlLenFp32();
     binaryAddQuotient = vlLenFp32;

@@ -4746,3 +4746,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_ub_align_to_zero)
     gert::StorageShape xShape = {{256, 512, 8}, {256, 512, 8}};
     RunBatchNormV3TrainingTilingForTest(xShape, ge::FORMAT_ND, 512, 0, 2624, true);
 }
+
+// ubSizeAlign 为正、但 parallelN 不足一个 VL 的窗口（UB = 2752 时 ubSizeAlign = 8、
+// r0 = 8 >= 8 走第一分支，parallelN = 8 <= vlFp32）。parallelN 恒小于等于 r1 * r0，
+// 所以 IsCapable 里按 r1 * r0 判的守卫拦不住这一档，守卫必须落在 parallelN 上。
+TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_parallel_n_below_vl)
+{
+    gert::StorageShape xShape = {{256, 512, 8}, {256, 512, 8}};
+    RunBatchNormV3TrainingTilingForTest(xShape, ge::FORMAT_ND, 512, 0, 2752, true);
+}

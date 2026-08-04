@@ -769,3 +769,14 @@ TEST_F(BatchNormTilingTest, batch_norm_tiling_welford_ub_align_to_zero_arch35)
     gert::StorageShape ndShape = {{256, 512, 8}, {256, 512, 8}};
     RunBatchNormTrainingTilingForTest(ndShape, ge::FORMAT_ND, 512, 0, nullptr, 2624, true);
 }
+
+// ubSizeAlign 为正、但 parallelN 不足一个 VL 的窗口。同样的固定开销 2560，UB = 2752 使
+// ubRemain = 192、ubSize = 192 / 24 = 8、ubSizeAlign = 8 通过了非零校验；随后 r0 = 8 >= 8
+// 走第一分支，parallelN = 8 <= vlFp32(64)，binaryAddQuotient 退化成半个 VL、binaryAddLastNum
+// 为 0，归约结果恒为 0。IsCapable 里按 r1 * r0(2048) 判的守卫对这一档无效——parallelN 恒
+// 小于等于 r1 * r0，前者大于 vlFp32 推不出后者也大于——故守卫必须落在 parallelN 上。
+TEST_F(BatchNormTilingTest, batch_norm_tiling_welford_parallel_n_below_vl_arch35)
+{
+    gert::StorageShape ndShape = {{256, 512, 8}, {256, 512, 8}};
+    RunBatchNormTrainingTilingForTest(ndShape, ge::FORMAT_ND, 512, 0, nullptr, 2752, true);
+}
