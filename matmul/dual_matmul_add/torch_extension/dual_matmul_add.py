@@ -64,10 +64,10 @@ class DualMatmulAddOpBuilder(OpBuilder):
                 lambda: f"w_low shape must match w_high shape, but got {w_low.size()} vs {w_high.size()}.",
             )
             torch._check(
-                y_dtype in (0, 1),
-                lambda: f"y_dtype only supports 0(FP32) or 1(BF16), but got {y_dtype}.",
+                y_dtype == 0,
+                lambda: f"y_dtype only supports 0(FP32), but got {y_dtype}.",
             )
-            out_dtype = torch.float32 if y_dtype == 0 else torch.bfloat16
+            out_dtype = torch.float32
             return torch.empty(
                 (x.size(0), w_high.size(1)), dtype=out_dtype, device="meta"
             )

@@ -278,8 +278,7 @@ aclnnStatus aclnnDualMatmulAddGetWorkspaceSize(const aclTensor* x, const aclTens
         CHECK_RET(contiguousWLow != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    static constexpr int32_t Y_DTYPE_FP32 = 0;
-    auto outDtype = (yDtype == Y_DTYPE_FP32) ? op::DataType::DT_FLOAT : op::DataType::DT_BF16;
+    auto outDtype = op::DataType::DT_FLOAT;
 
     auto result = l0op::DualMatmulAdd(contiguousX, contiguousWHigh, contiguousWLow, outDtype, wLowScale,
                                       static_cast<int32_t>(yDtype), transposeX, transposeW, uniqueExecutor.get());
