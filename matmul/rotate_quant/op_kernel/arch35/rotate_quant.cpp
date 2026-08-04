@@ -14,17 +14,16 @@
  */
 
 #include "kernel_operator.h"
-#include "rotate_quant_basic_cmct.h"
+#include "rotate_quant_blaze.h"
 
 using namespace AscendC;
 using namespace RotateQuantNS;
-using namespace Cmct;
-using namespace Cmct::Gemm;
 using RotateQuantAptOpt::RotateQuantAptTilingData;
 
-extern "C" __global__ __aicore__ void rotate_quant(
-    GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR y, GM_ADDR scale, GM_ADDR workSpace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR y, GM_ADDR scale,
+                                                   GM_ADDR workSpace, GM_ADDR tiling)
 {
+    AscendC::InitSocState();
     REGISTER_TILING_DEFAULT(RotateQuantAptTilingData);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     GET_TILING_DATA_WITH_STRUCT(RotateQuantAptTilingData, tilingData, tiling);
@@ -34,6 +33,5 @@ extern "C" __global__ __aicore__ void rotate_quant(
         return;
     }
 
-    RotateQuantCmctKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, layout::RowMajor>(
-        x, rot, alpha, y, scale, userWorkspace, tilingData);
+    RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE>(x, rot, alpha, y, scale, tilingData);
 }
