@@ -155,6 +155,7 @@ __aicore__ inline void ComputeLoadToB1(Intf* self, bool b1PingPongFlag, const Ou
     if (!isLoadB1) {
         return;
     }
+    skipCurrentHiCompute = false;
     // kIter循环第一次处理
     if (isBL1PingPong) {
         // 预取场景需要跳过时，在正常流程这里处理
@@ -175,7 +176,7 @@ __aicore__ inline void ComputeLoadToB1(Intf* self, bool b1PingPongFlag, const Ou
 
 template <class Intf>
 __aicore__ inline void ComputeLoadToB1PreLoad(Intf* self, bool b1PingPongFlag, const Out2L1ScalarParams& out2L1Params,
-                                              uint64_t kbStepIdx, uint64_t k, bool isBL1PingPong, bool isLoadB1,
+                                              uint64_t kbStepIdx, uint64_t k, bool& isB1NormalLoad, bool isBL1PingPong, bool isLoadB1,
                                               bool& skipCurrentHiComputePreLoad)
 {
     // B1预加载处理（每次kbIdx == 0时，加载后一次的stepKb）
@@ -185,6 +186,7 @@ __aicore__ inline void ComputeLoadToB1PreLoad(Intf* self, bool b1PingPongFlag, c
 
     uint64_t nextK = k + self->ctx.tiling_->stepKb;
     if (nextK >= self->ctx.kIter_) {
+        isB1NormalLoad = true;
         return;
     }
     LoadToB1<Intf>(self, !b1PingPongFlag, out2L1Params, kbStepIdx + 1, skipCurrentHiComputePreLoad);
@@ -212,18 +214,21 @@ __aicore__ inline void ComputeLoadToA1(Intf* self, bool a1PingPongFlag, uint64_t
         }
     }
 
-    if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
-        if (isAL1PingPong && k != 0) {
-            return;
-        }
-    }
+    // if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
+    //     if (isAL1PingPong) {
+    //         if (!isA1NormalLoad) {
+    //             return;
+    //         }
+    //         isA1NormalLoad = false;
+    //     }
+    // }
     LoadToA1<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx);
 }
 
 template <class Intf>
 __aicore__ inline void ComputeLoadToA1PreLoad(Intf* self, bool a1PingPongFlag, uint64_t k,
                                               const Out2L1ScalarParams& out2L1Params, uint64_t kaStepIdx,
-                                              bool isAL1PingPong, bool isLoadA1)
+                                              bool isAL1PingPong, bool isLoadA1, bool& isA1NormalLoad)
 {
     if (!isLoadA1 || !isAL1PingPong) {
         return;
@@ -231,6 +236,7 @@ __aicore__ inline void ComputeLoadToA1PreLoad(Intf* self, bool a1PingPongFlag, u
 
     uint64_t nextK = k + self->ctx.tiling_->stepKa;
     if (nextK >= self->ctx.kIter_) {
+        isA1NormalLoad = true;
         return;
     }
     LoadToA1<Intf>(self, !a1PingPongFlag, nextK, out2L1Params, kaStepIdx + 1);
