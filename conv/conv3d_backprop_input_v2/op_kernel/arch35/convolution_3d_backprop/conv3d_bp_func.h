@@ -1172,13 +1172,28 @@ struct End {
     {
         CrossCoreWaitTailForMix<Intf>(self);
 
-        self->ctx.inQueL1A_.FreeAllEvent();
-        self->ctx.inQueL1B_.FreeAllEvent();
-
         self->ctx.l0cPing_.FreeAllEvent();
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             self->ctx.l0cPong_.FreeAllEvent();
         }
+
+        if (!self->ctx.enableSplitDk_ && !self->ctx.enableSplitK_ && !self->ctx.useUbAccumForSplitK_) {
+            if (unlikely(self->ctx.hasBias_)) {
+                self->ctx.biasL1Que_.FreeAllEvent();
+                self->ctx.biasBTQue_.FreeAllEvent();
+            }
+            if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+                self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                self->ctx.scaleL1Que_.FreeAllEvent();
+            }
+            if (self->ctx.tiling_->hf32Flag) {
+                SetHF32Mode(false);
+            }
+            return;
+        }
+
+        self->ctx.inQueL1A_.FreeAllEvent();
+        self->ctx.inQueL1B_.FreeAllEvent();
 
         if (unlikely(self->ctx.hasBias_)) {
             self->ctx.biasL1Que_.FreeAllEvent();
