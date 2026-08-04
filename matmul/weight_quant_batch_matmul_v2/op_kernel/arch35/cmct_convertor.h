@@ -486,9 +486,30 @@ __aicore__ inline void InvokeKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquant
                                                     2 :
                                                     4;
 
-    Blaze::Gemm::Kernel::WeightQuantBatchMatmulKernel<UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TransA, TransB,
-               static_cast<Blaze::Gemm::QuantType>(AntiquantType), HasAntiquantOffset, IsBiasFp32, IsWeightNz>{}(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace,
-                             tiling);
+    using Kernel = Blaze::Gemm::Kernel::WeightQuantBatchMatmulKernel<
+        DTYPE_X, DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE, DTYPE_Y, UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TransA, TransB,
+        static_cast<Blaze::Gemm::QuantType>(AntiquantType), HasAntiquantOffset, IsBiasFp32, IsWeightNz>;
+    using Params = typename Kernel::Params;
+
+    GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams, tilingDataIn, tiling);
+    const Params params{
+        .cubeNumBlocksM = tilingDataIn.cubeNumBlocksM,
+        .cubeNumBlocksN = tilingDataIn.cubeNumBlocksN,
+        .hasBias = tilingDataIn.hasBias,
+        .firstTailBlockCount = tilingDataIn.firstTailBlockCount,
+        .secondTailBlockCount = tilingDataIn.secondTailBlockCount,
+        .weightL2Cacheable = tilingDataIn.weightL2Cacheable,
+        .mainBlockL1Size = tilingDataIn.mainBlockL1Size,
+        .firstTailBlockL1Size = tilingDataIn.firstTailBlockL1Size,
+        .secondTailBlockL1Size = tilingDataIn.secondTailBlockL1Size,
+        .aPreloadSize = tilingDataIn.aPreloadSize,
+        .groupSize = tilingDataIn.groupSize,
+        .mainBlockCount = tilingDataIn.mainBlockCount,
+        .mSize = tilingDataIn.mSize,
+        .kSize = tilingDataIn.kSize,
+        .nSize = tilingDataIn.nSize,
+        .matmulTiling = tilingDataIn.matmulTiling};
+    Kernel{}(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace, params);
 }
 } // namespace WeightQuantBatchMatmulV2
 
