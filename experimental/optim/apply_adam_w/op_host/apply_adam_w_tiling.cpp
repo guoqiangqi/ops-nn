@@ -15,6 +15,7 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
+#include "op_common/op_host/util/platform_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_templates_registry.h"
@@ -25,7 +26,6 @@ namespace optiling {
 
 using namespace Ops::NN::OpTiling;
 
-uint32_t BLOCK_SIZE = 32;
 const uint32_t WS_SYS_SIZE = 0;
 const uint32_t DATA_NUM_FP32 = 5;
 const uint32_t DATA_NUM_FP16 = 5;
@@ -73,18 +73,19 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 }
 
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t ubSize, uint64_t coreNum,
-                                         uint64_t& inputNum, uint64_t& inputBytes, uint64_t& tileBlockNum,
+                                         uint64_t& inputNum, uint64_t& bytesPerElement, uint64_t& tileBlockNum,
                                          uint64_t& tileDataNum, uint64_t& inputLengthAlgin, uint32_t& bufferNum,
-                                         bool amsgrad)
+                                         bool amsgrad, uint32_t blockSize)
 {
     inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
     uint64_t inputLength = inputNum * typeLength;
     if (inputNum == 0) {
+        OP_LOGE(context->GetNodeName(), "inputNum is 0");
         return ge::GRAPH_FAILED;
     }
-    inputBytes = inputLength / inputNum;
+    bytesPerElement = typeLength;
     auto dataType = context->GetInputDesc(0)->GetDataType();
 
     // 根据数据类型确定每个元素需要的UB数据量倍数
@@ -103,11 +104,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t 
             break;
     }
 
-    inputLengthAlgin = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
-    // 计算单流水所需的总UB空间
-    uint64_t singleBufferNeedSize = inputLengthAlgin * ubDataNumber;
+    inputLengthAlgin = (((inputLength + blockSize - 1) / blockSize) * blockSize);
 
     // 动态决定buffer数量：如果UB空间足够，使用单流水；否则使用双流水
+    uint64_t singleBufferNeedSize = inputLengthAlgin * ubDataNumber;
     if (singleBufferNeedSize <= coreNum * ubSize) {
         // UB空间足够，使用单流水以获得更好性能
         bufferNum = SINGLE_BUFFER_NUM;
@@ -115,43 +115,46 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t 
         // UB空间不足，使用双流水
         bufferNum = DOUBLE_BUFFER_NUM;
     }
-    bufferNum = SINGLE_BUFFER_NUM;
 
     if (ubDataNumber == 0 || bufferNum == 0) {
+        OP_LOGE(context->GetNodeName(), "ubDataNumber or bufferNum is 0");
         return ge::GRAPH_FAILED;
     }
 
     // 根据选择的buffer数量计算tile参数
-    tileBlockNum = (ubSize / bufferNum / BLOCK_SIZE) / ubDataNumber;
-    if (inputBytes == 0) {
+    tileBlockNum = (ubSize / bufferNum / blockSize) / ubDataNumber;
+    if (bytesPerElement == 0) {
+        OP_LOGE(context->GetNodeName(), "bytesPerElement is 0");
         return ge::GRAPH_FAILED;
     }
-    tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
+    tileDataNum = (tileBlockNum * blockSize) / bytesPerElement;
 
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus CalculateCoreBlockNums(uint64_t inputLengthAlgin, int64_t coreNum, uint64_t tileBlockNum,
-                                              uint64_t inputBytes, uint64_t tileDataNum, uint64_t& smallCoreDataNum,
-                                              uint64_t& bigCoreDataNum, uint64_t& smallTailDataNum,
-                                              uint64_t& bigTailDataNum, uint64_t& finalSmallTileNum,
-                                              uint64_t& finalBigTileNum, uint64_t& tailBlockNum)
+static ge::graphStatus CalculateCoreBlockNums(gert::TilingContext* context, uint64_t inputLengthAlgin, int64_t coreNum,
+                                              uint64_t tileBlockNum, uint64_t bytesPerElement, uint64_t tileDataNum,
+                                              uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum,
+                                              uint64_t& smallTailDataNum, uint64_t& bigTailDataNum,
+                                              uint64_t& finalSmallTileNum, uint64_t& finalBigTileNum,
+                                              uint64_t& tailBlockNum, uint32_t blockSize)
 {
-    if (0 == BLOCK_SIZE || 0 == coreNum || 0 == tileBlockNum || 0 == inputBytes) {
+    if (0 == blockSize || 0 == coreNum || 0 == tileBlockNum || 0 == bytesPerElement) {
+        OP_LOGE(context->GetNodeName(), "blockSize or coreNum or tileBlockNum or bytesPerElement is 0");
         return ge::GRAPH_FAILED;
     }
 
-    uint64_t everyCoreInputBlockNum = inputLengthAlgin / BLOCK_SIZE / coreNum;
-    tailBlockNum = (inputLengthAlgin / BLOCK_SIZE) % coreNum;
+    uint64_t everyCoreInputBlockNum = inputLengthAlgin / blockSize / coreNum;
+    tailBlockNum = (inputLengthAlgin / blockSize) % coreNum;
 
-    smallCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / inputBytes;
+    smallCoreDataNum = everyCoreInputBlockNum * blockSize / bytesPerElement;
     uint64_t smallTileNum = everyCoreInputBlockNum / tileBlockNum;
     finalSmallTileNum = (everyCoreInputBlockNum % tileBlockNum) == 0 ? smallTileNum : smallTileNum + 1;
     smallTailDataNum = smallCoreDataNum - (tileDataNum * smallTileNum);
     smallTailDataNum = smallTailDataNum == 0 ? tileDataNum : smallTailDataNum;
 
     everyCoreInputBlockNum += 1;
-    bigCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / inputBytes;
+    bigCoreDataNum = everyCoreInputBlockNum * blockSize / bytesPerElement;
     uint64_t bigTileNum = everyCoreInputBlockNum / tileBlockNum;
     finalBigTileNum = (everyCoreInputBlockNum % tileBlockNum) == 0 ? bigTileNum : bigTileNum + 1;
     bigTailDataNum = bigCoreDataNum - tileDataNum * bigTileNum;
@@ -169,18 +172,22 @@ static ge::graphStatus ApplyAdamWTilingFunc(gert::TilingContext* context)
 
     // 获取平台运行信息
     // 获取输入数据信息和动态决定buffer数量
-    uint64_t ubSize, inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin;
+    uint64_t ubSize, inputNum, bytesPerElement, tileBlockNum, tileDataNum, inputLengthAlgin;
     int64_t coreNum;
     uint32_t bufferNum;
     ge::graphStatus ret = GetPlatformInfo(context, ubSize, coreNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ret);
 
+    // 动态获取UB block size，兼容不同芯片的UB对齐粒度
+    uint32_t blockSize = Ops::Base::GetUbBlockSize(context);
+    OP_CHECK_IF(blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
+
     auto attrs = context->GetAttrs();
     bool amsgrad = *(attrs->GetBool(0));
     bool maximize = *(attrs->GetBool(1));
 
-    ret = GetShapeAttrsInfo(context, ubSize, coreNum, inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin,
-                            bufferNum, amsgrad);
+    ret = GetShapeAttrsInfo(context, ubSize, coreNum, inputNum, bytesPerElement, tileBlockNum, tileDataNum,
+                            inputLengthAlgin, bufferNum, amsgrad, blockSize);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeAttrsInfo error"), return ret);
 
     // 计算coreNum
@@ -193,9 +200,9 @@ static ge::graphStatus ApplyAdamWTilingFunc(gert::TilingContext* context)
     // 计算每个core处理的数据块数
     uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum,
         tailBlockNum;
-    ret = CalculateCoreBlockNums(inputLengthAlgin, coreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum,
-                                 bigCoreDataNum, smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum,
-                                 tailBlockNum);
+    ret = CalculateCoreBlockNums(context, inputLengthAlgin, coreNum, tileBlockNum, bytesPerElement, tileDataNum,
+                                 smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum, finalSmallTileNum,
+                                 finalBigTileNum, tailBlockNum, blockSize);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "CalculateCoreBlockNums error"), return ret);
 
     // 设置tiling数据

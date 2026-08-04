@@ -12,8 +12,8 @@
  * \file apply_adam_w.h
  * \brief
  */
-#ifndef OP_API_INC_LEVEL0_OP_APPLY_ADAM_W_H_
-#define OP_API_INC_LEVEL0_OP_APPLY_ADAM_W_H_
+#ifndef OP_API_INC_LEVEL0_APPLY_ADAM_W_H_
+#define OP_API_INC_LEVEL0_APPLY_ADAM_W_H_
 
 #include "opdev/op_executor.h"
 

@@ -37,7 +37,8 @@ public:
 
 private:
     __aicore__ inline void DoRunOp(int32_t offset);
-    __aicore__ inline void DoRunOpBf16(int32_t offset);
+    // fp16 与 bf16 共用低精度计算路径：先将 half/bfloat16 数据 cast 到 float 计算，再 cast 回原类型
+    __aicore__ inline void DoRunOpLowPrecision(int32_t offset);
 
 private:
     TPipe* pipe;
@@ -164,11 +165,9 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::Init(GM_ADDR var, G
         pipe->InitBuffer(bindQue, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X) * 4);
     }
     if constexpr (IsSameType<TYPE_X, bfloat16_t>::value || IsSameType<TYPE_X, half>::value) {
-        if (this->amsgrad) {
-            pipe->InitBuffer(tmpBuf, this->tileDataNum * sizeof(float) * 5);
-        } else {
-            pipe->InitBuffer(tmpBuf, this->tileDataNum * sizeof(float) * 4);
-        }
+        // tmpBuf 布局（float，每段 processDataNum 个元素）：
+        // [0] varLocalFp [1] mLocalFp [2] gradLocalFp [3] vLocalFp [4] tmpLocalFp（amsgrad 时 mgnLocalFp 复用该段）
+        pipe->InitBuffer(tmpBuf, this->tileDataNum * sizeof(float) * 5);
     }
     if constexpr (IsSameType<TYPE_X, float>::value) {
         pipe->InitBuffer(tmpBuf, this->tileDataNum * sizeof(float));
@@ -237,7 +236,7 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::DoRunOp(int32_t off
 }
 
 template <typename TYPE_X, uint64_t BUFFER_NUM>
-__aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::DoRunOpBf16(int32_t offset)
+__aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::DoRunOpLowPrecision(int32_t offset)
 {
     LocalTensor<TYPE_X> mLocal = bindQue.template AllocTensor<TYPE_X>();
     LocalTensor<TYPE_X> vLocal = mLocal[this->processDataNum];
@@ -248,15 +247,16 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::DoRunOpBf16(int32_t
     LocalTensor<float> mLocalFp = varLocalFp[this->processDataNum];
     LocalTensor<float> gradLocalFp = mLocalFp[this->processDataNum];
     LocalTensor<float> vLocalFp = gradLocalFp[this->processDataNum];
-    LocalTensor<float> tmpLocalFp = mLocalFp[this->processDataNum];
-    LocalTensor<float> mgnLocalFp;
+    LocalTensor<float> tmpLocalFp = vLocalFp[this->processDataNum];
+    // mgnLocalFp 与 tmpLocalFp 复用同一段空间：Max(tmpLocalFp, mgnLocalFp, vLocalFp) 为逐元素原地运算，
+    // 且 mgnLocalFp 在 Max 之后不再被使用，无读写冲突（仅 amsgrad 时使用 mgnLocalFp）
+    LocalTensor<float> mgnLocalFp = tmpLocalFp;
 
     DataCopy(varLocal, varGm[offset], this->processDataNum);
     DataCopy(mLocal, mGm[offset], this->processDataNum);
     DataCopy(vLocal, vGm[offset], this->processDataNum);
     DataCopy(gradLocal, gradGm[offset], this->processDataNum);
     if (amsgrad) {
-        mgnLocalFp = vLocalFp[this->processDataNum];
         DataCopy(mgnLocal, mgnGm[offset], this->processDataNum);
     }
     SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
@@ -318,24 +318,24 @@ __aicore__ inline void KernelApplyAdamW<TYPE_X, BUFFER_NUM>::Process()
     int32_t offset = 0;
     for (int32_t i = 0; i < loopCount; i++, offset += this->tileDataNum) {
         if constexpr (IsSameType<TYPE_X, bfloat16_t>::value) {
-            DoRunOpBf16(offset);
+            DoRunOpLowPrecision(offset);
         }
         if constexpr (IsSameType<TYPE_X, float>::value) {
             DoRunOp(offset);
         }
         if constexpr (IsSameType<TYPE_X, half>::value) {
-            DoRunOpBf16(offset);
+            DoRunOpLowPrecision(offset);
         }
     }
     this->processDataNum = this->tailDataNum;
     if constexpr (IsSameType<TYPE_X, bfloat16_t>::value) {
-        DoRunOpBf16(offset);
+        DoRunOpLowPrecision(offset);
     }
     if constexpr (IsSameType<TYPE_X, float>::value) {
         DoRunOp(offset);
     }
     if constexpr (IsSameType<TYPE_X, half>::value) {
-        DoRunOpBf16(offset);
+        DoRunOpLowPrecision(offset);
     }
 }
 

@@ -12,14 +12,16 @@
  * \file apply_adam_w_proto.h
  * \brief
  */
-#ifndef OPS_BUILT_IN_OP_PROTO_INC_EXPERIMENT_OPS_H_
-#define OPS_BUILT_IN_OP_PROTO_INC_EXPERIMENT_OPS_H_
+#ifndef OPS_BUILT_IN_OP_PROTO_INC_APPLY_ADAM_W_PROTO_H_
+#define OPS_BUILT_IN_OP_PROTO_INC_APPLY_ADAM_W_PROTO_H_
 
 #include "graph/operator_reg.h"
 namespace ge {
 /**
  * @brief Updates "var" according to the AdamW algorithm. For clarity, the output variable is suffixed with "_out" in
- * the fomulas below (e.g. m_out).
+ * the fomulas below (e.g. m_out). Note that beta1_power_out, beta2_power_out, max_grad_norm_out and var_t shown in the
+ * formulas are internal intermediate values used to describe the calculation procedure, they are NOT operator outputs;
+ * this operator only outputs var, m and v.
  * @code{.c}
  *  if maximize:
  *       gt = -grad

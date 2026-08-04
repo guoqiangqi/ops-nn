@@ -63,7 +63,8 @@
       <th>描述</th>
       <th>数据类型</th>
       <th>数据格式</th>
-    </tr></thead>
+    </tr>
+  </thead>
   <tbody>
     <tr>
       <td>var</td>
@@ -72,14 +73,14 @@
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
-      <tr>
+    <tr>
       <td>m</td>
       <td>计算输入/计算输出</td>
       <td>adamw优化器中m参数，公式中的m</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
-      <tr>
+    <tr>
       <td>v</td>
       <td>计算输入/计算输出</td>
       <td>adamw优化器中v参数，公式中的v</td>
@@ -87,15 +88,13 @@
       <td>ND</td>
     </tr>
     <tr>
-      <tr>
       <td>beta1_power</td>
       <td>计算输入</td>
       <td>beta1^(t-1)参数</td>
-      <td>FLOAT16、BFLOAT16、FLOAT32<</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <tr>
       <td>beta2_power</td>
       <td>计算输入</td>
       <td>beta2^(t-1)参数</td>
@@ -103,49 +102,41 @@
       <td>ND</td>
     </tr>
     <tr>
-      <tr>
       <td>lr</td>
       <td>计算输入</td>
       <td>学习率，公式中的eta</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
-    </tr>
-      <tr>
+    <tr>
       <td>weight_decay</td>
       <td>计算输入</td>
       <td>权重衰减系数</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
-    </tr>
-      <tr>
+    <tr>
       <td>beta1</td>
       <td>计算输入</td>
       <td>beta1参数。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
-    </tr>
-      <tr>
+    <tr>
       <td>beta2</td>
       <td>计算输入</td>
       <td>beta2参数。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
-
     <tr>
-      <tr>
       <td>epsilon</td>
       <td>计算输入</td>
       <td>防止除数为0。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
-
     <tr>
-      <tr>
       <td>grad</td>
       <td>计算输入</td>
       <td>梯度数据，公式中的g_t。</td>
@@ -153,7 +144,6 @@
       <td>ND</td>
     </tr>
     <tr>
-      <tr>
       <td>max_grad_norm</td>
       <td>计算输入</td>
       <td>保存v参数的最大值，公式中的v。</td>
@@ -174,7 +164,6 @@
       <td>BOOL</td>
       <td>ND</td>
     </tr>
-
   </tbody></table>
 
 ## 约束说明
@@ -191,3 +180,9 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_apply_adam_w](./examples/test_aclnn_apply_adam_w.cpp) | 通过[aclnnApplyAdamW](./docs/aclnnApplyAdamW.md)接口方式调用ApplyAdamW算子。 |
+
+## 贡献说明
+
+| 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
+| ---- | ---- | ---- | ---- | ---- |
+| StarLightOn | 个人开发者 | ApplyAdamW | 2026/08 | ApplyAdamW算子适配开源仓 |
