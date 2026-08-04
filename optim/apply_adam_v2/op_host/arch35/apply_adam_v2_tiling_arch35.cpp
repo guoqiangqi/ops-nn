@@ -277,12 +277,6 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
 
     dtype_size_ = (dtype == ge::DT_FLOAT16) ? 2 : 4;
 
-    auto varFormat = inputDesc->GetFormat().GetStorageFormat();
-    if (varFormat != ge::FORMAT_ND) {
-        OP_LOGE(opName, "var format must be ND, got %d", static_cast<int32_t>(varFormat));
-        return ge::GRAPH_FAILED;
-    }
-
     // Determine optional input presence based on input count
     // Input indices: max_grad_norm=8, step_size=11
     // If the input count is less than 12, optional inputs may be missing

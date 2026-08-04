@@ -333,17 +333,6 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         }
     }
 
-    const char* inputNames[kNumInputs] = {"var", "accum", "lr", "x1", "momentum", "x2"};
-    for (size_t i = 0; i < kNumInputs; ++i) {
-        auto desc = ctx_->GetInputDesc(i);
-        OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
-        auto format = desc->GetFormat().GetStorageFormat();
-        if (format != ge::FORMAT_ND) {
-            OP_LOGE(opName, "input %s format must be ND, got %d", inputNames[i], static_cast<int32_t>(format));
-            return ge::GRAPH_FAILED;
-        }
-    }
-
     PadAndSqueeze(rawInputShapes_, rawOutputShapes_, maxBroShape_, normalInputShapes_, normalOutputShapes_);
     rank_ = (int64_t)maxBroShape_.size();
 
