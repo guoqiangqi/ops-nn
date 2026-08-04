@@ -387,7 +387,8 @@ bool BatchMatMulReduceFusionCheck(const GNode& bmmNode, const BatchMatMulToMulAr
     return true;
 }
 
-bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args)
+bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args, const TensorDesc& inputDescX1,
+                const TensorDesc& inputDescX2, const TensorDesc& outputDesc)
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
@@ -399,14 +400,6 @@ bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args)
         return false;
     }
 
-    TensorDesc inputDescX1;
-    TensorDesc inputDescX2;
-    TensorDesc outputDesc;
-    if (bmmNode.GetInputDesc(0, inputDescX1) != GRAPH_SUCCESS ||
-        bmmNode.GetInputDesc(1, inputDescX2) != GRAPH_SUCCESS ||
-        bmmNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        return false;
-    }
     if (IsUnknownShape(inputDescX1.GetShape()) || IsUnknownShape(inputDescX2.GetShape()) ||
         IsUnknownShape(outputDesc.GetShape())) {
         return false;
@@ -437,11 +430,9 @@ bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args)
     return true;
 }
 
-bool ValidateNodeInputs(const GNode& matchedNode, BatchMatMulToMulArgs& args)
+bool ValidateNodeInputs(const GNode& matchedNode, BatchMatMulToMulArgs& args, TensorDesc& x1Desc, TensorDesc& x2Desc,
+                        TensorDesc& outputDesc)
 {
-    TensorDesc x1Desc;
-    TensorDesc x2Desc;
-    TensorDesc outputTensor;
     if (matchedNode.GetInputDesc(kX1InputIdx, x1Desc) != GRAPH_SUCCESS) {
         OPS_LOG_E(kPassName, "Get x1 input desc failed.");
         return false;
@@ -450,7 +441,7 @@ bool ValidateNodeInputs(const GNode& matchedNode, BatchMatMulToMulArgs& args)
         OPS_LOG_E(kPassName, "Get x2 input desc failed.");
         return false;
     }
-    if (matchedNode.GetOutputDesc(0, outputTensor) != GRAPH_SUCCESS) {
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
         OPS_LOG_E(kPassName, "Get output desc failed.");
         return false;
     }
@@ -551,7 +542,10 @@ bool BatchMatMulToMulFusionPass::MeetRequirements(const std::unique_ptr<MatchRes
     GNode matchedNode = nodeIo.node;
 
     BatchMatMulToMulArgs args;
-    if (!ValidateNodeInputs(matchedNode, args)) {
+    TensorDesc inputDescX1;
+    TensorDesc inputDescX2;
+    TensorDesc outputDesc;
+    if (!ValidateNodeInputs(matchedNode, args, inputDescX1, inputDescX2, outputDesc)) {
         return false;
     }
 
@@ -560,7 +554,7 @@ bool BatchMatMulToMulFusionPass::MeetRequirements(const std::unique_ptr<MatchRes
         return false;
     }
 
-    if (!NeedFusion(matchedNode, args)) {
+    if (!NeedFusion(matchedNode, args, inputDescX1, inputDescX2, outputDesc)) {
         return false;
     }
     return true;
@@ -576,20 +570,14 @@ std::unique_ptr<Graph> BatchMatMulToMulFusionPass::Replacement(const std::unique
     GNode matchedNode = nodeIo.node;
 
     BatchMatMulToMulArgs args;
-    if (!ValidateNodeInputs(matchedNode, args)) {
+    TensorDesc inputDescX1;
+    TensorDesc inputDescX2;
+    TensorDesc outputDesc;
+    if (!ValidateNodeInputs(matchedNode, args, inputDescX1, inputDescX2, outputDesc)) {
         return nullptr;
     }
 
     // recompute args (NeedFusion was already passed in MeetRequirements)
-    TensorDesc inputDescX1;
-    TensorDesc inputDescX2;
-    TensorDesc outputDesc;
-    if (matchedNode.GetInputDesc(0, inputDescX1) != GRAPH_SUCCESS ||
-        matchedNode.GetInputDesc(1, inputDescX2) != GRAPH_SUCCESS ||
-        matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Get input/output desc failed.");
-        return nullptr;
-    }
     std::vector<int64_t> inputShapeX1 = inputDescX1.GetShape().GetDims();
     std::vector<int64_t> inputShapeX2 = inputDescX2.GetShape().GetDims();
     int64_t inputShapeSizeX1 = static_cast<int64_t>(inputShapeX1.size());
