@@ -36,8 +36,8 @@ class ApplyTopPWithSorted {
 public:
     __aicore__ inline ApplyTopPWithSorted(){};
     __aicore__ inline void InitTilingData(const ApplyTopKTopPWithSortedTilingData& __restrict tilingData,
-                                          GM_ADDR sorted_value, GM_ADDR sorted_indices, GM_ADDR p, GM_ADDR k, GM_ADDR logits,
-                                          GM_ADDR out, GM_ADDR workspace);
+                                          GM_ADDR sorted_value, GM_ADDR sorted_indices, GM_ADDR p, GM_ADDR k,
+                                          GM_ADDR logits, GM_ADDR out, GM_ADDR workspace);
     __aicore__ inline void InitBuffer(TPipe* inputPipe);
     __aicore__ inline void ProcessTopP();
 
@@ -285,8 +285,8 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::InitBuffer(TP
         cmpSelMaskLocal = totalUb[cmpSelTileLength * 2 * sizeof(inputT)];
     } else {
         // bfloat16: logits(2B) + negInf(2B) + fp32Cast(4B) + mask(1bit)
-        cmpSelTileLength = cmpSelAvailable / (2 * sizeof(inputT) + sizeof(float) + 1) /
-                           CMP_ALIGN_ELEMS * CMP_ALIGN_ELEMS;
+        cmpSelTileLength = cmpSelAvailable / (2 * sizeof(inputT) + sizeof(float) + 1) / CMP_ALIGN_ELEMS *
+                           CMP_ALIGN_ELEMS;
         cmpSelLogitsLocal = totalUb[0].ReinterpretCast<inputT>();
         cmpSelNegInfLocal = totalUb[cmpSelTileLength * sizeof(inputT)].ReinterpretCast<inputT>();
         cmpSelFp32Local = totalUb[cmpSelTileLength * 2 * sizeof(inputT)].ReinterpretCast<float>();
@@ -347,8 +347,8 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::CompareSelect
     for (uint32_t sIdx = 0; sIdx < searchTimes && !found; sIdx++) {
         uint32_t curLen = (sIdx == searchTimes - 1) ? searchTail : scatterLength;
         int64_t gmOff = batchGmBase + sIdx * scatterLength;
-        DataCopyPad(cumsumLocal, softMaxGm[gmOff],
-                    {1, static_cast<uint32_t>(curLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+        DataCopyPad(cumsumLocal, softMaxGm[gmOff], {1, static_cast<uint32_t>(curLen * sizeof(float)), 0, 0, 0},
+                    {false, 0, 0, 0});
         MTE2ToSSync();
         if (cumsumLocal.GetValue(curLen - 1) <= pValue) {
             continue;
@@ -372,9 +372,9 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::CompareSelect
     }
     if (firstIndex >= vocabSize_) {
         // 没有任何元素的 cumsum 超过 pValue(1-p)，即 top-p 截断后一个元素都不保留
-        //（如 p=0 时 pValue=1.0，cumsum 末位 <= 1.0 恒成立）。
+        // （如 p=0 时 pValue=1.0，cumsum 末位 <= 1.0 恒成立）。
         // 与 host executor 的 top_p_mask[:, -1]=False 语义对齐：退化为只保留排序末位
-        //（最大值），避免整个 batch 输出未写入（Compare 路径不预写 -inf，early return
+        // （最大值），避免整个 batch 输出未写入（Compare 路径不预写 -inf，early return
         // 会使输出为未初始化垃圾值）。
         firstIndex = vocabSize_ - 1;
     }
@@ -454,8 +454,8 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::CompareSelect
             PipeBarrier<PIPE_V>();
             Select(cmpSelLogitsLocal.template ReinterpretCast<half>(), cmpSelMaskLocal,
                    cmpSelLogitsLocal.template ReinterpretCast<half>(),
-                   cmpSelNegInfLocal.template ReinterpretCast<half>(),
-                   SELMODE::VSEL_TENSOR_TENSOR_MODE, curTileLenAligned);
+                   cmpSelNegInfLocal.template ReinterpretCast<half>(), SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                   curTileLenAligned);
         }
         VToMTE3Sync();
 
@@ -471,8 +471,7 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::CompareSelect
     constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
     constexpr uint32_t BRCB_ALIGN_REPEATS = BRCB_SRC_ALIGN / BRCB_ELEM_PER_REP;
     constexpr uint32_t MAX_BRCB_REPEAT = 255;
-    constexpr uint32_t ALIGNED_MAX_REPEAT =
-        (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
+    constexpr uint32_t ALIGNED_MAX_REPEAT = (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
 
     uint32_t bndStart = firstIndex;
     uint32_t bndCount = equalCount;
@@ -495,19 +494,17 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::CompareSelect
 
         uint32_t brcbDone = 0;
         while (brcbDone < totalRepeat) {
-            uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
-                                 ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
+            uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ? ALIGNED_MAX_REPEAT :
+                                                                                 (totalRepeat - brcbDone);
             Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
-                 sortedValueLocal[brcbAlignedStart + brcbDone * BRCB_ELEM_PER_REP],
-                 curRepeat, {1, 8});
+                 sortedValueLocal[brcbAlignedStart + brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
             brcbDone += curRepeat;
         }
         VToMTE3Sync();
 
         for (uint32_t idx = 0; idx < curBndLen; idx++) {
             int32_t lineIndex = sortedIndicesLocal.GetValue(idx);
-            DataCopyPad(mGmOut_[batchGmBase + lineIndex],
-                        scatterAlignedLocal[idx * DATA_PER_BLOCK],
+            DataCopyPad(mGmOut_[batchGmBase + lineIndex], scatterAlignedLocal[idx * DATA_PER_BLOCK],
                         {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
         }
     }
@@ -598,8 +595,7 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::ScatterSingle
         constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
         constexpr uint32_t BRCB_ALIGN_REPEATS = BRCB_SRC_ALIGN / BRCB_ELEM_PER_REP;
         constexpr uint32_t MAX_BRCB_REPEAT = 255;
-        constexpr uint32_t ALIGNED_MAX_REPEAT =
-            (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
+        constexpr uint32_t ALIGNED_MAX_REPEAT = (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
         uint32_t brcbAlignedStart = (startIdx / BRCB_SRC_ALIGN) * BRCB_SRC_ALIGN;
         uint32_t brcbSrcCount = collectCount + (startIdx - brcbAlignedStart);
         uint32_t totalRepeat = CeilDiv(brcbSrcCount, BRCB_ELEM_PER_REP);
@@ -607,11 +603,10 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::ScatterSingle
 
         uint32_t brcbDone = 0;
         while (brcbDone < totalRepeat) {
-            uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
-                                 ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
+            uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ? ALIGNED_MAX_REPEAT :
+                                                                                 (totalRepeat - brcbDone);
             Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
-                 sortedValueLocal[brcbAlignedStart + brcbDone * BRCB_ELEM_PER_REP],
-                 curRepeat, {1, 8});
+                 sortedValueLocal[brcbAlignedStart + brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
             brcbDone += curRepeat;
         }
         VToMTE3Sync();

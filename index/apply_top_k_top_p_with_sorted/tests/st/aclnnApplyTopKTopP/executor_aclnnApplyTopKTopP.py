@@ -19,6 +19,7 @@ from atk.configs.results_config import AccuracyConfig
 from atk.tasks.post_process.base_compare import BaseAccuracyCompare
 from atk.tasks.post_process import ACCURACY_REGISTRY
 
+
 @register("ascend_apply_top_k_top_p")
 class AclnnIndexPut(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
@@ -62,8 +63,11 @@ class Compare(BaseAccuracyCompare):
         remote_mask = torch.isfinite(remote_output)
         mask = local_mask & remote_mask
         max_diff = (
-            local_output[mask].float() - remote_output[mask].float()
-        ).abs().max().item()
+            (local_output[mask].float() - remote_output[mask].float())
+            .abs()
+            .max()
+            .item()
+        )
         mask_diff_count = (local_mask ^ remote_mask).to(torch.int32).sum().item()
         if max_diff > 0:
             return AccuracyConfig(
@@ -73,19 +77,17 @@ class Compare(BaseAccuracyCompare):
                     f"max_diff={max_diff:.4g}, "
                     f"mask_diff_count={mask_diff_count}"
                 ),
-                filename=data_file
+                filename=data_file,
             )
         print(
+            f"Accuracy pass, max_diff={max_diff:.4g}, mask_diff_count={mask_diff_count}"
+        )
+        return AccuracyConfig(
+            result=True,
+            error_info=(
                 f"Accuracy pass, "
                 f"max_diff={max_diff:.4g}, "
                 f"mask_diff_count={mask_diff_count}"
-            )
-        return AccuracyConfig(
-                result=True,
-                error_info=(
-                    f"Accuracy pass, "
-                    f"max_diff={max_diff:.4g}, "
-                    f"mask_diff_count={mask_diff_count}"
-                ),
-                filename=data_file
-            )
+            ),
+            filename=data_file,
+        )

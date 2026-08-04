@@ -89,7 +89,8 @@ static bool CheckShapeValid(const aclTensor* logits, const aclTensor* p, const a
                 p->GetViewShape().GetDim(0));
         return false;
     }
-    if (k != nullptr && k->GetViewShape().GetDim(0) != 0 && k->GetViewShape().GetDim(0) != logits->GetViewShape().GetDim(0)) {
+    if (k != nullptr && k->GetViewShape().GetDim(0) != 0 &&
+        k->GetViewShape().GetDim(0) != logits->GetViewShape().GetDim(0)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected k.size(0) is equal to logits.size(0), but got %ld.",
                 k->GetViewShape().GetDim(0));
         return false;
