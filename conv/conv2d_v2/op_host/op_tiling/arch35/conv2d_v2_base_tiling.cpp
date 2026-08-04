@@ -33,8 +33,6 @@ ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
     npuArch = tilingCache.GetSocVersion();
     fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
     opInfo_->isCubeVectorFuse = IsCubeVectorFuseSoc(platformInfoPtr);
-    OP_LOGD(context_->GetNodeName(), "[ARCH_ADAPT_DBG] GetPlatformInfoInner: opInfo_->isCubeVectorFuse=%d",
-            static_cast<int>(opInfo_->isCubeVectorFuse));
     if (npuArch == NpuArch::DAV_RESV) {
         OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
@@ -59,8 +57,6 @@ void Conv2dBaseTiling::SetApiInputPlatformInfo()
 {
     apiInputPlatformInfo.npuArch = opInfo_->npuArch;
     apiInputPlatformInfo.isCubeVectorFuse = opInfo_->isCubeVectorFuse;
-    OP_LOGD(context_->GetNodeName(), "[ARCH_ADAPT_DBG] SetApiInputPlatformInfo: isCubeVectorFuse=%d, npuArch=%d",
-            static_cast<int>(apiInputPlatformInfo.isCubeVectorFuse), static_cast<int>(apiInputPlatformInfo.npuArch));
     apiInputPlatformInfo.l1Size = opInfo_->l1Size;
     apiInputPlatformInfo.l0CSize = opInfo_->l0cSize;
     apiInputPlatformInfo.l0ASize = opInfo_->l0aSize;
@@ -213,12 +209,8 @@ void Conv2dBaseTiling::GetDescInfo()
             GetPrimaryFormat(context_->GetOptionalInputDesc(biasIndex)->GetStorageFormat()));
     }
     if (opInfo_->isCubeVectorFuse) {
-        OP_LOGD(context_->GetNodeName(),
-                "[ARCH_ADAPT_DBG] GetDescInfo: isCubeVectorFuse=true, using GetWeightFormat()");
         paramInfo_.paramsFormat = {descInfo_.fMapFormat, GetWeightFormat(), descInfo_.outFormat};
     } else {
-        OP_LOGD(context_->GetNodeName(),
-                "[ARCH_ADAPT_DBG] GetDescInfo: isCubeVectorFuse=false, using descInfo_.weightFormat");
         paramInfo_.paramsFormat = {descInfo_.fMapFormat, descInfo_.weightFormat, descInfo_.outFormat};
     }
     if (flagInfo_.extendConvFlag) {
@@ -231,8 +223,6 @@ void Conv2dBaseTiling::GetDescInfo()
 bool Conv2dBaseTiling::IsEnableC04()
 {
     if (opInfo_->isCubeVectorFuse) {
-        OP_LOGD(context_->GetNodeName(), "[ARCH_ADAPT_DBG] IsEnableC04: isCubeVectorFuse=true, weightFormat=%d",
-                static_cast<int>(descInfo_.weightFormat));
         return descInfo_.weightFormat == ge::Format::FORMAT_FRACTAL_Z_C04;
     }
 

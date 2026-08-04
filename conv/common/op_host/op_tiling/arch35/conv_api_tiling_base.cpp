@@ -25,8 +25,6 @@ ConvTilingBase::ConvTilingBase(const PlatformInfo& platform)
 {
     platformInfo.npuArch = platform.npuArch;
     platformInfo.isCubeVectorFuse = platform.isCubeVectorFuse;
-    OP_LOGD("NO_OP_NAME", "[ARCH_ADAPT_DBG] ConvTilingBase ctor: isCubeVectorFuse=%d, npuArch=%d",
-            static_cast<int>(platformInfo.isCubeVectorFuse), static_cast<int>(platformInfo.npuArch));
     platformInfo.l1Size = platform.l1Size;
     platformInfo.l0ASize = platform.l0ASize;
     platformInfo.l0BSize = platform.l0BSize;
@@ -191,8 +189,6 @@ vector<vector<ConvDtype>> ConvTilingBase::GetSupportedDataTypes() const
 bool ConvTilingBase::CheckLoad3DLimits()
 {
     auto LogHelper = [this](const std::string& paramName, const std::string& actualValue, const std::string& reason) {
-        OP_LOGD(nodeType, "[ARCH_ADAPT_DBG] CheckLoad3DLimits LogHelper: isCubeVectorFuse=%d, paramName=%s",
-                static_cast<int>(platformInfo.isCubeVectorFuse), paramName.c_str());
         if (platformInfo.isCubeVectorFuse) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeType.c_str(), paramName.c_str(), actualValue.c_str(),
                                                   reason.c_str());

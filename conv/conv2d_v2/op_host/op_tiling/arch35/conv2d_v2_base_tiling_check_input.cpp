@@ -496,8 +496,6 @@ ge::graphStatus Conv2dBaseTiling::CheckParamsDtypeWithoutBias(std::vector<std::v
 
 ge::graphStatus Conv2dBaseTiling::CheckParamsDtype()
 {
-    OP_LOGD(context_->GetNodeName(), "[ARCH_ADAPT_DBG] CheckParamsDtype: isCubeVectorFuse=%d, weightFormat=%d",
-            static_cast<int>(opInfo_->isCubeVectorFuse), static_cast<int>(descInfo_.weightFormat));
     // check int8 input not support  c04
     if (opInfo_->isCubeVectorFuse && descInfo_.weightFormat == ge::Format::FORMAT_FRACTAL_Z_C04 &&
         dtypeMap.at(descInfo_.fMapDtype) == ConvDtype::INT8) {
@@ -508,8 +506,6 @@ ge::graphStatus Conv2dBaseTiling::CheckParamsDtype()
     std::vector<std::vector<ge::DataType>> supportedTypesList;
     GetSupportedDataTypes(apiInputPlatformInfo.isCubeVectorFuse, flagInfo_.quantFlag, descInfo_.fMapFormat,
                           flagInfo_.extendConvFlag, supportedTypesList);
-    OP_LOGD(context_->GetNodeName(), "[ARCH_ADAPT_DBG] CheckParamsDtype: GetSupportedDataTypes returned %zu type lists",
-            supportedTypesList.size());
     OP_TILING_CHECK(
         supportedTypesList.size() == 0,
         OP_LOGE(context_->GetNodeName(), "%s AscendC: Get supported types list fail.", paramInfo_.nodeType.c_str()),

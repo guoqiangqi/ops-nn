@@ -93,15 +93,6 @@ struct Conv2dIntf {
                                                  ConvParam::fmapTiling == static_cast<int8_t>(ConvFmapTiling::OTHER)) &&
                                                 ConvParam::l1PingPong == static_cast<int8_t>(ConvL1PingPong::ALL_OPEN);
 #endif
-    static __aicore__ inline void ArchAdaptDbgLog()
-    {
-#if defined(__DAV_35_FAMILY__)
-        printf("[ARCH_ADAPT_DBG] conv2d_v2_intf: __DAV_35_FAMILY__ defined, groupOptPreloadFlag=false\n");
-#else
-        printf("[ARCH_ADAPT_DBG] conv2d_v2_intf: __DAV_35_FAMILY__ NOT defined, groupOptPreloadFlag=%d\n",
-               static_cast<int>(groupOptPreloadFlag));
-#endif
-    }
     constexpr static bool iterateMFirstFlag = ConvParam::iterOrder == 0;
     constexpr static bool iterateNFirstFlag = ConvParam::iterOrder == 1;
 
