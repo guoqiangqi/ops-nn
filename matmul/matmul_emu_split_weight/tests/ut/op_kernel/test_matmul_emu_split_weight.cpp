@@ -19,7 +19,7 @@
 
 #include <cstdint>
 #define CCE_AICORE 220
-#include "dual_matmul_add.cpp"
+#include "matmul_emu_split_weight.cpp"
 
 using namespace std;
 
@@ -37,13 +37,13 @@ constexpr uint64_t TILING_KEY_NO_TRANS = 0UL;
 
 constexpr float TEST_SCALE = 0.00390625f;
 
-class dual_matmul_add_test : public testing::Test {
+class matmul_emu_split_weight_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { cout << "dual_matmul_add_test SetUp" << endl; }
-    static void TearDownTestCase() { cout << "dual_matmul_add_test TearDown" << endl; }
+    static void SetUpTestCase() { cout << "matmul_emu_split_weight_test SetUp" << endl; }
+    static void TearDownTestCase() { cout << "matmul_emu_split_weight_test TearDown" << endl; }
 };
 
-static void InitDualMatmulAddTiling(DualMatmulAddTilingData* tilingData, int32_t M, int32_t N, int32_t K)
+static void InitMatmulEmuSplitWeightTiling(MatmulEmuSplitWeightTilingData* tilingData, int32_t M, int32_t N, int32_t K)
 {
     tilingData->m = static_cast<uint32_t>(M);
     tilingData->n = static_cast<uint32_t>(N);
@@ -59,7 +59,7 @@ static void InitDualMatmulAddTiling(DualMatmulAddTilingData* tilingData, int32_t
     tilingData->scale = TEST_SCALE;
 }
 
-TEST_F(dual_matmul_add_test, test_case_bf16_fp32_no_trans)
+TEST_F(matmul_emu_split_weight_test, test_case_bf16_fp32_no_trans)
 {
     int32_t M = TEST_M;
     int32_t N = TEST_N;
@@ -67,7 +67,7 @@ TEST_F(dual_matmul_add_test, test_case_bf16_fp32_no_trans)
     size_t xSize = static_cast<size_t>(M) * K * sizeof(uint16_t);
     size_t wSize = static_cast<size_t>(K) * N * sizeof(uint16_t);
     size_t ySize = static_cast<size_t>(M) * N * sizeof(float);
-    size_t tilingDataSize = sizeof(DualMatmulAddTilingData);
+    size_t tilingDataSize = sizeof(MatmulEmuSplitWeightTilingData);
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
     uint8_t* wHigh = (uint8_t*)AscendC::GmAlloc(wSize);
@@ -82,13 +82,13 @@ TEST_F(dual_matmul_add_test, test_case_bf16_fp32_no_trans)
     memset_s(y, ySize, 0, ySize);
     memset_s(workSpace, ySize, 0, ySize);
 
-    auto* tilingData = reinterpret_cast<DualMatmulAddTilingData*>(tiling);
+    auto* tilingData = reinterpret_cast<MatmulEmuSplitWeightTilingData*>(tiling);
     memset_s(tilingData, tilingDataSize, 0, tilingDataSize);
-    InitDualMatmulAddTiling(tilingData, M, N, K);
+    InitMatmulEmuSplitWeightTiling(tilingData, M, N, K);
 
     ICPU_SET_TILING_KEY(TILING_KEY_NO_TRANS);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(dual_matmul_add, KERNEL_RUN_CORE_NUM, x, wHigh, wLow, y, workSpace, tiling);
+    ICPU_RUN_KF(matmul_emu_split_weight, KERNEL_RUN_CORE_NUM, x, wHigh, wLow, y, workSpace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(wHigh);
@@ -98,7 +98,7 @@ TEST_F(dual_matmul_add_test, test_case_bf16_fp32_no_trans)
     AscendC::GmFree(tiling);
 }
 
-TEST_F(dual_matmul_add_test, test_case_bf16_fp32_small_shape)
+TEST_F(matmul_emu_split_weight_test, test_case_bf16_fp32_small_shape)
 {
     int32_t M = 16;
     int32_t N = 64;
@@ -106,7 +106,7 @@ TEST_F(dual_matmul_add_test, test_case_bf16_fp32_small_shape)
     size_t xSize = static_cast<size_t>(M) * K * sizeof(uint16_t);
     size_t wSize = static_cast<size_t>(K) * N * sizeof(uint16_t);
     size_t ySize = static_cast<size_t>(M) * N * sizeof(float);
-    size_t tilingDataSize = sizeof(DualMatmulAddTilingData);
+    size_t tilingDataSize = sizeof(MatmulEmuSplitWeightTilingData);
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
     uint8_t* wHigh = (uint8_t*)AscendC::GmAlloc(wSize);
@@ -121,9 +121,9 @@ TEST_F(dual_matmul_add_test, test_case_bf16_fp32_small_shape)
     memset_s(y, ySize, 0, ySize);
     memset_s(workSpace, ySize, 0, ySize);
 
-    auto* tilingData = reinterpret_cast<DualMatmulAddTilingData*>(tiling);
+    auto* tilingData = reinterpret_cast<MatmulEmuSplitWeightTilingData*>(tiling);
     memset_s(tilingData, tilingDataSize, 0, tilingDataSize);
-    InitDualMatmulAddTiling(tilingData, M, N, K);
+    InitMatmulEmuSplitWeightTiling(tilingData, M, N, K);
     tilingData->baseM = static_cast<uint32_t>(M);
     tilingData->baseN = static_cast<uint32_t>(N);
     tilingData->baseK = static_cast<uint32_t>(K);
@@ -131,7 +131,7 @@ TEST_F(dual_matmul_add_test, test_case_bf16_fp32_small_shape)
 
     ICPU_SET_TILING_KEY(TILING_KEY_NO_TRANS);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(dual_matmul_add, KERNEL_RUN_CORE_NUM, x, wHigh, wLow, y, workSpace, tiling);
+    ICPU_RUN_KF(matmul_emu_split_weight, KERNEL_RUN_CORE_NUM, x, wHigh, wLow, y, workSpace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(wHigh);

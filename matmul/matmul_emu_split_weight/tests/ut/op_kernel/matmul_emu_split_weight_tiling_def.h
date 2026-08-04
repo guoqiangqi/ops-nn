@@ -8,30 +8,28 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef DUAL_MATMUL_ADD_TILING_DATA_H
-#define DUAL_MATMUL_ADD_TILING_DATA_H
+#ifndef _MATMUL_EMU_SPLIT_WEIGHT_TILING_DEF_H
+#define _MATMUL_EMU_SPLIT_WEIGHT_TILING_DEF_H
 
-#ifndef __CCE_AICORE__
-#include <cstdint>
-#endif
+#define DTYPE_X bfloat16_t
+#define DTYPE_W bfloat16_t
+#define DTYPE_Y float
 
 #include "kernel_tiling/kernel_tiling.h"
+#include "matmul_emu_split_weight_tiling_data.h"
+#define CCE_UT_TEST
 
-#pragma pack(push, 8)
-struct alignas(8) DualMatmulAddTilingData {
-    uint32_t m{0};
-    uint32_t n{0};
-    uint32_t k{0};
-    uint32_t baseM{0};
-    uint32_t baseN{0};
-    uint32_t baseK{0};
-    uint32_t kL1{0};
-    uint32_t usedCoreNum{0};
-    uint8_t transX{0};
-    uint8_t transW{0};
-    uint8_t yDtype{0};
-    float scale{0.00390625f};
-};
-#pragma pack(pop)
+inline void InitMatmulEmuSplitWeightTilingData(MatmulEmuSplitWeightTilingData& tilingData, uint8_t* tilingArg)
+{
+    tilingData = *reinterpret_cast<const MatmulEmuSplitWeightTilingData*>(tilingArg);
+}
 
-#endif // DUAL_MATMUL_ADD_TILING_DATA_H
+#ifdef GET_TILING_DATA
+#undef GET_TILING_DATA
+#endif
+
+#define GET_TILING_DATA                        \
+    MatmulEmuSplitWeightTilingData tilingData; \
+    InitMatmulEmuSplitWeightTilingData
+
+#endif
