@@ -75,7 +75,7 @@ cann_ops_nn.swiglu_group_quant(
 | --- | --- | --- | --- | --- |
 | `0` | Block FP8 | `23`/`291`表示`float8_e5m2`；`24`/`292`表示`float8_e4m3fn` | `torch.float8_e5m2`或`torch.float8_e4m3fn` | `torch.float32` |
 | `1` | MX FP8 / MX FP4 | `23`、`24`、`291`、`292`、`296`、`297` | FP8使用torch FP8 dtype；FP4在eager/图模式（aclgraph）路径使用`torch.uint8`打包存储。TorchAir GE图模式中`296`输出类型为`torch.float4_e2m1fn_x2`，`297`输出类型为`torch.uint8` | `torch.float8_e8m0fnu` |
-| `2` | HiFloat8 静态量化 | `290`表示HiFloat8 | `torch.uint8` | `torch.float32`，shape 为 `[0]` |
+| `2` | HiFloat8 静态量化 | `290`表示HiFloat8 | `torch.uint8` | `torch.float32`，shape为`[0]` |
 | `3` | HiFloat8 动态量化 |  `290`表示HiFloat8 | `torch.uint8` | `torch.float32` |
 
 #### dst_type 编码说明
@@ -117,6 +117,7 @@ cann_ops_nn.swiglu_group_quant(
 - `quant_mode=3`时，`group_index`可用于MoE场景的分组动态量化；`y_scale`的shape为`group_index.shape`，未传`group_index`时为`[1]`。
 - `clamp_limit`不启用时使用默认占位值`-1.0`；启用时必须大于0。
 - quant_mode=0和quant_mode=1时，output_origin仅支持False。
+- group_index中的元素值须大于等于0。
 - 不支持空Tensor和非连续Tensor。
 
 ## 确定性计算
