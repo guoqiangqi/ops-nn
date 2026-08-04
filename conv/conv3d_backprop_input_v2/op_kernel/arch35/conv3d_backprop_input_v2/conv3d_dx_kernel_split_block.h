@@ -67,7 +67,7 @@ public:
                 this->scale1Gm_.SetGlobalBuffer((__gm__ scaleType*)scale1);
             }
         }
-        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias_);
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias_, this->hasSecondOutput_);
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
         InitMixCoreBuffer(workSpace);
