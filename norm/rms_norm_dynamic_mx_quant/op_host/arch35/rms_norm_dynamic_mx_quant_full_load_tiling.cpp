@@ -22,7 +22,7 @@ namespace optiling {
 
 bool RmsNormDynamicMxQuantFullLoadTiling::IsCapable()
 {
-    int64_t binAddFoldThreshold = 2 * vlFp32_ * vlFp32_ * 2;
+    int64_t binAddFoldThreshold = DOUBLE_BUFFER * vlFp32_ * vlFp32_ * CONST_TWO;
     if (numN_ > binAddFoldThreshold) {
         OP_LOGD(context_->GetNodeName(),
                 "FullLoad IsCapable false: numN=%ld >= binAddFoldThreshold=%ld, "
