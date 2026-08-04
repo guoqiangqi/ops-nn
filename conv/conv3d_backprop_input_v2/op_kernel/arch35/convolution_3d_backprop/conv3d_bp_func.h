@@ -429,18 +429,18 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 
     if (a1DoubleBuf && !b1DoubleBuf) {
         self->ctx.a1TPing_ = l1TBuf_.Get<typename Intf::SrcAT>()[0];
-        self->ctx.a1TPong_ = l1TBuf_.Get<typename Intf::SrcAT>()[l1Used];
-        self->ctx.b1TPing_ = l1TBuf_.Get<typename Intf::SrcBT>()[aMatrixByteSizeAligned];
+        self->ctx.a1TPong_ = l1TBuf_.Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(l1Used)];
+        self->ctx.b1TPing_ = l1TBuf_.Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(aMatrixByteSizeAligned)];
     } else if (b1DoubleBuf && !a1DoubleBuf) {
-        self->ctx.a1TPing_ = l1TBuf_.Get<typename Intf::SrcAT>()[bMatrixByteSizeAligned];
+        self->ctx.a1TPing_ = l1TBuf_.Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(bMatrixByteSizeAligned)];
         self->ctx.b1TPing_ = l1TBuf_.Get<typename Intf::SrcBT>()[0];
-        self->ctx.b1TPong_ = l1TBuf_.Get<typename Intf::SrcBT>()[l1Used];
+        self->ctx.b1TPong_ = l1TBuf_.Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(l1Used)];
     } else {
         // 都开db或者都没开的场景按默认分块
         self->ctx.a1TPing_ = l1TBuf_.Get<typename Intf::SrcAT>()[0];
-        self->ctx.a1TPong_ = l1TBuf_.Get<typename Intf::SrcAT>()[halfL1Size];
-        self->ctx.b1TPing_ = l1TBuf_.Get<typename Intf::SrcBT>()[aMatrixByteSizeAligned];
-        self->ctx.b1TPong_ = l1TBuf_.Get<typename Intf::SrcBT>()[halfL1Size + aMatrixByteSizeAligned];
+        self->ctx.a1TPong_ = l1TBuf_.Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(halfL1Size)];
+        self->ctx.b1TPing_ = l1TBuf_.Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(aMatrixByteSizeAligned)];
+        self->ctx.b1TPong_ = l1TBuf_.Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(halfL1Size + aMatrixByteSizeAligned)];
     }
 
     if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
