@@ -1,13 +1,42 @@
-# cann_ops_nn.situ_glu
+# situ_glu
 
 ## 产品支持情况
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- npu="950" id1 -->
+
 - <term>Ascend 950PR/Ascend 950DT</term>：支持
+
+<!-- end id1 -->
+
+<!-- npu="A3" id2 -->
+
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+
+<!-- end id2 -->
+
+<!-- npu="910b" id3 -->
+
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+
+<!-- end id3 -->
+
+<!-- npu="310b" id4 -->
+
 - <term>Atlas 200I/500 A2 推理产品</term>：不支持
+
+<!-- end id4 -->
+
+<!-- npu="310p" id5 -->
+
 - <term>Atlas 推理系列产品</term>：不支持
+
+<!-- end id5 -->
+
+<!-- npu="910" id6 -->
+
 - <term>Atlas 训练系列产品</term>：不支持
+
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -47,13 +76,13 @@
 ## 函数原型
 
 ```python
-torch.ops.cann_ops_nn.situ_glu(
+cann_ops_nn.situ_glu(
     x,
     *,
     dim=-1,
     beta=1.0,
     linear_beta=0.0,
-    activate_left=True,
+    activate_left=True
 ) -> Tensor
 ```
 
@@ -61,58 +90,67 @@ torch.ops.cann_ops_nn.situ_glu(
 
 | 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
-| `x` | Tensor | 必选 | SiTU 输入，`dim` 维度会被均分为两部分。 | `torch.float32` | 1-8维，`dim` 维度为偶数 |
+| `x` | Tensor | 必选 | SiTU 输入，`dim` 维度会被均分为门控（gate）与上路径（up）两部分。 | float16、float32、bfloat16 | 1-8维，`dim` 维度为偶数 |
 | `dim` | int | 可选 | 切分维度，取值范围 `[-x.dim(), x.dim()-1]`，默认 `-1`。 | - | - |
-| `beta` | float | 可选 | SiTU 门控部分的缩放系数，建议为非零值，默认 `1.0`。 | - | - |
-| `linear_beta` | float | 可选 | up 路径线性 tanh 的缩放系数。小于等于0时 up 路径不进行变换，默认 `0.0`。 | - | - |
+| `beta` | float | 可选 | SiTU 门控部分的缩放系数，控制 tanh 非线性强度。建议为非零正值，默认 `1.0`。 | - | - |
+| `linear_beta` | float | 可选 | up 路径线性 tanh 的缩放系数。大于 0 时对 up 施加有界化变换；小于等于 0 时 up 直接透传。默认 `0.0`。 | - | - |
 | `activate_left` | bool | 可选 | 切分 `x` 时 gate 是否为前半部分。`True` 表示 gate 为前半、up 为后半；`False` 表示 gate 为后半、up 为前半。默认 `True`。 | - | - |
 
 ## 返回值说明
 
 | 参数名 | 参数类型 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- |
-| `y` | Tensor | SiTU 激活结果。 | 与 `x` 相同 | 与 `x` 相同，但 `dim` 维度为 `x.shape[dim] // 2` |
+| `y` | Tensor | SiTU 激活结果。 | 与 `x` 一致 | 与 `x` 相同，但 `dim` 维度大小为 `x.shape[dim] // 2` |
 
 ## 约束说明
 
+- 该接口支持训练、推理场景下使用。
 - 该接口支持单算子模式和 TorchAir 图模式调用。
-- `x` 需为 NPU Tensor。
-- 输入数据类型仅支持 `torch.float32`。
+- `x` 需为 NPU Tensor，数据格式仅支持 ND。
+- 输入数据类型支持 `float16`、`float32`、`bfloat16`。
 - `x` 在 `dim` 维度上的大小必须为偶数。
 - `dim` 取值范围为 `[-x.dim(), x.dim()-1]`。
-- 不支持空 Tensor。
+- 支持空 Tensor（shape 含 0），输出为对应空 Tensor。
+- 不支持非连续 Tensor。
+- `dim` 非 last 维时，若尾部维度组合不满足半行 32B 对齐，会回退到 Long-H 路径，功能正确但性能略降。
 - 输入不支持包含 ±inf 或 nan。
 
 ## 确定性计算
 
-默认支持确定性计算。
+- 默认支持确定性计算。
+- 默认支持 batch invariance。
 
-## 调用说明
+## 调用示例
 
 - 单算子模式调用：
 
   ```python
   import torch
   import torch_npu
-  import cann_ops_nn.ops
+  import cann_ops_nn
 
   x = torch.randn(2, 32, dtype=torch.float32).npu()
 
-  y = torch.ops.cann_ops_nn.situ_glu(x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True)
+  # 默认参数调用
+  y = cann_ops_nn.situ_glu(x)
+  print(y.shape, y.dtype)  # torch.Size([2, 16]) torch.float32
+
+  # 指定全部参数
+  y = cann_ops_nn.situ_glu(x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True)
   print(y.shape, y.dtype)
   ```
 
-- 图模式（torchair）调用：
+- TorchAir 图模式调用：
 
   ```python
   import torch
   import torch_npu
   import torchair
-  import cann_ops_nn.ops
+  import cann_ops_nn
 
   class Model(torch.nn.Module):
       def forward(self, x):
-          return torch.ops.cann_ops_nn.situ_glu(x, dim=-1, beta=1.0)
+          return cann_ops_nn.situ_glu(x, dim=-1, beta=1.0)
 
   model = torch.compile(Model().npu(), backend=torchair.get_npu_backend(), dynamic=False)
   x = torch.randn(2, 32, dtype=torch.float32).npu()

@@ -321,20 +321,8 @@ __aicore__ inline void SituGluGradBase<T>::GradCore(LocalTensor<float> gate, Loc
     Tanh(tmp1, tmp1, n);
     PipeBarrier<PIPE_V>();
 
-    // 2. s = sigmoid(gate) = 1 / (1 + exp(-gate))
-    Muls(tmp2, gate, -1.0f, n);
-    PipeBarrier<PIPE_V>();
-    Exp(tmp2, tmp2, n);
-    PipeBarrier<PIPE_V>();
-    Adds(tmp2, tmp2, 1.0f, n);
-    PipeBarrier<PIPE_V>();
-    // tmp2 = denom = 1 + exp(-gate)
-    Muls(tmp3, gate, 0.0f, n);
-    PipeBarrier<PIPE_V>();
-    Adds(tmp3, tmp3, 1.0f, n);
-    PipeBarrier<PIPE_V>();
-    // tmp3 = 1 (ones)
-    Div(tmp2, tmp3, tmp2, n);
+    // 2. s = sigmoid(gate)
+    Sigmoid(tmp2, gate, n);
     PipeBarrier<PIPE_V>();
     // tmp2 = s = sigmoid(gate)
 

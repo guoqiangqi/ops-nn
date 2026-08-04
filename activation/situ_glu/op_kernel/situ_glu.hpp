@@ -265,7 +265,6 @@ __aicore__ inline void SituGluBase<T>::SituCore(LocalTensor<float> gate, LocalTe
                                                LocalTensor<float> y, int64_t n)
 {
     // situ_a = beta * tanh(gate/beta) * sigmoid(gate)
-    //        = [beta * tanh(gate/beta)] / [1 + exp(-gate)]
     Muls(tmp1, gate, 1.0f / beta_, n);
     PipeBarrier<PIPE_V>();
     Tanh(tmp1, tmp1, n);
@@ -273,14 +272,9 @@ __aicore__ inline void SituGluBase<T>::SituCore(LocalTensor<float> gate, LocalTe
     Muls(tmp1, tmp1, beta_, n);
     PipeBarrier<PIPE_V>();
 
-    Muls(tmp2, gate, -1.0f, n);
+    Sigmoid(tmp2, gate, n);
     PipeBarrier<PIPE_V>();
-    Exp(tmp2, tmp2, n);
-    PipeBarrier<PIPE_V>();
-    Adds(tmp2, tmp2, 1.0f, n);
-    PipeBarrier<PIPE_V>();
-
-    Div(y, tmp1, tmp2, n);
+    Mul(y, tmp1, tmp2, n);
     PipeBarrier<PIPE_V>();
 
     if (linearBeta_ > 0.0f) {

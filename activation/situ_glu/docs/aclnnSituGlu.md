@@ -137,7 +137,7 @@ aclnnStatus aclnnSituGlu(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入x。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape必须在入参dim对应的维度上为偶数。</li></ul></td>
+      <td><ul><li>支持空Tensor（输出为对应空Tensor）。</li><li>shape必须在入参dim对应的维度上为偶数。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -187,7 +187,7 @@ aclnnStatus aclnnSituGlu(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的输出y。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape在入参dim对应的维度上为x的一半，其他维度与x一致。</li><li>数据类型与x一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape在入参dim对应的维度上为x的一半，其他维度与x一致。</li><li>数据类型与x一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -497,7 +497,7 @@ REG_OP(SituGlu)
 | ------------ | ---------- | ------------------ |
 | 数据类型 | FLOAT、FLOAT16、BFLOAT16 | 无 |
 | 数据格式 | ND | NA |
-| 空Tensor | 不支持 | NA |
+| 空Tensor | 支持 | NA |
 | 非连续Tensor | 不支持 | NA |
 
 ### 5. HostAPI异常处理
