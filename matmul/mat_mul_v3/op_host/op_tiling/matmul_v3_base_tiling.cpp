@@ -668,6 +668,7 @@ void MatmulV3BaseTiling::CalL1Tiling()
 
 void MatmulV3BaseTiling::DoBasicTiling()
 {
+    OP_LOGI(args_.opName, "DoBasicTiling");
     runInfo_.needUpdate = true;
     basicBlockBaseM_ = (compileInfo_.l0CSize == L0C_SIZE_256_KB) ? BASIC_BLOCK_SIZE_256 : BASIC_BLOCK_SIZE_128;
     ResetBase(runInfo_, compileInfo_.l0CSize, aDtypeSize_);
