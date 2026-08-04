@@ -432,8 +432,6 @@ __aicore__ inline float FusedAdamWKernel<T>::ScalarPow(float x, float y)
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
     float result = outLocal.GetValue(0);
-    PipeBarrier<PIPE_ALL>();
-    ;
     return result;
 }
 
