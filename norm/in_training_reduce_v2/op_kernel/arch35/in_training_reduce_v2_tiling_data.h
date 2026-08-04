@@ -18,7 +18,7 @@
 // AR full_reduce（R 全载）主路径 TilingData。
 // 裁剪自 instance_norm 的 InstanceNormARFullReduceTilingData：
 //   删除 epsilon / avgFactor（本算子输出原始 Σx/Σx²，不除 R、不做 rstd）。
-struct InTrainingReduceV2ARFullReduceTilingData {
+struct INTrainingReduceV2ARFullReduceTilingData {
     uint64_t numN;              // N 轴（a1）
     uint64_t numC;              // C 轴（a0）
     uint64_t numR;              // 规约轴长度 R = H*W（5D: D*H*W）

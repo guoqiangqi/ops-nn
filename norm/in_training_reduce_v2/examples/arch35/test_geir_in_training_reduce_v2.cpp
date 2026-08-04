@@ -170,7 +170,7 @@ int main(int argc, char* argv[])
     input.push_back(tensor_x);
     graph.AddOp(xData);
 
-    auto reduce_op = op::InTrainingReduceV2("in_training_reduce_v2");
+    auto reduce_op = op::INTrainingReduceV2("in_training_reduce_v2");
     reduce_op.set_input_x(xData);
 
     std::vector<Operator> inputs = {xData};

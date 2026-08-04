@@ -21,9 +21,9 @@ using namespace Ops::Base;
 
 namespace ops {
 
-static ge::graphStatus InferShape4InTrainingReduceV2(gert::InferShapeContext* context)
+static ge::graphStatus InferShape4INTrainingReduceV2(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShape4InTrainingReduceV2");
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShape4INTrainingReduceV2");
 
     // 输入 x
     const gert::Shape* x_shape = context->GetInputShape(0);
@@ -50,21 +50,21 @@ static ge::graphStatus InferShape4InTrainingReduceV2(gert::InferShapeContext* co
         }
     }
 
-    OP_LOGD(context->GetNodeName(), "End to do InferShape4InTrainingReduceV2");
+    OP_LOGD(context->GetNodeName(), "End to do InferShape4INTrainingReduceV2");
     return GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataType4InTrainingReduceV2(gert::InferDataTypeContext* context)
+static graphStatus InferDataType4INTrainingReduceV2(gert::InferDataTypeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4InTrainingReduceV2");
+    OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4INTrainingReduceV2");
     // 输出恒 fp32（不随输入 dtype）。
     context->SetOutputDataType(0, ge::DT_FLOAT);
     context->SetOutputDataType(1, ge::DT_FLOAT);
-    OP_LOGD(context->GetNodeName(), "End to do InferDataType4InTrainingReduceV2");
+    OP_LOGD(context->GetNodeName(), "End to do InferDataType4INTrainingReduceV2");
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(InTrainingReduceV2)
-    .InferShape(InferShape4InTrainingReduceV2)
-    .InferDataType(InferDataType4InTrainingReduceV2);
+IMPL_OP_INFERSHAPE(INTrainingReduceV2)
+    .InferShape(InferShape4INTrainingReduceV2)
+    .InferDataType(InferDataType4INTrainingReduceV2);
 } // namespace ops

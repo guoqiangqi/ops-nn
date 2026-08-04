@@ -19,7 +19,7 @@
 
 #include "in_training_reduce_v2_common.h"
 
-namespace InTrainingReduceV2Ops {
+namespace INTrainingReduceV2Ops {
 using namespace AscendC;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::LocalMemBar;
@@ -31,9 +31,9 @@ using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 
 template <typename T_X, typename T_SUM>
-class InTrainingReduceV2SubR {
+class INTrainingReduceV2SubR {
 public:
-    __aicore__ inline InTrainingReduceV2SubR() {}
+    __aicore__ inline INTrainingReduceV2SubR() {}
 
     __aicore__ inline void Init(TPipe& pipe, TBuf<TPosition::VECCALC>& sumPartialBuf,
                                 TBuf<TPosition::VECCALC>& sqPartialBuf, TQue<QuePosition::VECIN, 1>& inQueueX,
@@ -220,5 +220,5 @@ private:
     uint32_t perCoreCnt_{0};
     int64_t blockIdx_{0};
 };
-} // namespace InTrainingReduceV2Ops
+} // namespace INTrainingReduceV2Ops
 #endif // IN_TRAINING_REDUCE_V2_SUB_R_H_

@@ -10,7 +10,7 @@
 # ----------------------------------------------------------------------------
 
 """
-InTrainingReduceV2 golden reference.
+INTrainingReduceV2 golden reference.
 
 语义: InstanceNorm 训练前向 reduce 阶段。对每个 (n, c) 实例，在空间轴上求和/平方和。
   sum        = Σ x        (over spatial axes dim2..end)

@@ -27,7 +27,7 @@ constexpr int64_t FP16_BYTE = 2;
 constexpr uint32_t ULONG_BIT_LEN = 64;
 constexpr uint32_t NUM_2 = 2;
 
-bool InTrainingReduceV2ARFullReduceTiling::IsCapable()
+bool INTrainingReduceV2ARFullReduceTiling::IsCapable()
 {
     // 一期仅 NCHW / NCDHW / ND（NHWC/NDHWC C>1 二期）。
     if (format != FORMAT_NCHW && format != FORMAT_NCDHW && format != FORMAT_ND) {
@@ -91,7 +91,7 @@ bool InTrainingReduceV2ARFullReduceTiling::IsCapable()
 // sub-R 分块 tiling（DESIGN §6.3 路 A）：R 超单次 UB 容量时，按 rFactor 分块搬入，
 // 每块归约累进独立 fp32 累加器，跨块固定顺序树归约。按行(N*C)切核。
 // rFactor 尽量取大 ⇒ numChunks 尽量少 ⇒ 部分和缓存尽量省；VL_FP32 对齐。
-bool InTrainingReduceV2ARFullReduceTiling::DoSubRTiling(uint64_t rAlign, uint64_t binAddQuotient, int64_t elemSize)
+bool INTrainingReduceV2ARFullReduceTiling::DoSubRTiling(uint64_t rAlign, uint64_t binAddQuotient, int64_t elemSize)
 {
     uint64_t usable = aicoreParams_.ubSize - RESERVE_FOR_ALIGN;
     // 输出双 buffer：sum + square_sum，各 CeilAlign(4,32)=32B，×2 buf
@@ -136,11 +136,11 @@ bool InTrainingReduceV2ARFullReduceTiling::DoSubRTiling(uint64_t rAlign, uint64_
     return true;
 }
 
-ge::graphStatus InTrainingReduceV2ARFullReduceTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
+ge::graphStatus INTrainingReduceV2ARFullReduceTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t InTrainingReduceV2ARFullReduceTiling::GetTilingKey() const { return TILINGKEY_AR_FULL_REDUCE; }
+uint64_t INTrainingReduceV2ARFullReduceTiling::GetTilingKey() const { return TILINGKEY_AR_FULL_REDUCE; }
 
-ge::graphStatus InTrainingReduceV2ARFullReduceTiling::PostTiling()
+ge::graphStatus INTrainingReduceV2ARFullReduceTiling::PostTiling()
 {
     context_->SetBlockDim(blockNum_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
@@ -163,6 +163,6 @@ ge::graphStatus InTrainingReduceV2ARFullReduceTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(InTrainingReduceV2, InTrainingReduceV2ARFullReduceTiling,
+REGISTER_OPS_TILING_TEMPLATE(INTrainingReduceV2, INTrainingReduceV2ARFullReduceTiling,
                              IN_TRAINING_REDUCE_V2_AR_FULL_REDUCE_PRIORITY);
 } // namespace optiling

@@ -19,7 +19,7 @@
 #include "arch35/in_training_reduce_v2_ar_full_reduce.h"
 
 using namespace AscendC;
-using namespace InTrainingReduceV2Ops;
+using namespace INTrainingReduceV2Ops;
 
 #define TILINGKEY_AR_FULL_REDUCE 200000
 
@@ -27,10 +27,10 @@ extern "C" __global__ __aicore__ void in_training_reduce_v2(GM_ADDR x, GM_ADDR s
                                                             GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    REGISTER_TILING_DEFAULT(InTrainingReduceV2ARFullReduceTilingData);
+    REGISTER_TILING_DEFAULT(INTrainingReduceV2ARFullReduceTilingData);
     if (TILING_KEY_IS(TILINGKEY_AR_FULL_REDUCE)) {
-        GET_TILING_DATA_WITH_STRUCT(InTrainingReduceV2ARFullReduceTilingData, tilingData, tiling);
-        InTrainingReduceV2ARFullReduce<DTYPE_X> op(&tilingData);
+        GET_TILING_DATA_WITH_STRUCT(INTrainingReduceV2ARFullReduceTilingData, tilingData, tiling);
+        INTrainingReduceV2ARFullReduce<DTYPE_X> op(&tilingData);
         op.Init(x, sum, square_sum);
         op.Process();
     }

@@ -19,7 +19,7 @@
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 
-namespace InTrainingReduceV2Ops {
+namespace INTrainingReduceV2Ops {
 using namespace AscendC;
 // 直接使用 AscendC::Reg（低阶 VF API 的规范命名空间；AscendC::MicroAPI 只是其别名 `namespace MicroAPI = Reg`）。
 // 采用 Reg 而非 MicroAPI 别名：Reg 在 __NPU_ARCH__==3510 恒被填充（reg_compute struct_intf.h），
@@ -69,5 +69,5 @@ __aicore__ inline void StoreOneElementForDtypeTOut(__local_mem__ T_OUT* dst, Reg
 {
     DataCopy<T_OUT, StoreDist::DIST_FIRST_ELEMENT_B32>(dst + offset, src, preg);
 }
-} // namespace InTrainingReduceV2Ops
+} // namespace INTrainingReduceV2Ops
 #endif // IN_TRAINING_REDUCE_V2_COMMON_H_

@@ -40,11 +40,11 @@ namespace ge {
 * @li square_sum: An ND tensor of the same dtype (float32) and shape as output sum.
 */
 
-REG_OP(InTrainingReduceV2)
+REG_OP(INTrainingReduceV2)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(sum, TensorType({DT_FLOAT}))
     .OUTPUT(square_sum, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(InTrainingReduceV2)
+    .OP_END_FACTORY_REG(INTrainingReduceV2)
 } // namespace ge
 
 #endif // OPS_NORM_IN_TRAINING_REDUCE_V2_PROTO_H_

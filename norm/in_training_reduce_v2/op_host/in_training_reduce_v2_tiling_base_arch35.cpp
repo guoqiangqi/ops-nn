@@ -35,10 +35,10 @@ const std::vector<ge::DataType> DTYPE_LIST = {ge::DataType::DT_FLOAT16, ge::Data
 } // namespace
 
 namespace optiling {
-ge::graphStatus InTrainingReduceV2RegbaseTilingBase::GetPlatformInfo()
+ge::graphStatus INTrainingReduceV2RegbaseTilingBase::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    auto compileInfoPtr = reinterpret_cast<const InTrainingReduceV2CompileInfo*>(context_->GetCompileInfo());
+    auto compileInfoPtr = reinterpret_cast<const INTrainingReduceV2CompileInfo*>(context_->GetCompileInfo());
     OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
                 return ge::GRAPH_FAILED);
     vlfp32 = compileInfoPtr->vectorLength / sizeof(float);
@@ -58,10 +58,10 @@ ge::graphStatus InTrainingReduceV2RegbaseTilingBase::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InTrainingReduceV2RegbaseTilingBase::GetShapeAttrsInfo()
+ge::graphStatus INTrainingReduceV2RegbaseTilingBase::GetShapeAttrsInfo()
 {
     if (context_ == nullptr) {
-        OP_LOGE("InTrainingReduceV2", "TilingContext is nullptr.");
+        OP_LOGE("INTrainingReduceV2", "TilingContext is nullptr.");
         return ge::GRAPH_FAILED;
     }
 
@@ -88,7 +88,7 @@ ge::graphStatus InTrainingReduceV2RegbaseTilingBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InTrainingReduceV2RegbaseTilingBase::ParseShapeByFormat()
+ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseShapeByFormat()
 {
     int64_t xDimNum = xStorageShape.GetDimNum();
     // AR 布局 [a1=N, a0=C, r=空间轴]。
@@ -141,7 +141,7 @@ ge::graphStatus InTrainingReduceV2RegbaseTilingBase::ParseShapeByFormat()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InTrainingReduceV2RegbaseTilingBase::CheckDtypeValid()
+ge::graphStatus INTrainingReduceV2RegbaseTilingBase::CheckDtypeValid()
 {
     // 校验 x 数据类型 ∈ {fp16, fp32}
     OP_CHECK_IF(std::find(DTYPE_LIST.begin(), DTYPE_LIST.end(), dataType) == DTYPE_LIST.end(),
@@ -166,7 +166,7 @@ ge::graphStatus InTrainingReduceV2RegbaseTilingBase::CheckDtypeValid()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InTrainingReduceV2RegbaseTilingBase::CheckShapeAllNotNegative(gert::Shape& shape)
+ge::graphStatus INTrainingReduceV2RegbaseTilingBase::CheckShapeAllNotNegative(gert::Shape& shape)
 {
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
         OP_CHECK_IF(shape.GetDim(i) < 0,
@@ -177,9 +177,9 @@ ge::graphStatus InTrainingReduceV2RegbaseTilingBase::CheckShapeAllNotNegative(ge
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InTrainingReduceV2RegbaseTilingBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
+ge::graphStatus INTrainingReduceV2RegbaseTilingBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus InTrainingReduceV2RegbaseTilingBase::GetWorkspaceSize()
+ge::graphStatus INTrainingReduceV2RegbaseTilingBase::GetWorkspaceSize()
 {
     // 计算 workspace 大小
     auto platformInfo = context_->GetPlatformInfo();

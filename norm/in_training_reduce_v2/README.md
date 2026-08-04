@@ -1,4 +1,4 @@
-# InTrainingReduceV2
+# INTrainingReduceV2
 
 ## 产品支持情况
 
@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：InTrainingReduceV2是Instance Normalization（实例归一化）训练前向的reduce（规约）阶段算子，与InTrainingUpdateV2配对使用。对每个实例通道 (n, c)，在其空间维度（4D NCHW的H、W；5D NCDHW的D、H、W）上分别求和与求平方和，输出统计量`sum`（Σx）与`square_sum`（Σx²），规约轴保留（keepdims）。规约仅沿空间轴，N与C保留（区别于[BatchNorm](../batch_norm_v3/README.md)沿N规约）；输出为原始和，不做1/R缩放（均值/方差由下游`InTrainingUpdateV2`阶段计算）。
+- 算子功能：INTrainingReduceV2是Instance Normalization（实例归一化）训练前向的reduce（规约）阶段算子，与InTrainingUpdateV2配对使用。对每个实例通道 (n, c)，在其空间维度（4D NCHW的H、W；5D NCDHW的D、H、W）上分别求和与求平方和，输出统计量`sum`（Σx）与`square_sum`（Σx²），规约轴保留（keepdims）。规约仅沿空间轴，N与C保留（区别于[BatchNorm](../batch_norm_v3/README.md)沿N规约）；输出为原始和，不做1/R缩放（均值/方差由下游`InTrainingUpdateV2`阶段计算）。
 - 计算公式（以4D NCHW为例，5D NCDHW沿D、H、W规约同理）：
 
   $$
@@ -77,4 +77,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| 图模式接口  | [test_geir_in_training_reduce_v2](examples/arch35/test_geir_in_training_reduce_v2.cpp) | 通过GE图模式构建InTrainingReduceV2算子图并执行RunGraph验证。 |
+| 图模式接口  | [test_geir_in_training_reduce_v2](examples/arch35/test_geir_in_training_reduce_v2.cpp) | 通过GE图模式构建INTrainingReduceV2算子图并执行RunGraph验证。 |

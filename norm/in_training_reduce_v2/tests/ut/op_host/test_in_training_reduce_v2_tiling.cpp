@@ -35,10 +35,10 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class InTrainingReduceV2TilingTest : public testing::Test {
+class INTrainingReduceV2TilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "InTrainingReduceV2TilingTest SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "InTrainingReduceV2TilingTest TearDown" << std::endl; }
+    static void SetUpTestCase() { std::cout << "INTrainingReduceV2TilingTest SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "INTrainingReduceV2TilingTest TearDown" << std::endl; }
 };
 
 namespace {
@@ -68,9 +68,9 @@ static uint64_t RunTiling(gert::StorageShape& x_shape, gert::StorageShape& out_s
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
-    optiling::InTrainingReduceV2CompileInfo compile_info;
+    optiling::INTrainingReduceV2CompileInfo compile_info;
 
-    std::string op_type("InTrainingReduceV2");
+    std::string op_type("INTrainingReduceV2");
     if (gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()) == nullptr) {
         return UINT64_MAX;
     }
@@ -139,7 +139,7 @@ static uint64_t RunTiling(gert::StorageShape& x_shape, gert::StorageShape& out_s
 // ---------------------------------------------------------------------------
 // AR_FULL_REDUCE：4D NCHW 典型 shape [4,16,32,32] → TilingKey 200000
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_nchw_200000_001)
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_nchw_200000_001)
 {
     gert::StorageShape x_shape = {{4, 16, 32, 32}, {4, 16, 32, 32}};
     gert::StorageShape out_shape = {{4, 16, 1, 1}, {4, 16, 1, 1}};
@@ -150,7 +150,7 @@ TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_nchw_200000_001)
 // ---------------------------------------------------------------------------
 // AR_FULL_REDUCE：fp16 输入同样走 200000（dtype 由编译期宏分派，不进 key）
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_nchw_fp16_200000_002)
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_nchw_fp16_200000_002)
 {
     gert::StorageShape x_shape = {{2, 8, 16, 16}, {2, 8, 16, 16}};
     gert::StorageShape out_shape = {{2, 8, 1, 1}, {2, 8, 1, 1}};
@@ -161,7 +161,7 @@ TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_nchw_fp16_200000_002)
 // ---------------------------------------------------------------------------
 // AR_FULL_REDUCE：5D NCDHW [2,3,4,5,6] → [2,3,1,1,1]，IsCapable true，200000
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_ncdhw_5d_200000_004)
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_ncdhw_5d_200000_004)
 {
     gert::StorageShape x_shape = {{2, 3, 4, 5, 6}, {2, 3, 4, 5, 6}};
     gert::StorageShape out_shape = {{2, 3, 1, 1, 1}, {2, 3, 1, 1, 1}};
@@ -172,7 +172,7 @@ TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_ncdhw_5d_200000_004)
 // ---------------------------------------------------------------------------
 // AR_FULL_REDUCE：ND format 也被 IsCapable 接受，200000
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_nd_200000_005)
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_nd_200000_005)
 {
     gert::StorageShape x_shape = {{4, 16, 32, 32}, {4, 16, 32, 32}};
     gert::StorageShape out_shape = {{4, 16, 1, 1}, {4, 16, 1, 1}};
@@ -183,7 +183,7 @@ TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_nd_200000_005)
 // ---------------------------------------------------------------------------
 // AR_FULL_REDUCE：退化保留维 N=1/C=1 + 大 R（[1,1,64,64]），tiling 成功
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_keepdim_200000_006)
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_keepdim_200000_006)
 {
     gert::StorageShape x_shape = {{1, 1, 64, 64}, {1, 1, 64, 64}};
     gert::StorageShape out_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
@@ -196,7 +196,7 @@ TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_keepdim_200000_006)
 // 后置校验之前执行，故 N=0（a1=0）必须被前置守卫拦截，返回 GRAPH_FAILED（而非
 // 触发整数除零崩溃）。RunTiling 失败时返回 UINT64_MAX。
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_nd_n0_guard_graph_failed_007)
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_nd_n0_guard_graph_failed_007)
 {
     gert::StorageShape x_shape = {{0, 16, 32, 32}, {0, 16, 32, 32}};
     gert::StorageShape out_shape = {{0, 16, 1, 1}, {0, 16, 1, 1}};
@@ -208,7 +208,7 @@ TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_nd_n0_guard_graph_fai
 // 除零守卫（代码检视 HIGH）：ND format 下 C=0（a0=0）同样在除法前被守卫拦截，
 // 返回 GRAPH_FAILED。此分支仅由新增前置守卫覆盖（后置 a0<=0 检查在除法之后）。
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_nd_c0_guard_graph_failed_008)
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_nd_c0_guard_graph_failed_008)
 {
     gert::StorageShape x_shape = {{4, 0, 32, 32}, {4, 0, 32, 32}};
     gert::StorageShape out_shape = {{4, 0, 1, 1}, {4, 0, 1, 1}};
@@ -221,7 +221,7 @@ TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_nd_c0_guard_graph_fai
 // TilingKey 仍为 200000（同 key + isSubRTiling 标志区分）。
 // fp32 [1,1,316,316] → R=99856，单行全载超 UB → sub-R 分块。
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_nchw_fp32_200000_009)
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_nchw_fp32_200000_009)
 {
     gert::StorageShape x_shape = {{1, 1, 316, 316}, {1, 1, 316, 316}};
     gert::StorageShape out_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
@@ -233,7 +233,7 @@ TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_nchw_fp32_20000
 // sub-R 分块路径：fp16 输入，5D NCDHW，R 超大 → sub-R 分块。
 // [1,1,100,100,100] → R=1,000,000，fp16 elemSize=2 → sub-R。
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_ncdhw_fp16_200000_010)
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_ncdhw_fp16_200000_010)
 {
     gert::StorageShape x_shape = {{1, 1, 100, 100, 100}, {1, 1, 100, 100, 100}};
     gert::StorageShape out_shape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
@@ -244,7 +244,7 @@ TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_ncdhw_fp16_2000
 // ---------------------------------------------------------------------------
 // sub-R 分块路径：ND format，3D [1,1,1000000] → R=1,000,000，fp32 → sub-R。
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_nd_fp32_200000_011)
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_nd_fp32_200000_011)
 {
     gert::StorageShape x_shape = {{1, 1, 1000000}, {1, 1, 1000000}};
     gert::StorageShape out_shape = {{1, 1, 1}, {1, 1, 1}};

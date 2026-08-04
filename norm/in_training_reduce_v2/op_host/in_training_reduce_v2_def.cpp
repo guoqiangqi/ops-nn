@@ -15,9 +15,9 @@
 
 #include "register/op_def_registry.h"
 namespace ops {
-class InTrainingReduceV2 : public OpDef {
+class INTrainingReduceV2 : public OpDef {
 public:
-    explicit InTrainingReduceV2(const char* name) : OpDef(name)
+    explicit INTrainingReduceV2(const char* name) : OpDef(name)
     {
         // 输入 x：dtype {fp16, fp32}，format 一期 NCHW / NCDHW / ND。
         // 输出 sum / square_sum：dtype 恒 DT_FLOAT，format ND。
@@ -55,5 +55,5 @@ public:
         this->AICore().AddConfig("ascend950", aicore_config);
     }
 };
-OP_ADD(InTrainingReduceV2);
+OP_ADD(INTrainingReduceV2);
 } // namespace ops

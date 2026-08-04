@@ -40,16 +40,16 @@ constexpr uint32_t INPUT_X_INDEX = 0;
 constexpr uint32_t OUTPUT_SUM_INDEX = 0;
 constexpr uint32_t OUTPUT_SQUARE_SUM_INDEX = 1;
 
-struct InTrainingReduceV2CompileInfo {
+struct INTrainingReduceV2CompileInfo {
     uint64_t coreNum;      // 系统核数
     uint64_t ubSize;       // UB 空间
     uint32_t vectorLength; // 256
     uint64_t ubBlockSize;  // 32B，UB 的字节对齐单位
 };
 
-class InTrainingReduceV2RegbaseTilingBase : public Ops::NN::Optiling::TilingBaseClass {
+class INTrainingReduceV2RegbaseTilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit InTrainingReduceV2RegbaseTilingBase(gert::TilingContext* context)
+    explicit INTrainingReduceV2RegbaseTilingBase(gert::TilingContext* context)
         : Ops::NN::Optiling::TilingBaseClass(context)
     {}
 
@@ -88,16 +88,16 @@ protected:
     gert::Shape xStorageShape;
 };
 
-class InTrainingReduceV2ARFullReduceTiling : public InTrainingReduceV2RegbaseTilingBase {
+class INTrainingReduceV2ARFullReduceTiling : public INTrainingReduceV2RegbaseTilingBase {
 public:
-    explicit InTrainingReduceV2ARFullReduceTiling(gert::TilingContext* context)
-        : InTrainingReduceV2RegbaseTilingBase(context)
+    explicit INTrainingReduceV2ARFullReduceTiling(gert::TilingContext* context)
+        : INTrainingReduceV2RegbaseTilingBase(context)
     {}
-    ~InTrainingReduceV2ARFullReduceTiling() override = default;
+    ~INTrainingReduceV2ARFullReduceTiling() override = default;
 
     void Reset(gert::TilingContext* context) override
     {
-        InTrainingReduceV2RegbaseTilingBase::Reset(context);
+        INTrainingReduceV2RegbaseTilingBase::Reset(context);
         blockNum_ = 0;
         binaryAddQuotient = 0;
     }
@@ -113,7 +113,7 @@ private:
     bool DoSubRTiling(uint64_t rAlign, uint64_t binAddQuotient, int64_t elemSize);
 
     int64_t binaryAddQuotient;
-    InTrainingReduceV2ARFullReduceTilingData td_;
+    INTrainingReduceV2ARFullReduceTilingData td_;
 };
 
 } // namespace optiling

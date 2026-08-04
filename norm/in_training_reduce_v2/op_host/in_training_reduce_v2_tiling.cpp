@@ -16,20 +16,20 @@
 #include "in_training_reduce_v2_tiling.h"
 
 namespace optiling {
-static ge::graphStatus Tiling4InTrainingReduceV2(gert::TilingContext* context)
+static ge::graphStatus Tiling4INTrainingReduceV2(gert::TilingContext* context)
 {
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
         return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
     }
-    OP_LOGE(context, "InTrainingReduceV2 is not supported on the current chip!");
+    OP_LOGE(context, "INTrainingReduceV2 is not supported on the current chip!");
     return ge::GRAPH_FAILED;
 }
 
-static ge::graphStatus TilingPrepare4InTrainingReduceV2(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepare4INTrainingReduceV2(gert::TilingParseContext* context)
 {
-    OP_LOGD(context, "TilingPrepare4InTrainingReduceV2 enter.");
+    OP_LOGD(context, "TilingPrepare4INTrainingReduceV2 enter.");
 
-    auto compileInfo = context->GetCompiledInfo<InTrainingReduceV2CompileInfo>();
+    auto compileInfo = context->GetCompiledInfo<INTrainingReduceV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
@@ -56,12 +56,12 @@ static ge::graphStatus TilingPrepare4InTrainingReduceV2(gert::TilingParseContext
                         static_cast<uint32_t>(compileInfo->vectorLength)),
                 return ge::GRAPH_FAILED);
 
-    OP_LOGD(context, "TilingPrepare4InTrainingReduceV2 exit.");
+    OP_LOGD(context, "TilingPrepare4INTrainingReduceV2 exit.");
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(InTrainingReduceV2)
-    .Tiling(Tiling4InTrainingReduceV2)
-    .TilingParse<InTrainingReduceV2CompileInfo>(TilingPrepare4InTrainingReduceV2);
+IMPL_OP_OPTILING(INTrainingReduceV2)
+    .Tiling(Tiling4INTrainingReduceV2)
+    .TilingParse<INTrainingReduceV2CompileInfo>(TilingPrepare4INTrainingReduceV2);
 
 } // namespace optiling

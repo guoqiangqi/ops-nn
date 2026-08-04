@@ -20,7 +20,7 @@
 #include "in_training_reduce_v2_common.h"
 #include "in_training_reduce_v2_sub_r.h"
 
-namespace InTrainingReduceV2Ops {
+namespace INTrainingReduceV2Ops {
 using namespace AscendC;
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadDist;
@@ -35,11 +35,11 @@ using AscendC::Reg::UpdateMask;
 constexpr uint32_t ALIGN_32_FACTOR = 32;
 
 template <typename T_X>
-class InTrainingReduceV2ARFullReduce {
+class INTrainingReduceV2ARFullReduce {
 public:
     using T_SUM = float; // 输出恒 fp32
 
-    __aicore__ inline InTrainingReduceV2ARFullReduce(const InTrainingReduceV2ARFullReduceTilingData* tilingData)
+    __aicore__ inline INTrainingReduceV2ARFullReduce(const INTrainingReduceV2ARFullReduceTilingData* tilingData)
     {
         blockIdx_ = GetBlockIdx();
         blockNum_ = GetBlockNum();
@@ -169,7 +169,7 @@ private:
     // ==================== sub-R 分块路径 ====================
     __aicore__ inline void ProcessSubR()
     {
-        InTrainingReduceV2SubR<T_X, T_SUM> subR;
+        INTrainingReduceV2SubR<T_X, T_SUM> subR;
         subR.Init(pipe_, sumPartialBuf_, sqPartialBuf_, inQueueX_, outQueueSum_, outQueueSquareSum_, xGm_, sumGm_,
                   squareSumGm_, static_cast<uint32_t>(numN_), static_cast<uint32_t>(numC_),
                   static_cast<uint32_t>(numR_), rFactor_, numChunks_, tailLen_, static_cast<uint32_t>(perCoreCnt_),
@@ -496,5 +496,5 @@ private:
     uint32_t numChunks_{0};
     uint32_t tailLen_{0};
 };
-} // namespace InTrainingReduceV2Ops
+} // namespace INTrainingReduceV2Ops
 #endif // IN_TRAINING_REDUCE_V2_AR_FULL_REDUCE_H_

@@ -25,17 +25,17 @@
 #include "ut_op_common.h"
 #include "ut_op_util.h"
 
-class InTrainingReduceV2InferTest : public testing::Test {
+class INTrainingReduceV2InferTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "InTrainingReduceV2InferTest SetUp" << std::endl; }
+    static void SetUpTestCase() { std::cout << "INTrainingReduceV2InferTest SetUp" << std::endl; }
 
-    static void TearDownTestCase() { std::cout << "InTrainingReduceV2InferTest TearDown" << std::endl; }
+    static void TearDownTestCase() { std::cout << "INTrainingReduceV2InferTest TearDown" << std::endl; }
 };
 
 // ---------------------------------------------------------------------------
 // InferShape：4D NCHW 典型 shape [4,16,32,32] → sum/square_sum [4,16,1,1]
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2InferTest, infer_shape_float_nchw_4d_001)
+TEST_F(INTrainingReduceV2InferTest, infer_shape_float_nchw_4d_001)
 {
     using namespace ge;
     auto input_x_shape = vector<int64_t>({4, 16, 32, 32});
@@ -44,7 +44,7 @@ TEST_F(InTrainingReduceV2InferTest, infer_shape_float_nchw_4d_001)
 
     std::vector<int64_t> expected_output_shape = vector<int64_t>({4, 16, 1, 1});
 
-    auto test_op = op::InTrainingReduceV2("InTrainingReduceV2");
+    auto test_op = op::INTrainingReduceV2("INTrainingReduceV2");
     TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
 
     EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
@@ -57,7 +57,7 @@ TEST_F(InTrainingReduceV2InferTest, infer_shape_float_nchw_4d_001)
 // ---------------------------------------------------------------------------
 // InferShape：4D NCHW 保留维退化 N=1 / C=1（[1,1,8,8] → [1,1,1,1]）
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2InferTest, infer_shape_float_nchw_4d_keepdim_002)
+TEST_F(INTrainingReduceV2InferTest, infer_shape_float_nchw_4d_keepdim_002)
 {
     using namespace ge;
     auto input_x_shape = vector<int64_t>({1, 1, 8, 8});
@@ -66,7 +66,7 @@ TEST_F(InTrainingReduceV2InferTest, infer_shape_float_nchw_4d_keepdim_002)
 
     std::vector<int64_t> expected_output_shape = vector<int64_t>({1, 1, 1, 1});
 
-    auto test_op = op::InTrainingReduceV2("InTrainingReduceV2");
+    auto test_op = op::INTrainingReduceV2("INTrainingReduceV2");
     TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
 
     EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
@@ -79,7 +79,7 @@ TEST_F(InTrainingReduceV2InferTest, infer_shape_float_nchw_4d_keepdim_002)
 // ---------------------------------------------------------------------------
 // InferShape：5D NCDHW [N,C,D,H,W] → [N,C,1,1,1]
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2InferTest, infer_shape_float_ncdhw_5d_003)
+TEST_F(INTrainingReduceV2InferTest, infer_shape_float_ncdhw_5d_003)
 {
     using namespace ge;
     auto input_x_shape = vector<int64_t>({2, 3, 4, 5, 6});
@@ -88,7 +88,7 @@ TEST_F(InTrainingReduceV2InferTest, infer_shape_float_ncdhw_5d_003)
 
     std::vector<int64_t> expected_output_shape = vector<int64_t>({2, 3, 1, 1, 1});
 
-    auto test_op = op::InTrainingReduceV2("InTrainingReduceV2");
+    auto test_op = op::INTrainingReduceV2("INTrainingReduceV2");
     TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCDHW, shape_range_x);
 
     EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
@@ -101,10 +101,10 @@ TEST_F(InTrainingReduceV2InferTest, infer_shape_float_ncdhw_5d_003)
 // ---------------------------------------------------------------------------
 // InferDataType：输入 fp32 → 输出恒 DT_FLOAT
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2InferTest, infer_dtype_float32_to_float32)
+TEST_F(INTrainingReduceV2InferTest, infer_dtype_float32_to_float32)
 {
     using namespace ge;
-    auto test_op = op::InTrainingReduceV2("InTrainingReduceV2");
+    auto test_op = op::INTrainingReduceV2("INTrainingReduceV2");
     test_op.UpdateInputDesc("x", create_desc({4, 16, 32, 32}, ge::DT_FLOAT));
 
     EXPECT_EQ(InferDataTypeTest(test_op), ge::GRAPH_SUCCESS);
@@ -115,10 +115,10 @@ TEST_F(InTrainingReduceV2InferTest, infer_dtype_float32_to_float32)
 // ---------------------------------------------------------------------------
 // InferDataType：输入 fp16 → 输出恒 DT_FLOAT（不随输入变）
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2InferTest, infer_dtype_float16_to_float32)
+TEST_F(INTrainingReduceV2InferTest, infer_dtype_float16_to_float32)
 {
     using namespace ge;
-    auto test_op = op::InTrainingReduceV2("InTrainingReduceV2");
+    auto test_op = op::INTrainingReduceV2("INTrainingReduceV2");
     test_op.UpdateInputDesc("x", create_desc({4, 16, 32, 32}, ge::DT_FLOAT16));
 
     EXPECT_EQ(InferDataTypeTest(test_op), ge::GRAPH_SUCCESS);
@@ -129,14 +129,14 @@ TEST_F(InTrainingReduceV2InferTest, infer_dtype_float16_to_float32)
 // ---------------------------------------------------------------------------
 // InferShape：动态 shape -1（部分已知维度）
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2InferTest, infer_shape_dynamic_minus1_004)
+TEST_F(INTrainingReduceV2InferTest, infer_shape_dynamic_minus1_004)
 {
     using namespace ge;
     auto input_x_shape = vector<int64_t>({-1, -1, 32, 32});
     std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{1, 16}, {1, 16}, {32, 32}, {32, 32}};
     auto input_x_dtype = DT_FLOAT;
 
-    auto test_op = op::InTrainingReduceV2("InTrainingReduceV2");
+    auto test_op = op::INTrainingReduceV2("INTrainingReduceV2");
     TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_NCHW, shape_range_x);
 
     EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
@@ -151,14 +151,14 @@ TEST_F(InTrainingReduceV2InferTest, infer_shape_dynamic_minus1_004)
 // ---------------------------------------------------------------------------
 // InferShape：动态 shape -2（UNKNOWN_RANK）
 // ---------------------------------------------------------------------------
-TEST_F(InTrainingReduceV2InferTest, infer_shape_dynamic_minus2_005)
+TEST_F(INTrainingReduceV2InferTest, infer_shape_dynamic_minus2_005)
 {
     using namespace ge;
     auto input_x_shape = vector<int64_t>({-2});
     std::vector<std::pair<int64_t, int64_t>> shape_range_x;
     auto input_x_dtype = DT_FLOAT;
 
-    auto test_op = op::InTrainingReduceV2("InTrainingReduceV2");
+    auto test_op = op::INTrainingReduceV2("INTrainingReduceV2");
     TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_ND, shape_range_x);
 
     EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
