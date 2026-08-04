@@ -30,13 +30,6 @@ namespace Conv {
 
 bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
 {
-    // See Conv3DDXV2KernelSplitTiling::IsCapable. The full-load variant uses
-    // the same destination-typed KernelSplit workspace and is therefore also
-    // unsafe for independently typed dual outputs.
-    if (opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
-        return false;
-    }
-
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;
