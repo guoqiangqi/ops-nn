@@ -1260,7 +1260,8 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      32,
      1024,
-     "1 256 256 256 256 1 16 16 1 16 16 1 3 3 1 1 1 1 1 0 0 1 1 1 1 1 1 1 8 2 2 1 1 1 128 128 128 16 8 16 1 1 0 48 65536 0 1 1 128 8 512 1 32 128 128 128 1 0 16 0 1 0 "}};
+     "1 256 256 256 256 1 16 16 1 16 16 1 3 3 1 1 1 1 1 0 0 1 1 1 1 1 1 1 8 2 2 1 1 1 128 128 128 16 8 16 1 1 0 48 "
+     "65536 0 1 1 128 8 512 1 32 128 128 128 1 0 16 0 1 0 "}};
 
 static void ThreadFunc(const Conv3DBpFilterV2TilingTestParam* params, size_t testcase_num, size_t thread_idx,
                        size_t thread_num)
