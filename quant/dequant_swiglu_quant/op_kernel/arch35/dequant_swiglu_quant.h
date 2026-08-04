@@ -298,12 +298,11 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
                 }
             }
 
-            if (realDimx_ <= 0) {
-                continue;
-            }
             // inDimx x的元素总数 / x的-1维shape，也即按照-1维的循环次数，也即总行数（按照二维理解）
             if (groupIndex == cuGroupIdx) {
-                ProcessSingleGroupPerCore(realGroupIndex, realDimx_, groupOffset_);
+                if (realDimx_ > 0) {
+                    ProcessSingleGroupPerCore(realGroupIndex, realDimx_, groupOffset_);
+                }
                 cuGroupIdx += tl_->maxCoreNum;
             }
             groupOffset_ += realDimx_;
