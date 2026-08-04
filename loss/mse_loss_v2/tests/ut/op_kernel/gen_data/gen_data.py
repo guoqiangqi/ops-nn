@@ -32,6 +32,9 @@ def get_cpu_data(data_shape, input_predict, input_target, reduction):
 def gen_data_and_golden(data_shape, data_range, dtype, reduction):
     range_lo, range_hi = ast.literal_eval(data_range)
     data_shape = ast.literal_eval(data_shape)
+    # 固定种子：UT 每次输入必须一致，否则失败不可复现、无法回放定位；
+    # 更要紧的是边界语义会靠运气覆盖（某些分支只在特定取值区间才走到）。
+    np.random.seed(0)
     input_predict = np.random.uniform(range_lo, range_hi, data_shape).astype(dtype)
     input_target = np.random.uniform(range_lo, range_hi, data_shape).astype(dtype)
     output = get_cpu_data(data_shape, input_predict, input_target, reduction)
