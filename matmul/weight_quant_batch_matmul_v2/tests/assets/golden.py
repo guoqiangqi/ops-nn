@@ -9,6 +9,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+import torch
 import numpy as np
 import en_dtypes
 import ml_dtypes
@@ -22,8 +23,18 @@ np_fp8_e4m3 = ml_dtypes.float8_e4m3fn
 np_fp8_e5m2 = ml_dtypes.float8_e5m2
 np_int4 = ml_dtypes.int4
 
+_TORCH_TO_NP_DTYPE = {
+    torch.bfloat16: np_bfloat16,
+    torch.float8_e4m3fn: np_fp8_e4m3,
+    torch.float8_e5m2: np_fp8_e5m2,
+}
+
 __golden__ = {
-    "kernel": {"weight_quant_batch_matmul_v2": "weight_quant_batch_matmul_v2_golden"}
+    "kernel": {"weight_quant_batch_matmul_v2": "weight_quant_batch_matmul_v2_golden"},
+    "aclnn": {
+        "aclnnWeightQuantBatchMatmulV2": "aclnn_weight_quant_batch_matmul_v2_golden",
+        "aclnnWeightQuantBatchMatmulV3": "aclnn_weight_quant_batch_matmul_v2_golden",
+    },
 }
 
 # 参数命名与算子定义的对应关系:
@@ -603,3 +614,78 @@ def _nz_to_nd(data, dtype_str, ori_shape=None):
         target_N = ori_shape[-1]
         data = data[..., :target_M, :target_N]
     return data
+
+
+# ----------------------------------------------------------------------------
+# ACLNN golden wrapper
+# ACLNN 流程传入 torch.Tensor (非 torch 原生 dtype 时为 numpy),
+# 需转换为 numpy 后复用 kernel golden 计算逻辑.
+# ----------------------------------------------------------------------------
+
+
+def _torch_to_numpy(t):
+    """Convert torch.Tensor to numpy.ndarray, preserving dtype via ml_dtypes/en_dtypes."""
+    if t is None:
+        return None
+    if isinstance(t, torch.Tensor):
+        np_dtype = _TORCH_TO_NP_DTYPE.get(t.dtype)
+        if np_dtype is not None:
+            return t.view(torch.int16 if t.dtype == torch.bfloat16 else torch.int8).numpy().view(np_dtype)
+        return t.numpy()
+    return np.asarray(t)
+
+
+def _extract_output_dtype(tensor_dtypes):
+    """Extract output dtype (last tensor) from tensor_dtypes nested tuple."""
+    if not tensor_dtypes:
+        return "float16"
+    last = tensor_dtypes[-1]
+    if isinstance(last, (list, tuple)):
+        return _extract_output_dtype(last)
+    return last if last is not None else "float16"
+
+
+def aclnn_weight_quant_batch_matmul_v2_golden(
+    x,
+    weight,
+    antiquantScale,
+    antiquantOffsetOptional=None,
+    quantScaleOptional=None,
+    quantOffsetOptional=None,
+    biasOptional=None,
+    antiquantGroupSize=0,
+    y=None,
+    **kwargs,
+):
+    """ACLNN golden for aclnnWeightQuantBatchMatmulV2/V3.
+
+    Receives torch.Tensor inputs (or numpy for non-torch dtypes),
+    converts to numpy and delegates to the kernel golden.
+    Parameter names follow aclnnWeightQuantBatchMatmulV2GetWorkspaceSize.
+    y is the output placeholder (not used in golden computation).
+    """
+    x_np = _torch_to_numpy(x)
+    weight_np = _torch_to_numpy(weight)
+    scale_np = _torch_to_numpy(antiquantScale)
+    offset_np = _torch_to_numpy(antiquantOffsetOptional) if antiquantOffsetOptional is not None else None
+    q_scale_np = _torch_to_numpy(quantScaleOptional) if quantScaleOptional is not None else None
+    q_offset_np = _torch_to_numpy(quantOffsetOptional) if quantOffsetOptional is not None else None
+    bias_np = _torch_to_numpy(biasOptional) if biasOptional is not None else None
+
+    out_dtype = _extract_output_dtype(kwargs.get("tensor_dtypes", ()))
+    inner_kwargs = dict(kwargs)
+    inner_kwargs["output_dtypes"] = [out_dtype]
+
+    gs = int(antiquantGroupSize) if antiquantGroupSize is not None else 0
+
+    return weight_quant_batch_matmul_v2_golden(
+        x_np,
+        weight_np,
+        scale_np,
+        offset_np,
+        q_scale_np,
+        q_offset_np,
+        bias_np,
+        antiquant_group_size=gs,
+        **inner_kwargs,
+    )
