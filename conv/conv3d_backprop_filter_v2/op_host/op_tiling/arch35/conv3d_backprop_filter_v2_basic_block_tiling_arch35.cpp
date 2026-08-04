@@ -28,10 +28,11 @@
 #include "conv/common/op_host/op_tiling/convbp_tiling_debug_util.h"
 #include "runtime_kb_api.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_base_numblocks_decision.h"
+#include "op_common/op_host/util/platform_util.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 using namespace optiling::conv_ops_tiling;
-using Ops::Base::GetVRegSize;
+
 namespace {
 constexpr size_t Y_INDEX = 2;
 constexpr size_t FILTER_INDEX = 0;
