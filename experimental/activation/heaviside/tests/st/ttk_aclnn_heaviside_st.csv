@@ -1,0 +1,4 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,output_tensor_indexes,input_data_ranges,precision_tolerances,absolute_precision
+aclnnHeaviside_fp16,aclnnHeaviside,"((128,),(128,),(128,))","('float16','float16','float16')","(2,)","((-4,4),(-4,4))","((0,0),)",0
+aclnnHeaviside_bf16,aclnnHeaviside,"((64,256),(64,256),(64,256))","('bfloat16','bfloat16','bfloat16')","(2,)","((-4,4),(-4,4))","((0,0),)",0
+aclnnHeaviside_zero_fp32,aclnnHeaviside,"((32,),(32,),(32,))","('float32','float32','float32')","(2,)","((0,0),(-5,5))","((0,0),)",0
