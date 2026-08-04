@@ -486,7 +486,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
             // x * quant_scale
             if constexpr (hasQuantScale_) {
                 if (tl_->quantScaleIsOne) {
-                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist_BRC_B32>(vreg1, qScalePtr);
+                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg1, qScalePtr);
                     AscendC::MicroAPI::Mul(vreg0, vreg0, vreg1, maskTail);
                 } else {
                     auto qScaleAddr = qScalePtr + j * sizePerRepeat;
