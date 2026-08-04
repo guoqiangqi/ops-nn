@@ -46,16 +46,18 @@ protected:
     static void TearDownTestCase() { cout << "quantize_add_layer_norm_apt_test TearDown\n" << endl; }
 };
 
-// full_load policy: (37, 1300), bias elewise; keys 8001(mul) / 8011(div per_channel) / 8021(per_tensor)
+// full_load policy: (8, 800), bias elewise, 2 cores; keys 8001(mul) / 8011(div per_channel) / 8021(per_tensor)
+// shape sized so all InitBuffer pools fit the tikicpulib UB limit (256KB):
+//   4 queues(2*R*C*4B) + y(2*R*C) + x32(R*C*4B) + gamma/beta/scale/offset(C*4B) < 262144
 TEST_F(quantize_add_layer_norm_apt_test, test_case_fp32_full_load)
 {
     system("cp -rf "
            "../../../../norm/quantize_add_layer_norm/tests/ut/op_kernel/quantize_add_layer_norm_data ./");
     system("chmod -R 755 ./quantize_add_layer_norm_data/");
-    system("cd ./quantize_add_layer_norm_data/ && python3 gen_data.py '(37, 1300)' '(1300)' 'float32'");
+    system("cd ./quantize_add_layer_norm_data/ && python3 gen_data.py '(8, 800)' '(800)' 'float32'");
 
-    int N = 37;
-    int D = 1300;
+    int N = 8;
+    int D = 800;
     size_t inputByteSize = N * D * sizeof(float);
     size_t weightByteSize = D * sizeof(float);
     size_t yByteSize = N * D * sizeof(int8_t);
@@ -72,7 +74,7 @@ TEST_F(quantize_add_layer_norm_apt_test, test_case_fp32_full_load)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(64);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t blockDim = 2;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     std::string fileName = "./quantize_add_layer_norm_data/float32_input_";
@@ -86,16 +88,16 @@ TEST_F(quantize_add_layer_norm_apt_test, test_case_fp32_full_load)
 
     QuantizeAddLayerNormRegbaseTilingData* tilingDatafromBin =
         reinterpret_cast<QuantizeAddLayerNormRegbaseTilingData*>(tiling);
-    tilingDatafromBin->rowsPerCore = N;
-    tilingDatafromBin->rowsPerTailCore = N;
-    tilingDatafromBin->rowsPerLoop = N;
+    tilingDatafromBin->rowsPerCore = N / blockDim;
+    tilingDatafromBin->rowsPerTailCore = N / blockDim;
+    tilingDatafromBin->rowsPerLoop = N / blockDim;
     tilingDatafromBin->cols = D;
     tilingDatafromBin->colsPerLoop = D;
     tilingDatafromBin->colsLoopCount = 1;
     tilingDatafromBin->colsTail = D;
-    tilingDatafromBin->binaryAddNum = 1024; // FindFloorPowerTwo(1300)
-    tilingDatafromBin->binaryAddK = 0;     // 1024 / VL_FP32_UT = 16 <= VL_FP32_UT
-    tilingDatafromBin->binaryAddLastNum = 1024 / VL_FP32_UT;
+    tilingDatafromBin->binaryAddNum = 512; // FindFloorPowerTwo(800)
+    tilingDatafromBin->binaryAddK = 0;    // 512 / VL_FP32_UT = 8 <= VL_FP32_UT
+    tilingDatafromBin->binaryAddLastNum = 512 / VL_FP32_UT;
     tilingDatafromBin->eps = 1e-5;
     tilingDatafromBin->outputX = 1;
 
@@ -138,17 +140,18 @@ TEST_F(quantize_add_layer_norm_apt_test, test_case_fp32_full_load)
     AscendC::GmFree(tiling);
 }
 
-// welford policy: (37, 13000) cut into 2 cols slices; keys 8101(mul) / 8111(div) / 8121(per_tensor)
+// welford policy: (8, 6400) cut into 2 cols slices, 2 cores; keys 8101(mul) / 8111(div) / 8121(per_tensor)
+// per-slice UB ~ 74*C bytes (C = colsPerLoopAlign); C = 3200 keeps the pool under the 256KB sim limit
 TEST_F(quantize_add_layer_norm_apt_test, test_case_fp32_welford)
 {
     system("cp -rf "
            "../../../../norm/quantize_add_layer_norm/tests/ut/op_kernel/quantize_add_layer_norm_data ./");
     system("chmod -R 755 ./quantize_add_layer_norm_data/");
-    system("cd ./quantize_add_layer_norm_data/ && python3 gen_data.py '(37, 13000)' '(13000)' 'float32'");
+    system("cd ./quantize_add_layer_norm_data/ && python3 gen_data.py '(8, 6400)' '(6400)' 'float32'");
 
-    int N = 37;
-    int D = 13000;
-    int colsPerLoop = 6500;
+    int N = 8;
+    int D = 6400;
+    int colsPerLoop = 3200;
     size_t inputByteSize = N * D * sizeof(float);
     size_t weightByteSize = D * sizeof(float);
     size_t yByteSize = N * D * sizeof(int8_t);
@@ -165,7 +168,7 @@ TEST_F(quantize_add_layer_norm_apt_test, test_case_fp32_welford)
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(64);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
+    uint32_t blockDim = 2;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     std::string fileName = "./quantize_add_layer_norm_data/float32_input_";
@@ -179,16 +182,16 @@ TEST_F(quantize_add_layer_norm_apt_test, test_case_fp32_welford)
 
     QuantizeAddLayerNormRegbaseTilingData* tilingDatafromBin =
         reinterpret_cast<QuantizeAddLayerNormRegbaseTilingData*>(tiling);
-    tilingDatafromBin->rowsPerCore = N;
-    tilingDatafromBin->rowsPerTailCore = N;
+    tilingDatafromBin->rowsPerCore = N / blockDim;
+    tilingDatafromBin->rowsPerTailCore = N / blockDim;
     tilingDatafromBin->rowsPerLoop = 1;
     tilingDatafromBin->cols = D;
     tilingDatafromBin->colsPerLoop = colsPerLoop;
     tilingDatafromBin->colsLoopCount = 2;
-    tilingDatafromBin->colsTail = colsPerLoop; // 13000 % 6500 == 0 -> aligned finalize
-    tilingDatafromBin->binaryAddNum = 4096;    // FindFloorPowerTwo(6500)
-    tilingDatafromBin->binaryAddK = 0;         // 4096 / VL_FP32_UT = 64 <= VL_FP32_UT
-    tilingDatafromBin->binaryAddLastNum = 4096 / VL_FP32_UT;
+    tilingDatafromBin->colsTail = colsPerLoop; // 6400 % 3200 == 0 -> aligned finalize
+    tilingDatafromBin->binaryAddNum = 2048;    // FindFloorPowerTwo(3200)
+    tilingDatafromBin->binaryAddK = 0;         // 2048 / VL_FP32_UT = 32 <= VL_FP32_UT
+    tilingDatafromBin->binaryAddLastNum = 2048 / VL_FP32_UT;
     tilingDatafromBin->eps = 1e-5;
     tilingDatafromBin->outputX = 1;
 
