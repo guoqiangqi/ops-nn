@@ -72,10 +72,10 @@ void RepeatInterleaveTilingKernelNorm::GetUbFactor()
     totalRepeatSum_ = yShape_.GetDim(axis_);
     // 核数不满一半，继续切分CP轴
     int64_t cpAxis = 2;
-    if ((usedCoreNum_ < totalCoreNum_ / DOUBLE) &&
-        (mergedDim_[cpAxis] * ge::GetSizeByDataType(inputDtype_) > MIN_CP_THRESHOLD)) {
-        SplitCP();
-    }
+    // if ((usedCoreNum_ < totalCoreNum_ / DOUBLE) &&
+    //     (mergedDim_[cpAxis] * ge::GetSizeByDataType(inputDtype_) > MIN_CP_THRESHOLD)) {
+    //     SplitCP();
+    // }
     // CP轴切分后，核数还是不满，则切分repeats shape
     if ((usedCoreNum_ < totalCoreNum_ / DOUBLE) &&
         (repeatShape_.GetDim(0) > MIN_SHAPE_THRESHOLD || (mergedDim_[cpAxis] == 1 && repeatShape_.GetDim(0) != 1)) &&
