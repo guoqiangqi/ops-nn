@@ -31,7 +31,7 @@
 
 using Ops::NN::Optiling::RecursiveSum;
 using namespace optiling::conv_ops_tiling;
-
+using Ops::Base::GetVRegSize;
 namespace {
 constexpr size_t Y_INDEX = 2;
 constexpr size_t FILTER_INDEX = 0;
