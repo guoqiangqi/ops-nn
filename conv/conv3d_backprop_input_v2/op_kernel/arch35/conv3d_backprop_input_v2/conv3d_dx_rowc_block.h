@@ -411,8 +411,8 @@ protected:
             this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
         }
 
-        this->dedx_.Iterate<false>(false, false);
-        this->dedx_.GetTensorC<false>(this->yGm_[this->offsetC_], 0);
+        this->dedx_.template Iterate<false>(false, false);
+        this->dedx_.template GetTensorC<false>(this->yGm_[this->offsetC_], 0);
         this->dedx_.ctx.isFirstIter_ = true;
     }
 
