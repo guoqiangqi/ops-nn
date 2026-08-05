@@ -259,7 +259,7 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     self->ctx.biasBTBuf_ = self->ctx.biasBTQue_.template DeQue<typename Intf::L0cT>();
 }
 
-template <class Intf, bool dualOutput = false>
+template <class Intf>
 __aicore__ inline void FullLoadToScaleL1(Intf* self)
 {
     if ASCEND_IS_AIV_SHOULD_RETURN {
@@ -274,7 +274,7 @@ __aicore__ inline void FullLoadToScaleL1(Intf* self)
     DataCopyPad<typename Intf::ScaleT>(useScaleL1, self->ctx.scaleGlobal_, dataCopyParams, padParams);
     self->ctx.scaleL1Que_.EnQue(useScaleL1);
     self->ctx.scaleL1Buf_ = self->ctx.scaleL1Que_.template DeQue<typename Intf::ScaleT>();
-    if constexpr (dualOutput) {
+    if (self->ctx.hasSecondOutput_) {
         LocalTensor<typename Intf::ScaleT> useScale1L1 =
             self->ctx.scale1L1Que_.template AllocTensor<typename Intf::ScaleT>();
         DataCopyPad<typename Intf::ScaleT>(useScale1L1, self->ctx.scale1Global_, dataCopyParams, padParams);
