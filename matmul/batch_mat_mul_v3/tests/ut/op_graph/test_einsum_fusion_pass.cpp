@@ -104,10 +104,16 @@ bool CheckMatMulAdj(const GNode& matmulNode, bool expectedAdjX1, bool expectedAd
     bool adjX1 = false;
     bool adjX2 = false;
     if (matmulNode.GetAttr("adj_x1", adjX1) != GRAPH_SUCCESS) {
-        matmulNode.GetAttr("transpose_x1", adjX1);
-        matmulNode.GetAttr("transpose_x2", adjX2);
+        if (matmulNode.GetAttr("transpose_x1", adjX1) != GRAPH_SUCCESS) {
+            return false;
+        }
+        if (matmulNode.GetAttr("transpose_x2", adjX2) != GRAPH_SUCCESS) {
+            return false;
+        }
     } else {
-        matmulNode.GetAttr("adj_x2", adjX2);
+        if (matmulNode.GetAttr("adj_x2", adjX2) != GRAPH_SUCCESS) {
+            return false;
+        }
     }
     return adjX1 == expectedAdjX1 && adjX2 == expectedAdjX2;
 }
@@ -1259,7 +1265,7 @@ TEST_F(EinsumPassTest, verifyDynamicAbcdEb2AecdDeepTopology)
     bool port0Valid = (port0Type == "Data" || port0Type == "Reshape" || port0Type == "FlattenV2" ||
                        port0Type == "TransposeD" || port0Type == "Transpose");
     bool port1Valid = (port1Type == "Reshape" || port1Type == "FlattenV2" || port1Type == "Transpose" ||
-                       port0Type == "TransposeD");
+                       port1Type == "TransposeD");
     EXPECT_TRUE(port0Valid) << "port0 type=" << port0Type;
     EXPECT_TRUE(port1Valid) << "port1 type=" << port1Type;
     GNode finalNode;
