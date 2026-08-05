@@ -808,7 +808,7 @@ class QuantBatchMatmulV3TestSpec:
 
             if out_dtype != "int8":
                 scale = np.zeros(deq_scale_shape, np.uint64)
-                scale |= np.uint64(uint32_deq_scale)
+                scale |= uint32_deq_scale.astype(np.uint64)
             else:
                 # INT8 输出需要 offset
                 s9_offset = 0
@@ -828,8 +828,8 @@ class QuantBatchMatmulV3TestSpec:
                         else s9_offset
                     )
                 scale = np.zeros(deq_scale_shape, np.uint64)
-                scale |= np.uint64(uint32_deq_scale)
-                scale |= np.uint64(s9_offset << 37)
+                scale |= uint32_deq_scale.astype(np.uint64)
+                scale |= (np.asarray(s9_offset, dtype=np.int64) << 37).astype(np.uint64)
                 scale |= 1 << 46
 
             if scale_orig_dtype == "int64":

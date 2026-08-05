@@ -23,6 +23,8 @@ quant_batch_matmul_v4 kernel golden 实现 (仅覆盖 Ascend 950 场景)。
 
 import os
 import sys
+import warnings
+
 import numpy as np
 
 # Import common utilities
@@ -347,6 +349,13 @@ def compute_int4_asymmetrical(
 
     公式: out = x1Scale * sum_g (matmul(x1_g, x2_g) - sum(x1_g)*x2Offset_g) * x2Scale_g
     """
+    if transpose_x1:
+        warnings.warn(
+            "INT4_ASYMMETRICAL: transpose_x1=True not supported by kernel "
+            "(transA=false constraint)",
+            stacklevel=2,
+        )
+
     GROUP_SIZE_K = 256
 
     x1_f = x1.astype(np.int32)
