@@ -359,7 +359,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
                 // x的数据类型变换之后，对齐点变化了，应该用xTypeUb参数
                 auto x1Addr = x1Ptr + i * xLastAlign_ + j * sizePerRepeat;
                 auto x2Addr = x2Ptr + i * xLastAlign_ + j * sizePerRepeat;
-                auto dstAddr = tmpXPtr + i * xLastAlign_ + j * sizePerRepeat;
+                auto dstAddr = tmpXPtr + i * xLastAlignB32_ + j * sizePerRepeat;
                 // vreg0 -> x1, vreg10 -> x2
                 // bf16和float16场景下需要修改，新增搬运模板参数DIST_UNPACK_B16
                 if constexpr (ifXIntIndex_) {
@@ -479,7 +479,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
 
             // 先处理尾块
             uint16_t j = repeatTimes - 1;
-            auto tmpXAddr = tmpXPtr + i * xLastAlign_ + j * sizePerRepeat;
+            auto tmpXAddr = tmpXPtr + i * xLastAlignB32_ + j * sizePerRepeat;
             AscendC::MicroAPI::DataCopy(vreg0, tmpXAddr);
 
             // x * quant_scale
@@ -496,7 +496,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
 
             // 整块处理
             for (uint16_t j = 0; j < static_cast<uint16_t>(repeatTimes - 1); j++) {
-                auto tmpXAddr = tmpXPtr + i * xLastAlign_ + j * sizePerRepeat;
+                auto tmpXAddr = tmpXPtr + i * xLastAlignB32_ + j * sizePerRepeat;
                 AscendC::MicroAPI::DataCopy(vreg0, tmpXAddr);
 
                 // x * quant_scale
@@ -566,7 +566,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
             for (uint16_t j = 0; j < repeatTimes; j++) {
                 mask = AscendC::MicroAPI::UpdateMask<uint32_t>(width);
 
-                auto tmpXAddr = tmpXPtr + i * xLastAlign_ + j * sizePerRepeat;
+                auto tmpXAddr = tmpXPtr + i * xLastAlignB32_ + j * sizePerRepeat;
                 auto yAddr = yPtr + i * yLastAlign_ + j * sizePerRepeat;
                 auto yFp4Addr = yFp4Ptr + i * yLastAlignB4_ + j * sizePerRepeat / FP4_WEIGHT;
 
