@@ -127,8 +127,11 @@ aclnnStatus aclnnNonzeroV2GetWorkspaceSize(const aclTensor* self, aclTensor* out
     outC->SetOriginalShape(outViewShape);
 
     // 调用主体计算函数
-    out = l0op::Nonzero(selfContiguous, outC, uniqueExecutor.get(), true);
-    CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    outC = l0op::Nonzero(selfContiguous, outC, uniqueExecutor.get(), true);
+    CHECK_RET(outC != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto viewCopyResult = l0op::ViewCopy(outC, out, uniqueExecutor.get());
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
