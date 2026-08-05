@@ -42,6 +42,8 @@ struct GatherTransInfo {
     uint64_t ncFactor{0};
     uint64_t ncOuter{0};
     uint64_t ncTail{0};
+    uint64_t ncBatch{0};
+    uint64_t tileNum{0};
     uint64_t blockFactor{0};
     uint64_t blockTail{0};
     uint64_t useCoreNum{0};
@@ -60,7 +62,7 @@ public:
     ge::graphStatus PostTiling() override;
 
 private:
-    uint64_t CalOccupySize();
+    uint64_t CalOccupySize(uint64_t ncBatch) const;
     void CalBlockFactor();
     void SetTilingData();
     void PrintTilingData() const;

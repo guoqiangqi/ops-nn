@@ -71,6 +71,7 @@ bool AdaptiveAvgPool3dParaPoolTiling::IsCapable()
     ubUseEnough = ubUseEnough && (wiDataLen % avgComptuteInfo_.alignNum) > (avgComptuteInfo_.alignNum / DOUBLE);
 
     bool isCapable = isKernelSizeMeet && isNcLenEnough && isUbSizeEnough && ubUseEnough;
+    // bool isCapable = isKernelSizeMeet && isNcLenEnough && isUbSizeEnough;
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dParaPoolTiling IsCapable check: %s",
             isCapable ? "true" : "false");
     return isCapable;

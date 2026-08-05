@@ -140,6 +140,7 @@ public:
     int64_t ncFactor = 1;
     int64_t ncOuter = 1;
     int64_t ncTail = 1;
+    int64_t ncBatch = 1;
     int64_t maxInputSize = 1;
     int64_t maxTransSize = 1;
     int64_t maxDimOut = 1;
