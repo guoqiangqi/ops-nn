@@ -76,9 +76,6 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> transQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> transOutQue_;
 
-    TBuf<QuePosition::VECCALC> computeSrcBuf_;
-    TBuf<QuePosition::VECCALC> computeAccumBuf_;
-
     GlobalTensor<T> gradInputGm_;
     GlobalTensor<T> yGm_;
 
@@ -121,9 +118,6 @@ private:
     int64_t inputQueBufferSize_ = 1;
     int64_t transQueBufferSize_ = 1;
     int64_t transOutQueBufferSize_ = 1;
-
-    int64_t computeSrcBufferSize_ = 0;
-    int64_t computeAccumBufferSize_ = 0;
 
     int64_t highAxisIndex_ = 0;
     int64_t hAxisIndex_ = 0;
@@ -200,16 +194,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTil
     inputQueBufferSize_ = tilingData.inputQueBufferSize;
     transQueBufferSize_ = tilingData.transQueBufferSize;
     transOutQueBufferSize_ = tilingData.transOutQueBufferSize;
-
-    if constexpr (std::is_same_v<T, float>) {
-        computeSrcBufferSize_ = 0;
-        computeAccumBufferSize_ = 0;
-    } else {
-        computeSrcBufferSize_ = (transQueBufferSize_ / static_cast<int64_t>(sizeof(T))) *
-                                static_cast<int64_t>(sizeof(COMPUTE_TYPE));
-        computeAccumBufferSize_ = (transOutQueBufferSize_ / static_cast<int64_t>(sizeof(T))) *
-                                  static_cast<int64_t>(sizeof(COMPUTE_TYPE));
-    }
 }
 
 template <typename T, typename INDEX>
@@ -238,11 +222,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, inputQueBufferSize_);
     pipe_.InitBuffer(transQue_, BUFFER_NUM, transQueBufferSize_);
     pipe_.InitBuffer(transOutQue_, BUFFER_NUM, transOutQueBufferSize_);
-
-    if constexpr (!std::is_same_v<T, float>) {
-        pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
-        pipe_.InitBuffer(computeAccumBuf_, computeAccumBufferSize_);
-    }
 }
 
 template <typename T, typename INDEX>
@@ -634,14 +613,21 @@ template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeWithFp32Acc()
 {
     LocalTensor<T> srcLocalT = transQue_.DeQue<T>();
-    LocalTensor<COMPUTE_TYPE> srcLocal = computeSrcBuf_.Get<COMPUTE_TYPE>();
-    LocalTensor<COMPUTE_TYPE> dstLocal = computeAccumBuf_.Get<COMPUTE_TYPE>();
+    LocalTensor<COMPUTE_TYPE> srcLocal = srcLocalT.template ReinterpretCast<COMPUTE_TYPE>();
+    LocalTensor<COMPUTE_TYPE> dstLocal = transOutQue_.AllocTensor<COMPUTE_TYPE>();
 
     const uint32_t srcElemCount = static_cast<uint32_t>(highAxisAligned_ * inputColNum_);
     const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * highAxisAligned_);
 
-    Cast(srcLocal, srcLocalT, RoundMode::CAST_NONE, srcElemCount);
-    __VEC_SCOPE__ { MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>(); }
+    const uint32_t computeVfLen = static_cast<uint32_t>(COMPUTE_VF_LEN);
+    const uint32_t castLoopNum = (srcElemCount + computeVfLen - 1) / computeVfLen;
+    for (uint32_t loop = castLoopNum; loop > 0; --loop) {
+        const uint32_t castOffset = (loop - 1) * computeVfLen;
+        const uint32_t remain = srcElemCount - castOffset;
+        const uint32_t curCount = remain > computeVfLen ? computeVfLen : remain;
+        Cast(srcLocal[castOffset], srcLocalT[castOffset], RoundMode::CAST_NONE, curCount);
+    }
+    PIPE_V_S();
 
     Duplicate(dstLocal, static_cast<COMPUTE_TYPE>(0), dstElemCount);
     __VEC_SCOPE__ { MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>(); }
@@ -698,12 +684,13 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
         }
     }
 
-    LocalTensor<T> dstLocalT = transOutQue_.AllocTensor<T>();
-    Cast(dstLocalT, dstLocal, RoundMode::CAST_RINT, dstElemCount);
+    PIPE_V_S();
+
+    Cast(dstLocal.template ReinterpretCast<T>(), dstLocal, RoundMode::CAST_RINT, dstElemCount);
     PIPE_V_S();
 
     transQue_.FreeTensor(srcLocalT);
-    transOutQue_.EnQue(dstLocalT);
+    transOutQue_.EnQue(dstLocal.template ReinterpretCast<T>());
 }
 
 template <typename T, typename INDEX>
