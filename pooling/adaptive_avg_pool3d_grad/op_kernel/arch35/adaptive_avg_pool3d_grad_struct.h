@@ -143,7 +143,7 @@ struct AdaptiveAvgPool3dGradKsizeOneTilingDataV35 {
     int64_t tailCoreTailUbFactor = 0;
 };
 
-// NcPlane tiling data (NCDHW, NC large + gradDHW small)
+// NcPlane tiling data (NCDHW, NC large + gradDHW small, batch NC vectorized)
 struct AdaptiveAvgPool3dGradNcPlaneTilingDataV35 {
     int64_t nDim = 0;
     int64_t cDim = 0;
@@ -156,7 +156,8 @@ struct AdaptiveAvgPool3dGradNcPlaneTilingDataV35 {
     int64_t usedCoreNum = 0;
     int64_t ncPerCore = 0;
     int64_t ncLastCore = 0;
-    int64_t ubFactorNC = 0;
+    int64_t ncBatch = 0;
+    int64_t ncBatchAligned = 0;
     int64_t inPlaneSize = 0;
     int64_t outPlaneSize = 0;
 };
