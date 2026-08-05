@@ -25,6 +25,7 @@ namespace {
 constexpr uint32_t WORKSPACE_16MBYTE_SIZE = 16 * 1024 * 1024;
 }
 
+
 namespace optiling {
 constexpr int64_t FP32_MODE = 1;
 constexpr int64_t FP16_MODE = 2;
