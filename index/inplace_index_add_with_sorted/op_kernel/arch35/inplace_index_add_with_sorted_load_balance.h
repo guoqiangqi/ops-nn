@@ -426,14 +426,15 @@ private:
     {
         int64_t slot = coreId_ * LB_WS_ROWS_PER_CORE + wsRow;
         auto wsIndexLocal = wsIndexBuf_.Get<int32_t>();
-        wsIndexLocal.SetValue(slot, idx);
+        // MTE3 requires an aligned UB source; the GM slot carries the per-core offset.
+        wsIndexLocal.SetValue(0, idx);
 
         event_t eventIDSToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
         SetFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
         WaitFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
 
         DataCopyExtParams extParams = {(uint16_t)1, static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0};
-        DataCopyPad(wsIndexGm_[slot], wsIndexLocal[slot], extParams);
+        DataCopyPad(wsIndexGm_[slot], wsIndexLocal, extParams);
 
         event_t eventIDMTE3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
         SetFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
