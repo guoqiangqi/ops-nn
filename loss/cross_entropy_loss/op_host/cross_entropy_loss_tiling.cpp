@@ -53,7 +53,7 @@ CrossEntropyLossTilingData crossEntropyLossTiling;
 
 static void PrintInfo(const gert::TilingContext* context)
 {
-    auto nodeName = context;
+    auto nodeName = context->GetNodeName();
     OP_LOGD(nodeName, ">>>>>>>>>>>>> cross_entropy_loss tiling data begin <<<<<<<<<<<<<");
     OP_LOGD(nodeName, "targetNum = %lu.", crossEntropyLossTiling.get_targetNum());
     OP_LOGD(nodeName, "frontCoreNum = %lu.", crossEntropyLossTiling.get_frontCoreNum());
