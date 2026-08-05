@@ -164,7 +164,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* values, cons
 static bool CheckFormat(const aclTensor* self)
 {
     if (op::IsPrivateFormat(self->GetStorageFormat())) {
-        if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        if (Ops::NN::AclnnUtil::IsRegbase()) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND、NCHW、NHWC、HWCN、NDHWC、NCDHW, self [%s]",
                     ToString(self->GetStorageFormat()).GetString());
             return false;
