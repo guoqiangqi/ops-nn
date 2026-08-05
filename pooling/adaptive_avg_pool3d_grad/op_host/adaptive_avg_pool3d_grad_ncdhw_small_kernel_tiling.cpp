@@ -28,6 +28,7 @@ constexpr uint64_t HIGH_THRESHOLD = 128;
 constexpr uint64_t WINSIZE_THRESHOLD = 16;
 constexpr uint64_t INPUTW_FLOAT_THRESHOLD = 8;
 constexpr uint64_t INPUTW_BFLOAT_THRESHOLD = 16;
+constexpr uint64_t DEGENERATE_DH_THRESHOLD = 2;
 constexpr uint64_t LIMIT = 1;
 
 //保证 nextInner 一定严格变小，避免 while 卡死。
@@ -121,7 +122,8 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
     if (kernelD * kernelH * kernelW >= KERNEL_SIZE_MAX || baseData.inputNCSize < HIGH_THRESHOLD ||
-        gradInputW * gradInputH * gradInputD < WINSIZE_THRESHOLD) {
+        gradInputW * gradInputH * gradInputD < WINSIZE_THRESHOLD ||
+        gradInputD * gradInputH <= DEGENERATE_DH_THRESHOLD) {
         return false;
     }
 
