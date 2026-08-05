@@ -10,7 +10,7 @@
 
 /*!
  * \file l2norm_gated_tiling.h
- * \brief l2norm_gated 的 tiling 类声明。
+ * \brief Tiling class declaration for l2norm_gated.
  */
 #ifndef __OP_HOST_L2NORM_GATED_TILING_H__
 #define __OP_HOST_L2NORM_GATED_TILING_H__
@@ -54,7 +54,7 @@ protected:
     {
         constexpr uint64_t TILING_KEY_DEFAULT = 0;
         constexpr uint64_t TILING_KEY_SMALL_M = 1;
-        // Branch A 特化配置：pre-gate + RMS + hasZ + no-bias
+        // Branch A specialized config: pre-gate + RMS + hasZ + no-bias
         bool branchACompatible = (tilingData_.normBeforeGate == 0) &&
                                  (tilingData_.isRmsNorm != 0) &&
                                  (tilingData_.hasZ != 0) &&

@@ -10,7 +10,7 @@
 
 /*!
  * \file l2norm_gated_proto.cpp
- * \brief InferShape / InferDataType：输出 y 与输入 x 同 shape、同 dtype。
+ * \brief InferShape / InferDataType: output y has the same shape and dtype as input x.
  */
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "exe_graph/runtime/shape.h"
@@ -37,7 +37,7 @@ static ge::graphStatus InferShapeL2normGated(InferShapeContext *context)
         OP_LOGE(opName, "[InferShape] shape is null");
         return ge::GRAPH_FAILED;
     }
-    // y 与 x 同 shape
+    // y has the same shape as x
     size_t dimNum = shapeX->GetDimNum();
     shapeY->SetDimNum(dimNum);
     for (size_t i = 0; i < dimNum; ++i) {
@@ -52,7 +52,7 @@ static ge::graphStatus InferDataTypeL2normGated(gert::InferDataTypeContext *cont
         OP_LOGE("L2normGated", "inference context is null");
         return ge::GRAPH_FAILED;
     }
-    // y 跟随 x 的 dtype
+    // y follows x's dtype
     context->SetOutputDataType(OUTPUT_Y_IDX, context->GetInputDataType(X_INDEX));
     return ge::GRAPH_SUCCESS;
 }

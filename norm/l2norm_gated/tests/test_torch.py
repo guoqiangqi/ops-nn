@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
-# l2norm_gated functional + accuracy test（torch_npu API）
-# depency：cann_ops_nn install is done（pip install dist/cann_ops_nn-1.0.0-*.whl）
-#       + custom_nn vendor install is done（source set_env.bash）
+# l2norm_gated functional + accuracy test (torch_npu API)
+# dependency: cann_ops_nn install is done (pip install dist/cann_ops_nn-1.0.0-*.whl)
+#       + custom_nn vendor install is done (source set_env.bash)
 # source set_env.bash && python3 test_torch.py
 # ---------------------------------------------------------------------------
 import torch
@@ -14,12 +14,12 @@ torch.npu.set_device(0)
 
 
 def q(t):
-    """输入已是 fp16/bf16（NPU），.float() 即得其量化值（fp32），无需再量化。"""
+    """Input is already fp16/bf16 (NPU), .float() gives its quantized value (fp32), no need to re-quantize."""
     return t.float()
 
 
 def golden_l2norm_gated(x, w, b, z, eps, group_size, norm_before_gate, is_rms_norm):
-    """忠实复刻算子语义（RMS/LayerNorm + gate + bias），用量化输入。"""
+    """Faithfully replicates the operator semantics (RMS/LayerNorm + gate + bias), using quantized input."""
     xq, wq = q(x), q(w)
     N = xq.shape[-1]
     gs = group_size if group_size and group_size > 0 else N
@@ -47,7 +47,7 @@ def golden_l2norm_gated(x, w, b, z, eps, group_size, norm_before_gate, is_rms_no
 
 
 def run_case(dtype, M, N, group_size, norm_before_gate, is_rms_norm, has_bias, has_z):
-    # 小幅值确定性输入（对照 C++ aclnn 示例），控制 bf16 量化噪声在 ~1.6e-2
+    # Small-magnitude deterministic inputs (matching C++ aclnn example), controlling bf16 quantization noise at ~1.6e-2
     i = torch.arange(M * N, dtype=torch.float32)
     x = (0.5 * torch.sin(i).reshape(M, N)).to(dtype).npu()
     w = (0.1 * (torch.arange(N, dtype=torch.float32) % 7) + 1.0).to(dtype).npu()
@@ -58,12 +58,12 @@ def run_case(dtype, M, N, group_size, norm_before_gate, is_rms_norm, has_bias, h
         x, w, bias=b, z=z, eps=1e-6,
         group_size=group_size, norm_before_gate=norm_before_gate, is_rms_norm=is_rms_norm,
     )
-    # 功能检查
+    # Functional check
     assert y.shape == x.shape, f"shape mismatch {tuple(y.shape)} != {tuple(x.shape)}"
     assert y.dtype == x.dtype, f"dtype mismatch {y.dtype} != {x.dtype}"
     assert not torch.isnan(y).any(), "output contains NaN"
 
-    # 精度检查（bf16 现实阈值 2e-2，小幅值输入下 ~1.6e-2）
+    # Accuracy check (bf16 realistic threshold 2e-2, ~1.6e-2 for small-magnitude inputs)
     golden = golden_l2norm_gated(x, w, b, z, 1e-6, group_size, norm_before_gate, is_rms_norm)
     max_abs = (y.float().cpu() - golden.cpu()).abs().max().item()
     ok = max_abs <= 2e-2
@@ -73,8 +73,8 @@ def run_case(dtype, M, N, group_size, norm_before_gate, is_rms_norm, has_bias, h
 def main():
     cases = [
         # (dtype, M, N, group_size, nbg, rms, bias, z)
-        # 注意：Branch A (M<=4096, tilingKey=1) 编译期特化，仅支持 RMS+pre-gate+hasZ+no-bias；
-        #       非默认 flag 组合须用 M>4096 (Branch B, 运行时 flag 全支持)。
+        # Note: Branch A (M<=4096, tilingKey=1) is compile-time specialized, only supports RMS+pre-gate+hasZ+no-bias;
+        #       non-default flag combinations must use M>4096 (Branch B, runtime flags fully supported).
         (torch.bfloat16, 128, 128, -1, True, True, False, True),
         (torch.bfloat16, 255, 128, -1, True, True, False, True),
         (torch.bfloat16, 511, 128, -1, True, True, False, True),

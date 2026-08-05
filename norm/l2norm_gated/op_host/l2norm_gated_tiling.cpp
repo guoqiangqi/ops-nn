@@ -10,7 +10,7 @@
 
 /*!
  * \file l2norm_gated_tiling.cpp
- * \brief l2norm_gated 的 tiling 实现。
+ * \brief Tiling implementation for l2norm_gated.
  */
 #include "l2norm_gated_tiling.h"
 #include "op_host/tiling_templates_registry.h"
@@ -29,15 +29,15 @@ const size_t BIAS_INDEX = 2;
 const size_t Z_INDEX = 3;
 const size_t OUTPUT_Y_IDX = 0;
 
-// 属性顺序（与 def.cpp 声明一致）：eps, group_size, norm_before_gate, is_rms_norm
+// Attribute order (consistent with def.cpp declaration): eps, group_size, norm_before_gate, is_rms_norm
 const size_t ATTR_EPS = 0;
 const size_t ATTR_GROUP_SIZE = 1;
 const size_t ATTR_NORM_BEFORE_GATE = 2;
 const size_t ATTR_IS_RMS_NORM = 3;
 
 constexpr int64_t ALIGN_16 = 16;
-constexpr int64_t UB_RESERVE = 16 * 1024;        // UB 预留
-constexpr int64_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;  // 16MB 系统workspace兜底
+constexpr int64_t UB_RESERVE = 16 * 1024;        // UB reserved
+constexpr int64_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;  // 16MB system workspace fallback
 constexpr int64_t TILE_ROWS_MAX = 32768;
 
 // Zone reuse padding (bytes) to avoid bank group conflicts on 2201
@@ -95,7 +95,7 @@ ge::graphStatus L2normGatedTiling::AnalyzeShapesAndAttrs()
         return ge::GRAPH_FAILED;
     }
 
-    // dtype：按输入 x 的真实 dtype 推导（0=bfloat16, 1=float16）
+    // dtype: derived from input x's actual dtype (0=bfloat16, 1=float16)
     int16_t dtypeFlag = 0;  // 0=bfloat16, 1=float16
     const auto *xDesc = context_->GetInputDesc(X_INDEX);
     if (xDesc == nullptr) {
@@ -113,7 +113,7 @@ ge::graphStatus L2normGatedTiling::AnalyzeShapesAndAttrs()
         return ge::GRAPH_FAILED;
     }
 
-    // 属性
+    // Attributes
     float eps = 1e-6f;
     int64_t groupSizeAttr = -1;
     bool normBeforeGate = false;
@@ -142,7 +142,7 @@ ge::graphStatus L2normGatedTiling::AnalyzeShapesAndAttrs()
     int64_t ngroups = N / groupSize;
     int64_t groupAligned = (groupSize + ALIGN_16 - 1) / ALIGN_16 * ALIGN_16;  // == groupSize
 
-    // 可选输入：bias / z（通过 GetOptionalInputTensor 判空 + 元素数）
+    // Optional inputs: bias / z (null check via GetOptionalInputTensor + element count)
     bool hasBias = false;
     bool hasZ = false;
     const auto *biasTensor = context_->GetOptionalInputTensor(BIAS_INDEX);
@@ -165,7 +165,7 @@ ge::graphStatus L2normGatedTiling::AnalyzeShapesAndAttrs()
     tilingData_.normBeforeGate = normBeforeGate ? 1 : 0;
     tilingData_.isRmsNorm = isRmsNorm ? 1 : 0;
     tilingData_.dtype = dtypeFlag;
-    // 方案 1：doubleBuffer 由 DoOpTiling 根据 M<=4096 分流设置（Branch B=1, Branch A=0）。
+    // Plan 1: doubleBuffer is set by DoOpTiling based on M<=4096 branch (Branch B=1, Branch A=0).
     return ge::GRAPH_SUCCESS;
 }
 
@@ -180,14 +180,14 @@ ge::graphStatus L2normGatedTiling::GetShapeAttrsInfo()
 
 ge::graphStatus L2normGatedTiling::DoOpTiling()
 {
-    // 元素大小（bf16/fp16 均为 2B）
+    // Element size (bf16/fp16 are both 2B)
     constexpr int64_t elemBytes = 2;
     constexpr int64_t fpBytes = 4;
     int64_t gAligned = tilingData_.groupAligned;
     int64_t bytesPerLow = gAligned * elemBytes;
     int64_t bytesPerFp = gAligned * fpBytes;
 
-    // 方案 1：Branch dispatch by M<=4096 (matches GetTilingKey in tiling.h)
+    // Plan 1: Branch dispatch by M<=4096 (matches GetTilingKey in tiling.h)
     bool isSmallM = (tilingData_.M <= 4096);
     // Branch B (M>4096): single-buffer (bufferNum=1). Double-buffer (num=2) was tested but
     // causes 2x max_abs precision regression on 910B (3.125e-02 → 6.25e-02 > 5e-2 tol). Dropped.
@@ -201,7 +201,7 @@ ge::graphStatus L2normGatedTiling::DoOpTiling()
                      (tilingData_.isRmsNorm != 0) && (tilingData_.hasZ != 0) &&
                      (tilingData_.normBeforeGate == 0) && (tilingData_.hasBias == 0);
 
-    // 每 tile 行的 UB 开销（TBuf 部分，不随 bufferNum 变化）
+    // UB cost per tile row (TBuf part, does not change with bufferNum)
     // Zone reuse: floatA + floatBC(shared) = 2*bytesPerFp; no zone reuse: floatA + floatB + floatC = 3*bytesPerFp
     int64_t tbufFpPerRow = zoneReuse ? (2 * bytesPerFp) : (3 * bytesPerFp);
     int64_t tbufPerRow = tbufFpPerRow + fpBytes;  // + rstd (one fp32 per row, approx)
@@ -209,14 +209,14 @@ ge::graphStatus L2normGatedTiling::DoOpTiling()
         tbufPerRow += bytesPerFp;  // gateFp (TBuf, not doubled)
     }
 
-    // 每 tile 行的 queued UB 开销（inQueueX + outQueue + inQueueZ if hasZ）
-    // 双缓冲时 queued 部分翻倍
+    // Queued UB cost per tile row (inQueueX + outQueue + inQueueZ if hasZ)
+    // Queued part doubles with double buffering
     int64_t queuedPerRow = bytesPerLow        // inQueueX
                          + bytesPerLow        // outQueue
                          + (tilingData_.hasZ ? bytesPerLow : 0);  // inQueueZ
     int64_t perRow = queuedPerRow * bufferNum + tbufPerRow;
 
-    // 固定开销（每组一次，与 tileRows 无关）
+    // Fixed cost (once per group, independent of tileRows)
     int64_t fixed = bytesPerLow + bytesPerFp;  // weightLow + weightFp
     if (tilingData_.hasBias) {
         fixed += bytesPerLow + bytesPerFp;     // biasLow + biasFp
@@ -231,7 +231,7 @@ ge::graphStatus L2normGatedTiling::DoOpTiling()
     int64_t tileRows = (perRow > 0) ? (availForRows / perRow) : 1;
     if (tileRows > TILE_ROWS_MAX) { tileRows = TILE_ROWS_MAX; }
     if (tileRows >= ALIGN_16) {
-        tileRows = (tileRows / ALIGN_16) * ALIGN_16;  // 向下对齐到 16
+        tileRows = (tileRows / ALIGN_16) * ALIGN_16;  // round down to 16
     }
     if (tileRows < 1) { tileRows = 1; }
     tilingData_.tileRows = tileRows;
@@ -240,7 +240,7 @@ ge::graphStatus L2normGatedTiling::DoOpTiling()
 
 ge::graphStatus L2normGatedTiling::GetWorkspaceSize()
 {
-    // 本算子全部计算在 UB 内完成，无需 user workspace；保留 16MB 系统兜底。
+    // All computation for this operator is done within UB; no user workspace needed. 16MB system fallback retained.
     workspaceSize_ = SYS_WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
@@ -248,7 +248,7 @@ ge::graphStatus L2normGatedTiling::GetWorkspaceSize()
 ge::graphStatus L2normGatedTiling::PostTiling()
 {
     int64_t aivNum = static_cast<int64_t>(compileInfo_.aivNum);
-    constexpr int64_t MIN_ROWS_PER_CORE = 32;   // 交叉点经验值，可按 sweep 调
+    constexpr int64_t MIN_ROWS_PER_CORE = 32;   // Empirical crossover point, adjustable via sweep
     // int64_t blkNum = std::ceil(tilingData_.M/tilingData_.tileRows);
     int64_t blkNum = std::ceil(tilingData_.M/MIN_ROWS_PER_CORE);
     blkNum = std::min(blkNum, aivNum);
@@ -286,7 +286,7 @@ ge::graphStatus L2normGatedTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-// tiling 调度入口：委托给 TilingBaseClass（由 REGISTER_OPS_TILING_TEMPLATE 注册到 TilingRegistry）
+// Tiling dispatch entry: delegates to TilingBaseClass (registered to TilingRegistry via REGISTER_OPS_TILING_TEMPLATE)
 static ge::graphStatus L2normGatedTilingFunc(gert::TilingContext *context)
 {
     OP_TILING_CHECK(context == nullptr, OPS_REPORT_CUBE_INNER_ERR("L2normGated", "context is null"),
@@ -294,7 +294,7 @@ static ge::graphStatus L2normGatedTilingFunc(gert::TilingContext *context)
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-// tiling parse 阶段：校验编译信息
+// Tiling parse phase: validate compile info
 static ge::graphStatus TilingPrepareForL2normGated(gert::TilingParseContext *context)
 {
     OP_TILING_CHECK(context == nullptr, OPS_REPORT_CUBE_INNER_ERR("L2normGated", "context is null"),

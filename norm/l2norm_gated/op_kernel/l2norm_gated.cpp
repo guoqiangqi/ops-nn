@@ -10,7 +10,7 @@
 
 /*!
  * \file l2norm_gated.cpp
- * \brief l2norm_gated 算子 kernel 入口（纯 vector，AIV_ONLY）。
+ * \brief l2norm_gated operator kernel entry (pure vector, AIV_ONLY).
  */
 #include "l2norm_gated.h"
 #include "l2norm_gated_tiling_data.h"
@@ -26,7 +26,7 @@ extern "C" __global__ __aicore__ void l2norm_gated(
     GET_TILING_DATA(tilingData, tilingGM);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
-    (void)workspaceGM;  // 本算子无 user workspace，全部计算在 UB 内完成
+    (void)workspaceGM;  // This operator has no user workspace; all computation is done within UB
 
     // Declare supported tiling keys for opbuild precompiler discovery (two independent binaries).
     TILING_KEY_IS(0);   // DEFAULT: Branch B (Zone reuse, M>4096)

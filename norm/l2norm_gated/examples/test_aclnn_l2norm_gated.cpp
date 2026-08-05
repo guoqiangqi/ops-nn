@@ -10,11 +10,11 @@
 
 /*!
  * \file test_aclnn_l2norm_gated.cpp
- * \brief l2norm_gated 功能+精度验证：调用 aclnnL2normGated，与 C++ CPU golden (RMS+pre-gate) 比对。
+ * \brief l2norm_gated functional + accuracy verification: calls aclnnL2normGated, compares with C++ CPU golden (RMS+pre-gate).
  *
- * 测试路径：RMSNorm + pre-gate(norm_before_gate=false) + hasZ + no-bias（vllm AscendRMSNormGated 实际用例）。
- *   gate = z * sigmoid(z); pre-gate: x <- x*gate; rstd = 1/sqrt(mean(x²)+eps); y = x*rstd*weight。
- * 覆盖 Branch A (M<=4096, tilingKey=1) 与 Branch B (M>4096, tilingKey=0)。
+ * Test path: RMSNorm + pre-gate(norm_before_gate=false) + hasZ + no-bias (vllm AscendRMSNormGated actual use case).
+ *   gate = z * sigmoid(z); pre-gate: x <- x*gate; rstd = 1/sqrt(mean(x²)+eps); y = x*rstd*weight.
+ * Covers Branch A (M<=4096, tilingKey=1) and Branch B (M>4096, tilingKey=0).
  */
 #include <iostream>
 #include <vector>
@@ -35,7 +35,7 @@
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
-// ---------- bf16 <-> float 转换 ----------
+// ---------- bf16 <-> float conversion ----------
 static uint16_t FloatToBf16(float f)
 {
     uint32_t u;
@@ -99,8 +99,9 @@ static int CreateBf16AclTensor(const std::vector<T>& hostFloatData, const std::v
 }
 
 // CPU golden: RMSNorm + pre-gate + hasZ + no-bias
-// 输入先量化到 bf16 再回 float，与算子（接收 bf16 输入、fp32 计算）看到的一致，
-// 从而只比对最终 fp32→bf16 cast 误差（~bf16 ULP），而非 bf16 输入量化误差。
+// Input is first quantized to bf16 then back to float, matching what the operator sees
+// (receives bf16 input, computes in fp32), so only the final fp32→bf16 cast error (~bf16 ULP)
+// is compared, not the bf16 input quantization error.
 static float Qbf16(float f) { return Bf16ToFloat(FloatToBf16(f)); }
 
 static void GoldenRmsGatedPre(const std::vector<float>& x, const std::vector<float>& w,
@@ -140,7 +141,7 @@ int main()
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-    // RMS + pre-gate + hasZ + no-bias; 覆盖 Branch A (M<=4096) 与 Branch B (M>4096)
+    // RMS + pre-gate + hasZ + no-bias; covers Branch A (M<=4096) and Branch B (M>4096)
     std::vector<TestCase> cases = {
         {1, 128, "M=1 BranchA"},
         {64, 128, "M=64 BranchA"},
@@ -157,13 +158,13 @@ int main()
         std::vector<int64_t> wShape = {N};
         std::vector<int64_t> yShape = {M, N};
 
-        // 构造 float 输入（确定性）
+        // Construct float inputs (deterministic)
         std::vector<float> xF(M * N), wF(N), zF(M * N);
         for (int64_t i = 0; i < M * N; ++i) { xF[i] = 0.5f * std::sin(static_cast<float>(i)); }
         for (int64_t i = 0; i < N; ++i) { wF[i] = 0.1f * static_cast<float>(i % 7) + 1.0f; }
         for (int64_t i = 0; i < M * N; ++i) { zF[i] = std::cos(static_cast<float>(i)); }
 
-        // CPU golden (用 float 原值，规避 bf16 量化)
+        // CPU golden (using original float values, avoiding bf16 quantization)
         std::vector<float> golden;
         GoldenRmsGatedPre(xF, wF, zF, 1e-6f, M, N, golden);
 
@@ -179,7 +180,7 @@ int main()
         CHECK_RET(CreateBf16AclTensor(xF, xShape, &xDev, &xT) == 0, LOG_PRINT("create x failed\n"); continue);
         CHECK_RET(CreateBf16AclTensor(wF, wShape, &wDev, &wT) == 0, LOG_PRINT("create w failed\n"); continue);
         CHECK_RET(CreateBf16AclTensor(zF, xShape, &zDev, &zT) == 0, LOG_PRINT("create z failed\n"); continue);
-        // y 输出占位（device 内存）
+        // y output placeholder (device memory)
         auto yBytes = static_cast<int64_t>(M * N * sizeof(uint16_t));
         CHECK_RET(aclrtMalloc(&yDev, yBytes, ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS,
                   LOG_PRINT("malloc y failed\n"); continue);
@@ -210,12 +211,12 @@ int main()
         ret = aclrtSynchronizeStream(stream);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("[%s] sync failed. ERROR: %d\n", tc.tag, ret); continue);
 
-        // 拷回 y
+        // Copy back y
         std::vector<uint16_t> yBf16(M * N);
         ret = aclrtMemcpy(yBf16.data(), yBytes, yDev, yBytes, ACL_MEMCPY_DEVICE_TO_HOST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("[%s] memcpy y failed\n", tc.tag); continue);
 
-        // 比对
+        // Compare
         float maxAbs = 0.0f;
         for (int64_t i = 0; i < M * N; ++i) {
             float a = Bf16ToFloat(yBf16[i]);
@@ -224,7 +225,7 @@ int main()
             if (d > maxAbs) { maxAbs = d; }
         }
         if (maxAbs > worstAbs) { worstAbs = maxAbs; }
-        const float tol = 2e-2f;  // bf16 现实阈值
+        const float tol = 2e-2f;  // bf16 realistic threshold
         bool ok = maxAbs <= tol;
         LOG_PRINT("[%s] max_abs=%.4e  %s\n", tc.tag, maxAbs, ok ? "PASS" : "FAIL");
         if (ok) { ++nPass; }

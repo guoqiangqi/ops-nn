@@ -10,9 +10,9 @@
 
 /*!
  * \file l2norm_gated_tiling_data.h
- * \brief l2norm_gated 的 tiling 数据结构（host 侧填充，kernel 侧读取）。
+ * \brief Tiling data structure for l2norm_gated (filled on host side, read on kernel side).
  *
- * kernel 侧 dispatch 由 TILING_KEY_VAR 编译期完成，不读 doubleBuffer 字段。
+ * Kernel-side dispatch is done at compile time via TILING_KEY_VAR; the doubleBuffer field is not read.
  */
 #ifndef L2NORM_GATED_TILING_DATA_H
 #define L2NORM_GATED_TILING_DATA_H
@@ -23,19 +23,19 @@ namespace L2normGated {
     constexpr uint64_t STRUCT_ALIGNAS = 8;
     #pragma pack(push, 8)
     struct alignas(STRUCT_ALIGNAS) L2normGatedTilingData {
-        int64_t M;                 // 输入行数（输入 flatten 为 [M, N] 后的 M）
-        int64_t N;                 // 输入列数（hidden_size）
-        int64_t groupSize;         // 单组列数（group_size，默认 = N，即单组）
+        int64_t M;                 // Number of input rows (M after input is flattened to [M, N])
+        int64_t N;                 // Number of input columns (hidden_size)
+        int64_t groupSize;         // Columns per group (group_size, default = N, i.e., single group)
         int64_t ngroups;           // N / groupSize
-        int64_t groupAligned;      // 对齐到 ALIGN_SIZE 的 groupSize（要求 groupSize % 16 == 0，故 == groupSize）
-        int64_t tileRows;          // UB 内单 tile 行数
+        int64_t groupAligned;      // groupSize aligned to ALIGN_SIZE (requires groupSize % 16 == 0, so == groupSize)
+        int64_t tileRows;          // Number of rows per tile in UB
         float   eps;               // epsilon
-        int16_t hasBias;           // 是否有 bias
-        int16_t hasZ;              // 是否有门控 z
-        int16_t normBeforeGate;    // 门控位置：1=先归一化后门控(post-gate)，0=先门控后归一化(pre-gate，默认)
-        int16_t isRmsNorm;         // 1=RMSNorm，0=LayerNorm（含均值）
-        int16_t dtype;             // 0=bfloat16, 1=float16（fp32 暂不支持，见 README D6）
-        int16_t doubleBuffer;      // 1=Branch B 双缓冲（bufferNum=2，tileRows 减半）；0=Branch A 单缓冲
+        int16_t hasBias;           // Whether bias is present
+        int16_t hasZ;              // Whether gate z is present
+        int16_t normBeforeGate;    // Gate position: 1=normalize-then-gate (post-gate), 0=gate-then-normalize (pre-gate, default)
+        int16_t isRmsNorm;         // 1=RMSNorm, 0=LayerNorm (includes mean)
+        int16_t dtype;             // 0=bfloat16, 1=float16 (fp32 not yet supported, see README D6)
+        int16_t doubleBuffer;      // 1=Branch B double buffer (bufferNum=2, tileRows halved); 0=Branch A single buffer
     };
     #pragma pack(pop)
 }  // namespace L2normGated

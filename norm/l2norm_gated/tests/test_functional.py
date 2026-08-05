@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# 功能验证：新 AscendC 算子 l2norm_gated 能跑通、输出 shape/dtype 正确、无 NaN。
+# Functional verification: new AscendC operator l2norm_gated can run, output shape/dtype is correct, no NaN.
 
 import sys
 import torch
 
 try:
-    import xops  # noqa: F401  注册 torch.ops.custom.npu_l2norm_gated
+    import xops  # noqa: F401  Registers torch.ops.custom.npu_l2norm_gated
 except Exception as e:
-    print(f"[ERROR] 无法导入 xops 扩展：{e}", file=sys.stderr)
+    print(f"[ERROR] Failed to import xops extension: {e}", file=sys.stderr)
     sys.exit(2)
 
 FN = torch.ops.custom.npu_l2norm_gated
@@ -41,10 +41,10 @@ def main():
         (torch.bfloat16, 192, 128, -1, True, True, False, True),
         # (torch.bfloat16, 64, 512, -1, True, True, True, True),
         # (torch.bfloat16, 1024, 2048, 512, False, True, False, True),
-        # (torch.bfloat16, 1024, 2048, -1, False, False, False, True),   # LayerNorm 路径
+        # (torch.bfloat16, 1024, 2048, -1, False, False, False, True),   # LayerNorm path
         # (torch.float16, 64, 512, -1, False, True, False, True),
         # (torch.float16, 4096, 8192, -1, False, True, False, True),
-        # (torch.bfloat16, 64, 512, -1, False, True, False, False),      # 无门控
+        # (torch.bfloat16, 64, 512, -1, False, True, False, False),      # No gate
     ]
     n_pass = 0
     for c in cases:

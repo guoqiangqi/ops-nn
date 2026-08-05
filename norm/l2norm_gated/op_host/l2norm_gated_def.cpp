@@ -10,12 +10,12 @@
 
 /*!
  * \file l2norm_gated_def.cpp
- * \brief 带门控权重的 RMS/LayerNorm 算子原型定义。
+ * \brief Op prototype definition for RMS/LayerNorm with gated weight.
  *
- * 输入：x [M, N]、weight [N]、bias [N](可选)、z [M, N](可选，门控)
- * 输出：y [M, N]（与 x 同 dtype）
- * 属性：eps(默认1e-6)、group_size(默认-1表示N，即单组)、
- *       norm_before_gate(默认false=pre-gate)、is_rms_norm(默认true)
+ * Inputs: x [M, N], weight [N], bias [N] (optional), z [M, N] (optional, gate)
+ * Output: y [M, N] (same dtype as x)
+ * Attributes: eps (default 1e-6), group_size (default -1 means N, i.e., single group),
+ *             norm_before_gate (default false = pre-gate), is_rms_norm (default true)
  */
 #include "register/op_def_registry.h"
 

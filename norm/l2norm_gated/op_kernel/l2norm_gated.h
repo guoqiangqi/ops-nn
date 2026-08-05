@@ -10,7 +10,7 @@
 
 /*!
  * \file l2norm_gated.h
- * \brief 带门控权重的 RMS/LayerNorm 前向算子，对齐 Triton layernorm_gated.py 的 layer_norm_fwd_npu.
+ * \brief RMS/LayerNorm forward operator with gated weight, aligned with Triton layernorm_gated.py's layer_norm_fwd_npu.
  */
 #ifndef L2NORM_GATED_H
 #define L2NORM_GATED_H

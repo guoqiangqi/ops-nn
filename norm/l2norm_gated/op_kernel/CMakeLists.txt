@@ -7,8 +7,8 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-# 与 x_ops 原始构建一致的 kernel 编译选项（x_ops add_ops_compile_options 的等价物）。
-# 用于保证迁移后精度与原版 x_ops 对齐。
+# Kernel compile options consistent with x_ops original build (equivalent to x_ops add_ops_compile_options).
+# Used to ensure post-migration accuracy aligns with the original x_ops.
 add_kernel_sources(
     KERNEL_SRC l2norm_gated.cpp
     COMPUTE_UNITS ascend910b
