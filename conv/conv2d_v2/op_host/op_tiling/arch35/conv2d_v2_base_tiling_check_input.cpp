@@ -504,8 +504,8 @@ ge::graphStatus Conv2dBaseTiling::CheckParamsDtype()
     }
 
     std::vector<std::vector<ge::DataType>> supportedTypesList;
-    GetSupportedDataTypes(apiInputPlatformInfo.isCubeVectorFuse, flagInfo_.quantFlag, descInfo_.fMapFormat,
-                          flagInfo_.extendConvFlag, supportedTypesList);
+    GetSupportedDataTypes(GetNpuArchKey(apiInputPlatformInfo.isCubeVectorFuse), flagInfo_.quantFlag,
+                          descInfo_.fMapFormat, flagInfo_.extendConvFlag, supportedTypesList);
     OP_TILING_CHECK(
         supportedTypesList.size() == 0,
         OP_LOGE(context_->GetNodeName(), "%s AscendC: Get supported types list fail.", paramInfo_.nodeType.c_str()),

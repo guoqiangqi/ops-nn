@@ -31,6 +31,22 @@ inline bool IsCubeVectorFuseSoc(fe::PlatFormInfos* platformInfoPtr)
     return cubeVecState == "fuse";
 }
 
+// arch key constants for map-based support list lookup
+const std::string NPU_ARCH_KEY_3510 = "3510";
+const std::string NPU_ARCH_KEY_FUSE = "FUSE";
+
+// map isCubeVectorFuse flag to arch key string
+inline const std::string& GetNpuArchKey(bool isCubeVectorFuse)
+{
+    return isCubeVectorFuse ? NPU_ARCH_KEY_FUSE : NPU_ARCH_KEY_3510;
+}
+
+// map platform info to arch key string
+inline std::string GetNpuArchKey(fe::PlatFormInfos* platformInfoPtr)
+{
+    return IsCubeVectorFuseSoc(platformInfoPtr) ? NPU_ARCH_KEY_FUSE : NPU_ARCH_KEY_3510;
+}
+
 enum class QuantMode : std::uint8_t { NO_QUANT = 0, SCALAR_QUANT, VECTOR_QUANT, UNDEFINED };
 
 enum class ReluMode : std::uint8_t { NORELU = 0, NORMALRELU = 1, SCALARRELU = 2, VECTORRELU = 3, UNDEFINED };
@@ -169,6 +185,13 @@ const std::vector<std::vector<ge::Format>> EXTENDCONV2D_SUPPORT_FORMAT_LIST_FUSE
     {ge::Format::FORMAT_NHWC, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NHWC},
     {ge::Format::FORMAT_NHWC, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NCHW},
     {ge::Format::FORMAT_NHWC, ge::Format::FORMAT_HWCN, ge::Format::FORMAT_NCHW}};
+
+// arch-keyed format support list maps (extend by adding new arch keys)
+const std::map<std::string, std::vector<std::vector<ge::Format>>> SUPPORT_CONV2D_FORMAT_LIST_MAP = {
+    {NPU_ARCH_KEY_3510, SUPPORT_CONV2D_FORMAT_LIST}, {NPU_ARCH_KEY_FUSE, SUPPORT_CONV2D_FORMAT_LIST_FUSE}};
+
+const std::map<std::string, std::vector<std::vector<ge::Format>>> EXTENDCONV2D_SUPPORT_FORMAT_LIST_MAP = {
+    {NPU_ARCH_KEY_3510, EXTENDCONV2D_SUPPORT_FORMAT_LIST}, {NPU_ARCH_KEY_FUSE, EXTENDCONV2D_SUPPORT_FORMAT_LIST_FUSE}};
 
 struct ConvParamInfo {
     // Fmap, Weight, Output, FmapOri(for attr) param info

@@ -66,6 +66,16 @@ const std::set<ge::AscendString> SPECIFIC_PAD_LIST = {"NOTSET", "EXPLICIT"};
 const std::set<ge::AscendString> CONV_OP_LIST = {CONV2D, CONV2DV2, CONV3D, CONV3DV2, DEPTHWISE_CONV2D};
 const std::vector<int64_t> HF32_PRECISION_MODES_INT = {0x1, 0x2, 0x40};
 
+// arch key constants for map-based support list lookup
+const std::string NPU_ARCH_KEY_3510 = "3510";
+const std::string NPU_ARCH_KEY_FUSE = "FUSE";
+
+// map NpuArch to arch key string (extend by adding new archs here)
+inline const std::string& GetNpuArchKey(NpuArch npuArch)
+{
+    return (npuArch == NpuArch::DAV_3510) ? NPU_ARCH_KEY_3510 : NPU_ARCH_KEY_FUSE;
+}
+
 #define FUSION_PASS_CHECK(condition, log_func, return_expr)                                                      \
     static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool"); \
     do {                                                                                                         \
