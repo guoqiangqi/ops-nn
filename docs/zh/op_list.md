@@ -4101,8 +4101,8 @@
   <tr>
     <td>pooling</td>
     <td><a href="../../pooling/avg_pool1d/README.md">avg_pool1d</a></td>
-    <td>✗</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
