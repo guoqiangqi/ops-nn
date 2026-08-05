@@ -17,10 +17,19 @@
 #define ADAPTIVE_AVG_POOL3D_GRAD_NCPLANE_H_
 
 #include "kernel_operator.h"
-#include "adaptive_avg_pool3d_grad_common.h"
 
 namespace AdaptiveAvgPool3dGradOp {
 using namespace AscendC;
+
+__aicore__ inline uint64_t NcPlaneStartIndex(uint64_t a, uint64_t b, uint64_t c)
+{
+    return (a / b) * c + ((a % b) * c) / b;
+}
+
+__aicore__ inline uint64_t NcPlaneEndIndex(uint64_t a, uint64_t b, uint64_t c)
+{
+    return 1 + ((a + 1) * c - 1) / b;
+}
 
 static constexpr int64_t NCPLANE_BLOCK_BYTES = 32;
 
@@ -137,16 +146,16 @@ __aicore__ inline void AdaptiveAvgPool3dGradNcPlane<T>::ProcessOnePlane(int64_t 
 
     if (isFloat32_) {
         for (int64_t od = 0; od < dOut_; od++) {
-            int64_t id0 = start_index(od, dOut_, dIn_);
-            int64_t id1 = end_index(od, dOut_, dIn_);
+            int64_t id0 = NcPlaneStartIndex(od, dOut_, dIn_);
+            int64_t id1 = NcPlaneEndIndex(od, dOut_, dIn_);
             int64_t kD = id1 - id0;
             for (int64_t oh = 0; oh < hOut_; oh++) {
-                int64_t ih0 = start_index(oh, hOut_, hIn_);
-                int64_t ih1 = end_index(oh, hOut_, hIn_);
+                int64_t ih0 = NcPlaneStartIndex(oh, hOut_, hIn_);
+                int64_t ih1 = NcPlaneEndIndex(oh, hOut_, hIn_);
                 int64_t kH = ih1 - ih0;
                 for (int64_t ow = 0; ow < wOut_; ow++) {
-                    int64_t iw0 = start_index(ow, wOut_, wIn_);
-                    int64_t iw1 = end_index(ow, wOut_, wIn_);
+                    int64_t iw0 = NcPlaneStartIndex(ow, wOut_, wIn_);
+                    int64_t iw1 = NcPlaneEndIndex(ow, wOut_, wIn_);
                     int64_t kW = iw1 - iw0;
 
                     int64_t gradIdx = od * hOut_ * wOut_ + oh * wOut_ + ow;
@@ -174,16 +183,16 @@ __aicore__ inline void AdaptiveAvgPool3dGradNcPlane<T>::ProcessOnePlane(int64_t 
         PipeBarrier<PIPE_V>();
 
         for (int64_t od = 0; od < dOut_; od++) {
-            int64_t id0 = start_index(od, dOut_, dIn_);
-            int64_t id1 = end_index(od, dOut_, dIn_);
+            int64_t id0 = NcPlaneStartIndex(od, dOut_, dIn_);
+            int64_t id1 = NcPlaneEndIndex(od, dOut_, dIn_);
             int64_t kD = id1 - id0;
             for (int64_t oh = 0; oh < hOut_; oh++) {
-                int64_t ih0 = start_index(oh, hOut_, hIn_);
-                int64_t ih1 = end_index(oh, hOut_, hIn_);
+                int64_t ih0 = NcPlaneStartIndex(oh, hOut_, hIn_);
+                int64_t ih1 = NcPlaneEndIndex(oh, hOut_, hIn_);
                 int64_t kH = ih1 - ih0;
                 for (int64_t ow = 0; ow < wOut_; ow++) {
-                    int64_t iw0 = start_index(ow, wOut_, wIn_);
-                    int64_t iw1 = end_index(ow, wOut_, wIn_);
+                    int64_t iw0 = NcPlaneStartIndex(ow, wOut_, wIn_);
+                    int64_t iw1 = NcPlaneEndIndex(ow, wOut_, wIn_);
                     int64_t kW = iw1 - iw0;
 
                     int64_t gradIdx = od * hOut_ * wOut_ + oh * wOut_ + ow;
