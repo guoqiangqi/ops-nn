@@ -77,12 +77,10 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     splitData.inputQueBufferSize = 0;
     splitData.transQueBufferSize = 0;
     splitData.transOutQueBufferSize = 0;
-    splitData.computeSrcBufferSize = 0;
     splitData.totalBufferSize = 0;
 
     const int64_t transRowAlign = TRANS_ADDR_LEN;
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;
-    const bool needFp32Scratch = (inputData.inputDtype != ge::DT_FLOAT);
 
     const int64_t dInputInner = Ops::Base::CeilDiv(splitData.dOutputInner * gradInputD, gradOutputD) + 1;
     const int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner * gradInputH, gradOutputH) + 1;
@@ -93,27 +91,23 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     const int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, transColAlign);
 
     const int64_t inputColNum = dInputInner * hInputInner * wInputInnerAligned;
-    const int64_t inputBytes = highAxisInner * inputColNum * baseData.inputBytes;
+    const int64_t inputElemNum = highAxisInner * inputColNum;
+    const int64_t inputBytes = inputElemNum * baseData.inputBytes;
 
     const int64_t outputRowNum = splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
     const int64_t outputRowNumAligned = Ops::Base::CeilAlign(outputRowNum, transRowAlign);
     const int64_t outputElemNum = outputRowNumAligned * highAxisInner;
-    const int64_t outputBytes = outputElemNum * baseData.inputBytes;
 
     splitData.inputQueBufferSize = Ops::Base::CeilAlign(inputBytes, baseData.ubBlockSize);
-    splitData.transQueBufferSize = Ops::Base::CeilAlign(std::max(inputBytes, outputBytes), baseData.ubBlockSize);
+
+    const int64_t transQueBytes = std::max(inputElemNum, outputElemNum) * FLOAT32_SIZE;
+    splitData.transQueBufferSize = Ops::Base::CeilAlign(transQueBytes, baseData.ubBlockSize);
 
     const int64_t transOutQueBytes = outputElemNum * FLOAT32_SIZE;
     splitData.transOutQueBufferSize = Ops::Base::CeilAlign(transOutQueBytes, baseData.ubBlockSize);
 
-    if (needFp32Scratch) {
-        splitData.computeSrcBufferSize = Ops::Base::CeilAlign(
-            (splitData.transQueBufferSize / baseData.inputBytes) * FLOAT32_SIZE, baseData.ubBlockSize);
-    }
-
     splitData.totalBufferSize = BUFFER_NUM * (splitData.inputQueBufferSize + splitData.transQueBufferSize +
-                                              splitData.transOutQueBufferSize) +
-                                splitData.computeSrcBufferSize;
+                                              splitData.transOutQueBufferSize);
 }
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
@@ -352,7 +346,6 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::PrintSplitData() const
     info << "splitData.inputQueBufferSize: " << splitData.inputQueBufferSize << std::endl;
     info << "splitData.transQueBufferSize: " << splitData.transQueBufferSize << std::endl;
     info << "splitData.transOutQueBufferSize: " << splitData.transOutQueBufferSize << std::endl;
-    info << "splitData.computeSrcBufferSize: " << splitData.computeSrcBufferSize << std::endl;
     info << "splitData.totalBufferSize: " << splitData.totalBufferSize << std::endl;
 
     OP_LOGI("AdaptiveAvgPool3dGradNCDHW", "%s", info.str().c_str());
