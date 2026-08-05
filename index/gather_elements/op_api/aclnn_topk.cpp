@@ -161,19 +161,14 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* values, cons
 }
 
 // 检查Format
-static bool CheckFormat(const aclTensor* self)
+static void CheckFormat(const aclTensor* self)
 {
-    if (op::IsPrivateFormat(self->GetStorageFormat())) {
-        if (Ops::NN::AclnnUtil::IsRegbase()) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND、NCHW、NHWC、HWCN、NDHWC、NCDHW, self [%s]",
-                    ToString(self->GetStorageFormat()).GetString());
-            return false;
-        } else {
+    if (op::IsPrivateFormat(self->GetViewFormat())) {
+        if (!Ops::NN::AclnnUtil::IsRegbase()) {
             OP_LOGW("Format of self gets [%s], this format may lead to precision failure.",
-                    ToString(self->GetStorageFormat()).GetString());
+                    ToString(self->GetViewFormat()).GetString());
         }
     }
-    return true;
 }
 
 static bool CheckShape(const aclTensor* self)
@@ -189,7 +184,7 @@ static aclnnStatus CheckParams(const aclTensor* self, int64_t k, int64_t dim, co
     CHECK_RET(CheckNotNull(self, values, indices), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查format是否支持
-    CHECK_RET(CheckFormat(self), ACLNN_ERR_PARAM_INVALID);
+    CheckFormat(self);
 
     // 3. 检查参数k和dim是否合法
     CHECK_RET(CheckParamValid(self, k, dim), ACLNN_ERR_PARAM_INVALID);
