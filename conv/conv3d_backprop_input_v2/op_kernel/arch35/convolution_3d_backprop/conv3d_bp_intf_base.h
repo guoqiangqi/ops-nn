@@ -46,13 +46,12 @@ public:
 public:
     __aicore__ inline ConvBpIntf() {}
 
-    __aicore__ inline void Init(const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling, const bool hasBias = false,
-                                const bool hasSecondOutput = false)
+    __aicore__ inline void Init(const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling, const bool hasBias = false)
     {
         using Local = typename Ext::Init;
         // CheckFun检查impl是否实现了Init的call函数
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, tiling, hasBias, hasSecondOutput)) {
-            Local::call(this, tiling, hasBias, hasSecondOutput);
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, tiling, hasBias)) {
+            Local::call(this, tiling, hasBias);
         }
     }
 
@@ -206,11 +205,47 @@ public:
                                       uint8_t enAtomic = 0, bool fullLoadBiasFlag_ = false,
                                       bool freeBiasFlag_ = false)
     {
-        using Local = typename Ext::template IterateAll<sync>;
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, output0, output1, enAtomic, fullLoadBiasFlag_,
-                                freeBiasFlag_)) {
-            Local::call(this, output0, output1, enAtomic, fullLoadBiasFlag_, freeBiasFlag_);
+        bool hasBias = ctx.hasBias_;
+        if (unlikely(hasBias && ctx.tiling_->isBiasFullLoad)) {
+            if (freeBiasFlag_) {
+                FreeBiasTensor();
+            }
+            if (fullLoadBiasFlag_) {
+                Convolution3DBackpropFunc::FullLoadBias<ConvBpIntf<Config_, Impl>>(this);
+            }
         }
+        Convolution3DBackpropFunc::SetDequantScale<ConvBpIntf<Config_, Impl>>(this);
+        if constexpr (conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+            using Local = typename Ext::template IterateAllForKernelSplit<sync>;
+            Local::call(this, output0, output1, enAtomic);
+        } else if (ctx.enableSplitK_) {
+            Convolution3DBackpropFunc::CalcSplitK_<ConvBpIntf<Config_, Impl>, sync>(this, enAtomic, output0, hasBias);
+            if (ctx.useUbAccumForSplitK_ && ctx.needComputeFlag_) {
+                using Intf1 = Convolution3DBackprop::Output1Intf<ConvBpIntf<Config_, Impl>>;
+                auto* self1 = reinterpret_cast<Intf1*>(this);
+                auto scale0 = ctx.scaleGlobal_;
+                auto scale0L1 = ctx.scaleL1Buf_;
+                ctx.scaleGlobal_ = ctx.scale1Global_;
+                ctx.scaleL1Buf_ = ctx.scale1L1Buf_;
+                Convolution3DBackpropFunc::AccumulateSegmentOnWorkspace<Intf1>(self1, output1);
+                ctx.scaleGlobal_ = scale0;
+                ctx.scaleL1Buf_ = scale0L1;
+            }
+        } else {
+            while (Iterate<sync>(false, hasBias)) {
+                VecPreProcess<sync>(output0, enAtomic);
+                GetTensorC<sync>(output0, output1, enAtomic);
+                VecPostProcess<sync>(output0, enAtomic);
+            }
+        }
+        if (Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+            ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            if ASCEND_IS_AIC_SCALAR {
+                ctx.scaleL1Que_.FreeTensor(ctx.scaleL1Buf_);
+                ctx.scale1L1Que_.FreeTensor(ctx.scale1L1Buf_);
+            }
+        }
+        ctx.isFirstIter_ = true;
     }
 
     template <bool sync = true>
