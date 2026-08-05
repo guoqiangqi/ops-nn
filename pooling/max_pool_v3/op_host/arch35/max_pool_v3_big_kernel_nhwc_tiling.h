@@ -46,6 +46,7 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(MaxPoolV3_411110, MaxPoolV3NHWCBigKernelTilingData);
 REGISTER_TILING_DATA_CLASS(MaxPoolV2_411110, MaxPoolV3NHWCBigKernelTilingData);
+REGISTER_TILING_DATA_CLASS(MaxPoolExt2_411110, MaxPoolV3NHWCBigKernelTilingData);
 
 class MaxPoolV3NHWCBigKernelTiling : public MaxPoolV3BaseTiling {
 public:
