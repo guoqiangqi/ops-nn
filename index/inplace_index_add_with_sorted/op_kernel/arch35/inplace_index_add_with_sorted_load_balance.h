@@ -215,7 +215,6 @@ public:
         pipe_->InitBuffer(updateQue_, LB_BUFFER_NUM, maxSize_ * sizeof(float));          // B6: NK9 fp32
         pipe_->InitBuffer(varInQue_, LB_BUFFER_NUM, maxSize_ * sizeof(float));           // B7: NK9 fp32
         pipe_->InitBuffer(accumBuf_, maxSize_ * sizeof(float));                          // B8: 累加器
-        pipe_->InitBuffer(dataInQue_, LB_BUFFER_NUM, maxSize_ * sizeof(float));          // B9
         pipe_->InitBuffer(outQue_, LB_BUFFER_NUM, maxSize_ * sizeof(T));                 // B10: T 类型
 
         // Publish index metadata through MTE3 so Stage B observes it after SyncAll.
@@ -586,11 +585,12 @@ private:
                 break;
             }
 
-            auto dataIn = dataInQue_.template AllocTensor<float>();
+            // Stage B starts after Stage A has drained updateQue_; reuse it for workspace data.
+            auto dataIn = updateQue_.template AllocTensor<float>();
             DataCopyPad(dataIn, wsDataGm_[next * updatesOneTime_ + dLoop * maxSize_], extParams,
                         {false, 0, 0, static_cast<float>(0)});
-            dataInQue_.EnQue(dataIn);
-            auto dataLocal = dataInQue_.template DeQue<float>();
+            updateQue_.EnQue(dataIn);
+            auto dataLocal = updateQue_.template DeQue<float>();
 
             __ubuf__ float* accumUb = reinterpret_cast<__ubuf__ float*>(accumLocal.GetPhyAddr());
             __ubuf__ float* dataUb = reinterpret_cast<__ubuf__ float*>(dataLocal.GetPhyAddr());
@@ -598,7 +598,7 @@ private:
             uint16_t repeat = static_cast<uint16_t>(AscendC::CeilDivision(cnt, LB_B32_REP_SIZE));
             AscendC::VF_CALL<LbAccumAddVf<T>>(accumUb, dataUb, cnt, LB_B32_REP_SIZE, repeat);
 
-            dataInQue_.FreeTensor(dataLocal);
+            updateQue_.FreeTensor(dataLocal);
         }
     }
 
@@ -672,10 +672,9 @@ private:
     // Buffer（单 TPipe）
     TBuf<> wsIndexBuf_;                                 // B1
     TQue<QuePosition::VECIN, 1> indexQue_;              // B4+B5 合并（indices + pos）
-    TQue<QuePosition::VECIN, LB_BUFFER_NUM> updateQue_; // B6
+    TQue<QuePosition::VECIN, LB_BUFFER_NUM> updateQue_; // B6（Stage A updates / Stage B workspace data 复用）
     TQue<QuePosition::VECIN, LB_BUFFER_NUM> varInQue_;  // B7
     TBuf<> accumBuf_;                                   // B8
-    TQue<QuePosition::VECIN, LB_BUFFER_NUM> dataInQue_; // B9
     TQue<QuePosition::VECOUT, LB_BUFFER_NUM> outQue_;   // B10
 
     // LocalTensor 句柄

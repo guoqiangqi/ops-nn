@@ -10,7 +10,7 @@
 
 /*!
  * \file inplace_index_add_with_sorted_tiling_arch35.cpp
- * \brief A5 (ascend950) tiling logic — bufCnt=8, tilingKey 10000
+ * \brief A5 (ascend950) tiling logic — bufCnt=6, tilingKey 10000
  */
 
 #include "log/log.h"
@@ -38,9 +38,9 @@ const int32_t INPUT_1 = 1;
 const int32_t INPUT_2 = 2;
 const int32_t INPUT_3 = 3;
 const int32_t INPUT_4 = 4;
-// maxSize 依赖的 buffer 系数（B/elem）：updateQue(BN=2,fp32)=8 + varInQue(BN=2,fp32)=8 +
-// dataInQue(BN=2,fp32)=8 + accumBuf(BN=1,fp32)=4 + outQue(BN=2,T=fp16)=4 = 32 B/elem → BUF_CNT = 32/4 = 8
-const int32_t BUF_CNT = 8;
+// maxSize 依赖的 buffer 系数（B/elem）：updateQue(BN=2,fp32)=8（第一、二阶段复用）+
+// varInQue(BN=2,fp32)=8 + accumBuf(BN=1,fp32)=4 + outQue(BN=2,T=fp16)=4 = 24 B/elem → BUF_CNT = 24/4 = 6
+const int32_t BUF_CNT = 6;
 const int32_t BLOCK_SIZE = 32;
 const int64_t UB_INDEX_NUM = 1536;
 const int64_t INDEX_BUFFER_SIZE = UB_INDEX_NUM * 2 * SIZE_OF_INT32;
