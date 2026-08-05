@@ -45,7 +45,8 @@ protected:
     int64_t usedCoreNum_ = 0;
     int64_t ncPerCore_ = 0;
     int64_t ncLastCore_ = 0;
-    int64_t ubFactorNC_ = 0;
+    int64_t ncBatch_ = 0;
+    int64_t ncBatchAligned_ = 0;
     int64_t totalNC_ = 0;
     int64_t inPlaneSize_ = 0;
     int64_t outPlaneSize_ = 0;

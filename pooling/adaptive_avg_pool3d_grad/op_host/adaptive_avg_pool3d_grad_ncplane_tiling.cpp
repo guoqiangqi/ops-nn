@@ -58,21 +58,33 @@ void AdaptiveAvgPool3dGradTilingNcPlane::DoUBTiling()
     outPlaneSize_ = inputData.dGrad * inputData.hGrad * inputData.wGrad;
 
     int64_t alignElems = BLOCK_BYTES / inputBytes;
-
-    int64_t inPlaneAligned = ((inPlaneSize_ + alignElems - 1) / alignElems) * alignElems;
-    int64_t outPlaneAligned = ((outPlaneSize_ + alignElems - 1) / alignElems) * alignElems;
+    int64_t floatAlignElems = BLOCK_BYTES / FLOAT32_SIZE;
 
     int64_t availUb = ubSize_ - UB_RESERVED_SIZE;
-    int64_t perPlaneUbBytes = (inPlaneAligned + outPlaneAligned) * inputBytes;
-    if (inputData.inputDtype != ge::DT_FLOAT) {
-        perPlaneUbBytes += (inPlaneAligned + outPlaneAligned) * FLOAT32_SIZE;
+
+    // UB layout per ncBatch:
+    //   gradBuf:     ncBatchAligned * inputBytes        (one grad slice for current (od,oh,ow))
+    //   outBuf:      ncBatchAligned * inPlaneSize * inputBytes (accumulated output)
+    //   gradFloatBuf: ncBatchAligned * FLOAT32_SIZE      (fp16/bf16 only)
+    //   outFloatBuf:  ncBatchAligned * inPlaneSize * FLOAT32_SIZE (fp16/bf16 only)
+    int64_t perNcBytes;
+    if (inputData.inputDtype == ge::DT_FLOAT) {
+        perNcBytes = inputBytes + inPlaneSize_ * inputBytes;
+    } else {
+        perNcBytes = inputBytes + inPlaneSize_ * inputBytes +
+                     FLOAT32_SIZE + inPlaneSize_ * FLOAT32_SIZE;
     }
 
-    int64_t ubBatchCount = availUb / perPlaneUbBytes;
-    if (ubBatchCount < 1) {
-        ubBatchCount = 1;
+    int64_t ncBatchRaw = availUb / perNcBytes;
+    if (ncBatchRaw < 1) {
+        ncBatchRaw = 1;
     }
-    ubFactorNC_ = ubBatchCount;
+    int64_t ncBatchAligned = (ncBatchRaw / alignElems) * alignElems;
+    if (ncBatchAligned < alignElems) {
+        ncBatchAligned = alignElems;
+    }
+    ncBatch_ = ncBatchRaw;
+    ncBatchAligned_ = ncBatchAligned;
 
     ncPerCore_ = Ops::Base::CeilDiv(totalNC_, coreNum_);
     usedCoreNum_ = Ops::Base::CeilDiv(totalNC_, ncPerCore_);
@@ -96,7 +108,8 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingNcPlane::DoOpTiling()
     tilingData->usedCoreNum = usedCoreNum_;
     tilingData->ncPerCore = ncPerCore_;
     tilingData->ncLastCore = ncLastCore_;
-    tilingData->ubFactorNC = ubFactorNC_;
+    tilingData->ncBatch = ncBatch_;
+    tilingData->ncBatchAligned = ncBatchAligned_;
     tilingData->inPlaneSize = inPlaneSize_;
     tilingData->outPlaneSize = outPlaneSize_;
     return ge::GRAPH_SUCCESS;
