@@ -72,21 +72,30 @@ template <typename T>
 __simd_vf__ inline void ExpSumTileVF(__ubuf__ T* inAddr, __ubuf__ float* expOutAddr, float gmaxScalar,
     uint32_t curN, uint32_t curV, uint16_t repeatTimes)
 {
-    AscendC::MicroAPI::RegTensor<T> inReg;
     AscendC::MicroAPI::RegTensor<float> calcReg;
     AscendC::MicroAPI::MaskReg mask;
+    // 每 repeat 按 FP32 lane 数步进（REPEAT_SIZE=256B / 4B = 64）：
+    //   FP32 用 LoadAlign 读 64 元素；BF16 用 DIST_UNPACK_B16 每 repeat 解包 64 个 BF16。
+    uint32_t fp32Lane = REPEAT_SIZE / sizeof(float);
 
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         mask = AscendC::MicroAPI::UpdateMask<float>(curV);
-        AscendC::MicroAPI::LoadAlign(inReg, inAddr + i * (REPEAT_SIZE / sizeof(T)));
         if constexpr (std::is_same<T, float>::value) {
+            AscendC::MicroAPI::RegTensor<float> inReg;
+            AscendC::MicroAPI::LoadAlign(inReg, inAddr + i * fp32Lane);
             AscendC::MicroAPI::Adds(calcReg, inReg, -gmaxScalar, mask);
         } else {
-            AscendC::MicroAPI::Cast<float, T, castTraitBf16ToFp32>(calcReg, inReg, mask);
+            AscendC::MicroAPI::RegTensor<bfloat16_t> inRegB;
+            // BF16 必须用 DIST_UNPACK_B16 解包加载：LoadAlign 读 128 个 BF16 后再 Cast 会按
+            // 每 32-bit lane 低 16 位取 BF16[2k]（丢奇数索引），导致 exp_logits 错位并越界读 inf。
+            // 与同仓 smooth_l1_loss_grad 的 BF16 处理方式一致。
+            AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                inRegB, inAddr + i * fp32Lane);
+            AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitBf16ToFp32>(calcReg, inRegB, mask);
             AscendC::MicroAPI::Adds(calcReg, calcReg, -gmaxScalar, mask);
         }
         AscendC::MicroAPI::Exp(calcReg, calcReg, mask);
-        AscendC::MicroAPI::StoreAlign(expOutAddr + i * (REPEAT_SIZE / sizeof(float)), calcReg, mask);
+        AscendC::MicroAPI::StoreAlign(expOutAddr + i * fp32Lane, calcReg, mask);
     }
 }
 
