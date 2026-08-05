@@ -154,22 +154,24 @@ private:
                                         std::vector<std::vector<uint8_t>>& opLabels, std::vector<int64_t>& dimCounts,
                                         std::vector<int64_t>& ellSizes, std::vector<int64_t>& labelSize,
                                         std::vector<int64_t>& labelPermIndex, int64_t& ellNumDim, int64_t& ellIndex);
-    ge::Status ReduceSumInput(const ge::GNode& matchedNode, std::vector<int64_t>& dimsToSum, size_t idx, bool keepDims);
+    ge::Status ReduceSumInput(const ge::GNode& matchedNode, const std::vector<int64_t>& dimsToSum, size_t idx,
+                              bool keepDims);
     ge::Status SumproductPair(const ge::GNode& matchedNode, const std::vector<int64_t>& sumDims, bool keepdim);
     ge::Status SumDimEmptyMul(const ge::GNode& matchedNode, std::shared_ptr<ge::TensorDesc>& leftDesc,
                               std::shared_ptr<ge::TensorDesc>& rightDesc, const std::vector<int64_t>& sumDims);
-    ge::Status InsertGatherShape(std::shared_ptr<ge::OpDesc>& gatherShapesDesc, std::vector<std::vector<int64_t>>& axes,
-                                 std::vector<int64_t>& tmpDims, std::shared_ptr<ge::TensorDesc>& rightDesc);
+    ge::Status InsertGatherShape(std::shared_ptr<ge::OpDesc>& gatherShapesDesc,
+                                 const std::vector<std::vector<int64_t>>& axes, std::vector<int64_t>& tmpDims,
+                                 std::shared_ptr<ge::TensorDesc>& rightDesc);
     ge::Status CastNode(const ge::GNode& matchedNode, const ge::DataType& dtypeOut, int32_t idx);
-    ge::Status PermuteInput(const ge::GNode& matchedNode, std::vector<int>& permutation, size_t idx);
+    ge::Status PermuteInput(const ge::GNode& matchedNode, const std::vector<int>& permutation, size_t idx);
     ge::Status UnsqueezeInput(const ge::GNode& matchedNode, std::vector<int64_t> dims,
-                              std::vector<int64_t>& unsqueezeDim, int32_t idx);
-    ge::Status PermuteReshapeInput(const ge::GNode& matchedNode, std::vector<int>& permuteDim,
-                                   std::vector<int64_t>& reshapeDim, std::vector<size_t>& size, size_t idx);
+                              const std::vector<int64_t>& unsqueezeDim, int32_t idx);
+    ge::Status PermuteReshapeInput(const ge::GNode& matchedNode, const std::vector<int>& permuteDim,
+                                   const std::vector<int64_t>& reshapeDim, const std::vector<size_t>& size, size_t idx);
     ge::Status BatchMatmul(const ge::GNode& matchedNode);
     ge::Status ReshapePermuteInput(const ge::GNode& matchedNode, std::shared_ptr<ge::OpDesc>& gatherShapesDesc,
-                                   std::vector<int>& opermuteDim, std::vector<int64_t>& outDim,
-                                   std::vector<int64_t>& unsqueezeDim);
+                                   const std::vector<int>& opermuteDim, const std::vector<int64_t>& outDim,
+                                   const std::vector<int64_t>& unsqueezeDim);
     std::vector<int64_t> MaybeWrapDim(const std::vector<int64_t>& sumDims, int64_t dim) const;
 
     // Helpers to get prev output desc/node in the replacement chain
@@ -190,7 +192,6 @@ private:
     std::map<char, EinsumDimensionType> dimTypesMap_;
     std::vector<bool> inputFreeContractOrders_;
     DimensionType2LabelInfo outputLabelInfo_;
-    DimensionType2LabelInfo oriOutputLabelInfo_;
     std::vector<DimensionType2LabelInfo> inputLabelInfos_;
 
     // Replacement graph builder state (for generic decomposition)
@@ -201,8 +202,6 @@ private:
     ge::GNode batchmatmulNode_;
     std::vector<ge::GNode> bmmOutputNodes_;
     ge::GNode gathershapeNode_;
-    std::vector<std::vector<ge::GNode>> gathershapeInputNodes_;
-    std::vector<ge::GNode> gathershapeOutputNodes_;
 
     void ResetState();
 };

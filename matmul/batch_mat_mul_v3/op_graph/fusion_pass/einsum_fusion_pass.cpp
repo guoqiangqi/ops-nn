@@ -12,13 +12,10 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <iostream>
 #include <map>
 #include <numeric>
 #include <set>
-#include <sstream>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 #include "es_nn_ops.h"
@@ -41,7 +38,13 @@ const std::string kPassName = "EinsumPass";
 const std::string kFusedOpType = "Einsum";
 const size_t kMaxInputNum = 2;
 const size_t kBroadCastLabelLen = 3;
-const int kNumTwo = 2;
+const size_t kEquationPartNum = 2;
+const size_t kEllipsisTailLen = 2;
+const size_t kMergedFreeDimNum = 2;
+const size_t kDim1D = 1;
+const size_t kDim2D = 2;
+const size_t kDim3D = 3;
+const size_t kDim4D = 4;
 
 const std::string kFlatten = "FlattenV2";
 const std::string kUnsqueeze = "Unsqueeze";
@@ -109,7 +112,10 @@ void GetInputsInfo(const std::vector<SubgraphInput>& subgraphInputs, std::vector
     for (const auto& subgraphInput : subgraphInputs) {
         auto matchNode = subgraphInput.GetAllInputs().at(0);
         TensorDesc tensorDesc;
-        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
+        if (matchNode.node.GetInputDesc(matchNode.index, tensorDesc) != GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Failed to get input desc %zu.", matchNode.index);
+            return;
+        }
         inputShapes.emplace_back(tensorDesc.GetShape());
         inputDtypes.emplace_back(tensorDesc.GetDataType());
         inputFormats.emplace_back(tensorDesc.GetFormat());
@@ -122,7 +128,10 @@ Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<SubgraphIn
     for (const auto& subgraphInput : subgraphInputs) {
         auto matchNode = subgraphInput.GetAllInputs().at(0);
         TensorDesc tensorDesc;
-        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
+        if (matchNode.node.GetInputDesc(matchNode.index, tensorDesc) != GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Failed to get input desc %zu.", matchNode.index);
+            return FAILED;
+        }
         inputShapes.emplace_back(tensorDesc.GetShape());
     }
     return GeUtils::InferShape(*replaceGraph, inputShapes);
@@ -161,14 +170,17 @@ GNode CreateTransposeNode(Graph* graphPtr, EsGraphBuilder& builder, const std::s
         .Build();
 }
 
-void SetTransposeOutputDesc(Graph* graphPtr, GNode& transNode, const std::vector<int32_t>& perm)
+void SetTransposeOutputDesc(GNode& transNode, const std::vector<int32_t>& perm)
 {
     auto [inPtr, inPort] = transNode.GetInDataNodesAndPortIndexs(0);
     if (inPtr == nullptr) {
         return;
     }
     TensorDesc inDesc;
-    inPtr->GetOutputDesc(inPort, inDesc);
+    if (inPtr->GetOutputDesc(inPort, inDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return;
+    }
     auto inDims = inDesc.GetShape().GetDims();
     std::vector<int64_t> outDims;
     outDims.reserve(perm.size());
@@ -190,7 +202,10 @@ void SetReshapeOutputDesc(GNode& reshapeNode, const std::vector<int64_t>& target
         return;
     }
     TensorDesc inDesc;
-    inPtr->GetOutputDesc(inPort, inDesc);
+    if (inPtr->GetOutputDesc(inPort, inDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return;
+    }
     TensorDesc outDesc(Shape(targetDims), inDesc.GetFormat(), inDesc.GetDataType());
     outDesc.SetOriginFormat(inDesc.GetFormat());
     outDesc.SetOriginShape(Shape(targetDims));
@@ -213,7 +228,10 @@ void SetUnsqueezeOutputDesc(GNode& unsqueezeNode, const std::vector<int64_t>& ax
         return;
     }
     TensorDesc inDesc;
-    inPtr->GetOutputDesc(inPort, inDesc);
+    if (inPtr->GetOutputDesc(inPort, inDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return;
+    }
     auto inDims = inDesc.GetShape().GetDims();
     std::set<int64_t> axisSet(axes.begin(), axes.end());
     std::vector<int64_t> outDims;
@@ -239,11 +257,17 @@ void SetMulOutputDesc(GNode& mulNode)
         return;
     }
     TensorDesc in0Desc;
-    in0Ptr->GetOutputDesc(in0Port, in0Desc);
+    if (in0Ptr->GetOutputDesc(in0Port, in0Desc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return;
+    }
     auto in0Dims = in0Desc.GetShape().GetDims();
     if (in1Ptr != nullptr) {
         TensorDesc in1Desc;
-        in1Ptr->GetOutputDesc(in1Port, in1Desc);
+        if (in1Ptr->GetOutputDesc(in1Port, in1Desc) != GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+            return;
+        }
         auto in1Dims = in1Desc.GetShape().GetDims();
         auto maxDimNum = std::max(in0Dims.size(), in1Dims.size());
         std::vector<int64_t> outDims;
@@ -412,9 +436,13 @@ EsTensorHolder CreateMatMulNode(EsGraphBuilder& builder, const std::string& opTy
     GNode x1Producer = *x1.GetProducer();
     GNode x2Producer = *x2.GetProducer();
     TensorDesc x1Desc;
-    x1Producer.GetOutputDesc(x1.GetProducerOutIndex(), x1Desc);
+    if (x1Producer.GetOutputDesc(x1.GetProducerOutIndex(), x1Desc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get x1 output desc.");
+    }
     TensorDesc x2Desc;
-    x2Producer.GetOutputDesc(x2.GetProducerOutIndex(), x2Desc);
+    if (x2Producer.GetOutputDesc(x2.GetProducerOutIndex(), x2Desc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get x2 output desc.");
+    }
     auto x1Dims = x1Desc.GetShape().GetDims();
     auto x2Dims = x2Desc.GetShape().GetDims();
     auto x1DimNum = x1Dims.size();
@@ -473,7 +501,10 @@ InputInfo CollectInputInfo(const std::vector<SubgraphInput>& subgraphInputs)
     for (const auto& subgraphInput : subgraphInputs) {
         auto matchNode = subgraphInput.GetAllInputs().at(0);
         TensorDesc tensorDesc;
-        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
+        if (matchNode.node.GetInputDesc(matchNode.index, tensorDesc) != GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Failed to get input desc %zu.", matchNode.index);
+            return info;
+        }
         info.shapes.emplace_back(tensorDesc.GetShape());
         info.dtypes.emplace_back(tensorDesc.GetDataType());
         info.formats.emplace_back(tensorDesc.GetFormat());
@@ -517,7 +548,6 @@ void EinsumPass::ResetState()
     dimTypesMap_.clear();
     inputFreeContractOrders_.clear();
     outputLabelInfo_.clear();
-    oriOutputLabelInfo_.clear();
     inputLabelInfos_.clear();
     builder_ = nullptr;
     graphPtr_ = nullptr;
@@ -526,8 +556,6 @@ void EinsumPass::ResetState()
     batchmatmulNode_ = GNode();
     bmmOutputNodes_.clear();
     gathershapeNode_ = GNode();
-    gathershapeInputNodes_.clear();
-    gathershapeOutputNodes_.clear();
 }
 
 // ============================================================================
@@ -673,12 +701,36 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
         }
     }
 
-    // Check input shapes for overflow
+    // Check input shapes for overflow and dimension count consistency
     for (size_t idx = 0; idx < matchedNode.GetInputsSize(); ++idx) {
         TensorDesc inputDesc;
         if (matchedNode.GetInputDesc(idx, inputDesc) != GRAPH_SUCCESS) {
             OPS_LOG_D(kPassName.c_str(), "Failed to get input desc %zu.", idx);
             return false;
+        }
+        auto dimNum = inputDesc.GetShape().GetDimNum();
+        if (idx < inEquations.size()) {
+            const auto& inEq = inEquations[idx];
+            size_t labelCnt = 0;
+            bool hasEllipsis = false;
+            for (size_t p = 0; p < inEq.size(); ++p) {
+                if (inEq[p] == '.') {
+                    hasEllipsis = true;
+                    p += (kBroadCastLabelLen - 1);
+                } else if (isalpha(inEq[p])) {
+                    labelCnt++;
+                }
+            }
+            if (hasEllipsis) {
+                if (labelCnt > dimNum) {
+                    OPS_LOG_D(kPassName.c_str(), "Input %zu label count %zu > dim num %zu (ellipsis).", idx, labelCnt,
+                              dimNum);
+                    return false;
+                }
+            } else if (labelCnt != dimNum) {
+                OPS_LOG_D(kPassName.c_str(), "Input %zu label count %zu != dim num %zu.", idx, labelCnt, dimNum);
+                return false;
+            }
         }
         int64_t product = 1;
         for (auto dim : inputDesc.GetShape().GetDims()) {
@@ -827,7 +879,10 @@ GraphUniqPtr EinsumPass::BuildBatchMatmulReplacement(bool adjX1, bool adjX2,
 
     // Copy output desc from matched node
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     bmmNode.UpdateOutputDesc(0, outputDesc);
 
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
@@ -855,7 +910,7 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACEB(const std::vector<SubgraphInput>& 
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 4) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
         OPS_LOG_W(kPassName.c_str(), "Input dims size of x0 and x1 must be 4.");
         return nullptr;
     }
@@ -870,13 +925,13 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACEB(const std::vector<SubgraphInput>& 
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans2Node, perm);
+    SetTransposeOutputDesc(trans2Node, perm);
 
     // Transpose input0: perm {0, 2, 1, 3}
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans1Node, perm);
+    SetTransposeOutputDesc(trans1Node, perm);
 
     // BatchMatMul(trans2, trans1) with adj_x1=false, adj_x2=true (swap input)
     auto trans2Output = GetTensorHolder(builder, trans2Node, 0);
@@ -885,7 +940,10 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACEB(const std::vector<SubgraphInput>& 
     GNode bmmNode = *bmmOutput.GetProducer();
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     bmmNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -906,7 +964,7 @@ GraphUniqPtr EinsumPass::HandleABCDxADBE2ACBE(const std::vector<SubgraphInput>& 
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 4) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
         return nullptr;
     }
 
@@ -920,7 +978,7 @@ GraphUniqPtr EinsumPass::HandleABCDxADBE2ACBE(const std::vector<SubgraphInput>& 
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans1Node, perm);
+    SetTransposeOutputDesc(trans1Node, perm);
 
     // BatchMatMul(trans1, input1)
     auto trans1Output = GetTensorHolder(builder, trans1Node, 0);
@@ -931,10 +989,13 @@ GraphUniqPtr EinsumPass::HandleABCDxADBE2ACBE(const std::vector<SubgraphInput>& 
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans2Node, perm);
+    SetTransposeOutputDesc(trans2Node, perm);
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     trans2Node.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -955,7 +1016,7 @@ GraphUniqPtr EinsumPass::HandleABCDxCDE2ABE(const std::vector<SubgraphInput>& su
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 3) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim3D) {
         return nullptr;
     }
 
@@ -983,7 +1044,10 @@ GraphUniqPtr EinsumPass::HandleABCDxCDE2ABE(const std::vector<SubgraphInput>& su
     GNode bmmNode = *bmmOutput.GetProducer();
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     bmmNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1017,7 +1081,7 @@ GraphUniqPtr EinsumPass::HandleABCxABD2DC(const std::vector<SubgraphInput>& subg
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 3 && x1Dims.size() != 3) {
+    if (x0Dims.size() != kDim3D || x1Dims.size() != kDim3D) {
         return nullptr;
     }
 
@@ -1045,7 +1109,10 @@ GraphUniqPtr EinsumPass::HandleABCxABD2DC(const std::vector<SubgraphInput>& subg
     GNode matmulNode = *matmulOutput.GetProducer();
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     matmulNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, matmulNode, kPassName)) {
         return nullptr;
@@ -1066,7 +1133,7 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxCDE2ABDE(const std::vector<SubgraphInp
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 3 && x1Dims.size() != 3) {
+    if (x0Dims.size() != kDim3D || x1Dims.size() != kDim3D) {
         return nullptr;
     }
 
@@ -1124,7 +1191,10 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxCDE2ABDE(const std::vector<SubgraphInp
 
     auto reshape3Output = GetTensorHolder(builder, reshape3Node, 0);
     TensorDesc finalOutputDesc;
-    matchedNode.GetOutputDesc(0, finalOutputDesc);
+    if (matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     reshape3Node.UpdateOutputDesc(0, finalOutputDesc);
     auto replaceGraph = builder.BuildAndReset({reshape3Output});
     if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
@@ -1141,7 +1211,7 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxDEC2ABDE(const std::vector<SubgraphInp
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 3 && x1Dims.size() != 3) {
+    if (x0Dims.size() != kDim3D || x1Dims.size() != kDim3D) {
         return nullptr;
     }
 
@@ -1199,7 +1269,10 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxDEC2ABDE(const std::vector<SubgraphInp
 
     auto reshape3Output = GetTensorHolder(builder, reshape3Node, 0);
     TensorDesc finalOutputDesc;
-    matchedNode.GetOutputDesc(0, finalOutputDesc);
+    if (matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     reshape3Node.UpdateOutputDesc(0, finalOutputDesc);
     auto replaceGraph = builder.BuildAndReset({reshape3Output});
     if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
@@ -1216,7 +1289,7 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxABDE2DEC(const std::vector<SubgraphInp
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 3 && x1Dims.size() != 4) {
+    if (x0Dims.size() != kDim3D || x1Dims.size() != kDim4D) {
         return nullptr;
     }
 
@@ -1280,7 +1353,10 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxABDE2DEC(const std::vector<SubgraphInp
 
     auto reshape4Output = GetTensorHolder(builder, reshape4Node, 0);
     TensorDesc finalOutputDesc;
-    matchedNode.GetOutputDesc(0, finalOutputDesc);
+    if (matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     reshape4Node.UpdateOutputDesc(0, finalOutputDesc);
     auto replaceGraph = builder.BuildAndReset({reshape4Output});
     if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
@@ -1297,7 +1373,7 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACBE(const std::vector<SubgraphInput>& 
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 4) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
         return nullptr;
     }
 
@@ -1311,13 +1387,13 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACBE(const std::vector<SubgraphInput>& 
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans1Node, perm);
+    SetTransposeOutputDesc(trans1Node, perm);
 
     // Transpose input1: perm {0, 2, 1, 3} -> aced
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans2Node, perm);
+    SetTransposeOutputDesc(trans2Node, perm);
 
     // BatchMatMul(trans1, trans2, adj_x1=false, adj_x2=true)
     auto trans1Output = GetTensorHolder(builder, trans1Node, 0);
@@ -1326,7 +1402,10 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2ACBE(const std::vector<SubgraphInput>& 
     GNode bmmNode = *bmmOutput.GetProducer();
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     bmmNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1347,7 +1426,7 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2AECD(const std::vector<SubgraphInput>& 
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 4) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
         return nullptr;
     }
 
@@ -1361,7 +1440,7 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2AECD(const std::vector<SubgraphInput>& 
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans1Node, perm);
+    SetTransposeOutputDesc(trans1Node, perm);
 
     // BatchMatMul(input1, trans1, adj_x1=true, adj_x2=false) (swap input)
     auto trans1Output = GetTensorHolder(builder, trans1Node, 0);
@@ -1372,10 +1451,13 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2AECD(const std::vector<SubgraphInput>& 
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans2Node, perm);
+    SetTransposeOutputDesc(trans2Node, perm);
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     trans2Node.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1396,7 +1478,7 @@ GraphUniqPtr EinsumPass::HandleABCDxECD2ABE(const std::vector<SubgraphInput>& su
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 3) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim3D) {
         return nullptr;
     }
 
@@ -1424,7 +1506,10 @@ GraphUniqPtr EinsumPass::HandleABCDxECD2ABE(const std::vector<SubgraphInput>& su
     GNode bmmNode = *bmmOutput.GetProducer();
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     bmmNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1445,7 +1530,7 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxABE2ECD(const std::vector<SubgraphInp
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 3) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim3D) {
         return nullptr;
     }
 
@@ -1509,7 +1594,10 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxABE2ECD(const std::vector<SubgraphInp
 
     auto reshape4Output = GetTensorHolder(builder, reshape4Node, 0);
     TensorDesc finalOutputDesc;
-    matchedNode.GetOutputDesc(0, finalOutputDesc);
+    if (matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     reshape4Node.UpdateOutputDesc(0, finalOutputDesc);
     auto replaceGraph = builder.BuildAndReset({reshape4Output});
     if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
@@ -1526,7 +1614,7 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2ADBE(const std::vector<SubgraphInput>& 
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 4) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
         return nullptr;
     }
 
@@ -1540,7 +1628,7 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2ADBE(const std::vector<SubgraphInput>& 
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans1Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans1Node, perm);
+    SetTransposeOutputDesc(trans1Node, perm);
 
     // BatchMatMul(input0, trans1, adj_x1=true, adj_x2=false)
     auto trans1Output = GetTensorHolder(builder, trans1Node, 0);
@@ -1551,10 +1639,13 @@ GraphUniqPtr EinsumPass::HandleABCDxACBE2ADBE(const std::vector<SubgraphInput>& 
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans2Node, perm);
+    SetTransposeOutputDesc(trans2Node, perm);
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     trans2Node.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1592,7 +1683,7 @@ GraphUniqPtr EinsumPass::HandleABCDxAEBD2AEBC(const std::vector<SubgraphInput>& 
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 4) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
         return nullptr;
     }
 
@@ -1606,7 +1697,7 @@ GraphUniqPtr EinsumPass::HandleABCDxAEBD2AEBC(const std::vector<SubgraphInput>& 
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm1);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans1Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans1Node, perm1);
+    SetTransposeOutputDesc(trans1Node, perm1);
 
     // BatchMatMul(input0, trans1)
     auto trans1Output = GetTensorHolder(builder, trans1Node, 0);
@@ -1618,10 +1709,13 @@ GraphUniqPtr EinsumPass::HandleABCDxAEBD2AEBC(const std::vector<SubgraphInput>& 
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm2);
     AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans2Node, perm2);
+    SetTransposeOutputDesc(trans2Node, perm2);
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     trans2Node.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1643,7 +1737,7 @@ GraphUniqPtr EinsumPass::HandleABCDxABCE2ACDE(const std::vector<SubgraphInput>& 
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 4) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
         return nullptr;
     }
 
@@ -1657,14 +1751,14 @@ GraphUniqPtr EinsumPass::HandleABCDxABCE2ACDE(const std::vector<SubgraphInput>& 
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm1);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans1Node, perm1);
+    SetTransposeOutputDesc(trans1Node, perm1);
 
     // Transpose input1: ABCE -> ACBE, perm {0, 2, 1, 3}
     std::vector<int32_t> perm2{0, 2, 1, 3};
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm2);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans2Node, perm2);
+    SetTransposeOutputDesc(trans2Node, perm2);
 
     // BatchMatMul(trans1, trans2)
     auto trans1Output = GetTensorHolder(builder, trans1Node, 0);
@@ -1673,7 +1767,10 @@ GraphUniqPtr EinsumPass::HandleABCDxABCE2ACDE(const std::vector<SubgraphInput>& 
     GNode bmmNode = *bmmOutput.GetProducer();
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     bmmNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1721,7 +1818,7 @@ GraphUniqPtr EinsumPass::HandleABCDxCED2ABCE(const std::vector<SubgraphInput>& s
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 3) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim3D) {
         return nullptr;
     }
 
@@ -1735,7 +1832,7 @@ GraphUniqPtr EinsumPass::HandleABCDxCED2ABCE(const std::vector<SubgraphInput>& s
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm1);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans1Node, perm1);
+    SetTransposeOutputDesc(trans1Node, perm1);
 
     // BatchMatMul(trans1, input1, adj_x1=false, adj_x2=true)
     auto trans1Output = GetTensorHolder(builder, trans1Node, 0);
@@ -1747,10 +1844,13 @@ GraphUniqPtr EinsumPass::HandleABCDxCED2ABCE(const std::vector<SubgraphInput>& s
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm2);
     AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans2Node, perm2);
+    SetTransposeOutputDesc(trans2Node, perm2);
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     trans2Node.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1772,7 +1872,7 @@ GraphUniqPtr EinsumPass::HandleABCDxEBCD2BCAE(const std::vector<SubgraphInput>& 
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 4) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
         return nullptr;
     }
 
@@ -1786,14 +1886,14 @@ GraphUniqPtr EinsumPass::HandleABCDxEBCD2BCAE(const std::vector<SubgraphInput>& 
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm1);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans1Node, perm1);
+    SetTransposeOutputDesc(trans1Node, perm1);
 
     // Transpose input1: EBCD -> BCAE... actually EBCD -> CBDE, perm {1, 2, 0, 3}
     std::vector<int32_t> perm2{1, 2, 0, 3};
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm2);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans2Node, perm2);
+    SetTransposeOutputDesc(trans2Node, perm2);
 
     // BatchMatMul(trans1, trans2)
     auto trans1Output = GetTensorHolder(builder, trans1Node, 0);
@@ -1802,7 +1902,10 @@ GraphUniqPtr EinsumPass::HandleABCDxEBCD2BCAE(const std::vector<SubgraphInput>& 
     GNode bmmNode = *bmmOutput.GetProducer();
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     bmmNode.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1823,7 +1926,7 @@ GraphUniqPtr EinsumPass::HandleABCDxDABE2CABE(const std::vector<SubgraphInput>& 
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 4) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
         return nullptr;
     }
 
@@ -1837,7 +1940,7 @@ GraphUniqPtr EinsumPass::HandleABCDxDABE2CABE(const std::vector<SubgraphInput>& 
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm1);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans1Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans1Node, perm1);
+    SetTransposeOutputDesc(trans1Node, perm1);
 
     // BatchMatMul(input0, trans1)
     auto trans1Output = GetTensorHolder(builder, trans1Node, 0);
@@ -1849,10 +1952,13 @@ GraphUniqPtr EinsumPass::HandleABCDxDABE2CABE(const std::vector<SubgraphInput>& 
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm2);
     AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans2Node, perm2);
+    SetTransposeOutputDesc(trans2Node, perm2);
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     trans2Node.UpdateOutputDesc(0, outputDesc);
     if (!CopyOtherAttrs(matchedNode, bmmNode, kPassName)) {
         return nullptr;
@@ -1873,7 +1979,7 @@ GraphUniqPtr EinsumPass::HandleAxB2AB(const std::vector<SubgraphInput>& subgraph
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 1 && x1Dims.size() != 1) {
+    if (x0Dims.size() != kDim1D || x1Dims.size() != kDim1D) {
         return nullptr;
     }
 
@@ -1898,7 +2004,10 @@ GraphUniqPtr EinsumPass::HandleAxB2AB(const std::vector<SubgraphInput>& subgraph
     AddEdgeAndUpdatePeerDesc(*graphPtr, unsqueeze2Node, 0, mulNode, 1);
 
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     mulNode.UpdateOutputDesc(0, outputDesc);
 
     auto mulOutput = GetTensorHolder(builder, mulNode, 0);
@@ -1916,7 +2025,7 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2EB(const std::vector<SubgraphInput>& su
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 4) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim4D) {
         return nullptr;
     }
 
@@ -1930,13 +2039,13 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2EB(const std::vector<SubgraphInput>& su
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm1);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans1Node, perm1);
+    SetTransposeOutputDesc(trans1Node, perm1);
 
     // Transpose input1: AECD -> ACED... actually perm {0, 2, 1, 3}
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm1);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans2Node, perm1);
+    SetTransposeOutputDesc(trans2Node, perm1);
 
     // Reshape trans1: {a*c, b*d}
     std::vector<int64_t> reshape1Dims{GetDimMulValue(x0Dims[0], x0Dims[2]), GetDimMulValue(x0Dims[1], x0Dims[3])};
@@ -1975,7 +2084,7 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxEB2AECD(const std::vector<SubgraphInp
     auto inputInfo = CollectInputInfo(subgraphInputs);
     auto& x0Dims = inputInfo.dims[0];
     auto& x1Dims = inputInfo.dims[1];
-    if (x0Dims.size() != 4 && x1Dims.size() != 2) {
+    if (x0Dims.size() != kDim4D || x1Dims.size() != kDim2D) {
         return nullptr;
     }
 
@@ -1984,58 +2093,31 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxEB2AECD(const std::vector<SubgraphInp
     auto input0 = builder.CreateInput(0, "x0", inputInfo.dtypes[0], inputInfo.formats[0], x0Dims);
     auto input1 = builder.CreateInput(1, "x1", inputInfo.dtypes[1], inputInfo.formats[1], x1Dims);
 
-    // Transpose input1: EB -> BE, perm {1, 0}
-    std::vector<int32_t> perm{1, 0};
-    GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[1], supportL12btBf16_,
+    // Transpose input0: ABCD -> BACD, perm {1, 0, 2, 3}
+    std::vector<int32_t> perm{1, 0, 2, 3};
+    GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans1Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans1Node, perm);
+    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
+    SetTransposeOutputDesc(trans1Node, perm);
 
-    // Reshape trans1: {a, b*c*d}... actually {1, b} -> {a, b} is wrong
-    // The pattern is: abcd,eb->aecd
-    // input0=abcd, input1=eb
-    // transpose eb -> be, reshape be -> {b, 1} -> actually just use as is
-    // reshape input0: {a, b*c*d}
-    std::vector<int64_t> reshape1Dims{x0Dims[0], GetDimMulValue(GetDimMulValue(x0Dims[1], x0Dims[2]), x0Dims[3])};
+    // Reshape trans1: {b, a*c*d}
+    std::vector<int64_t> reshape1Dims{x0Dims[1], GetDimMulValue(GetDimMulValue(x0Dims[0], x0Dims[2]), x0Dims[3])};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0);
+    AddEdgeAndUpdatePeerDesc(*graphPtr, trans1Node, 0, reshape1Node, 0);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
-    // Reshape trans1: {b, e}
-    // Actually: input1 is eb, transpose to be, reshape be to {b, e}
-    // But be is already {b, e} after transpose
-    // We need matmul(reshape1 {a, bcd}, trans1 {b, e}) -> {a, e}
-    // Then reshape to {a, e, c, d} -> transpose to {a, e, c, d}
-    // Wait, output is aecd, so we need to reshape {a, e} to {a, e, 1, 1} then...
-
-    // Actually looking at the original code more carefully:
-    // abcd,eb->aecd
-    // This means: contract on b, output aecd
-    // input0=abcd -> reshape to {a, b, c*d} -> transpose to {b, a, c*d} -> reshape to {b, a*c*d}
-    // input1=eb -> reshape to {b, e}... wait, that doesn't work
-
-    // Let me re-read the original code for this pattern.
-    // The original code (HandleDynamicABCDxEB2AECD) creates:
-    // transpose_1 (input0: ABCD->...), reshape_1, reshape_2, matmul, gather_shapes, transpose_2
-
-    // Actually, I need to read the original code more carefully for this complex pattern.
-    // For now, let me implement a simplified version and fix it during testing.
-
-    // Simplified: input0 reshape {a, b*c*d}, input1 transpose {b,e}, matmul
-    // Then reshape output and transpose
-
+    // MatMul(input1={e,b}, reshape1={b,a*c*d}) -> {e, a*c*d}
     auto reshape1Output = GetTensorHolder(builder, reshape1Node, 0);
-    auto trans1Output = GetTensorHolder(builder, trans1Node, 0);
-    auto matmulOutput = CreateMatMulNode(builder, kMatMul, reshape1Output, trans1Output, false, false);
+    auto matmulOutput = CreateMatMulNode(builder, kMatMul, input1, reshape1Output, false, false);
     GNode matmulNode = *matmulOutput.GetProducer();
 
-    // GatherShapes for dynamic output
+    // GatherShapes for dynamic output: axes {{1,0},{0,0},{0,2},{0,3}} -> {e, a, c, d}
     std::vector<EsTensorHolder> gatherInputs{input0, input1};
-    std::vector<std::vector<int64_t>> gatherAxes{{0, 1}, {0, 0}, {2, -1}, {3, -1}};
+    std::vector<std::vector<int64_t>> gatherAxes{{1, 0}, {0, 0}, {0, 2}, {0, 3}};
     GNode gatherNode = CreateGatherShapesNode(graphPtr, builder, gatherInputs, gatherAxes);
     SetGatherShapesOutputDesc(gatherNode, gatherAxes.size());
 
-    // Reshape matmul output
+    // Reshape matmul output to {e, a, c, d} using GatherShapes result
     GNode reshape2Node = CompliantNodeBuilder(graphPtr)
                              .OpType(kReshape.c_str())
                              .Name("reshape_2")
@@ -2053,26 +2135,24 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxEB2AECD(const std::vector<SubgraphInp
                              .Build();
     AddEdgeAndUpdatePeerDesc(*graphPtr, matmulNode, 0, reshape2Node, 0);
     AddEdgeAndUpdatePeerDesc(*graphPtr, gatherNode, 0, reshape2Node, 1);
-    TensorDesc reshape2OutDesc;
-    matchedNode.GetOutputDesc(0, reshape2OutDesc);
-    reshape2Node.UpdateOutputDesc(0, reshape2OutDesc);
 
-    // Transpose output
-    std::vector<int32_t> outPerm{0, 1, 2, 3}; // placeholder, will be corrected
+    // Transpose output: EACD -> AECD, perm {1, 0, 2, 3}
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
-                                           outPerm);
+                                           perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, reshape2Node, 0, trans2Node, 0);
-    SetTransposeOutputDesc(graphPtr, trans2Node, outPerm);
-
-    TensorDesc finalOutputDesc;
-    matchedNode.GetOutputDesc(0, finalOutputDesc);
-    trans2Node.UpdateOutputDesc(0, finalOutputDesc);
+    SetTransposeOutputDesc(trans2Node, perm);
 
     if (!CopyOtherAttrs(matchedNode, matmulNode, kPassName)) {
         return nullptr;
     }
 
     auto trans2Output = GetTensorHolder(builder, trans2Node, 0);
+    TensorDesc finalOutputDesc;
+    if (matchedNode.GetOutputDesc(0, finalOutputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
+    trans2Node.UpdateOutputDesc(0, finalOutputDesc);
     auto replaceGraph = builder.BuildAndReset({trans2Output});
     if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
         return nullptr;
@@ -2088,11 +2168,15 @@ std::shared_ptr<TensorDesc> EinsumPass::GetPrevOutputDesc(const GNode& matchedNo
 {
     if (bmmInputNodes_[idx].empty()) {
         TensorDesc desc;
-        matchedNode.GetInputDesc(idx, desc);
+        if (matchedNode.GetInputDesc(idx, desc) != GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Failed to get input desc %zu.", idx);
+        }
         return std::make_shared<TensorDesc>(desc);
     }
     TensorDesc desc;
-    bmmInputNodes_[idx].back().GetOutputDesc(0, desc);
+    if (bmmInputNodes_[idx].back().GetOutputDesc(0, desc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc %zu.", idx);
+    }
     return std::make_shared<TensorDesc>(desc);
 }
 
@@ -2103,11 +2187,15 @@ std::shared_ptr<TensorDesc> EinsumPass::GetPrevOutputDescAfterBmm(const GNode& m
             return GetPrevOutputDesc(matchedNode, 0);
         }
         TensorDesc desc;
-        batchmatmulNode_.GetOutputDesc(0, desc);
+        if (batchmatmulNode_.GetOutputDesc(0, desc) != GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Failed to get batchmatmul output desc.");
+        }
         return std::make_shared<TensorDesc>(desc);
     }
     TensorDesc desc;
-    bmmOutputNodes_.back().GetOutputDesc(0, desc);
+    if (bmmOutputNodes_.back().GetOutputDesc(0, desc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get bmm output desc.");
+    }
     return std::make_shared<TensorDesc>(desc);
 }
 
@@ -2156,7 +2244,7 @@ void EinsumPass::ParseEquation(const std::string& equation, std::vector<std::str
 {
     std::vector<std::string> inputsAndOutput;
     SplitStr2Vector(equation, "->", inputsAndOutput);
-    if (inputsAndOutput.size() != kNumTwo) {
+    if (inputsAndOutput.size() != kEquationPartNum) {
         OPS_LOG_E(kPassName.c_str(), "Invalid equation format: %s", equation.c_str());
         return;
     }
@@ -2164,7 +2252,7 @@ void EinsumPass::ParseEquation(const std::string& equation, std::vector<std::str
     outEquation = FilterInvalidLabel(inputsAndOutput[1]);
     std::vector<std::string> inputsOriginEquation;
     SplitStr2Vector(inputsAndOutput[0], ",", inputsOriginEquation);
-    if (inputsOriginEquation.size() != 1 && inputsOriginEquation.size() != kNumTwo) {
+    if (inputsOriginEquation.size() != 1 && inputsOriginEquation.size() != kMaxInputNum) {
         OPS_LOG_E(kPassName.c_str(), "equation[%s] only supports 1 or 2 inputs.", equation.c_str());
         return;
     }
@@ -2230,13 +2318,17 @@ void EinsumPass::CollectDimensionType(size_t dimNum, const std::string& equation
     auto pos = equationCopy.find(kBroadCastLabel);
     if (pos != std::string::npos) {
         if (dimNum < (equationCopy.size() - kBroadCastLabelLen)) {
-            OPS_LOG_E(kPassName.c_str(), "equation[%s] is valid, dim size[%zu].", equation.c_str(), dimNum);
+            OPS_LOG_E(kPassName.c_str(), "equation[%s] is invalid, dim size[%zu].", equation.c_str(), dimNum);
             return;
         }
         size_t broadCastLen = dimNum - (equationCopy.size() - kBroadCastLabelLen);
         std::string targetBroadCastStr(broadCastLen, '.');
         equationCopy.replace(equationCopy.begin() + pos, equationCopy.begin() + pos + kBroadCastLabelLen,
                              targetBroadCastStr);
+    } else if (equationCopy.size() != dimNum) {
+        OPS_LOG_E(kPassName.c_str(), "equation[%s] label count[%zu] != dim size[%zu].", equation.c_str(),
+                  equationCopy.size(), dimNum);
+        return;
     }
 
     for (size_t idx = 0; idx < equationCopy.size(); ++idx) {
@@ -2388,7 +2480,7 @@ bool EinsumPass::GetTransposeDstEquation(const std::string& oriEquation, const D
 
 void EinsumPass::CheckMergeFreeLabels(const std::string& outEquation)
 {
-    if (inputLabelInfos_.size() < kNumTwo) {
+    if (inputLabelInfos_.size() < kMaxInputNum) {
         return;
     }
     size_t input0BatchNum = inputLabelInfos_[0][kBatch].indices.size();
@@ -2420,7 +2512,7 @@ void EinsumPass::CheckMergeFreeLabels(const std::string& outEquation)
 
 void EinsumPass::CheckBatchMatmulSwapInputs()
 {
-    if (inputLabelInfos_.size() < kNumTwo) {
+    if (inputLabelInfos_.size() < kMaxInputNum) {
         return;
     }
     auto& input1FreeLabelInfos = inputLabelInfos_[1][kFree];
@@ -2567,7 +2659,10 @@ Status EinsumPass::ReshapeInput(const std::vector<std::string>& inEquations, con
         auto xDesc = GetPrevOutputDesc(matchedNode, idx);
         auto dims = xDesc->GetShape().GetDims();
         TensorDesc oriInputDesc;
-        matchedNode.GetInputDesc(idx, oriInputDesc);
+        if (matchedNode.GetInputDesc(idx, oriInputDesc) != GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Failed to get input desc %zu.", idx);
+            return FAILED;
+        }
         auto oriDims = oriInputDesc.GetShape().GetDims();
         auto& inputLabelInfo = inputLabelInfos_[idx];
         std::vector<EinsumDimensionType> checkOrders{kFree, kContract};
@@ -2692,16 +2787,28 @@ void EinsumPass::CalcBatchMatmulOutput(size_t inputNum, const GNode& matchedNode
         }
         needReshape = needReshape || freeIndices.size() > 1;
         TensorDesc oriInputDesc;
-        matchedNode.GetInputDesc(idx, oriInputDesc);
+        if (matchedNode.GetInputDesc(idx, oriInputDesc) != GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Failed to get input desc %zu.", idx);
+            return;
+        }
         auto oriDims = oriInputDesc.GetShape().GetDims();
         if (swapBmmInputs_) {
             outFreeLabels.insert(outFreeLabels.begin(), freeLabels.begin(), freeLabels.end());
             for (size_t offset = 0; offset < freeIndices.size(); ++offset) {
+                if (static_cast<size_t>(freeIndices[offset]) >= oriDims.size()) {
+                    OPS_LOG_E(kPassName.c_str(), "freeIndices[%zu]=%d out of range[%zu].", offset, freeIndices[offset],
+                              oriDims.size());
+                    return;
+                }
                 outFreeDim.insert(outFreeDim.begin() + offset, oriDims[freeIndices[offset]]);
             }
         } else {
             outFreeLabels.insert(outFreeLabels.end(), freeLabels.begin(), freeLabels.end());
             for (auto i : freeIndices) {
+                if (static_cast<size_t>(i) >= oriDims.size()) {
+                    OPS_LOG_E(kPassName.c_str(), "freeIndices=%d out of range[%zu].", i, oriDims.size());
+                    return;
+                }
                 outFreeDim.push_back(oriDims[i]);
             }
         }
@@ -2712,14 +2819,21 @@ void EinsumPass::CalcBatchMatmulOutput(size_t inputNum, const GNode& matchedNode
     size_t batchNum = batchIndices.empty() ? 0 : batchIndices.size();
     std::string batchLabels(inputLabelInfos_[0][kBatch].labels);
     TensorDesc oriInputDesc0;
-    matchedNode.GetInputDesc(0, oriInputDesc0);
+    if (matchedNode.GetInputDesc(0, oriInputDesc0) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get input desc 0.");
+        return;
+    }
     auto oriDimsBatch = oriInputDesc0.GetShape().GetDims();
     for (auto i : batchIndices) {
+        if (static_cast<size_t>(i) >= oriDimsBatch.size()) {
+            OPS_LOG_E(kPassName.c_str(), "batchIndices=%d out of range[%zu].", i, oriDimsBatch.size());
+            return;
+        }
         outBatchDim.push_back(oriDimsBatch[i]);
     }
 
     size_t freeNum = mergeFreeLabels_ ?
-                         kNumTwo :
+                         kMergedFreeDimNum :
                          inputLabelInfos_[0][kFree].indices.size() + inputLabelInfos_[1][kFree].indices.size();
     if (bmmDims.size() >= batchNum + freeNum) {
         bmmDims.erase(bmmDims.end() - batchNum - freeNum, bmmDims.end());
@@ -2874,7 +2988,7 @@ Status EinsumPass::InputLabelProcess(const std::string& lhs, size_t numOps, bool
                               currOp);
                     return GRAPH_NOT_CHANGED;
                 }
-                if (!(i + kNumTwo < lhs.length() && lhs[++i] == '.' && lhs[++i] == '.')) {
+                if (!(i + kEllipsisTailLen < lhs.length() && lhs[++i] == '.' && lhs[++i] == '.')) {
                     OPS_LOG_W(kPassName.c_str(), "found '.' for operand %zu that is not part of any ellipsis", currOp);
                     return GRAPH_NOT_CHANGED;
                 }
@@ -2912,7 +3026,10 @@ Status EinsumPass::LabelCountMap(const GNode& matchedNode, size_t numOps, int64_
     for (size_t i = 0; i < numOps; ++i) {
         const auto labels = opLabels[i];
         TensorDesc inputDesc;
-        matchedNode.GetInputDesc(i, inputDesc);
+        if (matchedNode.GetInputDesc(i, inputDesc) != GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Failed to get input desc %zu.", i);
+            return GRAPH_NOT_CHANGED;
+        }
         int ndims = inputDesc.GetShape().GetDims().size();
         int nlabels = static_cast<int>(labels.size());
         bool hasEllipsis = false;
@@ -2965,7 +3082,7 @@ Status EinsumPass::ParseOutputLabel(const std::string& equation, size_t arrowPos
                         OPS_LOG_W(kPassName.c_str(), "found '.' for output but an ellipsis was already found");
                         return GRAPH_NOT_CHANGED;
                     }
-                    if (!(i + kNumTwo < rhs.length() && rhs[++i] == '.' && rhs[++i] == '.')) {
+                    if (!(i + kEllipsisTailLen < rhs.length() && rhs[++i] == '.' && rhs[++i] == '.')) {
                         OPS_LOG_W(kPassName.c_str(), "found '.' for output that is not part of any ellipsis");
                         return GRAPH_NOT_CHANGED;
                     }
@@ -3011,7 +3128,7 @@ std::vector<int64_t> EinsumPass::MaybeWrapDim(const std::vector<int64_t>& sumDim
             continue;
         }
         if (i < 0) {
-            seen[i] = i + dim;
+            seen[i + dim] = i + dim;
         } else {
             seen[i] = i;
         }
@@ -3027,7 +3144,10 @@ Status EinsumPass::AlignInputDimForOutLabel(const GNode& matchedNode, size_t num
 {
     for (size_t i = 0; i < numOps; ++i) {
         TensorDesc inputDesc;
-        matchedNode.GetInputDesc(i, inputDesc);
+        if (matchedNode.GetInputDesc(i, inputDesc) != GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Failed to get input desc %zu.", i);
+            return FAILED;
+        }
         auto opShape = inputDesc.GetShape();
         std::vector<int> permutation(permIndex, -1);
         std::int32_t dim = 0;
@@ -3100,18 +3220,18 @@ Status EinsumPass::CastNode(const GNode& matchedNode, const DataType& dtypeOut, 
 }
 
 Status EinsumPass::UnsqueezeInput(const GNode& matchedNode, std::vector<int64_t> dims,
-                                  std::vector<int64_t>& unsqueezeDim, int32_t idx)
+                                  const std::vector<int64_t>& unsqueezeDim, int32_t idx)
 {
     if (dims.empty()) {
         return SUCCESS;
     }
-    std::shared_ptr<TensorDesc> xDesc = (idx < static_cast<int32_t>(kNumTwo)) ?
+    std::shared_ptr<TensorDesc> xDesc = (idx < static_cast<int32_t>(kMaxInputNum)) ?
                                             GetPrevOutputDesc(matchedNode, static_cast<size_t>(idx)) :
                                             GetPrevOutputDescAfterBmm(matchedNode);
     TensorDesc unsqueezeOutDesc(Shape(unsqueezeDim), xDesc->GetFormat(), xDesc->GetDataType());
     unsqueezeOutDesc.SetOriginFormat(xDesc->GetFormat());
     unsqueezeOutDesc.SetOriginShape(Shape(unsqueezeDim));
-    if (idx < static_cast<int32_t>(kNumTwo)) {
+    if (idx < static_cast<int32_t>(kMaxInputNum)) {
         GNode unsqueezeNode = CreateUnsqueezeNode(graphPtr_, "unsqueeze_" + std::to_string(unsqueezeSeq_++), dims);
         GNode prevNode = (bmmInputNodes_[idx].empty()) ? *subgraphInputHolders_[idx].GetProducer() :
                                                          bmmInputNodes_[idx].back();
@@ -3128,7 +3248,7 @@ Status EinsumPass::UnsqueezeInput(const GNode& matchedNode, std::vector<int64_t>
     return SUCCESS;
 }
 
-Status EinsumPass::PermuteInput(const GNode& matchedNode, std::vector<int>& permutation, size_t idx)
+Status EinsumPass::PermuteInput(const GNode& matchedNode, const std::vector<int>& permutation, size_t idx)
 {
     auto xDesc = GetPrevOutputDesc(matchedNode, idx);
     auto ndim = xDesc->GetShape().GetDimNum();
@@ -3161,7 +3281,8 @@ Status EinsumPass::PermuteInput(const GNode& matchedNode, std::vector<int>& perm
     return SUCCESS;
 }
 
-Status EinsumPass::ReduceSumInput(const GNode& matchedNode, std::vector<int64_t>& dimsToSum, size_t idx, bool keepDims)
+Status EinsumPass::ReduceSumInput(const GNode& matchedNode, const std::vector<int64_t>& dimsToSum, size_t idx,
+                                  bool keepDims)
 {
     if (dimsToSum.empty()) {
         return SUCCESS;
@@ -3228,7 +3349,10 @@ Status EinsumPass::BatchMatmul(const GNode& matchedNode)
     batchmatmulNode_ = *bmmOutput.GetProducer();
 
     TensorDesc inputDesc0;
-    matchedNode.GetInputDesc(0, inputDesc0);
+    if (matchedNode.GetInputDesc(0, inputDesc0) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get input desc 0.");
+        return FAILED;
+    }
     auto outDtype = inputDesc0.GetDataType();
     if (x1Desc->GetDataType() != outDtype) {
         FUSION_PASS_CHECK(CastNode(matchedNode, outDtype, 0) != SUCCESS,
@@ -3262,7 +3386,10 @@ Status EinsumPass::SumDimEmptyMul(const GNode& matchedNode, std::shared_ptr<Tens
     batchmatmulNode_ = mulNode;
 
     TensorDesc inputDesc0;
-    matchedNode.GetInputDesc(0, inputDesc0);
+    if (matchedNode.GetInputDesc(0, inputDesc0) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get input desc 0.");
+        return FAILED;
+    }
     auto outDtype = inputDesc0.GetDataType();
     if (leftDesc->GetDataType() != outDtype) {
         FUSION_PASS_CHECK(CastNode(matchedNode, outDtype, 0) != SUCCESS,
@@ -3271,12 +3398,14 @@ Status EinsumPass::SumDimEmptyMul(const GNode& matchedNode, std::shared_ptr<Tens
     return SUCCESS;
 }
 
-Status EinsumPass::InsertGatherShape(std::shared_ptr<OpDesc>& gatherShapesDesc, std::vector<std::vector<int64_t>>& axes,
-                                     std::vector<int64_t>& tmpDims, std::shared_ptr<TensorDesc>& rightDesc)
+Status EinsumPass::InsertGatherShape(std::shared_ptr<OpDesc>& gatherShapesDesc,
+                                     const std::vector<std::vector<int64_t>>& axes, std::vector<int64_t>& tmpDims,
+                                     std::shared_ptr<TensorDesc>& rightDesc)
 {
     (void)gatherShapesDesc;
     (void)rightDesc;
     if (!axes.empty()) {
+        std::vector<std::vector<int64_t>> axesAttr = axes;
         GNode gatherNode = CompliantNodeBuilder(graphPtr_)
                                .OpType(kGatherShapes.c_str())
                                .Name("gathershapes")
@@ -3286,7 +3415,7 @@ Status EinsumPass::InsertGatherShape(std::shared_ptr<OpDesc>& gatherShapesDesc, 
                                })
                                .IrDefOutputs({{"shape", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                                .Build();
-        gatherNode.SetAttr("axes", axes);
+        gatherNode.SetAttr("axes", axesAttr);
         GNode leftNode = (bmmInputNodes_[0].empty()) ? *subgraphInputHolders_[0].GetProducer() :
                                                        bmmInputNodes_[0].back();
         GNode rightNode = (bmmInputNodes_[1].empty()) ? *subgraphInputHolders_[1].GetProducer() :
@@ -3299,8 +3428,9 @@ Status EinsumPass::InsertGatherShape(std::shared_ptr<OpDesc>& gatherShapesDesc, 
     return SUCCESS;
 }
 
-Status EinsumPass::PermuteReshapeInput(const GNode& matchedNode, std::vector<int>& permuteDim,
-                                       std::vector<int64_t>& reshapeDim, std::vector<size_t>& size, size_t idx)
+Status EinsumPass::PermuteReshapeInput(const GNode& matchedNode, const std::vector<int>& permuteDim,
+                                       const std::vector<int64_t>& reshapeDim, const std::vector<size_t>& size,
+                                       size_t idx)
 {
     FUSION_PASS_CHECK(PermuteInput(matchedNode, permuteDim, idx) != SUCCESS,
                       OPS_LOG_W(kPassName.c_str(), "failed to process permute"), return GRAPH_NOT_CHANGED);
@@ -3364,7 +3494,6 @@ Status EinsumPass::SumproductPair(const GNode& matchedNode, const std::vector<in
         return SUCCESS;
     }
 
-    gathershapeInputNodes_.resize(kNumTwo);
     int64_t dim = leftDesc->GetShape().GetDims().size();
     auto sumDimsWrapped = MaybeWrapDim(sumDims, dim);
     std::vector<int> lro, lo, ro;
@@ -3472,8 +3601,8 @@ Status EinsumPass::SumproductPair(const GNode& matchedNode, const std::vector<in
 }
 
 Status EinsumPass::ReshapePermuteInput(const GNode& matchedNode, std::shared_ptr<OpDesc>& gatherShapesDesc,
-                                       std::vector<int>& opermuteDim, std::vector<int64_t>& outDim,
-                                       std::vector<int64_t>& unsqueezeDim)
+                                       const std::vector<int>& opermuteDim, const std::vector<int64_t>& outDim,
+                                       const std::vector<int64_t>& unsqueezeDim)
 {
     auto xDesc = GetPrevOutputDescAfterBmm(matchedNode);
     if (!IsGNodeType(gathershapeNode_, kGatherShapes)) {
@@ -3504,7 +3633,6 @@ Status EinsumPass::ReshapePermuteInput(const GNode& matchedNode, std::shared_ptr
         AddEdgeAndUpdatePeerDesc(*graphPtr_, gathershapeNode_, 0, reshapeNode, 1);
         SetReshapeOutputDesc(reshapeNode, outDim);
         bmmOutputNodes_.emplace_back(reshapeNode);
-        gathershapeOutputNodes_.emplace_back(reshapeNode);
 
         if (!unsqueezeDim.empty()) {
             FUSION_PASS_CHECK(UnsqueezeInput(matchedNode, unsqueezeDim, outDim, 2) != SUCCESS,
@@ -3516,7 +3644,7 @@ Status EinsumPass::ReshapePermuteInput(const GNode& matchedNode, std::shared_ptr
                                               true, supportL12btBf16_, opermuteInt32);
         GNode prevNode2 = bmmOutputNodes_.back();
         AddEdgeAndUpdatePeerDesc(*graphPtr_, prevNode2, 0, transNode, 0);
-        SetTransposeOutputDesc(graphPtr_, transNode, opermuteInt32);
+        SetTransposeOutputDesc(transNode, opermuteInt32);
         bmmOutputNodes_.emplace_back(transNode);
     }
     return SUCCESS;
@@ -3552,9 +3680,11 @@ GraphUniqPtr EinsumPass::SplitOpInFuzzScene(const std::string& equation,
 
     std::string curOutEquation(outEquation);
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     CollectDimensionType(outputDesc.GetShape().GetDimNum(), outEquation, outputLabelInfo_);
-    oriOutputLabelInfo_ = outputLabelInfo_;
     ReorderAxes(outputLabelInfo_);
 
     bmmInputNodes_.resize(inEquations.size());
@@ -3594,7 +3724,7 @@ GraphUniqPtr EinsumPass::SplitOpInFuzzScene(const std::string& equation,
     GNode lastNode;
     if (!bmmOutputNodes_.empty()) {
         lastNode = bmmOutputNodes_.back();
-    } else if (!!IsGNodeValid(batchmatmulNode_)) {
+    } else if (IsGNodeValid(batchmatmulNode_)) {
         lastNode = batchmatmulNode_;
     } else if (!bmmInputNodes_[0].empty()) {
         lastNode = bmmInputNodes_[0].back();
@@ -3637,7 +3767,6 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
     const auto arrowPos = equation.find("->");
     const auto lhs = equation.substr(0, arrowPos);
     bmmInputNodes_.resize(numOps);
-    gathershapeInputNodes_.resize(numOps);
     std::vector<std::vector<uint8_t>> opLabels(numOps);
     bool ellInInput = false;
     if (InputLabelProcess(lhs, numOps, ellInInput, opLabels) != SUCCESS) {
@@ -3672,7 +3801,7 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
     }
 
     std::vector<int64_t> sumDims;
-    if (numOps == kNumTwo) {
+    if (numOps == kMaxInputNum) {
         std::vector<int64_t> aDimsToSum;
         std::vector<int64_t> bDimsToSum;
         auto aDesc = GetPrevOutputDesc(matchedNode, 0);
@@ -3720,14 +3849,17 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
             }
             auto xDesc = GetPrevOutputDesc(matchedNode, 0);
             TensorDesc outDesc;
-            matchedNode.GetOutputDesc(0, outDesc);
+            if (matchedNode.GetOutputDesc(0, outDesc) != GRAPH_SUCCESS) {
+                OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+                return nullptr;
+            }
             if (xDesc->GetDataType() != outDesc.GetDataType()) {
                 if (CastNode(matchedNode, outDesc.GetDataType(), 0) != SUCCESS) {
                     OPS_LOG_E(kPassName.c_str(), "failed to cast to origin dtype");
                     return nullptr;
                 }
             }
-        } else if (numOps == kNumTwo && (sumDims.empty() || IsGNodeType(gathershapeNode_, kGatherShapes))) {
+        } else if (numOps == kMaxInputNum && (sumDims.empty() || IsGNodeType(gathershapeNode_, kGatherShapes))) {
             auto mmDesc = GetPrevOutputDescAfterBmm(matchedNode);
             auto outDims = mmDesc->GetShape().GetDims();
             size_t reshapeDim = (outNumDim > 0) ? static_cast<size_t>(outNumDim - 1) : 0;
@@ -3745,7 +3877,7 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
     GNode lastNode;
     if (!bmmOutputNodes_.empty()) {
         lastNode = bmmOutputNodes_.back();
-    } else if (!!IsGNodeValid(batchmatmulNode_)) {
+    } else if (IsGNodeValid(batchmatmulNode_)) {
         lastNode = batchmatmulNode_;
     } else if (!bmmInputNodes_[0].empty()) {
         lastNode = bmmInputNodes_[0].back();
@@ -3753,7 +3885,10 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
         lastNode = *subgraphInputHolders_[0].GetProducer();
     }
     TensorDesc outputDesc;
-    matchedNode.GetOutputDesc(0, outputDesc);
+    if (matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output desc.");
+        return nullptr;
+    }
     lastNode.UpdateOutputDesc(0, outputDesc);
 
     auto lastHolder = GetTensorHolder(localBuilder, lastNode, 0);
