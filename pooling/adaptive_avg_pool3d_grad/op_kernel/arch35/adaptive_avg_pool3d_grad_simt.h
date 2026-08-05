@@ -364,11 +364,36 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
         }
 
         float gradient = 0.0f;
-        for (DIV_T oi = idx0; oi < idx1; ++oi) {
-            const DIV_T i0 = StartIndexOut2In<DIV_T>(oi, inAxis, magicOsize, shiftOsize);
-            const DIV_T i1 = EndIndexOut2In<DIV_T>(oi, outAxis, inAxis, magicOsize, shiftOsize);
-            const INDEX_T outIdx = base + static_cast<INDEX_T>(oi) * static_cast<INDEX_T>(outStride);
-            gradient += static_cast<float>(gradY[outIdx]) * invConst / static_cast<float>(i1 - i0);
+        if (inAxis <= outAxis) {
+            // Upsampling along the varying axis. The window bounds advance by a fixed
+            // step, so track floor(oi*inAxis/outAxis) as a quotient/remainder pair and
+            // carry it forward: r gains inAxis each step and borrows at most once,
+            // because inAxis <= outAxis. That replaces the two magic divisions per
+            // iteration with an add and a compare, which is what these shapes spend
+            // their time on -- their inner trip counts run into the hundreds.
+            DIV_T prod = idx0 * inAxis;
+            DIV_T q = Simt::UintDiv<DIV_T>(prod, magicOsize, shiftOsize);
+            DIV_T r = prod - q * outAxis;
+            for (DIV_T oi = idx0; oi < idx1; ++oi) {
+                const DIV_T i0 = q;
+                r += inAxis;
+                if (r >= outAxis) {
+                    ++q;
+                    r -= outAxis;
+                }
+                const DIV_T i1 = q + (r != 0 ? 1 : 0);
+                const INDEX_T outIdx = base + static_cast<INDEX_T>(oi) * static_cast<INDEX_T>(outStride);
+                gradient += static_cast<float>(gradY[outIdx]) * invConst / static_cast<float>(i1 - i0);
+            }
+        } else {
+            // Downsampling: the remainder would borrow an unbounded number of times, so
+            // the magic divisions stay.
+            for (DIV_T oi = idx0; oi < idx1; ++oi) {
+                const DIV_T i0 = StartIndexOut2In<DIV_T>(oi, inAxis, magicOsize, shiftOsize);
+                const DIV_T i1 = EndIndexOut2In<DIV_T>(oi, outAxis, inAxis, magicOsize, shiftOsize);
+                const INDEX_T outIdx = base + static_cast<INDEX_T>(oi) * static_cast<INDEX_T>(outStride);
+                gradient += static_cast<float>(gradY[outIdx]) * invConst / static_cast<float>(i1 - i0);
+            }
         }
         gradX[index] = static_cast<VALUE_T>(gradient);
     }
