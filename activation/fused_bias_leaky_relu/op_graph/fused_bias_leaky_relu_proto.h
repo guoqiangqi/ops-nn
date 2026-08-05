@@ -26,8 +26,8 @@ namespace ge {
 
 * @par Inputs:
 * Two input:
-* x: A Tensor. Must be one of the following types: float32, float16.
-* bias: A Tensor. Must be one of the following types: float32, float16.
+* x: A Tensor. Must be one of the following types: float32, float16, double.
+* bias: A Tensor. Must be one of the following types: float32, float16, double.
 *
 * @par Attributes:
 * negative_slope: A float32. Defaults to "0.2".
@@ -39,11 +39,11 @@ namespace ge {
 * Compatible with the mmcv operator FusedBiasLeakyrelu.
 */
 REG_OP(FusedBiasLeakyRelu)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE}))
+    .INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE}))
     .ATTR(negative_slope, Float, 0.2f)
     .ATTR(scale, Float, 1.414213562373f)
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE}))
     .OP_END_FACTORY_REG(FusedBiasLeakyRelu)
 
 } // namespace ge

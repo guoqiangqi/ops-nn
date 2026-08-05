@@ -49,7 +49,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "fused_bias_leaky_relu_apt");
+            .ExtendCfgInfo("opFile.value", "fused_bias_leaky_relu");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

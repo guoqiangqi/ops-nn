@@ -8,5 +8,4 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-message(STATUS "=== Debug: start ops.activation.fused_bias_leaky_relu.tests.CMakeLists.txt ")
 add_subdirectory(ut)
