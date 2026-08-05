@@ -170,7 +170,7 @@ aclnnStatus aclnnAvgPool2dBackward(
       <td>divisorOverride</td>
       <td>输入</td>
       <td>取平均的除数。</td>
-      <!-- npu="A3,910b" id8 -->
+      <!-- npu="910,310p" id8 -->
       <td><term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：支持范围为[-255,255]，0表示不影响padding是否参与平均计算。</td>
       <!-- end id8 -->
       <td>INT64</td>
