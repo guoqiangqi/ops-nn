@@ -176,8 +176,8 @@ public:
         currentUBIndexTail_ = isLastCore_ ? lastUBIndexTail_ : eachUBIndexTail_;
 
         // workspace 布局参数（Kernel 现算，不入 TilingData）
-        wsIndexSize_ = usedCoreNum_ * LB_WS_ROWS_PER_CORE * sizeof(int32_t); // 段 1 字节大小 = 段 2 起始字节偏移
-        wsIndexBufSize_ = wsIndexSize_;                                      // B1 UB 大小（动态）
+        wsIndexSize_ = usedCoreNum_ * LB_WS_ROWS_PER_CORE * sizeof(int32_t);
+        wsIndexBufSize_ = CeilAlignLb(wsIndexSize_, LB_BLOCK_SIZE);
     }
 
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR value, GM_ADDR sortedIndices, GM_ADDR pos, GM_ADDR alpha,
@@ -189,10 +189,10 @@ public:
         posGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(pos), indicesCount_);
         dstGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(var), inputCount_); // in-place
 
-        // workspace 物理分离布局：段 1 index（int32），段 2 data（fp32，字节偏移 = wsIndexSize_）
+        // workspace 物理分离布局：段 1 index（int32），段 2 data（fp32，字节偏移 = wsIndexBufSize_）
         wsIndexGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(workspace), usedCoreNum_ * LB_WS_ROWS_PER_CORE);
         wsDataGm_.SetGlobalBuffer(
-            reinterpret_cast<__gm__ float*>(reinterpret_cast<__gm__ uint8_t*>(workspace) + wsIndexSize_),
+            reinterpret_cast<__gm__ float*>(reinterpret_cast<__gm__ uint8_t*>(workspace) + wsIndexBufSize_),
             usedCoreNum_ * LB_WS_ROWS_PER_CORE * updatesOneTime_);
 
         // alpha 标量（不占 UB）
@@ -218,9 +218,9 @@ public:
         pipe_->InitBuffer(dataInQue_, LB_BUFFER_NUM, maxSize_ * sizeof(float));          // B9
         pipe_->InitBuffer(outQue_, LB_BUFFER_NUM, maxSize_ * sizeof(T));                 // B10: T 类型
 
-        // workspace index 段初始化：本核 2 个槽位写 -1（标量 S 流水）
-        wsIndexGm_.SetValue(coreId_ * LB_WS_ROWS_PER_CORE + 0, LB_WS_INVALID);
-        wsIndexGm_.SetValue(coreId_ * LB_WS_ROWS_PER_CORE + 1, LB_WS_INVALID);
+        // Publish index metadata through MTE3 so Stage B observes it after SyncAll.
+        WriteWorkspaceIndex(0, LB_WS_INVALID);
+        WriteWorkspaceIndex(1, LB_WS_INVALID);
     }
 
     __aicore__ inline void Process()
@@ -413,8 +413,31 @@ private:
         int64_t dataOffset = (coreId_ * LB_WS_ROWS_PER_CORE + wsRow) * updatesOneTime_ + dLoop * maxSize_;
         DataCopyPad(wsDataGm_[dataOffset], accumLocal, extParams);
 
-        // workspace index 段：标量写（S 流水）。data 与 index 顺序：先 data(MTE3) 后 index(S)
-        wsIndexGm_.SetValue(coreId_ * LB_WS_ROWS_PER_CORE + wsRow, idx);
+        // accumBuf_ is reused by the next group, so wait until MTE3 has consumed it.
+        event_t eventIDMTE3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+        SetFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
+        WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
+
+        // Publish the index only after its data row is globally visible.
+        WriteWorkspaceIndex(wsRow, idx);
+    }
+
+    __aicore__ inline void WriteWorkspaceIndex(int32_t wsRow, int32_t idx)
+    {
+        int64_t slot = coreId_ * LB_WS_ROWS_PER_CORE + wsRow;
+        auto wsIndexLocal = wsIndexBuf_.Get<int32_t>();
+        wsIndexLocal.SetValue(slot, idx);
+
+        event_t eventIDSToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+        SetFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
+        WaitFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
+
+        DataCopyExtParams extParams = {(uint16_t)1, static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0};
+        DataCopyPad(wsIndexGm_[slot], wsIndexLocal[slot], extParams);
+
+        event_t eventIDMTE3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+        SetFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
+        WaitFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
     }
 
     // ---- NK9 Cast-in-place：T → fp32（对齐 fix.h CopyValueIn）----
@@ -489,8 +512,11 @@ private:
         auto wsIdx = wsIndexBuf_.Get<int32_t>();
         int64_t totalWsRows = usedCoreNum_ * LB_WS_ROWS_PER_CORE;
 
-        // 本核只负责"首个出现"的 index（避免重复处理）
-        for (int64_t row = 0; row < totalWsRows; ++row) {
+        // Each core owns only its two workspace rows. The full index table is still used
+        // to determine ownership and merge consecutive rows from following cores.
+        int64_t rowBegin = coreId_ * LB_WS_ROWS_PER_CORE;
+        int64_t rowEnd = rowBegin + LB_WS_ROWS_PER_CORE;
+        for (int64_t row = rowBegin; row < rowEnd; ++row) {
             int32_t curIdx = wsIdx.GetValue(row);
             if (curIdx == LB_WS_INVALID) {
                 continue;
@@ -514,7 +540,7 @@ private:
     __aicore__ inline void CopyInWsIndex()
     {
         auto wsIdx = wsIndexBuf_.Get<int32_t>();
-        DataCopyPad(wsIdx, wsIndexGm_, {1, static_cast<uint32_t>(wsIndexBufSize_), 0, 0, 0},
+        DataCopyPad(wsIdx, wsIndexGm_, {1, static_cast<uint32_t>(wsIndexSize_), 0, 0, 0},
                     {false, 0, 0, static_cast<int32_t>(0)});
 
         event_t eventIDMTE2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));

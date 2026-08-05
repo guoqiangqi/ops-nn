@@ -26,6 +26,14 @@ extern "C" __global__ __aicore__ void inplace_index_add_with_sorted(GM_ADDR var,
                                                                     GM_ADDR pos, GM_ADDR alpha, GM_ADDR output,
                                                                     GM_ADDR workspace, GM_ADDR tiling)
 {
+    if (workspace == nullptr) {
+        return;
+    }
+    GM_ADDR userWorkspace = AscendC::GetUserWorkspace(workspace);
+    if (userWorkspace == nullptr) {
+        return;
+    }
+
     AscendC::TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_NONE_TILING;
@@ -33,7 +41,7 @@ extern "C" __global__ __aicore__ void inplace_index_add_with_sorted(GM_ADDR var,
     if (TILING_KEY_IS(SORTED_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddWithSortedTilingData, tilingData, tiling);
         InplaceIndexAddWithSortedLoadBalance<DTYPE_VAR> op(&pipe, &tilingData);
-        op.Init(var, value, sorted_indices, pos, alpha, workspace);
+        op.Init(var, value, sorted_indices, pos, alpha, userWorkspace);
         op.Process();
     }
 }

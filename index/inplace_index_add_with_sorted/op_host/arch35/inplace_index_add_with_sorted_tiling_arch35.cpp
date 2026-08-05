@@ -10,7 +10,7 @@
 
 /*!
  * \file inplace_index_add_with_sorted_tiling_arch35.cpp
- * \brief A5 (ascend950) tiling logic — bufCnt=5, tilingKey 10000
+ * \brief A5 (ascend950) tiling logic — bufCnt=8, tilingKey 10000
  */
 
 #include "log/log.h"
@@ -19,6 +19,8 @@
 #include "util/math_util.h"
 #include "inplace_index_add_with_sorted_tiling_arch35.h"
 #include "platform/platform_infos_def.h"
+
+#include <limits>
 
 using namespace std;
 
@@ -43,6 +45,8 @@ const int32_t BLOCK_SIZE = 32;
 const int64_t UB_INDEX_NUM = 1536;
 const int64_t INDEX_BUFFER_SIZE = UB_INDEX_NUM * 2 * SIZE_OF_INT32;
 const int64_t WS_ROWS_PER_CORE = 2; // 每核 workspace 行数：前哨兵 + 后哨兵
+inline int64_t AlignUp(int64_t value, int64_t align) { return (value + align - 1) / align * align; }
+
 } // namespace
 
 namespace optiling {
@@ -53,9 +57,9 @@ public:
     ge::graphStatus RunKernelTiling();
 
 private:
-    void TilingDataSet();
+    bool TilingDataSet();
     void TilingDataPrint() const;
-    void processFirstDimTilingData();
+    bool processFirstDimTilingData();
     bool CheckParam();
     InplaceIndexAddWithSortedTilingData* tilingData_{nullptr};
     gert::TilingContext* tilingContext = nullptr;
@@ -198,13 +202,14 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::RunKernelTiling()
         return ge::GRAPH_FAILED;
     }
     tilingKey = SORTED_TILING_KEY;
-    processFirstDimTilingData();
-    TilingDataSet();
+    if (!processFirstDimTilingData() || !TilingDataSet()) {
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(tilingContext, "Tiling end.");
     return ge::GRAPH_SUCCESS;
 }
 
-void InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
+bool InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
 {
     usedCoreNum = indicesCount < coreNum ? indicesCount : coreNum;
     eachIndexCount = (indicesCount + usedCoreNum - 1) / usedCoreNum;
@@ -213,12 +218,21 @@ void InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
 
     // ===== 动态 UB 扣除（替代老代码固定 RESERVED_BUFFER_SIZE）=====
     // wsIndexBufSize = Stage B 一次性搬入 workspace 全表 index 的 UB 大小（按实际 usedCoreNum）
-    int64_t wsIndexBufSize = usedCoreNum * WS_ROWS_PER_CORE * SIZE_OF_INT32;
-    ubSize = ubSize - INDEX_BUFFER_SIZE - wsIndexBufSize;
+    int64_t wsIndexBufSize = AlignUp(usedCoreNum * WS_ROWS_PER_CORE * SIZE_OF_INT32, BLOCK_SIZE);
+    int64_t fixedUbSize = INDEX_BUFFER_SIZE + wsIndexBufSize;
+    if (ubSize <= fixedUbSize) {
+        OP_LOGE(tilingContext, "UB size is insufficient, ubSize=%ld, fixedUbSize=%ld.", ubSize, fixedUbSize);
+        return false;
+    }
+    ubSize -= fixedUbSize;
 
     maxSize = (ubSize / BUF_CNT) / BLOCK_SIZE * BLOCK_SIZE;
     maxSize /= SIZE_OF_FP32;       // 转为 element
     maxSize = (maxSize / 16) * 16; // 元素对齐
+    if (maxSize <= 0) {
+        OP_LOGE(tilingContext, "maxSize must be greater than 0, but got %ld.", maxSize);
+        return false;
+    }
     eachNum = updatesOneTime;
     eachTail = eachNum;
     if (eachNum > maxSize) {
@@ -244,9 +258,10 @@ void InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
         lastUBIndexCount = lastIndexCount;
         lastUBIndexTail = lastIndexCount;
     }
+    return true;
 }
 
-void InplaceIndexAddWithSortedTiling::TilingDataSet()
+bool InplaceIndexAddWithSortedTiling::TilingDataSet()
 {
     tilingData_ = tilingContext->GetTilingData<InplaceIndexAddWithSortedTilingData>();
     tilingData_->usedCoreNum = usedCoreNum;
@@ -275,17 +290,35 @@ void InplaceIndexAddWithSortedTiling::TilingDataSet()
     TilingDataPrint();
 
     tilingContext->SetBlockDim(usedCoreNum);
+    tilingContext->SetScheduleMode(1);
     tilingContext->SetTilingKey(static_cast<uint64_t>(tilingKey));
 
     // ===== workspace 大小计算（本地变量，不入 TilingData）=====
-    // 物理分离布局：段 1 index（int32）+ 段 2 data（fp32），取 max(libApi, wsTotalSize)
-    int64_t wsIndexSize = usedCoreNum * WS_ROWS_PER_CORE * SIZE_OF_INT32;
-    int64_t wsDataSize = usedCoreNum * WS_ROWS_PER_CORE * updatesOneTime * SIZE_OF_FP32;
+    // 物理分离布局：段 1 index（int32）+ 段 2 data（fp32），system workspace + aligned user workspace
+    int64_t wsIndexSize = AlignUp(usedCoreNum * WS_ROWS_PER_CORE * SIZE_OF_INT32, BLOCK_SIZE);
+    constexpr int64_t wsDataFactor = WS_ROWS_PER_CORE * SIZE_OF_FP32;
+    if (updatesOneTime > std::numeric_limits<int64_t>::max() / usedCoreNum / wsDataFactor) {
+        OP_LOGE(tilingContext, "Workspace data size overflow, usedCoreNum=%d, updatesOneTime=%ld.", usedCoreNum,
+                updatesOneTime);
+        return false;
+    }
+    int64_t wsDataSize = usedCoreNum * wsDataFactor * updatesOneTime;
+    if (wsDataSize > std::numeric_limits<int64_t>::max() - wsIndexSize) {
+        OP_LOGE(tilingContext, "Total user workspace size overflow.");
+        return false;
+    }
     int64_t wsTotalSize = wsIndexSize + wsDataSize;
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
-    currentWorkspace[0] = (static_cast<size_t>(wsTotalSize) > static_cast<size_t>(workspaceSize)) ?
-                              static_cast<size_t>(wsTotalSize) :
-                              static_cast<size_t>(workspaceSize);
+    if (currentWorkspace == nullptr) {
+        OP_LOGE(tilingContext, "Failed to get workspace size holder.");
+        return false;
+    }
+    if (workspaceSize > std::numeric_limits<size_t>::max() - static_cast<size_t>(wsTotalSize)) {
+        OP_LOGE(tilingContext, "Total workspace size overflow.");
+        return false;
+    }
+    currentWorkspace[0] = static_cast<size_t>(workspaceSize) + static_cast<size_t>(wsTotalSize);
+    return true;
 }
 
 void InplaceIndexAddWithSortedTiling::TilingDataPrint() const
