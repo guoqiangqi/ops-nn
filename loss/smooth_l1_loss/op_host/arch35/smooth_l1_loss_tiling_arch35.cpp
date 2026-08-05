@@ -90,8 +90,8 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
         int64_t predictDim = predictStorageShape.GetDim(i);
         int64_t labelDim = labelStorageShape.GetDim(i);
         if (predictDim != -1 && labelDim != -1 && predictDim != labelDim) {
-            OP_LOGE(context, "predict and label shape mismatch at dim %zu, predict %ld, label %ld",
-                    i, predictDim, labelDim);
+            OP_LOGE(context, "predict and label shape mismatch at dim %zu, predict %ld, label %ld", i, predictDim,
+                    labelDim);
             return ge::GRAPH_FAILED;
         }
     }
