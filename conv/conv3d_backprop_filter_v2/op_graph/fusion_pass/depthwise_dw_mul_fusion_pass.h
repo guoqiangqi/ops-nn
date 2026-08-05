@@ -48,7 +48,8 @@ private:
                           ge::es::EsTensorHolder& reshapeOutput, ge::TensorDesc& reshapeOutDesc);
     bool BuildOptionalTranspose(ge::es::EsGraphBuilder& builder, ge::Format originFormat,
                                 const std::string& nodeNamePrefix, ge::es::EsTensorHolder& reshapeOutput,
-                                ge::TensorDesc& finalOutDesc, ge::es::EsTensorHolder& finalOutput);
+                                const ge::TensorDesc& reshapeOutDesc, ge::TensorDesc& finalOutDesc,
+                                ge::es::EsTensorHolder& finalOutput);
 };
 
 } // namespace ops

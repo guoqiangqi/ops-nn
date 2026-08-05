@@ -49,11 +49,6 @@ AscendString DepthwiseDwMulFusionPass::GetNodeType() const { return PASS_NAME; }
 bool DepthwiseDwMulFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t>& resizeShape)
 {
     ge::Format format = outputDesc.GetOriginFormat();
-    if (FORMAT_TO_NCHW_DIM_MAP.find(format) == FORMAT_TO_NCHW_DIM_MAP.end()) {
-        OP_LOGE(GetNodeType().GetString(), "filter format only supports HWCN and NCHW, got %d",
-                static_cast<int>(format));
-        return false;
-    }
     std::vector<int64_t> oriShape = outputDesc.GetShape().GetDims();
     if (oriShape.size() != FILTER_DIM_EXPECT) {
         OP_LOGE(GetNodeType().GetString(), "filter dim only supports 4 dims, got %zu.", oriShape.size());
@@ -71,6 +66,10 @@ bool DepthwiseDwMulFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t
 bool DepthwiseDwMulFusionPass::ValidateArch35Descs()
 {
     auto outputOriShapeDims = outputDesc.GetOriginShape().GetDims();
+    if (outputOriShapeDims.size() != FILTER_DIM_EXPECT) {
+        OP_LOGE(GetNodeType().GetString(), "filter dim only supports 4 dims, got %zu.", outputOriShapeDims.size());
+        return false;
+    }
     for (auto filterDim : outputOriShapeDims) {
         OP_CHECK_IF(filterDim <= 0,
                     OP_LOGE(GetNodeType().GetString(), "%ld in filter shape should be positive.", filterDim),
@@ -265,7 +264,8 @@ bool DepthwiseDwMulFusionPass::BuildReshapeNode(EsGraphBuilder& builder, const s
 
 bool DepthwiseDwMulFusionPass::BuildOptionalTranspose(EsGraphBuilder& builder, ge::Format originFormat,
                                                       const std::string& nodeNamePrefix, EsTensorHolder& reshapeOutput,
-                                                      TensorDesc& finalOutDesc, EsTensorHolder& finalOutput)
+                                                      const TensorDesc& reshapeOutDesc, TensorDesc& finalOutDesc,
+                                                      EsTensorHolder& finalOutput)
 {
     if (isArch35) {
         TransposeNodeConfig config = TransposeNodeConfig::Create(reshapeOutput, TRANSPOSE_PERM,
@@ -274,13 +274,6 @@ bool DepthwiseDwMulFusionPass::BuildOptionalTranspose(EsGraphBuilder& builder, g
                                                                       GetNodeType()),
                     OP_LOGE(GetNodeType().GetString(), "Create Transpose failed"), return false);
     } else {
-        TensorDesc reshapeOutDesc;
-        auto* reshapeProducer = reshapeOutput.GetProducer();
-        OP_CHECK_IF(reshapeProducer == nullptr, OP_LOGE(GetNodeType().GetString(), "reshape producer nullptr"),
-                    return false);
-        OP_CHECK_IF(
-            reshapeProducer->GetOutputDesc(reshapeOutput.GetProducerOutIndex(), reshapeOutDesc) != GRAPH_SUCCESS,
-            OP_LOGE(GetNodeType().GetString(), "Get reshape output desc failed"), return false);
         TransposeNodeConfig config = TransposeNodeConfig::Create(reshapeOutput, TRANSPOSE_PERM,
                                                                  nodeNamePrefix + "/TransposeD", originFormat);
         OP_CHECK_IF(!ConvBackpropFusionUtilsPass::CreateTransposeDNode(builder, config, finalOutput, finalOutDesc,
@@ -303,9 +296,6 @@ GraphUniqPtr DepthwiseDwMulFusionPass::Replacement(const GNode& matchedNode)
     OP_CHECK_IF(!ConvBackpropFusionUtilsPass::GetNodeName(matchedNode, nodeNamePrefix),
                 OP_LOGE(GetNodeType().GetString(), "GetNodeName failed"), return nullptr);
     ge::Format originFormat = outputDesc.GetOriginFormat();
-    std::vector<int64_t> filterResetShape;
-    OP_CHECK_IF(!GetResizeDepthwiseFilterShape(filterResetShape),
-                OP_LOGE(GetNodeType().GetString(), "Compute filter resize shape failed"), return nullptr);
     auto builder = EsGraphBuilder("replacement");
     OP_CHECK_IF(builder.GetCGraphBuilder()->GetGraph() == nullptr,
                 OP_LOGE(GetNodeType().GetString(), "Get graph failed"), return nullptr);
@@ -329,9 +319,9 @@ GraphUniqPtr DepthwiseDwMulFusionPass::Replacement(const GNode& matchedNode)
     EsTensorHolder finalOutput;
     TensorDesc finalOutDesc;
     if (originFormat == ge::FORMAT_NCHW) {
-        OP_CHECK_IF(
-            !BuildOptionalTranspose(builder, originFormat, nodeNamePrefix, reshapeOutput, finalOutDesc, finalOutput),
-            OP_LOGE(GetNodeType().GetString(), "BuildOptionalTranspose failed"), return nullptr);
+        OP_CHECK_IF(!BuildOptionalTranspose(builder, originFormat, nodeNamePrefix, reshapeOutput, reshapeOutDesc,
+                                            finalOutDesc, finalOutput),
+                    OP_LOGE(GetNodeType().GetString(), "BuildOptionalTranspose failed"), return nullptr);
     } else {
         finalOutput = reshapeOutput;
     }

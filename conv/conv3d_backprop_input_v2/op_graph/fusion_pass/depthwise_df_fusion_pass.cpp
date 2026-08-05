@@ -10,14 +10,11 @@
 
 #include "depthwise_df_fusion_pass.h"
 
-#include <algorithm>
 #include <cstring>
 #include <map>
-#include <set>
 #include <string>
 #include <vector>
 
-#include "graph/utils/type_utils.h"
 #include "platform/platform_info.h"
 
 namespace ops {
@@ -56,11 +53,6 @@ bool DepthwiseDfFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t>& 
     const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
     const auto& oriShape = filterDesc.GetShape().GetDims();
     ge::Format format = filterDesc.GetOriginFormat();
-    if (FORMAT_TO_NCHW_DIM_MAP.find(format) == FORMAT_TO_NCHW_DIM_MAP.end()) {
-        OP_LOGE(GetNodeType().GetString(), "filter format only supports HWCN and NCHW, got %d",
-                static_cast<int>(format));
-        return false;
-    }
     if (oriShape.size() != FILTER_DIM_EXPECT) {
         OP_LOGE(GetNodeType().GetString(), "filter dim only supports 4 dims, got %zu.", oriShape.size());
         return false;
