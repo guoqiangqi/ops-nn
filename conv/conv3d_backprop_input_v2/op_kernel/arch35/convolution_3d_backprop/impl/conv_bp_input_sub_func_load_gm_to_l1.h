@@ -18,6 +18,8 @@
 
 #include "conv_bp_input_sub_func_utils.h"
 #include "conv_bp_input_sub_func_index_calc.h"
+#include "conv_bp_input_sub_func_group_transdata.h"
+#include "conv_bp_input_sub_func_c04_transdata.h"
 
 using AscendC::DivCeil;
 using AscendC::Dn2NzParams;
