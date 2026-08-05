@@ -23,6 +23,7 @@
 #include "graph/operator.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
+#include "platform/platform_infos_def.h"
 #include "platform/soc_spec.h"
 
 namespace Ops {
@@ -66,6 +67,16 @@ const std::set<ge::AscendString> SPECIFIC_PAD_LIST = {"NOTSET", "EXPLICIT"};
 const std::set<ge::AscendString> CONV_OP_LIST = {CONV2D, CONV2DV2, CONV3D, CONV3DV2, DEPTHWISE_CONV2D};
 const std::vector<int64_t> HF32_PRECISION_MODES_INT = {0x1, 0x2, 0x40};
 
+// arch key constants for map-based support list lookup
+const std::string NPU_ARCH_KEY_3510 = "3510";
+const std::string NPU_ARCH_KEY_FUSE = "FUSE";
+
+// map NpuArch to arch key string (extend by adding new archs here)
+inline const std::string& GetNpuArchKey(NpuArch npuArch)
+{
+    return (npuArch == NpuArch::DAV_3510) ? NPU_ARCH_KEY_3510 : NPU_ARCH_KEY_FUSE;
+}
+
 #define FUSION_PASS_CHECK(condition, log_func, return_expr)                                                      \
     static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool"); \
     do {                                                                                                         \
@@ -97,6 +108,14 @@ inline std::string SocListToString(const std::map<std::string, NpuArch>& socList
     }
     result += "]";
     return result;
+}
+
+// check whether cube and vector are fused (cube_vector_combine == "fuse")
+inline bool IsCubeVectorFuseSoc(fe::PlatFormInfos& platformInfo)
+{
+    std::string cubeVecState;
+    platformInfo.GetPlatformRes("SoCInfo", "cube_vector_combine", cubeVecState);
+    return cubeVecState == "fuse";
 }
 
 inline std::string VectorToString(const std::vector<ge::DataType>& dtypeVec)
@@ -172,7 +191,7 @@ public:
                                   const int64_t subgraphIndex, const int64_t boundaryIndex);
     template <typename T>
     static bool CheckSupportList(const std::vector<std::vector<T>>& supportLists, const std::vector<T>& curList);
-    static bool CheckSocList(const std::map<std::string, NpuArch>& socList, NpuArch& npuArch);
+    static bool CheckSocList(const std::map<std::string, NpuArch>& socList, NpuArch& npuArch, bool supportFuse = false);
     static bool GetConvBaseAttr(const ge::GNode& convNode, ConvBaseAttrs& baseAttrs, const ConvDescInfo& convDescInfo);
     static bool GetConvDescInfo(const ge::GNode& convNode, ConvDescInfo& convDescInfo);
     static bool GetMatchedNodes(const ge::GraphPtr& graph, std::vector<ge::GNode>& matchedNodes,

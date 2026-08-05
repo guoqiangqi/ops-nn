@@ -236,57 +236,57 @@ TEST(ConvBaseUtilsTest, PlatformInfoIsCubeVectorFuseDefault)
 }
 
 // ============================================================================
-// GetSupportedDataTypes: isCubeVectorFuse selects FUSE vs DAV type lists
+// GetSupportedDataTypes: arch key selects FUSE vs DAV type lists
 // ============================================================================
 TEST(ConvBaseUtilsTest, GetSupportedDataTypesFuseNonQuantNonExtend)
 {
     std::vector<std::vector<ge::DataType>> result;
-    GetSupportedDataTypes(true, false, ge::FORMAT_NCHW, false, result);
+    GetSupportedDataTypes("FUSE", false, ge::FORMAT_NCHW, false, result);
     EXPECT_EQ(result, CONV_SUPPORTED_TYPES_FUSE);
 }
 
 TEST(ConvBaseUtilsTest, GetSupportedDataTypesDavNonQuantNonExtend)
 {
     std::vector<std::vector<ge::DataType>> result;
-    GetSupportedDataTypes(false, false, ge::FORMAT_NCHW, false, result);
+    GetSupportedDataTypes("3510", false, ge::FORMAT_NCHW, false, result);
     EXPECT_EQ(result, CONV_SUPPORTED_TYPES_DAV);
 }
 
 TEST(ConvBaseUtilsTest, GetSupportedDataTypesFuseExtendNchw)
 {
     std::vector<std::vector<ge::DataType>> result;
-    GetSupportedDataTypes(true, false, ge::FORMAT_NCHW, true, result);
+    GetSupportedDataTypes("FUSE", false, ge::FORMAT_NCHW, true, result);
     EXPECT_EQ(result, EXTENDCONV2D_SUPPORTED_TYPES_FUSE);
 }
 
 TEST(ConvBaseUtilsTest, GetSupportedDataTypesDavExtendNchw)
 {
     std::vector<std::vector<ge::DataType>> result;
-    GetSupportedDataTypes(false, false, ge::FORMAT_NCHW, true, result);
+    GetSupportedDataTypes("3510", false, ge::FORMAT_NCHW, true, result);
     EXPECT_EQ(result, EXTENDCONV_SUPPORTED_TYPES_NCHW);
 }
 
 TEST(ConvBaseUtilsTest, GetSupportedDataTypesFuseExtendNhwc)
 {
     std::vector<std::vector<ge::DataType>> result;
-    GetSupportedDataTypes(true, false, ge::FORMAT_NHWC, true, result);
+    GetSupportedDataTypes("FUSE", false, ge::FORMAT_NHWC, true, result);
     EXPECT_EQ(result, EXTENDCONV2D_SUPPORTED_TYPES_FUSE);
 }
 
 TEST(ConvBaseUtilsTest, GetSupportedDataTypesDavExtendNhwc)
 {
     std::vector<std::vector<ge::DataType>> result;
-    GetSupportedDataTypes(false, false, ge::FORMAT_NHWC, true, result);
+    GetSupportedDataTypes("3510", false, ge::FORMAT_NHWC, true, result);
     EXPECT_EQ(result, EXTENDCONV_SUPPORTED_TYPES_NHWC);
 }
 
-TEST(ConvBaseUtilsTest, GetSupportedDataTypesQuantReturnsQuantTypesRegardlessFuse)
+TEST(ConvBaseUtilsTest, GetSupportedDataTypesQuantReturnsQuantTypesRegardlessArch)
 {
     std::vector<std::vector<ge::DataType>> resultFuse;
-    GetSupportedDataTypes(true, true, ge::FORMAT_NCHW, false, resultFuse);
+    GetSupportedDataTypes("FUSE", true, ge::FORMAT_NCHW, false, resultFuse);
     EXPECT_EQ(resultFuse, QUANTCONV_SUPPORTED_TYPES);
 
     std::vector<std::vector<ge::DataType>> resultDav;
-    GetSupportedDataTypes(false, true, ge::FORMAT_NCHW, false, resultDav);
+    GetSupportedDataTypes("3510", true, ge::FORMAT_NCHW, false, resultDav);
     EXPECT_EQ(resultDav, QUANTCONV_SUPPORTED_TYPES);
 }
