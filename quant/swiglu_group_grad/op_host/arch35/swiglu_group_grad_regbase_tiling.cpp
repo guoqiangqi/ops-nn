@@ -452,7 +452,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetShapeAttrsInfo()
 
 bool SwigluGroupGradArch35Tiling::IsCapable()
 {
-    bool preferSimt = (totalRows_ < coreNumAll_ / 2) || (H_ < VL_FP32_ARCH35 / 2);
+    bool preferSimt = (H_ < VL_FP32_ARCH35 / 2) && (totalRows_ >= coreNumAll_);
     return !preferSimt;
 }
 
