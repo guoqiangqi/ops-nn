@@ -321,17 +321,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
     const DIV_T outStride = (CHANNEL_LAST == 1) ? static_cast<DIV_T>(cDims) : static_cast<DIV_T>(1);
     const DIV_T outBatch = outAxis * outStride;
 
-    // The receptive field along the varying axis, i1 - i0, is
-    // ceil((oi+1)*inAxis/outAxis) - floor(oi*inAxis/outAxis). For any (inAxis, outAxis)
-    // that takes only the two adjacent values ceil(inAxis/outAxis) and that plus one, so
-    // both reciprocals can be formed once here and selected with a compare. This keeps
-    // the float divide out of the loop that dominates these shapes, whose trip count
-    // reaches several hundred.
-    const DIV_T inAxisExtent = (AXIS == 0) ? inD : ((AXIS == 1) ? inH : inW);
-    const DIV_T spanLo = (inAxisExtent + outAxis - 1) / outAxis;
-    const float invSpanLo = invConst / static_cast<float>(spanLo);
-    const float invSpanHi = invConst / static_cast<float>(spanLo + 1);
-
     for (DIV_T index = threadStart; index < count; index += threadStride) {
         DIV_T d = 0;
         DIV_T h = 0;
@@ -379,8 +368,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
             const DIV_T i0 = StartIndexOut2In<DIV_T>(oi, inAxis, magicOsize, shiftOsize);
             const DIV_T i1 = EndIndexOut2In<DIV_T>(oi, outAxis, inAxis, magicOsize, shiftOsize);
             const INDEX_T outIdx = base + static_cast<INDEX_T>(oi) * static_cast<INDEX_T>(outStride);
-            const float invSpan = ((i1 - i0) == spanLo) ? invSpanLo : invSpanHi;
-            gradient += static_cast<float>(gradY[outIdx]) * invSpan;
+            gradient += static_cast<float>(gradY[outIdx]) * invConst / static_cast<float>(i1 - i0);
         }
         gradX[index] = static_cast<VALUE_T>(gradient);
     }
