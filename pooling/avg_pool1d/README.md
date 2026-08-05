@@ -97,13 +97,15 @@ $$
 
 ## 约束说明
 
-- 输入x的rank需大于等于3，建议3D~4D。
+- 输入x的rank需大于等于3，支持3D~8D。
 - ksize需大于等于1。
 - strides需大于等于1。
 - pads的元素需大于等于0，长度为2。
 - 输入x仅支持float16、float32类型。
 - 数据格式仅支持ND。
 - 输出y与输入x同dtype。
+- 支持空tensor输入（L=0时输出空tensor）。
+- NaN输入按IEEE 754规则传播，Inf输入按IEEE 754规则传播。
 
 ## 调用说明
 
