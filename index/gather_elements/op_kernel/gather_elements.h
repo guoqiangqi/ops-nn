@@ -241,46 +241,48 @@ private:
         DataCopyPad(xUb, xGm_, copyParams, padParams);
         SyncM2toV();
 
-        int64_t coreBase = blockIdx * indicesNumEachCore_;
-        for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
-            ProcessSmallXChunk(xUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
-                               coreBase + loop * indicesRowNumOnce_, indicesRowNumOnce_);
-        }
-        if (indicesRowNumLast_ > 0) {
-            ProcessSmallXChunk(xUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
-                               coreBase + indicesLoopNum_ * indicesRowNumOnce_, indicesRowNumLast_);
-        }
-        
         int64_t paramSmallerThanIndices =
             sizeof(INDEX_T) / sizeof(X_T) > 0 ? sizeof(INDEX_T) / sizeof(X_T) : 1;
         int64_t indicesBlockNumLarge = paramSmallerThanIndices * (BLOCK_SIZE / static_cast<int64_t>(sizeof(INDEX_T)));
+
+        int64_t maxChunkCount = indicesRowNumOnce_ > indicesBlockNumLarge ? indicesRowNumOnce_ : indicesBlockNumLarge;
+        int64_t blockSizeIdx = BLOCK_SIZE / static_cast<int32_t>(sizeof(INDEX_T));
+        int64_t blockSizeX = BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T));
+        uint32_t idxAlignedMax = DivCeil(maxChunkCount, blockSizeIdx) * blockSizeIdx;
+        uint32_t resAlignedMax = DivCeil(maxChunkCount, blockSizeX) * blockSizeX;
+        TBuf<TPosition::VECCALC> idxBuf;
+        TBuf<TPosition::VECCALC> resBuf;
+        pipe_->InitBuffer(idxBuf, idxAlignedMax * sizeof(INDEX_T));
+        pipe_->InitBuffer(resBuf, resAlignedMax * sizeof(X_T));
+        auto idxUb = idxBuf.Get<INDEX_T>();
+        auto resUb = resBuf.Get<X_T>();
+
+        int64_t coreBase = blockIdx * indicesNumEachCore_;
+        for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
+            ProcessSmallXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
+                               coreBase + loop * indicesRowNumOnce_, indicesRowNumOnce_);
+        }
+        if (indicesRowNumLast_ > 0) {
+            ProcessSmallXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
+                               coreBase + indicesLoopNum_ * indicesRowNumOnce_, indicesRowNumLast_);
+        }
+        
         if (indicesNumRemaining_ > 0 && blockIdx < remainingBlockNum_) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessSmallXChunk(xUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, indicesBlockNumLarge);
+            ProcessSmallXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, indicesBlockNumLarge);
         }
         if (indicesNumRemaining_ > 0 && blockIdx == remainingBlockNum_ && remainingBlockRemain_ > 0) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessSmallXChunk(xUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, remainingBlockRemain_);
+            ProcessSmallXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, remainingBlockRemain_);
         }
     }
 
-    __aicore__ inline void ProcessSmallXChunk(const LocalTensor<X_T>& xUb,
+    __aicore__ inline void ProcessSmallXChunk(const LocalTensor<X_T>& xUb, const LocalTensor<INDEX_T>& idxUb,
+                                               const LocalTensor<X_T>& resUb,
                                                int64_t paramsAxis, int64_t paramsRow, int64_t indicesAxis,
                                                bool isDiffShape, int64_t startOffset, int64_t count)
     {
         if (count <= 0) return;
-        int64_t blockSizeIdx = BLOCK_SIZE / static_cast<int32_t>(sizeof(INDEX_T));
-        int64_t blockSizeX = BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T));
-        uint32_t idxAligned = DivCeil(count, blockSizeIdx) * blockSizeIdx;
-        uint32_t resAligned = DivCeil(count, blockSizeX) * blockSizeX;
-
-        TBuf<TPosition::VECCALC> idxBuf;
-        TBuf<TPosition::VECCALC> resBuf;
-        pipe_->InitBuffer(idxBuf, idxAligned * sizeof(INDEX_T));
-        pipe_->InitBuffer(resBuf, resAligned * sizeof(X_T));
-
-        auto idxUb = idxBuf.Get<INDEX_T>();
-        auto resUb = resBuf.Get<X_T>();
 
         SyncVtoM2();
         {
@@ -315,30 +317,53 @@ private:
     {
         int32_t blockIdx = GetBlockIdx();
 
-        int64_t coreBase = blockIdx * indicesNumEachCore_;
-        for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
-            ProcessSlicedXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape,
-                                coreBase + loop * indicesRowNumOnce_, indicesRowNumOnce_);
-        }
-        if (indicesRowNumLast_ > 0) {
-            ProcessSlicedXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape,
-                                coreBase + indicesLoopNum_ * indicesRowNumOnce_, indicesRowNumLast_);
-        }
-       
         int64_t paramSmallerThanIndices =
             sizeof(INDEX_T) / sizeof(X_T) > 0 ? sizeof(INDEX_T) / sizeof(X_T) : 1;
         int64_t indicesBlockNumLarge = paramSmallerThanIndices * (BLOCK_SIZE / static_cast<int64_t>(sizeof(INDEX_T)));
+
+        int64_t sliceOnce = sliceThicknessOnce_;
+        int64_t blockSizeX = BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T));
+        int64_t blockSizeIdx = BLOCK_SIZE / static_cast<int32_t>(sizeof(INDEX_T));
+
+        uint32_t xSliceAligned = DivCeil(sliceOnce, blockSizeX) * blockSizeX;
+        int64_t maxChunkCount = indicesRowNumOnce_ > indicesBlockNumLarge ? indicesRowNumOnce_ : indicesBlockNumLarge;
+        uint32_t idxAlignedMax = DivCeil(maxChunkCount, blockSizeIdx) * blockSizeIdx;
+        uint32_t resAlignedMax = DivCeil(maxChunkCount, blockSizeX) * blockSizeX;
+        TBuf<TPosition::VECCALC> xBuf;
+        TBuf<TPosition::VECCALC> idxBuf;
+        TBuf<TPosition::VECCALC> resBuf;
+        pipe_->InitBuffer(xBuf, xSliceAligned * sizeof(X_T));
+        pipe_->InitBuffer(idxBuf, idxAlignedMax * sizeof(INDEX_T));
+        pipe_->InitBuffer(resBuf, resAlignedMax * sizeof(X_T));
+        auto xUb = xBuf.Get<X_T>();
+        auto idxUb = idxBuf.Get<INDEX_T>();
+        auto resUb = resBuf.Get<X_T>();
+
+        int64_t coreBase = blockIdx * indicesNumEachCore_;
+        for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
+            ProcessSlicedXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
+                                coreBase + loop * indicesRowNumOnce_, indicesRowNumOnce_);
+        }
+        if (indicesRowNumLast_ > 0) {
+            ProcessSlicedXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
+                                coreBase + indicesLoopNum_ * indicesRowNumOnce_, indicesRowNumLast_);
+        }
+       
         if (indicesNumRemaining_ > 0 && blockIdx < remainingBlockNum_) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessSlicedXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape, off, indicesBlockNumLarge);
+            ProcessSlicedXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off,
+                                indicesBlockNumLarge);
         }
         if (indicesNumRemaining_ > 0 && blockIdx == remainingBlockNum_ && remainingBlockRemain_ > 0) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessSlicedXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape, off, remainingBlockRemain_);
+            ProcessSlicedXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off,
+                                remainingBlockRemain_);
         }
     }
 
-    __aicore__ inline void ProcessSlicedXChunk(int64_t paramsAxis, int64_t paramsRow, int64_t indicesAxis,
+    __aicore__ inline void ProcessSlicedXChunk(const LocalTensor<X_T>& xUb, const LocalTensor<INDEX_T>& idxUb,
+                                                const LocalTensor<X_T>& resUb,
+                                                int64_t paramsAxis, int64_t paramsRow, int64_t indicesAxis,
                                                 bool isDiffShape, int64_t startOffset, int64_t count)
     {
         if (count <= 0) return;
@@ -346,22 +371,6 @@ private:
         int64_t sliceLast = sliceThicknessLast_;
         int64_t sliceNum = sliceNum_;
         int64_t blockSizeX = BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T));
-        int64_t blockSizeIdx = BLOCK_SIZE / static_cast<int32_t>(sizeof(INDEX_T));
-
-        uint32_t xSliceAligned = DivCeil(sliceOnce, blockSizeX) * blockSizeX;
-        uint32_t idxAligned = DivCeil(count, blockSizeIdx) * blockSizeIdx;
-        uint32_t resAligned = DivCeil(count, blockSizeX) * blockSizeX;
-
-        TBuf<TPosition::VECCALC> xBuf;
-        TBuf<TPosition::VECCALC> idxBuf;
-        TBuf<TPosition::VECCALC> resBuf;
-        pipe_->InitBuffer(xBuf, xSliceAligned * sizeof(X_T));
-        pipe_->InitBuffer(idxBuf, idxAligned * sizeof(INDEX_T));
-        pipe_->InitBuffer(resBuf, resAligned * sizeof(X_T));
-
-        auto xUb = xBuf.Get<X_T>();
-        auto idxUb = idxBuf.Get<INDEX_T>();
-        auto resUb = resBuf.Get<X_T>();
 
         SyncVtoM2();
         {
@@ -374,7 +383,6 @@ private:
         for (int64_t s = 0; s < sliceNum; s++) {
             int64_t curThick = (s == sliceNum - 1) ? sliceLast : sliceOnce;
             int64_t sliceOffset = s * sliceOnce;
-            uint32_t curAligned = DivCeil(curThick, blockSizeX) * blockSizeX;
 
             SyncVtoM2();
             {
@@ -413,39 +421,42 @@ private:
     {
         int32_t blockIdx = GetBlockIdx();
 
-        int64_t coreBase = blockIdx * indicesNumEachCore_;
-        for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
-            ProcessLargeXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape,
-                               coreBase + loop * indicesRowNumOnce_, indicesRowNumOnce_);
-        }
-        if (indicesRowNumLast_ > 0) {
-            ProcessLargeXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape,
-                               coreBase + indicesLoopNum_ * indicesRowNumOnce_, indicesRowNumLast_);
-        }
-        
         int64_t paramSmallerThanIndices =
             sizeof(INDEX_T) / sizeof(X_T) > 0 ? sizeof(INDEX_T) / sizeof(X_T) : 1;
         int64_t indicesBlockNumLarge = paramSmallerThanIndices * (BLOCK_SIZE / static_cast<int64_t>(sizeof(INDEX_T)));
+
+        int64_t maxChunkCount = indicesRowNumOnce_ > indicesBlockNumLarge ? indicesRowNumOnce_ : indicesBlockNumLarge;
+        int64_t blockSizeIdx = BLOCK_SIZE / static_cast<int32_t>(sizeof(INDEX_T));
+        uint32_t idxAlignedMax = DivCeil(maxChunkCount, blockSizeIdx) * blockSizeIdx;
+        TBuf<TPosition::VECCALC> idxBuf;
+        pipe_->InitBuffer(idxBuf, idxAlignedMax * sizeof(INDEX_T));
+        auto idxUb = idxBuf.Get<INDEX_T>();
+
+        int64_t coreBase = blockIdx * indicesNumEachCore_;
+        for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
+            ProcessLargeXChunk(idxUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
+                               coreBase + loop * indicesRowNumOnce_, indicesRowNumOnce_);
+        }
+        if (indicesRowNumLast_ > 0) {
+            ProcessLargeXChunk(idxUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
+                               coreBase + indicesLoopNum_ * indicesRowNumOnce_, indicesRowNumLast_);
+        }
+        
         if (indicesNumRemaining_ > 0 && blockIdx < remainingBlockNum_) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessLargeXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape, off, indicesBlockNumLarge);
+            ProcessLargeXChunk(idxUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, indicesBlockNumLarge);
         }
         if (indicesNumRemaining_ > 0 && blockIdx == remainingBlockNum_ && remainingBlockRemain_ > 0) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessLargeXChunk(paramsAxis, paramsRow, indicesAxis, isDiffShape, off, remainingBlockRemain_);
+            ProcessLargeXChunk(idxUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, remainingBlockRemain_);
         }
     }
 
-    __aicore__ inline void ProcessLargeXChunk(int64_t paramsAxis, int64_t paramsRow, int64_t indicesAxis,
+    __aicore__ inline void ProcessLargeXChunk(const LocalTensor<INDEX_T>& idxUb,
+                                               int64_t paramsAxis, int64_t paramsRow, int64_t indicesAxis,
                                                bool isDiffShape, int64_t startOffset, int64_t count)
     {
         if (count <= 0) return;
-        int64_t blockSizeIdx = BLOCK_SIZE / static_cast<int32_t>(sizeof(INDEX_T));
-
-        uint32_t idxAligned = DivCeil(count, blockSizeIdx) * blockSizeIdx;
-        TBuf<TPosition::VECCALC> idxBuf;
-        pipe_->InitBuffer(idxBuf, idxAligned * sizeof(INDEX_T));
-        auto idxUb = idxBuf.Get<INDEX_T>();
 
         SyncVtoM2();
         {
