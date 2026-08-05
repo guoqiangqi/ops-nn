@@ -33,7 +33,7 @@ private:
     __aicore__ inline void WriteSoftmaxToGm(int64_t baseGmIdx, uint32_t kthStartIdx);
     __aicore__ inline void CumsumKoggleStone(int64_t baseGmIdx);
     __aicore__ inline void FindFirstIndex(int64_t baseGmIdx, uint32_t& firstIdx);
-    __aicore__ inline void CompareSelectOnLogits(int64_t batchGmBase, inputT thresholdVal);
+    __aicore__ inline void CompareSelectOnLogits(int64_t batchGmBase, inputT thresholdVal, bool useGE);
     __aicore__ inline void ScatterBoundary(int64_t batchGmBase, int64_t sortedBase,
                                            uint32_t firstIdx, inputT thresholdVal);
     __aicore__ inline void CopyOutLast(int64_t batchGmBase, int64_t sortedBase);
@@ -422,10 +422,10 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FindFirstIndex(
     }
 }
 
-// --- CompareSelectOnLogits: vectorized GT compare + select on original logits ---
+// --- CompareSelectOnLogits: vectorized compare + select on original logits ---
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::CompareSelectOnLogits(
-    int64_t batchGmBase, inputT thresholdVal)
+    int64_t batchGmBase, inputT thresholdVal, bool useGE)
 {
     constexpr uint32_t CMP_ALIGN_ELEMS = CMP_ALIGN_BYTES / sizeof(inputT);
     uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
@@ -443,14 +443,16 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::CompareSelectOnL
         if constexpr (IsSameType<inputT, float>::value) {
             Duplicate(cmpNegInfLocal.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, curLenAligned);
             PipeBarrier<PIPE_V>();
-            Compares(cmpMaskLocal, cmpLogitsLocal, thresholdVal, CMPMODE::GT, curLenAligned);
+            CMPMODE cmpMode = useGE ? CMPMODE::GE : CMPMODE::GT;
+            Compares(cmpMaskLocal, cmpLogitsLocal, thresholdVal, cmpMode, curLenAligned);
             PipeBarrier<PIPE_V>();
             Select(cmpLogitsLocal, cmpMaskLocal, cmpLogitsLocal, cmpNegInfLocal,
                    SELMODE::VSEL_TENSOR_TENSOR_MODE, curLenAligned);
         } else if constexpr (IsSameType<inputT, half>::value) {
             Duplicate(cmpNegInfLocal.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, curLenAligned);
             PipeBarrier<PIPE_V>();
-            Compares(cmpMaskLocal, cmpLogitsLocal, thresholdVal, CMPMODE::GT, curLenAligned);
+            CMPMODE cmpMode = useGE ? CMPMODE::GE : CMPMODE::GT;
+            Compares(cmpMaskLocal, cmpLogitsLocal, thresholdVal, cmpMode, curLenAligned);
             PipeBarrier<PIPE_V>();
             Select(cmpLogitsLocal, cmpMaskLocal, cmpLogitsLocal, cmpNegInfLocal,
                    SELMODE::VSEL_TENSOR_TENSOR_MODE, curLenAligned);
@@ -460,7 +462,8 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::CompareSelectOnL
             Cast(cmpFp32Local, cmpLogitsLocal, RoundMode::CAST_NONE, curLenAligned);
             PipeBarrier<PIPE_V>();
             float threshFp32 = ToFloat(thresholdVal);
-            Compares(cmpMaskLocal, cmpFp32Local, threshFp32, CMPMODE::GT, curLenAligned);
+            CMPMODE cmpMode = useGE ? CMPMODE::GE : CMPMODE::GT;
+            Compares(cmpMaskLocal, cmpFp32Local, threshFp32, cmpMode, curLenAligned);
             PipeBarrier<PIPE_V>();
             Select(cmpLogitsLocal.template ReinterpretCast<half>(), cmpMaskLocal,
                    cmpLogitsLocal.template ReinterpretCast<half>(),
@@ -607,8 +610,44 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
         if (firstIdx >= vocabSize_) firstIdx = vocabSize_ - 1;
 
         inputT thresholdVal = mGmSortedValue_[sortedBase + firstIdx].GetValue(0);
-        CompareSelectOnLogits(batchGmBase, thresholdVal);
-        ScatterBoundary(batchGmBase, sortedBase, firstIdx, thresholdVal);
+
+        // Count how many elements == thresholdVal exist BEFORE firstIdx (should be excluded)
+        // and how many exist at/after firstIdx (should be included)
+        float threshFloat;
+        if constexpr (IsSameType<inputT, float>::value) {
+            threshFloat = thresholdVal;
+        } else if constexpr (IsSameType<inputT, half>::value) {
+            threshFloat = static_cast<float>(thresholdVal);
+        } else {
+            threshFloat = ToFloat(thresholdVal);
+        }
+
+        // Check if there are elements == threshold BEFORE firstIdx (which GE would incorrectly keep)
+        uint32_t excludeBeforeCount = 0;
+        if (firstIdx > 0) {
+            for (int64_t ei = static_cast<int64_t>(firstIdx) - 1; ei >= 0; ei--) {
+                float val;
+                if constexpr (IsSameType<inputT, float>::value) {
+                    val = mGmSortedValue_[sortedBase + ei].GetValue(0);
+                } else if constexpr (IsSameType<inputT, half>::value) {
+                    val = static_cast<float>(mGmSortedValue_[sortedBase + ei].GetValue(0));
+                } else {
+                    val = ToFloat(mGmSortedValue_[sortedBase + ei].GetValue(0));
+                }
+                if (val != threshFloat) break;
+                excludeBeforeCount++;
+            }
+        }
+
+        if (excludeBeforeCount == 0) {
+            // No same-value elements before firstIdx → safe to use GE compare
+            CompareSelectOnLogits(batchGmBase, thresholdVal, true);
+        } else {
+            // There are same-value elements before firstIdx that GE would incorrectly keep
+            // Use GT compare + scatter boundary elements at positions >= firstIdx
+            CompareSelectOnLogits(batchGmBase, thresholdVal, false);
+            ScatterBoundary(batchGmBase, sortedBase, firstIdx, thresholdVal);
+        }
         CopyOutLast(batchGmBase, sortedBase);
     }
 }
@@ -625,8 +664,6 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKOpt()
         int64_t kthIdx = sortedBase + vocabSize_ - kValue;
         inputT kthValRaw = mGmSortedValue_[kthIdx].GetValue(0);
 
-        CompareSelectOnLogits(batchGmBase, kthValRaw);
-
         float kthFloat;
         if constexpr (IsSameType<inputT, float>::value) {
             kthFloat = kthValRaw;
@@ -636,22 +673,28 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKOpt()
             kthFloat = ToFloat(kthValRaw);
         }
 
-        uint32_t equalStart = vocabSize_ - kValue;
-        uint32_t equalCount = 0;
-        for (uint32_t ei = equalStart; ei < vocabSize_; ei++) {
-            float val;
-            if constexpr (IsSameType<inputT, float>::value) {
-                val = mGmSortedValue_[sortedBase + ei].GetValue(0);
-            } else if constexpr (IsSameType<inputT, half>::value) {
-                val = static_cast<float>(mGmSortedValue_[sortedBase + ei].GetValue(0));
-            } else {
-                val = ToFloat(mGmSortedValue_[sortedBase + ei].GetValue(0));
+        // Check if elements before the kth boundary have the same value
+        uint32_t equalStart = vocabSize_ - static_cast<uint32_t>(kValue);
+        uint32_t excludeBeforeCount = 0;
+        if (equalStart > 0) {
+            for (int64_t ei = static_cast<int64_t>(equalStart) - 1; ei >= 0; ei--) {
+                float val;
+                if constexpr (IsSameType<inputT, float>::value) {
+                    val = mGmSortedValue_[sortedBase + ei].GetValue(0);
+                } else if constexpr (IsSameType<inputT, half>::value) {
+                    val = static_cast<float>(mGmSortedValue_[sortedBase + ei].GetValue(0));
+                } else {
+                    val = ToFloat(mGmSortedValue_[sortedBase + ei].GetValue(0));
+                }
+                if (val != kthFloat) break;
+                excludeBeforeCount++;
             }
-            if (val != kthFloat) break;
-            equalCount++;
         }
 
-        if (equalCount > 0) {
+        if (excludeBeforeCount == 0) {
+            CompareSelectOnLogits(batchGmBase, kthValRaw, true);
+        } else {
+            CompareSelectOnLogits(batchGmBase, kthValRaw, false);
             ScatterBoundary(batchGmBase, sortedBase, equalStart, kthValRaw);
         }
         CopyOutLast(batchGmBase, sortedBase);
