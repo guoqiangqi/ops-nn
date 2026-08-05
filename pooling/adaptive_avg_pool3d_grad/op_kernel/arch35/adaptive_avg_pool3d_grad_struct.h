@@ -25,15 +25,13 @@ namespace AdaptiveAvgPool3dGradOp {
 #define TPL_BIG_KERNEL 2
 #define TPL_SIMT_KERNEL 3
 #define TPL_KSIZE_ONE_KERNEL 4
-#define TPL_NCPLANE_KERNEL 5
 
 #define TPL_INT32 1
 #define TPL_INT64 2
 
 ASCENDC_TPL_ARGS_DECL(AdaptiveAvgPool3dGrad,
                       ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, ASCENDC_TPL_4_BW, ASCENDC_TPL_UI_LIST, TPL_SMALL_KERNEL,
-                                            TPL_BIG_KERNEL, TPL_SIMT_KERNEL, TPL_KSIZE_ONE_KERNEL,
-                                            TPL_NCPLANE_KERNEL),
+                                            TPL_BIG_KERNEL, TPL_SIMT_KERNEL, TPL_KSIZE_ONE_KERNEL),
                       ASCENDC_TPL_DTYPE_DECL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
                       ASCENDC_TPL_BOOL_DECL(IS_CHANNEL_LAST, 0, 1));
 
@@ -56,12 +54,7 @@ ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV
                                      ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_KSIZE_ONE_KERNEL),
                                      ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
                                      ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0, 1),
-                                     ASCENDC_TPL_TILING_STRUCT_SEL(AdaptiveAvgPool3dGradKsizeOneTilingDataV35)),
-                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
-                                     ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_NCPLANE_KERNEL),
-                                     ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
-                                     ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0),
-                                     ASCENDC_TPL_TILING_STRUCT_SEL(AdaptiveAvgPool3dGradNcPlaneTilingDataV35)));
+                                     ASCENDC_TPL_TILING_STRUCT_SEL(AdaptiveAvgPool3dGradKsizeOneTilingDataV35)));
 
 // 公共基础 tiling data
 struct AdaptiveAvgPool3dGradTilingDataV35 {
@@ -141,25 +134,6 @@ struct AdaptiveAvgPool3dGradKsizeOneTilingDataV35 {
     int64_t ubFactor = 0;
     int64_t tailUbFactor = 0;
     int64_t tailCoreTailUbFactor = 0;
-};
-
-// NcPlane tiling data (NCDHW, NC large + gradDHW small, batch NC vectorized)
-struct AdaptiveAvgPool3dGradNcPlaneTilingDataV35 {
-    int64_t nDim = 0;
-    int64_t cDim = 0;
-    int64_t dIn = 0;
-    int64_t hIn = 0;
-    int64_t wIn = 0;
-    int64_t dOut = 0;
-    int64_t hOut = 0;
-    int64_t wOut = 0;
-    int64_t usedCoreNum = 0;
-    int64_t ncPerCore = 0;
-    int64_t ncLastCore = 0;
-    int64_t ncBatch = 0;
-    int64_t ncBatchAligned = 0;
-    int64_t inPlaneSize = 0;
-    int64_t outPlaneSize = 0;
 };
 
 } // namespace AdaptiveAvgPool3dGradOp

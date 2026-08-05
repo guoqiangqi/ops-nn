@@ -18,7 +18,6 @@
 #include "arch35/adaptive_avg_pool3d_grad_struct.h"
 #include "arch35/adaptive_avg_pool3d_grad_ncdhw_small_kernel.h"
 #include "arch35/adaptive_avg_pool3d_grad_ksize_one.h"
-#include "arch35/adaptive_avg_pool3d_grad_ncplane.h"
 #else
 #include "adaptive_avg_pool3d_grad_float.h"
 #include "adaptive_avg_pool3d_grad_cast.h"
@@ -73,11 +72,6 @@ __global__ __aicore__ void adaptive_avg_pool3d_grad(GM_ADDR y_grad, GM_ADDR x, G
     } else if constexpr (TEMPLATE_MODE == TPL_KSIZE_ONE_KERNEL) {
         GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dGradKsizeOneTilingDataV35, tilingData, tiling);
         AdaptiveAvgPool3dGradKsizeOne<DTYPE_X> op(&pipe, &tilingData);
-        op.Init(y_grad, x_grad);
-        op.Process();
-    } else if constexpr (TEMPLATE_MODE == TPL_NCPLANE_KERNEL) {
-        GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dGradNcPlaneTilingDataV35, tilingData, tiling);
-        AdaptiveAvgPool3dGradNcPlane<DTYPE_X> op(&pipe, &tilingData);
         op.Init(y_grad, x_grad);
         op.Process();
     }
