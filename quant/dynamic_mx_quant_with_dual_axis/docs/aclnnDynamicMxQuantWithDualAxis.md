@@ -96,7 +96,7 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnDynamicMxQuantWithDualAxisGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicMxQuantWithDualAxis”接口执行计算。
 
-```cpp
+```Cpp
 aclnnStatus aclnnDynamicMxQuantWithDualAxisGetWorkspaceSize(
   const aclTensor *x,
   char            *roundModeOptional,
@@ -110,7 +110,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisGetWorkspaceSize(
   aclOpExecutor   **executor)
 ```
 
-```cpp
+```Cpp
 aclnnStatus aclnnDynamicMxQuantWithDualAxis(
   void          *workspace,
   uint64_t       workspaceSize,
@@ -342,12 +342,13 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
     - mxscale2Out.shape[-1] = 2。
     - 其他维度与输入x一致。
     - 举例：输入x的shape为[B, M, N]，目的数据类型为FP8类时，对应的y1和y2的shape为[B, M, N]，mxscale1的shape为[B, M, (ceil(N/32)+2-1)/2, 2]，mxscale2的shape为[B, (ceil(M/32)+2-1)/2, N, 2]。
+ - 确定性说明：aclnnDynamicMxQuantWithDualAxis默认确定性实现。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-  ```Cpp
+```Cpp
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -560,4 +561,4 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxis(
       Finalize(deviceId, stream);
       return 0;
   }
-  ```
+```
