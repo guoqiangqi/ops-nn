@@ -206,6 +206,8 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
     need_upcast = False
     if 'hifloat8' in input_dtype_str or 'hifloat8' in weight_dtype_str:
         need_upcast = True
+    elif 'float8' in input_dtype_str or 'float8' in weight_dtype_str:
+        need_upcast = True
     elif 'bfloat16' in input_dtype_str:
         need_upcast = True
 
@@ -277,11 +279,12 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
             weight = weight.to(torch.float64)
             if bias is not None:
                 bias = bias.to(torch.float64)
-    elif input_dtype_str == 'float32' and cubeMathType in [1, 3]:
-        input = input.to(torch.float64)
-        weight = weight.to(torch.float64)
-        if bias is not None:
-            bias = bias.to(torch.float64)
+    elif input_dtype_str == 'float32':
+        if cubeMathType in [1, 3]:
+            input = input.to(torch.float64)
+            weight = weight.to(torch.float64)
+            if bias is not None:
+                bias = bias.to(torch.float64)
 
     if transposed:
         conv_bias = None if is_bias_split else bias
@@ -381,10 +384,10 @@ def aclnn_convolution_golden(
     out = _compute_conv_forward(input, weight, bias, stride, padding,
                                 dilation, groups, conv_dim, transposed, outputPadding,
                                 cubeMathType, short_soc_version, output_shape)
-    
+
     output_tensor_index = kwargs.get("output_tensor_indexes", [-1])[0]
     output_dtype = kwargs.get('tensor_dtypes')[output_tensor_index]
-    
+
     if output_dtype == 'hifloat8':
         from ttk.utilities import numpy_hifloat8
         out = out.numpy().astype(numpy_hifloat8(), copy=False)

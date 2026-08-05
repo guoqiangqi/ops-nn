@@ -55,7 +55,7 @@ def aclnn_convolution_input(
     Parameter names and order follow aclnn_convolution.h:
     aclnnConvolutionGetWorkspaceSize(input, weight, bias, stride, padding, dilation,
                                       transposed, outputPadding, groups, output, cubeMathType)
-    
+
     Supports 1D, 2D, 3D convolutions.
     """
     return [input, weight, bias]
