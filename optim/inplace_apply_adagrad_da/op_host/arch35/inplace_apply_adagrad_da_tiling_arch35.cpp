@@ -37,6 +37,7 @@
 #include "../../op_kernel/arch35/inplace_apply_adagrad_da_tiling_key.h"
 
 #include <cstring>
+#include <set>
 
 namespace optiling {
 
@@ -48,6 +49,9 @@ constexpr size_t WORKSPACE_NUM = 1;
 // 输入索引（var=0, gradient_accumulator=1, gradient_squared_accumulator=2, grad=3,
 //            lr=4, l1=5, l2=6, global_step=7）
 constexpr uint32_t GLOBAL_STEP_INPUT_INDEX = 7;
+constexpr uint32_t INPUT_COUNT = 8;
+constexpr uint32_t OUTPUT_COUNT = 3;
+constexpr size_t MAX_TENSOR_RANK = 8;
 
 // chunkSize constants (derived from UB budget, 256B aligned)
 // UB 布局：
@@ -111,12 +115,17 @@ static void ComputeTilingParams(int64_t totalElements, ge::DataType dataType,
 
 // Get input shape, validate tensor/scalar shapes, and retrieve dtype.
 // Returns GRAPH_FAILED on validation error.
-static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context,
-                                           int64_t* totalElements, ge::DataType* dataType)
+static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context, int64_t* totalElements, ge::DataType* dataType,
+                                           ge::DataType* globalStepDtype)
 {
     auto varInput = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varInput);
-    auto varShape = EnsureNotScalar(varInput->GetStorageShape());
+    const auto& rawVarShape = varInput->GetStorageShape();
+    OP_CHECK_IF(rawVarShape.GetDimNum() > MAX_TENSOR_RANK,
+                OP_LOGE(context, "InplaceApplyAdagradDA: var rank %zu exceeds maximum supported rank %zu",
+                        rawVarShape.GetDimNum(), MAX_TENSOR_RANK),
+                return ge::GRAPH_FAILED);
+    auto varShape = EnsureNotScalar(rawVarShape);
     *totalElements = varShape.GetShapeSize();
 
     // 校验 tensor 输入与 var 同 shape (gAcc=1, ggAcc=2, grad=3)
@@ -125,12 +134,9 @@ static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context,
     for (uint32_t i = TENSOR_INPUT_START; i < TENSOR_INPUT_END; i++) {
         auto tensorInput = context->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, tensorInput);
-        auto tensorShape = EnsureNotScalar(tensorInput->GetStorageShape());
-        OP_CHECK_IF(
-            tensorShape.GetShapeSize() != varShape.GetShapeSize(),
-            OP_LOGE(context, "InplaceApplyAdagradDA: input[%u] shape size %ld != var shape size %ld",
-                    i, tensorShape.GetShapeSize(), varShape.GetShapeSize()),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(tensorInput->GetStorageShape() != rawVarShape,
+                    OP_LOGE(context, "InplaceApplyAdagradDA: input[%u] shape must exactly match var shape", i),
+                    return ge::GRAPH_FAILED);
     }
 
     // 校验标量输入为 1-element (lr=4, l1=5, l2=6, global_step=7)
@@ -139,12 +145,10 @@ static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context,
     for (uint32_t i = SCALAR_INPUT_START; i < SCALAR_INPUT_END; i++) {
         auto scalarInput = context->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
-        auto scalarShape = scalarInput->GetStorageShape();
-        OP_CHECK_IF(
-            scalarShape.GetShapeSize() != 1,
-            OP_LOGE(context, "InplaceApplyAdagradDA: input[%u] must be 1-element scalar, got shape_size=%ld",
-                    i, scalarShape.GetShapeSize()),
-            return ge::GRAPH_FAILED);
+        const auto& scalarShape = scalarInput->GetStorageShape();
+        OP_CHECK_IF(scalarShape.GetDimNum() != 1 || scalarShape.GetDim(0) != 1,
+                    OP_LOGE(context, "InplaceApplyAdagradDA: input[%u] must have scalar shape [1]", i),
+                    return ge::GRAPH_FAILED);
     }
 
     auto varDesc = context->GetInputDesc(0);
@@ -156,12 +160,51 @@ static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context,
                 OP_LOGE(context, "InplaceApplyAdagradDA: unsupported dtype %d", static_cast<int>(*dataType)),
                 return ge::GRAPH_FAILED);
 
+    // var/g_acc/gg_acc/grad/lr/l1/l2 must all have the same dtype.
+    for (uint32_t i = 1; i < GLOBAL_STEP_INPUT_INDEX; ++i) {
+        auto inputDesc = context->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        OP_CHECK_IF(inputDesc->GetDataType() != *dataType,
+                    OP_LOGE(context, "InplaceApplyAdagradDA: input[%u] dtype %d must match var dtype %d", i,
+                            static_cast<int>(inputDesc->GetDataType()), static_cast<int>(*dataType)),
+                    return ge::GRAPH_FAILED);
+    }
+
+    auto gsDesc = context->GetInputDesc(GLOBAL_STEP_INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gsDesc);
+    *globalStepDtype = gsDesc->GetDataType();
+    const ge::DataType expectedGsDtype = (*dataType == ge::DT_FLOAT) ? ge::DT_INT32 : ge::DT_INT64;
+    OP_CHECK_IF(
+        *globalStepDtype != expectedGsDtype,
+        OP_LOGE(context, "InplaceApplyAdagradDA: global_step dtype %d does not match var dtype %d; expected %d",
+                static_cast<int>(*globalStepDtype), static_cast<int>(*dataType), static_cast<int>(expectedGsDtype)),
+        return ge::GRAPH_FAILED);
+
+    for (uint32_t i = 0; i < INPUT_COUNT; ++i) {
+        auto inputDesc = context->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        const auto format = inputDesc->GetFormat().GetStorageFormat();
+        OP_CHECK_IF(format != ge::FORMAT_ND,
+                    OP_LOGE(context, "InplaceApplyAdagradDA: input[%u] format %d is unsupported; only ND is supported",
+                            i, static_cast<int>(format)),
+                    return ge::GRAPH_FAILED);
+    }
+    for (uint32_t i = 0; i < OUTPUT_COUNT; ++i) {
+        auto outputDesc = context->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+        const auto format = outputDesc->GetFormat().GetStorageFormat();
+        OP_CHECK_IF(format != ge::FORMAT_ND,
+                    OP_LOGE(context, "InplaceApplyAdagradDA: output[%u] format %d is unsupported; only ND is supported",
+                            i, static_cast<int>(format)),
+                    return ge::GRAPH_FAILED);
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
 // Fill TilingData: memset + empty-tensor short-circuit + compute + fill.
-static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t totalElements,
-                                      ge::DataType dataType, int64_t coreNum)
+static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t totalElements, ge::DataType dataType,
+                                      ge::DataType globalStepDtype, int64_t coreNum)
 {
     InplaceApplyAdagradDATilingData* tiling = context->GetTilingData<InplaceApplyAdagradDATilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -169,14 +212,12 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
         memset_s(tiling, sizeof(InplaceApplyAdagradDATilingData), 0, sizeof(InplaceApplyAdagradDATilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
+    tiling->globalStepDtype = (globalStepDtype == ge::DT_INT64) ? 1 : 0;
+
     if (totalElements == 0) {
         context->SetBlockDim(1);
         return ge::GRAPH_SUCCESS;
     }
-
-    auto gsDesc = context->GetInputDesc(GLOBAL_STEP_INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gsDesc);
-    ge::DataType gsDtype = gsDesc->GetDataType();
 
     uint32_t chunkSize;
     int64_t usedCoreNum;
@@ -184,7 +225,6 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
 
     tiling->totalElements = totalElements;
     tiling->chunkSize = chunkSize;
-    tiling->globalStepDtype = (gsDtype == ge::DT_INT64) ? 1 : 0;
     context->SetBlockDim(usedCoreNum);
 
     return ge::GRAPH_SUCCESS;
@@ -203,17 +243,16 @@ static ge::graphStatus InplaceApplyAdagradDATilingFunc(gert::TilingContext* cont
 
     int64_t totalElements;
     ge::DataType dataType;
-    OP_CHECK_IF(
-        GetShapeAndValidate(context, &totalElements, &dataType) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAndValidate error"),
-        return ge::GRAPH_FAILED);
+    ge::DataType globalStepDtype;
+    OP_CHECK_IF(GetShapeAndValidate(context, &totalElements, &dataType, &globalStepDtype) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeAndValidate error"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
 
-    return FillTilingData(context, totalElements, dataType, coreNum);
+    return FillTilingData(context, totalElements, dataType, globalStepDtype, coreNum);
 }
 
 static ge::graphStatus TilingParseForInplaceApplyAdagradDA([[maybe_unused]] gert::TilingParseContext* context)

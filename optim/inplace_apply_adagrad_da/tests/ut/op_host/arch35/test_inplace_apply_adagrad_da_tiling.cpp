@@ -20,23 +20,25 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "../../../op_graph/inplace_apply_adagrad_da_proto.h"
 
 using namespace ge;
 using namespace ut_util;
 
+namespace optiling {
+struct InplaceApplyAdagradDACompileInfo {};
+} // namespace optiling
+
 class InplaceApplyAdagradDATilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "InplaceApplyAdagradDATilingTest SetUp" << std::endl;
-    }
-    static void TearDownTestCase() {
-        std::cout << "InplaceApplyAdagradDATilingTest TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "InplaceApplyAdagradDATilingTest SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "InplaceApplyAdagradDATilingTest TearDown" << std::endl; }
 };
 
-static void DoTilingTest(ge::DataType varDtype, ge::DataType gsDtype,
-                         gert::StorageShape &varShape, gert::StorageShape &scalarShape, bool useLocking) {
+static void DoTilingTest(ge::DataType varDtype, ge::DataType gsDtype, gert::StorageShape& varShape,
+                         gert::StorageShape& scalarShape, bool useLocking,
+                         ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS, ge::DataType auxDtype = ge::DT_UNDEFINED,
+                         gert::StorageShape* auxShape = nullptr, ge::Format inputFormat = ge::FORMAT_ND)
+{
     std::string opType("InplaceApplyAdagradDA");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
@@ -53,22 +55,27 @@ static void DoTilingTest(ge::DataType varDtype, ge::DataType gsDtype,
 
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
+    optiling::InplaceApplyAdagradDACompileInfo compileInfo;
 
     auto param = gert::TilingData::CreateCap(8192);
     ASSERT_NE(param, nullptr);
     auto wsHolder = gert::ContinuousVector::Create<size_t>(32);
-    auto wsSize = reinterpret_cast<gert::ContinuousVector *>(wsHolder.get());
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
     ge::Format fmt = ge::FORMAT_ND;
+    ge::DataType effectiveAuxDtype = auxDtype == ge::DT_UNDEFINED ? varDtype : auxDtype;
+    gert::StorageShape* effectiveAuxShape = auxShape == nullptr ? &varShape : auxShape;
 
     auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType)
                       .NodeIoNum(8, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&varShape, &varShape, &varShape, &varShape,
-                                    &scalarShape, &scalarShape, &scalarShape, &scalarShape})
+                      .InputShapes({&varShape, effectiveAuxShape, &varShape, &varShape, &scalarShape, &scalarShape,
+                                    &scalarShape, &scalarShape})
                       .OutputShapes({&varShape, &varShape, &varShape})
-                      .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
-                      .NodeInputTd(0, varDtype, fmt, fmt)
-                      .NodeInputTd(1, varDtype, fmt, fmt)
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, varDtype, inputFormat, inputFormat)
+                      .NodeInputTd(1, effectiveAuxDtype, fmt, fmt)
                       .NodeInputTd(2, varDtype, fmt, fmt)
                       .NodeInputTd(3, varDtype, fmt, fmt)
                       .NodeInputTd(4, varDtype, fmt, fmt)
@@ -83,42 +90,93 @@ static void DoTilingTest(ge::DataType varDtype, ge::DataType gsDtype,
                       .Workspace(wsSize)
                       .Build();
 
-    gert::TilingContext *ctx = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
     ASSERT_NE(ctx->GetPlatformInfo(), nullptr);
     ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tilingFunc(ctx), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingFunc(ctx), expectedStatus);
 }
 
-TEST_F(InplaceApplyAdagradDATilingTest, tiling_fp32_int32_1d) {
+TEST_F(InplaceApplyAdagradDATilingTest, tiling_fp32_int32_1d)
+{
     gert::StorageShape varShape = {{1024}, {1024}};
     gert::StorageShape scalarShape = {{1}, {1}};
     DoTilingTest(ge::DT_FLOAT, ge::DT_INT32, varShape, scalarShape, false);
 }
 
-TEST_F(InplaceApplyAdagradDATilingTest, tiling_fp16_int64_2d) {
+TEST_F(InplaceApplyAdagradDATilingTest, tiling_fp16_int64_2d)
+{
     gert::StorageShape varShape = {{8, 128}, {8, 128}};
     gert::StorageShape scalarShape = {{1}, {1}};
     DoTilingTest(ge::DT_FLOAT16, ge::DT_INT64, varShape, scalarShape, false);
 }
 
-TEST_F(InplaceApplyAdagradDATilingTest, tiling_fp16_int32_3d) {
+TEST_F(InplaceApplyAdagradDATilingTest, tiling_fp16_int32_3d)
+{
     gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
     gert::StorageShape scalarShape = {{1}, {1}};
-    DoTilingTest(ge::DT_FLOAT16, ge::DT_INT32, varShape, scalarShape, false);
+    DoTilingTest(ge::DT_FLOAT16, ge::DT_INT32, varShape, scalarShape, false, ge::GRAPH_FAILED);
 }
 
-TEST_F(InplaceApplyAdagradDATilingTest, tiling_fp32_use_locking) {
+TEST_F(InplaceApplyAdagradDATilingTest, tiling_fp32_use_locking)
+{
     gert::StorageShape varShape = {{256}, {256}};
     gert::StorageShape scalarShape = {{1}, {1}};
     DoTilingTest(ge::DT_FLOAT, ge::DT_INT32, varShape, scalarShape, true);
 }
 
-TEST_F(InplaceApplyAdagradDATilingTest, tiling_empty_tensor) {
+TEST_F(InplaceApplyAdagradDATilingTest, tiling_empty_tensor)
+{
     gert::StorageShape varShape = {{0}, {0}};
     gert::StorageShape scalarShape = {{1}, {1}};
     DoTilingTest(ge::DT_FLOAT, ge::DT_INT32, varShape, scalarShape, false);
+}
+
+TEST_F(InplaceApplyAdagradDATilingTest, tiling_fp32_int64_rejected)
+{
+    gert::StorageShape varShape = {{16}, {16}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    DoTilingTest(ge::DT_FLOAT, ge::DT_INT64, varShape, scalarShape, false, ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyAdagradDATilingTest, tiling_aux_dtype_mismatch_rejected)
+{
+    gert::StorageShape varShape = {{4, 8}, {4, 8}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    DoTilingTest(ge::DT_FLOAT, ge::DT_INT32, varShape, scalarShape, false, ge::GRAPH_FAILED, ge::DT_FLOAT16);
+}
+
+TEST_F(InplaceApplyAdagradDATilingTest, tiling_exact_shape_mismatch_rejected)
+{
+    gert::StorageShape varShape = {{2, 6}, {2, 6}};
+    gert::StorageShape auxShape = {{3, 4}, {3, 4}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    DoTilingTest(ge::DT_FLOAT, ge::DT_INT32, varShape, scalarShape, false, ge::GRAPH_FAILED, ge::DT_UNDEFINED,
+                 &auxShape);
+}
+
+TEST_F(InplaceApplyAdagradDATilingTest, tiling_non_scalar_control_input_rejected)
+{
+    gert::StorageShape varShape = {{16}, {16}};
+    gert::StorageShape scalarShape = {{1, 1}, {1, 1}};
+    DoTilingTest(ge::DT_FLOAT, ge::DT_INT32, varShape, scalarShape, false, ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyAdagradDATilingTest, tiling_unsupported_format_rejected)
+{
+    gert::StorageShape varShape = {{1, 2, 3, 4}, {1, 2, 3, 4}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    DoTilingTest(ge::DT_FLOAT, ge::DT_INT32, varShape, scalarShape, false, ge::GRAPH_FAILED, ge::DT_UNDEFINED, nullptr,
+                 ge::FORMAT_NCHW);
+}
+
+TEST_F(InplaceApplyAdagradDATilingTest, tiling_rank_9_rejected)
+{
+    gert::StorageShape varShape = {{1, 1, 1, 1, 1, 1, 1, 1, 2}, {1, 1, 1, 1, 1, 1, 1, 1, 2}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    DoTilingTest(ge::DT_FLOAT16, ge::DT_INT64, varShape, scalarShape, false, ge::GRAPH_FAILED);
 }

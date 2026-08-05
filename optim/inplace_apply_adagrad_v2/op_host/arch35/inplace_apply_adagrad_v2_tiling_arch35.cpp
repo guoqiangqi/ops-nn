@@ -38,7 +38,6 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
-#include <set>
 #include "../../op_kernel/arch35/inplace_apply_adagrad_v2_tiling_data.h"
 #include "../../op_kernel/arch35/inplace_apply_adagrad_v2_tiling_key.h"
 
@@ -52,6 +51,9 @@ constexpr size_t WORKSPACE_NUM = 1;
 constexpr int64_t MIN_TILING_BITS_SIZE_PER_CORE = 32768;  // 4KB in bits
 constexpr int64_t ELEM_ALIGN_FACTOR = 512;                 // 多核切分元素对齐因子
 constexpr int64_t ALIGN_256 = 256;                         // UB 对齐字节数
+constexpr size_t MAX_SUPPORTED_RANK = 8;                   // README 接口约束：支持 0-8 维
+constexpr uint32_t INPUT_COUNT = 4;
+constexpr uint32_t OUTPUT_COUNT = 2;
 
 // 输入索引（对齐 CANNDEV ApplyAdagradV2D：var, accum, lr, grad）
 constexpr uint32_t VAR_INPUT_INDEX = 0;
@@ -98,20 +100,14 @@ static ge::graphStatus ValidateInputShapes(gert::TilingContext* context,
 {
     auto inputAccum = context->GetInputShape(ACCUM_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputAccum);
-    auto accumShape = NormalizeScalarShape(inputAccum->GetStorageShape());
-
     auto inputGrad = context->GetInputShape(GRAD_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
-    auto gradShape = NormalizeScalarShape(inputGrad->GetStorageShape());
 
-    OP_CHECK_IF(
-        varShape.GetShapeSize() != accumShape.GetShapeSize() ||
-        varShape.GetShapeSize() != gradShape.GetShapeSize(),
-        OP_LOGE(context, "InplaceApplyAdagradV2: input shape mismatch: var=%lld, accum=%lld, grad=%lld",
-                varShape.GetShapeSize(), accumShape.GetShapeSize(), gradShape.GetShapeSize()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputAccum->GetStorageShape() != varShape || inputGrad->GetStorageShape() != varShape,
+                OP_LOGE(context, "InplaceApplyAdagradV2: accum and grad shapes must exactly match var shape"),
+                return ge::GRAPH_FAILED);
 
-    *dim0 = varShape.GetShapeSize();
+    *dim0 = NormalizeScalarShape(varShape).GetShapeSize();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -119,24 +115,39 @@ static ge::graphStatus ValidateInputShapes(gert::TilingContext* context,
 static ge::graphStatus ValidateDtypeAndScalar(gert::TilingContext* context,
                                               ge::DataType* dataType)
 {
-    // dtype 校验（对齐 CANNDEV ApplyAdagradV2D：仅支持 float32）
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT};
-    auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    *dataType = inputDesc->GetDataType();
-    OP_CHECK_IF(supportedDtype.count(*dataType) == 0,
-                OP_LOGE(context, "InplaceApplyAdagradV2: unsupported dtype"),
-                return ge::GRAPH_FAILED);
+    // dtype/format 校验（对齐 OpDef：4 个输入均仅支持 FP32 + ND）
+    for (uint32_t i = 0; i < INPUT_COUNT; ++i) {
+        auto inputDesc = context->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        OP_CHECK_IF(inputDesc->GetDataType() != ge::DT_FLOAT,
+                    OP_LOGE(context, "InplaceApplyAdagradV2: input[%u] unsupported dtype %d; only FLOAT is supported",
+                            i, static_cast<int>(inputDesc->GetDataType())),
+                    return ge::GRAPH_FAILED);
+        const auto format = inputDesc->GetFormat().GetStorageFormat();
+        OP_CHECK_IF(format != ge::FORMAT_ND,
+                    OP_LOGE(context, "InplaceApplyAdagradV2: input[%u] format %d is unsupported; only ND is supported",
+                            i, static_cast<int>(format)),
+                    return ge::GRAPH_FAILED);
+    }
+    *dataType = ge::DT_FLOAT;
+
+    for (uint32_t i = 0; i < OUTPUT_COUNT; ++i) {
+        auto outputDesc = context->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+        const auto format = outputDesc->GetFormat().GetStorageFormat();
+        OP_CHECK_IF(format != ge::FORMAT_ND,
+                    OP_LOGE(context, "InplaceApplyAdagradV2: output[%u] format %d is unsupported; only ND is supported",
+                            i, static_cast<int>(format)),
+                    return ge::GRAPH_FAILED);
+    }
 
     // 校验标量输入 lr 为 1-element
     auto scalarInput = context->GetInputShape(LR_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
-    auto scalarShape = scalarInput->GetStorageShape();
-    OP_CHECK_IF(
-        scalarShape.GetShapeSize() != 1,
-        OP_LOGE(context, "InplaceApplyAdagradV2: input[%u] (lr) must be 1-element scalar, got shape_size=%ld",
-                LR_INPUT_INDEX, scalarShape.GetShapeSize()),
-        return ge::GRAPH_FAILED);
+    const auto& scalarShape = scalarInput->GetStorageShape();
+    OP_CHECK_IF(scalarShape.GetDimNum() != 1 || scalarShape.GetDim(0) != 1,
+                OP_LOGE(context, "InplaceApplyAdagradV2: input[%u] (lr) must have scalar shape [1]", LR_INPUT_INDEX),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -163,7 +174,11 @@ static ge::graphStatus GetShapeAttrsInfo(
     // 获取 var shape（展平为 dim0）
     auto inputVar = context->GetInputShape(VAR_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
-    auto varShape = NormalizeScalarShape(inputVar->GetStorageShape());
+    const auto& varShape = inputVar->GetStorageShape();
+    OP_CHECK_IF(
+        varShape.GetDimNum() > MAX_SUPPORTED_RANK,
+        OP_LOGE(context, "InplaceApplyAdagradV2: var rank %zu exceeds supported range [0, 8]", varShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
 
     // shape 一致性校验
     OP_CHECK_IF(
