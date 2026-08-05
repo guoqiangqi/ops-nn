@@ -227,8 +227,8 @@ bool InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
     ubSize -= fixedUbSize;
 
     maxSize = (ubSize / BUF_CNT) / BLOCK_SIZE * BLOCK_SIZE;
-    maxSize /= SIZE_OF_FP32;                       // 转为 element
-    maxSize = (maxSize / BLOCK_SIZE) * BLOCK_SIZE; // 32-element alignment for kernel vector access
+    maxSize /= SIZE_OF_FP32;       // 转为 element
+    maxSize = (maxSize / 16) * 16; // FP16/BF16: 16 elements correspond to one 32-byte block
     if (maxSize <= 0) {
         OP_LOGE(tilingContext, "maxSize must be greater than 0, but got %ld.", maxSize);
         return false;

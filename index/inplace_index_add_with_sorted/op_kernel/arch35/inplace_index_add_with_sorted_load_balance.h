@@ -239,7 +239,7 @@ private:
     {
         for (int64_t dLoop = 0; dLoop < eachLoop_; ++dLoop) {
             currentEachNum_ = (dLoop == eachLoop_ - 1) ? eachTail_ : eachNum_;
-            currentEachNumAlign_ = CeilAlignLb(currentEachNum_, LB_BLOCK_SIZE);
+            currentEachNumAlign_ = CeilAlignLb(currentEachNum_, BLOCK_UB_SIZE_);
             ProcessTile(dLoop);
         }
     }
@@ -530,7 +530,7 @@ private:
             // 本核负责：按 dLoop tile 逐块合并 + 写回
             for (int64_t dLoop = 0; dLoop < eachLoop_; ++dLoop) {
                 currentEachNum_ = (dLoop == eachLoop_ - 1) ? eachTail_ : eachNum_;
-                currentEachNumAlign_ = CeilAlignLb(currentEachNum_, LB_BLOCK_SIZE);
+                currentEachNumAlign_ = CeilAlignLb(currentEachNum_, BLOCK_UB_SIZE_);
                 AccumulateRange(wsIdx, row, curIdx, totalWsRows, dLoop);
                 WriteBackToDstGm(curIdx, dLoop);
             }
