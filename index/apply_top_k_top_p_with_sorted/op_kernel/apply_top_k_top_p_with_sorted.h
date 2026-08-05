@@ -597,6 +597,8 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCu
     constexpr uint32_t MAX_BRCB_REPEAT = 255;
     constexpr uint32_t ALIGNED_MAX_REPEAT =
         (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
+    // Use reduceLocal area as Brcb output (safe: CumSum is done, reduceLocal no longer needed)
+    LocalTensor<inputT> brcbOut = reduceLocal.template ReinterpretCast<inputT>();
 
     uint32_t startIdx = 0;
     if (!hadGreaterCumsumP) {
@@ -622,7 +624,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCu
     while (brcbDone < totalRepeat) {
         uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
                              ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
-        Brcb(scatterBrcbLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
+        Brcb(brcbOut[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
              sortedValueLocal[offset + brcbAlignedStart + brcbDone * BRCB_ELEM_PER_REP],
              curRepeat, {1, 8});
         brcbDone += curRepeat;
@@ -633,7 +635,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCu
     for (uint32_t idx = 0; idx < collectCount; idx++) {
         int32_t gmIndex = sortedIndicesLocal[offset].GetValue(startIdx + idx);
         DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex],
-                    scatterBrcbLocal[(brcbValueOffset + idx) * DATA_PER_BLOCK],
+                    brcbOut[(brcbValueOffset + idx) * DATA_PER_BLOCK],
                     {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
     }
     MTE3ToSSync();
@@ -918,6 +920,8 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCu
     constexpr uint32_t MAX_BRCB_REPEAT = 255;
     constexpr uint32_t ALIGNED_MAX_REPEAT =
         (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
+    // Use reduceLocal area as Brcb output (safe: ReduceSum is done, reduceLocal no longer needed)
+    LocalTensor<inputT> brcbOut = reduceLocal.template ReinterpretCast<inputT>();
 
     // Find last element (from end) where value >= kthValue
     uint32_t endIdx = 0;
@@ -942,7 +946,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCu
     while (brcbDone < totalRepeat) {
         uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
                              ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
-        Brcb(scatterBrcbLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
+        Brcb(brcbOut[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
              sortedValueLocal[offset + brcbAlignedStart + brcbDone * BRCB_ELEM_PER_REP],
              curRepeat, {1, 8});
         brcbDone += curRepeat;
@@ -953,7 +957,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCu
     for (uint32_t idx = 0; idx < collectCount; idx++) {
         int32_t gmIndex = sortedIndicesLocal[offset].GetValue(endIdx + idx);
         DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex],
-                    scatterBrcbLocal[(brcbValueOffset + idx) * DATA_PER_BLOCK],
+                    brcbOut[(brcbValueOffset + idx) * DATA_PER_BLOCK],
                     {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
     }
     MTE3ToSSync();
