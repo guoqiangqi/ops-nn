@@ -54,6 +54,11 @@ private:
         event_t id = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(id); WaitFlag<HardEvent::MTE2_V>(id);
     }
+    __aicore__ inline void VToMTE2Sync()
+    {
+        event_t id = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(id); WaitFlag<HardEvent::V_MTE2>(id);
+    }
     __aicore__ inline void MTE2ToSSync()
     {
         event_t id = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
@@ -225,7 +230,8 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::GetMaxValue(int6
     }
 }
 
-// --- ComputeSoftmaxSum: tile-by-tile exp sum, only for elements at position >= kthStartIdx ---
+// --- ComputeSoftmaxSum: tile-by-tile exp sum with TopK filtering ---
+// For partial tile: only load valid data (from kthStartIdx); UB is pre-cleared by prior Duplicate.
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ComputeSoftmaxSum(
     int64_t baseGmIdx, float kthVal, uint32_t kthStartIdx)
@@ -234,6 +240,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ComputeSoftmaxSu
     uint32_t loopDataNum = softmaxLength;
     for (uint32_t loopInner = 0; loopInner < lineSfLoopTimes; loopInner++) {
         uint32_t tileStart = loopInner * softmaxLength;
+        int64_t gmIdx = baseGmIdx + tileStart;
         if (loopInner == lineSfLoopTimes - 1) loopDataNum = softmaxLengthTail;
         uint32_t tileEnd = tileStart + loopDataNum;
 
@@ -241,26 +248,40 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ComputeSoftmaxSu
             continue;
         }
 
-        uint32_t validStart = (tileStart >= kthStartIdx) ? tileStart : kthStartIdx;
-        uint32_t validLen = tileEnd - validStart;
-        int64_t gmIdx = baseGmIdx + validStart;
-
-        if constexpr (!IsSameType<inputT, float>::value) {
-            DataCopyPad(sfLocalInput, mGmSortedValue_[gmIdx],
-                        {1, static_cast<uint32_t>(validLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
-            MTE2ToVSync();
-            Cast(sfLocalFp32, sfLocalInput, RoundMode::CAST_NONE, validLen);
-            PipeBarrier<PIPE_V>();
+        if (tileStart >= kthStartIdx) {
+            if constexpr (!IsSameType<inputT, float>::value) {
+                DataCopyPad(sfLocalInput, mGmSortedValue_[gmIdx],
+                            {1, static_cast<uint32_t>(loopDataNum * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToVSync();
+                Cast(sfLocalFp32, sfLocalInput, RoundMode::CAST_NONE, loopDataNum);
+                PipeBarrier<PIPE_V>();
+            } else {
+                DataCopyPad(sfLocalFp32, mGmSortedValue_[gmIdx],
+                            {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToVSync();
+            }
         } else {
-            DataCopyPad(sfLocalFp32, mGmSortedValue_[gmIdx],
-                        {1, static_cast<uint32_t>(validLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
-            MTE2ToVSync();
+            uint32_t localOffset = kthStartIdx - tileStart;
+            if constexpr (!IsSameType<inputT, float>::value) {
+                DataCopyPad(sfLocalInput, mGmSortedValue_[gmIdx],
+                            {1, static_cast<uint32_t>(loopDataNum * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToVSync();
+                Cast(sfLocalFp32, sfLocalInput, RoundMode::CAST_NONE, loopDataNum);
+                PipeBarrier<PIPE_V>();
+            } else {
+                DataCopyPad(sfLocalFp32, mGmSortedValue_[gmIdx],
+                            {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToVSync();
+            }
+            Duplicate(sfLocalFp32, -1.0e30f, localOffset);
+            PipeBarrier<PIPE_V>();
         }
-        Adds(sfResLocal, sfLocalFp32, maxValue, validLen);
+
+        Adds(sfResLocal, sfLocalFp32, maxValue, loopDataNum);
         PipeBarrier<PIPE_V>();
-        Exp(sfResLocal, sfResLocal, validLen);
+        Exp(sfResLocal, sfResLocal, loopDataNum);
         PipeBarrier<PIPE_V>();
-        ReduceSum(reduceLocal, sfResLocal, reduceLocal, validLen);
+        ReduceSum(reduceLocal, sfResLocal, reduceLocal, loopDataNum);
         VToSSync();
         reduceSumValue += reduceLocal.GetValue(0);
         SToVSync();
@@ -268,8 +289,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ComputeSoftmaxSu
     reduceSumValueInvert = (reduceSumValue > 0.0f) ? (1.0f / reduceSumValue) : 0.0f;
 }
 
-// --- WriteSoftmaxToGm: compute normalized probabilities, write to softMaxGm ---
-// Elements before kthStartIdx get 0 probability written.
+// --- WriteSoftmaxToGm: compute normalized probabilities with TopK masking, write to softMaxGm ---
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::WriteSoftmaxToGm(
     int64_t baseGmIdx, uint32_t kthStartIdx)
@@ -290,58 +310,33 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::WriteSoftmaxToGm
             continue;
         }
 
-        if (tileStart < kthStartIdx) {
-            uint32_t zeroLen = kthStartIdx - tileStart;
-            Duplicate(sfResLocal, 0.0f, zeroLen);
-            VToMTE3Sync();
-            DataCopyPad(softMaxGm[gmIdx], sfResLocal,
-                        {1, static_cast<uint32_t>(zeroLen * sizeof(float)), 0, 0, 0});
-            MTE3ToMTE2Sync();
-
-            uint32_t validLen = tileEnd - kthStartIdx;
-            int64_t validGmIdx = baseGmIdx + kthStartIdx;
-            if constexpr (!IsSameType<inputT, float>::value) {
-                DataCopyPad(sfLocalInput, mGmSortedValue_[validGmIdx],
-                            {1, static_cast<uint32_t>(validLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
-                MTE2ToVSync();
-                Cast(sfLocalFp32, sfLocalInput, RoundMode::CAST_NONE, validLen);
-                PipeBarrier<PIPE_V>();
-            } else {
-                DataCopyPad(sfLocalFp32, mGmSortedValue_[validGmIdx],
-                            {1, static_cast<uint32_t>(validLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
-                MTE2ToVSync();
-            }
-            Adds(sfResLocal, sfLocalFp32, maxValue, validLen);
+        if constexpr (!IsSameType<inputT, float>::value) {
+            DataCopyPad(sfLocalInput, mGmSortedValue_[gmIdx],
+                        {1, static_cast<uint32_t>(loopDataNum * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+            MTE2ToVSync();
+            Cast(sfLocalFp32, sfLocalInput, RoundMode::CAST_NONE, loopDataNum);
             PipeBarrier<PIPE_V>();
-            Exp(sfResLocal, sfResLocal, validLen);
-            PipeBarrier<PIPE_V>();
-            Muls(sfResLocal, sfResLocal, reduceSumValueInvert, validLen);
-            VToMTE3Sync();
-            DataCopyPad(softMaxGm[baseGmIdx + kthStartIdx], sfResLocal,
-                        {1, static_cast<uint32_t>(validLen * sizeof(float)), 0, 0, 0});
-            MTE3ToMTE2Sync();
         } else {
-            if constexpr (!IsSameType<inputT, float>::value) {
-                DataCopyPad(sfLocalInput, mGmSortedValue_[gmIdx],
-                            {1, static_cast<uint32_t>(loopDataNum * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
-                MTE2ToVSync();
-                Cast(sfLocalFp32, sfLocalInput, RoundMode::CAST_NONE, loopDataNum);
-                PipeBarrier<PIPE_V>();
-            } else {
-                DataCopyPad(sfLocalFp32, mGmSortedValue_[gmIdx],
-                            {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
-                MTE2ToVSync();
-            }
-            Adds(sfResLocal, sfLocalFp32, maxValue, loopDataNum);
-            PipeBarrier<PIPE_V>();
-            Exp(sfResLocal, sfResLocal, loopDataNum);
-            PipeBarrier<PIPE_V>();
-            Muls(sfResLocal, sfResLocal, reduceSumValueInvert, loopDataNum);
-            VToMTE3Sync();
-            DataCopyPad(softMaxGm[gmIdx], sfResLocal,
-                        {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0});
-            MTE3ToMTE2Sync();
+            DataCopyPad(sfLocalFp32, mGmSortedValue_[gmIdx],
+                        {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+            MTE2ToVSync();
         }
+
+        if (tileStart < kthStartIdx) {
+            uint32_t localOffset = kthStartIdx - tileStart;
+            Duplicate(sfLocalFp32, -1.0e30f, localOffset);
+            PipeBarrier<PIPE_V>();
+        }
+
+        Adds(sfResLocal, sfLocalFp32, maxValue, loopDataNum);
+        PipeBarrier<PIPE_V>();
+        Exp(sfResLocal, sfResLocal, loopDataNum);
+        PipeBarrier<PIPE_V>();
+        Muls(sfResLocal, sfResLocal, reduceSumValueInvert, loopDataNum);
+        VToMTE3Sync();
+        DataCopyPad(softMaxGm[gmIdx], sfResLocal,
+                    {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0});
+        MTE3ToMTE2Sync();
     }
 }
 
@@ -385,7 +380,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::CumsumKoggleSton
     }
 }
 
-// --- FindFirstIndex: read cumsum from softMaxGm workspace to find threshold crossing ---
+// --- FindFirstIndex: read cumsum from softMaxGm to find threshold crossing ---
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FindFirstIndex(
     int64_t baseGmIdx, uint32_t& firstIdx)
@@ -594,11 +589,23 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
         GetMaxValue(sortedBase);
         kthValue_ = kthVal;
 
-        // Find first sorted position >= kthValue (data is sorted ascending)
-        // Elements before this position contribute 0 to softmax
         uint32_t kthStartIdx = 0;
         if (static_cast<uint32_t>(kValue) < vocabSize_) {
             kthStartIdx = vocabSize_ - static_cast<uint32_t>(kValue);
+            // Extend kthStartIdx backward to include ALL elements == kthValue
+            // Reference uses "< kthValue" for masking, so elements == kthValue participate in softmax
+            while (kthStartIdx > 0) {
+                float prevVal;
+                if constexpr (IsSameType<inputT, float>::value) {
+                    prevVal = mGmSortedValue_[sortedBase + kthStartIdx - 1].GetValue(0);
+                } else if constexpr (IsSameType<inputT, half>::value) {
+                    prevVal = static_cast<float>(mGmSortedValue_[sortedBase + kthStartIdx - 1].GetValue(0));
+                } else {
+                    prevVal = ToFloat(mGmSortedValue_[sortedBase + kthStartIdx - 1].GetValue(0));
+                }
+                if (prevVal < kthVal) break;
+                kthStartIdx--;
+            }
         }
 
         ComputeSoftmaxSum(sortedBase, kthVal, kthStartIdx);
@@ -611,8 +618,11 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
 
         inputT thresholdVal = mGmSortedValue_[sortedBase + firstIdx].GetValue(0);
 
-        // Count how many elements == thresholdVal exist BEFORE firstIdx (should be excluded)
-        // and how many exist at/after firstIdx (should be included)
+        // Always use GE compare (keeps all elements >= threshold)
+        CompareSelectOnLogits(batchGmBase, thresholdVal, true);
+
+        // Exclude elements == threshold at sorted positions BEFORE firstIdx
+        // These were incorrectly kept by GE, need to write -inf back
         float threshFloat;
         if constexpr (IsSameType<inputT, float>::value) {
             threshFloat = thresholdVal;
@@ -622,8 +632,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
             threshFloat = ToFloat(thresholdVal);
         }
 
-        // Check if there are elements == threshold BEFORE firstIdx (which GE would incorrectly keep)
-        uint32_t excludeBeforeCount = 0;
+        uint32_t excludeCount = 0;
         if (firstIdx > 0) {
             for (int64_t ei = static_cast<int64_t>(firstIdx) - 1; ei >= 0; ei--) {
                 float val;
@@ -635,18 +644,27 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
                     val = ToFloat(mGmSortedValue_[sortedBase + ei].GetValue(0));
                 }
                 if (val != threshFloat) break;
-                excludeBeforeCount++;
+                excludeCount++;
             }
         }
 
-        if (excludeBeforeCount == 0) {
-            // No same-value elements before firstIdx → safe to use GE compare
-            CompareSelectOnLogits(batchGmBase, thresholdVal, true);
-        } else {
-            // There are same-value elements before firstIdx that GE would incorrectly keep
-            // Use GT compare + scatter boundary elements at positions >= firstIdx
-            CompareSelectOnLogits(batchGmBase, thresholdVal, false);
-            ScatterBoundary(batchGmBase, sortedBase, firstIdx, thresholdVal);
+        if (excludeCount > 0) {
+            uint32_t excludeStart = firstIdx - excludeCount;
+            for (uint32_t ei = 0; ei < excludeCount; ei++) {
+                int32_t lineIndex = mGmSortedIndices_.GetValue(sortedBase + excludeStart + ei);
+                if constexpr (IsSameType<inputT, float>::value) {
+                    scatterAlignedLocal.template ReinterpretCast<int32_t>().SetValue(0, FLOAT32_NEG_INF);
+                } else if constexpr (IsSameType<inputT, half>::value) {
+                    scatterAlignedLocal.template ReinterpretCast<uint16_t>().SetValue(0, FLOAT16_NEG_INF);
+                } else {
+                    scatterAlignedLocal.template ReinterpretCast<uint16_t>().SetValue(0, BF16_NEG_INF);
+                }
+                SToMTE3Sync();
+                DataCopyPad(mGmOut_[batchGmBase + lineIndex],
+                            scatterAlignedLocal.template ReinterpretCast<outputT>(),
+                            {1, (uint32_t)(sizeof(outputT)), 0, 0, 0});
+                MTE3ToSSync();
+            }
         }
         CopyOutLast(batchGmBase, sortedBase);
     }
@@ -664,39 +682,8 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKOpt()
         int64_t kthIdx = sortedBase + vocabSize_ - kValue;
         inputT kthValRaw = mGmSortedValue_[kthIdx].GetValue(0);
 
-        float kthFloat;
-        if constexpr (IsSameType<inputT, float>::value) {
-            kthFloat = kthValRaw;
-        } else if constexpr (IsSameType<inputT, half>::value) {
-            kthFloat = static_cast<float>(kthValRaw);
-        } else {
-            kthFloat = ToFloat(kthValRaw);
-        }
-
-        // Check if elements before the kth boundary have the same value
-        uint32_t equalStart = vocabSize_ - static_cast<uint32_t>(kValue);
-        uint32_t excludeBeforeCount = 0;
-        if (equalStart > 0) {
-            for (int64_t ei = static_cast<int64_t>(equalStart) - 1; ei >= 0; ei--) {
-                float val;
-                if constexpr (IsSameType<inputT, float>::value) {
-                    val = mGmSortedValue_[sortedBase + ei].GetValue(0);
-                } else if constexpr (IsSameType<inputT, half>::value) {
-                    val = static_cast<float>(mGmSortedValue_[sortedBase + ei].GetValue(0));
-                } else {
-                    val = ToFloat(mGmSortedValue_[sortedBase + ei].GetValue(0));
-                }
-                if (val != kthFloat) break;
-                excludeBeforeCount++;
-            }
-        }
-
-        if (excludeBeforeCount == 0) {
-            CompareSelectOnLogits(batchGmBase, kthValRaw, true);
-        } else {
-            CompareSelectOnLogits(batchGmBase, kthValRaw, false);
-            ScatterBoundary(batchGmBase, sortedBase, equalStart, kthValRaw);
-        }
+        // GE compare keeps all logits >= kthValue — matches reference's "< kthValue → -inf"
+        CompareSelectOnLogits(batchGmBase, kthValRaw, true);
         CopyOutLast(batchGmBase, sortedBase);
     }
 }
