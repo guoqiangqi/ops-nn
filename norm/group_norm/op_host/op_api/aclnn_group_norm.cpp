@@ -24,7 +24,7 @@
 #include "group_norm.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -34,8 +34,8 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
-#include "op_api/level2_base.h"
-#include "op_api/aclnn_util.h"
+#include "op_api/level2_base_nn.h"
+#include "op_api/aclnn_util_nn.h"
 #include "aclnn_group_norm.h"
 
 using namespace op;

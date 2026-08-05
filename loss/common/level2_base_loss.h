@@ -11,12 +11,12 @@
 #ifndef LEVEL2_BASE_LOSS_H_
 #define LEVEL2_BASE_LOSS_H_
 
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/shape_utils.h"
 #include "level0/fill.h"
 #include "aclnn_kernels/reshape.h"
-#include "op_api/level2_base.h"
+#include "op_api/level2_base_nn.h"
 
 #ifdef __cplusplus
 extern "C" {

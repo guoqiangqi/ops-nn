@@ -20,7 +20,7 @@
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_base.h"
-#include "op_api/runtime2_util.h"
+#include "op_api/runtime2_util_nn.h"
 #include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {

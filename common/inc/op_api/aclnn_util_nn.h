@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file aclnn_util.h
+ * \file aclnn_util_nn.h
  * \brief
  */
 #ifndef COMMON_NN_ACLNN_UTIL_H
