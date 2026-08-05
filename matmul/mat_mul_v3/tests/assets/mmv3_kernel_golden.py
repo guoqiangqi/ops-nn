@@ -24,6 +24,34 @@ sys.path.insert(
 )
 import matmul_golden_util as _util
 
+_AIC_NUM_ARCH35 = 24
+
+
+def _get_streamk_k_split(M, N, K, dtype_size, aic_num=_AIC_NUM_ARCH35):
+    """判断是否触发 streamK SK 模式，返回 (k_cnt, single_core_k) 或 None。
+
+    对齐 CheckStreamKSKTilingDav3510 + DoOpTiling SK 分支。
+    """
+    k_threshold = max(8192, aic_num * 256) // dtype_size
+    if ((K + 255) // 256 * 256) < k_threshold:
+        return None
+
+    align_value = 256 if dtype_size != 4 else 32
+    m_cnt = (M + align_value - 1) // align_value
+    n_cnt = (N + align_value - 1) // align_value
+    if m_cnt * n_cnt > aic_num // 2:
+        return None
+
+    if aic_num // 3 < m_cnt < aic_num // 2:
+        m_cnt = aic_num // 2
+    if aic_num // 3 < n_cnt < aic_num // 2:
+        n_cnt = aic_num // 2
+
+    total_mn_cnt = m_cnt * n_cnt
+    k_cnt = aic_num // total_mn_cnt
+    single_core_k = (K + k_cnt - 1) // k_cnt
+    return k_cnt, single_core_k
+
 
 def _kernel_compute(
     x1, x2, bias=None, *, transpose_x1=False, transpose_x2=False, opImplMode=0, **kwargs
@@ -49,11 +77,32 @@ def _kernel_compute(
     if transpose_x2:
         x2 = np.swapaxes(x2, -2, -1)
 
-    out = np.matmul(x1, x2)
+    M = x1.shape[-2]
+    K_dim = x1.shape[-1]
+    N = x2.shape[-1]
+    dtype_size = 2 if x1_dtype in (np.float16, _util.np_bfloat16) else 4
 
-    if bias is not None:
-        bias = bias.astype(bias_comp_dtype)
-        out = out + bias
+    sk_split = _get_streamk_k_split(M, N, K_dim, dtype_size)
+
+    if sk_split is not None:
+        k_cnt, single_core_k = sk_split
+        out = None
+        for i in range(k_cnt):
+            k_start = i * single_core_k
+            k_end = min(k_start + single_core_k, K_dim)
+            if k_start >= K_dim:
+                break
+            chunk = np.matmul(x1[..., :, k_start:k_end], x2[..., k_start:k_end, :])
+            if i == 0 and bias is not None:
+                chunk = chunk + bias.astype(bias_comp_dtype)
+            out = chunk if out is None else out + chunk
+        if out is None:
+            out = np.zeros((*x1.shape[:-2], M, N), dtype=bias_comp_dtype)
+    else:
+        out = np.matmul(x1, x2)
+        if bias is not None:
+            bias = bias.astype(bias_comp_dtype)
+            out = out + bias
 
     output_dtypes = kwargs.get("output_dtypes", None)
     if output_dtypes is not None:
