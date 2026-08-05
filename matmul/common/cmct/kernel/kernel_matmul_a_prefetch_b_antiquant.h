@@ -95,10 +95,6 @@ public:
             auto tileM = Min(blockScheduler.mStop - coordM, blockScheduler.mTile);
             for (uint64_t coordN = blockScheduler.n0Start; coordN < blockScheduler.n0Stop;
                  coordN += blockScheduler.n0Step) {
-                if (coordN >= nSize) {
-                    break;
-                }
-                // n0Stop can include alignment padding for NZ tails; only process real N columns.
                 auto tileN = Min(nSize - coordN, blockScheduler.n0Tile);
                 auto blockScale = GetAntiScaleTile(tensorScale, coordN, tileN, params.prologue.antiQuantGroupSize);
                 auto blockOffset = GetAntiScaleTile(tensorOffset, coordN, tileN, params.prologue.antiQuantGroupSize);
@@ -147,10 +143,6 @@ public:
                                         MakeShape(blockScheduler.mStep, Get<1>(tensorA.GetShape())));
             for (uint64_t coordN = blockScheduler.n0Start; coordN < blockScheduler.n0Stop;
                  coordN += blockScheduler.n0Step) {
-                if (coordN >= nSize) {
-                    break;
-                }
-                // n0Stop can include alignment padding for NZ tails; only process real N columns.
                 auto tileN = Min(nSize - coordN, blockScheduler.n0Tile);
                 auto tensorBlockBias = GetBiasTile(tensorBias, coordN, tileN, params.mmad.isBias);
                 auto tensorBlockC = GetTile(tensorC, MakeCoord(coordM, coordN), MakeShape(tileM, tileN));
