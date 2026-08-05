@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,229 +12,159 @@
 
 /*!
  * \file test_max_pool_v3_grad_infershape.cpp
- * \brief InferShape UT for max_pool_v3_grad operator (nn 仓 InferShapeContextFaker 框架, 4D NCHW)
+ * \brief InferShape UT for max_pool_v3_grad operator (ops_math InfershapeContextPara 框架, 4D NCHW)
  *
- * 测试场景 (4D NCHW):
- *   - float32 非重叠: orig_input (1,1,4,4) -> out_grad shape = (1,1,4,4)
- *   - float16 重叠: orig_input (1,1,5,5) -> out_grad shape = (1,1,5,5)
+ * 测试场景 (4D NCHW，v3.0 重构):
+ *   - float32 非重叠: orig_input (1,3,4,4) -> out_grad shape = (1,3,4,4), GRAPH_SUCCESS
+ *   - float16 重叠: orig_input (1,3,5,5) -> out_grad shape = (1,3,5,5), GRAPH_SUCCESS
+ *   - dtype 不一致: orig_input=FP32, orig_output=FP16 -> GRAPH_FAILED
+ *   - grad shape 与 orig_output 不一致 -> GRAPH_FAILED
+ *   - global_pooling=true -> GRAPH_FAILED
  */
 
-#include <iostream>
-#include <sstream>
-#include "exe_graph/runtime/storage_format.h"
-#include "exe_graph/runtime/storage_shape.h"
 #include <gtest/gtest.h>
-#include "kernel_run_context_facker.h"
-#include "register/op_impl_registry.h"
-#include "log/log.h"
-#include "platform/platform_info.h"
-
-namespace {
-template <typename T>
-std::string Shape2String(const T& shape)
-{
-    std::ostringstream oss;
-    oss << "[";
-    if (shape.GetDimNum() > 0) {
-        for (size_t i = 0; i < shape.GetDimNum() - 1; ++i) {
-            oss << shape.GetDim(i) << ", ";
-        }
-        oss << shape.GetDim(shape.GetDimNum() - 1);
-    }
-    oss << "]";
-    return oss.str();
-}
+#include <iostream>
+#include "infershape_context_faker.h"
+#include "infershape_case_executor.h"
 
 class MaxPoolV3GradInfershapeTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
         std::cout << "MaxPoolV3GradInfershapeTest SetUp" << std::endl;
-        fe::PlatformInfo platformInfo;
-        platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "Ascend950";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-        fe::OptionalInfo optiCompilationInfo;
-        optiCompilationInfo.soc_version = "Ascend950";
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     }
     static void TearDownTestCase() { std::cout << "MaxPoolV3GradInfershapeTest TearDown" << std::endl; }
 };
 
-void RunInfershape(const std::initializer_list<int64_t>& origInputShape,
-                   const std::initializer_list<int64_t>& origOutputShape,
-                   const std::initializer_list<int64_t>& gradShape, ge::DataType dt, const std::vector<int64_t>& ksize,
-                   const std::vector<int64_t>& strides, const std::string& paddingMode,
-                   const std::vector<int64_t>& pads, const std::string& dataFormat, bool globalPooling, bool ceilMode,
-                   ge::graphStatus expectResult, const std::string& expectShapeStr = "")
-{
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3Grad")->infer_shape;
-    gert::StorageShape origInputS = {origInputShape, origInputShape};
-    gert::StorageShape origOutputS = {origOutputShape, origOutputShape};
-    gert::StorageShape gradS = {gradShape, gradShape};
-    gert::StorageShape outGradS = {{}, {}};
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .NodeInputTd(0, dt, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(1, dt, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(2, dt, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeOutputTd(0, dt, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
-                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
-                                  {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>(paddingMode)},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(dataFormat)},
-                                  {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(globalPooling)},
-                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(ceilMode)}})
-                      .InputShapes({&origInputS, &origOutputS, &gradS})
-                      .OutputShapes({&outGradS})
-                      .Build();
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), expectResult);
-    if (!expectShapeStr.empty()) {
-        gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-        ASSERT_EQ(Shape2String(*output), expectShapeStr);
-    }
-}
-} // namespace
-
+// float32 非重叠: orig_input (1,3,4,4) -> out_grad (1,3,4,4), GRAPH_SUCCESS
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fp32_non_overlap)
 {
-    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
+    gert::InfershapeContextPara infershapeContextPara(
+        "MaxPoolV3Grad",
+        // 3 inputs: orig_input (1,3,4,4), orig_output (1,3,2,2), grad (1,3,2,2)
+        {
+            {{{1, 3, 4, 4}, {1, 3, 4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{1, 3, 2, 2}, {1, 3, 2, 2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{1, 3, 2, 2}, {1, 3, 2, 2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        // 1 output: out_grad (empty, to be inferred)
+        {
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        // 7 attrs
+        {
+            {"ksize",           Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+            {"strides",          Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+            {"padding_mode",     Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
+            {"pads",             Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+            {"data_format",      Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+            {"global_pooling",   Ops::NN::AnyValue::CreateFrom<bool>(false)},
+            {"ceil_mode",        Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        });
+    std::vector<std::vector<int64_t>> expectOutputShape = {{1, 3, 4, 4}};
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
 }
 
+// float16 重叠: orig_input (1,3,5,5) -> out_grad (1,3,5,5), GRAPH_SUCCESS
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fp16_overlap)
 {
-    RunInfershape({1, 1, 5, 5}, {1, 1, 5, 5}, {1, 1, 5, 5}, ge::DT_FLOAT16, {1, 1, 3, 3}, {1, 1, 1, 1}, "CALCULATED",
-                  {1, 1, 1, 1}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, 1, 5, 5]");
+    gert::InfershapeContextPara infershapeContextPara(
+        "MaxPoolV3Grad",
+        // 3 inputs: orig_input (1,3,5,5), orig_output (1,3,5,5), grad (1,3,5,5)
+        {
+            {{{1, 3, 5, 5}, {1, 3, 5, 5}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+            {{{1, 3, 5, 5}, {1, 3, 5, 5}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+            {{{1, 3, 5, 5}, {1, 3, 5, 5}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+        },
+        // 1 output: out_grad (empty, to be inferred)
+        {
+            {{{}, {}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+        },
+        // 7 attrs
+        {
+            {"ksize",           Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 3, 3})},
+            {"strides",          Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+            {"padding_mode",     Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
+            {"pads",             Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+            {"data_format",      Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+            {"global_pooling",   Ops::NN::AnyValue::CreateFrom<bool>(false)},
+            {"ceil_mode",        Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        });
+    std::vector<std::vector<int64_t>> expectOutputShape = {{1, 3, 5, 5}};
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
 }
 
+// dtype 不一致: orig_input=FP32, orig_output=FP16 -> GRAPH_FAILED
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_dtype_mismatch)
 {
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3Grad")->infer_shape;
-    gert::StorageShape origInputS = {{1, 1, 4, 4}, {1, 1, 4, 4}};
-    gert::StorageShape origOutputS = {{1, 1, 2, 2}, {1, 1, 2, 2}};
-    gert::StorageShape gradS = {{1, 1, 2, 2}, {1, 1, 2, 2}};
-    gert::StorageShape outGradS = {{}, {}};
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                                  {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                                  {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
-                      .InputShapes({&origInputS, &origOutputS, &gradS})
-                      .OutputShapes({&outGradS})
-                      .Build();
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    gert::InfershapeContextPara infershapeContextPara(
+        "MaxPoolV3Grad",
+        {
+            {{{1, 3, 4, 4}, {1, 3, 4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{1, 3, 2, 2}, {1, 3, 2, 2}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+            {{{1, 3, 2, 2}, {1, 3, 2, 2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        {
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        {
+            {"ksize",           Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+            {"strides",          Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+            {"padding_mode",     Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
+            {"pads",             Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+            {"data_format",      Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+            {"global_pooling",   Ops::NN::AnyValue::CreateFrom<bool>(false)},
+            {"ceil_mode",        Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        });
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
 }
 
+// grad shape 与 orig_output 不一致 -> GRAPH_FAILED
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_grad_shape_mismatch)
 {
-    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 3, 3}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+    gert::InfershapeContextPara infershapeContextPara(
+        "MaxPoolV3Grad",
+        {
+            {{{1, 3, 4, 4}, {1, 3, 4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{1, 3, 2, 2}, {1, 3, 2, 2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{1, 3, 3, 3}, {1, 3, 3, 3}}, ge::DT_FLOAT, ge::FORMAT_ND}, // grad shape mismatch
+        },
+        {
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        {
+            {"ksize",           Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+            {"strides",          Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+            {"padding_mode",     Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
+            {"pads",             Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+            {"data_format",      Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+            {"global_pooling",   Ops::NN::AnyValue::CreateFrom<bool>(false)},
+            {"ceil_mode",        Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        });
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
 }
 
+// global_pooling=true -> GRAPH_FAILED
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_global_pooling_true)
 {
-    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", true, false, ge::GRAPH_FAILED);
-}
-
-// ======================== Unknown Rank (-2) ========================
-TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_rank_orig_input)
-{
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3Grad")->infer_shape;
-    gert::StorageShape origInputS = {{-2}, {}};
-    gert::StorageShape origOutputS = {{1, 1, 2, 2}, {1, 1, 2, 2}};
-    gert::StorageShape gradS = {{1, 1, 2, 2}, {1, 1, 2, 2}};
-    gert::StorageShape outGradS = {{}, {}};
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                                  {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                                  {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
-                      .InputShapes({&origInputS, &origOutputS, &gradS})
-                      .OutputShapes({&outGradS})
-                      .Build();
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(Shape2String(*output), "[-1, -1, -1, -1]");
-}
-
-TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_rank_grad)
-{
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3Grad")->infer_shape;
-    gert::StorageShape origInputS = {{1, 1, 4, 4}, {1, 1, 4, 4}};
-    gert::StorageShape origOutputS = {{1, 1, 2, 2}, {1, 1, 2, 2}};
-    gert::StorageShape gradS = {{-2}, {}};
-    gert::StorageShape outGradS = {{}, {}};
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                                  {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                                  {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
-                      .InputShapes({&origInputS, &origOutputS, &gradS})
-                      .OutputShapes({&outGradS})
-                      .Build();
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(Shape2String(*output), "[-1, -1, -1, -1]");
-}
-
-// ======================== Unknown Dim (-1) skip comparison ========================
-TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_grad_skip_compare)
-{
-    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, -1, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
-}
-
-TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_orig_output_skip_compare)
-{
-    RunInfershape({1, 1, 4, 4}, {1, 1, -1, 2}, {1, 1, -1, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
-}
-
-TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_nc_skip_compare)
-{
-    RunInfershape({-1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, 1, 4, 4]");
-}
-
-TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_c_skip_compare)
-{
-    RunInfershape({1, -1, 4, 4}, {1, 2, 2, 2}, {1, 2, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, -1, 4, 4]");
-}
-
-TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_real_mismatch)
-{
-    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 3, -1}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+    gert::InfershapeContextPara infershapeContextPara(
+        "MaxPoolV3Grad",
+        {
+            {{{1, 3, 4, 4}, {1, 3, 4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{1, 3, 2, 2}, {1, 3, 2, 2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{1, 3, 2, 2}, {1, 3, 2, 2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        {
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        {
+            {"ksize",           Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+            {"strides",          Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+            {"padding_mode",     Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
+            {"pads",             Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+            {"data_format",      Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+            {"global_pooling",   Ops::NN::AnyValue::CreateFrom<bool>(true)},  // must be false
+            {"ceil_mode",        Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        });
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
 }

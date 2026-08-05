@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -15,41 +15,46 @@
  * \brief Tiling data struct for max_pool_v3_grad operator (4D NCHW/NHWC format)
  *
  * 字段顺序与含义：
- *   totalOutputPos     - N * C * Ho * Wo，总输出位置数（计算 pass 的 grid-stride 上限）
- *   totalInputElements - N * C * H * W，总输入元素数（init/convert pass 的 grid-stride 上限）
+ *   totalOutputPos     - N * C * Ho * Wo，总输出位置数（ForwardPass + 非重叠路径的 grid-stride 上限）
+ *   totalInputElements - N * C * H * W，总输入元素数（InitPass + GatherPass 的 grid-stride 上限）
  *   needCoreNum        - 实际启动核数
  *   HoWo               - Ho * Wo，输出空间总位置（用于索引分解）
  *   Wo                 - 输出宽度（ho = ho_wo / Wo, wo = ho_wo % Wo）
- *   C                  - 通道数 C（用于 n = n_c / C, c = n_c % C）
+ *   C                  - 通道数 C（4D，不再拆分 C1/C0）（用于 n = n_c / C, c = n_c % C）
  *   HW                 - H * W，输入空间总位置（用于输入地址计算）
  *   W                  - 输入宽度（hi * W + wi）
  *   inputFormat        - 0: NCHW, 1: NHWC（决定 GM 地址计算公式）
  *   kh / kw            - 池化核高/宽 [1, 255]
  *   sh / sw            - 步长高/宽 [1, 63]
  *   padTop / padLeft   - 上/左 padding
- *   overlapMode        - 0: 非重叠（直接写），1: 重叠（atomicAdd）
+ *   overlapMode        - 0: 非重叠（直接写），1: 重叠（Gather 寄存器累加）
+ *
+ * ⚠️ 不包含 threadNum，VF 线程数是 kernel 侧编译期常量 (THREAD_NUM = 512)。
+ * ⚠️ HoWo/Wo/C/HW/W/kh/kw/sh/sw/padTop/padLeft 为 int64_t，消除截断风险，
+ *    对齐参考实现 ops-nn MaxPoolGradWithArgmaxSimtTilingCommonData（全 int64_t）。
+ *    overlapMode/needCoreNum/inputFormat 保持 int32_t。
  */
 
 #ifndef MAX_POOL_V3_GRAD_TILING_DATA_H_
 #define MAX_POOL_V3_GRAD_TILING_DATA_H_
 
 struct MaxPoolV3GradTilingData {
-    int64_t totalOutputPos = 0;
-    int64_t totalInputElements = 0;
-    int32_t needCoreNum = 0;
-    int64_t HoWo = 0;
-    int64_t Wo = 0;
-    int64_t C = 0;
-    int64_t HW = 0;
-    int64_t W = 0;
-    int32_t inputFormat = 0; // 0: NCHW, 1: NHWC
-    int64_t kh = 0;
-    int64_t kw = 0;
-    int64_t sh = 0;
-    int64_t sw = 0;
-    int64_t padTop = 0;
-    int64_t padLeft = 0;
-    int32_t overlapMode = 0; // 0: 非重叠（直接写），1: 重叠（atomicAdd）
+    int64_t totalOutputPos = 0;      // N * C * Ho * Wo
+    int64_t totalInputElements = 0;  // N * C * H * W
+    int32_t needCoreNum = 0;         // 实际启动核数
+    int64_t HoWo = 0;                // Ho * Wo
+    int64_t Wo = 0;                  // 输出宽度
+    int64_t C = 0;                   // 通道数 C（4D，不再拆分 C1/C0）
+    int64_t HW = 0;                  // H * W
+    int64_t W = 0;                   // 输入宽度
+    int32_t inputFormat = 0;         // 0: NCHW, 1: NHWC
+    int64_t kh = 0;                  // 池化核高度 [1, 255]
+    int64_t kw = 0;                  // 池化核宽度 [1, 255]
+    int64_t sh = 0;                  // 步长高度 [1, 63]
+    int64_t sw = 0;                  // 步长宽度 [1, 63]
+    int64_t padTop = 0;              // 上 padding
+    int64_t padLeft = 0;             // 左 padding
+    int32_t overlapMode = 0;         // 0: 非重叠（直接写），1: 重叠（Gather 寄存器累加）
 };
 
-#endif // MAX_POOL_V3_GRAD_TILING_DATA_H_
+#endif  // MAX_POOL_V3_GRAD_TILING_DATA_H_

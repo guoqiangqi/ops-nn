@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -35,10 +35,8 @@ namespace ge {
  *@par Attributes:
  * @li ksize: A required list of int64. The kernel size of max pool.
  * @li strides: A required list of int64. The stride of max pool.
- * @li padding_mode: An optional string. The padding mode, either "CALCULATED", "SAME" or "VALID". Defaults to
- "CALCULATED".
- * @li pads: An optional list of int64. The padding values [pad_top, pad_bottom, pad_left, pad_right], effective only
- under "CALCULATED" mode. Defaults to {0, 0, 0, 0}.
+ * @li padding_mode: An optional string. The padding mode, either "CALCULATED", "SAME" or "VALID". Defaults to "CALCULATED".
+ * @li pads: An optional list of int64. The padding values [pad_top, pad_bottom, pad_left, pad_right], effective only under "CALCULATED" mode. Defaults to {0, 0, 0, 0}.
  * @li data_format: An optional string. The logical data format, either "NCHW" or "NHWC". Defaults to "NCHW".
  * @li global_pooling: An optional bool. Whether to use global pooling, must be false. Defaults to false.
  * @li ceil_mode: An optional bool. Whether to use ceil mode to compute output size. Defaults to false.

@@ -14,16 +14,18 @@
  * \file test_geir_max_pool_v3_grad.cpp
  * \brief GE IR graph-mode smoke test for max_pool_v3_grad operator
  *
- * 算子原型
+ * 冒烟级测试：验证图构建、形状推导、运行通路正确性，不做精度校验。
+ *
+ * 算子原型 (SE §5.2 REG_OP):
  *   INPUT  : orig_input (N,C,H,W), orig_output (N,C,Ho,Wo), grad (N,C,Ho,Wo)
  *   OUTPUT : out_grad (N,C,H,W)
  *   ATTR   : ksize/strides(ListInt, required), padding_mode/data_format(String),
  *            pads(ListInt), global_pooling/ceil_mode(Bool)
  *
- * dtype 矩阵 : FP32, FP16（不含 BF16）
+ * dtype 矩阵 (SE §5.8): FP32, FP16（不含 BF16）
  * shape 场景: 4D NCHW 池化算子，输入 shape 存在依赖:
  *   - orig_output/grad shape = (N,C,Ho,Wo)，由 orig_input + ksize/strides/padding 推导
- *   - out_grad shape = orig_input shape
+ *   - out_grad shape = orig_input shape (SE §5.5)
  *   固定属性 ksize=[1,1,2,2], strides=[1,1,2,2], padding_mode=CALCULATED, pads=[0,0,0,0]:
  *     Ho = (H-2)/2 + 1, Wo = (W-2)/2 + 1
  *   跳过 scalar/1d/8d/empty 场景: 4D 池化算子要求输入为 4D (NCHW)，这些场景不适用。
@@ -62,7 +64,7 @@ using std::map;
 using std::string;
 using std::vector;
 
-enum RunMode { RUN_MODE_S = 0, RUN_MODE_D = 1 };
+enum RunMode {RUN_MODE_S = 0, RUN_MODE_D = 1};
 
 struct CaseResult {
     std::string case_name;
@@ -75,10 +77,10 @@ struct CaseResult {
 
 // shape 组合: 4D NCHW，orig_output/grad 与 out_grad 由 orig_input + 池化参数推导
 struct ShapeCombo {
-    std::vector<int64_t> origInputShape;  // (N, C, H, W)
-    std::vector<int64_t> origOutputShape; // (N, C, Ho, Wo)
-    std::vector<int64_t> gradShape;       // = origOutputShape
-    std::vector<int64_t> outGradShape;    // = origInputShape
+    std::vector<int64_t> origInputShape;   // (N, C, H, W)
+    std::vector<int64_t> origOutputShape;  // (N, C, Ho, Wo)
+    std::vector<int64_t> gradShape;        // = origOutputShape
+    std::vector<int64_t> outGradShape;     // = origInputShape (SE §5.5)
     std::string name;
 };
 
@@ -86,7 +88,7 @@ struct ShapeCombo {
     vector<int64_t> placeholder##intputIndex##_real_shape = inputShape;                                              \
     vector<int64_t> placeholder##intputIndex##_graph_shape = ((mode) == RUN_MODE_D) ?                                \
                                                                  vector<int64_t>(                                    \
-                                                                     placeholder##intputIndex##_real_shape.size(),   \
+                                                                    placeholder##intputIndex##_real_shape.size(),   \
                                                                      -1) :                                           \
                                                                  placeholder##intputIndex##_real_shape;              \
     auto placeholder##intputIndex = op::Data("placeholder" #intputIndex).set_attr_index(0);                          \
@@ -162,8 +164,8 @@ uint32_t GetDataTypeSize(DataType dt)
     return dilation;
 }
 
-int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
-                    int value)
+int32_t GenOnesData(
+    vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type, int value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
@@ -179,30 +181,31 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
     return SUCCESS;
 }
 
-int CreateOppInGraph(RunMode mode, DataType inDtype, const ShapeCombo& combo, std::vector<ge::Tensor>& input,
-                     std::vector<Operator>& inputs, std::vector<Operator>& outputs, Graph& graph)
+int CreateOppInGraph(RunMode mode, DataType inDtype, const ShapeCombo& combo,
+    std::vector<ge::Tensor>& input, std::vector<Operator>& inputs, std::vector<Operator>& outputs,
+    Graph& graph)
 {
     Status ret = SUCCESS;
     // 自定义代码：添加单算子定义到图中
     auto add1 = op::MaxPoolV3Grad("add1");
     // 3 输入: orig_input (N,C,H,W), orig_output (N,C,Ho,Wo), grad (N,C,Ho,Wo)
-    ADD_INPUT_MODE(1, orig_input, inDtype, combo.origInputShape, mode);
+    ADD_INPUT_MODE(1, orig_input,  inDtype, combo.origInputShape,  mode);
     ADD_INPUT_MODE(2, orig_output, inDtype, combo.origOutputShape, mode);
-    ADD_INPUT_MODE(3, grad, inDtype, combo.gradShape, mode);
+    ADD_INPUT_MODE(3, grad,        inDtype, combo.gradShape,       mode);
 
-    // 1 输出: out_grad (N,C,H,W) = orig_input shape
+    // 1 输出: out_grad (N,C,H,W) = orig_input shape (SE §5.5)
     ADD_OUTPUT_MODE(1, out_grad, inDtype, combo.outGradShape, mode);
 
-    // ====== 属性设置 ======
+    // ====== 属性设置 (SE §5.2 REG_OP, 7 个属性) ======
     // 强类型接口 set_attr_{name}(value): ListInt / Bool
-    add1.set_attr_ksize({1, 1, 2, 2});   // ListInt, required
-    add1.set_attr_strides({1, 1, 2, 2}); // ListInt, required
-    add1.set_attr_pads({0, 0, 0, 0});    // ListInt, default {0,0,0,0}
-    add1.set_attr_global_pooling(false); // Bool, must be false
-    add1.set_attr_ceil_mode(false);      // Bool, default false
+    add1.set_attr_ksize({1, 1, 2, 2});           // ListInt, required
+    add1.set_attr_strides({1, 1, 2, 2});         // ListInt, required
+    add1.set_attr_pads({0, 0, 0, 0});            // ListInt, default {0,0,0,0}
+    add1.set_attr_global_pooling(false);         // Bool, must be false
+    add1.set_attr_ceil_mode(false);              // Bool, default false
     // 弱类型接口 SetAttr(name, const char*): String —— 必须传 const char*, 禁止传 std::string
-    add1.SetAttr("padding_mode", "CALCULATED"); // String, default "CALCULATED"
-    add1.SetAttr("data_format", "NCHW");        // String, default "NCHW"
+    add1.SetAttr("padding_mode", "CALCULATED");  // String, default "CALCULATED"
+    add1.SetAttr("data_format", "NCHW");         // String, default "NCHW"
     // ==================================================
 
     outputs.push_back(add1);
@@ -210,7 +213,8 @@ int CreateOppInGraph(RunMode mode, DataType inDtype, const ShapeCombo& combo, st
     return SUCCESS;
 }
 
-CaseResult RunOneCase(ge::Session* session, uint32_t graph_id, RunMode mode, DataType dtype, const ShapeCombo& combo,
+CaseResult RunOneCase(ge::Session* session, uint32_t graph_id, RunMode mode,
+                      DataType dtype, const ShapeCombo& combo,
                       const std::string& case_name)
 {
     CaseResult r;
@@ -257,8 +261,8 @@ CaseResult RunOneCase(ge::Session* session, uint32_t graph_id, RunMode mode, Dat
 
     for (size_t i = 0; i < output.size(); i++) {
         int64_t shape_size = output[i].GetTensorDesc().GetShape().GetShapeSize();
-        printf("  [%s] output[%zu] dtype=%d shape_size=%lld\n", case_name.c_str(), i,
-               output[i].GetTensorDesc().GetDataType(), (long long)shape_size);
+        printf("  [%s] output[%zu] dtype=%d shape_size=%lld\n",
+               case_name.c_str(), i, output[i].GetTensorDesc().GetDataType(), (long long)shape_size);
     }
 
     return r;
@@ -268,17 +272,20 @@ void PrintReport(const std::vector<CaseResult>& results)
 {
     printf("\n");
     printf("====================================================================================================\n");
-    printf("| %-22s | %-8s | %-9s | %-12s | %-7s | %-20s\n", "Case", "Build", "RunGraph", "OutputExists", "OutCnt",
-           "ErrMsg");
+    printf("| %-22s | %-8s | %-9s | %-12s | %-7s | %-20s\n", "Case", "Build", "RunGraph",
+           "OutputExists", "OutCnt", "ErrMsg");
     printf("----------------------------------------------------------------------------------------------------\n");
     int pass_cnt = 0;
     int total = results.size();
     for (const auto& r : results) {
         bool pass = r.build_ok && r.run_ok && r.output_exists;
-        if (pass)
-            pass_cnt++;
-        printf("| %-22s | %-8s | %-9s | %-12s | %-7d | %-20s\n", r.case_name.c_str(), r.build_ok ? "OK" : "FAIL",
-               r.run_ok ? "OK" : "FAIL", r.output_exists ? "OK" : "FAIL", r.output_count,
+        if (pass) pass_cnt++;
+        printf("| %-22s | %-8s | %-9s | %-12s | %-7d | %-20s\n",
+               r.case_name.c_str(),
+               r.build_ok ? "OK" : "FAIL",
+               r.run_ok ? "OK" : "FAIL",
+               r.output_exists ? "OK" : "FAIL",
+               r.output_count,
                r.err_msg.empty() ? "-" : r.err_msg.c_str());
     }
     printf("====================================================================================================\n");
@@ -290,7 +297,9 @@ int main(int argc, char* argv[])
     printf("%s - INFO - [XIR]: Start to initialize ge using ge global options\n", GetTime().c_str());
     // 设置全局选项（deviceId=5: npu-smi 检测 device 5 健康 OK）
     std::map<AscendString, AscendString> global_options = {
-        {"ge.exec.deviceId", "5"}, {"ge.graphRunMode", "0"}, {"ge.exec.precision_mode", "must_keep_origin_dtype"}};
+        {"ge.exec.deviceId", "5"},
+        {"ge.graphRunMode", "0"},
+        {"ge.exec.precision_mode", "must_keep_origin_dtype"}};
     // 初始化图引擎
     Status ret = ge::GEInitialize(global_options);
     if (ret != SUCCESS) {
@@ -299,13 +308,10 @@ int main(int argc, char* argv[])
     }
     printf("%s - INFO - [XIR]: Initialize ge using ge global options success\n", GetTime().c_str());
 
-    // dtype 矩阵
-    struct DtypeEntry {
-        DataType dt;
-        std::string name;
-    };
+    // dtype 矩阵（SE §5.8: 仅 float16/float32, 不含 BF16）
+    struct DtypeEntry { DataType dt; std::string name; };
     std::vector<DtypeEntry> dtype_list = {
-        {DT_FLOAT, "FP32"},
+        {DT_FLOAT,   "FP32"},
         {DT_FLOAT16, "FP16"},
     };
 

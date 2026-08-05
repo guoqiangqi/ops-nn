@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -14,7 +14,7 @@
  * \file max_pool_v3_grad_graph_infer.cpp
  * \brief max_pool_v3_grad operator graph infer resource
  *
- * Dtype 推导规则: out_grad.dtype = orig_input.dtype
+ * Dtype 推导规则 (SE §5.6): out_grad.dtype = orig_input.dtype
  * (三个输入 dtype 必须一致，由 infershape/tiling 双重校验保证)
  */
 
@@ -30,7 +30,7 @@ static ge::graphStatus InferDataTypeMaxPoolV3Grad(gert::InferDataTypeContext* co
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeMaxPoolV3Grad");
 
-    // 输出 dtype = orig_input (IDX_0) dtype
+    // 输出 dtype = orig_input (IDX_0) dtype (SE §5.6)
     ge::DataType outDtype = context->GetInputDataType(IDX_0);
     context->SetOutputDataType(IDX_0, outDtype);
 

@@ -13,6 +13,18 @@
 /*!
  * \file max_pool_v3_grad_def.cpp
  * \brief Operator definition for max_pool_v3_grad operator
+ *
+ * 与 SE §5.2 REG_OP 原型严格匹配 (MDE §7.2):
+ *   INPUT  : orig_input, orig_output, grad (顺序与原型一致)
+ *   OUTPUT : out_grad
+ *   dtype 组合 (SE §5.8): float16 / float32 (三种输入同 dtype)
+ *   数据布局: 4D NCHW/NHWC (与 ops-nn 官方 MaxPoolV3 前向一致, 不使用 5D NC1HWC0)
+ *   格式声明: ND (SIMT 算子通用声明, data_format 属性决定 H/W/C 维索引, GE 不做格式转换)
+ *   AutoContiguous: 与 ops-nn 官方 MaxPoolV3 前向一致, 保证输入连续
+ *   属性声明 (SE §5.2, 顺序与 tiling/infershape GetAttrPointer 索引一致):
+ *     0=ksize(REQUIRED), 1=strides(REQUIRED), 2=padding_mode,
+ *     3=pads, 4=data_format, 5=global_pooling, 6=ceil_mode
+ *   opFile.value = max_pool_v3_grad (nn 仓无 _apt 后缀, 规则#6) (对应 kernel 入口文件名)
  */
 
 #include "register/op_def_registry.h"
@@ -47,13 +59,35 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        this->Attr("ksize").AttrType(REQUIRED).ListInt();
-        this->Attr("strides").AttrType(REQUIRED).ListInt();
-        this->Attr("padding_mode").AttrType(OPTIONAL).String("CALCULATED");
-        this->Attr("pads").AttrType(OPTIONAL).ListInt({0, 0, 0, 0});
-        this->Attr("data_format").AttrType(OPTIONAL).String("NCHW");
-        this->Attr("global_pooling").AttrType(OPTIONAL).Bool(false);
-        this->Attr("ceil_mode").AttrType(OPTIONAL).Bool(false);
+        // 属性声明 (SE §5.2 REG_OP, 顺序与 tiling/infershape GetAttrPointer<T>(index) 索引严格一致)
+        // index 0: REQUIRED_ATTR(ksize, ListInt)
+        this->Attr("ksize")
+            .AttrType(REQUIRED)
+            .ListInt();
+        // index 1: REQUIRED_ATTR(strides, ListInt)
+        this->Attr("strides")
+            .AttrType(REQUIRED)
+            .ListInt();
+        // index 2: ATTR(padding_mode, String, "CALCULATED")
+        this->Attr("padding_mode")
+            .AttrType(OPTIONAL)
+            .String("CALCULATED");
+        // index 3: ATTR(pads, ListInt, {0, 0, 0, 0})
+        this->Attr("pads")
+            .AttrType(OPTIONAL)
+            .ListInt({0, 0, 0, 0});
+        // index 4: ATTR(data_format, String, "NCHW")
+        this->Attr("data_format")
+            .AttrType(OPTIONAL)
+            .String("NCHW");
+        // index 5: ATTR(global_pooling, Bool, false)
+        this->Attr("global_pooling")
+            .AttrType(OPTIONAL)
+            .Bool(false);
+        // index 6: ATTR(ceil_mode, Bool, false)
+        this->Attr("ceil_mode")
+            .AttrType(OPTIONAL)
+            .Bool(false);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
@@ -67,4 +101,4 @@ public:
     }
 };
 OP_ADD(MaxPoolV3Grad);
-} // namespace ops
+}  // namespace ops
