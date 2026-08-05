@@ -226,6 +226,7 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
     __VEC_SCOPE__
     {
         RegTensor<float> mainA, mainB, tailA, tailB, vSum, vDupReg;
+        RegTensor<float> kahanSum, kahanC, kahanT, kahanY;
         RegTensor<U> x1MainA, x1MainB, x1TailA, x1TailB;
         RegTensor<U> x2MainA, x2MainB, x2TailA, x2TailB;
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
@@ -286,13 +287,31 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vSum, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        // Kahan compensated accumulation replaces bare Add + tree-reduce merge.
+        // Running sum (kahanSum) and compensation (kahanC) are carried across
+        // iterations; kahanT ping-pongs with kahanSum so no reg-to-reg copy is needed.
+        Duplicate(kahanSum, float(0.0), pregMerge);
+        Duplicate(kahanC, float(0.0), pregMerge);
         for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
             pregLoop = UpdateMask<float>(mergeSreg);
             uint16_t offset = i * 2 * V_LENGTH;
             LoadTwoCloseRegVF(mainA, mainB, workAddr, offset);
-            Add(mainA, mainA, mainB, pregLoop);
+            // Kahan-accumulate reduce(mainA) into running sum
             ReduceSum(vSum, mainA, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
+            Sub(kahanY, vSum, kahanC, pregMerge);
+            Add(kahanT, kahanSum, kahanY, pregMerge);
+            Sub(kahanC, kahanT, kahanSum, pregMerge);
+            Sub(kahanC, kahanC, kahanY, pregMerge);
+            // Kahan-accumulate reduce(mainB), ping-pong back to kahanSum
+            ReduceSum(vSum, mainB, pregLoop);
+            Sub(kahanY, vSum, kahanC, pregMerge);
+            Add(kahanSum, kahanT, kahanY, pregMerge);
+            Sub(kahanC, kahanSum, kahanT, pregMerge);
+            Sub(kahanC, kahanC, kahanY, pregMerge);
+        }
+        if ((uint16_t)mergeRepeats > 0) {
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, kahanSum, pregMerge);
+            meanSreg = 1;
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         pregLoop = UpdateMask<float>(meanSreg);
@@ -368,6 +387,7 @@ __aicore__ inline void ReduceSumRstdMulti(LocalTensor<float>& rstdLocal, LocalTe
             RegTensor<U> x1MainA, x1MainB, x1TailA, x1TailB;
             RegTensor<U> x2MainA, x2MainB, x2TailA, x2TailB;
             RegTensor<float> mainA, mainB, tailA, tailB, vSum, vDupReg, rstdReg;
+            RegTensor<float> kahanSum, kahanC, kahanT, kahanY;
             MaskReg pregLoop;
 
             for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
@@ -425,13 +445,31 @@ __aicore__ inline void ReduceSumRstdMulti(LocalTensor<float>& rstdLocal, LocalTe
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vSum, pregMerge);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            // Kahan compensated accumulation replaces bare Add + tree-reduce merge.
+            // Running sum (kahanSum) and compensation (kahanC) are carried across
+            // iterations; kahanT ping-pongs with kahanSum so no reg-to-reg copy is needed.
+            Duplicate(kahanSum, float(0.0), pregMerge);
+            Duplicate(kahanC, float(0.0), pregMerge);
             for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
                 pregLoop = UpdateMask<float>(mergeSreg);
                 uint16_t offset = i * 2 * V_LENGTH;
                 LoadTwoCloseRegVF(mainA, mainB, workAddr, offset);
-                Add(mainA, mainA, mainB, pregLoop);
+                // Kahan-accumulate reduce(mainA) into running sum
                 ReduceSum(vSum, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
+                Sub(kahanY, vSum, kahanC, pregMerge);
+                Add(kahanT, kahanSum, kahanY, pregMerge);
+                Sub(kahanC, kahanT, kahanSum, pregMerge);
+                Sub(kahanC, kahanC, kahanY, pregMerge);
+                // Kahan-accumulate reduce(mainB), ping-pong back to kahanSum
+                ReduceSum(vSum, mainB, pregLoop);
+                Sub(kahanY, vSum, kahanC, pregMerge);
+                Add(kahanSum, kahanT, kahanY, pregMerge);
+                Sub(kahanC, kahanSum, kahanT, pregMerge);
+                Sub(kahanC, kahanC, kahanY, pregMerge);
+            }
+            if ((uint16_t)mergeRepeats > 0) {
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, kahanSum, pregMerge);
+                meanSreg = 1;
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             pregLoop = UpdateMask<float>(meanSreg);
