@@ -1,0 +1,29 @@
+{
+  "op_type": "AvgPool1d",
+  "op_list": [
+    {
+      "bin_filename": "AvgPool1d_float16",
+      "inputs":  [{"name":"x","index":0,"dtype":"float16","format":"ND","paramType":"required","shape":[-2]}],
+      "outputs": [{"name":"y","index":0,"dtype":"float16","format":"ND","paramType":"required","shape":[-2]}],
+      "attrs": [
+        {"name":"ksize", "dtype":"int", "value": 0},
+        {"name":"strides", "dtype":"int", "value": 0},
+        {"name":"pads", "dtype":"list_int", "value": [0, 0]},
+        {"name":"ceil_mode", "dtype":"bool", "value": false},
+        {"name":"count_include_pad", "dtype":"bool", "value": false}
+      ]
+    },
+    {
+      "bin_filename": "AvgPool1d_float32",
+      "inputs":  [{"name":"x","index":0,"dtype":"float32","format":"ND","paramType":"required","shape":[-2]}],
+      "outputs": [{"name":"y","index":0,"dtype":"float32","format":"ND","paramType":"required","shape":[-2]}],
+      "attrs": [
+        {"name":"ksize", "dtype":"int", "value": 0},
+        {"name":"strides", "dtype":"int", "value": 0},
+        {"name":"pads", "dtype":"list_int", "value": [0, 0]},
+        {"name":"ceil_mode", "dtype":"bool", "value": false},
+        {"name":"count_include_pad", "dtype":"bool", "value": false}
+      ]
+    }
+  ]
+}
