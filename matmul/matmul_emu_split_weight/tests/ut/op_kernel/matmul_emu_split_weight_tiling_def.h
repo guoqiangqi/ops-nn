@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -11,25 +11,18 @@
 #ifndef _MATMUL_EMU_SPLIT_WEIGHT_TILING_DEF_H
 #define _MATMUL_EMU_SPLIT_WEIGHT_TILING_DEF_H
 
-#define DTYPE_X bfloat16_t
-#define DTYPE_W bfloat16_t
-#define DTYPE_Y float
-
 #include "kernel_tiling/kernel_tiling.h"
-#include "matmul_emu_split_weight_tiling_data.h"
-#define CCE_UT_TEST
+#include <string>
 
-inline void InitMatmulEmuSplitWeightTilingData(MatmulEmuSplitWeightTilingData& tilingData, uint8_t* tilingArg)
+inline void InitMatmulEmuSplitWeightTilingData(void* tiling, void* constData, size_t size)
 {
-    tilingData = *reinterpret_cast<const MatmulEmuSplitWeightTilingData*>(tilingArg);
+    memcpy(constData, tiling, size);
 }
 
-#ifdef GET_TILING_DATA
-#undef GET_TILING_DATA
-#endif
+#define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg) \
+    tiling_struct tiling_data;                                              \
+    InitMatmulEmuSplitWeightTilingData(tiling_arg, &tiling_data, sizeof(tiling_struct));
 
-#define GET_TILING_DATA                        \
-    MatmulEmuSplitWeightTilingData tilingData; \
-    InitMatmulEmuSplitWeightTilingData
+#define REGISTER_TILING_DEFAULT(tiling_struct)
 
 #endif

@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -10,17 +10,26 @@
 
 #include <array>
 #include <vector>
+#include "gtest/gtest.h"
+
+#include <unistd.h>
+
+#ifdef __CCE_KT_TEST__
+#include "tikicpulib.h"
+
+#include "../matmul_emu_split_weight_tiling_def.h"
+#include "arch35/matmul_emu_split_weight_tiling_key.h"
+#include "arch35/matmul_emu_split_weight.cpp"
+#include "data_utils.h"
+#include "string.h"
 #include <iostream>
 #include <string>
-#include <cstdint>
-#include "gtest/gtest.h"
-#include "tikicpulib.h"
-#include "data_utils.h"
+#endif
 
 #include <cstdint>
-#define CCE_AICORE 220
-#include "matmul_emu_split_weight.cpp"
+#include <cstring>
 
+#include "kernel_tiling/kernel_tiling.h"
 using namespace std;
 
 constexpr int32_t TEST_M = 128;
@@ -43,7 +52,8 @@ protected:
     static void TearDownTestCase() { cout << "matmul_emu_split_weight_test TearDown" << endl; }
 };
 
-static void InitMatmulEmuSplitWeightTiling(MatmulEmuSplitWeightTilingData* tilingData, int32_t M, int32_t N, int32_t K)
+#ifdef __CCE_KT_TEST__
+static void InitTiling(MatmulEmuSplitWeightTilingData* tilingData, int32_t M, int32_t N, int32_t K)
 {
     tilingData->m = static_cast<uint32_t>(M);
     tilingData->n = static_cast<uint32_t>(N);
@@ -58,9 +68,11 @@ static void InitMatmulEmuSplitWeightTiling(MatmulEmuSplitWeightTilingData* tilin
     tilingData->yDtype = 0;
     tilingData->scale = TEST_SCALE;
 }
+#endif
 
 TEST_F(matmul_emu_split_weight_test, test_case_bf16_fp32_no_trans)
 {
+#ifdef __CCE_KT_TEST__
     int32_t M = TEST_M;
     int32_t N = TEST_N;
     int32_t K = TEST_K;
@@ -84,11 +96,18 @@ TEST_F(matmul_emu_split_weight_test, test_case_bf16_fp32_no_trans)
 
     auto* tilingData = reinterpret_cast<MatmulEmuSplitWeightTilingData*>(tiling);
     memset_s(tilingData, tilingDataSize, 0, tilingDataSize);
-    InitMatmulEmuSplitWeightTiling(tilingData, M, N, K);
+    InitTiling(tilingData, M, N, K);
 
     ICPU_SET_TILING_KEY(TILING_KEY_NO_TRANS);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(matmul_emu_split_weight, KERNEL_RUN_CORE_NUM, x, wHigh, wLow, y, workSpace, tiling);
+
+    auto matmul_emu_split_weight_wrapper = [](GM_ADDR x, GM_ADDR wHigh, GM_ADDR wLow, GM_ADDR y, GM_ADDR workspace,
+                                              GM_ADDR tiling) {
+        ::matmul_emu_split_weight<0, MATMUL_EMU_SPLIT_WEIGHT_NO_TRANS, MATMUL_EMU_SPLIT_WEIGHT_NO_TRANS>(
+            x, wHigh, wLow, y, workspace, tiling);
+    };
+
+    ICPU_RUN_KF(matmul_emu_split_weight_wrapper, KERNEL_RUN_CORE_NUM, x, wHigh, wLow, y, workSpace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(wHigh);
@@ -96,10 +115,12 @@ TEST_F(matmul_emu_split_weight_test, test_case_bf16_fp32_no_trans)
     AscendC::GmFree(y);
     AscendC::GmFree(workSpace);
     AscendC::GmFree(tiling);
+#endif
 }
 
 TEST_F(matmul_emu_split_weight_test, test_case_bf16_fp32_small_shape)
 {
+#ifdef __CCE_KT_TEST__
     int32_t M = 16;
     int32_t N = 64;
     int32_t K = 64;
@@ -123,7 +144,7 @@ TEST_F(matmul_emu_split_weight_test, test_case_bf16_fp32_small_shape)
 
     auto* tilingData = reinterpret_cast<MatmulEmuSplitWeightTilingData*>(tiling);
     memset_s(tilingData, tilingDataSize, 0, tilingDataSize);
-    InitMatmulEmuSplitWeightTiling(tilingData, M, N, K);
+    InitTiling(tilingData, M, N, K);
     tilingData->baseM = static_cast<uint32_t>(M);
     tilingData->baseN = static_cast<uint32_t>(N);
     tilingData->baseK = static_cast<uint32_t>(K);
@@ -131,7 +152,14 @@ TEST_F(matmul_emu_split_weight_test, test_case_bf16_fp32_small_shape)
 
     ICPU_SET_TILING_KEY(TILING_KEY_NO_TRANS);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(matmul_emu_split_weight, KERNEL_RUN_CORE_NUM, x, wHigh, wLow, y, workSpace, tiling);
+
+    auto matmul_emu_split_weight_wrapper = [](GM_ADDR x, GM_ADDR wHigh, GM_ADDR wLow, GM_ADDR y, GM_ADDR workspace,
+                                              GM_ADDR tiling) {
+        ::matmul_emu_split_weight<0, MATMUL_EMU_SPLIT_WEIGHT_NO_TRANS, MATMUL_EMU_SPLIT_WEIGHT_NO_TRANS>(
+            x, wHigh, wLow, y, workspace, tiling);
+    };
+
+    ICPU_RUN_KF(matmul_emu_split_weight_wrapper, KERNEL_RUN_CORE_NUM, x, wHigh, wLow, y, workSpace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(wHigh);
@@ -139,4 +167,5 @@ TEST_F(matmul_emu_split_weight_test, test_case_bf16_fp32_small_shape)
     AscendC::GmFree(y);
     AscendC::GmFree(workSpace);
     AscendC::GmFree(tiling);
+#endif
 }
