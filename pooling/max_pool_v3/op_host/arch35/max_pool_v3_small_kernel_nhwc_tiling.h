@@ -53,6 +53,8 @@ REGISTER_TILING_DATA_CLASS(MaxPoolV3_400001, MaxPoolV3NHWCSmallKernelTilingData)
 REGISTER_TILING_DATA_CLASS(MaxPoolV3_400002, MaxPoolV3NHWCSmallKernelTilingData);
 REGISTER_TILING_DATA_CLASS(MaxPoolV2_400001, MaxPoolV3NHWCSmallKernelTilingData);
 REGISTER_TILING_DATA_CLASS(MaxPoolV2_400002, MaxPoolV3NHWCSmallKernelTilingData);
+REGISTER_TILING_DATA_CLASS(MaxPoolExt2_400001, MaxPoolV3NHWCSmallKernelTilingData);
+REGISTER_TILING_DATA_CLASS(MaxPoolExt2_400002, MaxPoolV3NHWCSmallKernelTilingData);
 
 class MaxPoolV3NHWCSmallKernelTiling : public MaxPoolV3BaseTiling {
 public:
