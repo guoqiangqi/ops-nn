@@ -234,42 +234,33 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ComputeSoftmaxSu
     uint32_t loopDataNum = softmaxLength;
     for (uint32_t loopInner = 0; loopInner < lineSfLoopTimes; loopInner++) {
         uint32_t tileStart = loopInner * softmaxLength;
-        int64_t gmIdx = baseGmIdx + tileStart;
         if (loopInner == lineSfLoopTimes - 1) loopDataNum = softmaxLengthTail;
         uint32_t tileEnd = tileStart + loopDataNum;
 
-        // Skip entire tiles before kthStartIdx
         if (tileEnd <= kthStartIdx) {
             continue;
         }
 
+        uint32_t validStart = (tileStart >= kthStartIdx) ? tileStart : kthStartIdx;
+        uint32_t validLen = tileEnd - validStart;
+        int64_t gmIdx = baseGmIdx + validStart;
+
         if constexpr (!IsSameType<inputT, float>::value) {
             DataCopyPad(sfLocalInput, mGmSortedValue_[gmIdx],
-                        {1, static_cast<uint32_t>(loopDataNum * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+                        {1, static_cast<uint32_t>(validLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
             MTE2ToVSync();
-            Cast(sfLocalFp32, sfLocalInput, RoundMode::CAST_NONE, loopDataNum);
+            Cast(sfLocalFp32, sfLocalInput, RoundMode::CAST_NONE, validLen);
             PipeBarrier<PIPE_V>();
         } else {
             DataCopyPad(sfLocalFp32, mGmSortedValue_[gmIdx],
-                        {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+                        {1, static_cast<uint32_t>(validLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
             MTE2ToVSync();
         }
-        Adds(sfResLocal, sfLocalFp32, maxValue, loopDataNum);
+        Adds(sfResLocal, sfLocalFp32, maxValue, validLen);
         PipeBarrier<PIPE_V>();
-        Exp(sfResLocal, sfResLocal, loopDataNum);
+        Exp(sfResLocal, sfResLocal, validLen);
         PipeBarrier<PIPE_V>();
-
-        // For partial tile (kthStartIdx falls within this tile), zero out elements before kthStartIdx
-        if (tileStart < kthStartIdx) {
-            uint32_t zeroCount = kthStartIdx - tileStart;
-            VToSSync();
-            for (uint32_t z = 0; z < zeroCount; z++) {
-                sfResLocal.SetValue(z, 0.0f);
-            }
-            SToVSync();
-        }
-
-        ReduceSum(reduceLocal, sfResLocal, reduceLocal, loopDataNum);
+        ReduceSum(reduceLocal, sfResLocal, reduceLocal, validLen);
         VToSSync();
         reduceSumValue += reduceLocal.GetValue(0);
         SToVSync();
@@ -290,7 +281,6 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::WriteSoftmaxToGm
         if (loopInner == lineSfLoopTimes - 1) loopDataNum = softmaxLengthTail;
         uint32_t tileEnd = tileStart + loopDataNum;
 
-        // Tiles entirely before kthStartIdx → write zeros
         if (tileEnd <= kthStartIdx) {
             Duplicate(sfResLocal, 0.0f, loopDataNum);
             VToMTE3Sync();
@@ -300,38 +290,58 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::WriteSoftmaxToGm
             continue;
         }
 
-        if constexpr (!IsSameType<inputT, float>::value) {
-            DataCopyPad(sfLocalInput, mGmSortedValue_[gmIdx],
-                        {1, static_cast<uint32_t>(loopDataNum * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
-            MTE2ToVSync();
-            Cast(sfLocalFp32, sfLocalInput, RoundMode::CAST_NONE, loopDataNum);
-            PipeBarrier<PIPE_V>();
-        } else {
-            DataCopyPad(sfLocalFp32, mGmSortedValue_[gmIdx],
-                        {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
-            MTE2ToVSync();
-        }
-        Adds(sfResLocal, sfLocalFp32, maxValue, loopDataNum);
-        PipeBarrier<PIPE_V>();
-        Exp(sfResLocal, sfResLocal, loopDataNum);
-        PipeBarrier<PIPE_V>();
-        Muls(sfResLocal, sfResLocal, reduceSumValueInvert, loopDataNum);
-        PipeBarrier<PIPE_V>();
-
-        // Zero out elements before kthStartIdx in partial tile
         if (tileStart < kthStartIdx) {
-            uint32_t zeroCount = kthStartIdx - tileStart;
-            VToSSync();
-            for (uint32_t z = 0; z < zeroCount; z++) {
-                sfResLocal.SetValue(z, 0.0f);
-            }
-            SToVSync();
-        }
+            uint32_t zeroLen = kthStartIdx - tileStart;
+            Duplicate(sfResLocal, 0.0f, zeroLen);
+            VToMTE3Sync();
+            DataCopyPad(softMaxGm[gmIdx], sfResLocal,
+                        {1, static_cast<uint32_t>(zeroLen * sizeof(float)), 0, 0, 0});
+            MTE3ToMTE2Sync();
 
-        VToMTE3Sync();
-        DataCopyPad(softMaxGm[gmIdx], sfResLocal,
-                    {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0});
-        MTE3ToMTE2Sync();
+            uint32_t validLen = tileEnd - kthStartIdx;
+            int64_t validGmIdx = baseGmIdx + kthStartIdx;
+            if constexpr (!IsSameType<inputT, float>::value) {
+                DataCopyPad(sfLocalInput, mGmSortedValue_[validGmIdx],
+                            {1, static_cast<uint32_t>(validLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToVSync();
+                Cast(sfLocalFp32, sfLocalInput, RoundMode::CAST_NONE, validLen);
+                PipeBarrier<PIPE_V>();
+            } else {
+                DataCopyPad(sfLocalFp32, mGmSortedValue_[validGmIdx],
+                            {1, static_cast<uint32_t>(validLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToVSync();
+            }
+            Adds(sfResLocal, sfLocalFp32, maxValue, validLen);
+            PipeBarrier<PIPE_V>();
+            Exp(sfResLocal, sfResLocal, validLen);
+            PipeBarrier<PIPE_V>();
+            Muls(sfResLocal, sfResLocal, reduceSumValueInvert, validLen);
+            VToMTE3Sync();
+            DataCopyPad(softMaxGm[baseGmIdx + kthStartIdx], sfResLocal,
+                        {1, static_cast<uint32_t>(validLen * sizeof(float)), 0, 0, 0});
+            MTE3ToMTE2Sync();
+        } else {
+            if constexpr (!IsSameType<inputT, float>::value) {
+                DataCopyPad(sfLocalInput, mGmSortedValue_[gmIdx],
+                            {1, static_cast<uint32_t>(loopDataNum * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToVSync();
+                Cast(sfLocalFp32, sfLocalInput, RoundMode::CAST_NONE, loopDataNum);
+                PipeBarrier<PIPE_V>();
+            } else {
+                DataCopyPad(sfLocalFp32, mGmSortedValue_[gmIdx],
+                            {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToVSync();
+            }
+            Adds(sfResLocal, sfLocalFp32, maxValue, loopDataNum);
+            PipeBarrier<PIPE_V>();
+            Exp(sfResLocal, sfResLocal, loopDataNum);
+            PipeBarrier<PIPE_V>();
+            Muls(sfResLocal, sfResLocal, reduceSumValueInvert, loopDataNum);
+            VToMTE3Sync();
+            DataCopyPad(softMaxGm[gmIdx], sfResLocal,
+                        {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0});
+            MTE3ToMTE2Sync();
+        }
     }
 }
 
