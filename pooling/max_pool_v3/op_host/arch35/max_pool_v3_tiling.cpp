@@ -43,4 +43,8 @@ IMPL_OP_OPTILING(MaxPoolV2)
     .Tiling(Tiling4MaxPoolV3)
     .TilingParse<MaxPoolV3CompileInfo>(TilingPrepare4MaxPoolV3);
 
+// MaxPoolExt2 注册：复用 MaxPoolV3 tiling 基础设施，ksize/strides 是 ATTR（无值依赖）
+IMPL_OP_OPTILING(MaxPoolExt2)
+    .Tiling(Tiling4MaxPoolV3)
+    .TilingParse<MaxPoolV3CompileInfo>(TilingPrepare4MaxPoolV3);
 } // namespace optiling

@@ -63,6 +63,7 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(MaxPoolV3, MaxPoolV3TilingData);
 REGISTER_TILING_DATA_CLASS(MaxPoolV2, MaxPoolV3TilingData);
+REGISTER_TILING_DATA_CLASS(MaxPoolExt2, MaxPoolV3TilingData);
 
 struct InputInfo {
     int64_t batches;
