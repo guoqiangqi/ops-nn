@@ -15,6 +15,7 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/shape_util.h"
+#include <string>
 
 using namespace ge;
 
@@ -23,6 +24,9 @@ namespace ops {
 constexpr int32_t IDX_X = 0;
 constexpr int32_t IDX_Y = 0;
 constexpr int64_t UNKNOWN_DIM = -1;
+constexpr int64_t MIN_RANK = 3;       // SE §5.4: x rank >= 3
+constexpr int64_t MAX_RANK = 8;       // ND 格式维度上限 8D
+constexpr size_t PAD_LIST_SIZE = 2;   // SE §2.4: pads 长度必须为 2
 
 static int64_t ComputeLOut(int64_t L, int64_t ksize, int64_t strides,
     int64_t padLeft, int64_t padRight, bool ceilMode)
@@ -58,17 +62,32 @@ static ge::graphStatus InferShapeAvgPool1D(gert::InferShapeContext* context)
 
     int64_t dimNum = static_cast<int64_t>(xShape->GetDimNum());
     // SE §5.4 ND改造: 维度 >= 3（3D 输入 (N, C, L)）
-    OP_CHECK_IF(dimNum < 3,
-        OP_LOGE(context, "x dimNum must >= 3, got %ld", dimNum),
+    OP_CHECK_IF(dimNum < MIN_RANK,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x",
+            std::to_string(dimNum).c_str(), "rank must be >= 3"),
+        return ge::GRAPH_FAILED);
+    // ND 格式维度上限 8D
+    OP_CHECK_IF(dimNum > MAX_RANK,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x",
+            std::to_string(dimNum).c_str(), "rank must be <= 8 for ND format"),
         return ge::GRAPH_FAILED);
 
     // 获取属性
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    int64_t ksize = *attrs->GetAttrPointer<int64_t>(0);
-    int64_t strides = *attrs->GetAttrPointer<int64_t>(1);
+    const auto* ksizePtr = attrs->GetAttrPointer<int64_t>(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, ksizePtr);
+    int64_t ksize = *ksizePtr;
+    const auto* stridesPtr = attrs->GetAttrPointer<int64_t>(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, stridesPtr);
+    int64_t strides = *stridesPtr;
     const auto* padsVec = attrs->GetAttrPointer<gert::ContinuousVector>(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, padsVec);
+    // SE §2.4: pads 长度必须为 2
+    OP_CHECK_IF(padsVec->GetSize() != PAD_LIST_SIZE,
+        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "pads",
+            std::to_string(padsVec->GetSize()).c_str(), "2"),
+        return ge::GRAPH_FAILED);
     const int64_t* pads = static_cast<const int64_t*>(padsVec->GetData());
     OP_CHECK_NULL_WITH_CONTEXT(context, pads);
     int64_t padLeft = pads[0];
@@ -77,16 +96,23 @@ static ge::graphStatus InferShapeAvgPool1D(gert::InferShapeContext* context)
     const auto* ceilModePtr = attrs->GetAttrPointer<bool>(3);
     bool ceilMode = (ceilModePtr != nullptr) ? *ceilModePtr : false;
 
-    // 校验属性值域（SE §2.4）
+    // 校验属性值域（SE §2.4 / §6.3）
     OP_CHECK_IF(ksize < 1,
-        OP_LOGE(context, "ksize must >= 1, got %ld", ksize), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "ksize",
+            std::to_string(ksize).c_str(), ">= 1"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(strides < 1,
-        OP_LOGE(context, "strides must >= 1, got %ld", strides), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "strides",
+            std::to_string(strides).c_str(), ">= 1"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(padLeft < 0 || padRight < 0,
-        OP_LOGE(context, "pads must >= 0, got [%ld, %ld]", padLeft, padRight),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "pads",
+            ("[" + std::to_string(padLeft) + ", " + std::to_string(padRight) + "]").c_str(),
+            "pads elements must be >= 0"),
         return ge::GRAPH_FAILED);
 
     // 计算 L_out（SE §6.4 公式）
+    // 注意：infershape 阶段 L 可能是 UNKNOWN_DIM(-1)，不校验 L 值
     int64_t L = xShape->GetDim(static_cast<size_t>(dimNum - 1));
     int64_t LOut = ComputeLOut(L, ksize, strides, padLeft, padRight, ceilMode);
 

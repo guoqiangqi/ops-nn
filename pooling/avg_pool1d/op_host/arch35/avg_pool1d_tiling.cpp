@@ -19,11 +19,15 @@
 #include "op_host/tiling_templates_registry.h"
 #include "../../op_kernel/arch35/avg_pool1d_tiling_data.h"
 #include "../../op_kernel/arch35/avg_pool1d_tiling_key.h"
+#include <string>
 
 namespace optiling {
 
 // ══ 命名常量（SE §2.2）════
 constexpr int32_t K_X_IDX = 0;
+constexpr int64_t MIN_RANK = 3;       // SE §5.4: x rank >= 3 (3D 输入 (N, C, L))
+constexpr int64_t MAX_RANK = 8;       // ND 格式维度上限 8D
+constexpr size_t PAD_LIST_SIZE = 2;   // SE §2.4: pads 长度必须为 2
 
 // ══ 常量定义（MDE §3.2）════
 constexpr int64_t PER_CORE_MIN = 1024;
@@ -32,7 +36,7 @@ constexpr uint32_t STATIC_UB_ESTIMATE = 0;
 
 struct AvgPool1DCompileInfo {};
 
-// ══ ValidateDtype（SE §2.2 Dtype 列）══
+// ══ ValidateDtype（SE §2.2 Dtype 列 / §5.3 / §6.3）══
 static ge::graphStatus ValidateDtype(gert::TilingContext* context)
 {
     auto inputDesc = context->GetInputDesc(K_X_IDX);
@@ -40,20 +44,34 @@ static ge::graphStatus ValidateDtype(gert::TilingContext* context)
     auto dtype = inputDesc->GetDataType();
     // SE §2.2: x dtype ∈ {float16, float32}
     OP_CHECK_IF(dtype != ge::DT_FLOAT16 && dtype != ge::DT_FLOAT,
-        OP_LOGE(context, "x dtype must be float16 or float32, got %d", static_cast<int32_t>(dtype)),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+            Ops::Base::ToString(dtype).c_str(), "dtype must be float16 or float32"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-// ══ ValidateShape（SE §5.4 ND改造: rank >= 3）══
+// ══ ValidateShape（SE §5.4 ND改造: rank >= 3 / §6.3 L >= 0）══
 static ge::graphStatus ValidateShape(gert::TilingContext* context)
 {
     auto xShape = context->GetInputShape(K_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     auto storageShape = xShape->GetStorageShape();
+    int64_t dimNum = static_cast<int64_t>(storageShape.GetDimNum());
     // SE §5.4: x rank >= 3 (3D 输入 (N, C, L))
-    OP_CHECK_IF(storageShape.GetDimNum() < 3,
-        OP_LOGE(context, "x rank must >= 3, got %zu", storageShape.GetDimNum()),
+    OP_CHECK_IF(dimNum < MIN_RANK,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x",
+            std::to_string(dimNum).c_str(), "rank must be >= 3"),
+        return ge::GRAPH_FAILED);
+    // ND 格式维度上限 8D
+    OP_CHECK_IF(dimNum > MAX_RANK,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x",
+            std::to_string(dimNum).c_str(), "rank must be <= 8 for ND format"),
+        return ge::GRAPH_FAILED);
+    // SE §6.3: L >= 0（空 tensor L=0 允许返回空输出，L < 0 需拦截）
+    int64_t L = storageShape.GetDim(static_cast<size_t>(dimNum - 1));
+    OP_CHECK_IF(L < 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "L",
+            std::to_string(L).c_str(), "L must be >= 0, L=0 is allowed for empty tensor"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -68,21 +86,32 @@ static ge::graphStatus ValidateAttr(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, ksizePtr);
     // SE §2.4: ksize >= 1
     OP_CHECK_IF(*ksizePtr < 1,
-        OP_LOGE(context, "ksize must >= 1, got %ld", *ksizePtr), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "ksize",
+            std::to_string(*ksizePtr).c_str(), ">= 1"),
+        return ge::GRAPH_FAILED);
 
     const auto* stridesPtr = attrs->GetAttrPointer<int64_t>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, stridesPtr);
-    // SE §2.4: strides >= 1
+    // SE §2.4: strides >= 1（stride=0 报错）
     OP_CHECK_IF(*stridesPtr < 1,
-        OP_LOGE(context, "strides must >= 1, got %ld", *stridesPtr), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "strides",
+            std::to_string(*stridesPtr).c_str(), ">= 1"),
+        return ge::GRAPH_FAILED);
 
     const auto* padsVec = attrs->GetAttrPointer<gert::ContinuousVector>(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, padsVec);
+    // SE §2.4: pads 长度必须为 2
+    OP_CHECK_IF(padsVec->GetSize() != PAD_LIST_SIZE,
+        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "pads",
+            std::to_string(padsVec->GetSize()).c_str(), "2"),
+        return ge::GRAPH_FAILED);
     // SE §2.4: pads 元素 >= 0
     const int64_t* pads = static_cast<const int64_t*>(padsVec->GetData());
     OP_CHECK_NULL_WITH_CONTEXT(context, pads);
     OP_CHECK_IF(pads[0] < 0 || pads[1] < 0,
-        OP_LOGE(context, "pads must >= 0, got [%ld, %ld]", pads[0], pads[1]),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "pads",
+            ("[" + std::to_string(pads[0]) + ", " + std::to_string(pads[1]) + "]").c_str(),
+            "pads elements must be >= 0"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -90,15 +119,10 @@ static ge::graphStatus ValidateAttr(gert::TilingContext* context)
 // ══ ValidateInputs 调度器 ══
 static ge::graphStatus ValidateInputs(gert::TilingContext* context)
 {
-    // SE §2.2
-    OP_CHECK_IF(ValidateDtype(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "ValidateDtype failed"), return ge::GRAPH_FAILED);
-    // SE §5.4
-    OP_CHECK_IF(ValidateShape(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "ValidateShape failed"), return ge::GRAPH_FAILED);
-    // SE §2.4
-    OP_CHECK_IF(ValidateAttr(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "ValidateAttr failed"), return ge::GRAPH_FAILED);
+    // 子函数内已有具体的 OP_LOGE_FOR_INVALID_* 错误信息，此处不再重复打印
+    OP_CHECK_IF(ValidateDtype(context) != ge::GRAPH_SUCCESS, (void)0, return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidateShape(context) != ge::GRAPH_SUCCESS, (void)0, return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidateAttr(context) != ge::GRAPH_SUCCESS, (void)0, return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -117,12 +141,21 @@ static void DumpTilingData(gert::TilingContext* context, const AvgPool1dTilingDa
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    OP_CHECK_IF(platformInfoPtr == nullptr,
+        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(context->GetNodeName(), "tiling",
+            "platform_info", "null", "fail to get platform info"),
+        return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum == 0,
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "coreNum",
+            std::to_string(coreNum).c_str(), "> 0"),
+        return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize == 0,
+        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(context->GetNodeName(), "tiling",
+            "ubSize", "0", "ubSize is 0"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -215,25 +248,26 @@ static ge::graphStatus AvgPool1DTilingFunc(gert::TilingContext* context)
 {
     OP_LOGI(context->GetNodeName(), "AvgPool1DTiling is running");
 
-    // 1. 校验输入
-    OP_CHECK_IF(ValidateInputs(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "ValidateInputs failed"), return ge::GRAPH_FAILED);
+    // 1. 校验输入（子函数内已有具体的 OP_LOGE_FOR_INVALID_* 错误信息）
+    OP_CHECK_IF(ValidateInputs(context) != ge::GRAPH_SUCCESS, (void)0, return ge::GRAPH_FAILED);
 
-    // 2. 获取平台信息
+    // 2. 获取平台信息（子函数内已有具体的 OP_LOGE_FOR_INVALID_* 错误信息）
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+        (void)0, return ge::GRAPH_FAILED);
 
     // 3. 获取 TilingData 并清零
     AvgPool1dTilingData* tiling = context->GetTilingData<AvgPool1dTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(AvgPool1dTilingData), 0, sizeof(AvgPool1dTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(context->GetNodeName(), "tiling",
+            "memset_s", "failed", "set tiling data error"),
+        return ge::GRAPH_FAILED);
 
     // 4. 解析 shape 和属性
     OP_CHECK_IF(ParseShapeAndAttrs(context, tiling) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "ParseShapeAndAttrs error"), return ge::GRAPH_FAILED);
+        (void)0, return ge::GRAPH_FAILED);
 
     // 5. 核数切分
     ComputeCoreSplit(tiling, coreNum);
@@ -251,7 +285,9 @@ static ge::graphStatus AvgPool1DTilingFunc(gert::TilingContext* context)
     // 8. 设置 BlockDim、LocalMemory、TilingKey
     context->SetBlockDim(tiling->needCoreNum);
     OP_CHECK_IF(ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE,
-        OP_LOGE(context, "ubSize %lu too small", ubSize), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(context->GetNodeName(), "tiling",
+            "ubSize", std::to_string(ubSize).c_str(), "ubSize too small"),
+        return ge::GRAPH_FAILED);
     context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
     context->SetTilingKey(GET_TPL_TILING_KEY(static_cast<uint64_t>(AVG_POOL1D_SCH_MODE_DEFAULT)));
 
