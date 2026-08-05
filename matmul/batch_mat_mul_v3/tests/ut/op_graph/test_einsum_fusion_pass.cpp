@@ -68,6 +68,100 @@ int CountNodes(const std::shared_ptr<Graph>& graph, const std::string& nodeType)
     return count;
 }
 
+bool FindFirstNodeByType(const std::shared_ptr<Graph>& graph, const std::string& nodeType, GNode& outNode)
+{
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        std::string typeStr = type.GetString();
+        if (typeStr == nodeType) {
+            outNode = node;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool FindFinalOutputNode(const std::shared_ptr<Graph>& graph, GNode& outNode)
+{
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        std::string typeStr = type.GetString();
+        if (typeStr == "NetOutput") {
+            auto [inPtr, inPort] = node.GetInDataNodesAndPortIndexs(0);
+            if (inPtr != nullptr) {
+                outNode = *inPtr;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool CheckMatMulAdj(const GNode& matmulNode, bool expectedAdjX1, bool expectedAdjX2)
+{
+    bool adjX1 = false;
+    bool adjX2 = false;
+    if (matmulNode.GetAttr("adj_x1", adjX1) != GRAPH_SUCCESS) {
+        matmulNode.GetAttr("transpose_x1", adjX1);
+        matmulNode.GetAttr("transpose_x2", adjX2);
+    } else {
+        matmulNode.GetAttr("adj_x2", adjX2);
+    }
+    return adjX1 == expectedAdjX1 && adjX2 == expectedAdjX2;
+}
+
+bool CheckNodeOutputShape(const GNode& node, const std::vector<int64_t>& expectedDims)
+{
+    TensorDesc desc;
+    if (node.GetOutputDesc(0, desc) != GRAPH_SUCCESS) {
+        return false;
+    }
+    auto actualDims = desc.GetShape().GetDims();
+    if (actualDims.size() != expectedDims.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < actualDims.size(); i++) {
+        if (actualDims[i] != expectedDims[i] && actualDims[i] != -1 && expectedDims[i] != -1) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string GetNodeOutputShapeStr(const GNode& node)
+{
+    TensorDesc desc;
+    if (node.GetOutputDesc(0, desc) != GRAPH_SUCCESS) {
+        return "<failed>";
+    }
+    std::string str = "[";
+    for (size_t i = 0; i < desc.GetShape().GetDims().size(); i++) {
+        if (i > 0)
+            str += ", ";
+        str += std::to_string(desc.GetShape().GetDims()[i]);
+    }
+    str += "]";
+    return str;
+}
+
+bool CheckMatMulInputOrder(const GNode& matmulNode, const std::string& port0Type, const std::string& port1Type)
+{
+    auto [in0Ptr, in0Port] = matmulNode.GetInDataNodesAndPortIndexs(0);
+    auto [in1Ptr, in1Port] = matmulNode.GetInDataNodesAndPortIndexs(1);
+    if (in0Ptr == nullptr || in1Ptr == nullptr) {
+        return false;
+    }
+    AscendString type0;
+    AscendString type1;
+    in0Ptr->GetType(type0);
+    in1Ptr->GetType(type1);
+    std::string type0Str = type0.GetString();
+    std::string type1Str = type1.GetString();
+    return type0Str == port0Type && type1Str == port1Type;
+}
+
 std::shared_ptr<Graph> BuildEinsumGraph(const std::string& name, const std::string& equation, size_t inputNum,
                                         const std::vector<std::vector<int64_t>>& inputDims,
                                         const std::vector<int64_t>& outDims, DataType dtype)
@@ -398,6 +492,998 @@ TEST_F(EinsumPassTest, unsupportedEquationNotMatch)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, unsupportedDtypeFail)
+{
+    auto graph = BuildEinsumGraph("dtype_int8", "abc,cd->abd", 2, {{10, 20, 30}, {30, 40}}, {10, 20, 40}, DT_INT8);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_TRUE(status == GRAPH_NOT_CHANGED || status == SUCCESS);
+}
+
+// === Missing 18 hardcoded equation scenarios ===
+
+TEST_F(EinsumPassTest, staticShapeAbCb2AcSuccess)
+{
+    auto graph = BuildEinsumGraph("ab_cb_ac", "ab,cb->ac", 2, {{10, 20}, {30, 20}}, {10, 30}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "BatchMatMul") + CountNodes(graph, "MatMulV2"), 1);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcAbd2AcdSuccess)
+{
+    auto graph = BuildEinsumGraph("abc_abd_acd", "abc,abd->acd", 2, {{10, 20, 30}, {10, 20, 40}}, {10, 30, 40},
+                                  DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcAbde2DecSuccess)
+{
+    auto graph = BuildEinsumGraph("abc_abde_dec", "abc,abde->dec", 2, {{10, 20, 30}, {10, 20, 40, 50}}, {40, 30, 50},
+                                  DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcAcd2AbdSuccess)
+{
+    auto graph = BuildEinsumGraph("abc_acd_abd", "abc,acd->abd", 2, {{10, 20, 30}, {10, 30, 40}}, {10, 20, 40},
+                                  DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcAdc2AbdSuccess)
+{
+    auto graph = BuildEinsumGraph("abc_adc_abd", "abc,adc->abd", 2, {{10, 20, 30}, {10, 40, 30}}, {10, 20, 40},
+                                  DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcDec2AbdeSuccess)
+{
+    auto graph = BuildEinsumGraph("abc_dec_abde", "abc,dec->abde", 2, {{10, 20, 30}, {40, 30, 50}}, {10, 20, 40, 50},
+                                  DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcdAbce2AbdeSuccess)
+{
+    auto graph = BuildEinsumGraph("abcd_abce_abde", "abcd,abce->abde", 2, {{10, 20, 30, 40}, {10, 20, 30, 50}},
+                                  {10, 20, 40, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcdAbce2AcdeSuccess)
+{
+    auto graph = BuildEinsumGraph("abcd_abce_acde", "abcd,abce->acde", 2, {{10, 20, 30, 40}, {10, 20, 30, 50}},
+                                  {10, 30, 40, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcdAbde2AbceSuccess)
+{
+    auto graph = BuildEinsumGraph("abcd_abde_abce", "abcd,abde->abce", 2, {{10, 20, 30, 40}, {10, 20, 30, 50}},
+                                  {10, 20, 30, 40}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcdAbe2EcdSuccess)
+{
+    auto graph = BuildEinsumGraph("abcd_abe_ecd", "abcd,abe->ecd", 2, {{10, 20, 30, 40}, {10, 20, 50}}, {50, 30, 40},
+                                  DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcdAcbe2AdbeSuccess)
+{
+    auto graph = BuildEinsumGraph("abcd_acbe_adbe", "abcd,acbe->adbe", 2, {{10, 20, 30, 40}, {10, 30, 20, 50}},
+                                  {10, 20, 40, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcdAcbe2AecdSuccess)
+{
+    auto graph = BuildEinsumGraph("abcd_acbe_aecd", "abcd,acbe->aecd", 2, {{10, 20, 30, 40}, {10, 30, 20, 50}},
+                                  {10, 50, 30, 40}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcdAdbe2AcbeSuccess)
+{
+    auto graph = BuildEinsumGraph("abcd_adbe_acbe", "abcd,adbe->acbe", 2, {{10, 20, 30, 40}, {10, 40, 20, 50}},
+                                  {10, 30, 20, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcdCed2AbceSuccess)
+{
+    auto graph = BuildEinsumGraph("abcd_ced_abce", "abcd,ced->abce", 2, {{10, 20, 30, 40}, {50, 40, 30}},
+                                  {10, 20, 30, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcdDabe2CabeSuccess)
+{
+    auto graph = BuildEinsumGraph("abcd_dabe_cabe", "abcd,dabe->cabe", 2, {{10, 20, 30, 40}, {50, 10, 20, 60}},
+                                  {30, 10, 20, 60}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcdEb2AecdSuccess)
+{
+    auto graph = BuildEinsumGraph("abcd_eb_aecd", "abcd,eb->aecd", 2, {{10, 20, 30, 40}, {50, 20}}, {10, 50, 30, 40},
+                                  DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcdEbcd2BcaeSuccess)
+{
+    auto graph = BuildEinsumGraph("abcd_ebcd_bcae", "abcd,ebcd->bcae", 2, {{10, 20, 30, 40}, {50, 20, 30, 40}},
+                                  {20, 30, 10, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, staticShapeAbcdEcd2AbeSuccess)
+{
+    auto graph = BuildEinsumGraph("abcd_ecd_abe", "abcd,ecd->abe", 2, {{10, 20, 30, 40}, {50, 30, 40}}, {10, 20, 50},
+                                  DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+// === Dynamic shape scenarios ===
+
+TEST_F(EinsumPassTest, dynamicShapeAbcDec2AbdeSuccess)
+{
+    auto graph = BuildEinsumGraphDynamic("dyn_abc_dec_abde", "abc,dec->abde", 2, {{10, -1, 30}, {40, 30, -1}},
+                                         {{{10, 10}, {20, 40}, {30, 30}}, {{40, 40}, {30, 30}, {50, 60}}},
+                                         {10, -1, 40, -1}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, dynamicShapeAbcAbde2DecSuccess)
+{
+    auto graph = BuildEinsumGraphDynamic("dyn_abc_abde_dec", "abc,abde->dec", 2, {{10, -1, 30}, {10, -1, 40, 50}},
+                                         {{{10, 10}, {20, 40}, {30, 30}}, {{10, 10}, {20, 40}, {40, 40}, {50, 50}}},
+                                         {40, 30, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, dynamicShapeAbcdAbe2EcdSuccess)
+{
+    auto graph = BuildEinsumGraphDynamic("dyn_abcd_abe_ecd", "abcd,abe->ecd", 2, {{-1, 20, 30, 40}, {-1, 20, 50}},
+                                         {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{10, 20}, {20, 20}, {50, 50}}},
+                                         {50, 30, 40}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+TEST_F(EinsumPassTest, dynamicShapeAbcdEb2AecdSuccess)
+{
+    auto graph = BuildEinsumGraphDynamic("dyn_abcd_eb_aecd", "abcd,eb->aecd", 2, {{-1, 20, 30, 40}, {50, -1}},
+                                         {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{50, 50}, {20, 40}}},
+                                         {-1, 50, 30, 40}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+// === Deep verification tests ===
+
+TEST_F(EinsumPassTest, verifyAbcdAecd2AcebTopology)
+{
+    auto graph = BuildEinsumGraph("verify_aceb", "abcd,aecd->aceb", 2, {{10, 20, 30, 40}, {10, 50, 30, 40}},
+                                  {10, 30, 50, 20}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_EQ(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 1);
+    GNode bmmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, true));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 30, 50, 20}));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {10, 30, 50, 20}));
+}
+
+TEST_F(EinsumPassTest, verifyAbcdAdbe2AcbeTopology)
+{
+    auto graph = BuildEinsumGraph("verify_acbe_003", "abcd,adbe->acbe", 2, {{10, 20, 30, 40}, {10, 40, 20, 50}},
+                                  {10, 30, 20, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_EQ(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 1);
+    GNode bmmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, false));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 20, 30, 50}));
+    bool foundOutputTrans = false;
+    for (auto n : graph->GetAllNodes()) {
+        AscendString t;
+        n.GetType(t);
+        std::string typeStr = t.GetString();
+        if (typeStr == "TransposeD" || typeStr == "Transpose") {
+            if (CheckNodeOutputShape(n, {10, 30, 20, 50})) {
+                foundOutputTrans = true;
+                break;
+            }
+        }
+    }
+    EXPECT_TRUE(foundOutputTrans);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {10, 30, 20, 50}));
+}
+
+TEST_F(EinsumPassTest, verifyAbcCd2AbdTopology)
+{
+    auto graph = BuildEinsumGraph("verify_abd_005", "abc,cd->abd", 2, {{10, 20, 30}, {30, 40}}, {10, 20, 40},
+                                  DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    GNode bmmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, false));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 20, 40}));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {10, 20, 40}));
+}
+
+TEST_F(EinsumPassTest, verifyAbcdCde2AbeTopology)
+{
+    auto graph = BuildEinsumGraph("verify_abe_004", "abcd,cde->abe", 2, {{10, 20, 30, 40}, {30, 40, 50}}, {10, 20, 50},
+                                  DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "Reshape"), 2);
+    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    GNode bmmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, false));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 20, 50}));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {10, 20, 50}));
+}
+
+TEST_F(EinsumPassTest, verifyAbcAbd2DcTopology)
+{
+    auto graph = BuildEinsumGraph("verify_dc_007", "abc,abd->dc", 2, {{10, 20, 30}, {10, 20, 40}}, {40, 30},
+                                  DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "Reshape"), 2);
+    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    GNode mmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    EXPECT_TRUE(CheckMatMulAdj(mmNode, true, false));
+    EXPECT_TRUE(CheckNodeOutputShape(mmNode, {40, 30}));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {40, 30}));
+}
+
+TEST_F(EinsumPassTest, verifyAxB2ABTopology)
+{
+    auto graph = BuildEinsumGraphDynamic("verify_dyn_ab_026", "a,b->ab", 2, {{-1}, {-1}}, {{{10, 10}}, {{20, 20}}},
+                                         {-1, -1}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_EQ(CountNodes(graph, "Unsqueeze"), 2);
+    EXPECT_EQ(CountNodes(graph, "Mul"), 1);
+    GNode mulNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "Mul", mulNode));
+}
+
+// Dynamic deep verification tests
+TEST_F(EinsumPassTest, verifyDynamicAbcCde2AbdeTopology)
+{
+    auto graph = BuildEinsumGraphDynamic("verify_dyn_abde_001", "abc,cde->abde", 2, {{10, -1, 30}, {30, -1, 50}},
+                                         {{{10, 10}, {20, 40}, {30, 30}}, {{30, 30}, {40, 60}, {50, 50}}},
+                                         {10, -1, 40, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    GNode mmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    EXPECT_TRUE(CheckMatMulAdj(mmNode, false, false));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {10, -1, 40, 50}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcdEb2AecdTopology)
+{
+    auto graph = BuildEinsumGraphDynamic("verify_dyn_aecd_028", "abcd,eb->aecd", 2, {{-1, 20, 30, 40}, {50, -1}},
+                                         {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{50, 50}, {20, 40}}},
+                                         {-1, 50, 30, 40}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 1);
+    EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    GNode mmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    EXPECT_TRUE(CheckMatMulAdj(mmNode, false, false));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 50, 30, 40}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcdAecd2AcebTopology)
+{
+    auto graph = BuildEinsumGraphDynamic(
+        "verify_dyn_aceb_002", "abcd,aecd->aceb", 2, {{-1, 20, 30, 40}, {-1, 50, 30, 40}},
+        {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{10, 20}, {50, 50}, {30, 30}, {40, 40}}}, {-1, 30, 50, 20},
+        DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
+    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    GNode bmmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, true));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {-1, 30, 50, 20}));
+    EXPECT_TRUE(CheckMatMulInputOrder(bmmNode, "TransposeD", "TransposeD") ||
+                CheckMatMulInputOrder(bmmNode, "Transpose", "Transpose") ||
+                CheckMatMulInputOrder(bmmNode, "TransposeD", "Transpose") ||
+                CheckMatMulInputOrder(bmmNode, "Transpose", "TransposeD"));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 30, 50, 20}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcdAdbe2AcbeTopology)
+{
+    auto graph = BuildEinsumGraphDynamic(
+        "verify_dyn_acbe_003", "abcd,adbe->acbe", 2, {{-1, 20, 30, 40}, {-1, 40, 20, 50}},
+        {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{10, 20}, {40, 40}, {20, 20}, {50, 50}}}, {-1, 30, 20, 50},
+        DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
+    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    GNode bmmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, false));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {-1, 30, 20, 50}));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 30, 20, 50}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcdAecd2AcbeTopology)
+{
+    auto graph = BuildEinsumGraphDynamic(
+        "verify_dyn_acbe_010", "abcd,aecd->acbe", 2, {{-1, 20, 30, 40}, {-1, 50, 30, 40}},
+        {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{10, 20}, {50, 50}, {30, 30}, {40, 40}}}, {-1, 30, 20, 50},
+        DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
+    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    GNode bmmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, true));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {-1, 30, 20, 50}));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 30, 20, 50}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcdAcbe2AecdTopology)
+{
+    auto graph = BuildEinsumGraphDynamic(
+        "verify_dyn_aecd_011", "abcd,acbe->aecd", 2, {{-1, 20, 30, 40}, {-1, 30, 20, 50}},
+        {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{10, 20}, {30, 30}, {20, 20}, {50, 50}}}, {-1, 50, 30, 40},
+        DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
+    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    GNode bmmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    EXPECT_TRUE(CheckMatMulAdj(bmmNode, true, false));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {-1, 30, 50, 40}));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 50, 30, 40}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcdAcbe2AdbeTopology)
+{
+    auto graph = BuildEinsumGraphDynamic(
+        "verify_dyn_adbe_014", "abcd,acbe->adbe", 2, {{-1, 20, 30, 40}, {-1, 30, 20, 50}},
+        {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{10, 20}, {30, 30}, {20, 20}, {50, 50}}}, {-1, 20, 40, 50},
+        DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
+    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    GNode bmmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    EXPECT_TRUE(CheckMatMulAdj(bmmNode, true, false));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {-1, 20, 40, 50}));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 20, 40, 50}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcdAebd2AebcTopology)
+{
+    auto graph = BuildEinsumGraphDynamic(
+        "verify_dyn_aebc_017", "abcd,aebd->aebc", 2, {{-1, 20, 30, 40}, {-1, 50, 20, 30}},
+        {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{10, 20}, {50, 50}, {20, 20}, {30, 30}}}, {-1, 50, 20, 30},
+        DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
+    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    GNode bmmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, false));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {-1, 20, 30, 50}));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 50, 20, 30}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcdCed2AbceTopology)
+{
+    auto graph = BuildEinsumGraphDynamic("verify_dyn_abce_023", "abcd,ced->abce", 2, {{-1, 20, 30, 40}, {50, 40, 30}},
+                                         {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{50, 50}, {40, 40}, {30, 30}}},
+                                         {-1, 20, 30, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
+    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    GNode bmmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, true));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {-1, 30, 20, 40}));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 20, 30, 50}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcdDabe2CabeTopology)
+{
+    auto graph = BuildEinsumGraphDynamic(
+        "verify_dyn_cabe_025", "abcd,dabe->cabe", 2, {{-1, 20, 30, 40}, {50, -1, 20, 60}},
+        {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{50, 50}, {10, 20}, {20, 20}, {60, 60}}}, {30, -1, 20, 60},
+        DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
+    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    GNode bmmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, false));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {-1, 20, 30, 60}));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {30, -1, 20, 60}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcdAecd2EbTopology)
+{
+    auto graph = BuildEinsumGraphDynamic(
+        "verify_dyn_eb_027", "abcd,aecd->eb", 2, {{-1, 20, 30, 40}, {-1, 50, 30, 40}},
+        {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{10, 20}, {50, 50}, {30, 30}, {40, 40}}}, {50, 20}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
+    EXPECT_GE(CountNodes(graph, "Reshape") + CountNodes(graph, "FlattenV2"), 2);
+    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    GNode mmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    EXPECT_TRUE(CheckMatMulAdj(mmNode, false, true));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {50, 20}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcDec2AbdeTopology)
+{
+    auto graph = BuildEinsumGraphDynamic("verify_dyn_abde_008", "abc,dec->abde", 2, {{-1, 20, 30}, {40, 30, -1}},
+                                         {{{10, 20}, {20, 20}, {30, 30}}, {{40, 40}, {30, 30}, {50, 60}}},
+                                         {-1, 20, 40, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    GNode mmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    EXPECT_TRUE(CheckMatMulAdj(mmNode, false, true));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 20, 40, 50}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcAbde2DecTopology)
+{
+    auto graph = BuildEinsumGraphDynamic("verify_dyn_dec_009", "abc,abde->dec", 2, {{-1, 20, 30}, {-1, 20, 40, 50}},
+                                         {{{10, 20}, {20, 20}, {30, 30}}, {{10, 20}, {20, 20}, {40, 40}, {50, 50}}},
+                                         {40, 30, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    GNode mmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    EXPECT_TRUE(CheckMatMulAdj(mmNode, true, false));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {40, 30, 50}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcdAbe2EcdTopology)
+{
+    auto graph = BuildEinsumGraphDynamic("verify_dyn_ecd_013", "abcd,abe->ecd", 2, {{-1, 20, 30, 40}, {-1, 20, 50}},
+                                         {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{10, 20}, {20, 20}, {50, 50}}},
+                                         {50, 30, 40}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    GNode mmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    EXPECT_TRUE(CheckMatMulAdj(mmNode, true, false));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {50, 30, 40}));
+}
+
+TEST_F(EinsumPassTest, verifyDynamicAbcdEb2AecdDeepTopology)
+{
+    auto graph = BuildEinsumGraphDynamic("verify_dyn_aecd_028_deep", "abcd,eb->aecd", 2, {{-1, 20, 30, 40}, {50, -1}},
+                                         {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{50, 50}, {20, 40}}},
+                                         {-1, 50, 30, 40}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    int transCount = CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose");
+    EXPECT_GE(transCount, 2);
+    EXPECT_GE(CountNodes(graph, "GatherShapes"), 1);
+    EXPECT_GE(CountNodes(graph, "MatMulV2") + CountNodes(graph, "MatMul"), 1);
+    EXPECT_GE(CountNodes(graph, "Reshape") + CountNodes(graph, "FlattenV2"), 2);
+    GNode mmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "MatMulV2", mmNode) || FindFirstNodeByType(graph, "MatMul", mmNode));
+    EXPECT_TRUE(CheckMatMulAdj(mmNode, false, false));
+    auto [in0Ptr, in0Port] = mmNode.GetInDataNodesAndPortIndexs(0);
+    auto [in1Ptr, in1Port] = mmNode.GetInDataNodesAndPortIndexs(1);
+    ASSERT_NE(in0Ptr, nullptr);
+    ASSERT_NE(in1Ptr, nullptr);
+    AscendString type0;
+    AscendString type1;
+    in0Ptr->GetType(type0);
+    in1Ptr->GetType(type1);
+    std::string port0Type = type0.GetString();
+    std::string port1Type = type1.GetString();
+    bool port0Valid = (port0Type == "Data" || port0Type == "Reshape" || port0Type == "FlattenV2" ||
+                       port0Type == "TransposeD" || port0Type == "Transpose");
+    bool port1Valid = (port1Type == "Reshape" || port1Type == "FlattenV2" || port1Type == "Transpose" ||
+                       port0Type == "TransposeD");
+    EXPECT_TRUE(port0Valid) << "port0 type=" << port0Type;
+    EXPECT_TRUE(port1Valid) << "port1 type=" << port1Type;
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 50, 30, 40}));
+}
+
+TEST_F(EinsumPassTest, verifyStaticBtnhBfnh2BnftTopology)
+{
+    auto graph = BuildEinsumGraph("verify_bnft", "BTNH,BFNH->BNFT", 2, {{10, 20, 30, 40}, {10, 50, 30, 40}},
+                                  {10, 30, 50, 20}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "TransposeD") + CountNodes(graph, "Transpose"), 2);
+    EXPECT_GE(CountNodes(graph, "BatchMatMul"), 1);
+    GNode bmmNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
+    EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, true));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {10, 30, 50, 20}));
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {10, 30, 50, 20}));
+}
+
+TEST_F(EinsumPassTest, dynamicShapeFuzzGenericSuccess)
+{
+    auto graph = BuildEinsumGraphDynamic("dyn_fuzz_ab_ac", "ab,ac->abc", 2, {{-1, 10}, {-1, 20}},
+                                         {{{5, 10}, {10, 10}}, {{5, 20}, {10, 20}}}, {-1, 10, 20}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+// Diagnostic test: check which nodes have empty output desc after fusion
+TEST_F(EinsumPassTest, checkAllNodesHaveOutputDesc)
+{
+    auto checkGraph = [](const std::shared_ptr<Graph>& graph, const std::string& equation) -> std::string {
+        std::string emptyNodes;
+        for (auto node : graph->GetAllNodes()) {
+            AscendString type;
+            node.GetType(type);
+            std::string typeStr = type.GetString();
+            if (typeStr == "NetOutput" || typeStr == "Data" || typeStr == "Const") {
+                continue;
+            }
+            TensorDesc desc;
+            if (node.GetOutputDesc(0, desc) != GRAPH_SUCCESS) {
+                emptyNodes += typeStr + "(getFailed) ";
+                continue;
+            }
+            auto dims = desc.GetShape().GetDims();
+            if (dims.empty() && desc.GetDataType() == ge::DT_UNDEFINED) {
+                AscendString nm;
+                node.GetName(nm);
+                emptyNodes += typeStr + "[" + nm.GetString() + "](empty) ";
+            }
+        }
+        return emptyNodes;
+    };
+
+    {
+        auto graph = BuildEinsumGraph("chk_abc_cde", "abc,cde->abde", 2, {{10, 20, 30}, {30, 40, 50}}, {10, 20, 40, 50},
+                                      DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        if (pass.Run(graph, ctx) != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "abc,cde->abde");
+            EXPECT_TRUE(empty.empty()) << "abc,cde->abde (static) empty nodes: " << empty;
+        }
+    }
+    {
+        auto graph = BuildEinsumGraph("chk_abcd_aecd", "abcd,aecd->aceb", 2, {{10, 20, 30, 40}, {10, 50, 30, 40}},
+                                      {10, 30, 50, 20}, DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        if (pass.Run(graph, ctx) != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "abcd,aecd->aceb");
+            EXPECT_TRUE(empty.empty()) << "abcd,aecd->aceb (static) empty nodes: " << empty;
+        }
+    }
+    {
+        auto graph = BuildEinsumGraph("chk_a_b", "a,b->ab", 2, {{10}, {20}}, {10, 20}, DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        if (pass.Run(graph, ctx) != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "a,b->ab");
+            EXPECT_TRUE(empty.empty()) << "a,b->ab (static) empty nodes: " << empty;
+        }
+    }
+    {
+        auto graph = BuildEinsumGraphDynamic("chk_dyn_abc_cde", "abc,cde->abde", 2, {{10, -1, 30}, {30, -1, 50}},
+                                             {{{10, 10}, {20, 40}, {30, 30}}, {{30, 30}, {40, 60}, {50, 50}}},
+                                             {10, -1, 40, 50}, DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        if (pass.Run(graph, ctx) != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "abc,cde->abde");
+            EXPECT_TRUE(empty.empty()) << "abc,cde->abde (dynamic) empty nodes: " << empty;
+        }
+    }
+    {
+        auto graph = BuildEinsumGraphDynamic("chk_dyn_abcd_eb", "abcd,eb->aecd", 2, {{-1, 20, 30, 40}, {50, -1}},
+                                             {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{50, 50}, {20, 40}}},
+                                             {-1, 50, 30, 40}, DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        if (pass.Run(graph, ctx) != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "abcd,eb->aecd");
+            EXPECT_TRUE(empty.empty()) << "abcd,eb->aecd (dynamic) empty nodes: " << empty;
+        }
+    }
+    {
+        auto graph = BuildEinsumGraphDynamic(
+            "chk_dyn_abcd_aecd_eb", "abcd,aecd->eb", 2, {{-1, 20, 30, 40}, {-1, 50, 30, 40}},
+            {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{10, 20}, {50, 50}, {30, 30}, {40, 40}}}, {50, 20}, DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        if (pass.Run(graph, ctx) != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "abcd,aecd->eb");
+            EXPECT_TRUE(empty.empty()) << "abcd,aecd->eb (dynamic) empty nodes: " << empty;
+        }
+    }
+    {
+        auto graph = BuildEinsumGraphDynamic(
+            "chk_dyn_abcd_aecd_acbe", "abcd,aecd->acbe", 2, {{-1, 20, 30, 40}, {-1, 50, 30, 40}},
+            {{{10, 20}, {20, 20}, {30, 30}, {40, 40}}, {{10, 20}, {50, 50}, {30, 30}, {40, 40}}}, {-1, 30, 20, 50},
+            DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        if (pass.Run(graph, ctx) != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "abcd,aecd->acbe");
+            EXPECT_TRUE(empty.empty()) << "abcd,aecd->acbe (dynamic) empty nodes: " << empty;
+        }
+    }
+    {
+        auto graph = BuildEinsumGraphDynamic("chk_dyn_a_b", "a,b->ab", 2, {{-1}, {-1}}, {{{10, 10}}, {{20, 20}}},
+                                             {-1, -1}, DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        if (pass.Run(graph, ctx) != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "a,b->ab");
+            EXPECT_TRUE(empty.empty()) << "a,b->ab (dynamic) empty nodes: " << empty;
+        }
+    }
+    {
+        auto graph = BuildEinsumGraph("chk_nq_n", "nq,n->n", 2, {{2, 49}, {2}}, {2}, DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        if (pass.Run(graph, ctx) != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "nq,n->n");
+            EXPECT_TRUE(empty.empty()) << "nq,n->n (static generic) empty nodes: " << empty;
+        }
+    }
+    {
+        auto graph = BuildEinsumGraph("chk_broadcast", "nl,q...ciwd->wq", 2, {{30, 41}, {17, 60, 13, 8, 6}}, {8, 17},
+                                      DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        if (pass.Run(graph, ctx) != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "nl,q...ciwd->wq");
+            EXPECT_TRUE(empty.empty()) << "nl,q...ciwd->wq (static generic broadcast) empty nodes: " << empty;
+        }
+    }
+    {
+        auto graph = BuildEinsumGraph("chk_sl_ls", "sl->ls", 1, {{42, 45}}, {45, 42}, DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        if (pass.Run(graph, ctx) != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "sl->ls");
+            EXPECT_TRUE(empty.empty()) << "sl->ls (static generic single input) empty nodes: " << empty;
+        }
+    }
+    {
+        auto graph = BuildEinsumGraph("chk_nxgb_xb", "nxgb->xb", 1, {{18, 62, 55, 4}}, {62, 4}, DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        if (pass.Run(graph, ctx) != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "nxgb->xb");
+            EXPECT_TRUE(empty.empty()) << "nxgb->xb (static generic single input reduce) empty nodes: " << empty;
+        }
+    }
+    {
+        auto graph = BuildEinsumGraphDynamic("chk_dyn_ab_ac", "ab,ac->abc", 2, {{-1, 10}, {-1, 20}},
+                                             {{{5, 10}, {10, 10}}, {{5, 20}, {10, 20}}}, {-1, 10, 20}, DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        if (pass.Run(graph, ctx) != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "ab,ac->abc");
+            EXPECT_TRUE(empty.empty()) << "ab,ac->abc (dynamic generic) empty nodes: " << empty;
+        }
+    }
+    {
+        auto graph = BuildEinsumGraphDynamic("chk_dyn_abc_bcd_ad", "abc,bcd->ad", 2, {{-1, 3, 4}, {3, 4, -1}},
+                                             {{{2, 10}, {3, 3}, {4, 4}}, {{3, 3}, {4, 4}, {5, 10}}}, {-1, -1},
+                                             DT_FLOAT16);
+        CustomPassContext ctx;
+        ctx.SetPassName(kPassName);
+        EinsumPass pass;
+        Status runStatus = pass.Run(graph, ctx);
+        if (runStatus != GRAPH_NOT_CHANGED) {
+            std::string empty = checkGraph(graph, "abc,bcd->ad");
+            EXPECT_TRUE(empty.empty()) << "abc,bcd->ad (dynamic generic sumproduct) empty nodes: " << empty;
+        }
+    }
 }
 
 TEST_F(EinsumPassTest, unsupported3InputsFail)
