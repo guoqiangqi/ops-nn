@@ -23,7 +23,7 @@
     $$
 
     $$
-    softMaxOutOptional = exp(vocab\_parallel\_logits -logits\_max.unsqueeze(dim = -1)) \ sum\_exp\_logits.unsqueeze(dim = -1)
+    softMaxOutOptional = exp(vocab\_parallel\_logits -logits\_max.unsqueeze(dim = -1)) / sum\_exp\_logits.unsqueeze(dim = -1)
     $$
 
 ## 函数原型
@@ -141,7 +141,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     </tr>
     <tr>
       <td class="tg-0pky">vocabParallelLogitsOptional（aclTensor*）</td>
-      <td class="tg-0pky">输出</td>
+      <td class="tg-0pky">输入</td>
       <td class="tg-0pky">matmul计算结果，公式中的vocabParallelLogits。</td>
       <td class="tg-0pky">shape第1维需要与logitsMax第1维一致。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
@@ -152,7 +152,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     <tr>
       <td class="tg-0pky">lossOut（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">中间变量，公式中的loss。</td>
+      <td class="tg-0pky">交叉熵损失值，公式中的loss。</td>
       <td class="tg-0pky">shape与logitsMax一致。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
@@ -162,7 +162,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     <tr>
       <td class="tg-0pky">softMaxOutOptional（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">中间变量，公式中的vocabParallelLogits。</td>
+      <td class="tg-0pky">softmax计算结果，公式中的softMax。</td>
       <td class="tg-0pky">shape与vocabParallelLogitsOptional一致。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>

@@ -21,7 +21,7 @@
     $$
 
     $$
-    softMaxOutOptional = exp(vocab\_parallel\_logits -logits\_max.unsqueeze(dim = -1)) \ sum\_exp\_logits.unsqueeze(dim = -1)
+    softMaxOutOptional = exp(vocab\_parallel\_logits -logits\_max.unsqueeze(dim = -1)) / sum\_exp\_logits.unsqueeze(dim = -1)
     $$
 
 ## 参数说明
@@ -46,62 +46,62 @@
       <td>logitsMax</td>
       <td>输入</td>
       <td>matmul计算后各行的最大值，公式中的logitsMax。</td>
-      <td>FLOAT16、FLOAT32、BFLOAT16</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>sumExpLogits</td>
       <td>输入</td>
-      <td>matmul计算结果与其各行的最大值作差后exp的结果。公式中的sumExpLogits。</td>
-      <td>FLOAT16、FLOAT32、BFLOAT16</td>
+      <td>matmul计算结果与其各行的最大值作差后exp的结果。公式中的sumExpLogits。shape与logitsMax一致。</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>predictedLogits</td>
       <td>输入</td>
-      <td>表示matmul计算结果与其各行的最大值作差后maskedTargetOut筛选后的结果。公式中的predictedLogits。</td>
-      <td>FLOAT16、FLOAT32、BFLOAT16</td>
+      <td>表示matmul计算结果与其各行的最大值作差后maskedTargetOut筛选后的结果。公式中的predictedLogits。shape与logitsMax一致。</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>inputOptional</td>
-      <td>输入</td>
-      <td>matmul输入左矩阵。</td>
+      <td>可选输入</td>
+      <td>matmul输入左矩阵。当前仅支持空指针（预留参数）。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>weightOptional</td>
-      <td>输入</td>
-      <td>matmul输入右矩阵。</td>
+      <td>可选输入</td>
+      <td>matmul输入右矩阵。当前仅支持空指针（预留参数）。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>vocabParallelLogitsOptional</td>
-      <td>输入</td>
-      <td>matmul计算结果。</td>
+      <td>可选输入</td>
+      <td>matmul计算结果。shape第1维需要与logitsMax第1维一致，缺省时仅输出lossOut。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>labelSmoothing</td>
       <td>属性</td>
-      <td>标签平滑系数，用于缓解过拟合。</td>
+      <td>标签平滑系数，用于缓解过拟合。当前仅支持0。</td>
       <td>float</td>
       <td>-</td>
     </tr>
     <tr>
       <td>lossOut</td>
       <td>输出</td>
-      <td>中间变量。公式中的loss。</td>
+      <td>交叉熵损失值，公式中的loss。shape与logitsMax一致。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>softMaxOutOptional</td>
-      <td>输出</td>
-      <td>中间变量。公式中的vocabParallelLogits。</td>
+      <td>可选输出</td>
+      <td>softmax计算结果，公式中的softMax。shape与vocabParallelLogitsOptional一致。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -109,7 +109,11 @@
 
 ## 约束说明
 
-无。
+- labelSmoothing当前仅支持0，非0时aclnn接口第一段校验拒绝（返回161002）。
+- inputOptional/weightOptional为预留参数，当前仅支持空指针。
+- vocabParallelLogitsOptional缺省时仅输出lossOut，softMaxOutOptional不写出。
+- 确定性计算：
+  - aclnnFusedCrossEntropyLossWithMaxSum默认确定性实现。
 
 ## 调用说明
 
