@@ -1,0 +1,143 @@
+{
+    "op_type": "L2normGated",
+    "op_list": [
+      {
+        "bin_filename": "L2normGated_bf16",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "weight",
+            "index": 1,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "bias",
+            "index": 2,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          },
+          {
+            "name": "z",
+            "index": 3,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          }
+        ],
+        "attrs": [
+          {
+            "name": "eps",
+            "dtype": "float",
+            "value": 0.000001
+          },
+          {
+            "name": "group_size",
+            "dtype": "int",
+            "value": -1
+          },
+          {
+            "name": "norm_before_gate",
+            "dtype": "bool",
+            "value": false
+          },
+          {
+            "name": "is_rms_norm",
+            "dtype": "bool",
+            "value": true
+          }
+        ]
+      },
+      {
+        "bin_filename": "L2normGated_fp16",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "weight",
+            "index": 1,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "bias",
+            "index": 2,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          },
+          {
+            "name": "z",
+            "index": 3,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          }
+        ],
+        "attrs": [
+          {
+            "name": "eps",
+            "dtype": "float",
+            "value": 0.000001
+          },
+          {
+            "name": "group_size",
+            "dtype": "int",
+            "value": -1
+          },
+          {
+            "name": "norm_before_gate",
+            "dtype": "bool",
+            "value": false
+          },
+          {
+            "name": "is_rms_norm",
+            "dtype": "bool",
+            "value": true
+          }
+        ]
+      }
+    ]
+}
