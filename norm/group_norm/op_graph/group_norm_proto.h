@@ -42,7 +42,7 @@ normalization.
 * @par Attributes:
 * @li num_groups: An required int32, specifying the number of group.
 * @li eps: An optional float32, specifying the small value added to variance to avoid dividing by zero. Defaults to
-"0.0001".
+"0.00001".
 * @li data_format: An optional string, specifying the format of "x". Defaults to "NHWC". This parameter is reserved and
 does not take effect.
 * @li is_training: An optional bool, specifying if the operation is used for training or inference. Defaults to "True".
@@ -73,7 +73,7 @@ REG_OP(GroupNorm)
     .OUTPUT(variance, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .REQUIRED_ATTR(num_groups, Int)
     .ATTR(data_format, String, "NHWC")
-    .ATTR(eps, Float, 0.0001f)
+    .ATTR(eps, Float, 0.00001f)
     .ATTR(is_training, Bool, true)
     .OP_END_FACTORY_REG(GroupNorm)
 

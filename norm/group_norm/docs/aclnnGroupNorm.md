@@ -82,7 +82,7 @@ aclnnStatus aclnnGroupNorm(
 ## aclnnGroupNormGetWorkspaceSize
 
 - **参数说明**
-  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <table style="table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
@@ -118,7 +118,7 @@ aclnnStatus aclnnGroupNorm(
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示逐channel缩放因子（权重），对应公式中的`gamma`。</td>
-      <td><ul><li>可传入空指针，空指针按长度为C的全1 Tensor处理。</li><li>非空时数据类型与self相同。</li><li>非空时必须为一维，元素数量为C。</li></ul></td>
+      <td><ul><li>可传入空指针，空指针按长度为C的全1Tensor处理。</li><li>非空时数据类型与self相同。</li><li>非空时必须为一维，元素数量为C。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -128,7 +128,7 @@ aclnnStatus aclnnGroupNorm(
       <td>beta（aclTensor*）</td>
       <td>输入</td>
       <td>表示逐channel偏移量，对应公式中的`beta`。</td>
-      <td><ul><li>可传入空指针，空指针按长度为C的全0 Tensor处理。</li><li>非空时数据类型与self相同。</li><li>非空时必须为一维，元素数量为C。</li></ul></td>
+      <td><ul><li>可传入空指针，空指针按长度为C的全0Tensor处理。</li><li>非空时数据类型与self相同。</li><li>非空时必须为一维，元素数量为C。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -237,10 +237,20 @@ aclnnStatus aclnnGroupNorm(
   </tbody>
   </table>
 
-  Ascend 950底层GroupNorm算子支持FLOAT32、FLOAT16、BFLOAT16三种同类型组合，以及
-  FLOAT16或BFLOAT16输入配合FLOAT32 gamma/beta的两种mixed affine组合。当前
-  `aclnnGroupNorm`接口不开放mixed affine组合，非空gamma、非空beta和三个输出的数据类型必须与
-  self相同。mixed affine组合仅供图模式和L0算子调用使用。
+  <!-- npu="910,310p" id7 -->
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+
+    参数self、非空gamma、非空beta、out、meanOut、rstdOut的数据类型不支持BFLOAT16。
+  <!-- end id7 -->
+
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+
+    底层GroupNorm算子支持FLOAT32、FLOAT16、BFLOAT16三种同类型组合，以及FLOAT16或BFLOAT16
+    输入配合FLOAT32类型gamma/beta的两种混合仿射（mixed affine）组合。当前`aclnnGroupNorm`接口
+    不开放混合仿射组合，非空gamma、非空beta和三个输出的数据类型必须与self相同；混合仿射组合
+    仅供图模式和L0算子调用使用。
+  <!-- end id8 -->
 
 - **返回值**
 
@@ -248,7 +258,7 @@ aclnnStatus aclnnGroupNorm(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <table style="table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
@@ -319,7 +329,7 @@ aclnnStatus aclnnGroupNorm(
 
 - **参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <table style="table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
   <col style="width: 112px">
   <col style="width: 668px">
@@ -367,8 +377,7 @@ aclnnStatus aclnnGroupNorm(
 - 支持非连续Tensor，接口内部会对输入连续化并将结果回写到用户输出的view。
 - 支持ND、NCL、NCHW、NCDHW格式，不支持私有格式、NHWC、HWCN和NDHWC格式。
 - 接口始终使用当前输入的统计量，不维护running mean或running variance。
-- 确定性计算：
-  - aclnnGroupNorm默认确定性实现。
+- 确定性说明：aclnnGroupNorm默认确定性实现。
 
 ## 调用示例
 
