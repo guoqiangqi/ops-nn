@@ -119,6 +119,7 @@ protected:
     uint64_t preOffsetB_ = 0;
     uint8_t preEnableFullLoad = 0;
     uint8_t useUbAccumForSplitK_ = 0;
+    bool isSingleIter_ = false;
 
     __aicore__ inline void CrossCoreWaitVecTrans()
     {
@@ -294,6 +295,10 @@ protected:
         this->CalBasicBlockCnt();
         this->InitBasicBlockLoopDirect();
         this->InitBlockStride();
+        this->isSingleIter_ = (this->calRound_ == 1) && (this->tailCnt_ == 0) && (this->mCnt_ == 1) &&
+                              (this->nCnt_ == 1) && (this->dinCnt_ == 1) && (!this->enableVecTrans_) &&
+                              (!this->useUbAccumForSplitK_) && (tiling->group == 1) && (!tiling->enableSplitK) &&
+                              (tiling->dk == 1) && (!tiling->enableFullLoad);
     }
 
     __aicore__ inline void CalBasicBlockOffset()
@@ -388,6 +393,29 @@ protected:
         }
     }
 
+    __aicore__ inline void CalBasicBlockSingleIter()
+    {
+        const auto* tiling = this->tiling_;
+        uint64_t blockIdx = GetAicBlockIdx();
+
+        this->CalBasicBlockIdx(blockIdx);
+
+        this->dedx_.SetBatchCoreIdx(this->batchCoreIdx_);
+        this->dedx_.SetSingleShape(this->mCoreTail_, this->singleShapeK_, this->nCoreTail_, this->dinCoreTail_);
+        this->dedx_.SetStartIdx(0, this->mCoreIdx_ * tiling->singleCoreM, this->nCoreIdx_ * tiling->singleCoreCin, 0);
+        this->CalBasicBlockOffset();
+        this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
+        this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
+
+        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
+        }
+
+        this->dedx_.Iterate<false>(false, false);
+        this->dedx_.GetTensorC<false>(this->yGm_[this->offsetC_], 0);
+        this->dedx_.ctx.isFirstIter_ = true;
+    }
+
     __aicore__ inline void CalBasicBlock()
     {
         uint64_t blockIdx = GetAicBlockIdx();
@@ -396,16 +424,20 @@ protected:
             ++this->calRound_;
         }
 
-        uint64_t blockNum = this->usedCoreNum_;
-        CalBasicBlockCore(blockIdx, blockNum);
+        if (this->isSingleIter_) {
+            CalBasicBlockSingleIter();
+        } else {
+            uint64_t blockNum = this->usedCoreNum_;
+            CalBasicBlockCore(blockIdx, blockNum);
 
-        if ASCEND_IS_AIC_SCALAR {
-            // 当b1全载且dk=1时，只需要加载一次b1，在循环结束后释放
-            this->dedx_.FreeB1Tensor();
-            // Release bias after full load.
-            // Note: Currently only the bias full-load scenario exists.
-            if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_)) {
-                this->dedx_.FreeBiasTensor();
+            if ASCEND_IS_AIC_SCALAR {
+                // 当b1全载且dk=1时，只需要加载一次b1，在循环结束后释放
+                this->dedx_.FreeB1Tensor();
+                // Release bias after full load.
+                // Note: Currently only the bias full-load scenario exists.
+                if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_)) {
+                    this->dedx_.FreeBiasTensor();
+                }
             }
         }
     }
