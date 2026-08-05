@@ -494,6 +494,14 @@ private:
         __local_mem__ float* rstdOutUbPair = rstdOutUb + 1;
         __local_mem__ float* rstdOutUbRemainder = rstdOutUb + remainderA;
 
+        uint32_t numColAlignTwo = NUM_TWO * aStride;
+
+        uint16_t pairLoopNum = currentANum / NUM_TWO;
+        __local_mem__ float* xSubMeanUbNext = xSubMeanUb + aStride;
+        __local_mem__ T* yOutUbNext = yOutUb + aStride;
+        __local_mem__ float* xSubMeanUbRem = xSubMeanUb + aStride * remainderA;
+        __local_mem__ T* yOutUbRem = yOutUb + aStride * remainderA;
+
         __VEC_SCOPE__
         {
             RegTensor<float> beta;
@@ -511,21 +519,26 @@ private:
 
             MaskReg pregLoop;
 
-            for (uint16_t a = 0; a < static_cast<uint16_t>(currentANum / static_cast<uint16_t>(NUM_TWO)); a++) {
+            for (uint16_t a = 0; a < pairLoopNum; a++) {
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + a * NUM_TWO);
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + a * NUM_TWO);
                 uint32_t sreg0 = reduceNum;
                 for (uint16_t r = 0; r < loopCount; r++) {
                     pregLoop = UpdateMask<float>(sreg0);
-                    LoadRegForDtype(xSubMeanUb, x1, pregLoop, (r * VL_B32 + a * NUM_TWO * aStride));
-                    LoadRegForDtype(xSubMeanUb + aStride, x2, pregLoop, (r * VL_B32 + a * NUM_TWO * aStride));
+                    AscendC::MicroAPI::AddrReg xRegAddr = AscendC::MicroAPI::CreateAddrReg<float>(a, numColAlignTwo, r,
+                                                                                                  VL_B32);
+                    AscendC::MicroAPI::AddrReg gammaRegAddr = AscendC::MicroAPI::CreateAddrReg<U>(r, VL_B32);
+                    AscendC::MicroAPI::AddrReg yRegAddr = AscendC::MicroAPI::CreateAddrReg<T>(a, numColAlignTwo, r,
+                                                                                              VL_B32);
+                    LoadTensorForDtypeTIn<float>(xSubMeanUb, x1, pregLoop, xRegAddr);
+                    LoadTensorForDtypeTIn<float>(xSubMeanUbNext, x2, pregLoop, xRegAddr);
                     Mul(y1, x1, rsqrt1, pregLoop);
                     Mul(y2, x2, rsqrt2, pregLoop);
                     if constexpr (hasGammaFlag) {
-                        LoadRegForDtype(gammaInUb, gamma, pregLoop, (r * VL_B32));
+                        LoadTensorForDtypeTIn<U>(gammaInUb, gamma, pregLoop, gammaRegAddr);
                     }
                     if constexpr (hasBetaFlag) {
-                        LoadRegForDtype(betaInUb, beta, pregLoop, (r * VL_B32));
+                        LoadTensorForDtypeTIn<U>(betaInUb, beta, pregLoop, gammaRegAddr);
                     }
                     if constexpr (hasGammaFlag && hasBetaFlag) {
                         FusedMulDstAdd(y1, gamma, beta, pregLoop);
@@ -540,8 +553,8 @@ private:
                             Add(y2, y2, beta, pregLoop);
                         }
                     }
-                    StoreRegForDtype(yOutUb, y1, pregLoop, (r * VL_B32 + a * NUM_TWO * aStride));
-                    StoreRegForDtype(yOutUb + aStride, y2, pregLoop, (r * VL_B32 + a * NUM_TWO * aStride));
+                    StoreTensorForDtypeTOut<T>(yOutUb, y1, pregLoop, yRegAddr);
+                    StoreTensorForDtypeTOut<T>(yOutUbNext, y2, pregLoop, yRegAddr);
                 }
             }
             for (uint16_t a = 0; a < remainderLoop; a++) {
@@ -549,13 +562,16 @@ private:
                 uint32_t sreg1 = reduceNum;
                 for (uint16_t r = 0; r < loopCount; r++) {
                     pregLoop = UpdateMask<float>(sreg1);
-                    LoadRegForDtype(xSubMeanUb + aStride * remainderA, xRemainder, pregLoop, (r * VL_B32));
+                    AscendC::MicroAPI::AddrReg xRegAddr = AscendC::MicroAPI::CreateAddrReg<float>(r, VL_B32);
+                    AscendC::MicroAPI::AddrReg gammaRegAddr = AscendC::MicroAPI::CreateAddrReg<U>(r, VL_B32);
+                    AscendC::MicroAPI::AddrReg yRegAddr = AscendC::MicroAPI::CreateAddrReg<T>(r, VL_B32);
+                    LoadTensorForDtypeTIn<float>(xSubMeanUbRem, xRemainder, pregLoop, xRegAddr);
                     Mul(yRemainder, xRemainder, rsqrtRemainder, pregLoop);
                     if constexpr (hasGammaFlag) {
-                        LoadRegForDtype(gammaInUb, gamma, pregLoop, (r * VL_B32));
+                        LoadTensorForDtypeTIn<U>(gammaInUb, gamma, pregLoop, gammaRegAddr);
                     }
                     if constexpr (hasBetaFlag) {
-                        LoadRegForDtype(betaInUb, beta, pregLoop, (r * VL_B32));
+                        LoadTensorForDtypeTIn<U>(betaInUb, beta, pregLoop, gammaRegAddr);
                     }
                     if constexpr (hasGammaFlag && hasBetaFlag) {
                         FusedMulDstAdd(yRemainder, gamma, beta, pregLoop);
@@ -567,7 +583,7 @@ private:
                             Add(yRemainder, yRemainder, beta, pregLoop);
                         }
                     }
-                    StoreRegForDtype(yOutUb + aStride * remainderA, yRemainder, pregLoop, (r * VL_B32));
+                    StoreTensorForDtypeTOut<T>(yOutUbRem, yRemainder, pregLoop, yRegAddr);
                 }
             }
         }
