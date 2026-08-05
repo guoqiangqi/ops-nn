@@ -15,9 +15,11 @@
 
 #include "apply_top_k_top_p_with_sorted.h"
 #include "apply_top_p_with_sorted.h"
+#include "apply_top_k_top_p_opt.h"
 using namespace AscendC;
 using namespace ApplyTopKTopPWithSortedOp;
 using namespace ApplyTopPWithSortedOp;
+using namespace ApplyTopKTopPOptOp;
 
 extern "C" __global__ __aicore__ void apply_top_k_top_p_with_sorted(GM_ADDR sorted_value, GM_ADDR sorted_indices,
                                                                     GM_ADDR p, GM_ADDR k, GM_ADDR logits, GM_ADDR out,
@@ -40,5 +42,15 @@ extern "C" __global__ __aicore__ void apply_top_k_top_p_with_sorted(GM_ADDR sort
         op.InitTilingData(tilingData, sorted_value, sorted_indices, p, k, logits, out, workSpace);
         op.InitBuffer(&pipe);
         op.ProcessTopP();
+    } else if (TILING_KEY_IS(3)) {
+        ApplyTopKTopPOptOp::ApplyTopKTopPOpt<DTYPE_OUT, float, DTYPE_OUT> op;
+        op.InitTilingData(tilingData, sorted_value, sorted_indices, p, k, logits, out, workSpace);
+        op.InitBuffer(&pipe);
+        op.ProcessTopKTopPOpt();
+    } else if (TILING_KEY_IS(4)) {
+        ApplyTopKTopPOptOp::ApplyTopKTopPOpt<DTYPE_OUT, float, DTYPE_OUT> op;
+        op.InitTilingData(tilingData, sorted_value, sorted_indices, p, k, logits, out, workSpace);
+        op.InitBuffer(&pipe);
+        op.ProcessTopKOpt();
     }
 }

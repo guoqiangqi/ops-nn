@@ -48,6 +48,8 @@ constexpr uint32_t BYTES_B32 = 4;
 constexpr uint32_t BLOCK_BYTES = 32;
 constexpr uint32_t K_VALUE_MAX = 1024;
 constexpr uint32_t ONLY_TOP_P_KEY = 2;
+constexpr uint32_t OPT_TOP_K_TOP_P_KEY = 3;
+constexpr uint32_t OPT_TOP_K_KEY = 4;
 constexpr uint32_t ONLY_TOP_K_KEY = 1;
 constexpr uint32_t BATCH_MODE = 1;
 constexpr uint32_t ONLY_TOP_950_MAX_CORENUM = 48;
@@ -310,10 +312,26 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
                 useCompareSelect_ = 1;
             }
         }
-        printf("[ApplyTopKTopPWithSorted] TopP-only route: %s (useCompareSelect=%u), "
-               "batchSize=%u, vocabSize=%u, usedCoreNum=%u\n",
-               useCompareSelect_ == 1 ? "CompareSelect" : "Brcb", useCompareSelect_, batchSize_, vocabSize_,
-               usedCoreNum_);
+        // printf("[ApplyTopKTopPWithSorted] TopP-only route: %s (useCompareSelect=%u), "
+        //        "batchSize=%u, vocabSize=%u, usedCoreNum=%u\n",
+        //        useCompareSelect_ == 1 ? "CompareSelect" : "Brcb", useCompareSelect_, batchSize_, vocabSize_,
+        //        usedCoreNum_);
+    }
+
+    // Check environment variable for optimized TopKTopP/TopK path with CompareSelect
+    const char* optEnv = getenv("ASCEND_TOP_K_TOP_P_OPT");
+    if (optEnv != nullptr && strcmp(optEnv, "1") == 0) {
+        auto logitsShapePtr = tilingcontext->GetOptionalInputShape(LOGITS_INPUT_INDEX);
+        bool logitsAvailable = (logitsShapePtr != nullptr && logitsShapePtr->GetStorageShape().GetDimNum() > 0);
+        if (logitsAvailable && onlyTopK_ == 0 && onlyTopP_ == 0) {
+            tilingKey_ = OPT_TOP_K_TOP_P_KEY;
+            tilingcontext->SetTilingKey(tilingKey_);
+            calUbSize_ = static_cast<uint32_t>(platformUbSize_);
+        } else if (logitsAvailable && onlyTopK_ > 0) {
+            tilingKey_ = OPT_TOP_K_KEY;
+            tilingcontext->SetTilingKey(tilingKey_);
+            calUbSize_ = static_cast<uint32_t>(platformUbSize_);
+        }
     }
 
     FillTilingData();
@@ -322,8 +340,11 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
     OP_LOGD(opName_, "tilingKey: %u.", tilingKey_);
     uint32_t syncWorkspaceSize = SYS_WORKSPACESIZE;
     size_t* currentWorkspace = tilingcontext->GetWorkspaceSizes(1);
-    currentWorkspace[0] = onlyTopP_ > 0 ? syncWorkspaceSize + batchSize_ * vocabSize_ * FLOAT_BYTES :
-                                          syncWorkspaceSize + batchSize_ * FLOAT_BYTES;
+    if (onlyTopP_ > 0 || tilingKey_ == OPT_TOP_K_TOP_P_KEY) {
+        currentWorkspace[0] = syncWorkspaceSize + batchSize_ * vocabSize_ * FLOAT_BYTES;
+    } else {
+        currentWorkspace[0] = syncWorkspaceSize + batchSize_ * FLOAT_BYTES;
+    }
 
     tilingData.SaveToBuffer(tilingcontext->GetRawTilingData()->GetData(),
                             tilingcontext->GetRawTilingData()->GetCapacity());

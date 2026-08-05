@@ -69,7 +69,7 @@ class Compare(BaseAccuracyCompare):
             .item()
         )
         mask_diff_count = (local_mask ^ remote_mask).to(torch.int32).sum().item()
-        if max_diff > 0:
+        if max_diff > 0 or mask_diff_count > 3:
             return AccuracyConfig(
                 result=False,
                 error_info=(

@@ -286,7 +286,6 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitBuffe
     scatterSortedIndicesLocal = calBuf_.GetWithOffset<int32_t>(scatterTensorNums_, scatterTensorNums_ * sizeof(inputT));
     uint32_t brcbOffset = scatterTensorNums_ * (sizeof(inputT) + sizeof(int32_t));
     scatterBrcbLocal = calBuf_.GetWithOffset<inputT>(scatterTensorNums_ * (BLOCK_BYTES / sizeof(inputT)), brcbOffset);
-    scatterValueTensor = scatterBrcbLocal;
 }
 
 template <typename inputT, typename calT, typename outputT>
@@ -590,55 +589,18 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCu
                                                                                          uint32_t loopProbNum,
                                                                                          uint32_t offset)
 {
-    constexpr uint32_t DATA_PER_BLOCK = BLOCK_BYTES / sizeof(inputT);
-    constexpr uint32_t BRCB_ELEM_PER_REP = 8;
-    constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
-    constexpr uint32_t BRCB_ALIGN_REPEATS = BRCB_SRC_ALIGN / BRCB_ELEM_PER_REP;
-    constexpr uint32_t MAX_BRCB_REPEAT = 255;
-    constexpr uint32_t ALIGNED_MAX_REPEAT =
-        (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
-    // Use reduceLocal area as Brcb output (safe: CumSum is done, reduceLocal no longer needed)
-    LocalTensor<inputT> brcbOut = reduceLocal.template ReinterpretCast<inputT>();
-
-    uint32_t startIdx = 0;
-    if (!hadGreaterCumsumP) {
-        for (int32_t loopProb = 0; loopProb < static_cast<int32_t>(loopProbNum); loopProb++) {
-            float cumsumDataTmp = cumSumRes.GetValue(loopProb);
-            if (cumsumDataTmp > pValue) {
-                startIdx = static_cast<uint32_t>(loopProb);
-                hadGreaterCumsumP = true;
-                break;
-            }
+    for (int32_t loopProb = 0; loopProb < static_cast<int32_t>(loopProbNum); loopProb++) {
+        float cumsumDataTmp = cumSumRes.GetValue(loopProb);
+        if (cumsumDataTmp <= pValue && !hadGreaterCumsumP) {
+            continue;
         }
-        if (!hadGreaterCumsumP) {
-            return;
-        }
-    }
-
-    uint32_t collectCount = loopProbNum - startIdx;
-    uint32_t brcbAlignedStart = (startIdx / BRCB_SRC_ALIGN) * BRCB_SRC_ALIGN;
-    uint32_t brcbSrcCount = collectCount + (startIdx - brcbAlignedStart);
-    uint32_t totalRepeat = (brcbSrcCount + BRCB_ELEM_PER_REP - 1) / BRCB_ELEM_PER_REP;
-
-    uint32_t brcbDone = 0;
-    while (brcbDone < totalRepeat) {
-        uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
-                             ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
-        Brcb(brcbOut[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
-             sortedValueLocal[offset + brcbAlignedStart + brcbDone * BRCB_ELEM_PER_REP],
-             curRepeat, {1, 8});
-        brcbDone += curRepeat;
-    }
-    VToMTE3Sync();
-
-    uint32_t brcbValueOffset = startIdx - brcbAlignedStart;
-    for (uint32_t idx = 0; idx < collectCount; idx++) {
-        int32_t gmIndex = sortedIndicesLocal[offset].GetValue(startIdx + idx);
-        DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex],
-                    brcbOut[(brcbValueOffset + idx) * DATA_PER_BLOCK],
+        scatterTensor.SetValue(0, sortedValueLocal[offset].GetValue(loopProb));
+        int32_t gmIndex = sortedIndicesLocal[offset].GetValue(loopProb);
+        SToMTE3Sync();
+        DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex], scatterTensor.template ReinterpretCast<outputT>(),
                     {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
+        MTE3ToSSync();
     }
-    MTE3ToSSync();
 }
 
 template <typename inputT, typename calT, typename outputT>
@@ -913,54 +875,19 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCu
                                                                                              uint32_t loopProbNum,
                                                                                              uint32_t offset)
 {
-    constexpr uint32_t DATA_PER_BLOCK = BLOCK_BYTES / sizeof(inputT);
-    constexpr uint32_t BRCB_ELEM_PER_REP = 8;
-    constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
-    constexpr uint32_t BRCB_ALIGN_REPEATS = BRCB_SRC_ALIGN / BRCB_ELEM_PER_REP;
-    constexpr uint32_t MAX_BRCB_REPEAT = 255;
-    constexpr uint32_t ALIGNED_MAX_REPEAT =
-        (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
-    // Use reduceLocal area as Brcb output (safe: ReduceSum is done, reduceLocal no longer needed)
-    LocalTensor<inputT> brcbOut = reduceLocal.template ReinterpretCast<inputT>();
-
-    // Find last element (from end) where value >= kthValue
-    uint32_t endIdx = 0;
+    // Reverse traversal, returning early to improve performance.
     for (int32_t loopProb = static_cast<int32_t>(loopProbNum) - 1; loopProb >= 0; loopProb--) {
         float curValue = calLocalFp32[offset].GetValue(loopProb);
         if (curValue < kthValue) {
-            endIdx = static_cast<uint32_t>(loopProb) + 1;
             break;
         }
-    }
-
-    uint32_t collectCount = loopProbNum - endIdx;
-    if (collectCount == 0) {
-        return;
-    }
-
-    uint32_t brcbAlignedStart = (endIdx / BRCB_SRC_ALIGN) * BRCB_SRC_ALIGN;
-    uint32_t brcbSrcCount = collectCount + (endIdx - brcbAlignedStart);
-    uint32_t totalRepeat = (brcbSrcCount + BRCB_ELEM_PER_REP - 1) / BRCB_ELEM_PER_REP;
-
-    uint32_t brcbDone = 0;
-    while (brcbDone < totalRepeat) {
-        uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
-                             ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
-        Brcb(brcbOut[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
-             sortedValueLocal[offset + brcbAlignedStart + brcbDone * BRCB_ELEM_PER_REP],
-             curRepeat, {1, 8});
-        brcbDone += curRepeat;
-    }
-    VToMTE3Sync();
-
-    uint32_t brcbValueOffset = endIdx - brcbAlignedStart;
-    for (uint32_t idx = 0; idx < collectCount; idx++) {
-        int32_t gmIndex = sortedIndicesLocal[offset].GetValue(endIdx + idx);
-        DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex],
-                    brcbOut[(brcbValueOffset + idx) * DATA_PER_BLOCK],
+        scatterTensor.SetValue(0, sortedValueLocal[offset].GetValue(loopProb));
+        int32_t gmIndex = sortedIndicesLocal[offset].GetValue(loopProb);
+        SToMTE3Sync();
+        DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex], scatterTensor.template ReinterpretCast<outputT>(),
                     {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
+        MTE3ToSSync();
     }
-    MTE3ToSSync();
 }
 
 template <typename inputT, typename calT, typename outputT>
