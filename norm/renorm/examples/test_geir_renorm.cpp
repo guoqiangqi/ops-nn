@@ -165,7 +165,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
 
     // 设置属性
     float pValue = 1.0f;
-    int64_t dimValue = -1;
+    int64_t dimValue = 1;
     float maxNormValue = 5.0f;
     renormOp.set_attr_p(pValue);
     renormOp.set_attr_dim(dimValue);
