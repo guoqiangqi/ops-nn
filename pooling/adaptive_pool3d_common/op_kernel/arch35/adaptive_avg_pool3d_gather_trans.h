@@ -12,8 +12,9 @@
  * \file adaptive_avg_pool3d_gather_trans.h
  * \brief adaptive_avg_pool3d gather-transpose kernel (large NC / small ksize, NCDHW)
  *
- * Flow per NC-tile: one CopyIn -> one gather transpose (move NC axis to tail) ->
- * multiple MicroAPI compute (avg pool over D*H*W windows across channels) -> one CopyOut.
+ * Flow per tile: one batched CopyIn of ncBatch groups (each group = ncFactor channels) ->
+ * per group: gather transpose (move NC axis to tail) -> multiple MicroAPI compute (avg pool over
+ * D*H*W windows across channels) -> transpose back into the tile-wide yTransBuf -> one CopyOut.
  */
 
 #ifndef ADAPTIVE_AVG_POOL3D_GATHER_TRANS_H_
@@ -44,10 +45,12 @@ public:
         const AdaptivePool3DTiling::AdaptivePool3dGatherTransTilingData& tilingData, TPipe& pipe)
         : tilingData_(tilingData), pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
-    __aicore__ inline void CopyIn(int64_t ncNum, int64_t ncStart);
-    __aicore__ inline void GatherTranspose(int64_t ncNum);
+    __aicore__ inline void GenIndices();
+    __aicore__ inline void CopyIn(int64_t ncTotal, int64_t ncStart);
+    __aicore__ inline void GatherTranspose(const LocalTensor<T>& xLocal, int64_t groupIdx, int64_t ncNum);
     __aicore__ inline void Compute(int64_t ncNum);
-    __aicore__ inline void CopyOut(int64_t ncNum, int64_t ncStart);
+    __aicore__ inline void TransposeBack(int64_t groupIdx, int64_t ncNum);
+    __aicore__ inline void CopyOut(int64_t ncTotal, int64_t ncStart);
     __aicore__ inline void Process();
 
 protected:
@@ -57,11 +60,13 @@ protected:
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, 1> inQue_;
-    TQue<QuePosition::VECOUT, 1> outQue_;
+    // holds the gather-transposed group during compute; after the last group of a tile it is dead and
+    // gets reused as the cast destination for the batched CopyOut (unused when T == float).
     TBuf<TPosition::VECCALC> transBuf_;
     TBuf<TPosition::VECCALC> outBuf_;
     TBuf<TPosition::VECCALC> yTransBuf_;
-    TBuf<TPosition::VECCALC> idxBuf_;
+    TBuf<TPosition::VECCALC> idxChBuf_;  // idx[c] = c * spatialIn, for GatherTranspose
+    TBuf<TPosition::VECCALC> idxOutBuf_; // idx[o] = o * vfLen,    for TransposeBack
     GlobalTensor<T> xGm_, yGm_;
 
     int64_t spatialIn_ = 1; // dIn * hIn * wIn
@@ -69,6 +74,8 @@ protected:
     int64_t outDHW_ = 1;    // dOut * hOut * wOut
     int64_t outHW_ = 1;     // hOut * wOut
     int64_t outDHWAlign_ = 1;
+    int64_t ncFactor_ = 1; // channels per group (== vfLen)
+    int64_t ncBatch_ = 1;  // groups per tile
     int64_t startTileIdx_ = 0;
     int64_t endTileIdx_ = 0;
 
@@ -94,51 +101,109 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::Init(GM_ADDR x, GM
     vfLenFp32_ = platform::GetVRegSize() / sizeof(float);
     idxVLSize_ = platform::GetVRegSize() / sizeof(RangeType_);
     ubAlignFp32_ = platform::GetUbBlockSize() / sizeof(float);
-    // outDHWAlign_ is the row stride of both yTransBuf_ (float) and outQue_ (T). It must keep
-    // every row 32B-aligned for *both* dtypes, otherwise DataCopyPad cannot express the gap:
+    // outDHWAlign_ is the row stride of both yTransBuf_ (float) and the cast destination (T). It must
+    // keep every row 32B-aligned for *both* dtypes, otherwise DataCopyPad cannot express the gap:
     // its srcStride is counted in 32B dataBlocks and each block is padded up to a whole
     // dataBlock on the UB side. For bf16/fp16 a stride of CeilAlign(outDHW_, 8) elements is
     // only 16B-aligned, which would make DataCopyPad skip every other channel.
+    // Must stay in sync with outDHWAlign in adaptive_avg_pool3d_gather_trans_tiling.cpp::IsCapable.
     uint32_t ubAlignT = platform::GetUbBlockSize() / sizeof(T);
     uint32_t alignUnit = ubAlignFp32_ > ubAlignT ? ubAlignFp32_ : ubAlignT;
     outDHWAlign_ = ops::CeilAlign(outDHW_, static_cast<int64_t>(alignUnit));
 
+    ncFactor_ = tilingData_.ncFactor; // == vfLen_
+    ncBatch_ = tilingData_.ncBatch;
+
+    int64_t tileNum = ops::CeilDiv(tilingData_.ncOuter, ncBatch_);
     int64_t curTileNum = tilingData_.blockFactor;
     if (GetBlockIdx() == tilingData_.useCoreNum - 1) {
         curTileNum = tilingData_.blockTail;
     }
     startTileIdx_ = GetBlockIdx() * tilingData_.blockFactor;
     endTileIdx_ = startTileIdx_ + curTileNum;
+    if (endTileIdx_ > tileNum) {
+        endTileIdx_ = tileNum;
+    }
 
     xGm_.SetGlobalBuffer((__gm__ T*)x);
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
-    int64_t ncFactor = tilingData_.ncFactor; // == vfLen_
-    // inQue: [ncFactor, spatialIn] of T
-    pipe_.InitBuffer(inQue_, 1, ncFactor * spatialIn_ * sizeof(T));
-    // transBuf: [spatialIn, vfLen] of T (channels along the tail, row stride vfLen)
-    pipe_.InitBuffer(transBuf_, spatialIn_ * vfLen_ * sizeof(T));
-    // outBuf: [outDHW, vfLen] of float
+    // widest tile: ncBatch_ full groups of ncFactor_ channels
+    int64_t maxNcTotal = ncBatch_ * ncFactor_;
+    // inQue: [maxNcTotal, spatialIn] of T -- one batched CopyIn per tile
+    pipe_.InitBuffer(inQue_, 1, maxNcTotal * spatialIn_ * sizeof(T));
+    // transBuf: [spatialIn, vfLen] of T (channels along the tail, row stride vfLen).
+    // It is dead once the last group of the tile has been computed, so for non-fp32 dtypes the same
+    // memory doubles as the [maxNcTotal, outDHWAlign] cast destination consumed by CopyOut.
+    int64_t transBufSize = spatialIn_ * vfLen_ * sizeof(T);
+    if constexpr (!IsSameType<T, float>::value) {
+        int64_t castBufSize = maxNcTotal * outDHWAlign_ * sizeof(T);
+        transBufSize = transBufSize > castBufSize ? transBufSize : castBufSize;
+    }
+    pipe_.InitBuffer(transBuf_, transBufSize);
+    // outBuf: [outDHW, vfLen] of float -- pooled result of one group
     pipe_.InitBuffer(outBuf_, outDHW_ * vfLen_ * sizeof(float));
-    // yTransBuf: [vfLen, outDHWAlign] of float (channel-major, transposed back)
-    pipe_.InitBuffer(yTransBuf_, vfLen_ * outDHWAlign_ * sizeof(float));
-    // outQue: [vfLen, outDHWAlign] of T (cast result)
-    pipe_.InitBuffer(outQue_, 1, vfLen_ * outDHWAlign_ * sizeof(T));
-    // index buffer: enough for max(vfLen, outDHW) int32 entries
-    uint64_t idxCnt = static_cast<uint64_t>(vfLen_) > static_cast<uint64_t>(outDHW_) ? static_cast<uint64_t>(vfLen_) :
-                                                                                       static_cast<uint64_t>(outDHW_);
-    pipe_.InitBuffer(idxBuf_,
-                     ops::CeilAlign(idxCnt * sizeof(int32_t), static_cast<uint64_t>(platform::GetUbBlockSize())));
+    // yTransBuf: [maxNcTotal, outDHWAlign] of float (channel-major, transposed back), whole tile
+    pipe_.InitBuffer(yTransBuf_, maxNcTotal * outDHWAlign_ * sizeof(float));
+    // index buffers, each generated once in Process()
+    uint32_t ubBlock = platform::GetUbBlockSize();
+    pipe_.InitBuffer(idxChBuf_, ops::CeilAlign(static_cast<uint32_t>(vfLen_ * sizeof(int32_t)), ubBlock));
+    pipe_.InitBuffer(idxOutBuf_, ops::CeilAlign(static_cast<uint32_t>(outDHW_ * sizeof(int32_t)), ubBlock));
+}
+
+// Both index vectors are loop-invariant, so they are materialised once per core instead of once
+// per tile: idxCh[c] = c * spatialIn feeds the forward gather, idxOut[o] = o * vfLen the backward one.
+template <typename T, typename ID_T>
+__aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::GenIndices()
+{
+    LocalTensor<RangeType_> idxChLocal = idxChBuf_.Get<RangeType_>();
+    LocalTensor<int32_t> idxOutLocal = idxOutBuf_.Get<int32_t>();
+    __local_mem__ RangeType_* idxChAddr = (__local_mem__ RangeType_*)idxChLocal.GetPhyAddr();
+    __local_mem__ int32_t* idxOutAddr = (__local_mem__ int32_t*)idxOutLocal.GetPhyAddr();
+
+    RangeType_ chStride = static_cast<RangeType_>(spatialIn_);
+    uint16_t chLoop = static_cast<uint16_t>(ops::CeilDiv(vfLen_, idxVLSize_));
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::RegTensor<RangeType_> srcReg;
+        AscendC::MicroAPI::RegTensor<RangeType_> dstReg;
+        AscendC::MicroAPI::MaskReg genMask = AscendC::MicroAPI::CreateMask<RangeType_>();
+        AscendC::Reg::Arange(srcReg, 0);
+        for (uint16_t i = 0; i < chLoop; ++i) {
+            AscendC::Reg::Muls(dstReg, srcReg, chStride, genMask);
+            AscendC::Reg::DataCopy(idxChAddr + i * idxVLSize_, dstReg, genMask);
+            AscendC::Reg::Adds(srcReg, srcReg, static_cast<RangeType_>(idxVLSize_), genMask);
+        }
+    }
+
+    int32_t rowStride = static_cast<int32_t>(vfLen_);
+    uint32_t outLen = static_cast<uint32_t>(outDHW_);
+    uint16_t outLoop = static_cast<uint16_t>(ops::CeilDiv(outLen, vfLenFp32_));
+    __VEC_SCOPE__
+    {
+        uint32_t genBudget = outLen;
+        AscendC::MicroAPI::RegTensor<int32_t> srcReg;
+        AscendC::MicroAPI::RegTensor<int32_t> dstReg;
+        AscendC::MicroAPI::MaskReg genMask;
+        AscendC::Reg::Arange(srcReg, 0);
+        for (uint16_t i = 0; i < outLoop; ++i) {
+            genMask = AscendC::MicroAPI::UpdateMask<int32_t>(genBudget);
+            AscendC::Reg::Muls(dstReg, srcReg, rowStride, genMask);
+            AscendC::Reg::DataCopy(idxOutAddr + static_cast<uint32_t>(i) * vfLenFp32_, dstReg, genMask);
+            AscendC::Reg::Adds(srcReg, srcReg, static_cast<int32_t>(vfLenFp32_), genMask);
+        }
+    }
 }
 
 template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::CopyIn(int64_t ncNum, int64_t ncStart)
+__aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::CopyIn(int64_t ncTotal, int64_t ncStart)
 {
     LocalTensor<T> xLocal = inQue_.AllocTensor<T>();
-    // NCDHW is contiguous: copy ncNum * spatialIn elements starting at channel ncStart.
+    // NCDHW is contiguous: copy ncTotal * spatialIn elements starting at channel ncStart.
+    // ncTotal spans the whole tile (up to ncBatch groups), so a tile costs a single MTE2 transaction.
     DataCopyExtParams params;
     params.blockCount = 1;
-    params.blockLen = static_cast<uint32_t>(ncNum * spatialIn_ * sizeof(T));
+    params.blockLen = static_cast<uint32_t>(ncTotal * spatialIn_ * sizeof(T));
     params.srcStride = 0;
     params.dstStride = 0;
     params.rsv = 0;
@@ -148,33 +213,19 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::CopyIn(int64_t ncN
 }
 
 template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::GatherTranspose(int64_t ncNum)
+__aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::GatherTranspose(const LocalTensor<T>& xLocal,
+                                                                              int64_t groupIdx, int64_t ncNum)
 {
-    LocalTensor<T> xLocal = inQue_.DeQue<T>();
     LocalTensor<T> transLocal = transBuf_.Get<T>();
-    LocalTensor<RangeType_> idxLocal = idxBuf_.Get<RangeType_>();
+    LocalTensor<RangeType_> idxLocal = idxChBuf_.Get<RangeType_>();
 
-    __local_mem__ T* xInAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    // the batched CopyIn laid out all groups back to back; pick this group's slice
+    __local_mem__ T* xInAddr = (__local_mem__ T*)xLocal.GetPhyAddr() + groupIdx * ncFactor_ * spatialIn_;
     __local_mem__ T* transAddr = (__local_mem__ T*)transLocal.GetPhyAddr();
     __local_mem__ RangeType_* idxAddr = (__local_mem__ RangeType_*)idxLocal.GetPhyAddr();
 
-    RangeType_ chStride = static_cast<RangeType_>(spatialIn_); // idx[c] = c * spatialIn
-    uint16_t genLoop = static_cast<uint16_t>(ops::CeilDiv(vfLen_, idxVLSize_));
     uint32_t ncMask = static_cast<uint32_t>(ncNum);
     uint32_t spatial = static_cast<uint32_t>(spatialIn_);
-
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::RegTensor<RangeType_> srcReg;
-        AscendC::MicroAPI::RegTensor<RangeType_> dstReg;
-        AscendC::MicroAPI::MaskReg genMask = AscendC::MicroAPI::CreateMask<RangeType_>();
-        AscendC::Reg::Arange(srcReg, 0);
-        for (uint16_t i = 0; i < genLoop; ++i) {
-            AscendC::Reg::Muls(dstReg, srcReg, chStride, genMask);
-            AscendC::Reg::DataCopy(idxAddr + i * idxVLSize_, dstReg, genMask);
-            AscendC::Reg::Adds(srcReg, srcReg, static_cast<RangeType_>(idxVLSize_), genMask);
-        }
-    }
 
     __VEC_SCOPE__
     {
@@ -188,7 +239,6 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::GatherTranspose(in
             AscendC::Reg::DataCopy(transAddr + static_cast<uint32_t>(s) * vfLen_, xReg, mask);
         }
     }
-    inQue_.FreeTensor(xLocal);
 }
 
 template <typename T, typename ID_T>
@@ -270,38 +320,24 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::Compute(int64_t nc
     }
 }
 
+// Transpose one group's pooled result back to channel-major and park it in the tile-wide yTransBuf_,
+// at the slice belonging to this group, so the whole tile can leave in a single DataCopyPad.
 template <typename T, typename ID_T>
-__aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::CopyOut(int64_t ncNum, int64_t ncStart)
+__aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::TransposeBack(int64_t groupIdx, int64_t ncNum)
 {
     LocalTensor<float> outLocal = outBuf_.Get<float>();
     LocalTensor<float> yTransLocal = yTransBuf_.Get<float>();
-    LocalTensor<int32_t> idxLocal = idxBuf_.Get<int32_t>();
+    LocalTensor<int32_t> idxLocal = idxOutBuf_.Get<int32_t>();
 
     __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
-    __local_mem__ float* yTransAddr = (__local_mem__ float*)yTransLocal.GetPhyAddr();
+    __local_mem__ float* yTransAddr = (__local_mem__ float*)yTransLocal.GetPhyAddr() +
+                                      groupIdx * ncFactor_ * outDHWAlign_;
     __local_mem__ int32_t* idxAddr = (__local_mem__ int32_t*)idxLocal.GetPhyAddr();
 
-    int32_t rowStride = static_cast<int32_t>(vfLen_); // idx[o] = o * vfLen
     uint32_t outLen = static_cast<uint32_t>(outDHW_);
     uint32_t genLoop = static_cast<uint32_t>(ops::CeilDiv(outLen, vfLenFp32_));
 
-    // generate idx[o] = o * vfLen for o in [0, outDHW)
-    __VEC_SCOPE__
-    {
-        uint32_t genBudget = outLen;
-        AscendC::MicroAPI::RegTensor<int32_t> srcReg;
-        AscendC::MicroAPI::RegTensor<int32_t> dstReg;
-        AscendC::MicroAPI::MaskReg genMask;
-        AscendC::Reg::Arange(srcReg, 0);
-        for (uint16_t i = 0; i < static_cast<uint16_t>(genLoop); ++i) {
-            genMask = AscendC::MicroAPI::UpdateMask<int32_t>(genBudget);
-            AscendC::Reg::Muls(dstReg, srcReg, rowStride, genMask);
-            AscendC::Reg::DataCopy(idxAddr + static_cast<uint32_t>(i) * vfLenFp32_, dstReg, genMask);
-            AscendC::Reg::Adds(srcReg, srcReg, static_cast<int32_t>(vfLenFp32_), genMask);
-        }
-    }
-
-    // transpose back: yTrans[c, o] = out[o, c]
+    // yTrans[c, o] = out[o, c]
     __VEC_SCOPE__
     {
         uint32_t transBudget = outLen;
@@ -319,12 +355,18 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::CopyOut(int64_t nc
             }
         }
     }
+}
 
-    // cast float -> T and copy out (channel-major, contiguous in GM)
+template <typename T, typename ID_T>
+__aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::CopyOut(int64_t ncTotal, int64_t ncStart)
+{
+    LocalTensor<float> yTransLocal = yTransBuf_.Get<float>();
+
+    // cast float -> T and copy out (channel-major, contiguous in GM), one transaction for the tile
     DataCopyExtParams params;
-    params.blockCount = static_cast<uint16_t>(ncNum);
+    params.blockCount = static_cast<uint16_t>(ncTotal);
     params.blockLen = static_cast<uint32_t>(outDHW_ * sizeof(T));
-    // src is in UB (VECOUT), so srcStride is in 32-byte dataBlock units, not bytes.
+    // src is in UB, so srcStride is in 32-byte dataBlock units, not bytes.
     // A non-32B-aligned blockLen is padded up to a whole dataBlock on the UB side, so the
     // gap is measured from the padded end of one row to the start of the next.
     int64_t ubBlock = static_cast<int64_t>(platform::GetUbBlockSize());
@@ -334,28 +376,27 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::CopyOut(int64_t nc
     params.dstStride = 0;
     params.rsv = 0;
 
+    event_t eventVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    event_t eventMte3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
     if constexpr (IsSameType<T, float>::value) {
-        event_t eventVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventVToMte3);
         DataCopyPad(yGm_[ncStart * outDHW_], yTransLocal, params);
-        // WAR: next tile's transpose writes yTransBuf_ again, wait for this copy to drain.
-        event_t eventMte3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        SetFlag<HardEvent::MTE3_V>(eventMte3ToV);
-        WaitFlag<HardEvent::MTE3_V>(eventMte3ToV);
-
     } else {
-        LocalTensor<T> yOutLocal = outQue_.AllocTensor<T>();
+        // transBuf_ is dead once the last group has been computed, so it doubles as the cast target
+        LocalTensor<T> yOutLocal = transBuf_.Get<T>();
         if constexpr (IsSameType<T, half>::value) {
-            Cast(yOutLocal, yTransLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(ncNum * outDHWAlign_));
+            Cast(yOutLocal, yTransLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(ncTotal * outDHWAlign_));
         } else {
-            Cast(yOutLocal, yTransLocal, RoundMode::CAST_RINT, static_cast<uint32_t>(ncNum * outDHWAlign_));
+            Cast(yOutLocal, yTransLocal, RoundMode::CAST_RINT, static_cast<uint32_t>(ncTotal * outDHWAlign_));
         }
-        outQue_.EnQue(yOutLocal);
-        yOutLocal = outQue_.DeQue<T>();
+        SetFlag<HardEvent::V_MTE3>(eventVToMte3);
+        WaitFlag<HardEvent::V_MTE3>(eventVToMte3);
         DataCopyPad(yGm_[ncStart * outDHW_], yOutLocal, params);
-        outQue_.FreeTensor(yOutLocal);
     }
+    // WAR: the next tile writes transBuf_/yTransBuf_ again, wait for this copy to drain first.
+    SetFlag<HardEvent::MTE3_V>(eventMte3ToV);
+    WaitFlag<HardEvent::MTE3_V>(eventMte3ToV);
 }
 
 template <typename T, typename ID_T>
@@ -367,17 +408,35 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T, ID_T>::Process()
     if (startTileIdx_ >= endTileIdx_) {
         return;
     }
-    int64_t ncFactor = tilingData_.ncFactor;
-    for (int64_t tile = startTileIdx_; tile < endTileIdx_; ++tile) {
-        int64_t ncNum = (tile == tilingData_.ncOuter - 1) ? tilingData_.ncTail : ncFactor;
-        int64_t ncStart = tile * ncFactor;
+    // loop-invariant, so hoisted out of the tile loop
+    GenIndices();
+    AscendC::PipeBarrier<PIPE_V>();
 
-        CopyIn(ncNum, ncStart);
-        GatherTranspose(ncNum);
-        AscendC::PipeBarrier<PIPE_V>();
-        Compute(ncNum);
-        AscendC::PipeBarrier<PIPE_V>();
-        CopyOut(ncNum, ncStart);
+    int64_t ncOuter = tilingData_.ncOuter;
+    for (int64_t tile = startTileIdx_; tile < endTileIdx_; ++tile) {
+        int64_t groupStart = tile * ncBatch_;
+        int64_t groupNum = ncOuter - groupStart;
+        if (groupNum > ncBatch_) {
+            groupNum = ncBatch_;
+        }
+        // only the very last group of the whole tensor may be short
+        bool hasTail = (groupStart + groupNum == ncOuter);
+        int64_t ncTotal = (groupNum - 1) * ncFactor_ + (hasTail ? tilingData_.ncTail : ncFactor_);
+        int64_t ncStart = groupStart * ncFactor_;
+
+        CopyIn(ncTotal, ncStart);
+        LocalTensor<T> xLocal = inQue_.DeQue<T>();
+        for (int64_t g = 0; g < groupNum; ++g) {
+            int64_t ncNum = (hasTail && g == groupNum - 1) ? tilingData_.ncTail : ncFactor_;
+            GatherTranspose(xLocal, g, ncNum);
+            AscendC::PipeBarrier<PIPE_V>();
+            Compute(ncNum);
+            AscendC::PipeBarrier<PIPE_V>();
+            TransposeBack(g, ncNum);
+            AscendC::PipeBarrier<PIPE_V>();
+        }
+        inQue_.FreeTensor(xLocal);
+        CopyOut(ncTotal, ncStart);
     }
 }
 } // namespace AdaptivePool3d
