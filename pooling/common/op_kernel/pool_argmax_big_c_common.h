@@ -13,8 +13,6 @@
 
 namespace PoolingCommon {
 
-// FillPadNegVF — IDENTICAL body in v1 and v3 (80+ lines)
-// Caller creates negInfReg and passes it in.
 template <typename T1>
 __aicore__ inline void FillPadNegVFBigCCommon(__local_mem__ T1* xLocalAddr, AscendC::MicroAPI::RegTensor<T1>& negInfReg,
                                               int32_t baseBlockTopOffset, int32_t baseBlockLeftOffset,
@@ -79,6 +77,12 @@ __aicore__ inline void FillPadNegVFBigCCommon(__local_mem__ T1* xLocalAddr, Asce
         }
     }
 }
+
+// NOTE: ScalarComputeBigCCommon and ArgmaxBigCContext were removed.
+// v1/v3 ScalarCompute/CopyIn/CopyOut remain as duplicates (100+ lines each)
+// because they mutate 40+ class member variables directly.
+// Full dedup requires refactoring v1/v3 Process() to route all member state
+// through Context, which is a larger architectural change.
 
 } // namespace PoolingCommon
 #endif
