@@ -25,7 +25,7 @@
 #include "opdev/data_type_utils.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
-#include "op_api/aclnn_util.h"
+#include "op_api/aclnn_util_nn.h"
 #include "op_api/level2_base.h"
 
 using namespace op;

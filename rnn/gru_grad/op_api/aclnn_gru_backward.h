@@ -17,7 +17,7 @@
 #define OP_API_INC_LEVEL2_ACLNN_GRU_BACKWARD_H_
 
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util.h"
+#include "aclnn_util_nn.h"
 
 #ifdef __cplusplus
 extern "C" {
