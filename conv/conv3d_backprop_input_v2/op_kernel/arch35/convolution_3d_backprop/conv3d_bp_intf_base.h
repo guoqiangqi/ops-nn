@@ -46,12 +46,13 @@ public:
 public:
     __aicore__ inline ConvBpIntf() {}
 
-    __aicore__ inline void Init(const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling, const bool hasBias = false)
+    __aicore__ inline void Init(const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling, const bool hasBias = false,
+                                const bool hasSecondOutput = false)
     {
         using Local = typename Ext::Init;
         // CheckFun检查impl是否实现了Init的call函数
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, tiling, hasBias)) {
-            Local::call(this, tiling, hasBias);
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, tiling, hasBias, hasSecondOutput)) {
+            Local::call(this, tiling, hasBias, hasSecondOutput);
         }
     }
 
@@ -242,7 +243,9 @@ public:
             ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             if ASCEND_IS_AIC_SCALAR {
                 ctx.scaleL1Que_.FreeTensor(ctx.scaleL1Buf_);
-                ctx.scale1L1Que_.FreeTensor(ctx.scale1L1Buf_);
+                if (ctx.hasSecondOutput_) {
+                    ctx.scale1L1Que_.FreeTensor(ctx.scale1L1Buf_);
+                }
             }
         }
         ctx.isFirstIter_ = true;

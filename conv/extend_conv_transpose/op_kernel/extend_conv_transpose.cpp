@@ -23,6 +23,14 @@
 
 using namespace AscendC;
 
+#ifdef DTYPE_Y1
+using ExtendConvTransposeY1Type = DTYPE_Y1;
+#else
+// y1 is optional. Reuse y0's type for single-output compile variants; the
+// runtime path below never touches y1 when its GM address is null.
+using ExtendConvTransposeY1Type = DTYPE_Y0;
+#endif
+
 #define EXTEND_CONV_TRANSPOSE_RUN_OP(...)                                      \
     do {                                                                       \
         __VA_ARGS__ op;                                                        \
@@ -58,10 +66,12 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
         opInitOutput0.Init(y0, &tilingData);
         opInitOutput0.Process(y0);
         opInitOutput0.Destroy();
-        Conv3dDxInitOutput<DTYPE_Y1> opInitOutput1;
-        opInitOutput1.Init(y1, &tilingData);
-        opInitOutput1.Process(y1);
-        opInitOutput1.Destroy();
+        if (y1 != nullptr) {
+            Conv3dDxInitOutput<ExtendConvTransposeY1Type> opInitOutput1;
+            opInitOutput1.Init(y1, &tilingData);
+            opInitOutput1.Process(y1);
+            opInitOutput1.Destroy();
+        }
     }
 
 #if __CUBE_VECTOR_FUSION_ONLY__
@@ -83,7 +93,7 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
         EXTEND_CONV_TRANSPOSE_RUN_OP(
             Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y0, FORMAT_Y0, DTYPE_BIAS,
                                 FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false,
-                                DTYPE_SCALE0, FORMAT_SCALE0, DTYPE_Y1>);
+                                DTYPE_SCALE0, FORMAT_SCALE0, ExtendConvTransposeY1Type>);
         return;
     }
 
@@ -91,16 +101,16 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
         EXTEND_CONV_TRANSPOSE_RUN_OP(Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y0, FORMAT_Y0,
                                                      DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode,
                                                      groupConvMode, loadB1Condition, false, DTYPE_SCALE0, FORMAT_SCALE0,
-                                                     DTYPE_Y1>);
+                                                     ExtendConvTransposeY1Type>);
     } else if constexpr ((isBasicBlockTiling == true) && (loadB1Condition == TPL_VEC_TO_L1_C04)) {
         EXTEND_CONV_TRANSPOSE_RUN_OP(Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y0, FORMAT_Y0,
                                                       DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode,
                                                       groupConvMode, TPL_GM_TO_L1, true, DTYPE_SCALE0, FORMAT_SCALE0,
-                                                      DTYPE_Y1>);
+                                                      ExtendConvTransposeY1Type>);
     } else {
         EXTEND_CONV_TRANSPOSE_RUN_OP(
             Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y0, FORMAT_Y0, DTYPE_BIAS, FORMAT_BIAS,
                              loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false, DTYPE_SCALE0,
-                             FORMAT_SCALE0, DTYPE_Y1>);
+                             FORMAT_SCALE0, ExtendConvTransposeY1Type>);
     }
 }
