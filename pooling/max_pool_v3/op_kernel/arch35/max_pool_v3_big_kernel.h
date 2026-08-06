@@ -17,6 +17,7 @@
 
 #include "max_pool_v3_common.h"
 #include "pooling/common/op_kernel/pool_data_copy_common.h"
+#include "pooling/common/op_kernel/pool_compute_flow_common.h"
 
 namespace MaxPoolV3 {
 using namespace AscendC;
@@ -137,23 +138,7 @@ template <typename T>
 template <bool SPLIT_KERNEL>
 __aicore__ inline void MaxPoolV3BigKernel<T>::BaseCompute(int64_t beginIdx, int64_t endIdx, int64_t maxCount)
 {
-    int64_t curkH = 1;
-    int64_t curkW = 1;
-    int64_t curInOffset = 0;
-    // current blockdim range
-    for (int64_t idx = beginIdx; idx < endIdx; idx++) {
-        CalcKernelSize(idx, curkH, curkW, curInOffset);
-        constexpr int32_t maxLocalLen = OUT_BUFFER_LEN;
-        int32_t localCurIdx = (idx - beginIdx) % maxLocalLen;
-        if constexpr (SPLIT_KERNEL) {
-            InitOutLocal<true>(localCurIdx);
-            SplitKernelProcess(localCurIdx, curkH, curkW, curInOffset, maxCount);
-        } else {
-            InitOutLocal<false>(localCurIdx);
-            NoSplitKernelProcess(localCurIdx, curkH, curkW, curInOffset, maxCount);
-        }
-        CopyMaxOut(idx);
-    }
+    PoolingCommon::BaseComputeCommon<SPLIT_KERNEL, OUT_BUFFER_LEN>(*this, beginIdx, endIdx, maxCount);
 }
 
 template <typename T>
@@ -165,21 +150,7 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::CopyInSingleRow(int64_t offset, in
 template <typename T>
 __aicore__ inline void MaxPoolV3BigKernel<T>::CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount)
 {
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = blockCount;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = (tilingData_->wInDim - blockLen) * sizeof(T);
-    extParams.dstStride = 0;
-    DataCopyPad<T, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
+    PoolingCommon::CopyInMultiRowsCompactPad<T>(inputQue_, xGm_, offset, blockLen, blockCount, tilingData_->wInDim);
 }
 
 template <typename T>

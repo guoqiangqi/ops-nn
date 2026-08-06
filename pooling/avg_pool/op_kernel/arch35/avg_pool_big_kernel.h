@@ -178,21 +178,7 @@ __aicore__ inline void AvgPoolBigKernel<T>::CopyInSingleRow(int64_t offset, int6
 template <typename T>
 __aicore__ inline void AvgPoolBigKernel<T>::CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount)
 {
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = blockCount;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = (tilingData_->wInDim - blockLen) * sizeof(T);
-    extParams.dstStride = 0;
-    DataCopyPad<T, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
+    PoolingCommon::CopyInMultiRowsCompactPad<T>(inputQue_, xGm_, offset, blockLen, blockCount, tilingData_->wInDim);
 }
 
 template <typename T>

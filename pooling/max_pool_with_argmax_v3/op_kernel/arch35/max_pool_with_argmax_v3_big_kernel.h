@@ -20,6 +20,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
+#include "pooling/common/op_kernel/pool_compute_flow_common.h"
 
 namespace MaxPoolWithArgMaxV3BigKernel {
 using namespace AscendC;
@@ -321,23 +322,7 @@ template <bool SPLIT_KERNEL>
 __aicore__ inline void MaxPoolWithArgmaxV3BigKernel<T1, T2, TINDEX>::BaseCompute(int64_t beginIdx, int64_t endIdx,
                                                                                  int64_t maxCount)
 {
-    int64_t curkH = 1;
-    int64_t curkW = 1;
-    int64_t curInOffset = 0;
-    // current blockdim range
-    for (int64_t idx = beginIdx; idx < endIdx; idx++) {
-        CalcKernelSize(idx, curkH, curkW, curInOffset);
-        constexpr int32_t maxLocalLen = OUT_BUFFER_LEN;
-        int32_t localCurIdx = (idx - beginIdx) % maxLocalLen;
-        if constexpr (SPLIT_KERNEL) {
-            InitOutLocal<true>(localCurIdx);
-            SplitKernelProcess(localCurIdx, curkH, curkW, curInOffset, maxCount);
-        } else {
-            InitOutLocal<false>(localCurIdx);
-            NoSplitKernelProcess(localCurIdx, curkH, curkW, curInOffset, maxCount);
-        }
-        CopyMaxOut(idx);
-    }
+    PoolingCommon::BaseComputeCommon<SPLIT_KERNEL, OUT_BUFFER_LEN>(*this, beginIdx, endIdx, maxCount);
 }
 
 template <typename T1, typename T2, typename TINDEX>

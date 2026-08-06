@@ -192,5 +192,22 @@ __aicore__ inline void CopyResultToUbArgmax(__local_mem__ T1* maxValueLocal, __l
     }
 }
 
+// CopyInMultiRowsCompact — identical in avg_pool_big_kernel.h and max_pool_v3_big_kernel.h
+// Both use PaddingMode::Compact with (wInDim - blockLen) srcStride
+template <typename T, typename QueType>
+__aicore__ inline void CopyInMultiRowsCompactPad(QueType& inputQue, const GlobalTensor<T>& xGm, int64_t offset,
+                                                 int64_t blockLen, int64_t blockCount, int64_t wInDim)
+{
+    LocalTensor<T> xLocal = inputQue.template AllocTensor<T>();
+    DataCopyPadExtParams<T> padExtParams = {false, 0, 0, 0};
+    DataCopyExtParams extParams;
+    extParams.blockCount = blockCount;
+    extParams.blockLen = blockLen * sizeof(T);
+    extParams.srcStride = (wInDim - blockLen) * sizeof(T);
+    extParams.dstStride = 0;
+    DataCopyPad<T, PaddingMode::Compact>(xLocal, xGm[offset], extParams, padExtParams);
+    inputQue.template EnQue(xLocal);
+}
+
 } // namespace PoolingCommon
 #endif // POOLING_COMMON_POOL_DATA_COPY_COMMON_H_
