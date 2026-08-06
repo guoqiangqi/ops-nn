@@ -45,8 +45,7 @@ public:
 
         // AI Core 编译配置
         OpAICoreConfig aicoreConfig;
-        aicoreConfig
-            .DynamicCompileStaticFlag(true)
+        aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)

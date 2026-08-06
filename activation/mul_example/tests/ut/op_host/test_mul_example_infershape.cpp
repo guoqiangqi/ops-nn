@@ -19,8 +19,7 @@ protected:
     static void TearDownTestCase() { std::cout << "MulExampleInfershape TearDown" << std::endl; }
 };
 
-TEST_F(MulExampleInfershape, mul_example_infershape_test1)
-{
+TEST_F(MulExampleInfershape, mul_example_infershape_test1) {
     gert::InfershapeContextPara infershapeContextPara(
         "MulExample",
         {

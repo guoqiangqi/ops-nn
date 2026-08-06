@@ -24,8 +24,7 @@ protected:
 };
 
 // float32 场景：TilingKey=0
-TEST_F(MulExampleTiling, mul_example_0)
-{
+TEST_F(MulExampleTiling, mul_example_0) {
     struct MulExampleCompileInfo {
     } compileInfo;
     gert::TilingContextPara tilingContextPara(
@@ -51,8 +50,7 @@ TEST_F(MulExampleTiling, mul_example_0)
 }
 
 // int32 场景：TilingKey=3（ge::DT_INT32 的原始 enum 值）
-TEST_F(MulExampleTiling, mul_example_1)
-{
+TEST_F(MulExampleTiling, mul_example_1) {
     struct MulExampleCompileInfo {
     } compileInfo;
     gert::TilingContextPara tilingContextPara(

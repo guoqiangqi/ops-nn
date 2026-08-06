@@ -15,20 +15,19 @@
 #include "acl/acl.h"
 #include "aclnn_mul_example.h"
 
-#define CHECK_RET(cond, return_expr) \
-    do {                             \
-        if (!(cond)) {               \
-            return_expr;             \
-        }                            \
+#define CHECK_RET(cond, return_expr)                                                                                   \
+    do {                                                                                                               \
+        if (!(cond)) {                                                                                                 \
+            return_expr;                                                                                               \
+        }                                                                                                              \
     } while (0)
 
-#define LOG_PRINT(message, ...)         \
-    do {                                \
-        printf(message, ##__VA_ARGS__); \
+#define LOG_PRINT(message, ...)                                                                                        \
+    do {                                                                                                               \
+        printf(message, ##__VA_ARGS__);                                                                                \
     } while (0)
 
-int64_t GetShapeSize(const std::vector<int64_t>& shape)
-{
+int64_t GetShapeSize(const std::vector<int64_t>& shape) {
     int64_t shapeSize = 1;
     for (auto i : shape) {
         shapeSize *= i;
@@ -37,8 +36,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 }
 
 void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr, const std::vector<float>& selfXHostData,
-                    const std::vector<float>& selfYHostData)
-{
+                    const std::vector<float>& selfYHostData) {
     auto size = std::min(GetShapeSize(shape), static_cast<int64_t>(10));
     std::vector<float> resultData(size, 0);
     auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
@@ -51,8 +49,7 @@ void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr, const std::v
     }
 }
 
-int Init(int32_t deviceId, aclrtStream* stream)
-{
+int Init(int32_t deviceId, aclrtStream* stream) {
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
@@ -64,8 +61,7 @@ int Init(int32_t deviceId, aclrtStream* stream)
 
 template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
-                    aclDataType dataType, aclTensor** tensor)
-{
+                    aclDataType dataType, aclTensor** tensor) {
     auto size = GetShapeSize(shape) * sizeof(T);
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
@@ -82,8 +78,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     return 0;
 }
 
-int aclnnMulExampleTest(int32_t deviceId, aclrtStream& stream)
-{
+int aclnnMulExampleTest(int32_t deviceId, aclrtStream& stream) {
     // 1. 调用 acl 进行 device/stream 初始化
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
@@ -148,8 +143,7 @@ int aclnnMulExampleTest(int32_t deviceId, aclrtStream& stream)
     return ACL_SUCCESS;
 }
 
-int main()
-{
+int main() {
     int32_t deviceId = 0;
     aclrtStream stream;
 

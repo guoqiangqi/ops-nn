@@ -79,7 +79,7 @@ $$
   <tr>
     <td>aclnn调用</td>
     <td><a href="./examples/test_aclnn_mul_example.cpp">test_aclnn_mul_example</a></td>
-    <td>参见<a href="../../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。</td>
+    <td>参见算子调用样例完成算子编译和验证。</td>
   </tr>
 </tbody>
 </table>

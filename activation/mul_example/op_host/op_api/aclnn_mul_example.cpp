@@ -16,7 +16,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
-#include "level0/mul.h"
+#include "mul_example_op.h"
 
 using namespace op;
 
@@ -83,7 +83,7 @@ static aclnnStatus ExecMulExampleGetWorkspaceSize(const aclTensor* x1, const acl
     auto x2Contiguous = l0op::Contiguous(x2, uniqueExecutor.get());
     CHECK_RET(x2Contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto mulOut = l0op::Mul(x1Contiguous, x2Contiguous, uniqueExecutor.get());
+    auto mulOut = l0op::MulExample(x1Contiguous, x2Contiguous, uniqueExecutor.get());
     CHECK_RET(mulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto viewCopyResult = l0op::ViewCopy(mulOut, out, uniqueExecutor.get());

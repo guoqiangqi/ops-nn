@@ -25,8 +25,7 @@ protected:
 };
 
 // float32 逐元素乘法
-TEST_F(l2_mul_example_test, case_001_float)
-{
+TEST_F(l2_mul_example_test, case_001_float) {
     auto x1Desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10, 10);
     auto x2Desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10, 10);
     auto outDesc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
@@ -41,8 +40,7 @@ TEST_F(l2_mul_example_test, case_001_float)
 }
 
 // int32 逐元素乘法
-TEST_F(l2_mul_example_test, case_002_int32)
-{
+TEST_F(l2_mul_example_test, case_002_int32) {
     auto x1Desc = TensorDesc({2, 4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-20, 20);
     auto x2Desc = TensorDesc({2, 4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-20, 20);
     auto outDesc = TensorDesc({2, 4}, ACL_INT32, ACL_FORMAT_ND);
@@ -57,8 +55,7 @@ TEST_F(l2_mul_example_test, case_002_int32)
 }
 
 // float32 高维输入（8维，MAX_DIM_LEN）
-TEST_F(l2_mul_example_test, case_003_float_high_dim)
-{
+TEST_F(l2_mul_example_test, case_003_float_high_dim) {
     auto x1Desc = TensorDesc({2, 2, 2, 2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
     auto x2Desc = TensorDesc({2, 2, 2, 2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
     auto outDesc = TensorDesc({2, 2, 2, 2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
@@ -73,8 +70,7 @@ TEST_F(l2_mul_example_test, case_003_float_high_dim)
 }
 
 // float32 1D 输入
-TEST_F(l2_mul_example_test, case_004_float_1d)
-{
+TEST_F(l2_mul_example_test, case_004_float_1d) {
     auto x1Desc = TensorDesc({128}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10, 10);
     auto x2Desc = TensorDesc({128}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10, 10);
     auto outDesc = TensorDesc({128}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
@@ -89,8 +85,7 @@ TEST_F(l2_mul_example_test, case_004_float_1d)
 }
 
 // int32 大 size 输入
-TEST_F(l2_mul_example_test, case_005_int32_large_size)
-{
+TEST_F(l2_mul_example_test, case_005_int32_large_size) {
     auto x1Desc = TensorDesc({1024, 1024}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-50, 50);
     auto x2Desc = TensorDesc({1024, 1024}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-50, 50);
     auto outDesc = TensorDesc({1024, 1024}, ACL_INT32, ACL_FORMAT_ND);

@@ -30,8 +30,7 @@ protected:
     static void TearDownTestCase() { cout << "mul_example_test TearDown\n" << endl; }
 };
 
-TEST_F(mul_example_test, test_case_0)
-{
+TEST_F(mul_example_test, test_case_0) {
     size_t xByteSize = 32 * 4 * 4 * 4 * sizeof(float);
     size_t yByteSize = 32 * 4 * 4 * 4 * sizeof(float);
     size_t zByteSize = 32 * 4 * 4 * 4 * sizeof(float);
@@ -55,7 +54,7 @@ TEST_F(mul_example_test, test_case_0)
     tilingDatafromBin->ubFactor = 8;
 
     auto MulExampleKernel = [](GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling) {
-        ::mul_example<0>(x, y, z, workspace, tiling);
+        ::mul_example<float>(x, y, z, workspace, tiling);
     };
 
     ICPU_SET_TILING_KEY(0);
