@@ -31,7 +31,9 @@ constexpr int32_t REDUCE_SLOT_NUM = 8;           // 每核累加器槽位数（�
 // 因此并行维护一路不带补偿的朴素累加（Inf/NaN 按 IEEE 正确传播），
 // 全部 tile 结束后逐槽选择：朴素和非有限则取朴素和，否则取精度更高的 Kahan 和。
 constexpr uint32_t REDUCE_BUF_SEGMENTS = 4;
-constexpr uint32_t SYNC_WORKSPACE_REGION_NUM = 2; // SyncAll 硬同步需要的 workspace sync region（每核 2×32B）
+// workspace 用户区首部预留的 sync region（每核 2×32B）。本 kernel 用无参硬同步 SyncAll()，
+// 并不读写该区域；保留是为与已合入的 smooth_l1_loss_v2 布局一致，成本极低（48 核 3KB）。
+constexpr uint32_t SYNC_WORKSPACE_REGION_NUM = 2;
 
 // FP16/BF16 归约路径：在累加前把逐元素 loss 量化到输出 dtype。
 //
@@ -139,7 +141,12 @@ public:
             // 系统预留区（含 SyncAll 硬同步的框架标志位）在其之前，不会被本算子覆盖。
             //
             // 用户区布局：[sync region coreNum*64B][每核归约槽 coreNum*8 float]
-            // sync region 为软同步原型预留（当前使用无参硬同步，未占用），归约槽在其后。
+            //
+            // 本 kernel 用的是**无参硬同步** `SyncAll()`，因此 sync region 并未被本算子读写。
+            // 之所以仍然保留这段 GM 预留：与已合入的 smooth_l1_loss_v2 的 workspace 布局一致，
+            // 且成本极低（48 核仅 3KB）；作为跨版本行为差异的安全冗余。
+            // 注意历史上曾因删除它而怀疑死锁，后查明真因是缺少 SetSysWorkspace/GetUserWorkspace
+            // 导致写坏系统预留区（见 op_kernel/huber_loss.cpp 入口注释），与本预留无关。
             this->workspaceFloatOffset =
                 (this->coreNum * this->blockBytes * SYNC_WORKSPACE_REGION_NUM) / sizeof(float);
             workspaceGm.SetGlobalBuffer((__gm__ float*)workspace + this->workspaceFloatOffset,
@@ -196,9 +203,11 @@ public:
             pipe.InitBuffer(reduceAccumBuf, sizeof(float) * REDUCE_SLOT_NUM * REDUCE_BUF_SEGMENTS);
             pipe.InitBuffer(crossCoreReduceBuf, sizeof(float) * this->totalReduceCount);
             pipe.InitBuffer(scalarOutBuf, SCALAR_OUT_BUF_BYTES);
-            // 软同步 SyncAll 的 ubWorkspace：官方约束大小 ≥ 核数×32B（每个核单独自用）。
-            // 此前固定 64B 在 coreNum>2 时违反约束，按核数分配。
-            pipe.InitBuffer(syncUbBuf, static_cast<uint32_t>(this->coreNum) * 32U);
+            // 不再为 SyncAll 分配 ubWorkspace：本 kernel 用的是**无参硬同步** `SyncAll()`，
+            // 它不接受 gmWorkspace/ubWorkspace 参数（那是软同步原型
+            // `SyncAll(gmWorkspace, ubWorkspace, usedCores)` 才需要的）。
+            // 此前按核数分配的 coreNum×32B UB 从未被使用，纯属白占 UB 预算
+            // （48 核时 1536B），会压缩可用 tile 长度。
         }
         // float 临时缓冲按 8 元素（32B）向上对齐：tile 内归约会把尾部补零到 8 的倍数。
         const uint64_t alignedTileFloats = AlignUpValue(this->tileDataNum, FLOAT_ELEMENTS_PER_BLOCK);
@@ -624,8 +633,6 @@ private:
     GlobalTensor<IoT> targetGm;
     GlobalTensor<IoT> outputGm;
     GlobalTensor<float> workspaceGm;
-    GlobalTensor<int32_t> syncWorkspaceGm;
-    TBuf<QuePosition::VECCALC> syncUbBuf;
     uint64_t workspaceFloatOffset = 0;
     uint64_t coreDataNum = 0;
     uint64_t tileNum = 0;
