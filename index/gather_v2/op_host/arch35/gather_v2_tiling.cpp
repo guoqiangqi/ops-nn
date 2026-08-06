@@ -599,6 +599,18 @@ bool Gatherv2TilingBase::IsSimtTwoDim()
     return isTwoDim;
 }
 
+bool Gatherv2TilingBase::IsPcieThrough()
+{
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
+    bool result = context_->GetPcieThroughFlag();
+    OP_LOGD(context_, "IsPcieThrough:%s", (result ? "true" : "false"));
+    return context_->GetPcieThroughFlag();
+#else
+    OP_LOGD(context_, "IsPcieThrough:false");
+    return false;
+#endif
+}
+
 ge::graphStatus Gatherv2TilingBase::DoOpTiling()
 {
     ubBlockSize_ = static_cast<int32_t>(Ops::Base::GetUbBlockSize(context_));
@@ -609,6 +621,11 @@ ge::graphStatus Gatherv2TilingBase::DoOpTiling()
     if (gatherDimSize_ == 0) {
         tilingMode_ = TILING_EMPTY;
         return CalcEmptyCoreElement();
+    }
+    if (IsPcieThrough()) {
+        tilingMode_ = TILING_SIMD;
+        CalcSimdTiling();
+        return ge::GRAPH_SUCCESS;
     }
     if (IsSimdTwoDim()) {
         tilingMode_ = TILING_SIMD_TWO_DIM;
