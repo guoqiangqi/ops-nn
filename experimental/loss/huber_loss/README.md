@@ -62,17 +62,19 @@ bash build.sh -u --ophost --ops=huber_loss --soc=ascend910b --experimental
 bash build.sh -u --opkernel --ops=huber_loss --soc=ascend910b --experimental
 ```
 
-## 无 CANN 环境时的本地验证
+## 真机验证结论（Atlas A2 910B3 + CANN 9.0.0）
 
-仓库提供主机侧仿真，可在没有昇腾硬件时直接编译并执行本算子的 Kernel 源码：
+精度：**97909 个用例全部通过，0 FAIL**。golden 由 PyTorch 官方实现直接生成
+（`torch.nn.functional.huber_loss`，任务书要求与 CPU `aten::huber_loss` 对齐），
+判据为 AscendOpTest 默认阈值。float16 与 bfloat16 与 CPU 输出**逐 bit 一致**，
+float32 最大相对误差 3.233e-07（阈值 1e-4）。
+另有 48 个「非有限值 × 多 tile」专项用例（Inf/NaN 分别落在首/中/末 tile）全部通过。
 
-```powershell
-pwsh -NoProfile -File verify/kernel_sim/build_and_run.ps1
-```
+性能：9 个 256MB 主判定用例全部达到任务书要求的 80% compute/memory bound，
+**最低达成率 95.9%**。memory 基线用 CANN 自带官方算子同机同口径标定
+（`aclnnAdd` / `aclnnReduceSum` / `aclnnAbs`）。
 
-覆盖三种 dtype × 三种 reduction × 多种切分，并校验 UB 预算、32B 对齐、跨核同步、
-系统 workspace 未被踩踏与 tiling 不变量。详见 [verify/kernel_sim/README.md](../../../../verify/kernel_sim/README.md)。
-仿真不能替代真机 UT 与 Profiling，性能与流水时序仍须在 Atlas A2 上验证。
+完整用例清单、判据出处与可复现命令见 [tests/README.md](tests/README.md)。
 
 ## 本地自测 UT 覆盖率
 
