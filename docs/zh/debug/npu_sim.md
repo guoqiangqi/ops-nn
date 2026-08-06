@@ -163,10 +163,10 @@ npusim report [options]
 2. 执行仿真结果解析命令，可参考以下执行用例。
 
     ```bash
-    在当前目录下生成性能分析报告（默认仅分析核0）
+    # 在当前目录下生成性能分析报告（默认仅分析核0）
     npusim report -e /path/to/npusim_{timestamp}_${user_app}
 
-    在指定目录下生成核0、核1、核11、核12的性能分析报告
+    # 在指定目录下生成核0、核1、核11、核12的性能分析报告
     npusim report -e /path/to/npusim_{timestamp}_${user_app} -o /path/to/report -n '0-1, 11-12'
     ```
 
