@@ -32,7 +32,7 @@ struct HuberLossTestParam {
     std::vector<int64_t> targetShape;
     std::vector<int64_t> outputShape;
     ge::DataType dtype;
-    ge::DataType targetDtype;  // 默认应等于 dtype；单独设置以覆盖 input/target dtype 不一致的拒绝路径
+    ge::DataType targetDtype; // 默认应等于 dtype；单独设置以覆盖 input/target dtype 不一致的拒绝路径
     float delta;
     int64_t reduction;
     uint64_t coreNum;
@@ -72,8 +72,8 @@ gert::TilingContextPara BuildContext(const HuberLossTestParam& param)
     gert::StorageShape inputShape = MakeStorageShape(param.inputShape);
     gert::StorageShape targetShape = MakeStorageShape(param.targetShape);
     gert::StorageShape outputShape = MakeStorageShape(param.outputShape);
-    std::vector<gert::TilingContextPara::TensorDescription> inputs = {
-        {inputShape, param.dtype, ge::FORMAT_ND}, {targetShape, param.targetDtype, ge::FORMAT_ND}};
+    std::vector<gert::TilingContextPara::TensorDescription> inputs = {{inputShape, param.dtype, ge::FORMAT_ND},
+                                                                      {targetShape, param.targetDtype, ge::FORMAT_ND}};
     std::vector<gert::TilingContextPara::TensorDescription> outputs = {{outputShape, param.dtype, ge::FORMAT_ND}};
     // attr 顺序与 op_def 声明一致：delta(0), reduction(1)
     std::vector<gert::TilingContextPara::OpAttr> attrs = {
@@ -87,8 +87,8 @@ gert::TilingContextPara BuildContext(const HuberLossTestParam& param)
 // 避免把 GetLibApiWorkSpaceSize 的具体取值写死在断言里。
 int64_t QuerySysWorkspaceBaseline()
 {
-    const HuberLossTestParam probe = {"probe", {8}, {8}, {8}, ge::DT_FLOAT, ge::DT_FLOAT, 1.0f, 0, kDefaultCoreNum,
-                                      kDefaultUbSize, true};
+    const HuberLossTestParam probe = {
+        "probe", {8}, {8}, {8}, ge::DT_FLOAT, ge::DT_FLOAT, 1.0f, 0, kDefaultCoreNum, kDefaultUbSize, true};
     auto context = BuildContext(probe);
     TilingInfo info;
     if (!ExecuteTiling(context, info) || info.workspaceSizes.size() != 1U) {
@@ -106,10 +106,7 @@ uint64_t ShapeSize(const std::vector<int64_t>& shape)
     return size;
 }
 
-uint32_t ElementBytes(ge::DataType dtype)
-{
-    return dtype == ge::DT_FLOAT ? sizeof(float) : sizeof(uint16_t);
-}
+uint32_t ElementBytes(ge::DataType dtype) { return dtype == ge::DT_FLOAT ? sizeof(float) : sizeof(uint16_t); }
 
 class HuberLossTilingTest : public testing::TestWithParam<HuberLossTestParam> {};
 
@@ -131,17 +128,18 @@ TEST_P(HuberLossTilingTest, ProducesLogicalTiling)
     ASSERT_EQ(info.tilingDataSize, sizeof(HuberLossTilingData));
     const auto* data = reinterpret_cast<const HuberLossTilingData*>(info.tilingData.get());
     const uint64_t total = ShapeSize(param.inputShape);
-    const uint64_t alignedBlocks =
-        total == 0 ? 1 : (total + kGmAlignBytes / ElementBytes(param.dtype) - 1) /
-                             (kGmAlignBytes / ElementBytes(param.dtype));
+    const uint64_t alignedBlocks = total == 0 ? 1 :
+                                                (total + kGmAlignBytes / ElementBytes(param.dtype) - 1) /
+                                                    (kGmAlignBytes / ElementBytes(param.dtype));
     const uint64_t maxBlocks = std::min(alignedBlocks, param.coreNum);
     const uint64_t blockNum = static_cast<uint64_t>(info.blockNum);
 
     // 系统预留区始终申请；reduction 路径在其之上追加每核 sync region 与归约槽位。
     const int64_t sysBaseline = QuerySysWorkspaceBaseline();
     ASSERT_GE(sysBaseline, 0);
-    const int64_t expectedUsrSize =
-        param.reduction == 0 ? 0 : static_cast<int64_t>(blockNum) * static_cast<int64_t>(kUsrBytesPerCore);
+    const int64_t expectedUsrSize = param.reduction == 0 ?
+                                        0 :
+                                        static_cast<int64_t>(blockNum) * static_cast<int64_t>(kUsrBytesPerCore);
     EXPECT_EQ(workspaceSize, sysBaseline + expectedUsrSize);
 
     // 核数为启发式结果：不超过平台核数与元素数，且至少 1。
