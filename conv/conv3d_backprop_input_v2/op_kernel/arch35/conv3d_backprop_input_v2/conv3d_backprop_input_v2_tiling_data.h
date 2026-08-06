@@ -97,6 +97,9 @@ struct TConv3DInputV2Tiling {
     uint64_t dkHkWk = 1;
     uint64_t hkWk = 1;
     uint8_t fixedShiftVal = 0;
+    // ExtendConvTranspose uses this flag to distinguish a connected second
+    // output from an optional runtime placeholder. Other users keep the default.
+    uint8_t dualOutput = 0;
 };
 
 struct TConv3DInputV2KSTiling {
