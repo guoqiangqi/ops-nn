@@ -18,11 +18,11 @@
 #include "mul_example.h"
 
 template <typename D_T>
-__global__ __aicore__ void mul_example(GM_ADDR x, GM_ADDR y, GM_ADDR z,
-                                       GM_ADDR workspace, GM_ADDR tiling) {
-  REGISTER_TILING_DEFAULT(MulExampleTilingData);
-  GET_TILING_DATA_WITH_STRUCT(MulExampleTilingData, tilingData, tiling);
-  NsMulExample::MulExample<D_T> op;
-  op.Init(x, y, z, &tilingData);
-  op.Process();
+__global__ __aicore__ void mul_example(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
+{
+    REGISTER_TILING_DEFAULT(MulExampleTilingData);
+    GET_TILING_DATA_WITH_STRUCT(MulExampleTilingData, tilingData, tiling);
+    NsMulExample::MulExample<D_T> op;
+    op.Init(x, y, z, &tilingData);
+    op.Process();
 }

@@ -23,15 +23,10 @@
 #define MUL_EXAMPLE_TPL_DT_FLOAT 0
 #define MUL_EXAMPLE_TPL_DT_INT32 3
 
-ASCENDC_TPL_ARGS_DECL(MulExample,
-                      ASCENDC_TPL_DATATYPE_DECL(D_T, MUL_EXAMPLE_TPL_DT_FLOAT,
-                                                MUL_EXAMPLE_TPL_DT_INT32,
-                                                ASCENDC_TPL_INPUT(0)));
+ASCENDC_TPL_ARGS_DECL(MulExample, ASCENDC_TPL_DATATYPE_DECL(D_T, MUL_EXAMPLE_TPL_DT_FLOAT, MUL_EXAMPLE_TPL_DT_INT32,
+                                                            ASCENDC_TPL_INPUT(0)));
 
-ASCENDC_TPL_SEL(
-    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T,
-                                                  MUL_EXAMPLE_TPL_DT_FLOAT)),
-    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T,
-                                                  MUL_EXAMPLE_TPL_DT_INT32)), );
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T, MUL_EXAMPLE_TPL_DT_FLOAT)),
+                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T, MUL_EXAMPLE_TPL_DT_INT32)), );
 
 #endif // __MUL_EXAMPLE_TILING_KEY_H__

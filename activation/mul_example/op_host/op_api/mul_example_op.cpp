@@ -25,18 +25,15 @@ namespace l0op {
 
 OP_TYPE_REGISTER(MulExample);
 
-const aclTensor *MulExample(const aclTensor *x1, const aclTensor *x2,
-                            aclOpExecutor *executor) {
-  L0_DFX(MulExample, x1, x2);
-  auto out = executor->AllocTensor(x1->GetStorageShape(), x1->GetDataType(),
-                                   x1->GetStorageFormat());
-  CHECK_RET(out != nullptr, nullptr);
-  auto retAicore =
-      ADD_TO_LAUNCHER_LIST_AICORE(MulExample, OP_INPUT(x1, x2), OP_OUTPUT(out));
-  OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(
-      retAicore != ACLNN_SUCCESS, return nullptr,
-      "MulExample ADD_TO_LAUNCHER_LIST_AICORE failed.");
-  return out;
+const aclTensor* MulExample(const aclTensor* x1, const aclTensor* x2, aclOpExecutor* executor)
+{
+    L0_DFX(MulExample, x1, x2);
+    auto out = executor->AllocTensor(x1->GetStorageShape(), x1->GetDataType(), x1->GetStorageFormat());
+    CHECK_RET(out != nullptr, nullptr);
+    auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(MulExample, OP_INPUT(x1, x2), OP_OUTPUT(out));
+    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(retAicore != ACLNN_SUCCESS, return nullptr,
+                                         "MulExample ADD_TO_LAUNCHER_LIST_AICORE failed.");
+    return out;
 }
 
 } // namespace l0op

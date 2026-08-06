@@ -20,10 +20,9 @@
 
 #include <cstdint>
 
-
 struct MulExampleTilingData {
-  int64_t totalNum = 0;    // 待处理的总元素个数
-  int64_t blockFactor = 0; // 每个 AI Core 处理的元素个数
-  int64_t ubFactor = 0;    // 每次 UB 内处理的元素个数
+    int64_t totalNum = 0;    // 待处理的总元素个数
+    int64_t blockFactor = 0; // 每个 AI Core 处理的元素个数
+    int64_t ubFactor = 0;    // 每次 UB 内处理的元素个数
 };
 #endif

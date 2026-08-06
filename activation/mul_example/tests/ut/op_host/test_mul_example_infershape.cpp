@@ -16,27 +16,24 @@
 
 class MulExampleInfershape : public testing::Test {
 protected:
-  static void SetUpTestCase() {
-    std::cout << "MulExampleInfershape SetUp" << std::endl;
-  }
+    static void SetUpTestCase() { std::cout << "MulExampleInfershape SetUp" << std::endl; }
 
-  static void TearDownTestCase() {
-    std::cout << "MulExampleInfershape TearDown" << std::endl;
-  }
+    static void TearDownTestCase() { std::cout << "MulExampleInfershape TearDown" << std::endl; }
 };
 
-TEST_F(MulExampleInfershape, mul_example_infershape_test1) {
-  gert::InfershapeContextPara infershapeContextPara(
-      "MulExample",
-      {
-          {{{1, -1, -1, 64}, {1, -1, -1, 64}}, ge::DT_FLOAT, ge::FORMAT_ND},
-          {{{1, -1, -1, 64}, {1, -1, -1, 64}}, ge::DT_FLOAT, ge::FORMAT_ND},
-      },
-      {
-          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
-      });
-  std::vector<std::vector<int64_t>> expectOutputShape = {
-      {1, -1, -1, 64},
-  };
-  ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+TEST_F(MulExampleInfershape, mul_example_infershape_test1)
+{
+    gert::InfershapeContextPara infershapeContextPara(
+        "MulExample",
+        {
+            {{{1, -1, -1, 64}, {1, -1, -1, 64}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{1, -1, -1, 64}, {1, -1, -1, 64}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        {
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        });
+    std::vector<std::vector<int64_t>> expectOutputShape = {
+        {1, -1, -1, 64},
+    };
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
 }

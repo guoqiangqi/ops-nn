@@ -17,8 +17,7 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor *MulExample(const aclTensor *x1, const aclTensor *x2,
-                            aclOpExecutor *executor);
+const aclTensor* MulExample(const aclTensor* x1, const aclTensor* x2, aclOpExecutor* executor);
 }
 
 #endif // OP_API_OP_API_COMMON_INC_LEVEL0_OP_MUL_EXAMPLE_H_

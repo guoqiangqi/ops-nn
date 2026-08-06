@@ -31,11 +31,8 @@ extern "C" {
  * @param [out] executor 执行器。
  * @return aclnnStatus。
  */
-ACLNN_API aclnnStatus aclnnMulExampleGetWorkspaceSize(const aclTensor *x1,
-                                                      const aclTensor *x2,
-                                                      const aclTensor *out,
-                                                      uint64_t *workspaceSize,
-                                                      aclOpExecutor **executor);
+ACLNN_API aclnnStatus aclnnMulExampleGetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* out,
+                                                      uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnMulExample 第二段接口：在指定 stream 上执行计算。
@@ -46,8 +43,7 @@ ACLNN_API aclnnStatus aclnnMulExampleGetWorkspaceSize(const aclTensor *x1,
  * @param [in] stream aclrtStream。
  * @return aclnnStatus。
  */
-ACLNN_API aclnnStatus aclnnMulExample(void *workspace, uint64_t workspaceSize,
-                                      aclOpExecutor *executor,
+ACLNN_API aclnnStatus aclnnMulExample(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                       aclrtStream stream);
 
 #ifdef __cplusplus
