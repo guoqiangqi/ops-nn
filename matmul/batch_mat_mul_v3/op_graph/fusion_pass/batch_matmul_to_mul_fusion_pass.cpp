@@ -517,7 +517,7 @@ Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<SubgraphIn
 
 } // namespace
 
-std::vector<PatternUniqPtr> BatchMatMulToMulFusionPass::Patterns()
+std::vector<PatternUniqPtr> BatchMatMul2MulFusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patternGraphs;
     // MatMul/MatMulV2 pattern (2 inputs)
@@ -537,7 +537,7 @@ std::vector<PatternUniqPtr> BatchMatMulToMulFusionPass::Patterns()
     return patternGraphs;
 }
 
-bool BatchMatMulToMulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
+bool BatchMatMul2MulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
     OPS_LOG_D(kPassName, "Begin to do BatchMatMul2MulFusionPass MeetRequirements.");
     NodeIo nodeIo;
@@ -559,7 +559,7 @@ bool BatchMatMulToMulFusionPass::MeetRequirements(const std::unique_ptr<MatchRes
     return true;
 }
 
-std::unique_ptr<Graph> BatchMatMulToMulFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
+std::unique_ptr<Graph> BatchMatMul2MulFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
 {
     NodeIo nodeIo;
     if (matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS) {
@@ -660,6 +660,6 @@ std::unique_ptr<Graph> BatchMatMulToMulFusionPass::Replacement(const std::unique
     return result;
 }
 
-REG_FUSION_PASS(BatchMatMulToMulFusionPass).Stage(CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(BatchMatMul2MulFusionPass).Stage(CustomPassStage::kAfterInferShape);
 
 } // namespace ops

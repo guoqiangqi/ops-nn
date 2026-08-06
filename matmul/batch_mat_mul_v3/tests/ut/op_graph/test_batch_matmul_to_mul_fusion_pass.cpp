@@ -242,7 +242,7 @@ std::shared_ptr<Graph> BuildBatchMatMulReduceGraph(const std::string& name, cons
 
 } // namespace
 
-class BatchMatMulToMulFusionPassTest : public testing::Test {
+class BatchMatMul2MulFusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase() { SetPlatformInfo910B(); }
 
@@ -255,9 +255,9 @@ protected:
 
 // ===================== Pattern test =====================
 
-TEST_F(BatchMatMulToMulFusionPassTest, patternTest)
+TEST_F(BatchMatMul2MulFusionPassTest, patternTest)
 {
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     std::vector<PatternUniqPtr> patterns = pass.Patterns();
     EXPECT_GT(patterns.size(), 0);
 }
@@ -265,13 +265,13 @@ TEST_F(BatchMatMulToMulFusionPassTest, patternTest)
 // ===================== BatchMatMul fusion success on 910B =====================
 
 // adj_x1=true, adj_x2=false -> 1 reshape (x1)
-TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusionMatched1Success)
+TEST_F(BatchMatMul2MulFusionPassTest, bmmToMulFusionMatched1Success)
 {
     auto graph = BuildMatMulLikeGraph("bmmToMulMatched1", "BatchMatMul", {4800, 1, 300}, {4800, 1, 256},
                                       {4800, 300, 256}, DT_FLOAT, true, false);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Reshape"), 1);
@@ -280,13 +280,13 @@ TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusionMatched1Success)
 }
 
 // adj_x1=false, adj_x2=true -> 1 reshape (x2)
-TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusionMatched2Success)
+TEST_F(BatchMatMul2MulFusionPassTest, bmmToMulFusionMatched2Success)
 {
     auto graph = BuildMatMulLikeGraph("bmmToMulMatched2", "BatchMatMul", {4800, 300, 1}, {4800, 256, 1},
                                       {4800, 300, 256}, DT_FLOAT, false, true);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Reshape"), 1);
@@ -294,13 +294,13 @@ TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusionMatched2Success)
 }
 
 // adj_x1=true, adj_x2=true -> 2 reshapes (x1, x2)
-TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusionMatched3Success)
+TEST_F(BatchMatMul2MulFusionPassTest, bmmToMulFusionMatched3Success)
 {
     auto graph = BuildMatMulLikeGraph("bmmToMulMatched3", "BatchMatMul", {4800, 1, 300}, {4800, 256, 1},
                                       {4800, 300, 256}, DT_FLOAT, true, true);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Reshape"), 2);
@@ -308,13 +308,13 @@ TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusionMatched3Success)
 }
 
 // adj_x1=false, adj_x2=false -> 0 reshapes
-TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusionMatched4Success)
+TEST_F(BatchMatMul2MulFusionPassTest, bmmToMulFusionMatched4Success)
 {
     auto graph = BuildMatMulLikeGraph("bmmToMulMatched4", "BatchMatMul", {4800, 300, 1}, {4800, 1, 256},
                                       {4800, 300, 256}, DT_FLOAT, false, false);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Reshape"), 0);
@@ -324,13 +324,13 @@ TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusionMatched4Success)
 // ===================== MatMul fusion success on 910B =====================
 
 // adj_x1=false, adj_x2=true -> 1 reshape (x2)
-TEST_F(BatchMatMulToMulFusionPassTest, mmToMulFusionMatched1Success)
+TEST_F(BatchMatMul2MulFusionPassTest, mmToMulFusionMatched1Success)
 {
     auto graph = BuildMatMulLikeGraph("mmToMulMatched1", "MatMul", {9600, 1}, {448, 1}, {9600, 448}, DT_FLOAT, false,
                                       true);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Reshape"), 1);
@@ -339,13 +339,13 @@ TEST_F(BatchMatMulToMulFusionPassTest, mmToMulFusionMatched1Success)
 }
 
 // adj_x1=false, adj_x2=false -> 0 reshapes
-TEST_F(BatchMatMulToMulFusionPassTest, mmToMulFusionMatched2Success)
+TEST_F(BatchMatMul2MulFusionPassTest, mmToMulFusionMatched2Success)
 {
     auto graph = BuildMatMulLikeGraph("mmToMulMatched2", "MatMul", {9600, 1}, {1, 448}, {9600, 448}, DT_FLOAT, false,
                                       false);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Reshape"), 0);
@@ -353,13 +353,13 @@ TEST_F(BatchMatMulToMulFusionPassTest, mmToMulFusionMatched2Success)
 }
 
 // adj_x1=true, adj_x2=true -> 2 reshapes
-TEST_F(BatchMatMulToMulFusionPassTest, mmToMulFusionMatched3Success)
+TEST_F(BatchMatMul2MulFusionPassTest, mmToMulFusionMatched3Success)
 {
     auto graph = BuildMatMulLikeGraph("mmToMulMatched3", "MatMul", {1, 9600}, {448, 1}, {9600, 448}, DT_FLOAT, true,
                                       true);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Reshape"), 2);
@@ -369,13 +369,13 @@ TEST_F(BatchMatMulToMulFusionPassTest, mmToMulFusionMatched3Success)
 // ===================== Not matched cases =====================
 
 // k != 1, no fusion
-TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusionKNot1NotChangedFail)
+TEST_F(BatchMatMul2MulFusionPassTest, bmmToMulFusionKNot1NotChangedFail)
 {
     auto graph = BuildMatMulLikeGraph("bmmToMulKNot1", "BatchMatMul", {16, 16, 16}, {16, 16, 16}, {16, 16, 16},
                                       DT_FLOAT, false, false);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Mul"), 0);
@@ -383,14 +383,14 @@ TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusionKNot1NotChangedFail)
 
 // ===================== 91095 platform =====================
 
-TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusion91095NotChangedFail)
+TEST_F(BatchMatMul2MulFusionPassTest, bmmToMulFusion91095NotChangedFail)
 {
     SetPlatformInfo91095();
     auto graph = BuildMatMulLikeGraph("bmmToMul91095", "BatchMatMul", {4800, 300, 1}, {4800, 1, 256}, {4800, 300, 256},
                                       DT_FLOAT, false, false);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Mul"), 0);
@@ -399,50 +399,50 @@ TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFusion91095NotChangedFail)
 // ===================== BatchMatMulV2 + ReduceSumD scenarios (not changed) =====================
 
 // BatchMatMulV2 --> ReduceSumD --> Output; k==1, should be blocked by BatchMatMulReduceFusionCheck
-TEST_F(BatchMatMulToMulFusionPassTest, bmmV2ToReduceSumDNotChangedFail)
+TEST_F(BatchMatMul2MulFusionPassTest, bmmV2ToReduceSumDNotChangedFail)
 {
     auto graph = BuildBatchMatMulReduceGraph("bmmV2ToReduceSumD", "BatchMatMulV2", {5120, 512, 1}, {5120, 1, 1024},
                                              {5120, 512, 1024}, {512, 1024}, DT_FLOAT16, false, false);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
 
 // BatchMatMulV2 --> ReduceSumD --> Output; k!=1
-TEST_F(BatchMatMulToMulFusionPassTest, bmmV2ToReduceSumDKNot1NotChangedFail)
+TEST_F(BatchMatMul2MulFusionPassTest, bmmV2ToReduceSumDKNot1NotChangedFail)
 {
     auto graph = BuildBatchMatMulReduceGraph("bmmV2ToReduceSumDKNot1", "BatchMatMulV2", {5120, 35, 29}, {5120, 29, 64},
                                              {5120, 35, 64}, {35, 64}, DT_FLOAT16, false, false);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
 
 // BatchMatMulV2 --> Cast32 --> ReduceSumD --> Output
-TEST_F(BatchMatMulToMulFusionPassTest, bmmV2ToCastReduceSumDNotChangedFail)
+TEST_F(BatchMatMul2MulFusionPassTest, bmmV2ToCastReduceSumDNotChangedFail)
 {
     auto graph = BuildBatchMatMulReduceGraph("bmmV2ToCastReduceSumD", "BatchMatMulV2", {5120, 512, 1}, {5120, 1, 1024},
                                              {5120, 512, 1024}, {512, 1024}, DT_FLOAT16, false, false, true);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
 
 // ===================== fp16 dtype success =====================
 
-TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFp16Success)
+TEST_F(BatchMatMul2MulFusionPassTest, bmmToMulFp16Success)
 {
     auto graph = BuildMatMulLikeGraph("bmmToMulFp16", "BatchMatMul", {4800, 300, 1}, {4800, 1, 256}, {4800, 300, 256},
                                       DT_FLOAT16, false, false);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Mul"), 1);
@@ -450,13 +450,13 @@ TEST_F(BatchMatMulToMulFusionPassTest, bmmToMulFp16Success)
 
 // ===================== 4-dim BatchMatMul success =====================
 
-TEST_F(BatchMatMulToMulFusionPassTest, bmmToMul4DimSuccess)
+TEST_F(BatchMatMul2MulFusionPassTest, bmmToMul4DimSuccess)
 {
     auto graph = BuildMatMulLikeGraph("bmmToMul4Dim", "BatchMatMul", {7200, 2, 1, 1}, {7200, 2, 1, 1}, {7200, 2, 1, 1},
                                       DT_FLOAT, false, false);
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    BatchMatMulToMulFusionPass pass;
+    BatchMatMul2MulFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Reshape"), 0);
