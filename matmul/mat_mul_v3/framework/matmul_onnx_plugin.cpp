@@ -96,7 +96,7 @@ REGISTER_CUSTOM_OP("BatchMatMulV2")
                    ge::AscendString("ai.onnx::12::MatMul"), ge::AscendString("ai.onnx::13::MatMul"),
                    ge::AscendString("ai.onnx::14::MatMul"), ge::AscendString("ai.onnx::15::MatMul"),
                    ge::AscendString("ai.onnx::16::MatMul"), ge::AscendString("ai.onnx::17::MatMul"),
-                   ge::AscendString("ai.onnx::18::MatMul")})
+                   ge::AscendString("ai.onnx::18::MatMul"), ge::AscendString("ai.onnx::19::MatMul")})
     .ParseParamsByOperatorFn(ParseParamsMatMul)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
