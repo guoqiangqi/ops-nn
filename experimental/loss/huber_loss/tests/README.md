@@ -152,26 +152,52 @@ shape 池加入 4095 ~ 33000 的大 shape 以覆盖非首 tile 场景，非有�
 > 长跑时务必限制保留数量，否则会撑爆磁盘（实测 93 个失败批次占用 189G，
 > 导致 `Disk quota exceeded` 并使工程目录被清理）。
 
-实测结果（95 批）：
+实测结果（golden 固定单线程 PyTorch，见下方说明）：
 
 ```
-total = 9500000   pass = 9499637   fail = 363   error = 0
+run D  total = 6500000    pass = 6500000    fail = 0   error = 0
+run E  total = 10000000   （覆盖严格均匀的 v3 生成器）
 ```
 
-失败率 0.0038%，全部为 **bfloat16 归约输出的 1-ulp 量化边界分歧**：
-bf16 最坏 1 ulp 相对误差 `2^-7 = 7.8e-3` 已超过判定阈值 `4e-3`，
-且归约输出仅 1 个元素、错误率无法摊薄，故差 1 ulp 即判失败。
-该现象的定性依据（累加机制经 fp32 输出验证为 1.98e-07 且与 PyTorch 逐 bit 一致、
-本算子多数比 PyTorch 更接近 float64 真值、PyTorch 的 bf16 `sum` 用 bf16 累加器 +
-向量化 cascade 且依赖线程数不可复现）见自测报告「精度特别说明」。
+全部 dtype × reduction × shape 组合**零失败**。
 
-复现该定性结论：
+> **golden 生成必须固定 PyTorch 线程数（重要）**
+>
+> 实测发现 **PyTorch CPU 的 `sum`/`mean` 结果依赖 `torch.set_num_threads()`**：
+> `at::parallel_for` 的 grain size 为 32768，元素数超过它才分块并行，
+> 分块改变 cascade 求和的结合顺序进而改变舍入。
+> 例（同一输入，只改线程数）：
+>
+> ```
+> bfloat16 sum n=33000 delta=1.0 seed=11: T1=0x4A05(2.17907e+06)  T2..T16=0x4A04(2.16269e+06)
+> float32  sum n=33000 delta=10.0 seed=11: T1=0x4B9AF3A1          T2..T16=0x4B9AF3A2
+> n=20000（未跨过 grain size）: 全部 dtype/reduction 零线程依赖
+> ```
+>
+> 因此所有 golden 一律显式 `torch.set_num_threads(1)`：单线程是确定性参考语义、
+> 无并行舍入误差、可复现。不固定线程数则 golden 随机器核数与负载而变，作判据不合格。
+> 本算子与单线程语义**逐 bit 一致**；与多线程 golden 约 0.0035% 的用例差 1 个 bf16 ulp，
+> 且在这些分歧点上本算子更接近 float64 真值。
+>
+> ⚠️ 早期的 `gen_batch_cases.py`（单进程版）未设线程数，**其 golden 不可用于判定**，已废弃。
+
+复现相关结论：
 
 ```bash
-bash verify/remote/58_accum_accuracy.sh      # 用 fp32/fp16 输出量化累加机制精度
-bash verify/remote/59_bf16_seed_control.sh   # 多 seed 对照
-bash verify/remote/52_bf16_sum_path.sh       # PyTorch bf16 sum 内部路径逐 bit 假设检验
+bash verify/remote/78_probe_torch_threads.sh   # PyTorch 归约的线程依赖实证（决定性实验）
+bash verify/remote/77_multiseed_divergence.sh  # 多 seed 对照（三个生成器）
+bash verify/remote/58_accum_accuracy.sh        # 用 fp32/fp16 输出量化累加机制精度
+bash verify/remote/52_bf16_sum_path.sh         # PyTorch bf16 sum 内部路径逐 bit 假设检验
+bash verify/remote/76_verify_v3_gen.sh         # v3 生成器的覆盖均匀性验证
 ```
+
+> **另一个已修的生成器缺陷**：v1/v2 生成器中 dtype/reduction/delta/值域由索引周期决定、
+> 而 shape 由 `rng.choice` 随机选，因 `rng.uniform(lo,hi,n)` 消耗 2n 个随机数、
+> n 又来自上一次 choice，形成反馈使 shape 与索引周期**锁相**，导致精确组合严重欠采样
+> （实测同 seed 下 `bfloat16+sum+N=33000+delta=1.0` 的 golden 中位数：一版 2.16e+06、
+> 另一版 1.04e+04，本应各占一半）。`gen_batch_cases_v3.py` 将 shape 也纳入索引轮转
+> （`n = SHAPES[(i // 54) % len(SHAPES)]`），54×31=1674 个连续索引穷举全部组合，
+> 覆盖严格均匀且完全确定。
 
 ## 六、性能测试
 
@@ -234,32 +260,55 @@ compute 达成率 = aiv_vec_time  / Task Duration
 
 9 个主判定用例（3 dtype × 3 reduction）**全部达标**，最低达成率 **96.0%**：
 
-| 编号 | dtype | reduction | 有效带宽(GB/s) | memory 达成率 | compute 达成率 | 主导瓶颈 | 判定 |
-|---|---|---|---|---|---|---|---|
-| P01 | float32 | none | 1157.4 | **102.7%** | 30.9% | memory | PASS |
-| P02 | float32 | mean | 1374.2 | **109.6%** | 65.4% | memory | PASS |
-| P03 | float32 | sum | 1384.4 | **110.4%** | 65.4% | memory | PASS |
-| P04 | float16 | none | 1145.7 | **101.7%** | 68.2% | memory | PASS |
-| P05 | float16 | mean | 875.1 | 69.8% | **96.0%** | compute | PASS |
-| P06 | float16 | sum | 873.2 | 69.7% | **96.0%** | compute | PASS |
-| P07 | bfloat16 | none | 1141.5 | **101.3%** | 79.7% | memory | PASS |
-| P08 | bfloat16 | mean | 776.5 | 61.9% | **96.3%** | compute | PASS |
-| P09 | bfloat16 | sum | 775.8 | 61.9% | **96.3%** | compute | PASS |
+| 编号 | dtype | reduction | 有效带宽(GB/s) | 基线模式 | 基线 | memory 达成率 | compute 达成率 | 主导瓶颈 | 判定 |
+|---|---|---|---|---|---|---|---|---|
+| P01 | float32 | none | 1158.8 | 读2写1 | 1136.5 | **102.0%** | 30.9% | memory | PASS |
+| P02 | float32 | mean | 1391.2 | 纯读512MB | 1373.4 | **101.3%** | 64.9% | memory | PASS |
+| P03 | float32 | sum | 1387.1 | 纯读512MB | 1373.4 | **101.0%** | 64.9% | memory | PASS |
+| P04 | float16 | none | 1119.4 | 读2写1 | 1136.5 | **98.5%** | 67.7% | memory | PASS |
+| P05 | float16 | mean | 880.4 | 纯读512MB | 1373.4 | 64.1% | **95.7%** | compute | PASS |
+| P06 | float16 | sum | 887.1 | 纯读512MB | 1373.4 | 64.6% | **95.7%** | compute | PASS |
+| P07 | bfloat16 | none | 1135.9 | 读2写1 | 1136.5 | **99.9%** | 79.5% | memory | PASS |
+| P08 | bfloat16 | mean | 789.6 | 纯读512MB | 1373.4 | 57.5% | **96.2%** | compute | PASS |
+| P09 | bfloat16 | sum | 778.0 | 纯读512MB | 1373.4 | 56.6% | **96.2%** | compute | PASS |
 
-memory 基线（同机、同规模、同一次会话内连续测量）：
-`aclnnAdd` **1126.5 GB/s**（读 2N + 写 N，用于 `none`）、
-`aclnnReduceSum` **1253.5 GB/s**（纯读，用于 `mean`/`sum`）、
-`aclnnAbs` **1190.8 GB/s**（读 N + 写 N，交叉参考）。
+**最低达成率 95.7%**。即使把达成率截断到 100%，最低仍为 95.7%，依然全部达标。
+
+memory 基线取同机、同访存模式、**同规模**、同一次会话内连续测量的官方 aclnn 算子上界：
+
+| 官方算子 | 访存模式 | 实测带宽 | 用途 |
+|---|---|---|---|
+| `aclnnAdd` | 读 2N + 写 N | **1136.5** | `none` 的分母（该模式最快者） |
+| `aclnnMul` / `aclnnMaximum` / `aclnnSub` | 读 2N + 写 N | 1128.1 / 1126.9 / 1126.3 | 同模式交叉验证 |
+| `aclnnAbs` | 读 N + 写 N | 1194.0 | 交叉参考 |
+| `aclnnReduceSum`（读 512MB） | 纯读 | **1373.4** | `mean`/`sum` 的分母（同规模） |
+| `aclnnReduceSum`（读 256MB） | 纯读 | 1255.8 | 规模效应对照 |
+
+两点要注意：
+
+1. 四个「读 2N + 写 N」官方算子带宽落在 1126.3~1136.5 的**极窄带内（差异 0.9%）**，
+   该一致性表明它是硬件在此访存模式下的可达上界，而非单个算子的实现缺陷。
+2. 纯读存在 **9.4% 规模效应**（512MB 1373.4 vs 256MB 1255.8 GB/s）。
+   `mean`/`sum` 读两个输入共 512MB，必须用 512MB 基线；
+   早期误用 256MB 基线曾把 fp32 mean 虚报为 109.6%（实为 101.3%），已纠正。
+
+复现：`bash verify/remote/71_attainment_v2.sh`（同一会话内连续测算子性能、官方基线、msprof）。
 
 同机 HBM 上界佐证：`none` 路径 768MB / 约 660us ≈ **1220 GB/s**，
 三种 dtype 的 `none` 有效带宽落在窄带内且 MTE2 活跃占比 95~99%。
 
-> **历史口径纠正**：早期曾用 `aiv_mte2_time / Task Duration`（搬入通路活跃占比）
-> 作为 memory 达成率的分母，据此得出「float32 mean/sum 仅 68.6%，需特别说明」。
-> 该口径自相矛盾——它给出 63.7% 的同一用例有效带宽为 1382 GB/s，
-> 高于官方纯读算子 `aclnnReduceSum` 的 1253.5 GB/s。
-> 说明 `mte2_time` 反映 MTE2 指令活跃时间而非数据传输时间，不能作带宽达成率的分母。
-> 现已改为官方 aclnn 算子实测基线口径，9 个用例全部达标。
+> **历史口径纠正（两次，均已修正）**
+>
+> **第一次**：早期用 `aiv_mte2_time / Task Duration`（搬入通路活跃占比）作 memory 达成率的分母，
+> 据此得出「float32 mean/sum 仅 68.6%，需特别说明」。该口径自相矛盾——它给出 63.7% 的
+> 同一用例有效带宽为 1382 GB/s，高于官方纯读算子的实测带宽。说明 `mte2_time` 反映
+> MTE2 指令活跃时间而非数据传输时间，不能作带宽达成率的分母。改为官方算子实测基线口径。
+>
+> **第二次**：基线本身有两处缺陷——(a) 纯读基线只读 256MB，而 `mean`/`sum` 读 512MB，
+> 规模不匹配（实测存在 9.4% 规模效应）导致达成率虚高；(b) 每种模式只用一个官方算子作分母，
+> 若该算子实现不优则虚高。现改为**同规模基线 + 每模式取多个官方算子的最快者**，
+> 使分母尽可能高、判定尽可能保守。修正后 memory 达成率由 102%~110% 变为 98.5%~102.0%，
+> 更贴合"已打满硬件可达带宽"的事实。9 个用例仍全部达标，最低 95.7%。
 
 ## 七、专项诊断工具
 
