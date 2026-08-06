@@ -25,16 +25,19 @@ using namespace AscendC;
 
 #ifdef DTYPE_Y1
 using ExtendConvTransposeY1Type = DTYPE_Y1;
+#define EXTEND_CONV_TRANSPOSE_INIT_OP(op) \
+    op.Init(filter, x, y0, workSpace, &tilingData, bias, scale0, y1, scale1)
 #else
 // y1 is optional. Reuse y0's type for single-output compile variants; the
-// runtime path below never touches y1 when its GM address is null.
+// single-output initialization keeps the original resource layout and call path.
 using ExtendConvTransposeY1Type = DTYPE_Y0;
+#define EXTEND_CONV_TRANSPOSE_INIT_OP(op) op.Init(filter, x, y0, workSpace, &tilingData, bias, scale0)
 #endif
 
 #define EXTEND_CONV_TRANSPOSE_RUN_OP(...)                                      \
     do {                                                                       \
         __VA_ARGS__ op;                                                        \
-        op.Init(filter, x, y0, workSpace, &tilingData, bias, scale0, y1, scale1); \
+        EXTEND_CONV_TRANSPOSE_INIT_OP(op);                                      \
         op.Process();                                                          \
     } while (0)
 
