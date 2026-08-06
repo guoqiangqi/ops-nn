@@ -73,8 +73,9 @@ def _kernel_compute(
     if scale is not None:
         if scale.dtype in (np.int64, np.uint64):
             scale = u64_to_deq_scale(scale)
-        B, M, N = mm_out.shape
-        mm_out = mm_out.transpose(1, 0, 2).reshape(M, B * N)
+        mm_out = np.transpose(mm_out, axes=list(perm_y))
+        M, B, N = mm_out.shape
+        mm_out = mm_out.reshape(M, B * N)
         scale_f = scale.astype(comp_dtype).reshape(1, B * N)
         mm_out = mm_out * scale_f
         mm_out = np.sign(mm_out) * np.floor(np.abs(mm_out) + 0.5)
