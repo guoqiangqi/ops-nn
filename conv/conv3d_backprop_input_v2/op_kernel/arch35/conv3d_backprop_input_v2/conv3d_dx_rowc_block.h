@@ -411,9 +411,7 @@ protected:
             this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
         }
 
-        this->dedx_.template Iterate<false>(false, false);
-        this->dedx_.template GetTensorC<false>(this->yGm_[this->offsetC_], 0);
-        this->dedx_.ctx.isFirstIter_ = true;
+        this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, false, false);
     }
 
     __aicore__ inline void CalBasicBlock()

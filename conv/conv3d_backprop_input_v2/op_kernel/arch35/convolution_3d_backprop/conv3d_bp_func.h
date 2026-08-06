@@ -1085,6 +1085,9 @@ struct IterateAll {
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.enableSplitK_) {
                 CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
+            } else if (self->ctx.mIter_ == 1 && self->ctx.nIter_ == 1) {
+                self->template Iterate<sync>(false, hasBias);
+                self->template GetTensorC<sync>(output, enAtomic);
             } else {
                 while (self->template Iterate<sync>(false, hasBias)) {
                     self->template VecPreProcess<sync>(output, enAtomic);
