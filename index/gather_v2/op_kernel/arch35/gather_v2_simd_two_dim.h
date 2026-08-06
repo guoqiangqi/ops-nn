@@ -103,6 +103,9 @@
      event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
      SetFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
      WaitFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
+     for (int64_t i = 0; i < 40; i++) {
+      AscendC::PRINTF("\n\n---CopyOut--GetBlockIdx():%d\n-----yLocal(%ld):%d\n", GetBlockIdx(), i, yLocal.GetValue(i));
+     }
      DataCopyPad(yGm_[offset], yLocal, dataCoptExtParams);
      inQueue_.FreeTensor(yLocal);
  }
@@ -116,6 +119,7 @@
        indicesOffsetBase_ = idx;
        curIndexSize_ = copyLen;
        LocalTensor<INDICES_T> tmpLocal = indexBuf_.Get<INDICES_T>();
+       AscendC::PRINTF("\n\n---CopyInIndices--GetBlockIdx():%ld\n-----indicesOffsetBase_:%ld\n", GetBlockIdx(), indicesOffsetBase_);
        CopyIn(tmpLocal, indicesGm_, indicesOffsetBase_, 1, copyLen);
  
        event_t eventIdMTE2toS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
@@ -123,6 +127,7 @@
        WaitFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
     }
     LocalTensor<INDICES_T> indexLocal = indexBuf_.Get<INDICES_T>();
+    AscendC::PRINTF("\n\n---indexLocal.GetValue--GetBlockIdx():%ld\n-----idx:%ld\n-----indicesOffsetBase_:%ld\n-----idx - indicesOffsetBase_:%ld\n", GetBlockIdx(), idx, indicesOffsetBase_, idx - indicesOffsetBase_);
     return indexLocal.GetValue(idx - indicesOffsetBase_);
  }
  template <typename INDICES_T>
@@ -141,6 +146,7 @@
    int64_t loopNum = (currentCoreElements + onceMaxRows - 1) / onceMaxRows;
  
    int64_t indiceEndIdx = yEnd;
+   AscendC::PRINTF("\n\n-----GetBlockIdx():%ld\n-----loopNum:%ld\n", GetBlockIdx(), loopNum);
    for (int64_t i = 0; i < loopNum; i++) {
       int64_t rows = (i == loopNum - 1) ? (currentCoreElements - i * onceMaxRows) : onceMaxRows;
       int64_t cols = tilingData_->innerSize;
@@ -163,6 +169,7 @@
         }
         int64_t xIndex = index * tilingData_->innerSize;
         int64_t offset = xIndex * tilingData_->dtypeSize;
+        AscendC::PRINTF("\n\n---CopyInX--GetBlockIdx():%ld\n-----i:%ld\n-----j:%ld\n-----offset:%ld\n-----tilingData_->innerSize:%ld\n-----tilingData_->dtypeSize:%ld\n", GetBlockIdx(), i, j, offset, tilingData_->innerSize, tilingData_->dtypeSize);
         if (likely(index >= 0 && index < tilingData_->gatherDimSize)) {
             if (unlikely(xIndex == preIdx0 || xIndex == preIdx1 ||xIndex == preIdx2)) {
                 event_t eventIdMTE2toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
@@ -185,6 +192,7 @@
       }
      inQueue_.EnQue<int8_t>(xLocal);
      int64_t yOffset = (yStart + i * onceMaxRows) * tilingData_->innerSize * tilingData_->dtypeSize;
+     AscendC::PRINTF("\n\n---CopyOut--GetBlockIdx():%ld\n-----i:%ld\n-----yOffset:%ld\n-----rows:%ld\n-----cols * tilingData_->dtypeSize:%ld\n", GetBlockIdx(), i, yOffset, rows, cols * tilingData_->dtypeSize);
      CopyOut(yOffset, rows, cols * tilingData_->dtypeSize);
    }
  }
