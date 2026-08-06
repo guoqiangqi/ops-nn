@@ -22,6 +22,7 @@
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 #include "util/math_util.h"
 #include "avg_pool_3d_grad_tiling.h"
 
@@ -32,6 +33,7 @@ constexpr int32_t kAvgPool3DGradDedyInputIdx = 1;
 
 namespace optiling {
 using namespace avgPool3DTilingCompileInfo;
+using Ops::NN::Optiling::TilingRegistry;
 // AvgPool3DGrad for vector
 constexpr int64_t GRAD_SHAPE = 5;
 constexpr int64_t ATTR_SIZE = 3;
