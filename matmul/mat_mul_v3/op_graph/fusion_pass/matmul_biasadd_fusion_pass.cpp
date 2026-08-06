@@ -49,6 +49,10 @@ constexpr int64_t k2D = 2;
 constexpr char kOpTypeBiasAdd[] = "BiasAdd";
 constexpr char kOpTypeAdd[] = "Add";
 constexpr char kAttrHasBias[] = "has_bias";
+constexpr char kAttrAdjX1[] = "adj_x1";
+constexpr char kAttrAdjX2[] = "adj_x2";
+constexpr char kAttrTransposeX1[] = "transpose_x1";
+constexpr char kAttrTransposeX2[] = "transpose_x2";
 
 bool IsTargetVersion()
 {
@@ -236,8 +240,8 @@ void CopyNodeAttrsAndDescs(const GNode& matmulOpNode, const GNode& biasDataNode,
                            const AscendString& opTypeStr)
 {
     bool isBatch = IsBatchOpType(opTypeStr);
-    const char* transAttr1 = isBatch ? "adj_x1" : "transpose_x1";
-    const char* transAttr2 = isBatch ? "adj_x2" : "transpose_x2";
+    const char* transAttr1 = isBatch ? kAttrAdjX1 : kAttrTransposeX1;
+    const char* transAttr2 = isBatch ? kAttrAdjX2 : kAttrTransposeX2;
 
     bool transX1 = false;
     bool transX2 = false;
@@ -269,18 +273,20 @@ void CopyNodeAttrsAndDescs(const GNode& matmulOpNode, const GNode& biasDataNode,
     }
 }
 
-GNode CreateMatMulNodeWithBias(const GraphPtr& graph, GNode& matmulOpNode, GNode& biasDataNode)
+GNode CreateMatMulNodeWithBias(const GraphPtr& graph, const GNode& matmulOpNode, GNode& biasDataNode)
 {
     AscendString opTypeStr;
-    matmulOpNode.GetType(opTypeStr);
+    FUSION_PASS_CHECK(matmulOpNode.GetType(opTypeStr) != GRAPH_SUCCESS, OPS_LOG_E(kPassName, "Get matmul type failed."),
+                      return GNode());
 
     AscendString matmulName;
-    matmulOpNode.GetName(matmulName);
+    FUSION_PASS_CHECK(matmulOpNode.GetName(matmulName) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get matmul name failed."), return GNode());
 
     bool isBatch = IsBatchOpType(opTypeStr);
     bool hasOffsetW = HasOffsetWInput(opTypeStr);
-    const char* transAttr1 = isBatch ? "adj_x1" : "transpose_x1";
-    const char* transAttr2 = isBatch ? "adj_x2" : "transpose_x2";
+    const char* transAttr1 = isBatch ? kAttrAdjX1 : kAttrTransposeX1;
+    const char* transAttr2 = isBatch ? kAttrAdjX2 : kAttrTransposeX2;
 
     std::vector<ge::es::CompliantNodeBuilder::IrInputDef> inputs = {
         {"x1", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
@@ -356,7 +362,7 @@ void RelinkOutputEdges(const GraphPtr& graph, GNode& addOpNode, GNode& newMatmul
     }
 }
 
-void TransferCtrlEdges(const GraphPtr& graph, GNode& addOpNode, GNode& newMatmulOpNode)
+void TransferCtrlEdges(const GraphPtr& graph, const GNode& addOpNode, GNode& newMatmulOpNode)
 {
     for (auto& srcNodePtr : addOpNode.GetInControlNodes()) {
         if (srcNodePtr != nullptr) {
@@ -398,7 +404,8 @@ Status CommitFusion(const GraphPtr& graph, GNode& addOpNode, int32_t matmulInput
     GNode biasDataNode = *biasDataNodePtr;
 
     AscendString matmulName;
-    oldMatmulOpNode.GetName(matmulName);
+    FUSION_PASS_CHECK(oldMatmulOpNode.GetName(matmulName) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get matmul name failed."), return GRAPH_FAILED);
 
     GNode newMatmulOpNode = CreateMatMulNodeWithBias(graph, oldMatmulOpNode, biasDataNode);
 
