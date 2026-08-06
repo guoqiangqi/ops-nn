@@ -15,5 +15,5 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/arch35/fused_bias_leaky_relu_tiling_arch35.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/fused_bias_leaky_relu_infershape.cpp
         )
-    AddOpTestCase(fused_bias_leaky_relu "ascend950" "-DDTYPE_X=float" "${fused_bias_leaky_relu_tiling_files}")
+    AddOpTestCase(fused_bias_leaky_relu "ascend950pr_9599" "-DDTYPE_X=float" "${fused_bias_leaky_relu_tiling_files}")
 endif()
