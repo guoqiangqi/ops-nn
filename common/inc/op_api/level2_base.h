@@ -12,7 +12,7 @@
 #define LEVEL2_BASE_H_
 
 #include <algorithm>
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/platform.h"
