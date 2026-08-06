@@ -23,6 +23,7 @@
 #include "register/op_impl_registry.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "register/tilingdata_base.h"
+#include "version/metadef_version.h"
 
 namespace optiling {
 using namespace Ops::NN::Optiling;
@@ -105,6 +106,7 @@ private:
     ge::graphStatus GetTilingParam();
     ge::graphStatus DoSimdTiling();
     ge::graphStatus DoDeterministicTiling();
+    bool IsPcieThrough();
     void SetTilingData();
 
     bool oneCoreTemp{false};
