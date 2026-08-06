@@ -555,13 +555,15 @@ static bool CheckFormat(const aclTensor* input, const aclTensorList* params, con
         }
     }
 
-    for (uint64_t i = 0; i < hx->Size(); i++) {
-        if (op::IsPrivateFormat((*hx)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hx don't support private format.");
-            return false;
+    if (hx != nullptr) {
+        for (uint64_t i = 0; i < hx->Size(); i++) {
+            if (op::IsPrivateFormat((*hx)[i]->GetStorageFormat())) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hx don't support private format.");
+                return false;
+            }
         }
     }
-
+    
     if (op::IsPrivateFormat(output->GetStorageFormat())) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "output don't support private format.");
         return false;
@@ -584,9 +586,9 @@ static bool CheckFormat(const aclTensor* input, const aclTensorList* params, con
         }
     }
 
-    for (size_t i = 0; i < iOut->Size(); i++) {
-        if (op::IsPrivateFormat((*iOut)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "iOut don't support private format.");
+    for (size_t i = 0; i < jOut->Size(); i++) {
+        if (op::IsPrivateFormat((*jOut)[i]->GetStorageFormat())) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "jOut don't support private format.");
             return false;
         }
     }
