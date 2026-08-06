@@ -51,6 +51,7 @@ private:
                                                         const int64_t stride);
     __aicore__ inline void DoPostTranspose(LocalTensor<T>& dstTensor, LocalTensor<T>& srcTensor,
                                            const int64_t mfactor);
+    __aicore__ inline void ProcessOneRound(const int64_t mi, const int64_t mfactor);
 
 private:
     const TilingDataT* __restrict td_;

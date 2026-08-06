@@ -200,11 +200,24 @@ TILING_DATA_FIELD_DEF(int32_t, backwardMfactor);
 TILING_DATA_FIELD_DEF(int32_t, backwardNfactor);
 TILING_DATA_FIELD_DEF(int32_t, backwardCacheBufferCountMain);
 TILING_DATA_FIELD_DEF(int32_t, backwardResultCacheIDMain);
-TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
-TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
-TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
+    TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
+    TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
+    TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
+    // Transpose RegBase backward fields (for transpose+recompute template)
+    TILING_DATA_FIELD_DEF(int64_t, transposeNfactorBlockAligned);
+    TILING_DATA_FIELD_DEF(int64_t, transposeMfactorBlockAligned);
+    TILING_DATA_FIELD_DEF(int64_t, transposeMAlign);
+    TILING_DATA_FIELD_DEF(int64_t, transposeBlockFormer);
+    TILING_DATA_FIELD_DEF(int64_t, transposeBlockTail);
+    TILING_DATA_FIELD_DEF(int64_t, transposeMLoopMain);
+    TILING_DATA_FIELD_DEF(int64_t, transposeMLoopTail);
+    TILING_DATA_FIELD_DEF(int64_t, transposeMTailMain);
+    TILING_DATA_FIELD_DEF(int64_t, transposeMTailTail);
+    TILING_DATA_FIELD_DEF(int64_t, transposeBlockDim);
+    TILING_DATA_FIELD_DEF(float, transposeCoefficient);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(LayerNormGradV3_500, LayerNormGradV3TilingDataRecompute)
+REGISTER_TILING_DATA_CLASS(LayerNormGradV3_900, LayerNormGradV3TilingDataRecompute)
 
 // LayerNormGradV3TilingDataGroupedReduceBigM
 BEGIN_TILING_DATA_DEF(LayerNormGradV3TilingDataGroupedReduceBigM)
@@ -327,7 +340,8 @@ enum class LNGTemplateKey : int {
     RECOMPUTE = 5,
     GROUPED_REDUCE_BIG_M = 6,
     GROUPED_REDUCE_BIG_N = 7,
-    TRANSPOSE_REGBASE = 8
+    TRANSPOSE_REGBASE = 8,
+    TRANSPOSE_RECOMPUTE = 9
 };
 
 struct ParamsLayerNormGradV3 {
@@ -503,6 +517,26 @@ public:
     {}
     ~LayerNormGradV3TransposeRegBaseTiling() override = default;
     LayerNormGradV3TilingDataGroupedReduceBigM td_;
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+
+private:
+    ge::graphStatus GammaBetaKernelTiling();
+    ge::graphStatus BackwardKernelTiling();
+};
+
+class LayerNormGradV3TransposeRecomputeTiling : public LayerNormGradV3TilingBase {
+public:
+    explicit LayerNormGradV3TransposeRecomputeTiling(gert::TilingContext* context)
+        : LayerNormGradV3TilingBase(context)
+    {}
+    ~LayerNormGradV3TransposeRecomputeTiling() override = default;
+    LayerNormGradV3TilingDataRecompute td_;
 
 protected:
     bool IsCapable() override;
