@@ -245,6 +245,12 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
                                                  static_cast<uint64_t>(BYTE_BLOCK));
         availableL1size -= biasSize;
     }
+
+    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+        scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * l0Params.baseN;
+        availableL1size -= scaleSize;
+    }
+
     uint32_t curBaseM = kernelSplitPara_.splitHiWi > bestBaseMN ? bestBaseMN : kernelSplitPara_.splitHiWi;
     int32_t curHo = CalFmapHForKernelSplit(curBaseM);
     uint64_t a1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo * runInfo_.dedy_w * blockSize_;
