@@ -58,7 +58,7 @@ bool DeformableConv2dBackwardChecker::CheckDtypeValid()
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor_.input, DTYPE_SUPPORT_LIST, return false);
 
-    //所有输入类型要求跟inputTensor_.input一致
+    // 所有输入类型要求跟inputTensor_.input一致
     OP_CHECK_DTYPE_NOT_MATCH(outputTensor_.gradInput, inputTensor_.input->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(outputTensor_.gradWeight, inputTensor_.input->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(outputTensor_.gradOffset, inputTensor_.input->GetDataType(), return false);
