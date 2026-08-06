@@ -659,6 +659,18 @@ void ScatterUpdateTiling::DoDeterministicTiling()
     }
 }
 
+bool ScatterUpdateTiling::IsPcieThrough()
+{
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
+    bool result = context_->GetPcieThroughFlag();
+    OP_LOGD(context_, "IsPcieThrough:%s", (result ? "true" : "false"));
+    return context_->GetPcieThroughFlag();
+#else
+    OP_LOGD(context_, "IsPcieThrough:false");
+    return false;
+#endif
+}
+
 ge::graphStatus ScatterUpdateTiling::DoOpTiling()
 {
     uint64_t totalSize = varShape_[1] * indicesSize_;
@@ -666,6 +678,11 @@ ge::graphStatus ScatterUpdateTiling::DoOpTiling()
         usedCoreNum_ = 1;
         SetTilingData();
         return ge::GRAPH_SUCCESS;
+    }
+
+    bool isPcieThrough = IsPcieThrough();
+    if (isPcieThrough && isDeterministic_) {
+        isDeterministicSplitCol_ = 1;
     }
 
     if (isDeterministic_) {
@@ -678,7 +695,7 @@ ge::graphStatus ScatterUpdateTiling::DoOpTiling()
     }
 
     CalcMask();
-    if (isMask_ == 1UL) {
+    if (!isPcieThrough && isMask_ == 1UL) {
         DoMaskSimdTiling();
         SetTilingData();
         return ge::GRAPH_SUCCESS;
@@ -686,6 +703,11 @@ ge::graphStatus ScatterUpdateTiling::DoOpTiling()
 
     isSort_ = indicesSize_ > varShape_[0] ? 1 : 0;
     isSort_ = indicesSize_ >= MIN_SIZE_SORT_INDICES_64 ? isSort_ : 0;
+
+    if (isPcieThrough) {
+        isSimt_ = false;
+        isSort_ = 0;
+    }
 
     if (!isSimt_) {
         templateKey_ = UPDATES_IN_SIMD;
