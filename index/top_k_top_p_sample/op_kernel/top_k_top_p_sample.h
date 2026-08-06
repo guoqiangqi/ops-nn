@@ -258,7 +258,7 @@ private:
         for (uint32_t row = 0; row < this->rtCoreRowNum; row++) {
             uint32_t temp = topKGlobal.GetValue(row); // 自GM取当前行logits的k值
             uint32_t topKMax = this->rowLen > TOPK_MAX ? TOPK_MAX : this->rowLen;
-            if (temp > topKMax) { // k值大于1024 or s[b], topK不使能
+            if (temp == 0 || temp > topKMax) { // k<=0或k值大于topKMax, topK不使能
                 this->rowIdToppList[row] = 1;
             } else {
                 this->rowIdTopkList[row] = 1;
