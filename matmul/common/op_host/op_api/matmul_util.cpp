@@ -872,7 +872,7 @@ static bool TryReshape3DLastDimSlice(const aclTensor*& self, aclOpExecutor* exec
 /*
    判断是否满足左矩阵非连续Slice
 */
-bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2)
+bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
 {
     if (!IsUseNonContiguous(self)) {
         return false;
@@ -881,6 +881,11 @@ bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2)
     if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
         self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         OP_LOGI("Format NZ is not supported for slice.");
+        return false;
+    }
+    // 高精度模式开启 不支持
+    if (cubeMathType == USE_FP32_ADD) {
+        OP_LOGI("High precision mode (USE_FP32_ADD) is not supported for slice.");
         return false;
     }
     // slice场景下，增加dtype判断，仅支持左右矩阵dtype相同
@@ -1272,7 +1277,7 @@ const aclTensor* ExecMmOpWithBias(const aclTensor* self, const aclTensor* mat2, 
     CHECK_RET(mat2 != nullptr, nullptr);
     CHECK_RET(CheckDtypeValid(self, mat2, bias, nullptr, cubeMathType), nullptr);
     // 左输入矩阵非连续
-    bool isSelfSlice = IsSliceNonContiguous(self, mat2);
+    bool isSelfSlice = IsSliceNonContiguous(self, mat2, cubeMathType);
     if (isSelfSlice) {
         TryReshape3DLastDimSlice(self, executor);
     }
@@ -1428,7 +1433,7 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
   */
 
     // 左输入矩阵非连续
-    bool isSelfSlice = IsSliceNonContiguous(self, mat2);
+    bool isSelfSlice = IsSliceNonContiguous(self, mat2, cubeMathType);
     if (isSelfSlice) {
         TryReshape3DLastDimSlice(self, executor);
     }
