@@ -177,8 +177,19 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
                     DIV_T iw0 = StartIndexOut2In<DIV_T>(ow, inW, magicOsizeW, shiftOsizeW);
                     DIV_T iw1 = EndIndexOut2In<DIV_T>(ow, outW, inW, magicOsizeW, shiftOsizeW);
                     DIV_T kW = iw1 - iw0;
-                    gradient += static_cast<float>(gradY[ohBase + static_cast<INDEX_T>(ow)]) * invKDH /
-                                static_cast<float>(kW);
+                    if constexpr (std::is_same<VALUE_T, float>::value) {
+                        // float: mul-by-reciprocal is within 1 ulp (1e-7 rel),
+                        // far below the 0.01% float tolerance.
+                        gradient += static_cast<float>(gradY[ohBase + static_cast<INDEX_T>(ow)]) * invKDH /
+                                    static_cast<float>(kW);
+                    } else {
+                        // bf16/half: divide in the same order as the golden
+                        // gradY/(kD*kH*kW) so the quantized output stays
+                        // bit-exact; mul-by-reciprocal would round to a
+                        // different bf16 grid point on some inputs.
+                        gradient += static_cast<float>(gradY[ohBase + static_cast<INDEX_T>(ow)]) /
+                                    static_cast<float>(kD * kH * kW);
+                    }
                 }
             }
         }
@@ -258,8 +269,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
                     DIV_T iw0 = StartIndexOut2In<DIV_T>(ow, inW, magicOsizeW, shiftOsizeW);
                     DIV_T iw1 = EndIndexOut2In<DIV_T>(ow, outW, inW, magicOsizeW, shiftOsizeW);
                     DIV_T kW = iw1 - iw0;
-                    gradient += static_cast<float>(gradY[ohBase + static_cast<INDEX_T>(ow) * static_cast<INDEX_T>(cDims)]) *
-                                invKDH / static_cast<float>(kW);
+                    if constexpr (std::is_same<VALUE_T, float>::value) {
+                        gradient += static_cast<float>(gradY[ohBase + static_cast<INDEX_T>(ow) * static_cast<INDEX_T>(cDims)]) *
+                                    invKDH / static_cast<float>(kW);
+                    } else {
+                        gradient += static_cast<float>(gradY[ohBase + static_cast<INDEX_T>(ow) * static_cast<INDEX_T>(cDims)]) /
+                                    static_cast<float>(kD * kH * kW);
+                    }
                 }
             }
         }
@@ -487,14 +503,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
     // The two degenerate output axes (extent 1) each have a single output point
     // spanning the whole input axis, so their receptive-field counts are the full
     // input extents. Their product is loop-invariant across the whole kernel.
-    float invConst = 1.0f;
-    if constexpr (AXIS == 0) {
-        invConst = 1.0f / static_cast<float>(static_cast<DIV_T>(inH) * static_cast<DIV_T>(inW));
-    } else if constexpr (AXIS == 1) {
-        invConst = 1.0f / static_cast<float>(static_cast<DIV_T>(inD) * static_cast<DIV_T>(inW));
-    } else {
-        invConst = 1.0f / static_cast<float>(static_cast<DIV_T>(inD) * static_cast<DIV_T>(inH));
-    }
+    // The two degenerate output axes (extent 1) each have a single output point
+    // spanning the whole input axis, so their receptive-field counts are the full
+    // input extents. Their product is loop-invariant across the whole kernel and
+    // is used as the divisor below, matching the golden per-term division
+    // gradY / (kD*kH*kW) so bf16 outputs stay bit-exact with the reference.
+    const DIV_T degSize = (AXIS == 0) ? (inH * inW) : ((AXIS == 1) ? (inD * inW) : (inD * inH));
 
     // Only one output axis has extent > 1, so the stride between consecutive
     // output points on that axis is 1 (NCDHW) or cDims (NDHWC), regardless of AXIS.
@@ -549,7 +563,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
             const DIV_T i0 = StartIndexOut2In<DIV_T>(oi, inAxis, magicOsize, shiftOsize);
             const DIV_T i1 = EndIndexOut2In<DIV_T>(oi, outAxis, inAxis, magicOsize, shiftOsize);
             const INDEX_T outIdx = base + static_cast<INDEX_T>(oi) * static_cast<INDEX_T>(outStride);
-            gradient += static_cast<float>(gradY[outIdx]) * invConst / static_cast<float>(i1 - i0);
+            // Single per-term float division, same order as the golden
+            // gradY / (kD*kH*kW). This keeps bf16 outputs bit-exact with the
+            // reference; the pre-computed reciprocal form would differ by 1 ulp
+            // per term and round to a different bf16 grid point on some inputs.
+            gradient += static_cast<float>(gradY[outIdx]) / static_cast<float>(degSize * (i1 - i0));
         }
         gradX[index] = static_cast<VALUE_T>(gradient);
     }
@@ -664,9 +682,15 @@ __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST
 
     // The single-axis kernels do not consult the lookup tables, so only the
     // general path pays the table-building cost, which is O(inD+inH+inW+outD+outH+outW).
+    // The LUT path accumulates gradY * invKDH * invKW, which differs from the
+    // golden gradY/(kD*kH*kW) by 1 ulp per term. For float that is ~1e-7 relative,
+    // far below tolerance, but for bf16/half a 1 ulp difference can round the
+    // quantized output to a different grid point (0.4% > 0.1% tolerance), so the
+    // LUT is only enabled for float; bf16/half use the division-based path.
     const bool isSingleAxis = (outH == 1 && outW == 1) || (outD == 1 && outW == 1) || (outD == 1 && outH == 1);
     const DIV_T lutEntries = (inD + inH + inW) * static_cast<DIV_T>(2) + outD + outH + outW;
-    const bool useLut = !isSingleAxis && lutEntries <= static_cast<DIV_T>(LUT_MAX_ENTRIES);
+    const bool useLut = !isSingleAxis && std::is_same<VALUE_T, float>::value &&
+                        lutEntries <= static_cast<DIV_T>(LUT_MAX_ENTRIES);
     if (useLut) {
         const DIV_T inSizes[3] = {inD, inH, inW};
         const DIV_T outSizes[3] = {outD, outH, outW};
