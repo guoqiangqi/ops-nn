@@ -15,7 +15,7 @@
 
 #include "aclnn_logsigmoid.h"
 #include "opdev/op_dfx.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "logsigmoid.h"
