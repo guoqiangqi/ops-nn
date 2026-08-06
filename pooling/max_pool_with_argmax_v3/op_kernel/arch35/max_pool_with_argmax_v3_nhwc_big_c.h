@@ -21,6 +21,7 @@
 #include "../inc/platform.h"
 #include "max_pool_with_argmax_v3_base.h"
 #include "pooling/common/op_kernel/pool_data_copy_common.h"
+#include "pooling/common/op_kernel/pool_argmax_big_c_common.h"
 
 namespace MaxPoolWithArgmaxV3NHWC {
 using namespace AscendC;

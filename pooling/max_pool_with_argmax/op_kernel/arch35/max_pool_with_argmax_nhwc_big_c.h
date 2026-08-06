@@ -22,6 +22,7 @@
 #include "max_pool_with_argmax_base.h"
 #include "max_pool_with_argmax_struct_common.h"
 #include "pooling/common/op_kernel/pool_data_copy_common.h"
+#include "pooling/common/op_kernel/pool_argmax_big_c_common.h"
 
 namespace MaxPoolWithArgmaxNHWC {
 using namespace AscendC;
