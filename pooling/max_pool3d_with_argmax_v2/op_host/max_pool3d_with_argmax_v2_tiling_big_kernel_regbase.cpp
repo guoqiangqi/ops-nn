@@ -19,14 +19,16 @@
 
 using namespace std;
 static const gert::Shape g_vec_1_shape = {1};
+static constexpr int64_t MULTI_CORE_RATIO = 2; // enable multi-core-per-window when totalIdx_ < coreNum / 2
+static constexpr int64_t WS_ALIGN = 32;        // 32-byte alignment for workspace sub-regions
 
-namespace optiling
+namespace optiling {
+static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
 {
-static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
-  if (inShape.IsScalar()) {
-    return g_vec_1_shape;
-  }
-  return inShape;
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetShapeAttrsInfo()
@@ -34,30 +36,28 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetShapeAttrsInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)){
+    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
         return ge::GRAPH_PARAM_INVALID;
     }
     auto inputX = context_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputX);
     auto inputShape = EnsureNotScalar(inputX->GetStorageShape());
-
     if (inputShape.GetDimNum() != NCDHW_DIMS) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x",
-            std::to_string(inputShape.GetDimNum()).c_str(), std::to_string(NCDHW_DIMS).c_str());
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x", std::to_string(inputShape.GetDimNum()).c_str(),
+                                     std::to_string(NCDHW_DIMS).c_str());
         return ge::GRAPH_FAILED;
     }
     if (inputShape.GetShapeSize() <= 0) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "x",
-            std::to_string(inputShape.GetShapeSize()).c_str(), "greater than 0");
+        OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "x", std::to_string(inputShape.GetShapeSize()).c_str(),
+                                      "greater than 0");
         return ge::GRAPH_FAILED;
     }
     auto inputDesc = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
     dtype = inputDesc->GetDataType();
     if (dtype != ge::DataType::DT_BF16 && dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_FLOAT) {
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
-            ge::TypeUtils::DataTypeToSerialString(dtype).c_str(),
-            "BFLOAT16, FLOAT16 or FLOAT32");
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(dtype).c_str(),
+                                  "BFLOAT16, FLOAT16 or FLOAT32");
         return ge::GRAPH_FAILED;
     }
 
@@ -70,7 +70,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetShapeAttrsInfo()
     if (indicesShape != outShape) {
         std::string shapeMsg = Ops::Base::ToString(indicesShape) + " and " + Ops::Base::ToString(outShape);
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "indicesShape and outShape", shapeMsg.c_str(),
-            "The shape of indices must be the same as the shape of out");
+                                               "The shape of indices must be the same as the shape of out");
         return ge::GRAPH_FAILED;
     }
     auto runtimeAttrs = context_->GetAttrs();
@@ -93,23 +93,27 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetShapeAttrsInfo()
 
     if (outShape.GetDim(d_dim) < 1 || outShape.GetDim(h_dim) < 1 || outShape.GetDim(w_dim) < 1) {
         std::string dimMsg = "{" + std::to_string(outShape.GetDim(d_dim)) + ", " +
-                             std::to_string(outShape.GetDim(h_dim)) + ", " +
-                             std::to_string(outShape.GetDim(w_dim)) + "}";
+                             std::to_string(outShape.GetDim(h_dim)) + ", " + std::to_string(outShape.GetDim(w_dim)) +
+                             "}";
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "outShape", dimMsg.c_str(),
-            "all axes of out must be greater than or equal to 1");
+                                                 "all axes of out must be greater than or equal to 1");
         return ge::GRAPH_FAILED;
     }
 
-    inputData.inputShape =
-        array<uint64_t, DHW_DIMS>{uint64_t(inputShape.GetDim(d_dim)), uint64_t(inputShape.GetDim(h_dim)), uint64_t(inputShape.GetDim(w_dim))};
-    inputData.outShape = array<uint64_t, DHW_DIMS>{uint64_t(outShape.GetDim(d_dim)), uint64_t(outShape.GetDim(h_dim)), uint64_t(outShape.GetDim(w_dim))};
+    inputData.inputShape = array<uint64_t, DHW_DIMS>{
+        uint64_t(inputShape.GetDim(d_dim)), uint64_t(inputShape.GetDim(h_dim)), uint64_t(inputShape.GetDim(w_dim))};
+    inputData.outShape = array<uint64_t, DHW_DIMS>{uint64_t(outShape.GetDim(d_dim)), uint64_t(outShape.GetDim(h_dim)),
+                                                   uint64_t(outShape.GetDim(w_dim))};
 
     auto outputIndicesDesc = context_->GetOutputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputIndicesDesc);
     auto indicesDtype = outputIndicesDesc->GetDataType();
-    OP_CHECK_IF(
-        inputShape.GetDim(d_dim) * inputShape.GetDim(h_dim) * inputShape.GetDim(w_dim) > static_cast<int64_t>(std::numeric_limits<int32_t>::max()) && indicesDtype != ge::DT_INT64,
-        OP_LOGI(context_->GetNodeName(), "The value of D*H*W exceeds INT32_MAX, the data type of indices should be DT_INT64"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputShape.GetDim(d_dim) * inputShape.GetDim(h_dim) * inputShape.GetDim(w_dim) >
+                        static_cast<int64_t>(std::numeric_limits<int32_t>::max()) &&
+                    indicesDtype != ge::DT_INT64,
+                OP_LOGI(context_->GetNodeName(),
+                        "The value of D*H*W exceeds INT32_MAX, the data type of indices should be DT_INT64"),
+                return ge::GRAPH_FAILED);
 
     int32_t dValue = 0;
     int32_t hValue = 0;
@@ -124,7 +128,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetShapeAttrsInfo()
         std::string attrMsg = "{" + std::to_string(dValue) + ", " + std::to_string(hValue) + ", " +
                               std::to_string(wValue) + "}";
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ksize", attrMsg.c_str(),
-            "all values of ksize must be greater than or equal to 1");
+                                              "all values of ksize must be greater than or equal to 1");
         return ge::GRAPH_FAILED;
     }
 
@@ -141,7 +145,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetShapeAttrsInfo()
         std::string attrMsg = "{" + std::to_string(dValue) + ", " + std::to_string(hValue) + ", " +
                               std::to_string(wValue) + "}";
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "strides", attrMsg.c_str(),
-            "all values of strides must be greater than or equal to 1");
+                                              "all values of strides must be greater than or equal to 1");
         return ge::GRAPH_FAILED;
     }
 
@@ -151,11 +155,12 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetShapeAttrsInfo()
     hValue = *(padding->GetData() + 1);
     wValue = *(padding->GetData() + MP_MAX_3D_DIM_TWO);
     inputData.pad = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
-    if (dValue > kdValue / 2 || hValue > khValue / 2 || wValue > kwValue / 2) {
+    if (dValue > kdValue / MAX_DIV || hValue > khValue / MAX_DIV || wValue > kwValue / MAX_DIV) {
         std::string attrMsg = "pad {" + std::to_string(dValue) + ", " + std::to_string(hValue) + ", " +
                               std::to_string(wValue) + "}, kernel_size {" + std::to_string(kdValue) + ", " +
                               std::to_string(khValue) + ", " + std::to_string(kwValue) + "}";
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "pads", attrMsg.c_str(),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            context_->GetNodeName(), "pads", attrMsg.c_str(),
             "each value of pads must be less than or equal to half of the corresponding kernel_size value");
         return ge::GRAPH_FAILED;
     }
@@ -174,7 +179,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetShapeAttrsInfo()
             std::string attrMsg = "{" + std::to_string(dValue) + ", " + std::to_string(hValue) + ", " +
                                   std::to_string(wValue) + "}";
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "dilation", attrMsg.c_str(),
-                "all values of dilation must be greater than or equal to 1");
+                                                   "all values of dilation must be greater than or equal to 1");
             return ge::GRAPH_FAILED;
         }
     }
@@ -210,7 +215,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetPlatformInfo()
     if (platformPtr == nullptr) {
         auto compileInfoPtr = static_cast<const MaxPool3DWithArgmaxV2CompileInfo*>(context_->GetCompileInfo());
         OP_CHECK_IF(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_, "compile info is null"),
-                        return ge::GRAPH_FAILED);
+                    return ge::GRAPH_FAILED);
         coreNum = compileInfoPtr->coreNum;
         ubSize = compileInfoPtr->ubSize;
     } else {
@@ -232,8 +237,8 @@ bool MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::IsCapable()
     maxCount_ = Ops::Base::FloorAlign(maxCount_, vRegSize);
     int64_t dtypeSize = ge::GetSizeByDataType(dtype);
     if (dtypeSize <= 0) {
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
-            ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "non zero");
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(dtype).c_str(),
+                                  "non zero");
         return false;
     }
     if (dtypeSize != 0) {
@@ -243,11 +248,12 @@ bool MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::IsCapable()
         maxCount_ = std::min(maxCount_, MAX_INT16);
     }
 
-    if (inputData.dilation[D_DIM] == 1 && inputData.dilation[H_DIM] == 1 && inputData.dilation[W_DIM] == 1 && maxCount_ > MIN_COUNT &&
-        inputData.inputFormat == ge::Format::FORMAT_NCDHW && inputData.kernelSize[W_DIM] * dtypeSize >= KW_THRESHOLD) {
+    if (inputData.dilation[D_DIM] == 1 && inputData.dilation[H_DIM] == 1 && inputData.dilation[W_DIM] == 1 &&
+        maxCount_ > MIN_COUNT && inputData.inputFormat == ge::Format::FORMAT_NCDHW &&
+        inputData.kernelSize[W_DIM] * dtypeSize >= KW_THRESHOLD) {
         return true;
     }
-    return false;     
+    return false;
 }
 
 void MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DoUBTiling()
@@ -260,7 +266,22 @@ void MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DoUBTiling()
     } else {
         coreNums_ = coreNum;
     }
-    isSigOut_ = (inputData.outShape[D_DIM] == 1 && inputData.outShape[H_DIM] == 1 && inputData.outShape[W_DIM] == 1) ? 1 : 0;
+    isSigOut_ = (inputData.outShape[D_DIM] == 1 && inputData.outShape[H_DIM] == 1 && inputData.outShape[W_DIM] == 1) ?
+                    1 :
+                    0;
+
+    // When output windows can't fill half of the cores, let multiple cores collaborate on one window
+    // by splitting the kernel window along W. Each window gets multiCoreNum_ sub-cores.
+    // The kernel recomputes the per-sub-core W range from the clipped curkW, so only the sub-core
+    // count needs to be passed down.
+    multiCoreNum_ = 1;
+    if (totalIdx_ > 0 && totalIdx_ <= coreNum / MULTI_CORE_RATIO) {
+        int64_t coreNumRatio = coreNum / totalIdx_; // available sub-cores per window
+        int64_t kW = static_cast<int64_t>(inputData.kernelSize[W_DIM]);
+        int64_t wSplitSize = Ops::Base::CeilDiv(kW, coreNumRatio);
+        multiCoreNum_ = Ops::Base::CeilDiv(kW, wSplitSize);
+        coreNums_ = totalIdx_;
+    }
 }
 
 void MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::SetTilingData()
@@ -280,15 +301,13 @@ void MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::SetTilingData()
     tilingData_->pD = inputData.pad[D_DIM];
     tilingData_->pH = inputData.pad[H_DIM];
     tilingData_->pW = inputData.pad[W_DIM];
-    tilingData_->dD = inputData.dilation[D_DIM];
-    tilingData_->dH = inputData.dilation[H_DIM];
-    tilingData_->dW = inputData.dilation[W_DIM];
     tilingData_->blockFactor = blockFactor_;
     tilingData_->blockTail = blockTail_;
     tilingData_->totalIdx = totalIdx_;
     tilingData_->coreNums = coreNums_;
     tilingData_->maxCount = maxCount_;
     tilingData_->isSigOut = isSigOut_;
+    tilingData_->multiCoreNum = multiCoreNum_;
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DoOpTiling()
@@ -298,24 +317,32 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetWorkspaceSize()
 {
     auto sys_workspace = WS_SYS_SIZE;
+    // When multiple cores collaborate on one window, reserve a workspace slot per sub-core for the
+    // local (max value, real index) result of phase 1, later reduced by the first sub-core in phase 2.
+    int64_t userWorkspace = 0;
+    if (multiCoreNum_ > 1) {
+        int64_t numSlots = coreNums_ * multiCoreNum_;
+        int64_t valueBytes = Ops::Base::CeilAlign(numSlots * static_cast<int64_t>(ge::GetSizeByDataType(dtype)),
+                                                  WS_ALIGN);
+        int64_t indexBytes = Ops::Base::CeilAlign(
+            numSlots * static_cast<int64_t>(ge::GetSizeByDataType(inputData.indexDtype)), WS_ALIGN);
+        userWorkspace = valueBytes + indexBytes;
+    }
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sys_workspace;
+    currentWorkspace[0] = sys_workspace + userWorkspace;
 
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::PostTiling()
 {
-    context_->SetBlockDim(coreNums_);
+    context_->SetBlockDim(coreNums_ * multiCoreNum_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -348,9 +375,11 @@ void MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DumpTilingInfo()
     str += " coreNums:" + std::to_string(tilingData_->coreNums);
     str += " maxCount:" + std::to_string(tilingData_->maxCount);
     str += " isSigOut:" + std::to_string(tilingData_->isSigOut);
+    str += " multiCoreNum:" + std::to_string(tilingData_->multiCoreNum);
+    str += " blockDim:" + std::to_string(coreNums_ * multiCoreNum_);
     OP_LOGI(context_, "%s", str.c_str());
 }
 
 REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2BigKernelRegbaseTiling, 3);
 
-}
+} // namespace optiling

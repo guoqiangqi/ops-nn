@@ -68,6 +68,11 @@ bool BatchMatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
 
 bool BatchMatMulV3BasicStreamKTiling::IsCapable()
 {
+    // batch一致性控制，当开关等级为2或3时，拒绝切k模板，达到强一致性和batch一致性
+    OP_LOGD(args_.opName, "deterministic_level=%d", context_->GetDeterministicLevel());
+    if (context_->GetDeterministicLevel() > 1) {
+        return false;
+    }
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
                            batchInfo_->batchA2 != batchInfo_->batchB2 || batchInfo_->batchA3 != batchInfo_->batchB3;
     if (isNotEqualBatch) {
@@ -110,8 +115,8 @@ ge::graphStatus BatchMatMulV3BasicStreamKTiling::DoOpTiling()
     runInfo_.tailInfo.kCnt = ops::FloorDiv(blocksPerBatch, mnCnt);
     runInfo_.singleCoreK = MathUtil::CeilDivision(args_.kValue, runInfo_.tailInfo.kCnt);
     l0C2Out_ = GetL0C2OutFlag();
-    uint64_t baseKAlignValue =
-        !args_.isATrans || args_.isBTrans ? BASIC_BLOCK_SIZE_128 / args_.aDtypeSize : BASIC_BLOCK_SIZE_16;
+    uint64_t baseKAlignValue = !args_.isATrans || args_.isBTrans ? BASIC_BLOCK_SIZE_128 / args_.aDtypeSize :
+                                                                   BASIC_BLOCK_SIZE_16;
     uint64_t kValueMax = ops::FloorAlign(
         L0A_SIZE_2 / DB_SIZE / args_.aDtypeSize / std::max(runInfo_.baseM, runInfo_.baseN), baseKAlignValue);
     runInfo_.baseK = std::min(runInfo_.singleCoreK, kValueMax);
@@ -123,13 +128,18 @@ ge::graphStatus BatchMatMulV3BasicStreamKTiling::DoOpTiling()
         runInfo_.stepKb = runInfo_.depthB1 / DB_SIZE;
         runInfo_.stepKa = runInfo_.depthA1 / DB_SIZE;
     }
+    // DAV_RESV及CV自动融合当前只支持基础API
+    bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
+    apiLevel_ = (args_.isAvoidTensorApi || compileInfo_.npuArch == NpuArch::DAV_RESV || !isBatchMatmul) ?
+                    MatMulV3ApiLevel::BASIC_LEVEL :
+                    MatMulV3ApiLevel::TENSOR_LEVEL;
     return ge::GRAPH_SUCCESS;
 }
 
 std::vector<size_t> BatchMatMulV3BasicStreamKTiling::GetWorkspaceSize() const
 {
-    size_t workspaceSize =
-        compileInfo_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_FP32 + RPC_WORKSIZE * MB_SIZE;
+    size_t workspaceSize = compileInfo_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_FP32 +
+                           RPC_WORKSIZE * MB_SIZE;
     OP_LOGI(args_.opName, "BatchMatMulV3 tiling workspace size is %lu", workspaceSize);
     return {workspaceSize};
 }
@@ -139,7 +149,7 @@ uint64_t BatchMatMulV3BasicStreamKTiling::GetTilingKey() const
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(apiLevel_)
         .SetModel(MatMulV3Model::STREAM_K)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
         .SetL0C2Out(l0C2Out_)

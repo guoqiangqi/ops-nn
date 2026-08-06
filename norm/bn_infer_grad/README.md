@@ -2,88 +2,96 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+| 产品 | 是否支持 |
+| :----------------------------------------- | :------:|
+| <term>Ascend 950PR/Ascend 950DT</term> | √ |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
+| <term>Atlas 200I/500 A2 推理产品</term> | × |
+| <term>Atlas 推理系列产品</term> | √ |
+| <term>Atlas 训练系列产品</term> | √ |
 
 ## 功能说明
 
-- 算子功能：计算BatchNorm在推理模式（training=False）下输入数据关于损失函数的梯度，等价于PyTorch“`batch_norm_backward(..., training=false, ...)`”中`grad_input`的子计算。
-
+- 算子功能：计算Batch Normalization推理模式下输入的反向梯度。
 - 计算公式：
 
-$$
-x\_backprop = grads \times scale \times \frac{1}{\sqrt{batch\_variance + \epsilon}}
-$$
+  $$
+  x\_backprop = grads \times \frac{scale}{\sqrt{batch\_variance + epsilon}}
+  $$
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 980px"><colgroup>
-  <col style="width: 100px">
-  <col style="width: 150px">
-  <col style="width: 280px">
-  <col style="width: 330px">
-  <col style="width: 120px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>参数名</th>
-      <th>输入/输出/属性</th>
-      <th>描述</th>
-      <th>数据类型</th>
-      <th>数据格式</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td>grads</td>
-      <td>输入</td>
-      <td>上游梯度张量，公式中的grads。</td>
-      <td>fp16、fp32、bf16</td>
-      <td>ND、NCHW、NHWC、NC1HWC0</td>
-    </tr>
-    <tr>
-      <td>scale</td>
-      <td>输入</td>
-      <td>BatchNorm缩放参数gamma，公式中的scale，长度等于grads通道维C。</td>
-      <td>fp32</td>
-      <td>ND、NCHW、NHWC、NC1HWC0</td>
-    </tr>
-    <tr>
-      <td>batch_variance</td>
-      <td>输入</td>
-      <td>推理阶段BatchNorm方差，公式中的batch_variance，长度等于grads通道维C。</td>
-      <td>fp32</td>
-      <td>ND、NCHW、NHWC、NC1HWC0</td>
-    </tr>
-    <tr>
-      <td>epsilon</td>
-      <td>属性</td>
-      <td>防除零常数，公式中的ε，默认值为0.0001。</td>
-      <td>fp32</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>x_backprop</td>
-      <td>输出</td>
-      <td>BNInferGrad计算的输出张量，shape与grads一致。</td>
-      <td>fp16、fp32、bf16</td>
-      <td>ND、NCHW、NHWC、NC1HWC0</td>
-    </tr>
-  </tbody></table>
+<table style="table-layout: fixed; width: 1576px"><colgroup>
+<col style="width: 170px">
+<col style="width: 170px">
+<col style="width: 520px">
+<col style="width: 300px">
+<col style="width: 170px">
+</colgroup>
+<thead>
+  <tr>
+    <th>参数名</th>
+    <th>输入/输出/属性</th>
+    <th>描述</th>
+    <th>数据类型</th>
+    <th>数据格式</th>
+  </tr></thead>
+<tbody>
+  <tr>
+    <td>grads</td>
+    <td>输入</td>
+    <td>上游梯度，支持2D至5D张量。</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>ND</td>
+  </tr>
+  <tr>
+    <td>scale</td>
+    <td>输入</td>
+    <td>缩放参数，必须为一维张量，长度等于grads的C维。</td>
+    <td>FLOAT</td>
+    <td>ND</td>
+  </tr>
+  <tr>
+    <td>batch_variance</td>
+    <td>输入</td>
+    <td>推理阶段使用的方差，必须为一维张量，长度等于grads的C维。</td>
+    <td>FLOAT</td>
+    <td>ND</td>
+  </tr>
+  <tr>
+    <td>epsilon</td>
+    <td>可选属性</td>
+    <td>防止除零的小常数，默认值为0.0001。</td>
+    <td>FLOAT</td>
+    <td>-</td>
+  </tr>
+  <tr>
+    <td>x_backprop</td>
+    <td>输出</td>
+    <td>输入梯度，shape和数据类型与grads一致。</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>ND</td>
+  </tr>
+</tbody></table>
 
 ## 约束说明
 
-- grads与x_backprop的dtype须保持一致。
-- scale与batch_variance的dtype须为fp32。
-- 当format为NC1HWC0时，scale与batch_variance的shape需调整为(1, C1, 1, 1, C0)。
+- grads的第二维必须等于scale和batch_variance的长度。
+- scale和batch_variance仅支持FLOAT。
 
 ## 调用说明
 
-| 调用方式   | 样例代码           | 说明                                         |
-| ---------------- | --------------------------- | --------------------------------------------------- |
-| 图模式  | [test_geir_bn_infer_grad.cpp](examples/test_geir_bn_infer_grad.cpp) | 通过图模式方式调用BNInferGrad算子。 |
+<table><thead>
+  <tr>
+    <th>调用方式</th>
+    <th>调用样例</th>
+    <th>说明</th>
+  </tr></thead>
+<tbody>
+  <tr>
+    <td>图模式调用</td>
+    <td><a href="./examples/test_geir_bn_infer_grad.cpp">test_geir_bn_infer_grad</a></td>
+    <td>通过<a href="./op_graph/bn_infer_grad_proto.h">算子IR</a>构图并调用BNInferGrad算子。</td>
+  </tr>
+</tbody></table>

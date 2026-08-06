@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /* !
  * \file max_pool3d_grad_with_argmax_scatter.h
  * \brief
@@ -19,29 +18,21 @@
 #include "kernel_operator.h"
 #include "max_pool3d_grad_with_argmax_common.h"
 #include "max_pool3d_grad_with_argmax_scatter_base.h"
-#include "../pool_3d_common/arch32/max_pool3d_grad_scatter_unified.h"
+#include "../pool_3d_common/arch22/max_pool3d_grad_scatter_unified.h"
 
 namespace MaxPool3DGradWithArgmax {
 using namespace AscendC;
 using namespace MaxPool3DGradWithArgmaxComm;
 
 template <typename TX, typename TGrad, typename TArgmax, typename TY>
-class MaxPoolGradWithArgScatter : 
-    public MaxPool3DGradCommon::MaxPool3DGradScatterUnified<
-        TX, TGrad, TArgmax, TY,
-        MaxPool3DGradWithArgmaxTilingData,
-        TilingParams,
-        BlockParams,
-        MaxPool3DGradScatterInternal::MaxPool3DGradScatterBaseTemplate>
-{
+class MaxPoolGradWithArgScatter : public MaxPool3DGradCommon::MaxPool3DGradScatterUnified<
+                                      TX, TGrad, TArgmax, TY, MaxPool3DGradWithArgmaxTilingData, TilingParams,
+                                      BlockParams, MaxPool3DGradScatterInternal::MaxPool3DGradScatterBaseTemplate> {
 public:
     __aicore__ inline MaxPoolGradWithArgScatter(TPipe* pipe)
         : MaxPool3DGradCommon::MaxPool3DGradScatterUnified<
-            TX, TGrad, TArgmax, TY,
-            MaxPool3DGradWithArgmaxTilingData,
-            TilingParams,
-            BlockParams,
-            MaxPool3DGradScatterInternal::MaxPool3DGradScatterBaseTemplate>(pipe)
+              TX, TGrad, TArgmax, TY, MaxPool3DGradWithArgmaxTilingData, TilingParams, BlockParams,
+              MaxPool3DGradScatterInternal::MaxPool3DGradScatterBaseTemplate>(pipe)
     {}
 };
 } // namespace MaxPool3DGradWithArgmax

@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     x    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -124,7 +124,7 @@
       <td>lr</td>
       <td>属性</td>
       <td><ul><li>学习率，公式中的eta。</li><li>取值范围是0~1。</li></ul></td>
-      <td>INT</td>
+      <td>FLOAT32</td>
       <td>-</td>
     </tr>
     <tr>

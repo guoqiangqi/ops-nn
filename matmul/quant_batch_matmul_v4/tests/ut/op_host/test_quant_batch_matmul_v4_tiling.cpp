@@ -44,19 +44,22 @@ struct QuantBatchMatmulV4TilingTestParam {
 };
 
 class TestQuantBatchMatmulV4Tiling : public testing::TestWithParam<QuantBatchMatmulV4TilingTestParam> {};
-class TestQuantBatchMatmulV4TilingRegbase
-    : public testing::TestWithParam<QuantBatchMatmulV4TilingTestParam> {};
+class TestQuantBatchMatmulV4TilingRegbase : public testing::TestWithParam<QuantBatchMatmulV4TilingTestParam> {};
 
 using namespace ge;
 using namespace ut_util;
 using namespace optiling;
 
+namespace {
+constexpr int64_t PACKED_FP4_PER_FLOAT32 = 8;
+}
+
 static std::vector<QuantBatchMatmulV4TilingTestParam> GetParams()
 {
     std::vector<QuantBatchMatmulV4TilingTestParam> params;
     const std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
-    const std::string casePath(
-        rootPath + "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_tiling.csv");
+    const std::string casePath(rootPath +
+                               "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_tiling.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
         std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
@@ -92,7 +95,7 @@ static std::vector<QuantBatchMatmulV4TilingTestParam> GetParams()
     return params;
 }
 
-static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
+static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
 {
     std::cout << "run case " << param.caseName << std::endl;
     std::vector<string> testParam;
@@ -103,11 +106,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
     string socVersion = testParam[idx++];
     int64_t m = stol(testParam[idx++]);
     int64_t k = stol(testParam[idx++]);
-    int64_t k0 = 16;
-    int64_t k1 = ops::CeilDiv(k, k0);
     int64_t n = stol(testParam[idx++]);
-    int64_t n0 = 32;
-    int64_t n1 = ops::CeilDiv(n, n0);
     int64_t transA = stol(testParam[idx++]);
     int64_t transB = stol(testParam[idx++]);
     int64_t group = stol(testParam[idx++]);
@@ -115,12 +114,6 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
     ge::Format x2Format = ParseFormat(testParam[idx++]);
     ge::DataType x1Dtype = ParseDtype(testParam[idx++]);
     ge::DataType x2Dtype = ParseDtype(testParam[idx++]);
-    if (transB) {
-        k0 = 32;
-        k1 = ops::CeilDiv(k, k0);
-        n0 = 16;
-        n1 = ops::CeilDiv(n, n0);
-    }
     bool hasBias = true;
     ge::DataType biasDtype = ge::DT_FLOAT;
     string biasDtypeStr = testParam[idx++];
@@ -172,6 +165,25 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
     ge::DataType yDtype = ParseDtype(testParam[idx++]);
     uint32_t aicNum = stoul(testParam[idx++]);
     uint32_t aivNum = stoul(testParam[idx++]);
+    int64_t weightK = k;
+    int64_t weightN = n;
+    if (x2Dtype == ge::DT_FLOAT) {
+        ASSERT_EQ((transB ? weightK : weightN) % PACKED_FP4_PER_FLOAT32, 0)
+            << "packed FP4 logical axis must be divisible by " << PACKED_FP4_PER_FLOAT32
+            << ", caseName: " << param.caseName;
+        if (transB) {
+            weightK /= PACKED_FP4_PER_FLOAT32;
+        } else {
+            weightN /= PACKED_FP4_PER_FLOAT32;
+        }
+    }
+    if (testParam.size() > idx) {
+        weightK = stol(testParam[idx]);
+    }
+    int64_t k0 = transB ? (x2Dtype == ge::DT_FLOAT ? 4 : 32) : 16;
+    int64_t n0 = transB ? 16 : (x2Dtype == ge::DT_FLOAT ? 4 : 32);
+    int64_t k1 = ops::CeilDiv(weightK, k0);
+    int64_t n1 = ops::CeilDiv(weightN, n0);
     string compileInfoStr = R"({
          "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "0",
                            "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
@@ -211,17 +223,17 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
     x1Shape.MutableOriginShape() = x1Shape.MutableStorageShape();
     if (x2Format == ge::FORMAT_ND) {
         if (transB) {
-            x2Shape.MutableStorageShape() = gert::Shape({n, k});
+            x2Shape.MutableStorageShape() = gert::Shape({weightN, weightK});
         } else {
-            x2Shape.MutableStorageShape() = gert::Shape({k, n});
+            x2Shape.MutableStorageShape() = gert::Shape({weightK, weightN});
         }
         x2Shape.MutableOriginShape() = x2Shape.MutableStorageShape();
     } else if (x2Format == ge::FORMAT_FRACTAL_NZ) {
         if (transB) {
-            x2Shape.MutableOriginShape() = gert::Shape({n, k});
+            x2Shape.MutableOriginShape() = gert::Shape({weightN, weightK});
             x2Shape.MutableStorageShape() = gert::Shape({k1, n1, n0, k0});
         } else {
-            x2Shape.MutableOriginShape() = gert::Shape({k, n});
+            x2Shape.MutableOriginShape() = gert::Shape({weightK, weightN});
             x2Shape.MutableStorageShape() = gert::Shape({n1, k1, k0, n0});
         }
     }
@@ -233,16 +245,19 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
     int64_t groupM = 0;
     if (group > 0) {
         groupSize = group;
-        groupK = group & 0xFFFF; // 0-15bit group_k
-        groupN = static_cast<int64_t>((group & 0xFFFF0000) >> 16); // 16-31bit group_n
+        groupK = group & 0xFFFF;                                       // 0-15bit group_k
+        groupN = static_cast<int64_t>((group & 0xFFFF0000) >> 16);     // 16-31bit group_n
         groupM = static_cast<int64_t>((group & 0xFFFF00000000) >> 32); // 32-47bit group_m
         int64_t groupNum = (k + group - 1) / group;
         if (!hasX2Table) {
-            x1ScaleShape.MutableStorageShape() =
-                x1ScaleDtype == ge::DT_FLOAT8_E8M0 ? gert::Shape({m, groupNum / 2, 2}) : gert::Shape({m, groupNum});
+            int64_t mxScaleGroupNum = (k + 63) / 64; // ceil(k/64) for MX E8M0 scale
+            x1ScaleShape.MutableStorageShape() = x1ScaleDtype == ge::DT_FLOAT8_E8M0 ?
+                                                     gert::Shape({m, mxScaleGroupNum, 2}) :
+                                                     gert::Shape({m, groupNum});
             if (transB) {
-                x2ScaleShape.MutableStorageShape() =
-                    x2ScaleDtype == ge::DT_FLOAT8_E8M0 ? gert::Shape({n, groupNum / 2, 2}) : gert::Shape({n, groupNum});
+                x2ScaleShape.MutableStorageShape() = x2ScaleDtype == ge::DT_FLOAT8_E8M0 ?
+                                                         gert::Shape({n, mxScaleGroupNum, 2}) :
+                                                         gert::Shape({n, groupNum});
             } else {
                 x2ScaleShape.MutableStorageShape() = gert::Shape({groupNum, n});
             }
@@ -282,25 +297,25 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
     QuantBatchMatmulV4CompileInfo compileInfo;
 
     auto kernelHold = gert::KernelRunContextFaker()
-                            .KernelIONum(2, 1)
-                            .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
-                            .Outputs({&compileInfo})
-                            .Build();
+                          .KernelIONum(2, 1)
+                          .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                          .Outputs({&compileInfo})
+                          .Build();
 
     std::string opType("QuantBatchMatmulV4");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto rawTilingData = gert::TilingData::CreateCap(4096);
     ASSERT_NE(rawTilingData, nullptr);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
-    auto workspace = reinterpret_cast<gert::ContinuousVector *>(workspaceHolder.get());
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
 
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(10, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&x1Shape, &x2Shape, hasBias ? &biasShape : nullptr,
                                     hasX1Scale ? &x1ScaleShape : nullptr, hasX2Scale ? &x2ScaleShape : nullptr,
-                                    hasYScale ? &yScaleShape : nullptr, nullptr, nullptr, nullptr, hasX2Table ?
-                                    &x2TableShape : nullptr})
+                                    hasYScale ? &yScaleShape : nullptr, nullptr, nullptr, nullptr,
+                                    hasX2Table ? &x2TableShape : nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -325,7 +340,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
                       .SetOpType(opType)
                       .Build();
 
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
@@ -340,8 +355,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr);
     ge::graphStatus ret = tilingFunc(tilingContext);
-    ASSERT_EQ(ret, param.tilingResult)
-        << "caseName: " << param.caseName;
+    ASSERT_EQ(ret, param.tilingResult) << "caseName: " << param.caseName;
     if (ret == ge::GRAPH_SUCCESS) {
         ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey)
             << "caseName: " << param.caseName << ", actual tilingKey: " << tilingContext->GetTilingKey()

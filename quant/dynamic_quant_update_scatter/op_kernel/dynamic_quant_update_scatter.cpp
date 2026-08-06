@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -32,9 +32,10 @@
 using namespace AscendC;
 using namespace DynamicQuantUpdateScatterND;
 
-extern "C" __global__ __aicore__ void dynamic_quant_update_scatter(
-    GM_ADDR var, GM_ADDR varScale, GM_ADDR indices, GM_ADDR updates, GM_ADDR smoothScales, GM_ADDR varOut,
-    GM_ADDR varScaleOut, GM_ADDR workSpace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void dynamic_quant_update_scatter(GM_ADDR var, GM_ADDR varScale, GM_ADDR indices,
+                                                                   GM_ADDR updates, GM_ADDR smoothScales,
+                                                                   GM_ADDR varOut, GM_ADDR varScaleOut,
+                                                                   GM_ADDR workSpace, GM_ADDR tiling)
 {
     if (var == nullptr || varScale == nullptr || indices == nullptr || updates == nullptr) {
         return;

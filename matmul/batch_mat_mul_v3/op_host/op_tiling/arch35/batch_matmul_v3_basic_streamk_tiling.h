@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /* !
  * \file batch_matmul_v3_basic_streamk_tiling.h
  * \brief
@@ -29,8 +28,8 @@ namespace optiling {
 namespace batch_matmul_v3_advanced {
 class BatchMatMulV3BasicStreamKTiling : public MatMulV3BaseTiling {
 public:
-    BatchMatMulV3BasicStreamKTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) :
-        MatMulV3BaseTiling(context, cfg)
+    BatchMatMulV3BasicStreamKTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
+        : MatMulV3BaseTiling(context, cfg)
     {}
 
     ~BatchMatMulV3BasicStreamKTiling() override {}
@@ -53,6 +52,7 @@ private:
 
     uint64_t mCnt_{1};
     uint64_t nCnt_{1};
+    MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::BASIC_LEVEL};
     MatMulV3L0C2Out l0C2Out_{MatMulV3L0C2Out::ON_THE_FLY};
 };
 } // namespace batch_matmul_v3_advanced

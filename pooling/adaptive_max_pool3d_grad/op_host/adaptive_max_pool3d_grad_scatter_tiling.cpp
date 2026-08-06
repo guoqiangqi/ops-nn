@@ -14,7 +14,7 @@
  */
 #include "adaptive_max_pool3d_grad_tiling.h"
 #include <iostream>
-#include "../../pool_3d_common/op_host/arch32/max_pool3d_grad_tiling_common.h"
+#include "../../pool_3d_common/op_host/arch22/max_pool3d_grad_tiling_common.h"
 
 namespace optiling {
 ge::graphStatus AdaptiveMaxPool3DGradScatterTiling::GetShapeAttrsInfo()
@@ -26,33 +26,21 @@ ge::graphStatus AdaptiveMaxPool3DGradScatterTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AdaptiveMaxPool3DGradScatterTiling::IsCapable()
-{
-    return true;
-}
+bool AdaptiveMaxPool3DGradScatterTiling::IsCapable() { return true; }
 
 bool AdaptiveMaxPool3DGradScatterTiling::SetScatterTilingParams()
 {
-    return CalculateScatterTilingParams(
-        maxPoolGradParams,
-        maxPoolGradParams.doDim,
-        maxPoolGradParams.hoDim,
-        maxPoolGradParams.woDim,
-        maxPoolGradParams.xDtypeSize,
-        maxPoolGradParams.indexDtypeSize,
-        MAX_BLOCK_COUNT);
+    return CalculateScatterTilingParams(maxPoolGradParams, maxPoolGradParams.doDim, maxPoolGradParams.hoDim,
+                                        maxPoolGradParams.woDim, maxPoolGradParams.xDtypeSize,
+                                        maxPoolGradParams.indexDtypeSize, MAX_BLOCK_COUNT);
 }
 
 void AdaptiveMaxPool3DGradScatterTiling::SetOtherTilingParams()
 {
     SetCntTailTilingParams();
-    
-    CalculateRoundParams(
-        maxPoolGradParams,
-        maxPoolGradParams.isOverLap,
-        maxPoolGradParams.diDim,
-        maxPoolGradParams.hiDim,
-        maxPoolGradParams.wiDim);
+
+    CalculateRoundParams(maxPoolGradParams, maxPoolGradParams.isOverLap, maxPoolGradParams.diDim,
+                         maxPoolGradParams.hiDim, maxPoolGradParams.wiDim);
 }
 
 void AdaptiveMaxPool3DGradScatterTiling::SetScatterTilingData()
@@ -75,7 +63,7 @@ ge::graphStatus AdaptiveMaxPool3DGradScatterTiling::DoOpTiling()
     SetScatterTilingData();
     PrintTilingData();
     PrintScatterTilingData();
-    
+
     return ge::GRAPH_SUCCESS;
 }
 

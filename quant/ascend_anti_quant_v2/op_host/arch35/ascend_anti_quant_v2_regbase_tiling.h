@@ -29,9 +29,9 @@
 #include "op_host/tiling_templates_registry.h"
 #include "../op_kernel/arch35/ascend_anti_quant_v2_tilingdata.h"
 
+namespace optiling {
 using namespace Ops::NN::Optiling;
 
-namespace optiling {
 struct AscendAntiQuantV2CompileInfo {
     int32_t vectorCoreNum = 0;
     uint64_t ubSize = 0;
@@ -39,17 +39,17 @@ struct AscendAntiQuantV2CompileInfo {
 
 class AscendAntiQuantV2Regbase {
 public:
-    explicit AscendAntiQuantV2Regbase(gert::TilingContext* context) : context_(context){};
+    explicit AscendAntiQuantV2Regbase(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus DoAscendAntiQuantV2Tiling();
 
 protected:
     ge::graphStatus GetCompileInfo();
     ge::graphStatus GetOpParam();
-    ge::graphStatus CheckInputValid(
-        const gert::Shape& input1, const gert::Shape& input2, const std::string& param) const;
+    ge::graphStatus CheckInputValid(const gert::Shape& input1, const gert::Shape& input2,
+                                    const std::string& param) const;
     ge::graphStatus CheckOutputValid(const gert::Shape& input, const gert::Shape& output) const;
     ge::graphStatus CheckAttrs(const gert::Shape& xShape);
-    ge::graphStatus WriteTilingData();
+    ge::graphStatus WriteTilingData() const;
     void MergeInputShape(const gert::Shape& input);
     uint32_t GetCoreNum(int64_t factor, int64_t coreNum) const;
     uint32_t GetCoreNumDoubleCut(int64_t shape0, int64_t shape1, int64_t coreNum) const;
@@ -75,7 +75,6 @@ protected:
 
 private:
     gert::TilingContext* context_ = nullptr;
-    AscendAntiQuantV2TilingData tilingData;
 
     int64_t coreNum_{0};
     uint64_t ubSize_{0};
@@ -88,7 +87,6 @@ private:
     ge::DataType yDtype_{ge::DT_UNDEFINED};
     ge::DataType scaleDtype_{ge::DT_UNDEFINED};
     bool hasOffset_{true};
-    bool useDoubleCut{false};
     int16_t sqrtMode_ = 0;
     int32_t dstType_ = 0;
 
