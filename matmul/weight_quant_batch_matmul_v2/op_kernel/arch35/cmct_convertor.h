@@ -486,6 +486,8 @@ __aicore__ inline void InvokeKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquant
                                                     2 :
                                                     4;
 
+    if constexpr (IsSameType<DTYPE_WEIGHT, int8_t>::value ||
+                  IsSameType<DTYPE_WEIGHT, hifloat8_t>::value) {
     using Kernel = Blaze::Gemm::Kernel::WeightQuantBatchMatmulKernel<
         DTYPE_X, DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE, DTYPE_Y, UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TransA, TransB,
         static_cast<Blaze::Gemm::QuantType>(AntiquantType), HasAntiquantOffset, IsBiasFp32, IsWeightNz>;
@@ -510,6 +512,7 @@ __aicore__ inline void InvokeKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquant
         .nSize = tilingDataIn.nSize,
         .matmulTiling = tilingDataIn.matmulTiling};
     Kernel{}(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace, params);
+    }
 }
 } // namespace WeightQuantBatchMatmulV2
 
