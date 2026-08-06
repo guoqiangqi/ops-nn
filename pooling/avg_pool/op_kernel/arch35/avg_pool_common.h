@@ -1099,7 +1099,7 @@ __aicore__ inline void AvgPoolDivNormChannel(__local_mem__ T* dstAddr, __local_m
             MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
             MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, tailNum);
         }
-        MicroAPI::DataCopyUnAlignPost(curDstAddr, u0, 0);
+        MicroAPI::DataCopyUnAlignPost(curDstAddr, u1, 0);
     }
 }
 
