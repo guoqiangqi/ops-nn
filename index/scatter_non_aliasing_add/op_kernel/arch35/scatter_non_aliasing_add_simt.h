@@ -38,6 +38,7 @@ __simt_callee__ inline IDX_T ComputeScatterOffset(int32_t K, IDX_T i, __gm__ Ind
         IDX_T indexVal = static_cast<IDX_T>(indices[i * static_cast<IDX_T>(K) + k]);
         offset += indexVal * static_cast<IDX_T>(stridesUb[k]);
     }
+
     return offset;
 }
 
@@ -61,8 +62,9 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS<IDX_T>) inline void OpScatterCo
     IDX_T coreStart = static_cast<IDX_T>(blockIdx.x) * perCoreElems;
     IDX_T coreEnd = coreStart + perCoreElems;
     if (coreEnd > totalElems) {
-        coreEnd = totalElems;
+        coreEnd = totalElems;  //
     }
+
     for (IDX_T idx = coreStart + static_cast<IDX_T>(threadIdx.x); idx < coreEnd;
          idx += static_cast<IDX_T>(blockDim.x)) {
         y[idx] = x[idx];
