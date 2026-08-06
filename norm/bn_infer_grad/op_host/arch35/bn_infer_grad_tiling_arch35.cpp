@@ -258,7 +258,7 @@ BNInferGradTiling::BNInferGradTiling(gert::TilingContext* ctx) : ctx_(ctx) {}
 ge::graphStatus BNInferGradTiling::ValidateTensorDescs()
 {
     const char* inputNames[] = {"grads", "scale", "batch_variance"};
-    auto isSupportedFormat = [](ge::Format format) { return format == ge::FORMAT_NCHW || format == ge::FORMAT_NHWC; };
+    auto isFeatureFormat = [](ge::Format format) { return format == ge::FORMAT_NCHW || format == ge::FORMAT_NHWC; };
     ge::DataType inputDtypes[3] = {};
     ge::Format inputFormats[3] = {};
     for (size_t i = 0; i < 3; ++i) {
@@ -266,17 +266,17 @@ ge::graphStatus BNInferGradTiling::ValidateTensorDescs()
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
         inputDtypes[i] = inputDesc->GetDataType();
         inputFormats[i] = inputDesc->GetStorageFormat();
-        OP_CHECK_IF(!isSupportedFormat(inputFormats[i]),
-                    OP_LOGE(ctx_->GetNodeName(),
-                            "BNInferGrad: input %s format %d must be FORMAT_NCHW or FORMAT_NHWC on Ascend950; "
-                            "FORMAT_NC1HWC0 is not supported",
-                            inputNames[i], static_cast<int>(inputFormats[i])),
-                    return ge::GRAPH_FAILED);
     }
+    OP_CHECK_IF(!isFeatureFormat(inputFormats[0]),
+                OP_LOGE(ctx_->GetNodeName(),
+                        "BNInferGrad: grads format %d must be FORMAT_NCHW or FORMAT_NHWC on Ascend950; "
+                        "FORMAT_NC1HWC0 is not supported",
+                        static_cast<int>(inputFormats[0])),
+                return ge::GRAPH_FAILED);
     for (size_t i = 1; i < 3; ++i) {
-        OP_CHECK_IF(inputFormats[i] != inputFormats[0],
-                    OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: input %s format %d must equal grads format %d",
-                            inputNames[i], static_cast<int>(inputFormats[i]), static_cast<int>(inputFormats[0])),
+        OP_CHECK_IF(inputFormats[i] != ge::FORMAT_ND,
+                    OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: input %s format %d must be FORMAT_ND", inputNames[i],
+                            static_cast<int>(inputFormats[i])),
                     return ge::GRAPH_FAILED);
     }
 
@@ -296,7 +296,7 @@ ge::graphStatus BNInferGradTiling::ValidateTensorDescs()
     auto outputDesc = ctx_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, outputDesc);
     const ge::Format outputFormat = outputDesc->GetStorageFormat();
-    OP_CHECK_IF(!isSupportedFormat(outputFormat),
+    OP_CHECK_IF(!isFeatureFormat(outputFormat),
                 OP_LOGE(ctx_->GetNodeName(),
                         "BNInferGrad: x_backprop format %d must be FORMAT_NCHW or FORMAT_NHWC on Ascend950; "
                         "FORMAT_NC1HWC0 is not supported",
@@ -313,7 +313,8 @@ ge::graphStatus BNInferGradTiling::ValidateTensorDescs()
 
     data_format_ = inputFormats[0];
     OP_LOGI(ctx_->GetNodeName(),
-            "BNInferGrad: validated Ascend950 ND-family format=%d, input dtypes grads=%d scale=%d batch_variance=%d",
+            "BNInferGrad: validated grads/x_backprop format=%d, scale/batch_variance format=ND, input dtypes "
+            "grads=%d scale=%d batch_variance=%d",
             static_cast<int>(data_format_), static_cast<int>(inputDtypes[0]), static_cast<int>(inputDtypes[1]),
             static_cast<int>(inputDtypes[2]));
     return ge::GRAPH_SUCCESS;
