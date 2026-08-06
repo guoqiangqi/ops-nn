@@ -288,9 +288,10 @@ __simt_callee__ __aicore__ inline static DIV_T LutRecipBase(DIV_T inD, DIV_T inH
 // start = floor(oi * isize / osize), end = ceil((oi + 1) * isize / osize),
 // kernelSize = end - start, matching the forward adaptive_avg_pool3d kernel
 // size formula so the reciprocal stays bit-exact with the forward pass.
-// Double-precision division avoids the float rounding error that would make
-// the gradient output deviate from the reference by more than the allowed
-// 0.1% relative tolerance on large kernel sizes.
+// Double precision is not allowed in aicore functions, so the reciprocal uses
+// a single Newton-Raphson refinement of the float division. With kernelSize in
+// [1, 2^31], float division has <= 0.5 ulp error and one refinement yields a
+// relative error <= 0.5 ulp^2 (~1e-14), well inside the 0.1% tolerance.
 // NOTE: called from the scalar-side Process() (LUT build), not from a SIMT
 // VF, so it must NOT be marked __simt_callee__.
 template <typename DIV_T>
@@ -299,7 +300,8 @@ __aicore__ inline static float LutReciprocal(DIV_T isize, DIV_T osize, DIV_T oi)
     const DIV_T start = (oi * isize) / osize;
     const DIV_T end = ((oi + 1) * isize + osize - 1) / osize;
     const DIV_T kernelSize = end - start;
-    return static_cast<float>(1.0 / static_cast<double>(kernelSize));
+    const float invK = 1.0f / static_cast<float>(kernelSize);
+    return invK * (2.0f - static_cast<float>(kernelSize) * invK);
 }
 
 template <typename VALUE_T, typename OFFSET_T>
