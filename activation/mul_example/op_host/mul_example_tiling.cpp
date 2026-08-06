@@ -137,7 +137,8 @@ static ge::graphStatus MulExampleTilingFunc(gert::TilingContext* context)
         OP_LOGE(context, "MulExample: invalid typeSize=%ld or ubBlockSize=%ld", typeSize, ubBlockSize);
         return ge::GRAPH_FAILED;
     }
-    tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / typeSize, BUFFER_NUM), ubBlockSize);
+    int64_t ubCanUse = static_cast<int64_t>(ubSize);
+    tiling->ubFactor = FloorAlign(FloorDiv(ubCanUse / typeSize, BUFFER_NUM), ubBlockSize);
 
     context->SetBlockDim(usedCoreNum);
 

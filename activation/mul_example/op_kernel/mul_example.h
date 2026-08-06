@@ -123,6 +123,9 @@ template <typename T>
 __aicore__ inline void MulExample<T>::Process()
 {
     // 按 ubLength 切分 blockLength，循环执行 CopyIn -> Compute -> CopyOut
+    if (ubLength_ == 0) {
+        return;
+    }
     int64_t loopCount = (blockLength_ + ubLength_ - 1) / ubLength_;
     for (int64_t i = 0; i < loopCount; i++) {
         int64_t currentNum = (i == (loopCount - 1)) ? (blockLength_ - ubLength_ * i) : ubLength_;

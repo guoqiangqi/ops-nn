@@ -53,6 +53,8 @@ static bool CheckShape(const aclTensor* x1, const aclTensor* x2, const aclTensor
     OP_CHECK_MAX_DIM(x1, MAX_DIM_LEN, return false);
     OP_CHECK_MAX_DIM(x2, MAX_DIM_LEN, return false);
     OP_CHECK_MAX_DIM(out, MAX_DIM_LEN, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, x2, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, out, return false);
     return true;
 }
 

@@ -47,9 +47,6 @@ TEST_F(mul_example_test, test_case_0)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
-
     MulExampleTilingData* tilingDatafromBin = reinterpret_cast<MulExampleTilingData*>(tiling);
 
     tilingDatafromBin->totalNum = 32 * 4 * 4 * 4;
@@ -83,5 +80,4 @@ TEST_F(mul_example_test, test_case_0)
     AscendC::GmFree(z);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }
