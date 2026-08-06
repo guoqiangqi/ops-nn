@@ -405,11 +405,17 @@ private:
     // ---- WORKSPACE 闭组：fp32 直写 workspace data + 标量写 index ----
     __aicore__ inline void WriteWorkspace(int32_t idx, int32_t wsRow, int64_t dLoop)
     {
-        PipeBarrier<PIPE_V>(); // 确保 accumBuf 的 VF 写入完成
         auto accumLocal = accumBuf_.Get<float>();
         // workspace data 段：fp32 直写（无 Cast）
         DataCopyExtParams extParams = {(uint16_t)1, static_cast<uint32_t>(currentEachNum_ * sizeof(float)), 0, 0, 0};
         int64_t dataOffset = (coreId_ * LB_WS_ROWS_PER_CORE + wsRow) * updatesOneTime_ + dLoop * maxSize_;
+
+        // accumLocal is produced by V and consumed by MTE3, so establish the
+        // cross-pipeline dependency before copying the accumulated data to GM.
+        event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+        WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+
         DataCopyPad(wsDataGm_[dataOffset], accumLocal, extParams);
 
         // accumBuf_ is reused by the next group, so wait until MTE3 has consumed it.
