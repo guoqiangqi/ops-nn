@@ -190,7 +190,7 @@ PyTorch cascade 依赖线程数不可靠复现）见自测报告。
 > 分块改变 cascade 求和的结合顺序进而改变舍入。
 > 例（同一输入，只改线程数）：
 >
-> ```
+> ```text
 > bfloat16 sum n=33000 delta=1.0 seed=11: T1=0x4A05(2.17907e+06)  T2..T16=0x4A04(2.16269e+06)
 > float32  sum n=33000 delta=10.0 seed=11: T1=0x4B9AF3A1          T2..T16=0x4B9AF3A2
 > n=20000（未跨过 grain size）: 全部 dtype/reduction 零线程依赖
