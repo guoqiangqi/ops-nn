@@ -38,7 +38,7 @@ CANN Simulator集成在CANN toolkit包里，参考[环境部署](../install/quic
 
 ```bash
 # 说明：进入项目根目录，执行如下编译命令，命令仅供参考，详细可以查看算子调用的说明。
-bash build.sh --pkg --soc=Ascend950 --vendor_name=custom --ops=add_example
+bash build.sh --pkg --soc=ascend950 --vendor_name=custom --ops=add_example
 # 安装自定义算子包
 ./build_out/cann-ops-nn-${vendor_name}_linux-${arch}.run
 ```
@@ -104,10 +104,10 @@ cannsim record [options] user_app
 2. 执行仿真命令，可参考以下使用示例
 
     ```bash
-    方式一：启用仿真，并将输出保存至 ./output目录，/path/to/app为算子程序
+    # 方式一：启用仿真，并将输出保存至 ./output目录，/path/to/app为算子程序
     $ cannsim record /path/to/app -o ./output -s Ascend950
 
-    方式二：启用仿真并生成报告，用于后续性能分析
+    # 方式二：启用仿真并生成报告，用于后续性能分析
     $ cannsim record /path/to/app -o ./output -s Ascend950 --gen-report
     ```
 
@@ -154,12 +154,12 @@ cannsim report [options]
 
 ## 使用示例
 
-1. 参考仿真执行执行算子仿真，对比输出示例，确保对应的结果执行正确。
+1. 参考仿真执行，执行算子仿真，对比输出示例，确保对应的结果执行正确。
 2. 执行仿真结果解析命令，可参考以下执行用例。
 
     ```bash
     在当前目录下生成性能分析报告（默认仅分析核0）
-    cannsim report -e /path/to/cannsim_{timestamp}_${user_app} 
+    cannsim report -e /path/to/cannsim_{timestamp}_${user_app}
 
     在指定目录下生成核0、核1、核11、核12的性能分析报告
     cannsim report -e /path/to/cannsim_{timestamp}_${user_app} -o /path/to/report -n '0-1, 11-12'
@@ -175,7 +175,7 @@ cannsim report [options]
 
 4. 仿真结果查看
     在Chrome浏览器中输入“chrome://tracing”地址，并将生成的指令流水图文件（trace.json）拖到空白处打开，键盘上输入快捷键（W：放大，S：缩小，A：左移，D：右移）可进行查看。
-    ![指令流水图](../figures/指令流水图.png)
+    ![指令流水图](../figures/cannsim_pipeline_chart.png)
 
     表2关键字段说明
 
@@ -210,11 +210,11 @@ cannsim --help
 ```bash
 cannsim record --help
 ```
-  
+
 查询工具report子命令的帮助信息：
 
  ```bash
- cannsim report --help 
+ cannsim report --help
  ```
 
 ## 参数说明
