@@ -37,7 +37,7 @@ static const int64_t HIGH_PRECISION = 0;
 static const int64_t HIGH_PERFORMANCE = 1;
 static const int64_t SUPPORT_OUT_OF_BOUND_INDEX = 2;
 static const int64_t BLOCK_SIZE = 32;
-static const int64_t WEIGHT_BYTE_BOUNDS = 98304; //全缓存模板阈值，小于此阈值的默认DSL实现已是最优性能
+static const int64_t WEIGHT_BYTE_BOUNDS = 98304; // 全缓存模板阈值，小于此阈值的默认DSL实现已是最优性能
 static const int64_t LAST_DIM_BYTE_BOUNDS = 128;
 static const int64_t MAGNIFICATION_BOUNDS = 100;
 static const int64_t SIMT_THRES = 2048;
@@ -190,6 +190,8 @@ static bool CheckEmbeddingKernel(const aclTensor* weight, const aclTensor* indic
 
 static bool IsUseNoContiguous(const aclTensor* weight, const aclTensor* indices, const aclTensor* out)
 {
+    // TODO: 后续按芯片型号判断，当前临时强制走NoContiguous测试SIMD
+    return true;
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
