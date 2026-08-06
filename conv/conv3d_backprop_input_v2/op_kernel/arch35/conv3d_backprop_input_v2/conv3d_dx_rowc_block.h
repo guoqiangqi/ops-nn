@@ -68,15 +68,19 @@ public:
         }
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
+#ifdef DTYPE_Y1
         if (y1 != nullptr) {
             this->y1Gm_.SetGlobalBuffer((__gm__ y1Type*)y1);
             this->hasSecondOutput_ = true;
         }
+#endif
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType*)scale);
+#ifdef DTYPE_Y1
             if (scale1 != nullptr) {
                 this->scale1Gm_.SetGlobalBuffer((__gm__ scaleType*)scale1);
             }
+#endif
         }
 
         if (unlikely(bias != nullptr)) {
@@ -86,7 +90,11 @@ public:
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
         InitMixCoreBuffer(workSpace);
 #endif
+#ifdef DTYPE_Y1
         this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias_, this->hasSecondOutput_);
+#else
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias_);
+#endif
     }
 
     __aicore__ inline void Process()
@@ -316,12 +324,16 @@ protected:
     {
         this->CalcBiasFullLoadFlag();
         this->freeBiasFlag_ = this->fullLoadBiasFlag_ && firstloadbias;
+#ifdef DTYPE_Y1
         if (this->hasSecondOutput_) {
             this->dedx_.IterateAll(this->yGm_[this->offsetC_], this->y1Gm_[this->offsetC_], 0,
                                    this->fullLoadBiasFlag_, this->freeBiasFlag_);
         } else {
+#endif
             this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag_, this->freeBiasFlag_);
+#ifdef DTYPE_Y1
         }
+#endif
         if (this->fullLoadBiasFlag_) {
             firstloadbias = true;
         }
@@ -365,9 +377,11 @@ protected:
 
             if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                 this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
+#ifdef DTYPE_Y1
                 if (this->hasSecondOutput_) {
                     this->dedx_.SetScale1(this->scale1Gm_[this->offsetScale_]);
                 }
+#endif
             }
 
             if (j == 0) {
@@ -378,11 +392,15 @@ protected:
                 this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
                 this->IterateAllForBias(firstloadbias);
             } else {
+#ifdef DTYPE_Y1
                 if (this->hasSecondOutput_) {
                     this->dedx_.IterateAll(this->yGm_[this->offsetC_], this->y1Gm_[this->offsetC_], 0, false, false);
                 } else {
+#endif
                     this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, false, false);
+#ifdef DTYPE_Y1
                 }
+#endif
             }
         }
     }

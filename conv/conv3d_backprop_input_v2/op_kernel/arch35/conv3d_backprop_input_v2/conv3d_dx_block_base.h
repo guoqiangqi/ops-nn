@@ -93,10 +93,14 @@ protected:
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
     GlobalTensor<yType> yGm_;
+#ifdef DTYPE_Y1
     GlobalTensor<y1Type> y1Gm_;
+#endif
     GlobalTensor<biasType> biasGm_;
     GlobalTensor<scaleType> scaleGm_;
+#ifdef DTYPE_Y1
     GlobalTensor<scaleType> scale1Gm_;
+#endif
 
     uint64_t batchStrideA_ = 1;
     uint64_t batchStrideC_ = 1;
@@ -131,7 +135,9 @@ protected:
     bool hasBias_ = false;
     bool fullLoadBiasFlag_ = false;
     bool freeBiasFlag_ = false;
+#ifdef DTYPE_Y1
     bool hasSecondOutput_ = false;
+#endif
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
 
