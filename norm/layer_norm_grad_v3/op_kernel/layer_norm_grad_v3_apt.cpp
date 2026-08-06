@@ -29,6 +29,8 @@ using namespace LayerNormGradV3;
 
 #define TRANSPOSE_REGBASE_KEY 800
 
+#define TRANSPOSE_RECOMPUTE_KEY 900
+
 template <typename DY_TYPE, typename GAMMA_TYPE, typename PD_GAMMA_TYPE>
 __aicore__ inline void InvokeLayerNormGradV3RecomputeImpl(GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean,
                                                           GM_ADDR gamma, GM_ADDR pd_x, GM_ADDR pd_gamma,
@@ -106,8 +108,8 @@ __aicore__ inline void InvokeLayerNormGradV3GroupedReduceBigNImpl(GM_ADDR dy, GM
 
 template <typename DY_TYPE, typename GAMMA_TYPE, typename PD_GAMMA_TYPE>
 __aicore__ inline void InvokeLayerNormGradV3TransposeRegBaseImpl(GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean,
-                                                                  GM_ADDR gamma, GM_ADDR pd_x, GM_ADDR pd_gamma,
-                                                                  GM_ADDR pd_beta, GM_ADDR workspace, GM_ADDR tiling)
+                                                                   GM_ADDR gamma, GM_ADDR pd_x, GM_ADDR pd_gamma,
+                                                                   GM_ADDR pd_beta, GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA_WITH_STRUCT(LayerNormGradV3TilingDataGroupedReduceBigM, tiling_data_in, tiling);
     const LayerNormGradV3TilingDataGroupedReduceBigM* __restrict tilingData = &tiling_data_in;
@@ -115,7 +117,8 @@ __aicore__ inline void InvokeLayerNormGradV3TransposeRegBaseImpl(GM_ADDR dy, GM_
     if (tilingData->pdxIsRequire) {
         PRELOAD(4);
         TPipe pipeIn;
-        LayerNormGradV3TransposeRegBaseBackward<DY_TYPE, GAMMA_TYPE> opBackward;
+        LayerNormGradV3TransposeRegBaseBackward<DY_TYPE, GAMMA_TYPE, LayerNormGradV3TilingDataGroupedReduceBigM>
+            opBackward;
         opBackward.Init(dy, x, rstd, mean, gamma, pd_x, workspace, tilingData, &pipeIn);
         opBackward.Process();
         pipeIn.Destroy();
@@ -125,6 +128,32 @@ __aicore__ inline void InvokeLayerNormGradV3TransposeRegBaseImpl(GM_ADDR dy, GM_
         PRELOAD(4);
         TPipe pipeGammaBetaBackward;
         LayerNormGradV3GroupedReduceBigMGammaBeta<DY_TYPE, PD_GAMMA_TYPE> opGammaBetaBackward;
+        opGammaBetaBackward.Init(dy, x, rstd, mean, pd_gamma, pd_beta, workspace, tilingData, &pipeGammaBetaBackward);
+        opGammaBetaBackward.Process();
+    }
+}
+
+template <typename DY_TYPE, typename GAMMA_TYPE, typename PD_GAMMA_TYPE>
+__aicore__ inline void InvokeLayerNormGradV3TransposeRecomputeImpl(GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean,
+                                                                     GM_ADDR gamma, GM_ADDR pd_x, GM_ADDR pd_gamma,
+                                                                     GM_ADDR pd_beta, GM_ADDR workspace, GM_ADDR tiling)
+{
+    GET_TILING_DATA_WITH_STRUCT(LayerNormGradV3TilingDataRecompute, tiling_data_in, tiling);
+    const LayerNormGradV3TilingDataRecompute* __restrict tilingData = &tiling_data_in;
+
+    if (tilingData->pdxIsRequire) {
+        PRELOAD(4);
+        TPipe pipeIn;
+        LayerNormGradV3TransposeRegBaseBackward<DY_TYPE, GAMMA_TYPE, LayerNormGradV3TilingDataRecompute> opBackward;
+        opBackward.Init(dy, x, rstd, mean, gamma, pd_x, workspace, tilingData, &pipeIn);
+        opBackward.Process();
+        pipeIn.Destroy();
+    }
+
+    if (tilingData->pdbetaIsRequire || tilingData->pdgammaIsRequire) {
+        PRELOAD(4);
+        TPipe pipeGammaBetaBackward;
+        LayerNormGradV3RecomputeGammaBeta<DY_TYPE, PD_GAMMA_TYPE> opGammaBetaBackward;
         opGammaBetaBackward.Init(dy, x, rstd, mean, pd_gamma, pd_beta, workspace, tilingData, &pipeGammaBetaBackward);
         opGammaBetaBackward.Process();
     }
@@ -156,6 +185,12 @@ extern "C" __global__ __aicore__ void layer_norm_grad_v3(GM_ADDR dy, GM_ADDR x, 
 
     if (TILING_KEY_IS(TRANSPOSE_REGBASE_KEY)) {
         InvokeLayerNormGradV3TransposeRegBaseImpl<DTYPE_DY, DTYPE_GAMMA, DTYPE_PD_GAMMA>(
+            dy, x, rstd, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, tiling);
+        return;
+    }
+
+    if (TILING_KEY_IS(TRANSPOSE_RECOMPUTE_KEY)) {
+        InvokeLayerNormGradV3TransposeRecomputeImpl<DTYPE_DY, DTYPE_GAMMA, DTYPE_PD_GAMMA>(
             dy, x, rstd, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, tiling);
         return;
     }

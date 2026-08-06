@@ -4,13 +4,16 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /* !
  * \file layer_norm_grad_v3_transpose_regbase_impl.h
  * \brief Transpose RegBase backward kernel for LayerNormGradV3 (arch35/ascend950)
+ *        Optimized: gamma loaded once, double-buffer, intermediate result reuse, tail unrolled
+ *        TilingDataT is a template parameter so the same dx kernel can be assembled
+ *        with either BigM gammabeta (TilingKey=800) or Recompute gammabeta (TilingKey=900).
  */
 
 #ifndef LAYER_NORM_GRAD_V3_TRANSPOSE_REGBASE_IMPL_
@@ -21,16 +24,17 @@
 namespace LayerNormGradV3 {
 using namespace AscendC;
 
-template <typename T, typename U>
+template <typename T, typename U, typename TilingDataT>
 class LayerNormGradV3TransposeRegBaseBackward : public LayerNormGradV3Base {
 public:
     __aicore__ inline LayerNormGradV3TransposeRegBaseBackward() : LayerNormGradV3Base(){};
     __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR gamma, GM_ADDR pdX,
-                                GM_ADDR workspace, const LayerNormGradV3TilingDataGroupedReduceBigM* tilingData,
+                                GM_ADDR workspace, const TilingDataT* tilingData,
                                 TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
+    __aicore__ inline void LoadGamma();
     __aicore__ inline void Prologue(const int64_t mi, const int64_t mfactor);
     __aicore__ inline void ProcessAllBlock(const int64_t mfactor);
     __aicore__ inline void CalcReduceSum(const int64_t mfactor);
@@ -39,9 +43,10 @@ private:
     template <typename T_TRANS>
     __aicore__ inline void DoPostTranspose(LocalTensor<T_TRANS>& dstTensor, LocalTensor<T_TRANS>& srcTensor,
                                            const int64_t mfactor);
+    __aicore__ inline void ProcessOneRound(const int64_t mi, const int64_t mfactor);
 
 private:
-    const LayerNormGradV3TilingDataGroupedReduceBigM* __restrict td_;
+    const TilingDataT* __restrict td_;
 
     constexpr static int64_t TRANSPOSE_C0_SIZE = 16;
     constexpr static int64_t B32_ALIGN = 8;
@@ -74,29 +79,29 @@ private:
     LocalTensor<float> rstd_;
     LocalTensor<float> dyMain_;
     LocalTensor<float> xMain_;
-    LocalTensor<float> sum1Main_;
-    LocalTensor<float> sum2Main_;
     LocalTensor<float> gammaMain_;
+    LocalTensor<float> xNorm_;
     LocalTensor<float> sum1Tensor;
     LocalTensor<float> sum2Tensor;
     LocalTensor<T> dxOut_;
     LocalTensor<T> dxTransposed_;
 
     TPipe* pipe_;
-    TQue<QuePosition::VECIN, 1> inQueueDy;
-    TQue<QuePosition::VECIN, 1> inQueueX;
+    TQue<QuePosition::VECIN, 3> inQueueDy;
+    TQue<QuePosition::VECIN, 3> inQueueX;
     TQue<QuePosition::VECIN, 2> inQueueParam;
-    TQue<QuePosition::VECIN, 1> inQueueGamma;
-    TQue<QuePosition::VECOUT, 1> outQueueDx;
+    TQue<QuePosition::VECIN, 2> inQueueGamma;
+    TQue<QuePosition::VECOUT, 2> outQueueDx;
     TBuf<> reduceTempBuffer;
     TBuf<> sumBuffer;
+    TBuf<> xNormBuffer;
     TBuf<> transposeTmpBuffer;
 };
 
-template <typename T, typename U>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Init(
+template <typename T, typename U, typename TilingDataT>
+__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::Init(
     GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR gamma, GM_ADDR pdX, GM_ADDR workspace,
-    const LayerNormGradV3TilingDataGroupedReduceBigM* tilingData, TPipe* pipeIn)
+    const TilingDataT* tilingData, TPipe* pipeIn)
 {
     td_ = tilingData;
     M = td_->row;
@@ -140,19 +145,48 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Init(
     pipe_ = pipeIn;
 
     int64_t dyBufSize = NAlign * MfactorBlockAligned * sizeof(float);
-    pipe_->InitBuffer(inQueueDy, 1, dyBufSize);
-    pipe_->InitBuffer(inQueueX, 1, dyBufSize);
-    pipe_->InitBuffer(outQueueDx, 1, dyBufSize);
-    pipe_->InitBuffer(inQueueGamma, 1, NAlign * sizeof(float));
+    pipe_->InitBuffer(inQueueDy, 3, dyBufSize);
+    pipe_->InitBuffer(inQueueX, 3, dyBufSize);
+    pipe_->InitBuffer(outQueueDx, 2, dyBufSize);
+    pipe_->InitBuffer(inQueueGamma, 2, NAlign * sizeof(float));
     int64_t paramBufSize = MfactorBlockAligned * sizeof(float);
     pipe_->InitBuffer(inQueueParam, 2, paramBufSize);
     pipe_->InitBuffer(reduceTempBuffer, dyBufSize);
     pipe_->InitBuffer(sumBuffer, 2 * paramBufSize);
+    pipe_->InitBuffer(xNormBuffer, dyBufSize);
     pipe_->InitBuffer(transposeTmpBuffer, dyBufSize);
 }
 
-template <typename T, typename U>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Process()
+template <typename T, typename U, typename TilingDataT>
+__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::LoadGamma()
+{
+    gammaMain_ = inQueueGamma.template AllocTensor<float>();
+    if constexpr (IsSameType<U, float>::value) {
+        CopyIn(gammaMain_.ReinterpretCast<U>(), gammaInTensorGM, N);
+        inQueueGamma.EnQue(gammaMain_);
+        gammaMain_ = inQueueGamma.template DeQue<float>();
+    } else if constexpr (IsSameType<U, bfloat16_t>::value || IsSameType<U, half>::value) {
+        LocalTensor<U> castTempTensor = gammaMain_.ReinterpretCast<U>();
+        CopyIn(castTempTensor, gammaInTensorGM, N);
+        inQueueGamma.EnQue(gammaMain_);
+        gammaMain_ = inQueueGamma.template DeQue<float>();
+        CastToFp32From<U>(gammaMain_, castTempTensor, N);
+    }
+}
+
+template <typename T, typename U, typename TilingDataT>
+__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::ProcessOneRound(const int64_t mi,
+                                                                                      const int64_t mfactor)
+{
+    Prologue(mi, mfactor);
+    ProcessAllBlock(mfactor);
+    CalcReduceSum(mfactor);
+    ComputeDx(mi, mfactor);
+    Epilogue(mi, mfactor);
+}
+
+template <typename T, typename U, typename TilingDataT>
+__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::Process()
 {
     if (GetBlockIdx() >= blockDim) {
         return;
@@ -161,22 +195,23 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Process()
     LocalTensor<float> sumBufferTensor = sumBuffer.Get<float>();
     sum1Tensor = sumBufferTensor;
     sum2Tensor = sumBufferTensor[MfactorBlockAligned];
+    xNorm_ = xNormBuffer.Get<float>();
 
-    int64_t totalMRounds = currentMLoop + (currentMTail > 0 ? 1 : 0);
+    LoadGamma();
 
-    for (int64_t mi = 0; mi < totalMRounds; ++mi) {
-        int64_t mfactor = (mi < currentMLoop) ? MfactorBlockAligned : currentMTail;
-
-        Prologue(mi, mfactor);
-        ProcessAllBlock(mfactor);
-        CalcReduceSum(mfactor);
-        ComputeDx(mi, mfactor);
-        Epilogue(mi, mfactor);
+    int64_t mi = 0;
+    for (mi = 0; mi < currentMLoop; ++mi) {
+        int64_t mfactor = MfactorBlockAligned;
+        ProcessOneRound(mi, mfactor);
+    }
+    if (currentMTail > 0) {
+        int64_t mfactor = currentMTail;
+        ProcessOneRound(mi, mfactor);
     }
 }
 
-template <typename T, typename U>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Prologue(const int64_t mi,
+template <typename T, typename U, typename TilingDataT>
+__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::Prologue(const int64_t mi,
                                                                                 const int64_t mfactor)
 {
     int64_t offset = mi * MfactorBlockAligned;
@@ -191,19 +226,6 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Prologue(c
     inQueueParam.EnQue(rstd_);
     rstd_ = inQueueParam.template DeQue<float>();
 
-    gammaMain_ = inQueueGamma.template AllocTensor<float>();
-    if constexpr (IsSameType<U, float>::value) {
-        CopyIn(gammaMain_.ReinterpretCast<U>(), gammaInTensorGM, N);
-        inQueueGamma.EnQue(gammaMain_);
-        gammaMain_ = inQueueGamma.template DeQue<float>();
-    } else if constexpr (IsSameType<U, bfloat16_t>::value || IsSameType<U, half>::value) {
-        LocalTensor<U> castTempTensor = gammaMain_.ReinterpretCast<U>();
-        CopyIn(castTempTensor, gammaInTensorGM, N);
-        inQueueGamma.EnQue(gammaMain_);
-        gammaMain_ = inQueueGamma.template DeQue<float>();
-        CastToFp32From<U>(gammaMain_, castTempTensor, N);
-    }
-
     int64_t gmOffset = mi * MfactorBlockAligned * N;
 
     dyMain_ = inQueueDy.template AllocTensor<float>();
@@ -233,96 +255,48 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Prologue(c
     }
 }
 
-template <typename T, typename U>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::ProcessAllBlock(const int64_t mfactor)
+template <typename T, typename U, typename TilingDataT>
+__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::ProcessAllBlock(const int64_t mfactor)
 {
     LastBroadcastMul(dyMain_, dyMain_, gammaMain_, N, mfactor, MfactorBlockAligned);
-    inQueueGamma.FreeTensor(gammaMain_);
     PipeBarrier<PIPE_V>();
 
-    NormalizeTranspose(xMain_, xMain_, mean_, rstd_, N, mfactor, MfactorBlockAligned);
+    NormalizeTranspose(xNorm_, xMain_, mean_, rstd_, N, mfactor, MfactorBlockAligned);
     PipeBarrier<PIPE_V>();
 
-    VectorMul(xMain_, xMain_, dyMain_, N * MfactorBlockAligned);
+    VectorMul(xMain_, xNorm_, dyMain_, N * MfactorBlockAligned);
     PipeBarrier<PIPE_V>();
 }
 
-template <typename T, typename U>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::CalcReduceSum(const int64_t mfactor)
+template <typename T, typename U, typename TilingDataT>
+__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::CalcReduceSum(const int64_t mfactor)
 {
     uint32_t srcShape[2] = {static_cast<uint32_t>(N), static_cast<uint32_t>(MfactorBlockAligned)};
     AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sum1Tensor, dyMain_, srcShape, false);
-    inQueueDy.FreeTensor(dyMain_);
     PipeBarrier<PIPE_V>();
 
     AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sum2Tensor, xMain_, srcShape, false);
-    inQueueX.FreeTensor(xMain_);
     PipeBarrier<PIPE_V>();
 }
 
-template <typename T, typename U>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::ComputeDx(const int64_t mi,
+template <typename T, typename U, typename TilingDataT>
+__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::ComputeDx(const int64_t mi,
                                                                                 const int64_t mfactor)
 {
-    int64_t gmOffset = mi * MfactorBlockAligned * N;
-
-    dyMain_ = inQueueDy.template AllocTensor<float>();
-    if constexpr (IsSameType<T, float>::value) {
-        CopyInTranspose<T>(dyMain_.ReinterpretCast<T>(), dyInTensorGM[gmOffset], mfactor, N, MfactorBlockAligned);
-        inQueueDy.EnQue(dyMain_);
-        dyMain_ = inQueueDy.template DeQue<float>();
-    } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
-        LocalTensor<T> castTempTensor = dyMain_.ReinterpretCast<T>()[MfactorBlockAligned];
-        CopyInTranspose<T>(castTempTensor, dyInTensorGM[gmOffset], mfactor, N, 2 * MfactorBlockAligned);
-        inQueueDy.EnQue(dyMain_);
-        dyMain_ = inQueueDy.template DeQue<float>();
-        CastToFp32From<T>(dyMain_, castTempTensor, NAlign, mfactor, MfactorBlockAligned);
-    }
-
-    xMain_ = inQueueX.template AllocTensor<float>();
-    if constexpr (IsSameType<T, float>::value) {
-        CopyInTranspose<T>(xMain_.ReinterpretCast<T>(), xInTensorGM[gmOffset], mfactor, N, MfactorBlockAligned);
-        inQueueX.EnQue(xMain_);
-        xMain_ = inQueueX.template DeQue<float>();
-    } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
-        LocalTensor<T> castTempTensor = xMain_.ReinterpretCast<T>()[MfactorBlockAligned];
-        CopyInTranspose<T>(castTempTensor, xInTensorGM[gmOffset], mfactor, N, 2 * MfactorBlockAligned);
-        inQueueX.EnQue(xMain_);
-        xMain_ = inQueueX.template DeQue<float>();
-        CastToFp32From<T>(xMain_, castTempTensor, NAlign, mfactor, MfactorBlockAligned);
-    }
-
-    NormalizeTranspose(xMain_, xMain_, mean_, rstd_, N, mfactor, MfactorBlockAligned);
-    PipeBarrier<PIPE_V>();
-
-    gammaMain_ = inQueueGamma.template AllocTensor<float>();
-    if constexpr (IsSameType<U, float>::value) {
-        CopyIn(gammaMain_.ReinterpretCast<U>(), gammaInTensorGM, N);
-        inQueueGamma.EnQue(gammaMain_);
-        gammaMain_ = inQueueGamma.template DeQue<float>();
-    } else if constexpr (IsSameType<U, bfloat16_t>::value || IsSameType<U, half>::value) {
-        LocalTensor<U> castTempTensor = gammaMain_.ReinterpretCast<U>();
-        CopyIn(castTempTensor, gammaInTensorGM, N);
-        inQueueGamma.EnQue(gammaMain_);
-        gammaMain_ = inQueueGamma.template DeQue<float>();
-        CastToFp32From<U>(gammaMain_, castTempTensor, N);
-    }
-
     dxOut_ = outQueueDx.template AllocTensor<T>();
     ComputeDxCommonTranspose<T>(dxOut_, dyMain_, xMain_, gammaMain_, sum1Tensor, sum2Tensor, rstd_, N, mfactor,
                                 MfactorBlockAligned, N);
 
     inQueueDy.FreeTensor(dyMain_);
     inQueueX.FreeTensor(xMain_);
-    inQueueGamma.FreeTensor(gammaMain_);
 
     outQueueDx.EnQue(dxOut_);
     dxOut_ = outQueueDx.template DeQue<T>();
 }
 
-template <typename T, typename U>
+template <typename T, typename U, typename TilingDataT>
 template <typename T_TRANS>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::DoPostTranspose(
+__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::DoPostTranspose(
     LocalTensor<T_TRANS>& dstTensor, LocalTensor<T_TRANS>& srcTensor, const int64_t mfactor)
 {
     constexpr static int64_t DATA_BLOCK_COUNT = 16;
@@ -374,8 +348,8 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::DoPostTran
     }
 }
 
-template <typename T, typename U>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Epilogue(const int64_t mi,
+template <typename T, typename U, typename TilingDataT>
+__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::Epilogue(const int64_t mi,
                                                                                 const int64_t mfactor)
 {
     dxTransposed_ = transposeTmpBuffer.Get<T>();
