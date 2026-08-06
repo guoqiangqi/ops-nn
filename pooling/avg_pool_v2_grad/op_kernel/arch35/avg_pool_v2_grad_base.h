@@ -90,19 +90,11 @@ __aicore__ inline void GenDivisor(MicroAPI::RegTensor<int32_t>& divisorReg, Micr
                                   uint16_t padH, uint16_t padW, uint16_t padDownH, uint16_t padRightW, uint16_t kH,
                                   uint16_t kW, int32_t divisorOverride, uint32_t count)
 {
-    if constexpr (HAS_DIVISOR == 1) {
-        AscendC::MicroAPI::Duplicate(divisorReg, divisorOverride);
-    } else if constexpr (IS_CHECK_RANGE == 1) {
-        AscendC::MicroAPI::RegTensor<int32_t> divisorW;
-        AscendC::MicroAPI::RegTensor<int32_t> divisorH;
-        uint32_t numI32 = count;
-        AscendC::MicroAPI::MaskReg maskI32 = AscendC::MicroAPI::UpdateMask<int32_t>(numI32);
-        ComputeDivisor<T, Trait, COUNT_PAD>(divisorW, outWStart, zeroConstRegT, wOutput, padW, padRightW, kW, count);
-        ComputeDivisor<T, Trait, COUNT_PAD>(divisorH, outHStart, zeroConstRegT, hOutput, padH, padDownH, kH, count);
-        AscendC::MicroAPI::Mul(divisorReg, divisorW, divisorH, maskI32);
-    } else {
-        AscendC::MicroAPI::Duplicate(divisorReg, int32_t(kH * kW));
-    }
+    PoolingCommon::GenDivisor<T, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
+        divisorReg, outWStart, outHStart, zeroConstRegT, hOutput, wOutput, padH, padW, padDownH, padRightW, kH, kW,
+        divisorOverride, count,
+        [&](auto& dW, auto& oWS, auto& zCT, int32_t o, uint16_t p, uint16_t pR, uint16_t k, uint32_t c)
+            __aicore__ { ComputeDivisor<T, Trait, COUNT_PAD>(dW, oWS, zCT, o, p, pR, k, c); });
 }
 
 template <typename T, const AscendC::MicroAPI::RegTrait& Trait = AscendC::MicroAPI::RegTraitNumOne>

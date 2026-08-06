@@ -17,6 +17,7 @@
 #include "adaptive_avg_pool3d_grad_ncdhw_small_kernel_tiling.h"
 #include <algorithm>
 #include <sstream>
+#include "pooling/common/op_host/pool_tiling_common.h"
 
 namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
@@ -30,21 +31,9 @@ constexpr uint64_t INPUTW_FLOAT_THRESHOLD = 8;
 constexpr uint64_t INPUTW_BFLOAT_THRESHOLD = 16;
 constexpr uint64_t LIMIT = 1;
 
-//保证 nextInner 一定严格变小，避免 while 卡死。
 static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
 {
-    if (curInner <= LIMIT) {
-        return LIMIT;
-    }
-
-    const int64_t curOuter = Ops::Base::CeilDiv(total, curInner);
-    int64_t nextInner = Ops::Base::CeilDiv(total, curOuter + 1);
-    // 反推结果如果没有变小，就强制减 1，保证循环一定前进
-    if (nextInner >= curInner) {
-        nextInner = curInner - 1;
-    }
-
-    return std::max<int64_t>(static_cast<int64_t>(LIMIT), nextInner);
+    return PoolingCommon::ShrinkInnerStrict(total, curInner, LIMIT);
 }
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()

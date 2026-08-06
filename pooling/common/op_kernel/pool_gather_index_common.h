@@ -426,5 +426,83 @@ __aicore__ inline void NHWCGenScatterIndex(uint32_t wIn, uint32_t wInDstElms, ui
     }
 }
 
+// ============================================================
+// CalGatterIndex 2D/3D/4D for gather index calculation
+// ============================================================
+
+template <typename T>
+__aicore__ inline void CalGatherIndex2D(MicroAPI::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
+{
+    AscendC::MicroAPI::Arange(indexReg, 0);
+    AscendC::MicroAPI::RegTensor<T> segScalarReg;
+    AscendC::MicroAPI::RegTensor<T> tmpReg;
+    AscendC::MicroAPI::RegTensor<T> constReg;
+    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+    AscendC::MicroAPI::Duplicate(constReg, T(num1D));
+    AscendC::MicroAPI::Div(segScalarReg, indexReg, constReg, preg);
+    AscendC::MicroAPI::Muls(tmpReg, segScalarReg, T(num1D), preg);
+    AscendC::MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
+    AscendC::MicroAPI::Muls(indexReg, indexReg, T(rate1D), preg);
+    AscendC::MicroAPI::Muls(segScalarReg, segScalarReg, T(rate2D), preg);
+    AscendC::MicroAPI::Add(indexReg, indexReg, segScalarReg, preg);
+}
+
+template <typename T>
+__aicore__ inline void CalGatherIndex3D(MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D,
+                                        T rate1D = 1)
+{
+    AscendC::MicroAPI::Arange(indexReg, 0);
+    AscendC::MicroAPI::RegTensor<T> segScalarReg;
+    AscendC::MicroAPI::RegTensor<T> segScalarReg2;
+    AscendC::MicroAPI::RegTensor<T> tmpReg;
+    AscendC::MicroAPI::RegTensor<T> constReg;
+    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+    AscendC::MicroAPI::Duplicate(constReg, T(num2D));
+    AscendC::MicroAPI::Div(segScalarReg2, indexReg, constReg, preg);
+    AscendC::MicroAPI::Muls(tmpReg, segScalarReg2, T(num2D), preg);
+    AscendC::MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
+    AscendC::MicroAPI::Muls(segScalarReg2, segScalarReg2, T(rate3D), preg);
+    AscendC::MicroAPI::Duplicate(constReg, T(num1D));
+    AscendC::MicroAPI::Div(segScalarReg, indexReg, constReg, preg);
+    AscendC::MicroAPI::Muls(tmpReg, segScalarReg, T(num1D), preg);
+    AscendC::MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
+    AscendC::MicroAPI::Muls(indexReg, indexReg, T(rate1D), preg);
+    AscendC::MicroAPI::Muls(segScalarReg, segScalarReg, T(rate2D), preg);
+    AscendC::MicroAPI::Add(indexReg, indexReg, segScalarReg, preg);
+    AscendC::MicroAPI::Add(indexReg, indexReg, segScalarReg2, preg);
+}
+
+template <typename T>
+__aicore__ inline void CalGatherIndex4D(MicroAPI::RegTensor<T>& indexReg, T rate4D, T num3D, T rate3D, T num2D,
+                                        T rate2D, T num1D, T rate1D = 1)
+{
+    AscendC::MicroAPI::Arange(indexReg, 0);
+    AscendC::MicroAPI::RegTensor<T> segScalarReg;
+    AscendC::MicroAPI::RegTensor<T> segScalarReg2;
+    AscendC::MicroAPI::RegTensor<T> segScalarReg3;
+    AscendC::MicroAPI::RegTensor<T> tmpReg;
+    AscendC::MicroAPI::RegTensor<T> constReg;
+    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+    AscendC::MicroAPI::Duplicate(constReg, T(num3D));
+    AscendC::MicroAPI::Div(segScalarReg3, indexReg, constReg, preg);
+    AscendC::MicroAPI::Muls(tmpReg, segScalarReg3, T(num3D), preg);
+    AscendC::MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
+    AscendC::MicroAPI::Muls(segScalarReg3, segScalarReg3, T(rate4D), preg);
+    AscendC::MicroAPI::Duplicate(constReg, T(num2D));
+    AscendC::MicroAPI::Div(segScalarReg2, indexReg, constReg, preg);
+    AscendC::MicroAPI::Muls(tmpReg, segScalarReg2, T(num2D), preg);
+    AscendC::MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
+    AscendC::MicroAPI::Muls(segScalarReg2, segScalarReg2, T(rate3D), preg);
+    AscendC::MicroAPI::Duplicate(constReg, T(num1D));
+    AscendC::MicroAPI::Div(segScalarReg, indexReg, constReg, preg);
+    AscendC::MicroAPI::Muls(tmpReg, segScalarReg, T(num1D), preg);
+    AscendC::MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
+    AscendC::MicroAPI::Muls(indexReg, indexReg, T(rate1D), preg);
+    AscendC::MicroAPI::Muls(segScalarReg, segScalarReg, T(rate2D), preg);
+    AscendC::MicroAPI::Add(indexReg, indexReg, segScalarReg, preg);
+    AscendC::MicroAPI::Add(indexReg, indexReg, segScalarReg2, preg);
+    AscendC::MicroAPI::Add(indexReg, indexReg, segScalarReg3, preg);
+}
+
 } // namespace PoolingCommon
 #endif // POOLING_COMMON_POOL_GATHER_INDEX_COMMON_H_

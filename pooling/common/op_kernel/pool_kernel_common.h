@@ -161,5 +161,21 @@ __aicore__ inline void SetNegInfRegCommon(MicroAPI::RegTensor<T>& negInfReg)
     }
 }
 
+template <bool CHECK_ZERO_STRIDE>
+__aicore__ inline int64_t PStartCommon(int64_t index, int64_t pad, int64_t kernel, int64_t dilation, int64_t stride)
+{
+    if constexpr (CHECK_ZERO_STRIDE) {
+        if (stride == 0) {
+            return 0;
+        }
+    }
+    return (index + pad < (kernel - 1) * dilation + 1) ? 0 : (index + pad - ((kernel - 1) * dilation + 1)) / stride + 1;
+}
+
+__aicore__ inline int64_t PEndCommon(int64_t index, int64_t pad, int64_t stride, int64_t pooledSize)
+{
+    return (index + pad) / stride + 1 < pooledSize ? (index + pad) / stride + 1 : pooledSize;
+}
+
 } // namespace PoolingCommon
 #endif // POOLING_COMMON_POOL_KERNEL_COMMON_H_

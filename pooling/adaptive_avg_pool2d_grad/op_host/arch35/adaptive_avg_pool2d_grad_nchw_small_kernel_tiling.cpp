@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <sstream>
 #include <limits>
+#include "pooling/common/op_host/pool_tiling_common.h"
 
 namespace optiling {
 using namespace AdaptiveAvgPool2dGradOp;
@@ -51,18 +52,7 @@ constexpr long double COST_IDLE_CORE_FACTOR = 0.15L;
 
 static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
 {
-    if (curInner <= LIMIT) {
-        return LIMIT;
-    }
-
-    const int64_t curOuter = Ops::Base::CeilDiv(total, curInner);
-    int64_t nextInner = Ops::Base::CeilDiv(total, curOuter + 1);
-
-    if (nextInner >= curInner) {
-        nextInner = curInner - 1;
-    }
-
-    return std::max<int64_t>(static_cast<int64_t>(LIMIT), nextInner);
+    return PoolingCommon::ShrinkInnerStrict(total, curInner, LIMIT);
 }
 
 void AdaptiveAvgPool2dGradTilingSmallKernel::InitializationVars()

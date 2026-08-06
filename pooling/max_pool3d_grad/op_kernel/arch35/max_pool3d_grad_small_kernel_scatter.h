@@ -33,17 +33,11 @@ constexpr uint32_t INDEX_SEVEN = 7;
 namespace MaxPool3DSmallKernelNameSpace {
 __aicore__ inline int64_t PStart(int64_t index, int64_t pad, int64_t kernel, int64_t dilation, int64_t stride)
 {
-    if (stride == 0) {
-        return 0;
-    }
-    return (index + pad < (kernel - 1) * dilation + 1) ? 0 : (index + pad - ((kernel - 1) * dilation + 1)) / stride + 1;
+    return PoolingCommon::PStartCommon<true>(index, pad, kernel, dilation, stride);
 };
 __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64_t pooledSize)
 {
-    if (stride == 0) {
-        return 0;
-    }
-    return (index + pad) / stride + 1 < pooledSize ? (index + pad) / stride + 1 : pooledSize;
+    return PoolingCommon::PEndCommon(index, pad, stride, pooledSize);
 };
 
 template <typename T, const uint32_t IS_MUL_NC = 0>

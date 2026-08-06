@@ -17,6 +17,7 @@
 #define MAX_POOL_GRAD_WITH_ARGMAX_BASE_COMMON_H_
 
 #include "max_pool_grad_with_argmax_struct_common.h"
+#include "pooling/common/op_kernel/pool_kernel_common.h"
 
 using namespace AscendC;
 constexpr uint32_t BUFFER_NUM = 2;
@@ -64,11 +65,11 @@ __aicore__ inline constexpr uint32_t GetVRegSize()
 
 __aicore__ inline int64_t PStart(int64_t index, int64_t pad, int64_t kernel, int64_t dilation, int64_t stride)
 {
-    return (index + pad < (kernel - 1) * dilation + 1) ? 0 : (index + pad - ((kernel - 1) * dilation + 1)) / stride + 1;
+    return PoolingCommon::PStartCommon<false>(index, pad, kernel, dilation, stride);
 };
 __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64_t pooledSize)
 {
-    return (index + pad) / stride + 1 < pooledSize ? (index + pad) / stride + 1 : pooledSize;
+    return PoolingCommon::PEndCommon(index, pad, stride, pooledSize);
 };
 
 template <typename T2, typename T3>
