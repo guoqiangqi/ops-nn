@@ -10,13 +10,15 @@
 
 /*!
  * \file inplace_index_add_with_sorted_infershape.cpp
- * \brief InplaceIndexAddWithSorted 形状推导：单输出 var
+ * \brief InplaceIndexAddWithSorted 形状 / 数据类型推导：单输出 var
  *
  * Output shape identical to input var (in-place update).
- * InferDataType 位于 op_graph/inplace_index_add_with_sorted_graph_infer.cpp。
+ * Output dtype inherits input var dtype (fp32 / fp16 / bf16 / int32 / int16).
  */
 
 #include "register/op_impl_registry.h"
+#include "exe_graph/runtime/infer_shape_context.h"
+#include "exe_graph/runtime/infer_datatype_context.h"
 #include "op_common/log/log.h"
 
 using namespace ge;
@@ -37,6 +39,15 @@ static ge::graphStatus InferShape4InplaceIndexAddWithSorted(gert::InferShapeCont
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(InplaceIndexAddWithSorted).InferShape(InferShape4InplaceIndexAddWithSorted);
+static ge::graphStatus InferDataType4InplaceIndexAddWithSorted(gert::InferDataTypeContext* context)
+{
+    // Inplace 语义：输出 var 的 dtype 与输入 var 一致
+    context->SetOutputDataType(VAR_INDEX, context->GetInputDataType(VAR_INDEX));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(InplaceIndexAddWithSorted)
+    .InferShape(InferShape4InplaceIndexAddWithSorted)
+    .InferDataType(InferDataType4InplaceIndexAddWithSorted);
 
 } // namespace ops
