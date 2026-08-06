@@ -161,9 +161,27 @@ run E  total = 10000000   pass =  9999999   fail = 1   error = 0   耗时 3375s
 合计   total = 16500000   fail = 1          失败率 6.1e-8
 ```
 
-唯一分歧：`bfloat16 sum N=512 delta=0.25`，`npu=72.5` 而 golden 与 host double 累加均为 `72`。
-N=512 远小于 grain size 32768、不涉及线程依赖；bf16 在 72 处 ulp 为 0.5、网格中点 72.25，
-属精确和落在中点附近的数学边界（1 ulp 相对误差 6.9e-3 > 阈值 4e-3），非实现缺陷。
+该 1 例失败如实列出：`id=911866184 bfloat16 sum N=512 delta=0.25`，
+`npu=72.5`、`torchGolden=72.0`、`worstRel=6.897e-03 > 阈值 4e-3`。
+
+从真实失败 pack 的原始字节分析（`verify/remote_src/analyze_fail_from_pack.py`）：
+对已量化的逐元素 loss 做 float64 精确求和得 **S = 72.25000762939453**，
+bf16 相邻网格点 72.0 / 72.5（ulp=0.5）、中点 72.25，**S 超过中点 7.62939e-06**，
+故正确 RNE 结果为 72.5：
+
+| 累加方式 | 结果 | 量化到 bf16 |
+|---|---|---|
+| host fp32 顺序累加 | 72.25 | 72.0（正落中点，ties-to-even） |
+| host fp32 pairwise | 72.25000762939453 | **72.5** |
+| host float64 精确 | 72.25000762939453 | **72.5** |
+| 本算子（NPU，3 次复跑一致） | — | **72.5** |
+| PyTorch golden（单线程） | — | 72.0 |
+
+即本算子与 float64 精确值一致、PyTorch golden 偏差 1 ulp。但判据是「与 CPU 结果对齐」，
+故仍计为失败、不作豁免。不修改实现去通过它的理由（会偏离精确值、劣化官方精度标准余量、
+PyTorch cascade 依赖线程数不可靠复现）见自测报告。
+
+复现该分析：`bash verify/remote/87_analyze_real_fail.sh`
 
 > **golden 生成必须固定 PyTorch 线程数（重要）**
 >
