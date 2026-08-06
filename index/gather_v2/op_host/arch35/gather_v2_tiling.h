@@ -185,6 +185,7 @@ private:
     bool IsGaAllLoad();
     bool IsSimdTwoDim();
     bool IsSimtTwoDim();
+    bool IsPcieThrough();
     void LastGatherUbTiling(int32_t& inputUbSize, int32_t& indiceUbSize, int32_t& outUbSize, int32_t& indiceCastUbSize,
                             int32_t& inputNum, int32_t& indicesNum, int32_t& ubCols, int32_t& ubRows,
                             int64_t blockFactor, int64_t gFactor);
