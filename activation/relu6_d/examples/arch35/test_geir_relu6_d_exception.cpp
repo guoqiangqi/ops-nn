@@ -62,8 +62,10 @@ struct CaseConfig {
     std::string category;
     ge::DataType sourceDtype;
     ge::DataType opDtype;
-    ge::Format format;
-    std::vector<int64_t> shape;
+    ge::Format inputFormat;
+    ge::Format outputFormat;
+    std::vector<int64_t> inputShape;
+    std::vector<int64_t> outputShape;
     bool useCast;
     bool expectAccept;
     std::string error;
@@ -103,10 +105,10 @@ ge::Tensor MakeInput(const ge::TensorDesc& desc, ge::DataType dtype, int64_t cou
 bool VerifyOutput(const ge::Tensor& output, const CaseConfig& config)
 {
     if (output.GetTensorDesc().GetDataType() != ge::DT_FLOAT ||
-        output.GetTensorDesc().GetShape().GetDims() != config.shape) {
+        output.GetTensorDesc().GetShape().GetDims() != config.outputShape) {
         return false;
     }
-    const auto count = ElementCount(config.shape);
+    const auto count = ElementCount(config.outputShape);
     const auto* actual = reinterpret_cast<const float*>(output.GetData());
     const float pattern[] = {-3.0F, 0.0F, 2.0F, 8.0F};
     for (int64_t i = 0; i < count; ++i) {
@@ -121,12 +123,12 @@ bool VerifyOutput(const ge::Tensor& output, const CaseConfig& config)
 int BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tensor>& tensors,
                std::vector<ge::Operator>& inputs, std::vector<ge::Operator>& outputs)
 {
-    const auto count = ElementCount(config.shape);
+    const auto count = ElementCount(config.inputShape);
     auto data = ge::op::Data((config.id + "_data").c_str()).set_attr_index(0);
-    ge::TensorDesc sourceDesc(ge::Shape(config.shape), config.format, config.sourceDtype);
+    ge::TensorDesc sourceDesc(ge::Shape(config.inputShape), config.inputFormat, config.sourceDtype);
     sourceDesc.SetPlacement(ge::kPlacementHost);
-    sourceDesc.SetFormat(config.format);
-    sourceDesc.SetRealDimCnt(config.shape.size());
+    sourceDesc.SetFormat(config.inputFormat);
+    sourceDesc.SetRealDimCnt(config.inputShape.size());
     data.update_input_desc_x(sourceDesc);
     data.update_output_desc_y(sourceDesc);
     tensors.push_back(MakeInput(sourceDesc, config.sourceDtype, count));
@@ -134,9 +136,9 @@ int BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tenso
     inputs.push_back(data);
 
     ge::Operator opInput = data;
-    ge::TensorDesc opDesc(ge::Shape(config.shape), config.format, config.opDtype);
-    opDesc.SetFormat(config.format);
-    opDesc.SetRealDimCnt(config.shape.size());
+    ge::TensorDesc opDesc(ge::Shape(config.inputShape), config.inputFormat, config.opDtype);
+    opDesc.SetFormat(config.inputFormat);
+    opDesc.SetRealDimCnt(config.inputShape.size());
     if (config.useCast) {
         auto cast = ge::op::Cast((config.id + "_cast").c_str()).set_input_x(data).set_attr_dst_type(config.opDtype);
         cast.update_input_desc_x(sourceDesc);
@@ -149,7 +151,10 @@ int BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tenso
     relu.set_input_x(opInput);
     relu.set_attr_scale(1.0F);
     relu.update_input_desc_x(opDesc);
-    relu.update_output_desc_y(opDesc);
+    ge::TensorDesc outputDesc(ge::Shape(config.outputShape), config.outputFormat, config.opDtype);
+    outputDesc.SetFormat(config.outputFormat);
+    outputDesc.SetRealDimCnt(config.outputShape.size());
+    relu.update_output_desc_y(outputDesc);
     graph.AddOp(relu);
     outputs.push_back(relu);
     return SUCCESS;
@@ -182,8 +187,16 @@ bool RunCase(const CaseConfig& config)
             return false;
         }
         const std::string actualError = CurrentError();
+        const std::string failureStage = FailureStage(actualError);
+        if (failureStage != "tiling" ||
+            (!config.error.empty() && actualError.find(config.error) == std::string::npos)) {
+            std::cout << "EXCEPTION_CASE " << config.id
+                      << " FAIL expected=reject actual=reject failure_stage=" << failureStage
+                      << " expected_error=" << config.error << " actual_error=" << actualError << std::endl;
+            return false;
+        }
         std::cout << "EXCEPTION_CASE " << config.id << " PASS category=" << config.category
-                  << " expected=reject actual=reject failure_stage=" << FailureStage(actualError)
+                  << " expected=reject actual=reject failure_stage=" << failureStage
                   << " kernel_launched=false actual_error=" << actualError;
         if (config.category == "rank_9_tensor") {
             std::cout << " rank=9";
@@ -227,25 +240,52 @@ int main(int argc, char* argv[])
          ge::DT_INT8,
          ge::DT_INT8,
          ge::FORMAT_ND,
+         ge::FORMAT_ND,
+         {4},
          {4},
          false,
          false,
          "unsupported dtype"},
-        {"cast_int32_to_float32", "dtype_geir_cast", ge::DT_INT32, ge::DT_FLOAT, ge::FORMAT_ND, {4}, true, true, ""},
+        {"cast_int32_to_float32",
+         "dtype_geir_cast",
+         ge::DT_INT32,
+         ge::DT_FLOAT,
+         ge::FORMAT_ND,
+         ge::FORMAT_ND,
+         {4},
+         {4},
+         true,
+         true,
+         ""},
         {"format_x_nchw",
          "format_unsupported",
          ge::DT_FLOAT,
          ge::DT_FLOAT,
          ge::FORMAT_NCHW,
+         ge::FORMAT_ND,
+         {1, 1, 2, 2},
          {1, 1, 2, 2},
          false,
          false,
-         "format is unsupported; only ND is supported"},
+         "input[0] format"},
+        {"format_y_nchw",
+         "format_unsupported",
+         ge::DT_FLOAT,
+         ge::DT_FLOAT,
+         ge::FORMAT_ND,
+         ge::FORMAT_NCHW,
+         {1, 1, 2, 2},
+         {1, 1, 2, 2},
+         false,
+         false,
+         "output[0] format"},
         {"rank9_x",
          "rank_9_tensor",
          ge::DT_FLOAT,
          ge::DT_FLOAT,
          ge::FORMAT_ND,
+         ge::FORMAT_ND,
+         {1, 1, 1, 1, 1, 1, 1, 1, 1},
          {1, 1, 1, 1, 1, 1, 1, 1, 1},
          false,
          false,

@@ -9,6 +9,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -27,6 +28,10 @@
 #include "../../op_graph/inplace_apply_adagrad_da_proto.h"
 
 namespace {
+
+constexpr size_t INPUT_COUNT = 8;
+constexpr size_t OUTPUT_COUNT = 3;
+constexpr size_t GLOBAL_STEP_INDEX = 7;
 
 std::string CurrentError()
 {
@@ -54,15 +59,112 @@ std::string FailureStage(const std::string& error)
 struct CaseConfig {
     std::string id;
     std::string category;
-    ge::DataType varDtype = ge::DT_FLOAT;
-    ge::DataType globalStepDtype = ge::DT_INT32;
-    ge::Format format = ge::FORMAT_ND;
-    std::vector<int64_t> shape = {4};
-    std::vector<int64_t> gradShape = {4};
+    std::array<ge::DataType, INPUT_COUNT> inputDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                                                         ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32};
+    std::array<ge::Format, INPUT_COUNT> inputFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                        ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+    std::array<std::vector<int64_t>, INPUT_COUNT> inputShapes = {
+        std::vector<int64_t>{4}, std::vector<int64_t>{4}, std::vector<int64_t>{4}, std::vector<int64_t>{4},
+        std::vector<int64_t>{1}, std::vector<int64_t>{1}, std::vector<int64_t>{1}, std::vector<int64_t>{1}};
+    std::array<ge::Format, OUTPUT_COUNT> outputFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
     bool castVar = false;
     bool expectAccept = false;
     std::string error;
 };
+
+CaseConfig RejectCase(const std::string& id, const std::string& category, const std::string& error)
+{
+    CaseConfig config;
+    config.id = id;
+    config.category = category;
+    config.error = error;
+    return config;
+}
+
+void UseFourDimTensorShapes(CaseConfig& config)
+{
+    for (size_t i = 0; i < 4; ++i) {
+        config.inputShapes[i] = {1, 1, 1, 1};
+    }
+}
+
+std::vector<CaseConfig> BuildCases()
+{
+    std::vector<CaseConfig> cases;
+    const std::array<std::string, INPUT_COUNT> inputNames = {
+        "var", "gradient_accumulator", "gradient_squared_accumulator", "grad", "lr", "l1", "l2", "global_step"};
+    for (size_t i = 0; i < INPUT_COUNT; ++i) {
+        auto config = RejectCase("dtype_" + inputNames[i] + "_int8", "dtype_unsupported",
+                                 "input " + inputNames[i] + " has unsupported dtype");
+        config.inputDtypes[i] = ge::DT_INT8;
+        cases.push_back(config);
+    }
+
+    for (size_t i = 1; i < GLOBAL_STEP_INDEX; ++i) {
+        auto config = RejectCase("combination_" + inputNames[i] + "_float16", "dtype_combination_mismatch",
+                                 "input " + inputNames[i] + " dtype");
+        config.inputDtypes[i] = ge::DT_FLOAT16;
+        cases.push_back(config);
+    }
+    auto floatGsMismatch = RejectCase("combination_global_step_int64_for_float32", "dtype_combination_mismatch",
+                                      "input global_step dtype");
+    floatGsMismatch.inputDtypes[GLOBAL_STEP_INDEX] = ge::DT_INT64;
+    cases.push_back(floatGsMismatch);
+    auto halfGsMismatch = RejectCase("combination_global_step_int32_for_float16", "dtype_combination_mismatch",
+                                     "input global_step dtype");
+    for (size_t i = 0; i < GLOBAL_STEP_INDEX; ++i) {
+        halfGsMismatch.inputDtypes[i] = ge::DT_FLOAT16;
+    }
+    halfGsMismatch.inputDtypes[GLOBAL_STEP_INDEX] = ge::DT_INT32;
+    cases.push_back(halfGsMismatch);
+
+    CaseConfig castCase;
+    castCase.id = "cast_var_int32_to_float32";
+    castCase.category = "dtype_geir_cast";
+    castCase.castVar = true;
+    castCase.expectAccept = true;
+    cases.push_back(castCase);
+
+    for (size_t i = 0; i < INPUT_COUNT; ++i) {
+        auto config = RejectCase("format_" + inputNames[i] + "_nchw", "format_unsupported",
+                                 "input[" + std::to_string(i) + "] format");
+        UseFourDimTensorShapes(config);
+        if (i >= 4) {
+            config.inputShapes[i] = {1, 1, 1, 1};
+        }
+        config.inputFormats[i] = ge::FORMAT_NCHW;
+        cases.push_back(config);
+    }
+    const std::array<std::string, OUTPUT_COUNT> outputNames = {"var", "gradient_accumulator",
+                                                               "gradient_squared_accumulator"};
+    for (size_t i = 0; i < OUTPUT_COUNT; ++i) {
+        auto config = RejectCase("format_output_" + outputNames[i] + "_nchw", "format_unsupported",
+                                 "output[" + std::to_string(i) + "] format");
+        UseFourDimTensorShapes(config);
+        config.outputFormats[i] = ge::FORMAT_NCHW;
+        cases.push_back(config);
+    }
+
+    auto rankCase = RejectCase("rank9_var", "rank_9_tensor", "var rank");
+    for (size_t i = 0; i < 4; ++i) {
+        rankCase.inputShapes[i] = {1, 1, 1, 1, 1, 1, 1, 1, 1};
+    }
+    cases.push_back(rankCase);
+
+    for (size_t i = 1; i < 4; ++i) {
+        auto config = RejectCase("shape_" + inputNames[i] + "_mismatch", "shape_dimension_violation",
+                                 "input[" + std::to_string(i) + "] shape must exactly match var shape");
+        config.inputShapes[i] = {2, 2};
+        cases.push_back(config);
+    }
+    for (size_t i = 4; i < INPUT_COUNT; ++i) {
+        auto config = RejectCase("shape_" + inputNames[i] + "_not_scalar", "shape_dimension_violation",
+                                 "input[" + std::to_string(i) + "] must have scalar shape [1]");
+        config.inputShapes[i] = {1, 1};
+        cases.push_back(config);
+    }
+    return cases;
+}
 
 int64_t ElementCount(const std::vector<int64_t>& shape)
 {
@@ -86,6 +188,10 @@ ge::Tensor MakeTensor(const ge::TensorDesc& desc, ge::DataType dtype, int64_t co
     if (dtype == ge::DT_INT8) {
         std::vector<int8_t> values(static_cast<size_t>(count), 1);
         return ge::Tensor(desc, reinterpret_cast<uint8_t*>(values.data()), values.size());
+    }
+    if (dtype == ge::DT_FLOAT16) {
+        std::vector<uint16_t> values(static_cast<size_t>(count), 0x3C00U);
+        return ge::Tensor(desc, reinterpret_cast<uint8_t*>(values.data()), values.size() * sizeof(uint16_t));
     }
     std::vector<float> values(static_cast<size_t>(count), 1.0F);
     return ge::Tensor(desc, reinterpret_cast<uint8_t*>(values.data()), values.size() * sizeof(float));
@@ -115,11 +221,11 @@ bool VerifyOutput(const std::vector<ge::Tensor>& result, const CaseConfig& confi
     }
     for (const auto& output : result) {
         if (output.GetTensorDesc().GetDataType() != ge::DT_FLOAT ||
-            output.GetTensorDesc().GetShape().GetDims() != config.shape) {
+            output.GetTensorDesc().GetShape().GetDims() != config.inputShapes[0]) {
             return false;
         }
     }
-    const auto count = ElementCount(config.shape);
+    const auto count = ElementCount(config.inputShapes[0]);
     const auto* var = reinterpret_cast<const float*>(result[0].GetData());
     const auto* gradientAccumulator = reinterpret_cast<const float*>(result[1].GetData());
     const auto* gradientSquaredAccumulator = reinterpret_cast<const float*>(result[2].GetData());
@@ -138,31 +244,36 @@ void BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tens
                 std::vector<ge::Operator>& inputs, std::vector<ge::Operator>& outputs)
 {
     uint32_t index = 0;
-    const auto sourceDtype = config.castVar ? ge::DT_INT32 : config.varDtype;
-    auto varData = AddData(config.id + "_var", index++, config.shape, sourceDtype, config.format, graph, tensors,
-                           inputs);
+    const auto sourceDtype = config.castVar ? ge::DT_INT32 : config.inputDtypes[0];
+    auto varData = AddData(config.id + "_var", index++, config.inputShapes[0], sourceDtype, config.inputFormats[0],
+                           graph, tensors, inputs);
     ge::Operator var = varData;
     if (config.castVar) {
-        ge::TensorDesc sourceDesc(ge::Shape(config.shape), config.format, sourceDtype);
-        ge::TensorDesc castDesc(ge::Shape(config.shape), config.format, config.varDtype);
-        auto cast = ge::op::Cast((config.id + "_cast").c_str()).set_input_x(varData).set_attr_dst_type(config.varDtype);
+        ge::TensorDesc sourceDesc(ge::Shape(config.inputShapes[0]), config.inputFormats[0], sourceDtype);
+        ge::TensorDesc castDesc(ge::Shape(config.inputShapes[0]), config.inputFormats[0], config.inputDtypes[0]);
+        auto cast = ge::op::Cast((config.id + "_cast").c_str())
+                        .set_input_x(varData)
+                        .set_attr_dst_type(config.inputDtypes[0]);
         cast.update_input_desc_x(sourceDesc);
         cast.update_output_desc_y(castDesc);
         graph.AddOp(cast);
         var = cast;
     }
 
-    auto gradientAccumulator = AddData(config.id + "_ga", index++, config.shape, config.varDtype, config.format, graph,
-                                       tensors, inputs);
-    auto gradientSquaredAccumulator = AddData(config.id + "_gsa", index++, config.shape, config.varDtype, config.format,
-                                              graph, tensors, inputs);
-    auto grad = AddData(config.id + "_grad", index++, config.gradShape, config.varDtype, config.format, graph, tensors,
-                        inputs);
-    auto lr = AddData(config.id + "_lr", index++, {1}, config.varDtype, ge::FORMAT_ND, graph, tensors, inputs);
-    auto l1 = AddData(config.id + "_l1", index++, {1}, config.varDtype, ge::FORMAT_ND, graph, tensors, inputs);
-    auto l2 = AddData(config.id + "_l2", index++, {1}, config.varDtype, ge::FORMAT_ND, graph, tensors, inputs);
-    auto globalStep = AddData(config.id + "_gs", index, {1}, config.globalStepDtype, ge::FORMAT_ND, graph, tensors,
-                              inputs);
+    auto gradientAccumulator = AddData(config.id + "_ga", index++, config.inputShapes[1], config.inputDtypes[1],
+                                       config.inputFormats[1], graph, tensors, inputs);
+    auto gradientSquaredAccumulator = AddData(config.id + "_gsa", index++, config.inputShapes[2], config.inputDtypes[2],
+                                              config.inputFormats[2], graph, tensors, inputs);
+    auto grad = AddData(config.id + "_grad", index++, config.inputShapes[3], config.inputDtypes[3],
+                        config.inputFormats[3], graph, tensors, inputs);
+    auto lr = AddData(config.id + "_lr", index++, config.inputShapes[4], config.inputDtypes[4], config.inputFormats[4],
+                      graph, tensors, inputs);
+    auto l1 = AddData(config.id + "_l1", index++, config.inputShapes[5], config.inputDtypes[5], config.inputFormats[5],
+                      graph, tensors, inputs);
+    auto l2 = AddData(config.id + "_l2", index++, config.inputShapes[6], config.inputDtypes[6], config.inputFormats[6],
+                      graph, tensors, inputs);
+    auto globalStep = AddData(config.id + "_gs", index, config.inputShapes[7], config.inputDtypes[7],
+                              config.inputFormats[7], graph, tensors, inputs);
 
     auto op = ge::op::InplaceApplyAdagradDA((config.id + "_op").c_str());
     op.set_input_var(var);
@@ -174,22 +285,31 @@ void BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tens
     op.set_input_l2(l2);
     op.set_input_global_step(globalStep);
     op.set_attr_use_locking(false);
-    const ge::TensorDesc varDesc(ge::Shape(config.shape), config.format, config.varDtype);
-    const ge::TensorDesc gradDesc(ge::Shape(config.gradShape), config.format, config.varDtype);
-    const ge::TensorDesc scalarDesc(ge::Shape({1}), ge::FORMAT_ND, config.varDtype);
-    const ge::TensorDesc globalStepDesc(ge::Shape({1}), ge::FORMAT_ND, config.globalStepDtype);
+    const ge::TensorDesc varDesc(ge::Shape(config.inputShapes[0]), config.inputFormats[0], config.inputDtypes[0]);
+    const ge::TensorDesc gaDesc(ge::Shape(config.inputShapes[1]), config.inputFormats[1], config.inputDtypes[1]);
+    const ge::TensorDesc gsaDesc(ge::Shape(config.inputShapes[2]), config.inputFormats[2], config.inputDtypes[2]);
+    const ge::TensorDesc gradDesc(ge::Shape(config.inputShapes[3]), config.inputFormats[3], config.inputDtypes[3]);
+    const ge::TensorDesc lrDesc(ge::Shape(config.inputShapes[4]), config.inputFormats[4], config.inputDtypes[4]);
+    const ge::TensorDesc l1Desc(ge::Shape(config.inputShapes[5]), config.inputFormats[5], config.inputDtypes[5]);
+    const ge::TensorDesc l2Desc(ge::Shape(config.inputShapes[6]), config.inputFormats[6], config.inputDtypes[6]);
+    const ge::TensorDesc globalStepDesc(ge::Shape(config.inputShapes[7]), config.inputFormats[7],
+                                        config.inputDtypes[7]);
     op.update_input_desc_var(varDesc);
-    op.update_input_desc_gradient_accumulator(varDesc);
-    op.update_input_desc_gradient_squared_accumulator(varDesc);
+    op.update_input_desc_gradient_accumulator(gaDesc);
+    op.update_input_desc_gradient_squared_accumulator(gsaDesc);
     op.update_input_desc_grad(gradDesc);
-    op.update_input_desc_lr(scalarDesc);
-    op.update_input_desc_l1(scalarDesc);
-    op.update_input_desc_l2(scalarDesc);
+    op.update_input_desc_lr(lrDesc);
+    op.update_input_desc_l1(l1Desc);
+    op.update_input_desc_l2(l2Desc);
     op.update_input_desc_global_step(globalStepDesc);
-    const ge::TensorDesc outputDesc(ge::Shape(config.shape), config.format, config.varDtype);
-    op.update_output_desc_var(outputDesc);
-    op.update_output_desc_gradient_accumulator(outputDesc);
-    op.update_output_desc_gradient_squared_accumulator(outputDesc);
+    const ge::TensorDesc outputVarDesc(ge::Shape(config.inputShapes[0]), config.outputFormats[0],
+                                       config.inputDtypes[0]);
+    const ge::TensorDesc outputGaDesc(ge::Shape(config.inputShapes[0]), config.outputFormats[1], config.inputDtypes[0]);
+    const ge::TensorDesc outputGsaDesc(ge::Shape(config.inputShapes[0]), config.outputFormats[2],
+                                       config.inputDtypes[0]);
+    op.update_output_desc_var(outputVarDesc);
+    op.update_output_desc_gradient_accumulator(outputGaDesc);
+    op.update_output_desc_gradient_squared_accumulator(outputGsaDesc);
     graph.AddOp(op);
     outputs.push_back(op);
 }
@@ -217,8 +337,16 @@ bool RunCase(const CaseConfig& config)
             return false;
         }
         const std::string actualError = CurrentError();
+        const std::string failureStage = FailureStage(actualError);
+        if (failureStage != "tiling" ||
+            (!config.error.empty() && actualError.find(config.error) == std::string::npos)) {
+            std::cout << "EXCEPTION_CASE " << config.id
+                      << " FAIL expected=reject actual=reject failure_stage=" << failureStage
+                      << " expected_error=" << config.error << " actual_error=" << actualError << std::endl;
+            return false;
+        }
         std::cout << "EXCEPTION_CASE " << config.id << " PASS category=" << config.category
-                  << " expected=reject actual=reject failure_stage=" << FailureStage(actualError)
+                  << " expected=reject actual=reject failure_stage=" << failureStage
                   << " kernel_launched=false actual_error=" << actualError;
         if (config.category == "rank_9_tensor") {
             std::cout << " rank=9";
@@ -255,68 +383,7 @@ int main(int argc, char* argv[])
     if (ge::GEInitialize(options) != ge::SUCCESS) {
         return -1;
     }
-    const std::vector<CaseConfig> cases = {
-        {"dtype_var_int8",
-         "dtype_unsupported",
-         ge::DT_INT8,
-         ge::DT_INT32,
-         ge::FORMAT_ND,
-         {4},
-         {4},
-         false,
-         false,
-         "unsupported dtype"},
-        {"dtype_global_step_mismatch",
-         "dtype_combination_mismatch",
-         ge::DT_FLOAT,
-         ge::DT_INT8,
-         ge::FORMAT_ND,
-         {4},
-         {4},
-         false,
-         false,
-         "global_step must be INT32 when var is FLOAT"},
-        {"cast_var_int32_to_float32",
-         "dtype_geir_cast",
-         ge::DT_FLOAT,
-         ge::DT_INT32,
-         ge::FORMAT_ND,
-         {4},
-         {4},
-         true,
-         true,
-         ""},
-        {"format_var_nchw",
-         "format_unsupported",
-         ge::DT_FLOAT,
-         ge::DT_INT32,
-         ge::FORMAT_NCHW,
-         {1, 1, 1, 1},
-         {1, 1, 1, 1},
-         false,
-         false,
-         "format is unsupported; only ND is supported"},
-        {"rank9_var",
-         "rank_9_tensor",
-         ge::DT_FLOAT,
-         ge::DT_INT32,
-         ge::FORMAT_ND,
-         {1, 1, 1, 1, 1, 1, 1, 1, 1},
-         {1, 1, 1, 1, 1, 1, 1, 1, 1},
-         false,
-         false,
-         "rank 9 exceeds maximum supported rank 8"},
-        {"shape_grad_mismatch",
-         "shape_dimension_violation",
-         ge::DT_FLOAT,
-         ge::DT_INT32,
-         ge::FORMAT_ND,
-         {4},
-         {2, 2},
-         false,
-         false,
-         "grad shape must exactly match var shape"},
-    };
+    const std::vector<CaseConfig> cases = BuildCases();
     bool passed = true;
     bool matched = false;
     for (const auto& item : cases) {

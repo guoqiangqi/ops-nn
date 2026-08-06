@@ -52,6 +52,8 @@ constexpr uint32_t GLOBAL_STEP_INPUT_INDEX = 7;
 constexpr uint32_t INPUT_COUNT = 8;
 constexpr uint32_t OUTPUT_COUNT = 3;
 constexpr size_t MAX_TENSOR_RANK = 8;
+constexpr const char* INPUT_NAMES[INPUT_COUNT] = {
+    "var", "gradient_accumulator", "gradient_squared_accumulator", "grad", "lr", "l1", "l2", "global_step"};
 
 // chunkSize constants (derived from UB budget, 256B aligned)
 // UB 布局：
@@ -125,6 +127,28 @@ static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context, int64_t
                 OP_LOGE(context, "InplaceApplyAdagradDA: var rank %zu exceeds maximum supported rank %zu",
                         rawVarShape.GetDimNum(), MAX_TENSOR_RANK),
                 return ge::GRAPH_FAILED);
+
+    // Validate formats before shape relations so a format exception case cannot be masked by a deliberately
+    // non-scalar/rank-4 shape used to preserve that format through GEIR graph preparation.
+    for (uint32_t i = 0; i < INPUT_COUNT; ++i) {
+        auto inputDesc = context->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        const auto format = inputDesc->GetFormat().GetStorageFormat();
+        OP_CHECK_IF(format != ge::FORMAT_ND,
+                    OP_LOGE(context, "InplaceApplyAdagradDA: input[%u] format %d is unsupported; only ND is supported",
+                            i, static_cast<int>(format)),
+                    return ge::GRAPH_FAILED);
+    }
+    for (uint32_t i = 0; i < OUTPUT_COUNT; ++i) {
+        auto outputDesc = context->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+        const auto format = outputDesc->GetFormat().GetStorageFormat();
+        OP_CHECK_IF(format != ge::FORMAT_ND,
+                    OP_LOGE(context, "InplaceApplyAdagradDA: output[%u] format %d is unsupported; only ND is supported",
+                            i, static_cast<int>(format)),
+                    return ge::GRAPH_FAILED);
+    }
+
     auto varShape = EnsureNotScalar(rawVarShape);
     *totalElements = varShape.GetShapeSize();
 
@@ -155,49 +179,49 @@ static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context, int64_t
     OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
     *dataType = varDesc->GetDataType();
 
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
-    OP_CHECK_IF(supportedDtype.count(*dataType) == 0,
-                OP_LOGE(context, "InplaceApplyAdagradDA: unsupported dtype %d", static_cast<int>(*dataType)),
+    const std::set<ge::DataType> supportedTensorDtypes = {ge::DT_FLOAT, ge::DT_FLOAT16};
+    OP_CHECK_IF(supportedTensorDtypes.count(*dataType) == 0,
+                OP_LOGE(context,
+                        "InplaceApplyAdagradDA: input var has unsupported dtype %d; supported dtypes are {FLOAT, "
+                        "FLOAT16}",
+                        static_cast<int>(*dataType)),
                 return ge::GRAPH_FAILED);
 
-    // var/g_acc/gg_acc/grad/lr/l1/l2 must all have the same dtype.
+    // First validate the per-input supported set, then validate the cross-input dtype relationship.
     for (uint32_t i = 1; i < GLOBAL_STEP_INPUT_INDEX; ++i) {
         auto inputDesc = context->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-        OP_CHECK_IF(inputDesc->GetDataType() != *dataType,
-                    OP_LOGE(context, "InplaceApplyAdagradDA: input[%u] dtype %d must match var dtype %d", i,
-                            static_cast<int>(inputDesc->GetDataType()), static_cast<int>(*dataType)),
+        const auto inputDtype = inputDesc->GetDataType();
+        OP_CHECK_IF(supportedTensorDtypes.count(inputDtype) == 0,
+                    OP_LOGE(context,
+                            "InplaceApplyAdagradDA: input %s has unsupported dtype %d; supported dtypes are {FLOAT, "
+                            "FLOAT16}",
+                            INPUT_NAMES[i], static_cast<int>(inputDtype)),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputDtype != *dataType,
+                    OP_LOGE(context, "InplaceApplyAdagradDA: input %s dtype %d must match input var dtype %d",
+                            INPUT_NAMES[i], static_cast<int>(inputDtype), static_cast<int>(*dataType)),
                     return ge::GRAPH_FAILED);
     }
 
     auto gsDesc = context->GetInputDesc(GLOBAL_STEP_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, gsDesc);
     *globalStepDtype = gsDesc->GetDataType();
+    const std::set<ge::DataType> supportedGlobalStepDtypes = {ge::DT_INT32, ge::DT_INT64};
+    OP_CHECK_IF(supportedGlobalStepDtypes.count(*globalStepDtype) == 0,
+                OP_LOGE(context,
+                        "InplaceApplyAdagradDA: input global_step has unsupported dtype %d; supported dtypes are "
+                        "{INT32, INT64}",
+                        static_cast<int>(*globalStepDtype)),
+                return ge::GRAPH_FAILED);
     const ge::DataType expectedGsDtype = (*dataType == ge::DT_FLOAT) ? ge::DT_INT32 : ge::DT_INT64;
     OP_CHECK_IF(
         *globalStepDtype != expectedGsDtype,
-        OP_LOGE(context, "InplaceApplyAdagradDA: global_step dtype %d does not match var dtype %d; expected %d",
+        OP_LOGE(context,
+                "InplaceApplyAdagradDA: input global_step dtype %d is incompatible with input var dtype %d; expected "
+                "global_step dtype is %d",
                 static_cast<int>(*globalStepDtype), static_cast<int>(*dataType), static_cast<int>(expectedGsDtype)),
         return ge::GRAPH_FAILED);
-
-    for (uint32_t i = 0; i < INPUT_COUNT; ++i) {
-        auto inputDesc = context->GetInputDesc(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-        const auto format = inputDesc->GetFormat().GetStorageFormat();
-        OP_CHECK_IF(format != ge::FORMAT_ND,
-                    OP_LOGE(context, "InplaceApplyAdagradDA: input[%u] format %d is unsupported; only ND is supported",
-                            i, static_cast<int>(format)),
-                    return ge::GRAPH_FAILED);
-    }
-    for (uint32_t i = 0; i < OUTPUT_COUNT; ++i) {
-        auto outputDesc = context->GetOutputDesc(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
-        const auto format = outputDesc->GetFormat().GetStorageFormat();
-        OP_CHECK_IF(format != ge::FORMAT_ND,
-                    OP_LOGE(context, "InplaceApplyAdagradDA: output[%u] format %d is unsupported; only ND is supported",
-                            i, static_cast<int>(format)),
-                    return ge::GRAPH_FAILED);
-    }
 
     return ge::GRAPH_SUCCESS;
 }

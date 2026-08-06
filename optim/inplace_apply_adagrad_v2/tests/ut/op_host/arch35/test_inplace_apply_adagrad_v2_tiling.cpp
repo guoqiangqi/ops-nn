@@ -8,7 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <array>
 #include <iostream>
+#include <string>
 #include <vector>
 #include "log/log.h"
 #include <gtest/gtest.h>
@@ -34,10 +36,19 @@ protected:
     static void TearDownTestCase() { std::cout << "InplaceApplyAdagradV2TilingTest TearDown" << std::endl; }
 };
 
+struct AdagradV2TilingOverrides {
+    int32_t dtypeInputIndex = -1;
+    ge::DataType inputDtype = ge::DT_UNDEFINED;
+    int32_t shapeInputIndex = -1;
+    gert::StorageShape* inputShape = nullptr;
+    int32_t formatInputIndex = -1;
+    int32_t formatOutputIndex = -1;
+};
+
 static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, gert::StorageShape& scalarShape,
                          bool updateSlots, ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS,
                          ge::DataType accumDtype = ge::DT_UNDEFINED, gert::StorageShape* accumShape = nullptr,
-                         ge::Format inputFormat = ge::FORMAT_ND)
+                         ge::Format inputFormat = ge::FORMAT_ND, const AdagradV2TilingOverrides& overrides = {})
 {
     std::string opType("InplaceApplyAdagradV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
@@ -61,9 +72,29 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, ge
     ASSERT_NE(param, nullptr);
     auto wsHolder = gert::ContinuousVector::Create<size_t>(32);
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
-    ge::Format fmt = ge::FORMAT_ND;
     ge::DataType effectiveAccumDtype = accumDtype == ge::DT_UNDEFINED ? varDtype : accumDtype;
     gert::StorageShape* effectiveAccumShape = accumShape == nullptr ? &varShape : accumShape;
+    std::array<ge::DataType, 4> inputDtypes = {varDtype, effectiveAccumDtype, ge::DT_FLOAT, varDtype};
+    std::array<gert::StorageShape*, 4> inputShapes = {&varShape, effectiveAccumShape, &scalarShape, &varShape};
+    std::array<ge::Format, 4> inputFormats = {inputFormat, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+    std::array<ge::Format, 2> outputFormats = {ge::FORMAT_ND, ge::FORMAT_ND};
+    if (overrides.dtypeInputIndex >= 0) {
+        ASSERT_LT(overrides.dtypeInputIndex, static_cast<int32_t>(inputDtypes.size()));
+        inputDtypes[static_cast<size_t>(overrides.dtypeInputIndex)] = overrides.inputDtype;
+    }
+    if (overrides.shapeInputIndex >= 0) {
+        ASSERT_LT(overrides.shapeInputIndex, static_cast<int32_t>(inputShapes.size()));
+        ASSERT_NE(overrides.inputShape, nullptr);
+        inputShapes[static_cast<size_t>(overrides.shapeInputIndex)] = overrides.inputShape;
+    }
+    if (overrides.formatInputIndex >= 0) {
+        ASSERT_LT(overrides.formatInputIndex, static_cast<int32_t>(inputFormats.size()));
+        inputFormats[static_cast<size_t>(overrides.formatInputIndex)] = ge::FORMAT_NCHW;
+    }
+    if (overrides.formatOutputIndex >= 0) {
+        ASSERT_LT(overrides.formatOutputIndex, static_cast<int32_t>(outputFormats.size()));
+        outputFormats[static_cast<size_t>(overrides.formatOutputIndex)] = ge::FORMAT_NCHW;
+    }
 
     // V2D: 4 inputs (var/accum/grad = varDtype, lr = DT_FLOAT), 2 outputs (var, accum)
     // 输入顺序对齐 CANNDEV ApplyAdagradV2D：var(0), accum(1), lr(2), grad(3)
@@ -72,16 +103,16 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, ge
                       .SetOpType(opType)
                       .NodeIoNum(4, 2)
                       .IrInstanceNum({1, 1, 1, 1})
-                      .InputShapes({&varShape, effectiveAccumShape, &scalarShape, &varShape})
+                      .InputShapes({inputShapes[0], inputShapes[1], inputShapes[2], inputShapes[3]})
                       .OutputShapes({&varShape, &varShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-                      .NodeInputTd(0, varDtype, inputFormat, inputFormat)
-                      .NodeInputTd(1, effectiveAccumDtype, fmt, fmt)
-                      .NodeInputTd(2, ge::DT_FLOAT, fmt, fmt)
-                      .NodeInputTd(3, varDtype, fmt, fmt)
-                      .NodeOutputTd(0, varDtype, fmt, fmt)
-                      .NodeOutputTd(1, varDtype, fmt, fmt)
+                      .NodeInputTd(0, inputDtypes[0], inputFormats[0], inputFormats[0])
+                      .NodeInputTd(1, inputDtypes[1], inputFormats[1], inputFormats[1])
+                      .NodeInputTd(2, inputDtypes[2], inputFormats[2], inputFormats[2])
+                      .NodeInputTd(3, inputDtypes[3], inputFormats[3], inputFormats[3])
+                      .NodeOutputTd(0, varDtype, outputFormats[0], outputFormats[0])
+                      .NodeOutputTd(1, varDtype, outputFormats[1], outputFormats[1])
                       .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-10f)},
                                   {"update_slots", Ops::NN::AnyValue::CreateFrom<bool>(updateSlots)}})
                       .TilingData(param.get())
@@ -162,4 +193,64 @@ TEST_F(InplaceApplyAdagradV2TilingTest, tiling_rank_9_rejected)
     gert::StorageShape varShape = {{1, 1, 1, 1, 1, 1, 1, 1, 2}, {1, 1, 1, 1, 1, 1, 1, 1, 2}};
     gert::StorageShape scalarShape = {{1}, {1}};
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true, ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyAdagradV2TilingTest, tiling_each_input_unsupported_dtype_rejected)
+{
+    gert::StorageShape varShape = {{4}, {4}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    for (int32_t i = 0; i < 4; ++i) {
+        SCOPED_TRACE("input index " + std::to_string(i));
+        AdagradV2TilingOverrides overrides;
+        overrides.dtypeInputIndex = i;
+        overrides.inputDtype = ge::DT_INT8;
+        DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true, ge::GRAPH_FAILED, ge::DT_UNDEFINED, nullptr,
+                     ge::FORMAT_ND, overrides);
+    }
+}
+
+TEST_F(InplaceApplyAdagradV2TilingTest, tiling_each_input_format_rejected)
+{
+    gert::StorageShape varShape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    gert::StorageShape rankFourLrShape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+    for (int32_t i = 0; i < 4; ++i) {
+        SCOPED_TRACE("input index " + std::to_string(i));
+        AdagradV2TilingOverrides overrides;
+        overrides.formatInputIndex = i;
+        if (i == 2) {
+            overrides.shapeInputIndex = i;
+            overrides.inputShape = &rankFourLrShape;
+        }
+        DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true, ge::GRAPH_FAILED, ge::DT_UNDEFINED, nullptr,
+                     ge::FORMAT_ND, overrides);
+    }
+}
+
+TEST_F(InplaceApplyAdagradV2TilingTest, tiling_each_output_format_rejected)
+{
+    gert::StorageShape varShape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    for (int32_t i = 0; i < 2; ++i) {
+        SCOPED_TRACE("output index " + std::to_string(i));
+        AdagradV2TilingOverrides overrides;
+        overrides.formatOutputIndex = i;
+        DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true, ge::GRAPH_FAILED, ge::DT_UNDEFINED, nullptr,
+                     ge::FORMAT_ND, overrides);
+    }
+}
+
+TEST_F(InplaceApplyAdagradV2TilingTest, tiling_each_tensor_shape_mismatch_rejected)
+{
+    gert::StorageShape varShape = {{4}, {4}};
+    gert::StorageShape mismatchShape = {{2, 2}, {2, 2}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    for (const int32_t i : {1, 3}) {
+        SCOPED_TRACE("input index " + std::to_string(i));
+        AdagradV2TilingOverrides overrides;
+        overrides.shapeInputIndex = i;
+        overrides.inputShape = &mismatchShape;
+        DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true, ge::GRAPH_FAILED, ge::DT_UNDEFINED, nullptr,
+                     ge::FORMAT_ND, overrides);
+    }
 }

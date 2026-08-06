@@ -57,10 +57,14 @@ struct CaseConfig {
     ge::DataType predictDtype = ge::DT_FLOAT;
     ge::DataType labelDtype = ge::DT_FLOAT;
     ge::DataType doutDtype = ge::DT_FLOAT;
-    ge::Format format = ge::FORMAT_ND;
-    std::vector<int64_t> shape = {4};
+    ge::Format predictFormat = ge::FORMAT_ND;
+    ge::Format labelFormat = ge::FORMAT_ND;
+    ge::Format doutFormat = ge::FORMAT_ND;
+    ge::Format outputFormat = ge::FORMAT_ND;
+    std::vector<int64_t> predictShape = {4};
     std::vector<int64_t> labelShape = {4};
     std::vector<int64_t> doutShape = {4};
+    std::vector<int64_t> outputShape = {4};
     float sigma = 1.0F;
     bool castPredict = false;
     bool expectAccept = false;
@@ -111,12 +115,12 @@ void BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tens
                 std::vector<ge::Operator>& inputs, std::vector<ge::Operator>& outputs)
 {
     const auto sourceDtype = config.castPredict ? ge::DT_INT32 : config.predictDtype;
-    auto predictData = AddData(config.id + "_predict", 0, config.shape, sourceDtype, config.format, graph, tensors,
-                               inputs);
+    auto predictData = AddData(config.id + "_predict", 0, config.predictShape, sourceDtype, config.predictFormat, graph,
+                               tensors, inputs);
     ge::Operator predict = predictData;
-    ge::TensorDesc predictDesc(ge::Shape(config.shape), config.format, config.predictDtype);
+    ge::TensorDesc predictDesc(ge::Shape(config.predictShape), config.predictFormat, config.predictDtype);
     if (config.castPredict) {
-        ge::TensorDesc sourceDesc(ge::Shape(config.shape), config.format, sourceDtype);
+        ge::TensorDesc sourceDesc(ge::Shape(config.predictShape), config.predictFormat, sourceDtype);
         auto cast = ge::op::Cast((config.id + "_cast").c_str())
                         .set_input_x(predictData)
                         .set_attr_dst_type(config.predictDtype);
@@ -125,12 +129,12 @@ void BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tens
         graph.AddOp(cast);
         predict = cast;
     }
-    auto label = AddData(config.id + "_label", 1, config.labelShape, config.labelDtype, config.format, graph, tensors,
-                         inputs);
-    auto dout = AddData(config.id + "_dout", 2, config.doutShape, config.doutDtype, config.format, graph, tensors,
+    auto label = AddData(config.id + "_label", 1, config.labelShape, config.labelDtype, config.labelFormat, graph,
+                         tensors, inputs);
+    auto dout = AddData(config.id + "_dout", 2, config.doutShape, config.doutDtype, config.doutFormat, graph, tensors,
                         inputs);
-    ge::TensorDesc labelDesc(ge::Shape(config.labelShape), config.format, config.labelDtype);
-    ge::TensorDesc doutDesc(ge::Shape(config.doutShape), config.format, config.doutDtype);
+    ge::TensorDesc labelDesc(ge::Shape(config.labelShape), config.labelFormat, config.labelDtype);
+    ge::TensorDesc doutDesc(ge::Shape(config.doutShape), config.doutFormat, config.doutDtype);
 
     auto op = ge::op::SmoothL1LossGrad((config.id + "_op").c_str());
     op.set_input_predict(predict);
@@ -140,7 +144,7 @@ void BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tens
     op.update_input_desc_predict(predictDesc);
     op.update_input_desc_label(labelDesc);
     op.update_input_desc_dout(doutDesc);
-    ge::TensorDesc outputDesc(ge::Shape(config.shape), config.format, config.predictDtype);
+    ge::TensorDesc outputDesc(ge::Shape(config.outputShape), config.outputFormat, config.predictDtype);
     op.update_output_desc_gradient(outputDesc);
     graph.AddOp(op);
     outputs.push_back(op);
@@ -149,10 +153,10 @@ void BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tens
 bool VerifyOutput(const std::vector<ge::Tensor>& result, const CaseConfig& config)
 {
     if (result.size() != 1 || result[0].GetTensorDesc().GetDataType() != ge::DT_FLOAT ||
-        result[0].GetTensorDesc().GetShape().GetDims() != config.shape) {
+        result[0].GetTensorDesc().GetShape().GetDims() != config.outputShape) {
         return false;
     }
-    const auto count = Count(config.shape);
+    const auto count = Count(config.outputShape);
     const auto* gradient = reinterpret_cast<const float*>(result[0].GetData());
     for (int64_t i = 0; i < count; ++i) {
         if (gradient == nullptr || std::abs(gradient[i]) > 1.0e-6F) {
@@ -183,8 +187,16 @@ bool RunCase(const CaseConfig& config)
             return false;
         }
         const std::string actualError = CurrentError();
+        const std::string failureStage = FailureStage(actualError);
+        if (failureStage != "tiling" ||
+            (!config.error.empty() && actualError.find(config.error) == std::string::npos)) {
+            std::cout << "EXCEPTION_CASE " << config.id
+                      << " FAIL expected=reject actual=reject failure_stage=" << failureStage
+                      << " expected_error=" << config.error << " actual_error=" << actualError << std::endl;
+            return false;
+        }
         std::cout << "EXCEPTION_CASE " << config.id << " PASS category=" << config.category
-                  << " expected=reject actual=reject failure_stage=" << FailureStage(actualError)
+                  << " expected=reject actual=reject failure_stage=" << failureStage
                   << " kernel_launched=false actual_error=" << actualError;
         if (config.category == "rank_9_tensor") {
             std::cout << " rank=9";
@@ -207,6 +219,94 @@ bool RunCase(const CaseConfig& config)
     return true;
 }
 
+CaseConfig MakeCase(const std::string& id, const std::string& category, const std::string& error)
+{
+    CaseConfig config;
+    config.id = id;
+    config.category = category;
+    config.error = error;
+    return config;
+}
+
+void SetAllShapes(CaseConfig& config, const std::vector<int64_t>& shape)
+{
+    config.predictShape = shape;
+    config.labelShape = shape;
+    config.doutShape = shape;
+    config.outputShape = shape;
+}
+
+std::vector<CaseConfig> MakeCases()
+{
+    std::vector<CaseConfig> cases;
+
+    auto config = MakeCase("dtype_predict_int8", "dtype_unsupported", "unsupported dtype");
+    config.predictDtype = ge::DT_INT8;
+    cases.push_back(config);
+
+    config = MakeCase("dtype_label_int8", "dtype_unsupported", "input[1] unsupported dtype");
+    config.labelDtype = ge::DT_INT8;
+    cases.push_back(config);
+
+    config = MakeCase("dtype_dout_int8", "dtype_unsupported", "input[2] unsupported dtype");
+    config.doutDtype = ge::DT_INT8;
+    cases.push_back(config);
+
+    config = MakeCase("dtype_predict_label_mismatch", "dtype_combination_mismatch",
+                      "dtype mismatch between predict and label");
+    config.labelDtype = ge::DT_FLOAT16;
+    cases.push_back(config);
+
+    config = MakeCase("dtype_predict_dout_mismatch", "dtype_combination_mismatch",
+                      "dtype mismatch between predict and dout");
+    config.doutDtype = ge::DT_FLOAT16;
+    cases.push_back(config);
+
+    config = MakeCase("cast_predict_int32_to_float32", "dtype_geir_cast", "");
+    config.castPredict = true;
+    config.expectAccept = true;
+    cases.push_back(config);
+
+    const std::vector<int64_t> nchwShape = {1, 1, 1, 1};
+    config = MakeCase("format_predict_nchw", "format_unsupported", "input[0] format");
+    SetAllShapes(config, nchwShape);
+    config.predictFormat = ge::FORMAT_NCHW;
+    cases.push_back(config);
+
+    config = MakeCase("format_label_nchw", "format_unsupported", "input[1] format");
+    SetAllShapes(config, nchwShape);
+    config.labelFormat = ge::FORMAT_NCHW;
+    cases.push_back(config);
+
+    config = MakeCase("format_dout_nchw", "format_unsupported", "input[2] format");
+    SetAllShapes(config, nchwShape);
+    config.doutFormat = ge::FORMAT_NCHW;
+    cases.push_back(config);
+
+    config = MakeCase("format_gradient_nchw", "format_unsupported", "output[0] format");
+    SetAllShapes(config, nchwShape);
+    config.outputFormat = ge::FORMAT_NCHW;
+    cases.push_back(config);
+
+    config = MakeCase("rank9_predict", "rank_9_tensor", "predict rank 9 exceeds supported range [0, 8]");
+    SetAllShapes(config, {1, 1, 1, 1, 1, 1, 1, 1, 1});
+    cases.push_back(config);
+
+    config = MakeCase("sigma_zero", "attribute_out_of_range", "sigma must be > 0");
+    config.sigma = 0.0F;
+    cases.push_back(config);
+
+    config = MakeCase("shape_label_mismatch", "shape_dimension_violation", "shape mismatch between predict and label");
+    config.labelShape = {2, 2};
+    cases.push_back(config);
+
+    config = MakeCase("shape_dout_mismatch", "shape_dimension_violation", "shape mismatch between predict and dout");
+    config.doutShape = {2, 2};
+    cases.push_back(config);
+
+    return cases;
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -216,99 +316,7 @@ int main(int argc, char* argv[])
     if (ge::GEInitialize(options) != ge::SUCCESS) {
         return -1;
     }
-    const std::vector<CaseConfig> cases = {
-        {"dtype_predict_int8",
-         "dtype_unsupported",
-         ge::DT_INT8,
-         ge::DT_INT8,
-         ge::DT_INT8,
-         ge::FORMAT_ND,
-         {4},
-         {4},
-         {4},
-         1.0F,
-         false,
-         false,
-         "unsupported dtype"},
-        {"dtype_label_mismatch",
-         "dtype_combination_mismatch",
-         ge::DT_FLOAT,
-         ge::DT_INT8,
-         ge::DT_FLOAT,
-         ge::FORMAT_ND,
-         {4},
-         {4},
-         {4},
-         1.0F,
-         false,
-         false,
-         "dtype mismatch between predict and label"},
-        {"cast_predict_int32_to_float32",
-         "dtype_geir_cast",
-         ge::DT_FLOAT,
-         ge::DT_FLOAT,
-         ge::DT_FLOAT,
-         ge::FORMAT_ND,
-         {4},
-         {4},
-         {4},
-         1.0F,
-         true,
-         true,
-         ""},
-        {"format_predict_nchw",
-         "format_unsupported",
-         ge::DT_FLOAT,
-         ge::DT_FLOAT,
-         ge::DT_FLOAT,
-         ge::FORMAT_NCHW,
-         {1, 1, 1, 1},
-         {1, 1, 1, 1},
-         {1, 1, 1, 1},
-         1.0F,
-         false,
-         false,
-         "format is unsupported; only ND is supported"},
-        {"rank9_predict",
-         "rank_9_tensor",
-         ge::DT_FLOAT,
-         ge::DT_FLOAT,
-         ge::DT_FLOAT,
-         ge::FORMAT_ND,
-         {1, 1, 1, 1, 1, 1, 1, 1, 1},
-         {1, 1, 1, 1, 1, 1, 1, 1, 1},
-         {1, 1, 1, 1, 1, 1, 1, 1, 1},
-         1.0F,
-         false,
-         false,
-         "rank exceeds supported range [0, 8]"},
-        {"sigma_zero",
-         "attribute_out_of_range",
-         ge::DT_FLOAT,
-         ge::DT_FLOAT,
-         ge::DT_FLOAT,
-         ge::FORMAT_ND,
-         {4},
-         {4},
-         {4},
-         0.0F,
-         false,
-         false,
-         "sigma must be > 0"},
-        {"shape_label_mismatch",
-         "shape_dimension_violation",
-         ge::DT_FLOAT,
-         ge::DT_FLOAT,
-         ge::DT_FLOAT,
-         ge::FORMAT_ND,
-         {4},
-         {2, 2},
-         {4},
-         1.0F,
-         false,
-         false,
-         "predict and label shapes must match"},
-    };
+    const auto cases = MakeCases();
     bool passed = true;
     bool matched = false;
     for (const auto& item : cases) {

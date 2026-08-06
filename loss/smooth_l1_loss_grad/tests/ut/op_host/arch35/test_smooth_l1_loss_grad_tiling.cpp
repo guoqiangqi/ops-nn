@@ -35,7 +35,9 @@ protected:
 static void DoTilingTest(std::initializer_list<int64_t> predictDims, std::initializer_list<int64_t> labelDims,
                          std::initializer_list<int64_t> doutDims, ge::DataType predictDtype, float sigma,
                          ge::graphStatus expectedStatus, ge::DataType labelDtype = ge::DT_UNDEFINED,
-                         ge::DataType doutDtype = ge::DT_UNDEFINED, ge::Format predictFormat = ge::FORMAT_ND)
+                         ge::DataType doutDtype = ge::DT_UNDEFINED, ge::Format predictFormat = ge::FORMAT_ND,
+                         ge::Format labelFormat = ge::FORMAT_ND, ge::Format doutFormat = ge::FORMAT_ND,
+                         ge::Format outputFormat = ge::FORMAT_ND)
 {
     std::string opType("SmoothL1LossGrad");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
@@ -74,9 +76,9 @@ static void DoTilingTest(std::initializer_list<int64_t> predictDims, std::initia
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, predictDtype, predictFormat, predictFormat)
-                      .NodeInputTd(1, effectiveLabelDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, effectiveDoutDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, predictDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, effectiveLabelDtype, labelFormat, labelFormat)
+                      .NodeInputTd(2, effectiveDoutDtype, doutFormat, doutFormat)
+                      .NodeOutputTd(0, predictDtype, outputFormat, outputFormat)
                       .NodeAttrs({{"sigma", Ops::NN::AnyValue::CreateFrom<float>(sigma)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
@@ -128,4 +130,42 @@ TEST_F(SmoothL1LossGradTilingTest, tiling_rank_9_rejected)
 {
     DoTilingTest({1, 1, 1, 1, 1, 1, 1, 1, 2}, {1, 1, 1, 1, 1, 1, 1, 1, 2}, {1, 1, 1, 1, 1, 1, 1, 1, 2}, ge::DT_FLOAT16,
                  1.0f, ge::GRAPH_FAILED);
+}
+
+TEST_F(SmoothL1LossGradTilingTest, tiling_label_unsupported_dtype_rejected)
+{
+    DoTilingTest({4, 8}, {4, 8}, {4, 8}, ge::DT_FLOAT, 1.0f, ge::GRAPH_FAILED, ge::DT_INT8);
+}
+
+TEST_F(SmoothL1LossGradTilingTest, tiling_dout_unsupported_dtype_rejected)
+{
+    DoTilingTest({4, 8}, {4, 8}, {4, 8}, ge::DT_FLOAT, 1.0f, ge::GRAPH_FAILED, ge::DT_UNDEFINED, ge::DT_INT8);
+}
+
+TEST_F(SmoothL1LossGradTilingTest, tiling_dout_dtype_mismatch_rejected)
+{
+    DoTilingTest({4, 8}, {4, 8}, {4, 8}, ge::DT_FLOAT, 1.0f, ge::GRAPH_FAILED, ge::DT_UNDEFINED, ge::DT_FLOAT16);
+}
+
+TEST_F(SmoothL1LossGradTilingTest, tiling_label_unsupported_format_rejected)
+{
+    DoTilingTest({1, 2, 3, 4}, {1, 2, 3, 4}, {1, 2, 3, 4}, ge::DT_FLOAT, 1.0f, ge::GRAPH_FAILED, ge::DT_UNDEFINED,
+                 ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_NCHW);
+}
+
+TEST_F(SmoothL1LossGradTilingTest, tiling_dout_unsupported_format_rejected)
+{
+    DoTilingTest({1, 2, 3, 4}, {1, 2, 3, 4}, {1, 2, 3, 4}, ge::DT_FLOAT, 1.0f, ge::GRAPH_FAILED, ge::DT_UNDEFINED,
+                 ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_NCHW);
+}
+
+TEST_F(SmoothL1LossGradTilingTest, tiling_output_unsupported_format_rejected)
+{
+    DoTilingTest({1, 2, 3, 4}, {1, 2, 3, 4}, {1, 2, 3, 4}, ge::DT_FLOAT, 1.0f, ge::GRAPH_FAILED, ge::DT_UNDEFINED,
+                 ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_NCHW);
+}
+
+TEST_F(SmoothL1LossGradTilingTest, tiling_dout_shape_mismatch_rejected)
+{
+    DoTilingTest({4}, {4}, {2, 2}, ge::DT_FLOAT, 1.0f, ge::GRAPH_FAILED);
 }

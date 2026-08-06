@@ -127,8 +127,12 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                 OP_LOGE(context, "SmoothL1LossGrad: input[1] format %d is unsupported; only ND is supported",
                         static_cast<int>(labelFormat)),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(labelDesc->GetDataType() != *dataType,
-                OP_LOGE(context, "SmoothL1LossGrad: dtype mismatch between predict and label"),
+    const auto labelDtype = labelDesc->GetDataType();
+    OP_CHECK_IF(supportedDtype.count(labelDtype) == 0,
+                OP_LOGE(context, "SmoothL1LossGrad: input[1] unsupported dtype %d (supports FLOAT16/BF16/FLOAT)",
+                        static_cast<int>(labelDtype)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(labelDtype != *dataType, OP_LOGE(context, "SmoothL1LossGrad: dtype mismatch between predict and label"),
                 return ge::GRAPH_FAILED);
 
     auto doutDesc = context->GetInputDesc(2);
@@ -138,8 +142,13 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                 OP_LOGE(context, "SmoothL1LossGrad: input[2] format %d is unsupported; only ND is supported",
                         static_cast<int>(doutFormat)),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(doutDesc->GetDataType() != *dataType,
-                OP_LOGE(context, "SmoothL1LossGrad: dtype mismatch between predict and dout"), return ge::GRAPH_FAILED);
+    const auto doutDtype = doutDesc->GetDataType();
+    OP_CHECK_IF(supportedDtype.count(doutDtype) == 0,
+                OP_LOGE(context, "SmoothL1LossGrad: input[2] unsupported dtype %d (supports FLOAT16/BF16/FLOAT)",
+                        static_cast<int>(doutDtype)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(doutDtype != *dataType, OP_LOGE(context, "SmoothL1LossGrad: dtype mismatch between predict and dout"),
+                return ge::GRAPH_FAILED);
 
     auto outputDesc = context->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
