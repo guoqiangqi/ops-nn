@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         |  是否支持 |
-| :----------------------------------------------------------- |:-------:|
-| <term>Ascend 950PR/Ascend 950DT</term>                       |    ✓    |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>       |    ✓    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>       |    ✓    |
-| <term>Atlas 200I/500 A2 推理产品</term>                       |    ×    |
-| <term>Atlas 推理系列产品</term>                               |    ✓    |
-| <term>Atlas 训练系列产品</term>                               |    ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -17,6 +27,7 @@
 
 - 计算公式：
 
+    <!-- npu="950,A3,910b,310p" id7 -->
     <details>
     <summary><term>Atlas 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term></summary>
 
@@ -45,7 +56,9 @@
     $$
 
     </details>
+    <!-- end id7 -->
 
+    <!-- npu="950,A3,910b" id8 -->
     <details>
     <summary><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term></summary>
 
@@ -80,7 +93,9 @@
     $$
 
     </details>
+    <!-- end id8 -->
 
+    <!-- npu="950" id9 -->
     <details>
     <summary><term>Ascend 950PR/Ascend 950DT</term></summary>
 
@@ -92,6 +107,7 @@
 
         其中，gsM，gsN和gsK分别代表groupSizeM，groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围为[0, kLoops)，kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。
     </details>
+    <!-- end id9 -->
 
 ## 函数原型
 
@@ -188,7 +204,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>
           <ul>
               <li>x1Scale是FLOAT8_E8M0时，各个维度表示：transposeX1为false时为(batch, m, ceil(k / 64), 2)，transposeX1为true时为(batch, ceil(k / 64), m, 2)，batch与x1的batch维度保持一致。</li>
-              <li>x1Scale是FLOAT32时，shape是1维(t, )，t = 1或m，其中m与x1的m一致。</li>
+              <li>x1Scale是FLOAT32时，shape是1维(t, )，t = m，其中m与x1的m一致。</li>
           </ul>
         </td>
         <td>FLOAT32<sup>1</sup>、FLOAT8_E8M0<sup>1、2</sup></td>
@@ -348,7 +364,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     $$
     groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32
     $$
-
+    <!-- npu="310p" id16 -->
     <details>
 
     <summary><term>Atlas 推理系列产品</term></summary>
@@ -358,7 +374,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     - 不支持yScale。
     - 不支持groupSize，groupSize传0。
     </details>
-
+    <!-- end id16 -->
+    <!-- npu="A3,910b" id17 -->
     <details>
 
     <summary><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></summary>
@@ -368,7 +385,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     - 不支持yScale。
     - 不支持groupSize，groupSize传0。
     </details>
-
+    <!-- end id17 -->
+    <!-- npu="950" id18 -->
     <details>
 
     <summary><term>Ascend 950PR/Ascend 950DT</term></summary>
@@ -377,6 +395,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     - x2支持最后两根轴转置情况下的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)，其他场景的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)不支持。
     - 支持groupSize传非0。
     </details>
+    <!-- end id18 -->
 
 - **返回值：**
 
@@ -468,6 +487,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 - 确定性说明：
   - aclnnQuantMatmulWeightNz默认确定性实现。
 
+<!-- npu="A3,910b" id10 -->
 <details>
 <summary><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></summary>
 
@@ -496,7 +516,9 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   - yOffset的约束：shape支持1维（n）。为计算过程中离线计算的辅助结果，值要求为8\*x2\*x2Scale，并在第1维累加。
 
 </details>
+<!-- end id10 -->
 
+<!-- npu="310p" id11 -->
 <details>
 <summary><term>Atlas 推理系列产品</term></summary>
 
@@ -517,7 +539,9 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   - 当x1Scale不为null时，只支持K-C量化。
 
 </details>
+<!-- end id11 -->
 
+<!-- npu="950" id12 -->
 <details>
 <summary><term>Ascend 950PR/Ascend 950DT</term></summary>
 
@@ -538,12 +562,10 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       | INT8            | INT8        | null        | FLOAT32/BFLOAT16  | null         | null   | null/INT32                 |   INT32                 |
       | HIFLOAT8        | HIFLOAT8    | null        | UINT64/INT64      | null         | null   | null/FLOAT32               |   FLOAT16/BFLOAT16/FLOAT32 |
       | FLOAT8_E4M3FN   | FLOAT8_E4M3FN | null        | UINT64/INT64      | null         | null   | null/FLOAT32               |   FLOAT16/BFLOAT16/FLOAT32 |
-      | HIFLOAT8        | HIFLOAT8    | FLOAT32     | FLOAT32           | null         | null   | null/FLOAT32               |   FLOAT16/BFLOAT16/FLOAT32 |
-      | FLOAT8_E4M3FN   | FLOAT8_E4M3FN | FLOAT32   | FLOAT32           | null         | null   | null/FLOAT32               |   FLOAT16/BFLOAT16/FLOAT32 |
 
-    - 静态T-T量化场景下，x1Scale传入nullptr，x2Scale的shape为(1,)；动态T-T量化场景下，x1Scale的shape为(1,)，x2Scale的shape为(1,)。
-    - 静态T-C量化场景下，x1Scale传入nullptr，x2Scale的shape为(n,)；动态T-C量化场景下，x1Scale的shape为(1,)，x2Scale的shape为(n,)，其中n与x2的n一致。
-    - x1、x2为FLOAT8_E4M3FN/HIFLOAT8时，静态量化场景下x2Scale数据类型为UINT64/INT64，动态量化场景下x1Scale和x2Scale数据类型均为FLOAT32。
+    - T-T量化场景下，x1Scale传入null，x2Scale的shape为(1,)。
+    - T-C量化场景下，x1Scale传入null，x2Scale的shape为(n,)，其中n与x2的n一致。
+    - 不支持动态T-C或动态T-T量化。
 
   - **K-C量化 && K-T量化场景约束：**
   <a id="K-C量化 && K-T量化"></a>
@@ -581,6 +603,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
     - 注：上表中gsM、gsK和gsN分别表示groupSizeM、groupSizeK和groupSizeN。gsM、gsK和gsN为0的维度会自动推导，上表中是不用自动推导的情况。
     - G-B量化和B-B量化场景下，x1只支持非转置，x2和x2Scale的转置属性需要保持一致(当shape轴里有1，并且非动态图NZ场景，x和scale的转置属性可以不一致)。
+    - Batch一致性说明：B-B量化场景不支持Batch一致性。即使开启Batch一致性开关，也不能保证输出满足Batch一致性要求。
 
   - **MX量化场景约束：**
   <a id="MX量化"></a>
@@ -622,11 +645,13 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       - MX量化模式下，bias数据类型与out数据类型需要一致；T-CG量化模式下，x2Scale的数据类型和out的数据类型需要一致。
 
 </details>
+<!-- end id12 -->
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
+<!-- npu="A3,910b" id13 -->
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
   x2为NZ格式场景下的示例代码如下(transposeX2=false)。
@@ -909,6 +934,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   }
   ```
 
+<!-- end id13 -->
+<!-- npu="310p" id14 -->
 - <term>Atlas 推理系列产品</term>：
   x2为NZ格式场景下的示例代码如下(transposeX2=true)。
 
@@ -1220,6 +1247,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   }
   ```
 
+<!-- end id14 -->
+<!-- npu="950" id15 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：
   x2为NZ格式场景下的示例代码如下(transposeX2=true)。
 
@@ -1539,3 +1568,5 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       return 0;
   }
   ```
+
+<!-- end id15 -->

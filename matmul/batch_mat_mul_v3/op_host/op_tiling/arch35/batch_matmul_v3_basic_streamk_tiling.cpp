@@ -69,10 +69,8 @@ bool BatchMatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
 bool BatchMatMulV3BasicStreamKTiling::IsCapable()
 {
     // batch一致性控制，当开关等级为2或3时，拒绝切k模板，达到强一致性和batch一致性
+    OP_LOGD(args_.opName, "deterministic_level=%d", context_->GetDeterministicLevel());
     if (context_->GetDeterministicLevel() > 1) {
-        OP_LOGI(args_.opName,
-                "Skip BatchMatMulV3 StreamK strategy due to deterministic_level=%d(>1) for batch consistency",
-                context_->GetDeterministicLevel());
         return false;
     }
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
@@ -130,6 +128,11 @@ ge::graphStatus BatchMatMulV3BasicStreamKTiling::DoOpTiling()
         runInfo_.stepKb = runInfo_.depthB1 / DB_SIZE;
         runInfo_.stepKa = runInfo_.depthA1 / DB_SIZE;
     }
+    // DAV_RESV及CV自动融合当前只支持基础API
+    bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
+    apiLevel_ = (args_.isAvoidTensorApi || compileInfo_.npuArch == NpuArch::DAV_RESV || !isBatchMatmul) ?
+                    MatMulV3ApiLevel::BASIC_LEVEL :
+                    MatMulV3ApiLevel::TENSOR_LEVEL;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -146,7 +149,7 @@ uint64_t BatchMatMulV3BasicStreamKTiling::GetTilingKey() const
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(apiLevel_)
         .SetModel(MatMulV3Model::STREAM_K)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
         .SetL0C2Out(l0C2Out_)

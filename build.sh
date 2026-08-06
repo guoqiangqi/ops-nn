@@ -27,7 +27,7 @@ SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
-  "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache=" "torch_extension"
+  "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache=" "torch_extension" "pkg-type="
 )
 
 source "./install_deps.sh"
@@ -47,6 +47,14 @@ in_array() {
     fi
   done
   return 1
+}
+
+check_pkg_type() {
+  local pkg_type="$1"
+  if [[ "$pkg_type" != "run" && "$pkg_type" != "rpm" && "$pkg_type" != "deb" && "$pkg_type" != "all" ]]; then
+    echo "[ERROR] --pkg-type only supports run/rpm/deb/all, got: $pkg_type"
+    exit 1
+  fi
 }
 
 # 检查参数是否合法
@@ -149,6 +157,7 @@ usage() {
         echo "pkg Build Options:"
         echo $dotted_line
         echo "    --pkg                  Build run pkg with kernel bin"
+        echo "    --pkg-type=<TYPE>      Specify package type(TYPE options: run/rpm/deb/all), Default: run"
         echo "    --jit                  Build run pkg without kernel bin"
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --vendor_name=name     Specify custom operator pkg vendor name"
@@ -171,6 +180,8 @@ usage() {
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --pkg --soc=ascend910b --vendor_name=customize -j16 -O3"
+        echo "    bash build.sh --pkg --pkg-type=deb --soc=ascend910b"
+        echo "    bash build.sh --pkg --pkg-type=rpm --soc=ascend910b"
         echo "    bash build.sh --pkg --ops=transpose_batch_mat_mul,fatrelu_mul --build-type=Debug"
         echo "    bash build.sh --pkg --soc=ascend910b --ops=transpose_batch_mat_mul --oom"
         echo "    bash build.sh --pkg --experimental --soc=ascend910b --ops=\${experimental_op}"
@@ -376,7 +387,7 @@ usage() {
   echo "                     VALUE options: on/off/true/false/disable, Default: on"
   echo "                     Example: --ccache=off to disable ccache"
   echo "    --ops Compile specified operator, use snake name, like: --ops=add,add_lora, use ',' to separate different operator"
-  echo "    --soc Compile binary with specified Ascend SoC, like: --soc=ascend910b,ascend910_93,ascend950 use ',' to separate different SoC"
+  echo "    --soc Compile binary with specified Ascend SoC, like: --soc=ascend910b"
  	echo "    --soc supported parameters must only in [ascend910b ascend910_93 ascend950 ascend310p kirinx90 kirin9030 mc62], A3(--soc=ascedn910_93)"
   echo "    --vendor_name Specify the custom operator pkg vendor name, like: --vendor_name=customize, default to customize-nn"
   echo "    --tfplugin build optf_plugin_nn.so"
@@ -462,6 +473,26 @@ check_param() {
 
     if [[ "$OP_HOST" == "TRUE" || "$OP_GRAPH" == "TRUE" || "$OP_API" == "TRUE" ]]; then
       print_error "--pkg cannot be used with --ophost, --opapi, --opgraph"
+      exit 1
+    fi
+  fi
+
+  if [[ "$PACKAGE_TYPE_SET" == "TRUE" && "$ENABLE_PACKAGE" != "TRUE" ]]; then
+    echo "[ERROR] --pkg-type can only be used with --pkg"
+    exit 1
+  fi
+
+  if [[ "$PACKAGE_TYPE" != "run" && "$PACKAGE_TYPE" != "all" ]]; then
+    if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
+      echo "[ERROR] --pkg-type=${PACKAGE_TYPE} cannot be used with --static"
+      exit 1
+    fi
+    if [[ "$ENABLE_JIT" == "TRUE" ]]; then
+      echo "[ERROR] --pkg-type=${PACKAGE_TYPE} cannot be used with --jit"
+      exit 1
+    fi
+    if [[ "$ENABLE_CUSTOM" == "TRUE" ]]; then
+      echo "[ERROR] --pkg-type=${PACKAGE_TYPE} only supports built-in ops-nn packages; do not use --ops, --vendor_name, or --experimental"
       exit 1
     fi
   fi
@@ -669,6 +700,8 @@ checkopts() {
   ENABLE_CUSTOM=FALSE
   ENABLE_STATIC=FALSE
   ENABLE_PACKAGE=FALSE
+  PACKAGE_TYPE="run"
+  PACKAGE_TYPE_SET=FALSE
   ENABLE_JIT=FALSE
   ENABLE_TEST=FALSE
   ENABLE_EXPERIMENTAL=FALSE
@@ -894,6 +927,11 @@ checkopts() {
             ENABLE_CCACHE=FALSE
           fi
           ;;
+        pkg-type=*)
+          PACKAGE_TYPE=${OPTARG#*=}
+          check_pkg_type "${PACKAGE_TYPE}"
+          PACKAGE_TYPE_SET=TRUE
+          ;;
         *)
           ## 如果不在RELEASE_TARGETS，不做处理
           if ! in_array "$OPTARG" "${RELEASE_TARGETS[@]}"; then
@@ -1015,6 +1053,11 @@ assemble_cmake_args() {
   fi
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_BINARY=${ENABLE_BINARY}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_PACKAGE=${ENABLE_PACKAGE}"
+  if [[ "$ENABLE_PACKAGE" == "TRUE" ]]; then
+    local cmake_pkg_type="${PACKAGE_TYPE}"
+    [[ "${PACKAGE_TYPE}" == "all" ]] && cmake_pkg_type="run"
+    CMAKE_ARGS="$CMAKE_ARGS -DPACKAGE_TYPE=${cmake_pkg_type}"
+  fi
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL}"
   CMAKE_ARGS="$CMAKE_ARGS -DNO_FORCE=${NO_FORCE}"
   CMAKE_ARGS="$CMAKE_ARGS -DBUILD_MODE=${BUILD_MODE}"
@@ -1128,7 +1171,9 @@ build_static_lib() {
   if [[ ${#UNITS[@]} -eq 0 ]]; then
     UNITS+=("ascend910b")
   fi
-  cmake --build . --target opapi_nn_static -- ${VERBOSE} -j $THREAD_NUM
+  if grep -wq "opapi_nn_static" <<< "${all_targets}"; then
+    cmake --build . --target opapi_nn_static -- ${VERBOSE} -j $THREAD_NUM
+  fi
   local jit_command=""
   if [[ "$ENABLE_JIT" == "TRUE" ]]; then
     jit_command="-j"
@@ -1139,7 +1184,9 @@ build_static_lib() {
     python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" GenStaticOpResourceIni -s ${unit} -b ${BUILD_PATH} ${jit_command}
     python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" StaticCompile -s ${unit} -b ${BUILD_PATH} -n=0 -a=${ARCH_INFO} ${jit_command}
   done
-  cmake --build . --target cann_nn_static -- ${VERBOSE} -j $THREAD_NUM
+  if grep -wq "cann_nn_static" <<< "${all_targets}"; then
+    cmake --build . --target cann_nn_static -- ${VERBOSE} -j $THREAD_NUM
+  fi
   print_success "Build static lib success!"
 }
 
@@ -1252,12 +1299,72 @@ build_pkg() {
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} .. >/dev/null
 
   if echo "${all_targets}" | grep -wq "build_es_nn"; then
- 	     cmake --build . --target build_es_nn -- ${VERBOSE} -j $THREAD_NUM
- 	     [ $? -ne 0 ] && echo "[ERROR] target:build_es_nn compile failed!" && exit 1
- 	fi
-  cmake --build . --target package -- ${VERBOSE} -j $THREAD_NUM
+  	     cmake --build . --target build_es_nn -- ${VERBOSE} -j $THREAD_NUM
+  	     [ $? -ne 0 ] && echo "[ERROR] target:build_es_nn compile failed!" && exit 1
+  	fi
+
+  if [[ "${PACKAGE_TYPE}" == "all" ]]; then
+    local saved_pkg_type="${PACKAGE_TYPE}"
+    for PACKAGE_TYPE in run rpm deb; do
+      clean_rpm_deb_package
+      cmake -DPACKAGE_TYPE="${PACKAGE_TYPE}" "${BUILD_PATH}" > /dev/null 2>&1
+      cmake --build . --target package -- ${VERBOSE} -j $THREAD_NUM
+      if [ $? -ne 0 ]; then
+        echo "[ERROR] target:package (${PACKAGE_TYPE}) build failed!"
+        exit 1
+      fi
+      collect_rpm_deb_package
+    done
+    PACKAGE_TYPE="${saved_pkg_type}"
+  else
+    clean_rpm_deb_package
+    cmake --build . --target package -- ${VERBOSE} -j $THREAD_NUM
+    if [ $? -ne 0 ]; then
+      echo "[ERROR] target:package build failed!"
+      exit 1
+    fi
+    collect_rpm_deb_package
+  fi
 
   print_success "Build package success!"
+}
+
+find_rpm_deb_package() {
+  if [[ "$PACKAGE_TYPE" == "run" ]]; then
+    return 0
+  fi
+  find "${BUILD_PATH}" -type f -name "cann-ops-nn*.${PACKAGE_TYPE}" | sort
+}
+
+clean_rpm_deb_package() {
+  if [[ "$PACKAGE_TYPE" == "run" ]]; then
+    return 0
+  fi
+  local package_files=()
+  while IFS= read -r package_file; do
+    package_files+=("${package_file}")
+  done < <(find_rpm_deb_package)
+  if [[ ${#package_files[@]} -eq 0 ]]; then
+    return 0
+  fi
+  for package_file in "${package_files[@]}"; do
+    rm -f "${package_file}"
+    echo "[INFO] Removed stale package artifact: ${package_file}"
+  done
+}
+
+collect_rpm_deb_package() {
+  if [[ "$PACKAGE_TYPE" == "run" ]]; then
+    return 0
+  fi
+  local package_files=()
+  while IFS= read -r package_file; do
+    package_files+=("${package_file}")
+  done < <(find_rpm_deb_package)
+  for package_file in "${package_files[@]}"; do
+    cp -f "${package_file}" "${BUILD_OUT_PATH}/"
+    echo "[INFO] Package artifact copied to ${BUILD_OUT_PATH}/$(basename "${package_file}")"
+  done
 }
 
 parse_op_dependencies() {
@@ -1575,7 +1682,6 @@ package_static() {
 
     # Get filename of *.run file and set new directory name
     local run_file=$(basename "${run_files[0]}")
-    echo "Found .run file: $run_file"
     if [[ "$run_file" != *"ops-nn"* ]]; then
         echo "Error: Filename '$run_file' does not contain 'ops-nn'."
         return 1
@@ -1586,8 +1692,7 @@ package_static() {
     # Check weather $BUILD_PATH/static_library_files directory exists and not empty
     local static_files_dir="$BUILD_PATH/static_library_files"
     if [ ! -d "$static_files_dir" ]; then
-        echo "Error: Directory $static_files_dir does not exist."
-        return 1
+        return 0
     fi
     if [ -z "$(ls -A "$static_files_dir")" ]; then
         echo "Error: Directory $static_files_dir is empty."

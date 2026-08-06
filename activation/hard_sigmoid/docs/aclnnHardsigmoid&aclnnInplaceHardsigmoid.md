@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
@@ -25,8 +25,14 @@
 
 ## 功能说明
 
-- 接口功能：激活函数变种，根据公式返回一个新的tensor。结果的形状与输入tensor相同。
+- 接口功能：激活函数变种，aclnnHardsigmoid将计算结果写入输出tensor，aclnnInplaceHardsigmoid将计算结果原地写回输入tensor。结果的形状与输入tensor相同。
 - 计算公式：
+
+  $$
+  Hardsigmoid(self)=clip(\alpha \times self + \beta, 0, 1)
+  $$
+
+  默认$\alpha=\frac{1}{6}$，$\beta=\frac{1}{2}$，等价于如下分段公式：
 
   $$
   Hardsigmoid(self)=\begin{cases}
@@ -35,6 +41,8 @@
   &\frac{self}{6} + \frac{1}{2}, &otherwise
   \end{cases}
   $$
+
+  输入为INT32时，计算结果截断后转换为INT32输出。
 
 ## 函数原型
 
@@ -102,7 +110,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
-      <tr>
+    <tr>
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>表示激活函数的输入，公式中的输入self。</td>
@@ -258,7 +266,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
-      <tr>
+    <tr>
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入self和输出Hardsigmoid(self)。</td>

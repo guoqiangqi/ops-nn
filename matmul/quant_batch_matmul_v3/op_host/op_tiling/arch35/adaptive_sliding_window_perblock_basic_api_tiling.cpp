@@ -56,6 +56,20 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::Reset()
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable() { return IsPerblockBasicApiCapable(inputParams_); }
 
+ge::graphStatus AdaptiveSlidingWindowPerblockBasicAPITiling::DoOpTiling()
+{
+    if (inputParams_.groupSizeM == qmmv3_tiling_const::PER_BLOCK_SIZE && context_ != nullptr) {
+        const int32_t deterministicLevel = context_->GetDeterministicLevel();
+        if (deterministicLevel > 1) {
+            OP_LOGW(inputParams_.opName,
+                    "B-B quantization does not support deterministic_level greater than 1. The output may not meet "
+                    "the determinism requirement. Current deterministic_level=%d.",
+                    deterministicLevel);
+        }
+    }
+    return AdaptiveSlidingWindowTiling::DoOpTiling();
+}
+
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
 {
     if (compileInfo_.aivNum != qmmv3_tiling_const::CORE_RATIO * compileInfo_.aicNum) {
@@ -74,6 +88,11 @@ const void* AdaptiveSlidingWindowPerblockBasicAPITiling::GetTilingData() const {
 uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::GetApiLevel(NpuArch) const
 {
     return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+}
+
+uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::GetKernelType() const
+{
+    return static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_WITH_CUSTOM_MM);
 }
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CalcBasicBlock()
@@ -156,8 +175,7 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::CalculateNBufferNum4Perblock()
     uint64_t fourBufUsedL1Size = GetSizeWithDataType((basicTiling_.baseM + basicTiling_.baseN) * kAL1,
                                                      inputParams_.aDtype) *
                                  qmmv3_tiling_const::L1_FOUR_BUFFER;
-    if (tilingData_.matmulTiling.kAL1 == tilingData_.matmulTiling.kBL1 && fourBufUsedL1Size <= aicoreParams_.l1Size &&
-        kAL1 * qmmv3_tiling_const::L1_TWO_BUFFER < inputParams_.kSize) {
+    if (tilingData_.matmulTiling.kAL1 == tilingData_.matmulTiling.kBL1 && fourBufUsedL1Size <= aicoreParams_.l1Size) {
         tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_FOUR_BUFFER;
     } else {
         tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_TWO_BUFFER;
@@ -167,6 +185,8 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::CalculateNBufferNum4Perblock()
 void AdaptiveSlidingWindowPerblockBasicAPITiling::SetTilingData()
 {
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
+    tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
+        IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
     tilingData_.params.x1QuantMode = inputParams_.groupSizeM == 1UL ?
                                          static_cast<uint32_t>(optiling::BasicQuantMode::PERGROUP_MODE) :
                                          static_cast<uint32_t>(optiling::BasicQuantMode::PERBLOCK_MODE);

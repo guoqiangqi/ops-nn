@@ -26,6 +26,7 @@ public:
                                                 DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
     ~AdaptiveSlidingWindowPerblockBasicAPITiling() override = default;
 
+    ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
 
 private:
@@ -38,6 +39,7 @@ protected:
     uint64_t GetBatchCoreCnt() const override;
     const void* GetTilingData() const override;
     uint64_t GetApiLevel(NpuArch npuArch) const override;
+    uint64_t GetKernelType() const override;
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
     void CalcTailRoundBasicBlockSplit() override;
