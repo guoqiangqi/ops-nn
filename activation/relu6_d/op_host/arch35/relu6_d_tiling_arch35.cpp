@@ -88,7 +88,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
     OP_CHECK_IF(inputX->GetStorageShape().GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "Relu6D: input rank %zu exceeds supported range [0, 8]",
+                OP_LOGE(context, "Relu6D: input rank %zu exceeds supported range [0, 8]; input name=x",
                         inputX->GetStorageShape().GetDimNum()),
                 return ge::GRAPH_FAILED);
     auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
@@ -100,7 +100,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     const auto inputFormat = inputDesc->GetFormat().GetStorageFormat();
     OP_CHECK_IF(inputFormat != ge::FORMAT_ND,
-                OP_LOGE(context, "Relu6D: input[0] format %d is unsupported; only ND is supported",
+                OP_LOGE(context, "Relu6D: input[0] format %d is unsupported; input name=x, legal format=ND",
                         static_cast<int>(inputFormat)),
                 return ge::GRAPH_FAILED);
 
@@ -108,13 +108,15 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
     const auto outputFormat = outputDesc->GetFormat().GetStorageFormat();
     OP_CHECK_IF(outputFormat != ge::FORMAT_ND,
-                OP_LOGE(context, "Relu6D: output[0] format %d is unsupported; only ND is supported",
+                OP_LOGE(context, "Relu6D: output[0] format %d is unsupported; output name=y, legal format=ND",
                         static_cast<int>(outputFormat)),
                 return ge::GRAPH_FAILED);
 
     *dataType = inputDesc->GetDataType();
     OP_CHECK_IF(supportedDtype.count(*dataType) == 0,
-                OP_LOGE(context, "Relu6D: unsupported dtype %d (supports FLOAT16/BF16/FLOAT/INT32)",
+                OP_LOGE(context,
+                        "Relu6D: unsupported dtype %d (supports FLOAT16/BF16/FLOAT/INT32); input name=x, legal "
+                        "dtypes={FLOAT16,BF16,FLOAT,INT32}",
                         static_cast<int>(*dataType)),
                 return ge::GRAPH_FAILED);
 

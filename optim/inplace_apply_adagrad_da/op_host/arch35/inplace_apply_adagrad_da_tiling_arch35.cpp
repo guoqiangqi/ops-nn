@@ -54,6 +54,7 @@ constexpr uint32_t OUTPUT_COUNT = 3;
 constexpr size_t MAX_TENSOR_RANK = 8;
 constexpr const char* INPUT_NAMES[INPUT_COUNT] = {
     "var", "gradient_accumulator", "gradient_squared_accumulator", "grad", "lr", "l1", "l2", "global_step"};
+constexpr const char* OUTPUT_NAMES[OUTPUT_COUNT] = {"var", "gradient_accumulator", "gradient_squared_accumulator"};
 
 // chunkSize constants (derived from UB budget, 256B aligned)
 // UB 布局：
@@ -135,8 +136,10 @@ static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context, int64_t
         OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
         const auto format = inputDesc->GetFormat().GetStorageFormat();
         OP_CHECK_IF(format != ge::FORMAT_ND,
-                    OP_LOGE(context, "InplaceApplyAdagradDA: input[%u] format %d is unsupported; only ND is supported",
-                            i, static_cast<int>(format)),
+                    OP_LOGE(context,
+                            "InplaceApplyAdagradDA: input[%u] format %d is unsupported; input name=%s, legal "
+                            "format=ND",
+                            i, static_cast<int>(format), INPUT_NAMES[i]),
                     return ge::GRAPH_FAILED);
     }
     for (uint32_t i = 0; i < OUTPUT_COUNT; ++i) {
@@ -144,8 +147,10 @@ static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context, int64_t
         OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
         const auto format = outputDesc->GetFormat().GetStorageFormat();
         OP_CHECK_IF(format != ge::FORMAT_ND,
-                    OP_LOGE(context, "InplaceApplyAdagradDA: output[%u] format %d is unsupported; only ND is supported",
-                            i, static_cast<int>(format)),
+                    OP_LOGE(context,
+                            "InplaceApplyAdagradDA: output[%u] format %d is unsupported; output name=%s, legal "
+                            "format=ND",
+                            i, static_cast<int>(format), OUTPUT_NAMES[i]),
                     return ge::GRAPH_FAILED);
     }
 
@@ -159,7 +164,11 @@ static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context, int64_t
         auto tensorInput = context->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, tensorInput);
         OP_CHECK_IF(tensorInput->GetStorageShape() != rawVarShape,
-                    OP_LOGE(context, "InplaceApplyAdagradDA: input[%u] shape must exactly match var shape", i),
+                    OP_LOGE(context,
+                            "InplaceApplyAdagradDA: input[%u] shape must exactly match var shape; input name=%s, "
+                            "actual shape=%s, legal shape=%s",
+                            i, INPUT_NAMES[i], Ops::Base::ToString(tensorInput->GetStorageShape()).c_str(),
+                            Ops::Base::ToString(rawVarShape).c_str()),
                     return ge::GRAPH_FAILED);
     }
 
@@ -171,7 +180,10 @@ static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context, int64_t
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
         const auto& scalarShape = scalarInput->GetStorageShape();
         OP_CHECK_IF(scalarShape.GetDimNum() != 1 || scalarShape.GetDim(0) != 1,
-                    OP_LOGE(context, "InplaceApplyAdagradDA: input[%u] must have scalar shape [1]", i),
+                    OP_LOGE(context,
+                            "InplaceApplyAdagradDA: input[%u] must have scalar shape [1]; input name=%s, actual "
+                            "shape=%s, legal shape=[1]",
+                            i, INPUT_NAMES[i], Ops::Base::ToString(scalarShape).c_str()),
                     return ge::GRAPH_FAILED);
     }
 

@@ -22,6 +22,7 @@
 #include "ge_api.h"
 #include "ge_ir_build.h"
 #include "graph.h"
+#include "state_ops.h"
 #include "tensor.h"
 #include "types.h"
 
@@ -214,14 +215,44 @@ ge::Operator AddData(const std::string& name, uint32_t index, const std::vector<
     return data;
 }
 
+ge::Operator AddVariable(const std::string& name, uint32_t index, ge::Operator& initializer,
+                         const std::vector<int64_t>& shape, ge::DataType dtype, ge::Format format, ge::Graph& graph)
+{
+    ge::TensorDesc desc(ge::Shape(shape), format, dtype);
+    desc.SetPlacement(ge::kPlacementHost);
+    desc.SetFormat(format);
+    desc.SetRealDimCnt(shape.size());
+    auto variable = ge::op::Variable(name.c_str())
+                        .set_input_x(initializer)
+                        .set_attr_index(index)
+                        .set_attr_value(MakeTensor(desc, dtype, ElementCount(shape)))
+                        .set_attr_shared_name(name.c_str());
+    variable.update_input_desc_x(desc);
+    variable.update_output_desc_y(desc);
+    graph.AddOp(variable);
+    return variable;
+}
+
 bool VerifyOutput(const std::vector<ge::Tensor>& result, const CaseConfig& config)
 {
     if (result.size() != 3) {
+        std::cerr << "OUTPUT_VERIFY FAIL result_count=" << result.size() << " expected=3" << std::endl;
         return false;
     }
-    for (const auto& output : result) {
+    for (size_t i = 0; i < result.size(); ++i) {
+        const auto& output = result[i];
         if (output.GetTensorDesc().GetDataType() != ge::DT_FLOAT ||
             output.GetTensorDesc().GetShape().GetDims() != config.inputShapes[0]) {
+            std::cerr << "OUTPUT_VERIFY FAIL index=" << i << " dtype=" << output.GetTensorDesc().GetDataType()
+                      << " expected_dtype=" << ge::DT_FLOAT << " actual_shape=";
+            for (const auto dim : output.GetTensorDesc().GetShape().GetDims()) {
+                std::cerr << dim << ",";
+            }
+            std::cerr << " expected_shape=";
+            for (const auto dim : config.inputShapes[0]) {
+                std::cerr << dim << ",";
+            }
+            std::cerr << std::endl;
             return false;
         }
     }
@@ -234,6 +265,12 @@ bool VerifyOutput(const std::vector<ge::Tensor>& result, const CaseConfig& confi
         if (var == nullptr || gradientAccumulator == nullptr || gradientSquaredAccumulator == nullptr ||
             std::abs(var[i] - expectedVar) > 1.0e-4F || std::abs(gradientAccumulator[i] - 2.0F) > 1.0e-4F ||
             std::abs(gradientSquaredAccumulator[i] - 2.0F) > 1.0e-4F) {
+            std::cerr << "OUTPUT_VERIFY FAIL index=" << i << " actual_var=" << (var == nullptr ? 0.0F : var[i])
+                      << " actual_gradient_accumulator="
+                      << (gradientAccumulator == nullptr ? 0.0F : gradientAccumulator[i])
+                      << " actual_gradient_squared_accumulator="
+                      << (gradientSquaredAccumulator == nullptr ? 0.0F : gradientSquaredAccumulator[i])
+                      << " expected_var=" << expectedVar << " expected_accumulators=2" << std::endl;
             return false;
         }
     }
@@ -260,10 +297,20 @@ void BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tens
         var = cast;
     }
 
-    auto gradientAccumulator = AddData(config.id + "_ga", index++, config.inputShapes[1], config.inputDtypes[1],
-                                       config.inputFormats[1], graph, tensors, inputs);
-    auto gradientSquaredAccumulator = AddData(config.id + "_gsa", index++, config.inputShapes[2], config.inputDtypes[2],
-                                              config.inputFormats[2], graph, tensors, inputs);
+    auto varValue = var;
+    var = AddVariable(config.id + "_var_variable", 0, varValue, config.inputShapes[0], config.inputDtypes[0],
+                      config.inputFormats[0], graph);
+
+    auto gradientAccumulatorData = AddData(config.id + "_ga", index++, config.inputShapes[1], config.inputDtypes[1],
+                                           config.inputFormats[1], graph, tensors, inputs);
+    auto gradientAccumulator = AddVariable(config.id + "_ga_variable", 1, gradientAccumulatorData,
+                                           config.inputShapes[1], config.inputDtypes[1], config.inputFormats[1], graph);
+    auto gradientSquaredAccumulatorData = AddData(config.id + "_gsa", index++, config.inputShapes[2],
+                                                  config.inputDtypes[2], config.inputFormats[2], graph, tensors,
+                                                  inputs);
+    auto gradientSquaredAccumulator = AddVariable(config.id + "_gsa_variable", 2, gradientSquaredAccumulatorData,
+                                                  config.inputShapes[2], config.inputDtypes[2], config.inputFormats[2],
+                                                  graph);
     auto grad = AddData(config.id + "_grad", index++, config.inputShapes[3], config.inputDtypes[3],
                         config.inputFormats[3], graph, tensors, inputs);
     auto lr = AddData(config.id + "_lr", index++, config.inputShapes[4], config.inputDtypes[4], config.inputFormats[4],
@@ -304,12 +351,44 @@ void BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tens
     op.update_input_desc_global_step(globalStepDesc);
     const ge::TensorDesc outputVarDesc(ge::Shape(config.inputShapes[0]), config.outputFormats[0],
                                        config.inputDtypes[0]);
-    const ge::TensorDesc outputGaDesc(ge::Shape(config.inputShapes[0]), config.outputFormats[1], config.inputDtypes[0]);
-    const ge::TensorDesc outputGsaDesc(ge::Shape(config.inputShapes[0]), config.outputFormats[2],
-                                       config.inputDtypes[0]);
+    const ge::TensorDesc outputGaDesc(ge::Shape(config.inputShapes[1]), config.outputFormats[1], config.inputDtypes[1]);
+    const ge::TensorDesc outputGsaDesc(ge::Shape(config.inputShapes[2]), config.outputFormats[2],
+                                       config.inputDtypes[2]);
     op.update_output_desc_var(outputVarDesc);
     op.update_output_desc_gradient_accumulator(outputGaDesc);
     op.update_output_desc_gradient_squared_accumulator(outputGsaDesc);
+    if (config.expectAccept) {
+        auto assignVar = ge::op::Assign((config.id + "_assign_var").c_str())
+                             .set_input_ref(var)
+                             .set_input_value(varValue)
+                             .set_attr_validate_shape(true)
+                             .set_attr_use_locking(false);
+        assignVar.update_input_desc_ref(varDesc);
+        assignVar.update_input_desc_value(varDesc);
+        assignVar.update_output_desc_ref(varDesc);
+        graph.AddOp(assignVar);
+        op.AddControlInput(assignVar);
+        auto assignGradientAccumulator = ge::op::Assign((config.id + "_assign_ga").c_str())
+                                             .set_input_ref(gradientAccumulator)
+                                             .set_input_value(gradientAccumulatorData)
+                                             .set_attr_validate_shape(true)
+                                             .set_attr_use_locking(false);
+        assignGradientAccumulator.update_input_desc_ref(gaDesc);
+        assignGradientAccumulator.update_input_desc_value(gaDesc);
+        assignGradientAccumulator.update_output_desc_ref(gaDesc);
+        graph.AddOp(assignGradientAccumulator);
+        op.AddControlInput(assignGradientAccumulator);
+        auto assignGradientSquaredAccumulator = ge::op::Assign((config.id + "_assign_gsa").c_str())
+                                                    .set_input_ref(gradientSquaredAccumulator)
+                                                    .set_input_value(gradientSquaredAccumulatorData)
+                                                    .set_attr_validate_shape(true)
+                                                    .set_attr_use_locking(false);
+        assignGradientSquaredAccumulator.update_input_desc_ref(gsaDesc);
+        assignGradientSquaredAccumulator.update_input_desc_value(gsaDesc);
+        assignGradientSquaredAccumulator.update_output_desc_ref(gsaDesc);
+        graph.AddOp(assignGradientSquaredAccumulator);
+        op.AddControlInput(assignGradientSquaredAccumulator);
+    }
     graph.AddOp(op);
     outputs.push_back(op);
 }
@@ -355,9 +434,14 @@ bool RunCase(const CaseConfig& config)
         return true;
     }
 
-    if (status != ge::SUCCESS || !VerifyOutput(result, config)) {
+    if (status != ge::SUCCESS) {
         std::cout << "EXCEPTION_CASE " << config.id
                   << " FAIL expected=accept actual=reject error=" << ge::GEGetErrorMsgV2().GetString() << std::endl;
+        return false;
+    }
+    if (!VerifyOutput(result, config)) {
+        std::cout << "EXCEPTION_CASE " << config.id << " FAIL expected=accept actual=accept output_verified=false"
+                  << std::endl;
         return false;
     }
     std::cout << "EXCEPTION_CASE " << config.id << " PASS category=" << config.category

@@ -22,6 +22,7 @@
 #include "ge_api.h"
 #include "ge_ir_build.h"
 #include "graph.h"
+#include "state_ops.h"
 #include "tensor.h"
 #include "types.h"
 
@@ -184,6 +185,24 @@ ge::Operator AddData(const std::string& name, uint32_t index, const std::vector<
     return data;
 }
 
+ge::Operator AddVariable(const std::string& name, uint32_t index, ge::Operator& initializer,
+                         const std::vector<int64_t>& shape, ge::DataType dtype, ge::Format format, ge::Graph& graph)
+{
+    ge::TensorDesc desc(ge::Shape(shape), format, dtype);
+    desc.SetPlacement(ge::kPlacementHost);
+    desc.SetFormat(format);
+    desc.SetRealDimCnt(shape.size());
+    auto variable = ge::op::Variable(name.c_str())
+                        .set_input_x(initializer)
+                        .set_attr_index(index)
+                        .set_attr_value(MakeTensor(desc, dtype, Count(shape)))
+                        .set_attr_shared_name(name.c_str());
+    variable.update_input_desc_x(desc);
+    variable.update_output_desc_y(desc);
+    graph.AddOp(variable);
+    return variable;
+}
+
 void BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tensor>& tensors,
                 std::vector<ge::Operator>& inputs, std::vector<ge::Operator>& outputs)
 {
@@ -203,8 +222,13 @@ void BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tens
         graph.AddOp(cast);
         var = cast;
     }
-    auto accum = AddData(config.id + "_accum", index++, config.inputShapes[1], config.inputDtypes[1],
-                         config.inputFormats[1], graph, tensors, inputs);
+    auto varValue = var;
+    var = AddVariable(config.id + "_var_variable", 0, varValue, config.inputShapes[0], config.inputDtypes[0],
+                      config.inputFormats[0], graph);
+    auto accumData = AddData(config.id + "_accum", index++, config.inputShapes[1], config.inputDtypes[1],
+                             config.inputFormats[1], graph, tensors, inputs);
+    auto accum = AddVariable(config.id + "_accum_variable", 1, accumData, config.inputShapes[1], config.inputDtypes[1],
+                             config.inputFormats[1], graph);
     auto lr = AddData(config.id + "_lr", index++, config.inputShapes[2], config.inputDtypes[2], config.inputFormats[2],
                       graph, tensors, inputs);
     auto grad = AddData(config.id + "_grad", index, config.inputShapes[3], config.inputDtypes[3],
@@ -232,6 +256,28 @@ void BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tens
                                          config.inputDtypes[1]);
     op.update_output_desc_var(outputVarDesc);
     op.update_output_desc_accum(outputAccumDesc);
+    if (config.expectAccept) {
+        auto assignVar = ge::op::Assign((config.id + "_assign_var").c_str())
+                             .set_input_ref(var)
+                             .set_input_value(varValue)
+                             .set_attr_validate_shape(true)
+                             .set_attr_use_locking(false);
+        assignVar.update_input_desc_ref(varDesc);
+        assignVar.update_input_desc_value(varDesc);
+        assignVar.update_output_desc_ref(varDesc);
+        graph.AddOp(assignVar);
+        op.AddControlInput(assignVar);
+        auto assignAccum = ge::op::Assign((config.id + "_assign_accum").c_str())
+                               .set_input_ref(accum)
+                               .set_input_value(accumData)
+                               .set_attr_validate_shape(true)
+                               .set_attr_use_locking(false);
+        assignAccum.update_input_desc_ref(accumDesc);
+        assignAccum.update_input_desc_value(accumDesc);
+        assignAccum.update_output_desc_ref(accumDesc);
+        graph.AddOp(assignAccum);
+        op.AddControlInput(assignAccum);
+    }
     graph.AddOp(op);
     outputs.push_back(op);
 }
@@ -239,11 +285,23 @@ void BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tens
 bool VerifyOutput(const std::vector<ge::Tensor>& result, const CaseConfig& config)
 {
     if (result.size() != 2) {
+        std::cerr << "OUTPUT_VERIFY FAIL result_count=" << result.size() << " expected=2" << std::endl;
         return false;
     }
-    for (const auto& output : result) {
+    for (size_t i = 0; i < result.size(); ++i) {
+        const auto& output = result[i];
         if (output.GetTensorDesc().GetDataType() != ge::DT_FLOAT ||
             output.GetTensorDesc().GetShape().GetDims() != config.inputShapes[0]) {
+            std::cerr << "OUTPUT_VERIFY FAIL index=" << i << " dtype=" << output.GetTensorDesc().GetDataType()
+                      << " expected_dtype=" << ge::DT_FLOAT << " actual_shape=";
+            for (const auto dim : output.GetTensorDesc().GetShape().GetDims()) {
+                std::cerr << dim << ",";
+            }
+            std::cerr << " expected_shape=";
+            for (const auto dim : config.inputShapes[0]) {
+                std::cerr << dim << ",";
+            }
+            std::cerr << std::endl;
             return false;
         }
     }
@@ -254,6 +312,9 @@ bool VerifyOutput(const std::vector<ge::Tensor>& result, const CaseConfig& confi
     for (int64_t i = 0; i < count; ++i) {
         if (var == nullptr || accum == nullptr || std::abs(var[i] - expectedVar) > 1.0e-4F ||
             std::abs(accum[i] - 2.0F) > 1.0e-4F) {
+            std::cerr << "OUTPUT_VERIFY FAIL index=" << i << " actual_var=" << (var == nullptr ? 0.0F : var[i])
+                      << " actual_accum=" << (accum == nullptr ? 0.0F : accum[i]) << " expected_var=" << expectedVar
+                      << " expected_accum=2" << std::endl;
             return false;
         }
     }
@@ -298,9 +359,14 @@ bool RunCase(const CaseConfig& config)
         std::cout << std::endl;
         return true;
     }
-    if (status != ge::SUCCESS || !VerifyOutput(result, config)) {
+    if (status != ge::SUCCESS) {
         std::cout << "EXCEPTION_CASE " << config.id
                   << " FAIL expected=accept actual=reject error=" << ge::GEGetErrorMsgV2().GetString() << std::endl;
+        return false;
+    }
+    if (!VerifyOutput(result, config)) {
+        std::cout << "EXCEPTION_CASE " << config.id << " FAIL expected=accept actual=accept output_verified=false"
+                  << std::endl;
         return false;
     }
     std::cout << "EXCEPTION_CASE " << config.id << " PASS category=" << config.category

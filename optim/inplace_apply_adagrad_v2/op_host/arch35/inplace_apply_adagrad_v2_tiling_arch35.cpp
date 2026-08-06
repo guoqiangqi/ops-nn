@@ -60,6 +60,8 @@ constexpr uint32_t VAR_INPUT_INDEX = 0;
 constexpr uint32_t ACCUM_INPUT_INDEX = 1;
 constexpr uint32_t LR_INPUT_INDEX = 2;
 constexpr uint32_t GRAD_INPUT_INDEX = 3;
+constexpr const char* INPUT_NAMES[INPUT_COUNT] = {"var", "accum", "lr", "grad"};
+constexpr const char* OUTPUT_NAMES[OUTPUT_COUNT] = {"var", "accum"};
 
 // 属性索引（对齐 CANNDEV ApplyAdagradV2D：epsilon, update_slots, use_locking）
 constexpr uint32_t EPSILON_ATTR_INDEX = 0;
@@ -102,9 +104,14 @@ static ge::graphStatus ValidateInputShapes(gert::TilingContext* context, const g
     auto inputGrad = context->GetInputShape(GRAD_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
 
-    OP_CHECK_IF(inputAccum->GetStorageShape() != varShape || inputGrad->GetStorageShape() != varShape,
-                OP_LOGE(context, "InplaceApplyAdagradV2: accum and grad shapes must exactly match var shape"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputAccum->GetStorageShape() != varShape || inputGrad->GetStorageShape() != varShape,
+        OP_LOGE(context,
+                "InplaceApplyAdagradV2: accum and grad shapes must exactly match var shape; actual accum "
+                "shape=%s, actual grad shape=%s, legal var shape=%s",
+                Ops::Base::ToString(inputAccum->GetStorageShape()).c_str(),
+                Ops::Base::ToString(inputGrad->GetStorageShape()).c_str(), Ops::Base::ToString(varShape).c_str()),
+        return ge::GRAPH_FAILED);
 
     *dim0 = NormalizeScalarShape(varShape).GetShapeSize();
     return ge::GRAPH_SUCCESS;
@@ -118,13 +125,17 @@ static ge::graphStatus ValidateDtypeAndScalar(gert::TilingContext* context, ge::
         auto inputDesc = context->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
         OP_CHECK_IF(inputDesc->GetDataType() != ge::DT_FLOAT,
-                    OP_LOGE(context, "InplaceApplyAdagradV2: input[%u] unsupported dtype %d; only FLOAT is supported",
-                            i, static_cast<int>(inputDesc->GetDataType())),
+                    OP_LOGE(context,
+                            "InplaceApplyAdagradV2: input[%u] unsupported dtype %d; input name=%s, legal "
+                            "dtype=FLOAT",
+                            i, static_cast<int>(inputDesc->GetDataType()), INPUT_NAMES[i]),
                     return ge::GRAPH_FAILED);
         const auto format = inputDesc->GetFormat().GetStorageFormat();
         OP_CHECK_IF(format != ge::FORMAT_ND,
-                    OP_LOGE(context, "InplaceApplyAdagradV2: input[%u] format %d is unsupported; only ND is supported",
-                            i, static_cast<int>(format)),
+                    OP_LOGE(context,
+                            "InplaceApplyAdagradV2: input[%u] format %d is unsupported; input name=%s, legal "
+                            "format=ND",
+                            i, static_cast<int>(format), INPUT_NAMES[i]),
                     return ge::GRAPH_FAILED);
     }
     *dataType = ge::DT_FLOAT;
@@ -134,8 +145,10 @@ static ge::graphStatus ValidateDtypeAndScalar(gert::TilingContext* context, ge::
         OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
         const auto format = outputDesc->GetFormat().GetStorageFormat();
         OP_CHECK_IF(format != ge::FORMAT_ND,
-                    OP_LOGE(context, "InplaceApplyAdagradV2: output[%u] format %d is unsupported; only ND is supported",
-                            i, static_cast<int>(format)),
+                    OP_LOGE(context,
+                            "InplaceApplyAdagradV2: output[%u] format %d is unsupported; output name=%s, legal "
+                            "format=ND",
+                            i, static_cast<int>(format), OUTPUT_NAMES[i]),
                     return ge::GRAPH_FAILED);
     }
 
@@ -144,7 +157,10 @@ static ge::graphStatus ValidateDtypeAndScalar(gert::TilingContext* context, ge::
     OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
     const auto& scalarShape = scalarInput->GetStorageShape();
     OP_CHECK_IF(scalarShape.GetDimNum() != 1 || scalarShape.GetDim(0) != 1,
-                OP_LOGE(context, "InplaceApplyAdagradV2: input[%u] (lr) must have scalar shape [1]", LR_INPUT_INDEX),
+                OP_LOGE(context,
+                        "InplaceApplyAdagradV2: input[%u] (lr) must have scalar shape [1]; actual shape=%s, legal "
+                        "shape=[1]",
+                        LR_INPUT_INDEX, Ops::Base::ToString(scalarShape).c_str()),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
