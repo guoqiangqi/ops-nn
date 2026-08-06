@@ -291,8 +291,10 @@ __simt_callee__ __aicore__ inline static DIV_T LutRecipBase(DIV_T inD, DIV_T inH
 // Double-precision division avoids the float rounding error that would make
 // the gradient output deviate from the reference by more than the allowed
 // 0.1% relative tolerance on large kernel sizes.
+// NOTE: called from the scalar-side Process() (LUT build), not from a SIMT
+// VF, so it must NOT be marked __simt_callee__.
 template <typename DIV_T>
-__simt_callee__ __aicore__ inline static float LutReciprocal(DIV_T isize, DIV_T osize, DIV_T oi)
+__aicore__ inline static float LutReciprocal(DIV_T isize, DIV_T osize, DIV_T oi)
 {
     const DIV_T start = (oi * isize) / osize;
     const DIV_T end = ((oi + 1) * isize + osize - 1) / osize;
