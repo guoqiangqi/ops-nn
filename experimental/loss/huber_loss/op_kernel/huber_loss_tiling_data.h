@@ -23,8 +23,8 @@ struct HuberLossTilingData {
     uint64_t totalDataNum = 0;      // 实际元素总数
     uint64_t coreAlignElements = 1; // 核切分粒度（元素数），= 512B / elemBytes
     uint32_t blockBytes = 0;        // 平台 block bytes
-    float delta = 1.0f;        // Huber 分段阈值，必须大于 0
-    int32_t reduction = 1;     // 归约模式（0:none, 1:mean, 2:sum）
+    float delta = 1.0f;             // Huber 分段阈值，必须大于 0
+    int32_t reduction = 1;          // 归约模式（0:none, 1:mean, 2:sum）
 };
 
 namespace huber_loss_host {
