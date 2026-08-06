@@ -18,7 +18,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
-#include "op_api/aclnn_util.h"
+#include "op_api/aclnn_util_nn.h"
 #include "runtime/context.h"
 #include "aclnn_kernels/transpose.h"
 #include "acl/acl_rt.h"
@@ -645,11 +645,11 @@ void GetConv3DBackpropAdapterParam(const aclTensor* input, const aclIntArray* st
             newPad = {(*padding)[0], (*padding)[1], (*padding)[2], (*padding)[3], (*padding)[4], (*padding)[5]};
         }
         params->adaptStride = executor->AllocIntArray(newStrides.data(), 5); // conv3D stride dim = 5
-        OP_CHECK(params->adaptStride != nullptr, OP_LOGD("newStrides alloc failed."), return );
+        OP_CHECK(params->adaptStride != nullptr, OP_LOGD("newStrides alloc failed."), return);
         params->adaptDilation = executor->AllocIntArray(newDilation.data(), 5); // conv3D Dilation dim = 5;
-        OP_CHECK(params->adaptDilation != nullptr, OP_LOGD("newDilation alloc failed."), return );
+        OP_CHECK(params->adaptDilation != nullptr, OP_LOGD("newDilation alloc failed."), return);
         params->adaptPad = executor->AllocIntArray(newPad.data(), 6); // conv3D Pad dim = 6;
-        OP_CHECK(params->adaptPad != nullptr, OP_LOGD("newPad alloc failed."), return );
+        OP_CHECK(params->adaptPad != nullptr, OP_LOGD("newPad alloc failed."), return);
     } else {
         OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONV_TBC_BACKWARD_NAME, "stride", std::to_string(stride->Size()).c_str(),
                                      std::to_string(DIM_3).c_str());

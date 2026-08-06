@@ -21,7 +21,7 @@
 #include "opdev/framework_op.h"
 #include "op_api/op_api_def.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/aclnn_util.h"
+#include "op_api/aclnn_util_nn.h"
 
 #include "pooling/common/op_api/pooling.h"
 #include "pooling/common/op_api/avgpool_update.h"
@@ -776,7 +776,7 @@ static aclnnStatus BuildAvgPool2dTo3dGraph(UniqueExecutor& uniqueExecutor, const
         CHECK_RET(avgpoolIn != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    //执行L0算子
+    // 执行L0算子
     auto avgpoolOut = l0op::AvgPool3D(avgpoolIn, kernelSize, stride, pad, ceilMode, countIncludePad, divisorOverride,
                                       dataFormat, uniqueExecutor.get());
     CHECK_RET(avgpoolOut != nullptr, ACLNN_ERR_INNER_NULLPTR);

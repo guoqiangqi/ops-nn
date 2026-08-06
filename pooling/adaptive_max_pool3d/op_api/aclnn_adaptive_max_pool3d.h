@@ -12,7 +12,7 @@
 #define OP_API_INC_ADAPTIVE_MAX_POOL3D_H_
 #include <array>
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util.h"
+#include "aclnn_util_nn.h"
 
 #ifdef __cplusplus
 extern "C" {

@@ -11,7 +11,7 @@
 #define OP_API_INC_QUANT_MATMUL_V3_
 
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util.h"
+#include "aclnn_util_nn.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,11 +36,12 @@ extern "C" {
 __attribute__((deprecated(
     "aclnnQuantMatmulV3GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, "
     "and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. "
-    "We apologize for any inconvenience caused and appreciate your timely migration to the new interface.")))
-ACLNN_API aclnnStatus
-aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
-                                   const aclTensor* offset, const aclTensor* bias, bool transposeX1, bool transposeX2,
-                                   const aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor);
+    "We apologize for any inconvenience caused and appreciate your timely migration to the new interface."))) ACLNN_API
+    aclnnStatus
+    aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+                                       const aclTensor* offset, const aclTensor* bias, bool transposeX1,
+                                       bool transposeX2, const aclTensor* out, uint64_t* workspaceSize,
+                                       aclOpExecutor** executor);
 
 /**
  * @brief aclnnQuantMatmulV3的第二段接口，用于执行计算。
@@ -50,12 +51,12 @@ aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, con
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码
  */
-__attribute__((
-    deprecated("aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, "
-               "and will be replaced by the aclnnQuantMatmulV5. "
-               "We apologize for any inconvenience caused and appreciate your timely migration to the new interface.")))
-ACLNN_API aclnnStatus
-aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+__attribute__((deprecated(
+    "aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, "
+    "and will be replaced by the aclnnQuantMatmulV5. "
+    "We apologize for any inconvenience caused and appreciate your timely migration to the new interface."))) ACLNN_API
+    aclnnStatus
+    aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }

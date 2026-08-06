@@ -12,7 +12,7 @@
 #define ACLNN_FUSED_SGD_H_
 
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util.h"
+#include "aclnn_util_nn.h"
 
 #ifdef __cplusplus
 extern "C" {
