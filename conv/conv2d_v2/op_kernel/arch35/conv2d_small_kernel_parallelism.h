@@ -35,7 +35,7 @@ public:
     __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                    const ExtendParams* extendParams);
 
-private:
+protected:
     using Base = Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
                                    ConvFormat::FRACTAL_Z, IsHwMode>;
     using Output0T = typename Base::Output0T;
