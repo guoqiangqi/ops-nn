@@ -26,7 +26,6 @@ using namespace AscendC;
 
 constexpr uint64_t MIN_CP_SIZE_THRESHOLD = 128;
 constexpr uint64_t GATHER_CP_THRESHOLD = 32; // cp * sizeof(T) < 32 bytes → use Gather path
-constexpr uint64_t DOUBLE_BUFFER = 2;
 
 template <typename T>
 __simd_vf__ inline void CopyOneCpToRepeatOutLargeScalarVf(__ubuf__ T* xInLocalPtr, __ubuf__ T* xOutLocalPtr,
