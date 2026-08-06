@@ -32,7 +32,7 @@
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "optim/inplace_apply_proximal_adagrad/op_kernel/arch35/inplace_apply_proximal_adagrad_tiling_data.h"
-#include "optim/inplace_apply_proximal_adagrad/op_kernel/arch35/inplace_apply_proximal_adagrad_tiling_key.h"
+#include "optim/inplace_apply_proximal_adagrad/op_kernel/arch35/inplace_apply_proximal_adagrad_struct.h"
 
 namespace optiling {
 

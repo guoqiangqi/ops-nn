@@ -15,237 +15,148 @@
  */
 
 /**
- * \file inplace_apply_proximal_adagrad_kernel.h
+ * \file inplace_apply_proximal_adagrad.h
  * \brief InplaceApplyProximalAdagrad kernel class (arch35 / Ascend950).
  *
- * V2 of ApplyProximalAdagrad: dual explicit inplace outputs (var + accum).
- * RegBase route: TBuf buffer management + DataCopyPad CopyIn/CopyOut.
+ * V2 of ApplyProximalAdagrad: 2 explicit inplace outputs (var + accum).
+ * Kernel compute logic fully reuses V1 ApplyProximalAdagrad (zero changes).
+ * Only difference: CopyOut writes accum to accum_out_gm (explicit output port)
+ * instead of accum_gm (input ref port).
  *
- * Compute logic (five-step proximal adagrad formula) is zero-change from V1
- * ApplyProximalAdagrad (REQUIREMENTS.md section 8.7).
+ * Implements the Proximal Adagrad update per element:
  *
- * Routes (T, PAD_TAIL, HAS_L1):
- *   - T = float       : direct fp32 compute, no Cast.
- *   - T = half        : fp16 input -> Cast to fp32 on CopyIn,
+ *   accum = accum + grad * grad
+ *   eta   = lr * rsqrt(accum)
+ *   prox  = var - eta * grad
+ *   if (l1 > 0):
+ *     var = sign(prox) * max(|prox| - eta*l1, 0) / (1 + eta*l2)
+ *   else:
+ *     var = prox / (1 + eta*l2)
+ *
+ * Routes (D_T_VAR, PAD_TAIL, HAS_L1):
+ *   - D_T_VAR = float       : direct fp32 compute, no Cast.
+ *   - D_T_VAR = half        : fp16 input -> Cast to fp32 (CAST_NONE) on CopyIn,
  *       compute in fp32, Cast back to fp16 (CAST_RINT) on CopyOut.
- *   - T = bfloat16_t  : bf16 input -> Cast to fp32 on CopyIn,
+ *       This mirrors canndev A2 TBE (apply_proximal_adagrad_d.py:97-131).
+ *   - D_T_VAR = bfloat16_t  : bf16 input -> Cast to fp32 (CAST_NONE) on CopyIn,
  *       compute in fp32, Cast back to bf16 (CAST_ROUND) on CopyOut.
- *       LoadScalar uses vector-path Cast to avoid bisheng bf16->float limit.
+ *       LoadScalar uses a 32B-aligned LocalTensor + Vector Cast to convert
+ *       lr/l1/l2 from bf16 GM to fp32 register, avoiding the scalar-path
+ *       bf16->float cast that triggers "not support bf16 type cast" on the
+ *       bisheng backend.
  *
- *   - PAD_TAIL: reserved for future aligned-only fast-path. Both branches
- *     use DataCopyPad which is alignment-tolerant.
- *   - HAS_L1: 1 = general path with runtime l1==0 fast-path.
- *             0 = dedicated path with sign+soft-threshold statically dropped.
+ *   - PAD_TAIL: 0 (aligned tail) / 1 (non-aligned tail).  Both branches use
+ *     DataCopyPad which is alignment-tolerant; the flag is preserved so future
+ *     iterations can swap in a faster pure-DataCopy fast path on PAD_TAIL=0.
+ *   - HAS_L1: 1 (general path with sign + soft-threshold).  The kernel also
+ *     applies a runtime fast-path when l1Scalar_ == 0 inside this branch (this
+ *     is the path taken when host cannot read l1 from GM at tiling time).
+ *   - HAS_L1: 0 (dedicated fast path - sign / soft-threshold statically
+ *     dropped).  Reachable via host-side hint or UT.
  */
 
-#ifndef INPLACE_APPLY_PROXIMAL_ADAGRAD_KERNEL_H
-#define INPLACE_APPLY_PROXIMAL_ADAGRAD_KERNEL_H
+#ifndef INPLACE_APPLY_PROXIMAL_ADAGRAD_H
+#define INPLACE_APPLY_PROXIMAL_ADAGRAD_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "inplace_apply_proximal_adagrad_tiling_data.h"
-#include "inplace_apply_proximal_adagrad_tiling_key.h"
+#include "inplace_apply_proximal_adagrad_struct.h"
 
 namespace NsInplaceApplyProximalAdagrad {
 
-// Hardware / algorithm constants
-static constexpr uint32_t kVecRegBytes = 256;
-static constexpr uint32_t kAlignBytes = 32;
-static constexpr int kDoubleBuf = 2;
-static constexpr float kPadVarGrad = 0.0f;
-static constexpr float kPadAccum = 1.0f;
-static constexpr float kThreshFloor = 0.0f;
-static constexpr float kSignNegate = -1.0f;
-static constexpr float kL2Bias = 1.0f;
-
-using AscendC::TPipe;
-using AscendC::TBuf;
-using AscendC::TPosition;
-using AscendC::GlobalTensor;
-using AscendC::LocalTensor;
-using AscendC::DataCopyParams;
-using AscendC::DataCopyPad;
-using AscendC::DataCopyExtParams;
-using AscendC::DataCopyPadExtParams;
-using AscendC::GetBlockIdx;
-using AscendC::Add;
-using AscendC::Sub;
-using AscendC::Mul;
-using AscendC::Muls;
-using AscendC::Adds;
 using AscendC::Abs;
-using AscendC::Div;
-using AscendC::Rsqrt;
-using AscendC::Maxs;
+using AscendC::Add;
+using AscendC::Adds;
+using AscendC::Cast;
+using AscendC::CMPMODE;
 using AscendC::Compare;
 using AscendC::Compares;
 using AscendC::CompareScalar;
-using AscendC::Select;
+using AscendC::DataCopyExtParams;
+using AscendC::DataCopyPad;
+using AscendC::DataCopyPadExtParams;
+using AscendC::DataCopyParams;
+using AscendC::Div;
 using AscendC::Duplicate;
-using AscendC::CMPMODE;
-using AscendC::SELMODE;
-using AscendC::Cast;
-using AscendC::RoundMode;
+using AscendC::GetBlockIdx;
+using AscendC::GlobalTensor;
 using AscendC::HardEvent;
+using AscendC::LocalTensor;
+using AscendC::Maxs;
+using AscendC::Mul;
+using AscendC::Muls;
+using AscendC::QuePosition;
+using AscendC::RoundMode;
+using AscendC::Rsqrt;
+using AscendC::Select;
+using AscendC::SELMODE;
 using AscendC::SetFlag;
+using AscendC::Sub;
+using AscendC::TBuf;
+using AscendC::TPipe;
+using AscendC::TQue;
 using AscendC::WaitFlag;
-
-// =============================================================================
-// VF functions: RegBase fusion for compute-intensive chains.
-// VF-safe API surface: AscendC::Reg::{RegTensor, MaskReg, AddrReg, LoadAlign,
-//   StoreAlign, MulAddDst, Add, Sub, Mul, Div, Muls, Adds, CreateAddrReg,
-//   UpdateMask}  (see regbase_api_whitelist.md).
-// =============================================================================
-
-// VF1: S1 — accumOut = accum + grad * grad  (fused Mul + Add via MulAddDst)
-// 执行前: 持有=[accumIn, gradIn]
-// 执行中: 持有=[accumIn, gradIn, accumOut]
-// 执行后: 持有=[accumOut, gradIn]            ← accumIn 无未来消费者; gradIn 后续 S3 会读
-template <typename T>
-__simd_vf__ inline void S1MulAddVF(__ubuf__ T* accumOutAddr, __ubuf__ T* accumAddr,
-                                    __ubuf__ T* gradAddr, uint32_t count,
-                                    uint32_t oneRepeatSize, uint16_t repeatTimes)
-{
-    AscendC::Reg::RegTensor<T> gradReg, accumReg, accumOutReg;
-    AscendC::Reg::MaskReg mask;
-    AscendC::Reg::AddrReg aReg;
-    for (uint16_t i = 0; i < repeatTimes; ++i) {
-        aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
-        mask = AscendC::Reg::UpdateMask<T>(count);
-        AscendC::Reg::LoadAlign(gradReg, gradAddr, aReg);
-        AscendC::Reg::LoadAlign(accumReg, accumAddr, aReg);
-        AscendC::Reg::Mul(accumOutReg, gradReg, gradReg, mask);    // grad*grad
-        AscendC::Reg::Add(accumOutReg, accumReg, accumOutReg, mask);   // + accum
-        AscendC::Reg::StoreAlign(accumOutAddr, accumOutReg, aReg, mask);
-    }
-}
-
-// VF2: S3 — prox = var - eta * grad  (fused Mul + Sub)
-// 执行前: 持有=[varIn, etaTmp, gradIn]
-// 执行中: 持有=[varIn, etaTmp, gradIn, proxTmp]
-// 执行后: 持有=[proxTmp, etaTmp]             ← varIn, gradIn 无未来消费者
-template <typename T>
-__simd_vf__ inline void S3MulSubVF(__ubuf__ T* proxAddr, __ubuf__ T* varAddr,
-                                    __ubuf__ T* etaAddr, __ubuf__ T* gradAddr,
-                                    uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
-{
-    AscendC::Reg::RegTensor<T> varReg, etaReg, gradReg, proxReg, tmpReg;
-    AscendC::Reg::MaskReg mask;
-    AscendC::Reg::AddrReg aReg;
-    for (uint16_t i = 0; i < repeatTimes; ++i) {
-        aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
-        mask = AscendC::Reg::UpdateMask<T>(count);
-        AscendC::Reg::LoadAlign(etaReg, etaAddr, aReg);
-        AscendC::Reg::LoadAlign(gradReg, gradAddr, aReg);
-        AscendC::Reg::LoadAlign(varReg, varAddr, aReg);
-        AscendC::Reg::Mul(tmpReg, etaReg, gradReg, mask);   // eta * grad
-        AscendC::Reg::Sub(proxReg, varReg, tmpReg, mask);   // var - eta*grad
-        AscendC::Reg::StoreAlign(proxAddr, proxReg, aReg, mask);
-    }
-}
-
-// VF3: S5 (L1=0 fast path) — varOut = prox / (1 + eta * l2)
-// 执行前: 持有=[proxTmp, etaTmp]
-// 执行中: 持有=[proxTmp, etaTmp, varOut]
-// 执行后: 持有=[varOut, accumOut]            ← proxTmp, etaTmp 无未来消费者
-template <typename T>
-__simd_vf__ inline void S5L2ScaleVF(__ubuf__ T* varOutAddr, __ubuf__ T* proxAddr,
-                                     __ubuf__ T* etaAddr, float l2Scalar,
-                                     uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
-{
-    AscendC::Reg::RegTensor<T> proxReg, etaReg, scaleReg, varOutReg;
-    AscendC::Reg::MaskReg mask;
-    AscendC::Reg::AddrReg aReg;
-    for (uint16_t i = 0; i < repeatTimes; ++i) {
-        aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
-        mask = AscendC::Reg::UpdateMask<T>(count);
-        AscendC::Reg::LoadAlign(etaReg, etaAddr, aReg);
-        AscendC::Reg::LoadAlign(proxReg, proxAddr, aReg);
-        AscendC::Reg::Muls(scaleReg, etaReg, l2Scalar, mask);    // eta * l2
-        AscendC::Reg::Adds(scaleReg, scaleReg, 1.0f, mask);      // 1 + eta*l2
-        AscendC::Reg::Div(varOutReg, proxReg, scaleReg, mask);   // prox / scale
-        AscendC::Reg::StoreAlign(varOutAddr, varOutReg, aReg, mask);
-    }
-}
+// NOTE: GetTPipePtr() and event_t are declared in the global namespace by
+// kernel_common.h / cce_aicore_intrinsics.h, NOT inside namespace AscendC.
+// We therefore reference them via ::GetTPipePtr / ::event_t below.
 
 template <typename T, bool PAD_TAIL = true, bool HAS_L1 = true>
 class InplaceApplyProximalAdagradKernel {
-    // fp32 vector length on dav-3510 (arch35): 256B / 4B = 64 elements.
-    static constexpr uint32_t VL = kVecRegBytes / sizeof(float);
-
 public:
     __aicore__ inline InplaceApplyProximalAdagradKernel() {}
 
-    __aicore__ inline void Init(GM_ADDR var, GM_ADDR accum,
-                                GM_ADDR lr, GM_ADDR l1, GM_ADDR l2,
-                                GM_ADDR grad,
-                                GM_ADDR varOut, GM_ADDR accumOut,
-                                const InplaceApplyProximalAdagradTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR grad,
+                                GM_ADDR varOut, GM_ADDR accumOut, const InplaceApplyProximalAdagradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyInTile(int64_t gmOffset, int64_t currentNum, int dbIdx);
-    __aicore__ inline void Compute(int64_t currentNum, int dbIdx);
-    __aicore__ inline void CopyOutTile(int64_t gmOffset, int64_t currentNum, int dbIdx);
+    __aicore__ inline void CopyInTile(int64_t gmOffset, int64_t currentNum);
+    __aicore__ inline void Compute(int64_t currentNum);
+    __aicore__ inline void CopyOutTile(int64_t gmOffset, int64_t currentNum);
 
     // Per-tile fp32 compute kernel shared by both fp32 native and fp16/bf16
-    // cast paths. Compute logic is zero-change from V1 ApplyProximalAdagrad.
-    __aicore__ inline void ComputeFp32Core(
-        const LocalTensor<float>& varF32,
-        const LocalTensor<float>& accumF32,
-        const LocalTensor<float>& gradF32,
-        const LocalTensor<float>& varOutF32,
-        const LocalTensor<float>& accumOutF32,
-        int32_t n);
+    // cast paths. Inputs/outputs are all LocalTensor<float>; the cast path
+    // wraps this with Cast(native -> fp32) on entry and Cast(fp32 -> native)
+    // on exit.
+    __aicore__ inline void ComputeFp32Core(const LocalTensor<float>& varF32, const LocalTensor<float>& accumF32,
+                                           const LocalTensor<float>& gradF32, const LocalTensor<float>& varOutF32,
+                                           const LocalTensor<float>& accumOutF32, int32_t n);
 
+    // Init helpers split out of Init() to keep each step under the NBNC
+    // limit. All require ubFactor_ to be already set.
     __aicore__ inline void InitUbBuffers();
     __aicore__ inline void BuildBf16OneConstant();
+
+    // NOTE: deliberately non-const: the bfloat16_t specialisation writes into
+    // scalarLoadBuf_ / scalarLoadF32Buf_ to perform a vector-side Cast that
+    // avoids the unsupported scalar-path bf16 -> float conversion.
     __aicore__ inline float LoadScalar(const GlobalTensor<T>& src);
-    __aicore__ inline void ComputeSoftThreshold(
-        const LocalTensor<float>& etaTmp,
-        const LocalTensor<float>& proxTmp,
-        const LocalTensor<float>& varOutF32,
-        const LocalTensor<float>& threshTmp,
-        const LocalTensor<float>& scaleTmp,
-        int32_t n);
-    __aicore__ inline void ComputeAccumEtaProx(
-        const LocalTensor<float>& varF32,
-        const LocalTensor<float>& accumF32,
-        const LocalTensor<float>& gradF32,
-        const LocalTensor<float>& accumOutF32,
-        int32_t n);
-    __aicore__ inline void ComputeL2ScaleVF(
-        const LocalTensor<float>& varOutF32,
-        int32_t n);
-    __aicore__ inline void ProcessTile(int64_t gmOffset, int64_t currentNum, int dbIdx,
-                                        event_t evMTE2toV, event_t evVtoMTE3,
-                                        event_t evMTE3toMTE2, bool waitPrev);
 
 private:
     TPipe pipe_;
+    // IN queues: var / accum / grad, double-buffered.
+    TQue<QuePosition::VECIN, 2> varInQue_;
+    TQue<QuePosition::VECIN, 2> accumInQue_;
+    TQue<QuePosition::VECIN, 2> gradInQue_;
+    // OUT queues: var / accum, double-buffered.
+    TQue<QuePosition::VECOUT, 2> varOutQue_;
+    TQue<QuePosition::VECOUT, 2> accumOutQue_;
+    // fp32 cast-buffers (only allocated on the fp16/bf16 path).
+    TBuf<QuePosition::VECCALC> varF32Buf_;
+    TBuf<QuePosition::VECCALC> accumF32Buf_;
+    TBuf<QuePosition::VECCALC> gradF32Buf_;
+    // fp32 scratch compute buffers (both paths share).
+    TBuf<QuePosition::VECCALC> etaBuf_;    // lr * rsqrt(accum)
+    TBuf<QuePosition::VECCALC> proxBuf_;   // var - eta * grad
+    TBuf<QuePosition::VECCALC> threshBuf_; // max(|prox| - eta*l1, 0) and helpers
+    TBuf<QuePosition::VECCALC> scaleBuf_;  // 1 + eta * l2
 
-    // === RegBase route: TBuf buffer management ===
-    // Input buffers (DB=2): var / accum / grad
-    TBuf<TPosition::VECIN> varInBuf_[2];
-    TBuf<TPosition::VECIN> accumInBuf_[2];
-    TBuf<TPosition::VECIN> gradInBuf_[2];
-    // Output buffers (DB=2): var / accum
-    TBuf<TPosition::VECOUT> varOutBuf_[2];
-    TBuf<TPosition::VECOUT> accumOutBuf_[2];
-    // fp32 cast-buffers (only allocated on the fp16/bf16 path, DB=1).
-    TBuf<TPosition::VECCALC> varF32Buf_;
-    TBuf<TPosition::VECCALC> accumF32Buf_;
-    TBuf<TPosition::VECCALC> gradF32Buf_;
-    // fp32 scratch compute buffers (both paths share, DB=1).
-    TBuf<TPosition::VECCALC> etaBuf_;       // lr * rsqrt(accum)
-    TBuf<TPosition::VECCALC> proxBuf_;      // var - eta * grad
-    TBuf<TPosition::VECCALC> threshBuf_;    // max(|prox| - eta*l1, 0)
-    TBuf<TPosition::VECCALC> scaleBuf_;     // 1 + eta * l2
-
-    // bf16 scalar loading scratch (only allocated on bf16 path).
-    TBuf<TPosition::VECCALC> scalarLoadBuf_;     // bf16 LocalTensor (32B)
-    TBuf<TPosition::VECCALC> scalarLoadF32Buf_;  // fp32 LocalTensor (32B)
-    TBuf<TPosition::VECCALC> bf16ConstBuf_;      // bf16(1.0) constant
+    // Scratch buffers for bf16 scalar loading via LocalTensor + Vector Cast.
+    // Only allocated on the bf16 path; both buffers are 32B (one DMA block).
+    // See LoadScalar() for the rationale.
+    TBuf<QuePosition::VECCALC> scalarLoadBuf_;    // bf16 LocalTensor (32B)
+    TBuf<QuePosition::VECCALC> scalarLoadF32Buf_; // fp32 LocalTensor (32B)
 
     GlobalTensor<T> varGm_;
     GlobalTensor<T> accumGm_;
@@ -256,9 +167,18 @@ private:
     GlobalTensor<T> varOutGm_;
     GlobalTensor<T> accumOutGm_;
 
+    // Scalars loaded from GM at Init time, always promoted to float for
+    // intra-kernel use regardless of dtype path.
     float lrScalar_ = 0.0f;
     float l1Scalar_ = 0.0f;
     float l2Scalar_ = 0.0f;
+
+    // Pre-built bf16 constant buffer (32B = 16 bf16 elements). Slot [0] holds
+    // a bf16 1.0 value constructed once in Init() via the supported
+    // vector-path fp32 -> bf16 Cast. Used by CopyInTile() to pre-fill
+    // accumLocal's tail without ever invoking scalar-side bf16 construction.
+    // Only allocated on the bf16 path.
+    TBuf<QuePosition::VECCALC> bf16ConstBuf_;
 
     int64_t blockOffset_ = 0;
     int64_t blockLen_ = 0;
@@ -267,12 +187,23 @@ private:
 
 // =============================================================================
 // LoadScalar: pick the first element of a 1-element GM tensor into a float
-// register. bf16 path uses vector-path Cast to avoid bisheng limitation.
-// Zero-change from V1 ApplyProximalAdagrad.
+// register.
+//
+// fp32 / fp16: direct GetValue + static_cast<float>. The bisheng backend
+//   supports scalar-path half -> float and float -> float conversions.
+//
+// bfloat16_t: the scalar-path bf16 -> float conversion is NOT supported by
+//   the current bisheng backend ("not support bf16 type cast"). Instead, we
+//   DMA the 1-element scalar into a 32B-aligned bf16 LocalTensor, run a
+//   vector Cast (CAST_NONE) to a 32B fp32 LocalTensor, and then read element
+//   [0] -- this hits the supported vector-path bf16 -> float instruction.
+//
+// Memory cost: two 32B UB buffers (allocated only on bf16 path).
+// Sync: MTE2_V (after DataCopyPad) then V_S (after Cast) to flush each stage
+//       before the next reads its result.
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline float InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::LoadScalar(
-    const GlobalTensor<T>& src)
+__aicore__ inline float InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::LoadScalar(const GlobalTensor<T>& src)
 {
     if constexpr (std::is_same_v<T, bfloat16_t>) {
         LocalTensor<T> tmp = scalarLoadBuf_.template Get<T>();
@@ -286,16 +217,14 @@ __aicore__ inline float InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::
         DataCopyPadExtParams<T> pad{false, 0, 0, 0};
         DataCopyPad(tmp, src, params, pad);
 
-        event_t evtMte2V = static_cast<event_t>(
-            GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        event_t evtMte2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(evtMte2V);
         WaitFlag<HardEvent::MTE2_V>(evtMte2V);
 
-        constexpr int32_t kBlockF32 = kAlignBytes / sizeof(float);
+        constexpr int32_t kBlockF32 = 32 / sizeof(float);
         Cast(tmpF32, tmp, RoundMode::CAST_NONE, kBlockF32);
 
-        event_t evtVS = static_cast<event_t>(
-            GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        event_t evtVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(evtVS);
         WaitFlag<HardEvent::V_S>(evtVS);
 
@@ -306,63 +235,62 @@ __aicore__ inline float InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::
 }
 
 // =============================================================================
-// InitUbBuffers: allocate every UB buffer for the chosen dtype path.
-// RegBase route: TBuf with explicit TPosition.
+// InitUbBuffers: allocate every UB buffer needed by the chosen dtype path.
+//   - All paths: 3 IN queues + 2 OUT queues + 4 fp32 scratch buffers.
+//   - fp16/bf16 path: + 3 fp32 cast buffers.
+//   - bf16 path: + 3 x 32B scratch (scalar load + bf16 const buffer).
+//   The bf16 scratch buffers must be allocated BEFORE LoadScalar runs in Init().
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void
-InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::InitUbBuffers()
+__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::InitUbBuffers()
 {
-    // Input buffers (DB=2) at native dtype.
-    for (int i = 0; i < kDoubleBuf; i++) {
-        pipe_.InitBuffer(varInBuf_[i],   ubFactor_ * sizeof(T));
-        pipe_.InitBuffer(accumInBuf_[i], ubFactor_ * sizeof(T));
-        pipe_.InitBuffer(gradInBuf_[i],  ubFactor_ * sizeof(T));
-    }
-    // Output buffers (DB=2) at native dtype.
-    for (int i = 0; i < kDoubleBuf; i++) {
-        pipe_.InitBuffer(varOutBuf_[i],   ubFactor_ * sizeof(T));
-        pipe_.InitBuffer(accumOutBuf_[i], ubFactor_ * sizeof(T));
-    }
+    // Queue tensors at native dtype.
+    pipe_.InitBuffer(varInQue_, 2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(accumInQue_, 2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(gradInQue_, 2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(varOutQue_, 2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(accumOutQue_, 2, ubFactor_ * sizeof(T));
 
-    // fp32 cast buffers only on fp16/bf16 path (DB=1).
+    // fp32 cast buffers only allocated on fp16/bf16 path (fp32 path operates
+    // directly on the queue tensors).
     if constexpr (!std::is_same_v<T, float>) {
-        pipe_.InitBuffer(varF32Buf_,   ubFactor_ * sizeof(float));
+        pipe_.InitBuffer(varF32Buf_, ubFactor_ * sizeof(float));
         pipe_.InitBuffer(accumF32Buf_, ubFactor_ * sizeof(float));
-        pipe_.InitBuffer(gradF32Buf_,  ubFactor_ * sizeof(float));
+        pipe_.InitBuffer(gradF32Buf_, ubFactor_ * sizeof(float));
     }
 
-    // bf16 scratch buffers for LoadScalar + constant (kAlignBytes each).
+    // bf16 path scratch buffers for LoadScalar's vector-Cast workaround +
+    // bf16 constant buffer for tail-padding.
     if constexpr (std::is_same_v<T, bfloat16_t>) {
-        pipe_.InitBuffer(scalarLoadBuf_,    kAlignBytes);
-        pipe_.InitBuffer(scalarLoadF32Buf_, kAlignBytes);
-        pipe_.InitBuffer(bf16ConstBuf_,     kAlignBytes);
+        pipe_.InitBuffer(scalarLoadBuf_, 32);
+        pipe_.InitBuffer(scalarLoadF32Buf_, 32);
+        pipe_.InitBuffer(bf16ConstBuf_, 32);
     }
 
-    // fp32 scratch (both paths share, DB=1).
-    pipe_.InitBuffer(etaBuf_,    ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(proxBuf_,   ubFactor_ * sizeof(float));
+    // fp32 scratch (both paths share).
+    pipe_.InitBuffer(etaBuf_, ubFactor_ * sizeof(float));
+    pipe_.InitBuffer(proxBuf_, ubFactor_ * sizeof(float));
     pipe_.InitBuffer(threshBuf_, ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(scaleBuf_,  ubFactor_ * sizeof(float));
+    pipe_.InitBuffer(scaleBuf_, ubFactor_ * sizeof(float));
 }
 
 // =============================================================================
-// BuildBf16OneConstant: build bf16(1.0) via vector Cast path.
-// Zero-change from V1.
+// BuildBf16OneConstant: build a bf16(1.0) constant once via the supported
+//   vector Cast path (scalar-side float -> bf16 is unsupported by bisheng).
+//   CopyInTile reads slot [0] via GetValue(0) on every tile to pre-fill the
+//   accumLocal tail.  No-op for non-bf16 paths.
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void
-InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::BuildBf16OneConstant()
+__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::BuildBf16OneConstant()
 {
     if constexpr (std::is_same_v<T, bfloat16_t>) {
-        LocalTensor<float> oneF32   = scalarLoadF32Buf_.template Get<float>();
-        LocalTensor<T>     oneConst = bf16ConstBuf_.template Get<T>();
-        constexpr int32_t kBlockF32 = kAlignBytes / sizeof(float);
+        LocalTensor<float> oneF32 = scalarLoadF32Buf_.template Get<float>();
+        LocalTensor<T> oneConst = bf16ConstBuf_.template Get<T>();
+        constexpr int32_t kBlockF32 = 32 / sizeof(float);
         Duplicate(oneF32, 1.0f, kBlockF32);
         AscendC::PipeBarrier<PIPE_V>();
         Cast(oneConst, oneF32, RoundMode::CAST_ROUND, kBlockF32);
-        event_t evtVS = static_cast<event_t>(
-            GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        event_t evtVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(evtVS);
         WaitFlag<HardEvent::V_S>(evtVS);
     }
@@ -372,15 +300,15 @@ InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::BuildBf16OneConstant()
 // Init
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::Init(
-    GM_ADDR var, GM_ADDR accum,
-    GM_ADDR lr, GM_ADDR l1, GM_ADDR l2,
-    GM_ADDR grad,
-    GM_ADDR varOut, GM_ADDR accumOut,
-    const InplaceApplyProximalAdagradTilingData* tilingData)
+__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::Init(GM_ADDR var, GM_ADDR accum, GM_ADDR lr,
+                                                                        GM_ADDR l1, GM_ADDR l2, GM_ADDR grad,
+                                                                        GM_ADDR varOut, GM_ADDR accumOut,
+                                                                        const InplaceApplyProximalAdagradTilingData* tilingData)
 {
     ubFactor_ = tilingData->ubFactor;
 
+    // Empty-tensor / degenerate tiling -> just record zero length; Process()
+    // will short-circuit.
     if (tilingData->totalElements == 0 || tilingData->blockFactor == 0) {
         blockOffset_ = 0;
         blockLen_ = 0;
@@ -393,23 +321,24 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::I
         blockLen_ = 0;
         return;
     }
-    blockLen_ = (remaining > tilingData->blockFactor)
-                    ? tilingData->blockFactor
-                    : remaining;
+    blockLen_ = (remaining > tilingData->blockFactor) ? tilingData->blockFactor : remaining;
 
-    // GM binding: 6 inputs + 2 outputs (V2: accum_out is explicit output)
+    // Main vectorised tensors -- slice each core's view.
     varGm_.SetGlobalBuffer((__gm__ T*)var + blockOffset_, blockLen_);
     accumGm_.SetGlobalBuffer((__gm__ T*)accum + blockOffset_, blockLen_);
     gradGm_.SetGlobalBuffer((__gm__ T*)grad + blockOffset_, blockLen_);
     varOutGm_.SetGlobalBuffer((__gm__ T*)varOut + blockOffset_, blockLen_);
     accumOutGm_.SetGlobalBuffer((__gm__ T*)accumOut + blockOffset_, blockLen_);
 
+    // Scalar tensors: single element broadcast-read.
     lrGm_.SetGlobalBuffer((__gm__ T*)lr, 1);
     l1Gm_.SetGlobalBuffer((__gm__ T*)l1, 1);
     l2Gm_.SetGlobalBuffer((__gm__ T*)l2, 1);
 
     InitUbBuffers();
 
+    // LoadScalar requires the bf16 scratch buffers (allocated by
+    // InitUbBuffers) to be ready on the bf16 path.
     lrScalar_ = LoadScalar(lrGm_);
     l1Scalar_ = LoadScalar(l1Gm_);
     l2Scalar_ = LoadScalar(l2Gm_);
@@ -418,18 +347,32 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::I
 }
 
 // =============================================================================
-// CopyInTile: DataCopyPad of var / accum / grad into TBuf[dbIdx].
-// Tail-padding strategy (zero-change from V1):
+// CopyInTile: pad-aware DataCopyPad of var / accum / grad.
+//   DataCopyPad transparently handles aligned and non-aligned blockLen, so the
+//   same primitive serves both PAD_TAIL=0 (aligned tile) and PAD_TAIL=1
+//   (non-aligned tail) routes.
+//
+// Tail-padding strategy:
 //   var / grad: pad with 0    -> grad=0 keeps accum unchanged, prox=var.
-//   accum:      pad with 1    -> Rsqrt(1)=1, avoiding Rsqrt(0)=+Inf->NaN.
+//   accum:      pad with 1    -> Rsqrt(accum + grad^2) = Rsqrt(1) = 1,
+//                                avoiding Rsqrt(0)=+Inf -> NaN cascade.
+//
+// dtype-specific construction:
+//   fp32 / fp16: padValue can be constructed via `static_cast<T>(0)` /
+//     `static_cast<T>(1.0f)` - both are supported scalar conversions.
+//   bf16: scalar `static_cast<bfloat16_t>(0|1.0f)` triggers the bisheng
+//     "not support bf16 type cast" backend error. We instead Duplicate-fill
+//     the LocalTensor in UB BEFORE DataCopyPad (which only overwrites the
+//     first `currentNum` lanes), and pass `{false, 0, 0, 0}` (no padding)
+//     to DataCopyPadExtParams - the int literal `0` is the documented
+//     bf16-safe spelling (see log_softmax_v2.h:1418).
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::CopyInTile(
-    int64_t gmOffset, int64_t currentNum, int dbIdx)
+__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::CopyInTile(int64_t gmOffset, int64_t currentNum)
 {
-    LocalTensor<T> varLocal   = varInBuf_[dbIdx].template Get<T>();
-    LocalTensor<T> accumLocal = accumInBuf_[dbIdx].template Get<T>();
-    LocalTensor<T> gradLocal  = gradInBuf_[dbIdx].template Get<T>();
+    LocalTensor<T> varLocal = varInQue_.template AllocTensor<T>();
+    LocalTensor<T> accumLocal = accumInQue_.template AllocTensor<T>();
+    LocalTensor<T> gradLocal = gradInQue_.template AllocTensor<T>();
 
     DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
@@ -437,53 +380,52 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::C
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
-    constexpr int64_t kAlignBlock = kAlignBytes / sizeof(T);
-    int64_t alignedNum =
-        ((currentNum + kAlignBlock - 1) / kAlignBlock) * kAlignBlock;
+    constexpr int64_t kAlignBlock = 32 / sizeof(T);
+    int64_t alignedNum = ((currentNum + kAlignBlock - 1) / kAlignBlock) * kAlignBlock;
 
     if constexpr (std::is_same_v<T, bfloat16_t>) {
-        // bf16 path: scalar-construction-free padding (V1 pattern).
         uint8_t rightPadCount = static_cast<uint8_t>(alignedNum - currentNum);
         DataCopyPadExtParams<T> padIntZeroParams{true, 0, rightPadCount, 0};
         DataCopyPadExtParams<T> padNoneParams{false, 0, 0, 0};
 
         LocalTensor<T> oneConst = bf16ConstBuf_.template Get<T>();
         T oneVal = oneConst.GetValue(0);
-        event_t evtSV = static_cast<event_t>(
-            GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        event_t evtSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(evtSV);
         WaitFlag<HardEvent::S_V>(evtSV);
         Duplicate(accumLocal, oneVal, static_cast<int32_t>(alignedNum));
-        event_t evtVMte2 = static_cast<event_t>(
-            GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        event_t evtVMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
         SetFlag<HardEvent::V_MTE2>(evtVMte2);
         WaitFlag<HardEvent::V_MTE2>(evtVMte2);
 
-        DataCopyPad(varLocal,   varGm_[gmOffset],   copyParams, padIntZeroParams);
+        DataCopyPad(varLocal, varGm_[gmOffset], copyParams, padIntZeroParams);
         DataCopyPad(accumLocal, accumGm_[gmOffset], copyParams, padNoneParams);
-        DataCopyPad(gradLocal,  gradGm_[gmOffset],  copyParams, padIntZeroParams);
+        DataCopyPad(gradLocal, gradGm_[gmOffset], copyParams, padIntZeroParams);
     } else {
-        // fp32 / fp16 path: standard DataCopyPad with pad values.
         uint8_t rightPadCount = static_cast<uint8_t>(alignedNum - currentNum);
-        DataCopyPadExtParams<T> padZeroParams{true, 0, rightPadCount, static_cast<T>(kPadVarGrad)};
-        DataCopyPadExtParams<T> padOneParams{true, 0, rightPadCount, static_cast<T>(kPadAccum)};
+        DataCopyPadExtParams<T> padZeroParams{true, 0, rightPadCount, static_cast<T>(0)};
+        DataCopyPadExtParams<T> padOneParams{true, 0, rightPadCount, static_cast<T>(1.0f)};
 
-        DataCopyPad(varLocal,   varGm_[gmOffset],   copyParams, padZeroParams);
+        DataCopyPad(varLocal, varGm_[gmOffset], copyParams, padZeroParams);
         DataCopyPad(accumLocal, accumGm_[gmOffset], copyParams, padOneParams);
-        DataCopyPad(gradLocal,  gradGm_[gmOffset],  copyParams, padZeroParams);
+        DataCopyPad(gradLocal, gradGm_[gmOffset], copyParams, padZeroParams);
     }
+
+    varInQue_.EnQue(varLocal);
+    accumInQue_.EnQue(accumLocal);
+    gradInQue_.EnQue(gradLocal);
 }
 
 // =============================================================================
-// CopyOutTile: write back var / accum from TBuf[dbIdx] to GM.
-// V2: writes to varOutGm_ and accumOutGm_ (explicit output ports).
+// CopyOutTile: write back var / accum to their inplace GM slots.  DataCopyPad
+//   honours the exact byte length, so non-aligned tails do not over-write
+//   neighbouring cores' data.
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::CopyOutTile(
-    int64_t gmOffset, int64_t currentNum, int dbIdx)
+__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::CopyOutTile(int64_t gmOffset, int64_t currentNum)
 {
-    LocalTensor<T> varOutLocal   = varOutBuf_[dbIdx].template Get<T>();
-    LocalTensor<T> accumOutLocal = accumOutBuf_[dbIdx].template Get<T>();
+    LocalTensor<T> varOutLocal = varOutQue_.template DeQue<T>();
+    LocalTensor<T> accumOutLocal = accumOutQue_.template DeQue<T>();
 
     DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
@@ -491,216 +433,145 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::C
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
-    DataCopyPad(varOutGm_[gmOffset],   varOutLocal,   copyParams);
+    DataCopyPad(varOutGm_[gmOffset], varOutLocal, copyParams);
     DataCopyPad(accumOutGm_[gmOffset], accumOutLocal, copyParams);
-}
 
-// =============================================================================
-// ComputeSoftThreshold: S4 + S5 for L1>0 path (kernel-side).
-//   S4a: thresh = max(|prox| - eta*l1, 0)
-//   S4b: signed_thresh = sign(prox) * thresh
-//   S5:  varOut = signed_thresh / (1 + eta*l2)
-// =============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void
-InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::ComputeSoftThreshold(
-    const LocalTensor<float>& etaTmp,
-    const LocalTensor<float>& proxTmp,
-    const LocalTensor<float>& varOutF32,
-    const LocalTensor<float>& threshTmp,
-    const LocalTensor<float>& scaleTmp,
-    int32_t n)
-{
-    // S4a: thresh = max(|prox| - eta*l1, 0)
-    Abs(threshTmp, proxTmp, n);
-    Muls(scaleTmp, etaTmp, l1Scalar_, n);
-    Sub(threshTmp, threshTmp, scaleTmp, n);
-    Maxs(threshTmp, threshTmp, kThreshFloor, n);
-
-    // S4b: signed_thresh = prox >= 0 ? thresh : -thresh
-    Muls(scaleTmp, threshTmp, kSignNegate, n);
-    LocalTensor<uint8_t> maskTensor =
-        varOutF32.template ReinterpretCast<uint8_t>();
-    CompareScalar(maskTensor, proxTmp, kThreshFloor, CMPMODE::GE, n);
-    Select(proxTmp, maskTensor, threshTmp, scaleTmp,
-           SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
-
-    // S5: varOut = signed_thresh / (1 + eta*l2)
-    Muls(scaleTmp, etaTmp, l2Scalar_, n);
-    Adds(scaleTmp, scaleTmp, kL2Bias, n);
-    Div(varOutF32, proxTmp, scaleTmp, n);
-}
-
-// =============================================================================
-// ComputeAccumEtaProx: S1 + S2 + S3 (accum update, eta, prox).
-// =============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void
-InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::ComputeAccumEtaProx(
-    const LocalTensor<float>& varF32,
-    const LocalTensor<float>& accumF32,
-    const LocalTensor<float>& gradF32,
-    const LocalTensor<float>& accumOutF32,
-    int32_t n)
-{
-    LocalTensor<float> etaTmp = etaBuf_.template Get<float>();
-
-    // S1: accumOut = accum + grad*grad  →  VF fusion
-    {
-        uint16_t rep1 = AscendC::CeilDivision(static_cast<uint32_t>(n), VL);
-        asc_vf_call<S1MulAddVF<float>>(
-            (__ubuf__ float*)accumOutF32.GetPhyAddr(),
-            (__ubuf__ float*)accumF32.GetPhyAddr(),
-            (__ubuf__ float*)gradF32.GetPhyAddr(),
-            static_cast<uint32_t>(n), VL, rep1);
-    }
-
-    // S2: eta = lr * rsqrt(accumOut)  →  kernel-side
-    Rsqrt(etaTmp, accumOutF32, n);
-    Muls(etaTmp, etaTmp, lrScalar_, n);
-
-    // S3: prox = var - eta * grad  →  VF fusion
-    {
-        uint16_t rep3 = AscendC::CeilDivision(static_cast<uint32_t>(n), VL);
-        asc_vf_call<S3MulSubVF<float>>(
-            (__ubuf__ float*)proxBuf_.Get<float>().GetPhyAddr(),
-            (__ubuf__ float*)varF32.GetPhyAddr(),
-            (__ubuf__ float*)etaBuf_.Get<float>().GetPhyAddr(),
-            (__ubuf__ float*)gradF32.GetPhyAddr(),
-            static_cast<uint32_t>(n), VL, rep3);
-    }
-}
-
-// =============================================================================
-// ComputeL2ScaleVF: S5 via VF fusion (L1=0 fast path or HAS_L1=false).
-// =============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void
-InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::ComputeL2ScaleVF(
-    const LocalTensor<float>& varOutF32, int32_t n)
-{
-    uint16_t rep5 = AscendC::CeilDivision(static_cast<uint32_t>(n), VL);
-    asc_vf_call<S5L2ScaleVF<float>>(
-        (__ubuf__ float*)varOutF32.GetPhyAddr(),
-        (__ubuf__ float*)proxBuf_.Get<float>().GetPhyAddr(),
-        (__ubuf__ float*)etaBuf_.Get<float>().GetPhyAddr(),
-        l2Scalar_, static_cast<uint32_t>(n), VL, rep5);
-}
-
-// =============================================================================
-// ComputeFp32Core: per-tile fp32 compute body.
-// RegBase VF-enhanced version (V2): S1/S3/S5 use asc_vf_call for fusion,
-// S2/S4 remain kernel-side (Rsqrt and CompareScalar are not VF-safe).
-//
-// Five-step proximal adagrad:
-//   S1: accumOut = accum + grad*grad          → VF fusion (S1MulAddVF)
-//   S2: eta = lr * rsqrt(accumOut)            → kernel-side (Rsqrt not VF-safe)
-//   S3: prox = var - eta * grad               → VF fusion (S3MulSubVF)
-//   S4: (if l1>0) sign+soft-threshold         → kernel-side (CompareScalar not VF-safe)
-//   S5: varOut = signed_thresh / (1 + eta*l2) → VF fusion (S5L2ScaleVF, L1=0 path)
-// =============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::ComputeFp32Core(
-    const LocalTensor<float>& varF32,
-    const LocalTensor<float>& accumF32,
-    const LocalTensor<float>& gradF32,
-    const LocalTensor<float>& varOutF32,
-    const LocalTensor<float>& accumOutF32,
-    int32_t n)
-{
-    LocalTensor<float> etaTmp    = etaBuf_.template Get<float>();
-    LocalTensor<float> proxTmp   = proxBuf_.template Get<float>();
-    LocalTensor<float> threshTmp = threshBuf_.template Get<float>();
-    LocalTensor<float> scaleTmp  = scaleBuf_.template Get<float>();
-
-    // S1+S2+S3: accum update, eta computation, prox computation
-    ComputeAccumEtaProx(varF32, accumF32, gradF32, accumOutF32, n);
-
-    // S4+S5: L1/L2 regularization and final output
-    if constexpr (HAS_L1) {
-        if (l1Scalar_ == 0.0f) {
-            ComputeL2ScaleVF(varOutF32, n);
-        } else {
-            ComputeSoftThreshold(etaTmp, proxTmp, varOutF32, threshTmp, scaleTmp, n);
-        }
-    } else {
-        ComputeL2ScaleVF(varOutF32, n);
-    }
+    varOutQue_.FreeTensor(varOutLocal);
+    accumOutQue_.FreeTensor(accumOutLocal);
 }
 
 // =============================================================================
 // Compute: per-tile compute body. Always operates in fp32 internally.
-// fp32 path: direct compute on TBuf tensors.
-// fp16/bf16 path: Cast in -> fp32 compute -> Cast back.
+//
+// fp32 path (D_T_VAR = float):
+//   Direct fp32 compute on the queue tensors (LocalTensor<float>).
+//
+// fp16 / bf16 path (D_T_VAR = half / bfloat16_t):
+//   1. Cast(varF32, varLocal,  CAST_NONE) ... same for accum/grad
+//   2. compute in fp32 on (varF32, accumF32, gradF32) -> (varOutF32, accumOutF32)
+//   3. Cast(varOutLocal, varOutF32, CAST_RINT) ... same for accum
+//
+// Common compute body (fp32):
+//   accum' = accum + grad*grad
+//   eta    = lr * rsqrt(accum')
+//   prox   = var - eta * grad
+// HAS_L1 branch detail is documented inline at the call sites below.
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::Compute(
-    int64_t currentNum, int dbIdx)
+__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::ComputeFp32Core(
+    const LocalTensor<float>& varF32, const LocalTensor<float>& accumF32, const LocalTensor<float>& gradF32,
+    const LocalTensor<float>& varOutF32, const LocalTensor<float>& accumOutF32, int32_t n)
 {
-    LocalTensor<T> varLocal   = varInBuf_[dbIdx].template Get<T>();
-    LocalTensor<T> accumLocal = accumInBuf_[dbIdx].template Get<T>();
-    LocalTensor<T> gradLocal  = gradInBuf_[dbIdx].template Get<T>();
+    LocalTensor<float> etaTmp = etaBuf_.template Get<float>();
+    LocalTensor<float> proxTmp = proxBuf_.template Get<float>();
+    LocalTensor<float> threshTmp = threshBuf_.template Get<float>();
+    LocalTensor<float> scaleTmp = scaleBuf_.template Get<float>();
 
-    LocalTensor<T> varOutLocal   = varOutBuf_[dbIdx].template Get<T>();
-    LocalTensor<T> accumOutLocal = accumOutBuf_[dbIdx].template Get<T>();
+    // S1: accumOut = accum + grad*grad. etaTmp is reused immediately by S2.
+    Mul(etaTmp, gradF32, gradF32, n);
+    Add(accumOutF32, accumF32, etaTmp, n);
 
-    constexpr int64_t kAlignBlockF32 = kAlignBytes / sizeof(float);
-    int64_t alignedNum =
-        ((currentNum + kAlignBlockF32 - 1) / kAlignBlockF32) * kAlignBlockF32;
+    // S2: eta = lr * rsqrt(accumOut)
+    // Caller contract guarantees accum >= 0 (typically > 0). If
+    // accum + grad^2 == 0, Rsqrt returns +Inf and downstream eta*grad becomes
+    // Inf*0 = NaN. This matches PyTorch / TensorFlow semantics; the
+    // safe-input contract is the caller's responsibility. CopyInTile pads
+    // the [currentNum, alignedNum) tail with accum=1, so padding lanes never
+    // trigger this path.
+    Rsqrt(etaTmp, accumOutF32, n);
+    Muls(etaTmp, etaTmp, lrScalar_, n);
+
+    // S3: prox = var - eta * grad
+    Mul(proxTmp, etaTmp, gradF32, n);
+    Sub(proxTmp, varF32, proxTmp, n);
+
+    if constexpr (HAS_L1) {
+        if (l1Scalar_ == 0.0f) {
+            // Runtime fast-path: sign + soft-threshold collapse.
+            // var = prox / (1 + eta*l2)
+            Muls(scaleTmp, etaTmp, l2Scalar_, n);
+            Adds(scaleTmp, scaleTmp, 1.0f, n);
+            Div(varOutF32, proxTmp, scaleTmp, n);
+        } else {
+            // S4a: thresh = max(|prox| - eta*l1, 0)
+            Abs(threshTmp, proxTmp, n);
+            Muls(scaleTmp, etaTmp, l1Scalar_, n);
+            Sub(threshTmp, threshTmp, scaleTmp, n);
+            Maxs(threshTmp, threshTmp, 0.0f, n);
+
+            // S4b: signed_thresh = prox >= 0 ? thresh : -thresh.
+            // Reuse varOutF32 storage as mask buffer; uint8_t mask occupies
+            // 1/4 the bytes, so the alias does not overflow. Safe because
+            // varOutF32 is not read again until the final Div writes it.
+            Muls(scaleTmp, threshTmp, -1.0f, n);
+            LocalTensor<uint8_t> maskTensor = varOutF32.template ReinterpretCast<uint8_t>();
+            CompareScalar(maskTensor, proxTmp, 0.0f, CMPMODE::GE, n);
+            Select(proxTmp, maskTensor, threshTmp, scaleTmp, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
+
+            // S5: var = signed_thresh / (1 + eta*l2)
+            Muls(scaleTmp, etaTmp, l2Scalar_, n);
+            Adds(scaleTmp, scaleTmp, 1.0f, n);
+            Div(varOutF32, proxTmp, scaleTmp, n);
+        }
+    } else {
+        // HAS_L1 == false: var = prox / (1 + eta*l2)
+        Muls(scaleTmp, etaTmp, l2Scalar_, n);
+        Adds(scaleTmp, scaleTmp, 1.0f, n);
+        Div(varOutF32, proxTmp, scaleTmp, n);
+    }
+}
+
+template <typename T, bool PAD_TAIL, bool HAS_L1>
+__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::Compute(int64_t currentNum)
+{
+    LocalTensor<T> varLocal = varInQue_.template DeQue<T>();
+    LocalTensor<T> accumLocal = accumInQue_.template DeQue<T>();
+    LocalTensor<T> gradLocal = gradInQue_.template DeQue<T>();
+
+    LocalTensor<T> varOutLocal = varOutQue_.template AllocTensor<T>();
+    LocalTensor<T> accumOutLocal = accumOutQue_.template AllocTensor<T>();
+
+    // Align work count to 32B / sizeof(float) = 8 elements on the fp32 side.
+    constexpr int64_t kAlignBlockF32 = 32 / sizeof(float);
+    int64_t alignedNum = ((currentNum + kAlignBlockF32 - 1) / kAlignBlockF32) * kAlignBlockF32;
     int32_t n = static_cast<int32_t>(alignedNum);
 
     if constexpr (std::is_same_v<T, float>) {
-        // fp32 native path: TBuf tensors are already LocalTensor<float>.
-        ComputeFp32Core(varLocal, accumLocal, gradLocal,
-                        varOutLocal, accumOutLocal, n);
+        // fp32 native path: queue tensors are already LocalTensor<float>.
+        ComputeFp32Core(varLocal, accumLocal, gradLocal, varOutLocal, accumOutLocal, n);
     } else {
-        // fp16 / bf16 cast path.
-        LocalTensor<float> varF32   = varF32Buf_.template Get<float>();
+        // fp16 / bf16 cast path: Cast in -> compute in fp32 (in-place on the
+        // cast buffers) -> Cast back to native dtype.
+        LocalTensor<float> varF32 = varF32Buf_.template Get<float>();
         LocalTensor<float> accumF32 = accumF32Buf_.template Get<float>();
-        LocalTensor<float> gradF32  = gradF32Buf_.template Get<float>();
+        LocalTensor<float> gradF32 = gradF32Buf_.template Get<float>();
 
-        Cast(varF32,   varLocal,   RoundMode::CAST_NONE, n);
+        Cast(varF32, varLocal, RoundMode::CAST_NONE, n);
         Cast(accumF32, accumLocal, RoundMode::CAST_NONE, n);
-        Cast(gradF32,  gradLocal,  RoundMode::CAST_NONE, n);
+        Cast(gradF32, gradLocal, RoundMode::CAST_NONE, n);
 
+        // varF32 / accumF32 used as both input and output (in-place).
         ComputeFp32Core(varF32, accumF32, gradF32, varF32, accumF32, n);
 
         if constexpr (std::is_same_v<T, bfloat16_t>) {
-            Cast(varOutLocal,   varF32,   RoundMode::CAST_ROUND, n);
+            Cast(varOutLocal, varF32, RoundMode::CAST_ROUND, n);
             Cast(accumOutLocal, accumF32, RoundMode::CAST_ROUND, n);
         } else {
-            Cast(varOutLocal,   varF32,   RoundMode::CAST_RINT, n);
+            Cast(varOutLocal, varF32, RoundMode::CAST_RINT, n);
             Cast(accumOutLocal, accumF32, RoundMode::CAST_RINT, n);
         }
     }
+
+    varOutQue_.template EnQue<T>(varOutLocal);
+    accumOutQue_.template EnQue<T>(accumOutLocal);
+
+    varInQue_.FreeTensor(varLocal);
+    accumInQue_.FreeTensor(accumLocal);
+    gradInQue_.FreeTensor(gradLocal);
 }
 
 // =============================================================================
-// ProcessTile: single tile CopyIn → Compute → CopyOut with sync.
-// =============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::ProcessTile(
-    int64_t gmOffset, int64_t currentNum, int dbIdx,
-    event_t evMTE2toV, event_t evVtoMTE3, event_t evMTE3toMTE2, bool waitPrev)
-{
-    if (waitPrev) {
-        WaitFlag<HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-    }
-
-    CopyInTile(gmOffset, currentNum, dbIdx);
-    SetFlag<HardEvent::MTE2_V>(evMTE2toV);
-    WaitFlag<HardEvent::MTE2_V>(evMTE2toV);
-
-    Compute(currentNum, dbIdx);
-    SetFlag<HardEvent::V_MTE3>(evVtoMTE3);
-    WaitFlag<HardEvent::V_MTE3>(evVtoMTE3);
-
-    CopyOutTile(gmOffset, currentNum, dbIdx);
-    SetFlag<HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-}
-
-// =============================================================================
-// Process: main loop over UB-sized chunks with DB=2 pipeline sync.
+// Process: main loop over UB-sized chunks.
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1>
 __aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::Process()
@@ -708,27 +579,16 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::P
     if (blockLen_ <= 0) {
         return;
     }
-
-    event_t evMTE2toV = static_cast<event_t>(
-        GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-    event_t evVtoMTE3 = static_cast<event_t>(
-        GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-    event_t evMTE3toMTE2 = static_cast<event_t>(
-        GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
-
     int64_t loopCount = (blockLen_ + ubFactor_ - 1) / ubFactor_;
     for (int64_t i = 0; i < loopCount; i++) {
-        int dbIdx = static_cast<int>(i % kDoubleBuf);
         int64_t gmOffset = i * ubFactor_;
-        int64_t currentNum = (i == (loopCount - 1))
-                                 ? (blockLen_ - gmOffset)
-                                 : ubFactor_;
-        ProcessTile(gmOffset, currentNum, dbIdx,
-                    evMTE2toV, evVtoMTE3, evMTE3toMTE2, i > 0);
+        int64_t currentNum = (i == (loopCount - 1)) ? (blockLen_ - gmOffset) : ubFactor_;
+        CopyInTile(gmOffset, currentNum);
+        Compute(currentNum);
+        CopyOutTile(gmOffset, currentNum);
     }
-    WaitFlag<HardEvent::MTE3_MTE2>(evMTE3toMTE2);
 }
 
 } // namespace NsInplaceApplyProximalAdagrad
 
-#endif // INPLACE_APPLY_PROXIMAL_ADAGRAD_KERNEL_H
+#endif // INPLACE_APPLY_PROXIMAL_ADAGRAD_H
