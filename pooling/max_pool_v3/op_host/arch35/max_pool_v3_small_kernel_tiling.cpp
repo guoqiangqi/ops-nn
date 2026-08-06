@@ -424,5 +424,6 @@ void MaxPoolV3SmallKernelTiling::DumpTilingInfo()
 
 REGISTER_OPS_TILING_TEMPLATE(MaxPoolV3, MaxPoolV3SmallKernelTiling, 0);
 REGISTER_OPS_TILING_TEMPLATE(MaxPoolV2, MaxPoolV2SmallKernelTiling, 0);
+REGISTER_OPS_TILING_TEMPLATE(MaxPoolExt2, MaxPoolExt2SmallKernelTiling, 0);
 
 } // namespace optiling

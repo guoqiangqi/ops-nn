@@ -79,5 +79,11 @@ public:
     ~MaxPoolV2NHWCBigKernelTiling() override {}
 };
 
+class MaxPoolExt2NHWCBigKernelTiling : public MaxPoolV3NHWCBigKernelTiling {
+public:
+    explicit MaxPoolExt2NHWCBigKernelTiling(gert::TilingContext* context) : MaxPoolV3NHWCBigKernelTiling(context) {}
+    ~MaxPoolExt2NHWCBigKernelTiling() override {}
+};
+
 } // namespace optiling
 #endif // CANN_MAX_POOL_V3_BIG_KERNEL_NHWC_TILING_H

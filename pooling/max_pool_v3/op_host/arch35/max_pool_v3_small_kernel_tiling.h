@@ -110,6 +110,12 @@ public:
     ~MaxPoolV2SmallKernelTiling() override {}
 };
 
+class MaxPoolExt2SmallKernelTiling : public MaxPoolV3SmallKernelTiling {
+public:
+    explicit MaxPoolExt2SmallKernelTiling(gert::TilingContext* context) : MaxPoolV3SmallKernelTiling(context) {}
+    ~MaxPoolExt2SmallKernelTiling() override {}
+};
+
 } // namespace optiling
 
 #endif
