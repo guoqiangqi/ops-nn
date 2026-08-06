@@ -540,7 +540,7 @@ bool MatMulV3Tiling::ExtractNonContiguousDims(int64_t (&mkDims)[TWO_BATCH_DIM], 
     bool isBTransposeNonContiguous = context_->InputIsView(1) && (mat2StorageShape.GetDimNum() == 1) &&
                                      (mat2DimNum == THREE_BATCH_DIM);
     bool isASliceNonContiguous = isANonContiguous && mat2DimNum == 2;
-    bool isATransposeNonContiguous = isANonContiguous && mat2DimNum == 3;
+    bool isATransposeNonContiguous = isANonContiguous && selfDimNum == THREE_BATCH_DIM && mat2DimNum == 3;
     if (isASliceNonContiguous) {
         if (ExtractSliceDims(mkDims) != ge::GRAPH_SUCCESS) {
             return false;
