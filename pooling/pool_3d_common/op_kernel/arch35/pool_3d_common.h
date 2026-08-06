@@ -19,9 +19,11 @@
 #include "../inc/kernel_utils.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "pooling/common/op_kernel/pool_kernel_common.h"
 
 namespace Pool3D {
 using namespace AscendC;
+using namespace PoolingCommon;
 
 constexpr int32_t DIM_D = 0;
 constexpr int32_t DIM_H = 1;
@@ -145,15 +147,6 @@ struct GetGatherType {
     using type = typename std::conditional<
         std::is_same<T, int8_t>::value, int16_t,
         typename std::conditional<std::is_same<T, uint8_t>::value, uint16_t, T>::type>::type;
-};
-
-template <typename T>
-struct VciTypeGet {
-    using type = typename std::conditional<
-        std::is_same<T, uint32_t>::value, int32_t,
-        typename std::conditional<
-            std::is_same<T, uint16_t>::value, int16_t,
-            typename std::conditional<std::is_same<T, uint64_t>::value, int64_t, T>::type>::type>::type;
 };
 
 template <typename T>
@@ -868,15 +861,6 @@ __aicore__ inline void Pool3DWithOneLoop(__local_mem__ Z* dstAddr, __local_mem__
         }
         MicroAPI::DataCopyUnAlignPost(tmpDstAddr, u0, 0);
     }
-}
-
-__aicore__ inline void FastDivImpl(MicroAPI::RegTensor<uint32_t>& res, MicroAPI::RegTensor<uint32_t>& src,
-                                   MicroAPI::RegTensor<uint32_t>& magic, int16_t shift, MicroAPI::MaskReg& mask)
-{
-    MicroAPI::RegTensor<uint32_t> tmp;
-    MicroAPI::Mull(tmp, res, src, magic, mask);
-    MicroAPI::Add(tmp, src, res, mask);
-    MicroAPI::ShiftRights(res, tmp, shift, mask);
 }
 
 template <typename T, bool INCLUDE_PAD, typename RegT>
