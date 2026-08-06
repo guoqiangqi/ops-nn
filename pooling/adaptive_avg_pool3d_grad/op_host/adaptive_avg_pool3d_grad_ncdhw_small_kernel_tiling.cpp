@@ -16,6 +16,7 @@
 
 #include "adaptive_avg_pool3d_grad_ncdhw_small_kernel_tiling.h"
 #include <algorithm>
+#include <limits>
 #include <sstream>
 
 namespace optiling {
@@ -243,6 +244,15 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SplitUnalignDHW()
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::SearchBestTiling()
 {
+    // 优先穷举搜索 highAxisInner × D/H/W 分块，选缓冲+核数+成本最优。
+    // 搜索覆盖 inner 从 1 到 full，能避免 SplitAlignDHW/SplitUnalignDHW 把 inner 直接打到 1 的极端切分。
+    const int64_t searchDhwSize = gradOutputD * gradOutputH * gradOutputW;
+    if (searchDhwSize <= SEARCH_HW_SIZE_LIMIT) {
+        if (ExhaustiveSearchBestTiling()) {
+            return;
+        }
+    }
+
     if (TrySplitNC()) {
         return;
     }
@@ -253,6 +263,197 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SearchBestTiling()
     }
 
     SplitUnalignDHW();
+}
+
+// 穷举 highAxisInner(步长16) × dOutputInner × hOutputInner × wOutputInner (步长1)
+// 在缓冲/核数约束下选成本最低的 tiling。
+bool AdaptiveAvgPool3dGradTilingSmallKernel::ExhaustiveSearchBestTiling()
+{
+    const int64_t computeVl = std::max<int64_t>(static_cast<int64_t>(TRANS_ADDR_LEN), baseData.vRegSize / FLOAT32_SIZE);
+    const int64_t inputVl = baseData.proDataNumInOneBeatT2;
+    int64_t ncSearchMax = std::max<int64_t>(Ops::Base::CeilAlign(baseData.inputNCSize,
+                                                                 static_cast<int64_t>(TRANS_ADDR_LEN)),
+                                            inputVl * NC_SEARCH_INPUT_VL_MULTIPLIER);
+    ncSearchMax = std::min<int64_t>(ncSearchMax, static_cast<int64_t>(NC_SEARCH_MAX));
+    ncSearchMax = std::max<int64_t>(ncSearchMax, computeVl);
+
+    bool found = false;
+    long double bestCost = std::numeric_limits<long double>::max();
+    int64_t bestHighAxisInner = 0;
+    int64_t bestDOutputInner = 0;
+    int64_t bestHOutputInner = 0;
+    int64_t bestWOutputInner = 0;
+    int64_t bestBlockNum = 0;
+    int64_t bestUsedCoreNum = 0;
+    int64_t bestHighAxisPadding = 0;
+    int64_t bestHighAxisTail = 0;
+
+    for (int64_t highAxisInner = computeVl; highAxisInner <= ncSearchMax; highAxisInner += TRANS_ADDR_LEN) {
+        splitData.highAxisInner = highAxisInner;
+        const int64_t highAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, highAxisInner);
+        const int64_t highAxisTail = (baseData.inputNCSize % highAxisInner == 0) ?
+                                         highAxisInner :
+                                         (baseData.inputNCSize % highAxisInner);
+        const int64_t highAxisPadding = highAxisOuter * highAxisInner - baseData.inputNCSize;
+
+        for (int64_t dOutputInner = LIMIT; dOutputInner <= gradOutputD; ++dOutputInner) {
+            splitData.dOutputInner = dOutputInner;
+            const int64_t dOutputOuter = Ops::Base::CeilDiv(gradOutputD, dOutputInner);
+            for (int64_t hOutputInner = LIMIT; hOutputInner <= gradOutputH; ++hOutputInner) {
+                splitData.hOutputInner = hOutputInner;
+                const int64_t hOutputOuter = Ops::Base::CeilDiv(gradOutputH, hOutputInner);
+                for (int64_t wOutputInner = LIMIT; wOutputInner <= gradOutputW; ++wOutputInner) {
+                    splitData.wOutputInner = wOutputInner;
+                    const int64_t wOutputOuter = Ops::Base::CeilDiv(gradOutputW, wOutputInner);
+                    const int64_t blockNum = highAxisOuter * dOutputOuter * hOutputOuter * wOutputOuter;
+                    if (blockNum < baseData.coreUsedForBestPerformance) {
+                        continue;
+                    }
+
+                    DoBufferCalculate();
+                    if (splitData.totalBufferSize > baseData.availableUb) {
+                        continue;
+                    }
+
+                    const int64_t normalCoreProcessNum = Ops::Base::CeilDiv(blockNum, baseData.totalCoreNum);
+                    const int64_t usedCoreNum = Ops::Base::CeilDiv(blockNum, normalCoreProcessNum);
+
+                    long double cost = EvalTilingCandidate(highAxisInner, highAxisOuter, highAxisTail, highAxisPadding,
+                                                           dOutputInner, hOutputInner, wOutputInner, blockNum,
+                                                           computeVl, normalCoreProcessNum);
+                    if (cost < 0.0L) {
+                        continue;
+                    }
+                    TryRecordBetterTiling(cost, highAxisInner, dOutputInner, hOutputInner, wOutputInner,
+                                          blockNum, usedCoreNum, highAxisPadding, highAxisTail,
+                                          bestHighAxisInner, bestDOutputInner, bestHOutputInner,
+                                          bestWOutputInner, bestBlockNum, bestUsedCoreNum,
+                                          bestHighAxisPadding, bestHighAxisTail, bestCost, found);
+                }
+            }
+        }
+    }
+
+    if (found) {
+        splitData.highAxisInner = bestHighAxisInner;
+        splitData.dOutputInner = bestDOutputInner;
+        splitData.hOutputInner = bestHOutputInner;
+        splitData.wOutputInner = bestWOutputInner;
+        DoBufferCalculate();
+    }
+
+    return found;
+}
+
+long double AdaptiveAvgPool3dGradTilingSmallKernel::EvalTilingCandidate(
+    int64_t highAxisInner, int64_t highAxisOuter, int64_t highAxisTail, int64_t highAxisPadding,
+    int64_t dOutputInner, int64_t hOutputInner, int64_t wOutputInner,
+    int64_t blockNum, int64_t computeVl, int64_t normalCoreProcessNum)
+{
+    const int64_t oneBufferSize = splitData.inputQueBufferSize + splitData.transQueBufferSize +
+                                  splitData.transOutQueBufferSize;
+    const int64_t dInputInner = Ops::Base::CeilDiv(dOutputInner * gradInputD, gradOutputD) + 1;
+    const int64_t hInputInner = Ops::Base::CeilDiv(hOutputInner * gradInputH, gradOutputH) + 1;
+    const int64_t wInputInner = Ops::Base::CeilDiv(wOutputInner * gradInputW, gradOutputW) + 1;
+    const int64_t actualInputElem = highAxisInner * dInputInner * hInputInner * wInputInner;
+    const int64_t actualOutputElem = highAxisInner * dOutputInner * hOutputInner * wOutputInner;
+    constexpr int64_t OUTPUT_FP32_FACTOR = 2;
+    const int64_t oneBlockWork = oneBufferSize + actualInputElem * (baseData.inputBytes + FLOAT32_SIZE) +
+                                 actualOutputElem * FLOAT32_SIZE * OUTPUT_FP32_FACTOR +
+                                 baseData.ubBlockSize * WORK_PER_BLOCK_UB_OVERHEAD;
+
+    long double cost = static_cast<long double>(normalCoreProcessNum) * static_cast<long double>(oneBlockWork);
+    cost += static_cast<long double>(highAxisPadding) * static_cast<long double>(gradOutputD) *
+            static_cast<long double>(gradOutputH) * static_cast<long double>(gradOutputW) *
+            COST_HIGH_AXIS_PADDING_FACTOR;
+
+    cost = AddCostPenalties(cost, highAxisInner, highAxisOuter, highAxisTail, dOutputInner, hOutputInner,
+                            wOutputInner, blockNum, computeVl, normalCoreProcessNum, oneBlockWork);
+    return cost;
+}
+
+long double AdaptiveAvgPool3dGradTilingSmallKernel::AddCostPenalties(
+    long double cost, int64_t highAxisInner, int64_t highAxisOuter, int64_t highAxisTail,
+    int64_t dOutputInner, int64_t hOutputInner, int64_t wOutputInner,
+    int64_t blockNum, int64_t computeVl, int64_t normalCoreProcessNum, int64_t oneBlockWork)
+{
+    constexpr int64_t HIGH_AXIS_TAIL_OPT_THRESHOLD = 8;
+
+    if (highAxisOuter > 1 && highAxisTail < computeVl) {
+        if (highAxisOuter >= HIGH_AXIS_TAIL_OPT_THRESHOLD && gradInputW > gradOutputW) {
+            cost += static_cast<long double>(normalCoreProcessNum) * static_cast<long double>(oneBlockWork) /
+                    static_cast<long double>(highAxisOuter);
+        } else {
+            cost += static_cast<long double>(normalCoreProcessNum) * static_cast<long double>(oneBlockWork);
+        }
+    }
+
+    if (computeVl > 0 && highAxisInner % computeVl != 0) {
+        const long double partialVlPenalty = gradInputW > gradOutputW ? COST_PARTIAL_VL_PENALTY_HW :
+                                                                        COST_PARTIAL_VL_PENALTY_BASELINE;
+        cost += static_cast<long double>(highAxisInner % computeVl) * static_cast<long double>(normalCoreProcessNum) *
+                partialVlPenalty;
+    }
+
+    constexpr int64_t STRONG_COLLAPSE_RATIO = 3;
+    if (gradInputW > gradOutputW && gradInputW >= gradOutputW * STRONG_COLLAPSE_RATIO) {
+        const int64_t alignedOutputRow = Ops::Base::CeilAlign(
+            dOutputInner * hOutputInner * Ops::Base::CeilAlign(wOutputInner, baseData.maxDataNumInOneBlock),
+            static_cast<int64_t>(TRANS_ADDR_LEN));
+        cost += static_cast<long double>(blockNum) * static_cast<long double>(alignedOutputRow) *
+                static_cast<long double>(highAxisInner) * COST_TRANS_ALIGN_FACTOR;
+    }
+
+    const int64_t idleCoreNum = baseData.totalCoreNum - Ops::Base::CeilDiv(blockNum, normalCoreProcessNum);
+    cost += static_cast<long double>(std::max<int64_t>(0, idleCoreNum)) * static_cast<long double>(oneBlockWork) *
+            COST_IDLE_CORE_FACTOR;
+
+    if (dOutputInner == static_cast<int64_t>(LIMIT) && gradOutputD > static_cast<int64_t>(LIMIT)) {
+        cost += static_cast<long double>(normalCoreProcessNum) * static_cast<long double>(oneBlockWork);
+    }
+    if (hOutputInner == static_cast<int64_t>(LIMIT) && gradOutputH > static_cast<int64_t>(LIMIT)) {
+        cost += static_cast<long double>(normalCoreProcessNum) * static_cast<long double>(oneBlockWork);
+    }
+
+    return cost;
+}
+
+bool AdaptiveAvgPool3dGradTilingSmallKernel::TryRecordBetterTiling(
+    long double cost, int64_t highAxisInner, int64_t dOutputInner, int64_t hOutputInner,
+    int64_t wOutputInner, int64_t blockNum, int64_t usedCoreNum,
+    int64_t highAxisPadding, int64_t highAxisTail,
+    int64_t& bestHighAxisInner, int64_t& bestDOutputInner, int64_t& bestHOutputInner,
+    int64_t& bestWOutputInner, int64_t& bestBlockNum, int64_t& bestUsedCoreNum,
+    int64_t& bestHighAxisPadding, int64_t& bestHighAxisTail,
+    long double& bestCost, bool& found)
+{
+    bool better = false;
+    if (!found || cost < bestCost) {
+        better = true;
+    } else if (cost == bestCost) {
+        const int64_t curArea = dOutputInner * hOutputInner * wOutputInner;
+        const int64_t bestArea = bestDOutputInner * bestHOutputInner * bestWOutputInner;
+        if (blockNum < bestBlockNum || (blockNum == bestBlockNum && curArea > bestArea) ||
+            (blockNum == bestBlockNum && curArea == bestArea && highAxisPadding < bestHighAxisPadding)) {
+            better = true;
+        }
+    }
+
+    if (!better) {
+        return false;
+    }
+
+    found = true;
+    bestCost = cost;
+    bestHighAxisInner = highAxisInner;
+    bestDOutputInner = dOutputInner;
+    bestHOutputInner = hOutputInner;
+    bestWOutputInner = wOutputInner;
+    bestBlockNum = blockNum;
+    bestUsedCoreNum = usedCoreNum;
+    bestHighAxisPadding = highAxisPadding;
+    bestHighAxisTail = highAxisTail;
+    return true;
 }
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::DoUBTiling()
