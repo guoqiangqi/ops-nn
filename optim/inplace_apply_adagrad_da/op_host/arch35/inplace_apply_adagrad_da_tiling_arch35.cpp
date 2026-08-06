@@ -57,8 +57,8 @@ constexpr size_t MAX_TENSOR_RANK = 8;
 // UB 布局：
 //   FP32: 3 VECIN + 3 VECOUT = 6 × chunkSize × 4B
 //   FP16: 3 VECIN(2B) + 3 VECOUT(2B) + 4 TBuf(4B) + 1 scratch(4B) = 32B/elem
-constexpr uint32_t CHUNK_SIZE_FP32 = 7680U;      // 6 * 7680 * 4 = 184320 B (< 192KB)
-constexpr uint32_t CHUNK_SIZE_FP16 = 5632U;  // (6*2 + 5*4) * 5632 = 180224 B (< 192KB)
+constexpr uint32_t CHUNK_SIZE_FP32 = 7680U; // 6 * 7680 * 4 = 184320 B (< 192KB)
+constexpr uint32_t CHUNK_SIZE_FP16 = 5632U; // (6*2 + 5*4) * 5632 = 180224 B (< 192KB)
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -96,8 +96,8 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 // NOTE: step 6 (global_step dtype retrieval + null check) stays in the main
 // tiling function because OP_CHECK_NULL_WITH_CONTEXT returns ge::GRAPH_FAILED,
 // which is incompatible with a void return type.
-static void ComputeTilingParams(int64_t totalElements, ge::DataType dataType,
-                                int64_t coreNum, uint32_t* chunkSize, int64_t* usedCoreNum)
+static void ComputeTilingParams(int64_t totalElements, ge::DataType dataType, int64_t coreNum, uint32_t* chunkSize,
+                                int64_t* usedCoreNum)
 {
     // Compute chunkSize based on dtype
     if (dataType == ge::DT_FLOAT) {
@@ -236,10 +236,8 @@ static ge::graphStatus InplaceApplyAdagradDATilingFunc(gert::TilingContext* cont
     OP_LOGI(context->GetNodeName(), "Enter InplaceApplyAdagradDATilingFunc");
     uint64_t ubSize;
     int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalElements;
     ge::DataType dataType;
@@ -247,10 +245,8 @@ static ge::graphStatus InplaceApplyAdagradDATilingFunc(gert::TilingContext* cont
     OP_CHECK_IF(GetShapeAndValidate(context, &totalElements, &dataType, &globalStepDtype) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetShapeAndValidate error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     return FillTilingData(context, totalElements, dataType, globalStepDtype, coreNum);
 }
