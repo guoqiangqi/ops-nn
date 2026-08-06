@@ -97,6 +97,20 @@ template <class Intf>
 __aicore__ inline void LoadToA1(Intf* self, bool cachePosA1, uint64_t kaIdx, const Out2L1ScalarParams& params,
                                 uint64_t kaStepIdx)
 {
+    A1L1Params a1Params;
+    auto l1UseKa_ = (kaStepIdx + 1 == DivCeil(self->ctx.kIter_, self->ctx.tiling_->stepKa)) ?
+                        self->ctx.singleShapeHo_ * self->ctx.singleShapeWo_ -
+                            kaStepIdx * self->ctx.tiling_->stepKa * self->ctx.tiling_->baseK :
+                        self->ctx.tiling_->stepKa * self->ctx.tiling_->baseK;
+    a1Params.alignedL1UseKa = ShiftCeilChannelSize<Intf>(l1UseKa_, self->ctx.tiling_->k0) * self->ctx.tiling_->k0;
+
+    if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
+        if (self->ctx.baseUseM_ != 1) {
+            auto l1UseM = params.isLastMAL1 ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
+            a1Params.alignedL1UseM = ShiftCeilM0(l1UseM, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
+        }
+    }
+
     if (params.isLoad2L1A) {
         LocalTensor<typename Intf::SrcT> useA1Buf;
         if (cachePosA1) {
@@ -105,31 +119,21 @@ __aicore__ inline void LoadToA1(Intf* self, bool cachePosA1, uint64_t kaIdx, con
             useA1Buf = self->ctx.a1Pong_.template AllocTensor<typename Intf::SrcT>();
         }
 
-        A1L1Params a1Params;
-        auto l1UseKa_ = (kaStepIdx + 1 == DivCeil(self->ctx.kIter_, self->ctx.tiling_->stepKa)) ?
-                            self->ctx.singleShapeHo_ * self->ctx.singleShapeWo_ -
-                                kaStepIdx * self->ctx.tiling_->stepKa * self->ctx.tiling_->baseK :
-                            self->ctx.tiling_->stepKa * self->ctx.tiling_->baseK;
-        a1Params.alignedL1UseKa = ShiftCeilChannelSize<Intf>(l1UseKa_, self->ctx.tiling_->k0) * self->ctx.tiling_->k0;
-
-        if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
-            if (self->ctx.baseUseM_ != 1) {
-                auto l1UseM = params.isLastMAL1 ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
-                a1Params.alignedL1UseM = ShiftCeilM0(l1UseM, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
-            }
-        }
-
         LoadToA1ForTransFormat(self, kaIdx, params, kaStepIdx, useA1Buf, a1Params);
 
         if (cachePosA1) {
-            self->ctx.alignedL1UseKaPing_ = a1Params.alignedL1UseKa;
-            self->ctx.alignedL1UseMPing_ = a1Params.alignedL1UseM;
             self->ctx.a1Ping_.EnQue(useA1Buf);
         } else {
-            self->ctx.alignedL1UseKaPong_ = a1Params.alignedL1UseKa;
-            self->ctx.alignedL1UseMPong_ = a1Params.alignedL1UseM;
             self->ctx.a1Pong_.EnQue(useA1Buf);
         }
+    }
+
+    if (cachePosA1) {
+        self->ctx.alignedL1UseKaPing_ = a1Params.alignedL1UseKa;
+        self->ctx.alignedL1UseMPing_ = a1Params.alignedL1UseM;
+    } else {
+        self->ctx.alignedL1UseKaPong_ = a1Params.alignedL1UseKa;
+        self->ctx.alignedL1UseMPong_ = a1Params.alignedL1UseM;
     }
 }
 
