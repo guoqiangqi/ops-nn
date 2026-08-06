@@ -280,6 +280,18 @@ bool ChangeConstNode(const GNodePtr& reshapeNode)
         return true;
     }
 
+    // 检查 const 节点是否被其他节点共享（与旧代码 GetOutEdgeSize 判断一致）
+    // 旧代码：只有 GetOutEdgeSize==0 时才删除旧 const，否则创建新 const
+    // 新代码：被共享时不修改原 const 的 value，避免影响其他消费者
+    size_t totalOutEdges = 0;
+    for (int32_t outIdx = 0; outIdx < static_cast<int32_t>(constNode->GetOutputsSize()); outIdx++) {
+        totalOutEdges += constNode->GetOutDataNodesAndPortIndexs(outIdx).size();
+    }
+    if (totalOutEdges > 1) {
+        OP_LOGD(kPassName, "Const node is shared by multiple nodes, skip modifying.");
+        return true;
+    }
+
     ge::DataType dataDtype = constDescRes.GetDataType();
     int64_t dimNum = static_cast<int64_t>(outReshapeDescRes.GetOriginShape().GetDimNum());
 
@@ -519,6 +531,12 @@ bool ProcessSuffNodes(const GraphPtr& graph, const GNodePtr& suffReshapeNode, co
 
 // ========== 主融合逻辑 ==========
 
+struct MatmulChain {
+    GNodePtr matmulNode;
+    GNodePtr suffReshapeNode;
+    GNodePtr suffTransposeNode;
+};
+
 bool TryFuseOneChain(const GraphPtr& graph, GNode& node, CustomPassContext& passContext)
 {
     AscendString nodeType;
@@ -527,8 +545,6 @@ bool TryFuseOneChain(const GraphPtr& graph, GNode& node, CustomPassContext& pass
         return false;
     }
 
-    GNodePtr preTransposeNode = GetInputNode(node, kIdx0); // placeholder, 实际上需要用指针引用
-    // 由于 GNode& 是遍历中的引用，我们需要用地址
     GNodePtr preTransposePtr = std::make_shared<GNode>(node);
 
     if (!CheckPreTranspose(preTransposePtr)) {
@@ -547,41 +563,49 @@ bool TryFuseOneChain(const GraphPtr& graph, GNode& node, CustomPassContext& pass
         return false;
     }
 
+    // 遍历 preReshapeNode 的所有输出 MatMul 节点（与旧代码 for 循环一致）
     auto resOutNodes = preReshapeNode->GetOutDataNodesAndPortIndexs(kIdx0);
     if (resOutNodes.empty()) {
         return false;
     }
-    GNodePtr matmulNode = resOutNodes[0].first;
-    if (!CheckMatmulNode(matmulNode)) {
-        return false;
+    std::vector<MatmulChain> chains;
+    for (auto& [mmNode, mmPort] : resOutNodes) {
+        if (!CheckMatmulNode(mmNode)) {
+            return false; // 旧代码：任一 matmul 检查失败则整体不融合
+        }
+        auto mmOutNodes = mmNode->GetOutDataNodesAndPortIndexs(kIdx0);
+        if (mmOutNodes.size() != 1) {
+            return false;
+        }
+        GNodePtr suffReshapeNode = mmOutNodes[0].first;
+        if (!IsType(suffReshapeNode, kOpTypeReshape)) {
+            return false;
+        }
+        auto suffResOutNodes = suffReshapeNode->GetOutDataNodesAndPortIndexs(kIdx0);
+        if (suffResOutNodes.size() != 1) {
+            return false;
+        }
+        GNodePtr suffTransposeNode = suffResOutNodes[0].first;
+        if (!IsTransposeType(suffTransposeNode)) {
+            return false;
+        }
+        if (!CheckSuffReshapeAndTranspose(suffReshapeNode, suffTransposeNode)) {
+            return false; // 旧代码：任一后置检查失败则整体不融合
+        }
+        chains.push_back({mmNode, suffReshapeNode, suffTransposeNode});
     }
 
-    auto mmOutNodes = matmulNode->GetOutDataNodesAndPortIndexs(kIdx0);
-    if (mmOutNodes.size() != 1) {
-        return false;
-    }
-    GNodePtr suffReshapeNode = mmOutNodes[0].first;
-    if (!IsType(suffReshapeNode, kOpTypeReshape)) {
-        return false;
-    }
+    OP_LOGD(kPassName, "Begin to do MatmulReshapeTransposeFusionPass replacement, chains=%zu.", chains.size());
 
-    auto suffResOutNodes = suffReshapeNode->GetOutDataNodesAndPortIndexs(kIdx0);
-    if (suffResOutNodes.size() != 1) {
-        return false;
+    // ReportFuse（在删除节点之前调用，收集所有融合前后节点）
+    std::vector<GNode> nodesBeforeFuse = {*preTransposePtr};
+    std::vector<GNode> nodesAfterFuse = {*preReshapeNode};
+    for (auto& chain : chains) {
+        nodesBeforeFuse.push_back(*chain.matmulNode);
+        nodesBeforeFuse.push_back(*chain.suffTransposeNode);
+        nodesAfterFuse.push_back(*chain.matmulNode);
+        nodesAfterFuse.push_back(*chain.suffReshapeNode);
     }
-    GNodePtr suffTransposeNode = suffResOutNodes[0].first;
-    if (!IsTransposeType(suffTransposeNode)) {
-        return false;
-    }
-    if (!CheckSuffReshapeAndTranspose(suffReshapeNode, suffTransposeNode)) {
-        return false;
-    }
-
-    OP_LOGD(kPassName, "Begin to do MatmulReshapeTransposeFusionPass replacement.");
-
-    // ReportFuse（在删除节点之前调用）
-    std::vector<GNode> nodesBeforeFuse = {*preTransposePtr, *matmulNode, *suffTransposeNode};
-    std::vector<GNode> nodesAfterFuse = {*preReshapeNode, *matmulNode, *suffReshapeNode};
     if (ge::fusion::GraphFuseInspectorUtils::ReportFuse != nullptr) {
         if (ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesAfterFuse, passContext) !=
             GRAPH_SUCCESS) {
@@ -589,14 +613,18 @@ bool TryFuseOneChain(const GraphPtr& graph, GNode& node, CustomPassContext& pass
         }
     }
 
+    // 处理前置节点（删除 Transpose，更新 Reshape，只需做一次）
     if (!ProcessPreNodes(graph, preTransposePtr, preReshapeNode)) {
         return false;
     }
-    if (!ProcessMatmulNode(graph, matmulNode)) {
-        return false;
-    }
-    if (!ProcessSuffNodes(graph, suffReshapeNode, suffTransposeNode)) {
-        return false;
+    // 遍历处理每个 MatMul 及其后置节点（与旧代码 for 循环一致）
+    for (auto& chain : chains) {
+        if (!ProcessMatmulNode(graph, chain.matmulNode)) {
+            return false;
+        }
+        if (!ProcessSuffNodes(graph, chain.suffReshapeNode, chain.suffTransposeNode)) {
+            return false;
+        }
     }
 
     OP_LOGD(kPassName, "End to do MatmulReshapeTransposeFusionPass replacement.");
