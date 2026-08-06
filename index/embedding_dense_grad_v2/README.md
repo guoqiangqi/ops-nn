@@ -13,7 +13,7 @@
 
 ## 功能说明
 
- - 算子功能：实现Embedding的反向计算，将相同索引indices对应grad的一行累加到out上。
+- 算子功能：实现Embedding的反向计算，将相同索引indices对应grad的一行累加到out上。
 
 ## 参数说明
 
