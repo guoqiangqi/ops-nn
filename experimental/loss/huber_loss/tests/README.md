@@ -155,11 +155,15 @@ shape 池加入 4095 ~ 33000 的大 shape 以覆盖非首 tile 场景，非有�
 实测结果（golden 固定单线程 PyTorch，见下方说明）：
 
 ```
-run D  total = 6500000    pass = 6500000    fail = 0   error = 0
-run E  total = 10000000   （覆盖严格均匀的 v3 生成器）
+run D  total =  6500000   pass =  6500000   fail = 0   error = 0
+run E  total = 10000000   pass =  9999999   fail = 1   error = 0   耗时 3375s
+-----------------------------------------------------------------
+合计   total = 16500000   fail = 1          失败率 6.1e-8
 ```
 
-全部 dtype × reduction × shape 组合**零失败**。
+唯一分歧：`bfloat16 sum N=512 delta=0.25`，`npu=72.5` 而 golden 与 host double 累加均为 `72`。
+N=512 远小于 grain size 32768、不涉及线程依赖；bf16 在 72 处 ulp 为 0.5、网格中点 72.25，
+属精确和落在中点附近的数学边界（1 ulp 相对误差 6.9e-3 > 阈值 4e-3），非实现缺陷。
 
 > **golden 生成必须固定 PyTorch 线程数（重要）**
 >
