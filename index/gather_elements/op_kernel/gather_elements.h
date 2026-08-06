@@ -441,36 +441,48 @@ private:
         int64_t maxChunkCount = indicesRowNumOnce_ > indicesBlockNumLarge ? indicesRowNumOnce_ : indicesBlockNumLarge;
         int64_t blockSizeIdx = BLOCK_SIZE / static_cast<int32_t>(sizeof(INDEX_T));
         uint32_t idxAlignedMax = DivCeil(maxChunkCount, blockSizeIdx) * blockSizeIdx;
+        uint32_t resAlignedMax = DivCeil(maxChunkCount, BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T))) *
+                                 (BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T)));
         TBuf<TPosition::VECCALC> idxBuf;
+        TBuf<TPosition::VECCALC> resBuf;
         pipe_->InitBuffer(idxBuf, idxAlignedMax * sizeof(INDEX_T));
+        pipe_->InitBuffer(resBuf, resAlignedMax * sizeof(X_T));
         auto idxUb = idxBuf.Get<INDEX_T>();
+        auto resUb = resBuf.Get<X_T>();
 
         uint32_t idxRemAligned = DivCeil(indicesBlockNumLarge, blockSizeIdx) * blockSizeIdx;
+        uint32_t resRemAligned = DivCeil(indicesBlockNumLarge, BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T))) *
+                                 (BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T)));
         TBuf<TPosition::VECCALC> idxRemBuf;
+        TBuf<TPosition::VECCALC> resRemBuf;
         pipe_->InitBuffer(idxRemBuf, idxRemAligned * sizeof(INDEX_T));
+        pipe_->InitBuffer(resRemBuf, resRemAligned * sizeof(X_T));
         auto idxRemUb = idxRemBuf.Get<INDEX_T>();
+        auto resRemUb = resRemBuf.Get<X_T>();
 
         int64_t coreBase = blockIdx * indicesNumEachCore_;
         for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
-            ProcessLargeXChunk(idxUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
+            ProcessLargeXChunk(idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
                                coreBase + loop * indicesRowNumOnce_, indicesRowNumOnce_);
         }
         if (indicesRowNumLast_ > 0) {
-            ProcessLargeXChunk(idxUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
+            ProcessLargeXChunk(idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
                                coreBase + indicesLoopNum_ * indicesRowNumOnce_, indicesRowNumLast_);
         }
         
         if (indicesNumRemaining_ > 0 && blockIdx < remainingBlockNum_) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessLargeXChunk(idxRemUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, indicesBlockNumLarge);
+            ProcessLargeXChunk(idxRemUb, resRemUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off,
+                               indicesBlockNumLarge);
         }
         if (indicesNumRemaining_ > 0 && blockIdx == remainingBlockNum_ && remainingBlockRemain_ > 0) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessLargeXChunk(idxRemUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, remainingBlockRemain_);
+            ProcessLargeXChunk(idxRemUb, resRemUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off,
+                               remainingBlockRemain_);
         }
     }
 
-    __aicore__ inline void ProcessLargeXChunk(const LocalTensor<INDEX_T>& idxUb,
+    __aicore__ inline void ProcessLargeXChunk(const LocalTensor<INDEX_T>& idxUb, const LocalTensor<X_T>& resUb,
                                                int64_t paramsAxis, int64_t paramsRow, int64_t indicesAxis,
                                                bool isDiffShape, int64_t startOffset, int64_t count)
     {
@@ -496,9 +508,13 @@ private:
             } else {
                 srcOffset = pre * paramsAxis * paramsRow + idx * paramsRow + row;
             }
-            X_T val = xGm_.GetValue(srcOffset);
-            yGm_.SetValue(startOffset + i, val);
+            resUb.SetValue(i, xGm_.GetValue(srcOffset));
         }
+
+        SyncVtoM3();
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(count * sizeof(X_T)), 0, 0};
+        DataCopyPad<X_T>(yGm_[startOffset], resUb, copyParams);
+        SyncM3toV();
     }
 
     __aicore__ inline int64_t MapDiffShapeOffset(int64_t flatOffset, int64_t preIdx)
