@@ -48,8 +48,9 @@ static bool IsAiCoreSupport(const aclTensorList* indices)
 void IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
-        OP_LOGD("IndexCheck only support ASCEND910B and ASCEND910_93, skip.");
+    if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 &&
+        socVersion != SocVersion::ASCEND950) {
+        OP_LOGD("IndexCheck only support ASCEND910B, ASCEND910_93 and ASCEND950, skip.");
         return;
     }
 
