@@ -589,22 +589,40 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
         GetMaxValue(sortedBase);
         kthValue_ = kthVal;
 
+        if (*reinterpret_cast<int32_t*>(&maxValue) == FLOAT32_NEG_INF) {
+            inputT kthValRaw = mGmSortedValue_[kthIdx].GetValue(0);
+            CompareSelectOnLogits(batchGmBase, kthValRaw, true);
+            CopyOutLast(batchGmBase, sortedBase);
+            continue;
+        }
+
         uint32_t kthStartIdx = 0;
         if (static_cast<uint32_t>(kValue) < vocabSize_) {
             kthStartIdx = vocabSize_ - static_cast<uint32_t>(kValue);
-            // Extend kthStartIdx backward to include ALL elements == kthValue
-            // Reference uses "< kthValue" for masking, so elements == kthValue participate in softmax
             while (kthStartIdx > 0) {
-                float prevVal;
-                if constexpr (IsSameType<inputT, float>::value) {
-                    prevVal = mGmSortedValue_[sortedBase + kthStartIdx - 1].GetValue(0);
-                } else if constexpr (IsSameType<inputT, half>::value) {
-                    prevVal = static_cast<float>(mGmSortedValue_[sortedBase + kthStartIdx - 1].GetValue(0));
-                } else {
-                    prevVal = ToFloat(mGmSortedValue_[sortedBase + kthStartIdx - 1].GetValue(0));
+                uint32_t chunkLen = (kthStartIdx > scatterLength) ? scatterLength : kthStartIdx;
+                uint32_t chunkStart = kthStartIdx - chunkLen;
+                DataCopyPad(scatterValLocal, mGmSortedValue_[sortedBase + chunkStart],
+                            {1, static_cast<uint32_t>(chunkLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToSSync();
+                bool foundBoundary = false;
+                for (int32_t i = static_cast<int32_t>(chunkLen) - 1; i >= 0; i--) {
+                    float prevVal;
+                    if constexpr (IsSameType<inputT, float>::value) {
+                        prevVal = scatterValLocal.GetValue(i);
+                    } else if constexpr (IsSameType<inputT, half>::value) {
+                        prevVal = static_cast<float>(scatterValLocal.GetValue(i));
+                    } else {
+                        prevVal = ToFloat(scatterValLocal.GetValue(i));
+                    }
+                    if (prevVal < kthVal) {
+                        kthStartIdx = chunkStart + static_cast<uint32_t>(i) + 1;
+                        foundBoundary = true;
+                        break;
+                    }
                 }
-                if (prevVal < kthVal) break;
-                kthStartIdx--;
+                if (foundBoundary) break;
+                kthStartIdx = chunkStart;
             }
         }
 
@@ -634,24 +652,43 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
 
         uint32_t excludeCount = 0;
         if (firstIdx > 0) {
-            for (int64_t ei = static_cast<int64_t>(firstIdx) - 1; ei >= 0; ei--) {
-                float val;
-                if constexpr (IsSameType<inputT, float>::value) {
-                    val = mGmSortedValue_[sortedBase + ei].GetValue(0);
-                } else if constexpr (IsSameType<inputT, half>::value) {
-                    val = static_cast<float>(mGmSortedValue_[sortedBase + ei].GetValue(0));
-                } else {
-                    val = ToFloat(mGmSortedValue_[sortedBase + ei].GetValue(0));
+            uint32_t searchPos = firstIdx;
+            bool exDone = false;
+            while (searchPos > 0 && !exDone) {
+                uint32_t chunkLen = (searchPos > scatterLength) ? scatterLength : searchPos;
+                uint32_t chunkStart = searchPos - chunkLen;
+                DataCopyPad(scatterValLocal, mGmSortedValue_[sortedBase + chunkStart],
+                            {1, static_cast<uint32_t>(chunkLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToSSync();
+                for (int32_t i = static_cast<int32_t>(chunkLen) - 1; i >= 0; i--) {
+                    float val;
+                    if constexpr (IsSameType<inputT, float>::value) {
+                        val = scatterValLocal.GetValue(i);
+                    } else if constexpr (IsSameType<inputT, half>::value) {
+                        val = static_cast<float>(scatterValLocal.GetValue(i));
+                    } else {
+                        val = ToFloat(scatterValLocal.GetValue(i));
+                    }
+                    if (val != threshFloat) {
+                        exDone = true;
+                        break;
+                    }
+                    excludeCount++;
                 }
-                if (val != threshFloat) break;
-                excludeCount++;
+                searchPos = chunkStart;
             }
         }
 
         if (excludeCount > 0) {
             uint32_t excludeStart = firstIdx - excludeCount;
-            for (uint32_t ei = 0; ei < excludeCount; ei++) {
-                int32_t lineIndex = mGmSortedIndices_.GetValue(sortedBase + excludeStart + ei);
+            uint32_t writeTimes = CeilDiv(excludeCount, scatterLength);
+            uint32_t writeTail = excludeCount - (writeTimes - 1) * scatterLength;
+            for (uint32_t wi = 0; wi < writeTimes; wi++) {
+                uint32_t curLen = (wi == writeTimes - 1) ? writeTail : scatterLength;
+                int64_t idxGmOff = sortedBase + excludeStart + wi * scatterLength;
+                DataCopyPad(scatterIdxLocal, mGmSortedIndices_[idxGmOff],
+                            {1, static_cast<uint32_t>(curLen * sizeof(int32_t)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToSSync();
                 if constexpr (IsSameType<inputT, float>::value) {
                     scatterAlignedLocal.template ReinterpretCast<int32_t>().SetValue(0, FLOAT32_NEG_INF);
                 } else if constexpr (IsSameType<inputT, half>::value) {
@@ -660,9 +697,12 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
                     scatterAlignedLocal.template ReinterpretCast<uint16_t>().SetValue(0, BF16_NEG_INF);
                 }
                 SToMTE3Sync();
-                DataCopyPad(mGmOut_[batchGmBase + lineIndex],
-                            scatterAlignedLocal.template ReinterpretCast<outputT>(),
-                            {1, (uint32_t)(sizeof(outputT)), 0, 0, 0});
+                for (uint32_t ei = 0; ei < curLen; ei++) {
+                    int32_t lineIndex = scatterIdxLocal.GetValue(ei);
+                    DataCopyPad(mGmOut_[batchGmBase + lineIndex],
+                                scatterAlignedLocal.template ReinterpretCast<outputT>(),
+                                {1, (uint32_t)(sizeof(outputT)), 0, 0, 0});
+                }
                 MTE3ToSSync();
             }
         }

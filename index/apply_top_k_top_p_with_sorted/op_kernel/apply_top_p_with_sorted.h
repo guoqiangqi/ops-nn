@@ -393,20 +393,32 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::CompareSelect
     } else {
         thresholdFloat = ToFloat(thresholdVal);
     }
-    for (uint32_t ei = firstIndex + 1; ei < vocabSize_; ei++) {
-        inputT val = mGmSortedValue_[batchGmBase + ei].GetValue(0);
-        float valFloat;
-        if constexpr (IsSameType<inputT, float>::value) {
-            valFloat = val;
-        } else if constexpr (IsSameType<inputT, half>::value) {
-            valFloat = static_cast<float>(val);
-        } else {
-            valFloat = ToFloat(val);
+    {
+        uint32_t searchFrom = firstIndex + 1;
+        bool countDone = false;
+        while (searchFrom < vocabSize_ && !countDone) {
+            uint32_t remaining = vocabSize_ - searchFrom;
+            uint32_t chunkLen = (remaining > scatterLength) ? scatterLength : remaining;
+            DataCopyPad(sortedValueLocal, mGmSortedValue_[batchGmBase + searchFrom],
+                        {1, static_cast<uint32_t>(chunkLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+            MTE2ToSSync();
+            for (uint32_t i = 0; i < chunkLen; i++) {
+                float valFloat;
+                if constexpr (IsSameType<inputT, float>::value) {
+                    valFloat = sortedValueLocal.GetValue(i);
+                } else if constexpr (IsSameType<inputT, half>::value) {
+                    valFloat = static_cast<float>(sortedValueLocal.GetValue(i));
+                } else {
+                    valFloat = ToFloat(sortedValueLocal.GetValue(i));
+                }
+                if (valFloat != thresholdFloat) {
+                    countDone = true;
+                    break;
+                }
+                equalCount++;
+            }
+            searchFrom += chunkLen;
         }
-        if (valFloat != thresholdFloat) {
-            break;
-        }
-        equalCount++;
     }
 
     // Process original logits in contiguous tiles with Compare/Select
@@ -516,6 +528,37 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::ProcessTopP()
     for (uint32_t loopBatch = 0; loopBatch < loopBatch_; loopBatch++) {
         baseGmIdx_ = batchOffset_ * vocabSize_ + loopBatch * vocabSize_;
         GetMaxValue(baseGmIdx_);          // Get max value in softmax.
+
+        if (*reinterpret_cast<int32_t*>(&maxValue) == FLOAT32_NEG_INF) {
+            uint32_t loopDataNum = softmaxLength;
+            for (uint32_t loopInner = 0; loopInner < lineSfLoopTimes; loopInner++) {
+                int64_t currentGmIdx = baseGmIdx_ + loopInner * softmaxLength;
+                if (loopInner == (lineSfLoopTimes - 1)) loopDataNum = softmaxLengthTail;
+                if (!useCompareSelect_) {
+                    if constexpr (IsSameType<inputT, float>::value) {
+                        Duplicate(outInfLocal.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, loopDataNum);
+                    } else if constexpr (IsSameType<inputT, half>::value) {
+                        Duplicate(outInfLocal.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, loopDataNum);
+                    } else {
+                        Duplicate(outInfLocal.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, loopDataNum);
+                    }
+                    VToMTE3Sync();
+                    DataCopyPad(mGmOut_[currentGmIdx], outInfLocal,
+                                {1, static_cast<uint32_t>(loopDataNum * sizeof(inputT)), 0, 0, 0});
+                    MTE3ToMTE2Sync();
+                }
+                Duplicate(softMaxResLocal, 2.0f, loopDataNum);
+                VToMTE3Sync();
+                DataCopyPad(softMaxGm[currentGmIdx], softMaxResLocal,
+                            {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0});
+                MTE3ToMTE2Sync();
+            }
+            if (!useCompareSelect_) {
+                CopyOutLastValue(loopBatch);
+            }
+            continue;
+        }
+
         ProcessPreSingleBatch(loopBatch); // Softmax and cumsum.
     }
     SyncAll();
