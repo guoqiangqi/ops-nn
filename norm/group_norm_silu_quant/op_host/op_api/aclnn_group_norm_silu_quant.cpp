@@ -15,7 +15,7 @@
 #include "aclnn_kernels/cast.h"
 #include "level0/fill.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_group_norm_silu_quant.h"
 #include "aclnn/aclnn_base.h"
 

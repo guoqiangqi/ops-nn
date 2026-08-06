@@ -16,7 +16,7 @@
 #include "aclnn_foreach_addcdiv_scalar_v2.h"
 #include "foreach_addcdiv_scalar_v2.h"
 #include "aclnn_kernels/contiguous.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"

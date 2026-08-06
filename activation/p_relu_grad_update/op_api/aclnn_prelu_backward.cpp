@@ -15,7 +15,7 @@
 #include "../../p_relu_grad_reduce/op_api/prelu_grad_reduce.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/op_dfx.h"
