@@ -147,10 +147,8 @@ public:
             // 且成本极低（48 核仅 3KB）；作为跨版本行为差异的安全冗余。
             // 注意历史上曾因删除它而怀疑死锁，后查明真因是缺少 SetSysWorkspace/GetUserWorkspace
             // 导致写坏系统预留区（见 op_kernel/huber_loss.cpp 入口注释），与本预留无关。
-            this->workspaceFloatOffset =
-                (this->coreNum * this->blockBytes * SYNC_WORKSPACE_REGION_NUM) / sizeof(float);
-            workspaceGm.SetGlobalBuffer((__gm__ float*)workspace + this->workspaceFloatOffset,
-                                        this->totalReduceCount);
+            this->workspaceFloatOffset = (this->coreNum * this->blockBytes * SYNC_WORKSPACE_REGION_NUM) / sizeof(float);
+            workspaceGm.SetGlobalBuffer((__gm__ float*)workspace + this->workspaceFloatOffset, this->totalReduceCount);
         }
 
         // 核切分直接采用 host 侧 tiling 的结论（单一事实来源），粒度为 512B 对齐块：
@@ -159,8 +157,8 @@ public:
         const uint64_t coreId = AscendC::GetBlockIdx();
         const uint64_t alignElements = (t->coreAlignElements == 0) ? 1 : t->coreAlignElements;
         const uint64_t tailCoreNum = t->tailBlockNum;
-        uint64_t globalBufferIndex =
-            coreId * t->smallCoreDataNum + ((coreId < tailCoreNum) ? coreId : tailCoreNum) * alignElements;
+        uint64_t globalBufferIndex = coreId * t->smallCoreDataNum +
+                                     ((coreId < tailCoreNum) ? coreId : tailCoreNum) * alignElements;
         const uint64_t coreSpan = t->smallCoreDataNum + ((coreId < tailCoreNum) ? alignElements : 0ULL);
         if (globalBufferIndex >= this->totalDataNum) {
             // 尾部对齐块可能落在总量之外，该核无数据但仍需参与跨核同步。
@@ -212,9 +210,8 @@ public:
         // float 临时缓冲按 8 元素（32B）向上对齐：tile 内归约会把尾部补零到 8 的倍数。
         const uint64_t alignedTileFloats = AlignUpValue(this->tileDataNum, FLOAT_ELEMENTS_PER_BLOCK);
         // float 逐元素路径直接计算到输出缓冲，无需 tmp1。
-        const uint64_t tmp1Size =
-            (kUpcast || this->reduction != 0) ? alignedTileFloats * sizeof(float) : FLOAT_ELEMENTS_PER_BLOCK *
-                                                                                       sizeof(float);
+        const uint64_t tmp1Size = (kUpcast || this->reduction != 0) ? alignedTileFloats * sizeof(float) :
+                                                                      FLOAT_ELEMENTS_PER_BLOCK * sizeof(float);
         pipe.InitBuffer(tmp1, tmp1Size);
         pipe.InitBuffer(tmp2, alignedTileFloats * sizeof(float));
     }
@@ -282,8 +279,7 @@ private:
             return;
         }
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(LOCAL_T)), 0, 0, 0};
-        DataCopyPadExtParams<LOCAL_T> padParams{true, 0, static_cast<uint8_t>(padElements),
-                                               static_cast<LOCAL_T>(0)};
+        DataCopyPadExtParams<LOCAL_T> padParams{true, 0, static_cast<uint8_t>(padElements), static_cast<LOCAL_T>(0)};
         DataCopyPad(dst, src, copyParams, padParams);
     }
 
@@ -391,10 +387,9 @@ private:
     // 且归约输出只有 1 个元素（错误率无法摊薄，超差即判失败）。tile 间朴素顺序累加的
     // 相对误差约为 tileNum * eps，在 1e8 量级元素时仅剩约 3 倍余量；Kahan 补偿把误差
     // 拉回 eps 量级，代价是每 tile 增加 4 条 8 元素向量指令（相对 tile 主体可忽略）。
-    __aicore__ inline void ReduceSumTileAccum(LocalTensor<float>& val, uint64_t alignLen,
-                                              LocalTensor<float>& accum, LocalTensor<float>& compensation,
-                                              LocalTensor<float>& scratch, LocalTensor<float>& pong,
-                                              LocalTensor<float>& naive)
+    __aicore__ inline void ReduceSumTileAccum(LocalTensor<float>& val, uint64_t alignLen, LocalTensor<float>& accum,
+                                              LocalTensor<float>& compensation, LocalTensor<float>& scratch,
+                                              LocalTensor<float>& pong, LocalTensor<float>& naive)
     {
         // 归约链设计：先用硬件 BlockReduceSum 每步压缩 8 倍，长度降到一个 repeat 以下后
         // 再用级联 Add 收尾到 8 槽。
