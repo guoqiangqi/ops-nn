@@ -241,16 +241,17 @@ void RunCase(const std::vector<float>& inputHost, const std::vector<float>& targ
 
     const std::vector<float> golden = Golden(inputHost, targetHost, delta);
     const std::vector<float> actual = KernelTraits<Storage>::Read(output, reduction == 0 ? size : 1);
-    const float expected =
-        reduction == 0 ? actual[0] : (reduction == 1
-                                          ? std::accumulate(golden.begin(), golden.end(), 0.0f) /
-                                                static_cast<float>(golden.size())
-                                          : std::accumulate(golden.begin(), golden.end(), 0.0f));
     if (reduction == 0) {
         for (size_t i = 0; i < size; ++i) {
             EXPECT_NEAR(actual[i], golden[i], KernelTraits<Storage>::kTolerance) << "index=" << i;
         }
     } else {
+        // 归约期望值只在 reduction != 0 时才有意义，故在此分支内计算；
+        // 此前写成三元表达式并在 reduction==0 分支取 expected = actual[0]（自引用），
+        // 那个值从未被断言使用，属死代码。
+        const float total = std::accumulate(golden.begin(), golden.end(), 0.0f);
+        const float expected =
+            reduction == 1 ? total / static_cast<float>(golden.size()) : total;
         EXPECT_NEAR(actual[0], expected, KernelTraits<Storage>::kTolerance) << "reduction=" << reduction;
     }
 
