@@ -376,8 +376,8 @@ template <typename T>
 __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSum(LocalTensor<T>& xLocal, int64_t dataCount)
 {
     LocalTensor<float> sumLocal = sumBuf_.Get<float>();
-    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ float* sumLocalAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
+    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ float* sumLocalAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
     uint16_t repeatTimes = static_cast<uint16_t>(ops::Ceil(dataCount, static_cast<int64_t>(repeatElm)));
     uint32_t len = dataCount;
@@ -464,19 +464,19 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::InitOutLocal(int32_t localCurIdx
     }
     if constexpr (std::is_same<T, float>::value) {
         LocalTensor<T> maxOutLocal = outputBuf_.Get<T>();
-        __local_mem__ T* dstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
+        __ubuf__ T* dstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
         constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
         uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
         uint32_t num = maxLocalLen;
-        __local_mem__ T* addr = (__local_mem__ T*)dstAddr;
+        __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
         __VEC_SCOPE__ { CustomDuplicate<T>(addr, num, repeatTimes); }
     } else {
         LocalTensor<float> sumLocal = sumBuf_.Get<float>();
-        __local_mem__ float* dstAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
+        __ubuf__ float* dstAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
         constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
         uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
         uint32_t num = maxLocalLen;
-        __local_mem__ float* addr = (__local_mem__ float*)dstAddr;
+        __ubuf__ float* addr = (__ubuf__ float*)dstAddr;
         __VEC_SCOPE__ { CustomDuplicate<float>(addr, num, repeatTimes); }
     }
 }
@@ -487,8 +487,8 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNorm(int32_t localC
 {
     LocalTensor<T> maxOutLocal = outputBuf_.Get<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
-    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ T* dstLocalAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
+    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ T* dstLocalAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
     uint16_t repeatTimes = CeilDivision(dataCount, repeatElm);
     uint32_t num = dataCount;
@@ -499,7 +499,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNorm(int32_t localC
     {
         MicroAPI::RegTensor<T> vd0;
         MicroAPI::RegTensor<T> res;
-        AscendC::MicroAPI::UnalignReg u0;
+        AscendC::MicroAPI::UnalignRegForStore u0;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
         uint32_t sregChannel = num;
         for (uint16_t i = 0; i < repeatTimes; i++) {
@@ -519,8 +519,8 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNorm(int32_t localC
             if constexpr (IS_LAST_LOOP) {
                 MicroAPI::Muls(res, res, mulsFactor_, p0);
             }
-            MicroAPI::DataCopyUnAlign(dstAddr, res, u0, repeatElm);
-            MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
+            MicroAPI::StoreUnAlign(dstAddr, res, u0, repeatElm);
+            MicroAPI::StoreUnAlignPost(dstAddr, u0, 0);
         }
         DuplicateValue<T>(dstLocalAddr, padNum, dataCount);
     }
@@ -535,9 +535,9 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNormForAvgNotFp32(i
     LocalTensor<float> sumLocal = sumBuf_.Get<float>();
     LocalTensor<T> outLocal = outputBuf_.Get<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
-    auto xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    auto sumLocalAddr = (__local_mem__ float*)sumLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
-    auto dstLocalAddr = (__local_mem__ T*)outLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
+    auto xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    auto sumLocalAddr = (__ubuf__ float*)sumLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
+    auto dstLocalAddr = (__ubuf__ T*)outLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
     uint16_t repeatTimes = CeilDivision(dataCount, repeatElm);
     uint32_t num = dataCount;
@@ -549,7 +549,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNormForAvgNotFp32(i
         MicroAPI::RegTensor<T> in;
         MicroAPI::RegTensor<float> inFp32;
         MicroAPI::RegTensor<float> resFp32;
-        MicroAPI::UnalignReg u0;
+        MicroAPI::UnalignRegForStore u0;
         uint32_t sregChannel = num;
         for (uint16_t i = 0; i < repeatTimes; i++) {
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<float>(sregChannel);
@@ -569,14 +569,14 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNormForAvgNotFp32(i
                 MergeAvgParaRes<float>(resFp32, sumAddr, repeatElm);
             }
             if constexpr (!IS_LAST_LOOP) {
-                MicroAPI::DataCopyUnAlign(sumAddr, resFp32, u0, repeatElm);
-                MicroAPI::DataCopyUnAlignPost(sumAddr, u0, 0);
+                MicroAPI::StoreUnAlign(sumAddr, resFp32, u0, repeatElm);
+                MicroAPI::StoreUnAlignPost(sumAddr, u0, 0);
             } else {
                 MicroAPI::Muls(resFp32, resFp32, mulsFactor_, p0);
                 MicroAPI::Cast<T, float, castTraitFp322T>(in, resFp32, p0);
                 MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)in, (MicroAPI::RegTensor<uint32_t>&)in);
-                MicroAPI::DataCopyUnAlign(dstAddr, in, u0, repeatElm);
-                MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
+                MicroAPI::StoreUnAlign(dstAddr, in, u0, repeatElm);
+                MicroAPI::StoreUnAlignPost(dstAddr, u0, 0);
             }
         }
         DuplicateValue<float>(sumLocalAddr, padNum, dataCount);
@@ -592,9 +592,9 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGatherForAvgNot
     LocalTensor<float> sumLocal = sumBuf_.Get<float>();
     LocalTensor<T> outLocal = outputBuf_.Get<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
-    auto xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    auto dstLocalAddr = (__local_mem__ T*)outLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
-    auto sumLocalAddr = (__local_mem__ float*)sumLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
+    auto xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    auto dstLocalAddr = (__ubuf__ T*)outLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
+    auto sumLocalAddr = (__ubuf__ float*)sumLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
     uint16_t repeatTimes = loop / repeatElm;
     uint16_t tailLoop = loop - repeatTimes * repeatElm;
@@ -607,7 +607,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGatherForAvgNot
         MicroAPI::RegTensor<T> in;
         MicroAPI::RegTensor<float> inFp32;
         MicroAPI::RegTensor<uint16_t> v0;
-        AscendC::MicroAPI::UnalignReg u0;
+        AscendC::MicroAPI::UnalignRegForStore u0;
         MicroAPI::Arange((MicroAPI::RegTensor<int16_t>&)v0, 0);
         uint32_t tailSreg = tailLoop;
         uint32_t mainSreg = repeatElm;
@@ -642,14 +642,14 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGatherForAvgNot
                 MergeSumRes<float>(res, sumAddr, 0);
             }
             if constexpr (!IS_LAST_LOOP) {
-                MicroAPI::DataCopyUnAlign(sumAddr, res, u0, 1);
-                MicroAPI::DataCopyUnAlignPost(sumAddr, u0, 0);
+                MicroAPI::StoreUnAlign(sumAddr, res, u0, 1);
+                MicroAPI::StoreUnAlignPost(sumAddr, u0, 0);
             } else {
                 MicroAPI::Muls(res, res, mulsFactor_, maskAll);
                 MicroAPI::Cast<T, float, castTraitFp322T>(in, res, maskAll);
                 MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)in, (MicroAPI::RegTensor<uint32_t>&)in);
-                MicroAPI::DataCopyUnAlign(dstAddr, in, u0, 1);
-                MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
+                MicroAPI::StoreUnAlign(dstAddr, in, u0, 1);
+                MicroAPI::StoreUnAlignPost(dstAddr, u0, 0);
             }
         }
     }
@@ -664,8 +664,8 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGather(int32_t 
     LocalTensor<T> maxOutLocal = outputBuf_.Get<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
     using U = typename IndexTypeGet<T>::type;
-    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ T* dstLocalAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
+    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ T* dstLocalAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint16_t repeatTimes = loop / repeatElm;
     uint16_t tailLoop = loop - repeatTimes * repeatElm;
@@ -677,7 +677,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGather(int32_t 
         using regType = typename VciTypeGet<U>::type;
         MicroAPI::RegTensor<T> res;
         MicroAPI::RegTensor<U> v0;
-        AscendC::MicroAPI::UnalignReg u0;
+        AscendC::MicroAPI::UnalignRegForStore u0;
         MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
         uint32_t tailSreg = tailLoop;
         uint32_t mainSreg = repeatElm;
@@ -702,8 +702,8 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGather(int32_t 
             if constexpr (IS_LAST_LOOP) {
                 MicroAPI::Muls(res, res, mulsFactor_, maskAll);
             }
-            MicroAPI::DataCopyUnAlign(dstAddr, res, u0, 1);
-            MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
+            MicroAPI::StoreUnAlign(dstAddr, res, u0, 1);
+            MicroAPI::StoreUnAlignPost(dstAddr, u0, 0);
         }
     }
     inputQue_.FreeTensor<T>(xLocal);

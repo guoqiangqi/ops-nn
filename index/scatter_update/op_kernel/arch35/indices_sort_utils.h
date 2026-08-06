@@ -150,7 +150,7 @@ template <typename INDICE_TYPE>
 __aicore__ void IndexStatisticInt32(LocalTensor<INDICE_TYPE>& srcLocal, LocalTensor<float>& dstLocal, float& maxScore,
                                     int64_t rowLen, int64_t lastDim)
 {
-    __local_mem__ float* dstLocalAddr = (__local_mem__ float*)dstLocal.GetPhyAddr();
+    __ubuf__ float* dstLocalAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
 
     uint64_t lastDimSize = lastDim * sizeof(INDICE_TYPE);
     int32_t lastDimShift = 0;
@@ -176,7 +176,7 @@ template <typename INDICE_TYPE>
 __aicore__ void IndexStatisticInt64(LocalTensor<INDICE_TYPE>& srcLocal, LocalTensor<float>& dstLocal, float& maxScore,
                                     int64_t rowLen, int64_t lastDim)
 {
-    __local_mem__ float* dstLocalAddr = (__local_mem__ float*)dstLocal.GetPhyAddr();
+    __ubuf__ float* dstLocalAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
 
     int32_t lastDimSize = lastDim * sizeof(INDICE_TYPE);
     int64_t lastDimShift = 0;

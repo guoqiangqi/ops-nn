@@ -364,12 +364,12 @@ public:
     __aicore__ inline void CopyInX(LocalTensor<int8_t>& xLocal);
     __aicore__ inline void IndicesProcess(int32_t indicesNumPro, int32_t indicesNumOffset);
     __aicore__ inline void CopyInIndices(LocalTensor<INDICES_T>& indicesLocal, int32_t burstLen, int32_t coreOffset);
-    __aicore__ inline void FixIndicesVfRank1(__local_mem__ INDICES_T* indicesAddr, int32_t indicesNumPro);
-    __aicore__ inline void FixIndicesVfRank2(__local_mem__ INDICES_T* indicesAddr, int32_t indicesNumPro);
-    __aicore__ inline void FixIndicesVfRank3(__local_mem__ INDICES_T* indicesAddr, int32_t indicesNumPro);
+    __aicore__ inline void FixIndicesVfRank1(__ubuf__ INDICES_T* indicesAddr, int32_t indicesNumPro);
+    __aicore__ inline void FixIndicesVfRank2(__ubuf__ INDICES_T* indicesAddr, int32_t indicesNumPro);
+    __aicore__ inline void FixIndicesVfRank3(__ubuf__ INDICES_T* indicesAddr, int32_t indicesNumPro);
     __aicore__ inline void yProcess(int32_t indicesNumPro, int32_t indicesNumOffset);
-    __aicore__ inline void GatherProcessVfWithGA(int32_t indicesNumCurPro, __local_mem__ int32_t* curIndicesAddr,
-                                                 __local_mem__ int8_t* xAddr, __local_mem__ int8_t* yAddr);
+    __aicore__ inline void GatherProcessVfWithGA(int32_t indicesNumCurPro, __ubuf__ int32_t* curIndicesAddr,
+                                                 __ubuf__ int8_t* xAddr, __ubuf__ int8_t* yAddr);
     __aicore__ inline void CopyOutY(int32_t nBurst, int32_t indicesCoreOffset);
 
 private:
@@ -482,7 +482,7 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::CopyInIndices(LocalTenso
 }
 
 template <typename INDICES_T, const bool NIS>
-__aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank1(__local_mem__ INDICES_T* indicesAddr,
+__aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank1(__ubuf__ INDICES_T* indicesAddr,
                                                                           int32_t indicesNumPro)
 {
     int64_t xShape0 = tilingData_->xShape[0];
@@ -500,7 +500,7 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank1(__loca
 }
 
 template <typename INDICES_T, const bool NIS>
-__aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank2(__local_mem__ INDICES_T* indicesAddr,
+__aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank2(__ubuf__ INDICES_T* indicesAddr,
                                                                           int32_t indicesNumPro)
 {
     int64_t xShape0 = tilingData_->xShape[0];
@@ -519,7 +519,7 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank2(__loca
 }
 
 template <typename INDICES_T, const bool NIS>
-__aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank3(__local_mem__ INDICES_T* indicesAddr,
+__aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank3(__ubuf__ INDICES_T* indicesAddr,
                                                                           int32_t indicesNumPro)
 {
     int64_t xShape0 = tilingData_->xShape[0];
@@ -551,7 +551,7 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::IndicesProcess(int32_t i
     SetFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
 
     WaitFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
-    __local_mem__ INDICES_T* indicesAddr = (__local_mem__ INDICES_T*)indicesTensor.GetPhyAddr();
+    __ubuf__ INDICES_T* indicesAddr = (__ubuf__ INDICES_T*)indicesTensor.GetPhyAddr();
     if (tilingData_->rank == 1) {
         FixIndicesVfRank1(indicesAddr, indicesNumPro);
     } else if (tilingData_->rank == 2) {
@@ -563,9 +563,9 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::IndicesProcess(int32_t i
 
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::GatherProcessVfWithGA(int32_t indicesNumCurPro,
-                                                                              __local_mem__ int32_t* curIndicesAddr,
-                                                                              __local_mem__ int8_t* xAddr,
-                                                                              __local_mem__ int8_t* yAddr)
+                                                                              __ubuf__ int32_t* curIndicesAddr,
+                                                                              __ubuf__ int8_t* xAddr,
+                                                                              __ubuf__ int8_t* yAddr)
 {
     uint16_t computeSize = platform::GetVRegSize();
     uint16_t repeatimes = (tilingData_->aSize + computeSize - 1) / computeSize;
@@ -603,9 +603,9 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::yProcess(int32_t indices
 
     WaitFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
     LocalTensor<INDICES_T> indicesTensor = indicesBuf_.Get<INDICES_T>();
-    __local_mem__ INDICES_T* indicesAddr = (__local_mem__ INDICES_T*)indicesTensor.GetPhyAddr();
+    __ubuf__ INDICES_T* indicesAddr = (__ubuf__ INDICES_T*)indicesTensor.GetPhyAddr();
     LocalTensor<int8_t> xTensor = xBuf_.Get<int8_t>();
-    __local_mem__ int8_t* xAddr = (__local_mem__ int8_t*)xTensor.GetPhyAddr();
+    __ubuf__ int8_t* xAddr = (__ubuf__ int8_t*)xTensor.GetPhyAddr();
 
     int32_t indicesNumToDealWithGa = tilingData_->yBufferSize /
                                      tilingData_->aSizeAligned; // 一个yBuf能处理indices的个数
@@ -614,15 +614,15 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::yProcess(int32_t indices
 
     for (int32_t y = 0; y < yloopCountWithGa; y++) {
         LocalTensor<int8_t> yLocal = yQueue_.AllocTensor<int8_t>();
-        __local_mem__ int8_t* yAddr = (__local_mem__ int8_t*)yLocal.GetPhyAddr();
+        __ubuf__ int8_t* yAddr = (__ubuf__ int8_t*)yLocal.GetPhyAddr();
         int32_t indicesNumCurPro = y == (yloopCountWithGa - 1) ?
                                        indicesNumPro -
                                            (yloopCountWithGa - 1) * indicesNumToDealWithGa : // 当前loop处理的indices数
                                        indicesNumToDealWithGa;
         int32_t indicesUbOffset = y * indicesNumToDealWithGa;
-        __local_mem__ int32_t* curIndicesAddr = (__local_mem__ int32_t*)indicesAddr + indicesUbOffset;
+        __ubuf__ int32_t* curIndicesAddr = (__ubuf__ int32_t*)indicesAddr + indicesUbOffset;
 
-        GatherProcessVfWithGA(indicesNumCurPro, (__local_mem__ int32_t*)curIndicesAddr, xAddr, yAddr);
+        GatherProcessVfWithGA(indicesNumCurPro, (__ubuf__ int32_t*)curIndicesAddr, xAddr, yAddr);
 
         yQueue_.EnQue<int8_t>(yLocal);
         CopyOutY(indicesNumCurPro, indicesNumOffset + y * indicesNumToDealWithGa);

@@ -115,8 +115,8 @@ template <typename T, typename U>
 __aicore__ inline void ScatterNdAddSimdNoSort<T, U>::ComputeWithCast(LocalTensor<T> yLocal, LocalTensor<T> updatesLocal,
                                                                      int64_t dataLen)
 {
-    __local_mem__ T* yLocalAddr = (__local_mem__ T*)yLocal.GetPhyAddr();
-    __local_mem__ T* updatesLocalAddr = (__local_mem__ T*)updatesLocal.GetPhyAddr();
+    __ubuf__ T* yLocalAddr = (__ubuf__ T*)yLocal.GetPhyAddr();
+    __ubuf__ T* updatesLocalAddr = (__ubuf__ T*)updatesLocal.GetPhyAddr();
 
     int64_t vfLen = platform::GetVRegSize() / sizeof(float);
     int64_t loopSize = ops::CeilDiv(static_cast<int64_t>(dataLen), vfLen);
