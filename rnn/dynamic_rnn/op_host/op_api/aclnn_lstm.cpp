@@ -563,7 +563,7 @@ static bool CheckFormat(const aclTensor* input, const aclTensorList* params, con
             }
         }
     }
-    
+
     if (op::IsPrivateFormat(output->GetStorageFormat())) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "output don't support private format.");
         return false;
