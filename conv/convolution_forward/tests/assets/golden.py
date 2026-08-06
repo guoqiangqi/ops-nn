@@ -280,7 +280,7 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
             if bias is not None:
                 bias = bias.to(torch.float64)
     elif input_dtype_str == 'float32':
-        if cubeMathType in [1, 3]:
+        if transposed or cubeMathType in [1, 3]:
             input = input.to(torch.float64)
             weight = weight.to(torch.float64)
             if bias is not None:
@@ -817,7 +817,7 @@ def aten_convolution_golden(
     weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
     conv_dim = get_conv_dim(input_shape, weight_shape)
 
-    if cubeMathType == 1 and input_shape is not None and weight_shape is not None:
+    if cubeMathType == 1 and input_shape is not None and weight_shape is not None and not transposed:
         spatial_dims = input_shape[2:]
         kernel_dims = weight_shape[2:]
         all_unit = all(d == 1 for d in spatial_dims) and all(d == 1 for d in kernel_dims)
