@@ -363,7 +363,8 @@ bool MatMulV3TilingHelper::IsContiguousStride(StrideIndexPairs& strideIndexPairs
     return true;
 }
 
-MatMulV3TilingHelper::SliceInfo MatMulV3TilingHelper::GetSliceInfo(const gert::TilingContext* context, uint32_t baseM)
+MatMulV3TilingHelper::SliceInfo MatMulV3TilingHelper::GetSliceInfo(const gert::TilingContext* context, uint32_t baseM,
+                                                                   bool isATrans)
 {
     auto selfViewShape = context->GetInputShape(0)->GetOriginShape();
     auto mat2Shape = context->GetInputShape(1)->GetOriginShape();
@@ -379,7 +380,8 @@ MatMulV3TilingHelper::SliceInfo MatMulV3TilingHelper::GetSliceInfo(const gert::T
                     static_cast<uint32_t>(selfViewStride->GetStride(0))};
         }
     }
-    return {baseM, 1, static_cast<uint32_t>(selfViewStride->GetStride(0))};
+    uint32_t rowStride = isATrans ? 1 : static_cast<uint32_t>(selfViewShape.GetDim(selfViewShape.GetDimNum() - 1));
+    return {baseM, 1, rowStride};
 }
 
 void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
