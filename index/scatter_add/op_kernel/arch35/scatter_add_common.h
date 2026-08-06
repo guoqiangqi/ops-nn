@@ -70,11 +70,11 @@ typedef struct {
     uint16_t segCount; // 记录每次拿到的局部排序后索引的重复次数
     uint32_t outGmIndex;
     uint32_t xPerRowNum;
-    __local_mem__ uint32_t* sortedIdxAddr;
+    __ubuf__ uint32_t* sortedIdxAddr;
 } updateAddParams;
 
 template <typename T>
-__simd_vf__ inline void CastToInt32Vf(__local_mem__ T* srcAddr, __local_mem__ int32_t* dstAddr, uint16_t loopTimes,
+__simd_vf__ inline void CastToInt32Vf(__ubuf__ T* srcAddr, __ubuf__ int32_t* dstAddr, uint16_t loopTimes,
                                       uint32_t dataLen)
 {
     MicroAPI::RegTensor<T> srcValue;
@@ -93,8 +93,8 @@ __simd_vf__ inline void CastToInt32Vf(__local_mem__ T* srcAddr, __local_mem__ in
 template <typename T>
 __aicore__ inline void CastToInt32(LocalTensor<int32_t>& dstLocal, LocalTensor<T>& srcLocal, uint32_t dataLen)
 {
-    __local_mem__ T* srcAddr = (__local_mem__ T*)srcLocal.GetPhyAddr();
-    __local_mem__ int32_t* dstAddr = (__local_mem__ int32_t*)dstLocal.GetPhyAddr();
+    __ubuf__ T* srcAddr = (__ubuf__ T*)srcLocal.GetPhyAddr();
+    __ubuf__ int32_t* dstAddr = (__ubuf__ int32_t*)dstLocal.GetPhyAddr();
 
     uint16_t loopTimes = ops::CeilDiv(dataLen, VL_B32);
 
@@ -102,7 +102,7 @@ __aicore__ inline void CastToInt32(LocalTensor<int32_t>& dstLocal, LocalTensor<T
 }
 
 template <typename T>
-__simd_vf__ inline void NegateUpdateVf(__local_mem__ T* updatesAddr, uint32_t loopSize, uint16_t loopTimes,
+__simd_vf__ inline void NegateUpdateVf(__ubuf__ T* updatesAddr, uint32_t loopSize, uint16_t loopTimes,
                                        uint32_t dataLen)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value) {
@@ -140,7 +140,7 @@ __aicore__ inline void NegateUpdate(LocalTensor<T>& updatesLocal, uint32_t dataL
         return;
     }
 
-    __local_mem__ T* updatesAddr = (__local_mem__ T*)updatesLocal.GetPhyAddr();
+    __ubuf__ T* updatesAddr = (__ubuf__ T*)updatesLocal.GetPhyAddr();
     uint32_t loopSize = platform::GetVRegSize() / sizeof(T);
     uint16_t loopTimes = ops::CeilDiv(dataLen, loopSize);
 
@@ -148,7 +148,7 @@ __aicore__ inline void NegateUpdate(LocalTensor<T>& updatesLocal, uint32_t dataL
 }
 
 template <typename T>
-__simd_vf__ inline void CastToOriginVf(__local_mem__ int32_t* srcAddr, __local_mem__ T* dstAddr, uint32_t dataLen,
+__simd_vf__ inline void CastToOriginVf(__ubuf__ int32_t* srcAddr, __ubuf__ T* dstAddr, uint32_t dataLen,
                                        uint16_t loopTimes, uint16_t stride)
 {
     MicroAPI::RegTensor<int32_t> srcValue;
@@ -167,8 +167,8 @@ __simd_vf__ inline void CastToOriginVf(__local_mem__ int32_t* srcAddr, __local_m
 template <typename T>
 __aicore__ inline void CastToOrigin(LocalTensor<T>& dstLocal, LocalTensor<int32_t>& srcLocal, uint32_t dataLen)
 {
-    __local_mem__ int32_t* srcAddr = (__local_mem__ int32_t*)srcLocal.GetPhyAddr();
-    __local_mem__ T* dstAddr = (__local_mem__ T*)dstLocal.GetPhyAddr();
+    __ubuf__ int32_t* srcAddr = (__ubuf__ int32_t*)srcLocal.GetPhyAddr();
+    __ubuf__ T* dstAddr = (__ubuf__ T*)dstLocal.GetPhyAddr();
 
     uint16_t loopTimes = ops::CeilDiv(dataLen, VL_B32);
     uint16_t stride = static_cast<uint16_t>(VL_B32);
@@ -213,8 +213,8 @@ __aicore__ inline void BroadcastUpdatesScalar(LocalTensor<T> updatesLocal, Globa
 }
 
 template <typename IDX_T>
-__simd_callee__ inline void ComputeUniqueIdNumInt64(__local_mem__ IDX_T* indicesAddr,
-                                                    __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+__simd_callee__ inline void ComputeUniqueIdNumInt64(__ubuf__ IDX_T* indicesAddr,
+                                                    __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                     int64_t dataLen)
 {
     uint32_t counter = dataLen + 1;
@@ -240,8 +240,8 @@ __simd_callee__ inline void ComputeUniqueIdNumInt64(__local_mem__ IDX_T* indices
 }
 
 template <typename IDX_T>
-__simd_callee__ inline void ComputeUniqueIdNumInt32(__local_mem__ IDX_T* indicesAddr,
-                                                    __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+__simd_callee__ inline void ComputeUniqueIdNumInt32(__ubuf__ IDX_T* indicesAddr,
+                                                    __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                     int64_t dataLen)
 {
     uint32_t counter = dataLen + 1;
@@ -265,8 +265,8 @@ __simd_callee__ inline void ComputeUniqueIdNumInt32(__local_mem__ IDX_T* indices
 }
 
 template <typename IDX_T>
-__simd_callee__ inline void ComputeUniqueIdNumInt16(__local_mem__ IDX_T* indicesAddr,
-                                                    __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+__simd_callee__ inline void ComputeUniqueIdNumInt16(__ubuf__ IDX_T* indicesAddr,
+                                                    __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                     int64_t dataLen)
 {
     uint32_t counter = dataLen + 1;
@@ -298,8 +298,8 @@ __simd_callee__ inline void ComputeUniqueIdNumInt16(__local_mem__ IDX_T* indices
 }
 
 template <typename IDX_T>
-__simd_callee__ inline void ComputeUniqueIdNumUint8(__local_mem__ IDX_T* indicesAddr,
-                                                    __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+__simd_callee__ inline void ComputeUniqueIdNumUint8(__ubuf__ IDX_T* indicesAddr,
+                                                    __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                     int64_t dataLen)
 {
     uint32_t counter = dataLen + 1;
@@ -346,8 +346,8 @@ __simd_callee__ inline void ComputeUniqueIdNumUint8(__local_mem__ IDX_T* indices
 }
 
 template <typename IDX_T>
-__simd_vf__ inline void ComputeUniqueIdNumVf(__local_mem__ IDX_T* indicesAddr,
-                                             __local_mem__ int32_t* uniqueIdCountsAddr, int64_t dataLen,
+__simd_vf__ inline void ComputeUniqueIdNumVf(__ubuf__ IDX_T* indicesAddr,
+                                             __ubuf__ int32_t* uniqueIdCountsAddr, int64_t dataLen,
                                              uint16_t loopCnt)
 {
     AscendC::MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();
@@ -367,9 +367,9 @@ template <typename IDX_T>
 __aicore__ inline uint32_t ComputeUniqueIdNum(LocalTensor<IDX_T> indicesLocal, LocalTensor<int32_t> uniqueIdCountLocal,
                                               int64_t dataLen)
 {
-    __local_mem__ IDX_T* indicesAddr = (__local_mem__ IDX_T*)indicesLocal[(UB_AGLIN_VALUE / sizeof(IDX_T))]
+    __ubuf__ IDX_T* indicesAddr = (__ubuf__ IDX_T*)indicesLocal[(UB_AGLIN_VALUE / sizeof(IDX_T))]
                                            .GetPhyAddr();
-    __local_mem__ int32_t* uniqueIdCountsAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
+    __ubuf__ int32_t* uniqueIdCountsAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
 
     constexpr int64_t vfLen = platform::GetVRegSize() / sizeof(IDX_T);
     uint16_t loopCnt = ops::CeilDiv(dataLen + 1, vfLen);
@@ -403,7 +403,7 @@ __aicore__ inline uint32_t SortAndComputeUniqueIdx(int64_t rowLen, LocalTensor<I
     return ComputeUniqueIdNum(sortIndicesLocal, uniqueIdxLocal, rowLen);
 }
 
-__simd_vf__ inline void ComputeUniqueIdTimesVf(__local_mem__ int32_t* noDupResAddr, uint32_t counterStatFre,
+__simd_vf__ inline void ComputeUniqueIdTimesVf(__ubuf__ int32_t* noDupResAddr, uint32_t counterStatFre,
                                                uint16_t loopCntStatFre)
 {
     AscendC::MicroAPI::RegTensor<int32_t> beginReg;
@@ -424,7 +424,7 @@ __simd_vf__ inline void ComputeUniqueIdTimesVf(__local_mem__ int32_t* noDupResAd
 
 __aicore__ inline void ComputeUniqueIdTimes(LocalTensor<int32_t>& noDupRes, uint32_t& arNum)
 {
-    __local_mem__ int32_t* noDupResAddr = (__ubuf__ int32_t*)noDupRes.GetPhyAddr();
+    __ubuf__ int32_t* noDupResAddr = (__ubuf__ int32_t*)noDupRes.GetPhyAddr();
     uint16_t loopCntStatFre = (arNum + VF_B32 - 1) / VF_B32;
     uint32_t counterStatFre = arNum;
 

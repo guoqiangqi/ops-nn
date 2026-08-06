@@ -269,7 +269,7 @@ __aicore__ inline void IndicesSortCast(LocalTensor<IDX_T> indicesLocal, LocalTen
 template <typename T, typename U, typename MASK_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void ScatterUpdateSimtCalcMaskUnSort(
     uint32_t indicesCount, uint64_t varFirstDimSize, uint64_t indicesStartGmOffset, __gm__ MASK_T* workspaceMaskAddr,
-    __local_mem__ U* indicesLocalAddr)
+    __ubuf__ U* indicesLocalAddr)
 {
     for (uint32_t i = threadIdx.x; i < indicesCount; i += blockDim.x) {
         U indicesValue = indicesLocalAddr[i];
@@ -283,8 +283,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void Scatte
 template <typename T, typename U, typename MASK_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void ScatterUpdateSimtCalcMaskSort(
     uint32_t uniqueIdNum, uint64_t varFirstDimSize, uint64_t indicesStartGmOffset, __gm__ MASK_T* workspaceMaskAddr,
-    __local_mem__ U* indicesSortedPtr, __local_mem__ uint32_t* updatesOriginIdxAddr,
-    __local_mem__ int32_t* uniqueIdCountAddr)
+    __ubuf__ U* indicesSortedPtr, __ubuf__ uint32_t* updatesOriginIdxAddr,
+    __ubuf__ int32_t* uniqueIdCountAddr)
 {
     for (uint32_t i = threadIdx.x; i < uniqueIdNum; i += blockDim.x) {
         int32_t repeatTimes = uniqueIdCountAddr[i + 1] - uniqueIdCountAddr[i];
@@ -415,11 +415,11 @@ __aicore__ inline void ScatterUpdateDeterministicCommon<T, U, MASK_T, splitCol, 
             LocalTensor<CAST_T> indicesSortedLocal = sortIndicesQue_.Get<CAST_T>();
             LocalTensor<uint32_t> updatesOriginIdxLocal = updatesOriginIdexQue_.Get<uint32_t>();
             LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.Get<int32_t>();
-            __local_mem__ CAST_T* indicesSortedPtr = (__local_mem__ CAST_T*)(indicesSortedLocal.GetPhyAddr()) +
+            __ubuf__ CAST_T* indicesSortedPtr = (__ubuf__ CAST_T*)(indicesSortedLocal.GetPhyAddr()) +
                                                      shiftOffset_;
-            __local_mem__ uint32_t* updatesOriginIdxAddr = (__local_mem__ uint32_t*)(updatesOriginIdxLocal
+            __ubuf__ uint32_t* updatesOriginIdxAddr = (__ubuf__ uint32_t*)(updatesOriginIdxLocal
                                                                                          .GetPhyAddr());
-            __local_mem__ int32_t* uniqueIdCountAddr = (__local_mem__ int32_t*)(uniqueIdCountLocal.GetPhyAddr());
+            __ubuf__ int32_t* uniqueIdCountAddr = (__ubuf__ int32_t*)(uniqueIdCountLocal.GetPhyAddr());
             uint32_t uniqueIdNum = 0;
             if constexpr (castType == CAST_NOT_CAST) {
                 uniqueIdNum = SortAndComputeUniqueIdx<U>(indicesCount, indicesLocal, indicesSortedLocal,
@@ -435,7 +435,7 @@ __aicore__ inline void ScatterUpdateDeterministicCommon<T, U, MASK_T, splitCol, 
                 dim3(THREAD_NUM_DETERMINISTIC), uniqueIdNum, varFirstDimSize, indicesStartGmOffset, workspaceMaskAddr,
                 indicesSortedPtr, updatesOriginIdxAddr, uniqueIdCountAddr);
         } else {
-            __local_mem__ U* indicesLocalAddr = (__local_mem__ U*)(indicesLocal.GetPhyAddr());
+            __ubuf__ U* indicesLocalAddr = (__ubuf__ U*)(indicesLocal.GetPhyAddr());
             asc_vf_call<ScatterUpdateSimtCalcMaskUnSort<T, U, MASK_T>>(dim3(THREAD_NUM_DETERMINISTIC), indicesCount,
                                                                        varFirstDimSize, indicesStartGmOffset,
                                                                        workspaceMaskAddr, indicesLocalAddr);

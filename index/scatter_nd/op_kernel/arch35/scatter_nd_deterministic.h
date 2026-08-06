@@ -89,14 +89,14 @@ public:
     __aicore__ inline void CopySumAndIdxIn(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void ComputeRValueAndQuantize(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void QuantizeForSum(uint64_t curRowIdx, uint32_t RCountsValue,
-                                          __local_mem__ float* updateSumAddr);
+                                          __ubuf__ float* updateSumAddr);
     __aicore__ inline void CopyQuantizedSumOutToIntWs(uint64_t RValueOffset);
     __aicore__ inline void CopyIntSumIn(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void CopyCoreLogicCoreSumIdIn(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void ComputeRValueAndDeQuantize(uint64_t loopIdx, uint64_t dataLen);
     __aicore__ inline void ComputeRValueAndDeQuantize_idxSplit(uint64_t loopIdx, uint64_t dataLen);
     __aicore__ inline void DeQuantizeForSum(uint64_t curRowIdx, uint32_t RCountsValue,
-                                            __local_mem__ int32_t* updateSumIntAddr);
+                                            __ubuf__ int32_t* updateSumIntAddr);
     __aicore__ inline void CopyOutDeQuantizedSum(uint64_t varOffset);
     __aicore__ inline void Process();
 
@@ -774,7 +774,7 @@ __aicore__ inline void ScatterNdDeterministicImpl<T, U>::ComputeRValueAndQuantiz
     LocalTensor<float> updateSumLocal = updateSumInQue_.DeQue<float>();
     LocalTensor<U> updateSumIdxLocal = updateSumIdxQueue_.DeQue<U>();
 
-    __local_mem__ float* updateSumAddr = (__local_mem__ float*)updateSumLocal.GetPhyAddr();
+    __ubuf__ float* updateSumAddr = (__ubuf__ float*)updateSumLocal.GetPhyAddr();
     auto sWaitMTEEventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
     SetFlag<HardEvent::MTE2_S>(sWaitMTEEventID);
     WaitFlag<HardEvent::MTE2_S>(sWaitMTEEventID);
@@ -839,7 +839,7 @@ static __simd_vf__ inline void QuantizeForSumVecImpl(__ubuf__ float* updateSumAd
 
 template <typename T, typename U>
 __aicore__ inline void ScatterNdDeterministicImpl<T, U>::QuantizeForSum(uint64_t curRowIdx, uint32_t RCountsValue,
-                                                                        __local_mem__ float* updateSumAddr)
+                                                                        __ubuf__ float* updateSumAddr)
 {
     LocalTensor<float> updateRValueLocal = RValueQue_.DeQue<float>();
     LocalTensor<int> updateSumIntLocal = updateSumQue_.AllocTensor<int>();
@@ -905,7 +905,7 @@ template <typename T, typename U>
 __aicore__ inline void ScatterNdDeterministicImpl<T, U>::ComputeRValueAndDeQuantize(uint64_t loopIdx, uint64_t dataLen)
 {
     LocalTensor<int> updateSumIntLocal = updateSumInQue_.DeQue<int>();
-    __local_mem__ int32_t* updateSumIntAddr = (__local_mem__ int32_t*)updateSumIntLocal.GetPhyAddr();
+    __ubuf__ int32_t* updateSumIntAddr = (__ubuf__ int32_t*)updateSumIntLocal.GetPhyAddr();
 
     for (int64_t i = 0; i < dataLen; i++) {
         uint64_t wspRValueOffset = (GetBlockIdx() * tilingData_.perCoreHandleOutputRows +
@@ -979,7 +979,7 @@ __aicore__ inline void ScatterNdDeterministicImpl<T, U>::ComputeRValueAndDeQuant
         WaitFlag<HardEvent::S_V>(vWaitSEventID);
 
         updateSumInLocal = updateSumInQue_.DeQue<int>();
-        __local_mem__ int32_t* updateSumIntAddr = (__local_mem__ int32_t*)updateSumInLocal.GetPhyAddr();
+        __ubuf__ int32_t* updateSumIntAddr = (__ubuf__ int32_t*)updateSumInLocal.GetPhyAddr();
         DeQuantizeForSum(0, RCountsValue, updateSumIntAddr);
         updateSumInQue_.FreeTensor(updateSumInLocal);
 
@@ -1032,7 +1032,7 @@ static __simd_vf__ inline void DeQuantizeForSumVecImpl(__ubuf__ int32_t* updateS
 
 template <typename T, typename U>
 __aicore__ inline void ScatterNdDeterministicImpl<T, U>::DeQuantizeForSum(uint64_t curRowIdx, uint32_t RCountsValue,
-                                                                          __local_mem__ int32_t* updateSumIntAddr)
+                                                                          __ubuf__ int32_t* updateSumIntAddr)
 {
     LocalTensor<float> updateRValueLocal = RValueQue_.DeQue<float>();
     LocalTensor<T> updateSumLocal = updateSumQue_.AllocTensor<T>();

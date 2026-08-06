@@ -127,9 +127,9 @@ template <typename INDEX_TYPE>
 __aicore__ inline uint32_t ComputeUniqueIdNum(LocalTensor<INDEX_TYPE> sortedInput,
                                               LocalTensor<int32_t> uniqueIndicesOut, int64_t dataLen)
 {
-    __local_mem__ INDEX_TYPE*
-        sortedInputAddr = (__local_mem__ INDEX_TYPE*)sortedInput[(UB_AGLIN_VALUE / sizeof(INDEX_TYPE))].GetPhyAddr();
-    __local_mem__ int32_t* uniqueIndicesAddr = (__local_mem__ int32_t*)uniqueIndicesOut.GetPhyAddr();
+    __ubuf__ INDEX_TYPE*
+        sortedInputAddr = (__ubuf__ INDEX_TYPE*)sortedInput[(UB_AGLIN_VALUE / sizeof(INDEX_TYPE))].GetPhyAddr();
+    __ubuf__ int32_t* uniqueIndicesAddr = (__ubuf__ int32_t*)uniqueIndicesOut.GetPhyAddr();
 
     constexpr int64_t vfLen = platform::GetVRegSize() / sizeof(INDEX_TYPE);
     uint16_t loopCnt = ops::CeilDiv(dataLen + 1, vfLen);

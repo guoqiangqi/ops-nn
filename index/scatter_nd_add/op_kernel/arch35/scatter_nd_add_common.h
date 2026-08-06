@@ -230,8 +230,8 @@ public:
                                            int32_t indicesLen, int32_t rankSize)
     {
         LocalTensor<U> strideLocal = strideBuf_.Get<U>();
-        __local_mem__ U* indicesLocalPtr = ((__local_mem__ U*)indicesLocal.GetPhyAddr());
-        __local_mem__ U* outOfstLocalPtr = ((__local_mem__ U*)outOfstLocal.GetPhyAddr());
+        __ubuf__ U* indicesLocalPtr = ((__ubuf__ U*)indicesLocal.GetPhyAddr());
+        __ubuf__ U* outOfstLocalPtr = ((__ubuf__ U*)outOfstLocal.GetPhyAddr());
 
         uint32_t dataLen = indicesLen;
         uint32_t vfLen = platform::GetVRegSize() / sizeof(int32_t);
@@ -271,8 +271,8 @@ public:
         return;
     }
 
-    __simd_callee__ inline void ComputeUniqueIdNumInt64(__local_mem__ CAST_T* indicesAddr,
-                                                        __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+    __simd_callee__ inline void ComputeUniqueIdNumInt64(__ubuf__ CAST_T* indicesAddr,
+                                                        __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                         int64_t dataLen)
     {
         uint32_t counter = dataLen + 1;
@@ -297,8 +297,8 @@ public:
         AscendC::MicroAPI::DataCopyUnAlignPost(uniqueIdCountsAddr, uOut);
     }
 
-    __aicore__ inline void ComputeUniqueIdNumInt32(__local_mem__ CAST_T* indicesAddr,
-                                                   __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+    __aicore__ inline void ComputeUniqueIdNumInt32(__ubuf__ CAST_T* indicesAddr,
+                                                   __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                    int64_t dataLen)
     {
         uint32_t counter = dataLen + 1;
@@ -322,8 +322,8 @@ public:
         AscendC::MicroAPI::DataCopyUnAlignPost(uniqueIdCountsAddr, uOut);
     }
 
-    __aicore__ inline void ComputeUniqueIdNumInt16(__local_mem__ CAST_T* indicesAddr,
-                                                   __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+    __aicore__ inline void ComputeUniqueIdNumInt16(__ubuf__ CAST_T* indicesAddr,
+                                                   __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                    int64_t dataLen)
     {
         uint32_t counter = dataLen + 1;
@@ -354,8 +354,8 @@ public:
         AscendC::MicroAPI::DataCopyUnAlignPost(uniqueIdCountsAddr, uOut);
     }
 
-    __aicore__ inline void ComputeUniqueIdNumUint8(__local_mem__ CAST_T* indicesAddr,
-                                                   __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+    __aicore__ inline void ComputeUniqueIdNumUint8(__ubuf__ CAST_T* indicesAddr,
+                                                   __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                    int64_t dataLen)
     {
         uint32_t counter = dataLen + 1;
@@ -404,9 +404,9 @@ public:
     __aicore__ inline uint32_t ComputeUniqueIdNum(LocalTensor<CAST_T> indicesLocal,
                                                   LocalTensor<int32_t> uniqueIdCountLocal, int64_t dataLen)
     {
-        __local_mem__ CAST_T* indicesAddr = (__local_mem__ CAST_T*)indicesLocal[(UB_AGLIN_VALUE / sizeof(CAST_T))]
+        __ubuf__ CAST_T* indicesAddr = (__ubuf__ CAST_T*)indicesLocal[(UB_AGLIN_VALUE / sizeof(CAST_T))]
                                                 .GetPhyAddr();
-        __local_mem__ int32_t* uniqueIdCountsAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
+        __ubuf__ int32_t* uniqueIdCountsAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
 
         int64_t vfLen = platform::GetVRegSize() / sizeof(CAST_T);
         uint16_t loopCnt = ops::CeilDiv(dataLen + 1, vfLen);
@@ -431,8 +431,8 @@ public:
     __aicore__ inline uint32_t ComputeUniqueIdNumDeter(LocalTensor<U> indicesLocal,
                                                        LocalTensor<int32_t> uniqueIdCountLocal, int64_t dataLen)
     {
-        __local_mem__ U* indicesAddr = (__local_mem__ U*)indicesLocal[shiftOffset_].GetPhyAddr();
-        __local_mem__ int32_t* uniqueIdCountsAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
+        __ubuf__ U* indicesAddr = (__ubuf__ U*)indicesLocal[shiftOffset_].GetPhyAddr();
+        __ubuf__ int32_t* uniqueIdCountsAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
 
         int64_t vfLen = platform::GetVRegSize() / sizeof(U);
         uint16_t loopCnt = ops::CeilDiv(dataLen + 1, vfLen);
@@ -445,7 +445,7 @@ public:
 
     __aicore__ inline void ComputeUinqueIdTimes(LocalTensor<int32_t> uniqueIdCountLocal, uint32_t uniqueIdNum)
     {
-        __local_mem__ int32_t* uniqueIdCountsAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
+        __ubuf__ int32_t* uniqueIdCountsAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
         uint32_t vfLen = platform::GetVRegSize() / sizeof(int32_t);
         uint16_t loopSize = ops::CeilDiv(uniqueIdNum, vfLen);
         ComputeUinqueIdTimesVf((__ubuf__ int32_t*)uniqueIdCountsAddr, vfLen, loopSize, uniqueIdNum);
@@ -477,8 +477,8 @@ public:
                                               LocalTensor<uint32_t> updatesOriginIdexLocal, LocalTensor<T> updatesLocal,
                                               LocalTensor<T> updateSumLocal, uint32_t uniqueIdNum, int64_t colLen)
     {
-        __local_mem__ T* updatesAddr = (__local_mem__ T*)updatesLocal.GetPhyAddr();
-        __local_mem__ float* updateSumAddr = (__local_mem__ float*)updateSumLocal.GetPhyAddr();
+        __ubuf__ T* updatesAddr = (__ubuf__ T*)updatesLocal.GetPhyAddr();
+        __ubuf__ float* updateSumAddr = (__ubuf__ float*)updateSumLocal.GetPhyAddr();
 
         uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
         int32_t loopSize = ops::CeilDiv(static_cast<uint32_t>(colLen), vfLen);
@@ -516,8 +516,8 @@ public:
                                                  LocalTensor<T> updatesLocal, LocalTensor<T> updateSumLocal,
                                                  uint32_t uniqueIdNum, int64_t colLen)
     {
-        __local_mem__ selRegType* updatesAddr = (__local_mem__ selRegType*)updatesLocal.GetPhyAddr();
-        __local_mem__ selRegType* updateSumAddr = (__local_mem__ selRegType*)updateSumLocal.GetPhyAddr();
+        __ubuf__ selRegType* updatesAddr = (__ubuf__ selRegType*)updatesLocal.GetPhyAddr();
+        __ubuf__ selRegType* updateSumAddr = (__ubuf__ selRegType*)updateSumLocal.GetPhyAddr();
 
         uint32_t vfLen = platform::GetVRegSize() / sizeof(selRegType);
         int32_t loopSize = (colLen + vfLen - 1) / vfLen;
@@ -712,8 +712,8 @@ public:
     __aicore__ inline void ExecConvertAlign(LocalTensor<T> updatesLocal, LocalTensor<float> updateSumLocal,
                                             int64_t rowLen, int64_t colLen)
     {
-        __local_mem__ T* updatesAddr = (__local_mem__ T*)updatesLocal.GetPhyAddr();
-        __local_mem__ float* updateSumAddr = (__local_mem__ float*)updateSumLocal.GetPhyAddr();
+        __ubuf__ T* updatesAddr = (__ubuf__ T*)updatesLocal.GetPhyAddr();
+        __ubuf__ float* updateSumAddr = (__ubuf__ float*)updateSumLocal.GetPhyAddr();
 
         uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
         uint16_t loopSize = ops::CeilDiv(static_cast<uint32_t>(colLen), vfLen);
@@ -779,8 +779,8 @@ public:
     __aicore__ inline void SingleColAdd(LocalTensor<COMPUTE_TYPE> updateSumLocal, int64_t colLen)
     {
         LocalTensor<T> updatesLocal = dataQueue_.DeQue<T>();
-        __local_mem__ selRegType* updatesAddr = (__local_mem__ selRegType*)updatesLocal.GetPhyAddr();
-        __local_mem__ COMPUTE_TYPE* updateSumAddr = (__local_mem__ COMPUTE_TYPE*)updateSumLocal.GetPhyAddr();
+        __ubuf__ selRegType* updatesAddr = (__ubuf__ selRegType*)updatesLocal.GetPhyAddr();
+        __ubuf__ COMPUTE_TYPE* updateSumAddr = (__ubuf__ COMPUTE_TYPE*)updateSumLocal.GetPhyAddr();
         uint32_t vfLen = platform::GetVRegSize() / sizeof(COMPUTE_TYPE);
         int32_t loopSize = (colLen + vfLen - 1) / vfLen;
         __VEC_SCOPE__

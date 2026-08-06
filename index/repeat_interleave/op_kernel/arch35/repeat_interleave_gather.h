@@ -62,13 +62,13 @@ __simd_callee__ inline void DataCopyGatherCpBatchUnalign(__ubuf__ T* xInLocalPtr
                                        (GatherIdxT)cpSize);
 
     for (uint16_t batch = 0; batch < fullBatches; batch++) {
-        AscendC::MicroAPI::DataCopyGather(vDstReg, (__local_mem__ T*)xInLocalPtr, srcIdxReg, maskFull);
+        AscendC::MicroAPI::DataCopyGather(vDstReg, (__ubuf__ T*)xInLocalPtr, srcIdxReg, maskFull);
         AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(xOutLocalPtr, vDstReg,
                                                                                                 uOut, fullOutElems);
         AscendC::MicroAPI::Adds(srcIdxReg, srcIdxReg, (GatherIdxT)offsetStep, maskIdx);
     }
     AscendC::MicroAPI::MaskReg maskTailDyn = AscendC::MicroAPI::UpdateMask<T>(sreg);
-    AscendC::MicroAPI::DataCopyGather(vDstReg, (__local_mem__ T*)xInLocalPtr, srcIdxReg, maskTailDyn);
+    AscendC::MicroAPI::DataCopyGather(vDstReg, (__ubuf__ T*)xInLocalPtr, srcIdxReg, maskTailDyn);
     AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(xOutLocalPtr, vDstReg, uOut,
                                                                                             tailOutElems);
     AscendC::MicroAPI::DataCopyUnAlignPost(xOutLocalPtr, uOut, 0);
@@ -96,7 +96,7 @@ __simd_callee__ inline void DataCopyGatherCpBatchB8(__ubuf__ T* xInLocalPtr, __u
 
     __ubuf__ uint8_t* outPtr = (__ubuf__ uint8_t*)xOutLocalPtr;
     for (uint16_t batch = 0; batch < fullBatches; batch++) {
-        AscendC::MicroAPI::DataCopyGather(vWideReg, (__local_mem__ T*)xInLocalPtr, srcIdxReg, maskFullU16);
+        AscendC::MicroAPI::DataCopyGather(vWideReg, (__ubuf__ T*)xInLocalPtr, srcIdxReg, maskFullU16);
         AscendC::MicroAPI::DeInterleave<uint8_t>(vEvenReg, vOddReg, (AscendC::MicroAPI::RegTensor<uint8_t>&)vWideReg,
                                                  (AscendC::MicroAPI::RegTensor<uint8_t>&)vWideReg);
         AscendC::MicroAPI::DataCopyUnAlign<uint8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
@@ -104,7 +104,7 @@ __simd_callee__ inline void DataCopyGatherCpBatchB8(__ubuf__ T* xInLocalPtr, __u
         AscendC::MicroAPI::Adds(srcIdxReg, srcIdxReg, (uint16_t)offsetStep, maskIdx);
     }
     AscendC::MicroAPI::MaskReg maskTailU16Dyn = AscendC::MicroAPI::UpdateMask<uint16_t>(sreg);
-    AscendC::MicroAPI::DataCopyGather(vWideReg, (__local_mem__ T*)xInLocalPtr, srcIdxReg, maskTailU16Dyn);
+    AscendC::MicroAPI::DataCopyGather(vWideReg, (__ubuf__ T*)xInLocalPtr, srcIdxReg, maskTailU16Dyn);
     AscendC::MicroAPI::DeInterleave<uint8_t>(vEvenReg, vOddReg, (AscendC::MicroAPI::RegTensor<uint8_t>&)vWideReg,
                                              (AscendC::MicroAPI::RegTensor<uint8_t>&)vWideReg);
     AscendC::MicroAPI::DataCopyUnAlign<uint8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(outPtr, vEvenReg,

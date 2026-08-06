@@ -86,7 +86,7 @@ typedef struct {
     uint16_t segCount;
     uint32_t outGmIndex;
     uint32_t xPerRowNum;
-    __local_mem__ uint32_t* sortedIdxAddr;
+    __ubuf__ uint32_t* sortedIdxAddr;
 } xAddParams;
 
 template <typename T>
@@ -270,8 +270,8 @@ __aicore__ inline void IndicesSortCast(LocalTensor<IDX_T> indicesLocal, LocalTen
 }
 
 template <typename IDX_T>
-__simd_callee__ inline void ComputeUniqueIdNumInt64(__local_mem__ IDX_T* indicesAddr,
-                                                    __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+__simd_callee__ inline void ComputeUniqueIdNumInt64(__ubuf__ IDX_T* indicesAddr,
+                                                    __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                     int64_t dataLen)
 {
     uint32_t counter = dataLen + 1;
@@ -297,8 +297,8 @@ __simd_callee__ inline void ComputeUniqueIdNumInt64(__local_mem__ IDX_T* indices
 }
 
 template <typename IDX_T>
-__simd_callee__ inline void ComputeUniqueIdNumInt32(__local_mem__ IDX_T* indicesAddr,
-                                                    __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+__simd_callee__ inline void ComputeUniqueIdNumInt32(__ubuf__ IDX_T* indicesAddr,
+                                                    __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                     int64_t dataLen)
 {
     uint32_t counter = dataLen + 1;
@@ -322,8 +322,8 @@ __simd_callee__ inline void ComputeUniqueIdNumInt32(__local_mem__ IDX_T* indices
 }
 
 template <typename IDX_T>
-__simd_callee__ inline void ComputeUniqueIdNumInt16(__local_mem__ IDX_T* indicesAddr,
-                                                    __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+__simd_callee__ inline void ComputeUniqueIdNumInt16(__ubuf__ IDX_T* indicesAddr,
+                                                    __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                     int64_t dataLen)
 {
     uint32_t counter = dataLen + 1;
@@ -355,8 +355,8 @@ __simd_callee__ inline void ComputeUniqueIdNumInt16(__local_mem__ IDX_T* indices
 }
 
 template <typename IDX_T>
-__simd_callee__ inline void ComputeUniqueIdNumUint8(__local_mem__ IDX_T* indicesAddr,
-                                                    __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+__simd_callee__ inline void ComputeUniqueIdNumUint8(__ubuf__ IDX_T* indicesAddr,
+                                                    __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                     int64_t dataLen)
 {
     uint32_t counter = dataLen + 1;

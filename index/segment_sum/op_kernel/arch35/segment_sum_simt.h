@@ -146,7 +146,7 @@ __aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_
 template <typename TX, typename Index>
 __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void Compute(__gm__ TX* xAddr, __gm__ Index* segmentIdsAddr,
                                                                   __gm__ TX* outputAddr,
-                                                                  __local_mem__ uint32_t* uniqueIdPosAddr,
+                                                                  __ubuf__ uint32_t* uniqueIdPosAddr,
                                                                   uint32_t colSize, uint32_t uniqueIdNum,
                                                                   uint32_t baseOffset, uint32_t idsNum)
 {
@@ -169,7 +169,7 @@ __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void Compute(__gm__ TX* xAd
 
 template <typename TX, typename Index>
 __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeForDeterminstic(
-    __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, __local_mem__ uint32_t* uniqueIdPosAddr,
+    __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, __ubuf__ uint32_t* uniqueIdPosAddr,
     __gm__ TX* tmpRowWs, __gm__ Index* tmpIdWs, uint32_t colSize, uint32_t uniqueIdNum, uint32_t baseOffset,
     uint32_t idsNum)
 {
@@ -238,7 +238,7 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::ProcessEachLoop(uint32_t segme
     uint32_t uniqueIdNum = GetUniqueSegIdCount(segmentIdsNum);
     asc_vf_call<Compute<TX, Index>>(dim3{threadNum, threadBlock}, (__gm__ TX*)xGm.GetPhyAddr(),
                                     (__gm__ Index*)segmentIdsGm.GetPhyAddr(), (__gm__ TX*)outputGm.GetPhyAddr(),
-                                    (__local_mem__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()), tilingData_->innerDim,
+                                    (__ubuf__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()), tilingData_->innerDim,
                                     uniqueIdNum, baseOffset, segmentIdsNum);
 }
 
@@ -253,7 +253,7 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::ProcessEachLoopForDeterminstic
     uint32_t uniqueIdNum = GetUniqueSegIdCount(segmentIdsNum);
     asc_vf_call<ComputeForDeterminstic<TX, Index>>(
         dim3{threadNum, threadBlock}, (__gm__ TX*)xGm.GetPhyAddr(), (__gm__ Index*)segmentIdsGm.GetPhyAddr(),
-        (__gm__ TX*)outputGm.GetPhyAddr(), (__local_mem__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()),
+        (__gm__ TX*)outputGm.GetPhyAddr(), (__ubuf__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()),
         (__gm__ TX*)tmpRowWs.GetPhyAddr(), (__gm__ Index*)tmpIdWs.GetPhyAddr(), tilingData_->innerDim, uniqueIdNum,
         baseOffset, segmentIdsNum);
     SyncAll(); // wait for all core write ws

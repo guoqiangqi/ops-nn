@@ -212,10 +212,10 @@ template <typename T>
 __aicore__ inline void AvgPoolBigKernel<T>::CopyResultToUb(int64_t curIdx)
 {
     LocalTensor<T> uboutLocal = uBOutput_.Get<T>();
-    __local_mem__ T* dstAddr = (__local_mem__ T*)uboutLocal.GetPhyAddr() + curIdx;
+    __ubuf__ T* dstAddr = (__ubuf__ T*)uboutLocal.GetPhyAddr() + curIdx;
 
     LocalTensor<T> ubResult = ubLoopResult_.Get<T>();
-    __local_mem__ T* srcAddr = (__local_mem__ T*)ubResult.GetPhyAddr();
+    __ubuf__ T* srcAddr = (__ubuf__ T*)ubResult.GetPhyAddr();
 
     __VEC_SCOPE__
     {
@@ -322,13 +322,13 @@ __aicore__ inline void AvgPoolBigKernel<T>::InitOutLocal(int32_t localCurIdx)
         return;
     }
     LocalTensor<T> avgOutLocal = uBOutput_.Get<T>();
-    __local_mem__ T* dstAddr = (__local_mem__ T*)avgOutLocal.GetPhyAddr();
+    __ubuf__ T* dstAddr = (__ubuf__ T*)avgOutLocal.GetPhyAddr();
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
     uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
     uint32_t num = maxLocalLen;
 
     T zero = T(0);
-    __local_mem__ T* addr = (__local_mem__ T*)dstAddr;
+    __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<T> v0;

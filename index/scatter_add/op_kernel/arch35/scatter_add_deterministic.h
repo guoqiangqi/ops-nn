@@ -74,12 +74,12 @@ public:
     __aicore__ inline void CopySumAndIdxIn(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void ComputeRValueAndQuantize(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void QuantizeForSum(uint64_t curRowIdx, uint32_t RCountsValue,
-                                          __local_mem__ float* updateSumAddr);
+                                          __ubuf__ float* updateSumAddr);
     __aicore__ inline void CopyQuantizedSumOutToIntWs(uint64_t RValueOffset);
     __aicore__ inline void CopyIntSumIn(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void ComputeRValueAndDeQuantize(uint64_t loopIdx, uint64_t dataLen);
     __aicore__ inline void DeQuantizeForSum(uint64_t curRowIdx, uint32_t RCountsValue,
-                                            __local_mem__ int32_t* updateSumIntAddr);
+                                            __ubuf__ int32_t* updateSumIntAddr);
     __aicore__ inline void CopyOutDeQuantizedSum(uint64_t varOffset);
     __aicore__ inline void CopyIdxIn(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void ComputeRValueAndDeQuantizePro(uint64_t loopIdx, uint64_t dataLen);
@@ -288,8 +288,8 @@ __aicore__ inline void ScatterAddDeterministicImpl<T, U, scatterOp>::CopyInIndic
 }
 
 template <typename U>
-__simd_vf__ inline void ComputeUniqueIdNumVf(__local_mem__ U* sortedIndicesAddr,
-                                             __local_mem__ int32_t* uniqueIdCountsAddr, uint32_t vfLen,
+__simd_vf__ inline void ComputeUniqueIdNumVf(__ubuf__ U* sortedIndicesAddr,
+                                             __ubuf__ int32_t* uniqueIdCountsAddr, uint32_t vfLen,
                                              uint16_t loopCnt, uint32_t counter)
 {
     AscendC::MicroAPI::RegTensor<int32_t> orderReg;
@@ -334,9 +334,9 @@ __aicore__ inline void ScatterAddDeterministicImpl<T, U, scatterOp>::ComputeUniq
     LocalTensor<U> updateSumIdxLocal = updateSumIdxQueue_.AllocTensor<U>();
     LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountLocalU.template ReinterpretCast<int32_t>();
 
-    __local_mem__ U* sortedIndicesAddr = (__local_mem__ U*)sortedIndicesLocal[shiftOffset_].GetPhyAddr();
-    __local_mem__ int32_t* uniqueIdCountsAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
-    __local_mem__ U* updateSumIdxAddr = (__local_mem__ U*)updateSumIdxLocal.GetPhyAddr();
+    __ubuf__ U* sortedIndicesAddr = (__ubuf__ U*)sortedIndicesLocal[shiftOffset_].GetPhyAddr();
+    __ubuf__ int32_t* uniqueIdCountsAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
+    __ubuf__ U* updateSumIdxAddr = (__ubuf__ U*)updateSumIdxLocal.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(U);
     uint16_t loopCnt = ops::CeilDiv(dataLen + 1, vfLen);
@@ -357,7 +357,7 @@ __aicore__ inline void ScatterAddDeterministicImpl<T, U, scatterOp>::ComputeUniq
     updateSumIdxQueue_.EnQue(updateSumIdxLocal);
 }
 
-__simd_vf__ inline void ComputeUinqueIdTimesVf(__local_mem__ int32_t* uniqueIdCountsAddr, uint32_t uniqueIdNum,
+__simd_vf__ inline void ComputeUinqueIdTimesVf(__ubuf__ int32_t* uniqueIdCountsAddr, uint32_t uniqueIdNum,
                                                uint32_t vfLen, uint16_t loopSize)
 {
     AscendC::MicroAPI::RegTensor<int32_t> preReg;
@@ -384,7 +384,7 @@ __aicore__ inline void ScatterAddDeterministicImpl<T, U, scatterOp>::ComputeUinq
     LocalTensor<U>& uniqueIdCountLocalU, uint32_t uniqueIdNum)
 {
     LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountLocalU.template ReinterpretCast<int32_t>();
-    __local_mem__ int32_t* uniqueIdCountsAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
+    __ubuf__ int32_t* uniqueIdCountsAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
 
     // compute repeated num of each id
     uint32_t vfLen = platform::GetVRegSize() / sizeof(uint32_t);
@@ -394,9 +394,9 @@ __aicore__ inline void ScatterAddDeterministicImpl<T, U, scatterOp>::ComputeUinq
 }
 
 template <typename T>
-__simd_vf__ inline void ComputeSumVf(__local_mem__ T* updatesAddr, __local_mem__ float* updateSumAddr,
-                                     __local_mem__ uint32_t* uniqueIdCountAddr,
-                                     __local_mem__ uint32_t* updatesOriginIdexAddr, uint64_t totalCol,
+__simd_vf__ inline void ComputeSumVf(__ubuf__ T* updatesAddr, __ubuf__ float* updateSumAddr,
+                                     __ubuf__ uint32_t* uniqueIdCountAddr,
+                                     __ubuf__ uint32_t* updatesOriginIdexAddr, uint64_t totalCol,
                                      uint64_t postVarAlignSizeFp32, uint32_t uniqueIdNum, uint32_t vfLen,
                                      uint32_t vlSize, uint32_t maskLen, uint16_t loopSize)
 {
@@ -452,10 +452,10 @@ __aicore__ inline void ScatterAddDeterministicImpl<T, U, scatterOp>::ComputeSum(
     LocalTensor<float> updateSumLocal = updateSumQue_.AllocTensor<float>();
     Duplicate(updateSumLocal, static_cast<float>(0), dataLen * postVarAlignSizeFp32_);
 
-    __local_mem__ T* updatesAddr = (__local_mem__ T*)updatesLocal.GetPhyAddr();
-    __local_mem__ float* updateSumAddr = (__local_mem__ float*)updateSumLocal.GetPhyAddr();
-    __local_mem__ uint32_t* uniqueIdCountAddr = (__local_mem__ uint32_t*)uniqueIdCountLocal.GetPhyAddr();
-    __local_mem__ uint32_t* updatesOriginIdexAddr = (__local_mem__ uint32_t*)updatesOriginIdexLocal.GetPhyAddr();
+    __ubuf__ T* updatesAddr = (__ubuf__ T*)updatesLocal.GetPhyAddr();
+    __ubuf__ float* updateSumAddr = (__ubuf__ float*)updateSumLocal.GetPhyAddr();
+    __ubuf__ uint32_t* uniqueIdCountAddr = (__ubuf__ uint32_t*)uniqueIdCountLocal.GetPhyAddr();
+    __ubuf__ uint32_t* updatesOriginIdexAddr = (__ubuf__ uint32_t*)updatesOriginIdexLocal.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(T);
     uint16_t loopSize = (tilingData_.varShape[1] + vfLen - 1) / vfLen;
@@ -561,7 +561,7 @@ __aicore__ inline void ScatterAddDeterministicImpl<T, U, scatterOp>::ComputeRVal
     LocalTensor<float> updateSumLocal = updateSumInQue_.DeQue<float>();
     LocalTensor<U> updateSumIdxLocal = updateSumIdxQueue_.DeQue<U>();
 
-    __local_mem__ float* updateSumAddr = (__local_mem__ float*)updateSumLocal.GetPhyAddr();
+    __ubuf__ float* updateSumAddr = (__ubuf__ float*)updateSumLocal.GetPhyAddr();
     auto sWaitMTEEventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
     SetFlag<HardEvent::MTE2_S>(sWaitMTEEventID);
     WaitFlag<HardEvent::MTE2_S>(sWaitMTEEventID);
@@ -593,8 +593,8 @@ __aicore__ inline void ScatterAddDeterministicImpl<T, U, scatterOp>::ComputeRVal
 
 __simd_vf__ inline void QuantizeForSumVf(uint64_t postVarAlignSizeFp32, uint64_t curRowIdx, uint32_t RCountsValue,
                                          uint32_t maskLen, uint32_t vfLen, uint16_t loopCnt,
-                                         __local_mem__ float* updateSumAddr, __local_mem__ float* updatesRValueAddr,
-                                         __local_mem__ int* updateSumIntAddr)
+                                         __ubuf__ float* updateSumAddr, __ubuf__ float* updatesRValueAddr,
+                                         __ubuf__ int* updateSumIntAddr)
 {
     AscendC::MicroAPI::RegTensor<float> dataReg;
     AscendC::MicroAPI::RegTensor<float> rReg;
@@ -626,13 +626,13 @@ __simd_vf__ inline void QuantizeForSumVf(uint64_t postVarAlignSizeFp32, uint64_t
 template <typename T, typename U, uint32_t scatterOp>
 __aicore__ inline void ScatterAddDeterministicImpl<T, U, scatterOp>::QuantizeForSum(uint64_t curRowIdx,
                                                                                     uint32_t RCountsValue,
-                                                                                    __local_mem__ float* updateSumAddr)
+                                                                                    __ubuf__ float* updateSumAddr)
 {
     LocalTensor<float> updateRValueLocal = RValueQue_.DeQue<float>();
     LocalTensor<int> updateSumIntLocal = updateSumQue_.AllocTensor<int>();
 
-    __local_mem__ float* updatesRValueAddr = (__local_mem__ float*)updateRValueLocal.GetPhyAddr();
-    __local_mem__ int* updateSumIntAddr = (__local_mem__ int*)updateSumIntLocal.GetPhyAddr();
+    __ubuf__ float* updatesRValueAddr = (__ubuf__ float*)updateRValueLocal.GetPhyAddr();
+    __ubuf__ int* updateSumIntAddr = (__ubuf__ int*)updateSumIntLocal.GetPhyAddr();
 
     uint32_t maskLen = static_cast<uint32_t>(tilingData_.varShape[1]);
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
@@ -677,7 +677,7 @@ __aicore__ inline void ScatterAddDeterministicImpl<T, U, scatterOp>::ComputeRVal
                                                                                                 uint64_t dataLen)
 {
     LocalTensor<int> updateSumIntLocal = updateSumInQue_.DeQue<int>();
-    __local_mem__ int32_t* updateSumIntAddr = (__local_mem__ int32_t*)updateSumIntLocal.GetPhyAddr();
+    __ubuf__ int32_t* updateSumIntAddr = (__ubuf__ int32_t*)updateSumIntLocal.GetPhyAddr();
 
     for (int64_t i = 0; i < dataLen; i++) {
         uint64_t wspRValueOffset = (GetBlockIdx() * tilingData_.perCoreHandleRows + loopIdx * tilingData_.rowsInUb +
@@ -705,8 +705,8 @@ __aicore__ inline void ScatterAddDeterministicImpl<T, U, scatterOp>::ComputeRVal
 template <typename T>
 __simd_vf__ inline void DeQuantizeForSumVf(uint64_t postVarAlignSizeFp32, uint64_t curRowIdx, uint32_t RCountsValue,
                                            uint32_t maskLen, uint32_t vfLen, uint16_t loopCnt,
-                                           __local_mem__ T* updateSumAddr, __local_mem__ float* updatesRValueAddr,
-                                           __local_mem__ int32_t* updateSumIntAddr)
+                                           __ubuf__ T* updateSumAddr, __ubuf__ float* updatesRValueAddr,
+                                           __ubuf__ int32_t* updateSumIntAddr)
 {
     float scaling = static_cast<float>(1 << 30);
     AscendC::MicroAPI::RegTensor<float> dataReg;
@@ -747,13 +747,13 @@ __simd_vf__ inline void DeQuantizeForSumVf(uint64_t postVarAlignSizeFp32, uint64
 
 template <typename T, typename U, uint32_t scatterOp>
 __aicore__ inline void ScatterAddDeterministicImpl<T, U, scatterOp>::DeQuantizeForSum(
-    uint64_t curRowIdx, uint32_t RCountsValue, __local_mem__ int32_t* updateSumIntAddr)
+    uint64_t curRowIdx, uint32_t RCountsValue, __ubuf__ int32_t* updateSumIntAddr)
 {
     LocalTensor<float> updateRValueLocal = RValueQue_.DeQue<float>();
     LocalTensor<T> updateSumLocal = updateSumQue_.AllocTensor<T>();
 
-    __local_mem__ T* updateSumAddr = (__local_mem__ T*)updateSumLocal.GetPhyAddr();
-    __local_mem__ float* updatesRValueAddr = (__local_mem__ float*)updateRValueLocal.GetPhyAddr();
+    __ubuf__ T* updateSumAddr = (__ubuf__ T*)updateSumLocal.GetPhyAddr();
+    __ubuf__ float* updatesRValueAddr = (__ubuf__ float*)updateRValueLocal.GetPhyAddr();
 
     uint32_t maskLen = static_cast<uint32_t>(tilingData_.varShape[1]);
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
@@ -831,7 +831,7 @@ __aicore__ inline void ScatterAddDeterministicImpl<T, U, scatterOp>::ComputeRVal
         updateSumInQue_.EnQue(updateSumIntLocal);
 
         updateSumIntLocal = updateSumInQue_.DeQue<int>();
-        __local_mem__ int32_t* updateSumIntAddr = (__local_mem__ int32_t*)updateSumIntLocal.GetPhyAddr();
+        __ubuf__ int32_t* updateSumIntAddr = (__ubuf__ int32_t*)updateSumIntLocal.GetPhyAddr();
         DeQuantizeForSum(0, RCountsValue, updateSumIntAddr);
         updateSumInQue_.FreeTensor(updateSumIntLocal);
         CopyOutDeQuantizedSum(wspRValueAndIntOffset);

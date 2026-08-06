@@ -261,8 +261,8 @@ __aicore__ void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::ComputeUniqueIdNum(in
     LocalTensor<IDX_T> indicesLocal = sortIndicesQue_.Get<IDX_T>();
     LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.AllocTensor<int32_t>();
 
-    __local_mem__ IDX_T* indicesAddr = (__local_mem__ IDX_T*)indicesLocal[shiftOffset_].GetPhyAddr();
-    __local_mem__ int32_t* uniqueIdCountsAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
+    __ubuf__ IDX_T* indicesAddr = (__ubuf__ IDX_T*)indicesLocal[shiftOffset_].GetPhyAddr();
+    __ubuf__ int32_t* uniqueIdCountsAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
 
     int64_t vfLen = platform::GetVRegSize() / sizeof(IDX_T);
     uint16_t loopCnt = ops::CeilDiv(dataLen + 1, vfLen);
@@ -312,7 +312,7 @@ template <typename VAR_T, typename IDX_T>
 __aicore__ void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::ComputeUinqueIdTimes(uint32_t uniqueIdNum)
 {
     LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.DeQue<int32_t>();
-    __local_mem__ int32_t* uniqueIdCountsAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
+    __ubuf__ int32_t* uniqueIdCountsAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
 
     // compute repeated num of each id
     uint32_t vfLen = platform::GetVRegSize() / sizeof(int32_t);
@@ -360,13 +360,13 @@ __aicore__ void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::ComputeSum(uint32_t u
     LocalTensor<float> updatesCastLocal = updatesCastQue_.DeQue<float>();
     LocalTensor<float> updateSumLocal = updateSumQue_.AllocTensor<float>();
 
-    __local_mem__ float* updatesAddr = (__local_mem__ float*)updatesCastLocal.GetPhyAddr();
-    __local_mem__ float* updateSumAddr = (__local_mem__ float*)updateSumLocal.GetPhyAddr();
+    __ubuf__ float* updatesAddr = (__ubuf__ float*)updatesCastLocal.GetPhyAddr();
+    __ubuf__ float* updateSumAddr = (__ubuf__ float*)updateSumLocal.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
     int32_t loopSize = (colLen + vfLen - 1) / vfLen;
-    __local_mem__ int32_t* uniqueIdCountAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
-    __local_mem__ uint32_t* updatesOriginIdexAddr = (__local_mem__ uint32_t*)updatesOriginIdexLocal.GetPhyAddr();
+    __ubuf__ int32_t* uniqueIdCountAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
+    __ubuf__ uint32_t* updatesOriginIdexAddr = (__ubuf__ uint32_t*)updatesOriginIdexLocal.GetPhyAddr();
     ComputeSumVf(updatesAddr, updateSumAddr, uniqueIdCountAddr, updatesOriginIdexAddr, uniqueIdNum,
                  static_cast<uint32_t>(colLen), static_cast<uint16_t>(loopSize), vfLen, afterAxisAlignSize_,
                  afterAxisAlignFp32_);
@@ -524,9 +524,9 @@ __aicore__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::QuantizeForSum
     LocalTensor<float> rValueLocal = rValueQue_.DeQue<float>();
     LocalTensor<int32_t> quantaSumLocal = quantaSumQue_.AllocTensor<int32_t>();
 
-    __local_mem__ float* sumAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
-    __local_mem__ float* rValueAddr = (__local_mem__ float*)rValueLocal.GetPhyAddr();
-    __local_mem__ int32_t* quantaSumAddr = (__local_mem__ int32_t*)quantaSumLocal.GetPhyAddr();
+    __ubuf__ float* sumAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
+    __ubuf__ float* rValueAddr = (__ubuf__ float*)rValueLocal.GetPhyAddr();
+    __ubuf__ int32_t* quantaSumAddr = (__ubuf__ int32_t*)quantaSumLocal.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
     uint16_t loopCnt = (colLen + vfLen - 1) / vfLen;
@@ -685,9 +685,9 @@ __aicore__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::InverseQuantiz
     LocalTensor<float> rValueLocal = rValueQue_.DeQue<float>();
     LocalTensor<VAR_T> inverseQuantData = invQuanDataQue_.AllocTensor<VAR_T>();
 
-    __local_mem__ int32_t* sumQuanToIntAddr = (__ubuf__ int32_t*)sumQuanToIntLocal.GetPhyAddr();
-    __local_mem__ float* rValueAddr = (__ubuf__ float*)rValueLocal.GetPhyAddr();
-    __local_mem__ VAR_T* invQuantDataAddr = (__ubuf__ VAR_T*)inverseQuantData.GetPhyAddr();
+    __ubuf__ int32_t* sumQuanToIntAddr = (__ubuf__ int32_t*)sumQuanToIntLocal.GetPhyAddr();
+    __ubuf__ float* rValueAddr = (__ubuf__ float*)rValueLocal.GetPhyAddr();
+    __ubuf__ VAR_T* invQuantDataAddr = (__ubuf__ VAR_T*)inverseQuantData.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(int32_t);
     uint16_t loopCnt = (colLen + vfLen - 1) / vfLen;
