@@ -127,7 +127,7 @@ Threshold 为 float32 `2^-13`、float16 `2^-10`、bfloat16 `2^-7`。
 
 ### 5.5 预期结果
 
-```
+```text
 total: pass=97909 fail=0 error=0
 float32   tol=1e-04 | pass=32637 fail=0 worstRel=3.233e-07 worstAbs=1.192e-07
 float16   tol=1e-03 | pass=32636 fail=0 worstRel=0.000e+00 worstAbs=0.000e+00
@@ -154,7 +154,7 @@ shape 池加入 4095 ~ 33000 的大 shape 以覆盖非首 tile 场景，非有�
 
 实测结果（golden 固定单线程 PyTorch，见下方说明）：
 
-```
+```text
 run D  total =  6500000   pass =  6500000   fail = 0   error = 0
 run E  total = 10000000   pass =  9999999   fail = 1   error = 0   耗时 3375s
 -----------------------------------------------------------------
@@ -213,7 +213,7 @@ golden 因线程数改变的 1884 个用例（0.377%）中，以 float64 精确�
 **单线程 golden 更准 1253 例（66.5%）**、多线程更准 631 例（33.5%）、无相等。
 典型样例（bf16 在 10279 附近 ulp=64、网格点 10240/10304、中点 10272，精确值 10279.47）：
 
-```
+```text
 id=914881823 bfloat16 sum N=33000 delta=1.0
   单线程 golden = 10304.0（正确）   多线程 golden = 10240.0（偏 1 ulp）   float64 = 10279.4662
 ```
@@ -281,7 +281,7 @@ python3 verify/remote_src/parse_msprof.py ./prof
 且 FP16/BF16 升 FP32 后需处理 2 倍元素数，实测为 compute bound。
 任务书要求「达到 80% 的 compute bound 或者 memory bound」，故按每个用例的**主导瓶颈**判定：
 
-```
+```text
 memory 达成率  = aiv_mte2_time / Task Duration
 compute 达成率 = aiv_vec_time  / Task Duration
 有效带宽       = (读字节 + 写字节) / Task Duration
