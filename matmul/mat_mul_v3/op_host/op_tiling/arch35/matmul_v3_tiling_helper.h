@@ -48,7 +48,7 @@ public:
         uint32_t srcNdStride;
         uint32_t rowStride;
     };
-    static SliceInfo GetSliceInfo(const gert::TilingContext* context, uint32_t baseM);
+    static SliceInfo GetSliceInfo(const gert::TilingContext* context, uint32_t baseM, bool isATrans);
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling
