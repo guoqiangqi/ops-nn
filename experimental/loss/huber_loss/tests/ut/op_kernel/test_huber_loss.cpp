@@ -177,8 +177,8 @@ std::vector<float> Golden(const std::vector<float>& input, const std::vector<flo
 
 // alignElements 为核切分粒度（host 侧真实取值为 512B/elemBytes）。
 // 默认取 1，使小 shape 用例仍能按元素细粒度切分出多核，覆盖 kernel 的通用切分与夹取逻辑。
-HuberLossTilingData BuildTiling(uint32_t total, uint32_t blockNum, uint32_t tileDataNum, float delta,
-                                int32_t reduction, uint32_t alignElements = 1)
+HuberLossTilingData BuildTiling(uint32_t total, uint32_t blockNum, uint32_t tileDataNum, float delta, int32_t reduction,
+                                uint32_t alignElements = 1)
 {
     HuberLossTilingData data{};
     const uint32_t alignedBlocks = (total + alignElements - 1) / alignElements;
@@ -204,8 +204,7 @@ HuberLossTilingData BuildTiling(uint32_t total, uint32_t blockNum, uint32_t tile
 
 template <typename Storage>
 void RunCase(const std::vector<float>& inputHost, const std::vector<float>& targetHost, float delta,
-             int32_t reduction = 0, uint32_t blockNum = 1, uint32_t tileDataNum = 32,
-             uint32_t alignElements = 1)
+             int32_t reduction = 0, uint32_t blockNum = 1, uint32_t tileDataNum = 32, uint32_t alignElements = 1)
 {
     ASSERT_EQ(inputHost.size(), targetHost.size());
     ASSERT_FALSE(inputHost.empty());
@@ -250,8 +249,7 @@ void RunCase(const std::vector<float>& inputHost, const std::vector<float>& targ
         // 此前写成三元表达式并在 reduction==0 分支取 expected = actual[0]（自引用），
         // 那个值从未被断言使用，属死代码。
         const float total = std::accumulate(golden.begin(), golden.end(), 0.0f);
-        const float expected =
-            reduction == 1 ? total / static_cast<float>(golden.size()) : total;
+        const float expected = reduction == 1 ? total / static_cast<float>(golden.size()) : total;
         EXPECT_NEAR(actual[0], expected, KernelTraits<Storage>::kTolerance) << "reduction=" << reduction;
     }
 
@@ -270,8 +268,8 @@ TEST(HuberLossKernelTest, Float32CoversBoundaryAndBothBranches)
 // 非零 target 的逐元素路径：e = {-2.25, -0.75, 1.0, 0.5, -1.5, 3.0, -0.25}，覆盖 >、<、= 三种关系。
 TEST(HuberLossKernelTest, Float32CoversNonZeroTarget)
 {
-    RunCase<float>({-2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 2.0f},
-                   {0.25f, -0.25f, -1.5f, -0.5f, 2.0f, -2.0f, 2.25f}, 1.0f);
+    RunCase<float>({-2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 2.0f}, {0.25f, -0.25f, -1.5f, -0.5f, 2.0f, -2.0f, 2.25f},
+                   1.0f);
 }
 
 // 低精度路径必须使用非零 target，否则 input-target 相减缺失这类错误会被掩盖。
@@ -309,10 +307,7 @@ TEST(HuberLossKernelTest, Float32HandlesVectorAlignedFullTileAndTail)
     RunCase<float>(input, target, 1.0f, 0, 1, 64);
 }
 
-TEST(HuberLossKernelTest, Float16HandlesOneElement)
-{
-    RunCase<HalfStorage>({2.0f}, {0.5f}, 1.0f);
-}
+TEST(HuberLossKernelTest, Float16HandlesOneElement) { RunCase<HalfStorage>({2.0f}, {0.5f}, 1.0f); }
 
 TEST(HuberLossKernelTest, Float32SumSingleCore)
 {
@@ -422,13 +417,7 @@ void RunEmptyReductionCase(int32_t reduction)
     AscendC::GmFree(tiling);
 }
 
-TEST(HuberLossKernelTest, EmptyTensorMeanIsNaN)
-{
-    RunEmptyReductionCase(1);
-}
+TEST(HuberLossKernelTest, EmptyTensorMeanIsNaN) { RunEmptyReductionCase(1); }
 
-TEST(HuberLossKernelTest, EmptyTensorSumIsZero)
-{
-    RunEmptyReductionCase(2);
-}
+TEST(HuberLossKernelTest, EmptyTensorSumIsZero) { RunEmptyReductionCase(2); }
 } // namespace
