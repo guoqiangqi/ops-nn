@@ -19,7 +19,7 @@
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/transdata.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "../../convolution_forward/op_host/op_api/convolution.h"
 #include "op_api/dilation.h"
 #include "level0/fill.h"
@@ -2228,7 +2228,7 @@ static bool IsW1B1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTens
         inputShape.GetDim(NCDHW_W_DIM) == 1) {
         return false;
     }
-    //是否是超大shape,超过l2cache(128MB)进行拦截
+    // 是否是超大shape,超过l2cache(128MB)进行拦截
     if (IsGreaterL2Cache(inputTensor, params)) {
         return false;
     }

@@ -30,7 +30,7 @@
 #include "opdev/platform.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "matmul/common/op_host/math_util.h"
 
 using namespace std;

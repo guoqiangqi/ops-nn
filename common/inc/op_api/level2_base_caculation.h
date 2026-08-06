@@ -12,7 +12,7 @@
 #define LEVEL2_BASE_CALCULATION_H_
 
 #include <bitset>
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/shape_utils.h"
 #include "level0/fill.h"

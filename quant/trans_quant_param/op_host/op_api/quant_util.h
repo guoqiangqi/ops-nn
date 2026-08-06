@@ -11,7 +11,7 @@
 #define OP_API_SRC_LEVEL2_QUANT_UTIL_H_
 
 #include "aclnn/aclnn_base.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "opdev/common_types.h"
 #include "opdev/platform.h"
 
