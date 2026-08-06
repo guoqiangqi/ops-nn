@@ -5,14 +5,14 @@
 | 项目 | 内容 |
 |---|---|
 | 追踪对象 | `BiasaddConvFusionPass` |
-| 行为基线 | `biasadd_conv_fusion_behavior_contract.md` v2.3，Frozen，2026-07-25 |
-| 设计基线 | `biasadd_conv_fusion_sd.md` v1.0，Frozen，2026-07-26 |
-| UT 缺口基线 | `biasadd_conv_fusion_ut_gap_matrix.md`，初始 52 个 BiasAdd-Conv 用例，2026-07-26 |
-| 旧行为证据 | `biasadd_conv_fusion_old_behavior_evidence.md` v1.0 |
+| 行为基线 | `biasadd_conv_fusion_behavior_contract.md` v2.7，Candidate，待审定 |
+| 设计基线 | `biasadd_conv_fusion_sd.md` v1.3，Candidate |
+| UT 缺口基线 | `biasadd_conv_fusion_ut_gap_matrix.md`，behavior contract v2.7 增量基线，2026-07-27 |
+| 旧行为证据 | `biasadd_conv_fusion_old_behavior_evidence.md` v1.1 |
 | 当前实现 | `op_graph/fusion_pass/biasadd_conv_fusion_pass.cpp` |
 | 当前正式 UT | `tests/ut/op_graph/test_biasadd_conv_fusion_pass.cpp`，69 个 BiasAdd-Conv 用例 |
-| 本次范围 | 对剩余“部分覆盖”逐项做风险/分支/参数分类，补充 P0 定向 UT，并修复一个由 UT 暴露的 P0 安全分支；冻结需求和 SD 不变 |
-| 记录日期 | 2026-07-26 |
+| 本次范围 | 同步 v2.7/v1.3 的当前输入域、R 两输入/唯一 bias weight 候选、Pattern/Replacement 及对应 UT 追踪；不修改生产代码和 UT |
+| 记录日期 | 2026-07-27 |
 
 ## 2. 验收结果和状态定义
 
@@ -101,8 +101,8 @@ LD_LIBRARY_PATH="$PWD/build/tests/ut/op_host:${LD_LIBRARY_PATH}" \
 
 | ID | 冻结行为 | SD | 当前 UT | UT 结果 | 覆盖状态及说明 |
 |---|---|---|---|---|---|
-| R-01 | Const/Const-backed bias rank1 fp16 + 非 Const-backed Data shape 必须融合 | 5.5 | `p0RModeReshapeMultiConsumerMustFuse` | PASS | 部分覆盖：fp16 和多消费者已覆盖，缺少单消费者目标结构和完整描述断言 |
-| R-02 | Const/Const-backed bias rank1 fp32 + 非 Const-backed Data shape 必须融合 | 5.5 | `p0RModeDirectConstBiasDataShapeMustFuse` | PASS | 部分覆盖：fp32正例已覆盖，未逐项检查 output/shape/旁路语义 |
+| R-01 | Const/Const-backed bias rank1 fp16 + 已存在且不形成第二 bias weight 候选的 shape 输入必须融合 | 5.5 | `p0RModeReshapeMultiConsumerMustFuse` | PASS | 部分覆盖：fp16 和多消费者已覆盖，缺少单消费者目标结构和完整描述断言；旧证据 `OLD-D-025/026/031/034` |
+| R-02 | Const/Const-backed bias rank1 fp32 + 已存在且不形成第二 bias weight 候选的 shape 输入必须融合 | 5.5 | `p0RModeDirectConstBiasDataShapeMustFuse` | PASS | 部分覆盖：fp32正例已覆盖，未逐项检查 output/shape/旁路语义；旧证据 `OLD-D-025/026/031/034` |
 | R-03 | R 的 bias 直接来自 Data 时拒绝 | 5.5 | `conv3dAddReshapeDataFail`、`p0Conv3dAddReshapeDataBiasMustNotFuse` | PASS | 部分覆盖：代表性 Data 来源已覆盖，仍缺少更多 shape/dtype 参数组合 |
 | R-04a | Const bias + 直接 Const shape 拒绝 | 5.5 | `p0Conv3dAddReshapeBothConstMustNotFuse` | PASS | 部分覆盖：拒绝和快照已覆盖，仍缺少其他拓扑参数组合 |
 | R-04b | Const bias + 父图 Const 映射 Data shape 拒绝 | 5.5 | `p0RModeParentConstShapeMustNotFuse` | PASS | 部分覆盖：代表来源和快照已覆盖，仍缺少其他拓扑参数组合 |
@@ -112,21 +112,21 @@ LD_LIBRARY_PATH="$PWD/build/tests/ut/op_host:${LD_LIBRARY_PATH}" \
 | R-06 | R bias rank1 含 -1/-2/其他负数必须拒绝 | 5.5 | `p0RModeDynamicBiasMustNotFuse`、`p0RRankAndNegativeShapeMatrixMustNotFuse` | PASS | 已覆盖 -1/-2/其他负数 |
 | R-07 | R 的 Add 输入交换必须拒绝 | 5.5 | `p0RModeReshapeTailInputOrderMustNotFuse` | PASS | 已覆盖：输入顺序和原图快照 |
 | R-08 | Reshape 有 Add 外其他消费者时融合，旁路保留 | 5.5/6.1 | `p0RModeReshapeMultiConsumerMustFuse` | PASS | 部分覆盖：Identity 旁路已验证，未验证 Reshape 直接图输出和逐字段描述 |
-| R-09 | R 拓扑、shape 或必要描述不完整时拒绝 | 5.5 | `p0ConvOutputDescMissingMustNotFuse`、`p0BiasOutputDescMissingMustNotFuse`、`p0TailMissingInputMustNotFuse`、`p0RShapeInputMissingMustNotFuse` | PASS | 部分覆盖：必要描述、Tail 输入和 Reshape shape 缺失已覆盖，仍保留中间节点/其他缺失组合 |
+| R-09 | R 拓扑、Reshape.input0/input1 缺失、bias weight 候选不是恰好一个或必要描述不完整时拒绝 | 5.5 | `p0ConvOutputDescMissingMustNotFuse`、`p0BiasOutputDescMissingMustNotFuse`、`p0TailMissingInputMustNotFuse`、`p0RShapeInputMissingMustNotFuse` | PASS | 部分覆盖：必要描述、Tail 输入和 Reshape shape 缺失已覆盖，仍保留中间节点/候选不唯一组合；旧证据 `OLD-D-025/031/050` |
 
 ### 3.5 G：融合后目标图
 
 | ID | 目标要求 | SD | 当前 UT | UT 结果 | 覆盖状态及说明 |
 |---|---|---|---|---|---|
-| G-01 | x、filter、offset_w 的语义端口保持 | 6.2/7 | `conv2dWithOffsetWBiasAddSuccess`、多个 Const 正例 | PASS | 部分覆盖：offset_w input3 有例，缺少三种 Conv 的完整端口矩阵 |
+| G-01 | x、filter 及当前输入域内合法输入的语义端口保持 | 6.2/7 | 多个 Const 正例 | PASS | 部分覆盖：缺少三种 Conv 的完整端口矩阵；历史 `conv2dWithOffsetWBiasAddSuccess` 不属于当前输入域 |
 | G-02 | bias 必须接 target Conv input2，来源端口语义正确 | 6.2/7 | `conv2dBiasAddConstSuccess`、`conv2dMultiDimBiasSuccess`、`p0FixpipeAddDataMustFuse`、`p0RModeDirectConstBiasDataShapeMustFuse` | PASS | 部分覆盖：多个模式检查 input2，但没有所有模式和源 output index 的完整断言 |
 | G-03 | `matmul_has_bias=true` | 6.3/7 | `conv2dBiasAddConstSuccess`、`conv2dAddConstSuccess`、`conv3dBiasAddConstSuccess`、`conv2dBiasAddVariableSuccess`、`matmulHasBiasAndNamePreservation` | PASS | 部分覆盖：Conv2D/Conv3D/T 模式有例，Depthwise/P 完整属性断言缺失 |
 | G-04 | Tail 全部下游改接 Conv | 8.1/10.1 | `conv2dBiasAddMultiConsumersSuccess` | PASS | 部分覆盖：两个下游和图输出有代表例，未覆盖 Add、Tail 图输出和所有端口 |
-| G-05 | Tail 为图输出时 Conv 成为对应图输出 | 8.1 | `p0TailGraphOutputMustFuse` | PASS | 已覆盖：Conv 输出连接到 `NetOutput` |
-| G-06 | R Reshape 旁路和图输出保持 | 8.2 | `p0RModeReshapeMultiConsumerMustFuse` | PASS | 部分覆盖：旁路 Identity 已验证，R Reshape 直接图输出缺失 |
+| G-05 | Tail 为图输出且可安全迁移时 Conv 成为对应图输出；否则拒绝 | 8.1 | `p0TailGraphOutputMustFuse` | PASS | 已覆盖可迁移代表例；无法安全迁移的拒绝边界仍需专门 UT |
+| G-06 | R Reshape 旁路和图输出在可安全保持时等价 | 8.2 | `p0RModeReshapeMultiConsumerMustFuse` | PASS | 部分覆盖：旁路 Identity 已验证，R Reshape 直接图输出及不安全边界缺失 |
 | G-07 | C 高维 bias 经 InferShape 后仍为 `[C]` | 6.4/7 | `p0ConstHighRankBiasShapeMustBeNormalized` | PASS | 部分覆盖：目标 shape `[64]` 已断言，origin shape/format/dtype 未逐字段断言 |
 | G-08 | Conv 属性和类型差异保持 | 6.3 | `matmulHasBiasAndNamePreservation`、`p0ConvImplModeAttrMustBePreserved`、基础成功用例 | PASS | 部分覆盖：主要属性和 `_op_impl_mode_enum` 有例，dilations/groups/offset_x/padding/auto_pad 矩阵缺失 |
-| G-09 | 输入、输出、bias、offset_w 五类 TensorDesc 逐字段保持 | 6.4 | `p0TensorDescFieldsMustBePreserved` | PASS | 已覆盖：shape、origin shape、dtype、format、origin format |
+| G-09 | 输入、输出、bias TensorDesc 逐字段保持 | 6.4 | `p0TensorDescFieldsMustBePreserved` | PASS | 已覆盖：shape、origin shape、dtype、format、origin format；不验收输入域外 offset TensorDesc |
 | G-10 | 失败路径原图逐字段不变 | 6.5/10.2 | `RunPass()` 对全部拒绝用例统一调用快照比较 | PASS | 已覆盖当前 UT 范围：节点、边、控制边、相关属性、描述、payload、叶输出 |
 | G-11 | 共享 bias/Reshape/shape 来源的其他消费者保持 | 8.2 | `p0RModeReshapeMultiConsumerMustFuse` | PASS | 已覆盖：Reshape、bias、shape 三类共享来源消费者均保留 |
 
@@ -166,7 +166,7 @@ LD_LIBRARY_PATH="$PWD/build/tests/ut/op_host:${LD_LIBRARY_PATH}" \
 | R-04b | 否 | 中 | 参数组合 | 父图 Const shape 与直接 Const shape 同属 R 的 shape 来源拒绝条件，已有代表例。 |
 | R-08 | 否 | 中 | 参数组合 | 双输出 Pattern 已通过 Reshape 外部消费者验证；Reshape 直接图输出只是同一边界变体。 |
 | R-09 | 是 | 高 | 定向 UT | shape 输入缺失会影响 Pattern/Meet 的空指针安全，已新增 `p0RShapeInputMissingMustNotFuse`；其他缺失组合沿用公共拒绝路径。 |
-| G-01 | 否 | 中 | 参数组合 | offset_w 的 input3 已验证；三种 Conv 的端口保持由相同语义映射完成，不穷举。 |
+| G-01 | 否 | 中 | 参数组合 | 当前输入域只验收 x/filter 及实际存在的合法输入；历史 offset 用例不构成本规则正例。旧证据为 `OLD-D-002`、`OLD-D-047`。 |
 | G-02 | 否 | 高 | 参数组合 | input2 由 boundary port 按真实节点/端口映射，多个模式已有正例；缺少的源 output index 不是新分支。 |
 | G-03 | 否 | 中 | 参数组合 | `matmul_has_bias` 在 C、T、Conv3D 已验证；Depthwise/P 只改变节点类型或来源模式。 |
 | G-04 | 否 | 高 | 参数组合 | Tail 下游改接由统一边界替换完成，已有多消费者和图输出正例；Add/BiasAdd 组合不改变替换算法。 |
@@ -210,13 +210,13 @@ LD_LIBRARY_PATH="$PWD/build/tests/ut/op_host:${LD_LIBRARY_PATH}" \
 | NF-010 | Conv 有 Tail 之外的直接数据消费者 | `conv2dMultiConsumersFail` | 已覆盖 |
 | NF-011 | Add + Variable | T-04；`conv2dAddVariableFail`、`conv3dAddReshapeVariableFail` | 已覆盖代表性场景 |
 | NF-012 | bias 来源无法归入 T/C/R/P | R-03、R-09；`conv3dAddReshapeVariableFail`、`p0UnsupportedBiasIntermediateMustNotFuse` | 部分覆盖，已覆盖直接 Data、Variable 和代表性未列出 bias 中间节点，仍不枚举所有未知来源 |
-| NF-013 | C/R 无法取得唯一完整非空 bias Tensor 或描述 | C-09、R-09 | 部分覆盖，payload/描述缺失已验证，候选不唯一未单独构造 |
+| NF-013 | C/R 无法取得唯一完整非空 bias Tensor 或描述；R 的 shape 不得形成第二 bias weight 候选 | C-09、R-09；`OLD-D-031`、`OLD-D-034` | 部分覆盖，payload/描述缺失已验证，R 候选不唯一未单独构造 |
 | NF-014 | 一维 Const 的 format 无法映射或 C!=Cout | C-04、C-10 | 部分覆盖，Conv2D 已有 format 矩阵，Depthwise format 矩阵未单独覆盖 |
 | NF-016 | 非一维 Const 含未知或非法维度 | C-07；`p0ConstNegativeShapeMustNotFuse` | 已覆盖 -1/-2/其他负数 |
 | NF-017 | 非一维 Const 的 1 维数量小于4 | C-06；`p0ConstRankMatrixMustNotFuse` | 已覆盖代表性 rank |
 | NF-018 | R bias rank 不是1 | R-05；`p0RModeRank4BiasMustNotFuse`、`p0RRankAndNegativeShapeMatrixMustNotFuse` | 已覆盖主要 rank |
 | NF-019 | R bias dtype 不是 fp16/fp32 | R-09；`conv3dAddReshapeWrongDtypeFail` | 已覆盖 |
-| NF-020 | R shape 输入不是合规非 Const-mapped Data 或缺失/无效 | R-04、R-09；`p0RShapeInputMissingMustNotFuse` | 已覆盖主要来源和缺失场景 |
+| NF-020 | R shape 输入缺失，或形成第二 bias weight 候选 | R-04、R-09；`OLD-D-025`、`OLD-D-031`、`p0RShapeInputMissingMustNotFuse` | 已覆盖主要来源和缺失场景；不再把 shape 来源机械限定为 Data |
 | NF-021 | Const/Const-backed bias 与 shape 的四种组合 | R-04a～R-04d | 已覆盖四种组合 |
 | NF-022 | 非 FixPipe Data Placeholder | CP-06；`conv2dBiasAddDataNoFixpipeFail`、`platformQueryFailureFail` | 已覆盖代表性平台失败 |
 | NF-023 | Conv3D + Data Placeholder | CP-07；`p0Conv3dDirectDataMustNotFuse` | 已覆盖 |
@@ -249,7 +249,7 @@ LD_LIBRARY_PATH="$PWD/build/tests/ut/op_host:${LD_LIBRARY_PATH}" \
 | 11 | `conv3dBiasAddConstSuccess` | SUCCESS | PASS | C-03/G-03 |
 | 12 | `conv2dMultiDimBiasSuccess` | SUCCESS | PASS | C-08/G-02/G-07 |
 | 13 | `conv2dMultiDimBiasInsufficientOnesFail` | GRAPH_NOT_CHANGED | PASS | C-06 |
-| 14 | `conv2dWithOffsetWBiasAddSuccess` | SUCCESS | PASS | G-01 |
+| 14 | `conv2dWithOffsetWBiasAddSuccess` | SUCCESS | PASS | 历史输入域外用例；不计入当前 G-01 验收 |
 | 15 | `p0Conv3dAddReshapeDataBiasMustNotFuse` | GRAPH_NOT_CHANGED | PASS | R-03/CP-07 |
 | 16 | `p0Conv3dAddReshapeBothConstMustNotFuse` | GRAPH_NOT_CHANGED | PASS | R-04a |
 | 17 | `conv3dAddReshapeVariableFail` | GRAPH_NOT_CHANGED | PASS | R-09/NF-012 |
@@ -324,7 +324,7 @@ LD_LIBRARY_PATH="$PWD/build/tests/ut/op_host:${LD_LIBRARY_PATH}" \
    - R 中间拓扑和 shape 语义缺失的更多变体；
    - P1 属性特性和外部融合开关集成测试。
 4. 当前 73 项通过证明的是“当前实现通过已登记的单元测试和结构断言”，不等同于已经完成 P1 真实平台特性验证。
-5. 本轮只对生产代码增加了一个 P0 安全修复：父图 Const payload 读取失败时不得降级为 P；未修改冻结需求文档或 SD。NF 映射和说明修订不改变代码与 UT 基线。
+5. 本轮只对生产代码增加了一个 P0 安全修复：父图 Const payload 读取失败时不得降级为 P；本次文档增量同步 v2.7/v1.3 的当前输入域及 R 两输入/唯一 bias weight 候选说明，未修改代码与 UT 基线。
 
 ## 6. P0 代码和 UT 基线冻结
 

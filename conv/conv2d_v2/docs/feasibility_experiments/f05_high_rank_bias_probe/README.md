@@ -1,14 +1,18 @@
-# F-05 高维 Const bias 首轮实验
+# F-05 高维 Const bias 描述恢复机制实验
 
 ## 实验问题
 
-对以下冻结正例执行实际 `PatternFusionPass` 替换：
+对以下历史机制样本执行实际 `PatternFusionPass` 替换：
 
 ```text
 Conv2D -> Add <- Const [1, 1, 1, 1, C]
                    |
                    +-> Identity -> 第二个图输出
 ```
+
+按 behavior contract v2.5 复核后，该图不能仅凭 `C == Cout` 证明 Add 的实际广播只沿 Conv 输出通道轴，
+因此本 README **不再把它称为冻结融合正例**。实验只回答：假设候选已经通过 MeetRequirements 的全部语义检查，
+Replacement 能否在不改变共享 Const 和其他消费者的前提下恢复新 Conv bias `[C]` 描述。
 
 只比较两个规范化时点：
 
@@ -55,6 +59,8 @@ postInferNormalizeRestorePassed=true
 frameworkPathAvailable=true
 ```
 
-结论：InferShape 会覆盖此前设置的新 Conv bias `[C]` 描述；在 InferShape 后恢复 `[C]` 可以满足本实验全部验收项，同时不会改变共享 Const 和另一消费者。F-05 已找到框架可行路径，但该首轮单场景实验尚不能代替完整高维 bias 行为矩阵。
+结论：InferShape 会覆盖此前设置的新 Conv bias `[C]` 描述；在 InferShape 后恢复 `[C]` 可以满足本实验全部机制验收项，
+同时不会改变共享 Const 和另一消费者。F-05 已找到描述恢复的框架可行路径，但不证明该历史输入图应融合，也不能代替
+v2.5 的 Add/BiasAdd 通道语义、高维 shape、逻辑元素数、payload 或完整行为矩阵 UT。
 
 运行时出现的 `DrvMngGetConsoleLogLevel failed. (ret=4)` 是当前环境日志级别查询提示，不影响断言或退出码。

@@ -1,30 +1,32 @@
-# BiasAdd-Conv UT 缺口表（冻结需求 2.3）
+# BiasAdd-Conv UT 缺口表（behavior contract 2.7 Candidate）
 
 ## 1. 用途和基线
 
 | 项目 | 内容 |
 |---|---|
-| 冻结需求 | `biasadd_conv_fusion_behavior_contract.md` 2.3 Frozen |
-| 旧行为证据 | `biasadd_conv_fusion_old_behavior_evidence.md` 1.0 Frozen |
+| 冻结需求 | `biasadd_conv_fusion_behavior_contract.md` 2.7 Candidate |
+| 旧行为证据 | `biasadd_conv_fusion_old_behavior_evidence.md` 1.1 Frozen |
 | 当前实现差异 | `biasadd_conv_fusion_current_implementation_diff.md` |
 | 当前正式 UT | `conv/conv2d_v2/tests/ut/op_graph/test_biasadd_conv_fusion_pass.cpp`，52 个 BiasAdd-Conv 用例 |
 | 本文状态 | 只读缺口与决策矩阵；不修改生产代码和 UT |
-| 审查日期 | 2026-07-26 |
+| 审查日期 | 2026-07-27 |
 
 标签：已覆盖=有基本同图同结果断言；部分=缺关键条件或目标图断言；缺失=没有对应测试；期望冲突=测试期望与冻结需求相反；集成=需要外部调度或真实平台。
 
 不融合用例必须检查原图快照（节点、数据边、控制边、描述、属性、图输出）未改变；不能只检查 Pass 返回值或 Tail 节点数量。融合用例必须检查 input2、`has_bias`、属性/描述、Tail 全部下游和图输出。
 
+平台信息获取成功是 T/C/R/P 的公共前置条件；只有 P 额外要求 FixPipe。Tail 图输出和 R Reshape 旁路只有在外部连接、图输出和描述能够安全保持时才融合，否则按反例验证原图不变。
+
 ## 2. 当前 UT 中必须先处理的期望冲突
 
-| 当前 UT | 当前写法 | 2.3 冻结结果 | 处理建议 |
+| 当前 UT | 当前写法 | 2.7 Candidate 结果 | 处理建议 |
 |---|---|---|---|
 | `p0TailInputOrderBiasAddConstMustFuse` | BiasAdd 输入为 bias/Conv，期望融合 | 交换顺序不融合 | 改成拒绝并检查原图不变 |
 | `p0TailInputOrderAddConstMustFuse` | Add 输入为 bias/Conv，期望融合 | 交换顺序不融合 | 改成拒绝并检查原图不变 |
 | `p0RModeReshapeTailInputOrderMustFuse` | R 的 Add 输入交换，期望融合 | 交换顺序不融合 | 改成拒绝并检查原图不变 |
-| `p0ConstRank4AllOnesMustNotFuse` | rank4 全1期望不融合 | 旧代码按 dim1Count>=4 可融合，2.3 为正例 | 改成融合并检查目标 bias `[1]` |
-| `conv3dAddReshapeDataFail` / `p0Conv3dAddReshapeDataBiasMustNotFuse` | Data bias 反例 | 与 2.3 一致 | 保留，补充原图快照 |
-| `p0Conv3dAddReshapeBothConstMustNotFuse` | Const bias + Const shape 不融合 | 与 2.3 一致 | 保留，补充原图快照 |
+| `p0ConstRank4AllOnesMustNotFuse` | rank4 全1期望不融合 | 旧代码按 dim1Count>=4 可融合，2.7 Candidate 为正例 | 改成融合并检查目标 bias `[1]` |
+| `conv3dAddReshapeDataFail` / `p0Conv3dAddReshapeDataBiasMustNotFuse` | Data bias 反例 | 与 2.7 Candidate 一致 | 保留，补充原图快照 |
+| `p0Conv3dAddReshapeBothConstMustNotFuse` | Const bias + Const shape 不融合 | 与 2.7 Candidate 一致 | 保留，补充原图快照 |
 
 以上是测试基线问题，不应通过修改生产代码去迎合过时的测试期望。
 
@@ -74,8 +76,8 @@
 
 | ID | 输入图 | 需求 | 当前状态 | 缺口 |
 |---|---|---|---|---|
-| R-01 | Const bias rank1 fp16 + 非 Const-mapped Data shape | 融合 | 有直接正例 | 正式固定顺序和目标描述 |
-| R-02 | Const bias rank1 fp32 | 融合 | 缺失 | dtype 正例 |
+| R-01 | Const/Const-backed bias rank1 fp16 + 已存在且不形成第二 bias weight 候选的 shape 输入 | 融合 | 有直接正例 | 正式固定 input0/input1 顺序和目标描述 |
+| R-02 | Const/Const-backed bias rank1 fp32 + 已存在且不形成第二 bias weight 候选的 shape 输入 | 融合 | 缺失 | dtype 正例和两个输入断言 |
 | R-03 | Reshape 数据输入 Data | 不融合 | 有反例 | 补原图快照 |
 | R-04a | 直接 Const bias + 直接 Const shape | 不融合 | 有直接 Const 反例 | 原图快照，确认不进入 C/P |
 | R-04b | 直接 Const bias + 父图 Const 映射 Data shape | 不融合 | 有 parent shape 探针 | 原图快照，确认不进入 C/P |
@@ -85,21 +87,26 @@
 | R-06 | bias rank1 含 -1/-2/其他负数 | 不融合 | 有 -1 一例 | -2/其他负数 |
 | R-07 | Add 输入交换 | 不融合 | 期望冲突测试 | 改为拒绝 |
 | R-08 | Reshape 有 Add 外其他消费者 | 融合，旁路保留 | 有多消费者探针 | 正式双输出 Pattern/Replacement 断言 |
-| R-09 | Conv/Tail 中间节点、shape 缺失或描述缺失 | 不融合 | 缺失 | 原图快照 |
+| R-09 | Conv/Tail 中间节点、Reshape.input0/input1 缺失、bias weight 候选不是恰好一个或必要描述缺失 | 不融合 | 缺失 | 原图快照、唯一候选和两个输入断言 |
+
+R 条目的旧 `.cc` 证据：`OLD-D-025`、`OLD-D-026`（R 的 Reshape 数据输入和 bias 来源）、
+`OLD-D-031`、`OLD-D-034`（唯一 weight 候选），`OLD-D-050`（R 描述缺失）。Reshape 的两个
+必选输入另由旧算子原型 `array_ops.h` 的 `REG_OP(Reshape)` 确认；不能将其错误表述为旧 `.cc`
+单独读取了 `input1`。
 
 ## 4. P0 目标图缺口
 
 | ID | 目标行为 | 当前状态 |
 |---|---|---|
-| G-01 | Conv input0/input1/可选 input3 语义保持 | 仅代表性成功，缺少端口矩阵 |
+| G-01 | Conv input0/input1 及当前输入域内合法输入的语义保持 | 仅代表性成功，缺少端口矩阵；历史 offset 用例不属于当前输入域（旧证据 `OLD-D-002`、`OLD-D-047`） |
 | G-02 | 确认 bias 接 Conv input2，源端口正确 | 部分覆盖；Replacement 按 boundary 下标猜测 |
 | G-03 | Conv `has_bias=true` | 有单一属性测试，需覆盖三种 Conv |
 | G-04 | 所有 Tail 下游改接 Conv，顺序/端口保持 | 多消费者只有部分覆盖 |
-| G-05 | Tail 为图输出时输出语义保持 | 缺失 |
-| G-06 | R Reshape 旁路和图输出保持 | 只有隔离探针，正式 UT 缺失 |
+| G-05 | Tail 为图输出且可安全迁移时输出语义保持；无法安全迁移时拒绝 | 缺失 |
+| G-06 | R Reshape 旁路和图输出在可安全保持时维持等价 | 只有隔离探针，正式 UT 缺失 |
 | G-07 | 高维 C 在 InferShape 后仍为 `[C]` | 有探针，须作为正式验收 |
 | G-08 | Conv 属性全部保留，含 `_op_impl_mode_enum` 和类型差异 | 只有单属性探针，缺失完整矩阵 |
-| G-09 | 输入/输出/bias/offset_w TensorDesc 保持 | 缺失逐字段断言 |
+| G-09 | 输入/输出/bias TensorDesc 保持 | 缺失逐字段断言；不验收输入域外 offset TensorDesc（旧目标仅新增 bias input2 并移除 Tail，证据 `OLD-D-042/043/047`） |
 | G-10 | 失败路径原图逐字段不变 | 多数反例只查节点数量 |
 | G-11 | 共享 bias/Reshape 来源的其他消费者保持 | 缺失或仅探针 |
 

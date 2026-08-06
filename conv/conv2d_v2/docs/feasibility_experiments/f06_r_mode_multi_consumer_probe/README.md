@@ -24,7 +24,8 @@ Data shape --/            |      |
    融合后 `Conv3D`、等价 `Reshape` 两个输出。
 
 Replacement 不调用 InferShape。本探针只隔离验证多输出映射，并从已完成推导的匹配节点复制完整
-TensorDesc；是否调用 InferShape 仍由后续 SD 根据实际注册阶段和正式实现统一决定。
+TensorDesc；SD v1.2 已要求正式 Replacement 调用 InferShape 并在必要时恢复权威描述，因此不能把本探针的简化路径
+直接复制成正式实现。
 
 ## 验收项目
 
