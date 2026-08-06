@@ -130,4 +130,9 @@ public:
 
 } // namespace optiling
 
+namespace optiling {
+ge::graphStatus Tiling4MaxPoolV3(gert::TilingContext* context);
+ge::graphStatus TilingPrepare4MaxPoolV3(gert::TilingParseContext* context);
+} // namespace optiling
+
 #endif
