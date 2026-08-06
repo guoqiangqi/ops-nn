@@ -137,6 +137,42 @@ VERDICT(official standard): PASS
 
 float16 / bfloat16 与 PyTorch CPU **逐 bit 一致**。
 
+### 5.6 扩量泛化回归（950 万用例，可选）
+
+固定用例集之外，可跑分批滚动的大规模泛化回归以降低"撞到未覆盖组合"的风险。
+每批「生成（PyTorch golden）→ 回归 → 清理」，峰值存储恒定约 260MB：
+
+```bash
+bash verify/remote/45_massive_regression.sh 100 100000 2000   # 100 批 × 10 万
+```
+
+shape 池加入 4095 ~ 33000 的大 shape 以覆盖非首 tile 场景，非有限值注入位置在张量内随机。
+
+> **磁盘注意**：脚本对失败批次会 `cp` 整份 pack 作证据（每份约 2.1G）。
+> 长跑时务必限制保留数量，否则会撑爆磁盘（实测 93 个失败批次占用 189G，
+> 导致 `Disk quota exceeded` 并使工程目录被清理）。
+
+实测结果（95 批）：
+
+```
+total = 9500000   pass = 9499637   fail = 363   error = 0
+```
+
+失败率 0.0038%，全部为 **bfloat16 归约输出的 1-ulp 量化边界分歧**：
+bf16 最坏 1 ulp 相对误差 `2^-7 = 7.8e-3` 已超过判定阈值 `4e-3`，
+且归约输出仅 1 个元素、错误率无法摊薄，故差 1 ulp 即判失败。
+该现象的定性依据（累加机制经 fp32 输出验证为 1.98e-07 且与 PyTorch 逐 bit 一致、
+本算子多数比 PyTorch 更接近 float64 真值、PyTorch 的 bf16 `sum` 用 bf16 累加器 +
+向量化 cascade 且依赖线程数不可复现）见自测报告「精度特别说明」。
+
+复现该定性结论：
+
+```bash
+bash verify/remote/58_accum_accuracy.sh      # 用 fp32/fp16 输出量化累加机制精度
+bash verify/remote/59_bf16_seed_control.sh   # 多 seed 对照
+bash verify/remote/52_bf16_sum_path.sh       # PyTorch bf16 sum 内部路径逐 bit 假设检验
+```
+
 ## 六、性能测试
 
 ### 6.1 用例设计
@@ -196,20 +232,34 @@ compute 达成率 = aiv_vec_time  / Task Duration
 
 ### 6.4 预期结果
 
-| 编号 | 主导瓶颈 | 达成率 | 判定 |
-|---|---|---|---|
-| P01 float32 none | memory | 98.8% | PASS |
-| P02 float16 none | memory | 96.6% | PASS |
-| P03 bfloat16 none | memory | 95.3% | PASS |
-| P06 bfloat16 mean/sum | compute | 87.9% | PASS |
-| P05 float16 mean/sum | compute | 86.3% | PASS |
-| P04 float32 mean/sum | compute | 68.6% | 特别说明 |
+9 个主判定用例（3 dtype × 3 reduction）**全部达标**，最低达成率 **96.0%**：
+
+| 编号 | dtype | reduction | 有效带宽(GB/s) | memory 达成率 | compute 达成率 | 主导瓶颈 | 判定 |
+|---|---|---|---|---|---|---|---|
+| P01 | float32 | none | 1157.4 | **102.7%** | 30.9% | memory | PASS |
+| P02 | float32 | mean | 1374.2 | **109.6%** | 65.4% | memory | PASS |
+| P03 | float32 | sum | 1384.4 | **110.4%** | 65.4% | memory | PASS |
+| P04 | float16 | none | 1145.7 | **101.7%** | 68.2% | memory | PASS |
+| P05 | float16 | mean | 875.1 | 69.8% | **96.0%** | compute | PASS |
+| P06 | float16 | sum | 873.2 | 69.7% | **96.0%** | compute | PASS |
+| P07 | bfloat16 | none | 1141.5 | **101.3%** | 79.7% | memory | PASS |
+| P08 | bfloat16 | mean | 776.5 | 61.9% | **96.3%** | compute | PASS |
+| P09 | bfloat16 | sum | 775.8 | 61.9% | **96.3%** | compute | PASS |
+
+memory 基线（同机、同规模、同一次会话内连续测量）：
+`aclnnAdd` **1126.5 GB/s**（读 2N + 写 N，用于 `none`）、
+`aclnnReduceSum` **1253.5 GB/s**（纯读，用于 `mean`/`sum`）、
+`aclnnAbs` **1190.8 GB/s**（读 N + 写 N，交叉参考）。
 
 同机 HBM 上界佐证：`none` 路径 768MB / 约 660us ≈ **1220 GB/s**，
-三种 dtype 的 `none` 有效带宽落在 1205~1222 GB/s 窄带内且 MTE2 活跃占比 95~99%。
+三种 dtype 的 `none` 有效带宽落在窄带内且 MTE2 活跃占比 95~99%。
 
-P04 未达 80% 的原因与优化方向见 `docs/cann-community-task-2026/self-test-report.md`
-第四节"性能特别说明"。
+> **历史口径纠正**：早期曾用 `aiv_mte2_time / Task Duration`（搬入通路活跃占比）
+> 作为 memory 达成率的分母，据此得出「float32 mean/sum 仅 68.6%，需特别说明」。
+> 该口径自相矛盾——它给出 63.7% 的同一用例有效带宽为 1382 GB/s，
+> 高于官方纯读算子 `aclnnReduceSum` 的 1253.5 GB/s。
+> 说明 `mte2_time` 反映 MTE2 指令活跃时间而非数据传输时间，不能作带宽达成率的分母。
+> 现已改为官方 aclnn 算子实测基线口径，9 个用例全部达标。
 
 ## 七、专项诊断工具
 
@@ -222,6 +272,11 @@ P04 未达 80% 的原因与优化方向见 `docs/cann-community-task-2026/self-t
 | `verify/remote_src/stall_probe.cpp` | dtype × reduction × N（到 1M）挂死边界矩阵 | 63/63 ok |
 | `verify/remote_src/probe_torch_bf16_path.py` | 逐 bit 判定 PyTorch CPU 的 fp16/bf16 运算序列 | fp16 走全程 fp32；bf16 会把 `a-b` 量化回 bf16 |
 | `verify/formula_ulp_audit.py` | `min` 重写式 vs PyTorch 原式的量化差异审计 | fp16/bf16 下逐 bit 相同；fp32 仅 delta=10 大值域有 1 bit 差异（相对误差 1.19e-07） |
+| `verify/remote_src/nonfinite_multitile_test.cpp` | Inf/NaN 落在首/中/末 tile 的专项（N=100000，约 12 tile） | 48/48 通过；据此发现并修复 Kahan 补偿遇 Inf 自毁 |
+| `verify/remote_src/gen_probe_n.py` | 按指定 N 列表生成用例（golden 由 PyTorch 生成） | 支撑末核元素数对照实验 |
+| `verify/remote/58_accum_accuracy.sh` | 用 fp32/fp16 输出量化归约累加机制本身的精度 | 累加误差 1.98e-07，且与 PyTorch **逐 bit 一致**（mismatch=0） |
+| `verify/remote/59_bf16_seed_control.sh` | 多 seed 对照，检验单 seed 对照实验的结论 | 证明「末核元素数 %64==0 则零失败」是同 seed 巧合 |
+| `verify/remote_src/probe_bf16_sum_path.py` | PyTorch bf16 `sum` 内部路径逐 bit 假设检验（6 假设 × 48 组） | `torch.sum(elem_bf16)` 命中 48/48；fp32/fp64 累加假设仅 39/48 |
 
 用法示例：
 
@@ -229,5 +284,10 @@ P04 未达 80% 的原因与优化方向见 `docs/cann-community-task-2026/self-t
 ./diag_cases /tmp/hl/cases_pack_torch 120857 104456      # 按用例 id 精确诊断
 ./sequence_probe 45                                      # 每个场景 45s 超时
 ./stall_probe 25
+./nonfinite_test
 TORCH_DEVICE_BACKEND_AUTOLOAD=0 python3 probe_torch_bf16_path.py
 ```
+
+> **方法论提示**：数值问题的对照实验必须做 seed 重复。本项目曾因单 seed 的
+> 干净对照（4 个 N，两组 0 失败、两组 4~6 失败）误判因果，
+> 换 4 个 seed 后该相关性完全消失。
