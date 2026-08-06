@@ -37,7 +37,7 @@
 #include "opdev/platform.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
-#include "op_api/aclnn_util.h"
+#include "op_api/aclnn_util_nn.h"
 #include "runtime/context.h"
 #include "convolution_backward_checker.h"
 #include "convtbc_backward_checker.h"
@@ -2228,7 +2228,7 @@ static bool IsW1B1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTens
         inputShape.GetDim(NCDHW_W_DIM) == 1) {
         return false;
     }
-    //是否是超大shape,超过l2cache(128MB)进行拦截
+    // 是否是超大shape,超过l2cache(128MB)进行拦截
     if (IsGreaterL2Cache(inputTensor, params)) {
         return false;
     }
