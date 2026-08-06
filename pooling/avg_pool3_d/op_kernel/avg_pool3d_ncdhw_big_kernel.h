@@ -392,7 +392,7 @@ __aicore__ inline float KernelAvgPool3dBigKernel<T, QUEUE_DEPTH>::CalPoolSize(in
     index.W.Compute(outputWIdx, w_, kw_, sw_, pw_, countIncludePad_);
     int64_t poolSize = divisorOverride_ ? divisorOverride_ : index.D.poolSize * index.H.poolSize * index.W.poolSize;
     float factor = 1.0f / static_cast<float>(poolSize);
-    SToVSync();
+    PoolingCommon::SToVSync();
     return factor;
 }
 

@@ -18,12 +18,10 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "pooling/common/op_kernel/pool_kernel_common.h"
 
 using namespace AscendC;
 
-__aicore__ inline uint64_t FloorValue(uint64_t x, uint64_t y) { return y == 0 ? x : x / y * y; }
-__aicore__ inline uint64_t CeilValue(uint64_t x, uint64_t y) { return y == 0 ? x : (x + y - 1) / y * y; }
-__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y) { return y == 0 ? x : (x + y - 1) / y; }
 template <typename T1, typename T2, const uint32_t IS_PAD = 0>
 class MaxPool3DWithArgmaxV2NoExpandIndices {
 public:
@@ -366,7 +364,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Cal
     nextHxFactor = (nextHyFactor - 1) * sh + kh;
     nextWxFactor = (nextWyFactor - 1) * sw + kw;
 
-    nextWxFactorAlign = CeilValue(nextWxFactor, BLOCK_ALIGN_T1);
+    nextWxFactorAlign = (BLOCK_ALIGN_T1 == 0 ? nextWxFactor :
+                                               (nextWxFactor + BLOCK_ALIGN_T1 - 1) / BLOCK_ALIGN_T1 * BLOCK_ALIGN_T1);
 
     if constexpr (IS_PAD == ENABLE) {
         nextPfPadFactor = pf - nextDyIdx * dyFactor * sd;
@@ -391,8 +390,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Cal
         nextHxFactor -= (nextPtPadFactor + nextPdPadFactor);
         nextCopyInWxFactor = nextWxFactor - (nextPlPadFactor + nextPrPadFactor);
 
-        nextExtPlPadFactor = FloorValue(nextPlPadFactor, MAX_PAD_NUM);
-        nextExtPrPadFactor = FloorValue(nextPrPadFactor, MAX_PAD_NUM);
+        nextExtPlPadFactor = (MAX_PAD_NUM == 0 ? nextPlPadFactor : nextPlPadFactor / MAX_PAD_NUM * MAX_PAD_NUM);
+        nextExtPrPadFactor = (MAX_PAD_NUM == 0 ? nextPrPadFactor : nextPrPadFactor / MAX_PAD_NUM * MAX_PAD_NUM);
         /*
           How to cal padding num：
           (1) When the padding num <= max_pad_num, the nextExtPlPadFactor = 0, nextExtPrPadFactor = 0
@@ -404,7 +403,10 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Cal
                                        ↑ move pad                                             ↑ nextExtPrPadFactor
         */
         if (nextExtPrPadFactor != 0) {
-            nextExtPrPadFactor = nextWxFactor - CeilValue(nextPlPadFactor + nextCopyInWxFactor, BLOCK_ALIGN_T2);
+            nextExtPrPadFactor = nextWxFactor - (BLOCK_ALIGN_T2 == 0 ?
+                                                     (nextPlPadFactor + nextCopyInWxFactor) :
+                                                     ((nextPlPadFactor + nextCopyInWxFactor) + BLOCK_ALIGN_T2 - 1) /
+                                                         BLOCK_ALIGN_T2 * BLOCK_ALIGN_T2);
         }
     }
 }
@@ -430,11 +432,12 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Cal
     curHxFactor = (curHyFactor - 1) * sh + kh;
     curWxFactor = (curWyFactor - 1) * sw + kw;
 
-    curWxFactorAlign = CeilValue(curWxFactor, BLOCK_ALIGN_T1);
+    curWxFactorAlign = (BLOCK_ALIGN_T1 == 0 ? curWxFactor :
+                                              (curWxFactor + BLOCK_ALIGN_T1 - 1) / BLOCK_ALIGN_T1 * BLOCK_ALIGN_T1);
 
-    curWyFactorAlign = CeilValue(curWyFactor, TRANS_ALIGN);
+    curWyFactorAlign = (TRANS_ALIGN == 0 ? curWyFactor : (curWyFactor + TRANS_ALIGN - 1) / TRANS_ALIGN * TRANS_ALIGN);
 
-    curNcFactorAlign = CeilValue(curNcFactor, TRANS_ALIGN);
+    curNcFactorAlign = (TRANS_ALIGN == 0 ? curNcFactor : (curNcFactor + TRANS_ALIGN - 1) / TRANS_ALIGN * TRANS_ALIGN);
 
     if constexpr (IS_PAD == ENABLE) {
         curPfPadFactor = pf - curDyIdx * dyFactor * sd;
@@ -574,7 +577,9 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Ext
         }
         padLoopNum = nextExtPrPadFactor / VEC_INST_CAL_DATA_NUM;
         padTailNum = nextExtPrPadFactor % VEC_INST_CAL_DATA_NUM;
-        xLocalPadOffset = CeilValue(nextPlPadFactor + nextCopyInWxFactor, BLOCK_ALIGN_T2);
+        xLocalPadOffset = (BLOCK_ALIGN_T2 == 0 ? (nextPlPadFactor + nextCopyInWxFactor) :
+                                                 ((nextPlPadFactor + nextCopyInWxFactor) + BLOCK_ALIGN_T2 - 1) /
+                                                     BLOCK_ALIGN_T2 * BLOCK_ALIGN_T2);
         for (uint64_t i = 0; i < padLoopNum; i++) {
             Duplicate(xLocal[xLocalPadOffset], *((T2*)&NEG_INF_T2), VEC_INST_CAL_DATA_NUM, padRepeatTimes, 1,
                       padRepeatStride);
@@ -599,11 +604,11 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Cop
     if constexpr (IS_PAD == ENABLE) {
         mteSrcStride = (ncDimStride - nextCopyInWxFactor) * BYTE_T1;
         mteDstStride = (vecStride / BLOCK_ALIGN_T2) -
-                       CeilDiv(padExtParams.leftPadding + nextCopyInWxFactor + padExtParams.rightPadding,
-                               BLOCK_ALIGN_T1);
+                       PoolingCommon::CeilDivKernel(
+                           padExtParams.leftPadding + nextCopyInWxFactor + padExtParams.rightPadding, BLOCK_ALIGN_T1);
     } else {
         mteSrcStride = (ncDimStride - nextWxFactor) * BYTE_T1;
-        mteDstStride = (vecStride / BLOCK_ALIGN_T2) - CeilDiv(nextWxFactor, BLOCK_ALIGN_T1);
+        mteDstStride = (vecStride / BLOCK_ALIGN_T2) - PoolingCommon::CeilDivKernel(nextWxFactor, BLOCK_ALIGN_T1);
     }
     if (mteSrcStride <= MTE_MAX_GM_STRIDE) {
         extParams.srcStride = mteSrcStride;
@@ -656,11 +661,11 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Cop
     if constexpr (IS_PAD == ENABLE) {
         mteSrcStride = (hx * wx - nextCopyInWxFactor) * BYTE_T1;
         mteDstStride = (vecStride / BLOCK_ALIGN_T2) -
-                       CeilDiv(padExtParams.leftPadding + nextCopyInWxFactor + padExtParams.rightPadding,
-                               BLOCK_ALIGN_T1);
+                       PoolingCommon::CeilDivKernel(
+                           padExtParams.leftPadding + nextCopyInWxFactor + padExtParams.rightPadding, BLOCK_ALIGN_T1);
     } else {
         mteSrcStride = (hx * wx - nextWxFactor) * BYTE_T1;
-        mteDstStride = (vecStride / BLOCK_ALIGN_T2) - CeilDiv(nextWxFactor, BLOCK_ALIGN_T1);
+        mteDstStride = (vecStride / BLOCK_ALIGN_T2) - PoolingCommon::CeilDivKernel(nextWxFactor, BLOCK_ALIGN_T1);
     }
     if (mteSrcStride <= MTE_MAX_GM_STRIDE) {
         extParams.srcStride = mteSrcStride;
@@ -713,11 +718,11 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Cop
     if constexpr (IS_PAD == ENABLE) {
         mteSrcStride = (wx - nextCopyInWxFactor) * BYTE_T1;
         mteDstStride = (vecStride / BLOCK_ALIGN_T2) -
-                       CeilDiv(padExtParams.leftPadding + nextCopyInWxFactor + padExtParams.rightPadding,
-                               BLOCK_ALIGN_T1);
+                       PoolingCommon::CeilDivKernel(
+                           padExtParams.leftPadding + nextCopyInWxFactor + padExtParams.rightPadding, BLOCK_ALIGN_T1);
     } else {
         mteSrcStride = (wx - nextWxFactor) * BYTE_T1;
-        mteDstStride = (vecStride / BLOCK_ALIGN_T2) - CeilDiv(nextWxFactor, BLOCK_ALIGN_T1);
+        mteDstStride = (vecStride / BLOCK_ALIGN_T2) - PoolingCommon::CeilDivKernel(nextWxFactor, BLOCK_ALIGN_T1);
     }
     if (mteSrcStride <= MTE_MAX_GM_STRIDE) {
         extParams.srcStride = mteSrcStride;
@@ -977,7 +982,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Poo
                 kh_pd = (curHyIdx * hyFactor + j) * sh + kh - hx - pt;
                 kh_pd = kh_pd > 0 ? kh_pd : 0;
                 kh_ -= (kh_pt + kh_pd);
-                setValueNum = CeilDiv(curPlPadFactor, sw);
+                setValueNum = PoolingCommon::CeilDivKernel(curPlPadFactor, sw);
             }
             for (uint64_t v = 0; v < vecLoopNum; v++) {
                 // init indicesLocal
@@ -1132,7 +1137,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Cop
     uint64_t ncDimStride = dy * hy * wy;
     uint64_t vecStride = curDyFactor * curHyFactor * curWyFactorAlign;
     uint64_t mteLoopNum = 1;
-    uint64_t mteSrcStride = (vecStride / BLOCK_ALIGN_T2) - CeilDiv(curWyFactor, BLOCK_ALIGN_T1);
+    uint64_t mteSrcStride = (vecStride / BLOCK_ALIGN_T2) - PoolingCommon::CeilDivKernel(curWyFactor, BLOCK_ALIGN_T1);
     uint64_t mteDstStride = (ncDimStride - curWyFactor) * BYTE_T1;
     if (mteDstStride <= MTE_MAX_GM_STRIDE) {
         extParams.srcStride = mteSrcStride;
@@ -1176,7 +1181,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Cop
     uint64_t ncDimStride = dy * hy * wy;
     uint64_t vecStride = curHyFactor * curWyFactorAlign;
     uint64_t mteLoopNum = 1;
-    uint64_t mteSrcStride = (vecStride / BLOCK_ALIGN_T2) - CeilDiv(curWyFactor, BLOCK_ALIGN_T1);
+    uint64_t mteSrcStride = (vecStride / BLOCK_ALIGN_T2) - PoolingCommon::CeilDivKernel(curWyFactor, BLOCK_ALIGN_T1);
     uint64_t mteDstStride = (hy * wy - curWyFactor) * BYTE_T1;
     if (mteDstStride <= MTE_MAX_GM_STRIDE) {
         extParams.srcStride = mteSrcStride;
@@ -1219,7 +1224,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Cop
     uint64_t ncDimStride = dy * hy * wy;
     uint64_t vecStride = curWyFactorAlign;
     uint64_t mteLoopNum = 1;
-    uint64_t mteSrcStride = (vecStride / BLOCK_ALIGN_T2) - CeilDiv(curWyFactor, BLOCK_ALIGN_T1);
+    uint64_t mteSrcStride = (vecStride / BLOCK_ALIGN_T2) - PoolingCommon::CeilDivKernel(curWyFactor, BLOCK_ALIGN_T1);
     uint64_t mteDstStride = (wy - curWyFactor) * BYTE_T1;
     if (mteDstStride <= MTE_MAX_GM_STRIDE) {
         extParams.srcStride = mteSrcStride;

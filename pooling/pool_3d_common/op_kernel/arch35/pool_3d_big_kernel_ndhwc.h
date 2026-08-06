@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
+#include "pooling/common/op_kernel/pool_data_copy_common.h"
 
 namespace Pool3D {
 using namespace AscendC;
@@ -226,21 +227,7 @@ __aicore__ inline void Pool3DNDHWCBigKernel<T, OP_TYPE>::BaseCompute(int64_t beg
 template <typename T, int32_t OP_TYPE>
 __aicore__ inline void Pool3DNDHWCBigKernel<T, OP_TYPE>::CopyInSingleRow(int64_t offset, int64_t blockLen)
 {
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
+    PoolingCommon::CopyInSingleRow<T>(inputQue_, xGm_, offset, blockLen);
 }
 
 template <typename T, int32_t OP_TYPE>

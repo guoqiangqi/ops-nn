@@ -16,6 +16,7 @@
 #define MAX_POOL_V3_BIG_KERNEL_H_
 
 #include "max_pool_v3_common.h"
+#include "pooling/common/op_kernel/pool_data_copy_common.h"
 
 namespace MaxPoolV3 {
 using namespace AscendC;
@@ -158,21 +159,7 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::BaseCompute(int64_t beginIdx, int6
 template <typename T>
 __aicore__ inline void MaxPoolV3BigKernel<T>::CopyInSingleRow(int64_t offset, int64_t blockLen)
 {
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
+    PoolingCommon::CopyInSingleRow<T>(inputQue_, xGm_, offset, blockLen);
 }
 
 template <typename T>

@@ -18,6 +18,7 @@
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
 #include "avg_pool_struct.h"
+#include "pooling/common/op_kernel/pool_data_copy_common.h"
 
 namespace AvgPool {
 using namespace AscendC;
@@ -171,21 +172,7 @@ __aicore__ inline void AvgPoolBigKernel<T>::BaseCompute(int64_t beginIdx, int64_
 template <typename T>
 __aicore__ inline void AvgPoolBigKernel<T>::CopyInSingleRow(int64_t offset, int64_t blockLen)
 {
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
+    PoolingCommon::CopyInSingleRow<T>(inputQue_, xGm_, offset, blockLen);
 }
 
 template <typename T>

@@ -17,6 +17,7 @@
 #define AVG_POOL3D_COMMON_H_
 
 #include "kernel_operator.h"
+#include "pooling/common/op_kernel/pool_kernel_common.h"
 
 namespace AvgPool3d {
 using namespace AscendC;
@@ -308,13 +309,6 @@ __aicore__ inline void MTE3ToSSync()
     WaitFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
 }
 
-__aicore__ inline void SToVSync()
-{
-    event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-    SetFlag<HardEvent::S_V>(eventIDSToV);
-    WaitFlag<HardEvent::S_V>(eventIDSToV);
-}
-
 __aicore__ inline void MTE3ToVSync()
 {
     event_t eventIDMTE3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
@@ -348,7 +342,7 @@ __aicore__ inline void HandleTailMask(LocalTensor<T>& outputLocal, int64_t gathe
         int32_t preLeftShift = poolMem.numPerBlock + lastLeftShift;
 
         bufPattern.SetValue(0, (1u << preLeftShift) - (1u << lastLeftShift));
-        SToVSync();
+        PoolingCommon::SToVSync();
         GatherMask(outputLocal[gatherOffset], outputLocal[gatherOffset], bufPattern, true, mask, {1, 1, 8, 8}, rsvdCnt);
     } else {
         LocalTensor<uint16_t> bufPattern = poolMem.tmpPattern.template Get<uint16_t>();
@@ -356,7 +350,7 @@ __aicore__ inline void HandleTailMask(LocalTensor<T>& outputLocal, int64_t gathe
 
         bufPattern.SetValue(0, ((1u << preLeftShift) - 1u) << lastLeftShift);
         bufPattern.SetValue(1, (1u << lastLeftShift) - 1u);
-        SToVSync();
+        PoolingCommon::SToVSync();
         GatherMask(outputLocal[gatherOffset], outputLocal[gatherOffset], bufPattern, true, mask, {1, 1, 8, 8}, rsvdCnt);
     }
     VToMTE3Sync();

@@ -22,6 +22,7 @@
 #include "../inc/load_store_utils.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_pool3d_tiling_struct.h"
+#include "pooling/common/op_kernel/pool_parall_common.h"
 
 namespace AdaptivePool3d {
 using namespace AscendC;
@@ -161,39 +162,7 @@ template <typename T, typename ID_T>
 __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CalInputBlockPara(int64_t curBlockIdx,
                                                                              BlockSplitParam& blockPara)
 {
-    int64_t dhwOuter = tilingData_.doOuter * tilingData_.hoOuter * tilingData_.woOuter;
-    int64_t hwOuter = tilingData_.hoOuter * tilingData_.woOuter;
-
-    blockPara.ncIdx = curBlockIdx / dhwOuter;
-    blockPara.ncNum = (blockPara.ncIdx == (tilingData_.ncOuter - 1)) ? tilingData_.ncTail : tilingData_.ncFactor;
-    /* ncdhw */
-    int64_t blockIdxOnNc = curBlockIdx % dhwOuter;
-    blockPara.doIdx = blockIdxOnNc / hwOuter;
-    blockPara.doNum = (blockPara.doIdx == (tilingData_.doOuter - 1)) ? tilingData_.doTail : tilingData_.doFactor;
-
-    int64_t blockIdxOnD = blockIdxOnNc % hwOuter;
-    blockPara.hoIdx = blockIdxOnD / tilingData_.woOuter;
-    blockPara.hoNum = (blockPara.hoIdx == (tilingData_.hoOuter - 1)) ? tilingData_.hoTail : tilingData_.hoFactor;
-
-    int64_t blockIdxOnDH = blockIdxOnD % tilingData_.woOuter;
-    blockPara.woIdx = blockIdxOnDH % tilingData_.woOuter;
-    blockPara.woNum = (blockPara.woIdx == (tilingData_.woOuter - 1)) ? tilingData_.woTail : tilingData_.woFactor;
-
-    blockPara.kerDStartIdx = ((blockPara.doIdx * tilingData_.doFactor) * tilingData_.dIn) / tilingData_.dOut;
-    blockPara.kerHStartIdx = ((blockPara.hoIdx * tilingData_.hoFactor) * tilingData_.hIn) / tilingData_.hOut;
-    blockPara.kerWStartIdx = ((blockPara.woIdx * tilingData_.woFactor) * tilingData_.wIn) / tilingData_.wOut;
-    int32_t kerDEndIdx = Ceil((blockPara.doIdx * tilingData_.doFactor + blockPara.doNum) * tilingData_.dIn,
-                              tilingData_.dOut);
-    int32_t kerHEndIdx = Ceil((blockPara.hoIdx * tilingData_.hoFactor + blockPara.hoNum) * tilingData_.hIn,
-                              tilingData_.hOut);
-    int32_t kerWEndIdx = Ceil((blockPara.woIdx * tilingData_.woFactor + blockPara.woNum) * tilingData_.wIn,
-                              tilingData_.wOut);
-
-    blockPara.diDataLen = kerDEndIdx - blockPara.kerDStartIdx;
-    blockPara.hiDataLen = kerHEndIdx - blockPara.kerHStartIdx;
-    blockPara.wiDataLen = kerWEndIdx - blockPara.kerWStartIdx;
-    blockPara.xOffset = blockPara.ncIdx * tilingData_.ncFactor * inDHW_ + blockPara.kerDStartIdx * inHW_ +
-                        blockPara.kerHStartIdx * tilingData_.wIn + blockPara.kerWStartIdx;
+    PoolingCommon::CalInputBlockParaCommon(curBlockIdx, blockPara, tilingData_, inDHW_, inHW_);
 }
 
 template <typename T, typename ID_T>
@@ -201,26 +170,8 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CopyInput(uint32_t nc
                                                                      uint32_t hiDataLen, uint32_t wiDataLen,
                                                                      int64_t xOffset)
 {
-    LocalTensor<T> xLocal = inputQue.AllocTensor<T>();
-
-    uint32_t wiDataAlign = ops::CeilAlign(wiDataLen, ubAlignNum_);
-    DataCopyExtParams paramsIn = {static_cast<uint16_t>(hiDataLen), static_cast<uint32_t>(wiDataLen * sizeof(T)),
-                                  static_cast<uint32_t>((tilingData_.wIn - wiDataLen) * sizeof(T)),
-                                  static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-    DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
-
-    LoopModeParams loopModeParams;
-    loopModeParams.loop1Size = diDataLen;
-    loopModeParams.loop2Size = ncNum;
-    loopModeParams.loop1SrcStride = inHW_ * sizeof(T);
-    loopModeParams.loop2SrcStride = inDHW_ * sizeof(T);
-    loopModeParams.loop1DstStride = hiDataLen * wiDataAlign * sizeof(T);
-    loopModeParams.loop2DstStride = diDataLen * hiDataLen * wiDataAlign * sizeof(T);
-
-    SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
-    DataCopyPad(xLocal, xGm[xOffset], paramsIn, padParams);
-    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    inputQue.EnQue(xLocal);
+    PoolingCommon::CopyInputCommon<T>(inputQue, xGm, ncNum, diDataLen, hiDataLen, wiDataLen, xOffset, ubAlignNum_,
+                                      tilingData_.wIn, inHW_, inDHW_);
 }
 
 template <typename T, typename ID_T>
@@ -228,6 +179,7 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::TransposeB16(LocalTen
                                                                         LocalTensor<T> xLocal, uint32_t rowNum,
                                                                         uint32_t colNum)
 {
+    // see pool_parall_common.h
     uint64_t dstList[TRANS_ADDR_LEN];
     uint64_t srcList[TRANS_ADDR_LEN];
 

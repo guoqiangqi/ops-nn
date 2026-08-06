@@ -162,7 +162,7 @@ __aicore__ inline void KernelAvgPool3dMultiW<T, QUEUE_DEPTH>::ReduceSumRow(const
         Index index;
         poolMem.indexBuf.GetWIndex(in, index);
 
-        SToVSync();
+        PoolingCommon::SToVSync();
 
         for (int64_t iw = index.W.start - startIndex.W.start; iw < index.W.end - startIndex.W.start; ++iw) {
             if constexpr (std::is_same_v<T, float>) {
@@ -266,7 +266,7 @@ __aicore__ inline void KernelAvgPool3dMultiW<T, QUEUE_DEPTH>::ReduceMeanMultiWin
 
     int64_t len = windowNum * poolMem.alignC;
 
-    SToVSync();
+    PoolingCommon::SToVSync();
 
     Duplicate(poolMem.sumBufLocal, 0.0f, len);
 
@@ -287,7 +287,7 @@ __aicore__ inline void KernelAvgPool3dMultiW<T, QUEUE_DEPTH>::ReduceMeanMultiWin
             int64_t poolSize = startIndex.D.poolSize * startIndex.H.poolSize * index.W.poolSize;
             float factor = 1.0f / static_cast<float>(poolSize);
 
-            SToVSync();
+            PoolingCommon::SToVSync();
 
             Muls(poolMem.sumBufLocal[offset], poolMem.sumBufLocal[offset], factor, poolMem.alignC);
         }

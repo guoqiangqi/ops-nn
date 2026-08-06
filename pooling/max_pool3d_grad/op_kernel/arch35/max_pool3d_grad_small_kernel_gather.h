@@ -21,6 +21,7 @@ namespace MaxPool3DSmallKernelNameSpace {
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
+#include "pooling/common/op_kernel/pool_kernel_common.h"
 
 using namespace AscendC;
 

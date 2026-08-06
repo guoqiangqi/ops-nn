@@ -214,7 +214,7 @@ __aicore__ inline void KernelAdaptiveAvgPool3dMultiW<T, QUEUE_DEPTH>::ReduceSumM
                 int64_t wstart = startWIndexLocal.GetValue(in);
                 int64_t wend = endWIndexLocal.GetValue(in);
 
-                SToVSync();
+                PoolingCommon::SToVSync();
 
                 for (int64_t iw = wstart - index.wstart; iw < wend - index.wstart; ++iw) {
                     if constexpr (std::is_same_v<T, float>) {
@@ -244,7 +244,7 @@ __aicore__ inline void KernelAdaptiveAvgPool3dMultiW<T, QUEUE_DEPTH>::ReduceMean
     int64_t len = windowNum * cLengthAligned;
     int64_t nOffset = outputPointIdx / outputShape.nstride * inputShape.nstride * cLength;
 
-    SToVSync();
+    PoolingCommon::SToVSync();
 
     LocalTensor<float> sumBufLocal = sumBuf.Get<float>();
     Duplicate(sumBufLocal, 0.0f, len);
@@ -261,7 +261,7 @@ __aicore__ inline void KernelAdaptiveAvgPool3dMultiW<T, QUEUE_DEPTH>::ReduceMean
         float factor = 1.0f /
                        (static_cast<float>(index.dend - index.dstart) * (index.hend - index.hstart) * (wend - wstart));
 
-        SToVSync();
+        PoolingCommon::SToVSync();
 
         Muls(sumBufLocal[offset], sumBufLocal[offset], factor, cLengthAligned);
     }

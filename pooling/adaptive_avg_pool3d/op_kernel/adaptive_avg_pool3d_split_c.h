@@ -212,7 +212,7 @@ __aicore__ inline void KernelAdaptiveAvgPool3dSplitC<T, QUEUE_DEPTH>::ReduceMean
     Index index;
     GetIndexFromBuffer(indexBuf, bufIdx, bufIdx, index);
 
-    SToVSync();
+    PoolingCommon::SToVSync();
 
     float factor = 1.0f / (static_cast<float>(index.dend - index.dstart) * (index.hend - index.hstart) *
                            (index.wend - index.wstart));

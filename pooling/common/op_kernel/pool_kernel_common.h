@@ -99,5 +99,34 @@ __aicore__ inline void FastDivImpl(AscendC::MicroAPI::RegTensor<uint32_t>& res,
     AscendC::MicroAPI::ShiftRights(res, tmp, shift, mask);
 }
 
+// ============================================================
+// CeilDiv — use this instead of local __aicore__ CeilDiv copies
+// This replaces duplicates in max_pool3d_with_argmax_v2_no_expand_indices.h
+// and pool_3d_common/arch32/max_pool3d_grad_common.h
+// ============================================================
+__aicore__ inline uint64_t CeilDivKernel(uint64_t x, uint64_t y) { return y == 0 ? x : (x + y - 1) / y; }
+
+// ============================================================
+// SToVSync — identical in adaptive_avg_pool3d_common.h and avg_pool3d_common.h
+// ============================================================
+__aicore__ inline void SToVSync()
+{
+    event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(eventIDSToV);
+    WaitFlag<HardEvent::S_V>(eventIDSToV);
+}
+
+// ============================================================
+// CycleUpdate — identical in max_pool3d_grad_simt, max_pool3d_with_argmax_v2_simt, max_pool_grad_simt
+// ============================================================
+template <typename VALUE_T, typename PROCESS_T>
+__simt_callee__ __aicore__ inline void CycleUpdate(VALUE_T val, PROCESS_T idxOffset, VALUE_T* maxVal, PROCESS_T* maxIdx)
+{
+    if ((static_cast<VALUE_T>(val) > *maxVal) || isnan(static_cast<float>(val))) {
+        *maxIdx = idxOffset;
+        *maxVal = val;
+    }
+}
+
 } // namespace PoolingCommon
 #endif // POOLING_COMMON_POOL_KERNEL_COMMON_H_

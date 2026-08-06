@@ -21,6 +21,7 @@
 #include "../inc/platform.h"
 #include "avg_pool_v2_grad_base.h"
 #include "avg_pool_v2_grad_tiling_data.h"
+#include "pooling/common/op_kernel/pool_kernel_common.h"
 
 namespace AvgPoolV2GradNHWCNameSpace {
 using namespace AscendC;
@@ -333,6 +334,7 @@ __aicore__ inline void ComputeDivisor(MicroAPI::RegTensor<int32_t>& divisorW, Mi
                            (AscendC::MicroAPI::RegTensor<int32_t>&)wStartReg, maskT);
 }
 
+// NOTE: identical to GenDivisor in avg_pool_v2_grad_base.h
 template <typename T, const MicroAPI::RegTrait& Trait, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE,
           const uint32_t COUNT_PAD>
 __aicore__ inline void GenDivisor(MicroAPI::RegTensor<int32_t>& divisorReg, MicroAPI::RegTensor<T, Trait>& outWStart,

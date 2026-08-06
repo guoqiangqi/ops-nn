@@ -19,6 +19,7 @@
 #include "../inc/kernel_utils.h"
 #include "op_kernel/math_util.h"
 #include "avg_pool_struct.h"
+#include "pooling/common/op_kernel/pool_data_copy_common.h"
 
 namespace AvgPool {
 using namespace AscendC;
@@ -659,15 +660,7 @@ template <typename T, bool OUT_DIV>
 __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::CopyMaxOut(int64_t offset, int64_t n, int64_t blockCount,
                                                                          int64_t blockLen)
 {
-    LocalTensor<T> maxOutLocal = maxUBOutput_.DeQue<T>();
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = (n * blockCount * blockLen) * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad<T>(maxGm_[offset], maxOutLocal, extParams);
-    maxUBOutput_.FreeTensor<T>(maxOutLocal);
+    PoolingCommon::CopyMaxOutNCHW<T>(maxUBOutput_, maxGm_, offset, n, blockCount, blockLen);
 }
 
 template <typename T, bool OUT_DIV>

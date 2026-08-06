@@ -132,7 +132,7 @@ __aicore__ inline void KernelAvgPool3dSplitC<T, QUEUE_DEPTH>::DataCopyOutNonPad(
             int32_t preLeftShift = poolMem.numPerBlock + lastLeftShift;
 
             bufPattern.SetValue(0, (1u << preLeftShift) - (1u << lastLeftShift));
-            SToVSync();
+            PoolingCommon::SToVSync();
             GatherMask(outputLocal[gatherOffset], outputLocal[gatherOffset], bufPattern, true, mask, {1, 1, 8, 8},
                        rsvdCnt);
         } else {
@@ -141,7 +141,7 @@ __aicore__ inline void KernelAvgPool3dSplitC<T, QUEUE_DEPTH>::DataCopyOutNonPad(
 
             bufPattern.SetValue(0, ((1u << preLeftShift) - 1u) << lastLeftShift);
             bufPattern.SetValue(1, (1u << lastLeftShift) - 1u);
-            SToVSync();
+            PoolingCommon::SToVSync();
             GatherMask(outputLocal[gatherOffset], outputLocal[gatherOffset], bufPattern, true, mask, {1, 1, 8, 8},
                        rsvdCnt);
         }
@@ -215,7 +215,7 @@ __aicore__ inline void KernelAvgPool3dSplitC<T, QUEUE_DEPTH>::ReduceMeanWindow(i
                                                            index.D.poolSize * index.H.poolSize * index.W.poolSize;
     float factor = 1.0f / static_cast<float>(poolSize);
 
-    SToVSync();
+    PoolingCommon::SToVSync();
 
     int64_t cLoop = (poolMem.inC + tileC - 1) / tileC;
     int64_t cOffset = 0;

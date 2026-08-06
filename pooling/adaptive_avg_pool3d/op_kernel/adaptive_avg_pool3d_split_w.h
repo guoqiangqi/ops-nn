@@ -228,7 +228,7 @@ __aicore__ inline void KernelAdaptiveAvgPool3dSplitW<T, QUEUE_DEPTH>::ReduceMean
     Index index;
     GetIndexFromBuffer(indexBuf, bufIdx, bufIdx, index);
 
-    SToVSync();
+    PoolingCommon::SToVSync();
 
     LocalTensor<float> sumBufLocal = sumBuf.Get<float>();
     Duplicate(sumBufLocal, 0.0f, cLengthAligned);

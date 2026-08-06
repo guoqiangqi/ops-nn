@@ -185,7 +185,7 @@ __aicore__ inline void KernelAvgPool3dSplitW<T, QUEUE_DEPTH>::ReduceMeanWindow(i
                                                            index.D.poolSize * index.H.poolSize * index.W.poolSize;
     float factor = 1.0f / static_cast<float>(poolSize);
 
-    SToVSync();
+    PoolingCommon::SToVSync();
 
     Duplicate(poolMem.sumBufLocal, 0.0f, poolMem.alignC);
 

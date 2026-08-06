@@ -189,7 +189,7 @@ __aicore__ inline void KernelAvgPool3dReduceD<T, QUEUE_DEPTH>::ReduceMeanDWindow
     int64_t poolSize = poolMem.poolParam.divisorOverride ? poolMem.poolParam.divisorOverride : index.D.poolSize;
     float factor = 1.0f / static_cast<float>(poolSize);
 
-    SToVSync();
+    PoolingCommon::SToVSync();
 
     int64_t hwLoop = (hwLength + tileHW - 1) / tileHW;
     int64_t hwOffset = 0;
