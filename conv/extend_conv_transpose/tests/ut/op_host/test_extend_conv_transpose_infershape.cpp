@@ -40,6 +40,7 @@ TEST_F(ExtendConvTransposeProtoTest, basic)
     gert::StorageShape x_shape = {{4, 512, 1, 20, 16}, {4, 512, 1, 20, 16}};
     gert::StorageShape filter_shape = {{512, 256, 1, 2, 2}, {512, 256, 1, 2, 2}};
     gert::StorageShape output_shape = {{}, {}};
+    gert::StorageShape output_shape_y1 = {{}, {}};
 
     size_t total_size = 0;
     auto tensor_holder = gert::Tensor::CreateFollowing(input_size_shape.GetStorageShape().GetDimNum(), ge::DT_INT64,
@@ -53,10 +54,10 @@ TEST_F(ExtendConvTransposeProtoTest, basic)
                    input_size.size() * sizeof(int64_t));
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(3, 1)
+                      .NodeIoNum(3, 2)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({tensor, &x_shape, &filter_shape})
-                      .OutputShapes({&output_shape})
+                      .OutputShapes({&output_shape, &output_shape_y1})
                       .NodeAttrs(
                           {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
                            {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
@@ -68,12 +69,15 @@ TEST_F(ExtendConvTransposeProtoTest, basic)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .Build();
 
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_shape;
     ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     ASSERT_EQ(Ops::Base::ToString(*output), "[4, 256, 1, 40, 32]");
+    auto output1 = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);
+    ASSERT_EQ(Ops::Base::ToString(*output1), "[4, 256, 1, 40, 32]");
 }
 
 TEST_F(ExtendConvTransposeProtoTest, dynamic)
