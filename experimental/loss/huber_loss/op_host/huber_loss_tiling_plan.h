@@ -12,17 +12,18 @@
 
 #include <cstdint>
 
-// 纯计算的 tiling 决策，不依赖 gert / platform，便于在主机侧仿真中复用同一份实现，
-// 避免 tiling 公式出现"真机一份、验证一份"的双实现漂移。
+// 纯计算的 tiling 决策，不依赖 gert / platform：核数启发式、tile 求解、元素均分与
+// workspace 估算集中于此，可被主机侧测试直接复用，避免 tiling 公式出现
+// "真机一份、验证一份"的双实现漂移。
 namespace huber_loss_host {
 
-constexpr uint32_t kBlockSize = 32;             // 平台 block bytes
-constexpr uint32_t kUbSafetyBytes = 512;        // UB 预留安全余量
+constexpr uint32_t kBlockSize = 32;      // 平台 block bytes
+constexpr uint32_t kUbSafetyBytes = 512; // UB 预留安全余量
 // GM 访存对齐粒度：官方明确 GM 地址 512B 对齐才能最大化带宽效率
 // （programug/Ascendcopdevg/atlas_ascendc_best_practices_10_0014）。
 // 核切分与 tile 长度都以此为粒度，使每次 GM 搬运的起始地址保持 512B 对齐。
 constexpr uint32_t kGmAlignBytes = 512;
-constexpr uint32_t kReduceFloatsPerCore = 8;    // 每核跨核归约 float 槽位（32B 对齐）
+constexpr uint32_t kReduceFloatsPerCore = 8; // 每核跨核归约 float 槽位（32B 对齐）
 // 910B3 上无参 SyncAll 硬同步仍需要 workspace 里的 sync region（与已合入 smooth_l1_loss_v2 一致：
 // SYNC_WORKSPACE_REGION_NUM=2，每核 2×32B=64B）。此前第五轮按"文档说无参硬同步不需要 gmWorkspace"
 // 删除 sync region 是错的——真机实测会死锁 1.28s。文档描述与 910B3 实现不符。
@@ -32,9 +33,9 @@ constexpr uint32_t kSyncWorkspaceRegionNum = 2;
 // （c = (Inf - accum) - Inf = NaN），而 PyTorch 对含 Inf 的求和给出 Inf。
 // 故并行维护一路朴素累加，全部 tile 结束后逐槽择优。
 constexpr uint32_t kReduceAccumBytes = 4 * 8 * sizeof(float);
-constexpr uint32_t kScalarOutBytes = 32;        // 归约标量结果写回 GM 的 UB 中转缓冲
-constexpr uint32_t kTileSplitNumNone = 4096;    // reduction=none 时每核算力估算基准
-constexpr uint32_t kTileSplitNumReduce = 2048;  // reduction!=0 时每核算力估算基准
+constexpr uint32_t kScalarOutBytes = 32;       // 归约标量结果写回 GM 的 UB 中转缓冲
+constexpr uint32_t kTileSplitNumNone = 4096;   // reduction=none 时每核算力估算基准
+constexpr uint32_t kTileSplitNumReduce = 2048; // reduction!=0 时每核算力估算基准
 
 struct TilingInput {
     uint64_t totalDataNum = 0;
@@ -133,17 +134,16 @@ inline TilingPlan ResolveTiling(const TilingInput& in)
 
     // 队列双缓冲：none 为 2 输入 + 1 输出（6T），reduce 仅 2 输入（4T）。
     // float 逐元素路径直接计算到输出缓冲（1 个 float 临时），upcast 与 reduce 路径需 2 个 float 临时。
-    const uint64_t queueBytesPerElement =
-        (in.reduction == 0) ? 6ULL * in.elemBytes : 4ULL * in.elemBytes;
-    const uint64_t tmpFloatBytesPerElement =
-        (in.elemIsFloat32 && in.reduction == 0) ? 1ULL * sizeof(float) : 2ULL * sizeof(float);
+    const uint64_t queueBytesPerElement = (in.reduction == 0) ? 6ULL * in.elemBytes : 4ULL * in.elemBytes;
+    const uint64_t tmpFloatBytesPerElement = (in.elemIsFloat32 && in.reduction == 0) ? 1ULL * sizeof(float) :
+                                                                                       2ULL * sizeof(float);
     const uint64_t bytesPerElement = queueBytesPerElement + tmpFloatBytesPerElement;
-    const uint64_t reduceFixedBytes =
-        (in.reduction == 0) ? 0ULL
-                            : (kReduceAccumBytes + kScalarOutBytes +
-                               plan.coreNum * kReduceFloatsPerCore * sizeof(float) +
-                               // 软同步 SyncAll 的 ubWorkspace（UB 缓冲）：官方约束 ≥ 核数×32B。
-                               plan.coreNum * kBlockSize);
+    const uint64_t reduceFixedBytes = (in.reduction == 0) ?
+                                          0ULL :
+                                          (kReduceAccumBytes + kScalarOutBytes +
+                                           plan.coreNum * kReduceFloatsPerCore * sizeof(float) +
+                                           // 软同步 SyncAll 的 ubWorkspace（UB 缓冲）：官方约束 ≥ 核数×32B。
+                                           plan.coreNum * kBlockSize);
     const uint64_t reservedBytes = static_cast<uint64_t>(kUbSafetyBytes) + reduceFixedBytes;
     const uint64_t usableUb = (in.ubSize > reservedBytes) ? (in.ubSize - reservedBytes) : 0;
     const uint64_t alignElements = kGmAlignBytes / in.elemBytes;
@@ -168,15 +168,17 @@ inline TilingPlan ResolveTiling(const TilingInput& in)
     plan.tailBlockNum = totalAlignedBlocks % plan.coreNum;
     plan.smallCoreDataNum = blocksPerCore * alignElements;
     plan.bigCoreDataNum = plan.smallCoreDataNum + (plan.tailBlockNum == 0 ? 0 : alignElements);
-    plan.finalSmallTileNum =
-        plan.smallCoreDataNum == 0 ? 0 : (plan.smallCoreDataNum + plan.tileDataNum - 1) / plan.tileDataNum;
-    plan.finalBigTileNum =
-        plan.bigCoreDataNum == 0 ? 0 : (plan.bigCoreDataNum + plan.tileDataNum - 1) / plan.tileDataNum;
-    plan.smallTailDataNum = plan.smallCoreDataNum == 0
-                                ? 0
-                                : plan.smallCoreDataNum - (plan.finalSmallTileNum - 1) * plan.tileDataNum;
-    plan.bigTailDataNum =
-        plan.bigCoreDataNum == 0 ? 0 : plan.bigCoreDataNum - (plan.finalBigTileNum - 1) * plan.tileDataNum;
+    plan.finalSmallTileNum = plan.smallCoreDataNum == 0 ?
+                                 0 :
+                                 (plan.smallCoreDataNum + plan.tileDataNum - 1) / plan.tileDataNum;
+    plan.finalBigTileNum = plan.bigCoreDataNum == 0 ? 0 :
+                                                      (plan.bigCoreDataNum + plan.tileDataNum - 1) / plan.tileDataNum;
+    plan.smallTailDataNum = plan.smallCoreDataNum == 0 ?
+                                0 :
+                                plan.smallCoreDataNum - (plan.finalSmallTileNum - 1) * plan.tileDataNum;
+    plan.bigTailDataNum = plan.bigCoreDataNum == 0 ?
+                              0 :
+                              plan.bigCoreDataNum - (plan.finalBigTileNum - 1) * plan.tileDataNum;
 
     // 覆盖性检查：各核跨度之和必须覆盖全部元素，且多出的部分不超过一个对齐块
     // （即只有最后一个有数据的核会被夹取）。
@@ -191,10 +193,9 @@ inline TilingPlan ResolveTiling(const TilingInput& in)
     //   gmWorkspace = workspace 用户区开头的 sync region（每核 2×32B=64B，官方要求 ≥ 核数×32B）；
     //   ubWorkspace = 每核 UB 缓冲（官方要求 ≥ 核数×32B，见 kernel InitBuffer(syncUbBuf)）；
     //   归约槽在 sync region 之后。用户区布局：[sync region coreNum*64B][归约槽 coreNum*32B]。
-    plan.usrWorkspaceBytes =
-        (in.reduction == 0) ? 0
-                            : plan.coreNum * kBlockSize * kSyncWorkspaceRegionNum +
-                                  plan.coreNum * kReduceFloatsPerCore * sizeof(float);
+    plan.usrWorkspaceBytes = (in.reduction == 0) ? 0 :
+                                                   plan.coreNum * kBlockSize * kSyncWorkspaceRegionNum +
+                                                       plan.coreNum * kReduceFloatsPerCore * sizeof(float);
 
     plan.valid = true;
     return plan;
