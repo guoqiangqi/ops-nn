@@ -20,36 +20,68 @@
 
 namespace LeakyReluOp {
 using namespace Ops::Base;
+#ifdef __CCE_AICORE__
+constexpr static AscendC::MicroAPI::CastTrait castTrait0 = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+constexpr static AscendC::MicroAPI::CastTrait castTrait1 = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+#endif
+
 template <class T>
 struct LeakyReluCustom : public Vec::ElemwiseBinaryOP<T, T, float> {
     __aicore__ inline LeakyReluCustom(LocalTensor<T>& dst, LocalTensor<T>& src, float negativeSlope, uint32_t count)
     {
 #ifdef __CCE_AICORE__
-        uint32_t dtypeSize = sizeof(T);
+        uint32_t dtypeSize = sizeof(float);
+        constexpr uint64_t VECTOR_REG_WIDTH = 256UL;
         uint32_t vl = VECTOR_REG_WIDTH / dtypeSize;
-        uint16_t loopNum = (count + vl - 1) / vl;
+        uint32_t loopNum = (count + vl - 1) / vl;
         uint32_t vlSize = vl;
+
         __ubuf__ T* srcAddr = (__ubuf__ T*)src.GetPhyAddr();
         __ubuf__ T* dstAddr = (__ubuf__ T*)dst.GetPhyAddr();
 
-        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregInput;
-        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregNegPart;
-        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregOutput;
-        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregZero;
+        MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregInputfloat;
+        MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregNegPart;
+        MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregOutput;
+        MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregZero;
         MicroAPI::MaskReg mask, cmpMask;
 
-        __VEC_SCOPE__
-        {
-            MicroAPI::Duplicate(vregZero, (T)0.0);
-            for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
-                mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
-                MicroAPI::DataCopy(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
-
-                MicroAPI::Muls(vregNegPart, vregInput, negativeSlope, mask);
-                MicroAPI::Compare<T, CMPMODE::GT>(cmpMask, vregInput, vregZero, mask);
-                MicroAPI::Select<T>(vregOutput, vregInput, vregNegPart, cmpMask);
-
-                MicroAPI::DataCopy((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
+        if constexpr (std::is_same_v<T, float>) {
+            __VEC_SCOPE__
+            {
+                MicroAPI::Duplicate(vregZero, 0.0f);
+                mask = MicroAPI::UpdateMask<float, MicroAPI::RegTraitNumOne>(count);
+                for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
+                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(
+                        vregInputfloat, (__ubuf__ float*)(srcAddr + loopIdx * vlSize));
+                    MicroAPI::Muls(vregNegPart, vregInputfloat, negativeSlope, mask);
+                    MicroAPI::Compare<float, CMPMODE::GT>(cmpMask, vregInputfloat, vregZero, mask);
+                    MicroAPI::Select<float>(vregOutput, vregInputfloat, vregNegPart, cmpMask);
+                    MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM_B32>(
+                        (__ubuf__ float*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
+                }
+            }
+        } else {
+            MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregInputT;
+            MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregOutputT;
+            __VEC_SCOPE__
+            {
+                MicroAPI::Duplicate(vregZero, 0.0f);
+                mask = MicroAPI::UpdateMask<float, MicroAPI::RegTraitNumOne>(count);
+                for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
+                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        vregInputT, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                    MicroAPI::Cast<float, T, castTrait0>(vregInputfloat, vregInputT, mask);
+                    MicroAPI::Muls(vregNegPart, vregInputfloat, negativeSlope, mask);
+                    MicroAPI::Compare<float, CMPMODE::GT>(cmpMask, vregInputfloat, vregZero, mask);
+                    MicroAPI::Select<float>(vregOutput, vregInputfloat, vregNegPart, cmpMask);
+                    MicroAPI::Cast<T, float, castTrait1>(vregOutputT, vregOutput, mask);
+                    MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(
+                        (__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutputT, mask);
+                }
             }
         }
 #endif
@@ -61,18 +93,6 @@ struct LeakyReluDag {
     using OpCopyInX = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
     using OpLeakyRelu = Bind<LeakyReluCustom<U>, OpCopyInX, Placeholder::Var<T, 0>>;
     using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpLeakyRelu>;
-    using Outputs = Elems<OpCopyOut>;
-    using OpDag = DAGSch<Outputs>;
-};
-
-template <typename U, typename T = float>
-struct LeakyReluCastDag {
-    using OpCopyInX = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
-    using OpCopyInXCast = Bind<Vec::Cast<T, U, 0>, OpCopyInX>;
-    using OpLeakyRelu = Bind<LeakyReluCustom<T>, OpCopyInXCast, Placeholder::Var<T, 0>>;
-    constexpr static int CAST_MODE_RINT = 1;
-    using OpCopyOutCast = Bind<Vec::Cast<U, T, CAST_MODE_RINT>, OpLeakyRelu>;
-    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpCopyOutCast>;
     using Outputs = Elems<OpCopyOut>;
     using OpDag = DAGSch<Outputs>;
 };
