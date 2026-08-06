@@ -180,11 +180,6 @@ std::vector<PatternUniqPtr> BuildAllPatterns()
 // Validation helpers (mirror original ScenarioCheck logic)
 // ---------------------------------------------------------------------------
 
-bool IsDav3510Platform(const PlatformInfo& platformInfo)
-{
-    return platformInfo.str_info.short_soc_version == "Ascend950";
-}
-
 bool CheckPlatformIntrinsics(const PlatformInfo& platformInfo)
 {
     const auto& intrinsicMap = platformInfo.ai_core_intrinsic_dtype_map;
@@ -685,9 +680,8 @@ GraphUniqPtr BuildGemmV3Replacement(const GNode& nodeMatmul, const GNode& nodeAs
     nodeAssignAdd.GetInputDesc(0, desc);
     gemmNode.UpdateInputDesc(2, desc);
     nodeAssignAdd.GetOutputDesc(0, desc);
-    // Set output reuse input (output reuses input c's address)
-    // Note: SetReuseInputIndex may not be available in all SDK versions
-    // desc.SetReuseInputIndex(static_cast<uint32_t>(kInputCIndex));
+    // Set output reuse input (output reuses input c's address, matching original SetReuseInput + SetReuseInputIndex)
+    desc.SetReuseInputIndex(static_cast<uint32_t>(kInputCIndex));
     gemmNode.UpdateOutputDesc(0, desc);
 
     // Copy infra attrs
