@@ -62,14 +62,14 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
     return ss;
 }
 
-// Ascend950 Vector 分支支持 NCHW/NHWC（ND 类格式）；scale/batch_variance 固定 FP32、shape=[C]。
+// Ascend950 Vector 分支的 grads/x_backprop 支持 NCHW/NHWC；scale/batch_variance 固定为一维 FP32 ND。
 // scaleLen/varLen 默认取 grads format 对应的 C 轴；负例可显式改写以触发校验。
 static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType gradsDtype, ge::graphStatus expectStatus,
                        TilingInfo& info, int64_t scaleLenOverride = -1, int64_t varLenOverride = -1,
                        int64_t scaleRankOverride = 1, int64_t varRankOverride = 1,
                        ge::DataType scaleDtype = ge::DT_FLOAT, ge::DataType varDtype = ge::DT_FLOAT,
-                       ge::Format gradsFormat = ge::FORMAT_NCHW, ge::Format scaleFormat = ge::FORMAT_NCHW,
-                       ge::Format varFormat = ge::FORMAT_NCHW, const std::vector<int64_t>& outputShapeOverride = {},
+                       ge::Format gradsFormat = ge::FORMAT_NCHW, ge::Format scaleFormat = ge::FORMAT_ND,
+                       ge::Format varFormat = ge::FORMAT_ND, const std::vector<int64_t>& outputShapeOverride = {},
                        ge::DataType outputDtype = ge::DT_UNDEFINED, ge::Format outputFormat = ge::FORMAT_RESERVED,
                        ge::Format gradsOriginFormat = ge::FORMAT_NCHW,
                        ge::Format scaleOriginFormat = ge::FORMAT_RESERVED,
@@ -94,9 +94,8 @@ static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType grad
     gert::StorageShape vShape = MakeStorageShape(varDims);
 
     // 3 输入：grads(dtype), scale(fp32), batch_variance(fp32)
-    const ge::Format resolvedScaleOrigin = scaleOriginFormat == ge::FORMAT_RESERVED ? gradsOriginFormat :
-                                                                                      scaleOriginFormat;
-    const ge::Format resolvedVarOrigin = varOriginFormat == ge::FORMAT_RESERVED ? gradsOriginFormat : varOriginFormat;
+    const ge::Format resolvedScaleOrigin = scaleOriginFormat == ge::FORMAT_RESERVED ? scaleFormat : scaleOriginFormat;
+    const ge::Format resolvedVarOrigin = varOriginFormat == ge::FORMAT_RESERVED ? varFormat : varOriginFormat;
     std::vector<gert::TilingContextPara::TensorDescription> inputs = {
         {gShape, gradsDtype, gradsFormat, false, nullptr, gradsOriginFormat},   // grads
         {sShape, scaleDtype, scaleFormat, false, nullptr, resolvedScaleOrigin}, // scale
@@ -216,7 +215,7 @@ TEST_F(BNInferGradTilingTest, Broadcast_NhwcChannelScaleVariance)
 {
     TilingInfo info;
     ASSERT_TRUE(RunOneCase({2, 3, 4, 8}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info, -1, -1, 1, 1, ge::DT_FLOAT,
-                           ge::DT_FLOAT, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, {}, ge::DT_UNDEFINED,
+                           ge::DT_FLOAT, ge::FORMAT_NHWC, ge::FORMAT_ND, ge::FORMAT_ND, {}, ge::DT_UNDEFINED,
                            ge::FORMAT_RESERVED, ge::FORMAT_NHWC));
 }
 
@@ -332,33 +331,39 @@ TEST_F(BNInferGradTilingTest, Reject_Nc1hwc0FormatOnAscend950)
                             ge::FORMAT_NC1HWC0));
 }
 
-TEST_F(BNInferGradTilingTest, Reject_InputFormatMismatch)
+TEST_F(BNInferGradTilingTest, Reject_ScaleFormatNotNd)
 {
     TilingInfo info;
     ASSERT_FALSE(RunOneCase({2, 8, 4, 4}, ge::DT_FLOAT, ge::GRAPH_FAILED, info, -1, -1, 1, 1, ge::DT_FLOAT,
                             ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NHWC));
 }
 
+TEST_F(BNInferGradTilingTest, Reject_VarianceFormatNotNd)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunOneCase({2, 8, 4, 4}, ge::DT_FLOAT, ge::GRAPH_FAILED, info, -1, -1, 1, 1, ge::DT_FLOAT,
+                            ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_ND, ge::FORMAT_NHWC));
+}
+
 TEST_F(BNInferGradTilingTest, Reject_OutputShapeMismatch)
 {
     TilingInfo info;
     ASSERT_FALSE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info, -1, -1, 1, 1, ge::DT_FLOAT, ge::DT_FLOAT,
-                            ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, {1, 8}));
+                            ge::FORMAT_NCHW, ge::FORMAT_ND, ge::FORMAT_ND, {1, 8}));
 }
 
 TEST_F(BNInferGradTilingTest, Reject_OutputDtypeMismatch)
 {
     TilingInfo info;
     ASSERT_FALSE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info, -1, -1, 1, 1, ge::DT_FLOAT, ge::DT_FLOAT,
-                            ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, {}, ge::DT_FLOAT16));
+                            ge::FORMAT_NCHW, ge::FORMAT_ND, ge::FORMAT_ND, {}, ge::DT_FLOAT16));
 }
 
 TEST_F(BNInferGradTilingTest, Reject_OutputFormatUnsupported)
 {
     TilingInfo info;
     ASSERT_FALSE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info, -1, -1, 1, 1, ge::DT_FLOAT, ge::DT_FLOAT,
-                            ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, {}, ge::DT_UNDEFINED,
-                            ge::FORMAT_NC1HWC0));
+                            ge::FORMAT_NCHW, ge::FORMAT_ND, ge::FORMAT_ND, {}, ge::DT_UNDEFINED, ge::FORMAT_NC1HWC0));
 }
 
 } // namespace BNInferGradTilingUT
