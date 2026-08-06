@@ -356,7 +356,7 @@ ge::graphStatus Gatherv2TilingBase::CalcEmptyCoreElement()
     }
 
     ySizeWoImprove_ = batchSize_ * outerSize_ * gatherSize_ * innerSizeWoImprove_;
-    int64_t ySizeLen_ = ySizeWoImprove_ * xDtypeSize; //后续用int8_t赋0，这里计算字节数即可
+    int64_t ySizeLen_ = ySizeWoImprove_ * xDtypeSize; // 后续用int8_t赋0，这里计算字节数即可
 
     needCoreNum_ = (ySizeLen_ * BITS_NUM + MIN_TILING_BITS_SIZE_PER_CORE - 1) / MIN_TILING_BITS_SIZE_PER_CORE;
 
@@ -599,6 +599,15 @@ bool Gatherv2TilingBase::IsSimtTwoDim()
     return isTwoDim;
 }
 
+bool Gatherv2TilingBase::IsPcieThrough()
+{
+#ifdef METADEF_VERSION_NUM >= 90200000
+    return context_->GetPcieThroughFlag();
+#else
+    return false;
+#endif
+}
+
 ge::graphStatus Gatherv2TilingBase::DoOpTiling()
 {
     ubBlockSize_ = static_cast<int32_t>(Ops::Base::GetUbBlockSize(context_));
@@ -609,6 +618,11 @@ ge::graphStatus Gatherv2TilingBase::DoOpTiling()
     if (gatherDimSize_ == 0) {
         tilingMode_ = TILING_EMPTY;
         return CalcEmptyCoreElement();
+    }
+    if (IsPcieThrough()) {
+        tilingMode_ = TILING_SIMD;
+        CalcSimdTiling();
+        return ge::GRAPH_SUCCESS;
     }
     if (IsSimdTwoDim()) {
         tilingMode_ = TILING_SIMD_TWO_DIM;
