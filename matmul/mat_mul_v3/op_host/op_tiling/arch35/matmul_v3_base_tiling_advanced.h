@@ -439,6 +439,8 @@ protected:
         stepKa = std::min(STEPKA_THERSHOLD, stepKa);
         tilingData.kL1 = runInfo_.baseK * static_cast<uint32_t>(stepKa);
         tilingData.skSingleCoreK = runInfo_.singleCoreK;
+        tilingData.streamKBigRoundCnt = static_cast<uint32_t>(runInfo_.streamKBigRoundCnt);
+        tilingData.streamKShortK = static_cast<uint32_t>(runInfo_.streamKShortK);
         tilingData.baseM = runInfo_.baseM;
         tilingData.baseN = runInfo_.baseN;
         tilingData.baseK = runInfo_.baseK;

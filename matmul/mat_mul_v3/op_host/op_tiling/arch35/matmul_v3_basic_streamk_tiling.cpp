@@ -175,8 +175,19 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
         totalMNCnt_ = mCnt_ * nCnt_;
         runInfo_.baseM = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mCnt_), BASIC_BLOCK_SIZE_16);
         runInfo_.baseN = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nCnt_), BASIC_BLOCK_SIZE_16);
-        runInfo_.tailInfo.kCnt = ops::FloorDiv(compileInfo_.aicNum, totalMNCnt_);
-        runInfo_.singleCoreK = MathUtil::CeilDivision(args_.kValue, runInfo_.tailInfo.kCnt);
+        uint64_t kCnt = ops::FloorDiv(compileInfo_.aicNum, totalMNCnt_);
+        runInfo_.tailInfo.kCnt = kCnt;
+        uint64_t baseKperRound = args_.kValue / kCnt;
+        uint64_t tailK = args_.kValue % kCnt;
+        if (tailK > 0) {
+            runInfo_.singleCoreK = baseKperRound + 1;
+            runInfo_.streamKBigRoundCnt = tailK;
+            runInfo_.streamKShortK = baseKperRound;
+        } else {
+            runInfo_.singleCoreK = baseKperRound;
+            runInfo_.streamKBigRoundCnt = 0;
+            runInfo_.streamKShortK = 0;
+        }
         l0C2Out_ = GetL0C2OutFlag();
     } else {
         runInfo_.tailInfo.kCnt = compileInfo_.aicNum / (totalMNCnt_ % compileInfo_.aicNum);

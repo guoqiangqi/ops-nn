@@ -128,8 +128,10 @@ struct MatMulV3BasicTilingData {
     uint8_t ubDB = 1;                                           // ub默认不开db为1
     L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT; // L2Cache默认使能
     uint32_t sliceM;                                            // 非连续场景m轴
-    uint32_t srcNdStride;                                       // 非连续场景m轴stride
+    uint32_t srcNdStride; // 非连续场景m轴stride
     uint32_t innerBatch = 1;                                    // 非连续transpose场景内轴batch值
+    uint32_t streamKBigRoundCnt = 0;                            // streamk尾轮均衡: 前N轮处理skSingleCoreK
+    uint32_t streamKShortK = 0;                                 // streamk尾轮均衡: 其余轮每轮K数, 0=旧行为
 };
 #pragma pack(pop)
 

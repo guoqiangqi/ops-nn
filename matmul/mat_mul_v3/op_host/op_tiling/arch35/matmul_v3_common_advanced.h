@@ -188,6 +188,8 @@ struct MatMulV3RunInfo {
     MatMulV3MixInfo mixInfo;
     BatchMatMulV3ToMulInfo bmmToMulInfo;
     MatMulV3ToMulInfo mmToMulInfo;
+    uint64_t streamKBigRoundCnt = 0UL; // streamk尾轮均衡: 前N轮处理singleCoreK
+    uint64_t streamKShortK = 0UL;      // streamk尾轮均衡: 其余轮每轮K数, 0=旧行为
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling
