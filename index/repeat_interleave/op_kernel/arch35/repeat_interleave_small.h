@@ -55,16 +55,16 @@ template <typename T>
 __simd_vf__ inline void IndexRepeatVf(__ubuf__ T* inputAddr, __ubuf__ T* outputAddr, uint16_t repeatTimes,
                                       int32_t inputStride)
 {
-    AscendC::MicroAPI::UnalignReg uIn;
-    AscendC::MicroAPI::UnalignReg uOut;
+    AscendC::MicroAPI::UnalignRegForLoad uIn;
+    AscendC::MicroAPI::UnalignRegForStore uOut;
     AscendC::MicroAPI::RegTensor<T> inputRegTensor;
-    AscendC::MicroAPI::DataCopyUnAlignPre(uIn, inputAddr);
-    AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
+    AscendC::MicroAPI::LoadUnAlignPre(uIn, inputAddr);
+    AscendC::MicroAPI::LoadUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
                                                                                             inputAddr, inputStride);
     for (uint16_t i = 0; i < repeatTimes; i++) {
-        AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+        AscendC::MicroAPI::StoreUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
             outputAddr, inputRegTensor, uOut, inputStride);
-        AscendC::MicroAPI::DataCopyUnAlignPost(outputAddr, uOut, 0);
+        AscendC::MicroAPI::StoreUnAlignPost(outputAddr, uOut, 0);
     }
 }
 
@@ -72,19 +72,19 @@ template <typename T, typename U>
 __simd_vf__ inline void IndexRepeatGroupVf(__ubuf__ T* inputAddr, __ubuf__ T* outputAddr, __ubuf__ U* repeatsLocalAddr,
                                            int32_t inputStride, int32_t repeatLen)
 {
-    AscendC::MicroAPI::UnalignReg uIn;
-    AscendC::MicroAPI::UnalignReg uOut;
+    AscendC::MicroAPI::UnalignRegForLoad uIn;
+    AscendC::MicroAPI::UnalignRegForStore uOut;
     AscendC::MicroAPI::RegTensor<T> inputRegTensor;
     for (uint16_t repeatIdx = 0; repeatIdx < static_cast<uint16_t>(repeatLen); repeatIdx++) {
         uint16_t repeatTimes = repeatsLocalAddr[repeatIdx];
-        AscendC::MicroAPI::DataCopyUnAlignPre(uIn, inputAddr);
-        AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
+        AscendC::MicroAPI::LoadUnAlignPre(uIn, inputAddr);
+        AscendC::MicroAPI::LoadUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
                                                                                                 inputAddr, inputStride);
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+            AscendC::MicroAPI::StoreUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 outputAddr, inputRegTensor, uOut, inputStride);
         }
-        AscendC::MicroAPI::DataCopyUnAlignPost(outputAddr, uOut, 0);
+        AscendC::MicroAPI::StoreUnAlignPost(outputAddr, uOut, 0);
     }
 }
 

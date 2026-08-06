@@ -394,9 +394,9 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::Quanti
     LocalTensor<float> rValueLocal = rValueQue_.DeQue<float>();
     LocalTensor<int32_t> quantaSumLocal = quantaSumQue_.AllocTensor<int32_t>();
 
-    __local_mem__ float* sumAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
-    __local_mem__ float* rValueAddr = (__local_mem__ float*)rValueLocal.GetPhyAddr();
-    __local_mem__ int32_t* quantaSumAddr = (__local_mem__ int32_t*)quantaSumLocal.GetPhyAddr();
+    __ubuf__ float* sumAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
+    __ubuf__ float* rValueAddr = (__ubuf__ float*)rValueLocal.GetPhyAddr();
+    __ubuf__ int32_t* quantaSumAddr = (__ubuf__ int32_t*)quantaSumLocal.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
     uint16_t loopCnt = (colLen + vfLen - 1) / vfLen;
@@ -527,9 +527,9 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::Invers
     LocalTensor<float> rValueLocal = rValueQue_.DeQue<float>();
     LocalTensor<T> inverseQuantData = invQuanDataQue_.AllocTensor<T>();
 
-    __local_mem__ int32_t* sumQuanToIntAddr = (__ubuf__ int32_t*)sumQuanToIntLocal.GetPhyAddr();
-    __local_mem__ float* rValueAddr = (__ubuf__ float*)rValueLocal.GetPhyAddr();
-    __local_mem__ T* invQuantDataAddr = (__ubuf__ T*)inverseQuantData.GetPhyAddr();
+    __ubuf__ int32_t* sumQuanToIntAddr = (__ubuf__ int32_t*)sumQuanToIntLocal.GetPhyAddr();
+    __ubuf__ float* rValueAddr = (__ubuf__ float*)rValueLocal.GetPhyAddr();
+    __ubuf__ T* invQuantDataAddr = (__ubuf__ T*)inverseQuantData.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(int32_t);
     uint16_t loopCnt = (colLen + vfLen - 1) / vfLen;

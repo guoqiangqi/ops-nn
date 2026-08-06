@@ -89,14 +89,14 @@ public:
     __aicore__ inline void CopySumAndIdxIn(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void ComputeRValueAndQuantize(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void QuantizeForSum(uint64_t curRowIdx, uint32_t RCountsValue,
-                                          __local_mem__ float* updateSumAddr);
+                                          __ubuf__ float* updateSumAddr);
     __aicore__ inline void CopyQuantizedSumOutToIntWs(uint64_t RValueOffset);
     __aicore__ inline void CopyIntSumIn(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void CopyCoreLogicCoreSumIdIn(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void ComputeRValueAndDeQuantize(uint64_t loopIdx, uint64_t dataLen);
     __aicore__ inline void ComputeRValueAndDeQuantize_idxSplit(uint64_t loopIdx, uint64_t dataLen);
     __aicore__ inline void DeQuantizeForSum(uint64_t curRowIdx, uint32_t RCountsValue,
-                                            __local_mem__ int32_t* updateSumIntAddr);
+                                            __ubuf__ int32_t* updateSumIntAddr);
     __aicore__ inline void CopyOutDeQuantizedSum(uint64_t varOffset);
     __aicore__ inline void Process();
 
@@ -454,9 +454,9 @@ static __simd_vf__ inline void ComputeUniqueIdNumVecImpl(__ubuf__ U* sortedIndic
     AscendC::MicroAPI::RegTensor<int32_t> selReg0;
     AscendC::MicroAPI::MaskReg cmpMask;
     AscendC::MicroAPI::MaskReg maskRegUpdate;
-    AscendC::MicroAPI::UnalignReg u0;
-    AscendC::MicroAPI::UnalignReg u1;
-    AscendC::MicroAPI::UnalignReg ureg0;
+    AscendC::MicroAPI::UnalignRegForLoad u0;
+    AscendC::MicroAPI::UnalignRegForLoad u1;
+    AscendC::MicroAPI::UnalignRegForStore ureg0;
     AscendC::MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();
 
     for (uint16_t i = 0; i < loopCnt; ++i) {
@@ -464,8 +464,8 @@ static __simd_vf__ inline void ComputeUniqueIdNumVecImpl(__ubuf__ U* sortedIndic
         maskRegUpdate = AscendC::MicroAPI::UpdateMask<U>(counter);
         auto startAddr = sortedIndicesAddr + i * vfLen;
         DataCopy(sortedIdxReg, startAddr);
-        AscendC::MicroAPI::DataCopyUnAlignPre(u1, startAddr - 1);
-        AscendC::MicroAPI::DataCopyUnAlign<U>(sortedIdxShiftOneReg, u1, startAddr - 1);
+        AscendC::MicroAPI::LoadUnAlignPre(u1, startAddr - 1);
+        AscendC::MicroAPI::LoadUnAlign<U>(sortedIdxShiftOneReg, u1, startAddr - 1);
 
         AscendC::MicroAPI::Compare<U, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskRegUpdate);
         if constexpr (std::is_same<int64_t, U>::value) {
@@ -478,10 +478,10 @@ static __simd_vf__ inline void ComputeUniqueIdNumVecImpl(__ubuf__ U* sortedIndic
                                                                                                  cmpMask);
         }
 
-        AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+        AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
             uniqueIdCountsAddr, selReg0, ureg0);
     }
-    AscendC::MicroAPI::DataCopyUnAlignPost(uniqueIdCountsAddr, ureg0);
+    AscendC::MicroAPI::StoreUnAlignPost(uniqueIdCountsAddr, ureg0);
 }
 
 template <typename T, typename U>
@@ -523,16 +523,16 @@ static __simd_vf__ inline void ComputeUinqueIdTimesVecImpl(__ubuf__ int32_t* uni
     AscendC::MicroAPI::RegTensor<int32_t> postReg;
     AscendC::MicroAPI::RegTensor<int32_t> subReg;
     AscendC::MicroAPI::MaskReg maskReg;
-    AscendC::MicroAPI::UnalignReg uIn;
-    AscendC::MicroAPI::UnalignReg uOut;
-    AscendC::MicroAPI::UnalignReg uInShift;
+    AscendC::MicroAPI::UnalignRegForLoad uIn;
+    AscendC::MicroAPI::UnalignRegForStore uOut;
+    AscendC::MicroAPI::UnalignRegForLoad uInShift;
     for (uint16_t i = 0; i < loopSize; ++i) {
         maskReg = AscendC::MicroAPI::UpdateMask<uint32_t>(uniqueIdNum);
         auto startAddr = uniqueIdCountsAddr + i * vfLen;
         auto startAddrOfstOne = startAddr + 1;
         DataCopy(preReg, startAddr);
-        AscendC::MicroAPI::DataCopyUnAlignPre(uInShift, startAddrOfstOne);
-        AscendC::MicroAPI::DataCopyUnAlign<int32_t>(postReg, uInShift, startAddrOfstOne, vfLen);
+        AscendC::MicroAPI::LoadUnAlignPre(uInShift, startAddrOfstOne);
+        AscendC::MicroAPI::LoadUnAlign<int32_t>(postReg, uInShift, startAddrOfstOne, vfLen);
         AscendC::MicroAPI::Sub(subReg, postReg, preReg, maskReg);
         DataCopy(startAddr, subReg, maskReg);
     }
@@ -623,7 +623,7 @@ static __simd_vf__ inline void ComputeSumVecImpl(__ubuf__ uint32_t* uniqueIdCoun
         AscendC::MicroAPI::RegTensor<T> tmpReg;
         AscendC::MicroAPI::MaskReg
             maskReg = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-        MicroAPI::UnalignReg u0;
+        MicroAPI::UnalignRegForLoad u0;
         AscendC::MicroAPI::MaskReg maskReg1;
         uint16_t idRepeatTimes = static_cast<uint16_t>(uniqueIdCountLocalPtr[i]);
         for (uint16_t j = 0; j < loopSize; ++j) {
@@ -632,8 +632,8 @@ static __simd_vf__ inline void ComputeSumVecImpl(__ubuf__ uint32_t* uniqueIdCoun
             for (uint16_t k = 0; k < idRepeatTimes; k++) {
                 auto updatesOffet = updatesOriginIdexLocalPtr[idLocation + k] * tilingAfterAxis + j * vfLen;
                 auto startAddr = updatesAddr + updatesOffet;
-                AscendC::MicroAPI::DataCopyUnAlignPre(u0, startAddr);
-                AscendC::MicroAPI::DataCopyUnAlign<T>(tmpReg, u0, startAddr, vfLen);
+                AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr);
+                AscendC::MicroAPI::LoadUnAlign<T>(tmpReg, u0, startAddr, vfLen);
                 AscendC::MicroAPI::Add(sumReg, sumReg, tmpReg, maskReg1);
             }
             auto sumOffset = i * postVarAlignSizeFp32 + j * vfLen;
@@ -774,7 +774,7 @@ __aicore__ inline void ScatterNdDeterministicImpl<T, U>::ComputeRValueAndQuantiz
     LocalTensor<float> updateSumLocal = updateSumInQue_.DeQue<float>();
     LocalTensor<U> updateSumIdxLocal = updateSumIdxQueue_.DeQue<U>();
 
-    __local_mem__ float* updateSumAddr = (__local_mem__ float*)updateSumLocal.GetPhyAddr();
+    __ubuf__ float* updateSumAddr = (__ubuf__ float*)updateSumLocal.GetPhyAddr();
     auto sWaitMTEEventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
     SetFlag<HardEvent::MTE2_S>(sWaitMTEEventID);
     WaitFlag<HardEvent::MTE2_S>(sWaitMTEEventID);
@@ -839,7 +839,7 @@ static __simd_vf__ inline void QuantizeForSumVecImpl(__ubuf__ float* updateSumAd
 
 template <typename T, typename U>
 __aicore__ inline void ScatterNdDeterministicImpl<T, U>::QuantizeForSum(uint64_t curRowIdx, uint32_t RCountsValue,
-                                                                        __local_mem__ float* updateSumAddr)
+                                                                        __ubuf__ float* updateSumAddr)
 {
     LocalTensor<float> updateRValueLocal = RValueQue_.DeQue<float>();
     LocalTensor<int> updateSumIntLocal = updateSumQue_.AllocTensor<int>();
@@ -905,7 +905,7 @@ template <typename T, typename U>
 __aicore__ inline void ScatterNdDeterministicImpl<T, U>::ComputeRValueAndDeQuantize(uint64_t loopIdx, uint64_t dataLen)
 {
     LocalTensor<int> updateSumIntLocal = updateSumInQue_.DeQue<int>();
-    __local_mem__ int32_t* updateSumIntAddr = (__local_mem__ int32_t*)updateSumIntLocal.GetPhyAddr();
+    __ubuf__ int32_t* updateSumIntAddr = (__ubuf__ int32_t*)updateSumIntLocal.GetPhyAddr();
 
     for (int64_t i = 0; i < dataLen; i++) {
         uint64_t wspRValueOffset = (GetBlockIdx() * tilingData_.perCoreHandleOutputRows +
@@ -979,7 +979,7 @@ __aicore__ inline void ScatterNdDeterministicImpl<T, U>::ComputeRValueAndDeQuant
         WaitFlag<HardEvent::S_V>(vWaitSEventID);
 
         updateSumInLocal = updateSumInQue_.DeQue<int>();
-        __local_mem__ int32_t* updateSumIntAddr = (__local_mem__ int32_t*)updateSumInLocal.GetPhyAddr();
+        __ubuf__ int32_t* updateSumIntAddr = (__ubuf__ int32_t*)updateSumInLocal.GetPhyAddr();
         DeQuantizeForSum(0, RCountsValue, updateSumIntAddr);
         updateSumInQue_.FreeTensor(updateSumInLocal);
 
@@ -1002,8 +1002,8 @@ static __simd_vf__ inline void DeQuantizeForSumVecImpl(__ubuf__ int32_t* updateS
     AscendC::MicroAPI::RegTensor<int32_t> scaleReg;
     AscendC::MicroAPI::MaskReg pregLoop;
     AscendC::MicroAPI::MaskReg maskReg = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-    AscendC::MicroAPI::UnalignReg uIn;
-    AscendC::MicroAPI::UnalignReg uOut;
+    AscendC::MicroAPI::UnalignRegForLoad uIn;
+    AscendC::MicroAPI::UnalignRegForStore uOut;
     AscendC::MicroAPI::RegTensor<float> oneReg;
     AscendC::MicroAPI::MaskReg cmpReg;
     AscendC::MicroAPI::Duplicate(oneReg, (float)1);
@@ -1032,7 +1032,7 @@ static __simd_vf__ inline void DeQuantizeForSumVecImpl(__ubuf__ int32_t* updateS
 
 template <typename T, typename U>
 __aicore__ inline void ScatterNdDeterministicImpl<T, U>::DeQuantizeForSum(uint64_t curRowIdx, uint32_t RCountsValue,
-                                                                          __local_mem__ int32_t* updateSumIntAddr)
+                                                                          __ubuf__ int32_t* updateSumIntAddr)
 {
     LocalTensor<float> updateRValueLocal = RValueQue_.DeQue<float>();
     LocalTensor<T> updateSumLocal = updateSumQue_.AllocTensor<T>();

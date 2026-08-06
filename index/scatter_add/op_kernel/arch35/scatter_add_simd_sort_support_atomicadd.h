@@ -120,7 +120,7 @@ __aicore__ inline uint32_t ScatterAddSIMDSortSupportAtomicAdd<T, U, CAST_T, upda
 }
 
 template <typename T, typename VGatherIndexDType, typename VGatherIndexDTypeInt>
-__simd_callee__ inline void ProcessPerUpdateGroup(__local_mem__ T* updatesLocalAddr, __local_mem__ T* resLocalAddr,
+__simd_callee__ inline void ProcessPerUpdateGroup(__ubuf__ T* updatesLocalAddr, __ubuf__ T* resLocalAddr,
                                                   MicroAPI::MaskReg& maskRegUpdate,
                                                   MicroAPI::RegTensor<VGatherIndexDTypeInt>& serReg,
                                                   MicroAPI::AddrReg& addrReg, updateAddParams& params)
@@ -174,7 +174,7 @@ __simd_callee__ inline void ProcessPerUpdateGroup(__local_mem__ T* updatesLocalA
 }
 
 template <typename T>
-__simd_callee__ inline void ProcessPerUpdateScalar(__local_mem__ T* resLocalAddr, MicroAPI::MaskReg& maskRegUpdate,
+__simd_callee__ inline void ProcessPerUpdateScalar(__ubuf__ T* resLocalAddr, MicroAPI::MaskReg& maskRegUpdate,
                                                    MicroAPI::AddrReg& addrReg, updateAddParams& params,
                                                    T updateScalarValue)
 {
@@ -190,9 +190,9 @@ __simd_callee__ inline void ProcessPerUpdateScalar(__local_mem__ T* resLocalAddr
 }
 
 template <typename T, typename VGatherIndexDType, typename VGatherIndexDTypeInt, bool updatesIsScalar>
-__simd_vf__ inline void ComputeUpdatesSumRegbaseVf(__local_mem__ T* updatesLocalAddr,
-                                                   __local_mem__ int32_t* uniqueIdCountLocalAddr,
-                                                   __local_mem__ T* resLocalAddr, __local_mem__ T* resLocalBaseAddr,
+__simd_vf__ inline void ComputeUpdatesSumRegbaseVf(__ubuf__ T* updatesLocalAddr,
+                                                   __ubuf__ int32_t* uniqueIdCountLocalAddr,
+                                                   __ubuf__ T* resLocalAddr, __ubuf__ T* resLocalBaseAddr,
                                                    updateAddParams params, uint64_t cols, uint64_t colsAlign,
                                                    uint32_t loopPerRow, uint32_t vfLenUpdate, T updateScalarValue,
                                                    uint32_t uniqueIdNum)
@@ -237,12 +237,12 @@ __aicore__ inline void ScatterAddSIMDSortSupportAtomicAdd<T, U, CAST_T, updatesI
     updateAddParams params;
     params.xPerRowNum = colsAlign;
     params.outGmIndex = 0;
-    params.sortedIdxAddr = (__local_mem__ uint32_t*)updatesOriginIdxLocal.GetPhyAddr();
+    params.sortedIdxAddr = (__ubuf__ uint32_t*)updatesOriginIdxLocal.GetPhyAddr();
     using VGatherIndexDTypeInt = std::conditional_t<std::is_same_v<VGatherIndexDType, uint16_t>, int16_t, int32_t>;
 
     ComputeUpdatesSumRegbaseVf<T, VGatherIndexDType, VGatherIndexDTypeInt, updatesIsScalar>(
-        (__local_mem__ T*)updatesLocal.GetPhyAddr(), (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr(),
-        (__local_mem__ T*)resLocal.GetPhyAddr(), (__local_mem__ T*)resLocal.GetPhyAddr(), params, cols, colsAlign,
+        (__ubuf__ T*)updatesLocal.GetPhyAddr(), (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr(),
+        (__ubuf__ T*)resLocal.GetPhyAddr(), (__ubuf__ T*)resLocal.GetPhyAddr(), params, cols, colsAlign,
         loopPerRow, vfLenUpdate_, updateScalarValue, uniqueIdNum);
 
     outQueueRes_.EnQue<T>(resLocal);

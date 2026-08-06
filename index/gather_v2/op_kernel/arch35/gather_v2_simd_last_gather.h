@@ -36,7 +36,7 @@ struct IndexTypeGet {
 
 template <typename TARGET_T, typename ORG_T>
 __simd_callee__ inline void LoadIndices(MicroAPI::RegTensor<TARGET_T>& vregIndcie, MicroAPI::MaskReg& gatherMask,
-                                        __local_mem__ ORG_T* indiceAddr, MicroAPI::MaskReg preg, ORG_T dimsize)
+                                        __ubuf__ ORG_T* indiceAddr, MicroAPI::MaskReg preg, ORG_T dimsize)
 {
     if constexpr (sizeof(ORG_T) == sizeof(int64_t)) {
         if constexpr (sizeof(TARGET_T) == sizeof(int32_t)) {
@@ -302,13 +302,13 @@ __simd_vf__ inline void GatherComputeMultiRowsVF(__ubuf__ int32_t* indiceAddr, _
     MicroAPI::RegTensor<indiceType> vregIndcie;
     MicroAPI::MaskReg gatherMask;
     uint32_t size = curCols;
-    __local_mem__ int32_t* curIndiceAddr = indiceAddr + indicesOffset;
+    __ubuf__ int32_t* curIndiceAddr = indiceAddr + indicesOffset;
     for (uint16_t i = 0; i < vfLoopNum; i++) {
         MicroAPI::MaskReg preg0 = AscendC::MicroAPI::UpdateMask<indiceType>(size);
         LoadIndices<indiceType, int32_t>(vregIndcie, gatherMask, curIndiceAddr, preg0, dimSize);
         curIndiceAddr += vfLen;
-        __local_mem__ X_T* curyAddr = yAddr + i * vfLen;
-        __local_mem__ X_T* curXaddr = xAddr;
+        __ubuf__ X_T* curyAddr = yAddr + i * vfLen;
+        __ubuf__ X_T* curXaddr = xAddr;
         for (uint16_t j = 0; j < vfRowsLoop; j++) {
             if constexpr (sizeof(X_T) == 1) {
                 MicroAPI::DataCopyGather((MicroAPI::RegTensor<int16_t>&)vd0, curXaddr, vregIndcie, gatherMask);
@@ -328,8 +328,8 @@ __aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT
     const LocalTensor<X_T>& xLocal, const LocalTensor<int32_t>& indicesLocal, int32_t rows, int32_t cols,
     int64_t yOffset)
 {
-    __local_mem__ X_T* xAddr = (__local_mem__ X_T*)xLocal.GetPhyAddr();
-    __local_mem__ int32_t* indiceAddr = (__local_mem__ int32_t*)indicesLocal.GetPhyAddr();
+    __ubuf__ X_T* xAddr = (__ubuf__ X_T*)xLocal.GetPhyAddr();
+    __ubuf__ int32_t* indiceAddr = (__ubuf__ int32_t*)indicesLocal.GetPhyAddr();
     using indiceType = typename IndexTypeGet<X_T>::type;
     int32_t colInUb = tilingData_->ubCols;
     int32_t loopInCols = (cols + colInUb - 1) / colInUb;
@@ -337,7 +337,7 @@ __aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT
 
     for (int32_t colIdx = 0; colIdx < loopInCols; colIdx++) {
         LocalTensor<X_T> yLocal = outQueue_.AllocTensor<X_T>();
-        __local_mem__ X_T* yAddr = (__local_mem__ X_T*)yLocal.GetPhyAddr();
+        __ubuf__ X_T* yAddr = (__ubuf__ X_T*)yLocal.GetPhyAddr();
         int32_t curCols = (colIdx == loopInCols - 1) ? tailCols : colInUb;
         constexpr int16_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(indiceType);
         uint16_t vfLoopNum = (curCols + vfLen - 1) / vfLen;
@@ -359,7 +359,7 @@ __simd_vf__ inline void ConvertNegIndicesVF(__ubuf__ int32_t* indiceAddr, int16_
     MicroAPI::RegTensor<int32_t> dst;
     MicroAPI::MaskReg ltPreg;
     uint32_t size = num;
-    __local_mem__ int32_t* curIndiceAddr = indiceAddr;
+    __ubuf__ int32_t* curIndiceAddr = indiceAddr;
     for (uint16_t i = 0; i < vfLoopNum; i++) {
         MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<int32_t>(size);
         MicroAPI::DataCopy(indice, curIndiceAddr);
@@ -376,7 +376,7 @@ __aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT
     const LocalTensor<int32_t>& indicesLocal, int32_t num)
 {
     if constexpr (NEG_INDICE_SUPPORT) {
-        __local_mem__ int32_t* indiceAddr = (__local_mem__ int32_t*)indicesLocal.GetPhyAddr();
+        __ubuf__ int32_t* indiceAddr = (__ubuf__ int32_t*)indicesLocal.GetPhyAddr();
         constexpr int16_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);
         uint16_t vfLoopNum = (num + vfLen - 1) / vfLen;
         int32_t dimSize = tilingData_->gatherDimSize;
