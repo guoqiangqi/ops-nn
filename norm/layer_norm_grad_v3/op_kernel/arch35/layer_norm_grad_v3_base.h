@@ -186,6 +186,12 @@ public:
         const LocalTensor<float>& sum2Tensor, const LocalTensor<float>& rstdTensor, const int64_t rowSize,
         const int64_t colSize, const int64_t stride, const int64_t fullColSize);
     template <typename T>
+    __aicore__ inline static void ComputeDxCommonTransposeReuse(
+        const LocalTensor<T>& dstTensor, const LocalTensor<float>& dyGammaTensor, const LocalTensor<float>& xNormTensor,
+        const LocalTensor<float>& sum1Tensor, const LocalTensor<float>& sum2Tensor,
+        const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize,
+        const int64_t stride, const int64_t fullColSize);
+    template <typename T>
     __aicore__ inline static void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::MicroAPI::RegTensor<float>& src,
                                                        AscendC::MicroAPI::MaskReg& preg, uint32_t offset);
 
@@ -1505,6 +1511,88 @@ __aicore__ inline void LayerNormGradV3Base::ComputeDxCommonTranspose(
                     DataCopy(xReg, x + i * outerLoopStride + j * innerLoopStride);
                     Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg0, dyReg, gammaReg, pMask);
                     Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg1, Reg0, floatN, pMask);
+                    Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
+                    Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
+                    Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
+                    StoreTensorForDtypeT<T>(dst, dxReg, pMask, i * outerLoopStride + j * innerLoopStride);
+                }
+            }
+        }
+    }
+}
+
+template <typename T>
+__aicore__ inline void LayerNormGradV3Base::ComputeDxCommonTransposeReuse(
+    const LocalTensor<T>& dstTensor, const LocalTensor<float>& dyGammaTensor,
+    const LocalTensor<float>& xNormTensor, const LocalTensor<float>& sum1Tensor,
+    const LocalTensor<float>& sum2Tensor, const LocalTensor<float>& rstdTensor, const int64_t rowSize,
+    const int64_t colSize, const int64_t stride, const int64_t fullColSize)
+{
+    constexpr static uint32_t VL = GetVRegSize() / sizeof(float);
+    uint16_t outerLoopTimes = static_cast<uint16_t>(rowSize);
+    uint16_t innerLoopTimes = static_cast<uint16_t>(
+        CeilDiv(static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(GetVRegSize())));
+    uint32_t outerLoopStride = static_cast<uint32_t>(stride);
+    uint32_t innerLoopStride = VL;
+    float floatN = static_cast<float>(fullColSize);
+    float reciprocalN = (floatN != 0.0f) ? static_cast<float>(1) / floatN : 0.0f;
+
+    if (innerLoopTimes == 1) {
+        __VEC_SCOPE__
+        {
+            __local_mem__ T* dst = (__local_mem__ T*)dstTensor.GetPhyAddr();
+            __local_mem__ float* dyg = (__local_mem__ float*)dyGammaTensor.GetPhyAddr();
+            __local_mem__ float* xn = (__local_mem__ float*)xNormTensor.GetPhyAddr();
+            __local_mem__ float* sum1 = (__local_mem__ float*)sum1Tensor.GetPhyAddr();
+            __local_mem__ float* sum2 = (__local_mem__ float*)sum2Tensor.GetPhyAddr();
+            __local_mem__ float* rstd = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+            uint32_t count = static_cast<uint32_t>(colSize);
+            AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+
+            AscendC::MicroAPI::RegTensor<float> xReg, dygReg, dxReg;
+            AscendC::MicroAPI::RegTensor<float> sum1Reg, sum2Reg, rstdReg;
+            AscendC::MicroAPI::RegTensor<float> Reg1, Reg2, Reg3, Reg4, Reg5;
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                DataCopy(dygReg, dyg + i * outerLoopStride);
+                DataCopy(sum1Reg, sum1);
+                DataCopy(sum2Reg, sum2);
+                DataCopy(rstdReg, rstd);
+                DataCopy(xReg, xn + i * outerLoopStride);
+                Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg1, dygReg, floatN, pMask);
+                Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
+                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
+                Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
+                Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
+                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
+                StoreTensorForDtypeT<T>(dst, dxReg, pMask, i * outerLoopStride);
+            }
+        }
+    } else {
+        __VEC_SCOPE__
+        {
+            __local_mem__ T* dst = (__local_mem__ T*)dstTensor.GetPhyAddr();
+            __local_mem__ float* dyg = (__local_mem__ float*)dyGammaTensor.GetPhyAddr();
+            __local_mem__ float* xn = (__local_mem__ float*)xNormTensor.GetPhyAddr();
+            __local_mem__ float* sum1 = (__local_mem__ float*)sum1Tensor.GetPhyAddr();
+            __local_mem__ float* sum2 = (__local_mem__ float*)sum2Tensor.GetPhyAddr();
+            __local_mem__ float* rstd = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+
+            AscendC::MicroAPI::RegTensor<float> xReg, dygReg, dxReg;
+            AscendC::MicroAPI::RegTensor<float> sum1Reg, sum2Reg, rstdReg;
+            AscendC::MicroAPI::RegTensor<float> Reg1, Reg2, Reg3, Reg4, Reg5;
+            AscendC::MicroAPI::MaskReg pMask;
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                    uint32_t count = static_cast<uint32_t>(colSize - j * innerLoopStride);
+                    pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+                    DataCopy(dygReg, dyg + i * outerLoopStride + j * innerLoopStride);
+                    DataCopy(sum1Reg, sum1 + j * innerLoopStride);
+                    DataCopy(sum2Reg, sum2 + j * innerLoopStride);
+                    DataCopy(rstdReg, rstd + j * innerLoopStride);
+                    DataCopy(xReg, xn + i * outerLoopStride + j * innerLoopStride);
+                    Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg1, dygReg, floatN, pMask);
                     Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
                     Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
                     Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
