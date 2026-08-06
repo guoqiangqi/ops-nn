@@ -198,23 +198,7 @@ __aicore__ inline void AvgPoolBigKernel<T>::CopyInMultiRows(int64_t offset, int6
 template <typename T>
 __aicore__ inline void AvgPoolBigKernel<T>::CopyResultToUb(int64_t curIdx)
 {
-    LocalTensor<T> uboutLocal = uBOutput_.Get<T>();
-    __local_mem__ T* dstAddr = (__local_mem__ T*)uboutLocal.GetPhyAddr() + curIdx;
-
-    LocalTensor<T> ubResult = ubLoopResult_.Get<T>();
-    __local_mem__ T* srcAddr = (__local_mem__ T*)ubResult.GetPhyAddr();
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<T> res;
-        MicroAPI::UnalignReg u0;
-        MicroAPI::DataCopyUnAlignPre(u0, srcAddr);
-        MicroAPI::DataCopyUnAlign(res, u0, srcAddr, ONE);
-
-        MicroAPI::UnalignReg u1;
-        MicroAPI::DataCopyUnAlign(dstAddr, res, u1, ONE);
-        MicroAPI::DataCopyUnAlignPost(dstAddr, u1, 0);
-    }
+    PoolingCommon::CopyResultToUbSingleElem<T>(uBOutput_, curIdx, ubLoopResult_);
 }
 
 template <typename T>

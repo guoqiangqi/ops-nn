@@ -305,5 +305,50 @@ __aicore__ inline void CopyOutMultiChannels3DCommon(QueType& outputQue, const Gl
     outputQue.template FreeTensor<T>(maxOutLocal);
 }
 
+// ============================================================
+// CopyResultToUb — IDENTICAL in avg_pool_big_kernel.h and pool_3d_ncdhw_big_kernel.h
+// Variant A: ubLoopResult_ → uBOutput_[curIdx] (single-element unaligned copy)
+// ============================================================
+template <typename T>
+__aicore__ inline void CopyResultToUbSingleElem(LocalTensor<T>& ubOutput, int64_t curIdx, LocalTensor<T>& ubLoopResult)
+{
+    __local_mem__ T* dstAddr = (__local_mem__ T*)ubOutput.GetPhyAddr() + curIdx;
+    __local_mem__ T* srcAddr = (__local_mem__ T*)ubLoopResult.GetPhyAddr();
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<T> res;
+        MicroAPI::UnalignReg u0;
+        MicroAPI::DataCopyUnAlignPre(u0, srcAddr);
+        MicroAPI::DataCopyUnAlign(res, u0, srcAddr, 1);
+        MicroAPI::UnalignReg u1;
+        MicroAPI::DataCopyUnAlign(dstAddr, res, u1, 1);
+        MicroAPI::DataCopyUnAlignPost(dstAddr, u1, 0);
+    }
+}
+
+// ============================================================
+// CopyResultToUb — IDENTICAL in max_pool_with_argmax nhwc_big_c v1 and v3
+// Variant B: helperTBuf_ → maxValueLocal/argmaxLocal (masked DataCopy)
+// ============================================================
+template <typename T1, typename T2>
+__aicore__ inline void CopyResultToUbArgmax(__local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal,
+                                            LocalTensor<T1>& maxValueHelper, LocalTensor<T2>& argmaxHelper,
+                                            int64_t argmaxOffset)
+{
+    __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)maxValueHelper.GetPhyAddr();
+    __local_mem__ T2* argmaxHelp = (__local_mem__ T2*)argmaxHelper.GetPhyAddr() + argmaxOffset;
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::RegTensor<T1> vreg0;
+        AscendC::MicroAPI::RegTensor<T2> argmaxUpdateVreg;
+        AscendC::MicroAPI::MaskReg pregAllT1 = AscendC::MicroAPI::CreateMask<T1, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg pregAllT2 = AscendC::MicroAPI::CreateMask<T2, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::DataCopy(vreg0, maxValueHelp);
+        AscendC::MicroAPI::DataCopy(argmaxUpdateVreg, argmaxHelp);
+        AscendC::MicroAPI::DataCopy(maxValueLocal, vreg0, pregAllT1);
+        AscendC::MicroAPI::DataCopy(argmaxLocal, argmaxUpdateVreg, pregAllT2);
+    }
+}
+
 } // namespace PoolingCommon
 #endif // POOLING_COMMON_POOL_DATA_COPY_COMMON_H_

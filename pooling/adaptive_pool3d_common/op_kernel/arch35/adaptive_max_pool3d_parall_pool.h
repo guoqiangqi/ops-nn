@@ -22,6 +22,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_pool3d_tiling_struct.h"
 #include "pooling/common/op_kernel/pool_parall_common.h"
+#include "pooling/common/op_kernel/pool_transpose_common.h"
 
 namespace AdaptivePool3d {
 using namespace AscendC;
@@ -160,45 +161,7 @@ template <typename T, typename U>
 __aicore__ inline void AdaptiveMaxPool3dParaPool<T, U>::TransposeB16(LocalTensor<T> xLocalTrans, LocalTensor<T> xLocal,
                                                                      uint32_t rowNum, uint32_t colNum)
 {
-    // see pool_parall_common.h
-    uint64_t dstList[TRANS_ADDR_LEN];
-    uint64_t srcList[TRANS_ADDR_LEN];
-
-    TransDataTo5HDParams transDataParams;
-    transDataParams.dstHighHalf = false;
-    transDataParams.srcHighHalf = false;
-
-    uint64_t transPoseAlign = ubAlignNum_;
-    if (colNum == transPoseAlign) {
-        /* repeat在行方向，一次处理16*8个b32或者16*16个B16 */
-        transDataParams.repeatTimes = rowNum / TRANS_ADDR_LEN;
-        /* dstSride16*sizeof(T), srcSride16dataBlock */
-        transDataParams.dstRepStride = TRANS_ADDR_LEN * sizeof(T) / ubBlockSize_;
-        transDataParams.srcRepStride = TRANS_ADDR_LEN;
-        for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
-            srcList[i] = static_cast<uint64_t>(xLocal[i * transPoseAlign].GetPhyAddr());
-            dstList[i] = static_cast<uint64_t>(xLocalTrans[i * rowNum].GetPhyAddr());
-        }
-        if (transDataParams.repeatTimes == 1) {
-            transDataParams.srcRepStride = 0;
-            transDataParams.dstRepStride = 0;
-        }
-        TransDataTo5HD<T>(dstList, srcList, transDataParams);
-    } else {
-        /* repeatTimes不会为1 */
-        transDataParams.repeatTimes = colNum / transPoseAlign;
-        transDataParams.dstRepStride = rowNum;
-        transDataParams.srcRepStride = 1;
-        /* repeat在列方向,一次处理16*8个b32或者16*16个B16， 行方向一次处理16行 */
-        for (int32_t rowLoopIdx = 0; rowLoopIdx < rowNum / TRANS_ADDR_LEN; rowLoopIdx++) {
-            for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
-                srcList[i] = static_cast<uint64_t>(
-                    xLocal[rowLoopIdx * TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());
-                dstList[i] = static_cast<uint64_t>(xLocalTrans[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum].GetPhyAddr());
-            }
-            TransDataTo5HD<T>(dstList, srcList, transDataParams);
-        }
-    }
+    PoolingCommon::TransposeB16Common<T>(xLocalTrans, xLocal, rowNum, colNum, ubAlignNum_, ubBlockSize_);
 }
 
 template <typename T, typename U>

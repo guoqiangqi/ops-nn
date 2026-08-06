@@ -128,5 +128,38 @@ __simt_callee__ __aicore__ inline void CycleUpdate(VALUE_T val, PROCESS_T idxOff
     }
 }
 
+// ShrinkInnerStrict — was identical in adaptive_avg_pool2d_grad and adaptive_avg_pool3d_grad tiling files
+static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner, int64_t limit)
+{
+    if (curInner <= limit) {
+        return limit;
+    }
+    const int64_t curOuter = Ops::Base::CeilDiv(total, curInner);
+    int64_t nextInner = Ops::Base::CeilDiv(total, curOuter + 1);
+    if (nextInner >= curInner) {
+        nextInner = curInner - 1;
+    }
+    return std::max<int64_t>(limit, nextInner);
+}
+
+// ============================================================
+// SetNegInfReg — IDENTICAL in max_pool3d_grad_small_kernel_gather.h and max_pool3d_with_argmax_v2_base.h
+// ============================================================
+template <typename T>
+__aicore__ inline void SetNegInfRegCommon(MicroAPI::RegTensor<T>& negInfReg)
+{
+    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
+    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
+    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
+    using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
+    if constexpr (std::is_same<T, float>::value) {
+        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
+    } else if constexpr (std::is_same<T, half>::value) {
+        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
+    } else {
+        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
+    }
+}
+
 } // namespace PoolingCommon
 #endif // POOLING_COMMON_POOL_KERNEL_COMMON_H_

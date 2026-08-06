@@ -105,19 +105,7 @@ __aicore__ inline void CalGatterIndex4D(MicroAPI::RegTensor<T>& indexReg, T rate
 template <typename T>
 __aicore__ inline void SetNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
 {
-    // -inf
-    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
-    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
-    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
-    using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
-
-    if constexpr (std::is_same<T, float>::value) {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
-    } else if constexpr (std::is_same<T, half>::value) {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
-    } else {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
-    }
+    PoolingCommon::SetNegInfRegCommon<T>(negInfReg);
 }
 
 #endif // MAX_POOL_WITH_ARGMAX_V3_BASE_H_

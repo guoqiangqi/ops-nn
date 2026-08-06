@@ -19,6 +19,7 @@
 #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
+#include "pooling/common/op_kernel/pool_data_copy_common.h"
 
 namespace Pool3D {
 using namespace AscendC;

@@ -16,6 +16,7 @@
 #ifndef AVG_POOL_V2_GRAD_BASE_H_
 #define AVG_POOL_V2_GRAD_BASE_H_
 
+#include "pooling/common/op_kernel/pool_grad_common_utils.h"
 #include "pooling/common/op_kernel/pool_kernel_common.h"
 
 namespace AvgPoolV2Grad {

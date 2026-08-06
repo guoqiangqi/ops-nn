@@ -329,21 +329,8 @@ template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::CopyResultToUb(
     __local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal)
 {
-    __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __local_mem__ T2* argmaxHelp = (__local_mem__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
-                                   HELPER_BUFFER_SIZE_512 / sizeof(T1);
-
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::RegTensor<T1> vreg0;
-        AscendC::MicroAPI::RegTensor<T2> argmaxUpdateVreg;
-        AscendC::MicroAPI::MaskReg pregAllT1 = AscendC::MicroAPI::CreateMask<T1, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::MaskReg pregAllT2 = AscendC::MicroAPI::CreateMask<T2, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::DataCopy(vreg0, maxValueHelp);
-        AscendC::MicroAPI::DataCopy(argmaxUpdateVreg, argmaxHelp);
-        AscendC::MicroAPI::DataCopy(maxValueLocal, vreg0, pregAllT1);
-        AscendC::MicroAPI::DataCopy(argmaxLocal, argmaxUpdateVreg, pregAllT2);
-    }
+    PoolingCommon::CopyResultToUbArgmax<T1, T2>(maxValueLocal, argmaxLocal, helperTBuf_.template Get<T1>(),
+                                                helperTBuf_.template Get<T2>(), HELPER_BUFFER_SIZE_512 / sizeof(T1));
 }
 
 template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>

@@ -20,6 +20,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "adaptive_avg_pool3d_grad_struct.h"
+#include "pooling/common/op_kernel/pool_grad_common_utils.h"
 
 namespace AdaptiveAvgPool3dGradOp {
 using namespace AscendC;
@@ -639,21 +640,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::GatherCopy
     AscendC::MicroAPI::RegTensor<INDEX>& gradOutputUBIdx, AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
     __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount)
 {
-    uint32_t maskCountTemp = maskCount;
-    AscendC::MicroAPI::MaskReg pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCountTemp);
-    if constexpr (std::is_same<INDEX, int64_t>::value) {
-        AscendC::MicroAPI::MaskReg
-            allMask = AscendC::MicroAPI::CreateMask<INDEX, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::RegTensor<int32_t> gradOutputUBIdxI32;
-        AscendC::MicroAPI::Cast<int32_t, int64_t, castTraitI64I32>(gradOutputUBIdxI32, gradOutputUBIdx, allMask);
-        AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdxI32,
-                                (AscendC::MicroAPI::RegTensor<int64_t>&)gradOutputUBIdxI32);
-        AscendC::MicroAPI::DataCopyGather(gradOutputUbValue, yAddr,
-                                          (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdxI32, pregU32);
-    } else {
-        AscendC::MicroAPI::DataCopyGather(gradOutputUbValue, yAddr,
-                                          (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
-    }
+    PoolingCommon::GatherCopyGradUb2RegCommon<INDEX, COMPUTE_TYPE>(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                   maskCount);
 }
 
 template <typename T, typename INDEX>
@@ -661,21 +649,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ScatterCop
     AscendC::MicroAPI::RegTensor<INDEX>& gradOutputUBIdx, AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
     __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount)
 {
-    uint32_t maskCountTemp = maskCount;
-    AscendC::MicroAPI::MaskReg pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCountTemp);
-    if constexpr (std::is_same<INDEX, int64_t>::value) {
-        AscendC::MicroAPI::MaskReg
-            allMask = AscendC::MicroAPI::CreateMask<INDEX, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::RegTensor<int32_t> gradOutputUBIdxI32;
-        AscendC::MicroAPI::Cast<int32_t, int64_t, castTraitI64I32>(gradOutputUBIdxI32, gradOutputUBIdx, allMask);
-        AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdxI32,
-                                (AscendC::MicroAPI::RegTensor<int64_t>&)gradOutputUBIdxI32);
-        AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue,
-                                           (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdxI32, pregU32);
-    } else {
-        AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue,
-                                           (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
-    }
+    PoolingCommon::ScatterCopyGradReg2UbCommon<INDEX, COMPUTE_TYPE>(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                    maskCount);
 }
 
 template <typename T, typename INDEX>
@@ -683,9 +658,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradRegA
     AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue, COMPUTE_TYPE& gradInputValue,
     __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount)
 {
-    uint32_t maskCountTemp = maskCount;
-    AscendC::MicroAPI::MaskReg pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCountTemp);
-    AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue, COMPUTE_TYPE(gradInputValue), pregU32);
+    PoolingCommon::DoGradRegAdds<COMPUTE_TYPE>(gradOutputUbValue, gradInputValue, yAddr, maskCount);
 }
 
 template <typename T, typename INDEX>

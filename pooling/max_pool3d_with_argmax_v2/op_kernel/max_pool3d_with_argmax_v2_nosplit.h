@@ -19,6 +19,8 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "max_pool3d_with_argmax_v2_base.h"
+#include "pooling/common/op_kernel/pool_kernel_common.h"
+#include "pooling/common/op_kernel/pool_transpose_common.h"
 
 using namespace AscendC;
 
@@ -403,6 +405,7 @@ __aicore__ void KernelMaxPool3DWithArgmaxV2NoSplit<T, S>::Padding(
     const uint32_t& partWWoPad, const uint32_t pDL, const uint32_t pDR, const uint32_t pHL, const uint32_t pHR,
     const uint32_t pWL, const uint32_t pWR)
 {
+    // NOTE: identical to splitd variant; delegates to PaddingW/H/D
     this->PaddingW(srcUb, dstUb, partDWoPad, partHWoPad, partWWoPad, pWL, pWR);
 
     this->PaddingH(srcUb, dstUb, partDWoPad, partHWoPad, pHL, pHR);

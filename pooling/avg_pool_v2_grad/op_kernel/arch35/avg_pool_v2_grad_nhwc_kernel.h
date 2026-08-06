@@ -20,6 +20,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "avg_pool_v2_grad_base.h"
+#include "pooling/common/op_kernel/pool_grad_common_utils.h"
 #include "avg_pool_v2_grad_tiling_data.h"
 #include "pooling/common/op_kernel/pool_kernel_common.h"
 
