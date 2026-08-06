@@ -83,8 +83,8 @@ static ge::graphStatus HuberLossTiling(gert::TilingContext* context)
     OP_CHECK_IF(signedTotal < 0, OP_LOGE(context, "HuberLoss does not support unknown shape size"),
                 return ge::GRAPH_FAILED);
 
-    // 核数决策、tile 求解、元素均分、workspace 估算全部由纯计算的 ResolveTiling 完成，
-    // 与主机侧仿真验证（verify/kernel_sim）共用同一份实现。
+    // 核数决策、tile 求解、元素均分、workspace 估算全部由纯计算的 ResolveTiling 完成
+    // （huber_loss_tiling_plan.h），主机侧测试可复用同一份实现，避免公式双实现漂移。
     huber_loss_host::TilingInput planInput;
     planInput.totalDataNum = static_cast<uint64_t>(signedTotal);
     planInput.elemBytes = elemBytes;
@@ -93,7 +93,8 @@ static ge::graphStatus HuberLossTiling(gert::TilingContext* context)
     planInput.ubSize = ubSize;
     planInput.platformCoreNum = platformCoreNum;
     const huber_loss_host::TilingPlan plan = huber_loss_host::ResolveTiling(planInput);
-    OP_CHECK_IF(!plan.valid, OP_LOGE(context, "HuberLoss tiling failed: %s", plan.error == nullptr ? "unknown" : plan.error),
+    OP_CHECK_IF(!plan.valid,
+                OP_LOGE(context, "HuberLoss tiling failed: %s", plan.error == nullptr ? "unknown" : plan.error),
                 return ge::GRAPH_FAILED);
 
     // workspace：系统预留区始终申请（kernel 侧 SetSysWorkspace/GetUserWorkspace 依赖它，
@@ -136,7 +137,5 @@ static ge::graphStatus HuberLossTiling(gert::TilingContext* context)
 }
 
 // tiling 注册入口（TilingParse 与 CANN 9.0.0 权威工程一致）
-IMPL_OP_OPTILING(HuberLoss)
-    .Tiling(HuberLossTiling)
-    .TilingParse<HuberLossCompileInfo>(TilingParseForHuberLoss);
+IMPL_OP_OPTILING(HuberLoss).Tiling(HuberLossTiling).TilingParse<HuberLossCompileInfo>(TilingParseForHuberLoss);
 } // namespace optiling
