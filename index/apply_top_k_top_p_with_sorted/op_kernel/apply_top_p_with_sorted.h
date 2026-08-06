@@ -527,13 +527,14 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::ProcessTopP()
 {
     for (uint32_t loopBatch = 0; loopBatch < loopBatch_; loopBatch++) {
         baseGmIdx_ = batchOffset_ * vocabSize_ + loopBatch * vocabSize_;
-        GetMaxValue(baseGmIdx_);          // Get max value in softmax.
+        GetMaxValue(baseGmIdx_); // Get max value in softmax.
 
         if (*reinterpret_cast<int32_t*>(&maxValue) == FLOAT32_NEG_INF) {
             uint32_t loopDataNum = softmaxLength;
             for (uint32_t loopInner = 0; loopInner < lineSfLoopTimes; loopInner++) {
                 int64_t currentGmIdx = baseGmIdx_ + loopInner * softmaxLength;
-                if (loopInner == (lineSfLoopTimes - 1)) loopDataNum = softmaxLengthTail;
+                if (loopInner == (lineSfLoopTimes - 1))
+                    loopDataNum = softmaxLengthTail;
                 if (!useCompareSelect_) {
                     if constexpr (IsSameType<inputT, float>::value) {
                         Duplicate(outInfLocal.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, loopDataNum);
