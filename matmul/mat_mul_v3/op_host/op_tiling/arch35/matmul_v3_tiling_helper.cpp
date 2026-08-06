@@ -363,6 +363,25 @@ bool MatMulV3TilingHelper::IsContiguousStride(StrideIndexPairs& strideIndexPairs
     return true;
 }
 
+MatMulV3TilingHelper::SliceInfo MatMulV3TilingHelper::GetSliceInfo(const gert::TilingContext* context, uint32_t baseM)
+{
+    auto selfViewShape = context->GetInputShape(0)->GetOriginShape();
+    auto mat2Shape = context->GetInputShape(1)->GetOriginShape();
+    auto selfStorageShape = context->GetInputShape(0)->GetStorageShape();
+    auto selfViewStride = context->GetInputStride(0);
+    if (context->InputIsView(0) && (selfViewShape.GetDimNum() == 3 || selfViewShape.GetDimNum() == 2) &&
+        mat2Shape.GetDimNum() == 2 && selfStorageShape.GetDimNum() == 1) {
+        if (selfViewShape.GetDimNum() == 3) {
+            return {static_cast<uint32_t>(selfViewShape[1]), static_cast<uint32_t>(selfViewStride->GetStride(0)),
+                    static_cast<uint32_t>(selfViewStride->GetStride(1))};
+        } else {
+            return {1, static_cast<uint32_t>(selfViewStride->GetStride(0)),
+                    static_cast<uint32_t>(selfViewStride->GetStride(0))};
+        }
+    }
+    return {baseM, 1, static_cast<uint32_t>(selfViewStride->GetStride(0))};
+}
+
 void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                              MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
 {
