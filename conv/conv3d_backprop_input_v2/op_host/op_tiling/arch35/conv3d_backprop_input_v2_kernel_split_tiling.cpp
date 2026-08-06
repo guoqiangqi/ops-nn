@@ -239,7 +239,7 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
     if (hasBiasFlag_) {
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
                                          ge::GetSizeByDataType(ge::DT_INT32) :
-                                         ge::GetSizeByDataType(ge::DT_FLOAT16);
+                                         ge::GetSizeByDataType(ge::DT_FLOAT);
         // biasL1 size需要对齐32Bytes
         uint64_t biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * runInfo_.dedx_cin_g,
                                                  static_cast<uint64_t>(BYTE_BLOCK));
@@ -683,7 +683,7 @@ bool Conv3DDXV2KernelSplitTiling::IsL1ParamsValid(const L1TilingParams& l1Params
     if (hasBiasFlag_) {
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
                                          ge::GetSizeByDataType(ge::DT_INT32) :
-                                         ge::GetSizeByDataType(ge::DT_FLOAT16);
+                                         ge::GetSizeByDataType(ge::DT_FLOAT);
         // biasL1 size需要对齐32Bytes
         biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * runInfo_.dedx_cin_g, static_cast<uint64_t>(BYTE_BLOCK));
     }
