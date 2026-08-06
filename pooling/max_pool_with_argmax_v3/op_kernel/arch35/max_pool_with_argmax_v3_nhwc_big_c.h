@@ -678,74 +678,15 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::CopyOut()
 template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::FillPadNegVF(__local_mem__ T1* xLocalAddr)
 {
-    int32_t top = baseBlockTopOffsetInOcean_;
-    int32_t left = baseBlockLeftOffsetInOcean_;
-    int32_t right = baseBlockRightOffsetInOcean_;
-    int32_t down = baseBlockDownOffsetInOcean_;
-    int64_t wInputActual = wInputActual_;
-    int64_t hInputActual = hInputActual_;
-    int32_t cOutputActualAlign = cOutputActualAlign_;
-    int32_t hInputActualAmend = (hOutputActual_ - 1) * hStride_ + hKernel_;
-    int32_t wInputActualAmend = (wOutputActual_ - 1) * wStride_ + wKernel_;
-    uint32_t computeSize = platform::GetVRegSize() / sizeof(T1);
-
-    uint32_t topCount = top * wInputActualAmend * cOutputActualAlign;
-    uint16_t topRepeatTimes = (topCount + computeSize - 1) / computeSize;
-
-    int32_t leftSingleRowCount = left * cOutputActualAlign;
-    uint16_t leftSingleRowRepeatTimes = (leftSingleRowCount + computeSize - 1) / computeSize;
-    int32_t leftStartOffset = topCount;
-
-    int32_t rightSingleRowCount = right * cOutputActualAlign;
-    uint16_t rightSingleRowRepeatTimes = (rightSingleRowCount + computeSize - 1) / computeSize;
-    int32_t rightStartOffset = topCount + (wInputActual + left) * cOutputActualAlign;
-
-    uint32_t downCount = down * wInputActualAmend * cOutputActualAlign;
-    uint16_t downRepeatTimes = (downCount + computeSize - 1) / computeSize;
-    int32_t downStartOffset = (hInputActual + top) * wInputActualAmend * cOutputActualAlign;
-    uint16_t nOutputActual = nOutputActual_;
-    int32_t nStartOffset = hInputActualAmend * wInputActualAmend * cOutputActualAlign;
     __VEC_SCOPE__
-
     {
         AscendC::MicroAPI::RegTensor<T1> negInfReg;
         DuplicateNegInfReg(negInfReg);
-        for (uint16_t n = 0; n < nOutputActual; n++) {
-            int32_t nOffset = n * nStartOffset;
-            // top
-            uint32_t topCountTmp = topCount;
-            for (uint16_t i = 0; i < topRepeatTimes; i++) {
-                AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(topCountTmp);
-                AscendC::MicroAPI::DataCopy(xLocalAddr + nOffset + i * computeSize, negInfReg, preg);
-            }
-
-            // left
-            for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hInputActual); hIndex++) {
-                int32_t leftOffset = hIndex * wInputActualAmend * cOutputActualAlign + leftStartOffset;
-                uint32_t leftCount = leftSingleRowCount;
-                for (uint16_t i = 0; i < leftSingleRowRepeatTimes; i++) {
-                    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(leftCount);
-                    AscendC::MicroAPI::DataCopy(xLocalAddr + nOffset + leftOffset + i * computeSize, negInfReg, preg);
-                }
-            }
-
-            // right
-            for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hInputActual); hIndex++) {
-                int32_t rightOffset = hIndex * wInputActualAmend * cOutputActualAlign + rightStartOffset;
-                uint32_t rightCount = rightSingleRowCount;
-                for (uint16_t i = 0; i < rightSingleRowRepeatTimes; i++) {
-                    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(rightCount);
-                    AscendC::MicroAPI::DataCopy(xLocalAddr + nOffset + rightOffset + i * computeSize, negInfReg, preg);
-                }
-            }
-
-            // down
-            uint32_t downCountTmp = downCount;
-            for (uint16_t i = 0; i < downRepeatTimes; i++) {
-                AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(downCountTmp);
-                AscendC::MicroAPI::DataCopy(xLocalAddr + nOffset + downStartOffset + i * computeSize, negInfReg, preg);
-            }
-        }
+        PoolingCommon::FillPadNegVFBigCCommon<T1>(xLocalAddr, negInfReg, baseBlockTopOffsetInOcean_,
+                                                  baseBlockLeftOffsetInOcean_, baseBlockRightOffsetInOcean_,
+                                                  baseBlockDownOffsetInOcean_, hInputActual_, wInputActual_,
+                                                  cOutputActualAlign_, hOutputActual_, wOutputActual_, hStride_,
+                                                  wStride_, hKernel_, wKernel_, nOutputActual_);
     }
 }
 
