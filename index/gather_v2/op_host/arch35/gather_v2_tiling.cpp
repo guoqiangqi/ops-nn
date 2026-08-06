@@ -599,6 +599,13 @@ bool Gatherv2TilingBase::IsSimtTwoDim()
     return isTwoDim;
 }
 
+bool Gatherv2TilingBase::IsPcieThrough()
+{
+    // TODO: 通过 compile info / platform info / tensor 地址范围判断是否 PCIE through 场景
+    // 当输入 tensor 地址落在 PCIE 地址范围时返回 true
+    return false;
+}
+
 ge::graphStatus Gatherv2TilingBase::DoOpTiling()
 {
     ubBlockSize_ = static_cast<int32_t>(Ops::Base::GetUbBlockSize(context_));
@@ -609,6 +616,11 @@ ge::graphStatus Gatherv2TilingBase::DoOpTiling()
     if (gatherDimSize_ == 0) {
         tilingMode_ = TILING_EMPTY;
         return CalcEmptyCoreElement();
+    }
+    if (IsPcieThrough()) {
+        tilingMode_ = TILING_SIMD;
+        CalcSimdTiling();
+        return ge::GRAPH_SUCCESS;
     }
     if (IsSimdTwoDim()) {
         tilingMode_ = TILING_SIMD_TWO_DIM;
