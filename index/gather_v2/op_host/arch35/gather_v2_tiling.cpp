@@ -18,6 +18,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "platform/platform_info.h"
 #include "op_host/tiling_key.h"
+#include "op_host/pcie_through_util.h"
 #include "util/const_util.h"
 
 namespace optiling {
@@ -609,6 +610,11 @@ ge::graphStatus Gatherv2TilingBase::DoOpTiling()
     if (gatherDimSize_ == 0) {
         tilingMode_ = TILING_EMPTY;
         return CalcEmptyCoreElement();
+    }
+    if (ops::IsPcieThrough(context_)) {
+        tilingMode_ = TILING_SIMD;
+        CalcSimdTiling();
+        return ge::GRAPH_SUCCESS;
     }
     if (IsSimdTwoDim()) {
         tilingMode_ = TILING_SIMD_TWO_DIM;
