@@ -25,6 +25,7 @@
 #include "platform/platform_infos_def.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
+#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/conv3d_backprop_input_v2_tiling_data_arch35.h"
 #include "../../../../common/op_host/op_tiling/conv_platform_util.h"
 #include "test_cube_util.h"
 
@@ -83,6 +84,7 @@ struct ExtendConvTransposeTilingTestParam {
     uint64_t tiling_key;
     std::string tiling_data;
     std::string tiling_data_in_repo;
+    bool dual_output = false;
 };
 
 class ExtendConvTransposeTilingRunTime : public testing::TestWithParam<ExtendConvTransposeTilingTestParam> {
@@ -293,7 +295,8 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
                                    Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
                                   {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
                                   {"fusion_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(param.fusion_mode)},
-                                  {"y_quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                                  {"y_quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(param.dual_output)}})
                       .NodeInputTd(0, DT_INT32, param.input_size_format, param.input_size_format)
                       .NodeInputTd(1, param.x_dtype, param.out_backprop_ori_format, param.out_backprop_format)
                       .NodeInputTd(2, param.filter_dtype, param.filter_ori_format, param.filter_format)
@@ -321,6 +324,9 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
     ASSERT_EQ(*tiling_key, param.tiling_key);
     ASSERT_EQ(*block_dim, param.block_dim);
     ASSERT_EQ(tiling_data_result, param.tiling_data);
+    const auto* raw_tiling = reinterpret_cast<const optiling::Conv3DBackpropInputArch35TilingData*>(
+        tiling_context->GetRawTilingData()->GetData());
+    ASSERT_EQ(raw_tiling->get_dualOutput(), static_cast<uint8_t>(param.dual_output));
 }
 
 const string COMPILE_INFO_STR_FUSE = R"({"_pattern": "Extend_conv_transpose", "tiling_type": "binary",
@@ -374,7 +380,9 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      8,
      150994946,
      "1 1 1 1 1 1 8 2 2 1 2 1 1 32 5 5 1 0 0 1 0 0 2 4 256 512 256 512 16 8 16 16 1 20 16 1 40 32 1 2 2 1 1 1 2 2 0 0 "
-     "0 0 0 0 0 1 1 1 1 1 1 1 1 512 256 1 256 128 256 1 1 1 1 256 0 0 0 0 0 0 0 0 0 2 2 39 31 4 4 13 "},
+     "0 0 0 0 0 1 1 1 1 1 1 1 1 512 256 1 256 128 256 1 1 1 1 256 0 0 0 0 0 0 0 0 0 2 2 39 31 4 4 13 ",
+     {},
+     true},
 
     {"net_ndhwc_int8_2_fp16_stride_2",
      "SOC_L1_1024",

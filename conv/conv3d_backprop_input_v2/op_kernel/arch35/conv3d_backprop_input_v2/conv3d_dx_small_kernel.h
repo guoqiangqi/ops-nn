@@ -58,7 +58,7 @@ public:
         filterGm_.SetGlobalBuffer((__gm__ filterType*)filter);
         dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
         yGm_.SetGlobalBuffer((__gm__ yType*)y);
-        if (y1 != nullptr) {
+        if (tilingData.dualOutput != 0 && y1 != nullptr) {
             y1Gm_.SetGlobalBuffer((__gm__ y1Type*)y1);
             hasSecondOutput_ = true;
         }

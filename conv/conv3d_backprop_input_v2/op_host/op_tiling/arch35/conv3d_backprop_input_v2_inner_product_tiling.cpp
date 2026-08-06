@@ -229,7 +229,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     runInfo_.offsetX = (offset != nullptr) ? static_cast<int8_t>(*offset) : 0;
     runInfo_.fixedShiftVal = 0;
     if (IsSocVersionFuse(context_)) {
-        auto fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
+        // ExtendConvTranspose index 9 is dual_output, not fixed_shift_value.
+        const int64_t* fixedShiftVal = nullptr;
+        if (opType_ != optiling::OpTypeV2::kExtendConvTranspose) {
+            fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
+        }
         auto fixedShiftValDefault = runInfo_.b_dtype_bytes == 1 ? DEFAULT_FIXED_SHIFT_VAL_A16W8 :
                                                                   DEFAULT_FIXED_SHIFT_VAL;
         if (fixedShiftVal == nullptr || static_cast<uint8_t>(*fixedShiftVal) == 0) {
@@ -250,6 +254,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
                               coreNum_),
         return ge::GRAPH_FAILED);
     SetRunInfoTiling(tilingData_);
+    if (opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
+        const auto dualOutput =
+            context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
+        tilingData_.set_dualOutput(dualOutput != nullptr && *dualOutput);
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -2050,6 +2059,7 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
        << " kSCoutFullLoad: " << tiling.get_kSCoutFullLoad() << " kSUseWorkSpace: " << tiling.get_kSUseWorkSpace()
        << " enableFullLoad: " << static_cast<uint32_t>(tiling.get_enableFullLoad())
        << " quantMode: " << static_cast<uint32_t>(tiling.get_quantMode()) << " enRelu: " << tiling.get_enRelu()
+       << " dualOutput: " << static_cast<uint32_t>(tiling.get_dualOutput())
        << " enableSplitK: " << static_cast<uint32_t>(tiling.get_enableSplitK())
        << " useUbAccumForSplitK: " << static_cast<uint32_t>(tiling.get_useUbAccumForSplitK())
        << " kSegment: " << tiling.get_kSegment() << " kSegmentTail: " << tiling.get_kSegmentTail()
