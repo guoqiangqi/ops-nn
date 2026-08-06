@@ -214,6 +214,12 @@ static ge::graphStatus InferShapeForGather(gert::InferShapeContext* context)
     return GatherCommonInfer(context, x_shape, indies_shape, out_shape, gatherinfo);
 }
 
-IMPL_OP_INFERSHAPE(GatherV2).InferShape(InferShapeForGatherV2).InputsDataDependency({INPUT_IDX_AXIS});
+IMPL_OP_INFERSHAPE(GatherV2)
+    .InferShape(InferShapeForGatherV2)
+    .InputsDataDependency({INPUT_IDX_AXIS})
+#ifdef METADEF_VERSION_NUM >= 90200000
+    .SetSupportPcieThrough()
+#endif
+    ;
 IMPL_OP_INFERSHAPE(Gather).InferShape(InferShapeForGather);
 } // namespace ops
