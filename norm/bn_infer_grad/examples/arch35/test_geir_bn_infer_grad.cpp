@@ -97,10 +97,10 @@ void InitializeGradsStorage()
 
 Tensor MakeFloatTensor(const vector<int64_t>& shape, vector<float>& data, TensorDesc& desc)
 {
-    desc = TensorDesc(Shape(shape), FORMAT_NHWC, DT_FLOAT);
+    desc = TensorDesc(Shape(shape), FORMAT_ND, DT_FLOAT);
     desc.SetPlacement(kPlacementHost);
-    desc.SetFormat(FORMAT_NHWC);
-    desc.SetOriginFormat(FORMAT_NHWC);
+    desc.SetFormat(FORMAT_ND);
+    desc.SetOriginFormat(FORMAT_ND);
     desc.SetRealDimCnt(shape.size());
     return Tensor(desc, reinterpret_cast<uint8_t*>(data.data()), data.size() * sizeof(float));
 }
