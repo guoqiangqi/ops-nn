@@ -9,8 +9,8 @@
  */
 #include "aclnn_threshold_backward.h"
 #include "relu_grad.h"
-#include "../../../../../activation/threshold_grad_v2_d/op_host/op_api/threshold_grad.cpp"
-#include "../../../../../activation/threshold_grad_v2_d/op_host/op_api/threshold_grad.h"
+#include "../../../../../activation/threshold_grad_v2_d/op_api/threshold_grad.cpp"
+#include "../../../../../activation/threshold_grad_v2_d/op_api/threshold_grad.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn/aclnn_base.h"
@@ -23,7 +23,7 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 
 using namespace op;
 #ifdef __cplusplus
