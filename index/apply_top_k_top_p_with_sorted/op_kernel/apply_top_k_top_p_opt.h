@@ -568,15 +568,6 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
         int64_t batchGmBase = sortedBase;
 
         int32_t kValue = mGmK_.GetValue(batchOffset_ + loopBatch);
-        float kthVal;
-        int64_t kthIdx = sortedBase + vocabSize_ - kValue;
-        if constexpr (IsSameType<inputT, float>::value) {
-            kthVal = mGmSortedValue_[kthIdx].GetValue(0);
-        } else if constexpr (IsSameType<inputT, half>::value) {
-            kthVal = static_cast<float>(mGmSortedValue_[kthIdx].GetValue(0));
-        } else {
-            kthVal = ToFloat(mGmSortedValue_[kthIdx].GetValue(0));
-        }
 
         if constexpr (IsSameType<inputT, float>::value) {
             pValue = 1.0f - mGmP_[batchOffset_ + loopBatch].GetValue(0);
@@ -587,17 +578,37 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
         }
 
         GetMaxValue(sortedBase);
-        kthValue_ = kthVal;
 
         if (*reinterpret_cast<int32_t*>(&maxValue) == FLOAT32_NEG_INF) {
-            inputT kthValRaw = mGmSortedValue_[kthIdx].GetValue(0);
-            CompareSelectOnLogits(batchGmBase, kthValRaw, true);
-            CopyOutLast(batchGmBase, sortedBase);
+            uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
+            uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
+            for (uint32_t tIdx = 0; tIdx < tileTimes; tIdx++) {
+                uint32_t curLen = (tIdx == tileTimes - 1) ? tileTail : cmpSelTileLength;
+                int64_t gmOff = batchGmBase + static_cast<int64_t>(tIdx) * cmpSelTileLength;
+                DataCopyPad(cmpLogitsLocal, mGmLogits_[gmOff],
+                            {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToVSync();
+                VToMTE3Sync();
+                DataCopyPad(mGmOut_[gmOff], cmpLogitsLocal,
+                            {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0});
+                MTE3ToMTE2Sync();
+            }
             continue;
         }
 
         uint32_t kthStartIdx = 0;
-        if (static_cast<uint32_t>(kValue) < vocabSize_) {
+        float kthVal = 0;
+        if (kValue > 0 && static_cast<uint32_t>(kValue) < vocabSize_) {
+            int64_t kthIdx = sortedBase + vocabSize_ - kValue;
+            if constexpr (IsSameType<inputT, float>::value) {
+                kthVal = mGmSortedValue_[kthIdx].GetValue(0);
+            } else if constexpr (IsSameType<inputT, half>::value) {
+                kthVal = static_cast<float>(mGmSortedValue_[kthIdx].GetValue(0));
+            } else {
+                kthVal = ToFloat(mGmSortedValue_[kthIdx].GetValue(0));
+            }
+            kthValue_ = kthVal;
+
             kthStartIdx = vocabSize_ - static_cast<uint32_t>(kValue);
             while (kthStartIdx > 0) {
                 uint32_t chunkLen = (kthStartIdx > scatterLength) ? scatterLength : kthStartIdx;
@@ -719,6 +730,24 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKOpt()
         int64_t batchGmBase = sortedBase;
 
         int32_t kValue = mGmK_.GetValue(batchOffset_ + loopBatch);
+
+        if (kValue <= 0) {
+            uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
+            uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
+            for (uint32_t tIdx = 0; tIdx < tileTimes; tIdx++) {
+                uint32_t curLen = (tIdx == tileTimes - 1) ? tileTail : cmpSelTileLength;
+                int64_t gmOff = batchGmBase + static_cast<int64_t>(tIdx) * cmpSelTileLength;
+                DataCopyPad(cmpLogitsLocal, mGmLogits_[gmOff],
+                            {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToVSync();
+                VToMTE3Sync();
+                DataCopyPad(mGmOut_[gmOff], cmpLogitsLocal,
+                            {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0});
+                MTE3ToMTE2Sync();
+            }
+            continue;
+        }
+
         int64_t kthIdx = sortedBase + vocabSize_ - kValue;
         inputT kthValRaw = mGmSortedValue_[kthIdx].GetValue(0);
 

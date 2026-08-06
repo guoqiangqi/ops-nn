@@ -53,14 +53,11 @@ constexpr uint32_t OPT_TOP_K_KEY = 4;
 constexpr uint32_t ONLY_TOP_K_KEY = 1;
 constexpr uint32_t BATCH_MODE = 1;
 constexpr uint32_t ONLY_TOP_950_MAX_CORENUM = 48;
-// Brcb/CompareSelect 路线决策阈值（按 usedCoreNum=48 平台实测标定，见
-// docs/aclnnApplyTopKTopP_brcbVsCompare_analysis.md 5.4） host 侧拿不到 p 值，公式仅基于 shape/dtype 硬编码；按
-// p∈[0.9,1.0) 标定，p=1.0 时甜点区反转为 Compare 更快（见 5.7）
-constexpr uint32_t BRCB_VOCAB_MIN = 256;      // batch=1/2 甜点区 vocab 下界（过小固定开销占比高）
-constexpr uint32_t BRCB_B1_VOCAB_MAX = 12000; // batch=1 的 vocab 上界（p∈{0.9,0.95,0.99} 全 dtype 实测 Brcb 赢）
-constexpr uint32_t BRCB_B2_VOCAB_MAX = 12048; // batch=2 的 vocab 上界
-constexpr uint32_t BRCB_B16_VOCAB_MIN = 512;  // batch 3..16 的 vocab 下界（batch=16 实测点 512/1024 均赢）
-constexpr uint32_t BRCB_B16_VOCAB_MAX = 1024; // batch 3..16 的 vocab 上界
+constexpr uint32_t BRCB_VOCAB_MIN = 256;
+constexpr uint32_t BRCB_B1_VOCAB_MAX = 12000;
+constexpr uint32_t BRCB_B2_VOCAB_MAX = 12048;
+constexpr uint32_t BRCB_B16_VOCAB_MIN = 512;
+constexpr uint32_t BRCB_B16_VOCAB_MAX = 1024;
 } // namespace
 
 namespace optiling {
@@ -280,19 +277,13 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
     GetUsedCore();
     CalDataPerCore();
 
-    // Decide whether to use CompareSelect path for TopP-only
     useCompareSelect_ = 0;
     if (onlyTopP_ > 0) {
         auto logitsShapePtr = tilingcontext->GetOptionalInputShape(LOGITS_INPUT_INDEX);
         bool logitsAvailable = (logitsShapePtr != nullptr && logitsShapePtr->GetStorageShape().GetDimNum() > 0);
         if (logitsAvailable && batchSize_ > 0 && vocabSize_ > 0) {
-            // 数据驱动决策公式（按 usedCoreNum=48 平台实测标定，见
-            // docs/aclnnApplyTopKTopP_brcbVsCompare_analysis.md 5.4） host 侧拿不到 p 值，公式仅基于 shape/dtype；按
-            // p∈[0.9,1.0) 标定，p=1.0 时甜点区反转为 Compare 更快 直接用 GetUsedCore() 已算好的
-            // usedCoreNum_（DAV_3510+TopP 时已按 ONLY_TOP_950_MAX_CORENUM=48 截断）， 与 set_blockNum / printf
-            // 打印保持一致，避免对非 950 平台误截断
             bool useBrcb = false;
-            if (batchSize_ <= usedCoreNum_ / 2) { // vCnt = usedCoreNum_/batchSize >= 2 才有 vocab 切核收益
+            if (batchSize_ <= usedCoreNum_ / 2) {
                 if (batchSize_ == 1) {
                     useBrcb = (vocabSize_ >= BRCB_VOCAB_MIN && vocabSize_ <= BRCB_B1_VOCAB_MAX);
                 } else if (batchSize_ == 2) {
@@ -303,41 +294,23 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
             }
             useCompareSelect_ = useBrcb ? 0 : 1;
         }
-        // 临时调试开关：ATK_TOPP_ROUTE=brcb 强制走 Brcb，=compare 强制走 CompareSelect，未设置则用公式决策
-        const char* routeEnv = getenv("ATK_TOPP_ROUTE");
-        if (routeEnv != nullptr) {
-            if (strcmp(routeEnv, "brcb") == 0) {
-                useCompareSelect_ = 0;
-            } else if (strcmp(routeEnv, "compare") == 0) {
-                useCompareSelect_ = 1;
-            }
-        }
-        // printf("[ApplyTopKTopPWithSorted] TopP-only route: %s (useCompareSelect=%u), "
-        //        "batchSize=%u, vocabSize=%u, usedCoreNum=%u\n",
-        //        useCompareSelect_ == 1 ? "CompareSelect" : "Brcb", useCompareSelect_, batchSize_, vocabSize_,
-        //        usedCoreNum_);
     }
 
-    // Check environment variable for optimized TopKTopP/TopK path with CompareSelect
-    const char* optEnv = getenv("ASCEND_TOP_K_TOP_P_OPT");
-    if (optEnv != nullptr && strcmp(optEnv, "1") == 0) {
-        auto logitsShapePtr = tilingcontext->GetOptionalInputShape(LOGITS_INPUT_INDEX);
-        bool logitsAvailable = (logitsShapePtr != nullptr && logitsShapePtr->GetStorageShape().GetDimNum() > 0);
-        if (logitsAvailable && onlyTopK_ == 0 && onlyTopP_ == 0) {
-            tilingKey_ = OPT_TOP_K_TOP_P_KEY;
-            tilingcontext->SetTilingKey(tilingKey_);
-            calUbSize_ = static_cast<uint32_t>(platformUbSize_);
-        } else if (logitsAvailable && onlyTopK_ > 0) {
-            tilingKey_ = OPT_TOP_K_KEY;
-            tilingcontext->SetTilingKey(tilingKey_);
-            calUbSize_ = static_cast<uint32_t>(platformUbSize_);
-        }
+    auto logitsShapePtr = tilingcontext->GetOptionalInputShape(LOGITS_INPUT_INDEX);
+    bool logitsAvailable = (logitsShapePtr != nullptr && logitsShapePtr->GetStorageShape().GetDimNum() > 0);
+    if (logitsAvailable && onlyTopK_ == 0 && onlyTopP_ == 0) {
+        tilingKey_ = OPT_TOP_K_TOP_P_KEY;
+        tilingcontext->SetTilingKey(tilingKey_);
+        calUbSize_ = static_cast<uint32_t>(platformUbSize_);
+    } else if (logitsAvailable && onlyTopK_ > 0) {
+        tilingKey_ = OPT_TOP_K_KEY;
+        tilingcontext->SetTilingKey(tilingKey_);
+        calUbSize_ = static_cast<uint32_t>(platformUbSize_);
     }
 
     FillTilingData();
     PrintTilingData();
 
-    OP_LOGD(opName_, "tilingKey: %u.", tilingKey_);
     uint32_t syncWorkspaceSize = SYS_WORKSPACESIZE;
     size_t* currentWorkspace = tilingcontext->GetWorkspaceSizes(1);
     if (onlyTopP_ > 0 || tilingKey_ == OPT_TOP_K_TOP_P_KEY) {
@@ -351,6 +324,7 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
     tilingcontext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     tilingcontext->SetBlockDim(usedCoreNum_);
 
+    OP_LOGD(opName_, "tilingKey: %u.", tilingKey_);
     OP_LOGD(opName_, "TilingForApplyTopKTopPWithSorted end.");
     return ge::GRAPH_SUCCESS;
 }
