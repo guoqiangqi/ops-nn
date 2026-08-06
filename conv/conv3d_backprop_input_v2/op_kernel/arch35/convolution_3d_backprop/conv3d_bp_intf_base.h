@@ -97,8 +97,10 @@ public:
 
     __aicore__ inline void SetScale1(const GlobalTensor<ScaleT>& scale)
     {
+#ifdef DTYPE_Y1
         ctx.scale1Global_ = scale;
         ctx.hasSecondOutput_ = true;
+#endif
     }
 
     __aicore__ inline void SetKernelSplitParams(uint32_t kSCoutFullLoad, uint32_t kSUseWorkSpace)

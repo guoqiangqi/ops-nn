@@ -274,6 +274,7 @@ __aicore__ inline void FullLoadToScaleL1(Intf* self)
     DataCopyPad<typename Intf::ScaleT>(useScaleL1, self->ctx.scaleGlobal_, dataCopyParams, padParams);
     self->ctx.scaleL1Que_.EnQue(useScaleL1);
     self->ctx.scaleL1Buf_ = self->ctx.scaleL1Que_.template DeQue<typename Intf::ScaleT>();
+#ifdef DTYPE_Y1
     if (self->ctx.hasSecondOutput_) {
         LocalTensor<typename Intf::ScaleT> useScale1L1 =
             self->ctx.scale1L1Que_.template AllocTensor<typename Intf::ScaleT>();
@@ -281,6 +282,7 @@ __aicore__ inline void FullLoadToScaleL1(Intf* self)
         self->ctx.scale1L1Que_.EnQue(useScale1L1);
         self->ctx.scale1L1Buf_ = self->ctx.scale1L1Que_.template DeQue<typename Intf::ScaleT>();
     }
+#endif
 }
 
 } // namespace Convolution3DBackpropFunc
