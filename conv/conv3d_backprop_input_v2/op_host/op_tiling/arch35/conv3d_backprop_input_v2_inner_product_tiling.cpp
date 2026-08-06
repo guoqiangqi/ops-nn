@@ -39,6 +39,7 @@ constexpr uint8_t ENABLE_C04 = 1;
 constexpr uint8_t ENABLE_TILING_HK = 2;
 constexpr uint8_t ENABLE_TILING_HK_WK = 3;
 constexpr uint8_t ENABLE_SMALL_KERNEL = 4;
+constexpr uint8_t ENABLE_SINGLE_ITER = 5;
 constexpr uint32_t MAX_16_BIT_NUM = 65535;
 constexpr uint32_t USE_UB_SIZE = 32 * 1024;
 constexpr uint32_t F8_C0_BITS = 5;
@@ -703,6 +704,36 @@ void Conv3DDXV2InnerProductTiling::SetTilingCondition(const CoreTilingParams& co
     loadB2Condition_ = GetLoadB2Condition(l1Params, l0Params);
 }
 
+bool Conv3DDXV2InnerProductTiling::CheckSingleIterEnable(const CoreTilingParams& coreParams)
+{
+    if (loadB1Condition_ != 0) {
+        return false;
+    }
+    if (tilingRunInfo_.enableVecTransFlag || tilingRunInfo_.enableSplitK ||
+        tilingRunInfo_.enableFullLoadTiling || tilingRunInfo_.useUbAccumForSplitK) {
+        return false;
+    }
+    if (runInfo_.kernel_d != 1 || runInfo_.groups != 1 ||
+        tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK) {
+        return false;
+    }
+    uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+    uint64_t mCnt = Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(coreParams.singleCoreM));
+    uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(coreParams.singleCoreCin));
+    uint64_t dinCnt = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), coreParams.singleCoreDin);
+    if (mCnt != 1 || nCnt != 1 || dinCnt != 1) {
+        return false;
+    }
+    uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) * dinCnt * mCnt * nCnt;
+    uint64_t usedCoreNum = std::min(totalCnt, static_cast<uint64_t>(coreNum_));
+    if (usedCoreNum == 0) {
+        return false;
+    }
+    uint64_t calRound = totalCnt / usedCoreNum;
+    uint64_t tailCnt = totalCnt - calRound * usedCoreNum;
+    return calRound == 1 && tailCnt == 0;
+}
+
 void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& coreParams,
                                                        const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
@@ -763,6 +794,10 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
         totalCnt = std::max(totalCnt, tmpCnt); // vector需要的aiCoreNum和cube需要的aiCoreNum不一定一样，取大值
     }
     tilingData_.conv3DDxTiling.coreNum = std::min(totalCnt, static_cast<uint64_t>(coreNum_));
+
+    if (CheckSingleIterEnable(coreParams)) {
+        loadB1Condition_ = ENABLE_SINGLE_ITER;
+    }
 }
 
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
