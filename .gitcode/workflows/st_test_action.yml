@@ -1,0 +1,88 @@
+name: st_test_action
+
+on:
+  pr_comment:
+    types: [created]
+    keyword: '^(?:\/)?st\b'
+  workflow_call:
+    inputs:
+      x86_run_key:
+        type: string
+        required: false
+
+env:
+  org_name: "cann"
+  repo_name: "ops-nn"
+  MERGE_ID: ${{atomgit.event.pull_request.number}}
+  TARGET_BRANCH: ${{atomgit.ref_name}}
+  obs_path: "${{ vars.OBS_PATH }}/${{ env.MERGE_ID }}"
+
+jobs:
+  JOB_st_test_950:
+    name: ST_test_950
+    steps:
+      -
+        name: Checkout
+        identifier: process_checkout
+        uses: checkout
+        with:
+          ref: ${{ atomgit.event.pull_request.merge_commit_sha || atomgit.sha }}
+          token: ${{secrets.GIT_TOKEN}}
+      -
+        name: download_pr_files
+        uses: obs-download
+        with:
+          endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
+          bucket: "ascend-ci"
+          access-key: ${{ secrets.AK }}
+          secret-key: ${{ secrets.SK }}
+          key: |
+            ${{ env.obs_path }}/pr_filelist.txt
+            ${{ env.obs_path }}/pr_filelist_mod.txt
+            ${{ env.obs_path }}/update_file_detail.txt
+          path: ${{ steps.process_checkout.outputs.path }}
+      -
+        name: download_compiled_package
+        if: ${{ inputs.x86_run_key != '' }}
+        uses: obs-download
+        with:
+          endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
+          bucket: "ascend-ci"
+          access-key: ${{ secrets.AK }}
+          secret-key: ${{ secrets.SK }}
+          key: ${{ inputs.x86_run_key }}
+          path: ${{ steps.process_checkout.outputs.path }}
+      -
+        name: run_st_test
+        identifier: st_test
+        run: |
+          export WORKSPACE=${{ steps.process_checkout.outputs.path }}
+          cd ${{ steps.process_checkout.outputs.path }}
+          source /usr/local/Ascend/cann/bin/setenv.bash 2>/dev/null || true
+          # Install compiled operator package if available (workflow_call mode)
+          shopt -s nullglob
+          run_files=(build_out/*.run)
+          if [[ ${#run_files[@]} -gt 0 ]]; then
+            echo "Installing compiled package: ${run_files[0]}"
+            chmod +x "${run_files[0]}"
+            echo 'y' | bash "${run_files[0]}" --quiet
+            source /usr/local/Ascend/cann/bin/setenv.bash
+          else
+            echo "No compiled package found, using pre-installed CANN environment"
+          fi
+          # Run ST test with online whitelist mode
+          export CI_ONLINE_ST=1
+          bash scripts/ci/ops_st_test.sh --soc_version=ascend950
+      -
+        name: upload_results
+        uses: obs-upload
+        with:
+          endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
+          bucket: "ascend-ci"
+          access-key: ${{secrets.AK}}
+          secret-key: ${{secrets.SK}}
+          artifact-path: |
+            ${{ steps.process_checkout.outputs.path }}/st/log/**/*
+          object-prefix: ${{ env.obs_path }}/st_results/
+    if: "${{ default() }}"
+    runs-on: ['self-hosted', 'arch=x86', 'st=950']
