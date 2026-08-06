@@ -270,17 +270,29 @@ ge::graphStatus CrossEntropySumexpAndIndexLogitTiling::Init()
         OP_LOGE(tilingContext, "tilingContext is nullptr.");
         return ge::GRAPH_FAILED;
     }
-    auto compileInfo = static_cast<const CrossEntropySumexpAndIndexLogitCompileInfo*>(
-        tilingContext->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
-    coreNum = static_cast<int32_t>(compileInfo->totalCoreNum);
+    // 运行时优先经 PlatformInfo 查询硬件参数：预编译/StructKernel 等执行路径下
+    // TilingParse 不产生 compileInfo（GetCompileInfo() 为 nullptr，见 poisson_nll_loss
+    // 同款处理），因此不能对 compileInfo 硬失败；compileInfo 仅作 PlatformInfo 缺失兜底。
+    auto platformInfo = tilingContext->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        coreNum = static_cast<int32_t>(ascendcPlatform.GetCoreNumAiv());
+        uint64_t ubSizePlatform = 0;
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
+        ubSize = ubSizePlatform;
+    } else {
+        auto compileInfo = static_cast<const CrossEntropySumexpAndIndexLogitCompileInfo*>(
+            tilingContext->GetCompileInfo());
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
+        coreNum = static_cast<int32_t>(compileInfo->totalCoreNum);
+        ubSize = compileInfo->ubSizePlatForm;
+    }
     if (coreNum <= 0) {
         OP_LOGE(tilingContext, "coreNum must greater than 0.");
         return ge::GRAPH_FAILED;
     }
-    ubSize = compileInfo->ubSizePlatForm;
     if (ubSize == 0) {
-        OP_LOGE(tilingContext, "ubSize obtained from compileInfo is 0.");
+        OP_LOGE(tilingContext, "ubSize is 0.");
         return ge::GRAPH_FAILED;
     }
     workspaceSize = DEFAULT_WORKSPACE_SIZE;
