@@ -469,6 +469,10 @@ static __aicore__ inline void SetFixPipeQuantVal(Intf* self, FixpipeParamsC310<l
     } else if constexpr (std::is_same<typename Intf::DstT, int8_t>::value) {
         SetQuantInt8<Intf, layout>(self, fixPipeParams);
     }
+    // SplitK/SplitDk场景需将FP32中间结果写入workspace继续累加，避免Fixpipe提前量化为DstT
+    if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) {
+        fixPipeParams.quantPre = QuantMode_t::NoQuant;
+    }
 }
 
 // kernel拆分后, 输出到Ub上进行重排
