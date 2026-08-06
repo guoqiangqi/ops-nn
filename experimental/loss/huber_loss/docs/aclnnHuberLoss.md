@@ -30,9 +30,9 @@ $$
 aclnnStatus aclnnHuberLossGetWorkspaceSize(
     const aclTensor* input,
     const aclTensor* target,
+    double           delta,
     int64_t          reduction,
-    float            delta,
-    aclTensor*       output,
+    const aclTensor* out,
     uint64_t*        workspaceSize,
     aclOpExecutor**  executor)
 ```
@@ -88,20 +88,20 @@ aclnnStatus aclnnHuberLoss(
       <td>与 `input` 一致</td>
     </tr>
     <tr>
+      <td>delta（double）</td>
+      <td>输入</td>
+      <td>Huber 损失的分段阈值。</td>
+      <td>必须大于 `0`。算子属性默认值为 `1.0`；ACLNN 接口调用时需显式传入。参数位置在 `reduction` 之前（与 op_def 中属性声明顺序一致）。</td>
+      <td>DOUBLE</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>reduction（int64_t）</td>
       <td>输入</td>
       <td>归约模式。</td>
       <td>支持 `0(none)|1(mean)|2(sum)`，分别表示逐元素输出、取均值、求和。默认值为 `1`。</td>
       <td>INT64</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>delta（float）</td>
-      <td>输入</td>
-      <td>Huber 损失的分段阈值。</td>
-      <td>必须大于 `0`。算子属性默认值为 `1.0`；ACLNN 接口调用时需显式传入。</td>
-      <td>FLOAT</td>
       <td>-</td>
       <td>-</td>
     </tr>
@@ -263,8 +263,8 @@ int main()
   const std::vector<float> inputHost = {-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0};
   const std::vector<float> targetHost(inputHost.size(), 0.0);
   std::vector<float> outputHost(inputHost.size(), 0.0);
-  constexpr int64_t reduction = 0; // 0:none, 1:mean, 2:sum
-  constexpr float delta = 1.0f;
+  constexpr double delta = 1.0;      // 参数位置在 reduction 之前
+  constexpr int64_t reduction = 0;   // 0:none, 1:mean, 2:sum
 
   void* inputDevice = nullptr;
   void* targetDevice = nullptr;
@@ -281,7 +281,7 @@ int main()
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor = nullptr;
-  ret = aclnnHuberLossGetWorkspaceSize(input, target, reduction, delta, output, &workspaceSize, &executor);
+  ret = aclnnHuberLossGetWorkspaceSize(input, target, delta, reduction, output, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   void* workspace = nullptr;
