@@ -16,7 +16,7 @@
 
 #include "acl/acl.h"
 #include "aclnn/aclnn_base.h"
-#include "aclnn_util.h"
+#include "aclnn_util_nn.h"
 
 namespace max_pool3_d_example {
 inline int64_t ElementCount(const std::vector<int64_t>& shape)
