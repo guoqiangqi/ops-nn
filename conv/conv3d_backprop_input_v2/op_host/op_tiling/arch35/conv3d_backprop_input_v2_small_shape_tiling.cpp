@@ -81,6 +81,13 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
     if (isGetTilingFromRepo) {
         OP_LOGD(context_->GetNodeName(),
                 "Conv3DBackpropInputV2 AscendC: SmallShape get tiling from knowledge_tiling success.");
+        CoreTilingParams repoCoreParams;
+        repoCoreParams.singleCoreM = tilingData_.conv3DDxTiling.singleCoreM;
+        repoCoreParams.singleCoreCin = tilingData_.conv3DDxTiling.singleCoreCin;
+        repoCoreParams.singleCoreDin = tilingData_.conv3DDxTiling.singleCoreDin;
+        if (CheckSingleIterEnable(repoCoreParams)) {
+            loadB1Condition_ = ENABLE_SINGLE_ITER;
+        }
         PrintTilingSummary();
         return ge::GRAPH_SUCCESS;
     }
