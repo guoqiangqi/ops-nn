@@ -15,7 +15,7 @@
 
 namespace ops {
 
-class __attribute__((visibility("default"))) BatchMatMulToMulFusionPass : public ge::fusion::PatternFusionPass {
+class __attribute__((visibility("default"))) BatchMatMul2MulFusionPass : public ge::fusion::PatternFusionPass {
 protected:
     std::vector<ge::fusion::PatternUniqPtr> Patterns() override;
 
