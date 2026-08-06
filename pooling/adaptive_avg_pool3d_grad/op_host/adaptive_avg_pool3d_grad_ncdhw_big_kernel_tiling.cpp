@@ -15,6 +15,7 @@
  */
 
 #include "adaptive_avg_pool3d_grad_ncdhw_big_kernel_tiling.h"
+#include <algorithm>
 
 namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
@@ -78,32 +79,24 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
     kernelD = Ops::Base::CeilDiv(gradOutputD, gradInputD);
     kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
-
-    int64_t totalKernel = kernelD * kernelH * kernelW;
-    int64_t dhKernel = kernelD * kernelH;
-
-    // 优化1: 放宽总kernel阈值条件
-    // 原条件: totalKernel >= 256 && kernelW > 32
-    // 新条件: totalKernel >= 256 || (dhKernel >= 64 && kernelW >= 4)
-    //         允许D*H维度大kernel即使W小也走Big Kernel路径
-    bool isTotalKernelLarge = (totalKernel >= ADAPTIVE_BIG_KERNEL_SIZE);
-    bool isDHKernelLarge = (dhKernel >= 64) && (kernelW >= 4);
-
-    if (!isTotalKernelLarge && !isDHKernelLarge) {
+    if ((kernelD * kernelH * kernelW < ADAPTIVE_BIG_KERNEL_SIZE) ||
+        (kernelW <= (baseData.vRegSize / baseData.inputBytes / DOUBLE_BUFFER))) {
         return false;
     }
 
-    // 优化2: 降低kernelW的限制
-    // 原条件: kernelW > vRegSize/(inputBytes*2) (约32-64)
-    // 新条件:
-    //   - 如果totalKernel很大(>=10000)，允许更小的kernelW (>=2)
-    //   - 否则要求 kernelW >= 8
-    int64_t minKernelW = 8;
-    if (totalKernel >= 10000) {
-        minKernelW = 2;  // 超大kernel时，即使W小也接受
-    }
+    const int64_t totalIn = baseData.inputNCSize * gradOutputD * gradOutputH * gradOutputW;
+    const int64_t degenDims = (gradInputD == 1 ? 1 : 0) + (gradInputH == 1 ? 1 : 0) + (gradInputW == 1 ? 1 : 0);
+    const int64_t activeDims = 3 - degenDims;
+    const int64_t maxGradDim = std::max({gradInputD, gradInputH, gradInputW});
 
-    if (kernelW < minKernelW) {
+    constexpr int64_t TOTAL_IN_SMALL_THRESHOLD = 250000;
+    constexpr int64_t TOTAL_IN_LARGE_THRESHOLD = 1000000;
+    constexpr int64_t MAX_GRAD_DIM_THRESHOLD = 2000;
+
+    if (activeDims == 1 && totalIn < TOTAL_IN_SMALL_THRESHOLD) {
+        return false;
+    }
+    if (maxGradDim > MAX_GRAD_DIM_THRESHOLD && totalIn < TOTAL_IN_LARGE_THRESHOLD) {
         return false;
     }
 

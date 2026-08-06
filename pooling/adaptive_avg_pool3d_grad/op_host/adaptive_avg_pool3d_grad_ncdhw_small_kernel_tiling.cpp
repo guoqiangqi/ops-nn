@@ -114,36 +114,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
 {
-    InitializationVars();
-    if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
-        return false;
-    }
-
-    kernelD = Ops::Base::CeilDiv(gradOutputD, gradInputD);
-    kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
-    kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
-    if (kernelD * kernelH * kernelW >= KERNEL_SIZE_MAX || baseData.inputNCSize < HIGH_THRESHOLD ||
-        gradInputW * gradInputH * gradInputD < WINSIZE_THRESHOLD ||
-        gradInputD * gradInputH <= DEGENERATE_DH_THRESHOLD) {
-        return false;
-    }
-
-    if (inputData.inputDtype == ge::DT_FLOAT) {
-        if (gradInputW < INPUTW_FLOAT_THRESHOLD) {
-            return false;
-        }
-    } else {
-        if (gradInputW < INPUTW_BFLOAT_THRESHOLD) {
-            return false;
-        }
-    }
-
-    splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
-    splitData.dOutputInner = 1;
-    splitData.hOutputInner = 1;
-    splitData.wOutputInner = 1;
-    DoBufferCalculate();
-    return splitData.totalBufferSize <= baseData.availableUb;
+    return false;
 }
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetTargetCoreNum()
