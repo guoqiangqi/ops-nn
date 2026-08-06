@@ -39,7 +39,6 @@ constexpr uint8_t ENABLE_C04 = 1;
 constexpr uint8_t ENABLE_TILING_HK = 2;
 constexpr uint8_t ENABLE_TILING_HK_WK = 3;
 constexpr uint8_t ENABLE_SMALL_KERNEL = 4;
-constexpr uint8_t ENABLE_SINGLE_ITER = 5;
 constexpr uint32_t MAX_16_BIT_NUM = 65535;
 constexpr uint32_t USE_UB_SIZE = 32 * 1024;
 constexpr uint32_t F8_C0_BITS = 5;
@@ -1019,6 +1018,13 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     if (isGetTilingFromRepo) {
         OP_LOGD(context_->GetNodeName(),
                 "Conv3DBackpropInputV2 AscendC: InnerProduct get tiling from knowledge_tiling success.");
+        CoreTilingParams repoCoreParams;
+        repoCoreParams.singleCoreM = tilingData_.conv3DDxTiling.singleCoreM;
+        repoCoreParams.singleCoreCin = tilingData_.conv3DDxTiling.singleCoreCin;
+        repoCoreParams.singleCoreDin = tilingData_.conv3DDxTiling.singleCoreDin;
+        if (CheckSingleIterEnable(repoCoreParams)) {
+            loadB1Condition_ = ENABLE_SINGLE_ITER;
+        }
         PrintTilingSummary();
         return ge::GRAPH_SUCCESS;
     }

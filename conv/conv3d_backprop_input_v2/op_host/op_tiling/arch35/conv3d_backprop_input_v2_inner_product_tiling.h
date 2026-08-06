@@ -76,6 +76,7 @@ constexpr uint32_t MAX_K_VALUE_SPLIT_K = 32768;
 // 暂定切HkWk准入为8192
 constexpr uint32_t MAX_K_VALUE_TILING_KERNEL = 8192;
 constexpr uint32_t MAX_K_VALUE_FP32_DN = 2048;
+constexpr uint8_t ENABLE_SINGLE_ITER = 5;
 
 class Conv3DDXV2InnerProductTiling : public TilingBaseClass {
 public:
@@ -189,7 +190,6 @@ protected:
     TilingRunInfo tilingRunInfo_;
 
 private:
-    bool CheckC04Enable();
     bool CheckBasicSplitKCondition();
 
     void SetSplitKRunInfo(uint32_t hkWk, uint32_t coutThreshold, uint32_t coutSegmentCount);
@@ -214,7 +214,12 @@ private:
     uint32_t GetLoadB1Condition();
     uint32_t GetLoadB2Condition(const L1TilingParams& l1Params, const L0TilingParams& l0Params);
     uint32_t GetLoadB2ConditionByFormatAndKernel(const L0TilingParams& l0Params);
+
+protected:
     bool CheckSingleIterEnable(const CoreTilingParams& coreParams);
+
+private:
+    bool CheckC04Enable();
     bool AnalyzeFuseDtype(const DtypeFlags flags, const ge::DataType outputBackpropDtype,
                           const ge::DataType filterDtype, const ge::DataType yDtype) const;
     DtypeFlags ComputeDtypeFlags(const ge::DataType outputBackpropDtype, const ge::DataType filterDtype,
