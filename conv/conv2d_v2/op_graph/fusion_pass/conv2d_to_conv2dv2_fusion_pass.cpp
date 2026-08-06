@@ -32,7 +32,7 @@ bool Conv2dToConv2dV2FusionPass::MeetRequirements(const GNode& convNode)
 {
     InitMember();
 
-    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSocList(SUPPORT_SOC_LIST, npuArch),
+    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSocList(SUPPORT_SOC_LIST, npuArch, true),
                       OP_LOGD(FUSION_NAME, "Current soc not supported, no fusion."), return false);
 
     FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetConvDescInfo(convNode, convDescInfo), return false);

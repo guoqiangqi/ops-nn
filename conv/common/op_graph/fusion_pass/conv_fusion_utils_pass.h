@@ -23,6 +23,7 @@
 #include "graph/operator.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
+#include "platform/platform_infos_def.h"
 #include "platform/soc_spec.h"
 
 namespace Ops {
@@ -109,6 +110,14 @@ inline std::string SocListToString(const std::map<std::string, NpuArch>& socList
     return result;
 }
 
+// check whether cube and vector are fused (cube_vector_combine == "fuse")
+inline bool IsCubeVectorFuseSoc(fe::PlatFormInfos& platformInfo)
+{
+    std::string cubeVecState;
+    platformInfo.GetPlatformRes("SoCInfo", "cube_vector_combine", cubeVecState);
+    return cubeVecState == "fuse";
+}
+
 inline std::string VectorToString(const std::vector<ge::DataType>& dtypeVec)
 {
     std::string result = "[";
@@ -182,7 +191,7 @@ public:
                                   const int64_t subgraphIndex, const int64_t boundaryIndex);
     template <typename T>
     static bool CheckSupportList(const std::vector<std::vector<T>>& supportLists, const std::vector<T>& curList);
-    static bool CheckSocList(const std::map<std::string, NpuArch>& socList, NpuArch& npuArch);
+    static bool CheckSocList(const std::map<std::string, NpuArch>& socList, NpuArch& npuArch, bool supportFuse = false);
     static bool GetConvBaseAttr(const ge::GNode& convNode, ConvBaseAttrs& baseAttrs, const ConvDescInfo& convDescInfo);
     static bool GetConvDescInfo(const ge::GNode& convNode, ConvDescInfo& convDescInfo);
     static bool GetMatchedNodes(const ge::GraphPtr& graph, std::vector<ge::GNode>& matchedNodes,
