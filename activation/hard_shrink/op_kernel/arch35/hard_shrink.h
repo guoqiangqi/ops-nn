@@ -173,8 +173,8 @@ __aicore__ inline void HardShrink<T, BUFFER_MODE>::Compute(int64_t currentNum)
         // inf 天然透传：|inf|=inf，inf<=lambd 为 false → 走 else 选 inf 透传
         AscendC::Abs(absLocal, floatInLocal, currentNum);
         AscendC::Compare(maskLocal, absLocal, lambdLocal, AscendC::CMPMODE::LE, alignedNum);
-        AscendC::Select(absLocal, maskLocal, zeroLocal, floatInLocal,
-                        AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedNum);
+        AscendC::Select(absLocal, maskLocal, zeroLocal, floatInLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                        alignedNum);
 
         // Cast fp32 result → IO_T output
         // 对 bfloat16_t 使用 CAST_RINT（round-to-nearest-even），对 half 使用 CAST_NONE（默认 RTNE）
@@ -189,8 +189,8 @@ __aicore__ inline void HardShrink<T, BUFFER_MODE>::Compute(int64_t currentNum)
         // 公式（与竞品 canndev/torch 顺序一致）：result = |x| <= lambd ? 0 : x
         AscendC::Abs(absLocal, inputLocal, currentNum);
         AscendC::Compare(maskLocal, absLocal, lambdLocal, AscendC::CMPMODE::LE, alignedNum);
-        AscendC::Select(outputLocal, maskLocal, zeroLocal, inputLocal,
-                        AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedNum);
+        AscendC::Select(outputLocal, maskLocal, zeroLocal, inputLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                        alignedNum);
     }
 
     outputQueue.template EnQue<IO_T>(outputLocal);
