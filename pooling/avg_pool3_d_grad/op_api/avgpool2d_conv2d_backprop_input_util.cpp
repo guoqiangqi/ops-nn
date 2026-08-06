@@ -16,7 +16,7 @@
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/transdata.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "op_api/dilation.h"
 #include "level0/fill.h"
 #include "level0/reduce_sum_op.h"
@@ -31,7 +31,7 @@
 #include "opdev/platform.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
-#include "op_api/aclnn_util.h"
+#include "op_api/aclnn_util_nn.h"
 #include "runtime/context.h"
 
 using namespace op;

@@ -15,12 +15,12 @@
 
 #include "aclnn_logsigmoid.h"
 #include "opdev/op_dfx.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "logsigmoid.h"
 #include "aclnn_kernels/reshape.h"
-#include "op_api/level2_base_caculation.h"
+#include "op_api/level2_base_caculation_nn.h"
 using namespace op;
 #ifdef __cplusplus
 extern "C" {

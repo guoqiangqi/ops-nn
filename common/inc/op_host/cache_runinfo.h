@@ -13,7 +13,7 @@
 
 #include <memory>
 #include <vector>
-#include "op_api/runtime2_util.h"
+#include "op_api/runtime2_util_nn.h"
 
 namespace optiling {
 class CacheTilingContext {
@@ -39,7 +39,7 @@ private:
 template <typename T>
 class GenericHashItem {
 public:
-    GenericHashItem(){};
+    GenericHashItem() {};
     GenericHashItem(const GenericHashItem& obj)
     {
         cacheTilingContext = obj.cacheTilingContext;

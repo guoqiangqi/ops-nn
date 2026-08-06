@@ -14,14 +14,14 @@
  */
 
 #include "aclnn_smooth_l1_loss_backward.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "smooth_l1_loss_grad_v2.h"
 #include "aclnn_kernels/transdata.h"
 #include "opdev/op_dfx.h"
-#include "op_api/level2_base.h"
+#include "op_api/level2_base_nn.h"
 
 using namespace op;
 #ifdef __cplusplus

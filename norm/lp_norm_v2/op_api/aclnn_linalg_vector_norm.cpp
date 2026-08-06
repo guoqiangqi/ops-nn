@@ -17,15 +17,15 @@
 #include "lp_norm_v2.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
-#include "op_api/level2_base_caculation.h"
-#include "op_api/aclnn_util.h"
+#include "op_api/level2_base_caculation_nn.h"
+#include "op_api/aclnn_util_nn.h"
 #include "aclnn_linalg_vector_norm.h"
 
 using namespace op;

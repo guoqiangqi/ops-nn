@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file runtime2_util.h
+ * \file runtime2_util_nn.h
  * \brief runtime2 util
  */
 #ifndef CANN_OPS_BUILT_IN_OP_TILING_RUNTIME2_UTIL_H_

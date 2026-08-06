@@ -38,10 +38,10 @@
 #include "avgpool2d_backward.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/reshape.h"
-#include "op_api/aclnn_util.h"
+#include "op_api/aclnn_util_nn.h"
 
 #include "matmul/common/op_host/op_api/matmul_util.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "avgpool2d_conv2d_backprop_input_util.h"
 #include "pooling/pool_3d_common/op_api/pool_3d_util.h"
 using namespace avgpool2d_conv2d_input_util;
