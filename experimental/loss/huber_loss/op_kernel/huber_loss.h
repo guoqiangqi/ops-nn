@@ -48,6 +48,11 @@ constexpr uint32_t SYNC_WORKSPACE_REGION_NUM = 2; // SyncAll 硬同步需要的 
 // （实测 256MB 用例 636.7us -> 745.3us），该项已在自测报告中作为特别说明列出。
 constexpr bool kQuantizeElemBeforeReduce = true;
 
+// tile 内归约实现：true = 硬件 BlockReduceSum（依赖链短、性能好）
+//                  false = 手写级联二叉树 Add（依赖链长）
+// 该开关用于 A/B 验证两者的数值精度差异（性能数据见 design.md）。
+constexpr bool kUseHwBlockReduce = true;
+
 __aicore__ inline uint64_t AlignUpValue(uint64_t value, uint64_t align)
 {
     if (align == 0) {
@@ -406,27 +411,46 @@ private:
             return;
         }
 
-        // BlockReduceSum 一次处理整数个 repeat（每 repeat 64 个 float），因此**每一轮**都必须
-        // 先把当前长度补齐到 64 的倍数并清零补出来的部分——否则 len/64 的整数除法会静默丢弃
-        // 尾部不足一个 repeat 的元素（例如 len=1000 时只处理 960 个，丢掉 40 个）。
-        // 长度始终是 8 的倍数，故起始地址天然 32B 对齐；tile 缓冲按 512B 对齐分配
-        // （至少 128 个 float）且每轮长度以 1/8 递减，补齐不会越界。
+        // BlockReduceSum 一次只处理整数个 repeat（每 repeat 64 个 float），因此每一轮都必须
+        // 显式处理不足一个 repeat 的尾部——否则 len/64 的整数除法会静默丢弃它
+        // （例如 len=1000 时只处理 960 个，丢掉 40 个）。
+        //
+        // 尾部处理方式：把残余先用一条 Add 折叠进前段，而不是补零到 64 的倍数。
+        // 补零方案会越界：kernel 在单 tile 覆盖本核数据时把 tile 缓冲收缩到
+        // AlignUp(coreDataNum, ioElementsPerBlock)（bf16/fp16 为 16 元素、float 为 8 元素），
+        // 该值不保证是 64 的倍数。例如 bf16 末核 coreDataNum=1000 时缓冲仅 1008 个 float，
+        // 而补齐目标是 1024，会越过缓冲边界踩到相邻 UB。
+        // 实测（N=33000/33008 末核元素数 %64!=0 vs N=32960/33024 %64==0）：
+        // 前者 bf16 sum 出现 4~6/300 超差，后者 0/300——已据此定位并修复。
+        //
+        // 折叠的合规性：rest <= 56 < 64 <= whole，故 dst[0,rest) 与 src[whole,whole+rest)
+        // 不重叠；rest 与 whole 均为 8 的倍数，两侧起始地址天然 32B 对齐。
         uint64_t len = alignLen;
         LocalTensor<float> src = val;
         LocalTensor<float> dst = pong;
-        while (len > 8) {
-            if (len >= 64) {
-                const uint64_t aligned = ((len + 63) / 64) * 64;
-                if (aligned > len) {
-                    AscendC::Duplicate<float>(src[len], 0.0f, static_cast<int32_t>(aligned - len));
+        if constexpr (kUseHwBlockReduce) {
+            while (len > 8) {
+                if (len >= 64) {
+                    const uint64_t whole = (len / 64) * 64;
+                    const uint64_t rest = len - whole;
+                    if (rest > 0) {
+                        AscendC::Add<float>(src, src, src[whole], static_cast<int32_t>(rest));
+                    }
+                    AscendC::BlockReduceSum<float>(dst, src, static_cast<int32_t>(whole / 64), 64, 1, 1, 8);
+                    len = whole / 8;
+                    LocalTensor<float> tmp = src;
+                    src = dst;
+                    dst = tmp;
+                } else {
+                    // 余下不足一个 repeat，用级联 Add 收尾到 8 个部分和
+                    const uint64_t half = ((len + 15) >> 4) << 3;
+                    AscendC::Add<float>(src, src, src[half], static_cast<int32_t>(len - half));
+                    len = half;
                 }
-                AscendC::BlockReduceSum<float>(dst, src, static_cast<int32_t>(aligned / 64), 64, 1, 1, 8);
-                len = aligned / 8;
-                LocalTensor<float> tmp = src;
-                src = dst;
-                dst = tmp;
-            } else {
-                // 余下不足一个 repeat，用级联 Add 收尾到 8 个部分和
+            }
+        } else {
+            // 手写级联二叉树：每步长度减半，两两相加
+            while (len > 8) {
                 const uint64_t half = ((len + 15) >> 4) << 3;
                 AscendC::Add<float>(src, src, src[half], static_cast<int32_t>(len - half));
                 len = half;
