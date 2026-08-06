@@ -289,7 +289,8 @@ public:
                             // pdVar: 累加到寄存器（统一路径，不论 colLoopTimes）
                             Mul(tmp, xCentered, rstd3Reg, pregLoop);
                             Mul(tmp, dyGamma, tmp, pregLoop);
-                            Add(pdVarAcc, pdVarAcc, tmp, pregLoop);
+                            // Keep prior accumulator lanes when the final vector is partial.
+                            Add<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(pdVarAcc, pdVarAcc, tmp, pregLoop);
 
                             // dgamma
                             Mul(tmp, xCentered, rstdReg, pregLoop);
@@ -307,12 +308,13 @@ public:
 
                             // pdMean: 累加到寄存器（统一路径）
                             Mul(tmp, dyGamma, rstdReg, pregLoop);
-                            Sub(pdMeanAcc, pdMeanAcc, tmp, pregLoop);
+                            Add<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(pdMeanAcc, pdMeanAcc, tmp, pregLoop);
                         }
 
                         // 统一用 ReduceSumToScalar 带 mask 对累加结果做最终归约
                         // ReduceSum 内部为树形归约，与 A2 的 ReduceSumCustom 精度一致
                         MaskReg pregReduce = UpdateMask<float>(numLastDim);
+                        Neg(pdMeanAcc, pdMeanAcc, pregReduce);
                         ReduceSumToScalar(pdVarAcc, pdVarAddr, pregReduce, pregMerge);
                         ReduceSumToScalar(pdMeanAcc, pdMeanAddr, pregReduce, pregMerge);
                     }

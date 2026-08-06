@@ -402,7 +402,8 @@ private:
                 Sub(xCentered, xSum, meanReg, pregLoop);
                 Mul(tmp, xCentered, rstd3Reg, pregLoop);
                 Mul(tmp, dyGamma, tmp, pregLoop);
-                Add(pdVarAcc, pdVarAcc, tmp, pregLoop);
+                // Keep prior accumulator lanes when the final vector is partial.
+                Add<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(pdVarAcc, pdVarAcc, tmp, pregLoop);
 
                 Mul(tmp, xCentered, rstdReg, pregLoop);
                 Mul(tmp, dy, tmp, pregLoop);
@@ -411,9 +412,10 @@ private:
                 CopyToTensor(dbetaAddr + j * V_LENGTH, dy, pregLoop);
 
                 Mul(tmp, dyGamma, rstdReg, pregLoop);
-                Sub(pdMeanAcc, pdMeanAcc, tmp, pregLoop);
+                Add<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(pdMeanAcc, pdMeanAcc, tmp, pregLoop);
             }
 
+             Neg(pdMeanAcc, pdMeanAcc, pregFull);
              ReduceSumToScalar(pdVarAcc, tmpVarAddr, pregFull, pregMerge);
              ReduceSumToScalar(pdMeanAcc, tmpMeanAddr, pregFull, pregMerge);
          }
@@ -532,7 +534,7 @@ private:
     {
         LocalTensor<T> dXLocal = dXQue.DeQue<T>();
         DataCopyParams dxCopyParams{(uint16_t)nInOnceUb, (uint16_t)(dYInUb * sizeof(T)), 0, 0};
-        DataCopyPad(dXGm, dXLocal, dxCopyParams);
+        DataCopyPad(dXGm[offsetUbXY], dXLocal, dxCopyParams);
         PipeBarrier<PIPE_ALL>();
         dXQue.FreeTensor(dXLocal);
     }
