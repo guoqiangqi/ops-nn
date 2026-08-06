@@ -18,7 +18,7 @@
 #include "level0/fill.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/level2_base.h"
+#include "op_api/level2_base_nn.h"
 
 #ifdef __cplusplus
 extern "C" {
