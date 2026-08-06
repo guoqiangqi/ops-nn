@@ -13,7 +13,7 @@
  * \brief
  */
 
-#define K_MAX_SHAPE_DIM 0
+// #define K_MAX_SHAPE_DIM 0
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
 #include "lib/matmul_intf.h"

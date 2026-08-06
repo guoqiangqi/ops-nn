@@ -413,6 +413,14 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         // }
 
         MMCompute(mIdx, nIdx, workSpaceOffset_);
+        /* MTE3→MTE2 sync: MMCompute writes mmOut to GM workspace via MTE3
+         * (DataCopyCustom), then VectorCompute reads it via MTE2
+         * (DataCopyPadCustom). Without this sync, MTE2 may read stale data
+         * because FreeTensor only releases the UB slot — it does not wait
+         * for the MTE3 store to complete. On 310P unified core, cube and
+         * vector run sequentially but the DMA pipes are still asynchronous. */
+        SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
         VectorCompute(mIdx, nIdx, workSpaceOffset_);
 
         curBlock  += tilingData_->coreNum;
@@ -505,7 +513,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 reinterpret_cast<const __gm__ int8_t*>(x1Global_.GetPhyAddr())));
             LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
             for (uint32_t j = 0; j < kFracCount; j++) {
-                DataCopy(x1L1Raw[j * 16U * 32U],
+                DataCopy(x1L1Raw[j * baseM_ * 32U],
                          x1GmInt8[gmBaseByte + j * 32U],
                          DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
                                         srcStride, 0});
@@ -520,17 +528,44 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             x1Ldp.srcStride = 1;
             LoadData(l0a, x1L1, x1Ldp);
 
-            /* ── x2: GM → L1 → L0B (flat DataCopy, fixed repeatTimes) ── */
-            LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
+            /* ── x2: GM → L1 → L0B (strided per-fractal DataCopy) ──
+             * Replaces flat DataCopy which reads across row boundaries when
+             * blockDimN_ > 1. Same pattern as K_G: per-fractal strided copy
+             * where each fractal is 32B (64 int4b_t values).
+             * !bTrans: x2 is [K, N], per-N-fractal strided by nSize_/64-1.
+             * bTrans: x2 is [N, K], per-K-fractal strided by kSize_/64-1. */
+            GlobalTensor<int8_t> x2GmInt8;
+            x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
+                reinterpret_cast<const __gm__ int8_t*>(x2Global_.GetPhyAddr())));
+            LocalTensor<int8_t> x2L1Raw = x2L1Buf_.Get<int8_t>();
             if constexpr (bTrans) {
-                DataCopy(x2L1, x2Global_[x2Offset + kChunkOff],
-                         DataCopyParams{1, static_cast<uint16_t>((curSingleN * curK / INT4_SIZE + 31U) / 32U), 0, 0});
+                /* bTrans: x2 is [N, K] row-major. Copy curSingleN N-rows per
+                 * K-fractal (64K=32B), strided by kSize_/64-1 blocks. */
+                uint32_t kFracCountN = ops::CeilDiv(curK, 64U);
+                uint16_t x2SrcStride = static_cast<uint16_t>(kSize_ / INT4_SIZE / 32U - 1);
+                uint64_t x2GmBaseByte = (x2Offset + kChunkOff) / INT4_SIZE;
+                for (uint32_t kf = 0; kf < kFracCountN; kf++) {
+                    DataCopy(x2L1Raw[kf * curSingleN * 32U],
+                             x2GmInt8[x2GmBaseByte + kf * 32U],
+                             DataCopyParams{static_cast<uint16_t>(curSingleN), 1,
+                                            x2SrcStride, 0});
+                }
             } else {
-                DataCopy(x2L1, x2Global_[x2Offset + kChunkOff * nSize_],
-                         DataCopyParams{1, static_cast<uint16_t>((curSingleN * curK / INT4_SIZE + 31U) / 32U), 0, 0});
+                /* !bTrans: x2 is [K, N] row-major. Copy curK K-rows per
+                 * N-fractal (64N=32B), strided by nSize_/64-1 blocks. */
+                uint32_t nFracCount = ops::CeilDiv(curSingleN, 64U);
+                uint16_t x2SrcStride = static_cast<uint16_t>(nSize_ / INT4_SIZE / 32U - 1);
+                uint64_t x2GmBaseByte = (x2Offset + kChunkOff * nSize_) / INT4_SIZE;
+                for (uint32_t nf = 0; nf < nFracCount; nf++) {
+                    DataCopy(x2L1Raw[nf * curK * 32U],
+                             x2GmInt8[x2GmBaseByte + nf * 32U],
+                             DataCopyParams{static_cast<uint16_t>(curK), 1,
+                                            x2SrcStride, 0});
+                }
             }
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
             uint32_t x2Fractals = ops::CeilDiv(
                 curSingleN * curK / INT4_SIZE, 512U);
             LoadData2DParams x2Ldp{};
@@ -538,7 +573,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             x2Ldp.srcStride = 1;
             LoadData(l0b, x2L1, x2Ldp);
             SetFlag<HardEvent::MTE1_M>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);  // L0A/L0B loaded
 
             /* Mmad: int4 × int4 → int32 in L0C, accumulate across K-chunks.
              * MSD tiling always sets isBias=false (line 413 of msd_tiling.cpp).
@@ -626,9 +661,9 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 //     printf(" %d", static_cast<int>(x1L1Raw.GetValue(j * 16U * 32U + d)));
                 // }
                 // DumpTensor(x1GmInt8, 100, 256);
-                AscendC::PipeBarrier<PIPE_ALL>();
-                DumpTensor(x1L1Raw[j * baseM_ * 32U], 101+j, 64);
-                AscendC::PipeBarrier<PIPE_ALL>();
+                if (GetBlockIdx()==0 && cubeCount_==0 && loopK==0 && j==0) { 
+                    DumpTensor(x1L1Raw[0], 101, 32); 
+                }
             }
 
             /* Sync MTE2→MTE1: ensure GM→L1 DataCopy completes before
@@ -750,27 +785,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             }
             vecInQueue_.FreeTensor(mmOutUb);
         }
-
-        /* Post-loop debug: DumpTensor after K_G loop completes.
-         * PipeBarrier<PIPE_ALL> inside DumpTensor is safe here —
-         * the flag-based pipeline is complete, no active flags.
-         *
-         * Only L0C dump (int32_t). GM dump removed: L0C path's backup
-         * mechanism (SetDumpDataL0C2GM) writes UB backup to ring buffer
-         * at dst+copyLen, which overlaps with the next dump's struct
-         * position. The backup is NOT cleared (ClearGmData clears at
-         * gmBackAddr+alignDumpDataLen, not gmBackAddr), causing the
-         * next dump's dump_size field to be corrupted by stale backup
-         * data (e.g. dump_size=764161736 instead of 512).
-         *
-         * L0C dump itself has dump_size metadata issue (shows 96
-         * instead of 1024), but the actual data values are correct.
-         * The dump_size field is unreliable due to host parser struct
-         * layout mismatch (K_MAX_SHAPE_DIM or similar). The printed
-         * values can be trusted; the header dump_size cannot.
-         *
-         * l0c holds last iteration's Mmad result (VDEQ16 reads but
-         * doesn't clear L0C, so data is still valid after the loop). */
         // if (coreIdx_ == 0) {
         //     DumpTensor(l0c, 100, 256);
         // }
