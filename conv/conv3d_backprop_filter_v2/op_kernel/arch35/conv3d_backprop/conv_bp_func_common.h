@@ -346,9 +346,11 @@ __aicore__ inline void ExecuteMTE1L0a(Intf* self, Out2L1ScalarParams& out2L1Para
         }
     }
     if (a1PingPongFlag) {
-        LoadL12L0a<Intf>(self, self->ctx.cacheA1BufPing_, k, l0a);
+        LoadL12L0a<Intf>(self, self->ctx.cacheA1BufPing_, k, l0a, self->ctx.alignedL1UseKaPing_,
+                         self->ctx.alignedL1UseMPing_);
     } else {
-        LoadL12L0a<Intf>(self, self->ctx.cacheA1BufPong_, k, l0a);
+        LoadL12L0a<Intf>(self, self->ctx.cacheA1BufPong_, k, l0a, self->ctx.alignedL1UseKaPong_,
+                         self->ctx.alignedL1UseMPong_);
     }
     if (out2L1Params.isFreeAL1 && (isLastStepKa || isLastKIter)) {
         FreeA1Tensor(self, a1PingPongFlag);
@@ -380,7 +382,7 @@ __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params,
     bool skipCurrentHiCompute = false;
     bool skipCurrentHiComputePreLoad = false;
     bool isB1NormalLoad = true;
-    // bool isA1NormalLoad = true;
+    bool isA1NormalLoad = true;
 
     for (uint64_t k = 0; k < self->ctx.kIter_; k++) {
         bool isLastKIter = k + 1 == self->ctx.kIter_;
@@ -414,7 +416,7 @@ __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params,
         }
         if (skipCurrentHiCompute) {
             isB1NormalLoad = true;
-            // isA1NormalLoad = true;
+            isA1NormalLoad = true;
             UpdateIdx(isLastStepKa, isLastStepKb, kaIdx, kbIdx, kaStepIdx, kbStepIdx);
             continue;
         }
@@ -422,13 +424,15 @@ __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params,
         if (isAL1PingPong) {
             a1PingPongFlag = (curMKL1Idx + kaStepIdx + 1) & 1;
         }
-        ComputeLoadToA1<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, isAL1PingPong, isLoadA1);
+        ComputeLoadToA1<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, isA1NormalLoad, isAL1PingPong,
+                              isLoadA1);
 
         // MTE2流水中对L1B、L1A进行预取处理
         if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
-            ComputeLoadToB1PreLoad<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, k, isB1NormalLoad, isBL1PingPong, isLoadB1,
-                                         skipCurrentHiComputePreLoad);
-            // ComputeLoadToA1PreLoad<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, isAL1PingPong, isLoadA1, isA1NormalLoad);
+            ComputeLoadToB1PreLoad<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, k, isB1NormalLoad,
+                                         isBL1PingPong, isLoadB1, skipCurrentHiComputePreLoad);
+            ComputeLoadToA1PreLoad<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, isA1NormalLoad,
+                                         isAL1PingPong, isLoadA1, skipCurrentHiComputePreLoad);
         }
 
         WaitFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_ & 1);

@@ -105,11 +105,29 @@ __aicore__ inline void LoadToA1(Intf* self, bool cachePosA1, uint64_t kaIdx, con
             useA1Buf = self->ctx.a1Pong_.template AllocTensor<typename Intf::SrcT>();
         }
 
-        LoadToA1ForTransFormat(self, kaIdx, params, kaStepIdx, useA1Buf);
+        A1L1Params a1Params;
+        auto l1UseKa_ = (kaStepIdx + 1 == DivCeil(self->ctx.kIter_, self->ctx.tiling_->stepKa)) ?
+                            self->ctx.singleShapeHo_ * self->ctx.singleShapeWo_ -
+                                kaStepIdx * self->ctx.tiling_->stepKa * self->ctx.tiling_->baseK :
+                            self->ctx.tiling_->stepKa * self->ctx.tiling_->baseK;
+        a1Params.alignedL1UseKa = ShiftCeilChannelSize<Intf>(l1UseKa_, self->ctx.tiling_->k0) * self->ctx.tiling_->k0;
+
+        if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
+            if (self->ctx.baseUseM_ != 1) {
+                auto l1UseM = params.isLastMAL1 ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
+                a1Params.alignedL1UseM = ShiftCeilM0(l1UseM, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
+            }
+        }
+
+        LoadToA1ForTransFormat(self, kaIdx, params, kaStepIdx, useA1Buf, a1Params);
 
         if (cachePosA1) {
+            self->ctx.alignedL1UseKaPing_ = a1Params.alignedL1UseKa;
+            self->ctx.alignedL1UseMPing_ = a1Params.alignedL1UseM;
             self->ctx.a1Ping_.EnQue(useA1Buf);
         } else {
+            self->ctx.alignedL1UseKaPong_ = a1Params.alignedL1UseKa;
+            self->ctx.alignedL1UseMPong_ = a1Params.alignedL1UseM;
             self->ctx.a1Pong_.EnQue(useA1Buf);
         }
     }
@@ -176,8 +194,8 @@ __aicore__ inline void ComputeLoadToB1(Intf* self, bool b1PingPongFlag, const Ou
 
 template <class Intf>
 __aicore__ inline void ComputeLoadToB1PreLoad(Intf* self, bool b1PingPongFlag, const Out2L1ScalarParams& out2L1Params,
-                                              uint64_t kbStepIdx, uint64_t k, bool& isB1NormalLoad, bool isBL1PingPong, bool isLoadB1,
-                                              bool& skipCurrentHiComputePreLoad)
+                                              uint64_t kbStepIdx, uint64_t k, bool& isB1NormalLoad, bool isBL1PingPong,
+                                              bool isLoadB1, bool& skipCurrentHiComputePreLoad)
 {
     // B1预加载处理（每次kbIdx == 0时，加载后一次的stepKb）
     if (!isLoadB1 || !isBL1PingPong) {
@@ -194,43 +212,35 @@ __aicore__ inline void ComputeLoadToB1PreLoad(Intf* self, bool b1PingPongFlag, c
 
 template <class Intf>
 __aicore__ inline void ComputeLoadToA1(Intf* self, bool a1PingPongFlag, uint64_t k,
-                                       const Out2L1ScalarParams& out2L1Params, uint64_t kaStepIdx, bool isAL1PingPong,
-                                       bool isLoadA1)
+                                       const Out2L1ScalarParams& out2L1Params, uint64_t kaStepIdx, bool& isA1NormalLoad,
+                                       bool isAL1PingPong, bool isLoadA1)
 {
     if (!isLoadA1) {
         return;
     }
-    // 每个stepKa执行周期开始时执行这部分计算，预取时不执行，因为这些参数影响L12L0a处理
-    auto l1UseKa_ = (kaStepIdx + 1 == DivCeil(self->ctx.kIter_, self->ctx.tiling_->stepKa)) ?
-                        self->ctx.singleShapeHo_ * self->ctx.singleShapeWo_ -
-                            kaStepIdx * self->ctx.tiling_->stepKa * self->ctx.tiling_->baseK :
-                        self->ctx.tiling_->stepKa * self->ctx.tiling_->baseK;
-    self->ctx.alignedL1UseKa_ = ShiftCeilChannelSize<Intf>(l1UseKa_, self->ctx.tiling_->k0) * self->ctx.tiling_->k0;
 
-    if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
-        if (self->ctx.baseUseM_ != 1) {
-            auto l1UseM = out2L1Params.isLastMAL1 ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
-            self->ctx.alignedL1UseM_ = ShiftCeilM0(l1UseM, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
+    if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
+        if (isAL1PingPong) {
+            if (!isA1NormalLoad) {
+                return;
+            }
+            isA1NormalLoad = false;
         }
     }
-
-    // if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
-    //     if (isAL1PingPong) {
-    //         if (!isA1NormalLoad) {
-    //             return;
-    //         }
-    //         isA1NormalLoad = false;
-    //     }
-    // }
     LoadToA1<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx);
 }
 
 template <class Intf>
 __aicore__ inline void ComputeLoadToA1PreLoad(Intf* self, bool a1PingPongFlag, uint64_t k,
                                               const Out2L1ScalarParams& out2L1Params, uint64_t kaStepIdx,
-                                              bool isAL1PingPong, bool isLoadA1, bool& isA1NormalLoad)
+                                              bool& isA1NormalLoad, bool isAL1PingPong, bool isLoadA1,
+                                              bool skipCurrentHiComputePreLoad)
 {
     if (!isLoadA1 || !isAL1PingPong) {
+        return;
+    }
+    // B1预取已判定下一周期skip时，A1不预取，避免buffer泄漏
+    if (skipCurrentHiComputePreLoad) {
         return;
     }
 
