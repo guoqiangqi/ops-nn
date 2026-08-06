@@ -352,25 +352,6 @@ public:
                         isBias_, bs.splitSingleK_, bs.splitSingleKIdx_);
                     int64_t offsetA = Get<MNK_M>(blockOffset);
                     int64_t offsetB = Get<MNK_N>(blockOffset);
-                    if (bs.CheckIsSkScene(tmpTileIdx) && bs.streamKShortK_ > 0) {
-                        int64_t kTileIdxVal = Get<MNK_K>(singleCoreCoord);
-                        int64_t kOldBase = kTileIdxVal * bs.skKSingleCore_;
-                        int64_t kBalanced = kTileIdxVal * bs.streamKShortK_ +
-                                            (kTileIdxVal < bs.streamKBigRoundCnt_ ? kTileIdxVal : bs.streamKBigRoundCnt_);
-                        int64_t delta = kBalanced - kOldBase;
-                        if constexpr (transA) {
-                            offsetA += delta * m_;
-                        } else {
-                            offsetA += delta;
-                        }
-                        if constexpr (isNdFormat) {
-                            if constexpr (transB) {
-                                offsetB += delta;
-                            } else {
-                                offsetB += delta * n_;
-                            }
-                        }
-                    }
                     int64_t offsetC = Get<2>(blockOffset);
                     int64_t offsetBias = Get<3>(blockOffset);
                     int64_t offsetWorkspace = (((tmpTileIdx % usedCoreNum_) / skKTileNum) * skKTileNum +

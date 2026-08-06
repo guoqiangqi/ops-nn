@@ -61,9 +61,6 @@ public:
     int64_t baseN_{0};
     int64_t baseK_{0};
 
-    int64_t streamKBigRoundCnt_{0}; // 前N轮处理skKSingleCore_ K元素
-    int64_t streamKShortK_{0};      // 其余轮每轮K数, 0=旧行为
-
     int64_t isHf32_{0};
 
     static constexpr int64_t WINDOW_LEN = 4UL;
@@ -93,9 +90,6 @@ public:
         skKSingleCore_ = params.tilingData->skSingleCoreK; // size of k in singlecore
         baseK_ = params.tilingData->baseK;                 // fix basek to 32, need to be adjusted by baseM, baseN, L0
         kL1_ = params.tilingData->kL1;
-
-        streamKBigRoundCnt_ = params.tilingData->streamKBigRoundCnt;
-        streamKShortK_ = params.tilingData->streamKShortK;
 
         isHf32_ = params.tilingData->mmadParam;
         mTileNum_ = CeilDiv(shape.m, mL1_);
@@ -129,14 +123,6 @@ public:
         return (CheckIsSkScene(tileIdx) ? skKSingleCore_ : k_);
     }
 
-    __aicore__ inline int64_t GetBalancedKOffset(int64_t kTileIdx)
-    {
-        if (streamKShortK_ > 0) {
-            return kTileIdx * streamKShortK_ + (kTileIdx < streamKBigRoundCnt_ ? kTileIdx : streamKBigRoundCnt_);
-        }
-        return kTileIdx * skKSingleCore_;
-    }
-
     __aicore__ inline int64_t GetBlockNum(int64_t blockNum)
     {
         int64_t tilingBlockNum = 0;
@@ -155,14 +141,10 @@ public:
         UpdateMNTileIdx(tileIdx);
         int64_t tailL1M = m_ - (mTileNum_ - 1) * mL1_;
         int64_t tailL1N = n_ - (nTileNum_ - 1) * nL1_;
+        int64_t tailSingleCoreK = k_ - (curKTileNum_ - 1) * skKSingleCore_;
         int64_t blkM = (mTileIdx_ == (mTileNum_ - 1)) ? tailL1M : mL1_;
         int64_t blkN = (nTileIdx_ == (nTileNum_ - 1)) ? tailL1N : nL1_;
-        if (streamKShortK_ > 0) {
-            realSingleCoreK_ = (kTileIdx_ < streamKBigRoundCnt_) ? skKSingleCore_ : streamKShortK_;
-        } else {
-            int64_t tailSingleCoreK = k_ - (curKTileNum_ - 1) * skKSingleCore_;
-            realSingleCoreK_ = (kTileIdx_ == (curKTileNum_ - 1)) ? tailSingleCoreK : skKSingleCore_;
-        }
+        realSingleCoreK_ = (kTileIdx_ == (curKTileNum_ - 1)) ? tailSingleCoreK : skKSingleCore_;
         return {blkM, blkN, realSingleCoreK_, 0};
     }
 
