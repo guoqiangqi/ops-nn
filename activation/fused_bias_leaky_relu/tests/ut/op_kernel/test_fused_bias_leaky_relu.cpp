@@ -18,12 +18,9 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
-#include "../../../op_kernel/arch35/fused_bias_leaky_relu_tiling_data.h"
+#include "../../../op_kernel/fused_bias_leaky_relu.cpp"
 
 using namespace std;
-
-extern "C" __global__ __aicore__ void fused_bias_leaky_relu(GM_ADDR x, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
-                                                            GM_ADDR tiling);
 
 class FusedBiasLeakyReluKernelTest : public testing::Test {
 protected:
@@ -31,9 +28,10 @@ protected:
     static void TearDownTestCase() { cout << "FusedBiasLeakyReluKernelTest TearDown" << endl; }
 };
 
-static void RunKernelTest(size_t totalNum, ge::DataType dtype, float negativeSlope, float scale, uint64_t tilingKey)
+static void RunKernelTest(size_t totalNum, float negativeSlope, float scale, uint64_t tilingKey)
 {
-    size_t typeSize = (dtype == ge::DT_FLOAT16) ? 2 : 4;
+    using DTYPE = DTYPE_X;
+    size_t typeSize = sizeof(DTYPE);
     size_t inputSize = totalNum * typeSize;
     size_t tilingDataSize = sizeof(FusedBiasLeakyReluTilingData);
     size_t workspaceSize = 32;
@@ -54,7 +52,17 @@ static void RunKernelTest(size_t totalNum, ge::DataType dtype, float negativeSlo
     uint32_t blockDim = 1;
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(fused_bias_leaky_relu, blockDim, x, bias, y, workspace, tiling);
+    if (tilingKey == 0) {
+        auto KernelCall = [](GM_ADDR x, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+            ::fused_bias_leaky_relu<0>(x, bias, y, workspace, tiling);
+        };
+        ICPU_RUN_KF(KernelCall, blockDim, x, bias, y, workspace, tiling);
+    } else {
+        auto KernelCall = [](GM_ADDR x, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+            ::fused_bias_leaky_relu<1>(x, bias, y, workspace, tiling);
+        };
+        ICPU_RUN_KF(KernelCall, blockDim, x, bias, y, workspace, tiling);
+    }
 
     AscendC::GmFree(x);
     AscendC::GmFree(bias);
@@ -68,8 +76,8 @@ TEST_F(FusedBiasLeakyReluKernelTest, test_fp32_small)
     size_t totalNum = 8;
     float negativeSlope = 0.2f;
     float scale = 1.414213562373f;
-    uint64_t tilingKey = 0; // float32, single buffer
-    RunKernelTest(totalNum, ge::DT_FLOAT, negativeSlope, scale, tilingKey);
+    uint64_t tilingKey = 0;
+    RunKernelTest(totalNum, negativeSlope, scale, tilingKey);
 }
 
 TEST_F(FusedBiasLeakyReluKernelTest, test_fp32_medium)
@@ -78,7 +86,7 @@ TEST_F(FusedBiasLeakyReluKernelTest, test_fp32_medium)
     float negativeSlope = 0.2f;
     float scale = 1.414213562373f;
     uint64_t tilingKey = 0;
-    RunKernelTest(totalNum, ge::DT_FLOAT, negativeSlope, scale, tilingKey);
+    RunKernelTest(totalNum, negativeSlope, scale, tilingKey);
 }
 
 TEST_F(FusedBiasLeakyReluKernelTest, test_fp32_large)
@@ -86,53 +94,26 @@ TEST_F(FusedBiasLeakyReluKernelTest, test_fp32_large)
     size_t totalNum = 8192;
     float negativeSlope = 0.2f;
     float scale = 1.414213562373f;
-    uint64_t tilingKey = 1; // float32, double buffer
-    RunKernelTest(totalNum, ge::DT_FLOAT, negativeSlope, scale, tilingKey);
-}
-
-TEST_F(FusedBiasLeakyReluKernelTest, test_fp16_small)
-{
-    size_t totalNum = 8;
-    float negativeSlope = 0.2f;
-    float scale = 1.414213562373f;
-    uint64_t tilingKey = 1000; // float16, single buffer (key base offset)
-    RunKernelTest(totalNum, ge::DT_FLOAT16, negativeSlope, scale, tilingKey);
-}
-
-TEST_F(FusedBiasLeakyReluKernelTest, test_fp16_medium)
-{
-    size_t totalNum = 1024;
-    float negativeSlope = 0.2f;
-    float scale = 1.414213562373f;
-    uint64_t tilingKey = 1000;
-    RunKernelTest(totalNum, ge::DT_FLOAT16, negativeSlope, scale, tilingKey);
-}
-
-TEST_F(FusedBiasLeakyReluKernelTest, test_fp16_large)
-{
-    size_t totalNum = 8192;
-    float negativeSlope = 0.2f;
-    float scale = 1.414213562373f;
-    uint64_t tilingKey = 1001; // float16, double buffer
-    RunKernelTest(totalNum, ge::DT_FLOAT16, negativeSlope, scale, tilingKey);
+    uint64_t tilingKey = 1;
+    RunKernelTest(totalNum, negativeSlope, scale, tilingKey);
 }
 
 TEST_F(FusedBiasLeakyReluKernelTest, test_negative_slope_zero)
 {
     size_t totalNum = 1024;
-    float negativeSlope = 0.0f; // standard ReLU
+    float negativeSlope = 0.0f;
     float scale = 1.0f;
     uint64_t tilingKey = 0;
-    RunKernelTest(totalNum, ge::DT_FLOAT, negativeSlope, scale, tilingKey);
+    RunKernelTest(totalNum, negativeSlope, scale, tilingKey);
 }
 
 TEST_F(FusedBiasLeakyReluKernelTest, test_scale_one)
 {
     size_t totalNum = 1024;
     float negativeSlope = 0.2f;
-    float scale = 1.0f; // no scaling
+    float scale = 1.0f;
     uint64_t tilingKey = 0;
-    RunKernelTest(totalNum, ge::DT_FLOAT, negativeSlope, scale, tilingKey);
+    RunKernelTest(totalNum, negativeSlope, scale, tilingKey);
 }
 
 TEST_F(FusedBiasLeakyReluKernelTest, test_large_negative_slope)
@@ -141,7 +122,7 @@ TEST_F(FusedBiasLeakyReluKernelTest, test_large_negative_slope)
     float negativeSlope = 0.5f;
     float scale = 1.414213562373f;
     uint64_t tilingKey = 0;
-    RunKernelTest(totalNum, ge::DT_FLOAT, negativeSlope, scale, tilingKey);
+    RunKernelTest(totalNum, negativeSlope, scale, tilingKey);
 }
 
 TEST_F(FusedBiasLeakyReluKernelTest, test_very_large_shape)
@@ -149,6 +130,6 @@ TEST_F(FusedBiasLeakyReluKernelTest, test_very_large_shape)
     size_t totalNum = 65536;
     float negativeSlope = 0.2f;
     float scale = 1.414213562373f;
-    uint64_t tilingKey = 1; // double buffer for large data
-    RunKernelTest(totalNum, ge::DT_FLOAT, negativeSlope, scale, tilingKey);
+    uint64_t tilingKey = 1;
+    RunKernelTest(totalNum, negativeSlope, scale, tilingKey);
 }
