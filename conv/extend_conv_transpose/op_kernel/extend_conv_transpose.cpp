@@ -69,7 +69,7 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
         opInitOutput0.Init(y0, &tilingData);
         opInitOutput0.Process(y0);
         opInitOutput0.Destroy();
-        if (y1 != nullptr) {
+        if (tilingData.conv3DDxTiling.dualOutput != 0 && y1 != nullptr) {
             Conv3dDxInitOutput<ExtendConvTransposeY1Type> opInitOutput1;
             opInitOutput1.Init(y1, &tilingData);
             opInitOutput1.Process(y1);
