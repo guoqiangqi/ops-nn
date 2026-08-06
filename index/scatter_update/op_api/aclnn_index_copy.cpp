@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include "aclnn_index_copy.h"
 #include "index/index_put_v2/op_api/index_put_v2.h"
+#include "level0/tensor_move.h"
 #include "aclnn_kernels/transpose.h"
 #include "op_api/scatter_update.h"
 #include "aclnn_kernels/cast.h"
@@ -407,7 +408,12 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     const aclTensor* kernelOut = nullptr;
     if (dim == 0) {
         // 调用ScatterUpdate算子
-        kernelOut = l0op::ScatterUpdate(selfRefReShape, indexReShape, sourceReShape, uniqueExecutor.get(), false);
+        // todo：只有 selfRef 连续场景需要使用tensormove进行复制
+        auto selfCopy = uniqueExecutor.get()->AllocTensor(selfRef->GetViewShape(), selfRef->GetDataType());
+        CHECK_RET(selfCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto copyResult = l0op::TensorMove(selfRefReShape, selfCopy, uniqueExecutor.get());
+        CHECK_RET(copyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        kernelOut = l0op::ScatterUpdate(selfCopy, indexReShape, sourceReShape, uniqueExecutor.get(), false);
     } else {
         if (IsUseIndexPutV2(selfRefReShape)) {
             // 非dim0轴的算子调到indexputv2上去
