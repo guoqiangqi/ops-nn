@@ -52,7 +52,7 @@ public:
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
 #ifdef DTYPE_Y1
-        if (y1 != nullptr) {
+        if (tilingData.dualOutput != 0 && y1 != nullptr) {
             this->y1Gm_.SetGlobalBuffer((__gm__ y1Type*)y1);
             this->hasSecondOutput_ = true;
         }
