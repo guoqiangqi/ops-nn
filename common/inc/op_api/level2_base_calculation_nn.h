@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef LEVEL2_BASE_CALCULATION_H_
-#define LEVEL2_BASE_CALCULATION_H_
+#ifndef LEVEL2_BASE_CALCULATION_NN_H_
+#define LEVEL2_BASE_CALCULATION_NN_H_
 
 #include <bitset>
 #include "op_api/op_api_def_nn.h"
@@ -259,4 +259,4 @@ static inline op::Shape ReduceShapeGetWithVar(const aclTensor* self, const aclIn
 #ifdef __cplusplus
 }
 #endif
-#endif // LEVEL2_BASE_CALCULATION_H_
+#endif // LEVEL2_BASE_CALCULATION_NN_H_
