@@ -15,8 +15,8 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_INIT_OUTPUT_ADVANCE_H
 #define CONV3D_BACKPROP_INPUT_V2_INIT_OUTPUT_ADVANCE_H
 
-#include "kernel_operator.h"
 #include "conv3d_backprop_input_v2_tiling_data.h"
+#include "utils/init_global_memory.h"
 #include "../../../inc/macro.h"
 
 namespace AscendC {
@@ -102,7 +102,6 @@ public:
 protected:
     uint64_t outputSize_;
     TPipe pipe_;
-    TBuf<TPosition::CO1> localBuffer_;
 
     __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData)
     {
