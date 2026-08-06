@@ -178,13 +178,6 @@ private:
         yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ X_T*>(y));
     }
 
-    __aicore__ inline void SyncM2toV()
-    {
-        event_t eventId = static_cast<event_t>(pipe_->FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(eventId);
-        WaitFlag<HardEvent::MTE2_V>(eventId);
-    }
-
     __aicore__ inline void SyncVtoM2()
     {
         event_t eventId = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_MTE2));
@@ -239,7 +232,7 @@ private:
         DataCopyPadExtParams<X_T> padParams = {true, 0, 0, static_cast<X_T>(0)};
         DataCopyExtParams copyParams = {1, static_cast<uint32_t>(xAligned * sizeof(X_T)), 0, 0, 0};
         DataCopyPad(xUb, xGm_, copyParams, padParams);
-        SyncM2toV();
+        PipeBarrier<PIPE_ALL>();
 
         int64_t paramSmallerThanIndices =
             sizeof(INDEX_T) / sizeof(X_T) > 0 ? sizeof(INDEX_T) / sizeof(X_T) : 1;
@@ -257,6 +250,15 @@ private:
         auto idxUb = idxBuf.Get<INDEX_T>();
         auto resUb = resBuf.Get<X_T>();
 
+        uint32_t idxRemAligned = DivCeil(indicesBlockNumLarge, blockSizeIdx) * blockSizeIdx;
+        uint32_t resRemAligned = DivCeil(indicesBlockNumLarge, blockSizeX) * blockSizeX;
+        TBuf<TPosition::VECCALC> idxRemBuf;
+        TBuf<TPosition::VECCALC> resRemBuf;
+        pipe_->InitBuffer(idxRemBuf, idxRemAligned * sizeof(INDEX_T));
+        pipe_->InitBuffer(resRemBuf, resRemAligned * sizeof(X_T));
+        auto idxRemUb = idxRemBuf.Get<INDEX_T>();
+        auto resRemUb = resRemBuf.Get<X_T>();
+
         int64_t coreBase = blockIdx * indicesNumEachCore_;
         for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
             ProcessSmallXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
@@ -269,11 +271,13 @@ private:
         
         if (indicesNumRemaining_ > 0 && blockIdx < remainingBlockNum_) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessSmallXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, indicesBlockNumLarge);
+            ProcessSmallXChunk(xUb, idxRemUb, resRemUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off,
+                               indicesBlockNumLarge);
         }
         if (indicesNumRemaining_ > 0 && blockIdx == remainingBlockNum_ && remainingBlockRemain_ > 0) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessSmallXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, remainingBlockRemain_);
+            ProcessSmallXChunk(xUb, idxRemUb, resRemUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off,
+                               remainingBlockRemain_);
         }
     }
 
@@ -284,13 +288,13 @@ private:
     {
         if (count <= 0) return;
 
-        SyncVtoM2();
+        PipeBarrier<PIPE_ALL>();
         {
             DataCopyPadExtParams<INDEX_T> padParams = {true, 0, 0, static_cast<INDEX_T>(0)};
             DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(INDEX_T)), 0, 0, 0};
             DataCopyPad(idxUb, indexGm_[startOffset], copyParams, padParams);
         }
-        SyncM2toV();
+        PipeBarrier<PIPE_ALL>();
 
         for (int64_t i = 0; i < count; i++) {
             int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
@@ -339,6 +343,15 @@ private:
         auto idxUb = idxBuf.Get<INDEX_T>();
         auto resUb = resBuf.Get<X_T>();
 
+        uint32_t idxRemAligned = DivCeil(indicesBlockNumLarge, blockSizeIdx) * blockSizeIdx;
+        uint32_t resRemAligned = DivCeil(indicesBlockNumLarge, blockSizeX) * blockSizeX;
+        TBuf<TPosition::VECCALC> idxRemBuf;
+        TBuf<TPosition::VECCALC> resRemBuf;
+        pipe_->InitBuffer(idxRemBuf, idxRemAligned * sizeof(INDEX_T));
+        pipe_->InitBuffer(resRemBuf, resRemAligned * sizeof(X_T));
+        auto idxRemUb = idxRemBuf.Get<INDEX_T>();
+        auto resRemUb = resRemBuf.Get<X_T>();
+
         int64_t coreBase = blockIdx * indicesNumEachCore_;
         for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
             ProcessSlicedXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
@@ -351,12 +364,12 @@ private:
        
         if (indicesNumRemaining_ > 0 && blockIdx < remainingBlockNum_) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessSlicedXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off,
+            ProcessSlicedXChunk(xUb, idxRemUb, resRemUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off,
                                 indicesBlockNumLarge);
         }
         if (indicesNumRemaining_ > 0 && blockIdx == remainingBlockNum_ && remainingBlockRemain_ > 0) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessSlicedXChunk(xUb, idxUb, resUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off,
+            ProcessSlicedXChunk(xUb, idxRemUb, resRemUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off,
                                 remainingBlockRemain_);
         }
     }
@@ -372,25 +385,25 @@ private:
         int64_t sliceNum = sliceNum_;
         int64_t blockSizeX = BLOCK_SIZE / static_cast<int32_t>(sizeof(X_T));
 
-        SyncVtoM2();
+        PipeBarrier<PIPE_ALL>();
         {
             DataCopyPadExtParams<INDEX_T> padParams = {true, 0, 0, static_cast<INDEX_T>(0)};
             DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(INDEX_T)), 0, 0, 0};
             DataCopyPad(idxUb, indexGm_[startOffset], copyParams, padParams);
         }
-        SyncM2toV();
+        PipeBarrier<PIPE_ALL>();
 
         for (int64_t s = 0; s < sliceNum; s++) {
             int64_t curThick = (s == sliceNum - 1) ? sliceLast : sliceOnce;
             int64_t sliceOffset = s * sliceOnce;
 
-            SyncVtoM2();
+            PipeBarrier<PIPE_ALL>();
             {
                 DataCopyPadExtParams<X_T> padParams = {true, 0, 0, static_cast<X_T>(0)};
                 DataCopyExtParams copyParams = {1, static_cast<uint32_t>(curThick * sizeof(X_T)), 0, 0, 0};
                 DataCopyPad(xUb, xGm_[sliceOffset], copyParams, padParams);
             }
-            SyncM2toV();
+            PipeBarrier<PIPE_ALL>();
 
             for (int64_t i = 0; i < count; i++) {
                 int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
@@ -432,6 +445,11 @@ private:
         pipe_->InitBuffer(idxBuf, idxAlignedMax * sizeof(INDEX_T));
         auto idxUb = idxBuf.Get<INDEX_T>();
 
+        uint32_t idxRemAligned = DivCeil(indicesBlockNumLarge, blockSizeIdx) * blockSizeIdx;
+        TBuf<TPosition::VECCALC> idxRemBuf;
+        pipe_->InitBuffer(idxRemBuf, idxRemAligned * sizeof(INDEX_T));
+        auto idxRemUb = idxRemBuf.Get<INDEX_T>();
+
         int64_t coreBase = blockIdx * indicesNumEachCore_;
         for (int64_t loop = 0; loop < indicesLoopNum_; loop++) {
             ProcessLargeXChunk(idxUb, paramsAxis, paramsRow, indicesAxis, isDiffShape,
@@ -444,11 +462,11 @@ private:
         
         if (indicesNumRemaining_ > 0 && blockIdx < remainingBlockNum_) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessLargeXChunk(idxUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, indicesBlockNumLarge);
+            ProcessLargeXChunk(idxRemUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, indicesBlockNumLarge);
         }
         if (indicesNumRemaining_ > 0 && blockIdx == remainingBlockNum_ && remainingBlockRemain_ > 0) {
             int64_t off = indicesNumEachCore_ * needCoreNum_ + blockIdx * indicesBlockNumLarge;
-            ProcessLargeXChunk(idxUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, remainingBlockRemain_);
+            ProcessLargeXChunk(idxRemUb, paramsAxis, paramsRow, indicesAxis, isDiffShape, off, remainingBlockRemain_);
         }
     }
 
@@ -458,13 +476,13 @@ private:
     {
         if (count <= 0) return;
 
-        SyncVtoM2();
+        PipeBarrier<PIPE_ALL>();
         {
             DataCopyPadExtParams<INDEX_T> padParams = {true, 0, 0, static_cast<INDEX_T>(0)};
             DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(INDEX_T)), 0, 0, 0};
             DataCopyPad(idxUb, indexGm_[startOffset], copyParams, padParams);
         }
-        SyncM2toV();
+        PipeBarrier<PIPE_ALL>();
 
         for (int64_t i = 0; i < count; i++) {
             int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
@@ -554,7 +572,7 @@ private:
                     DataCopyExtParams idxCopyParams = {1, static_cast<uint32_t>(indicesAxis * sizeof(INDEX_T)), 0, 0, 0};
                     DataCopyPad(idxUb, indexGm_[indicesGmOff], idxCopyParams, idxPadParams);
                 }
-                SyncM2toV();
+                PipeBarrier<PIPE_ALL>();
 
                 GatherRow(xUb, idxUb, idx32Ub, resUb, paramsAxis, indicesAxis,
                           tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_GATHER);
