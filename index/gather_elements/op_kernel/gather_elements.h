@@ -95,10 +95,9 @@ public:
         if (tilingMode_ >= Tiling_MODE_FOR_LAST_AXIS &&
             tilingMode_ <= Tiling_MODE_FOR_LAST_AXIS_CUT_GATHER) {
             ProcessLastAxis();
-        } else {
-            ProcessBatch();
+            return;
         }
-        SyncAll();
+        ProcessBatch();
     }
 
 private:
