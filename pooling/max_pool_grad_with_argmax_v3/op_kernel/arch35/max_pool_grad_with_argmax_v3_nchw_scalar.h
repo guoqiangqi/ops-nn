@@ -202,6 +202,11 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ProcessPerLoop
     uint32_t calCount = static_cast<uint32_t>(tilingData_.outputBufferSize) / sizeof(computeType);
     LocalTensor<computeType> yLocal = outputQue_.AllocTensor<computeType>();
     Duplicate(yLocal, computeType(0), calCount);
+    // Precise sync: the Vector zero-fill (Duplicate) must complete before the Scalar
+    // accumulation reads yLocal, otherwise UB may hold stale data (occasional error).
+    event_t eventVSToCompute = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventVSToCompute);
+    WaitFlag<HardEvent::V_S>(eventVSToCompute);
     int64_t argmaxNcActual = 0;
     int64_t argmaxHActual = 0;
     int64_t argmaxWActual = 0;
@@ -217,6 +222,11 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ProcessPerLoop
         Compute(yLocal, argmaxNcActual, argmaxHActual, argmaxWActual, argmaxNcIndex);
     }
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
+        // Precise sync: the Scalar accumulation writes to yLocal must complete before
+        // the Vector Cast reads yLocal, otherwise the cast may consume stale data.
+        event_t eventSVToCast = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(eventSVToCast);
+        WaitFlag<HardEvent::S_V>(eventSVToCast);
         Cast(yLocal.ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calCount);
     }
     outputQue_.EnQue(yLocal);
@@ -250,9 +260,18 @@ template <typename T1, typename T2>
 __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::CopyOut()
 {
     LocalTensor<T1> yLocal = outputQue_.DeQue<T1>();
-    event_t eventIDSToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
-    SetFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
-    WaitFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
+    // Sync yLocal producer -> MTE3 output. For float the last writer is the Scalar
+    // accumulation; for non-float the last writer is the Vector Cast, so use the
+    // matching hard event to avoid the DMA reading stale UB data.
+    if constexpr (std::is_same<T1, float>::value) {
+        event_t eventIDSToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+        SetFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
+        WaitFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
+    } else {
+        event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+        WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    }
     int64_t outputPlaneSize = tilingData_.hOutput * tilingData_.wOutput;
     int64_t highOutputAxisOffset = highAxisIndex_ * tilingData_.highAxisInner * outputPlaneSize;
     int64_t hOutputAxisOffset = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.wOutput;
