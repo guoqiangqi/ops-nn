@@ -194,8 +194,12 @@ __aicore__ inline void CopyInMultiRowsNCHWCommon(TQue<QuePosition::VECIN, 2>& in
     padExtParams.paddingValue = 0;
     if constexpr (IS_PAD) {
         int32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
-        int64_t channelStride = Ops::Base::CeilAlign(static_cast<int32_t>(params.blockCount * params.blockLen),
-                                                     elemNum);
+        int64_t channelStride;
+        if constexpr (COMPACT) {
+            channelStride = Ops::Base::CeilAlign(static_cast<int32_t>(params.blockCount * params.blockLen), elemNum);
+        } else {
+            channelStride = params.blockCount * Ops::Base::CeilAlign(static_cast<int32_t>(params.blockLen), elemNum);
+        }
         DataCopyExtParams extParams;
         extParams.blockCount = params.blockCount;
         extParams.blockLen = params.blockLen * sizeof(T);
