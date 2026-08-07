@@ -16,6 +16,7 @@
 #define MAX_POOL3D_GRAD_COMMON_H
 
 #include "kernel_tiling/kernel_tiling.h"
+#include "op_kernel/kernel_utils.h"
 
 namespace MaxPool3DGradCommon {
 using namespace AscendC;
@@ -23,19 +24,11 @@ using namespace AscendC;
 // 公共常量
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t BLOCK_SIZE = 32;
-constexpr uint64_t BLOCK_NUM_16 = BLOCK_SIZE / sizeof(half);
 constexpr uint64_t BLOCK_NUM_32 = BLOCK_SIZE / sizeof(float);
-constexpr float ZERO = 0.0f;
-constexpr uint64_t UINT8_BITS = 8;
-constexpr uint32_t UNIT_BLOCK_LEN = 32;
-
-// 公共模板结构体
-template <typename Tp, Tp v>
-struct integral_constant {
-    static constexpr Tp value = v;
-};
-using true_type = integral_constant<bool, true>;
-using false_type = integral_constant<bool, false>;
+constexpr uint64_t BLOCK_NUM_16 = BLOCK_SIZE / sizeof(half);
+constexpr uint64_t MAX_SPATIAL_SIZE = 1024;
+constexpr uint64_t MAX_LOCAL_CAPACITY = 245760;
+constexpr uint64_t PAD_LOCAL_INTERVAL = 32;
 
 template <typename, typename>
 struct is_same : public false_type {};
@@ -44,7 +37,7 @@ template <typename Tp>
 struct is_same<Tp, Tp> : public true_type {};
 
 // 公共函数
-__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y) { return y == 0 ? x : (x + y - 1) / y; }
+using ops::CeilDiv;
 
 // 公共结构体
 struct BlockParamsCommon {

@@ -21,6 +21,7 @@
 #include "../inc/platform.h"
 #include "max_pool_with_argmax_base.h"
 #include "max_pool_with_argmax_struct_common.h"
+#include "pool_kernel_common.h"
 
 namespace MaxPoolWithArgmaxNHWC {
 using namespace AscendC;

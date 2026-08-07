@@ -17,6 +17,7 @@
 #define AVG_POOL3D_COMMON_H_
 
 #include "kernel_operator.h"
+#include "op_kernel/kernel_utils.h"
 
 namespace AvgPool3d {
 using namespace AscendC;
@@ -34,7 +35,7 @@ __aicore__ inline int64_t Max(int64_t a, int64_t b) { return a > b ? a : b; }
 
 __aicore__ inline int64_t Min(int64_t a, int64_t b) { return a < b ? a : b; }
 
-__aicore__ inline int64_t CeilDiv(uint64_t a, uint64_t b) { return b == 0 ? a : (a + b - 1) / b; }
+using ops::CeilDiv;
 
 __aicore__ inline int64_t CeilValue(int64_t a, int64_t b) { return b == 0 ? a : (a + b - 1) / b * b; }
 

@@ -17,8 +17,11 @@
 #define MAX_POOL_GRAD_WITH_ARGMAX_BASE_COMMON_H_
 
 #include "max_pool_grad_with_argmax_struct_common.h"
+#include "pool_grad_scatter_common.h"
 
 using namespace AscendC;
+using PoolCommon::FilterMask;
+using PoolCommon::GenT2Mask;
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t DOUBLE = 2;
 constexpr uint32_t HELP_BUFFER = 1024;
@@ -70,32 +73,6 @@ __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64
 {
     return (index + pad) / stride + 1 < pooledSize ? (index + pad) / stride + 1 : pooledSize;
 };
-
-template <typename T2, typename T3>
-__aicore__ inline MicroAPI::MaskReg GenT2Mask(uint32_t& maskCount)
-{
-    MicroAPI::MaskReg reg;
-    if constexpr (std::is_same<T3, int32_t>::value && std::is_same<T2, int64_t>::value) {
-        reg = AscendC::MicroAPI::UpdateMask<T2, AscendC::MicroAPI::RegTraitNumTwo>(maskCount);
-    } else {
-        reg = AscendC::MicroAPI::UpdateMask<T2>(maskCount);
-    }
-    return reg;
-}
-
-__aicore__ inline void FilterMask(MicroAPI::MaskReg& preg, MicroAPI::RegTensor<int32_t>& hIndexReg,
-                                  MicroAPI::RegTensor<int32_t>& wIndexReg, MicroAPI::RegTensor<int32_t>& zeroConstReg,
-                                  MicroAPI::RegTensor<int32_t>& wMaxReg, MicroAPI::RegTensor<int32_t>& hMaxReg)
-{
-    AscendC::MicroAPI::MaskReg gtMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-    AscendC::MicroAPI::MaskReg allMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(gtMask, hIndexReg, zeroConstReg, gtMask);
-    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GT>(gtMask, hMaxReg, hIndexReg, gtMask);
-
-    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(gtMask, wIndexReg, zeroConstReg, gtMask);
-    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GT>(gtMask, wMaxReg, wIndexReg, gtMask);
-    AscendC::MicroAPI::MaskAnd(preg, preg, gtMask, allMask);
-}
 
 template <typename T>
 __aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,

@@ -20,6 +20,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "max_pool_with_argmax_v3_base.h"
+#include "pool_kernel_common.h"
 
 namespace MaxPoolWithArgmaxV3NHWC {
 using namespace AscendC;
