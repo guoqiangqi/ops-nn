@@ -45,17 +45,21 @@ struct GeluCustom : public Vec::ElemwiseUnaryOP<T, T> {
         MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregInputSqr;
         MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregInputCub;
         MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregOutput;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregOne;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregTanFactor;
         MicroAPI::MaskReg mask;
         if constexpr (std::is_same_v<T, float>) {
             __VEC_SCOPE__
             {
+                MicroAPI::Duplicate(vregOne, (float)1.0);
+                MicroAPI::Duplicate(vregTanFactor, TANH_APPROX_FACTOR);
                 for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
                     mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
                     // OpCopyIn
                     MicroAPI::DataCopy(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
                     MicroAPI::Mul(vregInputSqr, vregInput, vregInput, mask);
-                    MicroAPI::Mul(vregInputCub, vregInputSqr, vregInput, mask);
-                    MicroAPI::Axpy(vregInputCub, vregInput, TANH_APPROX_FACTOR, mask);
+                    MicroAPI::FusedMulDstAdd(vregInputSqr, vregOne, vregTanFactor, mask);
+                    MicroAPI::Mul(vregInputCub, vregInput, vregInputSqr, mask);
                     MicroAPI::Muls(vregInputCub, vregInputCub, NEG_SQRT_EIGHT_OVER_PI, mask);
                     MicroAPI::Exp(vregInputCub, vregInputCub, mask);
                     MicroAPI::Adds(vregInputCub, vregInputCub, (float)1.0, mask);
