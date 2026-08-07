@@ -973,19 +973,19 @@ GraphUniqPtr EinsumPass::HandleABCDxADBE2ACBE(const std::vector<SubgraphInput>& 
     auto input0 = builder.CreateInput(0, "x1", inputInfo.dtypes[0], inputInfo.formats[0], x0Dims);
     auto input1 = builder.CreateInput(1, "x2", inputInfo.dtypes[1], inputInfo.formats[1], x1Dims);
 
-    // Transpose input0: perm {0, 2, 1, 3}
+    // Transpose input1: perm {0, 2, 1, 3} -> abde
     std::vector<int32_t> perm{0, 2, 1, 3};
-    GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
+    GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
+    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans1Node, 0);
     SetTransposeOutputDesc(trans1Node, perm);
 
-    // BatchMatMul(trans1, input1)
+    // BatchMatMul(input0, trans1, adj_x1=false, adj_x2=false)
     auto trans1Output = GetTensorHolder(builder, trans1Node, 0);
-    auto bmmOutput = CreateMatMulNode(builder, kBatchMatMul, trans1Output, input1, false, false);
+    auto bmmOutput = CreateMatMulNode(builder, kBatchMatMul, input0, trans1Output, false, false);
     GNode bmmNode = *bmmOutput.GetProducer();
 
-    // Transpose output: perm {0, 2, 1, 3}
+    // Transpose output: perm {0, 2, 1, 3} -> acbe
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, bmmNode, 0, trans2Node, 0);
@@ -1025,8 +1025,8 @@ GraphUniqPtr EinsumPass::HandleABCDxCDE2ABE(const std::vector<SubgraphInput>& su
     auto input0 = builder.CreateInput(0, "x1", inputInfo.dtypes[0], inputInfo.formats[0], x0Dims);
     auto input1 = builder.CreateInput(1, "x2", inputInfo.dtypes[1], inputInfo.formats[1], x1Dims);
 
-    // Reshape input0: {a*b, c*d}
-    std::vector<int64_t> reshape1Dims{GetDimMulValue(x0Dims[0], x0Dims[1]), GetDimMulValue(x0Dims[2], x0Dims[3])};
+    // Reshape input0: {a, b, c*d}
+    std::vector<int64_t> reshape1Dims{x0Dims[0], x0Dims[1], GetDimMulValue(x0Dims[2], x0Dims[3])};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
@@ -1298,8 +1298,8 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxABDE2DEC(const std::vector<SubgraphInp
     auto input0 = builder.CreateInput(0, "x0", inputInfo.dtypes[0], inputInfo.formats[0], x0Dims);
     auto input1 = builder.CreateInput(1, "x1", inputInfo.dtypes[1], inputInfo.formats[1], x1Dims);
 
-    // Reshape input0: {a, b*c}
-    std::vector<int64_t> reshape1Dims{x0Dims[0], GetDimMulValue(x0Dims[1], x0Dims[2])};
+    // Reshape input0: {a*b, c}
+    std::vector<int64_t> reshape1Dims{GetDimMulValue(x0Dims[0], x0Dims[1]), x0Dims[2]};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
@@ -1310,21 +1310,15 @@ GraphUniqPtr EinsumPass::HandleDynamicABCxABDE2DEC(const std::vector<SubgraphInp
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0);
     SetReshapeOutputDesc(reshape2Node, reshape2Dims);
 
-    // Reshape input1 again: {d*e, a*b} (swap)
-    std::vector<int64_t> reshape3Dims{GetDimMulValue(x1Dims[2], x1Dims[3]), GetDimMulValue(x1Dims[0], x1Dims[1])};
-    GNode reshape3Node = CreateReshapeNode(graphPtr, builder, "reshape_3", inputInfo.isDynamic[1], reshape3Dims);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape3Node, 0);
-    SetReshapeOutputDesc(reshape3Node, reshape3Dims);
-
-    // MatMul(reshape3, reshape2, transpose_x1=true, transpose_x2=false) (swap input)
+    // MatMul(reshape2, reshape1, transpose_x1=true, transpose_x2=false) (swap input)
+    auto reshape1Output = GetTensorHolder(builder, reshape1Node, 0);
     auto reshape2Output = GetTensorHolder(builder, reshape2Node, 0);
-    auto reshape3Output = GetTensorHolder(builder, reshape3Node, 0);
-    auto matmulOutput = CreateMatMulNode(builder, kMatMul, reshape3Output, reshape2Output, true, false);
+    auto matmulOutput = CreateMatMulNode(builder, kMatMul, reshape2Output, reshape1Output, true, false);
     GNode matmulNode = *matmulOutput.GetProducer();
 
-    // GatherShapes
+    // GatherShapes: axes {{1,2}, {1,3}, {0,2}} -> {d, e, c}
     std::vector<EsTensorHolder> gatherInputs{input0, input1};
-    std::vector<std::vector<int64_t>> gatherAxes{{1, 2}, {1, 3}, {0, 0}, {0, 1}};
+    std::vector<std::vector<int64_t>> gatherAxes{{1, 2}, {1, 3}, {0, 2}};
     GNode gatherNode = CreateGatherShapesNode(graphPtr, builder, gatherInputs, gatherAxes);
     SetGatherShapesOutputDesc(gatherNode, gatherAxes.size());
 
@@ -1487,14 +1481,14 @@ GraphUniqPtr EinsumPass::HandleABCDxECD2ABE(const std::vector<SubgraphInput>& su
     auto input0 = builder.CreateInput(0, "x1", inputInfo.dtypes[0], inputInfo.formats[0], x0Dims);
     auto input1 = builder.CreateInput(1, "x2", inputInfo.dtypes[1], inputInfo.formats[1], x1Dims);
 
-    // Reshape input0: {a*b, c*d}
-    std::vector<int64_t> reshape1Dims{GetDimMulValue(x0Dims[0], x0Dims[1]), GetDimMulValue(x0Dims[2], x0Dims[3])};
+    // Reshape input0: {a, b, c*d}
+    std::vector<int64_t> reshape1Dims{x0Dims[0], x0Dims[1], GetDimMulValue(x0Dims[2], x0Dims[3])};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
-    // Reshape input1: {e*c, d} -> {c*e, d}
-    std::vector<int64_t> reshape2Dims{GetDimMulValue(x1Dims[0], x1Dims[2]), x1Dims[1]};
+    // Reshape input1: {e, c*d}
+    std::vector<int64_t> reshape2Dims{x1Dims[0], GetDimMulValue(x1Dims[1], x1Dims[2])};
     GNode reshape2Node = CreateReshapeNode(graphPtr, builder, "reshape_2", inputInfo.isDynamic[1], reshape2Dims);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0);
     SetReshapeOutputDesc(reshape2Node, reshape2Dims);
@@ -1545,27 +1539,21 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxABE2ECD(const std::vector<SubgraphInp
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape1Node, 0);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
-    // Reshape input0: {c*d, a*b} (swap)
-    std::vector<int64_t> reshape2Dims{GetDimMulValue(x0Dims[2], x0Dims[3]), GetDimMulValue(x0Dims[0], x0Dims[1])};
-    GNode reshape2Node = CreateReshapeNode(graphPtr, builder, "reshape_2", inputInfo.isDynamic[0], reshape2Dims);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, reshape2Node, 0);
+    // Reshape input1: {a*b, e}
+    std::vector<int64_t> reshape2Dims{GetDimMulValue(x1Dims[0], x1Dims[1]), x1Dims[2]};
+    GNode reshape2Node = CreateReshapeNode(graphPtr, builder, "reshape_2", inputInfo.isDynamic[1], reshape2Dims);
+    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape2Node, 0);
     SetReshapeOutputDesc(reshape2Node, reshape2Dims);
 
-    // Reshape input1: {a*b, e}
-    std::vector<int64_t> reshape3Dims{GetDimMulValue(x1Dims[0], x1Dims[1]), x1Dims[2]};
-    GNode reshape3Node = CreateReshapeNode(graphPtr, builder, "reshape_3", inputInfo.isDynamic[1], reshape3Dims);
-    AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, reshape3Node, 0);
-    SetReshapeOutputDesc(reshape3Node, reshape3Dims);
-
-    // MatMul(reshape2, reshape3, transpose_x1=true, transpose_x2=false) (swap input)
+    // MatMul(reshape2, reshape1, transpose_x1=true, transpose_x2=false) (swap input)
+    auto reshape1Output = GetTensorHolder(builder, reshape1Node, 0);
     auto reshape2Output = GetTensorHolder(builder, reshape2Node, 0);
-    auto reshape3Output = GetTensorHolder(builder, reshape3Node, 0);
-    auto matmulOutput = CreateMatMulNode(builder, kMatMul, reshape2Output, reshape3Output, true, false);
+    auto matmulOutput = CreateMatMulNode(builder, kMatMul, reshape2Output, reshape1Output, true, false);
     GNode matmulNode = *matmulOutput.GetProducer();
 
-    // GatherShapes
+    // GatherShapes: axes {{1,2}, {0,2}, {0,3}} -> {e, c, d}
     std::vector<EsTensorHolder> gatherInputs{input0, input1};
-    std::vector<std::vector<int64_t>> gatherAxes{{2, 1}, {2, 2}, {0, 0}, {0, 1}};
+    std::vector<std::vector<int64_t>> gatherAxes{{1, 2}, {0, 2}, {0, 3}};
     GNode gatherNode = CreateGatherShapesNode(graphPtr, builder, gatherInputs, gatherAxes);
     SetGatherShapesOutputDesc(gatherNode, gatherAxes.size());
 
@@ -1881,24 +1869,24 @@ GraphUniqPtr EinsumPass::HandleABCDxEBCD2BCAE(const std::vector<SubgraphInput>& 
     auto input0 = builder.CreateInput(0, "x1", inputInfo.dtypes[0], inputInfo.formats[0], x0Dims);
     auto input1 = builder.CreateInput(1, "x2", inputInfo.dtypes[1], inputInfo.formats[1], x1Dims);
 
-    // Transpose input0: ABCD -> CABD, perm {2, 0, 1, 3}
-    std::vector<int32_t> perm1{2, 0, 1, 3};
+    // Transpose input0: ABCD -> BCAD, perm {1, 2, 0, 3}
+    std::vector<int32_t> perm1{1, 2, 0, 3};
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
                                            perm1);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
     SetTransposeOutputDesc(trans1Node, perm1);
 
-    // Transpose input1: EBCD -> BCAE... actually EBCD -> CBDE, perm {1, 2, 0, 3}
+    // Transpose input1: EBCD -> BCED, perm {1, 2, 0, 3}
     std::vector<int32_t> perm2{1, 2, 0, 3};
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[1], supportL12btBf16_,
                                            perm2);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0);
     SetTransposeOutputDesc(trans2Node, perm2);
 
-    // BatchMatMul(trans1, trans2)
+    // BatchMatMul(trans1, trans2, adj_x1=false, adj_x2=true)
     auto trans1Output = GetTensorHolder(builder, trans1Node, 0);
     auto trans2Output = GetTensorHolder(builder, trans2Node, 0);
-    auto bmmOutput = CreateMatMulNode(builder, kBatchMatMul, trans1Output, trans2Output, false, false);
+    auto bmmOutput = CreateMatMulNode(builder, kBatchMatMul, trans1Output, trans2Output, false, true);
     GNode bmmNode = *bmmOutput.GetProducer();
 
     TensorDesc outputDesc;
@@ -2034,35 +2022,35 @@ GraphUniqPtr EinsumPass::HandleABCDxAECD2EB(const std::vector<SubgraphInput>& su
     auto input0 = builder.CreateInput(0, "x1", inputInfo.dtypes[0], inputInfo.formats[0], x0Dims);
     auto input1 = builder.CreateInput(1, "x2", inputInfo.dtypes[1], inputInfo.formats[1], x1Dims);
 
-    // Transpose input0: ABCD -> ACBD, perm {0, 2, 1, 3}
-    std::vector<int32_t> perm1{0, 2, 1, 3};
+    // Transpose input0: ABCD -> BACD, perm {1, 0, 2, 3}
+    std::vector<int32_t> perm{1, 0, 2, 3};
     GNode trans1Node = CreateTransposeNode(graphPtr, builder, "transpose_1", inputInfo.isDynamic[0], supportL12btBf16_,
-                                           perm1);
+                                           perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input0.GetProducer(), 0, trans1Node, 0);
-    SetTransposeOutputDesc(trans1Node, perm1);
+    SetTransposeOutputDesc(trans1Node, perm);
 
-    // Transpose input1: AECD -> ACED... actually perm {0, 2, 1, 3}
+    // Transpose input1: AECD -> EACD, perm {1, 0, 2, 3}
     GNode trans2Node = CreateTransposeNode(graphPtr, builder, "transpose_2", inputInfo.isDynamic[1], supportL12btBf16_,
-                                           perm1);
+                                           perm);
     AddEdgeAndUpdatePeerDesc(*graphPtr, *input1.GetProducer(), 0, trans2Node, 0);
-    SetTransposeOutputDesc(trans2Node, perm1);
+    SetTransposeOutputDesc(trans2Node, perm);
 
-    // Reshape trans1: {a*c, b*d}
-    std::vector<int64_t> reshape1Dims{GetDimMulValue(x0Dims[0], x0Dims[2]), GetDimMulValue(x0Dims[1], x0Dims[3])};
+    // Reshape trans1: {b, a*c*d}
+    std::vector<int64_t> reshape1Dims{x0Dims[1], GetDimMulValue(GetDimMulValue(x0Dims[0], x0Dims[2]), x0Dims[3])};
     GNode reshape1Node = CreateReshapeNode(graphPtr, builder, "reshape_1", inputInfo.isDynamic[0], reshape1Dims);
     AddEdgeAndUpdatePeerDesc(*graphPtr, trans1Node, 0, reshape1Node, 0);
     SetReshapeOutputDesc(reshape1Node, reshape1Dims);
 
-    // Reshape trans2: {a*c, e*d}
-    std::vector<int64_t> reshape2Dims{GetDimMulValue(x1Dims[0], x1Dims[2]), GetDimMulValue(x1Dims[1], x1Dims[3])};
+    // Reshape trans2: {e, a*c*d}
+    std::vector<int64_t> reshape2Dims{x1Dims[1], GetDimMulValue(GetDimMulValue(x1Dims[0], x1Dims[2]), x1Dims[3])};
     GNode reshape2Node = CreateReshapeNode(graphPtr, builder, "reshape_2", inputInfo.isDynamic[1], reshape2Dims);
     AddEdgeAndUpdatePeerDesc(*graphPtr, trans2Node, 0, reshape2Node, 0);
     SetReshapeOutputDesc(reshape2Node, reshape2Dims);
 
-    // MatMul(reshape1, reshape2, transpose_x1=false, transpose_x2=true)
+    // MatMul(reshape2, reshape1, transpose_x1=false, transpose_x2=true) (swap input)
     auto reshape1Output = GetTensorHolder(builder, reshape1Node, 0);
     auto reshape2Output = GetTensorHolder(builder, reshape2Node, 0);
-    auto matmulOutput = CreateMatMulNode(builder, kMatMul, reshape1Output, reshape2Output, false, true);
+    auto matmulOutput = CreateMatMulNode(builder, kMatMul, reshape2Output, reshape1Output, false, true);
     GNode matmulNode = *matmulOutput.GetProducer();
 
     if (!CopyOtherAttrs(matchedNode, matmulNode, kPassName)) {
