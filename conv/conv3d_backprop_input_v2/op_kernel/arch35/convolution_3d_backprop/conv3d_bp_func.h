@@ -413,6 +413,8 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
                               bMatrixByteSize * self->ctx.tiling_->bl1Pbuffer;
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
+    bool biasL1Inited = false;
+    bool scaleL1Inited = false;
     if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIC_SCALAR {
             //解L1 bank冲突
@@ -440,6 +442,37 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
             }
             // al1Db==bl1Db（都DB或都不DB）使用默认值
 
+            // 双边DB场景下，将 bias 和 scale 存放到 L1 中 Bping 和 Apong 中间
+            if (al1Db && bl1Db) {
+                uint32_t currentOffset = aMatrixByteSizeAligned + bMatrixByteSizeAligned;
+                if (unlikely(hasBias)) {
+                    uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
+                        (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
+                        (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
+                    uint32_t biasSizeAligned = AlignUp(biasSize, 32);
+                    auto addrbias = Std::make_tuple(currentOffset, biasSizeAligned);
+                    self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, addrbias);
+                    self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
+                    currentOffset += biasSizeAligned;
+                    biasL1Inited = true;
+                }
+                if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+                    self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                    uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT), ONE_BLK_SIZE) *
+                                         ONE_BLK_SIZE;
+                    uint32_t scaleSizeAligned = AlignUp(scaleSize, 32);
+                    auto addrscale = Std::make_tuple(currentOffset, scaleSizeAligned);
+                    self->ctx.pipe_.InitBuffer(self->ctx.scaleL1Que_, addrscale);
+                    currentOffset += scaleSizeAligned;
+                    scaleL1Inited = true;
+                }
+                // 更新pong起始位置为bias和scale之后，避免数据重叠
+                if (currentOffset > halfL1Size){
+                    addral1pong = Std::make_tuple(currentOffset, aMatrixByteSizeAligned);
+                    addrbl1pong = Std::make_tuple(currentOffset + aMatrixByteSizeAligned, bMatrixByteSizeAligned);
+                }                
+            }
+
             if (bl1Db) {
                 self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, addrbl1ping, addrbl1pong);
             } else {
@@ -462,19 +495,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         }
     }
 
-/*     if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
-        if ASCEND_IS_AIC_SCALAR {
-            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, self->ctx.tiling_->bl1Pbuffer, bMatrixByteSize);
-        }
-    } else {
-        self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
-        if (self->ctx.tiling_->bl1Pbuffer > 1) {
-            self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
-        }
-    } */
-
     if ASCEND_IS_AIC_SCALAR {
-        //self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
             self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
@@ -485,9 +506,13 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
         if (unlikely(hasBias)) {
-            InitBiasTque(self);
+            if (!biasL1Inited) {
+                InitBiasTque(self);
+            }
         }
-        InitScaleTque(self);
+        if (!scaleL1Inited) {
+            InitScaleTque(self);
+        }
     }
 
     InitUbByteSize(self);
