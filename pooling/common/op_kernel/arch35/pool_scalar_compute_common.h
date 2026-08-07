@@ -36,7 +36,6 @@ struct ScalarComputeParams {
     int64_t nOutputTail;
     int64_t nOutputOuter;
     int64_t hOutputTail;
-    int64_t hOutputOuter;
     int64_t wOutputTail;
     int64_t cOutputTail;
     int64_t hStride;

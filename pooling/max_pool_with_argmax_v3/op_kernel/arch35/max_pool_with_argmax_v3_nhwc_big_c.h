@@ -252,7 +252,6 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::ScalarComp
     p.nOutputTail = nOutputTail_;
     p.nOutputOuter = nOutputOuter_;
     p.hOutputTail = hOutputTail_;
-    p.hOutputOuter = hOutputOuter_;
     p.wOutputTail = wOutputTail_;
     p.cOutputTail = cOutputTail_;
     p.hStride = hStride_;

@@ -251,8 +251,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Sca
     p.nOutputTail = nOutputTail_;
     p.nOutputOuter = nOutputOuter_;
     p.hOutputTail = hOutputTail_;
-    p.hOutputOuter = hOutputOuter_;
     p.wOutputTail = wOutputTail_;
+    p.cOutputTail = cOutputTail_;
     p.cOutputTail = cOutputTail_;
     p.hStride = hStride_;
     p.wStride = wStride_;
