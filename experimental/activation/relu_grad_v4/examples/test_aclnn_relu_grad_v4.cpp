@@ -40,7 +40,7 @@ struct ReluGradConfig {
 
 int ReportAclError(const char* stage, int ret)
 {
-    std::fprintf(stderr, "%s failed, ret=%d, msg=%s\n", stage, ret, aclGetRecentErrMsg());
+    std::fprintf(stderr, "%s error, ret=%d, msg=%s\n", stage, ret, aclGetRecentErrMsg());
     return ret;
 }
 
@@ -375,7 +375,7 @@ int RunDefaultExample()
     const std::vector<float> expected = {0.0f, 0.0f, 0.0f, 0.0f, 5.0f, 6.0f, 7.0f, 8.0f};
     for (size_t i = 0; i < expected.size(); ++i) {
         if (result[i] != expected[i]) {
-            std::fprintf(stderr, "default check failed at %zu: got %.8f expected %.8f\n", i, result[i], expected[i]);
+            std::fprintf(stderr, "default check mismatch at %zu: got %.8f expected %.8f\n", i, result[i], expected[i]);
             return 1;
         }
     }
@@ -387,7 +387,7 @@ int RunDefaultExample()
 int RunAllExamples()
 {
     std::vector<int64_t> shape = {4, 8};
-    int pass = 0, fail = 0;
+    int pass = 0, err = 0;
     // Shared uint8 ReLU mask (values {0, 1}) reused by every dtype demo.
     std::vector<uint8_t> mask = {0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 1};
 
@@ -397,8 +397,8 @@ int RunAllExamples()
         std::vector<float> grad = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
         std::vector<char> out;
         int ret = RunReluGradV4(ToBytes(grad), ToBytes(mask), shape, cfg, &out, 0);
-        std::printf("[%s] fp32  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
-        ret == 0 ? ++pass : ++fail;
+        std::printf("[%s] fp32  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "NG", ret);
+        ret == 0 ? ++pass : ++err;
     }
     // float16 (gradients encoded as IEEE half bit patterns)
     {
@@ -409,8 +409,8 @@ int RunAllExamples()
         }
         std::vector<char> out;
         int ret = RunReluGradV4(ToBytes(grad), ToBytes(mask), shape, cfg, &out, 0);
-        std::printf("[%s] fp16  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
-        ret == 0 ? ++pass : ++fail;
+        std::printf("[%s] fp16  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "NG", ret);
+        ret == 0 ? ++pass : ++err;
     }
     // bfloat16 (gradients encoded as bf16 bit patterns)
     {
@@ -421,8 +421,8 @@ int RunAllExamples()
         }
         std::vector<char> out;
         int ret = RunReluGradV4(ToBytes(grad), ToBytes(mask), shape, cfg, &out, 0);
-        std::printf("[%s] bf16  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
-        ret == 0 ? ++pass : ++fail;
+        std::printf("[%s] bf16  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "NG", ret);
+        ret == 0 ? ++pass : ++err;
     }
     // int8
     {
@@ -430,8 +430,8 @@ int RunAllExamples()
         std::vector<int8_t> grad = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
         std::vector<char> out;
         int ret = RunReluGradV4(ToBytes(grad), ToBytes(mask), shape, cfg, &out, 0);
-        std::printf("[%s] int8  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
-        ret == 0 ? ++pass : ++fail;
+        std::printf("[%s] int8  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "NG", ret);
+        ret == 0 ? ++pass : ++err;
     }
     // uint8
     {
@@ -439,8 +439,8 @@ int RunAllExamples()
         std::vector<uint8_t> grad = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
         std::vector<char> out;
         int ret = RunReluGradV4(ToBytes(grad), ToBytes(mask), shape, cfg, &out, 0);
-        std::printf("[%s] uint8 shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
-        ret == 0 ? ++pass : ++fail;
+        std::printf("[%s] uint8 shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "NG", ret);
+        ret == 0 ? ++pass : ++err;
     }
     // int32
     {
@@ -448,12 +448,12 @@ int RunAllExamples()
         std::vector<int32_t> grad = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
         std::vector<char> out;
         int ret = RunReluGradV4(ToBytes(grad), ToBytes(mask), shape, cfg, &out, 0);
-        std::printf("[%s] int32 shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
-        ret == 0 ? ++pass : ++fail;
+        std::printf("[%s] int32 shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "NG", ret);
+        ret == 0 ? ++pass : ++err;
     }
 
-    std::printf("RunAllExamples: pass=%d fail=%d\n", pass, fail);
-    return fail == 0 ? 0 : 1;
+    std::printf("RunAllExamples: pass=%d err=%d\n", pass, err);
+    return err == 0 ? 0 : 1;
 }
 } // namespace
 
