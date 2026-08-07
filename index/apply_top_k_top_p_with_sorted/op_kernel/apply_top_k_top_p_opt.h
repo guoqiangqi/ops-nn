@@ -660,7 +660,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
         GetMaxValue(sortedBase);
 
         if (*reinterpret_cast<int32_t*>(&maxValue) == FLOAT32_NEG_INF) {
-            if (kValue <= 0) {
+            if (kValue <= 0 || static_cast<uint32_t>(kValue) >= vocabSize_) {
                 uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
                 uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
                 for (uint32_t tIdx = 0; tIdx < tileTimes; tIdx++) {
@@ -927,7 +927,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKOpt()
 
         int32_t kValue = mGmK_.GetValue(batchOffset_ + loopBatch);
 
-        if (kValue <= 0) {
+        if (kValue <= 0 || static_cast<uint32_t>(kValue) >= vocabSize_) {
             uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
             uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
             for (uint32_t tIdx = 0; tIdx < tileTimes; tIdx++) {
