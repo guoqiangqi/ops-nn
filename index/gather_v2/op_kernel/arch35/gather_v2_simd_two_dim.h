@@ -106,11 +106,17 @@
     //  for (int64_t i = 0; i < 40; i++) {
     //   AscendC::PRINTF("\n\n---CopyOut--GetBlockIdx():%d\n-----yLocal(%ld):%d\n", GetBlockIdx(), i, yLocal.GetValue(i));
     //  }
-     if (GetBlockIdx() == 0) {
+     if (GetBlockIdx() == 1) {
       AscendC::PRINTF("\n----yGm_offset:%ld\n", offset);
       DumpTensor(yLocal, 6, 32);
      }
      DataCopyPad(yGm_[offset], yLocal, dataCoptExtParams);
+     if (GetBlockIdx() == 1) {
+        for (int64_t i = 0; i < 32; i++) {
+          AscendC::PRINTF("\n----yGm[%ld]:%ld\n", offset, yGm_.GetValue(i+offset));
+      }
+     }
+     
      inQueue_.FreeTensor(yLocal);
  }
  
@@ -123,12 +129,12 @@
        indicesOffsetBase_ = idx;
        curIndexSize_ = copyLen;
        LocalTensor<INDICES_T> tmpLocal = indexBuf_.Get<INDICES_T>();
-       if (GetBlockIdx() == 0) {
+       if (GetBlockIdx() == 1) {
         AscendC::PRINTF("\n\n---CopyInIndices--GetBlockIdx():%ld\n-----indicesOffsetBase_:%ld\n", GetBlockIdx(), indicesOffsetBase_);
        }
        
        CopyIn(tmpLocal, indicesGm_, indicesOffsetBase_, 1, copyLen);
-       if (GetBlockIdx() == 0) {
+       if (GetBlockIdx() == 1) {
           AscendC::PRINTF("\n----indicesGm_offset:%ld\n", indicesOffsetBase_);
           DumpTensor(tmpLocal, 4, 8);
         }
@@ -138,7 +144,7 @@
        WaitFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
     }
     LocalTensor<INDICES_T> indexLocal = indexBuf_.Get<INDICES_T>();
-    if (GetBlockIdx() == 0) {
+    if (GetBlockIdx() == 1) {
         AscendC::PRINTF("\n\n---indexLocal.GetValue--GetBlockIdx():%ld\n-----idx:%ld\n-----indicesOffsetBase_:%ld\n-----idx - indicesOffsetBase_:%ld\n", GetBlockIdx(), idx, indicesOffsetBase_, idx - indicesOffsetBase_);
        }
     
@@ -160,7 +166,7 @@
    int64_t loopNum = (currentCoreElements + onceMaxRows - 1) / onceMaxRows;
  
    int64_t indiceEndIdx = yEnd;
-   if (GetBlockIdx() == 0) {
+   if (GetBlockIdx() == 1) {
         AscendC::PRINTF("\n\n-----GetBlockIdx():%ld\n-----loopNum:%ld\n", GetBlockIdx(), loopNum);
     }
    
@@ -186,7 +192,7 @@
         }
         int64_t xIndex = index * tilingData_->innerSize;
         int64_t offset = xIndex * tilingData_->dtypeSize;
-        if (GetBlockIdx() == 0) {
+        if (GetBlockIdx() == 1) {
           AscendC::PRINTF("\n\n---CopyInX--GetBlockIdx():%ld\n-----i:%ld\n-----j:%ld\n-----offset:%ld\n-----tilingData_->innerSize:%ld\n-----tilingData_->dtypeSize:%ld\n", GetBlockIdx(), i, j, offset, tilingData_->innerSize, tilingData_->dtypeSize);
         }
         
@@ -199,7 +205,7 @@
                 Copy(xLocal[j * colsAlign], xLocal[backStep], tilingData_->innerSize * tilingData_->dtypeSize);
             } else {
                 CopyIn(xLocal[j * colsAlign], xGm_, offset, 1, tilingData_->innerSize * tilingData_->dtypeSize);
-                if (GetBlockIdx() == 0) {
+                if (GetBlockIdx() == 1) {
                   AscendC::PRINTF("\n----xGm_offset:%ld\n", offset);
                   DumpTensor(xLocal, 5, 32);
                 }
@@ -216,7 +222,7 @@
       }
      inQueue_.EnQue<int8_t>(xLocal);
      int64_t yOffset = (yStart + i * onceMaxRows) * tilingData_->innerSize * tilingData_->dtypeSize;
-     if (GetBlockIdx() == 0) {
+     if (GetBlockIdx() == 1) {
         AscendC::PRINTF("\n\n---CopyOut--GetBlockIdx():%ld\n-----i:%ld\n-----yOffset:%ld\n-----rows:%ld\n-----cols * tilingData_->dtypeSize:%ld\n", GetBlockIdx(), i, yOffset, rows, cols * tilingData_->dtypeSize);
       }
      

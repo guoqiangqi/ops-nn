@@ -115,7 +115,7 @@ extern "C" __global__ __aicore__ void gather_v2(GM_ADDR x, GM_ADDR indices, GM_A
     gatherv2Op.Process();
 #elif TILING_KEY_VAR == SIMD_TILING_KEY_TWO_DIM
     GET_TILING_DATA_WITH_STRUCT(GatherV2TilingDataSimdTwoDim, tilingDataIn, tiling);
-    if (GetBlockIdx() == 0) {
+    if (GetBlockIdx() == 1) {
         AscendC::PRINTF("\n\n-----addrX:%llx\n-----addrIndices:%llx\n-----addrAxis:%llx\n-----addrY:%llx\n", addrX, addrIndices, addrAxis, addrY);
     }
     Gatherv2SimdTwoDim<DTYPE_INDICES> gatherv2Op(&pipe);
