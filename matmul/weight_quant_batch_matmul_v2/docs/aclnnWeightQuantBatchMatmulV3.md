@@ -193,7 +193,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
         <td>输入</td>
         <td>表示伪量化per_group算法模式下，对输入`weight`进行反量化计算的groupSize输入，描述一组反量化参数对应的待反量化数据量在Reduce方向的大小。当伪量化算法模式不为per_group时传入0；当伪量化算法模式为per_group时传入值的范围为[32, k-1]且值要求是32的倍数。</td>
         <td>-</td>
-        <td>-</td>
+        <td>INT</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -203,7 +203,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
         <td>输入</td>
         <td>表示伪量化是高精度还是高性能计算模式（仅支持传入0或1）。A16W4 per_group场景在batchSize<=16的场景下可设置为1，并且weight数据格式设为FRACTAL_NZ，来提升性能。其他场景不建议使用，建议传入0。</td>
         <td>-</td>
-        <td>int</td>
+        <td>INT</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
