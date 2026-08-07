@@ -21,7 +21,7 @@
 #include "conv_bp_util.h"
 #include "kernel_common.h"
 #include "basic_api/kernel_basic_intf.h"
-#include "../conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
+#include "kernel_tiling/kernel_tiling.h"
 
 namespace ConvolutionBackprop {
 template <typename Intf, class Config_>
@@ -51,7 +51,7 @@ public:
     struct ContextData : public Config::ContextData {
         __aicore__ inline ContextData(){};
         DEFINE_STUCT_FIELD(TPipe, pipe_);
-        DEFINE_STUCT_FIELD(const AscendC::conv_bp_v2_kernel::TConv3DDwTiling* __restrict, tiling_);
+        DEFINE_STUCT_FIELD(const Conv3DBackpropFilterV2Arch35TilingData *__restrict, tiling_);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPing_, TPosition::CO1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPong_, TPosition::CO1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, a1Ping_, TPosition::A1, 1);

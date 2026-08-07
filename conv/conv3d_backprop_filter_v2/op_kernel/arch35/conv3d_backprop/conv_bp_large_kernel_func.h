@@ -19,7 +19,7 @@
 #include "conv_bp_config_base.h"
 #include "conv_bp_util.h"
 #include "basic_api/kernel_basic_intf.h"
-#include "../conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "conv_bp_func_common.h"
 
 namespace ConvolutionBackpropFunc {
@@ -124,13 +124,11 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
     uint64_t usedN = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint64_t hwkLoopStart = usedN / self->ctx.tiling_->n0;
     uint64_t hwkLoopEnd = (usedN + self->ctx.baseUseN_) / self->ctx.tiling_->n0;
-    uint64_t hkIdx = 0;
-    uint64_t wkIdx = 0;
-    uint64_t dstL0cOffsetStep = self->ctx.tiling_->baseM * self->ctx.tiling_->n0;
-    uint64_t dstL0cOffsetAcc = dstL0cOffsetBase;
+    uint64_t hkIdx = 0, wkIdx = 0;
     for (uint64_t hwkLoopIdx = hwkLoopStart; hwkLoopIdx < hwkLoopEnd; hwkLoopIdx++) {
         getHWkIdx(self, hwkLoopIdx, hkIdx, wkIdx);
-        self->ctx.dstL0cOffset_ = dstL0cOffsetAcc;
+        self->ctx.dstL0cOffset_ = dstL0cOffsetBase +
+                                  (hwkLoopIdx - hwkLoopStart) * self->ctx.tiling_->baseM * self->ctx.tiling_->n0;
         initParasSplitKernelHW(self);
         bool isFirstMmad = true;
 
@@ -172,7 +170,6 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
         // batchout 偏移后的地址要还原回来
         out2L1Params.out2A1SrcAddr = out2A1BatchDoutSrcAddrStart;
         out2L1Params.out2B1SrcAddr = out2B1BatchDoutSrcAddrStart;
-        dstL0cOffsetAcc += dstL0cOffsetStep;
     }
     self->ctx.dstL0cOffset_ = dstL0cOffsetBase;
     self->ctx.baseUseM_ = baseUseMBak;
