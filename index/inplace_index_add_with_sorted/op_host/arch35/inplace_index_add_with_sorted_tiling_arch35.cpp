@@ -10,7 +10,7 @@
 
 /*!
  * \file inplace_index_add_with_sorted_tiling_arch35.cpp
- * \brief A5 (ascend950) tiling logic — bufCnt=6, tilingKey 10000
+ * \brief A5 (ascend950) tiling logic — bufCnt=6, tilingKey 20000
  */
 
 #include "log/log.h"
@@ -45,6 +45,10 @@ const int32_t BLOCK_SIZE = 32;
 const int64_t UB_INDEX_NUM = 1536;
 const int64_t INDEX_BUFFER_SIZE = UB_INDEX_NUM * 2 * SIZE_OF_INT32;
 const int64_t WS_ROWS_PER_CORE = 2; // 每核 workspace 行数：前哨兵 + 后哨兵
+// 默认 workspace 大小（与 PR #8205 cross_entropy_sumexp_and_index_logit 同款处理）
+// Init() 不再依赖 compileInfo->workspaceSize / GetLibApiWorkSpaceSize()，
+// 而是固定一个安全默认值 + 后续 GetWorkspaceSizes(1) 显式校验。
+constexpr uint64_t DEFAULT_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL;
 inline int64_t AlignUp(int64_t value, int64_t align) { return (value + align - 1) / align * align; }
 
 } // namespace
@@ -91,7 +95,7 @@ private:
     int64_t lastUBIndexRound = 1;
     int64_t lastUBIndexCount = 1;
     int64_t lastUBIndexTail = 0;
-    uint64_t workspaceSize = 1024 * 1024 * 16;
+    uint64_t workspaceSize = DEFAULT_WORKSPACE_SIZE;
 };
 
 bool InplaceIndexAddWithSortedTiling::CheckParam()
@@ -154,22 +158,52 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::Init()
         OP_LOGE(tilingContext, "tilingContext is nullptr.");
         return ge::GRAPH_FAILED;
     }
-    auto compileInfo = static_cast<const InplaceIndexAddWithSortedCompileInfo*>(tilingContext->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
-    coreNum = static_cast<int32_t>(compileInfo->totalCoreNum);
-    if (coreNum == 0) {
-        OP_LOGE(tilingContext, "coreNum must greater than 0.");
+    // 运行时优先经 PlatformInfo 查询硬件参数：预编译 / StructKernel 等执行路径下
+    // TilingParse 不产生 compileInfo（GetCompileInfo() 为 nullptr，见 poisson_nll_loss
+    // 同款处理），因此不能对 compileInfo 硬失败；compileInfo 仅作 PlatformInfo 缺失兜底。
+    auto platformInfo = tilingContext->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        coreNum = static_cast<int32_t>(ascendcPlatform.GetCoreNumAiv());
+        uint64_t ubSizePlatform = 0;
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
+        ubSize = static_cast<int64_t>(ubSizePlatform);
+    } else {
+        auto compileInfo =
+            static_cast<const InplaceIndexAddWithSortedCompileInfo*>(
+                tilingContext->GetCompileInfo());
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
+        coreNum = static_cast<int32_t>(compileInfo->totalCoreNum);
+        ubSize = static_cast<int64_t>(compileInfo->ubSizePlatForm);
+    }
+
+    if (coreNum <= 0) {
+        OP_LOGE(tilingContext, "coreNum must be greater than 0.");
         return ge::GRAPH_FAILED;
     }
-    ubSize = static_cast<int64_t>(
-        compileInfo->ubSizePlatForm); // 动态扣除移至 processFirstDimTilingData（依赖 usedCoreNum）
-    workspaceSize = compileInfo->workspaceSize;
+
+    if (ubSize <= 0) {
+        OP_LOGE(tilingContext, "ubSize must be greater than 0.");
+        return ge::GRAPH_FAILED;
+    }
+
+    workspaceSize = DEFAULT_WORKSPACE_SIZE;
+    if (tilingContext->GetWorkspaceSizes(1) == nullptr) {
+        OP_LOGE(tilingContext, "workSpaceSize got from ge is nullptr.");
+        return ge::GRAPH_FAILED;
+    }
 
     if (!CheckParam()) {
         return ge::GRAPH_FAILED;
     }
 
-    OP_LOGD(tilingContext, "Tiling inited.");
+    OP_LOGD(
+        tilingContext,
+        "Tiling initialized, coreNum=%d, ubSize=%ld, workspaceSize=%lu.",
+        coreNum,
+        ubSize,
+        workspaceSize);
+
     return ge::GRAPH_SUCCESS;
 }
 
