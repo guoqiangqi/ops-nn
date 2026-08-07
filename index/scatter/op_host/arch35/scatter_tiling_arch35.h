@@ -105,6 +105,7 @@ private:
     ge::graphStatus GetTilingParam();
     ge::graphStatus DoSimdTiling();
     ge::graphStatus DoDeterministicTiling();
+    bool IsPcieThrough();
     void SetTilingData();
 
     bool oneCoreTemp{false};

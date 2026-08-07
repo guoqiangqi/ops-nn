@@ -75,6 +75,7 @@ protected:
     void SetUpdateColManyTiling();
     void DoDeterministicTiling();
     void CalcMask();
+    bool IsPcieThrough();
     uint64_t CalcIndicesUbFactor();
     uint64_t CalcSimtIndicesUbFactor();
     ge::graphStatus GetCastType();
