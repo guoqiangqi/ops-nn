@@ -548,7 +548,7 @@ ge::graphStatus Tiling4GatherElements(gert::TilingContext* context)
 
 ge::graphStatus TilingPrepare4GatherElements(gert::TilingParseContext *context)
 {
-    OP_LOGD(context->GetNodeName(), "Tiling Prepare For GatherElements start");
+    OP_LOGD(context->GetNodeName(), "Tiling Prepare For GatherElements start.");
     auto compileInfo = context->GetCompiledInfo<GatherElementsCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
@@ -563,7 +563,7 @@ ge::graphStatus TilingPrepare4GatherElements(gert::TilingParseContext *context)
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu", compileInfo->ub_size);
     compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_LOGD(context->GetNodeName(), "sysWorkspaceSize is %lu", compileInfo->sysWorkspaceSize);
-    OP_LOGD(context->GetNodeName(), "Tiling prepare for gather elements end.");
+    OP_LOGD(context->GetNodeName(), "Tiling Prepare For GatherElements end.");
     return ge::GRAPH_SUCCESS;
 }
 
