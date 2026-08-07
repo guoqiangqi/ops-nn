@@ -198,17 +198,6 @@ bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node, const std::string& 
     return true;
 }
 
-void ReportFusion(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse,
-                  CustomPassContext& passContext, const std::string& passName)
-{
-    if (ge::fusion::GraphFuseInspectorUtils::ReportFuse == nullptr) {
-        return;
-    }
-    if (ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesAfterFuse, passContext) != SUCCESS) {
-        OPS_LOG_W(passName.c_str(), "Failed to report fusion result.");
-    }
-}
-
 EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* opType, const EsTensorHolder& x1,
                                     const EsTensorHolder& x2, const EsTensorHolder& bias, const EsTensorHolder& offsetW)
 {

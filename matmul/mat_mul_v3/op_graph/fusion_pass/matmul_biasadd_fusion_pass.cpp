@@ -39,6 +39,7 @@
 #include "acl/acl_rt.h"
 
 using namespace ge;
+using namespace ge::fusion;
 using namespace fe;
 
 namespace ops {
@@ -427,7 +428,9 @@ Status CommitFusion(const GraphPtr& graph, GNode& addOpNode, int32_t matmulInput
     TransferCtrlEdges(graph, addOpNode, newMatmulOpNode);
 
     std::vector<GNode> nodesBeforeFuse = {oldMatmulOpNode, addOpNode};
-    ReportFusion(nodesBeforeFuse, {newMatmulOpNode}, passContext, kPassName);
+    if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {newMatmulOpNode}, passContext) != SUCCESS) {
+        OPS_LOG_W(kPassName, "Failed to report fusion result.");
+    }
 
     RemoveFusedNodes(graph, oldMatmulOpNode, addOpNode, biasDataNode, matmulInputIdx, biasInputIdx);
 

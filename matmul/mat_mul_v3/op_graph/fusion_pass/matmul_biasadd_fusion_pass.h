@@ -22,4 +22,14 @@ protected:
 
 } // namespace ops
 
+namespace ge {
+namespace fusion {
+class GraphFuseInspectorUtils {
+public:
+    static Status ReportFuse(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse,
+                             CustomPassContext& ctx) __attribute__((weak));
+};
+} // namespace fusion
+} // namespace ge
+
 #endif // NN_MATMUL_BIASADD_FUSION_PASS_H
