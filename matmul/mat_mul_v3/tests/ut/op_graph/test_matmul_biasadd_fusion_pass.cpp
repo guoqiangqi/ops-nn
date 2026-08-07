@@ -246,8 +246,8 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulBiasAddFp16FusionSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "BiasAdd"), 0);
-    CheckHasBiasAttr(graph, "BatchMatMul", true);
-    CheckInputCount(graph, "BatchMatMul", 3U);
+    CheckHasBiasAttr(graph, "BatchMatMulV2", true);
+    CheckInputCount(graph, "BatchMatMulV2", 3U);
 }
 
 TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddMmFirstFp16FusionSuccess)
@@ -261,8 +261,8 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddMmFirstFp16FusionSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Add"), 0);
-    CheckHasBiasAttr(graph, "BatchMatMul", true);
-    CheckInputCount(graph, "BatchMatMul", 3U);
+    CheckHasBiasAttr(graph, "BatchMatMulV2", true);
+    CheckInputCount(graph, "BatchMatMulV2", 3U);
 }
 
 TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddMmSecondFp16FusionSuccess)
@@ -276,8 +276,8 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddMmSecondFp16FusionSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Add"), 0);
-    CheckHasBiasAttr(graph, "BatchMatMul", true);
-    CheckInputCount(graph, "BatchMatMul", 3U);
+    CheckHasBiasAttr(graph, "BatchMatMulV2", true);
+    CheckInputCount(graph, "BatchMatMulV2", 3U);
 }
 
 TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddNot1DBiasFail)
@@ -493,7 +493,7 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulBiasAddWithReluFp16FusionSuccess)
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graphPtr, "BiasAdd"), 0);
     EXPECT_EQ(CountNodes(graphPtr, "Relu"), 1);
-    CheckHasBiasAttr(graphPtr, "BatchMatMul", true);
+    CheckHasBiasAttr(graphPtr, "BatchMatMulV2", true);
 }
 
 TEST_F(MatMulBiasAddFusionPassTest, matMulAlreadyHasBiasFail)
