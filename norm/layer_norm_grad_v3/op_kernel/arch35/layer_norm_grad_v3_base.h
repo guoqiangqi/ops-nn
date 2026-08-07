@@ -179,6 +179,16 @@ public:
                                                       const LocalTensor<float>& rstdTensor,
                                                       const int64_t rowSize, const int64_t colSize,
                                                       const int64_t stride);
+    __aicore__ inline static void FusedDygXnormXmainTranspose(const LocalTensor<float>& dygTensor,
+                                                               const LocalTensor<float>& xNormTensor,
+                                                               const LocalTensor<float>& xMainTensor,
+                                                               const LocalTensor<float>& dyTensor,
+                                                               const LocalTensor<float>& xTensor,
+                                                               const LocalTensor<float>& gammaTensor,
+                                                               const LocalTensor<float>& meanTensor,
+                                                               const LocalTensor<float>& rstdTensor,
+                                                               const int64_t rowSize, const int64_t colSize,
+                                                               const int64_t stride);
     template <typename T>
     __aicore__ inline static void ComputeDxCommonTranspose(
         const LocalTensor<T>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
@@ -1427,6 +1437,89 @@ __aicore__ inline void LayerNormGradV3Base::NormalizeTranspose(const LocalTensor
                     Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(bReg, aReg, meanReg, pMask);
                     Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(cReg, bReg, rstdReg, pMask);
                     DataCopy(dst + i * outerLoopStride + j * innerLoopStride, cReg, pMask);
+                }
+            }
+        }
+    }
+}
+
+__aicore__ inline void LayerNormGradV3Base::FusedDygXnormXmainTranspose(
+    const LocalTensor<float>& dygTensor, const LocalTensor<float>& xNormTensor,
+    const LocalTensor<float>& xMainTensor, const LocalTensor<float>& dyTensor,
+    const LocalTensor<float>& xTensor, const LocalTensor<float>& gammaTensor,
+    const LocalTensor<float>& meanTensor, const LocalTensor<float>& rstdTensor,
+    const int64_t rowSize, const int64_t colSize, const int64_t stride)
+{
+    if (rowSize <= 0 || colSize <= 0) {
+        return;
+    }
+    uint16_t outerLoopTimes = static_cast<uint16_t>(rowSize);
+    uint16_t innerLoopTimes = static_cast<uint16_t>(
+        CeilDiv(static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(GetVRegSize())));
+    uint32_t outerLoopStride = static_cast<uint32_t>(stride);
+    uint32_t innerLoopStride = VL_FP32;
+    if (innerLoopTimes == 1) {
+        __VEC_SCOPE__
+        {
+            __local_mem__ float* dyg = (__local_mem__ float*)dygTensor.GetPhyAddr();
+            __local_mem__ float* xNorm = (__local_mem__ float*)xNormTensor.GetPhyAddr();
+            __local_mem__ float* xMain = (__local_mem__ float*)xMainTensor.GetPhyAddr();
+            __local_mem__ float* dy = (__local_mem__ float*)dyTensor.GetPhyAddr();
+            __local_mem__ float* x = (__local_mem__ float*)xTensor.GetPhyAddr();
+            __local_mem__ float* gamma = (__local_mem__ float*)gammaTensor.GetPhyAddr();
+            __local_mem__ float* mean = (__local_mem__ float*)meanTensor.GetPhyAddr();
+            __local_mem__ float* rstd = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+            uint32_t count = static_cast<uint32_t>(colSize);
+            AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+            AscendC::MicroAPI::RegTensor<float> dyReg, xReg, gammaReg;
+            AscendC::MicroAPI::RegTensor<float> dygReg, xNormReg, xMainReg;
+            AscendC::MicroAPI::RegTensor<float> meanReg, rstdReg, tmpReg;
+            DataCopy(meanReg, mean);
+            DataCopy(rstdReg, rstd);
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(gammaReg, gamma + i);
+                DataCopy(dyReg, dy + i * outerLoopStride);
+                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dygReg, dyReg, gammaReg, pMask);
+                DataCopy(dyg + i * outerLoopStride, dygReg, pMask);
+                DataCopy(xReg, x + i * outerLoopStride);
+                Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
+                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xNormReg, tmpReg, rstdReg, pMask);
+                DataCopy(xNorm + i * outerLoopStride, xNormReg, pMask);
+                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xMainReg, xNormReg, dygReg, pMask);
+                DataCopy(xMain + i * outerLoopStride, xMainReg, pMask);
+            }
+        }
+    } else {
+        __VEC_SCOPE__
+        {
+            __local_mem__ float* dyg = (__local_mem__ float*)dygTensor.GetPhyAddr();
+            __local_mem__ float* xNorm = (__local_mem__ float*)xNormTensor.GetPhyAddr();
+            __local_mem__ float* xMain = (__local_mem__ float*)xMainTensor.GetPhyAddr();
+            __local_mem__ float* dy = (__local_mem__ float*)dyTensor.GetPhyAddr();
+            __local_mem__ float* x = (__local_mem__ float*)xTensor.GetPhyAddr();
+            __local_mem__ float* gamma = (__local_mem__ float*)gammaTensor.GetPhyAddr();
+            __local_mem__ float* mean = (__local_mem__ float*)meanTensor.GetPhyAddr();
+            __local_mem__ float* rstd = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+            AscendC::MicroAPI::RegTensor<float> dyReg, xReg, gammaReg;
+            AscendC::MicroAPI::RegTensor<float> dygReg, xNormReg, xMainReg;
+            AscendC::MicroAPI::RegTensor<float> meanReg, rstdReg, tmpReg;
+            AscendC::MicroAPI::MaskReg pMask;
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(gammaReg, gamma + i);
+                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                    uint32_t count = static_cast<uint32_t>(colSize - j * innerLoopStride);
+                    pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+                    DataCopy(meanReg, mean + j * innerLoopStride);
+                    DataCopy(rstdReg, rstd + j * innerLoopStride);
+                    DataCopy(dyReg, dy + i * outerLoopStride + j * innerLoopStride);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dygReg, dyReg, gammaReg, pMask);
+                    DataCopy(dyg + i * outerLoopStride + j * innerLoopStride, dygReg, pMask);
+                    DataCopy(xReg, x + i * outerLoopStride + j * innerLoopStride);
+                    Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xNormReg, tmpReg, rstdReg, pMask);
+                    DataCopy(xNorm + i * outerLoopStride + j * innerLoopStride, xNormReg, pMask);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xMainReg, xNormReg, dygReg, pMask);
+                    DataCopy(xMain + i * outerLoopStride + j * innerLoopStride, xMainReg, pMask);
                 }
             }
         }
