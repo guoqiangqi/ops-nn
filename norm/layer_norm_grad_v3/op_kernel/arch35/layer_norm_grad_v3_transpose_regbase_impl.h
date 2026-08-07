@@ -256,13 +256,8 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT
 template <typename T, typename U, typename TilingDataT>
 __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::ProcessAllBlock(const int64_t mfactor)
 {
-    LastBroadcastMul(dyMain_, dyMain_, gammaMain_, N, mfactor, MfactorBlockAligned);
-    PipeBarrier<PIPE_ALL>();
-
-    NormalizeTranspose(xNorm_, xMain_, mean_, rstd_, N, mfactor, MfactorBlockAligned);
-    PipeBarrier<PIPE_ALL>();
-
-    VectorMul(xMain_, xNorm_, dyMain_, N * MfactorBlockAligned);
+    FusedDygXnormXmainTranspose(dyMain_, xNorm_, xMain_, dyMain_, xMain_, gammaMain_, mean_, rstd_,
+                                N, mfactor, MfactorBlockAligned);
     PipeBarrier<PIPE_ALL>();
 }
 
@@ -270,14 +265,13 @@ template <typename T, typename U, typename TilingDataT>
 __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::CalcReduceSum(const int64_t mfactor)
 {
     uint32_t srcShape[2] = {static_cast<uint32_t>(N), static_cast<uint32_t>(MfactorBlockAligned)};
+    bool srcInnerPad = (mfactor == MfactorBlockAligned);
 
-    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(sum2Tensor, xMain_, srcShape, false);
+    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(sum2Tensor, xMain_, srcShape, srcInnerPad);
     PipeBarrier<PIPE_ALL>();
 
-    CopyUB2UB(xMain_, dyMain_, N * MfactorBlockAligned);
-    PipeBarrier<PIPE_ALL>();
-
-    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(sum1Tensor, xMain_, srcShape, false);
+    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(sum1Tensor, dyMain_,
+        xMain_.ReinterpretCast<uint8_t>(), srcShape, srcInnerPad);
     PipeBarrier<PIPE_ALL>();
 }
 
