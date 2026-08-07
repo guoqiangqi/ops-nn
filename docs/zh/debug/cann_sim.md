@@ -38,7 +38,7 @@ CANN Simulator集成在CANN toolkit包里，参考[环境部署](../install/quic
 
 ```bash
 # 说明：进入项目根目录，执行如下编译命令，命令仅供参考，详细可以查看算子调用的说明。
-bash build.sh --pkg --soc=Ascend950 --vendor_name=custom --ops=add_example
+bash build.sh --pkg --soc=ascend950 --vendor_name=custom --ops=add_example
 # 安装自定义算子包
 ./build_out/cann-ops-nn-${vendor_name}_linux-${arch}.run
 ```
@@ -175,7 +175,7 @@ cannsim report [options]
 
 4. 仿真结果查看
     在Chrome浏览器中输入“chrome://tracing”地址，并将生成的指令流水图文件（trace.json）拖到空白处打开，键盘上输入快捷键（W：放大，S：缩小，A：左移，D：右移）可进行查看。
-    ![指令流水图](../figures/指令流水图.png)
+    ![指令流水图](../figures/cannsim_pipeline_chart.png)
 
     表2关键字段说明
 
