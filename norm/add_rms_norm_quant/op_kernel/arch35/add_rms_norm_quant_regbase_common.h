@@ -16,6 +16,7 @@
 #define ADD_RMS_NORM_QUANT_REGBASE_COMMON_H_
 
 #include "kernel_operator.h"
+#include "../inc/platform.h"
 #include "../../norm_common/reduce_common_regbase.h"
 #include "../../rms_norm/arch35/rms_norm_regbase_common.h"
 
@@ -33,16 +34,17 @@ using RmsNorm::GetOverflowMode;
 using RmsNorm::SetOverflowMode;
 using RmsNorm::YCopyOutImpl;
 
-constexpr uint64_t ALIGN_512_FACTOR = 512;
-constexpr uint64_t ALIGN_32_FACTOR = 32;
-constexpr uint64_t BLOCK_SIZE = 32;
-constexpr uint64_t B32_BLOCK_NUM = 8;
-constexpr uint64_t B8_BLOCK_NUM = 32;
 constexpr int32_t CONST_FACTOR_2 = 2;
 constexpr uint32_t SUM_COUNT = 2;
 
 constexpr int32_t VL_SIZE = GetVRegSize();
 constexpr int32_t V_LENGTH = (VL_SIZE / sizeof(float));
+constexpr uint64_t UB_BLOCK_SIZE = platform::GetUbBlockSize();
+constexpr uint64_t ALIGN_512_FACTOR = 512;
+constexpr uint64_t ALIGN_32_FACTOR = UB_BLOCK_SIZE;
+constexpr uint64_t BLOCK_SIZE = UB_BLOCK_SIZE;
+constexpr uint64_t B32_BLOCK_NUM = UB_BLOCK_SIZE / sizeof(float);
+constexpr uint64_t B8_BLOCK_NUM = UB_BLOCK_SIZE / sizeof(int8_t);
 
 constexpr AscendC::MicroAPI::CastTrait castTraitF162F32 = {
     AscendC::MicroAPI::RegLayout::ZERO,
@@ -101,7 +103,9 @@ __aicore__ inline void SetQuantGlobalBuffers(
     }
     scales1Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales1, numN);
     y1Gm.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
-    y2Gm.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
+    if constexpr (HAS_SCALE2) {
+        y2Gm.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
+    }
     xGm.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
     if constexpr (HAS_RESOUT) {
         resOutGm.SetGlobalBuffer((__gm__ T_X*)res_out + gmOffset, gmLen);
@@ -135,7 +139,7 @@ __aicore__ inline void InitQuantPipeBuffers(
     constexpr bool HAS_ZEROPOINTS1 = ((INPUT_KEY >> 2) % 2 == 1);
     constexpr bool HAS_SCALE2 = ((INPUT_KEY >> 1) % 2 == 1);
     constexpr bool HAS_ZEROPOINTS2 = (INPUT_KEY % 2 == 1);
-    constexpr bool HAS_Y2 = (HAS_SCALE2 || HAS_ZEROPOINTS2);
+    constexpr bool HAS_Y2 = HAS_SCALE2;
 
     uint64_t ubFactorQuant = CeilAlign(baseN, BLOCK_SIZE / sizeof(T_SCALES));
     uint64_t ubFactorRstd = B32_BLOCK_NUM;

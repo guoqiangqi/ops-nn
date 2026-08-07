@@ -57,6 +57,32 @@ static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_ZERO
 static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_Y = {
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_HIFLOAT8, op::DataType::DT_INT8};
 
+static bool IsValidQuantDtypeTuple(op::DataType xDtype, op::DataType scalesDtype, const aclTensor* zeroPoints)
+{
+    if (zeroPoints == nullptr) {
+        return (xDtype == op::DataType::DT_FLOAT16 &&
+                (scalesDtype == op::DataType::DT_FLOAT16 || scalesDtype == op::DataType::DT_FLOAT)) ||
+               (xDtype == op::DataType::DT_BF16 &&
+                (scalesDtype == op::DataType::DT_BF16 || scalesDtype == op::DataType::DT_FLOAT)) ||
+               (xDtype == op::DataType::DT_FLOAT && scalesDtype == op::DataType::DT_FLOAT);
+    }
+    auto zpDtype = zeroPoints->GetDataType();
+    return (xDtype == op::DataType::DT_FLOAT16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_INT32) ||
+           (xDtype == op::DataType::DT_BF16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_INT32) ||
+           (xDtype == op::DataType::DT_FLOAT && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_FLOAT) ||
+           (xDtype == op::DataType::DT_FLOAT16 && scalesDtype == op::DataType::DT_FLOAT16 &&
+            zpDtype == op::DataType::DT_FLOAT16) ||
+           (xDtype == op::DataType::DT_BF16 && scalesDtype == op::DataType::DT_BF16 &&
+            zpDtype == op::DataType::DT_BF16) ||
+           (xDtype == op::DataType::DT_FLOAT16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_FLOAT) ||
+           (xDtype == op::DataType::DT_BF16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_FLOAT);
+}
+
 static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
                          aclTensor* y1Out, aclTensor* y2Out, const aclTensor* xOut)
 {
@@ -118,83 +144,28 @@ static bool CheckDtypeCombination(const aclTensor* x1, const aclTensor* x2, cons
     auto scales1Dtype = scales1->GetDataType();
     if (scales2Optional != nullptr) {
         auto scales2Dtype = scales2Optional->GetDataType();
-        if (scales2Dtype != op::DataType::DT_FLOAT && scales2Dtype != x1Dtype) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The dtype of scales2 should be fp32 or same as x1, x1 is %s, scales2 is %s.",
-                    op::ToString(x1Dtype).GetString(), op::ToString(scales2Dtype).GetString());
+        if (scales2Dtype != scales1Dtype) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dtypes of scales1 and scales2 should be the same, but got %s and %s.",
+                    op::ToString(scales1Dtype).GetString(), op::ToString(scales2Dtype).GetString());
             return false;
         }
     }
-    if (scales1Dtype != op::DataType::DT_FLOAT && scales1Dtype != x1Dtype) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dtype of scales1 should be fp32 or same as x1, x1 is %s, scales1 is %s.",
-                op::ToString(x1Dtype).GetString(), op::ToString(scales1Dtype).GetString());
+    if (!IsValidQuantDtypeTuple(x1Dtype, scales1Dtype, zeroPoints1Optional) ||
+        (zeroPoints2Optional != nullptr && !IsValidQuantDtypeTuple(x1Dtype, scales1Dtype, zeroPoints2Optional))) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Unsupported quantization dtype tuple: x=%s, scales=%s, zeroPoints1=%s, zeroPoints2=%s.",
+                op::ToString(x1Dtype).GetString(), op::ToString(scales1Dtype).GetString(),
+                zeroPoints1Optional == nullptr ? "null" : op::ToString(zeroPoints1Optional->GetDataType()).GetString(),
+                zeroPoints2Optional == nullptr ? "null" : op::ToString(zeroPoints2Optional->GetDataType()).GetString());
         return false;
     }
-    op::DataType zpDtype = op::DataType::DT_BOOL;
-    bool hasZeroPoints = false;
-    if (zeroPoints1Optional != nullptr) {
-        zpDtype = zeroPoints1Optional->GetDataType();
-        hasZeroPoints = true;
-    } else if (scales2Optional != nullptr && zeroPoints2Optional != nullptr) {
-        zpDtype = zeroPoints2Optional->GetDataType();
-        hasZeroPoints = true;
-    }
-    if (hasZeroPoints) {
-        if (x1Dtype == op::DataType::DT_FLOAT) {
-            if (zpDtype != op::DataType::DT_FLOAT) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dtype of zero_points should be fp32 when x is fp32, but got %s.",
-                        op::ToString(zpDtype).GetString());
-                return false;
-            }
-        } else if (x1Dtype == op::DataType::DT_FLOAT16) {
-            if (scales1Dtype == op::DataType::DT_FLOAT) {
-                if (zpDtype != op::DataType::DT_FLOAT && zpDtype != op::DataType::DT_INT32) {
-                    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                            "The dtype of zero_points should be fp32 or int32 when x is fp16 and scales1 is fp32, "
-                            "but got %s.",
-                            op::ToString(zpDtype).GetString());
-                    return false;
-                }
-            } else if (scales1Dtype == op::DataType::DT_FLOAT16) {
-                if (zpDtype != op::DataType::DT_FLOAT && zpDtype != op::DataType::DT_FLOAT16 &&
-                    zpDtype != op::DataType::DT_INT8) {
-                    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                            "The dtype of zero_points should be fp32, fp16 or int8 when x and scales1 are fp16, "
-                            "but got %s.",
-                            op::ToString(zpDtype).GetString());
-                    return false;
-                }
-            } else {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                        "The dtype of scales1 should be fp32 or fp16 when x is fp16, but got %s.",
-                        op::ToString(scales1Dtype).GetString());
-                return false;
-            }
-        } else if (x1Dtype == op::DataType::DT_BF16) {
-            if (scales1Dtype == op::DataType::DT_FLOAT) {
-                if (zpDtype != op::DataType::DT_FLOAT && zpDtype != op::DataType::DT_INT32) {
-                    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                            "The dtype of zero_points should be fp32 or int32 when x is bf16 and scales1 is fp32, "
-                            "but got %s.",
-                            op::ToString(zpDtype).GetString());
-                    return false;
-                }
-            } else if (scales1Dtype == op::DataType::DT_BF16) {
-                if (zpDtype != op::DataType::DT_FLOAT && zpDtype != op::DataType::DT_BF16 &&
-                    zpDtype != op::DataType::DT_INT8) {
-                    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                            "The dtype of zero_points should be fp32, bf16 or int8 when x and scales1 are bf16, "
-                            "but got %s.",
-                            op::ToString(zpDtype).GetString());
-                    return false;
-                }
-            } else {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                        "The dtype of scales1 should be fp32 or bf16 when x is bf16, but got %s.",
-                        op::ToString(scales1Dtype).GetString());
-                return false;
-            }
-        }
+    if (zeroPoints1Optional != nullptr && zeroPoints2Optional != nullptr &&
+        zeroPoints1Optional->GetDataType() != zeroPoints2Optional->GetDataType()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The dtypes of zeroPoints1 and zeroPoints2 should be the same, but got %s and %s.",
+                op::ToString(zeroPoints1Optional->GetDataType()).GetString(),
+                op::ToString(zeroPoints2Optional->GetDataType()).GetString());
+        return false;
     }
     return true;
 }

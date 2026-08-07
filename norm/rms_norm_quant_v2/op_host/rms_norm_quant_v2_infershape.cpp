@@ -13,8 +13,10 @@
  * \brief
  */
 #include <algorithm>
+#include <utility>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "util/shape_util.h"
 
 static constexpr int INPUT_X_IDX = 0;
 static constexpr int INPUT_GAMMA_IDX = 1;
@@ -33,6 +35,49 @@ namespace ops {
 static const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2,
                                                                   DT_FLOAT8_E4M3FN};
 
+static bool IsValidQuantDtypeTuple(ge::DataType xDtype, ge::DataType scalesDtype, ge::DataType zpDtype)
+{
+    if (zpDtype == ge::DT_UNDEFINED) {
+        return (xDtype == ge::DT_FLOAT16 && (scalesDtype == ge::DT_FLOAT16 || scalesDtype == ge::DT_FLOAT)) ||
+               (xDtype == ge::DT_BF16 && (scalesDtype == ge::DT_BF16 || scalesDtype == ge::DT_FLOAT)) ||
+               (xDtype == ge::DT_FLOAT && scalesDtype == ge::DT_FLOAT);
+    }
+    return (xDtype == ge::DT_FLOAT16 && scalesDtype == ge::DT_FLOAT && zpDtype == ge::DT_INT32) ||
+           (xDtype == ge::DT_BF16 && scalesDtype == ge::DT_FLOAT && zpDtype == ge::DT_INT32) ||
+           (xDtype == ge::DT_FLOAT && scalesDtype == ge::DT_FLOAT && zpDtype == ge::DT_FLOAT) ||
+           (xDtype == ge::DT_FLOAT16 && scalesDtype == ge::DT_FLOAT16 && zpDtype == ge::DT_FLOAT16) ||
+           (xDtype == ge::DT_BF16 && scalesDtype == ge::DT_BF16 && zpDtype == ge::DT_BF16) ||
+           (xDtype == ge::DT_FLOAT16 && scalesDtype == ge::DT_FLOAT && zpDtype == ge::DT_FLOAT) ||
+           (xDtype == ge::DT_BF16 && scalesDtype == ge::DT_FLOAT && zpDtype == ge::DT_FLOAT) ||
+           (xDtype == ge::DT_FLOAT16 && scalesDtype == ge::DT_FLOAT16 && zpDtype == ge::DT_INT8) ||
+           (xDtype == ge::DT_BF16 && scalesDtype == ge::DT_BF16 && zpDtype == ge::DT_INT8);
+}
+
+static ge::graphStatus CheckInt4LastDim(gert::InferShapeContext* context)
+{
+    auto* attrs = context->GetAttrs();
+    const int32_t* dstType = attrs == nullptr ? nullptr : attrs->GetAttrPointer<int32_t>(ATTR_INDEX_OF_DST_TYPE);
+    if (dstType == nullptr || static_cast<ge::DataType>(*dstType) != ge::DT_INT4) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const std::pair<int, const char*> inputInfo[] = {
+        {INPUT_X_IDX, "x"}, {INPUT_GAMMA_IDX, "gamma"}, {INPUT_BETA_IDX, "beta"}};
+    for (const auto& item : inputInfo) {
+        const gert::Shape* shape = item.first == INPUT_BETA_IDX ? context->GetOptionalInputShape(item.first) :
+                                                                  context->GetInputShape(item.first);
+        if (shape == nullptr || shape->GetDimNum() == 0 || Ops::Base::IsUnknownRank(*shape)) {
+            continue;
+        }
+        int64_t lastDim = shape->GetDim(shape->GetDimNum() - 1);
+        if (lastDim >= 0 && lastDim % 2 != 0) {
+            OP_LOGE(context, "The last dimension of %s must be even when dst_type is int4, but got %ld.", item.second,
+                    lastDim);
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* context)
 {
     auto xDtype = context->GetInputDataType(INPUT_X_IDX);
@@ -43,15 +88,10 @@ static ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* co
                 static_cast<int>(xDtype), static_cast<int>(gammaDtype));
         return ge::GRAPH_FAILED;
     }
-    if (scales1Dtype != ge::DT_FLOAT && scales1Dtype != xDtype) {
-        OP_LOGE(context, "The dtype of scales1 should be fp32 or same as x, x=%d, scales1=%d.",
-                static_cast<int>(xDtype), static_cast<int>(scales1Dtype));
-        return ge::GRAPH_FAILED;
-    }
     auto scales2Dtype = context->GetOptionalInputDataType(INPUT_SCALE2_IDX);
-    if (scales2Dtype != ge::DT_UNDEFINED && scales2Dtype != ge::DT_FLOAT && scales2Dtype != xDtype) {
-        OP_LOGE(context, "The dtype of scales2 should be fp32 or same as x, x=%d, scales2=%d.",
-                static_cast<int>(xDtype), static_cast<int>(scales2Dtype));
+    if (scales2Dtype != ge::DT_UNDEFINED && scales2Dtype != scales1Dtype) {
+        OP_LOGE(context, "The dtypes of scales1 and scales2 should be the same, but got scales1=%d, scales2=%d.",
+                static_cast<int>(scales1Dtype), static_cast<int>(scales2Dtype));
         return ge::GRAPH_FAILED;
     }
     auto betaDtype = context->GetOptionalInputDataType(INPUT_BETA_IDX);
@@ -68,58 +108,19 @@ static ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* co
         OP_LOGE(context, "The scales2 should not be null when zeroPoints2 exists.");
         return ge::GRAPH_FAILED;
     }
-    ge::DataType zpDtype = ge::DT_UNDEFINED;
-    if (hasZp1) {
-        zpDtype = zp1Dtype;
-    } else if (hasZp2) {
-        zpDtype = zp2Dtype;
+    if (!IsValidQuantDtypeTuple(xDtype, scales1Dtype, zp1Dtype) ||
+        (hasZp2 && !IsValidQuantDtypeTuple(xDtype, scales2Dtype, zp2Dtype))) {
+        OP_LOGE(context,
+                "Unsupported quantization dtype tuple: x=%d, scales1=%d, zeroPoints1=%d, scales2=%d, "
+                "zeroPoints2=%d.",
+                static_cast<int>(xDtype), static_cast<int>(scales1Dtype), static_cast<int>(zp1Dtype),
+                static_cast<int>(scales2Dtype), static_cast<int>(zp2Dtype));
+        return ge::GRAPH_FAILED;
     }
-    if (zpDtype != ge::DT_UNDEFINED) {
-        if (xDtype == ge::DT_FLOAT) {
-            if (zpDtype != ge::DT_FLOAT) {
-                OP_LOGE(context, "The dtype of zero_points should be fp32 when x is fp32, but got %d.",
-                        static_cast<int>(zpDtype));
-                return ge::GRAPH_FAILED;
-            }
-        } else if (xDtype == ge::DT_FLOAT16) {
-            if (scales1Dtype == ge::DT_FLOAT) {
-                if (zpDtype != ge::DT_FLOAT && zpDtype != ge::DT_INT32 && zpDtype != ge::DT_INT8) {
-                    OP_LOGE(
-                        context,
-                        "The dtype of zero_points should be fp32, int32 or int8 when x is fp16 and scales1 is fp32, "
-                        "but got %d.",
-                        static_cast<int>(zpDtype));
-                    return ge::GRAPH_FAILED;
-                }
-            } else if (scales1Dtype == ge::DT_FLOAT16) {
-                if (zpDtype != ge::DT_FLOAT && zpDtype != ge::DT_FLOAT16 && zpDtype != ge::DT_INT8) {
-                    OP_LOGE(context,
-                            "The dtype of zero_points should be fp32, fp16 or int8 when x and scales1 are fp16, "
-                            "but got %d.",
-                            static_cast<int>(zpDtype));
-                    return ge::GRAPH_FAILED;
-                }
-            }
-        } else if (xDtype == ge::DT_BF16) {
-            if (scales1Dtype == ge::DT_FLOAT) {
-                if (zpDtype != ge::DT_FLOAT && zpDtype != ge::DT_INT32 && zpDtype != ge::DT_INT8) {
-                    OP_LOGE(
-                        context,
-                        "The dtype of zero_points should be fp32, int32 or int8 when x is bf16 and scales1 is fp32, "
-                        "but got %d.",
-                        static_cast<int>(zpDtype));
-                    return ge::GRAPH_FAILED;
-                }
-            } else if (scales1Dtype == ge::DT_BF16) {
-                if (zpDtype != ge::DT_FLOAT && zpDtype != ge::DT_BF16 && zpDtype != ge::DT_INT8) {
-                    OP_LOGE(context,
-                            "The dtype of zero_points should be fp32, bf16 or int8 when x and scales1 are bf16, "
-                            "but got %d.",
-                            static_cast<int>(zpDtype));
-                    return ge::GRAPH_FAILED;
-                }
-            }
-        }
+    if (hasZp1 && hasZp2 && zp1Dtype != zp2Dtype) {
+        OP_LOGE(context, "The dtypes of zeroPoints1 and zeroPoints2 should be the same, but got %d and %d.",
+                static_cast<int>(zp1Dtype), static_cast<int>(zp2Dtype));
+        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -131,6 +132,9 @@ static ge::graphStatus InferShape4RmsNormQuantV2(gert::InferShapeContext* contex
     // get input shapes
     const gert::Shape* xShape = context->GetInputShape(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    if (CheckInt4LastDim(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     // get output shapes
     gert::Shape* y1Shape = context->GetOutputShape(OUTPUT_Y1_IDX);

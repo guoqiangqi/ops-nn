@@ -106,38 +106,17 @@ static ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* co
         return ge::GRAPH_FAILED;
     }
     auto scaleDtype = context->GetInputDataType(INPUT_SCALE);
-    if (xDtype != scaleDtype && scaleDtype != ge::DT_FLOAT) {
-        OP_LOGE(context, "The dtype of scale should be fp32 when it is not the same as x, x=%d, scale=%d.",
+    if ((xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16) || scaleDtype != xDtype) {
+        OP_LOGE(context,
+                "The dtypes of x, gamma, beta and scale must be all fp16 or all bf16, but got x=%d, "
+                "scale=%d.",
                 static_cast<int>(xDtype), static_cast<int>(scaleDtype));
         return ge::GRAPH_FAILED;
     }
     auto offsetDtype = context->GetInputDataType(INPUT_OFFSET);
-    if (offsetDtype != ge::DT_UNDEFINED) {
-        if (xDtype == ge::DT_FLOAT) {
-            if (offsetDtype != ge::DT_FLOAT) {
-                OP_LOGE(context, "The dtype of offset should be fp32 when x is fp32, but got %d.",
-                        static_cast<int>(offsetDtype));
-                return ge::GRAPH_FAILED;
-            }
-        } else if (xDtype == ge::DT_FLOAT16 || xDtype == ge::DT_BF16) {
-            if (scaleDtype == ge::DT_FLOAT) {
-                if (offsetDtype != ge::DT_FLOAT && offsetDtype != ge::DT_INT32 && offsetDtype != ge::DT_INT8) {
-                    OP_LOGE(context,
-                            "The dtype of offset should be fp32, int32 or int8 when x is %d and scale is fp32, "
-                            "but got %d.",
-                            static_cast<int>(xDtype), static_cast<int>(offsetDtype));
-                    return ge::GRAPH_FAILED;
-                }
-            } else {
-                if (offsetDtype != scaleDtype && offsetDtype != ge::DT_INT8) {
-                    OP_LOGE(context,
-                            "The dtype of offset should be the same as scale or int8 when scale is not fp32, "
-                            "scale=%d, offset=%d.",
-                            static_cast<int>(scaleDtype), static_cast<int>(offsetDtype));
-                    return ge::GRAPH_FAILED;
-                }
-            }
-        }
+    if (offsetDtype != ge::DT_INT8) {
+        OP_LOGE(context, "The dtype of offset must be int8, but got %d.", static_cast<int>(offsetDtype));
+        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -209,6 +188,10 @@ static graphStatus InferDataType4RmsNormQuant(gert::InferDataTypeContext* contex
     auto dstTypePtr = context->GetAttrs()->GetInt(ATTR_DST_TYPE);
     if (dstTypePtr != nullptr) {
         y_dtype = static_cast<ge::DataType>(*dstTypePtr);
+    }
+    if (y_dtype != ge::DT_INT8 && y_dtype != ge::DT_INT4) {
+        OP_LOGE(context, "The dtype of y must be int8 or int4, but got %d.", static_cast<int>(y_dtype));
+        return ge::GRAPH_FAILED;
     }
     context->SetOutputDataType(OUTPUT_Y, y_dtype);
     return ge::GRAPH_SUCCESS;

@@ -259,6 +259,20 @@ TEST_F(RmsNormQuantV3Test, InferDtype_scales2_invalid)
               ge::GRAPH_FAILED);
 }
 
+TEST_F(RmsNormQuantV3Test, InferDtype_scales1_scales2_mismatch)
+{
+    EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_UNDEFINED,
+                              ge::DT_UNDEFINED, ge::DT_FLOAT16),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV3Test, InferDtype_zp1_zp2_mismatch)
+{
+    EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
+                              ge::DT_FLOAT16),
+              ge::GRAPH_FAILED);
+}
+
 TEST_F(RmsNormQuantV3Test, InferDtype_beta_mismatch)
 {
     EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
@@ -324,16 +338,56 @@ TEST_F(RmsNormQuantV3Test, InferDtype_fp16_scales1_fp16_zp_int8_happy)
               ge::GRAPH_SUCCESS);
 }
 
-TEST_F(RmsNormQuantV3Test, InferDtype_bf16_scales1_fp32_zp_int8_happy)
+TEST_F(RmsNormQuantV3Test, InferDtype_bf16_scales1_fp32_zp_int8_rejected)
 {
     EXPECT_EQ(
         RunInferDtypeV3(ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT8, ge::DT_BF16),
-        ge::GRAPH_SUCCESS);
+        ge::GRAPH_FAILED);
 }
 
-TEST_F(RmsNormQuantV3Test, InferDtype_fp16_scales1_fp16_zp_fp32_happy)
+TEST_F(RmsNormQuantV3Test, InferDtype_fp16_scales1_fp16_zp_fp32_rejected)
 {
     EXPECT_EQ(RunInferDtypeV3(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT,
                               ge::DT_FLOAT, ge::DT_FLOAT16),
-              ge::GRAPH_SUCCESS);
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV3Test, InferShape_int4_odd_x_last_dim_rejected)
+{
+    ge::op::RmsNormQuantV3 op;
+    op.UpdateInputDesc("x", create_desc({4, 127}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({127}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("scales1", create_desc({127}, ge::DT_FLOAT));
+    op.SetAttr("epsilon", static_cast<float>(1e-6));
+    op.SetAttr("div_mode", true);
+    op.SetAttr("dst_type", static_cast<int64_t>(ge::DT_INT4));
+    Runtime2TestParam param{{"epsilon", "div_mode", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV3Test, InferShape_int4_odd_gamma_last_dim_rejected)
+{
+    ge::op::RmsNormQuantV3 op;
+    op.UpdateInputDesc("x", create_desc({4, 128}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({127}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("scales1", create_desc({128}, ge::DT_FLOAT));
+    op.SetAttr("epsilon", static_cast<float>(1e-6));
+    op.SetAttr("div_mode", true);
+    op.SetAttr("dst_type", static_cast<int64_t>(ge::DT_INT4));
+    Runtime2TestParam param{{"epsilon", "div_mode", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV3Test, InferShape_int4_odd_beta_last_dim_rejected)
+{
+    ge::op::RmsNormQuantV3 op;
+    op.UpdateInputDesc("x", create_desc({4, 128}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({128}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("scales1", create_desc({128}, ge::DT_FLOAT));
+    op.UpdateInputDesc("beta", create_desc({127}, ge::DT_FLOAT16));
+    op.SetAttr("epsilon", static_cast<float>(1e-6));
+    op.SetAttr("div_mode", true);
+    op.SetAttr("dst_type", static_cast<int64_t>(ge::DT_INT4));
+    Runtime2TestParam param{{"epsilon", "div_mode", "dst_type"}, {}, {1, 1, 1, 0, 0, 0, 1}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }

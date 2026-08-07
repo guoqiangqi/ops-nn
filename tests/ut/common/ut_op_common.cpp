@@ -101,7 +101,9 @@ ge::graphStatus InferShapeTest(ge::Operator& op, const Runtime2TestParam& param)
     std::string optype = op.GetOpType();
     size_t output_size = op.GetOutputsSize();
     auto faker = gert::InferShapeContextFaker();
-    faker.SetOpType(optype).NodeIoNum(input_size, output_size).IrInstanceNum(irnum);
+    faker.SetOpType(optype)
+        .NodeIoNum(input_size, output_size)
+        .IrInstanceNum(irnum, std::vector<uint32_t>(output_size, 1));
 
     vector<uint8_t*> const_tensors;
     std::vector<gert::StorageShape> input_shapes(input_size);

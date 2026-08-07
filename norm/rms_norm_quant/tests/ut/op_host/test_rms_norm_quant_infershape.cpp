@@ -193,28 +193,28 @@ TEST_F(RmsNormAtb, InferDtype_bf16_scale_bf16_offset_wrong)
     EXPECT_EQ(RunInferDtypeV1(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_INT32), ge::GRAPH_FAILED);
 }
 
-// ===================== Happy path for uncovered branches =====================
+// ===================== OpDef tuple regression branches =====================
 
-TEST_F(RmsNormAtb, InferDtype_fp32_happy)
+TEST_F(RmsNormAtb, InferDtype_fp32_rejected)
 {
-    EXPECT_EQ(RunInferDtypeV1(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunInferDtypeV1(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_FAILED);
 }
 
-TEST_F(RmsNormAtb, InferDtype_fp16_scale_fp32_offset_int32_happy)
+TEST_F(RmsNormAtb, InferDtype_fp16_scale_fp32_offset_int32_rejected)
 {
     EXPECT_EQ(RunInferDtypeV1(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32),
-              ge::GRAPH_SUCCESS);
+              ge::GRAPH_FAILED);
 }
 
-TEST_F(RmsNormAtb, InferDtype_fp16_scale_fp32_offset_fp32_happy)
+TEST_F(RmsNormAtb, InferDtype_fp16_scale_fp32_offset_fp32_rejected)
 {
     EXPECT_EQ(RunInferDtypeV1(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT),
-              ge::GRAPH_SUCCESS);
+              ge::GRAPH_FAILED);
 }
 
-TEST_F(RmsNormAtb, InferDtype_bf16_scale_fp32_offset_int32_happy)
+TEST_F(RmsNormAtb, InferDtype_bf16_scale_fp32_offset_int32_rejected)
 {
-    EXPECT_EQ(RunInferDtypeV1(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT32), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunInferDtypeV1(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT32), ge::GRAPH_FAILED);
 }
 
 TEST_F(RmsNormAtb, InferDtype_fp16_scale_fp16_offset_int8_happy)

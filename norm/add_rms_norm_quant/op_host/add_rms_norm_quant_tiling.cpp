@@ -26,8 +26,6 @@ constexpr uint32_t UB_FACTOR_B16 = 8192;
 constexpr uint32_t UB_FACTOR_B16_CUTD = 7680;
 constexpr uint32_t UB_FACTOR_B32_CUTD = 4096;
 constexpr uint32_t UB_FACTOR_SINGLE_N_B16 = 12224;
-constexpr uint32_t BLOCK_ALIGN_NUM = 16;
-constexpr uint32_t BLOCK_ALIGN_NUM_32 = 32;
 constexpr size_t INPUT_IDX_GAMMA = 2;
 constexpr size_t INPUT_IDX_SCALES2 = 4;
 constexpr size_t INPUT_IDX_ZERO_POINTS1 = 5;
@@ -183,6 +181,9 @@ static void CalcModeAndUbFactor(gert::TilingContext* context, const AddRmsNormQu
     ubSize = ubSize > INT_ZERO ? ubSize : SIZE_OF_UB;
     uint32_t modeKey = MODE_NORMAL; // 0: Normal, 1: SplitD, 2: MultiN 3: SingleN
     auto xDataType = context->GetInputDesc(0)->GetDataType();
+    const uint32_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
+    const uint32_t xBlockAlignNum = ubBlockSize / ge::GetSizeByDataType(xDataType);
+    const uint32_t int8BlockAlignNum = ubBlockSize / sizeof(int8_t);
     // 默认 8192
     uint32_t ubFactor = UB_FACTOR_B16;
     uint64_t actualMaxUbSize = ubSize - CUT_UB_FOR_FREE;
@@ -192,24 +193,24 @@ static void CalcModeAndUbFactor(gert::TilingContext* context, const AddRmsNormQu
 
     uint32_t colTileNum = Ops::Base::CeilDiv(numCol,
                                              ((xDataType == ge::DT_FLOAT) ? UB_FACTOR_B32_CUTD : UB_FACTOR_B16_CUTD));
-    uint64_t splitDUbFactor = Ops::Base::CeilDiv(numCol, colTileNum * BLOCK_ALIGN_NUM) * BLOCK_ALIGN_NUM;
+    uint64_t splitDUbFactor = Ops::Base::CeilDiv(numCol, colTileNum * xBlockAlignNum) * xBlockAlignNum;
 
     if (optionalUbNum_0 > INT_ZERO) {
         uint64_t staticBlockNum4Normal = 20;
         uint64_t staticUsedUb4Normal = 256;
         uint64_t tmp = (actualMaxUbSize - staticUsedUb4Normal) /
                        (staticBlockNum4Normal + static_cast<uint64_t>(optionalUbNum_0));
-        normalUbFactor = (tmp / BLOCK_ALIGN_NUM_32) * BLOCK_ALIGN_NUM_32;
+        normalUbFactor = (tmp / int8BlockAlignNum) * int8BlockAlignNum;
         uint64_t staticBlockNum4SplitD = 22;
         uint64_t staticUsedUb4SplitD = 2560;
         tmp = (actualMaxUbSize - staticUsedUb4SplitD) /
               (staticBlockNum4SplitD + static_cast<uint64_t>(optionalUbNum_0));
-        splitDUbFactor = (tmp / BLOCK_ALIGN_NUM_32) * BLOCK_ALIGN_NUM_32;
+        splitDUbFactor = (tmp / int8BlockAlignNum) * int8BlockAlignNum;
     }
 
     if (optionalUbNum_1 > INT_ZERO) {
         uint64_t tmp = actualMaxUbSize / (static_cast<uint64_t>(16) + static_cast<uint64_t>(optionalUbNum_1));
-        singleUbFactor = (tmp / BLOCK_ALIGN_NUM_32) * BLOCK_ALIGN_NUM_32;
+        singleUbFactor = (tmp / int8BlockAlignNum) * int8BlockAlignNum;
     }
 
     if (blockFactor == 1 && socVersion != platform_ascendc::SocVersion::ASCEND310P && numCol <= singleUbFactor) {

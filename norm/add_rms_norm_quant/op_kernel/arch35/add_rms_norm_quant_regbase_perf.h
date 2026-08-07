@@ -29,7 +29,7 @@ class KernelAddRmsNormQuantRegbasePerf {
 #define HAS_ZEROPOINTS1 ((INPUT_KEY >> 2) % 2 == 1)
 #define HAS_SCALE2 ((INPUT_KEY >> 1) % 2 == 1)
 #define HAS_ZEROPOINTS2 (INPUT_KEY % 2 == 1)
-#define HAS_Y2 (HAS_SCALE2 || HAS_ZEROPOINTS2)
+#define HAS_Y2 HAS_SCALE2
 public:
     __aicore__ inline KernelAddRmsNormQuantRegbasePerf(TPipe* pipe) { pipe_ = pipe; }
 
@@ -592,11 +592,11 @@ private:
     uint32_t yDtypeSize{1};
 
     // align value
-    int64_t xGammaAlign{32};
-    int64_t scalesAlign{32};
-    int64_t zeroPointsAlign{32};
-    int64_t yAlign{32};
-    int64_t rstdAlign{32};
+    int64_t xGammaAlign{0};
+    int64_t scalesAlign{0};
+    int64_t zeroPointsAlign{0};
+    int64_t yAlign{0};
+    int64_t rstdAlign{0};
 
     // calculate value
     int64_t mCore{0};

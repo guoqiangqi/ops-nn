@@ -27,7 +27,7 @@ class KernelAddRmsNormQuantRegbase {
 #define HAS_ZEROPOINTS1 ((INPUT_KEY >> 2) % 2 == 1)
 #define HAS_SCALE2 ((INPUT_KEY >> 1) % 2 == 1)
 #define HAS_ZEROPOINTS2 (INPUT_KEY % 2 == 1)
-#define HAS_Y2 (HAS_SCALE2 || HAS_ZEROPOINTS2)
+#define HAS_Y2 HAS_SCALE2
 public:
     __aicore__ inline KernelAddRmsNormQuantRegbase(TPipe* pipe) { pipe_ = pipe; }
 

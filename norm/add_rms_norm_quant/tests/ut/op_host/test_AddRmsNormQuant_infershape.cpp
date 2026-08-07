@@ -415,6 +415,20 @@ TEST_F(AddRmsNormQuant, InferDtype_scales2_invalid)
               ge::GRAPH_FAILED);
 }
 
+TEST_F(AddRmsNormQuant, InferDtype_scales1_scales2_mismatch)
+{
+    EXPECT_EQ(RunInferDtypeAdd(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16,
+                               ge::DT_UNDEFINED, ge::DT_UNDEFINED, ge::DT_UNDEFINED),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(AddRmsNormQuant, InferDtype_zp1_zp2_mismatch)
+{
+    EXPECT_EQ(RunInferDtypeAdd(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32,
+                               ge::DT_FLOAT, ge::DT_UNDEFINED),
+              ge::GRAPH_FAILED);
+}
+
 TEST_F(AddRmsNormQuant, InferDtype_beta_mismatch)
 {
     EXPECT_EQ(RunInferDtypeAdd(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32,
@@ -473,23 +487,23 @@ TEST_F(AddRmsNormQuant, InferDtype_bf16_scales1_bf16_happy)
               ge::GRAPH_SUCCESS);
 }
 
-TEST_F(AddRmsNormQuant, InferDtype_fp16_scales1_fp16_zp_int8_happy)
+TEST_F(AddRmsNormQuant, InferDtype_fp16_scales1_fp16_zp_int8_rejected)
 {
     EXPECT_EQ(RunInferDtypeAdd(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
                                ge::DT_INT8, ge::DT_INT8, ge::DT_UNDEFINED),
-              ge::GRAPH_SUCCESS);
+              ge::GRAPH_FAILED);
 }
 
-TEST_F(AddRmsNormQuant, InferDtype_bf16_scales1_fp32_zp_int8_happy)
+TEST_F(AddRmsNormQuant, InferDtype_bf16_scales1_fp32_zp_int8_rejected)
 {
     EXPECT_EQ(RunInferDtypeAdd(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT8,
                                ge::DT_INT8, ge::DT_UNDEFINED),
-              ge::GRAPH_SUCCESS);
+              ge::GRAPH_FAILED);
 }
 
-TEST_F(AddRmsNormQuant, InferDtype_fp16_scales1_fp16_zp_fp32_happy)
+TEST_F(AddRmsNormQuant, InferDtype_fp16_scales1_fp16_zp_fp32_rejected)
 {
     EXPECT_EQ(RunInferDtypeAdd(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
                                ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_UNDEFINED),
-              ge::GRAPH_SUCCESS);
+              ge::GRAPH_FAILED);
 }
