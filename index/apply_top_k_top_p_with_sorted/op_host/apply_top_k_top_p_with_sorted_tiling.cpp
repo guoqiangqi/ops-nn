@@ -33,6 +33,7 @@ constexpr int32_t SORTED_VALUE_INPUT_INDEX = 0;
 constexpr int32_t SORTED_INDICES_INPUT_INDEX = 1;
 constexpr int32_t P_INPUT_INDEX = 2;
 constexpr int32_t K_INPUT_INDEX = 3;
+constexpr int32_t LOGITS_INPUT_INDEX = 4;
 constexpr uint32_t DIM_INDEX0 = 0;
 constexpr uint32_t FLOAT_BYTES = 4;
 static std::map<ge::DataType, uint32_t> DTYPE_MAP = {{ge::DT_BF16, 2}, {ge::DT_FLOAT16, 1}, {ge::DT_FLOAT, 0}};
@@ -44,15 +45,23 @@ constexpr uint32_t BYTES_B32 = 4;
 constexpr uint32_t BLOCK_BYTES = 32;
 constexpr uint32_t K_VALUE_MAX = 1024;
 constexpr uint32_t ONLY_TOP_P_KEY = 2;
+constexpr uint32_t OPT_TOP_K_TOP_P_KEY = 3;
+constexpr uint32_t OPT_TOP_K_KEY = 4;
+constexpr uint32_t OPT_TOP_P_KEY = 5;
 constexpr uint32_t ONLY_TOP_K_KEY = 1;
 constexpr uint32_t BATCH_MODE = 1;
 constexpr uint32_t ONLY_TOP_950_MAX_CORENUM = 48;
+constexpr uint32_t BRCB_VOCAB_MIN = 256;
+constexpr uint32_t BRCB_B1_VOCAB_MAX = 12000;
+constexpr uint32_t BRCB_B2_VOCAB_MAX = 12048;
+constexpr uint32_t BRCB_B16_VOCAB_MIN = 512;
+constexpr uint32_t BRCB_B16_VOCAB_MAX = 1024;
 } // namespace
 
 namespace optiling {
 class ApplyTopKTopPWithSortedTiling {
 public:
-    explicit ApplyTopKTopPWithSortedTiling(gert::TilingContext* context) : tilingcontext(context){};
+    explicit ApplyTopKTopPWithSortedTiling(gert::TilingContext* context) : tilingcontext(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
 
@@ -192,7 +201,7 @@ void ApplyTopKTopPWithSortedTiling::GetUsedCore()
         coreNum_ = coreNum_ > ONLY_TOP_950_MAX_CORENUM ? ONLY_TOP_950_MAX_CORENUM : coreNum_;
     }
     if (coreNum_ > 0) {
-        batchPerCore_ = coreNum_ == uint32_t(0) ? batchSize_ : batchSize_ / coreNum_;
+        batchPerCore_ = batchSize_ / coreNum_;
         tailBatch_ = batchSize_ % coreNum_;
         usedCoreNum_ = coreNum_;
     }
@@ -263,20 +272,38 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
     SetTilingKey();
     GetUsedCore();
     CalDataPerCore();
+
+    auto logitsShapePtr = tilingcontext->GetOptionalInputShape(LOGITS_INPUT_INDEX);
+    bool logitsAvailable = (logitsShapePtr != nullptr && logitsShapePtr->GetStorageShape().GetDimNum() > 0);
+    if (logitsAvailable && batchSize_ > 0 && vocabSize_ > 0) {
+        if (onlyTopP_ > 0) {
+            tilingKey_ = OPT_TOP_P_KEY;
+        } else if (onlyTopK_ > 0) {
+            tilingKey_ = OPT_TOP_K_KEY;
+        } else {
+            tilingKey_ = OPT_TOP_K_TOP_P_KEY;
+        }
+        tilingcontext->SetTilingKey(tilingKey_);
+        calUbSize_ = static_cast<uint32_t>(platformUbSize_);
+    }
+
     FillTilingData();
     PrintTilingData();
 
-    OP_LOGD(opName_, "tilingKey: %u.", tilingKey_);
     uint32_t syncWorkspaceSize = SYS_WORKSPACESIZE;
     size_t* currentWorkspace = tilingcontext->GetWorkspaceSizes(1);
-    currentWorkspace[0] = onlyTopP_ > 0 ? syncWorkspaceSize + batchSize_ * vocabSize_ * FLOAT_BYTES :
-                                          syncWorkspaceSize + batchSize_ * FLOAT_BYTES;
+    if (tilingKey_ == OPT_TOP_P_KEY || tilingKey_ == ONLY_TOP_P_KEY || tilingKey_ == OPT_TOP_K_TOP_P_KEY) {
+        currentWorkspace[0] = syncWorkspaceSize + batchSize_ * vocabSize_ * FLOAT_BYTES;
+    } else {
+        currentWorkspace[0] = syncWorkspaceSize + batchSize_ * FLOAT_BYTES;
+    }
 
     tilingData.SaveToBuffer(tilingcontext->GetRawTilingData()->GetData(),
                             tilingcontext->GetRawTilingData()->GetCapacity());
     tilingcontext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     tilingcontext->SetBlockDim(usedCoreNum_);
 
+    OP_LOGD(opName_, "tilingKey: %u.", tilingKey_);
     OP_LOGD(opName_, "TilingForApplyTopKTopPWithSorted end.");
     return ge::GRAPH_SUCCESS;
 }
