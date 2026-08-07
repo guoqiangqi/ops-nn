@@ -64,11 +64,6 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
                 OP_LOGE(nodeName, "predict only support FP16/FP32/BF16, got %d", static_cast<int32_t>(inputDtype)),
                 return ge::GRAPH_FAILED);
 
-    auto predictFormat = predictDesc->GetFormat().GetStorageFormat();
-    OP_CHECK_IF(predictFormat != ge::FORMAT_ND,
-                OP_LOGE(nodeName, "predict format must be ND, got %d", static_cast<int32_t>(predictFormat)),
-                return ge::GRAPH_FAILED);
-
     auto targetDesc = context->GetInputDesc(IDX_TARGET);
     if (targetDesc == nullptr) {
         return ge::GRAPH_FAILED;
@@ -94,15 +89,6 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
     OP_CHECK_IF(inputDtype != doutDtype,
                 OP_LOGE(nodeName, "predict and dout dtype must be the same, predict=%d, dout=%d",
                         static_cast<int32_t>(inputDtype), static_cast<int32_t>(doutDtype)),
-                return ge::GRAPH_FAILED);
-
-    auto targetFormat = targetDesc->GetFormat().GetStorageFormat();
-    OP_CHECK_IF(targetFormat != ge::FORMAT_ND,
-                OP_LOGE(nodeName, "target format must be ND, got %d", static_cast<int32_t>(targetFormat)),
-                return ge::GRAPH_FAILED);
-    auto doutFormat = doutDesc->GetFormat().GetStorageFormat();
-    OP_CHECK_IF(doutFormat != ge::FORMAT_ND,
-                OP_LOGE(nodeName, "dout format must be ND, got %d", static_cast<int32_t>(doutFormat)),
                 return ge::GRAPH_FAILED);
 
     auto targetShapePtr = context->GetInputShape(IDX_TARGET);

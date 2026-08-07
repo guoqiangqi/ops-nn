@@ -105,18 +105,9 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
                 OP_LOGE(context, "predict only support FP16/FP32/BF16, got %d", static_cast<int32_t>(dataType)),
                 return ge::GRAPH_FAILED);
 
-    auto predictFormat = inputDesc->GetFormat().GetStorageFormat();
-    OP_CHECK_IF(predictFormat != ge::FORMAT_ND,
-                OP_LOGE(context, "predict format must be ND, got %d", static_cast<int32_t>(predictFormat)),
-                return ge::GRAPH_FAILED);
-
     auto labelDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, labelDesc);
     OP_CHECK_IF(dataType != labelDesc->GetDataType(), OP_LOGE(context, "predict and label dtype must be the same"),
-                return ge::GRAPH_FAILED);
-    auto labelFormat = labelDesc->GetFormat().GetStorageFormat();
-    OP_CHECK_IF(labelFormat != ge::FORMAT_ND,
-                OP_LOGE(context, "label format must be ND, got %d", static_cast<int32_t>(labelFormat)),
                 return ge::GRAPH_FAILED);
 
     SmoothL1Loss::SmoothL1LossTilingData* tiling = context->GetTilingData<SmoothL1Loss::SmoothL1LossTilingData>();
