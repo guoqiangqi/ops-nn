@@ -311,7 +311,7 @@ private:
         }
 
         SyncVtoM3();
-        DataCopyParams copyParams = {1, static_cast<uint16_t>(count * sizeof(X_T)), 0, 0};
+        DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(X_T)), 0, 0, 0};
         DataCopyPad<X_T>(yGm_[startOffset], resUb, copyParams);
         SyncM3toV();
     }
@@ -424,7 +424,7 @@ private:
         }
 
         SyncVtoM3();
-        DataCopyParams copyParams = {1, static_cast<uint16_t>(count * sizeof(X_T)), 0, 0};
+        DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(X_T)), 0, 0, 0};
         DataCopyPad<X_T>(yGm_[startOffset], resUb, copyParams);
         SyncM3toV();
     }
@@ -512,7 +512,7 @@ private:
         }
 
         SyncVtoM3();
-        DataCopyParams copyParams = {1, static_cast<uint16_t>(count * sizeof(X_T)), 0, 0};
+        DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(X_T)), 0, 0, 0};
         DataCopyPad<X_T>(yGm_[startOffset], resUb, copyParams);
         SyncM3toV();
     }
@@ -594,7 +594,7 @@ private:
                           tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_GATHER);
 
                 SyncVtoM3();
-                DataCopyParams copyParams = {1, static_cast<uint16_t>(indicesAxis * sizeof(X_T)), 0, 0};
+                DataCopyExtParams copyParams = {1, static_cast<uint32_t>(indicesAxis * sizeof(X_T)), 0, 0, 0};
                 DataCopyPad<X_T>(yGm_[indicesGmOff], resUb, copyParams);
                 SyncM3toV();
             }
