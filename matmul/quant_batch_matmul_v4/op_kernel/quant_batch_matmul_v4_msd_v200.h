@@ -774,8 +774,25 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
             mmOutUb = vecInQueue_.DeQue<half>();
 
+#ifdef QBMM_V200_DEBUG
+            /* P5: VDEQ16 output in UB (desc=13, 32 half). Expect: -128.0 × 32. */
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(mmOutUb, 13, 32);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+#endif
+
             if (loopK == 0) {
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb, curSingleM * curSingleN);
+#ifdef QBMM_V200_DEBUG
+                /* P6: workspace mmOut after MTE3 write (desc=14, 8 half). Expect: -128.0. */
+                if (GetBlockIdx() == 0 && cubeCount_ == 0) {
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    DumpTensor(mmOutGlobal_[workSpaceOffset], 14, 8);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+#endif
             } else {
                 /* accumulate fp16 in UB then write back.
                  * Don't use vecInQueue_.AllocTensor for prevUb — vecInQueue_ has
