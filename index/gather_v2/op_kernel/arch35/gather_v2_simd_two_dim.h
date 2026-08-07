@@ -110,6 +110,12 @@
       AscendC::PRINTF("\n----yGm_offset:%ld\n", offset);
       DumpTensor(yLocal, 6, 32);
      }
+
+     Duplicate(yLocal, 1, tilingData_->maxElement * tilingData_->dtypeSize);
+     event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+     SetFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
+     WaitFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
+
      DataCopyPad(yGm_[offset], yLocal, dataCoptExtParams);
      if (GetBlockIdx() == 1) {
         for (int64_t i = 0; i < 32; i++) {
@@ -161,6 +167,8 @@
         yStart = tilingData_->blockFactor * GetBlockIdx() + tilingData_->tailBlockFactor;
         yEnd = yStart + tilingData_->blockFactor;
     }
+  AscendC::PRINTF("\n\n-----GetBlockIdx():%ld\n-----yStart:%ld\n", GetBlockIdx(), yStart);
+  yEnd = yStart+1;
    int64_t currentCoreElements = yEnd - yStart;
    int64_t onceMaxRows = tilingData_->maxElement * tilingData_->dtypeSize / colsAlign;
    int64_t loopNum = (currentCoreElements + onceMaxRows - 1) / onceMaxRows;
@@ -274,7 +282,10 @@
  
  template <typename INDICES_T>
  __aicore__ inline void Gatherv2SimdTwoDim<INDICES_T>::Process() {
-   if (static_cast<int32_t>(GetBlockIdx()) >= tilingData_->needCoreNum) {
+  //  if (static_cast<int32_t>(GetBlockIdx()) >= tilingData_->needCoreNum) {
+  //     return;
+  //  }
+  if (static_cast<int32_t>(GetBlockIdx()) != 1) {
       return;
    }
    int64_t ubBlockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
