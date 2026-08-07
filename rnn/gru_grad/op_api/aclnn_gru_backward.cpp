@@ -411,6 +411,13 @@ aclnnStatus aclnnGRUBackwardGetWorkspaceSize(const aclTensor* input, const aclTe
                            batchFirst, dxOut, dhPrevOut, dparamsOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    // 空tensor处理
+    if (input->IsEmpty()) {
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
     // Contiguous 所有输入
     auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
     CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
