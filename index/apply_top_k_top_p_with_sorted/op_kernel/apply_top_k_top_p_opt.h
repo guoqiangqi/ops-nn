@@ -824,31 +824,38 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
                 MTE3ToMTE2Sync();
             }
 
-            DataCopyPad(scatterValLocal, mGmSortedValue_[scatterGmStart],
-                        {1, static_cast<uint32_t>(scatterCount * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
-            DataCopyPad(scatterIdxLocal, mGmSortedIndices_[scatterGmStart],
-                        {1, static_cast<uint32_t>(scatterCount * sizeof(int32_t)), 0, 0, 0}, {false, 0, 0, 0});
-            MTE2ToVSync();
-            MTE2ToSSync();
+            uint32_t scCopyTimes = CeilDiv(scatterCount, scatterLength);
+            uint32_t scCopyTail = scatterCount - (scCopyTimes - 1) * scatterLength;
+            for (uint32_t sci = 0; sci < scCopyTimes; sci++) {
+                uint32_t curScLen = (sci == scCopyTimes - 1) ? scCopyTail : scatterLength;
+                int64_t scGmOff = scatterGmStart + sci * scatterLength;
 
-            uint32_t totalRepeat = CeilDiv(scatterCount, BRCB_ELEM_PER_REP);
-            uint32_t brcbDone = 0;
-            while (brcbDone < totalRepeat) {
-                uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
-                                     ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
-                Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
-                     scatterValLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
-                brcbDone += curRepeat;
-            }
-            VToMTE3Sync();
+                DataCopyPad(scatterValLocal, mGmSortedValue_[scGmOff],
+                            {1, static_cast<uint32_t>(curScLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+                DataCopyPad(scatterIdxLocal, mGmSortedIndices_[scGmOff],
+                            {1, static_cast<uint32_t>(curScLen * sizeof(int32_t)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToVSync();
+                MTE2ToSSync();
 
-            for (uint32_t idx = 0; idx < scatterCount; idx++) {
-                int32_t lineIndex = scatterIdxLocal.GetValue(idx);
-                DataCopyPad(mGmOut_[batchGmBase + lineIndex],
-                            scatterAlignedLocal[idx * DATA_PER_BLOCK],
-                            {1, (uint32_t)(sizeof(outputT)), 0, 0, 0});
+                uint32_t totalRepeat = CeilDiv(curScLen, BRCB_ELEM_PER_REP);
+                uint32_t brcbDone = 0;
+                while (brcbDone < totalRepeat) {
+                    uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
+                                         ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
+                    Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
+                         scatterValLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
+                    brcbDone += curRepeat;
+                }
+                VToMTE3Sync();
+
+                for (uint32_t idx = 0; idx < curScLen; idx++) {
+                    int32_t lineIndex = scatterIdxLocal.GetValue(idx);
+                    DataCopyPad(mGmOut_[batchGmBase + lineIndex],
+                                scatterAlignedLocal[idx * DATA_PER_BLOCK],
+                                {1, (uint32_t)(sizeof(outputT)), 0, 0, 0});
+                }
+                MTE3ToSSync();
             }
-            MTE3ToSSync();
             continue;
         }
 
