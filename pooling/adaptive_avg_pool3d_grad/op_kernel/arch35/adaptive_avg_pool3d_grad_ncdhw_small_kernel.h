@@ -76,6 +76,13 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> transQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> transOutQue_;
 
+    // CopyOut 只 SetFlag 不等 MTE3，由下一轮 TransInput 在 AllocTensor 后延迟等待，
+    // 让 MTE3 写回与下一轮 MTE2 搬运/标量索引计算重叠。
+    // 注意：SetFlag/WaitFlag 必须成对，每轮只有一个 SetFlag，故只能有一个等待点；
+    // TransInput N+1 在 TransOut N+1 之前执行，其等待保证 MTE3 N 完成后
+    // TransOut N+1 无论拿到哪个 transQue_ 实例都不会再被 MTE3 读。
+    event_t mte3Event_ = static_cast<event_t>(0);
+
     GlobalTensor<T> gradInputGm_;
     GlobalTensor<T> yGm_;
 
@@ -280,12 +287,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyIn()
 {
     LocalTensor<T> gradInputLocal = inputQue_.AllocTensor<T>();
 
-    // 先清零整个 UB buffer，保证尾块/未覆盖位置没有脏数据
-    Duplicate(gradInputLocal, (T)0, inputQueBufferSize_ / sizeof(T));
-    event_t eventIDVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-    SetFlag<HardEvent::V_MTE2>(eventIDVToMte2);
-    WaitFlag<HardEvent::V_MTE2>(eventIDVToMte2);
-
+    // 不做整 buffer 清零：MTE2 只写有效区域，转置读到的高轴/w 尾部 padding 是垃圾值，
+    // 但只会落到转置输出的 padding 位置，Compute/CopyOut 均不消费，不影响正确性。
+    // 省去每轮的 Duplicate + V_MTE2 同步（原实现 double buffer 起不来的主因之一）。
     const int64_t gradInputGmOffset = highAxisGradInputOffset_ + dAxisGradInputOffset_ + hAxisGradInputOffset_ +
                                       wAxisGradInputOffset_;
 
@@ -414,16 +418,20 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
     LocalTensor<T> srcLocal = inputQue_.DeQue<T>();
     LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
 
+    if (curLoopNum_ > 0) {
+        WaitFlag<HardEvent::MTE3_S>(mte3Event_);
+    }
+
     if constexpr (IsSameType<T, float>::value) {
         this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
     } else {
         this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
 
+    transQue_.EnQue(dstLocal);
     PIPE_V_S();
 
     inputQue_.FreeTensor(srcLocal);
-    transQue_.EnQue(dstLocal);
 }
 
 template <typename T, typename INDEX>
@@ -604,9 +612,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
         }
     }
 
-    PIPE_V_S();
-    transQue_.FreeTensor(srcLocal);
     transOutQue_.EnQue(dstLocal);
+    PIPE_V_S();
+
+    transQue_.FreeTensor(srcLocal);
 }
 
 template <typename T, typename INDEX>
@@ -619,6 +628,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
     const uint32_t srcElemCount = static_cast<uint32_t>(highAxisLocalStride_ * inputColNum_);
     const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * highAxisLocalStride_);
 
+    // 原地 fp16→fp32 扩宽 Cast 必须从后往前分块：目标 float 写区（4B/元素）比源 half 读区（2B/元素）宽
+    // 且与下一块源区相邻，正序处理会覆盖尚未转换的源。从后往前时写区恒落在已读/已处理区之后，安全。
+    // srcLocal/srcLocalT 是同一 buffer 的不同类型视图，castOffset 是逻辑元素索引（物理字节错位 2 倍），
+    // 依赖 tiling 按 COMPUTE_TYPE(4B) 分配 transQue，故 T=half/bfloat16 时容量恰好够。
     const uint32_t computeVfLen = static_cast<uint32_t>(COMPUTE_VF_LEN);
     const uint32_t castLoopNum = (srcElemCount + computeVfLen - 1) / computeVfLen;
     for (uint32_t loop = castLoopNum; loop > 0; --loop) {
@@ -689,8 +702,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
     Cast(dstLocal.template ReinterpretCast<T>(), dstLocal, RoundMode::CAST_RINT, dstElemCount);
     PIPE_V_S();
 
-    transQue_.FreeTensor(srcLocalT);
     transOutQue_.EnQue(dstLocal.template ReinterpretCast<T>());
+    transQue_.FreeTensor(srcLocalT);
 }
 
 template <typename T, typename INDEX>
@@ -702,16 +715,18 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
     LocalTensor<T> srcLocal = transOutQue_.DeQue<T>();
     LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
 
+    // 不再 WaitFlag：轮 N 的 MTE3 已由轮 N+1 TransInput 等待（SetFlag/WaitFlag 必须成对），
+    // 且 TransInput N+1 在 TransOut N+1 之前执行，此处拿到的 buffer 必然已不受 MTE3 读。
     if constexpr (IsSameType<T, float>::value) {
         this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
     } else {
         this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
 
+    transQue_.EnQue(dstLocal);
     PIPE_V_S();
 
     transOutQue_.FreeTensor(srcLocal);
-    transQue_.EnQue(dstLocal);
 }
 
 template <typename T, typename INDEX>
@@ -744,9 +759,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyOut(
 
     SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
     DataCopyPad(yGm_[outputGmOffset], yLocal, valueParams);
-    event_t eventIDMte3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
-    SetFlag<HardEvent::MTE3_S>(eventIDMte3ToS);
-    WaitFlag<HardEvent::MTE3_S>(eventIDMte3ToS);
+    // 不等 MTE3 完成：flag 由下一轮 TransInput 在 AllocTensor 后等待，
+    // 使 MTE3 写回与下一轮的 MTE2 搬运 / 标量索引计算重叠（double buffer 的关键）。
+    mte3Event_ = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+    SetFlag<HardEvent::MTE3_S>(mte3Event_);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 
     transQue_.FreeTensor(yLocal);
