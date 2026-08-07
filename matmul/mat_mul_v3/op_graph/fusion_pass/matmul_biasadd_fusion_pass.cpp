@@ -283,8 +283,14 @@ Status CreateMatMulNodeWithBias(const GraphPtr& graph, const GNode& matmulOpNode
     FUSION_PASS_CHECK(matmulOpNode.GetName(matmulName) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get matmul name failed."), return GRAPH_FAILED);
 
-    bool isBatch = IsBatchOpType(opTypeStr);
-    bool hasOffsetW = HasOffsetWInput(opTypeStr);
+    AscendString targetOpTypeStr = opTypeStr;
+    if (opTypeStr == kOpTypeBatchMatMul) {
+        targetOpTypeStr = kOpTypeBatchMatMulV2;
+        OPS_LOG_I(kPassName, "Switch BatchMatMul to BatchMatMulV2 for bias fusion, name=%s.", matmulName.GetString());
+    }
+
+    bool isBatch = IsBatchOpType(targetOpTypeStr);
+    bool hasOffsetW = HasOffsetWInput(targetOpTypeStr);
     const char* transAttr1 = isBatch ? kAttrAdjX1 : kAttrTransposeX1;
     const char* transAttr2 = isBatch ? kAttrAdjX2 : kAttrTransposeX2;
 
@@ -307,7 +313,7 @@ Status CreateMatMulNodeWithBias(const GraphPtr& graph, const GNode& matmulOpNode
 
     auto* rawGraph = graph.get();
     newNode = ge::es::CompliantNodeBuilder(rawGraph)
-                  .OpType(opTypeStr.GetString())
+                  .OpType(targetOpTypeStr.GetString())
                   .Name(matmulName.GetString())
                   .IrDefInputs(inputs)
                   .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
@@ -315,12 +321,12 @@ Status CreateMatMulNodeWithBias(const GraphPtr& graph, const GNode& matmulOpNode
                   .Build();
 
     LinkMatMulEdges(*rawGraph, matmulOpNode, biasDataNode, newNode);
-    CopyNodeAttrsAndDescs(matmulOpNode, biasDataNode, newNode, opTypeStr);
+    CopyNodeAttrsAndDescs(matmulOpNode, biasDataNode, newNode, targetOpTypeStr);
 
     bool hasBias = true;
     newNode.SetAttr(kAttrHasBias, hasBias);
     OPS_LOG_I(kPassName, "Created new matmul node with bias, name=%s, type=%s.", matmulName.GetString(),
-              opTypeStr.GetString());
+              targetOpTypeStr.GetString());
     return SUCCESS;
 }
 
