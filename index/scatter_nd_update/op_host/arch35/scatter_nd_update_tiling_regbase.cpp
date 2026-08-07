@@ -945,6 +945,14 @@ ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
         outOfSetDtype_ = ge::DataType::DT_INT64;
     }
 
+    if (IsPcieThrough()) {
+        isPcieThrough_ = 1;
+        if (isDeterminstic_ != 1) {
+            isSimdNonDeterminstic_ = 1;
+            isSimtWithSort_ = 0;
+        }
+    }
+
     if (isSimdNonDeterminstic_ == 1) {
         CalculateMask();
         if (isMask_ == 1) {
@@ -953,9 +961,6 @@ ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
             DoOpTilingForSimdNonDetermin();
         }
     } else if (isDeterminstic_ == 1) {
-        if (IsPcieThrough()) {
-            isPcieThrough_ = 1;
-        }
         DoOpTilingForDeterministic();
     } else if (isSimtWithSort_ == 1) {
         ge::graphStatus res = SortTiling();
