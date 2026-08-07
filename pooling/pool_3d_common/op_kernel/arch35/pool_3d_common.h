@@ -19,9 +19,11 @@
 #include "../inc/kernel_utils.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "pool_divisor_common.h"
 
 namespace Pool3D {
 using namespace AscendC;
+using PoolCommon::PoolDivisorParams;
 
 constexpr int32_t DIM_D = 0;
 constexpr int32_t DIM_H = 1;
@@ -104,26 +106,7 @@ struct ShapeInfo {
     uint32_t channel = 0;
 };
 
-struct CalcDivisorParam {
-    int64_t kD = 0;
-    int64_t kH = 0;
-    int64_t kW = 0;
-    int64_t sD = 0;
-    int64_t sH = 0;
-    int64_t sW = 0;
-    int64_t frontPad = 0;
-    int64_t backendPad = 0;
-    int64_t topPad = 0;
-    int64_t bottomPad = 0;
-    int64_t leftPad = 0;
-    int64_t rightPad = 0;
-    int64_t outD = 0;
-    int64_t outH = 0;
-    int64_t outW = 0;
-    int64_t dIn = 0;
-    int64_t hIn = 0;
-    int64_t wIn = 0;
-};
+using CalcDivisorParam = PoolDivisorParams;
 
 struct ParamsForDim {
     int64_t in = 0;
