@@ -18,8 +18,12 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "pool_padding_common.h"
 
 using namespace AscendC;
+using PoolCommon::PaddingCommon;
+using PoolCommon::PaddingCommonWithParams;
+using PoolCommon::PaddingParams;
 
 constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint32_t BLOCK_LEN_FP32 = 8;
@@ -1074,17 +1078,10 @@ protected:
     __aicore__ inline void PaddingD(LocalTensor<T>& srcUb, LocalTensor<T>& dstUb, const uint32_t& partDWoPad,
                                     const uint32_t pDL, const uint32_t pDR)
     {
-        if (pDL != 0) {
-            Duplicate<T>(dstUb, this->minFloat, this->partRoundDhwInp * this->blockLength);
-            PipeBarrier<PIPE_V>();
-
-            DataCopy(dstUb[pDL * this->partHwInp * this->blockLength], srcUb,
-                     partDWoPad * this->partHwInp * this->blockLength);
-            PipeBarrier<PIPE_V>();
-
-            DataCopy(srcUb, dstUb, this->partRoundDhwInp * this->blockLength);
-            PipeBarrier<PIPE_V>();
-        }
+        PaddingCommon<T>(srcUb, dstUb,
+                         {static_cast<int64_t>(pDL), static_cast<int64_t>(partDWoPad),
+                          static_cast<int64_t>(this->blockLength), static_cast<int64_t>(this->partHwInp)},
+                         this->minFloat, static_cast<int64_t>(this->partRoundDhwInp) * this->blockLength);
 
         if (pDR != 0) {
             Duplicate<T>(srcUb[(partDWoPad + pDL) * this->partHwInp * this->blockLength], this->minFloat,
@@ -1098,17 +1095,14 @@ protected:
                                     const uint32_t srcStride = 0)
     {
         if (pHL != 0 || pHR != 0) {
-            Duplicate<T>(dstUb, this->minFloat, this->partRoundDhwInp * this->blockLength);
-            PipeBarrier<PIPE_V>();
-
             DataCopyParams padParams = {
                 static_cast<uint16_t>(partDWoPad), static_cast<uint16_t>(partHWoPad * this->roundW),
                 static_cast<uint16_t>(srcStride), static_cast<uint16_t>(this->partHwInp - partHWoPad * this->roundW)};
-            DataCopy(dstUb[pHL * this->roundW * this->blockLength], srcUb, padParams);
-            PipeBarrier<PIPE_V>();
-
-            DataCopy(srcUb, dstUb, this->partRoundDhwInp * this->blockLength);
-            PipeBarrier<PIPE_V>();
+            PaddingCommonWithParams<T>(srcUb, dstUb,
+                                       {static_cast<int64_t>(pHL), 0, static_cast<int64_t>(this->blockLength),
+                                        static_cast<int64_t>(this->roundW)},
+                                       this->minFloat, static_cast<int64_t>(this->partRoundDhwInp) * this->blockLength,
+                                       padParams);
         }
     }
 
@@ -1117,18 +1111,12 @@ protected:
                                     const uint32_t pWR)
     {
         if (pWL != 0 || pWR != 0) {
-            Duplicate<T>(dstUb, this->minFloat, this->partRoundDhwInp * this->blockLength);
-            PipeBarrier<PIPE_V>();
-
             DataCopyParams padParams = {static_cast<uint16_t>(partDWoPad * partHWoPad),
                                         static_cast<uint16_t>(partWWoPad), 0,
                                         static_cast<uint16_t>(this->roundW - partWWoPad)};
-
-            DataCopy(dstUb[pWL * this->blockLength], srcUb, padParams);
-            PipeBarrier<PIPE_V>();
-
-            DataCopy(srcUb, dstUb, this->partRoundDhwInp * this->blockLength);
-            PipeBarrier<PIPE_V>();
+            PaddingCommonWithParams<T>(
+                srcUb, dstUb, {static_cast<int64_t>(pWL), 0, static_cast<int64_t>(this->blockLength), 1},
+                this->minFloat, static_cast<int64_t>(this->partRoundDhwInp) * this->blockLength, padParams);
         }
     }
 };

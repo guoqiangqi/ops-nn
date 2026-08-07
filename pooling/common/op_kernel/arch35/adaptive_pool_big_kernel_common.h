@@ -91,6 +91,59 @@ __aicore__ inline void UpdateSum(MicroAPI::RegTensor<U>& res, const __local_mem_
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
 }
 
+template <int32_t SPLIT_MODE, typename T, typename U>
+__aicore__ inline void ComputeSumCommon(LocalTensor<T> xLocal, TBuf<QuePosition::VECCALC>& storeAddUB,
+                                        int64_t dataCount)
+{
+    LocalTensor<U> storeAddLocal = storeAddUB.template Get<U>();
+    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    __local_mem__ U* storeLocalAddr = (__local_mem__ U*)storeAddLocal.GetPhyAddr();
+
+    uint32_t repeatCount = platform::GetVRegSize() / sizeof(U);
+    uint16_t repeatTimes = ops::CeilDiv(static_cast<uint32_t>(dataCount), repeatCount);
+    uint32_t dataCount_ = dataCount;
+
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<U> vd0;
+        MicroAPI::RegTensor<U> vd1;
+        MicroAPI::RegTensor<U> res;
+        MicroAPI::MaskReg sumMask = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
+        MicroAPI::Duplicate(res, static_cast<U>(0));
+        for (uint16_t i = 0; i < repeatTimes; i++) {
+            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(dataCount_);
+            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatCount);
+            LoadXLocalToReg<T, U>(xLocalAddr, vd0, p0, offset);
+            MicroAPI::ReduceSum(vd1, vd0, p0);
+            MicroAPI::Add(res, res, vd1, sumMask);
+        }
+        if constexpr (SPLIT_MODE != 0) {
+            UpdateSum<U>(res, storeLocalAddr, 0);
+        }
+        StoreOneValue<U, U>(storeLocalAddr, res, sumMask, 0);
+    }
+}
+
+template <typename KernelT, typename T>
+__aicore__ inline void TransInputCommon(KernelT& kernel, TQue<QuePosition::VECIN, BUFFER_NUM>& inputQue,
+                                        TQue<QuePosition::VECOUT, BUFFER_NUM>& transQue, uint32_t rowNum,
+                                        uint32_t colNum)
+{
+    LocalTensor<T> srcLocal = inputQue.template DeQue<T>();
+    LocalTensor<T> dstLocal = transQue.template AllocTensor<T>();
+
+    if constexpr (IsSameType<T, float>::value) {
+        kernel.template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
+    } else {
+        kernel.TransposeB16(dstLocal, srcLocal, rowNum, colNum);
+    }
+
+    PIPE_V_S();
+
+    inputQue.FreeTensor(srcLocal);
+    transQue.EnQue(dstLocal);
+}
+
 } // namespace PoolCommon
 
 #endif // ADAPTIVE_POOL_BIG_KERNEL_COMMON_H_

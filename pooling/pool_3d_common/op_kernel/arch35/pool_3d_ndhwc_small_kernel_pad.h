@@ -22,6 +22,7 @@
 #include "../inc/kernel_utils.h"
 #include "gather_index_impl.h"
 #include "scatter_index_impl.h"
+#include "../../../common/op_kernel/arch35/pool_2d_copy_common.h"
 
 namespace Pool3D {
 using namespace AscendC;
@@ -441,14 +442,7 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::CopyMaxOu
                                                                                   int64_t blockCount, int64_t blockLen,
                                                                                   int64_t channels)
 {
-    LocalTensor<T> maxOutLocal = maxUBOutput_.DeQue<T>();
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = (n * blockCount * blockLen * channels) * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad<T>(maxGm_[offset], maxOutLocal, extParams);
-    maxUBOutput_.FreeTensor<T>(maxOutLocal);
+    PoolCommon::CopyMaxOutCommon(maxUBOutput_, maxGm_, {offset, n, blockCount, blockLen, channels});
 }
 
 template <typename T, int32_t OP_TYPE, bool OUT_DIV>
