@@ -729,33 +729,6 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
             }
         }
 
-        if (pValue <= 0.0f) {
-            if (kValue <= 0) {
-                uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
-                uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
-                for (uint32_t tIdx = 0; tIdx < tileTimes; tIdx++) {
-                    uint32_t curLen = (tIdx == tileTimes - 1) ? tileTail : cmpSelTileLength;
-                    int64_t gmOff = batchGmBase + static_cast<int64_t>(tIdx) * cmpSelTileLength;
-                    DataCopyPad(cmpLogitsLocal, mGmLogits_[gmOff],
-                                {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
-                    MTE2ToVSync();
-                    VToMTE3Sync();
-                    DataCopyPad(mGmOut_[gmOff], cmpLogitsLocal,
-                                {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0});
-                    MTE3ToMTE2Sync();
-                }
-            } else {
-                if (static_cast<uint32_t>(kValue) <= scatterLength) {
-                    FillNegInfAndScatterTopK(batchGmBase, sortedBase, kValue);
-                } else {
-                    inputT kthValRaw = mGmSortedValue_[sortedBase + vocabSize_ - kValue].GetValue(0);
-                    CompareSelectOnLogits(batchGmBase, kthValRaw, true);
-                    CopyOutLast(batchGmBase, sortedBase);
-                }
-            }
-            continue;
-        }
-
         if (kValue > 0 && static_cast<uint32_t>(kValue) <= scatterLength &&
             (vocabSize_ - kthStartIdx) <= softmaxLength) {
             constexpr uint32_t DATA_PER_BLOCK = BLOCK_BYTES / sizeof(inputT);

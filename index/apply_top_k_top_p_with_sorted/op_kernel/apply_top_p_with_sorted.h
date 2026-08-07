@@ -339,23 +339,6 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::CompareSelect
 
     GetPValue(batchIdx);
 
-    if (pValue <= 0.0f) {
-        uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
-        uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
-        for (uint32_t tIdx = 0; tIdx < tileTimes; tIdx++) {
-            uint32_t curLen = (tIdx == tileTimes - 1) ? tileTail : cmpSelTileLength;
-            int64_t gmOff = batchGmBase + static_cast<int64_t>(tIdx) * cmpSelTileLength;
-            DataCopyPad(cmpSelLogitsLocal, mGmLogits_[gmOff],
-                        {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
-            MTE2ToVSync();
-            VToMTE3Sync();
-            DataCopyPad(mGmOut_[gmOff], cmpSelLogitsLocal,
-                        {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0});
-            MTE3ToMTE2Sync();
-        }
-        return;
-    }
-
     // Find firstIndex from cumsum in workspace (softMaxGm)
     uint32_t firstIndex = vocabSize_;
     uint32_t searchTimes = CeilDiv(vocabSize_, scatterLength);
@@ -572,43 +555,6 @@ __aicore__ inline void ApplyTopPWithSorted<inputT, calT, outputT>::ProcessTopP()
                 MTE3ToMTE2Sync();
             }
             if (!useCompareSelect_) {
-                CopyOutLastValue(loopBatch);
-            }
-            continue;
-        }
-
-        float curPValue;
-        if constexpr (IsSameType<inputT, float>::value) {
-            curPValue = float(1.0) - mGmP_[batchOffset_ + loopBatch].GetValue(0);
-        } else if constexpr (IsSameType<inputT, half>::value) {
-            curPValue = float(1.0) - static_cast<float>(mGmP_[batchOffset_ + loopBatch].GetValue(0));
-        } else {
-            curPValue = float(1.0) - ToFloat(mGmP_[batchOffset_ + loopBatch].GetValue(0));
-        }
-        if (curPValue <= 0.0f) {
-            if (!useCompareSelect_) {
-                uint32_t loopDataNum = softmaxLength;
-                for (uint32_t loopInner = 0; loopInner < lineSfLoopTimes; loopInner++) {
-                    int64_t currentGmIdx = baseGmIdx_ + loopInner * softmaxLength;
-                    if (loopInner == (lineSfLoopTimes - 1))
-                        loopDataNum = softmaxLengthTail;
-                    if constexpr (IsSameType<inputT, float>::value) {
-                        Duplicate(outInfLocal.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, loopDataNum);
-                    } else if constexpr (IsSameType<inputT, half>::value) {
-                        Duplicate(outInfLocal.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, loopDataNum);
-                    } else {
-                        Duplicate(outInfLocal.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, loopDataNum);
-                    }
-                    VToMTE3Sync();
-                    DataCopyPad(mGmOut_[currentGmIdx], outInfLocal,
-                                {1, static_cast<uint32_t>(loopDataNum * sizeof(inputT)), 0, 0, 0});
-                    MTE3ToMTE2Sync();
-                    Duplicate(softMaxResLocal, 2.0f, loopDataNum);
-                    VToMTE3Sync();
-                    DataCopyPad(softMaxGm[currentGmIdx], softMaxResLocal,
-                                {1, static_cast<uint32_t>(loopDataNum * sizeof(float)), 0, 0, 0});
-                    MTE3ToMTE2Sync();
-                }
                 CopyOutLastValue(loopBatch);
             }
             continue;
