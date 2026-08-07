@@ -693,6 +693,31 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
 {
     // torch非连续转连续处理
     CHECK_RET(CheckRequiredTensorsNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckInputOutDims(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    // 空tensor校验：合法2D输入中m=0或n=0时直接返回成功，需在InferGroupSize和CheckParams之前执行，
+    // 否则CheckMKN会拒绝m<=0/n<=0，InferGroupSize也可能因scaleSize=0而失败，导致此分支不可达。
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        auto x1DimNum = params.x1->GetViewShape().GetDimNum();
+        auto x2DimNum = params.x2->GetViewShape().GetDimNum();
+        if (x1DimNum >= static_cast<int64_t>(PENULTIMATE_DIM) && x2DimNum >= static_cast<int64_t>(PENULTIMATE_DIM)) {
+            auto inputSizeM = params.transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - 1) :
+                                                   params.x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
+            auto inputSizeN = params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
+                                                   params.x2->GetViewShape().GetDim(x2DimNum - 1);
+            if (static_cast<ge::Format>(ge::GetPrimaryFormat(params.x2->GetStorageFormat())) ==
+                Format::FORMAT_FRACTAL_NZ) {
+                if (inputSizeM == 0) {
+                    OP_LOGD("aclnnQuantBatchMatmulInplaceAdd nz m=0");
+                    return ACLNN_SUCCESS;
+                }
+            } else {
+                if (inputSizeM == 0 || inputSizeN == 0) {
+                    OP_LOGD("aclnnQuantBatchMatmulInplaceAdd nd m/n=0");
+                    return ACLNN_SUCCESS;
+                }
+            }
+        }
+    }
     auto x2ScaleNd = SetTensorToNDFormat(params.x2Scale);
     CHECK_RET(x2ScaleNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto x1ScaleNd = SetTensorToNDFormat(params.x1ScaleOptional);
@@ -711,26 +736,6 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     bool transposeX1 = QBMMIAGetTransposeAttrValue(params.x1, params.transposeX1, true);
     bool transposeX2 = QBMMIAGetTransposeAttrValue(params.x2, params.transposeX2, true);
-    // 空tensor校验
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
-        auto x1DimNum = params.x1->GetViewShape().GetDimNum();
-        auto inputSizeM = transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - 1) :
-                                        params.x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
-        auto x2DimNum = params.x2->GetViewShape().GetDimNum();
-        auto inputSizeN = transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
-                                        params.x2->GetViewShape().GetDim(x2DimNum - 1);
-        if (static_cast<ge::Format>(ge::GetPrimaryFormat(params.x2->GetStorageFormat())) == Format::FORMAT_FRACTAL_NZ) {
-            if (inputSizeM == 0) {
-                OP_LOGD("aclnnQuantBatchMatmulInplaceAdd nz m=0");
-                return ACLNN_SUCCESS;
-            }
-        } else {
-            if (inputSizeM == 0 || inputSizeN == 0) {
-                OP_LOGD("aclnnQuantBatchMatmulInplaceAdd nd m/n=0");
-                return ACLNN_SUCCESS;
-            }
-        }
-    }
     // Invoke l0 operator QuantBatchMatmulInplaceAdd for calculation.
     auto result = l0op::QuantBatchMatmulInplaceAdd(params.x1, params.x2, params.x2Scale, params.yRef,
                                                    params.x1ScaleOptional, transposeX1, transposeX2, params.groupSize,
