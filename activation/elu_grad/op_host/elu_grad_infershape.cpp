@@ -14,10 +14,13 @@
  */
 #include "infershape_broadcast_util.h"
 #include "register/op_impl_registry.h"
+#include "op_host/infershape_util.h"
 using namespace Ops::Base;
 
 namespace ops {
 static ge::graphStatus InferShape4EluGrad(gert::InferShapeContext* context) { return InferShape4Broadcast(context); }
 
-IMPL_OP_INFERSHAPE(EluGrad).InferShape(InferShape4EluGrad);
+
+
+IMPL_OP_INFERSHAPE(EluGrad).InferShape(InferShape4EluGrad).InferDataType(Ops::Base::InferDataType4Elewise);
 } // namespace ops

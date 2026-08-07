@@ -16,6 +16,7 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "op_common/op_host/infershape_elewise_util.h"
+#include "op_host/infershape_util.h"
 
 using namespace ge;
 namespace ops {
@@ -25,5 +26,7 @@ static ge::graphStatus InferShape4GeluV2(gert::InferShapeContext* context)
     return Ops::Base::InferShape4Elewise(context);
 }
 
-IMPL_OP_INFERSHAPE(GeluV2).InferShape(InferShape4GeluV2);
+
+
+IMPL_OP_INFERSHAPE(GeluV2).InferShape(InferShape4GeluV2).InferDataType(Ops::Base::InferDataType4Elewise);
 } // namespace ops

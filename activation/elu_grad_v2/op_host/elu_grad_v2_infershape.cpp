@@ -14,6 +14,7 @@
  */
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "op_host/infershape_util.h"
 
 using namespace ge;
 
@@ -37,5 +38,7 @@ static ge::graphStatus InferShape4EluGradV2(gert::InferShapeContext* context)
     return CopyShapeInputToOutputWithIdx(context, INPUT_INDEX, OUTPUT_INDEX);
 }
 
-IMPL_OP_INFERSHAPE(EluGradV2).InferShape(InferShape4EluGradV2);
+
+
+IMPL_OP_INFERSHAPE(EluGradV2).InferShape(InferShape4EluGradV2).InferDataType(Ops::Base::InferDataType4Elewise);
 } // namespace ops

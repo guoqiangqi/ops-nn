@@ -11,6 +11,7 @@
 #include "op_host/infershape_broadcast_util.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "op_host/infershape_util.h"
 
 using namespace ge;
 namespace ops {
@@ -45,5 +46,7 @@ static ge::graphStatus InferShape4FastGeluGrad(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(FastGeluGrad).InferShape(InferShape4FastGeluGrad);
+
+
+IMPL_OP_INFERSHAPE(FastGeluGrad).InferShape(InferShape4FastGeluGrad).InferDataType(Ops::Base::InferDataType4Elewise);
 } // namespace ops
