@@ -23,6 +23,7 @@
 #include "../../../inc/macro.h"
 
 namespace Convolution3DBackpropFunc {
+// 同步事件id
 constexpr event_t EVENT_ID_L1_A1_PING = static_cast<event_t>(0);
 constexpr event_t EVENT_ID_L1_A1_PONG = static_cast<event_t>(1);
 constexpr event_t EVENT_ID_L1_B1_PING = static_cast<event_t>(2);
@@ -31,25 +32,19 @@ constexpr event_t EVENT_ID_L1_B1_PONG = static_cast<event_t>(3);
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, bool flag)
 {
-    return flag ? self->ctx.a1Ping_.template Get<typename Intf::SrcAT>()
-                : self->ctx.a1Pong_.template Get<typename Intf::SrcAT>();
+    return flag ? self->ctx.a1Ping_.template Get<typename Intf::SrcAT>() :
+                  self->ctx.a1Pong_.template Get<typename Intf::SrcAT>();
 }
 
-__aicore__ inline event_t GetA1EventIdByFlag(bool flag)
-{
-    return flag ? EVENT_ID_L1_A1_PING : EVENT_ID_L1_A1_PONG;
-}
+__aicore__ inline event_t GetA1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_A1_PING : EVENT_ID_L1_A1_PONG; }
 
-__aicore__ inline event_t GetB1EventIdByFlag(bool flag)
-{
-    return flag ? EVENT_ID_L1_B1_PING : EVENT_ID_L1_B1_PONG;
-}
+__aicore__ inline event_t GetB1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_B1_PING : EVENT_ID_L1_B1_PONG; }
 
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1TbufByFlag(Intf* self, bool flag)
 {
-    return flag ? self->ctx.b1Ping_.template Get<typename Intf::SrcBT>()
-                : self->ctx.b1Pong_.template Get<typename Intf::SrcBT>();
+    return flag ? self->ctx.b1Ping_.template Get<typename Intf::SrcBT>() :
+                  self->ctx.b1Pong_.template Get<typename Intf::SrcBT>();
 }
 } // namespace Convolution3DBackpropFunc
 
@@ -331,7 +326,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             l0PingPongFlag ^= self->ctx.enableL0PingPong_;
         }
         CalcL0KIdx<Intf>(self, l0aKIdx, l0bKIdx, curStepKa, curStepKb, self->ctx.a1PingPongFlag_,
-                   self->ctx.b1PingPongFlag_);
+                         self->ctx.b1PingPongFlag_);
     }
 }
 

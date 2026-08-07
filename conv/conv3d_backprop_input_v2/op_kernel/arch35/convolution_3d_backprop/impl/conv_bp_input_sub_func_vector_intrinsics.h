@@ -62,7 +62,7 @@ __simd_vf__ inline void InterleaveKernelSplit1x1(__ubuf__ ReDstT* src0Ptr, __ubu
 
 template <class IndexT>
 __simd_vf__ inline void ExpandGatherIdxByStride(__ubuf__ IndexT* idxAddr, uint16_t repeatTimes, uint16_t numPerRepeat,
-                                                 uint16_t initialDstOffset, uint32_t mask, IndexT cinStride)
+                                                uint16_t initialDstOffset, uint32_t mask, IndexT cinStride)
 {
     AscendC::Reg::RegTensor<IndexT> idxReg;
     AscendC::Reg::LoadAlign<IndexT>(idxReg, idxAddr);
@@ -114,7 +114,6 @@ __simd_vf__ inline void GatherDn2Nz4C04(__ubuf__ IndexT* idxAddr, __ubuf__ SrcBT
     AscendC::Reg::RegTensor<SrcBT> gatherReg;
     AscendC::Reg::RegTensor<IndexT> idxReg;
     AscendC::Reg::MaskReg maskReg = AscendC::Reg::CreateMask<SrcBT, AscendC::Reg::MaskPattern::ALL>();
-
     // copy index from ub to reg
     AscendC::Reg::LoadAlign<IndexT>(idxReg, idxAddr);
 
