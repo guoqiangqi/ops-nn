@@ -564,7 +564,11 @@ private:
         pipe_->InitBuffer(idx32Buf, idx32Aligned * sizeof(int32_t));
 
         for (int64_t t = blockIdx; t < numTasks; t += coreNum) {
-            for (int64_t r = 0; r < rowsPerTask; r++) {
+            int64_t rowsThisTask = rowsPerTask;
+            if ((t == rounds_ - 1) && (roundsTail_ > 0)) {
+                rowsThisTask = roundsTail_;
+            }
+            for (int64_t r = 0; r < rowsThisTask; r++) {
                 int64_t row = t * rowsPerTask + r;
                 int64_t indicesGmOff = row * indicesAxis;
                 int64_t preIdx = row;
