@@ -884,6 +884,7 @@ static ge::graphStatus ActULQClampMaxGradTilingFunc(gert::TilingContext* context
 {
     OP_LOGI(context->GetNodeName(), "Enter ActULQClampMaxGradTilingFunc");
     OP_LOGD(context, "Begin ActULQClampMaxGradTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     Ctx ctx;
 
     OP_CHECK_IF(GetPlatformInfo(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
@@ -919,6 +920,9 @@ static ge::graphStatus ActULQClampMaxGradTilingFunc(gert::TilingContext* context
     context->SetBlockDim(static_cast<uint32_t>(std::max(ctx.usedCoreNum, 1)));
 
     OP_CHECK_IF(SetWorkspaceSize(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    auto* tdLog = context->GetTilingData<ActULQClampMaxGradTilingData>();
+    OP_LOGI(context->GetNodeName(), "[TilingData] axisNum=%d, usedCoreNum=%d, aUbFactor=%ld, rUbFactor=%ld, rLoopCntTotal=%ld",
+            tdLog->axisNum, tdLog->usedCoreNum, tdLog->aUbFactor, tdLog->rUbFactor, tdLog->rLoopCntTotal);
     return ge::GRAPH_SUCCESS;
 }
 

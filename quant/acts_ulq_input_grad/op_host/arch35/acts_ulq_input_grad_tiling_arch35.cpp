@@ -219,6 +219,7 @@ static ge::graphStatus CalcTilingData(gert::TilingContext* context, ActsULQInput
 
 static ge::graphStatus ActsULQInputGradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // 1、平台信息
     uint64_t ubSize = 0;
     int64_t availableCoreNum = 0;
@@ -268,6 +269,8 @@ static ge::graphStatus ActsULQInputGradTilingFunc(gert::TilingContext* context)
     // （dtype 维度由 def 驱动的 DTYPE_* 宏承担，tiling_key 不再编码 dtype）。
     uint32_t bufferMode = 1; // 双缓冲流水
     ASCENDC_TPL_SEL_PARAM(context, bufferMode);
+    OP_LOGI(context->GetNodeName(), "[TilingData] dim0=%ld, coreNum=%d, blockFormer=%ld, blockNum=%ld, ubFormer=%ld",
+            tiling->dim0, tiling->coreNum, tiling->blockFormer, tiling->blockNum, tiling->ubFormer);
     return ge::GRAPH_SUCCESS;
 }
 
