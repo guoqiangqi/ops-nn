@@ -1005,7 +1005,7 @@ TEST_F(EinsumPassTest, verifyDynamicAbcdAdbe2AcbeTopology)
     GNode bmmNode;
     ASSERT_TRUE(FindFirstNodeByType(graph, "BatchMatMul", bmmNode));
     EXPECT_TRUE(CheckMatMulAdj(bmmNode, false, false));
-    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {-1, 30, 20, 50}));
+    EXPECT_TRUE(CheckNodeOutputShape(bmmNode, {-1, 20, 30, 50}));
     GNode finalNode;
     ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
     EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 30, 20, 50}));
