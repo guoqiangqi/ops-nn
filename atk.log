@@ -1,0 +1,91 @@
+[2026-08-04 10:51:37,513] [INFO] [MainProcess] [73234] [decorators.py:34]  aclnn_gru_backward is already registered, repeated registration will coverage it, new module path is gen
+[2026-08-04 10:51:37,648] [INFO] [MainProcess] [73234] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-04 10:51:37,651] [INFO] [MainProcess] [73234] [decorators.py:34]  Generate Case cost time: 0.0965 s
+[2026-08-04 10:51:37,651] [INFO] [MainProcess] [73234] [decorators.py:34]  Case Metrics: {'oversize_case': False, 'shape_intervals': [[267542388, 0.0], [26754239, 0.0], [2675424, 0.1]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-04 10:51:37,684] [INFO] [MainProcess] [73234] [decorators.py:34]  save case json file: result/aclnnGruBackward/json/all_aclnnGruBackward.json
+[2026-08-04 10:51:37,738] [INFO] [MainProcess] [73234] [decorators.py:34]  save case excel file: result/aclnnGruBackward/excel/aclnnGruBackward20260804105137.xlsx
+[2026-08-04 10:51:37,754] [INFO] [MainProcess] [73234] [decorators.py:34]  save case csv file: result/aclnnGruBackward/csv/aclnnGruBackward.csv
+[2026-08-04 10:53:40,506] [INFO] [MainProcess] [74901] [decorators.py:34]  aclnn_gru_backward is already registered, repeated registration will coverage it, new module path is gen
+[2026-08-04 10:53:40,642] [INFO] [MainProcess] [74901] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-04 10:53:40,645] [INFO] [MainProcess] [74901] [decorators.py:34]  Generate Case cost time: 0.0987 s
+[2026-08-04 10:53:40,646] [INFO] [MainProcess] [74901] [decorators.py:34]  Case Metrics: {'oversize_case': False, 'shape_intervals': [[267542388, 0.0], [26754239, 0.0], [2675424, 0.1]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-04 10:53:40,671] [INFO] [MainProcess] [74901] [decorators.py:34]  save case json file: result/aclnnGruBackward/json/all_aclnnGruBackward.json
+[2026-08-04 10:53:40,723] [INFO] [MainProcess] [74901] [decorators.py:34]  save case excel file: result/aclnnGruBackward/excel/aclnnGruBackward20260804105340.xlsx
+[2026-08-04 10:53:40,739] [INFO] [MainProcess] [74901] [decorators.py:34]  save case csv file: result/aclnnGruBackward/csv/aclnnGruBackward.csv
+[2026-08-05 01:23:23,166] [INFO] [MainProcess] [2272] [decorators.py:34]  aclnn_gru_backward is already registered, repeated registration will coverage it, new module path is gen
+[2026-08-05 01:23:23,408] [INFO] [MainProcess] [2272] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-05 01:23:23,412] [INFO] [MainProcess] [2272] [decorators.py:34]  Generate Case cost time: 0.2040 s
+[2026-08-05 01:23:23,412] [INFO] [MainProcess] [2272] [decorators.py:34]  Case Metrics: {'oversize_case': False, 'shape_intervals': [[267542388, 0.0], [26754239, 0.05], [2675424, 0.35]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-05 01:23:23,444] [INFO] [MainProcess] [2272] [decorators.py:34]  save case json file: result/aclnnGruBackward/json/all_aclnnGruBackward.json
+[2026-08-05 01:23:23,509] [INFO] [MainProcess] [2272] [decorators.py:34]  save case excel file: result/aclnnGruBackward/excel/aclnnGruBackward20260805012323.xlsx
+[2026-08-05 01:23:23,526] [INFO] [MainProcess] [2272] [decorators.py:34]  save case csv file: result/aclnnGruBackward/csv/aclnnGruBackward.csv
+[2026-08-05 02:11:30,330] [INFO] [MainProcess] [15583] [decorators.py:34]  aclnn_gru_backward is already registered, repeated registration will coverage it, new module path is gen
+[2026-08-05 02:11:30,610] [INFO] [MainProcess] [15583] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-05 02:11:30,616] [INFO] [MainProcess] [15583] [decorators.py:34]  Generate Case cost time: 0.2439 s
+[2026-08-05 02:11:30,616] [INFO] [MainProcess] [15583] [decorators.py:34]  Case Metrics: {'oversize_case': False, 'shape_intervals': [[267542388, 0.0], [26754239, 0.05], [2675424, 0.25]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-05 02:11:30,649] [INFO] [MainProcess] [15583] [decorators.py:34]  save case json file: result/aclnnGruBackward/json/all_aclnnGruBackward.json
+[2026-08-05 02:11:30,722] [INFO] [MainProcess] [15583] [decorators.py:34]  save case excel file: result/aclnnGruBackward/excel/aclnnGruBackward20260805021130.xlsx
+[2026-08-05 02:11:30,743] [INFO] [MainProcess] [15583] [decorators.py:34]  save case csv file: result/aclnnGruBackward/csv/aclnnGruBackward.csv
+[2026-08-05 02:39:02,888] [INFO] [MainProcess] [25041] [decorators.py:34]  aclnn_gru_backward is already registered, repeated registration will coverage it, new module path is gen
+[2026-08-05 02:39:03,141] [INFO] [MainProcess] [25041] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-05 02:39:03,146] [INFO] [MainProcess] [25041] [decorators.py:34]  Generate Case cost time: 0.2164 s
+[2026-08-05 02:39:03,147] [INFO] [MainProcess] [25041] [decorators.py:34]  Case Metrics: {'oversize_case': False, 'shape_intervals': [[267542388, 0.0], [26754239, 0.05], [2675424, 0.2]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-05 02:39:03,177] [INFO] [MainProcess] [25041] [decorators.py:34]  save case json file: result/aclnnGruBackward/json/all_aclnnGruBackward.json
+[2026-08-05 02:39:03,244] [INFO] [MainProcess] [25041] [decorators.py:34]  save case excel file: result/aclnnGruBackward/excel/aclnnGruBackward20260805023902.xlsx
+[2026-08-05 02:39:03,263] [INFO] [MainProcess] [25041] [decorators.py:34]  save case csv file: result/aclnnGruBackward/csv/aclnnGruBackward.csv
+[2026-08-05 02:52:06,323] [INFO] [MainProcess] [30222] [decorators.py:34]  aclnn_gru_backward is already registered, repeated registration will coverage it, new module path is gen
+[2026-08-05 02:52:06,577] [INFO] [MainProcess] [30222] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-05 02:52:06,581] [INFO] [MainProcess] [30222] [decorators.py:34]  Generate Case cost time: 0.2157 s
+[2026-08-05 02:52:06,582] [INFO] [MainProcess] [30222] [decorators.py:34]  Case Metrics: {'oversize_case': False, 'shape_intervals': [[267542388, 0.05], [26754239, 0.1], [2675424, 0.35]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-05 02:52:06,611] [INFO] [MainProcess] [30222] [decorators.py:34]  save case json file: result/aclnnGruBackward/json/all_aclnnGruBackward.json
+[2026-08-05 02:52:06,679] [INFO] [MainProcess] [30222] [decorators.py:34]  save case excel file: result/aclnnGruBackward/excel/aclnnGruBackward20260805025206.xlsx
+[2026-08-05 02:52:06,699] [INFO] [MainProcess] [30222] [decorators.py:34]  save case csv file: result/aclnnGruBackward/csv/aclnnGruBackward.csv
+[2026-08-05 06:23:46,627] [INFO] [MainProcess] [52302] [decorators.py:34]  aclnn_gru_backward is already registered, repeated registration will coverage it, new module path is gen
+[2026-08-05 06:23:46,909] [INFO] [MainProcess] [52302] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-05 06:23:46,916] [INFO] [MainProcess] [52302] [decorators.py:34]  Generate Case cost time: 0.2440 s
+[2026-08-05 06:23:46,917] [INFO] [MainProcess] [52302] [decorators.py:34]  Case Metrics: {'oversize_case': False, 'shape_intervals': [[267542388, 0.0], [26754239, 0.05], [2675424, 0.25]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-05 06:23:46,958] [INFO] [MainProcess] [52302] [decorators.py:34]  save case json file: result/aclnnGruBackward/json/all_aclnnGruBackward.json
+[2026-08-05 06:23:47,033] [INFO] [MainProcess] [52302] [decorators.py:34]  save case excel file: result/aclnnGruBackward/excel/aclnnGruBackward20260805062346.xlsx
+[2026-08-05 06:23:47,053] [INFO] [MainProcess] [52302] [decorators.py:34]  save case csv file: result/aclnnGruBackward/csv/aclnnGruBackward.csv
+[2026-08-05 06:37:05,040] [INFO] [MainProcess] [60335] [decorators.py:34]  aclnn_gru_backward is already registered, repeated registration will coverage it, new module path is gen
+[2026-08-05 06:37:05,307] [INFO] [MainProcess] [60335] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-05 06:37:05,312] [INFO] [MainProcess] [60335] [decorators.py:34]  Generate Case cost time: 0.2286 s
+[2026-08-05 06:37:05,312] [INFO] [MainProcess] [60335] [decorators.py:34]  Case Metrics: {'oversize_case': False, 'shape_intervals': [[267542388, 0.05], [26754239, 0.1], [2675424, 0.35]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-05 06:37:05,340] [INFO] [MainProcess] [60335] [decorators.py:34]  save case json file: result/aclnnGruBackward/json/all_aclnnGruBackward.json
+[2026-08-05 06:37:05,404] [INFO] [MainProcess] [60335] [decorators.py:34]  save case excel file: result/aclnnGruBackward/excel/aclnnGruBackward20260805063705.xlsx
+[2026-08-05 06:37:05,421] [INFO] [MainProcess] [60335] [decorators.py:34]  save case csv file: result/aclnnGruBackward/csv/aclnnGruBackward.csv
+[2026-08-05 06:42:29,741] [INFO] [MainProcess] [63352] [decorators.py:34]  aclnn_gru_backward is already registered, repeated registration will coverage it, new module path is gen
+[2026-08-05 06:42:30,035] [INFO] [MainProcess] [63352] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-05 06:42:30,044] [INFO] [MainProcess] [63352] [decorators.py:34]  Generate Case cost time: 0.2595 s
+[2026-08-05 06:42:30,045] [INFO] [MainProcess] [63352] [decorators.py:34]  Case Metrics: {'oversize_case': False, 'shape_intervals': [[267542388, 0.0], [26754239, 0.1], [2675424, 0.35]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-05 06:42:30,091] [INFO] [MainProcess] [63352] [decorators.py:34]  save case json file: result/aclnnGruBackward/json/all_aclnnGruBackward.json
+[2026-08-05 06:42:30,177] [INFO] [MainProcess] [63352] [decorators.py:34]  save case excel file: result/aclnnGruBackward/excel/aclnnGruBackward20260805064229.xlsx
+[2026-08-05 06:42:30,206] [INFO] [MainProcess] [63352] [decorators.py:34]  save case csv file: result/aclnnGruBackward/csv/aclnnGruBackward.csv
+[2026-08-05 06:44:18,031] [INFO] [MainProcess] [63989] [decorators.py:34]  aclnn_gru_backward is already registered, repeated registration will coverage it, new module path is gen
+[2026-08-05 06:44:18,306] [INFO] [MainProcess] [63989] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-05 06:44:18,314] [INFO] [MainProcess] [63989] [decorators.py:34]  Generate Case cost time: 0.2393 s
+[2026-08-05 06:44:18,315] [INFO] [MainProcess] [63989] [decorators.py:34]  Case Metrics: {'oversize_case': False, 'shape_intervals': [[267542388, 0.0], [26754239, 0.1], [2675424, 0.2]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-05 06:44:18,353] [INFO] [MainProcess] [63989] [decorators.py:34]  save case json file: result/aclnnGruBackward/json/all_aclnnGruBackward.json
+[2026-08-05 06:44:18,431] [INFO] [MainProcess] [63989] [decorators.py:34]  save case excel file: result/aclnnGruBackward/excel/aclnnGruBackward20260805064418.xlsx
+[2026-08-05 06:44:18,456] [INFO] [MainProcess] [63989] [decorators.py:34]  save case csv file: result/aclnnGruBackward/csv/aclnnGruBackward.csv
+[2026-08-05 06:54:46,968] [INFO] [MainProcess] [68496] [decorators.py:34]  aclnn_gru_backward is already registered, repeated registration will coverage it, new module path is gen
+[2026-08-05 06:54:51,692] [INFO] [MainProcess] [68496] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-05 06:54:51,839] [INFO] [MainProcess] [68496] [decorators.py:34]  Generate Case cost time: 4.7821 s
+[2026-08-05 06:54:51,839] [INFO] [MainProcess] [68496] [decorators.py:34]  Case Metrics: {'oversize_case': True, 'shape_intervals': [[267542388, 0.0225], [26754239, 0.105], [2675424, 0.2975]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-05 06:54:52,661] [INFO] [MainProcess] [68496] [decorators.py:34]  save case json file: result/aclnnGruBackward/json/all_aclnnGruBackward.json
+[2026-08-05 06:54:53,889] [INFO] [MainProcess] [68496] [decorators.py:34]  save case excel file: result/aclnnGruBackward/excel/aclnnGruBackward20260805065447.xlsx
+[2026-08-05 06:54:54,157] [INFO] [MainProcess] [68496] [decorators.py:34]  save case csv file: result/aclnnGruBackward/csv/aclnnGruBackward.csv
+[2026-08-05 06:57:37,519] [INFO] [MainProcess] [69332] [decorators.py:34]  aclnn_gru_backward is already registered, repeated registration will coverage it, new module path is gen
+[2026-08-05 06:57:42,056] [INFO] [MainProcess] [69332] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-05 06:57:42,202] [INFO] [MainProcess] [69332] [decorators.py:34]  Generate Case cost time: 4.5951 s
+[2026-08-05 06:57:42,203] [INFO] [MainProcess] [69332] [decorators.py:34]  Case Metrics: {'oversize_case': True, 'shape_intervals': [[267542388, 0.0225], [26754239, 0.105], [2675424, 0.2975]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-05 06:57:42,957] [INFO] [MainProcess] [69332] [decorators.py:34]  save case json file: result/aclnnGruBackward/json/all_aclnnGruBackward.json
+[2026-08-05 06:57:44,136] [INFO] [MainProcess] [69332] [decorators.py:34]  save case excel file: result/aclnnGruBackward/excel/aclnnGruBackward20260805065737.xlsx
+[2026-08-05 06:57:44,405] [INFO] [MainProcess] [69332] [decorators.py:34]  save case csv file: result/aclnnGruBackward/csv/aclnnGruBackward.csv
+[2026-08-05 07:03:34,680] [INFO] [MainProcess] [70566] [decorators.py:34]  aclnn_gru_backward is already registered, repeated registration will coverage it, new module path is gen
+[2026-08-05 07:03:39,432] [INFO] [MainProcess] [70566] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-05 07:03:39,593] [INFO] [MainProcess] [70566] [decorators.py:34]  Generate Case cost time: 4.8238 s
+[2026-08-05 07:03:39,593] [INFO] [MainProcess] [70566] [decorators.py:34]  Case Metrics: {'oversize_case': True, 'shape_intervals': [[267542388, 0.0225], [26754239, 0.105], [2675424, 0.2975]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-05 07:03:40,927] [INFO] [MainProcess] [70566] [decorators.py:34]  save case json file: result/aclnnGruBackward/json/all_aclnnGruBackward.json
+[2026-08-05 07:03:42,578] [INFO] [MainProcess] [70566] [decorators.py:34]  save case excel file: result/aclnnGruBackward/excel/aclnnGruBackward20260805070334.xlsx
+[2026-08-05 07:03:42,869] [INFO] [MainProcess] [70566] [decorators.py:34]  save case csv file: result/aclnnGruBackward/csv/aclnnGruBackward.csv
