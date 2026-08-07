@@ -722,7 +722,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 WaitFlag<HardEvent::V_M>(EVENT_ID0);
             }
 
-            bool initC = (loopK == 0);
+            /* Per-group fresh L0C: the group's K-fractals accumulate inside this
+             * single k=groupSize_ Mmad; VDEQ16 applies THIS group's scale, and
+             * cross-group accumulation happens in fp16 below (A2/A3 library
+             * semantics: L0C accumulation only within a group). */
+            bool initC = true;
             LocalTensor<int4b_t> l0a = l0aBuf_.Get<int4b_t>();
             Mmad(l0c, l0a, l0b, MmadParams(curSingleM, curSingleN, groupSize_, 0, false, initC));
 
