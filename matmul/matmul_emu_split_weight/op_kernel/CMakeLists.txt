@@ -9,12 +9,8 @@
 #-----------------------------------------------------------------------------
 
 add_kernel_sources(
-    SIMPLIFIED_KEY None
-    AUTO_SYNC false
-)
-
-add_kernel_sources(
     KERNEL_SRC arch35/matmul_emu_split_weight.cpp
+    SIMPLIFIED_KEY None
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
 )
