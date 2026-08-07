@@ -16,7 +16,7 @@
 #ifndef CONV2D_BACKPROP_FILTER_WINOGRAD_H
 #define CONV2D_BACKPROP_FILTER_WINOGRAD_H
 
-#include "conv3d_backprop_filter_v2_tiling_data.h"
+ #include "kernel_tiling/kernel_tiling.h"
 #include "../conv3d_backprop/winograd/conv_bp_wino.h"
 #include "../conv3d_backprop/winograd/conv_bp_wino_transdata.h"
 
@@ -26,23 +26,23 @@ template <typename SrcT, typename DstT, uint32_t WinoTilingFlag, bool WinoReside
 class Conv2dDwWinograd {
 public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR dedy, GM_ADDR y, GM_ADDR workspace,
-                                const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
+                                const Conv3DBackpropFilterV2Arch35TilingData &tilingData)
     {
         x_ = reinterpret_cast<__gm__ SrcT*>(x);
         dy_ = reinterpret_cast<__gm__ SrcT*>(dedy);
         workspace_ = reinterpret_cast<__gm__ SrcT*>(workspace);
         y_ = reinterpret_cast<__gm__ DstT*>(y);
 
-        batch_ = tilingData->dwTiling.batch;
-        cout_ = tilingData->dwTiling.cout;
-        cin_ = tilingData->dwTiling.cin;
-        padH_ = tilingData->dwTiling.padUp;
-        padW_ = tilingData->dwTiling.padLeft;
-        fmapH_ = tilingData->dwTiling.hi;
-        fmapW_ = tilingData->dwTiling.wi;
-        dyH_ = tilingData->dwTiling.ho;
-        dyW_ = tilingData->dwTiling.wo;
-        hf32_ = tilingData->dwTiling.hf32Flag;
+        batch_ = tilingData.batch;
+        cout_ = tilingData.cout;
+        cin_ = tilingData.cin;
+        padH_ = tilingData.padUp;
+        padW_ = tilingData.padLeft;
+        fmapH_ = tilingData.hi;
+        fmapW_ = tilingData.wi;
+        dyH_ = tilingData.ho;
+        dyW_ = tilingData.wo;
+        hf32_ = tilingData.hf32Flag;
     }
 
     __aicore__ inline void Process()
