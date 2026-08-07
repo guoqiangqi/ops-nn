@@ -717,7 +717,7 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(std::shared_ptr<tuningtil
 void Conv3DDXV2InnerProductTiling::TranslateTilingRunInfo(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling) {
     loadB1Condition_ = tunerTiling->loadB1Condition;
     loadB2Condition_ = tunerTiling->loadB2Condition;
-    kernelSplitMode_ = tunerTiling->kernelSplitMode;   
+    kernelSplitMode_ = tunerTiling->kernelSplitMode;
     tilingRunInfo_.enableC04Flag = tunerTiling->enableC04Flag;
     tilingRunInfo_.enableFullLoadTiling = tunerTiling->enableFullLoadTiling;
     tilingRunInfo_.enableVecTransFlag = tunerTiling->enableVecTransFlag;
@@ -877,7 +877,8 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     }
     if (hasBiasFlag_) {
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
-            ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
+                                         ge::GetSizeByDataType(ge::DT_INT32) :
+                                         ge::GetSizeByDataType(ge::DT_FLOAT);
         // biasL1 size需要对齐32Bytes
         biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * l0Params.baseN, static_cast<uint64_t>(BYTE_BLOCK));
     }
@@ -985,9 +986,9 @@ uint32_t Conv3DDXV2InnerProductTiling::CalculateOptimalBaseK(uint32_t baseM, uin
     uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
     uint32_t maxBaseK = std::max(l0abMaxNum / std::max(baseM, baseN) / tilingRunInfo_.k0, ONE_U32) * tilingRunInfo_.k0;
     maxBaseK = std::min(static_cast<uint64_t>(maxBaseK), tilingRunInfo.kValue);
-    
+
     uint32_t baseK = maxBaseK < l0Params.baseK ? maxBaseK : l0Params.baseK;
-    
+
     // 优先采用大于1个分形且满足KHW搬运对齐的baseK
     while (maxBaseK > static_cast<uint32_t>(tilingRunInfo_.k0)) {
         if (runInfo_.kernel_w > ONE_S32 && maxBaseK % (runInfo_.kernel_w * tilingRunInfo_.k0) == 0U) {
@@ -1006,7 +1007,7 @@ uint32_t Conv3DDXV2InnerProductTiling::CalculateOptimalBaseK(uint32_t baseM, uin
         }
         maxBaseK = std::max(maxBaseK - tilingRunInfo_.k0, static_cast<uint32_t>(tilingRunInfo_.k0));
     }
-    
+
     return baseK;
 }
 
@@ -1089,18 +1090,19 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
     AdjustBaseMNCommon(l0Params, tilingRunInfo, baseM, baseN, baseK);
 
     baseK = CalculateOptimalBaseK(baseM, baseN, l0Params, tilingRunInfo);
-    
+
     l0Params.baseM = baseM;
     l0Params.baseN = baseN;
     l0Params.baseK = baseK;
-    
+
     UpdateL0CBufferMode(l0Params);
 }
 
 bool Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
-        ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
+                                     ge::GetSizeByDataType(ge::DT_INT32) :
+                                     ge::GetSizeByDataType(ge::DT_FLOAT);
     uint64_t biasSize = l0Params.baseN * dtypeByteBtBuffer;
     if (biasSize > BT_BUFFER_SIZE) {
         l1Params.isBiasFullLoad = 0U;
