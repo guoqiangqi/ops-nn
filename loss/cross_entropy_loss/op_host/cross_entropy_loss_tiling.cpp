@@ -248,7 +248,9 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context)
 
     const char* reductionStr = attrs->GetAttrPointer<char>(ATTR_REDUCTION_IDX);
     uint64_t reduction = REDUCTION_MEAN; // default mode
-    if (strcmp(reductionStr, "mean") == 0) {
+    if (reductionStr == nullptr) {       // 增加空指针检查
+        reduction = REDUCTION_MEAN;      // 空指针时使用默认值 "mean"
+    } else if (strcmp(reductionStr, "mean") == 0) {
         reduction = REDUCTION_MEAN;
     } else if (strcmp(reductionStr, "sum") == 0) {
         reduction = REDUCTION_SUM;
