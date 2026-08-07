@@ -29,7 +29,7 @@ using namespace std;
 using namespace ge;
 
 namespace {
-const uint32_t SORTED_TILING_KEY_ARCH35 = 10000;
+const uint32_t SORTED_TILING_KEY_ARCH35 = 20000;
 }
 
 class InplaceIndexAddWithSortedTilingArch35 : public testing::Test {
