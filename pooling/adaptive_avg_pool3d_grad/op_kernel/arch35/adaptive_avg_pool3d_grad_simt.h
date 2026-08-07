@@ -573,6 +573,30 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
     }
 }
 
+// Identity case: all three output extents equal the input extents. The adaptive
+// mapping then degenerates to StartIndexIn2Out(i) == i and EndIndexIn2Out(i) == i+1
+// on every axis, so each output point covers exactly one input point and every
+// receptive-field count is 1. The gradient reduces to an element-wise copy of gradY
+// with no index decomposition, no span lookup and no division.
+// This holds for NCDHW and NDHWC alike, because an identity mapping leaves the
+// element order untouched, so no CHANNEL_LAST specialization is needed. It is also
+// bit-exact for every dtype: the golden divisor kD*kH*kW is 1 and no arithmetic is
+// performed, so the bf16/half ordering constraint does not apply here.
+template <typename VALUE_T, typename OFFSET_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGradIdentity(
+    const __gm__ VALUE_T* gradY, const SimtDivT<OFFSET_T> count, __gm__ VALUE_T* gradX)
+{
+    using DIV_T = SimtDivT<OFFSET_T>;
+
+    const DIV_T threadStart = static_cast<DIV_T>(blockIdx.x) * static_cast<DIV_T>(blockDim.x) +
+                              static_cast<DIV_T>(threadIdx.x);
+    const DIV_T threadStride = static_cast<DIV_T>(gridDim.x) * static_cast<DIV_T>(blockDim.x);
+
+    for (DIV_T index = threadStart; index < count; index += threadStride) {
+        gradX[index] = gradY[index];
+    }
+}
+
 template <int64_t CHANNEL_LAST, typename VALUE_T, typename OFFSET_T>
 __aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* simtParams, __ubuf__ uint32_t* lut,
                                                              bool useLut, const __gm__ VALUE_T* gradY,
@@ -582,7 +606,16 @@ __aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* 
                                                              SimtDivT<OFFSET_T> outH, SimtDivT<OFFSET_T> outW,
                                                              __gm__ VALUE_T* gradX)
 {
-    if (outH == 1 && outW == 1) {
+    // Must precede the single-axis checks: a 1x1x1 -> 1x1x1 shape also satisfies
+    // (outH == 1 && outW == 1), so testing for identity later would never fire.
+    if (inD == outD && inH == outH && inW == outW) {
+        const SimtDivT<OFFSET_T> count = static_cast<SimtDivT<OFFSET_T>>(nDims) *
+                                         static_cast<SimtDivT<OFFSET_T>>(cDims) *
+                                         static_cast<SimtDivT<OFFSET_T>>(inD) *
+                                         static_cast<SimtDivT<OFFSET_T>>(inH) *
+                                         static_cast<SimtDivT<OFFSET_T>>(inW);
+        asc_vf_call<AdaptiveAvgPool3dGradIdentity<VALUE_T, OFFSET_T>>(dim3(THREAD_DIM), gradY, count, gradX);
+    } else if (outH == 1 && outW == 1) {
         asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, 0>>(
             dim3(THREAD_DIM), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if (outD == 1 && outW == 1) {
