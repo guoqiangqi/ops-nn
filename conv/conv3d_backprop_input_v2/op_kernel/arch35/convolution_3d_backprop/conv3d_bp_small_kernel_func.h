@@ -105,7 +105,7 @@ __aicore__ inline void LoadWeightL1(const LocalTensor<filterType>& b1, uint32_t 
         DataCopyPadExtParams<filterType> padParams;
         DataCopyExtParams dataCopyParams;
         dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = Convolution3DBackpropFunc::AlignUp16(tiling_->cin) *
+        dataCopyParams.blockLen = static_cast<uint64_t>(Convolution3DBackpropFunc::AlignUp16(tiling_->cin)) *
                                   AlignUp(tiling_->cout, tiling_->c0) * hkWk_ * sizeof(filterType);
         dataCopyParams.srcStride = 0;
         DataCopyPad<filterType>(b1, filterGm_[srcOffset], dataCopyParams, padParams);
@@ -215,38 +215,31 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
     params.ifTranspose = 0;
     params.mStep = blockBaseN;
     params.dstStride = blockBaseN;
+    if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
+        params.srcStride = static_cast<int32_t>(blockBaseN);
+    } else {
+        params.srcStride = -static_cast<int32_t>(blockBaseN);
+    }
     uint32_t hkWk = static_cast<uint32_t>(hkWk_);
     uint32_t kStartPos = kOff >> tiling_->c0BitsB;
     uint32_t kEndPos = kStartPos + DivCeil(curK, tiling_->c0);
     uint32_t hwKStartIdx = kStartPos / hkWk;
     uint32_t hwKEndIdx = DivCeil(kEndPos, hkWk);
     uint32_t dstB2Offset = 0;
-    if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
-        params.srcStride = static_cast<int32_t>(blockBaseN);
-        for (uint32_t i = 0; i < hwKEndIdx - hwKStartIdx; ++i) {
-            uint32_t curHWkStart = (hwKStartIdx + i) * hkWk;
-            uint32_t curHWkEnd = curHWkStart + hkWk;
-            uint32_t kStepStart = curHWkStart < kStartPos ? kStartPos : curHWkStart;
-            uint32_t kStepEnd = curHWkEnd > kEndPos ? kEndPos : curHWkEnd;
-            params.kStep = kStepEnd - kStepStart;
-            params.kStartPosition = curHWkStart;
+    for (uint32_t i = 0; i < hwKEndIdx - hwKStartIdx; ++i) {
+        uint32_t curHWkStart = (hwKStartIdx + i) * hkWk;
+        uint32_t curHWkEnd = curHWkStart + hkWk;
+        uint32_t kStepStart = curHWkStart < kStartPos ? kStartPos : curHWkStart;
+        uint32_t kStepEnd = curHWkEnd > kEndPos ? kEndPos : curHWkEnd;
+        params.kStep = kStepEnd - kStepStart;
+        params.kStartPosition = curHWkStart;
+        if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
             params.mStartPosition = (kStepStart - curHWkStart) * blockBaseN;
-            LoadData(b0[dstB2Offset], b1, params);
-            dstB2Offset += (kStepEnd - kStepStart) * blockBaseN * blockSize;
-        }
-    } else {
-        params.srcStride = -static_cast<int32_t>(blockBaseN);
-        for (uint32_t i = 0; i < hwKEndIdx - hwKStartIdx; ++i) {
-            uint32_t curHWkStart = (hwKStartIdx + i) * hkWk;
-            uint32_t curHWkEnd = curHWkStart + hkWk;
-            uint32_t kStepStart = curHWkStart < kStartPos ? kStartPos : curHWkStart;
-            uint32_t kStepEnd = curHWkEnd > kEndPos ? kEndPos : curHWkEnd;
-            params.kStep = kStepEnd - kStepStart;
-            params.kStartPosition = curHWkStart;
+        } else {
             params.mStartPosition = (curHWkEnd - 1 - kStepStart) * blockBaseN;
-            LoadData(b0[dstB2Offset], b1, params);
-            dstB2Offset += (kStepEnd - kStepStart) * blockBaseN * blockSize;
         }
+        LoadData(b0[dstB2Offset], b1, params);
+        dstB2Offset += (kStepEnd - kStepStart) * blockBaseN * blockSize;
     }
 }
 

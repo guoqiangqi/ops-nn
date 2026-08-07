@@ -350,13 +350,8 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelDimensions() const
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelFormats() const
 {
-    if (runInfo_.outBackpropFormat != ge::FORMAT_NCDHW || runInfo_.yFormat != ge::FORMAT_NCDHW) {
-        return false;
-    }
-    if (runInfo_.filterFormat == ge::FORMAT_NDHWC || runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z) {
-        return true;
-    }
-    return false;
+    return runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.yFormat == ge::FORMAT_NCDHW &&
+           (runInfo_.filterFormat == ge::FORMAT_NDHWC || runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z);
 }
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelPadding() const
