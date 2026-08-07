@@ -29,6 +29,9 @@ const int32_t PADDING_POS = 3;
 const int32_t FORMAT_POS = 4;
 const int32_t GLOBAL_POOLING_POS = 5;
 const int32_t CEIL_POS = 6;
+// MaxPoolExt2 ATTR 布局: ksize(0), strides(1), padding(2), data_format(3)
+// 与 MaxPoolV3 的差异仅在 data_format 索引 (MaxPoolV3=4, MaxPoolExt2=3)
+const int32_t EXT2_DATA_FORMAT_POS = 3;
 const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 static const int32_t MP_MAX_2D_DIM_ZERO = 0;
 static const int32_t MP_MAX_2D_DIM_ONE = 1;
@@ -201,8 +204,10 @@ ge::graphStatus MaxPoolV3BaseTiling::GetShapeAndDtype()
 
 ge::graphStatus MaxPoolV3BaseTiling::GetKernelInfo()
 {
-    const char* opName_ = (std::string(context_->GetNodeType()) == "MaxPoolV2") ? "MaxPoolV2" : "MaxPoolV3";
-    if (std::string(context_->GetNodeType()) == "MaxPoolV2") {
+    std::string nodeType = std::string(context_->GetNodeType());
+    const char* opName_ = (nodeType == "MaxPoolV2") ? "MaxPoolV2" :
+                          (nodeType == "MaxPoolExt2") ? "MaxPoolExt2" : "MaxPoolV3";
+    if (nodeType == "MaxPoolV2") {
         auto kernelSize = context_->GetInputTensor(INPUT_KSIZE_IDX);
         OP_CHECK_NULL_WITH_CONTEXT(context_, kernelSize);
         if (kernelSize->GetShapeSize() != NCHW_DIMS) {
@@ -334,19 +339,28 @@ ge::graphStatus MaxPoolV3BaseTiling::GetPadInfo()
 
 ge::graphStatus MaxPoolV3BaseTiling::GetAttrsInfo()
 {
-    const char* opName_ = (std::string(context_->GetNodeType()) == "MaxPoolV2") ? "MaxPoolV2" : "MaxPoolV3";
+    std::string nodeType = std::string(context_->GetNodeType());
+    const char* opName_ = (nodeType == "MaxPoolV2") ? "MaxPoolV2" :
+                          (nodeType == "MaxPoolExt2") ? "MaxPoolExt2" : "MaxPoolV3";
     auto runtimeAttrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, runtimeAttrs);
     const char* padMode = nullptr;
-    if (std::string(context_->GetNodeType()) == "MaxPoolV2") {
+    if (nodeType == "MaxPoolV2") {
         padMode = runtimeAttrs->GetAttrPointer<char>(0);
     } else {
+        // MaxPoolExt2 和 MaxPoolV3 的 padding 都在 ATTR index 2
         padMode = runtimeAttrs->GetAttrPointer<char>(PADDING_MODE_POS);
     }
     if (padMode != nullptr) {
         padModeStr_ = padMode;
     } else {
         padModeStr_ = "CALCULATED";
+    }
+    // MaxPoolExt2 只支持 SAME/VALID，不支持 CALCULATED
+    if (nodeType == "MaxPoolExt2" && (padModeStr_ != "SAME" && padModeStr_ != "VALID")) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "padding", padModeStr_.c_str(),
+                                              "MaxPoolExt2 only support SAME and VALID");
+        return ge::GRAPH_FAILED;
     }
     if (IsInvalidPaddingMode(padModeStr_)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "padding_mode", padModeStr_.c_str(),
@@ -355,7 +369,7 @@ ge::graphStatus MaxPoolV3BaseTiling::GetAttrsInfo()
     }
     inputData.ceilMode = false;
     inputData.globalPooling = false;
-    if (std::string(context_->GetNodeType()) == "MaxPoolV3") {
+    if (nodeType == "MaxPoolV3") {
         const bool* ceilModePtr = runtimeAttrs->GetAttrPointer<bool>(CEIL_POS);
         if (ceilModePtr != nullptr) {
             inputData.ceilMode = *ceilModePtr;
@@ -365,10 +379,17 @@ ge::graphStatus MaxPoolV3BaseTiling::GetAttrsInfo()
             inputData.globalPooling = *globalPoolingPtr;
         }
     }
+    // MaxPoolExt2 默认 NHWC, MaxPoolV3 默认 NCHW
     std::string inputFormatStr("NCHW");
+    if (nodeType == "MaxPoolExt2") {
+        inputFormatStr = "NHWC";
+    }
     const char* inputFormat = nullptr;
-    if (std::string(context_->GetNodeType()) == "MaxPoolV2") {
+    if (nodeType == "MaxPoolV2") {
         inputFormat = runtimeAttrs->GetAttrPointer<char>(1);
+    } else if (nodeType == "MaxPoolExt2") {
+        // MaxPoolExt2 的 data_format 在 ATTR index 3 (MaxPoolV3 在 index 4)
+        inputFormat = runtimeAttrs->GetAttrPointer<char>(EXT2_DATA_FORMAT_POS);
     } else {
         inputFormat = runtimeAttrs->GetAttrPointer<char>(FORMAT_POS);
     }
