@@ -336,10 +336,10 @@ __aicore__ inline void AvgPoolBigKernel<T>::InitOutLocal(int32_t localCurIdx)
         for (uint16_t i = 0; i < repeatTimes; i++) {
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
             if constexpr (sizeof(T) == B64) {
-                MicroAPI::DataCopy(addr + i * repeatElm, v0, p0);
+                MicroAPI::StoreAlign(addr + i * repeatElm, v0, p0);
             } else {
                 MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T>(i, repeatElm);
-                MicroAPI::DataCopy(addr, v0, offsetReg, p0);
+                MicroAPI::StoreAlign(addr, v0, offsetReg, p0);
             }
         }
     }

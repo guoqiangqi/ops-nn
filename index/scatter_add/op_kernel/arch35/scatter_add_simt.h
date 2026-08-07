@@ -173,9 +173,9 @@ __simd_vf__ inline void CastToInt32Vf(__ubuf__ VAR_T* srcAddr, __ubuf__ CAST_T* 
     uint32_t sregMask = dataLen;
     for (uint16_t j = 0; j < loopTimes; j++) {
         preg = MicroAPI::UpdateMask<uint32_t>(sregMask);
-        MicroAPI::DataCopy<VAR_T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(srcValue, srcAddr + VL_B32 * j);
+        MicroAPI::LoadAlign<VAR_T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(srcValue, srcAddr + VL_B32 * j);
         MicroAPI::Cast<CAST_T, VAR_T, castTraitB8B162B32>(dstValue, srcValue, preg);
-        MicroAPI::DataCopy<CAST_T, MicroAPI::StoreDist::DIST_NORM>(dstAddr + VL_B32 * j, dstValue, preg);
+        MicroAPI::StoreAlign<CAST_T, MicroAPI::StoreDist::DIST_NORM>(dstAddr + VL_B32 * j, dstValue, preg);
     }
 }
 
@@ -199,8 +199,8 @@ __simd_vf__ inline void CastToOriginVf(__ubuf__ CAST_T* srcAddr, __ubuf__ VAR_T*
     uint32_t sregMask = dataLen;
     for (uint16_t j = 0; j < loopTimes; j++) {
         preg = MicroAPI::UpdateMask<uint32_t>(sregMask);
-        MicroAPI::DataCopy<CAST_T, MicroAPI::LoadDist::DIST_NORM>(srcValue, srcAddr + VL_B32 * j);
-        MicroAPI::DataCopy<VAR_T, MicroAPI::StoreDist::DIST_PACK4_B32>(dstAddr + VL_B32 * j,
+        MicroAPI::LoadAlign<CAST_T, MicroAPI::LoadDist::DIST_NORM>(srcValue, srcAddr + VL_B32 * j);
+        MicroAPI::StoreAlign<VAR_T, MicroAPI::StoreDist::DIST_PACK4_B32>(dstAddr + VL_B32 * j,
                                                                        (MicroAPI::RegTensor<VAR_T>&)srcValue, preg);
     }
 }

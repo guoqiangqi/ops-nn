@@ -41,7 +41,7 @@ __simd_callee__ inline void LoadIndices(MicroAPI::RegTensor<TARGET_T>& vregIndci
     if constexpr (sizeof(ORG_T) == sizeof(int64_t)) {
         if constexpr (sizeof(TARGET_T) == sizeof(int32_t)) {
             MicroAPI::RegTensor<int64_t, MicroAPI::RegTraitNumTwo> tmpReg;
-            MicroAPI::DataCopy(tmpReg, indiceAddr);
+            MicroAPI::LoadAlign(tmpReg, indiceAddr);
             MicroAPI::MaskReg gtPreg;
             MicroAPI::MaskReg ltPreg;
             MicroAPI::CompareScalar<int64_t, CMPMODE::GE>(gtPreg, tmpReg, 0, preg);
@@ -54,8 +54,8 @@ __simd_callee__ inline void LoadIndices(MicroAPI::RegTensor<TARGET_T>& vregIndci
             MicroAPI::RegTensor<int32_t> tmpB32Reg0, tmpB32Reg1;
             MicroAPI::MaskReg lowPreg, highPreg;
             MicroAPI::MaskInterleave<int16_t>(lowPreg, highPreg, preg, preg);
-            MicroAPI::DataCopy(tmpReg0, indiceAddr);
-            MicroAPI::DataCopy(tmpReg1, indiceAddr + vfLen);
+            MicroAPI::LoadAlign(tmpReg0, indiceAddr);
+            MicroAPI::LoadAlign(tmpReg1, indiceAddr + vfLen);
             MicroAPI::Pack((MicroAPI::RegTensor<uint32_t>&)tmpB32Reg0, tmpReg0);
             MicroAPI::Pack((MicroAPI::RegTensor<uint32_t>&)tmpB32Reg1, tmpReg1);
             MicroAPI::DeInterleave<int16_t>(
@@ -72,7 +72,7 @@ __simd_callee__ inline void LoadIndices(MicroAPI::RegTensor<TARGET_T>& vregIndci
         }
     } else {
         if constexpr (sizeof(TARGET_T) == sizeof(int32_t)) {
-            MicroAPI::DataCopy((MicroAPI::RegTensor<int32_t>&)vregIndcie, indiceAddr);
+            MicroAPI::LoadAlign((MicroAPI::RegTensor<int32_t>&)vregIndcie, indiceAddr);
             MicroAPI::MaskReg gtPreg;
             MicroAPI::MaskReg ltPreg;
             MicroAPI::CompareScalar<int32_t, CMPMODE::GE>(gtPreg, (MicroAPI::RegTensor<int32_t>&)vregIndcie, 0, preg);
@@ -85,8 +85,8 @@ __simd_callee__ inline void LoadIndices(MicroAPI::RegTensor<TARGET_T>& vregIndci
             MicroAPI::RegTensor<int32_t> tmpB32;
             MicroAPI::MaskReg lowPreg, highPreg;
             MicroAPI::MaskInterleave<int16_t>(lowPreg, highPreg, preg, preg);
-            MicroAPI::DataCopy(tmpReg0, indiceAddr);
-            MicroAPI::DataCopy(tmpReg1, indiceAddr + vfLen);
+            MicroAPI::LoadAlign(tmpReg0, indiceAddr);
+            MicroAPI::LoadAlign(tmpReg1, indiceAddr + vfLen);
 
             MicroAPI::DeInterleave<int16_t>(
                 (MicroAPI::RegTensor<int16_t>&)vregIndcie, (MicroAPI::RegTensor<int16_t>&)tmpB32,
@@ -312,10 +312,10 @@ __simd_vf__ inline void GatherComputeMultiRowsVF(__ubuf__ int32_t* indiceAddr, _
         for (uint16_t j = 0; j < vfRowsLoop; j++) {
             if constexpr (sizeof(X_T) == 1) {
                 MicroAPI::DataCopyGather((MicroAPI::RegTensor<int16_t>&)vd0, curXaddr, vregIndcie, gatherMask);
-                MicroAPI::DataCopy<X_T, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(curyAddr, vd0, preg0);
+                MicroAPI::StoreAlign<X_T, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(curyAddr, vd0, preg0);
             } else {
                 MicroAPI::DataCopyGather(vd0, curXaddr, vregIndcie, gatherMask);
-                MicroAPI::DataCopy(curyAddr, vd0, preg0);
+                MicroAPI::StoreAlign(curyAddr, vd0, preg0);
             }
             curXaddr += dimSize;
             curyAddr += colInUb;
@@ -362,11 +362,11 @@ __simd_vf__ inline void ConvertNegIndicesVF(__ubuf__ int32_t* indiceAddr, int16_
     __ubuf__ int32_t* curIndiceAddr = indiceAddr;
     for (uint16_t i = 0; i < vfLoopNum; i++) {
         MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<int32_t>(size);
-        MicroAPI::DataCopy(indice, curIndiceAddr);
+        MicroAPI::LoadAlign(indice, curIndiceAddr);
         MicroAPI::CompareScalar<int32_t, CMPMODE::LT>(ltPreg, indice, 0, preg);
         MicroAPI::Adds(dst, indice, dimSize, ltPreg);
-        MicroAPI::Copy<int32_t, MicroAPI::MaskMergeMode::MERGING>(indice, dst, ltPreg);
-        MicroAPI::DataCopy(curIndiceAddr, indice, preg);
+        MicroAPI::Move<int32_t, MicroAPI::MaskMergeMode::MERGING>(indice, dst, ltPreg);
+        MicroAPI::StoreAlign(curIndiceAddr, indice, preg);
         curIndiceAddr += vfLen;
     }
 }

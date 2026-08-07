@@ -281,7 +281,7 @@ public:
             AscendC::MicroAPI::Duplicate(selectReg, static_cast<OFFSET_T>(-2), pregLoop);
             AscendC::MicroAPI::Select(outReg, selectReg, outReg, invalidMask);
             auto outOfstAddr = outOfstLocalPtr + i * vfLen;
-            AscendC::MicroAPI::DataCopy(outOfstAddr, outReg, pregLoop);
+            AscendC::MicroAPI::StoreAlign(outOfstAddr, outReg, pregLoop);
         }
     }
 
@@ -321,7 +321,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg, i * VFLEN_INT64);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT64;
-            DataCopy(sortedIdxReg, startAddr);
+            LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -348,7 +348,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg, i * VFLEN_INT32);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT32;
-            DataCopy(sortedIdxReg, startAddr);
+            LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -375,7 +375,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg2, i * VFLEN_INT16 + VFLEN_INT16HALF);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT16;
-            DataCopy(sortedIdxReg, startAddr);
+            LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -411,7 +411,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg4, i * VFLEN_UINT8 + VFLEN_UINT8HALFHALF * THREE);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_UINT8;
-            DataCopy(sortedIdxReg, startAddr);
+            LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -484,11 +484,11 @@ public:
             maskReg = AscendC::MicroAPI::UpdateMask<int32_t>(uniqueIdNum);
             auto startAddr = uniqueIdCountsAddr + i * vfLen;
             auto startAddrOfstOne = startAddr + 1;
-            DataCopy(preReg, startAddr);
+            LoadAlign(preReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(uIn, startAddrOfstOne);
             AscendC::MicroAPI::LoadUnAlign<int32_t>(postReg, uIn, startAddrOfstOne, vfLen);
             AscendC::MicroAPI::Sub(subReg, postReg, preReg, maskReg);
-            DataCopy(startAddr, subReg, maskReg);
+            StoreAlign(startAddr, subReg, maskReg);
         }
     }
 
@@ -542,7 +542,7 @@ public:
                 for (uint16_t k = 0; k < idRepeatTimes; k++) {
                     auto updatesOffet = updatesOriginIdexAddr[idLocation + k] * colLenAlignSize + j * vfLen;
                     auto startAddr = updatesAddr + updatesOffet;
-                    AscendC::MicroAPI::DataCopy(updateReg, startAddr);
+                    AscendC::MicroAPI::LoadAlign(updateReg, startAddr);
                     if constexpr (Mode == MODE_MAX) {
                         AscendC::MicroAPI::Max(sumReg, sumReg, updateReg, maskReg);
                     } else {
@@ -550,7 +550,7 @@ public:
                     }
                 }
                 auto updateSumAddrOfst = updateSumAddr + i * colLenAlignSize + j * vfLen;
-                AscendC::MicroAPI::DataCopy(updateSumAddrOfst, sumReg, maskReg);
+                AscendC::MicroAPI::StoreAlign(updateSumAddrOfst, sumReg, maskReg);
             }
             idLocation += idRepeatTimes;
         }
@@ -710,15 +710,15 @@ public:
         uint32_t maskLen = static_cast<uint32_t>(colLen);
         for (uint16_t j = 0; j < static_cast<uint16_t>(loopSize); j++) {
             maskReg = AscendC::MicroAPI::UpdateMask<COMPUTE_TYPE>(maskLen);
-            AscendC::MicroAPI::DataCopy(sumReg, updateSumAddr + j * vfLen);
-            AscendC::MicroAPI::DataCopy(updateReg, updatesAddr + j * vfLen);
+            AscendC::MicroAPI::LoadAlign(sumReg, updateSumAddr + j * vfLen);
+            AscendC::MicroAPI::LoadAlign(updateReg, updatesAddr + j * vfLen);
             if constexpr (Mode == MODE_MAX) {
                 AscendC::MicroAPI::Max(sumReg, sumReg, updateReg, maskReg);
             } else {
                 AscendC::MicroAPI::Min(sumReg, sumReg, updateReg, maskReg);
             }
             auto updateSumAddrOfst = updateSumAddr + j * vfLen;
-            AscendC::MicroAPI::DataCopy(updateSumAddrOfst, sumReg, maskReg);
+            AscendC::MicroAPI::StoreAlign(updateSumAddrOfst, sumReg, maskReg);
         }
     }
 

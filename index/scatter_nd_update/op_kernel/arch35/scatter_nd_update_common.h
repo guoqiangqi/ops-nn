@@ -71,7 +71,7 @@ __simd_vf__ inline void ComputeUniqueIdNumVf(__ubuf__ OFFSET_T* indicesAddr, __u
         AscendC::MicroAPI::Arange(orderReg, i * vfLen);
         maskReg = AscendC::MicroAPI::UpdateMask<OFFSET_T>(counter);
         auto startAddr = indicesAddr + i * vfLen;
-        DataCopy(sortedIdxReg, startAddr);
+        LoadAlign(sortedIdxReg, startAddr);
         AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
         AscendC::MicroAPI::LoadUnAlign<OFFSET_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
         AscendC::MicroAPI::Compare<OFFSET_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -216,7 +216,7 @@ public:
                     AscendC::MicroAPI::Adds(orderReg, orderReg, (OFFSET_T)(1), pregLoop);
                 }
                 auto outOfstAddr = outOfstLocalPtr + i * vfLen;
-                AscendC::MicroAPI::DataCopy(outOfstAddr, outReg, pregLoop);
+                AscendC::MicroAPI::StoreAlign(outOfstAddr, outReg, pregLoop);
             }
         }
     }

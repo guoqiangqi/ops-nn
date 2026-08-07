@@ -317,7 +317,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeMultiBatch(int64_t n, i
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
+        MicroAPI::LoadAlign(v0, indexAddr);
         AvgPoolSplitBatch<T, U, T, false>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, inColsElms, oneLoopStride,
                                           oneLoopElements, tailLoopElements, 0, 0, 0, 0, divisor, channels);
     }
@@ -357,7 +357,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeMultiRow(int64_t n, int
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
+        MicroAPI::LoadAlign(v0, indexAddr);
         AvgPoolSplitH<T, U, T, false>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, loopH, oneChannelElements,
                                       inColsElms, oneLoopStrideH, oneLoopElements, tailLoopElements, 0, 0, 0, 0,
                                       divisor, channels);
@@ -404,7 +404,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeSingleRow(int64_t n, in
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<U> v0;
-            MicroAPI::DataCopy(v0, indexAddr);
+            MicroAPI::LoadAlign(v0, indexAddr);
             AvgPoolSplitW<T, U, T, false>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH,
                                           oneLoopStrideW, inColsElms, oneLoopElements, tailLoopElements, 0, 0, 0, 0,
                                           divisor, channels);
@@ -416,7 +416,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeSingleRow(int64_t n, in
             __VEC_SCOPE__
             {
                 MicroAPI::RegTensor<U> v0;
-                MicroAPI::DataCopy(v0, indexAddr);
+                MicroAPI::LoadAlign(v0, indexAddr);
                 AvgPoolSplitW<T, U, T, false>(dstAddr, srcAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH,
                                               oneLoopStrideW, inColsElms, oneLoopElements, tailLoopElements, 0, 0, 0, 0,
                                               divisor, channels);

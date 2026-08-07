@@ -86,7 +86,7 @@ __simd_vf__ inline void ComputeUniqueIdNumDeterVf(__ubuf__ U* indicesAddr, __ubu
         AscendC::MicroAPI::Arange(orderReg, i * vfLen);
         maskReg = AscendC::MicroAPI::UpdateMask<U>(counter);
         auto startAddr = indicesAddr + i * vfLen;
-        DataCopy(sortedIdxReg, startAddr);
+        LoadAlign(sortedIdxReg, startAddr);
         AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
         AscendC::MicroAPI::LoadUnAlign<U>(sortedIdxShiftOneReg, u0, startAddr - 1);
         AscendC::MicroAPI::Compare<U, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -117,11 +117,11 @@ __simd_vf__ inline void ComputeUinqueIdTimesVf(__ubuf__ int32_t* uniqueIdCountsA
         maskReg = AscendC::MicroAPI::UpdateMask<int32_t>(uniqueIdNum);
         auto startAddr = uniqueIdCountsAddr + i * vfLen;
         auto startAddrOfstOne = startAddr + 1;
-        DataCopy(preReg, startAddr);
+        LoadAlign(preReg, startAddr);
         AscendC::MicroAPI::LoadUnAlignPre(uIn, startAddrOfstOne);
         AscendC::MicroAPI::LoadUnAlign<int32_t>(postReg, uIn, startAddrOfstOne, vfLen);
         AscendC::MicroAPI::Sub(subReg, postReg, preReg, maskReg);
-        DataCopy(startAddr, subReg, maskReg);
+        StoreAlign(startAddr, subReg, maskReg);
     }
 }
 
@@ -265,7 +265,7 @@ public:
                     AscendC::MicroAPI::Adds(orderReg, orderReg, (U)(1), pregLoop);
                 }
                 auto outOfstAddr = outOfstLocalPtr + i * vfLen;
-                AscendC::MicroAPI::DataCopy(outOfstAddr, outReg, pregLoop);
+                AscendC::MicroAPI::StoreAlign(outOfstAddr, outReg, pregLoop);
             }
         }
         return;
@@ -285,7 +285,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg, i * VFLEN_INT64);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT64;
-            DataCopy(sortedIdxReg, startAddr);
+            LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -312,7 +312,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg, i * VFLEN_INT32);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT32;
-            DataCopy(sortedIdxReg, startAddr);
+            LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -339,7 +339,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg2, i * VFLEN_INT16 + VFLEN_INT16HALF);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT16;
-            DataCopy(sortedIdxReg, startAddr);
+            LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -375,7 +375,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg4, i * VFLEN_UINT8 + VFLEN_UINT8HALFHALF * THREE);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_UINT8;
-            DataCopy(sortedIdxReg, startAddr);
+            LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -542,11 +542,11 @@ public:
                     for (uint16_t k = 0; k < idRepeatTimes; k++) {
                         auto updatesOffet = updatesOriginIdexLocal(idLocation + k) * colLenAlignSize + j * vfLen;
                         auto startAddr = updatesAddr + updatesOffet;
-                        AscendC::MicroAPI::DataCopy(updateReg, startAddr);
+                        AscendC::MicroAPI::LoadAlign(updateReg, startAddr);
                         AscendC::MicroAPI::Add(sumReg, sumReg, updateReg, maskReg);
                     }
                     auto updateSumAddrOfst = updateSumAddr + i * colLenAlignSize + j * vfLen;
-                    AscendC::MicroAPI::DataCopy(updateSumAddrOfst, sumReg, maskReg);
+                    AscendC::MicroAPI::StoreAlign(updateSumAddrOfst, sumReg, maskReg);
                 }
                 idLocation += idRepeatTimes;
             }
@@ -797,16 +797,16 @@ public:
                 maskReg = AscendC::MicroAPI::UpdateMask<COMPUTE_TYPE>(maskLen);
                 if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
                     ops::LoadOneTensorForDtypeT<T>(updatesAddr + j * vfLen, updateReg, maskReg, 0);
-                    AscendC::MicroAPI::DataCopy(sumReg, updateSumAddr + j * vfLen);
+                    AscendC::MicroAPI::LoadAlign(sumReg, updateSumAddr + j * vfLen);
                     AscendC::MicroAPI::Add(sumReg, sumReg, updateReg, maskReg);
                     auto updateSumAddrOfst = updateSumAddr + j * vfLen;
-                    AscendC::MicroAPI::DataCopy(updateSumAddrOfst, sumReg, maskReg);
+                    AscendC::MicroAPI::StoreAlign(updateSumAddrOfst, sumReg, maskReg);
                 } else {
-                    AscendC::MicroAPI::DataCopy(sumReg, updateSumAddr + j * vfLen);
-                    AscendC::MicroAPI::DataCopy(updateReg, updatesAddr + j * vfLen);
+                    AscendC::MicroAPI::LoadAlign(sumReg, updateSumAddr + j * vfLen);
+                    AscendC::MicroAPI::LoadAlign(updateReg, updatesAddr + j * vfLen);
                     AscendC::MicroAPI::Add(sumReg, sumReg, updateReg, maskReg);
                     auto updateSumAddrOfst = updateSumAddr + j * vfLen;
-                    AscendC::MicroAPI::DataCopy(updateSumAddrOfst, sumReg, maskReg);
+                    AscendC::MicroAPI::StoreAlign(updateSumAddrOfst, sumReg, maskReg);
                 }
             }
         }

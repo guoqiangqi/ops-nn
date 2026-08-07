@@ -59,8 +59,8 @@ __simd_vf__ inline void AreaReverseSmallTailVf(__ubuf__ int8_t* xPtr, __ubuf__ i
             for (uint16_t k = 0; k < dim1Loop; k++) {
                 auto curSrcAddr = srcAddr1 + k * dim2Stride;
                 auto curDstAddr = dstAddr1 - k * dim2Stride;
-                AscendC::MicroAPI::DataCopy(inReg, curSrcAddr);
-                AscendC::MicroAPI::DataCopy(curDstAddr, inReg, preg);
+                AscendC::MicroAPI::LoadAlign(inReg, curSrcAddr);
+                AscendC::MicroAPI::StoreAlign(curDstAddr, inReg, preg);
             }
         }
     }
@@ -82,8 +82,8 @@ __simd_vf__ inline void AreaReverseVf(__ubuf__ int8_t* xPtr, __ubuf__ int8_t* yP
                 AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<int8_t>(sreg);
                 auto curSrcAddr = srcAddr1 + k * repeatNum;
                 auto curDstAddr = dstAddr1 + k * repeatNum;
-                AscendC::MicroAPI::DataCopy(inReg, curSrcAddr);
-                AscendC::MicroAPI::DataCopy(curDstAddr, inReg, preg);
+                AscendC::MicroAPI::LoadAlign(inReg, curSrcAddr);
+                AscendC::MicroAPI::StoreAlign(curDstAddr, inReg, preg);
             }
         }
     }
