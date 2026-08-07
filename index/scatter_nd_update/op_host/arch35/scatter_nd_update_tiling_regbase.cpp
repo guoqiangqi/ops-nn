@@ -60,6 +60,9 @@ static constexpr float PARTIAL_UB = 0.1;
 static constexpr int64_t MIN_THREAD_NUM = 128;
 static constexpr int64_t MIN_SIZE_SIMD_DETERMINSTIC = 128;
 static constexpr int64_t MIN_INDICES_PER_CORE_FOR_SIMD_SORT = 64;
+static constexpr uint64_t UB_AGLIN_VALUE = 32;
+static constexpr uint64_t DETERMINISTIC_MIN_COL = 128;
+static constexpr uint64_t MIN_INDICES_SIZE_FOR_COL = 1024;
 
 static const std::set<ge::DataType> DETERMIN_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16};
 
@@ -852,8 +855,67 @@ void ScatterNdUpdateTiling::CalcDeterministicIndicesSplit(int64_t ubBlock)
     tailBlockTail_ = tailCoreHandleIdx_ - (tailBlockLoop_ - 1) * indicesUbFactor_;
 }
 
+bool ScatterNdUpdateTiling::IsPcieThrough()
+{
+    // TODO: 判断 var/updates/y 等 tensor 地址是否在 PCIe 地址范围内
+    // 伪码留白，待后续根据实际 PCIe 地址判定接口补充
+    return false;
+}
+
+void ScatterNdUpdateTiling::DoOpTilingForDeterministicSplitCol()
+{
+    isPcieThrough_ = 1;
+    isDeterminSimt_ = 0;
+
+    usedCoreNumForCol_ = std::min(
+        Ops::Base::CeilDiv(afterAxis_ * varTypeSize_, static_cast<int64_t>(DETERMINISTIC_MIN_COL)),
+        totalCoreNum_);
+    normBlockColNum_ = std::max(
+        static_cast<int64_t>(DETERMINISTIC_MIN_COL) / varTypeSize_,
+        Ops::Base::CeilDiv(afterAxis_, usedCoreNumForCol_));
+    usedCoreNumForCol_ = Ops::Base::CeilDiv(afterAxis_, normBlockColNum_);
+    tailBlockColNum_ = afterAxis_ - normBlockColNum_ * (usedCoreNumForCol_ - 1);
+
+    int64_t normColAlign = Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, static_cast<int64_t>(UB_AGLIN_VALUE));
+    if (normColAlign > static_cast<int64_t>(ubSize_ - MIN_INDICES_SIZE_FOR_COL)) {
+        indicesUbFactor_ = Ops::Base::CeilAlign(
+            std::min(static_cast<int64_t>(MIN_INDICES_SIZE_FOR_COL),
+                     indicesAxis_ * indicesTypeSize_),
+            static_cast<int64_t>(UB_AGLIN_VALUE)) / indicesTypeSize_;
+        updateColUbFactor_ = Ops::Base::FloorAlign(
+            static_cast<int64_t>(ubSize_) - indicesUbFactor_ * indicesTypeSize_,
+            static_cast<int64_t>(UB_AGLIN_VALUE)) / varTypeSize_;
+        updateColUbFactor_ = std::min(
+            updateColUbFactor_,
+            Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, static_cast<int64_t>(UB_AGLIN_VALUE)) / varTypeSize_);
+    } else {
+        updateColUbFactor_ = normBlockColNum_;
+        int64_t remainingUb = static_cast<int64_t>(ubSize_) -
+                              Ops::Base::CeilAlign(updateColUbFactor_ * varTypeSize_ * 2, static_cast<int64_t>(UB_AGLIN_VALUE)) -
+                              static_cast<int64_t>(RESERVE_SIZE);
+        indicesUbFactor_ = Ops::Base::FloorAlign(remainingUb, static_cast<int64_t>(UB_AGLIN_VALUE)) /
+                           (rankSize_ * indicesTypeSize_ + outOfSetTypeSize_);
+        indicesUbFactor_ = std::min(indicesUbFactor_, indicesAxis_);
+    }
+
+    colIndicesLoopSize_ = Ops::Base::CeilDiv(indicesAxis_, indicesUbFactor_);
+    colIndicesTailNum_ = indicesAxis_ - (colIndicesLoopSize_ - 1) * indicesUbFactor_;
+
+    usedCoreNumBefore_ = usedCoreNumForCol_;
+    eachCoreIndexCount_ = normBlockColNum_;
+    tailCoreIndexCount_ = tailBlockColNum_;
+    indicesFactor_ = indicesUbFactor_;
+    afterAxisFactor_ = updateColUbFactor_;
+    updateLoopSize_ = Ops::Base::CeilDiv(normBlockColNum_, updateColUbFactor_);
+    updateTailNum_ = normBlockColNum_ - (updateLoopSize_ - 1) * updateColUbFactor_;
+}
+
 void ScatterNdUpdateTiling::DoOpTilingForDeterministic()
 {
+    if (isPcieThrough_ == 1) {
+        DoOpTilingForDeterministicSplitCol();
+        return;
+    }
     CalcDeterministicCoreSplit();
 
     int64_t ubBlock = Ops::Base::GetUbBlockSize(context_);
@@ -891,6 +953,9 @@ ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
             DoOpTilingForSimdNonDetermin();
         }
     } else if (isDeterminstic_ == 1) {
+        if (IsPcieThrough()) {
+            isPcieThrough_ = 1;
+        }
         DoOpTilingForDeterministic();
     } else if (isSimtWithSort_ == 1) {
         ge::graphStatus res = SortTiling();
@@ -928,7 +993,7 @@ uint64_t ScatterNdUpdateTiling::GetTilingKey() const
 ge::graphStatus ScatterNdUpdateTiling::GetWorkspaceSize()
 {
     workspaceSize = RESERVED_WORKSPACE_SIZE;
-    if (isDeterminstic_ == 1) {
+    if (isDeterminstic_ == 1 && isPcieThrough_ != 1) {
         if (indiceShapeSize < UINT32_MAX && updateShapeSize < UINT32_MAX && outputStorageShapeSize_ < INT32_MAX) {
             workspaceSize = workspaceSize + (varStorageInAxis_ + indicesAxis_ + 1) * sizeof(int32_t);
         } else {
@@ -1050,6 +1115,14 @@ void ScatterNdUpdateTiling::SetTilingData()
     tilingData->tailBlockLoop = tailBlockLoop_;
     tilingData->normBlockTail = normBlockTail_;
     tilingData->tailBlockTail = tailBlockTail_;
+
+    tilingData->isPcieThrough = isPcieThrough_;
+    tilingData->usedCoreNumForCol = usedCoreNumForCol_;
+    tilingData->normBlockColNum = normBlockColNum_;
+    tilingData->tailBlockColNum = tailBlockColNum_;
+    tilingData->updateColUbFactor = updateColUbFactor_;
+    tilingData->colIndicesLoopSize = colIndicesLoopSize_;
+    tilingData->colIndicesTailNum = colIndicesTailNum_;
 }
 
 void ScatterNdUpdateTiling::DumpTilingInfo()
@@ -1084,6 +1157,13 @@ void ScatterNdUpdateTiling::DumpTilingInfo()
     info << "ubRowFactor: " << ubRowFactor_ << std::endl;
     info << "ubQuantaIndxFactor: " << ubQuantaIndxFactor_ << std::endl;
     info << "eachCoreAfterAxisCount: " << eachCoreAfterAxisCount_ << std::endl;
+    info << "isPcieThrough: " << isPcieThrough_ << std::endl;
+    info << "usedCoreNumForCol: " << usedCoreNumForCol_ << std::endl;
+    info << "normBlockColNum: " << normBlockColNum_ << std::endl;
+    info << "tailBlockColNum: " << tailBlockColNum_ << std::endl;
+    info << "updateColUbFactor: " << updateColUbFactor_ << std::endl;
+    info << "colIndicesLoopSize: " << colIndicesLoopSize_ << std::endl;
+    info << "colIndicesTailNum: " << colIndicesTailNum_ << std::endl;
     OP_LOGI(opName, "Tiling info is: %s", info.str().c_str());
 }
 
