@@ -16,6 +16,7 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "op_host/util/shape_util.h"
+#include "op_host/infershape_util.h"
 
 namespace ops {
 static constexpr size_t SC_IN_VAR_IDX = 0;
@@ -45,5 +46,7 @@ static ge::graphStatus InferShape4QuantUpdateScatter(gert::InferShapeContext* co
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(QuantUpdateScatter).InferShape(InferShape4QuantUpdateScatter);
+
+
+IMPL_OP_INFERSHAPE(QuantUpdateScatter).InferShape(InferShape4QuantUpdateScatter).InferDataType(Ops::Base::InferDataType4Elewise);
 } // namespace ops

@@ -14,8 +14,11 @@
  */
 #include "infershape_broadcast_util.h"
 #include "register/op_impl_registry.h"
+#include "op_host/infershape_util.h"
 
 using namespace ge;
 namespace ops {
-IMPL_OP_INFERSHAPE(ReluGrad).InferShape(Ops::Base::InferShape4Broadcast);
+
+
+IMPL_OP_INFERSHAPE(ReluGrad).InferShape(Ops::Base::InferShape4Broadcast).InferDataType(Ops::Base::InferDataType4Elewise);
 } // namespace ops
