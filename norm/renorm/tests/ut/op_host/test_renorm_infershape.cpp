@@ -22,29 +22,29 @@ protected:
 
 TEST_F(Renorm, renorm_infershape_basic)
 {
-    auto func = gert::OpImplRegistry::GetInstance().GetOpImpl("Renorm")->infer_shape; 
+    auto func = gert::OpImplRegistry::GetInstance().GetOpImpl("Renorm")->infer_shape;
     ASSERT_NE(func, nullptr);
 
     gert::Shape x_shape = {2, 3, 4};
     gert::Shape y_shape;
 
     auto context_holder = gert::InferShapeContextFaker()
-                                .SetOpType("Renorm")
-                                .NodeIoNum(1, 1)
-                                .IrInstanceNum({1}, {1})
-                                .InputShapes({&x_shape})
-                                .OutputShapes({&y_shape})
-                                .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                .Attr("p", 2.0f)
-                                .Attr("dim", int64_t(1))
-                                .Attr("maxnorm", 1.0f)
-                                .Build();
+                              .SetOpType("Renorm")
+                              .NodeIoNum(1, 1)
+                              .IrInstanceNum({1}, {1})
+                              .InputShapes({&x_shape})
+                              .OutputShapes({&y_shape})
+                              .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .Attr("p", 2.0f)
+                              .Attr("dim", int64_t(1))
+                              .Attr("maxnorm", 1.0f)
+                              .Build();
 
     auto ctx = context_holder.GetContext<gert::InferShapeContext>();
-    EXPECT_EQ(func(ctx), ge::GRAPH_SUCCESS);                               
+    EXPECT_EQ(func(ctx), ge::GRAPH_SUCCESS);
 
-    const gert::Shape *out_shape = ctx->GetOutputShape(0);
+    const gert::Shape* out_shape = ctx->GetOutputShape(0);
     ASSERT_NE(out_shape, nullptr);
     ASSERT_EQ(out_shape->GetDimNum(), size_t(3));
     EXPECT_EQ(out_shape->GetDim(0), int64_t(2));
@@ -54,20 +54,20 @@ TEST_F(Renorm, renorm_infershape_basic)
 
 TEST_F(Renorm, renorm_inferdatatype_float16)
 {
-    auto func = gert::OpImplRegistry::GetInstance().GetOpImpl("Renorm")->infer_datatype; 
+    auto func = gert::OpImplRegistry::GetInstance().GetOpImpl("Renorm")->infer_datatype;
     ASSERT_NE(func, nullptr);
 
     ge::DataType in_dtype = ge::DT_FLOAT16;
     ge::DataType out_dtype = ge::DT_FLOAT16;
 
     auto context_holder = gert::InferDataTypeContextFaker()
-                                .IrInputNum(1)
-                                .NodeIoNum(1, 1)
-                                .NodeInputTd(0, in_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                                .NodeOutputTd(0, out_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                                .InputDataTypes({&in_dtype})
-                                .OutputDataTypes({&out_dtype})
-                                .Build();
+                              .IrInputNum(1)
+                              .NodeIoNum(1, 1)
+                              .NodeInputTd(0, in_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, out_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .InputDataTypes({&in_dtype})
+                              .OutputDataTypes({&out_dtype})
+                              .Build();
 
     auto ctx = context_holder.GetContext<gert::InferDataTypeContext>();
     EXPECT_EQ(func(ctx), ge::GRAPH_SUCCESS);
@@ -76,20 +76,20 @@ TEST_F(Renorm, renorm_inferdatatype_float16)
 
 TEST_F(Renorm, renorm_inferdatatype_float)
 {
-    auto func = gert::OpImplRegistry::GetInstance().GetOpImpl("Renorm")->infer_datatype; 
+    auto func = gert::OpImplRegistry::GetInstance().GetOpImpl("Renorm")->infer_datatype;
     ASSERT_NE(func, nullptr);
 
     ge::DataType in_dtype = ge::DT_FLOAT;
     ge::DataType out_dtype = ge::DT_FLOAT;
 
     auto context_holder = gert::InferDataTypeContextFaker()
-                                .IrInputNum(1)
-                                .NodeIoNum(1, 1)
-                                .NodeInputTd(0, in_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                                .NodeOutputTd(0, out_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                                .InputDataTypes({&in_dtype})
-                                .OutputDataTypes({&out_dtype})
-                                .Build();
+                              .IrInputNum(1)
+                              .NodeIoNum(1, 1)
+                              .NodeInputTd(0, in_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, out_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .InputDataTypes({&in_dtype})
+                              .OutputDataTypes({&out_dtype})
+                              .Build();
 
     auto ctx = context_holder.GetContext<gert::InferDataTypeContext>();
     EXPECT_EQ(func(ctx), ge::GRAPH_SUCCESS);
@@ -98,20 +98,20 @@ TEST_F(Renorm, renorm_inferdatatype_float)
 
 TEST_F(Renorm, renorm_inferdatatype_bf16)
 {
-    auto func = gert::OpImplRegistry::GetInstance().GetOpImpl("Renorm")->infer_datatype; 
+    auto func = gert::OpImplRegistry::GetInstance().GetOpImpl("Renorm")->infer_datatype;
     ASSERT_NE(func, nullptr);
 
     ge::DataType in_dtype = ge::DT_BF16;
     ge::DataType out_dtype = ge::DT_BF16;
 
     auto context_holder = gert::InferDataTypeContextFaker()
-                                .IrInputNum(1)
-                                .NodeIoNum(1, 1)
-                                .NodeInputTd(0, in_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                                .NodeOutputTd(0, out_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                                .InputDataTypes({&in_dtype})
-                                .OutputDataTypes({&out_dtype})
-                                .Build();
+                              .IrInputNum(1)
+                              .NodeIoNum(1, 1)
+                              .NodeInputTd(0, in_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, out_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .InputDataTypes({&in_dtype})
+                              .OutputDataTypes({&out_dtype})
+                              .Build();
 
     auto ctx = context_holder.GetContext<gert::InferDataTypeContext>();
     EXPECT_EQ(func(ctx), ge::GRAPH_SUCCESS);
