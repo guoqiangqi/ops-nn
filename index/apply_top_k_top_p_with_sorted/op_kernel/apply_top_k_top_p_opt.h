@@ -593,18 +593,25 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
         GetMaxValue(sortedBase);
 
         if (*reinterpret_cast<int32_t*>(&maxValue) == FLOAT32_NEG_INF) {
-            uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
-            uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
-            for (uint32_t tIdx = 0; tIdx < tileTimes; tIdx++) {
-                uint32_t curLen = (tIdx == tileTimes - 1) ? tileTail : cmpSelTileLength;
-                int64_t gmOff = batchGmBase + static_cast<int64_t>(tIdx) * cmpSelTileLength;
-                DataCopyPad(cmpLogitsLocal, mGmLogits_[gmOff],
-                            {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
-                MTE2ToVSync();
-                VToMTE3Sync();
-                DataCopyPad(mGmOut_[gmOff], cmpLogitsLocal,
-                            {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0});
-                MTE3ToMTE2Sync();
+            if (kValue <= 0) {
+                uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
+                uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
+                for (uint32_t tIdx = 0; tIdx < tileTimes; tIdx++) {
+                    uint32_t curLen = (tIdx == tileTimes - 1) ? tileTail : cmpSelTileLength;
+                    int64_t gmOff = batchGmBase + static_cast<int64_t>(tIdx) * cmpSelTileLength;
+                    DataCopyPad(cmpLogitsLocal, mGmLogits_[gmOff],
+                                {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+                    MTE2ToVSync();
+                    VToMTE3Sync();
+                    DataCopyPad(mGmOut_[gmOff], cmpLogitsLocal,
+                                {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0});
+                    MTE3ToMTE2Sync();
+                }
+            } else {
+                int64_t kthIdx = sortedBase + vocabSize_ - kValue;
+                inputT kthValRaw = mGmSortedValue_[kthIdx].GetValue(0);
+                CompareSelectOnLogits(batchGmBase, kthValRaw, true);
+                CopyOutLast(batchGmBase, sortedBase);
             }
             continue;
         }
