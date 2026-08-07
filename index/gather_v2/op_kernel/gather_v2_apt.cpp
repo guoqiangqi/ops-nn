@@ -72,7 +72,9 @@ extern "C" __global__ __aicore__ void gather_v2(GM_ADDR x, GM_ADDR indices, GM_A
     uint64_t addrIndices = (uint64_t)(__gm__ DTYPE_INDICES*)indices;
     uint64_t addrAxis = (uint64_t)(__gm__ DTYPE_AXIS*)axis;
     uint64_t addrY = (uint64_t)(__gm__ DTYPE_X*)y;
-    AscendC::PRINTF("\n\n-----addrX:%llx\n-----addrIndices:%llx\n-----addrAxis:%llx\n-----addrY:%llx\n", addrX, addrIndices, addrAxis, addrY);
+    if (GetBlockIdx() == 1) {
+        AscendC::PRINTF("\n\n-----addrX:%llx\n-----addrIndices:%llx\n-----addrAxis:%llx\n-----addrY:%llx\n", addrX, addrIndices, addrAxis, addrY);
+    }
 
     TILING_KEY_IS(SIMD_TILING_KEY);
     TILING_KEY_IS(SIMD_TILING_KEY_TWO_DIM);
