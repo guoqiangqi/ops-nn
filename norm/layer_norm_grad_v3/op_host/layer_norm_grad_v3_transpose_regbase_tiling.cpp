@@ -41,7 +41,7 @@ bool LayerNormGradV3TransposeRegBaseTiling::IsCapable()
         return false;
     }
     int64_t row = static_cast<int64_t>(commonParams.rowSize);
-    if (row > TRANSPOSE_M_THRESHOLD) {
+    if (row <= TRANSPOSE_M_THRESHOLD) {
         return false;
     }
     return true;
