@@ -32,8 +32,7 @@ static graphStatus MaskedSoftmaxWithRelPosBiasHostExecuteFunc(OpExecuteContext* 
     OP_CHECK_IF(x == nullptr, OP_LOGE("aclnnfallback", "x is null"), return GRAPH_FAILED);
 
     auto relativePosBias = host_api_ctx->GetInputTensor(RELATIVE_POS_BIAS_INDEX);
-    OP_CHECK_IF(relativePosBias == nullptr, OP_LOGE("aclnnfallback", "relative_pos_bias is null"),
-                return GRAPH_FAILED);
+    OP_CHECK_IF(relativePosBias == nullptr, OP_LOGE("aclnnfallback", "relative_pos_bias is null"), return GRAPH_FAILED);
 
     auto y = host_api_ctx->GetOutputTensor(Y_INDEX);
     OP_CHECK_IF(y == nullptr, OP_LOGE("aclnnfallback", "y is null"), return GRAPH_FAILED);
