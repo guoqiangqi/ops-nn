@@ -23,7 +23,6 @@
 #include "max_pool_with_argmax_struct_common.h"
 #include "pool_kernel_common.h"
 #include "pool_2d_copy_common.h"
-#include "pool_scalar_compute_common.h"
 
 namespace MaxPoolWithArgmaxNHWC {
 using namespace AscendC;
@@ -237,76 +236,72 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Ini
 template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::ScalarCompute(int64_t loopNum)
 {
-    PoolCommon::ScalarComputeParams p;
-    p.blockIdx = blockIdx_;
-    p.normalCoreProcessNum = normalCoreProcessNum_;
-    p.loopNum = loopNum;
-    p.hOutputOuter = hOutputOuter_;
-    p.wOutputOuter = wOutputOuter_;
-    p.cOutputOuter = cOutputOuter_;
-    p.cOutputInner = cOutputInner_;
-    p.wOutputInner = wOutputInner_;
-    p.hOutputInner = hOutputInner_;
-    p.nOutputInner = nOutputInner_;
-    p.nOutputTail = nOutputTail_;
-    p.nOutputOuter = nOutputOuter_;
-    p.hOutputTail = hOutputTail_;
-    p.wOutputTail = wOutputTail_;
-    p.cOutputTail = cOutputTail_;
-    p.cOutputTail = cOutputTail_;
-    p.hStride = hStride_;
-    p.wStride = wStride_;
-    p.hKernel = hKernel_;
-    p.wKernel = wKernel_;
-    p.cInput = cInput_;
-    p.hInput = hInput_;
-    p.wInput = wInput_;
-    p.hOutput = hOutput_;
-    p.wOutput = wOutput_;
-    p.isSplitKernel = isSplitKernel_;
-    p.hKernelInner = hKernelInner_;
-    p.hKernelTail = hKernelTail_;
-    p.hKernelOuter = hKernelOuter_;
-    p.wKernelInner = wKernelInner_;
-    p.wKernelTail = wKernelTail_;
-    p.wKernelOuter = wKernelOuter_;
-    p.padTop = padTop_;
-    p.padLeft = padLeft_;
-    p.hKernelIndex = hKernelIndex_;
-    p.wKernelIndex = wKernelIndex_;
+    int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;
+    int64_t hwc = hOutputOuter_ * wOutputOuter_ * cOutputOuter_;
+    int64_t wc = wOutputOuter_ * cOutputOuter_;
 
-    PoolCommon::ScalarComputeResults r;
-    PoolCommon::ScalarComputeCommon<T1, IS_PAD>(p, r);
+    nAxisIndex_ = baseBlockIdx / hwc;
+    baseBlockIdx = baseBlockIdx % hwc;
+    hAxisIndex_ = baseBlockIdx / wc;
+    baseBlockIdx = baseBlockIdx % wc;
+    wAxisIndex_ = baseBlockIdx / cOutputOuter_;
+    cAxisIndex_ = baseBlockIdx % cOutputOuter_;
 
-    nAxisIndex_ = r.nAxisIndex;
-    hAxisIndex_ = r.hAxisIndex;
-    wAxisIndex_ = r.wAxisIndex;
-    cAxisIndex_ = r.cAxisIndex;
-    nOutputActual_ = r.nOutputActual;
-    hOutputActual_ = r.hOutputActual;
-    wOutputActual_ = r.wOutputActual;
-    cOutputActual_ = r.cOutputActual;
-    cOutputActualAlign_ = r.cOutputActualAlign;
-    hInputActual_ = r.hInputActual;
-    wInputActual_ = r.wInputActual;
-    cInputAxisOffset_ = r.cInputAxisOffset;
-    wInputAxisOffset_ = r.wInputAxisOffset;
-    hInputAxisOffset_ = r.hInputAxisOffset;
-    nInputAxisOffset_ = r.nInputAxisOffset;
-    cOutputAxisOffset_ = r.cOutputAxisOffset;
-    wOutputAxisOffset_ = r.wOutputAxisOffset;
-    hOutputAxisOffset_ = r.hOutputAxisOffset;
-    nOutputAxisOffset_ = r.nOutputAxisOffset;
-    hKernelActual_ = r.hKernelActual;
-    wKernelActual_ = r.wKernelActual;
-    hInputActualPad_ = r.hInputActualPad;
-    wInputActualPad_ = r.wInputActualPad;
-    baseBlockLeftOffsetInOcean_ = r.baseBlockLeftOffsetInOcean;
-    baseBlockRightOffsetInOcean_ = r.baseBlockRightOffsetInOcean;
-    baseBlockTopOffsetInOcean_ = r.baseBlockTopOffsetInOcean;
-    baseBlockDownOffsetInOcean_ = r.baseBlockDownOffsetInOcean;
-    xLocalUbOffset = r.xLocalUbOffset;
-    indexWHplanOffset_ = r.indexWHplanOffset;
+    nOutputActual_ = nAxisIndex_ == (nOutputOuter_ - 1) ? nOutputTail_ : nOutputInner_;
+    hOutputActual_ = hAxisIndex_ == (hOutputOuter_ - 1) ? hOutputTail_ : hOutputInner_;
+    wOutputActual_ = wAxisIndex_ == (wOutputOuter_ - 1) ? wOutputTail_ : wOutputInner_;
+    cOutputActual_ = cAxisIndex_ == (cOutputOuter_ - 1) ? cOutputTail_ : cOutputInner_;
+
+    cOutputActualAlign_ = ops::Aligned(cOutputActual_, int64_t(BLOCK_SIZE / sizeof(T1)));
+
+    hInputActual_ = (hOutputActual_ - 1) * hStride_ + hKernel_;
+    wInputActual_ = (wOutputActual_ - 1) * wStride_ + wKernel_;
+
+    cInputAxisOffset_ = cAxisIndex_ * cOutputInner_;
+    wInputAxisOffset_ = (wAxisIndex_ * wStride_ * wOutputInner_ + wKernelIndex_ * wKernelInner_) * cInput_;
+    hInputAxisOffset_ = (hAxisIndex_ * hStride_ * hOutputInner_ + hKernelIndex_ * hKernelInner_) * wInput_ * cInput_;
+    nInputAxisOffset_ = nAxisIndex_ * nOutputInner_ * hInput_ * wInput_ * cInput_;
+
+    cOutputAxisOffset_ = cAxisIndex_ * cOutputInner_;
+    wOutputAxisOffset_ = wAxisIndex_ * wOutputInner_ * cInput_;
+    hOutputAxisOffset_ = hAxisIndex_ * hOutputInner_ * wOutput_ * cInput_;
+    nOutputAxisOffset_ = nAxisIndex_ * nOutputInner_ * hOutput_ * wOutput_ * cInput_;
+
+    hKernelActual_ = hKernel_;
+    wKernelActual_ = wKernel_;
+
+    if (isSplitKernel_ == 1) {
+        wInputActual_ = wKernelIndex_ == (wKernelOuter_ - 1) ? wKernelTail_ : wKernelInner_;
+        hInputActual_ = hKernelIndex_ == (hKernelOuter_ - 1) ? hKernelTail_ : hKernelInner_;
+        hKernelActual_ = hInputActual_;
+        wKernelActual_ = wInputActual_;
+    }
+    hInputActualPad_ = hInputActual_;
+    wInputActualPad_ = wInputActual_;
+
+    if constexpr (IS_PAD == 1) {
+        int64_t topOffset = hAxisIndex_ * hOutputInner_ * hStride_ + hKernelIndex_ * hKernelInner_ - padTop_;
+        int64_t downOffset = hAxisIndex_ * hOutputInner_ * hStride_ + hKernelIndex_ * hKernelInner_ +
+                             (hOutputActual_ - 1) * hStride_ + hKernelActual_ - hInput_ - padTop_;
+        int64_t leftOffset = wAxisIndex_ * wOutputInner_ * wStride_ + wKernelIndex_ * wKernelInner_ - padLeft_;
+        int64_t rightOffset = wAxisIndex_ * wOutputInner_ * wStride_ + wKernelIndex_ * wKernelInner_ +
+                              (wOutputActual_ - 1) * wStride_ + wKernelActual_ - wInput_ - padLeft_;
+
+        baseBlockLeftOffsetInOcean_ = leftOffset >= 0 ? 0 : -leftOffset;
+        baseBlockRightOffsetInOcean_ = rightOffset >= 0 ? rightOffset : 0;
+        baseBlockTopOffsetInOcean_ = topOffset >= 0 ? 0 : -topOffset;
+        baseBlockDownOffsetInOcean_ = downOffset >= 0 ? downOffset : 0;
+
+        xLocalUbOffset = baseBlockTopOffsetInOcean_ * wInputActual_ * cOutputActualAlign_ +
+                         baseBlockLeftOffsetInOcean_ * cOutputActualAlign_;
+
+        hInputActual_ = hInputActual_ - baseBlockTopOffsetInOcean_ - baseBlockDownOffsetInOcean_;
+        wInputActual_ = wInputActual_ - baseBlockLeftOffsetInOcean_ - baseBlockRightOffsetInOcean_;
+
+        hInputAxisOffset_ = baseBlockTopOffsetInOcean_ == 0 ? hInputAxisOffset_ - padTop_ * wInput_ * cInput_ : 0;
+        wInputAxisOffset_ = baseBlockLeftOffsetInOcean_ == 0 ? wInputAxisOffset_ - padLeft_ * cInput_ : 0;
+    }
+    indexWHplanOffset_ = (hInputAxisOffset_ + wInputAxisOffset_) / cInput_;
 }
 
 template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
