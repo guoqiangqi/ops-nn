@@ -104,8 +104,8 @@ __simd_vf__ inline void InplaceIndexAddDeterminsticNotQuant<VAR_T, IDX_T>::CopyX
     for (uint16_t i = 0; i < size; i++) {
         preg = AscendC::MicroAPI::UpdateMask<int8_t>(sreg);
         AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<int8_t>(i, stride);
-        AscendC::MicroAPI::DataCopy(inputRegTensor, inAddr, offset);
-        AscendC::MicroAPI::DataCopy(outAddr, inputRegTensor, offset, preg);
+        AscendC::MicroAPI::LoadAlign(inputRegTensor, inAddr, offset);
+        AscendC::MicroAPI::StoreAlign(outAddr, inputRegTensor, offset, preg);
     }
 }
 

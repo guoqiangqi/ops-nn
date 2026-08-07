@@ -43,7 +43,7 @@ __simd_vf__ inline void GenIndexBufVgVf(int32_t colFactor, __ubuf__ int32_t* hel
     AscendC::MicroAPI::Div(vd1, v0, v1, preg);
     AscendC::MicroAPI::Mul(vd2, vd1, v1, preg);
     AscendC::MicroAPI::Sub(vd3, v0, vd2, preg);
-    AscendC::MicroAPI::DataCopy(helpAddr, vd3, preg);
+    AscendC::MicroAPI::StoreAlign(helpAddr, vd3, preg);
 }
 
 __simd_vf__ inline void IndicesColBufVgVf(int32_t colFactor, __ubuf__ int32_t* helpAddr)
@@ -53,7 +53,7 @@ __simd_vf__ inline void IndicesColBufVgVf(int32_t colFactor, __ubuf__ int32_t* h
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::Arange(v0, 0);
     AscendC::MicroAPI::Muls(vd1, v0, colFactor, preg);
-    AscendC::MicroAPI::DataCopy(helpAddr, vd1, preg);
+    AscendC::MicroAPI::StoreAlign(helpAddr, vd1, preg);
 }
 
 __simd_vf__ inline void InitXbufVgVf(uint32_t aSizeAligned, uint16_t computeSize, uint16_t repeatimes,
@@ -66,7 +66,7 @@ __simd_vf__ inline void InitXbufVgVf(uint32_t aSizeAligned, uint16_t computeSize
     for (uint16_t r = 0; r < repeatimes; r++) {
         preg = MicroAPI::UpdateMask<int8_t>(sreg);
         MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<int8_t>(r, computeSize);
-        MicroAPI::DataCopy(xAddr, zeroConstReg, offset, preg);
+        MicroAPI::StoreAlign(xAddr, zeroConstReg, offset, preg);
     }
 }
 
@@ -88,26 +88,26 @@ __simd_vf__ inline void DealByVgatherVf(__ubuf__ int32_t* curIndicesAddr, __ubuf
 
     __ubuf__ int32_t* curXAddr = (__ubuf__ int32_t*)xAddr;
     __ubuf__ int32_t* pYAddr = (__ubuf__ int32_t*)yAddr;
-    MicroAPI::DataCopy<uint32_t>(upIndex, helpAddr);
+    MicroAPI::LoadAlign<uint32_t>(upIndex, helpAddr);
 
-    MicroAPI::Copy(curUpIndex, upIndex, preg);
+    MicroAPI::Move(curUpIndex, upIndex, preg);
     __ubuf__ int32_t* aYAddr = pYAddr;
     for (uint16_t r = 0; r < aAlignedLoopNum; r++) {
         __ubuf__ uint32_t* indicesAddr = (__ubuf__ uint32_t*)curIndicesAddr;
         __ubuf__ int32_t* curYAddr = aYAddr;
         for (uint16_t indices = 0; indices < indicesLoopNum; indices++) {
-            MicroAPI::DataCopy<uint32_t, MicroAPI::LoadDist::DIST_E2B_B32>(indicesReg, indicesAddr);
+            MicroAPI::LoadAlign<uint32_t, MicroAPI::LoadDist::DIST_E2B_B32>(indicesReg, indicesAddr);
 
             MicroAPI::Add(indicesReg, indicesReg, curUpIndex, preg);
             MicroAPI::DataCopyGather(vd0, curXAddr, indicesReg, preg);
-            MicroAPI::DataCopy<int32_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY>(curYAddr, vd0, blockStride, preg);
+            MicroAPI::StoreAlign<int32_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY>(curYAddr, vd0, blockStride, preg);
             indicesAddr += vRegBlockNum;
             curYAddr += yInnerOffset;
         }
-        MicroAPI::DataCopy<uint32_t, MicroAPI::LoadDist::DIST_E2B_B32>(indicesReg, indicesAddr);
+        MicroAPI::LoadAlign<uint32_t, MicroAPI::LoadDist::DIST_E2B_B32>(indicesReg, indicesAddr);
         MicroAPI::Add(indicesReg, indicesReg, curUpIndex, pTail);
         MicroAPI::DataCopyGather(vd0, curXAddr, indicesReg, pTail);
-        MicroAPI::DataCopy<int32_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY>(curYAddr, vd0, blockStride, pTail);
+        MicroAPI::StoreAlign<int32_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY>(curYAddr, vd0, blockStride, pTail);
         MicroAPI::Adds(curUpIndex, curUpIndex, aNumPerLoop, preg);
         aYAddr += aNumPerLoop;
     }
@@ -135,7 +135,7 @@ __simd_vf__ inline void DealIndicesBoundVf(__ubuf__ int32_t* curIndicesAddr, __u
 
     uint32_t indicesMask = indicesNum;
 
-    MicroAPI::DataCopy<uint32_t>(upIndex, helpAddr);
+    MicroAPI::LoadAlign<uint32_t>(upIndex, helpAddr);
     MicroAPI::MaskReg preg0 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<int32_t>(indicesMask);
 
@@ -146,7 +146,7 @@ __simd_vf__ inline void DealIndicesBoundVf(__ubuf__ int32_t* curIndicesAddr, __u
         AscendC::MicroAPI::Duplicate(indicesReg, int32_t(0));
 
         for (uint16_t k = 0; k < rank; k++) {
-            MicroAPI::Copy(curUpIndex, upIndex, preg0);
+            MicroAPI::Move(curUpIndex, upIndex, preg0);
             AscendC::MicroAPI::MaskReg tmpFixMask;
 
             int32_t tmpGatherDimSize = rankAddr[k];
@@ -178,7 +178,7 @@ __simd_vf__ inline void DealIndicesBoundVf(__ubuf__ int32_t* curIndicesAddr, __u
 
         AscendC::MicroAPI::Adds(indicesReg, indicesReg, 1, preg);
         AscendC::MicroAPI::Muls(indicesReg, indicesReg, aSizeAligned, preg);
-        AscendC::MicroAPI::DataCopy((__ubuf__ int32_t*)indicesAddr + i * computeSizeT, indicesReg, preg);
+        AscendC::MicroAPI::StoreAlign((__ubuf__ int32_t*)indicesAddr + i * computeSizeT, indicesReg, preg);
     }
 }
 

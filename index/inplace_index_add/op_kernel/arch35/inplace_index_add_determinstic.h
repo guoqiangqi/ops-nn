@@ -236,7 +236,7 @@ __simd_vf__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::ComputeUnique
         AscendC::MicroAPI::Arange(orderReg, i * vfLen);
         maskReg = AscendC::MicroAPI::UpdateMask<IDX_T>(counter);
         auto startAddr = indicesAddr + i * vfLen;
-        DataCopy(sortedIdxReg, startAddr);
+        LoadAlign(sortedIdxReg, startAddr);
         AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
         AscendC::MicroAPI::LoadUnAlign<IDX_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
         AscendC::MicroAPI::Compare<IDX_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -300,11 +300,11 @@ __simd_vf__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::ComputeUinque
         maskReg = AscendC::MicroAPI::UpdateMask<int32_t>(uniqueIdNum);
         auto startAddr = uniqueIdCountsAddr + i * vfLen;
         auto startAddrOfstOne = startAddr + 1;
-        DataCopy(preReg, startAddr);
+        LoadAlign(preReg, startAddr);
         AscendC::MicroAPI::LoadUnAlignPre(uIn, startAddrOfstOne);
         AscendC::MicroAPI::LoadUnAlign<int32_t>(postReg, uIn, startAddrOfstOne, vfLen);
         AscendC::MicroAPI::Sub(subReg, postReg, preReg, maskReg);
-        DataCopy(startAddr, subReg, maskReg);
+        StoreAlign(startAddr, subReg, maskReg);
     }
 }
 
@@ -342,11 +342,11 @@ __simd_vf__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::ComputeSumVf(
             for (uint16_t k = 0; k < idRepeatTimes; k++) {
                 auto updatesOffet = updatesOriginIdexAddr[idLocation + k] * afterAxisAlignSize + j * vfLen;
                 auto startAddr = updatesAddr + updatesOffet;
-                AscendC::MicroAPI::DataCopy(updateReg, startAddr);
+                AscendC::MicroAPI::LoadAlign(updateReg, startAddr);
                 AscendC::MicroAPI::Add(sumReg, sumReg, updateReg, maskReg);
             }
             auto updateSumAddrOfst = updateSumAddr + i * afterAxisAlignFp32 + j * vfLen;
-            DataCopy(updateSumAddrOfst, sumReg, maskReg);
+            StoreAlign(updateSumAddrOfst, sumReg, maskReg);
         }
         idLocation += idRepeatTimes;
     }
@@ -504,15 +504,15 @@ __simd_vf__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::QuantizeForSu
             auto sumAddrOfst = sumAddr + rowAlignOfst;
             auto rValueAddrOfst = rValueAddr + rowAlignOfst;
             auto quantaSumAddrOfst = quantaSumAddr + rowAlignOfst;
-            DataCopy(dataReg, sumAddrOfst);
-            DataCopy(rValueReg, rValueAddrOfst);
+            LoadAlign(dataReg, sumAddrOfst);
+            LoadAlign(rValueReg, rValueAddrOfst);
             /* 防止除0操作 */
             CompareScalar<float, CMPMODE::EQ>(cmpReg, rValueReg, (float)0, maskReg);
             Select(rValueReg, oneReg, rValueReg, cmpReg);
             Div(resReg, dataReg, rValueReg, maskReg);
             Muls(resReg, resReg, scaling, maskReg);
             AscendC::MicroAPI::Cast<int32_t, float, castTraitFp32ToInt32>(scaleReg, resReg, maskReg);
-            DataCopy(quantaSumAddrOfst, scaleReg, maskReg);
+            StoreAlign(quantaSumAddrOfst, scaleReg, maskReg);
         }
     }
 }
@@ -661,8 +661,8 @@ __simd_vf__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::InverseQuanti
         for (uint16_t i = 0; i < loopCnt; ++i) {
             pregLoop = AscendC::MicroAPI::UpdateMask<uint32_t>(maskLen);
             auto rowAlignOfst = rowIdx * afterAxisAlignFp32 + i * vfLen;
-            DataCopy(dataReg, sumQuanToIntAddr + rowAlignOfst);
-            DataCopy(rReg, rValueAddr + rowAlignOfst);
+            LoadAlign(dataReg, sumQuanToIntAddr + rowAlignOfst);
+            LoadAlign(rReg, rValueAddr + rowAlignOfst);
             Cast<float, int32_t, castTraitInt32ToFp32>(resReg, dataReg, pregLoop);
             Mul(resReg, resReg, rReg, pregLoop);
             Div(resReg, resReg, scaleReg, pregLoop);
@@ -670,9 +670,9 @@ __simd_vf__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::InverseQuanti
             auto outOfset = invQuantDataAddr + rowIdx * afterAxisAlignSize + i * vfLen;
             if constexpr (!std::is_same<float, VAR_T>::value) {
                 Cast<VAR_T, float, castTraitFp32ToVarT>(varTReg, resReg, pregLoop);
-                DataCopy<VAR_T, MicroAPI::StoreDist::DIST_PACK_B32>(outOfset, varTReg, pregLoop);
+                StoreAlign<VAR_T, MicroAPI::StoreDist::DIST_PACK_B32>(outOfset, varTReg, pregLoop);
             } else {
-                DataCopy(outOfset, resReg, pregLoop);
+                StoreAlign(outOfset, resReg, pregLoop);
             }
         }
     }

@@ -54,10 +54,10 @@ __simd_vf__ inline void IndexStatisticInt32Vf(__ubuf__ uint32_t* srcM, __ubuf__ 
         RegTensor<uint16_t> vectorB16Tmp0, vectorB16Tmp1, vectorB16Tmp2, vectorB16Tmp3;
         RegTensor<uint8_t> vectorB8Hash0, vectorB8Hash1;
 
-        DataCopy<uint32_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vectorIndex0, srcM, 64);
-        DataCopy<uint32_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vectorIndex1, srcM, 64);
-        DataCopy<uint32_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vectorIndex2, srcM, 64);
-        DataCopy<uint32_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vectorIndex3, srcM, 64);
+        LoadAlign<uint32_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vectorIndex0, srcM, 64);
+        LoadAlign<uint32_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vectorIndex1, srcM, 64);
+        LoadAlign<uint32_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vectorIndex2, srcM, 64);
+        LoadAlign<uint32_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vectorIndex3, srcM, 64);
 
         ShiftRight(vectorIndex0, vectorIndex0, lastDimShiftAmount, patAllB32);
         ShiftRight(vectorIndex1, vectorIndex1, lastDimShiftAmount, patAllB32);
@@ -90,7 +90,7 @@ __simd_vf__ inline void IndexStatisticInt32Vf(__ubuf__ uint32_t* srcM, __ubuf__ 
     for (uint16_t i = 0; i < tailLoop; i++) {
         MaskReg maskReg = UpdateMask<uint32_t>(tailNum);
         RegTensor<uint32_t> vectorIndex0;
-        DataCopy<uint32_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vectorIndex0, srcM, 64);
+        LoadAlign<uint32_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vectorIndex0, srcM, 64);
         ShiftRight(vectorIndex0, vectorIndex0, lastDimShiftAmount, patAllB32);
         Xor(vectorIndex0, vectorIndex0, xorOffset, patAllB32);
         Muls(vectorIndex0, vectorIndex0, FNV_PRIME_B32, patAllB32);
@@ -105,7 +105,7 @@ __simd_vf__ inline void IndexStatisticInt32Vf(__ubuf__ uint32_t* srcM, __ubuf__ 
     ReduceMax(histVector0, histVector0, patAllB16);
 
     Cast<float, int16_t, castTraitInt16ToFp32>(maxCntFp32, (RegTensor<int16_t>&)histVector0, patAllB16);
-    DataCopy<float, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_FIRST_ELEMENT_B32>(dstLocalAddr, maxCntFp32, 1,
+    StoreAlign<float, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_FIRST_ELEMENT_B32>(dstLocalAddr, maxCntFp32, 1,
                                                                                       patAllB32);
 }
 
@@ -130,7 +130,7 @@ __simd_vf__ inline void IndexStatisticInt64Vf(__ubuf__ uint64_t* srcM, __ubuf__ 
     RegTensor<uint64_t> vectorIndex0;
     for (uint16_t i = 0; i < loopSize; i++) {
         MaskReg maskReg = UpdateMask<uint64_t>(dataLen);
-        DataCopy(vectorIndex0, srcM);
+        LoadAlign(vectorIndex0, srcM);
         ShiftRight(vectorIndex0, vectorIndex0, lastDimShiftAmount, maskReg);
         Xor(vectorIndex0, vectorIndex0, xorOffset, maskReg);
         Muls(vectorIndex0, vectorIndex0, FNV_PRIME_B64, maskReg);
@@ -143,7 +143,7 @@ __simd_vf__ inline void IndexStatisticInt64Vf(__ubuf__ uint64_t* srcM, __ubuf__ 
     }
     ReduceMax(maxValue, maxValue, patAllB16);
     Cast<float, int16_t, castTraitInt16ToFp32>(maxCntFp32, (RegTensor<int16_t>&)maxValue, patAllB16);
-    DataCopy<float, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_FIRST_ELEMENT_B32>(dstLocalAddr, maxCntFp32, 1,
+    StoreAlign<float, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_FIRST_ELEMENT_B32>(dstLocalAddr, maxCntFp32, 1,
                                                                                       patAllB32);
 }
 

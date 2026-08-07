@@ -392,12 +392,12 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSum(LocalTensor<T>& xLoca
             mask = MicroAPI::UpdateMask<float>(num);
             auto sumReg = MicroAPI::CreateAddrReg<float>(i, static_cast<uint16_t>(repeatElm));
             auto srcReg = MicroAPI::CreateAddrReg<T>(i, static_cast<uint16_t>(repeatElm));
-            MicroAPI::DataCopy(in, xLocalAddr, srcReg);
-            MicroAPI::DataCopy(sum, sumLocalAddr, sumReg);
+            MicroAPI::LoadAlign(in, xLocalAddr, srcReg);
+            MicroAPI::LoadAlign(sum, sumLocalAddr, sumReg);
             MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t>&)in, (MicroAPI::RegTensor<uint16_t>&)in);
             MicroAPI::Cast<float, T, castTraitT2Fp32>(inFp32, in, mask);
             MicroAPI::Add(sum, inFp32, sum, mask);
-            MicroAPI::DataCopy(sumLocalAddr, sum, sumReg, mask);
+            MicroAPI::StoreAlign(sumLocalAddr, sum, sumReg, mask);
         }
     }
 }
@@ -509,7 +509,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNorm(int32_t localC
             DuplicateReg<T>(res, maskAll);
             for (uint16_t j = 0; j < loopNum; j++) {
                 MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(j, channelStride);
-                MicroAPI::DataCopy(vd0, srcAddr, offset);
+                MicroAPI::LoadAlign(vd0, srcAddr, offset);
                 MicroAPI::Add(res, vd0, res, p0);
             }
             if constexpr (MERGE) {
@@ -559,7 +559,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNormForAvgNotFp32(i
             MicroAPI::Duplicate(resFp32, 0);
             for (uint16_t j = 0; j < loopNum; j++) {
                 MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(j, channelStride);
-                MicroAPI::DataCopy(in, srcAddr, offset);
+                MicroAPI::LoadAlign(in, srcAddr, offset);
                 MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t>&)in, (MicroAPI::RegTensor<uint16_t>&)in);
                 MicroAPI::Cast<float, T, castTraitT2Fp32>(inFp32, in, p0);
                 MicroAPI::Add(resFp32, inFp32, resFp32, p0);
@@ -634,7 +634,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGatherForAvgNot
             MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t>&)in, (MicroAPI::RegTensor<uint16_t>&)in);
             MicroAPI::Cast<float, T, castTraitT2Fp32>(inFp32, in, tailMaskFp32);
             MicroAPI::Add(tmp, inFp32, res, tailMaskFp32);
-            MicroAPI::Copy<float, MicroAPI::MaskMergeMode::MERGING>(res, tmp, tailMaskFp32);
+            MicroAPI::Move<float, MicroAPI::MaskMergeMode::MERGING>(res, tmp, tailMaskFp32);
             MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
             MicroAPI::ReduceSum(res, res, maskAll);
             if constexpr (MERGE) {

@@ -137,7 +137,7 @@ __simd_callee__ inline void ProcessPerUpdateGroup(__ubuf__ T* updatesLocalAddr, 
 
         MicroAPI::Duplicate(outReg, (T)0, maskReg);
         for (uint16_t pIdx = 0; pIdx < params.segCount; ++pIdx) {
-            MicroAPI::DataCopy<uint32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
+            MicroAPI::LoadAlign<uint32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
                 tmReg, params.sortedIdxAddr + (params.outGmIndex + pIdx));
             MicroAPI::Cast<uint16_t, uint32_t, castTraitU32U16>((MicroAPI::RegTensor<uint16_t>&)tmReg, tmReg,
                                                                 maskRegU32);
@@ -152,7 +152,7 @@ __simd_callee__ inline void ProcessPerUpdateGroup(__ubuf__ T* updatesLocalAddr, 
             MicroAPI::Add(outReg, outReg, gatherOut, maskRegUpdate);
         }
 
-        MicroAPI::DataCopy(resLocalAddr, outReg, addrReg, maskRegUpdate);
+        MicroAPI::StoreAlign(resLocalAddr, outReg, addrReg, maskRegUpdate);
     } else {
         MicroAPI::RegTensor<VGatherIndexDType> initIdsReg, idsReg;
         MicroAPI::RegTensor<T> gatherOut;
@@ -161,7 +161,7 @@ __simd_callee__ inline void ProcessPerUpdateGroup(__ubuf__ T* updatesLocalAddr, 
 
         MicroAPI::Duplicate(outReg, (T)0, maskReg);
         for (uint16_t pIdx = 0; pIdx < params.segCount; ++pIdx) {
-            MicroAPI::DataCopy<uint32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
+            MicroAPI::LoadAlign<uint32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
                 (MicroAPI::RegTensor<uint32_t>&)initIdsReg, params.sortedIdxAddr + (params.outGmIndex + pIdx));
             MicroAPI::Muls(idsReg, initIdsReg, params.xPerRowNum, maskRegUpdate);
             MicroAPI::Add(idsReg, (MicroAPI::RegTensor<VGatherIndexDType>&)serReg, idsReg, maskRegUpdate);
@@ -169,7 +169,7 @@ __simd_callee__ inline void ProcessPerUpdateGroup(__ubuf__ T* updatesLocalAddr, 
             MicroAPI::Add(outReg, outReg, gatherOut, maskRegUpdate);
         }
 
-        MicroAPI::DataCopy(resLocalAddr, outReg, addrReg, maskRegUpdate);
+        MicroAPI::StoreAlign(resLocalAddr, outReg, addrReg, maskRegUpdate);
     }
 }
 
@@ -186,7 +186,7 @@ __simd_callee__ inline void ProcessPerUpdateScalar(__ubuf__ T* resLocalAddr, Mic
     for (uint16_t pIdx = 0; pIdx < params.segCount; ++pIdx) {
         MicroAPI::Add(outReg, outReg, addOut, maskRegUpdate);
     }
-    MicroAPI::DataCopy(resLocalAddr, outReg, addrReg, maskRegUpdate);
+    MicroAPI::StoreAlign(resLocalAddr, outReg, addrReg, maskRegUpdate);
 }
 
 template <typename T, typename VGatherIndexDType, typename VGatherIndexDTypeInt, bool updatesIsScalar>
