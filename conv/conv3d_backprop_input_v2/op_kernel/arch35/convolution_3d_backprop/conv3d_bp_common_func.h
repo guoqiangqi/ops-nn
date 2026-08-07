@@ -245,6 +245,13 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
     uint32_t curStepKb = self->ctx.curStepKb_;
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
+    if (self->ctx.kIter_ <= 1) {
+        ascendc_assert(false, "SingleKIter case detected: kIter_=%d, baseK=%u, baseM=%u, baseN=%u",
+                       self->ctx.kIter_, self->ctx.tiling_->baseK, self->ctx.tiling_->baseM,
+                       self->ctx.tiling_->baseN);
+    } else {
+        ascendc_assert(false, "");
+    }
     for (uint64_t kIdx = 0; kIdx < self->ctx.kIter_; kIdx++) {
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
