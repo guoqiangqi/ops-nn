@@ -21,7 +21,7 @@ namespace ge {
 /**
  * @brief Multiplies matrix "a" by matrix "b", producing "a @ b".
  * @par Inputs:
- * Four inputs, including:
+ * Six inputs, including:
  * @li x1: A matrix tensor. Must be one of the following types: float16, bfloat16, float32.
  * float32 is supported for the the following fused_op_types: "","relu","add","mul".
  * @li x2: A matrix tensor. Must be one of the following types: float16, bfloat16, float32.
@@ -30,6 +30,10 @@ namespace ge {
  * bfloat16 is only supported in Ascend 950 AI processor. For "quant" and "relu_quant", bias only supports float16.
  * @li x3: An Optional tensor. For "add" and "mul", x3 is the fused matrix input. For "quant" and "relu_quant",
  * x3 must be a uint64 tensor with shape [1], carrying the encoded logical quantization parameter.
+ * @li alpha: An optional scalar tensor. Must be one of the following types: float16, bfloat16, float32.
+ * It scales the matrix multiplication result.
+ * @li beta: An optional scalar tensor. Must be one of the following types: float16, bfloat16, float32.
+ * It scales x3.
  *
  * @par Attributes:
  * @li transpose_x1: A bool. If True, changes the shape of "x1" from [M, K] to
@@ -49,6 +53,8 @@ REG_OP(FusedMatMul)
     .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(x3, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_UINT64}))
+    .OPTIONAL_INPUT(alpha, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))
     .ATTR(transpose_x1, Bool, false)
     .ATTR(transpose_x2, Bool, false)
