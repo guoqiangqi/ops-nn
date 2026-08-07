@@ -17,6 +17,7 @@
 #define ADAPTIVE_AVG_POOL3D_COMMON_H_
 
 #include "kernel_operator.h"
+#include "pool_kernel_common.h"
 
 namespace AdaptiveAvgPool3d {
 using namespace AscendC;
@@ -160,12 +161,7 @@ __aicore__ inline void MTE3ToSSync()
     WaitFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
 }
 
-__aicore__ inline void SToVSync()
-{
-    event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-    SetFlag<HardEvent::S_V>(eventIDSToV);
-    WaitFlag<HardEvent::S_V>(eventIDSToV);
-}
+using PoolCommon::SToVSync;
 
 __aicore__ inline void MTE3ToVSync()
 {

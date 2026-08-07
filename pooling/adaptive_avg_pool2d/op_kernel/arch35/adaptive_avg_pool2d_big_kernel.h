@@ -145,34 +145,7 @@ template <int32_t SPLIT_MODE, typename U>
 __aicore__ inline void AdaptiveAvgPool2dBigKernel<T, COPY_MODE>::ComputeSum(LocalTensor<T> xLocal, int64_t localCurIdx,
                                                                             int64_t dataCount)
 {
-    LocalTensor<U> storeAddLocal = this->storeAddUB_.template Get<U>();
-    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ U* storeLocalAddr = (__local_mem__ U*)storeAddLocal.GetPhyAddr();
-
-    uint32_t repeatCount = platform::GetVRegSize() / sizeof(U); // 一个vf需要的次数
-    uint16_t repeatTimes = ops::CeilDiv(static_cast<uint32_t>(dataCount),
-                                        repeatCount); // 上取整，获取repeatCount的整数倍
-    uint32_t dataCount_ = dataCount;
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<U> vd0;
-        MicroAPI::RegTensor<U> vd1;
-        MicroAPI::RegTensor<U> res;
-        MicroAPI::MaskReg sumMask = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
-        MicroAPI::Duplicate(res, static_cast<U>(0));
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(dataCount_);            // 一次处理数量
-            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatCount); // 搬运偏移
-            LoadXLocalToReg<T, U>(xLocalAddr, vd0, p0, offset);
-            MicroAPI::ReduceSum(vd1, vd0, p0);
-            MicroAPI::Add(res, res, vd1, sumMask);
-        }
-        if constexpr (SPLIT_MODE != NO_SPLIT) {
-            UpdateSum<U>(res, storeLocalAddr, 0);
-        }
-        StoreOneValue<U, U>(storeLocalAddr, res, sumMask, 0);
-    }
+    PoolCommon::ComputeSumCommon<SPLIT_MODE, T, U>(xLocal, this->storeAddUB_, dataCount);
 }
 
 template <typename T, uint64_t COPY_MODE>

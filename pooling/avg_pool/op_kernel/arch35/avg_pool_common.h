@@ -20,6 +20,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "pool_2d_gather_scatter_common.h"
+#include "pool_divisor_common.h"
 
 namespace AvgPool {
 using namespace AscendC;
@@ -33,6 +34,7 @@ using PoolCommon::NHWCGenGatherIndexMultiBatch;
 using PoolCommon::NHWCGenGatherIndexMultiRow;
 using PoolCommon::NHWCGenGatherIndexSingleRow;
 using PoolCommon::NHWCGenScatterIndex;
+using PoolCommon::PoolDivisorParams;
 
 constexpr int32_t INDEX_SIZE = 256;
 constexpr int32_t B64 = 8;
@@ -73,6 +75,8 @@ constexpr int32_t THIRTEEN = 13;
 constexpr int32_t FOURTEEN = 14;
 constexpr int32_t FIFTEEN = 15;
 constexpr int32_t SIXTEEN = 16;
+
+using PoolCommon::PoolDivisorParams;
 
 struct CalcDivisorParam {
     int64_t kH = 0;
