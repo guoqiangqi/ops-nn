@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include <algorithm>
 #include <cstdint>
 #include "adaptive_avg_pool3d_gather_trans_tiling.h"
 
@@ -20,50 +21,85 @@ constexpr uint64_t GT_KERNEL_SIZE_LIMIT = 350;
 constexpr uint64_t GT_RESERVE_UB_SIZE = 0;
 constexpr uint64_t GT_INT32_MAX_VALUE = 2147483647UL;
 constexpr uint64_t GT_DOUBLE = 2;
+// DataCopyExtParams::blockCount is uint16_t, so one batched CopyOut can carry at most this many rows.
+constexpr uint64_t GT_MAX_BLOCK_COUNT = 65535;
 
 namespace optiling {
 
-uint64_t AdaptiveAvgPool3dGatherTransTiling::CalOccupySize()
+// UB layout of one tile after P0-1/P0-2 (scatter fusion + packed output):
+//   shareBuf     max of the two stages below                -- single allocation
+//     CopyIn     [ncBatch * ncFactor, spatialIn]  of T      -- one batched CopyIn
+//     output     [ncBatch * ncFactor, outDHW]     of float  -- whole tile, scattered directly (packed)
+//   transBuf     [ncBatch, spatialIn, vfLen]      of T      -- whole tile transposed, reused as cast dst
+//   idxChBuf     [vfLen]                          of int32  -- GatherTranspose indices
+//   idxScatterBuf[vfLen]                          of int32  -- Scatter indices (c * outDHW)
+// Two buffer pairs overlap in this template and each is sized by the larger of its two uses:
+//   - shareBuf: the staged input is fully consumed by GatherTranspose before the first scatter writes
+//     the output, so the CopyIn staging area and the packed output never coexist.
+//   - transBuf: it is dead after the last group's Compute and the cast destination is only written
+//     afterwards.
+uint64_t AdaptiveAvgPool3dGatherTransTiling::CalOccupySize(uint64_t ncBatch) const
 {
     uint64_t dtypeSize = ge::GetSizeByDataType(input_.xDtype);
     uint64_t fp32Size = ge::GetSizeByDataType(ge::DT_FLOAT);
+    uint64_t int32Size = ge::GetSizeByDataType(ge::DT_INT32);
     uint64_t blockSize = Ops::Base::GetUbBlockSize(context_);
-    uint64_t fp32AlignNum = blockSize / fp32Size;
+    uint64_t ncTotal = ncBatch * gtInfo_.ncFactor;
 
-    gtInfo_.spatialIn = input_.dIn * input_.hIn * input_.wIn;
-    gtInfo_.outDHW = input_.dOut * input_.hOut * input_.wOut;
-    gtInfo_.outDHWAlign = Ops::Base::CeilAlign(gtInfo_.outDHW, fp32AlignNum);
+    uint64_t inQueSize = ncTotal * gtInfo_.spatialIn * dtypeSize;
+    // the whole tile is gather-transposed in one pass, so every group needs its own slice
+    uint64_t transBufSize = ncBatch * gtInfo_.spatialIn * gtInfo_.vfLen * dtypeSize;
+    if (input_.xDtype != ge::DT_FLOAT) {
+        // non-fp32 needs a cast destination; fp32 copies straight out of yTransBuf
+        transBufSize = std::max(transBufSize, ncTotal * gtInfo_.outDHW * dtypeSize);
+    }
+    // yTransBuf: always fp32 -- vscatter has no f16 overload on this arch, so Compute scatters in
+    // fp32 and CopyOut casts the whole tile down to T once (into the reused transBuf).
+    uint64_t yTransBufSize = ncTotal * gtInfo_.outDHW * fp32Size;
+    uint64_t idxChBufSize = Ops::Base::CeilAlign(gtInfo_.vfLen * int32Size, blockSize);
+    uint64_t idxScatterBufSize = Ops::Base::CeilAlign(gtInfo_.vfLen * int32Size, blockSize);
+    // one allocation covers both stages, so it only has to fit the larger of them
+    uint64_t shareBufSize = std::max(inQueSize, yTransBufSize);
+    uint64_t allBufSize = shareBufSize + transBufSize + idxChBufSize + idxScatterBufSize;
+    std::cout << "============wsunmoon allBufferSzie==============" << allBufSize << std::endl;
+    std::cout << "============wsunmoon inQueSize==============" << inQueSize << std::endl;
+    std::cout << "============wsunmoon yTransBufSize==============" << yTransBufSize << std::endl;
+    std::cout << "============wsunmoon idxChBufSize==============" << idxChBufSize << std::endl;
+    std::cout << "============wsunmoon idxScatterBufSize==============" << idxScatterBufSize << std::endl;
 
-    // inQue: [ncFactor, spatialIn] of T
-    uint64_t inQueSize = gtInfo_.ncFactor * gtInfo_.spatialIn * dtypeSize;
-    // transBuf: [spatialIn, vfLen] of T
-    uint64_t transBufSize = gtInfo_.spatialIn * gtInfo_.vfLen * dtypeSize;
-    // outBuf: [outDHW, vfLen] of float
-    uint64_t outBufSize = gtInfo_.outDHW * gtInfo_.vfLen * fp32Size;
-    // yTransBuf: [vfLen, outDHWAlign] of float
-    uint64_t yTransBufSize = gtInfo_.vfLen * gtInfo_.outDHWAlign * fp32Size;
-    // outQue: [vfLen, outDHWAlign] of T
-    uint64_t outQueSize = gtInfo_.vfLen * gtInfo_.outDHWAlign * dtypeSize;
-    // idxBuf: max(vfLen, outDHW) int32
-    uint64_t idxCnt = std::max(gtInfo_.vfLen, gtInfo_.outDHW);
-    uint64_t idxBufSize = Ops::Base::CeilAlign(idxCnt * ge::GetSizeByDataType(ge::DT_INT32), blockSize);
-
-    return inQueSize + transBufSize + outBufSize + yTransBufSize + outQueSize + idxBufSize;
+    return allBufSize;
 }
 
 void AdaptiveAvgPool3dGatherTransTiling::CalBlockFactor()
 {
     uint64_t nc = input_.nIn * input_.cIn;
-    gtInfo_.ncFactor = gtInfo_.vfLen;
     gtInfo_.ncOuter = Ops::Base::CeilDiv(nc, gtInfo_.ncFactor);
     gtInfo_.ncTail = nc - (gtInfo_.ncOuter - 1) * gtInfo_.ncFactor;
 
-    gtInfo_.blockFactor = Ops::Base::CeilDiv(gtInfo_.ncOuter, input_.coreNum);
-    gtInfo_.useCoreNum = Ops::Base::CeilDiv(gtInfo_.ncOuter, gtInfo_.blockFactor);
-    gtInfo_.blockTail = gtInfo_.ncOuter - (gtInfo_.useCoreNum - 1) * gtInfo_.blockFactor;
+    // Upper bound on the batch size: (1) never merge so many groups that cores would starve,
+    // (2) one CopyOut must stay within the uint16 blockCount of DataCopyExtParams.
+    uint64_t hi = Ops::Base::CeilDiv(gtInfo_.ncOuter, input_.coreNum);
+    hi = std::min(hi, GT_MAX_BLOCK_COUNT / gtInfo_.ncFactor);
+    hi = std::max(hi, static_cast<uint64_t>(1));
+    // CalOccupySize is monotonically increasing in ncBatch, so binary search the largest feasible one.
+    uint64_t lo = 1;
+    while (lo < hi) {
+        uint64_t mid = lo + (hi - lo + 1) / GT_DOUBLE;
+        if (CalOccupySize(mid) <= gtInfo_.availableUbSize) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    gtInfo_.ncBatch = lo;
 
-    gtInfo_.maxInputSize = gtInfo_.ncFactor * gtInfo_.spatialIn;
-    gtInfo_.maxTransSize = gtInfo_.spatialIn * gtInfo_.vfLen;
+    gtInfo_.tileNum = Ops::Base::CeilDiv(gtInfo_.ncOuter, gtInfo_.ncBatch);
+    gtInfo_.blockFactor = Ops::Base::CeilDiv(gtInfo_.tileNum, input_.coreNum);
+    gtInfo_.useCoreNum = Ops::Base::CeilDiv(gtInfo_.tileNum, gtInfo_.blockFactor);
+    gtInfo_.blockTail = gtInfo_.tileNum - (gtInfo_.useCoreNum - 1) * gtInfo_.blockFactor;
+
+    gtInfo_.maxInputSize = gtInfo_.ncBatch * gtInfo_.ncFactor * gtInfo_.spatialIn;
+    gtInfo_.maxTransSize = gtInfo_.ncBatch * gtInfo_.spatialIn * gtInfo_.vfLen;
     gtInfo_.maxDimOut = gtInfo_.outDHW;
 }
 
@@ -80,9 +116,16 @@ bool AdaptiveAvgPool3dGatherTransTiling::IsCapable()
         return false;
     }
 
-    gtInfo_.vfLen = Ops::Base::GetVRegSize(context_) / ge::GetSizeByDataType(input_.xDtype);
-    gtInfo_.alignNum = Ops::Base::GetUbBlockSize(context_) / ge::GetSizeByDataType(input_.xDtype);
+    uint64_t dtypeSize = ge::GetSizeByDataType(input_.xDtype);
+    uint64_t fp32Size = ge::GetSizeByDataType(ge::DT_FLOAT);
+    uint64_t blockSize = Ops::Base::GetUbBlockSize(context_);
+    gtInfo_.vfLen = Ops::Base::GetVRegSize(context_) / dtypeSize;
+    gtInfo_.ncFactor = gtInfo_.vfLen;
+    gtInfo_.alignNum = blockSize / dtypeSize;
     gtInfo_.availableUbSize = input_.ubSize - GT_RESERVE_UB_SIZE;
+
+    gtInfo_.spatialIn = input_.dIn * input_.hIn * input_.wIn;
+    gtInfo_.outDHW = input_.dOut * input_.hOut * input_.wOut;
 
     gtInfo_.kernelDMax = CalKernelSizeOneDimMax(input_.dIn, input_.dOut);
     gtInfo_.kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
@@ -92,9 +135,9 @@ bool AdaptiveAvgPool3dGatherTransTiling::IsCapable()
     bool isKernelSizeMeet = (gtInfo_.kernelDMax * gtInfo_.kernelHMax * gtInfo_.kernelWMax < GT_KERNEL_SIZE_LIMIT);
     bool isNcLenEnough = input_.nIn * input_.cIn >= (gtInfo_.vfLen / GT_DOUBLE);
 
-    gtInfo_.ncFactor = gtInfo_.vfLen;
     CalBlockFactor();
-    bool isUbSizeEnough = (CalOccupySize() <= gtInfo_.availableUbSize);
+    // even a single group per tile must fit in UB, otherwise fall back to another template
+    bool isUbSizeEnough = (CalOccupySize(1) <= gtInfo_.availableUbSize);
 
     bool isCapable = isKernelSizeMeet && isNcLenEnough && isUbSizeEnough;
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dGatherTransTiling IsCapable check: %s",
@@ -129,6 +172,7 @@ void AdaptiveAvgPool3dGatherTransTiling::SetTilingData()
     tilingData->ncFactor = gtInfo_.ncFactor;
     tilingData->ncOuter = gtInfo_.ncOuter;
     tilingData->ncTail = gtInfo_.ncTail;
+    tilingData->ncBatch = gtInfo_.ncBatch;
     tilingData->maxInputSize = gtInfo_.maxInputSize;
     tilingData->maxTransSize = gtInfo_.maxTransSize;
     tilingData->maxDimOut = gtInfo_.maxDimOut;
@@ -150,6 +194,8 @@ void AdaptiveAvgPool3dGatherTransTiling::PrintTilingData() const
     info << ", ncFactor: " << gtInfo_.ncFactor;
     info << ", ncOuter: " << gtInfo_.ncOuter;
     info << ", ncTail: " << gtInfo_.ncTail;
+    info << ", ncBatch: " << gtInfo_.ncBatch;
+    info << ", tileNum: " << gtInfo_.tileNum;
     info << ", maxInputSize: " << gtInfo_.maxInputSize;
     info << ", maxTransSize: " << gtInfo_.maxTransSize;
     info << ", maxDimOut: " << gtInfo_.maxDimOut;
