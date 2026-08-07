@@ -1,271 +1,267 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-# Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-# CANN Open Software License Agreement Version 2.0 (the License).
-# Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS FILE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-# See LICENSE in the root of the software repository for the full text of the License.
-# ----------------------------------------------------------------------------
+"""avg_pool1d 多通路三方 golden（Kernel/GEIR + E2E）
 
-"""
-avg_pool1d 算子 Golden 脚本。
+通路说明:
+  - Kernel/GEIR: golden 收 numpy.ndarray，third_party 收 torch.Tensor
+  - E2E: golden/third_party 均收 torch.Tensor（已在设备上）
+  GEIR 复用 Kernel 的 spec，不单独编写。
 
-Golden 函数实现来源：SE 文档第7章"Golden 计算"，使用 PyTorch 竞品接口
-torch.nn.functional.avg_pool1d 实现，严格按 §5.2 计算公式与实现方式，确保精度对齐。
+  本算子无 aclnn 接口实现（SE §4.1 确认无 aclnn 接口，SE §6.6 仅为预留签名），
+  因此不提供 ACLNN 通路。
 
-不对称 padding 适配：PyTorch avg_pool1d 的 padding 参数仅支持单个 int（对称 padding），
-而本算子 REG_OP 的 pads 为 ListInt(2)（可不对称 padding）。
-处理策略：
-  - pads[0]==pads[1] 时直接使用 PyTorch 接口；
-  - pads[0]!=pads[1] 时采用"手动 padding + PyTorch 接口(padding=0)"方式适配；
-  - 输出长度按 SE §5.2 公式计算（含 ceil_mode 修正），并截断 PyTorch 输出
-    （PyTorch padding=0 时不做 ceil_mode 修正，可能多输出 1 个窗口）；
-  - count_include_pad=False + 不对称 padding 时，先用 count_include_pad=True 得到
-    sum/divisor_padded（divisor_padded 为窗口在 padded 空间的实际元素数，ceil_mode 下
-    可能小于 ksize），再按每个窗口的有效元素数 divisor_valid 修正分母。
+注册名:
+  - Kernel/GEIR: "avg_pool1d"（CSV op_name）
+  - E2E: "torch.nn.functional.avg_pool1d"（CSV api_name）
+
+参考文档:
+  - goldendesign.md: 多通路 golden 编写规范
+  - ttk-golden-multi-path SKILL.md: 多通路改造规范
+  - 06_golden_multi_path.py: 多通路示例
 """
 
-import numpy as np
+__spec__ = {
+    "avg_pool1d": "AvgPool1dKernelSpec",
+    "torch.nn.functional.avg_pool1d": "TorchAvgPool1DSpec",
+}
+
 import torch
 import torch.nn.functional as F
 
-__golden__ = {
-    "kernel": {"avg_pool1d": "avg_pool1d_golden"},
-    "aclnn": {"aclnnAvgPool1D": "aclnn_avg_pool1d_golden"},
-}
 
+# ══════════════════════════════════════════════════════════════
+# 核心计算逻辑（所有通路共用）
+# ══════════════════════════════════════════════════════════════
 
-def _avg_pool1d_core(x_torch, ksize, strides, pad_left, pad_right, ceil_mode, count_include_pad):
-    """
-    核心计算逻辑（来自 SE 文档第7章 golden_avg_pool1d 函数体）。
-
-    参数:
-        x_torch: torch.Tensor, shape (N, C, L) 或 (C, L)（已 unsqueeze 为 3D）
-        ksize / strides / pad_left / pad_right: int
-        ceil_mode / count_include_pad: bool
-
-    返回:
-        y_torch: torch.Tensor, 与 x_torch 同 dtype
-    """
-    L = x_torch.shape[-1]
+def _avg_pool1d_core(x_t, ksize, strides, pad_left, pad_right, ceil_mode, count_include_pad):
+    """PyTorch F.avg_pool1d 核心计算，处理对称/不对称 padding。"""
+    L = x_t.shape[-1]
 
     if pad_left == pad_right:
-        # 对称 padding：直接使用 PyTorch avg_pool1d 接口
-        y_t = F.avg_pool1d(
-            x_torch,
-            kernel_size=ksize,
-            stride=strides,
-            padding=pad_left,
-            ceil_mode=ceil_mode,
-            count_include_pad=count_include_pad,
-        )
+        return F.avg_pool1d(x_t, kernel_size=ksize, stride=strides, padding=pad_left,
+                            ceil_mode=ceil_mode, count_include_pad=count_include_pad)
+
+    # 不对称 padding：手动 pad + F.avg_pool1d(padding=0)
+    x_padded = F.pad(x_t, (pad_left, pad_right), mode="constant", value=0)
+    L_padded = L + pad_left + pad_right
+
+    if ceil_mode:
+        L_out = (L_padded - ksize + strides - 1) // strides + 1
     else:
-        # 不对称 padding：手动 padding + PyTorch 接口(padding=0)
-        x_padded = F.pad(x_torch, (pad_left, pad_right), mode="constant", value=0)
-        L_padded = L + pad_left + pad_right
+        L_out = (L_padded - ksize) // strides + 1
+    if pad_left > 0 and (L_out - 1) * strides >= L + pad_left:
+        L_out -= 1
+    L_out = max(L_out, 0)
 
-        # 按 SE §5.2 公式计算正确的输出长度 L_out（含 ceil_mode 修正）。
-        # PyTorch avg_pool1d 在 padding=0 时不做 ceil_mode 修正（即不会去掉
-        # 完全落在 padding 区的最后一个窗口），可能比 SE 公式多输出 1 个窗口，
-        # 因此需按 SE 公式计算 L_out 并截断 PyTorch 输出。
-        if ceil_mode:
-            L_out = (L_padded - ksize + strides - 1) // strides + 1
-        else:
-            L_out = (L_padded - ksize) // strides + 1
-        if pad_left > 0 and (L_out - 1) * strides >= L + pad_left:
-            L_out -= 1
-        L_out = max(L_out, 0)
+    if count_include_pad:
+        y_t = F.avg_pool1d(x_padded, kernel_size=ksize, stride=strides, padding=0,
+                           ceil_mode=ceil_mode, count_include_pad=True)
+        return y_t[..., :L_out]
 
-        if count_include_pad:
-            # count_include_pad=True: divisor = min(win_end, L_padded) - win_start
-            # （含 padding，按 SE §5.2 公式）。PyTorch count_include_pad=True 行为
-            # 与此一致，直接使用接口结果并截断到正确 L_out。
-            y_t = F.avg_pool1d(
-                x_padded,
-                kernel_size=ksize,
-                stride=strides,
-                padding=0,
-                ceil_mode=ceil_mode,
-                count_include_pad=True,
-            )
-            y_t = y_t[..., :L_out]
-        else:
-            # count_include_pad=False: divisor = 窗口与原始数据区的交集大小
-            # PyTorch 接口在 padding=0 时无法区分原始元素与手动 padding 元素，
-            # 需先用 count_include_pad=True 得到 sum/divisor_padded，再按
-            # divisor_valid 修正分母。
-            # 注意：ceil_mode=True 下部分窗口的 divisor_padded < ksize
-            # （最后一个窗口可能部分超出 padded 右边界），不能简单乘 ksize。
-            y_with_pad = F.avg_pool1d(
-                x_padded,
-                kernel_size=ksize,
-                stride=strides,
-                padding=0,
-                ceil_mode=ceil_mode,
-                count_include_pad=True,
-            )
-            y_with_pad = y_with_pad[..., :L_out]
+    # count_include_pad=False: 先 cip=True 得 sum/divisor_padded，再修正分母
+    y_with_pad = F.avg_pool1d(x_padded, kernel_size=ksize, stride=strides, padding=0,
+                              ceil_mode=ceil_mode, count_include_pad=True)
+    y_with_pad = y_with_pad[..., :L_out]
 
-            w = torch.arange(L_out, dtype=torch.float32)
-            win_start = strides * w
-            win_end = win_start + ksize
-            # divisor_padded: count_include_pad=True 时的实际分母
-            padded_end = torch.clamp(win_end, max=float(L_padded))
-            divisor_padded = padded_end - win_start
-            # divisor_valid: count_include_pad=False 时的分母（窗口与原始数据区交集）
-            valid_start = torch.clamp(win_start, min=float(pad_left))
-            valid_end = torch.clamp(win_end, max=float(pad_left + L))
-            divisor_valid = torch.clamp(valid_end - valid_start, min=1.0)
-            # sum = y_with_pad * divisor_padded; result = sum / divisor_valid
-            y_t = y_with_pad * divisor_padded.view(1, 1, -1) / divisor_valid.view(1, 1, -1)
-
-    return y_t
+    w = torch.arange(L_out, dtype=torch.float32, device=x_t.device)
+    win_start = strides * w
+    win_end = win_start + ksize
+    padded_end = torch.clamp(win_end, max=float(L_padded))
+    divisor_padded = padded_end - win_start
+    valid_start = torch.clamp(win_start, min=float(pad_left))
+    valid_end = torch.clamp(win_end, max=float(pad_left + L))
+    divisor_valid = torch.clamp(valid_end - valid_start, min=1.0)
+    return y_with_pad * divisor_padded.view(1, 1, -1) / divisor_valid.view(1, 1, -1)
 
 
-def avg_pool1d_golden(x, *, ksize, strides, pads, ceil_mode=False, count_include_pad=False, **kwargs):
-    """
-    Golden function for avg_pool1d.
-    All the parameters (names and order) follow @avg_pool1d_def.cpp without outputs.
-    All the input Tensors are numpy.ndarray.
-
-    Args:
-        x: 输入 numpy array, shape (N, C, L) 或 (C, L), dtype float16/float32
-        ksize: 池化窗口大小 (int)
-        strides: 滑动步长 (int)
-        pads: [pad_left, pad_right] (list/tuple of 2 ints)
-        ceil_mode: True=ceil 计算输出长度, False=floor (默认 False)
-        count_include_pad: True=分母含 padding, False=仅含有效元素 (默认 False)
-        **kwargs: {input,output}_{dtypes,ori_shapes,formats,ori_formats},
-                  full_soc_version, short_soc_version, testcase_name
-
-    Returns:
-        y: 输出 numpy array, shape (N, C, L_out) 或 (C, L_out), dtype 与 x 相同
-    """
-    x = np.asarray(x)
-    orig_dtype = x.dtype
-    orig_ndim = x.ndim
-    orig_shape = list(x.shape)
-
-    # 维度适配：avg_pool1d 在最后一维(L)上做池化，前面维度保持不变
-    # PyTorch avg_pool1d 要求 3D 输入 (N, C, L)，需将 2D 或 4D+ 输入 reshape 为 3D
+def _reshape_to_3d(x_t):
+    """将任意维度 tensor reshape 为 3D (N, C, L)，返回 (x_3d, orig_ndim, front_shape)。"""
+    orig_ndim = x_t.dim()
+    orig_shape = list(x_t.shape)
     if orig_ndim > 3:
-        front_shape = orig_shape[:-1]  # 除最后一维外的所有维度
-        x = x.reshape(-1, 1, x.shape[-1])  # (prod(front), 1, L)
+        front_shape = orig_shape[:-1]
+        x_t = x_t.reshape(-1, 1, x_t.shape[-1])
     elif orig_ndim == 2:
-        x = x[np.newaxis, ...]  # (C, L) -> (1, C, L)
-
-    # float16 升 float32 计算避免 PyTorch avg_pool1d 在 float16 下的精度损失
-    # （本算子仅支持 float16/float32，无 bfloat16）
-    if orig_dtype.name == "float16":
-        x = x.astype(np.float32)
-
-    # numpy array -> torch tensor（确保连续）
-    x_t = torch.from_numpy(np.ascontiguousarray(x))
-
-    ksize = int(ksize)
-    strides = int(strides)
-    pad_left = int(pads[0])
-    pad_right = int(pads[1])
-
-    # @constraint: SE 文档 §1.4 边界条件 — L==0 时输出 L_out=0，返回空 tensor
-    # PyTorch avg_pool1d 不支持 L=0 输入，需提前返回
-    L = x_t.shape[-1]
-    if L == 0:
-        y_shape = list(x_t.shape)
-        y_shape[-1] = 0
-        y_t = torch.zeros(y_shape, dtype=x_t.dtype)
+        front_shape = None
+        x_t = x_t.unsqueeze(0)
     else:
-        y_t = _avg_pool1d_core(
-            x_t, ksize, strides, pad_left, pad_right,
-            bool(ceil_mode), bool(count_include_pad),
-        )
-
-    # torch tensor -> numpy array（保持原始 dtype）
-    y = y_t.detach().numpy().astype(orig_dtype, copy=False)
-
-    # 恢复原始维度
-    if orig_ndim > 3:
-        y = y.reshape(*front_shape, y.shape[-1])
-    elif orig_ndim == 2:
-        y = y[0]
-    return y
+        front_shape = None
+    return x_t, orig_ndim, front_shape
 
 
-def aclnn_avg_pool1d_golden(x, y, ksize, strides, pads, ceilMode, countIncludePad, **kwargs):
-    """
-    Aclnn golden for aclnnAvgPool1D.
-    All the parameters (name & order) follow aclnnAvgPool1DGetWorkspaceSize
-    without workspaceSize & executor.
-    When all dtypes are natively supported by torch, Tensors are torch.Tensor.
-    Otherwise, Tensors are numpy.ndarray.
-
-    Args:
-        x: 输入 tensor（torch.Tensor 或 numpy.ndarray）
-        y: 输出 tensor（torch.Tensor 或 numpy.ndarray，仅用于获取 dtype/shape 信息）
-        ksize / strides: int64_t
-        pads: list/tuple of 2 ints [pad_left, pad_right]
-        ceilMode / countIncludePad: bool
-        **kwargs: 框架附加信息
-
-    Returns:
-        输出 torch.Tensor（dtype 与 x 一致）
-    """
-    # 统一转为 torch.Tensor 处理
-    if isinstance(x, np.ndarray):
-        orig_dtype = x.dtype
-        orig_ndim = x.ndim
-        orig_shape = list(x.shape)
-        if orig_ndim > 3:
-            front_shape = orig_shape[:-1]
-            x = x.reshape(-1, 1, x.shape[-1])
-        elif orig_ndim == 2:
-            x = x[np.newaxis, ...]
-        if orig_dtype.name == "float16":
-            x = x.astype(np.float32)
-        x_t = torch.from_numpy(np.ascontiguousarray(x))
-    else:
-        x_t = x
-        orig_dtype = x_t.dtype
-        orig_ndim = x_t.ndim
-        orig_shape = list(x_t.shape)
-        if orig_ndim > 3:
-            front_shape = orig_shape[:-1]
-            x_t = x_t.reshape(-1, 1, x_t.shape[-1])
-        elif orig_ndim == 2:
-            x_t = x_t.unsqueeze(0)
-
-    # 输出目标 dtype（优先取 y 的 dtype，回退取 x 的 dtype）
-    if hasattr(y, "dtype"):
-        # torch.Tensor
-        out_dtype = y.dtype
-    elif isinstance(y, np.ndarray) and y.dtype.name != "float32" and y.size > 0:
-        out_dtype = torch.from_numpy(np.array([0], dtype=y.dtype)).dtype
-    else:
-        out_dtype = orig_dtype
-
-    ksize = int(ksize)
-    strides = int(strides)
-    pad_left = int(pads[0])
-    pad_right = int(pads[1])
-
-    # @constraint: SE 文档 §1.4 边界条件 — L==0 时输出 L_out=0，返回空 tensor
-    L = x_t.shape[-1]
-    if L == 0:
-        y_shape = list(x_t.shape)
-        y_shape[-1] = 0
-        y_t = torch.zeros(y_shape, dtype=x_t.dtype)
-    else:
-        y_t = _avg_pool1d_core(
-            x_t, ksize, strides, pad_left, pad_right,
-            bool(ceilMode), bool(countIncludePad),
-        )
-
+def _reshape_back(y_t, orig_ndim, front_shape):
+    """将 3D 输出恢复为原始维度。"""
     if orig_ndim > 3:
         y_t = y_t.reshape(*front_shape, y_t.shape[-1])
     elif orig_ndim == 2:
         y_t = y_t.squeeze(0)
-
-    y_t = y_t.to(dtype=out_dtype)
     return y_t
+
+
+# ══════════════════════════════════════════════════════════════
+# Kernel / GEIR 通路（golden 收 numpy.ndarray）
+# ══════════════════════════════════════════════════════════════
+
+class AvgPool1dKernelSpec:
+    """Kernel / GEIR 流程 — golden 收 numpy.ndarray，third_party 收 torch.Tensor"""
+
+    def golden(x, *, ksize, strides, pads, ceil_mode=False, count_include_pad=False, **kwargs):
+        x_t = torch.from_numpy(x).contiguous()
+        orig_dtype = x_t.dtype
+
+        if orig_dtype == torch.float16:
+            x_t = x_t.to(torch.float32)
+
+        x_3d, orig_ndim, front_shape = _reshape_to_3d(x_t)
+        L = x_3d.shape[-1]
+
+        if L == 0:
+            y_shape = list(x_3d.shape)
+            y_shape[-1] = 0
+            y_t = torch.zeros(y_shape, dtype=x_3d.dtype)
+        else:
+            y_t = _avg_pool1d_core(x_3d, int(ksize), int(strides),
+                                    int(pads[0]), int(pads[1]),
+                                    bool(ceil_mode), bool(count_include_pad))
+
+        if orig_dtype == torch.float16:
+            y_t = y_t.to(torch.float16)
+        y_t = _reshape_back(y_t, orig_ndim, front_shape)
+        return [y_t.numpy()]
+
+    class ThirdPartyImpl:
+        """GPU 侧：TTK server 传入 torch.Tensor（已在设备上）"""
+
+        def __init__(self, *, ksize, strides, pads, ceil_mode=False, count_include_pad=False, **kwargs):
+            self.ksize = int(ksize)
+            self.strides = int(strides)
+            self.pad_left = int(pads[0])
+            self.pad_right = int(pads[1])
+            self.ceil_mode = bool(ceil_mode)
+            self.count_include_pad = bool(count_include_pad)
+            self.is_symmetric = (self.pad_left == self.pad_right)
+            self._initialized = False
+            self._x_t = None
+            self._needs_dtype_promote = False
+            self._orig_ndim = 0
+            self._front_shape = None
+            self._divisor_cache = None
+
+        def _compute_lout(self, L_padded, L):
+            if self.ceil_mode:
+                L_out = (L_padded - self.ksize + self.strides - 1) // self.strides + 1
+            else:
+                L_out = (L_padded - self.ksize) // self.strides + 1
+            if self.pad_left > 0 and (L_out - 1) * self.strides >= L + self.pad_left:
+                L_out -= 1
+            return max(L_out, 0)
+
+        def __call__(self, x, **kwargs):
+            if not self._initialized:
+                if isinstance(x, torch.Tensor):
+                    x_t = x
+                else:
+                    x_t = torch.from_numpy(x).contiguous()
+                    if torch.cuda.is_available():
+                        x_t = x_t.cuda()
+
+                self._needs_dtype_promote = (x_t.dtype == torch.float16)
+                self._orig_ndim = x_t.dim()
+                orig_shape = list(x_t.shape)
+
+                if self._orig_ndim > 3:
+                    self._front_shape = orig_shape[:-1]
+                    x_t = x_t.reshape(-1, 1, x_t.shape[-1])
+                elif self._orig_ndim == 2:
+                    x_t = x_t.unsqueeze(0)
+
+                if self._needs_dtype_promote:
+                    x_t = x_t.to(torch.float32)
+
+                self._x_t = x_t
+                self._initialized = True
+
+            x_t = self._x_t
+            L = x_t.shape[-1]
+
+            if L == 0:
+                y_shape = list(x_t.shape)
+                y_shape[-1] = 0
+                y_t = torch.zeros(y_shape, dtype=x_t.dtype, device=x_t.device)
+            elif self.is_symmetric:
+                y_t = F.avg_pool1d(x_t, kernel_size=self.ksize, stride=self.strides,
+                                   padding=self.pad_left, ceil_mode=self.ceil_mode,
+                                   count_include_pad=self.count_include_pad)
+            else:
+                x_padded = F.pad(x_t, (self.pad_left, self.pad_right), mode="constant", value=0)
+                if self.count_include_pad:
+                    y_t = F.avg_pool1d(x_padded, kernel_size=self.ksize, stride=self.strides,
+                                       padding=0, ceil_mode=self.ceil_mode, count_include_pad=True)
+                    L_padded = L + self.pad_left + self.pad_right
+                    y_t = y_t[..., :self._compute_lout(L_padded, L)]
+                else:
+                    y_with_pad = F.avg_pool1d(x_padded, kernel_size=self.ksize, stride=self.strides,
+                                              padding=0, ceil_mode=self.ceil_mode, count_include_pad=True)
+                    L_padded = L + self.pad_left + self.pad_right
+                    L_out = self._compute_lout(L_padded, L)
+                    y_with_pad = y_with_pad[..., :L_out]
+
+                    cache_key = (L_out, L_padded)
+                    if self._divisor_cache is None or self._divisor_cache[0] != cache_key:
+                        w = torch.arange(L_out, dtype=torch.float32, device=x_t.device)
+                        win_start = self.strides * w
+                        win_end = win_start + self.ksize
+                        padded_end = torch.clamp(win_end, max=float(L_padded))
+                        divisor_padded = padded_end - win_start
+                        valid_start = torch.clamp(win_start, min=float(self.pad_left))
+                        valid_end = torch.clamp(win_end, max=float(self.pad_left + L))
+                        divisor_valid = torch.clamp(valid_end - valid_start, min=1.0)
+                        self._divisor_cache = (cache_key, divisor_padded.view(1, 1, -1), divisor_valid.view(1, 1, -1))
+
+                    _, dp_view, dv_view = self._divisor_cache
+                    y_t = y_with_pad * dp_view / dv_view
+
+            if self._needs_dtype_promote:
+                y_t = y_t.to(torch.float16)
+            if self._orig_ndim > 3:
+                y_t = y_t.reshape(*self._front_shape, y_t.shape[-1])
+            elif self._orig_ndim == 2:
+                y_t = y_t.squeeze(0)
+            return y_t
+
+    third_party = {
+        "torch": ThirdPartyImpl,
+    }
+
+    tolerance = {
+        "float32": {"standard": "cross_check", "level": "L1"},
+        "float16": {"standard": "cross_check", "level": "L1"},
+    }
+
+
+# ══════════════════════════════════════════════════════════════
+# E2E 通路（golden/third_party 均收 torch.Tensor）
+# ══════════════════════════════════════════════════════════════
+
+class TorchAvgPool1DSpec:
+    """E2E 流程 — golden / third_party 均收到 torch.Tensor（已在设备上）
+
+    函数签名按 torch.nn.functional.avg_pool1d 参数顺序:
+      x, kernel_size, stride, padding, ceil_mode, count_include_pad
+
+    E2E 通路 CSV 中 attributes 按 torch API 传参，padding 为对称 int。
+    count_include_pad 默认 False（与 SE 文档一致，torch 默认为 True 但以 CSV 为准）。
+
+    third_party 用字符串形式：E2E 通路参数与 torch API 完全对应（对称 padding）。
+    """
+
+    def golden(x, kernel_size, stride=None, padding=0, ceil_mode=False, count_include_pad=False, **kwargs):
+        if stride is None:
+            stride = kernel_size
+        y_t = F.avg_pool1d(x, kernel_size=kernel_size, stride=stride, padding=padding,
+                           ceil_mode=ceil_mode, count_include_pad=count_include_pad)
+        return [y_t]
+
+    third_party = {"torch": "torch.nn.functional.avg_pool1d"}
+    tolerance = {
+        "float32": {"standard": "cross_check", "level": "L1"},
+        "float16": {"standard": "cross_check", "level": "L1"},
+    }
