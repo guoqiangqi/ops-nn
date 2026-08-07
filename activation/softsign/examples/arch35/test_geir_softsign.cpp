@@ -12,6 +12,7 @@
 #include <fstream>
 #include <string.h>
 #include <stdint.h>
+#include <cmath>
 #include <vector>
 #include <string>
 #include <map>
@@ -228,6 +229,39 @@ int main(int argc, char* argv[])
         }
     }
 
+    {
+        const float expectedValue = 2.0f / (1.0f + 2.0f);
+        const float tolerance = 1e-5f;
+        bool verifyOk = true;
+        if (output.size() != 1) {
+            verifyOk = false;
+        } else {
+            auto outShape = output[0].GetTensorDesc().GetShape();
+            if (outShape.GetDimNum() != 2 || outShape.GetDim(0) != 4 || outShape.GetDim(1) != 4) {
+                verifyOk = false;
+            }
+            if (output[0].GetTensorDesc().GetDataType() != DT_FLOAT) {
+                verifyOk = false;
+            }
+            float* resultData = (float*)output[0].GetData();
+            int64_t n = output[0].GetTensorDesc().GetShape().GetShapeSize();
+            for (int64_t j = 0; j < n; j++) {
+                if (std::abs(resultData[j] - expectedValue) > tolerance) {
+                    verifyOk = false;
+                    break;
+                }
+            }
+        }
+        if (verifyOk) {
+            printf("Shape, dtype and values PASSED for [4,4]\n");
+        } else {
+            printf("%s - ERROR - [XIR]: Static verification FAILED\n", GetTime().c_str());
+            delete session;
+            GEFinalize();
+            return FAILED;
+        }
+    }
+
     ge::AscendString error_msg = ge::GEGetErrorMsgV2();
     std::string error_str(error_msg.GetString());
     std::cout << "Error message: " << error_str << std::endl;
@@ -243,5 +277,6 @@ int main(int argc, char* argv[])
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Finalize ir graph session success\n", GetTime().c_str());
+    printf("Softsign static GEIR verification PASSED\n");
     return SUCCESS;
 }

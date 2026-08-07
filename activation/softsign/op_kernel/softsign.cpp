@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * CANN Open Software License Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -22,12 +22,10 @@
 #include "atvoss/elewise/elewise_sch.h"
 #include "arch35/softsign_dag.h"
 #include "arch35/softsign_struct.h"
-#include "arch35/softsign_tiling_key.h"
 
 using namespace AscendC;
 using namespace SoftsignOp;
 
-template <uint32_t schMode>
 __global__ __aicore__ void softsign(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
@@ -38,5 +36,10 @@ __global__ __aicore__ void softsign(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_
     using OpDag = GraphSoftsign<InputT, float>::OpDag;
     ElementwiseSch<0UL, OpDag> sch(&(tilingData.baseTiling), &pipe);
     sch.Init(x, y);
+    PRINTF("tiling dim0=%lld coreNum=%d ubFormer=%d blockFormer=%lld blockNum=%lld ubLoopF=%lld ubLoopT=%lld ubTailF=%lld ubTailT=%lld\n",
+           tilingData.baseTiling.dim0, tilingData.baseTiling.coreNum, tilingData.baseTiling.ubFormer,
+           tilingData.baseTiling.blockFormer, tilingData.baseTiling.blockNum,
+           tilingData.baseTiling.ubLoopOfFormerBlock, tilingData.baseTiling.ubLoopOfTailBlock,
+           tilingData.baseTiling.ubTailOfFormerBlock, tilingData.baseTiling.ubTailOfTailBlock);
     sch.Process();
 }
