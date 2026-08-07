@@ -36,14 +36,11 @@ public:
 private:
     __aicore__ inline void LoadGamma();
     __aicore__ inline void Prologue(const int64_t mi, const int64_t mfactor);
-    __aicore__ inline void ProcessAllBlock(const int64_t mfactor);
-    __aicore__ inline void CalcReduceSum(const int64_t mfactor);
-    __aicore__ inline void ComputeDx(const int64_t mi, const int64_t mfactor);
+    __aicore__ inline void Compute(const int64_t mfactor);
     __aicore__ inline void Epilogue(const int64_t mi, const int64_t mfactor);
     template <typename T_TRANS>
     __aicore__ inline void DoPostTranspose(LocalTensor<T_TRANS>& dstTensor, LocalTensor<T_TRANS>& srcTensor,
                                            const int64_t mfactor);
-    __aicore__ inline void ProcessOneRound(const int64_t mi, const int64_t mfactor);
 
 private:
     const TilingDataT* __restrict td_;
@@ -173,17 +170,6 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT
 }
 
 template <typename T, typename U, typename TilingDataT>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::ProcessOneRound(const int64_t mi,
-                                                                                      const int64_t mfactor)
-{
-    Prologue(mi, mfactor);
-    ProcessAllBlock(mfactor);
-    CalcReduceSum(mfactor);
-    ComputeDx(mi, mfactor);
-    Epilogue(mi, mfactor);
-}
-
-template <typename T, typename U, typename TilingDataT>
 __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::Process()
 {
     if (GetBlockIdx() >= blockDim) {
@@ -200,11 +186,15 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT
     int64_t mi = 0;
     for (mi = 0; mi < currentMLoop; ++mi) {
         int64_t mfactor = MfactorBlockAligned;
-        ProcessOneRound(mi, mfactor);
+        Prologue(mi, mfactor);
+        Compute(mfactor);
+        Epilogue(mi, mfactor);
     }
     if (currentMTail > 0) {
         int64_t mfactor = currentMTail;
-        ProcessOneRound(mi, mfactor);
+        Prologue(mi, mfactor);
+        Compute(mfactor);
+        Epilogue(mi, mfactor);
     }
 }
 
@@ -254,16 +244,12 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT
 }
 
 template <typename T, typename U, typename TilingDataT>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::ProcessAllBlock(const int64_t mfactor)
+__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::Compute(const int64_t mfactor)
 {
     FusedDygXnormXmainTranspose(dyMain_, xNorm_, xMain_, dyMain_, xMain_, gammaMain_, mean_, rstd_,
                                 N, mfactor, MfactorBlockAligned);
     PipeBarrier<PIPE_ALL>();
-}
 
-template <typename T, typename U, typename TilingDataT>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::CalcReduceSum(const int64_t mfactor)
-{
     uint32_t srcShape[2] = {static_cast<uint32_t>(N), static_cast<uint32_t>(MfactorBlockAligned)};
     bool srcInnerPad = (mfactor == MfactorBlockAligned);
 
@@ -273,12 +259,7 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT
     AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(sum1Tensor, dyMain_,
         xMain_.ReinterpretCast<uint8_t>(), srcShape, srcInnerPad);
     PipeBarrier<PIPE_ALL>();
-}
 
-template <typename T, typename U, typename TilingDataT>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::ComputeDx(const int64_t mi,
-                                                                                 const int64_t mfactor)
-{
     dxOut_ = outQueueDx.template AllocTensor<T>();
     ComputeDxCommonTransposeReuse<T>(dxOut_, dyMain_, xNorm_, sum1Tensor, sum2Tensor, rstd_, N, mfactor,
                                      MfactorBlockAligned, N);
