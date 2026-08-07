@@ -31,6 +31,8 @@ using Ops::Base::bfloat16_t;
 using Ops::Base::ElewiseBaseTiling;
 using Ops::Base::half;
 
+static constexpr size_t MAX_INPUT_RANK = 8;
+
 template <typename OpDag>
 static ge::graphStatus RunEleTiling(gert::TilingContext* context, SoftsignTilingData* tilingData)
 {
@@ -72,17 +74,28 @@ static ge::graphStatus SoftsignTilingFunc(gert::TilingContext* context)
     auto inputShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
     auto storageShape = inputShape->GetStorageShape();
-    int64_t dim0 = (storageShape.GetDimNum() == 0) ? 1 : storageShape.GetShapeSize();
+    const int64_t unknownRankDim = -2;
+    const size_t inputRank = storageShape.GetDimNum();
+
+    bool isUnknownRank = (inputRank == 1 && storageShape.GetDim(0) == unknownRankDim);
+    if (!isUnknownRank) {
+        OP_CHECK_IF(inputRank == 0,
+                    OP_LOGE(context, "Softsign: input x rank must be at least 1, but got 0 (scalar not supported)."),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputRank > MAX_INPUT_RANK,
+                    OP_LOGE(context, "Softsign: input x rank must be no greater than %zu, but got %zu.", MAX_INPUT_RANK,
+                            inputRank),
+                    return ge::GRAPH_FAILED);
+        for (size_t i = 0; i < inputRank; ++i) {
+            int64_t dimVal = storageShape.GetDim(i);
+            OP_CHECK_IF(dimVal == 0,
+                        OP_LOGE(context, "Softsign: input x cannot be an empty tensor, but dimension %zu is 0.", i),
+                        return ge::GRAPH_FAILED);
+        }
+    }
 
     OP_CHECK_IF(PrepareWorkspace(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Softsign: PrepareWorkspace failed"),
                 return ge::GRAPH_FAILED);
-
-    if (dim0 == 0) {
-        context->SetBlockDim(1);
-        uint32_t schMode = static_cast<uint32_t>(SOFTSIGN_SCH_MODE_DEFAULT);
-        ASCENDC_TPL_SEL_PARAM(context, schMode);
-        return ge::GRAPH_SUCCESS;
-    }
 
     auto tilingData = context->GetTilingData<SoftsignTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
