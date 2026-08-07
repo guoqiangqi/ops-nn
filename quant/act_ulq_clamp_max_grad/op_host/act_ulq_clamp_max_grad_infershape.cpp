@@ -98,4 +98,7 @@ static ge::graphStatus InferShape4ActULQClampMaxGrad(gert::InferShapeContext* co
 
 IMPL_OP_INFERSHAPE(ActULQClampMaxGrad).InferShape(InferShape4ActULQClampMaxGrad);
 
+// ActULQClampMinGrad 与 ActULQClampMaxGrad 的 infer 语义完全一致（全轴归约输出 0 维标量），复用同一函数
+IMPL_OP_INFERSHAPE(ActULQClampMinGrad).InferShape(InferShape4ActULQClampMaxGrad);
+
 } // namespace ops
