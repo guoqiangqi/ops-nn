@@ -47,6 +47,7 @@ private:
     __aicore__ inline void ScatterBoundary(int64_t batchGmBase, int64_t sortedBase, uint32_t firstIdx,
                                            inputT thresholdVal);
     __aicore__ inline void CopyOutLast(int64_t batchGmBase, int64_t sortedBase);
+    __aicore__ inline void FillNegInfAndScatterTopK(int64_t batchGmBase, int64_t sortedBase, int32_t kValue);
     __aicore__ inline uint32_t CeilDiv(uint32_t x, uint32_t y) { return y == 0 ? x : (x + y - 1) / y; }
 
     __aicore__ inline void SToMTE3Sync()
@@ -572,6 +573,72 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::CopyOutLast(int6
     MTE3ToSSync();
 }
 
+// --- FillNegInfAndScatterTopK: fill output with -inf, then Brcb scatter top-k elements ---
+template <typename inputT, typename calT, typename outputT>
+__aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FillNegInfAndScatterTopK(
+    int64_t batchGmBase, int64_t sortedBase, int32_t kValue)
+{
+    constexpr uint32_t DATA_PER_BLOCK = BLOCK_BYTES / sizeof(inputT);
+    constexpr uint32_t BRCB_ELEM_PER_REP = 8;
+    constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
+    constexpr uint32_t BRCB_ALIGN_REPEATS = BRCB_SRC_ALIGN / BRCB_ELEM_PER_REP;
+    constexpr uint32_t MAX_BRCB_REPEAT = 255;
+    constexpr uint32_t ALIGNED_MAX_REPEAT =
+        (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
+
+    uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
+    uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
+    for (uint32_t tIdx = 0; tIdx < tileTimes; tIdx++) {
+        uint32_t curLen = (tIdx == tileTimes - 1) ? tileTail : cmpSelTileLength;
+        int64_t gmOff = batchGmBase + static_cast<int64_t>(tIdx) * cmpSelTileLength;
+        if constexpr (IsSameType<inputT, float>::value) {
+            Duplicate(cmpLogitsLocal.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, curLen);
+        } else if constexpr (IsSameType<inputT, half>::value) {
+            Duplicate(cmpLogitsLocal.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, curLen);
+        } else {
+            Duplicate(cmpLogitsLocal.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, curLen);
+        }
+        VToMTE3Sync();
+        DataCopyPad(mGmOut_[gmOff], cmpLogitsLocal,
+                    {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0});
+        MTE3ToMTE2Sync();
+    }
+
+    uint32_t topKCount = static_cast<uint32_t>(kValue);
+    int64_t topKStart = sortedBase + vocabSize_ - topKCount;
+    uint32_t copyTimes = CeilDiv(topKCount, scatterLength);
+    uint32_t copyTail = topKCount - (copyTimes - 1) * scatterLength;
+    for (uint32_t ci = 0; ci < copyTimes; ci++) {
+        uint32_t curLen = (ci == copyTimes - 1) ? copyTail : scatterLength;
+        int64_t gmOff = topKStart + ci * scatterLength;
+        DataCopyPad(scatterValLocal, mGmSortedValue_[gmOff],
+                    {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+        DataCopyPad(scatterIdxLocal, mGmSortedIndices_[gmOff],
+                    {1, static_cast<uint32_t>(curLen * sizeof(int32_t)), 0, 0, 0}, {false, 0, 0, 0});
+        MTE2ToVSync();
+        MTE2ToSSync();
+
+        uint32_t totalRepeat = CeilDiv(curLen, BRCB_ELEM_PER_REP);
+        uint32_t brcbDone = 0;
+        while (brcbDone < totalRepeat) {
+            uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
+                                 ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
+            Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
+                 scatterValLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
+            brcbDone += curRepeat;
+        }
+        VToMTE3Sync();
+
+        for (uint32_t idx = 0; idx < curLen; idx++) {
+            int32_t lineIndex = scatterIdxLocal.GetValue(idx);
+            DataCopyPad(mGmOut_[batchGmBase + lineIndex],
+                        scatterAlignedLocal[idx * DATA_PER_BLOCK],
+                        {1, (uint32_t)(sizeof(outputT)), 0, 0, 0});
+        }
+        MTE3ToSSync();
+    }
+}
+
 // --- ProcessTopKTopPOpt: main entry for optimized TopKTopP ---
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPOpt()
@@ -608,10 +675,14 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
                     MTE3ToMTE2Sync();
                 }
             } else {
-                int64_t kthIdx = sortedBase + vocabSize_ - kValue;
-                inputT kthValRaw = mGmSortedValue_[kthIdx].GetValue(0);
-                CompareSelectOnLogits(batchGmBase, kthValRaw, true);
-                CopyOutLast(batchGmBase, sortedBase);
+                if (static_cast<uint32_t>(kValue) <= scatterLength) {
+                    FillNegInfAndScatterTopK(batchGmBase, sortedBase, kValue);
+                } else {
+                    int64_t kthIdx = sortedBase + vocabSize_ - kValue;
+                    inputT kthValRaw = mGmSortedValue_[kthIdx].GetValue(0);
+                    CompareSelectOnLogits(batchGmBase, kthValRaw, true);
+                    CopyOutLast(batchGmBase, sortedBase);
+                }
             }
             continue;
         }
@@ -674,10 +745,109 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
                     MTE3ToMTE2Sync();
                 }
             } else {
-                inputT kthValRaw = mGmSortedValue_[sortedBase + vocabSize_ - kValue].GetValue(0);
-                CompareSelectOnLogits(batchGmBase, kthValRaw, true);
-                CopyOutLast(batchGmBase, sortedBase);
+                if (static_cast<uint32_t>(kValue) <= scatterLength) {
+                    FillNegInfAndScatterTopK(batchGmBase, sortedBase, kValue);
+                } else {
+                    inputT kthValRaw = mGmSortedValue_[sortedBase + vocabSize_ - kValue].GetValue(0);
+                    CompareSelectOnLogits(batchGmBase, kthValRaw, true);
+                    CopyOutLast(batchGmBase, sortedBase);
+                }
             }
+            continue;
+        }
+
+        if (kValue > 0 && static_cast<uint32_t>(kValue) <= scatterLength) {
+            constexpr uint32_t DATA_PER_BLOCK = BLOCK_BYTES / sizeof(inputT);
+            constexpr uint32_t BRCB_ELEM_PER_REP = 8;
+            constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
+            constexpr uint32_t BRCB_ALIGN_REPEATS = BRCB_SRC_ALIGN / BRCB_ELEM_PER_REP;
+            constexpr uint32_t MAX_BRCB_REPEAT = 255;
+            constexpr uint32_t ALIGNED_MAX_REPEAT =
+                (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
+
+            uint32_t topKActual = vocabSize_ - kthStartIdx;
+            int64_t topKStart = sortedBase + kthStartIdx;
+
+            if constexpr (!IsSameType<inputT, float>::value) {
+                DataCopyPad(sfLocalInput, mGmSortedValue_[topKStart],
+                            {1, static_cast<uint32_t>(topKActual * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToVSync();
+                Cast(sfLocalFp32, sfLocalInput, RoundMode::CAST_NONE, topKActual);
+                PipeBarrier<PIPE_V>();
+            } else {
+                DataCopyPad(sfLocalFp32, mGmSortedValue_[topKStart],
+                            {1, static_cast<uint32_t>(topKActual * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+                MTE2ToVSync();
+            }
+            Adds(sfResLocal, sfLocalFp32, maxValue, topKActual);
+            PipeBarrier<PIPE_V>();
+            Exp(sfResLocal, sfResLocal, topKActual);
+            PipeBarrier<PIPE_V>();
+            ReduceSum(reduceLocal, sfResLocal, reduceLocal, topKActual);
+            VToSSync();
+            float localReduceSum = reduceLocal.GetValue(0);
+            float localReduceSumInv = (localReduceSum > 0.0f) ? (1.0f / localReduceSum) : 0.0f;
+            SToVSync();
+
+            Muls(sfResLocal, sfResLocal, localReduceSumInv, topKActual);
+            VToSSync();
+
+            float cumVal = 0.0f;
+            uint32_t firstScatterIdx = topKActual - 1;
+            for (uint32_t ci = 0; ci < topKActual; ci++) {
+                cumVal += sfResLocal.GetValue(ci);
+                if (cumVal > pValue) {
+                    firstScatterIdx = ci;
+                    break;
+                }
+            }
+
+            uint32_t scatterCount = topKActual - firstScatterIdx;
+            int64_t scatterGmStart = topKStart + firstScatterIdx;
+
+            uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
+            uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
+            for (uint32_t tIdx = 0; tIdx < tileTimes; tIdx++) {
+                uint32_t curLen = (tIdx == tileTimes - 1) ? tileTail : cmpSelTileLength;
+                int64_t gmOff = batchGmBase + static_cast<int64_t>(tIdx) * cmpSelTileLength;
+                if constexpr (IsSameType<inputT, float>::value) {
+                    Duplicate(cmpLogitsLocal.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, curLen);
+                } else if constexpr (IsSameType<inputT, half>::value) {
+                    Duplicate(cmpLogitsLocal.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, curLen);
+                } else {
+                    Duplicate(cmpLogitsLocal.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, curLen);
+                }
+                VToMTE3Sync();
+                DataCopyPad(mGmOut_[gmOff], cmpLogitsLocal,
+                            {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0});
+                MTE3ToMTE2Sync();
+            }
+
+            DataCopyPad(scatterValLocal, mGmSortedValue_[scatterGmStart],
+                        {1, static_cast<uint32_t>(scatterCount * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
+            DataCopyPad(scatterIdxLocal, mGmSortedIndices_[scatterGmStart],
+                        {1, static_cast<uint32_t>(scatterCount * sizeof(int32_t)), 0, 0, 0}, {false, 0, 0, 0});
+            MTE2ToVSync();
+            MTE2ToSSync();
+
+            uint32_t totalRepeat = CeilDiv(scatterCount, BRCB_ELEM_PER_REP);
+            uint32_t brcbDone = 0;
+            while (brcbDone < totalRepeat) {
+                uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
+                                     ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
+                Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
+                     scatterValLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
+                brcbDone += curRepeat;
+            }
+            VToMTE3Sync();
+
+            for (uint32_t idx = 0; idx < scatterCount; idx++) {
+                int32_t lineIndex = scatterIdxLocal.GetValue(idx);
+                DataCopyPad(mGmOut_[batchGmBase + lineIndex],
+                            scatterAlignedLocal[idx * DATA_PER_BLOCK],
+                            {1, (uint32_t)(sizeof(outputT)), 0, 0, 0});
+            }
+            MTE3ToSSync();
             continue;
         }
 
@@ -793,6 +963,10 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKOpt()
             continue;
         }
 
+        if (static_cast<uint32_t>(kValue) <= scatterLength) {
+            FillNegInfAndScatterTopK(batchGmBase, sortedBase, kValue);
+            continue;
+        }
         int64_t kthIdx = sortedBase + vocabSize_ - kValue;
         inputT kthValRaw = mGmSortedValue_[kthIdx].GetValue(0);
 
