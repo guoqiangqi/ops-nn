@@ -384,5 +384,19 @@ static ge::graphStatus InferShapeForAvgPool3D(InferShapeContext* context)
     return ge::GRAPH_FAILED;
 }
 
-IMPL_OP_INFERSHAPE(AvgPool3D).InferShape(InferShapeForAvgPool3D).PrivateAttr("padding", "");
+static ge::graphStatus InferDataTypeForAvgPool3D(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        OP_LOGE("AvgPool3D", "context is null");
+        return ge::GRAPH_FAILED;
+    }
+    const ge::DataType x_dtype = context->GetInputDataType(0);
+    context->SetOutputDataType(0, x_dtype);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(AvgPool3D)
+    .InferShape(InferShapeForAvgPool3D)
+    .InferDataType(InferDataTypeForAvgPool3D)
+    .PrivateAttr("padding", "");
 } // namespace ops
