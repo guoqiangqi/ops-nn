@@ -82,3 +82,78 @@ TEST_F(AvgPool3DGradRuntimeProtoTest, basic)
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     ASSERT_EQ(avgpool3dgrad_infershpe_ut::Shape2String(*output), "[32, 16, 8, 8, 24]");
 }
+
+TEST_F(AvgPool3DGradRuntimeProtoTest, InferDataTypeFP16)
+{
+    auto infer_dtype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPool3DGrad")->infer_datatype;
+    ASSERT_NE(infer_dtype_func, nullptr);
+
+    ge::DataType orig_input_dtype = ge::DT_INT64;
+    ge::DataType grads_dtype = ge::DT_FLOAT16;
+    ge::DataType output_dtype = ge::DT_UNDEFINED;
+
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&orig_input_dtype, &grads_dtype})
+                      .OutputDataTypes({&output_dtype})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_EQ(infer_dtype_func(context), ge::GRAPH_SUCCESS);
+    // Output dtype should equal grads (input 1) dtype
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
+}
+
+TEST_F(AvgPool3DGradRuntimeProtoTest, InferDataTypeFP32)
+{
+    auto infer_dtype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPool3DGrad")->infer_datatype;
+    ASSERT_NE(infer_dtype_func, nullptr);
+
+    ge::DataType orig_input_dtype = ge::DT_INT64;
+    ge::DataType grads_dtype = ge::DT_FLOAT;
+    ge::DataType output_dtype = ge::DT_UNDEFINED;
+
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&orig_input_dtype, &grads_dtype})
+                      .OutputDataTypes({&output_dtype})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_EQ(infer_dtype_func(context), ge::GRAPH_SUCCESS);
+    // Output dtype should equal grads (input 1) dtype
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
+}
+
+TEST_F(AvgPool3DGradRuntimeProtoTest, InferDataTypeBF16)
+{
+    auto infer_dtype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPool3DGrad")->infer_datatype;
+    ASSERT_NE(infer_dtype_func, nullptr);
+
+    ge::DataType orig_input_dtype = ge::DT_INT64;
+    ge::DataType grads_dtype = ge::DT_BF16;
+    ge::DataType output_dtype = ge::DT_UNDEFINED;
+
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&orig_input_dtype, &grads_dtype})
+                      .OutputDataTypes({&output_dtype})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_EQ(infer_dtype_func(context), ge::GRAPH_SUCCESS);
+    // Output dtype should equal grads (input 1) dtype
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_BF16);
+}

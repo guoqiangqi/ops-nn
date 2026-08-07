@@ -159,3 +159,69 @@ static AvgPool3DProtoTestParam general_cases_params[] = {
 };
 
 INSTANTIATE_TEST_CASE_P(AvgPool3D, AvgPool3DRuntimeProtoTest, testing::ValuesIn(general_cases_params));
+
+TEST_F(AvgPool3DRuntimeProtoTest, InferDataTypeFP16)
+{
+    auto infer_dtype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPool3D")->infer_datatype;
+    ASSERT_NE(infer_dtype_func, nullptr);
+
+    ge::DataType input_dtype = ge::DT_FLOAT16;
+    ge::DataType output_dtype = ge::DT_UNDEFINED;
+
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&input_dtype})
+                      .OutputDataTypes({&output_dtype})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_EQ(infer_dtype_func(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
+}
+
+TEST_F(AvgPool3DRuntimeProtoTest, InferDataTypeFP32)
+{
+    auto infer_dtype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPool3D")->infer_datatype;
+    ASSERT_NE(infer_dtype_func, nullptr);
+
+    ge::DataType input_dtype = ge::DT_FLOAT;
+    ge::DataType output_dtype = ge::DT_UNDEFINED;
+
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&input_dtype})
+                      .OutputDataTypes({&output_dtype})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_EQ(infer_dtype_func(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
+}
+
+TEST_F(AvgPool3DRuntimeProtoTest, InferDataTypeBF16)
+{
+    auto infer_dtype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPool3D")->infer_datatype;
+    ASSERT_NE(infer_dtype_func, nullptr);
+
+    ge::DataType input_dtype = ge::DT_BF16;
+    ge::DataType output_dtype = ge::DT_UNDEFINED;
+
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&input_dtype})
+                      .OutputDataTypes({&output_dtype})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_EQ(infer_dtype_func(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_BF16);
+}
