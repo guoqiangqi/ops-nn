@@ -423,19 +423,23 @@ bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args)
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
+        OPS_LOG_D(kPassName, "Failed to get platform info.");
         return false;
     }
     if (platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_l0c2out") ==
         platformInfo.ai_core_intrinsic_dtype_map.end()) {
+        OPS_LOG_D(kPassName, "Platform does not support Intrinsic_fix_pipe_l0c2out, skip fusion.");
         return false;
     }
 
     // shape 校验
     if (IsUnknownShape(inputDescX1.GetShape()) || IsUnknownShape(inputDescX2.GetShape()) ||
         IsUnknownShape(outputDesc.GetShape())) {
+        OPS_LOG_D(kPassName, "Input shape is unknown, skip fusion.");
         return false;
     }
     if (bmmNode.GetInputsSize() > kInputSizeWithoutBias) {
+        OPS_LOG_D(kPassName, "Node has bias input (inputsSize=%zu), skip fusion.", bmmNode.GetInputsSize());
         return false;
     }
 
@@ -451,11 +455,13 @@ bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args)
     // 平台 dtype/shape 条件
     if (!CheckSocNeedBatchMatMulToMul(platformInfo, args, inputDescX1.GetDataType(), inputDescX2.GetDataType(),
                                       outputDesc.GetDataType(), inputShapeX1, inputShapeX2)) {
+        OPS_LOG_D(kPassName, "Some conditions are not satisfied to convert bmm to mul in this socversion.");
         return false;
     }
 
     // K == 1
     if (args.k != 1) {
+        OPS_LOG_D(kPassName, "K=%ld is not equal to 1, skip fusion.", args.k);
         return false;
     }
     if (!args.matmulFlag) {
@@ -554,6 +560,7 @@ bool BatchMatMul2MulFusionPass::MeetRequirements(const std::unique_ptr<MatchResu
 
     // BatchMatMulReduceFusion fusion b,k,m --> b*k,m, in those cases, BatchMatMul2MulFusionPass must not be trigged.
     if (!args.matmulFlag && BatchMatMulReduceFusionCheck(matchedNode, args)) {
+        OPS_LOG_D(kPassName, "BatchMatMulReduceFusion scenario detected, skip fusion.");
         return false;
     }
     return true;
