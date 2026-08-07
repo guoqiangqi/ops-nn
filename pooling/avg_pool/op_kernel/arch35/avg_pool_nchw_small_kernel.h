@@ -334,7 +334,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeMultiBatch(const ComputePar
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
+        MicroAPI::LoadAlign(v0, indexAddr);
         AvgPoolSplitBatch<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, param.inCols, oneLoopStride,
                                 oneLoopElements, tailLoopElements, 0, 0, 0, 0, divisor);
     }
@@ -378,7 +378,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeMultiRow(const ComputeParam
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
+        MicroAPI::LoadAlign(v0, indexAddr);
         AvgPoolSplitH<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, loopH, oneChannelElements, param.inCols,
                             oneLoopStrideH, oneLoopElements, tailLoopElements, 0, 0, 0, 0, divisor);
     }
@@ -427,7 +427,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeSingleRow(const ComputePara
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<U> v0;
-            MicroAPI::DataCopy(v0, indexAddr);
+            MicroAPI::LoadAlign(v0, indexAddr);
             AvgPoolSplitW<M, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
                                 param.inCols, num, tailW, 0, 0, 0, 0, divisor);
         }
@@ -438,7 +438,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeSingleRow(const ComputePara
             __VEC_SCOPE__
             {
                 MicroAPI::RegTensor<U> v0;
-                MicroAPI::DataCopy(v0, indexAddr);
+                MicroAPI::LoadAlign(v0, indexAddr);
                 AvgPoolSplitW<M, U>(dstAddr, srcAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
                                     param.inCols, num, tailW, 0, 0, 0, 0, divisor);
             }

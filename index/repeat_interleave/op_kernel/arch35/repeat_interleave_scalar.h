@@ -73,8 +73,8 @@ __simd_vf__ inline void CopyXToOutScalarVf(__ubuf__ int8_t* xInLocalPtr, __ubuf_
     for (uint16_t i = 0; i < size; i++) {
         preg = AscendC::MicroAPI::UpdateMask<int8_t>(sreg);
         AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<int8_t>(i, stride);
-        AscendC::MicroAPI::DataCopy(inputRegTensor, xInLocalPtr, offset);
-        AscendC::MicroAPI::DataCopy(xOutLocalPtr, inputRegTensor, offset, preg);
+        AscendC::MicroAPI::LoadAlign(inputRegTensor, xInLocalPtr, offset);
+        AscendC::MicroAPI::StoreAlign(xOutLocalPtr, inputRegTensor, offset, preg);
     }
 }
 

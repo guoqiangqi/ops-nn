@@ -321,7 +321,7 @@ static __simd_vf__ inline void ComputOutOfsetVecImpl(__ubuf__ U* indicesLocalPtr
         AscendC::MicroAPI::Duplicate(selectReg, static_cast<U>(-1), pregLoop);
         AscendC::MicroAPI::Select(outReg, selectReg, outReg, invalidMask);
         auto outOfstAddr = outOfstLocalPtr + i * vfLen;
-        AscendC::MicroAPI::DataCopy(outOfstAddr, outReg, pregLoop);
+        AscendC::MicroAPI::StoreAlign(outOfstAddr, outReg, pregLoop);
     }
 }
 
@@ -463,7 +463,7 @@ static __simd_vf__ inline void ComputeUniqueIdNumVecImpl(__ubuf__ U* sortedIndic
         AscendC::MicroAPI::Arange(orderReg, i * vfLen);
         maskRegUpdate = AscendC::MicroAPI::UpdateMask<U>(counter);
         auto startAddr = sortedIndicesAddr + i * vfLen;
-        DataCopy(sortedIdxReg, startAddr);
+        LoadAlign(sortedIdxReg, startAddr);
         AscendC::MicroAPI::LoadUnAlignPre(u1, startAddr - 1);
         AscendC::MicroAPI::LoadUnAlign<U>(sortedIdxShiftOneReg, u1, startAddr - 1);
 
@@ -530,11 +530,11 @@ static __simd_vf__ inline void ComputeUinqueIdTimesVecImpl(__ubuf__ int32_t* uni
         maskReg = AscendC::MicroAPI::UpdateMask<uint32_t>(uniqueIdNum);
         auto startAddr = uniqueIdCountsAddr + i * vfLen;
         auto startAddrOfstOne = startAddr + 1;
-        DataCopy(preReg, startAddr);
+        LoadAlign(preReg, startAddr);
         AscendC::MicroAPI::LoadUnAlignPre(uInShift, startAddrOfstOne);
         AscendC::MicroAPI::LoadUnAlign<int32_t>(postReg, uInShift, startAddrOfstOne, vfLen);
         AscendC::MicroAPI::Sub(subReg, postReg, preReg, maskReg);
-        DataCopy(startAddr, subReg, maskReg);
+        StoreAlign(startAddr, subReg, maskReg);
     }
 }
 
@@ -576,7 +576,7 @@ static __simd_vf__ inline void ComputeSumWithCastVecImpl(__ubuf__ uint32_t* uniq
                 AscendC::MicroAPI::Add(sumReg, sumReg, castReg, maskReg);
             }
             auto updateSumAddrOfstAddr = updateSumAddr + i * colLenAlignFp32 + j * vfLen;
-            AscendC::MicroAPI::DataCopy(updateSumAddrOfstAddr, sumReg, maskReg);
+            AscendC::MicroAPI::StoreAlign(updateSumAddrOfstAddr, sumReg, maskReg);
         }
         idLocation += idRepeatTimes;
     }
@@ -638,7 +638,7 @@ static __simd_vf__ inline void ComputeSumVecImpl(__ubuf__ uint32_t* uniqueIdCoun
             }
             auto sumOffset = i * postVarAlignSizeFp32 + j * vfLen;
             auto curUpdateSumAddr = updateSumAddr + sumOffset;
-            DataCopy(curUpdateSumAddr, sumReg, maskReg1);
+            StoreAlign(curUpdateSumAddr, sumReg, maskReg1);
         }
         idLocation += idRepeatTimes;
     }
@@ -825,15 +825,15 @@ static __simd_vf__ inline void QuantizeForSumVecImpl(__ubuf__ float* updateSumAd
         auto sumOffset = updateSumAddr + curRowIdx * postVarAlignSizeFp32 + i * vfLen;
         auto rValueOffset = updatesRValueAddr + i * vfLen;
         auto sumIntOffset = updateSumIntAddr + i * vfLen;
-        DataCopy(dataReg, sumOffset);
-        DataCopy(rReg, rValueOffset);
+        LoadAlign(dataReg, sumOffset);
+        LoadAlign(rReg, rValueOffset);
         Muls(rReg, rReg, (float)RCountsValue, pregLoop);
         CompareScalar<float, CMPMODE::EQ>(cmpReg, rReg, (float)0, pregLoop);
         Select(rReg, oneReg, rReg, cmpReg);
         Div(resReg, dataReg, rReg, pregLoop);
         Muls(resReg, resReg, scaling, pregLoop);
         Cast<int32_t, float, castTraitFP322INT32>(scaleReg, resReg, pregLoop);
-        DataCopy(sumIntOffset, scaleReg, pregLoop);
+        StoreAlign(sumIntOffset, scaleReg, pregLoop);
     }
 }
 
@@ -1013,8 +1013,8 @@ static __simd_vf__ inline void DeQuantizeForSumVecImpl(__ubuf__ int32_t* updateS
     auto sumResOffset = updateSumAddr;
     for (uint16_t i = 0; i < loopCnt; ++i) {
         pregLoop = AscendC::MicroAPI::UpdateMask<float>(maskLen);
-        DataCopy(scaleReg, sumIntOffset + i * vfLen);
-        DataCopy(rReg, rValueOffset + i * vfLen);
+        LoadAlign(scaleReg, sumIntOffset + i * vfLen);
+        LoadAlign(rReg, rValueOffset + i * vfLen);
         Muls(rReg, rReg, (float)RCountsValue, pregLoop);
         CompareScalar<float, CMPMODE::EQ>(cmpReg, rReg, (float)0, pregLoop);
         Select(rReg, oneReg, rReg, cmpReg);
@@ -1023,9 +1023,9 @@ static __simd_vf__ inline void DeQuantizeForSumVecImpl(__ubuf__ int32_t* updateS
         Div(resRegFp32, resRegFp32, dataReg, pregLoop);
         if constexpr (!std::is_same<float, T>::value) {
             Cast<T, float, castTraitFP322T>(resReg, resRegFp32, pregLoop);
-            DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(sumResOffset + i * vfLen, resReg, pregLoop);
+            StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(sumResOffset + i * vfLen, resReg, pregLoop);
         } else {
-            DataCopy(sumResOffset + i * vfLen, resRegFp32, pregLoop);
+            StoreAlign(sumResOffset + i * vfLen, resRegFp32, pregLoop);
         }
     }
 }

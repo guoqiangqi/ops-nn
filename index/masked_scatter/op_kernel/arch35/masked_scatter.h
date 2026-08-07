@@ -66,9 +66,9 @@ __simd_callee__ inline void CopyMaskToPrefixSumVf(__ubuf__ uint8_t* maskAddr, __
     AscendC::MicroAPI::RegTensor<uint8_t> mask;
     auto prefixSumTmpAddr = prefixSumAddr;
     for (uint16_t i = 0; i < size0; ++i) {
-        AscendC::MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
+        AscendC::MicroAPI::LoadAlign<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
                                     MicroAPI::LoadDist::DIST_UNPACK4_B8>(mask, maskAddr, vfLen);
-        AscendC::MicroAPI::DataCopy<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+        AscendC::MicroAPI::StoreAlign<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
             prefixSumTmpAddr, (AscendC::MicroAPI::RegTensor<int32_t>&)mask, vfLen, p0);
     }
     AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
@@ -96,9 +96,9 @@ __simd_callee__ inline void ComputeColPrefixSumVf(__ubuf__ int32_t* prefixSumAdd
         AscendC::MicroAPI::Adds(index, sequence, (uint32_t)i, p0);
         AscendC::MicroAPI::DataCopyGather(v0, prefixSumTmpAddr, index, p0);
         AscendC::MicroAPI::Add(v2, v0, v1, p0);
-        AscendC::MicroAPI::Copy(v1, v2, p0);
+        AscendC::MicroAPI::Move(v1, v2, p0);
         AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<int32_t>(i, stride);
-        AscendC::MicroAPI::DataCopy(tempAddr, v2, offset, p0);
+        AscendC::MicroAPI::StoreAlign(tempAddr, v2, offset, p0);
     }
     AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
 }
@@ -141,7 +141,7 @@ __simd_callee__ inline void ComputeRowPrefixSumVf(__ubuf__ int32_t* prefixSumAdd
         AscendC::MicroAPI::Add(v2, v0, v1, p1);
         AscendC::MicroAPI::StoreUnAlign(prefixSumAddr, v2, u1, tailSize1);
         AscendC::MicroAPI::Duplicate(v4, 0, sp1);
-        AscendC::MicroAPI::Copy<int32_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(v2, v4, sp1);
+        AscendC::MicroAPI::Move<int32_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(v2, v4, sp1);
         AscendC::MicroAPI::ReduceSum(v3, v2, p1);
         AscendC::MicroAPI::Duplicate(v1, v3, pregFull);
         AscendC::MicroAPI::StoreUnAlignPost(prefixSumAddr, u1, 0);
@@ -170,11 +170,11 @@ __simd_vf__ inline void CustomReduceSumVf(__ubuf__ U* srcAddr, __ubuf__ U* dstAd
     AscendC::MicroAPI::Duplicate(dst, 0, oneMask);
     for (uint16_t i = 0; i < loopSize; i++) {
         AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<U>(pnum);
-        AscendC::MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(src, srcAddr, vfLen);
+        AscendC::MicroAPI::LoadAlign<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(src, srcAddr, vfLen);
         AscendC::MicroAPI::ReduceSum(tmpSum, src, pMask);
         AscendC::MicroAPI::Add(dst, dst, tmpSum, oneMask);
     }
-    AscendC::MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, dst, 0, oneMask);
+    AscendC::MicroAPI::StoreAlign<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, dst, 0, oneMask);
 }
 
 template <typename T, typename U>

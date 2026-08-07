@@ -133,7 +133,7 @@ __simd_vf__ inline void KernelUnsortedSegmentSortSimt<TX, Index, SimtGatherFunc,
         auto sortedIndicesAddrUpdate = sortedSengmentAddr + offset + i * vl;
         AscendC::MicroAPI::Arange(orderReg, vciStart);
         maskRegUpdate = AscendC::MicroAPI::UpdateMask<Index>(maskCount);
-        AscendC::MicroAPI::DataCopy(indicesReg, sortedIndicesAddrUpdate);
+        AscendC::MicroAPI::LoadAlign(indicesReg, sortedIndicesAddrUpdate);
         AscendC::MicroAPI::LoadUnAlignPre(u0, sortedIndicesAddrUpdate - 1);
         AscendC::MicroAPI::LoadUnAlign<Index>(indicesShiftOneReg, u0, sortedIndicesAddrUpdate - 1);
         AscendC::MicroAPI::Compare<Index, CMPMODE::NE>(cmpMask, indicesReg, indicesShiftOneReg, maskRegUpdate);

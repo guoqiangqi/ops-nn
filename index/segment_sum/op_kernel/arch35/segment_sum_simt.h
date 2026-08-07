@@ -119,7 +119,7 @@ __aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_
             auto segIdsOffset = segmentIdsAddr + offset + i * vl;
             AscendC::MicroAPI::Arange(orderReg, vciStart);
             maskRegUpdate = AscendC::MicroAPI::UpdateMask<Index>(maskCount);
-            AscendC::MicroAPI::DataCopy(indicesReg, segIdsOffset);
+            AscendC::MicroAPI::LoadAlign(indicesReg, segIdsOffset);
             AscendC::MicroAPI::LoadUnAlignPre(u0, segIdsOffset - 1);
             AscendC::MicroAPI::LoadUnAlign<Index>(indicesShiftOneReg, u0, segIdsOffset - 1);
             AscendC::MicroAPI::Compare<Index, CMPMODE::NE>(cmpMask, indicesReg, indicesShiftOneReg, maskRegUpdate);

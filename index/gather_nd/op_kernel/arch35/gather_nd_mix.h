@@ -85,7 +85,7 @@ __simd_vf__ inline void GenGatherIndexVf(int32_t eleStride, __ubuf__ int32_t* he
     AscendC::MicroAPI::Arange(reg0, 0);
     AscendC::MicroAPI::Muls(reg1, reg0, eleStride, preg);
 
-    AscendC::MicroAPI::DataCopy(helpAddr, reg1, preg);
+    AscendC::MicroAPI::StoreAlign(helpAddr, reg1, preg);
 }
 
 template <typename T2, typename T3, const bool NIS>
@@ -109,7 +109,7 @@ __simd_vf__ inline void FixIndicesVfCoreVf(__ubuf__ T2* indicesAddr, __ubuf__ T3
     uint32_t indicesMask = indicesNumPro;
     uint32_t indicesMaskU32 = indicesNumPro;
 
-    AscendC::MicroAPI::DataCopy<uint32_t>(indexStart, helpAddr);
+    AscendC::MicroAPI::LoadAlign<uint32_t>(indexStart, helpAddr);
 
     for (uint16_t i = 0; i < repeatimes; i++) {
         uint32_t indicesOffset = i * repeatStride;
@@ -156,7 +156,7 @@ __simd_vf__ inline void FixIndicesVfCoreVf(__ubuf__ T2* indicesAddr, __ubuf__ T3
         Copy<T3, AscendC::MicroAPI::MaskMergeMode::MERGING>(indicesResReg, tmpReg, overstepMask);
 
         AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<T3>(i, computeSizeT3);
-        AscendC::MicroAPI::DataCopy((__ubuf__ T3*)indicesAddr, indicesResReg, offset, preg);
+        AscendC::MicroAPI::StoreAlign((__ubuf__ T3*)indicesAddr, indicesResReg, offset, preg);
     }
 }
 
