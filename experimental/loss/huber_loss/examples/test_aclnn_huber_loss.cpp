@@ -48,7 +48,9 @@ aclError CreateFloatTensor(const std::vector<float>& hostData, const std::vector
     for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
         strides[static_cast<size_t>(i)] = shape[static_cast<size_t>(i + 1)] * strides[static_cast<size_t>(i + 1)];
     }
-    *tensor = aclCreateTensor(shape.data(), shape.size(), ACL_FLOAT, strides.data(), 0, ACL_FORMAT_ND, shape.data(),
+    const int64_t* shapeData = shape.empty() ? nullptr : shape.data();
+    const int64_t* strideData = strides.empty() ? nullptr : strides.data();
+    *tensor = aclCreateTensor(shapeData, shape.size(), ACL_FLOAT, strideData, 0, ACL_FORMAT_ND, shapeData,
                               shape.size(), *deviceAddr);
     if (*tensor == nullptr) {
         aclrtFree(*deviceAddr);
@@ -58,15 +60,21 @@ aclError CreateFloatTensor(const std::vector<float>& hostData, const std::vector
     return ACL_SUCCESS;
 }
 
-std::vector<float> ComputeGolden(const std::vector<float>& predictions, const std::vector<float>& targets, float delta)
+std::vector<float> ComputeGolden(const std::vector<float>& predictions, const std::vector<float>& targets,
+                                 int64_t reduction, float delta)
 {
     std::vector<float> golden(predictions.size());
+    float sum = 0.0f;
     for (size_t i = 0; i < predictions.size(); ++i) {
         const float error = predictions[i] - targets[i];
         const float absError = std::fabs(error);
         golden[i] = absError <= delta ? 0.5f * error * error : delta * (absError - 0.5f * delta);
+        sum += golden[i];
     }
-    return golden;
+    if (reduction == 0) {
+        return golden;
+    }
+    return {reduction == 1 ? sum / static_cast<float>(golden.size()) : sum};
 }
 
 void PrintVector(const char* label, const std::vector<float>& values)
@@ -81,13 +89,15 @@ void PrintVector(const char* label, const std::vector<float>& values)
 
 int main()
 {
+    constexpr int64_t reduction = 1;
     constexpr float delta = 1.0f;
     constexpr float tolerance = 1e-5f;
-    const std::vector<int64_t> shape = {7};
+    const std::vector<int64_t> inputShape = {7};
+    const std::vector<int64_t> outputShape = {};
     const std::vector<float> predictionsHost = {-2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 2.0f};
     const std::vector<float> targetsHost(predictionsHost.size(), 0.0f);
-    const std::vector<float> golden = ComputeGolden(predictionsHost, targetsHost, delta);
-    std::vector<float> lossHost(predictionsHost.size(), 0.0f);
+    const std::vector<float> golden = ComputeGolden(predictionsHost, targetsHost, reduction, delta);
+    std::vector<float> lossHost(golden.size(), 0.0f);
 
     int32_t deviceId = 0;
     if (const char* value = std::getenv("ASCEND_DEVICE_ID")) {
@@ -151,18 +161,18 @@ int main()
         finalRet = ret;
         return cleanup();
     }
-    ret = CreateFloatTensor(predictionsHost, shape, &predictionsDevice, &predictions);
+    ret = CreateFloatTensor(predictionsHost, inputShape, &predictionsDevice, &predictions);
     if (ret == ACL_SUCCESS)
-        ret = CreateFloatTensor(targetsHost, shape, &targetsDevice, &targets);
+        ret = CreateFloatTensor(targetsHost, inputShape, &targetsDevice, &targets);
     if (ret == ACL_SUCCESS)
-        ret = CreateFloatTensor(lossHost, shape, &lossDevice, &loss);
+        ret = CreateFloatTensor(lossHost, outputShape, &lossDevice, &loss);
     if (ret != ACL_SUCCESS) {
         std::printf("CreateFloatTensor failed. ERROR: %d\n", ret);
         finalRet = ret;
         return cleanup();
     }
 
-    ret = aclnnHuberLossGetWorkspaceSize(predictions, targets, delta, loss, &workspaceSize, &executor);
+    ret = aclnnHuberLossGetWorkspaceSize(predictions, targets, reduction, delta, loss, &workspaceSize, &executor);
     if (ret != ACL_SUCCESS) {
         std::printf("aclnnHuberLossGetWorkspaceSize failed. ERROR: %d\n", ret);
         finalRet = ret;
@@ -195,6 +205,7 @@ int main()
     }
     PrintVector("输入 predictions", predictionsHost);
     PrintVector("输入 targets", targetsHost);
+    std::printf("reduction: %ld (mean)\n", reduction);
     std::printf("delta: %.4f\n", delta);
     PrintVector("Golden loss", golden);
     PrintVector("NPU loss", lossHost);

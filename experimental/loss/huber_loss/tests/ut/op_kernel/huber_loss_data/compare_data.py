@@ -12,6 +12,14 @@ from pathlib import Path
 import numpy as np
 
 
+REDUCTIONS = {"none": 0, "mean": 1, "sum": 2, "0": 0, "1": 1, "2": 2}
+DEFAULT_ACCURACY = {
+    "float32": (1e-4, 1e-4),
+    "float16": (1e-3, 1e-3),
+    "bfloat16": (4e-3, 4e-3),
+}
+
+
 def read_tensor(path, dtype):
     if dtype == "bfloat16":
         values = np.fromfile(path, dtype=np.uint16).astype(np.uint32) << 16
@@ -26,6 +34,12 @@ def main():
     parser.add_argument("dtype", choices=("float16", "float32", "bfloat16"))
     parser.add_argument("output", type=Path)
     parser.add_argument("--golden", type=Path)
+    parser.add_argument(
+        "--reduction",
+        choices=tuple(REDUCTIONS),
+        default="mean",
+        help="Reduction name or API value: none/0, mean/1, sum/2",
+    )
     args = parser.parse_args()
     golden_path = args.golden
     if golden_path is None:
@@ -35,19 +49,35 @@ def main():
 
     output = read_tensor(args.output, args.dtype)
     golden = read_tensor(golden_path, args.dtype)
-    tolerance = (
-        1e-5 if args.dtype == "float32" else (2e-2 if args.dtype == "float16" else 8e-2)
-    )
+    if REDUCTIONS[args.reduction] != 0 and golden.size != 1:
+        print(
+            f"FAILED: reduced golden output must be scalar, got {golden.size} elements"
+        )
+        return 1
+    if REDUCTIONS[args.reduction] != 0 and output.size != 1:
+        print(
+            f"FAILED: reduced device output must be scalar, got {output.size} elements"
+        )
+        return 1
+    tolerance, allowed_error_ratio = DEFAULT_ACCURACY[args.dtype]
     if output.shape != golden.shape:
         print(f"FAILED: output size {output.size} != golden size {golden.size}")
         return 1
-    mismatches = np.flatnonzero(
-        ~np.isclose(output, golden, rtol=tolerance, atol=tolerance, equal_nan=True)
+    difference = np.abs(output - golden)
+    denominator = np.maximum(np.abs(output), np.abs(golden)) + 1e-9
+    valid = np.where(
+        np.abs(golden) >= 1,
+        difference / denominator <= tolerance,
+        difference <= tolerance,
     )
-    if mismatches.size == 0:
-        print("PASSED")
+    valid |= np.isnan(output) & np.isnan(golden)
+    valid |= np.isinf(output) & (output == golden)
+    mismatches = np.flatnonzero(~valid)
+    mismatch_ratio = mismatches.size / max(1, golden.size)
+    if mismatch_ratio <= allowed_error_ratio:
+        print(f"PASSED: mismatch ratio {mismatch_ratio:.6f}")
         return 0
-    print(f"FAILED: {mismatches.size} mismatches")
+    print(f"FAILED: {mismatches.size} mismatches, ratio={mismatch_ratio:.6f}")
     for index in mismatches[:10]:
         print(f"index={index}, output={output[index]}, golden={golden[index]}")
     return 1

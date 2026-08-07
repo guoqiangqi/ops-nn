@@ -26,6 +26,7 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
+        this->Attr("reduction").AttrType(OPTIONAL).Int(1);
         this->Attr("delta").AttrType(OPTIONAL).Float(1.0);
         this->Output("loss")
             .ParamType(REQUIRED)

@@ -19,6 +19,10 @@ struct HuberLossTilingData {
     uint32_t smallTailDataNum;
     uint32_t bigTailDataNum;
     uint32_t tailBlockNum;
+    uint32_t blockNum;
+    uint32_t workspaceFloatsPerCore;
+    int64_t reduction;
+    float meanScale;
     float delta;
 };
 #endif

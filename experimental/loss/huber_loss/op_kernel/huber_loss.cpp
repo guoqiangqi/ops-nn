@@ -8,18 +8,32 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "huber_loss.h"
+#include "huber_loss_tiling_key.h"
 
 #ifndef DTYPE_PREDICTIONS
 #define DTYPE_PREDICTIONS half
 #endif
 
-extern "C" __global__ __aicore__ void huber_loss(GM_ADDR predictions, GM_ADDR targets, GM_ADDR loss, GM_ADDR workspace,
-                                                 GM_ADDR tiling)
+template <uint32_t reductionMode>
+__global__ __aicore__ void huber_loss(GM_ADDR predictions, GM_ADDR targets, GM_ADDR loss, GM_ADDR workspace,
+                                     GM_ADDR tiling)
 {
-    (void)workspace;
     REGISTER_TILING_DEFAULT(HuberLossTilingData);
     GET_TILING_DATA_WITH_STRUCT(HuberLossTilingData, tilingData, tiling);
-    NsHuberLoss::KernelHuberLoss<DTYPE_PREDICTIONS> op;
-    op.Init(predictions, targets, loss, &tilingData);
+    GM_ADDR userWorkspace = workspace;
+    if constexpr (reductionMode != HUBER_LOSS_REDUCTION_NONE) {
+        if (tilingData.blockNum > 1) {
+            if (workspace == nullptr) {
+                return;
+            }
+            AscendC::SetSysWorkspace(workspace);
+            userWorkspace = AscendC::GetUserWorkspace(workspace);
+            if (userWorkspace == nullptr) {
+                return;
+            }
+        }
+    }
+    NsHuberLoss::KernelHuberLoss<DTYPE_PREDICTIONS, reductionMode> op;
+    op.Init(predictions, targets, loss, userWorkspace, &tilingData);
     op.Process();
 }

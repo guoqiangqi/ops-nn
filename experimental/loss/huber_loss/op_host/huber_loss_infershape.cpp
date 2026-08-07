@@ -14,11 +14,14 @@
 namespace ops {
 static bool SameShape(const gert::Shape* left, const gert::Shape* right)
 {
-    if (left->GetDimNum() != right->GetDimNum())
+    if (left->GetDimNum() != right->GetDimNum()) {
         return false;
-    for (size_t i = 0; i < left->GetDimNum(); ++i)
-        if (left->GetDim(i) != right->GetDim(i))
+    }
+    for (size_t i = 0; i < left->GetDimNum(); ++i) {
+        if (left->GetDim(i) != right->GetDim(i)) {
             return false;
+        }
+    }
     return true;
 }
 static ge::graphStatus InferShapeHuberLoss(gert::InferShapeContext* context)
@@ -32,7 +35,24 @@ static ge::graphStatus InferShapeHuberLoss(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, loss);
     OP_CHECK_IF(!SameShape(predictions, targets), OP_LOGE(context, "HuberLoss requires equal input shapes"),
                 return ge::GRAPH_FAILED);
-    *loss = *predictions;
+
+    int64_t reduction = 1;
+    const auto* attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        const int64_t* reductionAttr = attrs->GetAttrPointer<int64_t>(0);
+        if (reductionAttr != nullptr) {
+            reduction = *reductionAttr;
+        }
+    }
+    OP_CHECK_IF(reduction < 0 || reduction > 2,
+                OP_LOGE(context, "HuberLoss reduction must be 0 (none), 1 (mean), or 2 (sum)"),
+                return ge::GRAPH_FAILED);
+
+    if (reduction == 0) {
+        *loss = *predictions;
+    } else {
+        *loss = gert::Shape();
+    }
     return ge::GRAPH_SUCCESS;
 }
 IMPL_OP_INFERSHAPE(HuberLoss).InferShape(InferShapeHuberLoss);
