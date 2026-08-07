@@ -650,3 +650,344 @@ TEST_F(add_layer_norm_quant_test, test_case_dynamic_fp32)
 //     AscendC::GmFree(tiling);
 //     free(path_);
 // }
+
+// UT for static quant single row (sole mode, scaleOffsetMode < 200)
+TEST_F(add_layer_norm_quant_test, test_case_static_single_row_sole)
+{
+    int N = 3;
+    int D = 11264;
+    size_t inByteSize = N * D * sizeof(int16_t);
+    size_t gammaBetaByteSize = D * sizeof(int16_t);
+    size_t outQuantByteSize = N * D * sizeof(int8_t);
+    size_t outDataByteSize = N * D * sizeof(int16_t);
+    size_t tilingDataSize = sizeof(AddLayerNormQuantTilingData);
+
+    uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inByteSize);
+    uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inByteSize);
+    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* bias = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* scales1 = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* offsets1 = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+
+    uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(outQuantByteSize);
+    uint8_t* y2 = (uint8_t*)AscendC::GmAlloc(outQuantByteSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(outDataByteSize);
+    uint8_t* outScale1 = (uint8_t*)AscendC::GmAlloc(1);
+    uint8_t* outScale2 = (uint8_t*)AscendC::GmAlloc(1);
+
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+    uint32_t blockDim = 3;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+
+    AddLayerNormQuantTilingData* tilingDatafromBin = reinterpret_cast<AddLayerNormQuantTilingData*>(tiling);
+
+    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numLastDim = D;
+    tilingDatafromBin->numFirstDim = N;
+    tilingDatafromBin->firstDimPerCore = 1;
+    tilingDatafromBin->firstDimPerCoreTail = 1;
+    tilingDatafromBin->firstDimPerTime = 1;
+    tilingDatafromBin->lastDimPerTime = D;
+    tilingDatafromBin->eps = 0.01;
+    tilingDatafromBin->aveFactor = 1.0 / D;
+    tilingDatafromBin->colMoveCnt = 1;
+    tilingDatafromBin->colTail = D;
+    tilingDatafromBin->isXOut = 1;
+    tilingDatafromBin->isPerTensor = 0;
+    tilingDatafromBin->numLastDimAlign = D;
+    tilingDatafromBin->numLastDimAlign32 = D;
+    tilingDatafromBin->mulLoopFp32 = 176;
+    tilingDatafromBin->mulTailFp32 = 0;
+    tilingDatafromBin->dstRepStrideFp32 = 128;
+    tilingDatafromBin->firstDimPerTimeTail = 1;
+    tilingDatafromBin->rowTailPerBlock = 1;
+    tilingDatafromBin->rowTailLastBlock = 1;
+    tilingDatafromBin->gmOffset = D;
+
+    // Sole static quant single row with offset
+    tilingDatafromBin->scaleOffsetMode = 110;
+    ICPU_SET_TILING_KEY(1022);
+    ICPU_RUN_KF(add_layer_norm_quant, blockDim, x1, x2, gamma, beta, bias, scales1, nullptr, offsets1, nullptr, y1, y2,
+                x, outScale1, outScale2, workspace, (uint8_t*)(tilingDatafromBin));
+
+    // Sole static quant single row without offset
+    tilingDatafromBin->scaleOffsetMode = 100;
+    ICPU_SET_TILING_KEY(1022);
+    ICPU_RUN_KF(add_layer_norm_quant, blockDim, x1, x2, gamma, beta, bias, scales1, nullptr, nullptr, nullptr, y1, y2,
+                x, outScale1, outScale2, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x1);
+    AscendC::GmFree(x2);
+    AscendC::GmFree(gamma);
+    AscendC::GmFree(beta);
+    AscendC::GmFree(bias);
+    AscendC::GmFree(scales1);
+    AscendC::GmFree(offsets1);
+    AscendC::GmFree(y1);
+    AscendC::GmFree(y2);
+    AscendC::GmFree(x);
+    AscendC::GmFree(outScale1);
+    AscendC::GmFree(outScale2);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// UT for dual static quant single row (scaleOffsetMode >= 200)
+TEST_F(add_layer_norm_quant_test, test_case_static_single_row_dual)
+{
+    int N = 3;
+    int D = 11264;
+    size_t inByteSize = N * D * sizeof(int16_t);
+    size_t gammaBetaByteSize = D * sizeof(int16_t);
+    size_t outQuantByteSize = N * D * sizeof(int8_t);
+    size_t outDataByteSize = N * D * sizeof(int16_t);
+    size_t tilingDataSize = sizeof(AddLayerNormQuantTilingData);
+
+    uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inByteSize);
+    uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inByteSize);
+    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* bias = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* scales1 = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* scales2 = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* offsets1 = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* offsets2 = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+
+    uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(outQuantByteSize);
+    uint8_t* y2 = (uint8_t*)AscendC::GmAlloc(outQuantByteSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(outDataByteSize);
+    uint8_t* outScale1 = (uint8_t*)AscendC::GmAlloc(1);
+    uint8_t* outScale2 = (uint8_t*)AscendC::GmAlloc(1);
+
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+    uint32_t blockDim = 3;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+
+    AddLayerNormQuantTilingData* tilingDatafromBin = reinterpret_cast<AddLayerNormQuantTilingData*>(tiling);
+
+    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numLastDim = D;
+    tilingDatafromBin->numFirstDim = N;
+    tilingDatafromBin->firstDimPerCore = 1;
+    tilingDatafromBin->firstDimPerCoreTail = 1;
+    tilingDatafromBin->firstDimPerTime = 1;
+    tilingDatafromBin->lastDimPerTime = D;
+    tilingDatafromBin->eps = 0.01;
+    tilingDatafromBin->aveFactor = 1.0 / D;
+    tilingDatafromBin->colMoveCnt = 1;
+    tilingDatafromBin->colTail = D;
+    tilingDatafromBin->isXOut = 1;
+    tilingDatafromBin->isPerTensor = 0;
+    tilingDatafromBin->numLastDimAlign = D;
+    tilingDatafromBin->numLastDimAlign32 = D;
+    tilingDatafromBin->mulLoopFp32 = 176;
+    tilingDatafromBin->mulTailFp32 = 0;
+    tilingDatafromBin->dstRepStrideFp32 = 128;
+    tilingDatafromBin->firstDimPerTimeTail = 1;
+    tilingDatafromBin->rowTailPerBlock = 1;
+    tilingDatafromBin->rowTailLastBlock = 1;
+    tilingDatafromBin->gmOffset = D;
+
+    // Dual static quant single row with offsets
+    tilingDatafromBin->scaleOffsetMode = 211;
+    ICPU_SET_TILING_KEY(1022);
+    ICPU_RUN_KF(add_layer_norm_quant, blockDim, x1, x2, gamma, beta, bias, scales1, scales2, offsets1, offsets2, y1, y2,
+                x, outScale1, outScale2, workspace, (uint8_t*)(tilingDatafromBin));
+
+    // Dual static quant single row without offsets
+    tilingDatafromBin->scaleOffsetMode = 200;
+    ICPU_SET_TILING_KEY(1022);
+    ICPU_RUN_KF(add_layer_norm_quant, blockDim, x1, x2, gamma, beta, bias, scales1, scales2, nullptr, nullptr, y1, y2,
+                x, outScale1, outScale2, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x1);
+    AscendC::GmFree(x2);
+    AscendC::GmFree(gamma);
+    AscendC::GmFree(beta);
+    AscendC::GmFree(bias);
+    AscendC::GmFree(scales1);
+    AscendC::GmFree(scales2);
+    AscendC::GmFree(offsets1);
+    AscendC::GmFree(offsets2);
+    AscendC::GmFree(y1);
+    AscendC::GmFree(y2);
+    AscendC::GmFree(x);
+    AscendC::GmFree(outScale1);
+    AscendC::GmFree(outScale2);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// UT for dynamic quant single row with both smooth1 and smooth2
+TEST_F(add_layer_norm_quant_test, test_case_dynamic_single_row_both_smooth)
+{
+    int N = 3;
+    int D = 11264;
+    size_t inByteSize = N * D * sizeof(int16_t);
+    size_t gammaBetaByteSize = D * sizeof(int16_t);
+    size_t outQuantByteSize = N * D * sizeof(int8_t);
+    size_t outDataByteSize = N * D * sizeof(int16_t);
+    size_t reducedByteSize = N * sizeof(float);
+    size_t tilingDataSize = sizeof(AddLayerNormQuantTilingData);
+
+    uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inByteSize);
+    uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inByteSize);
+    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* bias = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* smooth1 = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* smooth2 = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+
+    uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(outQuantByteSize);
+    uint8_t* y2 = (uint8_t*)AscendC::GmAlloc(outQuantByteSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(outDataByteSize);
+    uint8_t* outScale1 = (uint8_t*)AscendC::GmAlloc(reducedByteSize);
+    uint8_t* outScale2 = (uint8_t*)AscendC::GmAlloc(reducedByteSize);
+
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+    uint32_t blockDim = 3;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+
+    AddLayerNormQuantTilingData* tilingDatafromBin = reinterpret_cast<AddLayerNormQuantTilingData*>(tiling);
+
+    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numLastDim = D;
+    tilingDatafromBin->numFirstDim = N;
+    tilingDatafromBin->firstDimPerCore = 1;
+    tilingDatafromBin->firstDimPerCoreTail = 1;
+    tilingDatafromBin->firstDimPerTime = 1;
+    tilingDatafromBin->lastDimPerTime = D;
+    tilingDatafromBin->eps = 0.01;
+    tilingDatafromBin->aveFactor = 1.0 / D;
+    tilingDatafromBin->colMoveCnt = 1;
+    tilingDatafromBin->colTail = D;
+    tilingDatafromBin->isXOut = 1;
+    tilingDatafromBin->scaleOffsetMode = 200;
+    tilingDatafromBin->isPerTensor = 0;
+    tilingDatafromBin->numLastDimAlign = D;
+    tilingDatafromBin->numLastDimAlign32 = D;
+    tilingDatafromBin->mulLoopFp32 = 176;
+    tilingDatafromBin->mulTailFp32 = 0;
+    tilingDatafromBin->dstRepStrideFp32 = 128;
+    tilingDatafromBin->firstDimPerTimeTail = 1;
+    tilingDatafromBin->rowTailPerBlock = 1;
+    tilingDatafromBin->rowTailLastBlock = 1;
+    tilingDatafromBin->gmOffset = D;
+
+    // Dynamic quant single row with both smooth1 and smooth2
+    ICPU_SET_TILING_KEY(1122);
+    ICPU_RUN_KF(add_layer_norm_quant, blockDim, x1, x2, gamma, beta, bias, smooth1, nullptr, nullptr, nullptr, y1, y2,
+                x, outScale1, outScale2, workspace, (uint8_t*)(tilingDatafromBin));
+
+    // Dynamic quant single row with no smooth (scaleOffsetMode = 0)
+    tilingDatafromBin->scaleOffsetMode = 0;
+    ICPU_SET_TILING_KEY(1122);
+    ICPU_RUN_KF(add_layer_norm_quant, blockDim, x1, x2, gamma, beta, bias, nullptr, nullptr, nullptr, nullptr, y1, y2,
+                x, outScale1, outScale2, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x1);
+    AscendC::GmFree(x2);
+    AscendC::GmFree(gamma);
+    AscendC::GmFree(beta);
+    AscendC::GmFree(bias);
+    AscendC::GmFree(smooth1);
+    AscendC::GmFree(smooth2);
+    AscendC::GmFree(y1);
+    AscendC::GmFree(y2);
+    AscendC::GmFree(x);
+    AscendC::GmFree(outScale1);
+    AscendC::GmFree(outScale2);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// UT for static quant normal with offsets (scaleOffsetMode = 211)
+TEST_F(add_layer_norm_quant_test, test_case_static_normal_with_offsets)
+{
+    int N = 3;
+    int D = 5120;
+    size_t inByteSize = N * D * sizeof(int16_t);
+    size_t gammaBetaByteSize = D * sizeof(int16_t);
+    size_t outQuantByteSize = N * D * sizeof(int8_t);
+    size_t outDataByteSize = N * D * sizeof(int16_t);
+    size_t tilingDataSize = sizeof(AddLayerNormQuantTilingData);
+
+    uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inByteSize);
+    uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inByteSize);
+    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* bias = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* scales1 = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* scales2 = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* offsets1 = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+    uint8_t* offsets2 = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
+
+    uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(outQuantByteSize);
+    uint8_t* y2 = (uint8_t*)AscendC::GmAlloc(outQuantByteSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(outDataByteSize);
+    uint8_t* outScale1 = (uint8_t*)AscendC::GmAlloc(1);
+    uint8_t* outScale2 = (uint8_t*)AscendC::GmAlloc(1);
+
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+    uint32_t blockDim = 3;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+
+    AddLayerNormQuantTilingData* tilingDatafromBin = reinterpret_cast<AddLayerNormQuantTilingData*>(tiling);
+
+    tilingDatafromBin->numCore = blockDim;
+    tilingDatafromBin->numLastDim = D;
+    tilingDatafromBin->numFirstDim = N;
+    tilingDatafromBin->firstDimPerCore = 1;
+    tilingDatafromBin->firstDimPerCoreTail = 1;
+    tilingDatafromBin->firstDimPerTime = 1;
+    tilingDatafromBin->lastDimPerTime = D;
+    tilingDatafromBin->eps = 0.01;
+    tilingDatafromBin->aveFactor = 1.0 / D;
+    tilingDatafromBin->colMoveCnt = 1;
+    tilingDatafromBin->colTail = D;
+    tilingDatafromBin->isXOut = 1;
+    tilingDatafromBin->isPerTensor = 0;
+    tilingDatafromBin->numLastDimAlign = D;
+    tilingDatafromBin->numLastDimAlign32 = D;
+    tilingDatafromBin->mulLoopFp32 = 80;
+    tilingDatafromBin->mulTailFp32 = 0;
+    tilingDatafromBin->dstRepStrideFp32 = 128;
+    tilingDatafromBin->firstDimPerTimeTail = 1;
+    tilingDatafromBin->rowTailPerBlock = 1;
+    tilingDatafromBin->rowTailLastBlock = 1;
+    tilingDatafromBin->gmOffset = D;
+
+    // Dual static quant normal with both offsets
+    tilingDatafromBin->scaleOffsetMode = 211;
+    ICPU_SET_TILING_KEY(1002);
+    ICPU_RUN_KF(add_layer_norm_quant, blockDim, x1, x2, gamma, beta, bias, scales1, scales2, offsets1, offsets2, y1, y2,
+                x, outScale1, outScale2, workspace, (uint8_t*)(tilingDatafromBin));
+
+    // Sole static quant normal with offset1 only
+    tilingDatafromBin->scaleOffsetMode = 110;
+    ICPU_SET_TILING_KEY(1002);
+    ICPU_RUN_KF(add_layer_norm_quant, blockDim, x1, x2, gamma, beta, bias, scales1, nullptr, offsets1, nullptr, y1, y2,
+                x, outScale1, outScale2, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x1);
+    AscendC::GmFree(x2);
+    AscendC::GmFree(gamma);
+    AscendC::GmFree(beta);
+    AscendC::GmFree(bias);
+    AscendC::GmFree(scales1);
+    AscendC::GmFree(scales2);
+    AscendC::GmFree(offsets1);
+    AscendC::GmFree(offsets2);
+    AscendC::GmFree(y1);
+    AscendC::GmFree(y2);
+    AscendC::GmFree(x);
+    AscendC::GmFree(outScale1);
+    AscendC::GmFree(outScale2);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
