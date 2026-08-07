@@ -89,53 +89,25 @@ def _scale_shape(x, group_index, quant_mode):
 
 class SwigluGroupQuantFn(torch.autograd.Function):
     @staticmethod
-    def forward(
-        ctx,
-        x,
-        weight,
-        group_index,
-        scale,
-        dst_type,
-        quant_mode,
-        block_size,
-        round_scale,
-        clamp_limit,
-        dst_type_max,
-    ):
-        ctx.save_for_backward(x)
-        ctx.weight = weight
-        ctx.group_index = group_index
+    def forward(ctx, x, y_origin, weight, group_index, clamp_limit):
+        ctx.save_for_backward(x, y_origin, weight, group_index)
         ctx.clamp_limit = clamp_limit
-
-        op_module = builder.load()
-        y, y_scale, y_origin = op_module.swiglu_group_quant(
-            x,
-            weight,
-            group_index,
-            scale,
-            dst_type,
-            quant_mode,
-            block_size,
-            round_scale,
-            clamp_limit,
-            dst_type_max,
-            True,
-        )
-        ctx.y_origin = y_origin
-        return y, y_scale, y_origin
+        return y_origin
 
     @staticmethod
-    def backward(ctx, grad_y, grad_scale, grad_y_origin):
-        (x,) = ctx.saved_tensors
+    def backward(ctx, grad_y_origin):
+        if grad_y_origin is None:
+            return None, None, None, None, None
+        x, y_origin, weight, group_index = ctx.saved_tensors
         grad_x, grad_weight = torch.ops.cann_ops_nn.swiglu_group_quant_backward(
-            grad_y,
+            grad_y_origin,
             x,
-            weight=ctx.weight,
-            y_origin=ctx.y_origin,
-            group_index=ctx.group_index,
+            weight=weight,
+            y_origin=y_origin,
+            group_index=group_index,
             clamp_limit=ctx.clamp_limit,
         )
-        return grad_x, grad_weight, None, None, None, None, None, None, None, None
+        return grad_x, None, grad_weight if weight is not None else None, None, None
 
 
 class SwigluGroupQuantOpBuilder(OpBuilder):
@@ -202,8 +174,9 @@ def swiglu_group_quant(
     output_origin=False,
 ):
     if x.requires_grad:
-        y, y_scale, y_origin = SwigluGroupQuantFn.apply(
-            x,
+        op_module = builder.load()
+        y, y_scale, y_origin = op_module.swiglu_group_quant(
+            x.detach(),
             weight,
             group_index,
             scale,
@@ -213,6 +186,12 @@ def swiglu_group_quant(
             round_scale,
             clamp_limit,
             dst_type_max,
+            True,
+        )
+        y = y.detach()
+        y_scale = y_scale.detach()
+        y_origin = SwigluGroupQuantFn.apply(
+            x, y_origin, weight, group_index, clamp_limit
         )
         if output_origin:
             return y, y_scale, y_origin
