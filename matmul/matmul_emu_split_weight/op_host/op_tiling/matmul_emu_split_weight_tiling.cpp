@@ -66,5 +66,4 @@ static ge::graphStatus TilingPrepareForMatmulEmuSplitWeight(gert::TilingParseCon
 IMPL_OP_OPTILING(MatmulEmuSplitWeight)
     .Tiling(MatmulEmuSplitWeightTilingFunc)
     .TilingParse<MatmulEmuSplitWeightCompileInfo>(TilingPrepareForMatmulEmuSplitWeight)
-    .GenSimplifiedKey(matmul_emu_split_weight::GenSimplifiedKey);
 } // namespace optiling
