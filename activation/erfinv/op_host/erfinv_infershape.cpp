@@ -13,11 +13,14 @@
  * \brief
  */
 #include "infershape_elewise_util.h"
+#include "op_host/infershape_util.h"
 #include "register/op_impl_registry.h"
 
 using namespace ge;
 using namespace Ops::Base;
 
 namespace ops {
-IMPL_OP_INFERSHAPE(Erfinv).InferShape(InferShape4Elewise);
+
+
+IMPL_OP_INFERSHAPE(Erfinv).InferShape(InferShape4Elewise).InferDataType(Ops::Base::InferDataType4Elewise);
 } // namespace ops
