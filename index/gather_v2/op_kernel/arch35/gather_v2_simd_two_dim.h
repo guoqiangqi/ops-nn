@@ -111,7 +111,7 @@
       DumpTensor(yLocal, 6, 32);
      }
 
-     Duplicate(yLocal, 1, tilingData_->maxElement * tilingData_->dtypeSize);
+     Duplicate<int8_t>(yLocal, 1, tilingData_->maxElement * tilingData_->dtypeSize);
      event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
      SetFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
      WaitFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
