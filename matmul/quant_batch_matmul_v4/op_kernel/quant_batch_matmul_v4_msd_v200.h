@@ -660,15 +660,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
-#ifdef QBMM_V200_DEBUG
-            /* P2: L1 x1 fractal 0 (desc=10, 64 int8 = row0 32B + row1 32B).
-             * Expect: row0 = 00×8,11×8,22×8,33×8; row1 = 98 BA DC FE 10 32 54 76 (×4). */
-            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
-                AscendC::PipeBarrier<PIPE_ALL>();
-                DumpTensor(x1L1Raw, 10, 64);
-                AscendC::PipeBarrier<PIPE_ALL>();
-            }
-#endif
+            /* P2 (desc=10) verified OK: 00×8,11×8,22×8,33×8 | 98 BA DC FE 10 32 54 76 ×4.
+             * Removed for P4-only run (L0C dump must run alone). */
 
             /* LoadData2D: L1 → L0A */
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
@@ -705,14 +698,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
-#ifdef QBMM_V200_DEBUG
-            /* P3: L1 x2 fractal 0 (desc=11, 32 int8). Expect: all 0x11. */
-            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
-                AscendC::PipeBarrier<PIPE_ALL>();
-                DumpTensor(x2L1Raw, 11, 32);
-                AscendC::PipeBarrier<PIPE_ALL>();
-            }
-#endif
+            /* P3 (desc=11) verified OK: all 0x11. Removed for P4-only run. */
             LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
             LocalTensor<int4b_t> l0b = l0bBuf_.Get<int4b_t>();
             uint32_t x2Fractals = ops::CeilDiv(
