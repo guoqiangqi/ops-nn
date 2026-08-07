@@ -9,6 +9,9 @@
 #ifndef QUANT_BATCH_MATMUL_V4_MSD_V200_H
 #define QUANT_BATCH_MATMUL_V4_MSD_V200_H
 
+/* TEMP DEBUG (P2/P3/P4 dump round, remove after localization) */
+#define QBMM_V200_DEBUG 1
+
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
 #include "quant_batch_matmul_v4_tiling_data.h"
@@ -650,26 +653,22 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                         x1GmInt8[gmBaseByte + j * 32U],
                         DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
                                         srcStride, 0});
-                if (loopK > 1) continue;
-                // AscendC::PipeBarrier<PIPE_ALL>();
-                // printf("\ngm:\n");
-                // for (uint32_t d = 0; d < 32; d++) {
-                //     printf(" %d", static_cast<int>(x1GmInt8.GetValue(gmBaseByte + j * 32U + d)));
-                // }
-                // printf("\nl1:\n");
-                // for (uint32_t d = 0; d < 32; d++) {
-                //     printf(" %d", static_cast<int>(x1L1Raw.GetValue(j * 16U * 32U + d)));
-                // }
-                // DumpTensor(x1GmInt8, 100, 256);
-                if (GetBlockIdx()==0 && cubeCount_==0 && loopK==0 && j==0) { 
-                    DumpTensor(x1L1Raw[0], 101, 32); 
-                }
             }
 
             /* Sync MTE2→MTE1: ensure GM→L1 DataCopy completes before
              * LoadData2D reads L1. */
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+
+#ifdef QBMM_V200_DEBUG
+            /* P2: L1 x1 fractal 0 (desc=10, 64 int8 = row0 32B + row1 32B).
+             * Expect: row0 = 00×8,11×8,22×8,33×8; row1 = 98 BA DC FE 10 32 54 76 (×4). */
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(x1L1Raw, 10, 64);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+#endif
 
             /* LoadData2D: L1 → L0A */
             LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
@@ -705,6 +704,15 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+
+#ifdef QBMM_V200_DEBUG
+            /* P3: L1 x2 fractal 0 (desc=11, 32 int8). Expect: all 0x11. */
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(x2L1Raw, 11, 32);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+#endif
             LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
             LocalTensor<int4b_t> l0b = l0bBuf_.Get<int4b_t>();
             uint32_t x2Fractals = ops::CeilDiv(
@@ -734,6 +742,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
             SetFlag<HardEvent::M_V>(EVENT_ID0);
             WaitFlag<HardEvent::M_V>(EVENT_ID0);
+
+#ifdef QBMM_V200_DEBUG
+            /* P4: L0C after Mmad (desc=12, 32 int32). Expect: 32× -128
+             * (rows 0/1 c0 cols 0..15). MUST stay the last dump point. */
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(l0c, 12, 32);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+#endif
 
             /* per-group VDEQ16 with per-group scale.
              * Scale offset: loopK*nSize_ (one scale vector of length nSize_
