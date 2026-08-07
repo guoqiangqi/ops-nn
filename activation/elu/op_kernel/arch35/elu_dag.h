@@ -43,7 +43,6 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
         uint32_t vl = VECTOR_REG_WIDTH / dtypeSize;
         uint32_t loopNum = (count + vl - 1) / vl;
         uint32_t vlSize = vl;
-        float constNegOne = -1;
 
         constexpr float coeff5 = 1.0f / 120.0f;
         constexpr float coeff4 = 1.0f / 24.0f;
@@ -64,38 +63,49 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
         MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregPoly;
         MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregAbsZ;
         MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregT1;
+        MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregACoeff4;
+        MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregACoeff3;
+        MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregACoeff2;
+        MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregACoeff1;
+        MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregAlpha;
+        MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregNegAlpha;
         MicroAPI::MaskReg mask, cmpMask, cmpExpm1;
         if constexpr (std::is_same_v<T, float>) {
             __VEC_SCOPE__
             {
+                float alphaCoeff5 = alpha * coeff5;
+                float alphaCoeff4 = alpha * coeff4;
+                float alphaCoeff3 = alpha * coeff3;
+                float alphaCoeff2 = alpha * coeff2;
+                float alphaCoeff1 = alpha * coeff1;
+                MicroAPI::Duplicate(vregACoeff4, alphaCoeff4);
+                MicroAPI::Duplicate(vregACoeff3, alphaCoeff3);
+                MicroAPI::Duplicate(vregACoeff2, alphaCoeff2);
+                MicroAPI::Duplicate(vregACoeff1, alphaCoeff1);
+                MicroAPI::Duplicate(vregAlpha, alpha);
+                MicroAPI::Duplicate(vregNegAlpha, -alpha);
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
                     // OpCopyIn
                     MicroAPI::DataCopy(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
                     MicroAPI::Muls(vregNeg, vregInput, inputScale, mask);
 
-                    // Polynomial expm1(z) = z + z^2/2 + z^3/6 + z^4/24 + z^5/120 for |z| < threshold
-                    // Horner: T1 = T1 * z + coeff, then poly = T1 * z
-                    MicroAPI::Muls(vregT1, vregNeg, coeff5, mask);
-                    MicroAPI::Adds(vregT1, vregT1, coeff4, mask);
-                    MicroAPI::Mul(vregT1, vregT1, vregNeg, mask);
-                    MicroAPI::Adds(vregT1, vregT1, coeff3, mask);
-                    MicroAPI::Mul(vregT1, vregT1, vregNeg, mask);
-                    MicroAPI::Adds(vregT1, vregT1, coeff2, mask);
-                    MicroAPI::Mul(vregT1, vregT1, vregNeg, mask);
-                    MicroAPI::Adds(vregT1, vregT1, coeff1, mask);
+                    // alpha * expm1(z) via alpha-fused Horner with FMA: T1 = T1 * z + alpha*coeff
+                    MicroAPI::Duplicate(vregT1, alphaCoeff5);
+                    MicroAPI::FusedMulDstAdd(vregT1, vregNeg, vregACoeff4, mask);
+                    MicroAPI::FusedMulDstAdd(vregT1, vregNeg, vregACoeff3, mask);
+                    MicroAPI::FusedMulDstAdd(vregT1, vregNeg, vregACoeff2, mask);
+                    MicroAPI::FusedMulDstAdd(vregT1, vregNeg, vregACoeff1, mask);
                     MicroAPI::Mul(vregPoly, vregT1, vregNeg, mask);
 
-                    // exp(z) - 1 for |z| >= threshold
+                    // alpha * (exp(z) - 1) = alpha * exp(z) - alpha  [FMA: a*(b-1) = a*b - a]
                     MicroAPI::Exp(vregExp, vregNeg, mask);
-                    MicroAPI::Adds(vregExp, vregExp, constNegOne, mask);
+                    MicroAPI::FusedMulDstAdd(vregExp, vregAlpha, vregNegAlpha, mask);
 
-                    // Select expm1 result based on |z|
+                    // Select alpha * expm1(z) based on |z|
                     MicroAPI::Abs(vregAbsZ, vregNeg, mask);
                     MicroAPI::CompareScalar<T, CMPMODE::LT>(cmpExpm1, vregAbsZ, expm1Threshold, mask);
                     MicroAPI::Select<T>(vregNeg, vregPoly, vregExp, cmpExpm1);
-
-                    MicroAPI::Muls(vregNeg, vregNeg, alpha, mask);
 
                     MicroAPI::CompareScalar<T, CMPMODE::GT>(cmpMask, vregInput, (float)0.0, mask);
                     MicroAPI::Select<T>(vregOutput, vregInput, vregNeg, cmpMask);
@@ -108,6 +118,15 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
         } else {
             __VEC_SCOPE__
             {
+                float alphaCoeff4 = alpha * coeff4;
+                float alphaCoeff3 = alpha * coeff3;
+                float alphaCoeff2 = alpha * coeff2;
+                float alphaCoeff1 = alpha * coeff1;
+                MicroAPI::Duplicate(vregACoeff3, alphaCoeff3);
+                MicroAPI::Duplicate(vregACoeff2, alphaCoeff2);
+                MicroAPI::Duplicate(vregACoeff1, alphaCoeff1);
+                MicroAPI::Duplicate(vregAlpha, alpha);
+                MicroAPI::Duplicate(vregNegAlpha, -alpha);
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = MicroAPI::UpdateMask<float, MicroAPI::RegTraitNumOne>(count);
                     // OpCopyIn
@@ -115,26 +134,21 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
                     MicroAPI::Cast<float, T, castTrait0>(vregInputFloat, vregInput, mask);
                     MicroAPI::Muls(vregNeg, vregInputFloat, inputScale, mask);
 
-                    // Polynomial expm1(z) = z + z^2/2 + z^3/6 + z^4/24 for |z| < threshold
-                    // Horner: T1 = T1 * z + coeff, then poly = T1 * z
-                    MicroAPI::Muls(vregT1, vregNeg, coeff4, mask);
-                    MicroAPI::Adds(vregT1, vregT1, coeff3, mask);
-                    MicroAPI::Mul(vregT1, vregT1, vregNeg, mask);
-                    MicroAPI::Adds(vregT1, vregT1, coeff2, mask);
-                    MicroAPI::Mul(vregT1, vregT1, vregNeg, mask);
-                    MicroAPI::Adds(vregT1, vregT1, coeff1, mask);
+                    // alpha * expm1(z) via alpha-fused Horner with FMA: T1 = T1 * z + alpha*coeff
+                    MicroAPI::Duplicate(vregT1, alphaCoeff4);
+                    MicroAPI::FusedMulDstAdd(vregT1, vregNeg, vregACoeff3, mask);
+                    MicroAPI::FusedMulDstAdd(vregT1, vregNeg, vregACoeff2, mask);
+                    MicroAPI::FusedMulDstAdd(vregT1, vregNeg, vregACoeff1, mask);
                     MicroAPI::Mul(vregPoly, vregT1, vregNeg, mask);
 
-                    // exp(z) - 1 for |z| >= threshold
+                    // alpha * (exp(z) - 1) = alpha * exp(z) - alpha  [FMA: a*(b-1) = a*b - a]
                     MicroAPI::Exp(vregExp, vregNeg, mask);
-                    MicroAPI::Adds(vregExp, vregExp, constNegOne, mask);
+                    MicroAPI::FusedMulDstAdd(vregExp, vregAlpha, vregNegAlpha, mask);
 
-                    // Select expm1 result based on |z|
+                    // Select alpha * expm1(z) based on |z|
                     MicroAPI::Abs(vregAbsZ, vregNeg, mask);
                     MicroAPI::CompareScalar<float, CMPMODE::LT>(cmpExpm1, vregAbsZ, expm1Threshold, mask);
                     MicroAPI::Select<float>(vregNeg, vregPoly, vregExp, cmpExpm1);
-
-                    MicroAPI::Muls(vregNeg, vregNeg, alpha, mask);
 
                     MicroAPI::CompareScalar<float, CMPMODE::GT>(cmpMask, vregInputFloat, (float)0.0, mask);
                     MicroAPI::Select<float>(vregOutputFloat, vregInputFloat, vregNeg, cmpMask);
@@ -143,7 +157,7 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
                     // OpCopyOut
                     MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
                 }
-            }    
+            }
         }
 #endif
     }
