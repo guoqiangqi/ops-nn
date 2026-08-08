@@ -111,13 +111,13 @@ __simd_callee__ inline void LoadMidValue(REG_T& midValueReg, __ubuf__ ORG_T* src
                                          MicroAPI::MaskReg preg)
 {
     if constexpr (std::is_same_v<ORG_T, uint8_t>) {
-        MicroAPI::DataCopyGather((MicroAPI::RegTensor<int16_t>&)midValueReg, srcPtr, midIndicesReg, preg);
+        MicroAPI::Gather((MicroAPI::RegTensor<int16_t>&)midValueReg, srcPtr, midIndicesReg, preg);
     } else if constexpr (std::is_same_v<ORG_T, int8_t>) {
-        MicroAPI::DataCopyGather((MicroAPI::RegTensor<int16_t>&)midValueReg, srcPtr, midIndicesReg, preg);
+        MicroAPI::Gather((MicroAPI::RegTensor<int16_t>&)midValueReg, srcPtr, midIndicesReg, preg);
         MicroAPI::Cast<int16_t, int8_t, CAST_TRAIT_INT8_TO_INT16>(midValueReg,
                                                                   (MicroAPI::RegTensor<int8_t>&)midValueReg, preg);
     } else {
-        MicroAPI::DataCopyGather(midValueReg, srcPtr, midIndicesReg, preg);
+        MicroAPI::Gather(midValueReg, srcPtr, midIndicesReg, preg);
     }
 }
 

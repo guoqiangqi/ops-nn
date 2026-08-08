@@ -91,7 +91,7 @@ __simd_vf__ inline void FixIndicesVfRank1CoreVf(__ubuf__ int32_t* curIndicesAddr
         AscendC::MicroAPI::Duplicate(tmpLimitConstReg, int32_t(tmpGatherDimSize));
 
         MicroAPI::Add(indicesIndicesReg, indicesOffset, curUpIndex, preg);
-        MicroAPI::DataCopyGather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
+        MicroAPI::Gather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
 
         if constexpr (NIS) {
             AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpVd0, zeroConstReg, preg);
@@ -154,7 +154,7 @@ __simd_vf__ inline void FixIndicesVfRank2CoreVf(__ubuf__ int32_t* curIndicesAddr
         AscendC::MicroAPI::Duplicate(tmpLimitConstReg, int32_t(tmpGatherDimSize));
 
         MicroAPI::Add(indicesIndicesReg, indicesOffset, curUpIndex, preg);
-        MicroAPI::DataCopyGather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
+        MicroAPI::Gather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
 
         if constexpr (NIS) {
             AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpVd0, zeroConstReg, preg);
@@ -177,7 +177,7 @@ __simd_vf__ inline void FixIndicesVfRank2CoreVf(__ubuf__ int32_t* curIndicesAddr
         MicroAPI::Adds(curUpIndex, curUpIndex, 1, preg0);
 
         MicroAPI::Add(indicesIndicesReg, indicesOffset, curUpIndex, preg);
-        MicroAPI::DataCopyGather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
+        MicroAPI::Gather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
 
         if constexpr (NIS) {
             AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpVd0, zeroConstReg, preg);
@@ -240,7 +240,7 @@ __simd_vf__ inline void FixIndicesVfRank3CoreVf(__ubuf__ int32_t* curIndicesAddr
         AscendC::MicroAPI::Duplicate(tmpLimitConstReg, int32_t(tmpGatherDimSize));
 
         MicroAPI::Add(indicesIndicesReg, indicesOffset, curUpIndex, preg);
-        MicroAPI::DataCopyGather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
+        MicroAPI::Gather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
 
         if constexpr (NIS) {
             AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpVd0, zeroConstReg, preg);
@@ -263,7 +263,7 @@ __simd_vf__ inline void FixIndicesVfRank3CoreVf(__ubuf__ int32_t* curIndicesAddr
         MicroAPI::Adds(curUpIndex, curUpIndex, 1, preg0);
 
         MicroAPI::Add(indicesIndicesReg, indicesOffset, curUpIndex, preg);
-        MicroAPI::DataCopyGather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
+        MicroAPI::Gather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
 
         if constexpr (NIS) {
             AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpVd0, zeroConstReg, preg);
@@ -286,7 +286,7 @@ __simd_vf__ inline void FixIndicesVfRank3CoreVf(__ubuf__ int32_t* curIndicesAddr
         MicroAPI::Adds(curUpIndex, curUpIndex, 1, preg0);
 
         MicroAPI::Add(indicesIndicesReg, indicesOffset, curUpIndex, preg);
-        MicroAPI::DataCopyGather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
+        MicroAPI::Gather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
 
         if constexpr (NIS) {
             AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpVd0, zeroConstReg, preg);

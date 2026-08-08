@@ -94,7 +94,7 @@ __simd_callee__ inline void ComputeColPrefixSumVf(__ubuf__ int32_t* prefixSumAdd
     auto tempAddr = tmpAddr;
     for (uint16_t i = 0; i < size0; ++i) {
         AscendC::MicroAPI::Adds(index, sequence, (uint32_t)i, p0);
-        AscendC::MicroAPI::DataCopyGather(v0, prefixSumTmpAddr, index, p0);
+        AscendC::MicroAPI::Gather(v0, prefixSumTmpAddr, index, p0);
         AscendC::MicroAPI::Add(v2, v0, v1, p0);
         AscendC::MicroAPI::Move(v1, v2, p0);
         AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<int32_t>(i, stride);
@@ -130,14 +130,14 @@ __simd_callee__ inline void ComputeRowPrefixSumVf(__ubuf__ int32_t* prefixSumAdd
         for (uint16_t j = 0; j < size1; j++) {
             AscendC::MicroAPI::MaskReg p1 = AscendC::MicroAPI::UpdateMask<int32_t>(mainCols);
             AscendC::MicroAPI::Adds(index, vdSque, (uint32_t)(j * vfLen * vfLen), p1);
-            AscendC::MicroAPI::DataCopyGather(v0, tmpAddr, index, p1);
+            AscendC::MicroAPI::Gather(v0, tmpAddr, index, p1);
             AscendC::MicroAPI::Add(v2, v0, v1, p1);
             AscendC::MicroAPI::StoreUnAlign(prefixSumAddr, v2, u1, rows);
         }
         AscendC::MicroAPI::StoreUnAlignPost(prefixSumAddr, u1, 0);
         AscendC::MicroAPI::MaskReg p1 = AscendC::MicroAPI::UpdateMask<int32_t>(mainCols);
         AscendC::MicroAPI::Adds(index, vdSque, (uint32_t)(size1 * vfLen * vfLen), p1);
-        AscendC::MicroAPI::DataCopyGather(v0, tmpAddr, index, p1);
+        AscendC::MicroAPI::Gather(v0, tmpAddr, index, p1);
         AscendC::MicroAPI::Add(v2, v0, v1, p1);
         AscendC::MicroAPI::StoreUnAlign(prefixSumAddr, v2, u1, tailSize1);
         AscendC::MicroAPI::Duplicate(v4, 0, sp1);

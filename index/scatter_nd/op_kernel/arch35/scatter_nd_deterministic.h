@@ -307,11 +307,11 @@ static __simd_vf__ inline void ComputOutOfsetVecImpl(__ubuf__ U* indicesLocalPtr
             U outputShapeValue = outputShapeLocalPtr[dim];
 
             indexReg = (IndexRegType<U>&)orderReg;
-            AscendC::MicroAPI::DataCopyGather(inReg, indicesLocalPtr, indexReg, pregLoop);
+            AscendC::MicroAPI::Gather(inReg, indicesLocalPtr, indexReg, pregLoop);
 
-            AscendC::MicroAPI::CompareScalar<U, CMPMODE::LT>(cmpMask, inReg, static_cast<U>(0), pregLoop);
+            AscendC::MicroAPI::Compares<U, CMPMODE::LT>(cmpMask, inReg, static_cast<U>(0), pregLoop);
             AscendC::MicroAPI::Or(invalidMask, invalidMask, cmpMask, pregLoop);
-            AscendC::MicroAPI::CompareScalar<U, CMPMODE::GE>(cmpMask, inReg, outputShapeValue, pregLoop);
+            AscendC::MicroAPI::Compares<U, CMPMODE::GE>(cmpMask, inReg, outputShapeValue, pregLoop);
             AscendC::MicroAPI::Or(invalidMask, invalidMask, cmpMask, pregLoop);
 
             AscendC::MicroAPI::Muls(inReg, inReg, strideValue, pregLoop);
@@ -470,11 +470,11 @@ static __simd_vf__ inline void ComputeUniqueIdNumVecImpl(__ubuf__ U* sortedIndic
         AscendC::MicroAPI::Compare<U, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskRegUpdate);
         if constexpr (std::is_same<int64_t, U>::value) {
             AscendC::MicroAPI::MaskReg maskHalf;
-            AscendC::MicroAPI::MaskPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
-            AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg0, orderReg,
+            AscendC::MicroAPI::Pack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
+            AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg0, orderReg,
                                                                                                  maskHalf);
         } else {
-            AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg0, orderReg,
+            AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg0, orderReg,
                                                                                                  cmpMask);
         }
 
@@ -828,7 +828,7 @@ static __simd_vf__ inline void QuantizeForSumVecImpl(__ubuf__ float* updateSumAd
         LoadAlign(dataReg, sumOffset);
         LoadAlign(rReg, rValueOffset);
         Muls(rReg, rReg, (float)RCountsValue, pregLoop);
-        CompareScalar<float, CMPMODE::EQ>(cmpReg, rReg, (float)0, pregLoop);
+        Compares<float, CMPMODE::EQ>(cmpReg, rReg, (float)0, pregLoop);
         Select(rReg, oneReg, rReg, cmpReg);
         Div(resReg, dataReg, rReg, pregLoop);
         Muls(resReg, resReg, scaling, pregLoop);
@@ -1016,7 +1016,7 @@ static __simd_vf__ inline void DeQuantizeForSumVecImpl(__ubuf__ int32_t* updateS
         LoadAlign(scaleReg, sumIntOffset + i * vfLen);
         LoadAlign(rReg, rValueOffset + i * vfLen);
         Muls(rReg, rReg, (float)RCountsValue, pregLoop);
-        CompareScalar<float, CMPMODE::EQ>(cmpReg, rReg, (float)0, pregLoop);
+        Compares<float, CMPMODE::EQ>(cmpReg, rReg, (float)0, pregLoop);
         Select(rReg, oneReg, rReg, cmpReg);
         Cast<float, int, castTraitINT322FP32>(resRegFp32, scaleReg, pregLoop);
         Mul(resRegFp32, resRegFp32, rReg, pregLoop);

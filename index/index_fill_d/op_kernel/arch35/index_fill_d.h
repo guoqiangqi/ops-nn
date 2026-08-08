@@ -101,7 +101,7 @@ __simd_vf__ inline void CompareVfKernel(__ubuf__ DTYPE* xPtr, __ubuf__ DTYPE* as
         MicroAPI::LoadAlign(vSrcRegX, xPtr + i * onRepeatSize);
         MicroAPI::LoadAlign(vSrcRegAssist1, assist1Ptr + i * onRepeatSize);
         MicroAPI::LoadAlign(vSrcRegAssist2, assist2Ptr + i * onRepeatSize);
-        MicroAPI::CompareScalar<DTYPE, CMPMODE::GT>(cmpMaskReg, vSrcRegAssist1, (DTYPE)0, maskAll);
+        MicroAPI::Compares<DTYPE, CMPMODE::GT>(cmpMaskReg, vSrcRegAssist1, (DTYPE)0, maskAll);
         MicroAPI::Select(vDstRegY, vSrcRegX, vSrcRegAssist2, cmpMaskReg);
         MicroAPI::StoreAlign(yPtr + i * onRepeatSize, vDstRegY, maskReg);
     }

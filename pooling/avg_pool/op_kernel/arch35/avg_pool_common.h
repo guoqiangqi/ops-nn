@@ -213,7 +213,7 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
             preg = MicroAPI::UpdateMask<U>(sreg);
             for (uint16_t k = 0; k < rows; k++) {
                 MicroAPI::LoadAlign(v0, curSrcAddr + k * srcRowStride);
-                MicroAPI::DataCopyScatter(curDstAddr + k * dstRowStride, v0, sIndex, preg);
+                MicroAPI::Scatter(curDstAddr + k * dstRowStride, v0, sIndex, preg);
             }
         }
     }
@@ -246,13 +246,13 @@ __aicore__ inline void CustomCopyByScatterMultiRows(const __ubuf__ T* dstAddr, c
         for (uint16_t j = 0; j < loopRows; j++) {
             MicroAPI::Adds(v2, v1, j * dstRowStride, preg);
             MicroAPI::Adds(v4, v3, j * srcRowStride, preg);
-            MicroAPI::DataCopyGather(vd1, srcAddr, v4, preg);
-            MicroAPI::DataCopyScatter(curDstAddr, vd1, v2, preg);
+            MicroAPI::Gather(vd1, srcAddr, v4, preg);
+            MicroAPI::Scatter(curDstAddr, vd1, v2, preg);
         }
         MicroAPI::Adds(v2, v1, loopRows * dstRowStride, tailPreg);
         MicroAPI::Adds(v4, v3, loopRows * srcRowStride, tailPreg);
-        MicroAPI::DataCopyGather(vd1, srcAddr, v4, tailPreg);
-        MicroAPI::DataCopyScatter(curDstAddr, vd1, v2, tailPreg);
+        MicroAPI::Gather(vd1, srcAddr, v4, tailPreg);
+        MicroAPI::Scatter(curDstAddr, vd1, v2, tailPreg);
     }
 }
 
@@ -271,7 +271,7 @@ __aicore__ inline void AvgPoolB32Impl(RegDstT& res, __ubuf__ T* srcAddr, MicroAP
         MicroAPI::Adds(v0, index, hIdx * rowStrideInub, pMask);
         for (uint16_t wIdx = 0; wIdx < kW; wIdx++) {
             MicroAPI::Adds(v1, v0, wIdx * channels, pMask);
-            MicroAPI::DataCopyGather(vd1, srcAddr, v1, pMask);
+            MicroAPI::Gather(vd1, srcAddr, v1, pMask);
             MicroAPI::Add(res, vd1, res, pMask);
         }
     }
@@ -305,7 +305,7 @@ __aicore__ inline void AvgPoolB16Impl(RegDstT& res, __ubuf__ T* srcAddr, MicroAP
         MicroAPI::Adds(v0, index, hIdx * rowStrideInub, pMask);
         for (uint16_t wIdx = 0; wIdx < kW; wIdx++) {
             MicroAPI::Adds(v1, v0, wIdx * channels, pMask);
-            MicroAPI::DataCopyGather(vd1, srcAddr, v1, pMask);
+            MicroAPI::Gather(vd1, srcAddr, v1, pMask);
             MicroAPI::Interleave(tmpLeft, tmpRight, vd1, zero);
             MicroAPI::Cast<float32_t, T, castTraitB16ToB32>(left, tmpLeft, maskAll);
             MicroAPI::Cast<float32_t, T, castTraitB16ToB32>(right, tmpRight, maskAll);
@@ -1079,7 +1079,7 @@ __aicore__ inline void AvgPoolDivNormChannel(__ubuf__ T* dstAddr, __ubuf__ float
         MicroAPI::LoadUnAlignPre(u0, curSrcAddr);
         for (uint16_t i = 0; i < loopNum; i++) {
             MicroAPI::LoadUnAlign(src, u0, curSrcAddr, oneRegNum);
-            MicroAPI::DataCopyGather(div, divAddr + i * oneRegChannel, index, pMask);
+            MicroAPI::Gather(div, divAddr + i * oneRegChannel, index, pMask);
             if constexpr (std::is_same<T, float32_t>::value) {
                 MicroAPI::Div(res, src, div, pMask);
                 MicroAPI::StoreUnAlign(curDstAddr, res, u1, oneRegNum);
@@ -1091,7 +1091,7 @@ __aicore__ inline void AvgPoolDivNormChannel(__ubuf__ T* dstAddr, __ubuf__ float
             }
         }
         MicroAPI::LoadUnAlign(src, u0, curSrcAddr, tailNum);
-        MicroAPI::DataCopyGather(div, divAddr + loopNum * oneRegChannel, index, pMaskTail);
+        MicroAPI::Gather(div, divAddr + loopNum * oneRegChannel, index, pMaskTail);
         if constexpr (std::is_same<T, float32_t>::value) {
             MicroAPI::Div(res, src, div, pMask);
             MicroAPI::StoreUnAlign(curDstAddr, res, u1, tailNum);
@@ -1138,7 +1138,7 @@ __aicore__ inline void AvgPoolDivNorm(__ubuf__ T* dstAddr, __ubuf__ float32_t* s
             } else {
                 MicroAPI::Div(tmp, src, div, pMask);
                 MicroAPI::MaskReg newMask;
-                MicroAPI::MaskPack<MicroAPI::HighLowPart::LOWEST>(newMask, pMask);
+                MicroAPI::Pack<MicroAPI::HighLowPart::LOWEST>(newMask, pMask);
                 MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
                 MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)res, (MicroAPI::RegTensor<uint32_t>&)res);
                 MicroAPI::StoreAlign(dstAddr, res, dstOffset, newMask);
@@ -1187,7 +1187,7 @@ __aicore__ inline void AvgPoolDivBatchV1(__ubuf__ T* dstAddr, __ubuf__ float32_t
                 MicroAPI::AddrReg divOffset = MicroAPI::CreateAddrReg<float32_t>(j, oneRegNum);
                 MicroAPI::LoadUnAlign(src, u0, curSrcAddr, oneRegNum);
                 if constexpr (CHANNEL_BROADACAST) {
-                    MicroAPI::DataCopyGather(div, divAddr + j * oneRegChannel, index, pMask);
+                    MicroAPI::Gather(div, divAddr + j * oneRegChannel, index, pMask);
                 } else {
                     MicroAPI::LoadAlign(div, divAddr, divOffset);
                 }
@@ -1203,7 +1203,7 @@ __aicore__ inline void AvgPoolDivBatchV1(__ubuf__ T* dstAddr, __ubuf__ float32_t
             }
             MicroAPI::LoadUnAlign(src, u0, curSrcAddr, tailNum);
             if constexpr (CHANNEL_BROADACAST) {
-                MicroAPI::DataCopyGather(div, divAddr + loopNum * oneRegChannel, index, pMaskTail);
+                MicroAPI::Gather(div, divAddr + loopNum * oneRegChannel, index, pMaskTail);
             } else {
                 MicroAPI::LoadAlign(div, divAddr + loopNum * oneRegNum);
             }
@@ -1253,7 +1253,7 @@ __aicore__ inline void AvgPoolDivBatchV2(__ubuf__ T* dstAddr, __ubuf__ float32_t
         }
         MicroAPI::LoadUnAlignPre(u0, curSrcAddr);
         if constexpr (CHANNEL_BROADACAST) {
-            MicroAPI::DataCopyGather(div, divAddr, index, pMask);
+            MicroAPI::Gather(div, divAddr, index, pMask);
         } else {
             MicroAPI::LoadAlign(div, divAddr);
         }
@@ -1388,7 +1388,7 @@ __aicore__ inline void SumWithGather(MicroAPI::RegTensor<T>& res, __ubuf__ T* sr
                                      MicroAPI::RegTensor<U>& index, MicroAPI::MaskReg& mask)
 {
     MicroAPI::RegTensor<T> vd1;
-    MicroAPI::DataCopyGather(vd1, srcAddr, index, mask);
+    MicroAPI::Gather(vd1, srcAddr, index, mask);
     if constexpr (MaskMergeMode) {
         MicroAPI::RegTensor<T> tmp;
         MicroAPI::Add(tmp, vd1, res, mask);
@@ -1594,7 +1594,7 @@ __aicore__ inline void ReduceSumWithGatherOne(MicroAPI::RegTensor<Z>& res, __ubu
     MicroAPI::RegTensor<T> vd1;
     if constexpr (sizeof(T) == TWO) {
         // B16类型需转换为更高精度类型，防止溢出和精度丢失
-        MicroAPI::DataCopyGather(vd1, srcAddr, index, mask);
+        MicroAPI::Gather(vd1, srcAddr, index, mask);
 
         // B16类型转为float32, 此处Z为float32类型
         MicroAPI::RegTensor<Z> low;
@@ -1613,7 +1613,7 @@ __aicore__ inline void ReduceSumWithGatherOne(MicroAPI::RegTensor<Z>& res, __ubu
         MicroAPI::ReduceSum(res, low, maskAll);
     } else {
         // B32类型
-        MicroAPI::DataCopyGather(vd1, srcAddr, index, mask);
+        MicroAPI::Gather(vd1, srcAddr, index, mask);
 
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
         MicroAPI::ReduceSum(res, vd1, maskAll);
@@ -1627,7 +1627,7 @@ __aicore__ inline void ReduceSumWithGather(MicroAPI::RegTensor<Z>& res, __ubuf__
     MicroAPI::RegTensor<T> vd1;
     if constexpr (sizeof(T) == TWO) {
         // B16类型需转换为更高精度类型，防止溢出和精度丢失
-        MicroAPI::DataCopyGather(vd1, srcAddr, index, mask);
+        MicroAPI::Gather(vd1, srcAddr, index, mask);
 
         // B16类型转为float32, 此处Z为float32类型
         MicroAPI::RegTensor<Z> low;
@@ -1646,7 +1646,7 @@ __aicore__ inline void ReduceSumWithGather(MicroAPI::RegTensor<Z>& res, __ubuf__
         MicroAPI::Add(res, low, res, maskAll);
     } else {
         // B32类型
-        MicroAPI::DataCopyGather(vd1, srcAddr, index, mask);
+        MicroAPI::Gather(vd1, srcAddr, index, mask);
 
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
         MicroAPI::Add(res, res, vd1, maskAll);

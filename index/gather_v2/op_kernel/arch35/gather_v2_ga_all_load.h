@@ -397,14 +397,14 @@ __simd_vf__ inline void GatherProcessWithGA2VF(__ubuf__ int32_t* curIndicesAddr,
                 MicroAPI::LoadAlign<uint32_t, MicroAPI::LoadDist::DIST_E2B_B32>(indicesReg, indicesAddr);
 
                 MicroAPI::Add(indicesReg, indicesReg, curUpIndex, preg);
-                MicroAPI::DataCopyGather(vd0, curXAddr, indicesReg, preg);
+                MicroAPI::Gather(vd0, curXAddr, indicesReg, preg);
                 MicroAPI::StoreAlign<int32_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY>(curYAddr, vd0, blockStride, preg);
                 indicesAddr += vRegBlockNum;
                 curYAddr += yInnerOffset;
             }
             MicroAPI::LoadAlign<uint32_t, MicroAPI::LoadDist::DIST_E2B_B32>(indicesReg, indicesAddr);
             MicroAPI::Add(indicesReg, indicesReg, curUpIndex, pTail);
-            MicroAPI::DataCopyGather(vd0, curXAddr, indicesReg, pTail);
+            MicroAPI::Gather(vd0, curXAddr, indicesReg, pTail);
             MicroAPI::StoreAlign<int32_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY>(curYAddr, vd0, blockStride, pTail);
             MicroAPI::Adds(curUpIndex, curUpIndex, aNumPerLoop, preg);
             aYAddr += aNumPerLoop;

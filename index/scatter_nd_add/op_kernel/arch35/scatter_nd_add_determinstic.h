@@ -54,7 +54,7 @@ __simd_vf__ inline void QuantizeForSumVf(__ubuf__ float* sumAddr, __ubuf__ float
             auto quantaSumAddrOfst = quantaSumAddr + rowAlignOfst;
             LoadAlign(dataReg, sumAddrOfst);
             LoadAlign(rValueReg, rValueAddrOfst);
-            AscendC::MicroAPI::CompareScalar<float, CMPMODE::EQ>(cmpReg, rValueReg, (float)0, maskReg);
+            AscendC::MicroAPI::Compares<float, CMPMODE::EQ>(cmpReg, rValueReg, (float)0, maskReg);
             AscendC::MicroAPI::Select(rValueReg, oneReg, rValueReg, cmpReg);
             AscendC::MicroAPI::Div(resReg, dataReg, rValueReg, maskReg);
             AscendC::MicroAPI::Muls(resReg, resReg, scaling, maskReg);

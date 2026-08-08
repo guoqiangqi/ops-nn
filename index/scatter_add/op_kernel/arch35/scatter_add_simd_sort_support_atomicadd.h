@@ -148,7 +148,7 @@ __simd_callee__ inline void ProcessPerUpdateGroup(__ubuf__ T* updatesLocalAddr, 
             MicroAPI::Add(initIdsReg, initIdsReg, initIdsReg1, maskReg);
             MicroAPI::Muls(idsReg, initIdsReg, params.xPerRowNum, maskRegUpdate);
             MicroAPI::Add(idsReg, (MicroAPI::RegTensor<VGatherIndexDType>&)serReg, idsReg, maskRegUpdate);
-            MicroAPI::DataCopyGather(gatherOut, updatesLocalAddr, idsReg, maskRegUpdate);
+            MicroAPI::Gather(gatherOut, updatesLocalAddr, idsReg, maskRegUpdate);
             MicroAPI::Add(outReg, outReg, gatherOut, maskRegUpdate);
         }
 
@@ -165,7 +165,7 @@ __simd_callee__ inline void ProcessPerUpdateGroup(__ubuf__ T* updatesLocalAddr, 
                 (MicroAPI::RegTensor<uint32_t>&)initIdsReg, params.sortedIdxAddr + (params.outGmIndex + pIdx));
             MicroAPI::Muls(idsReg, initIdsReg, params.xPerRowNum, maskRegUpdate);
             MicroAPI::Add(idsReg, (MicroAPI::RegTensor<VGatherIndexDType>&)serReg, idsReg, maskRegUpdate);
-            MicroAPI::DataCopyGather(gatherOut, updatesLocalAddr, idsReg, maskRegUpdate);
+            MicroAPI::Gather(gatherOut, updatesLocalAddr, idsReg, maskRegUpdate);
             MicroAPI::Add(outReg, outReg, gatherOut, maskRegUpdate);
         }
 

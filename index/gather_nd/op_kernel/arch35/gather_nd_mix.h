@@ -123,13 +123,13 @@ __simd_vf__ inline void FixIndicesVfCoreVf(__ubuf__ T2* indicesAddr, __ubuf__ T3
             AscendC::MicroAPI::Adds(curIndex, indexStart, (indicesOffset + k), pregAll);
 
             if constexpr (std::is_same<T3, int32_t>::value && std::is_same<T2, int32_t>::value) {
-                AscendC::MicroAPI::DataCopyGather(curIndicesReg, indicesAddr, curIndex, pregT2);
+                AscendC::MicroAPI::Gather(curIndicesReg, indicesAddr, curIndex, pregT2);
             } else if constexpr (std::is_same<T3, int32_t>::value && std::is_same<T2, int64_t>::value) {
                 AscendC::MicroAPI::RegTensor<T2, AscendC::MicroAPI::RegTraitNumTwo> curIndicesRegTwo;
-                AscendC::MicroAPI::DataCopyGather(curIndicesRegTwo, indicesAddr, curIndex, pregT2);
+                AscendC::MicroAPI::Gather(curIndicesRegTwo, indicesAddr, curIndex, pregT2);
                 curIndicesReg = (AscendC::MicroAPI::RegTensor<T3>&)curIndicesRegTwo.reg[0];
             } else if constexpr (std::is_same<T3, int64_t>::value && std::is_same<T2, int64_t>::value) {
-                AscendC::MicroAPI::DataCopyGather(curIndicesReg, indicesAddr, curIndex, pregT2);
+                AscendC::MicroAPI::Gather(curIndicesReg, indicesAddr, curIndex, pregT2);
             }
 
             T3 maxGatherDimKSize = maxGatherShapeAddr[k];

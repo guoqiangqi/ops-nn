@@ -99,14 +99,14 @@ __simd_vf__ inline void DealByVgatherVf(__ubuf__ int32_t* curIndicesAddr, __ubuf
             MicroAPI::LoadAlign<uint32_t, MicroAPI::LoadDist::DIST_E2B_B32>(indicesReg, indicesAddr);
 
             MicroAPI::Add(indicesReg, indicesReg, curUpIndex, preg);
-            MicroAPI::DataCopyGather(vd0, curXAddr, indicesReg, preg);
+            MicroAPI::Gather(vd0, curXAddr, indicesReg, preg);
             MicroAPI::StoreAlign<int32_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY>(curYAddr, vd0, blockStride, preg);
             indicesAddr += vRegBlockNum;
             curYAddr += yInnerOffset;
         }
         MicroAPI::LoadAlign<uint32_t, MicroAPI::LoadDist::DIST_E2B_B32>(indicesReg, indicesAddr);
         MicroAPI::Add(indicesReg, indicesReg, curUpIndex, pTail);
-        MicroAPI::DataCopyGather(vd0, curXAddr, indicesReg, pTail);
+        MicroAPI::Gather(vd0, curXAddr, indicesReg, pTail);
         MicroAPI::StoreAlign<int32_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY>(curYAddr, vd0, blockStride, pTail);
         MicroAPI::Adds(curUpIndex, curUpIndex, aNumPerLoop, preg);
         aYAddr += aNumPerLoop;
@@ -156,7 +156,7 @@ __simd_vf__ inline void DealIndicesBoundVf(__ubuf__ int32_t* curIndicesAddr, __u
             MicroAPI::Adds(curUpIndex, curUpIndex, k, preg0);
 
             MicroAPI::Add(indexIndicesReg, indicesOffset, curUpIndex, preg);
-            MicroAPI::DataCopyGather(tmpIndicesReg, curIndicesAddr, indexIndicesReg, preg);
+            MicroAPI::Gather(tmpIndicesReg, curIndicesAddr, indexIndicesReg, preg);
 
             if constexpr (NIS) {
                 AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpIndicesReg, zeroConstReg, preg);

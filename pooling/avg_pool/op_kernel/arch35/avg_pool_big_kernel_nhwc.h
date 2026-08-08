@@ -624,13 +624,13 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGatherForAvgNot
             auto sumAddr = sumLocalAddr + i;
             MicroAPI::Duplicate(res, 0);
             for (uint16_t j = 0; j < repeatTimes; j++) {
-                MicroAPI::DataCopyGather(in, srcAddr + j * channelStride, v0, pMain);
+                MicroAPI::Gather(in, srcAddr + j * channelStride, v0, pMain);
                 MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t>&)in, (MicroAPI::RegTensor<uint16_t>&)in);
                 MicroAPI::Cast<float, T, castTraitT2Fp32>(inFp32, in, maskFp32);
                 MicroAPI::Add(res, inFp32, res, maskFp32);
             }
             MicroAPI::RegTensor<float> tmp;
-            MicroAPI::DataCopyGather(in, srcAddr + repeatTimes * channelStride, v0, pTail);
+            MicroAPI::Gather(in, srcAddr + repeatTimes * channelStride, v0, pTail);
             MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t>&)in, (MicroAPI::RegTensor<uint16_t>&)in);
             MicroAPI::Cast<float, T, castTraitT2Fp32>(inFp32, in, tailMaskFp32);
             MicroAPI::Add(tmp, inFp32, res, tailMaskFp32);
