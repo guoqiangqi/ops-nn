@@ -766,6 +766,15 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
             if (loopK == 0) {
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb, curSingleM * curSingleN);
+#ifdef QBMM_V200_DEBUG
+                /* P9: core0 workspace[128] (desc=39) — verify DataCopyCustom
+                 * wrote full 512 half or only 128. Expect -128. */
+                if (GetBlockIdx() == 0 && cubeCount_ == 0) {
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    DumpTensor(mmOutGlobal_[workSpaceOffset + 128], 39, 8);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+#endif
             } else {
                 /* accumulate fp16 in UB then write back.
                  * Don't use vecInQueue_.AllocTensor for prevUb — vecInQueue_ has
@@ -952,6 +961,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     if (GetBlockIdx() == 0 && vecCount_ == 1) {
         AscendC::PipeBarrier<PIPE_ALL>();
         DumpTensor(yLocalInUb, 21, 16);
+        DumpTensor(yLocalInUb[128], 40, 8);   /* Cast 后 yLocal[128] (期望 -2176) */
         AscendC::PipeBarrier<PIPE_ALL>();
     }
     if (GetBlockIdx() == 1 && vecCount_ == 1) {
