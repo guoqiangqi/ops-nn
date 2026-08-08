@@ -63,7 +63,6 @@ static __aicore__ inline void LoadL0c2GmDkhkwkEqOne(Intf* self, const GlobalTens
     }
     // 更新上一次N的Idx
     self->ctx.lastNIdx_ = self->ctx.curNIdx_;
-    return;
 }
 
 template <class Intf>
@@ -98,8 +97,6 @@ static __aicore__ inline void LoadL0c2GmDkhkwkEqOneNz2DHWCN(Intf* self, const Gl
     fixPipeParams.unitFlag = 0;
 
     AscendC::Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstOffset], l0c, fixPipeParams);
-
-    return;
 }
 
 template <class Intf>
@@ -154,7 +151,7 @@ static __aicore__ inline void LoadL0c2GmBaseNUndivided(Intf* self, const GlobalT
         int64_t baseNAlignLength = baseCin * self->ctx.hwK_;
         int64_t dstDkOffset = (self->ctx.curNIdx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwK_;
         int64_t dstCinOffset = (self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
-                                baseNAlignLength * baseNAlignLength * self->ctx.tiling_->dk;
+                               baseNAlignLength * baseNAlignLength * self->ctx.tiling_->dk;
 
         int64_t dstBaseNOffset = dstOffset + dstDkOffset + dstCinOffset + self->ctx.head_ +
                                  j * baseNAlignLength * self->ctx.tiling_->dk;
@@ -164,7 +161,6 @@ static __aicore__ inline void LoadL0c2GmBaseNUndivided(Intf* self, const GlobalT
         UpdateHwKIterState<Intf>(self, tailCinExist, baseCin);
     }
     self->ctx.lastNIdx_ = self->ctx.curNIdx_;
-    return;
 }
 
 template <class Intf>
@@ -212,7 +208,7 @@ static __aicore__ inline void LoadL0c2GmBaseNUndividedNz2Nd(Intf* self, const Gl
         int64_t baseNAlignLength = baseCin * self->ctx.hwK_;
         int64_t dstDkOffset = (self->ctx.curNIdx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwK_ * self->ctx.cinG_;
         int64_t dstCinOffset = (self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
-                                baseNAlignLength * baseCin;
+                               baseNAlignLength * baseCin;
 
         int64_t dstBaseNOffset = dstOffset + dstDkOffset + dstCinOffset + self->ctx.head_ * self->ctx.cinG_ +
                                  j * baseCin;
@@ -221,7 +217,6 @@ static __aicore__ inline void LoadL0c2GmBaseNUndividedNz2Nd(Intf* self, const Gl
         UpdateHwKIterState<Intf>(self, tailCinExist, baseCin);
     }
     self->ctx.lastNIdx_ = self->ctx.curNIdx_;
-    return;
 }
 
 template <class Intf>
@@ -274,9 +269,9 @@ static __aicore__ inline void LoadL0c2GmBaseNUndividedNz2DHWCN(Intf* self,
         nValueSum += nValue;
         int64_t baseNAlignLength = baseCin * self->ctx.hwK_;
         int64_t dstDkOffset = (self->ctx.curNIdx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwK_ * self->ctx.cinG_ *
-                               self->ctx.tiling_->cout;
+                              self->ctx.tiling_->cout;
         int64_t dstCinOffset = (self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
-                                baseNAlignLength * baseCin * self->ctx.tiling_->cout;
+                               baseNAlignLength * baseCin * self->ctx.tiling_->cout;
 
         int64_t dstBaseNOffset = dstOffset + dstDkOffset + dstCinOffset +
                                  self->ctx.head_ * self->ctx.cinG_ * self->ctx.tiling_->cout +
@@ -286,7 +281,6 @@ static __aicore__ inline void LoadL0c2GmBaseNUndividedNz2DHWCN(Intf* self,
         UpdateHwKIterState<Intf>(self, tailCinExist, baseCin);
     }
     self->ctx.lastNIdx_ = self->ctx.curNIdx_;
-    return;
 }
 
 template <class Intf>
@@ -339,7 +333,6 @@ static __aicore__ inline void LoadL0c2GmNormal(Intf* self, const GlobalTensor<ty
     }
     // 更新上一次N的Idx
     self->ctx.lastNIdx_ = self->ctx.curNIdx_;
-    return;
 }
 
 template <class Intf>
@@ -390,7 +383,6 @@ static __aicore__ inline void LoadL0c2GmNormalNz2Nd(Intf* self, const GlobalTens
     }
     // 更新上一次N的Idx
     self->ctx.lastNIdx_ = self->ctx.curNIdx_;
-    return;
 }
 
 template <class Intf>
@@ -435,7 +427,6 @@ static __aicore__ inline void LoadL0c2GmNormalNz2DHWCN(Intf* self, const GlobalT
         AscendC::Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstOffset + dstDkStride],
                                                                        l0c[srcDkStride], fixPipeParams);
     }
-    return;
 }
 
 // group输出到ub上进行重排
