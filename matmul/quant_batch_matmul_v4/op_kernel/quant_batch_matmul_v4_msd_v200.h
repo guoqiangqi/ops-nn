@@ -853,6 +853,13 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DumpTensor(yGlobal_[outOffset + offsetN], 35, 8);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
+            /* P8c: core0 y[0] (desc=36) to locate y GM base addr; compare with
+             * host npu_out.npu().data_ptr(). */
+            if (GetBlockIdx() == 0 && vecCount_ == 1) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(yGlobal_[0], 36, 8);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
 #endif
             vecOutQueue_.FreeTensor(yLocal);
         }
