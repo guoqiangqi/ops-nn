@@ -301,12 +301,12 @@ __aicore__ inline void GetContinuousInput(MicroAPI::RegTensor<computeType>& grad
         AscendC::MicroAPI::MaskReg
             allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
-        AscendC::MicroAPI::DataCopy(gradRegT1, gradAddr + gradOffset);
+        AscendC::MicroAPI::LoadAlign(gradRegT1, gradAddr + gradOffset);
         AscendC::MicroAPI::UnPack((AscendC::MicroAPI::RegTensor<uint32_t>&)gradRegT1,
                                   (AscendC::MicroAPI::RegTensor<uint16_t>&)gradRegT1);
         AscendC::MicroAPI::Cast<computeType, T1, castTraitT1ComputeType>(gradReg, gradRegT1, allMaskU32);
     } else {
-        AscendC::MicroAPI::DataCopy(gradReg, gradAddr + gradOffset);
+        AscendC::MicroAPI::LoadAlign(gradReg, gradAddr + gradOffset);
     }
 }
 
@@ -364,12 +364,12 @@ __aicore__ inline void GradientAccBigC(__local_mem__ computeType* yAddr, MicroAP
     AscendC::MicroAPI::RegTensor<computeType> scatterAccResReg;
     AscendC::MicroAPI::RegTensor<computeType> divisorCastReg;
     AscendC::MicroAPI::RegTensor<computeType> divisorResReg;
-    AscendC::MicroAPI::DataCopy(scatterAccResReg, yAddr + scatterIndex);
+    AscendC::MicroAPI::LoadAlign(scatterAccResReg, yAddr + scatterIndex);
     AscendC::MicroAPI::Cast<computeType, int32_t, castTraitI32F32>(divisorCastReg, divisorReg, pregRes);
     AscendC::MicroAPI::Div(divisorResReg, gradReg, divisorCastReg, pregRes);
     AscendC::MicroAPI::Add(scatterAccResReg, scatterAccResReg, divisorResReg, pregRes);
 
-    AscendC::MicroAPI::DataCopy(yAddr + scatterIndex, scatterAccResReg, pregRes);
+    AscendC::MicroAPI::StoreAlign(yAddr + scatterIndex, scatterAccResReg, pregRes);
 }
 
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
@@ -734,8 +734,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                 GenInitial3DIndices<int32_t>((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, 1,
                                              wGradActual, wFullBatchCount, cOutputActual, cOutputAligned);
                 GenRepeatIndices<T3, Trait>(initialWRegIdx, wProBatchSize, cOutputActual);
-                AscendC::MicroAPI::DataCopy(helpAddr, initialRegIndex, allMask);
-                AscendC::MicroAPI::DataCopy(helpAddrT3, initialWRegIdx, allMaskT3);
+                AscendC::MicroAPI::StoreAlign(helpAddr, initialRegIndex, allMask);
+                AscendC::MicroAPI::StoreAlign(helpAddrT3, initialWRegIdx, allMaskT3);
             }
 
             for (uint16_t wRepeatIdx = 0; wRepeatIdx < repeatimes; wRepeatIdx++) {
@@ -771,8 +771,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                         AscendC::MicroAPI::MaskReg
                             allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
-                        AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
-                        AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3);
+                        AscendC::MicroAPI::LoadAlign(initialRegIndex, helpAddr);
+                        AscendC::MicroAPI::LoadAlign(initialWRegIdx, helpAddrT3);
 
                         T3 hGradOffset = hIdx + hGradActualStart;
                         T3 wGradOffset = wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize + wGradActualStart;
@@ -836,8 +836,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                     AscendC::MicroAPI::MaskReg
                         allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
-                    AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
-                    AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3);
+                    AscendC::MicroAPI::LoadAlign(initialRegIndex, helpAddr);
+                    AscendC::MicroAPI::LoadAlign(initialWRegIdx, helpAddrT3);
 
                     T3 hGradOffset = hIdx + hGradActualStart;
                     T3 wGradOffset = wBatchIdx + repeatimes * concurrencyCount * wProBatchSize + wGradActualStart;
@@ -898,8 +898,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                 AscendC::MicroAPI::MaskReg
                     allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
-                AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
-                AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3);
+                AscendC::MicroAPI::LoadAlign(initialRegIndex, helpAddr);
+                AscendC::MicroAPI::LoadAlign(initialWRegIdx, helpAddrT3);
 
                 T3 hGradOffset = hIdx + hGradActualStart;
                 AscendC::MicroAPI::Duplicate(outHStart, T3(hGradOffset * strideH));
@@ -1020,12 +1020,12 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
         GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, wFullBatchCount * cOutputActual);
         GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdxOne, 1, cOutputActual, wProBatchSize);
         GenRepeatIndices<T3, Trait>(initialHRegIdxOne, hProBatchSize, cOutputActual);
-        AscendC::MicroAPI::DataCopy(helpAddr, initialRegIndex, allMaskU32);
-        AscendC::MicroAPI::DataCopy(helpAddr + vecElemCountU32, initialRegIndexOne, allMaskU32);
-        AscendC::MicroAPI::DataCopy(helpAddrT3, initialHRegIdx, allMaskT3);
-        AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_TWO * vecElemCountT3, initialWRegIdx, allMaskT3);
-        AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3, initialHRegIdxOne, allMaskT3);
-        AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3, initialWRegIdxOne,
+        AscendC::MicroAPI::StoreAlign(helpAddr, initialRegIndex, allMaskU32);
+        AscendC::MicroAPI::StoreAlign(helpAddr + vecElemCountU32, initialRegIndexOne, allMaskU32);
+        AscendC::MicroAPI::StoreAlign(helpAddrT3, initialHRegIdx, allMaskT3);
+        AscendC::MicroAPI::StoreAlign(helpAddrT3 + INDEX_TWO * vecElemCountT3, initialWRegIdx, allMaskT3);
+        AscendC::MicroAPI::StoreAlign(helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3, initialHRegIdxOne, allMaskT3);
+        AscendC::MicroAPI::StoreAlign(helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3, initialWRegIdxOne,
                                     allMaskT3);
     }
 
@@ -1073,9 +1073,9 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                         AscendC::MicroAPI::MaskReg
                             allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
-                        AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
-                        AscendC::MicroAPI::DataCopy(initialHRegIdx, helpAddrT3);
-                        AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3 + INDEX_TWO * vecElemCountT3);
+                        AscendC::MicroAPI::LoadAlign(initialRegIndex, helpAddr);
+                        AscendC::MicroAPI::LoadAlign(initialHRegIdx, helpAddrT3);
+                        AscendC::MicroAPI::LoadAlign(initialWRegIdx, helpAddrT3 + INDEX_TWO * vecElemCountT3);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskT3);
                         AscendC::MicroAPI::Muls(tmplWRegIdx, tmplWRegIdx, strideW, allMaskT3);
@@ -1137,10 +1137,10 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                         AscendC::MicroAPI::MaskReg
                             allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
-                        AscendC::MicroAPI::DataCopy(initialRegIndexOne, helpAddr + vecElemCountU32);
-                        AscendC::MicroAPI::DataCopy(initialHRegIdxOne,
+                        AscendC::MicroAPI::LoadAlign(initialRegIndexOne, helpAddr + vecElemCountU32);
+                        AscendC::MicroAPI::LoadAlign(initialHRegIdxOne,
                                                     helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
-                        AscendC::MicroAPI::DataCopy(initialWRegIdxOne,
+                        AscendC::MicroAPI::LoadAlign(initialWRegIdxOne,
                                                     helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
@@ -1208,9 +1208,9 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                     AscendC::MicroAPI::MaskReg
                         allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
-                    AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
-                    AscendC::MicroAPI::DataCopy(initialHRegIdx, helpAddrT3);
-                    AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3 + INDEX_TWO * vecElemCountT3);
+                    AscendC::MicroAPI::LoadAlign(initialRegIndex, helpAddr);
+                    AscendC::MicroAPI::LoadAlign(initialHRegIdx, helpAddrT3);
+                    AscendC::MicroAPI::LoadAlign(initialWRegIdx, helpAddrT3 + INDEX_TWO * vecElemCountT3);
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskT3);
@@ -1272,9 +1272,9 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                     AscendC::MicroAPI::MaskReg
                         allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
-                    AscendC::MicroAPI::DataCopy(initialRegIndexOne, helpAddr + vecElemCountU32);
-                    AscendC::MicroAPI::DataCopy(initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
-                    AscendC::MicroAPI::DataCopy(initialWRegIdxOne,
+                    AscendC::MicroAPI::LoadAlign(initialRegIndexOne, helpAddr + vecElemCountU32);
+                    AscendC::MicroAPI::LoadAlign(initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
+                    AscendC::MicroAPI::LoadAlign(initialWRegIdxOne,
                                                 helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
@@ -1345,9 +1345,9 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                     AscendC::MicroAPI::MaskReg
                         allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
-                    AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
-                    AscendC::MicroAPI::DataCopy(initialHRegIdx, helpAddrT3);
-                    AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3 + INDEX_TWO * vecElemCountT3);
+                    AscendC::MicroAPI::LoadAlign(initialRegIndex, helpAddr);
+                    AscendC::MicroAPI::LoadAlign(initialHRegIdx, helpAddrT3);
+                    AscendC::MicroAPI::LoadAlign(initialWRegIdx, helpAddrT3 + INDEX_TWO * vecElemCountT3);
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskT3);
@@ -1412,9 +1412,9 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                     AscendC::MicroAPI::MaskReg
                         allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
-                    AscendC::MicroAPI::DataCopy(initialRegIndexOne, helpAddr + vecElemCountU32);
-                    AscendC::MicroAPI::DataCopy(initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
-                    AscendC::MicroAPI::DataCopy(initialWRegIdxOne,
+                    AscendC::MicroAPI::LoadAlign(initialRegIndexOne, helpAddr + vecElemCountU32);
+                    AscendC::MicroAPI::LoadAlign(initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
+                    AscendC::MicroAPI::LoadAlign(initialWRegIdxOne,
                                                 helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
