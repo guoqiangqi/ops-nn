@@ -792,6 +792,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
                 AscendC::PipeBarrier<PIPE_ALL>();
                 DumpTensor(mmOutUb[128], 41, 8);
+                DumpTensor(mmOutUb[0], 42, 32);     /* 行0 前 32 列 */
+                DumpTensor(mmOutUb[16], 43, 8);     /* offset16: 行0列16 还是 行1? */
+                DumpTensor(mmOutUb[32], 44, 8);     /* offset32: 行1? */
+                DumpTensor(mmOutUb[256], 45, 8);    /* offset256: 行1 (若行优先) */
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
 #endif
