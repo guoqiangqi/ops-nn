@@ -877,17 +877,32 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             LocalTensor<half> mmOutLocal = vecInQueue_.AllocTensor<half>();
             /* GM→UB 2D: per-row DataCopyPadCustom with alignBaseN dst stride.
              * Source rows are interleaved (srcDim0 = curVecBaseN * 2).
-             * Each row padded to alignBaseN to match consumer's computeSize. */
-            DataCopyExtParams mmRowParams{1, static_cast<uint32_t>(curVecBaseN * sizeof(half)), 0, 0, 0};
+             * Each row padded to alignBaseN to match consumer's computeSize.
+             *
+             * 310P NZ-layout readback (VDEQ16 L0C→UB output is [16M][16N]
+             * fractal, NOT [2M][N] row-major like the 910B reference):
+             *   fractal nf holds rows 0..15 × cols nf*16..nf*16+15 (256 half).
+             *   Row r of the logical [2][N] output lives at fractal offset r*16.
+             * So we must gather, for each output row r, every fractal's row r:
+             *   src = mmOut[mmOutOffset + nf*256 + r*16], 16 half per fractal.
+             * Verified via desc=42..45: mmOutUb[32]=0 (row2 garbage), [256]=-128
+             * (fractal1 row0). */
+            uint32_t nFrac = curVecBaseN / 16;
             for (uint32_t r = 0; r < curVecBaseM; ++r) {
-                DataCopyPadCustom(mmOutLocal[r * alignBaseN],
-                                  mmOutGlobal_[mmOutOffset + (offsetM * 2) * curVecBaseN + r * curVecBaseN * 2],
-                                  mmRowParams, DataCopyPadExtParams<half>{});
+                for (uint32_t nf = 0; nf < nFrac; ++nf) {
+                    DataCopyPadCustom(mmOutLocal[r * alignBaseN + nf * 16],
+                                      mmOutGlobal_[mmOutOffset + (offsetM * 2) * curVecBaseN + nf * 256 + r * 16],
+                                      DataCopyExtParams{1, static_cast<uint32_t>(16 * sizeof(half)), 0, 0, 0},
+                                      DataCopyPadExtParams<half>{});
+                }
             }
             for (uint32_t r = 0; r < curVecBaseM; ++r) {
-                DataCopyPadCustom(mmOutLocal[curVecBaseM * alignBaseN + r * alignBaseN],
-                                  mmOutGlobal_[mmOutOffset + (offsetM * 2 + 1) * curVecBaseN + r * curVecBaseN * 2],
-                                  mmRowParams, DataCopyPadExtParams<half>{});
+                for (uint32_t nf = 0; nf < nFrac; ++nf) {
+                    DataCopyPadCustom(mmOutLocal[curVecBaseM * alignBaseN + r * alignBaseN + nf * 16],
+                                      mmOutGlobal_[mmOutOffset + (offsetM * 2 + 1) * curVecBaseN + nf * 256 + r * 16],
+                                      DataCopyExtParams{1, static_cast<uint32_t>(16 * sizeof(half)), 0, 0, 0},
+                                      DataCopyPadExtParams<half>{});
+                }
             }
             vecInQueue_.EnQue(mmOutLocal);
             ComputeDequant(mIdx, curVecBaseM, alignBaseN, curVecBaseN, offsetM);
