@@ -732,15 +732,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 #ifdef QBMM_V200_DEBUG
             /* P4: L0C after Mmad (desc=12, 32 int32). Expect: 32× -128
              * (rows 0/1 c0 cols 0..15). MUST stay the last dump point.
-             * desc=30: core 1 (odd cores output 0 in final y, suspect workspace). */
+             * NOTE: do NOT dump L0C on a second core simultaneously — dual-core
+             * L0C dump hangs (backup mechanism conflict, debug plan §0.2). */
             if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
                 AscendC::PipeBarrier<PIPE_ALL>();
                 DumpTensor(l0c, 12, 32);
-                AscendC::PipeBarrier<PIPE_ALL>();
-            }
-            if (GetBlockIdx() == 1 && cubeCount_ == 0 && loopK == 0) {
-                AscendC::PipeBarrier<PIPE_ALL>();
-                DumpTensor(l0c, 30, 32);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
 #endif
