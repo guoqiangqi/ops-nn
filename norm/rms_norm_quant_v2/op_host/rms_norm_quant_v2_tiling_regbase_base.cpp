@@ -465,7 +465,7 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
     if (tilingParams.hasZeroPoints1) {
         zeroPoints1Dtype = context_->GetOptionalInputTensor(ZERO_POINTS1_INDEX)->GetDataType();
     }
-    if (tilingParams.hasScales2 && tilingParams.hasZeroPoints2) { //没有scales2就不用有zeropoints2
+    if (tilingParams.hasScales2 && tilingParams.hasZeroPoints2) { // 没有scales2就不用有zeropoints2
         zeroPoints2Dtype = context_->GetOptionalInputTensor(ZERO_POINTS2_INDEX)->GetDataType();
     }
     if (tilingParams.hasZeroPoints1) {
