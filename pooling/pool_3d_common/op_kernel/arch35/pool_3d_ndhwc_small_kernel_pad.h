@@ -667,10 +667,10 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::ComputeSi
         for (uint16_t dIdx = 0; dIdx < outInfo.depth; dIdx++) {
             for (uint16_t hIdx = 0; hIdx < outInfo.height; hIdx++) {
                 __ubuf__ T* srcAddr = xLocalAddr + i * dstUbInfo.dstStride[3] +
-                                           dIdx * paramInfo.stride[2] * dstUbInfo.dstStride[2] +
-                                           hIdx * paramInfo.stride[1] * dstUbInfo.dstStride[1];
+                                      dIdx * paramInfo.stride[2] * dstUbInfo.dstStride[2] +
+                                      hIdx * paramInfo.stride[1] * dstUbInfo.dstStride[1];
                 __ubuf__ Z* dstAddr = dstLocalAddr + i * oneBatchOutElements + dIdx * oneDepOutElements +
-                                           hIdx * outInfo.width * outInfo.channel;
+                                      hIdx * outInfo.width * outInfo.channel;
                 Pool3DWithOneLoop<T, U, Z, OP_TYPE, OUT_DIV, USE_TRAIT_TWO>(
                     dstAddr, srcAddr, indexAddr, kD, kH, kW, depStrideInUb, rowStrideInUb, colStrideInUb,
                     oneLoopElements, tailLoopElements, oneLoopStrideW, loopW, paramInfo.divisor);

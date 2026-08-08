@@ -35,15 +35,15 @@ __aicore__ inline void StoreOneElement(const __ubuf__ void* output, MicroAPI::Re
         MicroAPI::RegTensor<half> xFp16;
         MicroAPI::Cast<half, float, castTraitB322B16>(xFp16, src, preg);
         MicroAPI::StoreAlign<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>((__ubuf__ half*)(output) + offset,
-                                                                              xFp16, preg);
+                                                                                xFp16, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
         MicroAPI::StoreAlign<bfloat16_t, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(
             (__ubuf__ bfloat16_t*)(output) + offset, xBf16, preg);
     } else if constexpr (sizeof(T) == FOUR) {
-        MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)output) + offset,
-                                                                               (MicroAPI::RegTensor<float>&)src, preg);
+        MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            ((__ubuf__ float*)output) + offset, (MicroAPI::RegTensor<float>&)src, preg);
     } else {
         MicroAPI::UnalignRegForStore u0;
         auto dstAddr = (__ubuf__ T*)(output) + offset;
@@ -53,8 +53,8 @@ __aicore__ inline void StoreOneElement(const __ubuf__ void* output, MicroAPI::Re
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadOneElement(const __ubuf__ void* input, MicroAPI::RegTensor<U>& dst,
-                                      MicroAPI::MaskReg& preg, uint32_t offset)
+__aicore__ inline void LoadOneElement(const __ubuf__ void* input, MicroAPI::RegTensor<U>& dst, MicroAPI::MaskReg& preg,
+                                      uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         MicroAPI::RegTensor<half> xFp16;
@@ -63,7 +63,7 @@ __aicore__ inline void LoadOneElement(const __ubuf__ void* input, MicroAPI::RegT
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_BRC_B16>(xBf16,
-                                                                         (__ubuf__ bfloat16_t*)(input) + offset);
+                                                                          (__ubuf__ bfloat16_t*)(input) + offset);
         MicroAPI::Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
     } else if constexpr (sizeof(T) == FOUR) {
         MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_BRC_B32>(dst, ((__ubuf__ T*)(input)) + offset);
@@ -86,7 +86,7 @@ __aicore__ inline void LoadOneTensor(const __ubuf__ void* input, MicroAPI::RegTe
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(xBf16, (__ubuf__ bfloat16_t*)(input),
-                                                                            offset);
+                                                                             offset);
         MicroAPI::Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
     } else {
         MicroAPI::LoadAlign(dst, (__ubuf__ float*)(input), offset);

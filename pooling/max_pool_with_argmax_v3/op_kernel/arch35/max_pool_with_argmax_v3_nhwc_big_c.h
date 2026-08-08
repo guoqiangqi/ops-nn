@@ -309,8 +309,7 @@ template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::InitHelpBuf()
 {
     __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
-                                   HELPER_BUFFER_SIZE_512 / sizeof(T1);
+    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
 
     __VEC_SCOPE__
     {
@@ -330,8 +329,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::CopyResult
                                                                                      __ubuf__ T2* argmaxLocal)
 {
     __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
-                                   HELPER_BUFFER_SIZE_512 / sizeof(T1);
+    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
 
     __VEC_SCOPE__
     {
@@ -410,12 +408,12 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::Compute(__
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
 template <const bool IS_SPLIT_KERNEL>
-__aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAndArgmaxV3VF(
-    __ubuf__ T1* xLocal, __ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal)
+__aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAndArgmaxV3VF(__ubuf__ T1* xLocal,
+                                                                                           __ubuf__ T1* maxValueLocal,
+                                                                                           __ubuf__ T2* argmaxLocal)
 {
     __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
-                                   HELPER_BUFFER_SIZE_512 / sizeof(T1);
+    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
 
     int64_t nOutputActual = nOutputActual_;
     int64_t hOutputActual = hOutputActual_;
@@ -525,8 +523,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAnd
     __ubuf__ T1* xLocal, __ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal)
 {
     __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
-                                   HELPER_BUFFER_SIZE_512 / sizeof(T1);
+    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
     int64_t nOutputActual = nOutputActual_;
     int64_t hOutputActual = hOutputActual_;
     int64_t wOutputActual = wOutputActual_;
@@ -746,7 +743,8 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::FillPadNeg
                 uint32_t rightCount = rightSingleRowCount;
                 for (uint16_t i = 0; i < rightSingleRowRepeatTimes; i++) {
                     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(rightCount);
-                    AscendC::MicroAPI::StoreAlign(xLocalAddr + nOffset + rightOffset + i * computeSize, negInfReg, preg);
+                    AscendC::MicroAPI::StoreAlign(xLocalAddr + nOffset + rightOffset + i * computeSize, negInfReg,
+                                                  preg);
                 }
             }
 
@@ -754,7 +752,8 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::FillPadNeg
             uint32_t downCountTmp = downCount;
             for (uint16_t i = 0; i < downRepeatTimes; i++) {
                 AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(downCountTmp);
-                AscendC::MicroAPI::StoreAlign(xLocalAddr + nOffset + downStartOffset + i * computeSize, negInfReg, preg);
+                AscendC::MicroAPI::StoreAlign(xLocalAddr + nOffset + downStartOffset + i * computeSize, negInfReg,
+                                              preg);
             }
         }
     }

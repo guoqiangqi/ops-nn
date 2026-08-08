@@ -621,9 +621,9 @@ __aicore__ inline void Pool3DNcdhwSmallKernelPad<T, OP_TYPE, OUT_DIV>::ComputeMu
     for (uint16_t i = 0; i < outInfo.n; i++) {
         for (uint16_t idxD = 0; idxD < outInfo.depth; idxD++) {
             __ubuf__ T* srcLocalAddr = srcAddr + i * padInfo.dstStride[3] +
-                                            idxD * paramInfo.stride[2] * padInfo.dstStride[2];
+                                       idxD * paramInfo.stride[2] * padInfo.dstStride[2];
             __ubuf__ Z* dstLocalAddr = dstAddr + i * outInfo.depth * outInfo.height * outInfo.width +
-                                            idxD * outInfo.height * outInfo.width;
+                                       idxD * outInfo.height * outInfo.width;
             Pool3DWithOneLoop<T, U, Z, OP_TYPE, OUT_DIV, USE_TRAIT_TWO>(
                 dstLocalAddr, srcLocalAddr, indexAddr, kD, kH, kW, depthStrideInub, rowStrideInub, colStrideInub,
                 oneLoopOutElements, tailLoopOutElements, oneLoopStrideH, loopH, paramInfo.divisor);
@@ -678,10 +678,10 @@ __aicore__ inline void Pool3DNcdhwSmallKernelPad<T, OP_TYPE, OUT_DIV>::ComputeSi
         for (uint16_t idxD = 0; idxD < outInfo.depth; idxD++) {
             for (uint16_t idxH = 0; idxH < outInfo.height; idxH++) {
                 __ubuf__ T* srcLocalAddr = srcAddr + i * padInfo.dstStride[3] +
-                                                idxD * paramInfo.stride[2] * padInfo.dstStride[2] +
-                                                idxH * paramInfo.stride[1] * padInfo.dstStride[1];
+                                           idxD * paramInfo.stride[2] * padInfo.dstStride[2] +
+                                           idxH * paramInfo.stride[1] * padInfo.dstStride[1];
                 __ubuf__ Z* dstLocalAddr = dstAddr + i * outInfo.depth * outInfo.height * outInfo.width +
-                                                idxD * outInfo.height * outInfo.width + idxH * outInfo.width;
+                                           idxD * outInfo.height * outInfo.width + idxH * outInfo.width;
                 Pool3DWithOneLoop<T, U, Z, OP_TYPE, OUT_DIV, USE_TRAIT_TWO>(
                     dstLocalAddr, srcLocalAddr, indexAddr, kD, kH, kW, depthStrideInub, rowStrideInub, colStrideInub,
                     oneLoopOutElements, tailLoopOutElements, oneLoopStrideW, loopW, paramInfo.divisor);

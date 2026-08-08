@@ -211,10 +211,10 @@ __aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uin
 }
 
 template <typename T>
-__aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
-                                  uint32_t srcBatchStride, uint32_t srcRowStride, uint32_t dstBatchStride,
-                                  uint32_t dstRowStride, uint32_t dstRowOffset, uint32_t dstColOffset, uint16_t batch,
-                                  uint16_t rows, uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm)
+__aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, uint32_t srcBatchStride,
+                                  uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstRowStride,
+                                  uint32_t dstRowOffset, uint32_t dstColOffset, uint16_t batch, uint16_t rows,
+                                  uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
                                               MicroAPI::RegTensor<T>>::type;
@@ -224,8 +224,8 @@ __aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* s
     for (uint16_t i = 0; i < batch; i++) {
         for (uint16_t j = 0; j < rows; j++) {
             __ubuf__ T* curSrcAddr = (__ubuf__ T*)srcAddr + i * srcBatchStride + j * srcRowStride;
-            __ubuf__ T* curDstAddr = (__ubuf__ T*)dstAddr + i * dstBatchStride +
-                                          (j + dstRowOffset) * dstRowStride + dstColOffset;
+            __ubuf__ T* curDstAddr = (__ubuf__ T*)dstAddr + i * dstBatchStride + (j + dstRowOffset) * dstRowStride +
+                                     dstColOffset;
             for (uint16_t k = 0; k < loopCols; k++) {
                 MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
                 MicroAPI::StoreUnAlign(curDstAddr, v0, u0, repeatElm);
@@ -404,10 +404,10 @@ __aicore__ inline void MaxPoolSingleChannel(__ubuf__ T* dstLocalAddr, __ubuf__ T
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSplitW(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr,
-                                     MicroAPI::RegTensor<U>& index, uint16_t kH, uint16_t kW, uint16_t loopH,
-                                     uint16_t loopW, U oneLoopStrideH, U oneLoopStrideW, U rowStrideInub,
-                                     uint16_t oneLoopElements, uint16_t tailLoopElements, uint16_t channels = 1)
+__aicore__ inline void MaxPoolSplitW(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, MicroAPI::RegTensor<U>& index,
+                                     uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW, U oneLoopStrideH,
+                                     U oneLoopStrideW, U rowStrideInub, uint16_t oneLoopElements,
+                                     uint16_t tailLoopElements, uint16_t channels = 1)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
                                               MicroAPI::RegTensor<T>>::type;
@@ -438,10 +438,10 @@ __aicore__ inline void MaxPoolSplitW(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAd
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSplitH(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr,
-                                     MicroAPI::RegTensor<U>& index, uint16_t kH, uint16_t kW, uint16_t loopN,
-                                     uint16_t loopH, U oneChannelElements, U rowStrideInub, U oneLoopStride,
-                                     uint16_t oneLoopElements, uint16_t tailLoopElements, uint16_t channels = 1)
+__aicore__ inline void MaxPoolSplitH(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, MicroAPI::RegTensor<U>& index,
+                                     uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH, U oneChannelElements,
+                                     U rowStrideInub, U oneLoopStride, uint16_t oneLoopElements,
+                                     uint16_t tailLoopElements, uint16_t channels = 1)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
                                               MicroAPI::RegTensor<T>>::type;
@@ -471,10 +471,9 @@ __aicore__ inline void MaxPoolSplitH(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAd
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSplitBatch(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr,
-                                         MicroAPI::RegTensor<U>& index, uint16_t kH, uint16_t kW, uint16_t loopN,
-                                         U rowStrideInub, U oneLoopStride, uint16_t oneLoopElements,
-                                         uint16_t tailLoopElements, uint16_t channels = 1)
+__aicore__ inline void MaxPoolSplitBatch(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, MicroAPI::RegTensor<U>& index,
+                                         uint16_t kH, uint16_t kW, uint16_t loopN, U rowStrideInub, U oneLoopStride,
+                                         uint16_t oneLoopElements, uint16_t tailLoopElements, uint16_t channels = 1)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
                                               MicroAPI::RegTensor<T>>::type;
@@ -1026,9 +1025,9 @@ __aicore__ inline void GatherCommon(RegDstT& res, __ubuf__ T* srcAddr, MicroAPI:
 
 template <typename T, typename U, uint16_t REG_NUM>
 __aicore__ inline void MaxPoolSingleKernelCommon(__ubuf__ T* dstLocalAddr, __ubuf__ T* xLocalAddr,
-                                                 __ubuf__ U* indexAddr, uint16_t loopN, uint16_t loopH,
-                                                 uint16_t loopW, U oneChannelElements, U oneLoopStrideH,
-                                                 U oneLoopStrideW, uint16_t tailLoopElements)
+                                                 __ubuf__ U* indexAddr, uint16_t loopN, uint16_t loopH, uint16_t loopW,
+                                                 U oneChannelElements, U oneLoopStrideH, U oneLoopStrideW,
+                                                 uint16_t tailLoopElements)
 {
     if constexpr (sizeof(T) == sizeof(int64_t) && REG_NUM > INT64_MAXREGNUM) {
         return;

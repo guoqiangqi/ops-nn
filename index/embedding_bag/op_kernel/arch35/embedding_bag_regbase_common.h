@@ -518,13 +518,13 @@ public:
 
                     if constexpr (sizeof(I) / sizeof(T) == DIGIT_1) {
                         AscendC::MicroAPI::Compares<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1),
-                                                                         iMaskRegUpdate);
+                                                                    iMaskRegUpdate);
                         AscendC::MicroAPI::Or(cmpMask, initMask, cmpMask, iMaskRegUpdate);
                         AscendC::MicroAPI::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMask);
                     } else if constexpr (sizeof(I) / sizeof(T) == DIGIT_2) {
                         AscendC::MicroAPI::UnPack(cmpMaskT2, cmpMask);
                         AscendC::MicroAPI::Compares<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1),
-                                                                         iMaskRegUpdate);
+                                                                    iMaskRegUpdate);
                         AscendC::MicroAPI::Or(cmpMaskT2, initMask, cmpMaskT2, iMaskRegUpdate);
                         AscendC::MicroAPI::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMaskT2);
                         AscendC::MicroAPI::Pack(cmpMask, cmpMaskT2);
@@ -532,7 +532,7 @@ public:
                         AscendC::MicroAPI::UnPack(cmpMaskT2, cmpMask);
                         AscendC::MicroAPI::UnPack(cmpMaskT4, cmpMaskT2);
                         AscendC::MicroAPI::Compares<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1),
-                                                                         iMaskRegUpdate);
+                                                                    iMaskRegUpdate);
                         AscendC::MicroAPI::Or(cmpMaskT4, initMask, cmpMaskT4, iMaskRegUpdate);
                         AscendC::MicroAPI::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMaskT4);
                         AscendC::MicroAPI::Pack(cmpMaskT2, cmpMaskT4);

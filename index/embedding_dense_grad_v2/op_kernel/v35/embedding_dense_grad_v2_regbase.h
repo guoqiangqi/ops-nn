@@ -336,15 +336,15 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
                 AscendC::MicroAPI::Pack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
                 // vSQZ
                 AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                     maskHalf);
+                                                                                                  maskHalf);
             } else {
                 // vSQZ
                 AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                     cmpMask);
+                                                                                                  cmpMask);
             }
 
             AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(noDupResAddr,
-                                                                                                          selReg, ureg);
+                                                                                                       selReg, ureg);
             AscendC::MicroAPI::StoreUnAlignPost(noDupResAddr, ureg);
         }
     }
@@ -1068,14 +1068,13 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             MicroAPI::LoadUnAlignPre(uSrc, ubFreqSrcAddr);
             for (uint16_t j = 0; j < (uint16_t)sumLoop; j++) {
                 MicroAPI::LoadUnAlign<IDX_T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(freqReg, uSrc, ubFreqSrcAddr,
-                                                                                          vfIndicesLen);
+                                                                                      vfIndicesLen);
                 MicroAPI::Reduce<Reg::ReduceType::SUM>(sumReg, freqReg, pMaskAll);
                 MicroAPI::Add(resultReg, resultReg, sumReg, pMaskAll);
             }
 
             MicroAPI::LoadUnAlignPre(uSrc, ubFreqSrcAddr);
-            MicroAPI::LoadUnAlign<IDX_T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(freqReg, uSrc, ubFreqSrcAddr,
-                                                                                      tail);
+            MicroAPI::LoadUnAlign<IDX_T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(freqReg, uSrc, ubFreqSrcAddr, tail);
             MicroAPI::MaskReg preg;
             if constexpr (IsSameType<IDX_T, int64_t>::value) {
                 preg = MicroAPI::UpdateMask<IDX_T, MicroAPI::RegTraitNumTwo>(tail);
@@ -1085,8 +1084,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             MicroAPI::Reduce<Reg::ReduceType::SUM>(sumReg, freqReg, preg);
             MicroAPI::Add(resultReg, resultReg, sumReg, preg);
 
-            MicroAPI::StoreUnAlign<IDX_T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(ubFreqDstAddr, resultReg, udst,
-                                                                                      1);
+            MicroAPI::StoreUnAlign<IDX_T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(ubFreqDstAddr, resultReg, udst, 1);
             MicroAPI::StoreUnAlignPost(ubFreqDstAddr, udst, 0);
         }
         ubFreqDstAddr = ubFreqDstAddr + 1;

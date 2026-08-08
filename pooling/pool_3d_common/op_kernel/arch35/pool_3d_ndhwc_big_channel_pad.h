@@ -223,7 +223,7 @@ __aicore__ inline void Pool3dNDHWCBigChannelPad<T, OP_TYPE, OUT_DIV>::CopyInMult
         SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
         DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
         ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    } else if (tilingData_->splitMode == SPLIT_ROWS) { //切h 跳d
+    } else if (tilingData_->splitMode == SPLIT_ROWS) { // 切h 跳d
         extParams.blockCount = inputInfo.size[1] * inputInfo.size[2];
         LoopModeParams loopParams;
         loopParams.loop2Size = 1;

@@ -168,8 +168,8 @@ __aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, int
 }
 
 template <typename T>
-__aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
-                                  const CopyPadShapeInfo& params, int16_t loopCols, int16_t tailCols, int16_t repeatElm)
+__aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, const CopyPadShapeInfo& params,
+                                  int16_t loopCols, int16_t tailCols, int16_t repeatElm)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
                                               MicroAPI::RegTensor<T>>::type;
@@ -472,9 +472,8 @@ __aicore__ inline void ScatterOneDim(const __ubuf__ T* dstAddr, const __ubuf__ T
 }
 
 template <typename T, typename U>
-__aicore__ inline void ScatterTwoDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
-                                      LocalTensor<U>& indexLocal, const CopyPadShapeInfo& params,
-                                      uint32_t maxRepeatElms)
+__aicore__ inline void ScatterTwoDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, LocalTensor<U>& indexLocal,
+                                      const CopyPadShapeInfo& params, uint32_t maxRepeatElms)
 {
     uint32_t onceCopyRow = maxRepeatElms / params.inSize[DIM0];
     uint32_t dstOffset = params.expectStart[DIM4] * params.dstStride[DIM4] +
@@ -526,9 +525,8 @@ __aicore__ inline void ScatterThreeDims(const __ubuf__ T* dstAddr, const __ubuf_
 }
 
 template <typename T, typename U>
-__aicore__ inline void ScatterFourDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
-                                       LocalTensor<U>& indexLocal, const CopyPadShapeInfo& params,
-                                       uint32_t maxRepeatElms)
+__aicore__ inline void ScatterFourDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, LocalTensor<U>& indexLocal,
+                                       const CopyPadShapeInfo& params, uint32_t maxRepeatElms)
 {
     uint32_t oneDimElms = params.inSize[DIM0] * params.inSize[DIM1] * params.inSize[DIM2];
     uint32_t onceCopyDim4 = maxRepeatElms / oneDimElms;
@@ -553,9 +551,8 @@ __aicore__ inline void ScatterFourDims(const __ubuf__ T* dstAddr, const __ubuf__
 }
 
 template <typename T, typename U>
-__aicore__ inline void ScatterFiveDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
-                                       LocalTensor<U>& indexLocal, const CopyPadShapeInfo& params,
-                                       uint32_t maxRepeatElms)
+__aicore__ inline void ScatterFiveDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, LocalTensor<U>& indexLocal,
+                                       const CopyPadShapeInfo& params, uint32_t maxRepeatElms)
 {
     uint32_t oneDimElms = params.inSize[DIM0] * params.inSize[DIM1] * params.inSize[DIM2] * params.inSize[DIM3];
     uint32_t onceCopyDim5 = maxRepeatElms / oneDimElms;

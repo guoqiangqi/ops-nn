@@ -102,7 +102,7 @@ protected:
 
 template <typename T>
 template <typename U>
-__aicore__ inline U AdaptivePool2dBigKernel<T>::GetDtypeMinValue() //取min操作
+__aicore__ inline U AdaptivePool2dBigKernel<T>::GetDtypeMinValue() // 取min操作
 {
     U minValue = 0;
     if constexpr (IsSameType<U, half>::value) {

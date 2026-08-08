@@ -673,8 +673,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
 template <const MicroAPI::RegTrait& Trait>
 __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ConCMergeWProcVF(
-    __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ uint32_t* helpAddr,
-    __ubuf__ T3* helpAddrT3)
+    __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ uint32_t* helpAddr, __ubuf__ T3* helpAddrT3)
 {
     int64_t hOutput = tilingData_->hOutput;
     int64_t wOutput = tilingData_->wOutput;
@@ -936,8 +935,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
 template <const MicroAPI::RegTrait& Trait>
 __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ConCMergeHWProcVF(
-    __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ uint32_t* helpAddr,
-    __ubuf__ T3* helpAddrT3)
+    __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ uint32_t* helpAddr, __ubuf__ T3* helpAddrT3)
 {
     uint16_t nOutputActual = static_cast<uint16_t>(nOutputActual_);
     int64_t hOutputActual = hOutputActual_;
@@ -1024,9 +1022,10 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
         AscendC::MicroAPI::StoreAlign(helpAddr + vecElemCountU32, initialRegIndexOne, allMaskU32);
         AscendC::MicroAPI::StoreAlign(helpAddrT3, initialHRegIdx, allMaskT3);
         AscendC::MicroAPI::StoreAlign(helpAddrT3 + INDEX_TWO * vecElemCountT3, initialWRegIdx, allMaskT3);
-        AscendC::MicroAPI::StoreAlign(helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3, initialHRegIdxOne, allMaskT3);
+        AscendC::MicroAPI::StoreAlign(helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3, initialHRegIdxOne,
+                                      allMaskT3);
         AscendC::MicroAPI::StoreAlign(helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3, initialWRegIdxOne,
-                                    allMaskT3);
+                                      allMaskT3);
     }
 
     for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
@@ -1139,9 +1138,9 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 
                         AscendC::MicroAPI::LoadAlign(initialRegIndexOne, helpAddr + vecElemCountU32);
                         AscendC::MicroAPI::LoadAlign(initialHRegIdxOne,
-                                                    helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
+                                                     helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
                         AscendC::MicroAPI::LoadAlign(initialWRegIdxOne,
-                                                    helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
+                                                     helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdxOne, wGradOffset, allMaskT3);
@@ -1273,9 +1272,10 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                         allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
                     AscendC::MicroAPI::LoadAlign(initialRegIndexOne, helpAddr + vecElemCountU32);
-                    AscendC::MicroAPI::LoadAlign(initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
+                    AscendC::MicroAPI::LoadAlign(initialHRegIdxOne,
+                                                 helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
                     AscendC::MicroAPI::LoadAlign(initialWRegIdxOne,
-                                                helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
+                                                 helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdxOne, wGradOffset, allMaskT3);
@@ -1413,9 +1413,10 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                         allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
                     AscendC::MicroAPI::LoadAlign(initialRegIndexOne, helpAddr + vecElemCountU32);
-                    AscendC::MicroAPI::LoadAlign(initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
+                    AscendC::MicroAPI::LoadAlign(initialHRegIdxOne,
+                                                 helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
                     AscendC::MicroAPI::LoadAlign(initialWRegIdxOne,
-                                                helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
+                                                 helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdxOne, wGradOffset, allMaskT3);

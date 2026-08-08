@@ -548,10 +548,10 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::ComputeMul
     for (uint16_t i = 0; i < outInfo.n; i++) {
         for (uint16_t idxD = 0; idxD < outInfo.depth; idxD++) {
             __ubuf__ T* srcLocalAddr = srcAddr + i * inputInfo.dstStride[3] +
-                                            idxD * paramInfo.stride[2] * inputInfo.dstStride[2];
+                                       idxD * paramInfo.stride[2] * inputInfo.dstStride[2];
             __ubuf__ T* dstLocalAddr = dstAddr + (i * outInfo.depth * outInfo.height * outInfo.width +
-                                                       idxD * outInfo.height * outInfo.width) *
-                                                          channel_;
+                                                  idxD * outInfo.height * outInfo.width) *
+                                                     channel_;
             Pool3DWithOneLoop<T, U, T, OP_TYPE, false, USE_TRAIT_TWO>(
                 dstLocalAddr, srcLocalAddr, indexAddr, kD, kH, kW, depthStrideInub, rowStrideInub, colStrideInub,
                 oneLoopOutElements, tailLoopOutElements, oneLoopStrideH, loopH, paramInfo.divisor);
@@ -591,12 +591,11 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::ComputeSin
         for (uint16_t idxD = 0; idxD < outInfo.depth; idxD++) {
             for (uint16_t idxH = 0; idxH < outInfo.height; idxH++) {
                 __ubuf__ T* srcLocalAddr = srcAddr + i * inputInfo.dstStride[3] +
-                                                idxD * paramInfo.stride[2] * inputInfo.dstStride[2] +
-                                                idxH * paramInfo.stride[1] * inputInfo.dstStride[1];
-                __ubuf__ T* dstLocalAddr = dstAddr +
-                                                (i * outInfo.depth * outInfo.height * outInfo.width +
-                                                 idxD * outInfo.height * outInfo.width + idxH * outInfo.width) *
-                                                    channel_;
+                                           idxD * paramInfo.stride[2] * inputInfo.dstStride[2] +
+                                           idxH * paramInfo.stride[1] * inputInfo.dstStride[1];
+                __ubuf__ T* dstLocalAddr = dstAddr + (i * outInfo.depth * outInfo.height * outInfo.width +
+                                                      idxD * outInfo.height * outInfo.width + idxH * outInfo.width) *
+                                                         channel_;
                 Pool3DWithOneLoop<T, U, T, OP_TYPE, false, USE_TRAIT_TWO>(
                     dstLocalAddr, srcLocalAddr, indexAddr, kD, kH, kW, depthStrideInub, rowStrideInub, colStrideInub,
                     oneLoopOutElements, tailLoopOutElements, oneLoopStrideW, loopW, paramInfo.divisor);

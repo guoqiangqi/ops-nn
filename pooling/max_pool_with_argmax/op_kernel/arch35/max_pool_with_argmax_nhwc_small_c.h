@@ -171,14 +171,11 @@ public:
         : MaxPoolWithArgmaxNHWC::MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>(pipe, tiling){};
     __aicore__ inline void MaxPoolWithArgmaxSmallCProcess();
     __aicore__ inline void MaxPoolWithArgmaxSmallCCompute();
-    __aicore__ inline void ComputeSingleRow(__ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr,
-                                            __ubuf__ T2* argmaxAddr);
-    __aicore__ inline void ComputeMultiRow(__ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr,
-                                           __ubuf__ T2* argmaxAddr);
+    __aicore__ inline void ComputeSingleRow(__ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr);
+    __aicore__ inline void ComputeMultiRow(__ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr);
     __aicore__ inline void ComputeMultiRowForInt64(__ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr,
                                                    __ubuf__ T2* argmaxAddr, __ubuf__ uint32_t* helpAddr);
-    __aicore__ inline void ComputeMultiBatch(__ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr,
-                                             __ubuf__ T2* argmaxAddr);
+    __aicore__ inline void ComputeMultiBatch(__ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr);
     __aicore__ inline void ComputeMultiBatchForInt64(__ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr,
                                                      __ubuf__ T2* argmaxAddr, __ubuf__ uint32_t* helpAddr);
 
@@ -244,8 +241,9 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::MaxPool
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiBatch(
-    __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr)
+__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiBatch(__ubuf__ T1* xAddr,
+                                                                                           __ubuf__ T1* maxValueAddr,
+                                                                                           __ubuf__ T2* argmaxAddr)
 {
     uint16_t kH = static_cast<uint16_t>(this->hKernel_);
     uint16_t kW = static_cast<uint16_t>(this->wKernel_);
@@ -346,8 +344,7 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiBatchForInt64(
-    __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr,
-    __ubuf__ uint32_t* helpAddr)
+    __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, __ubuf__ uint32_t* helpAddr)
 {
     uint16_t kH = static_cast<uint16_t>(this->hKernel_);
     uint16_t kW = static_cast<uint16_t>(this->wKernel_);
@@ -406,7 +403,7 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
 
         MicroAPI::StoreAlign(helpAddr, gatterStartIdx, maskAllU32);
         MicroAPI::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t), (MicroAPI::RegTensor<uint32_t>&)argmaxHStart,
-                           maskAllU32);
+                             maskAllU32);
     }
 
     __VEC_SCOPE__
@@ -421,10 +418,10 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
         GenGatterIndex2D<int32_t>((MicroAPI::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D, scatterIdxNum1D);
 
         MicroAPI::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE,
-                           (MicroAPI::RegTensor<uint32_t>&)argmaxWStart, maskAllU32);
+                             (MicroAPI::RegTensor<uint32_t>&)argmaxWStart, maskAllU32);
         MicroAPI::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE, scatterStartIdx, maskAllU32);
         MicroAPI::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * FOUR,
-                           (MicroAPI::RegTensor<uint32_t>&)argmaxCStart, maskAllU32);
+                             (MicroAPI::RegTensor<uint32_t>&)argmaxCStart, maskAllU32);
     }
 
     __VEC_SCOPE__
@@ -442,10 +439,10 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
         MicroAPI::LoadAlign(gatterStartIdx, helpAddr);
         MicroAPI::LoadAlign((MicroAPI::RegTensor<uint32_t>&)argmaxHStart, helpAddr + V_REG_SIZE / sizeof(uint32_t));
         MicroAPI::LoadAlign((MicroAPI::RegTensor<uint32_t>&)argmaxWStart,
-                           helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE);
+                            helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE);
         MicroAPI::LoadAlign(scatterStartIdx, helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE);
         MicroAPI::LoadAlign((MicroAPI::RegTensor<uint32_t>&)argmaxCStart,
-                           helpAddr + V_REG_SIZE / sizeof(uint32_t) * FOUR);
+                            helpAddr + V_REG_SIZE / sizeof(uint32_t) * FOUR);
 
         for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
             // 校正N
@@ -578,8 +575,7 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiRowForInt64(
-    __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr,
-    __ubuf__ uint32_t* helpAddr)
+    __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, __ubuf__ uint32_t* helpAddr)
 {
     uint16_t kH = static_cast<uint16_t>(this->hKernel_);
     uint16_t kW = static_cast<uint16_t>(this->wKernel_);
@@ -649,11 +645,11 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
         GenGatterIndex2D<T2>(argmaxHStart, argHRate3D, argMaxNum2D, 0);
 
         MicroAPI::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE,
-                           (MicroAPI::RegTensor<uint32_t>&)argmaxHStart, maskAllU32);
+                             (MicroAPI::RegTensor<uint32_t>&)argmaxHStart, maskAllU32);
         MicroAPI::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE,
-                           (MicroAPI::RegTensor<uint32_t>&)argmaxWStart, maskAllU32);
+                             (MicroAPI::RegTensor<uint32_t>&)argmaxWStart, maskAllU32);
         MicroAPI::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * FOUR,
-                           (MicroAPI::RegTensor<uint32_t>&)argmaxCStart, maskAllU32);
+                             (MicroAPI::RegTensor<uint32_t>&)argmaxCStart, maskAllU32);
     }
 
     __VEC_SCOPE__
@@ -671,11 +667,11 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
         MicroAPI::LoadAlign(gatterStartIdx, helpAddr);
         MicroAPI::LoadAlign(scatterStartIdx, helpAddr + V_REG_SIZE / sizeof(uint32_t));
         MicroAPI::LoadAlign((MicroAPI::RegTensor<uint32_t>&)argmaxHStart,
-                           helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE);
+                            helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE);
         MicroAPI::LoadAlign((MicroAPI::RegTensor<uint32_t>&)argmaxWStart,
-                           helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE);
+                            helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE);
         MicroAPI::LoadAlign((MicroAPI::RegTensor<uint32_t>&)argmaxCStart,
-                           helpAddr + V_REG_SIZE / sizeof(uint32_t) * FOUR);
+                            helpAddr + V_REG_SIZE / sizeof(uint32_t) * FOUR);
 
         for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
             // 校正N
@@ -709,8 +705,9 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeSingleRow(
-    __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr)
+__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeSingleRow(__ubuf__ T1* xAddr,
+                                                                                          __ubuf__ T1* maxValueAddr,
+                                                                                          __ubuf__ T2* argmaxAddr)
 {
     uint16_t kH = static_cast<uint16_t>(this->hKernel_);
     uint16_t kW = static_cast<uint16_t>(this->wKernel_);
