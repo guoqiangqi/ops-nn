@@ -198,7 +198,7 @@ struct BatchFusionAttrExpect {
     bool adjX1 = false;
     bool adjX2 = false;
     int64_t offsetX = 0;
-    bool enableHf32 = false;
+    int64_t opImplMode = 0x1;
 };
 
 void CheckFusedBatchMatMulV3Node(const BatchFusionAttrExpect& expect, const std::shared_ptr<Graph>& graph)
@@ -217,7 +217,7 @@ void CheckFusedBatchMatMulV3Node(const BatchFusionAttrExpect& expect, const std:
     EXPECT_EQ(adjX1, expect.adjX1);
     EXPECT_EQ(adjX2, expect.adjX2);
     EXPECT_EQ(offsetX, expect.offsetX);
-    EXPECT_EQ(enableHf32, expect.enableHf32);
+    EXPECT_EQ(enableHf32, expect.opImplMode == kOpImplModeHf32);
 }
 
 struct FusionAttrExpect {
@@ -525,7 +525,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp16CastInt8FusionSuccess)
     CheckOutputDtype(graphPtr, DT_FLOAT16);
 }
 
-// ===================== BatchMatMul -> BatchMatMulV3 =====================
+// ===================== BatchMatMul -> BatchMatMulV3 (Ascend950) =====================
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulFp16FusionSuccess)
 {
@@ -540,7 +540,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulFp16FusionSuccess)
     EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 0);
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
 
-    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+    CheckFusedBatchMatMulV3Node({false, false, 0, 0x1}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulTransX1Fp16FusionSuccess)
@@ -556,10 +556,10 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulTransX1Fp16FusionSuccess)
     EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 0);
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
 
-    CheckFusedBatchMatMulV3Node({true, false, 0, false}, graph);
+    CheckFusedBatchMatMulV3Node({true, false, 0, 0x1}, graph);
 }
 
-// ===================== BatchMatMulV2 -> BatchMatMulV3, different dtype =====================
+// ===================== BatchMatMulV2 -> BatchMatMulV3 (Ascend950), different dtype =====================
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Fp16FusionSuccess)
 {
@@ -574,7 +574,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Fp16FusionSuccess)
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
 
-    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+    CheckFusedBatchMatMulV3Node({false, false, 0, 0x1}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Bf16FusionSuccess)
@@ -590,7 +590,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Bf16FusionSuccess)
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
 
-    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+    CheckFusedBatchMatMulV3Node({false, false, 0, 0x1}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Fp32FusionSuccess)
@@ -606,7 +606,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Fp32FusionSuccess)
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
 
-    CheckFusedBatchMatMulV3Node({false, false, 0, true}, graph);
+    CheckFusedBatchMatMulV3Node({false, false, 0, kOpImplModeHf32}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Int8FusionSuccess)
@@ -622,7 +622,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Int8FusionSuccess)
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
 
-    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+    CheckFusedBatchMatMulV3Node({false, false, 0, 0x1}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2UnsupportedDtypeInt32Fail)
@@ -698,7 +698,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Int8CastFp16FusionSuccess)
     EXPECT_EQ(checkOutDesc.GetDataType(), DT_FLOAT16);
 }
 
-// ===================== BatchMatMul with bias (post-biasadd state) -> BatchMatMulV3 =====================
+// ===================== BatchMatMul with bias (post-biasadd state) -> BatchMatMulV3 (Ascend950) =====================
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasFp16FusionSuccess)
 {
@@ -720,7 +720,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasFp16FusionSuccess)
     ASSERT_EQ(v3Node.GetInputDesc(2, biasDesc), GRAPH_SUCCESS);
     EXPECT_EQ(biasDesc.GetDataType(), DT_FLOAT16);
 
-    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+    CheckFusedBatchMatMulV3Node({false, false, 0, 0x1}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasTransX1Fp16FusionSuccess)
@@ -740,7 +740,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasTransX1Fp16FusionSucce
     ASSERT_TRUE(FindFirstNodeByOpType(graph, "BatchMatMulV3", v3Node));
     ASSERT_EQ(v3Node.GetInputsSize(), 3U);
 
-    CheckFusedBatchMatMulV3Node({true, false, 0, false}, graph);
+    CheckFusedBatchMatMulV3Node({true, false, 0, 0x1}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasBf16FusionSuccess)
@@ -763,7 +763,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasBf16FusionSuccess)
     ASSERT_EQ(v3Node.GetInputDesc(2, biasDesc), GRAPH_SUCCESS);
     EXPECT_EQ(biasDesc.GetDataType(), DT_BF16);
 
-    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+    CheckFusedBatchMatMulV3Node({false, false, 0, 0x1}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasUserShapeFp16FusionSuccess)
@@ -783,10 +783,10 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulWithBiasUserShapeFp16FusionSuc
     ASSERT_TRUE(FindFirstNodeByOpType(graph, "BatchMatMulV3", v3Node));
     ASSERT_EQ(v3Node.GetInputsSize(), 3U);
 
-    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+    CheckFusedBatchMatMulV3Node({false, false, 0, 0x1}, graph);
 }
 
-// ===================== BatchMatMulV2 with bias (post-biasadd state) -> BatchMatMulV3 =====================
+// ===================== BatchMatMulV2 with bias (post-biasadd state) -> BatchMatMulV3 (Ascend950) =====================
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2WithBiasFp16FusionSuccess)
 {
@@ -808,7 +808,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2WithBiasFp16FusionSuccess)
     ASSERT_EQ(v3Node.GetInputDesc(2, biasDesc), GRAPH_SUCCESS);
     EXPECT_EQ(biasDesc.GetDataType(), DT_FLOAT16);
 
-    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+    CheckFusedBatchMatMulV3Node({false, false, 0, 0x1}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2WithBiasBf16FusionSuccess)
@@ -831,7 +831,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2WithBiasBf16FusionSuccess)
     ASSERT_EQ(v3Node.GetInputDesc(2, biasDesc), GRAPH_SUCCESS);
     EXPECT_EQ(biasDesc.GetDataType(), DT_BF16);
 
-    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+    CheckFusedBatchMatMulV3Node({false, false, 0, 0x1}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2WithBiasFp32EnableHf32FusionSuccess)
@@ -851,7 +851,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2WithBiasFp32EnableHf32Fusion
     ASSERT_TRUE(FindFirstNodeByOpType(graph, "BatchMatMulV3", v3Node));
     ASSERT_EQ(v3Node.GetInputsSize(), 3U);
 
-    CheckFusedBatchMatMulV3Node({false, false, 0, true}, graph);
+    CheckFusedBatchMatMulV3Node({false, false, 0, kOpImplModeHf32}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulV2WithOffsetWFp16FusionSuccess)
