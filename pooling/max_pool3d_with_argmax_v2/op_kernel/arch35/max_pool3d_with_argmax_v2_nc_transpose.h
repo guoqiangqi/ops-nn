@@ -407,7 +407,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, ID
                         int64_t baseSpatialIdx = localDStart * dSpatialStride + localHStart * hSpatialStride +
                                                  localWStart * wSpatialStride;
 
-                        MicroAPI::DataCopy(vreg0, transInputAddr + baseSpatialIdx * ncAligned + ncOffset);
+                        MicroAPI::LoadAlign(vreg0, transInputAddr + baseSpatialIdx * ncAligned + ncOffset);
                         MicroAPI::Duplicate(argDeltaVreg, static_cast<IDX_T>(0));
 
                         int32_t dIdx = 0;
@@ -416,13 +416,13 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, ID
                                 for (uint16_t kw = 0; kw < correctWK; kw++) {
                                     int64_t spatialIdx = baseSpatialIdx + kd * dSpatialStride + kh * hSpatialStride +
                                                          kw * wSpatialStride;
-                                    MicroAPI::DataCopy(vreg1, transInputAddr + spatialIdx * ncAligned + ncOffset);
+                                    MicroAPI::LoadAlign(vreg1, transInputAddr + spatialIdx * ncAligned + ncOffset);
 
                                     MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
                                     MicroAPI::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
-                                    MicroAPI::MaskOr(gtMask, gtMask, neMask, computeMaskT1);
+                                    MicroAPI::Or(gtMask, gtMask, neMask, computeMaskT1);
 
-                                    MicroAPI::DataCopy(argUpdateVreg, deltaUbAddr + dIdx * vlIDX_);
+                                    MicroAPI::LoadAlign(argUpdateVreg, deltaUbAddr + dIdx * vlIDX_);
                                     MicroAPI::Select(argDeltaVreg, argUpdateVreg, argDeltaVreg, gtMask);
                                     MicroAPI::Max(vreg0, vreg0, vreg1, computeMaskT1);
                                     dIdx++;
@@ -433,8 +433,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, ID
                         int64_t outputOffset = (dOut * hOutputReal_ * wOutputReal_ + hOut * wOutputReal_ + wOut) *
                                                    ncAligned +
                                                ncOffset;
-                        MicroAPI::DataCopy(maxValueAddr + outputOffset, vreg0, computeMaskT1);
-                        MicroAPI::DataCopy((__local_mem__ IDX_T*)(argmaxAddr) + outputOffset, argDeltaVreg,
+                        MicroAPI::StoreAlign(maxValueAddr + outputOffset, vreg0, computeMaskT1);
+                        MicroAPI::StoreAlign((__local_mem__ IDX_T*)(argmaxAddr) + outputOffset, argDeltaVreg,
                                            computeMaskT1);
                     }
                 }

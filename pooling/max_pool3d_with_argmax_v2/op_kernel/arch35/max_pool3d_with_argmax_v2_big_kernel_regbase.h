@@ -52,21 +52,21 @@ __aicore__ inline void StoreOneNum(const __local_mem__ void* output, MicroAPI::R
                                    MicroAPI::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(((__local_mem__ half*)(output)) + offset,
+        MicroAPI::StoreAlign<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(((__local_mem__ half*)(output)) + offset,
                                                                               (MicroAPI::RegTensor<half>&)src, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::Cast<bfloat16_t, float, castB42B2>(xBf16, src, preg);
-        MicroAPI::DataCopy<bfloat16_t, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(
+        MicroAPI::StoreAlign<bfloat16_t, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(
             (__local_mem__ bfloat16_t*)(output) + offset, xBf16, preg);
     } else if constexpr (sizeof(T) == FOUR) {
-        MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)output) + offset,
+        MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)output) + offset,
                                                                                (MicroAPI::RegTensor<float>&)src, preg);
     } else {
         MicroAPI::UnalignReg u0;
         auto dstAddr = (__local_mem__ T*)(output) + offset;
-        MicroAPI::DataCopyUnAlign(dstAddr, src, u0, 1);
-        MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
+        MicroAPI::StoreUnAlign(dstAddr, src, u0, 1);
+        MicroAPI::StoreUnAlignPost(dstAddr, u0, 0);
     }
 }
 
@@ -76,18 +76,18 @@ __aicore__ inline void LoadOneNum(const __local_mem__ void* input, MicroAPI::Reg
 {
     if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
-        MicroAPI::DataCopy<bfloat16_t, MicroAPI::LoadDist::DIST_BRC_B16>(xBf16,
+        MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_BRC_B16>(xBf16,
                                                                          (__local_mem__ bfloat16_t*)(input) + offset);
         MicroAPI::Cast<float, bfloat16_t, castB22B4>(dst, xBf16, preg);
     } else if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_BRC_B16>(dst, (__local_mem__ half*)(input) + offset);
+        MicroAPI::LoadAlign<half, MicroAPI::LoadDist::DIST_BRC_B16>(dst, (__local_mem__ half*)(input) + offset);
     } else if constexpr (sizeof(T) == FOUR) {
-        MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_BRC_B32>(dst, ((__local_mem__ T*)(input)) + offset);
+        MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_BRC_B32>(dst, ((__local_mem__ T*)(input)) + offset);
     } else {
         MicroAPI::UnalignReg u0;
         auto srcAddr = (__local_mem__ T*)(input) + offset;
-        MicroAPI::DataCopyUnAlignPre(u0, srcAddr);
-        MicroAPI::DataCopyUnAlign(dst, u0, srcAddr, 1);
+        MicroAPI::LoadUnAlignPre(u0, srcAddr);
+        MicroAPI::LoadUnAlign(dst, u0, srcAddr, 1);
     }
 }
 
@@ -96,14 +96,14 @@ __aicore__ inline void LoadOneRegTensor(const __local_mem__ void* input, MicroAP
                                         MicroAPI::MaskReg& preg, MicroAPI::AddrReg& offset)
 {
     if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::DataCopy<half>(dst, (__local_mem__ half*)(input), offset);
+        MicroAPI::LoadAlign<half>(dst, (__local_mem__ half*)(input), offset);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
-        MicroAPI::DataCopy<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(xBf16, (__local_mem__ bfloat16_t*)(input),
+        MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(xBf16, (__local_mem__ bfloat16_t*)(input),
                                                                             offset);
         MicroAPI::Cast<float, bfloat16_t, castB22B4>(dst, xBf16, preg);
     } else {
-        MicroAPI::DataCopy(dst, (__local_mem__ float*)(input), offset);
+        MicroAPI::LoadAlign(dst, (__local_mem__ float*)(input), offset);
     }
 }
 
@@ -128,8 +128,8 @@ __aicore__ inline void SetNegInfLocalMem(const __local_mem__ void* dstAddr, uint
     MicroAPI::UnalignReg u0;
     SetAllNegInfReg<T>(v0);
     __local_mem__ T* addr = (__local_mem__ T*)dstAddr + offset;
-    MicroAPI::DataCopyUnAlign(addr, v0, u0, calNum);
-    MicroAPI::DataCopyUnAlignPost(addr, u0, 0);
+    MicroAPI::StoreUnAlign(addr, v0, u0, calNum);
+    MicroAPI::StoreUnAlignPost(addr, u0, 0);
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
 }
 
@@ -147,20 +147,20 @@ __aicore__ inline void GetMaxAndIndex(MicroAPI::RegTensor<T>& dst, MicroAPI::Reg
     MicroAPI::RegTensor<MIDINDEX> nanIndex;
     MicroAPI::Duplicate(nanIndex, indexPadValue);
     MicroAPI::Compare<T, CMPMODE::NE>(nanMaskReg, src, src, maskAll);    // nan mask
-    MicroAPI::MaskNot(notNanMaskReg, nanMaskReg, maskAll);               // not nan mask
+    MicroAPI::Not(notNanMaskReg, nanMaskReg, maskAll);               // not nan mask
     MicroAPI::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);          // nan index
-    MicroAPI::ReduceMax(nanIndex, nanIndex, maskAll);                    // max nan index
-    MicroAPI::ReduceMax(vd1, src, notNanMaskReg);                        // max value
+    MicroAPI::Reduce<MicroAPI::ReduceType::MAX>(nanIndex, nanIndex, maskAll);                    // max nan index
+    MicroAPI::Reduce<MicroAPI::ReduceType::MAX>(vd1, src, notNanMaskReg);                        // max value
     MicroAPI::Duplicate(vd2, vd1, maskAll);                              // max value
     MicroAPI::Compare<T, CMPMODE::EQ>(notNanMaskReg, src, vd2, maskAll); // nan mask, all max value index
-    MicroAPI::ReduceMin(dstIndex, srcIndex, notNanMaskReg);              // not nan max index
-    MicroAPI::CompareScalar<MIDINDEX, CMPMODE::NE>(nanMaskReg, nanIndex, indexPadValue, maskAll);
+    MicroAPI::Reduce<MicroAPI::ReduceType::MIN>(dstIndex, srcIndex, notNanMaskReg);              // not nan max index
+    MicroAPI::Compares<MIDINDEX, CMPMODE::NE>(nanMaskReg, nanIndex, indexPadValue, maskAll);
     MicroAPI::Select(dstIndex, nanIndex, dstIndex, nanMaskReg);
     MicroAPI::Duplicate(dstIndex, dstIndex, maskAll);
     MicroAPI::Compare<MIDINDEX, CMPMODE::EQ>(notNanMaskReg, dstIndex, srcIndex, maskAll);
-    MicroAPI::ReduceMax(dst, src, notNanMaskReg);
+    MicroAPI::Reduce<MicroAPI::ReduceType::MAX>(dst, src, notNanMaskReg);
     // all value in the kernel is -inf
-    MicroAPI::CompareScalar<MIDINDEX, CMPMODE::EQ>(notNanMaskReg, dstIndex, indexPadValue, maskAll);
+    MicroAPI::Compares<MIDINDEX, CMPMODE::EQ>(notNanMaskReg, dstIndex, indexPadValue, maskAll);
     MicroAPI::Duplicate(nanIndex, static_cast<MIDINDEX>(0));
     MicroAPI::Select(dstIndex, nanIndex, dstIndex, notNanMaskReg);
 }
@@ -180,10 +180,10 @@ __aicore__ inline void MergeMaxAndIndex(MicroAPI::RegTensor<U>& res, MicroAPI::R
     LoadOneNum<T, U>(dstLocalAddr, lastRes, pregOne, offset);
     MicroAPI::Compare<U, CMPMODE::NE>(nanMaskReg, res, res, maskAll);        // cur nan
     MicroAPI::Compare<U, CMPMODE::GT>(notNanMaskReg, res, lastRes, maskAll); // cur large > last
-    MicroAPI::MaskXor(notNanMaskReg, notNanMaskReg, nanMaskReg, maskAll);    // gt & nan
+    MicroAPI::Xor(notNanMaskReg, notNanMaskReg, nanMaskReg, maskAll);    // gt & nan
     MicroAPI::Select(res, res, lastRes, notNanMaskReg);                      // nan index
     LoadOneNum<TINDEX, TINDEX>(indexLocalAddr, lastResIndex, pregOne, offset);
-    MicroAPI::CompareScalar<TINDEX, CMPMODE::EQ>(nanMaskReg, lastResIndex, isPadValue, maskAll);
+    MicroAPI::Compares<TINDEX, CMPMODE::EQ>(nanMaskReg, lastResIndex, isPadValue, maskAll);
     MicroAPI::Select(lastResIndex, realResIndex, lastResIndex, nanMaskReg);
     MicroAPI::Select(realResIndex, realResIndex, lastResIndex, notNanMaskReg);
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
@@ -345,7 +345,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CalcRe
     } else if constexpr (IsSameType<MIDINDEX, int32_t>::value && IsSameType<T, int64_t>::value) {
         MicroAPI::Cast<int64_t, MIDINDEX, castB42B8>(indexCast, index, pregOneIndex);
     } else {
-        MicroAPI::Copy(indexCast, index, pregOneIndex);
+        MicroAPI::Move(indexCast, index, pregOneIndex);
     }
     if constexpr (SPLITKDHW) {
         MicroAPI::RegTensor<T> tempHW;
@@ -645,14 +645,14 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::InitOu
         for (uint16_t i = 0; i < repeatTimes; i++) {
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T1>(maxNum);
             MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T1>(i, repeatElm);
-            MicroAPI::DataCopy(dstAddr, v0, offsetReg, p0);
+            MicroAPI::StoreAlign(dstAddr, v0, offsetReg, p0);
         }
         MicroAPI::RegTensor<TINDEX> v1;
         MicroAPI::Duplicate(v1, defaultIndex);
         for (uint16_t i = 0; i < repeatIndexTimes; i++) {
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<TINDEX>(indexNum);
             MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<TINDEX>(i, repeatIndexElm);
-            MicroAPI::DataCopy(indexAddr, v1, offsetReg, p0);
+            MicroAPI::StoreAlign(indexAddr, v1, offsetReg, p0);
         }
     }
 }
@@ -708,7 +708,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Comput
             LoadOneRegTensor<T1, calculateType>(xLocalAddr, vd0, p0, offset);
             MicroAPI::Compare<calculateType, CMPMODE::NE>(cmpMaskNanReg, vd0, vd0, maskAll);
             MicroAPI::Compare<calculateType, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);
-            MicroAPI::MaskXor(cmpMaskReg, cmpMaskReg, cmpMaskNanReg, maskAll);
+            MicroAPI::Xor(cmpMaskReg, cmpMaskReg, cmpMaskNanReg, maskAll);
             MicroAPI::Select(res, vd0, res, cmpMaskReg);
             MicroAPI::Select(resIndex, index, resIndex, cmpMaskReg);
             MicroAPI::Adds(index, index, repeatElm, maskAll);
