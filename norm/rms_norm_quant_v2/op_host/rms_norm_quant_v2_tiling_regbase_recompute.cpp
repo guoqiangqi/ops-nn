@@ -22,11 +22,9 @@ using namespace Ops::Base;
 using namespace ge;
 
 namespace optiling {
-constexpr int64_t R_MAX_VALUE = 16384;
 constexpr uint32_t CONST_ZERO = 0;
 constexpr uint32_t CONST_ONE = 1;
 constexpr uint32_t CONST_TWO = 2;
-constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t RETAINED_SIZE_256 = 256;
 constexpr uint32_t ULONG_BIT_LEN = 64;
@@ -71,10 +69,10 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingRecompute::DoOpTiling()
     //  zero_points1, zero_points2      baseN * tilingParams.zeroPointDtypeSize * zeroPointsNum
     //  y1, y2:                         baseN * yNum * sizeof(uint8)
     // 2. 临时缓存:
-    // rstdBuf_:                        Aligned(baseM_ * sizeof(float), BLOCK_SIZE)
-    // cacheBuf_:                       Aligned(resultCacheID_ * BLOCK_SIZE, BLOCK_SIZE)
-    // binaryAddBuf_:                   Aligned(binAddQuotient_ * sizeof(float), BLOCK_SIZE)
-    // xFp32TmpBuf_:                    Aligned(baseN_ * sizeof(float), BLOCK_SIZE)
+    // rstdBuf_:                        Aligned(baseM_ * sizeof(float), ubBlockSize)
+    // cacheBuf_:                       Aligned(resultCacheID_ * ubBlockSize, ubBlockSize)
+    // binaryAddBuf_:                   Aligned(binAddQuotient_ * sizeof(float), ubBlockSize)
+    // xFp32TmpBuf_:                    Aligned(baseN_ * sizeof(float), ubBlockSize)
     int64_t rstdBufSize = CeilDiv(static_cast<int64_t>(baseM * sizeof(float)), tilingParams.ubBlockSize) *
                           tilingParams.ubBlockSize;
     // 当 rstdFlag=1 时，rstd 使用 outQueue(Double Buffer) 而非 TBuf，需要额外一倍空间
