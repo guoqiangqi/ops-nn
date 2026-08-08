@@ -41,6 +41,45 @@ static constexpr int64_t INT4_NUMS_IN_INT32_SPACE = 8;
 static constexpr int32_t IDX_0 = 0;
 static constexpr int32_t IDX_1 = 1;
 
+static const std::initializer_list<op::DataType> INPUT_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> OFFSET_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_INT32, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
+    op::DataType::DT_INT8};
+static const std::initializer_list<op::DataType> OUTPUT_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_INT8,     op::DataType::DT_INT4,        op::DataType::DT_INT32,
+    op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN};
+
+static bool IsValidQuantDtypeTuple(op::DataType xDtype, op::DataType scaleDtype, const aclTensor* offset)
+{
+    if (offset == nullptr) {
+        return (xDtype == op::DataType::DT_FLOAT16 &&
+                (scaleDtype == op::DataType::DT_FLOAT16 || scaleDtype == op::DataType::DT_FLOAT)) ||
+               (xDtype == op::DataType::DT_BF16 &&
+                (scaleDtype == op::DataType::DT_BF16 || scaleDtype == op::DataType::DT_FLOAT)) ||
+               (xDtype == op::DataType::DT_FLOAT && scaleDtype == op::DataType::DT_FLOAT);
+    }
+    auto offsetDtype = offset->GetDataType();
+    return (xDtype == op::DataType::DT_FLOAT16 && scaleDtype == op::DataType::DT_FLOAT &&
+            offsetDtype == op::DataType::DT_INT32) ||
+           (xDtype == op::DataType::DT_BF16 && scaleDtype == op::DataType::DT_FLOAT &&
+            offsetDtype == op::DataType::DT_INT32) ||
+           (xDtype == op::DataType::DT_FLOAT && scaleDtype == op::DataType::DT_FLOAT &&
+            offsetDtype == op::DataType::DT_FLOAT) ||
+           (xDtype == op::DataType::DT_FLOAT16 && scaleDtype == op::DataType::DT_FLOAT16 &&
+            offsetDtype == op::DataType::DT_FLOAT16) ||
+           (xDtype == op::DataType::DT_BF16 && scaleDtype == op::DataType::DT_BF16 &&
+            offsetDtype == op::DataType::DT_BF16) ||
+           (xDtype == op::DataType::DT_FLOAT16 && scaleDtype == op::DataType::DT_FLOAT &&
+            offsetDtype == op::DataType::DT_FLOAT) ||
+           (xDtype == op::DataType::DT_BF16 && scaleDtype == op::DataType::DT_FLOAT &&
+            offsetDtype == op::DataType::DT_FLOAT) ||
+           (xDtype == op::DataType::DT_FLOAT16 && scaleDtype == op::DataType::DT_FLOAT16 &&
+            offsetDtype == op::DataType::DT_INT8) ||
+           (xDtype == op::DataType::DT_BF16 && scaleDtype == op::DataType::DT_BF16 &&
+            offsetDtype == op::DataType::DT_INT8);
+}
+
 static bool CheckNotNull(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale, aclTensor* y,
                          bool outputRstd, aclTensor* rstd)
 {
@@ -71,8 +110,16 @@ static bool CheckShapeValid(const aclTensor* x, const aclTensor* gamma, const ac
         return false;
     }
     int64_t xDimNum = static_cast<int64_t>(x->GetViewShape().GetDimNum());
+    if (xDimNum < static_cast<int64_t>(DIMS_ONE_NUMS)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DimNum of x must be at least 1, but get [%ld]", xDimNum);
+        return false;
+    }
     int64_t xLastDim = x->GetViewShape().GetDim(xDimNum - 1);
     int64_t yDimNum = static_cast<int64_t>(y->GetViewShape().GetDimNum());
+    if (yDimNum < static_cast<int64_t>(DIMS_ONE_NUMS)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DimNum of y must be at least 1, but get [%ld]", yDimNum);
+        return false;
+    }
     int64_t outLastDim = y->GetViewShape().GetDim(yDimNum - 1);
     if (y->GetDataType() == op::DataType::DT_INT32) {
         OP_CHECK(xLastDim % INT4_NUMS_IN_INT32_SPACE == 0,
@@ -87,14 +134,58 @@ static bool CheckShapeValid(const aclTensor* x, const aclTensor* gamma, const ac
                          " x last dim is (%ld), out last dim is (%ld).",
                          xLastDim, outLastDim),
                  return false);
+    } else {
+        OP_CHECK_SHAPE_NOT_EQUAL(x, y, return false);
+        if (y->GetDataType() == op::DataType::DT_INT4) {
+            OP_CHECK(xLastDim % 2 == 0,
+                     OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                             "if outType is int4, the last dim of x must be even, but got %ld.", xLastDim),
+                     return false);
+        }
     }
     return true;
 }
 
+static bool CheckDtypeCombination(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale,
+                                  const aclTensor* offset, const aclTensor* beta, aclTensor* y)
+{
+    OP_CHECK_DTYPE_NOT_SUPPORT(x, INPUT_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(gamma, INPUT_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(scale, INPUT_DTYPE_SUPPORT_LIST, return false);
+    if (offset != nullptr) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(offset, OFFSET_DTYPE_SUPPORT_LIST, return false);
+    }
+    if (beta != nullptr) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(beta, INPUT_DTYPE_SUPPORT_LIST, return false);
+    }
+    OP_CHECK_DTYPE_NOT_SUPPORT(y, OUTPUT_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SAME(x, gamma, return false);
+    if (beta != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(x, beta, return false);
+    }
+    auto xDtype = x->GetDataType();
+    auto scaleDtype = scale->GetDataType();
+    if (!IsValidQuantDtypeTuple(xDtype, scaleDtype, offset)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported quantization dtype tuple: x=%s, scale=%s, offset=%s.",
+                op::ToString(xDtype).GetString(), op::ToString(scaleDtype).GetString(),
+                offset == nullptr ? "null" : op::ToString(offset->GetDataType()).GetString());
+        return false;
+    }
+    return true;
+}
+
+// 注意：不在此处对 view format 做 ND 硬校验。接口文档约定"所有输入输出Tensor的数据格式推荐使用ND格式，
+// 其他数据格式会由框架默认转换成ND格式进行处理"，提前拒绝非 ND 会破坏该契约。
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale, aclTensor* y,
-                               bool outputRstd, aclTensor* rstd)
+                               bool outputRstd, aclTensor* rstd, const aclTensor* offset, const aclTensor* beta)
 {
     CHECK_RET(CheckNotNull(x, gamma, scale, y, outputRstd, rstd), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckDtypeCombination(x, gamma, scale, offset, beta, y), ACLNN_ERR_PARAM_INVALID);
+    if (outputRstd && rstd->GetDataType() != op::DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dtype of rstd must be fp32 when outputRstd is true, but got %s.",
+                op::ToString(rstd->GetDataType()).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     CHECK_RET(CheckShapeValid(x, gamma, scale, y), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
@@ -183,7 +274,7 @@ aclnnStatus aclnnRmsNormQuantV3GetWorkspaceSize(const aclTensor* x, const aclTen
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 参数校验
-    auto paramRet = CheckParams(x, gamma, scale, y, outputRstd, rstd);
+    auto paramRet = CheckParams(x, gamma, scale, y, outputRstd, rstd, offset, beta);
     CHECK_RET(paramRet == ACLNN_SUCCESS, paramRet);
 
     // 从输出y的dtype推导yType，INT32表示实际输出为INT4

@@ -86,7 +86,6 @@ constexpr size_t INPUT_BETA = 2;
 
 constexpr size_t OUTPUT_Y = 0;
 constexpr size_t OUTPUT_RES_OUT = 1;
-constexpr size_t ATTR_DST_TYPE = 3;
 
 static ge::graphStatus InferShape4RmsNormQuant(gert::InferShapeContext* context)
 {
@@ -146,16 +145,5 @@ static ge::graphStatus InferShape4RmsNormQuant(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataType4RmsNormQuant(gert::InferDataTypeContext* context)
-{
-    ge::DataType y_dtype = DT_INT8;
-    auto dstTypePtr = context->GetAttrs()->GetInt(ATTR_DST_TYPE);
-    if (dstTypePtr != nullptr) {
-        y_dtype = static_cast<ge::DataType>(*dstTypePtr);
-    }
-    context->SetOutputDataType(OUTPUT_Y, y_dtype);
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(RmsNormQuant).InferShape(InferShape4RmsNormQuant).InferDataType(InferDataType4RmsNormQuant);
+IMPL_OP_INFERSHAPE(RmsNormQuant).InferShape(InferShape4RmsNormQuant);
 } // namespace ops

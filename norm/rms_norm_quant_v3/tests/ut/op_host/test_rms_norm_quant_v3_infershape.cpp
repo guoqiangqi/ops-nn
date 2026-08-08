@@ -67,75 +67,6 @@ TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_shape_case2)
     EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
 }
 
-TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_dtype_output_rstd_true)
-{
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormQuantV3"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormQuantV3")->infer_datatype;
-    if (data_type_func != nullptr) {
-        ge::DataType input_ref = ge::DT_FLOAT16;
-        ge::DataType y_ref = ge::DT_INT8;
-        ge::DataType rstd_ref = ge::DT_FLOAT;
-        auto context_holder = gert::InferDataTypeContextFaker()
-                                  .IrInputNum(3)
-                                  .NodeIoNum(3, 3)
-                                  .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-6)}})
-                                  .NodeAttrs({{"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
-                                  .NodeAttrs({{"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}})
-                                  .NodeAttrs({{"output_rstd", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
-                                  .InputDataTypes({&input_ref, &input_ref, &input_ref})
-                                  .OutputDataTypes({&y_ref, &y_ref, &rstd_ref})
-                                  .Build();
-        auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-        ASSERT_NE(context, nullptr);
-
-        EXPECT_EQ(context->GetOutputDataType(0), y_ref);
-        EXPECT_EQ(context->GetOutputDataType(1), y_ref);
-        EXPECT_EQ(context->GetOutputDataType(2), rstd_ref);
-    }
-}
-
-TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_dtype_output_rstd_false)
-{
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormQuantV3"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormQuantV3")->infer_datatype;
-    if (data_type_func != nullptr) {
-        ge::DataType input_ref = ge::DT_FLOAT16;
-        ge::DataType y_ref = ge::DT_INT8;
-        ge::DataType rstd_ref = ge::DT_FLOAT;
-        auto context_holder = gert::InferDataTypeContextFaker()
-                                  .IrInputNum(3)
-                                  .NodeIoNum(3, 3)
-                                  .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-6)}})
-                                  .NodeAttrs({{"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
-                                  .NodeAttrs({{"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}})
-                                  .NodeAttrs({{"output_rstd", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
-                                  .InputDataTypes({&input_ref, &input_ref, &input_ref})
-                                  .OutputDataTypes({&y_ref, &y_ref, &rstd_ref})
-                                  .Build();
-        auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-        ASSERT_NE(context, nullptr);
-
-        EXPECT_EQ(context->GetOutputDataType(0), y_ref);
-        EXPECT_EQ(context->GetOutputDataType(1), y_ref);
-        // When output_rstd is false, rstd dtype should NOT be set
-        EXPECT_NE(context->GetOutputDataType(2), rstd_ref);
-    }
-}
-
 TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_shape_m_not0_n_0_true)
 {
     ge::op::RmsNormQuantV3 op;
@@ -206,4 +137,72 @@ TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_m_0_n_0_true)
     EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
+}
+
+TEST_F(RmsNormQuantV3Test, InferShape_int4_odd_x_last_dim_rejected)
+{
+    ge::op::RmsNormQuantV3 op;
+    op.UpdateInputDesc("x", create_desc({4, 127}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({127}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("scales1", create_desc({127}, ge::DT_FLOAT));
+    op.SetAttr("epsilon", static_cast<float>(1e-6));
+    op.SetAttr("div_mode", true);
+    op.SetAttr("dst_type", static_cast<int64_t>(ge::DT_INT4));
+    Runtime2TestParam param{{"epsilon", "div_mode", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+TEST_F(RmsNormQuantV3Test, InferShape_int4_odd_gamma_last_dim_rejected)
+{
+    ge::op::RmsNormQuantV3 op;
+    op.UpdateInputDesc("x", create_desc({4, 128}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({127}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("scales1", create_desc({128}, ge::DT_FLOAT));
+    op.SetAttr("epsilon", static_cast<float>(1e-6));
+    op.SetAttr("div_mode", true);
+    op.SetAttr("dst_type", static_cast<int64_t>(ge::DT_INT4));
+    Runtime2TestParam param{{"epsilon", "div_mode", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+// scalar 输入在 tiling 中会被 EnsureNotScalar 归一成 {1}，逻辑末维为奇数，INT4 打包路径必须拒绝
+TEST_F(RmsNormQuantV3Test, InferShape_int4_scalar_x_rejected)
+{
+    ge::op::RmsNormQuantV3 op;
+    op.UpdateInputDesc("x", create_desc({}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("scales1", create_desc({}, ge::DT_FLOAT));
+    op.SetAttr("epsilon", static_cast<float>(1e-6));
+    op.SetAttr("div_mode", true);
+    op.SetAttr("dst_type", static_cast<int64_t>(ge::DT_INT4));
+    Runtime2TestParam param{{"epsilon", "div_mode", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+// 非 INT4 输出时 scalar 仍然合法，确认上面的拒绝没有误伤
+TEST_F(RmsNormQuantV3Test, InferShape_int8_scalar_accepted)
+{
+    ge::op::RmsNormQuantV3 op;
+    op.UpdateInputDesc("x", create_desc({}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("scales1", create_desc({}, ge::DT_FLOAT));
+    op.SetAttr("epsilon", static_cast<float>(1e-6));
+    op.SetAttr("div_mode", true);
+    op.SetAttr("dst_type", static_cast<int64_t>(ge::DT_INT8));
+    Runtime2TestParam param{{"epsilon", "div_mode", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RmsNormQuantV3Test, InferShape_int4_odd_beta_last_dim_rejected)
+{
+    ge::op::RmsNormQuantV3 op;
+    op.UpdateInputDesc("x", create_desc({4, 128}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({128}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("scales1", create_desc({128}, ge::DT_FLOAT));
+    op.UpdateInputDesc("beta", create_desc({127}, ge::DT_FLOAT16));
+    op.SetAttr("epsilon", static_cast<float>(1e-6));
+    op.SetAttr("div_mode", true);
+    op.SetAttr("dst_type", static_cast<int64_t>(ge::DT_INT4));
+    Runtime2TestParam param{{"epsilon", "div_mode", "dst_type"}, {}, {1, 1, 1, 0, 0, 0, 1}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }

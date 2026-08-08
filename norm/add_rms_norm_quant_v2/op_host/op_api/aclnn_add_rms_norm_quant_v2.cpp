@@ -67,6 +67,10 @@ struct ParamStruct {
     bool divMode;
 };
 
+static bool CheckDtypeCombinationV2(const AddRmsNormQuantV2InputTensor& inputTensor,
+                                    const AddRmsNormQuantV2OutputTensor& outputTensor);
+static bool IsSocVersion950();
+
 static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT = {
     op::DataType::DT_INT32, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
@@ -84,6 +88,32 @@ static const std::initializer_list<op::DataType> ASCEND910BC_AND_310P_DTYPE_SUPP
 
 static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_Y = {
     op::DataType::DT_INT8, op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN};
+
+static bool IsValidQuantDtypeTuple(op::DataType xDtype, op::DataType scalesDtype, const aclTensor* zeroPoints)
+{
+    if (zeroPoints == nullptr) {
+        return (xDtype == op::DataType::DT_FLOAT16 &&
+                (scalesDtype == op::DataType::DT_FLOAT16 || scalesDtype == op::DataType::DT_FLOAT)) ||
+               (xDtype == op::DataType::DT_BF16 &&
+                (scalesDtype == op::DataType::DT_BF16 || scalesDtype == op::DataType::DT_FLOAT)) ||
+               (xDtype == op::DataType::DT_FLOAT && scalesDtype == op::DataType::DT_FLOAT);
+    }
+    auto zpDtype = zeroPoints->GetDataType();
+    return (xDtype == op::DataType::DT_FLOAT16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_INT32) ||
+           (xDtype == op::DataType::DT_BF16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_INT32) ||
+           (xDtype == op::DataType::DT_FLOAT && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_FLOAT) ||
+           (xDtype == op::DataType::DT_FLOAT16 && scalesDtype == op::DataType::DT_FLOAT16 &&
+            zpDtype == op::DataType::DT_FLOAT16) ||
+           (xDtype == op::DataType::DT_BF16 && scalesDtype == op::DataType::DT_BF16 &&
+            zpDtype == op::DataType::DT_BF16) ||
+           (xDtype == op::DataType::DT_FLOAT16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_FLOAT) ||
+           (xDtype == op::DataType::DT_BF16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_FLOAT);
+}
 
 static bool IsSocVersion310P()
 {
@@ -387,6 +417,7 @@ static aclnnStatus CheckParams(AddRmsNormQuantV2InputTensor& inputTensor, AddRms
                   ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckOutputDtypeValid(outputTensor.y1Out, outputTensor.y2Out, outputTensor.xOut),
                   ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckDtypeCombinationV2(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID);
 
         // 950: shape consistency checks
         CHECK_RET(CheckShapeSameWithX(inputTensor.x1, inputTensor.x2, outputTensor.y1Out, outputTensor.y2Out,
@@ -518,6 +549,58 @@ static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsN
     return true;
 }
 
+static bool CheckDtypeCombinationV2(const AddRmsNormQuantV2InputTensor& inputTensor,
+                                    const AddRmsNormQuantV2OutputTensor& outputTensor)
+{
+    auto x1Dtype = inputTensor.x1->GetDataType();
+    auto scales1Dtype = inputTensor.scales1->GetDataType();
+    // 两路输出共用同一个 kernel 输出模板类型，dstType 仅取自 y1，因此 y1/y2 必须同 dtype。
+    if (nullptr != outputTensor.y2Out && outputTensor.y1Out->GetDataType() != outputTensor.y2Out->GetDataType()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dtypes of y1 and y2 should be the same, but got %s and %s.",
+                op::ToString(outputTensor.y1Out->GetDataType()).GetString(),
+                op::ToString(outputTensor.y2Out->GetDataType()).GetString());
+        return false;
+    }
+    if (nullptr != inputTensor.scales2Optional) {
+        auto scales2Dtype = inputTensor.scales2Optional->GetDataType();
+        if (scales2Dtype != scales1Dtype) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dtypes of scales1 and scales2 should be the same, but got %s and %s.",
+                    op::ToString(scales1Dtype).GetString(), op::ToString(scales2Dtype).GetString());
+            return false;
+        }
+    }
+    if (nullptr != inputTensor.betaOptional && inputTensor.betaOptional->GetDataType() != x1Dtype) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dtype of beta should be the same as x1, x1 is %s, beta is %s.",
+                op::ToString(x1Dtype).GetString(), op::ToString(inputTensor.betaOptional->GetDataType()).GetString());
+        return false;
+    }
+    if (!IsValidQuantDtypeTuple(x1Dtype, scales1Dtype, inputTensor.zeroPoints1Optional) ||
+        (inputTensor.zeroPoints2Optional != nullptr &&
+         !IsValidQuantDtypeTuple(x1Dtype, scales1Dtype, inputTensor.zeroPoints2Optional))) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Unsupported quantization dtype tuple: x=%s, scales=%s, zeroPoints1=%s, zeroPoints2=%s.",
+                op::ToString(x1Dtype).GetString(), op::ToString(scales1Dtype).GetString(),
+                inputTensor.zeroPoints1Optional == nullptr ?
+                    "null" :
+                    op::ToString(inputTensor.zeroPoints1Optional->GetDataType()).GetString(),
+                inputTensor.zeroPoints2Optional == nullptr ?
+                    "null" :
+                    op::ToString(inputTensor.zeroPoints2Optional->GetDataType()).GetString());
+        return false;
+    }
+    if (inputTensor.zeroPoints1Optional != nullptr && inputTensor.zeroPoints2Optional != nullptr &&
+        inputTensor.zeroPoints1Optional->GetDataType() != inputTensor.zeroPoints2Optional->GetDataType()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The dtypes of zeroPoints1 and zeroPoints2 should be the same, but got %s and %s.",
+                op::ToString(inputTensor.zeroPoints1Optional->GetDataType()).GetString(),
+                op::ToString(inputTensor.zeroPoints2Optional->GetDataType()).GetString());
+        return false;
+    }
+    return true;
+}
+
+// 注意：不在此处对 view format 做 ND 硬校验。接口文档约定"所有输入输出Tensor的数据格式推荐使用ND格式，
+// 其他数据格式会由框架默认转换成ND格式进行处理"，提前拒绝非 ND 会破坏该契约。
 static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor)
 {
     OP_CHECK_MAX_DIM(inputTensor.x1, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -573,6 +656,13 @@ static aclnnStatus CheckParamsV2(AddRmsNormQuantV2InputTensor& inputTensor, AddR
 
     // 1. 检查输入/输出的数据类型是否合法
     CHECK_RET(CheckDtypeValidV2(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID);
+
+    if (IsSocVersion950()) {
+        // 950: 检查输入/输出的数据类型组合是否合法
+        // scales2 缺失、zeroPoints2 存在为合法组合（binary.json 有 112 条已编译 binary），
+        // zeroPoints2 的 dtype 由 (x1, scales1, zp2) 元组约束，已由 CheckDtypeCombinationV2 覆盖。
+        CHECK_RET(CheckDtypeCombinationV2(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID);
+    }
 
     // 2. 检查输入/输出的shape大小
     CHECK_RET(CheckShapeDimV2(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID);
@@ -743,6 +833,13 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(const aclTensor* x1, const ac
     AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2OutputTensor outputTensor = {y1Out, y2Out, rmsNormOut, xOut};
     CHECK_RET(AddRmsNormQuantV2ACLNN::SimpleCheckNotNull(inputTensorOri, outputTensor), ACLNN_ERR_PARAM_NULLPTR);
     AddRmsNormQuantV2ACLNN::SpecialTransform(inputTensorOri, uniqueExecutorForV2.get());
+
+    // 空tensor 会在下面直接成功返回，因此 dtype 组合校验必须前置到这里，
+    // 否则非法 dtype 组合在空 tensor 场景下会被静默放行。
+    if (AddRmsNormQuantV2ACLNN::IsSocVersion950()) {
+        CHECK_RET(AddRmsNormQuantV2ACLNN::CheckDtypeCombinationV2(inputTensorOri, outputTensor),
+                  ACLNN_ERR_PARAM_INVALID);
+    }
 
     // 支持空tensor
     bool anyEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();

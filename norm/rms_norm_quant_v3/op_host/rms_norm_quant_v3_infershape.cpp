@@ -12,13 +12,14 @@
  * \file rms_norm_quant_v3_infershape.cpp
  * \brief
  */
-#include <algorithm>
+#include <utility>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
 
 static constexpr int INPUT_X_IDX = 0;
 static constexpr int INPUT_GAMMA_IDX = 1;
+static constexpr int INPUT_BETA_IDX = 6;
 static constexpr int OUTPUT_Y1_IDX = 0;
 static constexpr int OUTPUT_Y2_IDX = 1;
 static constexpr int OUTPUT_RSTD_IDX = 2;
@@ -29,8 +30,31 @@ using namespace ge;
 using namespace Ops::Base;
 
 namespace ops {
-static const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2,
-                                                                  DT_FLOAT8_E4M3FN};
+static ge::graphStatus CheckInt4LastDim(gert::InferShapeContext* context)
+{
+    auto* attrs = context->GetAttrs();
+    const int32_t* dstType = attrs == nullptr ? nullptr : attrs->GetAttrPointer<int32_t>(ATTR_INDEX_OF_DST_TYPE);
+    if (dstType == nullptr || static_cast<ge::DataType>(*dstType) != ge::DT_INT4) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const std::pair<int, const char*> inputInfo[] = {
+        {INPUT_X_IDX, "x"}, {INPUT_GAMMA_IDX, "gamma"}, {INPUT_BETA_IDX, "beta"}};
+    for (const auto& item : inputInfo) {
+        const gert::Shape* shape = item.first == INPUT_BETA_IDX ? context->GetOptionalInputShape(item.first) :
+                                                                  context->GetInputShape(item.first);
+        if (shape == nullptr || IsUnknownRank(*shape)) {
+            continue;
+        }
+        // scalar 在 tiling 中会被 EnsureNotScalar 归一成 {1}，逻辑末维为 1，同样不满足 INT4 两元素一字节的打包要求
+        int64_t lastDim = shape->GetDimNum() == 0 ? 1 : shape->GetDim(shape->GetDimNum() - 1);
+        if (lastDim >= 0 && lastDim % 2 != 0) {
+            OP_LOGE(context, "The last dimension of %s must be even when dst_type is int4, but got %ld.", item.second,
+                    lastDim);
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
 static ge::graphStatus InferShape4RmsNormQuantV3(gert::InferShapeContext* context)
 {
@@ -38,6 +62,9 @@ static ge::graphStatus InferShape4RmsNormQuantV3(gert::InferShapeContext* contex
 
     const gert::Shape* xShape = context->GetInputShape(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    if (CheckInt4LastDim(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     const gert::Shape* gammaShape = context->GetInputShape(INPUT_GAMMA_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, gammaShape);
 
@@ -86,34 +113,5 @@ static ge::graphStatus InferShape4RmsNormQuantV3(gert::InferShapeContext* contex
     return GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataType4RmsNormQuantV3(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context, "Begin to do InferDataType4RmsNormQuantV3");
-    ge::DataType yDtype = ge::DT_INT8;
-    bool rstdEnable = false;
-    auto* attrs = context->GetAttrs();
-    if (attrs != nullptr) {
-        const int32_t* pDstDtype = attrs->GetAttrPointer<int32_t>(ATTR_INDEX_OF_DST_TYPE);
-        if (pDstDtype != nullptr) {
-            int32_t dstDtype = *pDstDtype;
-            yDtype = static_cast<ge::DataType>(dstDtype);
-            OP_CHECK_IF(std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
-                        OP_LOGE(context, "attr dst_type only support int8, int4, hifloat8, float8_e5m2, float8_e4m3fn"),
-                        return ge::GRAPH_FAILED);
-        }
-        const bool* outputRstdPtr = attrs->GetAttrPointer<bool>(ATTR_INDEX_OF_OUTPUT_RSTD);
-        if (outputRstdPtr != nullptr) {
-            rstdEnable = *outputRstdPtr;
-        }
-    }
-    context->SetOutputDataType(OUTPUT_Y1_IDX, yDtype);
-    context->SetOutputDataType(OUTPUT_Y2_IDX, yDtype);
-    if (rstdEnable) {
-        context->SetOutputDataType(OUTPUT_RSTD_IDX, ge::DT_FLOAT);
-    }
-    OP_LOGD(context, "End to do InferDataType4RmsNormQuantV3");
-    return GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(RmsNormQuantV3).InferShape(InferShape4RmsNormQuantV3).InferDataType(InferDataType4RmsNormQuantV3);
+IMPL_OP_INFERSHAPE(RmsNormQuantV3).InferShape(InferShape4RmsNormQuantV3);
 } // namespace ops

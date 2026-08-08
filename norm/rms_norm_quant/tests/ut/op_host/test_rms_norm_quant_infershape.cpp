@@ -100,35 +100,3 @@ TEST_F(RmsNormAtb, RmsNormQuant_infershape_failed_in_dim)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
-
-TEST_F(RmsNormAtb, RmsNormQuant_inferdtype)
-{
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormQuant"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormQuant")->infer_datatype;
-    ASSERT_NE(data_type_func, nullptr);
-    ge::DataType dbf16 = ge::DT_BF16;
-    ge::DataType dint8 = ge::DT_INT8;
-
-    auto context_holder = gert::InferDataTypeContextFaker()
-                              .IrInputNum(5)
-                              .NodeIoNum(5, 1)
-                              .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeInputTd(3, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeInputTd(4, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)},
-                                          {"gemma_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                          {"high_precision_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                          {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}})
-                              .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .InputDataTypes({&dbf16, &dbf16, &dbf16, &dbf16, &dint8}) // &dbf16, &dint8
-                              .OutputDataTypes({&dint8})
-                              .Build();
-
-    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-    EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-    ASSERT_NE(context, nullptr);
-
-    EXPECT_EQ(context->GetOutputDataType(0), dint8);
-}
