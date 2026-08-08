@@ -265,7 +265,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::CopyIn()
 {
     LocalTensor<T> gradInputLocal = gradInputQue_.AllocTensor<T>();
     int64_t gradInputGmOffset = highAxisGradInputOffset_ + hAxisGradInputOffset_ + wAxisGradInputOffset_;
-    MultiCopyLoopInfo<NDDMA_DIMS> loopInfo;
+    NdDmaLoopInfo<NDDMA_DIMS> loopInfo;
     loopInfo.loopSize[0] = wGradInputActual_;
     loopInfo.loopSize[1] = hGradInputActual_;
     loopInfo.loopSize[2] = highAxisActual_;
@@ -278,8 +278,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::CopyIn()
     loopInfo.loopDstStride[1] = wGradInputActual_;
     loopInfo.loopDstStride[2] = wGradInputActual_ * hGradInputActual_;
 
-    static constexpr MultiCopyConfig config = {false};
-    MultiCopyParams<T, NDDMA_DIMS> paramsMain = {loopInfo};
+    static constexpr NdDmaConfig config = {false};
+    NdDmaParams<T, NDDMA_DIMS> paramsMain = {loopInfo};
     DataCopy<T, NDDMA_DIMS, config>(gradInputLocal, gradInputGm_[gradInputGmOffset], paramsMain);
     gradInputQue_.EnQue(gradInputLocal);
 }
@@ -380,8 +380,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::CalAndCopyGradI
     AscendC::MicroAPI::Mins(gradKernelKernelEdIdx, gradKernelKernelEdIdx, idxAxisIndex * idxInner + idxOutputActual,
                             allMaskIndex);
     AscendC::MicroAPI::Adds(gradKernelKernelEdIdx, gradKernelKernelEdIdx, -idxAxisIndex * idxInner, allMaskIndex);
-    AscendC::MicroAPI::DataCopy(gmStAddr, gradKernelKernelStIdx, allMaskIndex);
-    AscendC::MicroAPI::DataCopy(gmEdAddr, gradKernelKernelEdIdx, allMaskIndex);
+    AscendC::MicroAPI::StoreAlign(gmStAddr, gradKernelKernelStIdx, allMaskIndex);
+    AscendC::MicroAPI::StoreAlign(gmEdAddr, gradKernelKernelEdIdx, allMaskIndex);
 }
 
 template <typename T, typename INDEX>
@@ -420,9 +420,9 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::CalAndCopyGradI
         AscendC::MicroAPI::Duplicate(gradInputWValueConstReg, INDEX(wGradInputActual_));
         CalGradInputGMHW(gradInputUbIdx, gradInputHigh, gradInputH, gradInputW, gradInputHWValueConstReg,
                          gradInputWValueConstReg, allMaskIndex);
-        AscendC::MicroAPI::DataCopy(gmHighIdxAddr, gradInputHigh, allMaskIndex);
-        AscendC::MicroAPI::DataCopy(gmStHAddr, gradInputH, allMaskIndex);
-        AscendC::MicroAPI::DataCopy(gmStWAddr, gradInputW, allMaskIndex);
+        AscendC::MicroAPI::StoreAlign(gmHighIdxAddr, gradInputHigh, allMaskIndex);
+        AscendC::MicroAPI::StoreAlign(gmStHAddr, gradInputH, allMaskIndex);
+        AscendC::MicroAPI::StoreAlign(gmStWAddr, gradInputW, allMaskIndex);
     }
     __VEC_SCOPE__
     {
@@ -430,7 +430,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::CalAndCopyGradI
             allMaskIndex = AscendC::MicroAPI::CreateMask<INDEX, AscendC::MicroAPI::MaskPattern::ALL>();
 
         AscendC::MicroAPI::RegTensor<INDEX> gradInputH;
-        AscendC::MicroAPI::DataCopy(gradInputH, gmStHAddr);
+        AscendC::MicroAPI::LoadAlign(gradInputH, gmStHAddr);
 
         AscendC::MicroAPI::RegTensor<INDEX> gradKernelSize;
         AscendC::MicroAPI::Duplicate(gradKernelSize, INDEX(1));
@@ -444,7 +444,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::CalAndCopyGradI
                                          gradKernelKernelEdIdx, gradInputH, gradKernelKernelMulTemp, gradKernelSize,
                                          gmStHAddr, gmEdHAddr, hOutput, hGradInput, hAxisIndex, hOutputInner,
                                          hOutputActual, allMaskIndex);
-        AscendC::MicroAPI::DataCopy(gmKernelSizeAddr, gradKernelSize, allMaskIndex);
+        AscendC::MicroAPI::StoreAlign(gmKernelSizeAddr, gradKernelSize, allMaskIndex);
     }
     __VEC_SCOPE__
     {
@@ -452,10 +452,10 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::CalAndCopyGradI
             allMaskIndex = AscendC::MicroAPI::CreateMask<INDEX, AscendC::MicroAPI::MaskPattern::ALL>();
 
         AscendC::MicroAPI::RegTensor<INDEX> gradInputW;
-        AscendC::MicroAPI::DataCopy(gradInputW, gmStWAddr);
+        AscendC::MicroAPI::LoadAlign(gradInputW, gmStWAddr);
 
         AscendC::MicroAPI::RegTensor<INDEX> gradKernelSize;
-        AscendC::MicroAPI::DataCopy(gradKernelSize, gmKernelSizeAddr);
+        AscendC::MicroAPI::LoadAlign(gradKernelSize, gmKernelSizeAddr);
         AscendC::MicroAPI::RegTensor<INDEX> gradKernelKernelStIdx;
         AscendC::MicroAPI::RegTensor<INDEX> gradKernelKernelEdIdx;
         AscendC::MicroAPI::RegTensor<INDEX> gradKernelRegConstBig;
@@ -466,7 +466,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::CalAndCopyGradI
                                          gradKernelKernelEdIdx, gradInputW, gradKernelKernelMulTemp, gradKernelSize,
                                          gmStWAddr, gmEdWAddr, wOutput, wGradInput, wAxisIndex, wOutputInner,
                                          wOutputActual, allMaskIndex);
-        AscendC::MicroAPI::DataCopy(gmKernelSizeAddr, gradKernelSize, allMaskIndex);
+        AscendC::MicroAPI::StoreAlign(gmKernelSizeAddr, gradKernelSize, allMaskIndex);
     }
 }
 
@@ -484,10 +484,10 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::GatherCopyGradU
         AscendC::MicroAPI::Cast<int32_t, int64_t, castTraitI64I32>(gradOutputUBIdxI32, gradOutputUBIdx, allMask);
         AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdxI32,
                                 (AscendC::MicroAPI::RegTensor<int64_t>&)gradOutputUBIdxI32);
-        AscendC::MicroAPI::DataCopyGather(gradOutputUbValue, yAddr,
+        AscendC::MicroAPI::Gather(gradOutputUbValue, yAddr,
                                           (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdxI32, pregU32);
     } else {
-        AscendC::MicroAPI::DataCopyGather(gradOutputUbValue, yAddr,
+        AscendC::MicroAPI::Gather(gradOutputUbValue, yAddr,
                                           (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
     }
 }
@@ -506,10 +506,10 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::ScatterCopyGrad
         AscendC::MicroAPI::Cast<int32_t, int64_t, castTraitI64I32>(gradOutputUBIdxI32, gradOutputUBIdx, allMask);
         AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdxI32,
                                 (AscendC::MicroAPI::RegTensor<int64_t>&)gradOutputUBIdxI32);
-        AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue,
+        AscendC::MicroAPI::Scatter(yAddr, gradOutputUbValue,
                                            (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdxI32, pregU32);
     } else {
-        AscendC::MicroAPI::DataCopyScatter(yAddr, gradOutputUbValue,
+        AscendC::MicroAPI::Scatter(yAddr, gradOutputUbValue,
                                            (AscendC::MicroAPI::RegTensor<uint32_t>&)gradOutputUBIdx, pregU32);
     }
 }
@@ -618,22 +618,22 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::DoGradInputAccU
                     AscendC::MicroAPI::UnalignReg u1;
                     auto yAddrSrcUnalign = yAddr + highHWOffset;
                     auto yAddrDstUnalign = yAddr + highHWOffset;
-                    AscendC::MicroAPI::DataCopyUnAlignPre(u0, yAddrSrcUnalign);
+                    AscendC::MicroAPI::LoadUnAlignPre(u0, yAddrSrcUnalign);
                     for (uint16_t wloopIdx = 0; wloopIdx < wloopCount; ++wloopIdx) {
-                        AscendC::MicroAPI::DataCopyUnAlign(gradOutputUbValue, u0, yAddrSrcUnalign, vlFullSize);
+                        AscendC::MicroAPI::LoadUnAlign(gradOutputUbValue, u0, yAddrSrcUnalign, vlFullSize);
                         AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue,
                                                 static_cast<COMPUTE_TYPE>(gradInputValue), pregU32);
-                        AscendC::MicroAPI::DataCopyUnAlign(yAddrDstUnalign, gradOutputUbValue, u1, vlFullSize);
+                        AscendC::MicroAPI::StoreUnAlign(yAddrDstUnalign, gradOutputUbValue, u1, vlFullSize);
                     }
-                    AscendC::MicroAPI::DataCopyUnAlignPost(yAddrDstUnalign, u1, 0);
+                    AscendC::MicroAPI::StoreUnAlignPost(yAddrDstUnalign, u1, 0);
 
                     highHWOffset += wloopCount * vlFullSize;
                     auto yAddrUnalign = yAddr + highHWOffset;
-                    AscendC::MicroAPI::DataCopyUnAlignPre(u0, yAddrUnalign);
-                    AscendC::MicroAPI::DataCopyUnAlign(gradOutputUbValue, u0, yAddrUnalign);
+                    AscendC::MicroAPI::LoadUnAlignPre(u0, yAddrUnalign);
+                    AscendC::MicroAPI::LoadUnAlign(gradOutputUbValue, u0, yAddrUnalign);
                     DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, wloopCountTail);
-                    AscendC::MicroAPI::DataCopyUnAlign(yAddrUnalign, gradOutputUbValue, u1, wloopCountTail);
-                    AscendC::MicroAPI::DataCopyUnAlignPost(yAddrUnalign, u1, wloopCountTail);
+                    AscendC::MicroAPI::StoreUnAlign(yAddrUnalign, gradOutputUbValue, u1, wloopCountTail);
+                    AscendC::MicroAPI::StoreUnAlignPost(yAddrUnalign, u1, wloopCountTail);
                 }
             }
         } else if (gradKernelH * gradKernelW * DOUBLE * sizeof(COMPUTE_TYPE) > V_REG_SIZE) {
@@ -747,7 +747,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::DoAllGradInputP
 
             AscendC::MicroAPI::RegTensor<INDEX> kernelSize;
             AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> kernelSizeF32;
-            AscendC::MicroAPI::DataCopy(kernelSize, gmKernelSizeAddr);
+            AscendC::MicroAPI::LoadAlign(kernelSize, gmKernelSizeAddr);
             AscendC::MicroAPI::MaskReg
                 allMaskU = AscendC::MicroAPI::CreateMask<INDEX, AscendC::MicroAPI::MaskPattern::ALL>();
 
@@ -755,7 +755,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::DoAllGradInputP
             AscendC::MicroAPI::Pack((AscendC::MicroAPI::RegTensor<uint32_t>&)kernelSizeF32,
                                     (AscendC::MicroAPI::RegTensor<uint64_t>&)kernelSizeF32);
             AscendC::MicroAPI::Div(gradInputUbValue, gradInputUbValue, kernelSizeF32, allMaskU32);
-            AscendC::MicroAPI::DataCopy(gmGradInputF32Addr, gradInputUbValue, allMaskU32);
+            AscendC::MicroAPI::StoreAlign(gmGradInputF32Addr, gradInputUbValue, allMaskU32);
         }
     } else {
         __VEC_SCOPE__
@@ -768,11 +768,11 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::DoAllGradInputP
 
             AscendC::MicroAPI::RegTensor<INDEX> kernelSize;
             AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> kernelSizeF32;
-            AscendC::MicroAPI::DataCopy(kernelSize, gmKernelSizeAddr);
+            AscendC::MicroAPI::LoadAlign(kernelSize, gmKernelSizeAddr);
 
             AscendC::MicroAPI::Cast<COMPUTE_TYPE, INDEX, castTraitI32TF32>(kernelSizeF32, kernelSize, allMaskU32);
             AscendC::MicroAPI::Div(gradInputUbValue, gradInputUbValue, kernelSizeF32, allMaskU32);
-            AscendC::MicroAPI::DataCopy(gmGradInputF32Addr, gradInputUbValue, allMaskU32);
+            AscendC::MicroAPI::StoreAlign(gmGradInputF32Addr, gradInputUbValue, allMaskU32);
         }
     }
     PIPE_V_S();
