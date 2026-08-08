@@ -278,8 +278,8 @@ static __aicore__ inline void LoadL0c2GmBaseNUndividedNz2DHWCN(Intf* self,
         int64_t dstCinOffset = (self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
                                 baseNAlignLength * baseCin * self->ctx.tiling_->cout;
 
-        int64_t dstBaseNOffset = dstOffset + dstDkOffset + dstCinOffset + 
-                                 self->ctx.head_ * self->ctx.cinG_ * self->ctx.tiling_->cout + 
+        int64_t dstBaseNOffset = dstOffset + dstDkOffset + dstCinOffset +
+                                 self->ctx.head_ * self->ctx.cinG_ * self->ctx.tiling_->cout +
                                  j * baseCin * self->ctx.tiling_->cout;
         AscendC::Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstBaseNOffset], l0c[srcOffset],
                                                                        fixPipeParams);
