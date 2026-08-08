@@ -731,10 +731,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
 #ifdef QBMM_V200_DEBUG
             /* P4: L0C after Mmad (desc=12, 32 int32). Expect: 32× -128
-             * (rows 0/1 c0 cols 0..15). MUST stay the last dump point. */
+             * (rows 0/1 c0 cols 0..15). MUST stay the last dump point.
+             * desc=30: core 1 (odd cores output 0 in final y, suspect workspace). */
             if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
                 AscendC::PipeBarrier<PIPE_ALL>();
                 DumpTensor(l0c, 12, 32);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+            if (GetBlockIdx() == 1 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(l0c, 30, 32);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
 #endif
@@ -786,10 +792,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             if (loopK == 0) {
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb, curSingleM * curSingleN);
 #ifdef QBMM_V200_DEBUG
-                /* P6: workspace mmOut after MTE3 write (desc=14, 8 half). Expect: -128.0. */
+                /* P6: workspace mmOut after MTE3 write (desc=14, 8 half). Expect: -128.0.
+                 * desc=31: core 1. */
                 if (GetBlockIdx() == 0 && cubeCount_ == 0) {
                     AscendC::PipeBarrier<PIPE_ALL>();
                     DumpTensor(mmOutGlobal_[workSpaceOffset], 14, 8);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+                if (GetBlockIdx() == 1 && cubeCount_ == 0) {
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    DumpTensor(mmOutGlobal_[workSpaceOffset], 31, 8);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
 #endif
@@ -923,6 +935,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         DumpTensor(buffer1_, 15, 16);   /* Cast 后 buffer1_ (行0=high×1, 期望 -128) */
         DumpTensor(buffer2_, 16, 16);   /* Muls×16 后 (期望 -2048) */
         DumpTensor(buffer3_, 17, 16);   /* Add 合并后 (期望 -2176) */
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+    if (GetBlockIdx() == 1 && vecCount_ == 1) {
+        AscendC::PipeBarrier<PIPE_ALL>();
+        DumpTensor(mmOutInUb, 32, 16);  /* core 1 读回的 mmOut 输入 (期望 -128) */
+        DumpTensor(buffer3_, 33, 16);   /* core 1 Add 合并后 (期望 -2176) */
         AscendC::PipeBarrier<PIPE_ALL>();
     }
 #endif
