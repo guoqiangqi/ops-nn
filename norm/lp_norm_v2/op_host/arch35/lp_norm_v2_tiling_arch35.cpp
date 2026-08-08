@@ -24,8 +24,19 @@
 #include "norm/lp_norm_v2/op_kernel/arch35/lp_norm_v2_dag.h"
 #include "norm/lp_norm_v2/op_kernel/arch35/lp_norm_v2_tiling_key.h"
 
+#include <cstdlib>
+
 namespace optiling {
 using namespace LpNormV2;
+namespace {
+constexpr char BATCH_INVARIANT_ENV[] = "VLLM_BATCH_INVARIANT";
+
+bool IsBatchInvariantEnabled()
+{
+    const char* value = std::getenv(BATCH_INVARIANT_ENV);
+    return value != nullptr && value[0] == '1' && value[1] == '\0';
+}
+}  // namespace
 
 static const int32_t ATTR_INDEX_P = 0;
 static const int32_t ATTR_INDEX_AXIS = 1;
@@ -43,7 +54,6 @@ constexpr float FLT_EPSILON = 1e-6f;
 static const int64_t EMPTY_SHAPE_DIM_NUM_ONE = 1;
 
 static const int32_t REDUCE_AXIS_ONE = 1;
-static constexpr int32_t BATCH_INVARIANT_LEVEL = 3;
 
 // 实现与 Python math_isclose_impl 类似功能的函数
 static bool Isclose(float a, float b, float rel_tol = FLT_EPSILON, float abs_tol = 0.0f)
@@ -241,9 +251,8 @@ bool LpNormV2Tiling::ChechReduceAxisIsOne()
 ge::graphStatus LpNormV2Tiling::TilingReduce(const ReduceOpCompileInfo* compileInfo)
 {
     ReduceOpInputParam opInput;
-    // 获取确定性级别，如果为3开启batch一致性
-    key_.reduceTiling.batchInvariant = tilingContext_->GetDeterministicLevel() == BATCH_INVARIANT_LEVEL;
-    OP_LOGD(tilingContext_->GetNodeName(), "deterministic_level=%d", tilingContext_->GetDeterministicLevel());
+    key_.reduceTiling.batchInvariant = IsBatchInvariantEnabled();
+    OP_LOGD(tilingContext_->GetNodeName(), "%s=%d", BATCH_INVARIANT_ENV, key_.reduceTiling.batchInvariant);
     OP_CHECK_IF((ReduceOpTmpl::GetInputParam(tilingContext_, opInput, 0, key_.reduceTiling) == ge::GRAPH_FAILED),
                 OP_LOGE(tilingContext_->GetNodeName(), "ReduceOp get x input failed"), return ge::GRAPH_FAILED);
 
