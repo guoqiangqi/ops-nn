@@ -430,9 +430,6 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         if (b1DoubleBuf) {
             self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, bMatrixByteSize);
         }
-        if ASCEND_IS_AIC_SCALAR {
-            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
-        }
     }
 
     if ASCEND_IS_AIC_SCALAR {
@@ -456,15 +453,11 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-        if (unlikely(hasBias)) {
-            if (!biasL1Inited) {
-                InitBiasTque(self);
-            }
-        }
-        if (!scaleL1Inited) {
-            InitScaleTque(self);
-        }
-    }
+         if (unlikely(hasBias)) {	 
+             InitBiasTque(self);	 
+         }	 
+         InitScaleTque(self); 
+     }
 
     InitUbByteSize(self);
 }
