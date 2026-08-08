@@ -2151,6 +2151,34 @@ static aclnnStatus GenConvMmDwInputBy1x1Mode(BatchMatmulInput& batchMmInput,
     return ACLNN_SUCCESS;
 }
 
+static aclnnStatus GenConvMmDwInputBy1x1BatchNMode(BatchMatmulInput& batchMmInput,
+                                                   ConvolutionBackwardInputTensor& inputTensor, aclOpExecutor* executor)
+{
+    // 1x1x1 kernel + batch>1 场景下，dw 可转为 3D batch matmul：
+    // gradOutput [N, Co, D, H, W] -> [N, Co, D*H*W]，作为左矩阵(不转置)
+    // input       [N, Cin, D, H, W] -> [N, Cin, D*H*W]，作为右矩阵(转置)
+    // matmul 输出 [N, Co, Cin] -> ReduceSum(0) -> [Co, Cin]，对应 gradWeight [Co, Cin, 1, 1, 1]
+    auto gradOutput = inputTensor.gradOutput;
+    auto input = inputTensor.input;
+    op::Shape gradOutputShape3d = op::Shape({gradOutput->GetViewShape()[0], gradOutput->GetViewShape()[1],
+                                             CalcCountByAxisVec(gradOutput->GetViewShape(), {2, 3, 4})});
+    auto gradOutput3d = ViewWithShape(gradOutput, gradOutputShape3d, executor);
+    CHECK_RET(gradOutput3d != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto gradOutputND = l0op::ReFormat(gradOutput3d, op::Format::FORMAT_ND);
+
+    op::Shape inputShape3d = op::Shape(
+        {input->GetViewShape()[0], input->GetViewShape()[1], CalcCountByAxisVec(input->GetViewShape(), {2, 3, 4})});
+    auto input3d = ViewWithShape(input, inputShape3d, executor);
+    CHECK_RET(input3d != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto inputND = l0op::ReFormat(input3d, op::Format::FORMAT_ND);
+
+    batchMmInput.leftData = gradOutputND;
+    batchMmInput.isLeftTranspose = false;
+    batchMmInput.rightData = inputND;
+    batchMmInput.isRightTranspose = true;
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus GenConvMmDwOutputByMode(aclTensor*& mmDwOutput, ConvolutionBackwardResult& outputTensor,
                                            aclOpExecutor* executor)
 {
@@ -2198,6 +2226,47 @@ static aclnnStatus CalculateConv3DBackwardDwByMmMode(ConvolutionBackwardInputTen
     OP_CHECK(gradWeightNND != nullptr,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ExecBatchMatmulOp for 3ddw return nullptr."),
              return ACLNN_ERR_INNER_NULLPTR);
+
+    auto gradWeightNCDHW = ViewWithShape(gradWeightNND, outputTensor.gradWeight->GetViewShape(), executor);
+    CHECK_RET(gradWeightNCDHW != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    gradWeightNCDHW = l0op::ReFormat(gradWeightNCDHW, op::Format::FORMAT_NCDHW);
+
+    OP_LOGD("gradWeightNCDHW: %s", gradWeightNCDHW->ToString().GetString());
+    CHECK_RET(OutputPostProcess(outputTensor.gradWeight, gradWeightNCDHW, "gradWeight", params.groups, executor) ==
+                  ACLNN_SUCCESS,
+              ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CalculateConv3DBackwardDw1x1BatchNByMm(ConvolutionBackwardInputTensor& inputTensor,
+                                                          ConvolutionBackwardResult& outputTensor,
+                                                          ConvolutionBackwardParams& params, aclOpExecutor* executor,
+                                                          [[maybe_unused]] Conv3DBp2MmMode conv2MmMode)
+{
+    OP_LOGI("Enter 1x1 dw batchN matmul optimization path");
+    BatchMatmulInput batchMmInput;
+    auto status = GenConvMmDwInputBy1x1BatchNMode(batchMmInput, inputTensor, executor);
+    CHECK_RET(status == ACLNN_SUCCESS, status);
+
+    OP_LOGD("Enter backprop filter calculate with batchN matmul mode");
+    aclTensor* mmDwOutput = nullptr;
+    status = GenConvMmDwOutputByMode(mmDwOutput, outputTensor, executor);
+    if (status != ACLNN_SUCCESS) {
+        OP_LOGD("GenConvMmDwOutputByMode False");
+        return status;
+    }
+    auto gradWeightNND = ExecBatchMatmulOp(batchMmInput.leftData, batchMmInput.rightData, mmDwOutput,
+                                           batchMmInput.isLeftTranspose, batchMmInput.isRightTranspose,
+                                           params.cubeMathType, executor);
+    OP_CHECK(gradWeightNND != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ExecBatchMatmulOp for 1x1 dw batchN return nullptr."),
+             return ACLNN_ERR_INNER_NULLPTR);
+
+    int64_t reduceAxes[] = {0};
+    aclIntArray* reduceDims = executor->AllocIntArray(reduceAxes, sizeof(reduceAxes) / sizeof(reduceAxes[0]));
+    CHECK_RET(reduceDims != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    gradWeightNND = l0op::ReduceSumOp(gradWeightNND, reduceDims, true, executor);
+    CHECK_RET(gradWeightNND != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto gradWeightNCDHW = ViewWithShape(gradWeightNND, outputTensor.gradWeight->GetViewShape(), executor);
     CHECK_RET(gradWeightNCDHW != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -2373,6 +2442,48 @@ static bool Is1x1DwTransToMm(const ConvolutionBackwardInputTensor& inputTensor, 
     return true;
 }
 
+static bool Is1x1DwBatchNTransToMm(const ConvolutionBackwardInputTensor& inputTensor,
+                                   const ConvolutionBackwardParams& params)
+{
+    // only support ASCEND950
+    if (!(Ops::NN::AclnnUtil::IsRegbase())) {
+        return false;
+    }
+    op::Shape weightShape = inputTensor.weight->GetViewShape();
+    // 5D NCDHW weight + 1x1x1 kernel
+    if (weightShape.GetDimNum() != 5 || weightShape[2] != 1 || weightShape[3] != 1 || weightShape[4] != 1) {
+        return false;
+    }
+    // batch>1
+    if (inputTensor.input->GetViewShape()[0] <= 1) {
+        return false;
+    }
+    // groups=1
+    if (params.groups != 1) {
+        return false;
+    }
+    // stride=1
+    if ((*params.stride)[CONV3D_ATTR_D_IDX] != 1 || (*params.stride)[CONV3D_ATTR_H_IDX] != 1 ||
+        (*params.stride)[CONV3D_ATTR_W_IDX] != 1) {
+        return false;
+    }
+    // pad=0
+    if ((*params.padding)[CONV3D_ATTR_D_IDX] != 0 || (*params.padding)[CONV3D_ATTR_H_IDX] != 0 ||
+        (*params.padding)[CONV3D_ATTR_W_IDX] != 0) {
+        return false;
+    }
+    // dilation=1
+    if ((*params.dilation)[CONV3D_ATTR_D_IDX] != 1 || (*params.dilation)[CONV3D_ATTR_H_IDX] != 1 ||
+        (*params.dilation)[CONV3D_ATTR_W_IDX] != 1) {
+        return false;
+    }
+    // 是否是超大shape,超过l2cache(128MB)进行拦截
+    if (IsGreaterL2CacheForDw1x1(inputTensor)) {
+        return false;
+    }
+    return true;
+}
+
 static aclnnStatus CalculateW1B1FmNDxByMm(ConvolutionBackwardInputTensor& inputTensor,
                                           ConvolutionBackwardResult& outputTensor, ConvolutionBackwardParams& params,
                                           aclOpExecutor* executor)
@@ -2433,7 +2544,11 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
     bool w1B1FmNDxTransToMmFlag = IsW1B1FmNDxTransToMm(inputTensor, params); // 判定条件函数
     bool w1B1FmNDwTransToMmFlag = Is1x1DwTransToMm(inputTensor, params);
     auto conv2MmMode = GetConv3DBp2MmMode(inputTensor, params);
-    if (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_NO_MM && !w1B1FmNDxTransToMmFlag && !w1B1FmNDwTransToMmFlag) {
+    // dw: 1x1x1 kernel + batch>1 + stride=1 + pad=0 + dilation=1 + groups=1场景
+    bool w1B1FmNDwBatchNTransToMmFlag = Is1x1DwBatchNTransToMm(inputTensor, params) &&
+                                        conv2MmMode != Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL;
+    if (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_NO_MM && !w1B1FmNDxTransToMmFlag && !w1B1FmNDwTransToMmFlag &&
+        !w1B1FmNDwBatchNTransToMmFlag) {
         return ACLNN_SUCCESS;
     }
     if ((*params.outputMask)[0]) {
@@ -2473,6 +2588,10 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
         }
         auto status = CalculateConv3DBackwardDwByMmMode(inputTensor, outputTensor, params, executor,
                                                         w1B1FmNDwTransToMmFlag);
+        CHECK_RET(status == ACLNN_SUCCESS, status);
+        conv3DBp2MatmulMask[1] = true;
+    } else if ((*params.outputMask)[1] && w1B1FmNDwBatchNTransToMmFlag) {
+        auto status = CalculateConv3DBackwardDw1x1BatchNByMm(inputTensor, outputTensor, params, executor, conv2MmMode);
         CHECK_RET(status == ACLNN_SUCCESS, status);
         conv3DBp2MatmulMask[1] = true;
     }
