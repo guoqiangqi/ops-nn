@@ -22,11 +22,9 @@ using namespace Ops::Base;
 using namespace ge;
 
 namespace optiling {
-constexpr int64_t R_MAX_VALUE = 16384;
 constexpr uint32_t CONST_ZERO = 0;
 constexpr uint32_t CONST_ONE = 1;
 constexpr uint32_t CONST_TWO = 2;
-constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint32_t LOG_2 = 2;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t RETAINED_SIZE_256 = 256;
@@ -37,13 +35,13 @@ bool RmsNormQuantV2RegbaseTilingFullLoad::IsCapable()
     tilingParams.rXDtypeAlign = Ops::Base::CeilAlign(
         tilingParams.r, tilingParams.xDtypeAlignNum); // r向上对齐到 一个Block能容纳x个数 的整数倍
     tilingParams.rAlign = Ops::Base::CeilAlign(tilingParams.r,
-                                               static_cast<int64_t>(BLOCK_SIZE)); // r向上对齐到 BlockSize 的整数倍
+                                               tilingParams.ubBlockSize); // r向上对齐到 UB BlockSize 的整数倍
     int64_t tmpPower = std::floor(std::log(tilingParams.rXDtypeAlign - 1) / std::log(LOG_2));
-    tilingParams.binaryAdd = std::pow(LOG_2, tmpPower); //二分累加折叠点
+    tilingParams.binaryAdd = std::pow(LOG_2, tmpPower); // 二分累加折叠点
 
     int64_t tmpUBSize = Ops::Base::CeilDiv(Ops::Base::CeilDiv(tilingParams.binaryAdd, tilingParams.vecLength),
-                                           static_cast<int64_t>(BLOCK_SIZE)) *
-                        BLOCK_SIZE;
+                                           tilingParams.ubBlockSize) *
+                        tilingParams.ubBlockSize;
 
     int64_t betaNum = tilingParams.hasBeta ? CONST_ONE : CONST_ZERO;
     int64_t scalesNum = tilingParams.hasScales2 ? CONST_TWO : CONST_ONE;
@@ -61,10 +59,11 @@ bool RmsNormQuantV2RegbaseTilingFullLoad::IsCapable()
                               r * zeroPointsNum * tilingParams.zeroPointDtypeSize) /
                              (DOUBLE_BUFFER * r * tilingParams.xDtypeSize + DOUBLE_BUFFER * r * yNum * yDtypeSize +
                               rstdBufSizePerRow + tmpUBSize));
+    int64_t rMaxValue = 2 * tilingParams.vecLength * tilingParams.vecLength * 2;
     OP_CHECK_IF(
-        tilingParams.r > R_MAX_VALUE,
+        tilingParams.r > rMaxValue,
         OP_LOGI(context_->GetNodeName(), "AR full load template is not capable. actual r is %ld, larger than %ld",
-                tilingParams.r, R_MAX_VALUE),
+                tilingParams.r, rMaxValue),
         return false);
     OP_CHECK_IF(tilingParams.ubFactor < CONST_ONE,
                 OP_LOGI(context_->GetNodeName(),
