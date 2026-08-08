@@ -35,8 +35,8 @@ __aicore__ inline void MergeMaxParaRes(MicroAPI::RegTensor<T>& res, __local_mem_
     AscendC::MicroAPI::UnalignReg u0;
     auto curSrcAddr = dstLocalAddr;
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
-    AscendC::MicroAPI::DataCopyUnAlignPre(u0, curSrcAddr);
-    AscendC::MicroAPI::DataCopyUnAlign(lastRes, u0, curSrcAddr, num);
+    AscendC::MicroAPI::LoadUnAlignPre(u0, curSrcAddr);
+    AscendC::MicroAPI::LoadUnAlign(lastRes, u0, curSrcAddr, num);
     MicroAPI::Max(res, res, lastRes, pregAll);
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
 }
@@ -434,10 +434,10 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::ComputeSingleNorm(int32_t loca
             }
             for (uint16_t j = 0; j < loopNum; j++) {
                 if constexpr (sizeof(T) == B64) {
-                    MicroAPI::DataCopy(vd0, srcAddr + j * channelStride);
+                    MicroAPI::LoadAlign(vd0, srcAddr + j * channelStride);
                 } else {
                     MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(j, channelStride);
-                    MicroAPI::DataCopy(vd0, srcAddr, offset);
+                    MicroAPI::LoadAlign(vd0, srcAddr, offset);
                 }
                 MicroAPI::Max(res, vd0, res, p0);
             }
@@ -445,8 +445,8 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::ComputeSingleNorm(int32_t loca
                 // merge cur result with last result
                 MergeMaxParaRes<T>(res, dstAddr, repeatElm);
             }
-            MicroAPI::DataCopyUnAlign(dstAddr, res, u0, repeatElm);
-            MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
+            MicroAPI::StoreUnAlign(dstAddr, res, u0, repeatElm);
+            MicroAPI::StoreUnAlignPost(dstAddr, u0, 0);
         }
         DuplicateNegInf<T>(dstLocalAddr, padNum, dataCount);
     }
@@ -500,15 +500,15 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::ComputeSingleWithGather(int32_
             MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
             MaxWithGather<true>(res, srcAddr + repeatTimes * channelStride, v0, pTail);
             if constexpr (sizeof(M) == 1) {
-                MicroAPI::MaskPack<MicroAPI::HighLowPart::LOWEST>(maskAll, maskAll);
+                MicroAPI::Pack<MicroAPI::HighLowPart::LOWEST>(maskAll, maskAll);
             }
             ReduceMaxAll<M>(res, res, maskAll);
             if constexpr (MERGE) {
                 // merge cur result with last result
                 MergeMaxRes<M>(res, dstAddr, 0);
             }
-            MicroAPI::DataCopyUnAlign(dstAddr, res, u0, 1);
-            MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
+            MicroAPI::StoreUnAlign(dstAddr, res, u0, 1);
+            MicroAPI::StoreUnAlignPost(dstAddr, u0, 0);
         }
     }
     inputQue_.FreeTensor<T>(xLocal);

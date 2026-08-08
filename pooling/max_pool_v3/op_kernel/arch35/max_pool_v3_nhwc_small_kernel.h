@@ -344,7 +344,7 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeMultiBatch(int64_t n,
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
+        MicroAPI::LoadAlign(v0, indexAddr);
         MaxPoolSplitBatch<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, inColsElms, oneLoopStride, oneLoopElements,
                                 tailLoopElements, channels);
     }
@@ -384,7 +384,7 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeMultiRow(int64_t n, i
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
+        MicroAPI::LoadAlign(v0, indexAddr);
         MaxPoolSplitH<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, loopH, oneChannelElements, inColsElms,
                             oneLoopStrideH, oneLoopElements, tailLoopElements, channels);
     }
@@ -429,7 +429,7 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeSingleRow(int64_t n, 
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<U> v0;
-            MicroAPI::DataCopy(v0, indexAddr);
+            MicroAPI::LoadAlign(v0, indexAddr);
             MaxPoolSplitW<M, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
                                 inColsElms, oneLoopElements, tailLoopElements, channels);
         }
@@ -440,7 +440,7 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeSingleRow(int64_t n, 
             __VEC_SCOPE__
             {
                 MicroAPI::RegTensor<U> v0;
-                MicroAPI::DataCopy(v0, indexAddr);
+                MicroAPI::LoadAlign(v0, indexAddr);
                 MaxPoolSplitW<M, U>(dstAddr, srcAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
                                     inColsElms, oneLoopElements, tailLoopElements, channels);
             }
