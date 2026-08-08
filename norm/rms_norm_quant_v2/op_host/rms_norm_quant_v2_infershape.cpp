@@ -39,10 +39,11 @@ static ge::graphStatus CheckInt4LastDim(gert::InferShapeContext* context)
     for (const auto& item : inputInfo) {
         const gert::Shape* shape = item.first == INPUT_BETA_IDX ? context->GetOptionalInputShape(item.first) :
                                                                   context->GetInputShape(item.first);
-        if (shape == nullptr || shape->GetDimNum() == 0 || Ops::Base::IsUnknownRank(*shape)) {
+        if (shape == nullptr || Ops::Base::IsUnknownRank(*shape)) {
             continue;
         }
-        int64_t lastDim = shape->GetDim(shape->GetDimNum() - 1);
+        // scalar 在 tiling 中会被 EnsureNotScalar 归一成 {1}，逻辑末维为 1，同样不满足 INT4 两元素一字节的打包要求
+        int64_t lastDim = shape->GetDimNum() == 0 ? 1 : shape->GetDim(shape->GetDimNum() - 1);
         if (lastDim >= 0 && lastDim % 2 != 0) {
             OP_LOGE(context, "The last dimension of %s must be even when dst_type is int4, but got %ld.", item.second,
                     lastDim);

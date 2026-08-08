@@ -121,15 +121,6 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     return true;
 }
 
-static bool CheckScalesZeroPointsCombination(const aclTensor* scales2Optional, const aclTensor* zeroPoints2Optional)
-{
-    if (zeroPoints2Optional != nullptr && scales2Optional == nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The scales2 should not be null when zeroPoints2 exists.");
-        return false;
-    }
-    return true;
-}
-
 static bool CheckDtypeCombination(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                                   const aclTensor* scales1, const aclTensor* scales2Optional,
                                   const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
@@ -170,40 +161,8 @@ static bool CheckDtypeCombination(const aclTensor* x1, const aclTensor* x2, cons
     return true;
 }
 
-static bool CheckFormatValid(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
-                             const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional,
-                             const aclTensor* zeroPoints2Optional, const aclTensor* betaOptional, aclTensor* y1Out,
-                             aclTensor* y2Out, aclTensor* xOut)
-{
-    const auto checkNd = [](const aclTensor* t, const char* name) -> bool {
-        if (t == nullptr) {
-            return true;
-        }
-        if (t->GetViewFormat() != op::Format::FORMAT_ND) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The format of %s should be ND, but got %s.", name,
-                    op::ToString(t->GetViewFormat()).GetString());
-            return false;
-        }
-        return true;
-    };
-    const char* names[] = {"x1", "x2", "gamma", "scales1", "scales2", "zeroPoints1", "zeroPoints2", "beta"};
-    const aclTensor* tensors[] = {
-        x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, betaOptional};
-    for (size_t i = 0; i < sizeof(tensors) / sizeof(tensors[0]); i++) {
-        if (!checkNd(tensors[i], names[i])) {
-            return false;
-        }
-    }
-    const char* outNames[] = {"y1", "y2", "x"};
-    const aclTensor* outTensors[] = {y1Out, y2Out, xOut};
-    for (size_t i = 0; i < sizeof(outTensors) / sizeof(outTensors[0]); i++) {
-        if (!checkNd(outTensors[i], outNames[i])) {
-            return false;
-        }
-    }
-    return true;
-}
-
+// 注意：不在此处对 view format 做 ND 硬校验。接口文档约定"所有输入输出Tensor的数据格式推荐使用ND格式，
+// 其他数据格式会由框架默认转换成ND格式进行处理"，提前拒绝非 ND 会破坏该契约。
 static bool CheckShapeDim(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
                           const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional,
                           const aclTensor* zeroPoints2Optional, aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut)
@@ -266,15 +225,11 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
               ACLNN_ERR_PARAM_INVALID);
 
     if (IsSocVersion950()) {
-        // 950: 检查 zeroPoints2/scales2 组合合法性
-        CHECK_RET(CheckScalesZeroPointsCombination(scales2Optional, zeroPoints2Optional), ACLNN_ERR_PARAM_INVALID);
         // 950: 检查输入/输出的数据类型组合是否合法
+        // 注意：scales2 缺失、zeroPoints2 存在是合法组合（binary.json 中有 112 条已编译 binary），
+        // 此时 zeroPoints2 的 dtype 由 (x1, scales1, zp2) 元组约束，已由 CheckDtypeCombination 覆盖。
         CHECK_RET(CheckDtypeCombination(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional,
                                         zeroPoints2Optional, nullptr),
-                  ACLNN_ERR_PARAM_INVALID);
-        // 950: 检查输入/输出的format是否合法
-        CHECK_RET(CheckFormatValid(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional,
-                                   nullptr, y1Out, y2Out, xOut),
                   ACLNN_ERR_PARAM_INVALID);
     }
 

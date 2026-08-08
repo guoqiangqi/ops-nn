@@ -14,7 +14,6 @@
  */
 #include <climits>
 #include "op_common/log/log.h"
-#include "op_common/op_host/util/platform_util.h"
 #include "platform/platform_info.h"
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
@@ -25,8 +24,11 @@
 
 namespace optiling {
 // const defination
+static constexpr uint32_t BYTE_32 = 32;
+
 static constexpr uint32_t SLICE_SIZE = 8192;           // 用于切分过长的行
 static constexpr uint32_t SLICE_SIZE_WITH_BIAS = 8192; // 用于切分过长的行
+static constexpr uint32_t FP16_PER_BLOCK = 16;
 static constexpr size_t WORKAPCE_RESERVE = 16 * 1024 * 1024;
 static constexpr uint32_t BIT_OFFSET_SIX = 6;
 constexpr uint32_t DST_TYPE_INDEX = 3;
@@ -110,8 +112,7 @@ inline static int64_t RoundUp(int64_t a, int64_t b) { return Ops::Base::CeilDiv(
 
 // template defination and implementation
 template <bool EN_QUANT>
-static uint32_t CalcMaxSliceSize(PrePostType prePostType, bool enBias, const uint32_t ubSize,
-                                 const uint32_t ubBlockSize)
+static uint32_t CalcMaxSliceSize(PrePostType prePostType, bool enBias, const uint32_t ubSize)
 {
     if (prePostType == PrePostType::Norm) {
         if (EN_QUANT) {
@@ -130,7 +131,7 @@ static uint32_t CalcMaxSliceSize(PrePostType prePostType, bool enBias, const uin
     if (prePostType == PrePostType::PostNorm) {
         if (EN_QUANT) {
             static constexpr uint32_t TBUF_NUM = 21;
-            return RoundUp(ubSize / TBUF_NUM, ubBlockSize);
+            return RoundUp(ubSize / TBUF_NUM, BYTE_32);
         } else {
             return enBias ? SLICE_SIZE : SLICE_SIZE_WITH_BIAS;
         }
@@ -147,7 +148,6 @@ static ge::graphStatus NormCommonTiling(gert::TilingContext* context, PrePostTyp
     // prepare common data
     auto compileInfo = static_cast<const NormCommonCompileInfo*>(context->GetCompileInfo());
     uint32_t coreNumAiv = compileInfo->coreNumAiv;
-    const uint32_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
     // get op name
     std::string opName = context->GetNodeName();
     // get x shape
@@ -194,7 +194,7 @@ static ge::graphStatus NormCommonTiling(gert::TilingContext* context, PrePostTyp
         return ge::GRAPH_FAILED;
     }
 
-    const uint32_t maxSliceSize = CalcMaxSliceSize<EN_QUANT>(prePostType, enableBeta, compileInfo->ubSize, ubBlockSize);
+    const uint32_t maxSliceSize = CalcMaxSliceSize<EN_QUANT>(prePostType, enableBeta, compileInfo->ubSize);
     tilingData.set_sliceSize(maxSliceSize);
     OP_CHECK_IF(tilingData.get_numCol() > std::numeric_limits<uint32_t>::max() - tilingData.get_sliceSize(),
                 OP_LOGD(opName, "numCol + sliceSize is overflowed"), return ge::GRAPH_PARAM_OUT_OF_RANGE);
@@ -233,9 +233,8 @@ static ge::graphStatus NormCommonTiling(gert::TilingContext* context, PrePostTyp
     ge::DataType dtype = context->GetInputDesc(static_cast<int>(NormInputIndex::X))->GetDataType();
 
     if (prePostType != PrePostType::Norm) {
-        const uint32_t fp16PerBlock = ubBlockSize / sizeof(uint16_t);
-        OP_CHECK_IF(tilingData.get_numCol() > std::numeric_limits<uint32_t>::max() - fp16PerBlock,
-                    OP_LOGD(opName, "numCol + fp16PerBlock is overflowed"), return ge::GRAPH_PARAM_OUT_OF_RANGE);
+        OP_CHECK_IF(tilingData.get_numCol() > std::numeric_limits<uint32_t>::max() - FP16_PER_BLOCK,
+                    OP_LOGD(opName, "numCol + FP16_PER_BLOCK is overflowed"), return ge::GRAPH_PARAM_OUT_OF_RANGE);
     }
 
     uint32_t tilingKey = CalcNormTilingKey(&tilingData, dtype, enableBeta);

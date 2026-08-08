@@ -19,38 +19,40 @@
 
 namespace ops {
 namespace {
-constexpr size_t INPUT_X = 0;
-constexpr size_t INPUT_GAMMA = 1;
-constexpr size_t INPUT_BETA = 2;
-constexpr size_t INPUT_SCALE = 3;
-constexpr size_t INPUT_OFFSET = 4;
+// IR 原型定义中的输入序号。beta 在 310P/310B/Kirin 配置中是 OPTIONAL，未实例化时后续输入的
+// 物理位置会前移，因此这里必须使用按 IR 序号取值的接口，不能用按实例位置取值的 GetInputDataType。
+constexpr size_t IR_INPUT_X = 0;
+constexpr size_t IR_INPUT_GAMMA = 1;
+constexpr size_t IR_INPUT_BETA = 2;
+constexpr size_t IR_INPUT_SCALE = 3;
+constexpr size_t IR_INPUT_OFFSET = 4;
 constexpr size_t OUTPUT_Y = 0;
 constexpr size_t ATTR_DST_TYPE = 3;
 
 ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* context)
 {
-    auto xDtype = context->GetInputDataType(INPUT_X);
-    auto gammaDtype = context->GetInputDataType(INPUT_GAMMA);
+    auto xDtype = context->GetRequiredInputDataType(IR_INPUT_X);
+    auto gammaDtype = context->GetRequiredInputDataType(IR_INPUT_GAMMA);
     if (xDtype != gammaDtype) {
         OP_LOGE(context, "The dtypes of x and gamma should be the same, but got x=%d, gamma=%d.",
                 static_cast<int>(xDtype), static_cast<int>(gammaDtype));
         return ge::GRAPH_FAILED;
     }
-    auto betaDtype = context->GetInputDataType(INPUT_BETA);
+    auto betaDtype = context->GetOptionalInputDataType(IR_INPUT_BETA);
     if (betaDtype != ge::DT_UNDEFINED && betaDtype != xDtype) {
         OP_LOGE(context, "The dtype of beta should be the same as x, x=%d, beta=%d.", static_cast<int>(xDtype),
                 static_cast<int>(betaDtype));
         return ge::GRAPH_FAILED;
     }
-    auto scaleDtype = context->GetInputDataType(INPUT_SCALE);
+    auto scaleDtype = context->GetRequiredInputDataType(IR_INPUT_SCALE);
     if ((xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16) || scaleDtype != xDtype) {
         OP_LOGE(context,
-                "The dtypes of x, gamma, beta and scale must be all fp16 or all bf16, but got x=%d, "
+                "The dtypes of x, gamma and scale must be all fp16 or all bf16, but got x=%d, "
                 "scale=%d.",
                 static_cast<int>(xDtype), static_cast<int>(scaleDtype));
         return ge::GRAPH_FAILED;
     }
-    auto offsetDtype = context->GetInputDataType(INPUT_OFFSET);
+    auto offsetDtype = context->GetRequiredInputDataType(IR_INPUT_OFFSET);
     if (offsetDtype != ge::DT_INT8) {
         OP_LOGE(context, "The dtype of offset must be int8, but got %d.", static_cast<int>(offsetDtype));
         return ge::GRAPH_FAILED;

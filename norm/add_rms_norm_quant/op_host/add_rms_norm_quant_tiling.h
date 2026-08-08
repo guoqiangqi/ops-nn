@@ -294,10 +294,8 @@ public:
 
     bool CheckShapeBC(const gert::StorageShape* srcBcShape, const gert::StorageShape* srcShape, string srcBcName,
                       string srcName);
-    ge::graphStatus CheckDtypeVaild(ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList,
-                                    string srcName);
     bool CheckShapeNull();
-    bool CheckOptionalInput();
+    void CheckOptionalInput();
     bool CheckInputShapeDim();
     bool CheckMainInputShapes(const gert::StorageShape* x1Shape, const gert::StorageShape* x2Shape,
                               const gert::StorageShape* y1Shape, const gert::StorageShape* y2Shape,
@@ -306,8 +304,7 @@ public:
                                const gert::StorageShape* scales2Shape, const gert::StorageShape* zeroPoints1Shape,
                                const gert::StorageShape* zeroPoints2Shape);
     bool CheckInputShapeValue();
-    bool CheckInputDtype();
-    bool CheckOutputDtype();
+    // dtype 组合校验统一由 GEIR InferDataType 与 ACLNN 参数检查负责，tiling 不再重复维护一套规则。
     ge::graphStatus SetInputParams();
     uint64_t CalUBTotalSize(uint64_t baseM, uint64_t baseN, const uint32_t tilingType);
     int64_t CalFullLoadBaseM(uint64_t baseN, int64_t& tmpPower);

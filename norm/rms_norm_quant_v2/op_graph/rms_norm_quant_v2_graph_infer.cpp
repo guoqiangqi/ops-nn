@@ -53,9 +53,9 @@ bool IsValidQuantDtypeTuple(ge::DataType xDtype, ge::DataType scalesDtype, ge::D
 
 ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* context)
 {
-    auto xDtype = context->GetInputDataType(INPUT_X_IDX);
-    auto gammaDtype = context->GetInputDataType(INPUT_GAMMA_IDX);
-    auto scales1Dtype = context->GetInputDataType(INPUT_SCALES1_IDX);
+    auto xDtype = context->GetRequiredInputDataType(INPUT_X_IDX);
+    auto gammaDtype = context->GetRequiredInputDataType(INPUT_GAMMA_IDX);
+    auto scales1Dtype = context->GetRequiredInputDataType(INPUT_SCALES1_IDX);
     if (xDtype != gammaDtype) {
         OP_LOGE(context, "The dtypes of x and gamma should be the same, but got x=%d, gamma=%d.",
                 static_cast<int>(xDtype), static_cast<int>(gammaDtype));

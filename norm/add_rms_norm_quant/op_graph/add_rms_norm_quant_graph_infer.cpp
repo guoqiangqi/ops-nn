@@ -54,10 +54,10 @@ bool IsValidQuantDtypeTuple(ge::DataType xDtype, ge::DataType scalesDtype, ge::D
 
 ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* context)
 {
-    auto x1Dtype = context->GetInputDataType(INPUT_X1_IDX);
-    auto x2Dtype = context->GetInputDataType(INPUT_X2_IDX);
-    auto gammaDtype = context->GetInputDataType(INPUT_GAMMA_IDX);
-    auto scales1Dtype = context->GetInputDataType(INPUT_SCALES1_IDX);
+    auto x1Dtype = context->GetRequiredInputDataType(INPUT_X1_IDX);
+    auto x2Dtype = context->GetRequiredInputDataType(INPUT_X2_IDX);
+    auto gammaDtype = context->GetRequiredInputDataType(INPUT_GAMMA_IDX);
+    auto scales1Dtype = context->GetRequiredInputDataType(INPUT_SCALES1_IDX);
     if (x1Dtype != x2Dtype || x1Dtype != gammaDtype) {
         OP_LOGE(context, "The dtypes of x1, x2 and gamma should be the same, but got x1=%d, x2=%d, gamma=%d.",
                 static_cast<int>(x1Dtype), static_cast<int>(x2Dtype), static_cast<int>(gammaDtype));
@@ -79,12 +79,13 @@ ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* context)
     auto zp2Dtype = context->GetOptionalInputDataType(INPUT_ZP2_IDX);
     bool hasZp1 = (zp1Dtype != ge::DT_UNDEFINED);
     bool hasZp2 = (zp2Dtype != ge::DT_UNDEFINED);
-    if (hasZp2 && scales2Dtype == ge::DT_UNDEFINED) {
-        OP_LOGE(context, "The scales2 should not be null when zeroPoints2 exists.");
-        return ge::GRAPH_FAILED;
-    }
+    // scales2 缺失、zero_points2 存在是合法组合：此时 y2 按 scale=1 量化，只加 zero_points2。
+    // 依据 op_host/config/ascend950/add_rms_norm_quant_binary.json —— 该组合有 112 条已编译
+    // binary，zero_points2 的 dtype 由 (x, scales1, zp2) 元组约束。910/310 上 tiling 直接忽略
+    // zp2，其 OpDef 单列同时决定 scales1/scales2/zp1/zp2，元组必然成立，故此处不会误拦。
+    auto zp2PairedScalesDtype = (scales2Dtype != ge::DT_UNDEFINED) ? scales2Dtype : scales1Dtype;
     if (!IsValidQuantDtypeTuple(x1Dtype, scales1Dtype, zp1Dtype) ||
-        (hasZp2 && !IsValidQuantDtypeTuple(x1Dtype, scales2Dtype, zp2Dtype))) {
+        (hasZp2 && !IsValidQuantDtypeTuple(x1Dtype, zp2PairedScalesDtype, zp2Dtype))) {
         OP_LOGE(context,
                 "Unsupported quantization dtype tuple: x=%d, scales1=%d, zeroPoints1=%d, scales2=%d, "
                 "zeroPoints2=%d.",
@@ -120,7 +121,7 @@ ge::graphStatus InferDataType4AddRmsNormQuant(gert::InferDataTypeContext* contex
     }
     context->SetOutputDataType(OUTPUT_Y1_IDX, yDtype);
     context->SetOutputDataType(OUTPUT_Y2_IDX, yDtype);
-    context->SetOutputDataType(OUTPUT_X_IDX, context->GetInputDataType(INPUT_X1_IDX));
+    context->SetOutputDataType(OUTPUT_X_IDX, context->GetRequiredInputDataType(INPUT_X1_IDX));
     OP_LOGD(context, "End to do InferDataType4AddRmsNormQuant");
     return ge::GRAPH_SUCCESS;
 }
@@ -145,8 +146,8 @@ ge::graphStatus InferDataType4AddRmsNormQuantV2(gert::InferDataTypeContext* cont
     }
     context->SetOutputDataType(OUTPUT_Y1_IDX, yDtype);
     context->SetOutputDataType(OUTPUT_Y2_IDX, yDtype);
-    context->SetOutputDataType(OUTPUT_X_IDX, context->GetInputDataType(INPUT_X1_IDX));
-    context->SetOutputDataType(OUTPUT_RESOUT_IDX, context->GetInputDataType(INPUT_X1_IDX));
+    context->SetOutputDataType(OUTPUT_X_IDX, context->GetRequiredInputDataType(INPUT_X1_IDX));
+    context->SetOutputDataType(OUTPUT_RESOUT_IDX, context->GetRequiredInputDataType(INPUT_X1_IDX));
     OP_LOGD(context, "End to do InferDataType4AddRmsNormQuantV2");
     return ge::GRAPH_SUCCESS;
 }

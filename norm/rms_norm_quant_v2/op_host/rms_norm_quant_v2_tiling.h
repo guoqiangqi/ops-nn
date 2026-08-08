@@ -131,14 +131,11 @@ public:
     {}
     ~RmsNormQuantV2RegbaseTilingBase() override {}
 
-    ge::graphStatus CheckDtypeVaild(ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList,
-                                    string srcName);
     bool CheckShapeNull();
     bool CheckOptionalInput();
     bool CheckInputShapeDim();
     bool CheckInputShapeValue();
-    bool CheckInputDtype();
-    bool CheckOutputDtype();
+    // dtype 组合校验统一由 GEIR InferDataType 与 ACLNN 参数检查负责，tiling 不再重复维护一套规则。
     bool CheckOutputShape();
     bool CheckShapeSame(const gert::StorageShape* src1Shape, const gert::StorageShape* src2Shape, string inNodeName,
                         string inSrc1Name, string inSrc2Name);

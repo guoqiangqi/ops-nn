@@ -24,6 +24,9 @@ static constexpr uint32_t OFFSET_SUM = 2;       // the offset of sum is 2
 static constexpr uint32_t OFFSET_WORKSPACE = 3; // the offset of workspace is 3
 static constexpr uint32_t SIZE_INT4 = 2;        // 用于sizeof(int4) / 2
 static constexpr uint32_t DIM_2 = 2;
+static constexpr uint32_t REPEAT_TIME_256 = 256; // 256 default stride
+static constexpr uint32_t REPEAT_TIME_16 = 16;   // 16 default stride
+static constexpr uint32_t REPEAT_TIME_64 = 64;   // 64 default stride
 } // namespace
 
 template <typename T, typename yDtype, bool EN_BETA, bool FastComputeMode = false>
@@ -45,20 +48,17 @@ public:
             row_work_ = num_row - (num_core_ - 1) * row_work;
         }
         gm_offset_ = static_cast<uint64_t>(row_work) * num_col_;
-        constexpr uint32_t int8VregElements = GetVRegSize() / sizeof(int8_t);
-        constexpr uint32_t f16BlockElements = GetUbBlockSize() / sizeof(T);
-        constexpr uint32_t fp32VregElements = GetVRegSize() / sizeof(float);
         if (num_col_ <= slice_size_) {
-            num_col_align_int8 = (num_col_ + int8VregElements - 1) / int8VregElements * int8VregElements;
-            num_col_align_int4 = (num_col_ + int8VregElements - 1) / int8VregElements * int8VregElements;
-            num_col_align_f16 = (num_col_ + f16BlockElements - 1) / f16BlockElements * f16BlockElements;
-            num_col_align_f32 = (num_col_ + fp32VregElements - 1) / fp32VregElements * fp32VregElements;
+            num_col_align_int8 = (num_col_ + REPEAT_TIME_256 - 1) / REPEAT_TIME_256 * REPEAT_TIME_256;
+            num_col_align_int4 = (num_col_ + REPEAT_TIME_256 - 1) / REPEAT_TIME_256 * REPEAT_TIME_256;
+            num_col_align_f16 = (num_col_ + REPEAT_TIME_16 - 1) / REPEAT_TIME_16 * REPEAT_TIME_16;
+            num_col_align_f32 = (num_col_ + REPEAT_TIME_64 - 1) / REPEAT_TIME_64 * REPEAT_TIME_64;
         } else {
             num_col_align_int8 = slice_size_;
             num_col_align_int4 = slice_size_;
             num_col_align_f16 = slice_size_;
             num_col_align_f32 = slice_size_;
-            num_col_align_f32_long = (num_col_ + fp32VregElements - 1) / fp32VregElements * fp32VregElements;
+            num_col_align_f32_long = (num_col_ + REPEAT_TIME_64 - 1) / REPEAT_TIME_64 * REPEAT_TIME_64;
         }
         quantMin_ = tiling_data.quantMin;
         dstType = tiling_data.dstType;
@@ -73,7 +73,7 @@ public:
         pipe.InitBuffer(int4_y_que_, BUFFER_NUM, num_col_align_int4 * sizeof(int8_t) / SIZE_INT4); // quant output
         pipe.InitBuffer(fp32_xy_buf_, num_col_align_f32 * sizeof(float));
         pipe.InitBuffer(fp16_buf_, num_col_align_f16 * sizeof(T));
-        pipe.InitBuffer(calc_buf_, BUF_FACTOR * num_col_align_f32 * sizeof(float) + GetUbBlockSize());
+        pipe.InitBuffer(calc_buf_, BUF_FACTOR * num_col_align_f32 * sizeof(float) + 32); // 32 for sum
         GetScaleAndOffset<T>(input_scale_, input_offset_, scale, offset, fp16_buf_);
     }
 

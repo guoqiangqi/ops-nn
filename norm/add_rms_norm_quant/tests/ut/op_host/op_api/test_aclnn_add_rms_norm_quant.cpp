@@ -412,6 +412,9 @@ TEST_F(l2_add_rms_norm_quant_test, ascend950PR_9589_case_stc_004)
 }
 
 // 测试只有zeroPoints2但没有scales2的场景
+// scales2 缺失、zeroPoints2 存在是合法组合：y2 按 scale=1 量化，只加 zeroPoints2。
+// 依据 op_host/config/ascend950/add_rms_norm_quant_binary.json，本签名
+// (float16, float16, scales2=无, zp2=float16, y=int8) 有 2 条已编译 binary。
 TEST_F(l2_add_rms_norm_quant_test, ascend950PR_zeroPoints2_only_no_scales2)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
@@ -419,6 +422,30 @@ TEST_F(l2_add_rms_norm_quant_test, ascend950PR_zeroPoints2_only_no_scales2)
     auto tensor_desc_x2 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto tensor_desc_s1 = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_z2 = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto tensor_desc_y1 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
+    auto tensor_desc_y2 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
+    auto tensor_desc_x = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnAddRmsNormQuant,
+                        INPUT(tensor_desc_x1, tensor_desc_x2, tensor_desc_gamma, tensor_desc_s1, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, tensor_desc_z2, -1, 1e-5, true),
+                        OUTPUT(tensor_desc_y1, tensor_desc_y2, tensor_desc_x));
+
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// 但 scales2 缺失时 zeroPoints2 的 dtype 仍受 (x1, scales1, zp2) 元组约束：
+// (float16, float32, float16) 不在 binary.json 的 7 组元组里，必须拒。
+TEST_F(l2_add_rms_norm_quant_test, ascend950PR_zeroPoints2_only_no_scales2_bad_dtype)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto tensor_desc_x1 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_x2 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto tensor_desc_s1 = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_desc_z2 = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
 
     auto tensor_desc_y1 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);

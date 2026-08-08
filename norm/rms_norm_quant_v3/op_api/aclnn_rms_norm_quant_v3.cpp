@@ -174,30 +174,8 @@ static bool CheckDtypeCombination(const aclTensor* x, const aclTensor* gamma, co
     return true;
 }
 
-static bool CheckFormatValid(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale,
-                             const aclTensor* offset, const aclTensor* beta, aclTensor* y, aclTensor* rstd)
-{
-    const auto checkNd = [](const aclTensor* t, const char* name) -> bool {
-        if (t == nullptr) {
-            return true;
-        }
-        if (t->GetViewFormat() != op::Format::FORMAT_ND) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The format of %s should be ND, but got %s.", name,
-                    op::ToString(t->GetViewFormat()).GetString());
-            return false;
-        }
-        return true;
-    };
-    const char* names[] = {"x", "gamma", "scale", "offset", "beta", "y", "rstd"};
-    const aclTensor* tensors[] = {x, gamma, scale, offset, beta, y, rstd};
-    for (size_t i = 0; i < sizeof(tensors) / sizeof(tensors[0]); i++) {
-        if (!checkNd(tensors[i], names[i])) {
-            return false;
-        }
-    }
-    return true;
-}
-
+// 注意：不在此处对 view format 做 ND 硬校验。接口文档约定"所有输入输出Tensor的数据格式推荐使用ND格式，
+// 其他数据格式会由框架默认转换成ND格式进行处理"，提前拒绝非 ND 会破坏该契约。
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale, aclTensor* y,
                                bool outputRstd, aclTensor* rstd, const aclTensor* offset, const aclTensor* beta)
 {
@@ -208,7 +186,6 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* gamma, const
                 op::ToString(rstd->GetDataType()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    CHECK_RET(CheckFormatValid(x, gamma, scale, offset, beta, y, rstd), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShapeValid(x, gamma, scale, y), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }

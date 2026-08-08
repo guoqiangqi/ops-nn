@@ -103,9 +103,7 @@ __aicore__ inline void SetQuantGlobalBuffers(
     }
     scales1Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales1, numN);
     y1Gm.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
-    if constexpr (HAS_SCALE2) {
-        y2Gm.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
-    }
+    y2Gm.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
     xGm.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
     if constexpr (HAS_RESOUT) {
         resOutGm.SetGlobalBuffer((__gm__ T_X*)res_out + gmOffset, gmLen);
@@ -139,7 +137,7 @@ __aicore__ inline void InitQuantPipeBuffers(
     constexpr bool HAS_ZEROPOINTS1 = ((INPUT_KEY >> 2) % 2 == 1);
     constexpr bool HAS_SCALE2 = ((INPUT_KEY >> 1) % 2 == 1);
     constexpr bool HAS_ZEROPOINTS2 = (INPUT_KEY % 2 == 1);
-    constexpr bool HAS_Y2 = HAS_SCALE2;
+    constexpr bool HAS_Y2 = (HAS_SCALE2 || HAS_ZEROPOINTS2);
 
     uint64_t ubFactorQuant = CeilAlign(baseN, BLOCK_SIZE / sizeof(T_SCALES));
     uint64_t ubFactorRstd = B32_BLOCK_NUM;
