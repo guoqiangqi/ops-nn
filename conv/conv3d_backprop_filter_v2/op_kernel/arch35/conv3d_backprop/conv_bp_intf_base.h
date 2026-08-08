@@ -18,7 +18,6 @@
 
 #include "conv_bp_func.h"
 #include "conv_bp_util.h"
-#include "kernel_tiling/kernel_tiling.h"
 
 namespace ConvolutionBackprop {
 // 用户可见的api原型集合

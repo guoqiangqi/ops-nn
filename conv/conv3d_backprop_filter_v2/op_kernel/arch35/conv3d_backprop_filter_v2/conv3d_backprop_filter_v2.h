@@ -19,7 +19,6 @@
 #include "conv3d_bp_filter.h"
 #include "kernel_type.h"
 #include "lib/matmul_intf.h"
-#include "kernel_tiling/kernel_tiling.h"
 
 namespace AscendC {
 using Conv3ddwConfig = typename ConvolutionBackprop::Conv3ddwConfig;

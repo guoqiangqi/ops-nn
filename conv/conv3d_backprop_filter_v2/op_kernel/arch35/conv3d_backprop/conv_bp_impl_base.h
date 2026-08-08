@@ -21,7 +21,6 @@
 #include "conv_bp_util.h"
 #include "kernel_common.h"
 #include "basic_api/kernel_basic_intf.h"
-#include "kernel_tiling/kernel_tiling.h"
 
 namespace ConvolutionBackprop {
 template <typename Intf, class Config_>

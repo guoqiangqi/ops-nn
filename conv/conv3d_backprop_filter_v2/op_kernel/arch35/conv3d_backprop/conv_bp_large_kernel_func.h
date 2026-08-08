@@ -19,7 +19,6 @@
 #include "conv_bp_config_base.h"
 #include "conv_bp_util.h"
 #include "basic_api/kernel_basic_intf.h"
-#include "kernel_tiling/kernel_tiling.h"
 #include "conv_bp_func_common.h"
 
 namespace ConvolutionBackpropFunc {

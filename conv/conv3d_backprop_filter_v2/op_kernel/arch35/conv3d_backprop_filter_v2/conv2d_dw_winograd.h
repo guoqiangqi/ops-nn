@@ -16,7 +16,6 @@
 #ifndef CONV2D_BACKPROP_FILTER_WINOGRAD_H
 #define CONV2D_BACKPROP_FILTER_WINOGRAD_H
 
- #include "kernel_tiling/kernel_tiling.h"
 #include "../conv3d_backprop/winograd/conv_bp_wino.h"
 #include "../conv3d_backprop/winograd/conv_bp_wino_transdata.h"
 

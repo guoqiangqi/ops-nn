@@ -19,7 +19,6 @@
 #include "conv_bp_config_base.h"
 #include "conv_bp_util.h"
 #include "basic_api/kernel_basic_intf.h"
-#include "kernel_tiling/kernel_tiling.h"
 #include "impl/conv_bp_filter_sub_func.h"
 #include "impl/conv_bp_sub_func_deterministic_calculate.h"
 #include "conv_bp_large_kernel_func.h"
