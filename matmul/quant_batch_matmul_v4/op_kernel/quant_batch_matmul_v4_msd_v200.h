@@ -887,6 +887,13 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 {
     uint32_t computeSize = curVecBaseM * alignBaseN;
     LocalTensor<half> mmOutInUb = vecInQueue_.DeQue<half>();
+#ifdef QBMM_V200_DEBUG
+    if (GetBlockIdx() == 0 && vecCount_ == 1) {
+        AscendC::PipeBarrier<PIPE_ALL>();
+        DumpTensor(mmOutInUb, 22, 32);   /* VectorCompute 读回的 mmOut 输入 (期望 -128×32) */
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+#endif
     /* Zero-fill stale tail from DataCopyPadCustom (310P lacks DataCopyPad
      * zero-fill). Tail = alignBaseN - curVecBaseN elements per row.
      * Evidence: api-replacement-table.md line 124-125 recommends Duplicate
@@ -910,6 +917,15 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     uint32_t addStartAddr = ops::CeilDiv(computeSize, HALF_ALIGN) * HALF_ALIGN;
     Add(buffer3_, buffer1_[addStartAddr], buffer2_, computeSize);
     PipeBarrier<PIPE_V>();
+#ifdef QBMM_V200_DEBUG
+    if (GetBlockIdx() == 0 && vecCount_ == 1) {
+        AscendC::PipeBarrier<PIPE_ALL>();
+        DumpTensor(buffer1_, 15, 16);   /* Cast 后 buffer1_ (行0=high×1, 期望 -128) */
+        DumpTensor(buffer2_, 16, 16);   /* Muls×16 后 (期望 -2048) */
+        DumpTensor(buffer3_, 17, 16);   /* Add 合并后 (期望 -2176) */
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+#endif
     uint32_t loop = alignBaseN / 64;
     uint8_t blkStride = static_cast<uint8_t>(alignBaseN * sizeof(float) / 32);
     BinaryRepeatParams param(1, 1, 1, blkStride, blkStride, 0);
@@ -925,12 +941,35 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         Add(buffer2_[offset], buffer3_[offset], yOffsetInUb_[offset], last, curVecBaseM, param);
     }
     PipeBarrier<PIPE_V>();
+#ifdef QBMM_V200_DEBUG
+    if (GetBlockIdx() == 0 && vecCount_ == 1) {
+        AscendC::PipeBarrier<PIPE_ALL>();
+        DumpTensor(buffer2_, 18, 16);   /* +yOffset 后 (期望 -2176) */
+        DumpTensor(yOffsetInUb_, 23, 8); /* yOffsetInUb_ 输入 (期望 0.0) */
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+#endif
     DataCopyX1ScaleAndBrcb(mIdx, curVecBaseM, alignBaseN, offsetM);
     Mul(buffer4_, buffer2_, buffer3_, computeSize);
     PipeBarrier<PIPE_V>();
+#ifdef QBMM_V200_DEBUG
+    if (GetBlockIdx() == 0 && vecCount_ == 1) {
+        AscendC::PipeBarrier<PIPE_ALL>();
+        DumpTensor(buffer3_, 19, 8);    /* BroadCast 后 x1Scale (期望 1.0) */
+        DumpTensor(buffer4_, 20, 16);   /* ×x1Scale 后 (期望 -2176) */
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+#endif
     LocalTensor<yType> yLocalInUb = vecOutQueue_.AllocTensor<yType>();
     Cast(yLocalInUb, buffer4_, RoundMode::CAST_RINT, computeSize);
     PipeBarrier<PIPE_V>();
+#ifdef QBMM_V200_DEBUG
+    if (GetBlockIdx() == 0 && vecCount_ == 1) {
+        AscendC::PipeBarrier<PIPE_ALL>();
+        DumpTensor(yLocalInUb, 21, 16); /* Cast RINT 输出 (期望 -2176) */
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+#endif
     vecOutQueue_.EnQue(yLocalInUb);
 }
 
