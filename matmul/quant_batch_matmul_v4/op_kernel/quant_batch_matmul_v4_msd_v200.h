@@ -615,10 +615,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         LocalTensor<half> mmOutUb = vecInQueue_.AllocTensor<half>();
         DataCopyParams dcParams;
         dcParams.blockCount = 1;
-        /* VDEQ16 (int32→half): blockLen unit = 512B of OUTPUT half side
-         * (enhanced-data-copy.md line 134, conversion halves the unit). */
+        /* VDEQ16 L0C→UB output is full NZ physical [16M][N] layout:
+         * baseM_ rows, so blockLen = baseM_*curSingleN*2B / 512B. */
         dcParams.blockLen   = static_cast<uint16_t>(
-            ops::CeilDiv(curSingleM * curSingleN * sizeof(half), 512UL));
+            ops::CeilDiv(baseM_ * curSingleN * sizeof(half), 512UL));
         if (dcParams.blockLen == 0) { dcParams.blockLen = 1; }
         dcParams.srcStride  = 0;
         dcParams.dstStride  = 0;
@@ -636,7 +636,9 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
         mmOutUb = vecInQueue_.DeQue<half>();
-        DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb, curSingleM * curSingleN);
+        /* VDEQ16 output is full NZ physical layout baseM_×curSingleN half. */
+        DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb,
+                       baseM_ * curSingleN);
         vecInQueue_.FreeTensor(mmOutUb);
 
     } else {
@@ -759,14 +761,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             LocalTensor<half> mmOutUb = vecInQueue_.AllocTensor<half>();
             DataCopyParams dcParams;
             dcParams.blockCount = 1;
-            /* VDEQ16 (int32→half) has on-the-fly precision conversion:
-             * enhanced-data-copy.md Table 4 line 134 — "blockLen unit for the
-             * UB-side operand must be halved". blockLen is in 512B units of
-             * the OUTPUT (half) side, NOT the L0C int32 input side.
-             * curSingleM×curSingleN half = 2×256×2B = 1024B = 2 × 512B blocks.
-             * (Reference: asc-devkit int32-no-deq example uses input-size/1024B.) */
+            /* VDEQ16 (int32→half) L0C→UB: output is the FULL NZ physical
+             * layout [16M][N] — L0C holds baseM_=16 rows (Mmad curSingleM rows
+             * valid, rest garbage), so output = baseM_ × curSingleN half.
+             * blockLen unit = 512B (BLOCK_MODE_MATRIX, half dst, conversion
+             * halves input unit): baseM_*curSingleN*2B / 512B = 16 for N=256.
+             * Using curSingleM (=2) here truncated output to 2 fractals (32
+             * cols) — host saw zeros after col 32. Verified via desc=44/45:
+             * fractal rows 2..15 are emitted (as garbage). */
             dcParams.blockLen   = static_cast<uint16_t>(
-                ops::CeilDiv(curSingleM * curSingleN * sizeof(half), 512UL));
+                ops::CeilDiv(baseM_ * curSingleN * sizeof(half), 512UL));
             if (dcParams.blockLen == 0) { dcParams.blockLen = 1; }
             dcParams.srcStride  = 0;
             dcParams.dstStride  = 0;
@@ -801,7 +805,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 #endif
 
             if (loopK == 0) {
-                DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb, curSingleM * curSingleN);
+                /* VDEQ16 output is full NZ physical layout baseM_×curSingleN
+                 * half (row-major within 16×16 fractals); write it all. */
+                DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb,
+                               baseM_ * curSingleN);
 #ifdef QBMM_V200_DEBUG
                 /* P9: core0 workspace[128] (desc=39) — verify DataCopyCustom
                  * wrote full 512 half or only 128. Expect -128. */
