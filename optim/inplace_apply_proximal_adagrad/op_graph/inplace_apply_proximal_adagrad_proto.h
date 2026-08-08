@@ -63,5 +63,5 @@ REG_OP(InplaceApplyProximalAdagrad)
     .OUTPUT(accum, TensorType::NumberType())
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(InplaceApplyProximalAdagrad)
-}
+} // namespace ge
 #endif

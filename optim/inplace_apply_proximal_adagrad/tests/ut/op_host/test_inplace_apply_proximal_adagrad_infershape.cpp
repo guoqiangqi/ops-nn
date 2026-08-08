@@ -41,19 +41,19 @@ static std::string g_currentTest;
         printf("  [RUN ] %s\n", g_currentTest.c_str()); \
     } while (0)
 
-#define EXPECT_EQ(a, b)                                                     \
-    do {                                                                    \
-        if ((a) != (b)) {                                                   \
-            printf("  [FAIL] %s: EXPECT_EQ(%s, %s) => %ld != %ld (line %d)\n", \
-                   g_currentTest.c_str(), #a, #b, (long)(a), (long)(b), __LINE__); \
-            g_failCount++;                                                  \
-            return;                                                         \
-        }                                                                   \
+#define EXPECT_EQ(a, b)                                                                                       \
+    do {                                                                                                      \
+        if ((a) != (b)) {                                                                                     \
+            printf("  [FAIL] %s: EXPECT_EQ(%s, %s) => %ld != %ld (line %d)\n", g_currentTest.c_str(), #a, #b, \
+                   (long)(a), (long)(b), __LINE__);                                                           \
+            g_failCount++;                                                                                    \
+            return;                                                                                           \
+        }                                                                                                     \
     } while (0)
 
-#define TEST_END()                              \
-    do {                                        \
-        g_passCount++;                          \
+#define TEST_END()                                      \
+    do {                                                \
+        g_passCount++;                                  \
         printf("  [PASS] %s\n", g_currentTest.c_str()); \
     } while (0)
 
@@ -66,9 +66,7 @@ struct ShapeResult {
     int status; // 0 = success
 };
 
-static ShapeResult InferShape(
-    const std::vector<int64_t>& varShape,
-    const std::vector<int64_t>& accumShape)
+static ShapeResult InferShape(const std::vector<int64_t>& varShape, const std::vector<int64_t>& accumShape)
 {
     ShapeResult result;
     result.varOutShape = varShape;

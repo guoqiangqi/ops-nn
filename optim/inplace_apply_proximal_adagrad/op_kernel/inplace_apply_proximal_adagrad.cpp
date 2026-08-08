@@ -35,12 +35,10 @@
 // CPU UT entry: single non-template extern "C" symbol.
 // DTYPE_VAR injected via compile-time macro. HAS_L1 fixed to true,
 // PAD_TAIL fixed to false (UT uses 32B-aligned element counts).
-extern "C" __global__ __aicore__ void inplace_apply_proximal_adagrad(
-    GM_ADDR var, GM_ADDR accum,
-    GM_ADDR lr, GM_ADDR l1, GM_ADDR l2,
-    GM_ADDR grad,
-    GM_ADDR var_out, GM_ADDR accum_out,
-    GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void inplace_apply_proximal_adagrad(GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR l1,
+                                                                     GM_ADDR l2, GM_ADDR grad, GM_ADDR var_out,
+                                                                     GM_ADDR accum_out, GM_ADDR workspace,
+                                                                     GM_ADDR tiling)
 {
     GET_TILING_DATA_WITH_STRUCT(InplaceApplyProximalAdagradTilingData, tilingData, tiling);
     NsInplaceApplyProximalAdagrad::InplaceApplyProximalAdagradKernel<DTYPE_VAR, false, true> op;
@@ -49,17 +47,13 @@ extern "C" __global__ __aicore__ void inplace_apply_proximal_adagrad(
 }
 #else
 template <typename D_T_VAR, uint32_t PAD_TAIL, uint32_t HAS_L1>
-__global__ __aicore__ void inplace_apply_proximal_adagrad(
-    GM_ADDR var, GM_ADDR accum,
-    GM_ADDR lr, GM_ADDR l1, GM_ADDR l2,
-    GM_ADDR grad,
-    GM_ADDR var_out, GM_ADDR accum_out,
-    GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void inplace_apply_proximal_adagrad(GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR l1,
+                                                          GM_ADDR l2, GM_ADDR grad, GM_ADDR var_out, GM_ADDR accum_out,
+                                                          GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(InplaceApplyProximalAdagradTilingData);
     GET_TILING_DATA_WITH_STRUCT(InplaceApplyProximalAdagradTilingData, tilingData, tiling);
-    NsInplaceApplyProximalAdagrad::InplaceApplyProximalAdagradKernel<
-        D_T_VAR, (PAD_TAIL != 0U), (HAS_L1 != 0U)> op;
+    NsInplaceApplyProximalAdagrad::InplaceApplyProximalAdagradKernel<D_T_VAR, (PAD_TAIL != 0U), (HAS_L1 != 0U)> op;
     op.Init(var, accum, lr, l1, l2, grad, var_out, accum_out, &tilingData);
     op.Process();
 }

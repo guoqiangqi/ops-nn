@@ -57,7 +57,6 @@ static ge::graphStatus InferShape4InplaceApplyProximalAdagrad(gert::InferShapeCo
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(InplaceApplyProximalAdagrad)
-    .InferShape(InferShape4InplaceApplyProximalAdagrad);
+IMPL_OP_INFERSHAPE(InplaceApplyProximalAdagrad).InferShape(InferShape4InplaceApplyProximalAdagrad);
 
 } // namespace ops

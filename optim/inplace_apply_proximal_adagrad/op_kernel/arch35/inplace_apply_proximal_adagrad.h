@@ -107,7 +107,8 @@ public:
     __aicore__ inline InplaceApplyProximalAdagradKernel() {}
 
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR grad,
-                                GM_ADDR varOut, GM_ADDR accumOut, const InplaceApplyProximalAdagradTilingData* tilingData);
+                                GM_ADDR varOut, GM_ADDR accumOut,
+                                const InplaceApplyProximalAdagradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -300,10 +301,9 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::B
 // Init
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::Init(GM_ADDR var, GM_ADDR accum, GM_ADDR lr,
-                                                                        GM_ADDR l1, GM_ADDR l2, GM_ADDR grad,
-                                                                        GM_ADDR varOut, GM_ADDR accumOut,
-                                                                        const InplaceApplyProximalAdagradTilingData* tilingData)
+__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::Init(
+    GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR grad, GM_ADDR varOut, GM_ADDR accumOut,
+    const InplaceApplyProximalAdagradTilingData* tilingData)
 {
     ubFactor_ = tilingData->ubFactor;
 
@@ -368,7 +368,8 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::I
 //     bf16-safe spelling (see log_softmax_v2.h:1418).
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::CopyInTile(int64_t gmOffset, int64_t currentNum)
+__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::CopyInTile(int64_t gmOffset,
+                                                                                          int64_t currentNum)
 {
     LocalTensor<T> varLocal = varInQue_.template AllocTensor<T>();
     LocalTensor<T> accumLocal = accumInQue_.template AllocTensor<T>();
@@ -422,7 +423,8 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::C
 //   neighbouring cores' data.
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1>
-__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::CopyOutTile(int64_t gmOffset, int64_t currentNum)
+__aicore__ inline void InplaceApplyProximalAdagradKernel<T, PAD_TAIL, HAS_L1>::CopyOutTile(int64_t gmOffset,
+                                                                                           int64_t currentNum)
 {
     LocalTensor<T> varOutLocal = varOutQue_.template DeQue<T>();
     LocalTensor<T> accumOutLocal = accumOutQue_.template DeQue<T>();

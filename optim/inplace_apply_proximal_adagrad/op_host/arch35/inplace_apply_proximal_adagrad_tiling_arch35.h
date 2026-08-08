@@ -21,6 +21,6 @@ struct InplaceApplyProximalAdagradCompileInfo {
     uint64_t coreNum = 0;
 };
 
-}
+} // namespace optiling
 
 #endif
