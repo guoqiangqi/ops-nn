@@ -123,7 +123,7 @@ template <typename T>
 __aicore__ inline void StoreElement(const __local_mem__ void* output, MicroAPI::RegTensor<T>& src, uint32_t offset,
                                     uint32_t element)
 {
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     auto dstAddr = (__local_mem__ T*)(output) + offset;
     MicroAPI::StoreUnAlign(dstAddr, src, u0, element);
     MicroAPI::StoreUnAlignPost(dstAddr, u0, 0);
@@ -132,7 +132,7 @@ __aicore__ inline void StoreElement(const __local_mem__ void* output, MicroAPI::
 template <typename T, typename RegDstT>
 __aicore__ inline void LoadOneElement(const __local_mem__ void* input, RegDstT& dst, uint32_t offset)
 {
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForLoad u0;
     auto srcAddr = (__local_mem__ T*)(input) + offset;
     MicroAPI::LoadUnAlignPre(u0, srcAddr);
     MicroAPI::LoadUnAlign(dst, u0, srcAddr, 1);
@@ -168,7 +168,7 @@ __aicore__ inline void DuplicateNegInf(const __local_mem__ void* dstAddr, uint32
     uint32_t num = calNum;
     MicroAPI::RegTensor<T> v0;
     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     if constexpr (IsSame<T, bfloat16_t>::value) {
         MicroAPI::Duplicate((MicroAPI::RegTensor<uint16_t>&)v0, BFLOAT16_NEG_INF, p0);
     } else {
@@ -219,7 +219,7 @@ __aicore__ inline void CustomCopy(const __local_mem__ T* dstAddr, const __local_
     using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
                                               MicroAPI::RegTensor<T>>::type;
     RegDstT v0;
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
 
     for (uint16_t i = 0; i < batch; i++) {
         for (uint16_t j = 0; j < rows; j++) {
@@ -372,7 +372,7 @@ __aicore__ inline void MaxPoolSingleChannel(__local_mem__ T* dstLocalAddr, __loc
     RegDstT vd0;
     uint32_t num = repeatElms;
     MicroAPI::MaskReg p0;
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     __local_mem__ T* curSrcAddr = srcLocalAddr;
 
     if constexpr (IsSame<T, bfloat16_t>::value) {
@@ -417,7 +417,7 @@ __aicore__ inline void MaxPoolSplitW(__local_mem__ T* dstLocalAddr, __local_mem_
     MicroAPI::RegTensor<U> v2;
     MicroAPI::RegTensor<U> v3;
     MicroAPI::RegTensor<U> v4;
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     uint32_t num = oneLoopElements;
     uint32_t tailNum = tailLoopElements;
     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(num);
@@ -450,7 +450,7 @@ __aicore__ inline void MaxPoolSplitH(__local_mem__ T* dstLocalAddr, __local_mem_
     MicroAPI::RegTensor<U> v2;
     MicroAPI::RegTensor<U> v3;
     MicroAPI::RegTensor<U> v4;
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     uint32_t num = oneLoopElements;
     uint32_t tailNum = tailLoopElements;
     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(num);
@@ -480,7 +480,7 @@ __aicore__ inline void MaxPoolSplitBatch(__local_mem__ T* dstLocalAddr, __local_
                                               MicroAPI::RegTensor<T>>::type;
     RegDstT res;
     MicroAPI::RegTensor<U> v1;
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     uint32_t num = oneLoopElements;
     uint32_t tailNum = tailLoopElements;
     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(num);
@@ -1038,7 +1038,7 @@ __aicore__ inline void MaxPoolSingleKernelCommon(__local_mem__ T* dstLocalAddr, 
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<U> index[SIXTEEN];
-        MicroAPI::UnalignReg u0;
+        MicroAPI::UnalignRegForStore u0;
         uint32_t tailNum = tailLoopElements;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<U>(tailNum);

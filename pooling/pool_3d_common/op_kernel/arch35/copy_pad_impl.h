@@ -174,7 +174,7 @@ __aicore__ inline void CustomCopy(const __local_mem__ T* dstAddr, const __local_
     using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
                                               MicroAPI::RegTensor<T>>::type;
     RegDstT v0;
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
 
     for (int16_t i = 0; i < params.inSize[DIM3]; i++) {
         auto srcAddr1 = (__local_mem__ T*)srcAddr + i * params.srcStride[DIM3];

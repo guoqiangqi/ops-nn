@@ -126,8 +126,8 @@ public:
 
             AscendC::MicroAPI::MaskReg cmpMask;
             AscendC::MicroAPI::MaskReg maskRegUpdate;
-            AscendC::MicroAPI::UnalignReg u0;
-            MicroAPI::UnalignReg ureg;
+            AscendC::MicroAPI::UnalignRegForLoad u0;
+            MicroAPI::UnalignRegForStore ureg;
             AscendC::MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();
 
             for (uint16_t i = 0; i < loopCnt; ++i) {
@@ -173,7 +173,7 @@ public:
             AscendC::MicroAPI::RegTensor<int32_t> subReg;
             AscendC::MicroAPI::RegTensor<int32_t> divReg, allFiveReg;
             AscendC::MicroAPI::MaskReg maskRegUpdate;
-            AscendC::MicroAPI::UnalignReg u0;
+            AscendC::MicroAPI::UnalignRegForLoad u0;
             AscendC::MicroAPI::MaskReg
                 maskRegFull = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 

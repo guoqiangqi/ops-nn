@@ -614,8 +614,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::DoGradInputAccU
                     AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
                     AscendC::MicroAPI::MaskReg
                         pregU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::UnalignReg u0;
-                    AscendC::MicroAPI::UnalignReg u1;
+                    AscendC::MicroAPI::UnalignRegForLoad u0;
+                    AscendC::MicroAPI::UnalignRegForStore u1;
                     auto yAddrSrcUnalign = yAddr + highHWOffset;
                     auto yAddrDstUnalign = yAddr + highHWOffset;
                     AscendC::MicroAPI::LoadUnAlignPre(u0, yAddrSrcUnalign);

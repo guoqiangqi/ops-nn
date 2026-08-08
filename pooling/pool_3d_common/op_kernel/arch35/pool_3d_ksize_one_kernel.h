@@ -115,7 +115,7 @@ __aicore__ inline void Pool3DKsizeOneKernel<T, OP_TYPE>::CopyInMultiRows(int64_t
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
     if (tilingData_->dataFormat == 0) {
-        MultiCopyLoopInfo<Pool3D::FOUR> loopInfo;
+        NdDmaLoopInfo<Pool3D::FOUR> loopInfo;
         loopInfo.loopSize[ZERO] = inputInfo.width;
         loopInfo.loopSize[ONE] = inputInfo.height;
         loopInfo.loopSize[TWO] = inputInfo.depth;
@@ -128,11 +128,11 @@ __aicore__ inline void Pool3DKsizeOneKernel<T, OP_TYPE>::CopyInMultiRows(int64_t
         loopInfo.loopDstStride[ONE] = inputInfo.width;
         loopInfo.loopDstStride[TWO] = inputInfo.width * inputInfo.height;
         loopInfo.loopDstStride[THREE] = inputInfo.width * inputInfo.height * inputInfo.depth;
-        static constexpr MultiCopyConfig config = {false};
-        MultiCopyParams<T, Pool3D::FOUR> paramsMain = {loopInfo};
+        static constexpr NdDmaConfig config = {false};
+        NdDmaParams<T, Pool3D::FOUR> paramsMain = {loopInfo};
         DataCopy<T, Pool3D::FOUR, config>(xLocal, xGm_[offset], paramsMain);
     } else {
-        MultiCopyLoopInfo<Pool3D::FIVE> loopInfo;
+        NdDmaLoopInfo<Pool3D::FIVE> loopInfo;
         loopInfo.loopSize[ZERO] = inputInfo.channel;
         loopInfo.loopSize[ONE] = inputInfo.width;
         loopInfo.loopSize[TWO] = inputInfo.height;
@@ -150,8 +150,8 @@ __aicore__ inline void Pool3DKsizeOneKernel<T, OP_TYPE>::CopyInMultiRows(int64_t
         loopInfo.loopDstStride[TWO] = inputInfo.width * inputInfo.channel;
         loopInfo.loopDstStride[THREE] = inputInfo.width * inputInfo.height * inputInfo.channel;
         loopInfo.loopDstStride[FOUR] = inputInfo.depth * inputInfo.height * inputInfo.width * inputInfo.channel;
-        static constexpr MultiCopyConfig config = {false};
-        MultiCopyParams<T, Pool3D::FIVE> paramsMain = {loopInfo};
+        static constexpr NdDmaConfig config = {false};
+        NdDmaParams<T, Pool3D::FIVE> paramsMain = {loopInfo};
         DataCopy<T, Pool3D::FIVE, config>(xLocal, xGm_[offset], paramsMain);
     }
     inputQue_.EnQue(xLocal);
