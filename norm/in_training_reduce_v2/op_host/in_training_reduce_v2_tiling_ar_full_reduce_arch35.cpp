@@ -29,8 +29,13 @@ constexpr uint32_t ULONG_BIT_LEN = 64;
 constexpr uint32_t NUM_2 = 2;
 // 部分和缓存初始预留比例：numChunks 未知时先按 usable/8 估一版 rFactor，估偏了由联合求解收敛。
 constexpr uint64_t PARTIAL_RESERVE_DIV = 8;
-// 联合求解迭代上限：每轮 rFactor 严格变小，正常 1 ~ 2 轮收敛，此处只作死循环兜底。
-constexpr uint32_t SUB_R_SOLVE_MAX_ITER = 8;
+// 联合求解迭代上限：每轮 rFactor 严格变小，故必然停机，本上限只决定"停机前能不能收敛到解"。
+// 常见 R（rFactor 还很大、numChunks 还很小）1 ~ 2 轮就够；但 R 逼近 UB 容量上限时 rFactor 已被
+// partial 挤到很小，每轮只能再缩一点点，轮数会急剧上升。按 ubSize=253952 穷举实测，收敛所需最大
+// 轮数在 fp32 R≈2.50e8 / fp16 R≈5.01e8（即 0.93 GiB 输入，partial 独占 UB 的真正无解点）附近达到
+// 峰值 19 / 24 轮。取 32 留余量：小于此值会把本来有解的 shape 误拒（返回 false，落到无模板可用），
+// 而不是下发越界 tiling —— 失败方向安全，但仍是错判。
+constexpr uint32_t SUB_R_SOLVE_MAX_ITER = 32;
 
 bool INTrainingReduceV2ARFullReduceTiling::IsCapable()
 {
@@ -153,8 +158,10 @@ bool INTrainingReduceV2ARFullReduceTiling::DoSubRTiling(uint64_t rAlign, uint64_
     }
     uint64_t numChunks = Ops::Base::CeilDiv(static_cast<uint64_t>(r), rFactor);
 
-    // 联合求解：partialReserve 只是估值，R 特别大时实际部分和缓存会撑破预留（例如 fp32
-    // R=104439809 时 Kernel 实际申请 245888B > 245760B 的 UB）。这里用 Kernel 侧的精确公式
+    // 联合求解：partialReserve 只是估值，R 特别大时实际部分和缓存会撑破预留。按 Ascend950 实测
+    // 参数（ubSize=253952，usable=253440，VL_FP32=64）首版公式的越界起点是 fp32 R=109707265
+    // （rFactor=27648、numChunks=3969 ⇒ 申请 253568B > 253440B）、fp16 R=219668481
+    // （rFactor=55360、numChunks=3969 ⇒ 申请 253824B）。这里用 Kernel 侧的精确公式
     // 复核总占用，超了就按实际 partial 占用重算 rFactor —— rFactor 变小 ⇒ 输入 buffer 省下的
     // 字节多于 numChunks 增加所需的槽位，故迭代单调收敛。收敛不到就明确拒绝，不下发越界 tiling。
     for (uint32_t iter = 0; iter < SUB_R_SOLVE_MAX_ITER; ++iter) {

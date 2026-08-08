@@ -295,6 +295,12 @@ TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_nchw_r0_empty_rejecte
 // 使 Kernel 侧实际 UB 申请仍落在 UB 内。
 // fp32 ND [1,1,104439809]：按老实现 rFactor=26752 / numChunks=3905 → 申请 245888B，
 // 超 245760B 的 UB 128B；联合求解后 rFactor 回缩、总占用回到 usable 以内。
+//
+// ⚠ 这里的 245760 是本 UT compile_info 里那份 UB_SIZE（仓内 arch35 UT 沿用的旧模板，
+//   activation/ norm/ 下几十个算子都是这个值），**不是 Ascend950 的真实 UB**——
+//   平台 ini 里 ub_size=253952。所以本用例验的是"给定 UB 下联合求解会回缩"这个逻辑，
+//   而不是真实芯片上的越界起点（真实起点：fp32 R=109707265、fp16 R=219668481）。
+//   UB_SIZE 是全仓级别的清理项，不在本算子范围内改。
 // ---------------------------------------------------------------------------
 TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_partial_buf_fits_ub_013)
 {
@@ -324,6 +330,28 @@ TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_unfittable_reje
     gert::StorageShape out_shape = {{1, 1, 1}, {1, 1, 1}};
     uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_ND);
     ASSERT_EQ(key, UINT64_MAX);
+}
+
+// ---------------------------------------------------------------------------
+// sub-R 联合求解的**迭代轮数**：R 逼近 UB 容量上限时，rFactor 已被部分和缓存挤得很小，
+// 每轮只能再缩一点点，收敛轮数急剧上升（这里需要 20 轮）。SUB_R_SOLVE_MAX_ITER 原为 8，
+// 落在这一段的 R 明明有可行解却会被判成 "cannot fit UB" 并拒绝下发 —— 失败方向安全，
+// 但仍是错判。本用例锁死"有解就必须求出来"，上限调回 8 时它会失败。
+// fp32 ND [1,1,233500000]：收敛解 rFactor=15936 / numChunks=14653 → 244864B ≤ 245248B。
+// ---------------------------------------------------------------------------
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_solve_needs_many_iters_016)
+{
+    gert::StorageShape x_shape = {{1, 1, 233500000}, {1, 1, 233500000}};
+    gert::StorageShape out_shape = {{1, 1, 1}, {1, 1, 1}};
+    INTrainingReduceV2ARFullReduceTilingData td{};
+    uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_ND, &td);
+    ASSERT_EQ(key, 200000U);   // 不是 UINT64_MAX —— 有解就不能拒绝
+    ASSERT_EQ(td.isSubRTiling, 1U);
+    ASSERT_EQ(td.numR, 233500000U);
+    ASSERT_EQ(td.rFactor % 64U, 0U);
+    ASSERT_EQ(td.numChunks, (td.numR + td.rFactor - 1) / td.rFactor);
+    ASSERT_EQ(td.tailLen, td.numR - (td.numChunks - 1) * td.rFactor);
+    ASSERT_LE(SubRUbBytes(td, sizeof(float)), kUsableUb);
 }
 
 // ---------------------------------------------------------------------------
