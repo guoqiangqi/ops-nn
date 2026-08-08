@@ -453,11 +453,11 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-        if (unlikely(hasBias)) {
-            InitBiasTque(self);
-        }
-        InitScaleTque(self);
-    }
+         if (unlikely(hasBias)) {	 
+             InitBiasTque(self);	 
+         }	 
+         InitScaleTque(self); 
+     }
 
     InitUbByteSize(self);
 }
