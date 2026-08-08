@@ -888,25 +888,32 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
              *
              * 310P NZ-layout readback (VDEQ16 L0C→UB output is [16M][16N]
              * fractal, NOT [2M][N] row-major like the 910B reference):
-             *   fractal nf holds rows 0..15 × cols nf*16..nf*16+15 (256 half).
-             *   Row r of the logical [2][N] output lives at fractal offset r*16.
-             * So we must gather, for each output row r, every fractal's row r:
-             *   src = mmOut[mmOutOffset + nf*256 + r*16], 16 half per fractal.
+             *   fractal (mFrac, nf) holds rows mFrac*16..mFrac*16+15 × cols
+             *   nf*16..nf*16+15 (256 half). Physical row p = mFrac*16 + rowIn
+             *   lives at fractal offset nf*256 + rowIn*16.
+             *   Logical output rows: high row = offsetM*2 + 2r,
+             *   low row = offsetM*2 + 1 + 2r (row-major high/low interleave).
              * Verified via desc=42..45: mmOutUb[32]=0 (row2 garbage), [256]=-128
              * (fractal1 row0). */
             uint32_t nFrac = curVecBaseN / 16;
             for (uint32_t r = 0; r < curVecBaseM; ++r) {
+                uint32_t physRow = offsetM * 2 + 2 * r;
+                uint32_t mFrac = physRow / 16;
+                uint32_t rowIn = physRow % 16;
                 for (uint32_t nf = 0; nf < nFrac; ++nf) {
                     DataCopyPadCustom(mmOutLocal[r * alignBaseN + nf * 16],
-                                      mmOutGlobal_[mmOutOffset + (offsetM * 2) * curVecBaseN + nf * 256 + r * 16],
+                                      mmOutGlobal_[mmOutOffset + mFrac * curVecBaseN * 16 + nf * 256 + rowIn * 16],
                                       DataCopyExtParams{1, static_cast<uint32_t>(16 * sizeof(half)), 0, 0, 0},
                                       DataCopyPadExtParams<half>{});
                 }
             }
             for (uint32_t r = 0; r < curVecBaseM; ++r) {
+                uint32_t physRow = offsetM * 2 + 1 + 2 * r;
+                uint32_t mFrac = physRow / 16;
+                uint32_t rowIn = physRow % 16;
                 for (uint32_t nf = 0; nf < nFrac; ++nf) {
                     DataCopyPadCustom(mmOutLocal[curVecBaseM * alignBaseN + r * alignBaseN + nf * 16],
-                                      mmOutGlobal_[mmOutOffset + (offsetM * 2 + 1) * curVecBaseN + nf * 256 + r * 16],
+                                      mmOutGlobal_[mmOutOffset + mFrac * curVecBaseN * 16 + nf * 256 + rowIn * 16],
                                       DataCopyExtParams{1, static_cast<uint32_t>(16 * sizeof(half)), 0, 0, 0},
                                       DataCopyPadExtParams<half>{});
                 }
