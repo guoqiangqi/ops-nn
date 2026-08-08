@@ -961,7 +961,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     }
 #endif
     LocalTensor<yType> yLocalInUb = vecOutQueue_.AllocTensor<yType>();
-    Cast(yLocalInUb, buffer4_, RoundMode::CAST_RINT, computeSize);
+    /* 310P Cast matrix (api-docs/vector/cast.md Table 5): float→half supports
+     * only CAST_NONE / CAST_ODD. CAST_RINT (910B reference) silently produces
+     * garbage on 310P. CAST_NONE ≡ CAST_RINT when no precision loss, and
+     * -2176.0 is exactly representable in fp16, so output is exact. */
+    Cast(yLocalInUb, buffer4_, RoundMode::CAST_NONE, computeSize);
     PipeBarrier<PIPE_V>();
 #ifdef QBMM_V200_DEBUG
     if (GetBlockIdx() == 0 && vecCount_ == 1) {
