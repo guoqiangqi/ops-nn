@@ -60,7 +60,7 @@ typedef struct {
     uint32_t gradWeightGmindex;
     uint32_t gradPerRowNum;
     uint32_t ubOutOffset;
-    __local_mem__ uint32_t* sortedIndiceIndexAddr;
+    __ubuf__ uint32_t* sortedIndiceIndexAddr;
 } GroupAddParams;
 
 template <typename U>
@@ -110,8 +110,8 @@ public:
     __aicore__ inline void UniqueGetElm(const LocalTensor<U>& sortedIndice, LocalTensor<int32_t>& noDupRes,
                                         uint32_t indicesFactorReal, int64_t& arNum)
     {
-        __local_mem__ U* sortedIndicesAddr = (__ubuf__ U*)sortedIndice.GetPhyAddr();
-        __local_mem__ int32_t* noDupResAddr = (__ubuf__ int32_t*)noDupRes.GetPhyAddr();
+        __ubuf__ U* sortedIndicesAddr = (__ubuf__ U*)sortedIndice.GetPhyAddr();
+        __ubuf__ int32_t* noDupResAddr = (__ubuf__ int32_t*)noDupRes.GetPhyAddr();
 
         uint16_t loopCnt = (uint16_t)((indicesFactorReal + vfIndicesNum_) / vfIndicesNum_);
 
@@ -161,8 +161,8 @@ public:
     {
         LocalTensor<int32_t> noDupResProcessLoop = noDupProcessLoopBuf_.Get<int32_t>();
 
-        __local_mem__ int32_t* noDupResAddr = (__ubuf__ int32_t*)noDupRes.GetPhyAddr();
-        __local_mem__ int32_t* noDupResProcessLoopAddr = (__ubuf__ int32_t*)noDupResProcessLoop.GetPhyAddr();
+        __ubuf__ int32_t* noDupResAddr = (__ubuf__ int32_t*)noDupRes.GetPhyAddr();
+        __ubuf__ int32_t* noDupResProcessLoopAddr = (__ubuf__ int32_t*)noDupResProcessLoop.GetPhyAddr();
 
         uint16_t loopCntStatFre = (arNum + perVfIndicesIdx_ - 1) / perVfIndicesIdx_;
         uint32_t counterStatFre = static_cast<uint32_t>(arNum);
@@ -223,8 +223,8 @@ public:
 
     template <typename srcDtype, typename resDtype, typename VGatherIndexDType, bool isFullLoad = false,
               bool isScale = false>
-    __aicore__ inline void ProcessPerGradGroup(__local_mem__ srcDtype* gradLocalAddr,
-                                               __local_mem__ resDtype* resBufAddr, MicroAPI::MaskReg& maskRegUpdate,
+    __aicore__ inline void ProcessPerGradGroup(__ubuf__ srcDtype* gradLocalAddr,
+                                               __ubuf__ resDtype* resBufAddr, MicroAPI::MaskReg& maskRegUpdate,
                                                MicroAPI::RegTensor<int32_t>& serReg, GroupAddParams& params)
     {
         MicroAPI::RegTensor<VGatherIndexDType> initIdsReg, idsReg;
@@ -259,7 +259,7 @@ public:
         }
 
         MicroAPI::Duplicate(tmpWeightReg, (float)0, maskReg);
-        __local_mem__ uint32_t* sortedIndicesIndexTailAddr = params.sortedIndiceIndexAddr + params.gradWeightGmindex +
+        __ubuf__ uint32_t* sortedIndicesIndexTailAddr = params.sortedIndiceIndexAddr + params.gradWeightGmindex +
                                                              params.loopSegCount * PROCESS_GROUP;
         // Tail
         for (uint16_t pIdxTail = 0; pIdxTail < params.loopSegCoutTail; ++pIdxTail) {
@@ -294,7 +294,7 @@ public:
             }
             ops::StoreOneTensorForDtypeT<resDtype>(resBufAddr, weightReg, maskRegUpdate, params.ubOutOffset);
         } else {
-            MicroAPI::StoreAlign(((__local_mem__ float*)resBufAddr + params.ubOutOffset), weightReg, maskRegUpdate);
+            MicroAPI::StoreAlign(((__ubuf__ float*)resBufAddr + params.ubOutOffset), weightReg, maskRegUpdate);
         }
     }
 };
