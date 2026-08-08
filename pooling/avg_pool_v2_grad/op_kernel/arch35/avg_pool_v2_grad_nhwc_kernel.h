@@ -39,13 +39,13 @@ public:
     __aicore__ inline void CopyIn();
     __aicore__ inline void Compute();
     template <const MicroAPI::RegTrait& Trait>
-    __aicore__ inline void ConCProcVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr);
+    __aicore__ inline void ConCProcVF(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr);
     template <const MicroAPI::RegTrait& Trait>
-    __aicore__ inline void ConCMergeWProcVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                            __local_mem__ uint32_t* helpAddr, __local_mem__ T3* helpAddrT3);
+    __aicore__ inline void ConCMergeWProcVF(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
+                                            __ubuf__ uint32_t* helpAddr, __ubuf__ T3* helpAddrT3);
     template <const MicroAPI::RegTrait& Trait>
-    __aicore__ inline void ConCMergeHWProcVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                             __local_mem__ uint32_t* helpAddr, __local_mem__ T3* helpAddrT3);
+    __aicore__ inline void ConCMergeHWProcVF(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
+                                             __ubuf__ uint32_t* helpAddr, __ubuf__ T3* helpAddrT3);
     __aicore__ inline void ProcessNoGradBlock();
     __aicore__ inline void CopyOut();
 
@@ -224,12 +224,12 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 
     LocalTensor<T1> gradLocal = gradQue_.DeQue<T1>();
 
-    __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
-    __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
+    __ubuf__ computeType* yAddr = (__ubuf__ computeType*)yLocal.GetPhyAddr();
+    __ubuf__ T1* gradAddr = (__ubuf__ T1*)gradLocal.GetPhyAddr();
     LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
-    __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
+    __ubuf__ uint32_t* helpAddr = (__ubuf__ uint32_t*)helpTensor.GetPhyAddr();
     LocalTensor<T3> helpTensorT3 = helpBufT3_.Get<T3>();
-    __local_mem__ T3* helpAddrT3 = (__local_mem__ T3*)helpTensorT3.GetPhyAddr();
+    __ubuf__ T3* helpAddrT3 = (__ubuf__ T3*)helpTensorT3.GetPhyAddr();
 
     uint16_t computeSize = V_REG_SIZE / sizeof(float);
     uint16_t concurrencyCount = computeSize / cOutputActual_;
@@ -293,7 +293,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 }
 
 template <typename T1>
-__aicore__ inline void GetContinuousInput(MicroAPI::RegTensor<computeType>& gradReg, __local_mem__ T1* gradAddr,
+__aicore__ inline void GetContinuousInput(MicroAPI::RegTensor<computeType>& gradReg, __ubuf__ T1* gradAddr,
                                           uint32_t gradOffset)
 {
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
@@ -357,7 +357,7 @@ __aicore__ inline void GenDivisor(MicroAPI::RegTensor<int32_t>& divisorReg, Micr
 }
 
 template <typename T>
-__aicore__ inline void GradientAccBigC(__local_mem__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
+__aicore__ inline void GradientAccBigC(__ubuf__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
                                        T scatterIndex, MicroAPI::RegTensor<int32_t> divisorReg,
                                        MicroAPI::MaskReg& pregRes)
 {
@@ -373,7 +373,7 @@ __aicore__ inline void GradientAccBigC(__local_mem__ computeType* yAddr, MicroAP
 }
 
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__aicore__ inline void DoSingleCNhwc(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, uint32_t gradOffset,
+__aicore__ inline void DoSingleCNhwc(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, uint32_t gradOffset,
                                      uint32_t gradMaskCount, int32_t hOutputActual, int32_t wOutputActual,
                                      int32_t cOutputAligned, int32_t cOffset, int32_t nOffset, int32_t hkStart,
                                      int32_t hkEnd, int32_t wkStart, int32_t wkEnd,
@@ -397,7 +397,7 @@ __aicore__ inline void DoSingleCNhwc(__local_mem__ computeType* yAddr, __local_m
 }
 
 template <typename T1, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoMulCNhwc(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
+__aicore__ inline void DoMulCNhwc(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
                                   MicroAPI::RegTensor<uint32_t>& parallelRegIndex, uint32_t gradMaskCount,
                                   int32_t nOffset, int32_t wOutputActual, int32_t cOutputAligned,
                                   MicroAPI::RegTensor<int32_t>& zeroConstReg, MicroAPI::RegTensor<int32_t>& wMaxReg,
@@ -580,7 +580,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
 template <const MicroAPI::RegTrait& Trait>
 __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ConCProcVF(
-    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr)
+    __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr)
 {
     int64_t wOutput = tilingData_->wOutput;
     int64_t hOutput = tilingData_->hOutput;
@@ -673,8 +673,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
 template <const MicroAPI::RegTrait& Trait>
 __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ConCMergeWProcVF(
-    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ uint32_t* helpAddr,
-    __local_mem__ T3* helpAddrT3)
+    __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ uint32_t* helpAddr,
+    __ubuf__ T3* helpAddrT3)
 {
     int64_t hOutput = tilingData_->hOutput;
     int64_t wOutput = tilingData_->wOutput;
@@ -936,8 +936,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
 template <const MicroAPI::RegTrait& Trait>
 __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ConCMergeHWProcVF(
-    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ uint32_t* helpAddr,
-    __local_mem__ T3* helpAddrT3)
+    __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ uint32_t* helpAddr,
+    __ubuf__ T3* helpAddrT3)
 {
     uint16_t nOutputActual = static_cast<uint16_t>(nOutputActual_);
     int64_t hOutputActual = hOutputActual_;

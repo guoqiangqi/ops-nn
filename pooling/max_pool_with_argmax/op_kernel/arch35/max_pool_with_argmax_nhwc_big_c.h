@@ -46,18 +46,18 @@ public:
     __aicore__ inline void Process();
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void CopyIn();
-    __aicore__ inline void FillPadNegVF(__local_mem__ T1* xLocalAddr);
-    __aicore__ inline void Compute(__local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal);
+    __aicore__ inline void FillPadNegVF(__ubuf__ T1* xLocalAddr);
+    __aicore__ inline void Compute(__ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal);
 
     __aicore__ inline void InitHelpBuf();
-    __aicore__ inline void CopyResultToUb(__local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal);
+    __aicore__ inline void CopyResultToUb(__ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal);
 
     template <const bool IS_SPLIT_KERNEL>
-    __aicore__ inline void MaxPoolAndArgmaxVF(__local_mem__ T1* xLocal, __local_mem__ T1* maxValueLocal,
-                                              __local_mem__ T2* argmaxLocal);
+    __aicore__ inline void MaxPoolAndArgmaxVF(__ubuf__ T1* xLocal, __ubuf__ T1* maxValueLocal,
+                                              __ubuf__ T2* argmaxLocal);
     template <const bool IS_SPLIT_KERNEL>
-    __aicore__ inline void MaxPoolAndArgmaxVFForPad(__local_mem__ T1* xLocal, __local_mem__ T1* maxValueLocal,
-                                                    __local_mem__ T2* argmaxLocal);
+    __aicore__ inline void MaxPoolAndArgmaxVFForPad(__ubuf__ T1* xLocal, __ubuf__ T1* maxValueLocal,
+                                                    __ubuf__ T2* argmaxLocal);
     __aicore__ inline void CopyOut();
 
     TPipe* pipe_;
@@ -307,8 +307,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Sca
 template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::InitHelpBuf()
 {
-    __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __local_mem__ T2* argmaxHelp = (__local_mem__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
+    __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
+    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
                                    HELPER_BUFFER_SIZE_512 / sizeof(T1);
 
     __VEC_SCOPE__
@@ -326,10 +326,10 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Ini
 
 template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::CopyResultToUb(
-    __local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal)
+    __ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal)
 {
-    __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __local_mem__ T2* argmaxHelp = (__local_mem__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
+    __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
+    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
                                    HELPER_BUFFER_SIZE_512 / sizeof(T1);
 
     __VEC_SCOPE__
@@ -357,8 +357,8 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Pro
     for (int64_t loopNum = 0; loopNum < curCoreProcessNum; loopNum++) {
         LocalTensor<T1> maxValueLocal = maxValueQue_.AllocTensor<T1>();
         LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
-        __local_mem__ T1* maxValueAddr = (__local_mem__ T1*)maxValueLocal.GetPhyAddr();
-        __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
+        __ubuf__ T1* maxValueAddr = (__ubuf__ T1*)maxValueLocal.GetPhyAddr();
+        __ubuf__ T2* argmaxAddr = (__ubuf__ T2*)argmaxLocal.GetPhyAddr();
         if (isSplitKernel_ == 1) {
             InitHelpBuf();
             for (hKernelIndex_ = 0; hKernelIndex_ < tilingData_->hKernelOuter; ++hKernelIndex_) {
@@ -385,11 +385,11 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Pro
 }
 
 template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Compute(__local_mem__ T1* maxValueLocal,
-                                                                                     __local_mem__ T2* argmaxLocal)
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Compute(__ubuf__ T1* maxValueLocal,
+                                                                                     __ubuf__ T2* argmaxLocal)
 {
     LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
-    __local_mem__ T1* xAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
+    __ubuf__ T1* xAddr = (__ubuf__ T1*)xLocal.GetPhyAddr();
 
     if constexpr (IS_PAD == 1) {
         if (isSplitKernel_ == 1) {
@@ -410,10 +410,10 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Com
 template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
 template <const bool IS_SPLIT_KERNEL>
 __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::MaxPoolAndArgmaxVF(
-    __local_mem__ T1* xLocal, __local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal)
+    __ubuf__ T1* xLocal, __ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal)
 {
-    __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __local_mem__ T2* argmaxHelp = (__local_mem__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
+    __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
+    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
                                    HELPER_BUFFER_SIZE_512 / sizeof(T1);
 
     int64_t nOutputActual = nOutputActual_;
@@ -526,10 +526,10 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Max
 template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
 template <const bool IS_SPLIT_KERNEL>
 __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::MaxPoolAndArgmaxVFForPad(
-    __local_mem__ T1* xLocal, __local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal)
+    __ubuf__ T1* xLocal, __ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal)
 {
-    __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __local_mem__ T2* argmaxHelp = (__local_mem__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
+    __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
+    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
                                    HELPER_BUFFER_SIZE_512 / sizeof(T1);
     int64_t nOutputActual = nOutputActual_;
     int64_t hOutputActual = hOutputActual_;
@@ -702,7 +702,7 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Cop
 }
 
 template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::FillPadNegVF(__local_mem__ T1* xLocalAddr)
+__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::FillPadNegVF(__ubuf__ T1* xLocalAddr)
 {
     int32_t top = baseBlockTopOffsetInOcean_;
     int32_t left = baseBlockLeftOffsetInOcean_;
@@ -779,7 +779,7 @@ template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::CopyIn()
 {
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
-    __local_mem__ T1* xLocalAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
+    __ubuf__ T1* xLocalAddr = (__ubuf__ T1*)xLocal.GetPhyAddr();
 
     int64_t nOutputActual = nOutputActual_;
     int64_t hInputWithPad = (hInputActual_ + baseBlockTopOffsetInOcean_ + baseBlockDownOffsetInOcean_);
