@@ -38,8 +38,8 @@ public:
                                                        __ubuf__ T2* argmaxAddr);
     __aicore__ inline void fullLoadMultipleLineHwProcessVF(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
                                                            __ubuf__ T2* argmaxAddr);
-    __aicore__ inline void fullLoadMultipleLineDhwProcessVF(__ubuf__ computeType* yAddr,
-                                                            __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr);
+    __aicore__ inline void fullLoadMultipleLineDhwProcessVF(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
+                                                            __ubuf__ T2* argmaxAddr);
     __aicore__ inline void fullLoadMultipleLineProcessVF2(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
                                                           __ubuf__ T2* argmaxAddr);
     __aicore__ inline void ProcessNoArgmaxBlock();
@@ -425,8 +425,7 @@ __aicore__ inline void IndexConvNcdhwFullLoad(MicroAPI::RegTensor<T>& argmaxReg,
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void DoMulNCNcdhwFullLoad(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
-                                            __ubuf__ T2* argmaxAddr,
+__aicore__ inline void DoMulNCNcdhwFullLoad(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
                                             MicroAPI::RegTensor<uint32_t>& parallelRegIndex, uint32_t argmaxMaskCount,
                                             int32_t highOutputOffset, int32_t highOutputPlaneActual,
                                             int32_t highArgmaxPlaneActual, MicroAPI::RegTensor<uint32_t>& magicHighReg,
@@ -451,8 +450,7 @@ __aicore__ inline void DoMulNCNcdhwFullLoad(__ubuf__ computeType* yAddr, __ubuf_
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void DoSingleNchwFullLoad(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
-                                            __ubuf__ T2* argmaxAddr,
+__aicore__ inline void DoSingleNchwFullLoad(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
                                             MicroAPI::RegTensor<uint32_t>& parallelRegIndex, uint32_t argmaxMaskCount,
                                             int32_t highOutputOffset)
 {

@@ -48,15 +48,15 @@ __aicore__ inline void StoreOneElement(const __ubuf__ void* output, MicroAPI::Re
         MicroAPI::RegTensor<half> xFp16;
         MicroAPI::Cast<half, float, castTraitB322B16>(xFp16, src, preg);
         MicroAPI::StoreAlign<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>((__ubuf__ half*)(output) + offset,
-                                                                              xFp16, preg);
+                                                                                xFp16, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
         MicroAPI::StoreAlign<bfloat16_t, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(
             (__ubuf__ bfloat16_t*)(output) + offset, xBf16, preg);
     } else if constexpr (sizeof(T) == FOUR) {
-        MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)output) + offset,
-                                                                               (MicroAPI::RegTensor<float>&)src, preg);
+        MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            ((__ubuf__ float*)output) + offset, (MicroAPI::RegTensor<float>&)src, preg);
     } else {
         MicroAPI::UnalignRegForStore u0;
         auto dstAddr = (__ubuf__ T*)(output) + offset;
@@ -66,8 +66,8 @@ __aicore__ inline void StoreOneElement(const __ubuf__ void* output, MicroAPI::Re
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadOneElement(const __ubuf__ void* input, MicroAPI::RegTensor<U>& dst,
-                                      MicroAPI::MaskReg& preg, uint32_t offset)
+__aicore__ inline void LoadOneElement(const __ubuf__ void* input, MicroAPI::RegTensor<U>& dst, MicroAPI::MaskReg& preg,
+                                      uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         MicroAPI::RegTensor<half> xFp16;
@@ -76,7 +76,7 @@ __aicore__ inline void LoadOneElement(const __ubuf__ void* input, MicroAPI::RegT
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_BRC_B16>(xBf16,
-                                                                         (__ubuf__ bfloat16_t*)(input) + offset);
+                                                                          (__ubuf__ bfloat16_t*)(input) + offset);
         MicroAPI::Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
     } else if constexpr (sizeof(T) == FOUR) {
         MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_BRC_B32>(dst, ((__ubuf__ T*)(input)) + offset);
@@ -99,7 +99,7 @@ __aicore__ inline void LoadOneTensor(const __ubuf__ void* input, MicroAPI::RegTe
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(xBf16, (__ubuf__ bfloat16_t*)(input),
-                                                                            offset);
+                                                                             offset);
         MicroAPI::Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
     } else {
         MicroAPI::LoadAlign(dst, (__ubuf__ float*)(input), offset);
@@ -159,14 +159,14 @@ __aicore__ inline void ReduceMaxWithIndex(MicroAPI::RegTensor<T>& dst, MicroAPI:
     MicroAPI::RegTensor<T> vd2;
     MicroAPI::RegTensor<int32_t> nanIndex;
     MicroAPI::Duplicate(nanIndex, indexPadValue);
-    MicroAPI::Compare<T, CMPMODE::NE>(nanMaskReg, src, src, maskAll);                            // nan mask
-    MicroAPI::Not(notNanMaskReg, nanMaskReg, maskAll);                                       // not nan mask
-    MicroAPI::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);                                  // nan index
-    MicroAPI::Reduce<MicroAPI::ReduceType::MAX>(nanIndex, nanIndex, maskAll);                                            // max nan index
-    MicroAPI::Reduce<MicroAPI::ReduceType::MAX>(vd1, src, notNanMaskReg);                                                // max value
-    MicroAPI::Duplicate(vd2, vd1, maskAll);                                                      // max value
-    MicroAPI::Compare<T, CMPMODE::EQ>(notNanMaskReg, src, vd2, maskAll);                         // nan mask
-    MicroAPI::Reduce<MicroAPI::ReduceType::MIN>(dstIndex, srcIndex, notNanMaskReg);                                      // not nan max index
+    MicroAPI::Compare<T, CMPMODE::NE>(nanMaskReg, src, src, maskAll);                       // nan mask
+    MicroAPI::Not(notNanMaskReg, nanMaskReg, maskAll);                                      // not nan mask
+    MicroAPI::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);                             // nan index
+    MicroAPI::Reduce<MicroAPI::ReduceType::MAX>(nanIndex, nanIndex, maskAll);               // max nan index
+    MicroAPI::Reduce<MicroAPI::ReduceType::MAX>(vd1, src, notNanMaskReg);                   // max value
+    MicroAPI::Duplicate(vd2, vd1, maskAll);                                                 // max value
+    MicroAPI::Compare<T, CMPMODE::EQ>(notNanMaskReg, src, vd2, maskAll);                    // nan mask
+    MicroAPI::Reduce<MicroAPI::ReduceType::MIN>(dstIndex, srcIndex, notNanMaskReg);         // not nan max index
     MicroAPI::Compares<int32_t, CMPMODE::NE>(nanMaskReg, nanIndex, indexPadValue, maskAll); // nan
     MicroAPI::Select(dstIndex, nanIndex, dstIndex, nanMaskReg);
     MicroAPI::Duplicate(dstIndex, dstIndex, maskAll);
@@ -193,7 +193,7 @@ __aicore__ inline void MergeMaxRes(MicroAPI::RegTensor<U>& res, MicroAPI::RegTen
     LoadOneElement<T, U>(dstLocalAddr, lastRes, pregOne, offset);
     MicroAPI::Compare<U, CMPMODE::NE>(nanMaskReg, res, res, maskAll);        // cur nan
     MicroAPI::Compare<U, CMPMODE::GT>(notNanMaskReg, res, lastRes, maskAll); // cur large > last
-    MicroAPI::Xor(notNanMaskReg, notNanMaskReg, nanMaskReg, maskAll);    // gt & nan
+    MicroAPI::Xor(notNanMaskReg, notNanMaskReg, nanMaskReg, maskAll);        // gt & nan
     MicroAPI::Select(res, res, lastRes, notNanMaskReg);                      // nan index
     LoadOneElement<TINDEX, TINDEX>(indexLocalAddr, lastResIndex, pregOne, offset);
     MicroAPI::Select(realResIndex, realResIndex, lastResIndex, notNanMaskReg); // nan index
@@ -540,7 +540,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3BigKernel<T1, T2, TINDEX>::ComputeSing
             LoadOneTensor<T1>(xLocalAddr, vd0, p0, offset);
             MicroAPI::Compare<T2, CMPMODE::NE>(cmpMaskNanReg, vd0, vd0, maskAll); // cur nan
             MicroAPI::Compare<T2, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);    // cur large > last
-            MicroAPI::Xor(cmpMaskReg, cmpMaskReg, cmpMaskNanReg, maskAll);    // gt & nan
+            MicroAPI::Xor(cmpMaskReg, cmpMaskReg, cmpMaskNanReg, maskAll);        // gt & nan
             MicroAPI::Select(res, vd0, res, cmpMaskReg);
             MicroAPI::Select(resIndex, index, resIndex, cmpMaskReg);
             MicroAPI::Adds(index, index, repeatElm, maskAll);

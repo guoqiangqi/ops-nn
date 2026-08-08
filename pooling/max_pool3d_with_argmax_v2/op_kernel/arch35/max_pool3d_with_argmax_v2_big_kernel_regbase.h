@@ -48,20 +48,20 @@ constexpr MicroAPI::CastTrait castB42B8 = {MicroAPI::RegLayout::ZERO, MicroAPI::
                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 template <typename T, typename U>
-__aicore__ inline void StoreOneNum(const __ubuf__ void* output, MicroAPI::RegTensor<U>& src,
-                                   MicroAPI::MaskReg& preg, uint32_t offset)
+__aicore__ inline void StoreOneNum(const __ubuf__ void* output, MicroAPI::RegTensor<U>& src, MicroAPI::MaskReg& preg,
+                                   uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         MicroAPI::StoreAlign<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(((__ubuf__ half*)(output)) + offset,
-                                                                              (MicroAPI::RegTensor<half>&)src, preg);
+                                                                                (MicroAPI::RegTensor<half>&)src, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::Cast<bfloat16_t, float, castB42B2>(xBf16, src, preg);
         MicroAPI::StoreAlign<bfloat16_t, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(
             (__ubuf__ bfloat16_t*)(output) + offset, xBf16, preg);
     } else if constexpr (sizeof(T) == FOUR) {
-        MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)output) + offset,
-                                                                               (MicroAPI::RegTensor<float>&)src, preg);
+        MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            ((__ubuf__ float*)output) + offset, (MicroAPI::RegTensor<float>&)src, preg);
     } else {
         MicroAPI::UnalignRegForStore u0;
         auto dstAddr = (__ubuf__ T*)(output) + offset;
@@ -77,7 +77,7 @@ __aicore__ inline void LoadOneNum(const __ubuf__ void* input, MicroAPI::RegTenso
     if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_BRC_B16>(xBf16,
-                                                                         (__ubuf__ bfloat16_t*)(input) + offset);
+                                                                          (__ubuf__ bfloat16_t*)(input) + offset);
         MicroAPI::Cast<float, bfloat16_t, castB22B4>(dst, xBf16, preg);
     } else if constexpr (IsSameType<T, half>::value) {
         MicroAPI::LoadAlign<half, MicroAPI::LoadDist::DIST_BRC_B16>(dst, (__ubuf__ half*)(input) + offset);
@@ -100,7 +100,7 @@ __aicore__ inline void LoadOneRegTensor(const __ubuf__ void* input, MicroAPI::Re
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(xBf16, (__ubuf__ bfloat16_t*)(input),
-                                                                            offset);
+                                                                             offset);
         MicroAPI::Cast<float, bfloat16_t, castB22B4>(dst, xBf16, preg);
     } else {
         MicroAPI::LoadAlign(dst, (__ubuf__ float*)(input), offset);
@@ -146,14 +146,14 @@ __aicore__ inline void GetMaxAndIndex(MicroAPI::RegTensor<T>& dst, MicroAPI::Reg
     MicroAPI::RegTensor<T> vd2;
     MicroAPI::RegTensor<MIDINDEX> nanIndex;
     MicroAPI::Duplicate(nanIndex, indexPadValue);
-    MicroAPI::Compare<T, CMPMODE::NE>(nanMaskReg, src, src, maskAll);    // nan mask
-    MicroAPI::Not(notNanMaskReg, nanMaskReg, maskAll);               // not nan mask
-    MicroAPI::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);          // nan index
-    MicroAPI::Reduce<MicroAPI::ReduceType::MAX>(nanIndex, nanIndex, maskAll);                    // max nan index
-    MicroAPI::Reduce<MicroAPI::ReduceType::MAX>(vd1, src, notNanMaskReg);                        // max value
-    MicroAPI::Duplicate(vd2, vd1, maskAll);                              // max value
-    MicroAPI::Compare<T, CMPMODE::EQ>(notNanMaskReg, src, vd2, maskAll); // nan mask, all max value index
-    MicroAPI::Reduce<MicroAPI::ReduceType::MIN>(dstIndex, srcIndex, notNanMaskReg);              // not nan max index
+    MicroAPI::Compare<T, CMPMODE::NE>(nanMaskReg, src, src, maskAll);               // nan mask
+    MicroAPI::Not(notNanMaskReg, nanMaskReg, maskAll);                              // not nan mask
+    MicroAPI::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);                     // nan index
+    MicroAPI::Reduce<MicroAPI::ReduceType::MAX>(nanIndex, nanIndex, maskAll);       // max nan index
+    MicroAPI::Reduce<MicroAPI::ReduceType::MAX>(vd1, src, notNanMaskReg);           // max value
+    MicroAPI::Duplicate(vd2, vd1, maskAll);                                         // max value
+    MicroAPI::Compare<T, CMPMODE::EQ>(notNanMaskReg, src, vd2, maskAll);            // nan mask, all max value index
+    MicroAPI::Reduce<MicroAPI::ReduceType::MIN>(dstIndex, srcIndex, notNanMaskReg); // not nan max index
     MicroAPI::Compares<MIDINDEX, CMPMODE::NE>(nanMaskReg, nanIndex, indexPadValue, maskAll);
     MicroAPI::Select(dstIndex, nanIndex, dstIndex, nanMaskReg);
     MicroAPI::Duplicate(dstIndex, dstIndex, maskAll);
@@ -180,7 +180,7 @@ __aicore__ inline void MergeMaxAndIndex(MicroAPI::RegTensor<U>& res, MicroAPI::R
     LoadOneNum<T, U>(dstLocalAddr, lastRes, pregOne, offset);
     MicroAPI::Compare<U, CMPMODE::NE>(nanMaskReg, res, res, maskAll);        // cur nan
     MicroAPI::Compare<U, CMPMODE::GT>(notNanMaskReg, res, lastRes, maskAll); // cur large > last
-    MicroAPI::Xor(notNanMaskReg, notNanMaskReg, nanMaskReg, maskAll);    // gt & nan
+    MicroAPI::Xor(notNanMaskReg, notNanMaskReg, nanMaskReg, maskAll);        // gt & nan
     MicroAPI::Select(res, res, lastRes, notNanMaskReg);                      // nan index
     LoadOneNum<TINDEX, TINDEX>(indexLocalAddr, lastResIndex, pregOne, offset);
     MicroAPI::Compares<TINDEX, CMPMODE::EQ>(nanMaskReg, lastResIndex, isPadValue, maskAll);

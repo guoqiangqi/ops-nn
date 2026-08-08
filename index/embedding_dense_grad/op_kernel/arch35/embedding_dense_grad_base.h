@@ -143,12 +143,12 @@ public:
                     AscendC::MicroAPI::MaskReg maskHalf;
                     AscendC::MicroAPI::Pack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
                     // vSQZ
-                    AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(
-                        selReg, orderReg, maskHalf);
+                    AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
+                                                                                                      maskHalf);
                 } else {
                     // vSQZ
-                    AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(
-                        selReg, orderReg, cmpMask);
+                    AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
+                                                                                                      cmpMask);
                 }
                 AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                     noDupResAddr, selReg, ureg);
@@ -223,9 +223,9 @@ public:
 
     template <typename srcDtype, typename resDtype, typename VGatherIndexDType, bool isFullLoad = false,
               bool isScale = false>
-    __aicore__ inline void ProcessPerGradGroup(__ubuf__ srcDtype* gradLocalAddr,
-                                               __ubuf__ resDtype* resBufAddr, MicroAPI::MaskReg& maskRegUpdate,
-                                               MicroAPI::RegTensor<int32_t>& serReg, GroupAddParams& params)
+    __aicore__ inline void ProcessPerGradGroup(__ubuf__ srcDtype* gradLocalAddr, __ubuf__ resDtype* resBufAddr,
+                                               MicroAPI::MaskReg& maskRegUpdate, MicroAPI::RegTensor<int32_t>& serReg,
+                                               GroupAddParams& params)
     {
         MicroAPI::RegTensor<VGatherIndexDType> initIdsReg, idsReg;
         MicroAPI::RegTensor<srcDtype> gatherOut;
@@ -260,12 +260,12 @@ public:
 
         MicroAPI::Duplicate(tmpWeightReg, (float)0, maskReg);
         __ubuf__ uint32_t* sortedIndicesIndexTailAddr = params.sortedIndiceIndexAddr + params.gradWeightGmindex +
-                                                             params.loopSegCount * PROCESS_GROUP;
+                                                        params.loopSegCount * PROCESS_GROUP;
         // Tail
         for (uint16_t pIdxTail = 0; pIdxTail < params.loopSegCoutTail; ++pIdxTail) {
             // vlds
             MicroAPI::LoadAlign<uint32_t, MicroAPI::LoadDist::DIST_BRC_B32>((MicroAPI::RegTensor<uint32_t>&)initIdsReg,
-                                                                           sortedIndicesIndexTailAddr + pIdxTail);
+                                                                            sortedIndicesIndexTailAddr + pIdxTail);
             MicroAPI::Muls(initIdsReg, initIdsReg, params.gradPerRowNum, maskRegUpdate);
             MicroAPI::Add(initIdsReg, (MicroAPI::RegTensor<VGatherIndexDType>&)serReg, initIdsReg, maskRegUpdate);
             MicroAPI::Gather(gatherOut, gradLocalAddr, initIdsReg, maskRegUpdate);

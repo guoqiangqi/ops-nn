@@ -191,12 +191,12 @@ __aicore__ inline void GradientAcc(__ubuf__ computeType* yAddr, MicroAPI::RegTen
     AscendC::MicroAPI::RegTensor<computeType> divisorCastReg;
     AscendC::MicroAPI::RegTensor<computeType> divisorResReg;
     AscendC::MicroAPI::Gather(scatterAccResReg, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)scatterIndexReg,
-                                      pregRes);
+                              pregRes);
     AscendC::MicroAPI::Cast<computeType, int32_t, castTraitI32F32>(divisorCastReg, divisorReg, pregRes);
     AscendC::MicroAPI::Div(divisorResReg, gradReg, divisorCastReg, pregRes);
     AscendC::MicroAPI::Add(scatterAccResReg, scatterAccResReg, divisorResReg, pregRes);
-    AscendC::MicroAPI::Scatter(yAddr, scatterAccResReg,
-                                       (AscendC::MicroAPI::RegTensor<uint32_t>&)scatterIndexReg, pregRes);
+    AscendC::MicroAPI::Scatter(yAddr, scatterAccResReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)scatterIndexReg,
+                               pregRes);
 }
 
 template <typename T1>

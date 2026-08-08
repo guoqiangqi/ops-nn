@@ -339,8 +339,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, ID
 
 template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
 __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::ComputeMaxArgmax(
-    __ubuf__ T1* transInputAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr,
-    LocalTensor<T1> transInputLocal, LocalTensor<T1> maxValueLocal, LocalTensor<T2> argmaxLocal)
+    __ubuf__ T1* transInputAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, LocalTensor<T1> transInputLocal,
+    LocalTensor<T1> maxValueLocal, LocalTensor<T2> argmaxLocal)
 {
     int64_t ncAligned = CeilDivision(ncActual_, (int64_t)NC_TRANS_ALIGN_16) * NC_TRANS_ALIGN_16;
     int64_t wAligned = CeilDivision(wInputActual_, (int64_t)blockAlignT1_) * blockAlignT1_;
@@ -434,8 +434,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, ID
                                                    ncAligned +
                                                ncOffset;
                         MicroAPI::StoreAlign(maxValueAddr + outputOffset, vreg0, computeMaskT1);
-                        MicroAPI::StoreAlign((__ubuf__ IDX_T*)(argmaxAddr) + outputOffset, argDeltaVreg,
-                                           computeMaskT1);
+                        MicroAPI::StoreAlign((__ubuf__ IDX_T*)(argmaxAddr) + outputOffset, argDeltaVreg, computeMaskT1);
                     }
                 }
             }

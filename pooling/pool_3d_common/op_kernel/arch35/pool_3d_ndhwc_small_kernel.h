@@ -488,10 +488,10 @@ __aicore__ inline void Pool3dNDHWCSmallKernel<T, OP_TYPE>::ComputeSingleRow(cons
         for (uint16_t dIdx = 0; dIdx < outInfo.depth; dIdx++) {
             for (uint16_t hIdx = 0; hIdx < outInfo.height; hIdx++) {
                 __ubuf__ M* srcAddr = xLocalAddr + i * inputInfo.dstStride[3] +
-                                           dIdx * paramInfo.stride[2] * inputInfo.dstStride[2] +
-                                           hIdx * paramInfo.stride[1] * inputInfo.dstStride[1];
+                                      dIdx * paramInfo.stride[2] * inputInfo.dstStride[2] +
+                                      hIdx * paramInfo.stride[1] * inputInfo.dstStride[1];
                 __ubuf__ M* dstAddr = dstLocalAddr + i * oneBatchOutElements + dIdx * oneDepOutElements +
-                                           hIdx * outInfo.width * outInfo.channel;
+                                      hIdx * outInfo.width * outInfo.channel;
                 Pool3DWithOneLoop<T, U, T, OP_TYPE, false, USE_TRAIT_TWO>(
                     dstAddr, srcAddr, indexAddr, kD, kH, kW, depStrideInUb, rowStrideInUb, colStrideInUb,
                     oneLoopElements, tailLoopElements, oneLoopStrideW, loopW, paramInfo.divisor);

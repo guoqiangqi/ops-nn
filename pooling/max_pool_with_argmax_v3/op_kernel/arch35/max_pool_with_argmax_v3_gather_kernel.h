@@ -41,8 +41,8 @@ private:
     __aicore__ inline void Compute();
     __aicore__ inline void CopyOut();
     __aicore__ inline void DupBufferNegInf(__ubuf__ T1* dstAddr, uint32_t repeatElm, uint16_t loop, uint32_t tail);
-    __aicore__ inline void CopyToCalcBuffer(__ubuf__ T1* dstAddr, __ubuf__ T1* srcAddr, uint16_t batch,
-                                            uint16_t rows, uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm,
+    __aicore__ inline void CopyToCalcBuffer(__ubuf__ T1* dstAddr, __ubuf__ T1* srcAddr, uint16_t batch, uint16_t rows,
+                                            uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm,
                                             uint32_t srcBatchStride, uint32_t srcRowStride, uint32_t dstBatchStride,
                                             uint32_t dstRowStride, uint32_t dstRowOffset, uint32_t dstColOffset);
     __aicore__ inline void DupAndCopyToCalcBuffer(__ubuf__ T1* dstAddr, __ubuf__ T1* srcAddr);
@@ -59,10 +59,8 @@ private:
                                     MicroAPI::RegTensor<int32_t>& maxIndexReg, uint32_t hDilation, uint32_t wDilation);
     __aicore__ inline void SingleRowGather(__ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr,
                                            __ubuf__ T2* argmaxAddr);
-    __aicore__ inline void MultiRowGather(__ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr,
-                                          __ubuf__ T2* argmaxAddr);
-    __aicore__ inline void MultiNcGather(__ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr,
-                                         __ubuf__ T2* argmaxAddr);
+    __aicore__ inline void MultiRowGather(__ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr);
+    __aicore__ inline void MultiNcGather(__ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr);
 
 private:
     TPipe& pipe_;
@@ -253,17 +251,16 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::DupBuffe
 }
 template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::CopyToCalcBuffer(
-    __ubuf__ T1* dstAddr, __ubuf__ T1* srcAddr, uint16_t batch, uint16_t rows, uint16_t loopCols,
-    uint16_t tailCols, uint32_t repeatElm, uint32_t srcBatchStride, uint32_t srcRowStride, uint32_t dstBatchStride,
-    uint32_t dstRowStride, uint32_t dstRowOffset, uint32_t dstColOffset)
+    __ubuf__ T1* dstAddr, __ubuf__ T1* srcAddr, uint16_t batch, uint16_t rows, uint16_t loopCols, uint16_t tailCols,
+    uint32_t repeatElm, uint32_t srcBatchStride, uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstRowStride,
+    uint32_t dstRowOffset, uint32_t dstColOffset)
 {
     MicroAPI::RegTensor<T1> v0;
     MicroAPI::UnalignRegForStore u0;
     for (uint16_t i = 0; i < batch; i++) {
         for (uint16_t j = 0; j < rows; j++) {
             __ubuf__ T1* curSrcAddr = srcAddr + i * srcBatchStride + j * srcRowStride;
-            __ubuf__ T1* curDstAddr = dstAddr + i * dstBatchStride + (j + dstRowOffset) * dstRowStride +
-                                           dstColOffset;
+            __ubuf__ T1* curDstAddr = dstAddr + i * dstBatchStride + (j + dstRowOffset) * dstRowStride + dstColOffset;
             for (uint16_t k = 0; k < loopCols; k++) {
                 MicroAPI::LoadAlign<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
                 MicroAPI::StoreUnAlign(curDstAddr, v0, u0, repeatElm);
@@ -275,8 +272,8 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::CopyToCa
     }
 }
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::DupAndCopyToCalcBuffer(
-    __ubuf__ T1* dstAddr, __ubuf__ T1* srcAddr)
+__aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::DupAndCopyToCalcBuffer(__ubuf__ T1* dstAddr,
+                                                                                               __ubuf__ T1* srcAddr)
 {
     uint16_t loopCols = wInputActualNoPad_ / vlT1_;
     uint16_t tailCols = wInputActualNoPad_ - loopCols * vlT1_;
@@ -371,8 +368,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::ProcessW
             int32_t offset = static_cast<int32_t>(hOffset + relIndex);
             MicroAPI::Adds(indexWithOffset, indexReg, offset, allMaskU32);
             if constexpr (std::is_same<T1, float>::value) {
-                MicroAPI::Gather(calcReg, computeAddr, (MicroAPI::RegTensor<uint32_t>&)indexWithOffset,
-                                         gatherMask);
+                MicroAPI::Gather(calcReg, computeAddr, (MicroAPI::RegTensor<uint32_t>&)indexWithOffset, gatherMask);
             } else {
                 MicroAPI::RegTensor<uint16_t> indexConvert;
                 MicroAPI::Pack(indexConvert, indexWithOffset);
