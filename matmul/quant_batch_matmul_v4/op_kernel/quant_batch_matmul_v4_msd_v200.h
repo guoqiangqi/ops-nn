@@ -778,6 +778,15 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
             mmOutUb = vecInQueue_.DeQue<half>();
+#ifdef QBMM_V200_DEBUG
+            /* P10: VDEQ16 output tail (desc=41) — verify full 512 half written
+             * (blockLen=4 × 512B = 2048B). Expect -128. */
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(mmOutUb[128], 41, 8);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+#endif
 
             if (loopK == 0) {
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb, curSingleM * curSingleN);
