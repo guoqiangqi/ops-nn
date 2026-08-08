@@ -2255,6 +2255,7 @@ static aclnnStatus CalculateConv3DBackwardDw1x1BatchNByMm(ConvolutionBackwardInp
         OP_LOGD("GenConvMmDwOutputByMode False");
         return status;
     }
+    mmDwOutput->SetDataType(DataType::DT_FLOAT);
     auto gradWeightNND = ExecBatchMatmulOp(batchMmInput.leftData, batchMmInput.rightData, mmDwOutput,
                                            batchMmInput.isLeftTranspose, batchMmInput.isRightTranspose,
                                            params.cubeMathType, executor);
