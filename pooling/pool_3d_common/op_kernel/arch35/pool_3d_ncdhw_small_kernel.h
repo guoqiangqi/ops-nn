@@ -60,19 +60,19 @@ private:
                                           uint16_t loopNum = 1);
     __aicore__ inline void GenUbArrange();
     __aicore__ inline void GenSparseUbArrange(uint32_t& ubStrideW, uint32_t& ubStrideH, uint32_t& ubStrideD);
-    __aicore__ inline void SparseHDCopyParam(MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
+    __aicore__ inline void SparseHDCopyParam(NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
                                              int64_t hout, int64_t wout);
-    __aicore__ inline void SparseWHCopyParam(MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
+    __aicore__ inline void SparseWHCopyParam(NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
                                              int64_t hout, int64_t wout);
-    __aicore__ inline void SparseWDCopyParam(MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
+    __aicore__ inline void SparseWDCopyParam(NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
                                              int64_t hout, int64_t wout);
-    __aicore__ inline void SparseWCopyParam(MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
+    __aicore__ inline void SparseWCopyParam(NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
                                             int64_t hout, int64_t wout);
-    __aicore__ inline void SparseHCopyParam(MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
+    __aicore__ inline void SparseHCopyParam(NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
                                             int64_t hout, int64_t wout);
-    __aicore__ inline void SparseDCopyParam(MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
+    __aicore__ inline void SparseDCopyParam(NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
                                             int64_t hout, int64_t wout);
-    __aicore__ inline void SetSparseParam(MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
+    __aicore__ inline void SetSparseParam(NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
                                           int64_t hout, int64_t wout);
     __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
@@ -327,12 +327,12 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SparseCopy
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
 
-    MultiCopyLoopInfo<Pool3D::FIVE> loopInfo;
+    NdDmaLoopInfo<Pool3D::FIVE> loopInfo;
 
     SetSparseParam(loopInfo, nout, dout, hout, wout);
 
-    static constexpr MultiCopyConfig config = {false};
-    MultiCopyParams<T, Pool3D::FIVE> paramsMain = {loopInfo};
+    static constexpr NdDmaConfig config = {false};
+    NdDmaParams<T, Pool3D::FIVE> paramsMain = {loopInfo};
     DataCopy<T, Pool3D::FIVE, config>(xLocal, xGm_[offset], paramsMain);
     inputQue_.EnQue(xLocal);
 }
@@ -609,7 +609,7 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::ComputeSin
 
 template <typename T, int32_t OP_TYPE, bool IS_SPARSE>
 __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SparseHDCopyParam(
-    MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t n, int64_t dout, int64_t hout, int64_t wout)
+    NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t n, int64_t dout, int64_t hout, int64_t wout)
 {
     uint32_t inputCols = tilingData_->wInDim * channel_;
     loopInfo.loopSize[ZERO] = inputCols * effectiveKh_;
@@ -632,7 +632,7 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SparseHDCo
 
 template <typename T, int32_t OP_TYPE, bool IS_SPARSE>
 __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SparseWHCopyParam(
-    MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t n, int64_t dout, int64_t hout, int64_t wout)
+    NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t n, int64_t dout, int64_t hout, int64_t wout)
 {
     loopInfo.loopSize[ZERO] = effectiveKw_ * channel_;
     loopInfo.loopSize[ONE] = wout;
@@ -653,7 +653,7 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SparseWHCo
 
 template <typename T, int32_t OP_TYPE, bool IS_SPARSE>
 __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SparseWDCopyParam(
-    MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t n, int64_t dout, int64_t hout, int64_t wout)
+    NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t n, int64_t dout, int64_t hout, int64_t wout)
 {
     loopInfo.loopSize[ZERO] = effectiveKw_ * channel_;
     loopInfo.loopSize[ONE] = wout;
@@ -674,7 +674,7 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SparseWDCo
 
 template <typename T, int32_t OP_TYPE, bool IS_SPARSE>
 __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SparseWCopyParam(
-    MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t n, int64_t dout, int64_t hout, int64_t wout)
+    NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t n, int64_t dout, int64_t hout, int64_t wout)
 {
     loopInfo.loopSize[ZERO] = effectiveKw_ * channel_;
     loopInfo.loopSize[ONE] = wout;
@@ -695,7 +695,7 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SparseWCop
 
 template <typename T, int32_t OP_TYPE, bool IS_SPARSE>
 __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SparseHCopyParam(
-    MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t n, int64_t dout, int64_t hout, int64_t wout)
+    NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t n, int64_t dout, int64_t hout, int64_t wout)
 {
     loopInfo.loopSize[ZERO] = ((wout - 1) * tilingData_->sW + effectiveKw_) * channel_;
     loopInfo.loopSize[ONE] = effectiveKh_;
@@ -716,7 +716,7 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SparseHCop
 
 template <typename T, int32_t OP_TYPE, bool IS_SPARSE>
 __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SparseDCopyParam(
-    MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t n, int64_t dout, int64_t hout, int64_t wout)
+    NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t n, int64_t dout, int64_t hout, int64_t wout)
 {
     loopInfo.loopSize[ZERO] = ((wout - 1) * tilingData_->sW + effectiveKw_) * channel_;
     loopInfo.loopSize[ONE] = (hout - 1) * tilingData_->sH + effectiveKh_;
@@ -737,7 +737,7 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SparseDCop
 
 template <typename T, int32_t OP_TYPE, bool IS_SPARSE>
 __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::SetSparseParam(
-    MultiCopyLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout, int64_t hout, int64_t wout)
+    NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout, int64_t hout, int64_t wout)
 {
     int32_t sparseMode = tilingData_->sparseMode;
     switch (sparseMode) {
