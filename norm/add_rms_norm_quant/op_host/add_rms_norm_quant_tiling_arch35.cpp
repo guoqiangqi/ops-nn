@@ -188,7 +188,7 @@ bool AddRmsNormQuantRegbaseTiling::CheckMainInputShapes(const gert::StorageShape
     if (!NormCheck::CheckShapeSame(x1Shape, y1Shape, nodeName, "x1", "y1")) {
         return false;
     }
-    if (tilingParams.hasScales2 && !NormCheck::CheckShapeSame(x1Shape, y2Shape, nodeName, "x1", "y2")) {
+    if (tilingParams.hasY2 && !NormCheck::CheckShapeSame(x1Shape, y2Shape, nodeName, "x1", "y2")) {
         return false;
     }
     if (!NormCheck::CheckShapeSame(x1Shape, xShape, nodeName, "x1", "x")) {
