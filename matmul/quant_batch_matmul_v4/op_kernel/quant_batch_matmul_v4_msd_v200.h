@@ -615,8 +615,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         LocalTensor<half> mmOutUb = vecInQueue_.AllocTensor<half>();
         DataCopyParams dcParams;
         dcParams.blockCount = 1;
+        /* VDEQ16 (int32→half): blockLen unit = 512B of OUTPUT half side
+         * (enhanced-data-copy.md line 134, conversion halves the unit). */
         dcParams.blockLen   = static_cast<uint16_t>(
-            ops::CeilDiv(curSingleM * curSingleN * sizeof(int32_t), 512UL));
+            ops::CeilDiv(curSingleM * curSingleN * sizeof(half), 512UL));
         if (dcParams.blockLen == 0) { dcParams.blockLen = 1; }
         dcParams.srcStride  = 0;
         dcParams.dstStride  = 0;
@@ -757,8 +759,14 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             LocalTensor<half> mmOutUb = vecInQueue_.AllocTensor<half>();
             DataCopyParams dcParams;
             dcParams.blockCount = 1;
+            /* VDEQ16 (int32→half) has on-the-fly precision conversion:
+             * enhanced-data-copy.md Table 4 line 134 — "blockLen unit for the
+             * UB-side operand must be halved". blockLen is in 512B units of
+             * the OUTPUT (half) side, NOT the L0C int32 input side.
+             * curSingleM×curSingleN half = 2×256×2B = 1024B = 2 × 512B blocks.
+             * (Reference: asc-devkit int32-no-deq example uses input-size/1024B.) */
             dcParams.blockLen   = static_cast<uint16_t>(
-                ops::CeilDiv(curSingleM * curSingleN * sizeof(int32_t), 512UL));
+                ops::CeilDiv(curSingleM * curSingleN * sizeof(half), 512UL));
             if (dcParams.blockLen == 0) { dcParams.blockLen = 1; }
             dcParams.srcStride  = 0;
             dcParams.dstStride  = 0;
