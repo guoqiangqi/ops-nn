@@ -27,7 +27,7 @@ constexpr uint32_t CONST_ONE = 1;
 constexpr uint32_t CONST_TWO = 2;
 constexpr uint32_t LOG_2 = 2;
 constexpr uint32_t DOUBLE_BUFFER = 2;
-constexpr uint32_t RETAINED_SIZE_256 = 256;
+constexpr uint32_t RETAINED_BLOCK_NUM = 8; // 预留给对齐的 UB block 数，实际字节数 = RETAINED_BLOCK_NUM * ubBlockSize
 constexpr uint32_t FLOAT_SIZE = 4;
 
 bool RmsNormQuantV2RegbaseTilingFullLoad::IsCapable()
@@ -53,9 +53,9 @@ bool RmsNormQuantV2RegbaseTilingFullLoad::IsCapable()
                              1 :
                              ge::GetSizeByDataType(context_->GetOutputDesc(Y1_INDEX)->GetDataType());
     int64_t rstdBufSizePerRow = (tilingParams.rstdFlag != 0) ? (DOUBLE_BUFFER * FLOAT_SIZE) : FLOAT_SIZE;
-    tilingParams.ubFactor = ((static_cast<int64_t>(tilingParams.maxUbSize) - RETAINED_SIZE_256 -
-                              r * tilingParams.xDtypeSize - r * betaNum * tilingParams.xDtypeSize -
-                              r * scalesNum * tilingParams.scaleDtypeSize -
+    tilingParams.ubFactor = ((static_cast<int64_t>(tilingParams.maxUbSize) -
+                              RETAINED_BLOCK_NUM * tilingParams.ubBlockSize - r * tilingParams.xDtypeSize -
+                              r * betaNum * tilingParams.xDtypeSize - r * scalesNum * tilingParams.scaleDtypeSize -
                               r * zeroPointsNum * tilingParams.zeroPointDtypeSize) /
                              (DOUBLE_BUFFER * r * tilingParams.xDtypeSize + DOUBLE_BUFFER * r * yNum * yDtypeSize +
                               rstdBufSizePerRow + tmpUBSize));
