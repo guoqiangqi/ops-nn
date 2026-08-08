@@ -302,10 +302,10 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::InitOutLocal(int32_t localCurIdx)
         for (uint16_t i = 0; i < repeatTimes; i++) {
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
             if constexpr (sizeof(T) == B64) {
-                MicroAPI::DataCopy(addr + i * repeatElm, v0, p0);
+                MicroAPI::StoreAlign(addr + i * repeatElm, v0, p0);
             } else {
                 MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T>(i, repeatElm);
-                MicroAPI::DataCopy(addr, v0, offsetReg, p0);
+                MicroAPI::StoreAlign(addr, v0, offsetReg, p0);
             }
         }
     }
@@ -338,10 +338,10 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::ComputeSingle(int32_t localCurIdx,
         for (uint16_t i = 0; i < repeatTimes; i++) {
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
             if constexpr (sizeof(T) == B64) {
-                MicroAPI::DataCopy(vd0, xLocalAddr + i * repeatElm);
+                MicroAPI::LoadAlign(vd0, xLocalAddr + i * repeatElm);
             } else {
                 MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatElm);
-                MicroAPI::DataCopy(vd0, xLocalAddr, offset);
+                MicroAPI::LoadAlign(vd0, xLocalAddr, offset);
             }
             MicroAPI::Max(res, vd0, res, maskAll);
         }

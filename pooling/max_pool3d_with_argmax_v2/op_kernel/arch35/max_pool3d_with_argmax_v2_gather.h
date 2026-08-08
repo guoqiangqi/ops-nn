@@ -323,10 +323,10 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     MicroAPI::MaskReg preg = MicroAPI::CreateMask<T1, MicroAPI::MaskPattern::ALL>();
     uint32_t maskCount = tail;
     for (uint16_t i = 0; i < loop; i++) {
-        MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, v0, repeatElm, preg);
+        MicroAPI::StoreAlign<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, v0, repeatElm, preg);
     }
     preg = MicroAPI::UpdateMask<T1>(maskCount);
-    MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, v0, repeatElm, preg);
+    MicroAPI::StoreAlign<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, v0, repeatElm, preg);
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
@@ -356,12 +356,12 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                 __local_mem__ T1* curDstAddr = rowDstBase;
 
                 for (uint16_t k = 0; k < loopCols; k++) {
-                    MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
-                    MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, repeatElm);
+                    MicroAPI::LoadAlign<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
+                    MicroAPI::StoreUnAlign(curDstAddr, v0, u0, repeatElm);
                 }
-                MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, 0);
-                MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, tailCols);
-                MicroAPI::DataCopyUnAlignPost(curDstAddr, u0, 0);
+                MicroAPI::LoadAlign<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, 0);
+                MicroAPI::StoreUnAlign(curDstAddr, v0, u0, tailCols);
+                MicroAPI::StoreUnAlignPost(curDstAddr, u0, 0);
                 rowSrcBase += srcRowStride;
                 rowDstBase += dstRowStride;
             }
@@ -534,18 +534,18 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         ConvertIndexWithoutPadAlign(t1Reg, divResultReg, wIndexRegUnpack, left, wInput, hIndexBase, hInput, dIndexBase,
                                     maxIndexConvertReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, totalElem);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, totalElem);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
             MicroAPI::RegTensor<T2> maxIndexConvertRegT2;
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(maxIndexConvertRegT2,
                                                                                               maxIndexConvertReg);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
                                                                                                maxIndexConvertReg);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         } else {
             MicroAPI::RegTensor<int32_t> maxIndexConvertRegTep;
             MicroAPI::RegTensor<T2> maxIndexConvertRegT2;
@@ -553,22 +553,22 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
                 maxIndexConvertRegTep, maxIndexConvertReg);
             AscendC::MicroAPI::UnPack<T2, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(maxIndexConvertRegT2,
                                                                                            maxIndexConvertRegTep);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::MicroAPI::UnPack<T2, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
                                                                                             maxIndexConvertRegTep);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::MicroAPI::UnPack<int32_t, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(
                 maxIndexConvertRegTep, maxIndexConvertReg);
             AscendC::MicroAPI::UnPack<T2, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(maxIndexConvertRegT2,
                                                                                            maxIndexConvertRegTep);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::MicroAPI::UnPack<T2, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
                                                                                             maxIndexConvertRegTep);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
     } else if constexpr (sizeof(UB_INDEXT) * 2 == sizeof(CAL_INDEXT)) {
         MicroAPI::RegTensor<UB_INDEXT> t1Reg, divResultReg, wIndexRegUnpack;
@@ -587,18 +587,18 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexConvertReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, v2Part[0]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, v2Part[0]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
             MicroAPI::RegTensor<T2> maxIndexConvertRegT2;
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(maxIndexConvertRegT2,
                                                                                               maxIndexConvertReg);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
                                                                                                maxIndexConvertReg);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
 
         AscendC::MicroAPI::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegCal, t1Reg);
@@ -609,18 +609,18 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexConvertReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, v2Part[1]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, v2Part[1]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
             MicroAPI::RegTensor<T2> maxIndexConvertRegT2;
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(maxIndexConvertRegT2,
                                                                                               maxIndexConvertReg);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
                                                                                                maxIndexConvertReg);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
     } else if constexpr (sizeof(UB_INDEXT) * 4 == sizeof(CAL_INDEXT)) {
         MicroAPI::RegTensor<UB_INDEXT> t1Reg, divResultReg, wIndexRegUnpack;
@@ -646,8 +646,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
                                                                                                wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexConvertReg);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[0]);
-        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+        MicroAPI::StoreUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[0]);
+        MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegCal, t1RegTep);
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(divResultRegCal,
@@ -656,8 +656,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
                                                                                                 wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexConvertReg);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[1]);
-        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+        MicroAPI::StoreUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[1]);
+        MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegTep, t1Reg);
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(divResultRegTep,
@@ -672,8 +672,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
                                                                                                wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexConvertReg);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[2]);
-        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+        MicroAPI::StoreUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[2]);
+        MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegCal, t1RegTep);
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(divResultRegCal,
@@ -682,8 +682,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
                                                                                                 wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexConvertReg);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[3]);
-        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+        MicroAPI::StoreUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[3]);
+        MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
     }
 }
 
@@ -715,43 +715,43 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         ConvertIndexWithoutPadAlign(t1Reg, divResultReg, wIndexRegUnpack, left, wInput, hIndexBase, hInput, dIndexBase,
                                     maxIndexCalReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexCalReg, u1, totalElem);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexCalReg, u1, totalElem);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(maxIndexConvertRegT2,
                                                                                               maxIndexCalReg);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
                                                                                                maxIndexCalReg);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         } else if constexpr (sizeof(CAL_INDEXT) * 4 == sizeof(T2)) {
             AscendC::MicroAPI::UnPack<int32_t, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
                 maxIndexConvertRegTep, maxIndexCalReg);
 
             AscendC::MicroAPI::UnPack<T2, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(maxIndexConvertRegT2,
                                                                                            maxIndexConvertRegTep);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
             AscendC::MicroAPI::UnPack<T2, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
                                                                                             maxIndexConvertRegTep);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
             AscendC::MicroAPI::UnPack<int32_t, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(
                 maxIndexConvertRegTep, maxIndexCalReg);
 
             AscendC::MicroAPI::UnPack<T2, int32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(maxIndexConvertRegT2,
                                                                                            maxIndexConvertRegTep);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
             AscendC::MicroAPI::UnPack<T2, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
                                                                                             maxIndexConvertRegTep);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
     } else if constexpr (sizeof(UB_INDEXT) * 2 == sizeof(CAL_INDEXT)) {
         MicroAPI::RegTensor<CAL_INDEXT> t1RegCal, divResultRegCal, wIndexRegUnpackCal;
@@ -765,17 +765,17 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexCalReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexCalReg, u1, v2Part[0]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexCalReg, u1, v2Part[0]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(maxIndexConvertRegT2,
                                                                                               maxIndexCalReg);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
                                                                                                maxIndexCalReg);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
 
         AscendC::MicroAPI::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegCal, t1Reg);
@@ -786,17 +786,17 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexCalReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexCalReg, u1, v2Part[1]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexCalReg, u1, v2Part[1]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(maxIndexConvertRegT2,
                                                                                               maxIndexCalReg);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::MicroAPI::UnPack<T2, CAL_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
                                                                                                maxIndexCalReg);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
     } else if constexpr (sizeof(UB_INDEXT) * 4 == sizeof(CAL_INDEXT)) {
         MicroAPI::RegTensor<int32_t> t1RegTep, divResultRegTep, wIndexRegUnpackTep;
@@ -816,8 +816,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
                                                                                                wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexCalReg);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[0]);
-        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+        MicroAPI::StoreUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[0]);
+        MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegCal, t1RegTep);
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(divResultRegCal,
@@ -826,8 +826,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
                                                                                                 wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexCalReg);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[1]);
-        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+        MicroAPI::StoreUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[1]);
+        MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegTep, t1Reg);
         AscendC::MicroAPI::UnPack<int32_t, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(divResultRegTep,
@@ -842,8 +842,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
                                                                                                wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexCalReg);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[2]);
-        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+        MicroAPI::StoreUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[2]);
+        MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(t1RegCal, t1RegTep);
         AscendC::MicroAPI::UnPack<CAL_INDEXT, int32_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(divResultRegCal,
@@ -852,8 +852,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
                                                                                                 wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexCalReg);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[3]);
-        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+        MicroAPI::StoreUnAlign(argmaxAddrLocal, (MicroAPI::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[3]);
+        MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
     }
 }
 
@@ -901,23 +901,23 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                 UB_INDEXT offset = static_cast<UB_INDEXT>(hOffset + relIndex);
                 MicroAPI::Adds(indexWithOffset, indexReg, offset, allMaskU16);
                 if constexpr (std::is_same<T1, bfloat16_t>::value || std::is_same<T1, float16_t>::value) {
-                    MicroAPI::DataCopyGather(calcReg, computeAddr, (MicroAPI::RegTensor<uint16_t>&)indexWithOffset,
+                    MicroAPI::Gather(calcReg, computeAddr, (MicroAPI::RegTensor<uint16_t>&)indexWithOffset,
                                              gatherMask);
                 } else {
-                    MicroAPI::DataCopyGather(calcReg, computeAddr, (MicroAPI::RegTensor<uint32_t>&)indexWithOffset,
+                    MicroAPI::Gather(calcReg, computeAddr, (MicroAPI::RegTensor<uint32_t>&)indexWithOffset,
                                              gatherMask);
                 }
                 MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, calcReg, maxReg, gatherMask);
                 MicroAPI::Compare<T1, CMPMODE::NE>(neMask, calcReg, calcReg, gatherMask);
-                MicroAPI::MaskOr(gtMask, gtMask, neMask, gatherMask);
+                MicroAPI::Or(gtMask, gtMask, neMask, gatherMask);
                 MicroAPI::Select(maxIndexReg, indexWithOffset, maxIndexReg, gtMask);
 
                 MicroAPI::Max(maxReg, maxReg, calcReg, gatherMask);
             }
         }
     }
-    MicroAPI::DataCopyUnAlign(maxValueAddrLocal, maxReg, u0, repeatElem);
-    MicroAPI::DataCopyUnAlignPost(maxValueAddrLocal, u0, 0);
+    MicroAPI::StoreUnAlign(maxValueAddrLocal, maxReg, u0, repeatElem);
+    MicroAPI::StoreUnAlignPost(maxValueAddrLocal, u0, 0);
     return;
 }
 

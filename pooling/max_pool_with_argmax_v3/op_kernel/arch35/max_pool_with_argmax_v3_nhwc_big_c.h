@@ -320,8 +320,8 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::InitHelpBu
         AscendC::MicroAPI::Duplicate(negOne, 0);
         AscendC::MicroAPI::MaskReg pregAll = AscendC::MicroAPI::CreateMask<T1, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::MaskReg pregAllT2 = AscendC::MicroAPI::CreateMask<T2, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::DataCopy(maxValueHelp, negInfReg, pregAll);
-        AscendC::MicroAPI::DataCopy(argmaxHelp, negOne, pregAllT2);
+        AscendC::MicroAPI::StoreAlign(maxValueHelp, negInfReg, pregAll);
+        AscendC::MicroAPI::StoreAlign(argmaxHelp, negOne, pregAllT2);
     }
 }
 
@@ -339,10 +339,10 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::CopyResult
         AscendC::MicroAPI::RegTensor<T2> argmaxUpdateVreg;
         AscendC::MicroAPI::MaskReg pregAllT1 = AscendC::MicroAPI::CreateMask<T1, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::MaskReg pregAllT2 = AscendC::MicroAPI::CreateMask<T2, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::DataCopy(vreg0, maxValueHelp);
-        AscendC::MicroAPI::DataCopy(argmaxUpdateVreg, argmaxHelp);
-        AscendC::MicroAPI::DataCopy(maxValueLocal, vreg0, pregAllT1);
-        AscendC::MicroAPI::DataCopy(argmaxLocal, argmaxUpdateVreg, pregAllT2);
+        AscendC::MicroAPI::LoadAlign(vreg0, maxValueHelp);
+        AscendC::MicroAPI::LoadAlign(argmaxUpdateVreg, argmaxHelp);
+        AscendC::MicroAPI::StoreAlign(maxValueLocal, vreg0, pregAllT1);
+        AscendC::MicroAPI::StoreAlign(argmaxLocal, argmaxUpdateVreg, pregAllT2);
     }
 }
 
@@ -473,31 +473,31 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAnd
                         int64_t scopeHWOffset = indexWHplanOffset + hIndex * hStride * wInput + wIndex * wStride;
 
                         if constexpr (IS_SPLIT_KERNEL == 1) {
-                            AscendC::MicroAPI::DataCopy(vreg0, maxValueHelp);
-                            AscendC::MicroAPI::DataCopy(argmaxResVreg, argmaxHelp);
+                            AscendC::MicroAPI::LoadAlign(vreg0, maxValueHelp);
+                            AscendC::MicroAPI::LoadAlign(argmaxResVreg, argmaxHelp);
                         } else {
-                            AscendC::MicroAPI::DataCopy(vreg0, xLocal + startInUb);
+                            AscendC::MicroAPI::LoadAlign(vreg0, xLocal + startInUb);
                             AscendC::MicroAPI::Duplicate(argmaxResVreg, scopeHWOffset);
                         }
 
                         for (uint16_t hKernelIdx = 0; hKernelIdx < static_cast<uint16_t>(hKernel); ++hKernelIdx) {
                             for (uint16_t wKernelIdx = 0; wKernelIdx < static_cast<uint16_t>(wKernel); wKernelIdx++) {
-                                AscendC::MicroAPI::DataCopy(
+                                AscendC::MicroAPI::LoadAlign(
                                     vreg1,
                                     xLocal + startInUb + (hKernelIdx * wInputActual + wKernelIdx) * cOutputActualAlign);
                                 AscendC::MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
                                 AscendC::MicroAPI::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
-                                AscendC::MicroAPI::MaskOr(gtMask, gtMask, neMask, computeMaskT1);
+                                AscendC::MicroAPI::Or(gtMask, gtMask, neMask, computeMaskT1);
 
                                 Duplicate(argmaxUpdateVreg, scopeHWOffset + hKernelIdx * wInput + wKernelIdx);
                                 if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
                                     AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
                                 } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
-                                    AscendC::MicroAPI::MaskUnPack(gtMaskT2, gtMask);
+                                    AscendC::MicroAPI::UnPack(gtMaskT2, gtMask);
                                     AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT2);
                                 } else {
-                                    AscendC::MicroAPI::MaskUnPack(gtMaskT2, gtMask);
-                                    AscendC::MicroAPI::MaskUnPack(gtMaskT4, gtMaskT2);
+                                    AscendC::MicroAPI::UnPack(gtMaskT2, gtMask);
+                                    AscendC::MicroAPI::UnPack(gtMaskT4, gtMaskT2);
                                     AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT4);
                                 }
 
@@ -506,11 +506,11 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAnd
                         }
 
                         if constexpr (IS_SPLIT_KERNEL == 1) {
-                            AscendC::MicroAPI::DataCopy(maxValueHelp, vreg0, computeMaskT1);
-                            AscendC::MicroAPI::DataCopy(argmaxHelp, argmaxResVreg, computeMaskT2);
+                            AscendC::MicroAPI::StoreAlign(maxValueHelp, vreg0, computeMaskT1);
+                            AscendC::MicroAPI::StoreAlign(argmaxHelp, argmaxResVreg, computeMaskT2);
                         } else {
-                            AscendC::MicroAPI::DataCopy(maxValueLocal + outputOffset, vreg0, computeMaskT1);
-                            AscendC::MicroAPI::DataCopy(argmaxLocal + outputOffset, argmaxResVreg, computeMaskT2);
+                            AscendC::MicroAPI::StoreAlign(maxValueLocal + outputOffset, vreg0, computeMaskT1);
+                            AscendC::MicroAPI::StoreAlign(argmaxLocal + outputOffset, argmaxResVreg, computeMaskT2);
                         }
                     }
                 }
@@ -609,10 +609,10 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAnd
                         AscendC::MicroAPI::MaskReg gtMaskT4;
 
                         if constexpr (IS_SPLIT_KERNEL == 1) {
-                            AscendC::MicroAPI::DataCopy(vreg0, maxValueHelp);
-                            AscendC::MicroAPI::DataCopy(argmaxResVreg, argmaxHelp);
+                            AscendC::MicroAPI::LoadAlign(vreg0, maxValueHelp);
+                            AscendC::MicroAPI::LoadAlign(argmaxResVreg, argmaxHelp);
                         } else {
-                            AscendC::MicroAPI::DataCopy(vreg0, xLocal + startInUb);
+                            AscendC::MicroAPI::LoadAlign(vreg0, xLocal + startInUb);
                             AscendC::MicroAPI::Duplicate(argmaxResVreg, kernelStartArgmaxOffset);
                         }
 
@@ -620,22 +620,22 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAnd
                              ++hKernelIdx) {
                             for (uint16_t wKernelIdx = 0; wKernelIdx < static_cast<uint16_t>(correctWKernel);
                                  ++wKernelIdx) {
-                                AscendC::MicroAPI::DataCopy(
+                                AscendC::MicroAPI::LoadAlign(
                                     vreg1, xLocal + startInUb +
                                                (hKernelIdx * wInputActualPad + wKernelIdx) * cOutputActualAlign);
 
                                 AscendC::MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
                                 AscendC::MicroAPI::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
-                                AscendC::MicroAPI::MaskOr(gtMask, gtMask, neMask, computeMaskT1);
+                                AscendC::MicroAPI::Or(gtMask, gtMask, neMask, computeMaskT1);
                                 Duplicate(argmaxUpdateVreg, hKernelIdx * wInput + wKernelIdx + kernelStartArgmaxOffset);
                                 if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
                                     AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
                                 } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
-                                    AscendC::MicroAPI::MaskUnPack(gtMaskT2, gtMask);
+                                    AscendC::MicroAPI::UnPack(gtMaskT2, gtMask);
                                     AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT2);
                                 } else {
-                                    AscendC::MicroAPI::MaskUnPack(gtMaskT2, gtMask);
-                                    AscendC::MicroAPI::MaskUnPack(gtMaskT4, gtMaskT2);
+                                    AscendC::MicroAPI::UnPack(gtMaskT2, gtMask);
+                                    AscendC::MicroAPI::UnPack(gtMaskT4, gtMaskT2);
                                     AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT4);
                                 }
 
@@ -643,11 +643,11 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAnd
                             }
                         }
                         if constexpr (IS_SPLIT_KERNEL == 1) {
-                            AscendC::MicroAPI::DataCopy(maxValueHelp, vreg0, computeMaskT1);
-                            AscendC::MicroAPI::DataCopy(argmaxHelp, argmaxResVreg, computeMaskT2);
+                            AscendC::MicroAPI::StoreAlign(maxValueHelp, vreg0, computeMaskT1);
+                            AscendC::MicroAPI::StoreAlign(argmaxHelp, argmaxResVreg, computeMaskT2);
                         } else {
-                            AscendC::MicroAPI::DataCopy(maxValueLocal + outputOffset, vreg0, computeMaskT1);
-                            AscendC::MicroAPI::DataCopy(argmaxLocal + outputOffset, argmaxResVreg, computeMaskT2);
+                            AscendC::MicroAPI::StoreAlign(maxValueLocal + outputOffset, vreg0, computeMaskT1);
+                            AscendC::MicroAPI::StoreAlign(argmaxLocal + outputOffset, argmaxResVreg, computeMaskT2);
                         }
                     }
                 }
@@ -727,7 +727,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::FillPadNeg
             uint32_t topCountTmp = topCount;
             for (uint16_t i = 0; i < topRepeatTimes; i++) {
                 AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(topCountTmp);
-                AscendC::MicroAPI::DataCopy(xLocalAddr + nOffset + i * computeSize, negInfReg, preg);
+                AscendC::MicroAPI::StoreAlign(xLocalAddr + nOffset + i * computeSize, negInfReg, preg);
             }
 
             // left
@@ -736,7 +736,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::FillPadNeg
                 uint32_t leftCount = leftSingleRowCount;
                 for (uint16_t i = 0; i < leftSingleRowRepeatTimes; i++) {
                     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(leftCount);
-                    AscendC::MicroAPI::DataCopy(xLocalAddr + nOffset + leftOffset + i * computeSize, negInfReg, preg);
+                    AscendC::MicroAPI::StoreAlign(xLocalAddr + nOffset + leftOffset + i * computeSize, negInfReg, preg);
                 }
             }
 
@@ -746,7 +746,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::FillPadNeg
                 uint32_t rightCount = rightSingleRowCount;
                 for (uint16_t i = 0; i < rightSingleRowRepeatTimes; i++) {
                     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(rightCount);
-                    AscendC::MicroAPI::DataCopy(xLocalAddr + nOffset + rightOffset + i * computeSize, negInfReg, preg);
+                    AscendC::MicroAPI::StoreAlign(xLocalAddr + nOffset + rightOffset + i * computeSize, negInfReg, preg);
                 }
             }
 
@@ -754,7 +754,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::FillPadNeg
             uint32_t downCountTmp = downCount;
             for (uint16_t i = 0; i < downRepeatTimes; i++) {
                 AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(downCountTmp);
-                AscendC::MicroAPI::DataCopy(xLocalAddr + nOffset + downStartOffset + i * computeSize, negInfReg, preg);
+                AscendC::MicroAPI::StoreAlign(xLocalAddr + nOffset + downStartOffset + i * computeSize, negInfReg, preg);
             }
         }
     }
