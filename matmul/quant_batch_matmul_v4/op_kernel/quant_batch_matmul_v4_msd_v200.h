@@ -9,9 +9,6 @@
 #ifndef QUANT_BATCH_MATMUL_V4_MSD_V200_H
 #define QUANT_BATCH_MATMUL_V4_MSD_V200_H
 
-/* TEMP DEBUG (P2/P3/P4 dump round, remove after localization) */
-#define QBMM_V200_DEBUG 1
-
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
 #include "quant_batch_matmul_v4_tiling_data.h"
@@ -729,18 +726,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::M_V>(EVENT_ID0);
             WaitFlag<HardEvent::M_V>(EVENT_ID0);
 
-#ifdef QBMM_V200_DEBUG
-            /* P4: L0C after Mmad (desc=12, 32 int32). Expect: 32× -128
-             * (rows 0/1 c0 cols 0..15). MUST stay the last dump point.
-             * NOTE: do NOT dump L0C on a second core simultaneously — dual-core
-             * L0C dump hangs (backup mechanism conflict, debug plan §0.2). */
-            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
-                AscendC::PipeBarrier<PIPE_ALL>();
-                DumpTensor(l0c, 12, 32);
-                AscendC::PipeBarrier<PIPE_ALL>();
-            }
-#endif
-
             /* per-group VDEQ16 with per-group scale.
              * Scale offset: loopK*nSize_ (one scale vector of length nSize_
              * per group), NOT kOff=loopK*groupSize_ (which is the K offset). */
@@ -776,31 +761,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
             mmOutUb = vecInQueue_.DeQue<half>();
 
-#ifdef QBMM_V200_DEBUG
-            /* P5: VDEQ16 output in UB (desc=13, 32 half). Expect: -128.0 × 32. */
-            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
-                AscendC::PipeBarrier<PIPE_ALL>();
-                DumpTensor(mmOutUb, 13, 32);
-                AscendC::PipeBarrier<PIPE_ALL>();
-            }
-#endif
-
             if (loopK == 0) {
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb, curSingleM * curSingleN);
-#ifdef QBMM_V200_DEBUG
-                /* P6: workspace mmOut after MTE3 write (desc=14, 8 half). Expect: -128.0.
-                 * desc=31: core 1. */
-                if (GetBlockIdx() == 0 && cubeCount_ == 0) {
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    DumpTensor(mmOutGlobal_[workSpaceOffset], 14, 8);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                }
-                if (GetBlockIdx() == 1 && cubeCount_ == 0) {
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    DumpTensor(mmOutGlobal_[workSpaceOffset], 31, 8);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                }
-#endif
             } else {
                 /* accumulate fp16 in UB then write back.
                  * Don't use vecInQueue_.AllocTensor for prevUb — vecInQueue_ has
@@ -898,13 +860,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 {
     uint32_t computeSize = curVecBaseM * alignBaseN;
     LocalTensor<half> mmOutInUb = vecInQueue_.DeQue<half>();
-#ifdef QBMM_V200_DEBUG
-    if (GetBlockIdx() == 0 && vecCount_ == 1) {
-        AscendC::PipeBarrier<PIPE_ALL>();
-        DumpTensor(mmOutInUb, 22, 32);   /* VectorCompute 读回的 mmOut 输入 (期望 -128×32) */
-        AscendC::PipeBarrier<PIPE_ALL>();
-    }
-#endif
     /* Zero-fill stale tail from DataCopyPadCustom (310P lacks DataCopyPad
      * zero-fill). Tail = alignBaseN - curVecBaseN elements per row.
      * Evidence: api-replacement-table.md line 124-125 recommends Duplicate
@@ -928,21 +883,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     uint32_t addStartAddr = ops::CeilDiv(computeSize, HALF_ALIGN) * HALF_ALIGN;
     Add(buffer3_, buffer1_[addStartAddr], buffer2_, computeSize);
     PipeBarrier<PIPE_V>();
-#ifdef QBMM_V200_DEBUG
-    if (GetBlockIdx() == 0 && vecCount_ == 1) {
-        AscendC::PipeBarrier<PIPE_ALL>();
-        DumpTensor(buffer1_, 15, 16);   /* Cast 后 buffer1_ (行0=high×1, 期望 -128) */
-        DumpTensor(buffer2_, 16, 16);   /* Muls×16 后 (期望 -2048) */
-        DumpTensor(buffer3_, 17, 16);   /* Add 合并后 (期望 -2176) */
-        AscendC::PipeBarrier<PIPE_ALL>();
-    }
-    if (GetBlockIdx() == 1 && vecCount_ == 1) {
-        AscendC::PipeBarrier<PIPE_ALL>();
-        DumpTensor(mmOutInUb, 32, 16);  /* core 1 读回的 mmOut 输入 (期望 -128) */
-        DumpTensor(buffer3_, 33, 16);   /* core 1 Add 合并后 (期望 -2176) */
-        AscendC::PipeBarrier<PIPE_ALL>();
-    }
-#endif
     uint32_t loop = alignBaseN / 64;
     uint8_t blkStride = static_cast<uint8_t>(alignBaseN * sizeof(float) / 32);
     BinaryRepeatParams param(1, 1, 1, blkStride, blkStride, 0);
@@ -958,25 +898,9 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         Add(buffer2_[offset], buffer3_[offset], yOffsetInUb_[offset], last, curVecBaseM, param);
     }
     PipeBarrier<PIPE_V>();
-#ifdef QBMM_V200_DEBUG
-    if (GetBlockIdx() == 0 && vecCount_ == 1) {
-        AscendC::PipeBarrier<PIPE_ALL>();
-        DumpTensor(buffer2_, 18, 16);   /* +yOffset 后 (期望 -2176) */
-        DumpTensor(yOffsetInUb_, 23, 8); /* yOffsetInUb_ 输入 (期望 0.0) */
-        AscendC::PipeBarrier<PIPE_ALL>();
-    }
-#endif
     DataCopyX1ScaleAndBrcb(mIdx, curVecBaseM, alignBaseN, offsetM);
     Mul(buffer4_, buffer2_, buffer3_, computeSize);
     PipeBarrier<PIPE_V>();
-#ifdef QBMM_V200_DEBUG
-    if (GetBlockIdx() == 0 && vecCount_ == 1) {
-        AscendC::PipeBarrier<PIPE_ALL>();
-        DumpTensor(buffer3_, 19, 8);    /* BroadCast 后 x1Scale (期望 1.0) */
-        DumpTensor(buffer4_, 20, 16);   /* ×x1Scale 后 (期望 -2176) */
-        AscendC::PipeBarrier<PIPE_ALL>();
-    }
-#endif
     LocalTensor<yType> yLocalInUb = vecOutQueue_.AllocTensor<yType>();
     /* 310P Cast matrix (api-docs/vector/cast.md Table 5): float→half supports
      * only CAST_NONE / CAST_ODD. CAST_RINT (910B reference) silently produces
@@ -984,13 +908,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
      * -2176.0 is exactly representable in fp16, so output is exact. */
     Cast(yLocalInUb, buffer4_, RoundMode::CAST_NONE, computeSize);
     PipeBarrier<PIPE_V>();
-#ifdef QBMM_V200_DEBUG
-    if (GetBlockIdx() == 0 && vecCount_ == 1) {
-        AscendC::PipeBarrier<PIPE_ALL>();
-        DumpTensor(yLocalInUb, 21, 16); /* Cast RINT 输出 (期望 -2176) */
-        AscendC::PipeBarrier<PIPE_ALL>();
-    }
-#endif
     /* 310P TQue DeQue does NOT order V→MTE3 (bug-fix-techniques RULE 32
      * region). Without this flag, MTE3 UB→GM may read stale UB (y written
      * as 0) — observed on odd cores while core 0 was masked by a debug dump.
