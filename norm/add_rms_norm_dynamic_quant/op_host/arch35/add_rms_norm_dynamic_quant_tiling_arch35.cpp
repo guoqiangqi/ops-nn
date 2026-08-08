@@ -28,11 +28,11 @@ constexpr uint32_t CONST_SIXTEEN = 16;
 constexpr uint32_t CONST_THIRTY_TWO = 32;
 constexpr uint32_t WORKSPACE_COUNT = 3;
 constexpr uint32_t ALING_FACTOR_512 = 512;
-// Level buffer element capacity. NOT a vector length: it must stay in sync with
-// RmsNorm::ONCE_VECTOR_SIZE in norm/rms_norm/op_kernel/rms_norm_base.h, which the kernel
-// uses to size its level buffers and which is shared with the A2/A3 code path.
-constexpr uint32_t ONCE_VECTOR_SIZE = 256;
 constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
+// NormCommon::LevelMergeRstd folds 4 sub-vectors per pass (calCount = count / 4, then one
+// fp32 vreg per repeat), so one level buffer holds 4 * VL_FP32 elements. Must stay equal to
+// the kernel side RmsNorm::ONCE_VECTOR_SIZE used to allocate level1/2/3Buf_.
+constexpr uint32_t LEVEL_MERGE_PARALLEL = 4;
 
 constexpr uint32_t LEVEL_BUFFER_CNT = 3;
 constexpr uint32_t MULTI_FACTOR_2 = 2;
@@ -169,8 +169,9 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(uint64_t baseM, uin
         if (tilingParams.outQuant2Flag) {
             totalSize += 1 * tilingParams.b32BlockNum * sizeof(float); // scale2
         }
-        totalSize += LEVEL_BUFFER_CNT * ONCE_VECTOR_SIZE * sizeof(float); // levelbuf
-        totalSize += 1 * tilingParams.vecLength * sizeof(float);          // tempBuf
+        uint64_t onceVectorSize = LEVEL_MERGE_PARALLEL * tilingParams.vecLength;
+        totalSize += LEVEL_BUFFER_CNT * onceVectorSize * sizeof(float); // levelbuf
+        totalSize += 1 * tilingParams.vecLength * sizeof(float);        // tempBuf
     }
 
     return totalSize;
