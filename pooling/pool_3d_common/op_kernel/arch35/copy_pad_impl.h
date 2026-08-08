@@ -155,14 +155,14 @@ __aicore__ inline void CustomDuplicate(__local_mem__ T* dstAddr, uint32_t calNum
         constexpr int16_t repeatElm = TWO * platform::GetVRegSize() / sizeof(T);
         for (int16_t i = 0; i < loop; i++) {
             MicroAPI::MaskReg preg = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumTwo>(sreg);
-            MicroAPI::DataCopy(dstAddr + i * repeatElm, v0, preg);
+            MicroAPI::StoreAlign(dstAddr + i * repeatElm, v0, preg);
         }
     } else {
         constexpr int16_t repeatElm = platform::GetVRegSize() / sizeof(T);
         for (int16_t i = 0; i < loop; i++) {
             MicroAPI::MaskReg preg = MicroAPI::UpdateMask<T>(sreg);
             MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatElm);
-            MicroAPI::DataCopy(dstAddr, v0, offset, preg);
+            MicroAPI::StoreAlign(dstAddr, v0, offset, preg);
         }
     }
 }
@@ -186,12 +186,12 @@ __aicore__ inline void CustomCopy(const __local_mem__ T* dstAddr, const __local_
                 auto curSrcAddr = srcAddr2 + j * params.srcStride[DIM1];
                 auto curDstAddr = dstAddr2 + j * params.dstStride[DIM1];
                 for (int16_t k = 0; k < loopCols; k++) {
-                    MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
-                    MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, repeatElm);
+                    MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
+                    MicroAPI::StoreUnAlign(curDstAddr, v0, u0, repeatElm);
                 }
-                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
-                MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, tailCols);
-                MicroAPI::DataCopyUnAlignPost(curDstAddr, u0, 0);
+                MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
+                MicroAPI::StoreUnAlign(curDstAddr, v0, u0, tailCols);
+                MicroAPI::StoreUnAlignPost(curDstAddr, u0, 0);
             }
         }
     }
@@ -226,12 +226,12 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __local_mem__ T* dstAd
                 }
                 for (int16_t k = 0; k < params.inSize[DIM1]; k++) {
                     if constexpr (sizeof(T) == B8) {
-                        MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B8>(
+                        MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B8>(
                             v0, curSrcAddr + k * params.srcStride[DIM1]);
                     } else {
-                        MicroAPI::DataCopy(v0, curSrcAddr + k * params.srcStride[DIM1]);
+                        MicroAPI::LoadAlign(v0, curSrcAddr + k * params.srcStride[DIM1]);
                     }
-                    MicroAPI::DataCopyScatter(curDstAddr + k * params.dstStride[DIM1], v0, sIndex, preg);
+                    MicroAPI::Scatter(curDstAddr + k * params.dstStride[DIM1], v0, sIndex, preg);
                 }
             }
         }
@@ -277,20 +277,20 @@ __aicore__ inline void CustomCopyByScatterTwoDims(const __local_mem__ T* dstAddr
                 for (int16_t j = 0; j < loopRows; j++) {
                     MicroAPI::Adds(v7, v5, j * dstStrideDim2, preg);
                     MicroAPI::Adds(v8, v6, j * srcStrideDim2, preg);
-                    MicroAPI::DataCopyGather(vd1, srcAddr, v8, preg);
+                    MicroAPI::Gather(vd1, srcAddr, v8, preg);
                     if constexpr (sizeof(T) == B8) {
-                        MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v7, preg);
+                        MicroAPI::Scatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v7, preg);
                     } else {
-                        MicroAPI::DataCopyScatter(curDstAddr, vd1, v7, preg);
+                        MicroAPI::Scatter(curDstAddr, vd1, v7, preg);
                     }
                 }
                 MicroAPI::Adds(v7, v5, loopRows * dstStrideDim2, tailPreg);
                 MicroAPI::Adds(v8, v6, loopRows * srcStrideDim2, tailPreg);
-                MicroAPI::DataCopyGather(vd1, srcAddr, v8, tailPreg);
+                MicroAPI::Gather(vd1, srcAddr, v8, tailPreg);
                 if constexpr (sizeof(T) == B8) {
-                    MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v7, tailPreg);
+                    MicroAPI::Scatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v7, tailPreg);
                 } else {
-                    MicroAPI::DataCopyScatter(curDstAddr, vd1, v7, tailPreg);
+                    MicroAPI::Scatter(curDstAddr, vd1, v7, tailPreg);
                 }
             }
         }
@@ -333,20 +333,20 @@ __aicore__ inline void CustomCopyByScatterThreeDims(const __local_mem__ T* dstAd
             for (int16_t j = 0; j < loopDeps; j++) {
                 MicroAPI::Adds(v5, v3, j * dstStrideDim3, preg);
                 MicroAPI::Adds(v6, v4, j * srcStrideDim3, preg);
-                MicroAPI::DataCopyGather(vd1, srcAddr, v6, preg);
+                MicroAPI::Gather(vd1, srcAddr, v6, preg);
                 if constexpr (sizeof(T) == B8) {
-                    MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v5, preg);
+                    MicroAPI::Scatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v5, preg);
                 } else {
-                    MicroAPI::DataCopyScatter(curDstAddr, vd1, v5, preg);
+                    MicroAPI::Scatter(curDstAddr, vd1, v5, preg);
                 }
             }
             MicroAPI::Adds(v5, v3, loopDeps * dstStrideDim3, tailPreg);
             MicroAPI::Adds(v6, v4, loopDeps * srcStrideDim3, tailPreg);
-            MicroAPI::DataCopyGather(vd1, srcAddr, v6, tailPreg);
+            MicroAPI::Gather(vd1, srcAddr, v6, tailPreg);
             if constexpr (sizeof(T) == B8) {
-                MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v5, tailPreg);
+                MicroAPI::Scatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v5, tailPreg);
             } else {
-                MicroAPI::DataCopyScatter(curDstAddr, vd1, v5, tailPreg);
+                MicroAPI::Scatter(curDstAddr, vd1, v5, tailPreg);
             }
         }
     }
@@ -385,20 +385,20 @@ __aicore__ inline void CustomCopyByScatterFourDims(const __local_mem__ T* dstAdd
         for (int16_t j = 0; j < loopDim4; j++) {
             MicroAPI::Adds(v3, v1, j * dstStrideDim4, preg);
             MicroAPI::Adds(v4, v2, j * srcStrideDim4, preg);
-            MicroAPI::DataCopyGather(vd1, srcAddr, v4, preg);
+            MicroAPI::Gather(vd1, srcAddr, v4, preg);
             if constexpr (sizeof(T) == B8) {
-                MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v3, preg);
+                MicroAPI::Scatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v3, preg);
             } else {
-                MicroAPI::DataCopyScatter(curDstAddr, vd1, v3, preg);
+                MicroAPI::Scatter(curDstAddr, vd1, v3, preg);
             }
         }
         MicroAPI::Adds(v3, v1, loopDim4 * dstStrideDim4, tailPreg);
         MicroAPI::Adds(v4, v2, loopDim4 * srcStrideDim4, tailPreg);
-        MicroAPI::DataCopyGather(vd1, srcAddr, v4, tailPreg);
+        MicroAPI::Gather(vd1, srcAddr, v4, tailPreg);
         if constexpr (sizeof(T) == B8) {
-            MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v3, tailPreg);
+            MicroAPI::Scatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v3, tailPreg);
         } else {
-            MicroAPI::DataCopyScatter(curDstAddr, vd1, v3, tailPreg);
+            MicroAPI::Scatter(curDstAddr, vd1, v3, tailPreg);
         }
     }
 }
@@ -433,20 +433,20 @@ __aicore__ inline void CustomCopyByScatterFiveDims(const __local_mem__ T* dstAdd
     for (int16_t j = 0; j < loopDim5; j++) { // 用dim2 计算loopDeps
         MicroAPI::Adds(v1, index, j * dstStrideDim5, preg);
         MicroAPI::Adds(v2, gIndex, j * srcStrideDim5, preg);
-        MicroAPI::DataCopyGather(vd1, srcAddr, v2, preg);
+        MicroAPI::Gather(vd1, srcAddr, v2, preg);
         if constexpr (sizeof(T) == B8) {
-            MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v1, preg);
+            MicroAPI::Scatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v1, preg);
         } else {
-            MicroAPI::DataCopyScatter(curDstAddr, vd1, v1, preg);
+            MicroAPI::Scatter(curDstAddr, vd1, v1, preg);
         }
     }
     MicroAPI::Adds(v1, index, loopDim5 * dstStrideDim5, tailPreg);
     MicroAPI::Adds(v2, gIndex, loopDim5 * srcStrideDim5, tailPreg);
-    MicroAPI::DataCopyGather(vd1, srcAddr, v2, tailPreg);
+    MicroAPI::Gather(vd1, srcAddr, v2, tailPreg);
     if constexpr (sizeof(T) == B8) {
-        MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v1, tailPreg);
+        MicroAPI::Scatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v1, tailPreg);
     } else {
-        MicroAPI::DataCopyScatter(curDstAddr, vd1, v1, tailPreg);
+        MicroAPI::Scatter(curDstAddr, vd1, v1, tailPreg);
     }
 }
 
@@ -492,7 +492,7 @@ __aicore__ inline void ScatterTwoDims(const __local_mem__ T* dstAddr, const __lo
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
+        MicroAPI::LoadAlign(v0, indexAddr);
         CustomCopyByScatterTwoDims<T, U>(curDstAddr, srcAddr, v0, params, srcStrideDim2, dstStrideDim2, loopRows,
                                          repeatElm, tailRepeatElm);
     }
@@ -519,7 +519,7 @@ __aicore__ inline void ScatterThreeDims(const __local_mem__ T* dstAddr, const __
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
+        MicroAPI::LoadAlign(v0, indexAddr);
         CustomCopyByScatterThreeDims<T, U>(curDstAddr, srcAddr, v0, params, srcStrideDim3, dstStrideDim3, loopDeps,
                                            repeatElm, tailRepeatElm);
     }
@@ -546,7 +546,7 @@ __aicore__ inline void ScatterFourDims(const __local_mem__ T* dstAddr, const __l
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
+        MicroAPI::LoadAlign(v0, indexAddr);
         CustomCopyByScatterFourDims<T, U>(curDstAddr, srcAddr, v0, params, srcStrideDim4, dstStrideDim4, loopDim4,
                                           repeatElm, tailRepeatElm);
     }
@@ -573,7 +573,7 @@ __aicore__ inline void ScatterFiveDims(const __local_mem__ T* dstAddr, const __l
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
+        MicroAPI::LoadAlign(v0, indexAddr);
         CustomCopyByScatterFiveDims<T, U>(curDstAddr, srcAddr, v0, params, srcStrideDim5, dstStrideDim5, loopDim5,
                                           repeatElm, tailRepeatElm);
     }

@@ -210,15 +210,15 @@ __aicore__ inline void Pool3DKsizeOneKernel<T, OP_TYPE>::ComputeAvg(uint32_t dat
             MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<float32_t>(sreg);
 
             if constexpr (std::is_same<T, float32_t>::value) {
-                MicroAPI::DataCopy(src, srcAddr, srcOffset);
+                MicroAPI::LoadAlign(src, srcAddr, srcOffset);
                 MicroAPI::Div(res, src, div, pMask);
-                MicroAPI::DataCopy(dstAddr, res, dstOffset, pMask);
+                MicroAPI::StoreAlign(dstAddr, res, dstOffset, pMask);
             } else {
-                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(src, srcAddr, srcOffset);
+                MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(src, srcAddr, srcOffset);
                 MicroAPI::Cast<float32_t, T, Pool3D::castTraitB16ToB32>(tmp, src, pMask);
                 MicroAPI::Div(tmp, tmp, div, pMask);
                 MicroAPI::Cast<T, float32_t, Pool3D::castTraitB32ToB16>(res, tmp, pMask);
-                MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(dstAddr, res, dstOffset, pMask);
+                MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(dstAddr, res, dstOffset, pMask);
             }
         }
     }
