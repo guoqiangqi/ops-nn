@@ -875,6 +875,9 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             vecInQueue_.EnQue(mmOutLocal);
             ComputeDequant(mIdx, curVecBaseM, alignBaseN, curVecBaseN, offsetM);
             LocalTensor<yType> yLocal = vecOutQueue_.DeQue<yType>();
+            /* Pair with SetFlag<V_MTE3> in ComputeDequant: ensure Cast (V pipe)
+             * finished writing yLocalInUb before MTE3 reads it for UB→GM. */
+            WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
             /* UB→GM 2D: per-row DataCopyCustom with alignBaseN src stride,
              * nSize_ dst stride. */
             for (uint32_t r = 0; r < curVecBaseM; ++r) {
@@ -988,6 +991,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         AscendC::PipeBarrier<PIPE_ALL>();
     }
 #endif
+    /* 310P TQue DeQue does NOT order V→MTE3 (bug-fix-techniques RULE 32
+     * region). Without this flag, MTE3 UB→GM may read stale UB (y written
+     * as 0) — observed on odd cores while core 0 was masked by a debug dump.
+     * Pair with WaitFlag<V_MTE3> before the y DataCopyCustom in
+     * VectorCompute. EVENT_ID1 is strictly Set→Wait→Set→Wait paired. */
+    SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
     vecOutQueue_.EnQue(yLocalInUb);
 }
 
