@@ -136,28 +136,28 @@ conv_backward-c@ops-nn:
         - ops/ops-nn/pooling/max_pool_v3/op_graph/
         - ops/ops-nn/pooling/max_pool_v3/README.md
         - ops/ops-nn/pooling/max_pool_v3/CMakeLists.txt
-        - ops/ops-nn/pooling/pool_3d_common/op_host/arch32/
-        - ops/ops-nn/pooling/pool_3d_common/op_kernel/arch32/
+        - ops/ops-nn/pooling/pool_3d_common/op_host/arch22/
+        - ops/ops-nn/pooling/pool_3d_common/op_kernel/arch22/
         - ops/ops-nn/pooling/pool_3d_common/CMakeLists.txt
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_graph/
-        - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_host/op_tiling/arch32/
+        - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_host/op_tiling/arch22/
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_host/op_tiling/common/
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_host/op_tiling/conv3d_backprop_filter_v2_tiling.cpp
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_host/conv3d_backprop_filter_v2_infershape.cpp
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_host/CMakeLists.txt
-        - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_kernel/arch32/
+        - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_kernel/arch22/
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop/impl/dav_v310/conv_bp_sub_func_deterministic_common.h
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_kernel/conv3d_backprop_filter_v2.cpp
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_kernel/conv3d_backprop_filter_v2_tiling_key.h
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/README.md
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/CMakeLists.txt
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_graph/
-        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch32/
+        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch22/
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/common/
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/conv3d_backprop_input_v2_tiling.cpp
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/conv3d_backprop_input_v2_infershape.cpp
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/CMakeLists.txt
-        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch32/
+        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch22/
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2.cpp
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_tiling_key.h
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/convolution_3d_backprop/conv3d_bp_common_func.h
@@ -165,13 +165,12 @@ conv_backward-c@ops-nn:
         - ops/ops-nn/conv/conv3d_backprop_input_v2/README.md
         - ops/ops-nn/conv/conv3d_backprop_input_v2/CMakeLists.txt
         - ops/ops-nn/conv/conv3d_transpose_v2/op_graph/
-        - ops/ops-nn/conv/conv3d_transpose_v2/op_host/op_tiling/arch32/
+        - ops/ops-nn/conv/conv3d_transpose_v2/op_host/op_tiling/arch22/
         - ops/ops-nn/conv/conv3d_transpose_v2/op_host/op_tiling/common/
         - ops/ops-nn/conv/conv3d_transpose_v2/op_host/op_tiling/conv3d_transpose_v2_tiling.cpp
         - ops/ops-nn/conv/conv3d_transpose_v2/op_host/conv3d_transpose_v2_def.cpp
         - ops/ops-nn/conv/conv3d_transpose_v2/op_host/conv3d_transpose_v2_infershape.cpp
         - ops/ops-nn/conv/conv3d_transpose_v2/op_host/CMakeLists.txt
-        - ops/ops-nn/conv/conv3d_transpose_v2/op_kernel/arch32/
         - ops/ops-nn/conv/conv3d_transpose_v2/op_kernel/conv3d_transpose_v2.cpp
         - ops/ops-nn/conv/conv3d_transpose_v2/op_kernel/conv3d_transpose_v2_tiling_key.h
         - ops/ops-nn/conv/conv3d_transpose_v2/README.md
@@ -1027,6 +1026,7 @@ matmul@ops-nn:
         - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/
         - ops/ops-nn/matmul/common/
         - ops/ops-nn/matmul/fused_mat_mul/
+        - ops/ops-nn/matmul/matmul_emu_split_weight/
         - ops/ops-nn/matmul/gemm_v3/op_kernel/arch35/
         - ops/ops-nn/matmul/gemm_v3/op_host/op_tiling/arch35/
         - ops/ops-nn/matmul/mat_mul_v3/op_graph/
@@ -1047,6 +1047,8 @@ matmul@ops-nn:
         - ops/ops-nn/matmul/fused_mat_mul/examples/
         - ops/ops-nn/matmul/gemm_v3/tests/
         - ops/ops-nn/matmul/gemm_v3/examples/
+        - ops/ops-nn/matmul/matmul_emu_split_weight/tests/
+        - ops/ops-nn/matmul/matmul_emu_split_weight/examples/
       non_delivery:
         - ops/ops-nn/matmul/common/cmct/
       open_source: null
@@ -1125,6 +1127,7 @@ matmul-weight-quant@ops-nn:
         - ops/ops-nn/matmul/dual_level_quant_batch_matmul/op_host/op_api/
         - ops/ops-nn/matmul/dual_level_quant_batch_matmul/op_host/op_tiling/arch35/
         - ops/ops-nn/matmul/dual_level_quant_batch_matmul/op_kernel/arch35/
+        - ops/ops-nn/quant/trans_quant_param_v2/op_kernel/trans_quant_param_v2.h
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -1954,7 +1957,6 @@ VC1@ops-nn:
         - ops/ops-nn/quant/quant_common/
         - ops/ops-nn/quant/quantize/
         - ops/ops-nn/quant/ascend_anti_quant_v2/
-        - ops/ops-nn/quant/trans_quant_param_v2/op_kernel/trans_quant_param_v2.h
         - ops/ops-nn/index/quant_update_scatter/
         - ops/ops-nn/index/sparse_slice/
       opensource_style: null
@@ -2033,6 +2035,23 @@ VC1@ops-nn:
         - ops/ops-nn/index/quant_update_scatter/examples/
         - ops/ops-nn/index/quant_update_scatter/tests/
         - ops/ops-nn/index/sparse_slice/tests/
+        - ops/ops-nn/activation/p_relu_grad_reduce/tests/
+        - ops/ops-nn/activation/p_relu_grad_update/examples/
+        - ops/ops-nn/activation/p_relu_grad_update/tests/
+        - ops/ops-nn/activation/softplus/examples/
+        - ops/ops-nn/activation/softplus/tests/
+        - ops/ops-nn/activation/softmax_grad_ext/tests/
+        - ops/ops-nn/quant/dynamic_mx_quant_with_dual_axis/examples/
+        - ops/ops-nn/quant/dynamic_mx_quant_with_dual_axis/tests/
+        - ops/ops-nn/quant/dynamic_block_mx_quant/examples/
+        - ops/ops-nn/quant/dynamic_block_mx_quant/tests/
+        - ops/ops-nn/quant/flat_quant/examples/
+        - ops/ops-nn/quant/flat_quant/tests/
+        - ops/ops-nn/quant/grouped_dynamic_block_quant/examples/
+        - ops/ops-nn/quant/anti_mx_quant/examples/
+        - ops/ops-nn/quant/anti_mx_quant/tests/
+        - ops/ops-nn/quant/ascend_anti_quant_v2/examples/
+        - ops/ops-nn/quant/ascend_anti_quant_v2/tests/
       non_delivery: null
       open_source: null
 
@@ -2162,7 +2181,7 @@ VC7@ops-nn:
         - ops/ops-nn/pooling/avg_pool3_d_grad/op_kernel/
         - ops/ops-nn/pooling/pool_3d_common/op_host/arch35/
         - ops/ops-nn/pooling/pool_3d_common/op_kernel/arch35/
-        - ops/ops-nn/pooling/adaptive_max_pool3d/op_host/adaptiva_max_pool3d_infershape.cpp
+        - ops/ops-nn/pooling/adaptive_max_pool3d/op_host/adaptive_max_pool3d_infershape.cpp
         - ops/ops-nn/pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d_apt.cpp
         - ops/ops-nn/pooling/adaptive_max_pool3d_grad/op_host/
         - ops/ops-nn/pooling/adaptive_max_pool3d_grad/op_kernel/

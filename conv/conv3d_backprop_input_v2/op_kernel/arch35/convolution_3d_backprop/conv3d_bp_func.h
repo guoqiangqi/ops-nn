@@ -413,89 +413,37 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
                               bMatrixByteSize * self->ctx.tiling_->bl1Pbuffer;
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
-    bool biasL1Inited = false;
-    bool scaleL1Inited = false;
+
+    bool a1DoubleBuf = self->ctx.tiling_->al1Pbuffer > 1;
+    bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
     if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIC_SCALAR {
-            //解L1 bank冲突
-            constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
-            uint32_t aMatrixByteSizeAligned = AlignUp(aMatrixByteSize, 32);
-            uint32_t bMatrixByteSizeAligned = AlignUp(bMatrixByteSize, 32);
-            uint32_t l1UseRate = (aMatrixByteSizeAligned + bMatrixByteSizeAligned) > halfL1Size
-                                ? aMatrixByteSizeAligned + bMatrixByteSizeAligned : halfL1Size;
-            bool al1Db = self->ctx.tiling_->al1Pbuffer > 1;
-            bool bl1Db = self->ctx.tiling_->bl1Pbuffer > 1;
-
-            // 默认布局：A在offset 0，B紧接A；双缓冲pong在halfL1Size偏移处
-            auto addral1ping = Std::make_tuple(0U, aMatrixByteSizeAligned);
-            auto addral1pong = Std::make_tuple(halfL1Size, aMatrixByteSizeAligned);
-            auto addrbl1ping = Std::make_tuple(aMatrixByteSizeAligned, bMatrixByteSizeAligned);
-            auto addrbl1pong = Std::make_tuple(halfL1Size + aMatrixByteSizeAligned, bMatrixByteSizeAligned);
-
-            // 仅单边DB时覆盖默认布局
-            if (al1Db && !bl1Db) {
-                addral1pong = Std::make_tuple(l1UseRate, aMatrixByteSizeAligned);
-            } else if (!al1Db && bl1Db) {
-                addrbl1ping = Std::make_tuple(0U, bMatrixByteSizeAligned);
-                addral1ping = Std::make_tuple(bMatrixByteSizeAligned, aMatrixByteSizeAligned);
-                addrbl1pong = Std::make_tuple(l1UseRate, bMatrixByteSizeAligned);
-            }
-            // al1Db==bl1Db（都DB或都不DB）使用默认值
-
-            // 双边DB场景下，将 bias 和 scale 存放到 L1 中 Bping 和 Apong 中间
-            if (al1Db && bl1Db) {
-                uint32_t currentOffset = aMatrixByteSizeAligned + bMatrixByteSizeAligned;
-                if (unlikely(hasBias)) {
-                    uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
-                        (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
-                        (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
-                    uint32_t biasSizeAligned = AlignUp(biasSize, 32);
-                    auto addrbias = Std::make_tuple(currentOffset, biasSizeAligned);
-                    self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, addrbias);
-                    self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
-                    currentOffset += biasSizeAligned;
-                    biasL1Inited = true;
-                }
-                if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
-                    self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                    uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT), ONE_BLK_SIZE) *
-                                         ONE_BLK_SIZE;
-                    uint32_t scaleSizeAligned = AlignUp(scaleSize, 32);
-                    auto addrscale = Std::make_tuple(currentOffset, scaleSizeAligned);
-                    self->ctx.pipe_.InitBuffer(self->ctx.scaleL1Que_, addrscale);
-                    currentOffset += scaleSizeAligned;
-                    scaleL1Inited = true;
-                }
-                // 更新pong起始位置为bias和scale之后，避免数据重叠
-                if (currentOffset > halfL1Size){
-                    addral1pong = Std::make_tuple(currentOffset, aMatrixByteSizeAligned);
-                    addrbl1pong = Std::make_tuple(currentOffset + aMatrixByteSizeAligned, bMatrixByteSizeAligned);
-                }                
-            }
-
-            if (bl1Db) {
-                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, addrbl1ping, addrbl1pong);
-            } else {
-                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, addrbl1ping);
-            }
-            if (al1Db) {
-                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, addral1ping, addral1pong);
-            } else {
-                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, addral1ping);
+            self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, bMatrixByteSize);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
+            if (b1DoubleBuf) {
+                self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, bMatrixByteSize);
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
             }
         }
     } else {
-        //Tbuf 场景无法指定地址
-        self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
-        if (self->ctx.tiling_->bl1Pbuffer > 1) {
-            self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
-        }
-        if ASCEND_IS_AIC_SCALAR {
-            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
+        self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, bMatrixByteSize);
+        if (b1DoubleBuf) {
+            self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, bMatrixByteSize);
         }
     }
 
     if ASCEND_IS_AIC_SCALAR {
+        self->ctx.pipe_.InitBuffer(self->ctx.a1Ping_, aMatrixByteSize);
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
+        if (a1DoubleBuf) {
+            self->ctx.pipe_.InitBuffer(self->ctx.a1Pong_, aMatrixByteSize);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
+        }
+    }
+
+    if ASCEND_IS_AIC_SCALAR {
+        self->ctx.a1PingPongFlag_ = true;
+        self->ctx.b1PingPongFlag_ = true;
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
             self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
@@ -506,13 +454,9 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
         if (unlikely(hasBias)) {
-            if (!biasL1Inited) {
-                InitBiasTque(self);
-            }
+            InitBiasTque(self);
         }
-        if (!scaleL1Inited) {
-            InitScaleTque(self);
-        }
+        InitScaleTque(self);
     }
 
     InitUbByteSize(self);
@@ -524,12 +468,12 @@ static __aicore__ inline void FreeFullLoadL1Tensor(Intf* self)
     if ASCEND_IS_AIC_SCALAR {
         // 全载场景，如果Tensor已经被载入了，进行释放
         if (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_ && !self->ctx.isLoadB1_) {
-            self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1EventId_);
             self->ctx.isLoadB1_ = true;
         }
 
         if (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_ && !self->ctx.isLoadA1_) {
-            self->ctx.inQueL1A_.FreeTensor(self->ctx.cacheA1Buf_);
+            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curA1EventId_);
             self->ctx.isLoadA1_ = true;
         }
     }
@@ -1005,6 +949,8 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
     self->ctx.isFirstIter_ = false;
     self->ctx.isLoadA1_ = true;
     self->ctx.isFreeA1_ = false;
+    self->ctx.a1PingPongFlag_ = true;
+    self->ctx.b1PingPongFlag_ = true;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         self->ctx.rearrangeHIndex_ = 0;
         self->ctx.rearrangeWIndex_ = 0;
@@ -1217,9 +1163,6 @@ struct End {
     static __aicore__ inline void call(Intf* self)
     {
         CrossCoreWaitTailForMix<Intf>(self);
-
-        self->ctx.inQueL1A_.FreeAllEvent();
-        self->ctx.inQueL1B_.FreeAllEvent();
 
         self->ctx.l0cPing_.FreeAllEvent();
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
