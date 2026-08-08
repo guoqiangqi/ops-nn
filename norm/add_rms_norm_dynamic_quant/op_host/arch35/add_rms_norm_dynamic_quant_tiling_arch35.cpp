@@ -27,9 +27,10 @@ constexpr uint32_t CONST_EIGHT = 8;
 constexpr uint32_t CONST_SIXTEEN = 16;
 constexpr uint32_t CONST_THIRTY_TWO = 32;
 constexpr uint32_t WORKSPACE_COUNT = 3;
-constexpr uint32_t B32_BLOCK_NUM = 8;
-constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint32_t ALING_FACTOR_512 = 512;
+// Level buffer element capacity. NOT a vector length: it must stay in sync with
+// RmsNorm::ONCE_VECTOR_SIZE in norm/rms_norm/op_kernel/rms_norm_base.h, which the kernel
+// uses to size its level buffers and which is shared with the A2/A3 code path.
 constexpr uint32_t ONCE_VECTOR_SIZE = 256;
 constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
 
@@ -60,9 +61,13 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetInputParams()
     // Set input dtype
     auto xDataType = context_->GetInputTensor(X_INDEX)->GetDataType();
     tilingParams.xDtypeSize = GetSizeByDataType(xDataType);
-    tilingParams.xDtypeAlignNum = BLOCK_SIZE / tilingParams.xDtypeSize;
-    tilingParams.xReduceAlignNum = ALING_FACTOR_512 / tilingParams.xDtypeSize;
+    // Set platform derived params
     tilingParams.vecLength = Ops::Base::GetVRegSize(context_) / sizeof(float);
+    tilingParams.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
+    tilingParams.b32BlockNum = tilingParams.ubBlockSize / sizeof(float);
+    tilingParams.b8BlockNum = tilingParams.ubBlockSize / sizeof(int8_t);
+    tilingParams.xDtypeAlignNum = tilingParams.ubBlockSize / tilingParams.xDtypeSize;
+    tilingParams.xReduceAlignNum = ALING_FACTOR_512 / tilingParams.xDtypeSize;
 
     // Set input attr
     auto attrs = context_->GetAttrs();
@@ -111,13 +116,13 @@ bool AddRmsNormDynamicQuantRegbaseTiling::IsCapable() { return true; }
  */
 uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(uint64_t baseM, uint64_t baseN, const uint32_t tilingType)
 {
-    uint64_t baseMB32Align = Ops::Base::CeilAlign(baseM, static_cast<uint64_t>(B32_BLOCK_NUM));
-    uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(BLOCK_SIZE));
+    uint64_t baseMB32Align = Ops::Base::CeilAlign(baseM, tilingParams.b32BlockNum);
+    uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, tilingParams.b8BlockNum);
     uint64_t baseNReduceAlign = Ops::Base::CeilAlign(baseN, tilingParams.xReduceAlignNum);
     uint64_t baseNDtypeAlign = Ops::Base::CeilAlign(baseN, tilingParams.xDtypeAlignNum);
-    uint64_t baseNB32Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(B32_BLOCK_NUM));
+    uint64_t baseNB32Align = Ops::Base::CeilAlign(baseN, tilingParams.b32BlockNum);
     uint64_t reduceSumBufLen = baseNReduceAlign / (2 * tilingParams.vecLength);
-    uint64_t reduceSumBufLenAlign = Ops::Base::CeilAlign(reduceSumBufLen, static_cast<uint64_t>(B32_BLOCK_NUM));
+    uint64_t reduceSumBufLenAlign = Ops::Base::CeilAlign(reduceSumBufLen, tilingParams.b32BlockNum);
 
     uint64_t totalSize = 3 * baseNReduceAlign * tilingParams.xDtypeSize + // x1/x2/xout
                          1 * baseNReduceAlign * sizeof(float) +           // xoutTmp(alloc bigger than use)
@@ -157,12 +162,12 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(uint64_t baseM, uin
             totalSize += 1 * baseMB32Align * sizeof(float); // scale2
         }
     } else {
-        totalSize += 1 * B32_BLOCK_NUM * sizeof(float); // rstd
+        totalSize += 1 * tilingParams.b32BlockNum * sizeof(float); // rstd
         if (tilingParams.outQuant1Flag) {
-            totalSize += 1 * B32_BLOCK_NUM * sizeof(float); // scale1
+            totalSize += 1 * tilingParams.b32BlockNum * sizeof(float); // scale1
         }
         if (tilingParams.outQuant2Flag) {
-            totalSize += 1 * B32_BLOCK_NUM * sizeof(float); // scale2
+            totalSize += 1 * tilingParams.b32BlockNum * sizeof(float); // scale2
         }
         totalSize += LEVEL_BUFFER_CNT * ONCE_VECTOR_SIZE * sizeof(float); // levelbuf
         totalSize += 1 * tilingParams.vecLength * sizeof(float);          // tempBuf
@@ -173,8 +178,8 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(uint64_t baseM, uin
 
 int64_t AddRmsNormDynamicQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, int64_t& tmpPower)
 {
-    uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(BLOCK_SIZE));
-    uint64_t baseNB32Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(B32_BLOCK_NUM));
+    uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, tilingParams.b8BlockNum);
+    uint64_t baseNB32Align = Ops::Base::CeilAlign(baseN, tilingParams.b32BlockNum);
     uint64_t baseNDtypeAlign = Ops::Base::CeilAlign(baseN, tilingParams.xDtypeAlignNum);
     tmpPower = std::floor(std::log(baseNDtypeAlign - 1) / std::log(LOG_2));
     tmpPower = std::pow(LOG_2, tmpPower);
@@ -223,7 +228,7 @@ int64_t AddRmsNormDynamicQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, in
 uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUsedSize(uint64_t baseM, uint64_t baseNB8Align, uint64_t baseNB32Align,
                                                           uint64_t baseNDtypeAlign, int64_t firstVcaddLength)
 {
-    uint64_t ubFactorRstd = Ops::Base::CeilAlign(baseM, static_cast<uint64_t>(B32_BLOCK_NUM));
+    uint64_t ubFactorRstd = Ops::Base::CeilAlign(baseM, tilingParams.b32BlockNum);
     uint64_t totalSize = 0;
     totalSize += baseNDtypeAlign * tilingParams.xDtypeSize +
                  tilingParams.quantBufCnt * baseNDtypeAlign * tilingParams.xDtypeSize + ALIGN_SPACE;
@@ -301,7 +306,7 @@ bool AddRmsNormDynamicQuantRegbaseTiling::TryNormTiling()
         tilingParams.baseN = tilingParams.numN;
         uint64_t justNUBSize = CalUBTotalSize(0, tilingParams.baseN, TILING_TYPE_NORMAL);
         uint64_t rstdCount = 1 + (tilingParams.outQuant1Flag ? 1 : 0) + (tilingParams.outQuant2Flag ? 1 : 0);
-        uint64_t rstdRemainUBSize = rstdCount * BLOCK_SIZE;
+        uint64_t rstdRemainUBSize = rstdCount * tilingParams.ubBlockSize;
         tilingParams.baseM = 1;
         if (rstdRemainUBSize + justNUBSize <= tilingParams.maxUbSize) {
             tilingParams.baseM = (tilingParams.maxUbSize - rstdRemainUBSize - justNUBSize) /
@@ -316,7 +321,7 @@ bool AddRmsNormDynamicQuantRegbaseTiling::TryNormTiling()
 bool AddRmsNormDynamicQuantRegbaseTiling::TrySingleRowTiling()
 {
     uint64_t yDtypeSize = sizeof(int8_t);
-    uint64_t outputAlign = (yDtypeSize > 0) ? (BLOCK_SIZE / yDtypeSize) : 32;
+    uint64_t outputAlign = (yDtypeSize > 0) ? (tilingParams.ubBlockSize / yDtypeSize) : tilingParams.ubBlockSize;
     uint64_t D_aligned = Ops::Base::CeilAlign(tilingParams.numN, outputAlign);
     uint64_t singleRowUbSize = 16 * D_aligned + 1024;
     if (singleRowUbSize <= tilingParams.maxUbSize) {
@@ -369,10 +374,10 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::DoOpTiling()
 
     // Set align params
     tilingParams.baseNDtypeAlign = Ops::Base::CeilAlign(tilingParams.baseN, tilingParams.xDtypeAlignNum);
-    tilingParams.baseNB8Align = Ops::Base::CeilAlign(tilingParams.baseN, static_cast<uint64_t>(BLOCK_SIZE));
+    tilingParams.baseNB8Align = Ops::Base::CeilAlign(tilingParams.baseN, tilingParams.b8BlockNum);
     tilingParams.baseNReduceAlign = Ops::Base::CeilAlign(tilingParams.baseN, tilingParams.xReduceAlignNum);
     uint64_t reduceBufLen = tilingParams.baseNReduceAlign / (2 * tilingParams.vecLength);
-    tilingParams.reduceBufLenAlign = Ops::Base::CeilAlign(reduceBufLen, static_cast<uint64_t>(B32_BLOCK_NUM));
+    tilingParams.reduceBufLenAlign = Ops::Base::CeilAlign(reduceBufLen, tilingParams.b32BlockNum);
 
     if (TILING_TYPE_NORMAL == tilingParams.tilingType) {
         uint64_t tmpPower = std::floor(std::log(tilingParams.baseNReduceAlign) / std::log(LOG_2));
