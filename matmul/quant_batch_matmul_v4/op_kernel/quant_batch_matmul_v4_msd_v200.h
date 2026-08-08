@@ -42,7 +42,10 @@ __aicore__ inline constexpr bool IsDataCopyPadSupport()
 
 /* GM → UB: replaces DataCopyPad. Fallback: aligned copy with per-row
  * copy for non-aligned tails. UB tail bytes are stale and must be
- * masked by the consumer (Duplicate / SetVectorMask). */
+ * masked by the consumer (Duplicate / SetVectorMask).
+ * 310P: blockLen>8 bursts are truncated to 8 32B blocks (256B) — verified
+ * on device (256-half copy became 128-half). Always emit blockCount=块数,
+ * blockLen=1 (same as the verified-correct x1/x2 strided copies). */
 template <typename T>
 __aicore__ inline void DataCopyPadCustom(
     LocalTensor<T> dst, GlobalTensor<T> src,
@@ -57,12 +60,13 @@ __aicore__ inline void DataCopyPadCustom(
     int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;
 
     if (alignElem == elem) {
-        DataCopyParams cp = {static_cast<uint16_t>(params.blockCount),
-            static_cast<uint16_t>(alignElem / numPerBlock), 0, 0};
+        uint32_t totalBlocks = static_cast<uint32_t>(params.blockCount) *
+                               static_cast<uint32_t>(alignElem / numPerBlock);
+        DataCopyParams cp = {static_cast<uint16_t>(totalBlocks), 1, 0, 0};
         DataCopy(dst, src, cp);
     } else {
-        DataCopyParams cp = {1,
-            static_cast<uint16_t>(alignElem / numPerBlock), 0, 0};
+        DataCopyParams cp = {static_cast<uint16_t>(alignElem / numPerBlock),
+            1, 0, 0};
         for (uint16_t i = 0; i < params.blockCount; ++i) {
             DataCopy(dst[i * alignElem], src[i * elem], cp);
         }
@@ -76,9 +80,14 @@ __aicore__ inline void DataCopyCustom(GlobalTensor<T> dst, LocalTensor<T> src,
 {
     constexpr uint32_t numPerBlock = 32U / sizeof(T);
     if (calCount % numPerBlock == 0) {
-        /* Aligned: single burst */
+        /* Aligned: single burst. 310P: blockCount carries the block count,
+         * blockLen=1 (32B per block) — blockLen>8 bursts silently truncated
+         * to 8 blocks (observed: 256-half write became 128-half). This
+         * mirrors the x1/x2 GM→L1 strided copies which use blockCount>1,
+         * blockLen=1 and are verified correct. */
         DataCopyParams cp;
-        cp.blockLen = static_cast<uint16_t>(calCount / numPerBlock);
+        cp.blockCount = static_cast<uint16_t>(calCount / numPerBlock);
+        cp.blockLen = 1;
         DataCopy(dst, src, cp);
     } else {
         /* Non-aligned: copy aligned part, then rollback last block */
@@ -89,7 +98,10 @@ __aicore__ inline void DataCopyCustom(GlobalTensor<T> dst, LocalTensor<T> src,
             }
             return;
         }
-        DataCopy(dst, src, numAligned);
+        DataCopyParams cpAligned;
+        cpAligned.blockCount = static_cast<uint16_t>(numAligned / numPerBlock);
+        cpAligned.blockLen = 1;
+        DataCopy(dst, src, cpAligned);
         event_t eventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
         SetFlag<HardEvent::MTE3_S>(eventID);
         WaitFlag<HardEvent::MTE3_S>(eventID);
@@ -99,7 +111,10 @@ __aicore__ inline void DataCopyCustom(GlobalTensor<T> dst, LocalTensor<T> src,
         for (uint32_t i = 0; i < numPerBlock; ++i) {
             src.SetValue(rollbackDstIdx + i, src.GetValue(rollbackSrcIdx + i));
         }
-        DataCopy(dst[calCount - numPerBlock], src[rollbackDstIdx], numPerBlock);
+        DataCopyParams cpRoll;
+        cpRoll.blockCount = 1;
+        cpRoll.blockLen = 1;
+        DataCopy(dst[calCount - numPerBlock], src[rollbackDstIdx], cpRoll);
     }
 }
 
