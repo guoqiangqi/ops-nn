@@ -122,7 +122,7 @@ aclnnStatus aclnnNonzeroV2GetWorkspaceSize(const aclTensor* self, aclTensor* out
     out->SetStorageShape(outViewShape);
     out->SetOriginalShape(outViewShape);
 
-    // 调用主体计算函数
+    // 调用主体计算函数 111
     out = l0op::Nonzero(selfContiguous, out, uniqueExecutor.get(), true);
     CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
