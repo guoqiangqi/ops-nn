@@ -232,11 +232,11 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::CopyResultToUb(int64_t 
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<T> res;
-        MicroAPI::UnalignReg u0;
+        MicroAPI::UnalignRegForLoad u0;
         MicroAPI::LoadUnAlignPre(u0, srcAddr);
         MicroAPI::LoadUnAlign(res, u0, srcAddr, ONE);
 
-        MicroAPI::UnalignReg u1;
+        MicroAPI::UnalignRegForStore u1;
         MicroAPI::StoreUnAlign(dstAddr, res, u1, ONE);
         MicroAPI::StoreUnAlignPost(dstAddr, u1, 0);
     }

@@ -258,7 +258,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::CopyToCa
     uint32_t dstRowStride, uint32_t dstRowOffset, uint32_t dstColOffset)
 {
     MicroAPI::RegTensor<T1> v0;
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     for (uint16_t i = 0; i < batch; i++) {
         for (uint16_t j = 0; j < rows; j++) {
             __local_mem__ T1* curSrcAddr = srcAddr + i * srcBatchStride + j * srcRowStride;
@@ -360,7 +360,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::ProcessW
     MicroAPI::MaskReg neMask;
     MicroAPI::MaskReg gtMask;
     MicroAPI::MaskReg tmpMask;
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
 
     __local_mem__ T1* maxValueAddrLocal = maxValueAddr + outputOffset;
     DuplicateNegInfReg<T1>(maxReg);
@@ -427,7 +427,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::SingleRo
             MicroAPI::RegTensor<int32_t> indexReg;
             MicroAPI::RegTensor<int32_t> maxIndexReg;
             MicroAPI::RegTensor<T2> maxIndexConvertReg;
-            MicroAPI::UnalignReg u1;
+            MicroAPI::UnalignRegForStore u1;
             MicroAPI::Arange(indexReg, static_cast<int32_t>(0));
             MicroAPI::MaskReg preg = MicroAPI::CreateMask<T1, MicroAPI::MaskPattern::ALL>();
             MicroAPI::Muls(indexReg, indexReg, static_cast<int32_t>(wStride), preg);
@@ -495,7 +495,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::MultiRow
         MicroAPI::RegTensor<int32_t> indexReg;
         MicroAPI::RegTensor<int32_t> maxIndexReg;
         MicroAPI::RegTensor<T2> maxIndexConvertReg;
-        MicroAPI::UnalignReg u1;
+        MicroAPI::UnalignRegForStore u1;
         __local_mem__ T2* argmaxAddrLocal = argmaxAddr;
         GenGatterIndex2D<int32_t>(indexReg, rate2D, wOutputActual, wStride);
         for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
@@ -558,7 +558,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::MultiNcG
         MicroAPI::RegTensor<int32_t> indexReg;
         MicroAPI::RegTensor<int32_t> maxIndexReg;
         MicroAPI::RegTensor<T2> maxIndexConvertReg;
-        MicroAPI::UnalignReg u1;
+        MicroAPI::UnalignRegForStore u1;
         __local_mem__ T2* argmaxAddrLocal = argmaxAddr;
         GenGatterIndex3D<int32_t>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
         for (uint16_t nc = 0; nc < ncLoopTimes; nc++) {

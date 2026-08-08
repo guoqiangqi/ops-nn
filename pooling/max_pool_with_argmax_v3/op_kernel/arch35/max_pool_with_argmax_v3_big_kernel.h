@@ -58,7 +58,7 @@ __aicore__ inline void StoreOneElement(const __local_mem__ void* output, MicroAP
         MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)output) + offset,
                                                                                (MicroAPI::RegTensor<float>&)src, preg);
     } else {
-        MicroAPI::UnalignReg u0;
+        MicroAPI::UnalignRegForStore u0;
         auto dstAddr = (__local_mem__ T*)(output) + offset;
         MicroAPI::StoreUnAlign(dstAddr, src, u0, 1);
         MicroAPI::StoreUnAlignPost(dstAddr, u0, 0);
@@ -81,7 +81,7 @@ __aicore__ inline void LoadOneElement(const __local_mem__ void* input, MicroAPI:
     } else if constexpr (sizeof(T) == FOUR) {
         MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_BRC_B32>(dst, ((__local_mem__ T*)(input)) + offset);
     } else {
-        MicroAPI::UnalignReg u0;
+        MicroAPI::UnalignRegForLoad u0;
         auto srcAddr = (__local_mem__ T*)(input) + offset;
         MicroAPI::LoadUnAlignPre(u0, srcAddr);
         MicroAPI::LoadUnAlign(dst, u0, srcAddr, 1);
@@ -138,7 +138,7 @@ template <typename T>
 __aicore__ inline void DuplicateNegInf(const __local_mem__ void* dstAddr, uint32_t calNum, uint32_t offset)
 {
     MicroAPI::RegTensor<T> v0;
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     DuplicateNegInfReg<T>(v0);
     __local_mem__ T* addr = (__local_mem__ T*)dstAddr + offset;
     MicroAPI::StoreUnAlign(addr, v0, u0, calNum);

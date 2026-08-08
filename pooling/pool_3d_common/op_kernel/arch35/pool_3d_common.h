@@ -207,7 +207,7 @@ template <typename T>
 __aicore__ inline void StoreElement(const __local_mem__ void* output, MicroAPI::RegTensor<T>& src, uint32_t offset,
                                     uint32_t element)
 {
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     auto dstAddr = (__local_mem__ T*)(output) + offset;
     MicroAPI::StoreUnAlign(dstAddr, src, u0, element);
     MicroAPI::StoreUnAlignPost(dstAddr, u0, 0);
@@ -216,7 +216,7 @@ __aicore__ inline void StoreElement(const __local_mem__ void* output, MicroAPI::
 template <typename T, typename RegDstT>
 __aicore__ inline void LoadOneElement(const __local_mem__ void* input, RegDstT& dst, uint32_t offset)
 {
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForLoad u0;
     auto srcAddr = (__local_mem__ T*)(input) + offset;
     MicroAPI::LoadUnAlignPre(u0, srcAddr);
     MicroAPI::LoadUnAlign(dst, u0, srcAddr, 1);
@@ -244,7 +244,7 @@ __aicore__ inline void MergeMaxParaRes(MicroAPI::RegTensor<T>& res, __local_mem_
     // merge cur result with pre result
     MicroAPI::MaskReg pregAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
     MicroAPI::RegTensor<T> lastRes;
-    AscendC::MicroAPI::UnalignReg u0;
+    AscendC::MicroAPI::UnalignRegForLoad u0;
     auto curSrcAddr = dstLocalAddr;
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
     AscendC::MicroAPI::LoadUnAlignPre(u0, curSrcAddr);
@@ -352,7 +352,7 @@ __aicore__ inline void DuplicateValue(const __local_mem__ void* dstAddr, uint32_
     uint32_t num = calNum;
     MicroAPI::RegTensor<T> v0;
     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     DuplicateReg<T, OP_TYPE>(v0, p0);
     __local_mem__ T* addr = (__local_mem__ T*)dstAddr + offset;
     MicroAPI::StoreUnAlign(addr, v0, u0, calNum);
@@ -748,7 +748,7 @@ __aicore__ inline void Pool3DWithOneLoopTraitTwo(__local_mem__ Z* dstAddr, __loc
         MicroAPI::RegTensor<U> v2Two;
         MicroAPI::RegTensor<U> v3Two;
         MicroAPI::RegTensor<U> v4Two;
-        MicroAPI::UnalignReg u0;
+        MicroAPI::UnalignRegForStore u0;
         uint32_t num = oneLoopOutElements;
         uint32_t tailNum = tailLoopOutElements;
         MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(num);
@@ -829,7 +829,7 @@ __aicore__ inline void Pool3DWithOneLoop(__local_mem__ Z* dstAddr, __local_mem__
         MicroAPI::RegTensor<U> v2;
         MicroAPI::RegTensor<U> v3;
         MicroAPI::RegTensor<U> v4;
-        MicroAPI::UnalignReg u0;
+        MicroAPI::UnalignRegForStore u0;
         RegDstT res;
         uint32_t num = oneLoopOutElements;
         uint32_t tailNum = tailLoopOutElements;
@@ -1099,7 +1099,7 @@ __aicore__ inline void ComputeDivisorImplB64(__local_mem__ float* divAddr, const
             __VEC_SCOPE__
             {
                 auto curDstAddr = writeAddr;
-                MicroAPI::UnalignReg u0;
+                MicroAPI::UnalignRegForStore u0;
                 MicroAPI::RegTensor<float32_t> v0;
                 MicroAPI::LoadAlign(v0, startAddr);
                 for (uint16_t k = 0; k < loopNum; k++) {
@@ -1118,7 +1118,7 @@ __aicore__ inline void ComputeDivisorImplB64(__local_mem__ float* divAddr, const
             __VEC_SCOPE__
             {
                 auto curDstAddr = writeAddr;
-                MicroAPI::UnalignReg u0, u1;
+                MicroAPI::UnalignRegForLoad u0, u1;
                 MicroAPI::RegTensor<float32_t> v0;
                 MicroAPI::LoadAlign(v0, startAddr);
                 for (uint16_t i = 0; i < loopNum; i++) {
@@ -1189,7 +1189,7 @@ __aicore__ inline void AvgPoolDivNormChannelBroadCast(__local_mem__ T* dstAddr, 
         MicroAPI::RegTensor<float32_t> tmp;
         MicroAPI::RegTensor<T> res;
         MicroAPI::RegTensor<uint32_t> index;
-        MicroAPI::UnalignReg u0, u1;
+        MicroAPI::UnalignRegForLoad u0, u1;
         auto curDstAddr = dstAddr;
         auto curSrcAddr = srcAddr;
         uint32_t mainSreg = oneRegNum;
@@ -1247,7 +1247,7 @@ __aicore__ inline void AvgPoolDivNorm(__local_mem__ T* dstAddr, __local_mem__ fl
         MicroAPI::RegTensor<float32_t> div;
         MicroAPI::RegTensor<float32_t> tmp;
         MicroAPI::RegTensor<T> res;
-        MicroAPI::UnalignReg u0;
+        MicroAPI::UnalignRegForLoad u0;
         MicroAPI::LoadUnAlignPre(u0, divAddr);
         uint32_t sreg = num;
         for (uint16_t i = 0; i < loopNum; i++) {
@@ -1290,7 +1290,7 @@ __aicore__ inline void AvgPoolDivBatchV1(__local_mem__ T* dstAddr, __local_mem__
         MicroAPI::RegTensor<float32_t> tmp;
         MicroAPI::RegTensor<T> res;
         MicroAPI::RegTensor<uint32_t> index;
-        MicroAPI::UnalignReg u0, u1;
+        MicroAPI::UnalignRegForLoad u0, u1;
         auto curSrcAddr = srcAddr;
         auto curDstAddr = dstAddr;
 
@@ -1363,7 +1363,7 @@ __aicore__ inline void AvgPoolDivBatchV2(__local_mem__ T* dstAddr, __local_mem__
         MicroAPI::RegTensor<float32_t> tmp;
         MicroAPI::RegTensor<T> res;
         MicroAPI::RegTensor<uint32_t> index;
-        MicroAPI::UnalignReg u0, u1;
+        MicroAPI::UnalignRegForLoad u0, u1;
         auto curSrcAddr = srcAddr;
         auto curDstAddr = dstAddr;
         uint32_t mainSreg = onceRepeatNum;
@@ -1431,7 +1431,7 @@ __aicore__ inline void MaxPoolSingleChannel(__local_mem__ M* dstLocalAddr, __loc
     RegDstT vd0;
     uint32_t num = repeatElms;
     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(num);
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     __local_mem__ M* curSrcAddr = srcLocalAddr;
 
     if constexpr (std::is_same<M, bfloat16_t>::value) {
@@ -1476,7 +1476,7 @@ __aicore__ inline void AvgPoolSingleChannelB32(__local_mem__ M* dstLocalAddr, __
     MicroAPI::RegTensor<M> divRegs;
     uint32_t num = repeatElms;
     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(num);
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     __local_mem__ M* curSrcAddr = srcLocalAddr;
 
     MicroAPI::Duplicate(res, (float32_t)0);
@@ -1517,7 +1517,7 @@ __aicore__ inline void AvgPoolSingleChannelB16(__local_mem__ M* dstLocalAddr, __
     MicroAPI::Duplicate((MicroAPI::RegTensor<float16_t>&)zero, (float16_t)0);
     uint32_t num = repeatElms;
     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(num);
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     __local_mem__ M* curSrcAddr = srcLocalAddr;
     MicroAPI::MaskReg defaultMask = MicroAPI::CreateMask<M, MicroAPI::MaskPattern::ALL>();
 

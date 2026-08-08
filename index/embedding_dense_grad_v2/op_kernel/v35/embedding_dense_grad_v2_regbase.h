@@ -318,8 +318,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             maskReg = AscendC::MicroAPI::CreateMask<IDX_T, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::MaskReg cmpMask;
         AscendC::MicroAPI::MaskReg maskRegUpdate;
-        AscendC::MicroAPI::UnalignReg u0;
-        MicroAPI::UnalignReg ureg;
+        AscendC::MicroAPI::UnalignRegForLoad u0;
+        MicroAPI::UnalignRegForStore ureg;
         AscendC::MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();
 
         for (uint16_t i = 0; i < loopCnt; ++i) {
@@ -367,7 +367,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         AscendC::MicroAPI::RegTensor<int32_t> endReg;
         AscendC::MicroAPI::RegTensor<int32_t> subReg;
         AscendC::MicroAPI::MaskReg maskRegUpdateFre;
-        AscendC::MicroAPI::UnalignReg u0Fre;
+        AscendC::MicroAPI::UnalignRegForLoad u0Fre;
         for (uint16_t i = 0; i < loopCntStatFre; i++) {
             auto noDupResAddrUpdate = noDupResAddr + i * vfLen + 1;
             maskRegUpdateFre = AscendC::MicroAPI::UpdateMask<int32_t>(counterStatFre);
@@ -1055,8 +1055,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             RegTensorType freqReg;
             RegTensorType sumReg;
             RegTensorType resultReg;
-            MicroAPI::UnalignReg udst;
-            MicroAPI::UnalignReg uSrc;
+            MicroAPI::UnalignRegForStore udst;
+            MicroAPI::UnalignRegForLoad uSrc;
             MicroAPI::MaskReg pMaskAll;
             if constexpr (IsSameType<IDX_T, int64_t>::value) {
                 pMaskAll = MicroAPI::CreateMask<IDX_T, MicroAPI::MaskPattern::ALL, MicroAPI::RegTraitNumTwo>();

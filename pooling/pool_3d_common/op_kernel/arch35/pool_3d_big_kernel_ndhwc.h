@@ -615,7 +615,7 @@ __aicore__ inline void Pool3DNDHWCBigKernel<T, OP_TYPE>::ComputeSingleNorm(int32
     {
         MicroAPI::RegTensor<T> vd0;
         MicroAPI::RegTensor<T> res;
-        AscendC::MicroAPI::UnalignReg u0;
+        AscendC::MicroAPI::UnalignRegForStore u0;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
         uint32_t sregChannel = num;
         for (uint16_t i = 0; i < repeatTimes; i++) {
@@ -669,7 +669,7 @@ __aicore__ inline void Pool3DNDHWCBigKernel<T, OP_TYPE>::ComputeSingleNormForAvg
         MicroAPI::RegTensor<T> in;
         MicroAPI::RegTensor<float> inFp32;
         MicroAPI::RegTensor<float> resFp32;
-        MicroAPI::UnalignReg u0;
+        MicroAPI::UnalignRegForStore u0;
         uint32_t sregChannel = num;
         for (uint16_t i = 0; i < repeatTimes; i++) {
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<float>(sregChannel);
@@ -728,7 +728,7 @@ __aicore__ inline void Pool3DNDHWCBigKernel<T, OP_TYPE>::ComputeSingleWithGather
         MicroAPI::RegTensor<T> in;
         MicroAPI::RegTensor<float> inFp32;
         MicroAPI::RegTensor<uint16_t> v0;
-        AscendC::MicroAPI::UnalignReg u0;
+        AscendC::MicroAPI::UnalignRegForStore u0;
         MicroAPI::Arange((MicroAPI::RegTensor<int16_t>&)v0, 0);
         uint32_t tailSreg = tailLoop;
         uint32_t mainSreg = repeatElm;
@@ -799,7 +799,7 @@ __aicore__ inline void Pool3DNDHWCBigKernel<T, OP_TYPE>::ComputeSingleWithGather
         using regType = typename VciTypeGet<U>::type;
         MicroAPI::RegTensor<T> res;
         MicroAPI::RegTensor<U> v0;
-        AscendC::MicroAPI::UnalignReg u0;
+        AscendC::MicroAPI::UnalignRegForStore u0;
         MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v0, 0);
         uint32_t tailSreg = tailLoop;
         uint32_t mainSreg = repeatElm;

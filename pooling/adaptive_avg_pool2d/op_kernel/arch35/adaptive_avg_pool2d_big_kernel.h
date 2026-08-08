@@ -39,7 +39,7 @@ __aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, MicroAPI
         MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(addr, (MicroAPI::RegTensor<T>&)srcReg,
                                                                            maskReg);
     } else {
-        MicroAPI::UnalignReg uReg;
+        MicroAPI::UnalignRegForStore uReg;
         MicroAPI::StoreUnAlign(addr, srcReg, uReg, 1);
         MicroAPI::StoreUnAlignPost(addr, uReg, 0);
     }
@@ -53,7 +53,7 @@ __aicore__ inline void LoadOneValue(const __local_mem__ void* srcAddr, MicroAPI:
     if constexpr (sizeof(U) == DIGHT4) {
         MicroAPI::LoadAlign<U, MicroAPI::LoadDist::DIST_BRC_B32>(dstReg, addr);
     } else {
-        MicroAPI::UnalignReg ureg;
+        MicroAPI::UnalignRegForLoad ureg;
         MicroAPI::LoadUnAlignPre(ureg, addr);
         MicroAPI::LoadUnAlign(dstReg, ureg, addr, 1);
     }
@@ -82,7 +82,7 @@ __aicore__ inline void PadZeroToLocalMem(const __local_mem__ void* dstAddr, uint
                                          T padValue)
 {
     MicroAPI::RegTensor<T> vReg;
-    MicroAPI::UnalignReg uReg;
+    MicroAPI::UnalignRegForStore uReg;
     MicroAPI::Duplicate(vReg, padValue);
     auto addr = (__local_mem__ T*)dstAddr + offset;
     MicroAPI::StoreUnAlign(addr, vReg, uReg, padNum);

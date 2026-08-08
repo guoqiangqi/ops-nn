@@ -344,7 +344,7 @@ public:
 
             AscendC::MicroAPI::MaskReg maskERegUpdate;
             AscendC::MicroAPI::MaskReg maskIRegUpdate;
-            AscendC::MicroAPI::UnalignReg u0;
+            AscendC::MicroAPI::UnalignRegForLoad u0;
 
             for (uint16_t i = 0; i < loopCnt; ++i) {
                 maskIRegUpdate = AscendC::MicroAPI::UpdateMask<I>(counter1);

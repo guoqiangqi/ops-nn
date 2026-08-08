@@ -215,7 +215,7 @@ __aicore__ inline void CopyToCalcBuffer2DCommon(__local_mem__ T* dstAddr, __loca
                                                 uint32_t dstRowStride, uint32_t dstRowOffset, uint32_t dstColOffset)
 {
     MicroAPI::RegTensor<T> v0;
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     for (uint16_t i = 0; i < batch; i++) {
         for (uint16_t j = 0; j < rows; j++) {
             __local_mem__ T* curSrcAddr = srcAddr + i * srcBatchStride + j * srcRowStride;
@@ -244,7 +244,7 @@ __aicore__ inline void CopyToCalcBuffer3DCommon(__local_mem__ T* dstAddr, __loca
                                                 uint32_t dstColOffset)
 {
     MicroAPI::RegTensor<T> v0;
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     for (uint16_t i = 0; i < batch; i++) {
         for (uint16_t t = 0; t < deps; t++) {
             for (uint16_t j = 0; j < rows; j++) {
