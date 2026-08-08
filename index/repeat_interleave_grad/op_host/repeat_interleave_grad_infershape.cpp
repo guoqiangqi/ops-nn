@@ -88,16 +88,28 @@ static graphStatus InferShape4RepeatInterleaveGrad(gert::InferShapeContext* cont
     if (IsConstTensor(repeatsInput) && inputGradShape->GetDim(axisAttr) != -1) {
         ge::DataType repeatsDtype = repeatsInput->GetDataType();
         OP_LOGD(context, "repeatsDtype is %s.", Ops::Base::ToString(repeatsDtype).c_str());
+        if (repeatsShape->GetShapeSize() == 1 && repeatsInput->GetData<T>()[0] == 0) {
+            OP_LOGE(context, "InferShape4RepeatInterleaveGrad FAILED, repeats must not be 0");
+            return ge::GRAPH_FAILED;
+        }
         switch (repeatsDtype) {
             case DT_INT32:
                 OP_CHECK_IF(repeatsInput->GetData<int32_t>() == nullptr,
                             OP_LOGE(context, "repeatsInput->GetData() is nullptr"), return ge::GRAPH_FAILED);
+                if (repeatsShape->GetShapeSize() == 1 && repeatsInput->GetData<int32_t>()[0] == 0) {
+                    OP_LOGE(context, "InferShape4RepeatInterleaveGrad FAILED, repeats must not be 0");
+                    return ge::GRAPH_FAILED;
+                }
                 outputGradShape->SetDim(
                     axisAttr, GetOutputZeroAxisLen<int32_t>(inputGradShape, repeatsShape, repeatsInput, axisAttr));
                 break;
             case DT_INT64:
                 OP_CHECK_IF(repeatsInput->GetData<int64_t>() == nullptr,
                             OP_LOGE(context, "repeatsInput->GetData() is nullptr"), return ge::GRAPH_FAILED);
+                if (repeatsShape->GetShapeSize() == 1 && repeatsInput->GetData<int64_t>()[0] == 0) {
+                    OP_LOGE(context, "InferShape4RepeatInterleaveGrad FAILED, repeats must not be 0");
+                    return ge::GRAPH_FAILED;
+                }
                 outputGradShape->SetDim(
                     axisAttr, GetOutputZeroAxisLen<int64_t>(inputGradShape, repeatsShape, repeatsInput, axisAttr));
                 break;
