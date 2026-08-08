@@ -265,9 +265,9 @@ public:
 
             for (uint16_t i = 0; i < loopNum; ++i) {
                 MicroAPI::MaskReg mask = MicroAPI::UpdateMask<uint32_t>(uniqueIndexNum);
-                MicroAPI::DataCopy<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(freqReg, noDupResAddr,
+                MicroAPI::LoadAlign<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(freqReg, noDupResAddr,
                                                                                      perVfIndicesIdx_);
-                MicroAPI::DataCopyScatter(resultAddr, freqReg, (MicroAPI::RegTensor<uint32_t>&)indexDstReg, mask);
+                MicroAPI::Scatter(resultAddr, freqReg, (MicroAPI::RegTensor<uint32_t>&)indexDstReg, mask);
 
                 resultAddr = resultAddr + resultOffset;
             }
