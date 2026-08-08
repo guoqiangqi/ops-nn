@@ -368,7 +368,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
             MicroAPI::RegTensor<COMPUTE_TYPE> dstReg;
             MicroAPI::MaskReg computeMask = MicroAPI::UpdateMask<COMPUTE_TYPE>(fullMaskCount);
 
-            MicroAPI::DataCopy(srcReg, srcAddr);
+            MicroAPI::LoadAlign(srcReg, srcAddr);
             MicroAPI::Muls(scaledReg, srcReg, scale, computeMask);
 
             for (uint16_t oh = 0; oh < hLoopCount; ++oh) {
@@ -379,9 +379,9 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
                     __local_mem__ COMPUTE_TYPE* dstAddr = (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed]
                                                               .GetPhyAddr();
 
-                    MicroAPI::DataCopy(dstReg, dstAddr);
+                    MicroAPI::LoadAlign(dstReg, dstAddr);
                     MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
-                    MicroAPI::DataCopy(dstAddr, dstReg, computeMask);
+                    MicroAPI::StoreAlign(dstAddr, dstReg, computeMask);
                 }
             }
         }
@@ -399,7 +399,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
             MicroAPI::RegTensor<COMPUTE_TYPE> dstReg;
             MicroAPI::MaskReg computeMask = MicroAPI::UpdateMask<COMPUTE_TYPE>(tail);
 
-            MicroAPI::DataCopy(srcReg, srcAddr);
+            MicroAPI::LoadAlign(srcReg, srcAddr);
             MicroAPI::Muls(scaledReg, srcReg, scale, computeMask);
 
             for (uint16_t oh = 0; oh < hLoopCount; ++oh) {
@@ -410,9 +410,9 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
                     __local_mem__ COMPUTE_TYPE* dstAddr = (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed]
                                                               .GetPhyAddr();
 
-                    MicroAPI::DataCopy(dstReg, dstAddr);
+                    MicroAPI::LoadAlign(dstReg, dstAddr);
                     MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
-                    MicroAPI::DataCopy(dstAddr, dstReg, computeMask);
+                    MicroAPI::StoreAlign(dstAddr, dstReg, computeMask);
                 }
             }
         }
@@ -497,9 +497,9 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeFp
             MicroAPI::Mins(hEdGlobal, hEdGlobal, hTileEnd, hAllMask);
             MicroAPI::Adds(hEdGlobal, hEdGlobal, INDEX(-hTileStart), hAllMask);
 
-            MicroAPI::DataCopy(stHAddr, hStGlobal, hBatchMask);
-            MicroAPI::DataCopy(edHAddr, hEdGlobal, hBatchMask);
-            MicroAPI::DataCopy(coverHAddr, hCover, hBatchMask);
+            MicroAPI::StoreAlign(stHAddr, hStGlobal, hBatchMask);
+            MicroAPI::StoreAlign(edHAddr, hEdGlobal, hBatchMask);
+            MicroAPI::StoreAlign(coverHAddr, hCover, hBatchMask);
         }
 
         for (int64_t swLocalBatch = 0; swLocalBatch < wGradInputActual_; swLocalBatch += INDEX_VF_LEN) {
@@ -543,9 +543,9 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeFp
                 MicroAPI::Mins(edGlobal, edGlobal, wTileEnd, allMask);
                 MicroAPI::Adds(edGlobal, edGlobal, INDEX(-wTileStart), allMask);
 
-                MicroAPI::DataCopy(stWAddr, stGlobal, batchMask);
-                MicroAPI::DataCopy(edWAddr, edGlobal, batchMask);
-                MicroAPI::DataCopy(coverWAddr, cover, batchMask);
+                MicroAPI::StoreAlign(stWAddr, stGlobal, batchMask);
+                MicroAPI::StoreAlign(edWAddr, edGlobal, batchMask);
+                MicroAPI::StoreAlign(coverWAddr, cover, batchMask);
             }
 
             PIPE_V_S();

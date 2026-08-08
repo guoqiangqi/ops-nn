@@ -490,7 +490,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Accumula
             MicroAPI::RegTensor<T> dstReg;
             MicroAPI::MaskReg computeMask = MicroAPI::UpdateMask<uint32_t>(curCount);
 
-            MicroAPI::DataCopy(srcReg, srcAddr);
+            MicroAPI::LoadAlign(srcReg, srcAddr);
             MicroAPI::Muls(scaledReg, srcReg, scale, computeMask);
 
             for (uint16_t od = 0; od < dLoopCount; ++od) {
@@ -503,9 +503,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Accumula
 
                         __local_mem__ T* dstAddr = (__local_mem__ T*)dstLocal[outBase + processed].GetPhyAddr();
 
-                        MicroAPI::DataCopy(dstReg, dstAddr);
+                        MicroAPI::LoadAlign(dstReg, dstAddr);
                         MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
-                        MicroAPI::DataCopy(dstAddr, dstReg, computeMask);
+                        MicroAPI::StoreAlign(dstAddr, dstReg, computeMask);
                     }
                 }
             }
@@ -540,7 +540,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Accumula
             MicroAPI::RegTensor<COMPUTE_TYPE> dstReg;
             MicroAPI::MaskReg computeMask = MicroAPI::UpdateMask<uint32_t>(curCount);
 
-            MicroAPI::DataCopy(srcReg, srcAddr);
+            MicroAPI::LoadAlign(srcReg, srcAddr);
             MicroAPI::Muls(scaledReg, srcReg, scale, computeMask);
 
             for (uint16_t od = 0; od < dLoopCount; ++od) {
@@ -553,9 +553,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Accumula
                         __local_mem__ COMPUTE_TYPE* dstAddr = (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed]
                                                                   .GetPhyAddr();
 
-                        MicroAPI::DataCopy(dstReg, dstAddr);
+                        MicroAPI::LoadAlign(dstReg, dstAddr);
                         MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
-                        MicroAPI::DataCopy(dstAddr, dstReg, computeMask);
+                        MicroAPI::StoreAlign(dstAddr, dstReg, computeMask);
                     }
                 }
             }

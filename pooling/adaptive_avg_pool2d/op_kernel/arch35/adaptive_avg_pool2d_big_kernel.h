@@ -30,18 +30,18 @@ __aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, MicroAPI
     if constexpr (IsSameType<T, half>::value) {
         MicroAPI::RegTensor<half> regfp16;
         MicroAPI::Cast<half, float, CASTB4TOB2>(regfp16, srcReg, maskReg);
-        MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(addr, regfp16, maskReg);
+        MicroAPI::StoreAlign<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(addr, regfp16, maskReg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> regBf16;
         MicroAPI::Cast<bfloat16_t, float, CASTB4TOB2>(regBf16, srcReg, maskReg);
-        MicroAPI::DataCopy<bfloat16_t, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(addr, regBf16, maskReg);
+        MicroAPI::StoreAlign<bfloat16_t, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(addr, regBf16, maskReg);
     } else if constexpr (sizeof(T) == DIGHT4) {
-        MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(addr, (MicroAPI::RegTensor<T>&)srcReg,
+        MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(addr, (MicroAPI::RegTensor<T>&)srcReg,
                                                                            maskReg);
     } else {
         MicroAPI::UnalignReg uReg;
-        MicroAPI::DataCopyUnAlign(addr, srcReg, uReg, 1);
-        MicroAPI::DataCopyUnAlignPost(addr, uReg, 0);
+        MicroAPI::StoreUnAlign(addr, srcReg, uReg, 1);
+        MicroAPI::StoreUnAlignPost(addr, uReg, 0);
     }
 }
 
@@ -51,11 +51,11 @@ __aicore__ inline void LoadOneValue(const __local_mem__ void* srcAddr, MicroAPI:
 {
     auto addr = (__local_mem__ U*)srcAddr + offset;
     if constexpr (sizeof(U) == DIGHT4) {
-        MicroAPI::DataCopy<U, MicroAPI::LoadDist::DIST_BRC_B32>(dstReg, addr);
+        MicroAPI::LoadAlign<U, MicroAPI::LoadDist::DIST_BRC_B32>(dstReg, addr);
     } else {
         MicroAPI::UnalignReg ureg;
-        MicroAPI::DataCopyUnAlignPre(ureg, addr);
-        MicroAPI::DataCopyUnAlign(dstReg, ureg, addr, 1);
+        MicroAPI::LoadUnAlignPre(ureg, addr);
+        MicroAPI::LoadUnAlign(dstReg, ureg, addr, 1);
     }
 }
 
@@ -65,15 +65,15 @@ __aicore__ inline void LoadXLocalToReg(const __local_mem__ void* srcAddr, MicroA
 {
     if constexpr (IsSameType<T, half>::value) {
         MicroAPI::RegTensor<half> regfp16;
-        MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(regfp16, (__local_mem__ half*)srcAddr, offset);
+        MicroAPI::LoadAlign<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(regfp16, (__local_mem__ half*)srcAddr, offset);
         MicroAPI::Cast<float, half, CASTB2TOB4>(dstReg, regfp16, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> regBf16;
-        MicroAPI::DataCopy<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(regBf16, (__local_mem__ bfloat16_t*)srcAddr,
+        MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(regBf16, (__local_mem__ bfloat16_t*)srcAddr,
                                                                             offset);
         MicroAPI::Cast<float, bfloat16_t, CASTB2TOB4>(dstReg, regBf16, preg);
     } else {
-        MicroAPI::DataCopy(dstReg, (__local_mem__ float*)srcAddr, offset);
+        MicroAPI::LoadAlign(dstReg, (__local_mem__ float*)srcAddr, offset);
     }
 }
 
@@ -85,8 +85,8 @@ __aicore__ inline void PadZeroToLocalMem(const __local_mem__ void* dstAddr, uint
     MicroAPI::UnalignReg uReg;
     MicroAPI::Duplicate(vReg, padValue);
     auto addr = (__local_mem__ T*)dstAddr + offset;
-    MicroAPI::DataCopyUnAlign(addr, vReg, uReg, padNum);
-    MicroAPI::DataCopyUnAlignPost(addr, uReg, 0);
+    MicroAPI::StoreUnAlign(addr, vReg, uReg, padNum);
+    MicroAPI::StoreUnAlignPost(addr, uReg, 0);
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
 }
 
@@ -151,7 +151,7 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T, COPY_MODE>::InitStoreOutBuf
         for (uint16_t i = 0; i < repeatMaxTimes; i++) {
             MicroAPI::MaskReg avgStoreOutMask = MicroAPI::UpdateMask<U>(maxOutCount);
             MicroAPI::AddrReg offsetStoreReg = MicroAPI::CreateAddrReg<U>(i, maxVfCount);
-            MicroAPI::DataCopy(avgStoreOutAddr, avgStoreOutReg, offsetStoreReg, avgStoreOutMask);
+            MicroAPI::StoreAlign(avgStoreOutAddr, avgStoreOutReg, offsetStoreReg, avgStoreOutMask);
         }
     }
 }
@@ -176,7 +176,7 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T, COPY_MODE>::InitOutputBuffe
         for (uint16_t i = 0; i < repeatMaxTimes; i++) {
             MicroAPI::MaskReg avgOutMask = MicroAPI::UpdateMask<T>(maxOutCount);
             MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T>(i, maxVfCount);
-            MicroAPI::DataCopy(avgOutAddr, avgOutReg, offsetReg, avgOutMask);
+            MicroAPI::StoreAlign(avgOutAddr, avgOutReg, offsetReg, avgOutMask);
         }
     }
 }
@@ -230,7 +230,7 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T, COPY_MODE>::ComputeSum(Loca
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(dataCount_);            //一次处理数量
             MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatCount); //搬运偏移
             LoadXLocalToReg<T, U>(xLocalAddr, vd0, p0, offset);
-            MicroAPI::ReduceSum(vd1, vd0, p0);
+            MicroAPI::Reduce<MicroAPI::ReduceType::SUM>(vd1, vd0, p0);
             MicroAPI::Add(res, res, vd1, sumMask);
         }
         if constexpr (SPLIT_MODE != NO_SPLIT) {
