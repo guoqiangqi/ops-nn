@@ -806,6 +806,13 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     uint64_t outOffset = static_cast<uint64_t>(mIdx) * curCubeSingleM * tilingData_->nSize
                        + static_cast<uint64_t>(nIdx) * baseN_;
     if (mIdx == blockDimM_ - 1) { curCubeSingleM = mSize_ - mIdx * curCubeSingleM; }
+#ifdef QBMM_V200_DEBUG
+    if (GetBlockIdx() == 0) {
+        AscendC::PRINTF("V200:blk=0 nSize=%u mSize=%u baseN=%u baseM=%u bdN=%u bdM=%u outOffset=%llu workSpaceOffset=%llu\n",
+            nSize_, mSize_, baseN_, baseM_, blockDimN_, blockDimM_,
+            static_cast<unsigned long long>(outOffset), static_cast<unsigned long long>(workSpaceOffset));
+    }
+#endif
     uint32_t vecBaseM = tilingData_->ubCalSize / baseN_;
     vecBaseM = vecBaseM < curCubeSingleM ? vecBaseM : curCubeSingleM;
     uint32_t curVecBaseN = baseN_;
@@ -858,6 +865,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             if (GetBlockIdx() == 0 && vecCount_ == 1) {
                 AscendC::PipeBarrier<PIPE_ALL>();
                 DumpTensor(yGlobal_[0], 36, 8);
+                DumpTensor(yGlobal_[128], 37, 8);   /* core0 是否写 y[128] (期望 -2176) */
+                DumpTensor(yGlobal_[256], 38, 8);   /* core0 是否写 y[256] (边界) */
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
 #endif
