@@ -2240,8 +2240,7 @@ static aclnnStatus CalculateConv3DBackwardDwByMmMode(ConvolutionBackwardInputTen
 
 static aclnnStatus CalculateConv3DBackwardDw1x1BatchNByMm(ConvolutionBackwardInputTensor& inputTensor,
                                                           ConvolutionBackwardResult& outputTensor,
-                                                          ConvolutionBackwardParams& params, aclOpExecutor* executor,
-                                                          [[maybe_unused]] Conv3DBp2MmMode conv2MmMode)
+                                                          ConvolutionBackwardParams& params, aclOpExecutor* executor)
 {
     OP_LOGI("Enter 1x1 dw batchN matmul optimization path");
     BatchMatmulInput batchMmInput;
@@ -2255,6 +2254,7 @@ static aclnnStatus CalculateConv3DBackwardDw1x1BatchNByMm(ConvolutionBackwardInp
         OP_LOGD("GenConvMmDwOutputByMode False");
         return status;
     }
+    mmDwOutput->SetDataType(DataType::DT_FLOAT);
     auto gradWeightNND = ExecBatchMatmulOp(batchMmInput.leftData, batchMmInput.rightData, mmDwOutput,
                                            batchMmInput.isLeftTranspose, batchMmInput.isRightTranspose,
                                            params.cubeMathType, executor);
@@ -2545,8 +2545,7 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
     bool w1B1FmNDwTransToMmFlag = Is1x1DwTransToMm(inputTensor, params);
     auto conv2MmMode = GetConv3DBp2MmMode(inputTensor, params);
     // dw: 1x1x1 kernel + batch>1 + stride=1 + pad=0 + dilation=1 + groups=1场景
-    bool w1B1FmNDwBatchNTransToMmFlag = Is1x1DwBatchNTransToMm(inputTensor, params) &&
-                                        conv2MmMode != Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL;
+    bool w1B1FmNDwBatchNTransToMmFlag = Is1x1DwBatchNTransToMm(inputTensor, params);
     if (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_NO_MM && !w1B1FmNDxTransToMmFlag && !w1B1FmNDwTransToMmFlag &&
         !w1B1FmNDwBatchNTransToMmFlag) {
         return ACLNN_SUCCESS;
@@ -2591,7 +2590,7 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
         CHECK_RET(status == ACLNN_SUCCESS, status);
         conv3DBp2MatmulMask[1] = true;
     } else if ((*params.outputMask)[1] && w1B1FmNDwBatchNTransToMmFlag) {
-        auto status = CalculateConv3DBackwardDw1x1BatchNByMm(inputTensor, outputTensor, params, executor, conv2MmMode);
+        auto status = CalculateConv3DBackwardDw1x1BatchNByMm(inputTensor, outputTensor, params, executor);
         CHECK_RET(status == ACLNN_SUCCESS, status);
         conv3DBp2MatmulMask[1] = true;
     }
