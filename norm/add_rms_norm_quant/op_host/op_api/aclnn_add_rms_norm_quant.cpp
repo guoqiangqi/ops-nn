@@ -57,6 +57,12 @@ static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_ZERO
 static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_Y = {
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_HIFLOAT8, op::DataType::DT_INT8};
 
+// 合法的 (x, scales, zero_points) 元组，取自本算子的
+// norm/add_rms_norm_quant/op_host/config/ascend950/add_rms_norm_quant_binary.json
+// 里实际编出来的 416 条 binary，共 7 组（zeroPoints 缺省时另有 5 组）。规则以真实交付件为准，不照 OpDef 推。
+//
+// 注意：RmsNormQuantV2 / RmsNormQuantV3 的 json 里额外有 (fp16, fp16, int8) 和 (bf16, bf16, int8) 共 9 组，
+// 本算子的 json 里这两组是 0 条。白名单按算子各自的 json 定，不要跨算子对齐。
 static bool IsValidQuantDtypeTuple(op::DataType xDtype, op::DataType scalesDtype, const aclTensor* zeroPoints)
 {
     if (zeroPoints == nullptr) {
@@ -121,16 +127,14 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     return true;
 }
 
+// 不收 beta：aclnnAddRmsNormQuant 的接口签名里没有 beta 参数，这条路上它永远不在场。
+// beta 与 x1 同型的校验由 GEIR InferDataType 负责（图模式下 beta 才可能出现）。
 static bool CheckDtypeCombination(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                                   const aclTensor* scales1, const aclTensor* scales2Optional,
-                                  const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
-                                  const aclTensor* betaOptional)
+                                  const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional)
 {
     OP_CHECK_DTYPE_NOT_SAME(x1, x2, return false);
     OP_CHECK_DTYPE_NOT_SAME(x1, gamma, return false);
-    if (betaOptional != nullptr) {
-        OP_CHECK_DTYPE_NOT_SAME(x1, betaOptional, return false);
-    }
     auto x1Dtype = x1->GetDataType();
     auto scales1Dtype = scales1->GetDataType();
     if (scales2Optional != nullptr) {
@@ -228,9 +232,9 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
         // 950: 检查输入/输出的数据类型组合是否合法
         // 注意：scales2 缺失、zeroPoints2 存在是合法组合（binary.json 中有 112 条已编译 binary），
         // 此时 zeroPoints2 的 dtype 由 (x1, scales1, zp2) 元组约束，已由 CheckDtypeCombination 覆盖。
-        CHECK_RET(CheckDtypeCombination(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional,
-                                        zeroPoints2Optional, nullptr),
-                  ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(
+            CheckDtypeCombination(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional),
+            ACLNN_ERR_PARAM_INVALID);
     }
 
     // 3. 检查输入/输出的shape大小

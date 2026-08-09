@@ -13,6 +13,7 @@
  * \brief
  */
 #include <algorithm>
+#include <string>
 #include <utility>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
@@ -34,6 +35,20 @@ using namespace ge;
 namespace ops {
 static const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2,
                                                                   DT_FLOAT8_E4M3FN};
+
+// 元组校验失败时一并给出合法集合，否则用户只知道"不行"、不知道该怎么改。内容与下面的
+// IsValidQuantDtypeTuple 一一对应，改白名单时必须同步改这里。
+static constexpr const char* SUPPORTED_TUPLE_HINT =
+    "Supported (x, scales, zeroPoints) combinations are (fp16, fp32, int32), (bf16, fp32, int32), "
+    "(fp32, fp32, fp32), (fp16, fp16, fp16), (bf16, bf16, bf16), (fp16, fp32, fp32), (bf16, fp32, fp32), "
+    "(fp16, fp16, int8), (bf16, bf16, int8). "
+    "When zeroPoints is absent, scales must be fp16 or fp32 for fp16 x, bf16 or fp32 for bf16 x, fp32 for fp32 x.";
+
+// 可选输入缺省时 dtype 是 DT_UNDEFINED，打印成 "null" 比打印枚举名更贴近用户视角。
+static std::string DtypeStr(ge::DataType dtype)
+{
+    return dtype == ge::DT_UNDEFINED ? "null" : Ops::Base::ToString(dtype);
+}
 
 // 合法的 (x, scales, zero_points) 元组，取自 op_host/config/ascend950/rms_norm_quant_v2_binary.json
 // 里实际编出来的 460 条 binary —— 不是照 OpDef 推的，规则以真实交付件为准。
@@ -61,20 +76,20 @@ static ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* co
     auto gammaDtype = context->GetRequiredInputDataType(INPUT_GAMMA_IDX);
     auto scales1Dtype = context->GetRequiredInputDataType(INPUT_SCALES1_IDX);
     if (xDtype != gammaDtype) {
-        OP_LOGE(context, "The dtypes of x and gamma should be the same, but got x=%d, gamma=%d.",
-                static_cast<int>(xDtype), static_cast<int>(gammaDtype));
+        OP_LOGE(context, "The dtypes of x and gamma should be the same, but got x=%s, gamma=%s.",
+                DtypeStr(xDtype).c_str(), DtypeStr(gammaDtype).c_str());
         return ge::GRAPH_FAILED;
     }
     auto scales2Dtype = context->GetOptionalInputDataType(INPUT_SCALES2_IDX);
     if (scales2Dtype != ge::DT_UNDEFINED && scales2Dtype != scales1Dtype) {
-        OP_LOGE(context, "The dtypes of scales1 and scales2 should be the same, but got scales1=%d, scales2=%d.",
-                static_cast<int>(scales1Dtype), static_cast<int>(scales2Dtype));
+        OP_LOGE(context, "The dtypes of scales1 and scales2 should be the same, but got scales1=%s, scales2=%s.",
+                DtypeStr(scales1Dtype).c_str(), DtypeStr(scales2Dtype).c_str());
         return ge::GRAPH_FAILED;
     }
     auto betaDtype = context->GetOptionalInputDataType(INPUT_BETA_IDX);
     if (betaDtype != ge::DT_UNDEFINED && betaDtype != xDtype) {
-        OP_LOGE(context, "The dtype of beta should be the same as x, x=%d, beta=%d.", static_cast<int>(xDtype),
-                static_cast<int>(betaDtype));
+        OP_LOGE(context, "The dtype of beta should be the same as x, x=%s, beta=%s.", DtypeStr(xDtype).c_str(),
+                DtypeStr(betaDtype).c_str());
         return ge::GRAPH_FAILED;
     }
     auto zp1Dtype = context->GetOptionalInputDataType(INPUT_ZP1_IDX);
@@ -89,15 +104,15 @@ static ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* co
     if (!IsValidQuantDtypeTuple(xDtype, scales1Dtype, zp1Dtype) ||
         (hasZp2 && !IsValidQuantDtypeTuple(xDtype, scales2Dtype, zp2Dtype))) {
         OP_LOGE(context,
-                "Unsupported quantization dtype tuple: x=%d, scales1=%d, zeroPoints1=%d, scales2=%d, "
-                "zeroPoints2=%d.",
-                static_cast<int>(xDtype), static_cast<int>(scales1Dtype), static_cast<int>(zp1Dtype),
-                static_cast<int>(scales2Dtype), static_cast<int>(zp2Dtype));
+                "Unsupported quantization dtype tuple: x=%s, scales1=%s, zeroPoints1=%s, scales2=%s, "
+                "zeroPoints2=%s. %s",
+                DtypeStr(xDtype).c_str(), DtypeStr(scales1Dtype).c_str(), DtypeStr(zp1Dtype).c_str(),
+                DtypeStr(scales2Dtype).c_str(), DtypeStr(zp2Dtype).c_str(), SUPPORTED_TUPLE_HINT);
         return ge::GRAPH_FAILED;
     }
     if (hasZp1 && hasZp2 && zp1Dtype != zp2Dtype) {
-        OP_LOGE(context, "The dtypes of zeroPoints1 and zeroPoints2 should be the same, but got %d and %d.",
-                static_cast<int>(zp1Dtype), static_cast<int>(zp2Dtype));
+        OP_LOGE(context, "The dtypes of zeroPoints1 and zeroPoints2 should be the same, but got %s and %s.",
+                DtypeStr(zp1Dtype).c_str(), DtypeStr(zp2Dtype).c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -164,9 +179,12 @@ static ge::graphStatus InferDataType4RmsNormQuantV2(gert::InferDataTypeContext* 
         const int32_t* dstDtype = attrs->GetAttrPointer<int32_t>(ATTR_INDEX_OF_DST_TYPE);
         if (dstDtype != nullptr) {
             yDtype = static_cast<ge::DataType>(*dstDtype);
-            OP_CHECK_IF(std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
-                        OP_LOGE(context, "attr dst_type only support int8, int4, hifloat8, float8_e5m2, float8_e4m3fn"),
-                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
+                OP_LOGE(context,
+                        "attr dst_type only support int8, int4, hifloat8, float8_e5m2, float8_e4m3fn, but got %s.",
+                        DtypeStr(yDtype).c_str()),
+                return ge::GRAPH_FAILED);
         }
     }
     context->SetOutputDataType(OUTPUT_Y1_IDX, yDtype);

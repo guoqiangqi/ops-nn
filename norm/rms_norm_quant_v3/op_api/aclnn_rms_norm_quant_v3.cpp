@@ -50,6 +50,12 @@ static const std::initializer_list<op::DataType> OUTPUT_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT8,     op::DataType::DT_INT4,        op::DataType::DT_INT32,
     op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN};
 
+// 合法的 (x, scale, offset) 元组，取自本算子的
+// norm/rms_norm_quant_v3/op_host/config/ascend950/rms_norm_quant_v3_binary.json
+// 里实际编出来的 460 条 binary，共 9 组（offset 缺省时另有 5 组）。规则以真实交付件为准，不照 OpDef 推。
+//
+// 注意：本算子比 AddRmsNormQuant / AddRmsNormQuantV2 多 (fp16, fp16, int8) 和 (bf16, bf16, int8) 两组，
+// 那两个算子的 json 里这两组是 0 条。白名单按算子各自的 json 定，不要跨算子对齐。
 static bool IsValidQuantDtypeTuple(op::DataType xDtype, op::DataType scaleDtype, const aclTensor* offset)
 {
     if (offset == nullptr) {

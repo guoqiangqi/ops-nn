@@ -89,6 +89,13 @@ static const std::initializer_list<op::DataType> ASCEND910BC_AND_310P_DTYPE_SUPP
 static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_Y = {
     op::DataType::DT_INT8, op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN};
 
+// 合法的 (x, scales, zero_points) 元组，取自本算子的
+// norm/add_rms_norm_quant_v2/op_host/config/ascend950/add_rms_norm_quant_v2_binary.json
+// 里实际编出来的 416 条 binary，共 7 组（zeroPoints 缺省时另有 5 组）。规则以真实交付件为准，不照 OpDef 推。
+//
+// 注意：AddRmsNormQuantV2 与 RmsNormQuantV2 是两个不同的算子，白名单不通用。
+// RmsNormQuantV2 / RmsNormQuantV3 的 json 里额外有 (fp16, fp16, int8) 和 (bf16, bf16, int8) 共 9 组，
+// 本算子的 json 里这两组是 0 条，加进来会放行编不出 binary 的组合。
 static bool IsValidQuantDtypeTuple(op::DataType xDtype, op::DataType scalesDtype, const aclTensor* zeroPoints)
 {
     if (zeroPoints == nullptr) {
