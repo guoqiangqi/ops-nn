@@ -80,13 +80,9 @@ void CopyInputDimsToOutput(size_t inputIdx, size_t outputIdx, gert::InferShapeCo
 
 } // namespace
 
-// IR 原型定义中的输入序号。beta 在 310P/310B/Kirin 配置中是 OPTIONAL，未实例化时后续输入的
-// 物理位置会前移，因此取 dtype 必须使用按 IR 序号取值的接口，不能用按实例位置取值的 GetInputDataType。
 constexpr size_t INPUT_X = 0;
 constexpr size_t INPUT_GAMMA = 1;
 constexpr size_t INPUT_BETA = 2;
-constexpr size_t INPUT_SCALE = 3;
-constexpr size_t INPUT_OFFSET = 4;
 
 constexpr size_t OUTPUT_Y = 0;
 constexpr size_t OUTPUT_RES_OUT = 1;
@@ -150,53 +146,14 @@ static ge::graphStatus InferShape4RmsNormQuant(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus CheckInputDtypeCombination(gert::InferDataTypeContext* context)
+static graphStatus InferDataType4RmsNormQuant(gert::InferDataTypeContext* context)
 {
-    auto xDtype = context->GetRequiredInputDataType(INPUT_X);
-    auto gammaDtype = context->GetRequiredInputDataType(INPUT_GAMMA);
-    if (xDtype != gammaDtype) {
-        OP_LOGE(context, "The dtypes of x and gamma should be the same, but got x=%d, gamma=%d.",
-                static_cast<int>(xDtype), static_cast<int>(gammaDtype));
-        return ge::GRAPH_FAILED;
+    ge::DataType y_dtype = DT_INT8;
+    auto dstTypePtr = context->GetAttrs()->GetInt(ATTR_DST_TYPE);
+    if (dstTypePtr != nullptr) {
+        y_dtype = static_cast<ge::DataType>(*dstTypePtr);
     }
-    auto betaDtype = context->GetOptionalInputDataType(INPUT_BETA);
-    if (betaDtype != ge::DT_UNDEFINED && betaDtype != xDtype) {
-        OP_LOGE(context, "The dtype of beta should be the same as x, x=%d, beta=%d.", static_cast<int>(xDtype),
-                static_cast<int>(betaDtype));
-        return ge::GRAPH_FAILED;
-    }
-    auto scaleDtype = context->GetRequiredInputDataType(INPUT_SCALE);
-    if ((xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16) || scaleDtype != xDtype) {
-        OP_LOGE(context,
-                "The dtypes of x, gamma and scale must be all fp16 or all bf16, but got x=%d, "
-                "scale=%d.",
-                static_cast<int>(xDtype), static_cast<int>(scaleDtype));
-        return ge::GRAPH_FAILED;
-    }
-    auto offsetDtype = context->GetRequiredInputDataType(INPUT_OFFSET);
-    if (offsetDtype != ge::DT_INT8) {
-        OP_LOGE(context, "The dtype of offset must be int8, but got %d.", static_cast<int>(offsetDtype));
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus InferDataType4RmsNormQuant(gert::InferDataTypeContext* context)
-{
-    if (CheckInputDtypeCombination(context) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    ge::DataType yDtype = ge::DT_INT8;
-    auto* attrs = context->GetAttrs();
-    auto* dstType = attrs == nullptr ? nullptr : attrs->GetInt(ATTR_DST_TYPE);
-    if (dstType != nullptr) {
-        yDtype = static_cast<ge::DataType>(*dstType);
-    }
-    if (yDtype != ge::DT_INT8 && yDtype != ge::DT_INT4) {
-        OP_LOGE(context, "The dtype of y must be int8 or int4, but got %d.", static_cast<int>(yDtype));
-        return ge::GRAPH_FAILED;
-    }
-    context->SetOutputDataType(OUTPUT_Y, yDtype);
+    context->SetOutputDataType(OUTPUT_Y, y_dtype);
     return ge::GRAPH_SUCCESS;
 }
 
