@@ -16,6 +16,8 @@
 
 #include <iostream>
 #include <fstream>
+#include <ctime>
+#include <limits>
 #include <string.h>
 #include <stdint.h>
 #include <vector>
@@ -49,8 +51,8 @@ using std::vector;
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                               \
     placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                                           \
     Tensor tensor_placeholder##intputIndex;                                                                         \
-    ret = GenOnesDataFloat32(placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,                     \
-                             placeholder##intputIndex##_desc, 2);                                                   \
+    ret = GenTensorData(placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,                          \
+                        placeholder##intputIndex##_desc, intputDtype, 2.0F);                                        \
     if (ret != SUCCESS) {                                                                                           \
         printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                              \
         return FAILED;                                                                                              \
@@ -72,8 +74,8 @@ using std::vector;
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                               \
     placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                                           \
     Tensor tensor_placeholder##intputIndex;                                                                         \
-    ret = GenOnesData(placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,                            \
-                      placeholder##intputIndex##_desc, intputDtype, 2);                                             \
+    ret = GenTensorData(placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,                          \
+                        placeholder##intputIndex##_desc, intputDtype, 2.0F);                                        \
     if (ret != SUCCESS) {                                                                                           \
         printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                              \
         return FAILED;                                                                                              \
@@ -133,48 +135,59 @@ uint32_t GetDataTypeSize(DataType dt)
     return dilation;
 }
 
-int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, float value)
+bool GetElementCount(const vector<int64_t>& shapes, size_t& elementCount)
 {
-    input_tensor_desc.SetRealDimCnt(shapes.size());
-    size_t size = 1;
-    for (uint32_t i = 0; i < shapes.size(); i++) {
-        size *= shapes[i];
+    elementCount = 1;
+    for (const int64_t dim : shapes) {
+        if (dim < 0 || (dim != 0 && elementCount > std::numeric_limits<size_t>::max() / static_cast<size_t>(dim))) {
+            return false;
+        }
+        elementCount *= static_cast<size_t>(dim);
     }
-    uint32_t byteSizeFloat32 = 4;
-    uint32_t data_len = size * byteSizeFloat32;
-    float* pData = new (std::nothrow) float[size];
-
-    for (size_t i = 0; i < size; ++i) {
-        *(pData + i) = value;
-    }
-    input_tensor = Tensor(input_tensor_desc, (uint8_t*)pData, data_len);
-    return SUCCESS;
+    return true;
 }
 
-int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
-                    int value)
+int32_t GenTensorData(const vector<int64_t>& shapes, Tensor& inputTensor, TensorDesc& inputTensorDesc,
+                      DataType dataType, float value)
 {
-    input_tensor_desc.SetRealDimCnt(shapes.size());
-    size_t size = 1;
-    for (uint32_t i = 0; i < shapes.size(); i++) {
-        size *= shapes[i];
+    inputTensorDesc.SetRealDimCnt(shapes.size());
+    size_t elementCount = 0;
+    if (!GetElementCount(shapes, elementCount)) {
+        return FAILED;
     }
-    uint32_t data_len = size * GetDataTypeSize(data_type);
-    int32_t* pData = new (std::nothrow) int32_t[data_len];
-    for (uint32_t i = 0; i < size; ++i) {
-        *(pData + i) = value;
+
+    inputTensor = Tensor(inputTensorDesc);
+    if (dataType == ge::DT_FLOAT) {
+        const vector<float> data(elementCount, value);
+        return inputTensor.SetData(reinterpret_cast<const uint8_t*>(data.data()), data.size() * sizeof(float)) ==
+                       ge::GRAPH_SUCCESS ?
+                   SUCCESS :
+                   FAILED;
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
-    return SUCCESS;
+    if (dataType == ge::DT_FLOAT16) {
+        static_assert(sizeof(_Float16) == 2, "_Float16 must use IEEE 754 binary16 storage");
+        const vector<_Float16> data(elementCount, static_cast<_Float16>(value));
+        return inputTensor.SetData(reinterpret_cast<const uint8_t*>(data.data()), data.size() * sizeof(_Float16)) ==
+                       ge::GRAPH_SUCCESS ?
+                   SUCCESS :
+                   FAILED;
+    }
+    return FAILED;
 }
 
-int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
+int32_t WriteDataToFile(const string& binFile, uint64_t dataSize, const uint8_t* inputData)
 {
-    FILE* fp;
-    fp = fopen(bin_file.c_str(), "w");
-    fwrite(inputData, sizeof(uint8_t), data_size, fp);
-    fclose(fp);
-    return SUCCESS;
+    if ((dataSize != 0 && inputData == nullptr) || dataSize > std::numeric_limits<size_t>::max()) {
+        return FAILED;
+    }
+    FILE* fp = fopen(binFile.c_str(), "wb");
+    if (fp == nullptr) {
+        return FAILED;
+    }
+    const size_t expectedSize = static_cast<size_t>(dataSize);
+    const size_t writtenSize = expectedSize == 0 ? 0 : fwrite(inputData, sizeof(uint8_t), expectedSize, fp);
+    const int closeResult = fclose(fp);
+    return writtenSize == expectedSize && closeResult == 0 ? SUCCESS : FAILED;
 }
 
 int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
@@ -280,7 +293,12 @@ int main()
         int64_t input_shape = input[i].GetTensorDesc().GetShape().GetShapeSize();
         std::cout << "this is " << i << "th input, input shape size =" << input_shape << std::endl;
         uint32_t data_size = input_shape * GetDataTypeSize(input[i].GetTensorDesc().GetDataType());
-        WriteDataToFile((const char*)input_file.c_str(), data_size, input_data_i);
+        if (WriteDataToFile(input_file, data_size, input_data_i) != SUCCESS) {
+            printf("%s - ERROR - [XIR]: Write input data failed\n", GetTime().c_str());
+            delete session;
+            GEFinalize();
+            return FAILED;
+        }
     }
 
     int output_num = output.size();
@@ -291,7 +309,12 @@ int main()
         int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
         std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
         uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
-        WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i);
+        if (WriteDataToFile(output_file, data_size, output_data_i) != SUCCESS) {
+            printf("%s - ERROR - [XIR]: Write output data failed\n", GetTime().c_str());
+            delete session;
+            GEFinalize();
+            return FAILED;
+        }
         float* resultData = (float*)output_data_i;
         for (int64_t j = 0; j < output_shape; j++) {
             LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);

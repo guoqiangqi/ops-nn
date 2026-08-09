@@ -48,7 +48,7 @@ gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
 }
 
 ge::graphStatus RunTiling(const std::vector<int64_t>& xDims, int64_t numGroups, ge::DataType xDtype,
-                          ge::DataType weightDtype, uint64_t* tilingKey = nullptr)
+                          ge::DataType weightDtype, uint64_t* tilingKey = nullptr, int64_t ubSize = UB_SIZE)
 {
     const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNorm");
     if (opImpl == nullptr || opImpl->tiling == nullptr) {
@@ -62,7 +62,7 @@ ge::graphStatus RunTiling(const std::vector<int64_t>& xDims, int64_t numGroups, 
     std::map<std::string, std::string> socVersion = {{"Short_SoC_version", "ASCEND950"}};
     InitPlatform(platformInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
-    optiling::GroupNormCompileInfo compileInfo{CORE_NUM, UB_SIZE, BLOCK_SIZE, VECTOR_LENGTH};
+    optiling::GroupNormCompileInfo compileInfo{CORE_NUM, ubSize, BLOCK_SIZE, VECTOR_LENGTH};
     auto tilingData = gert::TilingData::CreateCap(4096);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
@@ -131,6 +131,11 @@ TEST_F(GroupNormTiling, SelectsWelfordGeneralized)
     uint64_t key = 0;
     EXPECT_EQ(RunTiling({1, 5120, 32, 32}, 32, ge::DT_FLOAT, ge::DT_FLOAT, &key), ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 1120);
+}
+
+TEST_F(GroupNormTiling, RejectsInsufficientUbForWelford)
+{
+    EXPECT_EQ(RunTiling({1, 128, 128, 128}, 32, ge::DT_FLOAT, ge::DT_FLOAT, nullptr, 256), ge::GRAPH_FAILED);
 }
 
 TEST_F(GroupNormTiling, SelectsTwoPassGeneralized)

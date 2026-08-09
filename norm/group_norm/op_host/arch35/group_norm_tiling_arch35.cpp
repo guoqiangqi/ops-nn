@@ -248,6 +248,13 @@ static int64_t GetOptionalInputTensorSize(const gert::TilingContext* context, in
 static void GetDichotomyAddParams(const gert::TilingContext* context, int64_t r, int64_t& power, int64_t& dichotomyK,
                                   int64_t& extraSize, int64_t& lastNum)
 {
+    power = 0;
+    dichotomyK = 0;
+    extraSize = 0;
+    lastNum = 0;
+    if (r <= 0) {
+        return;
+    }
     auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
     int64_t vl = compileInfo->vectorLength / FLOAT32_BYTES;
     int64_t blockSize = compileInfo->blockSize;
@@ -255,7 +262,6 @@ static void GetDichotomyAddParams(const gert::TilingContext* context, int64_t r,
     power = basePower == r ? basePower / DICHOTOMY_ADD_COEFF : basePower;
     int64_t extraOriSize = power / vl;
     extraSize = RoundUp(extraOriSize * FLOAT32_BYTES, blockSize);
-    dichotomyK = 0;
     if (extraOriSize < vl) {
         lastNum = extraOriSize;
         return;
@@ -420,14 +426,18 @@ static void SetDichotomyAddParams(const gert::TilingContext* context, GroupNormT
 static void SetWelfordParallelN(const gert::TilingContext* context, int64_t xDtypeSize, int64_t ubRemain,
                                 GroupNormTilingData& tilingData)
 {
+    tilingData.set_parallelN(0);
     auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
     int64_t blockSize = compileInfo->blockSize;
-    OP_CHECK_IF((xDtypeSize == 0), OP_LOGE(context->GetNodeName(), "xDtypeSize is zero."), return );
+    OP_CHECK_IF((xDtypeSize <= 0), OP_LOGE(context->GetNodeName(), "xDtypeSize must be positive."), return);
     int64_t coeff = FLOAT32_BYTES / xDtypeSize;
     int64_t totalNum = BUFFER_NUM * (coeff + 1);
     int64_t welfordBase = blockSize / xDtypeSize;
-    OP_CHECK_IF((totalNum == 0), OP_LOGE(context->GetNodeName(), "TotalNum is zero."), return );
+    OP_CHECK_IF((totalNum <= 0 || welfordBase <= 0),
+                OP_LOGE(context->GetNodeName(), "Invalid Welford tiling parameters."), return);
     int64_t maxParallelN = DownAlign((ubRemain / xDtypeSize) / totalNum, welfordBase);
+    OP_CHECK_IF((maxParallelN <= 0),
+                OP_LOGE(context->GetNodeName(), "UB is insufficient for Welford parallel processing."), return);
 
     int64_t dichotomyAddPower = 0;
     int64_t dichotomyAddK = 0;
@@ -437,16 +447,20 @@ static void SetWelfordParallelN(const gert::TilingContext* context, int64_t xDty
                           dichotomyAddLastNum);
     int64_t ubCurUse = maxParallelN * BUFFER_NUM * xDtypeSize + dichotomyAddExtraSize +
                        maxParallelN * BUFFER_NUM * FLOAT32_BYTES;
-    while (ubCurUse > ubRemain) {
+    while (ubCurUse > ubRemain && maxParallelN > welfordBase) {
         maxParallelN -= welfordBase;
         GetDichotomyAddParams(context, maxParallelN, dichotomyAddPower, dichotomyAddK, dichotomyAddExtraSize,
                               dichotomyAddLastNum);
         ubCurUse = maxParallelN * BUFFER_NUM * xDtypeSize + dichotomyAddExtraSize +
                    maxParallelN * BUFFER_NUM * FLOAT32_BYTES;
     }
+    OP_CHECK_IF((ubCurUse > ubRemain),
+                OP_LOGE(context->GetNodeName(), "UB is insufficient for a Welford processing block."), return);
 
     if (maxParallelN > tilingData.get_elemNum()) {
         maxParallelN = tilingData.get_elemNum();
+        OP_CHECK_IF((maxParallelN <= 0),
+                    OP_LOGE(context->GetNodeName(), "Element count must be positive for Welford tiling."), return);
         GetDichotomyAddParams(context, maxParallelN, dichotomyAddPower, dichotomyAddK, dichotomyAddExtraSize,
                               dichotomyAddLastNum);
     }
@@ -582,13 +596,20 @@ static void SetUbTiling4Ascend950(const gert::TilingContext* context, int64_t ma
     }
 }
 
-static void SetTilingForAscend950(const gert::TilingContext* context, GroupNormTilingData& tilingData)
+static ge::graphStatus SetTilingForAscend950(const gert::TilingContext* context, GroupNormTilingData& tilingData)
 {
     int64_t maxReduceCount = 0;
     int64_t ubRemain = 0;
     bool reduceFullLoad = false;
     SetTilingKey4Ascend950(context, maxReduceCount, ubRemain, reduceFullLoad, tilingData);
     SetUbTiling4Ascend950(context, maxReduceCount, ubRemain, reduceFullLoad, tilingData);
+    OP_CHECK_IF((!reduceFullLoad && tilingData.get_parallelN() <= 0),
+                OP_LOGE(context->GetNodeName(), "Failed to calculate Welford parallel tiling."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((tilingData.get_processSize() <= 0),
+                OP_LOGE(context->GetNodeName(), "Failed to calculate a positive process size."),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus SetEmptyTilingData(gert::TilingContext* context, GroupNormTilingData& tilingData)
@@ -646,7 +667,8 @@ ge::graphStatus SetTilingData(gert::TilingContext* context)
     OP_CHECK_IF((SetBlockTiling(context, tilingData) != ge::GRAPH_SUCCESS),
                 OP_LOGE(context->GetNodeName(), "Set blockTiling failed."), return ge::GRAPH_FAILED);
     SetUbTiling(tilingData);
-    SetTilingForAscend950(context, tilingData);
+    OP_CHECK_IF(SetTilingForAscend950(context, tilingData) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "SetTilingForAscend950 failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(GroupNormSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeType(), "GroupNormSetTilingData set tiling data fail."),
                 return ge::GRAPH_FAILED);
