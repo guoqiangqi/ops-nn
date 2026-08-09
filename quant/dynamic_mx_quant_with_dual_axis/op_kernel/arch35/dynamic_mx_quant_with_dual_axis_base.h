@@ -499,7 +499,7 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             // 计算x0和x1的最大值，相当于计算原始相邻两个数据的最大值
             MicroAPI::Max(expMaxDim1, x0ExpBF16, x1ExpBF16, maskAll);
             // ReduceMax一个block，即16个数，配合上一步，可以计算出每32个数的最大值，一共256/32个
-            MicroAPI::ReduceMaxWithDataBlock(expMaxDim1, expMaxDim1, maskAll);
+            MicroAPI::ReduceDataBlock<MicroAPI::ReduceType::MAX>(expMaxDim1, expMaxDim1, maskAll);
             // 二分性能更高，待定
             MicroAPI::Max(expMax1Dim2, expMax1Dim2, x0ExpBF16, maskAll);
             MicroAPI::Max(expMax2Dim2, expMax2Dim2, x1ExpBF16, maskAll);
@@ -693,7 +693,7 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
 
             // 3. -1轴: 先取偶奇max，再ReduceMaxWithDataBlock得到每32个元素的绝对值max
             MicroAPI::Max(absMaxDim1, absMax0, absMax1, maskAll);
-            MicroAPI::ReduceMaxWithDataBlock(absMaxDim1, absMaxDim1, maskAll);
+            MicroAPI::ReduceDataBlock<MicroAPI::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
 
             // 4. -2轴: 逐行累积偶数列和奇数列的绝对值max
             MicroAPI::Max(absMax1Dim2, absMax1Dim2, absMax0, maskAll);
@@ -718,13 +718,13 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
             // 提取FP32尾数: 与尾数掩码
             MicroAPI::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
             // 条件舍入: normal场景 (exp>0 && exp<254 && man>0) → exp+1
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
+            MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+            MicroAPI::Compares<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
+            MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
             // 条件舍入: subnormal场景 (exp==0 && man>HALF) → exp+1
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1, expFP32_0, NUMBER_ZERO_U32, maskFP32);
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1, manFP32_0, NUMBER_HALF_U32, p1);
-            MicroAPI::MaskOr(p0, p0, p1, maskFP32);
+            MicroAPI::Compares<uint32_t, CMPMODE::EQ>(p1, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+            MicroAPI::Compares<uint32_t, CMPMODE::GT>(p1, manFP32_0, NUMBER_HALF_U32, p1);
+            MicroAPI::Or(p0, p0, p1, maskFP32);
             // 执行条件加1
             MicroAPI::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
             MicroAPI::Select(manFP32_0, maxFP32_0, expFP32_0, p0);
@@ -765,12 +765,12 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
                       (MicroAPI::RegTensor<float>&)invMax, maskFP32);
         MicroAPI::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
         MicroAPI::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1, expFP32_0, NUMBER_ZERO_U32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1, manFP32_0, NUMBER_HALF_U32, p1);
-        MicroAPI::MaskOr(p0, p0, p1, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
+        MicroAPI::Compares<uint32_t, CMPMODE::EQ>(p1, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p1, manFP32_0, NUMBER_HALF_U32, p1);
+        MicroAPI::Or(p0, p0, p1, maskFP32);
         // 链内复用: maxFP32_0→expPlusOne (maxFP32_0已死亡@And)
         MicroAPI::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
         // 链内复用: manFP32_0→extractExp (manFP32_0已死亡@CompareScalar)
@@ -784,12 +784,12 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
                       (MicroAPI::RegTensor<float>&)invMax, maskFP32);
         MicroAPI::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
         MicroAPI::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0Odd, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0Odd);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0Odd, manFP32_1, NUMBER_ZERO_U32, p0Odd);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1Odd, manFP32_1, NUMBER_HALF_U32, p1Odd);
-        MicroAPI::MaskOr(p0Odd, p0Odd, p1Odd, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::LT>(p0Odd, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0Odd);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0Odd, manFP32_1, NUMBER_ZERO_U32, p0Odd);
+        MicroAPI::Compares<uint32_t, CMPMODE::EQ>(p1Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p1Odd, manFP32_1, NUMBER_HALF_U32, p1Odd);
+        MicroAPI::Or(p0Odd, p0Odd, p1Odd, maskFP32);
         // 链内复用: maxFP32_1→expPlusOne, manFP32_1→extractExp
         MicroAPI::Adds(maxFP32_1, expFP32_1, 1, maskFP32);
         MicroAPI::Select(manFP32_1, maxFP32_1, expFP32_1, p0Odd);
@@ -817,12 +817,12 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
                       (MicroAPI::RegTensor<float>&)invMax, maskFP32);
         MicroAPI::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
         MicroAPI::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1, expFP32_0, NUMBER_ZERO_U32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1, manFP32_0, NUMBER_HALF_U32, p1);
-        MicroAPI::MaskOr(p0, p0, p1, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
+        MicroAPI::Compares<uint32_t, CMPMODE::EQ>(p1, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p1, manFP32_0, NUMBER_HALF_U32, p1);
+        MicroAPI::Or(p0, p0, p1, maskFP32);
         // 链内复用: maxFP32_0→expPlusOne, manFP32_0→extractExp
         MicroAPI::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
         MicroAPI::Select(manFP32_0, maxFP32_0, expFP32_0, p0);
@@ -835,12 +835,12 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
                       (MicroAPI::RegTensor<float>&)invMax, maskFP32);
         MicroAPI::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
         MicroAPI::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0Odd, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0Odd);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0Odd, manFP32_1, NUMBER_ZERO_U32, p0Odd);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1Odd, manFP32_1, NUMBER_HALF_U32, p1Odd);
-        MicroAPI::MaskOr(p0Odd, p0Odd, p1Odd, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::LT>(p0Odd, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0Odd);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0Odd, manFP32_1, NUMBER_ZERO_U32, p0Odd);
+        MicroAPI::Compares<uint32_t, CMPMODE::EQ>(p1Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p1Odd, manFP32_1, NUMBER_HALF_U32, p1Odd);
+        MicroAPI::Or(p0Odd, p0Odd, p1Odd, maskFP32);
         // 链内复用: maxFP32_1→expPlusOne, manFP32_1→extractExp
         MicroAPI::Adds(maxFP32_1, expFP32_1, 1, maskFP32);
         MicroAPI::Select(manFP32_1, maxFP32_1, expFP32_1, p0Odd);
@@ -977,7 +977,7 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
 
             // 3. -1轴: 偶奇Max + ReduceMaxWithDataBlock，得到每32个元素的绝对值max
             MicroAPI::Max(absMaxDim1, absVal0, absVal1, maskAll);
-            MicroAPI::ReduceMaxWithDataBlock(absMaxDim1, absMaxDim1, maskAll);
+            MicroAPI::ReduceDataBlock<MicroAPI::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
 
             // 4. -2轴: 逐行累积偶数列和奇数列的BF16绝对值max
             MicroAPI::Max(absMax1Dim2, absMax1Dim2, absVal0, maskAll);
@@ -1201,7 +1201,7 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
 
             // 3. -1轴: 先取偶奇max，再ReduceMaxWithDataBlock得到每32个元素的绝对值max
             MicroAPI::Max(absMaxDim1, absMax0, absMax1, maskAll);
-            MicroAPI::ReduceMaxWithDataBlock(absMaxDim1, absMaxDim1, maskAll);
+            MicroAPI::ReduceDataBlock<MicroAPI::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
 
             // 4. -2轴: 逐行累积偶数列和奇数列的绝对值max
             MicroAPI::Max(absMax1Dim2, absMax1Dim2, absMax0, maskAll);
@@ -1229,9 +1229,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
             MicroAPI::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
             // 条件舍入: 仅normal场景 (exp>0 && exp<254 && man>0) → exp+1
             // 注意: 与CuBALS不同，DynamicDtypeRange Custom不处理subnormal场景
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
+            MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+            MicroAPI::Compares<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
+            MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
             // 执行条件加1
             MicroAPI::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
             MicroAPI::Select(manFP32_0, maxFP32_0, expFP32_0, p0);
@@ -1274,9 +1274,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
         MicroAPI::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
         MicroAPI::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
         // 条件舍入: 仅normal场景 (无subnormal)
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
         // 链内复用: maxFP32_0→expPlusOne, expFP32_0同时作为exp和最终结果
         MicroAPI::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
         MicroAPI::Select(expFP32_0, maxFP32_0, expFP32_0, p0);
@@ -1289,9 +1289,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
                       maskFP32);
         MicroAPI::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
         MicroAPI::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_1, NUMBER_ZERO_U32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_1, NUMBER_ZERO_U32, p0);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::LT>(p0, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, manFP32_1, NUMBER_ZERO_U32, p0);
         MicroAPI::Adds(maxFP32_1, expFP32_1, 1, maskFP32);
         MicroAPI::Select(expFP32_1, maxFP32_1, expFP32_1, p0);
         MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_1, expFP32_1);
@@ -1318,9 +1318,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
                       maskFP32);
         MicroAPI::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
         MicroAPI::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::LT>(p0, expFP32_0, NUMBER_TWO_FIVE_FOUR, p0);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, manFP32_0, NUMBER_ZERO_U32, p0);
         MicroAPI::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
         MicroAPI::Select(expFP32_0, maxFP32_0, expFP32_0, p0);
         MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_0, expFP32_0);
@@ -1332,9 +1332,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
                       maskFP32);
         MicroAPI::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
         MicroAPI::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, expFP32_1, NUMBER_ZERO_U32, maskFP32);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0);
-        MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manFP32_1, NUMBER_ZERO_U32, p0);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_1, NUMBER_ZERO_U32, maskFP32);
+        MicroAPI::Compares<uint32_t, CMPMODE::LT>(p0, expFP32_1, NUMBER_TWO_FIVE_FOUR, p0);
+        MicroAPI::Compares<uint32_t, CMPMODE::GT>(p0, manFP32_1, NUMBER_ZERO_U32, p0);
         MicroAPI::Adds(maxFP32_1, expFP32_1, 1, maskFP32);
         MicroAPI::Select(expFP32_1, maxFP32_1, expFP32_1, p0);
         MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_1, expFP32_1);
@@ -1749,7 +1749,7 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     MicroAPI::Compare<int32_t, CMPMODE::EQ>(negInfMask, (MicroAPI::RegTensor<int32_t>&)Reg, negZero, pregAll32);
     if constexpr (IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
         MicroAPI::Muls(Reg, Reg, FOUR, pregAll32);
-        MicroAPI::CompareScalar<float, CMPMODE::LT>(specialMask, Reg, 0, pregAll32);
+        MicroAPI::Compares<float, CMPMODE::LT>(specialMask, Reg, 0, pregAll32);
         MicroAPI::Truncate<float, roundMode>(Reg, Reg, pregAll32);
         MicroAPI::Muls(Reg, Reg, ONE_FOURTH, pregAll32);
     } else {
@@ -1767,13 +1767,13 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
         MicroAPI::Mul(Reg, Reg, (MicroAPI::RegTensor<float>&)exp1FP32, pregAll32);
         MicroAPI::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
         MicroAPI::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
-        MicroAPI::CompareScalar<float, CMPMODE::LT>(specialMask, Reg, 0, pregAll32);
+        MicroAPI::Compares<float, CMPMODE::LT>(specialMask, Reg, 0, pregAll32);
         MicroAPI::Truncate<float, roundMode>(Reg, Reg, pregAll32);
         MicroAPI::Mul(Reg, Reg, (MicroAPI::RegTensor<float>&)exp0FP32, pregAll32);
     }
-    MicroAPI::CompareScalar<float, CMPMODE::EQ>(zeroMask, Reg, 0, pregAll32);
-    MicroAPI::MaskAnd(zeroMask, specialMask, zeroMask, pregAll32);
-    MicroAPI::MaskOr(zeroMask, negInfMask, zeroMask, pregAll32);
+    MicroAPI::Compares<float, CMPMODE::EQ>(zeroMask, Reg, 0, pregAll32);
+    MicroAPI::And(zeroMask, specialMask, zeroMask, pregAll32);
+    MicroAPI::Or(zeroMask, negInfMask, zeroMask, pregAll32);
     MicroAPI::Select<int32_t>((MicroAPI::RegTensor<int32_t>&)Reg, negZero, (MicroAPI::RegTensor<int32_t>&)Reg,
                               zeroMask);
 }

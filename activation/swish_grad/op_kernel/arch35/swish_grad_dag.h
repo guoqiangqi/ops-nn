@@ -73,7 +73,7 @@ struct SwishGradCustom : public Ops::Base::Vec::ElemwiseTernaryOP<T, T, T, float
 
                     MicroAPI::Sub(vregOutput, vregValue1, vregInputMid, mask);
                     MicroAPI::Mul(vregOutput, vregOutput, vregInput, mask);
-                    MicroAPI::FusedMulDstAdd(vregOutput, vregInputMid, vregInputMid, mask);
+                    MicroAPI::MulDstAdd(vregOutput, vregInputMid, vregInputMid, mask);
                     MicroAPI::Mul(vregOutput, vregOutput, vregInput2, mask);
 
                     // OpCopyOut
@@ -106,7 +106,7 @@ struct SwishGradCustom : public Ops::Base::Vec::ElemwiseTernaryOP<T, T, T, float
 
                     MicroAPI::Sub(vregOutput, vregValue1, vregInputMid, mask);
                     MicroAPI::Mul(vregOutput, vregOutput, vregInput, mask);
-                    MicroAPI::FusedMulDstAdd(vregOutput, vregInputMid, vregInputMid, mask);
+                    MicroAPI::MulDstAdd(vregOutput, vregInputMid, vregInputMid, mask);
                     MicroAPI::Mul(vregOutput, vregOutput, vregInput2, mask);
 
                     MicroAPI::Cast<T, float, castTrait1>(vregOutput16, vregOutput, mask);
