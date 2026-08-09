@@ -702,7 +702,7 @@ __aicore__ inline void SparseSliceDimension<T>::GatherIndicesMultiDim(__ubuf__ i
             carryOut = MicroAPI::CreateMask<uint8_t>();
             for (uint16_t loopIndex = 0; loopIndex < loopNum; loopIndex++) {
                 pregIndices = MicroAPI::UpdateMask<int32_t>(sreg0);
-                MicroAPI::DataCopy(vregInputOne, (__ubuf__ int64_t*)(indicesUbAddr + dim * count + loopIndex * vl));
+                MicroAPI::LoadAlign(vregInputOne, (__ubuf__ int64_t*)(indicesUbAddr + dim * count + loopIndex * vl));
                 MicroAPI::DataCopy(vregInputTwo,
                                    (__ubuf__ int64_t*)(indicesUbAddr + dim * count + loopIndex * vl + vlSize));
                 MicroAPI::DataCopy<int8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(

@@ -201,19 +201,19 @@ private:
         LocalTensor<float> scaleLocal = scaleQueue.template AllocTensor<float>();
         LocalTensor<float> offsetLocal;
 
-        __local_mem__ xDtype* xAddr = (__local_mem__ xDtype*)xLocal.GetPhyAddr();
-        __local_mem__ xDtype* smoothAddr;
+        __ubuf__ xDtype* xAddr = (__ubuf__ xDtype*)xLocal.GetPhyAddr();
+        __ubuf__ xDtype* smoothAddr;
 
-        __local_mem__ yCopyDtype* yAddr = (__local_mem__ yCopyDtype*)yLocal.GetPhyAddr();
-        __local_mem__ float* scaleAddr = (__local_mem__ float*)scaleLocal.GetPhyAddr();
-        __local_mem__ float* offsetAddr;
+        __ubuf__ yCopyDtype* yAddr = (__ubuf__ yCopyDtype*)yLocal.GetPhyAddr();
+        __ubuf__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+        __ubuf__ float* offsetAddr;
 
         if constexpr (isSymmetrical == false) {
             offsetLocal = offsetQueue.template AllocTensor<float>();
-            offsetAddr = (__local_mem__ float*)offsetLocal.GetPhyAddr();
+            offsetAddr = (__ubuf__ float*)offsetLocal.GetPhyAddr();
         }
 
-        smoothAddr = (__local_mem__ xDtype*)smoothLocal.GetPhyAddr();
+        smoothAddr = (__ubuf__ xDtype*)smoothLocal.GetPhyAddr();
 
         for (int32_t i = 0; i < multiRow; i++) {
             realRowNum = offsetRow + i + 1;
@@ -224,7 +224,7 @@ private:
                 smoothOffset = smoothIndex * tilingData_.rowLen;
                 SmoothCopyIn(smoothOffset);
                 smoothLocal = smoothQueue.template DeQue<xDtype>();
-                smoothAddr = (__local_mem__ xDtype*)smoothLocal.GetPhyAddr();
+                smoothAddr = (__ubuf__ xDtype*)smoothLocal.GetPhyAddr();
             }
             ComputeVF(xAddr, smoothAddr, yAddr, scaleAddr + i, offsetAddr + i, i);
         }
@@ -267,9 +267,9 @@ private:
         scaleQueue.FreeTensor(scaleLocal);
     }
 
-    __aicore__ inline void ComputeVF(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr,
-                                     __local_mem__ yCopyDtype* yAddr, __local_mem__ float* scaleAddr,
-                                     __local_mem__ float* offsetAddr, int32_t multiRow)
+    __aicore__ inline void ComputeVF(__ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr,
+                                     __ubuf__ yCopyDtype* yAddr, __ubuf__ float* scaleAddr,
+                                     __ubuf__ float* offsetAddr, int32_t multiRow)
     {
         uint32_t dtypeSize = sizeof(float);
         uint16_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
