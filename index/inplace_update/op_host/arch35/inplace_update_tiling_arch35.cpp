@@ -19,10 +19,13 @@
 #include "platform/platform_ascendc.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
+#include "util/shape_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../../op_kernel/arch35/inplace_update_tiling_data.h"
 #include "../../op_kernel/arch35/inplace_update_tiling_key.h"
+
+#include <set>
 
 namespace optiling {
 
@@ -35,6 +38,24 @@ struct InplaceUpdateCompileInfo {};
 
 static ge::graphStatus InplaceUpdateTilingFunc(gert::TilingContext* context)
 {
+    // 动态编译静态化场景：tiling 编译期可能拿到 unknown rank [-2]，
+    // 此时无法计算 n/k/innerSize 等 tiling 参数，返回成功跳过，运行期拿到实际 shape 后重新调用。
+    auto xInputShape = context->GetInputShape(0);
+    if (xInputShape == nullptr || Ops::Base::IsUnknownRank(xInputShape->GetStorageShape())) {
+        OP_LOGD(context->GetNodeName(), "x is unknown rank, skip tiling at compile time");
+        return ge::GRAPH_SUCCESS;
+    }
+    auto indicesInputShape = context->GetInputShape(1);
+    if (indicesInputShape == nullptr || Ops::Base::IsUnknownRank(indicesInputShape->GetStorageShape())) {
+        OP_LOGD(context->GetNodeName(), "indices is unknown rank, skip tiling at compile time");
+        return ge::GRAPH_SUCCESS;
+    }
+    auto vInputShape = context->GetInputShape(2);
+    if (vInputShape == nullptr || Ops::Base::IsUnknownRank(vInputShape->GetStorageShape())) {
+        OP_LOGD(context->GetNodeName(), "v is unknown rank, skip tiling at compile time");
+        return ge::GRAPH_SUCCESS;
+    }
+
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     int64_t coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
@@ -71,6 +92,15 @@ static ge::graphStatus InplaceUpdateTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context, vDesc);
     OP_CHECK_IF(xDesc->GetDataType() != vDesc->GetDataType(), OP_LOGE(context, "x.dtype must equal v.dtype"),
+                return ge::GRAPH_FAILED);
+
+    // dtype 白名单校验：proto 用 BasicType() 支持全部基础类型（aicpu 通路），
+    // aicore 仅支持 fp16/fp32，非白名单 dtype 需走 aicpu，tiling 直接拒绝。
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT};
+    auto xDtype = xDesc->GetDataType();
+    OP_CHECK_IF(supportedDtype.count(xDtype) == 0,
+                OP_LOGE(context, "aicore does not support dtype %s, only support float16/float32",
+                        ge::TypeUtils::DataTypeToSerialString(xDtype).c_str()),
                 return ge::GRAPH_FAILED);
 
     int32_t perCoreN;
