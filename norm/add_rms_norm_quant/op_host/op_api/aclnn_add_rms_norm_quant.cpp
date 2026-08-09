@@ -39,6 +39,9 @@ static std::map<op::DataType, int> dstTypeMapQuant = {{op::DataType::DT_INT8, ID
                                                       {op::DataType::DT_HIFLOAT8, IDX_HIFLOAT8_QUANT},
                                                       {op::DataType::DT_FLOAT8_E5M2, IDX_FLOAT8_E5M2_QUANT},
                                                       {op::DataType::DT_FLOAT8_E4M3FN, IDX_FLOAT8_E4M3FN_QUANT}};
+
+static bool IsSocVersion950() { return op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950; }
+
 namespace AddRmsNormQuantACLNN {
 constexpr int IDX_0 = 0;
 constexpr int IDX_1 = 1;
@@ -53,6 +56,38 @@ static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_ZERO
 
 static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_Y = {
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_HIFLOAT8, op::DataType::DT_INT8};
+
+// 合法的 (x, scales, zero_points) 元组，取自本算子的
+// norm/add_rms_norm_quant/op_host/config/ascend950/add_rms_norm_quant_binary.json
+// 里实际编出来的 416 条 binary，共 7 组（zeroPoints 缺省时另有 5 组）。规则以真实交付件为准，不照 OpDef 推。
+//
+// 注意：RmsNormQuantV2 / RmsNormQuantV3 的 json 里额外有 (fp16, fp16, int8) 和 (bf16, bf16, int8) 共 9 组，
+// 本算子的 json 里这两组是 0 条。白名单按算子各自的 json 定，不要跨算子对齐。
+static bool IsValidQuantDtypeTuple(op::DataType xDtype, op::DataType scalesDtype, const aclTensor* zeroPoints)
+{
+    if (zeroPoints == nullptr) {
+        return (xDtype == op::DataType::DT_FLOAT16 &&
+                (scalesDtype == op::DataType::DT_FLOAT16 || scalesDtype == op::DataType::DT_FLOAT)) ||
+               (xDtype == op::DataType::DT_BF16 &&
+                (scalesDtype == op::DataType::DT_BF16 || scalesDtype == op::DataType::DT_FLOAT)) ||
+               (xDtype == op::DataType::DT_FLOAT && scalesDtype == op::DataType::DT_FLOAT);
+    }
+    auto zpDtype = zeroPoints->GetDataType();
+    return (xDtype == op::DataType::DT_FLOAT16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_INT32) ||
+           (xDtype == op::DataType::DT_BF16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_INT32) ||
+           (xDtype == op::DataType::DT_FLOAT && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_FLOAT) ||
+           (xDtype == op::DataType::DT_FLOAT16 && scalesDtype == op::DataType::DT_FLOAT16 &&
+            zpDtype == op::DataType::DT_FLOAT16) ||
+           (xDtype == op::DataType::DT_BF16 && scalesDtype == op::DataType::DT_BF16 &&
+            zpDtype == op::DataType::DT_BF16) ||
+           (xDtype == op::DataType::DT_FLOAT16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_FLOAT) ||
+           (xDtype == op::DataType::DT_BF16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zpDtype == op::DataType::DT_FLOAT);
+}
 
 static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
                          aclTensor* y1Out, aclTensor* y2Out, const aclTensor* xOut)
@@ -92,6 +127,46 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     return true;
 }
 
+// 不收 beta：aclnnAddRmsNormQuant 的接口签名里没有 beta 参数，这条路上它永远不在场。
+// beta 与 x1 同型的校验由 GEIR InferDataType 负责（图模式下 beta 才可能出现）。
+static bool CheckDtypeCombination(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
+                                  const aclTensor* scales1, const aclTensor* scales2Optional,
+                                  const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional)
+{
+    OP_CHECK_DTYPE_NOT_SAME(x1, x2, return false);
+    OP_CHECK_DTYPE_NOT_SAME(x1, gamma, return false);
+    auto x1Dtype = x1->GetDataType();
+    auto scales1Dtype = scales1->GetDataType();
+    if (scales2Optional != nullptr) {
+        auto scales2Dtype = scales2Optional->GetDataType();
+        if (scales2Dtype != scales1Dtype) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dtypes of scales1 and scales2 should be the same, but got %s and %s.",
+                    op::ToString(scales1Dtype).GetString(), op::ToString(scales2Dtype).GetString());
+            return false;
+        }
+    }
+    if (!IsValidQuantDtypeTuple(x1Dtype, scales1Dtype, zeroPoints1Optional) ||
+        (zeroPoints2Optional != nullptr && !IsValidQuantDtypeTuple(x1Dtype, scales1Dtype, zeroPoints2Optional))) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Unsupported quantization dtype tuple: x=%s, scales=%s, zeroPoints1=%s, zeroPoints2=%s.",
+                op::ToString(x1Dtype).GetString(), op::ToString(scales1Dtype).GetString(),
+                zeroPoints1Optional == nullptr ? "null" : op::ToString(zeroPoints1Optional->GetDataType()).GetString(),
+                zeroPoints2Optional == nullptr ? "null" : op::ToString(zeroPoints2Optional->GetDataType()).GetString());
+        return false;
+    }
+    if (zeroPoints1Optional != nullptr && zeroPoints2Optional != nullptr &&
+        zeroPoints1Optional->GetDataType() != zeroPoints2Optional->GetDataType()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The dtypes of zeroPoints1 and zeroPoints2 should be the same, but got %s and %s.",
+                op::ToString(zeroPoints1Optional->GetDataType()).GetString(),
+                op::ToString(zeroPoints2Optional->GetDataType()).GetString());
+        return false;
+    }
+    return true;
+}
+
+// 注意：不在此处对 view format 做 ND 硬校验。接口文档约定"所有输入输出Tensor的数据格式推荐使用ND格式，
+// 其他数据格式会由框架默认转换成ND格式进行处理"，提前拒绝非 ND 会破坏该契约。
 static bool CheckShapeDim(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
                           const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional,
                           const aclTensor* zeroPoints2Optional, aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut)
@@ -152,6 +227,15 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
     CHECK_RET(CheckDtypeValid(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, y1Out,
                               y2Out, xOut),
               ACLNN_ERR_PARAM_INVALID);
+
+    if (IsSocVersion950()) {
+        // 950: 检查输入/输出的数据类型组合是否合法
+        // 注意：scales2 缺失、zeroPoints2 存在是合法组合（binary.json 中有 112 条已编译 binary），
+        // 此时 zeroPoints2 的 dtype 由 (x1, scales1, zp2) 元组约束，已由 CheckDtypeCombination 覆盖。
+        CHECK_RET(
+            CheckDtypeCombination(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional),
+            ACLNN_ERR_PARAM_INVALID);
+    }
 
     // 3. 检查输入/输出的shape大小
     CHECK_RET(CheckShapeDim(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, y1Out,

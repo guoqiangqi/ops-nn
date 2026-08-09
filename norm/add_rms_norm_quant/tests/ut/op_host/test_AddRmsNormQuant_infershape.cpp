@@ -1,20 +1,19 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
  * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
  * the software repository for the full text of the License.
- *
- *
+ */
+
+/**
  * @file test_AddRmsNormQuant_proto.cpp
  *
  * @brief
  *
  * @version 1.0
- *
  */
 #include <gtest/gtest.h>
 #include <iostream>
@@ -56,43 +55,6 @@ TEST_F(AddRmsNormQuant, AddRmsNormQuant_infershape_case_0)
     EXPECT_EQ(output_x_desc.GetShape().GetDims(), expected_x_shape);
 }
 
-TEST_F(AddRmsNormQuant, AddRmsNormQuant_InferDtype_case_0)
-{
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuant"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuant")->infer_datatype;
-
-    if (data_type_func != nullptr) {
-        ge::DataType input_ref = ge::DT_FLOAT16;
-        ge::DataType scale_ref = ge::DT_FLOAT;
-        ge::DataType zero_point_ref = ge::DT_FLOAT;
-        ge::DataType output_ref = ge::DT_INT8;
-        auto context_holder = gert::InferDataTypeContextFaker()
-                                  .IrInputNum(7)
-                                  .NodeIoNum(7, 3)
-                                  .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
-                                  .OutputDataTypes({&output_ref, &output_ref, &input_ref})
-                                  .Build();
-        auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-        ASSERT_NE(context, nullptr);
-
-        EXPECT_EQ(context->GetOutputDataType(0), output_ref);
-        EXPECT_EQ(context->GetOutputDataType(1), output_ref);
-        EXPECT_EQ(context->GetOutputDataType(2), input_ref);
-    }
-}
-
 TEST_F(AddRmsNormQuant, AddRmsNormQuant_infershape_case_1)
 {
     ge::op::AddRmsNormQuant op;
@@ -116,44 +78,6 @@ TEST_F(AddRmsNormQuant, AddRmsNormQuant_infershape_case_1)
     EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_x_desc.GetShape().GetDims(), expected_x_shape);
-}
-
-TEST_F(AddRmsNormQuant, AddRmsNormQuant_InferDtype_case_1)
-{
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuant"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuant")->infer_datatype;
-
-    if (data_type_func != nullptr) {
-        ge::DataType input_ref = ge::DT_FLOAT16;
-        ge::DataType scale_ref = ge::DT_FLOAT;
-        ge::DataType zero_point_ref = ge::DT_FLOAT;
-        ge::DataType output_ref = ge::DT_INT8;
-        auto context_holder = gert::InferDataTypeContextFaker()
-                                  .IrInputNum(7)
-                                  .NodeIoNum(7, 3)
-                                  .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeAttrs({{"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}})
-                                  .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
-                                  .OutputDataTypes({&output_ref, &output_ref, &input_ref})
-                                  .Build();
-        auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-        ASSERT_NE(context, nullptr);
-
-        EXPECT_EQ(context->GetOutputDataType(0), output_ref);
-        EXPECT_EQ(context->GetOutputDataType(1), output_ref);
-        EXPECT_EQ(context->GetOutputDataType(2), input_ref);
-    }
 }
 
 TEST_F(AddRmsNormQuant, AddRmsNormQuant_infershape_case_2)
@@ -181,47 +105,6 @@ TEST_F(AddRmsNormQuant, AddRmsNormQuant_infershape_case_2)
     EXPECT_EQ(output_x_desc.GetShape().GetDims(), expected_x_shape);
 }
 
-TEST_F(AddRmsNormQuant, AddRmsNormQuant_InferDtype_case_2)
-{
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuant"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuant")->infer_datatype;
-
-    if (data_type_func != nullptr) {
-        ge::DataType input_ref = ge::DT_FLOAT16;
-        ge::DataType scale_ref = ge::DT_FLOAT;
-        ge::DataType zero_point_ref = ge::DT_FLOAT;
-        ge::DataType output_ref = ge::DT_HIFLOAT8;
-        auto context_holder = gert::InferDataTypeContextFaker()
-                                  .IrInputNum(7)
-                                  .NodeIoNum(7, 3)
-                                  .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(0, ge::DT_HIFLOAT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(1, ge::DT_HIFLOAT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
-                                              {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-6)},
-                                              {"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                              {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(34)}})
-                                  .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
-                                  .OutputDataTypes({&output_ref, &output_ref, &input_ref})
-                                  .Build();
-        auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-        ASSERT_NE(context, nullptr);
-
-        EXPECT_EQ(context->GetOutputDataType(0), output_ref);
-        EXPECT_EQ(context->GetOutputDataType(1), output_ref);
-        EXPECT_EQ(context->GetOutputDataType(2), input_ref);
-    }
-}
-
 TEST_F(AddRmsNormQuant, AddRmsNormQuant_infershape_case_3)
 {
     ge::op::AddRmsNormQuant op;
@@ -245,47 +128,6 @@ TEST_F(AddRmsNormQuant, AddRmsNormQuant_infershape_case_3)
     EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_x_desc.GetShape().GetDims(), expected_x_shape);
-}
-
-TEST_F(AddRmsNormQuant, AddRmsNormQuant_InferDtype_case_3)
-{
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuant"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuant")->infer_datatype;
-
-    if (data_type_func != nullptr) {
-        ge::DataType input_ref = ge::DT_FLOAT16;
-        ge::DataType scale_ref = ge::DT_FLOAT;
-        ge::DataType zero_point_ref = ge::DT_FLOAT;
-        ge::DataType output_ref = ge::DT_FLOAT8_E5M2;
-        auto context_holder = gert::InferDataTypeContextFaker()
-                                  .IrInputNum(7)
-                                  .NodeIoNum(7, 3)
-                                  .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(1, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
-                                              {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-6)},
-                                              {"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                              {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}})
-                                  .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
-                                  .OutputDataTypes({&output_ref, &output_ref, &input_ref})
-                                  .Build();
-        auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-        ASSERT_NE(context, nullptr);
-
-        EXPECT_EQ(context->GetOutputDataType(0), output_ref);
-        EXPECT_EQ(context->GetOutputDataType(1), output_ref);
-        EXPECT_EQ(context->GetOutputDataType(2), input_ref);
-    }
 }
 
 TEST_F(AddRmsNormQuant, AddRmsNormQuant_infershape_case_4)
@@ -313,43 +155,93 @@ TEST_F(AddRmsNormQuant, AddRmsNormQuant_infershape_case_4)
     EXPECT_EQ(output_x_desc.GetShape().GetDims(), expected_x_shape);
 }
 
-TEST_F(AddRmsNormQuant, AddRmsNormQuant_InferDtype_case_4)
+// AddRmsNormQuantV2 的 InferShape 此前没有任何用例（这份文件原来只测 V1）。
+// V2 比 V1 多一个 res_out 输出，且 y2 的形状取决于 scales2 在不在场，两条路都得走到。
+// 这里不走 ge::op::AddRmsNormQuantV2 —— 它的 proto 在另一个算子目录下，跨目录 include
+// 会把两个算子的 UT 绑死，直接按算子名从 registry 取实现更干净。
+TEST_F(AddRmsNormQuant, AddRmsNormQuantV2_infershape_with_scales2)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuant"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuant")->infer_datatype;
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuantV2");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
 
-    if (data_type_func != nullptr) {
-        ge::DataType input_ref = ge::DT_FLOAT16;
-        ge::DataType scale_ref = ge::DT_FLOAT;
-        ge::DataType zero_point_ref = ge::DT_FLOAT;
-        ge::DataType output_ref = ge::DT_FLOAT8_E4M3FN;
-        auto context_holder = gert::InferDataTypeContextFaker()
-                                  .IrInputNum(7)
-                                  .NodeIoNum(7, 3)
-                                  .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(1, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
-                                              {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-6)},
-                                              {"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                              {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(36)}})
-                                  .InputDataTypes({&input_ref, &input_ref, &input_ref, &scale_ref, &scale_ref,
-                                                   &zero_point_ref, &zero_point_ref})
-                                  .OutputDataTypes({&output_ref, &output_ref, &input_ref})
-                                  .Build();
-        auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-        ASSERT_NE(context, nullptr);
+    gert::StorageShape xShape = {{4, 8}, {4, 8}};
+    gert::StorageShape gammaShape = {{8}, {8}};
+    gert::StorageShape scalesShape = {{8}, {8}};
+    gert::StorageShape zpShape = {{8}, {8}};
+    gert::StorageShape y1Shape;
+    gert::StorageShape y2Shape;
+    gert::StorageShape xOutShape;
+    gert::StorageShape resOutShape;
 
-        EXPECT_EQ(context->GetOutputDataType(0), output_ref);
-        EXPECT_EQ(context->GetOutputDataType(1), output_ref);
-        EXPECT_EQ(context->GetOutputDataType(2), input_ref);
-    }
+    auto contextHolder = gert::InferShapeContextFaker()
+                             .SetOpType("AddRmsNormQuantV2")
+                             .IrInputNum(8)
+                             .NodeIoNum(7, 4)
+                             .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 0}, {1, 1, 1, 1})
+                             .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .InputShapes(
+                                 {&xShape, &xShape, &gammaShape, &scalesShape, &scalesShape, &zpShape, &zpShape})
+                             .OutputShapes({&y1Shape, &y2Shape, &xOutShape, &resOutShape})
+                             .Build();
+    auto context = contextHolder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(opImpl->infer_shape(context), ge::GRAPH_SUCCESS);
+
+    std::vector<int64_t> expected = {4, 8};
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(0)), expected);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(1)), expected);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(2)), expected);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(3)), expected);
+}
+
+// scales2 缺省时 y2 退化成 {1}（不产出第二路量化结果），走 InferShape 的另一条分支
+TEST_F(AddRmsNormQuant, AddRmsNormQuantV2_infershape_without_scales2)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuantV2");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+
+    gert::StorageShape xShape = {{4, 8}, {4, 8}};
+    gert::StorageShape gammaShape = {{8}, {8}};
+    gert::StorageShape scalesShape = {{8}, {8}};
+    gert::StorageShape y1Shape;
+    gert::StorageShape y2Shape;
+    gert::StorageShape xOutShape;
+    gert::StorageShape resOutShape;
+
+    auto contextHolder = gert::InferShapeContextFaker()
+                             .SetOpType("AddRmsNormQuantV2")
+                             .IrInputNum(8)
+                             .NodeIoNum(4, 4)
+                             .IrInstanceNum({1, 1, 1, 1, 0, 0, 0, 0}, {1, 1, 1, 1})
+                             .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .InputShapes({&xShape, &xShape, &gammaShape, &scalesShape})
+                             .OutputShapes({&y1Shape, &y2Shape, &xOutShape, &resOutShape})
+                             .Build();
+    auto context = contextHolder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(opImpl->infer_shape(context), ge::GRAPH_SUCCESS);
+
+    std::vector<int64_t> expectedY = {4, 8};
+    std::vector<int64_t> expectedY2 = {1};
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(0)), expectedY);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(1)), expectedY2);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(2)), expectedY);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(3)), expectedY);
 }

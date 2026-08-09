@@ -12,12 +12,9 @@
 
 import torch
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
-from atk.tasks.dataset.base_dataset import OpsDataset
-from atk.tasks.backends.lib_interface.acl_wrapper import AclTensorStruct, AclFormat
 import numpy as np
 
 
@@ -36,12 +33,12 @@ class FunctionRmsNormGradApi(BaseApi):
         input_x2 = input_data.kwargs["x2"]
         input_gamma = input_data.kwargs["gamma"]
         input_scales1 = input_data.kwargs["scale1"]
-        input_scales2 = input_data.kwargs["scale2"]
         input_zero_points1 = input_data.kwargs["zeropoint1"]
-        input_zero_points2 = input_data.kwargs["zeropoint2"]
         epsilon = input_data.kwargs["epsilon"]
         axis = input_data.kwargs["axis"]
-        divMode = input_data.kwargs["divMode"]
+        # 已知缺口（基线行为，本次未改）：golden 的 scales2/zero_points2/beta 恒传 None，
+        # divMode 恒传 True，末尾还有 output2.zero_()，因此 y2 这条量化路径 ST 完全没有验证。
+        # kwargs 里的 scale2/zeropoint2/divMode 取出来也用不上，故不再取，避免 ruff F841。
         kernelType = input_data.kwargs["kernelType"]
         if self.device == "cpu":
             output1, output2, output3 = self.npu_add_rms_norm_quant_golden(input_x1, input_x2, input_gamma, input_scales1,
