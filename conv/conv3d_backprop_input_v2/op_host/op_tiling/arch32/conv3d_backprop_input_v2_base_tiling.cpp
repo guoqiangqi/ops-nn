@@ -257,16 +257,12 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::DoOpTiling()
         OP_LOGE(context_->GetNodeName(), "SetRunInfoToV2 failed");
         return ge::GRAPH_FAILED;
     }
-
-    blockSize_ = BYTE_BLOCK / runInfo_.a_dtype_bytes;
-    dtypeByte_ = runInfo_.a_dtype_bytes;
-
-    // Cube path: call legacy TBE tiling to get tiling parameters
-    // Vec mode has been extracted to Conv3DDXV2VecTiling (priority 2) as an independent template
     if (!GetTbeTiling(context_, tbeTiling_, opType_)) {
         OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
         return ge::GRAPH_FAILED;
     }
+    blockSize_ = BYTE_BLOCK / runInfo_.a_dtype_bytes;
+    dtypeByte_ = runInfo_.a_dtype_bytes;
 
     return ge::GRAPH_SUCCESS;
 }
