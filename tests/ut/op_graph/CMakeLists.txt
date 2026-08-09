@@ -1,8 +1,8 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
@@ -31,40 +31,9 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
         endif()
     endif()
 
-    # InferDataType is delivered by the graph plugin. Build a shared test plugin so
-    # the registry can load graph callbacks in the same way as a production OPP.
-    set(OP_GRAPH_UT_PLUGIN ${PKG_NAME}_op_graph_plugin_ut)
-    add_library(${OP_GRAPH_UT_PLUGIN} SHARED
-        $<TARGET_OBJECTS:${GRAPH_PLUGIN_NAME}_obj>
-        $<$<TARGET_EXISTS:${CUBE_UTILS_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${CUBE_UTILS_PLUGIN_NAME}_obj>>
-        $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
-        $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
-    )
-    add_dependencies(${OP_GRAPH_UT_PLUGIN} build_es_math build_es_nn)
-    target_link_directories(${OP_GRAPH_UT_PLUGIN} PRIVATE
-        ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64
-        ${CMAKE_BINARY_DIR}/es_packages/lib64)
-    target_link_libraries(${OP_GRAPH_UT_PLUGIN} PRIVATE
-        $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
-        c_sec
-        -Wl,--no-as-needed
-        register
-        es_math
-        es_nn
-        -Wl,--as-needed
-        -Wl,--whole-archive
-        rt2_registry_static
-        -Wl,--no-whole-archive
-        -Wl,-Bsymbolic
-        ge_compiler
-        unified_dlog
-        ascendalog)
-    set_target_properties(${OP_GRAPH_UT_PLUGIN} PROPERTIES
-        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
-
     ## add opgraph ut exe:  nn_op_graph_ut
     set(OP_GRAPH_UT_EXE ${PKG_NAME}_op_graph_ut)
-
+    
     set(INFERSHAPE_STUB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/stub)
     file(GLOB INFERSHAPE_STUB_FILES ${INFERSHAPE_STUB_DIR}/*_infershape.cpp)
 
@@ -80,11 +49,10 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
 
     target_compile_definitions(${OP_GRAPH_UT_EXE} PRIVATE LOG_CPP)
     target_compile_options(${OP_GRAPH_UT_EXE} PUBLIC -fPIE -fno-access-control)
-    add_dependencies(${OP_GRAPH_UT_EXE}
-        json
-        build_es_math
+    add_dependencies(${OP_GRAPH_UT_EXE} 
+        json 
+        build_es_math 
         build_es_nn
-        ${OP_GRAPH_UT_PLUGIN}
         ophost_${PKG_NAME}_ut
     )
     target_link_directories(${OP_GRAPH_UT_EXE} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)

@@ -154,3 +154,94 @@ TEST_F(AddRmsNormQuant, AddRmsNormQuant_infershape_case_4)
     EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_x_desc.GetShape().GetDims(), expected_x_shape);
 }
+
+// AddRmsNormQuantV2 的 InferShape 此前没有任何用例（这份文件原来只测 V1）。
+// V2 比 V1 多一个 res_out 输出，且 y2 的形状取决于 scales2 在不在场，两条路都得走到。
+// 这里不走 ge::op::AddRmsNormQuantV2 —— 它的 proto 在另一个算子目录下，跨目录 include
+// 会把两个算子的 UT 绑死，直接按算子名从 registry 取实现更干净。
+TEST_F(AddRmsNormQuant, AddRmsNormQuantV2_infershape_with_scales2)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuantV2");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+
+    gert::StorageShape xShape = {{4, 8}, {4, 8}};
+    gert::StorageShape gammaShape = {{8}, {8}};
+    gert::StorageShape scalesShape = {{8}, {8}};
+    gert::StorageShape zpShape = {{8}, {8}};
+    gert::StorageShape y1Shape;
+    gert::StorageShape y2Shape;
+    gert::StorageShape xOutShape;
+    gert::StorageShape resOutShape;
+
+    auto contextHolder = gert::InferShapeContextFaker()
+                             .SetOpType("AddRmsNormQuantV2")
+                             .IrInputNum(8)
+                             .NodeIoNum(7, 4)
+                             .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 0}, {1, 1, 1, 1})
+                             .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .InputShapes(
+                                 {&xShape, &xShape, &gammaShape, &scalesShape, &scalesShape, &zpShape, &zpShape})
+                             .OutputShapes({&y1Shape, &y2Shape, &xOutShape, &resOutShape})
+                             .Build();
+    auto context = contextHolder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(opImpl->infer_shape(context), ge::GRAPH_SUCCESS);
+
+    std::vector<int64_t> expected = {4, 8};
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(0)), expected);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(1)), expected);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(2)), expected);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(3)), expected);
+}
+
+// scales2 缺省时 y2 退化成 {1}（不产出第二路量化结果），走 InferShape 的另一条分支
+TEST_F(AddRmsNormQuant, AddRmsNormQuantV2_infershape_without_scales2)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormQuantV2");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+
+    gert::StorageShape xShape = {{4, 8}, {4, 8}};
+    gert::StorageShape gammaShape = {{8}, {8}};
+    gert::StorageShape scalesShape = {{8}, {8}};
+    gert::StorageShape y1Shape;
+    gert::StorageShape y2Shape;
+    gert::StorageShape xOutShape;
+    gert::StorageShape resOutShape;
+
+    auto contextHolder = gert::InferShapeContextFaker()
+                             .SetOpType("AddRmsNormQuantV2")
+                             .IrInputNum(8)
+                             .NodeIoNum(4, 4)
+                             .IrInstanceNum({1, 1, 1, 1, 0, 0, 0, 0}, {1, 1, 1, 1})
+                             .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .InputShapes({&xShape, &xShape, &gammaShape, &scalesShape})
+                             .OutputShapes({&y1Shape, &y2Shape, &xOutShape, &resOutShape})
+                             .Build();
+    auto context = contextHolder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(opImpl->infer_shape(context), ge::GRAPH_SUCCESS);
+
+    std::vector<int64_t> expectedY = {4, 8};
+    std::vector<int64_t> expectedY2 = {1};
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(0)), expectedY);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(1)), expectedY2);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(2)), expectedY);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(3)), expectedY);
+}

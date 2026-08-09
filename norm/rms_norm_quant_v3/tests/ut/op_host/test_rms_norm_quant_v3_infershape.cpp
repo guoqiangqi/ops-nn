@@ -193,16 +193,45 @@ TEST_F(RmsNormQuantV3Test, InferShape_int8_scalar_accepted)
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
 }
 
+// beta 是 IR 序号 6 的可选输入，中间的 scales2 / zero_points1 / zero_points2 缺省。
+// 公共桩 InferShapeTest 按 op.GetInputsSize() 建 context，表达不了"6 号位有实例、3/4/5 号位没有"
+// （它调的 IrInstanceNum 单参重载是空实现，传进去的 irnum 会被丢掉），所以这里直接搭 context。
 TEST_F(RmsNormQuantV3Test, InferShape_int4_odd_beta_last_dim_rejected)
 {
-    ge::op::RmsNormQuantV3 op;
-    op.UpdateInputDesc("x", create_desc({4, 128}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("gamma", create_desc({128}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("scales1", create_desc({128}, ge::DT_FLOAT));
-    op.UpdateInputDesc("beta", create_desc({127}, ge::DT_FLOAT16));
-    op.SetAttr("epsilon", static_cast<float>(1e-6));
-    op.SetAttr("div_mode", true);
-    op.SetAttr("dst_type", static_cast<int64_t>(ge::DT_INT4));
-    Runtime2TestParam param{{"epsilon", "div_mode", "dst_type"}, {}, {1, 1, 1, 0, 0, 0, 1}};
-    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormQuantV3");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+
+    gert::StorageShape xShape = {{4, 128}, {4, 128}};
+    gert::StorageShape gammaShape = {{128}, {128}};
+    gert::StorageShape scales1Shape = {{128}, {128}};
+    gert::StorageShape betaShape = {{127}, {127}};
+    gert::StorageShape y1Shape;
+    gert::StorageShape y2Shape;
+    gert::StorageShape rstdShape;
+
+    auto contextHolder = gert::InferShapeContextFaker()
+                             .SetOpType("RmsNormQuantV3")
+                             .IrInputNum(7)
+                             .NodeIoNum(4, 3)
+                             .IrInstanceNum({1, 1, 1, 0, 0, 0, 1}, {1, 1, 1})
+                             .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(0, ge::DT_INT4, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(1, ge::DT_INT4, ge::FORMAT_ND, ge::FORMAT_ND)
+                             .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                             // 属性按追加顺序定槽位，必须与 OpDef 一致：epsilon(0) / div_mode(1) / dst_type(2) /
+                             // output_rstd(3)
+                             .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-6f)},
+                                         {"div_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                         {"dst_type",
+                                          Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(ge::DT_INT4))},
+                                         {"output_rstd", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                             .InputShapes({&xShape, &gammaShape, &scales1Shape, &betaShape})
+                             .OutputShapes({&y1Shape, &y2Shape, &rstdShape})
+                             .Build();
+    auto context = contextHolder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(opImpl->infer_shape(context), ge::GRAPH_FAILED);
 }

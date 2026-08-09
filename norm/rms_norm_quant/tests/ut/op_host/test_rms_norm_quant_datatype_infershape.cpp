@@ -11,7 +11,7 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include "../op_host/test_rms_norm_common_proto.h"
+#include "test_rms_norm_common_proto.h"
 #include "infershape_test_util.h"
 #include "log/log.h"
 
@@ -125,70 +125,70 @@ V1InferResult RunInferDtypeV1NoBeta(ge::DataType x, ge::DataType gamma, ge::Data
 }
 } // namespace
 
-TEST(RmsNormQuantGraphInfer, XGammaMismatch)
+TEST(RmsNormQuantDataTypeInfer, XGammaMismatch)
 {
     EXPECT_EQ(RunInferDtypeV1(ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantGraphInfer, BetaMismatch)
+TEST(RmsNormQuantDataTypeInfer, BetaMismatch)
 {
     EXPECT_EQ(RunInferDtypeV1(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT8),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantGraphInfer, ScaleInvalid)
+TEST(RmsNormQuantDataTypeInfer, ScaleInvalid)
 {
     EXPECT_EQ(RunInferDtypeV1(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantGraphInfer, Fp32OffsetWrong)
+TEST(RmsNormQuantDataTypeInfer, Fp32OffsetWrong)
 {
     EXPECT_EQ(RunInferDtypeV1(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32), ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantGraphInfer, Fp16ScaleFp32OffsetWrong)
+TEST(RmsNormQuantDataTypeInfer, Fp16ScaleFp32OffsetWrong)
 {
     EXPECT_EQ(RunInferDtypeV1(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantGraphInfer, Bf16ScaleBf16OffsetWrong)
+TEST(RmsNormQuantDataTypeInfer, Bf16ScaleBf16OffsetWrong)
 {
     EXPECT_EQ(RunInferDtypeV1(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_INT32), ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantGraphInfer, Fp32Rejected)
+TEST(RmsNormQuantDataTypeInfer, Fp32Rejected)
 {
     EXPECT_EQ(RunInferDtypeV1(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantGraphInfer, Fp16ScaleFp32OffsetInt32Rejected)
+TEST(RmsNormQuantDataTypeInfer, Fp16ScaleFp32OffsetInt32Rejected)
 {
     EXPECT_EQ(RunInferDtypeV1(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantGraphInfer, Fp16ScaleFp32OffsetFp32Rejected)
+TEST(RmsNormQuantDataTypeInfer, Fp16ScaleFp32OffsetFp32Rejected)
 {
     EXPECT_EQ(RunInferDtypeV1(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantGraphInfer, Bf16ScaleFp32OffsetInt32Rejected)
+TEST(RmsNormQuantDataTypeInfer, Bf16ScaleFp32OffsetInt32Rejected)
 {
     EXPECT_EQ(RunInferDtypeV1(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT32), ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantGraphInfer, Fp16ScaleFp16OffsetInt8Happy)
+TEST(RmsNormQuantDataTypeInfer, Fp16ScaleFp16OffsetInt8Happy)
 {
     EXPECT_EQ(RunInferDtypeV1(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8),
               ge::GRAPH_SUCCESS);
 }
 
 // 以下三条确认 dst_type 属性真的被读到（而不是因为读不到属性走默认值而"假过"）
-TEST(RmsNormQuantGraphInfer, DstTypeInt8Inferred)
+TEST(RmsNormQuantDataTypeInfer, DstTypeInt8Inferred)
 {
     auto ret = RunInferDtypeV1Ex(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_INT8,
                                  static_cast<int64_t>(ge::DT_INT8));
@@ -196,7 +196,7 @@ TEST(RmsNormQuantGraphInfer, DstTypeInt8Inferred)
     EXPECT_EQ(ret.yDtype, ge::DT_INT8);
 }
 
-TEST(RmsNormQuantGraphInfer, DstTypeInt4Inferred)
+TEST(RmsNormQuantDataTypeInfer, DstTypeInt4Inferred)
 {
     auto ret = RunInferDtypeV1Ex(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_INT8,
                                  static_cast<int64_t>(ge::DT_INT4));
@@ -204,7 +204,7 @@ TEST(RmsNormQuantGraphInfer, DstTypeInt4Inferred)
     EXPECT_EQ(ret.yDtype, ge::DT_INT4);
 }
 
-TEST(RmsNormQuantGraphInfer, DstTypeUnsupportedRejected)
+TEST(RmsNormQuantDataTypeInfer, DstTypeUnsupportedRejected)
 {
     auto ret = RunInferDtypeV1Ex(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_INT8,
                                  static_cast<int64_t>(ge::DT_FLOAT16));
@@ -212,14 +212,14 @@ TEST(RmsNormQuantGraphInfer, DstTypeUnsupportedRejected)
 }
 
 // 回归：beta 未实例化时物理输入压缩，若用按实例位置取值的接口会把 offset 误当成 scale 而误拒合法图
-TEST(RmsNormQuantGraphInfer, OptionalBetaAbsentAccepted)
+TEST(RmsNormQuantDataTypeInfer, OptionalBetaAbsentAccepted)
 {
     auto ret = RunInferDtypeV1NoBeta(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8);
     EXPECT_EQ(ret.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(ret.yDtype, ge::DT_INT8);
 }
 
-TEST(RmsNormQuantGraphInfer, OptionalBetaAbsentStillChecksScale)
+TEST(RmsNormQuantDataTypeInfer, OptionalBetaAbsentStillChecksScale)
 {
     // beta 缺省时 scale 非法仍必须被拒，确认取到的确实是 scale 而不是别的输入
     auto ret = RunInferDtypeV1NoBeta(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8);

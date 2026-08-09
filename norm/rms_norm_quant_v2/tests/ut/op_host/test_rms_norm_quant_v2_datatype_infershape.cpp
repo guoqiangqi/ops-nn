@@ -62,112 +62,112 @@ ge::graphStatus RunInferDtypeV2(ge::DataType x, ge::DataType gamma, ge::DataType
 }
 } // namespace
 
-TEST(RmsNormQuantV2GraphInfer, XGammaMismatch)
+TEST(RmsNormQuantV2DataTypeInfer, XGammaMismatch)
 {
     EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
                               ge::DT_FLOAT16),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantV2GraphInfer, Scales1Invalid)
+TEST(RmsNormQuantV2DataTypeInfer, Scales1Invalid)
 {
     EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
                               ge::DT_FLOAT16),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantV2GraphInfer, Scales2Invalid)
+TEST(RmsNormQuantV2DataTypeInfer, Scales2Invalid)
 {
     EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, ge::DT_INT32,
                               ge::DT_FLOAT16),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantV2GraphInfer, ScalesMismatch)
+TEST(RmsNormQuantV2DataTypeInfer, ScalesMismatch)
 {
     EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_UNDEFINED,
                               ge::DT_UNDEFINED, ge::DT_FLOAT16),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantV2GraphInfer, ZeroPointsMismatch)
+TEST(RmsNormQuantV2DataTypeInfer, ZeroPointsMismatch)
 {
     EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
                               ge::DT_FLOAT16),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantV2GraphInfer, BetaMismatch)
+TEST(RmsNormQuantV2DataTypeInfer, BetaMismatch)
 {
     EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
                               ge::DT_BF16),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantV2GraphInfer, ZeroPoint2WithoutScales2)
+TEST(RmsNormQuantV2DataTypeInfer, ZeroPoint2WithoutScales2)
 {
     EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_UNDEFINED, ge::DT_UNDEFINED,
                               ge::DT_INT32, ge::DT_FLOAT16),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantV2GraphInfer, Fp32ZeroPointsWrong)
+TEST(RmsNormQuantV2DataTypeInfer, Fp32ZeroPointsWrong)
 {
     EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
                               ge::DT_FLOAT),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantV2GraphInfer, Fp16ScalesFp16ZeroPointsWrong)
+TEST(RmsNormQuantV2DataTypeInfer, Fp16ScalesFp16ZeroPointsWrong)
 {
     EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32,
                               ge::DT_INT32, ge::DT_FLOAT16),
               ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantV2GraphInfer, Bf16ScalesBf16ZeroPointsWrong)
+TEST(RmsNormQuantV2DataTypeInfer, Bf16ScalesBf16ZeroPointsWrong)
 {
     EXPECT_EQ(
         RunInferDtypeV2(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_INT32, ge::DT_INT32, ge::DT_BF16),
         ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantV2GraphInfer, Fp32Happy)
+TEST(RmsNormQuantV2DataTypeInfer, Fp32Happy)
 {
     EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
                               ge::DT_FLOAT),
               ge::GRAPH_SUCCESS);
 }
 
-TEST(RmsNormQuantV2GraphInfer, Bf16ScalesFp32Happy)
+TEST(RmsNormQuantV2DataTypeInfer, Bf16ScalesFp32Happy)
 {
     EXPECT_EQ(
         RunInferDtypeV2(ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, ge::DT_BF16),
         ge::GRAPH_SUCCESS);
 }
 
-TEST(RmsNormQuantV2GraphInfer, Bf16ScalesBf16Happy)
+TEST(RmsNormQuantV2DataTypeInfer, Bf16ScalesBf16Happy)
 {
     EXPECT_EQ(
         RunInferDtypeV2(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16),
         ge::GRAPH_SUCCESS);
 }
 
-TEST(RmsNormQuantV2GraphInfer, Fp16ScalesFp16ZeroPointsInt8Happy)
+TEST(RmsNormQuantV2DataTypeInfer, Fp16ScalesFp16ZeroPointsInt8Happy)
 {
     EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8,
                               ge::DT_FLOAT16),
               ge::GRAPH_SUCCESS);
 }
 
-TEST(RmsNormQuantV2GraphInfer, Bf16ScalesFp32ZeroPointsInt8Rejected)
+TEST(RmsNormQuantV2DataTypeInfer, Bf16ScalesFp32ZeroPointsInt8Rejected)
 {
     EXPECT_EQ(
         RunInferDtypeV2(ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT8, ge::DT_BF16),
         ge::GRAPH_FAILED);
 }
 
-TEST(RmsNormQuantV2GraphInfer, Fp16ScalesFp16ZeroPointsFp32Rejected)
+TEST(RmsNormQuantV2DataTypeInfer, Fp16ScalesFp16ZeroPointsFp32Rejected)
 {
     EXPECT_EQ(RunInferDtypeV2(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT,
                               ge::DT_FLOAT, ge::DT_FLOAT16),
@@ -175,7 +175,7 @@ TEST(RmsNormQuantV2GraphInfer, Fp16ScalesFp16ZeroPointsFp32Rejected)
 }
 
 // 以下确认 dst_type 属性真的被读到并写进了两路输出，而不是因为读不到属性走默认值而"假过"
-TEST(RmsNormQuantV2GraphInfer, DstTypeInt8Inferred)
+TEST(RmsNormQuantV2DataTypeInfer, DstTypeInt8Inferred)
 {
     auto ret = RunInferDtypeV2Ex(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16,
                                  ge::DT_BF16, static_cast<int64_t>(ge::DT_INT8));
@@ -184,7 +184,7 @@ TEST(RmsNormQuantV2GraphInfer, DstTypeInt8Inferred)
     EXPECT_EQ(ret.y2Dtype, ge::DT_INT8);
 }
 
-TEST(RmsNormQuantV2GraphInfer, DstTypeInt4Inferred)
+TEST(RmsNormQuantV2DataTypeInfer, DstTypeInt4Inferred)
 {
     auto ret = RunInferDtypeV2Ex(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16,
                                  ge::DT_BF16, static_cast<int64_t>(ge::DT_INT4));
@@ -193,7 +193,7 @@ TEST(RmsNormQuantV2GraphInfer, DstTypeInt4Inferred)
     EXPECT_EQ(ret.y2Dtype, ge::DT_INT4);
 }
 
-TEST(RmsNormQuantV2GraphInfer, DstTypeHiFloat8Inferred)
+TEST(RmsNormQuantV2DataTypeInfer, DstTypeHiFloat8Inferred)
 {
     auto ret = RunInferDtypeV2Ex(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16,
                                  ge::DT_BF16, static_cast<int64_t>(ge::DT_HIFLOAT8));
@@ -202,7 +202,7 @@ TEST(RmsNormQuantV2GraphInfer, DstTypeHiFloat8Inferred)
     EXPECT_EQ(ret.y2Dtype, ge::DT_HIFLOAT8);
 }
 
-TEST(RmsNormQuantV2GraphInfer, DstTypeUnsupportedRejected)
+TEST(RmsNormQuantV2DataTypeInfer, DstTypeUnsupportedRejected)
 {
     auto ret = RunInferDtypeV2Ex(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16,
                                  ge::DT_BF16, static_cast<int64_t>(ge::DT_FLOAT16));

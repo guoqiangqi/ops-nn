@@ -43,7 +43,6 @@ public:
             exePathStr.assign("./");
         }
         string opHostSoPath = exePathStr + string("../op_host/libophost_nn_ut.so");
-        string opGraphSoPath = exePathStr + string("libnn_op_graph_plugin_ut.so");
 
         string mathHostSoPath;
         const char* ascendToolkitHome = getenv("ASCEND_TOOLKIT_HOME");
@@ -68,11 +67,6 @@ public:
         gert::OppSoDesc mathSoDesc({ge::AscendString(mathHostSoPath.c_str())}, "math_so");
         if (opImplSpaceRegistryV2->AddSoToRegistry(mathSoDesc) == ge::GRAPH_FAILED) {
             cout << "add libophost_math.so to registry failed." << endl;
-            return;
-        }
-        gert::OppSoDesc graphSoDesc({ge::AscendString(opGraphSoPath.c_str())}, "op_graph_so");
-        if (opImplSpaceRegistryV2->AddSoToRegistry(graphSoDesc) == ge::GRAPH_FAILED) {
-            cout << "add op_graph.so to registry failed." << endl;
             return;
         }
         gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(opImplSpaceRegistryV2);
