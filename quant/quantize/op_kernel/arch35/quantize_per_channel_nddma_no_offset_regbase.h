@@ -114,8 +114,8 @@ __aicore__ inline void QuantizePerChannelNddmaNoOffsetRegbase<T, T1, T2, U, DivM
     int64_t sLen, int64_t sInOffset)
 {
     LocalTensor<T1> sLocal = inQueueScale_.AllocTensor<T1>();
-    static constexpr AscendC::MultiCopyConfig copyConfig = {false, 0, 0, false};
-    MultiCopyLoopInfo<QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM> copyLoopInfo;
+    static constexpr AscendC::NdDmaConfig copyConfig = {false, 0, 0, false};
+    NdDmaLoopInfo<QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM> copyLoopInfo;
     copyLoopInfo.loopSrcStride[0] = 1;
     copyLoopInfo.loopSrcStride[1] = 0;
     copyLoopInfo.loopDstStride[0] = 1;
@@ -124,7 +124,7 @@ __aicore__ inline void QuantizePerChannelNddmaNoOffsetRegbase<T, T1, T2, U, DivM
     copyLoopInfo.loopSize[1] = tilingData_.baseN;
 
     T1 constValue = 0;
-    AscendC::MultiCopyParams<T1, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM> copyParams =
+    AscendC::NdDmaParams<T1, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM> copyParams =
         {copyLoopInfo, constValue};
     AscendC::DataCopy<T1, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM, copyConfig>(
         sLocal, scaleGm_[sInOffset], copyParams);
@@ -176,9 +176,9 @@ __aicore__ inline void QuantizePerChannelNddmaNoOffsetRegbase<T, T1, T2, U, DivM
     LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
     LocalTensor<yCopyDtype> outLocal = outQueueY_.AllocTensor<yCopyDtype>();
 
-    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ T1* scaleLocalAddr = (__local_mem__ T1*)sLocal.GetPhyAddr();
-    __local_mem__ yCopyDtype* outLocalAddr = (__local_mem__ yCopyDtype*)outLocal.GetPhyAddr();
+    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ T1* scaleLocalAddr = (__ubuf__ T1*)sLocal.GetPhyAddr();
+    __ubuf__ yCopyDtype* outLocalAddr = (__ubuf__ yCopyDtype*)outLocal.GetPhyAddr();
 
     uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
 
