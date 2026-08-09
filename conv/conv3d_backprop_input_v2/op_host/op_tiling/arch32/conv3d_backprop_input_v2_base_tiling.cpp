@@ -240,6 +240,14 @@ bool Conv3DBackpropInputV2Tiling::IsCapable()
     if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
         return false;
     }
+    // FP16/BF16 + ND格式filter 由 Conv3DDXV2VecTiling (priority 2) 处理，跳过 Cube 路径
+    auto filterDesc = context_->GetInputDesc(FILTER_INDEX);
+    if (filterDesc != nullptr && filterDesc->GetStorageFormat() == ge::FORMAT_ND) {
+        auto dtype = filterDesc->GetDataType();
+        if (dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16) {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -249,29 +257,22 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::DoOpTiling()
         OP_LOGE(context_->GetNodeName(), "SetRunInfoToV2 failed");
         return ge::GRAPH_FAILED;
     }
+
+    blockSize_ = BYTE_BLOCK / runInfo_.a_dtype_bytes;
+    dtypeByte_ = runInfo_.a_dtype_bytes;
+
+    // Cube path: call legacy TBE tiling to get tiling parameters
+    // Vec mode has been extracted to Conv3DDXV2VecTiling (priority 2) as an independent template
     if (!GetTbeTiling(context_, tbeTiling_, opType_)) {
         OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
         return ge::GRAPH_FAILED;
     }
-    blockSize_ = BYTE_BLOCK / runInfo_.a_dtype_bytes;
-    dtypeByte_ = runInfo_.a_dtype_bytes;
-
-    // Vec mode fallback: triggered when filter format is ND (raw data, not fractal/tiled)
-    // The vec algorithm uses element-wise scalar operations compatible with ND format
-    useVecMode_ = (runInfo_.a_dtype_bytes == F16_DATA_SIZE &&
-                   runInfo_.filterFormat == ge::FORMAT_ND &&
-                   context_->GetInputDesc(1) != nullptr &&
-                   context_->GetInputDesc(1)->GetStorageFormat() == ge::FORMAT_ND);
 
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus Conv3DBackpropInputV2Tiling::DoLibApiTiling()
 {
-    if (useVecMode_) {
-        ComputeVecTiling();
-        return ge::GRAPH_SUCCESS;
-    }
     SetDxTilingFromTbeTiling();
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
@@ -290,15 +291,6 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-
-    if (useVecMode_) {
-        // Vec mode needs workspace for the expanded gradOutput
-        auto& dx = tilingData_.conv3DDxTiling;
-        size_t workspaceSize = static_cast<size_t>(dx.batch) * dx.cout * dx.gradOutPadD *
-                               dx.gradOutPadH * dx.gradOutPadW * dx.dtypeBytes;
-        workspaces[0] = workspaceSize;
-        return ge::GRAPH_SUCCESS;
-    }
 
     // 框架预留16M
     workspaces[0] = WORKSIZE;
@@ -980,152 +972,6 @@ void Conv3DBackpropInputV2Tiling::SetDxTilingFromTbeTiling()
     }
     SetRunInfoTiling(dxt);
     SetTilingValue(dxt, tilingParams);
-}
-
-void Conv3DBackpropInputV2Tiling::ComputeVecTiling()
-{
-    opName_ = context_->GetNodeName();
-
-    auto& dx = tilingData_.conv3DDxTiling;
-
-    // Fill shape from runInfo
-    dx.batch = runInfo_.batch_n;
-    dx.cin = runInfo_.dedx_cin;
-    dx.cout = runInfo_.dedy_cout;
-    dx.cout1 = runInfo_.dedy_cout1;
-    dx.cin1 = runInfo_.dedx_cin1;
-    dx.cout1G = runInfo_.dedy_cout1_g;
-    dx.cin1G = runInfo_.dedx_cin1_g;
-    dx.c0 = blockSize_;
-    dx.c0Bits = B16_BITS;
-    dx.ho = runInfo_.dedy_h;
-    dx.wo = runInfo_.dedy_w;
-    dx.dout = runInfo_.dedy_d;
-    dx.di = runInfo_.dedx_d;
-    dx.hi = runInfo_.dedx_h;
-    dx.wi = runInfo_.dedx_w;
-    dx.hk = runInfo_.kernel_h;
-    dx.wk = runInfo_.kernel_w;
-    dx.dk = runInfo_.kernel_d;
-
-    dx.group = runInfo_.real_g;
-    dx.strideH = runInfo_.stride_h;
-    dx.strideW = runInfo_.stride_w;
-    dx.strideD = runInfo_.stride_d;
-    dx.padFront = runInfo_.pad_h;
-    dx.padBack = runInfo_.pad_t;
-    dx.padUp = runInfo_.pad_u;
-    dx.padDown = runInfo_.pad_d;
-    dx.padLeft = runInfo_.pad_l;
-    dx.padRight = runInfo_.pad_r;
-    dx.dilationH = runInfo_.dilation_h;
-    dx.dilationW = runInfo_.dilation_w;
-    dx.dilationD = runInfo_.dilation_d;
-
-    // Vec-specific: compute reverse padding
-    int32_t kernelD = static_cast<int32_t>(dx.dk);
-    int32_t kernelH = static_cast<int32_t>(dx.hk);
-    int32_t kernelW = static_cast<int32_t>(dx.wk);
-    int32_t dilationD = static_cast<int32_t>(dx.dilationD);
-    int32_t dilationH = static_cast<int32_t>(dx.dilationH);
-    int32_t dilationW = static_cast<int32_t>(dx.dilationW);
-    int32_t strideD = static_cast<int32_t>(dx.strideD);
-    int32_t strideH = static_cast<int32_t>(dx.strideH);
-    int32_t strideW = static_cast<int32_t>(dx.strideW);
-    int32_t padFront = static_cast<int32_t>(dx.padFront);
-    int32_t padUp = static_cast<int32_t>(dx.padUp);
-    int32_t padLeft = static_cast<int32_t>(dx.padLeft);
-
-    dx.padHDx = (kernelD - 1) * dilationD - padFront;
-    dx.padUDx = (kernelH - 1) * dilationH - padUp;
-    dx.padLDx = (kernelW - 1) * dilationW - padLeft;
-
-    int32_t gradInD = static_cast<int32_t>(dx.di);
-    int32_t gradInH = static_cast<int32_t>(dx.hi);
-    int32_t gradInW = static_cast<int32_t>(dx.wi);
-    int32_t gradOutD = static_cast<int32_t>(dx.dout);
-    int32_t gradOutH = static_cast<int32_t>(dx.ho);
-    int32_t gradOutW = static_cast<int32_t>(dx.wo);
-
-    dx.padTDx = gradInD - gradOutD * strideD + padFront;
-    dx.padDDx = gradInH - gradOutH * strideH + padUp;
-    dx.padRDx = gradInW - gradOutW * strideW + padLeft;
-    dx.padDDx = (dx.padDDx + abs(dx.padDDx)) / 2;
-    dx.padRDx = (dx.padRDx + abs(dx.padRDx)) / 2;
-
-    uint32_t uPadUDx = static_cast<uint32_t>(dx.padUDx < 0 ? 0 : dx.padUDx);
-    uint32_t uPadDDx = static_cast<uint32_t>(dx.padDDx);
-    uint32_t uPadLDx = static_cast<uint32_t>(dx.padLDx < 0 ? 0 : dx.padLDx);
-    uint32_t uPadRDx = static_cast<uint32_t>(dx.padRDx);
-
-    dx.gradOutPadD = static_cast<uint32_t>(gradOutD) * strideD + dx.padHDx + dx.padTDx;
-    dx.gradOutPadH = static_cast<uint32_t>(gradOutH) * strideH + uPadUDx + uPadDDx;
-    dx.gradOutPadW = static_cast<uint32_t>(gradOutW) * strideW + uPadLDx + uPadRDx;
-
-    dx.dilatedHk = static_cast<uint32_t>((kernelH - 1) * dilationH + 1);
-    dx.dilatedWk = static_cast<uint32_t>((kernelW - 1) * dilationW + 1);
-
-    // Alignment parameters for data copy
-    dx.dtypeBytes = static_cast<uint8_t>(dtypeByte_);
-    dx.dataPerBlock = 32 / dtypeByte_;
-    dx.alignedWo = ((static_cast<uint32_t>(gradOutW) + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
-    dx.alignedWoStride = ((static_cast<uint32_t>(gradOutW) * strideW + dx.dataPerBlock - 1) / dx.dataPerBlock) *
-                          dx.dataPerBlock;
-    dx.alignedDilatedW = ((dx.dilatedWk + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
-
-    // Check UB size for whole-window strategy
-    auto platform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    uint64_t ubSize = 0;
-    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    uint32_t hwWindowSize = dx.dilatedHk * dx.alignedDilatedW;
-    uint32_t ubNeeded = hwWindowSize * dtypeByte_ * 3;
-    dx.useWholeWindow = (ubNeeded <= ubSize / 2) ? 1 : 0;
-
-    // Vec mode runs single-core
-    tilingData_.params.coreNum = 1;
-    tilingData_.params.batchDim = 1;
-    tilingData_.params.groupDim = 1;
-    tilingData_.params.mDim = 1;
-    tilingData_.params.kDim = 1;
-    tilingData_.params.nDim = 1;
-    tilingData_.params.dDim = 1;
-
-    // Reset cube-mode-specific fields
-    dx.baseM = 1;
-    dx.baseK = 1;
-    dx.baseN = 1;
-    dx.baseD = 1;
-    dx.baseBatch = 1;
-    dx.baseGroup = 1;
-    dx.stepM = 1;
-    dx.stepN = 1;
-    dx.stepKa = 1;
-    dx.stepKb = 1;
-    dx.stepBatch = 1;
-    dx.stepGroup = 1;
-    dx.al0Pbuffer = 1;
-    dx.bl0Pbuffer = 1;
-    dx.cl0Pbuffer = 1;
-    dx.al1Pbuffer = 1;
-    dx.bl1Pbuffer = 1;
-    dx.iterateOrder = 0;
-    dx.singleCoreBatch = dx.batch;
-    dx.singleCoreCout = dx.cout;
-    dx.singleCoreCout1 = dx.cout1;
-    dx.singleCoreCin = dx.cin;
-    dx.singleCoreCin1 = dx.cin1;
-    dx.singleCoreDin = dx.di;
-    dx.singleCoreM = static_cast<uint64_t>(dx.hi) * dx.wi;
-    dx.singleCoreHo = 1;
-
-    useVecMode_ = true;
-    loadB2Condition_ = 0;
-
-    OP_LOGD(opName_, "vec tiling computed: batch=%u, dout=%u, ho=%u, wo=%u, cin=%u, di=%u, hi=%u, wi=%u, "
-                     "dk=%u, hk=%u, wk=%u, padHDx=%d, padUDx=%d, padLDx=%d, gradOutPadD=%u, gradOutPadH=%u, gradOutPadW=%u",
-            dx.batch, dx.dout, dx.ho, dx.wo, dx.cin, dx.di, dx.hi, dx.wi,
-            dx.dk, dx.hk, dx.wk, dx.padHDx, dx.padUDx, dx.padLDx,
-            dx.gradOutPadD, dx.gradOutPadH, dx.gradOutPadW);
 }
 
 void Conv3DBackpropInputV2Tiling::PrintTilingData()
