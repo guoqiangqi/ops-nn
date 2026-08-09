@@ -159,21 +159,21 @@ private:
         LocalTensor<xDtype> smoothLocal;
         LocalTensor<float> offsetLocal;
 
-        __local_mem__ xDtype* xAddr = (__local_mem__ xDtype*)xLocal.GetPhyAddr();
-        __local_mem__ xDtype* smoothAddr;
+        __ubuf__ xDtype* xAddr = (__ubuf__ xDtype*)xLocal.GetPhyAddr();
+        __ubuf__ xDtype* smoothAddr;
 
-        __local_mem__ yCopyDtype* yAddr = (__local_mem__ yCopyDtype*)yLocal.GetPhyAddr();
-        __local_mem__ float* scaleAddr = (__local_mem__ float*)scaleLocal.GetPhyAddr();
-        __local_mem__ float* offsetAddr;
+        __ubuf__ yCopyDtype* yAddr = (__ubuf__ yCopyDtype*)yLocal.GetPhyAddr();
+        __ubuf__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+        __ubuf__ float* offsetAddr;
 
         if constexpr (isSymmetrical == false) {
             offsetLocal = offsetQueue.template AllocTensor<float>();
-            offsetAddr = (__local_mem__ float*)offsetLocal.GetPhyAddr();
+            offsetAddr = (__ubuf__ float*)offsetLocal.GetPhyAddr();
         }
 
         if constexpr (hasSmooth) {
             smoothLocal = smoothQueue.template DeQue<xDtype>();
-            smoothAddr = (__local_mem__ xDtype*)smoothLocal.GetPhyAddr();
+            smoothAddr = (__ubuf__ xDtype*)smoothLocal.GetPhyAddr();
         }
 
         ComputeVF(xAddr, smoothAddr, yAddr, scaleAddr, offsetAddr, multiRow);
@@ -218,7 +218,7 @@ private:
         scaleQueue.FreeTensor(scaleLocal);
     }
 
-    __aicore__ inline void DataCopyInputVF(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr,
+    __aicore__ inline void DataCopyInputVF(__ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr,
                                            AscendC::MicroAPI::RegTensor<float>& vregRes,
                                            AscendC::MicroAPI::MaskReg pregMask)
     {
@@ -235,8 +235,8 @@ private:
         }
     }
 
-    __aicore__ inline void ComputeYVF(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr,
-                                      __local_mem__ yCopyDtype* yAddr,
+    __aicore__ inline void ComputeYVF(__ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr,
+                                      __ubuf__ yCopyDtype* yAddr,
                                       AscendC::MicroAPI::RegTensor<float>& vregDupScale,
                                       AscendC::MicroAPI::RegTensor<float>& vregDupOffset, int32_t indexRow)
     {
@@ -290,8 +290,8 @@ private:
         }
     }
 
-    __aicore__ inline void ComputeScaleVF(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr,
-                                          __local_mem__ float* scaleAddr, __local_mem__ float* offsetAddr,
+    __aicore__ inline void ComputeScaleVF(__ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr,
+                                          __ubuf__ float* scaleAddr, __ubuf__ float* offsetAddr,
                                           AscendC::MicroAPI::RegTensor<float>& vregDupScale,
                                           AscendC::MicroAPI::RegTensor<float>& vregDupOffset, int32_t indexRow)
     {
@@ -377,9 +377,9 @@ private:
         }
     }
 
-    __aicore__ inline void ComputeVF(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr,
-                                     __local_mem__ yCopyDtype* yAddr, __local_mem__ float* scaleAddr,
-                                     __local_mem__ float* offsetAddr, int32_t multiRow)
+    __aicore__ inline void ComputeVF(__ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr,
+                                     __ubuf__ yCopyDtype* yAddr, __ubuf__ float* scaleAddr,
+                                     __ubuf__ float* offsetAddr, int32_t multiRow)
     {
         __VEC_SCOPE__
         {

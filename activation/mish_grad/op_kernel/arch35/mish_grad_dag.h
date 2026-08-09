@@ -130,7 +130,7 @@ struct MishCustom : public Vec::ElemwiseUnaryOP<T, T> {
                 MicroAPI::Adds(vregInputExp, vregInputMid, FP32_TWO, mask);
                 MicroAPI::Div(vregInputMid, vregInputMid, vregInputExp, mask);
 
-                MicroAPI::CompareScalar<float, CMPMODE::LT>(cmpMaskReg, vregInput, FP32_ZERO, mask);
+                MicroAPI::Compares<float, CMPMODE::LT>(cmpMaskReg, vregInput, FP32_ZERO, mask);
                 MicroAPI::Select(vregOutput, vregInputMid, vregOutput, cmpMaskReg);
                 // OpCopyOut
                 MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_NORM_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
