@@ -406,9 +406,9 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcTransposeB16(LocalTensor<T
 template <typename T>
 __aicore__ inline void SoftmaxGradExtARSmallR<T>::CopyInAndTransPose(int64_t xGmOffset, uint32_t curTileALen)
 {
-    static constexpr MultiCopyConfig config = {false};
+    static constexpr NdDmaConfig config = {false};
     uint32_t aAligned = ops::CeilAlign(curTileALen, static_cast<uint32_t>(aTileBase_));
-    MultiCopyLoopInfo<CONST_TWO> copyLoopInfo;
+    NdDmaLoopInfo<CONST_TWO> copyLoopInfo;
     copyLoopInfo.loopSrcStride[0] = 1;
     copyLoopInfo.loopSrcStride[1] = rLen_;
     copyLoopInfo.loopDstStride[0] = aAligned;
@@ -417,7 +417,7 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CopyInAndTransPose(int64_t xGm
     copyLoopInfo.loopSize[1] = curTileALen;
     copyLoopInfo.loopRpSize[0] = aAligned - curTileALen;
     copyLoopInfo.loopRpSize[1] = 0;
-    MultiCopyParams<T, CONST_TWO> params = {copyLoopInfo, 0};
+    NdDmaParams<T, CONST_TWO> params = {copyLoopInfo, 0};
 
     LocalTensor<T> gradLocal_ = gradQueue_.AllocTensor<T>();
     DataCopy<T, CONST_TWO, config>(gradLocal_, gradGm_[xGmOffset], params);

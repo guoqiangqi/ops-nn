@@ -312,7 +312,7 @@ __aicore__ inline void GeluDynamicQuant<T1, T2>::ComputeDynamicQuantRegbase(Loca
                 AscendC::MicroAPI::Max(vregMax, vregAbs, vregMax, preg1);
             }
             {
-                AscendC::MicroAPI::ReduceMax(vregReduceMax, vregMax, preg1);
+                AscendC::MicroAPI::Reduce<AscendC::MicroAPI::ReduceType::MAX>(vregReduceMax, vregMax, preg1);
                 AscendC::MicroAPI::Muls(vregReduceMax, vregReduceMax, maxValue_, preg1);
                 AscendC::MicroAPI::Duplicate(vregOutScale, vregReduceMax, preg1);
                 AscendC::MicroAPI::DataCopy(scaleOutAddr + i * FP32_BLOCK_NUM, vregOutScale, preg1);

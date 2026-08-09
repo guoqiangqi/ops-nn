@@ -152,9 +152,9 @@ private:
                                       uint32_t blockColNumForY);
 
     template <bool isLastBlock>
-    __aicore__ inline void ComputeMaxVFforSymmetric(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr,
-                                                    __local_mem__ float* scaleAddr,
-                                                    __local_mem__ float* colMaxLocalAddr, uint32_t blockRowNum,
+    __aicore__ inline void ComputeMaxVFforSymmetric(__ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr,
+                                                    __ubuf__ float* scaleAddr,
+                                                    __ubuf__ float* colMaxLocalAddr, uint32_t blockRowNum,
                                                     uint32_t blockColNum);
 
     __aicore__ inline void ComputeVFMinMaxforNoSymmetric(__ubuf__ xDtype* inAddr, __ubuf__ xDtype* smoothAddr,
@@ -162,15 +162,15 @@ private:
                                                          __ubuf__ float* colMinLocalAddr, __ubuf__ float* offsetAddr,
                                                          uint32_t curBaseM, uint32_t curBlockSize);
 
-    __aicore__ inline void ComputeVFforSymmetric(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr,
-                                                 __local_mem__ float* scaleAddr, __local_mem__ float* colMaxLocalAddr,
-                                                 __local_mem__ yCopyDtype* yAddr, uint32_t blockRowNum,
+    __aicore__ inline void ComputeVFforSymmetric(__ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr,
+                                                 __ubuf__ float* scaleAddr, __ubuf__ float* colMaxLocalAddr,
+                                                 __ubuf__ yCopyDtype* yAddr, uint32_t blockRowNum,
                                                  uint32_t blockColNumForX, uint32_t blockColNumForY);
 
-    __aicore__ inline void ComputeVFforNoSymmetric(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr,
-                                                   __local_mem__ float* scaleAddr, __local_mem__ float* colMaxLocalAddr,
-                                                   __local_mem__ float* colMinLocalAddr,
-                                                   __local_mem__ yCopyDtype* yAddr, __local_mem__ float* offsetAddr,
+    __aicore__ inline void ComputeVFforNoSymmetric(__ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr,
+                                                   __ubuf__ float* scaleAddr, __ubuf__ float* colMaxLocalAddr,
+                                                   __ubuf__ float* colMinLocalAddr,
+                                                   __ubuf__ yCopyDtype* yAddr, __ubuf__ float* offsetAddr,
                                                    uint32_t blockRowNum, uint32_t blockColNumForX,
                                                    uint32_t blockColNumForY);
 
@@ -402,8 +402,8 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, h
 template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void
 DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical>::ComputeVFforSymmetric(
-    __local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ float* scaleAddr,
-    __local_mem__ float* colMaxLocalAddr, __local_mem__ yCopyDtype* yAddr, uint32_t blockRowNum,
+    __ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr, __ubuf__ float* scaleAddr,
+    __ubuf__ float* colMaxLocalAddr, __ubuf__ yCopyDtype* yAddr, uint32_t blockRowNum,
     uint32_t blockColNumForX, uint32_t blockColNumForY)
 {
     constexpr uint16_t elementNumPerLoop = FP32_VF_ALIGNED_NUM; // 从UB一次读入VF的元素个数
@@ -462,8 +462,8 @@ template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical>
 template <bool isLastBlock>
 __aicore__ inline void
 DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical>::ComputeMaxVFforSymmetric(
-    __local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ float* scaleAddr,
-    __local_mem__ float* colMaxLocalAddr, uint32_t blockRowNum, uint32_t blockColNum)
+    __ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr, __ubuf__ float* scaleAddr,
+    __ubuf__ float* colMaxLocalAddr, uint32_t blockRowNum, uint32_t blockColNum)
 {
     constexpr uint16_t elementNumPerLoop = FP32_VF_ALIGNED_NUM; // 从UB一次读入VF的元素个数
     uint16_t nLoopNum = ops::CeilDiv(blockColNum, static_cast<uint32_t>(elementNumPerLoop));
@@ -560,9 +560,9 @@ DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical
 template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void
 DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical>::ComputeVFforNoSymmetric(
-    __local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ float* scaleAddr,
-    __local_mem__ float* colMaxLocalAddr, __local_mem__ float* colMinLocalAddr, __local_mem__ yCopyDtype* yAddr,
-    __local_mem__ float* offsetAddr, uint32_t blockRowNum, uint32_t blockColNumForX, uint32_t blockColNumForY)
+    __ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr, __ubuf__ float* scaleAddr,
+    __ubuf__ float* colMaxLocalAddr, __ubuf__ float* colMinLocalAddr, __ubuf__ yCopyDtype* yAddr,
+    __ubuf__ float* offsetAddr, uint32_t blockRowNum, uint32_t blockColNumForX, uint32_t blockColNumForY)
 {
     // 一个vf里面最多只能容纳256个字节
     uint16_t elementNumPerLoop = FP32_VF_ALIGNED_NUM;
