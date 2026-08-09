@@ -247,7 +247,7 @@ private:
                                                uint64_t workSpaceOffset, uint32_t count, uint32_t powerSplit)
     {
         LocalTensor<float> xOutTmpLocal = xOutTmpBuf_.Get<float>();
-        uint32_t calCount = Aligned((uint64_t)(count * sizeof(T_X)), ALIGN_32_FACTOR) / sizeof(T_X);
+        uint32_t calCount = Aligned((uint64_t)(count * sizeof(T_X)), BLOCK_SIZE) / sizeof(T_X);
         CopyInX(inQueueX1_, x1Gm_, srcGmOffset, count, 0, calCount - count);
         CopyInX(inQueueX2_, x2Gm_, srcGmOffset, count, 0, calCount - count);
         LocalTensor<T_X> x1Local = inQueueX1_.DeQue<T_X>();
