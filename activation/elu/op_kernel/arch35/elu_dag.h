@@ -71,7 +71,7 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
                     // OpCopyIn
-                    MicroAPI::DataCopy(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                    MicroAPI::LoadAlign(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
                     MicroAPI::Muls(vregNeg, vregInput, inputScale, mask);
 
                     // Polynomial expm1(z) = z + z^2/2 + z^3/6 + z^4/24 + z^5/120 for |z| < threshold
@@ -92,17 +92,17 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
 
                     // Select expm1 result based on |z|
                     MicroAPI::Abs(vregAbsZ, vregNeg, mask);
-                    MicroAPI::CompareScalar<T, CMPMODE::LT>(cmpExpm1, vregAbsZ, expm1Threshold, mask);
+                    MicroAPI::Compares<T, CMPMODE::LT>(cmpExpm1, vregAbsZ, expm1Threshold, mask);
                     MicroAPI::Select<T>(vregNeg, vregPoly, vregExp, cmpExpm1);
 
                     MicroAPI::Muls(vregNeg, vregNeg, alpha, mask);
 
-                    MicroAPI::CompareScalar<T, CMPMODE::GT>(cmpMask, vregInput, (float)0.0, mask);
+                    MicroAPI::Compares<T, CMPMODE::GT>(cmpMask, vregInput, (float)0.0, mask);
                     MicroAPI::Select<T>(vregOutput, vregInput, vregNeg, cmpMask);
                     MicroAPI::Muls(vregOutput, vregOutput, scale, mask);
 
                     // OpCopyOut
-                    MicroAPI::DataCopy((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
+                    MicroAPI::StoreAlign((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
                 }
             }
         } else {
@@ -131,12 +131,12 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
 
                     // Select expm1 result based on |z|
                     MicroAPI::Abs(vregAbsZ, vregNeg, mask);
-                    MicroAPI::CompareScalar<float, CMPMODE::LT>(cmpExpm1, vregAbsZ, expm1Threshold, mask);
+                    MicroAPI::Compares<float, CMPMODE::LT>(cmpExpm1, vregAbsZ, expm1Threshold, mask);
                     MicroAPI::Select<float>(vregNeg, vregPoly, vregExp, cmpExpm1);
 
                     MicroAPI::Muls(vregNeg, vregNeg, alpha, mask);
 
-                    MicroAPI::CompareScalar<float, CMPMODE::GT>(cmpMask, vregInputFloat, (float)0.0, mask);
+                    MicroAPI::Compares<float, CMPMODE::GT>(cmpMask, vregInputFloat, (float)0.0, mask);
                     MicroAPI::Select<float>(vregOutputFloat, vregInputFloat, vregNeg, cmpMask);
                     MicroAPI::Muls(vregOutputFloat, vregOutputFloat, scale, mask);
                     MicroAPI::Cast<T, float, castTrait1>(vregOutput, vregOutputFloat, mask);

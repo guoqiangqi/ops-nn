@@ -237,8 +237,8 @@ private:
                                        int64_t paramLen, int64_t paramOffset)
     {
         auto paramLocal = inQueue.AllocTensor<dtypeCopyIn>();
-        static constexpr AscendC::MultiCopyConfig copyConfig = {false, 0, 0, false};
-        MultiCopyLoopInfo<QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM> multiCopyParams;
+        static constexpr AscendC::NdDmaConfig copyConfig = {false, 0, 0, false};
+        NdDmaLoopInfo<QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM> multiCopyParams;
         // src stride info per loop.
         multiCopyParams.loopSrcStride[0] = 0;
         multiCopyParams.loopSrcStride[1] = 1;
@@ -249,7 +249,7 @@ private:
         multiCopyParams.loopSize[0] = tilingData_.baseLen;
         multiCopyParams.loopSize[1] = paramLen;
         dtypeCopyIn constValue = 0;
-        AscendC::MultiCopyParams<dtypeCopyIn, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM>
+        AscendC::NdDmaParams<dtypeCopyIn, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM>
             paramsMain = {multiCopyParams, constValue};
         AscendC::DataCopy<dtypeCopyIn, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM,
                           copyConfig>(paramLocal, inGm[paramOffset], paramsMain);
@@ -284,10 +284,10 @@ private:
         auto inLocal = inQueueX_.DeQue<T>();
         auto outLocal = outQueueY_.AllocTensor<yCopyDtype>();
 
-        __local_mem__ T* xLocalAddr = (__local_mem__ T*)inLocal.GetPhyAddr();
-        __local_mem__ T1* scaleLocalAddr = (__local_mem__ T1*)scaleLocal.GetPhyAddr();
-        __local_mem__ T2* offsetLocalAddr = (__local_mem__ T2*)offsetLocal.GetPhyAddr();
-        __local_mem__ yCopyDtype* outLocalAddr = (__local_mem__ yCopyDtype*)outLocal.GetPhyAddr();
+        __ubuf__ T* xLocalAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
+        __ubuf__ T1* scaleLocalAddr = (__ubuf__ T1*)scaleLocal.GetPhyAddr();
+        __ubuf__ T2* offsetLocalAddr = (__ubuf__ T2*)offsetLocal.GetPhyAddr();
+        __ubuf__ yCopyDtype* outLocalAddr = (__ubuf__ yCopyDtype*)outLocal.GetPhyAddr();
         uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
         __VEC_SCOPE__
         {
