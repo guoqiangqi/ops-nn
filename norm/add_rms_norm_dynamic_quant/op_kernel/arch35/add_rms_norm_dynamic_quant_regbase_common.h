@@ -47,7 +47,6 @@ using YCopyDtype = std::conditional_t<IsSameType<T_Y, int4b_t>::value, uint8_t, 
 
 constexpr uint64_t ALIGN_512_FACTOR = 512;
 constexpr uint64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
-constexpr uint64_t ALIGN_32_FACTOR = BLOCK_SIZE;
 constexpr uint64_t B32_BLOCK_NUM = BLOCK_SIZE / sizeof(float);
 constexpr uint64_t B8_BLOCK_NUM = BLOCK_SIZE / sizeof(int8_t);
 constexpr int32_t CONST_FACTOR_2 = 2;
