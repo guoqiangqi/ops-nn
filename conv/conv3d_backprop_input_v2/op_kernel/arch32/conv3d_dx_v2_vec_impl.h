@@ -173,7 +173,7 @@ private:
             for (uint32_t kw = 0; kw < kernelW; kw++) {
                 T wVal = weightGm.GetValue(wBase + kh * kernelW + kw);
                 uint32_t dh = (kernelH - 1 - kh) * dilationH;
-                uint32_t dw = kw * dilationW;
+                uint32_t dw = (kernelW - 1 - kw) * dilationW;
                 weightDilated.SetValue(dh * alignedDilatedW + dw, wVal);
             }
         }
@@ -221,7 +221,8 @@ private:
             uint32_t dh = (kernelH - 1 - kh) * dilationH;
 
             for (uint32_t wi = 0; wi < gradInW; wi++) {
-                T wVal = weightGm.GetValue(wBase + kh * kernelW + wi % kernelW);
+                uint32_t kw = (kernelW - 1 - wi % kernelW) % kernelW;
+                T wVal = weightGm.GetValue(wBase + kh * kernelW + kw);
 
                 int32_t hi = static_cast<int32_t>(dh);
                 if (hi < 0 || hi >= static_cast<int32_t>(gradInH)) continue;
