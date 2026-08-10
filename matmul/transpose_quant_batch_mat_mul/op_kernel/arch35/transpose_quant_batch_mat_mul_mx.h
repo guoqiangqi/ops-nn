@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file tqbmm_mx_tensor_api_blaze.h
+ * \file transpose_quant_batch_mat_mul_mx.h
  * \brief
  */
 #pragma once

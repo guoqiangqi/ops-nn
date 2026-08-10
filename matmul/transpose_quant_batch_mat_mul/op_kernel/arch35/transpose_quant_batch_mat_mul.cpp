@@ -83,7 +83,6 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
     constexpr bool aTran = false;
     constexpr bool bTran = (PERM_X2 == 1);
     TPipe pipe;
-    GM_ADDR user = GetUserWorkspace(workspaceGM);
     
 #if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
     using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
@@ -98,12 +97,12 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
 
     if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::TENSOR_LEVEL)) {
         REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
-        GET_TILING_DATA(tilingData, tilingGM);
         TQBMM_MX_BLAZE_IMPL_CLASS(layoutA, layoutB, layoutC);
     } 
 #endif
 
     if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::HIGH_LEVEL)) {
+        GM_ADDR user = GetUserWorkspace(workspaceGM);
         REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
         GET_TILING_DATA(tilingData, tilingGM);
         if constexpr (sizeof(DTYPE_X2_SCALE) == sizeof(uint64_t)) {

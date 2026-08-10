@@ -223,22 +223,7 @@ inline static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, con
     } else {
         // MXFP8 / MXFP4 场景
         if (IsMXFP4(x1, x2)) {
-            if (!CheckType(x1->GetDataType(), X_SUPPORT_LIST_MXFP4)) {
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    OP_NAME, "x1", op::ToString(x1->GetDataType()).GetString(),
-                    Ops::NN::FormatString("The dtype of %s must be in %s", "x1",
-                                          op::ToString(X_SUPPORT_LIST_MXFP4).GetString())
-                        .c_str());
-                return false;
-            }
-            if (!CheckType(x2->GetDataType(), X_SUPPORT_LIST_MXFP4)) {
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    OP_NAME, "x2", op::ToString(x2->GetDataType()).GetString(),
-                    Ops::NN::FormatString("The dtype of %s must be in %s", "x2",
-                                          op::ToString(X_SUPPORT_LIST_MXFP4).GetString())
-                        .c_str());
-                return false;
-            }
+            // IsMXFP4 already validated x1/x2 as FLOAT4_E2M1
         } else {
             if (!CheckType(x1->GetDataType(), X_SUPPORT_LIST_MXFP8)) {
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(OP_NAME, "x1", op::ToString(x1->GetDataType()).GetString(),

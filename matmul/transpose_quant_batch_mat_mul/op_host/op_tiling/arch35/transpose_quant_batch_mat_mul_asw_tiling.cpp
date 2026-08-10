@@ -96,6 +96,10 @@ void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
 
 void TransposeQuantBatchMatMulAswTiling::CheckApiLevelAndModel()
 {
+    if (precisionMode_ == TQBMMPrecisionMode::PRECISION_MODE_MXFP8 ||
+        precisionMode_ == TQBMMPrecisionMode::PRECISION_MODE_MXFP4) {
+        return;
+    }
     bool isNoSupportNpuArch = compileInfo_.npuArch == NpuArch::DAV_RESV;
     if (isNoSupportNpuArch) {
         apiLevel_ = TQBMMApiLevel::HIGH_LEVEL;
@@ -108,8 +112,10 @@ void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
     if (args_.hasBias) {
         leftL1Size -= runInfo_.baseN * ge::GetSizeByDataType(args_.biasType);
     }
-    uint64_t baseASize = runInfo_.baseM * runInfo_.baseK * args_.aDtypeSize;
-    uint64_t baseBSize = runInfo_.baseN * runInfo_.baseK * args_.bDtypeSize;
+    uint64_t baseASize = isMXFP4_ ? ((runInfo_.baseM * runInfo_.baseK + 1) >> 1) :
+                                   runInfo_.baseM * runInfo_.baseK * args_.aDtypeSize;
+    uint64_t baseBSize = isMXFP4_ ? ((runInfo_.baseN * runInfo_.baseK + 1) >> 1) :
+                                   runInfo_.baseN * runInfo_.baseK * args_.bDtypeSize;
     bool isMXFP8 = IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
                                   context_->GetOptionalInputDesc(SCALE_X2_IDX));
     uint64_t baseScaleASize = !isMXFP8 ?
@@ -220,7 +226,8 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetDepthA1B1(uint64_t leftSize, uin
     }
     uint64_t depthScale = ops::FloorDiv(leftSize, perDepthSize);
     if (depthInit > 1UL) {
-        uint64_t baseKSize = static_cast<uint64_t>(runInfo_.baseK) * args_.aDtypeSize;
+        uint64_t baseKSize = isMXFP4_ ? ((static_cast<uint64_t>(runInfo_.baseK) + 1) >> 1) :
+                                        static_cast<uint64_t>(runInfo_.baseK) * args_.aDtypeSize;
         while ((depthScale * baseKSize) % BASIC_BLOCK_SIZE_512 != 0UL &&
                (depthScale * baseKSize) > BASIC_BLOCK_SIZE_512) {
             depthScale -= 1UL;
