@@ -835,7 +835,9 @@ static aclnnStatus CheckNzSocValid()
 static aclnnStatus IsNzFormat(const aclTensor* weight)
 {
     return weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ ||
-           weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_2;
+           weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_2 ||
+           weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_8 ||
+           weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_16;
 }
 
 static bool CheckNotNull(const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
@@ -1471,7 +1473,9 @@ static aclnnStatus ModifyTensorDtype(const aclTensor*& tensorRef, aclTensor* ten
 
 static aclnnStatus SetNZC0FormatToNZFormat(aclTensor* input)
 {
-    if (input->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_2) {
+    if (input->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_2 ||
+        input->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_8 ||
+        input->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_16) {
         input->SetViewFormat(op::Format::FORMAT_ND);
         input->SetOriginalFormat(op::Format::FORMAT_ND);
         input->SetStorageFormat(op::Format::FORMAT_FRACTAL_NZ);
