@@ -33,7 +33,7 @@ public:
     explicit CTCLossV2(const char* name) : OpDef(name)
     {
         this->Input("log_probs").ParamType(REQUIRED).DataType(log_probs).Format(formats);
-        this->Input("targets").ParamType(REQUIRED).DataType(targets).Format(formats);
+        this->Input("targets").ParamType(REQUIRED).DataType(targets).Format(formats).ValueDepend(OPTIONAL);
         this->Input("input_lengths").ParamType(REQUIRED).DataType(targets).Format(formats).ValueDepend(OPTIONAL);
         this->Input("target_lengths").ParamType(REQUIRED).DataType(targets).Format(formats).ValueDepend(OPTIONAL);
         this->Output("neg_log_likelihood").ParamType(REQUIRED).DataType(log_probs).Format(formats);

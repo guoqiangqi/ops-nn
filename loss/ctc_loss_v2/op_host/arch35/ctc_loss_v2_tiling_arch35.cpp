@@ -102,6 +102,28 @@ inline static bool IsInputeLengthValid(const gert::Tensor* inputLengths, int64_t
     return true;
 }
 
+template <typename T>
+inline static bool IsTargetsValid(const gert::Tensor* targets, int64_t targetsSize, int64_t numLabels,
+                                  const char_t* nodeName)
+{
+    if (targetsSize <= 0) {
+        return true;
+    }
+    auto targetsData = targets->GetData<T>();
+    if (targetsData == nullptr) {
+        OP_LOGE(nodeName, "targets data is null, cannot validate value range.");
+        return false;
+    }
+    for (int64_t i = 0; i < targetsSize; i++) {
+        T val = targetsData[i];
+        if (val < 0 || static_cast<int64_t>(val) >= numLabels) {
+            OP_LOGE(nodeName, "targets[%ld] is out of range [0, %ld), got %ld.", i, numLabels, static_cast<int64_t>(val));
+            return false;
+        }
+    }
+    return true;
+}
+
 inline static bool IsLargeSize(int64_t logProbsDimSize0, int64_t logProbsDimSize1, int64_t logProbsDimSize2,
                                int64_t maxTargetLength)
 {
@@ -186,6 +208,21 @@ ge::graphStatus Tiling4CTCLossV2ForAscendC(gert::TilingContext* context)
         tgBatchStride = targetsShape.GetDim(DIM1);
     }
     tilingData.set_tgBatchStride(tgBatchStride);
+    // validate targets value range: each element must be in [0, numLabels)
+    auto targetsTensor = context->GetInputTensor(TARGETS_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, targetsTensor);
+    int64_t targetsSize = targetsShape.GetShapeSize();
+    auto targetsDesc = context->GetInputDesc(TARGETS_IDX);
+    DataType targetsDtype = targetsDesc->GetDataType();
+    bool targetsValid = false;
+    if (targetsDtype == DT_INT32) {
+        targetsValid = IsTargetsValid<int32_t>(targetsTensor, targetsSize, logProbsDimSize2, context->GetNodeName());
+    } else if (targetsDtype == DT_INT64) {
+        targetsValid = IsTargetsValid<int64_t>(targetsTensor, targetsSize, logProbsDimSize2, context->GetNodeName());
+    } else {
+        targetsValid = true;
+    }
+    OP_CHECK_IF(!targetsValid, OP_LOGE(context->GetNodeName(), "targets value is invalid."), return ge::GRAPH_FAILED);
     // set laBatchStride, laInputStride, laTargetStride
     int64_t dim1 = logProbsDimSize0;
     int64_t dim2 = 2 * maxTargetLength + 1;
@@ -201,6 +238,10 @@ ge::graphStatus Tiling4CTCLossV2ForAscendC(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, blankPtr);
     int64_t blank = *blankPtr;
     tilingData.set_blank(blank);
+    OP_CHECK_IF(blank >= logProbsDimSize2,
+                OP_LOGE(context->GetNodeName(), "blank must be less than num_labels, but got blank=%ld, num_labels=%ld.",
+                        blank, logProbsDimSize2),
+                return ge::GRAPH_FAILED);
 
     // set Local Memory Size and Total Core Num
     uint64_t ubSize = 0;
@@ -299,7 +340,7 @@ static ge::graphStatus TilingPrepare4CTCLossV2([[maybe_unused]] gert::TilingPars
 }
 
 IMPL_OP_OPTILING(CTCLossV2)
-    .InputsDataDependency({INPUT_LENGTHS_IDX, TARGET_LENGTHS_IDX})
+    .InputsDataDependency({INPUT_LENGTHS_IDX, TARGET_LENGTHS_IDX, TARGETS_IDX})
     .Tiling(Tiling4CTCLossV2)
     .TilingParse<CTCLossV2CompileInfo>(TilingPrepare4CTCLossV2);
 } // namespace optiling

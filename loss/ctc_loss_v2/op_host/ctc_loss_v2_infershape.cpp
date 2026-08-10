@@ -185,5 +185,5 @@ static ge::graphStatus CTCLossV2InferDataTypeFunc(gert::InferDataTypeContext* co
 IMPL_OP_INFERSHAPE(CTCLossV2)
     .InferShape(CTCLossV2InferShapeFunc)
     .InferDataType(CTCLossV2InferDataTypeFunc)
-    .InputsDataDependency({INPUT_LENGTHS_IDX, TARGET_LENGTHS_IDX});
+    .InputsDataDependency({INPUT_LENGTHS_IDX, TARGET_LENGTHS_IDX, INPUT_TARGETS_IDX});
 } // namespace ops
