@@ -19,6 +19,7 @@
 #include "op_host/tiling_key.h"
 #include "../../../op_kernel/arch35/transpose_quant_batch_mat_mul_tiling_key.h"
 #include "matmul/common/op_host/math_util.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
 
 using Ops::NN::MathUtil;
 namespace optiling {
@@ -29,8 +30,17 @@ MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMul
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
-    if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
+    auto x1Desc = context_->GetInputDesc(X1_IDX);
+    bool isMXFP4 = (x1Desc != nullptr && x1Desc->GetDataType() == ge::DT_FLOAT4_E2M1);
+    isMXFP4_ = isMXFP4;
+    if (isMXFP4) {
+        precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP4;
+        apiLevel_ = TQBMMApiLevel::TENSOR_LEVEL;
+        CalL1Tiling();
+    } else if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
+                               context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP8;
+        apiLevel_ = TQBMMApiLevel::TENSOR_LEVEL;
         CalL1Tiling();
     } else if (IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP8;
@@ -40,6 +50,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     }
     GetTransposeBatchMatMulInfo();
+    CheckApiLevelAndModel();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -83,14 +94,24 @@ void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
     }
 }
 
+void TransposeQuantBatchMatMulAswTiling::CheckApiLevelAndModel()
+{
+    bool isNoSupportNpuArch = compileInfo_.npuArch == NpuArch::DAV_RESV;
+    if (isNoSupportNpuArch) {
+        apiLevel_ = TQBMMApiLevel::HIGH_LEVEL;
+    }
+}
+
 void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
 {
     uint64_t leftL1Size = compileInfo_.l1Size;
     if (args_.hasBias) {
         leftL1Size -= runInfo_.baseN * ge::GetSizeByDataType(args_.biasType);
     }
-    uint64_t baseASize = runInfo_.baseM * runInfo_.baseK * args_.aDtypeSize;
-    uint64_t baseBSize = runInfo_.baseN * runInfo_.baseK * args_.bDtypeSize;
+    uint64_t baseASize = isMXFP4_ ? ((runInfo_.baseM * runInfo_.baseK + 1) >> 1) :
+                                   runInfo_.baseM * runInfo_.baseK * args_.aDtypeSize;
+    uint64_t baseBSize = isMXFP4_ ? ((runInfo_.baseN * runInfo_.baseK + 1) >> 1) :
+                                   runInfo_.baseN * runInfo_.baseK * args_.bDtypeSize;
     bool isMXFP8 = IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
                                   context_->GetOptionalInputDesc(SCALE_X2_IDX));
     uint64_t baseScaleASize = !isMXFP8 ?
@@ -201,7 +222,8 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetDepthA1B1(uint64_t leftSize, uin
     }
     uint64_t depthScale = ops::FloorDiv(leftSize, perDepthSize);
     if (depthInit > 1UL) {
-        uint64_t baseKSize = static_cast<uint64_t>(runInfo_.baseK) * args_.aDtypeSize;
+        uint64_t baseKSize = isMXFP4_ ? ((static_cast<uint64_t>(runInfo_.baseK) + 1) >> 1) :
+                                        static_cast<uint64_t>(runInfo_.baseK) * args_.aDtypeSize;
         while ((depthScale * baseKSize) % BASIC_BLOCK_SIZE_512 != 0UL &&
                (depthScale * baseKSize) > BASIC_BLOCK_SIZE_512) {
             depthScale -= 1UL;
@@ -225,7 +247,8 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetDepthA1B1(uint64_t leftSize, uin
 uint64_t TransposeQuantBatchMatMulAswTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(permX1_), static_cast<uint64_t>(permX2_),
-                              static_cast<uint64_t>(batchSplitMode_), static_cast<uint64_t>(precisionMode_));
+                              static_cast<uint64_t>(batchSplitMode_), static_cast<uint64_t>(precisionMode_),
+                              static_cast<uint64_t>(apiLevel_));
 }
 
 uint64_t TransposeQuantBatchMatMulAswTiling::GetNumBlocks() const { return compileInfo_.aicNum; }
@@ -260,6 +283,7 @@ std::vector<size_t> TransposeQuantBatchMatMulAswTiling::GetWorkspaceSize() const
     std::vector<size_t> workspaceSize{0};
     return workspaceSize;
 };
+
 } // namespace transpose_quant_batch_mat_mul_advanced
 
 } // namespace optiling
