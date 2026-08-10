@@ -27,10 +27,31 @@ def compute_bias_correction(step, beta1, beta2):
     return bias_correction1, bias_correction2_sqrt
 
 
+def float32_to_bf16_bytes(arr):
+    """Convert float32 array to bfloat16 bytes (round-to-nearest-even)."""
+    u32 = arr.astype(np.float32).view(np.uint32)
+    # Round to nearest even: add bias + (lsb of result)
+    rounding_bias = np.where(u32 & 0x10000, 0x7FFF, 0x8000)
+    u32 = u32 + rounding_bias
+    bf16 = (u32 >> 16).astype(np.uint16)
+    return bf16.tobytes()
+
+
+def save_arr(arr, d_type, filename):
+    """Save array to file with specified dtype."""
+    if d_type == "bfloat16":
+        with open(filename, "wb") as f:
+            f.write(float32_to_bf16_bytes(arr.astype(np.float32)))
+    else:
+        np_dtype = np.float32 if d_type == "float32" else np.float16
+        arr.astype(np_dtype).tofile(filename)
+
+
 def gen_data_and_golden(shape_str, d_type="float32"):
     d_type_dict = {
         "float32": np.float32,
         "float16": np.float16,
+        "bfloat16": np.float32,  # bfloat16 通过 float32 截断生成
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
@@ -54,13 +75,13 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         exp_avg_sqs = np.abs(np.random.rand(*shape) * 0.1).astype(np.float32)
         max_exp_avg_sqs = np.zeros_like(params)
 
-        # Save inputs
-        params.astype(np_type).tofile(f"{d_type}_input_t_params_{index}.bin")
-        grads.astype(np_type).tofile(f"{d_type}_input_t_grads_{index}.bin")
-        exp_avgs.astype(np_type).tofile(f"{d_type}_input_t_exp_avgs_{index}.bin")
-        exp_avg_sqs.astype(np_type).tofile(f"{d_type}_input_t_exp_avg_sqs_{index}.bin")
-        max_exp_avg_sqs.astype(np_type).tofile(f"{d_type}_input_t_max_exp_avg_sqs_{index}.bin")
-        np.array([step_count], dtype=np.float32).tofile(f"{d_type}_input_t_state_steps_{index}.bin")
+        # Save inputs (state_steps 保存 step_count - 1，kernel 内部会 +1)
+        save_arr(params, d_type, f"{d_type}_input_t_params_{index}.bin")
+        save_arr(grads, d_type, f"{d_type}_input_t_grads_{index}.bin")
+        save_arr(exp_avgs, d_type, f"{d_type}_input_t_exp_avgs_{index}.bin")
+        save_arr(exp_avg_sqs, d_type, f"{d_type}_input_t_exp_avg_sqs_{index}.bin")
+        save_arr(max_exp_avg_sqs, d_type, f"{d_type}_input_t_max_exp_avg_sqs_{index}.bin")
+        np.array([step_count - 1.0], dtype=np.float32).tofile(f"{d_type}_input_t_state_steps_{index}.bin")
 
         # Compute reference (AdamW in fp32 precision)
         p = params.astype(np.float64)
@@ -105,23 +126,23 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         p = p - step_size * m / denom
 
         # Save outputs (reuse same input files as ref, since output uses same tensor lists)
-        p.astype(np_type).tofile(f"{d_type}_input_t_params_ref_{index}.bin")
+        save_arr(p, d_type, f"{d_type}_input_t_params_ref_{index}.bin")
         if use_grad_scale:
-            grad_to_store.astype(np_type).tofile(f"{d_type}_input_t_grads_ref_{index}.bin")
+            save_arr(grad_to_store, d_type, f"{d_type}_input_t_grads_ref_{index}.bin")
         else:
-            grads.astype(np_type).tofile(f"{d_type}_input_t_grads_ref_{index}.bin")
-        m.astype(np_type).tofile(f"{d_type}_input_t_exp_avgs_ref_{index}.bin")
-        v.astype(np_type).tofile(f"{d_type}_input_t_exp_avg_sqs_ref_{index}.bin")
+            save_arr(grads, d_type, f"{d_type}_input_t_grads_ref_{index}.bin")
+        save_arr(m, d_type, f"{d_type}_input_t_exp_avgs_ref_{index}.bin")
+        save_arr(v, d_type, f"{d_type}_input_t_exp_avg_sqs_ref_{index}.bin")
         if amsgrad:
-            mx.astype(np_type).tofile(f"{d_type}_input_t_max_exp_avg_sqs_ref_{index}.bin")
+            save_arr(mx, d_type, f"{d_type}_input_t_max_exp_avg_sqs_ref_{index}.bin")
 
         # Save golden outputs
-        p.astype(np_type).tofile(f"{d_type}_golden_t_params_ref_{index}.bin")
-        grad_to_store.astype(np_type).tofile(f"{d_type}_golden_t_grads_ref_{index}.bin")
-        m.astype(np_type).tofile(f"{d_type}_golden_t_exp_avgs_ref_{index}.bin")
-        v.astype(np_type).tofile(f"{d_type}_golden_t_exp_avg_sqs_ref_{index}.bin")
+        save_arr(p, d_type, f"{d_type}_golden_t_params_ref_{index}.bin")
+        save_arr(grad_to_store, d_type, f"{d_type}_golden_t_grads_ref_{index}.bin")
+        save_arr(m, d_type, f"{d_type}_golden_t_exp_avgs_ref_{index}.bin")
+        save_arr(v, d_type, f"{d_type}_golden_t_exp_avg_sqs_ref_{index}.bin")
         if amsgrad:
-            mx.astype(np_type).tofile(f"{d_type}_golden_t_max_exp_avg_sqs_ref_{index}.bin")
+            save_arr(mx, d_type, f"{d_type}_golden_t_max_exp_avg_sqs_ref_{index}.bin")
 
 
 if __name__ == "__main__":
