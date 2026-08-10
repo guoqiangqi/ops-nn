@@ -360,7 +360,7 @@ private:
         this->dwHhMM.IterateAll(this->outputGm.dwHiddenGm[this->dwHhOffsets.COffset], false);
     }
 
-    //: dx = d_gi @ w_ih^T  [TB,3H]×[3H,I]=[TB,I]
+    // MM3: dx = d_gi @ w_ih^T  [TB,3H]×[3H,I]=[TB,I]
     __aicore__ inline void ProcessDxMM()
     {
         if (GetBlockIdx() >= this->dxMMTiling.usedCoreNum) {
