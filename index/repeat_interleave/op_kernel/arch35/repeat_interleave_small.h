@@ -117,7 +117,7 @@ __simd_vf__ inline void CustomReduceSumVf(__ubuf__ U* srcAddr, __ubuf__ V* dstAd
     for (uint16_t i = 0; i < loopSize; i++) {
         AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<V>(pnum);
         LoadData<U, V>(src, srcAddr, i * vfLen, pMask);
-        AscendC::MicroAPI::ReduceSum(tmpSum, src, pMask);
+        AscendC::MicroAPI::Reduce<MicroAPI::ReduceType::SUM>(tmpSum, src, pMask);
         AscendC::MicroAPI::Add(dst, dst, tmpSum, oneMask);
     }
     AscendC::MicroAPI::StoreAlign<V, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, dst, 0, oneMask);

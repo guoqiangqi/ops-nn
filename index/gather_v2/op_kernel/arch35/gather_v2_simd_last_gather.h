@@ -46,7 +46,7 @@ __simd_callee__ inline void LoadIndices(MicroAPI::RegTensor<TARGET_T>& vregIndci
             MicroAPI::MaskReg ltPreg;
             MicroAPI::Compares<int64_t, CMPMODE::GE>(gtPreg, tmpReg, 0, preg);
             MicroAPI::Compares<int64_t, CMPMODE::LT>(ltPreg, tmpReg, dimsize, preg);
-            MicroAPI::MaskAnd(gatherMask, gtPreg, ltPreg, preg);
+            MicroAPI::And(gatherMask, gtPreg, ltPreg, preg);
             MicroAPI::Pack((MicroAPI::RegTensor<uint32_t>&)vregIndcie, tmpReg);
         } else {
             constexpr int16_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);
@@ -64,10 +64,10 @@ __simd_callee__ inline void LoadIndices(MicroAPI::RegTensor<TARGET_T>& vregIndci
             MicroAPI::MaskReg gtPreg, ltPreg;
             MicroAPI::Compares<int64_t, CMPMODE::GE>(gtPreg, tmpReg0, 0, lowPreg);
             MicroAPI::Compares<int64_t, CMPMODE::LT>(ltPreg, tmpReg0, dimsize, lowPreg);
-            MicroAPI::MaskAnd(lowPreg, gtPreg, ltPreg, lowPreg);
+            MicroAPI::And(lowPreg, gtPreg, ltPreg, lowPreg);
             MicroAPI::Compares<int64_t, CMPMODE::GE>(gtPreg, tmpReg1, 0, highPreg);
             MicroAPI::Compares<int64_t, CMPMODE::LT>(ltPreg, tmpReg1, dimsize, highPreg);
-            MicroAPI::MaskAnd(highPreg, gtPreg, ltPreg, highPreg);
+            MicroAPI::And(highPreg, gtPreg, ltPreg, highPreg);
             MicroAPI::MaskDeInterleave<int16_t>(gatherMask, ltPreg, lowPreg, highPreg);
         }
     } else {
@@ -78,7 +78,7 @@ __simd_callee__ inline void LoadIndices(MicroAPI::RegTensor<TARGET_T>& vregIndci
             MicroAPI::Compares<int32_t, CMPMODE::GE>(gtPreg, (MicroAPI::RegTensor<int32_t>&)vregIndcie, 0, preg);
             MicroAPI::Compares<int32_t, CMPMODE::LT>(ltPreg, (MicroAPI::RegTensor<int32_t>&)vregIndcie, dimsize,
                                                           preg);
-            MicroAPI::MaskAnd(gatherMask, gtPreg, ltPreg, preg);
+            MicroAPI::And(gatherMask, gtPreg, ltPreg, preg);
         } else {
             constexpr int16_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);
             MicroAPI::RegTensor<int32_t> tmpReg0, tmpReg1;
@@ -94,10 +94,10 @@ __simd_callee__ inline void LoadIndices(MicroAPI::RegTensor<TARGET_T>& vregIndci
             MicroAPI::MaskReg gtPreg, ltPreg;
             MicroAPI::Compares<int32_t, CMPMODE::GE>(gtPreg, tmpReg0, 0, lowPreg);
             MicroAPI::Compares<int32_t, CMPMODE::LT>(ltPreg, tmpReg0, dimsize, lowPreg);
-            MicroAPI::MaskAnd(lowPreg, gtPreg, ltPreg, lowPreg);
+            MicroAPI::And(lowPreg, gtPreg, ltPreg, lowPreg);
             MicroAPI::Compares<int32_t, CMPMODE::GE>(gtPreg, tmpReg1, 0, highPreg);
             MicroAPI::Compares<int32_t, CMPMODE::LT>(ltPreg, tmpReg1, dimsize, highPreg);
-            MicroAPI::MaskAnd(highPreg, gtPreg, ltPreg, highPreg);
+            MicroAPI::And(highPreg, gtPreg, ltPreg, highPreg);
             MicroAPI::MaskDeInterleave<int16_t>(gatherMask, ltPreg, lowPreg, highPreg);
         }
     }

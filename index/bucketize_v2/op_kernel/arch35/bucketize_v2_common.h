@@ -158,7 +158,7 @@ __simd_vf__ inline void BinaryQueryVF(__ubuf__ X_T* xPtr, __ubuf__ B_T* boundPtr
             } else {
                 MicroAPI::Compare<COMPUTE_T, CMPMODE::GE>(cmpMaskReg, midValueReg, xReg, pReg);
             }
-            MicroAPI::MaskNot(cmpMaskReg, cmpMaskReg, pReg);
+            MicroAPI::Not(cmpMaskReg, cmpMaskReg, pReg);
             MicroAPI::Adds(midOneReg, midIndicesReg, 1, pReg);
             MicroAPI::Select(leftReg, midOneReg, leftReg, cmpMaskReg);
             MicroAPI::Select(rightReg, rightReg, midIndicesReg, cmpMaskReg);

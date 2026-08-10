@@ -439,8 +439,8 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU>:
                 processS = sTail;
             }
             LocalTensor<IDX_T> indicesLocal = indicesQue_.AllocTensor<IDX_T>();
-            static constexpr AscendC::MultiCopyConfig config = {false};
-            AscendC::MultiCopyLoopInfo<DIM_2> loopInfo;
+            static constexpr AscendC::NdDmaConfig config = {false};
+            AscendC::NdDmaLoopInfo<DIM_2> loopInfo;
 
             loopInfo.loopSize[0] = processA0;
             loopInfo.loopSize[DIM_1] = processS;
@@ -454,7 +454,7 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU>:
             loopInfo.loopRpSize[DIM_1] = 0;
 
             IDX_T constValue = 0;
-            AscendC::MultiCopyParams<IDX_T, DIM_2> paramsMain = {loopInfo, constValue};
+            AscendC::NdDmaParams<IDX_T, DIM_2> paramsMain = {loopInfo, constValue};
             AscendC::DataCopy<IDX_T, DIM_2, config>(indicesLocal, indices_[offset], paramsMain);
             indicesQue_.EnQue(indicesLocal);
 
@@ -755,8 +755,8 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU>:
                     processS = sTail;
                 }
                 LocalTensor<IDX_T> indicesLocal = indicesQue_.AllocTensor<IDX_T>();
-                static constexpr AscendC::MultiCopyConfig config = {false};
-                AscendC::MultiCopyLoopInfo<DIM_3> loopInfo;
+                static constexpr AscendC::NdDmaConfig config = {false};
+                AscendC::NdDmaLoopInfo<DIM_3> loopInfo;
 
                 loopInfo.loopSize[0] = processA1;
                 loopInfo.loopSize[DIM_1] = processA0;
@@ -775,7 +775,7 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU>:
                 loopInfo.loopLpSize[DIM_2] = 0;
 
                 IDX_T constValue = 0;
-                AscendC::MultiCopyParams<IDX_T, DIM_3> paramsMain = {loopInfo, constValue};
+                AscendC::NdDmaParams<IDX_T, DIM_3> paramsMain = {loopInfo, constValue};
                 AscendC::DataCopy<IDX_T, DIM_3, config>(indicesLocal, indices_[offset], paramsMain);
                 indicesQue_.EnQue(indicesLocal);
 

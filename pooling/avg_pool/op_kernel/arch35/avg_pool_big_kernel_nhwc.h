@@ -636,7 +636,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGatherForAvgNot
             MicroAPI::Add(tmp, inFp32, res, tailMaskFp32);
             MicroAPI::Move<float, MicroAPI::MaskMergeMode::MERGING>(res, tmp, tailMaskFp32);
             MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::ReduceSum(res, res, maskAll);
+            MicroAPI::Reduce<MicroAPI::ReduceType::SUM>(res, res, maskAll);
             if constexpr (MERGE) {
                 // merge cur result with last result
                 MergeSumRes<float>(res, sumAddr, 0);
@@ -694,7 +694,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGather(int32_t 
             }
             MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
             SumWithGather<true>(res, srcAddr + repeatTimes * channelStride, v0, pTail);
-            MicroAPI::ReduceSum(res, res, maskAll);
+            MicroAPI::Reduce<MicroAPI::ReduceType::SUM>(res, res, maskAll);
             if constexpr (MERGE) {
                 // merge cur result with last result
                 MergeSumRes<T>(res, dstAddr, 0);
