@@ -477,10 +477,12 @@ bool QuantBatchMatmulV3TilingBase::SetX2QuantMode(BasicQuantMode& x2QuantMode, b
                             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
                             "dtype not found in x2 quant mode map"),
                         return false);
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Unexpected input, for the dtype of x2: %s, \
-the shape of x2 and x2Scale(scale) not match any of quantification: %s.",
-                              ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-                              QuantModeMapToString(x2QuantModeList->second).c_str());
+        const std::string shapeValues = Shape2String(GetX2Shape(GetX2Idx())) + ", " + Shape2String(scaleShape);
+        const std::string reason =
+            "for x2 dtype " + ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype) +
+            ", the shapes of x2 and scale must match one of the quantization modes " +
+            QuantModeMapToString(x2QuantModeList->second);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "x2, scale", shapeValues.c_str(), reason.c_str());
         return false;
     }
     return true;
@@ -510,10 +512,13 @@ bool QuantBatchMatmulV3TilingBase::SetX1QuantMode(BasicQuantMode& x1QuantMode, b
                             ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                             "dtype not found in x1 quant mode map"),
                         return false);
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Unexpected input, for the dtype of x1: %s, \
-the shape of x1 and x1Scale(pertokenScale) not match any of quantification: %s.",
-                              ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-                              QuantModeMapToString(x1QuantModeList->second).c_str());
+        const std::string shapeValues = Shape2String(GetX1Shape(GetX1Idx())) + ", " + Shape2String(pertoken);
+        const std::string reason =
+            "for x1 dtype " + ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype) +
+            ", the shapes of x1 and pertokenScale must match one of the quantization modes " +
+            QuantModeMapToString(x1QuantModeList->second);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "x1, pertokenScale", shapeValues.c_str(),
+                                               reason.c_str());
         return false;
     }
     return true;
@@ -545,7 +550,6 @@ bool QuantBatchMatmulV3TilingBase::SetQuantMode(const gert::Shape& scaleShape, c
     bool isFp8Hif8Input = inputParams_.aDtype == ge::DT_HIFLOAT8 || isFp8Input;
     if (!SetX1QuantMode(x1QuantMode, isFp8Hif8Input, pertokenShape) ||
         !SetX2QuantMode(x2QuantMode, isFp8Hif8Input, scaleShape)) {
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Get quantification of x1/x2 failed.");
         return false;
     }
     inputParams_.isPerChannel = x2QuantMode == BasicQuantMode::PERCHANNEL_MODE;
@@ -554,12 +558,13 @@ bool QuantBatchMatmulV3TilingBase::SetQuantMode(const gert::Shape& scaleShape, c
     inputParams_.isPertoken = x1QuantMode == BasicQuantMode::PERTOKEN_MODE;
     inputParams_.isMxPerGroup = x1QuantMode == BasicQuantMode::MX_PERGROUP_MODE && x1QuantMode == x2QuantMode;
     inputParams_.isPerBlock = x1QuantMode == BasicQuantMode::PERBLOCK_MODE;
+    const std::string quantModeValues = QuantModeToString(x1QuantMode) + ", " + QuantModeToString(x2QuantMode);
     OP_TILING_CHECK(
         !(inputParams_.isPerChannel || inputParams_.isDoubleScale || inputParams_.isPerTensor ||
           inputParams_.isPertoken || inputParams_.isMxPerGroup || inputParams_.isPerBlock),
-        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "Unexpected quantification, quantification of x1: %s, quantification of x2: %s",
-                              QuantModeToString(x1QuantMode).c_str(), QuantModeToString(x2QuantMode).c_str()),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "quantization mode of x1, quantization mode of x2",
+                                               quantModeValues.c_str(),
+                                               "the combination of quantization modes of x1 and x2 is not supported"),
         return false);
     return true;
 }
