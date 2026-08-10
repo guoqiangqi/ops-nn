@@ -159,13 +159,7 @@ class _FusedCrossEntropyLossWithMaxSumKernelCompose:
     def __init__(self, **kwargs):
         self.label_smoothing = kwargs.get("label_smoothing", 0.0)
 
-    def __call__(
-        self,
-        logits_max,
-        sum_exp_logits,
-        predicted_logits,
-        **kwargs
-    ):
+    def __call__(self, logits_max, sum_exp_logits, predicted_logits, **kwargs):
         vocab_parallel_logits = kwargs.get("vocab_parallel_logits")
         return _compute(
             logits_max, sum_exp_logits, predicted_logits, vocab_parallel_logits
@@ -178,13 +172,7 @@ class _FusedCrossEntropyLossWithMaxSumAclnnCompose:
     def __init__(self, **kwargs):
         self.label_smoothing = kwargs.get("labelSmoothing", 0.0)
 
-    def __call__(
-        self,
-        logitsMax,
-        sumExpLogits,
-        predictedLogits,
-        **kwargs
-    ):
+    def __call__(self, logitsMax, sumExpLogits, predictedLogits, **kwargs):
         vocabParallelLogitsOptional = kwargs.get("vocabParallelLogitsOptional")
         return _compute(
             logitsMax,
@@ -205,7 +193,7 @@ class FusedCrossEntropyLossWithMaxSumKernelSpec:
         weight=None,
         vocab_parallel_logits=None,
         label_smoothing=0.0,
-        **kwargs
+        **kwargs,
     ):
         outs = fused_cross_entropy_loss_with_max_sum_golden(
             logits_max,
