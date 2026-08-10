@@ -26,8 +26,8 @@ TILING_DATA_FIELD_DEF(int64_t, totalCoreNum);          // 核数
 TILING_DATA_FIELD_DEF(int64_t, ubSize);                // Ub字节数大小
 TILING_DATA_FIELD_DEF(int64_t, vfLen);                 // 寄存器长度
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);           // 实际使用的核数
-TILING_DATA_FIELD_DEF(int64_t, headCoreNum);           // 头核数
-TILING_DATA_FIELD_DEF(int64_t, tailCoreNum);           // 尾核数
+TILING_DATA_FIELD_DEF(int64_t, nBatch);                 // wide-N模式下每次CopyIn的N轴sub-block数，否则为0
+TILING_DATA_FIELD_DEF(int64_t, blockOrdering);          // 块线性化顺序：0=N轴最快(默认)，1=M轴最快
 TILING_DATA_FIELD_DEF(float, minScale);                // 最小缩放比例
 TILING_DATA_FIELD_DEF(float, dstTypeMax);              // 目标数据类型的最大值
 TILING_DATA_FIELD_DEF(int64_t, roundMode);             // 数据类型转换的模式
@@ -61,8 +61,8 @@ struct GroupedDynamicBlockQuantTilingParam {
     int64_t ubSize = 0;
     int64_t vfLen = 0;
     int64_t usedCoreNum = 0;
-    int64_t headCoreNum = 0;
-    int64_t tailCoreNum = 0;
+    int64_t nBatch = 0;                                  // wide-N模式下每次CopyIn的N轴sub-block数，否则为0
+    int64_t blockOrdering = 0;                           // 块线性化顺序：0=N轴最快(默认)，1=M轴最快
     float minScale = 0.0;
     float dstTypeMax = 0.0;
     int64_t roundMode = 0;
