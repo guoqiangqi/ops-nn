@@ -13,6 +13,7 @@
 
 import os
 import sys
+from typing import Any
 
 import torch
 
@@ -20,10 +21,36 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fmm_aclnn_golden import torch_fused_matmul_core
 
 
+def composite_path(torch: Any, x1: Any, x2: Any, x3: Any, alpha: Any, beta: Any) -> Any:
+    try:
+        accum = torch.bmm(x1, x2, out_dtype=torch.float32)
+    except (TypeError, RuntimeError):
+        # Some CPU PyTorch versions only expose out_dtype on accelerator backends.
+        accum = torch.bmm(x1.to(torch.float32), x2.to(torch.float32))
+    scaled_accum = torch.mul(accum, alpha)
+    scaled_x3 = torch.mul(x3, beta)
+    return torch.add(scaled_accum, scaled_x3)
+
+
 class TorchNpuFusedMatmulTestSpec:
     @staticmethod
-    def golden(x1, x2, *, bias=None, x3=None, fused_op_type="", **kwargs):
+    def golden(
+        x1,
+        x2,
+        *,
+        bias=None,
+        x3=None,
+        alpha=None,
+        beta=None,
+        fused_op_type="",
+        **kwargs,
+    ):
         """torch_npu.npu_fused_matmul: y = FUSED_OP(x1 @ x2 + bias, x3)."""
+        if fused_op_type == "add" and (alpha is not None or beta is not None):
+            alpha = 1.0 if alpha is None else alpha
+            beta = 1.0 if beta is None else beta
+            return composite_path(torch, x1, x2, x3, alpha, beta)
+
         out_dtype = torch.float32 if fused_op_type == "16cast32" else x1.dtype
         return torch_fused_matmul_core(
             x1,

@@ -590,8 +590,7 @@ static const aclTensor* BuildDirectFusedMatMulOutput(const aclTensor* x, const a
 static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
                                                     const aclTensor* x3, const aclTensor* alpha, const aclTensor* beta,
                                                     const aclTensor* y, MmOpInfo mmOpInfo, const char* fusedOpType,
-                                                    int8_t cubeMathType, bool hasNonDefaultScale,
-                                                    aclOpExecutor* executor)
+                                                    int8_t cubeMathType, bool hasScaleInput, aclOpExecutor* executor)
 {
     auto selfCastOut = x;
     bool selfCastRes = ContiguousAndCast(x, selfCastOut, mmOpInfo.shapeInfo.transposeX1,
@@ -636,7 +635,7 @@ static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const ac
         CHECK_RET(contiguousX3 != nullptr, nullptr);
     }
     int64_t innerPrecise = GetInnerPrecise(x, x2, x3, fusedOpType, cubeMathType);
-    const char* internalFusedOpType = hasNonDefaultScale ? FMM_WITH_SCALE_ADD_OP_TYPE : fusedOpType;
+    const char* internalFusedOpType = hasScaleInput ? FMM_WITH_SCALE_ADD_OP_TYPE : fusedOpType;
     return BuildDirectFusedMatMulOutput(selfCastOut, mat2CastOut, contiguousBias, contiguousX3, alpha, beta, y,
                                         mmOpInfo, internalFusedOpType, innerPrecise, executor);
 }
@@ -644,7 +643,7 @@ static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const ac
 static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
                                               const aclTensor* x3, const aclTensor* alpha, const aclTensor* beta,
                                               const aclTensor* y, const char* fusedOpType, int8_t cubeMathType,
-                                              bool hasNonDefaultScale, aclOpExecutor* executor)
+                                              bool hasScaleInput, aclOpExecutor* executor)
 {
     // 空tensor 处理，对于非16Cast32放开空tensor
     bool allowEmptyTensor = IsInSupportedOpTypes(fusedOpType, kSupportedEmptyTensorOpTypes);
@@ -678,7 +677,7 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
         }
     }
     return BuildDirectFusedMatMulGraph(x, x2, bias, x3, alpha, beta, y, mmOpInfo, fusedOpType, cubeMathType,
-                                       hasNonDefaultScale, executor);
+                                       hasScaleInput, executor);
 }
 
 const aclTensor* GetScaleOrDefault(const aclTensor* scaleOptional, DataType defaultDataType, aclOpExecutor* executor)
@@ -751,15 +750,15 @@ aclnnStatus aclnnFusedMatmulV2GetWorkspaceSize(const aclTensor* x1, const aclTen
     auto ret = CheckParams(x1, x2, bias, x3, alphaOptional, betaOptional, fusedOpType, cubeMathType, y);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    const bool hasNonDefaultScale = alphaOptional != nullptr || betaOptional != nullptr;
+    const bool hasScaleInput = alphaOptional != nullptr || betaOptional != nullptr;
 
     const aclTensor* alpha = GetScaleOrDefault(alphaOptional, x1->GetDataType(), uniqueExecutor.get());
     CHECK_RET(alpha != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const aclTensor* beta = GetScaleOrDefault(betaOptional, x1->GetDataType(), uniqueExecutor.get());
     CHECK_RET(beta != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto matmulOut = BuildFusedMatMulGraph(x1, x2, bias, x3, alpha, beta, y, fusedOpType, cubeMathType,
-                                           hasNonDefaultScale, uniqueExecutor.get());
+    auto matmulOut = BuildFusedMatMulGraph(x1, x2, bias, x3, alpha, beta, y, fusedOpType, cubeMathType, hasScaleInput,
+                                           uniqueExecutor.get());
     CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (matmulOut->IsEmpty()) {
         *workspaceSize = 0;
