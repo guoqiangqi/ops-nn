@@ -543,8 +543,9 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ScatterBoundary(
         uint32_t brcbDone = 0;
         while (brcbDone < totalRepeat) {
             uint32_t remaining = totalRepeat - brcbDone;
-            uint32_t curRepeat = remaining > ALIGNED_MAX_REPEAT ? ALIGNED_MAX_REPEAT :
-                                 (remaining + BRCB_ALIGN_REPEATS - 1) / BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
+            uint32_t curRepeat = remaining > ALIGNED_MAX_REPEAT ?
+                                     ALIGNED_MAX_REPEAT :
+                                     (remaining + BRCB_ALIGN_REPEATS - 1) / BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
             Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
                  scatterValLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
             brcbDone += curRepeat;
@@ -578,16 +579,16 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::CopyOutLast(int6
 
 // --- FillNegInfAndScatterTopK: fill output with -inf, then Brcb scatter top-k elements ---
 template <typename inputT, typename calT, typename outputT>
-__aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FillNegInfAndScatterTopK(
-    int64_t batchGmBase, int64_t sortedBase, int32_t kValue)
+__aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FillNegInfAndScatterTopK(int64_t batchGmBase,
+                                                                                         int64_t sortedBase,
+                                                                                         int32_t kValue)
 {
     constexpr uint32_t DATA_PER_BLOCK = BLOCK_BYTES / sizeof(inputT);
     constexpr uint32_t BRCB_ELEM_PER_REP = 8;
     constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
     constexpr uint32_t BRCB_ALIGN_REPEATS = BRCB_SRC_ALIGN / BRCB_ELEM_PER_REP;
     constexpr uint32_t MAX_BRCB_REPEAT = 255;
-    constexpr uint32_t ALIGNED_MAX_REPEAT =
-        (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
+    constexpr uint32_t ALIGNED_MAX_REPEAT = (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
 
     uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
     uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
@@ -602,8 +603,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FillNegInfAndSca
             Duplicate(cmpLogitsLocal.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, curLen);
         }
         VToMTE3Sync();
-        DataCopyPad(mGmOut_[gmOff], cmpLogitsLocal,
-                    {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0});
+        DataCopyPad(mGmOut_[gmOff], cmpLogitsLocal, {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0});
         MTE3ToMTE2Sync();
     }
 
@@ -667,8 +667,8 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FillNegInfAndSca
         while (brcbDone < totalRepeat) {
             uint32_t remaining = totalRepeat - brcbDone;
             uint32_t curRepeat = remaining > ALIGNED_MAX_REPEAT ?
-                                 ALIGNED_MAX_REPEAT :
-                                 (remaining + BRCB_ALIGN_REPEATS - 1) / BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
+                                     ALIGNED_MAX_REPEAT :
+                                     (remaining + BRCB_ALIGN_REPEATS - 1) / BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
             Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
                  scatterValLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
             brcbDone += curRepeat;
@@ -677,8 +677,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FillNegInfAndSca
 
         for (uint32_t idx = 0; idx < curLen; idx++) {
             int32_t lineIndex = scatterIdxLocal.GetValue(idx);
-            DataCopyPad(mGmOut_[batchGmBase + lineIndex],
-                        scatterAlignedLocal[idx * DATA_PER_BLOCK],
+            DataCopyPad(mGmOut_[batchGmBase + lineIndex], scatterAlignedLocal[idx * DATA_PER_BLOCK],
                         {1, (uint32_t)(sizeof(outputT)), 0, 0, 0});
         }
         MTE3ToSSync();
@@ -782,8 +781,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
             constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
             constexpr uint32_t BRCB_ALIGN_REPEATS = BRCB_SRC_ALIGN / BRCB_ELEM_PER_REP;
             constexpr uint32_t MAX_BRCB_REPEAT = 255;
-            constexpr uint32_t ALIGNED_MAX_REPEAT =
-                (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
+            constexpr uint32_t ALIGNED_MAX_REPEAT = (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
 
             uint32_t topKActual = vocabSize_ - kthStartIdx;
             int64_t topKStart = sortedBase + kthStartIdx;
@@ -860,9 +858,9 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
                 uint32_t brcbDone = 0;
                 while (brcbDone < totalRepeat) {
                     uint32_t remaining = totalRepeat - brcbDone;
-                    uint32_t curRepeat = remaining > ALIGNED_MAX_REPEAT ?
-                                         ALIGNED_MAX_REPEAT :
-                                         (remaining + BRCB_ALIGN_REPEATS - 1) / BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
+                    uint32_t curRepeat = remaining > ALIGNED_MAX_REPEAT ? ALIGNED_MAX_REPEAT :
+                                                                          (remaining + BRCB_ALIGN_REPEATS - 1) /
+                                                                              BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
                     Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
                          scatterValLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
                     brcbDone += curRepeat;
@@ -871,8 +869,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
 
                 for (uint32_t idx = 0; idx < curScLen; idx++) {
                     int32_t lineIndex = scatterIdxLocal.GetValue(idx);
-                    DataCopyPad(mGmOut_[batchGmBase + lineIndex],
-                                scatterAlignedLocal[idx * DATA_PER_BLOCK],
+                    DataCopyPad(mGmOut_[batchGmBase + lineIndex], scatterAlignedLocal[idx * DATA_PER_BLOCK],
                                 {1, (uint32_t)(sizeof(outputT)), 0, 0, 0});
                 }
                 MTE3ToSSync();
@@ -1046,7 +1043,8 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopPOpt()
 
         uint32_t firstIdx = vocabSize_;
         FindFirstIndex(sortedBase, firstIdx);
-        if (firstIdx >= vocabSize_) firstIdx = vocabSize_ - 1;
+        if (firstIdx >= vocabSize_)
+            firstIdx = vocabSize_ - 1;
 
         uint32_t survivorCount = vocabSize_ - firstIdx;
 
@@ -1056,8 +1054,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopPOpt()
             constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
             constexpr uint32_t BRCB_ALIGN_REPEATS = BRCB_SRC_ALIGN / BRCB_ELEM_PER_REP;
             constexpr uint32_t MAX_BRCB_REPEAT = 255;
-            constexpr uint32_t ALIGNED_MAX_REPEAT =
-                (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
+            constexpr uint32_t ALIGNED_MAX_REPEAT = (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
 
             uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
             uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
@@ -1094,9 +1091,9 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopPOpt()
                 uint32_t brcbDone = 0;
                 while (brcbDone < totalRepeat) {
                     uint32_t remaining = totalRepeat - brcbDone;
-                    uint32_t curRepeat = remaining > ALIGNED_MAX_REPEAT ?
-                                         ALIGNED_MAX_REPEAT :
-                                         (remaining + BRCB_ALIGN_REPEATS - 1) / BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
+                    uint32_t curRepeat = remaining > ALIGNED_MAX_REPEAT ? ALIGNED_MAX_REPEAT :
+                                                                          (remaining + BRCB_ALIGN_REPEATS - 1) /
+                                                                              BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
                     Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
                          scatterValLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
                     brcbDone += curRepeat;
@@ -1105,8 +1102,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopPOpt()
 
                 for (uint32_t idx = 0; idx < curScLen; idx++) {
                     int32_t lineIndex = scatterIdxLocal.GetValue(idx);
-                    DataCopyPad(mGmOut_[batchGmBase + lineIndex],
-                                scatterAlignedLocal[idx * DATA_PER_BLOCK],
+                    DataCopyPad(mGmOut_[batchGmBase + lineIndex], scatterAlignedLocal[idx * DATA_PER_BLOCK],
                                 {1, (uint32_t)(sizeof(outputT)), 0, 0, 0});
                 }
                 MTE3ToSSync();
