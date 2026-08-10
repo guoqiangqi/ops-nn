@@ -12,7 +12,21 @@
 
 import numpy as np
 
-__golden__ = {"kernel": {"ctc_loss_v2": "ctc_loss_v2_golden"}}
+__golden__ = {"kernel": {"ctc_loss_v2": "ctc_loss_v2_golden"},
+              "aclnn": {"aclnnCtcLoss": "aclnn_ctc_loss_golden"}}
+
+
+def aclnn_ctc_loss_golden(logProbs, targets, inputLengths, targetlengths, blank=0,
+                          zeroInfinity=False, negLogLikelihoodOut=None, logAlphaOut=None, **kwargs):
+    import torch
+    if logProbs.dtype == torch.float16 or logProbs.dtype == torch.bfloat16:
+        logProbs = logProbs.to(torch.float32)
+    if targets.dtype != torch.int64:
+        targets = targets.to(torch.int64)
+    loss, log_alpha = torch.ops.aten._ctc_loss(
+        logProbs, targets, tuple(inputLengths), tuple(targetlengths),
+        blank, zeroInfinity)
+    return [loss, log_alpha]
 
 
 def ctc_loss_v2_golden(log_probs, targets, input_lengths, target_lengths, *,
