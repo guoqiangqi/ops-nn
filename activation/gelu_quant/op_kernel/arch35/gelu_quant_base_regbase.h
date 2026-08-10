@@ -168,13 +168,13 @@ __aicore__ inline void GeluQuantBase::GeluV2ErfPost(LocalTensor<float>& dst, Loc
         for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
             mask = MicroAPI::UpdateMask<float, MicroAPI::RegTraitNumOne>(count);
             // OpCopyIn
-            MicroAPI::DataCopy(vregInput1, (__ubuf__ float*)(src1Addr + loopIdx * vlSize));
-            MicroAPI::DataCopy(vregInput2, (__ubuf__ float*)(src2Addr + loopIdx * vlSize));
+            MicroAPI::LoadAlign(vregInput1, (__ubuf__ float*)(src1Addr + loopIdx * vlSize));
+            MicroAPI::LoadAlign(vregInput2, (__ubuf__ float*)(src2Addr + loopIdx * vlSize));
             MicroAPI::Adds(vregInputAdds, vregInput2, (float)1.0, mask);
             MicroAPI::Muls(vregInputMuls, vregInput1, (float)0.5, mask);
             MicroAPI::Mul(vregOutput, vregInputAdds, vregInputMuls, mask);
             // OpCopyOut
-            MicroAPI::DataCopy((__ubuf__ float*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
+            MicroAPI::StoreAlign((__ubuf__ float*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
         }
     }
 #endif
@@ -203,7 +203,7 @@ __aicore__ inline void GeluQuantBase::ComputeGeluTanh(const LocalTensor<T>& src,
             for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
                 mask = MicroAPI::UpdateMask<float, MicroAPI::RegTraitNumOne>(count);
                 // OpCopyIn
-                MicroAPI::DataCopy(vregInput, (__ubuf__ float*)(srcAddr + loopIdx * vlSize));
+                MicroAPI::LoadAlign(vregInput, (__ubuf__ float*)(srcAddr + loopIdx * vlSize));
                 MicroAPI::Mul(vregInputSqr, vregInput, vregInput, mask);
                 MicroAPI::Mul(vregInputCub, vregInputSqr, vregInput, mask);
                 MicroAPI::Axpy(vregInputCub, vregInput, TANH_APPROX_FACTOR, mask);
@@ -213,7 +213,7 @@ __aicore__ inline void GeluQuantBase::ComputeGeluTanh(const LocalTensor<T>& src,
                 MicroAPI::Div(vregOutput, vregInput, vregInputCub, mask);
 
                 // OpCopyOut
-                MicroAPI::DataCopy((__ubuf__ float*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
+                MicroAPI::StoreAlign((__ubuf__ float*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
             }
         }
     } else {
@@ -235,7 +235,7 @@ __aicore__ inline void GeluQuantBase::ComputeGeluTanh(const LocalTensor<T>& src,
                 MicroAPI::Div(vregOutput, vregInput, vregInputCub, mask);
 
                 // OpCopyOut
-                MicroAPI::DataCopy((__ubuf__ float*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
+                MicroAPI::StoreAlign((__ubuf__ float*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
             }
         }
     }
