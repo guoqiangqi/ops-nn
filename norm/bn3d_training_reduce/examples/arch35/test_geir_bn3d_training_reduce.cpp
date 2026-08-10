@@ -12,8 +12,10 @@
  * \file test_geir_bn3d_training_reduce.cpp
  * \brief BN3DTrainingReduce 图模式（GE IR）调用样例。
  *
- * 用法：test_geir_bn3d_training_reduce [fp32|fp16|bf16] [NCDHW|NCHW]
- * 默认 fp32 + NCDHW。样例内置 CPU 参考值比对，能直接暴露两类典型错误：
+ * 用法：test_geir_bn3d_training_reduce [fp32|fp16|bf16] [rank5|rank4|rank3|rank2|NxCx...]
+ * 默认 fp32 + rank5。第二参数亦可直接给自定义 shape（如 4x64x2x2x8192）以驱动特定 tiling 分支。
+ * origin format 恒为 NCDHW（支持 rank 2~5），storage format 交由 GE 选择。
+ * 样例内置 CPU 参考值比对，能直接暴露两类典型错误：
  *   - sum 与 square_sum 接反；
  *   - square_sum 被实现成 (Σx)² 而不是 Σ(x²)。
  */
@@ -206,13 +208,37 @@ int main(int argc, char* argv[])
             xDtype = DT_FLOAT;
         }
     }
+    // origin format 恒为 NCDHW：C 轴语义只由 origin format 决定，而 NCDHW 覆盖 rank 2~5。
+    // origin NCHW 不构造用例——canndev 的两版 InferShape（legacy reduce_ops.cc 与 runtime
+    // bn_3d_training.cc）都只认 NDHWC / NCDHW / NDC1HWC0，origin NCHW 一律 GRAPH_FAILED。
+    // op_info 中的 NCHW 行是留给 GE 的 storage format 选择的；实测 rank 4 时 GE 仍选 NCDHW
+    // （见 PreRunAfterBuild dump 中该节点 layout="NCDHW"），故本样例不覆盖 NCHW kernel 行。
     if (argc > 2) {
-        string fmt = argv[2];
-        if (fmt == "NCHW") {
-            xFormat = FORMAT_NCHW;
+        string rank = argv[2];
+        if (rank == "rank4") {
             xShape = {2, 3, 8, 8};
+        } else if (rank == "rank3") {
+            xShape = {2, 3, 16};
+        } else if (rank == "rank2") {
+            xShape = {2, 3};
+        } else if (rank.find('x') != string::npos) {
+            // 自定义 shape，形如 4x64x2x2x8192：用于驱动 tiling 的分支（多核分通道、
+            // R0 全载 nTile>1 的跨 N 跳搬、以及单行 R0 放不下时的 sub-R 分块）。
+            xShape.clear();
+            size_t pos = 0;
+            string s = rank;
+            while (pos <= s.size()) {
+                size_t next = s.find('x', pos);
+                string tok = (next == string::npos) ? s.substr(pos) : s.substr(pos, next - pos);
+                if (!tok.empty()) {
+                    xShape.push_back(std::stoll(tok));
+                }
+                if (next == string::npos) {
+                    break;
+                }
+                pos = next + 1;
+            }
         } else {
-            xFormat = FORMAT_NCDHW;
             xShape = {2, 3, 4, 4, 8};
         }
     }
