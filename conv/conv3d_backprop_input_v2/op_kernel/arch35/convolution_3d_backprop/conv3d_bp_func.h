@@ -787,6 +787,7 @@ struct Init {
                                        const bool hasBias)
     {
         self->ctx.hasBias_ = hasBias;
+        // kernel侧通过ctx持有tiling指针，供后续全流程访问，避免向kernel内部逐层传递引用
         self->ctx.tiling_ = &(tiling);
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(true);
