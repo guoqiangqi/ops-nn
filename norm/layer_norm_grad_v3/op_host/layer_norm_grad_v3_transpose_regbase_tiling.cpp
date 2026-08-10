@@ -174,10 +174,8 @@ ge::graphStatus LayerNormGradV3TransposeRegBaseTiling::BackwardKernelTiling()
         NAlign = ops::CeilAlign(col, static_cast<int64_t>(B16_BLOCK_ALIGN_NUM));
     }
 
-    int64_t ubSizeFloat = static_cast<int64_t>(commonParams.ubSizePlatForm) / static_cast<int64_t>(FLOAT_SIZE);
-
-    int64_t MMax = (ubSizeFloat - static_cast<int64_t>(CONST_SIX) * NAlign) /
-                   (static_cast<int64_t>(24) * NAlign + static_cast<int64_t>(CONST_EIGHT));
+    int64_t MMax = (static_cast<int64_t>(commonParams.ubSizePlatForm) - 4 * NAlign) /
+                   (28 * NAlign + 28);
     if (MMax < M_TILE_MIN_SIZE) {
         OP_LOGI(context_->GetNodeName(),
                 "Transpose RegBase backward is not capable. MMax: %ld < %ld, col: %ld, ubSize: %luB",
@@ -185,10 +183,7 @@ ge::graphStatus LayerNormGradV3TransposeRegBaseTiling::BackwardKernelTiling()
         return ge::GRAPH_PARAM_INVALID;
     }
 
-    int64_t MAlignUnit = static_cast<int64_t>(B32_BLOCK_ALIGN_NUM);
-    if (commonParams.dyDtype == ge::DT_FLOAT16 || commonParams.dyDtype == ge::DT_BF16) {
-        MAlignUnit = static_cast<int64_t>(B16_BLOCK_ALIGN_NUM);
-    }
+    int64_t MAlignUnit = static_cast<int64_t>(B16_BLOCK_ALIGN_NUM);
     int64_t MAlign = ops::FloorAlign(MMax, MAlignUnit);
     if (MAlign < M_TILE_MIN_SIZE) {
         MAlign = M_TILE_MIN_SIZE;
@@ -210,8 +205,6 @@ ge::graphStatus LayerNormGradV3TransposeRegBaseTiling::BackwardKernelTiling()
     int64_t mLoopTail = blockTail / MAlign;
     int64_t mTailTail = blockTail - mLoopTail * MAlign;
 
-    float coefficient = static_cast<float>(1.0) / static_cast<float>(col);
-
     td_.set_transposeNfactorBlockAligned(NAlign);
     td_.set_transposeMfactorBlockAligned(MAlign);
     td_.set_transposeMAlign(MAlign);
@@ -222,7 +215,6 @@ ge::graphStatus LayerNormGradV3TransposeRegBaseTiling::BackwardKernelTiling()
     td_.set_transposeMTailMain(mTailMain);
     td_.set_transposeMTailTail(mTailTail);
     td_.set_transposeBlockDim(blockDim);
-    td_.set_transposeCoefficient(coefficient);
 
     return ge::GRAPH_SUCCESS;
 }
