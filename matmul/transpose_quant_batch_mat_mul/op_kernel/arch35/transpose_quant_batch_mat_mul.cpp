@@ -13,10 +13,13 @@
  * \brief
  */
 #include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
+#include "../../quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "transpose_quant_batch_mat_mul_tiling_key.h"
 #include "transpose_quant_batch_mat_mul_asw_kernel_advanced.h"
 #include "transpose_quant_batch_mat_mul_tiling_key_public.h"
 #include "transpose_quant_batch_mat_mul_asw_block_advanced.h"
+#include "tensor_api/tensor.h"
+#include "tqbmm_mx_tensor_api_blaze.h"
 
 using namespace TransposeQuantBatchMatMulAdvanced;
 
@@ -57,6 +60,18 @@ constexpr MatmulConfig MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG = GetMDLConfig(false, fa
         op.Process();                                                                                         \
     } while (0)
 
+#define TQBMM_MX_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout)                       \
+    do {                                                                            \
+        if ASCEND_IS_AIC {                                                          \
+            GET_TILING_DATA_WITH_STRUCT(                                            \
+                DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData,       \
+                reinterpret_cast<uintptr_t>(tilingGM));                             \
+            TqbmmMxTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout,  \
+                                   cLayout>(aGM, bGM, x2_scaleGM, biasGM,          \
+                                            x1_scaleGM, cGM, &tilingData);         \
+        }                                                                           \
+    } while (0)
+
 template <int8_t PERM_X1, int8_t PERM_X2, int8_t BATCH_SPLIT, int8_t PRECISION_MODE>
 __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR x1_scaleGM,
                                                          GM_ADDR x2_scaleGM, GM_ADDR cGM, GM_ADDR workspaceGM,
@@ -66,22 +81,28 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
     constexpr bool bTran = (PERM_X2 == 1);
     TPipe pipe;
     GM_ADDR user = GetUserWorkspace(workspaceGM);
-    REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
-    GET_TILING_DATA(tilingData, tilingGM);
-    if constexpr (sizeof(DTYPE_X2_SCALE) == sizeof(uint64_t)) {
-        TQBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8),
-                                      TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswKernel,
-                                      TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswBlock,
-                                      MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
-    } else if constexpr (sizeof(DTYPE_X2_SCALE) == sizeof(float)) {
-        TQBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_FP8),
-                                      TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswKernel,
-                                      TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswBlock,
-                                      MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
-    } else if constexpr (sizeof(DTYPE_X2_SCALE) == sizeof(uint8_t)) {
-        TQBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_MXFP8),
-                                      TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswKernel,
-                                      TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswBlock,
-                                      MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
+    if constexpr (PRECISION_MODE == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_MXFP8) ||
+                  PRECISION_MODE == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_MXFP4)) {
+        if constexpr (PERM_X2 == 0) {
+            TQBMM_MX_BLAZE_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn,
+                                      AscendC::Te::NDExtLayoutPtn);
+        } else {
+            TQBMM_MX_BLAZE_IMPL_CLASS(AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn,
+                                      AscendC::Te::NDExtLayoutPtn);
+        }
+    } else {
+        REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
+        GET_TILING_DATA(tilingData, tilingGM);
+        if constexpr (sizeof(DTYPE_X2_SCALE) == sizeof(uint64_t)) {
+            TQBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8),
+                                          TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswKernel,
+                                          TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswBlock,
+                                          MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
+        } else {
+            TQBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_FP8),
+                                          TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswKernel,
+                                          TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswBlock,
+                                          MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
+        }
     }
 }
