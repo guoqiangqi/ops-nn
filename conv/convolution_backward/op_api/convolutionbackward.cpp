@@ -925,7 +925,7 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor* input, const ac
         OP_LOGD("conv3ddw: enableHf32 is: %d, useHf32 is %ld", enableHf32, useHf32);
         ret = ADD_TO_LAUNCHER_LIST_AICORE(
             Conv3DBackpropFilterV2, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-            OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, enableHf32, paddingString, useHf32, outputPadding),
+            OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, enableHf32, outputPadding, paddingString, useHf32),
             OP_MODE(execMode));
         OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
                                              "Conv3DBackpropFilterV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
@@ -933,9 +933,9 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor* input, const ac
         if (outputPadding != nullptr && outputPadding->Size() > 0) {
             for (size_t i = 0; i < outputPadding->Size(); i++) {
                 OP_CHECK((*outputPadding)[i] == 0,
-                    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                        "Conv3DBackpropFilter (non-V2) does not support non-zero output_padding."),
-                    return ACLNN_ERR_PARAM_INVALID);
+                         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                                 "Conv3DBackpropFilter (non-V2) does not support non-zero output_padding."),
+                         return ACLNN_ERR_PARAM_INVALID);
             }
         }
         ret = ADD_TO_LAUNCHER_LIST_AICORE(
@@ -982,8 +982,8 @@ const aclTensor* Conv3DBackpropFilterFp322Fp32(const aclTensor* input, const acl
 // fp32输入fp32输出, 使用HF32计算
 const aclTensor* Conv3DBackpropFilterHf32(const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop,
                                           const aclIntArray* stride, const aclIntArray* padding,
-                                          const aclIntArray* dilation, int groups,
-                                          const aclIntArray* outputPadding, aclOpExecutor* executor)
+                                          const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+                                          aclOpExecutor* executor)
 {
     L0_DFX(Conv3DBackpropFilterHf32, input, weight, outBackprop, stride, padding, dilation, groups);
     int64_t useHf32 = 0x40;
@@ -1370,8 +1370,8 @@ const aclTensor* Conv3DBackpropInput(ConvolutionBackwardInputTensor& inputTensor
     auto output = executor->AllocTensor(inputTensor.input->GetDataType(), outputFormat,
                                         inputTensor.input->GetOriginalFormat());
     OP_CHECK(Conv3DBackpropInputWithFlag(inputTensor.input, inputTensor.weight, inputTensor.gradOutput, params.stride,
-                                         params.padding, params.dilation, params.groups, useHf32,
-                                         output, executor, adptParams) == ACLNN_SUCCESS,
+                                         params.padding, params.dilation, params.groups, useHf32, output, executor,
+                                         adptParams) == ACLNN_SUCCESS,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInput fail due to Conv3DBackpropInputWithFlag error."),
              return nullptr);
     return output;
