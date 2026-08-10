@@ -41,9 +41,9 @@ static void SetConstInput(size_t const_index, ge::DataType dtype, T* const_data,
     std::unique_ptr<uint8_t[]> input_tensor_holder = std::unique_ptr<uint8_t[]>(
         new uint8_t[sizeof(gert::Tensor) + sizeof(T) * data_size]);
     auto input_tensor = reinterpret_cast<gert::Tensor*>(input_tensor_holder.get());
-    // orig_input_shape is a 5D tensor in the arch35 tiling; its data holds the [N,C,D,H,W] values.
-    gert::Tensor tensor({{1, 1, 1, 1, data_size}, {1, 1, 1, 1, data_size}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}},
-                        gert::kFollowing, dtype, nullptr);
+    // orig_input_shape is a 1D tensor whose data holds the shape values ([N,C,D,H,W] or [C,D,H,W]).
+    gert::Tensor tensor({{data_size}, {data_size}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kFollowing, dtype,
+                        nullptr);
     std::memcpy(input_tensor, &tensor, sizeof(gert::Tensor));
     auto tensor_data = reinterpret_cast<T*>(input_tensor + 1);
     for (int64_t i = 0; i < data_size; i++) {
@@ -101,9 +101,10 @@ static gert::TilingContext* RunTiling(const vector<int64_t>& origInput, const ge
         shape_data[i] = static_cast<int32_t>(origInput[i]);
     }
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
-    SetConstInput(0, DT_INT32, shape_data, 5, const_tensors);
+    SetConstInput(0, DT_INT32, shape_data, static_cast<int64_t>(origInput.size()), const_tensors);
 
-    gert::StorageShape input_0 = {{1, 1, 1, 1, 5}, {1, 1, 1, 1, 5}};
+    gert::StorageShape input_0 = {{static_cast<int64_t>(origInput.size())},
+                                  {static_cast<int64_t>(origInput.size())}};
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
                       .NodeIoNum(2, 1)
@@ -200,6 +201,16 @@ TEST_F(AvgPool3DGradTiling, simt_ncdhw_fp16)
     gert::StorageShape gradsShape = {{2, 8, 2, 2, 2}, {2, 8, 2, 2, 2}};
     gert::StorageShape outputShape = {{2, 8, 8, 8, 8}, {2, 8, 8, 8, 8}};
     RunTiling(origInput, gradsShape, outputShape, {4, 4, 4}, {4, 4, 4}, {0, 0, 0}, false, true, 0, "NCDHW",
+              ge::DT_FLOAT16, 2306);
+}
+
+TEST_F(AvgPool3DGradTiling, simt_cdhw_fp16)
+{
+    // 4D (CDHW) input on arch35: orig_input_shape = [C,D,H,W].
+    vector<int64_t> origInput = {8, 8, 8, 8};
+    gert::StorageShape gradsShape = {{8, 4, 4, 4}, {8, 4, 4, 4}};
+    gert::StorageShape outputShape = {{8, 8, 8, 8}, {8, 8, 8, 8}};
+    RunTiling(origInput, gradsShape, outputShape, {2, 2, 2}, {2, 2, 2}, {0, 0, 0}, false, true, 0, "NCDHW",
               ge::DT_FLOAT16, 2306);
 }
 
