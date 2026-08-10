@@ -118,16 +118,6 @@ bool FusedMatMulV2BatchAswBasicTiling::IsCapable()
     return CheckOptionalScalar(ALPHA_INDEX) && CheckOptionalScalar(BETA_INDEX);
 }
 
-ge::graphStatus FusedMatMulV2BatchAswBasicTiling::DoOpTiling()
-{
-    const ge::graphStatus status = BatchMatMulV3AswBasicTiling::DoOpTiling();
-    if (status != ge::GRAPH_SUCCESS) {
-        return status;
-    }
-
-    return ge::GRAPH_SUCCESS;
-}
-
 uint64_t FusedMatMulV2BatchAswBasicTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(
