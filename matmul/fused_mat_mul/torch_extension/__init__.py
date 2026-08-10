@@ -8,6 +8,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["fused_matmul"]
+__all__ = ["fused_matmul", "fused_mat_mul"]
 
 from .fused_matmul import fused_matmul
+
+fused_mat_mul = fused_matmul

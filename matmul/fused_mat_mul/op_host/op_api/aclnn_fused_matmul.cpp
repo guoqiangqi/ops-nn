@@ -681,16 +681,22 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
                                        hasNonDefaultScale, executor);
 }
 
-const aclTensor* GetScaleOrDefault(const aclTensor* scaleOptional, DataType defaultDataType, aclOpExecutor* executor)
+const aclTensor* GetScaleOrDefault(const aclTensor* scaleOptional, aclOpExecutor* executor)
 {
     if (scaleOptional != nullptr) {
-        return l0op::Contiguous(scaleOptional, executor);
+        auto scale = l0op::Contiguous(scaleOptional, executor);
+        CHECK_RET(scale != nullptr, nullptr);
+        if (scale->GetDataType() != DataType::DT_FLOAT) {
+            scale = l0op::Cast(scale, DataType::DT_FLOAT, executor);
+            CHECK_RET(scale != nullptr, nullptr);
+        }
+        return scale;
     }
     const aclScalar* defaultScalar = executor->AllocScalar(1.0F);
     if (defaultScalar == nullptr) {
         return nullptr;
     }
-    return executor->ConvertToTensor(defaultScalar, defaultDataType);
+    return executor->ConvertToTensor(defaultScalar, DataType::DT_FLOAT);
 }
 
 } // namespace
@@ -707,9 +713,9 @@ aclnnStatus aclnnFusedMatmulGetWorkspaceSize(const aclTensor* x1, const aclTenso
     auto ret = CheckParams(x1, x2, bias, x3, nullptr, nullptr, fusedOpType, cubeMathType, y);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    const aclTensor* alpha = GetScaleOrDefault(nullptr, x1->GetDataType(), uniqueExecutor.get());
+    const aclTensor* alpha = GetScaleOrDefault(nullptr, uniqueExecutor.get());
     CHECK_RET(alpha != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    const aclTensor* beta = GetScaleOrDefault(nullptr, x1->GetDataType(), uniqueExecutor.get());
+    const aclTensor* beta = GetScaleOrDefault(nullptr, uniqueExecutor.get());
     CHECK_RET(beta != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 构造fusedmatmul计算器
@@ -753,9 +759,9 @@ aclnnStatus aclnnFusedMatmulV2GetWorkspaceSize(const aclTensor* x1, const aclTen
 
     const bool hasNonDefaultScale = alphaOptional != nullptr || betaOptional != nullptr;
 
-    const aclTensor* alpha = GetScaleOrDefault(alphaOptional, x1->GetDataType(), uniqueExecutor.get());
+    const aclTensor* alpha = GetScaleOrDefault(alphaOptional, uniqueExecutor.get());
     CHECK_RET(alpha != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    const aclTensor* beta = GetScaleOrDefault(betaOptional, x1->GetDataType(), uniqueExecutor.get());
+    const aclTensor* beta = GetScaleOrDefault(betaOptional, uniqueExecutor.get());
     CHECK_RET(beta != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto matmulOut = BuildFusedMatMulGraph(x1, x2, bias, x3, alpha, beta, y, fusedOpType, cubeMathType,
