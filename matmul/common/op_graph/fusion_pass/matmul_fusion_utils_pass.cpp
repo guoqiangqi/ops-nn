@@ -197,9 +197,76 @@ bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node, const std::string& 
     return true;
 }
 
+void RecordOriginalNames(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse)
+{
+    std::vector<AscendString> originalNames;
+    std::vector<AscendString> originalTypes;
+    for (const auto& node : nodesBeforeFuse) {
+        std::vector<AscendString> existingNames;
+        if (node.GetAttr("_datadump_original_op_names", existingNames) == GRAPH_SUCCESS && !existingNames.empty()) {
+            originalNames.insert(originalNames.end(), existingNames.begin(), existingNames.end());
+        } else {
+            AscendString name;
+            if (node.GetName(name) == GRAPH_SUCCESS) {
+                originalNames.push_back(name);
+            }
+        }
+        std::vector<AscendString> existingTypes;
+        if (node.GetAttr("_datadump_original_op_types", existingTypes) == GRAPH_SUCCESS && !existingTypes.empty()) {
+            originalTypes.insert(originalTypes.end(), existingTypes.begin(), existingTypes.end());
+        } else {
+            AscendString type;
+            if (node.GetType(type) == GRAPH_SUCCESS) {
+                originalTypes.push_back(type);
+            }
+        }
+    }
+    if (originalNames.empty()) {
+        originalNames.emplace_back("");
+    }
+    if (originalTypes.empty()) {
+        originalTypes.emplace_back("");
+    }
+    bool isMultiOp = nodesBeforeFuse.size() > 1;
+    for (const auto& node : nodesAfterFuse) {
+        (void)node.SetAttr("_datadump_original_op_names", originalNames);
+        (void)node.SetAttr("_datadump_original_op_types", originalTypes);
+        (void)node.SetAttr("_datadump_is_multiop", isMultiOp);
+    }
+}
+
+void RecordOriginalOpAttrs(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse,
+                           const std::string& passName)
+{
+    std::vector<AscendString> opAttrs;
+    for (const auto& node : nodesBeforeFuse) {
+        AscendString name;
+        AscendString type;
+        if (node.GetName(name) == GRAPH_SUCCESS && node.GetType(type) == GRAPH_SUCCESS) {
+            opAttrs.push_back(name);
+            opAttrs.push_back(type);
+        }
+    }
+    std::vector<AscendString> passNames;
+    for (const auto& node : nodesBeforeFuse) {
+        std::vector<AscendString> existingPassNames;
+        if (node.GetAttr("_original_op_attrs_in_fusion_process", existingPassNames) == GRAPH_SUCCESS) {
+            passNames.insert(passNames.end(), existingPassNames.begin(), existingPassNames.end());
+        }
+    }
+    AscendString currentPassName(passName.c_str());
+    passNames.push_back(currentPassName);
+    for (const auto& node : nodesAfterFuse) {
+        (void)node.SetAttr("_original_op_attrs_map", opAttrs);
+        (void)node.SetAttr("_original_op_attrs_in_fusion_process", passNames);
+    }
+}
+
 void ReportFusion(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse,
                   CustomPassContext& passContext, const std::string& passName)
 {
+    RecordOriginalNames(nodesBeforeFuse, nodesAfterFuse);
+    RecordOriginalOpAttrs(nodesBeforeFuse, nodesAfterFuse, passName);
     if (ge::fusion::GraphFuseInspectorUtils::ReportFuse == nullptr) {
         return;
     }
