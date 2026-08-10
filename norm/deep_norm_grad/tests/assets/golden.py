@@ -329,7 +329,9 @@ def _torch_out(array, like, dtype=None):
         return array
     target_dtype = dtype or like.dtype
     if target_dtype == torch.bfloat16:
-        tensor = torch.as_tensor(np.asarray(array, dtype=np.float32), device=like.device)
+        tensor = torch.as_tensor(
+            np.asarray(array, dtype=np.float32), device=like.device
+        )
         return tensor.to(torch.bfloat16)
     return torch.as_tensor(np.asarray(array), device=like.device).to(target_dtype)
 
