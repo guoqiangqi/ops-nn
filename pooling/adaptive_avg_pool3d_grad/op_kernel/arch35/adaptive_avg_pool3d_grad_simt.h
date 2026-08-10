@@ -26,7 +26,10 @@
 using namespace AscendC;
 
 namespace AdaptiveAvgPool3dGradOp {
-constexpr static uint32_t THREAD_DIM = 1024;
+// The per-block thread count is a template parameter (THREADS) on each kernel
+// rather than a constant here, so that LAUNCH_BOUND always matches the width
+// the kernel is actually launched with. See TPL_THREAD_* in
+// adaptive_avg_pool3d_grad_struct.h.
 constexpr static uint32_t SIMT_PARAMS_NUM = 16;
 constexpr static uint32_t MAGIC_C_IDX = 0;
 constexpr static uint32_t MAGIC_IN_D_IDX = 2;
@@ -43,7 +46,7 @@ constexpr static uint32_t MAGIC_OSIZE_W_IDX = 12;
 constexpr static uint32_t LUT_MAX_ENTRIES = 8 * 1024;
 constexpr static uint32_t LUT_BUFFER_BYTES = 32 * 1024;
 
-template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
+template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST, uint32_t THREADS>
 class AdaptiveAvgPool3dGradSimt {
 public:
     __aicore__ inline AdaptiveAvgPool3dGradSimt(TPipe* pipe,
@@ -112,8 +115,8 @@ __simt_callee__ __aicore__ inline static DIV_T EndIndexOut2In(DIV_T outIdx, DIV_
     return CeilDivMul<DIV_T>(outIdx + 1, isize, osize - 1, magicOsize, shiftOsize);
 }
 
-template <typename VALUE_T, typename OFFSET_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGradNcdhw(
+template <typename VALUE_T, typename OFFSET_T, uint32_t THREADS>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNcdhw(
     __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const SimtDivT<OFFSET_T> nDims,
     const SimtDivT<OFFSET_T> cDims, const SimtDivT<OFFSET_T> inD, const SimtDivT<OFFSET_T> inH,
     const SimtDivT<OFFSET_T> inW, const SimtDivT<OFFSET_T> outD, const SimtDivT<OFFSET_T> outH,
@@ -197,8 +200,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
     }
 }
 
-template <typename VALUE_T, typename OFFSET_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGradNdhwc(
+template <typename VALUE_T, typename OFFSET_T, uint32_t THREADS>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNdhwc(
     __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const SimtDivT<OFFSET_T> nDims,
     const SimtDivT<OFFSET_T> cDims, const SimtDivT<OFFSET_T> inD, const SimtDivT<OFFSET_T> inH,
     const SimtDivT<OFFSET_T> inW, const SimtDivT<OFFSET_T> outD, const SimtDivT<OFFSET_T> outH,
@@ -320,8 +323,8 @@ __aicore__ inline static float LutReciprocal(DIV_T isize, DIV_T osize, DIV_T oi)
     return invK * (2.0f - static_cast<float>(kernelSize) * invK);
 }
 
-template <typename VALUE_T, typename OFFSET_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGradNcdhwLut(
+template <typename VALUE_T, typename OFFSET_T, uint32_t THREADS>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNcdhwLut(
     __ubuf__ OFFSET_T* simtParams, __ubuf__ uint32_t* lut, const __gm__ VALUE_T* gradY,
     const SimtDivT<OFFSET_T> nDims, const SimtDivT<OFFSET_T> cDims, const SimtDivT<OFFSET_T> inD,
     const SimtDivT<OFFSET_T> inH, const SimtDivT<OFFSET_T> inW, const SimtDivT<OFFSET_T> outD,
@@ -385,8 +388,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
     }
 }
 
-template <typename VALUE_T, typename OFFSET_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGradNdhwcLut(
+template <typename VALUE_T, typename OFFSET_T, uint32_t THREADS>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNdhwcLut(
     __ubuf__ OFFSET_T* simtParams, __ubuf__ uint32_t* lut, const __gm__ VALUE_T* gradY,
     const SimtDivT<OFFSET_T> nDims, const SimtDivT<OFFSET_T> cDims, const SimtDivT<OFFSET_T> inD,
     const SimtDivT<OFFSET_T> inH, const SimtDivT<OFFSET_T> inW, const SimtDivT<OFFSET_T> outD,
@@ -461,8 +464,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
 //       2 = W varies (outD == 1 && outH == 1).
 // The two degenerate axes have a single output point, so their receptive-field
 // spans are computed once per thread instead of once per inner-loop iteration.
-template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST, uint32_t AXIS>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGradSingleAxis(
+template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST, uint32_t AXIS, uint32_t THREADS>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSingleAxis(
     __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const SimtDivT<OFFSET_T> nDims,
     const SimtDivT<OFFSET_T> cDims, const SimtDivT<OFFSET_T> inD, const SimtDivT<OFFSET_T> inH,
     const SimtDivT<OFFSET_T> inW, const SimtDivT<OFFSET_T> outD, const SimtDivT<OFFSET_T> outH,
@@ -573,7 +576,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
     }
 }
 
-template <int64_t CHANNEL_LAST, typename VALUE_T, typename OFFSET_T>
+template <int64_t CHANNEL_LAST, typename VALUE_T, typename OFFSET_T, uint32_t THREADS>
 __aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* simtParams, __ubuf__ uint32_t* lut,
                                                              bool useLut, const __gm__ VALUE_T* gradY,
                                                              SimtDivT<OFFSET_T> nDims, SimtDivT<OFFSET_T> cDims,
@@ -583,37 +586,36 @@ __aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* 
                                                              __gm__ VALUE_T* gradX)
 {
     if (outH == 1 && outW == 1) {
-        asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, 0>>(
-            dim3(THREAD_DIM), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
+        asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, 0, THREADS>>(
+            dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if (outD == 1 && outW == 1) {
-        asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, 1>>(
-            dim3(THREAD_DIM), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
+        asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, 1, THREADS>>(
+            dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if (outD == 1 && outH == 1) {
-        asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, 2>>(
-            dim3(THREAD_DIM), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
+        asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, 2, THREADS>>(
+            dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if constexpr (CHANNEL_LAST == 1) {
         if (useLut) {
-            asc_vf_call<AdaptiveAvgPool3dGradNdhwcLut<VALUE_T, OFFSET_T>>(dim3(THREAD_DIM), simtParams, lut, gradY,
-                                                                          nDims, cDims, inD, inH, inW, outD, outH,
-                                                                          outW, gradX);
+            asc_vf_call<AdaptiveAvgPool3dGradNdhwcLut<VALUE_T, OFFSET_T, THREADS>>(
+                dim3(THREADS), simtParams, lut, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
         } else {
-            asc_vf_call<AdaptiveAvgPool3dGradNdhwc<VALUE_T, OFFSET_T>>(dim3(THREAD_DIM), simtParams, gradY, nDims,
-                                                                       cDims, inD, inH, inW, outD, outH, outW, gradX);
+            asc_vf_call<AdaptiveAvgPool3dGradNdhwc<VALUE_T, OFFSET_T, THREADS>>(
+                dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
         }
     } else {
         if (useLut) {
-            asc_vf_call<AdaptiveAvgPool3dGradNcdhwLut<VALUE_T, OFFSET_T>>(dim3(THREAD_DIM), simtParams, lut, gradY,
-                                                                          nDims, cDims, inD, inH, inW, outD, outH,
-                                                                          outW, gradX);
+            asc_vf_call<AdaptiveAvgPool3dGradNcdhwLut<VALUE_T, OFFSET_T, THREADS>>(
+                dim3(THREADS), simtParams, lut, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
         } else {
-            asc_vf_call<AdaptiveAvgPool3dGradNcdhw<VALUE_T, OFFSET_T>>(dim3(THREAD_DIM), simtParams, gradY, nDims,
-                                                                       cDims, inD, inH, inW, outD, outH, outW, gradX);
+            asc_vf_call<AdaptiveAvgPool3dGradNcdhw<VALUE_T, OFFSET_T, THREADS>>(
+                dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
         }
     }
 }
 
-template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
-__aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST>::Init(GM_ADDR yGrad, GM_ADDR xGrad)
+template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST, uint32_t THREADS>
+__aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST, THREADS>::Init(GM_ADDR yGrad,
+                                                                                                   GM_ADDR xGrad)
 {
     yGrad_.SetGlobalBuffer((__gm__ VALUE_T*)(yGrad));
     xGrad_.SetGlobalBuffer((__gm__ VALUE_T*)(xGrad));
@@ -621,8 +623,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST
     pipe_->InitBuffer(lutBuf_, LUT_BUFFER_BYTES);
 }
 
-template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
-__aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST>::Process()
+template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST, uint32_t THREADS>
+__aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST, THREADS>::Process()
 {
     using DIV_T = SimtDivT<OFFSET_T>;
 
@@ -724,7 +726,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST
     auto gradData = (__gm__ VALUE_T*)yGrad_.GetPhyAddr();
     auto outputData = (__gm__ VALUE_T*)xGrad_.GetPhyAddr();
 
-    LaunchAdaptiveAvgPool3dGradSimtKernel<CHANNEL_LAST, VALUE_T, OFFSET_T>(
+    LaunchAdaptiveAvgPool3dGradSimtKernel<CHANNEL_LAST, VALUE_T, OFFSET_T, THREADS>(
         (__ubuf__ OFFSET_T*)simtParam.GetPhyAddr(), (__ubuf__ uint32_t*)lutSpan.GetPhyAddr(), useLut, gradData, nDims,
         cDims, inD, inH, inW, outD, outH, outW, outputData);
 }
