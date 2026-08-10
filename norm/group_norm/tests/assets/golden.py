@@ -25,7 +25,9 @@ def group_norm_golden(x, gamma, beta, *, num_groups, eps=1e-4, **kwargs):
 
     if x.size == 0:
         if batch != 0 or channel == 0:
-            raise ValueError("empty x is supported only when N is 0 and C is greater than 0")
+            raise ValueError(
+                "empty x is supported only when N is 0 and C is greater than 0"
+            )
         y = np.empty_like(x)
         stats = np.empty(group_shape, dtype=output_dtype)
         return y, stats, stats.copy()

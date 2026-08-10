@@ -202,7 +202,9 @@ def generate(output_path):
         index += 1
     for i, (shape, groups, dtype) in enumerate(empty_batch_cases()):
         rows.append(
-            make_case(index, shape, groups, dtype, "empty_batch_key1100", 1e-4, i % 2 == 0)
+            make_case(
+                index, shape, groups, dtype, "empty_batch_key1100", 1e-4, i % 2 == 0
+            )
         )
         index += 1
 
