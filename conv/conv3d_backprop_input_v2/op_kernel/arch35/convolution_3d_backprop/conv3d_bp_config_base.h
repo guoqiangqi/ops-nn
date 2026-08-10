@@ -100,6 +100,41 @@ struct Conv3dConfig {
     bool enableC04Flag = false;
 };
 
+// Direct FZ 的生产实例仍以 NCDHW 作为逻辑 format，因此必须使用 B1 模板态识别物理布局。
+__aicore__ inline constexpr bool IsDirectFzLoadB1(uint8_t loadB1Condition)
+{
+    return loadB1Condition == TPL_FZ_GM_TO_L1;
+}
+
+// 普通 GM→L1 和 Direct FZ GM→L1 都表示 Hk/Wk 完整加载。
+__aicore__ inline constexpr bool IsFullKernelGmToL1(uint8_t loadB1Condition)
+{
+    return loadB1Condition == TPL_GM_TO_L1 || IsDirectFzLoadB1(loadB1Condition);
+}
+
+// 只有未预排布的 ENLARGE group 权重需要 AIV 运行时 transdata。
+__aicore__ inline constexpr bool NeedRuntimeGroupTransdata(uint8_t groupMode, uint8_t loadB1Condition)
+{
+    return groupMode == TPL_GROUP_MODE_ENLARGE && !IsDirectFzLoadB1(loadB1Condition);
+}
+
+static_assert(IsDirectFzLoadB1(TPL_FZ_GM_TO_L1), "Direct FZ marker must be recognized");
+static_assert(!IsDirectFzLoadB1(TPL_GM_TO_L1), "Normal GM to L1 must not be recognized as Direct FZ");
+static_assert(IsFullKernelGmToL1(TPL_GM_TO_L1), "Normal GM to L1 must load the full kernel");
+static_assert(IsFullKernelGmToL1(TPL_FZ_GM_TO_L1), "Direct FZ must load the full kernel");
+static_assert(!IsFullKernelGmToL1(TPL_GM_TO_L1_NO_HK), "Hk tiling must not be a full-kernel load");
+static_assert(!IsFullKernelGmToL1(TPL_GM_TO_L1_NO_HK_WK), "HkWk tiling must not be a full-kernel load");
+static_assert(!NeedRuntimeGroupTransdata(TPL_GROUP_MODE_ENLARGE, TPL_FZ_GM_TO_L1),
+              "Direct FZ must bypass runtime group transdata");
+static_assert(NeedRuntimeGroupTransdata(TPL_GROUP_MODE_ENLARGE, TPL_GM_TO_L1),
+              "Normal enlarged group weight must preserve runtime group transdata");
+
+template <class Intf>
+__aicore__ inline constexpr bool NeedRuntimeGroupTransdata()
+{
+    return NeedRuntimeGroupTransdata(Intf::conv3dConfig.groupMode, Intf::conv3dConfig.loadB1Condition);
+}
+
 // 该函数提供默认的模板参数，完成最基本的算子功能场景，尽量泛化
 __aicore__ constexpr Conv3dConfig GetDefaultConfig()
 {

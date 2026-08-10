@@ -908,8 +908,10 @@ __aicore__ inline void DataCopyCastVecToOutput(Intf* self, const GlobalTensor<ty
         DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(
             output[dstOffset], self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::DstT>(), mte3Param);
     } else {
+        // castVecTensor_ 中保存最终输出表示。ConvBpContext 中 SrcT 是 filter 类型，A16W8 场景下与 DstT 不同，
+        // 此处若使用 SrcT，会把 INT8 字节写入 FP16 输出张量。
         DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(
-            output[dstOffset], self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
+            output[dstOffset], self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::DstT>(), mte3Param);
     }
 #endif
 }
@@ -954,7 +956,8 @@ __aicore__ inline void CastToDstType(Intf* self, const GlobalTensor<typename Int
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
 
         // fp32 cast to Dst Type
-        Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), self->ctx.castVecTensor_,
+        // 转换目标必须是输出类型；SrcT 表示 filter 类型，不能作为 A16W8 的转换目标。
+        Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::DstT>(), self->ctx.castVecTensor_,
              RoundMode::CAST_RINT, self->ctx.baseUseM_ * self->ctx.baseUseN_);
 
         event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -1012,7 +1015,8 @@ __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf* self, const GlobalTensor<t
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
 
             // fp32 → DstT cast
-            Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), self->ctx.castVecTensor_,
+            // workspace 累加结果为 FP32，必须转换为输出数据类型，而不是 filter 数据类型。
+            Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::DstT>(), self->ctx.castVecTensor_,
                  std::is_same<typename Intf::DstT, hifloat8_t>::value ? RoundMode::CAST_ROUND : RoundMode::CAST_RINT,
                  curSegM * self->ctx.baseUseN_);
 
@@ -1599,8 +1603,10 @@ __aicore__ inline void InitUbByteSize(Intf* self)
         } else {
             self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, UB_SIZE);
         }
-    } else if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+    } else if constexpr (Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>()) {
         if ASCEND_IS_AIV_SCALAR {
+            // 这些 UB tensor 仅用于将未预重排的 group 权重转换为块对角 NZ。
+            // 预重排 FRACTAL_Z 跳过该分支，因此不受此处 UB 容量限制。
             constexpr uint32_t GROUP_UB_BUF_SIZE = (UB_SIZE - AscendC::VECTOR_REG_WIDTH) / HALF_FACTOR;
             self->ctx.pipe_.InitBuffer(self->ctx.ndVecBuf_, GROUP_UB_BUF_SIZE);
             self->ctx.pipe_.InitBuffer(self->ctx.nzVecBuf_, GROUP_UB_BUF_SIZE);
@@ -1629,7 +1635,8 @@ __aicore__ inline void CrossCoreSetHead(Intf* self)
 {
 #ifndef __CCE_KT_TEST__
     if ASCEND_IS_AIC_SCALAR {
-        if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+        if constexpr (Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>()) {
+            // 只为运行时 group 权重转换使用的 AIC/AIV 握手设置初始信号。
             CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_V>(self, FLAG_MTE1_ID_2);
 #if __CUBE_VECTOR_FUSION_ONLY__
             if (self->ctx.tiling_->bl1Pbuffer > 1) {
@@ -1646,7 +1653,8 @@ __aicore__ inline void CrossCoreWaitTail(Intf* self)
 {
 #ifndef __CCE_KT_TEST__
     if ASCEND_IS_AIV_SCALAR {
-        if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+        if constexpr (Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>()) {
+            // FRACTAL_Z 直搬通路没有 Vector 生产者，不能等待该同步信号。
             if (GetSubBlockIdx() == 0) {
                 CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_V>(self, FLAG_MTE1_ID_2);
 #if __CUBE_VECTOR_FUSION_ONLY__
