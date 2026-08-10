@@ -43,7 +43,7 @@ repos:
         exclude: ^build/|tests/third_party/
 
   # Python 代码检查
-  - repo: https://github.com/astral-sh/ruff-pre-commit
+  - repo: https://gitcode.com/gh_mirrors/ru/ruff-pre-commit
     rev: v0.14.14
     hooks:
       - id: ruff-check
