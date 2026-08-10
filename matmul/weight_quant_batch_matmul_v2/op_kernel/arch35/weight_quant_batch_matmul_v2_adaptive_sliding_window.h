@@ -26,7 +26,7 @@
 #endif
 #include "lib/matmul_intf.h"
 #include "weight_quant_batch_matmul_v2_kernel_util.h"
-#include "weight_quant_batch_matmul_v2_low_level_matmul.h"
+#include "weight_quant_batch_matmul_v2_asw_custom_mmad.h"
 #include "../tool.h"
 
 #define LOCAL_TEMPLATE_CLASS_PARAMS                                                                        \
@@ -52,13 +52,7 @@ using AscendC::TBuf;
 using AscendC::TPipe;
 using AscendC::TPosition;
 using AscendC::TQue;
-using matmul::MatmulType;
 namespace WeightQuantBatchMatmulV2::Arch35 {
-
-constexpr MatmulConfig MM_CFG_VEC_ND2NZ = GetMDLConfig(false, false, 0, true);
-constexpr MatmulConfig MM_CFG_NO_PRELOAD = GetMDLConfig(false, false, 0, false, false, false, false);
-constexpr MatmulConfig MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG = GetMDLConfig(false, false, 0, false, false, false, true);
-constexpr MatmulConfig MM_CFG_PRELOAD = GetMDLConfig(false, false, 1, false, false, false, false);
 
 LOCAL_TEMPLATE_CLASS_PARAMS
 class WeightQuantBatchMatmulV2ASWKernel {
@@ -87,11 +81,7 @@ protected:
     GlobalTensor<biasType> biasGlobal_;
     WeightQuantBmmAswBlock block_;
     GlobalTensor<uint64_t> scaleGlobal_;
-    using aType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, xType, aTrans>;
-    using bType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, wType, bTrans>;
-    using cType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, yType>;
-    using biasMatmulType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, biasType>;
-    LowLevelMatmul<aType, bType, cType, biasMatmulType> mm_;
+    WeightQuantBatchMatmulV2CustomMmad<LOCAL_TEMPLATE_FUNC_PARAMS> mm_;
 };
 
 LOCAL_TEMPLATE_CLASS_PARAMS
