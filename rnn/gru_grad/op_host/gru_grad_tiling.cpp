@@ -29,6 +29,7 @@ const int64_t GATES_NUM = 3;
 const int64_t AIV_DOUBLE = 2;
 const int64_t FP32_BYTES = 4;
 const int64_t INPUT_DIM_NUM = 3;
+const int64_t INPUT_DIM_NUM_COMPACT = 2;
 const int64_t DEFAULT_UB_RESERVE_SIZE = 1024;
 const int64_t DEFAULT_ALIGNED_FP16 = 16;
 const int64_t DEFAULT_ALIGNED_FP32 = 8;
@@ -71,7 +72,6 @@ ge::graphStatus GruGradTiling::GetShapeAttrsInfo()
     auto xIn = context_->GetInputShape(INPUT_X);
     OP_CHECK_IF(xIn == nullptr, OP_LOGE(nodeName_, "x nullptr"), return ge::GRAPH_FAILED);
     auto xS = xIn->GetStorageShape();
-    OP_CHECK_IF(xS.GetDimNum() != INPUT_DIM_NUM, OP_LOGE(nodeName_, "x must 3D"), return ge::GRAPH_FAILED);
 
     auto h0In = context_->GetInputShape(INPUT_H0);
     OP_CHECK_IF(h0In == nullptr, OP_LOGE(nodeName_, "h0 nullptr"), return ge::GRAPH_FAILED);
@@ -83,18 +83,33 @@ ge::graphStatus GruGradTiling::GetShapeAttrsInfo()
     auto whIn = context_->GetInputShape(INPUT_WH);
     OP_CHECK_IF(whIn == nullptr, OP_LOGE(nodeName_, "wh nullptr"), return ge::GRAPH_FAILED);
 
-    tilingData_.timeStep = xS.GetDim(T_IDX);
-    tilingData_.batch = xS.GetDim(B_IDX);
-    tilingData_.inputSize = xS.GetDim(S_IDX);
-    tilingData_.hiddenSize = h0S.GetDim(S_IDX);
+    auto bsS = context_->GetOptionalInputShape(INPUT_BS);
+    auto bsD = context_->GetOptionalInputDesc(INPUT_BS);
+    tilingData_.isSeqLength = (bsD && bsS && bsS->GetStorageShape().GetDimNum() != 0) ? 1 : 0;
+
+    if (tilingData_.isSeqLength) {
+        // 不定长: x 为 2D [totalSteps, I]
+        OP_CHECK_IF(xS.GetDimNum() != INPUT_DIM_NUM_COMPACT, OP_LOGE(nodeName_, "x must 2D for seq_length mode"),
+                    return ge::GRAPH_FAILED);
+        tilingData_.totalSteps = xS.GetDim(T_IDX);
+        tilingData_.inputSize = xS.GetDim(S_IDX);
+        tilingData_.hiddenSize = h0S.GetDim(S_IDX);
+        tilingData_.batch = h0S.GetDim(B_IDX); // 从 init_h 获取最大 batch
+        tilingData_.timeStep = bsS->GetStorageShape().GetDim(0);
+    } else {
+        // 定长: x 为 3D [T, B, I]
+        OP_CHECK_IF(xS.GetDimNum() != INPUT_DIM_NUM, OP_LOGE(nodeName_, "x must 3D for fixed-length mode"),
+                    return ge::GRAPH_FAILED);
+        tilingData_.timeStep = xS.GetDim(T_IDX);
+        tilingData_.batch = xS.GetDim(B_IDX);
+        tilingData_.inputSize = xS.GetDim(S_IDX);
+        tilingData_.hiddenSize = h0S.GetDim(S_IDX);
+        tilingData_.totalSteps = tilingData_.timeStep * tilingData_.batch;
+    }
 
     OP_TILING_CHECK(tilingData_.inputSize <= 0 || tilingData_.hiddenSize <= 0 || tilingData_.timeStep <= 0 ||
                         tilingData_.batch <= 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "shape<=0"), return ge::GRAPH_FAILED);
-
-    auto bsS = context_->GetOptionalInputShape(INPUT_BS);
-    auto bsD = context_->GetOptionalInputDesc(INPUT_BS);
-    tilingData_.isSeqLength = (bsD && bsS && bsS->GetStorageShape().GetDimNum() != 0) ? 1 : 0;
 
     OP_TILING_CHECK(!CheckParamsShape(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "shape fail"),
                     return ge::GRAPH_FAILED);
@@ -164,14 +179,15 @@ ge::graphStatus GruGradTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus GruGradTiling::GetWorkspaceSize()
 {
-    int64_t TB = tilingData_.timeStep * tilingData_.batch;
+    int64_t TS = tilingData_.totalSteps; // 不定长 = sum(batch_sizes), 定长 = T*B
     int64_t H = tilingData_.hiddenSize;
-    int64_t r1 = TB * GATES_NUM * H;
-    int64_t r2 = TB * GATES_NUM * H;
-    int64_t r3 = TB * H;
-    int64_t r4 = TB * tilingData_.inputSize;
-    int64_t r5 = tilingData_.batch * H;
-    int64_t r6 = tilingData_.batch * H;
+    int64_t B = tilingData_.batch;
+    int64_t r1 = TS * GATES_NUM * H;         // dGhGm
+    int64_t r2 = TS * GATES_NUM * H;         // dGiGm
+    int64_t r3 = TS * H;                     // hPrevWsGm
+    int64_t r4 = TS * tilingData_.inputSize; // xRevWsGm
+    int64_t r5 = B * H;                      // dhPrevWsGm (per-batch, independent of time)
+    int64_t r6 = B * H;                      // dhFromHGm
     int64_t ws1 = (r1 + r2 + r3 + r4 + r5 + r6) * inputDSize_;
 
     size_t* ws = context_->GetWorkspaceSizes(1);
@@ -209,16 +225,25 @@ bool GruGradTiling::ValidateOutputShape(int idx, const std::vector<int64_t>& e)
 
 bool GruGradTiling::CheckParamsShape()
 {
-    std::vector<int64_t> inD = {tilingData_.timeStep, tilingData_.batch, tilingData_.inputSize};
-    std::vector<int64_t> ihD = {1, tilingData_.batch, tilingData_.hiddenSize};
-    std::vector<int64_t> hidD = {tilingData_.timeStep, tilingData_.batch, tilingData_.hiddenSize};
-    std::vector<int64_t> wiD = {GATES_NUM * tilingData_.hiddenSize, tilingData_.inputSize};
-    std::vector<int64_t> whD = {GATES_NUM * tilingData_.hiddenSize, tilingData_.hiddenSize};
-    std::vector<int64_t> biD = {GATES_NUM * tilingData_.hiddenSize};
-    std::vector<int64_t> bhD = {GATES_NUM * tilingData_.hiddenSize};
+    // 当不定长时, 时序数据为 2D 紧凑布局 [totalSteps, feature]; 定长时为 3D [T, B, feature]
+    auto hidDim = tilingData_.isSeqLength ? INPUT_DIM_NUM_COMPACT : INPUT_DIM_NUM;
+    int64_t TS = tilingData_.totalSteps;
+    int64_t B = tilingData_.batch;
+    int64_t H = tilingData_.hiddenSize;
+    int64_t I = tilingData_.inputSize;
 
-    OP_LOGI(nodeName_, "CheckParamsShape: T=%ld B=%ld I=%ld H=%ld", tilingData_.timeStep, tilingData_.batch,
-            tilingData_.inputSize, tilingData_.hiddenSize);
+    std::vector<int64_t> dxD = tilingData_.isSeqLength ? std::vector<int64_t>{TS, I} :
+                                                         std::vector<int64_t>{tilingData_.timeStep, B, I};
+    std::vector<int64_t> ihD = {1, B, H};
+    std::vector<int64_t> hidD = tilingData_.isSeqLength ? std::vector<int64_t>{TS, H} :
+                                                          std::vector<int64_t>{tilingData_.timeStep, B, H};
+    std::vector<int64_t> wiD = {GATES_NUM * H, I};
+    std::vector<int64_t> whD = {GATES_NUM * H, H};
+    std::vector<int64_t> biD = {GATES_NUM * H};
+    std::vector<int64_t> bhD = {GATES_NUM * H};
+
+    OP_LOGI(nodeName_, "CheckParamsShape: T=%ld B=%ld I=%ld H=%ld totalSteps=%ld isSeqLength=%ld", tilingData_.timeStep,
+            B, I, H, TS, tilingData_.isSeqLength);
 
     bool ret = true;
     auto ci = [&](int i, auto& e, const char* n) {
@@ -268,7 +293,7 @@ bool GruGradTiling::CheckParamsShape()
     ret = ci(INPUT_HN, hidD, "hn") && ret;
     ret = ci(INPUT_DY, hidD, "dy") && ret;
     ret = ci(INPUT_DH, ihD, "dh") && ret;
-    ret = co(OUT_DX, inD, "dx") && ret;
+    ret = co(OUT_DX, dxD, "dx") && ret;
     ret = co(OUT_DHP, ihD, "dh_prev") && ret;
     ret = co(OUT_DWI, wiD, "dw_input") && ret;
     ret = co(OUT_DWH, whD, "dw_hidden") && ret;
@@ -299,11 +324,13 @@ void GruGradTiling::GetMatmulTiling()
 {
     auto geDataType = context_->GetInputDesc(INPUT_X)->GetDataType();
     auto mmDataType = static_cast<matmul_tiling::DataType>(geDataType);
+    int64_t TS = tilingData_.totalSteps; // 不定长 = sum(batch_sizes), 定长 = T*B
 
     // ========== MM1: dgateMM — 计算 grad_h_prev = d_gh × w_hh ==========
     // A: d_gh      [B, 3H]
     // B: w_hh      [3H, H]
     // C: grad_h_prev [B, H]
+    // 不定长时 host 用最大 B 做 tiling, device 每步通过 SetTail 动态裁剪 M
     {
         matmul_tiling::MultiCoreMatmulTiling dgateMM;
         auto ret = dgateMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
@@ -315,7 +342,7 @@ void GruGradTiling::GetMatmulTiling()
 
         ret = dgateMM.SetDim(sysAicCoreNum_);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetDim fail."), return);
-        // M=B, N=H, K=3H
+        // M=B (最大batch), N=H, K=3H
         ret = dgateMM.SetOrgShape(tilingData_.batch, tilingData_.hiddenSize, tilingData_.hiddenSize * GATES_NUM);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetOrgShape fail."), return);
         ret = dgateMM.SetShape(tilingData_.batch, tilingData_.hiddenSize, tilingData_.hiddenSize * GATES_NUM);
@@ -327,7 +354,8 @@ void GruGradTiling::GetMatmulTiling()
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM GetTiling fail."), return);
     }
 
-    // ========== MM2a: dwIhMM — dw_ih = d_gi^T × x  [3H,T*B]×[T*B, I]=[3H,I] ==========
+    // ========== MM2a: dwIhMM — dw_ih = d_gi^T × x  [3H,TS]×[TS, I]=[3H,I] ==========
+    // 不定长时 K=totalSteps (紧凑布局)
     {
         matmul_tiling::MultiCoreMatmulTiling dwIhMM;
         auto ret = dwIhMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
@@ -338,11 +366,9 @@ void GruGradTiling::GetMatmulTiling()
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetCType fail."), return);
         ret = dwIhMM.SetDim(sysAicCoreNum_);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetDim fail."), return);
-        ret = dwIhMM.SetOrgShape(tilingData_.hiddenSize * GATES_NUM, tilingData_.inputSize,
-                                 tilingData_.batch * tilingData_.timeStep); // M=I, N=3H, K=T*B (x^T @ d_gi)
+        ret = dwIhMM.SetOrgShape(tilingData_.hiddenSize * GATES_NUM, tilingData_.inputSize, TS);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetOrgShape fail."), return);
-        ret = dwIhMM.SetShape(tilingData_.hiddenSize * GATES_NUM, tilingData_.inputSize,
-                              tilingData_.batch * tilingData_.timeStep);
+        ret = dwIhMM.SetShape(tilingData_.hiddenSize * GATES_NUM, tilingData_.inputSize, TS);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetShape fail."), return);
         ret = dwIhMM.SetBufferSpace(DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetBufferSpace fail."), return);
@@ -350,7 +376,8 @@ void GruGradTiling::GetMatmulTiling()
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM GetTiling fail."), return);
     }
 
-    // ========== MM2b: dwHhMM — dw_hh = h^T × d_gh  [H,T*B]×[T*B,3H]=[H,3H] ==========
+    // ========== MM2b: dwHhMM — dw_hh = h^T × d_gh  [H,TS]×[TS,3H]=[H,3H] ==========
+    // 不定长时 K=totalSteps (紧凑布局)
     {
         matmul_tiling::MultiCoreMatmulTiling dwHhMM;
         auto ret = dwHhMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
@@ -361,11 +388,9 @@ void GruGradTiling::GetMatmulTiling()
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetCType fail."), return);
         ret = dwHhMM.SetDim(sysAicCoreNum_);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetDim fail."), return);
-        ret = dwHhMM.SetOrgShape(tilingData_.hiddenSize * GATES_NUM, tilingData_.hiddenSize,
-                                 tilingData_.batch * tilingData_.timeStep);
+        ret = dwHhMM.SetOrgShape(tilingData_.hiddenSize * GATES_NUM, tilingData_.hiddenSize, TS);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetOrgShape fail."), return);
-        ret = dwHhMM.SetShape(tilingData_.hiddenSize * GATES_NUM, tilingData_.hiddenSize,
-                              tilingData_.batch * tilingData_.timeStep);
+        ret = dwHhMM.SetShape(tilingData_.hiddenSize * GATES_NUM, tilingData_.hiddenSize, TS);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetShape fail."), return);
         ret = dwHhMM.SetBufferSpace(DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetBufferSpace fail."), return);
@@ -374,9 +399,10 @@ void GruGradTiling::GetMatmulTiling()
     }
 
     // ========== MM3: dxMM — dx = d_gi × w_input ==========
-    // A: d_gi_all [T*B, 3H]
+    // A: d_gi_all [TS, 3H]
     // B: w_input  [3H, I]
-    // C: dx       [T*B, I]
+    // C: dx       [TS, I]
+    // 不定长时 M=totalSteps
     {
         matmul_tiling::MultiCoreMatmulTiling dxMM;
         auto ret = dxMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
@@ -388,12 +414,10 @@ void GruGradTiling::GetMatmulTiling()
 
         ret = dxMM.SetDim(sysAicCoreNum_);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetDim fail."), return);
-        // M=T*B, N=I, K=3H
-        ret = dxMM.SetOrgShape(tilingData_.batch * tilingData_.timeStep, tilingData_.inputSize,
-                               tilingData_.hiddenSize * GATES_NUM);
+        // M=TS, N=I, K=3H
+        ret = dxMM.SetOrgShape(TS, tilingData_.inputSize, tilingData_.hiddenSize * GATES_NUM);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetOrgShape fail."), return);
-        ret = dxMM.SetShape(tilingData_.batch * tilingData_.timeStep, tilingData_.inputSize,
-                            tilingData_.hiddenSize * GATES_NUM);
+        ret = dxMM.SetShape(TS, tilingData_.inputSize, tilingData_.hiddenSize * GATES_NUM);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetShape fail."), return);
         ret = dxMM.SetBufferSpace(DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE);
         OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetBufferSpace fail."), return);
@@ -412,7 +436,7 @@ void GruGradTiling::ReduceBlockCalculate()
                                                                                  tilingData_.baseReduceN;
     tilingData_.maxReduceNumOnce = (tilingData_.ubSize - DEFAULT_UB_RESERVE_SIZE) / FP32_BYTES /
                                    tilingData_.baseReduceN;
-    tilingData_.reduceBlockSize = tilingData_.timeStep * tilingData_.batch;
+    tilingData_.reduceBlockSize = tilingData_.totalSteps;
     int64_t bn = Ops::Base::CeilDiv(tilingData_.hiddenSize * GATES_NUM, tilingData_.baseReduceN);
     tilingData_.nReduceCnt = sysAivCoreNum_ < bn ? sysAivCoreNum_ : bn;
     int64_t pc = Ops::Base::CeilDiv(bn, tilingData_.nReduceCnt);

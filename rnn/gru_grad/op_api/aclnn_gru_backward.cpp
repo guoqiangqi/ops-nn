@@ -161,8 +161,10 @@ static bool CheckDtypeValid(const aclTensor* input, const aclTensor* hx, const a
         return false;
 
     if (batchSizes != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSizes only accepts an empty tensor as input currently.");
-        return false;
+        if (batchSizes->GetStorageFormat() != Format::FORMAT_ND) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSizes format only support ND");
+            return false;
+        }
     }
     return true;
 }
@@ -410,13 +412,6 @@ aclnnStatus aclnnGRUBackwardGetWorkspaceSize(const aclTensor* input, const aclTe
     auto ret = CheckParams(input, hx, params, dy, dh, r, z, n, hn, h, batchSizes, hasBias, numLayers, bidirection,
                            batchFirst, dxOut, dhPrevOut, dparamsOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
-    // 空tensor处理
-    if (input->IsEmpty()) {
-        *workspaceSize = 0;
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
-    }
 
     // Contiguous 所有输入
     auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());

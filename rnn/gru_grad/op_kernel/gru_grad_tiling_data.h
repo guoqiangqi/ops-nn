@@ -39,6 +39,7 @@ struct GruGradTilingData {
     int64_t hiddenSize = 0;
     int64_t isBias = 0;
     int64_t isSeqLength = 0;
+    int64_t totalSteps = 0; // sum(batch_sizes) 当不定长; = timeStep * batch 当定长
 
     // vector 分块参数
     int64_t singleCoreM = 0;

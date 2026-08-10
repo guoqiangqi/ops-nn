@@ -92,11 +92,11 @@ public:
         this->ProcessDxMM();
         SyncAll();
         if (this->tiling->isBias == 1) {
-            int64_t TB = this->T * this->B;
+            int64_t rows = this->totalSteps_;
             int64_t cols = this->H * GRU_GATE_SIZE;
-            this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, TB, cols);
+            this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, rows, cols);
             SyncAll();
-            this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, TB, cols);
+            this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, rows, cols);
         }
     }
 
@@ -141,6 +141,7 @@ private:
         GlobalTensor<DTYPE> updateGateGm;
         GlobalTensor<DTYPE> newGateGm;
         GlobalTensor<DTYPE> hNGm;
+        GlobalTensor<int64_t> batchSizesGm;
     };
     struct OutputGm {
         __aicore__ inline OutputGm() = default;
@@ -194,7 +195,18 @@ private:
     int64_t vecHTile_{0};
     int64_t allocLength{DEFAULT_UB_BUF_ELEMENTS};
     int64_t hAligned{0};
+    int64_t totalSteps_{0};
     __aicore__ inline int64_t Ceil(int64_t x, int64_t y) { return (y == 0) ? x : (x + y - 1) / y; }
+
+    // 计算紧凑布局下 seqIdx 之前所有时间步的有效 batch 总和 (PackedSequence row offset)
+    __aicore__ inline int64_t GetCompactRowOffset(int64_t seqIdx)
+    {
+        int64_t offset = 0;
+        for (int64_t i = 0; i < seqIdx; i++) {
+            offset += this->inputGm.batchSizesGm.GetValue(i);
+        }
+        return offset;
+    }
 
     __aicore__ inline void CalcGMOffsetForTransA(TCubeTiling& param, GRnnOffsets& off, GRnnTail& t, int64_t kSize)
     {
@@ -276,24 +288,26 @@ private:
         this->vecBTile_ = this->tiling->singleCoreM;
         this->vecHTile_ = this->tiling->singleCoreN;
 
+        this->totalSteps_ = this->tiling->totalSteps;
+
         this->CalcGMOffset(this->dgateMMTiling, this->dgateOffsets, this->dgateTail, H * GRU_GATE_SIZE);
-        this->CalcGMOffsetForTransA(this->dwIhMMTiling, this->dwIhOffsets, this->dwIhTail, T * B);
-        this->CalcGMOffsetForTransA(this->dwHhMMTiling, this->dwHhOffsets, this->dwHhTail, T * B);
+        this->CalcGMOffsetForTransA(this->dwIhMMTiling, this->dwIhOffsets, this->dwIhTail, totalSteps_);
+        this->CalcGMOffsetForTransA(this->dwHhMMTiling, this->dwHhOffsets, this->dwHhTail, totalSteps_);
         this->CalcGMOffset(this->dxMMTiling, this->dxOffsets, this->dxTail, H * GRU_GATE_SIZE);
 
-        this->inputGm.xGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(x), T * B * I);
+        this->inputGm.xGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(x), totalSteps_ * I);
         this->inputGm.wInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(w_input), I * H * GRU_GATE_SIZE);
         this->inputGm.wHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(w_hidden), H * H * GRU_GATE_SIZE);
-        this->inputGm.outputHGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(output_h), T * B * H);
-        this->inputGm.dyGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dy), T * B * H);
+        this->inputGm.outputHGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(output_h), totalSteps_ * H);
+        this->inputGm.dyGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dy), totalSteps_ * H);
         this->inputGm.dhGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dh), B * H);
         this->inputGm.initHGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(init_h), B * H);
-        this->inputGm.resetGateGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(reset_gate), T * B * H);
-        this->inputGm.updateGateGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(update_gate), T * B * H);
-        this->inputGm.newGateGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(new_gate), T * B * H);
-        this->inputGm.hNGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(h_n), T * B * H);
+        this->inputGm.resetGateGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(reset_gate), totalSteps_ * H);
+        this->inputGm.updateGateGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(update_gate), totalSteps_ * H);
+        this->inputGm.newGateGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(new_gate), totalSteps_ * H);
+        this->inputGm.hNGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(h_n), totalSteps_ * H);
 
-        this->outputGm.dxGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dx), T * B * I);
+        this->outputGm.dxGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dx), totalSteps_ * I);
         this->outputGm.dhPrevGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dh_prev), B * H);
         this->outputGm.dwInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dw_input), I * H * GRU_GATE_SIZE);
         this->outputGm.dwHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dw_hidden), H * H * GRU_GATE_SIZE);
@@ -302,23 +316,29 @@ private:
             this->outputGm.dbHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(db_hidden), H * GRU_GATE_SIZE);
         }
 
+        // 绑定 batch_sizes (int64, 不定长时使用)
+        if (this->tiling->isSeqLength) {
+            this->inputGm.batchSizesGm.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(batch_sizes), T);
+        }
+
         auto ws = reinterpret_cast<__gm__ DTYPE*>(workspace);
         int64_t off = 0;
-        int64_t TB = T * B;
-        this->workGm.dGhGm.SetGlobalBuffer(ws + off, TB * H * GRU_GATE_SIZE);
-        off += TB * H * GRU_GATE_SIZE;
-        this->workGm.dGiGm.SetGlobalBuffer(ws + off, TB * H * GRU_GATE_SIZE);
-        off += TB * H * GRU_GATE_SIZE;
-        this->workGm.hPrevWsGm.SetGlobalBuffer(ws + off, TB * H);
-        off += TB * H;
-        this->workGm.xRevWsGm.SetGlobalBuffer(ws + off, TB * I);
-        off += TB * I;
+        int64_t TS = totalSteps_;
+        this->workGm.dGhGm.SetGlobalBuffer(ws + off, TS * H * GRU_GATE_SIZE);
+        off += TS * H * GRU_GATE_SIZE;
+        this->workGm.dGiGm.SetGlobalBuffer(ws + off, TS * H * GRU_GATE_SIZE);
+        off += TS * H * GRU_GATE_SIZE;
+        this->workGm.hPrevWsGm.SetGlobalBuffer(ws + off, TS * H);
+        off += TS * H;
+        this->workGm.xRevWsGm.SetGlobalBuffer(ws + off, TS * I);
+        off += TS * I;
         this->workGm.dhPrevWsGm.SetGlobalBuffer(ws + off, B * H);
         off += B * H;
         this->workGm.dhFromHGm.SetGlobalBuffer(ws + off, B * H);
     }
 
-    // MM1: grad_h_prev = d_gh × w_hh  [B,3H]×[3H,H]=[B,H]
+    // MM1: grad_h_prev = d_gh × w_hh  [curBatch,3H]×[3H,H]=[curBatch,H]
+    // 不定长时 host 用最大 B 做 tiling, device 每步通过 SetTail 动态裁剪 M
     __aicore__ inline void ProcessDgateMM(int64_t tIdx)
     {
         if (GetBlockIdx() >= this->dgateMMTiling.usedCoreNum) {
@@ -327,11 +347,37 @@ private:
 
         bool isReverse = (this->tiling->direction != 0);
         int64_t gateIdx = isReverse ? (this->T - 1 - tIdx) : tIdx;
-        int64_t tAOff = gateIdx * this->B * this->H * GRU_GATE_SIZE;
+        int64_t tAOff = 0;
+
+        if (this->tiling->isSeqLength) {
+            // 紧凑布局: dGh 中 gateIdx 之前所有步的 batch 累积偏移
+            int64_t compactRow = this->GetCompactRowOffset(gateIdx);
+            tAOff = compactRow * this->H * GRU_GATE_SIZE;
+        } else {
+            tAOff = gateIdx * this->B * this->H * GRU_GATE_SIZE;
+        }
 
         this->dgateMM.SetTensorA(this->workGm.dGhGm[tAOff + this->dgateOffsets.AOffset], false);
         this->dgateMM.SetTensorB(this->inputGm.wHiddenGm[this->dgateOffsets.BOffset], false);
-        this->ApplyTail(this->dgateMM, this->dgateMMTiling, this->dgateTail);
+
+        if (this->tiling->isSeqLength) {
+            // 读取当前时间步的有效 batch 大小, 动态 SetTail
+            int64_t curBatch = this->inputGm.batchSizesGm.GetValue(gateIdx);
+            int64_t coreStartM = this->dgateTail.mCoreIndx * this->dgateMMTiling.singleCoreM;
+            if (coreStartM >= curBatch) {
+                return; // 该核完全越界, 直接退出
+            }
+            int64_t actualM = this->dgateMMTiling.singleCoreM;
+            if (coreStartM + actualM > curBatch) {
+                actualM = curBatch - coreStartM;
+            }
+            int64_t tailN = (this->dgateTail.nCoreIndx == this->dgateTail.notTailNCoreCount) ?
+                                this->dgateTail.tailSingleCoreN :
+                                this->dgateMMTiling.singleCoreN;
+            this->dgateMM.SetTail(actualM, tailN);
+        } else {
+            this->ApplyTail(this->dgateMM, this->dgateMMTiling, this->dgateTail);
+        }
 
         this->dgateMM.IterateAll(this->workGm.dhPrevWsGm[this->dgateOffsets.COffset], false);
     }
@@ -360,7 +406,7 @@ private:
         this->dwHhMM.IterateAll(this->outputGm.dwHiddenGm[this->dwHhOffsets.COffset], false);
     }
 
-    //: dx = d_gi @ w_ih^T  [TB,3H]×[3H,I]=[TB,I]
+    // MM3: dx = d_gi @ w_ih^T  [TB,3H]×[3H,I]=[TB,I]
     __aicore__ inline void ProcessDxMM()
     {
         if (GetBlockIdx() >= this->dxMMTiling.usedCoreNum) {
@@ -479,10 +525,34 @@ private:
         const int64_t gm3H = this->H * GRU_GATE_SIZE;
         const int64_t gmGateStride = this->H * GATE_IDX_NEW;
 
+        // 不定长: 计算紧凑布局基地址和当前步有效 batch
+        int64_t compactGateRow = 0, compactOutputRow = 0, compactHPrevRow = 0;
+        int64_t curBatch = this->B;
+        if (this->tiling->isSeqLength) {
+            compactGateRow = this->GetCompactRowOffset(gateIdx);
+            curBatch = this->inputGm.batchSizesGm.GetValue(gateIdx);
+            if (tIdx > 0) {
+                int64_t prevIdx = isReverse ? (this->T - tIdx) : (tIdx - 1);
+                compactOutputRow = this->GetCompactRowOffset(prevIdx);
+            }
+            // hPrevWsGm 的紧凑基地址: gateIdx 之前所有步的累积 batch
+            compactHPrevRow = compactGateRow;
+        }
+
         int64_t mStart = 0, mCnt = 0;
         if (!this->GetCoreRows(mStart, mCnt)) {
             return;
         }
+        // 不定长: 裁剪到当前步有效 batch
+        if (this->tiling->isSeqLength) {
+            if (mStart >= curBatch) {
+                return;
+            }
+            if (mStart + mCnt > curBatch) {
+                mCnt = curBatch - mStart;
+            }
+        }
+
         int64_t bTiles = (mCnt + bTile - 1) / bTile;
         int64_t hTiles = (H + hTile - 1) / hTile;
         int64_t bOff = 0, hOff = 0, iOff = 0;
@@ -499,16 +569,23 @@ private:
                     hLen = H - hOff;
                 int64_t hAligned = ((hLen + ALIGN_32B_FP32_MASK) / ALIGN_32B_FP32) * ALIGN_32B_FP32;
                 int64_t blkAligned = bRows * hAligned;
-                int64_t ghOff = gateIdx * B * H + (mStart + bOff) * H + hOff;
-                int64_t gmOffGi = gateIdx * B * gm3H + (mStart + bOff) * gm3H + hOff;
+
+                // 紧凑偏移 vs 定长偏移
+                int64_t ghOff, gmOffGi;
+                if (this->tiling->isSeqLength) {
+                    ghOff = (compactGateRow + mStart + bOff) * H + hOff;
+                    gmOffGi = (compactGateRow + mStart + bOff) * gm3H + hOff;
+                } else {
+                    ghOff = gateIdx * B * H + (mStart + bOff) * H + hOff;
+                    gmOffGi = gateIdx * B * gm3H + (mStart + bOff) * gm3H + hOff;
+                }
+                int64_t batchHOff = (mStart + bOff) * H + hOff;
 
                 CopyInRow(this->inputGm.dyGm, this->ubGradH, ghOff, 0, bRows, hLen, blkAligned, 0);
                 if (tIdx == T - 1) {
-                    CopyInRow(this->inputGm.dhGm, this->ubTmp, (mStart + bOff) * H + hOff, 0, bRows, hLen, blkAligned,
-                              0);
+                    CopyInRow(this->inputGm.dhGm, this->ubTmp, batchHOff, 0, bRows, hLen, blkAligned, 0);
                 } else {
-                    CopyInRow(this->workGm.dhPrevWsGm, this->ubTmp, (mStart + bOff) * H + hOff, 0, bRows, hLen,
-                              blkAligned, 0);
+                    CopyInRow(this->workGm.dhPrevWsGm, this->ubTmp, batchHOff, 0, bRows, hLen, blkAligned, 0);
                 }
 
                 PipeBarrier<PIPE_ALL>();
@@ -523,12 +600,16 @@ private:
                 CopyInRow(this->inputGm.hNGm, this->ubHN, ghOff, 0, bRows, hLen, blkAligned, 0);
 
                 if (tIdx == 0) {
-                    CopyInRow(this->inputGm.initHGm, this->ubHPrev, (mStart + bOff) * H + hOff, 0, bRows, hLen,
-                              blkAligned, 0);
+                    CopyInRow(this->inputGm.initHGm, this->ubHPrev, batchHOff, 0, bRows, hLen, blkAligned, 0);
                 } else {
-                    int64_t prevIdx = isReverse ? (this->T - tIdx) : (tIdx - 1);
-                    CopyInRow(this->inputGm.outputHGm, this->ubHPrev, prevIdx * B * H + (mStart + bOff) * H + hOff, 0,
-                              bRows, hLen, blkAligned, 0);
+                    if (this->tiling->isSeqLength) {
+                        CopyInRow(this->inputGm.outputHGm, this->ubHPrev, (compactOutputRow + mStart + bOff) * H + hOff,
+                                  0, bRows, hLen, blkAligned, 0);
+                    } else {
+                        int64_t prevIdx = isReverse ? (this->T - tIdx) : (tIdx - 1);
+                        CopyInRow(this->inputGm.outputHGm, this->ubHPrev, prevIdx * B * H + (mStart + bOff) * H + hOff,
+                                  0, bRows, hLen, blkAligned, 0);
+                    }
                 }
 
                 PipeBarrier<PIPE_ALL>();
@@ -590,8 +671,7 @@ private:
 
                 Mul(this->ubDHPrevFromH, this->ubGradH, this->ubUpdate, blkAligned);
                 PipeBarrier<PIPE_ALL>();
-                CopyOutRow(this->workGm.dhFromHGm, this->ubDHPrevFromH, (mStart + bOff) * H + hOff, 0, bRows, hLen, 0,
-                           blkAligned);
+                CopyOutRow(this->workGm.dhFromHGm, this->ubDHPrevFromH, batchHOff, 0, bRows, hLen, 0, blkAligned);
                 PipeBarrier<PIPE_ALL>();
             }
 
@@ -609,14 +689,24 @@ private:
                     CopyInRow(this->inputGm.initHGm, this->ubTmp2, (mStart + bOff) * H + hOff, 0, bRows, hLen,
                               blkAligned, 0);
                 } else {
-                    int64_t prevIdx = isReverse ? (this->T - tIdx) : (tIdx - 1);
-                    CopyInRow(this->inputGm.outputHGm, this->ubTmp2, prevIdx * B * H + (mStart + bOff) * H + hOff, 0,
-                              bRows, hLen, blkAligned, 0);
+                    if (this->tiling->isSeqLength) {
+                        CopyInRow(this->inputGm.outputHGm, this->ubTmp2, (compactOutputRow + mStart + bOff) * H + hOff,
+                                  0, bRows, hLen, blkAligned, 0);
+                    } else {
+                        int64_t prevIdx = isReverse ? (this->T - tIdx) : (tIdx - 1);
+                        CopyInRow(this->inputGm.outputHGm, this->ubTmp2, prevIdx * B * H + (mStart + bOff) * H + hOff,
+                                  0, bRows, hLen, blkAligned, 0);
+                    }
                 }
 
                 PipeBarrier<PIPE_ALL>();
-                CopyOutRow(this->workGm.hPrevWsGm, this->ubTmp2, (gateIdx * B + mStart + bOff) * H + hOff, 0, bRows,
-                           hLen, 0, blkAligned);
+                int64_t hPrevWsOff;
+                if (this->tiling->isSeqLength) {
+                    hPrevWsOff = (compactHPrevRow + mStart + bOff) * H + hOff;
+                } else {
+                    hPrevWsOff = (gateIdx * B + mStart + bOff) * H + hOff;
+                }
+                CopyOutRow(this->workGm.hPrevWsGm, this->ubTmp2, hPrevWsOff, 0, bRows, hLen, 0, blkAligned);
                 PipeBarrier<PIPE_ALL>();
             }
         }
@@ -706,7 +796,7 @@ private:
             int64_t cCnt = (cStart + maxNOnce > nCnt) ? (nCnt - cStart) : maxNOnce;
             int64_t cAligned = ((cCnt + ALIGN_32B_FP32_MASK) / ALIGN_32B_FP32) * ALIGN_32B_FP32;
             int64_t cGlobalOff = nStart + cStart;
-            Duplicate(this->ubTmp, 0.0f, cAligned);
+
             for (int64_t r = 0; r < rows; ++r) {
                 CopyInRow(srcGm, this->ubTmp2, r * cols + cGlobalOff, 0, 1, cCnt, cAligned, 0);
                 PipeBarrier<PIPE_ALL>();
