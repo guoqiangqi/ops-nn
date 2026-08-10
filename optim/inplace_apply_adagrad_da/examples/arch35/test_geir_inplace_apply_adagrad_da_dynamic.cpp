@@ -22,10 +22,8 @@
 #include <vector>
 
 #include "array_ops.h"
-#include "elewise_calculation_ops.h"
 #include "ge_api.h"
 #include "graph.h"
-#include "state_ops.h"
 #include "tensor.h"
 #include "types.h"
 
@@ -116,35 +114,6 @@ ge::Operator AddData(const std::string& name, uint32_t index, const ge::TensorDe
     return data;
 }
 
-ge::Operator AddVariable(const std::string& name, uint32_t index, ge::Operator& initializer, const ge::TensorDesc& desc,
-                         ge::Graph& graph)
-{
-    auto variable = ge::op::Variable(name.c_str())
-                        .set_input_x(initializer)
-                        .set_attr_index(index)
-                        .set_attr_value(ge::Tensor(desc))
-                        .set_attr_shared_name(name.c_str());
-    variable.update_input_desc_x(desc);
-    variable.update_output_desc_y(desc);
-    graph.AddOp(variable);
-    return variable;
-}
-
-ge::Operator AddInitializerAssign(const std::string& name, ge::Operator& variable, ge::Operator& value,
-                                  const ge::TensorDesc& desc, ge::Graph& graph)
-{
-    auto assign = ge::op::Assign(name.c_str())
-                      .set_input_ref(variable)
-                      .set_input_value(value)
-                      .set_attr_validate_shape(false)
-                      .set_attr_use_locking(false);
-    assign.update_input_desc_ref(desc);
-    assign.update_input_desc_value(desc);
-    assign.update_output_desc_ref(desc);
-    graph.AddOp(assign);
-    return assign;
-}
-
 void BuildGraph(const Scenario& scenario, ge::Graph& graph, std::vector<ge::Operator>& inputs,
                 std::vector<ge::Operator>& outputs)
 {
@@ -164,23 +133,13 @@ void BuildGraph(const Scenario& scenario, ge::Graph& graph, std::vector<ge::Oper
     auto l2 = AddData(prefix + "_l2", index++, floatScalarDesc, graph, inputs);
     auto globalStep = AddData(prefix + "_global_step", index, intScalarDesc, graph, inputs);
 
-    auto var = AddVariable(prefix + "_var", 0, varData, tensorDesc, graph);
-    auto gradientAccumulator = AddVariable(prefix + "_gradient_accumulator", 1, gradientAccumulatorData, tensorDesc,
-                                           graph);
-    auto gradientSquaredAccumulator = AddVariable(prefix + "_gradient_squared_accumulator", 2,
-                                                  gradientSquaredAccumulatorData, tensorDesc, graph);
-
-    auto assignVar = AddInitializerAssign(prefix + "_assign_var", var, varData, tensorDesc, graph);
-    auto assignGradientAccumulator = AddInitializerAssign(prefix + "_assign_gradient_accumulator", gradientAccumulator,
-                                                          gradientAccumulatorData, tensorDesc, graph);
-    auto assignGradientSquaredAccumulator = AddInitializerAssign(prefix + "_assign_gradient_squared_accumulator",
-                                                                 gradientSquaredAccumulator,
-                                                                 gradientSquaredAccumulatorData, tensorDesc, graph);
-
     auto op = ge::op::InplaceApplyAdagradDA((prefix + "_op").c_str());
-    op.set_input_var(var);
-    op.set_input_gradient_accumulator(gradientAccumulator);
-    op.set_input_gradient_squared_accumulator(gradientSquaredAccumulator);
+    // This GE online graph path cannot size Variable memory from descriptions containing -1/-2.
+    // Feed mutable tensors through Data in the dynamic-shape example; the static GEIR example
+    // separately covers Variable/Assign semantics.
+    op.set_input_var(varData);
+    op.set_input_gradient_accumulator(gradientAccumulatorData);
+    op.set_input_gradient_squared_accumulator(gradientSquaredAccumulatorData);
     op.set_input_grad(grad);
     op.set_input_lr(lr);
     op.set_input_l1(l1);
@@ -198,9 +157,6 @@ void BuildGraph(const Scenario& scenario, ge::Graph& graph, std::vector<ge::Oper
     op.update_output_desc_var(tensorDesc);
     op.update_output_desc_gradient_accumulator(tensorDesc);
     op.update_output_desc_gradient_squared_accumulator(tensorDesc);
-    op.AddControlInput(assignVar);
-    op.AddControlInput(assignGradientAccumulator);
-    op.AddControlInput(assignGradientSquaredAccumulator);
     graph.AddOp(op);
     outputs.push_back(op);
 }

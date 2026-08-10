@@ -22,10 +22,8 @@
 #include <vector>
 
 #include "array_ops.h"
-#include "elewise_calculation_ops.h"
 #include "ge_api.h"
 #include "graph.h"
-#include "state_ops.h"
 #include "tensor.h"
 #include "types.h"
 
@@ -105,35 +103,6 @@ ge::Operator AddData(const std::string& name, uint32_t index, const ge::TensorDe
     return data;
 }
 
-ge::Operator AddVariable(const std::string& name, uint32_t index, ge::Operator& initializer, const ge::TensorDesc& desc,
-                         ge::Graph& graph)
-{
-    auto variable = ge::op::Variable(name.c_str())
-                        .set_input_x(initializer)
-                        .set_attr_index(index)
-                        .set_attr_value(ge::Tensor(desc))
-                        .set_attr_shared_name(name.c_str());
-    variable.update_input_desc_x(desc);
-    variable.update_output_desc_y(desc);
-    graph.AddOp(variable);
-    return variable;
-}
-
-ge::Operator AddInitializerAssign(const std::string& name, ge::Operator& variable, ge::Operator& value,
-                                  const ge::TensorDesc& desc, ge::Graph& graph)
-{
-    auto assign = ge::op::Assign(name.c_str())
-                      .set_input_ref(variable)
-                      .set_input_value(value)
-                      .set_attr_validate_shape(false)
-                      .set_attr_use_locking(false);
-    assign.update_input_desc_ref(desc);
-    assign.update_input_desc_value(desc);
-    assign.update_output_desc_ref(desc);
-    graph.AddOp(assign);
-    return assign;
-}
-
 void BuildGraph(const Scenario& scenario, ge::Graph& graph, std::vector<ge::Operator>& inputs,
                 std::vector<ge::Operator>& outputs)
 {
@@ -147,14 +116,12 @@ void BuildGraph(const Scenario& scenario, ge::Graph& graph, std::vector<ge::Oper
     auto lr = AddData(prefix + "_lr", index++, scalarDesc, graph, inputs);
     auto grad = AddData(prefix + "_grad", index, tensorDesc, graph, inputs);
 
-    auto var = AddVariable(prefix + "_var", 0, varData, tensorDesc, graph);
-    auto accum = AddVariable(prefix + "_accum", 1, accumData, tensorDesc, graph);
-    auto assignVar = AddInitializerAssign(prefix + "_assign_var", var, varData, tensorDesc, graph);
-    auto assignAccum = AddInitializerAssign(prefix + "_assign_accum", accum, accumData, tensorDesc, graph);
-
     auto op = ge::op::InplaceApplyAdagradV2((prefix + "_op").c_str());
-    op.set_input_var(var);
-    op.set_input_accum(accum);
+    // This GE online graph path cannot size Variable memory from descriptions containing -1/-2.
+    // Feed mutable tensors through Data in the dynamic-shape example; the static GEIR example
+    // separately covers Variable/Assign semantics.
+    op.set_input_var(varData);
+    op.set_input_accum(accumData);
     op.set_input_lr(lr);
     op.set_input_grad(grad);
     op.set_attr_epsilon(kEpsilon);
@@ -166,8 +133,6 @@ void BuildGraph(const Scenario& scenario, ge::Graph& graph, std::vector<ge::Oper
     op.update_input_desc_grad(tensorDesc);
     op.update_output_desc_var(tensorDesc);
     op.update_output_desc_accum(tensorDesc);
-    op.AddControlInput(assignVar);
-    op.AddControlInput(assignAccum);
     graph.AddOp(op);
     outputs.push_back(op);
 }
