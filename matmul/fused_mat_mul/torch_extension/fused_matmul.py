@@ -1,0 +1,104 @@
+# -----------------------------------------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# -----------------------------------------------------------------------------------------------------------
+
+from typing import Optional
+
+import torch
+from torch.library import impl
+
+from cann_ops_nn.op_builder import OpBuilder, get_as_library
+
+
+def _infer_output_shape(x: torch.Tensor, x2: torch.Tensor):
+    torch._check(
+        x.dim() >= 2, lambda: f"x must have at least 2 dimensions, but got {x.dim()}"
+    )
+    torch._check(
+        x2.dim() >= 2, lambda: f"x2 must have at least 2 dimensions, but got {x2.dim()}"
+    )
+    torch._check(
+        x.shape[-1] == x2.shape[-2], lambda: "x and x2 K dimensions must match"
+    )
+    batch_shape = torch.broadcast_shapes(x.shape[:-2], x2.shape[:-2])
+    return (*batch_shape, x.shape[-2], x2.shape[-1])
+
+
+def _check_optional_scale(scale: Optional[torch.Tensor], name: str):
+    if scale is None:
+        return
+    torch._check(
+        scale.dtype in (torch.float32, torch.float16, torch.bfloat16),
+        lambda: f"{name} must be float32, float16 or bfloat16",
+    )
+    torch._check(
+        scale.numel() == 1, lambda: f"{name} must be a scalar or one-element tensor"
+    )
+
+
+def _check_fused_matmul_inputs(x, x2, x3, fused_op_type):
+    torch._check(x.dtype == x2.dtype, lambda: "x and x2 must have the same dtype")
+    if fused_op_type in ("add", "mul"):
+        torch._check(x3 is not None, lambda: "x3 must be provided for add and mul")
+    else:
+        torch._check(x3 is None, lambda: "x3 is only supported for add and mul")
+
+
+class FusedMatmulOpBuilder(OpBuilder):
+    def __init__(self):
+        super().__init__("fused_matmul", category="matmul")
+
+    def sources(self) -> list:
+        return [self.resolve_source("fused_matmul.cpp")]
+
+    def schema(self) -> str:
+        return (
+            "fused_matmul(Tensor x, Tensor x2, *, Tensor? bias=None, Tensor? x3=None, "
+            'Tensor? alpha=None, Tensor? beta=None, str fused_op_type="") -> Tensor'
+        )
+
+    def register_meta(self):
+        @impl(get_as_library(), self.name, "Meta")
+        def fused_matmul_meta(
+            x,
+            x2,
+            *,
+            bias=None,
+            x3=None,
+            alpha=None,
+            beta=None,
+            fused_op_type="",
+        ):
+            _check_fused_matmul_inputs(x, x2, x3, fused_op_type)
+            _check_optional_scale(alpha, "alpha")
+            _check_optional_scale(beta, "beta")
+            output_dtype = torch.float32 if fused_op_type == "16cast32" else x.dtype
+            return x.new_empty(_infer_output_shape(x, x2), dtype=output_dtype)
+
+
+builder = FusedMatmulOpBuilder()
+builder._ensure_initialized()
+
+
+@impl(get_as_library(), builder.name, "PrivateUse1")
+def fused_matmul(
+    x: torch.Tensor,
+    x2: torch.Tensor,
+    *,
+    bias: Optional[torch.Tensor] = None,
+    x3: Optional[torch.Tensor] = None,
+    alpha: Optional[torch.Tensor] = None,
+    beta: Optional[torch.Tensor] = None,
+    fused_op_type: str = "",
+) -> torch.Tensor:
+    _check_fused_matmul_inputs(x, x2, x3, fused_op_type)
+    _check_optional_scale(alpha, "alpha")
+    _check_optional_scale(beta, "beta")
+    op_module = builder.load()
+    return op_module.fused_matmul(x, x2, bias, x3, alpha, beta, fused_op_type)

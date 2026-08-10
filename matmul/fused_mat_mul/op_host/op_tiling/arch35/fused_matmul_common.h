@@ -26,7 +26,13 @@ constexpr size_t INPUT_X1_IDX = 0UL;
 constexpr size_t INPUT_X2_IDX = 1UL;
 constexpr size_t INPUT_BIAS_IDX = 2UL;
 constexpr size_t INPUT_X3_IDX = 3UL;
+constexpr size_t INPUT_ALPHA_IDX = 4UL;
+constexpr size_t INPUT_BETA_IDX = 5UL;
 constexpr size_t OUTPUT_Y_IDX = 4UL;
+
+// Internal marker emitted by aclnnFusedMatmulV2 for non-default alpha/beta.
+// It selects the dedicated BMM tiling and epilogue without adding another op.
+constexpr const char* FUSED_MATMUL_V2_OP_TYPE = "fmm_with_scale_add";
 
 constexpr size_t ATTR_TRANS_X1_IDX = 0UL;
 constexpr size_t ATTR_TRANS_X2_IDX = 1UL;
