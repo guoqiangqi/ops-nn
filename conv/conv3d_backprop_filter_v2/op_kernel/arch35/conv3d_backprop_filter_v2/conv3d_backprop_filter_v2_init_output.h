@@ -14,7 +14,7 @@
  */
 #ifndef CONV3D_BACKPROP_FILTER_V2_INIT_OUTPUT_H
 #define CONV3D_BACKPROP_FILTER_V2_INIT_OUTPUT_H
-#include "utils/init_global_memory.h
+#include "utils/init_global_memory.h"
 
 namespace AscendC {
 constexpr uint8_t SYNC_MODE2 = 2;
