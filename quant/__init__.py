@@ -11,12 +11,10 @@
 from .mx_to_block_mx_quant import mx_to_block_mx_quant
 from .swiglu_group_grad import swiglu_group_backward, swiglu_group_grad
 from .flat_quant import flat_quant
-from .turbo_quant_compress_latent import turbo_quant_compress_latent
 
 __all__ = [
     "mx_to_block_mx_quant",
     "swiglu_group_backward",
     "swiglu_group_grad",
     "flat_quant",
-    "turbo_quant_compress_latent",
 ]
