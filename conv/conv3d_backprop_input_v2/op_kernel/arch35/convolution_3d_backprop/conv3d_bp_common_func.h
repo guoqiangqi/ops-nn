@@ -96,7 +96,7 @@ __aicore__ inline uint32_t CalFmapH(Intf* self, uint32_t mL1Size)
         curHk = self->ctx.splitHkList_[0];
     }
 
-    if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
+    if constexpr (!Convolution3DBackprop::IsFullKernelGmToL1(Intf::conv3dConfig.loadB1Condition)) {
         curHk = 1;
     }
 
@@ -268,12 +268,15 @@ static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t 
         UpdateLoadToB2ParamsK<Intf>(self, l0bKIdx);
     }
 
-    if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
+    if constexpr (!Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>() &&
+                  !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }
+        // FZ 无论选择 ORIGIN 还是 ENLARGE 计算模式，都通过普通 L1 队列生产数据。
         ComputeL0BForTQueData<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curStepKb, l0b);
     } else {
+        // 运行时 group transdata 和 C04 将 B1 写入 Vector 侧 TBuf，并需要跨核同步。
         ComputeL0BForTBufData<Intf>(self, l0bKIdx, curKdIdx, curStepKb, l0b);
     }
 }
