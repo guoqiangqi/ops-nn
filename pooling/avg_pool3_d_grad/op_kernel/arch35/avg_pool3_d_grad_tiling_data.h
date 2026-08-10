@@ -140,5 +140,34 @@ public:
     int64_t divisorOverride = 0;
 };
 
+class AvgPool3DGradKsizeOneTilingData {
+public:
+    int64_t inUbSize = 0;
+    int64_t dataFormat = 0;
+    int64_t blockFactor = 0;
+    int64_t blockTail = 0;
+    int64_t ubFactorN = 0;
+    int64_t outUbFactorD = 0;
+    int64_t outUbFactorH = 0;
+    int64_t outUbFactorW = 0;
+    int64_t nLoop = 1;
+    int64_t dLoop = 1;
+    int64_t hLoop = 1;
+    int64_t wLoop = 1;
+    int64_t channel = 0;
+    int64_t dInDim = 0;
+    int64_t hInDim = 0;
+    int64_t wInDim = 0;
+    int64_t nOutDim = 0;
+    int64_t dOutDim = 0;
+    int64_t hOutDim = 0;
+    int64_t wOutDim = 0;
+    int64_t sD = 1;
+    int64_t sH = 1;
+    int64_t sW = 1;
+    int64_t divisor = 1;
+    int64_t usedCoreNum = 0;
+};
+
 } // namespace AvgPool3DGrad
 #endif // AVG_POOL3_D_GRAD_TILING_DATA_H

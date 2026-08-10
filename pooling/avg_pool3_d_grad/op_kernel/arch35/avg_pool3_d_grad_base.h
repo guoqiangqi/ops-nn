@@ -30,6 +30,13 @@ constexpr uint32_t INDEX_TWO = 2;
 constexpr uint32_t INDEX_THREE = 3;
 constexpr uint32_t INDEX_FOUR = 4;
 
+constexpr uint32_t ZERO = 0;
+constexpr uint32_t ONE = 1;
+constexpr uint32_t TWO = 2;
+constexpr uint32_t THREE = 3;
+constexpr uint32_t FOUR = 4;
+constexpr uint32_t FIVE = 5;
+
 using computeType = float;
 
 constexpr AscendC::MicroAPI::CastTrait castTraitT1ComputeType = {
@@ -47,6 +54,10 @@ constexpr AscendC::MicroAPI::CastTrait castTraitU32U16 = {
 constexpr AscendC::MicroAPI::CastTrait castTraitI32F32 = {
     AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
     AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+
+constexpr AscendC::MicroAPI::CastTrait castTraitB32ToB16 = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
 
 // 3D divisor for a single axis (D/H/W), mirroring v2 ComputeDivisor.
 template <typename T, const MicroAPI::RegTrait& Trait, const uint32_t COUNT_PAD>

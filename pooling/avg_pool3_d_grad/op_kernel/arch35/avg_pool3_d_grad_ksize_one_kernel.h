@@ -1,0 +1,340 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file avg_pool3_d_grad_ksize_one_kernel.h
+ * \brief KsizeOne kernel for 3D average pooling backward (arch35).
+ *        When kD=kH=kW=1: read grads (pooled) compactly, Div by divisor,
+ *        scatter to output (original) at stride-strided positions.
+ *        Output GM is zeroed first, then grad values are scattered via DataCopyPad.
+ */
+
+#ifndef AVG_POOL3_D_GRAD_KSIZE_ONE_KERNEL_H_
+#define AVG_POOL3_D_GRAD_KSIZE_ONE_KERNEL_H_
+
+#include "kernel_operator.h"
+#include "../inc/platform.h"
+#include "avg_pool3_d_grad_base.h"
+#include "avg_pool3_d_grad_tiling_data.h"
+
+namespace AvgPool3DGradKsizeOneNameSpace {
+using namespace AscendC;
+using namespace AvgPool3DGrad;
+
+constexpr int64_t ZERO_BUF_BYTES = 8192;
+
+struct KsizeOneShapeInfo {
+    uint32_t n = 0;
+    uint32_t depth = 0;
+    uint32_t height = 0;
+    uint32_t width = 0;
+    uint32_t channel = 0;
+};
+
+template <typename T>
+class AvgPool3DGradKsizeOne {
+public:
+    __aicore__ inline AvgPool3DGradKsizeOne(TPipe* pipe, const AvgPool3DGradKsizeOneTilingData* __restrict tiling)
+        : pipe_(pipe), tilingData_(tiling)
+    {}
+    __aicore__ inline void Init(GM_ADDR grads, GM_ADDR output);
+    __aicore__ inline void Process();
+
+private:
+    __aicore__ inline void ZeroOutput();
+    __aicore__ inline void FillZeroBuffer();
+    __aicore__ inline void CopyInMultiRows(int64_t offset, const KsizeOneShapeInfo& inputInfo);
+    __aicore__ inline void CopyOutStrided(int64_t baseOffset, const KsizeOneShapeInfo& tileInfo);
+    __aicore__ inline void ComputeAvg(uint32_t datalen);
+
+    TPipe* pipe_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
+    TBuf<QuePosition::VECCALC> zeroBuf_;
+    GlobalTensor<T> gradGm_;
+    GlobalTensor<T> yGm_;
+    const AvgPool3DGradKsizeOneTilingData* tilingData_;
+};
+
+template <typename T>
+__aicore__ inline void AvgPool3DGradKsizeOne<T>::Init(GM_ADDR grads, GM_ADDR output)
+{
+    gradGm_.SetGlobalBuffer((__gm__ T*)grads);
+    yGm_.SetGlobalBuffer((__gm__ T*)output);
+    pipe_->InitBuffer(inputQue_, BUFFER_NUM, tilingData_->inUbSize * sizeof(T));
+    pipe_->InitBuffer(outputQue_, BUFFER_NUM, tilingData_->inUbSize * sizeof(T));
+    pipe_->InitBuffer(zeroBuf_, ZERO_BUF_BYTES);
+    FillZeroBuffer();
+}
+
+template <typename T>
+__aicore__ inline void AvgPool3DGradKsizeOne<T>::FillZeroBuffer()
+{
+    LocalTensor<T> zeroLocal = zeroBuf_.Get<T>();
+    __local_mem__ T* zeroAddr = (__local_mem__ T*)zeroLocal.GetPhyAddr();
+    uint32_t repeatElm = platform::GetVRegSize() / sizeof(float32_t);
+    uint32_t bufElems = static_cast<uint32_t>(ZERO_BUF_BYTES / sizeof(T));
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<T> zeroReg;
+        MicroAPI::Duplicate(zeroReg, static_cast<T>(0));
+        uint32_t sreg = bufElems;
+        for (uint32_t i = 0; i < (bufElems + repeatElm - 1) / repeatElm; i++) {
+            MicroAPI::AddrReg addr = MicroAPI::CreateAddrReg<T>(i, repeatElm);
+            MicroAPI::MaskReg mask = MicroAPI::UpdateMask<float32_t>(sreg);
+            if constexpr (std::is_same<T, float32_t>::value) {
+                MicroAPI::DataCopy(zeroAddr, zeroReg, addr, mask);
+            } else {
+                MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(zeroAddr, zeroReg, addr, mask);
+            }
+            sreg -= (sreg > repeatElm) ? repeatElm : sreg;
+        }
+    }
+    event_t eventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventID);
+    WaitFlag<HardEvent::V_MTE3>(eventID);
+}
+
+template <typename T>
+__aicore__ inline void AvgPool3DGradKsizeOne<T>::ZeroOutput()
+{
+    int64_t totalOutput = tilingData_->nOutDim * tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim *
+                          tilingData_->channel;
+    int64_t coreNum = tilingData_->usedCoreNum;
+    if (coreNum <= 0) {
+        return;
+    }
+    int64_t perCore = (totalOutput + coreNum - 1) / coreNum;
+    int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
+    int64_t start = blockIdx * perCore;
+    int64_t end = (blockIdx == coreNum - 1) ? totalOutput : start + perCore;
+    if (start >= end) {
+        return;
+    }
+
+    LocalTensor<T> zeroLocal = zeroBuf_.Get<T>();
+    int64_t bufElems = ZERO_BUF_BYTES / sizeof(T);
+    for (int64_t offset = start; offset < end; offset += bufElems) {
+        int64_t chunkLen = (offset + bufElems > end) ? (end - offset) : bufElems;
+        DataCopyExtParams extParams;
+        extParams.blockCount = 1;
+        extParams.blockLen = static_cast<uint32_t>(chunkLen * sizeof(T));
+        extParams.srcStride = 0;
+        extParams.dstStride = 0;
+        DataCopyPad<T>(yGm_[offset], zeroLocal, extParams);
+    }
+    event_t eventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+    SetFlag<HardEvent::MTE3_S>(eventID);
+    WaitFlag<HardEvent::MTE3_S>(eventID);
+}
+
+template <typename T>
+__aicore__ inline void AvgPool3DGradKsizeOne<T>::Process()
+{
+    ZeroOutput();
+
+    int64_t startIdx = 0;
+    int64_t endIdx = 0;
+    if (GetBlockIdx() < tilingData_->blockTail) {
+        startIdx = GetBlockIdx() * (tilingData_->blockFactor + 1);
+        endIdx = startIdx + tilingData_->blockFactor + 1;
+    } else {
+        startIdx = GetBlockIdx() * tilingData_->blockFactor + tilingData_->blockTail;
+        endIdx = startIdx + tilingData_->blockFactor;
+    }
+    int64_t dhwLoop = tilingData_->dLoop * tilingData_->hLoop * tilingData_->wLoop;
+    for (int64_t idx = startIdx; idx < endIdx; idx++) {
+        int64_t nIdx = idx / dhwLoop;
+        int64_t tmpIdx = idx - nIdx * dhwLoop;
+        int64_t dIdx = tmpIdx / (tilingData_->hLoop * tilingData_->wLoop);
+        int64_t hIdx = (tmpIdx - dIdx * tilingData_->hLoop * tilingData_->wLoop) / tilingData_->wLoop;
+        int64_t wIdx = tmpIdx % tilingData_->wLoop;
+
+        uint32_t n = (nIdx == tilingData_->nLoop - 1) ?
+                         static_cast<uint32_t>(tilingData_->nOutDim - nIdx * tilingData_->ubFactorN) :
+                         static_cast<uint32_t>(tilingData_->ubFactorN);
+
+        int64_t srcOffset = nIdx * tilingData_->ubFactorN * tilingData_->dInDim * tilingData_->hInDim *
+                                tilingData_->wInDim +
+                            dIdx * tilingData_->outUbFactorD * tilingData_->hInDim * tilingData_->wInDim +
+                            hIdx * tilingData_->outUbFactorH * tilingData_->wInDim + wIdx * tilingData_->outUbFactorW;
+        srcOffset *= tilingData_->channel;
+
+        int64_t depthStart = dIdx * tilingData_->sD * tilingData_->outUbFactorD;
+        int64_t rowStart = hIdx * tilingData_->sH * tilingData_->outUbFactorH;
+        int64_t colStart = wIdx * tilingData_->sW * tilingData_->outUbFactorW;
+        int64_t dstOffset = nIdx * tilingData_->ubFactorN * tilingData_->dOutDim * tilingData_->hOutDim *
+                                tilingData_->wOutDim +
+                            depthStart * tilingData_->hOutDim * tilingData_->wOutDim + rowStart * tilingData_->wOutDim +
+                            colStart;
+        dstOffset *= tilingData_->channel;
+
+        uint32_t depths = (dIdx == tilingData_->dLoop - 1) ?
+                              static_cast<uint32_t>(tilingData_->dInDim - dIdx * tilingData_->outUbFactorD) :
+                              static_cast<uint32_t>(tilingData_->outUbFactorD);
+        uint32_t rows = (hIdx == tilingData_->hLoop - 1) ?
+                            static_cast<uint32_t>(tilingData_->hInDim - hIdx * tilingData_->outUbFactorH) :
+                            static_cast<uint32_t>(tilingData_->outUbFactorH);
+        uint32_t cols = (wIdx == tilingData_->wLoop - 1) ?
+                            static_cast<uint32_t>(tilingData_->wInDim - wIdx * tilingData_->outUbFactorW) :
+                            static_cast<uint32_t>(tilingData_->outUbFactorW);
+
+        KsizeOneShapeInfo tileInfo = {n, depths, rows, cols, static_cast<uint32_t>(tilingData_->channel)};
+        uint32_t totalNum = n * depths * rows * cols * static_cast<uint32_t>(tilingData_->channel);
+
+        CopyInMultiRows(srcOffset, tileInfo);
+        ComputeAvg(totalNum);
+        CopyOutStrided(dstOffset, tileInfo);
+    }
+}
+
+template <typename T>
+__aicore__ inline void AvgPool3DGradKsizeOne<T>::CopyInMultiRows(int64_t offset, const KsizeOneShapeInfo& inputInfo)
+{
+    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
+    if (tilingData_->dataFormat == 0) {
+        MultiCopyLoopInfo<FOUR> loopInfo;
+        loopInfo.loopSize[ZERO] = inputInfo.width;
+        loopInfo.loopSize[ONE] = inputInfo.height;
+        loopInfo.loopSize[TWO] = inputInfo.depth;
+        loopInfo.loopSize[THREE] = inputInfo.n;
+        loopInfo.loopSrcStride[ZERO] = 1;
+        loopInfo.loopSrcStride[ONE] = tilingData_->wInDim;
+        loopInfo.loopSrcStride[TWO] = tilingData_->hInDim * tilingData_->wInDim;
+        loopInfo.loopSrcStride[THREE] = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim;
+        loopInfo.loopDstStride[ZERO] = 1;
+        loopInfo.loopDstStride[ONE] = inputInfo.width;
+        loopInfo.loopDstStride[TWO] = inputInfo.width * inputInfo.height;
+        loopInfo.loopDstStride[THREE] = inputInfo.width * inputInfo.height * inputInfo.depth;
+        static constexpr MultiCopyConfig config = {false};
+        MultiCopyParams<T, FOUR> paramsMain = {loopInfo};
+        DataCopy<T, FOUR, config>(xLocal, gradGm_[offset], paramsMain);
+    } else {
+        MultiCopyLoopInfo<FIVE> loopInfo;
+        loopInfo.loopSize[ZERO] = inputInfo.channel;
+        loopInfo.loopSize[ONE] = inputInfo.width;
+        loopInfo.loopSize[TWO] = inputInfo.height;
+        loopInfo.loopSize[THREE] = inputInfo.depth;
+        loopInfo.loopSize[FOUR] = inputInfo.n;
+        loopInfo.loopSrcStride[ZERO] = 1;
+        loopInfo.loopSrcStride[ONE] = tilingData_->channel;
+        loopInfo.loopSrcStride[TWO] = tilingData_->wInDim * tilingData_->channel;
+        loopInfo.loopSrcStride[THREE] = tilingData_->hInDim * tilingData_->wInDim * tilingData_->channel;
+        loopInfo.loopSrcStride[FOUR] = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim *
+                                       tilingData_->channel;
+        loopInfo.loopDstStride[ZERO] = 1;
+        loopInfo.loopDstStride[ONE] = inputInfo.channel;
+        loopInfo.loopDstStride[TWO] = inputInfo.width * inputInfo.channel;
+        loopInfo.loopDstStride[THREE] = inputInfo.width * inputInfo.height * inputInfo.channel;
+        loopInfo.loopDstStride[FOUR] = inputInfo.depth * inputInfo.height * inputInfo.width * inputInfo.channel;
+        static constexpr MultiCopyConfig config = {false};
+        MultiCopyParams<T, FIVE> paramsMain = {loopInfo};
+        DataCopy<T, FIVE, config>(xLocal, gradGm_[offset], paramsMain);
+    }
+    inputQue_.EnQue(xLocal);
+}
+
+template <typename T>
+__aicore__ inline void AvgPool3DGradKsizeOne<T>::CopyOutStrided(int64_t baseOffset, const KsizeOneShapeInfo& tileInfo)
+{
+    LocalTensor<T> yLocal = outputQue_.DeQue<T>();
+    int64_t channel = tilingData_->channel;
+    int64_t wOutDim = tilingData_->wOutDim;
+    int64_t hOutDim = tilingData_->hOutDim;
+    int64_t dOutDim = tilingData_->dOutDim;
+    int64_t sW = tilingData_->sW;
+    int64_t sH = tilingData_->sH;
+    int64_t sD = tilingData_->sD;
+
+    int64_t nPlaneOut = dOutDim * hOutDim * wOutDim * channel;
+    int64_t dPlaneOut = hOutDim * wOutDim * channel;
+    int64_t hRowOut = wOutDim * channel;
+
+    int64_t nPlaneUb = tileInfo.depth * tileInfo.height * tileInfo.width * channel;
+    int64_t dPlaneUb = tileInfo.height * tileInfo.width * channel;
+    int64_t hRowUb = tileInfo.width * channel;
+
+    for (uint32_t n = 0; n < tileInfo.n; n++) {
+        int64_t nDst = baseOffset + n * nPlaneOut;
+        int64_t nSrc = n * nPlaneUb;
+        for (uint32_t d = 0; d < tileInfo.depth; d++) {
+            int64_t dDst = nDst + d * sD * dPlaneOut;
+            int64_t dSrc = nSrc + d * dPlaneUb;
+            for (uint32_t h = 0; h < tileInfo.height; h++) {
+                int64_t hDst = dDst + h * sH * hRowOut;
+                int64_t hSrc = dSrc + h * hRowUb;
+                if (sW == 1) {
+                    DataCopyExtParams extParams;
+                    extParams.blockCount = 1;
+                    extParams.blockLen = static_cast<uint32_t>(tileInfo.width * channel * sizeof(T));
+                    extParams.srcStride = 0;
+                    extParams.dstStride = 0;
+                    DataCopyPad<T>(yGm_[hDst], yLocal[hSrc], extParams);
+                } else {
+                    for (uint32_t w = 0; w < tileInfo.width; w++) {
+                        DataCopyExtParams extParams;
+                        extParams.blockCount = 1;
+                        extParams.blockLen = static_cast<uint32_t>(channel * sizeof(T));
+                        extParams.srcStride = 0;
+                        extParams.dstStride = 0;
+                        DataCopyPad<T>(yGm_[hDst + w * sW * channel], yLocal[hSrc + w * channel], extParams);
+                    }
+                }
+            }
+        }
+    }
+    outputQue_.FreeTensor(yLocal);
+}
+
+template <typename T>
+__aicore__ inline void AvgPool3DGradKsizeOne<T>::ComputeAvg(uint32_t datalen)
+{
+    LocalTensor<T> yLocal = outputQue_.AllocTensor<T>();
+    LocalTensor<T> xLocal = inputQue_.DeQue<T>();
+
+    __local_mem__ T* srcAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    __local_mem__ T* dstAddr = (__local_mem__ T*)yLocal.GetPhyAddr();
+
+    uint32_t repeatElm = platform::GetVRegSize() / sizeof(float32_t);
+    uint16_t loopNum = static_cast<uint16_t>((datalen + repeatElm - 1) / repeatElm);
+    float32_t divisor = static_cast<float32_t>(tilingData_->divisor);
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<T> src;
+        MicroAPI::RegTensor<float32_t> div;
+        MicroAPI::RegTensor<float32_t> tmp;
+        MicroAPI::RegTensor<T> res;
+        MicroAPI::Duplicate(div, divisor);
+        uint32_t sreg = datalen;
+        for (uint16_t i = 0; i < loopNum; i++) {
+            MicroAPI::AddrReg srcOff = MicroAPI::CreateAddrReg<T>(i, repeatElm);
+            MicroAPI::AddrReg dstOff = MicroAPI::CreateAddrReg<T>(i, repeatElm);
+            uint32_t remaining = (i == loopNum - 1) ? (datalen - i * repeatElm) : repeatElm;
+            MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<float32_t>(remaining);
+
+            if constexpr (std::is_same<T, float32_t>::value) {
+                MicroAPI::DataCopy(src, srcAddr, srcOff);
+                MicroAPI::Div(res, src, div, pMask);
+                MicroAPI::DataCopy(dstAddr, res, dstOff, pMask);
+            } else {
+                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(src, srcAddr, srcOff);
+                MicroAPI::Cast<float32_t, T, castTraitT1ComputeType>(tmp, src, pMask);
+                MicroAPI::Div(tmp, tmp, div, pMask);
+                MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
+                MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(dstAddr, res, dstOff, pMask);
+            }
+        }
+    }
+    inputQue_.FreeTensor(xLocal);
+    outputQue_.EnQue(yLocal);
+}
+
+} // namespace AvgPool3DGradKsizeOneNameSpace
+#endif // AVG_POOL3_D_GRAD_KSIZE_ONE_KERNEL_H_
