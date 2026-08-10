@@ -48,7 +48,8 @@ private:
     __aicore__ inline void ScatterBoundary(int64_t batchGmBase, int64_t sortedBase, uint32_t firstIdx,
                                            inputT thresholdVal);
     __aicore__ inline void CopyOutLast(int64_t batchGmBase, int64_t sortedBase);
-    __aicore__ inline void FillNegInfAndScatterTopK(int64_t batchGmBase, int64_t sortedBase, int32_t kValue);
+    __aicore__ inline void FillNegInfAndScatterTopK(int64_t batchGmBase, int64_t sortedBase, uint32_t kthStartIdx);
+    __aicore__ inline uint32_t FindKthStartIdx(int64_t sortedBase, int32_t kValue);
     __aicore__ inline uint32_t CeilDiv(uint32_t x, uint32_t y) { return y == 0 ? x : (x + y - 1) / y; }
 
     __aicore__ inline void SToMTE3Sync()
@@ -577,49 +578,21 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::CopyOutLast(int6
     MTE3ToSSync();
 }
 
-// --- FillNegInfAndScatterTopK: fill output with -inf, then Brcb scatter top-k elements ---
+// --- FindKthStartIdx: find actual start index by searching backward for boundary ---
 template <typename inputT, typename calT, typename outputT>
-__aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FillNegInfAndScatterTopK(int64_t batchGmBase,
-                                                                                         int64_t sortedBase,
-                                                                                         int32_t kValue)
+__aicore__ inline uint32_t ApplyTopKTopPOpt<inputT, calT, outputT>::FindKthStartIdx(int64_t sortedBase, int32_t kValue)
 {
-    constexpr uint32_t DATA_PER_BLOCK = BLOCK_BYTES / sizeof(inputT);
-    constexpr uint32_t BRCB_ELEM_PER_REP = 8;
-    constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
-    constexpr uint32_t BRCB_ALIGN_REPEATS = BRCB_SRC_ALIGN / BRCB_ELEM_PER_REP;
-    constexpr uint32_t MAX_BRCB_REPEAT = 255;
-    constexpr uint32_t ALIGNED_MAX_REPEAT = (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
-
-    uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
-    uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
-    for (uint32_t tIdx = 0; tIdx < tileTimes; tIdx++) {
-        uint32_t curLen = (tIdx == tileTimes - 1) ? tileTail : cmpSelTileLength;
-        int64_t gmOff = batchGmBase + static_cast<int64_t>(tIdx) * cmpSelTileLength;
-        if constexpr (IsSameType<inputT, float>::value) {
-            Duplicate(cmpLogitsLocal.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, curLen);
-        } else if constexpr (IsSameType<inputT, half>::value) {
-            Duplicate(cmpLogitsLocal.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, curLen);
-        } else {
-            Duplicate(cmpLogitsLocal.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, curLen);
-        }
-        VToMTE3Sync();
-        DataCopyPad(mGmOut_[gmOff], cmpLogitsLocal, {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0});
-        MTE3ToMTE2Sync();
-    }
-
-    uint32_t topKCount = static_cast<uint32_t>(kValue);
-    int64_t topKStart = sortedBase + vocabSize_ - topKCount;
-
+    int64_t kthIdx = sortedBase + vocabSize_ - kValue;
     float kthFloat;
     if constexpr (IsSameType<inputT, float>::value) {
-        kthFloat = mGmSortedValue_[topKStart].GetValue(0);
+        kthFloat = mGmSortedValue_[kthIdx].GetValue(0);
     } else if constexpr (IsSameType<inputT, half>::value) {
-        kthFloat = static_cast<float>(mGmSortedValue_[topKStart].GetValue(0));
+        kthFloat = static_cast<float>(mGmSortedValue_[kthIdx].GetValue(0));
     } else {
-        kthFloat = ToFloat(mGmSortedValue_[topKStart].GetValue(0));
+        kthFloat = ToFloat(mGmSortedValue_[kthIdx].GetValue(0));
     }
 
-    uint32_t kthStartIdx = vocabSize_ - topKCount;
+    uint32_t kthStartIdx = vocabSize_ - static_cast<uint32_t>(kValue);
     while (kthStartIdx > 0) {
         uint32_t chunkLen = (kthStartIdx > scatterLength) ? scatterLength : kthStartIdx;
         uint32_t chunkStart = kthStartIdx - chunkLen;
@@ -646,9 +619,41 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FillNegInfAndSca
             break;
         kthStartIdx = chunkStart;
     }
+    return kthStartIdx;
+}
 
-    topKCount = vocabSize_ - kthStartIdx;
-    topKStart = sortedBase + kthStartIdx;
+// --- FillNegInfAndScatterTopK: fill output with -inf, then Brcb scatter elements from kthStartIdx ---
+template <typename inputT, typename calT, typename outputT>
+__aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FillNegInfAndScatterTopK(int64_t batchGmBase,
+                                                                                         int64_t sortedBase,
+                                                                                         uint32_t kthStartIdx)
+{
+    constexpr uint32_t DATA_PER_BLOCK = BLOCK_BYTES / sizeof(inputT);
+    constexpr uint32_t BRCB_ELEM_PER_REP = 8;
+    constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
+    constexpr uint32_t BRCB_ALIGN_REPEATS = BRCB_SRC_ALIGN / BRCB_ELEM_PER_REP;
+    constexpr uint32_t MAX_BRCB_REPEAT = 255;
+    constexpr uint32_t ALIGNED_MAX_REPEAT = (MAX_BRCB_REPEAT / BRCB_ALIGN_REPEATS) * BRCB_ALIGN_REPEATS;
+
+    uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
+    uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
+    for (uint32_t tIdx = 0; tIdx < tileTimes; tIdx++) {
+        uint32_t curLen = (tIdx == tileTimes - 1) ? tileTail : cmpSelTileLength;
+        int64_t gmOff = batchGmBase + static_cast<int64_t>(tIdx) * cmpSelTileLength;
+        if constexpr (IsSameType<inputT, float>::value) {
+            Duplicate(cmpLogitsLocal.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, curLen);
+        } else if constexpr (IsSameType<inputT, half>::value) {
+            Duplicate(cmpLogitsLocal.template ReinterpretCast<uint16_t>(), FLOAT16_NEG_INF, curLen);
+        } else {
+            Duplicate(cmpLogitsLocal.template ReinterpretCast<uint16_t>(), BF16_NEG_INF, curLen);
+        }
+        VToMTE3Sync();
+        DataCopyPad(mGmOut_[gmOff], cmpLogitsLocal, {1, static_cast<uint32_t>(curLen * sizeof(inputT)), 0, 0, 0});
+        MTE3ToMTE2Sync();
+    }
+
+    uint32_t topKCount = vocabSize_ - kthStartIdx;
+    int64_t topKStart = sortedBase + kthStartIdx;
 
     uint32_t copyTimes = CeilDiv(topKCount, scatterLength);
     uint32_t copyTail = topKCount - (copyTimes - 1) * scatterLength;
@@ -720,10 +725,12 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
                     MTE3ToMTE2Sync();
                 }
             } else {
-                if (static_cast<uint32_t>(kValue) <= scatterLength) {
-                    FillNegInfAndScatterTopK(batchGmBase, sortedBase, kValue);
+                uint32_t kthStart = FindKthStartIdx(sortedBase, kValue);
+                uint32_t actualTopKCount = vocabSize_ - kthStart;
+                if (actualTopKCount <= scatterLength) {
+                    FillNegInfAndScatterTopK(batchGmBase, sortedBase, kthStart);
                 } else {
-                    int64_t kthIdx = sortedBase + vocabSize_ - kValue;
+                    int64_t kthIdx = sortedBase + kthStart;
                     inputT kthValRaw = mGmSortedValue_[kthIdx].GetValue(0);
                     CompareSelectOnLogits(batchGmBase, kthValRaw, true);
                     CopyOutLast(batchGmBase, sortedBase);
@@ -735,7 +742,8 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
         uint32_t kthStartIdx = 0;
         float kthVal = 0;
         if (kValue > 0 && static_cast<uint32_t>(kValue) < vocabSize_) {
-            int64_t kthIdx = sortedBase + vocabSize_ - kValue;
+            kthStartIdx = FindKthStartIdx(sortedBase, kValue);
+            int64_t kthIdx = sortedBase + kthStartIdx;
             if constexpr (IsSameType<inputT, float>::value) {
                 kthVal = mGmSortedValue_[kthIdx].GetValue(0);
             } else if constexpr (IsSameType<inputT, half>::value) {
@@ -744,34 +752,6 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
                 kthVal = ToFloat(mGmSortedValue_[kthIdx].GetValue(0));
             }
             kthValue_ = kthVal;
-
-            kthStartIdx = vocabSize_ - static_cast<uint32_t>(kValue);
-            while (kthStartIdx > 0) {
-                uint32_t chunkLen = (kthStartIdx > scatterLength) ? scatterLength : kthStartIdx;
-                uint32_t chunkStart = kthStartIdx - chunkLen;
-                DataCopyPad(scatterValLocal, mGmSortedValue_[sortedBase + chunkStart],
-                            {1, static_cast<uint32_t>(chunkLen * sizeof(inputT)), 0, 0, 0}, {false, 0, 0, 0});
-                MTE2ToSSync();
-                bool foundBoundary = false;
-                for (int32_t i = static_cast<int32_t>(chunkLen) - 1; i >= 0; i--) {
-                    float prevVal;
-                    if constexpr (IsSameType<inputT, float>::value) {
-                        prevVal = scatterValLocal.GetValue(i);
-                    } else if constexpr (IsSameType<inputT, half>::value) {
-                        prevVal = static_cast<float>(scatterValLocal.GetValue(i));
-                    } else {
-                        prevVal = ToFloat(scatterValLocal.GetValue(i));
-                    }
-                    if (prevVal < kthVal) {
-                        kthStartIdx = chunkStart + static_cast<uint32_t>(i) + 1;
-                        foundBoundary = true;
-                        break;
-                    }
-                }
-                if (foundBoundary)
-                    break;
-                kthStartIdx = chunkStart;
-            }
         }
 
         if (kValue > 0 && (vocabSize_ - kthStartIdx) <= scatterLength && (vocabSize_ - kthStartIdx) <= softmaxLength) {
@@ -988,14 +968,16 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKOpt()
             continue;
         }
 
-        if (static_cast<uint32_t>(kValue) <= scatterLength) {
-            FillNegInfAndScatterTopK(batchGmBase, sortedBase, kValue);
+        uint32_t kthStart = FindKthStartIdx(sortedBase, kValue);
+        uint32_t actualTopKCount = vocabSize_ - kthStart;
+
+        if (actualTopKCount <= scatterLength) {
+            FillNegInfAndScatterTopK(batchGmBase, sortedBase, kthStart);
             continue;
         }
-        int64_t kthIdx = sortedBase + vocabSize_ - kValue;
+        int64_t kthIdx = sortedBase + kthStart;
         inputT kthValRaw = mGmSortedValue_[kthIdx].GetValue(0);
 
-        // GE compare keeps all logits >= kthValue — matches reference's "< kthValue → -inf"
         CompareSelectOnLogits(batchGmBase, kthValRaw, true);
         CopyOutLast(batchGmBase, sortedBase);
     }
