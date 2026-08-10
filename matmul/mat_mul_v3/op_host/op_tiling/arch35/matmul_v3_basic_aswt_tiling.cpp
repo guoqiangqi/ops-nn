@@ -314,13 +314,13 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
 {
     MatMulV3AswTiling::DoOpTiling();
     // Slice标记需要在全载和Fixpipe分支选择前统一初始化，避免分支遗漏拦截
-    is3DSlice_ = MatMulV3TilingHelper::IsSelfNonContiguous(context_);
+    isSlice_ = MatMulV3TilingHelper::IsSelfNonContiguous(context_);
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_);
-    if (!is3DSlice_ && CheckAL1FullLoad()) {
+    if (!isSlice_ && CheckAL1FullLoad()) {
         DoAL1FullLoad();
         CheckFp32SplitK();
         CheckApiLevelAndModel();
-    } else if (!is3DSlice_ && CheckBL1FullLoad()) {
+    } else if (!isSlice_ && CheckBL1FullLoad()) {
         DoBL1FullLoad();
         CheckApiLevelAndModel();
     } else if (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY) {
@@ -336,7 +336,7 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
         CheckApiLevelAndModel();
     } else {
         // fixpipe优化场景
-        if (!is3DSlice_) {
+        if (!isSlice_) {
             CheckApiLevelAndModel();
         }
     }
