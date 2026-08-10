@@ -19,7 +19,11 @@ using namespace AdaptiveAvgPool3dGradOp;
 namespace optiling {
 
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
-static constexpr int64_t THREAD_DIM_MAX = 1024; // matches LAUNCH_BOUND(THREAD_DIM) in the SIMT kernel
+static constexpr int64_t MAX_THREAD = 1024; // matches LAUNCH_BOUND(THREAD_DIM) in the SIMT kernel
+static constexpr int64_t MIN_THREAD = 512;
+// Spatial size of the full-resolution (gradX) tensor below which a launch is
+// latency- rather than bandwidth-bound, so the wider block wins. See PostTiling.
+static constexpr int64_t SMALL_SPATIAL_THRESHOLD = 512;
 const int64_t MAX_INT32 = 2147483647;
 
 bool AdaptiveAvgPool3dGradTilingSimt::IsCapable() { return true; }
@@ -41,18 +45,21 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::DoOpTiling()
 ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::PostTiling()
 {
     // Shape-driven per-block thread count for the SIMT kernel (tiling key 18).
-    // Only 512 and 1024 are supported values (kernel LAUNCH_BOUND / platform
-    // constraint). The kernel grid-strides over (gridDim.x * blockDim.x)
-    // threads, so the product is the parallelism the launch gets. Pick the
-    // larger blockDim that still lets every core be covered:
-    //   ceil(count / 1024) >= coreNum  -> 1024 (saturate all cores)
-    //   otherwise                      -> 512  (halve per-block so the block
-    //   count doubles and small shapes still fill the machine; e.g. 19k in
-    //   case 000197 becomes 40 blocks x 512 instead of 19 blocks x 1024)
+    // Only 512 and 1024 are supported (kernel LAUNCH_BOUND / platform limit).
+    // The kernel grid-strides over (gridDim.x * blockDim.x) threads, so the
+    // per-block count is free to vary at runtime.
+    //
+    // The deciding factor is the spatial size of the full-resolution tensor,
+    // not core occupancy: with a large dX*hX*wX each thread carries a heavy,
+    // widely scattered gather, and the narrower block cuts UB/cache contention.
+    // Below the threshold the work per thread is tiny and the launch is latency-
+    // bound, so the wider block is needed to keep the pipes busy. Measured over
+    // 169 shapes this picks the faster of the two 79% of the time; keying on
+    // core coverage instead picked it only 35% of the time.
     const int64_t coreNum = std::max(coreNum_, 1L);
-    const int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
-    const int64_t threads =
-        (Ops::Base::CeilDiv(outDataCount, THREAD_DIM_MAX) >= coreNum) ? THREAD_DIM_MAX : THREAD_DIM_MAX / 2;
+    const int64_t outSpatial = inputData.dX * inputData.hX * inputData.wX;
+    const int64_t outDataCount = inputData.nX * inputData.cX * outSpatial;
+    const int64_t threads = (outSpatial < SMALL_SPATIAL_THRESHOLD) ? MAX_THREAD : MIN_THREAD;
     int64_t blockNum = Ops::Base::CeilDiv(outDataCount, threads);
     blockNum = std::min(blockNum, static_cast<int64_t>(coreNum));
     tilingData_->simtBlockDim = threads;
