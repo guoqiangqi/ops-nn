@@ -178,10 +178,7 @@ class _ApplyAdamWQuantCompose:
             **merged,
         )
         device = inputs[0].device if inputs and torch.is_tensor(inputs[0]) else "cpu"
-        return [
-            torch.as_tensor(np.asarray(out), device=device)
-            for out in outputs
-        ]
+        return [torch.as_tensor(np.asarray(out), device=device) for out in outputs]
 
 
 class ApplyAdamWQuantKernelSpec:

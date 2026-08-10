@@ -139,9 +139,7 @@ def __input_dynamic_quant_update_scatter_v2(
     return [x, indices, var, var_scale, var_offset]
 
 
-_dynamic_quant_update_scatter_v2_spec_golden = (
-    __golden_dynamic_quant_update_scatter_v2
-)
+_dynamic_quant_update_scatter_v2_spec_golden = __golden_dynamic_quant_update_scatter_v2
 _dynamic_quant_update_scatter_v2_spec_input = __input_dynamic_quant_update_scatter_v2
 
 
