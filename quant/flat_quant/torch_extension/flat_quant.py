@@ -27,7 +27,7 @@ class FlatQuantOpBuilder(OpBuilder):
         super().__init__("flat_quant", "quant")
 
     def sources(self) -> list:
-        return ["csrc/quant/flat_quant.cpp"]
+        return [self.resolve_source("flat_quant.cpp")]
 
     def schema(self) -> str:
         return (

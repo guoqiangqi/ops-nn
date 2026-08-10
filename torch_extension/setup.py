@@ -76,14 +76,14 @@ def _non_python_files(directory):
         if _selected_ops is not None:
             rel = os.path.relpath(path, directory)
             parts = rel.split(os.sep)
-            if (
-                len(parts) >= 2
-                and parts[0] in ("ops", "csrc")
-                and parts[1] not in _selected_ops
-            ):
+            if len(parts) >= 2 and parts[0] == "ops" and parts[1] not in _selected_ops:
                 continue
         for filename in filenames:
             if filename.endswith((".h", ".cpp")):
+                if _selected_ops is not None and filename.endswith(".cpp"):
+                    op_name = filename[:-4]
+                    if op_name not in _selected_ops:
+                        continue
                 paths.append(os.path.join(path, filename))
     return paths
 
@@ -125,7 +125,7 @@ def _collect_op(cat, name, torch_extension):
         for cpp in os.listdir(csrc_dir):
             if cpp.endswith(".cpp"):
                 _op_cpp_files.append(
-                    (os.path.join("csrc", cat, cpp), os.path.join(csrc_dir, cpp))
+                    (os.path.join("csrc", cpp), os.path.join(csrc_dir, cpp))
                 )
 
 
@@ -204,7 +204,7 @@ if os.path.isdir(_staged_ops_dir):
                     if cpp.endswith(".cpp"):
                         _op_cpp_files.append(
                             (
-                                os.path.join("csrc", cat, cpp),
+                                os.path.join("csrc", cpp),
                                 os.path.join(csrc_dir, cpp),
                             )
                         )
@@ -251,6 +251,15 @@ class BuildPyWithOps(_build_py):
             for subdir in ("ops", "csrc"):
                 base_dir = os.path.join(build_pkg, subdir)
                 if not os.path.isdir(base_dir):
+                    continue
+                if subdir == "csrc":
+                    for name in os.listdir(base_dir):
+                        op_name = name[:-4] if name.endswith(".cpp") else name
+                        if op_name not in _selected_ops and name != "__pycache__":
+                            target = os.path.join(base_dir, name)
+                            if os.path.isfile(target):
+                                os.remove(target)
+                                logger.info("removing centralized %s/%s", subdir, name)
                     continue
                 for cat in os.listdir(base_dir):
                     cat_dir = os.path.join(base_dir, cat)
@@ -382,7 +391,7 @@ setup(
     author="CANN",
     license="CANN Open Software License Agreement Version 2.0",
     url="https://gitcode.com/cann/ops-nn/tree/master/torch_extension",
-    install_requires=["torch>=2.6.0", "torch_npu"],
+    install_requires=["ninja"],
     packages=_all_packages,
     package_data={PACKAGE_NAME: _non_python_files(_src_path)},
     entry_points={"cann_ops_nn.ops": _entry_points} if _entry_points else {},
