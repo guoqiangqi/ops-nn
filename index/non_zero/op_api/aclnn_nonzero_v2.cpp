@@ -141,13 +141,7 @@ aclnnStatus aclnnNonzeroV2GetWorkspaceSize(const aclTensor* self, aclTensor* out
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    bool outIsNotContiguous = false;
-    auto outViewStrides = out->GetViewStrides();
-    if (outViewStrides.size() == 0) {
-        outIsNotContiguous = true;
-    }
-
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && IsAiCoreSupport(self) && outIsNotContiguous) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && IsAiCoreSupport(self) && !IsContiguous(out)) {
         auto outContiguous = l0op::Contiguous(out, uniqueExecutor.get());
         CHECK_RET(outContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto outC = const_cast<aclTensor*>(outContiguous);
