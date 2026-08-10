@@ -86,6 +86,8 @@ public:
 
     __aicore__ inline void SetCoreNums(int32_t coreNums) { this->coreNums = coreNums; }
 
+    __aicore__ inline void SetExecutionPlan(uint64_t executionPlan) { this->executionPlan = executionPlan; }
+
     __aicore__ inline void SetModeInfo(uint64_t mode, uint64_t includeSelf)
     {
         this->mode = mode;
@@ -94,6 +96,26 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (this->UseZeroBaseWorkspaceGather()) {
+            if (this->executionPlan == 2) {
+                this->ProcessZeroBaseWorkspaceGather<4, 1>();
+            } else {
+                this->ProcessZeroBaseWorkspaceGather<4, 2>();
+            }
+            return;
+        }
+        if (this->UseZeroBaseOutputBuckets()) {
+            this->ProcessZeroBaseOutputBucket();
+            return;
+        }
+        if (this->UseZeroBaseByteDirectGm()) {
+            this->ProcessZeroBaseByteDirectGm();
+            return;
+        }
+        if (this->UseZeroBaseDirectGm()) {
+            this->ProcessZeroBaseDirectGm();
+            return;
+        }
         if (this->indicesDim1 <= BLOCK_SIZE) {
             this->ReadAggIndicesOffset();
         }
@@ -109,6 +131,137 @@ public:
     }
 
 private:
+    // The workspace plan partitions source positions and output destinations
+    // independently. Stage one records the final source position in each
+    // source chunk; stage two takes a vector max over chunks and gathers the
+    // corresponding updates. A larger source position is exactly the required
+    // last-write winner, so no cross-core scatter race is introduced.
+    __aicore__ inline bool UseZeroBaseWorkspaceGather() const
+    {
+        if constexpr (!std::is_same<U, int32_t>::value || !std::is_same<T, V>::value || IsScalar ||
+                      !(std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value)) {
+            return false;
+        }
+        const bool fourByTwo = this->executionPlan == 1 && this->coreNums == this->xDim0 * 8;
+        const bool fourByOne = this->executionPlan == 2 && this->coreNums == this->xDim0 * 4;
+        return (fourByTwo || fourByOne) && this->mode == SCATTER_MODE_NONE && this->includeSelf == 0 &&
+               this->indicesDim1 == this->updatesDim1;
+    }
+
+    template <uint64_t kSourceChunks, uint64_t kDestinationIntervals>
+    __aicore__ inline uint64_t WorkspacePositionOffset(uint64_t row, uint64_t destinationInterval,
+                                                        uint64_t sourceChunk, uint64_t intervalStride) const
+    {
+        return ((row * kDestinationIntervals + destinationInterval) * kSourceChunks + sourceChunk) * intervalStride;
+    }
+
+    template <uint64_t kSourceChunks, uint64_t kDestinationIntervals>
+    __aicore__ inline void ProcessZeroBaseWorkspaceGather()
+    {
+        if constexpr (!std::is_same<U, int32_t>::value || !std::is_same<T, V>::value || IsScalar ||
+                      !(std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value)) {
+            return;
+        } else {
+            constexpr uint64_t kStageOneCoresPerRow = kSourceChunks * kDestinationIntervals;
+            const uint64_t intervalWidth = (this->xDim1 + kDestinationIntervals - 1) / kDestinationIntervals;
+            // Workspace tables are transferred by DMA. Keep every table start
+            // 32-byte aligned even when a logical destination interval is not.
+            const uint64_t intervalStride = (intervalWidth + 7) / 8 * 8;
+            const uint64_t sourceChunkWidth = (this->indicesDim1 + kSourceChunks - 1) / kSourceChunks;
+            const uint64_t blockIdx = GetBlockIdx();
+            const uint64_t row = blockIdx / kStageOneCoresPerRow;
+            const uint64_t rowWorker = blockIdx - row * kStageOneCoresPerRow;
+            const uint64_t destinationInterval = rowWorker / kSourceChunks;
+            const uint64_t sourceChunk = rowWorker - destinationInterval * kSourceChunks;
+            const uint64_t destinationStart = destinationInterval * intervalWidth;
+
+            LocalTensor<int32_t> positionLocal = this->xLocalTensor.template ReinterpretCast<int32_t>();
+            Duplicate(positionLocal, static_cast<int32_t>(-1), intervalWidth);
+            PIPE_V_S();
+
+            const uint64_t sourceStart = sourceChunk * sourceChunkWidth;
+            const uint64_t sourceEnd =
+                (sourceStart + sourceChunkWidth < this->indicesDim1) ? sourceStart + sourceChunkWidth : this->indicesDim1;
+            if (sourceStart < sourceEnd) {
+                this->CopyInIndices(row * this->indicesDim1 + sourceStart, sourceEnd - sourceStart);
+                auto indexAddress = reinterpret_cast<__ubuf__ int32_t*>(this->indicesLocalTensor.GetPhyAddr());
+                auto positionAddress = reinterpret_cast<__ubuf__ int32_t*>(positionLocal.GetPhyAddr());
+                const int32_t destinationBegin = static_cast<int32_t>(destinationStart);
+                const int32_t destinationEnd = static_cast<int32_t>(destinationStart + intervalWidth);
+                for (uint64_t i = 0; i < sourceEnd - sourceStart; ++i) {
+                    const int32_t index = indexAddress[i];
+                    if (index >= destinationBegin && index < destinationEnd) {
+                        positionAddress[index - destinationBegin] = static_cast<int32_t>(sourceStart + i);
+                    }
+                }
+            }
+
+            GlobalTensor<int32_t> workspacePositions;
+            workspacePositions.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace));
+            const uint64_t workspaceOffset =
+                this->WorkspacePositionOffset<kSourceChunks, kDestinationIntervals>(row, destinationInterval,
+                                                                                       sourceChunk, intervalStride);
+            DataCopyExtParams positionCopy{1, static_cast<uint32_t>(intervalWidth * sizeof(int32_t)), 0, 0, 0};
+            PIPE_S_MTE3();
+            DataCopyPad(workspacePositions[workspaceOffset], positionLocal, positionCopy);
+            PIPE_MTE3_S();
+            SyncAll();
+
+            const uint64_t outputOwners = this->xDim0 * kDestinationIntervals;
+            if (blockIdx >= outputOwners) {
+                return;
+            }
+
+            const uint64_t outputRow = blockIdx / kDestinationIntervals;
+            const uint64_t outputInterval = blockIdx - outputRow * kDestinationIntervals;
+            const uint64_t outputStart = outputInterval * intervalWidth;
+            const uint64_t outputLength = (outputStart + intervalWidth <= this->xDim1) ? intervalWidth :
+                                                                                           this->xDim1 - outputStart;
+            for (uint64_t chunk = 0; chunk < kSourceChunks; ++chunk) {
+                const uint64_t offset = this->WorkspacePositionOffset<kSourceChunks, kDestinationIntervals>(
+                    outputRow, outputInterval, chunk, intervalStride);
+                DataCopyExtParams copyParams{1, static_cast<uint32_t>(intervalWidth * sizeof(int32_t)), 0, 0, 0};
+                DataCopyPad(positionLocal[chunk * intervalStride], workspacePositions[offset], copyParams,
+                            DataCopyPadExtParams<int32_t>{false, 0, 0, 0});
+            }
+            PIPE_MTE2_S();
+            for (uint64_t chunk = 1; chunk < kSourceChunks; ++chunk) {
+                Max(positionLocal, positionLocal, positionLocal[chunk * intervalStride], intervalWidth);
+                PipeBarrier<PIPE_V>();
+            }
+
+            constexpr uint64_t kUpdateSourceOffset = BLOCK_SIZE / sizeof(T);
+            // -1 maps to the preceding aligned zero sentinel. Valid source
+            // positions map to the aligned update payload without a Select.
+            Adds(positionLocal, positionLocal, static_cast<int32_t>(kUpdateSourceOffset), intervalWidth);
+            PipeBarrier<PIPE_V>();
+            Muls(positionLocal, positionLocal, static_cast<int32_t>(sizeof(T)), intervalWidth);
+            PipeBarrier<PIPE_V>();
+
+            LocalTensor<T> updatesSource = this->updatesLocalTensor.template ReinterpretCast<T>();
+            DataCopyExtParams updatesCopy{1, static_cast<uint32_t>(this->updatesDim1 * sizeof(T)), 0, 0, 0};
+            DataCopyPadExtParams<T> updatesPad{true, 0, 0, 0};
+            DataCopyPad(updatesSource[kUpdateSourceOffset], this->updatesGm[outputRow * this->updatesDim1], updatesCopy,
+                        updatesPad);
+            PIPE_MTE2_S();
+            auto updatesAddress = reinterpret_cast<__ubuf__ V*>(this->updatesLocalTensor.GetPhyAddr());
+            updatesAddress[kUpdateSourceOffset - 1] = static_cast<V>(0);
+
+            const uint64_t positionBytes = kSourceChunks * intervalStride * sizeof(int32_t);
+            const uint64_t outputOffsetBytes = ((positionBytes + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
+            LocalTensor<V> outputLocal = this->xLocalTensor.template ReinterpretCast<uint8_t>()[outputOffsetBytes]
+                                             .template ReinterpretCast<V>();
+            PIPE_S_V();
+            Gather(outputLocal, this->updatesLocalTensor, positionLocal.template ReinterpretCast<uint32_t>(), 0,
+                   outputLength);
+            PIPE_V_S();
+            DataCopyExtParams outputCopy{1, static_cast<uint32_t>(outputLength * sizeof(T)), 0, 0, 0};
+            PIPE_S_MTE3();
+            DataCopyPad(this->xGm[outputRow * this->xDim1 + outputStart], outputLocal, outputCopy);
+            PIPE_MTE3_S();
+        }
+    }
+
     __aicore__ inline void ReadAggIndicesOffset()
     {
         GlobalTensor<int32_t> offsetGmTensor;
@@ -167,6 +320,179 @@ private:
         }
     }
 
+    __aicore__ inline bool UseZeroBaseOutputBuckets() const
+    {
+        if constexpr (!std::is_same<T, V>::value || IsScalar) {
+            return false;
+        }
+        return this->mode == SCATTER_MODE_NONE && this->includeSelf == 0 && this->coreNums > this->xDim0 &&
+               this->xDim0 != 0 && this->indicesDim1 == this->updatesDim1 &&
+               this->indicesDim1 <= INDICES_LOCAL_LENGTH;
+    }
+
+    // Direct GM stores are worthwhile only when a core owns whole rows. The
+    // output is zero-based, so each row can be initialized once in GM and
+    // updated in source order without reading or materializing an output UB
+    // tile. This keeps duplicate-index last-write semantics intact.
+    __aicore__ inline bool UseZeroBaseDirectGm() const
+    {
+        if constexpr (!std::is_same<T, V>::value || !std::is_same<U, int32_t>::value || IsScalar ||
+                      !(std::is_same<T, int16_t>::value || std::is_same<T, uint16_t>::value ||
+                        std::is_same<T, int32_t>::value || std::is_same<T, uint32_t>::value ||
+                        std::is_same<T, float>::value)) {
+            return false;
+        }
+        return this->mode == SCATTER_MODE_NONE && this->includeSelf == 0 && this->xDim0 != 0 &&
+               this->coreNums <= this->xDim0 && this->indicesDim1 == this->updatesDim1 &&
+               this->indicesDim1 <= INDICES_LOCAL_LENGTH &&
+               (this->xDim1 <= 64 || this->indicesDim1 * 2 >= this->xDim1);
+    }
+
+    // 910B does not support GlobalTensor Fill for int8/uint8. For small,
+    // dense, whole-row overwrite tasks, build the zero base in UB and issue
+    // one contiguous writeback instead. Keeping the original int64 indices in
+    // UB also avoids the generic int64-to-int32 normalization pipeline; the
+    // source-ordered scalar stores retain duplicate-index last-write semantics.
+    __aicore__ inline bool UseZeroBaseByteDirectGm() const
+    {
+        if constexpr (!std::is_same<T, V>::value || !std::is_same<U, int64_t>::value || IsScalar ||
+                      !(std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value)) {
+            return false;
+        }
+        return this->mode == SCATTER_MODE_NONE && this->includeSelf == 0 && this->xDim0 != 0 &&
+               this->xDim0 <= this->coreNums && this->indicesDim1 == this->updatesDim1 &&
+               this->indicesDim1 <= INDICES_LOCAL_LENGTH && this->xDim1 <= 256 &&
+               this->indicesDim1 * 2 >= this->xDim1;
+    }
+
+    __aicore__ inline void ProcessZeroBaseByteDirectGm()
+    {
+        if constexpr (!std::is_same<T, V>::value || !std::is_same<U, int64_t>::value || IsScalar ||
+                      !(std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value)) {
+            return;
+        } else {
+            this->GetCoreTasks();
+            for (uint64_t task = 0; task < this->coreTasks; ++task) {
+                const uint64_t row = this->coreStartTask + task;
+                this->ZeroFillByteOutputRow(row);
+
+                DataCopyExtParams indexCopy{1, static_cast<uint32_t>(this->indicesDim1 * sizeof(U)), 0, 0, 0};
+                DataCopyPadExtParams<U> indexPad{true, 0, 0, 0};
+                DataCopyPad(this->indicesLocalTensor, this->indicesGm[row * this->indicesDim1], indexCopy, indexPad);
+                this->CopyInupdates(row * this->updatesDim1, this->updatesDim1);
+
+                auto indicesAddress = reinterpret_cast<__ubuf__ U*>(this->indicesLocalTensor.GetPhyAddr());
+                auto updatesAddress = reinterpret_cast<__ubuf__ V*>(this->updatesLocalTensor.GetPhyAddr());
+                auto outputAddress = reinterpret_cast<__gm__ T*>(this->xGm.GetPhyAddr(row * this->xDim1));
+                for (uint64_t i = 0; i < this->indicesDim1; ++i) {
+                    int64_t index = static_cast<int64_t>(indicesAddress[i]);
+                    index = index < 0 ? index + static_cast<int64_t>(this->xDim1) : index;
+                    outputAddress[index] = updatesAddress[i];
+                }
+            }
+        }
+    }
+
+    __aicore__ inline void ZeroFillByteOutputRow(uint64_t row)
+    {
+        if constexpr (std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value) {
+            // Fill supports uint16_t on 910B. Pairing bytes avoids the UB
+            // staging copy for even-width rows while keeping odd tails on the
+            // conservative path to avoid touching the next row.
+            if ((this->xDim1 & 1U) == 0) {
+                GlobalTensor<uint16_t> outputPairs;
+                outputPairs.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(this->xGm.GetPhyAddr(row * this->xDim1)),
+                                             this->xDim1 / 2);
+                AscendC::Fill(outputPairs, this->xDim1 / 2, static_cast<uint16_t>(0));
+                PIPE_MTE3_S();
+                return;
+            }
+        }
+        this->ZeroFillX(this->xDim1);
+        PIPE_V_S();
+        DataCopyExtParams zeroCopy{1, static_cast<uint32_t>(this->xDim1 * sizeof(T)), 0, 0, 0};
+        DataCopyPad(this->xGm[row * this->xDim1], this->xLocalTensor, zeroCopy);
+        PIPE_MTE3_S();
+    }
+
+    __aicore__ inline void ProcessZeroBaseDirectGm()
+    {
+        if constexpr (!std::is_same<T, V>::value || !std::is_same<U, int32_t>::value || IsScalar ||
+                      !(std::is_same<T, int16_t>::value || std::is_same<T, uint16_t>::value ||
+                        std::is_same<T, int32_t>::value || std::is_same<T, uint32_t>::value ||
+                        std::is_same<T, float>::value)) {
+            return;
+        } else {
+            this->GetCoreTasks();
+            for (uint64_t task = 0; task < this->coreTasks; ++task) {
+                const uint64_t row = this->coreStartTask + task;
+                GlobalTensor<T> outputRow;
+                outputRow.SetGlobalBuffer(this->xGm.GetPhyAddr(row * this->xDim1), this->xDim1);
+                AscendC::Fill(outputRow, this->xDim1, static_cast<T>(0));
+                PIPE_MTE3_S();
+            }
+
+            for (uint64_t task = 0; task < this->coreTasks; ++task) {
+                const uint64_t row = this->coreStartTask + task;
+                this->CopyInIndices(row * this->indicesDim1, this->indicesDim1);
+                this->CopyInupdates(row * this->updatesDim1, this->updatesDim1);
+
+                auto indicesAddress = reinterpret_cast<__ubuf__ int32_t*>(this->indicesLocalTensor.GetPhyAddr());
+                auto updatesAddress = reinterpret_cast<__ubuf__ V*>(this->updatesLocalTensor.GetPhyAddr());
+                auto outputAddress = reinterpret_cast<__gm__ T*>(this->xGm.GetPhyAddr(row * this->xDim1));
+                for (uint64_t i = 0; i < this->indicesDim1; ++i) {
+                    outputAddress[indicesAddress[i]] = updatesAddress[i];
+                }
+            }
+        }
+    }
+
+    // A bucket owns a contiguous output interval. It scans the complete source
+    // row in order, so duplicate-index overwrite semantics remain unchanged
+    // while independent output buckets can execute on separate AIV cores.
+    __aicore__ inline void ProcessZeroBaseOutputBucket()
+    {
+        if constexpr (!std::is_same<T, V>::value || IsScalar) {
+            return;
+        } else {
+            const uint64_t bucketsPerRow = this->coreNums / this->xDim0;
+            const uint64_t blockIdx = GetBlockIdx();
+            const uint64_t row = blockIdx / bucketsPerRow;
+            const uint64_t bucket = blockIdx - row * bucketsPerRow;
+            const uint64_t alignElements = BLOCK_SIZE / sizeof(V);
+            const uint64_t rawBucketWidth = (this->xDim1 + bucketsPerRow - 1) / bucketsPerRow;
+            const uint64_t bucketWidth = ((rawBucketWidth + alignElements - 1) / alignElements) * alignElements;
+            const uint64_t bucketStart = bucket * bucketWidth;
+            if (row >= this->xDim0 || bucketStart >= this->xDim1) {
+                return;
+            }
+            const uint64_t bucketLength =
+                (bucketStart + bucketWidth <= this->xDim1) ? bucketWidth : this->xDim1 - bucketStart;
+
+            this->ZeroFillX(bucketLength);
+            PIPE_V_S();
+            this->CopyInIndices(row * this->indicesDim1, this->indicesDim1);
+            this->CopyInupdates(row * this->updatesDim1, this->updatesDim1);
+
+            auto indicesAddress = reinterpret_cast<__ubuf__ int32_t*>(this->indicesLocalTensor.GetPhyAddr());
+            auto updatesAddress = reinterpret_cast<__ubuf__ V*>(this->updatesLocalTensor.GetPhyAddr());
+            auto outputAddress = reinterpret_cast<__ubuf__ V*>(this->xLocalTensor.GetPhyAddr());
+            const int32_t begin = static_cast<int32_t>(bucketStart);
+            const int32_t end = static_cast<int32_t>(bucketStart + bucketLength);
+            for (uint64_t i = 0; i < this->indicesDim1; ++i) {
+                const int32_t index = *(indicesAddress + i);
+                if (index >= begin && index < end) {
+                    *(outputAddress + index - begin) = *(updatesAddress + i);
+                }
+            }
+
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(bucketLength * sizeof(T)), 0, 0, 0};
+            PIPE_S_MTE3();
+            DataCopyPad(this->xGm[row * this->xDim1 + bucketStart], this->xLocalTensor, copyParams);
+            PIPE_MTE3_S();
+        }
+    }
+
     __aicore__ inline void CopyInupdatesRows(uint64_t mteStart, uint64_t nums, uint64_t rowMteMode)
     {
         LocalTensor<T> dstUbLocal;
@@ -204,8 +530,32 @@ private:
         }
     }
 
+    __aicore__ inline void ZeroFillX(uint64_t elements)
+    {
+        if constexpr (std::is_same<V, half>::value || std::is_same<V, bfloat16_t>::value ||
+                      std::is_same<V, int16_t>::value || std::is_same<V, uint16_t>::value ||
+                      std::is_same<V, int32_t>::value || std::is_same<V, uint32_t>::value ||
+                      std::is_same<V, float>::value) {
+            Duplicate(this->xLocalTensor, static_cast<V>(0), elements);
+        } else if constexpr (std::is_same<V, int8_t>::value || std::is_same<V, uint8_t>::value) {
+            auto xU16 = this->xLocalTensor.template ReinterpretCast<uint16_t>();
+            Duplicate(xU16, static_cast<uint16_t>(0), (elements + 1) / 2);
+        } else {
+            auto xU32 = this->xLocalTensor.template ReinterpretCast<uint32_t>();
+            Duplicate(xU32, static_cast<uint32_t>(0), elements * 2);
+        }
+    }
+
     __aicore__ inline void CopyInXRows(uint64_t startTask, uint64_t tasks)
     {
+        const uint64_t elements = tasks * this->xDim1;
+        if (this->mode == SCATTER_MODE_NONE && this->includeSelf == 0) {
+            // include_self=false has no old-output dependency. Build the
+            // zero base in UB rather than reading a row which is discarded.
+            this->ZeroFillX(elements);
+            PIPE_V_S();
+            return;
+        }
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(tasks * this->xDim1 * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
         uint64_t src = startTask * this->xDim1;
@@ -218,10 +568,10 @@ private:
         DataCopyPad(dstUbLocal, this->xGm[src], copyParams, padParams);
         PIPE_MTE2_S();
         if constexpr (!std::is_same<T, V>::value) {
-            Cast(this->xLocalTensor, dstUbLocal, RoundMode::CAST_NONE, tasks * this->xDim1);
+            Cast(this->xLocalTensor, dstUbLocal, RoundMode::CAST_NONE, elements);
             PIPE_V_S();
         }
-        this->InitHitCount(tasks * this->xDim1);
+        this->InitHitCount(elements);
     }
 
     __aicore__ inline void CopyOutXRows(uint64_t startTask, uint64_t tasks)
@@ -628,6 +978,7 @@ private:
     uint64_t aggTasks = 0, aggTimes = 0, aggLeftTasks = 0;
     uint64_t mode = 1;
     uint64_t includeSelf = 1;
+    uint64_t executionPlan = 0;
 
     V updatesValue = 0;
     uint64_t xLocalLength = X_LOCAL_LENGTH;

@@ -17,6 +17,7 @@
 #define COMMON_H
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "adv_api/utils/init_global_memory.h"
 
 namespace ScatterElementsV2NS {
 constexpr uint32_t CACHE_CAPACITY = 16384;

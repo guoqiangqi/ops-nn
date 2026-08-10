@@ -98,6 +98,30 @@ public:
         }
     }
 
+    __aicore__ inline void ZeroFill(LocalTensor<T>& tensor, uint64_t count)
+    {
+        if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value ||
+                      is_same<T, int16_t>::value || is_same<T, uint16_t>::value ||
+                      is_same<T, int32_t>::value || is_same<T, uint32_t>::value ||
+                      is_same<T, float>::value) {
+            Duplicate(tensor, static_cast<T>(0), count);
+        } else if constexpr (is_same<T, int8_t>::value || is_same<T, uint8_t>::value) {
+            // DAV_C220 does not expose Duplicate for byte tensors. The local
+            // allocation is 32-byte aligned, so zeroing its uint16 view is
+            // equivalent and keeps initialization on the vector pipeline.
+            auto tensorU16 = tensor.template ReinterpretCast<uint16_t>();
+            Duplicate(tensorU16, static_cast<uint16_t>(0), count / 2);
+        } else if constexpr (is_same<T, int64_t>::value || is_same<T, double>::value) {
+            // The same bitwise-zero rule applies to 64-bit integer and FP64.
+            auto tensorU32 = tensor.template ReinterpretCast<uint32_t>();
+            Duplicate(tensorU32, static_cast<uint32_t>(0), count * 2);
+        } else {
+            for (uint64_t i = 0; i < count; ++i) {
+                tensor.SetValue(i, static_cast<T>(0));
+            }
+        }
+    }
+
     __aicore__ inline void InitHitCount(uint64_t count)
     {
         if (NeedHitCount()) {
@@ -156,7 +180,11 @@ public:
             }
             CopyInIndex(indicesIndex);
             DataCopyPad(updatesLocal, updatesGm[updatesIndex], updatesExtParams, tPadParams);
-            DataCopyPad(inputLocal, inputGm[inputIndex], inputExtParams, tPadParams);
+            if (useZeroBase != 0) {
+                ZeroFill(inputLocal, inputAlign);
+            } else {
+                DataCopyPad(inputLocal, inputGm[inputIndex], inputExtParams, tPadParams);
+            }
             ScatterElementsV2NS::PIPE_MTE2_S();
             if constexpr (IS_CAST_INT) {
                 PIPE_MTE2_V();
@@ -189,7 +217,11 @@ public:
                     currentInput = pieceLast;
                 }
                 inputExtParams = {(uint16_t)1, static_cast<uint32_t>(currentInput * sizeof(T)), 0, 0, 0};
-                DataCopyPad(inputLocal, inputGm[inputIndex + i * pieceEach], inputExtParams, tPadParams);
+                if (useZeroBase != 0) {
+                    ZeroFill(inputLocal, inputAlign);
+                } else {
+                    DataCopyPad(inputLocal, inputGm[inputIndex + i * pieceEach], inputExtParams, tPadParams);
+                }
 
                 for (uint64_t j = 0; j < indicesLoop; ++j) {
                     uint64_t currentIndices = indicesEach;
@@ -220,6 +252,77 @@ public:
                 }
                 ScatterElementsV2NS::PIPE_S_MTE3();
                 DataCopyPad(inputGm[inputIndex + i * pieceEach], inputLocal, inputExtParams);
+            }
+        }
+        FreeLocalTensors();
+    }
+
+    __aicore__ inline void ProcessNoneStableBucket()
+    {
+        for (uint64_t index = start; index < start + currentNum; ++index) {
+            uint64_t inputIndex = index * inputOneTime + currentPiece * inputOnePiece;
+            uint64_t indicesIndex = index * indicesOneTime;
+            uint64_t updatesIndex = index * updatesOneTime;
+            const int64_t pieceBase = static_cast<int64_t>(currentPiece * inputOnePiece);
+            for (uint64_t j = 0; j < indicesLoop; ++j) {
+                uint64_t currentIndices = j == indicesLoop - 1 ? indicesLast : indicesEach;
+                indicesExtParams = {(uint16_t)1, static_cast<uint32_t>(currentIndices * sizeof(U)), 0, 0, 0};
+                updatesExtParams = {(uint16_t)1, static_cast<uint32_t>(currentIndices * sizeof(T)), 0, 0, 0};
+                PIPE_MTE3_MTE2();
+                CopyInIndex(indicesIndex + j * indicesEach);
+                DataCopyPad(updatesLocal, updatesGm[updatesIndex + j * indicesEach], updatesExtParams, tPadParams);
+                ScatterElementsV2NS::PIPE_MTE2_S();
+                if constexpr (IS_CAST_INT) {
+                    PIPE_MTE2_V();
+                    Cast<int, U>(indices32Local, indicesLocal, RoundMode::CAST_NONE, indicesAlign);
+                    ScatterElementsV2NS::PIPE_V_S();
+                }
+                Duplicate(bucketOffsetsLocal, 0, inputLoop * 2);
+                for (uint64_t k = 0; k < currentIndices; ++k) {
+                    int64_t localIndex = static_cast<int64_t>(indices32Local.GetValue(k)) - pieceBase;
+                    if (localIndex >= 0 && localIndex < static_cast<int64_t>(inputOnePiece)) {
+                        uint64_t tile = static_cast<uint64_t>(localIndex) / pieceEach;
+                        bucketOffsetsLocal.SetValue(tile, bucketOffsetsLocal.GetValue(tile) + 1);
+                    }
+                }
+                int offset = 0;
+                for (uint64_t tile = 0; tile < inputLoop; ++tile) {
+                    int count = bucketOffsetsLocal.GetValue(tile);
+                    bucketOffsetsLocal.SetValue(tile, offset);
+                    bucketOffsetsLocal.SetValue(inputLoop + tile, offset);
+                    offset += count;
+                }
+                for (uint64_t k = 0; k < currentIndices; ++k) {
+                    int64_t localIndex = static_cast<int64_t>(indices32Local.GetValue(k)) - pieceBase;
+                    if (localIndex >= 0 && localIndex < static_cast<int64_t>(inputOnePiece)) {
+                        uint64_t tile = static_cast<uint64_t>(localIndex) / pieceEach;
+                        int position = bucketOffsetsLocal.GetValue(inputLoop + tile);
+                        // Keep the update ordinal, not a byte offset. This avoids an
+                        // unnecessary UB-to-UB gather and is independent of T's width.
+                        bucketPositionsLocal.SetValue(position, static_cast<int>(k));
+                        bucketOffsetsLocal.SetValue(inputLoop + tile, position + 1);
+                    }
+                }
+                for (uint64_t tile = 0; tile < inputLoop; ++tile) {
+                    int begin = bucketOffsetsLocal.GetValue(tile);
+                    int end = bucketOffsetsLocal.GetValue(inputLoop + tile);
+                    uint64_t currentInput = tile == inputLoop - 1 ? pieceLast : pieceEach;
+                    inputExtParams = {(uint16_t)1, static_cast<uint32_t>(currentInput * sizeof(T)), 0, 0, 0};
+                    if (useZeroBase != 0) {
+                        ZeroFill(inputLocal, inputAlign);
+                    } else {
+                        DataCopyPad(inputLocal, inputGm[inputIndex + tile * pieceEach], inputExtParams, tPadParams);
+                    }
+                    ScatterElementsV2NS::PIPE_MTE2_S();
+                    for (int position = begin; position < end; ++position) {
+                        int updatePosition = bucketPositionsLocal.GetValue(position);
+                        int localIndex = indices32Local.GetValue(updatePosition) - static_cast<int>(pieceBase) -
+                                         static_cast<int>(tile * pieceEach);
+                        inputLocal.SetValue(localIndex, updatesLocal.GetValue(updatePosition));
+                    }
+                    ScatterElementsV2NS::PIPE_S_MTE3();
+                    DataCopyPad(inputGm[inputIndex + tile * pieceEach], inputLocal, inputExtParams);
+                }
             }
         }
         FreeLocalTensors();
@@ -378,6 +481,10 @@ private:
         lastIndicesEach = tiling_data->lastIndicesEach;
         lastIndicesLast = tiling_data->lastIndicesLast;
         oneTime = tiling_data->oneTime;
+        // M is reserved for 310P and unused by the arch22 legacy path.
+        useStableBucket = tiling_data->M;
+        // include_self=false is the zero-initialized MaxUnpool/none contract.
+        useZeroBase = (tiling_data->includeSelf == 0) ? 1 : 0;
     }
 
     __aicore__ inline void InitGlobalBuffers(GM_ADDR input, GM_ADDR indices, GM_ADDR updates)
@@ -421,6 +528,12 @@ private:
         indicesAlign = (indicesEach * indicesOneTime + dataAlign - 1) / dataAlign * dataAlign;
         updatesAlign = (indicesEach * updatesOneTime + dataAlign - 1) / dataAlign * dataAlign;
         InitIoBuffers();
+        if (useStableBucket != 0) {
+            pipe->InitBuffer(calcBucketPositionsBuf, indicesAlign * sizeof(int));
+            pipe->InitBuffer(calcBucketOffsetsBuf, inputLoop * 2 * sizeof(int));
+            bucketPositionsLocal = calcBucketPositionsBuf.Get<int>();
+            bucketOffsetsLocal = calcBucketOffsetsBuf.Get<int>();
+        }
         InitCalcBuffers();
     }
 
@@ -446,6 +559,12 @@ private:
         }
         InitCalcBuffers();
         InitIoBuffers();
+        if (useStableBucket != 0) {
+            pipe->InitBuffer(calcBucketPositionsBuf, indicesAlign * sizeof(int));
+            pipe->InitBuffer(calcBucketOffsetsBuf, inputLoop * 2 * sizeof(int));
+            bucketPositionsLocal = calcBucketPositionsBuf.Get<int>();
+            bucketOffsetsLocal = calcBucketOffsetsBuf.Get<int>();
+        }
     }
 
     __aicore__ inline void InitLocalTensors()
@@ -537,10 +656,11 @@ private:
     TPipe* pipe;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueSelf, inQueueIndics, inQueueUpdates;
     TBuf<QuePosition::VECCALC> calcSelfBuf, calcUpdatesBuf, calcIndices32Buf, calcCountBuf;
+    TBuf<QuePosition::VECCALC> calcBucketPositionsBuf, calcBucketOffsetsBuf;
     GlobalTensor<T> inputGm, updatesGm;
     GlobalTensor<U> indicesGm;
     LocalTensor<float> inputTemp, updatesTemp;
-    LocalTensor<int> indicesTemp, indices32Local, countLocal;
+    LocalTensor<int> indicesTemp, indices32Local, countLocal, bucketPositionsLocal, bucketOffsetsLocal;
     LocalTensor<U> indicesLocal;
     LocalTensor<T> inputLocal, updatesLocal;
     DataCopyPadExtParams<uint32_t> padParams;
@@ -578,6 +698,8 @@ private:
     uint64_t lastIndicesEach;
     uint64_t lastIndicesLast;
     uint64_t oneTime;
+    uint64_t useStableBucket;
+    uint64_t useZeroBase;
     uint32_t dataAlign = 32;
 };
 #endif // SCATTER_ELEMENTS_V2_H

@@ -221,12 +221,19 @@ aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(const aclTensor* self, const aclTen
     auto outRefReshape = l0op::Reshape(outRefContiguous, outNewShapeArray, uniqueExecutor.get());
     CHECK_RET(outRefReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto zeroOut = l0op::ZerosLike(outRefReshape, uniqueExecutor.get());
-    CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     static const std::string reductionCurr = "none";
-    auto scatterRes = l0op::ScatterElements(zeroOut, indicesReshape, selfReshape, AXIS, reductionCurr,
-                                            uniqueExecutor.get());
+    // INT32 last-axis cache tiling is intentionally disabled below because
+    // its aggregation layout is not deterministic yet. Keep its explicit
+    // zero base; other dtypes use the fused include_self=false contract.
+    const aclTensor* scatterInput = outRefReshape;
+    bool includeSelf = false;
+    if (self->GetDataType() == op::DataType::DT_INT32) {
+        scatterInput = l0op::ZerosLike(outRefReshape, uniqueExecutor.get());
+        CHECK_RET(scatterInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        includeSelf = true;
+    }
+    auto scatterRes = l0op::ScatterElements(scatterInput, indicesReshape, selfReshape, AXIS, reductionCurr,
+                                            uniqueExecutor.get(), includeSelf);
     CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto outReshape2 = l0op::Reshape(scatterRes, outRef->GetViewShape(), uniqueExecutor.get());

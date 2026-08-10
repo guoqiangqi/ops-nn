@@ -79,6 +79,15 @@ const uint32_t CACHE_OP_X_LOCAL_LENGTH = 40000;
 const uint32_t CACHE_OP_X_LOCAL_LENGTH_REDUCE = 20480;
 const uint32_t CACHE_OP_INDICES_LOCAL_LENGTH = 2048;
 const uint32_t CACHE_OP_ALL_UB_SIZE = 16384 * 3 * SIZE_OF_FP32;
+const uint32_t STABLE_BUCKET_MIN_INDICES = 256;
+    // Bucket construction has a fixed scalar classification cost. Keep it for
+    // wide rows where it can skip a meaningful number of output tiles.
+const uint32_t STABLE_BUCKET_MIN_INPUT_LOOPS = 8;
+const uint32_t STABLE_BUCKET_MAX_INPUT_LOOPS = 512;
+
+const uint64_t WORKSPACE_GATHER_FOUR_BY_TWO = 1;
+const uint64_t WORKSPACE_GATHER_FOUR_BY_ONE = 2;
+
 } // namespace
 
 namespace optiling {
@@ -332,6 +341,8 @@ private:
     uint64_t inputOnePiece = 0;
     uint64_t modeFlag = 0;
     uint64_t includeSelf = 1;
+    uint64_t executionPlan = 0;
+    uint64_t useStableBucket = 0;
     uint64_t lastIndicesLoop = 1;
     uint64_t lastIndicesEach = 1;
     uint64_t lastIndicesLast = 1;
@@ -597,6 +608,30 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     indicesAlign = ((indicesEach - 1) / indexDataAlign + 1) * indexDataAlign;
     updatesAlign = ((indicesEach - 1) / inputDataAlign + 1) * inputDataAlign;
 
+    if (mode == NONE && modeFlag != SMALL_MODE &&
+        inputLoop >= STABLE_BUCKET_MIN_INPUT_LOOPS &&
+        inputLoop <= STABLE_BUCKET_MAX_INPUT_LOOPS) {
+        const uint64_t bucketMetaBytes = inputLoop * 2 * SIZE_OF_INT32;
+        const uint64_t fixedBytes = inputAlign * inputSize + bucketMetaBytes;
+        // updatesLocal, index storage (including the int64-to-int32 cast
+        // buffer when needed), and one bucket position are resident for one
+        // index element.
+        const uint64_t bytesPerIndex = inputSize + indicesSize + SIZE_OF_INT32;
+        if (fixedBytes < max_ub) {
+            uint64_t bucketIndicesEach = (max_ub - fixedBytes) / bytesPerIndex;
+            bucketIndicesEach = bucketIndicesEach > indicesOneTime ? indicesOneTime : bucketIndicesEach;
+            bucketIndicesEach = bucketIndicesEach / indexDataAlign * indexDataAlign;
+            if (bucketIndicesEach >= STABLE_BUCKET_MIN_INDICES) {
+                indicesEach = bucketIndicesEach;
+                indicesLoop = (indicesOneTime - 1) / indicesEach + 1;
+                indicesLast = indicesOneTime - indicesEach * (indicesLoop - 1);
+                indicesAlign = ((indicesEach - 1) / indexDataAlign + 1) * indexDataAlign;
+                updatesAlign = ((indicesEach - 1) / inputDataAlign + 1) * inputDataAlign;
+                useStableBucket = 1;
+            }
+        }
+    }
+
     OP_LOGD(tilingContext, "Tiling inited.");
     return ge::GRAPH_SUCCESS;
 }
@@ -628,6 +663,10 @@ ge::graphStatus ScatterElementsV2Tiling::RunKernelTiling()
     tilingData.set_modeFlag(modeFlag);
     tilingData.set_includeSelf(includeSelf);
     tilingData.set_mode(static_cast<uint64_t>(mode));
+    // M is consumed only by the dedicated 310P kernel on its platform. On
+    // arch22 the legacy kernel has no other use for it, so it is the stable
+    // bucket selector without changing the serialized schema.
+    tilingData.set_M(useStableBucket);
     tilingData.set_lastIndicesLoop(lastIndicesLoop);
     tilingData.set_lastIndicesEach(lastIndicesEach);
     tilingData.set_lastIndicesLast(lastIndicesLast);
@@ -670,6 +709,7 @@ void ScatterElementsV2Tiling::TilingDataPrint() const
     OP_LOGD(tilingContext, "modeFlag: %lu.", modeFlag);
     OP_LOGD(tilingContext, "includeSelf: %lu.", includeSelf);
     OP_LOGD(tilingContext, "mode: %d.", mode);
+    OP_LOGD(tilingContext, "useStableBucket: %lu.", useStableBucket);
     OP_LOGD(tilingContext, "lastIndicesLoop: %lu.", lastIndicesLoop);
     OP_LOGD(tilingContext, "lastIndicesEach: %lu.", lastIndicesEach);
     OP_LOGD(tilingContext, "lastIndicesLast: %lu.", lastIndicesLast);
@@ -696,8 +736,8 @@ bool ScatterElementsV2Tiling::CacheOpSupport()
 
     auto xShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
     const char* reduce = attrs->GetAttrPointer<char>(1);
-    if (IsArch22DeterministicMode(tilingContext, reduce)) {
-        OP_LOGD("ScatterElementsV2", "cache-op disabled in deterministic mode on arch22.");
+    if (IsArch22DeterministicMode(tilingContext, reduce) && strcmp(reduce, "none") != 0) {
+        OP_LOGD("ScatterElementsV2", "cache-op disabled for deterministic reduction mode on arch22.");
         return false;
     }
     if (!CheckCacheOpShapeLimit(xShape, reduce) || !CheckCacheOpDtype(inputDtype, reduce)) {
@@ -742,6 +782,26 @@ bool ScatterElementsV2Tiling::CheckLastAxisCacheOp(size_t inputDimNum, ge::DataT
 {
     auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
     if (realDim == inputDimNum - 1 && updatesShape.GetDimNum() != 0 && inputDtype != ge::DT_BOOL) {
+        if (reduce != nullptr && strcmp(reduce, "none") == 0) {
+            if (inputDtype == ge::DT_INT32) {
+                // The cache aggregation layout currently aliases the INT32
+                // index row with its source-position workspace. Keep this
+                // dtype on the established legacy last-axis tiling until a
+                // dedicated deterministic cache layout is available.
+                return false;
+            }
+            if (inputDtype == ge::DT_FLOAT &&
+                tilingContext->GetInputShape(INPUT_0)->GetStorageShape().GetDim(inputDimNum - 1) <= 64) {
+                // For tiny FP32 rows the cache kernel's fixed workspace and
+                // synchronization prologue costs more than the legacy row
+                // kernel. Keep this narrow shape family on the small-row path.
+                return false;
+            }
+            // Each cache task owns complete rows. For overwrite semantics,
+            // the scalar loop preserves update order inside a row, so a
+            // last-axis non-scalar scatter is deterministic and safe here.
+            return true;
+        }
         bool allowLastAxisNonScalarFloat = (inputDtype == ge::DT_FLOAT) && (reduce != nullptr) &&
                                            (strcmp(reduce, "min") == 0 || strcmp(reduce, "mean") == 0);
         if (!allowLastAxisNonScalarFloat) {
@@ -834,6 +894,9 @@ void ScatterElementsV2Tiling::SetTilingData(ScatterElementsV2TilingData& tiling)
     tiling.set_indicesDim1(indicesDim1);
     tiling.set_updatesDim0(updatesDim0);
     tiling.set_updatesDim1(updatesDim1);
+    // M is unused by the cache kernel. Keep the plan selector in this existing
+    // serialized field so host and kernel stay ABI-compatible.
+    tiling.set_M(executionPlan);
 }
 
 void ScatterElementsV2Tiling::LogTilingData() const
@@ -898,6 +961,13 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize()
 
         // 正向，x indices, updates + 反向x
         libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t) * SIZE_OF_FP32;
+    }
+    if (executionPlan != 0) {
+        const uint64_t sourceChunks = 4;
+        const uint64_t destinationIntervals = executionPlan == WORKSPACE_GATHER_FOUR_BY_ONE ? 1 : 2;
+        const uint64_t intervalWidth = (xDim1 + destinationIntervals - 1) / destinationIntervals;
+        const uint64_t intervalStride = (intervalWidth + 7) / 8 * 8;
+        libApiworkspaceSize += xDim0 * destinationIntervals * sourceChunks * intervalStride * sizeof(int32_t);
     }
     return libApiworkspaceSize;
 }
@@ -1058,7 +1128,56 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling()
     SetDimsByAxisType(inputShape, indicesShape, updatesShape, inputDimNum);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
-    usedCoreNum = ascendcPlatform.GetCoreNumAiv();
+    // Cache tasks own whole output rows. Launching more AIV cores than rows
+    // only adds prologue/epilogue cost and cannot create useful work.
+    usedCoreNum = std::min<uint64_t>(ascendcPlatform.GetCoreNumAiv(), xDim0);
+
+    // A zero-base overwrite does not depend on the input row. For sufficiently
+    // wide output rows, partitioning by destination interval is deterministic:
+    // every bucket scans the source row in its original order, and buckets
+    // write disjoint ranges. This exposes row-internal parallelism without
+    // introducing a cross-core duplicate-index race.
+    constexpr uint64_t kMinBucketElements = 256;
+    constexpr uint64_t kMaxBucketsPerRow = 4;
+    constexpr uint64_t kWorkspaceSourceChunks = 4;
+    constexpr uint64_t kWorkspaceDestinationIntervals = 2;
+    constexpr uint64_t kWorkspaceMinOutputWidth = 512;
+    constexpr uint64_t kWorkspaceMaxOutputWidth = 8192;
+    constexpr uint64_t kWorkspaceMinSourceWidth = 64;
+    const auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
+    const auto indicesDtype = tilingContext->GetInputDesc(INPUT_1)->GetDataType();
+    const bool nativeOutputType = inputDtype != ge::DT_BOOL && inputDtype != ge::DT_INT8 && inputDtype != ge::DT_UINT8;
+    const bool workspaceGatherType = inputDtype == ge::DT_FLOAT16 || inputDtype == ge::DT_BF16;
+    const bool workspacePlanCandidate =
+        mode == NONE && includeSelf == 0 && updatesIsScalar == 0 && indicesDtype == ge::DT_INT32 && workspaceGatherType &&
+        indicesDim1 == updatesDim1 && indicesDim1 >= kWorkspaceMinSourceWidth &&
+        indicesDim1 <= CACHE_OP_INDICES_LOCAL_LENGTH && xDim1 >= kWorkspaceMinOutputWidth &&
+        xDim1 <= kWorkspaceMaxOutputWidth && indicesDim1 * 2 <= xDim1 && xDim0 != 0 &&
+        xDim0 * kWorkspaceSourceChunks * kWorkspaceDestinationIntervals <= ascendcPlatform.GetCoreNumAiv();
+    if (workspacePlanCandidate) {
+        // For short source rows, one owner per row avoids replaying every
+        // source chunk for each destination interval. The owner still merges
+        // four position tables with vector Max, preserving ordered overwrite
+        // semantics. Wider source rows retain two destination owners so their
+        // output gather work remains parallel.
+        const bool useSingleOwner = indicesDim1 <= 384 && xDim1 >= 768 &&
+                                    xDim0 * kWorkspaceSourceChunks <= ascendcPlatform.GetCoreNumAiv();
+        executionPlan = useSingleOwner ? WORKSPACE_GATHER_FOUR_BY_ONE : WORKSPACE_GATHER_FOUR_BY_TWO;
+        usedCoreNum = useSingleOwner ? xDim0 * kWorkspaceSourceChunks
+                                     : xDim0 * kWorkspaceSourceChunks * kWorkspaceDestinationIntervals;
+    }
+    const bool outputBucketCandidate = mode == NONE && includeSelf == 0 && updatesIsScalar == 0 &&
+                                       indicesDim1 == updatesDim1 && indicesDim1 <= CACHE_OP_INDICES_LOCAL_LENGTH &&
+                                       xDim1 >= 2 * kMinBucketElements && nativeOutputType &&
+                                       indicesDim1 * kMaxBucketsPerRow <= xDim1;
+    if (executionPlan == 0 && outputBucketCandidate && xDim0 != 0) {
+        uint64_t bucketCount = (xDim1 + kMinBucketElements - 1) / kMinBucketElements;
+        bucketCount = std::min<uint64_t>(bucketCount, kMaxBucketsPerRow);
+        bucketCount = std::min<uint64_t>(bucketCount, ascendcPlatform.GetCoreNumAiv() / xDim0);
+        if (bucketCount > 1) {
+            usedCoreNum = xDim0 * bucketCount;
+        }
+    }
     OP_LOGD(tilingContext, "ascendcPlatform CoreNum is: %d.", usedCoreNum);
     return SetCacheOpTiling();
 }

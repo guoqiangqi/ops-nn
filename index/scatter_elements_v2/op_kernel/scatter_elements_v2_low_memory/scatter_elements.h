@@ -62,6 +62,8 @@ public:
         this->includeSelf = includeSelf;
     }
 
+    __aicore__ inline void SetExecutionPlan(uint64_t executionPlan) { this->executionPlan = executionPlan; }
+
     __aicore__ inline void Process()
     {
         if (this->xDim1 < X_LOCAL_LENGTH) {
@@ -88,6 +90,7 @@ private:
         op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
         op.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
         op.SetCoreNums(this->coreNums);
+        op.SetExecutionPlan(this->executionPlan);
         op.Process();
     }
 
@@ -111,6 +114,7 @@ private:
     uint64_t indicesDim1 = 0;
     uint64_t mode = 1;
     uint64_t includeSelf = 1;
+    uint64_t executionPlan = 0;
 };
 } // namespace ScatterElementsV2NS
 #endif

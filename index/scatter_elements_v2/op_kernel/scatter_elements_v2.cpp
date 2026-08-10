@@ -50,6 +50,8 @@ __aicore__ inline void ExecLegacyScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR
     if (tiling_data->mode == ScatterElementsV2NS::SCATTER_MODE_NONE) {
         if (tiling_data->modeFlag == SMALL_MODE) {
             op.ProcessNoneSmall();
+        } else if (tiling_data->M != 0) {
+            op.ProcessNoneStableBucket();
         } else {
             op.ProcessNoneScatter();
         }
