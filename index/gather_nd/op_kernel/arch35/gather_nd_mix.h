@@ -140,11 +140,11 @@ __simd_vf__ inline void FixIndicesVfCoreVf(__ubuf__ T2* indicesAddr, __ubuf__ T3
             }
 
             AscendC::MicroAPI::Compare<T3, CMPMODE::LT>(tmpMask, curIndicesReg, zeroConstReg, preg);
-            AscendC::MicroAPI::MaskOr(overstepMask, overstepMask, tmpMask, preg);
+            AscendC::MicroAPI::Or(overstepMask, overstepMask, tmpMask, preg);
 
             AscendC::MicroAPI::Duplicate(upLimitConstReg, T3(maxGatherDimKSize));
             AscendC::MicroAPI::Compare<T3, CMPMODE::GE>(tmpMask, curIndicesReg, upLimitConstReg, preg);
-            AscendC::MicroAPI::MaskOr(overstepMask, overstepMask, tmpMask, preg);
+            AscendC::MicroAPI::Or(overstepMask, overstepMask, tmpMask, preg);
 
             T3 strideDimKSize = strideShapeAddr[k];
             AscendC::MicroAPI::Muls(curIndicesReg, curIndicesReg, strideDimKSize, preg);

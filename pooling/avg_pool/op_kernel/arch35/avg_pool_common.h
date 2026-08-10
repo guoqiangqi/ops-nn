@@ -1610,13 +1610,13 @@ __aicore__ inline void ReduceSumWithGatherOne(MicroAPI::RegTensor<Z>& res, __ubu
         MicroAPI::Cast<Z, T, castTraitB16ToB32>(right, tmpRight, maskAll);
 
         MicroAPI::Add(low, left, right, maskAll);
-        MicroAPI::ReduceSum(res, low, maskAll);
+        MicroAPI::Reduce<MicroAPI::ReduceType::SUM>(res, low, maskAll);
     } else {
         // B32类型
         MicroAPI::Gather(vd1, srcAddr, index, mask);
 
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::ReduceSum(res, vd1, maskAll);
+        MicroAPI::Reduce<MicroAPI::ReduceType::SUM>(res, vd1, maskAll);
     }
 }
 
@@ -1728,7 +1728,7 @@ __aicore__ inline void AvgPoolSingleKernelCommon(__ubuf__ T* dstLocalAddr, __ubu
                         ComputeReduceSumWithGather<REG_NUM, FOURTEEN>(sum, srcAddrW, index[THIRTEEN], maskAll);
                         ComputeReduceSumWithGather<REG_NUM, FIFTEEN>(sum, srcAddrW, index[FOURTEEN], maskAll);
                         ReduceSumWithGather<T, U, Z>(sum, srcAddrW, index[REG_NUM - 1], pTail);
-                        MicroAPI::ReduceSum(sum, sum, maskAll);
+                        MicroAPI::Reduce<MicroAPI::ReduceType::SUM>(sum, sum, maskAll);
                     }
                     DivCompute(res, sum, divisor);
 
@@ -1773,7 +1773,7 @@ __aicore__ inline void AvgPoolSingleKernelDefault(__ubuf__ T* dstLocalAddr, __ub
                         MicroAPI::LoadAlign(index, indexAddr + m * repeatNum);
                         ReduceSumWithGather<T, U, Z>(sum, srcAddrW, index, pTail);
                     }
-                    MicroAPI::ReduceSum(sum, sum, maskAll);
+                    MicroAPI::Reduce<MicroAPI::ReduceType::SUM>(sum, sum, maskAll);
                     DivCompute(res, sum, divisor);
 
                     uint32_t elementCount = 1;

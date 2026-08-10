@@ -165,10 +165,10 @@ __simd_vf__ inline void DealIndicesBoundVf(__ubuf__ int32_t* curIndicesAddr, __u
             }
 
             AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpIndicesReg, zeroConstReg, preg);
-            AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+            AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
             AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(tmpFixMask, tmpIndicesReg, tmpLimitConstReg, preg);
-            AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+            AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
             AscendC::MicroAPI::Muls(indicesReg, indicesReg, tmpGatherDimSize, preg);
             AscendC::MicroAPI::Add(indicesReg, indicesReg, tmpIndicesReg, preg);

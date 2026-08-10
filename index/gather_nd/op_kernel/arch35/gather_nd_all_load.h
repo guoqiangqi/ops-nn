@@ -100,10 +100,10 @@ __simd_vf__ inline void FixIndicesVfRank1CoreVf(__ubuf__ int32_t* curIndicesAddr
         }
 
         AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpVd0, zeroConstReg, preg);
-        AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+        AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
         AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(tmpFixMask, tmpVd0, tmpLimitConstReg, preg);
-        AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+        AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
         AscendC::MicroAPI::Muls(indicesReg, indicesReg, tmpGatherDimSize, preg);
         AscendC::MicroAPI::Add(indicesReg, indicesReg, tmpVd0, preg);
@@ -163,10 +163,10 @@ __simd_vf__ inline void FixIndicesVfRank2CoreVf(__ubuf__ int32_t* curIndicesAddr
         }
 
         AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpVd0, zeroConstReg, preg);
-        AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+        AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
         AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(tmpFixMask, tmpVd0, tmpLimitConstReg, preg);
-        AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+        AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
         AscendC::MicroAPI::Muls(indicesReg, indicesReg, tmpGatherDimSize, preg);
         AscendC::MicroAPI::Add(indicesReg, indicesReg, tmpVd0, preg);
@@ -186,10 +186,10 @@ __simd_vf__ inline void FixIndicesVfRank2CoreVf(__ubuf__ int32_t* curIndicesAddr
         }
 
         AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpVd0, zeroConstReg, preg);
-        AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+        AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
         AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(tmpFixMask, tmpVd0, tmpLimitConstReg, preg);
-        AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+        AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
         AscendC::MicroAPI::Muls(indicesReg, indicesReg, tmpGatherDimSize, preg);
         AscendC::MicroAPI::Add(indicesReg, indicesReg, tmpVd0, preg);
@@ -249,10 +249,10 @@ __simd_vf__ inline void FixIndicesVfRank3CoreVf(__ubuf__ int32_t* curIndicesAddr
         }
 
         AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpVd0, zeroConstReg, preg);
-        AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+        AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
         AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(tmpFixMask, tmpVd0, tmpLimitConstReg, preg);
-        AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+        AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
         AscendC::MicroAPI::Muls(indicesReg, indicesReg, tmpGatherDimSize, preg);
         AscendC::MicroAPI::Add(indicesReg, indicesReg, tmpVd0, preg);
@@ -272,10 +272,10 @@ __simd_vf__ inline void FixIndicesVfRank3CoreVf(__ubuf__ int32_t* curIndicesAddr
         }
 
         AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpVd0, zeroConstReg, preg);
-        AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+        AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
         AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(tmpFixMask, tmpVd0, tmpLimitConstReg, preg);
-        AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+        AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
         AscendC::MicroAPI::Muls(indicesReg, indicesReg, tmpGatherDimSize, preg);
         AscendC::MicroAPI::Add(indicesReg, indicesReg, tmpVd0, preg);
@@ -295,10 +295,10 @@ __simd_vf__ inline void FixIndicesVfRank3CoreVf(__ubuf__ int32_t* curIndicesAddr
         }
 
         AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpVd0, zeroConstReg, preg);
-        AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+        AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
         AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(tmpFixMask, tmpVd0, tmpLimitConstReg, preg);
-        AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
+        AscendC::MicroAPI::Or(fixMask, fixMask, tmpFixMask, preg);
 
         AscendC::MicroAPI::Muls(indicesReg, indicesReg, tmpGatherDimSize, preg);
         AscendC::MicroAPI::Add(indicesReg, indicesReg, tmpVd0, preg);
