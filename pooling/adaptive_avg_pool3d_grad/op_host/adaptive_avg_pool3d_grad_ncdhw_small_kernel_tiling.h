@@ -37,17 +37,6 @@ constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int64_t ALIGN_NUM = 32;
 constexpr int64_t MAX_INT32 = 2147483647;
 
-// 穷举搜索参数 (移植自 2d)
-constexpr int64_t NC_SEARCH_MAX = 256;
-constexpr int64_t SEARCH_HW_SIZE_LIMIT = 200000;
-constexpr int64_t NC_SEARCH_INPUT_VL_MULTIPLIER = 2;
-constexpr int64_t WORK_PER_BLOCK_UB_OVERHEAD = 64;
-constexpr long double COST_HIGH_AXIS_PADDING_FACTOR = 4.0L;
-constexpr long double COST_PARTIAL_VL_PENALTY_HW = 1024.0L;
-constexpr long double COST_PARTIAL_VL_PENALTY_BASELINE = 2048.0L;
-constexpr long double COST_TRANS_ALIGN_FACTOR = 0.25L;
-constexpr long double COST_IDLE_CORE_FACTOR = 0.15L;
-
 struct AdaptiveAvgPool3dGradNCDHWBaseInfo {
     int64_t vRegSize{0};
     int64_t ubBlockSize{0};
@@ -124,32 +113,33 @@ protected:
     bool IsMeetTargetCoreNum();
     bool IsMeetUBSize();
     bool TrySplitNC();
-    void SplitAlignDHW();
     void SearchBestTiling();
+    bool ExhaustiveSearchBestTiling(int64_t computeVl, int64_t ncSearchMax, int64_t& bestHighAxisInner,
+                                    int64_t& bestDOutputInner, int64_t& bestHOutputInner, int64_t& bestWOutputInner,
+                                    int64_t& bestBlockNum, int64_t& bestUsedCoreNum, int64_t& bestHighAxisPadding,
+                                    int64_t& bestHighAxisTail, int64_t& bestBufferSize, long double& bestCost,
+                                    bool& found);
+    long double EvalTilingCandidate(int64_t highAxisInner, int64_t highAxisOuter, int64_t highAxisTail,
+                                    int64_t highAxisPadding, int64_t dOutputInner, int64_t dOutputOuter,
+                                    int64_t hOutputInner, int64_t hOutputOuter, int64_t wOutputInner,
+                                    int64_t wOutputOuter, int64_t blockNum, int64_t computeVl,
+                                    int64_t normalCoreProcessNum);
+    long double AddCostPenalties(long double cost, int64_t highAxisInner, int64_t highAxisOuter, int64_t highAxisTail,
+                                 int64_t dOutputInner, int64_t hOutputInner, int64_t wOutputInner, int64_t blockNum,
+                                 int64_t computeVl, int64_t normalCoreProcessNum, int64_t oneBlockWork);
+    bool TryRecordBetterTiling(long double cost, int64_t dOutputInner, int64_t hOutputInner, int64_t wOutputInner,
+                               int64_t blockNum, int64_t usedCoreNum, int64_t highAxisInner, int64_t highAxisPadding,
+                               int64_t highAxisTail, int64_t& bestHighAxisInner, int64_t& bestDOutputInner,
+                               int64_t& bestHOutputInner, int64_t& bestWOutputInner, int64_t& bestBlockNum,
+                               int64_t& bestUsedCoreNum, int64_t& bestHighAxisPadding, int64_t& bestHighAxisTail,
+                               int64_t& bestBufferSize, long double& bestCost, bool& found);
+    void ApplyCoarseFallback();
     void DoUBTiling();
-    void DynamicAdjustmentAlignDWH();
     void DoBlockTiling();
     void SetTilingData();
     void PrintSplitData() const;
     void SplitUnalignDHW();
     void DynamicAdjustmentDWH();
-    bool ExhaustiveSearchBestTiling();
-    long double EvalTilingCandidate(int64_t highAxisInner, int64_t highAxisOuter, int64_t highAxisTail,
-                                    int64_t highAxisPadding, int64_t dOutputInner, int64_t hOutputInner,
-                                    int64_t wOutputInner, int64_t blockNum, int64_t computeVl,
-                                    int64_t normalCoreProcessNum);
-    long double AddCostPenalties(long double cost, int64_t highAxisInner, int64_t highAxisOuter,
-                                 int64_t highAxisTail, int64_t dOutputInner, int64_t hOutputInner,
-                                 int64_t wOutputInner, int64_t blockNum, int64_t computeVl,
-                                 int64_t normalCoreProcessNum, int64_t oneBlockWork);
-    bool TryRecordBetterTiling(long double cost, int64_t highAxisInner, int64_t dOutputInner,
-                               int64_t hOutputInner, int64_t wOutputInner, int64_t blockNum,
-                               int64_t usedCoreNum, int64_t highAxisPadding, int64_t highAxisTail,
-                               int64_t& bestHighAxisInner, int64_t& bestDOutputInner,
-                               int64_t& bestHOutputInner, int64_t& bestWOutputInner,
-                               int64_t& bestBlockNum, int64_t& bestUsedCoreNum,
-                               int64_t& bestHighAxisPadding, int64_t& bestHighAxisTail,
-                               long double& bestCost, bool& found);
 
 public:
     int64_t gradInputN;
