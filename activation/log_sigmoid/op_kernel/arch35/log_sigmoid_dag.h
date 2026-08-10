@@ -77,7 +77,7 @@ struct LogSigmoidCustom : public Vec::ElemwiseUnaryOP<T, T> {
                 MicroAPI::Div(divRes, expRes, expResPlusOneSubOne, mask);            // y3 = x4 / y2
                 MicroAPI::Log(logExpXPlus1, expResPlusOne, mask);                    // y4 = log(y1)
                 MicroAPI::Mul(mulRes, logExpXPlus1, divRes, mask);                   // y5 = y4 * y3
-                MicroAPI::CompareScalar<T, CMPMODE::NE>(cmpLog1pPosMaskReg, expResPlusOne, valPosOne, mask);
+                MicroAPI::Compares<T, CMPMODE::NE>(cmpLog1pPosMaskReg, expResPlusOne, valPosOne, mask);
                 MicroAPI::Select(selectRes, mulRes, expRes, cmpLog1pPosMaskReg); // z1 = select(x4, y5)
                 MicroAPI::Sub(ans, minRes, selectRes, mask);                     // z2 = x1 - z1
 

@@ -64,19 +64,19 @@ private:
     __aicore__ inline void ProcessLoop(int64_t offsetBase, int32_t& groupNum);
     __aicore__ inline void CopyInByEle(int64_t xOffset, int64_t smoothOffset, uint32_t elementNum,
                                        uint8_t rightPadding);
-    __aicore__ inline void ComputeMaxScale(uint32_t elementNum, __local_mem__ float* scaleLocalAddr,
-                                           __local_mem__ float* offsetLocalAddr);
-    __aicore__ inline void ComputeMaxScaleAndYTail(uint32_t elementNum, __local_mem__ float* scaleLocalAddr,
-                                                   __local_mem__ float* offsetLocalAddr);
+    __aicore__ inline void ComputeMaxScale(uint32_t elementNum, __ubuf__ float* scaleLocalAddr,
+                                           __ubuf__ float* offsetLocalAddr);
+    __aicore__ inline void ComputeMaxScaleAndYTail(uint32_t elementNum, __ubuf__ float* scaleLocalAddr,
+                                                   __ubuf__ float* offsetLocalAddr);
     template <bool isFinal = false>
-    __aicore__ inline void ComputeMaxScaleVF(__local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr,
-                                             __local_mem__ float* maxLocalAddr, __local_mem__ float* minLocalAddr,
+    __aicore__ inline void ComputeMaxScaleVF(__ubuf__ T* inLocalAddr, __ubuf__ T* smoothLocalAddr,
+                                             __ubuf__ float* maxLocalAddr, __ubuf__ float* minLocalAddr,
                                              uint32_t elementNum);
-    __aicore__ inline void ComputeY(uint32_t elementNum, __local_mem__ float* scaleLocalAddr,
-                                    __local_mem__ float* offsetLocalAddr);
-    __aicore__ inline void ComputeYVF(__local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr,
-                                      __local_mem__ yCopyDtype* outAddr, __local_mem__ float* scaleLocalAddr,
-                                      __local_mem__ float* offsetLocalAddr, uint32_t elementNum);
+    __aicore__ inline void ComputeY(uint32_t elementNum, __ubuf__ float* scaleLocalAddr,
+                                    __ubuf__ float* offsetLocalAddr);
+    __aicore__ inline void ComputeYVF(__ubuf__ T* inLocalAddr, __ubuf__ T* smoothLocalAddr,
+                                      __ubuf__ yCopyDtype* outAddr, __ubuf__ float* scaleLocalAddr,
+                                      __ubuf__ float* offsetLocalAddr, uint32_t elementNum);
     __aicore__ inline void ParseTilingData(const DynamicQuantTilingDataArch35& tilingData);
     __aicore__ inline void CopyOutScale(int64_t offset);
     __aicore__ inline void CopyOutY(int64_t offset, uint32_t element);
@@ -305,16 +305,16 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
                                                                                                    int32_t& groupNum)
 {
     LocalTensor<float> scaleLocal = scaleQueue.AllocTensor<float>();
-    __local_mem__ float* scaleLocalAddr = (__local_mem__ float*)scaleLocal.GetPhyAddr();
+    __ubuf__ float* scaleLocalAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
 
     LocalTensor<float> offsetLocal;
-    __local_mem__ float* offsetLocalAddr;
+    __ubuf__ float* offsetLocalAddr;
 
     if constexpr (isSymmetrical) {
         AscendC::Duplicate(scaleLocal, (float)0.0, 64, 1, 1, 8);
     } else {
         offsetLocal = offsetQueue.AllocTensor<float>();
-        offsetLocalAddr = (__local_mem__ float*)offsetLocal.GetPhyAddr();
+        offsetLocalAddr = (__ubuf__ float*)offsetLocal.GetPhyAddr();
         AscendC::Duplicate(scaleLocal, MIN_FLOAT_VALUE, 64, 1, 1, 8);
         AscendC::Duplicate(offsetLocal, MAX_FLOAT_VALUE, 64, 1, 1, 8);
     }
@@ -380,16 +380,16 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::ComputeMaxScale(
-    uint32_t elementNum, __local_mem__ float* scaleLocalAddr, __local_mem__ float* offsetLocalAddr)
+    uint32_t elementNum, __ubuf__ float* scaleLocalAddr, __ubuf__ float* offsetLocalAddr)
 {
     LocalTensor<T> inLocal = inQueue.DeQue<T>();
-    __local_mem__ T* inLocalAddr = (__local_mem__ T*)inLocal.GetPhyAddr();
+    __ubuf__ T* inLocalAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
     LocalTensor<T> smoothLocal;
-    __local_mem__ T* smoothLocalAddr;
+    __ubuf__ T* smoothLocalAddr;
 
     if constexpr (hasSmooth == 1) {
         smoothLocal = smoothQueue.DeQue<T>();
-        smoothLocalAddr = (__local_mem__ T*)smoothLocal.GetPhyAddr();
+        smoothLocalAddr = (__ubuf__ T*)smoothLocal.GetPhyAddr();
     }
 
     ComputeMaxScaleVF(inLocalAddr, smoothLocalAddr, scaleLocalAddr, offsetLocalAddr, elementNum);
@@ -403,18 +403,18 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::ComputeMaxScaleAndYTail(
-    uint32_t elementNum, __local_mem__ float* scaleLocalAddr, __local_mem__ float* offsetLocalAddr)
+    uint32_t elementNum, __ubuf__ float* scaleLocalAddr, __ubuf__ float* offsetLocalAddr)
 {
     LocalTensor<T> inLocal = inQueue.DeQue<T>();
-    __local_mem__ T* inLocalAddr = (__local_mem__ T*)inLocal.GetPhyAddr();
+    __ubuf__ T* inLocalAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
     LocalTensor<yCopyDtype> outLocal = outQueue.AllocTensor<yCopyDtype>();
-    __local_mem__ yCopyDtype* outAddr = (__local_mem__ yCopyDtype*)outLocal.GetPhyAddr();
+    __ubuf__ yCopyDtype* outAddr = (__ubuf__ yCopyDtype*)outLocal.GetPhyAddr();
     LocalTensor<T> smoothLocal;
-    __local_mem__ T* smoothLocalAddr;
+    __ubuf__ T* smoothLocalAddr;
 
     if constexpr (hasSmooth == 1) {
         smoothLocal = smoothQueue.DeQue<T>();
-        smoothLocalAddr = (__local_mem__ T*)smoothLocal.GetPhyAddr();
+        smoothLocalAddr = (__ubuf__ T*)smoothLocal.GetPhyAddr();
     }
 
     ComputeMaxScaleVF<true>(inLocalAddr, smoothLocalAddr, scaleLocalAddr, offsetLocalAddr, elementNum);
@@ -431,8 +431,8 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 template <bool isFinal>
 __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::ComputeMaxScaleVF(
-    __local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr, __local_mem__ float* maxLocalAddr,
-    __local_mem__ float* minLocalAddr, uint32_t elementNum)
+    __ubuf__ T* inLocalAddr, __ubuf__ T* smoothLocalAddr, __ubuf__ float* maxLocalAddr,
+    __ubuf__ float* minLocalAddr, uint32_t elementNum)
 {
     uint32_t dtypeSize = sizeof(float);
     uint32_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
@@ -482,10 +482,10 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
         }
         {
             if constexpr (isSymmetrical) {
-                AscendC::MicroAPI::ReduceMax<float>(vregMax, vreg6, maskAll);
+                AscendC::MicroAPI::Reduce<MicroAPI::ReduceType::MAX, float>(vregMax, vreg6, maskAll);
             } else {
-                AscendC::MicroAPI::ReduceMax<float>(vregMax, vreg6, maskAll);
-                AscendC::MicroAPI::ReduceMin<float>(vregMin, vreg8, maskAll);
+                AscendC::MicroAPI::Reduce<MicroAPI::ReduceType::MAX, float>(vregMax, vreg6, maskAll);
+                AscendC::MicroAPI::Reduce<MicroAPI::ReduceType::MIN, float>(vregMin, vreg8, maskAll);
             }
             mask = AscendC::MicroAPI::UpdateMask<float>(tailNum);
             AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
@@ -499,13 +499,13 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
                 AscendC::MicroAPI::Abs(vreg5, vreg1, mask);
                 AscendC::MicroAPI::Muls(vreg5, vreg5, scaleMaxValue, mask);
                 AscendC::MicroAPI::Max(vreg6, vreg5, vreg6, mask);
-                AscendC::MicroAPI::ReduceMax<float>(vregMaxTail, vreg6, mask);
+                AscendC::MicroAPI::Reduce<MicroAPI::ReduceType::MAX, float>(vregMaxTail, vreg6, mask);
                 AscendC::MicroAPI::Max(vregMax, vregMax, vregMaxTail, mask);
             } else {
                 AscendC::MicroAPI::Max(vreg6, vreg1, vreg6, mask);
                 AscendC::MicroAPI::Min(vreg8, vreg1, vreg8, mask);
-                AscendC::MicroAPI::ReduceMax<float>(vregMaxTail, vreg6, mask);
-                AscendC::MicroAPI::ReduceMin<float>(vregMinTail, vreg8, mask);
+                AscendC::MicroAPI::Reduce<MicroAPI::ReduceType::MAX, float>(vregMaxTail, vreg6, mask);
+                AscendC::MicroAPI::Reduce<MicroAPI::ReduceType::MIN, float>(vregMinTail, vreg8, mask);
                 AscendC::MicroAPI::Max(vregMax, vregMax, vregMaxTail, mask);
                 AscendC::MicroAPI::Min(vregMin, vregMin, vregMinTail, mask);
             }
@@ -544,18 +544,18 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::ComputeY(
-    uint32_t elementNum, __local_mem__ float* scaleLocalAddr, __local_mem__ float* offsetLocalAddr)
+    uint32_t elementNum, __ubuf__ float* scaleLocalAddr, __ubuf__ float* offsetLocalAddr)
 {
     LocalTensor<T> inLocal = inQueue.DeQue<T>();
-    __local_mem__ T* inLocalAddr = (__local_mem__ T*)inLocal.GetPhyAddr();
+    __ubuf__ T* inLocalAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
     LocalTensor<yCopyDtype> outLocal = outQueue.AllocTensor<yCopyDtype>();
-    __local_mem__ yCopyDtype* outAddr = (__local_mem__ yCopyDtype*)outLocal.GetPhyAddr();
+    __ubuf__ yCopyDtype* outAddr = (__ubuf__ yCopyDtype*)outLocal.GetPhyAddr();
     LocalTensor<T> smoothLocal;
-    __local_mem__ T* smoothLocalAddr;
+    __ubuf__ T* smoothLocalAddr;
 
     if constexpr (hasSmooth == 1) {
         smoothLocal = smoothQueue.DeQue<T>();
-        smoothLocalAddr = (__local_mem__ T*)smoothLocal.GetPhyAddr();
+        smoothLocalAddr = (__ubuf__ T*)smoothLocal.GetPhyAddr();
     }
 
     ComputeYVF(inLocalAddr, smoothLocalAddr, outAddr, scaleLocalAddr, offsetLocalAddr, elementNum);
@@ -570,8 +570,8 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetrical>::ComputeYVF(
-    __local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr, __local_mem__ yCopyDtype* outAddr,
-    __local_mem__ float* scaleLocalAddr, __local_mem__ float* offsetLocalAddr, uint32_t elementNum)
+    __ubuf__ T* inLocalAddr, __ubuf__ T* smoothLocalAddr, __ubuf__ yCopyDtype* outAddr,
+    __ubuf__ float* scaleLocalAddr, __ubuf__ float* offsetLocalAddr, uint32_t elementNum)
 {
     uint32_t dtypeSize = sizeof(float);
     uint32_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;

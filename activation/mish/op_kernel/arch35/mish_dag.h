@@ -95,7 +95,7 @@ struct MishCustom : public Vec::ElemwiseUnaryOP<T, T> {
                 MicroAPI::Adds(vregInputDenominator, vregInputNumerator, FP32_TWO, mask); // e^2x + 2e^x + 2
                 MicroAPI::Div(vregInputNumerator, vregInputNumerator, vregInputDenominator, mask);
 
-                MicroAPI::CompareScalar<float, CMPMODE::LT>(cmpMaskReg, vregInput, FP32_ZERO, mask);
+                MicroAPI::Compares<float, CMPMODE::LT>(cmpMaskReg, vregInput, FP32_ZERO, mask);
                 MicroAPI::Select(vregOutput, vregInputNumerator, vregOutput, cmpMaskReg);
                 MicroAPI::Mul(vregOutput, vregOutput, vregInput, mask);
 

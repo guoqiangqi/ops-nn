@@ -82,7 +82,7 @@ protected:
     template <typename XType>
     __aicore__ inline void LoadCastXToFloat(AscendC::Reg::RegTensor<xCopyDtype>& vregX,
                                             AscendC::Reg::RegTensor<float>& vregFloatX,
-                                            __local_mem__ xCopyDtype* srcAddr, AscendC::Reg::MaskReg& mask)
+                                            __ubuf__ xCopyDtype* srcAddr, AscendC::Reg::MaskReg& mask)
     {
         if constexpr (IsSameType<XType, hifloat8_t>::value) {
             AscendC::Reg::DataCopy<XType, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(vregX, srcAddr);

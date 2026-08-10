@@ -320,7 +320,7 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcOutput(const __ubuf__ T* g
                 MicroAPI::Sub(vregSub, vregMul0, vregMul1, pregMask);
                 MicroAPI::Mul(vregResult, vregSub, vregX2, pregMask);
                 if constexpr (xIsFp32_) {
-                    MicroAPI::DataCopy((__ubuf__ float*)yTempLocalAddr + xOffset, vregResult, pregMask);
+                    MicroAPI::StoreAlign((__ubuf__ float*)yTempLocalAddr + xOffset, vregResult, pregMask);
                 } else { // fp16、bf16
                     MicroAPI::Cast<T, float, castTraitFp32ToFp16>(vregResultB16, vregResult, pregMask);
                     MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>((__ubuf__ T*)yTempLocalAddr + xOffset,
@@ -406,9 +406,9 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcTransposeB16(LocalTensor<T
 template <typename T>
 __aicore__ inline void SoftmaxGradExtARSmallR<T>::CopyInAndTransPose(int64_t xGmOffset, uint32_t curTileALen)
 {
-    static constexpr MultiCopyConfig config = {false};
+    static constexpr NdDmaConfig config = {false};
     uint32_t aAligned = ops::CeilAlign(curTileALen, static_cast<uint32_t>(aTileBase_));
-    MultiCopyLoopInfo<CONST_TWO> copyLoopInfo;
+    NdDmaLoopInfo<CONST_TWO> copyLoopInfo;
     copyLoopInfo.loopSrcStride[0] = 1;
     copyLoopInfo.loopSrcStride[1] = rLen_;
     copyLoopInfo.loopDstStride[0] = aAligned;
@@ -417,7 +417,7 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CopyInAndTransPose(int64_t xGm
     copyLoopInfo.loopSize[1] = curTileALen;
     copyLoopInfo.loopRpSize[0] = aAligned - curTileALen;
     copyLoopInfo.loopRpSize[1] = 0;
-    MultiCopyParams<T, CONST_TWO> params = {copyLoopInfo, 0};
+    NdDmaParams<T, CONST_TWO> params = {copyLoopInfo, 0};
 
     LocalTensor<T> gradLocal_ = gradQueue_.AllocTensor<T>();
     DataCopy<T, CONST_TWO, config>(gradLocal_, gradGm_[xGmOffset], params);
