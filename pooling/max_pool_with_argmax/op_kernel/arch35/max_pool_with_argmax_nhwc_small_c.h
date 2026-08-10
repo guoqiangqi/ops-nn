@@ -304,7 +304,7 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
 
         GenGatterIndex4D<int32_t>((MicroAPI::RegTensor<int32_t>&)gatterStartIdx, rate4D, num3D, rate3D, num2D, rate2D,
                                   num1D);
-        GenGatterIndex4D<T2>(argmaxCStart, 0, argNum3D, 0, argNum2D, 0, argNum1D);            // 其他方向为0，C方向索引
+        GenGatterIndex4D<T2>(argmaxCStart, 0, argNum3D, 0, argNum2D, 0, argNum1D); // 其他方向为0，C方向索引
         GenGatterIndex4D<T2>(argmaxWStart, 0, argNum3D, 0, argNum2D, argRate2D, argNum1D, 0); // 其他方向为0，W方向索引
         GenGatterIndex3D<T2>(argmaxHStart, 0, argNum3D, static_cast<T2>(hStride), argNum2D,
                              0); // 其他方向为0，H方向索引
