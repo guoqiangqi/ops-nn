@@ -242,6 +242,9 @@ public:
                 LocalTensor<float> pdMeanReduce = tmpLocal[roundUpNumLastDimFp32 * 2 + V_LENGTH];
 
                 for (int32_t nInnerIndex = 0; nInnerIndex < nInOnceUb; ++nInnerIndex) {
+                    float meanNum = inputMean.GetValue(nInnerIndex * selfTiling.roundUp1Dtype);
+                    float rstdNum = inputRstd.GetValue(nInnerIndex * selfTiling.roundUp1Dtype);
+                    float rstd3Num = rstdNum * rstdNum * rstdNum;
 
                     __VEC_SCOPE__
                     {
@@ -263,8 +266,7 @@ public:
 
                         DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + nInnerIndex * selfTiling.roundUp1Dtype);
                         DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + nInnerIndex * selfTiling.roundUp1Dtype);
-                        Mul(rstd3Reg, rstdReg, rstdReg, pregFull);
-                        Mul(rstd3Reg, rstd3Reg, rstdReg, pregFull);
+                        Duplicate(rstd3Reg, rstd3Num, pregFull);
 
                         for (uint16_t j = 0; j < colLoopTimes; j++) {
                             uint32_t remainElem = numLastDim - j * V_LENGTH;
@@ -278,21 +280,23 @@ public:
 
                             Add(xSum, x1, x2, pregLoop);
                             Mul(dyGamma, dy, gamma, pregLoop);
-                            Sub(xCentered, xSum, meanReg, pregLoop);
+                            Adds(xCentered, xSum, meanNum * (-1.0f), pregLoop);
 
                             CopyToTensor(xCenteredAddr + j * V_LENGTH, xCentered, pregLoop);
                             CopyToTensor(dyGammaAddr + j * V_LENGTH, dyGamma, pregLoop);
 
-                            // Reduce each 64-element block first. This preserves the generic
-                            // kernel's block-wise tree reduction order.
-                            Mul(tmp, xCentered, rstd3Reg, pregLoop);
+                            Muls(tmp, xCentered, rstd3Num, pregLoop);
                             Mul(tmp, dyGamma, tmp, pregLoop);
-                            RegTensor<float> pdVarPartial;
-                            ReduceSum(pdVarPartial, tmp, pregLoop);
-                            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(pdVarAddr + j, pdVarPartial, pregMerge);
+                            if constexpr (is_same<T, float>::value) {
+                                CopyToTensor(x1TAddr + ubOffsetT, tmp, pregLoop);
+                            } else {
+                                RegTensor<float> pdVarPartial;
+                                ReduceSum(pdVarPartial, tmp, pregLoop);
+                                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(pdVarAddr + j, pdVarPartial, pregMerge);
+                            }
 
                             // dgamma
-                            Mul(tmp, xCentered, rstdReg, pregLoop);
+                            Muls(tmp, xCentered, rstdNum, pregLoop);
                             Mul(tmp, dy, tmp, pregLoop);
                             RegTensor<float> dgammaAcc;
                             LoadTensor(dgammaAcc, (__ubuf__ float*)(dgammaAddr + j * V_LENGTH), pregLoop);
@@ -305,19 +309,32 @@ public:
                             Add(dbetaAcc, dbetaAcc, dy, pregLoop);
                             CopyToTensor(dbetaAddr + j * V_LENGTH, dbetaAcc, pregLoop);
 
-                            // Match the generic kernel's per-element negation before reduction.
-                            Mul(tmp, dyGamma, rstdReg, pregLoop);
-                            Neg(tmp, tmp, pregLoop);
-                            RegTensor<float> pdMeanPartial;
-                            ReduceSum(pdMeanPartial, tmp, pregLoop);
-                            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(pdMeanAddr + j, pdMeanPartial, pregMerge);
+                            Muls(tmp, dyGamma, rstdNum, pregLoop);
+                            Muls(tmp, tmp, -1.0f, pregLoop);
+                            if constexpr (is_same<T, float>::value) {
+                                CopyToTensor(x2TAddr + ubOffsetT, tmp, pregLoop);
+                            } else {
+                                RegTensor<float> pdMeanPartial;
+                                ReduceSum(pdMeanPartial, tmp, pregLoop);
+                                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(pdMeanAddr + j, pdMeanPartial, pregMerge);
+                            }
                         }
                     }
 
-                    // Reduce the block partials contiguously, matching ReduceSumCustom.
                     PipeBarrier<PIPE_V>();
-                    ReduceSumCustom(pdVarReduce, colLoopTimes);
-                    ReduceSumCustom(pdMeanReduce, colLoopTimes);
+                    float pdVar;
+                    float pdMean;
+                    if constexpr (is_same<T, float>::value) {
+                        pdVar = ReduceSumCustom(inputX1[nInnerIndex * roundUpNumLastDim], numLastDim);
+                        pdMean = ReduceSumCustom(inputX2[nInnerIndex * roundUpNumLastDim], numLastDim);
+                    } else {
+                        pdVar = ReduceSumCustom(pdVarReduce, colLoopTimes);
+                        pdMean = ReduceSumCustom(pdMeanReduce, colLoopTimes);
+                    }
+                    pdVarReduce.SetValue(0, pdVar);
+                    pdMeanReduce.SetValue(0, pdMean);
+                    float pdVarScale = pdVar * (-reduceAxisSize);
+                    float pdMeanScale = pdMean * reduceAxisSize;
 
                     __VEC_SCOPE__
                     {
@@ -335,15 +352,10 @@ public:
                         DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + nInnerIndex * selfTiling.roundUp1Dtype);
                         DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + nInnerIndex * selfTiling.roundUp1Dtype);
 
-                        // 恢复正常的 pdVar/pdMean 广播
-                        BroadcastScalar(scalarReg, pdVarAddr);
-                        Duplicate(reduceAxisReg, reduceAxisSize, pregFull);
-                        Mul(scalarReg, scalarReg, reduceAxisReg, pregFull);
-                        Neg(scalarReg, scalarReg, pregFull);
+                        Duplicate(scalarReg, pdVarScale, pregFull);
 
                         RegTensor<float> pdMeanBroad;
-                        BroadcastScalar(pdMeanBroad, pdMeanAddr);
-                        Mul(pdMeanBroad, pdMeanBroad, reduceAxisReg, pregFull);
+                        Duplicate(pdMeanBroad, pdMeanScale, pregFull);
 
                         for (uint16_t j = 0; j < colLoopTimes; j++) {
                             uint32_t remainElem = numLastDim - j * V_LENGTH;
@@ -354,10 +366,10 @@ public:
                             LoadTensor(xCentered, xCenteredAddr + j * V_LENGTH, pregLoop);
                             LoadTensor(dyGamma, dyGammaAddr + j * V_LENGTH, pregLoop);
 
-                            Mul(tmp, xCentered, scalarReg, pregLoop);
-                            Mul(dyGamma, dyGamma, rstdReg, pregLoop);
+                            Muls(tmp, xCentered, pdVarScale, pregLoop);
+                            Muls(dyGamma, dyGamma, rstdNum, pregLoop);
                             Add(tmp, tmp, dyGamma, pregLoop);
-                            Add(tmp, tmp, pdMeanBroad, pregLoop);
+                            Adds(tmp, tmp, pdMeanScale, pregLoop);
 
                             if constexpr (HAS_ADDITIONAL_INPUT) {
                                 RegTensor<float> dSum;
