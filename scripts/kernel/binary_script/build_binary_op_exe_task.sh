@@ -38,6 +38,10 @@ main() {
     # step1: do compile kernel
     set +e
     cmd_task=$(sed -n ''${idx}'p;' ${opc_cmd_file})
+    # Add unique --debug_dir per task to avoid kernel_meta lock conflicts during parallel compilation
+    local task_debug_dir="${output_path}/debug_dir_${idx}"
+    mkdir -p "${task_debug_dir}"
+    cmd_task="${cmd_task} --debug_dir=${task_debug_dir}"
     key=$(echo "${cmd_task}" | grep -oP '\w*\.json_\d*')
     echo "[INFO] exe_task: begin to build kernel with cmd: ${cmd_task}"
     start_time=$(date +%s)
