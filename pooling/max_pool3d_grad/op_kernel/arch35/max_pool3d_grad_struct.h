@@ -106,5 +106,38 @@ struct MaxPool3DGradSimtTilingData {
     int64_t threadNums = 1;
     int64_t blockNums = 1;
 };
+
+struct MaxPool3DGradSeparableTilingData {
+    int64_t nDim = 0;
+    int64_t cDim = 0;
+    int64_t dInDim = 0;
+    int64_t hInDim = 0;
+    int64_t wInDim = 0;
+    int64_t dOutDim = 0;
+    int64_t hOutDim = 0;
+    int64_t wOutDim = 0;
+    int64_t kSizeD = 0;
+    int64_t kSizeH = 0;
+    int64_t kSizeW = 0;
+    int64_t stridesD = 0;
+    int64_t stridesH = 0;
+    int64_t stridesW = 0;
+    int64_t padD = 0;
+    int64_t padH = 0;
+    int64_t padW = 0;
+    int64_t mid1Offset = 0;
+    int64_t mid2Offset = 0;
+    int64_t argmaxWOffset = 0;
+    int64_t argmaxHOffset = 0;
+    int64_t argmaxDOffset = 0;
+    int64_t mid1GradOffset = 0;
+    int64_t mid2GradOffset = 0;
+    int64_t pass1UsedCoreNum = 0;
+    int64_t pass2UsedCoreNum = 0;
+    int64_t pass3UsedCoreNum = 0;
+    int64_t pass1BlocksPerCore = 0;
+    int64_t pass2BlocksPerCore = 0;
+    int64_t pass3BlocksPerCore = 0;
+};
 } // namespace Pool3DGradNameSpace
 #endif // MAX_POOL3D_GRAD_STRUCT_H

@@ -13,6 +13,7 @@
 #include "arch35/max_pool3d_grad_small_kernel_impl_scatter.h"
 #include "arch35/max_pool3d_grad_small_kernel_impl_gather.h"
 #include "arch35/max_pool3d_grad_simt_kernel.h"
+#include "arch35/max_pool3d_grad_separable_kernel.h"
 
 constexpr int64_t NCDHW = 0;
 constexpr int64_t NDHWC = 1;
@@ -29,7 +30,13 @@ __global__ __aicore__ void max_pool3d_grad(GM_ADDR orig_x, GM_ADDR orig_y, GM_AD
         return;
     }
     TPipe pipe;
-    if constexpr (IS_SIMT == 0 && INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 1) {
+    if constexpr (IS_SIMT == 0 && USE_INT64_INDEX == 1) {
+        REGISTER_TILING_DEFAULT(MaxPool3DGradSeparableTilingData);
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradSeparableTilingData, tilingData, tiling);
+        MaxPool3DGradSeparableKernel<DTYPE_ORIG_X, int32_t> op(pipe, tilingData);
+        op.Init(orig_x, grads, y, workspace);
+        op.Process();
+    } else if constexpr (IS_SIMT == 0 && INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 1) {
         REGISTER_TILING_DEFAULT(Pool3DGradNCDHWTilingData);
         GET_TILING_DATA_WITH_STRUCT(Pool3DGradNCDHWTilingData, tilingData, tiling);
         Pool3DGradSmallKernel<DTYPE_ORIG_X, int32_t, int32_t, true> op(pipe, tilingData);

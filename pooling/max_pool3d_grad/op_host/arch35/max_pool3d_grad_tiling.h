@@ -149,4 +149,6 @@ private:
 };
 } // namespace optiling
 
+#include "max_pool3d_grad_separable_tiling.h"
+
 #endif
