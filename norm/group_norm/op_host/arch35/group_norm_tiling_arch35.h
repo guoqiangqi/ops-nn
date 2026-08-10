@@ -37,7 +37,6 @@ TILING_DATA_FIELD_DEF(int64_t, hwNum);
 TILING_DATA_FIELD_DEF(int64_t, elemNum);
 TILING_DATA_FIELD_DEF(int64_t, shapeC);
 TILING_DATA_FIELD_DEF(int64_t, shapeD);
-TILING_DATA_FIELD_DEF(int64_t, realCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, numPerCore);
 TILING_DATA_FIELD_DEF(int64_t, numLastCore);
 TILING_DATA_FIELD_DEF(int64_t, processSize);
@@ -45,7 +44,6 @@ TILING_DATA_FIELD_DEF(int64_t, loopNum);
 TILING_DATA_FIELD_DEF(int64_t, loopTail);
 TILING_DATA_FIELD_DEF(int64_t, innerLoopNum);
 TILING_DATA_FIELD_DEF(int64_t, innerLoopTail);
-TILING_DATA_FIELD_DEF(int64_t, tilingKey);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(int64_t, parallelN);
 TILING_DATA_FIELD_DEF(int64_t, ubSize);
@@ -60,8 +58,7 @@ enum class GroupNormTilingKey : int64_t {
     TILINGKEY_WELFORD_PERF = 1100,
     TILINGKEY_TWOPASS_PERF = 1110,
     TILINGKEY_WELFORD_GENERALIZED = 1120,
-    TILINGKEY_TWOPASS_GENERALIZED = 1130,
-    TILINGKEY_REDUCE_EMPTY = 50000
+    TILINGKEY_TWOPASS_GENERALIZED = 1130
 };
 
 ge::graphStatus SetGroupNormTilingData(gert::TilingContext* context);

@@ -45,6 +45,7 @@ static ge::graphStatus GroupNormInferShape(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, meanShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, varianceShape);
+    // 输出y的shape与输入x保持一致。
     *yShape = *xShape;
     meanShape->SetDimNum(0);
 
@@ -53,6 +54,7 @@ static ge::graphStatus GroupNormInferShape(gert::InferShapeContext* context)
     const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(ATTR_NUM_GROUPS);
     OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
 
+    // 统计输出的shape为(N, num_groups)。
     if (IsUnknownRank(xShape)) {
         meanShape->AppendDim(UNKNOWN_RANK);
     } else {
@@ -65,6 +67,7 @@ static ge::graphStatus GroupNormInferShape(gert::InferShapeContext* context)
 
 static ge::graphStatus GroupNormInferDataType(gert::InferDataTypeContext* context)
 {
+    // 三个输出的数据类型均继承输入x。
     auto inputDtype = context->GetInputDataType(INPUT_X);
     context->SetOutputDataType(OUTPUT_Y, inputDtype);
     context->SetOutputDataType(OUTPUT_MEAN, inputDtype);

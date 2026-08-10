@@ -25,6 +25,7 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR variance,
                                 GM_ADDR workspace, const GroupNormTilingData* tilingData)
     {
+        // 绑定GM张量并按tiling规划UB。
         tiling = tilingData;
         blockIdx = GetBlockIdx();
         blockNum = GetBlockNum();
@@ -47,6 +48,7 @@ public:
 
     __aicore__ inline void Process()
     {
+        // 分批完成Welford归约、归一化和统计量写回。
         uint32_t numPerCoreLoop = CeilDiv(numPerCore, innerNumPerCore);
         uint32_t numPerCoreTail = numPerCore % innerNumPerCore == 0 ? innerNumPerCore : numPerCore % innerNumPerCore;
         uint32_t numPerCoreOneLoop = innerNumPerCore;
@@ -86,6 +88,7 @@ private:
 
     __aicore__ inline void CalMeanAndRstdByWelford(uint64_t curNumPerCore, uint64_t curInnerNumPerCore)
     {
+        // 分块更新Welford状态并合并为mean和rstd。
         __local_mem__ float* tmpMeanLocal = (__local_mem__ float*)tMeanTensor.GetPhyAddr();
         __local_mem__ float* tmpVarLocal = (__local_mem__ float*)tVarTensor.GetPhyAddr();
         __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor.GetPhyAddr();
@@ -301,6 +304,7 @@ private:
 
     __aicore__ inline void ParseTilingData()
     {
+        // 解析当前核的切分参数和Welford参数。
         if (blockIdx == blockNum - 1) {
             numPerCore = tiling->numLastCore;
         } else {
@@ -331,6 +335,7 @@ private:
 
     __aicore__ inline void InitInnerBuffer()
     {
+        // 在单块UB中复用归约阶段和归一化阶段缓冲区。
         pipe.InitBuffer(innerBuf, ubSize);
         LocalTensor<T1> ubTensor = innerBuf.template Get<T1>();
 

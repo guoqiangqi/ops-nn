@@ -25,6 +25,7 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR variance,
                                 GM_ADDR workspace, const GroupNormTilingData* tilingData)
     {
+        // 绑定GM张量并按tiling规划UB。
         tiling = tilingData;
         blockIdx = GetBlockIdx();
         blockNum = GetBlockNum();
@@ -47,6 +48,7 @@ public:
 
     __aicore__ inline void Process()
     {
+        // 分批完成大通道Welford计算和统计量写回。
         uint32_t numPerCoreLoop = CeilDiv(numPerCore, innerNumPerCore);
         uint32_t numPerCoreTail = numPerCore % innerNumPerCore == 0 ? innerNumPerCore : numPerCore % innerNumPerCore;
         uint32_t numPerCoreOneLoop = innerNumPerCore;
@@ -86,6 +88,7 @@ private:
 
     __aicore__ inline void CalMeanAndRstdByWelford(uint64_t curNumPerCore, uint64_t curInnerNumPerCore)
     {
+        // 分块更新Welford状态并合并为mean和rstd。
         __local_mem__ float* tmpMeanLocal = (__local_mem__ float*)tMeanTensor.GetPhyAddr();
         __local_mem__ float* tmpVarLocal = (__local_mem__ float*)tVarTensor.GetPhyAddr();
         __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor.GetPhyAddr();
@@ -308,6 +311,7 @@ private:
 
     __aicore__ inline void ParseTilingData()
     {
+        // 解析当前核的切分参数和Welford参数。
         if (blockIdx == blockNum - 1) {
             numPerCore = tiling->numLastCore;
         } else {
@@ -339,6 +343,7 @@ private:
 
     __aicore__ inline void InitInnerBuffer()
     {
+        // 在单块UB中复用归约阶段和归一化阶段缓冲区。
         pipe.InitBuffer(innerBuf, ubSize);
         LocalTensor<T1> ubTensor = innerBuf.template Get<T1>();
 
@@ -370,7 +375,7 @@ private:
         meanTensor = ubTensor[meanOffset].template ReinterpretCast<float>();
         rstdTensor = ubTensor[rstdOffset].template ReinterpretCast<float>();
 
-        // phase2 norm+y
+        // 第二阶段执行归一化并写回y。
         int32_t xPhase2Size = processSize * BUFFER_NUM;
         int32_t yOutSize = processSize * BUFFER_NUM;
         xPhase2Tensor = ubTensor;
@@ -396,19 +401,19 @@ private:
 private:
     const GroupNormTilingData* tiling;
     TPipe pipe;
-    // input GM tensors
+    // 输入GM张量。
     GlobalTensor<T1> xGm;
     GlobalTensor<T2> gammaGm;
     GlobalTensor<T2> betaGm;
 
-    // output GM tensors
+    // 输出GM张量。
     GlobalTensor<T1> yGm;
     GlobalTensor<T1> meanGm;
     GlobalTensor<T1> varianceGm;
 
     TBuf<> innerBuf;
 
-    // tiling parameters
+    // Tiling参数。
     int64_t blockIdx;
     int64_t blockNum;
     bool hasGamma{false};
@@ -438,14 +443,14 @@ private:
     int64_t dichotomyAddLastNum;
     float eps;
 
-    // welford parameter
+    // Welford参数。
     int64_t count{0};
-    // input ub tensor
+    // 输入UB张量。
     LocalTensor<T1> xPhase1Tensor;
     LocalTensor<T1> xPhase2Tensor;
     LocalTensor<T2> gammaTensor;
     LocalTensor<T2> betaTensor;
-    // welford Tensor
+    // Welford临时张量。
     LocalTensor<float> tMeanTensor;
     LocalTensor<float> tVarTensor;
     LocalTensor<float> dichotomyAddTensor;
@@ -453,7 +458,7 @@ private:
     LocalTensor<float> rstdTensor;
     LocalTensor<T1> meanOutTensor;
     LocalTensor<T1> varianceOutTensor;
-    // output ub tensor
+    // 输出UB张量。
     LocalTensor<T1> yTensor;
 };
 } // namespace GroupNorm

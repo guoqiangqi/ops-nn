@@ -110,7 +110,7 @@ static ge::graphStatus CheckInputXShape(const gert::TilingContext* context, cons
 
 static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
 {
-    // check x
+    // 校验输入x的shape和数据类型。
     auto inputX = context->GetInputTensor(INPUT_IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
     auto xDesc = context->GetInputDesc(INPUT_IDX_X);
@@ -132,8 +132,12 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     int64_t channel = xShape.GetDim(DIM_1);
+    OP_CHECK_IF(channel <= 0,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+                                                      "The channel dimension of x must be greater than 0"),
+                return ge::GRAPH_FAILED);
 
-    // check gamma and beta
+    // 校验gamma和beta的shape及数据类型。
     auto gammaShapePtr = context->GetInputShape(INPUT_IDX_GAMMA);
     OP_CHECK_NULL_WITH_CONTEXT(context, gammaShapePtr);
     auto gammaShape = gammaShapePtr->GetStorageShape();
@@ -198,7 +202,7 @@ static ge::graphStatus CheckAttrParams(const gert::TilingContext* context)
     auto inputX = context->GetInputTensor(INPUT_IDX_X);
     auto xShape = inputX->GetStorageShape();
     int64_t channel = xShape.GetDim(DIM_1);
-    // check num_groups
+    // 校验分组数及通道整除关系。
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(INDEX_NUM_GROUPS);
@@ -303,20 +307,16 @@ static ge::graphStatus SetTilingParams(const gert::TilingContext* context, Group
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus SetBlockTiling(const gert::TilingContext* context, GroupNormTilingData& tilingData)
+static ge::graphStatus SetBlockTiling(const gert::TilingContext* context, GroupNormTilingData& tilingData,
+                                      int64_t& realCoreNum)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
     auto inputX = context->GetInputTensor(INPUT_IDX_X);
     auto xShape = inputX->GetStorageShape();
     int64_t shapeN = xShape.GetDim(DIM_0);
     tilingData.set_numPerCore(CeilDiv(shapeN * tilingData.get_numGroups(), compileInfo->coreNum));
-    tilingData.set_realCoreNum(CeilDiv(shapeN * tilingData.get_numGroups(), tilingData.get_numPerCore()));
-    tilingData.set_numLastCore(shapeN * tilingData.get_numGroups() -
-                               tilingData.get_numPerCore() * (tilingData.get_realCoreNum() - 1));
-    int64_t xShapeSize = xShape.GetShapeSize();
-    if (xShapeSize == 0) {
-        tilingData.set_realCoreNum(-1);
-    }
+    realCoreNum = CeilDiv(shapeN * tilingData.get_numGroups(), tilingData.get_numPerCore());
+    tilingData.set_numLastCore(shapeN * tilingData.get_numGroups() - tilingData.get_numPerCore() * (realCoreNum - 1));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -329,16 +329,9 @@ static void SetUbTiling(GroupNormTilingData& tilingData)
                                  tilingData.get_processSize() * (tilingData.get_innerLoopNum() - 1));
 }
 
-/*
-  Ascend 950 tiling selection:
-  1. Use the TwoPass performance path when R and the full gamma/beta tensors fit in UB.
-  2. For C > 4096, retry with gamma/beta split by D. Use the TwoPass generalized path if R then fits.
-  3. Otherwise use Welford: performance for C <= 4096 and generalized for C > 4096.
-  Dichotomy-reduction scratch space is included for full-load paths. For Welford paths, the remaining UB is used
-  to derive the maximum parallel reduction width.
-*/
+// 按归约轴和通道轴的UB占用选择TwoPass或Welford模板。
 static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& maxReduceCount, int64_t& ubRemain,
-                                   bool& isReduceFullLoad, GroupNormTilingData& tilingData)
+                                   bool& isReduceFullLoad, GroupNormTilingData& tilingData, int64_t& tilingKey)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
     int64_t ubSize = compileInfo->ubSize;
@@ -373,13 +366,12 @@ static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& 
 
     if (maxReduceCount > reduceCount) {
         isReduceFullLoad = true;
-        tilingData.set_tilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_TWOPASS_PERF));
+        tilingKey = static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_TWOPASS_PERF);
         return;
     }
     bool isLargeChannel = static_cast<int64_t>(tilingData.get_shapeC()) > MAX_CHANNEL_SIZE;
     int64_t newUbRemain = ubRemain;
-    // 对于Channel轴过大的场景，尝试将gamma大小限制为ShapeD，beta大小限制为shapeD，重新计算最大可全载的R轴
-    // 如果此时仍然无法全载，则走channel过大的非全载模板
+    // 大通道场景按单组大小重算gamma和beta占用。
     if (isLargeChannel) {
         int64_t gammaSplitUbSize = GetOptionalInputTensorSize(context, INPUT_IDX_GAMMA, tilingData.get_shapeD());
         int64_t betaSplitUbSize = GetOptionalInputTensorSize(context, INPUT_IDX_BETA, tilingData.get_shapeD());
@@ -390,19 +382,19 @@ static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& 
             isReduceFullLoad = true;
             maxReduceCount = newMaxReduceCount;
             ubRemain = newUbRemain;
-            tilingData.set_tilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_TWOPASS_GENERALIZED));
+            tilingKey = static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_TWOPASS_GENERALIZED);
             return;
         }
     }
-    // R轴过大，无法走全载模版，此时需要将二分累加所需要的ub空间释放，重新更新ubRemain和newMaxReduceCount
+    // 归约轴无法全载时释放二分累加空间并切换Welford模板。
     isReduceFullLoad = false;
     int64_t meanAndRstdSize = meanUbSize + rstdUbSize + meanUbExtraSize + varianceUbExtraSize;
     if (isLargeChannel) {
         ubRemain = ubSize - meanAndRstdSize;
-        tilingData.set_tilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_GENERALIZED));
+        tilingKey = static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_GENERALIZED);
     } else {
         ubRemain = ubSize - meanAndRstdSize - gammaUbSize - betaUbSize;
-        tilingData.set_tilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_PERF));
+        tilingKey = static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_PERF);
     }
     maxReduceCount = (ubRemain / (DOUBLE_BUFFER * BUFFER_NUM)) / xDtypeSize;
 }
@@ -572,35 +564,36 @@ static void SetUbTiling4WelfordGeneralized(const gert::TilingContext* context, G
 }
 
 static void SetUbTiling4Welford(const gert::TilingContext* context, GroupNormTilingData& tilingData,
-                                int64_t maxReduceCount, int64_t ubRemain, int64_t xDtypeSize)
+                                int64_t maxReduceCount, int64_t ubRemain, int64_t xDtypeSize, int64_t tilingKey)
 {
-    if (tilingData.get_tilingKey() == static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_PERF)) {
+    if (tilingKey == static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_PERF)) {
         return SetUbTiling4WelfordPerf(context, tilingData, maxReduceCount, ubRemain, xDtypeSize);
     }
     return SetUbTiling4WelfordGeneralized(context, tilingData, ubRemain, xDtypeSize);
 }
 
 static void SetUbTiling4Ascend950(const gert::TilingContext* context, int64_t maxReduceCount, int64_t ubRemain,
-                                  bool isReduceFullLoad, GroupNormTilingData& tilingData)
+                                  bool isReduceFullLoad, GroupNormTilingData& tilingData, int64_t tilingKey)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
     int64_t ubSize = compileInfo->ubSize;
     int64_t xDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(context->GetInputDesc(INPUT_IDX_X)->GetDataType()));
     tilingData.set_ubSize(ubSize);
     if (!isReduceFullLoad) {
-        SetUbTiling4Welford(context, tilingData, maxReduceCount, ubRemain, xDtypeSize);
+        SetUbTiling4Welford(context, tilingData, maxReduceCount, ubRemain, xDtypeSize, tilingKey);
     } else {
         SetUbTiling4TwoPass(context, tilingData, maxReduceCount, xDtypeSize);
     }
 }
 
-static ge::graphStatus SetTilingForAscend950(const gert::TilingContext* context, GroupNormTilingData& tilingData)
+static ge::graphStatus SetTilingForAscend950(const gert::TilingContext* context, GroupNormTilingData& tilingData,
+                                             int64_t& tilingKey)
 {
     int64_t maxReduceCount = 0;
     int64_t ubRemain = 0;
     bool reduceFullLoad = false;
-    SetTilingKey4Ascend950(context, maxReduceCount, ubRemain, reduceFullLoad, tilingData);
-    SetUbTiling4Ascend950(context, maxReduceCount, ubRemain, reduceFullLoad, tilingData);
+    SetTilingKey4Ascend950(context, maxReduceCount, ubRemain, reduceFullLoad, tilingData, tilingKey);
+    SetUbTiling4Ascend950(context, maxReduceCount, ubRemain, reduceFullLoad, tilingData, tilingKey);
     OP_CHECK_IF((!reduceFullLoad && tilingData.get_parallelN() <= 0),
                 OP_LOGE(context->GetNodeName(), "Failed to calculate Welford parallel tiling."),
                 return ge::GRAPH_FAILED);
@@ -610,34 +603,13 @@ static ge::graphStatus SetTilingForAscend950(const gert::TilingContext* context,
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus SetEmptyTilingData(gert::TilingContext* context, GroupNormTilingData& tilingData)
+static ge::graphStatus SetEmptyBatchTilingData(gert::TilingContext* context, GroupNormTilingData& tilingData)
 {
-    auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    auto xTensor = context->GetInputTensor(INPUT_IDX_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xTensor);
-    const gert::Shape& xShape = xTensor->GetStorageShape();
-    int64_t outputElements = xShape.GetDim(DIM_0) * tilingData.get_numGroups();
-    int64_t usedCoreNum = outputElements == 0 ? 1 : std::min<int64_t>(compileInfo->coreNum, outputElements);
-    int64_t elementsPerCore = outputElements == 0 ? 0 : CeilDiv(outputElements, usedCoreNum);
-    int64_t lastCoreElements = outputElements - elementsPerCore * (usedCoreNum - 1);
-    int64_t dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(context->GetInputDesc(INPUT_IDX_X)->GetDataType()));
-    OP_CHECK_IF(dtypeSize <= 0, OP_LOGE(context->GetNodeName(), "Invalid x dtype size."), return ge::GRAPH_FAILED);
-    int64_t elementsPerBlock = compileInfo->blockSize / dtypeSize;
-    int64_t processSize = DownAlign(compileInfo->ubSize / dtypeSize, elementsPerBlock);
-    OP_CHECK_IF(processSize <= 0, OP_LOGE(context->GetNodeName(), "UB is too small for empty reduction output."),
-                return ge::GRAPH_FAILED);
-
-    tilingData.set_realCoreNum(usedCoreNum);
-    tilingData.set_numPerCore(elementsPerCore);
-    tilingData.set_numLastCore(lastCoreElements);
-    tilingData.set_processSize(processSize);
-    tilingData.set_ubSize(compileInfo->ubSize);
-    tilingData.set_tilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_REDUCE_EMPTY));
     OP_CHECK_IF(GroupNormSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeType(), "Failed to save empty tiling data."), return ge::GRAPH_FAILED);
-    context->SetBlockDim(usedCoreNum);
-    context->SetTilingKey(tilingData.get_tilingKey());
+                OP_LOGE(context->GetNodeType(), "Failed to save empty-batch tiling data."), return ge::GRAPH_FAILED);
+    // N为0时三个输出均为空，设置零核避免下发Kernel。
+    context->SetBlockDim(0);
+    context->SetTilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_PERF));
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     workspaces[0] = 0;
@@ -657,21 +629,29 @@ ge::graphStatus SetGroupNormTilingData(gert::TilingContext* context)
                 OP_LOGE(context->GetNodeName(), "Set attrParams failed."), return ge::GRAPH_FAILED);
     auto xTensor = context->GetInputTensor(INPUT_IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xTensor);
-    if (xTensor->GetStorageShape().GetShapeSize() == 0) {
-        return SetEmptyTilingData(context, tilingData);
+    const gert::Shape& xShape = xTensor->GetStorageShape();
+    if (xShape.GetShapeSize() == 0) {
+        OP_CHECK_IF(
+            xShape.GetDim(DIM_0) != 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+                                                  "An empty x is supported only when the batch dimension is 0"),
+            return ge::GRAPH_FAILED);
+        return SetEmptyBatchTilingData(context, tilingData);
     }
     OP_CHECK_IF((SetTilingParams(context, tilingData) != ge::GRAPH_SUCCESS),
                 OP_LOGE(context->GetNodeName(), "Set tilingParams failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF((SetBlockTiling(context, tilingData) != ge::GRAPH_SUCCESS),
+    int64_t realCoreNum = 0;
+    OP_CHECK_IF((SetBlockTiling(context, tilingData, realCoreNum) != ge::GRAPH_SUCCESS),
                 OP_LOGE(context->GetNodeName(), "Set blockTiling failed."), return ge::GRAPH_FAILED);
     SetUbTiling(tilingData);
-    OP_CHECK_IF(SetTilingForAscend950(context, tilingData) != ge::GRAPH_SUCCESS,
+    int64_t tilingKey = 0;
+    OP_CHECK_IF(SetTilingForAscend950(context, tilingData, tilingKey) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "SetTilingForAscend950 failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(GroupNormSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeType(), "GroupNormSetTilingData set tiling data fail."),
                 return ge::GRAPH_FAILED);
-    context->SetBlockDim(tilingData.get_realCoreNum());
-    context->SetTilingKey(tilingData.get_tilingKey());
+    context->SetBlockDim(realCoreNum);
+    context->SetTilingKey(tilingKey);
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     workspaces[0] = RESERVED_WORKSPACE_SIZE_950;
@@ -683,7 +663,7 @@ static ge::graphStatus Tiling4GroupNorm(gert::TilingContext* context)
     auto compile_info = context->GetCompileInfo<GroupNormCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
 
-    // get input shape info
+    // 获取输入shape并校验最小维数。
     auto input_first = context->GetInputShape(0);
     OP_CHECK_IF(input_first == nullptr, OP_LOGE(context->GetNodeName(), "get input_first failed."),
                 return ge::GRAPH_FAILED);
@@ -738,6 +718,6 @@ static ge::graphStatus TilingPrepare4GroupNorm(gert::TilingParseContext* context
     return ge::GRAPH_FAILED;
 }
 
-// register tiling interface of the GroupNorm op.
+// 注册GroupNorm的tiling与compile info解析接口。
 IMPL_OP_OPTILING(GroupNorm).Tiling(Tiling4GroupNorm).TilingParse<GroupNormCompileInfo>(TilingPrepare4GroupNorm);
 } // namespace optiling

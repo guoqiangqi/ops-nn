@@ -47,7 +47,8 @@ gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
 }
 
 ge::graphStatus RunTiling(const std::vector<int64_t>& xDims, int64_t numGroups, ge::DataType xDtype,
-                          ge::DataType weightDtype, uint64_t* tilingKey = nullptr, int64_t ubSize = UB_SIZE)
+                          ge::DataType weightDtype, uint64_t* tilingKey = nullptr, int64_t ubSize = UB_SIZE,
+                          uint32_t* blockDim = nullptr)
 {
     const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNorm");
     if (opImpl == nullptr || opImpl->tiling == nullptr) {
@@ -105,6 +106,9 @@ ge::graphStatus RunTiling(const std::vector<int64_t>& xDims, int64_t numGroups, 
     if (status == ge::GRAPH_SUCCESS && tilingKey != nullptr) {
         *tilingKey = context->GetTilingKey();
     }
+    if (status == ge::GRAPH_SUCCESS && blockDim != nullptr) {
+        *blockDim = context->GetBlockDim();
+    }
     return status;
 }
 } // namespace
@@ -144,18 +148,23 @@ TEST_F(GroupNormTiling, SelectsTwoPassGeneralized)
     EXPECT_EQ(key, 1130);
 }
 
-TEST_F(GroupNormTiling, SelectsReduceEmpty)
+TEST_F(GroupNormTiling, RejectsEmptyReduction)
 {
-    uint64_t key = 0;
-    EXPECT_EQ(RunTiling({2, 16, 0, 8}, 4, ge::DT_FLOAT16, ge::DT_FLOAT16, &key), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(key, 50000);
+    EXPECT_EQ(RunTiling({2, 16, 0, 8}, 4, ge::DT_FLOAT16, ge::DT_FLOAT16), ge::GRAPH_FAILED);
 }
 
 TEST_F(GroupNormTiling, SupportsEmptyBatch)
 {
     uint64_t key = 0;
-    EXPECT_EQ(RunTiling({0, 16, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, &key), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(key, 50000);
+    uint32_t blockDim = 1;
+    EXPECT_EQ(RunTiling({0, 16, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, &key, UB_SIZE, &blockDim), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 1100);
+    EXPECT_EQ(blockDim, 0U);
+}
+
+TEST_F(GroupNormTiling, RejectsEmptyChannel)
+{
+    EXPECT_EQ(RunTiling({2, 0, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_FAILED);
 }
 
 TEST_F(GroupNormTiling, RejectsMixedDtype)

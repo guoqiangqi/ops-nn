@@ -24,11 +24,10 @@ def group_norm_golden(x, gamma, beta, *, num_groups, eps=1e-4, **kwargs):
     group_shape = (batch, num_groups)
 
     if x.size == 0:
+        if batch != 0 or channel == 0:
+            raise ValueError("empty x is supported only when N is 0 and C is greater than 0")
         y = np.empty_like(x)
-        if batch == 0:
-            stats = np.empty(group_shape, dtype=output_dtype)
-        else:
-            stats = np.full(group_shape, np.nan, dtype=output_dtype)
+        stats = np.empty(group_shape, dtype=output_dtype)
         return y, stats, stats.copy()
 
     x_fp32 = x.astype(np.float32)

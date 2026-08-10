@@ -9,7 +9,6 @@
  */
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -30,7 +29,6 @@ constexpr int64_t TILING_KEY_WELFORD_PERF = 1100;
 constexpr int64_t TILING_KEY_TWOPASS_PERF = 1110;
 constexpr int64_t TILING_KEY_WELFORD_GENERALIZED = 1120;
 constexpr int64_t TILING_KEY_TWOPASS_GENERALIZED = 1130;
-constexpr int64_t TILING_KEY_REDUCE_EMPTY = 50000;
 constexpr size_t GM_ALIGNMENT = 32;
 constexpr size_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 
@@ -48,7 +46,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return size;
 }
 
-GroupNormTilingData MakeNormalTiling(int64_t tilingKey)
+GroupNormTilingData MakeNormalTiling()
 {
     GroupNormTilingData data{};
     data.numGroups = 2;
@@ -56,7 +54,6 @@ GroupNormTilingData MakeNormalTiling(int64_t tilingKey)
     data.elemNum = 128;
     data.shapeC = 4;
     data.shapeD = 2;
-    data.realCoreNum = 1;
     data.numPerCore = 2;
     data.numLastCore = 2;
     data.processSize = 128;
@@ -64,7 +61,6 @@ GroupNormTilingData MakeNormalTiling(int64_t tilingKey)
     data.loopTail = 128;
     data.innerLoopNum = 1;
     data.innerLoopTail = 64;
-    data.tilingKey = tilingKey;
     data.epsilon = 1e-4F;
     data.parallelN = 128;
     data.ubSize = 245760;
@@ -106,7 +102,7 @@ void RunNormalKernel(int64_t tilingKey)
     std::fill_n(y, xElements, -1.0F);
     std::fill_n(mean, statisticsElements, -1.0F);
     std::fill_n(variance, statisticsElements, -1.0F);
-    *tiling = MakeNormalTiling(tilingKey);
+    *tiling = MakeNormalTiling();
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(tilingKey);
@@ -132,40 +128,6 @@ void RunNormalKernel(int64_t tilingKey)
     AscendC::GmFree(tiling);
 }
 
-void RunEmptyKernel()
-{
-    constexpr size_t statisticsElements = 8;
-    auto* mean = static_cast<float*>(AscendC::GmAlloc(AlignUp(statisticsElements * sizeof(float))));
-    auto* variance = static_cast<float*>(AscendC::GmAlloc(AlignUp(statisticsElements * sizeof(float))));
-    auto* tiling = static_cast<GroupNormTilingData*>(AscendC::GmAlloc(AlignUp(sizeof(GroupNormTilingData))));
-    ASSERT_NE(mean, nullptr);
-    ASSERT_NE(variance, nullptr);
-    ASSERT_NE(tiling, nullptr);
-
-    std::fill_n(mean, statisticsElements, 0.0F);
-    std::fill_n(variance, statisticsElements, 0.0F);
-    *tiling = {};
-    tiling->realCoreNum = 1;
-    tiling->numPerCore = statisticsElements;
-    tiling->numLastCore = statisticsElements;
-    tiling->processSize = statisticsElements;
-    tiling->tilingKey = TILING_KEY_REDUCE_EMPTY;
-    tiling->ubSize = 245760;
-
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_SET_TILING_KEY(TILING_KEY_REDUCE_EMPTY);
-    ICPU_RUN_KF(group_norm, 1, nullptr, nullptr, nullptr, nullptr, reinterpret_cast<uint8_t*>(mean),
-                reinterpret_cast<uint8_t*>(variance), nullptr, reinterpret_cast<uint8_t*>(tiling));
-
-    for (size_t i = 0; i < statisticsElements; ++i) {
-        EXPECT_TRUE(std::isnan(mean[i]));
-        EXPECT_TRUE(std::isnan(variance[i]));
-    }
-
-    AscendC::GmFree(mean);
-    AscendC::GmFree(variance);
-    AscendC::GmFree(tiling);
-}
 } // namespace
 
 class GroupNormKernelTest : public testing::Test {};
@@ -177,5 +139,3 @@ TEST_F(GroupNormKernelTest, TwoPassPerformance) { RunNormalKernel(TILING_KEY_TWO
 TEST_F(GroupNormKernelTest, WelfordGeneralized) { RunNormalKernel(TILING_KEY_WELFORD_GENERALIZED); }
 
 TEST_F(GroupNormKernelTest, TwoPassGeneralized) { RunNormalKernel(TILING_KEY_TWOPASS_GENERALIZED); }
-
-TEST_F(GroupNormKernelTest, EmptyReductionWritesNanStatistics) { RunEmptyKernel(); }

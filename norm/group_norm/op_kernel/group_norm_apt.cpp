@@ -12,14 +12,12 @@
 #include "arch35/group_norm_regbase_two_pass.h"
 #include "arch35/group_norm_regbase_two_pass_generalized.h"
 #include "arch35/group_norm_regbase_welford_generalized.h"
-#include "arch35/group_norm_reduce_empty.h"
 
 namespace {
 #define TILINGKEY_WELFORD_PERF 1100
 #define TILINGKEY_TWOPASS_PERF 1110
 #define TILINGKEY_WELFORD_GENERALIZED 1120
 #define TILINGKEY_TWOPASS_GENERALIZED 1130
-#define TILINGKEY_REDUCE_EMPTY 50000
 } // namespace
 
 extern "C" __global__ __aicore__ void group_norm(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
@@ -27,12 +25,7 @@ extern "C" __global__ __aicore__ void group_norm(GM_ADDR x, GM_ADDR gamma, GM_AD
 {
     GET_TILING_DATA(tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
-    if (TILING_KEY_IS(TILINGKEY_REDUCE_EMPTY)) {
-        GroupNorm::GroupNormReduceEmpty<DTYPE_X> op;
-        op.Init(mean, variance, &tilingData);
-        op.Process();
-        return;
-    }
+    // 正常路径依赖运行时用户workspace。
     if (workspace == nullptr) {
         return;
     }
@@ -41,6 +34,7 @@ extern "C" __global__ __aicore__ void group_norm(GM_ADDR x, GM_ADDR gamma, GM_AD
         return;
     }
 
+    // 根据tiling key分派全载或分块归约模板。
     if (TILING_KEY_IS(TILINGKEY_WELFORD_PERF)) {
         GroupNorm::GroupNormWelford<DTYPE_X, DTYPE_X> op;
         op.Init(x, gamma, beta, y, mean, variance, userWorkspace, &tilingData);

@@ -106,6 +106,7 @@ string GetTime()
 
 uint32_t GetDataTypeSize(DataType dt)
 {
+    // 返回GE数据类型对应的单元素字节数。
     uint32_t dilation = 1;
     uint32_t oneByte = 1;
     uint32_t twoByte = 2;
@@ -136,6 +137,7 @@ uint32_t GetDataTypeSize(DataType dt)
 
 bool GetElementCount(const vector<int64_t>& shapes, size_t& elementCount)
 {
+    // 计算元素总数并检查维度乘积溢出。
     elementCount = 1;
     for (const int64_t dim : shapes) {
         if (dim < 0 || (dim != 0 && elementCount > std::numeric_limits<size_t>::max() / static_cast<size_t>(dim))) {
@@ -149,6 +151,7 @@ bool GetElementCount(const vector<int64_t>& shapes, size_t& elementCount)
 int32_t GenTensorData(const vector<int64_t>& shapes, Tensor& inputTensor, TensorDesc& inputTensorDesc,
                       DataType dataType, float value)
 {
+    // 按数据类型生成固定值输入张量。
     inputTensorDesc.SetRealDimCnt(shapes.size());
     size_t elementCount = 0;
     if (!GetElementCount(shapes, elementCount)) {
@@ -176,6 +179,7 @@ int32_t GenTensorData(const vector<int64_t>& shapes, Tensor& inputTensor, Tensor
 
 int32_t WriteDataToFile(const string& binFile, uint64_t dataSize, const uint8_t* inputData)
 {
+    // 将张量数据完整写入二进制文件。
     if ((dataSize != 0 && inputData == nullptr) || dataSize > std::numeric_limits<size_t>::max()) {
         return FAILED;
     }
@@ -193,7 +197,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
                      std::vector<Operator>& outputs, Graph& graph)
 {
     Status ret = SUCCESS;
-    // 自定义代码：添加单算子定义到图中
+    // 构造GroupNorm节点并设置输入shape。
     auto add1 = op::GroupNorm("add1");
     std::vector<int64_t> xShape = {36, 48, 24, 1};
     std::vector<int64_t> gammaShape = {48};
@@ -202,13 +206,13 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     ADD_INPUT(1, x, inDtype, xShape);
     ADD_INPUT(2, gamma, inDtype, gammaShape);
     ADD_INPUT(3, beta, inDtype, betaShape);
+    // 显式设置GroupNorm的分组和数值属性。
     ADD_INPUT_ATTR(num_groups, 6);
     ADD_INPUT_ATTR(data_format, "NCHW");
     ADD_INPUT_ATTR(eps, 1e-4F);
     ADD_INPUT_ATTR(is_training, true);
 
     outputs.push_back(add1);
-    // 添加完毕
     return SUCCESS;
 }
 
@@ -218,6 +222,7 @@ int main()
     Graph graph(graph_name);
     std::vector<ge::Tensor> input;
 
+    // 初始化GE运行环境。
     printf("%s - INFO - [XIR]: Start to initialize ge using ge global options\n", GetTime().c_str());
     std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     Status ret = ge::GEInitialize(global_options);
@@ -234,6 +239,7 @@ int main()
 
     std::cout << inDtype << std::endl;
 
+    // 构造单算子图并绑定图输入输出。
     ret = CreateOppInGraph(inDtype, input, inputs, outputs, graph);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
@@ -261,6 +267,7 @@ int main()
 
     };
     uint32_t graph_id = 0;
+    // 将计算图加入Session并执行。
     ret = session->AddGraph(graph_id, graph, graph_options);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Add graph failed\n", GetTime().c_str());
@@ -284,6 +291,7 @@ int main()
     }
     printf("%s - INFO - [XIR]: Session run ir compute graph success\n", GetTime().c_str());
 
+    // 保存输入数据以便复核。
     int input_num = input.size();
     for (int i = 0; i < input_num; i++) {
         std::cout << "input " << i << " dtype :  " << input[i].GetTensorDesc().GetDataType() << std::endl;
@@ -300,6 +308,7 @@ int main()
         }
     }
 
+    // 保存并打印输出数据。
     int output_num = output.size();
     for (int i = 0; i < output_num; i++) {
         std::cout << "output " << i << " dtype :  " << output[i].GetTensorDesc().GetDataType() << std::endl;
@@ -320,6 +329,7 @@ int main()
         }
     }
 
+    // 输出GE诊断信息并释放Session。
     ge::AscendString error_msg = ge::GEGetErrorMsgV2();
     std::string error_str(error_msg.GetString());
     std::cout << "Error message: " << error_str << std::endl;

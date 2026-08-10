@@ -54,6 +54,7 @@ public:
         this->Attr("eps").AttrType(OPTIONAL).Float(1e-4F);
         this->Attr("is_training").AttrType(OPTIONAL).Bool(true);
 
+        // 仅为Ascend 950注册AscendC内核，其他产品沿用既有实现。
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file group_norm_silu_regbase_two_pass.h
+ * \file group_norm_regbase_two_pass.h
  * \brief
  */
 
@@ -27,6 +27,7 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR variance,
                                 GM_ADDR workspace, const GroupNormTilingData* tilingData)
     {
+        // 绑定GM张量并按tiling规划UB。
         tiling = tilingData;
         blockIdx = GetBlockIdx();
         blockNum = GetBlockNum();
@@ -48,6 +49,7 @@ public:
 
     __aicore__ inline void Process()
     {
+        // 分批完成TwoPass归约、归一化和统计量写回。
         uint32_t numPerCoreLoop = CeilDiv(numPerCore, innerNumPerCore);
         uint32_t numPerCoreTail = numPerCore % innerNumPerCore == 0 ? innerNumPerCore : numPerCore % innerNumPerCore;
         uint32_t numPerCoreOneLoop = innerNumPerCore;
@@ -72,6 +74,7 @@ public:
 private:
     __aicore__ inline void CalNormalize(uint64_t offset, uint32_t numPerCoreTmp)
     {
+        // 双缓冲执行全载归约和仿射归一化。
         int64_t numPerCoreExtent = CeilDiv(numPerCoreTmp, onceNumPerCore);
         uint32_t numPerCoreTail = numPerCoreTmp % onceNumPerCore == 0 ? onceNumPerCore : numPerCoreTmp % onceNumPerCore;
         uint32_t numPerCoreProcess = onceNumPerCore;
@@ -163,6 +166,7 @@ private:
 
     __aicore__ inline void ParseTilingData()
     {
+        // 解析当前核的切分参数和归约参数。
         if (blockIdx == blockNum - 1) {
             numPerCore = tiling->numLastCore;
         } else {
@@ -187,6 +191,7 @@ private:
 
     __aicore__ inline void InitInnerBuffer()
     {
+        // 在单块UB中划分输入、输出和归约临时空间。
         pipe.InitBuffer(innerBuf, ubSize);
         LocalTensor<T1> ubTensor = innerBuf.template Get<T1>();
         int32_t xSize = processSize * BUFFER_NUM;
@@ -233,19 +238,19 @@ private:
 private:
     const GroupNormTilingData* tiling;
     TPipe pipe;
-    // input GM tensors
+    // 输入GM张量。
     GlobalTensor<T1> xGm;
     GlobalTensor<T2> gammaGm;
     GlobalTensor<T2> betaGm;
 
-    // output GM tensors
+    // 输出GM张量。
     GlobalTensor<T1> yGm;
     GlobalTensor<T1> meanGm;
     GlobalTensor<T1> varianceGm;
 
     TBuf<> innerBuf;
 
-    // tiling parameters
+    // Tiling参数。
     int64_t blockIdx;
     int64_t blockNum;
     int64_t blockElemNum;
@@ -278,7 +283,7 @@ private:
     LocalTensor<float> dichotomyAddTensor;
     LocalTensor<T1> meanOutTensor;
     LocalTensor<T1> varianceOutTensor;
-    // output ub tensor
+    // 输出UB张量。
     LocalTensor<T1> yTensor;
 };
 

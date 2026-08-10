@@ -153,7 +153,7 @@ def twopass_generalized_cases():
     return cases
 
 
-def empty_cases():
+def empty_batch_cases():
     cases = []
     channels = [4, 8, 16, 32, 64]
     for i in range(20):
@@ -161,7 +161,7 @@ def empty_cases():
         groups = [1, 2, 4][i % 3]
         if channel % groups != 0:
             groups = 1
-        shape = (0, channel, 8, 8) if i < 10 else (i % 3 + 1, channel, 0, 8)
+        shape = (0, channel, i % 3 + 1, 8)
         cases.append((shape, groups, "float16" if i % 2 == 0 else "float32"))
     return cases
 
@@ -200,16 +200,16 @@ def generate(output_path):
             )
         )
         index += 1
-    for i, (shape, groups, dtype) in enumerate(empty_cases()):
+    for i, (shape, groups, dtype) in enumerate(empty_batch_cases()):
         rows.append(
-            make_case(index, shape, groups, dtype, "key50000", 1e-4, i % 2 == 0)
+            make_case(index, shape, groups, dtype, "empty_batch_key1100", 1e-4, i % 2 == 0)
         )
         index += 1
 
     if len(rows) != 500:
         raise RuntimeError(f"Expected 500 cases, got {len(rows)}")
     with output_path.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=COLUMNS)
+        writer = csv.DictWriter(file, fieldnames=COLUMNS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
