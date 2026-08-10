@@ -39,7 +39,6 @@ TILING_DATA_FIELD_DEF(uint32_t, tailUbFactorElement);
 TILING_DATA_FIELD_DEF(uint32_t, tailUbFactorElementAligned);
 TILING_DATA_FIELD_DEF(uint32_t, calUbSize);
 TILING_DATA_FIELD_DEF(uint32_t, iterateTimes);
-TILING_DATA_FIELD_DEF(uint32_t, useCompareSelect);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(ApplyTopKTopPWithSorted, ApplyTopKTopPWithSortedTilingData)
 

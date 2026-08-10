@@ -52,5 +52,10 @@ extern "C" __global__ __aicore__ void apply_top_k_top_p_with_sorted(GM_ADDR sort
         op.InitTilingData(tilingData, sorted_value, sorted_indices, p, k, logits, out, workSpace);
         op.InitBuffer(&pipe);
         op.ProcessTopKOpt();
+    } else if (TILING_KEY_IS(5)) {
+        ApplyTopKTopPOptOp::ApplyTopKTopPOpt<DTYPE_OUT, float, DTYPE_OUT> op;
+        op.InitTilingData(tilingData, sorted_value, sorted_indices, p, k, logits, out, workSpace);
+        op.InitBuffer(&pipe);
+        op.ProcessTopPOpt();
     }
 }

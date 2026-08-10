@@ -47,6 +47,7 @@ constexpr uint32_t K_VALUE_MAX = 1024;
 constexpr uint32_t ONLY_TOP_P_KEY = 2;
 constexpr uint32_t OPT_TOP_K_TOP_P_KEY = 3;
 constexpr uint32_t OPT_TOP_K_KEY = 4;
+constexpr uint32_t OPT_TOP_P_KEY = 5;
 constexpr uint32_t ONLY_TOP_K_KEY = 1;
 constexpr uint32_t BATCH_MODE = 1;
 constexpr uint32_t ONLY_TOP_950_MAX_CORENUM = 48;
@@ -102,7 +103,6 @@ private:
     uint32_t iterateTimes_ = 0;
     uint32_t onlyTopK_ = 0;
     uint32_t onlyTopP_ = 0;
-    uint32_t useCompareSelect_ = 0;
     uint64_t platformUbSize_ = 0;
     NpuArch socVersion_;
 };
@@ -246,7 +246,6 @@ void ApplyTopKTopPWithSortedTiling::FillTilingData()
     tilingData.set_tailUbFactorElementAligned(tailUbFactorElementAligned_);
     tilingData.set_calUbSize(calUbSize_);
     tilingData.set_iterateTimes(iterateTimes_);
-    tilingData.set_useCompareSelect(useCompareSelect_);
 }
 
 void ApplyTopKTopPWithSortedTiling::PrintTilingData()
@@ -274,23 +273,16 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
     GetUsedCore();
     CalDataPerCore();
 
-    useCompareSelect_ = 0;
-    if (onlyTopP_ > 0) {
-        auto logitsShapePtr = tilingcontext->GetOptionalInputShape(LOGITS_INPUT_INDEX);
-        bool logitsAvailable = (logitsShapePtr != nullptr && logitsShapePtr->GetStorageShape().GetDimNum() > 0);
-        if (logitsAvailable && batchSize_ > 0 && vocabSize_ > 0) {
-            useCompareSelect_ = 1;
-        }
-    }
-
     auto logitsShapePtr = tilingcontext->GetOptionalInputShape(LOGITS_INPUT_INDEX);
     bool logitsAvailable = (logitsShapePtr != nullptr && logitsShapePtr->GetStorageShape().GetDimNum() > 0);
-    if (logitsAvailable && onlyTopK_ == 0 && onlyTopP_ == 0) {
-        tilingKey_ = OPT_TOP_K_TOP_P_KEY;
-        tilingcontext->SetTilingKey(tilingKey_);
-        calUbSize_ = static_cast<uint32_t>(platformUbSize_);
-    } else if (logitsAvailable && onlyTopK_ > 0) {
-        tilingKey_ = OPT_TOP_K_KEY;
+    if (logitsAvailable && batchSize_ > 0 && vocabSize_ > 0) {
+        if (onlyTopP_ > 0) {
+            tilingKey_ = OPT_TOP_P_KEY;
+        } else if (onlyTopK_ > 0) {
+            tilingKey_ = OPT_TOP_K_KEY;
+        } else {
+            tilingKey_ = OPT_TOP_K_TOP_P_KEY;
+        }
         tilingcontext->SetTilingKey(tilingKey_);
         calUbSize_ = static_cast<uint32_t>(platformUbSize_);
     }
@@ -300,7 +292,7 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
 
     uint32_t syncWorkspaceSize = SYS_WORKSPACESIZE;
     size_t* currentWorkspace = tilingcontext->GetWorkspaceSizes(1);
-    if (onlyTopP_ > 0 || tilingKey_ == OPT_TOP_K_TOP_P_KEY) {
+    if (tilingKey_ == OPT_TOP_P_KEY || tilingKey_ == ONLY_TOP_P_KEY || tilingKey_ == OPT_TOP_K_TOP_P_KEY) {
         currentWorkspace[0] = syncWorkspaceSize + batchSize_ * vocabSize_ * FLOAT_BYTES;
     } else {
         currentWorkspace[0] = syncWorkspaceSize + batchSize_ * FLOAT_BYTES;
