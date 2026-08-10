@@ -258,7 +258,7 @@ __aicore__ inline void IndexSimd<INDICES_T>::NoSplitColProcess(int64_t colsAlign
                     int32_t backStep = (xIndex == preIdx0) ? backOffset0 :
                                        (xIndex == preIdx1) ? backOffset1 :
                                                              backOffset2;
-                    Copy(xLocal[j * colsAlign], xLocal[backStep],
+                    Move(xLocal[j * colsAlign], xLocal[backStep],
                          tilingData_->mergeOutputShape[tilingData_->mergeOutputShapeDim - 1] *
                              tilingData_->inputDtypeSize);
                 } else {
