@@ -60,11 +60,6 @@ struct AdaptiveAvgPool3dGradTilingDataV35 {
     int64_t dOutDim = 0;
     int64_t hOutDim = 0;
     int64_t wOutDim = 0;
-    // Per-block SIMT thread count for the tiling-key-18 kernel, computed from
-    // the shape in PostTiling. Must stay appended after the eight shape fields:
-    // the SIMT kernel reads them by fixed offset via a reinterpret_cast<const
-    // int64_t*> view, so inserting fields here would shift the layout.
-    int64_t simtBlockDim = 0;
 };
 
 // 小 kernel tiling data
