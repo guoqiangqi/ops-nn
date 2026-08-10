@@ -107,6 +107,11 @@ class MethodDequantSwigluQuant(BaseApi):
                 other = other.clamp(min=-clamp_limit, max=clamp_limit)
                 self_tensor = self_tensor * torch.sigmoid(glu_alpha * self_tensor)
                 output = self_tensor * (other + glu_bias)
+            elif swiglu_mode == 3:
+                other = other.clamp(min=-clamp_limit, max=clamp_limit)
+                self_tensor = self_tensor * torch.sigmoid(glu_alpha * self_tensor)
+                self_tensor = self_tensor.clamp(min=None, max=clamp_limit)
+                output = self_tensor * (other + glu_bias)
             else:
                 output = torch.nn.functional.silu(self_tensor) * other
 

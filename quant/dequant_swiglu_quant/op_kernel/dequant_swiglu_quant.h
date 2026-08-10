@@ -432,9 +432,11 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::ComputeSwiGLU(
             PipeBarrier<PIPE_V>();
             Adds(tmpUbF32Gate, tmpUbF32Gate, tl_->gluBias, calEleNum);
             PipeBarrier<PIPE_V>();
-            // tmpUbF32Act
-            Mins(tmpUbF32Act, tmpUbF32Act, tl_->clampLimit, calEleNum);
-            PipeBarrier<PIPE_V>();
+            if (tl_->swigluMode == 2) {
+                // tmpUbF32Act
+                Mins(tmpUbF32Act, tmpUbF32Act, tl_->clampLimit, calEleNum);
+                PipeBarrier<PIPE_V>();
+            }
             Muls(xLocalF32, tmpUbF32Act, -(tl_->gluAlpha), calEleNum);
         }
         PipeBarrier<PIPE_V>();
@@ -444,6 +446,10 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::ComputeSwiGLU(
         PipeBarrier<PIPE_V>();
         Div(tmpUbF32Act, tmpUbF32Act, xLocalF32, calEleNum);
         PipeBarrier<PIPE_V>();
+        if (tl_->swigluMode == 3) {
+            Mins(tmpUbF32Act, tmpUbF32Act, tl_->clampLimit, calEleNum);
+            PipeBarrier<PIPE_V>();
+        }
         Mul(tmpUbF32Act, tmpUbF32Gate, tmpUbF32Act, calEleNum);
         PipeBarrier<PIPE_V>();
     }
