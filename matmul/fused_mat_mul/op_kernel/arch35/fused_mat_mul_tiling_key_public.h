@@ -32,6 +32,9 @@
 #define F_OPTYPE_RELU 5
 #define F_OPTYPE_16CAST32 6
 
+// FusedMatmulV2 handles optional scalar pointers dynamically in the epilogue.
+#define F_OPTYPE_FUSED_MATMUL_V2 7
+
 #define F_INNER_PRECISE_HIGH_PRECISION 0
 #define F_INNER_PRECISE_HIGH_PERFORMANCE 1
 
