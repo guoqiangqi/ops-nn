@@ -167,6 +167,13 @@ ge::graphStatus MaxPool3DGradSimtTiling::GetShapeAttrsInfo()
         int64_t wPadNeed = std::max(
             int64_t{0}, int64_t((gradShape.GetDim(wDimPos) - 1) * strideW + kSizeW - inputShape.GetDim(wDimPos)));
         padsW = wPadNeed / DIGIT_TWO;
+    } else if (padModeStr == "CALCULATED") {
+        auto padsList = runtimeAttrs->GetListInt(PADDING_POS);
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, padsList);
+        auto padsVector = padsList->GetData();
+        padsD = padsVector[0];
+        padsH = padsVector[2];
+        padsW = padsVector[4];
     }
     if (padsD * DOUB > kSizeD || padsH * DOUB > kSizeH || padsW * DOUB > kSizeW) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
