@@ -1,0 +1,176 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/* !
+ * \file bn3d_training_reduce_tiling_dense_channel_arch35.cpp
+ * \brief DENSE_CHANNEL 路线：按通道分核，通道独占，无跨核归并。
+ */
+#include <vector>
+#include <algorithm>
+#include "bn3d_training_reduce_tiling.h"
+
+using namespace ge;
+
+namespace optiling {
+constexpr uint64_t TILINGKEY_DENSE_CHANNEL = 100000;
+
+constexpr int64_t RESERVE_FOR_ALIGN = 512;
+constexpr int64_t FP32_BYTE = 4;
+constexpr int64_t B16_BYTE = 2;
+constexpr int64_t NUM_2 = 2;
+// 每轮在 UB 暂存的通道结果数上限：512 * 4B = 2KB，双输出双 buffer 共 8KB，
+// 既避免 C 很大时输出缓存吃满 UB，又能把逐通道的 4B 小写回合并成一次搬运。
+constexpr int64_t C_ROUND_CAP = 512;
+// Kernel accBuf_ 的槽数：Σx 与 Σx² 各占一个 VL 宽。
+constexpr int64_t ACC_SLOT_NUM = 2;
+// DataCopyExtParams 字段位宽约束。
+constexpr int64_t BLOCK_COUNT_MAX = 65535;      // blockCount: uint16_t
+constexpr int64_t UINT32_MAX_VALUE = 4294967295; // srcStride: uint32_t
+
+bool BN3DTrainingReduceDenseChannelTiling::IsCapable()
+{
+    // C == 0 由 DoOpTiling 走 no-work 分支承接，此处也需放行。
+    if (isEmptyChannel_) {
+        return true;
+    }
+    return r0_ > 0 && r1_ > 0 && a_ > 0;
+}
+
+uint64_t BN3DTrainingReduceDenseChannelTiling::GetTilingKey() const { return TILINGKEY_DENSE_CHANNEL; }
+
+// 在 UB 预算内求解 nTile（一次载入的 n 行数）与 sub-R 分块参数。
+bool BN3DTrainingReduceDenseChannelTiling::SolveUbSplit(int64_t r0Align, int64_t elemSize, int64_t ubBudget)
+{
+    const int64_t cRound = std::min(static_cast<int64_t>(td_.cPerCore), C_ROUND_CAP);
+    // 输出：sum + square_sum，各双 buffer，按 32B 对齐。
+    const int64_t outBytes =
+        NUM_2 * NUM_2 * static_cast<int64_t>(Ops::Base::CeilAlign(
+                            static_cast<uint64_t>(cRound * FP32_BYTE), static_cast<uint64_t>(ubBlockSize_)));
+    // Kernel 侧 accBuf_：Σx 与 Σx² 各一个 VL 宽的 fp32 累加器，跨 tile 常驻 UB。
+    const int64_t accBytes = ACC_SLOT_NUM * vlfp32_ * FP32_BYTE;
+    const int64_t inputBudget = ubBudget - outBytes - accBytes;
+    if (inputBudget <= 0) {
+        return false;
+    }
+
+    td_.cRound = static_cast<uint64_t>(cRound);
+
+    // 单行字节数（双 buffer 计入）。
+    const int64_t rowBytesDoubleBuf = r0Align * elemSize * NUM_2;
+    int64_t nTile = inputBudget / rowBytesDoubleBuf;
+
+    if (nTile >= 1) {
+        // R0 全载：一次 DataCopyPad 搬 nTile 个 n 行（跨 N 用 srcStride 跳过其他通道）。
+        nTile = std::min(nTile, r1_);
+        // DataCopyExtParams.blockCount 是 uint16_t。
+        nTile = std::min(nTile, BLOCK_COUNT_MAX);
+        // DataCopyExtParams.srcStride 是 uint32_t：同一通道跨 N 的字节间隔超出该范围时，
+        // 无法用一次多 block 搬运表达，退回单行搬运（此时 srcStride 不参与寻址）。
+        const int64_t srcStrideBytes = (a_ - 1) * r0_ * elemSize;
+        if (srcStrideBytes > UINT32_MAX_VALUE) {
+            nTile = 1;
+        }
+        td_.nTile = static_cast<uint64_t>(nTile);
+        td_.isSubR = 0;
+        td_.r0Factor = 0;
+        td_.numChunks = 0;
+        td_.tailLen = 0;
+        return true;
+    }
+
+    // 单行 R0 都放不下 → sub-R 分块，nTile 恒为 1，按 r0Factor 逐块搬入并累加。
+    int64_t r0Factor = inputBudget / (elemSize * NUM_2);
+    r0Factor = r0Factor / vlfp32_ * vlfp32_; // 向下对齐到 VL_FP32
+    if (r0Factor < vlfp32_) {
+        return false; // 连一个 VL 都放不下，UB 预算不可行
+    }
+    if (r0Factor > r0Align) {
+        r0Factor = r0Align;
+    }
+    const int64_t numChunks = Ops::Base::CeilDiv(r0_, r0Factor);
+    td_.nTile = 1;
+    td_.isSubR = 1;
+    td_.r0Factor = static_cast<uint64_t>(r0Factor);
+    td_.numChunks = static_cast<uint64_t>(numChunks);
+    td_.tailLen = static_cast<uint64_t>(r0_ - (numChunks - 1) * r0Factor);
+    return true;
+}
+
+ge::graphStatus BN3DTrainingReduceDenseChannelTiling::DoOpTiling()
+{
+    td_ = BN3DTrainingReduceDenseChannelTilingData{};
+
+    // C == 0：两个输出为空，不做任何归约。沿用仓内 no-work 写法——blockDim 置 1，
+    // 由 TilingData 的 usedCoreNum == 0 让 Kernel 立即返回，不使用未经验证的 blockDim = 0。
+    if (isEmptyChannel_) {
+        OP_LOGW(context_->GetNodeName(),
+                "BN3DTrainingReduce: the C-dimension is 0, empty outputs are returned without launching reduction.");
+        td_.numN = static_cast<uint64_t>(r1_ < 0 ? 0 : r1_);
+        td_.numC = 0;
+        td_.usedCoreNum = 0;
+        blockNum_ = 1;
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const int64_t elemSize = (dataType_ == ge::DT_FLOAT) ? FP32_BYTE : B16_BYTE;
+    // UB 内行步长对齐到 VL_FP32：保证 VF 每次取满一个向量寄存器时不跨行，
+    // 尾段无效 lane 由 mask 清零，不会污染有效通道。
+    const int64_t r0Align =
+        static_cast<int64_t>(Ops::Base::CeilAlign(static_cast<uint64_t>(r0_), static_cast<uint64_t>(vlfp32_)));
+
+    // 按通道分核：一个通道只由一个核完成，无跨核归并。
+    const int64_t cPerCore = Ops::Base::CeilDiv(a_, static_cast<int64_t>(aicoreParams_.blockDim));
+    const int64_t usedCoreNum = Ops::Base::CeilDiv(a_, cPerCore);
+
+    td_.numN = static_cast<uint64_t>(r1_);
+    td_.numC = static_cast<uint64_t>(a_);
+    td_.numR0 = static_cast<uint64_t>(r0_);
+    td_.r0Align = static_cast<uint64_t>(r0Align);
+    td_.usedCoreNum = static_cast<uint64_t>(usedCoreNum);
+    td_.cPerCore = static_cast<uint64_t>(cPerCore);
+
+    const int64_t ubBudget = static_cast<int64_t>(aicoreParams_.ubSize) - RESERVE_FOR_ALIGN;
+    OP_CHECK_IF(!SolveUbSplit(r0Align, elemSize, ubBudget),
+                OP_LOGE(context_->GetNodeName(),
+                        "Failed to solve UB split, r0: %ld, r0Align: %ld, elemSize: %ld, ubBudget: %ld", r0_, r0Align,
+                        elemSize, ubBudget),
+                return ge::GRAPH_FAILED);
+
+    blockNum_ = usedCoreNum;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus BN3DTrainingReduceDenseChannelTiling::PostTiling()
+{
+    context_->SetBlockDim(blockNum_);
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = workspaceSize_;
+
+    auto rawTilingData = context_->GetRawTilingData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, rawTilingData);
+    OP_CHECK_IF(sizeof(td_) > rawTilingData->GetCapacity(),
+                OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
+                        sizeof(td_), rawTilingData->GetCapacity()),
+                return ge::GRAPH_FAILED);
+    auto capSize = rawTilingData->GetCapacity();
+    void* ptrData = rawTilingData->GetData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
+    void* ptrStruct = static_cast<void*>(&td_);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
+    OP_CHECK_IF(memcpy_s(ptrData, capSize, ptrStruct, sizeof(td_)) != 0,
+                OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
+    rawTilingData->SetDataSize(sizeof(td_));
+    return ge::GRAPH_SUCCESS;
+}
+
+REGISTER_OPS_TILING_TEMPLATE(BN3DTrainingReduce, BN3DTrainingReduceDenseChannelTiling,
+                             BN3D_TRAINING_REDUCE_DENSE_CHANNEL_PRIORITY);
+} // namespace optiling
