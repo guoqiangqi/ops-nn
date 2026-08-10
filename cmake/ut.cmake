@@ -250,6 +250,14 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
     )
     add_dependencies(${OP_GRAPH_MODULE_NAME}_static_lib build_es_math build_es_nn)
     target_link_libraries(${OP_GRAPH_MODULE_NAME}_static_lib PRIVATE es_math es_nn)
+
+    # 版本层 op_graph obj（register_opgraph_layer 注册、add_graph_plugin_sources(VERSION ...) 投源）
+    # 不在 base 里，需单独并入 UT，否则版本层里的融合规则在 UT 链接阶段找不到实现（undefined vtable）。
+    # 本函数在算子遍历中途触发，版本层 obj 此刻可能尚未创建，故用 TARGET_EXISTS 生成表达式延到 generate 阶段判断。
+    foreach(VER ${OPGRAPH_VERSION_LAYERS})
+        target_sources(${OP_GRAPH_MODULE_NAME}_static_lib PRIVATE
+            $<$<TARGET_EXISTS:${GRAPH_PLUGIN_${VER}_NAME}_obj>:$<TARGET_OBJECTS:${GRAPH_PLUGIN_${VER}_NAME}_obj>>)
+    endforeach()
 endfunction()
 
 if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)

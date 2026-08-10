@@ -17,6 +17,7 @@
 #include "kernel_operator.h"
 #include "arch35/add_layer_norm_regbase_full_load.h"
 #include "arch35/add_layer_norm_regbase_welford.h"
+#include "arch35/add_layer_norm_regbase_reduce_empty.h"
 
 #define TILING_FULL_LOAD_BIAS_NONE 8000
 #define TILING_FULL_LOAD_BIAS_ELEWISE 8001
@@ -24,6 +25,7 @@
 #define TILING_WELFORD_BIAS_NONE 8100
 #define TILING_WELFORD_BIAS_ELEWISE 8101
 #define TILING_WELFORD_BIAS_BRC 8102
+#define TILING_REDUCE_EMPTY 8200
 
 extern "C" __global__ __aicore__ void add_layer_norm(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias,
                                                      GM_ADDR y, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x,
@@ -63,6 +65,10 @@ extern "C" __global__ __aicore__ void add_layer_norm(GM_ADDR x1, GM_ADDR x2, GM_
         AddLayerNorm::RegbaseWelford<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_BETA, DTYPE_Y, TILING_WELFORD_BIAS_BRC> op(
             tilingData);
         op.Init(x1, x2, gamma, beta, bias, y, mean, rstd, x);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_REDUCE_EMPTY)) {
+        AddLayerNorm::RegbaseReduceEmpty op(tilingData);
+        op.Init(mean, rstd);
         op.Process();
     }
 }

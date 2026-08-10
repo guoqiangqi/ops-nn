@@ -321,14 +321,26 @@ function(add_aicpu_host_kernel_modules host_target_name)
   endif()
 endfunction()
 
-function(add_graph_plugin_modules)
-  if(NOT TARGET ${GRAPH_PLUGIN_NAME}_obj)
+# 内部函数：参数化自原 add_graph_plugin_modules，PLUGIN_NAME 区分 base/版本层
+function(_ensure_graph_plugin_obj PLUGIN_NAME)
+  if(NOT TARGET ${PLUGIN_NAME}_obj)
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-      npu_op_library(${GRAPH_PLUGIN_NAME}_obj GRAPH)
+      npu_op_library(${PLUGIN_NAME}_obj GRAPH)
     else()
-      add_library(${GRAPH_PLUGIN_NAME}_obj OBJECT)
+      add_library(${PLUGIN_NAME}_obj OBJECT)
     endif()
-    target_include_directories(${GRAPH_PLUGIN_NAME}_obj PRIVATE 
+    add_dependencies(${PLUGIN_NAME}_obj json)
+    # es_math/es_nn 的头文件路径靠链接这两个库的 usage requirement 带入。在 obj 创建时就链上，
+    # 而不是依赖 ut.cmake 中 add_op_graph_ut_modules 的一次性注入——那处带 if(TARGET base) 守卫，
+    # 且只在第一个含 tests/ut/op_graph 的算子处触发；若该算子的图源改投版本层（VERSION），
+    # 触发时 base 尚未创建，守卫不成立，base 与版本层都拿不到 es，后续投源的算子会编译失败。
+    # es_nn 在本函数执行时通常尚未定义（由 gen_es_nn_lib_ready 创建），故用生成表达式延到 generate
+    # 阶段判断；作为子工程编译时（BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG=OFF）二者可能始终不存在，
+    # TARGET_EXISTS 此时求值为 0，自然跳过，不会退化成 -les_math 这类裸库名。
+    target_link_libraries(${PLUGIN_NAME}_obj PRIVATE
+      $<$<TARGET_EXISTS:es_math>:es_math>
+      $<$<TARGET_EXISTS:es_nn>:es_nn>)
+    target_include_directories(${PLUGIN_NAME}_obj PRIVATE
       ${OP_PROTO_INCLUDE}
       ${JSON_INCLUDE}
       ${PROJECT_SOURCE_DIR}/common/inc
@@ -339,20 +351,20 @@ function(add_graph_plugin_modules)
       ${ASCEND_DIR}/include/base/context_builder
       ${ASCEND_DIR}/include/ge
     )
-    target_compile_definitions(${GRAPH_PLUGIN_NAME}_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="GRAPH_PLUGIN" LOG_CPP)
+    target_compile_definitions(${PLUGIN_NAME}_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="GRAPH_PLUGIN" LOG_CPP)
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
       target_compile_options(
-        ${GRAPH_PLUGIN_NAME}_obj PRIVATE -Dgoogle=ascend_private -fvisibility=hidden
+        ${PLUGIN_NAME}_obj PRIVATE -Dgoogle=ascend_private -fvisibility=hidden
       )
     else()
       target_compile_options(
-        ${GRAPH_PLUGIN_NAME}_obj PRIVATE $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> -Dgoogle=ascend_private
+        ${PLUGIN_NAME}_obj PRIVATE $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> -Dgoogle=ascend_private
                                         -fvisibility=hidden
       )
     endif()
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
       target_link_libraries(
-      ${GRAPH_PLUGIN_NAME}_obj
+      ${PLUGIN_NAME}_obj
       PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
               $<BUILD_INTERFACE:dlog_headers>
               $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
@@ -362,9 +374,9 @@ function(add_graph_plugin_modules)
               register
               ge_compiler
       )
- 	  else()
- 	    target_link_libraries(
-      ${GRAPH_PLUGIN_NAME}_obj
+  	  else()
+  	    target_link_libraries(
+      ${PLUGIN_NAME}_obj
       PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
               $<BUILD_INTERFACE:dlog_headers>
               $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
@@ -726,28 +738,58 @@ function(add_kernel_sources)
   set(${cache_key} "${op_type}" CACHE INTERNAL "Cached op_type for ${op_name} on ${ASCEND_COMPUTE_UNIT}")
 endfunction()
 
-# usage: add_graph_plugin_sources()
+# usage: add_graph_plugin_sources() 或 add_graph_plugin_sources(VERSION <NNN>)
+# 带 VERSION：fusion_pass 源进版本层 .so（隔离新接口符号，dlopen 失败不连累 base）
+# 不带 VERSION：进 base；若该算子已被 VERSION 收集过则自动剔除 fusion_pass 源避免重复
 function(add_graph_plugin_sources)
+  cmake_parse_arguments(ARG "" "VERSION" "" ${ARGN})
+
+  if(ARG_VERSION)
+    set(PLUGIN_NAME ${GRAPH_PLUGIN_${ARG_VERSION}_NAME})
+    if("${PLUGIN_NAME}x" STREQUAL "x")
+      message(FATAL_ERROR "add_graph_plugin_sources: VERSION ${ARG_VERSION} 未注册，请在 variables.cmake 调用 register_opgraph_layer(${ARG_VERSION})")
+    endif()
+  else()
+    set(PLUGIN_NAME ${GRAPH_PLUGIN_NAME})
+  endif()
+
   if(NOT "${OP_DIR}x" STREQUAL "x")
     set(SOURCE_DIR ${OP_DIR}/op_graph)
   else()
     set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
   endif()
 
-  # 获取算子层级目录名称，判断是否编译该算子
   get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(OP_NAME ${PARENT_DIR} NAME)
-  
+
   if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-    file(GLOB GRAPH_PLUGIN_SRCS ${SOURCE_DIR}/*_graph*.cpp ${SOURCE_DIR}/fusion_pass/*_pass.cpp)
+    file(GLOB _ALL_GRAPH_SRCS ${SOURCE_DIR}/*_graph*.cpp ${SOURCE_DIR}/fusion_pass/*_pass.cpp)
+    file(GLOB _FUSION_SRCS ${SOURCE_DIR}/fusion_pass/*_pass.cpp)
   else()
- 	  file(GLOB GRAPH_PLUGIN_SRCS ${SOURCE_DIR}/*_graph*.cpp)
- 	endif()
-  if(GRAPH_PLUGIN_SRCS)
-    add_graph_plugin_modules()
-    target_sources(${GRAPH_PLUGIN_NAME}_obj PRIVATE ${GRAPH_PLUGIN_SRCS})
+    file(GLOB _ALL_GRAPH_SRCS ${SOURCE_DIR}/*_graph*.cpp)
+    set(_FUSION_SRCS)
   endif()
 
+  if(ARG_VERSION)
+    set(GRAPH_PLUGIN_SRCS ${_FUSION_SRCS})
+    set_property(GLOBAL APPEND PROPERTY OPGRAPH_VERSION_LAYER_OPS ${OP_NAME})
+  else()
+    set(GRAPH_PLUGIN_SRCS ${_ALL_GRAPH_SRCS})
+    get_property(_LAYER_OPS GLOBAL PROPERTY OPGRAPH_VERSION_LAYER_OPS)
+    list(FIND _LAYER_OPS ${OP_NAME} _IDX)
+    if(_IDX GREATER -1 AND _FUSION_SRCS)
+      foreach(_f ${_FUSION_SRCS})
+        list(REMOVE_ITEM GRAPH_PLUGIN_SRCS ${_f})
+      endforeach()
+    endif()
+  endif()
+
+  if(GRAPH_PLUGIN_SRCS)
+    _ensure_graph_plugin_obj(${PLUGIN_NAME})
+    target_sources(${PLUGIN_NAME}_obj PRIVATE ${GRAPH_PLUGIN_SRCS})
+  endif()
+
+  # proto 头文件归 base
   file(GLOB GRAPH_PLUGIN_PROTO_HEADERS ${SOURCE_DIR}/*_proto*.h)
   if(GRAPH_PLUGIN_PROTO_HEADERS)
     target_sources(${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE ${GRAPH_PLUGIN_PROTO_HEADERS})

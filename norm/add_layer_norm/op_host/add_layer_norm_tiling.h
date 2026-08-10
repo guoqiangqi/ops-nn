@@ -69,6 +69,14 @@ REGISTER_TILING_DATA_CLASS(AddLayerNorm_8002, AddLayerNormRegbaseTilingData);
 REGISTER_TILING_DATA_CLASS(AddLayerNorm_8100, AddLayerNormRegbaseTilingData);
 REGISTER_TILING_DATA_CLASS(AddLayerNorm_8101, AddLayerNormRegbaseTilingData);
 REGISTER_TILING_DATA_CLASS(AddLayerNorm_8102, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNorm_8200, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8000, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8001, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8002, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8100, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8101, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8102, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8200, AddLayerNormRegbaseTilingData);
 
 enum class BIAS { BIAS_NONE, BIAS_ELEWISE, BIAS_BRC };
 
@@ -110,6 +118,7 @@ private:
     float epsilon_;
     bool needOutputX_;
     bool isWelford_;
+    bool isReduceEmpty_{false};
     bool isMix_;
     ge::DataType dataType_;
     BIAS biasType_;
@@ -129,6 +138,7 @@ private:
 
     void CalcUsedCoreNum();
     ge::graphStatus CalcUbBufferSize();
+    void SetTilingData();
     int64_t GetSizeOfBlockAlign(int64_t nonAlignSize);
     void LogTilingResult();
     const gert::Shape& EnsureNotScalar(const gert::Shape& inShape);
