@@ -40,6 +40,8 @@ static constexpr int32_t BUFFER_NUM = 1;
 static constexpr uint32_t MTE2_MIN_BLOCK_SIZE = 32;   // MTE2 minimum block size on dav-3510
 static constexpr uint32_t SCALAR_UB_SIZE = 64;        // 标量读取 UB buffer 大小
 static constexpr uint32_t FP32_SCALAR_UB_SIZE = 32;   // FP32 标量 Cast buffer 大小
+static constexpr DivConfig FP16_DIV_CONFIG = {DivAlgo::DIFF_COMPENSATION};
+static constexpr SqrtConfig FP16_SQRT_CONFIG = {SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
 
 template <typename T>
 class InplaceApplyAdagradDAKernel {
@@ -303,10 +305,10 @@ private:
             ComputeCoreF16(currentChunk, gAccF32, ggAccF32, gradF32,
                            varOutF32, gAccF32, ggAccF32, scratch);
 
-            // Cast 回原始 dtype（3 次 Cast 写 3 个不同输出 Queue tensor）
-            Cast(varOutLocal, varOutF32, RoundMode::CAST_ROUND, currentChunk);
-            Cast(gAccOutLocal, gAccF32, RoundMode::CAST_ROUND, currentChunk);
-            Cast(ggAccOutLocal, ggAccF32, RoundMode::CAST_ROUND, currentChunk);
+            // FP32 -> FP16 使用 round-to-nearest-even，与 CANN Cast 语义及同系列 ApplyAdagradD 保持一致。
+            Cast(varOutLocal, varOutF32, RoundMode::CAST_RINT, currentChunk);
+            Cast(gAccOutLocal, gAccF32, RoundMode::CAST_RINT, currentChunk);
+            Cast(ggAccOutLocal, ggAccF32, RoundMode::CAST_RINT, currentChunk);
         }
 
         // EnQue 输出
@@ -374,13 +376,13 @@ private:
         Add(ggAccOutF32, ggAccF32, scratch, n);
 
         // Step 2+3: Sparsity truncation + parameter update
-        Sqrt(varOutF32, ggAccOutF32, n);           // varOutF32(temp) = sqrt(gg_acc_out)
+        Sqrt<float, FP16_SQRT_CONFIG>(varOutF32, ggAccOutF32, n); // varOutF32(temp) = sqrt(gg_acc_out)
         Adds(varOutF32, varOutF32, l2Tlr_, n);     // varOutF32(temp) = denom
 
         if (l1IsZero_) {
             // l1 == 0: tmp_val = g_acc_out，gAccOutF32 为 g_acc 输出需保留，用 scratch 做临时
             Muls(scratch, gAccOutF32, -lrVal_, n);   // scratch = -lr * g_acc_out
-            Div(varOutF32, scratch, varOutF32, n);   // varOutF32 = -lr * g_acc_out / denom
+            Div<float, FP16_DIV_CONFIG>(varOutF32, scratch, varOutF32, n);
         } else {
             // l1 > 0: Relu-based sign replacement
             // 用 scratch 和 gradF32 做临时（gradF32 在 Mul 后不再需要）
@@ -391,7 +393,7 @@ private:
             Relu(gradF32, gradF32, n);
             Sub(scratch, scratch, gradF32, n);
             Muls(scratch, scratch, -lrVal_, n);
-            Div(varOutF32, scratch, varOutF32, n);
+            Div<float, FP16_DIV_CONFIG>(varOutF32, scratch, varOutF32, n);
         }
     }
 
