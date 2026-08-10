@@ -158,14 +158,38 @@ TEST_F(InplaceAddFusionPassTest, inplaceAddFusionFloat16Success)
     EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 1);
 }
 
-TEST_F(InplaceAddFusionPassTest, inplaceAddFusionBf16Success)
+// Negative: BF16 is an ext dtype only whitelisted on Ascend950; on Ascend910_93
+// (the default platform set up in SetUp()) it must not be fused.
+TEST_F(InplaceAddFusionPassTest, inplaceAddFusionBf16UnsupportedFail)
 {
     auto graph = BuildInplaceAddGraph({4, 8}, DT_BF16, {2}, DT_INT64, {2, 8}, DT_BF16);
     CustomPassContext passContext;
     ops::AInplaceAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
 
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 1);
+    EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 0);
+}
+
+// Positive: BF16 is fused on Ascend950, where the ext dtype whitelist is enabled.
+TEST_F(InplaceAddFusionPassTest, inplaceAddFusionBf16Ascend950Success)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto graph = BuildInplaceAddGraph({4, 8}, DT_BF16, {2}, DT_INT64, {2, 8}, DT_BF16);
+    CustomPassContext passContext;
+    ops::AInplaceAddFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+
     EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 0);
     EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 1);
 }
 

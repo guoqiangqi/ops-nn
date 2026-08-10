@@ -67,12 +67,24 @@ CustomPassStage GetInplaceAddPassStage()
 #endif
 }
 
-// ScatterAdd var/updates supported dtypes, aligned with ScatterAdd IR definition.
-bool IsSupportedDataDtype(const DataType dtype)
+// ScatterAdd var/updates supported dtypes, split by SoC version.
+// Base set: dtypes registered for ScatterAdd on every non-Ascend310 platform.
+// Ext set: dtypes ONLY registered via scatter_add_def.cpp's
+//          this->AICore().AddConfig("ascend950", aicoreConfig) — must stay in sync
+//          with that OpDef; update both places together when OpDef adds more SoCs.
+bool IsSupportedDataDtype(const DataType dtype, const std::string& socVersion)
 {
-    static const std::initializer_list<DataType> kSupportedDataDtypes = {DT_FLOAT16, DT_FLOAT, DT_INT32,
-                                                                         DT_INT8,    DT_UINT8, DT_BF16};
-    return std::find(kSupportedDataDtypes.begin(), kSupportedDataDtypes.end(), dtype) != kSupportedDataDtypes.end();
+    static const std::initializer_list<DataType> kBaseDtypes = {DT_FLOAT16, DT_FLOAT, DT_INT32};
+    static const std::initializer_list<DataType> kExtDtypes = {DT_INT8, DT_UINT8, DT_BF16};
+
+    if (std::find(kBaseDtypes.begin(), kBaseDtypes.end(), dtype) != kBaseDtypes.end()) {
+        return true;
+    }
+    static const char* kExtDtypeSoc = "Ascend950";
+    if (socVersion == kExtDtypeSoc && std::find(kExtDtypes.begin(), kExtDtypes.end(), dtype) != kExtDtypes.end()) {
+        return true;
+    }
+    return false;
 }
 
 // ScatterAdd indices supported dtypes (IndexNumberType: int32/int64).
@@ -84,7 +96,9 @@ bool IsSupportedIndicesDtype(const DataType dtype)
 }
 
 // The original pass only excludes Ascend310; every other platform keeps the fusion.
-bool IsSupportSoc()
+// Now also returns the resolved SoC string so callers can feed it into
+// IsSupportedDataDtype() for SoC-aware dtype gating.
+bool IsSupportSoc(std::string& curSoc)
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
@@ -92,7 +106,7 @@ bool IsSupportSoc()
         OP_LOGW(kPassName.c_str(), "Get platform info failed, not fusion.");
         return false;
     }
-    const std::string curSoc = platformInfo.str_info.short_soc_version;
+    curSoc = platformInfo.str_info.short_soc_version;
     OPS_LOG_D(kPassName.c_str(), "cur_soc is %s", curSoc.c_str());
     if (curSoc == kNotSupportSoc) {
         OPS_LOG_D(kPassName.c_str(), "cur_soc %s not support.", curSoc.c_str());
@@ -197,7 +211,9 @@ bool AInplaceAddFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>&
     }
 
     // Platform check: keep the original behavior, only exclude Ascend310.
-    if (!IsSupportSoc()) {
+    // curSoc is reused below to gate the ext dtype whitelist (INT8/UINT8/BF16).
+    std::string curSoc;
+    if (!IsSupportSoc(curSoc)) {
         return false;
     }
 
@@ -228,10 +244,11 @@ bool AInplaceAddFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>&
     TensorDesc vDesc;
     OP_LOGE_IF(sourceNode.GetInputDesc(2, vDesc) != SUCCESS, false, kPassName.c_str(), "Get input v desc failed.");
 
-    if (!IsSupportedDataDtype(xDesc.GetDataType()) || !IsSupportedDataDtype(vDesc.GetDataType()) ||
+    if (!IsSupportedDataDtype(xDesc.GetDataType(), curSoc) || !IsSupportedDataDtype(vDesc.GetDataType(), curSoc) ||
         !IsSupportedIndicesDtype(indicesDesc.GetDataType())) {
-        OPS_LOG_D(kPassName.c_str(), "ScatterAdd does not support input dtype (x:%d, indices:%d, v:%d), skip.",
-                  xDesc.GetDataType(), indicesDesc.GetDataType(), vDesc.GetDataType());
+        OPS_LOG_D(kPassName.c_str(),
+                  "ScatterAdd does not support input dtype (x:%d, indices:%d, v:%d) on soc %s, skip.",
+                  xDesc.GetDataType(), indicesDesc.GetDataType(), vDesc.GetDataType(), curSoc.c_str());
         return false;
     }
 
