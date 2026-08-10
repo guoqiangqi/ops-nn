@@ -817,6 +817,9 @@ def aten_convolution_golden(
     weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
     conv_dim = get_conv_dim(input_shape, weight_shape)
 
+    if transposed:
+        cubeMathType = 0
+
     if cubeMathType == 1 and input_shape is not None and weight_shape is not None and not transposed:
         spatial_dims = input_shape[2:]
         kernel_dims = weight_shape[2:]
