@@ -279,17 +279,7 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
         auto logitsShapePtr = tilingcontext->GetOptionalInputShape(LOGITS_INPUT_INDEX);
         bool logitsAvailable = (logitsShapePtr != nullptr && logitsShapePtr->GetStorageShape().GetDimNum() > 0);
         if (logitsAvailable && batchSize_ > 0 && vocabSize_ > 0) {
-            bool useBrcb = false;
-            if (batchSize_ <= usedCoreNum_ / 2) {
-                if (batchSize_ == 1) {
-                    useBrcb = (vocabSize_ >= BRCB_VOCAB_MIN && vocabSize_ <= BRCB_B1_VOCAB_MAX);
-                } else if (batchSize_ == 2) {
-                    useBrcb = (vocabSize_ >= BRCB_VOCAB_MIN && vocabSize_ <= BRCB_B2_VOCAB_MAX);
-                } else if (batchSize_ <= 16) {
-                    useBrcb = (vocabSize_ >= BRCB_B16_VOCAB_MIN && vocabSize_ <= BRCB_B16_VOCAB_MAX);
-                }
-            }
-            useCompareSelect_ = useBrcb ? 0 : 1;
+            useCompareSelect_ = 1;
         }
     }
 
