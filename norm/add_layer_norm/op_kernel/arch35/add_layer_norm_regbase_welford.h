@@ -21,8 +21,9 @@
 #include "add_layer_norm_regbase_common.h"
 
 namespace AddLayerNorm {
+// BUFFER_NUM=DOUBLE_BUFFER_NUM 开启 DoubleBuffer(与 tiling 侧 bufferNum 保持一致)。
 template <typename X1_TYPE, typename X2_TYPE, typename GAMMA_TYPE, typename BETA_TYPE, typename BIAS_TYPE,
-          int TILING_KEY, int BUFFER_NUM = 1>
+          int TILING_KEY, int BUFFER_NUM = DOUBLE_BUFFER_NUM>
 class RegbaseWelford {
 public:
     static constexpr bool isMix = !(IsSameType<X1_TYPE, X2_TYPE>::value && IsSameType<X1_TYPE, GAMMA_TYPE>::value &&
@@ -101,8 +102,8 @@ public:
             }
             pipe_.InitBuffer(xQueue_, BUFFER_NUM, (colsPerLoopAlignB16_ * sizeof(float)));
             pipe_.InitBuffer(yQueue_, BUFFER_NUM, (colsPerLoopAlignB16_ * sizeof(float)));
-            pipe_.InitBuffer(betaQueue_, BUFFER_NUM, (colsPerLoopAlignB16_ * sizeof(float)));
-            pipe_.InitBuffer(gammaQueue_, BUFFER_NUM, (colsPerLoopAlignB16_ * sizeof(float)));
+            pipe_.InitBuffer(betaQueue_, SINGLE_BUFFER_NUM, (colsPerLoopAlignB16_ * sizeof(float)));
+            pipe_.InitBuffer(gammaQueue_, SINGLE_BUFFER_NUM, (colsPerLoopAlignB16_ * sizeof(float)));
         } else {
             pipe_.InitBuffer(x1Queue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
             pipe_.InitBuffer(x2Queue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
@@ -111,8 +112,8 @@ public:
             }
             pipe_.InitBuffer(xQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
             pipe_.InitBuffer(yQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
-            pipe_.InitBuffer(betaQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
-            pipe_.InitBuffer(gammaQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
+            pipe_.InitBuffer(betaQueue_, SINGLE_BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
+            pipe_.InitBuffer(gammaQueue_, SINGLE_BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         }
         pipe_.InitBuffer(meanQueue_, BUFFER_NUM, blockSize_);
         pipe_.InitBuffer(rstdQueue_, BUFFER_NUM, blockSize_);
@@ -365,7 +366,8 @@ public:
     __aicore__ inline void VFCalcY(__local_mem__ X1_TYPE* x1Addr, __local_mem__ X2_TYPE* x2Addr,
                                    __local_mem__ BIAS_TYPE* biasAddr, __local_mem__ BETA_TYPE* betaAddr,
                                    __local_mem__ GAMMA_TYPE* gammaAddr, float mean, float rstd,
-                                   __local_mem__ BIAS_TYPE* yOutAddr, uint32_t colsCount)
+                                   __local_mem__ BIAS_TYPE* yOutAddr, __local_mem__ BIAS_TYPE* xOutAddr,
+                                   uint32_t colsCount)
     {
         uint32_t vlFp32 = vlFp32_;
         uint16_t colsLoopCount = CEIL_DIV(colsCount, vlFp32);
@@ -383,6 +385,7 @@ public:
                 pregLoop = UpdateMask<float>(sreg0);
                 LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x, pregLoop,
                                                                          i * vlFp32, i * vlFp32, i * vlFp32);
+                StoreRegToOutput(xOutAddr, x, pregLoop, i * vlFp32);
                 LoadGammaBeta(gammaAddr, betaAddr, gamma, beta, pregLoop, i * vlFp32);
                 Adds(x, x, mean, pregLoop);
                 Muls(y, x, rstd, pregLoop);
@@ -461,13 +464,6 @@ public:
                 } else {
                     AddLayerNorm::VFWelfordParallelUpdateCommon<false, X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
                         x1Addr, x2Addr, biasAddr, xAddr, tmpMeanAddr, tmpVarAddr, copyLen, loopCount, scale);
-                }
-
-                // copy out x
-                if (tiling_->outputX) {
-                    xQueue_.EnQue(xLocal);
-                    xLocal = xQueue_.template DeQue<BIAS_TYPE>();
-                    CopyXToGm(xLocal, outputOffsetTemp, copyLen);
                 }
 
                 xQueue_.FreeTensor(xLocal);
@@ -554,13 +550,23 @@ public:
                 __local_mem__ GAMMA_TYPE* gammaAddr = (__local_mem__ GAMMA_TYPE*)gammaLocal[0].GetPhyAddr();
                 __local_mem__ BIAS_TYPE* yAddr = (__local_mem__ BIAS_TYPE*)yLocal[0].GetPhyAddr();
 
-                VFCalcY(x1Addr, x2Addr, biasAddr, betaAddr, gammaAddr, mean, rstd, yAddr, copyLen);
+                LocalTensor<BIAS_TYPE> xLocal = xQueue_.template AllocTensor<BIAS_TYPE>();
+                __local_mem__ BIAS_TYPE* xAddr = (__local_mem__ BIAS_TYPE*)xLocal[0].GetPhyAddr();
+
+                VFCalcY(x1Addr, x2Addr, biasAddr, betaAddr, gammaAddr, mean, rstd, yAddr, xAddr, copyLen);
 
                 // copy out y
                 yQueue_.EnQue(yLocal);
                 yLocal = yQueue_.template DeQue<BIAS_TYPE>();
                 CopyYToGm(yLocal, outputOffsetTemp, copyLen);
                 yQueue_.FreeTensor(yLocal);
+
+                if (tiling_->outputX) {
+                    xQueue_.EnQue(xLocal);
+                    xLocal = xQueue_.template DeQue<BIAS_TYPE>();
+                    CopyXToGm(xLocal, outputOffsetTemp, copyLen);
+                }
+                xQueue_.FreeTensor(xLocal);
 
                 x1Queue_.FreeTensor(x1Local);
                 x2Queue_.FreeTensor(x2Local);
@@ -589,8 +595,8 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> x1Queue_;
     TQue<QuePosition::VECIN, BUFFER_NUM> x2Queue_;
     TQue<QuePosition::VECIN, BUFFER_NUM> biasQueue_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> gammaQueue_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> betaQueue_;
+    TQue<QuePosition::VECIN, SINGLE_BUFFER_NUM> gammaQueue_;
+    TQue<QuePosition::VECIN, SINGLE_BUFFER_NUM> betaQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> meanQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> rstdQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> yQueue_;
