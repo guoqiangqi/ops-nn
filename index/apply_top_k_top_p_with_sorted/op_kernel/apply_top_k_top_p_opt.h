@@ -542,8 +542,9 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ScatterBoundary(
         uint32_t totalRepeat = CeilDiv(curLen, BRCB_ELEM_PER_REP);
         uint32_t brcbDone = 0;
         while (brcbDone < totalRepeat) {
-            uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ? ALIGNED_MAX_REPEAT :
-                                                                                 (totalRepeat - brcbDone);
+            uint32_t remaining = totalRepeat - brcbDone;
+            uint32_t curRepeat = remaining > ALIGNED_MAX_REPEAT ? ALIGNED_MAX_REPEAT :
+                                 (remaining + BRCB_ALIGN_REPEATS - 1) / BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
             Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
                  scatterValLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
             brcbDone += curRepeat;
@@ -622,8 +623,10 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FillNegInfAndSca
         uint32_t totalRepeat = CeilDiv(curLen, BRCB_ELEM_PER_REP);
         uint32_t brcbDone = 0;
         while (brcbDone < totalRepeat) {
-            uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
-                                 ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
+            uint32_t remaining = totalRepeat - brcbDone;
+            uint32_t curRepeat = remaining > ALIGNED_MAX_REPEAT ?
+                                 ALIGNED_MAX_REPEAT :
+                                 (remaining + BRCB_ALIGN_REPEATS - 1) / BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
             Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
                  scatterValLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
             brcbDone += curRepeat;
@@ -814,8 +817,10 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
                 uint32_t totalRepeat = CeilDiv(curScLen, BRCB_ELEM_PER_REP);
                 uint32_t brcbDone = 0;
                 while (brcbDone < totalRepeat) {
-                    uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
-                                         ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
+                    uint32_t remaining = totalRepeat - brcbDone;
+                    uint32_t curRepeat = remaining > ALIGNED_MAX_REPEAT ?
+                                         ALIGNED_MAX_REPEAT :
+                                         (remaining + BRCB_ALIGN_REPEATS - 1) / BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
                     Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
                          scatterValLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
                     brcbDone += curRepeat;
@@ -1046,8 +1051,10 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopPOpt()
                 uint32_t totalRepeat = CeilDiv(curScLen, BRCB_ELEM_PER_REP);
                 uint32_t brcbDone = 0;
                 while (brcbDone < totalRepeat) {
-                    uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ?
-                                         ALIGNED_MAX_REPEAT : (totalRepeat - brcbDone);
+                    uint32_t remaining = totalRepeat - brcbDone;
+                    uint32_t curRepeat = remaining > ALIGNED_MAX_REPEAT ?
+                                         ALIGNED_MAX_REPEAT :
+                                         (remaining + BRCB_ALIGN_REPEATS - 1) / BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
                     Brcb(scatterAlignedLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
                          scatterValLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
                     brcbDone += curRepeat;

@@ -368,8 +368,9 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessSc
             uint32_t totalRepeat = (static_cast<uint32_t>(dataNums) + BRCB_ELEM_PER_REP - 1) / BRCB_ELEM_PER_REP;
             uint32_t brcbDone = 0;
             while (brcbDone < totalRepeat) {
-                uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ? ALIGNED_MAX_REPEAT :
-                                                                                     (totalRepeat - brcbDone);
+                uint32_t remaining = totalRepeat - brcbDone;
+                uint32_t curRepeat = remaining > ALIGNED_MAX_REPEAT ? ALIGNED_MAX_REPEAT :
+                                     (remaining + BRCB_ALIGN_REPEATS - 1) / BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
                 Brcb(scatterBrcbLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
                      scatterSortedValueLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
                 brcbDone += curRepeat;
@@ -438,8 +439,9 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRe
         uint32_t totalRepeat = (static_cast<uint32_t>(dataNums) + BRCB_ELEM_PER_REP - 1) / BRCB_ELEM_PER_REP;
         uint32_t brcbDone = 0;
         while (brcbDone < totalRepeat) {
-            uint32_t curRepeat = (totalRepeat - brcbDone) > ALIGNED_MAX_REPEAT ? ALIGNED_MAX_REPEAT :
-                                                                                 (totalRepeat - brcbDone);
+            uint32_t remaining = totalRepeat - brcbDone;
+            uint32_t curRepeat = remaining > ALIGNED_MAX_REPEAT ? ALIGNED_MAX_REPEAT :
+                                 (remaining + BRCB_ALIGN_REPEATS - 1) / BRCB_ALIGN_REPEATS * BRCB_ALIGN_REPEATS;
             Brcb(scatterBrcbLocal[brcbDone * BRCB_ELEM_PER_REP * DATA_PER_BLOCK],
                  scatterSortedValueLocal[brcbDone * BRCB_ELEM_PER_REP], curRepeat, {1, 8});
             brcbDone += curRepeat;
