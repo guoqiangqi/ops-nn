@@ -774,8 +774,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
             }
         }
 
-        if (kValue > 0 && static_cast<uint32_t>(kValue) <= scatterLength &&
-            (vocabSize_ - kthStartIdx) <= softmaxLength) {
+        if (kValue > 0 && (vocabSize_ - kthStartIdx) <= scatterLength && (vocabSize_ - kthStartIdx) <= softmaxLength) {
             constexpr uint32_t DATA_PER_BLOCK = BLOCK_BYTES / sizeof(inputT);
             constexpr uint32_t BRCB_ELEM_PER_REP = 8;
             constexpr uint32_t BRCB_SRC_ALIGN = BLOCK_BYTES / sizeof(inputT);
