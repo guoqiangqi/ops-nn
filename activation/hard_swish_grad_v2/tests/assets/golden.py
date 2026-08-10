@@ -46,15 +46,24 @@ Kernel parity (op_kernel/hard_swish_grad_v2_100.h):
 """
 
 import numpy as np
+import torch
 
-try:
-    from ml_dtypes import bfloat16 as _bf16
-except ImportError:
-    _bf16 = None
+_ONE_THIRD = torch.tensor(0.33333334, dtype=torch.float32)
+_ONE_HALF = torch.tensor(0.5, dtype=torch.float32)
 
-# Match the kernel's exact fp32 constants (oneThird = 0.33333334, oneHalf = 0.5).
-_ONE_THIRD = np.float32(0.33333334)
-_ONE_HALF = np.float32(0.5)
+
+def _numpy_to_torch_tensor(array):
+    if "bfloat16" in array.dtype.name:
+        return torch.from_numpy(array.view(dtype=np.int16)).view(torch.bfloat16)
+    return torch.from_numpy(array)
+
+
+def _torch_to_numpy_tensor(tensor):
+    if tensor.dtype == torch.bfloat16:
+        from ml_dtypes import bfloat16
+
+        return tensor.view(torch.int16).numpy().view(dtype=bfloat16)
+    return tensor.numpy()
 
 
 def __golden_hard_swish_grad_v2(grad_output, self_x, **kwargs):
@@ -64,27 +73,25 @@ def __golden_hard_swish_grad_v2(grad_output, self_x, **kwargs):
     else:
         target = str(np.asarray(grad_output).dtype)
 
-    # Upcast to fp32 for compute (fp16/bf16 path on NPU also upcasts to fp32).
-    g = np.asarray(grad_output).astype(np.float32)
-    x = np.asarray(self_x).astype(np.float32)
+    # Use PyTorch tensor operations as the third-party reference, while keeping
+    # the same strict compare ordering required by the operator contract.
+    g = _numpy_to_torch_tensor(np.asarray(grad_output)).to(torch.float32)
+    x = _numpy_to_torch_tensor(np.asarray(self_x)).to(torch.float32)
 
     val = x * _ONE_THIRD + _ONE_HALF
 
     # Strict compares, mirroring the kernel's two ordered Selects.
-    with np.errstate(invalid="ignore"):
-        mask_greater = x > np.float32(-3.0)  # CMPMODE::GT
-        mask_less = x < np.float32(3.0)  # CMPMODE::LT
-    val = np.where(mask_greater, val, np.float32(0.0))  # x <= -3 (or nan) -> 0
-    val = np.where(mask_less, val, np.float32(1.0))  # x >=  3 (or nan) -> 1
+    mask_greater = x > torch.tensor(-3.0, dtype=torch.float32)
+    mask_less = x < torch.tensor(3.0, dtype=torch.float32)
+    val = torch.where(mask_greater, val, torch.tensor(0.0, dtype=torch.float32))
+    val = torch.where(mask_less, val, torch.tensor(1.0, dtype=torch.float32))
 
-    with np.errstate(invalid="ignore"):
-        out = (g * val).astype(np.float32)  # grad inf*0 -> nan (matches kernel Mul)
-
+    out = g * val
     if target == "bfloat16":
-        out = out.astype(_bf16) if _bf16 is not None else out
+        out = out.to(torch.bfloat16)
     else:
-        out = out.astype(target)
-    return [out]
+        out = out.to(_numpy_to_torch_tensor(np.asarray(grad_output)).dtype)
+    return [_torch_to_numpy_tensor(out)]
 
 
 __golden__ = {"kernel": {"hard_swish_grad_v2": "__golden_hard_swish_grad_v2"}}
