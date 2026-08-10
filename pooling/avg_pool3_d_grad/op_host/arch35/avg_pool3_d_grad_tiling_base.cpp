@@ -74,7 +74,8 @@ bool AvgPool3DGradTilingBase::CheckInputShape()
 {
     auto shapeTensor = context_->GetInputTensor(ORIG_INPUT_SHAPE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeTensor);
-    auto shapeDim = shapeTensor->GetOriginShape().GetDimNum();
+    // orig_input_shape is a 1D tensor whose element count equals the dim num (4 or 5).
+    auto shapeDim = shapeTensor->GetOriginShape().GetShapeSize();
     if (shapeDim != NCDHW_DIMS_ && shapeDim != CDHW_DIMS_) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "orig_input_shape",
                                                  std::to_string(shapeDim).c_str(), "shape dim must be 4 or 5");
@@ -207,7 +208,7 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     if (shapeValue == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    auto shapeDim = shapeTensor->GetOriginShape().GetDimNum();
+    auto shapeDim = shapeTensor->GetOriginShape().GetShapeSize();
 
     auto gradShape = context_->GetInputShape(GRAD_INDEX)->GetStorageShape();
     auto outShape = context_->GetOutputShape(OUTPUT_INDEX)->GetStorageShape();
