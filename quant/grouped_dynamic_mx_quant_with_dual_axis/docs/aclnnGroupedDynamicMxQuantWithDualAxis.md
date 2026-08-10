@@ -4,17 +4,29 @@
 
 ## 产品支持情况
 
+<!-- npu="950" id1 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
 - <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
 - <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：对二维输入 x 进行分组动态 MX 双轴量化。算子在单次调用中基于 groupIndex 完成 -1 轴和 -2 轴量化，输出 y1Out、y1ScaleOut、y2Out 和 y2ScaleOut。两个量化轴均依据 groupIndex 确定分组范围：在各分组内，-1 轴按列方向进行 MX 量化，-2 轴按行方向进行 MX 量化。
-- 计算说明：量化以 32 个元素为一个 MX block。scaleAlg = 1 时，每个 block 生成 FLOAT8_E8M0 类型 scale，并使用该 scale 将 block 内元素转换为 dstDtype 指定的数据类型。
+- 接口功能：对二维输入x进行分组动态MX双轴量化。算子在单次调用中基于groupIndex完成-1轴和-2轴量化，输出y1Out、y1ScaleOut、y2Out和y2ScaleOut。两个量化轴均依据groupIndex确定分组范围：在各分组内，-1轴按列方向进行MX量化，-2轴按行方向进行MX量化。
+- 计算说明：量化以32个元素为一个MX block。scaleAlg = 1时，每个block生成FLOAT8_E8M0类型scale，并使用该scale将block内元素转换为dstDtype指定的数据类型。
 
 - 计算公式：
 
@@ -74,7 +86,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize接口获取计算所需workspace大小以及包含算子计算流程的执行器，再调用aclnnGroupedDynamicMxQuantWithDualAxis接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize”接口获取计算所需workspace大小以及包含算子计算流程的执行器，再调用“aclnnGroupedDynamicMxQuantWithDualAxis”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxisGetWorkspaceSize(
@@ -131,7 +143,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>x（const aclTensor*）</td>
       <td>输入</td>
       <td>待量化的输入Tensor，对应公式中的输入数据D。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[M,N]。</li><li>N需要能被64整除。</li></ul></td>
+      <td><ul><li>shape为[M,N]。</li><li>N需要大于0且能被64整除。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -141,7 +153,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>groupIndex（const aclTensor*）</td>
       <td>输入</td>
       <td>量化分组索引，采用cumsum形式描述各group边界。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[G]。</li><li>每个元素表示一个group的结束行索引。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[G]。</li><li>每个元素表示一个group的结束行索引，值需非负且非递减；最后一个元素需等于M。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -191,7 +203,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>y1Out（const aclTensor*）</td>
       <td>输出</td>
       <td>表示x量化-1轴后的对应结果。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要与x一致，为[M,N]。</li><li>数据类型由调用者预分配Tensor时指定，且需要与dstDtype一致。</li></ul></td>
+      <td><ul><li>shape需要与x一致，为[M,N]。</li><li>数据类型由调用者预分配Tensor时指定，且需要与dstDtype一致。</li></ul></td>
       <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>2</td>
@@ -201,7 +213,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>y1ScaleOut（const aclTensor*）</td>
       <td>输出</td>
       <td>表示-1轴每个分组对应的量化尺度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[M,ceil(N/64),2]。</li><li>最后一维每2个scale成对存放；N方向按32个元素生成一个scale，并进行偶数pad，pad填充值为0。</li></ul></td>
+      <td><ul><li>shape为[M,ceil(N/64),2]。</li><li>最后一维每2个scale成对存放；N方向按32个元素生成一个scale，并进行偶数pad，pad填充值为0。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
@@ -211,7 +223,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>y2Out（const aclTensor*）</td>
       <td>输出</td>
       <td>表示x量化-2轴后的对应结果。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要与x一致，为[M,N]。</li><li>数据类型由调用者预分配Tensor时指定，且需要与dstDtype一致。</li></ul></td>
+      <td><ul><li>shape需要与x一致，为[M,N]。</li><li>数据类型由调用者预分配Tensor时指定，且需要与dstDtype一致。</li></ul></td>
       <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>2</td>
@@ -221,7 +233,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>y2ScaleOut（const aclTensor*）</td>
       <td>输出</td>
       <td>表示-2轴每个分组对应的量化尺度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[floor(M/64)+G,N,2]，其中G为groupIndex元素个数。</li><li>倒数第二维方向按32个元素生成一个scale，并进行偶数pad。</li><li>y2ScaleOut输出需要对每两行数据进行交织处理。</li></ul></td>
+      <td><ul><li>shape为[floor(M/64)+G,N,2]，其中G为groupIndex元素个数。</li><li>倒数第二维方向按32个元素生成一个scale，并进行偶数pad。</li><li>y2ScaleOut输出需要对每两行数据进行交织处理。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
@@ -279,10 +291,10 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
       <td>x、groupIndex、y1Out、y1ScaleOut、y2Out或y2ScaleOut的数据类型、数据格式或shape不在支持范围内。</td>
     </tr>
     <tr>
-      <td>x为空Tensor、不是2维ND Tensor，或x.shape[1]不能被64整除。</td>
+      <td>x不是2维ND Tensor，或x.shape[1]不大于0或不能被64整除。</td>
     </tr>
     <tr>
-      <td>groupIndex为空Tensor、不是1维ND Tensor、元素值不大于0、元素值不满足非递减要求，或最后一个元素不等于x.shape[0]。</td>
+      <td>groupIndex为空Tensor、不是1维ND Tensor、元素值为负、元素值不满足非递减要求，或最后一个元素不等于x.shape[0]。</td>
     </tr>
     <tr>
       <td>roundModeOptional、scaleAlg、dstDtype或maxDtypeValue不在支持取值范围内。</td>
@@ -346,8 +358,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
 - N需要64对齐。
 - y1Out和y2Out的shape需要与x一致，均为[M,N]；y1Out和y2Out的数据类型需要与dstDtype指定的目标类型一致。
 - y1ScaleOut的shape由x决定，需要为[M,ceil(N/64),2]；y2ScaleOut的shape由x和groupIndex共同决定，需要为[floor(M/64)+G,N,2]，其中G为groupIndex元素个数。
-- groupIndex采用cumsum模式，每个元素表示对应group的结束行索引；每个元素值需要大于0且非递减，最后一个元素需要等于M（即x.shape[0]）。
-
+- groupIndex采用cumsum模式，每个元素表示对应group的结束行索引；每个元素值需要非负且非递减，最后一个元素需要等于M（即x.shape[0]），M=0时最后一个元素为0。
 
 ## 调用示例
 

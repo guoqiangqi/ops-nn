@@ -27,24 +27,30 @@ bash build.sh --torch_extension --ops=swiglu_group --vendor_name=custom
 
 # 构建多算子包
 bash build.sh --torch_extension --ops=swiglu_group,swiglu_group_quant --vendor_name=custom
+
+# 构建实验性算子包（仅包含 experimental 目录下的算子）
+bash build.sh --torch_extension --experimental
 ```
 
 构建完成后，wheel 包会自动复制到 `build_out/` 目录。
 
 **参数说明：**
 
-| 参数 | 说明 |
-| --- | --- |
-| `--torch_extension` | 仅构建 torch_extension wheel 包，不执行 cmake 编译 |
-| `--ops=op1,op2,...` | 指定编译的算子名（逗号分隔），不指定则编译所有算子 |
-| `--vendor_name=name` | 指定子包名，用于子包命名和隔离 |
+| 参数 | 必选 | 说明 |
+| --- | --- | --- |
+| `--torch_extension` | 是 | 仅构建 torch_extension wheel 包，不执行 cmake 编译 |
+| `--ops=op1,op2,...` | 否 | 指定编译的算子名（逗号分隔），不指定则编译所有算子 |
+| `--vendor_name=name` | 否 | 指定子包名后缀，用于子包命名和隔离。不指定 `--ops` 时此参数无效，默认为 `custom` |
+| `--experimental` | 否 | 仅编译 experimental 目录下的算子。不指定则跳过 experimental 目录 |
 
 **包命名规则：**
 
-| 场景 | 包名 | 安装目录 |
-| --- | --- | --- |
-| 整包 | `cann_ops_nn` | `cann_ops_nn/` |
-| 单算子/多算子包 | `cann_ops_nn_<vendor>` | `cann_ops_nn_<vendor>/` |
+| 场景 | 条件 | 包名 | 安装目录 |
+| --- | --- | --- | --- |
+| 整包 | 不指定 `--ops` | `cann_ops_nn` | `cann_ops_nn/` |
+| 单算子/多算子包 | 指定 `--ops`，`--vendor_name` 可选 | `cann_ops_nn_<vendor>` | `cann_ops_nn_<vendor>/` |
+
+> **命名逻辑：** 不指定 `--ops` 时构建整包，包名固定为 `cann_ops_nn`；指定 `--ops` 时构建子包，包名为 `cann_ops_nn_` 拼接 `--vendor_name` 的值（未指定则默认 `custom`）。整包与子包安装目录物理隔离，可共存。
 
 #### 方式二：直接使用 python3 -m build 构建
 
@@ -63,10 +69,10 @@ TORCH_EXTENSION_OPS=swiglu_group TORCH_EXTENSION_VENDOR=custom python3 -m build 
 
 ```sh
 # 安装整包
-python3 -m pip install dist/cann_ops_nn-1.0.0-*.whl --no-deps
+python3 -m pip install dist/cann_ops_nn-*.whl --no-deps
 
 # 安装单算子包
-python3 -m pip install dist/cann_ops_nn_myvendor-1.0.0-*.whl --no-deps
+python3 -m pip install dist/cann_ops_nn_custom-*.whl --no-deps
 ```
 
 ### 整包与子包共存机制
@@ -80,13 +86,13 @@ python3 -m pip install dist/cann_ops_nn_myvendor-1.0.0-*.whl --no-deps
 
 ```sh
 # 安装整包
-pip install cann_ops_nn-1.0.0-*.whl --no-deps
+pip install cann_ops_nn-*.whl --no-deps
 
 # 安装单算子包（覆盖整包中的同名算子）
-pip install cann_ops_nn_myvendor-1.0.0-*.whl --no-deps
+pip install cann_ops_nn_custom-*.whl --no-deps
 
 # 卸载单算子包（整包算子自动恢复）
-pip uninstall cann-ops-nn-myvendor
+pip uninstall cann-ops-nn-custom
 ```
 
 ## 目录结构
@@ -214,6 +220,7 @@ class NewOperatorOpBuilder(OpBuilder):
 
 # 实例化构建器
 builder = NewOperatorOpBuilder()
+builder._ensure_initialized()
 
 @impl(get_as_library(), builder.name, "PrivateUse1")
 def new_operator(input1, input2, param1=0, param2=""):
@@ -233,3 +240,34 @@ def new_operator(input1, input2, param1=0, param2=""):
 | **Meta 分发** | 允许 PyTorch 在不运行 NPU 代码的情况下推导输出形状/类型 |
 | **PrivateUse1** | PyTorch 路由 NPU 特定操作使用的后端分发键 |
 | **ACLNN_CMD 宏** | 自动处理 `at::Tensor` → `aclTensor*` 类型转换、workspace 申请/释放、流调度 |
+
+### 确定性计算
+
+通过 `torch.use_deterministic_algorithms(True)` 开启确定性模式后，所有经由 `ACLNN_CMD` 调用的算子会自动将确定性标志传递给 CANN 运行时，确保同一输入产生相同输出：
+
+```python
+import torch
+import cann_ops_nn
+
+torch.use_deterministic_algorithms(True)
+# 后续算子调用将使用确定性实现
+```
+
+实现原理：`ACLNN_CMD` 宏在每次算子调用前读取 `at::globalContext().deterministicAlgorithms()`，通过 `aclrtCtxSetSysParamOpt(ACL_OPT_DETERMINISTIC, ...)` 将标志写入当前 device context，算子根据该标志选择确定性实现路径。
+
+### 算子库查找机制
+
+JIT 编译的 `.so` 在运行时按以下顺序查找算子符号（`dlopen`/`dlsym`）：
+
+1. **`libcust_opapi.so`**（vendor 单算子包，可选）：遍历 `ASCEND_CUSTOM_OPP_PATH` 和 `LD_LIBRARY_PATH` 中的路径，加载 `libcust_opapi.so`
+2. **`libopapi_nn.so`**（仓库构建安装的算子库）
+
+> vendor 包为可选项，未安装时直接使用 `libopapi_nn.so`。
+
+```sh
+# 设置 vendor 包路径（可选，安装 vendor 包后自动生成）
+source <vendor_path>/set_env.bash
+# 或手动设置
+export LD_LIBRARY_PATH=<vendor_path>/op_api/lib:$LD_LIBRARY_PATH
+export ASCEND_CUSTOM_OPP_PATH=<vendor_path>:$ASCEND_CUSTOM_OPP_PATH
+```

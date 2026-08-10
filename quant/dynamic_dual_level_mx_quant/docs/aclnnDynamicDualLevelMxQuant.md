@@ -4,14 +4,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -19,7 +29,7 @@
   - 可选功能：融合smooth scale运算，在对数据输入x进行量化前先进行x=x*smooth_scale（广播逐元素乘法）。
 
 - 计算公式：
-  - 将输入x在尾轴上按$k_0$ = level0BlockSize个数分组，一组$k_0$个数  $\{\{x_i\}_{i=1}^{k_0}\}$ 动态量化为 $\{level0Scale, \{temp_i\}_{i=1}^{k_0}\}$, $k_0$ = level0BlockSize，然后将temp在尾轴上按$k_1$ = level1BlockSize个数分组，一组$k_1$个数  $\{\{temp_i\}_{i=1}^{k_1}\}$ 动态量化为 $\{level1Scale, \{y_i\}_{i=1}^{k_1}\}$, $k_1$ = level1BlockSize
+  - 将输入x在尾轴上按$k_0$ = level0BlockSize个数分组，一组$k_0$个数$\{\{x_i\}_{i=1}^{k_0}\}$动态量化为$\{level0Scale, \{temp_i\}_{i=1}^{k_0}\}$, $k_0$ = level0BlockSize，然后将temp在尾轴上按$k_1$ = level1BlockSize个数分组，一组$k_1$个数$\{\{temp_i\}_{i=1}^{k_1}\}$动态量化为$\{level1Scale, \{y_i\}_{i=1}^{k_1}\}$, $k_1$ = level1BlockSize
 
   $$
   input\_max_i = max_i(abs(x_i))
@@ -45,7 +55,7 @@
   y_i = cast\_to\_FP4\_E2M1(temp_i/level1Scale, round\_mode), \space i\space from\space 1\space to\space level1BlockSize
   $$
 
-  - ​量化后的 $y_{i}$ 按对应的 $x_{i}$ 的位置组成输出yOut，level0Scale按尾轴对应的分组组成输出level0ScaleOut，level1Scale按尾轴对应的分组组成输出level1ScaleOut。
+  - ​量化后的$y_{i}$按对应的$x_{i}$的位置组成输出yOut，level0Scale按尾轴对应的分组组成输出level0ScaleOut，level1Scale按尾轴对应的分组组成输出level1ScaleOut。
 
   - max_i代表求第i个分组中的最大值
 
@@ -117,7 +127,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>smoothScalesOptional (aclTensor*)</td>
+      <td>smoothScaleOptional (aclTensor*)</td>
       <td>输入</td>
       <td>表示可选输入smoothScaleOptional。</td>
       <td><ul><li>当不需要融合smooth scale运算时，smooth_scale应传入nullptr；</li><li>当smooth_scale不为nullptr时，smooth_scale的dtype需与x一致，且shape为1维，长度等于x最后一维。</li></ul></td>
@@ -395,7 +405,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
 
       // 2. 构造输入与输出，需要根据API的接口自定义构造
       std::vector<int64_t> xShape = {1, 512};
-      std::vector<int64_t> smoothScaleOptionalShape = {1};
+      std::vector<int64_t> smoothScaleOptionalShape = {512};
       std::vector<int64_t> yOutShape = {1, 512};
       std::vector<int64_t> level0ScaleOutShape = {1, 1};
       std::vector<int64_t> level1ScaleOutShape = {1, 8, 2};
@@ -412,7 +422,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
 
       // 对应 BF16 的值 (0->0, 16640->8, 17024->64, 17408->512)
       std::vector<uint16_t> xHostData(512, 16640);
-      std::vector<uint16_t> smoothScaleOptionalHostData = {0};
+      std::vector<uint16_t> smoothScaleOptionalHostData(512, 0);
       // 对应 float4_e2m1 的值 (0->0, 72->4, 96->32, 120->256)
       std::vector<uint8_t> yOutHostData(512, 0);
       // 对应 float32 的值 (0->0)
