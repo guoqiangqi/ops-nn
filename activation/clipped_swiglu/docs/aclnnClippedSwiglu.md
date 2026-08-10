@@ -144,7 +144,7 @@ aclnnStatus aclnnClippedSwiglu(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入x。</td>
-      <td>不支持空指针，维度必须大于0且shape必须在入参dim对应维度上是偶数。不支持空Tensor。输入不支持包含±inf或nan。</td>
+      <td>不支持空指针，维度必须大于0且shape必须在入参dim对应维度上是偶数。支持空Tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -214,7 +214,7 @@ aclnnStatus aclnnClippedSwiglu(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的输出y。</td>
-      <td>不支持空指针。shape在入参dim对应的维度上为x的一半，其他维度上与x一致。不支持空Tensor。</td>
+      <td>不支持空指针。shape在入参dim对应的维度上为x的一半，其他维度上与x一致。支持空Tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
