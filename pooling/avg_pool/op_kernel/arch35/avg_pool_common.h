@@ -113,7 +113,7 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB32ToB16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-constexpr MicroAPI::DivSpecificMode divHighPrecisionMode = {MicroAPI::MaskMergeMode::ZEROING, true, DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+constexpr MicroAPI::DivSpecificMode divHighPrecisionMode = {MicroAPI::MaskMergeMode::ZEROING, true, DivAlgo::PRECISION_0ULP_FTZ_TRUE};
 
 constexpr AscendC::MicroAPI::CastTrait CAST_INT32_TO_FP32 = {
     AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::NO_SAT,
