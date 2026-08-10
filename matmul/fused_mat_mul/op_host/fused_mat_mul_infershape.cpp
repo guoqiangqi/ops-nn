@@ -35,12 +35,12 @@ const int kOutputIdx = 0;
 const int DIM_SIZE_TWO = 2;
 const int64_t INNER_PRECISE_HIGH_PRECISION = 0;
 const int64_t INNER_PRECISE_HIGH_PERFORMANCE = 1;
-constexpr const char* FUSED_MATMUL_MUON_OP_TYPE = "fused_matmul_muon";
+constexpr const char* FMM_WITH_SCALE_ADD_OP_TYPE = "fmm_with_scale_add";
 
 const std::vector<const char*> kAllSupportedOpTypes = {
-    "", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh", "relu", "quant", "relu_quant", FUSED_MATMUL_MUON_OP_TYPE};
+    "", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh", "relu", "quant", "relu_quant", FMM_WITH_SCALE_ADD_OP_TYPE};
 const std::vector<const char*> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul", "quant", "relu_quant"};
-const std::vector<const char*> kSupportedX3OpTypes = {"add", "mul", "quant", "relu_quant", FUSED_MATMUL_MUON_OP_TYPE};
+const std::vector<const char*> kSupportedX3OpTypes = {"add", "mul", "quant", "relu_quant", FMM_WITH_SCALE_ADD_OP_TYPE};
 const std::vector<const char*> kQuantOpTypes = {"quant", "relu_quant"};
 const std::vector<const char*> kBroadcastBatchOpTypes = {"relu", "quant", "relu_quant"};
 

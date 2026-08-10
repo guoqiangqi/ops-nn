@@ -345,31 +345,32 @@ static bool CheckOptionalScale(const aclTensor* scaleOptional, const char* name)
     return true;
 }
 
-static bool CheckMuonScenario(const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3,
-                              const char* fusedOpType, const aclTensor* y)
+static bool CheckFmmWithScaleAddScenario(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
+                                         const aclTensor* x3, const char* fusedOpType, const aclTensor* y)
 {
     if (std::strcmp(fusedOpType, "add") != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The Muon scale scenario only supports fusedOpType add.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The fmm_with_scale_add scenario only supports fusedOpType add.");
         return false;
     }
     if (bias != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The Muon scale scenario does not support bias.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The fmm_with_scale_add scenario does not support bias.");
         return false;
     }
     if (x3 == nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The Muon scale scenario requires x3.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The fmm_with_scale_add scenario requires x3.");
         return false;
     }
     auto dataType = x->GetDataType();
     if ((dataType != DataType::DT_FLOAT16 && dataType != DataType::DT_BF16) || x2->GetDataType() != dataType ||
         x3->GetDataType() != dataType || y->GetDataType() != dataType) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The Muon scale scenario requires x, x2, x3 and y to have the same FP16 or BF16 dtype.");
+                "The fmm_with_scale_add scenario requires x, x2, x3 and y to have the same FP16 or BF16 dtype.");
         return false;
     }
     if (IsTransposeLastTwoDims(x) || IsTransposeLastTwoDims(x2)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The Muon scale scenario does not support transposed x or x2; expected x[B,M,K] and x2[B,K,N].");
+                "The fmm_with_scale_add scenario does not support transposed x or x2; expected x[B,M,K] and "
+                "x2[B,K,N].");
         return false;
     }
 
@@ -379,7 +380,7 @@ static bool CheckMuonScenario(const aclTensor* x, const aclTensor* x2, const acl
     const auto& yShape = y->GetViewShape();
     if (xShape.GetDimNum() != DIM_LEN_MAX || x2Shape.GetDimNum() != DIM_LEN_MAX || x3Shape.GetDimNum() != DIM_LEN_MAX ||
         yShape.GetDimNum() != DIM_LEN_MAX) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The Muon scale scenario requires 3D x, x2, x3 and y.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The fmm_with_scale_add scenario requires 3D x, x2, x3 and y.");
         return false;
     }
 
@@ -389,7 +390,7 @@ static bool CheckMuonScenario(const aclTensor* x, const aclTensor* x2, const acl
                          x2Shape[2] == yShape[2];
     if (!batchMatched || !matmulMatched || !outputMatched) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The Muon scale scenario requires x[B,M,K] * x2[B,K,N] + x3[B,M,N] -> y[B,M,N].");
+                "The fmm_with_scale_add scenario requires x[B,M,K] * x2[B,K,N] + x3[B,M,N] -> y[B,M,N].");
         return false;
     }
     return true;
@@ -421,14 +422,14 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* x2, const ac
     CHECK_RET(CheckOptionalScale(alphaOptional, "alphaOptional"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckOptionalScale(betaOptional, "betaOptional"), ACLNN_ERR_PARAM_INVALID);
     if (alphaOptional != nullptr || betaOptional != nullptr) {
-        CHECK_RET(CheckMuonScenario(x, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckFmmWithScaleAddScenario(x, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
     }
 
     return ACLNN_SUCCESS;
 }
 
 static constexpr int64_t SMALL_THRESHOLD = 16;
-static constexpr char FUSED_MATMUL_MUON_OP_TYPE[] = "fused_matmul_muon";
+static constexpr char FMM_WITH_SCALE_ADD_OP_TYPE[] = "fmm_with_scale_add";
 
 static bool IsX3NoBatch(const aclTensor* x, const aclTensor* x2, const aclTensor* x3)
 {
@@ -635,7 +636,7 @@ static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const ac
         CHECK_RET(contiguousX3 != nullptr, nullptr);
     }
     int64_t innerPrecise = GetInnerPrecise(x, x2, x3, fusedOpType, cubeMathType);
-    const char* internalFusedOpType = hasNonDefaultScale ? FUSED_MATMUL_MUON_OP_TYPE : fusedOpType;
+    const char* internalFusedOpType = hasNonDefaultScale ? FMM_WITH_SCALE_ADD_OP_TYPE : fusedOpType;
     return BuildDirectFusedMatMulOutput(selfCastOut, mat2CastOut, contiguousBias, contiguousX3, alpha, beta, y,
                                         mmOpInfo, internalFusedOpType, innerPrecise, executor);
 }

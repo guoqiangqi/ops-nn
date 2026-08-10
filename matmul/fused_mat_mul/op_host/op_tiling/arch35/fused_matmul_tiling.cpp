@@ -16,7 +16,7 @@
 
 #include "fused_matmul_builtin_tiling.h"
 #include "fused_matmul_common.h"
-#include "fused_matmul_muon_batch_asw_basic_tiling.h"
+#include "fmm_with_scale_add_batch_asw_basic_tiling.h"
 #include "fused_matmul_simplifiedkey.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
@@ -70,11 +70,11 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
     NpuArch npuArch;
     OP_TILING_CHECK(GetSocVersion(context, npuArch) == ge::GRAPH_FAILED,
                     CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fail to get npu arch"), return ge::GRAPH_FAILED);
-    if (fusedOpType == FUSED_MATMUL_MUON_OP_TYPE) {
+    if (fusedOpType == FMM_WITH_SCALE_ADD_OP_TYPE) {
         OP_TILING_CHECK(npuArch != NpuArch::DAV_3510,
-                        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "Muon scale-add only supports Ascend950"),
+                        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fmm_with_scale_add only supports Ascend950"),
                         return ge::GRAPH_FAILED);
-        return fused_matmul::FusedMatMulMuonTilingFunc(context);
+        return fused_matmul::FmmWithScaleAddTilingFunc(context);
     }
 
     auto it = NpuArchFusedOpSupport.find(npuArch);

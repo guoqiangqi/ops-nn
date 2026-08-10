@@ -73,30 +73,34 @@ void CheckFusedMatmulInputs(const at::Tensor& x, const at::Tensor& x2, const c10
     }
 }
 
-void CheckMuonInputs(const at::Tensor& x, const at::Tensor& x2, const c10::optional<at::Tensor>& bias,
-                     const c10::optional<at::Tensor>& x3, bool hasNonDefaultScale, c10::string_view fusedOpType)
+void CheckFmmWithScaleAddInputs(const at::Tensor& x, const at::Tensor& x2, const c10::optional<at::Tensor>& bias,
+                                const c10::optional<at::Tensor>& x3, bool hasNonDefaultScale,
+                                c10::string_view fusedOpType)
 {
     if (!hasNonDefaultScale) {
         return;
     }
     TORCH_CHECK(fusedOpType == c10::string_view("add"),
                 "alpha or beta values other than 1 are only supported when fusedOpType is add");
-    TORCH_CHECK(!bias.has_value(), "bias must be None in the Muon scenario");
-    TORCH_CHECK(x3.has_value(), "x3 must be provided in the Muon scenario");
+    TORCH_CHECK(!bias.has_value(), "bias must be None in the fmm_with_scale_add scenario");
+    TORCH_CHECK(x3.has_value(), "x3 must be provided in the fmm_with_scale_add scenario");
     TORCH_CHECK(x.scalar_type() == at::kHalf || x.scalar_type() == at::kBFloat16,
-                "x must be float16 or bfloat16 in the Muon scenario");
-    TORCH_CHECK(x2.scalar_type() == x.scalar_type(), "x2 must have the same dtype as x in the Muon scenario");
-    TORCH_CHECK(x3->scalar_type() == x.scalar_type(), "x3 must have the same dtype as x in the Muon scenario");
-    TORCH_CHECK(x.dim() == 3, "x must have shape [B, M, K] in the Muon scenario");
-    TORCH_CHECK(x2.dim() == 3, "x2 must have shape [B, K, N] in the Muon scenario");
-    TORCH_CHECK(x3->dim() == 3, "x3 must have shape [B, M, N] in the Muon scenario");
+                "x must be float16 or bfloat16 in the fmm_with_scale_add scenario");
+    TORCH_CHECK(x2.scalar_type() == x.scalar_type(),
+                "x2 must have the same dtype as x in the fmm_with_scale_add scenario");
+    TORCH_CHECK(x3->scalar_type() == x.scalar_type(),
+                "x3 must have the same dtype as x in the fmm_with_scale_add scenario");
+    TORCH_CHECK(x.dim() == 3, "x must have shape [B, M, K] in the fmm_with_scale_add scenario");
+    TORCH_CHECK(x2.dim() == 3, "x2 must have shape [B, K, N] in the fmm_with_scale_add scenario");
+    TORCH_CHECK(x3->dim() == 3, "x3 must have shape [B, M, N] in the fmm_with_scale_add scenario");
     TORCH_CHECK(x.is_contiguous() && x2.is_contiguous(),
-                "transposed x or x2 is not supported in the Muon scenario; expected [B, M, K] and [B, K, N]");
+                "transposed x or x2 is not supported in the fmm_with_scale_add scenario; expected [B, M, K] and "
+                "[B, K, N]");
     TORCH_CHECK(x.size(0) == x2.size(0) && x.size(0) == x3->size(0),
-                "batch dimensions must match in the Muon scenario");
-    TORCH_CHECK(x.size(2) == x2.size(1), "K dimensions must match in the Muon scenario");
-    TORCH_CHECK(x.size(1) == x3->size(1), "M dimensions must match in the Muon scenario");
-    TORCH_CHECK(x2.size(2) == x3->size(2), "N dimensions must match in the Muon scenario");
+                "batch dimensions must match in the fmm_with_scale_add scenario");
+    TORCH_CHECK(x.size(2) == x2.size(1), "K dimensions must match in the fmm_with_scale_add scenario");
+    TORCH_CHECK(x.size(1) == x3->size(1), "M dimensions must match in the fmm_with_scale_add scenario");
+    TORCH_CHECK(x2.size(2) == x3->size(2), "N dimensions must match in the fmm_with_scale_add scenario");
 }
 } // namespace
 
@@ -109,7 +113,7 @@ at::Tensor fused_matmul(const at::Tensor& x, const at::Tensor& x2, const c10::op
     CheckOptionalScale(beta, "beta");
     const bool alphaIsDefault = IsDefaultScale(alpha);
     const bool betaIsDefault = IsDefaultScale(beta);
-    CheckMuonInputs(x, x2, bias, x3, !alphaIsDefault || !betaIsDefault, fusedOpType);
+    CheckFmmWithScaleAddInputs(x, x2, bias, x3, !alphaIsDefault || !betaIsDefault, fusedOpType);
 
     auto outputOptions = fusedOpType == c10::string_view("16cast32") ? x.options().dtype(at::kFloat) : x.options();
     at::Tensor y = at::empty(InferOutputShape(x, x2), outputOptions);

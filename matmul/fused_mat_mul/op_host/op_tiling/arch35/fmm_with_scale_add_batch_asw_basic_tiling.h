@@ -9,8 +9,8 @@
  */
 
 /* !
- * \file fused_matmul_muon_batch_asw_basic_tiling.h
- * \brief Dedicated BMM basic tiling for FusedMatMul Muon scale-add.
+ * \file fmm_with_scale_add_batch_asw_basic_tiling.h
+ * \brief Dedicated BMM basic tiling for fmm_with_scale_add.
  */
 
 #pragma once
@@ -20,13 +20,13 @@
 namespace optiling {
 namespace fused_matmul {
 
-class FusedMatMulMuonBatchAswBasicTiling : public FusedMatMulBatchAswBasicApiTiling {
+class FmmWithScaleAddBatchAswBasicTiling : public FusedMatMulBatchAswBasicApiTiling {
 public:
-    FusedMatMulMuonBatchAswBasicTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
+    FmmWithScaleAddBatchAswBasicTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
         : FusedMatMulBatchAswBasicApiTiling(context, cfg)
     {}
 
-    ~FusedMatMulMuonBatchAswBasicTiling() override = default;
+    ~FmmWithScaleAddBatchAswBasicTiling() override = default;
 
 protected:
     bool IsCapable() override;
@@ -39,7 +39,7 @@ private:
     bool CheckRequiredScale(size_t index) const;
 };
 
-ge::graphStatus FusedMatMulMuonTilingFunc(gert::TilingContext* context);
+ge::graphStatus FmmWithScaleAddTilingFunc(gert::TilingContext* context);
 
 } // namespace fused_matmul
 } // namespace optiling
