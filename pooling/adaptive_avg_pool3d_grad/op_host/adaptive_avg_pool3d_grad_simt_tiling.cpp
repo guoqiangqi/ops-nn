@@ -19,7 +19,7 @@ using namespace AdaptiveAvgPool3dGradOp;
 namespace optiling {
 
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
-static constexpr int64_t MAX_THREAD_NUM = 1024;
+static constexpr int64_t THREAD_DIM_MAX = 1024; // matches LAUNCH_BOUND(THREAD_DIM) in the SIMT kernel
 const int64_t MAX_INT32 = 2147483647;
 
 bool AdaptiveAvgPool3dGradTilingSimt::IsCapable() { return true; }
@@ -40,10 +40,22 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::DoOpTiling()
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::PostTiling()
 {
-    int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
-    int64_t threads = std::min(outDataCount, MAX_THREAD_NUM);
+    // Shape-driven per-block thread count for the SIMT kernel (tiling key 18).
+    // Only 512 and 1024 are supported values (kernel LAUNCH_BOUND / platform
+    // constraint). The kernel grid-strides over (gridDim.x * blockDim.x)
+    // threads, so the product is the parallelism the launch gets. Pick the
+    // larger blockDim that still lets every core be covered:
+    //   ceil(count / 1024) >= coreNum  -> 1024 (saturate all cores)
+    //   otherwise                      -> 512  (halve per-block so the block
+    //   count doubles and small shapes still fill the machine; e.g. 19k in
+    //   case 000197 becomes 40 blocks x 512 instead of 19 blocks x 1024)
+    const int64_t coreNum = std::max(coreNum_, 1L);
+    const int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
+    const int64_t threads =
+        (Ops::Base::CeilDiv(outDataCount, THREAD_DIM_MAX) >= coreNum) ? THREAD_DIM_MAX : THREAD_DIM_MAX / 2;
     int64_t blockNum = Ops::Base::CeilDiv(outDataCount, threads);
-    blockNum = std::min(blockNum, static_cast<int64_t>(coreNum_));
+    blockNum = std::min(blockNum, static_cast<int64_t>(coreNum));
+    tilingData_->simtBlockDim = threads;
     context_->SetBlockDim(blockNum);
     context_->SetLocalMemorySize(ubSize_ - DCACHE_SIZE);
     return ge::GRAPH_SUCCESS;
