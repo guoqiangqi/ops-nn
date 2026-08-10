@@ -26,6 +26,7 @@
 #endif
 #include "lib/matmul_intf.h"
 #include "weight_quant_batch_matmul_v2_kernel_util.h"
+#include "weight_quant_batch_matmul_v2_low_level_matmul.h"
 #include "../tool.h"
 
 #define LOCAL_TEMPLATE_CLASS_PARAMS                                                                        \
@@ -51,7 +52,6 @@ using AscendC::TBuf;
 using AscendC::TPipe;
 using AscendC::TPosition;
 using AscendC::TQue;
-using matmul::MatmulImpl;
 using matmul::MatmulType;
 namespace WeightQuantBatchMatmulV2::Arch35 {
 
@@ -91,7 +91,7 @@ protected:
     using bType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, wType, bTrans>;
     using cType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, yType>;
     using biasMatmulType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, biasType>;
-    matmul::MatmulImpl<aType, bType, cType, biasMatmulType, MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG> mm_;
+    LowLevelMatmul<aType, bType, cType, biasMatmulType> mm_;
 };
 
 LOCAL_TEMPLATE_CLASS_PARAMS
