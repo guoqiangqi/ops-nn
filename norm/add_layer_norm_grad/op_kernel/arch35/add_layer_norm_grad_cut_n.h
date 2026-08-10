@@ -238,6 +238,8 @@ public:
 
                 __ubuf__ float* pdVarAddr = dyGammaAddr + roundUpNumLastDimFp32;
                 __ubuf__ float* pdMeanAddr = pdVarAddr + V_LENGTH;
+                LocalTensor<float> pdVarReduce = tmpLocal[roundUpNumLastDimFp32 * 2];
+                LocalTensor<float> pdMeanReduce = tmpLocal[roundUpNumLastDimFp32 * 2 + V_LENGTH];
 
                 for (int32_t nInnerIndex = 0; nInnerIndex < nInOnceUb; ++nInnerIndex) {
 
@@ -250,8 +252,6 @@ public:
                         RegTensor<float> xSum;
                         RegTensor<float> dyGamma;
                         RegTensor<float> xCentered;
-                        RegTensor<float> pdVarAcc;
-                        RegTensor<float> pdMeanAcc;
                         RegTensor<float> tmp;
                         RegTensor<float> meanReg;
                         RegTensor<float> rstdReg;
@@ -260,9 +260,6 @@ public:
                         MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
                         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
                         MaskReg pregLoop;
-
-                        Duplicate(pdVarAcc, 0.0f, pregFull);
-                        Duplicate(pdMeanAcc, 0.0f, pregFull);
 
                         DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + nInnerIndex * selfTiling.roundUp1Dtype);
                         DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + nInnerIndex * selfTiling.roundUp1Dtype);
@@ -286,11 +283,13 @@ public:
                             CopyToTensor(xCenteredAddr + j * V_LENGTH, xCentered, pregLoop);
                             CopyToTensor(dyGammaAddr + j * V_LENGTH, dyGamma, pregLoop);
 
-                            // pdVar: 累加到寄存器（统一路径，不论 colLoopTimes）
+                            // Reduce each 64-element block first. This preserves the generic
+                            // kernel's block-wise tree reduction order.
                             Mul(tmp, xCentered, rstd3Reg, pregLoop);
                             Mul(tmp, dyGamma, tmp, pregLoop);
-                            // Keep prior accumulator lanes when the final vector is partial.
-                            Add<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(pdVarAcc, pdVarAcc, tmp, pregLoop);
+                            RegTensor<float> pdVarPartial;
+                            ReduceSum(pdVarPartial, tmp, pregLoop);
+                            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(pdVarAddr + j, pdVarPartial, pregMerge);
 
                             // dgamma
                             Mul(tmp, xCentered, rstdReg, pregLoop);
@@ -306,18 +305,19 @@ public:
                             Add(dbetaAcc, dbetaAcc, dy, pregLoop);
                             CopyToTensor(dbetaAddr + j * V_LENGTH, dbetaAcc, pregLoop);
 
-                            // pdMean: 累加到寄存器（统一路径）
+                            // Match the generic kernel's per-element negation before reduction.
                             Mul(tmp, dyGamma, rstdReg, pregLoop);
-                            Add<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(pdMeanAcc, pdMeanAcc, tmp, pregLoop);
+                            Neg(tmp, tmp, pregLoop);
+                            RegTensor<float> pdMeanPartial;
+                            ReduceSum(pdMeanPartial, tmp, pregLoop);
+                            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(pdMeanAddr + j, pdMeanPartial, pregMerge);
                         }
-
-                        // 统一用 ReduceSumToScalar 带 mask 对累加结果做最终归约
-                        // ReduceSum 内部为树形归约，与 A2 的 ReduceSumCustom 精度一致
-                        MaskReg pregReduce = UpdateMask<float>(numLastDim);
-                        Neg(pdMeanAcc, pdMeanAcc, pregReduce);
-                        ReduceSumToScalar(pdVarAcc, pdVarAddr, pregReduce, pregMerge);
-                        ReduceSumToScalar(pdMeanAcc, pdMeanAddr, pregReduce, pregMerge);
                     }
+
+                    // Reduce the block partials contiguously, matching ReduceSumCustom.
+                    PipeBarrier<PIPE_V>();
+                    ReduceSumCustom(pdVarReduce, colLoopTimes);
+                    ReduceSumCustom(pdMeanReduce, colLoopTimes);
 
                     __VEC_SCOPE__
                     {
