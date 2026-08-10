@@ -10,35 +10,26 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import random
 import torch
 
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.configs.results_config import AccuracyConfig
-from atk.tasks.post_process.base_compare import BaseAccuracyCompare
-from atk.tasks.post_process import ACCURACY_REGISTRY
+from atk.configs.results_config import TaskResult
+from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
-
-@register("ascend_apply_top_k_top_p")
-class AclnnIndexPut(BaseApi):
+@register("ascend_apply_top_k_top_p")            
+class AclnnIndexPut(BaseApi):  
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        ori_dtype = input_data.kwargs["logits"].dtype
+        ori_dtype = input_data.kwargs['logits'].dtype
 
-        logits = input_data.kwargs["logits"]
-        p = input_data.kwargs["p"].to(torch.float32)
-
-        if "k" not in input_data.kwargs:
-            kth_idx = torch.zeros([logits.size(0)]).to(torch.long)
-        else:
-            k = input_data.kwargs["k"]
-            kth_idx = (
-                logits.size(1) - k.to(torch.long)
-                if k.dim() != 0 and k.size(0) != 0
-                else torch.zeros([logits.size(0)]).to(torch.long)
-            )
+        logits = input_data.kwargs['logits']
+        p = input_data.kwargs['p'].to(torch.float32)
+        k = input_data.kwargs['k']
 
         logits_sort, logits_idx = logits.sort(dim=-1, descending=False, stable=True)
+        kth_idx = logits_sort.size(1) - k.to(torch.long)
         kth_value = logits_sort.gather(1, kth_idx.unsqueeze(dim=1))
         top_k_mask = logits_sort < kth_value
         logits_sort.masked_fill_(top_k_mask, -float("inf"))
@@ -49,45 +40,6 @@ class AclnnIndexPut(BaseApi):
         top_p_mask[:, -1] = False
         logits_sort.masked_fill_(top_p_mask, -float("inf"))
 
-        logits = torch.empty_like(logits_sort).scatter_(
-            dim=-1, index=logits_idx, src=logits_sort
-        )
-
+        logits = torch.empty_like(logits_sort).scatter_(dim=-1, index=logits_idx, src=logits_sort)
+        
         return logits.to(ori_dtype)
-
-
-@ACCURACY_REGISTRY.register("default")
-class Compare(BaseAccuracyCompare):
-    def compute_accuracy_result(self, local_output, remote_output, data_file):
-        local_mask = torch.isfinite(local_output)
-        remote_mask = torch.isfinite(remote_output)
-        mask = local_mask & remote_mask
-        max_diff = (
-            (local_output[mask].float() - remote_output[mask].float())
-            .abs()
-            .max()
-            .item()
-        )
-        mask_diff_count = (local_mask ^ remote_mask).to(torch.int32).sum().item()
-        if max_diff > 0 or mask_diff_count > 3:
-            return AccuracyConfig(
-                result=False,
-                error_info=(
-                    f"Accuracy failed, "
-                    f"max_diff={max_diff:.4g}, "
-                    f"mask_diff_count={mask_diff_count}"
-                ),
-                filename=data_file,
-            )
-        print(
-            f"Accuracy pass, max_diff={max_diff:.4g}, mask_diff_count={mask_diff_count}"
-        )
-        return AccuracyConfig(
-            result=True,
-            error_info=(
-                f"Accuracy pass, "
-                f"max_diff={max_diff:.4g}, "
-                f"mask_diff_count={mask_diff_count}"
-            ),
-            filename=data_file,
-        )
