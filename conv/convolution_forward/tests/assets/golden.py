@@ -1040,8 +1040,8 @@ def aten_convolution_golden(
     )
     conv_dim = get_conv_dim(input_shape, weight_shape)
 
-    if transposed:
-        cubeMathType = 0
+    if enable_hf32:
+        cubeMathType = 1
 
     if cubeMathType == 1 and input_shape is not None and weight_shape is not None and not transposed:
         spatial_dims = input_shape[2:]
@@ -1050,10 +1050,10 @@ def aten_convolution_golden(
         if all_unit:
             cubeMathType = 0
 
-    short_soc_version = kwargs.get("short_soc_version", None)
+    if transposed:
+        cubeMathType = 0
 
-    if enable_hf32:
-        cubeMathType = 1
+    short_soc_version = kwargs.get("short_soc_version", None)
 
     orig_dtype = None
     if isinstance(input, torch.Tensor):
