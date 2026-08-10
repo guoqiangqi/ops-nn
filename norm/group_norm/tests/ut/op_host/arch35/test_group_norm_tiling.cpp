@@ -24,6 +24,23 @@ constexpr int64_t UB_SIZE = 245760;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t VECTOR_LENGTH = 256;
 
+struct GroupNormTilingDebugPrefix {
+    int64_t numGroups;
+    int64_t hwNum;
+    int64_t elemNum;
+    int64_t shapeC;
+    int64_t shapeD;
+    int64_t realCoreNum;
+    int64_t numPerCore;
+    int64_t numLastCore;
+    int64_t processSize;
+    int64_t loopNum;
+    int64_t loopTail;
+    int64_t innerLoopNum;
+    int64_t innerLoopTail;
+    int64_t tilingKey;
+};
+
 void InitPlatform(fe::PlatFormInfos& platformInfo, std::map<std::string, std::string>& socInfos,
                   std::map<std::string, std::string>& aicoreSpec, std::map<std::string, std::string>& intrinsics,
                   std::map<std::string, std::string>& socVersion)
@@ -48,7 +65,8 @@ gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
 
 ge::graphStatus RunTiling(const std::vector<int64_t>& xDims, int64_t numGroups, ge::DataType xDtype,
                           ge::DataType weightDtype, uint64_t* tilingKey = nullptr, int64_t ubSize = UB_SIZE,
-                          uint32_t* blockDim = nullptr)
+                          uint32_t* blockDim = nullptr, int64_t* tilingDataRealCoreNum = nullptr,
+                          int64_t* tilingDataKey = nullptr)
 {
     const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNorm");
     if (opImpl == nullptr || opImpl->tiling == nullptr) {
@@ -109,6 +127,20 @@ ge::graphStatus RunTiling(const std::vector<int64_t>& xDims, int64_t numGroups, 
     if (status == ge::GRAPH_SUCCESS && blockDim != nullptr) {
         *blockDim = context->GetBlockDim();
     }
+    if (status == ge::GRAPH_SUCCESS && (tilingDataRealCoreNum != nullptr || tilingDataKey != nullptr)) {
+        auto rawTilingData = context->GetRawTilingData();
+        if (rawTilingData == nullptr || rawTilingData->GetData() == nullptr ||
+            rawTilingData->GetDataSize() < sizeof(GroupNormTilingDebugPrefix)) {
+            return ge::GRAPH_FAILED;
+        }
+        const auto* debugData = reinterpret_cast<const GroupNormTilingDebugPrefix*>(rawTilingData->GetData());
+        if (tilingDataRealCoreNum != nullptr) {
+            *tilingDataRealCoreNum = debugData->realCoreNum;
+        }
+        if (tilingDataKey != nullptr) {
+            *tilingDataKey = debugData->tilingKey;
+        }
+    }
     return status;
 }
 } // namespace
@@ -118,8 +150,15 @@ class GroupNormTiling : public testing::Test {};
 TEST_F(GroupNormTiling, SelectsTwoPassPerformance)
 {
     uint64_t key = 0;
-    EXPECT_EQ(RunTiling({36, 48, 24, 1}, 6, ge::DT_FLOAT16, ge::DT_FLOAT16, &key), ge::GRAPH_SUCCESS);
+    uint32_t blockDim = 0;
+    int64_t tilingDataRealCoreNum = 0;
+    int64_t tilingDataKey = 0;
+    EXPECT_EQ(RunTiling({36, 48, 24, 1}, 6, ge::DT_FLOAT16, ge::DT_FLOAT16, &key, UB_SIZE, &blockDim,
+                        &tilingDataRealCoreNum, &tilingDataKey),
+              ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 1110);
+    EXPECT_EQ(tilingDataKey, static_cast<int64_t>(key));
+    EXPECT_EQ(tilingDataRealCoreNum, static_cast<int64_t>(blockDim));
 }
 
 TEST_F(GroupNormTiling, SelectsWelfordPerformance)
@@ -157,9 +196,15 @@ TEST_F(GroupNormTiling, SupportsEmptyBatch)
 {
     uint64_t key = 0;
     uint32_t blockDim = 1;
-    EXPECT_EQ(RunTiling({0, 16, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, &key, UB_SIZE, &blockDim), ge::GRAPH_SUCCESS);
+    int64_t tilingDataRealCoreNum = 1;
+    int64_t tilingDataKey = 0;
+    EXPECT_EQ(RunTiling({0, 16, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, &key, UB_SIZE, &blockDim, &tilingDataRealCoreNum,
+                        &tilingDataKey),
+              ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 1100);
     EXPECT_EQ(blockDim, 0U);
+    EXPECT_EQ(tilingDataKey, static_cast<int64_t>(key));
+    EXPECT_EQ(tilingDataRealCoreNum, 0);
 }
 
 TEST_F(GroupNormTiling, RejectsEmptyChannel)

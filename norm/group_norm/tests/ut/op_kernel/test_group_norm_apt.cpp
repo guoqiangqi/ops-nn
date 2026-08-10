@@ -46,7 +46,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return size;
 }
 
-GroupNormTilingData MakeNormalTiling()
+GroupNormTilingData MakeNormalTiling(int64_t tilingKey)
 {
     GroupNormTilingData data{};
     data.numGroups = 2;
@@ -54,6 +54,7 @@ GroupNormTilingData MakeNormalTiling()
     data.elemNum = 128;
     data.shapeC = 4;
     data.shapeD = 2;
+    data.realCoreNum = 1;
     data.numPerCore = 2;
     data.numLastCore = 2;
     data.processSize = 128;
@@ -61,6 +62,7 @@ GroupNormTilingData MakeNormalTiling()
     data.loopTail = 128;
     data.innerLoopNum = 1;
     data.innerLoopTail = 64;
+    data.tilingKey = tilingKey;
     data.epsilon = 1e-4F;
     data.parallelN = 128;
     data.ubSize = 245760;
@@ -102,7 +104,7 @@ void RunNormalKernel(int64_t tilingKey)
     std::fill_n(y, xElements, -1.0F);
     std::fill_n(mean, statisticsElements, -1.0F);
     std::fill_n(variance, statisticsElements, -1.0F);
-    *tiling = MakeNormalTiling();
+    *tiling = MakeNormalTiling(tilingKey);
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(tilingKey);

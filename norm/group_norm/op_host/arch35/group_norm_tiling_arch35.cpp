@@ -307,16 +307,16 @@ static ge::graphStatus SetTilingParams(const gert::TilingContext* context, Group
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus SetBlockTiling(const gert::TilingContext* context, GroupNormTilingData& tilingData,
-                                      int64_t& realCoreNum)
+static ge::graphStatus SetBlockTiling(const gert::TilingContext* context, GroupNormTilingData& tilingData)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
     auto inputX = context->GetInputTensor(INPUT_IDX_X);
     auto xShape = inputX->GetStorageShape();
     int64_t shapeN = xShape.GetDim(DIM_0);
     tilingData.set_numPerCore(CeilDiv(shapeN * tilingData.get_numGroups(), compileInfo->coreNum));
-    realCoreNum = CeilDiv(shapeN * tilingData.get_numGroups(), tilingData.get_numPerCore());
-    tilingData.set_numLastCore(shapeN * tilingData.get_numGroups() - tilingData.get_numPerCore() * (realCoreNum - 1));
+    tilingData.set_realCoreNum(CeilDiv(shapeN * tilingData.get_numGroups(), tilingData.get_numPerCore()));
+    tilingData.set_numLastCore(shapeN * tilingData.get_numGroups() -
+                               tilingData.get_numPerCore() * (tilingData.get_realCoreNum() - 1));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -331,7 +331,7 @@ static void SetUbTiling(GroupNormTilingData& tilingData)
 
 // 按归约轴和通道轴的UB占用选择TwoPass或Welford模板。
 static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& maxReduceCount, int64_t& ubRemain,
-                                   bool& isReduceFullLoad, GroupNormTilingData& tilingData, int64_t& tilingKey)
+                                   bool& isReduceFullLoad, GroupNormTilingData& tilingData)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
     int64_t ubSize = compileInfo->ubSize;
@@ -366,7 +366,7 @@ static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& 
 
     if (maxReduceCount > reduceCount) {
         isReduceFullLoad = true;
-        tilingKey = static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_TWOPASS_PERF);
+        tilingData.set_tilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_TWOPASS_PERF));
         return;
     }
     bool isLargeChannel = static_cast<int64_t>(tilingData.get_shapeC()) > MAX_CHANNEL_SIZE;
@@ -382,7 +382,7 @@ static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& 
             isReduceFullLoad = true;
             maxReduceCount = newMaxReduceCount;
             ubRemain = newUbRemain;
-            tilingKey = static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_TWOPASS_GENERALIZED);
+            tilingData.set_tilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_TWOPASS_GENERALIZED));
             return;
         }
     }
@@ -391,10 +391,10 @@ static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& 
     int64_t meanAndRstdSize = meanUbSize + rstdUbSize + meanUbExtraSize + varianceUbExtraSize;
     if (isLargeChannel) {
         ubRemain = ubSize - meanAndRstdSize;
-        tilingKey = static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_GENERALIZED);
+        tilingData.set_tilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_GENERALIZED));
     } else {
         ubRemain = ubSize - meanAndRstdSize - gammaUbSize - betaUbSize;
-        tilingKey = static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_PERF);
+        tilingData.set_tilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_PERF));
     }
     maxReduceCount = (ubRemain / (DOUBLE_BUFFER * BUFFER_NUM)) / xDtypeSize;
 }
@@ -564,36 +564,35 @@ static void SetUbTiling4WelfordGeneralized(const gert::TilingContext* context, G
 }
 
 static void SetUbTiling4Welford(const gert::TilingContext* context, GroupNormTilingData& tilingData,
-                                int64_t maxReduceCount, int64_t ubRemain, int64_t xDtypeSize, int64_t tilingKey)
+                                int64_t maxReduceCount, int64_t ubRemain, int64_t xDtypeSize)
 {
-    if (tilingKey == static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_PERF)) {
+    if (tilingData.get_tilingKey() == static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_PERF)) {
         return SetUbTiling4WelfordPerf(context, tilingData, maxReduceCount, ubRemain, xDtypeSize);
     }
     return SetUbTiling4WelfordGeneralized(context, tilingData, ubRemain, xDtypeSize);
 }
 
 static void SetUbTiling4Ascend950(const gert::TilingContext* context, int64_t maxReduceCount, int64_t ubRemain,
-                                  bool isReduceFullLoad, GroupNormTilingData& tilingData, int64_t tilingKey)
+                                  bool isReduceFullLoad, GroupNormTilingData& tilingData)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormCompileInfo>();
     int64_t ubSize = compileInfo->ubSize;
     int64_t xDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(context->GetInputDesc(INPUT_IDX_X)->GetDataType()));
     tilingData.set_ubSize(ubSize);
     if (!isReduceFullLoad) {
-        SetUbTiling4Welford(context, tilingData, maxReduceCount, ubRemain, xDtypeSize, tilingKey);
+        SetUbTiling4Welford(context, tilingData, maxReduceCount, ubRemain, xDtypeSize);
     } else {
         SetUbTiling4TwoPass(context, tilingData, maxReduceCount, xDtypeSize);
     }
 }
 
-static ge::graphStatus SetTilingForAscend950(const gert::TilingContext* context, GroupNormTilingData& tilingData,
-                                             int64_t& tilingKey)
+static ge::graphStatus SetTilingForAscend950(const gert::TilingContext* context, GroupNormTilingData& tilingData)
 {
     int64_t maxReduceCount = 0;
     int64_t ubRemain = 0;
     bool reduceFullLoad = false;
-    SetTilingKey4Ascend950(context, maxReduceCount, ubRemain, reduceFullLoad, tilingData, tilingKey);
-    SetUbTiling4Ascend950(context, maxReduceCount, ubRemain, reduceFullLoad, tilingData, tilingKey);
+    SetTilingKey4Ascend950(context, maxReduceCount, ubRemain, reduceFullLoad, tilingData);
+    SetUbTiling4Ascend950(context, maxReduceCount, ubRemain, reduceFullLoad, tilingData);
     OP_CHECK_IF((!reduceFullLoad && tilingData.get_parallelN() <= 0),
                 OP_LOGE(context->GetNodeName(), "Failed to calculate Welford parallel tiling."),
                 return ge::GRAPH_FAILED);
@@ -605,11 +604,13 @@ static ge::graphStatus SetTilingForAscend950(const gert::TilingContext* context,
 
 static ge::graphStatus SetEmptyBatchTilingData(gert::TilingContext* context, GroupNormTilingData& tilingData)
 {
+    tilingData.set_realCoreNum(0);
+    tilingData.set_tilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_PERF));
     OP_CHECK_IF(GroupNormSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeType(), "Failed to save empty-batch tiling data."), return ge::GRAPH_FAILED);
     // N为0时三个输出均为空，设置零核避免下发Kernel。
-    context->SetBlockDim(0);
-    context->SetTilingKey(static_cast<int64_t>(GroupNormTilingKey::TILINGKEY_WELFORD_PERF));
+    context->SetBlockDim(tilingData.get_realCoreNum());
+    context->SetTilingKey(tilingData.get_tilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     workspaces[0] = 0;
@@ -640,18 +641,16 @@ ge::graphStatus SetGroupNormTilingData(gert::TilingContext* context)
     }
     OP_CHECK_IF((SetTilingParams(context, tilingData) != ge::GRAPH_SUCCESS),
                 OP_LOGE(context->GetNodeName(), "Set tilingParams failed."), return ge::GRAPH_FAILED);
-    int64_t realCoreNum = 0;
-    OP_CHECK_IF((SetBlockTiling(context, tilingData, realCoreNum) != ge::GRAPH_SUCCESS),
+    OP_CHECK_IF((SetBlockTiling(context, tilingData) != ge::GRAPH_SUCCESS),
                 OP_LOGE(context->GetNodeName(), "Set blockTiling failed."), return ge::GRAPH_FAILED);
     SetUbTiling(tilingData);
-    int64_t tilingKey = 0;
-    OP_CHECK_IF(SetTilingForAscend950(context, tilingData, tilingKey) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(SetTilingForAscend950(context, tilingData) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "SetTilingForAscend950 failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(GroupNormSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeType(), "GroupNormSetTilingData set tiling data fail."),
                 return ge::GRAPH_FAILED);
-    context->SetBlockDim(realCoreNum);
-    context->SetTilingKey(tilingKey);
+    context->SetBlockDim(tilingData.get_realCoreNum());
+    context->SetTilingKey(tilingData.get_tilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     workspaces[0] = RESERVED_WORKSPACE_SIZE_950;
