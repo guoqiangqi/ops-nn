@@ -379,7 +379,7 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
             }
 
             // comput scale - float32 直接用位模式参与计算
-            AscendC::MicroAPI::ReduceMax<uint32_t>(expMaxRegTensor, expMaxRegTensor, maskAll);
+            AscendC::MicroAPI::Reduce<MicroAPI::ReduceType::MAX, uint32_t>(expMaxRegTensor, expMaxRegTensor, maskAll);
             AscendC::MicroAPI::Duplicate(expMaxRegTensor, expMaxRegTensor, maskAll);
             AscendC::MicroAPI::Duplicate(fp8MaxReg, fp8MaxValue_);
             AscendC::MicroAPI::Duplicate(reciprocalScale, 1.0f);
@@ -391,7 +391,7 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
             AscendC::MicroAPI::Div<float, &mode>(scaleRegTensor, (AscendC::MicroAPI::RegTensor<float>&)expMaxRegTensor,
                                                  fp8MaxReg, ymaskAll);
 
-            AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(
+            AscendC::MicroAPI::Compares<uint32_t, CMPMODE::LT>(
                 scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)scaleRegTensor, infValue_, ymaskAll);
             AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(scaleRegTensor, scaleRegTensor,
                                                                                      reciprocalScale, scaleMaskReg);
@@ -439,7 +439,7 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
             }
 
             // comput scale
-            AscendC::MicroAPI::ReduceMax<uint16_t>(expMaxRegTensor, expMaxRegTensor, maskAll);
+            AscendC::MicroAPI::Reduce<MicroAPI::ReduceType::MAX, uint16_t>(expMaxRegTensor, expMaxRegTensor, maskAll);
             AscendC::MicroAPI::Duplicate(expMaxRegTensor, expMaxRegTensor, maskAll);
             AscendC::MicroAPI::Duplicate(fp8MaxReg, fp8MaxValue_);
             AscendC::MicroAPI::Duplicate(reciprocalScale, 1.0f);
@@ -450,7 +450,7 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
                                                           (AscendC::MicroAPI::RegTensor<T>&)expMaxRegTensor, maskAll);
 
             AscendC::MicroAPI::Div<float, &mode>(scaleRegTensor, scaleRegTensor, fp8MaxReg, ymaskAll);
-            AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(
+            AscendC::MicroAPI::Compares<uint32_t, CMPMODE::LT>(
                 scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)scaleRegTensor, infValue_, ymaskAll);
             AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(scaleRegTensor, scaleRegTensor,
                                                                                      reciprocalScale, scaleMaskReg);
@@ -486,13 +486,13 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::Compute(int
                                                                              int64_t nowRowBlock)
 {
     LocalTensor<T> inLocal = inQueue_.DeQue<T>();
-    __local_mem__ T* xLocalAddr = (__local_mem__ T*)inLocal.GetPhyAddr();
+    __ubuf__ T* xLocalAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
 
     LocalTensor<float> scaleLocal = scaleQueue_.AllocTensor<float>();
-    __local_mem__ float* scaleLocalAddr = (__local_mem__ float*)scaleLocal.GetPhyAddr();
+    __ubuf__ float* scaleLocalAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
 
     LocalTensor<U> outLocal = outQueue_.AllocTensor<U>();
-    __local_mem__ U* outLocalAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
+    __ubuf__ U* outLocalAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
     int64_t ubOffset = 0;
     int64_t yOffset = 0;
     int32_t inputColAlign = BLOCK_BYTE_32 / sizeof(T);
