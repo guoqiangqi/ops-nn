@@ -84,7 +84,7 @@ __aicore__ inline void LoadOneNum(const __ubuf__ void* input, MicroAPI::RegTenso
     } else if constexpr (sizeof(T) == FOUR) {
         MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_BRC_B32>(dst, ((__ubuf__ T*)(input)) + offset);
     } else {
-        MicroAPI::UnalignRegForStore u0;
+        MicroAPI::UnalignRegForLoad u0;
         auto srcAddr = (__ubuf__ T*)(input) + offset;
         MicroAPI::LoadUnAlignPre(u0, srcAddr);
         MicroAPI::LoadUnAlign(dst, u0, srcAddr, 1);
