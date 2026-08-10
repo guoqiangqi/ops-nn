@@ -154,7 +154,7 @@ static __aicore__ inline void InitParamsForSplitDkSplit(Intf* self)
 template <class Intf>
 __aicore__ inline void InitFullLoadFlag(Intf* self)
 {
-    if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
+    if constexpr (!Convolution3DBackprop::IsFullKernelGmToL1(Intf::conv3dConfig.loadB1Condition)) {
         self->ctx.isB1FullLoadFlag_ = false;
         self->ctx.isA1FullLoadFlag_ = false;
         return;
@@ -213,8 +213,12 @@ __aicore__ inline void InitParamsPart3(Intf* self)
     self->ctx.tailWi_ = 0;
     self->ctx.curBackPropPadUp_ = 0;
 #endif
-    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+    if constexpr (Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>()) {
+        // groupIterIdx_ 仅用于驱动 AIV 运行时 group-transdata 流水。
         self->ctx.groupIterIdx_ = 0;
+    }
+    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+        // 仅 ENLARGE 模式需要维护 curEnlarge；enlarge 为 1 的 FZ 使用 ORIGIN 模式，不进入该分支。
         self->ctx.curEnlarge = 0;
     }
 }
@@ -414,7 +418,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
 
-    if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
+    if constexpr (!Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>() && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIC_SCALAR {
             self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, self->ctx.tiling_->bl1Pbuffer, bMatrixByteSize);
         }
@@ -473,7 +477,8 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
     const bool strideDgtOne = strideD > 1;
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
          curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
-        if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+        if constexpr (Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>()) {
+            // 这里只重置 AIV group-transdata 迭代器；FRACTAL_Z 保留 ENLARGE 仅用于计算。
             self->ctx.groupIterIdx_ = 0;
         }
 
@@ -564,7 +569,7 @@ static __aicore__ inline void Compute(Intf* self)
     LocalTensor<typename Intf::L0cT> l0c;
     ComputeStart<Intf>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
+    if constexpr (Convolution3DBackprop::IsFullKernelGmToL1(Intf::conv3dConfig.loadB1Condition)) {
         ComputeForNoTilingHWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
     } else {
         ComputeForTilingHkWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
@@ -621,7 +626,7 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
     }
 
     self->ctx.needComputeFlag_ = isKNeedCompute;
-    if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
+    if constexpr (!Convolution3DBackprop::IsFullKernelGmToL1(Intf::conv3dConfig.loadB1Condition)) {
         UpdateHkComputeStatus<Intf>(self);
     }
 }
@@ -920,7 +925,8 @@ struct SetBatchCoreIdx {
 template <class Intf>
 static __aicore__ inline void InitFirstIterState(Intf* self)
 {
-    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+    if constexpr (Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>()) {
+        // FRACTAL_Z 直搬通路不使用该迭代器。
         self->ctx.groupIterIdx_ = 0;
     }
     self->ctx.needComputeFlag_ = true;
