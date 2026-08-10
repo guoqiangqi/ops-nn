@@ -207,6 +207,10 @@ static ge::graphStatus CheckAttrParams(const gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(INDEX_NUM_GROUPS);
     OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
+    const float* epsilon = attrs->GetAttrPointer<float>(INDEX_EPSILON);
+    OP_CHECK_IF(epsilon != nullptr && !(*epsilon > 0.0F),
+                OP_LOGE(context->GetNodeName(), "eps must be greater than 0, got %f", *epsilon),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (*numGroups <= 0),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "num_groups", std::to_string(*numGroups).c_str(),

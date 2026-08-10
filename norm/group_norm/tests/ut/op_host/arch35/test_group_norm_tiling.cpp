@@ -66,7 +66,7 @@ gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
 ge::graphStatus RunTiling(const std::vector<int64_t>& xDims, int64_t numGroups, ge::DataType xDtype,
                           ge::DataType weightDtype, uint64_t* tilingKey = nullptr, int64_t ubSize = UB_SIZE,
                           uint32_t* blockDim = nullptr, int64_t* tilingDataRealCoreNum = nullptr,
-                          int64_t* tilingDataKey = nullptr)
+                          int64_t* tilingDataKey = nullptr, float epsilon = 1e-4F)
 {
     const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNorm");
     if (opImpl == nullptr || opImpl->tiling == nullptr) {
@@ -108,7 +108,8 @@ ge::graphStatus RunTiling(const std::vector<int64_t>& xDims, int64_t numGroups, 
                       .NodeOutputTd(1, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(numGroups)},
-                                  {"eps", Ops::NN::AnyValue::CreateFrom<float>(1e-4F)}})
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"eps", Ops::NN::AnyValue::CreateFrom<float>(epsilon)}})
                       .TilingData(tilingData.get())
                       .Workspace(workspace)
                       .Build();
@@ -221,6 +222,16 @@ TEST_F(GroupNormTiling, RejectsInvalidNumGroups)
 {
     EXPECT_EQ(RunTiling({1, 16, 8, 8}, 0, ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_FAILED);
     EXPECT_EQ(RunTiling({1, 15, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT), ge::GRAPH_FAILED);
+}
+
+TEST_F(GroupNormTiling, RejectsNonPositiveEpsilon)
+{
+    EXPECT_EQ(
+        RunTiling({1, 16, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, nullptr, UB_SIZE, nullptr, nullptr, nullptr, 0.0F),
+        ge::GRAPH_FAILED);
+    EXPECT_EQ(
+        RunTiling({1, 16, 8, 8}, 4, ge::DT_FLOAT, ge::DT_FLOAT, nullptr, UB_SIZE, nullptr, nullptr, nullptr, -1e-4F),
+        ge::GRAPH_FAILED);
 }
 
 TEST_F(GroupNormTiling, RejectsRankOneInput)
