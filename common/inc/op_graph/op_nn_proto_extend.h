@@ -909,6 +909,8 @@ REG_OP(AdaptiveMaxPool2d)
      *@par Outputs:
      * flags: The valid flags of each anchor in a single level, 1-D Tensor of type uint8.
      */
+    #ifndef OPS_PROTO_DEF_ANCHORRESPONSEFLAGS
+    #define OPS_PROTO_DEF_ANCHORRESPONSEFLAGS
     REG_OP(AnchorResponseFlags)
     .INPUT(gt_bboxes, TensorType({DT_FLOAT}))
     .OUTPUT(flags, TensorType({DT_UINT8}))
@@ -916,6 +918,7 @@ REG_OP(AdaptiveMaxPool2d)
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(num_base_anchors, Int)
     .OP_END_FACTORY_REG(AnchorResponseFlags)
+    #endif
 
     /**
     * @brief Anti quantizes the input .
