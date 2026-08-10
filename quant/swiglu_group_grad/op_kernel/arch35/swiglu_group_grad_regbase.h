@@ -248,7 +248,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(GM_A
             }
         }
         if constexpr (HTK) {
-            pipe_.InitBuffer(dwAccumBuf_, AlignUp(numChunksPerRow_ * FP32_BYTES, 32));
+            pipe_.InitBuffer(dwAccumBuf_, AlignUp(HA_ * FP32_BYTES, 32));
             pipe_.InitBuffer(weightQ_, 1, wtBytes);
             pipe_.InitBuffer(dwOutQ_, 1, dwBytes);
         }
@@ -396,13 +396,28 @@ __simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Clip
 // ═══════════════════════════════════════════════════════════════════════════════
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ClampClip(RegTensor<float>& vG,
-                                                                                      RegTensor<float>& vU,
-                                                                                      float clampLimit,
-                                                                                      MaskReg& pregMask)
+                                                                                       RegTensor<float>& vU,
+                                                                                       float clampLimit,
+                                                                                       MaskReg& pregMask)
 {
+    RegTensor<float> vGMinusG;
+    RegTensor<float> vUMinusU;
+    Sub(vGMinusG, vG, vG, pregMask);
+    Sub(vUMinusU, vU, vU, pregMask);
+
+    MaskReg gNotNanMask;
+    MaskReg uNotNanMask;
+    CompareScalar<float, CMPMODE::EQ>(gNotNanMask, vGMinusG, float(0.0), pregMask);
+    CompareScalar<float, CMPMODE::EQ>(uNotNanMask, vUMinusU, float(0.0), pregMask);
+
     Mins(vG, vG, clampLimit, pregMask);
     Mins(vU, vU, clampLimit, pregMask);
     Maxs(vU, vU, float(-clampLimit), pregMask);
+
+    RegTensor<float> vNaN;
+    Duplicate(vNaN, __builtin_nanf(""), pregMask);
+    Select<float>(vG, vG, vNaN, gNotNanMask);
+    Select<float>(vU, vU, vNaN, uNotNanMask);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -410,17 +425,29 @@ __simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Clam
 // ═══════════════════════════════════════════════════════════════════════════════
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Sigmoid(RegTensor<float>& vS,
-                                                                                    RegTensor<float>& vG,
-                                                                                    RegTensor<float>& vOnes,
-                                                                                    MaskReg& pregMask)
+                                                                                     RegTensor<float>& vG,
+                                                                                     RegTensor<float>& vOnes,
+                                                                                     MaskReg& pregMask)
 {
     RegTensor<float> vNegG;
     RegTensor<float> vExpNegG;
-    RegTensor<float> vOnePlusExp;
+    RegTensor<float> vExpG;
+    RegTensor<float> vOnePlusExpNegG;
+    RegTensor<float> vOnePlusExpG;
+    RegTensor<float> vPosResult;
+    RegTensor<float> vNegResult;
+
     Muls(vNegG, vG, float(-1.0), pregMask);
     Exp(vExpNegG, vNegG, pregMask);
-    Adds(vOnePlusExp, vExpNegG, float(1.0), pregMask);
-    Div(vS, vOnes, vOnePlusExp, pregMask);
+    Exp(vExpG, vG, pregMask);
+    Adds(vOnePlusExpNegG, vExpNegG, float(1.0), pregMask);
+    Adds(vOnePlusExpG, vExpG, float(1.0), pregMask);
+    Div(vPosResult, vOnes, vOnePlusExpNegG, pregMask);
+    Div(vNegResult, vExpG, vOnePlusExpG, pregMask);
+
+    MaskReg negMask;
+    CompareScalar<float, CMPMODE::LT>(negMask, vG, float(0.0), pregMask);
+    Select<float>(vS, vNegResult, vPosResult, negMask);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -509,7 +536,7 @@ __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPai
     __ubuf__ float* p = dataAddr + start;
 
     if (count < 8) {
-        float result = -0.0f;
+        float result = 0.0f;
         for (int64_t i = 0; i < count; i++) {
             result += p[i];
         }
@@ -570,7 +597,7 @@ __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::NumpyPai
     starts[0] = 0;
     counts[0] = count;
     states[0] = 0;
-    float value = -0.0f;
+    float value = 0.0f;
 
     while (top >= 0) {
         if (counts[top] <= 128) {
@@ -693,8 +720,9 @@ __simd_vf__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessR
                 LoadAlign(vYO, yoRowAddr + offset);
                 Mul(vDwProduct, vDy, vYO, mask);
             } else {
-                Mul(vDwProduct, vDy, vG, mask);
-                Mul(vDwProduct, vDwProduct, vU, mask);
+                RegTensor<float> vYO;
+                Mul(vYO, vG, vU, mask);
+                Mul(vDwProduct, vDy, vYO, mask);
             }
         }
 
@@ -928,8 +956,9 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // ProcessChunk — splitHidden=1, per-chunk processing，
-//   Each chunk materializes products and uses NumPy pairwise reduction locally.
-//   Chunk partials are combined with the same pairwise routine at row end.
+//   Each chunk materializes FP32 dw products into a full-row UB buffer.
+//   A single NumpyPairwiseSum over the full H is applied at row end,
+//   matching NumPy's recursive split tree exactly.
 // ═══════════════════════════════════════════════════════════════════════════════
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessChunk(int64_t effLen, int64_t realBs)
@@ -957,7 +986,6 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
             dwAccumAddr = (__ubuf__ float*)dwAccumLocal.GetPhyAddr();
         }
 
-        int64_t validChunkCount = 0;
         for (int64_t c = 0; c < numChunksPerRow_; c++) {
             int64_t chunkOffset = c * ubChunkH_;
             if (chunkOffset >= H_) {
@@ -986,12 +1014,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
 
                 PipeBarrier<PIPE_ALL>();
                 ProcessRowVf(dyAddr, xAddr, xAddr + ubChunkH_, tkAddr, dxOutAddr, dxOutAddr + ubChunkH_,
-                             HTK ? dyAddr : nullptr, yoAddr, c_, mrVal, chunkCountU32);
-                PipeBarrier<PIPE_ALL>();
-
-                if constexpr (HTK) {
-                    *(dwAccumAddr + validChunkCount) = NumpyPairwiseSum(dyAddr, chunkCount);
-                }
+                             HTK ? (dwAccumAddr + chunkOffset) : nullptr, yoAddr, c_, mrVal, chunkCountU32);
                 PipeBarrier<PIPE_ALL>();
 
                 dyQ_.FreeTensor(dyD);
@@ -1031,13 +1054,8 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
                 __ubuf__ float* uAddr = (__ubuf__ float*)xF.GetPhyAddr() + ubChunkH_;
 
                 PipeBarrier<PIPE_ALL>();
-                ProcessRowVf(dyFAddr, gAddr, uAddr, tkAddr, dyFAddr, uAddr, HTK ? gAddr : nullptr, yoAddr, c_, mrVal,
-                             chunkCountU32);
-                PipeBarrier<PIPE_ALL>();
-
-                if constexpr (HTK) {
-                    *(dwAccumAddr + validChunkCount) = NumpyPairwiseSum(gAddr, chunkCount);
-                }
+                ProcessRowVf(dyFAddr, gAddr, uAddr, tkAddr, dyFAddr, uAddr,
+                             HTK ? (dwAccumAddr + chunkOffset) : nullptr, yoAddr, c_, mrVal, chunkCountU32);
                 PipeBarrier<PIPE_ALL>();
 
                 LocalTensor<inType> dxOutLocal = dxOutQ_.AllocTensor<inType>();
@@ -1048,7 +1066,6 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
             }
 
             CopyOutChunk(r, chunkOffset, chunkCount);
-            validChunkCount++;
         }
 
         if constexpr (HTK) {
@@ -1057,7 +1074,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
 
             LocalTensor<float> dwOutLocal = dwOutQ_.AllocTensor<float>();
             __ubuf__ float* dwOutAddr = (__ubuf__ float*)dwOutLocal.GetPhyAddr();
-            *dwOutAddr = NumpyPairwiseSum(dwAccumAddr, validChunkCount);
+            *dwOutAddr = NumpyPairwiseSum(dwAccumAddr, H_);
             PipeBarrier<PIPE_ALL>();
 
             dwOutQ_.EnQue(dwOutLocal);
