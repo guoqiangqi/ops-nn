@@ -53,6 +53,7 @@ REG_OP(ClippedSwiglu)
     .ATTR(limit, Float, 7.0)
     .ATTR(bias, Float, 1.0)
     .ATTR(interleaved, Bool, true)
+    .ATTR(clamp_mode, Int, 0)
     .OP_END_FACTORY_REG(ClippedSwiglu)
 } // namespace ge
 #endif // OPS_BUILT_IN_OP_PROTO_INC_CLIPPED_SWIGLU_PROTO_H_
