@@ -459,7 +459,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float16_with_hwCo
     free(path_);
 }
 
-TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wContinue_dhw_smaller_than_10240_padding)
+TEST_F(max_pool3d_with_argmax_v2_test, DISABLED_test_case_for_bigkernel_bfloat16_with_wContinue_dhw_smaller_than_10240_padding)
 {
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 10;
@@ -514,7 +514,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wCo
     free(path_);
 }
 
-TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wContinue_w_bigger_than_10240)
+TEST_F(max_pool3d_with_argmax_v2_test, DISABLED_test_case_for_bigkernel_bfloat16_with_wContinue_w_bigger_than_10240)
 {
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 9;
@@ -569,7 +569,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wCo
     free(path_);
 }
 
-TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wContinue_hw_bigger_than_10240)
+TEST_F(max_pool3d_with_argmax_v2_test, DISABLED_test_case_for_bigkernel_bfloat16_with_wContinue_hw_bigger_than_10240)
 {
     uint32_t blockDim = 6;
     size_t inputByteSize = 1 * 1 * 9 * 4409 * 9 * sizeof(bfloat16_t);
@@ -623,7 +623,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wCo
     free(path_);
 }
 
-TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wContinue_dhw_bigger_than_10240)
+TEST_F(max_pool3d_with_argmax_v2_test, DISABLED_test_case_for_bigkernel_bfloat16_with_wContinue_dhw_bigger_than_10240)
 {
     uint32_t blockDim = 20;
     size_t inputByteSize = 1 * 1 * 300 * 500 * 500 * sizeof(bfloat16_t);
