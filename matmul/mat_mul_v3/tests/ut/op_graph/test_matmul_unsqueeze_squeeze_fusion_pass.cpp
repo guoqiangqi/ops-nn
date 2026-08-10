@@ -445,10 +445,10 @@ TEST_F(MatMulUnsqueezeSqueezeFusionPassTest, batchMatMul1dX1Fp16FusionSuccess)
     CheckNodeInputShapeAndDtype(graph, "Unsqueeze", 0, {16}, DT_FLOAT16);
     CheckNodeOutputShapeAndDtype(graph, "Unsqueeze", {1, 16}, DT_FLOAT16);
 
-    // BatchMatMul: input0 {1,16} fp16, input1 {8,16,32} fp16 -> output {8,1,32} fp16
-    CheckNodeInputShapeAndDtype(graph, "BatchMatMul", 0, {1, 16}, DT_FLOAT16);
-    CheckNodeInputShapeAndDtype(graph, "BatchMatMul", 1, {8, 16, 32}, DT_FLOAT16);
-    CheckNodeOutputShapeAndDtype(graph, "BatchMatMul", {8, 1, 32}, DT_FLOAT16);
+    // BatchMatMulV2: input0 {1,16} fp16, input1 {8,16,32} fp16 -> output {8,1,32} fp16
+    CheckNodeInputShapeAndDtype(graph, "BatchMatMulV2", 0, {1, 16}, DT_FLOAT16);
+    CheckNodeInputShapeAndDtype(graph, "BatchMatMulV2", 1, {8, 16, 32}, DT_FLOAT16);
+    CheckNodeOutputShapeAndDtype(graph, "BatchMatMulV2", {8, 1, 32}, DT_FLOAT16);
 
     // Squeeze: input {8,1,32} fp16 -> output {8,32} fp16 (axis=1)
     CheckNodeInputShapeAndDtype(graph, "Squeeze", 0, {8, 1, 32}, DT_FLOAT16);

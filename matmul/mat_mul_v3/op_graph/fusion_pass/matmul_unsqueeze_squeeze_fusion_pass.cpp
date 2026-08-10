@@ -477,6 +477,12 @@ GraphUniqPtr MatMulUnsqueezeSqueezeFusionPass::Replacement(const std::unique_ptr
     FUSION_PASS_CHECK(matchedMatmulNode.GetType(opTypeStr) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get op type."), return nullptr);
 
+    AscendString targetOpTypeStr = opTypeStr;
+    if (opTypeStr == kOpTypeBatchMatMul) {
+        targetOpTypeStr = kOpTypeBatchMatMulV2;
+        OPS_LOG_I(kPassName, "Switch BatchMatMul to BatchMatMulV2 for unsqueeze squeeze fusion.");
+    }
+
     TensorDesc x1Desc;
     TensorDesc x2Desc;
     TensorDesc outputDesc;
@@ -495,7 +501,8 @@ GraphUniqPtr MatMulUnsqueezeSqueezeFusionPass::Replacement(const std::unique_ptr
     matchResult->ToSubgraphBoundary()->GetAllInputs(subgraphInputs);
     auto builder = es::EsGraphBuilder("replacement");
     int64_t nextInputIdx = 0;
-    auto rMatMul = BuildMatMulNode(builder, matchedMatmulNode, opTypeStr.GetString(), params, outputDesc, nextInputIdx);
+    auto rMatMul = BuildMatMulNode(builder, matchedMatmulNode, targetOpTypeStr.GetString(), params, outputDesc,
+                                   nextInputIdx);
 
     EsTensorHolder rY = rMatMul;
     if (isDequant) {
