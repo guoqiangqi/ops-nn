@@ -111,13 +111,13 @@ ge::graphStatus MaxPoolV3BaseTiling::CheckShape(gert::Shape& inputShape, gert::S
         return ge::GRAPH_SUCCESS;
     }
 
-    if (inputShape.GetShapeSize() <= 0) {
+    if (inputShape.GetShapeSize() < 0) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName_, "x", std::to_string(inputShape.GetShapeSize()).c_str(),
                                                   "shape size must be greater than 0");
         return ge::GRAPH_FAILED;
     }
 
-    if (outputShape.GetShapeSize() <= 0) {
+    if (outputShape.GetShapeSize() < 0) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName_, "y", std::to_string(outputShape.GetShapeSize()).c_str(),
                                                   "shape size must be greater than 0");
         return ge::GRAPH_FAILED;
@@ -410,8 +410,8 @@ ge::graphStatus MaxPoolV3BaseTiling::GetAttrsInfo()
 ge::graphStatus MaxPoolV3BaseTiling::CheckOutPutShapeForValid()
 {
     const char* opName_ = "MaxPoolV3";
-    int64_t expectedH = (inputData.inputShape[0] - inputData.kernelSize[0] + inputData.stride[0]) / inputData.stride[0];
-    int64_t expectedW = (inputData.inputShape[1] - inputData.kernelSize[1] + inputData.stride[1]) / inputData.stride[1];
+    int64_t expectedH = std::max(int64_t{0}, (inputData.inputShape[0] - inputData.kernelSize[0] + inputData.stride[0]) / inputData.stride[0]);
+    int64_t expectedW = std::max(int64_t{0}, (inputData.inputShape[1] - inputData.kernelSize[1] + inputData.stride[1]) / inputData.stride[1]);
     if (inputData.outShape[0] != expectedH || inputData.outShape[1] != expectedW) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             opName_, "y",

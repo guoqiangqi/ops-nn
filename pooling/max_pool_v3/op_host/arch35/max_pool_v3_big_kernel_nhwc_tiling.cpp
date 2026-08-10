@@ -39,6 +39,14 @@ uint64_t MaxPoolV3NHWCBigKernelTiling::GetTilingKey() const { return MAX_POOL_V3
 void MaxPoolV3NHWCBigKernelTiling::DoUBTiling()
 {
     totalIdx_ = inputData.batches * inputData.outShape[H_DIM] * inputData.outShape[W_DIM];
+    if (totalIdx_ <= 0) {
+        coreNums_ = 1;
+        inUbSize_ = Ops::Base::CeilAlign(inputData.channels, Ops::Base::GetUbBlockSize(context_) / dtypeSize);
+        outUbSize_ = inUbSize_;
+        tilingMode_ = NO_SPLIT_KERNEL;
+        isSigOut_ = 1;
+        return;
+    }
     // coreNum已在tiling_base中校验过非0
     blockFactor_ = totalIdx_ / coreNum;
     blockTail_ = totalIdx_ % coreNum;
