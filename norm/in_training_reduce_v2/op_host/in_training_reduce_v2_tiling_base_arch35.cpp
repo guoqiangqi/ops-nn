@@ -93,11 +93,11 @@ ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseAndCheckNC()
 {
     a1 = xStorageShape.GetDim(DIM_0);
     a0 = xStorageShape.GetDim(DIM_1);
-    OP_CHECK_IF(a1 <= 0 || a0 <= 0,
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
-                    "The N-dimension and C-dimension of input x must be positive numbers"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        a1 <= 0 || a0 <= 0,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
+                                              "The N-dimension and C-dimension of input x must be positive numbers"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

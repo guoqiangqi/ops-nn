@@ -104,12 +104,11 @@ bool INTrainingReduceV2ARFullReduceTiling::IsCapable()
 //   out 双 queue       : CeilAlign(sizeof(float), BLOCK_SIZE) * DOUBLE_BUFFER_NUM，两条
 // 改 InitSubR() 的 buffer 规划时必须同步改这里，否则 Host 的容量校验会失真。
 uint64_t INTrainingReduceV2ARFullReduceTiling::CalcSubRUbBytes(uint64_t rFactor, uint64_t numChunks,
-                                                              int64_t elemSize) const
+                                                               int64_t elemSize) const
 {
     uint64_t blockSize = static_cast<uint64_t>(ubBlockSize);
     uint64_t inBytes = Ops::Base::CeilAlign(rFactor * static_cast<uint64_t>(elemSize), blockSize) * NUM_2;
-    uint64_t partialBytes =
-        Ops::Base::CeilAlign(numChunks, static_cast<uint64_t>(vlfp32)) * sizeof(float) * NUM_2;
+    uint64_t partialBytes = Ops::Base::CeilAlign(numChunks, static_cast<uint64_t>(vlfp32)) * sizeof(float) * NUM_2;
     uint64_t outBytes = Ops::Base::CeilAlign(sizeof(float), blockSize) * NUM_2 * NUM_2;
     return inBytes + partialBytes + outBytes;
 }
@@ -124,8 +123,8 @@ bool INTrainingReduceV2ARFullReduceTiling::CheckSubRNarrowable() const
     uint64_t numC = static_cast<uint64_t>(a0);
     uint64_t numR = static_cast<uint64_t>(r);
     if (numN > maxU32 || numC > maxU32 || numR > maxU32 || numC > maxU32 / numN) {
-        OP_LOGE(context_->GetNodeName(),
-                "sub-R tiling requires N, C, R and N*C to fit in uint32: N=%lu C=%lu R=%lu.", numN, numC, numR);
+        OP_LOGE(context_->GetNodeName(), "sub-R tiling requires N, C, R and N*C to fit in uint32: N=%lu C=%lu R=%lu.",
+                numN, numC, numR);
         return false;
     }
     return true;
@@ -168,8 +167,7 @@ bool INTrainingReduceV2ARFullReduceTiling::DoSubRTiling(uint64_t rAlign, uint64_
         if (CalcSubRUbBytes(rFactor, numChunks, elemSize) <= usable) {
             break;
         }
-        uint64_t partialBytes =
-            Ops::Base::CeilAlign(numChunks, static_cast<uint64_t>(vlfp32)) * sizeof(float) * NUM_2;
+        uint64_t partialBytes = Ops::Base::CeilAlign(numChunks, static_cast<uint64_t>(vlfp32)) * sizeof(float) * NUM_2;
         if (usable <= outReserve + partialBytes) {
             break; // 部分和缓存本身已占满 UB，无解
         }

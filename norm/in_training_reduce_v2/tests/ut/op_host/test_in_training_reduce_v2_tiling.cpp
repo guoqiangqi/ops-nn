@@ -345,7 +345,7 @@ TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_solve_needs_man
     gert::StorageShape out_shape = {{1, 1, 1}, {1, 1, 1}};
     INTrainingReduceV2ARFullReduceTilingData td{};
     uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_ND, &td);
-    ASSERT_EQ(key, 200000U);   // 不是 UINT64_MAX —— 有解就不能拒绝
+    ASSERT_EQ(key, 200000U); // 不是 UINT64_MAX —— 有解就不能拒绝
     ASSERT_EQ(td.isSubRTiling, 1U);
     ASSERT_EQ(td.numR, 233500000U);
     ASSERT_EQ(td.rFactor % 64U, 0U);

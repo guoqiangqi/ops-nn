@@ -139,4 +139,3 @@ TEST_F(SGD, sgd_infershape_negative_weight_decay_rejected)
     gert::StorageShape scalarShape = {{1}, {1}};
     ASSERT_EQ(RunSgdInferShape(bigShape, scalarShape, 0.0f, -0.01f, false), ge::GRAPH_FAILED);
 }
-

@@ -372,9 +372,9 @@ TEST_F(TestSgdTiling, sgd_tiling_accept_scalar_shape_any_single_element)
     gert::StorageShape scalar0d = {{}, {}};
     gert::StorageShape oneOne = {{1, 1}, {1, 1}};
     gert::StorageShape oneOneOne = {{1, 1, 1}, {1, 1, 1}};
-    ASSERT_EQ(RunSgdTiling(param, param, scalar0d, param, one, param, ge::DT_FLOAT, ge::DT_FLOAT, 0.0f, 0.0f, false,
-                           nullptr),
-              ge::GRAPH_SUCCESS);
+    ASSERT_EQ(
+        RunSgdTiling(param, param, scalar0d, param, one, param, ge::DT_FLOAT, ge::DT_FLOAT, 0.0f, 0.0f, false, nullptr),
+        ge::GRAPH_SUCCESS);
     ASSERT_EQ(
         RunSgdTiling(param, param, oneOne, param, one, param, ge::DT_FLOAT, ge::DT_FLOAT, 0.0f, 0.0f, false, nullptr),
         ge::GRAPH_SUCCESS);
