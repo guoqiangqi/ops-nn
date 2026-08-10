@@ -18,6 +18,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn/aclnn_base.h"
+#include "acl/acl_rt.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/shape_utils.h"
@@ -236,6 +237,41 @@ static bool CheckShapeAndParameterValue(const aclTensor* logProbs, const aclTens
                                                 maxTargetLengths);
 }
 
+static bool CheckTargetsValueRange(const aclTensor* targets, int64_t numLabels)
+{
+    int64_t targetsSize = targets->GetViewShape().GetShapeSize();
+    if (targetsSize <= 0) {
+        return true;
+    }
+    auto targetsDtype = targets->GetDataType();
+    int64_t dsize = (targetsDtype == op::DataType::DT_INT64) ? sizeof(int64_t) : sizeof(int32_t);
+    int64_t copyBytes = targetsSize * dsize;
+
+    std::vector<char> hostBuf(copyBytes);
+    auto ret = aclrtMemcpy(hostBuf.data(), copyBytes, targets->GetTensor()->GetAddr(), copyBytes,
+                           ACL_MEMCPY_DEVICE_TO_HOST);
+    if (ret != ACL_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Failed to copy targets from device to host for validation.");
+        return false;
+    }
+
+    for (int64_t i = 0; i < targetsSize; i++) {
+        int64_t val = 0;
+        if (targetsDtype == op::DataType::DT_INT64) {
+            val = reinterpret_cast<const int64_t*>(hostBuf.data())[i];
+        } else if (targetsDtype == op::DataType::DT_INT32) {
+            val = static_cast<int64_t>(reinterpret_cast<const int32_t*>(hostBuf.data())[i]);
+        } else {
+            return true;
+        }
+        if (val < 0 || val >= numLabels) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "targets[%ld] is out of range [0, %ld), got %ld.", i, numLabels, val);
+            return false;
+        }
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* logProbs, const aclTensor* targets, const aclIntArray* inputLengths,
                                const aclIntArray* targetLengths, int64_t blank, const aclTensor* negLogLikelihoodOut,
                                const aclTensor* logAlphaOut, int64_t& maxTargetLengths)
@@ -247,6 +283,12 @@ static aclnnStatus CheckParams(const aclTensor* logProbs, const aclTensor* targe
 
     // 2.检查输入的数据类型是否在API支持的数据类型范围之内,需要根据api定义校验
     CHECK_RET(CheckDtypeValid(logProbs, targets, negLogLikelihoodOut, logAlphaOut), ACLNN_ERR_PARAM_INVALID);
+
+    // 3.检查targets的值域是否在[0, C-1]范围内
+    int64_t inputC = logProbs->GetViewShape().GetDimNum() == DIM_NUM_THREE
+                         ? logProbs->GetViewShape().GetDim(LOG_PROBS_3D_DIM_C)
+                         : logProbs->GetViewShape().GetDim(LOG_PROBS_2D_DIM_C);
+    CHECK_RET(CheckTargetsValueRange(targets, inputC), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
