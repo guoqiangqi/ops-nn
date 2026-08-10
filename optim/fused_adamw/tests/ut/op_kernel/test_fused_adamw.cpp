@@ -7,17 +7,22 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
+#ifdef __CCE_KT_TEST__
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
+#include "data_utils.h"
+#include "tikicpulib.h"
+#include <string>
+#include <iostream>
+#include "string.h"
+#endif
 #include <cstdint>
 #include <cstring>
 #include <iostream>
 #include <sstream>
-#include <string>
 #include <type_traits>
 #include <vector>
 #include "gtest/gtest.h"
-#include "tikicpulib.h"
-#include "data_utils.h"
 #include "../../../op_kernel/fused_adamw_tiling_data.h"
 
 using namespace std;
@@ -182,7 +187,14 @@ void RunFusedAdamWTest(const std::vector<std::vector<uint64_t>>& shapeInfos, con
     tilingData->lastCoreTensor = 1;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_SET_TILING_KEY(0);
+    // tiling key: 0=FP32, 1=FP16, 2=BF16  UT中使用tilingkey去区分不同分支，实际kernel使用宏去判断分支，减少.o大小
+    if constexpr (std::is_same_v<T, half>) {
+        ICPU_SET_TILING_KEY(1);
+    } else if constexpr (std::is_same_v<T, bfloat16_t>) {
+        ICPU_SET_TILING_KEY(2);
+    } else {
+        ICPU_SET_TILING_KEY(0);
+    }
     ICPU_RUN_KF(fused_adamw, blockDim, paramsBuf, gradsBuf, expAvgsBuf, expAvgSqsBuf, maxExpAvgSqsBuf,
                 stateStepsBuf, gradScaleBuf, foundInfBuf, paramsRefBuf, expAvgsRefBuf,
                 expAvgSqsRefBuf, maxExpAvgSqsRefBuf, workspace, (uint8_t*)(tiling));
@@ -211,56 +223,38 @@ void RunFusedAdamWTest(const std::vector<std::vector<uint64_t>>& shapeInfos, con
     system(compareCmd.str().c_str());
 }
 
-// TEST_F(FusedAdamWKernelTest, test_fp32_basic)
-// {
-//     std::vector<std::vector<uint64_t>> shapeInfos = {{4}};
-//     RunFusedAdamWTest<float>(shapeInfos, "float32");
-// }
+TEST_F(FusedAdamWKernelTest, test_fp32_basic)
+{
+    std::vector<std::vector<uint64_t>> shapeInfos = {{4}};
+    RunFusedAdamWTest<float>(shapeInfos, "float32");
+}
 
-// TEST_F(FusedAdamWKernelTest, test_fp32_large)
-// {
-//     std::vector<std::vector<uint64_t>> shapeInfos = {{2, 64}};
-//     RunFusedAdamWTest<float>(shapeInfos, "float32");
-// }
+TEST_F(FusedAdamWKernelTest, test_fp32_large)
+{
+    std::vector<std::vector<uint64_t>> shapeInfos = {{2, 64}};
+    RunFusedAdamWTest<float>(shapeInfos, "float32");
+}
 
-// TEST_F(FusedAdamWKernelTest, test_fp16_basic)
-// {
-//     std::vector<std::vector<uint64_t>> shapeInfos = {{4}};
-//     RunFusedAdamWTest<half>(shapeInfos, "float16");
-// }
+TEST_F(FusedAdamWKernelTest, test_fp16_basic)
+{
+    std::vector<std::vector<uint64_t>> shapeInfos = {{4}};
+    RunFusedAdamWTest<half>(shapeInfos, "float16");
+}
 
-// TEST_F(FusedAdamWKernelTest, test_fp16_large)
-// {
-//     std::vector<std::vector<uint64_t>> shapeInfos = {{2, 64}};
-//     RunFusedAdamWTest<half>(shapeInfos, "float16");
-// }
+TEST_F(FusedAdamWKernelTest, test_fp16_large)
+{
+    std::vector<std::vector<uint64_t>> shapeInfos = {{2, 64}};
+    RunFusedAdamWTest<half>(shapeInfos, "float16");
+}
 
-// TEST_F(FusedAdamWKernelTest, test_bf16_basic)
-// {
-//     std::vector<std::vector<uint64_t>> shapeInfos = {{4}};
-//     RunFusedAdamWTest<bfloat16_t>(shapeInfos, "bfloat16");
-// }
+TEST_F(FusedAdamWKernelTest, test_bf16_basic)
+{
+    std::vector<std::vector<uint64_t>> shapeInfos = {{4}};
+    RunFusedAdamWTest<bfloat16_t>(shapeInfos, "bfloat16");
+}
 
 TEST_F(FusedAdamWKernelTest, test_bf16_large)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{2, 64}};
-    RunFusedAdamWTest<bfloat16_t>(shapeInfos, "float16");
+    RunFusedAdamWTest<bfloat16_t>(shapeInfos, "bfloat16");
 }
-
-// TEST_F(FusedAdamWKernelTest, test_fp32_amsgrad)
-// {
-//     std::vector<std::vector<uint64_t>> shapeInfos = {{4}};
-//     RunFusedAdamWTest<float>(shapeInfos, "float32_amsgrad", true);
-// }
-
-// TEST_F(FusedAdamWKernelTest, test_fp16_amsgrad)
-// {
-//     std::vector<std::vector<uint64_t>> shapeInfos = {{4}};
-//     RunFusedAdamWTest<half>(shapeInfos, "float16_amsgrad", true);
-// }
-
-// TEST_F(FusedAdamWKernelTest, test_bf16_amsgrad)
-// {
-//     std::vector<std::vector<uint64_t>> shapeInfos = {{4}};
-//     RunFusedAdamWTest<bfloat16_t>(shapeInfos, "bfloat16_amsgrad", true);
-// }

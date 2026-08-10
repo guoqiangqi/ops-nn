@@ -28,7 +28,7 @@ def compare_data(d_type):
         precision = 1 / 10000
     elif d_type == "bfloat16":
         np_dtype = None  # 特殊处理
-        precision = 2 / 1000
+        precision = 1 / 100  # BF16 尾数仅7位，1 ULP在数值5附近约0.03125
     else:
         np_dtype = np.float32
         precision = 1 / 1000
@@ -50,7 +50,11 @@ def compare_data(d_type):
         else:
             tmp_out = np.fromfile(out, np_dtype)
             tmp_gold = np.fromfile(gold, np_dtype)
-        diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
+        if d_type == "bfloat16":
+            # BF16 尾数仅7位，小数值时 rtol 失效，需 atol 兜底
+            diff_res = np.isclose(tmp_out, tmp_gold, rtol=1/100, atol=1/1000, equal_nan=True)
+        else:
+            diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
         diff_idx = np.where(diff_res != True)[0]
         if len(diff_idx) == 0:
             print(f"PASSED! {os.path.basename(gold)} vs {os.path.basename(out)}")
