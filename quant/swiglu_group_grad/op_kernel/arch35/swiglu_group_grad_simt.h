@@ -147,11 +147,16 @@ __simt_callee__ inline void SimtClampClip(float& g, float& u, float c)
     u = SimtClip(u, -c, c);
 }
 
-// ── B3: Sigmoid — s = 1/(1+e^{-g̃}) ──────────────────────────────────────
+// ── B3: Sigmoid — s = 1/(1+e^{-g̃}) (dual-branch stable, matches golden) ──────
 __simt_callee__ inline float SimtSigmoid(float g)
 {
-    float expNegG = expf(-g);
-    return 1.0f / (1.0f + expNegG);
+    if (g >= 0.0f) {
+        float expNegG = expf(-g);
+        return 1.0f / (1.0f + expNegG);
+    } else {
+        float expG = expf(g);
+        return expG / (1.0f + expG);
+    }
 }
 
 // ── B4: Silu — f = g̃ · s ──────────────────────────────────────────────
@@ -169,17 +174,31 @@ __simt_callee__ inline float SimtSiluPrime(float g, float s, float f)
     if (isinf(g)) {
         return (g > 0.0f) ? 1.0f : 0.0f;
     }
-    return s + f - f * s;
+    float fs = SimtFp32Mul(f, s);
+    float sf = SimtFp32Add(s, f);
+    return SimtFp32Add(sf, -fs);
 }
 
 // ── B6: Dg — dg = dy · silu' · ũ · w · m_g · m_r ──────────────────────
 __simt_callee__ inline float SimtDg(float dy, float sp, float u, float w, float mg, float mr)
 {
-    return dy * sp * u * w * mg * mr;
+    float t = SimtFp32Mul(dy, sp);
+    t = SimtFp32Mul(t, u);
+    t = SimtFp32Mul(t, w);
+    t = SimtFp32Mul(t, mg);
+    t = SimtFp32Mul(t, mr);
+    return t;
 }
 
 // ── B7: Du — du = dy · f · w · m_u · m_r ──────────────────────
-__simt_callee__ inline float SimtDu(float dy, float f, float w, float mu, float mr) { return dy * f * w * mu * mr; }
+__simt_callee__ inline float SimtDu(float dy, float f, float w, float mu, float mr)
+{
+    float t = SimtFp32Mul(dy, f);
+    t = SimtFp32Mul(t, w);
+    t = SimtFp32Mul(t, mu);
+    t = SimtFp32Mul(t, mr);
+    return t;
+}
 
 // ── gradWeight: golden-compatible FP32 pairwise reduction ───────────────
 //
@@ -234,7 +253,7 @@ __simt_callee__ inline float SimtDwPairwiseLeaf(__gm__ inType* dyAddr, __gm__ in
     }
 
     if (count < 8) {
-        float result = -0.0f;
+        float result = 0.0f;
         for (int64_t i = 0; i < count; ++i) {
             float product = SimtDwProductAt<inType>(dyAddr, yOriginAddr, rowBase, start + i);
             result = SimtFp32Add(result, product);
@@ -307,7 +326,7 @@ __simt_callee__ inline float SimtDwPairwiseSum(__gm__ inType* dyAddr, __gm__ inT
     } else {
         float leftPartial[DW_PAIRWISE_MAX_DEPTH];
         int64_t nextLeafStart = 0;
-        float rootResult = -0.0f;
+        float rootResult = 0.0f;
 
         while (nextLeafStart < count) {
             int64_t rangeStart = 0;

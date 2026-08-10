@@ -336,7 +336,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 
     if (splitHidden == 1) {
         auto calcSplitBytes = [&](int64_t chunkH) -> int64_t {
-            int64_t chunks = CeilDivHost(HA, chunkH);
             int64_t dyQBytes = chunkH * dt;
             int64_t xQBytes = 2 * chunkH * dt;
             int64_t dxOutQBytes = 2 * chunkH * dt;
@@ -352,7 +351,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
                     yOriginBytes += chunkH * FP32_BYTES_HOST;
                 }
             }
-            int64_t dwAccumBytes = AlignUpHost(AlignUpHost(chunks, VEC_ALIGN_HOST) * FP32_BYTES_HOST, 32);
+            int64_t dwAccumBytes = isWeight_ ? AlignUpHost(HA * FP32_BYTES_HOST, 32) : 0;
             int64_t weightBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
             int64_t dwOutBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
             return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + dwAccumBytes + weightBytes +
