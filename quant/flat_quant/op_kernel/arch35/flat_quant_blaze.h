@@ -1,0 +1,77 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file flat_quant_blaze.h
+ * \brief
+ */
+
+#ifndef FLAT_QUANT_BLAZE_H
+#define FLAT_QUANT_BLAZE_H
+
+#include "blaze/gemm/block/block_mmad_flat_quant.h"
+#include "blaze/gemm/block/block_scheduler_flat_quant.h"
+#include "blaze/gemm/kernel/kernel_flat_quant.h"
+#include "blaze/gemm/policy/dispatch_policy.h"
+#include "blaze/epilogue/block/block_epilogue_flat_quant.h"
+#include "blaze/epilogue/fusion/default_fusion_op.h"
+#include "tensor_api/tensor.h"
+
+namespace FlatQuantNS {
+using namespace Blaze;
+using namespace Blaze::Gemm;
+
+namespace layout {
+struct RowMajor {};
+} // namespace layout
+
+template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
+__aicore__ inline void FlatQuantBlazeKernel(GM_ADDR aGM, GM_ADDR p1GM, GM_ADDR p2GM, GM_ADDR cGM, GM_ADDR scaleGM,
+                                            GM_ADDR workspaceGM, const FlatQuantTilingData& tilingData)
+{
+    using AType = X_TYPE;
+    using BType = X_TYPE;
+    using BiasType = SCALE_TYPE;
+    using OutType = Y_TYPE;
+
+    using LayoutA = C_LAYOUT;
+    using LayoutB = C_LAYOUT;
+    using LayoutC = C_LAYOUT;
+
+    using AMatmulType = AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, AType, false>;
+    using BMatmulType = AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, BType, false>;
+    using CMatmulType = AscendC::MatmulType<AscendC::TPosition::VECIN, CubeFormat::ND, OutType>;
+    using BiasMatmulType = AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, BiasType>;
+
+    using DispatchPolicy = MatmulFlatQuant;
+    using BlockMmad = Block::BlockMmad<DispatchPolicy, AMatmulType, LayoutA, BMatmulType, LayoutB, CMatmulType, LayoutC,
+                                       BiasMatmulType, LayoutC>;
+    using BlockScheduler = Block::BlockSchedulerFlatQuant<AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>>;
+    using BlockEpilogue = Block::BlockEpilogueFlatQuant<AType, OutType, BiasType>;
+    using FusionOp = Epilogue::Fusion::DefaultFusion<OutType, AType>;
+
+    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using MatmulKernel = Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using Params = typename MatmulKernel::Params;
+
+    typename BlockScheduler::Params schParams;
+    schParams.iterBatch = tilingData.iterBatch;
+    schParams.dstTypeMax = tilingData.dstTypeMax;
+    schParams.invDstTypeMax = tilingData.invDstTypeMax;
+    schParams.hasP2 = tilingData.hasP2 == 1;
+
+    Params params = {
+        {tilingData.M, tilingData.N, tilingData.N, tilingData.K}, {aGM, p1GM, p2GM}, {cGM, scaleGM}, schParams};
+
+    MatmulKernel mm;
+    mm(params);
+}
+} // namespace FlatQuantNS
+#endif // FLAT_QUANT_BLAZE_H
