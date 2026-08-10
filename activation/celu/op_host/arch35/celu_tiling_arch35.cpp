@@ -62,6 +62,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
     auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
+    OP_CHECK_IF(inputShapeX.GetDimNum() > 8,
+                OP_LOGE(context, "Celu: input dimensions %zu exceeds platform limit 8",
+                        inputShapeX.GetDimNum()),
+                return ge::GRAPH_FAILED);
     auto outY = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outY);
     auto outShapeY = EnsureNotScalar(outY->GetStorageShape());
@@ -76,7 +80,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
     if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "invalid dtype");
+        OP_LOGE(context, "unsupported dtype: %d", static_cast<int>(dataType));
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -142,8 +146,8 @@ static ge::graphStatus CeluTilingFunc(gert::TilingContext* context)
         tiling->blockFactor = 0;
         tiling->ubFactor = 0;
         context->SetBlockDim(1);
-        uint32_t dType = static_cast<uint32_t>(dataType);
-        ASCENDC_TPL_SEL_PARAM(context, dType);
+        uint32_t mode = 0;
+        ASCENDC_TPL_SEL_PARAM(context, mode);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -174,8 +178,8 @@ static ge::graphStatus CeluTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(usedCoreNum);
 
-    uint32_t dType = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dType);
+    uint32_t mode = 0;
+    ASCENDC_TPL_SEL_PARAM(context, mode);
     return ge::GRAPH_SUCCESS;
 }
 
