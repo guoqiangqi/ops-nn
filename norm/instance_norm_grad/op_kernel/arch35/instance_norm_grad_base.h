@@ -99,6 +99,8 @@ protected:
         pipe_->InitBuffer(accDbetaBuf_, paramBytes);
         pipe_->InitBuffer(cDgammaBuf_, paramBytes); // Kahan compensation, persisted across M-tiles
         pipe_->InitBuffer(cDbetaBuf_, paramBytes);
+        pipe_->InitBuffer(cPdVarBuf_, paramBytes);  // Kahan compensation for pdVar
+        pipe_->InitBuffer(cPdMeanBuf_, paramBytes); // Kahan compensation for pdMean
         pipe_->InitBuffer(tmpParamBuf_, cAlignF32_ * sizeof(T));
     }
 
@@ -138,6 +140,8 @@ protected:
         ZeroF32((__local_mem__ float*)accDbetaBuf_.template Get<float>().GetPhyAddr(), cLen);
         ZeroF32((__local_mem__ float*)cDgammaBuf_.template Get<float>().GetPhyAddr(), cLen);
         ZeroF32((__local_mem__ float*)cDbetaBuf_.template Get<float>().GetPhyAddr(), cLen);
+        ZeroF32((__local_mem__ float*)cPdVarBuf_.template Get<float>().GetPhyAddr(), cLen);
+        ZeroF32((__local_mem__ float*)cPdMeanBuf_.template Get<float>().GetPhyAddr(), cLen);
     }
 
     __aicore__ inline void LoadOneParamToF32(const GlobalTensor<T>& gm, int64_t gmOffset, uint32_t cLen,
@@ -347,7 +351,7 @@ protected:
     TQue<QuePosition::VECOUT, 2> outQuePdx_;
     TBuf<TPosition::VECCALC> varBuf_, meanBuf_, gammaBuf_, rstdBuf_;
     TBuf<TPosition::VECCALC> pdVarBuf_, pdMeanBuf_, accDgammaBuf_, accDbetaBuf_, tmpParamBuf_;
-    TBuf<TPosition::VECCALC> cDgammaBuf_, cDbetaBuf_;
+    TBuf<TPosition::VECCALC> cDgammaBuf_, cDbetaBuf_, cPdVarBuf_, cPdMeanBuf_;
     // stage2 buffers
     TQue<QuePosition::VECIN, 2> s2InQue_;
     TBuf<TPosition::VECCALC> s2AccDgBuf_, s2AccDbBuf_, s2OutBuf_;
