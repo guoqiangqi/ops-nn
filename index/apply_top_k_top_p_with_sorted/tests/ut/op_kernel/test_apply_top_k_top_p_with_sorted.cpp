@@ -28,7 +28,7 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void apply_top_k_top_p_with_sorted(GM_ADDR sorted_value, GM_ADDR sorted_indices,
-                                                                    GM_ADDR p, GM_ADDR k, GM_ADDR out,
+                                                                    GM_ADDR p, GM_ADDR k, GM_ADDR logits, GM_ADDR out,
                                                                     GM_ADDR workSpace, GM_ADDR tiling);
 
 class apply_top_k_top_p_with_sorted_test : public testing::Test {
@@ -80,7 +80,7 @@ TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_fp32)
     ReadFile(path + "/apply_top_k_top_p_with_sorted_data/tiling.bin", tilingSize, tiling, tilingSize);
 
     ICPU_SET_TILING_KEY(0);
-    ICPU_RUN_KF(apply_top_k_top_p_with_sorted, 1, sortedValue, sortedIndices, p, k, out, workspace, tiling);
+    ICPU_RUN_KF(apply_top_k_top_p_with_sorted, 1, sortedValue, sortedIndices, p, k, nullptr, out, workspace, tiling);
 
     AscendC::GmFree(sortedValue);
     AscendC::GmFree(sortedIndices);
