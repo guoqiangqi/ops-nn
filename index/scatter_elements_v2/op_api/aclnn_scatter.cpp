@@ -14,7 +14,7 @@
  */
 #include "aclnn_scatter.h"
 #include "aclnn_scatter_reduce.h"
-#include "aclnn_scatter_add.h"
+#include "../../scatter_add/op_api/aclnn_scatter_add.h"
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/contiguous.h"
 #include "scatter_elements.h"
