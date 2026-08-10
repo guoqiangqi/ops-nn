@@ -63,27 +63,27 @@ bool DepthwiseDwMulFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t
     return true;
 }
 
-bool DepthwiseDwMulFusionPass::ValidateArch35Descs()
-{
-    auto outputOriShapeDims = outputDesc.GetOriginShape().GetDims();
-    if (outputOriShapeDims.size() != FILTER_DIM_EXPECT) {
-        OP_LOGE(GetNodeType().GetString(), "filter dim only supports 4 dims, got %zu.", outputOriShapeDims.size());
-        return false;
-    }
-    for (auto filterDim : outputOriShapeDims) {
-        OP_CHECK_IF(filterDim <= 0,
-                    OP_LOGE(GetNodeType().GetString(), "%ld in filter shape should be positive.", filterDim),
-                    return false);
-    }
-    return true;
-}
-
 bool DepthwiseDwMulFusionPass::ValidateFilterDesc(const GNode& matchedNode)
 {
-    if (isArch35) {
-        OP_CHECK_IF(!ValidateArch35Descs(), OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"),
-                    return false);
+    std::vector<int64_t> filterSize;
+    if (isDynamic) {
+        filterSize = outputDesc.GetShape().GetDims();
+    } else {
+        OP_CHECK_IF(matchedNode.GetAttr("filter_size", filterSize) != GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Failed to get filter_size attr"), return false);
     }
+
+    OP_CHECK_IF(filterSize.size() != FILTER_DIM_EXPECT,
+                OP_LOGE(GetNodeType().GetString(), "filter dim only supports 4 dims, got %zu.", filterSize.size()),
+                return false);
+    if (isArch35) {
+        for (auto filterDim : filterSize) {
+            OP_CHECK_IF(filterDim <= 0,
+                        OP_LOGE(GetNodeType().GetString(), "%ld in filter shape should be positive.", filterDim),
+                        return false);
+        }
+    }
+
     int64_t groups = 0;
     OP_CHECK_IF(matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "Failed to get groups attr"), return false);

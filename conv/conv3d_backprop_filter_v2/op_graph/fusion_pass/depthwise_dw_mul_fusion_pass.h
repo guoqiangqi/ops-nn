@@ -31,7 +31,6 @@ protected:
 private:
     bool ValidateFilterDesc(const ge::GNode& matchedNode);
     bool GetResizeDepthwiseFilterShape(std::vector<int64_t>& resizeShape);
-    bool ValidateArch35Descs();
     void CreateBoundaryInputs(ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& iXHolder,
                               ge::es::EsTensorHolder& iFilterSizeHolder, ge::es::EsTensorHolder& iGradOutputHolder);
     bool BuildTargetNode(ge::es::EsGraphBuilder& builder, const std::string& targetOpType,
