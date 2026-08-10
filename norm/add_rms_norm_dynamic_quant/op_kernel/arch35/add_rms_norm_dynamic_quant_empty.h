@@ -60,15 +60,20 @@ public:
 
     __aicore__ inline void CalcScale(uint64_t gmOffset_, uint64_t realM)
     {
+        LocalTensor<float> scale1Local;
+        LocalTensor<float> scale2Local;
         if (hasScale1Out_) {
-            LocalTensor<float> scale1Local = outQueueScale1_.AllocTensor<float>();
+            scale1Local = outQueueScale1_.AllocTensor<float>();
             Duplicate(scale1Local, -std::numeric_limits<float>::infinity(), realM);
             outQueueScale1_.EnQue<float>(scale1Local);
             CopyOutScale(scale1Gm_, outQueueScale1_, gmOffset_, realM);
+            if (hasScale2Out_) {
+                outQueueScale2_.EnQue<float>(scale1Local);
+                CopyOutScale(scale2Gm_, outQueueScale2_, gmOffset_, realM);
+            }
         }
-
-        if (hasScale2Out_) {
-            LocalTensor<float> scale2Local = outQueueScale2_.AllocTensor<float>();
+        if (hasScale2Out_ && !hasScale1Out_) {
+            scale2Local = outQueueScale2_.AllocTensor<float>();
             Duplicate(scale2Local, -std::numeric_limits<float>::infinity(), realM);
             outQueueScale2_.EnQue<float>(scale2Local);
             CopyOutScale(scale2Gm_, outQueueScale2_, gmOffset_, realM);
