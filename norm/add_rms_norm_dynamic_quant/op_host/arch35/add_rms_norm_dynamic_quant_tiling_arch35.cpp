@@ -29,21 +29,9 @@ constexpr uint32_t CONST_THIRTY_TWO = 32;
 constexpr uint32_t WORKSPACE_COUNT = 3;
 constexpr uint32_t ALING_FACTOR_512 = 512;
 constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
-// LevelMergeRstd splits its input into 4 sub-vectors and folds them in one pass
-// (calCount = count / 4). Only this factor 4 is enforced by the callee; it does NOT require
-// calCount to be exactly one fp32 vreg -- repeatTimes = CeilDivision(calCount, V_LENGTH)
-// handles calCount > V_LENGTH just fine. So "level buffer == 4 * VL_FP32" is what the
-// current platform happens to give, not something the merge routine mandates.
-//
-// The binding constraint is a three-way equality that no compile-time check enforces.
-// The value computed here must stay equal to BOTH of these literals:
-//   - RmsNorm::ONCE_VECTOR_SIZE  (rms_norm/op_kernel/rms_norm_base.h) -- level1/2/3Buf_ are
-//     InitBuffer'd against it. That header is NOT regbase only: A2/A3 kernels include it and
-//     rms_norm_base.h:187 uses it as a repeat stride, so it cannot be derived from here.
-//   - NormCommon::ONCE_VECTOR_SIZE (norm_common/op_kernel/reduce_common_regbase.h) -- the
-//     count actually handed to LevelMergeRstd. arch35 only, but shared by ~15 norm operators.
-// If this side ever evaluates smaller than those, the UB budget below under-counts the level
-// buffers. Both literals are outside this operator's scope; see the PR notes.
+// NormCommon::LevelMergeRstd folds 4 sub-vectors per pass, one fp32 vreg each, so one level
+// buffer holds 4 * VL_FP32 elements. Must stay equal to the kernel side
+// RmsNorm::ONCE_VECTOR_SIZE used to allocate level1/2/3Buf_.
 constexpr uint32_t LEVEL_MERGE_PARALLEL = 4;
 
 constexpr uint32_t LEVEL_BUFFER_CNT = 3;
