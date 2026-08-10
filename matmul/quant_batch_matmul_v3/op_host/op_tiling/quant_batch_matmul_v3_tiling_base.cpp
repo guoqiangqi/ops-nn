@@ -472,7 +472,11 @@ bool QuantBatchMatmulV3TilingBase::SetX2QuantMode(BasicQuantMode& x2QuantMode, b
     } else {
         auto x2QuantModeList = X2_QUANT_MODE_MAP.find(inputParams_.bDtype);
         OP_TILING_CHECK(x2QuantModeList == X2_QUANT_MODE_MAP.end(),
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "The dtype of x2 is invalid."), return false);
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            inputParams_.opName, "x2",
+                            ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
+                            "dtype not found in x2 quant mode map"),
+                        return false);
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Unexpected input, for the dtype of x2: %s, \
 the shape of x2 and x2Scale(scale) not match any of quantification: %s.",
                               ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
@@ -501,7 +505,11 @@ bool QuantBatchMatmulV3TilingBase::SetX1QuantMode(BasicQuantMode& x1QuantMode, b
     } else {
         auto x1QuantModeList = X1_QUANT_MODE_MAP.find(inputParams_.aDtype);
         OP_TILING_CHECK(x1QuantModeList == X1_QUANT_MODE_MAP.end(),
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "The dtype of x1 is invalid."), return false);
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            inputParams_.opName, "x1",
+                            ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
+                            "dtype not found in x1 quant mode map"),
+                        return false);
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Unexpected input, for the dtype of x1: %s, \
 the shape of x1 and x1Scale(pertokenScale) not match any of quantification: %s.",
                               ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
