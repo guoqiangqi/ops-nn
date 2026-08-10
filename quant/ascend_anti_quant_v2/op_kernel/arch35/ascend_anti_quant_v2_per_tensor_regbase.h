@@ -189,9 +189,9 @@ __aicore__ inline void AscendAntiQuantV2PerTensorRegbase<T, T1, T2, U, SqrtMode,
     LocalTensor<xCopyDtype> xLocal = inQueueX_.DeQue<xCopyDtype>();
     LocalTensor<U> outLocal = outQueueY_.AllocTensor<U>();
 
-    __local_mem__ xCopyDtype* xLocalAddr = (__local_mem__ xCopyDtype*)xLocal.GetPhyAddr();
-    __local_mem__ T1* scaleLocalAddr = (__local_mem__ T1*)sLocal.GetPhyAddr();
-    __local_mem__ U* outLocalAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
+    __ubuf__ xCopyDtype* xLocalAddr = (__ubuf__ xCopyDtype*)xLocal.GetPhyAddr();
+    __ubuf__ T1* scaleLocalAddr = (__ubuf__ T1*)sLocal.GetPhyAddr();
+    __ubuf__ U* outLocalAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
 
     uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
     uint16_t HalfVL = VL / 2;
@@ -222,7 +222,7 @@ __aicore__ inline void AscendAntiQuantV2PerTensorRegbase<T, T1, T2, U, SqrtMode,
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             mask = AscendC::Reg::UpdateMask<float>(count);
             // ld and cast for x
-            __local_mem__ xCopyDtype* xSrc = IsSameType<T, int4b_t>::value ? xLocalAddr + i * HalfVL :
+            __ubuf__ xCopyDtype* xSrc = IsSameType<T, int4b_t>::value ? xLocalAddr + i * HalfVL :
                                                                              xLocalAddr + i * VL;
             this->template LoadCastXToFloat<T>(vregX, vregFloatX, xSrc, mask);
 
@@ -240,7 +240,7 @@ __aicore__ inline void AscendAntiQuantV2PerTensorRegbase<T, T1, T2, U, SqrtMode,
             // compute
             if constexpr (HasOffset) {
                 // ld and cast for offset
-                __local_mem__ T2* offsetLocalAddr = (__local_mem__ T2*)oLocal.GetPhyAddr();
+                __ubuf__ T2* offsetLocalAddr = (__ubuf__ T2*)oLocal.GetPhyAddr();
                 if constexpr (IsSameType<T2, float>::value) {
                     AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregFloatO, offsetLocalAddr);
                 } else if constexpr (IsSameType<T2, bfloat16_t>::value) {
