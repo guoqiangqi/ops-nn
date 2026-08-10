@@ -219,7 +219,9 @@ def name_of(cid, key, dt, n, d, h, w, c):
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else "generalization.csv"
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "st", "arch35",
+        "ttk_kernel_instance_norm_grad_generalization.csv")
     rows = [HDR]
     dist = {101: 0, 102: 0, 301: 0, 302: 0, 500: 0}
 
