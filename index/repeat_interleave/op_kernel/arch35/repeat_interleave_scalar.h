@@ -31,36 +31,36 @@ template <typename T>
 __simd_vf__ inline void CopyOneCpToRepeatOutLargeScalarVf(__ubuf__ T* xInLocalPtr, __ubuf__ T* xOutLocalPtr,
                                                           uint32_t dataCount, uint16_t repeatTimes)
 {
-    AscendC::MicroAPI::UnalignReg uIn;
-    AscendC::MicroAPI::UnalignReg uOut;
+    AscendC::MicroAPI::UnalignRegForLoad uIn;
+    AscendC::MicroAPI::UnalignRegForStore uOut;
     AscendC::MicroAPI::RegTensor<T> inputRegTensor;
-    AscendC::MicroAPI::DataCopyUnAlignPre(uIn, xInLocalPtr);
-    AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
+    AscendC::MicroAPI::LoadUnAlignPre(uIn, xInLocalPtr);
+    AscendC::MicroAPI::LoadUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
                                                                                             xInLocalPtr, dataCount);
     for (uint16_t i = 0; i < repeatTimes; i++) {
-        AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+        AscendC::MicroAPI::StoreUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
             xOutLocalPtr, inputRegTensor, uOut, dataCount);
     }
-    AscendC::MicroAPI::DataCopyUnAlignPost(xOutLocalPtr, uOut, 0);
+    AscendC::MicroAPI::StoreUnAlignPost(xOutLocalPtr, uOut, 0);
 }
 
 template <typename T>
 __simd_vf__ inline void CopyOneCpToRepeatOutScalarVf(__ubuf__ T* xInLocalPtr, __ubuf__ T* xOutLocalPtr,
                                                      uint32_t dataCount, int64_t cpNum, int64_t repeatsScalarValue)
 {
-    AscendC::MicroAPI::UnalignReg uIn;
-    AscendC::MicroAPI::UnalignReg uOut;
+    AscendC::MicroAPI::UnalignRegForLoad uIn;
+    AscendC::MicroAPI::UnalignRegForStore uOut;
     AscendC::MicroAPI::RegTensor<T> inputRegTensor;
     for (uint16_t cpIdx = 0; cpIdx < cpNum; cpIdx++) {
-        AscendC::MicroAPI::DataCopyUnAlignPre(uIn, xInLocalPtr);
-        AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
+        AscendC::MicroAPI::LoadUnAlignPre(uIn, xInLocalPtr);
+        AscendC::MicroAPI::LoadUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
                                                                                                 xInLocalPtr, dataCount);
         for (uint16_t i = 0; i < repeatsScalarValue; i++) {
-            AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+            AscendC::MicroAPI::StoreUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 xOutLocalPtr, inputRegTensor, uOut, dataCount);
         }
     }
-    AscendC::MicroAPI::DataCopyUnAlignPost(xOutLocalPtr, uOut, 0);
+    AscendC::MicroAPI::StoreUnAlignPost(xOutLocalPtr, uOut, 0);
 }
 
 __simd_vf__ inline void CopyXToOutScalarVf(__ubuf__ int8_t* xInLocalPtr, __ubuf__ int8_t* xOutLocalPtr,
@@ -73,8 +73,8 @@ __simd_vf__ inline void CopyXToOutScalarVf(__ubuf__ int8_t* xInLocalPtr, __ubuf_
     for (uint16_t i = 0; i < size; i++) {
         preg = AscendC::MicroAPI::UpdateMask<int8_t>(sreg);
         AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<int8_t>(i, stride);
-        AscendC::MicroAPI::DataCopy(inputRegTensor, xInLocalPtr, offset);
-        AscendC::MicroAPI::DataCopy(xOutLocalPtr, inputRegTensor, offset, preg);
+        AscendC::MicroAPI::LoadAlign(inputRegTensor, xInLocalPtr, offset);
+        AscendC::MicroAPI::StoreAlign(xOutLocalPtr, inputRegTensor, offset, preg);
     }
 }
 
