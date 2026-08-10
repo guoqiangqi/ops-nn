@@ -46,9 +46,6 @@ namespace ge {
  * @par Outputs:
  * y: A Tensor. Must have the same type and shape as boxes.
  */
-// 防重定义：本原型自 canndev built-in（ops/built-in/op_proto/inc/nn_detect_ops.h,
-// 迁移后落在 ops_proto_legacy.h）挪出，两侧头文件可能被同一编译单元同时包含。
-// 宏名与 ops_proto_legacy.h 的 OPS_PROTO_DEF_<OPTYPE> 约定保持一致。
 #ifndef OPS_PROTO_DEF_NORMALIZEBBOX
 #define OPS_PROTO_DEF_NORMALIZEBBOX
 REG_OP(NormalizeBBox)
