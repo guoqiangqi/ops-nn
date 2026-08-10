@@ -21,6 +21,7 @@ __input__ = {"kernel": {"deep_norm_grad": "deep_norm_grad_input"}}
 
 VL_FP32 = 64
 DICHOTOMY_ADD_COEFF = 2
+MAX_TILE_LENGTH = 4096
 
 
 def _flatten_shape(x, gamma):
@@ -154,7 +155,22 @@ def _reduce_sum_regbase_1d(values):
 
 def _reduce_sum_regbase(values, axis):
     values = np.asarray(values, dtype=np.float32)
-    return np.apply_along_axis(_reduce_sum_regbase_1d, axis, values).astype(np.float32)
+    axis = axis % values.ndim
+    reduce_num = values.shape[axis]
+    if reduce_num <= MAX_TILE_LENGTH:
+        return np.apply_along_axis(_reduce_sum_regbase_1d, axis, values).astype(
+            np.float32
+        )
+
+    moved = np.moveaxis(values, axis, -1)
+    result = np.zeros(moved.shape[:-1], dtype=np.float32)
+    for start in range(0, reduce_num, MAX_TILE_LENGTH):
+        tile = moved[..., start : start + MAX_TILE_LENGTH]
+        tile_sum = np.apply_along_axis(_reduce_sum_regbase_1d, -1, tile).astype(
+            np.float32
+        )
+        result = (result + tile_sum).astype(np.float32)
+    return result
 
 
 def _reduce_sum_rows(values):
@@ -163,6 +179,13 @@ def _reduce_sum_rows(values):
     for row in values:
         result = (result + row).astype(np.float32)
     return result
+
+
+def _reduce_sum_rows_fp64(values):
+    values32 = torch.as_tensor(
+        np.asarray(values, dtype=np.float32), dtype=torch.float32
+    )
+    return values32.to(torch.float64).sum(dim=0).to(torch.float32).numpy()
 
 
 def _is_row_constant(values):
@@ -261,8 +284,10 @@ def deep_norm_grad_golden(dy, x, gx, gamma, mean, rstd, alpha=0.3, **kwargs):
 
     normalized = x_centered * rstd32
     dy_np = _to_numpy_float32(dy32)
-    dbeta = _reduce_sum_rows(dy_np).reshape(gamma_shape)
-    dgamma = _reduce_sum_rows(_to_numpy_float32(dy32 * normalized)).reshape(gamma_shape)
+    dbeta = _reduce_sum_rows_fp64(dy_np).reshape(gamma_shape)
+    dgamma = _reduce_sum_rows_fp64(_to_numpy_float32(dy32 * normalized)).reshape(
+        gamma_shape
+    )
 
     return [
         _to_numpy_float32(dx.reshape(x_shape)).astype(output_dtype, copy=False),
