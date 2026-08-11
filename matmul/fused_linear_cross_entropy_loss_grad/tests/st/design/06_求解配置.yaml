@@ -1,0 +1,216 @@
+# 求解配置
+# 基于约束定义自动生成
+# 
+# 依赖关系分析：
+# - IMPLICIT-SHAPE-grad: grad.shape <- grad.dimensions (隐式)
+# - IMPLICIT-SHAPE-weight: weight.shape <- weight.dimensions (隐式)
+# - IMPLICIT-SHAPE-targetMask: targetMask.shape <- targetMask.dimensions (隐式)
+# - C-SHAPE-001: input.shape <- grad.shape, weight.shape
+# - C-SHAPE-003: maskedTarget.shape <- grad.shape
+# - C-SHAPE-004: inputGradOut.shape <- grad.shape, weight.shape
+# - C-SHAPE-005: weightGradOut.shape <- weight.shape
+# - C-SHAPE-006: softmaxOptional.shape <- grad.shape, weight.shape
+# - C-SHAPE-007: logitsMaxOptional.shape <- grad.shape
+# - C-SHAPE-008: sumExpLogitsOptional.shape <- grad.shape
+# - IMPLICIT-RANGE-grad: grad.value_range <- grad.dtype (隐式)
+# - IMPLICIT-RANGE-input: input.value_range <- input.dtype (隐式)
+# - IMPLICIT-RANGE-weight: weight.value_range <- weight.dtype (隐式)
+# - IMPLICIT-RANGE-targetMask: targetMask.value_range <- targetMask.dtype (隐式)
+# - IMPLICIT-RANGE-maskedTarget: maskedTarget.value_range <- maskedTarget.dtype (隐式)
+# - IMPLICIT-RANGE-labelSmoothing: labelSmoothing.value_range <- labelSmoothing.dtype (隐式)
+# - IMPLICIT-VALUE-labelSmoothing: labelSmoothing.value <- labelSmoothing.value_range (隐式)
+# - IMPLICIT-RANGE-logitsMaxOptional: logitsMaxOptional.value_range <- logitsMaxOptional.dtype (隐式)
+# - IMPLICIT-RANGE-sumExpLogitsOptional: sumExpLogitsOptional.value_range <- sumExpLogitsOptional.dtype (隐式)
+# - IMPLICIT-RANGE-softmaxOptional: softmaxOptional.value_range <- softmaxOptional.dtype (隐式)
+# - C-DTYPE-001: weight.dtype <- input.dtype
+# - C-DTYPE-002: inputGradOut.dtype <- input.dtype
+# - C-DTYPE-003: weightGradOut.dtype <- weight.dtype
+
+solver:
+  strategy: topological
+  
+  # ========== 锚点因子 ==========
+  # 定义：入度为0的因子，无依赖，可独立随机采样
+  anchors:
+    # 类型锚点
+    - grad.dtype
+    - input.dtype
+    - labelSmoothing.dtype
+    - logitsMaxOptional.dtype
+    - maskedTarget.dtype
+    - softmaxOptional.dtype
+    - sumExpLogitsOptional.dtype
+    - targetMask.dtype
+    # 固定值因子（无依赖）
+    - grad.dimensions
+    - grad.exist
+    - grad.format
+    - input.dimensions
+    - input.exist
+    - input.format
+    - inputGradOut.dimensions
+    - inputGradOut.exist
+    - inputGradOut.format
+    - labelSmoothing.exist
+    - logitsMaxOptional.dimensions
+    - logitsMaxOptional.exist
+    - logitsMaxOptional.format
+    - maskedTarget.dimensions
+    - maskedTarget.exist
+    - maskedTarget.format
+    - softmaxOptional.dimensions
+    - softmaxOptional.exist
+    - softmaxOptional.format
+    - sumExpLogitsOptional.dimensions
+    - sumExpLogitsOptional.exist
+    - sumExpLogitsOptional.format
+    - targetMask.dimensions
+    - targetMask.exist
+    - targetMask.format
+    - weight.dimensions
+    - weight.exist
+    - weight.format
+    - weightGradOut.dimensions
+    - weightGradOut.exist
+    - weightGradOut.format
+  
+  # ========== 推导顺序 ==========
+  derivation_order:
+    # Level 0: 锚点因子（无依赖，可独立采样）
+    level_0:
+      - grad.dimensions
+      - grad.dtype
+      - grad.exist
+      - grad.format
+      - input.dimensions
+      - input.dtype
+      - input.exist
+      - input.format
+      - inputGradOut.dimensions
+      - inputGradOut.exist
+      - inputGradOut.format
+      - labelSmoothing.dtype
+      - labelSmoothing.exist
+      - logitsMaxOptional.dimensions
+      - logitsMaxOptional.dtype
+      - logitsMaxOptional.exist
+      - logitsMaxOptional.format
+      - maskedTarget.dimensions
+      - maskedTarget.dtype
+      - maskedTarget.exist
+      - maskedTarget.format
+      - softmaxOptional.dimensions
+      - softmaxOptional.dtype
+      - softmaxOptional.exist
+      - softmaxOptional.format
+      - sumExpLogitsOptional.dimensions
+      - sumExpLogitsOptional.dtype
+      - sumExpLogitsOptional.exist
+      - sumExpLogitsOptional.format
+      - targetMask.dimensions
+      - targetMask.dtype
+      - targetMask.exist
+      - targetMask.format
+      - weight.dimensions
+      - weight.exist
+      - weight.format
+      - weightGradOut.dimensions
+      - weightGradOut.exist
+      - weightGradOut.format
+    # Level 1: 从前面层级推导
+    #   - grad.shape <- [grad.dimensions]
+    #   - grad.value_range <- [grad.dtype]
+    #   - input.value_range <- [input.dtype]
+    #   - inputGradOut.dtype <- [input.dtype]
+    #   - labelSmoothing.value_range <- [labelSmoothing.dtype]
+    #   ... (+8 more)
+    level_1:
+      - grad.shape
+      - grad.value_range
+      - input.value_range
+      - inputGradOut.dtype
+      - labelSmoothing.value_range
+      - logitsMaxOptional.value_range
+      - maskedTarget.value_range
+      - softmaxOptional.value_range
+      - sumExpLogitsOptional.value_range
+      - targetMask.shape
+      - targetMask.value_range
+      - weight.dtype
+      - weight.shape
+    # Level 2: 从前面层级推导
+    #   - input.shape <- [grad.shape, weight.shape]
+    #   - inputGradOut.shape <- [grad.shape, weight.shape]
+    #   - labelSmoothing.value <- [labelSmoothing.value_range]
+    #   - logitsMaxOptional.shape <- [grad.shape]
+    #   - maskedTarget.shape <- [grad.shape]
+    #   ... (+5 more)
+    level_2:
+      - input.shape
+      - inputGradOut.shape
+      - labelSmoothing.value
+      - logitsMaxOptional.shape
+      - maskedTarget.shape
+      - softmaxOptional.shape
+      - sumExpLogitsOptional.shape
+      - weight.value_range
+      - weightGradOut.dtype
+      - weightGradOut.shape
+
+# ========== 隐式依赖说明 ==========
+# 
+# 隐式约束由 generate_implicit_constraints.py 自动生成，
+# 描述参数内部属性的推导关系。
+# 
+#   grad.shape <- grad.dimensions  (IMPLICIT-SHAPE-grad: 根据dimensions生成grad.shape（锚点: [BT]）)
+#   weight.shape <- weight.dimensions  (IMPLICIT-SHAPE-weight: 根据dimensions生成weight.shape（锚点: [V, H]）)
+#   targetMask.shape <- targetMask.dimensions  (IMPLICIT-SHAPE-targetMask: 根据dimensions生成targetMask.shape)
+#   grad.value_range <- grad.dtype  (IMPLICIT-RANGE-grad: 根据dtype选择grad.value_range)
+#   input.value_range <- input.dtype  (IMPLICIT-RANGE-input: 根据dtype选择input.value_range)
+#   weight.value_range <- weight.dtype  (IMPLICIT-RANGE-weight: 根据dtype选择weight.value_range)
+#   targetMask.value_range <- targetMask.dtype  (IMPLICIT-RANGE-targetMask: 根据dtype选择targetMask.value_range)
+#   maskedTarget.value_range <- maskedTarget.dtype  (IMPLICIT-RANGE-maskedTarget: 根据dtype选择maskedTarget.value_range)
+#   labelSmoothing.value_range <- labelSmoothing.dtype  (IMPLICIT-RANGE-labelSmoothing: 根据dtype选择labelSmoothing.value_range)
+#   labelSmoothing.value <- labelSmoothing.value_range  (IMPLICIT-VALUE-labelSmoothing: 根据value_range生成labelSmoothing.value)
+#   logitsMaxOptional.value_range <- logitsMaxOptional.dtype  (IMPLICIT-RANGE-logitsMaxOptional: 根据dtype选择logitsMaxOptional.value_range)
+#   sumExpLogitsOptional.value_range <- sumExpLogitsOptional.dtype  (IMPLICIT-RANGE-sumExpLogitsOptional: 根据dtype选择sumExpLogitsOptional.value_range)
+#   softmaxOptional.value_range <- softmaxOptional.dtype  (IMPLICIT-RANGE-softmaxOptional: 根据dtype选择softmaxOptional.value_range)
+# 
+# ========== 依赖图说明 ==========
+# 
+# 类型依赖图：
+#   grad.shape <- grad.dimensions  (IMPLICIT-SHAPE-grad)
+#   weight.shape <- weight.dimensions  (IMPLICIT-SHAPE-weight)
+#   targetMask.shape <- targetMask.dimensions  (IMPLICIT-SHAPE-targetMask)
+#   input.shape <- grad.shape, weight.shape  (C-SHAPE-001)
+#   maskedTarget.shape <- grad.shape  (C-SHAPE-003)
+#   inputGradOut.shape <- grad.shape, weight.shape  (C-SHAPE-004)
+#   weightGradOut.shape <- weight.shape  (C-SHAPE-005)
+#   softmaxOptional.shape <- grad.shape, weight.shape  (C-SHAPE-006)
+#   logitsMaxOptional.shape <- grad.shape  (C-SHAPE-007)
+#   sumExpLogitsOptional.shape <- grad.shape  (C-SHAPE-008)
+#   grad.value_range <- grad.dtype  (IMPLICIT-RANGE-grad)
+#   input.value_range <- input.dtype  (IMPLICIT-RANGE-input)
+#   weight.value_range <- weight.dtype  (IMPLICIT-RANGE-weight)
+#   targetMask.value_range <- targetMask.dtype  (IMPLICIT-RANGE-targetMask)
+#   maskedTarget.value_range <- maskedTarget.dtype  (IMPLICIT-RANGE-maskedTarget)
+#   labelSmoothing.value_range <- labelSmoothing.dtype  (IMPLICIT-RANGE-labelSmoothing)
+#   labelSmoothing.value <- labelSmoothing.value_range  (IMPLICIT-VALUE-labelSmoothing)
+#   logitsMaxOptional.value_range <- logitsMaxOptional.dtype  (IMPLICIT-RANGE-logitsMaxOptional)
+#   sumExpLogitsOptional.value_range <- sumExpLogitsOptional.dtype  (IMPLICIT-RANGE-sumExpLogitsOptional)
+#   softmaxOptional.value_range <- softmaxOptional.dtype  (IMPLICIT-RANGE-softmaxOptional)
+#   weight.dtype <- input.dtype  (C-DTYPE-001)
+#   inputGradOut.dtype <- input.dtype  (C-DTYPE-002)
+#   weightGradOut.dtype <- weight.dtype  (C-DTYPE-003)
+# 
+# 形状依赖图：
+#   grad.shape <- grad.dimensions  (IMPLICIT-SHAPE-grad)
+#   weight.shape <- weight.dimensions  (IMPLICIT-SHAPE-weight)
+#   targetMask.shape <- targetMask.dimensions  (IMPLICIT-SHAPE-targetMask)
+#   input.shape <- grad.shape, weight.shape  (C-SHAPE-001)
+#   maskedTarget.shape <- grad.shape  (C-SHAPE-003)
+#   inputGradOut.shape <- grad.shape, weight.shape  (C-SHAPE-004)
+#   weightGradOut.shape <- weight.shape  (C-SHAPE-005)
+#   softmaxOptional.shape <- grad.shape, weight.shape  (C-SHAPE-006)
+#   logitsMaxOptional.shape <- grad.shape  (C-SHAPE-007)
+#   sumExpLogitsOptional.shape <- grad.shape  (C-SHAPE-008)

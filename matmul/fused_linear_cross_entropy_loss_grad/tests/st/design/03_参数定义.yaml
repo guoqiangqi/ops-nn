@@ -1,0 +1,145 @@
+# fused_linear_cross_entropy_loss_grad 参数定义
+# 真值源: docs/spec.yaml + docs/aclnnFusedLinearCrossEntropyLossGrad.md
+# spec 输入名 x 对应算子参数名 input（见 spec shape_constraints.notes）
+# 1D 输入（grad/targetMask/maskedTarget/logitsMaxOptional/sumExpLogitsOptional）实际 rank=1
+
+aclnn_name: "aclnnFusedLinearCrossEntropyLossGrad"
+
+parameters:
+# ── 必选 Tensor 输入 ──
+
+# grad: 损失对 logits 的梯度，FLOAT32，1D [BT]
+- name: "grad"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1]
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 5], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-5, -2], [-1, 1], [-0.01, 0.01], [-5, 5], [0, 0], ["+0", "+0"], ["-0", "-0"], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+
+# input (spec 名 x): linear 层输入，FLOAT16/BFLOAT16，2D [BT, H]
+- name: "input"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [2]
+  dtype_with_ranges:
+    - dtype: "float16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 5], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-5, -2], [-1, 1], [-0.01, 0.01], [-5, 5], [0, 0], ["+0", "+0"], ["-0", "-0"], [-65504.0, 65504.0], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+    - dtype: "bfloat16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 5], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-5, -2], [-1, 1], [-0.01, 0.01], [-5, 5], [0, 0], ["+0", "+0"], ["-0", "-0"], [-3.3895313892515355e+38, 3.3895313892515355e+38], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+
+# weight: linear 层权重，FLOAT16/BFLOAT16，2D [V, H]
+- name: "weight"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [2]
+  dtype_with_ranges:
+    - dtype: "float16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 5], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-5, -2], [-1, 1], [-0.01, 0.01], [-5, 5], [0, 0], ["+0", "+0"], ["-0", "-0"], [-65504.0, 65504.0], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+    - dtype: "bfloat16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 5], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-5, -2], [-1, 1], [-0.01, 0.01], [-5, 5], [0, 0], ["+0", "+0"], ["-0", "-0"], [-3.3895313892515355e+38, 3.3895313892515355e+38], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+
+# targetMask: 目标掩码，BOOL/UINT8，1D
+# bool 时 shape[0]==BT；uint8 时 shape[0]*8>=BT（每 bit 代表 1 个布尔值）
+- name: "targetMask"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1]
+  dtype_with_ranges:
+    - dtype: "bool"
+      value_range: [[0, 1], [0, 0], [1, 1]]
+    - dtype: "uint8"
+      value_range: [[0, 1], [0, 0], [1, 1], [0, 255]]
+
+# maskedTarget: 掩码后的目标索引，INT32/INT64，1D [BT]
+# 值为局部词汇表索引 [0, V-1]
+- name: "maskedTarget"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1]
+  dtype_with_ranges:
+    - dtype: "int32"
+      value_range: [[0, 1], [1, 2], [2, 10], [10, 127], [0, 127], [0, 0]]
+    - dtype: "int64"
+      value_range: [[0, 1], [1, 2], [2, 10], [10, 127], [0, 127], [0, 0]]
+
+# ── 标量属性 ──
+
+# labelSmoothing: 标签平滑系数，FLOAT32，当前仅支持 0.0
+- name: "labelSmoothing"
+  type: "float32"
+  required: true
+  io_type: "input"
+  is_enum: false
+  dtype_with_values:
+    - dtype: "float32"
+      value_range: [[0, 0]]
+
+# ── 可选 Tensor 输入 ──
+
+# logitsMaxOptional: 全局 logits 最大值，FLOAT32，1D [BT]，省显存分支必填
+- name: "logitsMaxOptional"
+  type: "aclTensor"
+  required: false
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1]
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 5], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-5, -2], [-1, 1], [-5, 5], [0, 0], ["+0", "+0"], ["-0", "-0"], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+
+# sumExpLogitsOptional: exp 求和，FLOAT32，1D [BT]，省显存分支必填
+- name: "sumExpLogitsOptional"
+  type: "aclTensor"
+  required: false
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1]
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [10, 100], [0, 1], [0, 10], [0, 0], ["+0", "+0"], ["-0", "-0"], ["inf", "inf"], ["nan", "nan"]]
+
+# softmaxOptional: 预计算 softmax 矩阵，FLOAT32，2D [BT, V]，高性能分支必填
+- name: "softmaxOptional"
+  type: "aclTensor"
+  required: false
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [2]
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [0, 1], [1, 2], [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-1, 1], [-5, 5], [0, 0], ["+0", "+0"], ["-0", "-0"], ["inf", "inf"], ["-inf", "-inf"], ["nan", "nan"]]
+
+# ── 输出 Tensor ──
+
+# inputGradOut: input 的梯度，与 input 同 dtype，2D [BT, H]
+- name: "inputGradOut"
+  type: "aclTensor"
+  required: true
+  io_type: "output"
+  format: ["ND"]
+  dimensions: [2]
+  dtype_with_ranges:
+    - dtype: "float16"
+    - dtype: "bfloat16"
+
+# weightGradOut: weight 的梯度，与 weight 同 dtype，2D [V, H]
+- name: "weightGradOut"
+  type: "aclTensor"
+  required: true
+  io_type: "output"
+  format: ["ND"]
+  dimensions: [2]
+  dtype_with_ranges:
+    - dtype: "float16"
+    - dtype: "bfloat16"
