@@ -46,6 +46,19 @@ inline bool IsCompatibleMultipleDim(const int64_t lhs, const int64_t rhs, const 
     return lhs == multiple * rhs;
 }
 
+inline bool TryGetKnownElementNum(const gert::Shape& shape, int64_t& element_num)
+{
+    element_num = 1;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        const int64_t dim = shape.GetDim(i);
+        if (IsUnknownDim(dim)) {
+            return false;
+        }
+        element_num *= dim;
+    }
+    return true;
+}
+
 } // namespace
 
 namespace ops {
@@ -169,30 +182,27 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
 
         if (!weight_unknown_rank) {
             const size_t weight_rank = weight_shape->GetDimNum();
-            if (weight_rank != grad_y_rank) {
-                OP_LOGE(context->GetNodeName(),
-                        "Invalid weight rank: weight rank(%zu) must be equal to "
-                        "grad_y rank(%zu).",
-                        weight_rank, grad_y_rank);
+            if (weight_rank == 0U) {
+                OP_LOGE(context->GetNodeName(), "Invalid weight rank: weight must have at least one dimension.");
                 return ge::GRAPH_FAILED;
             }
 
+            int64_t weight_numel = 1;
+            int64_t total_rows = 1;
+            const bool weight_numel_known = TryGetKnownElementNum(*weight_shape, weight_numel);
+            bool total_rows_known = true;
             for (size_t i = 0; i + 1U < grad_y_rank; ++i) {
-                const int64_t weight_dim = weight_shape->GetDim(i);
-                const int64_t grad_y_dim = grad_y_shape->GetDim(i);
-                if (!IsCompatibleDim(weight_dim, grad_y_dim)) {
-                    OP_LOGE(context->GetNodeName(),
-                            "Shape mismatch: weight.shape[%zu](%lld) must be equal to "
-                            "grad_y.shape[%zu](%lld).",
-                            i, static_cast<long long>(weight_dim), i, static_cast<long long>(grad_y_dim));
-                    return ge::GRAPH_FAILED;
+                const int64_t dim = grad_y_shape->GetDim(i);
+                if (IsUnknownDim(dim)) {
+                    total_rows_known = false;
+                    break;
                 }
+                total_rows *= dim;
             }
-
-            const int64_t weight_last_dim = weight_shape->GetDim(last_dim_index);
-            if (!IsUnknownDim(weight_last_dim) && weight_last_dim != 1) {
-                OP_LOGE(context->GetNodeName(), "Invalid weight last dimension: weight.shape[-1](%lld) must be 1.",
-                        static_cast<long long>(weight_last_dim));
+            if (weight_numel_known && total_rows_known && weight_numel != total_rows) {
+                OP_LOGE(context->GetNodeName(),
+                        "Invalid weight element count: weight numel(%lld) must equal total rows(%lld).",
+                        static_cast<long long>(weight_numel), static_cast<long long>(total_rows));
                 return ge::GRAPH_FAILED;
             }
         }

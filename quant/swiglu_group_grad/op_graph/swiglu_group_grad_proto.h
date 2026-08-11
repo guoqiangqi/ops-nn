@@ -14,9 +14,9 @@
  *
  * IR definition:
  *   Required inputs:  grad_y (T,H)/(B,S,H), x (T,2H)/(B,S,2H)
- *   Optional inputs:  weight (T,1)/(B,S,1) FP32, y_origin (T,H)/(B,S,H), group_index (G,) INT64
+ *   Optional inputs:  weight (numel=T or B*S) FP32, y_origin (T,H)/(B,S,H), group_index (G,) INT64
  *   Required output:  grad_x (T,2H)/(B,S,2H)
- *   Optional output:  grad_weight (T,1)/(B,S,1) FP32
+ *   Optional output:  grad_weight (same shape as weight) FP32
  *   Attribute:        clamp_limit (Float, default=0 → no clamp)
  */
 
@@ -34,7 +34,8 @@ namespace ge {
 * @li grad_y: A required 2D or 3D Tensor of shape (..., H). Must be one of: bfloat16, float16, float32.
 * @li x: A required Tensor of shape (..., 2H) and the same rank as grad_y.
  *     Must be one of: bfloat16, float16, float32.
- * @li weight: An optional Tensor of shape (..., 1) with dtype float32. MoE top-k routing weight.
+ * @li weight: An optional non-scalar Tensor with dtype float32 whose element count equals the product of
+ *     grad_y's leading dimensions. MoE top-k routing weight.
  *     It must be provided together with y_origin.
  * @li y_origin: An optional Tensor of shape (..., H) with same dtype as grad_y. Forward output y,
  *     including weight multiplication when weight is present.
@@ -44,7 +45,7 @@ namespace ge {
 * @par Outputs:
 * two outputs, including:
 * @li grad_x: A required Tensor of shape (..., 2H) with same dtype as grad_y. Gradient of x.
-* @li grad_weight: An optional Tensor of shape (..., 1) with dtype float32. Gradient of weight.
+* @li grad_weight: An optional Tensor with the same shape as weight and dtype float32. Gradient of weight.
 
 * @par Attributes:
 * one attribute:

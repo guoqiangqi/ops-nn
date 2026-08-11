@@ -113,20 +113,18 @@ static inline bool CheckShape(const aclTensor* gradY, const aclTensor* x, const 
 
     if (weightOptional != nullptr) {
         auto weightShape = weightOptional->GetViewShape();
-        if (weightShape.GetDimNum() != inputRank) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional rank(%zu) must equal gradY rank(%zu).",
-                    weightShape.GetDimNum(), inputRank);
+        if (weightShape.GetDimNum() == 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional must have at least one dimension.");
             return false;
         }
+        int64_t totalRows = 1;
         for (size_t i = 0; i < lastDim; ++i) {
-            if (weightShape.GetDim(i) != gradYShape.GetDim(i)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional.shape[%zu]=%ld != gradY.shape[%zu]=%ld", i,
-                        weightShape.GetDim(i), i, gradYShape.GetDim(i));
-                return false;
-            }
+            totalRows *= gradYShape.GetDim(i);
         }
-        if (weightShape.GetDim(lastDim) != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional.shape[-1]=%ld != 1", weightShape.GetDim(lastDim));
+        const int64_t weightNumel = weightShape.GetShapeSize();
+        if (weightNumel != totalRows) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional numel(%ld) must equal total rows(%ld).", weightNumel,
+                    totalRows);
             return false;
         }
         OP_CHECK_SHAPE_NOT_EQUAL(gradWeightOutOptional, weightOptional, return false);

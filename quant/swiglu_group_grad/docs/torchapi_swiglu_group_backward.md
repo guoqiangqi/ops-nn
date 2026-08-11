@@ -69,7 +69,7 @@ torch.ops.cann_ops_nn.swiglu_group_backward(
 | --- | --- | --- | --- | --- | --- |
 | `grad_output`| Tensor | 必选 | 上游梯度。 | `torch.float16`、`torch.bfloat16`、`torch.float32`| 2维或3维 |
 | `x`| Tensor | 必选 | 前向输入，包含 gate 和 up 分支。 | `torch.float16`、`torch.bfloat16`、`torch.float32`| 2维或3维，最后一维为 `2 * grad_output.shape[-1]`|
-| `weight`| Tensor | 可选 | MoE top-k路由权重，缺省视作全1。 | `torch.float32`| 与`grad_output`前导维度一致，最后一维为1 |
+| `weight`| Tensor | 可选 | MoE top-k路由权重，缺省视作全1。 | `torch.float32`| 非标量 Tensor，元素个数等于`grad_output`前导维度的乘积 |
 | `y_origin`| Tensor | 可选 | 前向输出 y，weight存在时y已乘该权重。 | 与`grad_output`相同 | 与`grad_output`相同 |
 | `group_index`| Tensor | 可选 | 各分组token数量索引，缺省视作全部行有效。 | `torch.int64`| 1维 |
 | `clamp_limit`| float | 可选 | 截断门限，默认`0.0`表示不clamp。 | - | - |
@@ -86,6 +86,7 @@ torch.ops.cann_ops_nn.swiglu_group_backward(
 - 该接口支持单算子模式和TorchAir图模式调用。
 - `grad_output`、`x`、`weight`、`y_origin`、`group_index`均需为NPU Tensor；可选Tensor可以传`None`。
 - `weight`和`y_origin`必须同时提供或同时为空。
+- `weight`支持`[T]`、`[T, 1]`、`[B, S]`、`[B, S, 1]`等形态，`grad_weight`保持相同shape。
 - `grad_output`与`x`的前导维度必须一致，且二者均为2维或3维Tensor。
 - `x.shape[-1]`必须等于`2 * grad_output.shape[-1]`。
 - `group_index`非空时必须是一维非空Tensor（G > 0）。

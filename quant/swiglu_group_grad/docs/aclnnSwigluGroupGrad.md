@@ -167,10 +167,10 @@ aclnnStatus aclnnSwigluGroupGrad(
       <td>weightOptional（aclTensor*）</td>
       <td>输入（可选）</td>
       <td>MoE权重张量。</td>
-      <td><ul><li>shape=[T, 1]或[B, S, 1]。</li><li>必须与yOriginOptional同时提供。</li></ul></td>
+      <td><ul><li>必须为非标量Tensor，元素个数为T或B×S；支持[T]、[T, 1]、[B, S]、[B, S, 1]等shape。</li><li>必须与yOriginOptional同时提供。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
-      <td>2或3 ([T, 1]或[B, S, 1])</td>
+      <td>大于等于1</td>
       <td>√</td>
     </tr>
     <tr>
@@ -217,10 +217,10 @@ aclnnStatus aclnnSwigluGroupGrad(
       <td>gradWeightOutOptional（aclTensor*）</td>
       <td>输出（可选）</td>
       <td>权重梯度张量。</td>
-      <td><ul><li>当weightOptional和yOriginOptional同时提供时输出。</li><li>shape=[T, 1]或[B, S, 1]。</li></ul></td>
+      <td><ul><li>当weightOptional和yOriginOptional同时提供时输出。</li><li>shape与weightOptional相同。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
-      <td>2或3 ([T, 1]或[B, S, 1])</td>
+      <td>与weightOptional相同</td>
       <td>√</td>
     </tr>
     <tr>
@@ -317,7 +317,7 @@ aclnnStatus aclnnSwigluGroupGrad(
 - H必须大于0。
 - x最后一维必须为偶数（2H），gradY最后一维为H，与x最后一维的一半对应。
 - gradY与x的前导维度必须一致，且二者均为二维或三维Tensor。
-- weightOptional与yOriginOptional必须同时提供或同时为空；weightOptional的前导维度需与gradY一致，且最后一维为1；yOriginOptional的shape需与gradY一致。
+- weightOptional与yOriginOptional必须同时提供或同时为空；weightOptional必须为非标量Tensor，元素个数等于gradY前导维度的乘积；yOriginOptional的shape需与gradY一致。
 - groupIndexOptional非空时必须是一维非空Tensor。
 - gradY、x、yOriginOptional、gradXOut数据类型必须一致（FLOAT、FLOAT16或BFLOAT16）。
 - weightOptional、gradWeightOut必须为FLOAT类型。
