@@ -24,11 +24,12 @@
  *   - FP16/BF16 路径: Cast 到 FP32 计算后 Cast 回原精度 (REQ-8.1)
  *
  * 模板参数：
- *   - T: 数据类型 (half / float / bfloat16_t)
+ *   - T: 数据类型 (half / float / bfloat16_t)，由 DTYPE_GRADIENTS 宏注入
  *   - BUFFER_MODE: 缓冲模式 (0=单缓冲, 1=双缓冲)
  *
- * 全量覆盖（迭代三完成）：6 个 TilingKey 组合
- *   T=half/float/bfloat16_t, BUFFER_MODE=0/1
+ * dtype 由 def 文件 .DataType(...) 声明驱动，构建系统通过 DTYPE_GRADIENTS 宏
+ * 自动展开为 half/float/bfloat16_t。
+ * 编译变体：3 种 dtype × 2 种 BUFFER_MODE = 6 个 kernel 变体
  */
 
 #ifndef SOFTSIGN_GRAD_H
