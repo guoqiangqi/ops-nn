@@ -92,12 +92,15 @@ public:
         uint64_t scaleBufSize = CeilAlign(baseNBlockSize_ * sizeof(uint8_t), UB_BLOCK_SIZE);
 
         // === Init buffers ===
+        // Phase1 uses x0TBuf; Phase2 uses inQueueX0 with DOUBLE_BUFFER for pipeline overlap
         pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, xBufSize);
         pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, xBufSize);
         if (hasX0_ != 0) {
             pPipe->InitBuffer(inQueueX0, DOUBLE_BUFFER_NUM, xBufSize);
+            pPipe->InitBuffer(x0TBuf, xBufSize);
         } else {
             pPipe->InitBuffer(inQueueX0, 1, UB_BLOCK_SIZE);
+            pPipe->InitBuffer(x0TBuf, UB_BLOCK_SIZE);
         }
         if (betaFlag_ != 0) {
             pPipe->InitBuffer(inQueueGammabeta, DOUBLE_BUFFER_NUM,
@@ -246,18 +249,14 @@ private:
 
             LocalTensor<T_X> x0Local;
             if (hasX0_ != 0) {
-                x0Local = inQueueX0.AllocTensor<T_X>();
+                x0Local = x0TBuf.Get<T_X>();
                 DataCopyPad(x0Local, x0Gm[xGmOffset1], xDataCopyExtParams, padParams);
-                inQueueX0.EnQue<T_X>(x0Local);
-                x0Local = inQueueX0.DeQue<T_X>();
+                PipeBarrier<PIPE_MTE2>();
             }
 
             MainBlockSquareVF(x1Local, x2Local, xFp32Tmp, baseN_, hasX0_ != 0 ? &x0Local : nullptr);
             inQueueX1.FreeTensor(x1Local);
             inQueueX2.FreeTensor(x2Local);
-            if (hasX0_ != 0) {
-                inQueueX0.FreeTensor(x0Local);
-            }
 
             // Step2: Load fold tile, compute (x1Fold+x2Fold)² and accumulate to xFp32Tmp, then Free
             if (r < mainFoldCount_) {
@@ -274,18 +273,14 @@ private:
 
                 LocalTensor<T_X> x0FoldLocal;
                 if (hasX0_ != 0) {
-                    x0FoldLocal = inQueueX0.AllocTensor<T_X>();
+                    x0FoldLocal = x0TBuf.Get<T_X>();
                     DataCopyPad(x0FoldLocal, x0Gm[xGmOffset2], xFoldDataCopyExtParams, padParams);
-                    inQueueX0.EnQue<T_X>(x0FoldLocal);
-                    x0FoldLocal = inQueueX0.DeQue<T_X>();
+                    PipeBarrier<PIPE_MTE2>();
                 }
 
                 FoldBlockSquareAddVF(x1FoldLocal, x2FoldLocal, xFp32Tmp, baseN_, hasX0_ != 0 ? &x0FoldLocal : nullptr);
                 inQueueX1.FreeTensor(x1FoldLocal);
                 inQueueX2.FreeTensor(x2FoldLocal);
-                if (hasX0_ != 0) {
-                    inQueueX0.FreeTensor(x0FoldLocal);
-                }
             } else if (r == mainFoldCount_ && foldTail_ > 0) {
                 xFoldDataCopyExtParams.blockLen = foldTail_ * sizeof(T_X);
                 LocalTensor<T_X> x1FoldLocal = inQueueX1.AllocTensor<T_X>();
@@ -300,19 +295,15 @@ private:
 
                 LocalTensor<T_X> x0FoldLocal;
                 if (hasX0_ != 0) {
-                    x0FoldLocal = inQueueX0.AllocTensor<T_X>();
+                    x0FoldLocal = x0TBuf.Get<T_X>();
                     DataCopyPad(x0FoldLocal, x0Gm[xGmOffset2], xFoldDataCopyExtParams, padParams);
-                    inQueueX0.EnQue<T_X>(x0FoldLocal);
-                    x0FoldLocal = inQueueX0.DeQue<T_X>();
+                    PipeBarrier<PIPE_MTE2>();
                 }
 
                 FoldBlockSquareAddVF(x1FoldLocal, x2FoldLocal, xFp32Tmp, foldTail_,
                                      hasX0_ != 0 ? &x0FoldLocal : nullptr);
                 inQueueX1.FreeTensor(x1FoldLocal);
                 inQueueX2.FreeTensor(x2FoldLocal);
-                if (hasX0_ != 0) {
-                    inQueueX0.FreeTensor(x0FoldLocal);
-                }
             }
             // reduce sum
             NormCommon::NormCommonRegbase::CalculateReduceSum(xFp32Tmp, xFp32Tmp, binaryAddBuf, baseN_,
@@ -502,6 +493,7 @@ private:
     TQue<QuePosition::VECIN, 1> inQueueX1;
     TQue<QuePosition::VECIN, 1> inQueueX2;
     TQue<QuePosition::VECIN, 1> inQueueX0;
+    TBuf<TPosition::VECCALC> x0TBuf;
     TQue<QuePosition::VECIN, 1> inQueueGammabeta;
 
     LocalTensor<T_GAMMA> gammaLocal_;
