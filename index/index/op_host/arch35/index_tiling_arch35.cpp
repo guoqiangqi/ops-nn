@@ -38,7 +38,7 @@ constexpr uint32_t LIMIT_THREAD = 64;
 constexpr uint32_t MAX_THREAD = 512;
 constexpr uint32_t LIMIT_THREAD = 256;
 #endif
-constexpr int32_t DIM_2 = 2;
+constexpr int32_t DIM_2 = 2; 
 
 template <typename T>
 ge::graphStatus InitTilingData(gert::TilingContext* context, T*& tilingData)
