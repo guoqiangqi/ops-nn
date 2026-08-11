@@ -35,7 +35,7 @@ public:
 
 private:
     __aicore__ inline void LoadGamma();
-    __aicore__ inline void Prologue(const int64_t mi, const int64_t mfactor);
+    __aicore__ __attribute__((noinline)) void Prologue(const int64_t mi, const int64_t mfactor);
     __aicore__ inline void Compute(const int64_t mfactor);
     __aicore__ inline void Epilogue(const int64_t mi, const int64_t mfactor);
     __aicore__ inline void FusedDygXnormXmainTranspose(const LocalTensor<float>& dygTensor,
@@ -200,7 +200,7 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT
 }
 
 template <typename T, typename U, typename TilingDataT>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::Prologue(const int64_t mi,
+__aicore__ __attribute__((noinline)) void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::Prologue(const int64_t mi,
                                                                                  const int64_t mfactor)
 {
     int64_t offset = mi * MfactorBlockAligned;
