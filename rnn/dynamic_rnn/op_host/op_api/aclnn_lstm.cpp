@@ -537,6 +537,17 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
     return true;
 }
 
+static bool CheckTensorListFormat(const aclTensorList* tensorList, const char* tensorName)
+{
+    for (uint64_t i = 0; i < tensorList->Size(); i++) {
+        if (op::IsPrivateFormat((*tensorList)[i]->GetStorageFormat())) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s don't support private format.", tensorName);
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool CheckFormat(const aclTensor* input, const aclTensorList* params, bool train, const aclTensorList* hx,
                         const aclTensor* output, const aclTensor* hy, const aclTensor* cy, const aclTensorList* iOut,
                         const aclTensorList* jOut, const aclTensorList* fOut, const aclTensorList* oOut,
@@ -548,20 +559,12 @@ static bool CheckFormat(const aclTensor* input, const aclTensorList* params, boo
         return false;
     }
 
-    for (uint64_t i = 0; i < params->Size(); i++) {
-        if (op::IsPrivateFormat((*params)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "params don't support private format.");
-            return false;
-        }
+    if (!CheckTensorListFormat(params, "params")) {
+        return false;
     }
 
-    if (hx != nullptr) {
-        for (uint64_t i = 0; i < hx->Size(); i++) {
-            if (op::IsPrivateFormat((*hx)[i]->GetStorageFormat())) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hx don't support private format.");
-                return false;
-            }
-        }
+    if (hx != nullptr && !CheckTensorListFormat(hx, "hx")) {
+        return false;
     }
 
     if (op::IsPrivateFormat(output->GetStorageFormat())) {
@@ -580,53 +583,11 @@ static bool CheckFormat(const aclTensor* input, const aclTensorList* params, boo
     }
 
     if (train) {
-        for (size_t i = 0; i < iOut->Size(); i++) {
-            if (op::IsPrivateFormat((*iOut)[i]->GetStorageFormat())) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "iOut don't support private format.");
-                return false;
-            }
-        }
-
-        for (size_t i = 0; i < jOut->Size(); i++) {
-            if (op::IsPrivateFormat((*jOut)[i]->GetStorageFormat())) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "jOut don't support private format.");
-                return false;
-            }
-        }
-
-        for (size_t i = 0; i < fOut->Size(); i++) {
-            if (op::IsPrivateFormat((*fOut)[i]->GetStorageFormat())) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fOut don't support private format.");
-                return false;
-            }
-        }
-
-        for (size_t i = 0; i < oOut->Size(); i++) {
-            if (op::IsPrivateFormat((*oOut)[i]->GetStorageFormat())) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "oOut don't support private format.");
-                return false;
-            }
-        }
-
-        for (size_t i = 0; i < hOut->Size(); i++) {
-            if (op::IsPrivateFormat((*hOut)[i]->GetStorageFormat())) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hOut don't support private format.");
-                return false;
-            }
-        }
-
-        for (size_t i = 0; i < cOut->Size(); i++) {
-            if (op::IsPrivateFormat((*cOut)[i]->GetStorageFormat())) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cOut don't support private format.");
-                return false;
-            }
-        }
-
-        for (size_t i = 0; i < tanhCOut->Size(); i++) {
-            if (op::IsPrivateFormat((*tanhCOut)[i]->GetStorageFormat())) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "tanhCOut don't support private format.");
-                return false;
-            }
+        if (!CheckTensorListFormat(iOut, "iOut") || !CheckTensorListFormat(jOut, "jOut") ||
+            !CheckTensorListFormat(fOut, "fOut") || !CheckTensorListFormat(oOut, "oOut") ||
+            !CheckTensorListFormat(hOut, "hOut") || !CheckTensorListFormat(cOut, "cOut") ||
+            !CheckTensorListFormat(tanhCOut, "tanhCOut")) {
+            return false;
         }
     }
 
