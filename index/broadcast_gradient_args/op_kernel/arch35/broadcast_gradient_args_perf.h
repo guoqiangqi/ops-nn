@@ -46,39 +46,12 @@ public:
 
     __aicore__ inline void CopyInputAndPad(const LocalTensor<T>& inUb, const GlobalTensor<T>& inGm, int64_t inLen)
     {
-        DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-        DataCopyExtParams copyInParams;
-        copyInParams.blockCount = 1;
-        copyInParams.blockLen = 0;
-        copyInParams.srcStride = 0;
-        copyInParams.dstStride = 0;
-        if (inLen == tilingData_->maxRank) {
-            copyInParams.blockLen = inLen * sizeof(T);
-            if (copyInParams.blockLen > 0) {
-                DataCopyPad(inUb, inGm, copyInParams, padParams);
-            }
-        } else {
-            int64_t padOneNum = tilingData_->maxRank - inLen;
-            Duplicate<T>(inUb, 1, padOneNum);
-            int64_t alignOffset = (padOneNum + alignT - 1) / alignT * alignT;
-            int64_t setValueNum = alignOffset - padOneNum > inLen ? inLen : alignOffset - padOneNum;
-            for (int64_t i = 0; i < setValueNum; ++i) {
-                inUb.SetValue(padOneNum + i, inGm.GetValue(i));
-            }
-            int64_t remaining = inLen - setValueNum;
-            if (remaining > 0) {
-                constexpr int64_t ALIGN_32B = 32;
-                int64_t actualBlockLen = remaining * sizeof(T);
-                int64_t alignedBlockLen = (actualBlockLen + ALIGN_32B - 1) / ALIGN_32B * ALIGN_32B;
-                if (alignedBlockLen == actualBlockLen) {
-                    copyInParams.blockLen = actualBlockLen;
-                    DataCopyPad(inUb[alignOffset], inGm[setValueNum], copyInParams, padParams);
-                } else {
-                    for (int64_t i = 0; i < remaining; ++i) {
-                        inUb.SetValue(alignOffset + i, inGm.GetValue(setValueNum + i));
-                    }
-                }
-            }
+        int64_t padOneNum = tilingData_->maxRank - inLen;
+        for (int64_t i = 0; i < padOneNum; ++i) {
+            inUb.SetValue(i, 1);
+        }
+        for (int64_t i = 0; i < inLen; ++i) {
+            inUb.SetValue(padOneNum + i, inGm.GetValue(i));
         }
     }
 
@@ -197,28 +170,22 @@ public:
 
         CopyInputAndPad(x1Ub, this->x1Gm, tilingData_->x1Len);
         CopyInputAndPad(x2Ub, this->x2Gm, tilingData_->x2Len);
-        // 后续Vector计算依赖搬入完成
-        SetFlag<HardEvent::MTE2_V>(0);
-        WaitFlag<HardEvent::MTE2_V>(0);
-        // 后续Vector计算依赖Scalar结束
-        SetFlag<HardEvent::S_V>(4);
-        WaitFlag<HardEvent::S_V>(4);
 
-        __local_mem__ T* x1UbAddr = (__local_mem__ T*)x1Ub.GetPhyAddr();
-        __local_mem__ T* x2UbAddr = (__local_mem__ T*)x2Ub.GetPhyAddr();
-        __local_mem__ T* y1UbAddr = (__local_mem__ T*)y1Ub.GetPhyAddr();
-        __local_mem__ T* y2UbAddr = (__local_mem__ T*)y2Ub.GetPhyAddr();
-        __local_mem__ T* invalidFlagUbAddr = (__local_mem__ T*)invalidFlagUb.GetPhyAddr();
-        __local_mem__ T* equalFlagUbAddr = (__local_mem__ T*)equalFlagUb.GetPhyAddr();
+        T invalidFlag = 0;
+        T equalFlag = 0;
+        for (int64_t i = 0; i < tilingData_->maxRank; ++i) {
+            T x1Val = x1Ub.GetValue(i);
+            T x2Val = x2Ub.GetValue(i);
+            if ((x1Val != x2Val) && (x1Val != 1) && (x2Val != 1)) {
+                invalidFlag = 1;
+            }
+            if (x1Val != x2Val) {
+                equalFlag = 1;
+            }
+        }
+        assert(invalidFlag == 0, "Inputs x1 and x2 do not satisfy broadcasting rules !\n");
 
-        CheckInput(x1UbAddr, x2UbAddr, invalidFlagUbAddr, equalFlagUbAddr, tilingData_->maxRank);
-        // invalidFlagUb.GetValue Scalar操作依赖CheckInput VF计算完成
-        SetFlag<HardEvent::V_S>(1);
-        WaitFlag<HardEvent::V_S>(1);
-        assert(invalidFlagUb.GetValue(0) == 0, "Inputs x1 and x2 do not satisfy broadcasting rules !\n");
-
-        // 长度相同并且值完全相同，y1 y2为空
-        if ((tilingData_->x1Len == tilingData_->x2Len) && (equalFlagUb.GetValue(0) == 0)) {
+        if ((tilingData_->x1Len == tilingData_->x2Len) && (equalFlag == 0)) {
             y1ShapeUb.SetValue(SHAPE_DIM0_IDX, 0);
             y2ShapeUb.SetValue(SHAPE_DIM0_IDX, 0);
             SetFlag<HardEvent::S_MTE3>(2);
@@ -228,47 +195,41 @@ public:
             DataCopyPad(this->outShapeGm[SHAPE1_GM_IDX], y2ShapeUb, copyOutShapeParams);
             return;
         }
-        // 计算reduce轴
+
         int64_t y1Num = 0;
         int64_t y2Num = 0;
-        if constexpr (IsSameType<T, int64_t>::value) {
-            LocalTensor<int32_t> y1UbInt32 = y1Ub.template ReinterpretCast<int32_t>()[tilingData_->ubMaxRank];
-            LocalTensor<int32_t> y2UbInt32 = y2Ub.template ReinterpretCast<int32_t>()[tilingData_->ubMaxRank];
-            __local_mem__ int32_t* y1UbInt32Addr = (__local_mem__ int32_t*)y1UbInt32.GetPhyAddr();
-            __local_mem__ int32_t* y2UbInt32Addr = (__local_mem__ int32_t*)y2UbInt32.GetPhyAddr();
-            y1Num = CalcReduceAxes(x1UbAddr, y1UbInt32Addr, tilingData_->maxRank);
-            y2Num = CalcReduceAxes(x2UbAddr, y2UbInt32Addr, tilingData_->maxRank);
-            Cast(y1Ub, y1UbInt32, RoundMode::CAST_NONE, tilingData_->maxRank);
-            Cast(y2Ub, y2UbInt32, RoundMode::CAST_NONE, tilingData_->maxRank);
-        } else {
-            y1Num = CalcReduceAxes(x1UbAddr, y1UbAddr, tilingData_->maxRank);
-            y2Num = CalcReduceAxes(x2UbAddr, y2UbAddr, tilingData_->maxRank);
+        for (int64_t i = 0; i < tilingData_->maxRank; ++i) {
+            if (x1Ub.GetValue(i) == 1) {
+                y1Ub.SetValue(y1Num, static_cast<T>(i));
+                ++y1Num;
+            }
+            if (x2Ub.GetValue(i) == 1) {
+                y2Ub.SetValue(y2Num, static_cast<T>(i));
+                ++y2Num;
+            }
         }
 
-        SetFlag<HardEvent::V_MTE3>(3);
-        WaitFlag<HardEvent::V_MTE3>(3);
+        SetFlag<HardEvent::S_MTE3>(3);
+        WaitFlag<HardEvent::S_MTE3>(3);
 
         DataCopyExtParams copyOutY1Params;
         copyOutY1Params.blockCount = 1;
-        copyOutY1Params.blockLen = y1Num * sizeof(T);
+        copyOutY1Params.blockLen = (y1Num * sizeof(T) + this->blockSize - 1) / this->blockSize * this->blockSize;
         copyOutY1Params.srcStride = 0;
         copyOutY1Params.dstStride = 0;
 
         DataCopyExtParams copyOutY2Params;
         copyOutY2Params.blockCount = 1;
-        copyOutY2Params.blockLen = y2Num * sizeof(T);
+        copyOutY2Params.blockLen = (y2Num * sizeof(T) + this->blockSize - 1) / this->blockSize * this->blockSize;
         copyOutY2Params.srcStride = 0;
         copyOutY2Params.dstStride = 0;
-        if (copyOutY1Params.blockLen > 0) {
+        if (y1Num > 0) {
             DataCopyPad(this->y1Gm, y1Ub, copyOutY1Params);
         }
-        if (copyOutY2Params.blockLen > 0) {
+        if (y2Num > 0) {
             DataCopyPad(this->y2Gm, y2Ub, copyOutY2Params);
         }
 
-        // 设置输出shape
-        SetFlag<HardEvent::V_S>(2);
-        WaitFlag<HardEvent::V_S>(2);
         y1ShapeUb.SetValue(SHAPE_DIM0_IDX, y1Num);
         y2ShapeUb.SetValue(SHAPE_DIM0_IDX, y2Num);
         SetFlag<HardEvent::S_MTE3>(2);
