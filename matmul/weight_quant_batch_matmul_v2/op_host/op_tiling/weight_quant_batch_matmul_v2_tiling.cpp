@@ -178,7 +178,7 @@ void GetXWeightInputShape(WeightQuantBatchMatmulInfo& matmulInfo, const gert::St
     uint64_t weightLastDim = weightShape->GetOriginShape().GetDim(weightShapeLen - LAST_FIRST_DIM_INDEX);
     uint64_t weightFirstDim = weightShape->GetOriginShape().GetDim(weightShapeLen - LAST_SECOND_DIM_INDEX);
     if (matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 || matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ ||
-        matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ_C0_8 || matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
+        matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
         size_t weigthDimNum = weightShape->GetStorageShape().GetDimNum();
         matmulInfo.c0Size = weightShape->GetStorageShape().GetDim(weigthDimNum - 1);
     }
@@ -253,7 +253,6 @@ void WeightQuantBatchMatmulV2Tiling::ConfigureReuseScenarios()
         OP_LOGI(opName_, "The conversion of weight from fp32 to fp4 is completed.");
     }
     if (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 ||
-        matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ_C0_8 ||
         matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
         matmulInfoPtr_->bFormat = ge::FORMAT_FRACTAL_NZ;
         OP_LOGI(opName_, "The conversion of weight format from fractal_nz_c0_x to fractal_nz is completed.");
@@ -701,8 +700,7 @@ bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputP
                         antiQuantScaleShape->GetStorageShape().GetShapeSize() == 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Not yet support empty tensor"), return false);
     inputParams->bFormat = GetInputStorageFormat(context, 1);
-    if (inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 || inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_8 ||
-        inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
+    if (inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 || inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
         inputParams->bFormat = ge::FORMAT_FRACTAL_NZ;
     }
     OP_TILING_CHECK(inputParams->bFormat == ge::FORMAT_NULL,
