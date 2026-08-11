@@ -71,23 +71,12 @@ inline void SetChannelVectorOutputShape(gert::Shape* shape, int64_t c)
     shape->SetDimNum(1);
     shape->SetDim(0, c);
 }
-} // namespace
 
-static ge::graphStatus InferShape4BN3DTrainingReduce(gert::InferShapeContext* context)
+// 按 origin format 推 sum 的 shape。origin format 唯一确定通道轴位置与允许的 rank；
+// 不满足即失败，绝不按 shape 数值猜测通道轴。
+static ge::graphStatus InferSumShapeByOriginFormat(gert::InferShapeContext* context, const gert::Shape* xShape,
+                                                   ge::Format originFormat, gert::Shape* sumShape)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShape4BN3DTrainingReduce");
-
-    const gert::Shape* xShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
-    auto xDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
-
-    gert::Shape* sumShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, sumShape);
-    gert::Shape* squareSumShape = context->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, squareSumShape);
-
-    const ge::Format originFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(xDesc->GetOriginFormat()));
     const bool isUnknownRank = Ops::Base::IsUnknownRank(*xShape);
     const size_t xDimNum = xShape->GetDimNum();
 
@@ -97,16 +86,14 @@ static ge::graphStatus InferShape4BN3DTrainingReduce(gert::InferShapeContext* co
                         context->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
                         "The shape dim of input x must be 5 when the origin format of x is NDHWC"),
                     return ge::GRAPH_FAILED);
-        SetChannelVectorOutputShape(sumShape,
-                                    isUnknownRank ? UNKNOWN_DIM : xShape->GetDim(NDHWC_C_IDX));
+        SetChannelVectorOutputShape(sumShape, isUnknownRank ? UNKNOWN_DIM : xShape->GetDim(NDHWC_C_IDX));
     } else if (originFormat == FORMAT_NCDHW) {
         OP_CHECK_IF(!isUnknownRank && (xDimNum < NCDHW_MIN_RANK || xDimNum > NCDHW_MAX_RANK),
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                         context->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
                         "The shape dim of input x must be in the range of [2, 5] when the origin format of x is NCDHW"),
                     return ge::GRAPH_FAILED);
-        SetChannelVectorOutputShape(sumShape,
-                                    isUnknownRank ? UNKNOWN_DIM : xShape->GetDim(NCDHW_C_IDX));
+        SetChannelVectorOutputShape(sumShape, isUnknownRank ? UNKNOWN_DIM : xShape->GetDim(NCDHW_C_IDX));
     } else if (originFormat == FORMAT_NDC1HWC0) {
         // 与 canndev 的差异点：unknown rank 不再直接失败，而是输出 C1/C0 未知的私有形态。
         if (isUnknownRank) {
@@ -127,6 +114,27 @@ static ge::graphStatus InferShape4BN3DTrainingReduce(gert::InferShapeContext* co
                                    "NDHWC, NCDHW or NDC1HWC0");
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
+}
+} // namespace
+
+static ge::graphStatus InferShape4BN3DTrainingReduce(gert::InferShapeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShape4BN3DTrainingReduce");
+
+    const gert::Shape* xShape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    auto xDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+
+    gert::Shape* sumShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, sumShape);
+    gert::Shape* squareSumShape = context->GetOutputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, squareSumShape);
+
+    const ge::Format originFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(xDesc->GetOriginFormat()));
+    OP_CHECK_IF(InferSumShapeByOriginFormat(context, xShape, originFormat, sumShape) != ge::GRAPH_SUCCESS,
+                OP_LOGD(context->GetNodeName(), "InferSumShapeByOriginFormat failed"), return ge::GRAPH_FAILED);
 
     // 两个输出的 shape 恒一致。
     *squareSumShape = *sumShape;

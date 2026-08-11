@@ -313,15 +313,15 @@ int main(int argc, char* argv[])
     //   * channel-first（NCDHW）：R1 = N，A = C，R0 = product(dim2:)，每通道产出 1 个标量；
     //   * NDC1HWC0 [N,D,C1,H,W,C0]：R1 = N*D，A = C1，R0 = H*W*C0，每通道产出 C0 个标量，
     //     且 r0 内第 (r0 % C0) 个元素归属通道内的 c0 分量。
-    int64_t numN = 0;   // R1
-    int64_t numC = 0;   // A
-    int64_t numR0 = 1;  // R0
+    int64_t numN = 0;  // R1
+    int64_t numC = 0;  // A
+    int64_t numR0 = 1; // R0
     int64_t outPerChannel = 1;
     if (xFormat == FORMAT_NDC1HWC0) {
-        numN = xShape[0] * xShape[1];               // N * D
-        numC = xShape[2];                           // C1
-        numR0 = xShape[3] * xShape[4] * xShape[5];  // H * W * C0
-        outPerChannel = xShape[5];                  // C0
+        numN = xShape[0] * xShape[1];              // N * D
+        numC = xShape[2];                          // C1
+        numR0 = xShape[3] * xShape[4] * xShape[5]; // H * W * C0
+        outPerChannel = xShape[5];                 // C0
     } else {
         numN = xShape[0];
         numC = xShape[1];

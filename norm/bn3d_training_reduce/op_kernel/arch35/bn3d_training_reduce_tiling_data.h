@@ -46,7 +46,7 @@ struct BN3DTrainingReduceDenseChannelTilingData {
     uint64_t r0Factor;    // sub-R 分块的块大小（元素数，VL_FP32 整数倍）
     uint64_t numChunks;   // ceil(numR0 / r0Factor)
     uint64_t tailLen;     // numR0 - (numChunks - 1) * r0Factor，尾块有效长度
-    uint64_t numC0;       // 0：每通道输出 1 个标量；> 0：每通道输出 numC0 个标量（NDC1HWC0 的 C0）
+    uint64_t numC0; // 0：每通道输出 1 个标量；> 0：每通道输出 numC0 个标量（NDC1HWC0 的 C0）
 };
 
 #endif // _BN3D_TRAINING_REDUCE_TILING_DATA_H_

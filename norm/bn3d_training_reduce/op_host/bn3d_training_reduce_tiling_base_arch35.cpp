@@ -37,14 +37,10 @@ constexpr int64_t NDC1HWC0_H_IDX = 3;
 constexpr int64_t NDC1HWC0_W_IDX = 4;
 constexpr int64_t NDC1HWC0_C0_IDX = 5;
 
-const std::vector<ge::DataType> DTYPE_LIST = {ge::DataType::DT_FLOAT16, ge::DataType::DT_FLOAT,
-                                              ge::DataType::DT_BF16};
+const std::vector<ge::DataType> DTYPE_LIST = {ge::DataType::DT_FLOAT16, ge::DataType::DT_FLOAT, ge::DataType::DT_BF16};
 
 // 带溢出检查的 64 位乘法：溢出返回 false，绝不静默回绕。
-inline bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& out)
-{
-    return !__builtin_mul_overflow(lhs, rhs, &out);
-}
+inline bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& out) { return !__builtin_mul_overflow(lhs, rhs, &out); }
 } // namespace
 
 namespace optiling {
@@ -109,13 +105,25 @@ ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::GetShapeAttrsInfo()
 ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::ParseShapeByFormat()
 {
     const int64_t xDimNum = static_cast<int64_t>(xStorageShape_.GetDimNum());
-    auto storageFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(
-        context_->GetInputDesc(INPUT_X_INDEX)->GetStorageFormat()));
+    auto storageFormat = static_cast<ge::Format>(
+        ge::GetPrimaryFormat(context_->GetInputDesc(INPUT_X_INDEX)->GetStorageFormat()));
 
     if (storageFormat == FORMAT_NDC1HWC0) {
         return ParseNdc1hwc0Shape(xDimNum);
     }
+    if (storageFormat == FORMAT_NCHW || storageFormat == FORMAT_NCDHW) {
+        return ParseChannelFirstShape(xDimNum, storageFormat);
+    }
+    // ND / NDHWC 不是受支持的 storage format。
+    OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", ToString(storageFormat).c_str(),
+                               "NCDHW, NCHW or NDC1HWC0");
+    return ge::GRAPH_FAILED;
+}
 
+// channel-first（NCDHW / NCHW）：R1 = dim0（N），A = dim1（C），R0 = product(dim2:)。
+// 两种 format 只有允许的 rank 不同，归一化过程完全一致。
+ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::ParseChannelFirstShape(int64_t xDimNum, ge::Format storageFormat)
+{
     if (storageFormat == FORMAT_NCHW) {
         OP_CHECK_IF(
             xDimNum != NCHW_DIM_NUM,
@@ -128,11 +136,6 @@ ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::ParseShapeByFormat()
                         context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
                         "The shape dim of input x must be in the range of [2, 5] when the format of x is NCDHW"),
                     return ge::GRAPH_FAILED);
-    } else {
-        // ND / NDHWC 不是受支持的 storage format。
-        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", ToString(storageFormat).c_str(),
-                                   "NCDHW, NCHW or NDC1HWC0");
-        return ge::GRAPH_FAILED;
     }
 
     r1_ = xStorageShape_.GetDim(DIM_0);
@@ -160,11 +163,11 @@ ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::ParseShapeByFormat()
                         context_->GetNodeName(), "x", ToString(xStorageShape_).c_str(),
                         "Every spatial reduction dimension of input x must be positive when the C-dimension is not 0"),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(!CheckedMul(r0_, dim, r0_),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
-                                                          ToString(xStorageShape_).c_str(),
-                                                          "The product of spatial dimensions of input x overflows"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            !CheckedMul(r0_, dim, r0_),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape_).c_str(),
+                                                  "The product of spatial dimensions of input x overflows"),
+            return ge::GRAPH_FAILED);
     }
 
     // 元素总数必须在 64 位内可表达，避免后续字节数 / 偏移计算回绕。
@@ -182,11 +185,11 @@ ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::ParseShapeByFormat()
 // 后者依赖平台信息，故在 DoOpTiling 中校验——GetShapeAttrsInfo 早于 GetPlatformInfo 执行。
 ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::ParseNdc1hwc0Shape(int64_t xDimNum)
 {
-    OP_CHECK_IF(xDimNum != NDC1HWC0_DIM_NUM,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
-                    "The shape dim of input x must be 6 when the format of x is NDC1HWC0"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xDimNum != NDC1HWC0_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
+                                                 "The shape dim of input x must be 6 when the format of x is NDC1HWC0"),
+        return ge::GRAPH_FAILED);
 
     const int64_t dimN = xStorageShape_.GetDim(NDC1HWC0_N_IDX);
     const int64_t dimD = xStorageShape_.GetDim(NDC1HWC0_D_IDX);
@@ -216,14 +219,14 @@ ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::ParseNdc1hwc0Shape(int64_t 
     c0_ = dimC0;
 
     OP_CHECK_IF(!CheckedMul(dimN, dimD, r1_),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
-                                                      ToString(xStorageShape_).c_str(), "N * D overflows int64"),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape_).c_str(),
+                                                      "N * D overflows int64"),
                 return ge::GRAPH_FAILED);
 
     int64_t spatial = 0;
     OP_CHECK_IF(!CheckedMul(dimH, dimW, spatial) || !CheckedMul(spatial, dimC0, r0_),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
-                                                      ToString(xStorageShape_).c_str(), "H * W * C0 overflows int64"),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape_).c_str(),
+                                                      "H * W * C0 overflows int64"),
                 return ge::GRAPH_FAILED);
 
     int64_t totalElements = 0;

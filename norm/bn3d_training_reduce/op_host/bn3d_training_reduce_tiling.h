@@ -75,8 +75,10 @@ protected:
 
     ge::graphStatus CheckDtypeValid();
     ge::graphStatus CheckShapeAllNotNegative(const gert::Shape& shape);
-    // 按 storage format 把 storage shape 归一化为 R1-A-R0。
+    // 按 storage format 把 storage shape 归一化为 R1-A-R0（只做分发）。
     ge::graphStatus ParseShapeByFormat();
+    // channel-first（NCDHW / NCHW）的归一化分支。
+    ge::graphStatus ParseChannelFirstShape(int64_t xDimNum, ge::Format storageFormat);
     // NDC1HWC0 [N,D,C1,H,W,C0] 的归一化分支。
     ge::graphStatus ParseNdc1hwc0Shape(int64_t xDimNum);
 

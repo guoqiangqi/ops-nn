@@ -36,7 +36,7 @@ constexpr int64_t C_ROUND_CAP = 512;
 // 必须与 Kernel 侧 ACC_BUF_SLOT_NUM 保持一致。
 constexpr int64_t ACC_BUF_SLOT_NUM = 3;
 // DataCopyExtParams 字段位宽约束。
-constexpr int64_t BLOCK_COUNT_MAX = 65535;      // blockCount: uint16_t
+constexpr int64_t BLOCK_COUNT_MAX = 65535;       // blockCount: uint16_t
 constexpr int64_t UINT32_MAX_VALUE = 4294967295; // srcStride: uint32_t
 
 bool BN3DTrainingReduceDenseChannelTiling::IsCapable()
@@ -64,10 +64,10 @@ bool BN3DTrainingReduceDenseChannelTiling::SolveUbSplit(int64_t r0Align, int64_t
     const int64_t cRoundCap = std::max<int64_t>(C_ROUND_CAP / outPerChannel, 1);
     const int64_t cRound = std::min(static_cast<int64_t>(td_.cPerCore), cRoundCap);
     // 输出：sum + square_sum，各双 buffer，按 32B 对齐。
-    const int64_t outBytes =
-        NUM_2 * NUM_2 * static_cast<int64_t>(Ops::Base::CeilAlign(
-                            static_cast<uint64_t>(cRound * outPerChannel * FP32_BYTE),
-                            static_cast<uint64_t>(ubBlockSize_)));
+    const int64_t outBytes = NUM_2 * NUM_2 *
+                             static_cast<int64_t>(
+                                 Ops::Base::CeilAlign(static_cast<uint64_t>(cRound * outPerChannel * FP32_BYTE),
+                                                      static_cast<uint64_t>(ubBlockSize_)));
     // Kernel 侧 accBuf_：Σx 与 Σx² 各一个 VL 宽的 fp32 累加器（跨 tile 常驻 UB）+ 一个保护槽。
     const int64_t accBytes = ACC_BUF_SLOT_NUM * vlfp32_ * FP32_BYTE;
     const int64_t inputBudget = ubBudget - outBytes - accBytes;
@@ -139,16 +139,17 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::DoOpTiling()
     // 整数倍也自动是 C0 的整数倍，跨行 / 跨分块的 lane 映射不会错位）。
     // vlfp32_ 来自平台信息，故校验放在此处——GetShapeAttrsInfo 早于 GetPlatformInfo 执行。
     OP_CHECK_IF(c0_ > 0 && (vlfp32_ <= 0 || vlfp32_ % c0_ != 0),
-                OP_LOGE(context_->GetNodeName(),
-                        "BN3DTrainingReduce: C0 (%ld) must divide VL_FP32 (%ld) for the NDC1HWC0 route.", c0_,
-                        vlfp32_),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context_->GetNodeName(), "x", Ops::Base::ToString(xStorageShape_).c_str(),
+                    "The C0-dimension of input x must divide the FLOAT32 lane count of one vector instruction "
+                    "when the format of x is NDC1HWC0"),
                 return ge::GRAPH_FAILED);
 
     const int64_t elemSize = (dataType_ == ge::DT_FLOAT) ? FP32_BYTE : B16_BYTE;
     // UB 内行步长对齐到 VL_FP32：保证 VF 每次取满一个向量寄存器时不跨行，
     // 尾段无效 lane 由 mask 清零，不会污染有效通道。
-    const int64_t r0Align =
-        static_cast<int64_t>(Ops::Base::CeilAlign(static_cast<uint64_t>(r0_), static_cast<uint64_t>(vlfp32_)));
+    const int64_t r0Align = static_cast<int64_t>(
+        Ops::Base::CeilAlign(static_cast<uint64_t>(r0_), static_cast<uint64_t>(vlfp32_)));
 
     // 按通道分核：一个通道只由一个核完成，无跨核归并。
     const int64_t cPerCore = Ops::Base::CeilDiv(a_, static_cast<int64_t>(aicoreParams_.blockDim));
