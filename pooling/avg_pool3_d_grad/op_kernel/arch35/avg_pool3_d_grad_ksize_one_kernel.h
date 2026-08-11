@@ -200,43 +200,43 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::CopyInMultiRows(int64_t offset,
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
     if (tilingData_->dataFormat == 0) {
-        MultiCopyLoopInfo<FOUR> loopInfo;
+        MultiCopyLoopInfo<DIGIT_FOUR> loopInfo;
         loopInfo.loopSize[ZERO] = inputInfo.width;
-        loopInfo.loopSize[ONE] = inputInfo.height;
-        loopInfo.loopSize[TWO] = inputInfo.depth;
-        loopInfo.loopSize[THREE] = inputInfo.n;
+        loopInfo.loopSize[DIGIT_ONE] = inputInfo.height;
+        loopInfo.loopSize[DIGIT_TWO] = inputInfo.depth;
+        loopInfo.loopSize[DIGIT_THREE] = inputInfo.n;
         loopInfo.loopSrcStride[ZERO] = 1;
-        loopInfo.loopSrcStride[ONE] = tilingData_->wInDim;
-        loopInfo.loopSrcStride[TWO] = tilingData_->hInDim * tilingData_->wInDim;
-        loopInfo.loopSrcStride[THREE] = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim;
+        loopInfo.loopSrcStride[DIGIT_ONE] = tilingData_->wInDim;
+        loopInfo.loopSrcStride[DIGIT_TWO] = tilingData_->hInDim * tilingData_->wInDim;
+        loopInfo.loopSrcStride[DIGIT_THREE] = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim;
         loopInfo.loopDstStride[ZERO] = 1;
-        loopInfo.loopDstStride[ONE] = inputInfo.width;
-        loopInfo.loopDstStride[TWO] = inputInfo.width * inputInfo.height;
-        loopInfo.loopDstStride[THREE] = inputInfo.width * inputInfo.height * inputInfo.depth;
+        loopInfo.loopDstStride[DIGIT_ONE] = inputInfo.width;
+        loopInfo.loopDstStride[DIGIT_TWO] = inputInfo.width * inputInfo.height;
+        loopInfo.loopDstStride[DIGIT_THREE] = inputInfo.width * inputInfo.height * inputInfo.depth;
         static constexpr MultiCopyConfig config = {false};
-        MultiCopyParams<T, FOUR> paramsMain = {loopInfo};
-        DataCopy<T, FOUR, config>(xLocal, gradGm_[offset], paramsMain);
+        MultiCopyParams<T, DIGIT_FOUR> paramsMain = {loopInfo};
+        DataCopy<T, DIGIT_FOUR, config>(xLocal, gradGm_[offset], paramsMain);
     } else {
-        MultiCopyLoopInfo<FIVE> loopInfo;
+        MultiCopyLoopInfo<DIGIT_FIVE> loopInfo;
         loopInfo.loopSize[ZERO] = inputInfo.channel;
-        loopInfo.loopSize[ONE] = inputInfo.width;
-        loopInfo.loopSize[TWO] = inputInfo.height;
-        loopInfo.loopSize[THREE] = inputInfo.depth;
-        loopInfo.loopSize[FOUR] = inputInfo.n;
+        loopInfo.loopSize[DIGIT_ONE] = inputInfo.width;
+        loopInfo.loopSize[DIGIT_TWO] = inputInfo.height;
+        loopInfo.loopSize[DIGIT_THREE] = inputInfo.depth;
+        loopInfo.loopSize[DIGIT_FOUR] = inputInfo.n;
         loopInfo.loopSrcStride[ZERO] = 1;
-        loopInfo.loopSrcStride[ONE] = tilingData_->channel;
-        loopInfo.loopSrcStride[TWO] = tilingData_->wInDim * tilingData_->channel;
-        loopInfo.loopSrcStride[THREE] = tilingData_->hInDim * tilingData_->wInDim * tilingData_->channel;
-        loopInfo.loopSrcStride[FOUR] = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim *
-                                       tilingData_->channel;
+        loopInfo.loopSrcStride[DIGIT_ONE] = tilingData_->channel;
+        loopInfo.loopSrcStride[DIGIT_TWO] = tilingData_->wInDim * tilingData_->channel;
+        loopInfo.loopSrcStride[DIGIT_THREE] = tilingData_->hInDim * tilingData_->wInDim * tilingData_->channel;
+        loopInfo.loopSrcStride[DIGIT_FOUR] = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim *
+                                             tilingData_->channel;
         loopInfo.loopDstStride[ZERO] = 1;
-        loopInfo.loopDstStride[ONE] = inputInfo.channel;
-        loopInfo.loopDstStride[TWO] = inputInfo.width * inputInfo.channel;
-        loopInfo.loopDstStride[THREE] = inputInfo.width * inputInfo.height * inputInfo.channel;
-        loopInfo.loopDstStride[FOUR] = inputInfo.depth * inputInfo.height * inputInfo.width * inputInfo.channel;
+        loopInfo.loopDstStride[DIGIT_ONE] = inputInfo.channel;
+        loopInfo.loopDstStride[DIGIT_TWO] = inputInfo.width * inputInfo.channel;
+        loopInfo.loopDstStride[DIGIT_THREE] = inputInfo.width * inputInfo.height * inputInfo.channel;
+        loopInfo.loopDstStride[DIGIT_FOUR] = inputInfo.depth * inputInfo.height * inputInfo.width * inputInfo.channel;
         static constexpr MultiCopyConfig config = {false};
-        MultiCopyParams<T, FIVE> paramsMain = {loopInfo};
-        DataCopy<T, FIVE, config>(xLocal, gradGm_[offset], paramsMain);
+        MultiCopyParams<T, DIGIT_FIVE> paramsMain = {loopInfo};
+        DataCopy<T, DIGIT_FIVE, config>(xLocal, gradGm_[offset], paramsMain);
     }
     inputQue_.EnQue(xLocal);
 }

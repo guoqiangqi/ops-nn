@@ -31,11 +31,11 @@ constexpr uint32_t INDEX_THREE = 3;
 constexpr uint32_t INDEX_FOUR = 4;
 
 constexpr uint32_t ZERO = 0;
-constexpr uint32_t ONE = 1;
-constexpr uint32_t TWO = 2;
-constexpr uint32_t THREE = 3;
-constexpr uint32_t FOUR = 4;
-constexpr uint32_t FIVE = 5;
+constexpr uint32_t DIGIT_ONE = 1;
+constexpr uint32_t DIGIT_TWO = 2;
+constexpr uint32_t DIGIT_THREE = 3;
+constexpr uint32_t DIGIT_FOUR = 4;
+constexpr uint32_t DIGIT_FIVE = 5;
 
 using computeType = float;
 

@@ -54,8 +54,8 @@ static const int32_t DHWC_H_DIM = 1;
 static const int32_t DHWC_W_DIM = 2;
 static const int32_t DHWC_C_DIM = 3;
 
-static const int32_t ONE = 1;
-static const int32_t TWO = 2;
+static const int32_t DIGIT_ONE = 1;
+static const int32_t DIGIT_TWO = 2;
 
 static inline bool IsInvalidType(const DataType dtype)
 {
@@ -177,7 +177,7 @@ static void SetBatchChannelInfo(const ge::Format format, const int32_t* shapeVal
             commInfo.wDim = CDHW_W_DIM;
             inputData.batches = shapeValue[commInfo.cDim];
         }
-        inputData.channels = ONE;
+        inputData.channels = DIGIT_ONE;
     } else { // NDHWC
         if (shapeDim == NCDHW_DIMS_) {
             commInfo.nDim = 0;
@@ -191,7 +191,7 @@ static void SetBatchChannelInfo(const ge::Format format, const int32_t* shapeVal
             commInfo.hDim = DHWC_H_DIM;
             commInfo.wDim = DHWC_W_DIM;
             commInfo.cDim = DHWC_C_DIM;
-            inputData.batches = ONE;
+            inputData.batches = DIGIT_ONE;
         }
         inputData.channels = shapeValue[commInfo.cDim];
     }
@@ -253,9 +253,9 @@ static void SetKernelSizeInfo(const gert::RuntimeAttrs* runtimeAttrs, const AvgP
 {
     auto kernelSize = runtimeAttrs->GetListInt(KERNEL_POS);
     auto kSizeDim = kernelSize->GetSize();
-    int64_t dKernelSize = ONE;
-    int64_t hKernelSize = ONE;
-    int64_t wKernelSize = ONE;
+    int64_t dKernelSize = DIGIT_ONE;
+    int64_t hKernelSize = DIGIT_ONE;
+    int64_t wKernelSize = DIGIT_ONE;
     if (kSizeDim == ONE_DIMS) {
         dKernelSize = kernelSize->GetData()[ZERO_DIMS];
         hKernelSize = dKernelSize;
@@ -277,9 +277,9 @@ static void SetStrideInfo(const gert::RuntimeAttrs* runtimeAttrs, const AvgPool3
 {
     auto stride = runtimeAttrs->GetListInt(STRIDE_POS);
     auto strideDim = stride->GetSize();
-    int64_t dStride = ONE;
-    int64_t hStride = ONE;
-    int64_t wStride = ONE;
+    int64_t dStride = DIGIT_ONE;
+    int64_t hStride = DIGIT_ONE;
+    int64_t wStride = DIGIT_ONE;
     if (strideDim == ONE_DIMS) {
         dStride = stride->GetData()[ZERO_DIMS];
         hStride = dStride;
@@ -463,8 +463,8 @@ ge::graphStatus AvgPool3DGradTilingBase::CheckGradValid()
 
 void AvgPool3DGradTilingBase::SetOtherInputParams()
 {
-    inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : ONE;
-    inputData.hasDivisor = inputData.divisorOverride ? ONE : 0;
+    inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : DIGIT_ONE;
+    inputData.hasDivisor = inputData.divisorOverride ? DIGIT_ONE : 0;
 }
 
 ge::graphStatus AvgPool3DGradTilingBase::GetPlatformInfo()
