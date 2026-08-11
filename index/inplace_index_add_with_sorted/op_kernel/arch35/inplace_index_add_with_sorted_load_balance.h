@@ -217,7 +217,8 @@ public:
         pipe_->InitBuffer(accumBuf_, maxSize_ * sizeof(float));                          // B8: 累加器
         pipe_->InitBuffer(outQue_, LB_BUFFER_NUM, maxSize_ * sizeof(T));                 // B10: T 类型
 
-        // Publish index metadata through MTE3 so Stage B observes it after SyncAll.
+        // Publish index metadata via Scalar直写 GM；Process() 末尾统一 cache flush，
+        // Stage B 在 SyncAll 后可观察到。
         WriteWorkspaceIndex(0, LB_WS_INVALID);
         WriteWorkspaceIndex(1, LB_WS_INVALID);
     }
@@ -225,10 +226,17 @@ public:
     __aicore__ inline void Process()
     {
         StageAProcess();
-        // 确保 workspace 写入（MTE3 data + S index）全流水排空，再跨核同步
+        // 1) 排空 MTE3：保证 Stage A 的所有 GM 写入（WriteDirect 路径 dstGm_、
+        //    WriteWorkspace 路径 wsDataGm_）在跨核同步前完成。MTE3 走 cache-bypass，
+        //    SyncAll 后天然对其它核可见。
         event_t eh = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
         SetFlag<HardEvent::MTE3_S>(eh);
         WaitFlag<HardEvent::MTE3_S>(eh);
+        // 2) 刷 L1 data cache：WriteWorkspaceIndex 用 SetValue 直写 wsIndexGm_，
+        //    值暂存在本核 L1。必须显式回落 GM 才能让 Stage B 的其它核跨核读到。
+        //    每核只负责 2 个连续 slot（同一 cache line），用 SINGLE_CACHE_LINE 即可。
+        DataCacheCleanAndInvalid<int32_t, CacheLine::SINGLE_CACHE_LINE>(
+            wsIndexGm_[coreId_ * LB_WS_ROWS_PER_CORE]);
         SyncAll();
         StageBProcess();
     }
@@ -423,27 +431,18 @@ private:
         SetFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
         WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
 
-        // Publish the index only after its data row is globally visible.
+        // Publish the index. Index/data 不重叠，Stage B 在 SyncAll 后才读，
+        // 无需建立 data→index 顺序；index 与 data 的最终可见性由 Process() 收尾保证。
         WriteWorkspaceIndex(wsRow, idx);
     }
 
     __aicore__ inline void WriteWorkspaceIndex(int32_t wsRow, int32_t idx)
     {
+        // Scalar 直接写 GM（值进本核 L1 data cache）；批量在 Process() 末尾统一 flush。
+        // index 与 wsDataGm_ 内存不重叠，且 Stage B 在 SyncAll 之后才开始读，
+        // 因此无需在此建立 data→index 的发布顺序或同步。
         int64_t slot = coreId_ * LB_WS_ROWS_PER_CORE + wsRow;
-        auto wsIndexLocal = wsIndexBuf_.Get<int32_t>();
-        // MTE3 requires an aligned UB source; the GM slot carries the per-core offset.
-        wsIndexLocal.SetValue(0, idx);
-
-        event_t eventIDSToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
-        SetFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
-        WaitFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
-
-        DataCopyExtParams extParams = {(uint16_t)1, static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0};
-        DataCopyPad(wsIndexGm_[slot], wsIndexLocal, extParams);
-
-        event_t eventIDMTE3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
-        SetFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
-        WaitFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
+        wsIndexGm_[slot].SetValue(0, idx);
     }
 
     // ---- NK9 Cast-in-place：T → fp32（对齐 fix.h CopyValueIn）----
