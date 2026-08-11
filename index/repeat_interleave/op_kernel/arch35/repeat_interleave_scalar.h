@@ -107,8 +107,8 @@ private:
     AscendC::GlobalTensor<U> repeatsGm_;
     AscendC::GlobalTensor<T> yGm_;
 
-    TQue<QuePosition::VECIN, 1> xInQueue_;
-    TQue<QuePosition::VECOUT, 1> xOutQueue_;
+    TQue<QuePosition::VECIN, DOUBLE_BUFFER> xInQueue_;
+    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> xOutQueue_;
     TQue<QuePosition::VECIN, 1> repeatsQueue_;
     const RepeatInterleaveTilingKernelDataNorm& tilingData_;
 
@@ -131,8 +131,9 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::Init(GM_ADDR x, GM_ADDR
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
     pipe_.InitBuffer(repeatsQueue_, 1, tilingData_.ubFactor * sizeof(U));
-    pipe_.InitBuffer(xInQueue_, 1, tilingData_.ubFactor * sizeof(T));
-    pipe_.InitBuffer(xOutQueue_, 1, tilingData_.ubFactor * sizeof(T));
+    /* 输入输出队列深度2，配合Process中的预取循环实现双缓冲流水 */
+    pipe_.InitBuffer(xInQueue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(T));
+    pipe_.InitBuffer(xOutQueue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(T));
 
     cpCountInUbFactor_ = tilingData_.ubFactor / tilingData_.mergedDims[2];
     /* repeats输入时scalar的情况，直接取tiling传入的scalar值 */
@@ -435,12 +436,18 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::ProcessWholeCp()
 
     /* 先完成一次repeats搬运，当处理的repeatDim超过搬运的repeats大小时，再次搬运 */
     for (int64_t repeatDimIdx = startCpIdx; repeatDimIdx < startCpIdx + curCoreCpCount; repeatDimIdx++) {
-        for (int64_t loopIdx = 0; loopIdx < loopSize - 1; loopIdx++) {
-            CopyInX(repeatDimIdx, loopIdx, eachLoopHandleNum_);
+        /* 预取第0块（loopSize为1时仅此一块，即为tail块），与后续处理形成双缓冲流水 */
+        CopyInX(repeatDimIdx, 0, (loopSize == 1) ? tailLoopHandleNum_ : eachLoopHandleNum_);
+        for (int64_t loopIdx = 0; loopIdx < loopSize - 2; loopIdx++) {
+            CopyInX(repeatDimIdx, loopIdx + 1, eachLoopHandleNum_);
             CopyOutY(repeatDimIdx, loopIdx, eachLoopHandleNum_);
         }
-        CopyInX(repeatDimIdx, (loopSize - 1), tailLoopHandleNum_);
-        CopyOutY(repeatDimIdx, (loopSize - 1), tailLoopHandleNum_);
+        if (loopSize > 1) {
+            /* 预取最后一块（tail块），同时处理倒数第二块 */
+            CopyInX(repeatDimIdx, loopSize - 1, tailLoopHandleNum_);
+            CopyOutY(repeatDimIdx, loopSize - 2, eachLoopHandleNum_);
+        }
+        CopyOutY(repeatDimIdx, loopSize - 1, tailLoopHandleNum_);
     }
 }
 template <typename T, typename U>
@@ -459,12 +466,18 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::ProcessSplitCp()
 
     int64_t startCpIdx = (GetBlockIdx() / tilingData_.cpSlice) * tilingData_.mergedDims[1];
     for (int64_t repeatDimIdx = startCpIdx; repeatDimIdx < startCpIdx + tilingData_.mergedDims[1]; repeatDimIdx++) {
-        for (int64_t loop = 0; loop < loopSize - 1; loop++) {
-            CopyInX(repeatDimIdx, loop, eachLoopHandleNum_);
+        /* 预取第0块（loopSize为1时仅此一块，即为tail块），与后续处理形成双缓冲流水 */
+        CopyInX(repeatDimIdx, 0, (loopSize == 1) ? tailLoopHandleNum_ : eachLoopHandleNum_);
+        for (int64_t loop = 0; loop < loopSize - 2; loop++) {
+            CopyInX(repeatDimIdx, loop + 1, eachLoopHandleNum_);
             CopyOutY(repeatDimIdx, loop, eachLoopHandleNum_);
         }
-        CopyInX(repeatDimIdx, (loopSize - 1), tailLoopHandleNum_);
-        CopyOutY(repeatDimIdx, (loopSize - 1), tailLoopHandleNum_);
+        if (loopSize > 1) {
+            /* 预取最后一块（tail块），同时处理倒数第二块 */
+            CopyInX(repeatDimIdx, loopSize - 1, tailLoopHandleNum_);
+            CopyOutY(repeatDimIdx, loopSize - 2, eachLoopHandleNum_);
+        }
+        CopyOutY(repeatDimIdx, loopSize - 1, tailLoopHandleNum_);
     }
 }
 
