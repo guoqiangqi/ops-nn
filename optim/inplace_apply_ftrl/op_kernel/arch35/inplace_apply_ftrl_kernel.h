@@ -125,7 +125,7 @@ public:
     __aicore__ inline InplaceApplyFtrl() {}
 
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr, GM_ADDR l1,
-                                GM_ADDR l2, GM_ADDR lrPower, GM_ADDR varOut, GM_ADDR accumOut, GM_ADDR linearOut,
+                                GM_ADDR l2, GM_ADDR lrPower, GM_ADDR var_out, GM_ADDR accum_out, GM_ADDR linear_out,
                                 const InplaceApplyFtrlTilingData* tilingData);
     __aicore__ inline void Process();
 
@@ -173,9 +173,9 @@ private:
     GlobalTensor<T> accumGm_;
     GlobalTensor<T> linearGm_;
     GlobalTensor<T> gradGm_;
-    GlobalTensor<T> varOutGm_;
-    GlobalTensor<T> accumOutGm_;   // 3-output: explicit accum_out port (Ref == accum addr).
-    GlobalTensor<T> linearOutGm_;  // 3-output: explicit linear_out port (Ref == linear addr).
+    GlobalTensor<T> varOutGM;
+    GlobalTensor<T> accumOutGM;   // 3-output: explicit accum_out port (Ref == accum addr).
+    GlobalTensor<T> linearOutGM;  // 3-output: explicit linear_out port (Ref == linear addr).
 
     // host-like fp32 scalars (loaded once at Init).
     float lrScalar_ = 0.0f;
@@ -250,7 +250,7 @@ __aicore__ inline float InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>:
 template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
 __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::Init(
     GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR lrPower,
-    GM_ADDR varOut, GM_ADDR accumOut, GM_ADDR linearOut, const InplaceApplyFtrlTilingData* tilingData)
+    GM_ADDR var_out, GM_ADDR accum_out, GM_ADDR linear_out, const InplaceApplyFtrlTilingData* tilingData)
 {
     ubFactor_ = tilingData->ubFactor;
 
@@ -275,9 +275,9 @@ __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::
     accumGm_.SetGlobalBuffer((__gm__ T*)accum + blockOffset_, blockLen_);
     linearGm_.SetGlobalBuffer((__gm__ T*)linear + blockOffset_, blockLen_);
     gradGm_.SetGlobalBuffer((__gm__ T*)grad + blockOffset_, blockLen_);
-    varOutGm_.SetGlobalBuffer((__gm__ T*)varOut + blockOffset_, blockLen_);
-    accumOutGm_.SetGlobalBuffer((__gm__ T*)accumOut + blockOffset_, blockLen_);
-    linearOutGm_.SetGlobalBuffer((__gm__ T*)linearOut + blockOffset_, blockLen_);
+    varOutGM.SetGlobalBuffer((__gm__ T*)var_out + blockOffset_, blockLen_);
+    accumOutGM.SetGlobalBuffer((__gm__ T*)accum_out + blockOffset_, blockLen_);
+    linearOutGM.SetGlobalBuffer((__gm__ T*)linear_out + blockOffset_, blockLen_);
 
     // UB buffers (sized to ubFactor_; ubFactor_ is a 256B/64-element multiple).
     pipe_.InitBuffer(qVar_, 2, ubFactor_ * sizeof(T));
@@ -605,9 +605,9 @@ __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::
     copyParams.srcStride = ZERO_STRIDE;
     copyParams.dstStride = ZERO_STRIDE;
 
-    DataCopyPad(accumOutGm_[gmOffset], accumOutLocal, copyParams);
-    DataCopyPad(linearOutGm_[gmOffset], linearOutLocal, copyParams);
-    DataCopyPad(varOutGm_[gmOffset], varOutLocal, copyParams);
+    DataCopyPad(accumOutGM[gmOffset], accumOutLocal, copyParams);
+    DataCopyPad(linearOutGM[gmOffset], linearOutLocal, copyParams);
+    DataCopyPad(varOutGM[gmOffset], varOutLocal, copyParams);
 
     qAccumOut_.FreeTensor(accumOutLocal);
     qLinearOut_.FreeTensor(linearOutLocal);

@@ -9,7 +9,7 @@
 的 Ref Variable 运行。
 
 入口：golden(var, accum, linear, grad, lr, l1, l2, lr_power,
-            multiply_linear_by_lr=False, **kwargs) -> (var_out, accum_out, linear_out)
+            multiply_linear_by_lr=False, **kwargs) -> (var, accum, linear)
 
 dtype 策略（spec.dtype_policy: same_as_first_input；supported: bf16/fp16/fp32）：
   - 输入按用例 dtype 直算：I/O 落在 var.dtype。
@@ -58,7 +58,7 @@ def _tf_applyftrl(var_np, accum_np, linear_np, grad_np, lr, l1, l2, lr_power, ml
     """直接调用 tf.raw_ops.ApplyFtrl（V1 Ref 算子，spec.reference_oracle）。
 
     在 v1 graph mode 下用 use_resource=False 的 Ref Variable 运行。
-    ApplyFtrl 原地修改 var/accum/linear（Ref 语义），返回 var_out。
+    ApplyFtrl 原地修改 var/accum/linear（Ref 语义），返回 var。
 
     精度策略：对 bf16/fp16 输入统一提升到 fp32 调用 TF ApplyFtrl，再 Cast 回原 dtype。
     这与 kernel 的 T=float 模板（fp32 内部计算 → Cast 回降）语义一致，避免 TF 在
@@ -81,7 +81,7 @@ def _tf_applyftrl(var_np, accum_np, linear_np, grad_np, lr, l1, l2, lr_power, ml
         l_var = tf.compat.v1.Variable(linear_np, dtype=tf_dtype, use_resource=False, name='linear')
         grad_c = tf.compat.v1.constant(grad_np, dtype=tf_dtype)
 
-        var_out_op = tf.raw_ops.ApplyFtrl(
+        var_op = tf.raw_ops.ApplyFtrl(
             var=v_var, accum=a_var, linear=l_var, grad=grad_c,
             lr=tf.constant(float(lr), dtype=tf_dtype),
             l1=tf.constant(float(l1), dtype=tf_dtype),
@@ -92,10 +92,10 @@ def _tf_applyftrl(var_np, accum_np, linear_np, grad_np, lr, l1, l2, lr_power, ml
         init = tf.compat.v1.global_variables_initializer()
         with tf.compat.v1.Session() as sess:
             sess.run(init)
-            var_out_val = sess.run(var_out_op)
+            var_val = sess.run(var_op)
             accum_val = sess.run(a_var)
             linear_val = sess.run(l_var)
-    return var_out_val, accum_val, linear_val
+    return var_val, accum_val, linear_val
 
 
 def _numpy_ftrl_formula(var, accum, linear, grad, lr, l1, l2, lr_power, mlbl=False):
@@ -125,8 +125,8 @@ def _numpy_ftrl_formula(var, accum, linear, grad, lr, l1, l2, lr_power, mlbl=Fal
         linear_new = linear_f + grad_f - (delta_pow / lr_f) * var_f
         y_res = accum_new_pow / lr_f + _TWO * l2_f
     x_res = l1_f * np.sign(linear_new) - linear_new
-    var_out = np.where(np.abs(linear_new) > l1_f, x_res / y_res, _ZERO)
-    return var_out, accum_new, linear_new
+    var = np.where(np.abs(linear_new) > l1_f, x_res / y_res, _ZERO)
+    return var, accum_new, linear_new
 
 
 def golden(var, accum, linear, grad, lr, l1, l2, lr_power,
@@ -138,26 +138,26 @@ def golden(var, accum, linear, grad, lr, l1, l2, lr_power,
     TF 不可用时 fallback 到 numpy formula。
 
     参数顺序 = GetWorkspaceSize 输入位顺序（剔除输出位）。
-    返回 (var_out, accum_out, linear_out)，dtype/shape 与对应输入一致。
+    返回 (var, accum, linear)，dtype/shape 与对应输入一致。
     """
     out_dtype = var.dtype
     m = bool(multiply_linear_by_lr)
 
     try:
-        var_out, accum_out, linear_out = _tf_applyftrl(
+        var, accum, linear = _tf_applyftrl(
             var, accum, linear, grad, lr, l1, l2, lr_power, mlbl=m)
-        return (var_out.astype(out_dtype),
-                accum_out.astype(out_dtype),
-                linear_out.astype(out_dtype))
+        return (var.astype(out_dtype),
+                accum.astype(out_dtype),
+                linear.astype(out_dtype))
     except Exception:
         pass
 
     # Fallback: numpy formula
-    var_out_f, accum_out_f, linear_out_f = _numpy_ftrl_formula(
+    var_f, accum_f, linear_f = _numpy_ftrl_formula(
         var, accum, linear, grad, lr, l1, l2, lr_power, mlbl=m)
-    return (var_out_f.astype(out_dtype),
-            accum_out_f.astype(out_dtype),
-            linear_out_f.astype(out_dtype))
+    return (var_f.astype(out_dtype),
+            accum_f.astype(out_dtype),
+            linear_f.astype(out_dtype))
 
 
 if __name__ == "__main__":
