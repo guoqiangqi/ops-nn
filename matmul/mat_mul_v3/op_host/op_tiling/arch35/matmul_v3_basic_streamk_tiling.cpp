@@ -62,7 +62,7 @@ bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const M
     constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
     if (ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_256) <
         std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo.aicNum * BASIC_BLOCK_K_256_BYTE) / args.aDtypeSize) {
-        OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK value[%lu]", args.kValue);
+        OP_LOGD(args.opName, "MatMulV4 tiling unenable state is DoStreamK value[%lu]", args.kValue);
         return false;
     }
 
