@@ -41,7 +41,7 @@ namespace ge {
  ND.
  * The shape must match the normalized dimension of x1.
  * @li x0: An optional tensor for add compute. Support dtype: float16, bfloat16, support format: ND.
- * The shape and dtype must be the same as x1. Must be contiguous. When x0 is present,
+ * The shape and dtype must be the same as x1. Supports non-contiguous Tensor. When x0 is present,
  * the computation becomes x = x0 + x1 + x2 instead of x = x1 + x2.
 
  * @par Attributes:
