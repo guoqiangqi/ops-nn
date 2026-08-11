@@ -337,10 +337,11 @@ static inline bool CheckScaleDimRangeA8W4(TupleQuant& quantTensors, bool isA8W4I
             return false;
         }
         if (x1Scale != nullptr && x1Scale->GetViewShape().GetDimNum() != x2ScaleDimNum) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "In A8W4 [int8/4] mode, the dimension of x1Scale should be equal to that of x2Scale. Actual x1Scale "
-                    "dimension: %zu, x2Scale dimension: %zu.",
-                    x2ScaleDimNum, x1Scale->GetViewShape().GetDimNum());
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "In A8W4 [int8/4] mode, the dimension of x1Scale should be equal to that of x2Scale. Actual x1Scale "
+                "dimension: %zu, x2Scale dimension: %zu.",
+                x2ScaleDimNum, x1Scale->GetViewShape().GetDimNum());
             return false;
         }
     } else {

@@ -584,7 +584,8 @@ __aicore__ inline void BasicBlockLibVectorAntiQuantCompute<xType, wType, antiQua
 }
 
 /**
-* @brief 该函数作用为对于搬运到UB的weight,scale, offset,按照标准VF计算单元(64,256)进行多次循环计算,总计算量为L1所需的大小
+* @brief 该函数作用为对于搬运到UB的weight,scale,
+offset,按照标准VF计算单元(64,256)进行多次循环计算,总计算量为L1所需的大小
          每一个VF计算单元的结果放置于ubHighBitTotalBuffer_中，其计算和MTE3搬运使用vecEventIdMte3ToV_控制同步
 * @param ubConsumeConfig 其中l1RequireVfComputeRealN,l1RequireVfComputeRealK表示L1上需要VEC计算的实际数据量
                          nWeightLowBitUbOffset, kWeightLowBitUbOffset表示在搬运到UB上的weight上的偏移

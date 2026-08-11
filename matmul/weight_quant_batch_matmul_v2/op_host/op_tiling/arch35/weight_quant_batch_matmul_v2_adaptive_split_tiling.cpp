@@ -94,9 +94,10 @@ bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
 
     OP_TILING_CHECK(
         (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ && matmulInfoPtr_->c0Size != SUPPORT_C0_SIZE),
-        OP_LOGI(opName_,
-                "the adaptive split template only supports c0 is 16 when weight's layout is FRACTAL_NZ, but c0 is [%lu]",
-                matmulInfoPtr_->c0Size),
+        OP_LOGI(
+            opName_,
+            "the adaptive split template only supports c0 is 16 when weight's layout is FRACTAL_NZ, but c0 is [%lu]",
+            matmulInfoPtr_->c0Size),
         return false);
 
     // PS 从RegBase模板迁移的场景: pergroup int4 Nz groupsize(32, 64, 128, 256)

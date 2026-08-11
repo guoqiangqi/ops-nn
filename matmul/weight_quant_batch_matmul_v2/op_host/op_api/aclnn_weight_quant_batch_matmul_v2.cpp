@@ -517,8 +517,8 @@ static bool CheckXWeight(const aclTensor* x, const aclTensor* weight, bool trans
     bool transposeX = IsTransposeLastTwoDims(x);
 
     if (kX != kWeight) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x's k and weight's k should be equal, actual x's k is %ld, weight's k is %ld.",
-                kX, kWeight);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "x's k and weight's k should be equal, actual x's k is %ld, weight's k is %ld.", kX, kWeight);
         return false;
     }
 

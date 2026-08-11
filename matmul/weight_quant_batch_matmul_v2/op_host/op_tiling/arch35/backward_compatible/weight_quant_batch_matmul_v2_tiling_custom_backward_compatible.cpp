@@ -31,7 +31,8 @@ bool WeightQuantBatchMatmulV2TilingCustomBackwardCompatible::IsCapable()
         matmulInfoPtr_->bFormat != ge::FORMAT_FRACTAL_NZ ||
             (matmulInfoPtr_->aDtype != ge::DT_FLOAT16 && matmulInfoPtr_->aDtype != ge::DT_BF16) ||
             matmulInfoPtr_->bDtype != ge::DT_INT8 || matmulInfoPtr_->c0Size != SUPPORT_C0_SIZE,
-        OP_LOGI(opName_, "the custom backward compatible template only supports a16w8 nz format and C0 only supports 32"),
+        OP_LOGI(opName_,
+                "the custom backward compatible template only supports a16w8 nz format and C0 only supports 32"),
         return false);
 
     OP_TILING_CHECK(matmulInfoPtr_->transA, OP_LOGI(opName_, "A16W8 Nz cannot support x transpose"), return false);
