@@ -176,9 +176,17 @@ def _compute_conv_backward(
         results = tuple(results)
 
     if is_bfloat16_input:
-        results = tuple(
-            r.to(torch.bfloat16).to(torch.float32) if r is not None and isinstance(r, torch.Tensor) else r for r in results
-        )
+        results = list(results)
+        if outputMask[0] and results[0] is not None and isinstance(results[0], torch.Tensor):
+            if cubeMathType == 2:
+                results[0] = results[0].to(torch.float16).to(torch.float32)
+            else:
+                results[0] = results[0].to(torch.bfloat16).to(torch.float32)
+        if outputMask[1] and results[1] is not None and isinstance(results[1], torch.Tensor):
+            results[1] = results[1].to(torch.float32)
+        if outputMask[2] and results[2] is not None and isinstance(results[2], torch.Tensor):
+            results[2] = results[2].to(torch.float32)
+        results = tuple(results)
 
     return results
 
