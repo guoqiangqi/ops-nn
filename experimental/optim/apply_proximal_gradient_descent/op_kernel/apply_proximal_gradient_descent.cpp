@@ -8,32 +8,24 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/**
- * NOTE: Portions of this code were AI-generated and have been
- * technically reviewed for functional accuracy and security
- */
-
 /*!
  * \file apply_proximal_gradient_descent.cpp
  * \brief ApplyProximalGradientDescent Kernel 入口
  *
- * 模板参数：
- *   - D_T_X: 数据类型（由 ASCENDC_TPL_DATATYPE_DECL 定义）
- *   - BUFFER_MODE: 缓冲模式（0=单缓冲, 1=双缓冲）
- *
- * 参数顺序（固定）：输入 (var, alpha, l1, l2, delta) → 输出 (varOut) → workspace → tiling
+ * dtype 由 def 驱动：DTYPE_VAR=var dtype（T），在入口处实例化 op 类的 T 模板实参。
+ * 模板参数 BUFFER_MODE: 缓冲模式（0=单缓冲, 1=双缓冲）
  */
 
 #include "apply_proximal_gradient_descent.h"
 
-template <typename D_T_X, int BUFFER_MODE>
+template <int BUFFER_MODE>
 __global__ __aicore__ void apply_proximal_gradient_descent(GM_ADDR var, GM_ADDR alpha, GM_ADDR l1, GM_ADDR l2,
                                                            GM_ADDR delta, GM_ADDR varOut, GM_ADDR workspace,
                                                            GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ApplyProximalGradientDescentTilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyProximalGradientDescentTilingData, tilingData, tiling);
-    NsApplyProximalGradientDescent::ApplyProximalGradientDescent<D_T_X, BUFFER_MODE> op;
+    NsApplyProximalGradientDescent::ApplyProximalGradientDescent<DTYPE_VAR, BUFFER_MODE> op;
     op.Init(var, alpha, l1, l2, delta, varOut, &tilingData);
     op.Process();
 }

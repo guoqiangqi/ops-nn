@@ -16,7 +16,18 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
-#include "../../../op_kernel/data_format_dim_map_apt.cpp"
+#define __DATA_FORMAT_DIM_MAP_TILING_KEY_H__
+#include "../../../op_kernel/arch35/data_format_dim_map_tiling_data.h"
+#include "../../../op_kernel/arch35/data_format_dim_map.h"
+
+template <typename T>
+static void data_format_dim_map_kernel(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+{
+    const DataFormatDimMapTilingData* tilingData = reinterpret_cast<const DataFormatDimMapTilingData*>(tiling);
+    NsDataFormatDimMap::DataFormatDimMap<T> op;
+    op.Init(x, y, tilingData);
+    op.Process();
+}
 
 using namespace std;
 
@@ -76,7 +87,7 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_256elem)
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     auto KernelFn = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-        ::data_format_dim_map<int32_t>(x, y, workspace, tiling);
+        data_format_dim_map_kernel<int32_t>(x, y, workspace, tiling);
     };
     ICPU_RUN_KF(KernelFn, blockDim, x, y, workspace, tiling);
 
@@ -121,7 +132,7 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int64_256elem)
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     auto KernelFn = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-        ::data_format_dim_map<int64_t>(x, y, workspace, tiling);
+        data_format_dim_map_kernel<int64_t>(x, y, workspace, tiling);
     };
     ICPU_RUN_KF(KernelFn, blockDim, x, y, workspace, tiling);
 
@@ -164,7 +175,7 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_negative_256elem)
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     auto KernelFn = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-        ::data_format_dim_map<int32_t>(x, y, workspace, tiling);
+        data_format_dim_map_kernel<int32_t>(x, y, workspace, tiling);
     };
     ICPU_RUN_KF(KernelFn, blockDim, x, y, workspace, tiling);
 
@@ -206,7 +217,7 @@ TEST_F(DataFormatDimMapKernelTest, nhwc_to_nchw_int32_multicore)
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     auto KernelFn = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-        ::data_format_dim_map<int32_t>(x, y, workspace, tiling);
+        data_format_dim_map_kernel<int32_t>(x, y, workspace, tiling);
     };
     ICPU_RUN_KF(KernelFn, blockDim, x, y, workspace, tiling);
 
