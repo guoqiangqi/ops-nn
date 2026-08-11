@@ -1,0 +1,34 @@
+{
+    "graph_id": 101,
+    "op": [
+        {
+            "error_type": "infer_shape_error",
+            "input0": {
+                "data_type": "DT_INT32",
+                "layout": "ND",
+                "shape": [
+                    3
+                ]
+            },
+            "input1": {
+                "data_type": "DT_UINT64",
+                "layout": "ND",
+                "shape": [
+                    2,
+                    3
+                ]
+            },
+            "name": "n_reject_rank",
+            "output0": {
+                "data_type": "DT_INT8",
+                "layout": "ND",
+                "shape": [
+                    -2
+                ]
+            },
+            "reason": "InferShapeFailed!",
+            "type": "AscendRequant"
+        }
+    ],
+    "session_id": 0
+}

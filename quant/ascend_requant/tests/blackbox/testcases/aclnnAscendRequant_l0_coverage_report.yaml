@@ -1,0 +1,213 @@
+summary:
+  level: L0
+  strategy: single_factor_coverage
+  total_factors: 17
+  total_factor_values: 59
+  covered_factor_values: 59
+  uncovered_factor_values: 0
+  coverage_rate: 100.00%
+  minimal_case_count: 59
+details:
+  y.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  x.value_range:
+    target_values:
+    - '[-1, 0]'
+    - '[-1, 1]'
+    - '[-10, -2]'
+    - '[-100, 100]'
+    - '[-1000, -10]'
+    - '[-2, -1]'
+    - '[-2147483648, -2147483648]'
+    - '[-2147483648, 2147483647]'
+    - '[0, 0]'
+    - '[0, 1]'
+    - '[1, 2]'
+    - '[10, 1000]'
+    - '[2, 10]'
+    - '[2147483647, 2147483647]'
+    covered_values:
+    - '[-1, 0]'
+    - '[-1, 1]'
+    - '[-10, -2]'
+    - '[-100, 100]'
+    - '[-1000, -10]'
+    - '[-2, -1]'
+    - '[-2147483648, -2147483648]'
+    - '[-2147483648, 2147483647]'
+    - '[0, 0]'
+    - '[0, 1]'
+    - '[1, 2]'
+    - '[10, 1000]'
+    - '[2, 10]'
+    - '[2147483647, 2147483647]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  y.dimensions:
+    target_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    covered_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  x.dtype:
+    target_values:
+    - int32
+    covered_values:
+    - int32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  x.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  reluFlag.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  y.dtype:
+    target_values:
+    - int8
+    covered_values:
+    - int8
+    uncovered_values: []
+    coverage_rate: 100.00%
+  x.dimensions:
+    target_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    covered_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  req_scale.value_range:
+    target_values:
+    - '[0, 0]'
+    - '[0, 100]'
+    - '[0, 18446744073709551615]'
+    - '[0, 1]'
+    - '[1, 2]'
+    - '[10, 1000]'
+    - '[18446744073709551615, 18446744073709551615]'
+    - '[2, 10]'
+    covered_values:
+    - '[0, 0]'
+    - '[0, 100]'
+    - '[0, 18446744073709551615]'
+    - '[0, 1]'
+    - '[1, 2]'
+    - '[10, 1000]'
+    - '[18446744073709551615, 18446744073709551615]'
+    - '[2, 10]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  reluFlag.dtype:
+    target_values:
+    - bool
+    covered_values:
+    - bool
+    uncovered_values: []
+    coverage_rate: 100.00%
+  req_scale.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  y.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  req_scale.dimensions:
+    target_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    covered_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  req_scale.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  req_scale.dtype:
+    target_values:
+    - uint64
+    covered_values:
+    - uint64
+    uncovered_values: []
+    coverage_rate: 100.00%
+  x.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  reluFlag.value:
+    target_values:
+    - '0'
+    - '1'
+    covered_values:
+    - '0'
+    - '1'
+    uncovered_values: []
+    coverage_rate: 100.00%

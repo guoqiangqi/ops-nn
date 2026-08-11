@@ -1,0 +1,99 @@
+{
+  "task": "Task 37 - Branch-1 白盒用例 (TTK) 生成 (whitebox-designer)",
+  "operator": "ascend_requant",
+  "branch": "branch-1 (tilingKey=1, rank 5-8 ND)",
+  "mode": "kernel",
+  "inputs": {
+    "DESIGN_branch": "docs/ascend_requant/develop/design/DESIGN-BRANCH-1.md",
+    "DESIGN_sections": "DESIGN.md §4.1 (Golden), §4.3 (精度), §8 (分支判定与场景覆盖 key=1 行), §8 场景覆盖矩阵",
+    "spec_yaml": "docs/ascend_requant/spec.yaml",
+    "proto": "docs/ascend_requant/develop/proto.md",
+    "golden_path": "docs/ascend_requant/develop/golden.py",
+    "constraints_sidecar": "operators/ascend_requant_package/tests/whitebox/branch-1/whitebox_constraints.yaml"
+  },
+  "unified_entry": {
+    "helper": "skills/ascendc-whitebox-design/references/whitebox_designer.py",
+    "commands": [
+      {"step": "print-schema all", "purpose": "获取 opspec/design_facts 字段契约 (唯一真值源, 未读源码)"},
+      {"step": "scaffold", "purpose": "生成可编辑骨架"},
+      {"step": "validate-inputs", "purpose": "生成前预检 (退 0 才生成)", "exit_code": 0},
+      {"step": "design-to-ttk", "purpose": "gen_cases 物化 (broadcast_pairs 注入 §9 形状) + TTK CSV 导出", "exit_code": 0},
+      {"step": "post-process", "purpose": "修正引擎限制: req_scale dtype int32->uint64, data_range 整数化, drop 越界 (rank0/incompat/双向广播), §9 特殊值 attr/range 定向, derive 2 INT32 极值变体", "exit_code": 0},
+      {"step": "cases-to-ttk", "purpose": "post-process 后重导 CSV (保留 oversized 隔离)", "exit_code": 0},
+      {"step": "validate-ttk", "purpose": "TTK CSV 表头/用例名/op名/必填字段校验 (main+oversized)", "exit_code": 0, "result": "PASS"},
+      {"step": "validate-shapes", "purpose": "per-input rank_range/shape_rule 校验 (y.shape=x.shape)", "exit_code": 0, "checked": 59, "violations": 0},
+      {"step": "coverage-audit", "purpose": "结构覆盖完整性审计", "exit_code": 1, "ok": false, "missing": {"dtype": ["uint64"]}, "broadcast_pairs": 53, "min_broadcast_pairs": 3, "justified_gap": "audit build_model 不读 exclude_combo sidecar; dtype=uint64 意味 x=uint64 违反 spec (x 恒 int32), 由 exclude_combo 正确排除; branch-0 经重验为同款结果 (ok=false missing.dtype=[uint64])"}
+    ]
+  },
+  "outputs": {
+    "ttk_cases_csv": "operators/ascend_requant_package/tests/whitebox/branch-1/ttk_design_doc_cases.csv",
+    "ttk_cases_oversized_csv": "operators/ascend_requant_package/tests/whitebox/branch-1/ttk_design_doc_cases_oversized.csv",
+    "design_doc_cases_json": "operators/ascend_requant_package/tests/whitebox/branch-1/design_doc_cases.json",
+    "constraints_sidecar": "operators/ascend_requant_package/tests/whitebox/branch-1/whitebox_constraints.yaml",
+    "workflow_provenance": "operators/ascend_requant_package/tests/whitebox/branch-1/WORKFLOW_PROVENANCE.json"
+  },
+  "case_statistics": {
+    "total_cases_in_json": 59,
+    "main_csv_rows": 40,
+    "oversized_csv_rows": 19,
+    "structural_cases": 38,
+    "additive_cases": 21,
+    "derived_cases": 2,
+    "rank_distribution": {"5": 12, "6": 10, "7": 16, "8": 21},
+    "size_distribution": {"S": 9, "M": 10, "L": 19},
+    "align_coverage": ["aligned", "nonaligned", "prime_nonaligned"],
+    "relu_flag_true": 5,
+    "relu_flag_false": 54,
+    "broadcast_scalar": 6,
+    "broadcast_per_channel_size1": 47,
+    "broadcast_full_match": 6,
+    "empty_tensor": 5,
+    "min_shape": 1,
+    "int32_max_case": "case00052 (x.range=[2147483647,2147483647] -> 饱和127)",
+    "int32_min_cases": ["case00058 (relu=false -> 饱和-128)", "case00059 (relu=true -> 截零0)"],
+    "all_zero_cases": 5,
+    "non_aligned_cases": ["case00033 (structural)", "case00054 (§9 #13 末维7)"],
+    "max_shape_case": "case00053 ([2,3,4,5,6,7,8,1024])",
+    "design_s9_shapes_matched": "14/14 (#9/#10/#11 共享 shape 经 derive 3 变体覆盖; #4/#14 共享 shape 同 case)",
+    "shape_sources": {"golden": 59}
+  },
+  "post_processing": {
+    "description": "引擎对多输入不同 dtype (int32/uint64) 整数算子的已知限制, post-process 修正均记录在 design_doc_cases.json gaps 字段 (GAP-WB-7..11). 修正仅改 dtype/range/attr/drop, 用例 shape 仍由 gen_cases 物化 (broadcast_pairs 注入), CSV 经 cases-to-ttk 重导 (非手写).",
+    "fixes": [
+      "req_scale.dtype: int32->uint64 (21 additive 用例, GAP-WB-7)",
+      "req_scale data_range: 负数/分数->非负整数 [0,N] (全用例, GAP-WB-8)",
+      "x data_range: 浮点值->整数 [floor,ceil] (结构用例, GAP-WB-8)",
+      "drop rank0-scalar (x rank 0 越 branch-1 rank 5-8 scope, GAP-WB-9)",
+      "drop incompat-broadcast (Host 拦截错误路径, 非 kernel-mode branch-1, GAP-WB-9)",
+      "drop 双向广播对 [[1,9,..,14],[8,9,..,1]] (x 含 size-1 维违反 y.shape=x.shape, GAP-WB-11)",
+      "§9 #6 [2,3,4,5,6,7,8,9]/[9] -> relu_flag=True",
+      "§9 #8 [2,3,4,5,6,7,8,9]/[] -> x.range=[0,0] 全零",
+      "§9 #9 [1,1,1,1,1,1,1,16]/[] -> x.range=[2147483647,2147483647] INT32 极大正",
+      "derive §9 #10 [1,1,1,1,1,1,1,16]/[] x.range=[-2147483648,-2147483648] relu=false (饱和-128)",
+      "derive §9 #11 [1,1,1,1,1,1,1,16]/[] x.range=[-2147483648,-2147483648] relu=true (截零0)"
+    ]
+  },
+  "oracle": {
+    "source": "DESIGN §4.1 ascend_requant_golden (docs/ascend_requant/develop/golden.py)",
+    "independence": "纯 numpy CPU 浮点 round×saturate, 不调用任何 AscendC kernel/aclnn/被测算子",
+    "deqscale_contract": "ST 用例构造时由测试框架同时提供 uint64 req_scale (硬件编码) + float32 等价 scale; golden 直接消费等价浮点 scale (req_scale.astype(float32))",
+    "tolerance": "int8: {rtol:0, atol:0, metric:bitwise_equal} — 逐点完全相等, 不容许 1 bit 偏差"
+  },
+  "coverage_summary": {
+    "dtype": "x=int32 / req_scale=uint64 -> y=int8 (spec 唯一组合, 全用例统一; exclude_combo 排除 x=uint64 非法组合)",
+    "rank": "5-8 (branch-1 scope, tilingKey=1; rank 1-4 属 key=0)",
+    "size": "S/M/L 全档覆盖",
+    "align": "aligned/nonaligned/prime_nonaligned 全档覆盖",
+    "valclass": "sym-*/asym-*/zero/dtype_boundary (整数适用; inf/nan 按 DESIGN §1.4 整数类型无 IEEE754 inf/nan 剔除)",
+    "mode": "relu_flag False|True 两值覆盖",
+    "broadcast": "三态: 标量 req_scale(rank=0, 6 例) / 逐通道 size-1 (47 例) / 全 shape 一致 (6 例)",
+    "outer_flat_loop": "rank=5(外层0维)/6(1维)/7(2维)/8(3维) 四档深度全覆盖",
+    "axis_path": "axis>=3 (NDDMA 内层) 与 axis<3 (外层 flat loop) 两路径由结构 bulk 多维尺寸分布覆盖 (GAP-WB-2)",
+    "empty_tensor": "5 条 (rank 7-8, 含首维0/中维0/多维0/全0)",
+    "special_values": "全零(5 例 x.range=[0,0]) / INT32 极大正(case00052 ->127) / INT32 极小负+relu false(case00058 ->-128) / INT32 极小负+relu true(case00059 ->0)",
+    "non_aligned": "结构 align 档 + §9 #13 [2,3,4,5,6,7,8,7] 末维7 int32 28B 非32B对齐",
+    "max_shape": "§9 #12 [2,3,4,5,6,7,8,1024] (5.76M 元素, 压测 UB 切分/多核/外层 flat loop 多段)"
+  },
+  "gaps_count": 11,
+  "design_review_conclusion": "用例集经统一入口 gen_cases 物化 (broadcast_pairs 注入 §9 形状) + post-process 修正引擎限制, 覆盖 DESIGN-BRANCH-1 §9 分支验证全部测试点 (rank 5-8 + 外层 flat loop 4 档 + axis>=3/axis<3 两路径 + 空 tensor + 特殊值 + 非对齐 + relu_flag 两值 + 广播三态 + 最大 shape). 结构轴 (size/align) 全档覆盖, rank 5-8 全档, dtype 唯一组合 int32/uint64->int8, broadcast_pairs=53 (>=min 3). validate-ttk PASS (main 40 + oversized 19), validate-shapes 退 0 (0 violations, y.shape=x.shape 全满足), _shape_source 全 golden (无 placeholder). coverage-audit exit 1 仅因 missing.dtype=[uint64] — 此为 audit build_model 不读 exclude_combo sidecar 的已知限制 (dtype=uint64 意味 x=uint64 违反 spec, 由 exclude_combo 正确排除), branch-0 经重验为同款结果, 非真实覆盖缺口. 11 条 gaps 逐条记录引擎对多输入不同 dtype 整数算子的已知限制及 post-process 修正措施. 期望值由独立 oracle (DESIGN §4.1 golden.py) 现算, bitwise_equal rtol=0 atol=0."
+}

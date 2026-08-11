@@ -1,0 +1,54 @@
+summary:
+  level: L1
+  strategy: pairwise_coverage
+  total_factors: 3
+  total_factor_values: 24
+  total_pairwise_combinations: 192
+  covered_pairwise_combinations: 136
+  uncovered_pairwise_combinations: 56
+  coverage_rate: 70.83%
+  selected_case_count: 64
+  target_case_count: 500
+  padded_case_count: 51
+  executable_case_count: 115
+  note: L1 报告由 skill generate_L1_report 生成但 _save_case_results L1 分支未持久化(skill bug,
+    不在 LOCAL_PATCHES 范围); 本 YAML 据skill日志统计(70.83%/136/192/64 selected)+因子值CSV后处理补齐,
+    字段口径对齐 select_cases_L1 的 is_discrete_factor (保留 .dimensions/.dtype/.exist/.format,
+    排除 .value/.shape/.value_range)
+  factor_space_limitation: 算子 dtype 固定 (x=int32/req_scale=uint64/y=int8), 离散多值因子仅
+    dimensions (x/req_scale/y 各 8), 不重复用例上限 8x8x2=128 (reluFlag.value 不计入 pairwise),
+    无法达到 L1 500~700 通用基线; 已用尽全部 128 条不重复因子组合
+factor_statistics:
+  req_scale.dimensions:
+    value_count: 8
+    values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+  x.dimensions:
+    value_count: 8
+    values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+  y.dimensions:
+    value_count: 8
+    values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'

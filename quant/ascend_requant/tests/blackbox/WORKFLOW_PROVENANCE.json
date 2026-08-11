@@ -1,0 +1,100 @@
+{
+  "task": "Task 19 - 黑盒 ACLNN ST 全量用例生成 (blackbox-designer)",
+  "operator": "ascend_requant",
+  "aclnn_name": "aclnnAscendRequant",
+  "inputs": {
+    "REQUIREMENTS": "docs/ascend_requant/REQUIREMENTS.md",
+    "proto": "docs/ascend_requant/develop/proto.md",
+    "design_md_read": false,
+    "note": "黑盒本义: 据 REQUIREMENTS(语义) + proto(接口事实) 设计用例, 不读 DESIGN.md"
+  },
+  "interface_truth": {
+    "source": "docs/ascend_requant/develop/proto.md (OpDef/dtype/Shape契约) + 部署头文件 aclnn_ascend_requant.h (TTK解析真值源)",
+    "deployed_header": "/home/developer/Ascend/cann-9.2.0/opp/vendors/AscendRequant/op_api/include/aclnn_ascend_requant.h",
+    "aclnn_signature": "aclnnAscendRequantGetWorkspaceSize(const aclTensor *x, const aclTensor *reqScale, bool reluFlag, const aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)",
+    "tensor_params_order": ["x (idx0, int32, ND, input)", "reqScale (idx1, uint64, ND, input, 广播到x)", "out (idx2, int8, ND, output, shape=x)"],
+    "scalar_attr_params": ["reluFlag (bool, OTHER型, 走attributes, 键名reluFlag无Optional后缀)"],
+    "aclScalar_count": 0,
+    "output_tensor_indexes": "(2,)",
+    "shape_contract_proto_sec4": "y.shape=x.shape; req_scale.shape 须可按 numpy 广播规则广播到 x.shape (rank(req_scale)<=rank(x), 末维右对齐); 无固定通道轴"
+  },
+  "param_def_key_decisions": {
+    "reluFlag_as_enum_int": "声明 is_enum=true + value [0,1] (整数), 而非 Python bool. 原因: skill 的 format_ttk_dict 用 json.dumps 会把 Python bool 转成小写 true/false, 而 TTK process_dict 用 eval 解析 (NameError on bare true/false). 整数 0/1 既可被 eval 解析 ({\"reluFlag\": 0}), 又可被 C bool 形参接受 (c_bool(0)=False). 验证通过 ttk list 全量解析.",
+    "reluFlag_key_name": "使用 reluFlag (aclnn头文件参数名, camelCase), 非 relu_flag (proto OpDef ATTR名, snake_case). 原因: TTK 按部署头文件参数名匹配 attributes 键 (ttk-csv-case-guide note#3).",
+    "reluFlag_required_true": "aclnn C API 中 bool reluFlag 为位置形参(无默认值), 必须每例提供; required=true 保证 exist 恒 True.",
+    "tensor_param_names": "x/req_scale/y 沿用 proto.md OpDef 名 (张量为位置匹配, 名字不影响 TTK); 仅 reluFlag 用头文件名."
+  },
+  "skill_chain": {
+    "engine": "skills/ascendc-st-design/ (vendored, 未修改; LOCAL_PATCHES.md 2处bugfix保持原样)",
+    "python": "/opt/buildtools/python-3.12.9/bin/python3 (numpy 1.26.4 + decorator, 无segfault)",
+    "steps": [
+      {"step": "03_参数定义.yaml", "by": "手工撰写(唯一创造性步骤)", "path": "design/03_参数定义.yaml"},
+      {"step": "04_测试因子.yaml", "script": "generate_test_factors.py", "path": "design/04_测试因子.yaml", "factors": 17},
+      {"step": "05_约束定义.yaml", "script": "generate_implicit_constraints.py + 手工追加显式跨张量约束", "path": "design/05_约束定义.yaml", "implicit_constraints": 5, "explicit_cross_tensor_constraints": 3, "explicit_ids": ["C-DIM-001 (y.dimensions=x.dimensions)", "C-SHAPE-001 (y.shape=x.shape, 覆盖IMPLICIT-SHAPE-y)", "C-BCAST-001 (req_scale.shape广播到x.shape, 覆盖IMPLICIT-SHAPE-req_scale)"], "ordering_note": "显式约束排在隐式之后, 求解器对同一target取最后一个成功约束(solve_all_constraints_for_factor已验证)"},
+      {"step": "06_求解配置.yaml", "script": "generate_solver_config.py", "path": "design/06_求解配置.yaml", "levels": 3, "anchors": 14},
+      {"step": "07_因子值.csv", "script": "generate_factor_values.py --max-cases 10000", "path": "design/07_因子值.csv", "rows": 128, "validation": "全128行 y.shape==x.shape (0 mismatch), req_scale可广播到x (0 fail), reluFlag 0/1各64"},
+      {"step": "L0 CSV", "script": "generate_test_cases.py --level L0", "path": "testcases/aclnnAscendRequant_l0_test_cases.csv", "rows": 13, "coverage": "100% 因子值 (59/59)", "oversized": "aclnnAscendRequant_l0_test_cases_oversized.csv (1条, >268435456元素, 默认不执行)"},
+      {"step": "L1 CSV", "script": "generate_test_cases.py --level L1 --target-count 500 --seed 42", "path": "testcases/aclnnAscendRequant_l1_test_cases.csv", "rows": 115, "pairwise_coverage": "70.83% (136/192)", "oversized": "aclnnAscendRequant_l1_test_cases_oversized.csv (13条)"},
+      {"step": "L2 CSV", "script": "generate_test_cases.py --level L2 --constraints-file 05_约束定义.yaml", "path": "testcases/aclnnAscendRequant_l2_test_cases.csv", "rows": 5, "categories": ["dtype异常(1)", "dtype组合异常(1)", "维度异常(1, dim>8)", "格式异常(1, NCHW)", "形状异常(1, req_scale不可广播)"]}
+    ]
+  },
+  "format_selfcheck": {
+    "guide": "skills/ops-ttk/references/ttk-csv-case-guide.md (ACLNN实战注意)",
+    "scalar_dtypes": "空 (PASS) — reluFlag 为 bool OTHER型, 头文件无 aclScalar* 形参, 不计入 scalar_dtypes",
+    "attributes_inf_nan_no_quotes": "N/A (PASS) — reluFlag 为整数 0/1, 无 inf/nan; {\"reluFlag\": 0} 经 eval 可解析",
+    "optional_suffix": "PASS — 头文件形参名为 reluFlag (无 Optional 后缀), attributes 键名一致",
+    "output_tensor_indexes": "PASS — L0/L1 显式 (2,); L2 空→TTK自动填充 (-1,)→(2,) (3张量, -1+3=2)",
+    "ttk_list_parse": "PASS — ttk list 全量解析 L0(13)+L1(115)+L2(5) 无格式错误",
+    "attributes_key_eval": "PASS — 验证 {\"reluFlag\": 0}/{\"reluFlag\": 1} 经 TTK process_dict(eval) 正常解析 (规避 json.dumps 小写 true/false 与 eval 不兼容问题)",
+    "L2_reluFlag_default": "PASS — L2 attributes 为空时 build_args 取 default=None, ctypes c_bool(None)=False, 不crash, 用例可达 GetWorkspaceSize 被拒"
+  },
+  "coverage_reports": {
+    "L0": "testcases/aclnnAscendRequant_l0_coverage_report.yaml (skill生成, 100%因子覆盖)",
+    "L1": "testcases/aclnnAscendRequant_l1_coverage_report.yaml (后处理补齐, 见gaps#2)"
+  },
+  "outputs": {
+    "design_dir": "operators/ascend_requant_package/tests/blackbox/design/",
+    "testcases_dir": "operators/ascend_requant_package/tests/blackbox/testcases/",
+    "csvs": [
+      "testcases/aclnnAscendRequant_l0_test_cases.csv",
+      "testcases/aclnnAscendRequant_l1_test_cases.csv",
+      "testcases/aclnnAscendRequant_l2_test_cases.csv"
+    ]
+  },
+  "gaps": [
+    {
+      "id": "GAP-1",
+      "desc": "空tensor用例生成失败",
+      "cause": "skill generate_empty_tensor_cases_derive.py select_template_cases 访问 df['case_name'], 但 L0/L1 case DataFrame 列名为 'testcase_name' (列名不匹配, KeyError 'case_name'); 不在 LOCAL_PATCHES.md 2处bugfix范围",
+      "impact": "L0/L1 无空tensor派生用例 (single_axis_zero 场景未覆盖)",
+      "skill_modified": false,
+      "reason": "黑盒designer指令禁止修改skill脚本; 不得手写用例补齐"
+    },
+    {
+      "id": "GAP-2",
+      "desc": "L1 coverage report YAML 未由skill持久化",
+      "cause": "skill generate_test_cases.py _save_case_results L1分支(行418-423)仅 write_ttk_split 写CSV, 未调 save_results 写report YAML; generate_L1_report 生成的report对象在内存中丢弃",
+      "impact": "L1 coverage report 缺失",
+      "mitigation": "据 skill 日志统计 (70.83%/136/192/64 selected) + 因子值CSV 后处理补齐 testcases/aclnnAscendRequant_l1_coverage_report.yaml, 字段口径对齐 select_cases_L1 is_discrete_factor",
+      "skill_modified": false
+    },
+    {
+      "id": "GAP-3",
+      "desc": "L1 用例数 115 < 500~700 通用基线",
+      "cause": "算子 dtype 固定 (x=int32/req_scale=uint64/y=int8, 仅1种dtype组合), 离散多值因子仅 dimensions(x/req_scale/y 各8) + reluFlag(2), 不重复因子组合上限 8x8x2=128; skill 已用尽全部128条不重复组合 (target 500 但因子空间不足)",
+      "impact": "L1 用例数低于通用基线",
+      "mitigation": "结构性限制, 非用例设计缺陷; 已用尽因子空间全部不重复组合; pairwise覆盖 70.83% (136/192); 如需更多用例需放宽 dtype/format 约束(与proto.md接口事实冲突, 不可行)",
+      "skill_modified": false
+    }
+  ],
+  "requirements_coverage": {
+    "dtype": "x=int32 / req_scale=uint64 / y=int8 (proto.md §2 唯一组合, 全覆盖)",
+    "format": "ND only (proto.md §1, 全覆盖; L2 含 NCHW 不支持异常)",
+    "dimensions": "1~8维 (DynamicRankSupportFlag=true, 全覆盖; L2 含 dim>8 异常)",
+    "relu_flag": "true/false 两分支均覆盖 (L0/L1 各约半数 reluFlag=1)",
+    "broadcast": "req_scale 广播到 x 多形态覆盖 (标量[1]/逐通道末维对齐/低秩右对齐/全等; L2 含不可广播异常)",
+    "value_range": "x(int32)覆盖 0/小值/大值/全范围/两极值(触发int8饱和); req_scale(uint64)覆盖 0/小值/全范围/max",
+    "saturation_boundary": "x 取 [-2147483648,2147483647]/两极值, 配合 scale 触发 int8 饱和 [-128,127]",
+    "not_covered": "空tensor场景 (GAP-1)"
+  }
+}

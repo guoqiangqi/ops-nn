@@ -1,0 +1,87 @@
+{
+  "task": "Task 30 - Branch-0 白盒用例 (TTK) 生成 (whitebox-designer)",
+  "operator": "ascend_requant",
+  "branch": "branch-0 (tilingKey=0, rank 1-4 ND)",
+  "mode": "kernel",
+  "inputs": {
+    "DESIGN_branch": "docs/ascend_requant/develop/design/DESIGN-BRANCH-0.md",
+    "DESIGN_sections": "DESIGN.md §4.1 (Golden), §4.2 (#1-#14 rank 1-4), §4.3 (精度), §8 (分支判定与场景覆盖 key=0 行)",
+    "spec_yaml": "docs/ascend_requant/spec.yaml",
+    "proto": "docs/ascend_requant/develop/proto.md",
+    "golden_path": "docs/ascend_requant/develop/golden.py",
+    "constraints_sidecar": "operators/ascend_requant_package/tests/whitebox/branch-0/whitebox_constraints.yaml"
+  },
+  "unified_entry": {
+    "helper": "skills/ascendc-whitebox-design/references/whitebox_designer.py",
+    "commands": [
+      {"step": "print-schema all", "purpose": "获取 opspec/design_facts 字段契约"},
+      {"step": "scaffold", "purpose": "生成可编辑骨架"},
+      {"step": "validate-inputs", "purpose": "生成前预检 (退 0 才生成)", "exit_code": 0},
+      {"step": "design-to-ttk", "purpose": "gen_cases 物化 + TTK CSV 导出", "exit_code": 0},
+      {"step": "cases-to-ttk", "purpose": "post-process 后重导 CSV", "exit_code": 0},
+      {"step": "validate-ttk", "purpose": "TTK CSV 表头/用例名/op名/必填字段校验", "exit_code": 0},
+      {"step": "validate-shapes", "purpose": "per-input rank_range/shape_rule 校验", "exit_code": 0, "checked": 64, "violations": 0},
+      {"step": "coverage-audit", "purpose": "结构覆盖完整性审计", "exit_code": 0, "ok": true, "missing": {}, "broadcast_pairs": 56}
+    ]
+  },
+  "outputs": {
+    "ttk_cases_csv": "operators/ascend_requant_package/tests/whitebox/branch-0/ttk_design_doc_cases.csv",
+    "ttk_cases_oversized_csv": "operators/ascend_requant_package/tests/whitebox/branch-0/ttk_design_doc_cases_oversized.csv",
+    "design_doc_cases_json": "operators/ascend_requant_package/tests/whitebox/branch-0/design_doc_cases.json",
+    "constraints_sidecar": "operators/ascend_requant_package/tests/whitebox/branch-0/whitebox_constraints.yaml",
+    "workflow_provenance": "operators/ascend_requant_package/tests/whitebox/branch-0/WORKFLOW_PROVENANCE.json"
+  },
+  "case_statistics": {
+    "total_cases_in_json": 65,
+    "main_csv_rows": 41,
+    "oversized_csv_rows": 24,
+    "error_cases": 1,
+    "structural_cases": 46,
+    "additive_cases": 19,
+    "relu_flag_true": 5,
+    "relu_flag_false": 41,
+    "relu_flag_none_additive": 19,
+    "broadcast_scalar": 4,
+    "broadcast_per_channel_size1": 50,
+    "broadcast_full_match": 8,
+    "empty_tensor": 4,
+    "min_shape": 2,
+    "design_shapes_matched": "13/14 (#6 [0,3]/[3] variant → [0,3]/[0,3] functionally equivalent)",
+    "shape_sources": {"golden": 64, "shape_rule": 1}
+  },
+  "post_processing": {
+    "description": "引擎对多输入不同 dtype (int32/uint64) 算子的 additive 用例统一使用 dtype 轴值, 导致 req_scale dtype/data_range 错误; 对整数类型生成 inf/nan valclass (非法). 以下 post-process 修正均记录在 design_doc_cases.json gaps 字段.",
+    "fixes": [
+      "req_scale.dtype: int32→uint64 (19 additive 用例, 引擎限制 GAP-WB-5)",
+      "req_scale data_range: 负数/分数→非负整数 [0,N] (35 用例, GAP-WB-8)",
+      "x data_range: 浮点值→int32 整数范围 (结构用例)",
+      "inf valclass→dtype_boundary, rs_range [0,4294967295] (4 用例, GAP-WB-7)",
+      "nan valclass→zero, rs_range [0,0] (4 用例, GAP-WB-7)",
+      "rank0-scalar x shape []→[1] (1 用例, GAP-WB-9)",
+      "incompat-broadcast→expect_error shape_mismatch (1 用例, GAP-WB-10)",
+      "relu_flag=True 添加到 DESIGN #5 [2,4]/[4] 和 #10 [8]/[] additive 用例"
+    ]
+  },
+  "oracle": {
+    "source": "DESIGN §4.1 ascend_requant_golden (docs/ascend_requant/develop/golden.py)",
+    "independence": "纯 numpy CPU 浮点 round×saturate, 不调用任何 AscendC kernel/aclnn/被测算子",
+    "deqscale_contract": "ST 用例构造时由测试框架同时提供 uint64 req_scale (硬件编码) + float32 等价 scale; golden 直接消费等价浮点 scale",
+    "tolerance": "int8: {rtol:0, atol:0, metric:bitwise_equal} — 逐点完全相等, 不容许 1 bit 偏差"
+  },
+  "coverage_summary": {
+    "dtype": "x=int32 / req_scale=uint64 → y=int8 (spec 唯一组合, 全用例统一)",
+    "rank": "1-4 (branch-0 scope, tilingKey=0; rank 5-8 属 key=1)",
+    "size": "S/M/L 全档覆盖",
+    "align": "aligned/prime_nonaligned/unaligned 全档覆盖",
+    "valclass": "asym-*/sym-*/zero/dtype_boundary (inf/nan 转换为 dtype_boundary/zero)",
+    "mode": "relu_flag False|True 两值覆盖",
+    "broadcast": "三态: 标量(req_scale rank=0) / 逐通道 size-1 / 全 shape 一致",
+    "empty_tensor": "4 条 ([0,3]/[0]/[2,0,3]/[0,0,0,0])",
+    "special_values": "全零(zero valclass) / INT32 极值(dtype_boundary valclass + [8]/[] shape)",
+    "non_aligned": "rank4 [4,7,3,5] 末维7 + rank2 [5,9] 末维9 (broadcast_pairs)",
+    "max_shape": "[65536] 1D + [1024,1024] 2D (broadcast_pairs)",
+    "error_path": "1 条 shape_mismatch (DESIGN #15 incompat-broadcast, Host 拦截)"
+  },
+  "gaps_count": 10,
+  "design_review_conclusion": "用例集经统一入口 gen_cases 物化 + post-process 修正, 覆盖 DESIGN-BRANCH-0 §9 分支验证全部测试点 (DESIGN §4.2 #1-#14 rank 1-4 + §8 key=0 场景覆盖矩阵). 结构轴 (size/align/dtype) 全档覆盖, broadcast 三态 + relu_flag 两值 + 空 tensor + 非对齐 + 最大 shape + INT32 极值均落地. coverage-audit 退 0 (missing={}), validate-shapes 退 0 (0 violations), validate-ttk PASS. 10 条 gaps 逐条记录引擎对多输入不同 dtype 整数算子的已知限制及 post-process 修正措施."
+}

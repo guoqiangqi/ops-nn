@@ -1,0 +1,110 @@
+x:
+  type: aclTensor
+  factors:
+    x.exist:
+    - true
+    x.format:
+    - ND
+    x.dimensions:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    x.dtype:
+    - int32
+    x.value_range_int32:
+    - - 0
+      - 1
+    - - 1
+      - 2
+    - - 2
+      - 10
+    - - 10
+      - 1000
+    - - -1
+      - 0
+    - - -2
+      - -1
+    - - -10
+      - -2
+    - - -1000
+      - -10
+    - - -1
+      - 1
+    - - -100
+      - 100
+    - - 0
+      - 0
+    - - -2147483648
+      - 2147483647
+    - - -2147483648
+      - -2147483648
+    - - 2147483647
+      - 2147483647
+req_scale:
+  type: aclTensor
+  factors:
+    req_scale.exist:
+    - true
+    req_scale.format:
+    - ND
+    req_scale.dimensions:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    req_scale.dtype:
+    - uint64
+    req_scale.value_range_uint64:
+    - - 0
+      - 1
+    - - 1
+      - 2
+    - - 2
+      - 10
+    - - 10
+      - 1000
+    - - 0
+      - 100
+    - - 0
+      - 18446744073709551615
+    - - 0
+      - 0
+    - - 18446744073709551615
+      - 18446744073709551615
+reluFlag:
+  type: bool
+  factors:
+    reluFlag.exist:
+    - true
+    reluFlag.dtype:
+    - bool
+    reluFlag.value:
+    - 0
+    - 1
+y:
+  type: aclTensor
+  factors:
+    y.exist:
+    - true
+    y.format:
+    - ND
+    y.dimensions:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    y.dtype:
+    - int8

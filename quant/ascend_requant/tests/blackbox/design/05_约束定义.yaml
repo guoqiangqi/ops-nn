@@ -1,0 +1,104 @@
+# 约束定义 (ascend_requant 黑盒)
+# 隐式约束由 generate_implicit_constraints.py 生成;
+# 显式跨张量约束据 proto.md §4 Shape 契约手工追加到末尾 (求解器对同一 target 取最后一个成功约束,
+# 故显式约束必须排在隐式之后, 以覆盖 per-tensor 隐式推导)。
+
+metadata:
+  operator: "ascend_requant"
+  version: "1.0"
+  description: "ascend_requant 算子约束关系定义 (黑盒, 据 proto.md §4 Shape 契约)"
+
+factors:
+  # ── 输入 x (aclTensor, int32, ND) ──
+  x.exist: {type: exist, param: x, io_type: input}
+  x.dtype: {type: dtype, param: x, io_type: input}
+  x.format: {type: format, param: x, io_type: input}
+  x.dimensions: {type: dimensions, param: x, io_type: input}
+  x.shape: {type: shape, param: x, io_type: input}
+  x.value_range: {type: value_range, param: x, io_type: input}
+
+  # ── 输入 req_scale (aclTensor, uint64, ND, shape 可广播到 x) ──
+  req_scale.exist: {type: exist, param: req_scale, io_type: input}
+  req_scale.dtype: {type: dtype, param: req_scale, io_type: input}
+  req_scale.format: {type: format, param: req_scale, io_type: input}
+  req_scale.dimensions: {type: dimensions, param: req_scale, io_type: input}
+  req_scale.shape: {type: shape, param: req_scale, io_type: input}
+  req_scale.value_range: {type: value_range, param: req_scale, io_type: input}
+
+  # ── 属性 reluFlag (bool 枚举, 走 attributes) ──
+  reluFlag.exist: {type: exist, param: reluFlag, io_type: input}
+  reluFlag.dtype: {type: dtype, param: reluFlag, io_type: input}
+  reluFlag.value: {type: value, param: reluFlag, io_type: input}
+
+  # ── 输出 y (aclTensor, int8, ND, shape=x) ──
+  y.exist: {type: exist, param: y, io_type: output}
+  y.dtype: {type: dtype, param: y, io_type: output}
+  y.format: {type: format, param: y, io_type: output}
+  y.dimensions: {type: dimensions, param: y, io_type: output}
+  y.shape: {type: shape, param: y, io_type: output}
+
+constraints:
+  # ========== 隐式约束 (per-tensor, 由脚本生成) ==========
+  - id: "IMPLICIT-SHAPE-x"
+    type: calculate
+    sources: [x.dimensions]
+    target: "x.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成x.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-x"
+    type: calculate
+    sources: [x.dtype]
+    target: "x.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择x.value_range"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-req_scale"
+    type: calculate
+    sources: [req_scale.dimensions]
+    target: "req_scale.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成req_scale.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-req_scale"
+    type: calculate
+    sources: [req_scale.dtype]
+    target: "req_scale.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择req_scale.value_range"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-y"
+    type: calculate
+    sources: [y.dimensions]
+    target: "y.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成y.shape"
+    implicit: True
+
+  # ========== 显式跨张量约束 (proto.md §4 Shape 契约) ==========
+  # 显式约束排在隐式之后, 覆盖 per-tensor 隐式推导, 保证 shape/dtype 跨张量兼容。
+
+  # y.dimensions = x.dimensions (输出秩 = 输入秩, 与 y.shape=x.shape 一致)
+  - id: "C-DIM-001"
+    type: calculate
+    sources: [x.dimensions]
+    target: "y.dimensions"
+    expression: "sources[0]"
+    description: "输出 y 的维度数 = 输入 x 的维度数 (proto §4: y.shape=x.shape 隐含等秩)"
+
+  # y.shape = x.shape (proto §4: 输出 shape = 输入 x 的 shape; 覆盖 IMPLICIT-SHAPE-y)
+  - id: "C-SHAPE-001"
+    type: calculate
+    sources: [x.shape]
+    target: "y.shape"
+    expression: "sources[0]"
+    description: "y.shape = x.shape (proto §4 Shape 契约: 输出 shape 等于输入 x 的 shape)"
+
+  # req_scale.shape 可广播到 x.shape (proto §4: req_scale 按 numpy 广播规则对齐 x;
+  # rank(req_scale) ≤ rank(x), 末维右对齐逐维相等或 req_scale 该维=1; 覆盖 IMPLICIT-SHAPE-req_scale)
+  - id: "C-BCAST-001"
+    type: broadcast_shape
+    sources: [x.shape]
+    target: "req_scale.shape"
+    mode: unidirectional
+    description: "req_scale.shape 须可按 numpy 广播规则广播到 x.shape (proto §4 Shape 契约)"

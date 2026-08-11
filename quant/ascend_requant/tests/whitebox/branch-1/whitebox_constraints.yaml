@@ -1,0 +1,17 @@
+# whitebox_constraints.yaml for ascend_requant branch-1 (tilingKey=1, rank 5-8)
+#
+# DESIGN/spec 合法性约束:
+# 1. dtype 唯一组合 x=int32 / req_scale=uint64 -> y=int8 (spec.yaml dtype_policy.supported_combinations 仅一行).
+#    引擎 dtype 轴取所有输入 dtype 并集 {int32, uint64}; dtype=uint64 会生成 x=uint64 非法用例, 须排除.
+#    保留 dtype=int32 即 x=int32 / req_scale=uint64 正确映射 (引擎对 dtype=int32 正确设置 per-input dtype).
+# 2. x(int32) / req_scale(uint64) 均为整数类型, 输入域不存在 IEEE754 inf/nan (DESIGN-BRANCH-1 §5 / DESIGN §1.4 明确声明).
+#    scenario_dimensions.valclass 已剔除 inf/nan (DESIGN §1.4 依据), 不需 sidecar 排除.
+# 3. rank(req_scale) <= rank(x) 由 allow_broadcast_pairs 生成的可广播对自然满足, 不需 sidecar.
+# 4. 错误路径 (DESIGN §4.2 #15 末维冲突 / #16 rank 超限) 在 Host CheckBroadcastShape 拦截, 不属本分支, 不需 exclude.
+# 5. 本分支 rank 5-8 由 scenario_dimensions.rank=[5,6,7,8] scope, 不需 axis_size_range (Broadcast 范式不按轴长度路由).
+# 6. 无 channel/group/index_gather/cumsum_list 类约束 (元素级广播算子, 无规约/索引).
+
+- type: exclude_combo
+  params:
+    match: {dtype: uint64}
+  note: "排除 dtype=uint64: 引擎将 req_scale 的 uint64 纳入 dtype 轴, 但 x 恒 int32 (spec 唯一组合); 保留 dtype=int32 即 x=int32/req_scale=uint64 正确映射"

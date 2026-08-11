@@ -1,0 +1,63 @@
+aclnn_name: aclnnAscendRequant
+
+# ascend_requant 黑盒参数定义
+# 接口事实来源: docs/ascend_requant/develop/proto.md (OpDef / dtype 组合 / Shape 契约)
+# 语义来源:     docs/ascend_requant/REQUIREMENTS.md
+# 部署 aclnn 头文件 (TTK 解析真值源):
+#   aclnnAscendRequantGetWorkspaceSize(
+#       const aclTensor *x,        // tensor idx 0, input,  int32,  ND
+#       const aclTensor *reqScale, // tensor idx 1, input,  uint64, ND, shape 可广播到 x
+#       bool reluFlag,             // OTHER 型标量 -> attributes (键名 reluFlag, 非 aclScalar*)
+#       const aclTensor *out,      // tensor idx 2, output, int8,   ND, shape=x
+#       uint64_t *workspaceSize, aclOpExecutor **executor)
+# 据此: tensor 顺序 x,reqScale,out => output_tensor_indexes=(2,); scalar_dtypes 置空;
+#       reluFlag 走 attributes, 键名与头文件参数名一致 (reluFlag, 无 Optional 后缀)。
+# 注意: reluFlag 声明为 is_enum=true + value [0,1] (整数), 因 skill 的 format_ttk_dict
+#       用 json.dumps 会把 Python bool 转成小写 true/false, 而 TTK process_dict 用 eval
+#       无法解析裸 true/false; 用整数 0/1 既可被 eval 解析, 又可被 C bool 形参接受。
+
+parameters:
+  # ── 输入 x: INT32 累加结果, ND, 1~8 维 ──
+  - name: x
+    type: aclTensor
+    required: true
+    io_type: input
+    format: ["ND"]
+    dimensions: [1, 2, 3, 4, 5, 6, 7, 8]
+    dtype_with_ranges:
+      - dtype: int32
+        # INT32 累加器: 覆盖小值/零/大值/全范围/两极值(触发 int8 饱和)
+        value_range: [[0, 1], [1, 2], [2, 10], [10, 1000], [-1, 0], [-2, -1], [-10, -2], [-1000, -10], [-1, 1], [-100, 100], [0, 0], [-2147483648, 2147483647], [-2147483648, -2147483648], [2147483647, 2147483647]]
+
+  # ── 输入 req_scale: UINT64 DeqScale 硬件编码, ND, shape 可广播到 x, 1~8 维 ──
+  - name: req_scale
+    type: aclTensor
+    required: true
+    io_type: input
+    format: ["ND"]
+    dimensions: [1, 2, 3, 4, 5, 6, 7, 8]
+    dtype_with_ranges:
+      - dtype: uint64
+        # UINT64 DeqScale 编码: 覆盖 0/小值/全范围/max (0 -> scale=0 全零输出; max 极端编码)
+        value_range: [[0, 1], [1, 2], [2, 10], [10, 1000], [0, 100], [0, 18446744073709551615], [0, 0], [18446744073709551615, 18446744073709551615]]
+
+  # ── 属性 reluFlag: bool (aclnn 头文件 OTHER 型标量, 走 attributes) ──
+  # is_enum=true + 整数值 [0,1] 规避 json.dumps 小写 true/false 与 TTK eval 不兼容问题
+  - name: reluFlag
+    type: bool
+    required: true
+    io_type: input
+    is_enum: true
+    dtype_with_values:
+      - dtype: bool
+        value: [0, 1]
+
+  # ── 输出 y: INT8, ND, shape=x, dtype 恒 int8 ──
+  - name: y
+    type: aclTensor
+    required: true
+    io_type: output
+    format: ["ND"]
+    dimensions: [1, 2, 3, 4, 5, 6, 7, 8]
+    dtype_with_ranges:
+      - dtype: int8

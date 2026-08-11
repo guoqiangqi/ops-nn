@@ -1,0 +1,10 @@
+id	category	mode	capabilities	input0_dtype	input1_dtype	input0_shape	input1_shape	expect	expected_shape	expected_dtype	group	precision	relu_flag
+static_basic	static	static	static,broadcast	i32	u64	[4,8]	[8]	accept	[4,8]	i8	-	integer-compute	false
+static_relu	static	static	static,relu-attr	i32	u64	[2,4]	[4]	accept	[2,4]	i8	-	integer-compute	true
+static_scalar	static	static	static,scalar-broadcast	i32	u64	[16]	[]	accept	[16]	i8	-	integer-compute	false
+static_same	static	static	static,no-broadcast	i32	u64	[3,4]	[3,4]	accept	[3,4]	i8	-	integer-compute	false
+dtype_infer	dtype	dtype-callback	direct-dtype-callback	i32	u64	[4,8]	[8]	accept	[4,8]	i8	-	-	false
+dyn_small	dynamic	dynamic	dynamic,unknown-rank	i32	u64	[2,3]	[3]	accept	[2,3]	i8	dyn_int	integer-compute	false
+dyn_large	dynamic	dynamic	dynamic,unknown-rank	i32	u64	[5,7]	[7]	accept	[5,7]	i8	dyn_int	integer-compute	false
+reject_shape	reject	reject	reject,shape-mismatch	i32	u64	[2,3]	[2,4]	reject	-	-	-	-	false
+reject_rank	reject	reject	reject,shape-mismatch	i32	u64	[3]	[2,3]	reject	-	-	-	-	false
