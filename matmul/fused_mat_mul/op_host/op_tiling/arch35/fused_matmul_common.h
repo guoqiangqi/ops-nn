@@ -26,7 +26,12 @@ constexpr size_t INPUT_X1_IDX = 0UL;
 constexpr size_t INPUT_X2_IDX = 1UL;
 constexpr size_t INPUT_BIAS_IDX = 2UL;
 constexpr size_t INPUT_X3_IDX = 3UL;
+constexpr size_t INPUT_ALPHA_IDX = 4UL;
+constexpr size_t INPUT_BETA_IDX = 5UL;
 constexpr size_t OUTPUT_Y_IDX = 4UL;
+
+// Dedicated marker for the fused matmul scale/add path.
+constexpr const char* FMM_WITH_SCALE_ADD_OP_TYPE = "fmm_with_scale_add";
 
 constexpr size_t ATTR_TRANS_X1_IDX = 0UL;
 constexpr size_t ATTR_TRANS_X2_IDX = 1UL;
