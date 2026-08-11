@@ -10,7 +10,7 @@
 
 /*!
  * \file inplace_index_add_with_sorted_tiling_arch35.cpp
- * \brief A5 (ascend950) tiling logic — bufCnt=5, tilingKey 10000
+ * \brief A5 (ascend950) tiling logic — bufCnt=6, tilingKey 20000
  */
 
 #include "log/log.h"
@@ -20,10 +20,13 @@
 #include "inplace_index_add_with_sorted_tiling_arch35.h"
 #include "platform/platform_infos_def.h"
 
+#include <limits>
+
 using namespace std;
+using Ops::Base::CeilAlign;
 
 namespace {
-const int32_t SORTED_TILING_KEY = 10000;
+const int32_t SORTED_TILING_KEY = 20000;
 
 const int32_t SIZE_OF_FP16 = 2;
 const int32_t SIZE_OF_BF16 = 2;
@@ -36,25 +39,32 @@ const int32_t INPUT_1 = 1;
 const int32_t INPUT_2 = 2;
 const int32_t INPUT_3 = 3;
 const int32_t INPUT_4 = 4;
-const int32_t BUF_CNT = 5; // double buffer : (var + update, b32) + (out, b16)
+// maxSize 依赖的 buffer 系数（B/elem）：updateQue(BN=2,fp32)=8（第一、二阶段复用）+
+// varInQue(BN=2,fp32)=8 + accumBuf(BN=1,fp32)=4 + outQue(BN=2,T=fp16)=4 = 24 B/elem → BUF_CNT = 24/4 = 6
+const int32_t BUF_CNT = 6;
 const int32_t BLOCK_SIZE = 32;
+const int32_t ELEMENTS_PER_BLOCK = BLOCK_SIZE / SIZE_OF_FP16;
 const int64_t UB_INDEX_NUM = 1536;
 const int64_t INDEX_BUFFER_SIZE = UB_INDEX_NUM * 2 * SIZE_OF_INT32;
-const int64_t RESERVED_BUFFER_SIZE = 1024;
+const int64_t WS_ROWS_PER_CORE = 2; // 每核 workspace 行数：前哨兵 + 后哨兵
+// 默认 workspace 大小（与 PR #8205 cross_entropy_sumexp_and_index_logit 同款处理）
+// Init() 不再依赖 compileInfo->workspaceSize / GetLibApiWorkSpaceSize()，
+// 而是固定一个安全默认值 + 后续 GetWorkspaceSizes(1) 显式校验。
+constexpr uint64_t DEFAULT_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL;
+
 } // namespace
 
 namespace optiling {
-class InplaceIndexAddWithSortedTiling
-{
+class InplaceIndexAddWithSortedTiling {
 public:
-    explicit InplaceIndexAddWithSortedTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit InplaceIndexAddWithSortedTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
 
 private:
-    void TilingDataSet();
+    bool TilingDataSet();
     void TilingDataPrint() const;
-    void processFirstDimTilingData();
+    bool processFirstDimTilingData();
     bool CheckParam();
     InplaceIndexAddWithSortedTilingData* tilingData_{nullptr};
     gert::TilingContext* tilingContext = nullptr;
@@ -86,7 +96,7 @@ private:
     int64_t lastUBIndexRound = 1;
     int64_t lastUBIndexCount = 1;
     int64_t lastUBIndexTail = 0;
-    uint64_t workspaceSize = 1024 * 1024 * 16;
+    uint64_t workspaceSize = DEFAULT_WORKSPACE_SIZE;
 };
 
 bool InplaceIndexAddWithSortedTiling::CheckParam()
@@ -100,6 +110,12 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
     auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
     auto valueDtype = tilingContext->GetInputDesc(INPUT_1)->GetDataType();
     inputSize = ge::GetSizeByDataType(inputDtype);
+
+    if (inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_BF16) {
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "var", Ops::Base::ToString(inputDtype).c_str(),
+                                  "float16 or bfloat16");
+        return false;
+    }
 
     if (inputDtype != valueDtype) {
         OP_LOGE(tilingContext, "value dtype must be same as var.");
@@ -118,8 +134,7 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
 
     auto inputDimNum = inputShape.GetDimNum();
     if (inputDimNum > MAX_DIM_NUM) {
-        OP_LOGE_FOR_INVALID_VALUE(tilingContext->GetNodeName(), "dim",
-            std::to_string(inputDimNum).c_str(), "<= 8");
+        OP_LOGE_FOR_INVALID_VALUE(tilingContext->GetNodeName(), "dim", std::to_string(inputDimNum).c_str(), "<= 8");
         return false;
     }
     if (inputDimNum != updatesShape.GetDimNum()) {
@@ -150,21 +165,46 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::Init()
         OP_LOGE(tilingContext, "tilingContext is nullptr.");
         return ge::GRAPH_FAILED;
     }
-    auto compileInfo = static_cast<const InplaceIndexAddWithSortedCompileInfo*>(tilingContext->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
-    coreNum = static_cast<int32_t>(compileInfo->totalCoreNum);
-    if (coreNum == 0) {
-        OP_LOGE(tilingContext, "coreNum must greater than 0.");
+    // 运行时优先经 PlatformInfo 查询硬件参数：预编译 / StructKernel 等执行路径下
+    // TilingParse 不产生 compileInfo（GetCompileInfo() 为 nullptr，见 poisson_nll_loss
+    // 同款处理），因此不能对 compileInfo 硬失败；compileInfo 仅作 PlatformInfo 缺失兜底。
+    auto platformInfo = tilingContext->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        coreNum = static_cast<int32_t>(ascendcPlatform.GetCoreNumAiv());
+        uint64_t ubSizePlatform = 0;
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
+        ubSize = static_cast<int64_t>(ubSizePlatform);
+    } else {
+        auto compileInfo = static_cast<const InplaceIndexAddWithSortedCompileInfo*>(tilingContext->GetCompileInfo());
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
+        coreNum = static_cast<int32_t>(compileInfo->totalCoreNum);
+        ubSize = static_cast<int64_t>(compileInfo->ubSizePlatForm);
+    }
+
+    if (coreNum <= 0) {
+        OP_LOGE(tilingContext, "coreNum must be greater than 0.");
         return ge::GRAPH_FAILED;
     }
-    ubSize = static_cast<int64_t>(compileInfo->ubSizePlatForm) - INDEX_BUFFER_SIZE - RESERVED_BUFFER_SIZE;
-    workspaceSize = compileInfo->workspaceSize;
+
+    if (ubSize <= 0) {
+        OP_LOGE(tilingContext, "ubSize must be greater than 0.");
+        return ge::GRAPH_FAILED;
+    }
+
+    workspaceSize = DEFAULT_WORKSPACE_SIZE;
+    if (tilingContext->GetWorkspaceSizes(1) == nullptr) {
+        OP_LOGE(tilingContext, "workSpaceSize got from ge is nullptr.");
+        return ge::GRAPH_FAILED;
+    }
 
     if (!CheckParam()) {
         return ge::GRAPH_FAILED;
     }
 
-    OP_LOGD(tilingContext, "Tiling inited.");
+    OP_LOGD(tilingContext, "Tiling initialized, coreNum=%d, ubSize=%ld, workspaceSize=%lu.", coreNum, ubSize,
+            workspaceSize);
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -174,7 +214,6 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::RunKernelTiling()
     auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
     auto updatesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
     auto indicesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
-    auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
     auto inputDimNum = inputShape.GetDimNum();
     for (int64_t i = 0; i < static_cast<int64_t>(inputDimNum); ++i) {
         auto dimInput = inputShape.GetDim(i);
@@ -197,22 +236,37 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::RunKernelTiling()
         return ge::GRAPH_FAILED;
     }
     tilingKey = SORTED_TILING_KEY;
-    processFirstDimTilingData();
-    TilingDataSet();
+    if (!processFirstDimTilingData() || !TilingDataSet()) {
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(tilingContext, "Tiling end.");
     return ge::GRAPH_SUCCESS;
 }
 
-void InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
+bool InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
 {
-    maxSize = (ubSize / BUF_CNT) / BLOCK_SIZE * BLOCK_SIZE;
-    maxSize /= SIZE_OF_FP32; // 转为element
-    maxSize = (maxSize / 16) * 16; // 元素对齐
-
     usedCoreNum = indicesCount < coreNum ? indicesCount : coreNum;
     eachIndexCount = (indicesCount + usedCoreNum - 1) / usedCoreNum;
     usedCoreNum = (indicesCount + eachIndexCount - 1) / eachIndexCount;
     lastIndexCount = indicesCount - eachIndexCount * (usedCoreNum - 1);
+
+    // ===== 动态 UB 扣除（替代老代码固定 RESERVED_BUFFER_SIZE）=====
+    // wsIndexBufSize = Stage B 一次性搬入 workspace 全表 index 的 UB 大小（按实际 usedCoreNum）
+    int64_t wsIndexBufSize = CeilAlign<int64_t>(usedCoreNum * WS_ROWS_PER_CORE * SIZE_OF_INT32, BLOCK_SIZE);
+    int64_t fixedUbSize = INDEX_BUFFER_SIZE + wsIndexBufSize;
+    if (ubSize <= fixedUbSize) {
+        OP_LOGE(tilingContext, "UB size is insufficient, ubSize=%ld, fixedUbSize=%ld.", ubSize, fixedUbSize);
+        return false;
+    }
+    ubSize -= fixedUbSize;
+
+    maxSize = (ubSize / BUF_CNT) / BLOCK_SIZE * BLOCK_SIZE;
+    maxSize /= SIZE_OF_FP32;                                       // 转为 element
+    maxSize = (maxSize / ELEMENTS_PER_BLOCK) * ELEMENTS_PER_BLOCK; // 对齐到 32B block（fp16/bf16 16 elements）
+    if (maxSize <= 0) {
+        OP_LOGE(tilingContext, "maxSize must be greater than 0, but got %ld.", maxSize);
+        return false;
+    }
     eachNum = updatesOneTime;
     eachTail = eachNum;
     if (eachNum > maxSize) {
@@ -238,9 +292,10 @@ void InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
         lastUBIndexCount = lastIndexCount;
         lastUBIndexTail = lastIndexCount;
     }
+    return true;
 }
 
-void InplaceIndexAddWithSortedTiling::TilingDataSet()
+bool InplaceIndexAddWithSortedTiling::TilingDataSet()
 {
     tilingData_ = tilingContext->GetTilingData<InplaceIndexAddWithSortedTilingData>();
     tilingData_->usedCoreNum = usedCoreNum;
@@ -269,10 +324,35 @@ void InplaceIndexAddWithSortedTiling::TilingDataSet()
     TilingDataPrint();
 
     tilingContext->SetBlockDim(usedCoreNum);
+    tilingContext->SetScheduleMode(1);
     tilingContext->SetTilingKey(static_cast<uint64_t>(tilingKey));
-    
+
+    // ===== workspace 大小计算（本地变量，不入 TilingData）=====
+    // 物理分离布局：段 1 index（int32）+ 段 2 data（fp32），system workspace + aligned user workspace
+    int64_t wsIndexSize = CeilAlign<int64_t>(usedCoreNum * WS_ROWS_PER_CORE * SIZE_OF_INT32, BLOCK_SIZE);
+    constexpr int64_t wsDataFactor = WS_ROWS_PER_CORE * SIZE_OF_FP32;
+    if (updatesOneTime > std::numeric_limits<int64_t>::max() / usedCoreNum / wsDataFactor) {
+        OP_LOGE(tilingContext, "Workspace data size overflow, usedCoreNum=%d, updatesOneTime=%ld.", usedCoreNum,
+                updatesOneTime);
+        return false;
+    }
+    int64_t wsDataSize = usedCoreNum * wsDataFactor * updatesOneTime;
+    if (wsDataSize > std::numeric_limits<int64_t>::max() - wsIndexSize) {
+        OP_LOGE(tilingContext, "Total user workspace size overflow.");
+        return false;
+    }
+    int64_t wsTotalSize = wsIndexSize + wsDataSize;
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
-    currentWorkspace[0] = workspaceSize;
+    if (currentWorkspace == nullptr) {
+        OP_LOGE(tilingContext, "Failed to get workspace size holder.");
+        return false;
+    }
+    if (workspaceSize > std::numeric_limits<size_t>::max() - static_cast<size_t>(wsTotalSize)) {
+        OP_LOGE(tilingContext, "Total workspace size overflow.");
+        return false;
+    }
+    currentWorkspace[0] = static_cast<size_t>(workspaceSize) + static_cast<size_t>(wsTotalSize);
+    return true;
 }
 
 void InplaceIndexAddWithSortedTiling::TilingDataPrint() const
@@ -324,8 +404,8 @@ ge::graphStatus TilingPrepareForInplaceIndexAddWithSorted(gert::TilingParseConte
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF(
-        (compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "Failed to get ub size."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "Failed to get ub size."),
+                return ge::GRAPH_FAILED);
     OP_LOGD(context, "ub_size_platform is %lu.", compileInfo->ubSizePlatForm);
     uint64_t totalUbSize = 0;
     platformInfo->GetLocalMemSize(fe::LocalMemType::UB, totalUbSize);
