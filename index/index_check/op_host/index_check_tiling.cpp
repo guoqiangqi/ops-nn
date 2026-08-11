@@ -94,8 +94,8 @@ ge::graphStatus IndexCheckTiling::Init()
         OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorShapePtr);
         auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
         OP_CHECK_IF(idxTensorShape.GetDimNum() > MAX_DIM_NUM,
-                    OP_LOGE(tilingContext_, "indices tensor[%lu] dim num %u exceeds max %lu",
-                            i, idxTensorShape.GetDimNum(), MAX_DIM_NUM),
+                    OP_LOGE(tilingContext_, "indices tensor[%lu] dim num %u exceeds max %lu", i,
+                            idxTensorShape.GetDimNum(), MAX_DIM_NUM),
                     return ge::GRAPH_FAILED);
         uint64_t tensorLen = 1;
         for (uint32_t d = 0; d < idxTensorShape.GetDimNum(); d++) {
