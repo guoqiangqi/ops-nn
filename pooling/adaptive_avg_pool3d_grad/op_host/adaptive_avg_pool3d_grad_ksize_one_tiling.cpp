@@ -25,6 +25,7 @@ static constexpr int64_t UB_RESVERVED_SIZE = 1024;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t MIN_DATA_SIZE = 1024;
 static constexpr int64_t ALIGN_LENTH = 512;
+constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 
 bool AdaptiveAvgPool3dGradTilingKsizeOne::IsCapable()
 {
@@ -84,7 +85,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingKsizeOne::GetWorkspaceSize()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = 16 * 1024 * 1024;
+    workspaces[0] = WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 

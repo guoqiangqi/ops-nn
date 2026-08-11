@@ -23,7 +23,7 @@ namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
 
 constexpr int64_t TRANS_ADDR_LEN = 16;
-constexpr int64_t BUFFER_NUM = 2;
+constexpr int64_t BUFFER_NUM = 1;
 constexpr int64_t KERNEL_SIZE_MAX = 256;
 constexpr int64_t HIGH_THRESHOLD = 128;
 constexpr int64_t WINSIZE_THRESHOLD = 16;
