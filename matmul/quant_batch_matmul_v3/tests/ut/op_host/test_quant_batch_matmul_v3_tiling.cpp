@@ -41,7 +41,7 @@
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "platform/platform_infos_def.h"
 #include "ut_string_utils.h"
-#include "common/util/error_manager/error_manager.h"
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 
 using namespace ut_str;
 using namespace std;
