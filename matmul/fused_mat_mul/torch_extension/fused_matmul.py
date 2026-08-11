@@ -15,6 +15,8 @@ from torch.library import impl
 
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
+FMM_WITH_SCALE_ADD_OP_TYPE = "fmm_with_scale_add"
+
 
 def _infer_output_shape(x: torch.Tensor, x2: torch.Tensor):
     torch._check(
@@ -44,7 +46,7 @@ def _check_optional_scale(scale: Optional[torch.Tensor], name: str):
 
 def _check_fused_matmul_inputs(x, x2, x3, fused_op_type):
     torch._check(x.dtype == x2.dtype, lambda: "x and x2 must have the same dtype")
-    if fused_op_type in ("add", "mul"):
+    if fused_op_type in ("add", "mul", FMM_WITH_SCALE_ADD_OP_TYPE):
         torch._check(x3 is not None, lambda: "x3 must be provided for add and mul")
     else:
         torch._check(x3 is None, lambda: "x3 is only supported for add and mul")
@@ -60,7 +62,7 @@ class FusedMatmulOpBuilder(OpBuilder):
     def schema(self) -> str:
         return (
             "fused_matmul(Tensor x, Tensor x2, *, Tensor? bias=None, Tensor? x3=None, "
-            'Tensor? alpha=None, Tensor? beta=None, str fused_op_type="") -> Tensor'
+            f'Tensor? alpha=None, Tensor? beta=None, str fused_op_type="{FMM_WITH_SCALE_ADD_OP_TYPE}") -> Tensor'
         )
 
     def register_meta(self):
@@ -73,7 +75,7 @@ class FusedMatmulOpBuilder(OpBuilder):
             x3=None,
             alpha=None,
             beta=None,
-            fused_op_type="",
+            fused_op_type=FMM_WITH_SCALE_ADD_OP_TYPE,
         ):
             _check_fused_matmul_inputs(x, x2, x3, fused_op_type)
             _check_optional_scale(alpha, "alpha")
@@ -82,11 +84,11 @@ class FusedMatmulOpBuilder(OpBuilder):
             return x.new_empty(_infer_output_shape(x, x2), dtype=output_dtype)
 
 
-builder = FusedMatmulOpBuilder()
-builder._ensure_initialized()
+fused_matmul_builder = FusedMatmulOpBuilder()
+fused_matmul_builder._ensure_initialized()
 
 
-@impl(get_as_library(), builder.name, "PrivateUse1")
+@impl(get_as_library(), fused_matmul_builder.name, "PrivateUse1")
 def fused_matmul(
     x: torch.Tensor,
     x2: torch.Tensor,
@@ -95,10 +97,10 @@ def fused_matmul(
     x3: Optional[torch.Tensor] = None,
     alpha: Optional[torch.Tensor] = None,
     beta: Optional[torch.Tensor] = None,
-    fused_op_type: str = "",
+    fused_op_type: str = FMM_WITH_SCALE_ADD_OP_TYPE,
 ) -> torch.Tensor:
     _check_fused_matmul_inputs(x, x2, x3, fused_op_type)
     _check_optional_scale(alpha, "alpha")
     _check_optional_scale(beta, "beta")
-    op_module = builder.load()
+    op_module = fused_matmul_builder.load()
     return op_module.fused_matmul(x, x2, bias, x3, alpha, beta, fused_op_type)

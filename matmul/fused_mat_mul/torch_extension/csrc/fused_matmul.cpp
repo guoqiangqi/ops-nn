@@ -20,6 +20,8 @@
 namespace cann_ops_nn {
 namespace matmul {
 namespace {
+constexpr const char* FMM_WITH_SCALE_ADD_OP_TYPE = "fmm_with_scale_add";
+
 std::vector<int64_t> InferOutputShape(const at::Tensor& x, const at::Tensor& x2)
 {
     TORCH_CHECK(x.dim() >= 2, "x must have at least 2 dimensions, but got ", x.dim());
@@ -65,23 +67,21 @@ void CheckFusedMatmulInputs(const at::Tensor& x, const at::Tensor& x2, const c10
 {
     TORCH_CHECK(x.scalar_type() == x2.scalar_type(), "x and x2 must have the same dtype");
     const bool hasX3 = x3.has_value() && x3->defined();
-    const bool supportsX3 = fusedOpType == c10::string_view("add") || fusedOpType == c10::string_view("mul");
+    const bool supportsX3 = fusedOpType == c10::string_view("add") || fusedOpType == c10::string_view("mul") ||
+                            fusedOpType == c10::string_view(FMM_WITH_SCALE_ADD_OP_TYPE);
     if (supportsX3) {
-        TORCH_CHECK(hasX3, "x3 must be provided when fusedOpType is add or mul");
+        TORCH_CHECK(hasX3, "x3 must be provided for add, mul or fmm_with_scale_add");
     } else {
-        TORCH_CHECK(!hasX3, "x3 is only supported when fusedOpType is add or mul");
+        TORCH_CHECK(!hasX3, "x3 is only supported for add, mul or fmm_with_scale_add");
     }
 }
 
 void CheckFmmWithScaleAddInputs(const at::Tensor& x, const at::Tensor& x2, const c10::optional<at::Tensor>& bias,
-                                const c10::optional<at::Tensor>& x3, bool hasNonDefaultScale,
-                                c10::string_view fusedOpType)
+                                const c10::optional<at::Tensor>& x3, c10::string_view fusedOpType)
 {
-    if (!hasNonDefaultScale) {
+    if (fusedOpType != c10::string_view(FMM_WITH_SCALE_ADD_OP_TYPE)) {
         return;
     }
-    TORCH_CHECK(fusedOpType == c10::string_view("add"),
-                "alpha or beta values other than 1 are only supported when fusedOpType is add");
     TORCH_CHECK(!bias.has_value(), "bias must be None in the fmm_with_scale_add scenario");
     TORCH_CHECK(x3.has_value(), "x3 must be provided in the fmm_with_scale_add scenario");
     TORCH_CHECK(x.scalar_type() == at::kHalf || x.scalar_type() == at::kBFloat16,
@@ -113,7 +113,7 @@ at::Tensor fused_matmul(const at::Tensor& x, const at::Tensor& x2, const c10::op
     CheckOptionalScale(beta, "beta");
     const bool alphaIsDefault = IsDefaultScale(alpha);
     const bool betaIsDefault = IsDefaultScale(beta);
-    CheckFmmWithScaleAddInputs(x, x2, bias, x3, !alphaIsDefault || !betaIsDefault, fusedOpType);
+    CheckFmmWithScaleAddInputs(x, x2, bias, x3, fusedOpType);
 
     auto outputOptions = fusedOpType == c10::string_view("16cast32") ? x.options().dtype(at::kFloat) : x.options();
     at::Tensor y = at::empty(InferOutputShape(x, x2), outputOptions);
@@ -121,7 +121,14 @@ at::Tensor fused_matmul(const at::Tensor& x, const at::Tensor& x2, const c10::op
     constexpr int8_t cubeMathType = 0;
     c10::optional<at::Tensor> alphaForAclnn = alphaIsDefault ? c10::nullopt : alpha;
     c10::optional<at::Tensor> betaForAclnn = betaIsDefault ? c10::nullopt : beta;
-    ACLNN_CMD(aclnnFusedMatmulV2, x, x2, bias, x3, alphaForAclnn, betaForAclnn, fusedOpTypeString, cubeMathType, y);
+    if (fusedOpType == c10::string_view(FMM_WITH_SCALE_ADD_OP_TYPE)) {
+        ACLNN_CMD(aclnnFusedMatmulV2, x, x2, bias, x3, alphaForAclnn, betaForAclnn, fusedOpTypeString, cubeMathType,
+                  y);
+    } else {
+        TORCH_CHECK(alphaIsDefault && betaIsDefault,
+                    "non-default alpha or beta requires fused_op_type=fmm_with_scale_add");
+        ACLNN_CMD(aclnnFusedMatmul, x, x2, bias, x3, fusedOpTypeString, cubeMathType, y);
+    }
     return y;
 }
 

@@ -59,7 +59,7 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
     auto attrs = context->GetAttrs();
     if (attrs != nullptr && attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) != nullptr &&
-        std::string(attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX)) == FUSED_MATMUL_V2_OP_TYPE) {
+        std::string(attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX)) == FMM_WITH_SCALE_ADD_OP_TYPE) {
         return fused_matmul::FusedMatMulV2TilingFunc(context);
     }
     if (!IsAdvancedSocVersion(context)) {

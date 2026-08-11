@@ -54,6 +54,57 @@ bool IsInSupportedOpTypes(const char* fusedOpType, const std::vector<const char*
     return false;
 }
 
+bool IsAbsentShape(const Shape* shape)
+{
+    return shape == nullptr || shape->GetDimNum() == 0;
+}
+
+bool IsScalarShape(const Shape* shape)
+{
+    return IsAbsentShape(shape) || shape->GetShapeSize() == 1;
+}
+
+ge::graphStatus InferShapeForFmmWithScaleAdd(InferShapeContext* context)
+{
+    OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("FusedMatMul", "context is null"),
+                return ge::GRAPH_FAILED);
+
+    const Shape* x1Shape = context->GetInputShape(kMatMulX1Idx);
+    const Shape* x2Shape = context->GetInputShape(kMatMulX2Idx);
+    const Shape* biasShape = context->GetOptionalInputShape(kMatMulX3Idx);
+    const Shape* x3Shape = context->GetOptionalInputShape(kFusedMatMulX3Idx);
+    const Shape* alphaShape = context->GetOptionalInputShape(kFusedMatMulAlphaIdx);
+    const Shape* betaShape = context->GetOptionalInputShape(kFusedMatMulBetaIdx);
+    Shape* yShape = context->GetOutputShape(kOutputIdx);
+    if (x1Shape == nullptr || x2Shape == nullptr || x3Shape == nullptr || yShape == nullptr) {
+        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "v2 required input or output shape is null");
+        return ge::GRAPH_FAILED;
+    }
+    if (x1Shape->GetDimNum() != 3 || x2Shape->GetDimNum() != 3 || x3Shape->GetDimNum() != 3 ||
+        !IsAbsentShape(biasShape) || !IsScalarShape(alphaShape) || !IsScalarShape(betaShape)) {
+        CUBE_INNER_ERR_REPORT(context->GetNodeName(),
+                              "v2 expects rank-3 x1/x2/x3, an absent bias, and scalar alpha/beta");
+        return ge::GRAPH_FAILED;
+    }
+
+    const int64_t batch = x1Shape->GetDim(0);
+    const int64_t m = x1Shape->GetDim(1);
+    const int64_t k = x1Shape->GetDim(2);
+    const int64_t n = x2Shape->GetDim(2);
+    if (x2Shape->GetDim(0) != batch || x2Shape->GetDim(1) != k || x3Shape->GetDim(0) != batch ||
+        x3Shape->GetDim(1) != m || x3Shape->GetDim(2) != n) {
+        CUBE_INNER_ERR_REPORT(context->GetNodeName(),
+                              "v2 input shapes do not satisfy [B,M,K]@[B,K,N] plus [B,M,N] x3");
+        return ge::GRAPH_FAILED;
+    }
+
+    yShape->SetDimNum(3);
+    yShape->SetDim(0, batch);
+    yShape->SetDim(1, m);
+    yShape->SetDim(2, n);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus CheckOptionalScaleTensor(InferShapeContext* context, int inputIdx, const char* inputName)
 {
     auto tensor = context->GetOptionalInputDesc(inputIdx);
@@ -107,6 +158,9 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
     OP_CHECK_IF(dtype == ge::DT_FLOAT && !(*enable_hf32),
                 CUBE_INNER_ERR_REPORT(op_name, "fusedmatmul is only supported bf16/fp16/hf32, do not support fp32."),
                 return ge::GRAPH_FAILED);
+    if (strcmp(fused_op_type, FMM_WITH_SCALE_ADD_OP_TYPE) == 0) {
+        return InferShapeForFmmWithScaleAdd(context);
+    }
     // OpType合法性校验
     OP_CHECK_IF(
         !IsInSupportedOpTypes(fused_op_type, kAllSupportedOpTypes),

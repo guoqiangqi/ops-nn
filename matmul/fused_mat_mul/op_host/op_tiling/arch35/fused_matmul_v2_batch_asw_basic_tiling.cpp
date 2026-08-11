@@ -122,7 +122,7 @@ uint64_t FusedMatMulV2BatchAswBasicTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(
         MAT_MUL_BASIC_LEVEL, F_NO_TRANS, MAT_MUL_FOR_FUSED_BATCH, MAT_MUL_BASIC, MAT_MUL_NO_FULL_LOAD,
-        MAT_MUL_1V2_ND_ALIG_FIXPIPE, F_OPTYPE_FUSED_MATMUL_V2, F_INNER_PRECISE_HIGH_PERFORMANCE);
+        MAT_MUL_1V2_ND_ALIG_FIXPIPE, F_OPTYPE_FMM_WITH_SCALE_ADD, F_INNER_PRECISE_HIGH_PERFORMANCE);
 }
 
 ge::graphStatus FusedMatMulV2TilingFunc(gert::TilingContext* context)
@@ -132,7 +132,7 @@ ge::graphStatus FusedMatMulV2TilingFunc(gert::TilingContext* context)
 
     const auto* attrs = context->GetAttrs();
     if (attrs == nullptr || attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) == nullptr ||
-        std::string(attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX)) != FUSED_MATMUL_V2_OP_TYPE) {
+        std::string(attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX)) != FMM_WITH_SCALE_ADD_OP_TYPE) {
         return ge::GRAPH_PARAM_INVALID;
     }
 

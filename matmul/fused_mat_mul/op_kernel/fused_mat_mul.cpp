@@ -234,8 +234,8 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
     using aLayout = std::conditional_t<aTran, layout::ColumnMajor, layout::RowMajor>;
     using bLayout = std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-    constexpr bool isFusedMatmulV2 = OPTYPE == F_OPTYPE_FUSED_MATMUL_V2;
-    if constexpr (isFusedMatmulV2) {
+    constexpr bool isFmmWithScaleAdd = OPTYPE == F_OPTYPE_FMM_WITH_SCALE_ADD;
+    if constexpr (isFmmWithScaleAdd) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
         FusedMatMulAdvanced::FusedMatMulV2AswBasicKernel<DTYPE_X1>(
             x1GM, x2GM, x3GM, alphaGM, betaGM, yGM, workspaceGM, tilingData);

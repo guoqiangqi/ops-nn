@@ -43,12 +43,14 @@ const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_BUILT_IN = {
 static constexpr size_t DIM_LEN_MIN = 2;
 static constexpr size_t DIM_LEN_MAX = 3;
 static constexpr size_t DIM_LEN_MAX_RELU = 6;
+static constexpr char FMM_WITH_SCALE_ADD_OP_TYPE[] = "fmm_with_scale_add";
 
 static const std::vector<const char*> kAllSupportedOpTypes = {"",         "16cast32",  "add", "mul",
-                                                              "gelu_erf", "gelu_tanh", "relu"};
+                                                              "gelu_erf", "gelu_tanh", "relu",
+                                                              FMM_WITH_SCALE_ADD_OP_TYPE};
 static const std::vector<const char*> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
 static const std::vector<const char*> kSupportedFp32OpTypes = {"", "relu", "add", "mul"};
-static const std::vector<const char*> kSupportedX3OpTypes = {"add", "mul"};
+static const std::vector<const char*> kSupportedX3OpTypes = {"add", "mul", FMM_WITH_SCALE_ADD_OP_TYPE};
 static const std::vector<const char*> kSupportedIn16CastOut32OpTypes = {"16cast32"};
 static const std::vector<const char*> kSupportedEmptyTensorOpTypes = {"",          "relu", "gelu_erf",
                                                                       "gelu_tanh", "add",  "mul"};
@@ -348,8 +350,9 @@ static bool CheckOptionalScale(const aclTensor* scaleOptional, const char* name)
 static bool CheckFmmWithScaleAddScenario(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
                                          const aclTensor* x3, const char* fusedOpType, const aclTensor* y)
 {
-    if (std::strcmp(fusedOpType, "add") != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The fmm_with_scale_add scenario only supports fusedOpType add.");
+    if (std::strcmp(fusedOpType, "add") != 0 && std::strcmp(fusedOpType, FMM_WITH_SCALE_ADD_OP_TYPE) != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The fmm_with_scale_add scenario only supports fusedOpType add or fmm_with_scale_add.");
         return false;
     }
     if (bias != nullptr) {
@@ -421,7 +424,8 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* x2, const ac
 
     CHECK_RET(CheckOptionalScale(alphaOptional, "alphaOptional"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckOptionalScale(betaOptional, "betaOptional"), ACLNN_ERR_PARAM_INVALID);
-    if (alphaOptional != nullptr || betaOptional != nullptr) {
+    if (std::strcmp(fusedOpType, FMM_WITH_SCALE_ADD_OP_TYPE) == 0 || alphaOptional != nullptr ||
+        betaOptional != nullptr) {
         CHECK_RET(CheckFmmWithScaleAddScenario(x, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
     }
 
@@ -429,8 +433,6 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* x2, const ac
 }
 
 static constexpr int64_t SMALL_THRESHOLD = 16;
-static constexpr char FMM_WITH_SCALE_ADD_OP_TYPE[] = "fmm_with_scale_add";
-
 static bool IsX3NoBatch(const aclTensor* x, const aclTensor* x2, const aclTensor* x3)
 {
     if (x3 == nullptr) {
@@ -608,16 +610,20 @@ static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const ac
         contiguousBias = ContiguousBias(x, bias, executor);
         CHECK_RET(contiguousBias != nullptr, nullptr);
     }
-    // Reuse MatMul/BMM handling for k/m/n == 1 reshape and transpose normalization.
+    // FMM with scale/add is a dedicated rank-3 BMM path.  Keep N=1/M=1/K=1
+    // dimensions intact so x1, x2, x3 and y continue to satisfy the same
+    // [B,M,K]@[B,K,N] + [B,M,N] contract.  Other fused matmul modes retain
+    // the common equal-one normalization.
     auto selfReshapeOutput = selfCastOut;
     auto mat2ReshapeOutput = mat2CastOut;
     bool ifKEqual1 = false;
-    if (x->GetViewShape().GetDimNum() > DIM_LEN_MIN) {
+    const bool isFmmWithScaleAdd = std::strcmp(fusedOpType, FMM_WITH_SCALE_ADD_OP_TYPE) == 0;
+    if (!isFmmWithScaleAdd && x->GetViewShape().GetDimNum() > DIM_LEN_MIN) {
         CHECK_RET(ProcessEqual1Cases(selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, mmOpInfo.shapeInfo.transposeX1,
                                      mmOpInfo.shapeInfo.transposeX2, selfReshapeOutput, mat2ReshapeOutput, executor,
                                      ifKEqual1) != -1,
                   nullptr);
-    } else {
+    } else if (!isFmmWithScaleAdd) {
         CHECK_RET(ProcessSpecialCases(selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, selfReshapeOutput,
                                       mat2ReshapeOutput, executor, ifKEqual1) != -1,
                   nullptr);
@@ -664,7 +670,8 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
     int64_t mat2DimNum = x2->GetViewShape().GetDimNum();
     bool isHighPrecisionBmm = innerPrecise == INNER_PRECISE_HIGH_PRECISION && selfDimNum == DIM_LEN_MAX &&
                               mat2DimNum == DIM_LEN_MAX;
-    if (IsNpuArch3510Series() && IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
+    const bool isFmmWithScaleAdd = std::strcmp(fusedOpType, FMM_WITH_SCALE_ADD_OP_TYPE) == 0;
+    if (!isFmmWithScaleAdd && IsNpuArch3510Series() && IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
         (innerPrecise == INNER_PRECISE_HIGH_PERFORMANCE || isHighPrecisionBmm)) {
         const auto& selfShape = x->GetViewShape();
         const auto& mat2Shape = x2->GetViewShape();
@@ -697,6 +704,22 @@ const aclTensor* GetScaleOrDefault(const aclTensor* scaleOptional, aclOpExecutor
         return nullptr;
     }
     return executor->ConvertToTensor(defaultScalar, DataType::DT_FLOAT);
+}
+
+// Convert only present optional scales. Keeping nullptr unchanged lets the FMM epilogue
+// select its no-multiply path for omitted alpha or beta.
+const aclTensor* GetOptionalScale(const aclTensor* scaleOptional, aclOpExecutor* executor)
+{
+    if (scaleOptional == nullptr) {
+        return nullptr;
+    }
+    auto scale = l0op::Contiguous(scaleOptional, executor);
+    CHECK_RET(scale != nullptr, nullptr);
+    if (scale->GetDataType() != DataType::DT_FLOAT) {
+        scale = l0op::Cast(scale, DataType::DT_FLOAT, executor);
+        CHECK_RET(scale != nullptr, nullptr);
+    }
+    return scale;
 }
 
 } // namespace
@@ -753,28 +776,35 @@ aclnnStatus aclnnFusedMatmulV2GetWorkspaceSize(const aclTensor* x1, const aclTen
                    DFX_OUT(y));
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
+    if (fusedOpType == nullptr || std::strcmp(fusedOpType, FMM_WITH_SCALE_ADD_OP_TYPE) != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "aclnnFusedmatmulV2 requires fusedOpType=fmm_with_scale_add.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
-    auto ret = CheckParams(x1, x2, bias, x3, alphaOptional, betaOptional, fusedOpType, cubeMathType, y);
+    auto ret = CheckParams(x1, x2, bias, x3, alphaOptional, betaOptional, FMM_WITH_SCALE_ADD_OP_TYPE, cubeMathType,
+                           y);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    const bool hasNonDefaultScale = alphaOptional != nullptr || betaOptional != nullptr;
+    const aclTensor* alpha = GetOptionalScale(alphaOptional, uniqueExecutor.get());
+    const aclTensor* beta = GetOptionalScale(betaOptional, uniqueExecutor.get());
+    if (alphaOptional != nullptr) {
+        CHECK_RET(alpha != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    if (betaOptional != nullptr) {
+        CHECK_RET(beta != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
-    const aclTensor* alpha = GetScaleOrDefault(alphaOptional, uniqueExecutor.get());
-    CHECK_RET(alpha != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    const aclTensor* beta = GetScaleOrDefault(betaOptional, uniqueExecutor.get());
-    CHECK_RET(beta != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto matmulOut = BuildFusedMatMulGraph(x1, x2, bias, x3, alpha, beta, y, fusedOpType, cubeMathType,
-                                           hasNonDefaultScale, uniqueExecutor.get());
+    auto matmulOut = BuildFusedMatMulGraph(x1, x2, bias, x3, alpha, beta, y, FMM_WITH_SCALE_ADD_OP_TYPE,
+                                           cubeMathType, true, uniqueExecutor.get());
     CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (matmulOut->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-    auto viewCopyResult = l0op::ViewCopy(matmulOut, y, uniqueExecutor.get());
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+    CHECK_RET(l0op::ViewCopy(matmulOut, y, uniqueExecutor.get()) != nullptr, ACLNN_ERR_INNER_NULLPTR);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
