@@ -899,7 +899,6 @@ __aicore__ inline void BatchMatMulMultiBatchFullLoadKernel<A_TYPE, B_TYPE, C_TYP
     pipe_->InitBuffer(InQueueAL1_, 1,
                       block_.params_.mainLoopPreCoreBatchNum * block_.params_.singleASizeL1 * sizeof(A_T));
     mm_.Init(&block_.batchMatmulTilingData_->matmulTiling.matmulTiling, pipe_);
-    SetMMLayoutTransform(true);
 }
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE>
@@ -962,6 +961,7 @@ __aicore__ inline void BatchMatMulMultiBatchFullLoadKernel<A_TYPE, B_TYPE, C_TYP
     if (GetBlockIdx() >= block_.batchMatmulTilingData_->multiBatchInfo.batchUsedCoreNum) {
         return;
     }
+    SetMMLayoutTransform(true);
     mm_.SetHF32(false, 0);
     if (block_.params_.isHf32) {
         mm_.SetHF32(true, 1);
@@ -1005,6 +1005,7 @@ __aicore__ inline void BatchMatMulMultiBatchFullLoadKernel<A_TYPE, B_TYPE, C_TYP
             InQueueAL1_.FreeTensor(aLocal_);
         }
     }
+    SetMMLayoutTransform(false);
     mm_.SetHF32(false, 0);
 }
 
