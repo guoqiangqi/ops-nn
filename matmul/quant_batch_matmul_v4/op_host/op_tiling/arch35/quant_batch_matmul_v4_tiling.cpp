@@ -884,7 +884,7 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetPlatformInfo()
 
     if (inputParams_.bDtype == ge::DT_INT4) {
         OP_TILING_CHECK(!CalcUBSize(1UL, inputParams_.groupSize),
-                        OP_LOGE(inputParams_.opName, "group size[%lu] cannot full load to UB", inputParams_.groupSize),
+                        OP_LOGE(inputParams_.opName, "group size[%lu] cannot fully load to UB", inputParams_.groupSize),
                         return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;

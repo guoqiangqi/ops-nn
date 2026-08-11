@@ -104,7 +104,7 @@ int AclnnQuantMatmulV5Int4Int4Test(int32_t deviceId, aclrtStream& stream)
     int64_t k = 1024;
     int64_t n = 1024;
 
-    // K-CG量化模式：x1和x2为INT4，x1Scale和x2Scale为FLOAT32，x2Offset为FLOAT16，out为BFLOAT16
+    // K-G量化模式：x1和x2为INT4，x1Scale和x2Scale为FLOAT32，x2Offset为FLOAT16，out为BFLOAT16
     aclDataType x1Dtype = aclDataType::ACL_INT4;
     aclDataType x2Dtype = aclDataType::ACL_INT4;
     aclDataType x1ScaleDtype = aclDataType::ACL_FLOAT;
@@ -215,9 +215,9 @@ int AclnnQuantMatmulV5Int4Int4Test(int32_t deviceId, aclrtStream& stream)
 
     // 转置设置
     bool transposeX1 = false;
-    bool transposeX2 = true; // K-CG量化模式下x2需要转置
+    bool transposeX2 = true; // K-G量化模式下x2需要转置
 
-    // groupSize设置：K-CG量化模式下为[0, 0, 256]
+    // groupSize设置：K-G量化模式下为[0, 0, 256]
     int64_t groupSize = 256; // groupSizeK
 
     // 3. 调用CANN算子库API
@@ -234,7 +234,7 @@ int AclnnQuantMatmulV5Int4Int4Test(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("failed to allocate workspace. ERROR: %d\n", ret); return ret);
         workspaceAddrPtr.reset(workspaceAddr);
     }
 

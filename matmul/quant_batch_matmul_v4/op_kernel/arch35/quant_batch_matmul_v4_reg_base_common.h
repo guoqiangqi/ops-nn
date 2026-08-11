@@ -652,7 +652,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                                                                   int32_t bubKOffset,
                                                                                   int32_t outerExtend)
 {
-    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
+    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only supports fp4x2_e2m1_t");
 
     if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
         uint32_t calTailCount_ = innerExtend % VECTOR_REG_WIDTH;
@@ -799,7 +799,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                 DataCopy(l1Local_[l1Offset], ubLocal, params);
             }
         } else {
-            // "only support transpose_weight=True in s8"
+            // "only supports transpose_weight=True in s8"
         }
     } else { // B 矩阵非转置
         if constexpr (IsSameType<wType, int8_t>::value) {
@@ -1409,7 +1409,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                       scaleType, weightNz>::AntiQuantComputeNormal(int32_t bubKOffset, int32_t bubNLen,
                                                                                    int32_t bubKLen)
 {
-    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
+    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only supports fp4x2_e2m1_t");
 
     uint16_t outExtend;
     uint32_t scaleExtend;
@@ -1504,7 +1504,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                       scaleType, weightNz>::AntiQuantComputeNKMxNz(int32_t bubKOffset, int32_t bubNLen,
                                                                                    int32_t bubKLen)
 {
-    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
+    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only supports fp4x2_e2m1_t");
     uint32_t shiftLeftSize = 0;
     uint32_t andMask = 0;
     if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {

@@ -79,7 +79,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::DoOpTiling()
     isUbQuant_ = true;
     InitCompileInfo();
     SetTransAttr(trans_);
-    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
+    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling failed");
 
     auto* platformInfoPtr = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
@@ -113,7 +113,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::DoOpTiling()
     stepK = std::max(1U, stepK);
     basicTiling_.stepKa = stepK;
     basicTiling_.stepKb = stepK;
-    OP_LOGD(inputParams_.opName, "arch35 int8 tiling: groupSizeK=%u, stepK=%u, l1Size=%u", inputParams_.groupSizeK,
+    OP_LOGD(inputParams_.opName, "arch35 int8 tiling: groupSizeK=%lu, stepK=%u, l1Size=%u", inputParams_.groupSizeK,
             stepK, l1Size);
 
     basicTiling_.baseK = inputParams_.groupSizeK;
