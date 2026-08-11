@@ -41,6 +41,7 @@
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "platform/platform_infos_def.h"
 #include "ut_string_utils.h"
+#include "common/util/error_manager/error_manager.h"
 
 using namespace ut_str;
 using namespace std;
@@ -139,6 +140,33 @@ protected:
 
     static void TearDownTestCase() {}
 };
+
+class QuantModeErrorTiling : public QBMMV3StreamKTiling {
+public:
+    QuantModeErrorTiling() : QBMMV3StreamKTiling(nullptr) { inputParams_.Reset(); }
+
+    const gert::Shape GetX1Shape(const size_t) override { return x1Shape_; }
+    const gert::Shape GetX2Shape(const size_t) override { return x2Shape_; }
+
+    gert::Shape x1Shape_{64, 32};
+    gert::Shape x2Shape_{32, 128};
+};
+
+static void ClearReportedErrors()
+{
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+}
+
+static void ExpectOnlyReportedError(const std::string& errorId,
+                                    const std::map<std::string, std::string>& expectedArgs,
+                                    const std::string& expectedMessage)
+{
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, errorId);
+    EXPECT_EQ(errors[0].args_map, expectedArgs);
+    EXPECT_EQ(errors[0].error_message, expectedMessage);
+}
 
 static void InitPlatformInfo(const std::string& socVersion, gert::TilingContext* tilingContext, string& compileInfoStr,
                              int64_t aicNum = -1, int64_t aivNum = -1)
@@ -889,6 +917,127 @@ TEST(QuantBatchMatmulV3TilingCsv, ShouldLoadValidCases)
         }
         EXPECT_FALSE(loadResult.params.empty()) << "socVersion is: " << socVersion;
     }
+}
+
+TEST(QuantBatchMatmulV3QuantModeError, ReportsX2ScaleShapeMismatch)
+{
+    QuantModeErrorTiling tiling;
+    auto& input = tiling.inputParams_;
+    input.opName = "QuantBatchMatmulV3";
+    input.bDtype = ge::DT_INT8;
+    input.scaleDtype = ge::DT_FLOAT;
+    input.nSize = 128UL;
+    BasicQuantMode quantMode = BasicQuantMode::DEFAULT;
+    const gert::Shape scaleShape({7});
+    const std::string reason =
+        "for x2 dtype DT_INT8, the shapes of x2 and scale must match one of the quantization modes "
+        "[pertensor, perchannel]";
+
+    ClearReportedErrors();
+    EXPECT_FALSE(tiling.SetX2QuantMode(quantMode, false, scaleShape));
+    ExpectOnlyReportedError(
+        "EZ0010",
+        {{"param_names", "x2, scale"},
+         {"op_name", "QuantBatchMatmulV3"},
+         {"incorrect_shapes", "[32, 128], [7]"},
+         {"reason", reason}},
+        "Parameters x2, scale of QuantBatchMatmulV3 have incorrect shapes [32, 128], [7]. Reason: " + reason +
+            ".");
+}
+
+TEST(QuantBatchMatmulV3QuantModeError, ReportsX1PertokenScaleShapeMismatch)
+{
+    QuantModeErrorTiling tiling;
+    auto& input = tiling.inputParams_;
+    input.opName = "QuantBatchMatmulV3";
+    input.aDtype = ge::DT_INT8;
+    input.perTokenScaleDtype = ge::DT_FLOAT;
+    input.mSize = 64UL;
+    BasicQuantMode quantMode = BasicQuantMode::DEFAULT;
+    const gert::StorageShape pertokenShape({7}, {7});
+    const std::string reason =
+        "for x1 dtype DT_INT8, the shapes of x1 and pertokenScale must match one of the quantization modes "
+        "[pertensor, pertoken]";
+
+    ClearReportedErrors();
+    EXPECT_FALSE(tiling.SetX1QuantMode(quantMode, false, &pertokenShape));
+    ExpectOnlyReportedError(
+        "EZ0010",
+        {{"param_names", "x1, pertokenScale"},
+         {"op_name", "QuantBatchMatmulV3"},
+         {"incorrect_shapes", "[64, 32], [7]"},
+         {"reason", reason}},
+        "Parameters x1, pertokenScale of QuantBatchMatmulV3 have incorrect shapes [64, 32], [7]. Reason: " + reason +
+            ".");
+}
+
+TEST(QuantBatchMatmulV3QuantModeError, ReportsX2DtypeMissingFromQuantModeMap)
+{
+    QuantModeErrorTiling tiling;
+    auto& input = tiling.inputParams_;
+    input.opName = "QuantBatchMatmulV3";
+    input.bDtype = ge::DT_FLOAT16;
+    input.scaleDtype = ge::DT_FLOAT;
+    input.nSize = 128UL;
+    BasicQuantMode quantMode = BasicQuantMode::DEFAULT;
+
+    ClearReportedErrors();
+    EXPECT_FALSE(tiling.SetX2QuantMode(quantMode, false, gert::Shape({7})));
+    ExpectOnlyReportedError(
+        "EZ0020",
+        {{"param_name", "x2"},
+         {"op_name", "QuantBatchMatmulV3"},
+         {"incorrect_dtype", "DT_FLOAT16"},
+         {"reason", "dtype not found in x2 quant mode map"}},
+        "Parameter x2 of QuantBatchMatmulV3 has incorrect dtype DT_FLOAT16. Reason: dtype not found in x2 quant "
+        "mode map.");
+}
+
+TEST(QuantBatchMatmulV3QuantModeError, ReportsX1DtypeMissingFromQuantModeMap)
+{
+    QuantModeErrorTiling tiling;
+    auto& input = tiling.inputParams_;
+    input.opName = "QuantBatchMatmulV3";
+    input.aDtype = ge::DT_FLOAT16;
+    input.perTokenScaleDtype = ge::DT_FLOAT;
+    input.mSize = 64UL;
+    BasicQuantMode quantMode = BasicQuantMode::DEFAULT;
+    const gert::StorageShape pertokenShape({7}, {7});
+
+    ClearReportedErrors();
+    EXPECT_FALSE(tiling.SetX1QuantMode(quantMode, false, &pertokenShape));
+    ExpectOnlyReportedError(
+        "EZ0020",
+        {{"param_name", "x1"},
+         {"op_name", "QuantBatchMatmulV3"},
+         {"incorrect_dtype", "DT_FLOAT16"},
+         {"reason", "dtype not found in x1 quant mode map"}},
+        "Parameter x1 of QuantBatchMatmulV3 has incorrect dtype DT_FLOAT16. Reason: dtype not found in x1 quant "
+        "mode map.");
+}
+
+TEST(QuantBatchMatmulV3QuantModeError, ReportsUnsupportedQuantModeCombination)
+{
+    QuantModeErrorTiling tiling;
+    auto& input = tiling.inputParams_;
+    input.opName = "QuantBatchMatmulV3";
+    input.aDtype = ge::DT_FLOAT8_E4M3FN;
+    input.bDtype = ge::DT_FLOAT8_E4M3FN;
+    input.scaleDtype = ge::DT_FLOAT;
+    tiling.compileInfo_.supportL12BtBf16 = true;
+    const std::string reason = "the combination of quantization modes of x1 and x2 is not supported";
+
+    ClearReportedErrors();
+    EXPECT_FALSE(tiling.SetQuantMode(gert::Shape({2, 3}), nullptr));
+    ExpectOnlyReportedError(
+        "EZ0027",
+        {{"param_names", "quantization mode of x1, quantization mode of x2"},
+         {"op_name", "QuantBatchMatmulV3"},
+         {"incorrect_values", "default, perblock"},
+         {"reason", reason}},
+        "Parameters quantization mode of x1, quantization mode of x2 of QuantBatchMatmulV3 have incorrect values "
+        "default, perblock. Reason: " +
+            reason + ".");
 }
 
 static BaseBlockRes ComputeStreamKBaseBlock(bool isMxPerGroup, bool transA, bool transB, ge::DataType aDtype,

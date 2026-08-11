@@ -131,7 +131,7 @@ ge::graphStatus QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo()
                     return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(!AnalyzeAttrs() || !AnalyzeDtype() || !AnalyzeInputs(),
-                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Fail to analyze context info."),
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to analyze context info."),
                     return ge::GRAPH_PARAM_INVALID);
     auto transA_str = inputParams_.transA ? "true" : "false";
     auto transB_str = inputParams_.transB ? "true" : "false";
