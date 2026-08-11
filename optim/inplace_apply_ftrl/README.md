@@ -5,7 +5,7 @@
 | 产品 | 是否支持 |
 | :--- | :---: |
 | <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
 | <term>Atlas 200I/500 A2 推理产品</term> | × |
 | <term>Atlas 推理系列产品</term> | × |
@@ -148,11 +148,10 @@ $$
 ## 约束说明
 
 - `var`、`accum`、`linear`、`grad` 四个张量的 shape 必须完全相同，不支持张量间广播。
-- `lr`、`l1`、`l2`、`lr_power` 必须为 rank-0 标量（0-d Tensor），运行时广播到 var 的 shape。
+- `lr`、`l1`、`l2`、`lr_power` 必须为 rank-0 标量（0-d Tensor），数据类型与 `var` 一致。
 - 八个输入端口必须使用相同的数据类型，不支持混合 dtype，仅支持 bfloat16、float16、float32 三种组合。
 - 张量秩 rank ∈ [0, 8]。
 - 数据格式仅支持 ND。
-- 标量语义约束：lr > 0、l1 ≥ 0、l2 ≥ 0、lr_power ≤ 0。
 - 内部计算固定使用 fp32，bfloat16 与 float16 输入会先提升为 fp32 计算再回写原 dtype。
 - `use_locking` 当前仅支持默认值 false。
 
