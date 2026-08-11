@@ -176,9 +176,7 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::Init()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize = static_cast<int64_t>(ubSizePlatform);
     } else {
-        auto compileInfo =
-            static_cast<const InplaceIndexAddWithSortedCompileInfo*>(
-                tilingContext->GetCompileInfo());
+        auto compileInfo = static_cast<const InplaceIndexAddWithSortedCompileInfo*>(tilingContext->GetCompileInfo());
         OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
         coreNum = static_cast<int32_t>(compileInfo->totalCoreNum);
         ubSize = static_cast<int64_t>(compileInfo->ubSizePlatForm);
@@ -204,12 +202,8 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::Init()
         return ge::GRAPH_FAILED;
     }
 
-    OP_LOGD(
-        tilingContext,
-        "Tiling initialized, coreNum=%d, ubSize=%ld, workspaceSize=%lu.",
-        coreNum,
-        ubSize,
-        workspaceSize);
+    OP_LOGD(tilingContext, "Tiling initialized, coreNum=%d, ubSize=%ld, workspaceSize=%lu.", coreNum, ubSize,
+            workspaceSize);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -267,7 +261,7 @@ bool InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
     ubSize -= fixedUbSize;
 
     maxSize = (ubSize / BUF_CNT) / BLOCK_SIZE * BLOCK_SIZE;
-    maxSize /= SIZE_OF_FP32;       // 转为 element
+    maxSize /= SIZE_OF_FP32;                                       // 转为 element
     maxSize = (maxSize / ELEMENTS_PER_BLOCK) * ELEMENTS_PER_BLOCK; // 对齐到 32B block（fp16/bf16 16 elements）
     if (maxSize <= 0) {
         OP_LOGE(tilingContext, "maxSize must be greater than 0, but got %ld.", maxSize);
