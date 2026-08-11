@@ -107,8 +107,8 @@ private:
     AscendC::GlobalTensor<U> repeatsGm_;
     AscendC::GlobalTensor<T> yGm_;
 
-    TQue<QuePosition::VECIN, 1> xInQueue_;
-    TQue<QuePosition::VECOUT, 1> xOutQueue_;
+    TQue<QuePosition::VECIN, DOUBLE_BUFFER> xInQueue_;
+    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> xOutQueue_;
     TQue<QuePosition::VECIN, 1> repeatsQueue_;
     const RepeatInterleaveTilingKernelDataNorm& tilingData_;
 
@@ -131,8 +131,8 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::Init(GM_ADDR x, GM_ADDR
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
     pipe_.InitBuffer(repeatsQueue_, 1, tilingData_.ubFactor * sizeof(U));
-    pipe_.InitBuffer(xInQueue_, 1, tilingData_.ubFactor * sizeof(T));
-    pipe_.InitBuffer(xOutQueue_, 1, tilingData_.ubFactor * sizeof(T));
+    pipe_.InitBuffer(xInQueue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(T));
+    pipe_.InitBuffer(xOutQueue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(T));
 
     cpCountInUbFactor_ = tilingData_.ubFactor / tilingData_.mergedDims[2];
     /* repeats输入时scalar的情况，直接取tiling传入的scalar值 */
