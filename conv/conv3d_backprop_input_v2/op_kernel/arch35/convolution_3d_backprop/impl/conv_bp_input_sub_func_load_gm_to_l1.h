@@ -429,8 +429,9 @@ template <class Intf, class src1_T, bool ksCoutFullLoad>
 __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkIdx)
 {
     LocalTensor<typename Intf::SrcBT> useB1Buf = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
-    event_t b1EventId = GetB1EventIdByFlag(self->ctx.b1PingPongFlag_);
-    WaitFlag<HardEvent::MTE1_MTE2>(b1EventId);
+    event_t b1Mte1Mte2EventId = GetB1Mte1Mte2EventIdByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
+    event_t b1Mte2Mte1EventId = GetB1Mte2Mte1EventIdByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
+    WaitFlag<HardEvent::MTE1_MTE2>(b1Mte1Mte2EventId);
 
     uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint32_t curCinSize = CalcCurCinSizeB1(self, curCinIdx);
@@ -482,7 +483,7 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
         }
     }
 
-    SetFlag<HardEvent::MTE2_MTE1>(b1EventId);
+    SetFlag<HardEvent::MTE2_MTE1>(b1Mte2Mte1EventId);
 }
 
 template <class Intf, class src1_T, bool ksCoutFullLoad>

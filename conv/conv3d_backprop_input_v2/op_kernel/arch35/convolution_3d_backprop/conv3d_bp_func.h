@@ -403,6 +403,66 @@ __aicore__ inline void InitScaleTque(Intf* self)
 }
 
 template <class Intf>
+__aicore__ inline void InitL1EventIds(Intf* self)
+{
+    if ASCEND_IS_AIC_SCALAR {
+        self->ctx.eventIdA1PingMte1Mte2_ = static_cast<event_t>(
+            self->ctx.pipe_.template AllocEventID<HardEvent::MTE1_MTE2>());
+        self->ctx.eventIdA1PingMte2Mte1_ = static_cast<event_t>(
+            self->ctx.pipe_.template AllocEventID<HardEvent::MTE2_MTE1>());
+        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.eventIdA1PingMte1Mte2_);
+        if (self->ctx.tiling_->al1Pbuffer > 1) {
+            self->ctx.eventIdA1PongMte1Mte2_ = static_cast<event_t>(
+                self->ctx.pipe_.template AllocEventID<HardEvent::MTE1_MTE2>());
+            self->ctx.eventIdA1PongMte2Mte1_ = static_cast<event_t>(
+                self->ctx.pipe_.template AllocEventID<HardEvent::MTE2_MTE1>());
+            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.eventIdA1PongMte1Mte2_);
+        }
+
+        if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
+            self->ctx.eventIdB1PingMte1Mte2_ = static_cast<event_t>(
+                self->ctx.pipe_.template AllocEventID<HardEvent::MTE1_MTE2>());
+            self->ctx.eventIdB1PingMte2Mte1_ = static_cast<event_t>(
+                self->ctx.pipe_.template AllocEventID<HardEvent::MTE2_MTE1>());
+            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.eventIdB1PingMte1Mte2_);
+            if (self->ctx.tiling_->bl1Pbuffer > 1) {
+                self->ctx.eventIdB1PongMte1Mte2_ = static_cast<event_t>(
+                    self->ctx.pipe_.template AllocEventID<HardEvent::MTE1_MTE2>());
+                self->ctx.eventIdB1PongMte2Mte1_ = static_cast<event_t>(
+                    self->ctx.pipe_.template AllocEventID<HardEvent::MTE2_MTE1>());
+                SetFlag<HardEvent::MTE1_MTE2>(self->ctx.eventIdB1PongMte1Mte2_);
+            }
+        }
+    }
+}
+
+template <class Intf>
+__aicore__ inline void FreeL1EventIds(Intf* self)
+{
+    if ASCEND_IS_AIC_SCALAR {
+        WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.eventIdA1PingMte1Mte2_);
+        self->ctx.pipe_.template ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.eventIdA1PingMte1Mte2_);
+        self->ctx.pipe_.template ReleaseEventID<HardEvent::MTE2_MTE1>(self->ctx.eventIdA1PingMte2Mte1_);
+        if (self->ctx.tiling_->al1Pbuffer > 1) {
+            WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.eventIdA1PongMte1Mte2_);
+            self->ctx.pipe_.template ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.eventIdA1PongMte1Mte2_);
+            self->ctx.pipe_.template ReleaseEventID<HardEvent::MTE2_MTE1>(self->ctx.eventIdA1PongMte2Mte1_);
+        }
+
+        if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
+            WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.eventIdB1PingMte1Mte2_);
+            self->ctx.pipe_.template ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.eventIdB1PingMte1Mte2_);
+            self->ctx.pipe_.template ReleaseEventID<HardEvent::MTE2_MTE1>(self->ctx.eventIdB1PingMte2Mte1_);
+            if (self->ctx.tiling_->bl1Pbuffer > 1) {
+                WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.eventIdB1PongMte1Mte2_);
+                self->ctx.pipe_.template ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.eventIdB1PongMte1Mte2_);
+                self->ctx.pipe_.template ReleaseEventID<HardEvent::MTE2_MTE1>(self->ctx.eventIdB1PongMte2Mte1_);
+            }
+        }
+    }
+}
+
+template <class Intf>
 __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 {
     uint32_t bMatrixByteSize = 0;
@@ -419,10 +479,8 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIC_SCALAR {
             self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, bMatrixByteSize);
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
             if (b1DoubleBuf) {
                 self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, bMatrixByteSize);
-                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
             }
         }
     } else {
@@ -434,10 +492,8 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 
     if ASCEND_IS_AIC_SCALAR {
         self->ctx.pipe_.InitBuffer(self->ctx.a1Ping_, aMatrixByteSize);
-        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
         if (a1DoubleBuf) {
             self->ctx.pipe_.InitBuffer(self->ctx.a1Pong_, aMatrixByteSize);
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
         }
     }
 
@@ -457,6 +513,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
             InitBiasTque(self);
         }
         InitScaleTque(self);
+        InitL1EventIds(self);
     }
 
     InitUbByteSize(self);
@@ -468,12 +525,12 @@ static __aicore__ inline void FreeFullLoadL1Tensor(Intf* self)
     if ASCEND_IS_AIC_SCALAR {
         // 全载场景，如果Tensor已经被载入了，进行释放
         if (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_ && !self->ctx.isLoadB1_) {
-            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1EventId_);
+            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1Mte1Mte2EventId_);
             self->ctx.isLoadB1_ = true;
         }
 
         if (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_ && !self->ctx.isLoadA1_) {
-            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curA1EventId_);
+            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curA1Mte1Mte2EventId_);
             self->ctx.isLoadA1_ = true;
         }
     }
@@ -1163,6 +1220,8 @@ struct End {
     static __aicore__ inline void call(Intf* self)
     {
         CrossCoreWaitTailForMix<Intf>(self);
+
+        FreeL1EventIds(self);
 
         self->ctx.l0cPing_.FreeAllEvent();
         if (self->ctx.tiling_->cl0Pbuffer > 1) {

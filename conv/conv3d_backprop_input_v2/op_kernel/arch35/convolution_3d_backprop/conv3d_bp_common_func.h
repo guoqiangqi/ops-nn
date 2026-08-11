@@ -23,12 +23,6 @@
 #include "../../../inc/macro.h"
 
 namespace Convolution3DBackpropFunc {
-// 同步事件id
-constexpr event_t EVENT_ID_L1_A1_PING = static_cast<event_t>(0);
-constexpr event_t EVENT_ID_L1_A1_PONG = static_cast<event_t>(1);
-constexpr event_t EVENT_ID_L1_B1_PING = static_cast<event_t>(2);
-constexpr event_t EVENT_ID_L1_B1_PONG = static_cast<event_t>(3);
-
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, bool flag)
 {
@@ -36,9 +30,29 @@ __aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, 
                   self->ctx.a1Pong_.template Get<typename Intf::SrcAT>();
 }
 
-__aicore__ inline event_t GetA1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_A1_PING : EVENT_ID_L1_A1_PONG; }
+template <class Intf>
+__aicore__ inline event_t GetA1Mte1Mte2EventIdByFlag(Intf* self, bool flag)
+{
+    return flag ? self->ctx.eventIdA1PingMte1Mte2_ : self->ctx.eventIdA1PongMte1Mte2_;
+}
 
-__aicore__ inline event_t GetB1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_B1_PING : EVENT_ID_L1_B1_PONG; }
+template <class Intf>
+__aicore__ inline event_t GetA1Mte2Mte1EventIdByFlag(Intf* self, bool flag)
+{
+    return flag ? self->ctx.eventIdA1PingMte2Mte1_ : self->ctx.eventIdA1PongMte2Mte1_;
+}
+
+template <class Intf>
+__aicore__ inline event_t GetB1Mte1Mte2EventIdByFlag(Intf* self, bool flag)
+{
+    return flag ? self->ctx.eventIdB1PingMte1Mte2_ : self->ctx.eventIdB1PongMte1Mte2_;
+}
+
+template <class Intf>
+__aicore__ inline event_t GetB1Mte2Mte1EventIdByFlag(Intf* self, bool flag)
+{
+    return flag ? self->ctx.eventIdB1PingMte2Mte1_ : self->ctx.eventIdB1PongMte2Mte1_;
+}
 
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1TbufByFlag(Intf* self, bool flag)
@@ -176,8 +190,9 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
                  (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isLoadA1_)))) {
         self->ctx.isLoadA1_ = false;
         self->ctx.cacheA1Buf_ = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
-        self->ctx.curA1EventId_ = GetA1EventIdByFlag(self->ctx.a1PingPongFlag_);
-        WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curA1EventId_);
+        self->ctx.curA1Mte1Mte2EventId_ = GetA1Mte1Mte2EventIdByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
+        self->ctx.curA1Mte2Mte1EventId_ = GetA1Mte2Mte1EventIdByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
+        WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curA1Mte2Mte1EventId_);
     }
 
     LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
@@ -185,7 +200,7 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
     if ((l0aKIdx == curStepKa - 1) &&
         (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_))) {
         self->ctx.isLoadA1_ = true;
-        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curA1EventId_);
+        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curA1Mte1Mte2EventId_);
     }
 }
 
@@ -195,14 +210,15 @@ static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t 
 {
     if (unlikely(l0aKIdx == 0)) {
         self->ctx.cacheA1Buf_ = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
-        self->ctx.curA1EventId_ = GetA1EventIdByFlag(self->ctx.a1PingPongFlag_);
-        WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curA1EventId_);
+        self->ctx.curA1Mte1Mte2EventId_ = GetA1Mte1Mte2EventIdByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
+        self->ctx.curA1Mte2Mte1EventId_ = GetA1Mte2Mte1EventIdByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
+        WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curA1Mte2Mte1EventId_);
     }
 
     LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
 
     if (l0aKIdx == curStepKa - 1) {
-        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curA1EventId_);
+        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curA1Mte1Mte2EventId_);
     }
 }
 
@@ -214,8 +230,9 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
                  (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
         self->ctx.isLoadB1_ = false;
         self->ctx.cacheB1Buf_ = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
-        self->ctx.curB1EventId_ = GetB1EventIdByFlag(self->ctx.b1PingPongFlag_);
-        WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curB1EventId_);
+        self->ctx.curB1Mte1Mte2EventId_ = GetB1Mte1Mte2EventIdByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
+        self->ctx.curB1Mte2Mte1EventId_ = GetB1Mte2Mte1EventIdByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
+        WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curB1Mte2Mte1EventId_);
     }
 
     LoadToB2<Intf, ksCoutFullLoad>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
@@ -223,7 +240,7 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
     if ((l0bKIdx == curStepKb - 1) &&
         (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
         self->ctx.isLoadB1_ = true;
-        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1EventId_);
+        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1Mte1Mte2EventId_);
         if (hasBias && (!self->ctx.tiling_->isBiasFullLoad)) {
             self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
         }

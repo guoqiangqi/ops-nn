@@ -504,15 +504,16 @@ __aicore__ inline void LoadToA1(Intf* self, uint32_t kIdx, uint32_t curDoutIdx, 
         return;
     }
     LocalTensor<typename Intf::SrcAT> useA1Buf = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
-    event_t a1EventId = GetA1EventIdByFlag(self->ctx.a1PingPongFlag_);
-    WaitFlag<HardEvent::MTE1_MTE2>(a1EventId);
+    event_t a1Mte1Mte2EventId = GetA1Mte1Mte2EventIdByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
+    event_t a1Mte2Mte1EventId = GetA1Mte2Mte1EventIdByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
+    WaitFlag<HardEvent::MTE1_MTE2>(a1Mte1Mte2EventId);
 
     if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         LoadToA1ForDn2Nz<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, useA1Buf, kIdx, curDoutIdx);
     } else {
         LoadToA1ForNd2Nz<Intf, typename Intf::SrcAT>(self, useA1Buf, kIdx, curDoutIdx);
     }
-    SetFlag<HardEvent::MTE2_MTE1>(a1EventId);
+    SetFlag<HardEvent::MTE2_MTE1>(a1Mte2Mte1EventId);
 }
 } // namespace Convolution3DBackpropFunc
 
