@@ -38,7 +38,6 @@
 #include "kernel_operator.h"
 #include "adv_api/math/power.h"
 #include "inplace_apply_ftrl_tiling_data.h"
-#include "inplace_apply_ftrl_tiling_key.h"
 
 namespace NsInplaceApplyFtrl {
 
@@ -62,7 +61,7 @@ constexpr uint32_t NO_PAD_LEN = 0;
 
 constexpr float POW_FLOOR_EPS = 1e-30f; // Power-floor guard: |n| + eps before Ln
 
-template <typename T, bool PAD_TAIL = true, bool HAS_L1 = true, bool MUL_LINEAR_BY_LR = false>
+template <typename T>
 class InplaceApplyFtrl {
     static constexpr bool IS_FLOAT = std::is_same<T, float>::value;
     static constexpr bool DIRECT_SCALAR = std::is_same<T, float>::value || std::is_same<T, half>::value;
@@ -122,6 +121,7 @@ private:
     float lrScalar_ = 0.0f;
     float l1Scalar_ = 0.0f;
     float l2Scalar_ = 0.0f;
+    bool mulLinearByLr_ = false;
     float lrPowerScalar_ = 0.0f;
     float invLr_ = 0.0f;       // 1/lr (standard path)
     float negLrPower_ = 0.0f;  // -lr_power
@@ -162,8 +162,8 @@ __simd_vf__ inline void FtrlVFZeroInit(__ubuf__ float* dst, int32_t n) {
 // ============================================================================
 // LoadScalar
 // ============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
-__aicore__ inline float InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::LoadScalar(GM_ADDR gmAddr)
+template <typename T>
+__aicore__ inline float InplaceApplyFtrl<T>::LoadScalar(GM_ADDR gmAddr)
 {
     GlobalTensor<T> gm;
     gm.SetGlobalBuffer((__gm__ T*)gmAddr, SCALAR_GM_ELEM_COUNT);
@@ -190,12 +190,13 @@ __aicore__ inline float InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>:
 // ============================================================================
 // Init
 // ============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
-__aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::Init(
+template <typename T>
+__aicore__ inline void InplaceApplyFtrl<T>::Init(
     GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR lrPower,
     GM_ADDR var_out, GM_ADDR accum_out, GM_ADDR linear_out, const InplaceApplyFtrlTilingData* tilingData)
 {
     ubFactor_ = tilingData->ubFactor;
+    mulLinearByLr_ = (tilingData->mulLinearByLr != 0);
 
     if (tilingData->totalElements == 0 || tilingData->blockFactor == 0) {
         blockLen_ = 0;
@@ -251,7 +252,7 @@ __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::
     invLr_ = 1.0f / lrScalar_;
     negLrPower_ = -lrPowerScalar_;
     twoL2_ = 2.0f * l2Scalar_;
-    if constexpr (MUL_LINEAR_BY_LR) {
+    if (mulLinearByLr_) {
         twoL2Lr_ = 2.0f * l2Scalar_ * lrScalar_;
     }
 }
@@ -259,8 +260,8 @@ __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::
 // ============================================================================
 // CopyInTile — pad-aware DataCopyPad of var/accum/linear/grad
 // ============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
-__aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::CopyInTile(
+template <typename T>
+__aicore__ inline void InplaceApplyFtrl<T>::CopyInTile(
     int64_t gmOffset, int64_t currentNum, int64_t nDma)
 {
     LocalTensor<T> varLocal = qVar_.template AllocTensor<T>();
@@ -292,8 +293,8 @@ __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::
 // ============================================================================
 // Compute — FTRL chain in fp32
 // ============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
-__aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::Compute(int64_t nDma, int64_t nComp)
+template <typename T>
+__aicore__ inline void InplaceApplyFtrl<T>::Compute(int64_t nDma, int64_t nComp)
 {
     int32_t n = static_cast<int32_t>(nComp);
     varLocal_ = qVar_.template DeQue<T>();
@@ -320,8 +321,8 @@ __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::
 // ============================================================================
 // PrepareFp32Sources — establish fp32 sources valid over [0, nComp)
 // ============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
-__aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::PrepareFp32Sources(
+template <typename T>
+__aicore__ inline void InplaceApplyFtrl<T>::PrepareFp32Sources(
     int64_t nDma, int64_t nComp)
 {
     int32_t nd = static_cast<int32_t>(nDma);
@@ -360,8 +361,8 @@ __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::
 // ComputePow — S1-S3: accum_new, pow_new/pow_old
 // Power-floor guard: |x|+eps before Ln/Sqrt/Power
 // ============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
-__aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::ComputePow(int32_t n)
+template <typename T>
+__aicore__ inline void InplaceApplyFtrl<T>::ComputePow(int32_t n)
 {
     // S1: accum_new = accum + grad*grad
     Mul(accumNew_, srcGrad_, srcGrad_, n);
@@ -399,10 +400,10 @@ __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::
 // ============================================================================
 // ComputeLinearAndQuad — S4-S6: delta_pow, linear_new, quadratic
 // ============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
-__aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::ComputeLinearAndQuad(int32_t n)
+template <typename T>
+__aicore__ inline void InplaceApplyFtrl<T>::ComputeLinearAndQuad(int32_t n)
 {
-    if constexpr (MUL_LINEAR_BY_LR) {
+    if (mulLinearByLr_) {
         // MLBL S4: delta_pow = pow_new - pow_old
         Sub(tmpA_, powNew_, tmpB_, n);
         // MLBL S5: linear_new = (linear + grad*lr) - delta_pow*var
@@ -429,10 +430,10 @@ __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::
 // ============================================================================
 // ComputeVarOut — S7-S8: L1 gate and var computation
 // ============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
-__aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::ComputeVarOut(int32_t n)
+template <typename T>
+__aicore__ inline void InplaceApplyFtrl<T>::ComputeVarOut(int32_t n)
 {
-    if constexpr (HAS_L1) {
+    if (true) {
         // x_res = sign(linear_t)*l1 - linear_t
         Muls(tmpA_, linearNew_, -1.0f, n);              // -linear_t
         Adds(tmpA_, tmpA_, l1Scalar_, n);               // posVal = l1 - linear_t
@@ -460,8 +461,8 @@ __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::
 // ============================================================================
 // CastOutputs — convert fp32 results back to T, EnQue outputs, FreeTensor inputs
 // ============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
-__aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::CastOutputs(int32_t n)
+template <typename T>
+__aicore__ inline void InplaceApplyFtrl<T>::CastOutputs(int32_t n)
 {
     if constexpr (IS_FLOAT) {
         Adds(accumOutLocal_.template ReinterpretCast<float>(), accumNew_, 0.0f, n);
@@ -486,8 +487,8 @@ __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::
 // ============================================================================
 // CopyOutTile — write var/accum/linear back, exact byte length
 // ============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
-__aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::CopyOutTile(
+template <typename T>
+__aicore__ inline void InplaceApplyFtrl<T>::CopyOutTile(
     int64_t gmOffset, int64_t currentNum)
 {
     LocalTensor<T> accumOutLocal = qAccumOut_.template DeQue<T>();
@@ -512,8 +513,8 @@ __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::
 // ============================================================================
 // Process — loop over UB-sized chunks
 // ============================================================================
-template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
-__aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::Process()
+template <typename T>
+__aicore__ inline void InplaceApplyFtrl<T>::Process()
 {
     if (blockLen_ <= 0) {
         return;

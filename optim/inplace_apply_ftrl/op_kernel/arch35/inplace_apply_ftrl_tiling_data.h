@@ -20,16 +20,16 @@
 
 #include <cstdint>
 
-// Host/Kernel UB-slot sync constants (MUST stay equal; static_assert enforces).
-constexpr int64_t UB_FP32_SLOTS = 24;        // fp32 path: 20.25 slot/elem (tightest), 24 keeps headroom
-constexpr int64_t UB_FP32_SLOTS_KERNEL = 24; // MUST equal UB_FP32_SLOTS
+constexpr int64_t UB_FP32_SLOTS = 24;
+constexpr int64_t UB_FP32_SLOTS_KERNEL = 24;
 static_assert(UB_FP32_SLOTS == UB_FP32_SLOTS_KERNEL,
               "Host UB_FP32_SLOTS must equal Kernel UB_FP32_SLOTS_KERNEL");
 
 struct InplaceApplyFtrlTilingData {
-    int64_t totalElements = 0; // var/accum/linear/grad 共享 shape 的元素总数
-    int64_t blockFactor = 0;   // 每核基础元素数 (32B DMA 粒度对齐)
-    int64_t ubFactor = 0;      // 单次 UB 迭代处理元素数 (256B / 64-elem 对齐)
+    int64_t totalElements = 0;
+    int64_t blockFactor = 0;
+    int64_t ubFactor = 0;
+    uint8_t mulLinearByLr = 0;
 };
 
 #endif // INPLACE_APPLY_FTRL_TILING_DATA_H

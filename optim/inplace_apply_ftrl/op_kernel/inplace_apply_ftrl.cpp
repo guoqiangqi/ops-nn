@@ -12,25 +12,20 @@
 
 /*!
  * \file inplace_apply_ftrl.cpp
- * \brief InplaceApplyFtrl kernel entry (arch35 / Ascend950).
- *
- * 核函数参数顺序（固定）：8 输入 + 3 输出 + workspace + tiling。
+ * \brief InplaceApplyFtrl kernel entry (arch35 / Ascend950)
  */
 
 #include "./arch35/inplace_apply_ftrl.h"
 
-template <typename D_T_VAR, uint32_t PAD_TAIL, uint32_t HAS_L1, uint32_t MUL_LINEAR_BY_LR>
-__global__ __aicore__ void inplace_apply_ftrl(
+extern "C" __global__ __aicore__ void inplace_apply_ftrl(
     GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr, GM_ADDR l1,
     GM_ADDR l2, GM_ADDR lr_power, GM_ADDR var_out, GM_ADDR accum_out, GM_ADDR linear_out,
     GM_ADDR workspace, GM_ADDR tiling)
 {
-    AscendC::InitSocState();
     REGISTER_TILING_DEFAULT(InplaceApplyFtrlTilingData);
     GET_TILING_DATA_WITH_STRUCT(InplaceApplyFtrlTilingData, tilingData, tiling);
 
-    NsInplaceApplyFtrl::InplaceApplyFtrl<D_T_VAR, (PAD_TAIL != 0U), (HAS_L1 != 0U),
-                                         (MUL_LINEAR_BY_LR != 0U)> op;
+    NsInplaceApplyFtrl::InplaceApplyFtrl<DTYPE_VAR> op;
     op.Init(var, accum, linear, grad, lr, l1, l2, lr_power, var_out, accum_out, linear_out, &tilingData);
     op.Process();
 }
