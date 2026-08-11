@@ -581,8 +581,8 @@ BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TY
     innerParams_.workspaceGMNZ = workspaceGM;
     innerParams_.workspaceGMabNZ = tilingPtr_->multiBatchInfo.cBatchDimAll ==
                                            tilingPtr_->multiBatchInfo.batchTileBlock ?
-                                       workspaceGM + innerParams_.workspaceGMOffset : //左右矩阵都要做nd2nz但不超L2
-                                       workspaceGM + innerParams_.workspaceGMOffset * 2; //偏移两个左矩阵batchNum
+                                       workspaceGM + innerParams_.workspaceGMOffset :    // 左右矩阵都要做nd2nz但不超L2
+                                       workspaceGM + innerParams_.workspaceGMOffset * 2; // 偏移两个左矩阵batchNum
     if (innerParams_.nd2nzFlag == ND2NZ_SELECT::ONLY_A) {
         if (innerParams_.alignedA) {
             innerParams_.workspaceGMNZ = aGM;
@@ -615,7 +615,7 @@ __aicore__ inline void BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TY
     uint64_t outterB = innerParams_.isTransposeB ? tilingPtr_->matmulTiling.matmulTiling.N :
                                                    tilingPtr_->matmulTiling.matmulTiling.Kb;
 
-    //表示左右矩阵按照nz格式读取
+    // 表示左右矩阵按照nz格式读取
     if (innerA == c0Size && outterA % ALIGNED_H == 0) {
         innerParams_.alignedA = true;
     }
@@ -696,7 +696,7 @@ __aicore__ inline void BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TY
             innerParams_.workspaceGMabNZ -= innerParams_.workspaceGMbOffset;
         }
     }
-    //外提batch轴尾块
+    // 外提batch轴尾块
     if (loopIndex + 1 >= innerParams_.batchL2Cnt &&
         tilingPtr_->multiBatchInfo.cBatchDimAll % tilingPtr_->multiBatchInfo.batchTileBlock != 0) {
         innerParams_.nd2nzBatchNum = tilingPtr_->multiBatchInfo.cBatchDimAll %
