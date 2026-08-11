@@ -46,19 +46,6 @@ inline bool IsCompatibleMultipleDim(const int64_t lhs, const int64_t rhs, const 
     return lhs == multiple * rhs;
 }
 
-inline bool TryGetKnownElementNum(const gert::Shape& shape, int64_t& element_num)
-{
-    element_num = 1;
-    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
-        const int64_t dim = shape.GetDim(i);
-        if (IsUnknownDim(dim)) {
-            return false;
-        }
-        element_num *= dim;
-    }
-    return true;
-}
-
 } // namespace
 
 namespace ops {
@@ -179,27 +166,6 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
     if (has_weight) {
         const bool weight_unknown_rank = Ops::Base::IsUnknownRank(*weight_shape);
         const bool y_origin_unknown_rank = Ops::Base::IsUnknownRank(*y_origin_shape);
-
-        if (!weight_unknown_rank) {
-            int64_t weight_numel = 1;
-            int64_t total_rows = 1;
-            const bool weight_numel_known = TryGetKnownElementNum(*weight_shape, weight_numel);
-            bool total_rows_known = true;
-            for (size_t i = 0; i + 1U < grad_y_rank; ++i) {
-                const int64_t dim = grad_y_shape->GetDim(i);
-                if (IsUnknownDim(dim)) {
-                    total_rows_known = false;
-                    break;
-                }
-                total_rows *= dim;
-            }
-            if (weight_numel_known && total_rows_known && weight_numel != total_rows) {
-                OP_LOGE(context->GetNodeName(),
-                        "Invalid weight element count: weight numel(%lld) must equal total rows(%lld).",
-                        static_cast<long long>(weight_numel), static_cast<long long>(total_rows));
-                return ge::GRAPH_FAILED;
-            }
-        }
 
         if (!y_origin_unknown_rank) {
             const size_t y_origin_rank = y_origin_shape->GetDimNum();
