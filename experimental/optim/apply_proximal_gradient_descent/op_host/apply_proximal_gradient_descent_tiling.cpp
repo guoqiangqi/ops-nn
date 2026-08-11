@@ -135,10 +135,8 @@ static ge::graphStatus ApplyProximalGradientDescentTilingFunc(gert::TilingContex
         tiling->blockFactor = 0;
         tiling->ubFactor = 0;
         context->SetBlockDim(1);
-        // 仍需选择一个合法 TilingKey，缺省选 FP32+DB 即可（不进 kernel）
-        uint32_t dTypeX = static_cast<uint32_t>(dataType);
         uint64_t useDoubleBuffer = 1;
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+        ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -169,11 +167,7 @@ static ge::graphStatus ApplyProximalGradientDescentTilingFunc(gert::TilingContex
     context->SetBlockDim(usedCoreNum);
 
     // TilingKey 参数：D_T_X + BUFFER_MODE（与 ASCENDC_TPL_ARGS_DECL 顺序一致）
-    // 编码：tilingKey = dtype | (buffer_mode << 8)
-    //   FP32+SB=0   FP16+SB=1   FP32+DB=256   FP16+DB=257
-    // 与 binary 索引（_0/_1/_256/_257）一一对齐
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
     return ge::GRAPH_SUCCESS;
 }
 
