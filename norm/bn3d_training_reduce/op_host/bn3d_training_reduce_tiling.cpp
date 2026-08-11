@@ -19,7 +19,7 @@ namespace optiling {
 static ge::graphStatus Tiling4BN3DTrainingReduce(gert::TilingContext* context)
 {
     // 本算子仅在 Ascend950（regbase / DAV_3510 / arch35）交付，其余芯片直接失败，
-    // 不改变 A2 / A3 的任何既有行为。
+    // 不改变 ascend910b / ascend910_93 的任何既有行为。
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
         return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
     }
@@ -56,7 +56,10 @@ static ge::graphStatus TilingPrepare4BN3DTrainingReduce(gert::TilingParseContext
         return ge::GRAPH_FAILED);
 
     compileInfo->vectorLength = Ops::Base::GetVRegSize(context);
-    OP_CHECK_IF((compileInfo->vectorLength <= 0),
+    // 下界取 sizeof(float) 而不是 0：vectorLength 是字节宽度，tiling 侧一律换算成
+    // vlfp32_ = vectorLength / sizeof(float) 后用作除数（r0Factor 向下对齐那一步）。
+    // 只挡 <= 0 时，1~3 字节仍会让 vlfp32_ 归零 → 整型除零。
+    OP_CHECK_IF((compileInfo->vectorLength < static_cast<uint32_t>(sizeof(float))),
                 OP_LOGE(context, "Get vector length failed, vector length: %u",
                         static_cast<uint32_t>(compileInfo->vectorLength)),
                 return ge::GRAPH_FAILED);

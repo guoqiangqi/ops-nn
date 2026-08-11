@@ -93,8 +93,8 @@ public:
         const uint64_t inTileElems = (isSubR_ != 0) ? static_cast<uint64_t>(r0Factor_) : (nTile_ * r0Align_);
         pipe_.InitBuffer(inQueueX_, DOUBLE_BUFFER_NUM,
                          ops::CeilAlign(inTileElems * sizeof(T_X), static_cast<uint64_t>(BLOCK_SIZE)));
-        const uint64_t outTileBytes =
-            ops::CeilAlign(cRound_ * outPerChannel_ * sizeof(T_SUM), static_cast<uint64_t>(BLOCK_SIZE));
+        const uint64_t outTileBytes = ops::CeilAlign(cRound_ * outPerChannel_ * sizeof(T_SUM),
+                                                     static_cast<uint64_t>(BLOCK_SIZE));
         pipe_.InitBuffer(outQueueSum_, DOUBLE_BUFFER_NUM, outTileBytes);
         pipe_.InitBuffer(outQueueSquareSum_, DOUBLE_BUFFER_NUM, outTileBytes);
         pipe_.InitBuffer(accBuf_, ACC_BUF_SLOT_NUM * VL_FP32 * sizeof(float));
@@ -117,8 +117,7 @@ public:
         __local_mem__ float* accUb = (__local_mem__ float*)accLocal.GetPhyAddr();
 
         for (uint64_t cBase = cStart; cBase < cEnd; cBase += cRound_) {
-            const uint32_t curRound = static_cast<uint32_t>(
-                ((cBase + cRound_) > cEnd) ? (cEnd - cBase) : cRound_);
+            const uint32_t curRound = static_cast<uint32_t>(((cBase + cRound_) > cEnd) ? (cEnd - cBase) : cRound_);
 
             LocalTensor<T_SUM> sumLocal = outQueueSum_.AllocTensor<T_SUM>();
             LocalTensor<T_SUM> squareSumLocal = outQueueSquareSum_.AllocTensor<T_SUM>();
@@ -154,11 +153,11 @@ private:
         LocalTensor<T_X> xLocal = inQueueX_.AllocTensor<T_X>();
         const uint64_t offset = nBase * numC_ * numR0_ + c * numR0_;
         DataCopyExtParams extParams{
-            cnt,                                                                  // blockCount
-            static_cast<uint32_t>(numR0_ * sizeof(T_X)),                          // blockLen
-            static_cast<uint32_t>((numC_ - 1) * numR0_ * sizeof(T_X)),            // srcStride
+            cnt,                                                                        // blockCount
+            static_cast<uint32_t>(numR0_ * sizeof(T_X)),                                // blockLen
+            static_cast<uint32_t>((numC_ - 1) * numR0_ * sizeof(T_X)),                  // srcStride
             static_cast<uint32_t>((r0Align_ - numR0_) * sizeof(T_X) / ALIGN_32_FACTOR), // dstStride
-            0                                                                     // rsv
+            0                                                                           // rsv
         };
         DataCopyPadExtParams<T_X> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0),
                                             static_cast<T_X>(0)};
@@ -169,8 +168,7 @@ private:
     __aicore__ inline void AccumulateChannelFull(uint64_t c, __local_mem__ float* accUb)
     {
         for (uint64_t nBase = 0; nBase < numN_; nBase += nTile_) {
-            const uint16_t cnt =
-                static_cast<uint16_t>(((nBase + nTile_) > numN_) ? (numN_ - nBase) : nTile_);
+            const uint16_t cnt = static_cast<uint16_t>(((nBase + nTile_) > numN_) ? (numN_ - nBase) : nTile_);
             CopyInRows(c, nBase, cnt);
             LocalTensor<T_X> xLocal = inQueueX_.DeQue<T_X>();
             __local_mem__ T_X* xUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
@@ -188,11 +186,11 @@ private:
                 const uint32_t curLen = (k == numChunks_ - 1) ? tailLen_ : r0Factor_;
                 LocalTensor<T_X> xLocal = inQueueX_.AllocTensor<T_X>();
                 DataCopyExtParams extParams{
-                    1,                                          // blockCount
+                    1,                                           // blockCount
                     static_cast<uint32_t>(curLen * sizeof(T_X)), // blockLen
-                    0,                                          // srcStride
-                    0,                                          // dstStride
-                    0                                           // rsv
+                    0,                                           // srcStride
+                    0,                                           // dstStride
+                    0                                            // rsv
                 };
                 DataCopyPadExtParams<T_X> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0),
                                                     static_cast<T_X>(0)};
@@ -250,8 +248,13 @@ private:
             RegTensor<float> zero;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             Duplicate(zero, static_cast<float>(0.0), pregFull);
+            // 前两槽是 Σx / Σx² 累加器；第三槽是保护槽——C0 折叠会从
+            // accUb + VL_FP32 + k * numC0 处整宽载入，最远读到 3 * VL_FP32 - numC0。
+            // 那些高 lane 在 Add 时被 pregC0 掩掉、不参与结果，但"读未初始化 UB"本身
+            // 会被内存检查工具判为非法读，故一并清零，代价是每通道多一次整宽 store。
             DataCopy<float, StoreDist::DIST_NORM>(accUb, zero, pregFull);
             DataCopy<float, StoreDist::DIST_NORM>(accUb + VL_FP32, zero, pregFull);
+            DataCopy<float, StoreDist::DIST_NORM>(accUb + ACC_SLOT_NUM * VL_FP32, zero, pregFull);
         }
     }
 

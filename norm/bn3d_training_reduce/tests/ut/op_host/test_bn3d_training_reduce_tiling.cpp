@@ -80,8 +80,7 @@ struct TilingResult {
 // 注意：shape 以非 const 引用传入——gert::TilingContextFaker 的 InputShapes/OutputShapes
 // 需要非 const 的 StorageShape*。
 static TilingResult RunTiling(gert::StorageShape& x_shape, gert::StorageShape& out_shape, ge::DataType dtype,
-                              ge::Format storage_fmt, ge::Format origin_fmt,
-                              ge::DataType out_dtype = ge::DT_FLOAT)
+                              ge::Format storage_fmt, ge::Format origin_fmt, ge::DataType out_dtype = ge::DT_FLOAT)
 {
     TilingResult result;
 
@@ -418,6 +417,23 @@ TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_empty_channel_010e)
     ASSERT_TRUE(r.ok);
     EXPECT_EQ(r.td.usedCoreNum, 0U);
     EXPECT_EQ(r.blockDim, 1U); // 不下发 blockDim=0
+}
+
+// ---------------------------------------------------------------------------
+// storage NDC1HWC0 且 C0 == 0：C1 * C0 同样是 0 个有效通道，走 no-work 分支。
+// C0 是 NDC1HWC0 独有的第二条"通道维"，C1=0 通不代表 C0=0 也通，故单列一条。
+// 若这里没走 no-work，r0 = H*W*C0 会是 0，SolveUbSplit 里 r0Align 归零后
+// `inputBudget / rowBytesDoubleBuf` 就成了整型除零。
+// ---------------------------------------------------------------------------
+TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_zero_c0_010f)
+{
+    gert::StorageShape x_shape = {{2, 2, 3, 4, 4, 0}, {2, 2, 3, 4, 4, 0}};
+    gert::StorageShape out_shape = {{1, 1, 3, 1, 1, 0}, {1, 1, 3, 1, 1, 0}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0);
+
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.usedCoreNum, 0U);
+    EXPECT_EQ(r.blockDim, 1U);
 }
 
 // ---------------------------------------------------------------------------
