@@ -215,6 +215,7 @@ static ge::graphStatus FillTilingForNonEmpty(gert::TilingContext* context, int64
 
 static ge::graphStatus ApplyProximalAdagradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
@@ -243,10 +244,19 @@ static ge::graphStatus ApplyProximalAdagradTilingFunc(gert::TilingContext* conte
         tiling->ubFactor = 0;
         context->SetBlockDim(1);
         SetTilingKey(context, dataType, 0U);
+        OP_LOGI(context->GetNodeName(), "[TilingData] totalElements=%ld, blockFactor=%ld, ubFactor=%ld",
+                static_cast<int64_t>(tiling->totalElements), static_cast<int64_t>(tiling->blockFactor),
+                static_cast<int64_t>(tiling->ubFactor));
         return ge::GRAPH_SUCCESS;
     }
 
-    return FillTilingForNonEmpty(context, totalElements, dataType, ubSize, coreNum, tiling);
+    ge::graphStatus ret = FillTilingForNonEmpty(context, totalElements, dataType, ubSize, coreNum, tiling);
+    if (ret == ge::GRAPH_SUCCESS) {
+        OP_LOGI(context->GetNodeName(), "[TilingData] totalElements=%ld, blockFactor=%ld, ubFactor=%ld",
+                static_cast<int64_t>(tiling->totalElements), static_cast<int64_t>(tiling->blockFactor),
+                static_cast<int64_t>(tiling->ubFactor));
+    }
+    return ret;
 }
 
 static ge::graphStatus TilingParseForApplyProximalAdagrad([[maybe_unused]] gert::TilingParseContext* context)
