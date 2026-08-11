@@ -430,7 +430,9 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
 {
     LocalTensor<typename Intf::SrcBT> useB1Buf = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
     event_t b1EventId = GetB1EventIdByFlag(self->ctx.b1PingPongFlag_);
-    WaitFlag<HardEvent::MTE1_MTE2>(b1EventId);
+    if (!IsL1TbufFirstLoad(self->ctx.b1TbufUsedMask_, self->ctx.b1PingPongFlag_)) {
+        WaitFlag<HardEvent::MTE1_MTE2>(b1EventId);
+    }
 
     uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint32_t curCinSize = CalcCurCinSizeB1(self, curCinIdx);

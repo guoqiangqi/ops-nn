@@ -419,10 +419,8 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIC_SCALAR {
             self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, bMatrixByteSize);
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
             if (b1DoubleBuf) {
                 self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, bMatrixByteSize);
-                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
             }
         }
     } else {
@@ -434,14 +432,14 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 
     if ASCEND_IS_AIC_SCALAR {
         self->ctx.pipe_.InitBuffer(self->ctx.a1Ping_, aMatrixByteSize);
-        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
         if (a1DoubleBuf) {
             self->ctx.pipe_.InitBuffer(self->ctx.a1Pong_, aMatrixByteSize);
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
         }
     }
 
     if ASCEND_IS_AIC_SCALAR {
+        self->ctx.a1TbufUsedMask_ = 0;
+        self->ctx.b1TbufUsedMask_ = 0;
         self->ctx.a1PingPongFlag_ = true;
         self->ctx.b1PingPongFlag_ = true;
         if (self->ctx.tiling_->cl0Pbuffer > 1) {

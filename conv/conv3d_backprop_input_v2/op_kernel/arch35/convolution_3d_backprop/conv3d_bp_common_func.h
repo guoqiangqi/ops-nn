@@ -28,6 +28,16 @@ constexpr event_t EVENT_ID_L1_A1_PING = static_cast<event_t>(0);
 constexpr event_t EVENT_ID_L1_A1_PONG = static_cast<event_t>(1);
 constexpr event_t EVENT_ID_L1_B1_PING = static_cast<event_t>(2);
 constexpr event_t EVENT_ID_L1_B1_PONG = static_cast<event_t>(3);
+constexpr uint8_t L1_TBUF_PING_MASK = 1U;
+constexpr uint8_t L1_TBUF_PONG_MASK = 2U;
+
+__aicore__ inline bool IsL1TbufFirstLoad(uint8_t& usedMask, bool pingFlag)
+{
+    uint8_t bufferMask = pingFlag ? L1_TBUF_PING_MASK : L1_TBUF_PONG_MASK;
+    bool firstLoad = (usedMask & bufferMask) == 0;
+    usedMask |= bufferMask;
+    return firstLoad;
+}
 
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, bool flag)
