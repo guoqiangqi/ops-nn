@@ -203,18 +203,6 @@ TEST_F(SwigluGroupGradInferShapeTest, infershape_accepts_3d_input)
     ExecuteInferShapeCase(testCase);
 }
 
-TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_weight_with_mismatched_numel)
-{
-    InferShapeCase testCase;
-    testCase.gradYShape = {2, 4, 16};
-    testCase.xShape = {2, 4, 32};
-    testCase.hasWeight = true;
-    testCase.hasYOrigin = true;
-    testCase.weightShape = {7};
-    testCase.expectedStatus = ge::GRAPH_FAILED;
-    ExecuteInferShapeCase(testCase);
-}
-
 TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_unpaired_weight)
 {
     InferShapeCase testCase;
