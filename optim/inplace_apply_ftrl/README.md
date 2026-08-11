@@ -108,21 +108,21 @@ $$
 <td>ND</td>
 </tr>
 <tr>
-<td>var_out</td>
+<td>var</td>
 <td>输出</td>
 <td>更新后的权重 w'，与输入 var 同 shape 同 dtype，就地写回 var。</td>
 <td>bfloat16、float16、float32</td>
 <td>ND</td>
 </tr>
 <tr>
-<td>accum_out</td>
+<td>accum</td>
 <td>输出</td>
 <td>更新后的梯度平方累加器 n'，与输入 accum 同 shape 同 dtype，就地写回 accum。</td>
 <td>bfloat16、float16、float32</td>
 <td>ND</td>
 </tr>
 <tr>
-<td>linear_out</td>
+<td>linear</td>
 <td>输出</td>
 <td>更新后的线性累加器 z'，与输入 linear 同 shape 同 dtype，就地写回 linear。</td>
 <td>bfloat16、float16、float32</td>
