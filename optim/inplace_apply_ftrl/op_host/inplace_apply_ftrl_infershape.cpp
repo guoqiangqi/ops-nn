@@ -60,7 +60,7 @@ bool IsUnknownRankShape(const gert::Shape *shape)
 /**
  * InferShapeForInplaceApplyFtrl: GE shape inference callback.
  *
- * Per proto.md / : the 3 outputs (var/accum/linear) are identity
+ * Per the operator prototype/ : the 3 outputs (var/accum/linear) are identity
  * pass-throughs of the 3 inplace inputs (var/accum/linear, indices 0/1/2).
  *
  * Validation (前置校验):
@@ -115,7 +115,6 @@ static ge::graphStatus InferShapeForInplaceApplyFtrl(gert::InferShapeContext* co
  *outLinearShape = *linearShape; // linear
  return GRAPH_SUCCESS;
 }
-// [REF_SAMPLE] original sample (add-custom) InferShape logic, preserved for
 // reference (equal-shape validation of x/y -> z with UNKNOWN_RANK/UNKNOWN_DIM
 // propagation):
 // static bool IsUnknownRank(const gert::Shape* shape) {

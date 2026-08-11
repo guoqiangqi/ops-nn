@@ -84,7 +84,6 @@ static ge::graphStatus InferDataTypeForInplaceApplyFtrl(gert::InferDataTypeConte
  context->SetOutputDataType(2, varDataType);
  return ge::GRAPH_SUCCESS;
 }
-// [REF_SAMPLE] original sample (add-custom) InferDataType logic, preserved for
 // reference:
 // const ge::DataType xDataType = context->GetInputDataType(0);
 // const ge::DataType yDataType = context->GetInputDataType(1);

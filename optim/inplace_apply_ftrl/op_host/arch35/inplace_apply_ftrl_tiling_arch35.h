@@ -47,7 +47,7 @@ constexpr int64_t SELECT_TMP_BYTES = 8192; // Select mode1/2 framework tmp (MED-
 constexpr int64_t MIN_ELEM_PER_CORE = 512; // adaptive block-dim floor (PERF)
 constexpr uint32_t USER_WORKSPACE_SIZE = 0; // UB-only kernel, no GM workspace
 
-// input / attr indices (proto.md / def.cpp attr order: use_locking=0, mlbl=1)
+// input / attr indices (the operator prototype/ def.cpp attr order: use_locking=0, mlbl=1)
 constexpr size_t IDX_VAR = 0;
 constexpr size_t IDX_ACCUM = 1;
 constexpr size_t IDX_LINEAR = 2;

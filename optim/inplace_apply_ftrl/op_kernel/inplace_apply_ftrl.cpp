@@ -4,7 +4,7 @@
  * =============================================================================
  * Role: Ascend C kernel entry point for InplaceApplyFtrl on arch35 (Ascend 950).
  *
- * Signature follows proto.md (acceptance #4): 8 inputs + 3 outputs
+ * Signature follows the operator prototype: 8 inputs + 3 outputs
  * (var_out / accum_out / linear_out) + workspace + tiling. accum/linear are
  * also declared as outputs so the framework can route them as Ref Tensors
  * (in-place write-back) or as independent output GMs — the kernel treats both
@@ -17,10 +17,10 @@
  * (3 combos: {BF16, FP16, FP32}); the INNER enumeration (8 sub-kernels per
  * .o) comes from ASCENDC_TPL_SEL.
  *
- * TilingData registration (acceptance #5):
+ * TilingData registration :
  * REGISTER_TILING_DEFAULT + GET_TILING_DATA_WITH_STRUCT is the struct-based
  * tiling mechanism; it emits the __AUX__STRUCT_ascendc_struct_mocker_ symbol
- * into each kernel binary (one per .o), satisfying acceptance #5.
+ * into each kernel binary (one per .o), satisfying .
  *
  * Compute (): NsInplaceApplyFtrl::InplaceApplyFtrl<T, PAD_TAIL,
  * HAS_L1, MUL_LINEAR_BY_LR> implements the 7-step FTRL chain in fp32 with
@@ -42,7 +42,7 @@
 #include "arch35/inplace_apply_ftrl_struct.h" // ASCENDC_TPL_ARGS_DECL / SEL
 #include "arch35/inplace_apply_ftrl_kernel.h" // NsInplaceApplyFtrl::InplaceApplyFtrl
 
-// Kernel entry: signature MUST match proto.md verbatim (acceptance #4).
+// Kernel entry: signature MUST match the operator prototypeverbatim .
 // D_T_VAR is a typename bound to input 0 (var) dtype via ASCENDC_TPL_INPUT(0);
 // the three UINT params are compile-time discriminators enumerated in
 // ASCENDC_TPL_SEL. uint32_t -> bool conversion happens at instantiation.
@@ -62,7 +62,6 @@ __global__ __aicore__ void inplace_apply_ftrl(
  op.Process();
 }
 
-// [REF_SAMPLE] original sample (add-custom x+y=z) compute logic, preserved
 // verbatim for reference. The real FTRL compute chain (accum_new / pow /
 // linear_t / quadratic / sign-gated var update — see , ) now
 // lives in arch35/inplace_apply_ftrl_kernel.h; this stub note records that the

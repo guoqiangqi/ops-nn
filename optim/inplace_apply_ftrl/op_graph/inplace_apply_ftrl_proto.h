@@ -47,7 +47,7 @@ namespace ge {
 /**
  * REG_OP(InplaceApplyFtrl): registers a GE IR node type named "InplaceApplyFtrl".
  *
- * Graph-mode prototype mirrors proto.md 8 inputs (var/accum/linear/grad/
+ * Graph-mode prototype mirrors the operator prototype8 inputs (var/accum/linear/grad/
  * lr/l1/l2/lr_power), 3 outputs (var/accum/linear — same names as inputs,
  * inplace Ref Tensor), and 2 Bool attrs (use_locking, multiply_linear_by_lr).
  * All tensor ports share the dtype combo list {DT_BF16, DT_FLOAT16, DT_FLOAT}.
@@ -69,7 +69,6 @@ REG_OP(InplaceApplyFtrl)
  .ATTR(use_locking, Bool, false)
  .ATTR(multiply_linear_by_lr, Bool, false)
  .OP_END_FACTORY_REG(InplaceApplyFtrl)
-// [REF_SAMPLE] original sample (add-custom) graph proto, preserved for reference:
 // .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
 // .INPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
 // .OUTPUT(z, TensorType({DT_FLOAT16, DT_FLOAT}))

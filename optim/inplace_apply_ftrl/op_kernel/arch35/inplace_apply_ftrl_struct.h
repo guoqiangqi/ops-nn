@@ -6,10 +6,10 @@
  * Drives the INNER enumeration of kernel instantiations; the OUTER
  * enumeration (one .o per dtype) comes from the OpDef DataType list
  * (3 combos: {BF16, FP16, FP32}). The .o count therefore = 3, matching
- * proto.md (acceptance #6); each .o carries the sub-kernels enumerated
+ * the operator prototype; each .o carries the sub-kernels enumerated
  * by ASCENDC_TPL_SEL rows whose D_T_VAR matches that .o's dtype.
  *
- * Template parameters (proto.md , acceptance #4):
+ * Template parameters (the operator prototype, ):
  * - D_T_VAR : input/output dtype (C_DT_FLOAT16 / C_DT_BF16 / C_DT_FLOAT),
  * taken from input 0 (var).
  * - PAD_TAIL : whether the per-core tail is non-32B-aligned (0/1).
@@ -17,7 +17,7 @@
  * - MUL_LINEAR_BY_LR : selects the MLBL path vs the standard path (0/1).
  *
  * Mirrors reference/ops-nn/.../apply_ftrl/op_kernel/apply_ftrl_tiling_key.h,
- * extended with the 4th parameter (MUL_LINEAR_BY_LR) per proto.md TILING_KEY_IS
+ * extended with the 4th parameter (MUL_LINEAR_BY_LR) per the operator prototype
  * is not used (/ REQUIREMENTS ).
  *
  * Operator name variants:
