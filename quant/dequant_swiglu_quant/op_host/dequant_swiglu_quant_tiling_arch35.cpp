@@ -50,6 +50,7 @@ constexpr int64_t BLOCK_ELEM_B8 = BLOCK_SIZE / static_cast<int64_t>(sizeof(int8_
 constexpr size_t SYS_WORK_SPACE_SIZE = static_cast<size_t>(16 * 1024 * 1024);
 constexpr uint64_t WORKSPACE_SIZE = 32;
 constexpr int64_t UB_REVERSE = 1024;
+constexpr int64_t TMP_BUFFER_PADDING = 256; // GetVecLen()，tmpBuffer末尾padding防VEC满读越界
 constexpr int64_t SWI_FACTOR = 2;
 constexpr int64_t Y_LAST_DIM_FULL_LOAD_MAX_VALUE = 5120; // 能够命中UB全载模板的输出尾轴最大值
 constexpr int64_t QUANT_MODE_DYNAMIC = 1;
@@ -910,7 +911,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::DoOpTilingNotFull()
     */
     int64_t ubFactorDimy = 1;
     int64_t ubAvailable = ubSize_ - UB_REVERSE -
-                          1 * BLOCK_SIZE; // 预留1个block给activation_scale（无论activation_scale输入是否存在）
+                          1 * BLOCK_SIZE - TMP_BUFFER_PADDING; // 预留1个block给activation_scale（无论activation_scale输入是否存在）
     auto yDesc = context_->GetOutputDesc(Y_INDEX);
     ge::DataType yDtype = yDesc->GetDataType();
     if (yDtype == ge::DT_FLOAT4_E2M1 or yDtype == ge::DT_FLOAT4_E1M2) {
@@ -1040,7 +1041,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::DoOpTiling()
     int64_t aScaleAlign32B_ = BLOCK_ELEM_B32;
     int64_t yAlign8B = ((outDimy_ + BLOCK_ELEM_B8 - 1) / BLOCK_ELEM_B8) * BLOCK_ELEM_B8;
     int64_t doubleBuffer = 2;
-    int64_t ubAvailable = ubSize_ - UB_REVERSE - (xUbAlign32B * SWI_FACTOR + xUbAlign32B) * sizeof(float);
+    int64_t ubAvailable = ubSize_ - UB_REVERSE - (xUbAlign32B * SWI_FACTOR + xUbAlign32B) * sizeof(float) - TMP_BUFFER_PADDING;
     int64_t denominator = doubleBuffer * (xUbAlign * SWI_FACTOR * xBits + aScaleAlign32B_ * sizeof(float)) +
                           doubleBuffer * yAlign8B * sizeof(int8_t) + aScaleAlign32B_ * sizeof(float) +
                           xUbAlign32B * sizeof(float);
