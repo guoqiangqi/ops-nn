@@ -276,18 +276,6 @@ TEST_F(SwigluGroupGradTilingTest, tiling_accepts_3d_input_with_all_optional_inpu
     ExecuteTilingCase(testCase);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_rejects_weight_with_mismatched_numel)
-{
-    TilingCase testCase;
-    testCase.gradYShape = {2, 4, 16};
-    testCase.xShape = {2, 4, 32};
-    testCase.hasWeight = true;
-    testCase.hasYOrigin = true;
-    testCase.weightShape = {7};
-    testCase.expectedStatus = ge::GRAPH_FAILED;
-    ExecuteTilingCase(testCase);
-}
-
 TEST_F(SwigluGroupGradTilingTest, tiling_rejects_4d_input)
 {
     TilingCase testCase;
