@@ -23,10 +23,19 @@ namespace {
 constexpr int64_t NCHW_DIM_NUM = 4;
 constexpr int64_t NCDHW_MIN_DIM_NUM = 2;
 constexpr int64_t NCDHW_MAX_DIM_NUM = 5;
+constexpr int64_t NDC1HWC0_DIM_NUM = 6;
 
 constexpr int64_t DIM_0 = 0;
 constexpr int64_t DIM_1 = 1;
 constexpr int64_t FIRST_REDUCE_DIM = 2;
+
+// NDC1HWC0 = [N, D, C1, H, W, C0]
+constexpr int64_t NDC1HWC0_N_IDX = 0;
+constexpr int64_t NDC1HWC0_D_IDX = 1;
+constexpr int64_t NDC1HWC0_C1_IDX = 2;
+constexpr int64_t NDC1HWC0_H_IDX = 3;
+constexpr int64_t NDC1HWC0_W_IDX = 4;
+constexpr int64_t NDC1HWC0_C0_IDX = 5;
 
 const std::vector<ge::DataType> DTYPE_LIST = {ge::DataType::DT_FLOAT16, ge::DataType::DT_FLOAT,
                                               ge::DataType::DT_BF16};
@@ -89,14 +98,23 @@ ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-// 把 channel-first 的 storage shape 归一化为 R1-A-R0：
-//   R1 = dim0（N），A = dim1（C），R0 = product(dim2:)（rank 2 时空乘积为 1）。
-// 归约轴是除 dim1 外的全部轴，与 canndev 对 origin NCDHW 的语义一致。
+// 把 storage shape 归一化为 R1-A-R0，两种布局共用同一个 GM 下标模型
+//   idx(r1, a, r0) = r1 * (A * R0) + a * R0 + r0
+//
+//   * channel-first（NCDHW / NCHW）：R1 = dim0（N），A = dim1（C），
+//     R0 = product(dim2:)（rank 2 时空乘积为 1）。归约轴是除 dim1 外的全部轴。
+//   * C0 打包（NDC1HWC0 = [N,D,C1,H,W,C0]）：R1 = N * D，A = C1，R0 = H * W * C0。
+//     归约轴是 N、D、H、W，保留 C1 与 C0。
+// 两者的通道语义都与 canndev 对应 format 分支一致。
 ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::ParseShapeByFormat()
 {
     const int64_t xDimNum = static_cast<int64_t>(xStorageShape_.GetDimNum());
     auto storageFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(
         context_->GetInputDesc(INPUT_X_INDEX)->GetStorageFormat()));
+
+    if (storageFormat == FORMAT_NDC1HWC0) {
+        return ParseNdc1hwc0Shape(xDimNum);
+    }
 
     if (storageFormat == FORMAT_NCHW) {
         OP_CHECK_IF(
@@ -111,8 +129,9 @@ ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::ParseShapeByFormat()
                         "The shape dim of input x must be in the range of [2, 5] when the format of x is NCDHW"),
                     return ge::GRAPH_FAILED);
     } else {
-        // NDC1HWC0 私有路线的 Kernel 尚未落地，此处不放行；ND / NDHWC 本就不是受支持的 storage。
-        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", ToString(storageFormat).c_str(), "NCDHW or NCHW");
+        // ND / NDHWC 不是受支持的 storage format。
+        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", ToString(storageFormat).c_str(),
+                                   "NCDHW, NCHW or NDC1HWC0");
         return ge::GRAPH_FAILED;
     }
 
@@ -149,6 +168,64 @@ ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::ParseShapeByFormat()
     }
 
     // 元素总数必须在 64 位内可表达，避免后续字节数 / 偏移计算回绕。
+    int64_t totalElements = 0;
+    OP_CHECK_IF(!CheckedMul(r1_, a_, totalElements) || !CheckedMul(totalElements, r0_, totalElements),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape_).c_str(),
+                                                      "The total element count of input x overflows int64"),
+                return ge::GRAPH_FAILED);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+// NDC1HWC0 = [N, D, C1, H, W, C0] → R1 = N * D，A = C1，R0 = H * W * C0。
+// 固定 rank 6，且 C0 必须整除 VL_FP32（Kernel 靠 lane 下标 % C0 定位 c0 通道），
+// 后者依赖平台信息，故在 DoOpTiling 中校验——GetShapeAttrsInfo 早于 GetPlatformInfo 执行。
+ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::ParseNdc1hwc0Shape(int64_t xDimNum)
+{
+    OP_CHECK_IF(xDimNum != NDC1HWC0_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
+                    "The shape dim of input x must be 6 when the format of x is NDC1HWC0"),
+                return ge::GRAPH_FAILED);
+
+    const int64_t dimN = xStorageShape_.GetDim(NDC1HWC0_N_IDX);
+    const int64_t dimD = xStorageShape_.GetDim(NDC1HWC0_D_IDX);
+    const int64_t dimC1 = xStorageShape_.GetDim(NDC1HWC0_C1_IDX);
+    const int64_t dimH = xStorageShape_.GetDim(NDC1HWC0_H_IDX);
+    const int64_t dimW = xStorageShape_.GetDim(NDC1HWC0_W_IDX);
+    const int64_t dimC0 = xStorageShape_.GetDim(NDC1HWC0_C0_IDX);
+
+    a_ = dimC1;
+    // C1 == 0 或 C0 == 0：有效逻辑通道数为 0，产出两个空输出且不启动归约 Kernel。
+    if (dimC1 == 0 || dimC0 == 0) {
+        isEmptyChannel_ = true;
+        r1_ = 0;
+        r0_ = 0;
+        c0_ = 0;
+        a_ = 0;
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // 通道数非 0 时，全部归约维必须为正，否则归约集合为空，属于不支持的输入。
+    OP_CHECK_IF(dimN <= 0 || dimD <= 0 || dimH <= 0 || dimW <= 0,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context_->GetNodeName(), "x", ToString(xStorageShape_).c_str(),
+                    "The N/D/H/W dimensions of input x must be positive when the C1/C0 dimensions are not 0"),
+                return ge::GRAPH_FAILED);
+
+    c0_ = dimC0;
+
+    OP_CHECK_IF(!CheckedMul(dimN, dimD, r1_),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
+                                                      ToString(xStorageShape_).c_str(), "N * D overflows int64"),
+                return ge::GRAPH_FAILED);
+
+    int64_t spatial = 0;
+    OP_CHECK_IF(!CheckedMul(dimH, dimW, spatial) || !CheckedMul(spatial, dimC0, r0_),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
+                                                      ToString(xStorageShape_).c_str(), "H * W * C0 overflows int64"),
+                return ge::GRAPH_FAILED);
+
     int64_t totalElements = 0;
     OP_CHECK_IF(!CheckedMul(r1_, a_, totalElements) || !CheckedMul(totalElements, r0_, totalElements),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape_).c_str(),

@@ -18,40 +18,46 @@
 namespace ops {
 // arch35-only（Ascend950），GE-only：本算子不提供 aclnn 接口。
 //
-// 输入 x：dtype {fp16, fp32, bf16}，storage format 本期为 channel-first 的 NCDHW / NCHW。
+// 输入 x：dtype {fp16, fp32, bf16}，storage format 为 channel-first 的 NCDHW / NCHW，
+// 以及私有格式 NDC1HWC0。
 // 输出 sum / square_sum：dtype 恒 DT_FLOAT，format 跟随输入（与 canndev ascend950 op_info 的
 // output0.format 逐行等于 input0.format 保持一致）。
 //
-// NDC1HWC0 私有格式已在 canndev op_info 中登记，其 InferShape 契约本目录已实现；但对应的
-// NDC1HWC0_CHANNEL Kernel 路线尚未落地，故此处暂不注册该 format 行，避免 GE 选到没有 Kernel
-// 实现的路由。补齐 Kernel 后再追加 3 行（fp16/fp32/bf16 × NDC1HWC0）。
+// 9 行 = 3 dtype × 3 format，与 canndev ascend950 op_info 中 BN3DTrainingReduce 的
+// 9 行支持面完全一致。
 class BN3DTrainingReduce : public OpDef {
 public:
     explicit BN3DTrainingReduce(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
+                       ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
             .Format({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
-                     ge::FORMAT_NCHW})
+                     ge::FORMAT_NCHW, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0})
             .UnknownShapeFormat({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCHW,
-                                 ge::FORMAT_NCHW, ge::FORMAT_NCHW});
+                                 ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0,
+                                 ge::FORMAT_NDC1HWC0});
 
         this->Output("sum")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
-                     ge::FORMAT_NCHW})
+                     ge::FORMAT_NCHW, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0})
             .UnknownShapeFormat({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCHW,
-                                 ge::FORMAT_NCHW, ge::FORMAT_NCHW});
+                                 ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0,
+                                 ge::FORMAT_NDC1HWC0});
 
         this->Output("square_sum")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
-                     ge::FORMAT_NCHW})
+                     ge::FORMAT_NCHW, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0})
             .UnknownShapeFormat({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCHW,
-                                 ge::FORMAT_NCHW, ge::FORMAT_NCHW});
+                                 ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0,
+                                 ge::FORMAT_NDC1HWC0});
 
         // 权威 REG_OP 无属性，此处不得新增 axis / keep_dims / layout / C0 等。
 

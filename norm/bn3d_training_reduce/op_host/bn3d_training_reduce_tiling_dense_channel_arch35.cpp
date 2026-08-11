@@ -19,7 +19,10 @@
 using namespace ge;
 
 namespace optiling {
+// 每通道归约成 1 个标量（storage NCDHW / NCHW）。
 constexpr uint64_t TILINGKEY_DENSE_CHANNEL = 100000;
+// 每通道归约成 C0 个标量（storage NDC1HWC0）。搬运模型与上者同构，只是收尾方式不同。
+constexpr uint64_t TILINGKEY_NDC1HWC0_CHANNEL = 200000;
 
 constexpr int64_t RESERVE_FOR_ALIGN = 512;
 constexpr int64_t FP32_BYTE = 4;
@@ -28,8 +31,10 @@ constexpr int64_t NUM_2 = 2;
 // 每轮在 UB 暂存的通道结果数上限：512 * 4B = 2KB，双输出双 buffer 共 8KB，
 // 既避免 C 很大时输出缓存吃满 UB，又能把逐通道的 4B 小写回合并成一次搬运。
 constexpr int64_t C_ROUND_CAP = 512;
-// Kernel accBuf_ 的槽数：Σx 与 Σx² 各占一个 VL 宽。
-constexpr int64_t ACC_SLOT_NUM = 2;
+// Kernel accBuf_ 实际申请的槽数：Σx 与 Σx² 各占一个 VL 宽，再多留一个 VL 宽的保护槽
+// ——C0 折叠要从 accUb + VL_FP32 + k * C0 处全宽载入，最远读到 3 * VL_FP32 - C0。
+// 必须与 Kernel 侧 ACC_BUF_SLOT_NUM 保持一致。
+constexpr int64_t ACC_BUF_SLOT_NUM = 3;
 // DataCopyExtParams 字段位宽约束。
 constexpr int64_t BLOCK_COUNT_MAX = 65535;      // blockCount: uint16_t
 constexpr int64_t UINT32_MAX_VALUE = 4294967295; // srcStride: uint32_t
@@ -43,18 +48,28 @@ bool BN3DTrainingReduceDenseChannelTiling::IsCapable()
     return r0_ > 0 && r1_ > 0 && a_ > 0;
 }
 
-uint64_t BN3DTrainingReduceDenseChannelTiling::GetTilingKey() const { return TILINGKEY_DENSE_CHANNEL; }
+uint64_t BN3DTrainingReduceDenseChannelTiling::GetTilingKey() const
+{
+    return (c0_ > 0) ? TILINGKEY_NDC1HWC0_CHANNEL : TILINGKEY_DENSE_CHANNEL;
+}
 
 // 在 UB 预算内求解 nTile（一次载入的 n 行数）与 sub-R 分块参数。
 bool BN3DTrainingReduceDenseChannelTiling::SolveUbSplit(int64_t r0Align, int64_t elemSize, int64_t ubBudget)
 {
-    const int64_t cRound = std::min(static_cast<int64_t>(td_.cPerCore), C_ROUND_CAP);
+    // 每通道产出的 fp32 个数：NCDHW/NCHW 为 1，NDC1HWC0 为 C0。
+    const int64_t outPerChannel = (c0_ > 0) ? c0_ : 1;
+    // C_ROUND_CAP 约束的是每轮输出缓存的字节数（512 * 4B = 2KB），不是通道数本身；
+    // C0 打包时单通道就占 C0 个 fp32，故按 outPerChannel 折算通道数上限，
+    // 避免 C0 打包下输出缓存被放大 C0 倍而吃满 UB。
+    const int64_t cRoundCap = std::max<int64_t>(C_ROUND_CAP / outPerChannel, 1);
+    const int64_t cRound = std::min(static_cast<int64_t>(td_.cPerCore), cRoundCap);
     // 输出：sum + square_sum，各双 buffer，按 32B 对齐。
     const int64_t outBytes =
         NUM_2 * NUM_2 * static_cast<int64_t>(Ops::Base::CeilAlign(
-                            static_cast<uint64_t>(cRound * FP32_BYTE), static_cast<uint64_t>(ubBlockSize_)));
-    // Kernel 侧 accBuf_：Σx 与 Σx² 各一个 VL 宽的 fp32 累加器，跨 tile 常驻 UB。
-    const int64_t accBytes = ACC_SLOT_NUM * vlfp32_ * FP32_BYTE;
+                            static_cast<uint64_t>(cRound * outPerChannel * FP32_BYTE),
+                            static_cast<uint64_t>(ubBlockSize_)));
+    // Kernel 侧 accBuf_：Σx 与 Σx² 各一个 VL 宽的 fp32 累加器（跨 tile 常驻 UB）+ 一个保护槽。
+    const int64_t accBytes = ACC_BUF_SLOT_NUM * vlfp32_ * FP32_BYTE;
     const int64_t inputBudget = ubBudget - outBytes - accBytes;
     if (inputBudget <= 0) {
         return false;
@@ -119,6 +134,16 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::DoOpTiling()
         return ge::GRAPH_SUCCESS;
     }
 
+    // C0 打包路线要求 C0 整除 VL_FP32：Kernel 用 VL 宽累加器，lane L 恒对应 c0 = L % C0，
+    // 该映射成立的充要条件就是 C0 | VL_FP32（此时 r0Align 与 r0Factor 作为 VL_FP32 的
+    // 整数倍也自动是 C0 的整数倍，跨行 / 跨分块的 lane 映射不会错位）。
+    // vlfp32_ 来自平台信息，故校验放在此处——GetShapeAttrsInfo 早于 GetPlatformInfo 执行。
+    OP_CHECK_IF(c0_ > 0 && (vlfp32_ <= 0 || vlfp32_ % c0_ != 0),
+                OP_LOGE(context_->GetNodeName(),
+                        "BN3DTrainingReduce: C0 (%ld) must divide VL_FP32 (%ld) for the NDC1HWC0 route.", c0_,
+                        vlfp32_),
+                return ge::GRAPH_FAILED);
+
     const int64_t elemSize = (dataType_ == ge::DT_FLOAT) ? FP32_BYTE : B16_BYTE;
     // UB 内行步长对齐到 VL_FP32：保证 VF 每次取满一个向量寄存器时不跨行，
     // 尾段无效 lane 由 mask 清零，不会污染有效通道。
@@ -135,6 +160,7 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::DoOpTiling()
     td_.r0Align = static_cast<uint64_t>(r0Align);
     td_.usedCoreNum = static_cast<uint64_t>(usedCoreNum);
     td_.cPerCore = static_cast<uint64_t>(cPerCore);
+    td_.numC0 = static_cast<uint64_t>(c0_ > 0 ? c0_ : 0);
 
     const int64_t ubBudget = static_cast<int64_t>(aicoreParams_.ubSize) - RESERVE_FOR_ALIGN;
     OP_CHECK_IF(!SolveUbSplit(r0Align, elemSize, ubBudget),
