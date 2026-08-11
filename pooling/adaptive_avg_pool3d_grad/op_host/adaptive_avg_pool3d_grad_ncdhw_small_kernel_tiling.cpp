@@ -31,7 +31,7 @@ constexpr int64_t INPUTW_FLOAT_THRESHOLD = 8;
 constexpr int64_t INPUTW_BFLOAT_THRESHOLD = 16;
 constexpr int64_t LIMIT = 1;
 constexpr int64_t NC_SEARCH_MAX = 256;
-constexpr int64_t SEARCH_DHW_SIZE_LIMIT = 200000;
+constexpr int64_t SEARCH_DHW_SIZE_LIMIT = 500000;
 
 constexpr int64_t NC_SEARCH_INPUT_VL_MULTIPLIER = 2;
 constexpr int64_t HW_INNER_SAFE_MARGIN = 1;
@@ -282,19 +282,34 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::ExhaustiveSearchBestTiling(
         for (int64_t dOutputInner = LIMIT; dOutputInner <= gradOutputD; ++dOutputInner) {
             splitData.dOutputInner = dOutputInner;
             const int64_t dOutputOuter = Ops::Base::CeilDiv(gradOutputD, dOutputInner);
+
+            splitData.hOutputInner = LIMIT;
+            splitData.wOutputInner = LIMIT;
+            DoBufferCalculate();
+            if (splitData.totalBufferSize > baseData.availableUb) {
+                break;
+            }
+
             for (int64_t hOutputInner = LIMIT; hOutputInner <= gradOutputH; ++hOutputInner) {
                 splitData.hOutputInner = hOutputInner;
                 const int64_t hOutputOuter = Ops::Base::CeilDiv(gradOutputH, hOutputInner);
+
+                splitData.wOutputInner = LIMIT;
+                DoBufferCalculate();
+                if (splitData.totalBufferSize > baseData.availableUb) {
+                    break;
+                }
+
                 for (int64_t wOutputInner = LIMIT; wOutputInner <= gradOutputW; ++wOutputInner) {
                     splitData.wOutputInner = wOutputInner;
                     DoBufferCalculate();
                     if (splitData.totalBufferSize > baseData.availableUb) {
-                        continue;
+                        break;
                     }
                     const int64_t wOutputOuter = Ops::Base::CeilDiv(gradOutputW, wOutputInner);
                     const int64_t blockNum = highAxisOuter * dOutputOuter * hOutputOuter * wOutputOuter;
                     if (blockNum < baseData.coreUsedForBestPerformance) {
-                        continue;
+                        break;
                     }
                     const int64_t normalCoreProcessNum = Ops::Base::CeilDiv(blockNum, baseData.totalCoreNum);
                     long double cost = EvalTilingCandidate(highAxisInner, highAxisOuter, highAxisTail, highAxisPadding,

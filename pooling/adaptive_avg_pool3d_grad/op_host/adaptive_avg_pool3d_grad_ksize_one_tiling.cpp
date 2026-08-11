@@ -26,6 +26,7 @@ static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t MIN_DATA_SIZE = 1024;
 static constexpr int64_t ALIGN_LENTH = 512;
 constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
+constexpr int64_t MAX_INT32 = 2147483647;
 
 bool AdaptiveAvgPool3dGradTilingKsizeOne::IsCapable()
 {
