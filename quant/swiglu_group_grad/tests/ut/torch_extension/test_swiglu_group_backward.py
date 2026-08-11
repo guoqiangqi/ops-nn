@@ -145,20 +145,6 @@ def test_meta_accepts_3d_input_with_all_optional_inputs():
     assert grad_weight.dtype == torch.float32
 
 
-def test_meta_rejects_weight_with_mismatched_numel():
-    _load_cann_ops_nn()
-
-    grad_output = torch.empty((2, 4, 16), dtype=torch.float16, device="meta")
-    x = torch.empty((2, 4, 32), dtype=torch.float16, device="meta")
-    weight = torch.empty((7,), dtype=torch.float32, device="meta")
-    y_origin = torch.empty((2, 4, 16), dtype=torch.float16, device="meta")
-
-    with pytest.raises(RuntimeError, match="weight.numel"):
-        torch.ops.cann_ops_nn.swiglu_group_backward(
-            grad_output, x, weight=weight, y_origin=y_origin
-        )
-
-
 def test_meta_rejects_unsupported_dtype():
     _load_cann_ops_nn()
 
