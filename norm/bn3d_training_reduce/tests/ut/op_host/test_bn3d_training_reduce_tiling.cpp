@@ -406,6 +406,38 @@ TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_c0_not_divide_vl_failed_010
 }
 
 // ---------------------------------------------------------------------------
+// C0 整除 VL_FP32 但不满 UB block（C0 ∈ {1,2,4}，C0 * 4B < 32B）：必须在 Host 侧拒绝。
+//
+// 回归背景：这三个取值曾只被"C0 | VL_FP32"一条约束放行，Host 算得出 tiling，
+// 但 Kernel 的 C0 折叠按 k * C0 / slot * C0（单位 fp32）递进，偏移落不到 32B 边界，
+// 真机 500 条 TTK 回归里 C0 ∈ {1,2,4} 的 24 条全部 VEC_ERROR，C0 >= 8 的 119 条全过。
+// 这里逐个钉死，防止日后有人只看到"整除"那一条就把校验放松回去。
+// ---------------------------------------------------------------------------
+TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_c0_below_ub_block_failed_010g)
+{
+    for (int64_t c0 : {1, 2, 4}) {
+        gert::StorageShape x_shape = {{2, 2, 3, 4, 4, c0}, {2, 2, 3, 4, 4, c0}};
+        gert::StorageShape out_shape = {{1, 1, 3, 1, 1, c0}, {1, 1, 3, 1, 1, c0}};
+        auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0);
+
+        EXPECT_FALSE(r.ok) << "C0 = " << c0 << " 不满一个 UB block，必须拒绝";
+    }
+}
+
+// C0 == 8：恰好等于一个 UB block（8 * 4B = 32B），是受支持的最小取值，必须放行。
+TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_c0_8_min_supported_010h)
+{
+    gert::StorageShape x_shape = {{2, 3, 4, 4, 4, 8}, {2, 3, 4, 4, 4, 8}};
+    gert::StorageShape out_shape = {{1, 1, 4, 1, 1, 8}, {1, 1, 4, 1, 1, 8}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0);
+
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.key, TILINGKEY_NDC1HWC0_CHANNEL);
+    EXPECT_EQ(r.td.numC0, 8U);
+    EXPECT_EQ(r.td.numR0, 128U); // 4 * 4 * 8
+}
+
+// ---------------------------------------------------------------------------
 // storage NDC1HWC0 且 C1 == 0：空通道 no-work 分支，与 NCDHW 的 C==0 同语义。
 // ---------------------------------------------------------------------------
 TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_empty_channel_010e)

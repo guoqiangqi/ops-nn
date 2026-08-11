@@ -23,6 +23,10 @@
  *       R1 = N * D，A = C1，R0 = H * W * C0；归约保留 C1 与 C0 两轴。
  *       因 numC0 整除 VL_FP32（Host 侧已校验），VL 宽累加器的 lane L 恒对应 c0 = L % numC0，
  *       故收尾不是水平全归约，而是把累加器按 numC0 折叠成 numC0 个标量。
+ *       ⚠ 折叠的载入 / 写回偏移只按 numC0 递进（k * numC0、slot * numC0，单位 fp32），
+ *       故还要求 numC0 * sizeof(float) 是 UB block 的整数倍，否则向量访存非对齐、真机
+ *       直接 VEC_ERROR。这一条同样由 Host 侧校验（见 tiling_dense_channel 的 DoOpTiling），
+ *       两条合起来把 numC0 限定为 {8, 16, 32, 64}。改动此处折叠逻辑时必须同步该校验。
  *
  * 与 INTrainingReduceV2 的结构差异：
  *   INTrainingReduceV2 输出 per-(n,c)，每行都要做一次水平 ReduceSum；

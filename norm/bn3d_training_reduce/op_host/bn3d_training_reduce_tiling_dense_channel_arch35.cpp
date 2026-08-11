@@ -134,16 +134,34 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::DoOpTiling()
         return ge::GRAPH_SUCCESS;
     }
 
-    // C0 打包路线要求 C0 整除 VL_FP32：Kernel 用 VL 宽累加器，lane L 恒对应 c0 = L % C0，
-    // 该映射成立的充要条件就是 C0 | VL_FP32（此时 r0Align 与 r0Factor 作为 VL_FP32 的
-    // 整数倍也自动是 C0 的整数倍，跨行 / 跨分块的 lane 映射不会错位）。
-    // vlfp32_ 来自平台信息，故校验放在此处——GetShapeAttrsInfo 早于 GetPlatformInfo 执行。
-    OP_CHECK_IF(c0_ > 0 && (vlfp32_ <= 0 || vlfp32_ % c0_ != 0),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context_->GetNodeName(), "x", Ops::Base::ToString(xStorageShape_).c_str(),
-                    "The C0-dimension of input x must divide the FLOAT32 lane count of one vector instruction "
-                    "when the format of x is NDC1HWC0"),
-                return ge::GRAPH_FAILED);
+    // C0 打包路线对 C0 有两条约束，缺一不可：
+    //
+    //   (1) C0 | VL_FP32 —— Kernel 用 VL 宽累加器，lane L 恒对应 c0 = L % C0，该映射成立的
+    //       充要条件就是 C0 整除 VL_FP32（此时 r0Align 与 r0Factor 作为 VL_FP32 的整数倍
+    //       也自动是 C0 的整数倍，跨行 / 跨分块的 lane 映射不会错位）。
+    //
+    //   (2) C0 * sizeof(float) 是 UB block（32B）的整数倍 —— 收尾的 C0 折叠里，
+    //       载入偏移是 k * C0、写回偏移是 slot * C0（单位都是 fp32），二者都只按 C0 递进。
+    //       C0 < ubBlockSize/sizeof(float)（即 8）时这些偏移落不到 32B 边界上，向量访存
+    //       非对齐，实测在真机上直接 VEC_ERROR。只校验 (1) 会放行 C0 ∈ {1,2,4}：这些形状
+    //       Host 侧算得出 tiling，Kernel 却必然崩——Host 契约不得放行 Kernel 执行不了的输入。
+    //
+    // 两条合起来把 C0 限定为 {8, 16, 32, 64}，是 GE 实际会产生的取值（canndev
+    // GetCubeSizeByDataType：1 字节 dtype 为 32，其余为 kCubeSize=16）的超集，不裁剪真实支持面。
+    // vlfp32_ / ubBlockSize_ 都来自平台信息，故校验放在此处——GetShapeAttrsInfo 早于 GetPlatformInfo 执行。
+    // 整个校验必须裹在 c0_ > 0 里：c0_ == 0 表示 channel-first（NCDHW / NCHW），
+    // 此时下面两个取模的除数就是 0。原写法靠 `c0_ > 0 &&` 的短路来保护，若把条件
+    // 提成先行求值的局部变量，短路即失效 —— NCDHW 会在此处整数除零（SIGFPE）。
+    if (c0_ > 0) {
+        const bool c0DividesLane = (vlfp32_ > 0 && vlfp32_ % c0_ == 0);
+        const bool c0BlockAligned = (ubBlockSize_ > 0 && (c0_ * FP32_BYTE) % ubBlockSize_ == 0);
+        OP_CHECK_IF(!(c0DividesLane && c0BlockAligned),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context_->GetNodeName(), "x", Ops::Base::ToString(xStorageShape_).c_str(),
+                        "The C0-dimension of input x must divide the FLOAT32 lane count of one vector instruction "
+                        "and occupy a whole number of UB blocks when the format of x is NDC1HWC0"),
+                    return ge::GRAPH_FAILED);
+    }
 
     const int64_t elemSize = (dataType_ == ge::DT_FLOAT) ? FP32_BYTE : B16_BYTE;
     // UB 内行步长对齐到 VL_FP32：保证 VF 每次取满一个向量寄存器时不跨行，
