@@ -142,6 +142,8 @@ REG_OP(AdaptiveMaxPool2d)
     *@par Third-party framework compatibility
     * Compatible with the TensorFlow operator ApplyAddSign.
     */
+#ifdef OPS_PROTO_DEF_APPLYADDSIGN
+#define OPS_PROTO_DEF_APPLYADDSIGN
     REG_OP(ApplyAddSign)
     .INPUT(var, TensorType::NumberType())
     .INPUT(m, TensorType::NumberType())
@@ -153,6 +155,7 @@ REG_OP(AdaptiveMaxPool2d)
     .OUTPUT(var, TensorType::NumberType())
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyAddSign)
+#endif
 
     /**
      * @brief Anti quantizes the input . \n
