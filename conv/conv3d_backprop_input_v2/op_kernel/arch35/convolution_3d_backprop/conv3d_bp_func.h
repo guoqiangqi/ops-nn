@@ -302,6 +302,8 @@ __aicore__ inline void InitParams(Intf* self)
 {
     InitSingleShapeParams<Intf>(self);
     self->ctx.l0cPingPongFlag_ = 1;
+    self->ctx.enableL0cPingPong_ = self->ctx.tiling_->cl0Pbuffer > 1;
+    self->ctx.l0cPongAddr_ = DivDtypeByte<typename Intf::L0cT>(TOTAL_L0C_SIZE >> 1);
     self->ctx.isFirstIter_ = true;
     self->ctx.curStepKa_ = self->ctx.tiling_->stepKa;
     self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;
@@ -427,12 +429,10 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 
     if ASCEND_IS_AIC_SCALAR {
         self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
-        if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, l0cSize);
-        } else {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, TOTAL_L0C_SIZE);
+        self->ctx.pipe_.InitBuffer(self->ctx.l0cBuf_, TOTAL_L0C_SIZE);
+        SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
+        if (self->ctx.enableL0cPingPong_) {
+            SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PONG);
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
@@ -506,11 +506,9 @@ static __aicore__ inline void ComputeStart(Intf* self, LocalTensor<typename Intf
         InitMmadParams<Intf>(self);
         UpdateLoadToA2ParamsM<Intf>(self);
         UpdateLoadToB2ParamsN<Intf>(self);
-        if (self->ctx.l0cPingPongFlag_) {
-            l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
-        } else {
-            l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
-        }
+        const event_t eventId = GetL0cEventId(self->ctx.l0cPingPongFlag_);
+        WaitFlag<HardEvent::FIX_M>(eventId);
+        l0c = GetL0cTensor<Intf>(self);
     }
 
     CrossCoreSetHead<Intf>(self);
@@ -520,11 +518,7 @@ template <class Intf>
 static __aicore__ inline void ComputeEnd(Intf* self, LocalTensor<typename Intf::L0cT>& l0c, uint8_t l0PingPongFlag)
 {
     if ASCEND_IS_AIC_SCALAR {
-        if (self->ctx.l0cPingPongFlag_) {
-            self->ctx.l0cPing_.EnQue(l0c);
-        } else {
-            self->ctx.l0cPong_.EnQue(l0c);
-        }
+        SetFlag<HardEvent::M_FIX>(GetL0cEventId(self->ctx.l0cPingPongFlag_));
     }
 
     self->ctx.l0PingPongFlag_ = l0PingPongFlag;
@@ -1148,10 +1142,11 @@ struct End {
 
         self->ctx.inQueL1A_.FreeAllEvent();
         self->ctx.inQueL1B_.FreeAllEvent();
-
-        self->ctx.l0cPing_.FreeAllEvent();
-        if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            self->ctx.l0cPong_.FreeAllEvent();
+        if ASCEND_IS_AIC_SCALAR {
+            WaitFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
+            if (self->ctx.enableL0cPingPong_) {
+                WaitFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PONG);
+            }
         }
 
         if (unlikely(self->ctx.hasBias_)) {

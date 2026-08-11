@@ -51,6 +51,23 @@ constexpr FixpipeConfig CFG_COLUMN_MAJOR_UB = {CO2Layout::COLUMN_MAJOR, true};
 constexpr uint32_t UB_SIZE = AscendC::TOTAL_UB_SIZE;
 constexpr uint32_t SHIFT_BIT_4 = 4;
 constexpr uint8_t SHIFT_VALUE_LEN = 58;
+constexpr event_t EVENT_ID_L0C_PING = static_cast<event_t>(0);
+constexpr event_t EVENT_ID_L0C_PONG = static_cast<event_t>(1);
+
+static __aicore__ inline event_t GetL0cEventId(bool pingPongFlag)
+{
+    return pingPongFlag ? EVENT_ID_L0C_PING : EVENT_ID_L0C_PONG;
+}
+
+template <class Intf>
+static __aicore__ inline LocalTensor<typename Intf::L0cT> GetL0cTensor(Intf* self)
+{
+    LocalTensor<typename Intf::L0cT> l0c = self->ctx.l0cBuf_.template Get<typename Intf::L0cT>();
+    if (self->ctx.enableL0cPingPong_ && !self->ctx.l0cPingPongFlag_) {
+        l0c = l0c[self->ctx.l0cPongAddr_];
+    }
+    return l0c;
+}
 
 static __aicore__ inline uint32_t Div16(uint32_t a) { return a >> SHIFT_BIT_4; }
 
