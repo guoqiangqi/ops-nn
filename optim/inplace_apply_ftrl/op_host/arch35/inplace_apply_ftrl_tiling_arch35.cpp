@@ -23,7 +23,8 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "exe_graph/runtime/runtime_attrs.h"
-#include "optim/inplace_apply_ftrl/op_kernel/arch35/inplace_apply_ftrl_tiling_data.h"
+#include "ascendc/host_api/tiling/template_argument.h"
+#include "optim/inplace_apply_ftrl/op_kernel/arch35/inplace_apply_ftrl_struct.h"
 #include "inplace_apply_ftrl_tiling_arch35.h"
 
 namespace gert { class TilingParseContext; }
@@ -108,6 +109,26 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus SetInplaceApplyFtrlTilingKey(gert::TilingContext* context,
+                                                    ge::DataType dataType, int64_t totalElements,
+                                                    int64_t ubBlockSize, bool mulLinearByLr)
+{
+    TilingKeyDims k = EncodeTilingKeyDims(dataType, totalElements, ubBlockSize, mulLinearByLr);
+    ASCENDC_TPL_SEL_PARAM(context, k.dTypeVar, k.padTail, k.hasL1, k.mulLinearByLr);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus SetEmptyTensorTiling(gert::TilingContext* context,
+                                            InplaceApplyFtrlTilingData* tiling,
+                                            ge::DataType dataType, bool mulLinearByLr)
+{
+    EmptyTilingResult e = CalcEmptyTensorTiling(dataType, mulLinearByLr);
+    tiling->blockFactor = e.blockFactor;
+    tiling->ubFactor = e.ubFactor;
+    context->SetBlockDim(e.blockDim);
+    return SetInplaceApplyFtrlTilingKey(context, dataType, 0, 1, mulLinearByLr);
+}
+
 ge::graphStatus InplaceApplyFtrlTilingFunc(gert::TilingContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Enter InplaceApplyFtrlTilingFunc");
@@ -132,12 +153,9 @@ ge::graphStatus InplaceApplyFtrlTilingFunc(gert::TilingContext* context)
         memset_s(tiling, sizeof(InplaceApplyFtrlTilingData), 0, sizeof(InplaceApplyFtrlTilingData)) != EOK,
         OP_LOGE(context, "memset tiling error"), return ge::GRAPH_FAILED);
     tiling->totalElements = totalElements;
-    tiling->mulLinearByLr = mulLinearByLr ? 1U : 0U;
 
     if (totalElements == 0) {
-        // Empty-tensor short-circuit: blockFactor=0, ubFactor=0, blockDim=1.
-        context->SetBlockDim(1U);
-        return ge::GRAPH_SUCCESS;
+        return SetEmptyTensorTiling(context, tiling, dataType, mulLinearByLr);
     }
 
     int64_t ubBlockSize = GetUbBlockSize(dataType);
@@ -151,7 +169,7 @@ ge::graphStatus InplaceApplyFtrlTilingFunc(gert::TilingContext* context)
     tiling->ubFactor = ubFactor;
     context->SetBlockDim(static_cast<uint32_t>(CeilDiv(totalElements, blockFactor)));
 
-    return ge::GRAPH_SUCCESS;
+    return SetInplaceApplyFtrlTilingKey(context, dataType, totalElements, ubBlockSize, mulLinearByLr);
 }
 
 static ge::graphStatus TilingParseForInplaceApplyFtrl([[maybe_unused]] gert::TilingParseContext* context)

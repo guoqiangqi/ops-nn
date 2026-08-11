@@ -108,6 +108,38 @@ inline int64_t CalcUbFactor(uint64_t ubSize, int64_t blockFactor) {
     return ubFactor;
 }
 
+constexpr uint32_t TILING_KEY_TRUE = 1U;
+constexpr uint32_t TILING_KEY_FALSE = 0U;
+
+inline uint32_t CalcPadTail(int64_t totalElements, int64_t ubBlockSize) {
+    return ((totalElements % ubBlockSize) != 0) ? TILING_KEY_TRUE : TILING_KEY_FALSE;
+}
+
+struct TilingKeyDims { uint32_t dTypeVar; uint32_t padTail; uint32_t hasL1; uint32_t mulLinearByLr; };
+
+inline TilingKeyDims EncodeTilingKeyDims(ge::DataType dataType, int64_t totalElements,
+                                         int64_t ubBlockSize, bool mulLinearByLr) {
+    return TilingKeyDims{static_cast<uint32_t>(dataType),
+                         CalcPadTail(totalElements, ubBlockSize),
+                         TILING_KEY_TRUE,
+                         mulLinearByLr ? TILING_KEY_TRUE : TILING_KEY_FALSE};
+}
+
+struct EmptyTilingResult { int64_t blockFactor; int64_t ubFactor; uint32_t blockDim; TilingKeyDims key; };
+
+constexpr int64_t EMPTY_TENSOR_BLOCK_FACTOR = 0;
+constexpr int64_t EMPTY_TENSOR_UB_FACTOR = 0;
+constexpr uint32_t EMPTY_TENSOR_BLOCK_DIM = 1U;
+constexpr int64_t EMPTY_TENSOR_TOTAL_ELEMS = 0;
+constexpr int64_t EMPTY_TENSOR_UB_BLOCK_SIZE = 1;
+
+inline EmptyTilingResult CalcEmptyTensorTiling(ge::DataType dataType, bool mulLinearByLr) {
+    return EmptyTilingResult{EMPTY_TENSOR_BLOCK_FACTOR, EMPTY_TENSOR_UB_FACTOR,
+                             EMPTY_TENSOR_BLOCK_DIM,
+                             EncodeTilingKeyDims(dataType, EMPTY_TENSOR_TOTAL_ELEMS,
+                                                 EMPTY_TENSOR_UB_BLOCK_SIZE, mulLinearByLr)};
+}
+
 ge::graphStatus InplaceApplyFtrlTilingFunc(gert::TilingContext* context);
 
 } // namespace optiling

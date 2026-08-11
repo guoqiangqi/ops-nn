@@ -30,7 +30,6 @@ struct InplaceApplyFtrlTilingData {
     int64_t totalElements = 0; // var/accum/linear/grad 共享 shape 的元素总数
     int64_t blockFactor = 0;   // 每核基础元素数 (32B DMA 粒度对齐)
     int64_t ubFactor = 0;      // 单次 UB 迭代处理元素数 (256B / 64-elem 对齐)
-    uint8_t mulLinearByLr = 0; // multiply_linear_by_lr 属性值 (0=false, 1=true)，运行时分支
 };
 
 #endif // INPLACE_APPLY_FTRL_TILING_DATA_H
