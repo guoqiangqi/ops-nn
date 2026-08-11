@@ -24,7 +24,7 @@
 #include "exe_graph/runtime/tiling_context.h"
 #include "exe_graph/runtime/runtime_attrs.h"
 #include "ascendc/host_api/tiling/template_argument.h"
-#include "optim/inplace_apply_ftrl/op_kernel/arch35/inplace_apply_ftrl_struct.h"
+#include "optim/inplace_apply_ftrl/op_kernel/arch35/inplace_apply_ftrl_tiling_key.h"
 #include "inplace_apply_ftrl_tiling_arch35.h"
 
 namespace gert { class TilingParseContext; }
