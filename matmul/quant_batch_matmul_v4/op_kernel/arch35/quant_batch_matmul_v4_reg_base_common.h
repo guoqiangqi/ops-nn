@@ -574,7 +574,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else {
 #ifdef __CCE_KT_TEST__
-            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not support yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not supported yet"); });
 #endif
         }
     } else {                                           // B 矩阵非转置
@@ -734,7 +734,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         params.weightOutBaseAddr = weightOutUbAddr_;
         AscendC::VF_CALL<AntiquantW4Pergroup32NK<xType, wType, scaleType, hasAntiQuantOffset>>(params);
     } else {
-        // not support yet
+        // not supported yet
     }
 }
 
@@ -1197,7 +1197,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else { // 仅使用 AIV-0 核
 #ifdef __CCE_KT_TEST__
-            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "using a single aiv core is not supported yet"); });
 #endif
         }
     } else {
@@ -1221,7 +1221,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else { // 仅使用 AIV-0 核
 #ifdef __CCE_KT_TEST__
-            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "using a single aiv core is not supported yet"); });
 #endif
         }
     }

@@ -189,7 +189,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::GetShapeAttrsInfo()
     }
 
     if (!AnalyzeAttrs() || !AnalyzeDtype() || !AnalyzeInputs()) {
-        OP_LOGD(inputParams_.opName, "Fail to analyze context info.");
+        OP_LOGD(inputParams_.opName, "Failed to analyze context info.");
         return ge::GRAPH_PARAM_INVALID;
     }
 
@@ -311,7 +311,7 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupAttrs() const
         return false;
     }
     if (inputParams_.transA != false || inputParams_.transB != true) {
-        OP_LOGD(inputParams_.opName, "In %s, only support transA=false and transB=true, but got transA=%s, transB=%s.",
+        OP_LOGD(inputParams_.opName, "In %s, only supports transA=false and transB=true, but got transA=%s, transB=%s.",
                 INT4_KG_QUANT_MODE, inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false");
         return false;
     }

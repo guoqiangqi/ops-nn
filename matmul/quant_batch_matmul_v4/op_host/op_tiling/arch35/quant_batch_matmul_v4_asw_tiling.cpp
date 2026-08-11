@@ -177,7 +177,7 @@ bool AdaptiveSlidingWindowTilingV4::AnalyzeInputs()
                     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                         inputParams_.opName, "batchA, batchB",
                         std::to_string(inputParams_.batchA) + ", " + std::to_string(inputParams_.batchB),
-                        "batch dim can not be broadcasted or the batch dims of output do not match with input"),
+                        "batch dim cannot be broadcasted or the batch dims of output do not match with input"),
                     return false);
     if (scaleShape != nullptr && !SetQuantMode(scaleShape->GetStorageShape(), pertokenShape)) {
         return false;

@@ -88,7 +88,7 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDtypesInRange() const
     OP_TILING_CHECK((context_->GetOptionalInputDesc(X1_OFFSET_INDEX_V4) != nullptr &&
                      context_->GetOptionalInputShape(X1_OFFSET_INDEX_V4) != nullptr),
                     OP_LOGE(inputParams_.opName, "X1Offset should be null."), return false);
-    // x2ffset可取FLOAT
+    // x2Offset可取FLOAT
     auto offsetDesc = context_->GetOptionalInputDesc(GetOffsetIdx());
     OP_TILING_CHECK(
         (offsetDesc && context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr) &&
@@ -272,7 +272,7 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDimValue(const gert::StorageShape*
                         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                             inputParams_.opName, "groupSizeK, groupSizeN",
                             std::to_string(inputParams_.groupSizeK) + ", " + std::to_string(inputParams_.groupSizeN),
-                            "When in LUT mode, the values of groupSizeK and groupSizeN can not be 0"),
+                            "When in LUT mode, the values of groupSizeK and groupSizeN cannot be 0"),
                         return false);
         OP_TILING_CHECK(!CheckX2TableShape(),
                         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "x2Table", "x2TableShape",
