@@ -220,7 +220,6 @@ void AdaLayerNormTiling::FillTilingData()
     tilingData.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(),
                             tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
-    OP_LOGI(tilingContext->GetNodeName(), "[TilingData] batchSize=%ld, seqLen=%ld, hiddenDim=%ld, epsilon=%f, aveFactor=%f, hasWeight=%d, hasBias=%d, hasSmooth=%d, singleCoreNum=%ld, tailNum=%ld, sliceSize=%ld, rowNum=%ld", batchSize, seqLen, hiddenDim, epsilon, tilingData.get_aveFactor(), static_cast<int32_t>(hasWeight), static_cast<int32_t>(hasBias), hasSmooth, tilingData.get_singleCoreNum(), tilingData.get_tailNum(), tilingData.get_sliceSize(), tilingData.get_rowNum());
 }
 
 template <typename T1, typename T2>
@@ -231,7 +230,6 @@ inline auto AdaLayerNormTiling::CeilA2B(T1 a, T2 b) const -> T1
 
 static ge::graphStatus Tiling4AdaLayerNormTiling(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     AdaLayerNormTiling tilingObject(context);
     if (tilingObject.Init(BASE_OP_CODE) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -241,7 +239,6 @@ static ge::graphStatus Tiling4AdaLayerNormTiling(gert::TilingContext* context)
 
 static ge::graphStatus Tiling4AdaLayerNormV2Tiling(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     AdaLayerNormTiling tilingObject(context);
     if (tilingObject.Init(BASE_V2_OP_CODE) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -251,7 +248,6 @@ static ge::graphStatus Tiling4AdaLayerNormV2Tiling(gert::TilingContext* context)
 
 static ge::graphStatus Tiling4AdaLayerNormQuantTiling(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     AdaLayerNormTiling tilingObject(context);
     if (tilingObject.Init(QUANT_OP_CODE) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;

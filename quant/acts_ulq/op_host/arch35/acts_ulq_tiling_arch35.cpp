@@ -310,9 +310,6 @@ ge::graphStatus ActsUlqTiling::DoTilingAndSet()
 
     ctx_->SetBlockDim(tiling->multicore.num_cores);
 
-    OP_LOGI(ctx_->GetNodeName(), "[TilingData] rank=%ld, num_inputs=%ld, num_outputs=%ld, per_buf_elems=%ld, num_cores=%ld",
-            tiling->rank, tiling->num_inputs, tiling->num_outputs, tiling->per_buf_elems, tiling->multicore.num_cores);
-
     return GRAPH_SUCCESS;
 }
 
@@ -335,7 +332,6 @@ ge::graphStatus ActsUlqTiling::RunTiling()
 
 static ge::graphStatus TilingFuncActsUlq(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     ActsUlqTiling tiling(context);
     auto ret = tiling.RunTiling();
     if (ret != GRAPH_SUCCESS)
