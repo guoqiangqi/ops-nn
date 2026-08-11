@@ -116,6 +116,7 @@ uint64_t AddRmsNormDynamicMxQuantReduceEmptyTiling::GetTilingKey() const
     AddRmsNormDynamicMxQuantTilingKey tilingKey;
     tilingKey.SetComputeMode(ComputeMode::REDUCE_EMPTY);
     tilingKey.SetYDataType(YDataType::FP8);
+    tilingKey.SetHasX0(hasX0_ ? HasX0::TRUE : HasX0::FALSE);
     return tilingKey.GetTilingKey();
 }
 

@@ -220,6 +220,7 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::GetTilingKey() const
     } else if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
         tilingKey.SetYDataType(YDataType::FP4);
     }
+    tilingKey.SetHasX0(hasX0_ ? HasX0::TRUE : HasX0::FALSE);
     return tilingKey.GetTilingKey();
 }
 

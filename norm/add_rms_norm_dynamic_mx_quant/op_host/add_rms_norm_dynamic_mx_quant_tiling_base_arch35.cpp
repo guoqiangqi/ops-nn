@@ -90,16 +90,6 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckX0Input()
                     ("same as x1 (" + Ops::Base::ToString(static_cast<ge::DataType>(xDtype_)) + ")").c_str()),
                 return ge::GRAPH_FAILED);
 
-    // 3. x0 must be contiguous (x0 does not support non-contiguous)
-    const gert::Tensor* x0InputTensor = context_->GetOptionalInputTensor(X0_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, x0InputTensor);
-    bool x0Contiguous = (x0InputTensor->GetStorageShape() == x0InputTensor->GetOriginShape());
-    OP_CHECK_IF(!x0Contiguous,
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x0",
-                                                      Ops::Base::ToString(x0Shape->GetStorageShape()).c_str(),
-                                                      "must be contiguous, non-contiguous x0 is not supported"),
-                return ge::GRAPH_FAILED);
-
     OP_LOGI(context_->GetNodeName(), "x0 optional input is present, hasX0=1.");
     return ge::GRAPH_SUCCESS;
 }
