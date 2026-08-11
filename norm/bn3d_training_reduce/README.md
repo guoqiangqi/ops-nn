@@ -100,7 +100,7 @@
 - 输出为原始和（Σx、Σx²），不做1/R缩放；均值与方差由下游`BN3DTrainingUpdate`计算。
 - 原始格式仅支持NCDHW、NDHWC、NDC1HWC0，且各自支持的shape维度数不同，详见[格式与shape支持矩阵](#格式与shape支持矩阵)。原始格式或维度数不满足要求时直接报错，不会按shape数值推测通道轴位置，也不会回退到其他格式的解释方式。
 - 输入`x`为NDC1HWC0格式时，C0轴为保留轴不参与规约，输出逐(C1, C0)位置给出统计量。本算子不感知真实通道数C：NDC1HWC0的shape只带C1与C0，C无法从中还原，也没有属性传入，故最后一个C1分块中超出C的padding位置**照常参与累加**，其输出即为这些位置上输入值的和。框架按0填充padding时，对应输出自然为0；若填入非0值，输出会如实反映，需由调用方保证padding语义。
-- NDC1HWC0的C0必须整除单条向量指令的FLOAT32通道数（<term>Ascend 950PR/Ascend 950DT</term>上为64），否则报错。C0折叠依赖“向量累加器的第L个lane恒对应`c0 = L % C0`”这一性质，C0不整除时该映射不成立。常用的C0取值8、16、32均满足。
+- NDC1HWC0的C0需同时满足两个条件，否则报错：其一，C0整除单条向量指令的FLOAT32通道数（<term>Ascend 950PR/Ascend 950DT</term>上为64）——C0折叠依赖“向量累加器的第L个lane恒对应`c0 = L % C0`”这一性质，C0不整除时该映射不成立；其二，C0个FLOAT32恰好占满整数个UB block（<term>Ascend 950PR/Ascend 950DT</term>上block为32字节，即C0须为8的倍数）——C0折叠的载入与写回偏移只按C0递进，C0不足一个block时访存地址无法对齐。二者合起来，<term>Ascend 950PR/Ascend 950DT</term>上支持的C0取值为8、16、32、64，覆盖框架实际产生的取值（浮点类型为16，1字节类型为32）。
 - 有效通道数C等于0时，返回两个空的输出tensor，不执行规约计算；C大于0时，N与全部空间规约轴的大小必须大于0，否则报错。
 - 支持动态shape与动态rank：图编译期允许shape、rank未知，执行期以具体shape重新校验，具体shape不允许含负值维度。rank未知时，原始格式为NCDHW、NDHWC的输出shape为[-1]，原始格式为NDC1HWC0的输出shape为[1, 1, -1, 1, 1, -1]。
 - 规约顺序随分核与切分策略变化，本算子不承诺跨实现或跨分核的bitwise一致。有限值场景下`sum`与`square_sum`需各自满足FLOAT32混合容差（rtol=2^-10、atol=2^-16）。
