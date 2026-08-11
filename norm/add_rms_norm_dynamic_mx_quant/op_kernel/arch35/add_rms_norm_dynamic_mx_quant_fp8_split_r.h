@@ -128,7 +128,7 @@ public:
             uint32_t curM = (i == mCnt - 1) ? static_cast<uint32_t>(mCurCore_ - (mCnt - 1) * baseM_) :
                                               static_cast<uint32_t>(baseM_);
 
-            // Phase1: compute rstd
+            // Phase1: compute rstd and pre-compute x_out to GM
             LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
             for (uint32_t j = 0; j < curM; ++j) {
                 int64_t gmRowOffset = (i * baseM_ + j) * numCol_;
@@ -138,12 +138,11 @@ public:
             outQueueRstd.EnQue<float>(rstdLocal);
             rstdLocal = outQueueRstd.DeQue<float>();
 
-            //  Phase2: compute y、MxQuant、x_out
+            // Phase2: compute y, MxQuant (x_out already written by Phase1)
             for (uint64_t j = 0; j < nUbLoops_; ++j) {
                 uint32_t curN = (j == nUbLoops_ - 1) ? static_cast<uint32_t>(numCol_ - (nUbLoops_ - 1) * baseN_) :
                                                        static_cast<uint32_t>(baseN_);
 
-                // Load gamma (and beta) per-tile
                 LocalTensor<T_GAMMA> gammabetaLocal = inQueueGammabeta.AllocTensor<T_GAMMA>();
                 CopyInGammabeta(gammabetaLocal, j * baseN_, curN);
                 inQueueGammabeta.EnQue(gammabetaLocal);
@@ -152,47 +151,55 @@ public:
                 for (uint32_t k = 0; k < curM; ++k) {
                     int64_t gmOffset = (i * baseM_ + k) * numCol_ + j * baseN_;
 
-                    // Re-load x1, x2
-                    CopyInX(gmOffset, curN, j);
-                    LocalTensor<T_X> xLocal1 = inQueueX1.DeQue<T_X>();
-                    LocalTensor<T_X> xLocal2 = inQueueX2.DeQue<T_X>();
-                    LocalTensor<T_X> xOutLocal = outQueueX.AllocTensor<T_X>();
                     LocalTensor<float> xFp32Local = xFp32Buf.Get<float>();
 
-                    LocalTensor<T_X> xLocal0;
-                    if (hasX0_ != 0) {
-                        xLocal0 = inQueueX0.DeQue<T_X>();
-                    }
+                    if (hasX0_ == 0) {
+                        CopyInXOut(gmOffset, curN);
+                        LocalTensor<T_X> xOutLocal = outQueueX.DeQue<T_X>();
+                        CastXOutToFp32(xOutLocal, xFp32Local, curN);
 
-                    CalculateXAdd(xLocal1, xLocal2, xOutLocal, xFp32Local, curN, hasX0_ != 0 ? &xLocal0 : nullptr);
-                    inQueueX1.FreeTensor(xLocal1);
-                    inQueueX2.FreeTensor(xLocal2);
-                    if (hasX0_ != 0) {
-                        inQueueX0.FreeTensor(xLocal0);
-                    }
-                    outQueueX.EnQue<T_X>(xOutLocal);
-
-                    // CopyOut x_out
-                    CopyOutX(gmOffset, curN, j);
-
-                    // Compute y_local
-                    LocalTensor<T_X> yLocal = yTmpBuf.Get<T_X>();
-                    if ((j == nUbLoops_ - 1) && (numCol_ != numColAlign_)) {
-                        Duplicate<T_X>(yLocal, static_cast<T_X>(0), baseN_);
-                        PipeBarrier<PIPE_V>();
-                    }
-                    if (betaFlag_ != 0) {
-                        CalculateY<true>(xFp32Local, yLocal, rstdLocal, curN, k);
+                        LocalTensor<T_X> yLocal = yTmpBuf.Get<T_X>();
+                        if ((j == nUbLoops_ - 1) && (numCol_ != numColAlign_)) {
+                            Duplicate<T_X>(yLocal, static_cast<T_X>(0), baseN_);
+                            PipeBarrier<PIPE_V>();
+                        }
+                        if (betaFlag_ != 0) {
+                            CalculateY<true>(xFp32Local, yLocal, rstdLocal, curN, k);
+                        } else {
+                            CalculateY<false>(xFp32Local, yLocal, rstdLocal, curN, k);
+                        }
+                        DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, j);
+                        CopyOutQuantY(gmOffset, curN, j);
+                        CopyOutMxScale(i * baseM_ + k, j);
+                        outQueueX.FreeTensor(xOutLocal);
                     } else {
-                        CalculateY<false>(xFp32Local, yLocal, rstdLocal, curN, k);
+                        CopyInX(gmOffset, curN, j);
+                        LocalTensor<T_X> xLocal1 = inQueueX1.DeQue<T_X>();
+                        LocalTensor<T_X> xLocal2 = inQueueX2.DeQue<T_X>();
+                        LocalTensor<T_X> xOutLocal = outQueueX.AllocTensor<T_X>();
+                        LocalTensor<T_X> xLocal0 = inQueueX0.DeQue<T_X>();
+
+                        CalculateXAdd(xLocal1, xLocal2, xOutLocal, xFp32Local, curN, &xLocal0);
+                        inQueueX1.FreeTensor(xLocal1);
+                        inQueueX2.FreeTensor(xLocal2);
+                        inQueueX0.FreeTensor(xLocal0);
+                        outQueueX.EnQue<T_X>(xOutLocal);
+                        CopyOutX(gmOffset, curN, j);
+
+                        LocalTensor<T_X> yLocal = yTmpBuf.Get<T_X>();
+                        if ((j == nUbLoops_ - 1) && (numCol_ != numColAlign_)) {
+                            Duplicate<T_X>(yLocal, static_cast<T_X>(0), baseN_);
+                            PipeBarrier<PIPE_V>();
+                        }
+                        if (betaFlag_ != 0) {
+                            CalculateY<true>(xFp32Local, yLocal, rstdLocal, curN, k);
+                        } else {
+                            CalculateY<false>(xFp32Local, yLocal, rstdLocal, curN, k);
+                        }
+                        DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, j);
+                        CopyOutQuantY(gmOffset, curN, j);
+                        CopyOutMxScale(i * baseM_ + k, j);
                     }
-
-                    // MxQuant
-                    DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, j);
-
-                    // CopyOut y_quant and mxscale
-                    CopyOutQuantY(gmOffset, curN, j);
-                    CopyOutMxScale(i * baseM_ + k, j);
                 }
 
                 inQueueGammabeta.FreeTensor(gammabetaLocal);
@@ -248,6 +255,11 @@ private:
             }
 
             MainBlockSquareVF(x1Local, x2Local, xFp32Tmp, baseN_, hasX0_ != 0 ? &x0Local : nullptr);
+
+            if (hasX0_ == 0) {
+                WriteXOutToGM(x1Local, x2Local, nullptr, xGmOffset1, baseN_);
+            }
+
             inQueueX1.FreeTensor(x1Local);
             inQueueX2.FreeTensor(x2Local);
 
@@ -272,6 +284,11 @@ private:
                 }
 
                 FoldBlockSquareAddVF(x1FoldLocal, x2FoldLocal, xFp32Tmp, baseN_, hasX0_ != 0 ? &x0FoldLocal : nullptr);
+
+                if (hasX0_ == 0) {
+                    WriteXOutToGM(x1FoldLocal, x2FoldLocal, nullptr, xGmOffset2, baseN_);
+                }
+
                 inQueueX1.FreeTensor(x1FoldLocal);
                 inQueueX2.FreeTensor(x2FoldLocal);
             } else if (r == mainFoldCount_ && foldTail_ > 0) {
@@ -295,6 +312,11 @@ private:
 
                 FoldBlockSquareAddVF(x1FoldLocal, x2FoldLocal, xFp32Tmp, foldTail_,
                                      hasX0_ != 0 ? &x0FoldLocal : nullptr);
+
+                if (hasX0_ == 0) {
+                    WriteXOutToGM(x1FoldLocal, x2FoldLocal, nullptr, xGmOffset2, foldTail_);
+                }
+
                 inQueueX1.FreeTensor(x1FoldLocal);
                 inQueueX2.FreeTensor(x2FoldLocal);
             }
@@ -406,6 +428,75 @@ private:
 
         outQueueQuantY.EnQue(outLocal);
         mxScaleQueue.EnQue(mxScaleLocal);
+    }
+
+    __aicore__ inline void CopyInXOut(int64_t gmOffset, uint32_t curN)
+    {
+        LocalTensor<T_X> xOutLocal = outQueueX.AllocTensor<T_X>();
+        DataCopyExtParams extParams{static_cast<uint16_t>(1), static_cast<uint32_t>(curN * sizeof(T_X)),
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), 0};
+        DataCopyPadExtParams<T_X> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0),
+                                            static_cast<T_X>(0.0)};
+        DataCopyPad(xOutLocal, xOutGm[gmOffset], extParams, padParams);
+        outQueueX.EnQue<T_X>(xOutLocal);
+    }
+
+    __aicore__ inline void CastXOutToFp32(LocalTensor<T_X>& xOutLocal, LocalTensor<float>& xFp32Local, uint32_t curN)
+    {
+        __local_mem__ T_X* xOutInUb = (__local_mem__ T_X*)xOutLocal.GetPhyAddr();
+        __local_mem__ float* xFp32Tmp = (__local_mem__ float*)xFp32Local.GetPhyAddr();
+        uint32_t sreg = curN;
+        uint16_t loopCount = (sreg + VL_F32 - 1) / VL_F32;
+        __VEC_SCOPE__
+        {
+            RegTensor<float> xReg;
+            MaskReg pregLoop;
+            for (uint16_t i = 0; i < loopCount; ++i) {
+                uint32_t offset = i * VL_F32;
+                pregLoop = UpdateMask<float>(sreg);
+                LoadTensorForDtypeTIn<T_X>(xOutInUb, xReg, pregLoop, offset);
+                AscendC::MicroAPI::DataCopy<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset, xReg, pregLoop);
+            }
+        }
+    }
+
+    __aicore__ inline void WriteXOutToGM(LocalTensor<T_X>& x1Local, LocalTensor<T_X>& x2Local,
+                                          LocalTensor<T_X>* x0Local, int64_t gmOffset, uint32_t count)
+    {
+        __local_mem__ T_X* x1InUb = (__local_mem__ T_X*)x1Local.GetPhyAddr();
+        __local_mem__ T_X* x2InUb = (__local_mem__ T_X*)x2Local.GetPhyAddr();
+        __local_mem__ T_X* x0InUb = (x0Local != nullptr) ? (__local_mem__ T_X*)x0Local->GetPhyAddr() : nullptr;
+
+        LocalTensor<T_X> xOutLocal = outQueueX.AllocTensor<T_X>();
+        __local_mem__ T_X* xOutInUb = (__local_mem__ T_X*)xOutLocal.GetPhyAddr();
+
+        uint32_t sreg = count;
+        uint16_t loopCount = (sreg + VL_F32 - 1) / VL_F32;
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> x1Reg, x2Reg, xSum, x0Reg;
+            MaskReg pregLoop;
+            for (uint16_t i = 0; i < loopCount; ++i) {
+                uint32_t offset = i * VL_F32;
+                pregLoop = UpdateMask<float>(sreg);
+                LoadTensorForDtypeTIn<T_X>(x1InUb, x1Reg, pregLoop, offset);
+                LoadTensorForDtypeTIn<T_X>(x2InUb, x2Reg, pregLoop, offset);
+                AscendC::MicroAPI::Add(xSum, x1Reg, x2Reg, pregLoop);
+                if (x0Local != nullptr) {
+                    LoadTensorForDtypeTIn<T_X>(x0InUb, x0Reg, pregLoop, offset);
+                    AscendC::MicroAPI::Add(xSum, x0Reg, xSum, pregLoop);
+                }
+                StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, offset);
+            }
+        }
+        outQueueX.EnQue<T_X>(xOutLocal);
+        LocalTensor<T_X> xOutReady = outQueueX.DeQue<T_X>();
+
+        DataCopyExtParams copyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(count * sizeof(T_X)),
+                                     static_cast<uint32_t>(0), static_cast<uint32_t>(0), 0};
+        DataCopyPad(xOutGm[gmOffset], xOutReady, copyParams);
+        outQueueX.FreeTensor(xOutReady);
     }
 
     __aicore__ inline void CopyInGammabeta(LocalTensor<T_GAMMA>& gammabetaLocal, int64_t offset, uint32_t len)
