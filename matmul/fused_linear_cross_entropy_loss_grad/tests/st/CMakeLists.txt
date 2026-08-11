@@ -33,6 +33,16 @@ if(NOT USE_MOCK)
     endif()
 
     set(CANN_ROOT $ENV{ASCEND_HOME_PATH})
+
+    # Detect architecture subdirectory (x86_64-linux or aarch64-linux)
+    if(EXISTS "${CANN_ROOT}/x86_64-linux")
+        set(CANN_ARCH_DIR "x86_64-linux")
+    elseif(EXISTS "${CANN_ROOT}/aarch64-linux")
+        set(CANN_ARCH_DIR "aarch64-linux")
+    else()
+        set(CANN_ARCH_DIR "")
+    endif()
+
     set(ASCENDCL_INCLUDE_DIRS ${CANN_ROOT}/include)
     set(ASCENDCL_LIBRARIES ${CANN_ROOT}/lib64/libascendcl.so)
     set(CANN_INCLUDE_DIRS ${CANN_ROOT}/include)
@@ -51,9 +61,9 @@ if(NOT USE_MOCK)
         NAMES aclnn_fused_linear_cross_entropy_loss_grad.h
         PATHS
             ${CANN_ROOT}/vendors/custom_nn/op_api/include
-            ${CANN_ROOT}/vendors/custom_nn/op_api/include
-            ${CANN_ROOT}/x86_64-linux/include/aclnnop
-            ${CANN_ROOT}/x86_64-linux/include/aclnnop/level2
+            ${CANN_ROOT}/opp/vendors/custom_nn/op_api/include
+            ${CANN_ROOT}/${CANN_ARCH_DIR}/include/aclnnop
+            ${CANN_ROOT}/${CANN_ARCH_DIR}/include/aclnnop/level2
             /usr/local/Ascend/opp/vendors/customize_op/op_api/include
             /usr/local/Ascend/opp/vendors/fused_linear_cross_entropy_loss_grad/op_api/include
             $ENV{HOME}/Ascend/opp/vendors/customize_op/op_api/include
@@ -69,10 +79,10 @@ if(NOT USE_MOCK)
     target_include_directories(test_aclnn_fused_linear_cross_entropy_loss_grad PRIVATE
         ${ASCENDCL_INCLUDE_DIRS}
         ${CANN_INCLUDE_DIRS}
-        ${CANN_ROOT}/x86_64-linux/include
-        ${CANN_ROOT}/x86_64-linux/include/aclnn
-        ${CANN_ROOT}/x86_64-linux/include/aclnnop
-        ${CANN_ROOT}/x86_64-linux/include/aclnnop/level2
+        ${CANN_ROOT}/${CANN_ARCH_DIR}/include
+        ${CANN_ROOT}/${CANN_ARCH_DIR}/include/aclnn
+        ${CANN_ROOT}/${CANN_ARCH_DIR}/include/aclnnop
+        ${CANN_ROOT}/${CANN_ARCH_DIR}/include/aclnnop/level2
         ${CANN_ROOT}/runtime/include
         ${CANN_ROOT}/runtime/include/aclnn
         ${CUSTOM_OP_INCLUDE_DIR}
@@ -82,7 +92,7 @@ if(NOT USE_MOCK)
     find_library(CUSTOM_OP_LIBRARY cust_opapi
         PATHS
             ${CANN_ROOT}/vendors/custom_nn/op_api/lib
-            ${CANN_ROOT}/vendors/custom_nn/op_api/lib
+            ${CANN_ROOT}/opp/vendors/custom_nn/op_api/lib
             ${CANN_ROOT}/lib64
             /usr/local/Ascend/opp/vendors/customize_op/op_api/lib
             /usr/local/Ascend/opp/vendors/fused_linear_cross_entropy_loss_grad/op_api/lib
@@ -94,16 +104,27 @@ if(NOT USE_MOCK)
         message(WARNING "cust_opapi library not found, using default linkage via libopapi.so")
     endif()
 
+    # Detect vendor lib path for link directories and rpath
+    find_path(CUSTOM_OP_LIB_DIR
+        NAMES libcust_opapi.so
+        PATHS
+            ${CANN_ROOT}/opp/vendors/custom_nn/op_api/lib
+            ${CANN_ROOT}/vendors/custom_nn/op_api/lib
+            ${CANN_ROOT}/lib64
+            /usr/local/Ascend/opp/vendors/customize_op/op_api/lib
+            $ENV{HOME}/Ascend/opp/vendors/customize_op/op_api/lib
+    )
+
     target_link_directories(test_aclnn_fused_linear_cross_entropy_loss_grad PRIVATE
         ${CANN_ROOT}/lib64
-        ${CANN_ROOT}/vendors/custom_nn/op_api/lib
+        ${CUSTOM_OP_LIB_DIR}
         /usr/local/Ascend/driver/lib64/driver
         /usr/local/Ascend/driver/lib64/common
     )
 
     set_target_properties(test_aclnn_fused_linear_cross_entropy_loss_grad PROPERTIES
-        BUILD_RPATH "${CANN_ROOT}/vendors/custom_nn/op_api/lib"
-        INSTALL_RPATH "${CANN_ROOT}/vendors/custom_nn/op_api/lib"
+        BUILD_RPATH "${CUSTOM_OP_LIB_DIR}"
+        INSTALL_RPATH "${CUSTOM_OP_LIB_DIR}"
     )
 
     target_link_libraries(test_aclnn_fused_linear_cross_entropy_loss_grad
