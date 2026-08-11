@@ -28,6 +28,21 @@
 
 kernel 与 geir 共用一个注册键（算子蛇形名），故 `__spec__` 只有一条。
 
+## 两个注册面，一份计算核
+
+本文件同时挂 `__spec__` 与 `__golden__`，二者都指向同一个 `_golden_impl`：
+
+| 注册面 | 用途 | 消费方 |
+|--------|------|--------|
+| `__spec__` | 多通路 TestSpec（带 tolerance / third_party） | 通路验证、三方精度与性能 |
+| `__golden__` | 上库件约定入口，签名照 def.cpp | 仓内 CI 与静态检查 |
+
+`get_plugin_function` 的优先级是 TestSpec > 自定义 plugin，故实际生效的始终是
+`__spec__`；`__golden__` 是约定入口兼回退，不会造成两套真值。
+写法照仓内既有先例 `index/non_zero_with_value/tests/assets/golden.py`。
+注意 `__golden__` 指向的函数名必须在**模块层**解析——类体内引用双下划线名会被
+Python 私有改写（`__x` → `_Cls__x`），故实现单列为 `_golden_impl`，类里调它。
+
 ## R3 说明（golden 只能竞品接口/拼接）
 
 `_compute` 用 `torch.sum` / `torch.square` 竞品接口实现，不写 numpy 纯公式。
@@ -151,34 +166,53 @@ class _Compose:
 
 
 # ══════════════════════════════════════════════════════════════════════
-# 4. 通路壳 —— 只做容器转换
+# 4. numpy 容器壳 —— 两个注册面共用这一份，不做计算
 # ══════════════════════════════════════════════════════════════════════
-class BN3DTrainingReduceKernelSpec:
-    """kernel + geir 共用。golden 收 numpy.ndarray，返 numpy.ndarray。
+def _golden_impl(x, **kwargs):
+    """收 numpy.ndarray，返 numpy.ndarray。kernel 与 geir 通路同一形态。
 
     参数名取自 op_host/bn3d_training_reduce_def.cpp：输入只有 x，无属性。
     """
+    # bfloat16 的 numpy 表示（ml_dtypes）torch 不认，先过一次 float32 再进 fp64。
+    arr = np.ascontiguousarray(x)
+    if "bfloat16" in str(arr.dtype):
+        arr = arr.astype(np.float32)
+    t = torch.from_numpy(arr)
+
+    outs = _compute(t, **kwargs)
+
+    # 照 kwargs 里的 output_dtypes 转回。cross_check 下框架已把它抬过一档，
+    # 这里跟着走即可；**不要**硬编码 float32，那会把 fp64 真值砍回去。
+    od = kwargs.get("output_dtypes") or []
+    od = [d[0] if isinstance(d, (list, tuple)) else str(d) for d in od]
+    return [
+        o.numpy().astype(od[i]) if i < len(od) else o.numpy()
+        for i, o in enumerate(outs)
+    ]
+
+
+def __golden_bn3d_training_reduce(x, **kwargs):
+    """`__golden__` 的约定入口。实现在 `_golden_impl`，此处只转发。"""
+    return _golden_impl(x, **kwargs)
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 5. 通路壳 —— 只做容器转换
+# ══════════════════════════════════════════════════════════════════════
+class BN3DTrainingReduceKernelSpec:
+    """kernel + geir 共用。golden 收 numpy.ndarray，返 numpy.ndarray。"""
 
     def golden(x, **kwargs):
-        # bfloat16 的 numpy 表示（ml_dtypes）torch 不认，先过一次 float32 再进 fp64。
-        arr = np.ascontiguousarray(x)
-        if "bfloat16" in str(arr.dtype):
-            arr = arr.astype(np.float32)
-        t = torch.from_numpy(arr)
-
-        outs = _compute(t, **kwargs)
-
-        # 照 kwargs 里的 output_dtypes 转回。cross_check 下框架已把它抬过一档，
-        # 这里跟着走即可；**不要**硬编码 float32，那会把 fp64 真值砍回去。
-        od = kwargs.get("output_dtypes") or []
-        od = [d[0] if isinstance(d, (list, tuple)) else str(d) for d in od]
-        return [
-            o.numpy().astype(od[i]) if i < len(od) else o.numpy()
-            for i, o in enumerate(outs)
-        ]
+        # 调 _golden_impl 而非 __golden_bn3d_training_reduce：后者在类体内会被
+        # 私有改写成 _BN3DTrainingReduceKernelSpec__golden_bn3d_training_reduce。
+        return _golden_impl(x, **kwargs)
 
     third_party = {"torch": _Compose}
     tolerance = _TOL
+
+
+# 上库件约定入口。与 `__spec__` 指向同一个 `_golden_impl`，不存在两套真值。
+__golden__ = {"kernel": {"bn3d_training_reduce": "__golden_bn3d_training_reduce"}}
 
 
 # ---------------------------------------------------------------------------
