@@ -15,7 +15,6 @@
  */
 
 #include "adaptive_avg_pool3d_grad_ncdhw_big_kernel_tiling.h"
-#include <algorithm>
 
 namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
@@ -81,22 +80,6 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
     if ((kernelD * kernelH * kernelW < ADAPTIVE_BIG_KERNEL_SIZE) ||
         (kernelW <= (baseData.vRegSize / baseData.inputBytes / DOUBLE_BUFFER))) {
-        return false;
-    }
-
-    const int64_t totalIn = baseData.inputNCSize * gradOutputD * gradOutputH * gradOutputW;
-    const int64_t degenDims = (gradInputD == 1 ? 1 : 0) + (gradInputH == 1 ? 1 : 0) + (gradInputW == 1 ? 1 : 0);
-    const int64_t activeDims = 3 - degenDims;
-    const int64_t maxGradDim = std::max({gradInputD, gradInputH, gradInputW});
-
-    constexpr int64_t TOTAL_IN_SMALL_THRESHOLD = 250000;
-    constexpr int64_t TOTAL_IN_LARGE_THRESHOLD = 1000000;
-    constexpr int64_t MAX_GRAD_DIM_THRESHOLD = 2000;
-
-    if (activeDims == 1 && totalIn < TOTAL_IN_SMALL_THRESHOLD) {
-        return false;
-    }
-    if (maxGradDim > MAX_GRAD_DIM_THRESHOLD && totalIn < TOTAL_IN_LARGE_THRESHOLD) {
         return false;
     }
 
