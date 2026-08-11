@@ -137,6 +137,19 @@ __aicore__ inline void StoreOutputData(__local_mem__ T* dst, RegTensor<float>& s
 }
 
 template <typename T>
+__aicore__ inline void StoreStatisticData(__local_mem__ T* dst, RegTensor<float>& src, MaskReg pregLoop,
+                                          uint32_t dstOffset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(dst + dstOffset, src, pregLoop);
+    } else {
+        RegTensor<T> tmpB16;
+        Cast<T, float, castTraitB322B16Even>(tmpB16, src, pregLoop);
+        DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(dst + dstOffset, tmpB16, pregLoop);
+    }
+}
+
+template <typename T>
 __aicore__ inline void VFInnerWelfordParallelUpdateWithInit(__local_mem__ T* x1Local, __local_mem__ float* tmpMeanLocal,
                                                             __local_mem__ float* tmpVarLocal, uint64_t calLen,
                                                             float scale)
@@ -237,7 +250,9 @@ __aicore__ inline void VFWelfordParallelUpdate(__local_mem__ T* x1Local, __local
   welford采用二分累加计算mean和variance, 基本逻辑为:
   先将尾块折叠到整块上，整尾块vadd之后，做一次vcadd回刷到UB上，剩余整块直接vcadd回刷到UB上，最后对UB上的结果做完全二分对折
 */
+template <typename T>
 __aicore__ inline void VFWelfordParallelFinalizeAlign(__local_mem__ float* meanLocal, __local_mem__ float* rstdLocal,
+                                                      __local_mem__ T* varianceOutLocal,
                                                       __local_mem__ float* tmpMeanLocal,
                                                       __local_mem__ float* tmpVarLocal,
                                                       __local_mem__ float* dichotomyAddLocal, uint32_t reduceCount,
@@ -339,6 +354,7 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(__local_mem__ float* meanL
         }
 
         NormCommon::DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+        StoreStatisticData<T>(varianceOutLocal, var, pregMerge, offset);
         NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregMerge, eps);
         DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + offset, rstd, pregMerge);
     }
@@ -367,8 +383,10 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(__local_mem__ float* meanL
 */
 
 // welford整块大于等于二分累加整块
+template <typename T>
 __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
-    __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ float* tmpMeanLocal,
+    __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
+    __local_mem__ float* tmpMeanLocal,
     __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal, uint32_t reduceCount,
     uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum, uint32_t offset,
     uint32_t tailSize, float reduceScale, float cnt, float eps)
@@ -562,14 +580,17 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
                 dichotomyAddLocal + dichotomyAddReminderRealLoopCount + i, var, pregMerge);
         }
         NormCommon::DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+        StoreStatisticData<T>(varianceOutLocal, var, pregMerge, offset);
         NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregMerge, eps);
         DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + offset, rstd, pregMerge);
     }
 }
 
 // welford整块小于二分累加整块，并且小于等于二分累加尾块向上对齐
+template <typename T>
 __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
-    __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ float* tmpMeanLocal,
+    __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
+    __local_mem__ float* tmpMeanLocal,
     __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal, uint32_t reduceCount,
     uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum, uint32_t offset,
     uint32_t tailSize, float reduceScale, float cnt, float eps)
@@ -764,14 +785,17 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
                 dichotomyAddLocal + dichotomyAddReminderRealLoopCount + i, var, pregMerge);
         }
         NormCommon::DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+        StoreStatisticData<T>(varianceOutLocal, var, pregMerge, offset);
         NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregMerge, eps);
         DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + offset, rstd, pregMerge);
     }
 }
 
 // 场景3：welford整块小于二分累加整块，并且大于二分累加尾块向上对齐
+template <typename T>
 __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
-    __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ float* tmpMeanLocal,
+    __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
+    __local_mem__ float* tmpMeanLocal,
     __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal, uint32_t reduceCount,
     uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum, uint32_t offset,
     uint32_t tailSize, float reduceScale, float cnt, float eps)
@@ -944,12 +968,15 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
         }
 
         NormCommon::DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+        StoreStatisticData<T>(varianceOutLocal, var, pregMerge, offset);
         NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregMerge, eps);
         DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + offset, rstd, pregMerge);
     }
 }
 
+template <typename T>
 __aicore__ inline void VFWelfordParallelFinalizeNonAlign(__local_mem__ float* meanLocal, __local_mem__ float* rstdLocal,
+                                                         __local_mem__ T* varianceOutLocal,
                                                          __local_mem__ float* tmpMeanLocal,
                                                          __local_mem__ float* tmpVarLocal,
                                                          __local_mem__ float* dichotomyAddLocal, uint32_t reduceCount,
@@ -961,23 +988,25 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlign(__local_mem__ float* me
     uint32_t dichotomyAddReminder = reduceCount - dichotomyAddPower;
     uint32_t dichotomyAddReminderRoundUp = CeilDiv(dichotomyAddReminder, VL_FP32) * VL_FP32;
     if (tailSize >= dichotomyAddPower) {
-        VFWelfordParallelFinalizeNonAlignSituation1(meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal,
-                                                    reduceCount, dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum,
-                                                    offset, tailSize, reduceScale, cnt, eps);
+        VFWelfordParallelFinalizeNonAlignSituation1(meanLocal, rstdLocal, varianceOutLocal, tmpMeanLocal, tmpVarLocal,
+                                                    dichotomyAddLocal, reduceCount, dichotomyAddPower, dichotomyAddK,
+                                                    dichotomyAddLastNum, offset, tailSize, reduceScale, cnt, eps);
         return;
     }
     if (tailSize <= dichotomyAddReminderRoundUp) {
-        VFWelfordParallelFinalizeNonAlignSituation2(meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal,
-                                                    reduceCount, dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum,
-                                                    offset, tailSize, reduceScale, cnt, eps);
+        VFWelfordParallelFinalizeNonAlignSituation2(meanLocal, rstdLocal, varianceOutLocal, tmpMeanLocal, tmpVarLocal,
+                                                    dichotomyAddLocal, reduceCount, dichotomyAddPower, dichotomyAddK,
+                                                    dichotomyAddLastNum, offset, tailSize, reduceScale, cnt, eps);
         return;
     }
-    VFWelfordParallelFinalizeNonAlignSituation3(meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal,
-                                                reduceCount, dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum,
-                                                offset, tailSize, reduceScale, cnt, eps);
+    VFWelfordParallelFinalizeNonAlignSituation3(meanLocal, rstdLocal, varianceOutLocal, tmpMeanLocal, tmpVarLocal,
+                                                dichotomyAddLocal, reduceCount, dichotomyAddPower, dichotomyAddK,
+                                                dichotomyAddLastNum, offset, tailSize, reduceScale, cnt, eps);
 }
 
+template <typename T>
 __aicore__ inline void VFWelfordParallelFinalize(__local_mem__ float* meanLocal, __local_mem__ float* rstdLocal,
+                                                 __local_mem__ T* varianceOutLocal,
                                                  __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
                                                  __local_mem__ float* dichotomyAddLocal, uint32_t reduceCount,
                                                  uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
@@ -986,20 +1015,21 @@ __aicore__ inline void VFWelfordParallelFinalize(__local_mem__ float* meanLocal,
                                                  bool welfordAlign)
 {
     if (welfordAlign) {
-        VFWelfordParallelFinalizeAlign(meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, reduceCount,
-                                       dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum, offset, reduceScale,
-                                       scale, cnt, eps);
+        VFWelfordParallelFinalizeAlign(meanLocal, rstdLocal, varianceOutLocal, tmpMeanLocal, tmpVarLocal,
+                                       dichotomyAddLocal, reduceCount, dichotomyAddPower, dichotomyAddK,
+                                       dichotomyAddLastNum, offset, reduceScale, scale, cnt, eps);
     } else {
         cnt = cnt - 1;
-        VFWelfordParallelFinalizeNonAlign(meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal,
-                                          reduceCount, dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum, offset,
-                                          tailSize, reduceScale, cnt, eps);
+        VFWelfordParallelFinalizeNonAlign(meanLocal, rstdLocal, varianceOutLocal, tmpMeanLocal, tmpVarLocal,
+                                          dichotomyAddLocal, reduceCount, dichotomyAddPower, dichotomyAddK,
+                                          dichotomyAddLastNum, offset, tailSize, reduceScale, cnt, eps);
     }
 }
 
 template <typename T>
 __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__local_mem__ T* xLocal, __local_mem__ float* meanLocal,
                                                     __local_mem__ float* rstdLocal,
+                                                    __local_mem__ T* varianceOutLocal,
                                                     __local_mem__ float* dichotomyAddLocal, uint16_t numPerCoreProcess,
                                                     uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
                                                     uint32_t dichotomyAddLastNum, uint64_t reduceCount, float scale,
@@ -1086,6 +1116,7 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__local_mem__ T* xLocal, __l
                     dichotomyAddLocal + dichotomyAddReminderLoopCount + j, var, pregMerge);
             }
             NormCommon::DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+            StoreStatisticData<T>(varianceOutLocal, var, pregMerge, i);
             NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregMerge, eps);
             DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + i, rstd, pregMerge);
         }
@@ -1095,7 +1126,8 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__local_mem__ T* xLocal, __l
 // R轴小于64
 template <typename T>
 __aicore__ inline void CalMeanAndRstdSpecial(__local_mem__ T* xLocal, __local_mem__ float* meanLocal,
-                                             __local_mem__ float* rstdLocal, uint16_t numPerCoreProcess,
+                                             __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
+                                             uint16_t numPerCoreProcess,
                                              uint64_t reduceCount, float scale, float eps)
 {
     uint32_t elemNumAlign = RoundUp<T>(reduceCount);
@@ -1124,6 +1156,7 @@ __aicore__ inline void CalMeanAndRstdSpecial(__local_mem__ T* xLocal, __local_me
             Mul(x, x, x, pregLoop);
             Muls(xScale, x, scale, pregLoop);
             ReduceSum(var, xScale, pregLoop);
+            StoreStatisticData<T>(varianceOutLocal, var, pregMerge, i);
             NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregMerge, eps);
             DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + i, rstd, pregMerge);
         }
@@ -1132,16 +1165,18 @@ __aicore__ inline void CalMeanAndRstdSpecial(__local_mem__ T* xLocal, __local_me
 
 template <typename T>
 __aicore__ inline void CalMeanAndRstd(__local_mem__ T* xLocal, __local_mem__ float* meanLocal,
-                                      __local_mem__ float* rstdLocal, __local_mem__ float* dichotomyAddLocal,
+                                      __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
+                                      __local_mem__ float* dichotomyAddLocal,
                                       uint16_t numPerCoreProcess, uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
                                       uint32_t dichotomyAddLastNum, uint64_t reduceCount, float scale, float eps)
 {
     if (dichotomyAddPower >= VL_FP32) {
-        CalMeanAndRstdByDichotomyAdd(xLocal, meanLocal, rstdLocal, dichotomyAddLocal, numPerCoreProcess,
+        CalMeanAndRstdByDichotomyAdd(xLocal, meanLocal, rstdLocal, varianceOutLocal, dichotomyAddLocal,
+                                     numPerCoreProcess,
                                      dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum, reduceCount, scale, eps);
         return;
     }
-    CalMeanAndRstdSpecial(xLocal, meanLocal, rstdLocal, numPerCoreProcess, reduceCount, scale, eps);
+    CalMeanAndRstdSpecial(xLocal, meanLocal, rstdLocal, varianceOutLocal, numPerCoreProcess, reduceCount, scale, eps);
 }
 
 __aicore__ inline void VFInnerNormalize(RegTensor<float>& x, RegTensor<float>& mean, RegTensor<float>& rstd,
@@ -1331,42 +1366,25 @@ __aicore__ inline void CopyMeanAndVariance2Gm(const GlobalTensor<T>& meanGm, con
 
 template <typename T1>
 __aicore__ inline void ProcessMeanAndVariance(LocalTensor<float>& meanTensor, LocalTensor<T1>& meanOutTensor,
-                                              GlobalTensor<T1>& meanGm, LocalTensor<float>& rstdTensor,
-                                              LocalTensor<T1>& varianceOutTensor, GlobalTensor<T1>& varianceGm,
-                                              uint64_t gmOffset, uint32_t curNumPerCore, float eps)
+                                              GlobalTensor<T1>& meanGm, LocalTensor<T1>& varianceOutTensor,
+                                              GlobalTensor<T1>& varianceGm, uint64_t gmOffset,
+                                              uint32_t curNumPerCore)
 {
-    __local_mem__ T1* varianceOutLocal = (__local_mem__ T1*)varianceOutTensor.GetPhyAddr();
-    __local_mem__ float* rstdLocal = (__local_mem__ float*)rstdTensor.GetPhyAddr();
     uint16_t loopCount = CeilDiv(curNumPerCore, VL_FP32);
     __VEC_SCOPE__
     {
-        uint32_t sreg0 = curNumPerCore;
-        MaskReg pregLoop;
-        RegTensor<float> rstd;
-        RegTensor<float> variance;
-        RegTensor<float> one;
-        RegTensor<T1> varianceOut;
-        for (uint16_t i = 0; i < loopCount; i++) {
-            pregLoop = UpdateMask<float>(sreg0);
-            DataCopy(rstd, rstdLocal + i * VL_FP32);
-            Duplicate(one, 1.0F, pregLoop);
-            Div(variance, one, rstd, pregLoop);
-            Mul(variance, variance, variance, pregLoop);
-            Adds(variance, variance, -eps, pregLoop);
-            Maxs(variance, variance, 0.0F, pregLoop);
-            if constexpr (IsSameType<T1, float>::value) {
-                DataCopy(varianceOutLocal + i * VL_FP32, variance, pregLoop);
-            } else {
-                __local_mem__ T1* meanOutLocal = (__local_mem__ T1*)meanOutTensor.GetPhyAddr();
-                __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor.GetPhyAddr();
+        if constexpr (!IsSameType<T1, float>::value) {
+            __local_mem__ T1* meanOutLocal = (__local_mem__ T1*)meanOutTensor.GetPhyAddr();
+            __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor.GetPhyAddr();
+            uint32_t sreg0 = curNumPerCore;
+            MaskReg pregLoop;
+            for (uint16_t i = 0; i < loopCount; i++) {
+                pregLoop = UpdateMask<float>(sreg0);
                 RegTensor<float> mean;
                 RegTensor<T1> meanOut;
                 DataCopy(mean, meanLocal + i * VL_FP32);
                 Cast<T1, float, castTraitB322B16Even>(meanOut, mean, pregLoop);
-                Cast<T1, float, castTraitB322B16Even>(varianceOut, variance, pregLoop);
                 DataCopy<T1, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(meanOutLocal + i * VL_FP32, meanOut,
-                                                                          pregLoop);
-                DataCopy<T1, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(varianceOutLocal + i * VL_FP32, varianceOut,
                                                                           pregLoop);
             }
         }

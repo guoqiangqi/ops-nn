@@ -61,8 +61,8 @@ public:
                 numPerCoreOneLoop = numPerCoreTail;
             }
             CalNormalize(i * innerNumPerCore, numPerCoreOneLoop);
-            ProcessMeanAndVariance<T1>(meanTensor, meanOutTensor, meanGm, rstdTensor, varianceOutTensor, varianceGm,
-                                       blockIdx * tiling->numPerCore + i * innerNumPerCore, numPerCoreOneLoop, eps);
+            ProcessMeanAndVariance<T1>(meanTensor, meanOutTensor, meanGm, varianceOutTensor, varianceGm,
+                                       blockIdx * tiling->numPerCore + i * innerNumPerCore, numPerCoreOneLoop);
             if (i < numPerCoreLoop - 1) {
                 SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
             }
@@ -93,6 +93,7 @@ private:
         __local_mem__ float* tmpVarLocal = (__local_mem__ float*)tVarTensor.GetPhyAddr();
         __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor.GetPhyAddr();
         __local_mem__ float* rstdLocal = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+        __local_mem__ T1* varianceOutLocal = (__local_mem__ T1*)varianceOutTensor.GetPhyAddr();
         __local_mem__ float* dichotomyAddLocal = (__local_mem__ float*)dichotomyAddTensor.GetPhyAddr();
         uint64_t xGmOffset = blockIdx * tiling->numPerCore * elemNum;
         uint32_t welfordLen = parallelN;
@@ -129,9 +130,9 @@ private:
         ProcessGammaAndBeta(curNumPerCore);
         float reduceScale = float(1.0) / static_cast<float>(elemNum);
         float scale = float(1.0) / static_cast<float>(parallelN);
-        VFWelfordParallelFinalize(meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, parallelN,
-                                  dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum, curInnerNumPerCore,
-                                  welfordLoopTail, reduceScale, scale, count, eps, welfordAlign);
+        VFWelfordParallelFinalize(meanLocal, rstdLocal, varianceOutLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal,
+                                  parallelN, dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum,
+                                  curInnerNumPerCore, welfordLoopTail, reduceScale, scale, count, eps, welfordAlign);
         auto eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
         SetFlag<HardEvent::V_MTE2>(eventId);
         WaitFlag<HardEvent::V_MTE2>(eventId);
