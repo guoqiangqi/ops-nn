@@ -76,9 +76,9 @@ static const int64_t MAX_V3_SHAPE_310 = 5504;
 static const int64_t SC_SPLITK_AL1_FULLLOAD_M_MIN = 1;
 static const int64_t SC_SPLITK_AL1_FULLLOAD_M_MAX = 256;
 static const int64_t SC_SPLITK_AL1_FULLLOAD_K_MIN = 9216;
-static const int64_t SC_SPLITK_AL1_FULLLOAD_K_MAX = 20480;
-static const int64_t SC_SPLITK_AL1_FULLLOAD_N_MIN = 6144;
-static const int64_t SC_SPLITK_AL1_FULLLOAD_N_MAX = 16384;
+static const int64_t SC_SPLITK_AL1_FULLLOAD_K_MAX = 27648;
+static const int64_t SC_SPLITK_AL1_FULLLOAD_N_MIN = 9216;
+static const int64_t SC_SPLITK_AL1_FULLLOAD_N_MAX = 27648;
 static const int64_t SINGLE_CORE_SPLIT_K = 27392;
 static const int64_t BLOCK_CUBE = 16;
 static const int64_t BLOCK_BYTE_SIZE = 32;
@@ -435,7 +435,7 @@ static bool CheckScSplitKAl1FullLoadScenario(const aclTensor* x1, const aclTenso
     // 2. 1<=m<=256, 9216<=k<=20480, 6144<=n<=16384
     if (mDim < SC_SPLITK_AL1_FULLLOAD_M_MIN || mDim > SC_SPLITK_AL1_FULLLOAD_M_MAX ||
         kDim < SC_SPLITK_AL1_FULLLOAD_K_MIN || kDim > SC_SPLITK_AL1_FULLLOAD_K_MAX ||
-        nDim < SC_SPLITK_AL1_FULLLOAD_N_MIN || nDim > SC_SPLITK_AL1_FULLLOAD_N_MAX) {
+        nDim <= SC_SPLITK_AL1_FULLLOAD_N_MIN || nDim > SC_SPLITK_AL1_FULLLOAD_N_MAX) {
         return false;
     }
     // 4. 内轴256B对齐（fp16/bf16下为128元素对齐）
