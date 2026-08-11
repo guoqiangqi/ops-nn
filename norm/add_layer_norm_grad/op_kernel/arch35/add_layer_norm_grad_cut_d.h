@@ -161,8 +161,9 @@ public:
             }
 
             for (int32_t nInnerIndex = 0; nInnerIndex < nInOneCore; ++nInnerIndex) {
-                float pdVarTotal = 0.0f;
-                float pdMeanTotal = 0.0f;
+                Duplicate(tmpVarPdLocal, 0.0f, blockNumber);
+                Duplicate(tmpMeanPdLocal, 0.0f, blockNumber);
+                PipeBarrier<PIPE_V>();
 
                 for (int32_t DOuterUbIndex = 0; DOuterUbIndex < selfTiling.dOuterLength; ++DOuterUbIndex) {
                     uint32_t DInOnceUb = (DOuterUbIndex != selfTiling.dOuterLength - 1) ? selfTiling.dInnerLength : selfTiling.dInnerLengthTail;
@@ -202,8 +203,18 @@ public:
                     event_t eventV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
                     SetFlag<HardEvent::V_S>(eventV2S);
                     WaitFlag<HardEvent::V_S>(eventV2S);
-                    pdVarTotal += tmpVarPdLocal.GetValue(0);
-                    pdMeanTotal += tmpMeanPdLocal.GetValue(0);
+                    float pdVarPartial;
+                    float pdMeanPartial;
+                    if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
+                        pdVarPartial = dXLocal.GetValue(0);
+                        pdMeanPartial = dXLocal.GetValue(1);
+                    } else {
+                        pdVarPartial = outputDx.GetValue(0);
+                        pdMeanPartial = outputDx.GetValue(1);
+                    }
+                    Adds(tmpVarPdLocal, tmpVarPdLocal, pdVarPartial, blockNumber);
+                    Adds(tmpMeanPdLocal, tmpMeanPdLocal, pdMeanPartial, blockNumber);
+                    PipeBarrier<PIPE_V>();
 
                     dyQue.FreeTensor(inputDy);
                     x1Que.FreeTensor(inputX1);
@@ -221,8 +232,6 @@ public:
                     PipeBarrier<PIPE_ALL>();
                 }
 
-                tmpVarPdLocal.SetValue(0, pdVarTotal);
-                tmpMeanPdLocal.SetValue(0, pdMeanTotal);
                 PipeBarrier<PIPE_V>();
 
                 for (int32_t DOuterUbIndex = 0; DOuterUbIndex < selfTiling.dOuterLength; ++DOuterUbIndex) {
@@ -356,8 +365,11 @@ private:
         __ubuf__ float* dbetaAddr = (__ubuf__ float*)outputDbeta.GetPhyAddr();
         __ubuf__ float* tmpVarAddr = (__ubuf__ float*)tmpVarPdLocal.GetPhyAddr();
         __ubuf__ float* tmpMeanAddr = (__ubuf__ float*)tmpMeanPdLocal.GetPhyAddr();
+        __ubuf__ float* partialAddr = (__ubuf__ float*)outputDx.GetPhyAddr();
 
         uint16_t colLoopTimes = static_cast<uint16_t>((elemCoutDXy + V_LENGTH - 1) / V_LENGTH);
+        float rstdNum = rstdAddr[0];
+        float rstd3Num = rstdNum * rstdNum * rstdNum;
 
          __VEC_SCOPE__
          {
@@ -368,8 +380,6 @@ private:
              RegTensor<float> xSum;
              RegTensor<float> dyGamma;
              RegTensor<float> xCentered;
-             RegTensor<float> pdVarAcc;
-             RegTensor<float> pdMeanAcc;
              RegTensor<float> tmp;
              RegTensor<float> meanReg;
              RegTensor<float> rstdReg;
@@ -379,13 +389,9 @@ private:
              MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
              MaskReg pregLoop;
 
-             Duplicate(pdVarAcc, 0.0f, pregFull);
-             Duplicate(pdMeanAcc, 0.0f, pregFull);
-
              DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
              DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
-             Mul(rstd3Reg, rstdReg, rstdReg, pregFull);
-             Mul(rstd3Reg, rstd3Reg, rstdReg, pregFull);
+             Duplicate(rstd3Reg, rstd3Num, pregFull);
 
             for (uint16_t j = 0; j < colLoopTimes; j++) {
                 uint32_t remainElem = elemCoutDXy - j * V_LENGTH;
@@ -402,8 +408,9 @@ private:
                 Sub(xCentered, xSum, meanReg, pregLoop);
                 Mul(tmp, xCentered, rstd3Reg, pregLoop);
                 Mul(tmp, dyGamma, tmp, pregLoop);
-                // Keep prior accumulator lanes when the final vector is partial.
-                Add<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(pdVarAcc, pdVarAcc, tmp, pregLoop);
+                // Keep the per-element sequence intact; ReduceSumCustom below must see
+                // the same contiguous values as the generic CutD implementation.
+                CopyToTensor(x1Addr + j * V_LENGTH, tmp, pregLoop);
 
                 Mul(tmp, xCentered, rstdReg, pregLoop);
                 Mul(tmp, dy, tmp, pregLoop);
@@ -412,14 +419,15 @@ private:
                 CopyToTensor(dbetaAddr + j * V_LENGTH, dy, pregLoop);
 
                 Mul(tmp, dyGamma, rstdReg, pregLoop);
-                Add<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(pdMeanAcc, pdMeanAcc, tmp, pregLoop);
+                Neg(tmp, tmp, pregLoop);
+                CopyToTensor(x2Addr + j * V_LENGTH, tmp, pregLoop);
             }
-
-             Neg(pdMeanAcc, pdMeanAcc, pregFull);
-             ReduceSumToScalar(pdVarAcc, tmpVarAddr, pregFull, pregMerge);
-             ReduceSumToScalar(pdMeanAcc, tmpMeanAddr, pregFull, pregMerge);
          }
          PipeBarrier<PIPE_V>();
+         float pdVar = ReduceSumCustom(inputX1, elemCoutDXy);
+         float pdMean = ReduceSumCustom(inputX2, elemCoutDXy);
+         partialAddr[0] = pdVar;
+         partialAddr[1] = pdMean;
      }
 
     __aicore__ inline void MicroComputeSecondPart(
@@ -442,6 +450,8 @@ private:
         float reduceAxisSize = (selfTiling.numLastDim != 0) ? 1.0f / selfTiling.numLastDim : 0.0f;
 
         uint16_t colLoopTimes = static_cast<uint16_t>((elemCoutDXy + V_LENGTH - 1) / V_LENGTH);
+        float pdVarScale = pdVarAddr[0] * (-reduceAxisSize);
+        float pdMeanScale = pdMeanAddr[0] * reduceAxisSize;
 
         __VEC_SCOPE__
         {
@@ -465,13 +475,8 @@ private:
 
             DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
             DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
-            BroadcastScalar(pdVarReg, pdVarAddr);
-            Duplicate(reduceAxisReg, reduceAxisSize, pregFull);
-            Mul(pdVarReg, pdVarReg, reduceAxisReg, pregFull);
-            Neg(pdVarReg, pdVarReg, pregFull);
-            BroadcastScalar(pdMeanReg, pdMeanAddr);
-            Duplicate(reduceAxisReg, reduceAxisSize, pregFull);
-            Mul(pdMeanReg, pdMeanReg, reduceAxisReg, pregFull);
+            // Match the generic scalar expression order exactly.
+            Duplicate(pdMeanReg, pdMeanScale, pregFull);
 
 
             for (uint16_t j = 0; j < colLoopTimes; j++) {
@@ -487,7 +492,7 @@ private:
                 Mul(dyGamma, dy, gamma, pregLoop);
                 Sub(xCentered, xSum, meanReg, pregLoop);
 
-                Mul(tmp, xCentered, pdVarReg, pregLoop);
+                Muls(tmp, xCentered, pdVarScale, pregLoop);
                 Mul(dxResult, dyGamma, rstdReg, pregLoop);
                 Add(dxResult, tmp, dxResult, pregLoop);
                 Add(dxResult, dxResult, pdMeanReg, pregLoop);

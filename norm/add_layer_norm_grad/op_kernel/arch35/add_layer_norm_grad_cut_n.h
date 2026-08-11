@@ -238,8 +238,19 @@ public:
 
                 __ubuf__ float* pdVarAddr = dyGammaAddr + roundUpNumLastDimFp32;
                 __ubuf__ float* pdMeanAddr = pdVarAddr + V_LENGTH;
+                LocalTensor<float> pdVarReduce = tmpLocal[roundUpNumLastDimFp32 * 2];
+                LocalTensor<float> pdMeanReduce = tmpLocal[roundUpNumLastDimFp32 * 2 + V_LENGTH];
+                LocalTensor<float> pdVarFull;
+                LocalTensor<float> pdMeanFull;
+                if constexpr (!is_same<T, float>::value) {
+                    pdVarFull = x1Fp32Buf.Get<float>();
+                    pdMeanFull = x2Fp32Buf.Get<float>();
+                }
 
                 for (int32_t nInnerIndex = 0; nInnerIndex < nInOnceUb; ++nInnerIndex) {
+                    float meanNum = inputMean.GetValue(nInnerIndex * selfTiling.roundUp1Dtype);
+                    float rstdNum = inputRstd.GetValue(nInnerIndex * selfTiling.roundUp1Dtype);
+                    float rstd3Num = rstdNum * rstdNum * rstdNum;
 
                     __VEC_SCOPE__
                     {
@@ -250,8 +261,6 @@ public:
                         RegTensor<float> xSum;
                         RegTensor<float> dyGamma;
                         RegTensor<float> xCentered;
-                        RegTensor<float> pdVarAcc;
-                        RegTensor<float> pdMeanAcc;
                         RegTensor<float> tmp;
                         RegTensor<float> meanReg;
                         RegTensor<float> rstdReg;
@@ -261,13 +270,9 @@ public:
                         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
                         MaskReg pregLoop;
 
-                        Duplicate(pdVarAcc, 0.0f, pregFull);
-                        Duplicate(pdMeanAcc, 0.0f, pregFull);
-
                         DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + nInnerIndex * selfTiling.roundUp1Dtype);
                         DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + nInnerIndex * selfTiling.roundUp1Dtype);
-                        Mul(rstd3Reg, rstdReg, rstdReg, pregFull);
-                        Mul(rstd3Reg, rstd3Reg, rstdReg, pregFull);
+                        Duplicate(rstd3Reg, rstd3Num, pregFull);
 
                         for (uint16_t j = 0; j < colLoopTimes; j++) {
                             uint32_t remainElem = numLastDim - j * V_LENGTH;
@@ -281,19 +286,22 @@ public:
 
                             Add(xSum, x1, x2, pregLoop);
                             Mul(dyGamma, dy, gamma, pregLoop);
-                            Sub(xCentered, xSum, meanReg, pregLoop);
+                            Adds(xCentered, xSum, meanNum * (-1.0f), pregLoop);
 
                             CopyToTensor(xCenteredAddr + j * V_LENGTH, xCentered, pregLoop);
                             CopyToTensor(dyGammaAddr + j * V_LENGTH, dyGamma, pregLoop);
 
-                            // pdVar: 累加到寄存器（统一路径，不论 colLoopTimes）
-                            Mul(tmp, xCentered, rstd3Reg, pregLoop);
+                            Muls(tmp, xCentered, rstd3Num, pregLoop);
                             Mul(tmp, dyGamma, tmp, pregLoop);
-                            // Keep prior accumulator lanes when the final vector is partial.
-                            Add<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(pdVarAcc, pdVarAcc, tmp, pregLoop);
+                            if constexpr (is_same<T, float>::value) {
+                                CopyToTensor(x1TAddr + ubOffsetT, tmp, pregLoop);
+                            } else {
+                                __ubuf__ float* pdVarFullAddr = (__ubuf__ float*)pdVarFull.GetPhyAddr();
+                                CopyToTensor(pdVarFullAddr + j * V_LENGTH, tmp, pregLoop);
+                            }
 
                             // dgamma
-                            Mul(tmp, xCentered, rstdReg, pregLoop);
+                            Muls(tmp, xCentered, rstdNum, pregLoop);
                             Mul(tmp, dy, tmp, pregLoop);
                             RegTensor<float> dgammaAcc;
                             LoadTensor(dgammaAcc, (__ubuf__ float*)(dgammaAddr + j * V_LENGTH), pregLoop);
@@ -306,18 +314,31 @@ public:
                             Add(dbetaAcc, dbetaAcc, dy, pregLoop);
                             CopyToTensor(dbetaAddr + j * V_LENGTH, dbetaAcc, pregLoop);
 
-                            // pdMean: 累加到寄存器（统一路径）
-                            Mul(tmp, dyGamma, rstdReg, pregLoop);
-                            Add<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(pdMeanAcc, pdMeanAcc, tmp, pregLoop);
+                            Muls(tmp, dyGamma, rstdNum, pregLoop);
+                            Muls(tmp, tmp, -1.0f, pregLoop);
+                            if constexpr (is_same<T, float>::value) {
+                                CopyToTensor(x2TAddr + ubOffsetT, tmp, pregLoop);
+                            } else {
+                                __ubuf__ float* pdMeanFullAddr = (__ubuf__ float*)pdMeanFull.GetPhyAddr();
+                                CopyToTensor(pdMeanFullAddr + j * V_LENGTH, tmp, pregLoop);
+                            }
                         }
-
-                        // 统一用 ReduceSumToScalar 带 mask 对累加结果做最终归约
-                        // ReduceSum 内部为树形归约，与 A2 的 ReduceSumCustom 精度一致
-                        MaskReg pregReduce = UpdateMask<float>(numLastDim);
-                        Neg(pdMeanAcc, pdMeanAcc, pregReduce);
-                        ReduceSumToScalar(pdVarAcc, pdVarAddr, pregReduce, pregMerge);
-                        ReduceSumToScalar(pdMeanAcc, pdMeanAddr, pregReduce, pregMerge);
                     }
+
+                    PipeBarrier<PIPE_V>();
+                    float pdVar;
+                    float pdMean;
+                    if constexpr (is_same<T, float>::value) {
+                        pdVar = ReduceSumCustom(inputX1[nInnerIndex * roundUpNumLastDim], numLastDim);
+                        pdMean = ReduceSumCustom(inputX2[nInnerIndex * roundUpNumLastDim], numLastDim);
+                    } else {
+                        pdVar = ReduceSumCustom(pdVarFull, numLastDim);
+                        pdMean = ReduceSumCustom(pdMeanFull, numLastDim);
+                    }
+                    pdVarReduce.SetValue(0, pdVar);
+                    pdMeanReduce.SetValue(0, pdMean);
+                    float pdVarScale = pdVar * (-reduceAxisSize);
+                    float pdMeanScale = pdMean * reduceAxisSize;
 
                     __VEC_SCOPE__
                     {
@@ -335,15 +356,10 @@ public:
                         DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + nInnerIndex * selfTiling.roundUp1Dtype);
                         DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + nInnerIndex * selfTiling.roundUp1Dtype);
 
-                        // 恢复正常的 pdVar/pdMean 广播
-                        BroadcastScalar(scalarReg, pdVarAddr);
-                        Duplicate(reduceAxisReg, reduceAxisSize, pregFull);
-                        Mul(scalarReg, scalarReg, reduceAxisReg, pregFull);
-                        Neg(scalarReg, scalarReg, pregFull);
+                        Duplicate(scalarReg, pdVarScale, pregFull);
 
                         RegTensor<float> pdMeanBroad;
-                        BroadcastScalar(pdMeanBroad, pdMeanAddr);
-                        Mul(pdMeanBroad, pdMeanBroad, reduceAxisReg, pregFull);
+                        Duplicate(pdMeanBroad, pdMeanScale, pregFull);
 
                         for (uint16_t j = 0; j < colLoopTimes; j++) {
                             uint32_t remainElem = numLastDim - j * V_LENGTH;
@@ -354,10 +370,10 @@ public:
                             LoadTensor(xCentered, xCenteredAddr + j * V_LENGTH, pregLoop);
                             LoadTensor(dyGamma, dyGammaAddr + j * V_LENGTH, pregLoop);
 
-                            Mul(tmp, xCentered, scalarReg, pregLoop);
-                            Mul(dyGamma, dyGamma, rstdReg, pregLoop);
+                            Muls(tmp, xCentered, pdVarScale, pregLoop);
+                            Muls(dyGamma, dyGamma, rstdNum, pregLoop);
                             Add(tmp, tmp, dyGamma, pregLoop);
-                            Add(tmp, tmp, pdMeanBroad, pregLoop);
+                            Adds(tmp, tmp, pdMeanScale, pregLoop);
 
                             if constexpr (HAS_ADDITIONAL_INPUT) {
                                 RegTensor<float> dSum;
