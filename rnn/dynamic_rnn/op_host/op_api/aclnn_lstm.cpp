@@ -537,7 +537,7 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
     return true;
 }
 
-static bool CheckFormat(const aclTensor* input, const aclTensorList* params, const aclTensorList* hx,
+static bool CheckFormat(const aclTensor* input, const aclTensorList* params, bool train, const aclTensorList* hx,
                         const aclTensor* output, const aclTensor* hy, const aclTensor* cy, const aclTensorList* iOut,
                         const aclTensorList* jOut, const aclTensorList* fOut, const aclTensorList* oOut,
                         const aclTensorList* hOut, const aclTensorList* cOut, const aclTensorList* tanhCOut)
@@ -664,7 +664,7 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* para
               ACLNN_ERR_PARAM_INVALID);
 
     // 6. 检查格式是否支持
-    CHECK_RET(CheckFormat(input, params, hx, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
+    CHECK_RET(CheckFormat(input, params, train, hx, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
               ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
