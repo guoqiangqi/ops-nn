@@ -40,12 +40,13 @@ constexpr int64_t SIZE_256 = 256;
 
 static const gert::Shape g_vec_1_shape = {1};
 
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
+static inline ge::graphStatus CheckNotScalar(gert::TilingContext* context, const gert::Shape& in_shape)
 {
     if (in_shape.GetDimNum() == 0) {
-        return g_vec_1_shape;
+        OP_LOGE(context, "HardShrinkGrad: scalar 0-dim tensor is not supported, input rank must be >= 1");
+        return ge::GRAPH_FAILED;
     }
-    return in_shape;
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
@@ -66,15 +67,19 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     // 获取输入 shape 信息 (gradients)
     auto inputGrad = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
-    auto inputShapeGrad = EnsureNotScalar(inputGrad->GetStorageShape());
+    auto inputShapeGrad = inputGrad->GetStorageShape();
+    OP_CHECK_IF(CheckNotScalar(context, inputShapeGrad) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "gradients is scalar"), return ge::GRAPH_FAILED);
 
     auto inputSelf = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputSelf);
-    auto inputShapeSelf = EnsureNotScalar(inputSelf->GetStorageShape());
+    auto inputShapeSelf = inputSelf->GetStorageShape();
+    OP_CHECK_IF(CheckNotScalar(context, inputShapeSelf) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "features is scalar"), return ge::GRAPH_FAILED);
 
     auto output = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, output);
-    auto outShape = EnsureNotScalar(output->GetStorageShape());
+    auto outShape = output->GetStorageShape();
 
     // shape 校验
     OP_CHECK_IF(inputShapeGrad.GetShapeSize() != inputShapeSelf.GetShapeSize() ||
@@ -92,6 +97,16 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     dataType = inputDesc->GetDataType();
     if (supportedDtype.count(dataType) == 0) {
         OP_LOGE(context, "HardShrinkGrad: invalid dtype %d", static_cast<int>(dataType));
+        return ge::GRAPH_FAILED;
+    }
+
+    // dtype 一致性校验: 两个输入 dtype 必须相同
+    auto selfDesc = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, selfDesc);
+    auto selfDataType = selfDesc->GetDataType();
+    if (dataType != selfDataType) {
+        OP_LOGE(context, "HardShrinkGrad: dtype mismatch: gradients=%d, features=%d",
+                static_cast<int>(dataType), static_cast<int>(selfDataType));
         return ge::GRAPH_FAILED;
     }
 
@@ -138,6 +153,17 @@ static ge::graphStatus HardShrinkGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(HardShrinkGradTilingData), 0, sizeof(HardShrinkGradTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+
+    // 空 tensor 短路: totalIdx==0 时直接返回成功, kernel Process() 中 blockLength_<=0 会直接 return
+    if (totalIdx == 0) {
+        tiling->totalNum = 0;
+        tiling->blockFactor = 0;
+        tiling->ubFactor = 0;
+        tiling->lambd = (lambd < 0.0f) ? 0.0f : lambd;
+        context->SetBlockDim(1);
+        ASCENDC_TPL_SEL_PARAM(context, 0);
+        return ge::GRAPH_SUCCESS;
+    }
 
     // 多核切分
     tiling->totalNum = totalIdx;
@@ -204,9 +230,8 @@ static ge::graphStatus HardShrinkGradTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(usedCoreNum);
 
-    // 5. 设置 TilingKey
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    // 5. 设置 TilingKey (def 驱动 dtype 模式: 只编码 BUFFER_MODE, dtype 由 _def.cpp 驱动)
+    ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
 
     return ge::GRAPH_SUCCESS;
 }
