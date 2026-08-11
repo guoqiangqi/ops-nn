@@ -638,7 +638,7 @@ GraphUniqPtr BuildGemmV3Replacement(const GNode& nodeMatmul, const GNode& nodeAs
                         .IrDefInputs({
                             {"a", CompliantNodeBuilder::kEsIrInputRequired, ""},
                             {"b", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                            {"c", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                            {"c", CompliantNodeBuilder::kEsIrInputOptional, ""},
                         })
                         .IrDefOutputs({
                             {"y", CompliantNodeBuilder::kEsIrOutputRequired, ""},
