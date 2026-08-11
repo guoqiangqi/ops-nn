@@ -143,20 +143,22 @@ __aicore__ inline void StoreTensorForDtypeTOut(__local_mem__ T_OUT* dst, RegTens
 
 // ===================== Split-R Common Free Functions =====================
 
-// (x1 + x2)² → xFp32Tmp
+// (x1 + x2)² → xFp32Tmp, or (x0 + x1 + x2)² → xFp32Tmp when x0Local is provided
 template <typename T_X>
 __aicore__ inline void MainBlockSquareVF(LocalTensor<T_X>& x1Local, LocalTensor<T_X>& x2Local,
-                                         LocalTensor<float>& xFp32Tmp, uint32_t count)
+                                         LocalTensor<float>& xFp32Tmp, uint32_t count,
+                                         LocalTensor<T_X>* x0Local = nullptr)
 {
     __local_mem__ T_X* x1InUb = (__local_mem__ T_X*)x1Local.GetPhyAddr();
     __local_mem__ T_X* x2InUb = (__local_mem__ T_X*)x2Local.GetPhyAddr();
     __local_mem__ float* xFp32TmpBuf = (__local_mem__ float*)xFp32Tmp.GetPhyAddr();
+    __local_mem__ T_X* x0InUb = (x0Local != nullptr) ? (__local_mem__ T_X*)x0Local->GetPhyAddr() : nullptr;
 
     uint16_t loops = (count + VL_F32 - 1) / VL_F32;
     uint32_t sreg = count;
     __VEC_SCOPE__
     {
-        RegTensor<float> x1Reg, x2Reg, xSum;
+        RegTensor<float> x1Reg, x2Reg, xSum, x0Reg;
         MaskReg pregLoop;
         for (uint16_t vi = 0; vi < loops; ++vi) {
             uint32_t offset = vi * VL_F32;
@@ -164,33 +166,43 @@ __aicore__ inline void MainBlockSquareVF(LocalTensor<T_X>& x1Local, LocalTensor<
             LoadTensorForDtypeTIn<T_X>(x1InUb, x1Reg, pregLoop, offset);
             LoadTensorForDtypeTIn<T_X>(x2InUb, x2Reg, pregLoop, offset);
             AscendC::MicroAPI::Add(xSum, x1Reg, x2Reg, pregLoop);
+            if (x0Local != nullptr) {
+                LoadTensorForDtypeTIn<T_X>(x0InUb, x0Reg, pregLoop, offset);
+                AscendC::MicroAPI::Add(xSum, x0Reg, xSum, pregLoop);
+            }
             AscendC::MicroAPI::Mul(xSum, xSum, xSum, pregLoop);
             AscendC::MicroAPI::DataCopy<float, StoreDist::DIST_NORM_B32>(xFp32TmpBuf + offset, xSum, pregLoop);
         }
     }
 }
 
-// xFp32Tmp += (x1Fold + x2Fold)²
+// xFp32Tmp += (x1Fold + x2Fold)², or xFp32Tmp += (x0Fold + x1Fold + x2Fold)² when x0Local is provided
 template <typename T_X>
 __aicore__ inline void FoldBlockSquareAddVF(LocalTensor<T_X>& x1FoldLocal, LocalTensor<T_X>& x2FoldLocal,
-                                            LocalTensor<float>& xFp32Tmp, uint32_t tailCount)
+                                            LocalTensor<float>& xFp32Tmp, uint32_t tailCount,
+                                            LocalTensor<T_X>* x0Local = nullptr)
 {
     __local_mem__ T_X* x1FoldInUb = (__local_mem__ T_X*)x1FoldLocal.GetPhyAddr();
     __local_mem__ T_X* x2FoldInUb = (__local_mem__ T_X*)x2FoldLocal.GetPhyAddr();
     __local_mem__ float* xFp32TmpBuf = (__local_mem__ float*)xFp32Tmp.GetPhyAddr();
+    __local_mem__ T_X* x0FoldInUb = (x0Local != nullptr) ? (__local_mem__ T_X*)x0Local->GetPhyAddr() : nullptr;
     uint16_t tailLoops = (tailCount + VL_F32 - 1) / VL_F32;
     uint32_t sregTail = tailCount;
     __VEC_SCOPE__
     {
-        RegTensor<float> x1FoldReg, x2FoldReg, foldSquare, mainReg, sum;
+        RegTensor<float> x1FoldReg, x2FoldReg, foldSquare, mainReg, sum, x0FoldReg;
         MaskReg pregLoop;
         for (uint16_t i = 0; i < tailLoops; ++i) {
             pregLoop = UpdateMask<float>(sregTail);
             uint32_t offset = i * VL_F32;
-            // Fold tile: (x1Fold + x2Fold)²
+            // Fold tile: (x1Fold + x2Fold)², or (x0Fold + x1Fold + x2Fold)²
             LoadTensorForDtypeTIn<T_X>(x1FoldInUb, x1FoldReg, pregLoop, offset);
             LoadTensorForDtypeTIn<T_X>(x2FoldInUb, x2FoldReg, pregLoop, offset);
             AscendC::MicroAPI::Add(x1FoldReg, x1FoldReg, x2FoldReg, pregLoop);
+            if (x0Local != nullptr) {
+                LoadTensorForDtypeTIn<T_X>(x0FoldInUb, x0FoldReg, pregLoop, offset);
+                AscendC::MicroAPI::Add(x1FoldReg, x0FoldReg, x1FoldReg, pregLoop);
+            }
             AscendC::MicroAPI::Mul(foldSquare, x1FoldReg, x1FoldReg, pregLoop);
             // Read back main block result and accumulate
             AscendC::MicroAPI::DataCopy(mainReg, xFp32TmpBuf + offset);
@@ -226,19 +238,21 @@ __aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const Lo
 
 template <typename T_X>
 __aicore__ inline void CalculateXAdd(LocalTensor<T_X>& xLocal1, LocalTensor<T_X>& xLocal2, LocalTensor<T_X>& xOutLocal,
-                                     LocalTensor<float>& xFp32Local, uint32_t count)
+                                     LocalTensor<float>& xFp32Local, uint32_t count,
+                                     LocalTensor<T_X>* x0Local = nullptr)
 {
     __local_mem__ T_X* x1InUb = (__local_mem__ T_X*)xLocal1.GetPhyAddr();
     __local_mem__ T_X* x2InUb = (__local_mem__ T_X*)xLocal2.GetPhyAddr();
     __local_mem__ T_X* xOutInUb = (__local_mem__ T_X*)xOutLocal.GetPhyAddr();
     __local_mem__ float* xFp32Tmp = (__local_mem__ float*)xFp32Local.GetPhyAddr();
+    __local_mem__ T_X* x0InUb = (x0Local != nullptr) ? (__local_mem__ T_X*)x0Local->GetPhyAddr() : nullptr;
 
     uint32_t sreg = count;
     uint16_t loopCount = (sreg + VL_F32 - 1) / VL_F32;
 
     __VEC_SCOPE__
     {
-        RegTensor<float> x1, x2, xSum;
+        RegTensor<float> x1, x2, xSum, x0;
         MaskReg pregLoop;
         for (uint16_t i = 0; i < loopCount; ++i) {
             uint32_t offset = i * VL_F32;
@@ -246,6 +260,10 @@ __aicore__ inline void CalculateXAdd(LocalTensor<T_X>& xLocal1, LocalTensor<T_X>
             LoadTensorForDtypeTIn<T_X>(x1InUb, x1, pregLoop, offset);
             LoadTensorForDtypeTIn<T_X>(x2InUb, x2, pregLoop, offset);
             AscendC::MicroAPI::Add(xSum, x1, x2, pregLoop);
+            if (x0Local != nullptr) {
+                LoadTensorForDtypeTIn<T_X>(x0InUb, x0, pregLoop, offset);
+                AscendC::MicroAPI::Add(xSum, x0, xSum, pregLoop);
+            }
             StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, offset);
             AscendC::MicroAPI::DataCopy<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset, xSum, pregLoop);
         }

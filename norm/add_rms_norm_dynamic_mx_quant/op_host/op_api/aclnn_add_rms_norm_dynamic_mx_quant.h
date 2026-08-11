@@ -25,7 +25,8 @@ extern "C" {
  * 算子功能：Add + RmsNorm + 量化计算的融合算子，将加法的计算结果做层归一化计算后进行量化，
  * 并将归一化计算结果，加法的计算结果，量化尺度和表示归一化后的标准差的倒数返回。
  * 计算公式：
- *     x = x1 + x2
+ *     x = x1 + x2  (当x0为空时)
+ *     x = x0 + x1 + x2  (当x0不为空时)
  *     RmsNorm(x) = (x/RMS(x))*gamma) + beta
  *     y, mxscale_out = dynamicMxQuant(RmsNorm(x), round_mode, scale_alg, dst_type)
  *     rstd = 1/RMS(x)
@@ -42,6 +43,9 @@ extern "C" {
  * @param [in] beta:
  * 公式中的输入beta，数据类型和shape维度与gamma保持一致。
  * 支持非连续的Tensor，数据格式支持ND。
+ * @param [in] x0:
+ * 公式中的可选输入x0，数据类型和shape维度与x1保持一致，且必须连续。
+ * 当x0不为空时，计算公式变为 x = x0 + x1 + x2。支持数据格式ND。
  * @param [in] epsilon: double 类型，层归一化中用到的防止除0的参数。
  * @param [in] scaleAlg:
  * 公式中的scale_alg，int 类型，表示mxscale_out的计算方法。
@@ -71,9 +75,9 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* beta, double epsilon,
-    int64_t scaleAlg, char* roundMode, int64_t dstType, bool outputRstd, aclTensor* yOut, aclTensor* xOut,
-    aclTensor* mxscaleOut, aclTensor* rstdOut, uint64_t* workspaceSize, aclOpExecutor** executor);
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* beta, const aclTensor* x0,
+    double epsilon, int64_t scaleAlg, char* roundMode, int64_t dstType, bool outputRstd, aclTensor* yOut,
+    aclTensor* xOut, aclTensor* mxscaleOut, aclTensor* rstdOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnAddRmsNormDynamicMxQuant的第二段接口，用于执行计算。

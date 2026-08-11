@@ -56,10 +56,10 @@ static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTens
 }
 
 static aclnnStatus ComputeAddRmsNormDynamicMxQuant(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
-                                                   const aclTensor* beta, double epsilon, int64_t scaleAlg,
-                                                   char* roundMode, int64_t dstType, bool outputRstd, aclTensor* yOut,
-                                                   aclTensor* xOut, aclTensor* mxscaleOut, aclTensor* rstdOut,
-                                                   aclOpExecutor* executor)
+                                                   const aclTensor* beta, const aclTensor* x0, double epsilon,
+                                                   int64_t scaleAlg, char* roundMode, int64_t dstType, bool outputRstd,
+                                                   aclTensor* yOut, aclTensor* xOut, aclTensor* mxscaleOut,
+                                                   aclTensor* rstdOut, aclOpExecutor* executor)
 {
     // 创建输出Tensor
     aclTensor* y_output = executor->AllocTensor(yOut->GetViewShape(), yOut->GetDataType(), yOut->GetViewFormat());
@@ -71,7 +71,7 @@ static aclnnStatus ComputeAddRmsNormDynamicMxQuant(const aclTensor* x1, const ac
                                                        rstdOut->GetViewFormat()) :
                                  executor->AllocTensor(op::Shape({0}), op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
 
-    auto addRmsNormDynamicMxQuantOuts = l0op::AddRmsNormDynamicMxQuant(x1, x2, gamma, beta, epsilon, scaleAlg,
+    auto addRmsNormDynamicMxQuantOuts = l0op::AddRmsNormDynamicMxQuant(x1, x2, gamma, beta, x0, epsilon, scaleAlg,
                                                                        roundMode, dstType, outputRstd, y_output,
                                                                        x_output, mxscale_output, rstd_output, executor);
 
@@ -104,16 +104,14 @@ static aclnnStatus ComputeAddRmsNormDynamicMxQuant(const aclTensor* x1, const ac
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(const aclTensor* x1, const aclTensor* x2,
-                                                          const aclTensor* gamma, const aclTensor* beta, double epsilon,
-                                                          int64_t scaleAlg, char* roundMode, int64_t dstType,
-                                                          bool outputRstd, aclTensor* yOut, aclTensor* xOut,
-                                                          aclTensor* mxscaleOut, aclTensor* rstdOut,
-                                                          uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* beta, const aclTensor* x0,
+    double epsilon, int64_t scaleAlg, char* roundMode, int64_t dstType, bool outputRstd, aclTensor* yOut,
+    aclTensor* xOut, aclTensor* mxscaleOut, aclTensor* rstdOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_LOGD("Enter aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize.");
     L2_DFX_PHASE_1(aclnnAddRmsNormDynamicMxQuant,
-                   DFX_IN(x1, x2, gamma, beta, epsilon, scaleAlg, roundMode, dstType, outputRstd),
+                   DFX_IN(x1, x2, gamma, beta, x0, epsilon, scaleAlg, roundMode, dstType, outputRstd),
                    DFX_OUT(yOut, xOut, mxscaleOut, rstdOut));
 
     // 创建OpExecutor
@@ -145,9 +143,10 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(const aclTensor* x1, c
     CHECK_RET(gammaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     const aclTensor* betaCont = (beta == nullptr) ? nullptr : l0op::Contiguous(beta, uniqueExecutor.get());
+    const aclTensor* x0Cont = (x0 == nullptr) ? nullptr : l0op::Contiguous(x0, uniqueExecutor.get());
 
-    auto ret = ComputeAddRmsNormDynamicMxQuant(x1Cont, x2Cont, gammaCont, betaCont, epsilon, scaleAlg, roundMode,
-                                               dstType, outputRstd, yOut, xOut, mxscaleOut, rstdOut,
+    auto ret = ComputeAddRmsNormDynamicMxQuant(x1Cont, x2Cont, gammaCont, betaCont, x0Cont, epsilon, scaleAlg,
+                                               roundMode, dstType, outputRstd, yOut, xOut, mxscaleOut, rstdOut,
                                                uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 

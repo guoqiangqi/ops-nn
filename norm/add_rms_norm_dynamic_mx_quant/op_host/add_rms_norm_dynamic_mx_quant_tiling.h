@@ -79,6 +79,7 @@ constexpr uint64_t X1_INDEX = 0;
 constexpr uint64_t X2_INDEX = 1;
 constexpr uint64_t GAMMA_INDEX = 2;
 constexpr uint64_t BETA_INDEX = 3;
+constexpr uint64_t X0_INDEX = 4;
 constexpr int64_t DIGIT_FOUR = 4;
 
 // Output indices
@@ -155,6 +156,7 @@ public:
     // Validation
     ge::graphStatus CheckShapeNull();
     ge::graphStatus CheckOptionalInput();
+    ge::graphStatus CheckX0Input();
     ge::graphStatus CheckInputShapeDim();
     ge::graphStatus CheckInputShapeValue();
     ge::graphStatus CheckInputDtype();
@@ -213,6 +215,7 @@ protected:
     // Flags
     uint32_t betaFlag_{0};
     uint32_t rstdFlag_{0};
+    uint32_t hasX0_{0};
     bool gammaIsFp32_{false};
 };
 

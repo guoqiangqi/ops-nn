@@ -38,6 +38,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantReduceEmptyTiling::DoOpTiling()
     OP_LOGD(context_->GetNodeName(), "Enter ReduceEmpty DoOpTiling.");
 
     td_.rstdFlag = rstdFlag_;
+    td_.hasX0 = hasX0_;
     td_.numRow = numRow_;
 
     if (rstdFlag_ == 0 || numRow_ == 0) {
