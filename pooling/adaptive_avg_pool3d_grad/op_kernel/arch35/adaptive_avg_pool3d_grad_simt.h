@@ -377,6 +377,120 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
     }
 }
 
+// Specialized kernel for "one reducing axis, two pass-through axes" (NCDHW only).
+//
+// Applies when exactly one axis upsamples (out > in, so the receptive field along
+// it spans many output points) while the other two divide evenly (in % out == 0),
+// which makes their [StartIndexIn2Out, EndIndexIn2Out) span exactly one output
+// point each. Even division is the real precondition, not out <= in: for
+// in=3, out=2 the middle input element straddles two output windows.
+// The general Ncdhw kernel still pays three nested loops and six magic divisions
+// per output element for this shape; here the two degenerate axes collapse to a
+// single index computed once per thread, leaving one loop over the reducing axis.
+//
+// AXIS: 0 = D reduces, 1 = H reduces, 2 = W reduces.
+//
+// The two pass-through axes each cover exactly one output point, so their forward
+// window extents are folded into the divisor as degK. The reducing axis keeps its
+// per-term window (i1 - i0) and the division stays inside the loop in the same
+// order as the golden gradY / (kD*kH*kW), so results match the general path term
+// for term rather than merely approximating it.
+template <typename VALUE_T, typename OFFSET_T, uint32_t AXIS, uint32_t THREADS>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSingleReduce(
+    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const SimtDivT<OFFSET_T> nDims,
+    const SimtDivT<OFFSET_T> cDims, const SimtDivT<OFFSET_T> inD, const SimtDivT<OFFSET_T> inH,
+    const SimtDivT<OFFSET_T> inW, const SimtDivT<OFFSET_T> outD, const SimtDivT<OFFSET_T> outH,
+    const SimtDivT<OFFSET_T> outW, __gm__ VALUE_T* gradX)
+{
+    using DIV_T = SimtDivT<OFFSET_T>;
+    using INDEX_T = uint64_t;
+
+    DIV_T magicInD = static_cast<DIV_T>(simtParams[MAGIC_IN_D_IDX]);
+    DIV_T shiftInD = static_cast<DIV_T>(simtParams[MAGIC_IN_D_IDX + 1]);
+    DIV_T magicInH = static_cast<DIV_T>(simtParams[MAGIC_IN_H_IDX]);
+    DIV_T shiftInH = static_cast<DIV_T>(simtParams[MAGIC_IN_H_IDX + 1]);
+    DIV_T magicInW = static_cast<DIV_T>(simtParams[MAGIC_IN_W_IDX]);
+    DIV_T shiftInW = static_cast<DIV_T>(simtParams[MAGIC_IN_W_IDX + 1]);
+
+    DIV_T magicOsizeD = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_D_IDX]);
+    DIV_T shiftOsizeD = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_D_IDX + 1]);
+    DIV_T magicOsizeH = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_H_IDX]);
+    DIV_T shiftOsizeH = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_H_IDX + 1]);
+    DIV_T magicOsizeW = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_W_IDX]);
+    DIV_T shiftOsizeW = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_W_IDX + 1]);
+
+    const DIV_T count = static_cast<DIV_T>(nDims) * static_cast<DIV_T>(cDims) * static_cast<DIV_T>(inD) *
+                        static_cast<DIV_T>(inH) * static_cast<DIV_T>(inW);
+    const DIV_T outDHW = static_cast<DIV_T>(outD) * static_cast<DIV_T>(outH) * static_cast<DIV_T>(outW);
+    const DIV_T outHW = static_cast<DIV_T>(outH) * static_cast<DIV_T>(outW);
+
+    // Reducing-axis extents and the stride between its consecutive output points.
+    const DIV_T inAxis = (AXIS == 0) ? inD : ((AXIS == 1) ? inH : inW);
+    const DIV_T outAxis = (AXIS == 0) ? outD : ((AXIS == 1) ? outH : outW);
+    const DIV_T outStride = (AXIS == 0) ? outHW : ((AXIS == 1) ? outW : static_cast<DIV_T>(1));
+    const DIV_T magicOsize = (AXIS == 0) ? magicOsizeD : ((AXIS == 1) ? magicOsizeH : magicOsizeW);
+    const DIV_T shiftOsize = (AXIS == 0) ? shiftOsizeD : ((AXIS == 1) ? shiftOsizeH : shiftOsizeW);
+    const DIV_T magicInAxis = (AXIS == 0) ? magicInD : ((AXIS == 1) ? magicInH : magicInW);
+    const DIV_T shiftInAxis = (AXIS == 0) ? shiftInD : ((AXIS == 1) ? shiftInH : shiftInW);
+
+    const DIV_T threadStart = static_cast<DIV_T>(blockIdx.x) * static_cast<DIV_T>(blockDim.x) +
+                              static_cast<DIV_T>(threadIdx.x);
+    const DIV_T threadStride = static_cast<DIV_T>(gridDim.x) * static_cast<DIV_T>(blockDim.x);
+
+    for (DIV_T index = threadStart; index < count; index += threadStride) {
+        const DIV_T t1 = Simt::UintDiv<DIV_T>(index, magicInW, shiftInW);
+        const DIV_T w = index - t1 * static_cast<DIV_T>(inW);
+        const DIV_T t2 = Simt::UintDiv<DIV_T>(t1, magicInH, shiftInH);
+        const DIV_T h = t1 - t2 * static_cast<DIV_T>(inH);
+        const DIV_T nc = Simt::UintDiv<DIV_T>(t2, magicInD, shiftInD);
+        const DIV_T d = t2 - nc * static_cast<DIV_T>(inD);
+
+        // Each pass-through axis maps to exactly one output point; its forward
+        // window extent becomes a constant factor of the divisor.
+        DIV_T odFix = 0;
+        DIV_T ohFix = 0;
+        DIV_T owFix = 0;
+        DIV_T degK = 1;
+        if constexpr (AXIS != 0) {
+            odFix = StartIndexIn2Out<DIV_T>(d, outD, magicInD, shiftInD);
+            const DIV_T id0 = StartIndexOut2In<DIV_T>(odFix, inD, magicOsizeD, shiftOsizeD);
+            const DIV_T id1 = EndIndexOut2In<DIV_T>(odFix, outD, inD, magicOsizeD, shiftOsizeD);
+            degK *= (id1 - id0);
+        }
+        if constexpr (AXIS != 1) {
+            ohFix = StartIndexIn2Out<DIV_T>(h, outH, magicInH, shiftInH);
+            const DIV_T ih0 = StartIndexOut2In<DIV_T>(ohFix, inH, magicOsizeH, shiftOsizeH);
+            const DIV_T ih1 = EndIndexOut2In<DIV_T>(ohFix, outH, inH, magicOsizeH, shiftOsizeH);
+            degK *= (ih1 - ih0);
+        }
+        if constexpr (AXIS != 2) {
+            owFix = StartIndexIn2Out<DIV_T>(w, outW, magicInW, shiftInW);
+            const DIV_T iw0 = StartIndexOut2In<DIV_T>(owFix, inW, magicOsizeW, shiftOsizeW);
+            const DIV_T iw1 = EndIndexOut2In<DIV_T>(owFix, outW, inW, magicOsizeW, shiftOsizeW);
+            degK *= (iw1 - iw0);
+        }
+
+        // Base output offset with the two pass-through axes already resolved.
+        const INDEX_T base = static_cast<INDEX_T>(nc) * static_cast<INDEX_T>(outDHW) +
+                             static_cast<INDEX_T>(odFix) * static_cast<INDEX_T>(outHW) +
+                             static_cast<INDEX_T>(ohFix) * static_cast<INDEX_T>(outW) +
+                             static_cast<INDEX_T>(owFix);
+
+        const DIV_T iAxis = (AXIS == 0) ? d : ((AXIS == 1) ? h : w);
+        const DIV_T oStart = StartIndexIn2Out<DIV_T>(iAxis, outAxis, magicInAxis, shiftInAxis);
+        const DIV_T oEnd = EndIndexIn2Out<DIV_T>(iAxis, inAxis, outAxis, magicInAxis, shiftInAxis);
+
+        float gradient = 0.0f;
+        for (DIV_T oi = oStart; oi < oEnd; ++oi) {
+            const DIV_T i0 = StartIndexOut2In<DIV_T>(oi, inAxis, magicOsize, shiftOsize);
+            const DIV_T i1 = EndIndexOut2In<DIV_T>(oi, outAxis, inAxis, magicOsize, shiftOsize);
+            const INDEX_T outIdx = base + static_cast<INDEX_T>(oi) * static_cast<INDEX_T>(outStride);
+            gradient += static_cast<float>(gradY[outIdx]) / static_cast<float>(degK * (i1 - i0));
+        }
+        gradX[index] = static_cast<VALUE_T>(gradient);
+    }
+}
+
 template <int64_t CHANNEL_LAST, typename VALUE_T, typename OFFSET_T, uint32_t THREADS>
 __aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY,
                                                              SimtDivT<OFFSET_T> nDims, SimtDivT<OFFSET_T> cDims,
@@ -396,6 +510,20 @@ __aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* 
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if constexpr (CHANNEL_LAST == 1) {
         asc_vf_call<AdaptiveAvgPool3dGradNdhwc<VALUE_T, OFFSET_T, THREADS>>(
+            dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
+    } else if (outD > inD && outH <= inH && outW <= inW && inH % outH == 0 && inW % outW == 0) {
+        // Exactly one upsampling axis (D); H and W each divide evenly, which is
+        // what makes every input element map to a single output point on those
+        // axes, so the two inner loops of the general kernel collapse. Even
+        // division is required, not just out <= in: e.g. in=3,out=2 leaves the
+        // middle element straddling two output windows.
+        asc_vf_call<AdaptiveAvgPool3dGradSingleReduce<VALUE_T, OFFSET_T, 0, THREADS>>(
+            dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
+    } else if (outH > inH && outD <= inD && outW <= inW && inD % outD == 0 && inW % outW == 0) {
+        asc_vf_call<AdaptiveAvgPool3dGradSingleReduce<VALUE_T, OFFSET_T, 1, THREADS>>(
+            dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
+    } else if (outW > inW && outD <= inD && outH <= inH && inD % outD == 0 && inH % outH == 0) {
+        asc_vf_call<AdaptiveAvgPool3dGradSingleReduce<VALUE_T, OFFSET_T, 2, THREADS>>(
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else {
         asc_vf_call<AdaptiveAvgPool3dGradNcdhw<VALUE_T, OFFSET_T, THREADS>>(
