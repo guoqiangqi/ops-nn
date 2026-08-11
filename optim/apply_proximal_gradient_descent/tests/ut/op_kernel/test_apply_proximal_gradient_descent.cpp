@@ -17,16 +17,25 @@
 #include "tikicpulib.h"
 #endif
 
+#define __APPLY_PROXIMAL_GRADIENT_DESCENT_TILING_KEY_H__
 #include "../../../op_kernel/arch35/apply_proximal_gradient_descent_tiling_data.h"
+#include "../../../op_kernel/arch35/apply_proximal_gradient_descent.h"
 
 using namespace std;
 
 static constexpr size_t GM_ALIGN = 32;
 static inline size_t AlignUp(size_t n, size_t align) { return ((n + align - 1) / align) * align; }
 
-extern "C" __global__ __aicore__ void apply_proximal_gradient_descent(GM_ADDR var, GM_ADDR alpha, GM_ADDR l1,
-                                                                      GM_ADDR l2, GM_ADDR delta, GM_ADDR varOut,
-                                                                      GM_ADDR workspace, GM_ADDR tiling);
+__global__ __aicore__ void apply_proximal_gradient_descent(GM_ADDR var, GM_ADDR alpha, GM_ADDR l1, GM_ADDR l2,
+                                                           GM_ADDR delta, GM_ADDR varOut, GM_ADDR workspace,
+                                                           GM_ADDR tiling)
+{
+    REGISTER_TILING_DEFAULT(ApplyProximalGradientDescentTilingData);
+    GET_TILING_DATA_WITH_STRUCT(ApplyProximalGradientDescentTilingData, tilingData, tiling);
+    NsApplyProximalGradientDescent::ApplyProximalGradientDescent<float, 0> op;
+    op.Init(var, alpha, l1, l2, delta, varOut, &tilingData);
+    op.Process();
+}
 
 class ApplyProximalGradientDescentKernelTest : public testing::Test {
 protected:

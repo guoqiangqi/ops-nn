@@ -89,10 +89,18 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto inputGrad = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
     auto gradShape = EnsureNotScalar(inputGrad->GetStorageShape());
+    OP_CHECK_IF(
+        gradShape.GetDimNum() > 8,
+        OP_LOGE(context, "HardSigmoidGrad: grads dimensions %zu exceeds platform limit 8", gradShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
 
     auto inputSelf = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputSelf);
     auto selfShape = EnsureNotScalar(inputSelf->GetStorageShape());
+    OP_CHECK_IF(
+        selfShape.GetDimNum() > 8,
+        OP_LOGE(context, "HardSigmoidGrad: input_x dimensions %zu exceeds platform limit 8", selfShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(gradShape.GetShapeSize() != selfShape.GetShapeSize(),
                 OP_LOGE(context, "HardSigmoidGrad: input shape mismatch: grad=%ld, self=%ld", gradShape.GetShapeSize(),
@@ -104,6 +112,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
+    OP_CHECK_IF(supportedDtype.count(dataType) == 0,
+                OP_LOGE(context, "HardSigmoidGrad: unsupported dtype %d", static_cast<int>(dataType)),
+                return ge::GRAPH_FAILED);
 
     // Get alpha and beta from attrs (with defaults)
     const auto* alphaAttr = context->GetAttrs()->GetFloat(0);
