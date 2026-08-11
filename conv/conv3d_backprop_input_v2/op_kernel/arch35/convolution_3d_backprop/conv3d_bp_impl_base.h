@@ -146,6 +146,11 @@ public:
         DEFINE_STUCT_FIELD(uint64_t, tHkWk_);
         DEFINE_STUCT_FIELD(uint64_t, tDkHkWk_);
 
+        DEFINE_STUCT_FIELD(uint32_t, tHd_);
+        DEFINE_STUCT_FIELD(uint32_t, tWd_);
+        DEFINE_STUCT_FIELD(uint32_t, tWp_);
+        DEFINE_STUCT_FIELD(uint32_t, tBackpropPadDown_);
+
         DEFINE_STUCT_FIELD(bool, enableSplitK_);
         DEFINE_STUCT_FIELD(bool, useUbAccumForSplitK_);
         DEFINE_STUCT_FIELD(bool, isLastKSegment_);
