@@ -32,6 +32,7 @@
 #include "../mat_mul_v3/arch35/mat_mul_fixpipe_opti_basic_cmct.h"      // 3510独有,低阶API实现,FixpipeOpti模板
 #include "../mat_mul_v3/arch35/mat_mul_input_k_eq_zero_clear_output.h" // 3510独有,K=0清零输出
 #include "./arch35/fused_mat_mul_input_k_eq_zero_copy_x3.h"            // 3510 K=0 add returns x3
+#include "./arch35/fused_matmul_v2_asw_basic.h"                       // v2 BMM scale/add epilogue
 #endif
 
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
@@ -221,8 +222,9 @@ __aicore__ inline void FusedMatMulKEqZeroMul(GM_ADDR biasGM, GM_ADDR yGM, GM_ADD
 #endif
 template <int8_t API_LEVEL, int8_t TRANS_MODEL, int8_t BATCH_ITER_MODEL, int8_t MODEL, int8_t FULL_LOAD,
           int8_t L0C2OUT_MODEL, int8_t OPTYPE, int8_t INNER_PRECISE>
-__global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM, GM_ADDR yGM,
-                                         GM_ADDR workspaceGM, GM_ADDR tilingGM)
+__global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM,
+                                         GM_ADDR alphaGM, GM_ADDR betaGM, GM_ADDR yGM, GM_ADDR workspaceGM,
+                                         GM_ADDR tilingGM)
 {
     AscendC::InitSocState();
     __gm__ uint8_t* user = AscendC::GetUserWorkspace(workspaceGM);
@@ -232,6 +234,13 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
     using aLayout = std::conditional_t<aTran, layout::ColumnMajor, layout::RowMajor>;
     using bLayout = std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    constexpr bool isFmmWithScaleAdd = OPTYPE == F_OPTYPE_FMM_WITH_SCALE_ADD;
+    if constexpr (isFmmWithScaleAdd) {
+        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
+        FusedMatMulAdvanced::FusedMatMulV2AswBasicKernel<DTYPE_X1>(
+            x1GM, x2GM, x3GM, alphaGM, betaGM, yGM, workspaceGM, tilingData);
+        return;
+    } else {
     REGISTER_TILING_DEFAULT(FusedMatMulTilingData);
     if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL) { // 基础API
         if constexpr (OPTYPE == F_OPTYPE_NONE) {      // opType=empty
@@ -778,6 +787,7 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
             GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
             MatmulV3Advanced::MatMulInputKEqZeroClearOutput(biasGM, yGM, tilingData);
         }
+    }
     }
 #endif
 
