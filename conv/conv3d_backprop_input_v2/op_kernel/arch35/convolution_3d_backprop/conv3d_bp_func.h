@@ -612,6 +612,7 @@ static __aicore__ inline void Compute(Intf* self)
 template <class Intf>
 static __aicore__ inline void UpdateCurHoSize(Intf* self)
 {
+    const auto* tiling = self->ctx.tiling_;
     // 要从当前核hoStartIdx开始算，普通场景可以跨行，要从GM起点开始计算
     uint32_t curWi = self->ctx.tWi_;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
@@ -633,11 +634,11 @@ static __aicore__ inline void UpdateCurHoSize(Intf* self)
     uint32_t endHoIdx = 0;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
         self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.tBackpropPadUp_;
-        endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.tHk_ - 1) * self->ctx.tiling_->dilationH);
+        endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.tHk_ - 1) * tiling->dilationH);
     } else {
         self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.curBackPropPadUp_;
         endHoIdx = self->ctx.curHoIdx_ +
-                   (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) * self->ctx.tiling_->dilationH);
+                   (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) * tiling->dilationH);
     }
     UpdateCurHoSizeCore<Intf>(self, endHoIdx);
 }
@@ -718,12 +719,12 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf* self)
 template <class Intf>
 static __aicore__ inline void UpdateL1ComputeInfo(Intf* self)
 {
+    const auto* tiling = self->ctx.tiling_;
     self->ctx.baseUseM_ = (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tBaseM_;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-        uint32_t Hd = (self->ctx.tHk_ - 1) * self->ctx.tiling_->dilationH + 1;
-        uint32_t Wd = (self->ctx.tWk_ - 1) * self->ctx.tiling_->dilationW + 1;
-        // load3d指令的padList[3]固定为255
-        uint32_t backpropPadDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown : 255;
+        uint32_t Hd = (self->ctx.tHk_ - 1) * tiling->dilationH + 1;
+        uint32_t Wd = (self->ctx.tWk_ - 1) * tiling->dilationW + 1;
+        uint32_t backpropPadDown = tiling->backpropPadDown > 255 ? tiling->backpropPadDown : 255;
         uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tBackpropPadUp_ + backpropPadDown;
         uint32_t Wp = (self->ctx.tWo_ - 1) * self->ctx.tStrideW_ + 1 +
                       self->ctx.tBpPadLeft_ + self->ctx.tBpPadRight_;
