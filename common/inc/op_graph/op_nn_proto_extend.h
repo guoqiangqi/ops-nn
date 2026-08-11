@@ -477,14 +477,6 @@ REG_OP(AdaptiveMaxPool2d)
      * @par Third-party framework compatibility
      * @li Compatible with ONNX's Celu operator
      */
-    REG_OP(Celu)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .ATTR(alpha1, Float, 1.0)
-    .ATTR(alpha2, Float, 1.0)
-    .ATTR(alpha3, Float, 1.0)
-    .OP_END_FACTORY_REG(Celu)
-
     /**
      * @brief Computes a 2D deformable convolution given 4D "x", "filter" and
      *  "offsets" tensors.
