@@ -23,13 +23,15 @@ namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
 
 constexpr int64_t TRANS_ADDR_LEN = 16;
-constexpr int64_t BUFFER_NUM = 2;
+constexpr int64_t BUFFER_NUM = 1;
 constexpr int64_t KERNEL_SIZE_MAX = 256;
 constexpr int64_t HIGH_THRESHOLD = 128;
 constexpr int64_t WINSIZE_THRESHOLD = 16;
 constexpr int64_t INPUTW_FLOAT_THRESHOLD = 8;
 constexpr int64_t INPUTW_BFLOAT_THRESHOLD = 16;
 constexpr int64_t LIMIT = 1;
+constexpr int64_t KERNEL_SIZE_SMALL_FP32 = 4;
+constexpr int64_t KERNEL_SIZE_SMALL_FP16 = 7;
 constexpr int64_t NC_SEARCH_MAX = 256;
 constexpr int64_t SEARCH_DHW_SIZE_LIMIT = 200000;
 
@@ -135,6 +137,13 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
     if (kernelD * kernelH * kernelW >= KERNEL_SIZE_MAX || baseData.inputNCSize < HIGH_THRESHOLD ||
         gradInputW * gradInputH * gradInputD < WINSIZE_THRESHOLD) {
+        return false;
+    }
+
+    const int64_t kernelSizeSmall = (inputData.inputDtype == ge::DT_FLOAT) ? KERNEL_SIZE_SMALL_FP32 :
+                                                                             KERNEL_SIZE_SMALL_FP16;
+    if (gradInputW > gradOutputW && gradOutputD > gradInputD && gradOutputH > gradInputH &&
+        kernelD * kernelH * kernelW <= kernelSizeSmall) {
         return false;
     }
 
@@ -343,10 +352,12 @@ long double AdaptiveAvgPool3dGradTilingSmallKernel::EvalTilingCandidate(
     return cost;
 }
 
-long double AdaptiveAvgPool3dGradTilingSmallKernel::AddCostPenalties(
-    long double cost, int64_t highAxisInner, int64_t highAxisOuter, int64_t highAxisTail, int64_t dOutputInner,
-    int64_t hOutputInner, int64_t wOutputInner, int64_t blockNum, int64_t computeVl, int64_t normalCoreProcessNum,
-    int64_t oneBlockWork)
+long double AdaptiveAvgPool3dGradTilingSmallKernel::AddCostPenalties(long double cost, int64_t highAxisInner,
+                                                                     int64_t highAxisOuter, int64_t highAxisTail,
+                                                                     int64_t dOutputInner, int64_t hOutputInner,
+                                                                     int64_t wOutputInner, int64_t blockNum,
+                                                                     int64_t computeVl, int64_t normalCoreProcessNum,
+                                                                     int64_t oneBlockWork)
 {
     if (highAxisOuter > 1 && highAxisTail < computeVl) {
         if (highAxisOuter >= HIGH_AXIS_TAIL_OPT_THRESHOLD && gradInputW > gradOutputW) {

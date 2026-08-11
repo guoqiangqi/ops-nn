@@ -25,6 +25,8 @@ static constexpr int64_t UB_RESVERVED_SIZE = 1024;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t MIN_DATA_SIZE = 1024;
 static constexpr int64_t ALIGN_LENTH = 512;
+constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
+constexpr int64_t MAX_INT32 = 2147483647;
 
 bool AdaptiveAvgPool3dGradTilingKsizeOne::IsCapable()
 {
@@ -40,8 +42,9 @@ bool AdaptiveAvgPool3dGradTilingKsizeOne::IsCapable()
 
 uint64_t AdaptiveAvgPool3dGradTilingKsizeOne::GetTilingKey() const
 {
-    uint32_t idxDtype = TPL_INT32;
-    uint32_t isChannelLast = (inputData.inputFormat == ge::Format::FORMAT_NDHWC) ? 1 : 0;
+    int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
+    uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
+    uint32_t isChannelLast = 0;
     return GET_TPL_TILING_KEY(TPL_KSIZE_ONE_KERNEL, idxDtype, isChannelLast);
 }
 
@@ -84,7 +87,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingKsizeOne::GetWorkspaceSize()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = 16 * 1024 * 1024;
+    workspaces[0] = WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 
