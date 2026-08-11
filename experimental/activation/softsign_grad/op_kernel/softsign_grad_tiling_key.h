@@ -18,11 +18,12 @@
  * \brief SoftsignGrad Tiling 模板参数定义
  *
  * 模板参数:
- *   - D_T: 数据类型 (FP16 / FP32 / BF16)
  *   - BUFFER_MODE: 缓冲模式 (0=单缓冲, 1=双缓冲)
  *
- * 全量覆盖（迭代三完成）：6 个 TilingKey 组合
- *   - FP16 单/双缓冲 + FP32 单/双缓冲 + BF16 单/双缓冲
+ * dtype 由 def 文件 .DataType(...) 声明驱动，构建系统通过 DTYPE_GRADIENTS 宏
+ * 自动展开为 half/float/bfloat16_t，TilingKey 不再编码 dtype 维度。
+ *
+ * TilingKey 组合：2 个 (单/双缓冲)
  */
 
 #ifndef __SOFTSIGN_GRAD_TILING_KEY_H__
@@ -31,18 +32,9 @@
 #include "ascendc/host_api/tiling/template_argument.h"
 
 ASCENDC_TPL_ARGS_DECL(SoftsignGrad,
-                      ASCENDC_TPL_DATATYPE_DECL(D_T, C_DT_FLOAT16, C_DT_FLOAT, C_DT_BF16, ASCENDC_TPL_INPUT(0)),
                       ASCENDC_TPL_UINT_DECL(BUFFER_MODE, 8, ASCENDC_TPL_UI_LIST, 0, 1));
 
 ASCENDC_TPL_SEL(
-    // FP16: 单缓冲 + 双缓冲（迭代二启用双缓冲）
-    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T, C_DT_FLOAT16),
-                         ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)),
-    // FP32: 单缓冲 + 双缓冲（迭代二启用）
-    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T, C_DT_FLOAT),
-                         ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)),
-    // BF16: 单缓冲 + 双缓冲（迭代三完成全量覆盖）
-    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T, C_DT_BF16),
-                         ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)), );
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(BUFFER_MODE, ASCENDC_TPL_UI_LIST, 0, 1)), );
 
 #endif

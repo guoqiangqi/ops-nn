@@ -20,9 +20,10 @@
  * Tiling 策略：
  *   - 按总元素数均匀切分到多核
  *   - 每个核按 ubFactor 分块处理
- *   - 通过 TilingKey (dtype + bufferMode) 选择不同 Kernel 模板
+ *   - 通过 TilingKey (bufferMode) 选择不同 Kernel 模板
  *
- * 全量覆盖（迭代三完成）：支持 FP16/FP32/BF16 x 单/双缓冲（6 个 TilingKey 组合）
+ * dtype 由 def 文件 .DataType(...) 声明驱动，TilingKey 不编码 dtype 维度。
+ * TilingKey 组合：2 个 (单/双缓冲) × 3 种 dtype (由 def 展开) = 6 个编译变体
  *   - 双缓冲在 totalNum > MIN_SPLIT_THRESHOLD 时自动启用
  *   - bufferNum 按 dtype 路径精确计算
  */
@@ -187,9 +188,8 @@ static ge::graphStatus SoftsignGradTilingFunc(gert::TilingContext* context)
 
     // 5、设置 TilingKey
     // 参数顺序与 softsign_grad_tiling_key.h 中 ASCENDC_TPL_ARGS_DECL 一致
-    // 映射到 softsign_grad_arch35.cpp 中 kernel 模板参数：softsign_grad<D_T, BUFFER_MODE>
-    uint32_t dType = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dType, useDoubleBuffer);
+    // dtype 由 def 文件 .DataType(...) 驱动，TilingKey 仅编码 BUFFER_MODE
+    ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
 
     return ge::GRAPH_SUCCESS;
 }

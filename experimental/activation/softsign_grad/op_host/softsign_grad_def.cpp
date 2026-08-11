@@ -19,8 +19,8 @@
  *
  * 数学公式: output = gradients / (1 + |features|)^2
  *
- * 迭代一目标：单 TilingKey 骨架 (D_T=half, BUFFER_MODE=0)
- *            预埋多 dtype/多缓冲骨架，后续迭代扩展
+ * dtype 声明：FP16 / FP32 / BF16，由 .DataType(...) 驱动，
+ * 构建系统自动通过 DTYPE_GRADIENTS 宏注入 kernel 模板。
  */
 #include "register/op_def_registry.h"
 
