@@ -29,6 +29,23 @@ static constexpr int64_t MIN_THREAD_NUM = 512;
 // per-shape oracle, against +16.6% for always-1024. The optimum is flat from
 // 256 to 1536, so this is not tuned to the sample.
 static constexpr int64_t SMALL_SPATIAL_THRESHOLD = 512;
+// Exception to the rule above. When the full-resolution tensor is only a handful
+// of points wide but each of those points accumulates a long run of gradients,
+// the wider block stops helping: the extra threads have no independent output
+// elements to work on (the element count is carried by NC, and consecutive
+// elements within one NC slice all gather from the same narrow region), so they
+// pile onto the same cache lines instead of adding parallelism, while each
+// thread still walks its own long reduction. Halving the block width cuts that
+// contention without costing occupancy, because the reduction depth already
+// keeps every thread busy.
+//
+// Both bounds have to be present. Narrow-and-shallow shapes (the common
+// outSpatial < 8 case, with a reduction volume of 1 or 2) are latency-bound and
+// still want the wider block, and deep reductions on wider tensors (outSpatial
+// in the hundreds) have enough independent elements that the wider block wins
+// again. Only the narrow-and-deep corner inverts.
+static constexpr int64_t TINY_SPATIAL_THRESHOLD = 4;
+static constexpr int64_t DEEP_REDUCE_THRESHOLD = 64;
 const int64_t MAX_INT32 = 2147483647;
 
 bool AdaptiveAvgPool3dGradTilingSimt::IsCapable() { return true; }
@@ -36,6 +53,19 @@ bool AdaptiveAvgPool3dGradTilingSimt::IsCapable() { return true; }
 int64_t AdaptiveAvgPool3dGradTilingSimt::GetSimtThreadNum() const
 {
     const int64_t outSpatial = inputData.dX * inputData.hX * inputData.wX;
+    // Gradient points accumulated per output element: the product of the
+    // per-axis upsampling ratios. Axes that do not upsample contribute 1.
+    const int64_t reduceD =
+        (inputData.dGrad > inputData.dX) ? Ops::Base::CeilDiv(inputData.dGrad, inputData.dX) : 1;
+    const int64_t reduceH =
+        (inputData.hGrad > inputData.hX) ? Ops::Base::CeilDiv(inputData.hGrad, inputData.hX) : 1;
+    const int64_t reduceW =
+        (inputData.wGrad > inputData.wX) ? Ops::Base::CeilDiv(inputData.wGrad, inputData.wX) : 1;
+    const int64_t reduceVolume = reduceD * reduceH * reduceW;
+
+    if (outSpatial < TINY_SPATIAL_THRESHOLD && reduceVolume >= DEEP_REDUCE_THRESHOLD) {
+        return MIN_THREAD_NUM;
+    }
     return (outSpatial < SMALL_SPATIAL_THRESHOLD) ? MAX_THREAD_NUM : MIN_THREAD_NUM;
 }
 
