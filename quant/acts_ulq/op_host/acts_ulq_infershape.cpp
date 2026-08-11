@@ -71,7 +71,6 @@ static ge::graphStatus InferShape4ActsUlq(gert::InferShapeContext* context)
         *output_shape = out_shape;
     }
 
-    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld", out_shape.GetDimNum());
     return ge::GRAPH_SUCCESS;
 }
 
