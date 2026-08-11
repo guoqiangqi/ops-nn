@@ -1,3 +1,15 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include <acl/acl.h>
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -23,12 +35,8 @@
 // ops_proto_legacy.h in this CANN release, so keep its tiny construction class
 // test-local instead of including the duplicate-heavy compatibility header.
 namespace ge {
-REG_OP(Data)
-    .INPUT(x, TensorType::ALL())
-    .OUTPUT(y, TensorType::ALL())
-    .ATTR(index, Int, 0)
-    .OP_END_FACTORY_REG(Data)
-}  // namespace ge
+REG_OP(Data).INPUT(x, TensorType::ALL()).OUTPUT(y, TensorType::ALL()).ATTR(index, Int, 0).OP_END_FACTORY_REG(Data)
+} // namespace ge
 
 namespace {
 
@@ -72,7 +80,7 @@ struct GraphBundle {
     std::string node;
 };
 
-std::vector<std::string> Split(const std::string &text, char delimiter)
+std::vector<std::string> Split(const std::string& text, char delimiter)
 {
     std::vector<std::string> fields;
     std::stringstream stream(text);
@@ -86,7 +94,7 @@ std::vector<std::string> Split(const std::string &text, char delimiter)
     return fields;
 }
 
-bool LoadCases(const std::string &path, std::vector<CaseDef> &cases)
+bool LoadCases(const std::string& path, std::vector<CaseDef>& cases)
 {
     std::ifstream input(path);
     if (!input.is_open()) {
@@ -97,8 +105,8 @@ bool LoadCases(const std::string &path, std::vector<CaseDef> &cases)
     if (!std::getline(input, line)) {
         return false;
     }
-    const std::string expectedHeader =
-        "id\tcategory\tmode\tcapabilities\tdtype\tinput_format\tgraph_shape\tfeed_shapes\tpattern\texpectation\tacceptance";
+    const std::string expectedHeader = "id\tcategory\tmode\tcapabilities\tdtype\tinput_format\tgraph_shape\tfeed_"
+                                       "shapes\tpattern\texpectation\tacceptance";
     if (line != expectedHeader) {
         std::fprintf(stderr, "GEIR-INFRA manifest=%s reason=bad_header value=FAIL\n", path.c_str());
         return false;
@@ -110,18 +118,18 @@ bool LoadCases(const std::string &path, std::vector<CaseDef> &cases)
         }
         const auto fields = Split(line, '\t');
         if (fields.size() != 11U || fields[0].empty() || ids[fields[0]]) {
-            std::fprintf(stderr, "GEIR-INFRA manifest=%s reason=bad_or_duplicate_row row=%s value=FAIL\n",
-                         path.c_str(), line.c_str());
+            std::fprintf(stderr, "GEIR-INFRA manifest=%s reason=bad_or_duplicate_row row=%s value=FAIL\n", path.c_str(),
+                         line.c_str());
             return false;
         }
         ids[fields[0]] = true;
-        cases.push_back({fields[0], fields[1], fields[2], fields[3], fields[4], fields[5],
-                         fields[6], fields[7], fields[8], fields[9], fields[10]});
+        cases.push_back({fields[0], fields[1], fields[2], fields[3], fields[4], fields[5], fields[6], fields[7],
+                         fields[8], fields[9], fields[10]});
     }
     return !cases.empty();
 }
 
-std::vector<int64_t> ParseShape(const std::string &text)
+std::vector<int64_t> ParseShape(const std::string& text)
 {
     if (text == "UNKNOWN_RANK") {
         return ge::UNKNOWN_RANK;
@@ -134,13 +142,13 @@ std::vector<int64_t> ParseShape(const std::string &text)
         return {};
     }
     std::vector<int64_t> dims;
-    for (const auto &field : Split(inner, ',')) {
+    for (const auto& field : Split(inner, ',')) {
         dims.push_back(std::stoll(field));
     }
     return dims;
 }
 
-std::string ShapeString(const std::vector<int64_t> &dims)
+std::string ShapeString(const std::vector<int64_t>& dims)
 {
     if (dims == ge::UNKNOWN_RANK) {
         return "UNKNOWN_RANK";
@@ -157,12 +165,9 @@ std::string ShapeString(const std::vector<int64_t> &dims)
     return out.str();
 }
 
-std::string ShapeString(const ge::Shape &shape)
-{
-    return ShapeString(shape.GetDims());
-}
+std::string ShapeString(const ge::Shape& shape) { return ShapeString(shape.GetDims()); }
 
-size_t Numel(const std::vector<int64_t> &shape)
+size_t Numel(const std::vector<int64_t>& shape)
 {
     if (shape.empty()) {
         return 1U;
@@ -177,7 +182,7 @@ size_t Numel(const std::vector<int64_t> &shape)
     return count;
 }
 
-ge::DataType ParseDtype(const std::string &dtype)
+ge::DataType ParseDtype(const std::string& dtype)
 {
     if (dtype == "F16") {
         return ge::DT_FLOAT16;
@@ -191,7 +196,7 @@ ge::DataType ParseDtype(const std::string &dtype)
     return ge::DT_FLOAT;
 }
 
-const char *DtypeName(ge::DataType dtype)
+const char* DtypeName(ge::DataType dtype)
 {
     switch (dtype) {
         case ge::DT_FLOAT16:
@@ -209,12 +214,9 @@ const char *DtypeName(ge::DataType dtype)
     }
 }
 
-ge::Format ParseFormat(const std::string &format)
-{
-    return format == "NHWC" ? ge::FORMAT_NHWC : ge::FORMAT_NCHW;
-}
+ge::Format ParseFormat(const std::string& format) { return format == "NHWC" ? ge::FORMAT_NHWC : ge::FORMAT_NCHW; }
 
-const char *FormatName(ge::Format format)
+const char* FormatName(ge::Format format)
 {
     if (format == ge::FORMAT_ND) {
         return "ND";
@@ -228,44 +230,67 @@ const char *FormatName(ge::Format format)
     return "OTHER";
 }
 
-uint16_t FloatToHalfBits(float value)
+uint32_t RoundRightShiftToEven(uint32_t value, uint32_t shift)
+{
+    const uint32_t truncated = value >> shift;
+    const uint32_t remainder = value & ((1U << shift) - 1U);
+    const uint32_t halfway = 1U << (shift - 1U);
+    return truncated + static_cast<uint32_t>(remainder > halfway || (remainder == halfway && (truncated & 1U) != 0U));
+}
+
+aclFloat16 FloatToFloat16(float value)
 {
     uint32_t bits = 0U;
     std::memcpy(&bits, &value, sizeof(bits));
-    const uint32_t sign = (bits >> 31U) & 1U;
+    const uint32_t sign = (bits >> 16U) & 0x8000U;
     const uint32_t exponent = (bits >> 23U) & 0xFFU;
     const uint32_t mantissa = bits & 0x7FFFFFU;
     if (exponent == 0xFFU) {
-        return static_cast<uint16_t>((sign << 15U) | 0x7C00U |
-                                     (mantissa == 0U ? 0U : 0x0200U));
+        return static_cast<aclFloat16>(sign | 0x7C00U | (mantissa == 0U ? 0U : 0x0200U));
     }
-    const int32_t halfExponent =
-        static_cast<int32_t>(exponent) - 127 + 15;
+    if (exponent == 0U) {
+        return static_cast<aclFloat16>(sign);
+    }
+
+    int32_t halfExponent = static_cast<int32_t>(exponent) - 127 + 15;
     if (halfExponent <= 0) {
-        return static_cast<uint16_t>(sign << 15U);
+        if (halfExponent < -10) {
+            return static_cast<aclFloat16>(sign);
+        }
+        const uint32_t rounded = RoundRightShiftToEven(mantissa | 0x800000U, 14U - halfExponent);
+        return static_cast<aclFloat16>(sign | rounded);
     }
     if (halfExponent >= 31) {
-        return static_cast<uint16_t>((sign << 15U) | 0x7C00U);
+        return static_cast<aclFloat16>(sign | 0x7C00U);
     }
-    uint16_t result = static_cast<uint16_t>(
-        (sign << 15U) |
-        (static_cast<uint32_t>(halfExponent) << 10U) |
-        (mantissa >> 13U));
-    const uint32_t remainder = mantissa & 0x1FFFU;
-    if (remainder > 0x1000U ||
-        (remainder == 0x1000U && (result & 1U) != 0U)) {
-        ++result;
+
+    uint32_t roundedMantissa = RoundRightShiftToEven(mantissa, 13U);
+    if (roundedMantissa == 0x400U) {
+        roundedMantissa = 0U;
+        ++halfExponent;
+        if (halfExponent >= 31) {
+            return static_cast<aclFloat16>(sign | 0x7C00U);
+        }
     }
-    return result;
+    return static_cast<aclFloat16>(sign | (static_cast<uint32_t>(halfExponent) << 10U) | roundedMantissa);
 }
 
-float HalfBitsToFloat(uint16_t value)
+float Float16ToFloat(aclFloat16 value)
 {
-    const uint32_t sign = (value >> 15U) & 1U;
-    const uint32_t exponent = (value >> 10U) & 0x1FU;
-    const uint32_t mantissa = value & 0x03FFU;
-    uint32_t bits = sign << 31U;
-    if (exponent == 0x1FU) {
+    const uint32_t sign = (static_cast<uint32_t>(value) & 0x8000U) << 16U;
+    uint32_t exponent = (static_cast<uint32_t>(value) >> 10U) & 0x1FU;
+    uint32_t mantissa = static_cast<uint32_t>(value) & 0x03FFU;
+    uint32_t bits = sign;
+    if (exponent == 0U && mantissa != 0U) {
+        int32_t normalizedExponent = -14;
+        while ((mantissa & 0x0400U) == 0U) {
+            mantissa <<= 1U;
+            --normalizedExponent;
+        }
+        mantissa &= 0x03FFU;
+        bits |= static_cast<uint32_t>(normalizedExponent + 127) << 23U;
+        bits |= mantissa << 13U;
+    } else if (exponent == 0x1FU) {
         bits |= 0x7F800000U | (mantissa << 13U);
     } else if (exponent != 0U) {
         bits |= (exponent - 15U + 127U) << 23U;
@@ -292,7 +317,7 @@ float Bfloat16ToFloat(uint16_t value)
     return result;
 }
 
-std::vector<float> GenerateValues(const std::vector<int64_t> &shape, const std::string &pattern)
+std::vector<float> GenerateValues(const std::vector<int64_t>& shape, const std::string& pattern)
 {
     const size_t count = Numel(shape);
     std::vector<float> values(count, 0.0F);
@@ -345,19 +370,19 @@ std::vector<float> GenerateValues(const std::vector<int64_t> &shape, const std::
     return values;
 }
 
-InputData MakeInput(const CaseDef &test, const std::vector<int64_t> &shape)
+InputData MakeInput(const CaseDef& test, const std::vector<int64_t>& shape)
 {
     const ge::DataType dtype = ParseDtype(test.dtype);
     std::vector<float> source = GenerateValues(shape, test.pattern);
     std::vector<uint8_t> bytes;
     std::vector<float> quantized(source.size());
     if (dtype == ge::DT_FLOAT16) {
-        std::vector<uint16_t> raw(source.size());
+        std::vector<aclFloat16> raw(source.size());
         for (size_t i = 0; i < source.size(); ++i) {
-            raw[i] = FloatToHalfBits(source[i]);
-            quantized[i] = HalfBitsToFloat(raw[i]);
+            raw[i] = FloatToFloat16(source[i]);
+            quantized[i] = Float16ToFloat(raw[i]);
         }
-        bytes.resize(raw.size() * sizeof(uint16_t));
+        bytes.resize(raw.size() * sizeof(aclFloat16));
         if (!bytes.empty()) {
             std::memcpy(bytes.data(), raw.data(), bytes.size());
         }
@@ -395,7 +420,7 @@ InputData MakeInput(const CaseDef &test, const std::vector<int64_t> &shape)
     return {ge::Tensor(desc, bytes), std::move(quantized)};
 }
 
-Expected ComputeExpected(const std::vector<float> &input, const std::vector<int64_t> &shape)
+Expected ComputeExpected(const std::vector<float>& input, const std::vector<int64_t>& shape)
 {
     Expected expected;
     if (shape.size() != 4U || shape[1] < 0) {
@@ -422,7 +447,7 @@ Expected ComputeExpected(const std::vector<float> &input, const std::vector<int6
     return expected;
 }
 
-bool Close(float actual, float expected, float &absoluteError)
+bool Close(float actual, float expected, float& absoluteError)
 {
     if (std::isnan(expected)) {
         return std::isnan(actual);
@@ -437,7 +462,7 @@ bool Close(float actual, float expected, float &absoluteError)
     return absoluteError <= kAtol + kRtol * std::fabs(expected);
 }
 
-std::string OutputShapes(const std::vector<ge::Tensor> &outputs)
+std::string OutputShapes(const std::vector<ge::Tensor>& outputs)
 {
     if (outputs.size() != 2U) {
         return "COUNT_" + std::to_string(outputs.size());
@@ -446,7 +471,7 @@ std::string OutputShapes(const std::vector<ge::Tensor> &outputs)
            ShapeString(outputs[1].GetTensorDesc().GetShape()) + "}";
 }
 
-std::string OutputDtypes(const std::vector<ge::Tensor> &outputs)
+std::string OutputDtypes(const std::vector<ge::Tensor>& outputs)
 {
     if (outputs.size() != 2U) {
         return "COUNT_" + std::to_string(outputs.size());
@@ -455,7 +480,7 @@ std::string OutputDtypes(const std::vector<ge::Tensor> &outputs)
            DtypeName(outputs[1].GetTensorDesc().GetDataType()) + "}";
 }
 
-std::string OutputFormats(const std::vector<ge::Tensor> &outputs)
+std::string OutputFormats(const std::vector<ge::Tensor>& outputs)
 {
     if (outputs.size() != 2U) {
         return "COUNT_" + std::to_string(outputs.size());
@@ -464,9 +489,8 @@ std::string OutputFormats(const std::vector<ge::Tensor> &outputs)
            FormatName(outputs[1].GetTensorDesc().GetFormat()) + "}";
 }
 
-Observed ValidateOutputs(const CaseDef &test, const std::vector<int64_t> &feedShape,
-                         const Expected &expected, const std::vector<ge::Tensor> &outputs,
-                         std::string &maxErrors, std::string &actualNumel)
+Observed ValidateOutputs(const CaseDef& test, const std::vector<int64_t>& feedShape, const Expected& expected,
+                         const std::vector<ge::Tensor>& outputs, std::string& maxErrors, std::string& actualNumel)
 {
     Observed observed;
     if (outputs.size() != 2U || feedShape.size() != 4U) {
@@ -477,7 +501,7 @@ Observed ValidateOutputs(const CaseDef &test, const std::vector<int64_t> &feedSh
     const int64_t channel = feedShape[1];
     const std::vector<int64_t> expectedShape = {channel};
     bool metadataPass = true;
-    for (const auto &output : outputs) {
+    for (const auto& output : outputs) {
         const ge::TensorDesc desc = output.GetTensorDesc();
         metadataPass = metadataPass && desc.GetShape().GetDims() == expectedShape;
         metadataPass = metadataPass && desc.GetDataType() == ge::DT_FLOAT;
@@ -525,17 +549,14 @@ Observed ValidateOutputs(const CaseDef &test, const std::vector<int64_t> &feedSh
     return observed;
 }
 
-bool IsUnknownRank(const ge::TensorDesc &desc)
-{
-    return desc.GetShape().GetDims() == ge::UNKNOWN_RANK;
-}
+bool IsUnknownRank(const ge::TensorDesc& desc) { return desc.GetShape().GetDims() == ge::UNKNOWN_RANK; }
 
-bool PrintAndCheckShapeInit(const std::string &caseId, const GraphBundle &bundle)
+bool PrintAndCheckShapeInit(const std::string& caseId, const GraphBundle& bundle)
 {
     const ge::TensorDesc sumDesc = bundle.reduce.GetOutputDescByName("sum");
     const ge::TensorDesc squareDesc = bundle.reduce.GetOutputDescByName("square_sum");
-    const bool valid = IsUnknownRank(sumDesc) && IsUnknownRank(squareDesc) &&
-                       sumDesc.GetDataType() == ge::DT_FLOAT && squareDesc.GetDataType() == ge::DT_FLOAT;
+    const bool valid = IsUnknownRank(sumDesc) && IsUnknownRank(squareDesc) && sumDesc.GetDataType() == ge::DT_FLOAT &&
+                       squareDesc.GetDataType() == ge::DT_FLOAT;
     std::printf("SHAPE-INIT case=%s outputs={sum:{shape:%s,dtype:%s},square_sum:{shape:%s,dtype:%s}} value=%s\n",
                 caseId.c_str(), ShapeString(sumDesc.GetShape()).c_str(), DtypeName(sumDesc.GetDataType()),
                 ShapeString(squareDesc.GetShape()).c_str(), DtypeName(squareDesc.GetDataType()),
@@ -543,7 +564,7 @@ bool PrintAndCheckShapeInit(const std::string &caseId, const GraphBundle &bundle
     return valid;
 }
 
-GraphBundle BuildGraph(const CaseDef &test)
+GraphBundle BuildGraph(const CaseDef& test)
 {
     GraphBundle bundle;
     bundle.node = test.id == "route-target" ? "bn_training_reduce_route" : "bn_training_reduce_" + test.id;
@@ -554,8 +575,8 @@ GraphBundle BuildGraph(const CaseDef &test)
     reduce.update_output_desc_square_sum(outDesc);
 
     std::vector<ge::Operator> inputs;
-    const std::vector<int64_t> graphShape =
-        test.mode == "missing-input" ? std::vector<int64_t>{1, 1, 1, 1} : ParseShape(test.graphShape);
+    const std::vector<int64_t> graphShape = test.mode == "missing-input" ? std::vector<int64_t>{1, 1, 1, 1} :
+                                                                           ParseShape(test.graphShape);
     ge::TensorDesc xDesc(ge::Shape(graphShape), ParseFormat(test.inputFormat), ParseDtype(test.dtype));
     xDesc.SetRealDimCnt(graphShape == ge::UNKNOWN_RANK ? 0 : static_cast<int64_t>(graphShape.size()));
     auto data = ge::op::Data((bundle.node + "_x").c_str()).set_attr_index(0);
@@ -575,7 +596,7 @@ GraphBundle BuildGraph(const CaseDef &test)
     return bundle;
 }
 
-const char *GraphMode(const CaseDef &test)
+const char* GraphMode(const CaseDef& test)
 {
     return test.mode == "dynamic" || test.mode == "unknown-rank" ? "dynamic" : "static";
 }
@@ -585,9 +606,9 @@ std::string Sanitize(std::string text)
     if (text.size() > 160U) {
         text.resize(160U);
     }
-    for (char &ch : text) {
-        const bool safe = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-                          (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == '.';
+    for (char& ch : text) {
+        const bool safe = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+                          ch == '_' || ch == '-' || ch == '.';
         if (!safe) {
             ch = '_';
         }
@@ -601,12 +622,11 @@ std::string CurrentError()
     return message.GetString() == nullptr ? "NONE" : Sanitize(message.GetString());
 }
 
-std::string ClassifyError(const std::string &raw)
+std::string ClassifyError(const std::string& raw)
 {
     std::string lower = raw;
-    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::tolower(ch));
-    });
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
     if (lower.find("dtype") != std::string::npos || lower.find("data_type") != std::string::npos ||
         lower.find("datatype") != std::string::npos) {
         return "dtype_not_supported";
@@ -623,9 +643,9 @@ std::string ClassifyError(const std::string &raw)
     return "unclassified";
 }
 
-Observed RunPositiveFeed(ge::Session &session, uint32_t gid, const CaseDef &test, const GraphBundle &bundle,
-                         const std::vector<int64_t> &feedShape, const std::string &feedLabel,
-                         const std::string &runMode, bool &runCompleted)
+Observed RunPositiveFeed(ge::Session& session, uint32_t gid, const CaseDef& test, const GraphBundle& bundle,
+                         const std::vector<int64_t>& feedShape, const std::string& feedLabel,
+                         const std::string& runMode, bool& runCompleted)
 {
     const InputData input = MakeInput(test, feedShape);
     const Expected expected = ComputeExpected(input.quantized, feedShape);
@@ -640,18 +660,17 @@ Observed RunPositiveFeed(ge::Session &session, uint32_t gid, const CaseDef &test
     }
     const std::string runError = runCompleted ? "NONE" : CurrentError();
     const int64_t channel = feedShape.size() == 4U ? feedShape[1] : -1;
-    std::printf(
-        "GRAPH-RUN mode=%s case=%s node=%s gid=%u feed=%s expected_shape={[%ld],[%ld]} actual_shape=%s "
-        "expected_dtype={FLOAT32,FLOAT32} actual_dtype=%s expected_format={ND,ND} actual_format=%s "
-        "expected_numel={%ld,%ld} actual_numel=%s max_abs=%s rtol=%.1e atol=%.1e status=%u error=%s value=%s\n",
-        runMode.c_str(), feedLabel.c_str(), bundle.node.c_str(), gid, ShapeString(feedShape).c_str(), channel,
-        channel, OutputShapes(outputs).c_str(), OutputDtypes(outputs).c_str(), OutputFormats(outputs).c_str(), channel,
-        channel, actualNumel.c_str(), maxErrors.c_str(), kRtol, kAtol, status, runError.c_str(),
-        observed.valuePass ? "PASS" : "FAIL");
+    std::printf("GRAPH-RUN mode=%s case=%s node=%s gid=%u feed=%s expected_shape={[%ld],[%ld]} actual_shape=%s "
+                "expected_dtype={FLOAT32,FLOAT32} actual_dtype=%s expected_format={ND,ND} actual_format=%s "
+                "expected_numel={%ld,%ld} actual_numel=%s max_abs=%s rtol=%.1e atol=%.1e status=%u error=%s value=%s\n",
+                runMode.c_str(), feedLabel.c_str(), bundle.node.c_str(), gid, ShapeString(feedShape).c_str(), channel,
+                channel, OutputShapes(outputs).c_str(), OutputDtypes(outputs).c_str(), OutputFormats(outputs).c_str(),
+                channel, channel, actualNumel.c_str(), maxErrors.c_str(), kRtol, kAtol, status, runError.c_str(),
+                observed.valuePass ? "PASS" : "FAIL");
     return observed;
 }
 
-bool CheckPartitionInvariant(const Observed &whole, const Observed &half, float &maxError)
+bool CheckPartitionInvariant(const Observed& whole, const Observed& half, float& maxError)
 {
     if (!whole.readable || !half.readable || whole.sum.size() != half.sum.size()) {
         return false;
@@ -669,14 +688,13 @@ bool CheckPartitionInvariant(const Observed &whole, const Observed &half, float 
     return pass;
 }
 
-bool RunAcceptCase(ge::Session &session, uint32_t gid, const CaseDef &test, bool &infraFailure)
+bool RunAcceptCase(ge::Session& session, uint32_t gid, const CaseDef& test, bool& infraFailure)
 {
     GraphBundle bundle = BuildGraph(test);
-    const char *graphMode = GraphMode(test);
-    const ge::Status addStatus = session.AddGraph(
-        gid, bundle.graph, std::map<ge::AscendString, ge::AscendString>{});
-    std::printf("GRAPH-ADD mode=%s case=%s node=%s gid=%u declared_input_shape=%s status=%u\n",
-                graphMode, test.id.c_str(), bundle.node.c_str(), gid, test.graphShape.c_str(), addStatus);
+    const char* graphMode = GraphMode(test);
+    const ge::Status addStatus = session.AddGraph(gid, bundle.graph, std::map<ge::AscendString, ge::AscendString>{});
+    std::printf("GRAPH-ADD mode=%s case=%s node=%s gid=%u declared_input_shape=%s status=%u\n", graphMode,
+                test.id.c_str(), bundle.node.c_str(), gid, test.graphShape.c_str(), addStatus);
     if (addStatus != ge::SUCCESS) {
         std::printf("GRAPH-RUN mode=%s case=%s node=%s gid=%u actual_stage=ADD_GRAPH status=%u error=%s value=FAIL\n",
                     graphMode, test.id.c_str(), bundle.node.c_str(), gid, addStatus, CurrentError().c_str());
@@ -692,8 +710,8 @@ bool RunAcceptCase(ge::Session &session, uint32_t gid, const CaseDef &test, bool
     for (size_t i = 0; i < feedFields.size(); ++i) {
         bool completed = false;
         const std::string label = feedFields.size() == 1U ? test.id : test.id + "#feed" + std::to_string(i);
-        observations.push_back(RunPositiveFeed(session, gid, test, bundle, ParseShape(feedFields[i]), label,
-                                                graphMode, completed));
+        observations.push_back(
+            RunPositiveFeed(session, gid, test, bundle, ParseShape(feedFields[i]), label, graphMode, completed));
         pass = pass && completed && observations.back().valuePass;
     }
     if (test.mode == "partition") {
@@ -709,14 +727,13 @@ bool RunAcceptCase(ge::Session &session, uint32_t gid, const CaseDef &test, bool
     return pass;
 }
 
-bool RunRejectCase(ge::Session &session, uint32_t gid, const CaseDef &test, bool &infraFailure)
+bool RunRejectCase(ge::Session& session, uint32_t gid, const CaseDef& test, bool& infraFailure)
 {
     GraphBundle bundle = BuildGraph(test);
-    const char *graphMode = GraphMode(test);
-    const ge::Status addStatus = session.AddGraph(
-        gid, bundle.graph, std::map<ge::AscendString, ge::AscendString>{});
-    std::printf("GRAPH-ADD mode=%s case=%s node=%s gid=%u declared_input_shape=%s status=%u\n",
-                graphMode, test.id.c_str(), bundle.node.c_str(), gid, test.graphShape.c_str(), addStatus);
+    const char* graphMode = GraphMode(test);
+    const ge::Status addStatus = session.AddGraph(gid, bundle.graph, std::map<ge::AscendString, ge::AscendString>{});
+    std::printf("GRAPH-ADD mode=%s case=%s node=%s gid=%u declared_input_shape=%s status=%u\n", graphMode,
+                test.id.c_str(), bundle.node.c_str(), gid, test.graphShape.c_str(), addStatus);
     std::string stage = "ADD_GRAPH";
     ge::Status status = addStatus;
     std::string rawError = CurrentError();
@@ -740,19 +757,18 @@ bool RunRejectCase(ge::Session &session, uint32_t gid, const CaseDef &test, bool
         "GRAPH-REJECT case=%s node=%s inputs={shape:%s,format:%s,dtype:%s} actual_stage=%s status=%u value=%s\n",
         test.id.c_str(), bundle.node.c_str(), test.graphShape.c_str(), test.inputFormat.c_str(), test.dtype.c_str(),
         stage.c_str(), status, pass ? "PASS" : "FAIL");
-    std::printf("REJECT-DETAIL case=%s expected_error=%s actual_error=%s raw_error=%s\n",
-                test.id.c_str(), test.expectation.c_str(), actualError.c_str(), rawError.c_str());
+    std::printf("REJECT-DETAIL case=%s expected_error=%s actual_error=%s raw_error=%s\n", test.id.c_str(),
+                test.expectation.c_str(), actualError.c_str(), rawError.c_str());
     return pass;
 }
 
-bool RunRuntimeInputContractCase(ge::Session &session, uint32_t gid, const CaseDef &test, bool &infraFailure)
+bool RunRuntimeInputContractCase(ge::Session& session, uint32_t gid, const CaseDef& test, bool& infraFailure)
 {
     GraphBundle bundle = BuildGraph(test);
-    const char *graphMode = GraphMode(test);
-    const ge::Status addStatus = session.AddGraph(
-        gid, bundle.graph, std::map<ge::AscendString, ge::AscendString>{});
-    std::printf("GRAPH-ADD mode=%s case=%s node=%s gid=%u declared_input_shape=%s status=%u\n",
-                graphMode, test.id.c_str(), bundle.node.c_str(), gid, test.graphShape.c_str(), addStatus);
+    const char* graphMode = GraphMode(test);
+    const ge::Status addStatus = session.AddGraph(gid, bundle.graph, std::map<ge::AscendString, ge::AscendString>{});
+    std::printf("GRAPH-ADD mode=%s case=%s node=%s gid=%u declared_input_shape=%s status=%u\n", graphMode,
+                test.id.c_str(), bundle.node.c_str(), gid, test.graphShape.c_str(), addStatus);
     std::string stage = "ADD_GRAPH";
     ge::Status status = addStatus;
     std::string rawError = CurrentError();
@@ -768,23 +784,21 @@ bool RunRuntimeInputContractCase(ge::Session &session, uint32_t gid, const CaseD
     }
     const std::string actualError = status == ge::SUCCESS ? "accepted" : ClassifyError(rawError);
     const bool pass = status != ge::SUCCESS && actualError == test.expectation;
-    std::printf(
-        "RUNTIME-INPUT-CONTRACT case=%s node=%s graph=LEGAL_DATA_TO_OP runtime_feeds=EMPTY actual_stage=%s "
-        "status=%u expected_error=%s actual_error=%s kernel_start_policy=ALLOWED value=%s\n",
-        test.id.c_str(), bundle.node.c_str(), stage.c_str(), status, test.expectation.c_str(), actualError.c_str(),
-        pass ? "PASS" : "FAIL");
+    std::printf("RUNTIME-INPUT-CONTRACT case=%s node=%s graph=LEGAL_DATA_TO_OP runtime_feeds=EMPTY actual_stage=%s "
+                "status=%u expected_error=%s actual_error=%s kernel_start_policy=ALLOWED value=%s\n",
+                test.id.c_str(), bundle.node.c_str(), stage.c_str(), status, test.expectation.c_str(),
+                actualError.c_str(), pass ? "PASS" : "FAIL");
     std::printf("RUNTIME-CONTRACT-DETAIL case=%s raw_error=%s\n", test.id.c_str(), rawError.c_str());
     return pass;
 }
 
 bool InitializeGe()
 {
-    const std::map<ge::AscendString, ge::AscendString> options = {
-        {"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
+    const std::map<ge::AscendString, ge::AscendString> options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     const ge::Status status = ge::GEInitialize(options);
     if (status != ge::SUCCESS) {
-        std::fprintf(stderr, "GEIR-INFRA stage=GEInitialize status=%u error=%s value=FAIL\n",
-                     status, CurrentError().c_str());
+        std::fprintf(stderr, "GEIR-INFRA stage=GEInitialize status=%u error=%s value=FAIL\n", status,
+                     CurrentError().c_str());
         return false;
     }
     return true;
@@ -796,12 +810,11 @@ int RunRoute()
         return 2;
     }
     ge::Session session(std::map<ge::AscendString, ge::AscendString>{});
-    CaseDef route = {"route-target", "positive", "static", "route", "F32", "NCHW",
-                     "[1,1,1,1]", "[1,1,1,1]", "finite", "oracle", "accept"};
+    CaseDef route = {"route-target", "positive",  "static", "route",  "F32",   "NCHW",
+                     "[1,1,1,1]",    "[1,1,1,1]", "finite", "oracle", "accept"};
     GraphBundle bundle = BuildGraph(route);
     constexpr uint32_t gid = 7000U;
-    const ge::Status addStatus = session.AddGraph(
-        gid, bundle.graph, std::map<ge::AscendString, ge::AscendString>{});
+    const ge::Status addStatus = session.AddGraph(gid, bundle.graph, std::map<ge::AscendString, ge::AscendString>{});
     std::printf("GRAPH-ADD mode=route signature=F32_NCHW_1x1x1x1 node=%s gid=%u declared_input_shape=%s status=%u\n",
                 bundle.node.c_str(), gid, route.graphShape.c_str(), addStatus);
     int probeExit = 0;
@@ -809,13 +822,14 @@ int RunRoute()
     if (addStatus != ge::SUCCESS) {
         probeExit = 3;
         std::printf("GRAPH-RUN mode=route case=route-target node=%s gid=%u actual_stage=ADD_GRAPH status=%u "
-                    "error=%s value=FAIL\n", bundle.node.c_str(), gid, addStatus, CurrentError().c_str());
+                    "error=%s value=FAIL\n",
+                    bundle.node.c_str(), gid, addStatus, CurrentError().c_str());
     } else if (!PrintAndCheckShapeInit("route-target", bundle)) {
         probeExit = 4;
     } else {
         bool completed = false;
-        const Observed observed = RunPositiveFeed(session, gid, route, bundle, {1, 1, 1, 1}, "route-target",
-                                                   "route", completed);
+        const Observed observed = RunPositiveFeed(session, gid, route, bundle, {1, 1, 1, 1}, "route-target", "route",
+                                                  completed);
         if (!completed || !observed.readable) {
             probeExit = 5;
         }
@@ -826,12 +840,12 @@ int RunRoute()
     if (finalizeStatus != ge::SUCCESS && probeExit == 0) {
         probeExit = 6;
     }
-    std::printf("ROUTE-PROBE op=BNTrainingReduce node=%s status=DONE value=%s probe_exit=%d\n",
-                bundle.node.c_str(), businessPass ? "PASS" : "FAIL", probeExit);
+    std::printf("ROUTE-PROBE op=BNTrainingReduce node=%s status=DONE value=%s probe_exit=%d\n", bundle.node.c_str(),
+                businessPass ? "PASS" : "FAIL", probeExit);
     return probeExit;
 }
 
-int RunSelected(const std::vector<CaseDef> &cases, const std::string &selectedId, bool printSummary)
+int RunSelected(const std::vector<CaseDef>& cases, const std::string& selectedId, bool printSummary)
 {
     if (!InitializeGe()) {
         return 2;
@@ -841,7 +855,7 @@ int RunSelected(const std::vector<CaseDef> &cases, const std::string &selectedId
     int passed = 0;
     bool infraFailure = false;
     uint32_t gid = 8000U;
-    for (const auto &test : cases) {
+    for (const auto& test : cases) {
         if (!selectedId.empty() && test.id != selectedId) {
             continue;
         }
@@ -874,9 +888,9 @@ int RunSelected(const std::vector<CaseDef> &cases, const std::string &selectedId
     return infraFailure ? 2 : 0;
 }
 
-}  // namespace
+} // namespace
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
     if (argc < 2) {
         return RunRoute();
