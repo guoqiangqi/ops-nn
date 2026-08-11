@@ -10,12 +10,24 @@
 
 /*!
  * \file bn3d_training_reduce_dense_channel.h
- * \brief DENSE_CHANNEL 路线：通道独占，跨 N 与全部空间轴归约，只保留 C。
+ * \brief DENSE_CHANNEL 路线：通道独占，跨 R1 与 R0 归约。两种布局共用同一套搬运逻辑。
+ *
+ * 两种受支持布局的 GM 下标同为 idx(r1, a, r0) = r1 * (numC * numR0) + a * numR0 + r0，
+ * 因此搬运（跨 R1 用 srcStride 跳过其他通道、单 (r1, a) 的 R0 元素连续）完全共用，
+ * 仅收尾方式不同，由模板参数 C0_PACKED 在编译期分派：
+ *
+ *   * C0_PACKED == false（storage NCDHW / NCHW，TilingKey 100000）
+ *       R1 = N，A = C，R0 = product(dim2:)；每通道收尾做一次水平 ReduceSum 得 1 个标量。
+ *
+ *   * C0_PACKED == true（storage NDC1HWC0 = [N,D,C1,H,W,C0]，TilingKey 200000）
+ *       R1 = N * D，A = C1，R0 = H * W * C0；归约保留 C1 与 C0 两轴。
+ *       因 numC0 整除 VL_FP32（Host 侧已校验），VL 宽累加器的 lane L 恒对应 c0 = L % numC0，
+ *       故收尾不是水平全归约，而是把累加器按 numC0 折叠成 numC0 个标量。
  *
  * 与 INTrainingReduceV2 的结构差异：
  *   INTrainingReduceV2 输出 per-(n,c)，每行都要做一次水平 ReduceSum；
- *   本算子只输出 per-c，因此用一对 VL 宽的 fp32 向量累加器跨 N 和 R0 累加，
- *   整个通道结束后才做一次水平 ReduceSum。累加器跨 tile 存活在 UB（RegTensor 出了
+ *   本算子不保留 N，因此用一对 VL 宽的 fp32 向量累加器跨 R1 和 R0 累加，
+ *   整个通道结束后才收尾一次。累加器跨 tile 存活在 UB（RegTensor 出了
  *   __VEC_SCOPE__ 就失效），进出 scope 用 DataCopy<float, DIST_NORM> 全宽读写。
  *
  * Σx 折叠原始 x，Σx² 先逐元素平方再折叠——(a+b)² ≠ a²+b²，两者必须各自持有独立累加器。
@@ -32,8 +44,12 @@ using namespace AscendC;
 constexpr uint32_t ALIGN_32_FACTOR = 32;
 // 累加器缓存：前 VL_FP32 个 fp32 存 Σx，后 VL_FP32 个存 Σx²，两段互不重叠。
 constexpr uint32_t ACC_SLOT_NUM = 2;
+// 实际申请的槽数比逻辑槽数多 1：C0 折叠要从 accUb + VL_FP32 + k * numC0 处全宽（VL_FP32）
+// 载入，最远读到 3 * VL_FP32 - numC0，多留一个 VL 宽的保护槽以免越出 accBuf_。
+// Host 侧 accBytes 按同一常量计算，两侧必须一致。
+constexpr uint32_t ACC_BUF_SLOT_NUM = ACC_SLOT_NUM + 1;
 
-template <typename T_X>
+template <typename T_X, bool C0_PACKED>
 class BN3DTrainingReduceDenseChannel {
 public:
     using T_SUM = float; // 两个输出恒 fp32
@@ -55,6 +71,8 @@ public:
         r0Factor_ = static_cast<uint32_t>(tilingData->r0Factor);
         numChunks_ = static_cast<uint32_t>(tilingData->numChunks);
         tailLen_ = static_cast<uint32_t>(tilingData->tailLen);
+        // 每通道产出的 fp32 个数：非 C0 打包恒为 1；C0 打包为 numC0。
+        outPerChannel_ = C0_PACKED ? static_cast<uint32_t>(tilingData->numC0) : 1U;
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR sum, GM_ADDR squareSum)
@@ -65,19 +83,21 @@ public:
         }
 
         const uint64_t gmLen = numN_ * numC_ * numR0_;
+        // 输出元素数：非 C0 打包为 C（形状 [C]）；C0 打包为 C1 * C0（形状 [1,1,C1,1,1,C0]）。
+        const uint64_t outLen = numC_ * outPerChannel_;
         xGm_.SetGlobalBuffer((__gm__ T_X*)x, gmLen);
-        sumGm_.SetGlobalBuffer((__gm__ T_SUM*)sum, numC_);
-        squareSumGm_.SetGlobalBuffer((__gm__ T_SUM*)squareSum, numC_);
+        sumGm_.SetGlobalBuffer((__gm__ T_SUM*)sum, outLen);
+        squareSumGm_.SetGlobalBuffer((__gm__ T_SUM*)squareSum, outLen);
 
         // 输入 tile：全载路径为 nTile 行 × r0Align；sub-R 路径为单行的一个 r0Factor 分块。
         const uint64_t inTileElems = (isSubR_ != 0) ? static_cast<uint64_t>(r0Factor_) : (nTile_ * r0Align_);
         pipe_.InitBuffer(inQueueX_, DOUBLE_BUFFER_NUM,
                          ops::CeilAlign(inTileElems * sizeof(T_X), static_cast<uint64_t>(BLOCK_SIZE)));
-        pipe_.InitBuffer(outQueueSum_, DOUBLE_BUFFER_NUM,
-                         ops::CeilAlign(cRound_ * sizeof(T_SUM), static_cast<uint64_t>(BLOCK_SIZE)));
-        pipe_.InitBuffer(outQueueSquareSum_, DOUBLE_BUFFER_NUM,
-                         ops::CeilAlign(cRound_ * sizeof(T_SUM), static_cast<uint64_t>(BLOCK_SIZE)));
-        pipe_.InitBuffer(accBuf_, ACC_SLOT_NUM * VL_FP32 * sizeof(float));
+        const uint64_t outTileBytes =
+            ops::CeilAlign(cRound_ * outPerChannel_ * sizeof(T_SUM), static_cast<uint64_t>(BLOCK_SIZE));
+        pipe_.InitBuffer(outQueueSum_, DOUBLE_BUFFER_NUM, outTileBytes);
+        pipe_.InitBuffer(outQueueSquareSum_, DOUBLE_BUFFER_NUM, outTileBytes);
+        pipe_.InitBuffer(accBuf_, ACC_BUF_SLOT_NUM * VL_FP32 * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -113,7 +133,11 @@ public:
                 } else {
                     AccumulateChannelFull(c, accUb);
                 }
-                FinalizeChannel(accUb, sumUb, squareSumUb, j);
+                if constexpr (C0_PACKED) {
+                    FinalizeChannelC0(accUb, sumUb, squareSumUb, j);
+                } else {
+                    FinalizeChannel(accUb, sumUb, squareSumUb, j);
+                }
             }
 
             outQueueSum_.EnQue<T_SUM>(sumLocal);
@@ -253,20 +277,59 @@ private:
         }
     }
 
+    // C0 打包收尾：累加器 lane L 对应 c0 = L % numC0，故按 numC0 折叠而非水平全归约。
+    // out[c0] = Σ_{k} acc[k * numC0 + c0]，k ∈ [0, VL_FP32 / numC0)。
+    __aicore__ inline void FinalizeChannelC0(__local_mem__ float* accUb, __local_mem__ float* sumUb,
+                                             __local_mem__ float* squareSumUb, uint32_t slot)
+    {
+        const uint32_t c0 = outPerChannel_;
+        // __VEC_SCOPE__ 内的循环归纳变量必须是 uint16_t，folds 因此也取 uint16_t。
+        const uint16_t folds = static_cast<uint16_t>(VL_FP32 / c0); // numC0 整除 VL_FP32 由 Host 保证
+        const uint32_t dstOffset = slot * c0;
+        __VEC_SCOPE__
+        {
+            RegTensor<float> accSum;
+            RegTensor<float> accSq;
+            RegTensor<float> partSum;
+            RegTensor<float> partSq;
+            // 取前 c0 个 lane 的掩码。UpdateMask 按引用消耗 width，此处只取一次。
+            uint32_t width = c0;
+            MaskReg pregC0 = UpdateMask<float>(width);
+
+            DataCopy<float, LoadDist::DIST_NORM>(accSum, accUb);
+            DataCopy<float, LoadDist::DIST_NORM>(accSq, accUb + VL_FP32);
+            // 每次全宽载入偏移 k * c0 处的数据，只把前 c0 个 lane 累进结果；
+            // 掩码外的 lane 被 ZEROING 清零，不影响结果（后续只写回前 c0 个 lane）。
+            for (uint16_t k = 1; k < folds; ++k) {
+                const uint32_t foldOffset = static_cast<uint32_t>(k) * c0;
+                DataCopy<float, LoadDist::DIST_NORM>(partSum, accUb + foldOffset);
+                Add(accSum, accSum, partSum, pregC0);
+                DataCopy<float, LoadDist::DIST_NORM>(partSq, accUb + VL_FP32 + foldOffset);
+                Add(accSq, accSq, partSq, pregC0);
+            }
+            DataCopy<float, StoreDist::DIST_NORM>(sumUb + dstOffset, accSum, pregC0);
+            DataCopy<float, StoreDist::DIST_NORM>(squareSumUb + dstOffset, accSq, pregC0);
+        }
+    }
+
     __aicore__ inline void CopyOutSumSquareSum(uint64_t cBase, uint32_t cnt)
     {
         LocalTensor<T_SUM> sumLocal = outQueueSum_.DeQue<T_SUM>();
         LocalTensor<T_SUM> squareSumLocal = outQueueSquareSum_.DeQue<T_SUM>();
+        // C0 打包时每通道占 outPerChannel_ 个 fp32，且 GM 上 c1 连着 c0 排布
+        // （[1,1,C1,1,1,C0] 的线性下标 = c1 * C0 + c0），故偏移与长度同比放大即可保持连续。
+        const uint64_t gmOffset = cBase * outPerChannel_;
+        const uint32_t elemCnt = cnt * outPerChannel_;
         DataCopyExtParams copyParams{
-            1,                                          // blockCount
-            static_cast<uint32_t>(cnt * sizeof(T_SUM)), // blockLen
-            0,                                          // srcStride
-            0,                                          // dstStride
-            0                                           // rsv
+            1,                                              // blockCount
+            static_cast<uint32_t>(elemCnt * sizeof(T_SUM)), // blockLen
+            0,                                              // srcStride
+            0,                                              // dstStride
+            0                                               // rsv
         };
         // 两个输出地址完全独立，先后写回互不覆盖。
-        DataCopyPad(sumGm_[cBase], sumLocal, copyParams);
-        DataCopyPad(squareSumGm_[cBase], squareSumLocal, copyParams);
+        DataCopyPad(sumGm_[gmOffset], sumLocal, copyParams);
+        DataCopyPad(squareSumGm_[gmOffset], squareSumLocal, copyParams);
         outQueueSum_.FreeTensor(sumLocal);
         outQueueSquareSum_.FreeTensor(squareSumLocal);
     }
@@ -294,6 +357,7 @@ private:
     uint32_t r0Factor_{0};
     uint32_t numChunks_{0};
     uint32_t tailLen_{0};
+    uint32_t outPerChannel_{1};
 };
 } // namespace BN3DTrainingReduceOps
 #endif // BN3D_TRAINING_REDUCE_DENSE_CHANNEL_H_

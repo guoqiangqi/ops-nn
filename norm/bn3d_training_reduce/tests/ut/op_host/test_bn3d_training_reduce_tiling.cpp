@@ -13,14 +13,18 @@
  * \brief arch35 核心路径 UT —— Tiling（DENSE_CHANNEL）
  *
  * 契约（DESIGN / bn3d_training_reduce_tiling_dense_channel_arch35.cpp）：
- *   - TilingKey 恒为 100000（一期只有 DENSE_CHANNEL 一条路线）；
- *   - shape 归一化按 **storage format**：NCDHW 收 rank 2~5、NCHW 只收 rank 4，
- *     R1=dim0(N)、A=dim1(C)、R0=product(dim2:)；其余 storage format 一律失败；
+ *   - TilingKey 只有两个值，由 storage format 决定：
+ *       100000 DENSE_CHANNEL     —— NCDHW / NCHW，每通道输出 1 个标量（numC0=0）；
+ *       200000 NDC1HWC0_CHANNEL  —— NDC1HWC0，每通道输出 C0 个标量（numC0=C0）；
+ *   - shape 归一化按 **storage format** 走同一个 R1-A-R0 模型：
+ *       NCDHW 收 rank 2~5、NCHW 只收 rank 4 → R1=dim0(N)、A=dim1(C)、R0=product(dim2:)；
+ *       NDC1HWC0 固定 rank 6 [N,D,C1,H,W,C0] → R1=N*D、A=C1、R0=H*W*C0；
+ *       其余 storage format 一律失败；
  *   - C == 0 走 no-work 分支：usedCoreNum=0 且 blockDim=1（不下发 blockDim=0）；
  *   - UB 放得下整行 R0 时 isSubR=0，否则 isSubR=1 且 nTile 恒为 1。
  *
- * 本组用例不止断言 TilingKey——一期只有一个 key，仅断言 key 无法区分 R0 全载 /
- * sub-R 分块 / 空通道等分支，故逐字段校验 TilingData 与 blockDim。
+ * 本组用例不止断言 TilingKey——两条路线内部还各有 R0 全载 / sub-R 分块 / 空通道
+ * 等分支，仅断言 key 区分不出来，故逐字段校验 TilingData 与 blockDim。
  */
 
 #include <iostream>
@@ -47,6 +51,7 @@ protected:
 
 namespace {
 constexpr uint64_t TILINGKEY_DENSE_CHANNEL = 100000U;
+constexpr uint64_t TILINGKEY_NDC1HWC0_CHANNEL = 200000U;
 
 // 公共 compile_info。UB_SIZE / CORE_NUM 取真机 Ascend950PR 的实际值
 // （platform_config/Ascend950PR_957*.ini 中 ub_size=253952），使 UT 里的
@@ -180,6 +185,7 @@ TEST_F(BN3DTrainingReduceTilingTest, tiling_dense_channel_ncdhw_rank5_fp32_001)
     EXPECT_EQ(r.td.numN, 2U);
     EXPECT_EQ(r.td.numC, 3U);
     EXPECT_EQ(r.td.numR0, 128U);
+    EXPECT_EQ(r.td.numC0, 0U); // channel-first：每通道 1 个标量，不折叠
     EXPECT_EQ(r.td.isSubR, 0U);
     EXPECT_EQ(r.td.nTile, 2U); // R0 全载且 UB 充裕 → nTile 取满 N
     // 通道独占分核：C=3 < 核数 → 每核 1 个通道，用 3 个核。
@@ -301,17 +307,117 @@ TEST_F(BN3DTrainingReduceTilingTest, tiling_storage_nd_failed_009)
 }
 
 // ---------------------------------------------------------------------------
-// storage NDC1HWC0 → GRAPH_FAILED。
-// InferShape 已实现该私有格式的契约，但 NDC1HWC0_CHANNEL Kernel 路线尚未落地，
-// def 里也未注册该 format 行；tiling 必须一并拒绝，避免路由到没有实现的 Kernel。
+// storage NDC1HWC0 rank 6：走 NDC1HWC0_CHANNEL 路线。
+// [2,4,3,8,8,16] → R1=N*D=8、A=C1=3、R0=H*W*C0=8*8*16=1024、numC0=16。
+// 与 NCDHW 共用同一套 R1-A-R0 归一化，差别只在每通道输出 C0 个标量。
 // ---------------------------------------------------------------------------
-TEST_F(BN3DTrainingReduceTilingTest, tiling_storage_ndc1hwc0_failed_010)
+TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_rank6_fp16_010)
 {
     gert::StorageShape x_shape = {{2, 4, 3, 8, 8, 16}, {2, 4, 3, 8, 8, 16}};
     gert::StorageShape out_shape = {{1, 1, 3, 1, 1, 16}, {1, 1, 3, 1, 1, 16}};
     auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT16, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0);
 
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.key, TILINGKEY_NDC1HWC0_CHANNEL);
+    EXPECT_EQ(r.td.numN, 8U); // R1 = N * D
+    EXPECT_EQ(r.td.numC, 3U); // A  = C1
+    EXPECT_EQ(r.td.numR0, 1024U);
+    EXPECT_EQ(r.td.numC0, 16U);
+    EXPECT_EQ(r.td.isSubR, 0U);
+    // 通道独占分核：C1=3 → 3 个核。
+    EXPECT_EQ(r.td.cPerCore, 1U);
+    EXPECT_EQ(r.td.usedCoreNum, 3U);
+    EXPECT_EQ(r.blockDim, 3U);
+    // C0 折叠要求 C0 整除 VL_FP32，否则 tiling 必须直接失败（见 010d）。
+    ASSERT_GT(r.vectorLength, 0U);
+    const uint64_t vlFp32 = r.vectorLength / sizeof(float);
+    EXPECT_EQ(vlFp32 % r.td.numC0, 0U);
+}
+
+// ---------------------------------------------------------------------------
+// storage NDC1HWC0 C0=32 fp32：C0 不是只有 16 一种取值，折叠宽度随 C0 变。
+// ---------------------------------------------------------------------------
+TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_c0_32_fp32_010a)
+{
+    gert::StorageShape x_shape = {{2, 2, 3, 4, 4, 32}, {2, 2, 3, 4, 4, 32}};
+    gert::StorageShape out_shape = {{1, 1, 3, 1, 1, 32}, {1, 1, 3, 1, 1, 32}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0);
+
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.key, TILINGKEY_NDC1HWC0_CHANNEL);
+    EXPECT_EQ(r.td.numN, 4U);
+    EXPECT_EQ(r.td.numC, 3U);
+    EXPECT_EQ(r.td.numR0, 512U); // 4 * 4 * 32
+    EXPECT_EQ(r.td.numC0, 32U);
+    EXPECT_EQ(r.td.isSubR, 0U);
+}
+
+// ---------------------------------------------------------------------------
+// storage NDC1HWC0 sub-R：R0 = 64*64*16 = 65536 个 fp32 = 256KB > UB 预算，
+// 必须分块。分块偏移必须是 C0 的整数倍，否则 C0 折叠的 lane→c0 映射会错位；
+// r0Factor 对齐到 VL_FP32 且 C0 | VL_FP32，故该性质自动成立，这里把它钉住。
+// ---------------------------------------------------------------------------
+TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_subr_010b)
+{
+    gert::StorageShape x_shape = {{2, 2, 2, 64, 64, 16}, {2, 2, 2, 64, 64, 16}};
+    gert::StorageShape out_shape = {{1, 1, 2, 1, 1, 16}, {1, 1, 2, 1, 1, 16}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0);
+
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.key, TILINGKEY_NDC1HWC0_CHANNEL);
+    EXPECT_EQ(r.td.numN, 4U);
+    EXPECT_EQ(r.td.numC, 2U);
+    EXPECT_EQ(r.td.numR0, 65536U);
+    EXPECT_EQ(r.td.numC0, 16U);
+    EXPECT_EQ(r.td.isSubR, 1U);
+    EXPECT_EQ(r.td.nTile, 1U); // sub-R 下 nTile 恒为 1
+    ASSERT_GT(r.td.numChunks, 0U);
+    ASSERT_GT(r.td.r0Factor, 0U);
+    // 分块自洽：(numChunks - 1) 个整块 + 1 个 tail == R0。
+    EXPECT_EQ((r.td.numChunks - 1U) * r.td.r0Factor + r.td.tailLen, r.td.numR0);
+    // 折叠前提：块偏移 ≡ 0 (mod C0)。
+    EXPECT_EQ(r.td.r0Factor % r.td.numC0, 0U);
+    EXPECT_EQ(r.td.tailLen % r.td.numC0, 0U);
+}
+
+// ---------------------------------------------------------------------------
+// storage NDC1HWC0 但 rank != 6 → GRAPH_FAILED（NDC1HWC0 的 rank 是固定的）。
+// ---------------------------------------------------------------------------
+TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_rank5_failed_010c)
+{
+    gert::StorageShape x_shape = {{2, 4, 3, 8, 16}, {2, 4, 3, 8, 16}};
+    gert::StorageShape out_shape = {{1, 1, 3, 1, 1, 16}, {1, 1, 3, 1, 1, 16}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0);
+
     EXPECT_FALSE(r.ok);
+}
+
+// ---------------------------------------------------------------------------
+// storage NDC1HWC0 且 C0 不整除 VL_FP32 → GRAPH_FAILED。
+// C0 折叠的前提是「VL 宽累加器的 lane L 恒对应 c0 = L % C0」，C0 ∤ VL_FP32 时
+// 该映射不成立，tiling 必须拒绝而不是产出一份会算错的 TilingData。
+// ---------------------------------------------------------------------------
+TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_c0_not_divide_vl_failed_010d)
+{
+    gert::StorageShape x_shape = {{2, 2, 3, 4, 4, 24}, {2, 2, 3, 4, 4, 24}};
+    gert::StorageShape out_shape = {{1, 1, 3, 1, 1, 24}, {1, 1, 3, 1, 1, 24}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0);
+
+    EXPECT_FALSE(r.ok);
+}
+
+// ---------------------------------------------------------------------------
+// storage NDC1HWC0 且 C1 == 0：空通道 no-work 分支，与 NCDHW 的 C==0 同语义。
+// ---------------------------------------------------------------------------
+TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_empty_channel_010e)
+{
+    gert::StorageShape x_shape = {{2, 2, 0, 4, 4, 16}, {2, 2, 0, 4, 4, 16}};
+    gert::StorageShape out_shape = {{1, 1, 0, 1, 1, 16}, {1, 1, 0, 1, 1, 16}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0);
+
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.usedCoreNum, 0U);
+    EXPECT_EQ(r.blockDim, 1U); // 不下发 blockDim=0
 }
 
 // ---------------------------------------------------------------------------
@@ -483,8 +589,12 @@ TEST_F(BN3DTrainingReduceTilingTest, tiling_r0_unaligned_tail_019)
 // GetStorageFormat() 读到的是 origin（NCHW，只允许 rank 4）。
 //
 // 故上面所有 format 相关用例一律令 origin == storage，测的是"该 format + 该 rank 是否放行"，
-// 不承诺覆盖"按哪个 format 分派"。后者已在真机侧间接确认：PreRunAfterBuild dump 中该节点
-// origin 与 storage 均为 NCDHW，两种读法结果一致，故 GE 图模式通路不受影响。
+// 不承诺覆盖"按哪个 format 分派"。后者已在真机侧确认，不必再在 UT 里较劲：
+//   - GE 图模式：PreRunAfterBuild dump 中该节点 origin 与 storage 均为 NCDHW，两种读法
+//     结果一致，通路不受影响；
+//   - TTK kernel 模式（真机 Ascend950PR）：NDC1HWC0 用例实测选中
+//     BN3DTrainingReduce_*_NDC1HWC0_high_performance 且 TilingKey=200000，NCDHW/NCHW 用例
+//     选中 TilingKey=100000 —— 分派确实由 format 驱动且落在正确的一侧。
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------

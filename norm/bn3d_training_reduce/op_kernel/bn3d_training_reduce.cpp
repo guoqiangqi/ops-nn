@@ -21,7 +21,10 @@
 using namespace AscendC;
 using namespace BN3DTrainingReduceOps;
 
+// 每通道归约成 1 个标量（storage NCDHW / NCHW）。
 #define TILINGKEY_DENSE_CHANNEL 100000
+// 每通道归约成 C0 个标量（storage NDC1HWC0）。搬运模型与上者同构，仅收尾方式不同。
+#define TILINGKEY_NDC1HWC0_CHANNEL 200000
 
 extern "C" __global__ __aicore__ void bn3d_training_reduce(GM_ADDR x, GM_ADDR sum, GM_ADDR square_sum,
                                                            GM_ADDR workspace, GM_ADDR tiling)
@@ -30,7 +33,12 @@ extern "C" __global__ __aicore__ void bn3d_training_reduce(GM_ADDR x, GM_ADDR su
     REGISTER_TILING_DEFAULT(BN3DTrainingReduceDenseChannelTilingData);
     if (TILING_KEY_IS(TILINGKEY_DENSE_CHANNEL)) {
         GET_TILING_DATA_WITH_STRUCT(BN3DTrainingReduceDenseChannelTilingData, tilingData, tiling);
-        BN3DTrainingReduceDenseChannel<DTYPE_X> op(&tilingData);
+        BN3DTrainingReduceDenseChannel<DTYPE_X, false> op(&tilingData);
+        op.Init(x, sum, square_sum);
+        op.Process();
+    } else if (TILING_KEY_IS(TILINGKEY_NDC1HWC0_CHANNEL)) {
+        GET_TILING_DATA_WITH_STRUCT(BN3DTrainingReduceDenseChannelTilingData, tilingData, tiling);
+        BN3DTrainingReduceDenseChannel<DTYPE_X, true> op(&tilingData);
         op.Init(x, sum, square_sum);
         op.Process();
     }

@@ -59,6 +59,7 @@ public:
         r1_ = 0;
         a_ = 0;
         r0_ = 0;
+        c0_ = 0;
         vlfp32_ = 0;
         vectorLength_ = 0;
         ubBlockSize_ = 0;
@@ -74,13 +75,18 @@ protected:
 
     ge::graphStatus CheckDtypeValid();
     ge::graphStatus CheckShapeAllNotNegative(const gert::Shape& shape);
-    // 按 origin format 把 storage shape 归一化为 R1-A-R0。
+    // 按 storage format 把 storage shape 归一化为 R1-A-R0。
     ge::graphStatus ParseShapeByFormat();
+    // NDC1HWC0 [N,D,C1,H,W,C0] 的归一化分支。
+    ge::graphStatus ParseNdc1hwc0Shape(int64_t xDimNum);
 
 protected:
-    int64_t r1_{0}; // N
-    int64_t a_{0};  // C
-    int64_t r0_{0}; // product(dim2:)
+    int64_t r1_{0}; // NCDHW：N；NDC1HWC0：N * D
+    int64_t a_{0};  // NCDHW：C；NDC1HWC0：C1
+    int64_t r0_{0}; // NCDHW：product(dim2:)；NDC1HWC0：H * W * C0
+    // 0：每通道归约成 1 个标量（NCDHW / NCHW）；
+    // > 0：C0 打包布局，每通道归约成 c0_ 个标量（NDC1HWC0）。
+    int64_t c0_{0};
     int64_t vlfp32_{0};
     int64_t vectorLength_{0};
     int64_t ubBlockSize_{0};

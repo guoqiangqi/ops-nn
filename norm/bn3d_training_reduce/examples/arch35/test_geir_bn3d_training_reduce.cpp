@@ -12,9 +12,10 @@
  * \file test_geir_bn3d_training_reduce.cpp
  * \brief BN3DTrainingReduce 图模式（GE IR）调用样例。
  *
- * 用法：test_geir_bn3d_training_reduce [fp32|fp16|bf16] [rank5|rank4|rank3|rank2|NxCx...]
+ * 用法：test_geir_bn3d_training_reduce [fp32|fp16|bf16] [rank5|rank4|rank3|rank2|ndc1hwc0|NxCx...]
  * 默认 fp32 + rank5。第二参数亦可直接给自定义 shape（如 4x64x2x2x8192）以驱动特定 tiling 分支。
- * origin format 恒为 NCDHW（支持 rank 2~5），storage format 交由 GE 选择。
+ * 除 ndc1hwc0 用例外，origin format 恒为 NCDHW（支持 rank 2~5），storage format 交由 GE 选择；
+ * ndc1hwc0 用例的 format 为私有格式 NDC1HWC0 [N,D,C1,H,W,C0]，输出 [1,1,C1,1,1,C0]。
  * 样例内置 CPU 参考值比对，能直接暴露两类典型错误：
  *   - sum 与 square_sum 接反；
  *   - square_sum 被实现成 (Σx)² 而不是 Σ(x²)。
@@ -221,6 +222,10 @@ int main(int argc, char* argv[])
             xShape = {2, 3, 16};
         } else if (rank == "rank2") {
             xShape = {2, 3};
+        } else if (rank == "ndc1hwc0" || rank == "NDC1HWC0") {
+            // 私有格式 [N, D, C1, H, W, C0]：归约 N/D/H/W，保留 C1 与 C0。
+            xFormat = FORMAT_NDC1HWC0;
+            xShape = {2, 3, 2, 4, 4, 16};
         } else if (rank.find('x') != string::npos) {
             // 自定义 shape，形如 4x64x2x2x8192：用于驱动 tiling 的分支（多核分通道、
             // R0 全载 nTile>1 的跨 N 跳搬、以及单行 R0 放不下时的 sub-R 分块）。
@@ -303,20 +308,36 @@ int main(int argc, char* argv[])
     }
     printf("%s - INFO - [XIR]: RunGraph success\n", GetTime().c_str());
 
-    // CPU 参考值：跨 N 与全部空间轴归约，只保留 C（channel-first 布局 C 固定为 dim1）。
-    const int64_t numN = xShape[0];
-    const int64_t numC = xShape[1];
-    int64_t numR0 = 1;
-    for (size_t i = 2; i < xShape.size(); i++)
-        numR0 *= xShape[i];
-    vector<double> refSum(numC, 0.0);
-    vector<double> refSquareSum(numC, 0.0);
+    // CPU 参考值。两种布局都归一化为 R1-A-R0，GM 线性下标同为
+    //   idx(r1, a, r0) = r1 * (A * R0) + a * R0 + r0
+    //   * channel-first（NCDHW）：R1 = N，A = C，R0 = product(dim2:)，每通道产出 1 个标量；
+    //   * NDC1HWC0 [N,D,C1,H,W,C0]：R1 = N*D，A = C1，R0 = H*W*C0，每通道产出 C0 个标量，
+    //     且 r0 内第 (r0 % C0) 个元素归属通道内的 c0 分量。
+    int64_t numN = 0;   // R1
+    int64_t numC = 0;   // A
+    int64_t numR0 = 1;  // R0
+    int64_t outPerChannel = 1;
+    if (xFormat == FORMAT_NDC1HWC0) {
+        numN = xShape[0] * xShape[1];               // N * D
+        numC = xShape[2];                           // C1
+        numR0 = xShape[3] * xShape[4] * xShape[5];  // H * W * C0
+        outPerChannel = xShape[5];                  // C0
+    } else {
+        numN = xShape[0];
+        numC = xShape[1];
+        for (size_t i = 2; i < xShape.size(); i++)
+            numR0 *= xShape[i];
+    }
+    const int64_t outLen = numC * outPerChannel;
+    vector<double> refSum(outLen, 0.0);
+    vector<double> refSquareSum(outLen, 0.0);
     for (int64_t n = 0; n < numN; ++n) {
         for (int64_t c = 0; c < numC; ++c) {
             for (int64_t r = 0; r < numR0; ++r) {
                 const double v = static_cast<double>(actualFp32[n * numC * numR0 + c * numR0 + r]);
-                refSum[c] += v;
-                refSquareSum[c] += v * v;
+                const int64_t slot = c * outPerChannel + (r % outPerChannel);
+                refSum[slot] += v;
+                refSquareSum[slot] += v * v;
             }
         }
     }
@@ -344,19 +365,22 @@ int main(int argc, char* argv[])
             failCnt++;
             continue;
         }
-        if (outSize != numC) {
-            printf("  ERROR: output shapeSize %ld != C %ld\n", outSize, numC);
+        if (outSize != outLen) {
+            printf("  ERROR: output shapeSize %ld != expected %ld\n", outSize, outLen);
             failCnt++;
             continue;
         }
         const float* p = reinterpret_cast<const float*>(output[i].GetData());
         const vector<double>& ref = (i == 0) ? refSum : refSquareSum;
-        for (int64_t c = 0; c < numC; ++c) {
-            const double expect = ref[c];
-            const double got = static_cast<double>(p[c]);
+        for (int64_t k = 0; k < outLen; ++k) {
+            const double expect = ref[k];
+            const double got = static_cast<double>(p[k]);
             const double tol = atol + rtol * std::fabs(expect);
             const bool ok = std::fabs(got - expect) <= tol;
-            printf("  %s[%ld] = %f (expect %f)%s\n", outName[i], c, got, expect, ok ? "" : "   <== MISMATCH");
+            // 元素多时只打印前若干个，避免刷屏；不匹配的一律打印。
+            if (k < 8 || !ok) {
+                printf("  %s[%ld] = %f (expect %f)%s\n", outName[i], k, got, expect, ok ? "" : "   <== MISMATCH");
+            }
             if (!ok)
                 failCnt++;
         }
