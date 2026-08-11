@@ -19,14 +19,13 @@ namespace optiling {
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t ALIGN_COUNT = 32;
 static constexpr int64_t MIN_CP_THRESHOLD = 128;
-static constexpr int64_t MIN_SHAPE_THRESHOLD = 64;
 static constexpr int64_t BATCH_TILING_REPEAT_SCALAR = 101;
 static constexpr int64_t BATCH_TILING_REPEAT_TENSOR = 102;
 static constexpr int64_t BATCH_TILING_SPLIT_REPEATS_SHAPE_INT32 = 201;
 static constexpr int64_t BATCH_TILING_SPLIT_REPEATS_SHAPE_INT64 = 202;
-static constexpr int64_t MIN_TOTAL_REPEATS_SUM = 1024;
 static constexpr int64_t REDUCE_SUM_BUFFER = 32;
 static constexpr int64_t INT32_MAX_LIM = 2147483647;
+static constexpr int64_t SPLIT_REPEAT_MAX = 768;
 
 template <typename T1, typename T2>
 inline T1 CeilDiv(T1 a, T2 b)
@@ -70,17 +69,15 @@ void RepeatInterleaveTilingKernelNorm::GetUbFactor()
     usedCoreNumBefore_ = usedCoreNum_;
     tailCoreBatchCount_ = batchNum - eachCoreBatchCount_ * (usedCoreNum_ - 1);
     totalRepeatSum_ = yShape_.GetDim(axis_);
-    // 核数不满一半，继续切分CP轴
     int64_t cpAxis = 2;
+    int64_t ratio = totalCoreNum_ / usedCoreNum_;
+
+    // 核数不满一半且单个CP可完整放入UB时，优先切分repeats shape；否则回退切分CP轴
     if ((usedCoreNum_ < totalCoreNum_ / DOUBLE) &&
-        (mergedDim_[cpAxis] * ge::GetSizeByDataType(inputDtype_) > MIN_CP_THRESHOLD)) {
-        SplitCP();
-    }
-    // CP轴切分后，核数还是不满，则切分repeats shape
-    if ((usedCoreNum_ < totalCoreNum_ / DOUBLE) &&
-        (repeatShape_.GetDim(0) > MIN_SHAPE_THRESHOLD || (mergedDim_[cpAxis] == 1 && repeatShape_.GetDim(0) != 1)) &&
-        (totalRepeatSum_ > MIN_TOTAL_REPEATS_SUM)) {
+        (mergedDim_[cpAxis] * ge::GetSizeByDataType(inputDtype_)  <= SPLIT_REPEAT_MAX * ratio)) {
         SplitRepeatsShape();
+    } else if ((usedCoreNum_ < totalCoreNum_ / DOUBLE) ) {
+        SplitCP();
     }
 
     if (repeatShape_.GetDimNum() == 0 || repeatShape_.GetDim(0) == 1) {
