@@ -8,42 +8,81 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file threshold_grad_v2_d_apt.cpp
- * \brief threshold_grad_v2_d_apt
+/* !
+ * \file threshold_grad_v2_d_dag.h
+ * \brief
  */
 
-#include "kernel_operator.h"
-#include "arch35/threshold_grad_v2_d_dag.h"
-#include "arch35/threshold_grad_v2_d_struct.h"
-#include "atvoss/broadcast/broadcast_sch.h"
+#ifndef CANN_CUSTOM_OPS_THRESHOLD_GRAD_V2_D_DAG_H
+#define CANN_CUSTOM_OPS_THRESHOLD_GRAD_V2_D_DAG_H
+#include "atvoss/util/dag.h"
+#include "atvoss/util/vec.h"
+#include "atvoss/util/placeholder.h"
 
-using namespace AscendC;
-using namespace ThresholdGradV2DOp;
+namespace ThresholdGradV2DOp {
+using namespace Ops::Base;
 
-template <uint64_t schMode, uint64_t dtype>
-__global__ __aicore__ void threshold_grad_v2_d(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR out, GM_ADDR workspace,
-                                               GM_ADDR tiling)
-{
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    if constexpr (dtype == static_cast<uint64_t>(THRESHOLD_GRAD_V2_D_TPL_FP16)) {
-        BroadcastSch<schMode, ThresholdGradV2DDag<half>::OpDag> sch(tiling);
-        sch.Process(gradOutput, self, out);
-    } else if constexpr (dtype == static_cast<uint64_t>(THRESHOLD_GRAD_V2_D_TPL_BF16)) {
-        BroadcastSch<schMode, ThresholdGradV2DDag<bfloat16_t>::OpDag> sch(tiling);
-        sch.Process(gradOutput, self, out);
-    } else if constexpr (dtype == static_cast<uint64_t>(THRESHOLD_GRAD_V2_D_TPL_FP32)) {
-        BroadcastSch<schMode, ThresholdGradV2DDag<float>::OpDag> sch(tiling);
-        sch.Process(gradOutput, self, out);
-    } else if constexpr (dtype == static_cast<uint64_t>(THRESHOLD_GRAD_V2_D_TPL_INT32)) {
-        BroadcastSch<schMode, ThresholdGradV2DInt32Dag<int32_t>::OpDag> sch(tiling);
-        sch.Process(gradOutput, self, out);
-    } else if constexpr (dtype == static_cast<uint64_t>(THRESHOLD_GRAD_V2_D_TPL_INT8)) {
-        BroadcastSch<schMode, ThresholdGradV2D8BDag<int8_t>::OpDag> sch(tiling);
-        sch.Process(gradOutput, self, out);
-    } else if constexpr (dtype == static_cast<uint64_t>(THRESHOLD_GRAD_V2_D_TPL_UINT8)) {
-        BroadcastSch<schMode, ThresholdGradV2D8BDag<uint8_t>::OpDag> sch(tiling);
-        sch.Process(gradOutput, self, out);
-    }
-    return;
-}
+constexpr int COMPARE_MODE_LE = 3;
+constexpr int SELECT_MODE_TENSOR = 2;
+
+template <typename U>
+struct ThresholdGradV2D8BDag {
+    using const_zero = MAKE_CONST(float, 0.0);
+    using data_threshold = Bind<Vec::Duplicate<float>, Placeholder::Var<float, 0>>;
+    using data_zero = Bind<Vec::Duplicate<float>, const_zero>;
+    using OpCopyInGrad = Bind<Vec::CopyInBrc<U>, Placeholder::In0<U>>;
+    using OpCopyInGradHalf = Bind<Vec::Cast<half, U, 0>, OpCopyInGrad>;
+    using OpCopyInGradCast = Bind<Vec::Cast<float, half, 0>, OpCopyInGradHalf>;
+    using OpCopyInSelf = Bind<Vec::CopyInBrc<U>, Placeholder::In1<U>>;
+    using OpCopyInSelfHalf = Bind<Vec::Cast<half, U, 0>, OpCopyInSelf>;
+    using OpCopyInSelfCast = Bind<Vec::Cast<float, half, 0>, OpCopyInSelfHalf>;
+    using Compare = Bind<Vec::Compare<uint8_t, float, COMPARE_MODE_LE>, OpCopyInSelfCast, data_threshold>;
+    using Select = Bind<Vec::Select<uint8_t, float, SELECT_MODE_TENSOR>, Compare, data_zero, OpCopyInGradCast>;
+    using SelectHalf = Bind<Vec::Cast<half, float, 1>, Select>;
+    using SelectCast = Bind<Vec::Cast<U, half, 1>, SelectHalf>;
+    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, SelectCast>;
+    // 指定输出节点
+    using Outputs = Elems<OpCopyOut>;
+    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
+    using OpDag = DAGSch<Outputs, void, MemCfg>;
+};
+
+template <typename U>
+struct ThresholdGradV2DInt32Dag {
+    using const_zero = MAKE_CONST(float, 0.0);
+    using data_threshold = Bind<Vec::Duplicate<float>, Placeholder::Var<float, 0>>;
+    using data_zero = Bind<Vec::Duplicate<float>, const_zero>;
+    using OpCopyInGrad = Bind<Vec::CopyInBrc<U>, Placeholder::In0<U>>;
+    using OpCopyInGradCast = Bind<Vec::Cast<float, U, 1>, OpCopyInGrad>;
+    using OpCopyInSelf = Bind<Vec::CopyInBrc<U>, Placeholder::In1<U>>;
+    using OpCopyInSelfCast = Bind<Vec::Cast<float, U, 1>, OpCopyInSelf>;
+    using Compare = Bind<Vec::Compare<uint8_t, float, COMPARE_MODE_LE>, OpCopyInSelfCast, data_threshold>;
+    using Select = Bind<Vec::Select<uint8_t, float, SELECT_MODE_TENSOR>, Compare, data_zero, OpCopyInGradCast>;
+    using SelectCast = Bind<Vec::Cast<U, float, 1>, Select>;
+    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, SelectCast>;
+    // 指定输出节点
+    using Outputs = Elems<OpCopyOut>;
+    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
+    using OpDag = DAGSch<Outputs, void, MemCfg>;
+};
+
+template <typename U>
+struct ThresholdGradV2DDag {
+    using const_zero = MAKE_CONST(float, 0.0);
+    using data_threshold = Bind<Vec::Duplicate<float>, Placeholder::Var<float, 0>>;
+    using data_zero = Bind<Vec::Duplicate<float>, const_zero>;
+    using OpCopyInGrad = Bind<Vec::CopyInBrc<U>, Placeholder::In0<U>>;
+    using OpCopyInGradCast = Bind<Vec::Cast<float, U, 0>, OpCopyInGrad>;
+    using OpCopyInSelf = Bind<Vec::CopyInBrc<U>, Placeholder::In1<U>>;
+    using OpCopyInSelfCast = Bind<Vec::Cast<float, U, 0>, OpCopyInSelf>;
+    using Compare = Bind<Vec::Compare<uint8_t, float, COMPARE_MODE_LE>, OpCopyInSelfCast, data_threshold>;
+    using Select = Bind<Vec::Select<uint8_t, float, SELECT_MODE_TENSOR>, Compare, data_zero, OpCopyInGradCast>;
+    using SelectCast = Bind<Vec::Cast<U, float, 1>, Select>;
+    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, SelectCast>;
+    // 指定输出节点
+    using Outputs = Elems<OpCopyOut>;
+    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
+    using OpDag = DAGSch<Outputs, void, MemCfg>;
+};
+} // namespace ThresholdGradV2DOp
+#endif // CANN_CUSTOM_OPS_THRESHOLD_GRAD_V2_D_DAG_H
