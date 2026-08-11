@@ -264,6 +264,11 @@ ge::graphStatus AdvanceStepTilingHelper::PostTiling(AdvanceStepTilingData* tilin
     }
     tilingData->SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData->GetDataSize());
+    OP_LOGI(context_->GetNodeName(), "[TilingData] needCoreNum=%ld, blockTablesStride=%ld, numSeqs=%ld, "
+            "numQueries=%ld, blockSize=%ld, perCoreSeqs=%ld, lastCoreSeqs=%ld, perLoopMaxSeqs=%ld, specNum=%ld",
+            tilingData->get_needCoreNum(), tilingData->get_blockTablesStride(), tilingData->get_numSeqs(),
+            tilingData->get_numQueries(), tilingData->get_blockSize(), tilingData->get_perCoreSeqs(),
+            tilingData->get_lastCoreSeqs(), tilingData->get_perLoopMaxSeqs(), tilingData->get_specNum());
 
     // set workspace size
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
@@ -323,6 +328,7 @@ ge::graphStatus AdvanceStepTilingHelper::Tiling4AdvanceStepLegacy()
 static ge::graphStatus Tiling4AdvanceStep(gert::TilingContext* context)
 {
     OP_CHECK_IF(nullptr == context, OP_LOGE("AdvanceStep", "Context is null"), return ge::GRAPH_FAILED);
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context, "Enter Tiling4AdvanceStep");
     AdvanceStepTilingData tiling;
     AdvanceStepTilingHelper instanceAdvanceStepTilingHelper(context);
