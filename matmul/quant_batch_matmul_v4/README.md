@@ -58,7 +58,7 @@
     - x1Scale， bias BFLOAT16/FLOAT16/FLOAT32（此场景无offset）：
 
       $$
-      out = x1@x2 * scale * x1Scale + bias
+      out = x1@x2 * x2Scale * x1Scale + bias
       $$
 
     - x1，x2为INT8，x1Scale, x2Scale为FLOAT32，bias为FLOAT32，out为FLOAT16/BFLOAT16  (pertoken-pergroup量化):

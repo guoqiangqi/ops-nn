@@ -17,7 +17,7 @@
 - 计算公式：
 
   $$
-  out = \sum_{i=0}^{batch}(x1_i @ x2_i) * x1Scale * x2Scale
+  out = \sum_{i=0}^{batch-1}(x1_i @ x2_i) * x1Scale_i * x2Scale
   $$
 
   其中 $x1$, $x2$, $out$ 分别是维度为 $(batch, M, K)$, $(batch, K, N)$ 和 $(M, N)$ 的矩阵。$x1Scale$ 和 $x2Scale$ 分别是维度为 $(batch, M)$ 和 $(N,)$ 的向量。
