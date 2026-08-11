@@ -12,8 +12,6 @@
 #define DEPTHWISE_DF_FUSION_PASS_H
 
 #include "../../conv/common/op_graph/fusion_pass/conv_backprop_fusion_base_pass.h"
-#include "log/log.h"
-#include "register/register_custom_pass.h"
 
 namespace ops {
 
@@ -37,22 +35,22 @@ private:
     void CreateBoundaryInputs(ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& iFilterHolder,
                               ge::es::EsTensorHolder& iGradOutputHolder, ge::es::EsTensorHolder& iInputSizeHolder);
     bool BuildOptionalTranspose(ge::es::EsGraphBuilder& builder, const std::string& nodeNamePrefix,
-                                ge::es::EsTensorHolder& iFilterHolder, ge::es::EsTensorHolder& reshapeInputHolder,
+                                const ge::es::EsTensorHolder& iFilterHolder, ge::es::EsTensorHolder& reshapeInputHolder,
                                 ge::TensorDesc& reshapeInputDesc);
     bool BuildReshapeNode(ge::es::EsGraphBuilder& builder, const std::vector<int64_t>& filterResetShape,
-                          const std::string& nodeNamePrefix, ge::es::EsTensorHolder& reshapeInputHolder,
+                          const std::string& nodeNamePrefix, const ge::es::EsTensorHolder& reshapeInputHolder,
                           const ge::TensorDesc& reshapeInputDesc, ge::es::EsTensorHolder& reshapeOutput,
                           ge::TensorDesc& targetFilterDesc);
     ge::fusion::GraphUniqPtr BuildDynamicTargetNode(ge::es::EsGraphBuilder& builder, const std::string& targetOpType,
                                                     const std::string& targetNodeName,
-                                                    ge::es::EsTensorHolder& iInputSizeHolder,
-                                                    ge::es::EsTensorHolder& iGradOutputHolder,
-                                                    ge::es::EsTensorHolder& reshapeOutput,
+                                                    const ge::es::EsTensorHolder& iInputSizeHolder,
+                                                    const ge::es::EsTensorHolder& iGradOutputHolder,
+                                                    const ge::es::EsTensorHolder& reshapeOutput,
                                                     const ge::TensorDesc& targetFilterDesc);
     ge::fusion::GraphUniqPtr BuildStaticTargetNode(ge::es::EsGraphBuilder& builder, const std::string& targetOpType,
                                                    const std::string& targetNodeName,
-                                                   ge::es::EsTensorHolder& iGradOutputHolder,
-                                                   ge::es::EsTensorHolder& reshapeOutput,
+                                                   const ge::es::EsTensorHolder& iGradOutputHolder,
+                                                   const ge::es::EsTensorHolder& reshapeOutput,
                                                    const ge::TensorDesc& targetFilterDesc);
 };
 

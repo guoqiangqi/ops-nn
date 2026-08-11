@@ -15,8 +15,6 @@
 #include <string>
 #include <vector>
 
-#include "platform/platform_info.h"
-
 namespace ops {
 using namespace ge;
 using namespace ge::es;
@@ -131,9 +129,8 @@ bool DepthwiseDfFusionPass::GetNodeAttrs(const GNode& node)
     OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
     if (!isDynamic) {
-        if (node.GetAttr("input_size", convBpAttr.input_size) != GRAPH_SUCCESS) {
-            OP_LOGD(GetNodeType().GetString(), "Get input_size attrs, set default value");
-        }
+        OP_CHECK_IF(node.GetAttr("input_size", convBpAttr.input_size) != GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Failed to get input_size attr"), return false);
     }
     return true;
 }
@@ -142,7 +139,9 @@ void DepthwiseDfFusionPass::SetNodeAttrs(GNode& outNode)
 {
     ConvBackpropFusionBasePass::SetNodeAttrs(outNode);
     if (!isDynamic) {
-        outNode.SetAttr("input_size", convBpAttr.input_size);
+        if (outNode.SetAttr("input_size", convBpAttr.input_size) != GRAPH_SUCCESS) {
+            OP_LOGD(GetNodeType().GetString(), "Set input_size attr failed");
+        }
     }
 }
 
@@ -164,8 +163,8 @@ void DepthwiseDfFusionPass::CreateBoundaryInputs(EsGraphBuilder& builder, EsTens
 }
 
 bool DepthwiseDfFusionPass::BuildOptionalTranspose(EsGraphBuilder& builder, const std::string& nodeNamePrefix,
-                                                   EsTensorHolder& iFilterHolder, EsTensorHolder& reshapeInputHolder,
-                                                   TensorDesc& reshapeInputDesc)
+                                                   const EsTensorHolder& iFilterHolder,
+                                                   EsTensorHolder& reshapeInputHolder, TensorDesc& reshapeInputDesc)
 {
     const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
     ge::Format originFormat = filterDesc.GetOriginFormat();
@@ -196,7 +195,8 @@ bool DepthwiseDfFusionPass::BuildOptionalTranspose(EsGraphBuilder& builder, cons
 }
 
 bool DepthwiseDfFusionPass::BuildReshapeNode(EsGraphBuilder& builder, const std::vector<int64_t>& filterResetShape,
-                                             const std::string& nodeNamePrefix, EsTensorHolder& reshapeInputHolder,
+                                             const std::string& nodeNamePrefix,
+                                             const EsTensorHolder& reshapeInputHolder,
                                              const TensorDesc& reshapeInputDesc, EsTensorHolder& reshapeOutput,
                                              TensorDesc& targetFilterDesc)
 {
@@ -233,9 +233,9 @@ bool DepthwiseDfFusionPass::BuildReshapeNode(EsGraphBuilder& builder, const std:
 
 GraphUniqPtr DepthwiseDfFusionPass::BuildDynamicTargetNode(EsGraphBuilder& builder, const std::string& targetOpType,
                                                            const std::string& targetNodeName,
-                                                           EsTensorHolder& iInputSizeHolder,
-                                                           EsTensorHolder& iGradOutputHolder,
-                                                           EsTensorHolder& reshapeOutput,
+                                                           const EsTensorHolder& iInputSizeHolder,
+                                                           const EsTensorHolder& iGradOutputHolder,
+                                                           const EsTensorHolder& reshapeOutput,
                                                            const TensorDesc& targetFilterDesc)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
@@ -281,8 +281,8 @@ GraphUniqPtr DepthwiseDfFusionPass::BuildDynamicTargetNode(EsGraphBuilder& build
 
 GraphUniqPtr DepthwiseDfFusionPass::BuildStaticTargetNode(EsGraphBuilder& builder, const std::string& targetOpType,
                                                           const std::string& targetNodeName,
-                                                          EsTensorHolder& iGradOutputHolder,
-                                                          EsTensorHolder& reshapeOutput,
+                                                          const EsTensorHolder& iGradOutputHolder,
+                                                          const EsTensorHolder& reshapeOutput,
                                                           const TensorDesc& targetFilterDesc)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();

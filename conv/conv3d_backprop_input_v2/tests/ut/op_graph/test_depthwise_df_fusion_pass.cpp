@@ -82,6 +82,8 @@ EsTensorHolder CreateDepthwiseConv2DBpInputDNode(EsGraphBuilder& builder, const 
     node.SetAttr("data_format", fmt);
     node.SetAttr("_op_impl_mode_enum", DEFAULT_IMPL_MODE);
     node.SetAttr("from_depthwise", fromDepthwise);
+    std::vector<int64_t> inputSizeAttr = outShape;
+    node.SetAttr("input_size", inputSizeAttr);
 
     return EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }

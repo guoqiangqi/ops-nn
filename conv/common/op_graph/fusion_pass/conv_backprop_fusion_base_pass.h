@@ -31,7 +31,6 @@ struct ConvBackpropAttrs {
     std::vector<int64_t> pads;
     std::vector<int64_t> dilations;
     std::vector<int64_t> input_size;
-    std::vector<int64_t> filter_size;
     int64_t groups = 0;
     std::string dataFormat;
     int64_t opImplModeEnum = 0;
@@ -43,6 +42,7 @@ struct ConvBackpropAttrs {
         strides.clear();
         pads.clear();
         dilations.clear();
+        input_size.clear();
         groups = 0;
         dataFormat = "";
         opImplModeEnum = 0;

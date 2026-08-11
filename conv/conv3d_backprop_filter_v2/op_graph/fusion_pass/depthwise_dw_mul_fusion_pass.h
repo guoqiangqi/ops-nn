@@ -12,8 +12,6 @@
 #define DEPTHWISE_DW_MUL_FUSION_PASS_H
 
 #include "../../conv/common/op_graph/fusion_pass/conv_backprop_fusion_base_pass.h"
-#include "log/log.h"
-#include "register/register_custom_pass.h"
 
 namespace ops {
 
@@ -34,19 +32,20 @@ private:
     void CreateBoundaryInputs(ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& iXHolder,
                               ge::es::EsTensorHolder& iFilterSizeHolder, ge::es::EsTensorHolder& iGradOutputHolder);
     bool BuildTargetNode(ge::es::EsGraphBuilder& builder, const std::string& targetOpType,
-                         const std::string& targetNodeName, ge::es::EsTensorHolder& iXHolder,
-                         ge::es::EsTensorHolder& iFilterSizeHolder, ge::es::EsTensorHolder& iGradOutputHolder,
-                         ge::GNode& targetNode, ge::TensorDesc& targetOutDesc);
+                         const std::string& targetNodeName, const ge::es::EsTensorHolder& iXHolder,
+                         const ge::es::EsTensorHolder& iFilterSizeHolder,
+                         const ge::es::EsTensorHolder& iGradOutputHolder, ge::GNode& targetNode,
+                         ge::TensorDesc& targetOutDesc);
     bool BuildTargetGNode(ge::es::EsGraphBuilder& builder, const std::string& targetOpType,
-                          const std::string& targetNodeName, ge::es::EsTensorHolder& iXHolder,
-                          ge::es::EsTensorHolder& iFilterSizeHolder, ge::es::EsTensorHolder& iGradOutputHolder,
-                          ge::GNode& targetNode);
+                          const std::string& targetNodeName, const ge::es::EsTensorHolder& iXHolder,
+                          const ge::es::EsTensorHolder& iFilterSizeHolder,
+                          const ge::es::EsTensorHolder& iGradOutputHolder, ge::GNode& targetNode);
     bool UpdateTargetNodeDescs(ge::GNode& targetNode, ge::TensorDesc& targetOutDesc);
     bool BuildReshapeNode(ge::es::EsGraphBuilder& builder, const std::string& nodeNamePrefix, ge::GNode& targetNode,
                           const std::vector<int64_t>& reshapeOutShape, const ge::TensorDesc& reshapeInDesc,
                           ge::es::EsTensorHolder& reshapeOutput, ge::TensorDesc& reshapeOutDesc);
     bool BuildOptionalTranspose(ge::es::EsGraphBuilder& builder, ge::Format originFormat,
-                                const std::string& nodeNamePrefix, ge::es::EsTensorHolder& reshapeOutput,
+                                const std::string& nodeNamePrefix, const ge::es::EsTensorHolder& reshapeOutput,
                                 const ge::TensorDesc& reshapeOutDesc, ge::TensorDesc& finalOutDesc,
                                 ge::es::EsTensorHolder& finalOutput);
 };

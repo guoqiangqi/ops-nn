@@ -11,11 +11,8 @@
 #include "depthwise_dw_mul_fusion_pass.h"
 
 #include <cstring>
-#include <map>
 #include <string>
 #include <vector>
-
-#include "platform/platform_info.h"
 
 namespace ops {
 using namespace ge;
@@ -37,8 +34,17 @@ constexpr size_t FILTER_DIM_EXPECT = 4;
 
 const std::vector<int32_t> TRANSPOSE_PERM = {1, 0, 2, 3};
 
-const std::map<ge::Format, std::vector<int32_t>> FORMAT_TO_NCHW_DIM_MAP = {{ge::FORMAT_NCHW, {0, 1, 2, 3}},
-                                                                           {ge::FORMAT_HWCN, {3, 2, 0, 1}}};
+// NCHW格式的维度索引
+constexpr int32_t N_DIM_NCHW_INDEX = 0;
+constexpr int32_t C_DIM_NCHW_INDEX = 1;
+constexpr int32_t H_DIM_NCHW_INDEX = 2;
+constexpr int32_t W_DIM_NCHW_INDEX = 3;
+
+// HWCN格式的维度索引
+constexpr int32_t H_DIM_HWCN_INDEX = 0;
+constexpr int32_t W_DIM_HWCN_INDEX = 1;
+constexpr int32_t C_DIM_HWCN_INDEX = 2;
+constexpr int32_t N_DIM_HWCN_INDEX = 3;
 
 constexpr const char* DEPTHWISE_PREFIX = "Depthwise";
 
@@ -54,11 +60,12 @@ bool DepthwiseDwMulFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t
         OP_LOGE(GetNodeType().GetString(), "filter dim only supports 4 dims, got %zu.", oriShape.size());
         return false;
     }
-    const auto& dimVec = FORMAT_TO_NCHW_DIM_MAP.at(format);
     if (format == ge::FORMAT_NCHW) {
-        resizeShape = {oriShape[dimVec[0]] * oriShape[dimVec[1]], 1, oriShape[dimVec[2]], oriShape[dimVec[3]]};
+        resizeShape = {oriShape[N_DIM_NCHW_INDEX] * oriShape[C_DIM_NCHW_INDEX], 1, oriShape[H_DIM_NCHW_INDEX],
+                       oriShape[W_DIM_NCHW_INDEX]};
     } else {
-        resizeShape = {oriShape[dimVec[2]], oriShape[dimVec[3]], 1, oriShape[dimVec[0]] * oriShape[dimVec[1]]};
+        resizeShape = {oriShape[H_DIM_HWCN_INDEX], oriShape[W_DIM_HWCN_INDEX], 1,
+                       oriShape[N_DIM_HWCN_INDEX] * oriShape[C_DIM_HWCN_INDEX]};
     }
     return true;
 }
@@ -103,7 +110,7 @@ bool DepthwiseDwMulFusionPass::MeetRequirements(const GNode& matchedNode)
     OP_CHECK_IF(!ValidateFilterDesc(matchedNode), OP_LOGD(GetNodeType().GetString(), "ValidateFilterDesc failed"),
                 return false);
     ge::Format originFormat = outputDesc.GetOriginFormat();
-    OP_CHECK_IF(FORMAT_TO_NCHW_DIM_MAP.find(originFormat) == FORMAT_TO_NCHW_DIM_MAP.end(),
+    OP_CHECK_IF(originFormat != ge::FORMAT_NCHW && originFormat != ge::FORMAT_HWCN,
                 OP_LOGE(GetNodeType().GetString(), "filter origin format only supports NCHW or HWCN, got %d",
                         static_cast<int>(originFormat)),
                 return false);
@@ -129,9 +136,9 @@ void DepthwiseDwMulFusionPass::CreateBoundaryInputs(EsGraphBuilder& builder, EsT
 }
 
 bool DepthwiseDwMulFusionPass::BuildTargetGNode(EsGraphBuilder& builder, const std::string& targetOpType,
-                                                const std::string& targetNodeName, EsTensorHolder& iXHolder,
-                                                EsTensorHolder& iFilterSizeHolder, EsTensorHolder& iGradOutputHolder,
-                                                GNode& targetNode)
+                                                const std::string& targetNodeName, const EsTensorHolder& iXHolder,
+                                                const EsTensorHolder& iFilterSizeHolder,
+                                                const EsTensorHolder& iGradOutputHolder, GNode& targetNode)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     OP_CHECK_IF(graph == nullptr, OP_LOGE(GetNodeType().GetString(), "Get graph failed"), return false);
@@ -215,9 +222,10 @@ bool DepthwiseDwMulFusionPass::UpdateTargetNodeDescs(GNode& targetNode, TensorDe
 }
 
 bool DepthwiseDwMulFusionPass::BuildTargetNode(EsGraphBuilder& builder, const std::string& targetOpType,
-                                               const std::string& targetNodeName, EsTensorHolder& iXHolder,
-                                               EsTensorHolder& iFilterSizeHolder, EsTensorHolder& iGradOutputHolder,
-                                               GNode& targetNode, TensorDesc& targetOutDesc)
+                                               const std::string& targetNodeName, const EsTensorHolder& iXHolder,
+                                               const EsTensorHolder& iFilterSizeHolder,
+                                               const EsTensorHolder& iGradOutputHolder, GNode& targetNode,
+                                               TensorDesc& targetOutDesc)
 {
     OP_CHECK_IF(!BuildTargetGNode(builder, targetOpType, targetNodeName, iXHolder, iFilterSizeHolder, iGradOutputHolder,
                                   targetNode),
@@ -263,7 +271,8 @@ bool DepthwiseDwMulFusionPass::BuildReshapeNode(EsGraphBuilder& builder, const s
 }
 
 bool DepthwiseDwMulFusionPass::BuildOptionalTranspose(EsGraphBuilder& builder, ge::Format originFormat,
-                                                      const std::string& nodeNamePrefix, EsTensorHolder& reshapeOutput,
+                                                      const std::string& nodeNamePrefix,
+                                                      const EsTensorHolder& reshapeOutput,
                                                       const TensorDesc& reshapeOutDesc, TensorDesc& finalOutDesc,
                                                       EsTensorHolder& finalOutput)
 {
