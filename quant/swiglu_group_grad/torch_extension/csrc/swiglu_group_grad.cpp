@@ -71,7 +71,6 @@ std::tuple<at::Tensor, c10::optional<at::Tensor>> swiglu_group_backward(
     at::Tensor grad_weight = at::empty({0}, grad_output.options().dtype(at::kFloat));
 
     if (has_weight) {
-        TORCH_CHECK(weight.value().dim() > 0, "weight must have at least one dimension");
         int64_t weightNumel = weight.value().numel();
         int64_t bs = 1;
         for (int64_t i = 0; i < grad_output.dim() - 1; ++i) {

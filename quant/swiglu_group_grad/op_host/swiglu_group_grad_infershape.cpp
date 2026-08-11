@@ -181,12 +181,6 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
         const bool y_origin_unknown_rank = Ops::Base::IsUnknownRank(*y_origin_shape);
 
         if (!weight_unknown_rank) {
-            const size_t weight_rank = weight_shape->GetDimNum();
-            if (weight_rank == 0U) {
-                OP_LOGE(context->GetNodeName(), "Invalid weight rank: weight must have at least one dimension.");
-                return ge::GRAPH_FAILED;
-            }
-
             int64_t weight_numel = 1;
             int64_t total_rows = 1;
             const bool weight_numel_known = TryGetKnownElementNum(*weight_shape, weight_numel);

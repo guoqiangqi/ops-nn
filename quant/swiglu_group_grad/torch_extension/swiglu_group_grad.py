@@ -54,9 +54,6 @@ def _check_swiglu_group_backward_inputs(
     if (weight is None) != (y_origin is None):
         raise RuntimeError("weight and y_origin must be provided together")
     if weight is not None:
-        torch._check(
-            weight.dim() > 0, lambda: "weight must have at least one dimension"
-        )
         weight_numel = weight.numel()
         bs = 1
         for s in grad_output.shape[:-1]:

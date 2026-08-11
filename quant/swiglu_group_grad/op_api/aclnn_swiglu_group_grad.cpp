@@ -113,10 +113,6 @@ static inline bool CheckShape(const aclTensor* gradY, const aclTensor* x, const 
 
     if (weightOptional != nullptr) {
         auto weightShape = weightOptional->GetViewShape();
-        if (weightShape.GetDimNum() == 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional must have at least one dimension.");
-            return false;
-        }
         int64_t totalRows = 1;
         for (size_t i = 0; i < lastDim; ++i) {
             totalRows *= gradYShape.GetDim(i);

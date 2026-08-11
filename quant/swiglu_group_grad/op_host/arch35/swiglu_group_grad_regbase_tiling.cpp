@@ -168,9 +168,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseOptionalInputs()
 
     if (isWeight_ == 1) {
         const gert::Shape& weightShape = weightStorageShape->GetStorageShape();
-        OP_CHECK_IF(weightShape.GetDimNum() == 0,
-                    OP_LOGE(tilingContext->GetNodeName(), "weight must have at least one dimension"),
-                    return ge::GRAPH_FAILED);
         OP_CHECK_IF(weightShape.GetShapeSize() != totalRows_,
                     OP_LOGE(tilingContext->GetNodeName(), "weight numel=%ld must equal totalRows=%ld",
                             weightShape.GetShapeSize(), totalRows_),

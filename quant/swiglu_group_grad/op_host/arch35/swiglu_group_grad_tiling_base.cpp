@@ -190,9 +190,6 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
                         OP_LOGE(context->GetNodeName(), "y_origin rows mismatch"), return ge::GRAPH_FAILED);
         }
 
-        OP_CHECK_IF(weightShape->GetDimNum() == 0,
-                    OP_LOGE(context->GetNodeName(), "weight must have at least one dimension"),
-                    return ge::GRAPH_FAILED);
         OP_CHECK_IF(weightShape->GetShapeSize() != inputData.totalRows,
                     OP_LOGE(context->GetNodeName(), "weight numel=%ld must equal totalRows=%ld",
                             weightShape->GetShapeSize(), inputData.totalRows),
