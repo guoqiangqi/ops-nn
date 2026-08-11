@@ -2,20 +2,20 @@
  * =============================================================================
  * inplace_apply_ftrl_package/op_host/inplace_apply_ftrl_def.cpp
  * =============================================================================
- * Role: Operator definition for InplaceApplyFtrl.  Registers the operator's
- *       metadata (inputs, outputs, supported formats, AICore configuration)
- *       with the CANN operator definition registry via OP_ADD(InplaceApplyFtrl).
+ * Role: Operator definition for InplaceApplyFtrl. Registers the operator's
+ * metadata (inputs, outputs, supported formats, AICore configuration)
+ * with the CANN operator definition registry via OP_ADD(InplaceApplyFtrl).
  *
- *       class InplaceApplyFtrl : public OpDef — defines the operator's
- *       input/output signature, format constraints, dynamic shape/rank flags,
- *       precision mode, and the tiling function binding.
+ * class InplaceApplyFtrl : public OpDef — defines the operator's
+ * input/output signature, format constraints, dynamic shape/rank flags,
+ * precision mode, and the tiling function binding.
  *
  * Key configuration decisions:
- *   DynamicCompileStaticFlag(true): compile once, reuse for multiple shapes.
- *   DynamicRankSupportFlag(true): kernel handles 1D–8D tensors.
- *   DynamicShapeSupportFlag(true): kernel handles varying dimension sizes.
- *   PrecisionReduceFlag(true): allows activation precision reduction.
- *   NeedCheckSupportFlag(false): L2 API handles support checks itself.
+ * DynamicCompileStaticFlag(true): compile once, reuse for multiple shapes.
+ * DynamicRankSupportFlag(true): kernel handles 1D–8D tensors.
+ * DynamicShapeSupportFlag(true): kernel handles varying dimension sizes.
+ * PrecisionReduceFlag(true): allows activation precision reduction.
+ * NeedCheckSupportFlag(false): L2 API handles support checks itself.
  * =============================================================================
  */
 
@@ -30,118 +30,118 @@ namespace ops {
  * class InplaceApplyFtrl : public OpDef
  *
  * Overrides the OpDef constructor to describe the operator's:
- *   - input/output names, whether they are REQUIRED.
- *   - supported data types (DT_FLOAT16, DT_FLOAT).
- *   - supported formats (FORMAT_ND for both present and unknown shapes).
- *   - AICore configuration: tiling function, dynamic flags, precision mode.
+ * - input/output names, whether they are REQUIRED.
+ * - supported data types (DT_FLOAT16, DT_FLOAT).
+ * - supported formats (FORMAT_ND for both present and unknown shapes).
+ * - AICore configuration: tiling function, dynamic flags, precision mode.
  *
  * The constructor takes a `name` parameter which is the string name of the
- * operator ("InplaceApplyFtrl").  This is supplied by the OP_ADD macro.
+ * operator ("InplaceApplyFtrl"). This is supplied by the OP_ADD macro.
  */
 class InplaceApplyFtrl : public OpDef {
 public:
-    /**
-     * Constructor: initialises the operator definition.
-     *
-     * Parameters:
-     *   name — C-string operator type name (e.g. "InplaceApplyFtrl"), passed by OP_ADD.
-     */
-    explicit InplaceApplyFtrl(const char* name) : OpDef(name)
-    {
-        InitInputs();
-        InitOutputs();
-        // Attrs (2): use_locking (Bool, default false), multiply_linear_by_lr
-        // (Bool, default false, selects MLBL vs std path).
-        this->Attr("use_locking").AttrType(OPTIONAL).Bool(false);
-        this->Attr("multiply_linear_by_lr").AttrType(OPTIONAL).Bool(false);
-        InitAICoreConfig();
-    }
+ /**
+ * Constructor: initialises the operator definition.
+ *
+ * Parameters:
+ * name — C-string operator type name (e.g. "InplaceApplyFtrl"), passed by OP_ADD.
+ */
+ explicit InplaceApplyFtrl(const char* name) : OpDef(name)
+ {
+ InitInputs();
+ InitOutputs();
+ // Attrs (2): use_locking (Bool, default false), multiply_linear_by_lr
+ // (Bool, default false, selects MLBL vs std path).
+ this->Attr("use_locking").AttrType(OPTIONAL).Bool(false);
+ this->Attr("multiply_linear_by_lr").AttrType(OPTIONAL).Bool(false);
+ InitAICoreConfig();
+ }
 
 private:
-    // --- Inputs (8) ---
-    //   var/accum/linear/grad: element-wise tensors (same shape, inplace Ref
-    //   Tensor for var/accum/linear); lr/l1/l2/lr_power: rank-0 scalars
-    //   broadcast to var's shape. All eight share the dtype combo list
-    //   {BF16, FP16, FP32} and FORMAT_ND.
-    void InitInputs()
-    {
-        this->Input("var").ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("accum").ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("linear").ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("grad").ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("lr").ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("l1").ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("l2").ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("lr_power").ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-    }
+ // --- Inputs (8) ---
+ // var/accum/linear/grad: element-wise tensors (same shape, inplace Ref
+ // Tensor for var/accum/linear); lr/l1/l2/lr_power: rank-0 scalars
+ // broadcast to var's shape. All eight share the dtype combo list
+ // {BF16, FP16, FP32} and FORMAT_ND.
+ void InitInputs()
+ {
+ this->Input("var").ParamType(REQUIRED)
+ .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+ .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+ .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+ this->Input("accum").ParamType(REQUIRED)
+ .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+ .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+ .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+ this->Input("linear").ParamType(REQUIRED)
+ .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+ .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+ .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+ this->Input("grad").ParamType(REQUIRED)
+ .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+ .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+ .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+ this->Input("lr").ParamType(REQUIRED)
+ .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+ .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+ .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+ this->Input("l1").ParamType(REQUIRED)
+ .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+ .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+ .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+ this->Input("l2").ParamType(REQUIRED)
+ .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+ .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+ .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+ this->Input("lr_power").ParamType(REQUIRED)
+ .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+ .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+ .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+ }
 
-    // --- Outputs (3; same names as inputs — inplace Ref Tensor) ---
-    //   var/accum/linear outputs share storage with the corresponding inputs
-    //   (output shape = input shape, identity pass-through).
-    void InitOutputs()
-    {
-        this->Output("var").ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("accum").ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("linear").ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-    }
+ // --- Outputs (3; same names as inputs — inplace Ref Tensor) ---
+ // var/accum/linear outputs share storage with the corresponding inputs
+ // (output shape = input shape, identity pass-through).
+ void InitOutputs()
+ {
+ this->Output("var").ParamType(REQUIRED)
+ .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+ .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+ .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+ this->Output("accum").ParamType(REQUIRED)
+ .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+ .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+ .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+ this->Output("linear").ParamType(REQUIRED)
+ .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+ .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+ .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+ }
 
-    // --- AICore configuration ---
-    //   TilingData struct registration is preserved via the IMPL_OP_OPTILING
-    //   macro in arch35/inplace_apply_ftrl_tiling_arch35.cpp (NOT via
-    //   SetTiling in OpDef) — kept as-is so the existing tiling registration
-    //   is not lost when the prototype is reshaped.
-    void InitAICoreConfig()
-    {
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true);
-        this->AICore().AddConfig("ascend950", aicoreConfig);
-    }
+ // --- AICore configuration ---
+ // TilingData struct registration is preserved via the IMPL_OP_OPTILING
+ // macro in arch35/inplace_apply_ftrl_tiling_arch35.cpp (NOT via
+ // SetTiling in OpDef) — kept as-is so the existing tiling registration
+ // is not lost when the prototype is reshaped.
+ void InitAICoreConfig()
+ {
+ OpAICoreConfig aicoreConfig;
+ aicoreConfig.DynamicCompileStaticFlag(true)
+ .DynamicFormatFlag(false)
+ .DynamicRankSupportFlag(true)
+ .DynamicShapeSupportFlag(true)
+ .NeedCheckSupportFlag(false)
+ .PrecisionReduceFlag(true);
+ this->AICore().AddConfig("ascend950", aicoreConfig);
+ }
 };
 
 /**
  * OP_ADD(InplaceApplyFtrl):
- *   Static registration macro.  It instantiates the InplaceApplyFtrl OpDef subclass
- *   and registers it with the global operator definition registry.  This is
- *   how op_build discovers the operator's metadata and generates the
- *   aic-*-ops-info.ini file.
+ * Static registration macro. It instantiates the InplaceApplyFtrl OpDef subclass
+ * and registers it with the global operator definition registry. This is
+ * how op_build discovers the operator's metadata and generates the
+ * aic-*-ops-info.ini file.
  */
 OP_ADD(InplaceApplyFtrl);
 

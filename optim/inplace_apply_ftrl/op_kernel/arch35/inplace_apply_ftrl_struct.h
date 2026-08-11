@@ -3,27 +3,27 @@
  * inplace_apply_ftrl_package/op_kernel/arch35/inplace_apply_ftrl_struct.h
  * =============================================================================
  * Role: Ascend C TPL (template parameter) declarations for InplaceApplyFtrl.
- *        Drives the INNER enumeration of kernel instantiations; the OUTER
- *        enumeration (one .o per dtype) comes from the OpDef DataType list
- *        (3 combos: {BF16, FP16, FP32}). The .o count therefore = 3, matching
- *        proto.md §2 (acceptance #6); each .o carries the sub-kernels enumerated
- *        by ASCENDC_TPL_SEL rows whose D_T_VAR matches that .o's dtype.
+ * Drives the INNER enumeration of kernel instantiations; the OUTER
+ * enumeration (one .o per dtype) comes from the OpDef DataType list
+ * (3 combos: {BF16, FP16, FP32}). The .o count therefore = 3, matching
+ * proto.md (acceptance #6); each .o carries the sub-kernels enumerated
+ * by ASCENDC_TPL_SEL rows whose D_T_VAR matches that .o's dtype.
  *
- * Template parameters (proto.md §3, acceptance #4):
- *   - D_T_VAR          : input/output dtype (C_DT_FLOAT16 / C_DT_BF16 / C_DT_FLOAT),
- *                        taken from input 0 (var).
- *   - PAD_TAIL         : whether the per-core tail is non-32B-aligned (0/1).
- *   - HAS_L1           : compile-time hint that l1 may be non-zero (0/1).
- *   - MUL_LINEAR_BY_LR : selects the MLBL path vs the standard path (0/1).
+ * Template parameters (proto.md , acceptance #4):
+ * - D_T_VAR : input/output dtype (C_DT_FLOAT16 / C_DT_BF16 / C_DT_FLOAT),
+ * taken from input 0 (var).
+ * - PAD_TAIL : whether the per-core tail is non-32B-aligned (0/1).
+ * - HAS_L1 : compile-time hint that l1 may be non-zero (0/1).
+ * - MUL_LINEAR_BY_LR : selects the MLBL path vs the standard path (0/1).
  *
  * Mirrors reference/ops-nn/.../apply_ftrl/op_kernel/apply_ftrl_tiling_key.h,
- * extended with the 4th parameter (MUL_LINEAR_BY_LR) per proto.md §3. TILING_KEY_IS
- * is not used (DESIGN §3.1 / REQUIREMENTS §8.4).
+ * extended with the 4th parameter (MUL_LINEAR_BY_LR) per proto.md TILING_KEY_IS
+ * is not used (/ REQUIREMENTS ).
  *
  * Operator name variants:
- *   - PascalCase:   InplaceApplyFtrl   (ASCENDC_TPL_ARGS_DECL first argument)
- *   - snake_case:   inplace_apply_ftrl
- *   - UPPER_SNAKE:  INPLACE_APPLY_FTRL
+ * - PascalCase: InplaceApplyFtrl (ASCENDC_TPL_ARGS_DECL first argument)
+ * - snake_case: inplace_apply_ftrl
+ * - UPPER_SNAKE: INPLACE_APPLY_FTRL
  * =============================================================================
  */
 
@@ -32,32 +32,32 @@
 #ifndef INPLACE_APPLY_FTRL_STRUCT_H
 #define INPLACE_APPLY_FTRL_STRUCT_H
 
-#include "ascendc/host_api/tiling/template_argument.h"  // ASCENDC_TPL macros
+#include "ascendc/host_api/tiling/template_argument.h" // ASCENDC_TPL macros
 
 // Declare the four template parameters. D_T_VAR is a datatype bound to input 0
 // (var); the three UINT params are compile-time discriminators enumerated in
 // ASCENDC_TPL_SEL below.
 ASCENDC_TPL_ARGS_DECL(InplaceApplyFtrl,
-                      ASCENDC_TPL_DATATYPE_DECL(D_T_VAR, C_DT_FLOAT16, C_DT_BF16, C_DT_FLOAT, ASCENDC_TPL_INPUT(0)),
-                      ASCENDC_TPL_UINT_DECL(PAD_TAIL, 8, ASCENDC_TPL_UI_LIST, 0, 1),
-                      ASCENDC_TPL_UINT_DECL(HAS_L1, 8, ASCENDC_TPL_UI_LIST, 0, 1),
-                      ASCENDC_TPL_UINT_DECL(MUL_LINEAR_BY_LR, 8, ASCENDC_TPL_UI_LIST, 0, 1));
+ ASCENDC_TPL_DATATYPE_DECL(D_T_VAR, C_DT_FLOAT16, C_DT_BF16, C_DT_FLOAT, ASCENDC_TPL_INPUT(0)),
+ ASCENDC_TPL_UINT_DECL(PAD_TAIL, 8, ASCENDC_TPL_UI_LIST, 0, 1),
+ ASCENDC_TPL_UINT_DECL(HAS_L1, 8, ASCENDC_TPL_UI_LIST, 0, 1),
+ ASCENDC_TPL_UINT_DECL(MUL_LINEAR_BY_LR, 8, ASCENDC_TPL_UI_LIST, 0, 1));
 
 // Each ARGS_SEL row enumerates one D_T_VAR value crossed with the full UINT
 // value lists; one row per dtype (3 rows). With dtype filtering per .o, each
 // .o instantiates 2*2*2 = 8 sub-kernels; total = 3 * 8 = 24 sub-kernels across
 // 3 .o files. (Acceptance #6 only constrains the .o count = 3.)
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_VAR, C_DT_FLOAT16),
-                                     ASCENDC_TPL_UINT_SEL(PAD_TAIL, ASCENDC_TPL_UI_LIST, 0, 1),
-                                     ASCENDC_TPL_UINT_SEL(HAS_L1, ASCENDC_TPL_UI_LIST, 0, 1),
-                                     ASCENDC_TPL_UINT_SEL(MUL_LINEAR_BY_LR, ASCENDC_TPL_UI_LIST, 0, 1)),
-                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_VAR, C_DT_BF16),
-                                     ASCENDC_TPL_UINT_SEL(PAD_TAIL, ASCENDC_TPL_UI_LIST, 0, 1),
-                                     ASCENDC_TPL_UINT_SEL(HAS_L1, ASCENDC_TPL_UI_LIST, 0, 1),
-                                     ASCENDC_TPL_UINT_SEL(MUL_LINEAR_BY_LR, ASCENDC_TPL_UI_LIST, 0, 1)),
-                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_VAR, C_DT_FLOAT),
-                                     ASCENDC_TPL_UINT_SEL(PAD_TAIL, ASCENDC_TPL_UI_LIST, 0, 1),
-                                     ASCENDC_TPL_UINT_SEL(HAS_L1, ASCENDC_TPL_UI_LIST, 0, 1),
-                                     ASCENDC_TPL_UINT_SEL(MUL_LINEAR_BY_LR, ASCENDC_TPL_UI_LIST, 0, 1)));
+ ASCENDC_TPL_UINT_SEL(PAD_TAIL, ASCENDC_TPL_UI_LIST, 0, 1),
+ ASCENDC_TPL_UINT_SEL(HAS_L1, ASCENDC_TPL_UI_LIST, 0, 1),
+ ASCENDC_TPL_UINT_SEL(MUL_LINEAR_BY_LR, ASCENDC_TPL_UI_LIST, 0, 1)),
+ ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_VAR, C_DT_BF16),
+ ASCENDC_TPL_UINT_SEL(PAD_TAIL, ASCENDC_TPL_UI_LIST, 0, 1),
+ ASCENDC_TPL_UINT_SEL(HAS_L1, ASCENDC_TPL_UI_LIST, 0, 1),
+ ASCENDC_TPL_UINT_SEL(MUL_LINEAR_BY_LR, ASCENDC_TPL_UI_LIST, 0, 1)),
+ ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_VAR, C_DT_FLOAT),
+ ASCENDC_TPL_UINT_SEL(PAD_TAIL, ASCENDC_TPL_UI_LIST, 0, 1),
+ ASCENDC_TPL_UINT_SEL(HAS_L1, ASCENDC_TPL_UI_LIST, 0, 1),
+ ASCENDC_TPL_UINT_SEL(MUL_LINEAR_BY_LR, ASCENDC_TPL_UI_LIST, 0, 1)));
 
 #endif

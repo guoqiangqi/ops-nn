@@ -3,34 +3,34 @@
  * inplace_apply_ftrl_package/op_graph/inplace_apply_ftrl_proto.h
  * =============================================================================
  * Role: Operator prototype (IR node) declaration for InplaceApplyFtrl.
- *        Uses the REG_OP macro to register the InplaceApplyFtrl operator node with
- *        the GE (Graph Engine) operator registry.  This defines the operator's
- *        signature: number of inputs/outputs, their names, and supported data types.
+ * Uses the REG_OP macro to register the InplaceApplyFtrl operator node with
+ * the GE (Graph Engine) operator registry. This defines the operator's
+ * signature: number of inputs/outputs, their names, and supported data types.
  *
  * Contents:
- *   - Include guard: INPLACE_APPLY_FTRL_PROTO_H
- *   - REG_OP(InplaceApplyFtrl): declares operator with:
- *       INPUT  x: float16 or float32
- *       INPUT  y: float16 or float32
- *       OUTPUT z: float16 or float32
- *     .OP_END_FACTORY_REG(InplaceApplyFtrl): finalises registration.
+ * - Include guard: INPLACE_APPLY_FTRL_PROTO_H
+ * - REG_OP(InplaceApplyFtrl): declares operator with:
+ * INPUT x: float16 or float32
+ * INPUT y: float16 or float32
+ * OUTPUT z: float16 or float32
+ * .OP_END_FACTORY_REG(InplaceApplyFtrl): finalises registration.
  *
  * Why this is needed:
- *   The REG_OP macro generates the C++ class that represents InplaceApplyFtrl in the
- *   GE computation graph.  GE uses this when parsing IR descriptions or when
- *   users construct graphs programmatically (as in the geir test).
+ * The REG_OP macro generates the C++ class that represents InplaceApplyFtrl in the
+ * GE computation graph. GE uses this when parsing IR descriptions or when
+ * users construct graphs programmatically (as in the geir test).
  *
  * Operator name variants:
- *   - PascalCase:   InplaceApplyFtrl
- *   - snake_case:   inplace_apply_ftrl
- *   - UPPER_SNAKE:  INPLACE_APPLY_FTRL
- *   - camelCase:    inplaceApplyFtrl
+ * - PascalCase: InplaceApplyFtrl
+ * - snake_case: inplace_apply_ftrl
+ * - UPPER_SNAKE: INPLACE_APPLY_FTRL
+ * - camelCase: inplaceApplyFtrl
  *
  * To create a new operator (e.g. FooBar), replace:
- *   INPLACE_APPLY_FTRL_PROTO_H → FOO_BAR_PROTO_H
- *   REG_OP(InplaceApplyFtrl) → REG_OP(FooBar)
- *   .OP_END_FACTORY_REG(InplaceApplyFtrl) → .OP_END_FACTORY_REG(FooBar)
- *   Input/output names and dtype list may vary per operator semantics.
+ * INPLACE_APPLY_FTRL_PROTO_H → FOO_BAR_PROTO_H
+ * REG_OP(InplaceApplyFtrl) → REG_OP(FooBar)
+ * .OP_END_FACTORY_REG(InplaceApplyFtrl) → .OP_END_FACTORY_REG(FooBar)
+ * Input/output names and dtype list may vary per operator semantics.
  * =============================================================================
  */
 
@@ -47,32 +47,32 @@ namespace ge {
 /**
  * REG_OP(InplaceApplyFtrl): registers a GE IR node type named "InplaceApplyFtrl".
  *
- *   Graph-mode prototype mirrors proto.md §1: 8 inputs (var/accum/linear/grad/
- *   lr/l1/l2/lr_power), 3 outputs (var/accum/linear — same names as inputs,
- *   inplace Ref Tensor), and 2 Bool attrs (use_locking, multiply_linear_by_lr).
- *   All tensor ports share the dtype combo list {DT_BF16, DT_FLOAT16, DT_FLOAT}.
- *   .OP_END_FACTORY_REG(InplaceApplyFtrl): completes the factory registration so the
- *     node can be instantiated via op::InplaceApplyFtrl("name").
+ * Graph-mode prototype mirrors proto.md 8 inputs (var/accum/linear/grad/
+ * lr/l1/l2/lr_power), 3 outputs (var/accum/linear — same names as inputs,
+ * inplace Ref Tensor), and 2 Bool attrs (use_locking, multiply_linear_by_lr).
+ * All tensor ports share the dtype combo list {DT_BF16, DT_FLOAT16, DT_FLOAT}.
+ * .OP_END_FACTORY_REG(InplaceApplyFtrl): completes the factory registration so the
+ * node can be instantiated via op::InplaceApplyFtrl("name").
  */
 REG_OP(InplaceApplyFtrl)
-    .INPUT(var, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .INPUT(accum, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .INPUT(linear, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .INPUT(grad, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .INPUT(lr, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .INPUT(l1, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .INPUT(l2, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .INPUT(lr_power, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(var, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(accum, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(linear, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .ATTR(use_locking, Bool, false)
-    .ATTR(multiply_linear_by_lr, Bool, false)
-    .OP_END_FACTORY_REG(InplaceApplyFtrl)
+ .INPUT(var, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+ .INPUT(accum, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+ .INPUT(linear, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+ .INPUT(grad, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+ .INPUT(lr, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+ .INPUT(l1, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+ .INPUT(l2, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+ .INPUT(lr_power, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+ .OUTPUT(var, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+ .OUTPUT(accum, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+ .OUTPUT(linear, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+ .ATTR(use_locking, Bool, false)
+ .ATTR(multiply_linear_by_lr, Bool, false)
+ .OP_END_FACTORY_REG(InplaceApplyFtrl)
 // [REF_SAMPLE] original sample (add-custom) graph proto, preserved for reference:
-//   .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-//   .INPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
-//   .OUTPUT(z, TensorType({DT_FLOAT16, DT_FLOAT}))
+// .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
+// .INPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
+// .OUTPUT(z, TensorType({DT_FLOAT16, DT_FLOAT}))
 }
 
 #endif

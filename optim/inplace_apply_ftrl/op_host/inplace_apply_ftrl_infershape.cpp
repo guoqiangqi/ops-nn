@@ -3,30 +3,30 @@
  * inplace_apply_ftrl_package/op_host/inplace_apply_ftrl_infershape.cpp
  * =============================================================================
  * Role: Shape inference function for the InplaceApplyFtrl operator.
- *        Registers a shape inference callback via IMPL_OP_INFERSHAPE(InplaceApplyFtrl).
- *        This tells the CANN framework how to deduce the output shape from the
- *        input shapes BEFORE kernel execution (needed for memory allocation).
+ * Registers a shape inference callback via IMPL_OP_INFERSHAPE(InplaceApplyFtrl).
+ * This tells the CANN framework how to deduce the output shape from the
+ * input shapes BEFORE kernel execution (needed for memory allocation).
  *
  * Contents:
- *   - InferShapeForInplaceApplyFtrl(): validates equal input shapes and writes the
- *     shared shape to the output.
- *   - IMPL_OP_INFERSHAPE(InplaceApplyFtrl).InferShape(...): registers the callback.
+ * - InferShapeForInplaceApplyFtrl(): validates equal input shapes and writes the
+ * shared shape to the output.
+ * - IMPL_OP_INFERSHAPE(InplaceApplyFtrl).InferShape(...): registers the callback.
  *
  * Logic:
- *   InplaceApplyFtrl is element-wise addition (x + y = z).  The input shapes must
- *   match; broadcasting is not supported.  UNKNOWN_RANK propagates, and a
- *   known dimension can resolve the matching input's UNKNOWN_DIM.
+ * InplaceApplyFtrl is element-wise addition (x + y = z). The input shapes must
+ * match; broadcasting is not supported. UNKNOWN_RANK propagates, and a
+ * known dimension can resolve the matching input's UNKNOWN_DIM.
  *
  * Operator name variants:
- *   - PascalCase:   InplaceApplyFtrl
- *   - snake_case:   inplace_apply_ftrl
- *   - UPPER_SNAKE:  INPLACE_APPLY_FTRL
- *   - camelCase:    inplaceApplyFtrl
+ * - PascalCase: InplaceApplyFtrl
+ * - snake_case: inplace_apply_ftrl
+ * - UPPER_SNAKE: INPLACE_APPLY_FTRL
+ * - camelCase: inplaceApplyFtrl
  *
  * To create a new operator (e.g. FooBar), replace:
- *   InplaceApplyFtrl → FooBar
- *   InferShapeForInplaceApplyFtrl → InferShapeForFooBar
- *   IMPL_OP_INFERSHAPE(InplaceApplyFtrl) → IMPL_OP_INFERSHAPE(FooBar)
+ * InplaceApplyFtrl → FooBar
+ * InferShapeForInplaceApplyFtrl → InferShapeForFooBar
+ * IMPL_OP_INFERSHAPE(InplaceApplyFtrl) → IMPL_OP_INFERSHAPE(FooBar)
  * =============================================================================
  */
 
@@ -51,86 +51,86 @@ constexpr size_t IDX_LAST_SCALAR = 7;
 
 bool IsUnknownRankShape(const gert::Shape *shape)
 {
-    return shape != nullptr &&
-           shape->GetDimNum() == 1U &&
-           shape->GetDim(0U) == ge::UNKNOWN_DIM_NUM;
+ return shape != nullptr &&
+ shape->GetDimNum() == 1U &&
+ shape->GetDim(0U) == ge::UNKNOWN_DIM_NUM;
 }
 } // namespace
 
 /**
  * InferShapeForInplaceApplyFtrl: GE shape inference callback.
  *
- * Per proto.md §4 / DESIGN §3.1: the 3 outputs (var/accum/linear) are identity
+ * Per proto.md / : the 3 outputs (var/accum/linear) are identity
  * pass-throughs of the 3 inplace inputs (var/accum/linear, indices 0/1/2).
  *
- * Validation (DESIGN §3.1 前置校验):
- *   - var.shape == accum.shape == linear.shape == grad.shape; mismatch →
- *     GRAPH_FAILED (error_code: shape_mismatch).
- *   - lr/l1/l2/lr_power must be rank-0 scalars (or UNKNOWN_RANK in dynamic
- *     mode); non-scalar → GRAPH_FAILED.
+ * Validation (前置校验):
+ * - var.shape == accum.shape == linear.shape == grad.shape; mismatch →
+ * GRAPH_FAILED (error_code: shape_mismatch).
+ * - lr/l1/l2/lr_power must be rank-0 scalars (or UNKNOWN_RANK in dynamic
+ * mode); non-scalar → GRAPH_FAILED.
  *
  * UNKNOWN_RANK inputs propagate identity (DynamicRankSupportFlag = true).
  */
 static ge::graphStatus InferShapeForInplaceApplyFtrl(gert::InferShapeContext* context)
 {
-    const gert::Shape* varShape = context->GetInputShape(0);
-    const gert::Shape* accumShape = context->GetInputShape(1);
-    const gert::Shape* linearShape = context->GetInputShape(2);
-    const gert::Shape* gradShape = context->GetInputShape(3);
-    if (varShape == nullptr || accumShape == nullptr ||
-        linearShape == nullptr || gradShape == nullptr) {
-        return GRAPH_FAILED;
-    }
+ const gert::Shape* varShape = context->GetInputShape(0);
+ const gert::Shape* accumShape = context->GetInputShape(1);
+ const gert::Shape* linearShape = context->GetInputShape(2);
+ const gert::Shape* gradShape = context->GetInputShape(3);
+ if (varShape == nullptr || accumShape == nullptr ||
+ linearShape == nullptr || gradShape == nullptr) {
+ return GRAPH_FAILED;
+ }
 
-    // §3.1: four element-wise tensors must share the exact same shape.
-    if (*varShape != *accumShape || *varShape != *linearShape ||
-        *varShape != *gradShape) {
-        return GRAPH_FAILED;
-    }
+ // four element-wise tensors must share the exact same shape.
+ if (*varShape != *accumShape || *varShape != *linearShape ||
+ *varShape != *gradShape) {
+ return GRAPH_FAILED;
+ }
 
-    // §3.1: lr/l1/l2/lr_power must be rank-0 scalars (or UNKNOWN_RANK dynamic).
-    for (size_t i = IDX_FIRST_SCALAR; i <= IDX_LAST_SCALAR; ++i) {
-        const gert::Shape* scalarShape = context->GetInputShape(i);
-        if (scalarShape == nullptr) {
-            return GRAPH_FAILED;
-        }
-        if (!scalarShape->IsScalar() && !IsUnknownRankShape(scalarShape)) {
-            return GRAPH_FAILED;
-        }
-    }
+ // lr/l1/l2/lr_power must be rank-0 scalars (or UNKNOWN_RANK dynamic).
+ for (size_t i = IDX_FIRST_SCALAR; i <= IDX_LAST_SCALAR; ++i) {
+ const gert::Shape* scalarShape = context->GetInputShape(i);
+ if (scalarShape == nullptr) {
+ return GRAPH_FAILED;
+ }
+ if (!scalarShape->IsScalar() && !IsUnknownRankShape(scalarShape)) {
+ return GRAPH_FAILED;
+ }
+ }
 
-    // §3.1: outputs are identity pass-throughs of var/accum/linear.  The
-    // framework pre-allocates output shape slots per the declared OUTPUT count,
-    // so these are non-null on the regular GE path; the guard aligns output
-    // defense with the input-side null checks above (SEC-3.5 / TOPK #1).
-    gert::Shape* outVarShape = context->GetOutputShape(0);
-    gert::Shape* outAccumShape = context->GetOutputShape(1);
-    gert::Shape* outLinearShape = context->GetOutputShape(2);
-    if (outVarShape == nullptr || outAccumShape == nullptr ||
-        outLinearShape == nullptr) {
-        return GRAPH_FAILED;
-    }
-    *outVarShape = *varShape;    // var
-    *outAccumShape = *accumShape;  // accum
-    *outLinearShape = *linearShape; // linear
-    return GRAPH_SUCCESS;
+ // outputs are identity pass-throughs of var/accum/linear. The
+ // framework pre-allocates output shape slots per the declared OUTPUT count,
+ // so these are non-null on the regular GE path; the guard aligns output
+ // defense with the input-side null checks above (SEC-3.5 / TOPK #1).
+ gert::Shape* outVarShape = context->GetOutputShape(0);
+ gert::Shape* outAccumShape = context->GetOutputShape(1);
+ gert::Shape* outLinearShape = context->GetOutputShape(2);
+ if (outVarShape == nullptr || outAccumShape == nullptr ||
+ outLinearShape == nullptr) {
+ return GRAPH_FAILED;
+ }
+ *outVarShape = *varShape; // var
+ *outAccumShape = *accumShape; // accum
+ *outLinearShape = *linearShape; // linear
+ return GRAPH_SUCCESS;
 }
 // [REF_SAMPLE] original sample (add-custom) InferShape logic, preserved for
 // reference (equal-shape validation of x/y -> z with UNKNOWN_RANK/UNKNOWN_DIM
 // propagation):
-//   static bool IsUnknownRank(const gert::Shape* shape) {
-//       return shape != nullptr && shape->GetDimNum() == 1 &&
-//              shape->GetDim(0) == ge::UNKNOWN_DIM_NUM; }
-//   const gert::Shape* xShape = context->GetInputShape(0);
-//   const gert::Shape* yShape = context->GetInputShape(1);
-//   gert::Shape* zShape = context->GetOutputShape(0);
-//   ... rank match + per-dim equal/UNKNOWN_DIM resolution -> zShape ...
+// static bool IsUnknownRank(const gert::Shape* shape) {
+// return shape != nullptr && shape->GetDimNum() == 1 &&
+// shape->GetDim(0) == ge::UNKNOWN_DIM_NUM; }
+// const gert::Shape* xShape = context->GetInputShape(0);
+// const gert::Shape* yShape = context->GetInputShape(1);
+// gert::Shape* zShape = context->GetOutputShape(0);
+// ... rank match + per-dim equal/UNKNOWN_DIM resolution -> zShape ...
 
 /**
  * IMPL_OP_INFERSHAPE(InplaceApplyFtrl).InferShape(InferShapeForInplaceApplyFtrl):
- *   Registers the shape inference function at static init time.  When the
- *   framework needs to determine the output shape of an InplaceApplyFtrl node, it
- *   calls InferShapeForInplaceApplyFtrl.
+ * Registers the shape inference function at static init time. When the
+ * framework needs to determine the output shape of an InplaceApplyFtrl node, it
+ * calls InferShapeForInplaceApplyFtrl.
  */
 IMPL_OP_INFERSHAPE(InplaceApplyFtrl).InferShape(InferShapeForInplaceApplyFtrl);
 

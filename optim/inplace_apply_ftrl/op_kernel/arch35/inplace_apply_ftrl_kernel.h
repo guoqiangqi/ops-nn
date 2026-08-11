@@ -3,31 +3,31 @@
  * inplace_apply_ftrl_package/op_kernel/arch35/inplace_apply_ftrl_kernel.h
  * =============================================================================
  * Role: Ascend C device-side kernel class for InplaceApplyFtrl on arch35
- *       (Ascend 950). Classic Vector intrinsic path (not RegBase VF).
+ * (Ascend 950). Classic Vector intrinsic path (not RegBase VF).
  *
- *       7-step FTRL-proximal update, internal compute always fp32:
- *         S1  accum_new = accum + grad*grad
- *         S2  pow_new   = (|accum_new|+eps)^(-lr_power)
- *         S3  pow_old   = (|accum|+eps)^(-lr_power)
- *         S4  delta_pow = (pow_new - pow_old) [MLBL: no /lr]  |  /lr  [standard]
- *         S5  linear_t  = linear + [MLBL: grad*lr | std: grad] - delta_pow*var
- *         S6  quadratic = [MLBL: pow_new + 2*l2*lr | std: pow_new/lr + 2*l2]
- *         S7  x_res     = sign(linear_t)*l1 - linear_t   (HAS_L1 only)
- *         S8  var       = (|linear_t| > l1) ? x_res/quadratic : 0   (HAS_L1)
- *                         HAS_L1=0 fast path: var = -linear_t/quadratic
+ * 7-step FTRL-proximal update, internal compute always fp32:
+ * S1 accum_new = accum + grad*grad
+ * S2 pow_new = (|accum_new|+eps)^(-lr_power)
+ * S3 pow_old = (|accum|+eps)^(-lr_power)
+ * S4 delta_pow = (pow_new - pow_old) [MLBL: no /lr] | /lr [standard]
+ * S5 linear_t = linear + [MLBL: grad*lr | std: grad] - delta_pow*var
+ * S6 quadratic = [MLBL: pow_new + 2*l2*lr | std: pow_new/lr + 2*l2]
+ * S7 x_res = sign(linear_t)*l1 - linear_t (HAS_L1 only)
+ * S8 var = (|linear_t| > l1) ? x_res/quadratic : 0 (HAS_L1)
+ * HAS_L1=0 fast path: var = -linear_t/quadratic
  *
- *       Three outputs: var_out / accum_out / linear_out. In Ref-Tensor mode
- *       the framework passes accum_out==accum and linear_out==linear
- *       addresses, so writing the output GM is equivalent to in-place
- *       write-back.
+ * Three outputs: var_out / accum_out / linear_out. In Ref-Tensor mode
+ * the framework passes accum_out==accum and linear_out==linear
+ * addresses, so writing the output GM is equivalent to in-place
+ * write-back.
  *
  * Template params:
- *   - T               : input/output dtype (half / bfloat16_t / float).
- *   - PAD_TAIL         : non-32B-aligned tail flag.
- *   - HAS_L1           : 1 = sign + soft-threshold + gate path;
- *                        0 = statically dropped fast path (UT-only).
- *   - MUL_LINEAR_BY_LR : 1 = MLBL path (eliminates /lr divisions);
- *                        0 = standard V1 path.
+ * - T : input/output dtype (half / bfloat16_t / float).
+ * - PAD_TAIL : non-32B-aligned tail flag.
+ * - HAS_L1 : 1 = sign + soft-threshold + gate path;
+ * 0 = statically dropped fast path (UT-only).
+ * - MUL_LINEAR_BY_LR : 1 = MLBL path (eliminates /lr divisions);
+ * 0 = standard V1 path.
  * =============================================================================
  */
 
@@ -38,7 +38,7 @@
 
 #include "kernel_operator.h"
 #include "adv_api/math/power.h"
-#include "inplace_apply_ftrl_tiling_struct.h"  // InplaceApplyFtrlTilingData + UB_FP32_SLOTS_KERNEL
+#include "inplace_apply_ftrl_tiling_struct.h" // InplaceApplyFtrlTilingData + UB_FP32_SLOTS_KERNEL
 
 namespace NsInplaceApplyFtrl {
 
@@ -100,148 +100,148 @@ using AscendC::TPipe;
 using AscendC::TQue;
 
 // FtrlVFZeroInit: __simd_vf__ helper that zeroes a UB scratch buffer via
-//   element-wise write. Called via asc_vf_call. The zeroed buffer is the
-//   Select else-branch (var_out=0 when |linear_t| <= l1).
+// element-wise write. Called via asc_vf_call. The zeroed buffer is the
+// Select else-branch (var_out=0 when |linear_t| <= l1).
 __simd_vf__ inline void FtrlVFZeroInit(__ubuf__ float* dst, int32_t n) {
-    for (int32_t i = 0; i < n; ++i) {
-        dst[i] = 0.0f;
-    }
+ for (int32_t i = 0; i < n; ++i) {
+ dst[i] = 0.0f;
+ }
 }
 
 template <typename T, bool PAD_TAIL = true, bool HAS_L1 = true, bool MUL_LINEAR_BY_LR = false>
 class InplaceApplyFtrl {
-    // fp32: ReinterpretCast IN tensors as the fp32 source (no separate buffers).
-    static constexpr bool IS_FLOAT = std::is_same<T, float>::value;
-    // half/fp32 scalars cast directly from a register; bf16 must borrow via a
-    // LocalTensor + Vector Cast (bisheng forbids bf16 scalar static_cast).
-    static constexpr bool DIRECT_SCALAR = std::is_same<T, float>::value || std::is_same<T, half>::value;
-    // DMA alignment block (32B): fp32 -> 8, half/bf16 -> 16 elements. DataCopyPad
-    // rightPadding cannot span more than one 32B block, so the tail is padded
-    // only to this granularity; the remaining [nDma, nComp) gap is filled in
-    // the fp32 domain via Duplicate.
-    static constexpr int64_t DMA_BLOCK_ELEM = 32 / static_cast<int64_t>(sizeof(T));
+ // fp32: ReinterpretCast IN tensors as the fp32 source (no separate buffers).
+ static constexpr bool IS_FLOAT = std::is_same<T, float>::value;
+ // half/fp32 scalars cast directly from a register; bf16 must borrow via a
+ // LocalTensor + Vector Cast (bisheng forbids bf16 scalar static_cast).
+ static constexpr bool DIRECT_SCALAR = std::is_same<T, float>::value || std::is_same<T, half>::value;
+ // DMA alignment block (32B): fp32 -> 8, half/bf16 -> 16 elements. DataCopyPad
+ // rightPadding cannot span more than one 32B block, so the tail is padded
+ // only to this granularity; the remaining [nDma, nComp) gap is filled in
+ // the fp32 domain via Duplicate.
+ static constexpr int64_t DMA_BLOCK_ELEM = 32 / static_cast<int64_t>(sizeof(T));
 
 public:
-    __aicore__ inline InplaceApplyFtrl() {}
+ __aicore__ inline InplaceApplyFtrl() {}
 
-    __aicore__ inline void Init(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr, GM_ADDR l1,
-                                GM_ADDR l2, GM_ADDR lrPower, GM_ADDR var_out, GM_ADDR accum_out, GM_ADDR linear_out,
-                                const InplaceApplyFtrlTilingData* tilingData);
-    __aicore__ inline void Process();
-
-private:
-    __aicore__ inline void CopyInTile(int64_t gmOffset, int64_t currentNum, int64_t nDma);
-    __aicore__ inline void Compute(int64_t nDma, int64_t nComp);
-    __aicore__ inline void CopyOutTile(int64_t gmOffset, int64_t currentNum);
-    __aicore__ inline float LoadScalar(GM_ADDR gmAddr);
-    __aicore__ inline void PrepareFp32Sources(int64_t nDma, int64_t nComp);
-    __aicore__ inline void ComputePow(int32_t n);
-    __aicore__ inline void ComputeLinearAndQuad(int32_t n);
-    __aicore__ inline void ComputeVarOut(int32_t n);
-    __aicore__ inline void CastOutputs(int32_t n);
+ __aicore__ inline void Init(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr, GM_ADDR l1,
+ GM_ADDR l2, GM_ADDR lrPower, GM_ADDR var_out, GM_ADDR accum_out, GM_ADDR linear_out,
+ const InplaceApplyFtrlTilingData* tilingData);
+ __aicore__ inline void Process();
 
 private:
-    TPipe pipe_;
-    // IN queues (dtype T, double-buffered): var / accum / linear / grad.
-    TQue<QuePosition::VECIN, 2> qVar_;
-    TQue<QuePosition::VECIN, 2> qAccum_;
-    TQue<QuePosition::VECIN, 2> qLinear_;
-    TQue<QuePosition::VECIN, 2> qGrad_;
-    // OUT queues (dtype T, double-buffered): var / accum / linear.
-    TQue<QuePosition::VECOUT, 2> qVarOut_;
-    TQue<QuePosition::VECOUT, 2> qAccumOut_;
-    TQue<QuePosition::VECOUT, 2> qLinearOut_;
-    // fp32 source buffers (only allocated on the bf16/fp16 path).
-    TBuf<QuePosition::VECCALC> bVarF_;
-    TBuf<QuePosition::VECCALC> bAccumF_;
-    TBuf<QuePosition::VECCALC> bLinearF_;
-    TBuf<QuePosition::VECCALC> bGradF_;
-    // fp32 scratch buffers (always allocated).
-    TBuf<QuePosition::VECCALC> bAccumNew_;
-    TBuf<QuePosition::VECCALC> bPowNew_;
-    TBuf<QuePosition::VECCALC> bLinearNew_;
-    TBuf<QuePosition::VECCALC> bQuad_;
-    TBuf<QuePosition::VECCALC> bTmpA_;
-    TBuf<QuePosition::VECCALC> bTmpB_;
-    // uint8 mask buffer (for CompareScalar + Select).
-    TBuf<QuePosition::VECCALC> bMask_;
-    // Scalar staging buffers (only allocated on the bf16 borrow path).
-    TBuf<QuePosition::VECCALC> bScalarRaw_;
-    TBuf<QuePosition::VECCALC> bScalarF32_;
+ __aicore__ inline void CopyInTile(int64_t gmOffset, int64_t currentNum, int64_t nDma);
+ __aicore__ inline void Compute(int64_t nDma, int64_t nComp);
+ __aicore__ inline void CopyOutTile(int64_t gmOffset, int64_t currentNum);
+ __aicore__ inline float LoadScalar(GM_ADDR gmAddr);
+ __aicore__ inline void PrepareFp32Sources(int64_t nDma, int64_t nComp);
+ __aicore__ inline void ComputePow(int32_t n);
+ __aicore__ inline void ComputeLinearAndQuad(int32_t n);
+ __aicore__ inline void ComputeVarOut(int32_t n);
+ __aicore__ inline void CastOutputs(int32_t n);
 
-    GlobalTensor<T> varGm_;
-    GlobalTensor<T> accumGm_;
-    GlobalTensor<T> linearGm_;
-    GlobalTensor<T> gradGm_;
-    GlobalTensor<T> varOutGM;
-    GlobalTensor<T> accumOutGM;   // 3-output: explicit accum_out port (Ref == accum addr).
-    GlobalTensor<T> linearOutGM;  // 3-output: explicit linear_out port (Ref == linear addr).
+private:
+ TPipe pipe_;
+ // IN queues (dtype T, double-buffered): var / accum / linear / grad.
+ TQue<QuePosition::VECIN, 2> qVar_;
+ TQue<QuePosition::VECIN, 2> qAccum_;
+ TQue<QuePosition::VECIN, 2> qLinear_;
+ TQue<QuePosition::VECIN, 2> qGrad_;
+ // OUT queues (dtype T, double-buffered): var / accum / linear.
+ TQue<QuePosition::VECOUT, 2> qVarOut_;
+ TQue<QuePosition::VECOUT, 2> qAccumOut_;
+ TQue<QuePosition::VECOUT, 2> qLinearOut_;
+ // fp32 source buffers (only allocated on the bf16/fp16 path).
+ TBuf<QuePosition::VECCALC> bVarF_;
+ TBuf<QuePosition::VECCALC> bAccumF_;
+ TBuf<QuePosition::VECCALC> bLinearF_;
+ TBuf<QuePosition::VECCALC> bGradF_;
+ // fp32 scratch buffers (always allocated).
+ TBuf<QuePosition::VECCALC> bAccumNew_;
+ TBuf<QuePosition::VECCALC> bPowNew_;
+ TBuf<QuePosition::VECCALC> bLinearNew_;
+ TBuf<QuePosition::VECCALC> bQuad_;
+ TBuf<QuePosition::VECCALC> bTmpA_;
+ TBuf<QuePosition::VECCALC> bTmpB_;
+ // uint8 mask buffer (for CompareScalar + Select).
+ TBuf<QuePosition::VECCALC> bMask_;
+ // Scalar staging buffers (only allocated on the bf16 borrow path).
+ TBuf<QuePosition::VECCALC> bScalarRaw_;
+ TBuf<QuePosition::VECCALC> bScalarF32_;
 
-    // host-like fp32 scalars (loaded once at Init).
-    float lrScalar_ = 0.0f;
-    float l1Scalar_ = 0.0f;
-    float l2Scalar_ = 0.0f;
-    float lrPowerScalar_ = 0.0f;
-    float invLr_ = 0.0f;       // standard path S4/S6 (/lr)
-    float negLrPower_ = 0.0f;  // S2/S3 (-lr_power)
-    float twoL2_ = 0.0f;       // standard path S6 (2*l2)
-    float twoL2Lr_ = 0.0f;     // MLBL path S6 (2*l2*lr)
+ GlobalTensor<T> varGm_;
+ GlobalTensor<T> accumGm_;
+ GlobalTensor<T> linearGm_;
+ GlobalTensor<T> gradGm_;
+ GlobalTensor<T> varOutGM;
+ GlobalTensor<T> accumOutGM; // 3-output: explicit accum_out port (Ref == accum addr).
+ GlobalTensor<T> linearOutGM; // 3-output: explicit linear_out port (Ref == linear addr).
 
-    int64_t blockOffset_ = 0;
-    int64_t blockLen_ = 0;
-    int64_t ubFactor_ = 0;
+ // host-like fp32 scalars (loaded once at Init).
+ float lrScalar_ = 0.0f;
+ float l1Scalar_ = 0.0f;
+ float l2Scalar_ = 0.0f;
+ float lrPowerScalar_ = 0.0f;
+ float invLr_ = 0.0f; // standard path S4/S6 (/lr)
+ float negLrPower_ = 0.0f; // S2/S3 (-lr_power)
+ float twoL2_ = 0.0f; // standard path S6 (2*l2)
+ float twoL2Lr_ = 0.0f; // MLBL path S6 (2*l2*lr)
 
-    // Per-tile LocalTensor views (valid only during one Compute() call).
-    LocalTensor<T> varLocal_;
-    LocalTensor<T> accumLocal_;
-    LocalTensor<T> linearLocal_;
-    LocalTensor<T> gradLocal_;
-    LocalTensor<T> varOutLocal_;
-    LocalTensor<T> accumOutLocal_;
-    LocalTensor<T> linearOutLocal_;
-    LocalTensor<float> srcVar_;
-    LocalTensor<float> srcAccum_;
-    LocalTensor<float> srcLinear_;
-    LocalTensor<float> srcGrad_;
-    LocalTensor<float> accumNew_;
-    LocalTensor<float> powNew_;
-    LocalTensor<float> linearNew_;
-    LocalTensor<float> quad_;
-    LocalTensor<float> tmpA_;
-    LocalTensor<float> tmpB_;
-    LocalTensor<uint8_t> mask_;
+ int64_t blockOffset_ = 0;
+ int64_t blockLen_ = 0;
+ int64_t ubFactor_ = 0;
+
+ // Per-tile LocalTensor views (valid only during one Compute() call).
+ LocalTensor<T> varLocal_;
+ LocalTensor<T> accumLocal_;
+ LocalTensor<T> linearLocal_;
+ LocalTensor<T> gradLocal_;
+ LocalTensor<T> varOutLocal_;
+ LocalTensor<T> accumOutLocal_;
+ LocalTensor<T> linearOutLocal_;
+ LocalTensor<float> srcVar_;
+ LocalTensor<float> srcAccum_;
+ LocalTensor<float> srcLinear_;
+ LocalTensor<float> srcGrad_;
+ LocalTensor<float> accumNew_;
+ LocalTensor<float> powNew_;
+ LocalTensor<float> linearNew_;
+ LocalTensor<float> quad_;
+ LocalTensor<float> tmpA_;
+ LocalTensor<float> tmpB_;
+ LocalTensor<uint8_t> mask_;
 };
 
 // =============================================================================
 // LoadScalar: read a 1-element scalar GM tensor into an fp32 register.
-//   half/fp32: scalar static_cast is legal.
-//   bf16:      borrow via DataCopyPad to UB + Vector Cast (bisheng forbids the
-//              bf16 scalar static_cast). PipeBarrier<PIPE_ALL> bridges MTE2->V.
+// half/fp32: scalar static_cast is legal.
+// bf16: borrow via DataCopyPad to UB + Vector Cast (bisheng forbids the
+// bf16 scalar static_cast). PipeBarrier<PIPE_ALL> bridges MTE2->V.
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
 __aicore__ inline float InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::LoadScalar(GM_ADDR gmAddr)
 {
-    GlobalTensor<T> gm;
-    gm.SetGlobalBuffer((__gm__ T*)gmAddr, SCALAR_GM_ELEM_COUNT);
-    if constexpr (DIRECT_SCALAR) {
-        return static_cast<float>(gm.GetValue(0));
-    } else {
-        LocalTensor<T> rawUb = bScalarRaw_.template Get<T>();
-        LocalTensor<float> f32Ub = bScalarF32_.template Get<float>();
-        DataCopyExtParams params;
-        params.blockCount = SINGLE_BLOCK_COUNT;
-        params.blockLen = static_cast<uint32_t>(sizeof(T));
-        params.srcStride = ZERO_STRIDE;
-        params.dstStride = ZERO_STRIDE;
-        DataCopyPad(rawUb, gm, params, DataCopyPadExtParams<T>{NO_LEFT_PAD, NO_PAD_LEN, NO_PAD_LEN, static_cast<T>(0)});
-        PipeBarrier<PIPE_ALL>();
-        // 8 == 32B / sizeof(float); only element 0 is meaningful.
-        // Cast 1 bf16/half element + 7 padding to fill one 32B block (8 floats).
-        constexpr int32_t SCALAR_CAST_ELEM_COUNT = DMA_ALIGN_BYTES_KERNEL / static_cast<int32_t>(sizeof(float));
-        Cast(f32Ub, rawUb, RoundMode::CAST_NONE, SCALAR_CAST_ELEM_COUNT);
-        PipeBarrier<PIPE_ALL>();
-        return f32Ub.GetValue(0);
-    }
+ GlobalTensor<T> gm;
+ gm.SetGlobalBuffer((__gm__ T*)gmAddr, SCALAR_GM_ELEM_COUNT);
+ if constexpr (DIRECT_SCALAR) {
+ return static_cast<float>(gm.GetValue(0));
+ } else {
+ LocalTensor<T> rawUb = bScalarRaw_.template Get<T>();
+ LocalTensor<float> f32Ub = bScalarF32_.template Get<float>();
+ DataCopyExtParams params;
+ params.blockCount = SINGLE_BLOCK_COUNT;
+ params.blockLen = static_cast<uint32_t>(sizeof(T));
+ params.srcStride = ZERO_STRIDE;
+ params.dstStride = ZERO_STRIDE;
+ DataCopyPad(rawUb, gm, params, DataCopyPadExtParams<T>{NO_LEFT_PAD, NO_PAD_LEN, NO_PAD_LEN, static_cast<T>(0)});
+ PipeBarrier<PIPE_ALL>();
+ // 8 == 32B / sizeof(float); only element 0 is meaningful.
+ // Cast 1 bf16/half element + 7 padding to fill one 32B block (8 floats).
+ constexpr int32_t SCALAR_CAST_ELEM_COUNT = DMA_ALIGN_BYTES_KERNEL / static_cast<int32_t>(sizeof(float));
+ Cast(f32Ub, rawUb, RoundMode::CAST_NONE, SCALAR_CAST_ELEM_COUNT);
+ PipeBarrier<PIPE_ALL>();
+ return f32Ub.GetValue(0);
+ }
 }
 
 // =============================================================================
@@ -249,394 +249,394 @@ __aicore__ inline float InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>:
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
 __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::Init(
-    GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR lrPower,
-    GM_ADDR var_out, GM_ADDR accum_out, GM_ADDR linear_out, const InplaceApplyFtrlTilingData* tilingData)
+ GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR lrPower,
+ GM_ADDR var_out, GM_ADDR accum_out, GM_ADDR linear_out, const InplaceApplyFtrlTilingData* tilingData)
 {
-    ubFactor_ = tilingData->ubFactor;
+ ubFactor_ = tilingData->ubFactor;
 
-    // Empty-tensor / degenerate tiling -> Process() short-circuits.
-    if (tilingData->totalElements == 0 || tilingData->blockFactor == 0) {
-        blockLen_ = 0;
-        return;
-    }
+ // Empty-tensor / degenerate tiling -> Process() short-circuits.
+ if (tilingData->totalElements == 0 || tilingData->blockFactor == 0) {
+ blockLen_ = 0;
+ return;
+ }
 
-    blockOffset_ = tilingData->blockFactor * static_cast<int64_t>(GetBlockIdx());
-    int64_t remaining = tilingData->totalElements - blockOffset_;
-    if (remaining <= 0) {
-        blockLen_ = 0;
-        return;
-    }
-    blockLen_ = (remaining > tilingData->blockFactor) ? tilingData->blockFactor : remaining;
+ blockOffset_ = tilingData->blockFactor * static_cast<int64_t>(GetBlockIdx());
+ int64_t remaining = tilingData->totalElements - blockOffset_;
+ if (remaining <= 0) {
+ blockLen_ = 0;
+ return;
+ }
+ blockLen_ = (remaining > tilingData->blockFactor) ? tilingData->blockFactor : remaining;
 
-    // Per-core view. accum_out/linear_out receive their own GM port (Ref mode
-    // -> framework passes the same address as accum/linear; independent mode
-    // -> distinct output GM). Either way the per-core offset is identical.
-    varGm_.SetGlobalBuffer((__gm__ T*)var + blockOffset_, blockLen_);
-    accumGm_.SetGlobalBuffer((__gm__ T*)accum + blockOffset_, blockLen_);
-    linearGm_.SetGlobalBuffer((__gm__ T*)linear + blockOffset_, blockLen_);
-    gradGm_.SetGlobalBuffer((__gm__ T*)grad + blockOffset_, blockLen_);
-    varOutGM.SetGlobalBuffer((__gm__ T*)var_out + blockOffset_, blockLen_);
-    accumOutGM.SetGlobalBuffer((__gm__ T*)accum_out + blockOffset_, blockLen_);
-    linearOutGM.SetGlobalBuffer((__gm__ T*)linear_out + blockOffset_, blockLen_);
+ // Per-core view. accum_out/linear_out receive their own GM port (Ref mode
+ // -> framework passes the same address as accum/linear; independent mode
+ // -> distinct output GM). Either way the per-core offset is identical.
+ varGm_.SetGlobalBuffer((__gm__ T*)var + blockOffset_, blockLen_);
+ accumGm_.SetGlobalBuffer((__gm__ T*)accum + blockOffset_, blockLen_);
+ linearGm_.SetGlobalBuffer((__gm__ T*)linear + blockOffset_, blockLen_);
+ gradGm_.SetGlobalBuffer((__gm__ T*)grad + blockOffset_, blockLen_);
+ varOutGM.SetGlobalBuffer((__gm__ T*)var_out + blockOffset_, blockLen_);
+ accumOutGM.SetGlobalBuffer((__gm__ T*)accum_out + blockOffset_, blockLen_);
+ linearOutGM.SetGlobalBuffer((__gm__ T*)linear_out + blockOffset_, blockLen_);
 
-    // UB buffers (sized to ubFactor_; ubFactor_ is a 256B/64-element multiple).
-    pipe_.InitBuffer(qVar_, 2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qAccum_, 2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qLinear_, 2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qGrad_, 2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qVarOut_, 2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qAccumOut_, 2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qLinearOut_, 2, ubFactor_ * sizeof(T));
+ // UB buffers (sized to ubFactor_; ubFactor_ is a 256B/64-element multiple).
+ pipe_.InitBuffer(qVar_, 2, ubFactor_ * sizeof(T));
+ pipe_.InitBuffer(qAccum_, 2, ubFactor_ * sizeof(T));
+ pipe_.InitBuffer(qLinear_, 2, ubFactor_ * sizeof(T));
+ pipe_.InitBuffer(qGrad_, 2, ubFactor_ * sizeof(T));
+ pipe_.InitBuffer(qVarOut_, 2, ubFactor_ * sizeof(T));
+ pipe_.InitBuffer(qAccumOut_, 2, ubFactor_ * sizeof(T));
+ pipe_.InitBuffer(qLinearOut_, 2, ubFactor_ * sizeof(T));
 
-    if constexpr (!IS_FLOAT) {
-        pipe_.InitBuffer(bVarF_, ubFactor_ * sizeof(float));
-        pipe_.InitBuffer(bAccumF_, ubFactor_ * sizeof(float));
-        pipe_.InitBuffer(bLinearF_, ubFactor_ * sizeof(float));
-        pipe_.InitBuffer(bGradF_, ubFactor_ * sizeof(float));
-    }
-    pipe_.InitBuffer(bAccumNew_, ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(bPowNew_, ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(bLinearNew_, ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(bQuad_, ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(bTmpA_, ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(bTmpB_, ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(bMask_, ubFactor_ * sizeof(uint8_t));
-    if constexpr (!DIRECT_SCALAR) {
-        pipe_.InitBuffer(bScalarRaw_, SCALAR_BUF_BYTES);
-        pipe_.InitBuffer(bScalarF32_, SCALAR_BUF_BYTES);
-    }
+ if constexpr (!IS_FLOAT) {
+ pipe_.InitBuffer(bVarF_, ubFactor_ * sizeof(float));
+ pipe_.InitBuffer(bAccumF_, ubFactor_ * sizeof(float));
+ pipe_.InitBuffer(bLinearF_, ubFactor_ * sizeof(float));
+ pipe_.InitBuffer(bGradF_, ubFactor_ * sizeof(float));
+ }
+ pipe_.InitBuffer(bAccumNew_, ubFactor_ * sizeof(float));
+ pipe_.InitBuffer(bPowNew_, ubFactor_ * sizeof(float));
+ pipe_.InitBuffer(bLinearNew_, ubFactor_ * sizeof(float));
+ pipe_.InitBuffer(bQuad_, ubFactor_ * sizeof(float));
+ pipe_.InitBuffer(bTmpA_, ubFactor_ * sizeof(float));
+ pipe_.InitBuffer(bTmpB_, ubFactor_ * sizeof(float));
+ pipe_.InitBuffer(bMask_, ubFactor_ * sizeof(uint8_t));
+ if constexpr (!DIRECT_SCALAR) {
+ pipe_.InitBuffer(bScalarRaw_, SCALAR_BUF_BYTES);
+ pipe_.InitBuffer(bScalarF32_, SCALAR_BUF_BYTES);
+ }
 
-    // Load scalars once and precompute host-like fp32 derived values.
-    lrScalar_ = LoadScalar(lr);
-    l1Scalar_ = LoadScalar(l1);
-    l2Scalar_ = LoadScalar(l2);
-    lrPowerScalar_ = LoadScalar(lrPower);
-    invLr_ = 1.0f / lrScalar_;
-    negLrPower_ = -lrPowerScalar_;
-    twoL2_ = 2.0f * l2Scalar_;
-    if constexpr (MUL_LINEAR_BY_LR) {
-        twoL2Lr_ = 2.0f * l2Scalar_ * lrScalar_;  // MLBL S6: pow_new + 2*l2*lr
-    }
+ // Load scalars once and precompute host-like fp32 derived values.
+ lrScalar_ = LoadScalar(lr);
+ l1Scalar_ = LoadScalar(l1);
+ l2Scalar_ = LoadScalar(l2);
+ lrPowerScalar_ = LoadScalar(lrPower);
+ invLr_ = 1.0f / lrScalar_;
+ negLrPower_ = -lrPowerScalar_;
+ twoL2_ = 2.0f * l2Scalar_;
+ if constexpr (MUL_LINEAR_BY_LR) {
+ twoL2Lr_ = 2.0f * l2Scalar_ * lrScalar_; // MLBL S6: pow_new + 2*l2*lr
+ }
 }
 
 // =============================================================================
 // CopyInTile: pad-aware DataCopyPad of var / accum / linear / grad.
-//   Two-level tail alignment: DataCopyPad's rightPadding cannot span more
-//   than one 32B block, so the tail lanes [currentNum, nDma) are padded ONLY
-//   to the 32B DMA block (nDma = ceil(currentNum, DMA_BLOCK_ELEM); rightPad <=
-//   15 for fp16/bf16, <= 7 for fp32 -> hardware-legal). The remaining [nDma,
-//   nComp) gap up to the 256B compute width is filled later in the fp32 domain
-//   via Duplicate (see PrepareFp32Sources). Pad values:
-//     - accum -> 1.0  (Ln(1)=0, avoids the Ln(0)=-Inf cascade in the pow chain)
-//     - var/linear/grad -> 0.0
-//   Padding lanes are never written back to GM (CopyOut honours the exact byte
-//   length), so the pad value only matters for in-UB compute stability.
-//   PAD_TAIL=0 / 32B-aligned tile -> rightPad == 0 (fast path unchanged).
+// Two-level tail alignment: DataCopyPad's rightPadding cannot span more
+// than one 32B block, so the tail lanes [currentNum, nDma) are padded ONLY
+// to the 32B DMA block (nDma = ceil(currentNum, DMA_BLOCK_ELEM); rightPad <=
+// 15 for fp16/bf16, <= 7 for fp32 -> hardware-legal). The remaining [nDma,
+// nComp) gap up to the 256B compute width is filled later in the fp32 domain
+// via Duplicate (see PrepareFp32Sources). Pad values:
+// - accum -> 1.0 (Ln(1)=0, avoids the Ln(0)=-Inf cascade in the pow chain)
+// - var/linear/grad -> 0.0
+// Padding lanes are never written back to GM (CopyOut honours the exact byte
+// length), so the pad value only matters for in-UB compute stability.
+// PAD_TAIL=0 / 32B-aligned tile -> rightPad == 0 (fast path unchanged).
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
 __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::CopyInTile(
-    int64_t gmOffset, int64_t currentNum, int64_t nDma)
+ int64_t gmOffset, int64_t currentNum, int64_t nDma)
 {
-    LocalTensor<T> varLocal = qVar_.template AllocTensor<T>();
-    LocalTensor<T> accumLocal = qAccum_.template AllocTensor<T>();
-    LocalTensor<T> linearLocal = qLinear_.template AllocTensor<T>();
-    LocalTensor<T> gradLocal = qGrad_.template AllocTensor<T>();
+ LocalTensor<T> varLocal = qVar_.template AllocTensor<T>();
+ LocalTensor<T> accumLocal = qAccum_.template AllocTensor<T>();
+ LocalTensor<T> linearLocal = qLinear_.template AllocTensor<T>();
+ LocalTensor<T> gradLocal = qGrad_.template AllocTensor<T>();
 
-    DataCopyExtParams copyParams;
-    copyParams.blockCount = SINGLE_BLOCK_COUNT;
-    copyParams.blockLen = static_cast<uint32_t>(currentNum * sizeof(T));
-    copyParams.srcStride = ZERO_STRIDE;
-    copyParams.dstStride = ZERO_STRIDE;
+ DataCopyExtParams copyParams;
+ copyParams.blockCount = SINGLE_BLOCK_COUNT;
+ copyParams.blockLen = static_cast<uint32_t>(currentNum * sizeof(T));
+ copyParams.srcStride = ZERO_STRIDE;
+ copyParams.dstStride = ZERO_STRIDE;
 
-    // rightPad <= DMA_BLOCK_ELEM-1 (one 32B block) -> hardware-feasible DataCopyPad.
-    uint8_t rightPad = static_cast<uint8_t>(nDma - currentNum);
-    DataCopyPadExtParams<T> padZero{ENABLE_PAD, NO_PAD_LEN, rightPad, static_cast<T>(0)};
-    DataCopyPadExtParams<T> padOne{ENABLE_PAD, NO_PAD_LEN, rightPad, static_cast<T>(1.0f)};
+ // rightPad <= DMA_BLOCK_ELEM-1 (one 32B block) -> hardware-feasible DataCopyPad.
+ uint8_t rightPad = static_cast<uint8_t>(nDma - currentNum);
+ DataCopyPadExtParams<T> padZero{ENABLE_PAD, NO_PAD_LEN, rightPad, static_cast<T>(0)};
+ DataCopyPadExtParams<T> padOne{ENABLE_PAD, NO_PAD_LEN, rightPad, static_cast<T>(1.0f)};
 
-    DataCopyPad(varLocal, varGm_[gmOffset], copyParams, padZero);
-    DataCopyPad(accumLocal, accumGm_[gmOffset], copyParams, padOne);
-    DataCopyPad(linearLocal, linearGm_[gmOffset], copyParams, padZero);
-    DataCopyPad(gradLocal, gradGm_[gmOffset], copyParams, padZero);
+ DataCopyPad(varLocal, varGm_[gmOffset], copyParams, padZero);
+ DataCopyPad(accumLocal, accumGm_[gmOffset], copyParams, padOne);
+ DataCopyPad(linearLocal, linearGm_[gmOffset], copyParams, padZero);
+ DataCopyPad(gradLocal, gradGm_[gmOffset], copyParams, padZero);
 
-    qVar_.EnQue(varLocal);
-    qAccum_.EnQue(accumLocal);
-    qLinear_.EnQue(linearLocal);
-    qGrad_.EnQue(gradLocal);
+ qVar_.EnQue(varLocal);
+ qAccum_.EnQue(accumLocal);
+ qLinear_.EnQue(linearLocal);
+ qGrad_.EnQue(gradLocal);
 }
 
 // =============================================================================
 // Compute: FTRL chain in fp32. DeQue/AllocTensor + Get scratch, then call
-//   the 5 sub-methods in order. nComp = 256B-aligned compute width.
+// the 5 sub-methods in order. nComp = 256B-aligned compute width.
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
 __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::Compute(int64_t nDma, int64_t nComp)
 {
-    int32_t n = static_cast<int32_t>(nComp);
-    varLocal_ = qVar_.template DeQue<T>();
-    accumLocal_ = qAccum_.template DeQue<T>();
-    linearLocal_ = qLinear_.template DeQue<T>();
-    gradLocal_ = qGrad_.template DeQue<T>();
-    varOutLocal_ = qVarOut_.template AllocTensor<T>();
-    accumOutLocal_ = qAccumOut_.template AllocTensor<T>();
-    linearOutLocal_ = qLinearOut_.template AllocTensor<T>();
-    accumNew_ = bAccumNew_.template Get<float>();
-    powNew_ = bPowNew_.template Get<float>();
-    linearNew_ = bLinearNew_.template Get<float>();
-    quad_ = bQuad_.template Get<float>();
-    tmpA_ = bTmpA_.template Get<float>();
-    tmpB_ = bTmpB_.template Get<float>();
-    mask_ = bMask_.template Get<uint8_t>();
-    PrepareFp32Sources(nDma, nComp);
-    ComputePow(n);
-    ComputeLinearAndQuad(n);
-    ComputeVarOut(n);
-    CastOutputs(n);
+ int32_t n = static_cast<int32_t>(nComp);
+ varLocal_ = qVar_.template DeQue<T>();
+ accumLocal_ = qAccum_.template DeQue<T>();
+ linearLocal_ = qLinear_.template DeQue<T>();
+ gradLocal_ = qGrad_.template DeQue<T>();
+ varOutLocal_ = qVarOut_.template AllocTensor<T>();
+ accumOutLocal_ = qAccumOut_.template AllocTensor<T>();
+ linearOutLocal_ = qLinearOut_.template AllocTensor<T>();
+ accumNew_ = bAccumNew_.template Get<float>();
+ powNew_ = bPowNew_.template Get<float>();
+ linearNew_ = bLinearNew_.template Get<float>();
+ quad_ = bQuad_.template Get<float>();
+ tmpA_ = bTmpA_.template Get<float>();
+ tmpB_ = bTmpB_.template Get<float>();
+ mask_ = bMask_.template Get<uint8_t>();
+ PrepareFp32Sources(nDma, nComp);
+ ComputePow(n);
+ ComputeLinearAndQuad(n);
+ ComputeVarOut(n);
+ CastOutputs(n);
 }
 
 // =============================================================================
 // PrepareFp32Sources: establish fp32 sources valid over [0, nComp).
-//   nDma  = real + 32B-pad valid lanes (from DataCopyPad);
-//   nComp = 256B/64-elem compute width (CompareScalar/Select count rule).
-//   fp32 path: ReinterpretCast IN tensors; fill [nDma, nComp) gap with
-//     Ln-safe defaults (accum=1.0, others=0.0).
-//   bf16/fp16 path: pre-fill [0, nComp) with defaults, then Cast overwrites
-//     [0, nDma); the [nDma, nComp) gap keeps defaults.
+// nDma = real + 32B-pad valid lanes (from DataCopyPad);
+// nComp = 256B/64-elem compute width (CompareScalar/Select count rule).
+// fp32 path: ReinterpretCast IN tensors; fill [nDma, nComp) gap with
+// Ln-safe defaults (accum=1.0, others=0.0).
+// bf16/fp16 path: pre-fill [0, nComp) with defaults, then Cast overwrites
+// [0, nDma); the [nDma, nComp) gap keeps defaults.
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
 __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::PrepareFp32Sources(
-    int64_t nDma, int64_t nComp)
+ int64_t nDma, int64_t nComp)
 {
-    int32_t nd = static_cast<int32_t>(nDma);
-    int32_t n = static_cast<int32_t>(nComp);
-    if constexpr (IS_FLOAT) {
-        // fp32: ReinterpretCast IN tensors; real+32B-pad already in [0, nDma).
-        srcVar_ = varLocal_.template ReinterpretCast<float>();
-        srcAccum_ = accumLocal_.template ReinterpretCast<float>();
-        srcLinear_ = linearLocal_.template ReinterpretCast<float>();
-        srcGrad_ = gradLocal_.template ReinterpretCast<float>();
-        if (nComp > nDma) {
-            int32_t gap = static_cast<int32_t>(nComp - nDma);
-            Duplicate(srcAccum_[nDma], 1.0f, gap);
-            Duplicate(srcVar_[nDma], 0.0f, gap);
-            Duplicate(srcLinear_[nDma], 0.0f, gap);
-            Duplicate(srcGrad_[nDma], 0.0f, gap);
-        }
-    } else {
-        // bf16/fp16: pre-fill [0, nComp) with Ln-safe defaults, then Cast overwrites [0, nDma).
-        srcVar_ = bVarF_.template Get<float>();
-        srcAccum_ = bAccumF_.template Get<float>();
-        srcLinear_ = bLinearF_.template Get<float>();
-        srcGrad_ = bGradF_.template Get<float>();
-        if (nComp > nDma) {
-            Duplicate(srcAccum_, 1.0f, n);
-            Duplicate(srcVar_, 0.0f, n);
-            Duplicate(srcLinear_, 0.0f, n);
-            Duplicate(srcGrad_, 0.0f, n);
-        }
-        Cast(srcVar_, varLocal_, RoundMode::CAST_NONE, nd);
-        Cast(srcAccum_, accumLocal_, RoundMode::CAST_NONE, nd);
-        Cast(srcLinear_, linearLocal_, RoundMode::CAST_NONE, nd);
-        Cast(srcGrad_, gradLocal_, RoundMode::CAST_NONE, nd);
-    }
+ int32_t nd = static_cast<int32_t>(nDma);
+ int32_t n = static_cast<int32_t>(nComp);
+ if constexpr (IS_FLOAT) {
+ // fp32: ReinterpretCast IN tensors; real+32B-pad already in [0, nDma).
+ srcVar_ = varLocal_.template ReinterpretCast<float>();
+ srcAccum_ = accumLocal_.template ReinterpretCast<float>();
+ srcLinear_ = linearLocal_.template ReinterpretCast<float>();
+ srcGrad_ = gradLocal_.template ReinterpretCast<float>();
+ if (nComp > nDma) {
+ int32_t gap = static_cast<int32_t>(nComp - nDma);
+ Duplicate(srcAccum_[nDma], 1.0f, gap);
+ Duplicate(srcVar_[nDma], 0.0f, gap);
+ Duplicate(srcLinear_[nDma], 0.0f, gap);
+ Duplicate(srcGrad_[nDma], 0.0f, gap);
+ }
+ } else {
+ // bf16/fp16: pre-fill [0, nComp) with Ln-safe defaults, then Cast overwrites [0, nDma).
+ srcVar_ = bVarF_.template Get<float>();
+ srcAccum_ = bAccumF_.template Get<float>();
+ srcLinear_ = bLinearF_.template Get<float>();
+ srcGrad_ = bGradF_.template Get<float>();
+ if (nComp > nDma) {
+ Duplicate(srcAccum_, 1.0f, n);
+ Duplicate(srcVar_, 0.0f, n);
+ Duplicate(srcLinear_, 0.0f, n);
+ Duplicate(srcGrad_, 0.0f, n);
+ }
+ Cast(srcVar_, varLocal_, RoundMode::CAST_NONE, nd);
+ Cast(srcAccum_, accumLocal_, RoundMode::CAST_NONE, nd);
+ Cast(srcLinear_, linearLocal_, RoundMode::CAST_NONE, nd);
+ Cast(srcGrad_, gradLocal_, RoundMode::CAST_NONE, nd);
+ }
 }
 
 // =============================================================================
 // ComputePow: S1-S3 — accum_new and pow_new/pow_old.
-//   Power-floor guard: S2/S3 Ln input is |x|+1e-30 so accum=0 does not
-//   cascade into Ln(0)=-Inf.
-//   Special lr_power fast paths eliminate exp/ln rounding:
-//     0 → pow=1, -1 → |x|+eps, -2 → (|x|+eps)^2, -0.5 → Sqrt fast path.
-//   General path: Power API (double-float technique).
+// Power-floor guard: S2/S3 Ln input is |x|+1e-30 so accum=0 does not
+// cascade into Ln(0)=-Inf.
+// Special lr_power fast paths eliminate exp/ln rounding:
+// 0 → pow=1, -1 → |x|+eps, -2 → (|x|+eps)^2, -0.5 → Sqrt fast path.
+// General path: Power API (double-float technique).
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
 __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::ComputePow(int32_t n)
 {
-    // S1: accum_new = accum + grad*grad
-    Mul(accumNew_, srcGrad_, srcGrad_, n);
-    Add(accumNew_, srcAccum_, accumNew_, n);
+ // S1: accum_new = accum + grad*grad
+ Mul(accumNew_, srcGrad_, srcGrad_, n);
+ Add(accumNew_, srcAccum_, accumNew_, n);
 
-    // S2/S3: pow_new/pow_old
-    if (lrPowerScalar_ == 0.0f) {
-        // lr_power=0 → pow=1
-        Duplicate(powNew_, 1.0f, n);
-        Duplicate(tmpB_, 1.0f, n);
-    } else if (lrPowerScalar_ == -1.0f) {
-        // lr_power=-1 → pow = |x|+eps (identity)
-        Abs(powNew_, accumNew_, n);
-        Adds(powNew_, powNew_, POW_FLOOR_EPS, n);
-        Abs(tmpB_, srcAccum_, n);
-        Adds(tmpB_, tmpB_, POW_FLOOR_EPS, n);
-    } else if (lrPowerScalar_ == -2.0f) {
-        // lr_power=-2 → pow = (|x|+eps)^2 (Mul, fp32-exact)
-        Abs(tmpA_, accumNew_, n);
-        Adds(tmpA_, tmpA_, POW_FLOOR_EPS, n);
-        Mul(powNew_, tmpA_, tmpA_, n);
-        Abs(tmpB_, srcAccum_, n);
-        Adds(tmpB_, tmpB_, POW_FLOOR_EPS, n);
-        Mul(tmpB_, tmpB_, tmpB_, n);
-    } else if (lrPowerScalar_ == -0.5f) {
-        // lr_power=-0.5 → Sqrt fast path
-        Abs(tmpA_, accumNew_, n);
-        Adds(tmpA_, tmpA_, POW_FLOOR_EPS, n);
-        Sqrt(powNew_, tmpA_, n);
-        Abs(tmpB_, srcAccum_, n);
-        Adds(tmpB_, tmpB_, POW_FLOOR_EPS, n);
-        Sqrt(tmpB_, tmpB_, n);
-    } else {
-        // General path: Power API (double-float technique)
-        Power(powNew_, accumNew_, negLrPower_, static_cast<uint32_t>(n));
-        Power(tmpB_, srcAccum_, negLrPower_, static_cast<uint32_t>(n));
-    }
+ // S2/S3: pow_new/pow_old
+ if (lrPowerScalar_ == 0.0f) {
+ // lr_power=0 → pow=1
+ Duplicate(powNew_, 1.0f, n);
+ Duplicate(tmpB_, 1.0f, n);
+ } else if (lrPowerScalar_ == -1.0f) {
+ // lr_power=-1 → pow = |x|+eps (identity)
+ Abs(powNew_, accumNew_, n);
+ Adds(powNew_, powNew_, POW_FLOOR_EPS, n);
+ Abs(tmpB_, srcAccum_, n);
+ Adds(tmpB_, tmpB_, POW_FLOOR_EPS, n);
+ } else if (lrPowerScalar_ == -2.0f) {
+ // lr_power=-2 → pow = (|x|+eps)^2 (Mul, fp32-exact)
+ Abs(tmpA_, accumNew_, n);
+ Adds(tmpA_, tmpA_, POW_FLOOR_EPS, n);
+ Mul(powNew_, tmpA_, tmpA_, n);
+ Abs(tmpB_, srcAccum_, n);
+ Adds(tmpB_, tmpB_, POW_FLOOR_EPS, n);
+ Mul(tmpB_, tmpB_, tmpB_, n);
+ } else if (lrPowerScalar_ == -0.5f) {
+ // lr_power=-0.5 → Sqrt fast path
+ Abs(tmpA_, accumNew_, n);
+ Adds(tmpA_, tmpA_, POW_FLOOR_EPS, n);
+ Sqrt(powNew_, tmpA_, n);
+ Abs(tmpB_, srcAccum_, n);
+ Adds(tmpB_, tmpB_, POW_FLOOR_EPS, n);
+ Sqrt(tmpB_, tmpB_, n);
+ } else {
+ // General path: Power API (double-float technique)
+ Power(powNew_, accumNew_, negLrPower_, static_cast<uint32_t>(n));
+ Power(tmpB_, srcAccum_, negLrPower_, static_cast<uint32_t>(n));
+ }
 }
 
 // =============================================================================
 // ComputeLinearAndQuad: S4-S6 — delta_pow, linear_new, quadratic.
-//   Standard: delta_pow=(pow_new-pow_old)/lr; MLBL: delta_pow=pow_new-pow_old.
-//   linear_new computed left-to-right: (linear + [grad|grad*lr]) - delta_pow*var.
+// Standard: delta_pow=(pow_new-pow_old)/lr; MLBL: delta_pow=pow_new-pow_old.
+// linear_new computed left-to-right: (linear + [grad|grad*lr]) - delta_pow*var.
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
 __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::ComputeLinearAndQuad(int32_t n)
 {
-    if constexpr (MUL_LINEAR_BY_LR) {
-        // MLBL S4: delta_pow = pow_new - pow_old (no /lr)
-        Sub(tmpA_, powNew_, tmpB_, n);
-        // MLBL S5: linear_new = (linear + grad*lr) - delta_pow*var
-        Mul(tmpA_, tmpA_, srcVar_, n);              // delta_pow * var
-        Muls(tmpB_, srcGrad_, lrScalar_, n);        // grad * lr
-        Add(linearNew_, srcLinear_, tmpB_, n);      // linear + grad*lr
-        Sub(linearNew_, linearNew_, tmpA_, n);      // (linear + grad*lr) - delta_pow*var
-        // MLBL S6: quadratic = pow_new + 2*l2*lr
-        Adds(quad_, powNew_, twoL2Lr_, n);
-    } else {
-        // Standard S4: delta_pow = (pow_new - pow_old) / lr
-        Sub(tmpA_, powNew_, tmpB_, n);
-        Muls(tmpA_, tmpA_, invLr_, n);
-        // Standard S5: linear_new = (linear + grad) - delta_pow*var
-        Mul(tmpA_, tmpA_, srcVar_, n);              // delta_pow/lr * var
-        Add(linearNew_, srcLinear_, srcGrad_, n);   // linear + grad
-        Sub(linearNew_, linearNew_, tmpA_, n);      // (linear + grad) - delta_pow*var
-        // Standard S6: quadratic = pow_new/lr + 2*l2
-        Muls(quad_, powNew_, invLr_, n);
-        Adds(quad_, quad_, twoL2_, n);
-    }
+ if constexpr (MUL_LINEAR_BY_LR) {
+ // MLBL S4: delta_pow = pow_new - pow_old (no /lr)
+ Sub(tmpA_, powNew_, tmpB_, n);
+ // MLBL S5: linear_new = (linear + grad*lr) - delta_pow*var
+ Mul(tmpA_, tmpA_, srcVar_, n); // delta_pow * var
+ Muls(tmpB_, srcGrad_, lrScalar_, n); // grad * lr
+ Add(linearNew_, srcLinear_, tmpB_, n); // linear + grad*lr
+ Sub(linearNew_, linearNew_, tmpA_, n); // (linear + grad*lr) - delta_pow*var
+ // MLBL S6: quadratic = pow_new + 2*l2*lr
+ Adds(quad_, powNew_, twoL2Lr_, n);
+ } else {
+ // Standard S4: delta_pow = (pow_new - pow_old) / lr
+ Sub(tmpA_, powNew_, tmpB_, n);
+ Muls(tmpA_, tmpA_, invLr_, n);
+ // Standard S5: linear_new = (linear + grad) - delta_pow*var
+ Mul(tmpA_, tmpA_, srcVar_, n); // delta_pow/lr * var
+ Add(linearNew_, srcLinear_, srcGrad_, n); // linear + grad
+ Sub(linearNew_, linearNew_, tmpA_, n); // (linear + grad) - delta_pow*var
+ // Standard S6: quadratic = pow_new/lr + 2*l2
+ Muls(quad_, powNew_, invLr_, n);
+ Adds(quad_, quad_, twoL2_, n);
+ }
 }
 
 // =============================================================================
 // ComputeVarOut: S7-S8 — L1 gate and var computation.
-//   HAS_L1: x_res = sign(linear_t)*l1 - linear_t;
-//           var = |linear_t|>l1 ? x_res/quadratic : 0.
-//     negVal = -(linear_t+l1) (Sterbenz-exact near |linear_t|≈l1).
-//     Gate is NaN-safe (IEEE: NaN comparisons are False → var=0).
-//   HAS_L1=0: var = -linear_t/quadratic (fast path).
+// HAS_L1: x_res = sign(linear_t)*l1 - linear_t;
+// var = |linear_t|>l1 ? x_res/quadratic : 0.
+// negVal = -(linear_t+l1) (Sterbenz-exact near |linear_t|≈l1).
+// Gate is NaN-safe (IEEE: NaN comparisons are False → var=0).
+// HAS_L1=0: var = -linear_t/quadratic (fast path).
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
 __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::ComputeVarOut(int32_t n)
 {
-    if constexpr (HAS_L1) {
-        // x_res = sign(linear_t)*l1 - linear_t
-        Muls(tmpA_, linearNew_, -1.0f, n);         // -linear_t
-        Adds(tmpA_, tmpA_, l1Scalar_, n);          // posVal = l1 - linear_t
-        Adds(tmpB_, linearNew_, l1Scalar_, n);     // linear_t + l1 (Sterbenz-exact)
-        Muls(tmpB_, tmpB_, -1.0f, n);              // negVal = -(linear_t + l1)
-        CompareScalar(mask_, linearNew_, 0.0f, CMPMODE::GE, n);
-        Select(powNew_, mask_, tmpA_, tmpB_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
+ if constexpr (HAS_L1) {
+ // x_res = sign(linear_t)*l1 - linear_t
+ Muls(tmpA_, linearNew_, -1.0f, n); // -linear_t
+ Adds(tmpA_, tmpA_, l1Scalar_, n); // posVal = l1 - linear_t
+ Adds(tmpB_, linearNew_, l1Scalar_, n); // linear_t + l1 (Sterbenz-exact)
+ Muls(tmpB_, tmpB_, -1.0f, n); // negVal = -(linear_t + l1)
+ CompareScalar(mask_, linearNew_, 0.0f, CMPMODE::GE, n);
+ Select(powNew_, mask_, tmpA_, tmpB_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
 
-        // var_true = x_res / quadratic
-        Div(tmpA_, powNew_, quad_, n);
+ // var_true = x_res / quadratic
+ Div(tmpA_, powNew_, quad_, n);
 
-        // gate: |linear_t| > l1 ? var_true : 0
-        Abs(tmpB_, linearNew_, n);
-        CompareScalar(mask_, tmpB_, l1Scalar_, CMPMODE::GT, n);
-        // Zero-fill the else-branch buffer via asc_vf_call → __simd_vf__ FtrlVFZeroInit.
-        asc_vf_call<&FtrlVFZeroInit>(
-            reinterpret_cast<__ubuf__ float*>(powNew_.GetPhyAddr()), n);
-        Select(tmpB_, mask_, tmpA_, powNew_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
-    } else {
-        // HAS_L1=0 fast path: var = -linear_t / quadratic
-        Muls(tmpA_, linearNew_, -1.0f, n);
-        Div(tmpB_, tmpA_, quad_, n);
-    }
+ // gate: |linear_t| > l1 ? var_true : 0
+ Abs(tmpB_, linearNew_, n);
+ CompareScalar(mask_, tmpB_, l1Scalar_, CMPMODE::GT, n);
+ // Zero-fill the else-branch buffer via asc_vf_call → __simd_vf__ FtrlVFZeroInit.
+ asc_vf_call<&FtrlVFZeroInit>(
+ reinterpret_cast<__ubuf__ float*>(powNew_.GetPhyAddr()), n);
+ Select(tmpB_, mask_, tmpA_, powNew_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
+ } else {
+ // HAS_L1=0 fast path: var = -linear_t / quadratic
+ Muls(tmpA_, linearNew_, -1.0f, n);
+ Div(tmpB_, tmpA_, quad_, n);
+ }
 }
 
 // =============================================================================
 // CastOutputs: convert fp32 results back to T, EnQue outputs, FreeTensor inputs.
-//   accum_new → accum_out ; linear_t → linear_out ; var → var_out.
+// accum_new → accum_out ; linear_t → linear_out ; var → var_out.
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
 __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::CastOutputs(int32_t n)
 {
-    if constexpr (IS_FLOAT) {
-        Adds(accumOutLocal_.template ReinterpretCast<float>(), accumNew_, 0.0f, n);
-        Adds(linearOutLocal_.template ReinterpretCast<float>(), linearNew_, 0.0f, n);
-        Adds(varOutLocal_.template ReinterpretCast<float>(), tmpB_, 0.0f, n);
-    } else {
-        Cast(accumOutLocal_, accumNew_, RoundMode::CAST_RINT, n);
-        Cast(linearOutLocal_, linearNew_, RoundMode::CAST_RINT, n);
-        Cast(varOutLocal_, tmpB_, RoundMode::CAST_RINT, n);
-    }
+ if constexpr (IS_FLOAT) {
+ Adds(accumOutLocal_.template ReinterpretCast<float>(), accumNew_, 0.0f, n);
+ Adds(linearOutLocal_.template ReinterpretCast<float>(), linearNew_, 0.0f, n);
+ Adds(varOutLocal_.template ReinterpretCast<float>(), tmpB_, 0.0f, n);
+ } else {
+ Cast(accumOutLocal_, accumNew_, RoundMode::CAST_RINT, n);
+ Cast(linearOutLocal_, linearNew_, RoundMode::CAST_RINT, n);
+ Cast(varOutLocal_, tmpB_, RoundMode::CAST_RINT, n);
+ }
 
-    qAccumOut_.template EnQue<T>(accumOutLocal_);
-    qLinearOut_.template EnQue<T>(linearOutLocal_);
-    qVarOut_.template EnQue<T>(varOutLocal_);
+ qAccumOut_.template EnQue<T>(accumOutLocal_);
+ qLinearOut_.template EnQue<T>(linearOutLocal_);
+ qVarOut_.template EnQue<T>(varOutLocal_);
 
-    qVar_.FreeTensor(varLocal_);
-    qAccum_.FreeTensor(accumLocal_);
-    qLinear_.FreeTensor(linearLocal_);
-    qGrad_.FreeTensor(gradLocal_);
+ qVar_.FreeTensor(varLocal_);
+ qAccum_.FreeTensor(accumLocal_);
+ qLinear_.FreeTensor(linearLocal_);
+ qGrad_.FreeTensor(gradLocal_);
 }
 
 // =============================================================================
 // CopyOutTile: write var/accum/linear back, exact byte length (non-aligned tail
-//   never over-writes the neighbouring core's region). Three explicit output
-//   GM ports; in Ref-Tensor mode accum_out==accum and linear_out==linear
-//   addresses, so this is equivalent to in-place write-back.
+// never over-writes the neighbouring core's region). Three explicit output
+// GM ports; in Ref-Tensor mode accum_out==accum and linear_out==linear
+// addresses, so this is equivalent to in-place write-back.
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
 __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::CopyOutTile(
-    int64_t gmOffset, int64_t currentNum)
+ int64_t gmOffset, int64_t currentNum)
 {
-    LocalTensor<T> accumOutLocal = qAccumOut_.template DeQue<T>();
-    LocalTensor<T> linearOutLocal = qLinearOut_.template DeQue<T>();
-    LocalTensor<T> varOutLocal = qVarOut_.template DeQue<T>();
+ LocalTensor<T> accumOutLocal = qAccumOut_.template DeQue<T>();
+ LocalTensor<T> linearOutLocal = qLinearOut_.template DeQue<T>();
+ LocalTensor<T> varOutLocal = qVarOut_.template DeQue<T>();
 
-    DataCopyExtParams copyParams;
-    copyParams.blockCount = SINGLE_BLOCK_COUNT;
-    copyParams.blockLen = static_cast<uint32_t>(currentNum * sizeof(T));
-    copyParams.srcStride = ZERO_STRIDE;
-    copyParams.dstStride = ZERO_STRIDE;
+ DataCopyExtParams copyParams;
+ copyParams.blockCount = SINGLE_BLOCK_COUNT;
+ copyParams.blockLen = static_cast<uint32_t>(currentNum * sizeof(T));
+ copyParams.srcStride = ZERO_STRIDE;
+ copyParams.dstStride = ZERO_STRIDE;
 
-    DataCopyPad(accumOutGM[gmOffset], accumOutLocal, copyParams);
-    DataCopyPad(linearOutGM[gmOffset], linearOutLocal, copyParams);
-    DataCopyPad(varOutGM[gmOffset], varOutLocal, copyParams);
+ DataCopyPad(accumOutGM[gmOffset], accumOutLocal, copyParams);
+ DataCopyPad(linearOutGM[gmOffset], linearOutLocal, copyParams);
+ DataCopyPad(varOutGM[gmOffset], varOutLocal, copyParams);
 
-    qAccumOut_.FreeTensor(accumOutLocal);
-    qLinearOut_.FreeTensor(linearOutLocal);
-    qVarOut_.FreeTensor(varOutLocal);
+ qAccumOut_.FreeTensor(accumOutLocal);
+ qLinearOut_.FreeTensor(linearOutLocal);
+ qVarOut_.FreeTensor(varOutLocal);
 }
 
 // =============================================================================
 // Process: loop over UB-sized chunks. Each tile derives two alignment widths:
-//   nDma  = ceil(currentNum, DMA_BLOCK_ELEM)  -- 32B DMA pad granularity;
-//   nComp = ceil(currentNum, CMP_ALIGN_ELEM_FP32) -- 256B fp32 compute width.
+// nDma = ceil(currentNum, DMA_BLOCK_ELEM) -- 32B DMA pad granularity;
+// nComp = ceil(currentNum, CMP_ALIGN_ELEM_FP32) -- 256B fp32 compute width.
 // =============================================================================
 template <typename T, bool PAD_TAIL, bool HAS_L1, bool MUL_LINEAR_BY_LR>
 __aicore__ inline void InplaceApplyFtrl<T, PAD_TAIL, HAS_L1, MUL_LINEAR_BY_LR>::Process()
 {
-    if (blockLen_ <= 0) {
-        return;
-    }
-    int64_t loopCount = (blockLen_ + ubFactor_ - 1) / ubFactor_;
-    for (int64_t i = 0; i < loopCount; i++) {
-        int64_t gmOffset = i * ubFactor_;
-        int64_t currentNum = (i == (loopCount - 1)) ? (blockLen_ - gmOffset) : ubFactor_;
-        int64_t nDma = ((currentNum + DMA_BLOCK_ELEM - 1) / DMA_BLOCK_ELEM) * DMA_BLOCK_ELEM;
-        int64_t nComp = ((currentNum + CMP_ALIGN_ELEM_FP32 - 1) / CMP_ALIGN_ELEM_FP32) * CMP_ALIGN_ELEM_FP32;
-        CopyInTile(gmOffset, currentNum, nDma);
-        Compute(nDma, nComp);
-        CopyOutTile(gmOffset, currentNum);
-    }
+ if (blockLen_ <= 0) {
+ return;
+ }
+ int64_t loopCount = (blockLen_ + ubFactor_ - 1) / ubFactor_;
+ for (int64_t i = 0; i < loopCount; i++) {
+ int64_t gmOffset = i * ubFactor_;
+ int64_t currentNum = (i == (loopCount - 1)) ? (blockLen_ - gmOffset) : ubFactor_;
+ int64_t nDma = ((currentNum + DMA_BLOCK_ELEM - 1) / DMA_BLOCK_ELEM) * DMA_BLOCK_ELEM;
+ int64_t nComp = ((currentNum + CMP_ALIGN_ELEM_FP32 - 1) / CMP_ALIGN_ELEM_FP32) * CMP_ALIGN_ELEM_FP32;
+ CopyInTile(gmOffset, currentNum, nDma);
+ Compute(nDma, nComp);
+ CopyOutTile(gmOffset, currentNum);
+ }
 }
 
-}  // namespace NsInplaceApplyFtrl
+} // namespace NsInplaceApplyFtrl
 
-#endif  // INPLACE_APPLY_FTRL_KERNEL_H
+#endif // INPLACE_APPLY_FTRL_KERNEL_H

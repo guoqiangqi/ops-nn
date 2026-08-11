@@ -3,23 +3,23 @@
  * inplace_apply_ftrl_package/op_host/arch35/inplace_apply_ftrl_tiling_arch35.cpp
  * =============================================================================
  * Role: Host-side TilingFunc for InplaceApplyFtrl on arch35 (Ascend 950).
- *        Implements DESIGN §9.2-§9.7 via the pure helpers declared in
- *        inplace_apply_ftrl_tiling_arch35.h (which are unit-tested directly).
+ * Implements -via the pure helpers declared in
+ * inplace_apply_ftrl_tiling_arch35.h (which are unit-tested directly).
  *
- *        The glue only extracts live values from gert::TilingContext (platform
- *        info, input shapes/dtype, attrs) and forwards them to the pure helpers;
- *        all tiling MATH lives in the header so the UT and the glue share one
- *        source (TDD "同源").
+ * The glue only extracts live values from gert::TilingContext (platform
+ * info, input shapes/dtype, attrs) and forwards them to the pure helpers;
+ * all tiling MATH lives in the header so the UT and the glue share one
+ * source (TDD "同源").
  *
- * Pipeline (DESIGN §9.7):
- *   GetPlatformInfo → GetShapeInfo → GetWorkspaceSize → InitTilingData →
- *   (empty? SetEmptyTensorTiling) else (CalcBlockFactor → CalcUbFactor →
- *   FillTilingData → SetBlockDim → SetTilingKey) → return.
+ * Pipeline ():
+ * GetPlatformInfo → GetShapeInfo → GetWorkspaceSize → InitTilingData →
+ * (empty? SetEmptyTensorTiling) else (CalcBlockFactor → CalcUbFactor →
+ * FillTilingData → SetBlockDim → SetTilingKey) → return.
  *
  * Operator name variants:
- *   - PascalCase:   InplaceApplyFtrl
- *   - snake_case:   inplace_apply_ftrl
- *   - UPPER_SNAKE:  INPLACE_APPLY_FTRL
+ * - PascalCase: InplaceApplyFtrl
+ * - snake_case: inplace_apply_ftrl
+ * - UPPER_SNAKE: INPLACE_APPLY_FTRL
  * =============================================================================
  */
 
@@ -42,7 +42,7 @@
 // TPL ARGS_DECL/SEL (g_tilingDeclareParams) — required by ASCENDC_TPL_SEL_PARAM.
 #include "../../op_kernel/arch35/inplace_apply_ftrl_struct.h"
 
-// Own header: pure §9 helpers + InplaceApplyFtrlTilingData struct + constants.
+// Own header: pure helpers + InplaceApplyFtrlTilingData struct + constants.
 #include "inplace_apply_ftrl_tiling_arch35.h"
 
 // Forward decl at GLOBAL scope (NOT inside namespace optiling, otherwise it would
@@ -52,185 +52,185 @@ namespace gert { class TilingParseContext; }
 namespace optiling {
 
 // ---------------------------------------------------------------------------
-// §9.1 GetPlatformInfo: dynamic coreNum + UB size (Ascend 950 = 28 AIV cores,
-//   UB ≈ 248KB). Hardcoding is forbidden (DESIGN §9.4 note).
+// GetPlatformInfo: dynamic coreNum + UB size (Ascend 950 = 28 AIV cores,
+// UB ≈ 248KB). Hardcoding is forbidden (note).
 // ---------------------------------------------------------------------------
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
-    auto platformInfoPtr = context->GetPlatformInfo();
-    if (platformInfoPtr == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    platform_ascendc::PlatformAscendC plat(platformInfoPtr);
-    coreNum = plat.GetCoreNumAiv();
-    if (coreNum <= 0) {
-        return ge::GRAPH_FAILED;
-    }
-    ubSize = 0;
-    plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    if (ubSize == 0) {
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
+ auto platformInfoPtr = context->GetPlatformInfo();
+ if (platformInfoPtr == nullptr) {
+ return ge::GRAPH_FAILED;
+ }
+ platform_ascendc::PlatformAscendC plat(platformInfoPtr);
+ coreNum = plat.GetCoreNumAiv();
+ if (coreNum <= 0) {
+ return ge::GRAPH_FAILED;
+ }
+ ubSize = 0;
+ plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+ if (ubSize == 0) {
+ return ge::GRAPH_FAILED;
+ }
+ return ge::GRAPH_SUCCESS;
 }
 
 // ---------------------------------------------------------------------------
-// §9.6 GetWorkspaceSize: USER_WORKSPACE_SIZE = 0 (UB-only kernel; the GM workspace
-//   formal in the kernel entry is never touched by Init/Process).
+// GetWorkspaceSize: USER_WORKSPACE_SIZE = 0 (UB-only kernel; the GM workspace
+// formal in the kernel entry is never touched by Init/Process).
 // ---------------------------------------------------------------------------
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
-    size_t* ws = context->GetWorkspaceSizes(1);
-    if (ws == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    ws[0] = USER_WORKSPACE_SIZE;
-    return ge::GRAPH_SUCCESS;
+ size_t* ws = context->GetWorkspaceSizes(1);
+ if (ws == nullptr) {
+ return ge::GRAPH_FAILED;
+ }
+ ws[0] = USER_WORKSPACE_SIZE;
+ return ge::GRAPH_SUCCESS;
 }
 
 // ---------------------------------------------------------------------------
-// §9.2 GetShapeInfo: extract the 4 element-wise shapes + dtype from the context
-//   and forward to the pure GetShapeInfoPure (shape consistency + dtype + scalar).
-//   Returns GRAPH_FAILED on shape mismatch / bad dtype (status != 0).
+// GetShapeInfo: extract the 4 element-wise shapes + dtype from the context
+// and forward to the pure GetShapeInfoPure (shape consistency + dtype + scalar).
+// Returns GRAPH_FAILED on shape mismatch / bad dtype (status != 0).
 // ---------------------------------------------------------------------------
 static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& totalElements,
-                                    ge::DataType& dataType)
+ ge::DataType& dataType)
 {
-    auto inputVar    = context->GetInputShape(IDX_VAR);
-    auto inputAccum  = context->GetInputShape(IDX_ACCUM);
-    auto inputLinear = context->GetInputShape(IDX_LINEAR);
-    auto inputGrad   = context->GetInputShape(IDX_GRAD);
-    if (inputVar == nullptr || inputAccum == nullptr ||
-        inputLinear == nullptr || inputGrad == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    const gert::Shape& varShape = inputVar->GetStorageShape();
+ auto inputVar = context->GetInputShape(IDX_VAR);
+ auto inputAccum = context->GetInputShape(IDX_ACCUM);
+ auto inputLinear = context->GetInputShape(IDX_LINEAR);
+ auto inputGrad = context->GetInputShape(IDX_GRAD);
+ if (inputVar == nullptr || inputAccum == nullptr ||
+ inputLinear == nullptr || inputGrad == nullptr) {
+ return ge::GRAPH_FAILED;
+ }
+ const gert::Shape& varShape = inputVar->GetStorageShape();
 
-    auto inputDesc = context->GetInputDesc(IDX_VAR);
-    if (inputDesc == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    dataType = inputDesc->GetDataType();
+ auto inputDesc = context->GetInputDesc(IDX_VAR);
+ if (inputDesc == nullptr) {
+ return ge::GRAPH_FAILED;
+ }
+ dataType = inputDesc->GetDataType();
 
-    ShapeInfoResult r = GetShapeInfoPure(varShape, inputAccum->GetStorageShape(),
-                                         inputLinear->GetStorageShape(),
-                                         inputGrad->GetStorageShape(), dataType);
-    if (r.status != 0) {
-        return ge::GRAPH_FAILED; // 1=shape mismatch, 2=bad dtype
-    }
-    totalElements = r.totalElements;
-    return ge::GRAPH_SUCCESS;
+ ShapeInfoResult r = GetShapeInfoPure(varShape, inputAccum->GetStorageShape(),
+ inputLinear->GetStorageShape(),
+ inputGrad->GetStorageShape(), dataType);
+ if (r.status != 0) {
+ return ge::GRAPH_FAILED; // 1=shape mismatch, 2=bad dtype
+ }
+ totalElements = r.totalElements;
+ return ge::GRAPH_SUCCESS;
 }
 
 // ---------------------------------------------------------------------------
 // Read the `multiply_linear_by_lr` bool attr (index 1; use_locking is index 0).
-//   OPTIONAL with default false → nullptr returns false.
+// OPTIONAL with default false → nullptr returns false.
 // ---------------------------------------------------------------------------
 static bool GetMulLinearByLr(gert::TilingContext* context)
 {
-    const gert::RuntimeAttrs* attrs = context->GetAttrs();
-    if (attrs == nullptr) {
-        return false;
-    }
-    const bool* p = attrs->GetAttrPointer<bool>(ATTR_MUL_LINEAR_BY_LR);
-    return (p != nullptr) ? *p : false;
+ const gert::RuntimeAttrs* attrs = context->GetAttrs();
+ if (attrs == nullptr) {
+ return false;
+ }
+ const bool* p = attrs->GetAttrPointer<bool>(ATTR_MUL_LINEAR_BY_LR);
+ return (p != nullptr) ? *p : false;
 }
 
 // ---------------------------------------------------------------------------
-// §9.5 SetInplaceApplyFtrlTilingKey: encode the 4-dim TilingKey and hand it to
-//   the runtime via ASCENDC_TPL_SEL_PARAM (→ context->SetTilingKey).
+// SetInplaceApplyFtrlTilingKey: encode the 4-dim TilingKey and hand it to
+// the runtime via ASCENDC_TPL_SEL_PARAM (→ context->SetTilingKey).
 // ---------------------------------------------------------------------------
 static ge::graphStatus SetInplaceApplyFtrlTilingKey(gert::TilingContext* context,
-                                                    ge::DataType dataType, int64_t totalElements,
-                                                    int64_t ubBlockSize, bool mulLinearByLr)
+ ge::DataType dataType, int64_t totalElements,
+ int64_t ubBlockSize, bool mulLinearByLr)
 {
-    TilingKeyDims k = EncodeTilingKeyDims(dataType, totalElements, ubBlockSize, mulLinearByLr);
-    ASCENDC_TPL_SEL_PARAM(context, k.dTypeVar, k.padTail, k.hasL1, k.mulLinearByLr);
-    return ge::GRAPH_SUCCESS;
+ TilingKeyDims k = EncodeTilingKeyDims(dataType, totalElements, ubBlockSize, mulLinearByLr);
+ ASCENDC_TPL_SEL_PARAM(context, k.dTypeVar, k.padTail, k.hasL1, k.mulLinearByLr);
+ return ge::GRAPH_SUCCESS;
 }
 
 // ---------------------------------------------------------------------------
-// §9.5 SetEmptyTensorTiling: totalElements==0 short-circuit. blockFactor=0,
-//   ubFactor=0, SetBlockDim(1), TilingKey (dtype, PAD_TAIL=0, HAS_L1=1, MLBL=attr).
+// SetEmptyTensorTiling: totalElements==0 short-circuit. blockFactor=0,
+// ubFactor=0, SetBlockDim(1), TilingKey (dtype, PAD_TAIL=0, HAS_L1=1, MLBL=attr).
 // ---------------------------------------------------------------------------
 static ge::graphStatus SetEmptyTensorTiling(gert::TilingContext* context,
-                                            InplaceApplyFtrlTilingData* tiling,
-                                            ge::DataType dataType, bool mulLinearByLr)
+ InplaceApplyFtrlTilingData* tiling,
+ ge::DataType dataType, bool mulLinearByLr)
 {
-    EmptyTilingResult e = CalcEmptyTensorTiling(dataType, mulLinearByLr);
-    tiling->blockFactor = e.blockFactor;
-    tiling->ubFactor    = e.ubFactor;
-    context->SetBlockDim(e.blockDim);
-    return SetInplaceApplyFtrlTilingKey(context, dataType, 0, 1, mulLinearByLr);
+ EmptyTilingResult e = CalcEmptyTensorTiling(dataType, mulLinearByLr);
+ tiling->blockFactor = e.blockFactor;
+ tiling->ubFactor = e.ubFactor;
+ context->SetBlockDim(e.blockDim);
+ return SetInplaceApplyFtrlTilingKey(context, dataType, 0, 1, mulLinearByLr);
 }
 
 // ---------------------------------------------------------------------------
-// §9.7 InplaceApplyFtrlTilingFunc: the registered tiling entry (single-strategy
-//   Elementwise, no branching except the empty-tensor short-circuit).
+// InplaceApplyFtrlTilingFunc: the registered tiling entry (single-strategy
+// Elementwise, no branching except the empty-tensor short-circuit).
 // ---------------------------------------------------------------------------
 ge::graphStatus InplaceApplyFtrlTilingFunc(gert::TilingContext* context)
 {
-    // §9.1 platform
-    uint64_t ubSize = 0;
-    int64_t coreNum = 0;
-    if (GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+ // platform
+ uint64_t ubSize = 0;
+ int64_t coreNum = 0;
+ if (GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS) {
+ return ge::GRAPH_FAILED;
+ }
 
-    // §9.2 shapes + dtype (consistency + scalar handling)
-    int64_t totalElements = 0;
-    ge::DataType dataType = ge::DT_FLOAT;
-    if (GetShapeInfo(context, totalElements, dataType) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+ // shapes + dtype (consistency + scalar handling)
+ int64_t totalElements = 0;
+ ge::DataType dataType = ge::DT_FLOAT;
+ if (GetShapeInfo(context, totalElements, dataType) != ge::GRAPH_SUCCESS) {
+ return ge::GRAPH_FAILED;
+ }
 
-    // §9.6 workspace
-    if (GetWorkspaceSize(context) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+ // workspace
+ if (GetWorkspaceSize(context) != ge::GRAPH_SUCCESS) {
+ return ge::GRAPH_FAILED;
+ }
 
-    // InitTilingData: zero the buffer, then write totalElements.
-    InplaceApplyFtrlTilingData* tiling = context->GetTilingData<InplaceApplyFtrlTilingData>();
-    if (tiling == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    std::memset(tiling, 0, sizeof(*tiling));
-    tiling->totalElements = totalElements;
+ // InitTilingData: zero the buffer, then write totalElements.
+ InplaceApplyFtrlTilingData* tiling = context->GetTilingData<InplaceApplyFtrlTilingData>();
+ if (tiling == nullptr) {
+ return ge::GRAPH_FAILED;
+ }
+ std::memset(tiling, 0, sizeof(*tiling));
+ tiling->totalElements = totalElements;
 
-    const bool mulLinearByLr = GetMulLinearByLr(context);
+ const bool mulLinearByLr = GetMulLinearByLr(context);
 
-    // §9.5 empty-tensor short-circuit
-    if (totalElements == 0) {
-        return SetEmptyTensorTiling(context, tiling, dataType, mulLinearByLr);
-    }
+ // empty-tensor short-circuit
+ if (totalElements == 0) {
+ return SetEmptyTensorTiling(context, tiling, dataType, mulLinearByLr);
+ }
 
-    // §9.4 / §9.3 multi-core + UB split
-    const int64_t ubBlockSize = GetUbBlockSize(dataType);
-    const int64_t blockFactor = CalcBlockFactor(totalElements, coreNum, ubBlockSize);
-    const int64_t ubFactor    = CalcUbFactor(ubSize, blockFactor);
-    if (ubFactor < 0) {
-        return ge::GRAPH_FAILED; // UB too small after Select tmp
-    }
+ // / multi-core + UB split
+ const int64_t ubBlockSize = GetUbBlockSize(dataType);
+ const int64_t blockFactor = CalcBlockFactor(totalElements, coreNum, ubBlockSize);
+ const int64_t ubFactor = CalcUbFactor(ubSize, blockFactor);
+ if (ubFactor < 0) {
+ return ge::GRAPH_FAILED; // UB too small after Select tmp
+ }
 
-    // FillTilingData + SetBlockDim + SetTilingKey
-    tiling->blockFactor = blockFactor;
-    tiling->ubFactor    = ubFactor;
-    context->SetBlockDim(static_cast<uint32_t>(CeilDiv(totalElements, blockFactor)));
-    return SetInplaceApplyFtrlTilingKey(context, dataType, totalElements, ubBlockSize, mulLinearByLr);
+ // FillTilingData + SetBlockDim + SetTilingKey
+ tiling->blockFactor = blockFactor;
+ tiling->ubFactor = ubFactor;
+ context->SetBlockDim(static_cast<uint32_t>(CeilDiv(totalElements, blockFactor)));
+ return SetInplaceApplyFtrlTilingKey(context, dataType, totalElements, ubBlockSize, mulLinearByLr);
 }
 
 // ---------------------------------------------------------------------------
-// §9.6 Host registration: Tiling + TilingParse (empty CompileInfo).
+// Host registration: Tiling + TilingParse (empty CompileInfo).
 // ---------------------------------------------------------------------------
 struct InplaceApplyFtrlCompileInfo {};
 
 static ge::graphStatus TilingParseForInplaceApplyFtrl(gert::TilingParseContext* /*context*/)
 {
-    return ge::GRAPH_SUCCESS;
+ return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_OPTILING(InplaceApplyFtrl)
-    .Tiling(InplaceApplyFtrlTilingFunc)
-    .TilingParse<InplaceApplyFtrlCompileInfo>(TilingParseForInplaceApplyFtrl);
+ .Tiling(InplaceApplyFtrlTilingFunc)
+ .TilingParse<InplaceApplyFtrlCompileInfo>(TilingParseForInplaceApplyFtrl);
 
 } // namespace optiling

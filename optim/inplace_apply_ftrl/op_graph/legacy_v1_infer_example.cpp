@@ -1,9 +1,9 @@
 /**
  * Optional legacy V1 InferShapeAndType example for InplaceApplyFtrl.
  *
- * This source is not linked into the operator package by default.  Build the
+ * This source is not linked into the operator package by default. Build the
  * `legacy_v1_infer_example_check` target to compile-check the example
- * without registering it.  Configure with
+ * without registering it. Configure with
  * `-DENABLE_LEGACY_V1_INFER_EXAMPLE=ON` only when an independently
  * observed GE route requires the legacy V1 callback.
  */
@@ -21,55 +21,55 @@ namespace ge {
 namespace {
 
 graphStatus ResolveEqualShape(const Shape& xShape, const Shape& yShape,
-                              Shape& outputShape)
+ Shape& outputShape)
 {
-    const std::vector<int64_t> xDims = xShape.GetDims();
-    const std::vector<int64_t> yDims = yShape.GetDims();
-    if (xDims == UNKNOWN_RANK || yDims == UNKNOWN_RANK) {
-        outputShape = Shape(UNKNOWN_RANK);
-        return GRAPH_SUCCESS;
-    }
-    if (xDims.size() != yDims.size()) {
-        return GRAPH_FAILED;
-    }
+ const std::vector<int64_t> xDims = xShape.GetDims();
+ const std::vector<int64_t> yDims = yShape.GetDims();
+ if (xDims == UNKNOWN_RANK || yDims == UNKNOWN_RANK) {
+ outputShape = Shape(UNKNOWN_RANK);
+ return GRAPH_SUCCESS;
+ }
+ if (xDims.size() != yDims.size()) {
+ return GRAPH_FAILED;
+ }
 
-    std::vector<int64_t> outputDims(xDims.size());
-    for (size_t i = 0; i < xDims.size(); ++i) {
-        if (xDims[i] == yDims[i]) {
-            outputDims[i] = xDims[i];
-        } else if (xDims[i] == UNKNOWN_DIM) {
-            outputDims[i] = yDims[i];
-        } else if (yDims[i] == UNKNOWN_DIM) {
-            outputDims[i] = xDims[i];
-        } else {
-            return GRAPH_FAILED;
-        }
-    }
-    outputShape = Shape(outputDims);
-    return GRAPH_SUCCESS;
+ std::vector<int64_t> outputDims(xDims.size());
+ for (size_t i = 0; i < xDims.size(); ++i) {
+ if (xDims[i] == yDims[i]) {
+ outputDims[i] = xDims[i];
+ } else if (xDims[i] == UNKNOWN_DIM) {
+ outputDims[i] = yDims[i];
+ } else if (yDims[i] == UNKNOWN_DIM) {
+ outputDims[i] = xDims[i];
+ } else {
+ return GRAPH_FAILED;
+ }
+ }
+ outputShape = Shape(outputDims);
+ return GRAPH_SUCCESS;
 }
 
 } // namespace
 
 IMPLEMT_COMMON_INFERFUNC(InplaceApplyFtrlLegacyV1InferShape)
 {
-    const TensorDesc xDesc = op.GetInputDesc(0);
-    const TensorDesc yDesc = op.GetInputDesc(1);
-    TensorDesc zDesc = op.GetOutputDesc(0);
+ const TensorDesc xDesc = op.GetInputDesc(0);
+ const TensorDesc yDesc = op.GetInputDesc(1);
+ TensorDesc zDesc = op.GetOutputDesc(0);
 
-    if (xDesc.GetDataType() != yDesc.GetDataType()) {
-        return GRAPH_FAILED;
-    }
+ if (xDesc.GetDataType() != yDesc.GetDataType()) {
+ return GRAPH_FAILED;
+ }
 
-    Shape outputShape;
-    if (ResolveEqualShape(xDesc.GetShape(), yDesc.GetShape(), outputShape) !=
-        GRAPH_SUCCESS) {
-        return GRAPH_FAILED;
-    }
+ Shape outputShape;
+ if (ResolveEqualShape(xDesc.GetShape(), yDesc.GetShape(), outputShape) !=
+ GRAPH_SUCCESS) {
+ return GRAPH_FAILED;
+ }
 
-    zDesc.SetShape(outputShape);
-    zDesc.SetDataType(xDesc.GetDataType());
-    return op.UpdateOutputDesc(0U, zDesc);
+ zDesc.SetShape(outputShape);
+ zDesc.SetDataType(xDesc.GetDataType());
+ return op.UpdateOutputDesc(0U, zDesc);
 }
 
 #if defined(ENABLE_LEGACY_V1_INFER_EXAMPLE)
