@@ -23,6 +23,7 @@
  */
 
 #include "register/op_impl_registry.h"
+#include "op_common/log/log.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 
 using namespace ge;
@@ -44,9 +45,36 @@ static ge::graphStatus InferShape4ApplyAdadelta(gert::InferShapeContext* context
     }
     *outputShape = *inputShape;
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld", static_cast<int64_t>(outputShape->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_INFERSHAPE(ApplyAdadelta).InferShape(InferShape4ApplyAdadelta);
+
+static ge::graphStatus InferShape4ApplyAdadeltaD(gert::InferShapeContext* context)
+{
+    const gert::Shape* varShape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+    const gert::Shape* accumShape = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, accumShape);
+    const gert::Shape* accumUpdateShape = context->GetInputShape(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, accumUpdateShape);
+
+    gert::Shape* outVar = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outVar);
+    gert::Shape* outAccum = context->GetOutputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outAccum);
+    gert::Shape* outAccumUpdate = context->GetOutputShape(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outAccumUpdate);
+
+    *outVar = *varShape;
+    *outAccum = *accumShape;
+    *outAccumUpdate = *accumUpdateShape;
+
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld", static_cast<int64_t>(outVar->GetDimNum()));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(ApplyAdadeltaD).InferShape(InferShape4ApplyAdadeltaD);
 
 } // namespace ops

@@ -52,6 +52,7 @@ static ge::graphStatus InferShape4AdvanceStep(gert::InferShapeContext* context)
     *y4Shape = *x1Shape;
 
     OP_LOGD(context, "End to do InferShape4AdvanceStep");
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld", static_cast<int64_t>(y1Shape->GetDimNum()));
     return GRAPH_SUCCESS;
 }
 
