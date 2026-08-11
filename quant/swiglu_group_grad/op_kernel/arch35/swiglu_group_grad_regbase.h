@@ -1600,9 +1600,35 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
     (void)rowCount;
     DataCopyPadExtParams<float> noPadParams = {false, 0, 0, 0.0f};
     int64_t totalTasks = tilingData_->totalRows * chunksPerRow_;
-    for (int64_t taskIndex = GetBlockIdx(); taskIndex < totalTasks; taskIndex += usedCoreNum_) {
-        int64_t rowIndex = taskIndex / chunksPerRow_;
-        int64_t chunkIndex = taskIndex - rowIndex * chunksPerRow_;
+    int64_t blockIndex = GetBlockIdx();
+    int64_t scheduledTaskCount = 0;
+    if constexpr (HAS_WEIGHT) {
+        // Keep every chunk of one row on the same core. This removes the
+        // cross-core phase dependency between workspace production and the
+        // gradWeight reduction while retaining hidden-axis chunking in UB.
+        if (blockIndex < tilingData_->totalRows) {
+            int64_t scheduledRowCount =
+                (tilingData_->totalRows - blockIndex + usedCoreNum_ - 1) / usedCoreNum_;
+            scheduledTaskCount = scheduledRowCount * chunksPerRow_;
+        }
+    } else if (blockIndex < totalTasks) {
+        scheduledTaskCount = (totalTasks - blockIndex + usedCoreNum_ - 1) / usedCoreNum_;
+    }
+
+    for (int64_t localTaskIndex = 0; localTaskIndex < scheduledTaskCount; ++localTaskIndex) {
+        int64_t taskIndex = 0;
+        int64_t rowIndex = 0;
+        int64_t chunkIndex = 0;
+        if constexpr (HAS_WEIGHT) {
+            int64_t localRowIndex = localTaskIndex / chunksPerRow_;
+            chunkIndex = localTaskIndex - localRowIndex * chunksPerRow_;
+            rowIndex = blockIndex + localRowIndex * usedCoreNum_;
+            taskIndex = rowIndex * chunksPerRow_ + chunkIndex;
+        } else {
+            taskIndex = blockIndex + localTaskIndex * usedCoreNum_;
+            rowIndex = taskIndex / chunksPerRow_;
+            chunkIndex = taskIndex - rowIndex * chunksPerRow_;
+        }
         int64_t chunkOffset = chunkIndex * hiddenChunkSize_;
         if (chunkOffset >= hiddenSize_) {
             continue;
@@ -1722,26 +1748,21 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
             DataCopyExtParams partialCopyParams = {1, static_cast<uint32_t>(FP32_ELEMENT_BYTES), 0, 0, 0};
             DataCopyPad(gradWeightWorkspaceGlobal_[taskIndex], partialOutputLocal, partialCopyParams);
             gradWeightQueue_.FreeTensor(partialOutputLocal);
-        }
-    }
-
-    if constexpr (HAS_WEIGHT) {
-        SynchronizeMte3ToScalar();
-        if (usedCoreNum_ > 1) {
-            AscendC::SyncAll();
-        }
-        for (int64_t rowIndex = GetBlockIdx(); rowIndex < tilingData_->totalRows; rowIndex += usedCoreNum_) {
-            __gm__ float* rowPartials = gradWeightWorkspaceAddress_ + rowIndex * chunksPerRow_;
-            float gradWeightValue = NumpyPairwiseSumGm(rowPartials, chunksPerRow_);
-            LocalTensor<float> gradWeightLocal = gradWeightQueue_.AllocTensor<float>();
-            __ubuf__ float* gradWeightAddress = (__ubuf__ float*)gradWeightLocal.GetPhyAddr();
-            *gradWeightAddress = gradWeightValue;
-            SynchronizeScalarToMte3();
-            gradWeightQueue_.EnQue(gradWeightLocal);
-            LocalTensor<float> gradWeightOutputLocal = gradWeightQueue_.DeQue<float>();
-            DataCopyExtParams gradWeightCopyParams = {1, static_cast<uint32_t>(FP32_ELEMENT_BYTES), 0, 0, 0};
-            DataCopyPad(gradWeightGlobal_[rowIndex], gradWeightOutputLocal, gradWeightCopyParams);
-            gradWeightQueue_.FreeTensor(gradWeightOutputLocal);
+            if (chunkIndex + 1 == chunksPerRow_) {
+                SynchronizeMte3ToScalar();
+                __gm__ float* rowPartials = gradWeightWorkspaceAddress_ + rowIndex * chunksPerRow_;
+                float gradWeightValue = NumpyPairwiseSumGm(rowPartials, chunksPerRow_);
+                LocalTensor<float> gradWeightLocal = gradWeightQueue_.AllocTensor<float>();
+                __ubuf__ float* gradWeightAddress = (__ubuf__ float*)gradWeightLocal.GetPhyAddr();
+                *gradWeightAddress = gradWeightValue;
+                SynchronizeScalarToMte3();
+                gradWeightQueue_.EnQue(gradWeightLocal);
+                LocalTensor<float> gradWeightOutputLocal = gradWeightQueue_.DeQue<float>();
+                DataCopyExtParams gradWeightCopyParams = {
+                    1, static_cast<uint32_t>(FP32_ELEMENT_BYTES), 0, 0, 0};
+                DataCopyPad(gradWeightGlobal_[rowIndex], gradWeightOutputLocal, gradWeightCopyParams);
+                gradWeightQueue_.FreeTensor(gradWeightOutputLocal);
+            }
         }
     }
 }
