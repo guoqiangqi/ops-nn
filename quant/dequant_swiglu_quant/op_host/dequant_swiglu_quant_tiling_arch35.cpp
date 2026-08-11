@@ -115,6 +115,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetPlatformInfo()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         ubSize_ = ubSizePlatForm;
         socVersion = ascendcPlatform.GetSocVersion();
+        vecRegLen_ = ascendcPlatform.GetVecRegLen();
     }
 
     maxPreCore_ = static_cast<int64_t>(coreNum_);
@@ -910,7 +911,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::DoOpTilingNotFull()
     */
     int64_t ubFactorDimy = 1;
     int64_t ubAvailable = ubSize_ - UB_REVERSE -
-                          1 * BLOCK_SIZE; // 预留1个block给activation_scale（无论activation_scale输入是否存在）
+                          1 * BLOCK_SIZE - vecRegLen_; // 预留1个block给activation_scale（无论activation_scale输入是否存在）
     auto yDesc = context_->GetOutputDesc(Y_INDEX);
     ge::DataType yDtype = yDesc->GetDataType();
     if (yDtype == ge::DT_FLOAT4_E2M1 or yDtype == ge::DT_FLOAT4_E1M2) {
@@ -1040,7 +1041,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::DoOpTiling()
     int64_t aScaleAlign32B_ = BLOCK_ELEM_B32;
     int64_t yAlign8B = ((outDimy_ + BLOCK_ELEM_B8 - 1) / BLOCK_ELEM_B8) * BLOCK_ELEM_B8;
     int64_t doubleBuffer = 2;
-    int64_t ubAvailable = ubSize_ - UB_REVERSE - (xUbAlign32B * SWI_FACTOR + xUbAlign32B) * sizeof(float);
+    int64_t ubAvailable = ubSize_ - UB_REVERSE - (xUbAlign32B * SWI_FACTOR + xUbAlign32B) * sizeof(float) - vecRegLen_;
     int64_t denominator = doubleBuffer * (xUbAlign * SWI_FACTOR * xBits + aScaleAlign32B_ * sizeof(float)) +
                           doubleBuffer * yAlign8B * sizeof(int8_t) + aScaleAlign32B_ * sizeof(float) +
                           xUbAlign32B * sizeof(float);

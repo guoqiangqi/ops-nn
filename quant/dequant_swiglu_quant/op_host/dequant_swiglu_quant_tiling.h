@@ -362,6 +362,7 @@ public:
     ~DequantSwigluQuantV35DskTiling() override {}
     uint64_t coreNum_ = 0;
     uint64_t ubSize_ = 0;
+    uint32_t vecRegLen_ = 256; // 向量寄存器宽度(字节)，等于kernel中GetVecLen()，用于tmpBuffer padding计算
     int64_t actRight_ = 0;
     int64_t quantMode_ = 0;
     uint64_t workspaceSize_ = 0;
