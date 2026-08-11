@@ -86,7 +86,6 @@ torch.ops.cann_ops_nn.swiglu_group_backward(
 - 该接口支持单算子模式和TorchAir图模式调用。
 - `grad_output`、`x`、`weight`、`y_origin`、`group_index`均需为NPU Tensor；可选Tensor可以传`None`。
 - `weight`和`y_origin`必须同时提供或同时为空。
-- `weight`支持`[T]`、`[T, 1]`、`[B, S]`、`[B, S, 1]`等形态，`grad_weight`保持相同shape。
 - `grad_output`与`x`的前导维度必须一致，且二者均为2维或3维Tensor。
 - `x.shape[-1]`必须等于`2 * grad_output.shape[-1]`。
 - `group_index`非空时必须是一维非空Tensor（G > 0）。
