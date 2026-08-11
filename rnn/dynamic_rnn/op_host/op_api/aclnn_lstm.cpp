@@ -579,52 +579,54 @@ static bool CheckFormat(const aclTensor* input, const aclTensorList* params, con
         return false;
     }
 
-    for (size_t i = 0; i < iOut->Size(); i++) {
-        if (op::IsPrivateFormat((*iOut)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "iOut don't support private format.");
-            return false;
+    if (train) {
+        for (size_t i = 0; i < iOut->Size(); i++) {
+            if (op::IsPrivateFormat((*iOut)[i]->GetStorageFormat())) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "iOut don't support private format.");
+                return false;
+            }
         }
-    }
 
-    for (size_t i = 0; i < jOut->Size(); i++) {
-        if (op::IsPrivateFormat((*jOut)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "jOut don't support private format.");
-            return false;
+        for (size_t i = 0; i < jOut->Size(); i++) {
+            if (op::IsPrivateFormat((*jOut)[i]->GetStorageFormat())) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "jOut don't support private format.");
+                return false;
+            }
         }
-    }
 
-    for (size_t i = 0; i < fOut->Size(); i++) {
-        if (op::IsPrivateFormat((*fOut)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fOut don't support private format.");
-            return false;
+        for (size_t i = 0; i < fOut->Size(); i++) {
+            if (op::IsPrivateFormat((*fOut)[i]->GetStorageFormat())) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fOut don't support private format.");
+                return false;
+            }
         }
-    }
 
-    for (size_t i = 0; i < oOut->Size(); i++) {
-        if (op::IsPrivateFormat((*oOut)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "oOut don't support private format.");
-            return false;
+        for (size_t i = 0; i < oOut->Size(); i++) {
+            if (op::IsPrivateFormat((*oOut)[i]->GetStorageFormat())) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "oOut don't support private format.");
+                return false;
+            }
         }
-    }
 
-    for (size_t i = 0; i < hOut->Size(); i++) {
-        if (op::IsPrivateFormat((*hOut)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hOut don't support private format.");
-            return false;
+        for (size_t i = 0; i < hOut->Size(); i++) {
+            if (op::IsPrivateFormat((*hOut)[i]->GetStorageFormat())) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hOut don't support private format.");
+                return false;
+            }
         }
-    }
 
-    for (size_t i = 0; i < cOut->Size(); i++) {
-        if (op::IsPrivateFormat((*cOut)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cOut don't support private format.");
-            return false;
+        for (size_t i = 0; i < cOut->Size(); i++) {
+            if (op::IsPrivateFormat((*cOut)[i]->GetStorageFormat())) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cOut don't support private format.");
+                return false;
+            }
         }
-    }
 
-    for (size_t i = 0; i < tanhCOut->Size(); i++) {
-        if (op::IsPrivateFormat((*tanhCOut)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "tanhCOut don't support private format.");
-            return false;
+        for (size_t i = 0; i < tanhCOut->Size(); i++) {
+            if (op::IsPrivateFormat((*tanhCOut)[i]->GetStorageFormat())) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "tanhCOut don't support private format.");
+                return false;
+            }
         }
     }
 
