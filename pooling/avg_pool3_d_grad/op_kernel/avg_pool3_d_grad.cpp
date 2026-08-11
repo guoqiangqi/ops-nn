@@ -16,7 +16,6 @@
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 #include "arch35/avg_pool3_d_grad_tiling_data.h"
 #include "arch35/avg_pool3_d_grad_tiling_key.h"
-#include "arch35/avg_pool3_d_grad_base.h"
 #include "arch35/avg_pool3_d_grad_ncdhw_kernel.h"
 #include "arch35/avg_pool3_d_grad_ndhwc_kernel.h"
 #include "arch35/avg_pool3_d_grad_simt.h"
@@ -48,7 +47,7 @@ __global__ __aicore__ void avg_pool3_d_grad(GM_ADDR orig_input_shape, GM_ADDR gr
     } else if constexpr (schMode == TPL_NCDHW_KERNEL) {
         GET_TILING_DATA_WITH_STRUCT(AvgPool3DGradNCDHWTilingData, tilingData, tiling);
         if constexpr (isInt32Meet == TPL_INT32) {
-            AvgPool3DGradNCDHW<DTYPE_GRADS, float, hasDivisor, isCheckRange, countIncludePad> op(&pipe, &tilingData);
+            AvgPool3DGradNCDHW<DTYPE_GRADS, int32_t, hasDivisor, isCheckRange, countIncludePad> op(&pipe, &tilingData);
             op.Init(grads, output);
             op.Process();
         } else {
@@ -59,7 +58,7 @@ __global__ __aicore__ void avg_pool3_d_grad(GM_ADDR orig_input_shape, GM_ADDR gr
     } else if constexpr (schMode == TPL_NDHWC_KERNEL) {
         GET_TILING_DATA_WITH_STRUCT(AvgPool3DGradNDHWCTilingData, tilingData, tiling);
         if constexpr (isInt32Meet == TPL_INT32) {
-            AvgPool3DGradNDHWC<DTYPE_GRADS, float, hasDivisor, isCheckRange, countIncludePad> op(&pipe, &tilingData);
+            AvgPool3DGradNDHWC<DTYPE_GRADS, int32_t, hasDivisor, isCheckRange, countIncludePad> op(&pipe, &tilingData);
             op.Init(grads, output);
             op.Process();
         } else {
