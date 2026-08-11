@@ -38,7 +38,7 @@
 #include "kernel_operator.h"
 #include "adv_api/math/power.h"
 #include "inplace_apply_ftrl_tiling_data.h"
-#include "inplace_apply_ftrl_struct.h"
+#include "inplace_apply_ftrl_tiling_key.h"
 
 namespace NsInplaceApplyFtrl {
 
