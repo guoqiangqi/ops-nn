@@ -24,8 +24,8 @@ accum_{new} &= accum + grad \cdot grad \\
 linear_{new} &= linear + grad - \frac{\sigma}{lr} \cdot var \\
 y &= \frac{|accum_{new}|^{-lr\_power}}{lr} + 2 \cdot l2 \\
 x &= l1 \cdot sign(linear_{new}) - linear_{new} \\
-var_{out} &= \begin{cases} x / y, & |linear_{new}| > l1 \\ 0, & |linear_{new}| \le l1 \end{cases} \\
-accum_{out} &= accum_{new},\quad linear_{out} = linear_{new}
+var &= \begin{cases} x / y, & |linear_{new}| > l1 \\ 0, & |linear_{new}| \le l1 \end{cases} \\
+accum &= accum_{new},\quad linear = linear_{new}
 \end{aligned}
 $$
 
