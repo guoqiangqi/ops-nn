@@ -65,9 +65,19 @@ public:
             for (int64_t i = 0; i < setValueNum; ++i) {
                 inUb.SetValue(padOneNum + i, inGm.GetValue(i));
             }
-            copyInParams.blockLen = (inLen - setValueNum) * sizeof(T);
-            if (copyInParams.blockLen > 0) {
-                DataCopyPad(inUb[alignOffset], inGm[setValueNum], copyInParams, padParams);
+            int64_t remaining = inLen - setValueNum;
+            if (remaining > 0) {
+                constexpr int64_t ALIGN_32B = 32;
+                int64_t actualBlockLen = remaining * sizeof(T);
+                int64_t alignedBlockLen = (actualBlockLen + ALIGN_32B - 1) / ALIGN_32B * ALIGN_32B;
+                if (alignedBlockLen == actualBlockLen) {
+                    copyInParams.blockLen = actualBlockLen;
+                    DataCopyPad(inUb[alignOffset], inGm[setValueNum], copyInParams, padParams);
+                } else {
+                    for (int64_t i = 0; i < remaining; ++i) {
+                        inUb.SetValue(alignOffset + i, inGm.GetValue(setValueNum + i));
+                    }
+                }
             }
         }
     }
