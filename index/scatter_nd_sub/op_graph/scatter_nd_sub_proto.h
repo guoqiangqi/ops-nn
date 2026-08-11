@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OPS_BUILT_IN_OP_PROTO_INC_SCATTER_ND_SUB_H_
-#define OPS_BUILT_IN_OP_PROTO_INC_SCATTER_ND_SUB_H_
+#ifndef OPS_PROTO_DEF_SCATTERNDSUB
+#define OPS_PROTO_DEF_SCATTERNDSUB
 
 #include "graph/operator_reg.h"
 #include "graph/operator.h"
@@ -45,4 +45,4 @@ REG_OP(ScatterNdSub)
     .OP_END_FACTORY_REG(ScatterNdSub)
 } // namespace ge
 
-#endif // OPS_BUILT_IN_OP_PROTO_INC_SCATTER_ND_SUB_H_
+#endif // OPS_PROTO_DEF_SCATTERNDSUB

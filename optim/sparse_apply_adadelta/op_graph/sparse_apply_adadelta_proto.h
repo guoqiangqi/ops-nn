@@ -14,8 +14,8 @@
  * \file sparse_apply_adadelta_proto.h
  * \brief Proto definition for SparseApplyAdadelta operator
  */
-#ifndef OPS_OP_PROTO_INC_SPARSE_APPLY_ADADELTA_H_
-#define OPS_OP_PROTO_INC_SPARSE_APPLY_ADADELTA_H_
+#ifndef OPS_PROTO_DEF_SPARSEAPPLYADADELTA
+#define OPS_PROTO_DEF_SPARSEAPPLYADADELTA
 
 #include "graph/operator_reg.h"
 #include "graph/types.h"
@@ -65,4 +65,4 @@ REG_OP(SparseApplyAdadelta)
 
 } // namespace ge
 
-#endif // OPS_OP_PROTO_INC_SPARSE_APPLY_ADADELTA_H_
+#endif // OPS_PROTO_DEF_SPARSEAPPLYADADELTA
