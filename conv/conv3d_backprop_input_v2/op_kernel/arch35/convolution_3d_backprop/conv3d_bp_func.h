@@ -720,16 +720,33 @@ static __aicore__ inline void UpdateL1ComputeInfo(Intf* self)
 {
     self->ctx.baseUseM_ = (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tBaseM_;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-        uint32_t Hd = (self->ctx.tHk_ - 1) * self->ctx.tiling_->dilationH + 1;
-        uint32_t Wd = (self->ctx.tWk_ - 1) * self->ctx.tiling_->dilationW + 1;
-        // load3d指令的padList[3]固定为255
-        uint32_t backpropPadDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown : 255;
-        uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tBackpropPadUp_ + backpropPadDown;
-        uint32_t Wp = (self->ctx.tWo_ - 1) * self->ctx.tStrideW_ + 1 +
-                      self->ctx.tBpPadLeft_ + self->ctx.tBpPadRight_;
-        uint64_t M = (Hp - Hd + 1) * (Wp - Wd + 1);
-        if (unlikely(M < self->ctx.baseUseM_) && self->ctx.mIter_ == 1) {
-            self->ctx.baseUseM_ = M;
+        if (self->ctx.tHk_ == 1 && self->ctx.tWk_ == 1) {
+            // 1x1 kernel: Hd=1, Wd=1, M = Hp * Wp
+            uint32_t backpropPadDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown : 255;
+            uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tBackpropPadUp_ + backpropPadDown;
+            uint32_t Wp;
+            if (self->ctx.tStrideW_ == 1 && self->ctx.tBpPadLeft_ == 0 && self->ctx.tBpPadRight_ == 0) {
+                Wp = self->ctx.tWo_;
+            } else {
+                Wp = (self->ctx.tWo_ - 1) * self->ctx.tStrideW_ + 1 +
+                     self->ctx.tBpPadLeft_ + self->ctx.tBpPadRight_;
+            }
+            uint64_t M = static_cast<uint64_t>(Hp) * Wp;
+            if (unlikely(M < self->ctx.baseUseM_) && self->ctx.mIter_ == 1) {
+                self->ctx.baseUseM_ = M;
+            }
+        } else {
+            uint32_t Hd = (self->ctx.tHk_ - 1) * self->ctx.tiling_->dilationH + 1;
+            uint32_t Wd = (self->ctx.tWk_ - 1) * self->ctx.tiling_->dilationW + 1;
+            // load3d指令的padList[3]固定为255
+            uint32_t backpropPadDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown : 255;
+            uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tBackpropPadUp_ + backpropPadDown;
+            uint32_t Wp = (self->ctx.tWo_ - 1) * self->ctx.tStrideW_ + 1 +
+                          self->ctx.tBpPadLeft_ + self->ctx.tBpPadRight_;
+            uint64_t M = (Hp - Hd + 1) * (Wp - Wd + 1);
+            if (unlikely(M < self->ctx.baseUseM_) && self->ctx.mIter_ == 1) {
+                self->ctx.baseUseM_ = M;
+            }
         }
     }
     self->ctx.baseUseN_ = (self->ctx.curNIdx_ + 1 == self->ctx.nIter_) ? self->ctx.tailN_ : self->ctx.tBaseN_;
