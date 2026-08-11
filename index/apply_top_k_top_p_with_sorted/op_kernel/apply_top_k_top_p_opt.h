@@ -18,6 +18,7 @@ namespace ApplyTopKTopPOptOp {
 constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
 constexpr uint16_t BF16_NEG_INF = 0xFF80;
 constexpr int32_t FLOAT32_NEG_INF = 0xFF800000;
+constexpr int32_t FLOAT32_INF = 0x7F800000;
 
 constexpr uint32_t BLOCK_BYTES = 32;
 constexpr uint32_t RESERVED_UB = 1024;
@@ -709,7 +710,8 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
 
         GetMaxValue(sortedBase);
 
-        if (*reinterpret_cast<int32_t*>(&maxValue) == FLOAT32_NEG_INF) {
+        if (*reinterpret_cast<int32_t*>(&maxValue) == FLOAT32_NEG_INF ||
+            *reinterpret_cast<int32_t*>(&maxValue) == FLOAT32_INF) {
             if (kValue <= 0 || static_cast<uint32_t>(kValue) >= vocabSize_) {
                 uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
                 uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
@@ -993,7 +995,8 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopPOpt()
 
         GetMaxValue(sortedBase);
 
-        if (*reinterpret_cast<int32_t*>(&maxValue) == FLOAT32_NEG_INF) {
+        if (*reinterpret_cast<int32_t*>(&maxValue) == FLOAT32_NEG_INF ||
+            *reinterpret_cast<int32_t*>(&maxValue) == FLOAT32_INF) {
             uint32_t tileTimes = CeilDiv(vocabSize_, cmpSelTileLength);
             uint32_t tileTail = vocabSize_ - (tileTimes - 1) * cmpSelTileLength;
             for (uint32_t tIdx = 0; tIdx < tileTimes; tIdx++) {

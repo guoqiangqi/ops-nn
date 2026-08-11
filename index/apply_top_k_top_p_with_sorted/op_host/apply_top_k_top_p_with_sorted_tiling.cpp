@@ -36,7 +36,6 @@ constexpr int32_t K_INPUT_INDEX = 3;
 constexpr int32_t LOGITS_INPUT_INDEX = 4;
 constexpr uint32_t DIM_INDEX0 = 0;
 constexpr uint32_t FLOAT_BYTES = 4;
-static std::map<ge::DataType, uint32_t> DTYPE_MAP = {{ge::DT_BF16, 2}, {ge::DT_FLOAT16, 1}, {ge::DT_FLOAT, 0}};
 static std::map<ge::DataType, uint32_t> DATATYPE_LEN_MAP = {{ge::DT_FLOAT16, 2}, {ge::DT_BF16, 2}, {ge::DT_FLOAT, 4}};
 const static uint32_t SYS_WORKSPACESIZE = uint32_t(16 * 1024 * 1024);
 
@@ -50,12 +49,6 @@ constexpr uint32_t OPT_TOP_K_KEY = 4;
 constexpr uint32_t OPT_TOP_P_KEY = 5;
 constexpr uint32_t ONLY_TOP_K_KEY = 1;
 constexpr uint32_t BATCH_MODE = 1;
-constexpr uint32_t ONLY_TOP_950_MAX_CORENUM = 48;
-constexpr uint32_t BRCB_VOCAB_MIN = 256;
-constexpr uint32_t BRCB_B1_VOCAB_MAX = 12000;
-constexpr uint32_t BRCB_B2_VOCAB_MAX = 12048;
-constexpr uint32_t BRCB_B16_VOCAB_MIN = 512;
-constexpr uint32_t BRCB_B16_VOCAB_MAX = 1024;
 } // namespace
 
 namespace optiling {
@@ -197,9 +190,6 @@ void ApplyTopKTopPWithSortedTiling::SetTilingKey()
 
 void ApplyTopKTopPWithSortedTiling::GetUsedCore()
 {
-    if (socVersion_ == NpuArch::DAV_3510 && tilingKey_ == ONLY_TOP_P_KEY) {
-        coreNum_ = coreNum_ > ONLY_TOP_950_MAX_CORENUM ? ONLY_TOP_950_MAX_CORENUM : coreNum_;
-    }
     if (coreNum_ > 0) {
         batchPerCore_ = batchSize_ / coreNum_;
         tailBatch_ = batchSize_ % coreNum_;
