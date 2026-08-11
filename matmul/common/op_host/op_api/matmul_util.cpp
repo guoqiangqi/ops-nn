@@ -432,7 +432,7 @@ static bool CheckScSplitKAl1FullLoadScenario(const aclTensor* x1, const aclTenso
     int64_t mDim = shapeX1[shapeX1.GetDimNum() - 2];
     int64_t kDim = shapeX1[shapeX1.GetDimNum() - 1];
     int64_t nDim = transposeX2 ? shapeX2[shapeX2.GetDimNum() - 2] : shapeX2[shapeX2.GetDimNum() - 1];
-    // 2. 1<=m<=256, 9216<=k<=20480, 6144<=n<=16384
+    // 2. 1<=m<=256, 9216<=k<=20480, 9216<n<=32768
     if (mDim < SC_SPLITK_AL1_FULLLOAD_M_MIN || mDim > SC_SPLITK_AL1_FULLLOAD_M_MAX ||
         kDim < SC_SPLITK_AL1_FULLLOAD_K_MIN || kDim > SC_SPLITK_AL1_FULLLOAD_K_MAX ||
         nDim <= SC_SPLITK_AL1_FULLLOAD_N_MIN || nDim > SC_SPLITK_AL1_FULLLOAD_N_MAX) {
