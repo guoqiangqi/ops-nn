@@ -35,7 +35,7 @@ public:
 
 private:
     __aicore__ inline void LoadGamma();
-    __aicore__ inline void Prologue(const int64_t mi, const int64_t mfactor);
+    __aicore__ __attribute__((noinline)) void Prologue(const int64_t mi, const int64_t mfactor);
     __aicore__ inline void Compute(const int64_t mfactor);
     __aicore__ inline void Epilogue(const int64_t mi, const int64_t mfactor);
     template <typename T_TRANS>
@@ -196,7 +196,7 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT
 }
 
 template <typename T, typename U, typename TilingDataT>
-__aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::Prologue(const int64_t mi,
+__aicore__ __attribute__((noinline)) void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT>::Prologue(const int64_t mi,
                                                                                  const int64_t mfactor)
 {
     int64_t offset = mi * MfactorBlockAligned;
@@ -223,7 +223,7 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT
         CopyInTranspose<T>(castTempTensor, dyInTensorGM[gmOffset], mfactor, N, 2 * MfactorBlockAligned);
         inQueueDy.EnQue(dyMain_);
         dyMain_ = inQueueDy.template DeQue<float>();
-        CastToFp32From<T>(dyMain_, castTempTensor, NAlign, mfactor, MfactorBlockAligned);
+        CastToFp32From<T>(dyMain_, castTempTensor, N, mfactor, MfactorBlockAligned);
     }
 
     xMain_ = inQueueX.template AllocTensor<float>();
@@ -236,7 +236,7 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT
         CopyInTranspose<T>(castTempTensor, xInTensorGM[gmOffset], mfactor, N, 2 * MfactorBlockAligned);
         inQueueX.EnQue(xMain_);
         xMain_ = inQueueX.template DeQue<float>();
-        CastToFp32From<T>(xMain_, castTempTensor, NAlign, mfactor, MfactorBlockAligned);
+        CastToFp32From<T>(xMain_, castTempTensor, N, mfactor, MfactorBlockAligned);
     }
 }
 
