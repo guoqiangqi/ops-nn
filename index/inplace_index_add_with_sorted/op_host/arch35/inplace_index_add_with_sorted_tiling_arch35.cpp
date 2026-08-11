@@ -23,6 +23,7 @@
 #include <limits>
 
 using namespace std;
+using Ops::Base::CeilAlign;
 
 namespace {
 const int32_t SORTED_TILING_KEY = 20000;
@@ -42,6 +43,7 @@ const int32_t INPUT_4 = 4;
 // varInQue(BN=2,fp32)=8 + accumBuf(BN=1,fp32)=4 + outQue(BN=2,T=fp16)=4 = 24 B/elem → BUF_CNT = 24/4 = 6
 const int32_t BUF_CNT = 6;
 const int32_t BLOCK_SIZE = 32;
+const int32_t ELEMENTS_PER_BLOCK = BLOCK_SIZE / SIZE_OF_FP16;
 const int64_t UB_INDEX_NUM = 1536;
 const int64_t INDEX_BUFFER_SIZE = UB_INDEX_NUM * 2 * SIZE_OF_INT32;
 const int64_t WS_ROWS_PER_CORE = 2; // 每核 workspace 行数：前哨兵 + 后哨兵
@@ -49,7 +51,6 @@ const int64_t WS_ROWS_PER_CORE = 2; // 每核 workspace 行数：前哨兵 + 后
 // Init() 不再依赖 compileInfo->workspaceSize / GetLibApiWorkSpaceSize()，
 // 而是固定一个安全默认值 + 后续 GetWorkspaceSizes(1) 显式校验。
 constexpr uint64_t DEFAULT_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL;
-inline int64_t AlignUp(int64_t value, int64_t align) { return (value + align - 1) / align * align; }
 
 } // namespace
 
@@ -109,6 +110,12 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
     auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
     auto valueDtype = tilingContext->GetInputDesc(INPUT_1)->GetDataType();
     inputSize = ge::GetSizeByDataType(inputDtype);
+
+    if (inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_BF16) {
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "var", Ops::Base::ToString(inputDtype).c_str(),
+                                  "float16 or bfloat16");
+        return false;
+    }
 
     if (inputDtype != valueDtype) {
         OP_LOGE(tilingContext, "value dtype must be same as var.");
@@ -213,7 +220,6 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::RunKernelTiling()
     auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
     auto updatesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
     auto indicesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
-    auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
     auto inputDimNum = inputShape.GetDimNum();
     for (int64_t i = 0; i < static_cast<int64_t>(inputDimNum); ++i) {
         auto dimInput = inputShape.GetDim(i);
@@ -252,7 +258,7 @@ bool InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
 
     // ===== 动态 UB 扣除（替代老代码固定 RESERVED_BUFFER_SIZE）=====
     // wsIndexBufSize = Stage B 一次性搬入 workspace 全表 index 的 UB 大小（按实际 usedCoreNum）
-    int64_t wsIndexBufSize = AlignUp(usedCoreNum * WS_ROWS_PER_CORE * SIZE_OF_INT32, BLOCK_SIZE);
+    int64_t wsIndexBufSize = CeilAlign<int64_t>(usedCoreNum * WS_ROWS_PER_CORE * SIZE_OF_INT32, BLOCK_SIZE);
     int64_t fixedUbSize = INDEX_BUFFER_SIZE + wsIndexBufSize;
     if (ubSize <= fixedUbSize) {
         OP_LOGE(tilingContext, "UB size is insufficient, ubSize=%ld, fixedUbSize=%ld.", ubSize, fixedUbSize);
@@ -262,7 +268,7 @@ bool InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
 
     maxSize = (ubSize / BUF_CNT) / BLOCK_SIZE * BLOCK_SIZE;
     maxSize /= SIZE_OF_FP32;       // 转为 element
-    maxSize = (maxSize / 16) * 16; // FP16/BF16: 16 elements correspond to one 32-byte block
+    maxSize = (maxSize / ELEMENTS_PER_BLOCK) * ELEMENTS_PER_BLOCK; // 对齐到 32B block（fp16/bf16 16 elements）
     if (maxSize <= 0) {
         OP_LOGE(tilingContext, "maxSize must be greater than 0, but got %ld.", maxSize);
         return false;
@@ -329,7 +335,7 @@ bool InplaceIndexAddWithSortedTiling::TilingDataSet()
 
     // ===== workspace 大小计算（本地变量，不入 TilingData）=====
     // 物理分离布局：段 1 index（int32）+ 段 2 data（fp32），system workspace + aligned user workspace
-    int64_t wsIndexSize = AlignUp(usedCoreNum * WS_ROWS_PER_CORE * SIZE_OF_INT32, BLOCK_SIZE);
+    int64_t wsIndexSize = CeilAlign<int64_t>(usedCoreNum * WS_ROWS_PER_CORE * SIZE_OF_INT32, BLOCK_SIZE);
     constexpr int64_t wsDataFactor = WS_ROWS_PER_CORE * SIZE_OF_FP32;
     if (updatesOneTime > std::numeric_limits<int64_t>::max() / usedCoreNum / wsDataFactor) {
         OP_LOGE(tilingContext, "Workspace data size overflow, usedCoreNum=%d, updatesOneTime=%ld.", usedCoreNum,
