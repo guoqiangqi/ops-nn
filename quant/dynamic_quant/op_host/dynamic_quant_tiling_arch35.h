@@ -51,6 +51,8 @@ private:
     ge::graphStatus CalculateTilingDataForPerChannel(gert::TilingContext* context);
     void CalculateCoreNum(const gert::TilingContext* context);
     ge::graphStatus GetCompileInfo(const gert::TilingContext* context);
+    void CalculateCoreNumSplitRow(const gert::TilingContext* context);
+    void CalculateTilingDataSplitRow();
     ge::graphStatus DoEmptyTensorTiling(gert::TilingContext* context) const;
 
 private:
@@ -80,6 +82,7 @@ private:
 
     uint32_t groupNum = 0;
     uint32_t groupDtypeSize = 0;
+    uint32_t alignGroupNum = 0;
     bool hasSmooth = false;
     bool useDb = false;
     bool isEmptyTensor = false;
