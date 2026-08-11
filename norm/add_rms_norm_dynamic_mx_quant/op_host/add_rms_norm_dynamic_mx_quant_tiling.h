@@ -37,6 +37,12 @@ namespace optiling {
 
 namespace add_rms_norm_dynamic_mx_quant {
 
+#define Y_DATA_TYPE_FP8 0
+#define Y_DATA_TYPE_FP4 1
+
+#define HAS_X0_FALSE 0
+#define HAS_X0_TRUE 1
+
 enum class ComputeMode : uint64_t {
     FULL_LOAD = 0,
     SPLIT_R = 1,
@@ -46,6 +52,11 @@ enum class ComputeMode : uint64_t {
 enum class YDataType : uint64_t {
     FP8 = 0,
     FP4 = 1,
+};
+
+enum class HasX0 : uint64_t {
+    FALSE = 0,
+    TRUE = 1,
 };
 
 class AddRmsNormDynamicMxQuantTilingKey {
@@ -62,14 +73,22 @@ public:
         return *this;
     }
 
+    AddRmsNormDynamicMxQuantTilingKey& SetHasX0(HasX0 hasX0)
+    {
+        hasX0_ = hasX0;
+        return *this;
+    }
+
     uint64_t GetTilingKey() const
     {
-        return GET_TPL_TILING_KEY(static_cast<uint64_t>(computeMode_), static_cast<uint64_t>(yDataType_));
+        return GET_TPL_TILING_KEY(static_cast<uint64_t>(computeMode_), static_cast<uint64_t>(yDataType_),
+                                  static_cast<uint64_t>(hasX0_));
     }
 
 private:
     ComputeMode computeMode_ = ComputeMode::FULL_LOAD;
     YDataType yDataType_ = YDataType::FP8;
+    HasX0 hasX0_ = HasX0::FALSE;
 };
 
 } // namespace add_rms_norm_dynamic_mx_quant
