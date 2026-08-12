@@ -16,6 +16,7 @@
 #define POOL_KERNEL_COMMON_H_
 
 #include "kernel_operator.h"
+#include "simt_api/asc_simt.h"
 
 namespace PoolCommon {
 

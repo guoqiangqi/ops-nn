@@ -167,9 +167,8 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::CopyInSingleRow(int64_t offset, in
 template <typename T>
 __aicore__ inline void MaxPoolV3BigKernel<T>::CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount)
 {
-    PoolCommon::CopyInMultiRowsNCHWCommon<T, true, true>(inputQue_, xGm_,
-                                                         {offset, 1, blockCount, blockLen, 0, 1, tilingData_->wInDim,
-                                                          tilingData_->splitMode, tilingData_->hInDim, true});
+    PoolCommon::CopyInMultiRowsNCHWCommon<T, true, true>(
+        inputQue_, xGm_, {offset, 1, blockCount, blockLen, 0, 1, tilingData_->wInDim, 0, tilingData_->hInDim, true});
 }
 
 template <typename T>

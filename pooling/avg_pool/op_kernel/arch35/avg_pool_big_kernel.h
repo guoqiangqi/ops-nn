@@ -180,9 +180,8 @@ __aicore__ inline void AvgPoolBigKernel<T>::CopyInSingleRow(int64_t offset, int6
 template <typename T>
 __aicore__ inline void AvgPoolBigKernel<T>::CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount)
 {
-    PoolCommon::CopyInMultiRowsNCHWCommon<T, true, true>(inputQue_, xGm_,
-                                                         {offset, 1, blockCount, blockLen, 0, 1, tilingData_->wInDim,
-                                                          tilingData_->splitMode, tilingData_->hInDim, true});
+    PoolCommon::CopyInMultiRowsNCHWCommon<T, true, true>(
+        inputQue_, xGm_, {offset, 1, blockCount, blockLen, 0, 1, tilingData_->wInDim, 0, tilingData_->hInDim, true});
 }
 
 template <typename T>

@@ -28,7 +28,7 @@ using namespace AscendC;
 using PoolCommon::CalGatterIndex2D;
 using PoolCommon::CalGatterIndex3D;
 using PoolCommon::CalGatterIndex4D;
-using PoolCommon::SetNegInfReg;
+using ::PoolCommon::SetNegInfReg;
 
 } // namespace MaxPool3DSmallKernelNameSpace
 #endif // MAX_POOL3D_GRAD_SMALL_KERNEL_GATHER_H

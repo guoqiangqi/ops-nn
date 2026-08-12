@@ -173,6 +173,62 @@ __aicore__ inline void Gen3DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t r
 }
 
 template <typename T>
+__aicore__ inline void GenInitial3DIndices(MicroAPI::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
+                                           int64_t colGenRate, int64_t fullBatchRowNum, int64_t rowNumCount,
+                                           int64_t fullBatchColNum, int64_t colNumAligned)
+{
+    AscendC::MicroAPI::Arange(indexReg, 0);
+    AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
+    AscendC::MicroAPI::RegTensor<T> segmentIncReg;
+    AscendC::MicroAPI::RegTensor<T> segmentScalarReg2;
+    AscendC::MicroAPI::RegTensor<T> segmentIncReg2;
+    AscendC::MicroAPI::RegTensor<T> constReg;
+    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+
+    AscendC::MicroAPI::Duplicate(constReg, T(fullBatchColNum * fullBatchRowNum));
+    AscendC::MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
+    AscendC::MicroAPI::Muls(segmentIncReg, segmentScalarReg, T(fullBatchColNum * fullBatchRowNum), preg);
+    AscendC::MicroAPI::Sub(segmentIncReg, indexReg, segmentIncReg, preg);
+
+    AscendC::MicroAPI::Muls(segmentScalarReg, segmentScalarReg, T(dGenRate * rowNumCount * colNumAligned), preg);
+
+    AscendC::MicroAPI::Duplicate(constReg, T(fullBatchColNum));
+    AscendC::MicroAPI::Div(segmentScalarReg2, segmentIncReg, constReg, preg);
+    AscendC::MicroAPI::Muls(segmentIncReg2, segmentScalarReg2, T(fullBatchColNum), preg);
+    AscendC::MicroAPI::Sub(segmentIncReg2, segmentIncReg, segmentIncReg2, preg);
+    AscendC::MicroAPI::Muls(segmentIncReg2, segmentIncReg2, colGenRate, preg);
+
+    AscendC::MicroAPI::Muls(segmentScalarReg2, segmentScalarReg2, T(rowGenRate * colNumAligned), preg);
+
+    AscendC::MicroAPI::Add(indexReg, segmentIncReg2, segmentScalarReg2, preg);
+    AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
+}
+
+template <typename T>
+__aicore__ inline void Gen3DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
+                                     int64_t colNumAligned, int64_t fullBatchRowNum, int64_t rowNumCount)
+{
+    AscendC::MicroAPI::Arange(indexReg, 0);
+    AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
+    AscendC::MicroAPI::RegTensor<T> segmentIncReg;
+    AscendC::MicroAPI::RegTensor<T> segmentScalarReg2;
+    AscendC::MicroAPI::RegTensor<T> segmentIncReg2;
+    AscendC::MicroAPI::RegTensor<T> constReg;
+    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+
+    AscendC::MicroAPI::Duplicate(constReg, T(1 * fullBatchRowNum));
+    AscendC::MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
+    AscendC::MicroAPI::Muls(segmentIncReg, segmentScalarReg, T(1 * fullBatchRowNum), preg);
+    AscendC::MicroAPI::Sub(segmentIncReg, indexReg, segmentIncReg, preg);
+
+    AscendC::MicroAPI::Muls(segmentScalarReg, segmentScalarReg, T(dGenRate * rowNumCount * colNumAligned), preg);
+
+    AscendC::MicroAPI::Muls(segmentIncReg, segmentIncReg, T(rowGenRate * colNumAligned), preg);
+
+    AscendC::MicroAPI::Add(indexReg, segmentIncReg, segmentScalarReg, preg);
+}
+
+template <typename T>
 __aicore__ inline void GenInitial3DHighIndices(MicroAPI::RegTensor<T>& indexReg, int64_t highStride, int64_t colGenRate,
                                                int64_t rowGenRate, int64_t colNumAligned, int64_t fullBatchColNum,
                                                int64_t fullBatchRowNum)

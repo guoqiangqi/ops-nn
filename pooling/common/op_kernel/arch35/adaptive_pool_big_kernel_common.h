@@ -21,6 +21,14 @@ namespace PoolCommon {
 
 using namespace AscendC;
 
+constexpr MicroAPI::CastTrait CASTB4TOB2 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
+                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+constexpr MicroAPI::CastTrait CASTB2TOB4 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
+                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr int32_t DIGHT4 = 4;
+constexpr uint32_t BUFFER_NUM = 2;
+constexpr uint32_t PIPE_V_S = 0;
+
 template <typename T, typename U>
 __aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, MicroAPI::RegTensor<U>& srcReg,
                                      MicroAPI::MaskReg& maskReg, uint32_t offset)

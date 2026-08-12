@@ -44,7 +44,7 @@ struct MultiChannelCopyParams {
     int64_t channels;
     int64_t alignChannels;
     int64_t winDim;
-    int32_t splitMode;
+    int64_t splitMode;
 };
 
 struct MultiChannelCopyOutParams {
@@ -63,10 +63,19 @@ struct MultiRowsCopyParams {
     int64_t inColsElms;
     int64_t channels;
     int64_t wInDim;
-    int32_t splitMode;
+    int64_t splitMode;
     int64_t hInDim;
     bool isPad;
 };
+
+constexpr int32_t SPLIT_COLS = 1;
+constexpr int32_t ONE = 1;
+
+template <typename T1, typename T2>
+__aicore__ inline auto CeilAlign(T1 a, T2 align) -> decltype(a)
+{
+    return (a + align - 1) / align * align;
+}
 
 template <typename T>
 __aicore__ inline void CopyInSingleRowCore(const GlobalTensor<T>& srcGm, LocalTensor<T>& dstLocal,
@@ -196,9 +205,9 @@ __aicore__ inline void CopyInMultiRowsNCHWCommon(TQue<QuePosition::VECIN, 2>& in
         int32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
         int64_t channelStride;
         if constexpr (COMPACT) {
-            channelStride = Ops::Base::CeilAlign(static_cast<int32_t>(params.blockCount * params.blockLen), elemNum);
+            channelStride = CeilAlign(static_cast<int32_t>(params.blockCount * params.blockLen), elemNum);
         } else {
-            channelStride = params.blockCount * Ops::Base::CeilAlign(static_cast<int32_t>(params.blockLen), elemNum);
+            channelStride = params.blockCount * CeilAlign(static_cast<int32_t>(params.blockLen), elemNum);
         }
         DataCopyExtParams extParams;
         extParams.blockCount = params.blockCount;
@@ -260,7 +269,7 @@ struct SparseCopyParams {
     int64_t hInDim;
     int64_t kH;
     int64_t sH;
-    int32_t splitMode;
+    int64_t splitMode;
 };
 
 template <typename T>
@@ -310,7 +319,7 @@ __aicore__ inline void CopyInMultiRowsSparseCommon(TQue<QuePosition::VECIN, 2>& 
 }
 
 template <typename T>
-__aicore__ inline void CopyResultToUbCommon(TBuf<TPosition::LOCAL>& uBOutput, TBuf<TPosition::LOCAL>& ubLoopResult,
+__aicore__ inline void CopyResultToUbCommon(TBuf<TPosition::VECCALC>& uBOutput, TBuf<TPosition::VECCALC>& ubLoopResult,
                                             int64_t curIdx)
 {
     LocalTensor<T> uboutLocal = uBOutput.template Get<T>();
@@ -352,7 +361,7 @@ __aicore__ inline void FillPadNegVFCommon(__local_mem__ T* xLocalAddr, int32_t t
                                           int32_t cOutputActualAlign, uint16_t nOutputActual, int32_t hInputActualAmend,
                                           int32_t wInputActualAmend)
 {
-    uint32_t computeSize = platform::GetVRegSize() / sizeof(T);
+    uint32_t computeSize = Ops::Base::GetUbBlockSize() / sizeof(T);
     uint32_t topCount = top * wInputActualAmend * cOutputActualAlign;
     uint16_t topRepeatTimes = (topCount + computeSize - 1) / computeSize;
     int32_t leftSingleRowCount = left * cOutputActualAlign;
