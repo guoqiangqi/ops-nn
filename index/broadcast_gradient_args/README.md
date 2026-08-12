@@ -27,7 +27,7 @@
     原始张量b的shape为[2, 3, 1, 5, 1]
     x1_data: [2, 1, 4, 1, 6]   # x1_shape=[5]
     x2_data: [2, 3, 1, 5, 1]   # x2_shape=[5]
-    
+
     y1_data: [1, 3]            # y1_shape=[2]
     y2_data: [2, 4]            # y2_shape=[2]
 
@@ -36,7 +36,7 @@
     原始张量b的shape为[2, 3, 1, 5, 1]
     x1_data: [4, 1, 6]         # x1_shape=[3]
     x2_data: [2, 3, 1, 5, 1]   # x2_shape=[5]
-    
+
     y1_data: [0, 1, 3]         # y1_shape=[3]
     y2_data: [2, 4]            # y2_shape=[2]
 
@@ -45,7 +45,7 @@
     原始张量b的shape为[2, 1, 4, 1, 6]
     x1_data: [2, 1, 4, 1, 6]   # x1_shape=[5]
     x2_data: [2, 1, 4, 1, 6]   # x2_shape=[5]
-    
+
     y1_data: []            # y1_shape=[0]
     y2_data: []            # y2_shape=[0]
   ```
@@ -107,3 +107,4 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | 图模式调用 | [test_geir_broadcast_gradient_args](./examples/test_geir_broadcast_gradient_args.cpp)   | 通过[算子IR](./op_graph/broadcast_gradient_args_proto.h)构图方式调用BroadcastGradientArgs算子。 |
+| aclnn调用 | [test_aclnn_broadcast_gradient_args](./examples/test_aclnn_broadcast_gradient_args.cpp)   | 通过aclnnBroadcastGradientArgs接口调用BroadcastGradientArgs算子。 |
