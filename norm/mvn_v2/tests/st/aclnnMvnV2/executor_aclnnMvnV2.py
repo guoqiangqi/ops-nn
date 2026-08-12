@@ -22,7 +22,7 @@ from golden import mvn_v2_golden
 
 
 @register("geir_mvn_v2")
-class MvnV2Api(BaseApi):
+class MVNV2Api(BaseApi):
     def init_by_input_data(self, input_data: InputDataset):
         pass
 

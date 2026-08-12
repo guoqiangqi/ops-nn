@@ -26,21 +26,21 @@ namespace ge {
 *   Reduces mean and variance along specified axes, then normalizes.
 
 * @par Inputs:
-* @li x: A 4D NCHW tensor of type float16/float32. describing the input feature map.
+* @li x: An ND tensor of type float16/float32, describing the input feature map.
 
 * @par Attributes:
 * @li eps: An optional float32, small value added to std to avoid dividing by zero. Defaults to 1e-9.
 * @li axes: An optional list int, reduction axes. Elements must be in [0, rank(x)). Defaults to [0, 2, 3].
 
 * @par Outputs:
-* @li y: A 4D tensor of the same dtype and shape as input x, describing the normalized result.
+* @li y: An ND tensor of the same dtype and shape as input x, describing the normalized result.
 */
-REG_OP(MvnV2)
+REG_OP(MVNV2)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
     .ATTR(eps, Float, 1.0e-9f)
     .ATTR(axes, ListInt, {0, 2, 3})
-    .OP_END_FACTORY_REG(MvnV2)
+    .OP_END_FACTORY_REG(MVNV2)
 } // namespace ge
 
 #endif // OPS_NORM_MVN_V2_PROTO_H_
