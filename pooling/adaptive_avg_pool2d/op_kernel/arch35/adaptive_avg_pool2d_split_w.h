@@ -36,8 +36,8 @@ using namespace AdaptiveAvgPool2dPoolingBaseNs;
 // VF functions must be defined before the class that calls them. Class members the loop needs
 // (vlNum_, tilingData_->wOut, ...) are passed in as plain scalars since VF cannot touch `this`.
 template <typename T, const uint32_t NC_FACTOR>
-__simd_vf__ inline void SplitWAccumulateWVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
-                                            __ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
+__simd_vf__ inline void SplitWAccumulateWVf(__local_mem__ T* inputAddr, __local_mem__ float* outAddr,
+                                            __local_mem__ int32_t* wStartAddr, __local_mem__ int32_t* wKerSizeAddr,
                                             uint32_t rowBase, uint32_t outBase, uint16_t woNum, uint32_t vlNum,
                                             uint32_t vfLenFp32)
 {
@@ -108,10 +108,10 @@ __aicore__ inline void AdaptiveAvgPool2dSplitW<T, ID_T, NC_FACTOR>::AccumulateW(
     LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
     LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
 
-    __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
-    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
-    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
+    __local_mem__ T* inputAddr = (__local_mem__ T*)transLocal.GetPhyAddr();
+    __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
+    __local_mem__ int32_t* wStartAddr = (__local_mem__ int32_t*)wStartLocal.GetPhyAddr();
+    __local_mem__ int32_t* wKerSizeAddr = (__local_mem__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t rowBase = static_cast<uint32_t>(rowOffset);

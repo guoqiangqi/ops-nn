@@ -300,8 +300,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
                                                                            LocalTensor<int32_t>& noDupCount,
                                                                            uint32_t indicesFactorReal, int64_t& arNum)
 {
-    __ubuf__ IDX_T* sortedIndicesAddr = (__ubuf__ IDX_T*)indicesTensor.GetPhyAddr();
-    __ubuf__ int32_t* noDupResAddr = (__ubuf__ int32_t*)noDupCount.GetPhyAddr();
+    __local_mem__ IDX_T* sortedIndicesAddr = (__local_mem__ IDX_T*)indicesTensor.GetPhyAddr();
+    __local_mem__ int32_t* noDupResAddr = (__local_mem__ int32_t*)noDupCount.GetPhyAddr();
 
     uint16_t loopCnt = (uint16_t)((indicesFactorReal + perVfIndices_) / perVfIndices_);
     int32_t scalar = 0;
@@ -356,7 +356,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
                                                                          LocalTensor<int32_t>& noDupCount,
                                                                          uint32_t indicesFactorReal, int64_t& arNum)
 {
-    __ubuf__ int32_t* noDupResAddr = (__ubuf__ int32_t*)noDupCount.GetPhyAddr();
+    __local_mem__ int32_t* noDupResAddr = (__local_mem__ int32_t*)noDupCount.GetPhyAddr();
 
     constexpr uint32_t vfLen = platform::GetVRegSize() / sizeof(int32_t);
     uint16_t loopCntStatFre = (arNum + vfLen - 1) / vfLen;
@@ -391,9 +391,9 @@ EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, buf
     LocalTensor<GRAD_T>& outTensor, LocalTensor<CAST_T>& lastResTensor, const LocalTensor<GRAD_T>& gradTensor,
     uint32_t colLen, int32_t curGradCount, float scaleFreq)
 {
-    auto ubGradAddr = (__ubuf__ GRAD_T*)gradTensor.GetPhyAddr();
-    auto ubResultAddr = (__ubuf__ GRAD_T*)outTensor.GetPhyAddr();
-    auto ubLastBufAddr = (__ubuf__ CAST_T*)lastResTensor.GetPhyAddr();
+    auto ubGradAddr = (__local_mem__ GRAD_T*)gradTensor.GetPhyAddr();
+    auto ubResultAddr = (__local_mem__ GRAD_T*)outTensor.GetPhyAddr();
+    auto ubLastBufAddr = (__local_mem__ CAST_T*)lastResTensor.GetPhyAddr();
 
     uint32_t processColLen = colLen;
     uint32_t perColAlign = elewiseAligned_;
@@ -606,8 +606,8 @@ EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale, SplitEltwiseAxis, buf
     LocalTensor<GRAD_T>& outTensor, const LocalTensor<CAST_T>& gradTensor, uint32_t colLen, uint32_t colLenAlign,
     int32_t curGradCount, float freqInBlock)
 {
-    auto ubGradAddr = (__ubuf__ CAST_T*)gradTensor.GetPhyAddr();
-    auto ubResultAddr = (__ubuf__ GRAD_T*)outTensor.GetPhyAddr();
+    auto ubGradAddr = (__local_mem__ CAST_T*)gradTensor.GetPhyAddr();
+    auto ubResultAddr = (__local_mem__ GRAD_T*)outTensor.GetPhyAddr();
 
     uint32_t processColLen = colLen;
     uint32_t perColAlign = colLenAlign;
@@ -981,8 +981,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     LocalTensor<IDX_T> freqTensor = lastResBuf_.Get<IDX_T>();
     LocalTensor<IDX_T> dstFreqTensor = posIdxBuf_.Get<IDX_T>();
 
-    auto ubFreqAddr = (__ubuf__ IDX_T*)freqTensor.GetPhyAddr();
-    auto ubDstAddr = (__ubuf__ IDX_T*)dstFreqTensor.GetPhyAddr();
+    auto ubFreqAddr = (__local_mem__ IDX_T*)freqTensor.GetPhyAddr();
+    auto ubDstAddr = (__local_mem__ IDX_T*)dstFreqTensor.GetPhyAddr();
 
     IDX_T interval = indexCountInBlock_;
     constexpr static uint32_t perVfProcessNum = platform::GetVRegSize() / sizeof(int32_t);
@@ -1010,8 +1010,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         indexCast = (RegCastType&)index;
 
         for (uint16_t i = 0; i < loopCnt; ++i) {
-            MicroAPI::Gather(vregFreq, (__ubuf__ IDX_T*)(ubFreqAddr), indexCast, pMaskAll);
-            MicroAPI::StoreAlign((__ubuf__ IDX_T*)ubDstAddr, vregFreq, pMaskAll);
+            MicroAPI::Gather(vregFreq, (__local_mem__ IDX_T*)(ubFreqAddr), indexCast, pMaskAll);
+            MicroAPI::StoreAlign((__local_mem__ IDX_T*)ubDstAddr, vregFreq, pMaskAll);
             ubFreqAddr = ubFreqAddr + srcStride;
             ubDstAddr = ubDstAddr + dstStride;
         }
@@ -1023,8 +1023,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             pTail = MicroAPI::UpdateMask<IDX_T>(tail);
         }
 
-        MicroAPI::Gather(vregFreq, (__ubuf__ IDX_T*)(ubFreqAddr), indexCast, pTail);
-        MicroAPI::StoreAlign((__ubuf__ IDX_T*)ubDstAddr, vregFreq, pTail);
+        MicroAPI::Gather(vregFreq, (__local_mem__ IDX_T*)(ubFreqAddr), indexCast, pTail);
+        MicroAPI::StoreAlign((__local_mem__ IDX_T*)ubDstAddr, vregFreq, pTail);
     }
 }
 
@@ -1036,16 +1036,16 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
 {
     LocalTensor<IDX_T> freqTensor = posIdxBuf_.Get<IDX_T>();
     LocalTensor<IDX_T> freqResTensor = lastResBuf_.Get<IDX_T>();
-    __ubuf__ IDX_T* ubFreqBaseSrcAddr = (__ubuf__ IDX_T*)freqTensor.GetPhyAddr();
-    __ubuf__ IDX_T* ubFreqBaseDstAddr = (__ubuf__ IDX_T*)freqResTensor.GetPhyAddr();
+    __local_mem__ IDX_T* ubFreqBaseSrcAddr = (__local_mem__ IDX_T*)freqTensor.GetPhyAddr();
+    __local_mem__ IDX_T* ubFreqBaseDstAddr = (__local_mem__ IDX_T*)freqResTensor.GetPhyAddr();
 
     LocalTensor<int32_t> gradCount = noDupCount;
     uint16_t noDupCountNum = arNum;
     constexpr static uint32_t perVfProcessNum = platform::GetVRegSize() / sizeof(int32_t);
     const uint32_t vfIndicesLen = perVfProcessNum;
 
-    __ubuf__ IDX_T* ubFreqSrcAddr = ubFreqBaseSrcAddr;
-    __ubuf__ IDX_T* ubFreqDstAddr = ubFreqBaseDstAddr;
+    __local_mem__ IDX_T* ubFreqSrcAddr = ubFreqBaseSrcAddr;
+    __local_mem__ IDX_T* ubFreqDstAddr = ubFreqBaseDstAddr;
     for (uint16_t i = 0; i < noDupCountNum; i++) {
         uint32_t countNum = static_cast<uint32_t>(gradCount(i));
         uint32_t sumLoop = countNum / perVfProcessNum;
@@ -1098,8 +1098,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
                                                                             LocalTensor<IDX_T>& indicesEndTensor,
                                                                             uint32_t indicesNumber)
 {
-    auto ubBeginAddr = (__ubuf__ IDX_T*)indicesBeginTensor.GetPhyAddr();
-    auto ubEndAddr = (__ubuf__ IDX_T*)indicesEndTensor.GetPhyAddr();
+    auto ubBeginAddr = (__local_mem__ IDX_T*)indicesBeginTensor.GetPhyAddr();
+    auto ubEndAddr = (__local_mem__ IDX_T*)indicesEndTensor.GetPhyAddr();
 
     IDX_T interval = indexCountInBlock_;
     uint32_t beginNumber = indicesNumber;
@@ -1141,8 +1141,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             } else {
                 pMask = MicroAPI::UpdateMask<IDX_T>(sregBegin);
             }
-            MicroAPI::Gather(vregBegin, (__ubuf__ IDX_T*)(ubBeginSrc), indexCast, pMask);
-            MicroAPI::StoreAlign((__ubuf__ IDX_T*)ubBeginDst, vregBegin, pMask);
+            MicroAPI::Gather(vregBegin, (__local_mem__ IDX_T*)(ubBeginSrc), indexCast, pMask);
+            MicroAPI::StoreAlign((__local_mem__ IDX_T*)ubBeginDst, vregBegin, pMask);
             ubBeginSrc = ubBeginSrc + srcStride;
             ubBeginDst = ubBeginDst + perVfProcessNum;
         }
@@ -1155,8 +1155,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             } else {
                 pMask = MicroAPI::UpdateMask<IDX_T>(sregEnd);
             }
-            MicroAPI::Gather(vregEnd, (__ubuf__ IDX_T*)(ubEndSrc), indexCast, pMask);
-            MicroAPI::StoreAlign((__ubuf__ IDX_T*)ubEndDst, vregEnd, pMask);
+            MicroAPI::Gather(vregEnd, (__local_mem__ IDX_T*)(ubEndSrc), indexCast, pMask);
+            MicroAPI::StoreAlign((__local_mem__ IDX_T*)ubEndDst, vregEnd, pMask);
             ubEndSrc = ubEndSrc + srcStride;
             ubEndDst = ubEndDst + perVfProcessNum;
         }
@@ -1174,9 +1174,9 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
 
     Duplicate(rearrangeIndices, (IDX_T)-1, totalIndicesNum + PADDING_SIZE / sizeof(IDX_T));
 
-    auto ubIdxBeginAddr = (__ubuf__ IDX_T*)indicesBeginTensor.GetPhyAddr();
-    auto ubIdxEndAddr = (__ubuf__ IDX_T*)indicesEndTensor.GetPhyAddr();
-    auto ubDstAddr = (__ubuf__ IDX_T*)rearrangeIndices.GetPhyAddr(indexCountInBlock_);
+    auto ubIdxBeginAddr = (__local_mem__ IDX_T*)indicesBeginTensor.GetPhyAddr();
+    auto ubIdxEndAddr = (__local_mem__ IDX_T*)indicesEndTensor.GetPhyAddr();
+    auto ubDstAddr = (__local_mem__ IDX_T*)rearrangeIndices.GetPhyAddr(indexCountInBlock_);
 
     constexpr static uint32_t perVfProcessNum = platform::GetVRegSize() / sizeof(int32_t);
     uint32_t perInterleave = perVfProcessNum * DOUBLE;

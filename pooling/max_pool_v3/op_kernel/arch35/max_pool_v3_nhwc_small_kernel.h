@@ -320,9 +320,9 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeMultiBatch(int64_t n,
     LocalTensor<M> maxOutLocal = maxUBOutput_.AllocTensor<M>();
     LocalTensor<M> xLocal = inputQue_.DeQue<M>();
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
-    auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
-    __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
+    auto indexAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
+    __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
+    __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr();
     constexpr uint16_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
@@ -360,9 +360,9 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeMultiRow(int64_t n, i
     LocalTensor<M> maxOutLocal = maxUBOutput_.AllocTensor<M>();
     LocalTensor<M> xLocal = inputQue_.DeQue<M>();
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
-    auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
-    __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
+    auto indexAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
+    __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
+    __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr();
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
 
@@ -400,9 +400,9 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeSingleRow(int64_t n, 
     LocalTensor<M> maxOutLocal = maxUBOutput_.AllocTensor<M>();
     LocalTensor<M> xLocal = inputQue_.DeQue<M>();
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
-    auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
-    __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
+    auto indexAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
+    __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
+    __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr();
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
@@ -435,8 +435,8 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeSingleRow(int64_t n, 
         }
     } else {
         for (uint16_t i = 0; i < loopN; i++) {
-            __ubuf__ M* srcAddr = xLocalAddr + i * oneChannelElements;
-            __ubuf__ M* dstAddr = dstLocalAddr + i * oneChannelOutElements;
+            __local_mem__ M* srcAddr = xLocalAddr + i * oneChannelElements;
+            __local_mem__ M* dstAddr = dstLocalAddr + i * oneChannelOutElements;
             __VEC_SCOPE__
             {
                 MicroAPI::RegTensor<U> v0;
@@ -458,8 +458,8 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeSingleChannels(int64_
 {
     LocalTensor<M> maxOutLocal = maxUBOutput_.AllocTensor<M>();
     LocalTensor<M> xLocal = inputQue_.DeQue<M>();
-    __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
-    __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
+    __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
+    __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr();
 
     uint16_t kH = tilingData_->kH;
     uint16_t kW = tilingData_->kW;
