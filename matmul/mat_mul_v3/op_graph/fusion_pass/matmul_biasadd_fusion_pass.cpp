@@ -446,8 +446,8 @@ Status CreateMatMulNodeWithBias(const GraphPtr& graph, GNode& matmulOpNode, GNod
     }
 
     std::vector<ge::es::CompliantNodeBuilder::IrAttrDef> attrs = {
-        {transAttr1, ge::es::CompliantNodeBuilder::kEsAttrRequired, "Bool", ge::es::CreateFrom(false)},
-        {transAttr2, ge::es::CompliantNodeBuilder::kEsAttrRequired, "Bool", ge::es::CreateFrom(false)},
+        {transAttr1, ge::es::CompliantNodeBuilder::kEsAttrOptional, "Bool", AttrValue()},
+        {transAttr2, ge::es::CompliantNodeBuilder::kEsAttrOptional, "Bool", AttrValue()},
     };
     if (hasOffsetW) {
         attrs.push_back({"offset_x", ge::es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()});
