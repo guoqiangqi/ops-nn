@@ -120,20 +120,20 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB162B8 = {
 };
 
 template <typename T>
-__aicore__ inline void StoreElement(const __ubuf__ void* output, MicroAPI::RegTensor<T>& src, uint32_t offset,
+__aicore__ inline void StoreElement(const __local_mem__ void* output, MicroAPI::RegTensor<T>& src, uint32_t offset,
                                     uint32_t element)
 {
     MicroAPI::UnalignRegForStore u0;
-    auto dstAddr = (__ubuf__ T*)(output) + offset;
+    auto dstAddr = (__local_mem__ T*)(output) + offset;
     MicroAPI::StoreUnAlign(dstAddr, src, u0, element);
     MicroAPI::StoreUnAlignPost(dstAddr, u0, 0);
 }
 
 template <typename T, typename RegDstT>
-__aicore__ inline void LoadOneElement(const __ubuf__ void* input, RegDstT& dst, uint32_t offset)
+__aicore__ inline void LoadOneElement(const __local_mem__ void* input, RegDstT& dst, uint32_t offset)
 {
     MicroAPI::UnalignRegForLoad u0;
-    auto srcAddr = (__ubuf__ T*)(input) + offset;
+    auto srcAddr = (__local_mem__ T*)(input) + offset;
     MicroAPI::LoadUnAlignPre(u0, srcAddr);
     MicroAPI::LoadUnAlign(dst, u0, srcAddr, 1);
 }
@@ -163,7 +163,7 @@ __aicore__ inline constexpr T GetNegInf()
 }
 
 template <typename T>
-__aicore__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
+__aicore__ inline void DuplicateNegInf(const __local_mem__ void* dstAddr, uint32_t calNum, uint32_t offset)
 {
     uint32_t num = calNum;
     MicroAPI::RegTensor<T> v0;
@@ -175,14 +175,14 @@ __aicore__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t ca
         T value = GetNegInf<T>();
         MicroAPI::Duplicate(v0, value, p0);
     }
-    __ubuf__ T* addr = (__ubuf__ T*)dstAddr + offset;
+    __local_mem__ T* addr = (__local_mem__ T*)dstAddr + offset;
     MicroAPI::StoreUnAlign(addr, v0, u0, calNum);
     MicroAPI::StoreUnAlignPost(addr, u0, 0);
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
 }
 
 template <typename T>
-__aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uint16_t loop)
+__aicore__ inline void CustomDuplicate(__local_mem__ T* dstAddr, uint32_t calNum, uint16_t loop)
 {
     uint32_t sreg = calNum;
     using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
@@ -211,7 +211,7 @@ __aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uin
 }
 
 template <typename T>
-__aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, uint32_t srcBatchStride,
+__aicore__ inline void CustomCopy(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr, uint32_t srcBatchStride,
                                   uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstRowStride,
                                   uint32_t dstRowOffset, uint32_t dstColOffset, uint16_t batch, uint16_t rows,
                                   uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm)
@@ -223,8 +223,8 @@ __aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* s
 
     for (uint16_t i = 0; i < batch; i++) {
         for (uint16_t j = 0; j < rows; j++) {
-            __ubuf__ T* curSrcAddr = (__ubuf__ T*)srcAddr + i * srcBatchStride + j * srcRowStride;
-            __ubuf__ T* curDstAddr = (__ubuf__ T*)dstAddr + i * dstBatchStride + (j + dstRowOffset) * dstRowStride +
+            __local_mem__ T* curSrcAddr = (__local_mem__ T*)srcAddr + i * srcBatchStride + j * srcRowStride;
+            __local_mem__ T* curDstAddr = (__local_mem__ T*)dstAddr + i * dstBatchStride + (j + dstRowOffset) * dstRowStride +
                                      dstColOffset;
             for (uint16_t k = 0; k < loopCols; k++) {
                 MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
@@ -238,7 +238,7 @@ __aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* s
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+__aicore__ inline void CustomCopyByScatterSingleRow(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
                                                     uint16_t srcBatchStride, uint16_t srcRowStride,
                                                     uint16_t dstBatchStride, uint16_t dstRowStride,
                                                     uint16_t dstRowOffset, uint16_t dstColOffset, uint16_t batch,
@@ -252,10 +252,10 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
     MicroAPI::MaskReg preg;
     using regType = typename VciTypeGet<U>::type;
     MicroAPI::Arange((MicroAPI::RegTensor<regType>&)sIndex, 0);
-    auto dstAddr1 = (__ubuf__ T*)dstAddr + dstRowOffset * dstRowStride + dstColOffset;
+    auto dstAddr1 = (__local_mem__ T*)dstAddr + dstRowOffset * dstRowStride + dstColOffset;
     for (uint16_t i = 0; i < batch; i++) {
         auto dstAddr2 = dstAddr1 + i * dstBatchStride;
-        auto srcAddr1 = (__ubuf__ T*)srcAddr + i * srcBatchStride;
+        auto srcAddr1 = (__local_mem__ T*)srcAddr + i * srcBatchStride;
         uint32_t sreg = cols;
         for (uint16_t j = 0; j < loopCols; j++) {
             auto curDstAddr = dstAddr2 + j * repeatElm;
@@ -278,7 +278,7 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterMultiRows(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+__aicore__ inline void CustomCopyByScatterMultiRows(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
                                                     MicroAPI::RegTensor<U> index, uint32_t srcBatchStride,
                                                     uint32_t srcRowStride, uint32_t dstBatchStride,
                                                     uint32_t dstRowStride, uint32_t dstOffset, uint16_t batch,
@@ -305,7 +305,7 @@ __aicore__ inline void CustomCopyByScatterMultiRows(const __ubuf__ T* dstAddr, c
     using regType = typename VciTypeGet<U>::type;
     MicroAPI::RegTensor<U> vd0;
     MicroAPI::Arange((MicroAPI::RegTensor<regType>&)gIndex, 0);
-    __ubuf__ T* curDstAddr = (__ubuf__ T*)dstAddr + dstOffset;
+    __local_mem__ T* curDstAddr = (__local_mem__ T*)dstAddr + dstOffset;
     for (uint16_t i = 0; i < batch; i++) {
         MicroAPI::Adds(v1, index, i * dstBatchStride, maskAll);
         MicroAPI::Adds(v3, gIndex, i * srcBatchStride, maskAll);
@@ -331,7 +331,7 @@ __aicore__ inline void CustomCopyByScatterMultiRows(const __ubuf__ T* dstAddr, c
 }
 
 template <typename T, typename U, typename RegDstT>
-__aicore__ inline void MaxPoolImpl(RegDstT& res, __ubuf__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
+__aicore__ inline void MaxPoolImpl(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index, uint16_t kH,
                                    uint16_t kW, U rowStrideInub, MicroAPI::MaskReg& pMask, uint16_t channels = 1)
 {
     using gatherType = typename GetGatherType<T>::type;
@@ -363,7 +363,7 @@ __aicore__ inline void MaxPoolImpl(RegDstT& res, __ubuf__ T* srcAddr, MicroAPI::
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSingleChannel(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcLocalAddr, uint16_t kH,
+__aicore__ inline void MaxPoolSingleChannel(__local_mem__ T* dstLocalAddr, __local_mem__ T* srcLocalAddr, uint16_t kH,
                                             uint16_t kW, U rowStrideInub, uint16_t alignChannels, uint16_t repeatElms)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
@@ -373,7 +373,7 @@ __aicore__ inline void MaxPoolSingleChannel(__ubuf__ T* dstLocalAddr, __ubuf__ T
     uint32_t num = repeatElms;
     MicroAPI::MaskReg p0;
     MicroAPI::UnalignRegForStore u0;
-    __ubuf__ T* curSrcAddr = srcLocalAddr;
+    __local_mem__ T* curSrcAddr = srcLocalAddr;
 
     if constexpr (IsSame<T, bfloat16_t>::value) {
         MicroAPI::Duplicate((MicroAPI::RegTensor<uint16_t>&)res, BFLOAT16_NEG_INF);
@@ -404,7 +404,7 @@ __aicore__ inline void MaxPoolSingleChannel(__ubuf__ T* dstLocalAddr, __ubuf__ T
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSplitW(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, MicroAPI::RegTensor<U>& index,
+__aicore__ inline void MaxPoolSplitW(__local_mem__ T* dstLocalAddr, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index,
                                      uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW, U oneLoopStrideH,
                                      U oneLoopStrideW, U rowStrideInub, uint16_t oneLoopElements,
                                      uint16_t tailLoopElements, uint16_t channels = 1)
@@ -422,7 +422,7 @@ __aicore__ inline void MaxPoolSplitW(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAd
     uint32_t tailNum = tailLoopElements;
     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(num);
     MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<U>(tailNum);
-    __ubuf__ T* dstAddr = dstLocalAddr;
+    __local_mem__ T* dstAddr = dstLocalAddr;
     for (uint16_t i = 0; i < loopH; i++) {
         MicroAPI::Adds(v0, index, i * oneLoopStrideH, p0);
         for (uint16_t j = 0; j < loopW; j++) {
@@ -438,7 +438,7 @@ __aicore__ inline void MaxPoolSplitW(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAd
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSplitH(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, MicroAPI::RegTensor<U>& index,
+__aicore__ inline void MaxPoolSplitH(__local_mem__ T* dstLocalAddr, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index,
                                      uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH, U oneChannelElements,
                                      U rowStrideInub, U oneLoopStride, uint16_t oneLoopElements,
                                      uint16_t tailLoopElements, uint16_t channels = 1)
@@ -455,7 +455,7 @@ __aicore__ inline void MaxPoolSplitH(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAd
     uint32_t tailNum = tailLoopElements;
     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(num);
     MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<U>(tailNum);
-    __ubuf__ T* dstAddr = dstLocalAddr;
+    __local_mem__ T* dstAddr = dstLocalAddr;
     for (uint16_t i = 0; i < loopN; i++) {
         MicroAPI::Adds(v1, index, i * oneChannelElements, p0);
         for (uint16_t j = 0; j < loopH; j++) {
@@ -471,7 +471,7 @@ __aicore__ inline void MaxPoolSplitH(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAd
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSplitBatch(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, MicroAPI::RegTensor<U>& index,
+__aicore__ inline void MaxPoolSplitBatch(__local_mem__ T* dstLocalAddr, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index,
                                          uint16_t kH, uint16_t kW, uint16_t loopN, U rowStrideInub, U oneLoopStride,
                                          uint16_t oneLoopElements, uint16_t tailLoopElements, uint16_t channels = 1)
 {
@@ -484,7 +484,7 @@ __aicore__ inline void MaxPoolSplitBatch(__ubuf__ T* dstLocalAddr, __ubuf__ T* s
     uint32_t tailNum = tailLoopElements;
     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(num);
     MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<U>(tailNum);
-    __ubuf__ T* dstAddr = dstLocalAddr;
+    __local_mem__ T* dstAddr = dstLocalAddr;
     for (uint16_t i = 0; i < loopN; i++) {
         MicroAPI::Adds(v1, index, i * oneLoopStride, p0);
         MaxPoolImpl<T, U>(res, srcAddr, v1, kH, kW, rowStrideInub, p0, channels);
@@ -501,7 +501,7 @@ __aicore__ inline void GenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_t wF
                                                 uint32_t wIn, uint32_t hStride, uint32_t wStride,
                                                 LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
 
     U batchElemtsOut = hFactorOut * wFactorOut;
     __VEC_SCOPE__
@@ -559,7 +559,7 @@ template <typename U>
 __aicore__ inline void GenGatherIndexMultiRow(uint32_t wFactorOut, uint32_t wIn, uint32_t hStride, uint32_t wStride,
                                               LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
 
     // i / wFactorOut * wIn * hStride + i % wFactorOut * wStride
     __VEC_SCOPE__
@@ -601,7 +601,7 @@ __aicore__ inline void GenGatherIndexMultiRow(uint32_t wFactorOut, uint32_t wIn,
 template <typename U>
 __aicore__ inline void GenGatherIndexSingleRow(uint32_t wStride, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
     // i * wStride
     __VEC_SCOPE__
     {
@@ -621,7 +621,7 @@ __aicore__ inline void GenGatherIndexSingleRow(uint32_t wStride, LocalTensor<U>&
 template <typename U>
 __aicore__ inline void GenGatherIndexSingleKernel(uint32_t wIn, uint32_t kW, uint32_t kH, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
     uint16_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
     uint16_t loopNum = (kW * kH + repeatNum - 1) / repeatNum;
     __VEC_SCOPE__
@@ -654,7 +654,7 @@ __aicore__ inline void GenGatherIndexSingleKernel(uint32_t wIn, uint32_t kW, uin
 template <typename U, bool SingleRow>
 __aicore__ inline void GenScatterIndex(uint32_t wIn, uint32_t wInDst, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
     __VEC_SCOPE__
     {
         using regType = typename VciTypeGet<U>::type;
@@ -691,7 +691,7 @@ template <typename U, bool SingleRow>
 __aicore__ inline void NHWCGenScatterIndex(uint32_t wIn, uint32_t wInDstElms, uint32_t channels,
                                            LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
     __VEC_SCOPE__
     {
         using regType = typename VciTypeGet<U>::type;
@@ -743,7 +743,7 @@ __aicore__ inline void NHWCGenScatterIndex(uint32_t wIn, uint32_t wInDstElms, ui
 template <typename U>
 __aicore__ inline void NHWCGenGatherIndexSingleRow(uint32_t wStride, uint32_t channels, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
     // i * wStride
     __VEC_SCOPE__
     {
@@ -778,7 +778,7 @@ template <typename U>
 __aicore__ inline void NHWCGenGatherIndexMultiRow(uint32_t wFactorOut, uint32_t wInElms, uint32_t hStride,
                                                   uint32_t wStride, uint32_t channels, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
 
     // i / wFactorOut * wIn * hStride + i % wFactorOut * wStride
     __VEC_SCOPE__
@@ -839,7 +839,7 @@ __aicore__ inline void NHWCGenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_
                                                     uint32_t wInElms, uint32_t hStride, uint32_t wStride,
                                                     uint32_t channels, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
 
     U batchElemtsIn = hIn * wInElms;
     U batchElemtsOut = hFactorOut * wFactorOut * channels;
@@ -908,7 +908,7 @@ __aicore__ inline void NHWCGenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_
 }
 
 template <typename T, typename RegDstT>
-__aicore__ inline void MergeMaxRes(RegDstT& res, const __ubuf__ T* dstLocalAddr, int32_t offset)
+__aicore__ inline void MergeMaxRes(RegDstT& res, const __local_mem__ T* dstLocalAddr, int32_t offset)
 {
     // merge cur result with pre result
     MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::VL1>();
@@ -950,7 +950,7 @@ __aicore__ inline void ReduceMaxAll(RegDstT& res, RegDstT& src, MicroAPI::MaskRe
 }
 
 template <bool MaskMergeMode, typename T, typename U, typename RegDstT>
-__aicore__ inline void MaxWithGather(RegDstT& res, __ubuf__ T* srcAddr, MicroAPI::RegTensor<U>& index,
+__aicore__ inline void MaxWithGather(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index,
                                      MicroAPI::MaskReg& mask)
 {
     RegDstT vd1;
@@ -992,7 +992,7 @@ __aicore__ inline void DuplicateNegInf(RegDstT& v0)
 }
 
 template <uint16_t REG_NUM, uint16_t IDX, typename U>
-__aicore__ inline void LoadIndex(__ubuf__ U* indexAddr, MicroAPI::RegTensor<U>& index)
+__aicore__ inline void LoadIndex(__local_mem__ U* indexAddr, MicroAPI::RegTensor<U>& index)
 {
     constexpr uint32_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
     if constexpr (REG_NUM > IDX) {
@@ -1001,7 +1001,7 @@ __aicore__ inline void LoadIndex(__ubuf__ U* indexAddr, MicroAPI::RegTensor<U>& 
 }
 
 template <uint16_t REG_NUM, uint16_t IDX, typename U, typename T, typename RegDstT>
-__aicore__ inline void ComputeMaxWithGather(RegDstT& res, __ubuf__ T* srcAddr, MicroAPI::RegTensor<U>& index,
+__aicore__ inline void ComputeMaxWithGather(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index,
                                             MicroAPI::MaskReg& mask)
 {
     if constexpr (REG_NUM > IDX) {
@@ -1010,7 +1010,7 @@ __aicore__ inline void ComputeMaxWithGather(RegDstT& res, __ubuf__ T* srcAddr, M
 }
 
 template <typename T, typename U, typename RegDstT>
-__aicore__ inline void GatherCommon(RegDstT& res, __ubuf__ T* srcAddr, MicroAPI::RegTensor<U>& index,
+__aicore__ inline void GatherCommon(RegDstT& res, __local_mem__ T* srcAddr, MicroAPI::RegTensor<U>& index,
                                     MicroAPI::MaskReg& mask)
 {
     if constexpr (sizeof(T) == 1) {
@@ -1024,8 +1024,8 @@ __aicore__ inline void GatherCommon(RegDstT& res, __ubuf__ T* srcAddr, MicroAPI:
 }
 
 template <typename T, typename U, uint16_t REG_NUM>
-__aicore__ inline void MaxPoolSingleKernelCommon(__ubuf__ T* dstLocalAddr, __ubuf__ T* xLocalAddr,
-                                                 __ubuf__ U* indexAddr, uint16_t loopN, uint16_t loopH, uint16_t loopW,
+__aicore__ inline void MaxPoolSingleKernelCommon(__local_mem__ T* dstLocalAddr, __local_mem__ T* xLocalAddr,
+                                                 __local_mem__ U* indexAddr, uint16_t loopN, uint16_t loopH, uint16_t loopW,
                                                  U oneChannelElements, U oneLoopStrideH, U oneLoopStrideW,
                                                  uint16_t tailLoopElements)
 {
@@ -1058,13 +1058,13 @@ __aicore__ inline void MaxPoolSingleKernelCommon(__ubuf__ T* dstLocalAddr, __ubu
         LoadIndex<REG_NUM, THIRTEEN>(indexAddr, index[THIRTEEN]);
         LoadIndex<REG_NUM, FOURTEEN>(indexAddr, index[FOURTEEN]);
         LoadIndex<REG_NUM, FIFTEEN>(indexAddr, index[FIFTEEN]);
-        __ubuf__ T* dstAddr = dstLocalAddr;
+        __local_mem__ T* dstAddr = dstLocalAddr;
         for (uint16_t i = 0; i < loopN; i++) {
-            __ubuf__ T* srcAddr = xLocalAddr + i * oneChannelElements;
+            __local_mem__ T* srcAddr = xLocalAddr + i * oneChannelElements;
             for (uint16_t j = 0; j < loopH; j++) {
-                __ubuf__ T* srcAddrH = srcAddr + j * oneLoopStrideH;
+                __local_mem__ T* srcAddrH = srcAddr + j * oneLoopStrideH;
                 for (uint16_t k = 0; k < loopW; k++) {
-                    __ubuf__ T* srcAddrW = srcAddrH + k * oneLoopStrideW;
+                    __local_mem__ T* srcAddrW = srcAddrH + k * oneLoopStrideW;
                     RegDstT res;
                     RegDstT tmp;
                     if constexpr (REG_NUM == 1) {

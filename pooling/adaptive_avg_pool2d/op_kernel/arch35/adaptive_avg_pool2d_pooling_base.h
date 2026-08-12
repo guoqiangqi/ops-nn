@@ -66,11 +66,11 @@ using AapIndexRegType = typename std::conditional<
 
 // ---------------------------------------------------------------------------
 // VF functions extracted from the base class vector-scope blocks. They must be
-// defined before the class, and take plain scalars/__ubuf__ pointers because a VF
+// defined before the class, and take plain scalars/__local_mem__ pointers because a VF
 // cannot reach `this`.
 // ---------------------------------------------------------------------------
 
-__simd_vf__ inline void ClearOutBufVf(__ubuf__ float* outAddr, uint16_t loopSize, uint32_t remaining,
+__simd_vf__ inline void ClearOutBufVf(__local_mem__ float* outAddr, uint16_t loopSize, uint32_t remaining,
                                       uint32_t vfLenFp32)
 {
     MicroAPI::RegTensor<float> zeroReg;
@@ -83,7 +83,7 @@ __simd_vf__ inline void ClearOutBufVf(__ubuf__ float* outAddr, uint16_t loopSize
 }
 
 template <typename ID_T>
-__simd_vf__ inline void CalWKernelInfoVf(__ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
+__simd_vf__ inline void CalWKernelInfoVf(__local_mem__ int32_t* wStartAddr, __local_mem__ int32_t* wKerSizeAddr,
                                          uint16_t loopSize, uint32_t dataLen, uint16_t vfLen, int64_t wIn,
                                          int64_t wOutDim)
 {
@@ -122,8 +122,8 @@ __simd_vf__ inline void CalWKernelInfoVf(__ubuf__ int32_t* wStartAddr, __ubuf__ 
             // b32 mask that UpdateMask<int64_t, RegTraitNumTwo> produces.
             MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(startDstReg, startIdxReg);
             MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(kSizeDstReg, kerSizeReg);
-            MicroAPI::StoreAlign((__ubuf__ uint32_t*)wStartAddr + i * vfLen, startDstReg, calMask);
-            MicroAPI::StoreAlign((__ubuf__ uint32_t*)wKerSizeAddr + i * vfLen, kSizeDstReg, calMask);
+            MicroAPI::StoreAlign((__local_mem__ uint32_t*)wStartAddr + i * vfLen, startDstReg, calMask);
+            MicroAPI::StoreAlign((__local_mem__ uint32_t*)wKerSizeAddr + i * vfLen, kSizeDstReg, calMask);
         } else {
             MicroAPI::StoreAlign(wStartAddr + i * vfLen, startIdxReg, calMask);
             MicroAPI::StoreAlign(wKerSizeAddr + i * vfLen, kerSizeReg, calMask);
@@ -132,7 +132,7 @@ __simd_vf__ inline void CalWKernelInfoVf(__ubuf__ int32_t* wStartAddr, __ubuf__ 
 }
 
 template <const uint32_t NC_FACTOR>
-__simd_vf__ inline void CalAvgOneHoVf(__ubuf__ float* outAddr, __ubuf__ int32_t* wKerSizeAddr, uint16_t woNum,
+__simd_vf__ inline void CalAvgOneHoVf(__local_mem__ float* outAddr, __local_mem__ int32_t* wKerSizeAddr, uint16_t woNum,
                                       uint32_t outBaseOffset, uint32_t vlNum, uint32_t vfLenFp32, int32_t kh)
 {
     MicroAPI::RegTensor<float> sumReg;
@@ -387,7 +387,7 @@ template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
 __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>::ClearOutBuf()
 {
     LocalTensor<float> outLocal = outBuf_.Get<float>();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
 
     uint32_t totalCount = static_cast<uint32_t>(tilingData_->hoFactor) * wOutAlign_ * vlNum_;
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
@@ -402,8 +402,8 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
 {
     LocalTensor<int32_t> wStartLocal = wStartBuf_.Get<int32_t>();
     LocalTensor<int32_t> wKerSizeLocal = wKerSizeBuf_.Get<int32_t>();
-    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
-    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
+    __local_mem__ int32_t* wStartAddr = (__local_mem__ int32_t*)wStartLocal.GetPhyAddr();
+    __local_mem__ int32_t* wKerSizeAddr = (__local_mem__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     int32_t wOut = tilingData_->wOut;
     int64_t wIn = tilingData_->wIn;
@@ -423,8 +423,8 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     LocalTensor<float> outLocal = outBuf_.Get<float>();
     LocalTensor<int32_t> wKerSizeLocal = wKerSizeBuf_.Get<int32_t>();
 
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
-    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
+    __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
+    __local_mem__ int32_t* wKerSizeAddr = (__local_mem__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t outBaseOffset = static_cast<uint32_t>(hoLocal) * wStride * vlNum_;

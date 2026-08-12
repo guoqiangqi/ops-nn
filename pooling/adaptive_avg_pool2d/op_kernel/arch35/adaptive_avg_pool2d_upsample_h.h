@@ -44,8 +44,8 @@ using namespace AdaptiveAvgPool2dOp;
 using namespace AdaptiveAvgPool2dPoolingBaseNs;
 
 template <typename T, const uint32_t NC_FACTOR>
-__simd_vf__ inline void UpsampleHAccumulateWVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
-                                               __ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
+__simd_vf__ inline void UpsampleHAccumulateWVf(__local_mem__ T* inputAddr, __local_mem__ float* outAddr,
+                                               __local_mem__ int32_t* wStartAddr, __local_mem__ int32_t* wKerSizeAddr,
                                                uint32_t rowBase, uint32_t outBase, uint16_t woNum, uint32_t vlNum,
                                                uint32_t vfLenFp32)
 {
@@ -79,7 +79,7 @@ __simd_vf__ inline void UpsampleHAccumulateWVf(__ubuf__ T* inputAddr, __ubuf__ f
 }
 
 template <typename T, const uint32_t NC_FACTOR>
-__simd_vf__ inline void UpsampleHAccumulateWBulkVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr, uint32_t rowBase,
+__simd_vf__ inline void UpsampleHAccumulateWBulkVf(__local_mem__ T* inputAddr, __local_mem__ float* outAddr, uint32_t rowBase,
                                                    uint32_t outBase, uint16_t woNum, uint32_t vlNum, uint32_t vfLenFp32)
 {
     MicroAPI::RegTensor<float> inputReg;
@@ -114,8 +114,8 @@ __simd_vf__ inline void UpsampleHAccumulateWBulkVf(__ubuf__ T* inputAddr, __ubuf
 }
 
 template <typename T, const uint32_t NC_FACTOR>
-__simd_vf__ inline void UpsampleHAccumulateWUpsampleVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
-                                                       __ubuf__ int32_t* wiWoStartAddr, __ubuf__ int32_t* wiWoCountAddr,
+__simd_vf__ inline void UpsampleHAccumulateWUpsampleVf(__local_mem__ T* inputAddr, __local_mem__ float* outAddr,
+                                                       __local_mem__ int32_t* wiWoStartAddr, __local_mem__ int32_t* wiWoCountAddr,
                                                        uint32_t rowBase, uint32_t outBase, uint16_t wiNum,
                                                        uint32_t vlNum, uint32_t vfLenFp32)
 {
@@ -152,7 +152,7 @@ __simd_vf__ inline void UpsampleHAccumulateWUpsampleVf(__ubuf__ T* inputAddr, __
 }
 
 template <typename ID_T>
-__simd_vf__ inline void UpsampleHCalWiToWoInfoVf(__ubuf__ int32_t* wiWoStartAddr, __ubuf__ int32_t* wiWoCountAddr,
+__simd_vf__ inline void UpsampleHCalWiToWoInfoVf(__local_mem__ int32_t* wiWoStartAddr, __local_mem__ int32_t* wiWoCountAddr,
                                                  uint16_t loopSize, uint32_t dataLen, uint16_t vfLen, int64_t wInDim,
                                                  int64_t wOutDim)
 {
@@ -187,8 +187,8 @@ __simd_vf__ inline void UpsampleHCalWiToWoInfoVf(__ubuf__ int32_t* wiWoStartAddr
             // reg[0] already holds the low words of all 64 elements.
             MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(startDstReg, startIdxReg);
             MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(countDstReg, countReg);
-            MicroAPI::StoreAlign((__ubuf__ uint32_t*)wiWoStartAddr + i * vfLen, startDstReg, calMask);
-            MicroAPI::StoreAlign((__ubuf__ uint32_t*)wiWoCountAddr + i * vfLen, countDstReg, calMask);
+            MicroAPI::StoreAlign((__local_mem__ uint32_t*)wiWoStartAddr + i * vfLen, startDstReg, calMask);
+            MicroAPI::StoreAlign((__local_mem__ uint32_t*)wiWoCountAddr + i * vfLen, countDstReg, calMask);
         } else {
             MicroAPI::StoreAlign(wiWoStartAddr + i * vfLen, startIdxReg, calMask);
             MicroAPI::StoreAlign(wiWoCountAddr + i * vfLen, countReg, calMask);
@@ -196,7 +196,7 @@ __simd_vf__ inline void UpsampleHCalWiToWoInfoVf(__ubuf__ int32_t* wiWoStartAddr
     }
 }
 
-__simd_vf__ inline void UpsampleHBroadcastRowVf(__ubuf__ float* outAddr, uint32_t srcOffset, uint32_t dstOffset,
+__simd_vf__ inline void UpsampleHBroadcastRowVf(__local_mem__ float* outAddr, uint32_t srcOffset, uint32_t dstOffset,
                                                 uint16_t loopSize, uint32_t remaining, uint32_t vfLenFp32)
 {
     MicroAPI::RegTensor<float> rowReg;
@@ -209,8 +209,8 @@ __simd_vf__ inline void UpsampleHBroadcastRowVf(__ubuf__ float* outAddr, uint32_
 }
 
 template <typename T, const uint32_t NC_FACTOR>
-__simd_vf__ inline void UpsampleHWReduceAndScatterVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
-                                                     __ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
+__simd_vf__ inline void UpsampleHWReduceAndScatterVf(__local_mem__ T* inputAddr, __local_mem__ float* outAddr,
+                                                     __local_mem__ int32_t* wStartAddr, __local_mem__ int32_t* wKerSizeAddr,
                                                      uint32_t rowBase, uint16_t woNum, uint16_t hoCnt, uint32_t vlNum,
                                                      uint32_t wOutAlign, uint32_t vfLenFp32, int64_t hoStart)
 {
@@ -257,7 +257,7 @@ __simd_vf__ inline void UpsampleHWReduceAndScatterVf(__ubuf__ T* inputAddr, __ub
 }
 
 template <typename T, const uint32_t NC_FACTOR>
-__simd_vf__ inline void UpsampleHWReduceAndScatterBulkVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
+__simd_vf__ inline void UpsampleHWReduceAndScatterBulkVf(__local_mem__ T* inputAddr, __local_mem__ float* outAddr,
                                                          uint32_t rowBase, uint32_t rowStride, uint16_t woNum,
                                                          uint16_t hoCnt, uint32_t vlNum, uint32_t vfLenFp32,
                                                          int64_t hoStart)
@@ -389,13 +389,13 @@ template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::AccumulateW(int64_t rowOffset, int64_t hoLocal)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
-    __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
+    __local_mem__ T* inputAddr = (__local_mem__ T*)transLocal.GetPhyAddr();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
     LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    __local_mem__ int32_t* wStartAddr = (__local_mem__ int32_t*)wStartLocal.GetPhyAddr();
     LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
+    __local_mem__ int32_t* wKerSizeAddr = (__local_mem__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t rowBase = static_cast<uint32_t>(rowOffset);
@@ -412,9 +412,9 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Accumulat
 {
     if constexpr (IsSameType<T, float>::value) {
         LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
-        __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
+        __local_mem__ T* inputAddr = (__local_mem__ T*)transLocal.GetPhyAddr();
         LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-        __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+        __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
 
         uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
         uint32_t rowBase = static_cast<uint32_t>(rowOffset);
@@ -433,13 +433,13 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Accumulat
                                                                                            int64_t hoLocal)
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
-    __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
+    __local_mem__ T* inputAddr = (__local_mem__ T*)transLocal.GetPhyAddr();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
     LocalTensor<int32_t> wiWoStartLocal = wiWoStartBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wiWoStartAddr = (__ubuf__ int32_t*)wiWoStartLocal.GetPhyAddr();
+    __local_mem__ int32_t* wiWoStartAddr = (__local_mem__ int32_t*)wiWoStartLocal.GetPhyAddr();
     LocalTensor<int32_t> wiWoCountLocal = wiWoCountBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wiWoCountAddr = (__ubuf__ int32_t*)wiWoCountLocal.GetPhyAddr();
+    __local_mem__ int32_t* wiWoCountAddr = (__local_mem__ int32_t*)wiWoCountLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t rowBase = static_cast<uint32_t>(rowOffset);
@@ -455,8 +455,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CalWiToWo
 {
     LocalTensor<int32_t> wiWoStartLocal = wiWoStartBuf_.template Get<int32_t>();
     LocalTensor<int32_t> wiWoCountLocal = wiWoCountBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wiWoStartAddr = (__ubuf__ int32_t*)wiWoStartLocal.GetPhyAddr();
-    __ubuf__ int32_t* wiWoCountAddr = (__ubuf__ int32_t*)wiWoCountLocal.GetPhyAddr();
+    __local_mem__ int32_t* wiWoStartAddr = (__local_mem__ int32_t*)wiWoStartLocal.GetPhyAddr();
+    __local_mem__ int32_t* wiWoCountAddr = (__local_mem__ int32_t*)wiWoCountLocal.GetPhyAddr();
 
     int32_t wIn = this->tilingData_->wIn;
     int64_t wOutDim = this->tilingData_->wOut;
@@ -474,7 +474,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::Broadcast
                                                                                           int64_t dstHoCount)
 {
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
     uint32_t rowElems = this->wOutAlign_ * this->vlNum_;
     uint32_t srcOffset = static_cast<uint32_t>(srcHoLocal) * rowElems;
 
@@ -494,7 +494,7 @@ template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::ClearOutBufRows(int64_t hoStart, int64_t hoCount)
 {
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
     uint32_t rowElems = this->wOutAlign_ * this->vlNum_;
     uint32_t startOffset = static_cast<uint32_t>(hoStart) * rowElems;
     uint32_t totalElems = static_cast<uint32_t>(hoCount) * rowElems;
@@ -515,13 +515,13 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
                                                                                          int64_t hoCount)
 {
     LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
+    __local_mem__ int32_t* wKerSizeAddr = (__local_mem__ int32_t*)wKerSizeLocal.GetPhyAddr();
     LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    __local_mem__ int32_t* wStartAddr = (__local_mem__ int32_t*)wStartLocal.GetPhyAddr();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
-    __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
+    __local_mem__ T* inputAddr = (__local_mem__ T*)transLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t rowBase = static_cast<uint32_t>(rowOffset);
@@ -539,9 +539,9 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::WReduceAn
 {
     if constexpr (IsSameType<T, float>::value) {
         LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
-        __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
+        __local_mem__ T* inputAddr = (__local_mem__ T*)transLocal.GetPhyAddr();
         LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-        __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+        __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
 
         uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
         uint32_t rowBase = static_cast<uint32_t>(rowOffset);

@@ -359,7 +359,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
     uint32_t fullMaskCount = static_cast<uint32_t>(COMPUTE_VF_LEN);
 
     for (uint32_t loop = 0; loop < fullLoops; ++loop) {
-        __ubuf__ COMPUTE_TYPE* srcAddr = (__ubuf__ COMPUTE_TYPE*)srcLocal[inBase + processed].GetPhyAddr();
+        __local_mem__ COMPUTE_TYPE* srcAddr = (__local_mem__ COMPUTE_TYPE*)srcLocal[inBase + processed].GetPhyAddr();
 
         __VEC_SCOPE__
         {
@@ -376,7 +376,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
                 for (uint16_t ow = 0; ow < wLoopCount; ++ow) {
                     const int64_t outRow = hRowBase + static_cast<int64_t>(stW + ow);
                     const int64_t outBase = outRow * highAxisLocalStride_;
-                    __ubuf__ COMPUTE_TYPE* dstAddr = (__ubuf__ COMPUTE_TYPE*)dstLocal[outBase + processed].GetPhyAddr();
+                    __local_mem__ COMPUTE_TYPE* dstAddr = (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed].GetPhyAddr();
 
                     MicroAPI::LoadAlign(dstReg, dstAddr);
                     MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
@@ -389,7 +389,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
     }
 
     if (tail > 0) {
-        __ubuf__ COMPUTE_TYPE* srcAddr = (__ubuf__ COMPUTE_TYPE*)srcLocal[inBase + processed].GetPhyAddr();
+        __local_mem__ COMPUTE_TYPE* srcAddr = (__local_mem__ COMPUTE_TYPE*)srcLocal[inBase + processed].GetPhyAddr();
 
         __VEC_SCOPE__
         {
@@ -406,7 +406,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
                 for (uint16_t ow = 0; ow < wLoopCount; ++ow) {
                     const int64_t outRow = hRowBase + static_cast<int64_t>(stW + ow);
                     const int64_t outBase = outRow * highAxisLocalStride_;
-                    __ubuf__ COMPUTE_TYPE* dstAddr = (__ubuf__ COMPUTE_TYPE*)dstLocal[outBase + processed].GetPhyAddr();
+                    __local_mem__ COMPUTE_TYPE* dstAddr = (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed].GetPhyAddr();
 
                     MicroAPI::LoadAlign(dstReg, dstAddr);
                     MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
@@ -428,20 +428,20 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeFp
     LocalTensor<INDEX> edWLocal = edWRegBuf_.Get<INDEX>();
     LocalTensor<INDEX> coverWLocal = coverWRegBuf_.Get<INDEX>();
 
-    __ubuf__ INDEX* stWAddr = reinterpret_cast<__ubuf__ INDEX*>(stWLocal.GetPhyAddr());
-    __ubuf__ INDEX* edWAddr = reinterpret_cast<__ubuf__ INDEX*>(edWLocal.GetPhyAddr());
-    __ubuf__ INDEX* coverWAddr = reinterpret_cast<__ubuf__ INDEX*>(coverWLocal.GetPhyAddr());
+    __local_mem__ INDEX* stWAddr = reinterpret_cast<__local_mem__ INDEX*>(stWLocal.GetPhyAddr());
+    __local_mem__ INDEX* edWAddr = reinterpret_cast<__local_mem__ INDEX*>(edWLocal.GetPhyAddr());
+    __local_mem__ INDEX* coverWAddr = reinterpret_cast<__local_mem__ INDEX*>(coverWLocal.GetPhyAddr());
 
     LocalTensor<INDEX> stHLocal = stHRegBuf_.Get<INDEX>();
     LocalTensor<INDEX> edHLocal = edHRegBuf_.Get<INDEX>();
     LocalTensor<INDEX> coverHLocal = coverHRegBuf_.Get<INDEX>();
 
-    __ubuf__ INDEX* stHAddr = reinterpret_cast<__ubuf__ INDEX*>(stHLocal.GetPhyAddr());
-    __ubuf__ INDEX* edHAddr = reinterpret_cast<__ubuf__ INDEX*>(edHLocal.GetPhyAddr());
-    __ubuf__ INDEX* coverHAddr = reinterpret_cast<__ubuf__ INDEX*>(coverHLocal.GetPhyAddr());
+    __local_mem__ INDEX* stHAddr = reinterpret_cast<__local_mem__ INDEX*>(stHLocal.GetPhyAddr());
+    __local_mem__ INDEX* edHAddr = reinterpret_cast<__local_mem__ INDEX*>(edHLocal.GetPhyAddr());
+    __local_mem__ INDEX* coverHAddr = reinterpret_cast<__local_mem__ INDEX*>(coverHLocal.GetPhyAddr());
 
     LocalTensor<COMPUTE_TYPE> invCoverWLocal = invCoverWRegBuf_.Get<COMPUTE_TYPE>();
-    __ubuf__ COMPUTE_TYPE* invCoverWAddr = reinterpret_cast<__ubuf__ COMPUTE_TYPE*>(invCoverWLocal.GetPhyAddr());
+    __local_mem__ COMPUTE_TYPE* invCoverWAddr = reinterpret_cast<__local_mem__ COMPUTE_TYPE*>(invCoverWLocal.GetPhyAddr());
 
     const INDEX wTileStart = static_cast<INDEX>(wAxisIndex_ * tiling_->wOutputInner);
     const INDEX wTileEnd = static_cast<INDEX>(wTileStart + wOutputActual_);
