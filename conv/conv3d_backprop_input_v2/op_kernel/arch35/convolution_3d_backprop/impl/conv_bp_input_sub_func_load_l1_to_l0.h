@@ -17,6 +17,7 @@
 #define CONV3D_BP_INPUT_SUB_FUNC_LOAD_L1_TO_L0_H
 
 #include "conv_bp_input_sub_func_utils.h"
+#include "../conv3d_bp_config_base.h"
 
 namespace Convolution3DBackpropFunc {
 
