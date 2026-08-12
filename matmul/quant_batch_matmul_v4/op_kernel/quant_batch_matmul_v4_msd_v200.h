@@ -789,9 +789,18 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             }
 #endif
             SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
-
+#ifdef QBMM_V200_DEBUG
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PRINTF("V200:MV before wait\n");
+            }
+#endif
             SetFlag<HardEvent::M_V>(EVENT_ID0);
             WaitFlag<HardEvent::M_V>(EVENT_ID0);
+#ifdef QBMM_V200_DEBUG
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PRINTF("V200:MV after wait\n");
+            }
+#endif
 
             /* per-group VDEQ16 with per-group scale.
              * Scale offset: loopK*nSize_ (one scale vector of length nSize_
