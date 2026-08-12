@@ -17,10 +17,25 @@
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
 #include <algorithm>
+#include <sstream>
 
 using namespace ge;
 
 namespace ops {
+
+static std::string ShapeToString(const gert::Shape& shape)
+{
+    std::ostringstream oss;
+    oss << "[";
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (i != 0) {
+            oss << ",";
+        }
+        oss << shape.GetDim(i);
+    }
+    oss << "]";
+    return oss.str();
+}
 
 static bool BroadcastInferShape3(const gert::Shape& s0, const gert::Shape& s1, const gert::Shape& s2, gert::Shape& out)
 {
@@ -64,6 +79,8 @@ static ge::graphStatus InferShape4ActsUlq(gert::InferShapeContext* context)
     gert::Shape out_shape;
     OP_CHECK_IF(!BroadcastInferShape3(*data_shape, *cmin_shape, *cmax_shape, out_shape),
                 OP_LOGE(context, "ActsULQ: broadcast shape incompatible"), return ge::GRAPH_FAILED);
+
+    OP_LOGI(context->GetNodeName(), "ActsULQ output shape: %s", ShapeToString(out_shape).c_str());
 
     for (int i = 0; i < 4; i++) {
         gert::Shape* output_shape = context->GetOutputShape(i);
