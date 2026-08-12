@@ -20,8 +20,6 @@
 #include "matmul_to_gemm_op_fusion_pass.h"
 
 #include <cstdint>
-#include <cstring>
-#include <numeric>
 #include <string>
 #include <vector>
 
@@ -48,10 +46,10 @@ constexpr char kPassName[] = "MatmulToGemmOpFusionPass";
 constexpr int64_t kShapeDim = 2;
 constexpr int64_t kInnerAxis = 1;
 constexpr int64_t kOuterAxis = 2;
-constexpr int64_t kInputCIndex = 2;       // GemmV3 output reuse input index
-constexpr int64_t kMatMulOutputIdx = 0;   // MatMul output index (for CaptureTensor)
-constexpr int64_t kAssignAddOutputIdx = 0; // AssignAdd output index (for CaptureTensor)
-constexpr int64_t kCaptureMatMulSlot = 0;  // Capture slot for MatMul (for GetCapturedTensor)
+constexpr int64_t kInputCIndex = 2;          // GemmV3 output reuse input index
+constexpr int64_t kMatMulOutputIdx = 0;      // MatMul output index (for CaptureTensor)
+constexpr int64_t kAssignAddOutputIdx = 0;   // AssignAdd output index (for CaptureTensor)
+constexpr int64_t kCaptureMatMulSlot = 0;    // Capture slot for MatMul (for GetCapturedTensor)
 constexpr int64_t kCaptureAssignAddSlot = 1; // Capture slot for AssignAdd (for GetCapturedTensor)
 
 // Block / tiling constants (from original code)
@@ -71,22 +69,12 @@ constexpr char kOpTypeAssignAdd[] = "AssignAdd";
 constexpr char kOpTypeGemmV2[] = "GemmV2";
 constexpr char kOpTypeGemmV3[] = "GemmV3";
 constexpr char kOpTypeMatMulV3[] = "MatMulV3";
-constexpr char kOpTypeConst[] = "Const";
 
 // White-list shapes for Milan (supportL12btBf16 == false)
 const std::vector<std::string> kWhiteList = {
-    "4096_12288_4096_6144_1_0",
-    "4096_1536_4096_12288_1_0",
-    "4096_16640_4096_12288_1_0",
-    "4096_4608_4096_12288_1_0",
-    "4096_6144_4096_12288_1_0",
-    "4096_10240_5120_10240_0_1",
-    "4096_3840_3840_10240_0_0",
-    "4096_3840_4096_10240_1_0",
-    "4096_10240_4096_5120_1_0",
-    "4096_5120_4096_10240_1_0",
-    "4096_1280_4096_10240_1_0"
-};
+    "4096_12288_4096_6144_1_0", "4096_1536_4096_12288_1_0",  "4096_16640_4096_12288_1_0", "4096_4608_4096_12288_1_0",
+    "4096_6144_4096_12288_1_0", "4096_10240_5120_10240_0_1", "4096_3840_3840_10240_0_0",  "4096_3840_4096_10240_1_0",
+    "4096_10240_4096_5120_1_0", "4096_5120_4096_10240_1_0",  "4096_1280_4096_10240_1_0"};
 
 // Supported dtypes for MatMul output / AssignAdd input1
 const std::vector<DataType> kDtypeSupport = {DT_FLOAT16, DT_BF16, DT_FLOAT};
@@ -107,8 +95,7 @@ struct GemmOpArgs {
 // ---------------------------------------------------------------------------
 
 /// Create an AssignAdd node via CompliantNodeBuilder (es::AssignAdd not available)
-EsTensorHolder CreateAssignAddNode(EsGraphBuilder& graphBuilder, const EsTensorHolder& ref,
-                                   const EsTensorHolder& value)
+EsTensorHolder CreateAssignAddNode(EsGraphBuilder& graphBuilder, const EsTensorHolder& ref, const EsTensorHolder& value)
 {
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
     auto node = CompliantNodeBuilder(graph)
@@ -161,10 +148,6 @@ PatternUniqPtr BuildPatternWithoutCast(const std::string& patternName, const cha
     pattern->CaptureTensor({*assignAddOutput.GetProducer(), kAssignAddOutputIdx});
     return pattern;
 }
-
-// ---------------------------------------------------------------------------
-// Validation helpers (mirror original ScenarioCheck logic)
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Validation helpers (mirror original ScenarioCheck logic)
@@ -225,8 +208,8 @@ bool GetNodeMatMulAttrs(const GNode& nodeMatmul, bool supportL12btBf16, GemmOpAr
     return true;
 }
 
-bool CheckShapeInWhiteList(const std::vector<int64_t>& aShape, const std::vector<int64_t>& bShape,
-                           bool transA, bool transB)
+bool CheckShapeInWhiteList(const std::vector<int64_t>& aShape, const std::vector<int64_t>& bShape, bool transA,
+                           bool transB)
 {
     uint64_t aKDim = transA ? aShape[kShapeDim - kOuterAxis] : aShape[kShapeDim - kInnerAxis];
     uint64_t bKDim = transB ? bShape[kShapeDim - kInnerAxis] : bShape[kShapeDim - kOuterAxis];
@@ -279,8 +262,7 @@ bool CheckStreamKDPSKTiling(const GemmOpArgs& args, uint32_t aiCoreCnt)
     uint64_t mCnt = ops::CeilDiv(args.mValue, kBasicBlockSize256);
     uint64_t nCnt = ops::CeilDiv(args.nValue, kBasicBlockSize256);
     uint64_t totalMNCnt = mCnt * nCnt;
-    if ((totalMNCnt < aiCoreCnt) || (totalMNCnt % aiCoreCnt == 0UL) ||
-        (totalMNCnt % aiCoreCnt > aiCoreCnt / kNumTwo)) {
+    if ((totalMNCnt < aiCoreCnt) || (totalMNCnt % aiCoreCnt == 0UL) || (totalMNCnt % aiCoreCnt > aiCoreCnt / kNumTwo)) {
         return false;
     }
     return true;
@@ -433,8 +415,7 @@ bool CheckNodeAssignAdd(const GNode& nodeAssignAdd)
     auto input0Shape = input0Desc.GetShape().GetDims();
     auto input1Shape = input1Desc.GetShape().GetDims();
     auto outputShape = outputDesc.GetShape().GetDims();
-    if (input0Shape.size() != static_cast<size_t>(kShapeDim) ||
-        input1Shape.size() != static_cast<size_t>(kShapeDim) ||
+    if (input0Shape.size() != static_cast<size_t>(kShapeDim) || input1Shape.size() != static_cast<size_t>(kShapeDim) ||
         outputShape.size() != static_cast<size_t>(kShapeDim)) {
         OPS_LOG_I(kPassName, "AssignAdd shape dim can not support GemmOp.");
         return false;
@@ -494,8 +475,7 @@ EsTensorHolder CreateZeroConst(EsGraphBuilder& builder, DataType dtype, const st
 }
 
 /// Build GemmV2 replacement subgraph (Milan path: !supportL12btBf16)
-GraphUniqPtr BuildGemmV2Replacement(const GNode& nodeMatmul, const GNode& nodeAssignAdd,
-                                    const GemmOpArgs& args,
+GraphUniqPtr BuildGemmV2Replacement(const GNode& nodeMatmul, const GNode& nodeAssignAdd, const GemmOpArgs& args,
                                     const std::vector<SubgraphInput>& subgraphInputs)
 {
     auto builder = es::EsGraphBuilder("replacement");
@@ -545,14 +525,12 @@ GraphUniqPtr BuildGemmV2Replacement(const GNode& nodeMatmul, const GNode& nodeAs
     FUSION_PASS_CHECK(
         AddEdgeAndUpdatePeerDesc(*rawGraph, *b.GetProducer(), b.GetProducerOutIndex(), gemmNode, 1) != GRAPH_SUCCESS,
         OPS_LOG_E(kPassName, "AddEdge for GemmV2 input b failed."), return nullptr);
-    FUSION_PASS_CHECK(
-        AddEdgeAndUpdatePeerDesc(*rawGraph, *alpha.GetProducer(), alpha.GetProducerOutIndex(), gemmNode, 2) !=
-            GRAPH_SUCCESS,
-        OPS_LOG_E(kPassName, "AddEdge for GemmV2 input alpha failed."), return nullptr);
-    FUSION_PASS_CHECK(
-        AddEdgeAndUpdatePeerDesc(*rawGraph, *beta.GetProducer(), beta.GetProducerOutIndex(), gemmNode, 3) !=
-            GRAPH_SUCCESS,
-        OPS_LOG_E(kPassName, "AddEdge for GemmV2 input beta failed."), return nullptr);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*rawGraph, *alpha.GetProducer(), alpha.GetProducerOutIndex(), gemmNode,
+                                               2) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "AddEdge for GemmV2 input alpha failed."), return nullptr);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*rawGraph, *beta.GetProducer(), beta.GetProducerOutIndex(), gemmNode,
+                                               3) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "AddEdge for GemmV2 input beta failed."), return nullptr);
     FUSION_PASS_CHECK(
         AddEdgeAndUpdatePeerDesc(*rawGraph, *c.GetProducer(), c.GetProducerOutIndex(), gemmNode, 4) != GRAPH_SUCCESS,
         OPS_LOG_E(kPassName, "AddEdge for GemmV2 input c failed."), return nullptr);
@@ -591,8 +569,7 @@ GraphUniqPtr BuildGemmV2Replacement(const GNode& nodeMatmul, const GNode& nodeAs
 }
 
 /// Build GemmV3 replacement subgraph (David path: supportL12btBf16)
-GraphUniqPtr BuildGemmV3Replacement(const GNode& nodeMatmul, const GNode& nodeAssignAdd,
-                                    const GemmOpArgs& args,
+GraphUniqPtr BuildGemmV3Replacement(const GNode& nodeMatmul, const GNode& nodeAssignAdd, const GemmOpArgs& args,
                                     const std::vector<SubgraphInput>& subgraphInputs)
 {
     auto builder = es::EsGraphBuilder("replacement");
@@ -681,10 +658,8 @@ std::vector<PatternUniqPtr> MatmulToGemmOpFusionPass::Patterns()
     std::vector<PatternUniqPtr> patterns;
     const char* opTypes[] = {kOpTypeMatMul, kOpTypeMatMulV2, kOpTypeMatMulV3};
     for (const char* opType : opTypes) {
-        patterns.emplace_back(
-            BuildPatternWithCast(std::string("MatmulToGemmOpFusionPass0_") + opType, opType));
-        patterns.emplace_back(
-            BuildPatternWithoutCast(std::string("MatmulToGemmOpFusionPass1_") + opType, opType));
+        patterns.emplace_back(BuildPatternWithCast(std::string("MatmulToGemmOpFusionPass0_") + opType, opType));
+        patterns.emplace_back(BuildPatternWithoutCast(std::string("MatmulToGemmOpFusionPass1_") + opType, opType));
     }
     return patterns;
 }
@@ -709,8 +684,7 @@ bool MatmulToGemmOpFusionPass::MeetRequirements(const std::unique_ptr<MatchResul
     // Milan path: check platform intrinsics
     if (!supportL12btBf16) {
         FUSION_PASS_CHECK(!CheckPlatformIntrinsics(platformInfo),
-                          OPS_LOG_I(kPassName, "matmul To gemmOp does not support in this platform."),
-                          return false);
+                          OPS_LOG_I(kPassName, "matmul To gemmOp does not support in this platform."), return false);
     }
 
     // Get captured nodes
