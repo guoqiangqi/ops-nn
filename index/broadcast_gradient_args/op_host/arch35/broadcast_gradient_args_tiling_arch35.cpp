@@ -31,7 +31,7 @@ constexpr int64_t IN_OUT_NODE_NUM = 4;
 constexpr int64_t FLAG_NODE_NUM = 4;
 class BroadcastGradientArgsTilingImpl {
 public:
-    explicit BroadcastGradientArgsTilingImpl(gert::TilingContext* context) : context_(context){};
+    explicit BroadcastGradientArgsTilingImpl(gert::TilingContext* context) : context_(context) {};
 
     ge::graphStatus Init()
     {
@@ -42,12 +42,14 @@ public:
                         return ge::GRAPH_FAILED);
             coreNum_ = compileInfoPtr->coreNum;
             ubSize_ = compileInfoPtr->ubSize;
+            sysWorkspaceSize_ = compileInfoPtr->sysWorkspaceSize;
         } else {
             auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
             coreNum_ = ascendcPlatform.GetCoreNumAiv();
             uint64_t ubSize = 0;
             ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
             ubSize_ = ubSize;
+            sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
         }
         return ge::GRAPH_SUCCESS;
     }
@@ -99,6 +101,8 @@ public:
         tiling_data_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
         context_->GetRawTilingData()->SetDataSize(tiling_data_.GetDataSize());
         context_->SetBlockDim(1);
+        size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+        currentWorkspace[0] = sysWorkspaceSize_;
         OP_LOGD(context_->GetNodeName(), "Tiling: x1Len=%ld, x2Len=%ld, maxRank=%ld, ubMaxRank=%ld",
                 tiling_data_.get_x1Len(), tiling_data_.get_x2Len(), tiling_data_.get_maxRank(),
                 tiling_data_.get_ubMaxRank());
@@ -113,6 +117,7 @@ private:
     BroadcastGradientArgsTilingData tiling_data_;
     int64_t ubSize_ = 0;
     int64_t coreNum_ = 0;
+    size_t sysWorkspaceSize_ = 0;
 };
 
 // ########################################################################
@@ -150,6 +155,7 @@ ge::graphStatus TilingPrepare4BroadcastGradientArgs(gert::TilingParseContext* co
     compileInfo->ubSize = ubSize;
     OP_CHECK_IF(compileInfo->ubSize <= 0, OP_LOGE(context->GetNodeName(), "ubSize must be greater than 0."),
                 return ge::GRAPH_FAILED);
+    compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_LOGD(context->GetNodeName(), "coreNum: %ld, ubSize: %ld", compileInfo->coreNum, compileInfo->ubSize);
     OP_LOGD(context->GetNodeName(), "TilingPrepare4BroadcastGradientArgs success.");
     return ge::GRAPH_SUCCESS;
