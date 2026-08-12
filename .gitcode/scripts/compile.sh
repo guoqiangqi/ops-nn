@@ -51,7 +51,6 @@ case "${task_name}" in
             echo "not need build monitor"
             mkdir build_out
             touch build_out/cann-ops-nn_linux-x86_64.run
-            exit 0
         fi
         ;;
     X86_monitor_910c)
@@ -62,7 +61,6 @@ case "${task_name}" in
             echo "not need build monitor"
             mkdir build_out
             touch build_out/cann-ops-nn_linux-x86_64.run
-            exit 0
         fi
         ;;
     X86_monitor_950)
@@ -73,7 +71,6 @@ case "${task_name}" in
             echo "not need build monitor"
             mkdir build_out
             touch build_out/cann-ops-nn_linux-x86_64.run
-            exit 0
         fi
         ;;
     Compile_Ascend_X86_950*)
