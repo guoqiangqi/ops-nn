@@ -20,6 +20,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "graph/types.h"
+#include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/extended_kernel_context.h"
 #include "../../op_kernel/arch35/mvn_v2_tiling_data.h"
 #include "../../op_kernel/arch35/mvn_v2_struct.h"
