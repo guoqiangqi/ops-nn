@@ -4,52 +4,24 @@
 
 ## 产品支持情况
 
-<table>
-  <thead>
-    <tr>
-      <th>产品</th>
-      <th>是否支持</th>
-    </tr>
-  </thead>
-  <tbody>
-    <!-- npu="950" id1 -->
-    <tr>
-      <td><term>Ascend 950PR/Ascend 950DT</term></td>
-      <td>支持</td>
-    </tr>
-    <!-- end id1 -->
-    <!-- npu="A3" id2 -->
-    <tr>
-      <td><term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></td>
-      <td>支持</td>
-    </tr>
-    <!-- end id2 -->
-    <!-- npu="910b" id3 -->
-    <tr>
-      <td><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term></td>
-      <td>支持</td>
-    </tr>
-    <!-- end id3 -->
-    <!-- npu="310b" id4 -->
-    <tr>
-      <td><term>Atlas 200I/500 A2 推理产品</term></td>
-      <td>不支持</td>
-    </tr>
-    <!-- end id4 -->
-    <!-- npu="310p" id5 -->
-    <tr>
-      <td><term>Atlas 推理系列产品</term></td>
-      <td>不支持</td>
-    </tr>
-    <!-- end id5 -->
-    <!-- npu="910" id6 -->
-    <tr>
-      <td><term>Atlas 训练系列产品</term></td>
-      <td>不支持</td>
-    </tr>
-    <!-- end id6 -->
-  </tbody>
-</table>
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
