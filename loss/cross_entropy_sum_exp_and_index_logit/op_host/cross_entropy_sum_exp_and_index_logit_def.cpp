@@ -9,16 +9,16 @@
  */
 
 /*!
- * \file cross_entropy_sumexp_and_index_logit_def.cpp
+ * \file cross_entropy_sum_exp_and_index_logit_def.cpp
  * \brief A5 (ascend950) op def — vocab 并行 CrossEntropy 本地计算融合算子
  */
 #include "register/op_def_registry.h"
 
 namespace ops {
 
-class CrossEntropySumexpAndIndexLogit : public OpDef {
+class CrossEntropySumExpAndIndexLogit : public OpDef {
 public:
-    explicit CrossEntropySumexpAndIndexLogit(const char *name) : OpDef(name)
+    explicit CrossEntropySumExpAndIndexLogit(const char *name) : OpDef(name)
     {
         this->Input("vocab_parallel_logits")
             .ParamType(REQUIRED)
@@ -84,6 +84,6 @@ public:
     }
 };
 
-OP_ADD(CrossEntropySumexpAndIndexLogit);
+OP_ADD(CrossEntropySumExpAndIndexLogit);
 
 }  // namespace ops

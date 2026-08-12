@@ -1,4 +1,4 @@
-# CrossEntropySumexpAndIndexLogit
+# CrossEntropySumExpAndIndexLogit
 
 | 产品 | 是否支持 |
 |:----------------------------|:-----------:|
@@ -39,7 +39,7 @@
 ## 函数原型
 
 ```
-torch.ops.custom.npu_cross_entropy_sumexp_and_index_logit(vocab_parallel_logits, target, global_logits_max, vocab_start_index, vocab_end_index) -> (Tensor, Tensor, Tensor, Tensor, Tensor)
+torch.ops.custom.npu_cross_entropy_sum_exp_and_index_logit(vocab_parallel_logits, target, global_logits_max, vocab_start_index, vocab_end_index) -> (Tensor, Tensor, Tensor, Tensor, Tensor)
 ```
 
 ## 参数说明

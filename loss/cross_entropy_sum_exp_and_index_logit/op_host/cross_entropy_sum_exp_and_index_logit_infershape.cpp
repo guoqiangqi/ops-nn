@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file cross_entropy_sumexp_and_index_logit_infershape.cpp
- * \brief CrossEntropySumexpAndIndexLogit shape / dtype inference.
+ * \file cross_entropy_sum_exp_and_index_logit_infershape.cpp
+ * \brief CrossEntropySumExpAndIndexLogit shape / dtype inference.
  *
  * - predicted_logits / sum_exp_logits / target_offset / target_mask 的 shape 与 target 相同
  *   （即 vocab_parallel_logits.shape[:-1]）。
@@ -40,7 +40,7 @@ constexpr size_t OUTPUT_TARGET_MASK = 4;
 constexpr size_t OUTPUT_NUM = 5;
 } // namespace
 
-static ge::graphStatus InferShape4CrossEntropySumexpAndIndexLogit(gert::InferShapeContext* context)
+static ge::graphStatus InferShape4CrossEntropySumExpAndIndexLogit(gert::InferShapeContext* context)
 {
     // vocab_parallel_logits 与 target 的 shape 分别作为两类输出的 shape 来源。
     const gert::Shape* logitsShape = context->GetInputShape(INPUT_LOGITS);
@@ -64,7 +64,7 @@ static ge::graphStatus InferShape4CrossEntropySumexpAndIndexLogit(gert::InferSha
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4CrossEntropySumexpAndIndexLogit(gert::InferDataTypeContext* context)
+static ge::graphStatus InferDataType4CrossEntropySumExpAndIndexLogit(gert::InferDataTypeContext* context)
 {
     // predicted_logits / sum_exp_logits / exp_logits 固定 float32，target_offset / target_mask 固定 int32。
     context->SetOutputDataType(OUTPUT_PREDICTED_LOGITS, ge::DT_FLOAT);
@@ -75,8 +75,8 @@ static ge::graphStatus InferDataType4CrossEntropySumexpAndIndexLogit(gert::Infer
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(CrossEntropySumexpAndIndexLogit)
-    .InferShape(InferShape4CrossEntropySumexpAndIndexLogit)
-    .InferDataType(InferDataType4CrossEntropySumexpAndIndexLogit);
+IMPL_OP_INFERSHAPE(CrossEntropySumExpAndIndexLogit)
+    .InferShape(InferShape4CrossEntropySumExpAndIndexLogit)
+    .InferDataType(InferDataType4CrossEntropySumExpAndIndexLogit);
 
 } // namespace ops

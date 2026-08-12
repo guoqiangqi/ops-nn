@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file cross_entropy_sumexp_and_index_logit_proto.h
+ * \file cross_entropy_sum_exp_and_index_logit_proto.h
  * \brief
  */
 
-#ifndef OPS_LOSS_CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_PROTO_H_
-#define OPS_LOSS_CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_PROTO_H_
+#ifndef OPS_LOSS_CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_PROTO_H_
+#define OPS_LOSS_CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_PROTO_H_
 
 #include "graph/operator_reg.h"
 
@@ -63,7 +63,7 @@ namespace ge {
 * @li Intermediate computation is always performed in float32, so a bfloat16 input is promoted automatically.
 * @li This operator is used for training only.
 */
-REG_OP(CrossEntropySumexpAndIndexLogit)
+REG_OP(CrossEntropySumExpAndIndexLogit)
     .INPUT(vocab_parallel_logits, TensorType({DT_FLOAT, DT_BF16}))
     .INPUT(target, TensorType({DT_INT32}))
     .INPUT(global_logits_max, TensorType({DT_FLOAT, DT_BF16}))
@@ -74,8 +74,8 @@ REG_OP(CrossEntropySumexpAndIndexLogit)
     .OUTPUT(target_mask, TensorType({DT_INT32}))
     .REQUIRED_ATTR(vocab_start_index, Int)
     .REQUIRED_ATTR(vocab_end_index, Int)
-    .OP_END_FACTORY_REG(CrossEntropySumexpAndIndexLogit)
+    .OP_END_FACTORY_REG(CrossEntropySumExpAndIndexLogit)
 
 } // namespace ge
 
-#endif // OPS_LOSS_CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_PROTO_H_
+#endif // OPS_LOSS_CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_PROTO_H_
