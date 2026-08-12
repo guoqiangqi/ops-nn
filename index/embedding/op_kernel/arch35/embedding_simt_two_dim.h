@@ -61,6 +61,8 @@ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND_TWO_DIM) inline void EmbeddingSimtTwoDim<X_
     INDEX_SIZE_T innerSize, INDEX_SIZE_T gatherDimSize, __gm__ X_T* x, __gm__ INDICES_T* indices,
     __gm__ volatile X_T* y, INDEX_SIZE_T gatherSize)
 {
+    INDICES_T gatherFlag = -1;
+    INDICES_T indiceFlag = -1;
     for (INDEX_SIZE_T index = static_cast<INDEX_SIZE_T>(threadIdx.x); index < currentCoreElements;
          index += static_cast<INDEX_SIZE_T>(blockDim.x)) {
         INDEX_SIZE_T yIndex = yIndexBase + index;
@@ -68,13 +70,22 @@ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND_TWO_DIM) inline void EmbeddingSimtTwoDim<X_
         INDEX_SIZE_T innerI = yIndex - gatherI * innerSize;
 
         INDICES_T indicesValue = indices[gatherI];
-        // if ((gatherI >= gatherSize) || (gatherI < 0)) {
-        //     continue;
-        // }
+        if ((gatherI >= gatherSize) || (gatherI < 0)) {
+            gatherFlag = gatherI;
+            break;
+        }
         INDEX_SIZE_T indicesValueI = static_cast<INDEX_SIZE_T>(indicesValue);
         INDEX_SIZE_T xIndex = indicesValueI * innerSize + innerI;
-        assert(((gatherI < gatherSize) && (gatherI >= 0)) || ((indicesValueI < gatherDimSize) && (indicesValueI >= 0)));
+
+        if ((indicesValueI >= gatherDimSize) || (indicesValueI < 0)) {
+            indiceFlag = indicesValueI;
+            break;
+        }
+
         y[yIndex] = x[xIndex];
+    }
+    if (gatherFlag || indiceFlag) {
+        assert(((gatherFlag < gatherSize) && (gatherFlag >= 0)) && ((indiceFlag < gatherDimSize) && (indiceFlag >= 0)));
     }
 }
 
