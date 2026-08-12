@@ -226,7 +226,7 @@ ge::graphStatus KlDivTargetLossGradTiling::DoOpTiling()
         }
         broadcastLabelShape.SetDim(i, (selfDim > targetDim) ? selfDim : targetDim);
     }
-    this->reductionCof_ = CalcReductionCof(broadcastLabelShape);
+    this->reducationCof_ = CalcReductionCof(broadcastLabelShape);
 
     OP_CHECK_IF(this->reducationCof_ < 0.0f, OP_LOGE(context_->GetNodeName(), "reducationCof must > 0"),
                 return ge::GRAPH_FAILED);

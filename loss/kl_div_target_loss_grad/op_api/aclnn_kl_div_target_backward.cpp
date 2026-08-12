@@ -241,7 +241,7 @@ static const aclTensor* ComputeGradForKlDiv(const aclTensor* targetBroadcast, co
         // auto gradMulTarget = l0op::Mul(gradOutputCasted, targetBroadcast, executor);
         // auto gradMulTargetDivTarget = l0op::Div(gradMulTarget, targetBroadcast, executor);
         // grad = l0op::Add(logSubGrad, gradMulTargetDivTarget, executor);
-        grad = l0op::Add(logSubGrad, gradOutputCasted, executor)
+        grad = l0op::Add(logSubGrad, gradOutputCasted, executor);
     } else {
         auto targetExp = l0op::Exp(targetBroadcast, executor);
         auto targetSubSelf = l0op::Sub(targetBroadcast, selfCasted, executor);
