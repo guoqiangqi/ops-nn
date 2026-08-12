@@ -58,27 +58,22 @@ $$
 
 ## 编译与验证
 
-### 编译算子并安装
-
 ```bash
-bash build.sh --pkg --soc=ascend950 --ops=mvn_v2 -j16
-bash build_out/cann-ops-nn-custom_linux-x86_64.run --install-path=/home/ylj/Ascend_mvn_v2
-```
+# 编译算子并安装，如果已安装可跳过
+bash build.sh --pkg --soc=ascend950 --ops=${op_name} -j16
+bash build_out/cann-ops-nn-custom_linux-x86_64.run --install-path=/home/ylj/Ascend_cdist_grad
 
-### example验证
+# example验证
+## aclnn example
+bash build.sh --run_example ${op_name} eager cust --vendor_name=custom --soc=ascend950
+## geir example
+bash build.sh --run_example ${op_name} graph cust --vendor_name=custom --soc=ascend950
 
-```bash
-# GEIR图模式
-bash build.sh --run_example mvn_v2 graph cust --vendor_name=custom --soc=ascend950
-```
-
-### UT验证
-
-```bash
-# op_host UT（InferShape + Tiling）
-bash build.sh --ophost -u --ops=mvn_v2 --soc=ascend950
-# op_kernel UT
-bash build.sh -u --opkernel --ops=mvn_v2 --soc=ascend950
+# UT验证
+## ophost
+bash build.sh --ophost -u --ops=${op_name} --soc=ascend950
+## op_kernel
+bash build.sh -u --opkernel --ops=${op_name} --soc=ascend950
 ```
 
 ## 参考资源
