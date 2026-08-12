@@ -172,6 +172,14 @@ uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreMWithBuffering(uint64
     uint64_t bestSingleCoreM = SelectSmallKernelCoreM(
         hwI, batchDepth, coreNum, m0,
         std::min({maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF)}));
+    bool hasGroupChannelWiseData = runInfo_.groups > 1 &&
+                                   (hasBiasFlag_ ||
+                                    (hasScaleFlag_ &&
+                                     runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)));
+    if (hasGroupChannelWiseData) {
+        enableA1Db_ = false;
+        return bestSingleCoreM;
+    }
     uint64_t baseMCnt = Ops::Base::CeilDiv(hwI, bestSingleCoreM);
     uint64_t baseTotalCnt = batchDepth * baseMCnt;
     uint64_t baseUsedCoreNum = std::min(baseTotalCnt, coreNum);
@@ -373,16 +381,21 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelGroupProfile() const
     if (runInfo_.groups == 1) {
         return true;
     }
-    const auto* filterDesc = context_->GetInputDesc(FILTER_INDEX);
-    const auto* dedyDesc = context_->GetInputDesc(OUTPUT_BP_INDEX);
-    const auto* yDesc = context_->GetOutputDesc(Y_INDEX);
-    if (filterDesc == nullptr || dedyDesc == nullptr || yDesc == nullptr) {
+    if (runInfo_.filterFormat != ge::FORMAT_NDHWC) {
         return false;
     }
-    return opType_ == optiling::OpTypeV2::kConv3DBackpropInputV2 && runInfo_.filterFormat == ge::FORMAT_NDHWC &&
-           filterDesc->GetDataType() == ge::DT_FLOAT16 && dedyDesc->GetDataType() == ge::DT_FLOAT16 &&
-           yDesc->GetDataType() == ge::DT_FLOAT16 && !hasBiasFlag_ && !hasScaleFlag_ &&
-           runInfo_.quantMode == static_cast<uint8_t>(QuantMode::NO_QUANT);
+
+    bool isFp16 = runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
+                  runInfo_.b_dtype_bytes == ge::GetSizeByDataType(ge::DT_FLOAT16);
+    if (isFp16) {
+        return true;
+    }
+
+    bool isA8W8 = runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8) &&
+                  runInfo_.b_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8);
+    bool isA16W8 = runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
+                   runInfo_.b_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8);
+    return runInfo_.enlarge == 1 && (isA8W8 || isA16W8);
 }
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelPadding() const
@@ -475,7 +488,7 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
         (compileInfo->npuArch != NpuArch::DAV_3510 && !IsSocVersionFuse(context_))) {
         return false;
     }
-    // group>1 仅准入 FP16 NDHWC，group=1 保持原有范围。
+    // group>1 按 FP16、A8W8、A16W8 profile 准入。
     if (!HasSupportedSmallKernelDimensions() || !HasSupportedSmallKernelFormats() ||
         !HasSupportedSmallKernelGroupProfile() || !HasSupportedSmallKernelPadding() ||
         !HasSmallKernelComputationBudget()) {

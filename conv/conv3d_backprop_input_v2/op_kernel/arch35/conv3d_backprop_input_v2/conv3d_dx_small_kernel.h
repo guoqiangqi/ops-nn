@@ -476,6 +476,9 @@ private:
             LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
             LoadWeightL1Group(b1, groupIdx);
         }
+        uint32_t nStart = groupIdx * tiling_->cinG;
+        uint32_t curN = min(tiling_->cinG, tiling_->cin - nStart);
+        LoadBiasScaleL1(nStart, curN);
     }
 
     __aicore__ inline void CalSmallBlockGroupCore(uint32_t batchIdx, uint32_t groupIdx, uint32_t mIdx,
@@ -504,6 +507,7 @@ private:
             CrossCoreWaitFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_MTE1>(
                 Convolution3DBackpropFunc::FLAG_MTE1_ID_1);
         }
+        PrepareSmallBlockChannelWise(curN);
         WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
         CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, curMAlign, computeN, curN, a1EventId,
                           needReuseA1);
