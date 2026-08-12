@@ -30,18 +30,6 @@ def _infer_output_shape(x: torch.Tensor, x2: torch.Tensor):
     return (*batch_shape, x.shape[-2], x2.shape[-1])
 
 
-def _check_optional_scale(scale: Optional[torch.Tensor], name: str):
-    if scale is None:
-        return
-    torch._check(
-        scale.dtype in (torch.float32, torch.float16, torch.bfloat16),
-        lambda: f"{name} must be float32, float16 or bfloat16",
-    )
-    torch._check(
-        scale.numel() == 1, lambda: f"{name} must be a scalar or one-element tensor"
-    )
-
-
 def _check_fused_matmul_inputs(x, x2, x3, fused_op_type):
     torch._check(x.dtype == x2.dtype, lambda: "x and x2 must have the same dtype")
     if fused_op_type in ("add", "mul"):
@@ -76,8 +64,6 @@ class FusedMatmulOpBuilder(OpBuilder):
             fused_op_type="",
         ):
             _check_fused_matmul_inputs(x, x2, x3, fused_op_type)
-            _check_optional_scale(alpha, "alpha")
-            _check_optional_scale(beta, "beta")
             output_dtype = torch.float32 if fused_op_type == "16cast32" else x.dtype
             return x.new_empty(_infer_output_shape(x, x2), dtype=output_dtype)
 
@@ -98,7 +84,5 @@ def fused_matmul(
     fused_op_type: str = "",
 ) -> torch.Tensor:
     _check_fused_matmul_inputs(x, x2, x3, fused_op_type)
-    _check_optional_scale(alpha, "alpha")
-    _check_optional_scale(beta, "beta")
     op_module = fused_matmul_builder.load()
     return op_module.fused_matmul(x, x2, bias, x3, alpha, beta, fused_op_type)

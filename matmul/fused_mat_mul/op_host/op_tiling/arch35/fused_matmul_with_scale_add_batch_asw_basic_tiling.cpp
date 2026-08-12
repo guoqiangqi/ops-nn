@@ -49,14 +49,14 @@ bool IsSupported16BitNdInput(const gert::TilingContext* context, size_t index)
 
 } // namespace
 
-bool FusedMatMulWithScaleAddBatchAswBasicTiling::CheckOptionalScalar(size_t index) const
+bool FusedMatMulWithScaleAddBatchAswBasicTiling::CheckOptionalScalar(size_t index, ge::DataType dataType) const
 {
     const auto* desc = context_->GetOptionalInputDesc(index);
     const auto* shape = context_->GetOptionalInputShape(index);
     if (desc == nullptr && shape == nullptr) {
         return true;
     }
-    if (desc == nullptr || shape == nullptr || desc->GetDataType() != ge::DT_FLOAT ||
+    if (desc == nullptr || shape == nullptr || desc->GetDataType() != dataType ||
         desc->GetStorageFormat() != ge::FORMAT_ND) {
         return false;
     }
@@ -114,7 +114,7 @@ bool FusedMatMulWithScaleAddBatchAswBasicTiling::IsCapable()
         return false;
     }
 
-    return CheckOptionalScalar(ALPHA_INDEX) && CheckOptionalScalar(BETA_INDEX);
+    return CheckOptionalScalar(ALPHA_INDEX, args_.aType) && CheckOptionalScalar(BETA_INDEX, args_.aType);
 }
 
 uint64_t FusedMatMulWithScaleAddBatchAswBasicTiling::GetTilingKey() const
