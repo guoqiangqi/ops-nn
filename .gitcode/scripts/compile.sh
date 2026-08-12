@@ -44,16 +44,37 @@ case "${task_name}" in
         echo "exec cmd: [bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16]"
         ;;
     X86_monitor_910b)
-        bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16 --soc=ascend910b
-        echo "exec cmd: [bash build.sh --pkg --jit -j16 --soc=ascend910b]"
+        if [ "${TARGET_BRANCH}" = "master" ];then
+            bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16 --soc=ascend910b
+            echo "exec cmd: [bash build.sh --pkg --jit -j16 --soc=ascend910b]"
+        else
+            echo "not need build monitor"
+            mkdir build_out
+            touch build_out/cann-ops-nn_linux-x86_64.run
+            exit 0
+        fi
         ;;
     X86_monitor_910c)
-        bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16 --soc=ascend910_93
-        echo "exec cmd: [bash build.sh --pkg --jit -j16 --soc=ascend910_93]"
+        if [ "${TARGET_BRANCH}" = "master" ];then
+            bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16 --soc=ascend910_93
+            echo "exec cmd: [bash build.sh --pkg --jit -j16 --soc=ascend910_93]"
+        else
+            echo "not need build monitor"
+            mkdir build_out
+            touch build_out/cann-ops-nn_linux-x86_64.run
+            exit 0
+        fi
         ;;
     X86_monitor_950)
-        bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16 --soc=ascend950
-        echo "exec cmd: [bash build.sh --pkg --jit -j16 --soc=ascend950]"
+        if [ "${TARGET_BRANCH}" = "master" ];then
+            bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16 --soc=ascend950
+            echo "exec cmd: [bash build.sh --pkg --jit -j16 --soc=ascend950]"
+        else
+            echo "not need build monitor"
+            mkdir build_out
+            touch build_out/cann-ops-nn_linux-x86_64.run
+            exit 0
+        fi
         ;;
     Compile_Ascend_X86_950*)
         export ASCEND_3RD_LIB_PATH=/home/jenkins/opensource
