@@ -11,37 +11,56 @@
 # ----------------------------------------------------------------------------
 
 import numpy as np
-import torch
+import tensorflow as tf
+
+__spec__ = {"mvnv2": "MvnV2TestSpec"}
 
 
 def mvn_v2_golden(x, eps, axes):
-    """MvnV2 golden: y = (x - mean) / (sqrt(var) + eps)
+    """MVNV2 golden: y = (x - mean) / (sqrt(var) + eps)
 
     Args:
-        x: input tensor (numpy array or torch tensor), 4-D NCHW
+        x: input tensor (numpy array or TensorFlow tensor), 1-D to 8-D ND
         eps: numerical stability constant (float >= 0), added to std (not var)
         axes: reduction axes (list of int), default [0, 2, 3]
 
     Returns:
         y: output tensor, same shape and dtype as x
     """
-    if isinstance(x, np.ndarray):
-        x_torch = torch.from_numpy(x)
-    else:
-        x_torch = x
-
-    orig_dtype = x_torch.dtype
+    return_numpy = isinstance(x, np.ndarray)
+    x_tensor = tf.convert_to_tensor(x)
+    orig_dtype = x_tensor.dtype
 
     if axes is None:
         axes = [0, 2, 3]
 
-    x_fp32 = x_torch.to(torch.float32)
+    compute_dtype = tf.float64 if orig_dtype == tf.float32 else tf.float32
+    x_compute = tf.cast(x_tensor, compute_dtype)
+    mean = tf.reduce_mean(x_compute, axis=axes, keepdims=True)
+    var = tf.reduce_mean(tf.square(x_compute - mean), axis=axes, keepdims=True)
+    y_compute = (x_compute - mean) / (tf.sqrt(var) + tf.cast(eps, compute_dtype))
 
-    keepdim = True
-    mean = x_fp32.mean(dim=axes, keepdim=keepdim)
-    var = ((x_fp32 - mean) ** 2).mean(dim=axes, keepdim=keepdim)
-    std = torch.sqrt(var)
-    y_fp32 = (x_fp32 - mean) / (std + eps)
+    y = tf.cast(y_compute, orig_dtype)
+    return y.numpy() if return_numpy else y
 
-    y = y_fp32.to(orig_dtype)
-    return y.numpy() if isinstance(x, np.ndarray) else y
+
+def mvn_v2_tensorflow(x, eps=1.0e-9, axes=None, **kwargs):
+    del kwargs
+    if axes is None:
+        axes = [axis for axis in (0, 2, 3) if axis < len(x.shape)]
+    return [mvn_v2_golden(x, eps, axes)]
+
+
+class MvnV2TestSpec:
+    @staticmethod
+    def golden(x, eps=1.0e-9, axes=None, **kwargs):
+        del kwargs
+        if axes is None:
+            axes = [axis for axis in (0, 2, 3) if axis < x.ndim]
+        return [mvn_v2_golden(x, eps, axes)]
+
+    third_party = {"tf": mvn_v2_tensorflow}
+    tolerance = {
+        "float16": {"standard": "stat_rel_err", "threshold": 1.0e-3},
+        "float32": {"standard": "stat_rel_err", "threshold": 1.0e-4},
+    }

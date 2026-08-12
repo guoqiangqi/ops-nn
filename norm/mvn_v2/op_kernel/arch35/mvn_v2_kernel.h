@@ -36,7 +36,7 @@ class Mvnv2Kernel {
     static constexpr uint32_t VL_F32 = AscendC::GetVecLen() / sizeof(F);
 
     AscendC::TPipe pipe_;
-    const MvnV2TilingData* td_ = nullptr;
+    const MVNV2TilingData* td_ = nullptr;
     AscendC::GlobalTensor<D_T> gmX_;
     AscendC::GlobalTensor<D_T> gmY_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> preBuf_;
@@ -91,7 +91,7 @@ class Mvnv2Kernel {
     int64_t tmpBufBytes_ = 0;
 
 public:
-    __aicore__ inline void Init(__gm__ uint8_t* x, __gm__ uint8_t* y, const MvnV2TilingData* td,
+    __aicore__ inline void Init(__gm__ uint8_t* x, __gm__ uint8_t* y, const MVNV2TilingData* td,
                                 __gm__ uint8_t* /*workspace*/)
     {
         td_ = td;
@@ -290,7 +290,7 @@ private:
         ext.blockLen = static_cast<uint32_t>(elems * sizeof(D_T));
         ext.srcStride = 0;
         ext.dstStride = 0;
-        AscendC::DataCopyPadExtParams<D_T> padParams;
+        AscendC::DataCopyPadExtParams<D_T> padParams{false, 0, 0, 0};
         AscendC::DataCopyPad(pre[0], gmX_[gmOff], ext, padParams);
     }
 
@@ -317,14 +317,37 @@ private:
         }
     }
 
-    __aicore__ inline void ReduceSumR(int64_t rLen)
+    __aicore__ inline F ReduceSumR(int64_t rLen)
     {
         AscendC::LocalTensor<F> src = tmpBuf0_.Get<F>();
         AscendC::LocalTensor<F> dst = tmpBuf1_.Get<F>();
+        if (rLen == 1) {
+            AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+            return src.GetValue(0);
+        }
         constexpr int64_t alignElem = 32 / sizeof(F);
         int64_t rLenPadded = ((rLen + alignElem - 1) / alignElem) * alignElem;
         uint32_t sh[2] = {1, static_cast<uint32_t>(rLenPadded)};
         AscendC::ReduceSum<F, AscendC::Pattern::Reduce::AR, true>(dst, src, sh, true);
+        AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+        return dst.GetValue(0);
+    }
+
+    __aicore__ inline F ReduceMaxAbsR(int64_t rLen)
+    {
+        AscendC::LocalTensor<F> src = tmpBuf0_.Get<F>();
+        AscendC::LocalTensor<F> dst = tmpBuf1_.Get<F>();
+        AscendC::Abs(src, src, static_cast<int32_t>(rLen));
+        AscendC::PipeBarrier<PIPE_V>();
+        constexpr int64_t alignElem = 32 / sizeof(F);
+        int64_t rLenPadded = ((rLen + alignElem - 1) / alignElem) * alignElem;
+        uint32_t sh[2] = {1, static_cast<uint32_t>(rLenPadded)};
+        AscendC::ReduceMax<F, AscendC::Pattern::Reduce::AR, true>(dst, src, sh, true);
+        AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+        return dst.GetValue(0);
     }
 
     __aicore__ inline void ZeroPadTmpBuf0(int64_t rLen)
@@ -332,34 +355,15 @@ private:
         constexpr int64_t alignElem = 32 / sizeof(F);
         int64_t rLenPadded = ((rLen + alignElem - 1) / alignElem) * alignElem;
         AscendC::Duplicate(tmpBuf0_.Get<F>(), (F)0.0f, rLenPadded);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void BroadcastScalar(int64_t scalarOff, int64_t rLen)
+    __aicore__ inline void KahanAccumulateScalar(F value, F& acc, F& comp)
     {
-        AscendC::LocalTensor<F> src = cacheBuf_.Get<F>();
-        AscendC::LocalTensor<F> dst = tmpBuf1_.Get<F>();
-        uint32_t dstShape[1] = {static_cast<uint32_t>(rLen)};
-        uint32_t srcShape[1] = {1};
-        AscendC::Broadcast<F, 1, 0>(dst[0], src[scalarOff], dstShape, srcShape);
-    }
-
-    __aicore__ inline void KahanAccumulate(int64_t accOff, int64_t compOff)
-    {
-        AscendC::LocalTensor<F> cache = cacheBuf_.Get<F>();
-        AscendC::LocalTensor<F> tmp = tmpBuf1_.Get<F>();
-        constexpr int64_t Y_OFF = 32, T_OFF = 40, TM_OFF = 48;
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::Sub(cache[Y_OFF], tmp[0], cache[compOff], (int64_t)1);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::Add(cache[T_OFF], cache[accOff], cache[Y_OFF], (int64_t)1);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::Sub(cache[TM_OFF], cache[T_OFF], cache[accOff], (int64_t)1);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::Sub(cache[compOff], cache[TM_OFF], cache[Y_OFF], (int64_t)1);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::Adds(cache[accOff], cache[T_OFF], (F)0.0f, (int64_t)1);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        F y = value - comp;
+        F t = acc + y;
+        comp = (t - acc) - y;
+        acc = t;
     }
 
     // Cast tmpBuf0 (fp32) → preBuf (D_T), rLen elements.
@@ -375,113 +379,210 @@ private:
     }
 
     // Process one R block: CopyIn → Cast → (optional SubSquare) → ReduceSum → Kahan
-    __aicore__ inline void ProcessRBlockPass1(int64_t gmOff, int64_t blockElems)
+    __aicore__ inline F ProcessRBlockScale(int64_t gmOff, int64_t blockElems)
     {
         CopyInBlock(gmOff, blockElems);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         ZeroPadTmpBuf0(blockElems);
         CastInToF32(blockElems);
-        ReduceSumR(blockElems);
-        KahanAccumulate(0, 24); // ACC_OFF=0, COMP_OFF=24
+        AscendC::PipeBarrier<PIPE_V>();
+        return ReduceMaxAbsR(blockElems);
     }
 
-    __aicore__ inline void ProcessRBlockPass2(int64_t gmOff, int64_t blockElems)
+    __aicore__ inline F ProcessRBlockPass1(int64_t gmOff, int64_t blockElems, F invScale)
     {
         CopyInBlock(gmOff, blockElems);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         ZeroPadTmpBuf0(blockElems);
         CastInToF32(blockElems);
-        BroadcastScalar(8, blockElems); // MEAN_OFF=8
+        if (invScale != 1.0f) {
+            AscendC::Muls(tmpBuf0_.Get<F>(), tmpBuf0_.Get<F>(), invScale, static_cast<int32_t>(blockElems));
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+        return ReduceSumR(blockElems);
+    }
+
+    __aicore__ inline F ProcessRBlockCorrection(int64_t gmOff, int64_t blockElems, F invScale, F mean, F meanLow)
+    {
+        CopyInBlock(gmOff, blockElems);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+        ZeroPadTmpBuf0(blockElems);
+        CastInToF32(blockElems);
+        if (invScale != 1.0f) {
+            AscendC::Muls(tmpBuf0_.Get<F>(), tmpBuf0_.Get<F>(), invScale, static_cast<int32_t>(blockElems));
+        }
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+        AscendC::Duplicate(tmpBuf1_.Get<F>(), mean, blockElems);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Sub(tmpBuf0_.Get<F>(), tmpBuf0_.Get<F>(), tmpBuf1_.Get<F>(), static_cast<int64_t>(blockElems));
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Duplicate(tmpBuf1_.Get<F>(), meanLow, blockElems);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Sub(tmpBuf0_.Get<F>(), tmpBuf0_.Get<F>(), tmpBuf1_.Get<F>(), static_cast<int64_t>(blockElems));
+        AscendC::PipeBarrier<PIPE_V>();
+        return ReduceSumR(blockElems);
+    }
+
+    __aicore__ inline F ProcessRBlockPass2(int64_t gmOff, int64_t blockElems, F invScale, F mean, F meanLow)
+    {
+        CopyInBlock(gmOff, blockElems);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+        ZeroPadTmpBuf0(blockElems);
+        CastInToF32(blockElems);
+        if (invScale != 1.0f) {
+            AscendC::Muls(tmpBuf0_.Get<F>(), tmpBuf0_.Get<F>(), invScale, static_cast<int32_t>(blockElems));
+        }
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+        AscendC::Duplicate(tmpBuf1_.Get<F>(), mean, blockElems);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Sub(tmpBuf0_.Get<F>(), tmpBuf0_.Get<F>(), tmpBuf1_.Get<F>(), static_cast<int64_t>(blockElems));
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Duplicate(tmpBuf1_.Get<F>(), meanLow, blockElems);
+        AscendC::PipeBarrier<PIPE_V>();
         uint16_t rep = static_cast<uint16_t>(
             AscendC::CeilDivision(static_cast<int64_t>(blockElems), static_cast<int64_t>(VL_F32)));
         asc_vf_call<Mvnv2SubSquareVf<F>>(
             (__ubuf__ F*)tmpBuf0_.Get<F>().GetPhyAddr(), (__ubuf__ F*)tmpBuf0_.Get<F>().GetPhyAddr(),
             (__ubuf__ F*)tmpBuf1_.Get<F>().GetPhyAddr(), static_cast<uint32_t>(blockElems), VL_F32, rep);
-        ReduceSumR(blockElems);
-        KahanAccumulate(0, 24);
+        AscendC::PipeBarrier<PIPE_V>();
+        return ReduceSumR(blockElems);
     }
 
-    __aicore__ inline void ProcessRBlockPost(int64_t gmOff, int64_t blockElems, bool isConst, int64_t meanOff,
-                                             int64_t stdEpsOff)
+    __aicore__ inline void ProcessRBlockPost(int64_t gmOff, int64_t blockElems, bool isConst, F invScale, F mean,
+                                             F meanLow, F stdEps)
     {
         CopyInBlock(gmOff, blockElems);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         ZeroPadTmpBuf0(blockElems);
         CastInToF32(blockElems);
+        if (invScale != 1.0f) {
+            AscendC::Muls(tmpBuf0_.Get<F>(), tmpBuf0_.Get<F>(), invScale, static_cast<int32_t>(blockElems));
+            AscendC::PipeBarrier<PIPE_V>();
+        }
 
         if (isConst && eps_ != 0.0f) {
             AscendC::Duplicate(tmpBuf0_.Get<F>(), (F)0.0f, static_cast<int64_t>(blockElems));
-            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::PipeBarrier<PIPE_V>();
         } else {
             // Normal path: compute (x - mean) / (std + eps).
-            BroadcastScalar(meanOff, blockElems);
+            AscendC::Duplicate(tmpBuf1_.Get<F>(), mean + meanLow, blockElems);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Sub(tmpBuf0_.Get<F>(), tmpBuf0_.Get<F>(), tmpBuf1_.Get<F>(), static_cast<int64_t>(blockElems));
-            BroadcastScalar(stdEpsOff, blockElems);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Duplicate(tmpBuf1_.Get<F>(), stdEps, blockElems);
+            AscendC::PipeBarrier<PIPE_V>();
             uint16_t rep = static_cast<uint16_t>(
                 AscendC::CeilDivision(static_cast<int64_t>(blockElems), static_cast<int64_t>(VL_F32)));
             asc_vf_call<Mvnv2DivVf<F>>(
                 (__ubuf__ F*)tmpBuf0_.Get<F>().GetPhyAddr(), (__ubuf__ F*)tmpBuf0_.Get<F>().GetPhyAddr(),
                 (__ubuf__ F*)tmpBuf1_.Get<F>().GetPhyAddr(), static_cast<uint32_t>(blockElems), VL_F32, rep);
-            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::PipeBarrier<PIPE_V>();
         }
         CastOutD_T(blockElems);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
         CopyOutBlock(gmOff, blockElems);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
     }
 
     // Iterate R blocks for Pass 1 (mean): CopyIn → Cast → ReduceSum → Kahan
-    __aicore__ inline void LoopRBlocksPass1(int64_t gmBase, int64_t outerROffset, int64_t rChunkStart, int64_t rLen)
+    __aicore__ inline void LoopRBlocksScale(int64_t gmBase, int64_t outerROffset, int64_t rChunkStart, int64_t rLen,
+                                            F& scale)
     {
         int64_t rSplitStride = axisStride_[rSplitAxisIdx_];
         if (rSplitStride == 1) {
             int64_t gmOff = gmBase + outerROffset + rChunkStart;
-            ProcessRBlockPass1(gmOff, rLen);
+            F blockScale = ProcessRBlockScale(gmOff, rLen);
+            scale = blockScale > scale ? blockScale : scale;
         } else {
             int64_t blockSize = innerRContig_ ? innerRSize_ : 1;
             for (int64_t r = 0; r < rLen; ++r) {
                 int64_t gmOff = gmBase + outerROffset + (rChunkStart + r) * rSplitStride;
-                ProcessRBlockPass1(gmOff, blockSize);
+                F blockScale = ProcessRBlockScale(gmOff, blockSize);
+                scale = blockScale > scale ? blockScale : scale;
+            }
+        }
+    }
+
+    __aicore__ inline void LoopRBlocksPass1(int64_t gmBase, int64_t outerROffset, int64_t rChunkStart, int64_t rLen,
+                                             F invScale, F& acc, F& comp)
+    {
+        int64_t rSplitStride = axisStride_[rSplitAxisIdx_];
+        if (rSplitStride == 1) {
+            int64_t gmOff = gmBase + outerROffset + rChunkStart;
+            KahanAccumulateScalar(ProcessRBlockPass1(gmOff, rLen, invScale), acc, comp);
+        } else {
+            int64_t blockSize = innerRContig_ ? innerRSize_ : 1;
+            for (int64_t r = 0; r < rLen; ++r) {
+                int64_t gmOff = gmBase + outerROffset + (rChunkStart + r) * rSplitStride;
+                KahanAccumulateScalar(ProcessRBlockPass1(gmOff, blockSize, invScale), acc, comp);
+            }
+        }
+    }
+
+    __aicore__ inline void LoopRBlocksCorrection(int64_t gmBase, int64_t outerROffset, int64_t rChunkStart,
+                                                 int64_t rLen, F invScale, F mean, F meanLow, F& acc, F& comp)
+    {
+        int64_t rSplitStride = axisStride_[rSplitAxisIdx_];
+        if (rSplitStride == 1) {
+            int64_t gmOff = gmBase + outerROffset + rChunkStart;
+            KahanAccumulateScalar(ProcessRBlockCorrection(gmOff, rLen, invScale, mean, meanLow), acc, comp);
+        } else {
+            int64_t blockSize = innerRContig_ ? innerRSize_ : 1;
+            for (int64_t r = 0; r < rLen; ++r) {
+                int64_t gmOff = gmBase + outerROffset + (rChunkStart + r) * rSplitStride;
+                KahanAccumulateScalar(ProcessRBlockCorrection(gmOff, blockSize, invScale, mean, meanLow), acc, comp);
             }
         }
     }
 
     // Iterate R blocks for Pass 2 (var)
-    __aicore__ inline void LoopRBlocksPass2(int64_t gmBase, int64_t outerROffset, int64_t rChunkStart, int64_t rLen)
+    __aicore__ inline void LoopRBlocksPass2(int64_t gmBase, int64_t outerROffset, int64_t rChunkStart, int64_t rLen,
+                                             F invScale, F mean, F meanLow, F& acc, F& comp)
     {
         int64_t rSplitStride = axisStride_[rSplitAxisIdx_];
         if (rSplitStride == 1) {
             int64_t gmOff = gmBase + outerROffset + rChunkStart;
-            ProcessRBlockPass2(gmOff, rLen);
+            KahanAccumulateScalar(ProcessRBlockPass2(gmOff, rLen, invScale, mean, meanLow), acc, comp);
         } else {
             int64_t blockSize = innerRContig_ ? innerRSize_ : 1;
             for (int64_t r = 0; r < rLen; ++r) {
                 int64_t gmOff = gmBase + outerROffset + (rChunkStart + r) * rSplitStride;
-                ProcessRBlockPass2(gmOff, blockSize);
+                KahanAccumulateScalar(ProcessRBlockPass2(gmOff, blockSize, invScale, mean, meanLow), acc, comp);
             }
         }
     }
 
     // Iterate R blocks for Post (normalize + CopyOut)
     __aicore__ inline void LoopRBlocksPost(int64_t gmBase, int64_t outerROffset, int64_t rChunkStart, int64_t rLen,
-                                           bool isConst)
+                                           bool isConst, F invScale, F mean, F meanLow, F stdEps)
     {
         int64_t rSplitStride = axisStride_[rSplitAxisIdx_];
         if (rSplitStride == 1) {
             int64_t gmOff = gmBase + outerROffset + rChunkStart;
-            ProcessRBlockPost(gmOff, rLen, isConst, 8, 16);
+            ProcessRBlockPost(gmOff, rLen, isConst, invScale, mean, meanLow, stdEps);
         } else {
             int64_t blockSize = innerRContig_ ? innerRSize_ : 1;
             for (int64_t r = 0; r < rLen; ++r) {
                 int64_t gmOff = gmBase + outerROffset + (rChunkStart + r) * rSplitStride;
-                ProcessRBlockPost(gmOff, blockSize, isConst, 8, 16);
+                ProcessRBlockPost(gmOff, blockSize, isConst, invScale, mean, meanLow, stdEps);
             }
         }
     }
 
     __aicore__ inline void ProcessGroup(int64_t g)
     {
-        constexpr int64_t ACC_OFF = 0, MEAN_OFF = 8, STDEPS_OFF = 16, COMP_OFF = 24;
+        constexpr int64_t ACC_OFF = 0, STDEPS_OFF = 16;
         AscendC::LocalTensor<F> cache = cacheBuf_.Get<F>();
         int64_t gmBase = GroupGmBase(g);
         int64_t rSplitShape = axisShape_[rSplitAxisIdx_];
@@ -489,9 +590,29 @@ private:
         if (innerChunks < 1)
             innerChunks = 1;
 
+        F invScale = 1.0f;
+        if constexpr (std::is_same_v<D_T, F>) {
+            F scale = 0.0f;
+            for (int64_t rIdx = 0; rIdx < rLoopCntTotal_; ++rIdx) {
+                int64_t innerChunkIdx = rIdx % innerChunks;
+                int64_t outerRFlat = rIdx / innerChunks;
+                int64_t rChunkStart = innerChunkIdx * rUbFactor_;
+                int64_t rLen = rUbFactor_;
+                if (rChunkStart + rLen > rSplitShape)
+                    rLen = rSplitShape - rChunkStart;
+                if (rLen <= 0)
+                    break;
+                int64_t outerROffset = DecodeOuterR(outerRFlat);
+                LoopRBlocksScale(gmBase, outerROffset, rChunkStart, rLen, scale);
+            }
+            if (scale > 1.0e18f && scale <= 3.4028235e38f) {
+                invScale = 1.0f / scale;
+            }
+        }
+
         // Pass 1: mean
-        AscendC::Duplicate(cache[ACC_OFF], (F)0.0f, (int64_t)1);
-        AscendC::Duplicate(cache[COMP_OFF], (F)0.0f, (int64_t)1);
+        F acc = 0.0f;
+        F comp = 0.0f;
         for (int64_t rIdx = 0; rIdx < rLoopCntTotal_; ++rIdx) {
             int64_t innerChunkIdx = rIdx % innerChunks;
             int64_t outerRFlat = rIdx / innerChunks;
@@ -502,14 +623,37 @@ private:
             if (rLen <= 0)
                 break;
             int64_t outerROffset = DecodeOuterR(outerRFlat);
-            LoopRBlocksPass1(gmBase, outerROffset, rChunkStart, rLen);
+            LoopRBlocksPass1(gmBase, outerROffset, rChunkStart, rLen, invScale, acc, comp);
         }
-        AscendC::Muls(cache[MEAN_OFF], cache[ACC_OFF], invRTotal_, (int64_t)1);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        F mean = acc * invRTotal_;
+        F meanLow = ((acc - mean * static_cast<F>(reduceSize_)) - comp) * invRTotal_;
+        AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
+
+        // Two centered residual iterations recover the low mean bits needed by FP32 near-zero outputs.
+        if constexpr (std::is_same_v<D_T, F>) {
+            for (int correctionPass = 0; correctionPass < 2; ++correctionPass) {
+                acc = 0.0f;
+                comp = 0.0f;
+                for (int64_t rIdx = 0; rIdx < rLoopCntTotal_; ++rIdx) {
+                    int64_t innerChunkIdx = rIdx % innerChunks;
+                    int64_t outerRFlat = rIdx / innerChunks;
+                    int64_t rChunkStart = innerChunkIdx * rUbFactor_;
+                    int64_t rLen = rUbFactor_;
+                    if (rChunkStart + rLen > rSplitShape)
+                        rLen = rSplitShape - rChunkStart;
+                    if (rLen <= 0)
+                        break;
+                    int64_t outerROffset = DecodeOuterR(outerRFlat);
+                    LoopRBlocksCorrection(gmBase, outerROffset, rChunkStart, rLen, invScale, mean, meanLow, acc, comp);
+                }
+                meanLow += acc * invRTotal_ + comp * invRTotal_;
+            }
+        }
 
         // Pass 2: var
-        AscendC::Duplicate(cache[ACC_OFF], (F)0.0f, (int64_t)1);
-        AscendC::Duplicate(cache[COMP_OFF], (F)0.0f, (int64_t)1);
+        acc = 0.0f;
+        comp = 0.0f;
         for (int64_t rIdx = 0; rIdx < rLoopCntTotal_; ++rIdx) {
             int64_t innerChunkIdx = rIdx % innerChunks;
             int64_t outerRFlat = rIdx / innerChunks;
@@ -520,19 +664,23 @@ private:
             if (rLen <= 0)
                 break;
             int64_t outerROffset = DecodeOuterR(outerRFlat);
-            LoopRBlocksPass2(gmBase, outerROffset, rChunkStart, rLen);
+            LoopRBlocksPass2(gmBase, outerROffset, rChunkStart, rLen, invScale, mean, meanLow, acc, comp);
         }
-        AscendC::Muls(cache[ACC_OFF], cache[ACC_OFF], invRTotal_, (int64_t)1);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        F varVal = acc * invRTotal_;
+        cache.SetValue(ACC_OFF, varVal);
+        AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
 
         // Post: normalize
         AscendC::Sqrt(cache[STDEPS_OFF], cache[ACC_OFF], (int64_t)1);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::Adds(cache[STDEPS_OFF], cache[STDEPS_OFF], eps_, (int64_t)1);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Adds(cache[STDEPS_OFF], cache[STDEPS_OFF], eps_ * invScale, (int64_t)1);
+        AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+        F stdEps = cache.GetValue(STDEPS_OFF);
+        AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
 
-        F varVal = cache.GetValue(ACC_OFF);
-        F meanVal = cache.GetValue(MEAN_OFF);
         // isConst: var==0 fast path (resid=0).
         bool isConst = (varVal == 0.0f);
 
@@ -546,7 +694,7 @@ private:
             if (rLen <= 0)
                 break;
             int64_t outerROffset = DecodeOuterR(outerRFlat);
-            LoopRBlocksPost(gmBase, outerROffset, rChunkStart, rLen, isConst);
+            LoopRBlocksPost(gmBase, outerROffset, rChunkStart, rLen, isConst, invScale, mean, meanLow, stdEps);
         }
     }
 };
