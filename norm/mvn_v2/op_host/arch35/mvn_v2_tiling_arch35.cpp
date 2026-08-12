@@ -21,8 +21,6 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "graph/types.h"
 #include "exe_graph/runtime/extended_kernel_context.h"
-#include "exe_graph/runtime/runtime_attrs.h"
-#include "exe_graph/runtime/continuous_vector.h"
 #include "../../op_kernel/arch35/mvn_v2_tiling_data.h"
 #include "../../op_kernel/arch35/mvn_v2_struct.h"
 #include "mvn_v2_tiling_arch35.h"
@@ -50,35 +48,6 @@ constexpr int32_t N_PRE_REUSE = 1;
 constexpr int32_t N_PRE_PARALLEL = 0;
 constexpr int32_t N_OUT = 1;
 constexpr int32_t N_POST_EXTRA = 0;
-
-int32_t ValidatePlatformParams(int32_t coreNum, int64_t ubSize, int64_t blockSize, int64_t cacheLineSize,
-                               int64_t vectorSize)
-{
-    if (coreNum == 0)
-        return -1;
-    if (ubSize == 0)
-        return -1;
-    if (blockSize == 0)
-        return -1;
-    if (cacheLineSize == 0)
-        return -1;
-    if (vectorSize == 0)
-        return -1;
-    return 0;
-}
-
-int32_t ValidateInputs(ge::DataType dtype, int32_t rank, const int64_t* axes, int32_t axesCount)
-{
-    if (dtype != ge::DT_FLOAT16 && dtype != ge::DT_FLOAT)
-        return -2;
-    if (rank != 4)
-        return -3;
-    for (int32_t i = 0; i < axesCount; ++i) {
-        if (axes[i] < 0 || axes[i] >= rank)
-            return -4;
-    }
-    return 0;
-}
 
 int32_t ClassifyEmptyTensor(const int64_t shape[4], const int64_t* axes, int32_t axesCount)
 {
