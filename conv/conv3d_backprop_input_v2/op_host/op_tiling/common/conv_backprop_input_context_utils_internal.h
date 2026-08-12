@@ -220,7 +220,6 @@ int32_t CalFmapH(const gert::TilingContext* context, const Conv3dBpInputV2RunInf
                  const OtherParams& otherParams);
 bool IsNeedTilingHkWk(gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfoV2,
                       const OtherParams& otherParams);
-bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams);
 int32_t CalBackpropPadBefore(int32_t filter, int32_t dilation, int32_t pad);
 int64_t CalBackpropPadAfter(int64_t inputDim, int64_t outputDim, int32_t stride, int32_t pad);
 bool IsOverflowInt32(int64_t value);
