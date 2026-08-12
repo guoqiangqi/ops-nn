@@ -42,8 +42,8 @@ static int64_t FindNearestPower2(int64_t value)
 
 bool SoftmaxV2TilingAR::IsCapable()
 {
-    OP_CHECK_IF(a0_ != DIM_NUM_ONE || (enableBatchInvariant_ && reduceAxes_ != xShapeSize_ - DIM_NUM_ONE),
-                OP_LOGI(context_->GetNodeName(), "AR full load template is not capable. "), return false);
+    OP_CHECK_IF(a0_ != DIM_NUM_ONE, OP_LOGI(context_->GetNodeName(), "AR full load template is not capable. "),
+                return false);
 
     OP_CHECK_IF(r_ > R_MAX_VALUE,
                 OP_LOGI(context_->GetNodeName(),
