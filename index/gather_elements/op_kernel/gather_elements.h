@@ -299,11 +299,12 @@ private:
         for (int64_t i = 0; i < count; i++) {
             int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
             idx = (idx % paramsAxis + paramsAxis) % paramsAxis;
-            int64_t pre = (startOffset + i) / (indicesAxis * paramsRow);
-            int64_t row = (startOffset + i) % paramsRow;
+            int64_t p = startOffset + i;
+            int64_t pre = p / (indicesAxis * GetIndicesRow());
+            int64_t row = MapAfterAxisOffset(p);
             int64_t srcOffset;
             if (isDiffShape) {
-                srcOffset = MapDiffShapeOffset(startOffset + i, pre) * paramsAxis * paramsRow + idx * paramsRow + row;
+                srcOffset = MapDiffShapeOffset(p, pre) * paramsAxis * paramsRow + idx * paramsRow + row;
             } else {
                 srcOffset = pre * paramsAxis * paramsRow + idx * paramsRow + row;
             }
@@ -408,11 +409,12 @@ private:
             for (int64_t i = 0; i < count; i++) {
                 int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
                 idx = (idx % paramsAxis + paramsAxis) % paramsAxis;
-                int64_t pre = (startOffset + i) / (indicesAxis * paramsRow);
-                int64_t row = (startOffset + i) % paramsRow;
+                int64_t p = startOffset + i;
+                int64_t pre = p / (indicesAxis * GetIndicesRow());
+                int64_t row = MapAfterAxisOffset(p);
                 int64_t gmOffset;
                 if (isDiffShape) {
-                    gmOffset = MapDiffShapeOffset(startOffset + i, pre) * paramsAxis * paramsRow +
+                    gmOffset = MapDiffShapeOffset(p, pre) * paramsAxis * paramsRow +
                                idx * paramsRow + row;
                 } else {
                     gmOffset = pre * paramsAxis * paramsRow + idx * paramsRow + row;
@@ -499,11 +501,12 @@ private:
         for (int64_t i = 0; i < count; i++) {
             int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
             idx = (idx % paramsAxis + paramsAxis) % paramsAxis;
-            int64_t pre = (startOffset + i) / (indicesAxis * paramsRow);
-            int64_t row = (startOffset + i) % paramsRow;
+            int64_t p = startOffset + i;
+            int64_t pre = p / (indicesAxis * GetIndicesRow());
+            int64_t row = MapAfterAxisOffset(p);
             int64_t srcOffset;
             if (isDiffShape) {
-                srcOffset = MapDiffShapeOffset(startOffset + i, pre) * paramsAxis * paramsRow +
+                srcOffset = MapDiffShapeOffset(p, pre) * paramsAxis * paramsRow +
                             idx * paramsRow + row;
             } else {
                 srcOffset = pre * paramsAxis * paramsRow + idx * paramsRow + row;
@@ -526,6 +529,37 @@ private:
             int64_t dimSize = indicesShape_[d];
             acc /= dimSize;
             int64_t coord = (flatOffset / acc) % dimSize;
+            int64_t xDim = paramsShape_[d];
+            if (coord >= xDim) coord = xDim - 1;
+            result = result * xDim + coord;
+        }
+        return result;
+    }
+
+    __aicore__ inline int64_t GetIndicesRow() const
+    {
+        int64_t row = 1;
+        for (int64_t d = axis_ + 1; d < dims_; d++) {
+            row *= indicesShape_[d];
+        }
+        return row;
+    }
+
+    __aicore__ inline int64_t MapAfterAxisOffset(int64_t flatOffset) const
+    {
+        int64_t acc = 1;
+        for (int64_t d = axis_ + 1; d < dims_; d++) {
+            acc *= indicesShape_[d];
+        }
+        if (acc == 0) {
+            return 0;
+        }
+        int64_t rem = flatOffset % acc;
+        int64_t result = 0;
+        for (int64_t d = axis_ + 1; d < dims_; d++) {
+            int64_t dimSize = indicesShape_[d];
+            acc /= dimSize;
+            int64_t coord = (rem / acc) % dimSize;
             int64_t xDim = paramsShape_[d];
             if (coord >= xDim) coord = xDim - 1;
             result = result * xDim + coord;
