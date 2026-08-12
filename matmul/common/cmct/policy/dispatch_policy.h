@@ -92,6 +92,20 @@ struct MatmulWithScale {
 };
 
 /**
+ * @struct MatmulA16W8
+ * @brief A16W8 weight-quant matmul: A=half/bf16, W=int8/int4, L0C=int32, Fixpipe with de-quant
+ * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
+ * @param [in] FULL_LOAD_MODE_: mode of full load, default is 0(no full load)
+ */
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FULL_LOAD_MODE_ = 0>
+struct MatmulA16W8 {
+    using ScheduleType = KernelMmadWithScale;
+    using SingleShape = SingleCoreShape;
+    constexpr static uint64_t fullLoadMode = FULL_LOAD_MODE_;
+    constexpr static bool enableWeightQuant = true;
+};
+
+/**
  * @struct MatmulMultiBlockWithLayout
  * @brief Matrix multiplication multi-block layout structure, no bias, no quant
  * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
