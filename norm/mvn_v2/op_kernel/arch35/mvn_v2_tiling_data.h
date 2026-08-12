@@ -21,8 +21,9 @@
 #include <cstdint>
 
 constexpr int32_t MAX_PATTERN_RANK = 9;
+constexpr int32_t MAX_INPUT_RANK = 8;
 
-struct MvnV2TilingData {
+struct MVNV2TilingData {
     int32_t axisNum = 0;
     int64_t axisShape[MAX_PATTERN_RANK] = {0};
     int64_t axisStride[MAX_PATTERN_RANK] = {0};

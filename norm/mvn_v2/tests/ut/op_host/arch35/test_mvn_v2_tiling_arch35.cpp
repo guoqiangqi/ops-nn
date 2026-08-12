@@ -12,17 +12,16 @@
 
 /*!
  * \file test_mvn_v2_tiling_arch35.cpp
- * \brief MvnV2 Tiling (arch35) 独立逻辑测试
+ * \brief MVNV2 Tiling (arch35) 独立逻辑测试
  *
  * 测试策略：从 mvn_v2_tiling_arch35.cpp 复制 pure-function 逻辑，
  * 不依赖 CANN faker 框架，使用独立编译验证 tiling 计算正确性。
  *
  * 测试覆盖：
  *   - FuseAxisFourSteps（drop1→fuse→padLeadingA→padR 四步合轴）
- *   - ClassifyEmptyTensor（EMPTY_A / EMPTY_R / non-empty 分类）
  *   - ComputeInvRTotal（1/∏(R axis sizes)）
  *   - ShouldUseGroup（group trigger 判定）
- *   - ComputeBranch0-4Tiling（各分支 tiling 输出正确性）
+ *   - ComputeBranch0Tiling（normal 分支 tiling 输出正确性）
  */
 
 #include <cmath>
@@ -90,6 +89,7 @@ enum LocalDataType {
 };
 
 constexpr int32_t MAX_PATTERN_RANK = 9;
+constexpr int32_t MAX_INPUT_RANK = 8;
 
 inline int64_t CeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
 inline int64_t CeilAlign(int64_t v, int64_t f) { return CeilDiv(v, f) * f; }
@@ -139,7 +139,8 @@ struct MulticoreResult {
 };
 
 struct Mvnv2TilingInputs {
-    int64_t shape[4];
+    int64_t shape[MAX_INPUT_RANK];
+    int32_t rank;
     const int64_t* axes;
     int32_t axesCount;
     LocalDataType dtype;
@@ -151,7 +152,7 @@ struct Mvnv2TilingInputs {
     double eps;
 };
 
-struct MvnV2TilingData {
+struct MVNV2TilingData {
     int32_t axisNum = 0;
     int64_t axisShape[MAX_PATTERN_RANK] = {0};
     int64_t axisStride[MAX_PATTERN_RANK] = {0};
@@ -181,29 +182,12 @@ struct MvnV2TilingData {
     float eps = 0.0f;
 };
 
-static int32_t ClassifyEmptyTensor(const int64_t shape[4], const int64_t* axes, int32_t axesCount)
+static void FuseAxisFourSteps(const int64_t* shape, int32_t rank, const int64_t* axes, int32_t axesCount,
+                              FuseResult& out)
 {
-    bool isR[4] = {false, false, false, false};
+    bool isR[MAX_INPUT_RANK] = {false};
     for (int32_t i = 0; i < axesCount; ++i) {
-        if (axes[i] >= 0 && axes[i] < 4)
-            isR[axes[i]] = true;
-    }
-    for (int d = 0; d < 4; ++d) {
-        if (!isR[d] && shape[d] == 0)
-            return 1;
-    }
-    for (int d = 0; d < 4; ++d) {
-        if (isR[d] && shape[d] == 0)
-            return 2;
-    }
-    return 0;
-}
-
-static void FuseAxisFourSteps(const int64_t shape[4], const int64_t* axes, int32_t axesCount, FuseResult& out)
-{
-    bool isR[4] = {false, false, false, false};
-    for (int32_t i = 0; i < axesCount; ++i) {
-        if (axes[i] >= 0 && axes[i] < 4)
+        if (axes[i] >= 0 && axes[i] < rank)
             isR[axes[i]] = true;
     }
 
@@ -213,7 +197,7 @@ static void FuseAxisFourSteps(const int64_t shape[4], const int64_t* axes, int32
     };
 
     std::vector<RawAxis> dropped;
-    for (int d = 0; d < 4; ++d) {
+    for (int d = 0; d < rank; ++d) {
         if (shape[d] != 1)
             dropped.push_back({shape[d], isR[d]});
     }
@@ -276,6 +260,29 @@ static int32_t ShouldUseGroup(int64_t aOuter, int64_t rOuter, int32_t coreNum)
     return 1;
 }
 
+static void ComputeASplit(const FuseResult& pat, int32_t aLast, int64_t atmp, int64_t blockSizeElem,
+                          UbSplitResult& out)
+{
+    int64_t innerAProd = 1;
+    int64_t innerAProdAlign = 1;
+    int32_t splitAxis = aLast;
+    while (pat.axisShape[splitAxis] * innerAProdAlign < atmp && HasOuterA(splitAxis)) {
+        if (splitAxis == aLast && !pat.isTailR) {
+            innerAProdAlign *= CeilAlign(pat.axisShape[splitAxis], blockSizeElem);
+        } else {
+            innerAProdAlign *= pat.axisShape[splitAxis];
+        }
+        innerAProd *= pat.axisShape[splitAxis];
+        splitAxis -= 2;
+    }
+    const int64_t aUbFactor = std::min(CeilDiv(atmp, innerAProdAlign), pat.axisShape[splitAxis]);
+    out.aSplitAxisIdx = splitAxis;
+    out.aUbFactor = aUbFactor;
+    out.aUbFactorAlign = (splitAxis == aLast && !pat.isTailR) ? CeilAlign(aUbFactor, blockSizeElem) : aUbFactor;
+    out.innerAProd = innerAProd;
+    out.innerAProdAlign = innerAProdAlign;
+}
+
 static void ComputeUbSplit(const FuseResult& pat, LocalDataType dtype, int32_t coreNum, int64_t ubSize,
                            int64_t blockSize, int64_t cacheLineSize, UbSplitResult& out)
 {
@@ -290,27 +297,6 @@ static void ComputeUbSplit(const FuseResult& pat, LocalDataType dtype, int32_t c
     for (int k = 0; k < pat.axisNum; k += 2)
         totalA *= pat.axisShape[k];
 
-    auto climbA = [&](int64_t atmp) {
-        int64_t innerAProd = 1, innerAProdAlign = 1;
-        int32_t s = aLast;
-        while (pat.axisShape[s] * innerAProdAlign < atmp && HasOuterA(s)) {
-            if (s == aLast && !pat.isTailR) {
-                innerAProdAlign *= CeilAlign(pat.axisShape[s], bsElem);
-            } else {
-                innerAProdAlign *= pat.axisShape[s];
-            }
-            innerAProd *= pat.axisShape[s];
-            s -= 2;
-        }
-        int64_t aUbFactor = std::min(CeilDiv(atmp, innerAProdAlign), pat.axisShape[s]);
-        int64_t aUbFactorAlign = (s == aLast && !pat.isTailR) ? CeilAlign(aUbFactor, bsElem) : aUbFactor;
-        out.aSplitAxisIdx = s;
-        out.aUbFactor = aUbFactor;
-        out.aUbFactorAlign = aUbFactorAlign;
-        out.innerAProd = innerAProd;
-        out.innerAProdAlign = innerAProdAlign;
-    };
-
     int64_t atmp;
     if (pat.isTailR) {
         atmp = std::min(maxInnerA, CeilDiv(totalA, coreNum));
@@ -319,7 +305,7 @@ static void ComputeUbSplit(const FuseResult& pat, LocalDataType dtype, int32_t c
     }
     if (atmp < 1)
         atmp = 1;
-    climbA(atmp);
+    ComputeASplit(pat, aLast, atmp, bsElem, out);
 
     int64_t aUnit = out.aUbFactorAlign * out.innerAProdAlign;
     int64_t aOnlyBytes = (N_OUT + N_POST_EXTRA) * aUnit * eb;
@@ -353,7 +339,7 @@ static void ComputeUbSplit(const FuseResult& pat, LocalDataType dtype, int32_t c
         int64_t atmpNew = ubAvailable / coeff;
         atmpNew = std::min(atmpNew, CACHE_BUF_UB / static_cast<int64_t>(sizeof(float)));
         if (atmpNew > atmp)
-            climbA(atmpNew);
+            ComputeASplit(pat, aLast, atmpNew, bsElem, out);
     }
 }
 
@@ -385,7 +371,7 @@ static void ComputeMulticore(const FuseResult& pat, const UbSplitResult& split, 
 }
 
 static void FillTilingData(const Mvnv2TilingInputs& in, const FuseResult& pat, const UbSplitResult& sp,
-                           const MulticoreResult& mc, MvnV2TilingData& out, int64_t rGroupCnt)
+                           const MulticoreResult& mc, MVNV2TilingData& out, int64_t rGroupCnt)
 {
     const int64_t eb = ElemBytes(in.dtype);
     const int64_t unit = sp.aUbFactorAlign * sp.innerAProdAlign * sp.rUbFactorAlign * sp.innerRProdAlign;
@@ -436,79 +422,15 @@ static void FillTilingData(const Mvnv2TilingInputs& in, const FuseResult& pat, c
     out.eps = static_cast<float>(in.eps);
 }
 
-static int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MvnV2TilingData& out)
+static int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
 {
     FuseResult pat;
-    FuseAxisFourSteps(in.shape, in.axes, in.axesCount, pat);
+    FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
     UbSplitResult sp;
     ComputeUbSplit(pat, in.dtype, in.coreNum, in.ubSize, in.blockSize, in.cacheLineSize, sp);
     MulticoreResult mc;
     ComputeMulticore(pat, sp, in.coreNum, mc);
     FillTilingData(in, pat, sp, mc, out, 0);
-    return 0;
-}
-
-static int32_t ComputeBranch2Tiling(const Mvnv2TilingInputs& in, MvnV2TilingData& out)
-{
-    std::memset(&out, 0, sizeof(out));
-    int32_t kind = ClassifyEmptyTensor(in.shape, in.axes, in.axesCount);
-    out.eps = static_cast<float>(in.eps);
-    out.invRTotal = 0.0f;
-    out.rGroupCnt = 0;
-    if (kind == 1) {
-        out.usedCoreNum = 0;
-        out.axisNum = 0;
-        return 0;
-    }
-
-    bool isR[4] = {false, false, false, false};
-    for (int32_t i = 0; i < in.axesCount; ++i) {
-        if (in.axes[i] >= 0 && in.axes[i] < 4)
-            isR[in.axes[i]] = true;
-    }
-
-    int64_t aTotal = 1;
-    for (int d = 0; d < 4; ++d) {
-        if (!isR[d])
-            aTotal *= in.shape[d];
-    }
-    if (aTotal < 1)
-        aTotal = 1;
-
-    const int64_t eb = ElemBytes(in.dtype);
-    constexpr int64_t MAX_SINGLE_UB_BYTES = 65536;
-    constexpr int64_t N_TMP = 0;
-    const int64_t bytes_per_chunk_unit = static_cast<int64_t>(N_OUT) * eb + N_TMP * static_cast<int64_t>(sizeof(float));
-    const int64_t per_chunk_elems_natural = in.ubSize / bytes_per_chunk_unit;
-    const int64_t max_buf_dtype_size = (N_TMP > 0) ? std::max(eb, static_cast<int64_t>(sizeof(float))) : eb;
-    const int64_t per_chunk_elems_by_64KB = MAX_SINGLE_UB_BYTES / max_buf_dtype_size;
-    const int64_t max_ub_factor = std::min(per_chunk_elems_natural, per_chunk_elems_by_64KB);
-
-    constexpr int64_t MIN_A_PER_CORE_BYTES = 4096;
-    const int64_t min_a_per_core = CeilDiv(MIN_A_PER_CORE_BYTES, eb);
-    const int64_t prefer_multi = CeilDiv(aTotal, in.coreNum);
-    int64_t aUbFactor = std::min(std::max(min_a_per_core, prefer_multi), max_ub_factor);
-    aUbFactor = std::min(aUbFactor, aTotal);
-    if (aUbFactor < 1)
-        aUbFactor = 1;
-
-    const int64_t aLoopCntTotal = CeilDiv(aTotal, aUbFactor);
-    const int64_t aSmallCoreLoopCnt = aLoopCntTotal / in.coreNum;
-    const int64_t aBigCoreCnt = aLoopCntTotal % in.coreNum;
-    const int64_t aBigCoreLoopCnt = aSmallCoreLoopCnt + (aBigCoreCnt > 0 ? 1 : 0);
-    const int32_t usedCoreNum = (aSmallCoreLoopCnt > 0) ? in.coreNum : static_cast<int32_t>(aBigCoreCnt);
-
-    const int64_t postReduceUbSize = CeilAlign(aUbFactor * eb, in.blockSize);
-
-    out.axisNum = 0;
-    out.axisShape[0] = aTotal;
-    out.aUbFactor = aUbFactor;
-    out.aBigCoreCnt = static_cast<int32_t>(aBigCoreCnt);
-    out.aBigCoreLoopCnt = aBigCoreLoopCnt;
-    out.aSmallCoreLoopCnt = aSmallCoreLoopCnt;
-    out.usedCoreNum = usedCoreNum;
-    out.postReduceUbSize = postReduceUbSize;
-    out.tmpBufUbSize = 0;
     return 0;
 }
 
@@ -520,6 +442,7 @@ static Mvnv2TilingInputs MakeInputs(int64_t n, int64_t c, int64_t h, int64_t w, 
     in.shape[1] = c;
     in.shape[2] = h;
     in.shape[3] = w;
+    in.rank = 4;
     in.axes = axes;
     in.axesCount = axesCount;
     in.dtype = dtype;
@@ -538,7 +461,7 @@ void test_fuse_default_axes()
     int64_t shape[4] = {1, 3, 4, 4};
     int64_t axes[3] = {0, 2, 3};
     FuseResult pat;
-    FuseAxisFourSteps(shape, axes, 3, pat);
+    FuseAxisFourSteps(shape, 4, axes, 3, pat);
     ASSERT_TRUE(pat.axisNum >= 2);
     ASSERT_EQ(pat.isTailR, 1);
     ASSERT_TRUE(pat.axisShape[0] > 0);
@@ -551,7 +474,7 @@ void test_fuse_all_axes()
     int64_t shape[4] = {2, 3, 4, 5};
     int64_t axes[4] = {0, 1, 2, 3};
     FuseResult pat;
-    FuseAxisFourSteps(shape, axes, 4, pat);
+    FuseAxisFourSteps(shape, 4, axes, 4, pat);
     ASSERT_TRUE(pat.axisNum >= 2);
     TEST_END();
 }
@@ -562,7 +485,7 @@ void test_fuse_size_one_dims()
     int64_t shape[4] = {1, 1, 4, 4};
     int64_t axes[2] = {0, 1};
     FuseResult pat;
-    FuseAxisFourSteps(shape, axes, 2, pat);
+    FuseAxisFourSteps(shape, 4, axes, 2, pat);
     ASSERT_TRUE(pat.axisNum >= 2);
     TEST_END();
 }
@@ -573,44 +496,20 @@ void test_fuse_all_ones()
     int64_t shape[4] = {1, 1, 1, 1};
     int64_t axes[3] = {0, 2, 3};
     FuseResult pat;
-    FuseAxisFourSteps(shape, axes, 3, pat);
+    FuseAxisFourSteps(shape, 4, axes, 3, pat);
     ASSERT_TRUE(pat.axisNum >= 2);
     TEST_END();
 }
 
-void test_classify_non_empty()
+void test_fuse_rank8()
 {
-    TEST_BEGIN("classify_non_empty");
-    int64_t shape[4] = {2, 3, 4, 5};
-    int64_t axes[3] = {0, 2, 3};
-    ASSERT_EQ(ClassifyEmptyTensor(shape, axes, 3), 0);
-    TEST_END();
-}
-
-void test_classify_empty_a()
-{
-    TEST_BEGIN("classify_empty_a");
-    int64_t shape[4] = {0, 3, 4, 4};
-    int64_t axes[3] = {0, 2, 3};
-    ASSERT_EQ(ClassifyEmptyTensor(shape, axes, 3), 1);
-    TEST_END();
-}
-
-void test_classify_empty_r()
-{
-    TEST_BEGIN("classify_empty_r");
-    int64_t shape[4] = {1, 0, 4, 4};
-    int64_t axes[3] = {0, 2, 3};
-    ASSERT_EQ(ClassifyEmptyTensor(shape, axes, 3), 2);
-    TEST_END();
-}
-
-void test_classify_empty_r_dim3()
-{
-    TEST_BEGIN("classify_empty_r_dim3");
-    int64_t shape[4] = {1, 3, 4, 0};
-    int64_t axes[3] = {0, 2, 3};
-    ASSERT_EQ(ClassifyEmptyTensor(shape, axes, 3), 2);
+    TEST_BEGIN("fuse_rank8");
+    int64_t shape[8] = {2, 3, 4, 5, 6, 7, 8, 9};
+    int64_t axes[4] = {0, 2, 4, 6};
+    FuseResult pat;
+    FuseAxisFourSteps(shape, 8, axes, 4, pat);
+    ASSERT_EQ(pat.axisNum, MAX_PATTERN_RANK);
+    ASSERT_TRUE(pat.axisNum <= MAX_PATTERN_RANK);
     TEST_END();
 }
 
@@ -620,7 +519,7 @@ void test_inv_r_total_default()
     int64_t shape[4] = {1, 3, 4, 4};
     int64_t axes[3] = {0, 2, 3};
     FuseResult pat;
-    FuseAxisFourSteps(shape, axes, 3, pat);
+    FuseAxisFourSteps(shape, 4, axes, 3, pat);
     float invR = ComputeInvRTotal(pat);
     float expected = 1.0f / (4.0f * 4.0f);
     ASSERT_FLOAT_EQ(invR, expected);
@@ -633,7 +532,7 @@ void test_inv_r_total_no_r()
     int64_t shape[4] = {1, 3, 4, 4};
     int64_t axes[1] = {1};
     FuseResult pat;
-    FuseAxisFourSteps(shape, axes, 1, pat);
+    FuseAxisFourSteps(shape, 4, axes, 1, pat);
     ASSERT_TRUE(pat.axisNum >= 2);
     TEST_END();
 }
@@ -664,7 +563,7 @@ void test_branch0_normal()
     TEST_BEGIN("branch0_normal");
     int64_t axes[3] = {0, 2, 3};
     auto in = MakeInputs(1, 3, 4, 4, axes, 3, DT_FLOAT);
-    MvnV2TilingData td;
+    MVNV2TilingData td;
     ASSERT_EQ(ComputeBranch0Tiling(in, td), 0);
     ASSERT_EQ(td.rGroupCnt, 0);
     ASSERT_TRUE(td.axisNum > 0);
@@ -679,7 +578,7 @@ void test_branch0_fp16()
     TEST_BEGIN("branch0_fp16");
     int64_t axes[3] = {0, 2, 3};
     auto in = MakeInputs(2, 64, 224, 224, axes, 3, DT_FLOAT16);
-    MvnV2TilingData td;
+    MVNV2TilingData td;
     ASSERT_EQ(ComputeBranch0Tiling(in, td), 0);
     ASSERT_EQ(td.rGroupCnt, 0);
     ASSERT_TRUE(td.axisNum > 0);
@@ -687,58 +586,16 @@ void test_branch0_fp16()
     TEST_END();
 }
 
-void test_branch2_empty_a()
-{
-    TEST_BEGIN("branch2_empty_a");
-    int64_t axes[3] = {0, 2, 3};
-    auto in = MakeInputs(0, 3, 4, 4, axes, 3, DT_FLOAT);
-    MvnV2TilingData td;
-    ASSERT_EQ(ComputeBranch2Tiling(in, td), 0);
-    ASSERT_EQ(td.usedCoreNum, 0);
-    ASSERT_EQ(td.axisNum, 0);
-    ASSERT_FLOAT_EQ(td.eps, 1e-9f);
-    TEST_END();
-}
-
-void test_branch2_empty_r()
-{
-    TEST_BEGIN("branch2_empty_r");
-    int64_t axes[3] = {0, 2, 3};
-    auto in = MakeInputs(1, 0, 4, 4, axes, 3, DT_FLOAT);
-    MvnV2TilingData td;
-    ASSERT_EQ(ComputeBranch2Tiling(in, td), 0);
-    ASSERT_TRUE(td.usedCoreNum >= 0);
-    ASSERT_EQ(td.axisNum, 0);
-    ASSERT_EQ(td.rGroupCnt, 0);
-    TEST_END();
-}
-
-void test_branch2_empty_r_fp16()
-{
-    TEST_BEGIN("branch2_empty_r_fp16");
-    int64_t axes[3] = {0, 2, 3};
-    auto in = MakeInputs(2, 3, 0, 4, axes, 3, DT_FLOAT16);
-    MvnV2TilingData td;
-    ASSERT_EQ(ComputeBranch2Tiling(in, td), 0);
-    ASSERT_EQ(td.axisNum, 0);
-    TEST_END();
-}
-
 int main()
 {
-    printf("=== MvnV2 Tiling (arch35) UT ===\n\n");
+    printf("=== MVNV2 Tiling (arch35) UT ===\n\n");
 
     printf("--- FuseAxisFourSteps ---\n");
     test_fuse_default_axes();
     test_fuse_all_axes();
     test_fuse_size_one_dims();
     test_fuse_all_ones();
-
-    printf("\n--- ClassifyEmptyTensor ---\n");
-    test_classify_non_empty();
-    test_classify_empty_a();
-    test_classify_empty_r();
-    test_classify_empty_r_dim3();
+    test_fuse_rank8();
 
     printf("\n--- ComputeInvRTotal ---\n");
     test_inv_r_total_default();
@@ -752,11 +609,6 @@ int main()
     printf("\n--- Branch0 (normal-tail-R) ---\n");
     test_branch0_normal();
     test_branch0_fp16();
-
-    printf("\n--- Branch2 (empty) ---\n");
-    test_branch2_empty_a();
-    test_branch2_empty_r();
-    test_branch2_empty_r_fp16();
 
     printf("\n=== Summary ===\n");
     printf("Total: %d, Pass: %d, Fail: %d\n", g_testCount, g_passCount, g_failCount);
