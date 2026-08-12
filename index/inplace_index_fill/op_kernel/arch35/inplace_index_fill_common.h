@@ -74,7 +74,7 @@ __simd_callee__ inline void ComputeUniqueIdNumInt64(__ubuf__ INDEX_TYPE* sortedI
         AscendC::MicroAPI::Arange(orderReg, i * VFLEN_INT64);
         maskReg = AscendC::MicroAPI::UpdateMask<INDEX_TYPE>(counter);
         auto startAddr = sortedInputAddr + i * VFLEN_INT64;
-        LoadAlign(sortedIdxReg, startAddr);
+        AscendC::MicroAPI::LoadAlign(sortedIdxReg, startAddr);
         AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
         AscendC::MicroAPI::LoadUnAlign<INDEX_TYPE>(sortedIdxShiftOneReg, u0, startAddr - 1);
         AscendC::MicroAPI::Compare<INDEX_TYPE, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -102,7 +102,7 @@ __simd_callee__ inline void ComputeUniqueIdNumInt32(__ubuf__ INDEX_TYPE* sortedI
         AscendC::MicroAPI::Arange(orderReg, i * VFLEN_INT32);
         maskReg = AscendC::MicroAPI::UpdateMask<INDEX_TYPE>(counter);
         auto startAddr = sortedInputAddr + i * VFLEN_INT32;
-        LoadAlign(sortedIdxReg, startAddr);
+        AscendC::MicroAPI::LoadAlign(sortedIdxReg, startAddr);
         AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
         AscendC::MicroAPI::LoadUnAlign<INDEX_TYPE>(sortedIdxShiftOneReg, u0, startAddr - 1);
         AscendC::MicroAPI::Compare<INDEX_TYPE, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);

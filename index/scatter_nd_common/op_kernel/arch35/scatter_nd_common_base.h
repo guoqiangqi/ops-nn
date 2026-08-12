@@ -321,7 +321,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg, i * VFLEN_INT64);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT64;
-            LoadAlign(sortedIdxReg, startAddr);
+            AscendC::MicroAPI::LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -348,7 +348,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg, i * VFLEN_INT32);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT32;
-            LoadAlign(sortedIdxReg, startAddr);
+            AscendC::MicroAPI::LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -375,7 +375,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg2, i * VFLEN_INT16 + VFLEN_INT16HALF);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT16;
-            LoadAlign(sortedIdxReg, startAddr);
+            AscendC::MicroAPI::LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -411,7 +411,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg4, i * VFLEN_UINT8 + VFLEN_UINT8HALFHALF * THREE);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_UINT8;
-            LoadAlign(sortedIdxReg, startAddr);
+            AscendC::MicroAPI::LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -484,11 +484,11 @@ public:
             maskReg = AscendC::MicroAPI::UpdateMask<int32_t>(uniqueIdNum);
             auto startAddr = uniqueIdCountsAddr + i * vfLen;
             auto startAddrOfstOne = startAddr + 1;
-            LoadAlign(preReg, startAddr);
+            AscendC::MicroAPI::LoadAlign(preReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(uIn, startAddrOfstOne);
             AscendC::MicroAPI::LoadUnAlign<int32_t>(postReg, uIn, startAddrOfstOne, vfLen);
             AscendC::MicroAPI::Sub(subReg, postReg, preReg, maskReg);
-            StoreAlign(startAddr, subReg, maskReg);
+            AscendC::MicroAPI::StoreAlign(startAddr, subReg, maskReg);
         }
     }
 

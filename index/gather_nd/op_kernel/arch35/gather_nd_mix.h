@@ -136,7 +136,7 @@ __simd_vf__ inline void FixIndicesVfCoreVf(__ubuf__ T2* indicesAddr, __ubuf__ T3
             if constexpr (NIS) {
                 AscendC::MicroAPI::Compare<T3, CMPMODE::LT>(tmpMask, curIndicesReg, zeroConstReg, preg);
                 AscendC::MicroAPI::Adds(tmpReg, curIndicesReg, maxGatherDimKSize, tmpMask);
-                Move<T3, AscendC::MicroAPI::MaskMergeMode::MERGING>(curIndicesReg, tmpReg, tmpMask);
+                AscendC::MicroAPI::Move<T3, AscendC::MicroAPI::MaskMergeMode::MERGING>(curIndicesReg, tmpReg, tmpMask);
             }
 
             AscendC::MicroAPI::Compare<T3, CMPMODE::LT>(tmpMask, curIndicesReg, zeroConstReg, preg);
@@ -153,7 +153,7 @@ __simd_vf__ inline void FixIndicesVfCoreVf(__ubuf__ T2* indicesAddr, __ubuf__ T3
 
         AscendC::MicroAPI::Muls(indicesResReg, indicesResReg, aMergeAxisSize, preg);
         AscendC::MicroAPI::Duplicate(tmpReg, T3(-1), overstepMask);
-        Move<T3, AscendC::MicroAPI::MaskMergeMode::MERGING>(indicesResReg, tmpReg, overstepMask);
+        AscendC::MicroAPI::Move<T3, AscendC::MicroAPI::MaskMergeMode::MERGING>(indicesResReg, tmpReg, overstepMask);
 
         AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<T3>(i, computeSizeT3);
         AscendC::MicroAPI::StoreAlign((__ubuf__ T3*)indicesAddr, indicesResReg, offset, preg);

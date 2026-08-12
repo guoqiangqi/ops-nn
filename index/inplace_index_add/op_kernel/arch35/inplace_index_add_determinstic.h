@@ -236,7 +236,7 @@ __simd_vf__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::ComputeUnique
         AscendC::MicroAPI::Arange(orderReg, i * vfLen);
         maskReg = AscendC::MicroAPI::UpdateMask<IDX_T>(counter);
         auto startAddr = indicesAddr + i * vfLen;
-        LoadAlign(sortedIdxReg, startAddr);
+        AscendC::MicroAPI::LoadAlign(sortedIdxReg, startAddr);
         AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
         AscendC::MicroAPI::LoadUnAlign<IDX_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
         AscendC::MicroAPI::Compare<IDX_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -300,11 +300,11 @@ __simd_vf__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::ComputeUinque
         maskReg = AscendC::MicroAPI::UpdateMask<int32_t>(uniqueIdNum);
         auto startAddr = uniqueIdCountsAddr + i * vfLen;
         auto startAddrOfstOne = startAddr + 1;
-        LoadAlign(preReg, startAddr);
+        AscendC::MicroAPI::LoadAlign(preReg, startAddr);
         AscendC::MicroAPI::LoadUnAlignPre(uIn, startAddrOfstOne);
         AscendC::MicroAPI::LoadUnAlign<int32_t>(postReg, uIn, startAddrOfstOne, vfLen);
         AscendC::MicroAPI::Sub(subReg, postReg, preReg, maskReg);
-        StoreAlign(startAddr, subReg, maskReg);
+        AscendC::MicroAPI::StoreAlign(startAddr, subReg, maskReg);
     }
 }
 
@@ -346,7 +346,7 @@ __simd_vf__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::ComputeSumVf(
                 AscendC::MicroAPI::Add(sumReg, sumReg, updateReg, maskReg);
             }
             auto updateSumAddrOfst = updateSumAddr + i * afterAxisAlignFp32 + j * vfLen;
-            StoreAlign(updateSumAddrOfst, sumReg, maskReg);
+            AscendC::MicroAPI::StoreAlign(updateSumAddrOfst, sumReg, maskReg);
         }
         idLocation += idRepeatTimes;
     }
@@ -504,15 +504,15 @@ __simd_vf__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::QuantizeForSu
             auto sumAddrOfst = sumAddr + rowAlignOfst;
             auto rValueAddrOfst = rValueAddr + rowAlignOfst;
             auto quantaSumAddrOfst = quantaSumAddr + rowAlignOfst;
-            LoadAlign(dataReg, sumAddrOfst);
-            LoadAlign(rValueReg, rValueAddrOfst);
+            AscendC::MicroAPI::LoadAlign(dataReg, sumAddrOfst);
+            AscendC::MicroAPI::LoadAlign(rValueReg, rValueAddrOfst);
             /* 防止除0操作 */
-            Compares<float, CMPMODE::EQ>(cmpReg, rValueReg, (float)0, maskReg);
+            AscendC::MicroAPI::Compares<float, CMPMODE::EQ>(cmpReg, rValueReg, (float)0, maskReg);
             Select(rValueReg, oneReg, rValueReg, cmpReg);
             Div(resReg, dataReg, rValueReg, maskReg);
             Muls(resReg, resReg, scaling, maskReg);
             AscendC::MicroAPI::Cast<int32_t, float, castTraitFp32ToInt32>(scaleReg, resReg, maskReg);
-            StoreAlign(quantaSumAddrOfst, scaleReg, maskReg);
+            AscendC::MicroAPI::StoreAlign(quantaSumAddrOfst, scaleReg, maskReg);
         }
     }
 }
@@ -661,8 +661,8 @@ __simd_vf__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::InverseQuanti
         for (uint16_t i = 0; i < loopCnt; ++i) {
             pregLoop = AscendC::MicroAPI::UpdateMask<uint32_t>(maskLen);
             auto rowAlignOfst = rowIdx * afterAxisAlignFp32 + i * vfLen;
-            LoadAlign(dataReg, sumQuanToIntAddr + rowAlignOfst);
-            LoadAlign(rReg, rValueAddr + rowAlignOfst);
+            AscendC::MicroAPI::LoadAlign(dataReg, sumQuanToIntAddr + rowAlignOfst);
+            AscendC::MicroAPI::LoadAlign(rReg, rValueAddr + rowAlignOfst);
             Cast<float, int32_t, castTraitInt32ToFp32>(resReg, dataReg, pregLoop);
             Mul(resReg, resReg, rReg, pregLoop);
             Div(resReg, resReg, scaleReg, pregLoop);
@@ -670,9 +670,9 @@ __simd_vf__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::InverseQuanti
             auto outOfset = invQuantDataAddr + rowIdx * afterAxisAlignSize + i * vfLen;
             if constexpr (!std::is_same<float, VAR_T>::value) {
                 Cast<VAR_T, float, castTraitFp32ToVarT>(varTReg, resReg, pregLoop);
-                StoreAlign<VAR_T, MicroAPI::StoreDist::DIST_PACK_B32>(outOfset, varTReg, pregLoop);
+                AscendC::MicroAPI::StoreAlign<VAR_T, MicroAPI::StoreDist::DIST_PACK_B32>(outOfset, varTReg, pregLoop);
             } else {
-                StoreAlign(outOfset, resReg, pregLoop);
+                AscendC::MicroAPI::StoreAlign(outOfset, resReg, pregLoop);
             }
         }
     }

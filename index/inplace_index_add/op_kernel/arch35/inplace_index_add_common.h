@@ -184,13 +184,13 @@ __simd_callee__ inline void LoadOneTensorForDtypeInt(__ubuf__ T* input, MicroAPI
                                                      MicroAPI::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, int8_t>::value) {
-        LoadAlign<int8_t, MicroAPI::LoadDist::DIST_UNPACK_B8>((MicroAPI::RegTensor<int8_t>&)(dst),
+        AscendC::MicroAPI::LoadAlign<int8_t, MicroAPI::LoadDist::DIST_UNPACK_B8>((MicroAPI::RegTensor<int8_t>&)(dst),
                                                              ((__ubuf__ int8_t*)(input) + (offset)));
     } else if constexpr (IsSameType<T, bool>::value) {
-        LoadAlign<bool, MicroAPI::LoadDist::DIST_UNPACK_B8>((MicroAPI::RegTensor<bool>&)(dst),
+        AscendC::MicroAPI::LoadAlign<bool, MicroAPI::LoadDist::DIST_UNPACK_B8>((MicroAPI::RegTensor<bool>&)(dst),
                                                            ((__ubuf__ bool*)(input) + (offset)));
     } else {
-        LoadAlign(dst, ((__ubuf__ int16_t*)(input) + (offset)));
+        AscendC::MicroAPI::LoadAlign(dst, ((__ubuf__ int16_t*)(input) + (offset)));
     }
 }
 
@@ -199,13 +199,13 @@ __simd_callee__ inline void StoreOneTensorForDtypeInt(__ubuf__ T* output, MicroA
                                                       MicroAPI::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, int8_t>::value) {
-        StoreAlign<int8_t, MicroAPI::StoreDist::DIST_PACK_B16>(((__ubuf__ int8_t*)output + offset),
+        AscendC::MicroAPI::StoreAlign<int8_t, MicroAPI::StoreDist::DIST_PACK_B16>(((__ubuf__ int8_t*)output + offset),
                                                              (MicroAPI::RegTensor<int8_t>&)src, preg);
     } else if constexpr (IsSameType<T, bool>::value) {
-        StoreAlign<bool, MicroAPI::StoreDist::DIST_PACK_B16>(((__ubuf__ bool*)output + offset),
+        AscendC::MicroAPI::StoreAlign<bool, MicroAPI::StoreDist::DIST_PACK_B16>(((__ubuf__ bool*)output + offset),
                                                            (MicroAPI::RegTensor<bool>&)src, preg);
     } else {
-        StoreAlign(((__ubuf__ int16_t*)output + offset), src, preg);
+        AscendC::MicroAPI::StoreAlign(((__ubuf__ int16_t*)output + offset), src, preg);
     }
 }
 
@@ -340,7 +340,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg, i * VFLEN_INT64);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT64;
-            LoadAlign(sortedIdxReg, startAddr);
+            AscendC::MicroAPI::LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -367,7 +367,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg, i * VFLEN_INT32);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT32;
-            LoadAlign(sortedIdxReg, startAddr);
+            AscendC::MicroAPI::LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -394,7 +394,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg2, i * VFLEN_INT16 + VFLEN_INT16HALF);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT16;
-            LoadAlign(sortedIdxReg, startAddr);
+            AscendC::MicroAPI::LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -430,7 +430,7 @@ public:
             AscendC::MicroAPI::Arange(orderReg4, i * VFLEN_UINT8 + VFLEN_UINT8HALFHALF * THREE);
             maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_UINT8;
-            LoadAlign(sortedIdxReg, startAddr);
+            AscendC::MicroAPI::LoadAlign(sortedIdxReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
@@ -504,11 +504,11 @@ public:
             maskReg = AscendC::MicroAPI::UpdateMask<int32_t>(uniqueIdNum);
             auto startAddr = uniqueIdCountsAddr + i * vfLen;
             auto startAddrOfstOne = startAddr + 1;
-            LoadAlign(preReg, startAddr);
+            AscendC::MicroAPI::LoadAlign(preReg, startAddr);
             AscendC::MicroAPI::LoadUnAlignPre(uIn, startAddrOfstOne);
             AscendC::MicroAPI::LoadUnAlign<int32_t>(postReg, uIn, startAddrOfstOne, vfLen);
             AscendC::MicroAPI::Sub(subReg, postReg, preReg, maskReg);
-            StoreAlign(startAddr, subReg, maskReg);
+            AscendC::MicroAPI::StoreAlign(startAddr, subReg, maskReg);
         }
     }
 

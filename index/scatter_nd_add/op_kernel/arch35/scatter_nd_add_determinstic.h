@@ -52,14 +52,14 @@ __simd_vf__ inline void QuantizeForSumVf(__ubuf__ float* sumAddr, __ubuf__ float
             auto sumAddrOfst = sumAddr + rowAlignOfst;
             auto rValueAddrOfst = rValueAddr + rowAlignOfst;
             auto quantaSumAddrOfst = quantaSumAddr + rowAlignOfst;
-            LoadAlign(dataReg, sumAddrOfst);
-            LoadAlign(rValueReg, rValueAddrOfst);
+            AscendC::MicroAPI::LoadAlign(dataReg, sumAddrOfst);
+            AscendC::MicroAPI::LoadAlign(rValueReg, rValueAddrOfst);
             AscendC::MicroAPI::Compares<float, CMPMODE::EQ>(cmpReg, rValueReg, (float)0, maskReg);
             AscendC::MicroAPI::Select(rValueReg, oneReg, rValueReg, cmpReg);
             AscendC::MicroAPI::Div(resReg, dataReg, rValueReg, maskReg);
             AscendC::MicroAPI::Muls(resReg, resReg, scaling, maskReg);
             AscendC::MicroAPI::Cast<int32_t, float, castTraitFp32ToInt32>(scaleReg, resReg, maskReg);
-            StoreAlign(quantaSumAddrOfst, scaleReg, maskReg);
+            AscendC::MicroAPI::StoreAlign(quantaSumAddrOfst, scaleReg, maskReg);
         }
     }
 }
@@ -84,8 +84,8 @@ __simd_vf__ inline void InverseQuantizeVf(__ubuf__ int32_t* sumQuanToIntAddr, __
         for (uint16_t i = 0; i < loopCnt; ++i) {
             pregLoop = AscendC::MicroAPI::UpdateMask<uint32_t>(maskLen);
             auto rowAlignOfst = rowIdx * afterAxisAlignFp32 + i * vfLen;
-            LoadAlign(dataReg, sumQuanToIntAddr + rowAlignOfst);
-            LoadAlign(rReg, rValueAddr + rowAlignOfst);
+            AscendC::MicroAPI::LoadAlign(dataReg, sumQuanToIntAddr + rowAlignOfst);
+            AscendC::MicroAPI::LoadAlign(rReg, rValueAddr + rowAlignOfst);
             Cast<float, int32_t, castTraitInt32ToFp32>(resReg, dataReg, pregLoop);
             Mul(resReg, resReg, rReg, pregLoop);
             Div(resReg, resReg, scaleReg, pregLoop);
@@ -93,9 +93,9 @@ __simd_vf__ inline void InverseQuantizeVf(__ubuf__ int32_t* sumQuanToIntAddr, __
             auto outOfset = invQuantDataAddr + rowIdx * afterAxisAlignSize + i * vfLen;
             if constexpr (!std::is_same<float, T>::value) {
                 Cast<T, float, castTraitFp32ToVarT>(varTReg, resReg, pregLoop);
-                StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(outOfset, varTReg, pregLoop);
+                AscendC::MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(outOfset, varTReg, pregLoop);
             } else {
-                StoreAlign(outOfset, resReg, pregLoop);
+                AscendC::MicroAPI::StoreAlign(outOfset, resReg, pregLoop);
             }
         }
     }
