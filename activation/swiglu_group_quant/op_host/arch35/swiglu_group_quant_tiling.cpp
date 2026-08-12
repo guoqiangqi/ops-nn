@@ -185,8 +185,12 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
     if (outputOriginAttr != nullptr) {
         outputOrigin_ = (*outputOriginAttr) ? 1 : 0;
     }
-    OP_CHECK_IF((outputOrigin_ != 0), OP_LOGE(context_->GetNodeName(), "attr output_origin must be false."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (outputOrigin_ != 0 && (quantMode_ != MX_QUANT || isMxFp4Quant_)),
+        OP_LOGE(context_->GetNodeName(),
+                "attr output_origin only supports true when quant_mode is 1(mx_quant) and dst_type is "
+                "FLOAT8_E4M3FN/FLOAT8_E5M2."),
+        return ge::GRAPH_FAILED);
 
     if (GetClampLimitAttr(attrs) == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
