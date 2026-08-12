@@ -272,6 +272,7 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    bool isMatmul = strcmp(context_->GetNodeType(), "MatMulV3") == 0;
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     if (opType == "gelu_erf" || opType == "gelu_tanh") {
         // gelu 操作当前仅支持BASIC模板
@@ -282,6 +283,16 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
             .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
             .GetTilingKey();
     }
+    if (isMatmul && opType == "relu") {
+        // relu 且非全载 切换为tensorapi模板
+        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
+            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+            .SetModel(MatMulV3Model::BASIC)
+            .SetL0C2Out(l0C2Out_)
+            .SetApiLevel(MatMulV3ApiLevel::TENSOR_LEVEL)
+            .GetTilingKey();
+    }
+
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetFullLoad(fullLoad_)
         .SetModel(MatMulV3Model::BASIC)
