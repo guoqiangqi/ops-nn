@@ -685,6 +685,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
                 AscendC::PipeBarrier<PIPE_ALL>();
                 DumpTensor(x1L1Buf_.Get<int8_t>(), 52, 64);
+                /* P2c (desc=53): L0A content after LoadData2D (int4 view).
+                 * 64 bytes = 128 int4: m=0 high row k=0..63, m=1 low row k=0..63.
+                 * Expect high: 0,0,..,1,1,.. (bytes 0x00 0x11 per k pair). */
+                DumpTensor(l0aBuf_.Get<int8_t>(), 53, 64);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
 #endif
