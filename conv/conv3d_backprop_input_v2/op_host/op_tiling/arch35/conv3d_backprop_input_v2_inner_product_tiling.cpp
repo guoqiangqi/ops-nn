@@ -154,13 +154,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     runInfo_.offsetX = (offset != nullptr) ? static_cast<int8_t>(*offset) : 0;
     runInfo_.fixedShiftVal = 0;
     if (IsSocVersionFuse(context_)) {
-        // ExtendConvTranspose index 9 is dual_output (bool), not fixed_shift_value.
-        // Its shift value is the dtype-specific default already used when the
-        // fixed-shift attribute is absent.
-        const int64_t* fixedShiftVal = nullptr;
-        if (opType_ != optiling::OpTypeV2::kExtendConvTranspose) {
-            fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
-        }
+        const auto fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
         auto fixedShiftValDefault = runInfo_.b_dtype_bytes == 1 ? DEFAULT_FIXED_SHIFT_VAL_A16W8 :
                                                                   DEFAULT_FIXED_SHIFT_VAL;
         if (fixedShiftVal == nullptr || static_cast<uint8_t>(*fixedShiftVal) == 0) {

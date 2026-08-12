@@ -270,7 +270,8 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
                                   {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
                                   {"fusion_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(param.fusion_mode)},
                                   {"y_quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(param.dual_output)}})
+                                  {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(param.dual_output)},
+                                  {"fixed_shift_value", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .NodeInputTd(0, DT_INT32, param.input_size_format, param.input_size_format)
                       .NodeInputTd(1, param.x_dtype, param.out_backprop_ori_format, param.out_backprop_format)
                       .NodeInputTd(2, param.filter_dtype, param.filter_ori_format, param.filter_format)
@@ -301,6 +302,8 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
     const auto* raw_tiling = reinterpret_cast<const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData*>(
         tiling_context->GetRawTilingData()->GetData());
     ASSERT_EQ(raw_tiling->conv3DDxTiling.dualOutput, static_cast<uint8_t>(param.dual_output));
+    const uint8_t expected_fixed_shift = param.filter_dtype == ge::DT_INT8 ? 13 : 42;
+    ASSERT_EQ(raw_tiling->conv3DDxTiling.fixedShiftVal, expected_fixed_shift);
 }
 
 const string COMPILE_INFO_STR_FUSE = R"({"_pattern": "Extend_conv_transpose", "tiling_type": "binary",
