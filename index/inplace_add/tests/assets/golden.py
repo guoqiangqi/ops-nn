@@ -14,23 +14,31 @@ import numpy as np
 import torch
 
 __spec__ = {
+    # kernel and GEIR both resolve the snake-case operator name and share one Spec.
     "inplace_add": "InplaceAddKernelSpec",
 }
 
-# Floating point is judged binary_equal, not cross_check: every registered case
-# normalizes to unique target rows, so each output element is a single native-dtype
-# add and the kernel reproduces the Torch reference bit for bit (verified on
-# Ascend 950 across float16/float32/bfloat16, NaN/Inf rows included). binary_equal
-# is the stricter judgement and, unlike cross_check, needs no third_party output --
-# cross_check turns every float case into GOLDEN_FAILURE wherever no XPU endpoint is
-# configured. third_party below stays declared so `--compare cross_check` can still
-# be requested from the CLI when an endpoint is available.
+__golden__ = {
+    # Compatibility entry for the historical kernel loader; TestSpec takes priority.
+    "kernel": {"inplace_add": "inplace_add_golden"},
+}
+
+# Float outputs declare cross_check so the third_party leg below is actually taken
+# and the three-way precision column gets filled. cross_check needs a reachable XPU
+# endpoint; where none is configured, run TTK with `--compare bin` -- resolve.py
+# ranks the CLI above Spec.tolerance for float and complex outputs, which turns the
+# whole suite into a bit-exact comparison. That is the stricter judgement and the
+# kernel meets it: every registered case normalizes to unique target rows, so each
+# output element is a single native-dtype add that reproduces the Torch reference
+# bit for bit (verified on Ascend 950 across float16/float32/bfloat16, NaN/Inf rows
+# included). Integer outputs never take part in cross_check -- they resolve to
+# binary_equal regardless of what is declared here.
 _TOL = {
     "complex32": {"standard": "cross_check", "level": "L1"},
     "complex64": {"standard": "cross_check", "level": "L1"},
-    "float32": {"standard": "binary_equal"},
-    "float16": {"standard": "binary_equal"},
-    "bfloat16": {"standard": "binary_equal"},
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
     "int8": {"standard": "binary_equal"},
     "int16": {"standard": "binary_equal"},
     "int32": {"standard": "binary_equal"},
@@ -166,6 +174,19 @@ class InplaceAddKernelSpec:
 
     third_party = {"torch": _InplaceAddCompose}
     tolerance = _TOL
+
+
+def inplace_add_golden(x, indices, v, *args, **kwargs):
+    """Compatibility entry for the historical ``__golden__`` kernel loader.
+
+    Returns the bare array the legacy loader expects for a single-output operator,
+    and reuses the same computation core as the TestSpec above so the two entries
+    can never drift apart.
+    """
+    del args
+    if _is_conflict_safety_case(kwargs):
+        return None
+    return _inplace_add_golden_compute(x, indices, v)
 
 
 # Not registered in __spec__:
