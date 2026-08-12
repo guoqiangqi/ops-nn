@@ -204,53 +204,6 @@ bool CheckDtypeSupport(const TensorDesc& tensor)
     return iter != kDtypeSupport.end();
 }
 
-bool ValidateNodeMatMul(const GNode& nodeMatmul, bool supportL12btBf16, GemmOpArgs& args)
-{
-    // check inputs size == 2
-    if (nodeMatmul.GetInputsSize() != static_cast<size_t>(kBaseNodeNum)) {
-        OPS_LOG_I(kPassName, "nodeMatmul should only have 2 input, actual %zu.",
-                  nodeMatmul.GetInputsSize());
-        return false;
-    }
-
-    TensorDesc aTensor;
-    TensorDesc bTensor;
-    TensorDesc mmOutTensor;
-    FUSION_PASS_CHECK(nodeMatmul.GetInputDesc(0, aTensor) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get matmul input 0 desc failed."), return false);
-    FUSION_PASS_CHECK(nodeMatmul.GetInputDesc(1, bTensor) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get matmul input 1 desc failed."), return false);
-    FUSION_PASS_CHECK(nodeMatmul.GetOutputDesc(0, mmOutTensor) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get matmul output 0 desc failed."), return false);
-
-    // check output only 1 consumer
-    auto outNodes = nodeMatmul.GetOutDataNodesAndPortIndexs(0);
-    if (outNodes.size() != 1) {
-        OPS_LOG_I(kPassName, "nodeMatmul should only have 1 output, actual %zu.", outNodes.size());
-        return false;
-    }
-
-    bool isDynamic = IsUnknownShape(aTensor.GetShape()) || IsUnknownShape(bTensor.GetShape()) ||
-                     IsUnknownShape(mmOutTensor.GetShape());
-    bool notSupportFormat = (aTensor.GetFormat() != FORMAT_ND) || (bTensor.GetFormat() != FORMAT_ND) ||
-                            (mmOutTensor.GetFormat() != FORMAT_ND);
-
-    // input dtype: fp16, bf16 (fp32 only if supportL12btBf16)
-    bool inputDtypeFlag = (aTensor.GetDataType() != bTensor.GetDataType()) ||
-                          ((aTensor.GetDataType() != DT_FLOAT16) && (aTensor.GetDataType() != DT_BF16) &&
-                           (!supportL12btBf16 || aTensor.GetDataType() != DT_FLOAT));
-    // output dtype: fp16, bf16, fp32 (2D)
-    bool outDtypeFlag = !CheckDtypeSupport(mmOutTensor);
-
-    FUSION_PASS_CHECK(isDynamic || notSupportFormat || inputDtypeFlag || outDtypeFlag,
-                      OPS_LOG_I(kPassName,
-                                "mm input info: isDynamic: %d, notSupportFormat: %d, inputDtypeFlag: %d, "
-                                "outDtypeFlag: %d. can not support gemmOp.",
-                                isDynamic, notSupportFormat, inputDtypeFlag, outDtypeFlag),
-                      return false);
-    return true;
-}
-
 bool GetNodeMatMulAttrs(const GNode& nodeMatmul, bool supportL12btBf16, GemmOpArgs& args)
 {
     if (nodeMatmul.GetAttr("transpose_x1", args.isATrans) != GRAPH_SUCCESS) {
@@ -345,21 +298,52 @@ bool CheckShapeValid(const GemmOpArgs& args, uint32_t aiCoreCnt)
 
 bool CheckNodeMatMul(const GNode& nodeMatmul, bool supportL12btBf16, uint32_t aiCoreCnt, GemmOpArgs& args)
 {
-    if (!ValidateNodeMatMul(nodeMatmul, supportL12btBf16, args)) {
+    // check inputs size == 2
+    if (nodeMatmul.GetInputsSize() != static_cast<size_t>(kBaseNodeNum)) {
+        OPS_LOG_I(kPassName, "nodeMatmul should only have 2 input, actual %zu.", nodeMatmul.GetInputsSize());
         return false;
     }
 
     TensorDesc aTensor;
     TensorDesc bTensor;
-    nodeMatmul.GetInputDesc(0, aTensor);
-    nodeMatmul.GetInputDesc(1, bTensor);
-    auto aShape = aTensor.GetShape().GetDims();
-    auto bShape = bTensor.GetShape().GetDims();
+    TensorDesc mmOutTensor;
+    FUSION_PASS_CHECK(nodeMatmul.GetInputDesc(0, aTensor) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get matmul input 0 desc failed."), return false);
+    FUSION_PASS_CHECK(nodeMatmul.GetInputDesc(1, bTensor) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get matmul input 1 desc failed."), return false);
+    FUSION_PASS_CHECK(nodeMatmul.GetOutputDesc(0, mmOutTensor) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get matmul output 0 desc failed."), return false);
 
+    // check output only 1 consumer
+    auto outNodes = nodeMatmul.GetOutDataNodesAndPortIndexs(0);
+    if (outNodes.size() != 1) {
+        OPS_LOG_I(kPassName, "nodeMatmul should only have 1 output, actual %zu.", outNodes.size());
+        return false;
+    }
+
+    bool isDynamic = IsUnknownShape(aTensor.GetShape()) || IsUnknownShape(bTensor.GetShape()) ||
+                     IsUnknownShape(mmOutTensor.GetShape());
+    bool notSupportFormat = (aTensor.GetFormat() != FORMAT_ND) || (bTensor.GetFormat() != FORMAT_ND) ||
+                            (mmOutTensor.GetFormat() != FORMAT_ND);
+    bool inputDtypeFlag = (aTensor.GetDataType() != bTensor.GetDataType()) ||
+                          ((aTensor.GetDataType() != DT_FLOAT16) && (aTensor.GetDataType() != DT_BF16) &&
+                           (!supportL12btBf16 || aTensor.GetDataType() != DT_FLOAT));
+    bool outDtypeFlag = !CheckDtypeSupport(mmOutTensor);
+    FUSION_PASS_CHECK(isDynamic || notSupportFormat || inputDtypeFlag || outDtypeFlag,
+                      OPS_LOG_I(kPassName,
+                                "mm input info: isDynamic: %d, notSupportFormat: %d, inputDtypeFlag: %d, "
+                                "outDtypeFlag: %d. can not support gemmOp.",
+                                isDynamic, notSupportFormat, inputDtypeFlag, outDtypeFlag),
+                      return false);
+
+    // get attrs
     if (!GetNodeMatMulAttrs(nodeMatmul, supportL12btBf16, args)) {
         return false;
     }
 
+    // check shape dims == 2
+    auto aShape = aTensor.GetShape().GetDims();
+    auto bShape = bTensor.GetShape().GetDims();
     if (aShape.size() != static_cast<size_t>(kShapeDim)) {
         OPS_LOG_E(kPassName, "mm input 0 dims must be 2.");
         return false;
@@ -369,6 +353,7 @@ bool CheckNodeMatMul(const GNode& nodeMatmul, bool supportL12btBf16, uint32_t ai
         return false;
     }
 
+    // check aK == bK
     uint64_t aKDim = args.isATrans ? aShape[kShapeDim - kOuterAxis] : aShape[kShapeDim - kInnerAxis];
     uint64_t bKDim = args.isBTrans ? bShape[kShapeDim - kInnerAxis] : bShape[kShapeDim - kOuterAxis];
     if (aKDim != bKDim) {
@@ -376,6 +361,7 @@ bool CheckNodeMatMul(const GNode& nodeMatmul, bool supportL12btBf16, uint32_t ai
         return false;
     }
 
+    // platform-specific shape check
     if (!supportL12btBf16) {
         if (!CheckShapeInWhiteList(aShape, bShape, args.isATrans, args.isBTrans)) {
             return false;
@@ -767,48 +753,24 @@ std::unique_ptr<Graph> MatmulToGemmOpFusionPass::Replacement(const std::unique_p
 {
     OPS_LOG_I(kPassName, "Begin to do MatmulToGemmOpFusionPass Replacement.");
 
-    // Get platform info
+    // Get platform info (MeetRequirements already validated, just fetch here)
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
-    FUSION_PASS_CHECK(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
-        OPS_LOG_E(kPassName, "Can't get platformInfo."), return nullptr);
+    PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo);
     bool supportL12btBf16 = IsSupportL12BtBf16(platformInfo);
-    uint32_t aiCoreCnt = platformInfo.soc_info.ai_core_cnt;
-    if (aiCoreCnt == 0) {
-        aiCoreCnt = 1;
-    }
 
-    // Get captured nodes
+    // Get captured nodes (MeetRequirements already validated, just fetch here)
     NodeIo matmulIo;
-    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureMatMulSlot, matmulIo) != SUCCESS,
-                      OPS_LOG_E(kPassName, "Failed to get captured MatMul tensor in Replacement."), return nullptr);
+    matchResult->GetCapturedTensor(kCaptureMatMulSlot, matmulIo);
     GNode nodeMatmul = matmulIo.node;
 
     NodeIo assignAddIo;
-    FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureAssignAddSlot, assignAddIo) != SUCCESS,
-                      OPS_LOG_E(kPassName, "Failed to get captured AssignAdd tensor in Replacement."), return nullptr);
+    matchResult->GetCapturedTensor(kCaptureAssignAddSlot, assignAddIo);
     GNode nodeAssignAdd = assignAddIo.node;
 
-    // Re-derive args (MeetRequirements already validated, but we need the values here)
+    // Get attrs for building GemmOp (MeetRequirements already validated via CheckNodeMatMul)
     GemmOpArgs args;
-    FUSION_PASS_CHECK(!GetNodeMatMulAttrs(nodeMatmul, supportL12btBf16, args),
-                      OPS_LOG_E(kPassName, "Get MatMul attrs failed in Replacement."), return nullptr);
-
-    // For David path, re-compute m/k/n/dtypeSize (needed for nothing in replacement,
-    // but args must be consistent)
-    if (supportL12btBf16) {
-        TensorDesc aTensor;
-        TensorDesc bTensor;
-        nodeMatmul.GetInputDesc(0, aTensor);
-        nodeMatmul.GetInputDesc(1, bTensor);
-        auto aShape = aTensor.GetShape().GetDims();
-        auto bShape = bTensor.GetShape().GetDims();
-        args.aDtypeSize = GetSizeByDataType(aTensor.GetDataType());
-        args.kValue = args.isATrans ? aShape[kShapeDim - kOuterAxis] : aShape[kShapeDim - kInnerAxis];
-        args.mValue = args.isATrans ? aShape[kShapeDim - kInnerAxis] : aShape[kShapeDim - kOuterAxis];
-        args.nValue = args.isBTrans ? bShape[kShapeDim - kOuterAxis] : bShape[kShapeDim - kInnerAxis];
-    }
+    GetNodeMatMulAttrs(nodeMatmul, supportL12btBf16, args);
 
     // Get subgraph inputs
     std::vector<SubgraphInput> subgraphInputs;
