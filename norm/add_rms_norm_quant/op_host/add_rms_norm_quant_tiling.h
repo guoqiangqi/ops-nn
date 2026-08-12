@@ -238,7 +238,7 @@ struct AddRmsNormQuantRegbaseTilingParams {
     // Platform
     uint64_t maxUbSize{0};
     uint64_t totalCoreNum{0};
-    uint64_t vecLength{0};
+    uint64_t vecLengthFp32{0};
     uint64_t ubBlockSize{0};
     // Input Info
     uint64_t numM{0};

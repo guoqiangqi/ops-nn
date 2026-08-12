@@ -59,7 +59,10 @@ bool RmsNormQuantV2RegbaseTilingFullLoad::IsCapable()
                               r * zeroPointsNum * tilingParams.zeroPointDtypeSize) /
                              (DOUBLE_BUFFER * r * tilingParams.xDtypeSize + DOUBLE_BUFFER * r * yNum * yDtypeSize +
                               rstdBufSizePerRow + tmpUBSize));
-    int64_t rMaxValue = 2 * tilingParams.vecLength * tilingParams.vecLength * 2;
+    // 整块 ub 二分累加支持的最大长度，与 rms_norm_quant_v2_tiling_regbase_recompute.cpp
+    // 的 binaryAddElemtMaxLen 同式（rule.md §3：由 VL_FP32 推导，不写死 16384）
+    uint32_t vlfp32 = tilingParams.vecLength;
+    int64_t rMaxValue = static_cast<int64_t>(vlfp32) * vlfp32 * CONST_TWO * CONST_TWO;
     OP_CHECK_IF(
         tilingParams.r > rMaxValue,
         OP_LOGI(context_->GetNodeName(), "AR full load template is not capable. actual r is %ld, larger than %ld",

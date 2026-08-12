@@ -28,6 +28,8 @@ constexpr uint32_t CONST_TWO = 2;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t RETAINED_BLOCK_NUM = 8; // 预留给对齐的 UB block 数，实际字节数 = RETAINED_BLOCK_NUM * ubBlockSize
 constexpr uint32_t ULONG_BIT_LEN = 64; // unsigned long 的位宽，与 VL 无关
+// 按 baseN 计量的搬入 buffer 个数：x、xFold、gamma（beta 由 betaNum 单独计），见下方 ub 分配注释
+constexpr uint32_t IN_BUF_CNT = 3;
 
 bool RmsNormQuantV2RegbaseTilingRecompute::IsCapable()
 {
@@ -87,15 +89,15 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingRecompute::DoOpTiling()
     auto GetMaxBaseN = [=](int64_t initialN) -> int64_t {
         int64_t powerSplit = GetPowerSplit(initialN);
         int64_t cacheBuffSize = (GetCacheID(powerSplit - 1) + 1) * tilingParams.ubBlockSize;
-        while (powerSplit > 1 && 2 * initialN <= binaryAddElemtMaxLen &&
+        while (powerSplit > 1 && CONST_TWO * initialN <= binaryAddElemtMaxLen &&
                static_cast<uint64_t>(
-                   2 * initialN *
-                   ((tilingParams.xDtypeSize * (betaNum + 3) + tilingParams.scaleDtypeSize * scalesNum +
+                   CONST_TWO * initialN *
+                   ((tilingParams.xDtypeSize * (betaNum + IN_BUF_CNT) + tilingParams.scaleDtypeSize * scalesNum +
                      tilingParams.zeroPointDtypeSize * zeroPointsNum + yNum) *
                         DOUBLE_BUFFER +
                     sizeof(float))) <= static_cast<uint64_t>(tilingParams.maxUbSize - retainedSize -
                                                              (rstdBufSize + cacheBuffSize + binaryAddBufSize))) {
-            initialN = 2 * initialN;
+            initialN = CONST_TWO * initialN;
             powerSplit = GetPowerSplit(initialN);
             cacheBuffSize = (GetCacheID(powerSplit - 1) + 1) * tilingParams.ubBlockSize;
         }

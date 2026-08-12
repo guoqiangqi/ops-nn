@@ -45,6 +45,9 @@ constexpr uint64_t ALIGN_32_FACTOR = UB_BLOCK_SIZE;
 constexpr uint64_t BLOCK_SIZE = UB_BLOCK_SIZE;
 constexpr uint64_t B32_BLOCK_NUM = UB_BLOCK_SIZE / sizeof(float);
 constexpr uint64_t B8_BLOCK_NUM = UB_BLOCK_SIZE / sizeof(int8_t);
+// NormCommon::ReduceSumRstd 以 2 个 fp32 vreg 为一个 repeat（见 norm_common/op_kernel/
+// reduce_common_regbase.h 中 remainRepeats / masterRepeats 的算法），reduceBuf 定长须同口径
+constexpr uint64_t REDUCE_VREG_PER_REPEAT = 2;
 
 constexpr AscendC::MicroAPI::CastTrait castTraitF162F32 = {
     AscendC::MicroAPI::RegLayout::ZERO,
