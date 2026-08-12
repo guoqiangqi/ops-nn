@@ -24,6 +24,7 @@ constexpr int64_t OUTPUT_NUM = 2;
 constexpr int64_t TOTAL_OUTPUT_NUM = 4;
 constexpr int64_t BUFFER_NUM = 4;
 constexpr int64_t DOUBLE_BUFFER_NUM = 2;
+constexpr int64_t SINGLE_BUFFER_NUM = 1;
 constexpr int64_t ATTR_INDEX_0 = 0;
 constexpr int64_t ATTR_INDEX_1 = 1;
 constexpr int64_t INDEX_0 = 0;
@@ -33,10 +34,13 @@ constexpr int64_t INDEX_3 = 3;
 constexpr int64_t INDEX_4 = 4;
 constexpr int64_t TWO = 2;
 constexpr int64_t THREE = 3;
+constexpr int64_t FOUR = 4;
 constexpr uint32_t TILING_950_PREFIX = 8000;
 constexpr size_t SHAPE_MAX_DIM_NUM = 8;
 // full-load: 000, welford: 100
 constexpr uint32_t TILING_WELFORD = 100;
+// full-load 不开 DoubleBuffer 时十位置 1。welford 固定开 DB,故不存在 811x
+constexpr uint32_t TILING_FULL_LOAD_NO_DB = 10;
 // no bias: 0, bias elewise: 1, bias brc: 2
 constexpr uint32_t TILING_BIAS_ELEWISE = 1;
 constexpr uint32_t TILING_BIAS_BRC = 2;
@@ -666,26 +670,13 @@ int64_t AddLayerNormRegbaseTiling::GetSizeOfBlockAlign(int64_t nonAlignSize)
 ge::graphStatus AddLayerNormRegbaseTiling::CalcUbBufferSize()
 {
     auto dataTypeSize = GetSizeByDataType(dataType_);
-    int64_t bufferNum = DOUBLE_BUFFER_NUM;
 
     // x1, x2, bias(optional), beta, gamma
     int64_t inputNum = (biasType_ != BIAS::BIAS_NONE) ? INPUT_NUM + 1 : INPUT_NUM;
-    int64_t x1UbSizeForOneRow = GetSizeOfBlockAlign(cols_ * dataTypeSize) * bufferNum;
-    int64_t x2UbSizeForOneRow = GetSizeOfBlockAlign(cols_ * dataTypeSize) * bufferNum;
-    int64_t betaUbSize = GetSizeOfBlockAlign(cols_ * dataTypeSize);
-    int64_t gammaUbSize = GetSizeOfBlockAlign(cols_ * dataTypeSize);
-    int64_t biasUbSize = (biasType_ == BIAS::BIAS_BRC) ? GetSizeOfBlockAlign(cols_ * dataTypeSize) :
-                                                         GetSizeOfBlockAlign(cols_ * dataTypeSize) * bufferNum;
-    int64_t inputUbSizeForOneRow = x1UbSizeForOneRow + x2UbSizeForOneRow + betaUbSize + gammaUbSize;
-    if (biasType_ != BIAS::BIAS_NONE) {
-        inputUbSizeForOneRow += biasUbSize;
-    }
-    // x, y
-    int64_t outputUbSizeForOneRow = GetSizeOfBlockAlign(cols_ * dataTypeSize) * bufferNum * TWO;
+    int64_t colsUbSizeAlign = GetSizeOfBlockAlign(cols_ * dataTypeSize);
     // x32Ub
     int64_t x32UbSizeForOneRow = GetSizeOfBlockAlign(cols_ * sizeof(float));
-    // mean, rstd
-    int64_t meanUbSizeForOneRow = blockSize_ * bufferNum;
+    int64_t meanUbSizeForOneRow = blockSize_ * DOUBLE_BUFFER_NUM;
     int64_t rstdUbSizeForOneRow = meanUbSizeForOneRow;
     // 二分累加buffer
     binaryAddNum_ = vlFp32_;
@@ -701,33 +692,28 @@ ge::graphStatus AddLayerNormRegbaseTiling::CalcUbBufferSize()
     }
     int64_t colsAlign = (cols_ + vlFp32_ - 1) / vlFp32_ * vlFp32_;
     int64_t fullLoadColsCap = static_cast<int64_t>(TWO) * vlFp32_ * vlFp32_ * static_cast<int64_t>(TWO);
-    if (static_cast<int64_t>(ubSize_) >= inputUbSizeForOneRow + outputUbSizeForOneRow + meanUbSizeForOneRow +
-                                             rstdUbSizeForOneRow + x32UbSizeForOneRow + binaryAddUbSize +
-                                             UB_RESERVED_SIZE &&
-        colsAlign <= fullLoadColsCap) {
+    int64_t fixedUbSize = colsUbSizeAlign * TWO + ((biasType_ == BIAS::BIAS_BRC) ? colsUbSizeAlign : 0);
+    int64_t rowScaledUbSize = colsUbSizeAlign * FOUR + blockSize_ * TWO +
+                              ((biasType_ == BIAS::BIAS_ELEWISE) ? colsUbSizeAlign : 0);
+    int64_t rowConstUbSize = x32UbSizeForOneRow + binaryAddUbSize;
+    // 开 DB -> 不开 DB -> welford
+    int64_t bufferNum = DOUBLE_BUFFER_NUM;
+    while (bufferNum >= SINGLE_BUFFER_NUM && static_cast<int64_t>(ubSize_) < fixedUbSize + rowScaledUbSize * bufferNum +
+                                                                                 rowConstUbSize + UB_RESERVED_SIZE) {
+        bufferNum--;
+    }
+    if (bufferNum >= SINGLE_BUFFER_NUM && colsAlign <= fullLoadColsCap) {
         // full-load
-        if (biasType_ == BIAS::BIAS_ELEWISE) {
-            rowsPerLoop_ = (ubSize_ - UB_RESERVED_SIZE - betaUbSize - gammaUbSize) /
-                           (x1UbSizeForOneRow + x2UbSizeForOneRow + biasUbSize + outputUbSizeForOneRow +
-                            x32UbSizeForOneRow + meanUbSizeForOneRow + rstdUbSizeForOneRow + binaryAddUbSize);
-        } else if (biasType_ == BIAS::BIAS_BRC) {
-            rowsPerLoop_ = (ubSize_ - UB_RESERVED_SIZE - betaUbSize - gammaUbSize - biasUbSize) /
-                           (x1UbSizeForOneRow + x2UbSizeForOneRow + outputUbSizeForOneRow + x32UbSizeForOneRow +
-                            meanUbSizeForOneRow + rstdUbSizeForOneRow + binaryAddUbSize);
-        } else {
-            rowsPerLoop_ = (ubSize_ - UB_RESERVED_SIZE - gammaUbSize - betaUbSize) /
-                           (x1UbSizeForOneRow + x2UbSizeForOneRow + outputUbSizeForOneRow + x32UbSizeForOneRow +
-                            meanUbSizeForOneRow + rstdUbSizeForOneRow + binaryAddUbSize);
-        }
-        if (rowsPerLoop_ > rowsPerCore_) {
-            rowsPerLoop_ = rowsPerCore_;
-        }
+        rowsPerLoop_ = (ubSize_ - UB_RESERVED_SIZE - fixedUbSize) / (rowScaledUbSize * bufferNum + rowConstUbSize);
+        rowsPerLoop_ = (rowsPerLoop_ > rowsPerCore_) ? rowsPerCore_ : rowsPerLoop_;
         colsPerLoop_ = cols_;
         isWelford_ = false;
+        tilingKey_ += (bufferNum == SINGLE_BUFFER_NUM) ? TILING_FULL_LOAD_NO_DB : 0;
     } else {
         // welford
         colsPerLoop_ = (ubSize_ - UB_RESERVED_SIZE - meanUbSizeForOneRow - rstdUbSizeForOneRow) * vlFp32_ /
-                       (((inputNum + OUTPUT_NUM) * dataTypeSize * bufferNum + BUFFER_NUM * sizeof(float)) * vlFp32_ +
+                       (((inputNum + OUTPUT_NUM) * dataTypeSize * DOUBLE_BUFFER_NUM + BUFFER_NUM * sizeof(float)) *
+                            vlFp32_ +
                         1);
         if (dataTypeSize > 0 && blockSize_ > 0) {
             colsPerLoop_ = colsPerLoop_ * dataTypeSize / blockSize_ * blockSize_ / dataTypeSize;
@@ -836,12 +822,13 @@ ge::graphStatus AddLayerNormRegbaseTiling::DoOpTiling()
     }
     // split cores
     CalcUsedCoreNum();
+
+    tilingKey_ = TILING_950_PREFIX;
     // choose template and calc ub buffer size
     result = CalcUbBufferSize();
 
     SetTilingData();
 
-    tilingKey_ = TILING_950_PREFIX;
     if (isWelford_) {
         tilingKey_ += TILING_WELFORD;
     }
