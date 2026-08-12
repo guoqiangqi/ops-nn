@@ -10,7 +10,9 @@
 
 /*!
  * \file bn3d_training_reduce_infershape.cpp
- * \brief BN3DTrainingReduce 的图构建期 Shape / DataType 推导。
+ * \brief BN3DTrainingReduce 的图构建期 Shape 推导。
+ *
+ * InferDataType 仅图场景使用，单列在 op_graph/bn3d_training_reduce_graph_infer.cpp。
  *
  * 通道轴位置与归约轴完全由 origin format 决定（不是 storage format，也不按 shape 数值猜测）：
  *   - NDHWC   : 仅 rank 5，C = dim4，输出 [C]
@@ -143,17 +145,7 @@ static ge::graphStatus InferShape4BN3DTrainingReduce(gert::InferShapeContext* co
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4BN3DTrainingReduce(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4BN3DTrainingReduce");
-    // 两个输出恒 fp32，与输入 dtype 无关。
-    context->SetOutputDataType(0, ge::DT_FLOAT);
-    context->SetOutputDataType(1, ge::DT_FLOAT);
-    OP_LOGD(context->GetNodeName(), "End to do InferDataType4BN3DTrainingReduce");
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(BN3DTrainingReduce)
-    .InferShape(InferShape4BN3DTrainingReduce)
-    .InferDataType(InferDataType4BN3DTrainingReduce);
+// InferDataType 仅图场景使用，已按交付件划分挪到
+// op_graph/bn3d_training_reduce_graph_infer.cpp；此处只挂图与单算子共用的 InferShape。
+IMPL_OP_INFERSHAPE(BN3DTrainingReduce).InferShape(InferShape4BN3DTrainingReduce);
 } // namespace ops

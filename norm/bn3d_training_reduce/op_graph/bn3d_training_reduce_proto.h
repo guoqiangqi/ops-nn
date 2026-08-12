@@ -39,11 +39,14 @@ namespace ge {
 * averages for training.
 * This operator is used in conjunction with BN3DTrainingReduce.
 */
+#ifndef OPS_PROTO_DEF_BN3DTRAININGREDUCE
+#define OPS_PROTO_DEF_BN3DTRAININGREDUCE
 REG_OP(BN3DTrainingReduce)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(sum, TensorType({DT_FLOAT}))
     .OUTPUT(square_sum, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(BN3DTrainingReduce)
+#endif // OPS_PROTO_DEF_BN3DTRAININGREDUCE
 } // namespace ge
 
 #endif // OPS_NORM_BN3D_TRAINING_REDUCE_PROTO_H_

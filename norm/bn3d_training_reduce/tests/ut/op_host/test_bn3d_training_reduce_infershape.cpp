@@ -10,7 +10,7 @@
 
 /*!
  * \file test_bn3d_training_reduce_infershape.cpp
- * \brief arch35 核心路径 UT —— InferShape / InferDataType
+ * \brief arch35 核心路径 UT —— InferShape
  *
  * 契约（spec.yaml / README 格式支持矩阵）：通道轴与归约轴完全由 **origin format** 决定，
  * 不按 shape 数值猜测：
@@ -18,7 +18,12 @@
  *   - NDHWC    : 仅 rank 5，C = dim4       → 输出 [C]
  *   - NDC1HWC0 : 仅 rank 6                 → 输出 [1,1,C1,1,1,C0]
  *   - 其余（含 FORMAT_ND、origin FORMAT_NCHW）一律 GRAPH_FAILED
- *   - InferDataType：输入 fp16/fp32/bf16 → sum/square_sum 恒 DT_FLOAT
+ *
+ * InferDataType（输出恒 DT_FLOAT）已按交付件划分挪到
+ * op_graph/bn3d_training_reduce_graph_infer.cpp。op_graph UT 模块只链 graph_plugin_obj，
+ * 不含 tests/ut/common 的 infershape 公共对象，暂无法调 InferDataTypeTest；与仓内其他把
+ * InferDataType 放 op_graph 的算子（in_training_reduce_v2 / bn_infer_grad / in_infer_v2）
+ * 保持一致，此处不再覆盖。其行为由 GEIR 图模式用例覆盖。
  *
  * 本组用例的价值：真机 GE 图模式下本算子以自定义 vendor 装在已含内置 proto 的 CANN 之上，
  * GE 走 CallInferFuncV1 命中内置 libopsproto.so 的实现，本目录的 runtime InferShape 被遮蔽，
@@ -312,46 +317,4 @@ TEST_F(BN3DTrainingReduceInferTest, infer_shape_dynamic_c_unknown_016)
 
     EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
     EXPECT_EQ(test_op.GetOutputDesc(0).GetShape().GetDims(), expected_output_shape);
-}
-
-// ---------------------------------------------------------------------------
-// InferDataType：fp32 → 两个输出恒 DT_FLOAT
-// ---------------------------------------------------------------------------
-TEST_F(BN3DTrainingReduceInferTest, infer_dtype_float32_017)
-{
-    using namespace ge;
-    auto test_op = op::BN3DTrainingReduce("BN3DTrainingReduce");
-    test_op.UpdateInputDesc("x", create_desc({2, 3, 4, 4, 8}, ge::DT_FLOAT));
-
-    EXPECT_EQ(InferDataTypeTest(test_op), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(test_op.GetOutputDesc("sum").GetDataType(), ge::DT_FLOAT);
-    EXPECT_EQ(test_op.GetOutputDesc("square_sum").GetDataType(), ge::DT_FLOAT);
-}
-
-// ---------------------------------------------------------------------------
-// InferDataType：fp16 → 输出仍恒 DT_FLOAT（不随输入变）
-// ---------------------------------------------------------------------------
-TEST_F(BN3DTrainingReduceInferTest, infer_dtype_float16_018)
-{
-    using namespace ge;
-    auto test_op = op::BN3DTrainingReduce("BN3DTrainingReduce");
-    test_op.UpdateInputDesc("x", create_desc({2, 3, 4, 4, 8}, ge::DT_FLOAT16));
-
-    EXPECT_EQ(InferDataTypeTest(test_op), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(test_op.GetOutputDesc("sum").GetDataType(), ge::DT_FLOAT);
-    EXPECT_EQ(test_op.GetOutputDesc("square_sum").GetDataType(), ge::DT_FLOAT);
-}
-
-// ---------------------------------------------------------------------------
-// InferDataType：bf16 → 输出仍恒 DT_FLOAT
-// ---------------------------------------------------------------------------
-TEST_F(BN3DTrainingReduceInferTest, infer_dtype_bfloat16_019)
-{
-    using namespace ge;
-    auto test_op = op::BN3DTrainingReduce("BN3DTrainingReduce");
-    test_op.UpdateInputDesc("x", create_desc({2, 3, 4, 4, 8}, ge::DT_BF16));
-
-    EXPECT_EQ(InferDataTypeTest(test_op), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(test_op.GetOutputDesc("sum").GetDataType(), ge::DT_FLOAT);
-    EXPECT_EQ(test_op.GetOutputDesc("square_sum").GetDataType(), ge::DT_FLOAT);
 }
