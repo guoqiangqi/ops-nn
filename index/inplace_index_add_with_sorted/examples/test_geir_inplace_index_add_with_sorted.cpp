@@ -12,7 +12,8 @@
  * @file test_geir_inplace_index_add_with_sorted.cpp
  * @brief InplaceIndexAddWithSorted 算子 GE IR 图模式调用示例
  *
- * 构图并运行单算子子图；InplaceIndexAddWithSorted 有 4 个必选输入 / 1 个可选输入 / 1 个属性 / 1 个输出（inplace 更新 var）：
+ * 构图并运行单算子子图；InplaceIndexAddWithSorted 有 4 个必选输入 / 1 个可选输入 / 1 个属性 / 1 个输出（inplace 更新
+ * var）：
  *   - 必选输入：var, value, sorted_indices, pos
  *   - 可选输入：alpha（标量 fp32，缺省按 1.0）
  *   - 属性    ：axis（int，仅支持 0）
@@ -94,30 +95,68 @@ uint32_t GetDataTypeSize(DataType dt)
     return dilation;
 }
 
-// 生成按 float 常量填充的输入数据（用于 var / value / alpha）
+// 生成按 float 常量填充的输入数据。
+// 算子 var / value 仅支持 FP16 / BF16；仅 alpha 为 FP32 标量。
+//   allowFp32=true 仅在 alpha 调用点传 true，其它输入传 fp32 会直接报错，防止误用。
+// 按目标 DataType 真正的字节宽度写入，避免 fp16/bf16 与 float(4B) 错位。
 int32_t GenFloatData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
-                     float value)
+                     float value, bool allowFp32 = false)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
     for (uint32_t i = 0; i < shapes.size(); i++) {
         size *= shapes[i];
     }
-    uint32_t data_len = size * GetDataTypeSize(data_type);
-    float* pData = new (std::nothrow) float[size];
+    uint32_t elemBytes = GetDataTypeSize(data_type);
+    if (elemBytes == 0) {
+        printf("GenFloatData: unsupported dtype=%d\n", static_cast<int>(data_type));
+        return FAILED;
+    }
+    uint32_t data_len = size * elemBytes;
+    uint8_t* pData = new (std::nothrow) uint8_t[data_len];
     if (pData == nullptr) {
         printf("GenFloatData: allocation failed for size=%zu\n", size);
         return FAILED;
     }
     for (size_t i = 0; i < size; ++i) {
-        *(pData + i) = value;
+        uint8_t* dst = pData + i * elemBytes;
+        switch (data_type) {
+            case ge::DT_FLOAT:
+                // 仅 alpha 允许 fp32；var / value 不支持 fp32
+                if (!allowFp32) {
+                    printf("GenFloatData: DT_FLOAT only allowed for alpha (var/value support FP16/BF16 only)\n");
+                    delete[] pData;
+                    return FAILED;
+                }
+                *reinterpret_cast<float*>(dst) = value;
+                break;
+            case ge::DT_FLOAT16:
+                // var / value（fp16）
+                *reinterpret_cast<__fp16*>(dst) = static_cast<__fp16>(value);
+                break;
+            case ge::DT_BF16: {
+                // var / value（bf16）：float32 → bf16 四舍五入截断低 16 位
+                uint32_t bits = 0;
+                memcpy(&bits, &value, sizeof(bits));
+                uint16_t bf16 = static_cast<uint16_t>((bits + 0x7FFFU + ((bits >> 16) & 1U)) >> 16);
+                memcpy(dst, &bf16, sizeof(bf16));
+                break;
+            }
+            default:
+                // 算子仅支持 fp16 / bf16（alpha 为 fp32），其余类型直接报错
+                printf("GenFloatData: unsupported dtype=%d (only FP16/BF16 for var/value, FP32 for alpha)\n",
+                       static_cast<int>(data_type));
+                delete[] pData;
+                return FAILED;
+        }
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    input_tensor = Tensor(input_tensor_desc, pData, data_len);
     delete[] pData; // GE Tensor 构造已拷贝，立即释放
     return SUCCESS;
 }
 
 // 生成按 int32 序列填充的输入数据（用于 sorted_indices / pos）
+// 按目标 DataType 真正的字节宽度写入，避免 int16 与 int32(4B) 错位。
 int32_t GenInt32Data(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
                      const std::vector<int32_t>& values)
 {
@@ -130,16 +169,33 @@ int32_t GenInt32Data(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& i
         printf("GenInt32Data: provided values=%zu less than tensor size=%zu\n", values.size(), size);
         return FAILED;
     }
-    uint32_t data_len = size * GetDataTypeSize(data_type);
-    int32_t* pData = new (std::nothrow) int32_t[size];
+    uint32_t elemBytes = GetDataTypeSize(data_type);
+    if (elemBytes == 0) {
+        printf("GenInt32Data: unsupported dtype=%d\n", static_cast<int>(data_type));
+        return FAILED;
+    }
+    uint32_t data_len = size * elemBytes;
+    uint8_t* pData = new (std::nothrow) uint8_t[data_len];
     if (pData == nullptr) {
         printf("GenInt32Data: allocation failed for size=%zu\n", size);
         return FAILED;
     }
     for (size_t i = 0; i < size; ++i) {
-        *(pData + i) = values[i];
+        uint8_t* dst = pData + i * elemBytes;
+        switch (data_type) {
+            case ge::DT_INT32:
+                *reinterpret_cast<int32_t*>(dst) = values[i];
+                break;
+            case ge::DT_INT16:
+                *reinterpret_cast<int16_t*>(dst) = static_cast<int16_t>(values[i]);
+                break;
+            default:
+                printf("GenInt32Data: unsupported dtype=%d\n", static_cast<int>(data_type));
+                delete[] pData;
+                return FAILED;
+        }
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    input_tensor = Tensor(input_tensor_desc, pData, data_len);
     delete[] pData;
     return SUCCESS;
 }
@@ -168,11 +224,12 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 //   fillValue        : 填充的常数值（float 路径使用）
 //   intValues        : 填充的 int32 序列（int32 路径使用，仅当 isInt32=true 时生效）
 //   isInt32          : 是否走 int32 填充路径
+//   allowFp32        : 是否允许 fp32（仅 alpha 传 true；var/value 只能 fp16/bf16）
 //   graph / input / inputs : 图、device tensor 列表、graph 输入端口列表
 template <typename SetterFn>
 int32_t AddDataInput(int placeholderIndex, SetterFn portSetter, DataType dtype, const vector<int64_t>& shape,
                      float fillValue, const std::vector<int32_t>& intValues, bool isInt32, Graph& graph,
-                     std::vector<ge::Tensor>& input, std::vector<Operator>& inputs)
+                     std::vector<ge::Tensor>& input, std::vector<Operator>& inputs, bool allowFp32 = false)
 {
     std::string name = "placeholder" + std::to_string(placeholderIndex);
     auto data = op::Data(name.c_str()).set_attr_index(placeholderIndex);
@@ -184,7 +241,7 @@ int32_t AddDataInput(int placeholderIndex, SetterFn portSetter, DataType dtype, 
     if (isInt32) {
         ret = GenInt32Data(shape, tensor, desc, dtype, intValues);
     } else {
-        ret = GenFloatData(shape, tensor, desc, dtype, fillValue);
+        ret = GenFloatData(shape, tensor, desc, dtype, fillValue, allowFp32);
     }
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Generate input data failed for %s\n", GetTime().c_str(), name.c_str());
@@ -205,9 +262,9 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     auto opInst = op::InplaceIndexAddWithSorted("inplace_index_add_with_sorted1");
 
     // shape 约定：M=N=D=4，无重复索引，便于核对期望值
-    std::vector<int64_t> varShape = {4, 4};     // var / value：[M, D]
-    std::vector<int64_t> idxShape = {4};        // sorted_indices / pos：[N]
-    std::vector<int64_t> alphaShape = {1};      // alpha：标量
+    std::vector<int64_t> varShape = {4, 4}; // var / value：[M, D]
+    std::vector<int64_t> idxShape = {4};    // sorted_indices / pos：[N]
+    std::vector<int64_t> alphaShape = {1};  // alpha：标量
 
     // sorted_indices 升序、无重复：[0, 1, 2, 3]
     // pos 为 [0, N) 的置换：[0, 1, 2, 3]
@@ -216,25 +273,30 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
 
     int idx = 0;
     // 必选输入 —— 顺序须与 REG_OP(InplaceIndexAddWithSorted) 的 .INPUT 顺序一致
-    if (AddDataInput(idx++, [&](Operator& d) { opInst.set_input_var(d); }, inDtype, varShape, 1.0f, {}, false, graph,
-                     input, inputs) != SUCCESS) {
+    if (AddDataInput(
+            idx++, [&](Operator& d) { opInst.set_input_var(d); }, inDtype, varShape, 1.0f, {}, false, graph, input,
+            inputs) != SUCCESS) {
         return FAILED;
     }
-    if (AddDataInput(idx++, [&](Operator& d) { opInst.set_input_value(d); }, inDtype, varShape, 0.5f, {}, false, graph,
-                     input, inputs) != SUCCESS) {
+    if (AddDataInput(
+            idx++, [&](Operator& d) { opInst.set_input_value(d); }, inDtype, varShape, 0.5f, {}, false, graph, input,
+            inputs) != SUCCESS) {
         return FAILED;
     }
-    if (AddDataInput(idx++, [&](Operator& d) { opInst.set_input_sorted_indices(d); }, DT_INT32, idxShape, 0.0f,
-                     sortedIndices, true, graph, input, inputs) != SUCCESS) {
+    if (AddDataInput(
+            idx++, [&](Operator& d) { opInst.set_input_sorted_indices(d); }, DT_INT32, idxShape, 0.0f, sortedIndices,
+            true, graph, input, inputs) != SUCCESS) {
         return FAILED;
     }
-    if (AddDataInput(idx++, [&](Operator& d) { opInst.set_input_pos(d); }, DT_INT32, idxShape, 0.0f, posValues, true,
-                     graph, input, inputs) != SUCCESS) {
+    if (AddDataInput(
+            idx++, [&](Operator& d) { opInst.set_input_pos(d); }, DT_INT32, idxShape, 0.0f, posValues, true, graph,
+            input, inputs) != SUCCESS) {
         return FAILED;
     }
-    // 可选输入 alpha：fp32 标量 = 1.0
-    if (AddDataInput(idx++, [&](Operator& d) { opInst.set_input_alpha(d); }, DT_FLOAT, alphaShape, 1.0f, {}, false,
-                     graph, input, inputs) != SUCCESS) {
+    // 可选输入 alpha：fp32 标量 = 1.0（算子限定 alpha 只支持 fp32）
+    if (AddDataInput(
+            idx++, [&](Operator& d) { opInst.set_input_alpha(d); }, DT_FLOAT, alphaShape, 1.0f, {}, false, graph, input,
+            inputs, /*allowFp32=*/true) != SUCCESS) {
         return FAILED;
     }
 
@@ -324,7 +386,8 @@ int main(int argc, char* argv[])
     int output_num = output.size();
     for (int i = 0; i < output_num; i++) {
         std::cout << "output " << i << " dtype :  " << output[i].GetTensorDesc().GetDataType() << std::endl;
-        string output_file = "./tc_inplace_index_add_with_sorted_ge_irrun_test_npu_output_" + std::to_string(i) + ".bin";
+        string output_file = "./tc_inplace_index_add_with_sorted_ge_irrun_test_npu_output_" + std::to_string(i) +
+                             ".bin";
         uint8_t* output_data_i = output[i].GetData();
         int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
         std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
