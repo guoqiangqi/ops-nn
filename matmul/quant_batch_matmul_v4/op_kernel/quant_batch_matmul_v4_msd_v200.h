@@ -908,8 +908,18 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             if (loopK == 0) {
                 /* VDEQ16 output is full NZ physical layout baseM_×curSingleN
                  * half (row-major within 16×16 fractals); write it all. */
+#ifdef QBMM_V200_DEBUG
+                if (GetBlockIdx() == 0 && cubeCount_ == 0) {
+                    AscendC::PRINTF("V200:before loopK0 writeback\n");
+                }
+#endif
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb,
                                baseM_ * curSingleN);
+#ifdef QBMM_V200_DEBUG
+                if (GetBlockIdx() == 0 && cubeCount_ == 0) {
+                    AscendC::PRINTF("V200:after loopK0 writeback\n");
+                }
+#endif
 #ifdef QBMM_V200_DEBUG
                 /* P9: core0 workspace[128] (desc=39) — verify DataCopyCustom
                  * wrote full 512 half or only 128. Expect -128. */
