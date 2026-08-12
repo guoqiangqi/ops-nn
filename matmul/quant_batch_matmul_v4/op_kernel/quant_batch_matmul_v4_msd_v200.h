@@ -9,8 +9,9 @@
 #ifndef QUANT_BATCH_MATMUL_V4_MSD_V200_H
 #define QUANT_BATCH_MATMUL_V4_MSD_V200_H
 
-/* TEMP DEBUG (P7b round: core1 yLocalInUb + yGlobal writeback, remove after) */
-#define QBMM_V200_DEBUG 0
+/* TEMP DEBUG (P7b round: core1 yLocalInUb + yGlobal writeback, remove after)
+ * Disabled: comment out to disable probes (#ifdef checks definition, so an
+ * explicit 0 still compiles them). */
 
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
