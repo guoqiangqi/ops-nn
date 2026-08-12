@@ -22,6 +22,15 @@ set(CUBE_UTILS_PLUGIN_NAME cube_utils_${PKG_NAME}_util)
 set(GRAPH_PLUGIN_NAME graph_plugin_${PKG_NAME})
 set(VENDOR_PACKAGE_NAME ${VENDOR_NAME}_nn)
 
+# 版本层 op_graph .so 新增版本层只需 register_opgraph_layer(<NNN>)
+set(OPGRAPH_VERSION_LAYERS "")
+macro(register_opgraph_layer VER)
+  set(GRAPH_PLUGIN_${VER}_NAME graph_plugin_${PKG_NAME}_${VER})
+  set(OPGRAPH_${VER}_NAME opgraph_${PKG_NAME}_${VER})
+  list(APPEND OPGRAPH_VERSION_LAYERS ${VER})
+endmacro()
+register_opgraph_layer(910) # 引用 9.1.0 PatternFusionPassV2 的 pass
+
 message(STATUS "System processor: ${CMAKE_SYSTEM_PROCESSOR}")
 if (${CMAKE_SYSTEM_PROCESSOR} MATCHES "x86_64")
   set(ARCH x86_64)
