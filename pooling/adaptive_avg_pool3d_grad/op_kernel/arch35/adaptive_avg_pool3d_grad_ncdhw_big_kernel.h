@@ -200,6 +200,14 @@ public:
     int64_t hGradInput_ = 1;
     int64_t wGradInput_ = 1;
 
+    // True when the adaptive receptive fields tile the full-resolution tensor
+    // without overlapping, i.e. every output element is covered by exactly one
+    // gradY window. The accumulation into the zero-initialized fp32 plane then
+    // has nothing to accumulate: each element is written once, so the
+    // load + Adds + store read-modify-write in DoGradInputAccUb can be replaced
+    // by a plain store of the broadcast value.
+    bool isDisjointWindows_ = false;
+
     int64_t highAxisInner_ = 1;
     int64_t highAxisTail_ = 1;
     int64_t highAxisOuter_ = 1;
@@ -277,6 +285,14 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ParseTilin
     dOutput_ = tilingData.dOutput;
     hOutput_ = tilingData.hOutput;
     wOutput_ = tilingData.wOutput;
+
+    // Windows tile the tensor without overlap exactly when each input extent
+    // divides the full-resolution extent evenly. The condition has to be
+    // divisibility, not gradInput <= output: with dInput=2, dOutput=3 the spans
+    // are [0,2) and [1,3), so the middle element lands in two windows and would
+    // lose a contribution if written instead of accumulated.
+    isDisjointWindows_ = (dOutput_ % dGradInput_ == 0) && (hOutput_ % hGradInput_ == 0) &&
+                         (wOutput_ % wGradInput_ == 0);
 
     highAxisInner_ = tilingData.highAxisInner;
     highAxisTail_ = tilingData.highAxisTail;
@@ -803,22 +819,42 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                         AscendC::MicroAPI::UnalignReg u1;
                         auto yAddrSrcUnalign = yAddr + highDHWOffset;
                         auto yAddrDstUnalign = yAddr + highDHWOffset;
-                        AscendC::MicroAPI::DataCopyUnAlignPre(u0, yAddrSrcUnalign);
-                        for (uint16_t wloopIdx = 0; wloopIdx < wloopCount; ++wloopIdx) {
-                            AscendC::MicroAPI::DataCopyUnAlign(gradOutputUbValue, u0, yAddrSrcUnalign, vlFullSize);
-                            AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue,
-                                                    static_cast<COMPUTE_TYPE>(gradInputValue), pregU32);
-                            AscendC::MicroAPI::DataCopyUnAlign(yAddrDstUnalign, gradOutputUbValue, u1, vlFullSize);
-                        }
-                        AscendC::MicroAPI::DataCopyUnAlignPost(yAddrDstUnalign, u1, 0);
+                        if (isDisjointWindows_) {
+                            // Exactly one contribution per element: the plane is
+                            // zero-initialized and no other window touches these
+                            // lanes, so 0 + gradInputValue == gradInputValue.
+                            // Duplicate + store drops the UB read and the Adds,
+                            // which is what the vector unit is saturated on for
+                            // heavily upsampling shapes.
+                            AscendC::MicroAPI::Duplicate(gradOutputUbValue,
+                                                         static_cast<COMPUTE_TYPE>(gradInputValue));
+                            for (uint16_t wloopIdx = 0; wloopIdx < wloopCount; ++wloopIdx) {
+                                AscendC::MicroAPI::DataCopyUnAlign(yAddrDstUnalign, gradOutputUbValue, u1, vlFullSize);
+                            }
+                            AscendC::MicroAPI::DataCopyUnAlignPost(yAddrDstUnalign, u1, 0);
 
-                        highDHWOffset += wloopCount * vlFullSize;
-                        auto yAddrUnalign = yAddr + highDHWOffset;
-                        AscendC::MicroAPI::DataCopyUnAlignPre(u0, yAddrUnalign);
-                        AscendC::MicroAPI::DataCopyUnAlign(gradOutputUbValue, u0, yAddrUnalign);
-                        DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, wloopCountTail);
-                        AscendC::MicroAPI::DataCopyUnAlign(yAddrUnalign, gradOutputUbValue, u1, wloopCountTail);
-                        AscendC::MicroAPI::DataCopyUnAlignPost(yAddrUnalign, u1, wloopCountTail);
+                            highDHWOffset += wloopCount * vlFullSize;
+                            auto yAddrUnalign = yAddr + highDHWOffset;
+                            AscendC::MicroAPI::DataCopyUnAlign(yAddrUnalign, gradOutputUbValue, u1, wloopCountTail);
+                            AscendC::MicroAPI::DataCopyUnAlignPost(yAddrUnalign, u1, wloopCountTail);
+                        } else {
+                            AscendC::MicroAPI::DataCopyUnAlignPre(u0, yAddrSrcUnalign);
+                            for (uint16_t wloopIdx = 0; wloopIdx < wloopCount; ++wloopIdx) {
+                                AscendC::MicroAPI::DataCopyUnAlign(gradOutputUbValue, u0, yAddrSrcUnalign, vlFullSize);
+                                AscendC::MicroAPI::Adds(gradOutputUbValue, gradOutputUbValue,
+                                                        static_cast<COMPUTE_TYPE>(gradInputValue), pregU32);
+                                AscendC::MicroAPI::DataCopyUnAlign(yAddrDstUnalign, gradOutputUbValue, u1, vlFullSize);
+                            }
+                            AscendC::MicroAPI::DataCopyUnAlignPost(yAddrDstUnalign, u1, 0);
+
+                            highDHWOffset += wloopCount * vlFullSize;
+                            auto yAddrUnalign = yAddr + highDHWOffset;
+                            AscendC::MicroAPI::DataCopyUnAlignPre(u0, yAddrUnalign);
+                            AscendC::MicroAPI::DataCopyUnAlign(gradOutputUbValue, u0, yAddrUnalign);
+                            DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, wloopCountTail);
+                            AscendC::MicroAPI::DataCopyUnAlign(yAddrUnalign, gradOutputUbValue, u1, wloopCountTail);
+                            AscendC::MicroAPI::DataCopyUnAlignPost(yAddrUnalign, u1, wloopCountTail);
+                        }
                     }
                 }
             }
