@@ -62,6 +62,7 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
+    auto attrs = context->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
     OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX));
     std::string fusedOpType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
@@ -69,7 +70,7 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
     NpuArch npuArch;
     OP_TILING_CHECK(GetSocVersion(context, npuArch) == ge::GRAPH_FAILED,
                     CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fail to get npu arch"), return ge::GRAPH_FAILED);
-    if (fusedOpType == SCALE_ADD_OP_TYPE) {
+    if (fusedOpType == "scale_add") {
         OP_TILING_CHECK(npuArch != NpuArch::DAV_3510,
                         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "scale_add only supports Ascend950"),
                         return ge::GRAPH_FAILED);
