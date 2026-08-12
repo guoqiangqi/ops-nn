@@ -1,0 +1,183 @@
+[
+    {
+        "id": 0,
+        "name": "MvnV2",
+        "aclnn_name": "MvnV2",
+        "api_type": "geir_mvn_v2",
+        "aclnn_api_type": "sample_geir_api",
+        "standard": {
+            "acc": "single_bm",
+            "perf": "not_key"
+        },
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [1, 3, 4, 4],
+                "range_values": [0, 10],
+                "backward": false,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "eps",
+                "type": "attr",
+                "required": true,
+                "dtype": "float",
+                "shape": null,
+                "range_values": 1e-09,
+                "backward": false,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "axes",
+                "type": "attr",
+                "required": true,
+                "dtype": "list_int",
+                "shape": null,
+                "range_values": [0, 2, 3],
+                "backward": false,
+                "align_32B": null,
+                "outlier_values": null
+            }
+        ],
+        "outputs": [
+            {
+                "name": "y",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [1, 3, 4, 4],
+                "range_values": null,
+                "backward": false,
+                "align_32B": null,
+                "outlier_values": null
+            }
+        ],
+        "cases": [
+            {
+                "name": "L0_fp32_basic",
+                "input_shapes": {"x": [[1, 3, 4, 4]]},
+                "input_dtypes": {"x": "float32"},
+                "attrs": {"eps": 1e-09, "axes": [0, 2, 3]},
+                "input_ranges": {"x": [[0, 10]]},
+                "remark": "FP32 default axes basic"
+            },
+            {
+                "name": "L0_fp16_basic",
+                "input_shapes": {"x": [[1, 3, 4, 4]]},
+                "input_dtypes": {"x": "float16"},
+                "attrs": {"eps": 1e-09, "axes": [0, 2, 3]},
+                "input_ranges": {"x": [[0, 10]]},
+                "remark": "FP16 default axes basic"
+            },
+            {
+                "name": "L0_fp32_large",
+                "input_shapes": {"x": [[2, 64, 224, 224]]},
+                "input_dtypes": {"x": "float32"},
+                "attrs": {"eps": 1e-09, "axes": [0, 2, 3]},
+                "input_ranges": {"x": [[0, 10]]},
+                "remark": "FP32 large scale"
+            },
+            {
+                "name": "L0_fp16_large",
+                "input_shapes": {"x": [[2, 64, 224, 224]]},
+                "input_dtypes": {"x": "float16"},
+                "attrs": {"eps": 1e-09, "axes": [0, 2, 3]},
+                "input_ranges": {"x": [[0, 10]]},
+                "remark": "FP16 large scale"
+            },
+            {
+                "name": "L0_fp32_axes_c",
+                "input_shapes": {"x": [[1, 3, 4, 4]]},
+                "input_dtypes": {"x": "float32"},
+                "attrs": {"eps": 1e-09, "axes": [1]},
+                "input_ranges": {"x": [[0, 10]]},
+                "remark": "reduce axis C only"
+            },
+            {
+                "name": "L0_fp32_axes_01",
+                "input_shapes": {"x": [[2, 3, 4, 5]]},
+                "input_dtypes": {"x": "float32"},
+                "attrs": {"eps": 1e-09, "axes": [0, 1]},
+                "input_ranges": {"x": [[0, 10]]},
+                "remark": "reduce N and C"
+            },
+            {
+                "name": "L0_fp32_all_axes",
+                "input_shapes": {"x": [[2, 3, 4, 5]]},
+                "input_dtypes": {"x": "float32"},
+                "attrs": {"eps": 1e-09, "axes": [0, 1, 2, 3]},
+                "input_ranges": {"x": [[0, 10]]},
+                "remark": "reduce all axes"
+            },
+            {
+                "name": "L0_fp32_eps_zero",
+                "input_shapes": {"x": [[1, 3, 4, 4]]},
+                "input_dtypes": {"x": "float32"},
+                "attrs": {"eps": 0.0, "axes": [0, 2, 3]},
+                "input_ranges": {"x": [[1, 10]]},
+                "remark": "eps=0"
+            },
+            {
+                "name": "L0_fp32_const_input",
+                "input_shapes": {"x": [[1, 3, 4, 4]]},
+                "input_dtypes": {"x": "float32"},
+                "attrs": {"eps": 1e-09, "axes": [0, 2, 3]},
+                "input_ranges": {"x": [[5, 5]]},
+                "remark": "constant input (std=0)"
+            },
+            {
+                "name": "L0_fp32_negative",
+                "input_shapes": {"x": [[1, 3, 4, 4]]},
+                "input_dtypes": {"x": "float32"},
+                "attrs": {"eps": 1e-09, "axes": [0, 2, 3]},
+                "input_ranges": {"x": [[-10, 10]]},
+                "remark": "negative values"
+            },
+            {
+                "name": "L0_empty_a",
+                "input_shapes": {"x": [[0, 3, 4, 4]]},
+                "input_dtypes": {"x": "float32"},
+                "attrs": {"eps": 1e-09, "axes": [0, 2, 3]},
+                "input_ranges": {"x": [[0, 10]]},
+                "remark": "empty A axis"
+            },
+            {
+                "name": "L0_empty_r",
+                "input_shapes": {"x": [[1, 0, 4, 4]]},
+                "input_dtypes": {"x": "float32"},
+                "attrs": {"eps": 1e-09, "axes": [0, 2, 3]},
+                "input_ranges": {"x": [[0, 10]]},
+                "remark": "empty R axis (NaN output)"
+            },
+            {
+                "name": "L0_fp32_size1_dims",
+                "input_shapes": {"x": [[1, 1, 4, 4]]},
+                "input_dtypes": {"x": "float32"},
+                "attrs": {"eps": 1e-09, "axes": [0, 2, 3]},
+                "input_ranges": {"x": [[0, 10]]},
+                "remark": "size-1 dims dropped"
+            },
+            {
+                "name": "L0_fp32_single_element",
+                "input_shapes": {"x": [[1, 1, 1, 1]]},
+                "input_dtypes": {"x": "float32"},
+                "attrs": {"eps": 1e-09, "axes": [0, 2, 3]},
+                "input_ranges": {"x": [[1, 10]]},
+                "remark": "single element"
+            },
+            {
+                "name": "L0_fp16_wide",
+                "input_shapes": {"x": [[1, 3, 256, 256]]},
+                "input_dtypes": {"x": "float16"},
+                "attrs": {"eps": 1e-09, "axes": [0, 2, 3]},
+                "input_ranges": {"x": [[0, 10]]},
+                "remark": "FP16 wide shape"
+            }
+        ]
+    }
+]
