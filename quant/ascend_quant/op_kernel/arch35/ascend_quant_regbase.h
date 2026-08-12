@@ -126,8 +126,8 @@ __aicore__ inline void AscendQuantPerTensorRegbase<T, U, RoundMode, OffsetZero>:
     LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
     LocalTensor<yCopyDtype> outLocal = outQueueY_.AllocTensor<yCopyDtype>();
 
-    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ yCopyDtype* outLocalAddr = (__local_mem__ yCopyDtype*)outLocal.GetPhyAddr();
+    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ yCopyDtype* outLocalAddr = (__ubuf__ yCopyDtype*)outLocal.GetPhyAddr();
 
     uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
 

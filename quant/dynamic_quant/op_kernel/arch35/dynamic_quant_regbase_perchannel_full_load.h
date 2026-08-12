@@ -42,12 +42,12 @@ private:
                                               uint32_t nBlockSize);
     __aicore__ inline void CopyIn(uint32_t bBlockSize, uint32_t nBlockSize, uint64_t xOffset, uint64_t smoothOffset);
     __aicore__ inline void Compute(uint32_t bBlockSize, uint32_t nBlockSize);
-    __aicore__ inline void ComputeVFforSymmetric(__local_mem__ xDtype* inAddr, __local_mem__ xDtype* smoothAddr,
-                                                 __local_mem__ yCopyDtype* yAddr, __local_mem__ float* scaleAddr,
+    __aicore__ inline void ComputeVFforSymmetric(__ubuf__ xDtype* inAddr, __ubuf__ xDtype* smoothAddr,
+                                                 __ubuf__ yCopyDtype* yAddr, __ubuf__ float* scaleAddr,
                                                  uint32_t bBlockSize, uint32_t nBlockSize);
-    __aicore__ inline void ComputeVFforNoSymmetric(__local_mem__ xDtype* inAddr, __local_mem__ xDtype* smoothAddr,
-                                                   __local_mem__ yCopyDtype* yAddr, __local_mem__ float* scaleAddr,
-                                                   __local_mem__ float* offsetAddr, uint32_t bBlockSize,
+    __aicore__ inline void ComputeVFforNoSymmetric(__ubuf__ xDtype* inAddr, __ubuf__ xDtype* smoothAddr,
+                                                   __ubuf__ yCopyDtype* yAddr, __ubuf__ float* scaleAddr,
+                                                   __ubuf__ float* offsetAddr, uint32_t bBlockSize,
                                                    uint32_t nBlockSize);
     __aicore__ inline void CopyOut(uint32_t bBlockSize, uint32_t nBlockSize, uint64_t xOffset, uint64_t scaleOffset);
 
@@ -251,8 +251,8 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, ha
 template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void
 DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>::ComputeVFforSymmetric(
-    __local_mem__ xDtype* inAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ yCopyDtype* yAddr,
-    __local_mem__ float* scaleAddr, uint32_t bBlockSize, uint32_t nBlockSize)
+    __ubuf__ xDtype* inAddr, __ubuf__ xDtype* smoothAddr, __ubuf__ yCopyDtype* yAddr, __ubuf__ float* scaleAddr,
+    uint32_t bBlockSize, uint32_t nBlockSize)
 {
     uint32_t nSizeScale = ops::CeilAlign(nBlockSize, ALIGN_NUMBER_FP32);
     uint32_t nSize = ops::CeilAlign(nBlockSize, ALIGN_NUMBER_FP16);
@@ -320,8 +320,8 @@ DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>
                         MicroAPI::DataCopy<yCopyDtype, MicroAPI::StoreDist::DIST_PACK4_B32>(addr, vregOut, preg0);
                     }
                 }
-                MicroAPI::DataCopy<float>((__ubuf__ float*)(scaleAddr + i * REG_LEN + bIdx * nSizeScale), vregOutScale,
-                                          preg0);
+                MicroAPI::StoreAlign<float>((__ubuf__ float*)(scaleAddr + i * REG_LEN + bIdx * nSizeScale),
+                                            vregOutScale, preg0);
             }
         }
     }
@@ -330,8 +330,8 @@ DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>
 template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void
 DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>::ComputeVFforNoSymmetric(
-    __local_mem__ xDtype* inAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ yCopyDtype* yAddr,
-    __local_mem__ float* scaleAddr, __local_mem__ float* offsetAddr, uint32_t bBlockSize, uint32_t nBlockSize)
+    __ubuf__ xDtype* inAddr, __ubuf__ xDtype* smoothAddr, __ubuf__ yCopyDtype* yAddr, __ubuf__ float* scaleAddr,
+    __ubuf__ float* offsetAddr, uint32_t bBlockSize, uint32_t nBlockSize)
 {
     uint32_t nSizeScale = ops::CeilAlign(nBlockSize, ALIGN_NUMBER_FP32);
     uint32_t nSize = ops::CeilAlign(nBlockSize, ALIGN_NUMBER_FP16);
@@ -415,10 +415,10 @@ DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>
                         MicroAPI::DataCopy<yCopyDtype, MicroAPI::StoreDist::DIST_PACK4_B32>(addr, vregOut, preg0);
                     }
                 }
-                MicroAPI::DataCopy<float>((__ubuf__ float*)scaleAddr + i * REG_LEN + bIdx * nSizeScale, vregOutScale,
-                                          preg0);
-                MicroAPI::DataCopy<float>((__ubuf__ float*)offsetAddr + i * REG_LEN + bIdx * nSizeScale, vregOffset,
-                                          preg0);
+                MicroAPI::StoreAlign<float>((__ubuf__ float*)scaleAddr + i * REG_LEN + bIdx * nSizeScale, vregOutScale,
+                                            preg0);
+                MicroAPI::StoreAlign<float>((__ubuf__ float*)offsetAddr + i * REG_LEN + bIdx * nSizeScale, vregOffset,
+                                            preg0);
             }
         }
     }
