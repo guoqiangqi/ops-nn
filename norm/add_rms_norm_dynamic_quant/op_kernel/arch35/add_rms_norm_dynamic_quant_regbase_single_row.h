@@ -27,10 +27,7 @@ constexpr uint32_t ELEM_PER_REP_FP32 = static_cast<uint32_t>(V_LENGTH);
 constexpr uint8_t BLOCK_PER_REP = static_cast<uint8_t>(VL_SIZE / Ops::Base::GetUbBlockSize());
 // ELEM_PER_REP_FP32 is a power of two, so div/mod by it stay as one shift / one and on the
 // scalar unit. Keep the shift and mask form explicitly instead of relying on the compiler.
-constexpr uint32_t ConstLog2(uint32_t value)
-{
-    return value <= 1U ? 0U : 1U + ConstLog2(value >> 1U);
-}
+constexpr uint32_t ConstLog2(uint32_t value) { return value <= 1U ? 0U : 1U + ConstLog2(value >> 1U); }
 constexpr uint32_t ELEM_PER_REP_FP32_SHIFT = ConstLog2(ELEM_PER_REP_FP32);
 constexpr uint32_t ELEM_PER_REP_FP32_MASK = ELEM_PER_REP_FP32 - 1U;
 constexpr int32_t HALf_INTERVAL = 2;
