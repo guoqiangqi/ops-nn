@@ -882,7 +882,6 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
     RegTensor<uint32_t> tmp3;
     RegTensor<int32_t> tmp4;
     RegTensor<uint8_t> tmp5;
-    RegTensor<int32_t> zeroInt32;
     UnalignRegForStore uReg;
     uint32_t sreg = (REPEAT_SIZE / sizeof(T0)) / 32;
     uint32_t sreg1 = 4 * (REPEAT_SIZE / sizeof(T0)) / 32;
@@ -891,7 +890,6 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
     MaskReg pregMerge = UpdateMask<float>(sreg);
     MaskReg pregMerge1 = UpdateMask<float>(sreg1);
     MaskReg compareMask0;
-    MaskReg nonzeroMask;
     Duplicate(one, 1.0f, pregMain0);
     Duplicate(zeroUint32, static_cast<uint32_t>(0), pregMain0);
     Duplicate(zero, 0.0f, pregMain0);
@@ -901,7 +899,6 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
     Duplicate(tmp1, FAST_LOG_AND_VALUE2, pregMerge);
     Duplicate(tmp3, static_cast<uint32_t>(127), pregMerge);
     Duplicate(tmp4, static_cast<int32_t>(127), pregMerge);
-    Duplicate(zeroInt32, static_cast<int32_t>(0), pregMerge);
     for (uint16_t i = 0; i < curRowNum; i++) {
         if constexpr (hasWeight) {
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(weight, weightLocalAddr + i);
@@ -950,7 +947,6 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
 
             Max(scale, yMax1Layout0, yMax1Layout1, pregMerge);
 
-            Compare<float, CMPMODE::NE>(nonzeroMask, scale, zero, pregMerge);
             Maxs(clampScale, scale, 0.0001f, pregMerge);                 // amax
             Mul(scale, clampScale, (RegTensor<float>&)coeff, pregMerge); // sf = amax / 448.0
 
@@ -964,7 +960,6 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
             // exp_scale-uint32 = exp - 127 + (man_bits != 0)
             Add((RegTensor<uint32_t>&)scale4, scale3, tmp2, pregMerge);
             Adds(scale5, scale4, 127, pregMerge); // sf_uint32
-            Select(scale5, scale5, zeroInt32, nonzeroMask);
 
             Cast<uint8_t, int32_t, castTraitU32toU8Even>(tmp5, scale5, pregMerge);
             Pack(scale7, (RegTensor<uint32_t>&)tmp5);
@@ -974,7 +969,6 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
             Sub(scale5, tmp4, scale4, pregMerge); // 127 - exp_scale
             // ((127 - exp_scale) << 23).view(float32)
             ShiftLefts((RegTensor<int32_t>&)invScale, scale5, static_cast<int16_t>(23), pregMerge);
-            Select(invScale, invScale, zero, nonzeroMask);
             Interleave(invScale0, invScale1, invScale, invScale);
             Interleave(invScale1, invScale, invScale0, invScale0);
             StoreOutputData<float>(invScaleLocalAddr, invScale1, pregMerge1, j * 16 + i * invScaleColNumAlign);

@@ -230,27 +230,10 @@ def _quantize_fp8(y_origin, dst_type, quant_mode, round_scale):
     y_pad = np.pad(y_2d, ((0, 0), (0, pad_hidden - hidden)), mode="constant")
     y_block = y_pad.reshape(num_tokens, num_blocks, block_size)
 
-    mx_nonzero = None
-    if quant_mode == 0:
-        amax = _amax_block_fp8(y_block)
-    else:
-        raw_amax = np.max(np.abs(y_block.astype(np.float32)), axis=-1).astype(
-            np.float32
-        )
-        mx_nonzero = raw_amax != np.float32(0.0)
-        amax = np.maximum(raw_amax, EPS)
+    amax = _amax_block_fp8(y_block) if quant_mode == 0 else _amax_mx_fp8(y_block)
     if round_scale:
         y_scale_e8m0, inv_scale, pos_scale = _round_pow2(amax * inv_fp8_max)
-        if quant_mode == 1:
-            y_scale_e8m0 = np.where(mx_nonzero, y_scale_e8m0, np.uint8(0)).astype(
-                np.uint8
-            )
-            inv_scale = np.where(mx_nonzero, inv_scale, np.float32(0.0)).astype(
-                np.float32
-            )
-            y_scale = y_scale_e8m0
-        else:
-            y_scale = pos_scale
+        y_scale = y_scale_e8m0 if quant_mode == 1 else pos_scale
     else:
         y_scale = (amax * inv_fp8_max).astype(np.float32)
         inv_scale = (fp8_max / amax).astype(np.float32)
