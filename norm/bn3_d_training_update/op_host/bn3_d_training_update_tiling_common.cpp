@@ -18,12 +18,12 @@ namespace optiling {
 
 // ============================================================================
 // §3.1.2 format → channel_axis resolution
-//   OpDef declares only explicit formats (NCHW/NCDHW/NHWC/NDHWC — no ND).
-//   Channel axis is determined directly from the format table.
-//   Any unexpected format (legacy ND / unknown) returns -1 (error).
+//   Explicit formats: NCHW→1, NCDHW→1, NHWC→3, NDHWC→4.
+//   ND fallback: use shape heuristic (same as golden _channel_axis):
+//     unique size==C axis; C==1→first size-1; multi-hit→default format axis.
 // ============================================================================
-int32_t FormatToChannelAxis(ge::Format fmt, int64_t /*rank_x*/,
-                            const std::vector<int64_t>& /*x_shape*/, int64_t /*C*/)
+int32_t FormatToChannelAxis(ge::Format fmt, int64_t rank_x,
+                            const std::vector<int64_t>& x_shape, int64_t C)
 {
     switch (fmt) {
         case ge::FORMAT_NCHW:  return 1;

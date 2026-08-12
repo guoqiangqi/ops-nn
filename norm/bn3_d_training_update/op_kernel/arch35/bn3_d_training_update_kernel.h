@@ -693,23 +693,46 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
             AscendC::Sub(buf_[UB4].Get<float>(), buf_[UB2].Get<float>(),
                          buf_[UB3].Get<float>(), C);                     // save_variance UB4
 
-            // ── S_A3: inv_std = 1/sqrt(save_var + epsilon)  →  UB2 ──
+            // ── S_A3: inv_std = 1/sqrt(save_var + epsilon)  →  UB3 ──
+            // Reproduce the numpy golden's exact two-step rounding sequence
+            // (sqrt then divide, both correctly rounded):
+            //   r   = RN(sqrt(x))   (SqrtAlgo::PRECISION_0ULP_FTZ_FALSE —
+            //                        plain vsqrt is NOT correctly rounded,
+            //                        ~14% of channels land 1 ULP off)
+            //   inv = RN(1 / r)     (DivAlgo::PRECISION_0ULP_FTZ_FALSE —
+            //                        register-only IEEE-754 division)
+            // With both 0-ULP the whole fp32 chain (inv_std → multiplier →
+            // addend → y = x*mult + add) becomes bit-identical to the numpy
+            // golden, which stat_rel_err requires at y≈0 cancellation points
+            // (1 ULP in inv_std otherwise blows up mare at y≈0).
+            // The register-level 0-ULP Div instantiation trips a bisheng
+            // clang ICE (exit 139) in the __simd_vf__ context, and any VF
+            // call in S_A3 breaks the segment-B VF (y = addend only), so
+            // this must stay on the buffer level.
             AscendC::Adds(buf_[UB2].Get<float>(), buf_[UB4].Get<float>(),
                           td_->epsilon, C);
-            AscendC::Sqrt(buf_[UB2].Get<float>(), buf_[UB2].Get<float>(), C);
-            AscendC::Reciprocal(buf_[UB2].Get<float>(),
-                                buf_[UB2].Get<float>(), C);              // inv_std UB2
+            static constexpr AscendC::SqrtConfig sqrt0Ulp = {AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
+            AscendC::Sqrt<float, sqrt0Ulp>(buf_[UB2].Get<float>(),
+                                           buf_[UB2].Get<float>(), C);       // r = RN(sqrt(var+eps)) UB2
+            AscendC::Duplicate(buf_[UB3].Get<float>(), 1.0f, C);             // ones → UB3
+            static constexpr AscendC::DivConfig div0Ulp = {AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+            AscendC::Div<float, div0Ulp>(buf_[UB3].Get<float>(),
+                                         buf_[UB3].Get<float>(), buf_[UB2].Get<float>(), C);  // inv_std UB3
 
             // ── S_A4: multiplier = scale * inv_std  →  UB3 (will become UB_MULT for seg B) ──
-            // WAR(UB0): V reads UB0 → MTE2 overwrites UB0.
-            // (No V_MTE2 needed here because the last V ops above did NOT touch UB0;
-            //  UB0 was last written by MTE2 (sq copy) and read by V (Muls UB2 ← UB0);
-            //  V finished, so MTE2 may overwrite UB0.)
+            // WAR(UB0): V reads UB0 (S_A2 Muls reads square_sum) → MTE2 overwrites
+            // UB0 with scale. The MTE2/V pipes run asynchronously: the scale DMA can
+            // overtake the V-pipe's square_sum read, silently substituting scale for
+            // square_sum in save_variance → wrong inv_std/multiplier → y corruption
+            // (data/timing dependent). Guard mirrors S_A5/S_A7/S_A8 — the previous
+            // "V finished" assumption is invalid across async pipes.
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             CopyInBrcF(coord, IN_SCALE, UB0, a_i_seg_stat);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::Mul(buf_[UB3].Get<float>(), buf_[UB0].Get<float>(),
-                         buf_[UB2].Get<float>(), C);                     // multiplier UB3
+                         buf_[UB3].Get<float>(), C);                      // multiplier UB3
 
             // ── S_A5: addend = offset - multiplier*batch_mean  →  UB0 (will become UB_ADD for seg B) ──
             // WAR(UB0): V reads UB0 (scale source) → MTE2 overwrites UB0.
@@ -719,9 +742,9 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::Mul(buf_[UB2].Get<float>(), buf_[UB3].Get<float>(),
-                         buf_[UB1].Get<float>(), C);                     // mult*bm temp UB2
+                         buf_[UB1].Get<float>(), C);                      // mult*bm temp UB2
             AscendC::Sub(buf_[UB0].Get<float>(), buf_[UB0].Get<float>(),
-                         buf_[UB2].Get<float>(), C);                     // addend UB0
+                         buf_[UB2].Get<float>(), C);                      // addend UB0
 
             // ── S_A6: unbiased_var = save_var * bessel_scaler  →  UB2 ──
             AscendC::Muls(buf_[UB2].Get<float>(), buf_[UB4].Get<float>(),
@@ -824,7 +847,14 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
             const int64_t chanStrideY = td_->output_strides[OUT_Y][RANK - 1];
             const int64_t nSpatial = count_tile / C;   // spatial points in this tile
             const int64_t G0 = 32 / static_cast<int64_t>(sizeof(T));
-            const int64_t G = ((chanStrideY % G0) == 0 && (nSpatial % G0) == 0) ? G0 : 1;
+            // The grouped path builds [C][G] mult_b/add_b broadcast buffers at
+            // slot offset offB = C*G → 2*C*G fp32 elements total. Guard against
+            // overflowing the per-buf slot (52416B = 13104 fp32): NCHW C=1024
+            // (e.g. 2·1024·16·8) with G=8 needs 16384 → fall back to the
+            // per-point path instead of corrupting the UB slots.
+            const int64_t slotElems = td_->per_buf_bytes / 4;
+            const int64_t G = ((chanStrideY % G0) == 0 && (nSpatial % G0) == 0 &&
+                               (2 * C * G0) <= slotElems) ? G0 : 1;
             const int64_t k = td_->split.axis;
 
             if (G > 1) {

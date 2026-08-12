@@ -20,30 +20,13 @@
 
 namespace optiling {
 
-/**
- * TilingFuncBN3DTrainingUpdate: the tiling callback invoked by the CANN
- * framework before kernel launch.
- *
- * Parameters:
- *   context — [in/out] tiling context providing input shapes, dtypes, formats,
- *             attrs, platform info, and accepting the computed TilingData.
- *
- * Returns:
- *   ge::GRAPH_SUCCESS on success.
- *
- * Side effects:
- *   - Reads 7 input shapes + 5 output shapes + 2 attrs (factor, epsilon).
- *   - Maps x.format → channel_axis and x.dtype → dtype_id (DESIGN §3.1.2 / §5.2).
- *   - Runs PadAndSqueezeBn3d + CheckBroadcastShapeBn3d.
- *   - Computes host budget (num_rec, bessel_scaler, factor, one_minus_factor,
- *     epsilon).
- *   - Runs FindSplitAxisBn3d + MultiCoreSplitBn3d to determine num_cores.
- *   - context->SetTilingKey(rank==4 ? RANK_4 : RANK_5).
- *   - context->SetBlockDim(num_cores).
- *   - Dispatches to DoTilingAndSet<4>/<5> (branch task fills RANK-templated arrays).
- *   - context->GetWorkspaceSizes(1); workspace[0]=0 (no host→device workspace).
- */
+struct BN3DTrainingUpdateCompileInfo {
+    int64_t coreNum = 0;
+    int64_t ubSize = 0;
+};
+
 ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context);
+ge::graphStatus TilingPrepareForBN3DTrainingUpdate(gert::TilingParseContext* context);
 
 } // namespace optiling
 

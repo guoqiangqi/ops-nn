@@ -162,7 +162,7 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
     auto xDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     const ge::DataType x_dtype = xDesc->GetDataType();
-    const ge::Format    x_fmt  = xDesc->GetStorageFormat();
+    const ge::Format x_fmt  = xDesc->GetStorageFormat();
 
     int64_t elem_bytes = 0;
     const int32_t dtype_id = DtypeToId(x_dtype, elem_bytes);
@@ -232,15 +232,11 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
     // ----------------------------------------------------------------------
     // 6. FindSplitAxisBn3d + MultiCoreSplitBn3d (common formulas)
     // ----------------------------------------------------------------------
+    // ub_split is still needed by the host-budget section below (ub_split.a_i).
     Bn3dSplitResult ub_split{};
     FindSplitAxisBn3d(max_bro_shape, elem_bytes, kBn3dUbPerCore, kBn3dPhysNodes, ub_split);
 
-    Bn3dMultiCoreResult multi{};
-    MultiCoreSplitBn3d(max_bro_shape, ub_split, max_cores, multi);
-    const uint32_t num_cores = (multi.num_cores > 0)
-        ? static_cast<uint32_t>(multi.num_cores)
-        : 1u;  // never launch 0 cores
-
+    // num_cores is set AFTER DoTilingAndSet fills the struct (see §8).
     // ----------------------------------------------------------------------
     // 7. §5.1 rank fork → SetTilingKey + dispatch to DoTilingAndSet<RANK>
     // ----------------------------------------------------------------------
@@ -287,6 +283,25 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
         return branch_ret;
     }
 
+    // Read num_cores from the struct (written by branch tiling's MultiCoreSplitBn3d)
+    // so SetBlockDim is guaranteed consistent with the struct's multicore values.
+    int64_t struct_num_cores = 0;
+    switch (key) {
+        case 0: {
+            auto* td4 = context->GetTilingData<BN3DTrainingUpdateTilingData<4>>();
+            struct_num_cores = (td4 != nullptr) ? td4->multicore.num_cores : 0;
+            break;
+        }
+        case 1: {
+            auto* td5 = context->GetTilingData<BN3DTrainingUpdateTilingData<5>>();
+            struct_num_cores = (td5 != nullptr) ? td5->multicore.num_cores : 0;
+            break;
+        }
+    }
+    const uint32_t num_cores = (struct_num_cores > 0)
+        ? static_cast<uint32_t>(struct_num_cores)
+        : 1u;
+
     // ----------------------------------------------------------------------
     // 8. SetBlockDim(num_cores) + workspace.
     //    Workspace holds per-core multiplier_b[count_tile_max] + addend_b[count_tile_max]
@@ -315,16 +330,24 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
             static_cast<long>(rank_x), key, dtype_id, channel_axis, C, static_cast<long>(num),
             num_cores, static_cast<long>(ub_split.axis), static_cast<long>(ub_split.a_i),
             static_cast<long>(ub_split.a_o), static_cast<long>(ub_split.a_i_tail),
-            static_cast<long>(multi.total_tiles));
+            static_cast<long>(struct_num_cores));
     (void)factor; (void)epsilon; (void)num_rec; (void)bessel_scaler; (void)one_minus_factor;
     return ge::GRAPH_SUCCESS;
 }
 
 // ---------------------------------------------------------------------------
-// IMPL_OP_OPTILING(BN3DTrainingUpdate) — register the TilingFunc callback
+// TilingPrepareForBN3DTrainingUpdate — stub, must exist for auto-tiling runtime.
+// ---------------------------------------------------------------------------
+ge::graphStatus TilingPrepareForBN3DTrainingUpdate(gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+// ---------------------------------------------------------------------------
+// IMPL_OP_OPTILING(BN3DTrainingUpdate) — register the TilingFunc + TilingParse callbacks.
 //   Per DESIGN §5.3 "Host 侧注册". Branch DoTilingAndSet<4>/<5> fills the
 //   RANK-templated TilingData in Task 22 / Task 26.
 // ---------------------------------------------------------------------------
-IMPL_OP_OPTILING(BN3DTrainingUpdate).Tiling(TilingFuncBN3DTrainingUpdate);
+IMPL_OP_OPTILING(BN3DTrainingUpdate).Tiling(TilingFuncBN3DTrainingUpdate).TilingParse<BN3DTrainingUpdateCompileInfo>(TilingPrepareForBN3DTrainingUpdate);
 
 } // namespace optiling
