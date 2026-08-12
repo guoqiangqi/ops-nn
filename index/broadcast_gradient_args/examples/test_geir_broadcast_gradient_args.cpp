@@ -28,8 +28,13 @@
 #include "ge_error_codes.h"
 #include "ge_api_types.h"
 #include "ge_api.h"
-#include "array_ops.h"
 #include "ge_ir_build.h"
+
+#include "graph/operator.h"
+#include "graph/operator_reg.h"
+namespace ge {
+REG_OP(Data).INPUT(x, TensorType::ALL()).OUTPUT(y, TensorType::ALL()).ATTR(index, Int, 0).OP_END_FACTORY_REG(Data)
+}
 
 #include "experiment_ops.h"
 #include "nn_other.h"
