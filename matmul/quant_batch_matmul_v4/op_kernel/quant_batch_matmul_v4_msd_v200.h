@@ -431,6 +431,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         // }
 
         MMCompute(mIdx, nIdx, workSpaceOffset_);
+#ifdef QBMM_V200_DEBUG
+        if (GetBlockIdx() == 0) {
+            AscendC::PRINTF("V200:MMCompute done mIdx=%u nIdx=%u\n", mIdx, nIdx);
+        }
+#endif
         /* MTE3→MTE2 sync: MMCompute writes mmOut to GM workspace via MTE3
          * (DataCopyCustom), then VectorCompute reads it via MTE2
          * (DataCopyPadCustom). Without this sync, MTE2 may read stale data
@@ -439,7 +444,17 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
          * vector run sequentially but the DMA pipes are still asynchronous. */
         SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
         WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+#ifdef QBMM_V200_DEBUG
+        if (GetBlockIdx() == 0) {
+            AscendC::PRINTF("V200:MTE3_MTE2 done\n");
+        }
+#endif
         VectorCompute(mIdx, nIdx, workSpaceOffset_);
+#ifdef QBMM_V200_DEBUG
+        if (GetBlockIdx() == 0) {
+            AscendC::PRINTF("V200:VectorCompute done\n");
+        }
+#endif
 
         curBlock  += tilingData_->coreNum;
     }
