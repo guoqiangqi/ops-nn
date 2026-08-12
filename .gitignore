@@ -1,32 +1,25 @@
-# binary files
+#binary files
 *.so
 
-cmake-build-debugindocker/
-.DS_Store
-# distribution and packaging
-build/
-build_out/
-output/
-dist/
-*.egg-info/
-*.egg
-*.whl
-/third_party
+        cmake -
+    build -
+    debugindocker /
+            .DS_Store
+#distribution and packaging
+                build /
+        build_out / output / dist / *.egg -
+    info / *.egg*.whl /
+        third_party
 
-# vim cache
-*.swp
+#vim cache
+            *.swp
 
-# python cache
-*.pyc
-__pycache__
-MANIFEST.in
+#python cache
+                *.pyc __pycache__ MANIFEST.in
 
-# python ut/st
-cov_report/
-report/
-data/
-*.dump
-!**/st/msopgen/simulator/*.dump
+#python ut / st
+                    cov_report /
+        report / data / *.dump !**/ st / msopgen / simulator/*.dump
 tf_plugin_model.pb
 V*_onnx_plugin_model.onnx
 
@@ -74,3 +67,5 @@ pr_filelist.txt
 oat_reports/
 
 log/
+.claude/
+.opencode/
