@@ -839,10 +839,9 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             DataCopy(mmOutUb, l0c, dcParams, enParams);
             /* VDEQ16 is an MTE1 write to UB. Add (V pipe) reads mmOutUb right
              * after DeQue; without MTE1->V sync, loopK=1 Add can stall waiting
-             * for a half-written buffer -> PipeBarrier<PIPE_V> deadlock ->
-             * aicore timeout. Sync MTE1 completion before queueing. */
-            SetFlag<HardEvent::MTE1_V>(EVENT_ID7);
-            WaitFlag<HardEvent::MTE1_V>(EVENT_ID7);
+             * for a half-written buffer. Use PipeBarrier (reliable) rather than
+             * MTE1_V event which may not fire for DataCopyEnhanced VDEQ16. */
+            PipeBarrier<PIPE_MTE1>();
             vecInQueue_.EnQue(mmOutUb);
             /* Signal M that VDEQ16 has finished reading L0C.
              * Next iteration's Mmad waits on this before overwriting L0C. */
