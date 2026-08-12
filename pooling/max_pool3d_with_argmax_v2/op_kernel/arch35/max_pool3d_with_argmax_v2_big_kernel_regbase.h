@@ -48,62 +48,62 @@ constexpr MicroAPI::CastTrait castB42B8 = {MicroAPI::RegLayout::ZERO, MicroAPI::
                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 template <typename T, typename U>
-__aicore__ inline void StoreOneNum(const __ubuf__ void* output, MicroAPI::RegTensor<U>& src, MicroAPI::MaskReg& preg,
+__aicore__ inline void StoreOneNum(const __local_mem__ void* output, MicroAPI::RegTensor<U>& src, MicroAPI::MaskReg& preg,
                                    uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::StoreAlign<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(((__ubuf__ half*)(output)) + offset,
+        MicroAPI::StoreAlign<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(((__local_mem__ half*)(output)) + offset,
                                                                                 (MicroAPI::RegTensor<half>&)src, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::Cast<bfloat16_t, float, castB42B2>(xBf16, src, preg);
         MicroAPI::StoreAlign<bfloat16_t, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(
-            (__ubuf__ bfloat16_t*)(output) + offset, xBf16, preg);
+            (__local_mem__ bfloat16_t*)(output) + offset, xBf16, preg);
     } else if constexpr (sizeof(T) == FOUR) {
         MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            ((__ubuf__ float*)output) + offset, (MicroAPI::RegTensor<float>&)src, preg);
+            ((__local_mem__ float*)output) + offset, (MicroAPI::RegTensor<float>&)src, preg);
     } else {
         MicroAPI::UnalignRegForStore u0;
-        auto dstAddr = (__ubuf__ T*)(output) + offset;
+        auto dstAddr = (__local_mem__ T*)(output) + offset;
         MicroAPI::StoreUnAlign(dstAddr, src, u0, 1);
         MicroAPI::StoreUnAlignPost(dstAddr, u0, 0);
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadOneNum(const __ubuf__ void* input, MicroAPI::RegTensor<U>& dst, MicroAPI::MaskReg& preg,
+__aicore__ inline void LoadOneNum(const __local_mem__ void* input, MicroAPI::RegTensor<U>& dst, MicroAPI::MaskReg& preg,
                                   uint32_t offset)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_BRC_B16>(xBf16,
-                                                                          (__ubuf__ bfloat16_t*)(input) + offset);
+                                                                          (__local_mem__ bfloat16_t*)(input) + offset);
         MicroAPI::Cast<float, bfloat16_t, castB22B4>(dst, xBf16, preg);
     } else if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::LoadAlign<half, MicroAPI::LoadDist::DIST_BRC_B16>(dst, (__ubuf__ half*)(input) + offset);
+        MicroAPI::LoadAlign<half, MicroAPI::LoadDist::DIST_BRC_B16>(dst, (__local_mem__ half*)(input) + offset);
     } else if constexpr (sizeof(T) == FOUR) {
-        MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_BRC_B32>(dst, ((__ubuf__ T*)(input)) + offset);
+        MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_BRC_B32>(dst, ((__local_mem__ T*)(input)) + offset);
     } else {
         MicroAPI::UnalignRegForLoad u0;
-        auto srcAddr = (__ubuf__ T*)(input) + offset;
+        auto srcAddr = (__local_mem__ T*)(input) + offset;
         MicroAPI::LoadUnAlignPre(u0, srcAddr);
         MicroAPI::LoadUnAlign(dst, u0, srcAddr, 1);
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadOneRegTensor(const __ubuf__ void* input, MicroAPI::RegTensor<U>& dst,
+__aicore__ inline void LoadOneRegTensor(const __local_mem__ void* input, MicroAPI::RegTensor<U>& dst,
                                         MicroAPI::MaskReg& preg, int32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::LoadAlign<half>(dst, (__ubuf__ half*)(input) + offset);
+        MicroAPI::LoadAlign<half>(dst, (__local_mem__ half*)(input) + offset);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> xBf16;
         MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(xBf16,
-                                                                             (__ubuf__ bfloat16_t*)(input) + offset);
+                                                                             (__local_mem__ bfloat16_t*)(input) + offset);
         MicroAPI::Cast<float, bfloat16_t, castB22B4>(dst, xBf16, preg);
     } else {
-        MicroAPI::LoadAlign(dst, (__ubuf__ float*)(input) + offset);
+        MicroAPI::LoadAlign(dst, (__local_mem__ float*)(input) + offset);
     }
 }
 
@@ -122,12 +122,12 @@ __aicore__ inline void SetAllNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
 }
 
 template <typename T>
-__aicore__ inline void SetNegInfLocalMem(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
+__aicore__ inline void SetNegInfLocalMem(const __local_mem__ void* dstAddr, uint32_t calNum, uint32_t offset)
 {
     MicroAPI::RegTensor<T> v0;
     MicroAPI::UnalignRegForStore u0;
     SetAllNegInfReg<T>(v0);
-    __ubuf__ T* addr = (__ubuf__ T*)dstAddr + offset;
+    __local_mem__ T* addr = (__local_mem__ T*)dstAddr + offset;
     MicroAPI::StoreUnAlign(addr, v0, u0, calNum);
     MicroAPI::StoreUnAlignPost(addr, u0, 0);
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
@@ -164,7 +164,7 @@ __aicore__ inline void GetMaxAndIndex(MicroAPI::RegTensor<T>& dst, MicroAPI::Reg
 
 template <typename T, typename U, typename TINDEX>
 __aicore__ inline void MergeMaxAndIndex(MicroAPI::RegTensor<U>& res, MicroAPI::RegTensor<TINDEX>& realResIndex,
-                                        const __ubuf__ T* dstLocalAddr, const __ubuf__ TINDEX* indexLocalAddr,
+                                        const __local_mem__ T* dstLocalAddr, const __local_mem__ TINDEX* indexLocalAddr,
                                         int32_t offset, int32_t isPadValue, MicroAPI::MaskReg& maskAll,
                                         MicroAPI::MaskReg& nanMaskReg, MicroAPI::MaskReg& notNanMaskReg,
                                         MicroAPI::MaskReg& pregOne, MicroAPI::RegTensor<U>& lastRes)
@@ -671,11 +671,11 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::InitOu
         return;
     }
     LocalTensor<T1> maxOutLocal = maxUBOutput_.Get<T1>();
-    __ubuf__ T1* dstAddr = (__ubuf__ T1*)maxOutLocal.GetPhyAddr();
+    __local_mem__ T1* dstAddr = (__local_mem__ T1*)maxOutLocal.GetPhyAddr();
     constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T1);
     uint16_t repeatTimes = (maxLocalLen + static_cast<int64_t>(repeatElm) - 1) / static_cast<int64_t>(repeatElm);
     LocalTensor<TINDEX> indexLocal = indexUBOutput_.Get<TINDEX>();
-    __ubuf__ TINDEX* indexAddr = (__ubuf__ TINDEX*)indexLocal.GetPhyAddr();
+    __local_mem__ TINDEX* indexAddr = (__local_mem__ TINDEX*)indexLocal.GetPhyAddr();
     constexpr uint32_t repeatIndexElm = platform::GetVRegSize() / sizeof(TINDEX);
     uint16_t repeatIndexTimes = (maxLocalLen + static_cast<int64_t>(repeatIndexElm) - 1) /
                                 static_cast<int64_t>(repeatIndexElm);
@@ -721,9 +721,9 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Comput
     } else {
         minValue.i = FLOAT32_NEG_INF;
     }
-    __ubuf__ T1* xLocalAddr = (__ubuf__ T1*)xLocal.GetPhyAddr();
-    __ubuf__ T1* dstLocalAddr = (__ubuf__ T1*)maxOutLocal.GetPhyAddr();
-    __ubuf__ TINDEX* indexLocalAddr = (__ubuf__ TINDEX*)indexLocal.GetPhyAddr();
+    __local_mem__ T1* xLocalAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
+    __local_mem__ T1* dstLocalAddr = (__local_mem__ T1*)maxOutLocal.GetPhyAddr();
+    __local_mem__ TINDEX* indexLocalAddr = (__local_mem__ TINDEX*)indexLocal.GetPhyAddr();
     constexpr calIndexType padIndex = -1;
 
     constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(calculateType);
@@ -732,8 +732,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Comput
     uint32_t padNum = num - dataCount;
     TINDEX inputW = tilingData_->wInDim;
     TINDEX inputH = tilingData_->hInDim;
-    __ubuf__ calculateType* resMidAddr = (__ubuf__ calculateType*)resMidBuf_.Get<calculateType>().GetPhyAddr();
-    __ubuf__ calculateType* indexMidAddr = (__ubuf__ calculateType*)indexMidBuf_.Get<calculateType>().GetPhyAddr();
+    __local_mem__ calculateType* resMidAddr = (__local_mem__ calculateType*)resMidBuf_.Get<calculateType>().GetPhyAddr();
+    __local_mem__ calculateType* indexMidAddr = (__local_mem__ calculateType*)indexMidBuf_.Get<calculateType>().GetPhyAddr();
     __VEC_SCOPE__
     {
         SetNegInfLocalMem<T1>(xLocalAddr, padNum, dataCount);
