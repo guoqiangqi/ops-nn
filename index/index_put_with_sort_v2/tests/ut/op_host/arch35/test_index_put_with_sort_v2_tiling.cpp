@@ -158,6 +158,43 @@ TEST_F(IndexPutWithSortV2ImportTiling, index_put_with_sort_v2_tiling_001)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling_context->GetBlockDim(), 64U);
     // todo check tiling result
     dlog_setlevel(0, 3, 0);
+}
+
+class TestableIndexPutWithSortV2Tiling : public optiling::IndexPutWithSortV2Tiling {
+public:
+    TestableIndexPutWithSortV2Tiling() : IndexPutWithSortV2Tiling(nullptr) {}
+
+    uint32_t GetUsedCoreNum(bool indexedBlockMode, int64_t indexedDimSize, int64_t nonIndexedDimSize,
+                            int64_t indexedThreadNum, int64_t nonIndexedThreadNum, int64_t aivCoreNum)
+    {
+        indexedBlockMode_ = indexedBlockMode;
+        indexedDimSize_ = indexedDimSize;
+        nonIndexedDimSize_ = nonIndexedDimSize;
+        indexedThreadNum_ = indexedThreadNum;
+        nonIndexedThreadNum_ = nonIndexedThreadNum;
+        aivCoreNum_ = aivCoreNum;
+        return CalcUsedCoreNum();
+    }
+};
+
+TEST_F(IndexPutWithSortV2ImportTiling, index_put_with_sort_v2_tiling_dynamic_block_dim)
+{
+    TestableIndexPutWithSortV2Tiling tiling;
+    constexpr int64_t aivCoreNum = 64;
+    constexpr int64_t indexedThreadNum = 512;
+
+    const vector<pair<int64_t, uint32_t>> allIndexedCases = {
+        {53, 1U}, {857, 2U}, {1182, 3U}, {6500, 13U}, {724, 2U},
+    };
+    for (const auto& [indexedDimSize, expectedBlockDim] : allIndexedCases) {
+        EXPECT_EQ(tiling.GetUsedCoreNum(true, indexedDimSize, 1, indexedThreadNum, 1, aivCoreNum), expectedBlockDim);
+    }
+
+    EXPECT_EQ(tiling.GetUsedCoreNum(true, 32768, 1, indexedThreadNum, 1, aivCoreNum), 64U);
+    EXPECT_EQ(tiling.GetUsedCoreNum(true, 32769, 1, indexedThreadNum, 1, aivCoreNum), 64U);
+    EXPECT_EQ(tiling.GetUsedCoreNum(false, 32, 53, 1, 8, aivCoreNum), 7U);
+    EXPECT_EQ(tiling.GetUsedCoreNum(false, 32, 32768, 1, 512, aivCoreNum), 64U);
 }

@@ -76,6 +76,7 @@ protected:
     void CalcSelfAndValueStride(int64_t* selfStride, int64_t* valueStride);
     void CalcNonIndexedStride(int64_t* selfStride, int64_t* valueStride);
     void CalcThreadNum();
+    uint32_t CalcUsedCoreNum() const;
     void SetTilingData();
     void LogTilingResult();
 };
