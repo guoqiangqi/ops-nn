@@ -39,7 +39,7 @@
 // 模板参数
 ASCENDC_TPL_ARGS_DECL(FusedMatMul, // 算子OpType
                       ASCENDC_TPL_UINT_DECL(API_LEVEL, ASCENDC_TPL_4_BW, ASCENDC_TPL_UI_LIST, MAT_MUL_HIGH_LEVEL,
-                                            MAT_MUL_BASIC_LEVEL),
+                                            MAT_MUL_BASIC_LEVEL, MAT_MUL_TENSOR_LEVEL),
                       ASCENDC_TPL_UINT_DECL(TRANS_MODEL, ASCENDC_TPL_4_BW, ASCENDC_TPL_UI_LIST, F_NO_TRANS, F_A_TRANS,
                                             F_B_TRANS, F_AB_TRANS),
                       ASCENDC_TPL_UINT_DECL(BATCH_ITER_MODEL, ASCENDC_TPL_4_BW, ASCENDC_TPL_UI_LIST, MAT_MUL_FOR_BATCH,
