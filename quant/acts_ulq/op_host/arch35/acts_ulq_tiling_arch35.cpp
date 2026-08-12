@@ -16,6 +16,7 @@
 #include "acts_ulq_tiling_arch35.h"
 #include "../../op_kernel/arch35/acts_ulq_struct.h"
 #include <algorithm>
+#include <sstream>
 #include <graph/utils/type_utils.h>
 #include "register/op_impl_registry.h"
 #include "op_common/log/log.h"
@@ -308,6 +309,27 @@ ge::graphStatus ActsUlqTiling::DoTilingAndSet()
         tiling->num_bits = 8;
     }
 
+    OP_LOGI(ctx_->GetNodeName(),
+            "tilingData: split.axis=%ld, split.a_i=%ld, split.a_o=%ld, split.a_i_tail=%ld, "
+            "multicore.num_cores=%ld, multicore.total_tiles=%ld, multicore.tiles_main=%ld, "
+            "multicore.cores_tail=%ld, rank=%ld, per_buf_bytes=%ld, per_buf_elems=%ld, "
+            "max_bro_shape=%s, num_inputs=%ld, num_outputs=%ld, fixed_min=%ld, num_bits=%ld",
+            tiling->split.axis, tiling->split.a_i, tiling->split.a_o, tiling->split.a_i_tail,
+            tiling->multicore.num_cores, tiling->multicore.total_tiles, tiling->multicore.tiles_main,
+            tiling->multicore.cores_tail, tiling->rank, tiling->per_buf_bytes, tiling->per_buf_elems,
+            Arr2String(tiling->max_bro_shape, R).c_str(), tiling->num_inputs, tiling->num_outputs, tiling->fixed_min,
+            tiling->num_bits);
+    for (int64_t i = 0; i < kMaxInputSlots; ++i) {
+        OP_LOGI(ctx_->GetNodeName(), "tilingData: input_shapes[%ld]=%s, input_strides[%ld]=%s", i,
+                Arr2String(tiling->input_shapes[i], R).c_str(), i,
+                Arr2String(tiling->input_strides[i], R).c_str());
+    }
+    for (int64_t i = 0; i < kMaxOutputSlots; ++i) {
+        OP_LOGI(ctx_->GetNodeName(), "tilingData: output_shapes[%ld]=%s, output_strides[%ld]=%s", i,
+                Arr2String(tiling->output_shapes[i], R).c_str(), i,
+                Arr2String(tiling->output_strides[i], R).c_str());
+    }
+
     ctx_->SetBlockDim(tiling->multicore.num_cores);
 
     return GRAPH_SUCCESS;
@@ -332,6 +354,7 @@ ge::graphStatus ActsUlqTiling::RunTiling()
 
 static ge::graphStatus TilingFuncActsUlq(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     ActsUlqTiling tiling(context);
     auto ret = tiling.RunTiling();
     if (ret != GRAPH_SUCCESS)
