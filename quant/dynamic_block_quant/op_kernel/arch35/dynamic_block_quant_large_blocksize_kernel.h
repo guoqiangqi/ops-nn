@@ -36,11 +36,11 @@ private:
     __aicore__ inline void CopyOutY(int64_t rowNum, int64_t colNum, int64_t baseXGmOffset);
     __aicore__ inline void CopyOutScale(int64_t baseScaleOffset);
     __aicore__ inline void ParseTilingData(const DynamicBlockQuantTilingData& tilingData);
-    __aicore__ inline void ComputeXTmpMax(int64_t rowNum, int64_t blockColNum, __local_mem__ T* xLocalAddr,
-                                          __local_mem__ T* xLocalMaxTmp);
-    __aicore__ inline void ComputeScaleVF(__local_mem__ float* scaleLocalTmp, __local_mem__ T* xLocalMaxTmp);
-    __aicore__ inline void ComputeOutVF(int64_t rowNum, int64_t colNum, __local_mem__ T* xLocalAddr,
-                                        __local_mem__ float* scaleLocal, __local_mem__ U* outLocal);
+    __aicore__ inline void ComputeXTmpMax(int64_t rowNum, int64_t blockColNum, __ubuf__ T* xLocalAddr,
+                                          __ubuf__ T* xLocalMaxTmp);
+    __aicore__ inline void ComputeScaleVF(__ubuf__ float* scaleLocalTmp, __ubuf__ T* xLocalMaxTmp);
+    __aicore__ inline void ComputeOutVF(int64_t rowNum, int64_t colNum, __ubuf__ T* xLocalAddr,
+                                        __ubuf__ float* scaleLocal, __ubuf__ U* outLocal);
     __aicore__ inline void InitBuffer();
     __aicore__ inline void InitGmOffset(GM_ADDR x, GM_ADDR y, GM_ADDR scale);
     __aicore__ inline void ProcessBlock(int64_t blockRowNum, int64_t blockColNum, int64_t baseXGmOffset,
@@ -327,9 +327,9 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ProcessBloc
     int64_t singleLoopHandleRowNum;
     LocalTensor<T> xLocalMaxTmp = xLocalMaxBuffer_.Get<T>();
     AscendC::Duplicate(xLocalMaxTmp, static_cast<T>(0), xLocalMaxTmp.GetSize());
-    __local_mem__ T* xLocalMaxTmpAddr = (__local_mem__ T*)xLocalMaxTmp.GetPhyAddr();
+    __ubuf__ T* xLocalMaxTmpAddr = (__ubuf__ T*)xLocalMaxTmp.GetPhyAddr();
     LocalTensor<T> inLocal;
-    __local_mem__ T* xLocalAddr;
+    __ubuf__ T* xLocalAddr;
     int64_t nowXGmOffset;
 
     // 分段搬入，计算max(input)
@@ -340,7 +340,7 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ProcessBloc
         nowXGmOffset = baseXGmOffset + rowLoopIdx * singleLoopHandleRow * colNum_;
         CopyIn(singleLoopHandleRowNum, blockColNum, nowXGmOffset);
         inLocal = inQueue_.DeQue<T>();
-        xLocalAddr = (__local_mem__ T*)inLocal.GetPhyAddr();
+        xLocalAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
         ComputeXTmpMax(singleLoopHandleRowNum, blockColNum, xLocalAddr, xLocalMaxTmpAddr);
         if (rowLoopIdx != 0) {
             inQueue_.FreeTensor(inLocal);
@@ -360,11 +360,11 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ProcessBloc
     }
 
     LocalTensor<float> scaleLocal = scaleQueue_.AllocTensor<float>();
-    __local_mem__ float* scaleLocalAddr = (__local_mem__ float*)scaleLocal.GetPhyAddr();
+    __ubuf__ float* scaleLocalAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
     ComputeScaleVF(scaleLocalAddr, xLocalMaxTmpAddr);
 
     LocalTensor<U> outLocal = outQueue_.AllocTensor<U>();
-    __local_mem__ U* outLocalAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
+    __ubuf__ U* outLocalAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
 
     // 分段计算Y
     ComputeOutVF(singleLoopHandleRowNum, blockColNum, xLocalAddr, scaleLocalAddr, outLocalAddr);
@@ -380,10 +380,10 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ProcessBloc
         CopyIn(singleLoopHandleRowNum, blockColNum, nowXGmOffset);
 
         inLocal = inQueue_.DeQue<T>();
-        xLocalAddr = (__local_mem__ T*)inLocal.GetPhyAddr();
+        xLocalAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
 
         outLocal = outQueue_.AllocTensor<U>();
-        outLocalAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
+        outLocalAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
         ComputeOutVF(singleLoopHandleRowNum, blockColNum, xLocalAddr, scaleLocalAddr, outLocalAddr);
 
         inQueue_.FreeTensor(inLocal);
@@ -409,8 +409,8 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::CopyIn(int6
 
 template <typename T, typename U, int64_t RMode>
 __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeXTmpMax(int64_t rowNum, int64_t blockColNum,
-                                                                                    __local_mem__ T* xLocalAddr,
-                                                                                    __local_mem__ T* xLocalMaxTmp)
+                                                                                    __ubuf__ T* xLocalAddr,
+                                                                                    __ubuf__ T* xLocalMaxTmp)
 {
     uint32_t xTotalNum = rowNum * blockColNum;
     uint32_t dtypeSize = sizeof(T);
@@ -464,8 +464,8 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeXTmp
 }
 
 template <typename T, typename U, int64_t RMode>
-__aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeScaleVF(__local_mem__ float* scaleLocalTmp,
-                                                                                    __local_mem__ T* xLocalMaxTmp)
+__aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeScaleVF(__ubuf__ float* scaleLocalTmp,
+                                                                                    __ubuf__ T* xLocalMaxTmp)
 {
     static constexpr AscendC::MicroAPI::DivSpecificMode mode = {AscendC::MicroAPI::MaskMergeMode::ZEROING, false};
     uint32_t scaleNum = 1;
@@ -501,8 +501,8 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeScal
             AscendC::MicroAPI::Div<float, &mode>(vreg5, vreg2, vreg3, preg0);
         }
 
-        AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(
-            scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg5, infValue_, preg0);
+        AscendC::MicroAPI::Compares<uint32_t, CMPMODE::LT>(scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg5,
+                                                           infValue_, preg0);
         // Min(input_max / FP_MAX, 1 / minScale)
         AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vreg5, vreg5, reciprocalScale,
                                                                                  scaleMaskReg);
@@ -514,9 +514,9 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeScal
 
 template <typename T, typename U, int64_t RMode>
 __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeOutVF(int64_t rowNum, int64_t colNum,
-                                                                                  __local_mem__ T* xLocalAddr,
-                                                                                  __local_mem__ float* scaleLocal,
-                                                                                  __local_mem__ U* outLocal)
+                                                                                  __ubuf__ T* xLocalAddr,
+                                                                                  __ubuf__ float* scaleLocal,
+                                                                                  __ubuf__ U* outLocal)
 {
     uint32_t xTotalNum = rowNum * colNum;
     uint32_t dtypeSize = sizeof(float);

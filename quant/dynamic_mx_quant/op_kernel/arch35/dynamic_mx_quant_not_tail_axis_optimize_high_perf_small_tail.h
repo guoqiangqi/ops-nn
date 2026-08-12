@@ -655,8 +655,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype
                                                               Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
         if constexpr (IsSame<DTYPE_X, half>::value) {
             Reg::And(reg.expU16, (Reg::RegTensor<uint16_t>&)reg.x, auxRegs.fp16MaxEleU16, auxRegs.p0);
-            Reg::CompareScalar<uint16_t, CMPMODE::EQ>(auxRegs.infMask, (Reg::RegTensor<uint16_t>&)reg.expU16, FP16_INF,
-                                                      auxRegs.p0);
+            Reg::Compares<uint16_t, CMPMODE::EQ>(auxRegs.infMask, (Reg::RegTensor<uint16_t>&)reg.expU16, FP16_INF,
+                                                 auxRegs.p0);
             Reg::Cast<bfloat16_t, DTYPE_X, castTraitHalf2Bf16>((Reg::RegTensor<bfloat16_t>&)reg.expU16,
                                                                (Reg::RegTensor<DTYPE_X>&)reg.x, auxRegs.p0);
             Reg::Select<uint16_t>((Reg::RegTensor<uint16_t>&)reg.expU16, auxRegs.maxEleU16,
@@ -805,7 +805,7 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
     Reg::RegTensor<uint32_t>& mxScaleAdd1U32, Reg::RegTensor<uint16_t>& mxScale)
 {
     if constexpr (calcMode == MODE_ONE) {
-        Reg::CompareScalar<uint32_t, CMPMODE::NE>(auxRegs.maxLowBoundMask, absMaxU32, FP32_NUMBER_ZERO, auxRegs.p1);
+        Reg::Compares<uint32_t, CMPMODE::NE>(auxRegs.maxLowBoundMask, absMaxU32, FP32_NUMBER_ZERO, auxRegs.p1);
         if constexpr (IsSame<xDtype, float>::value) {
             if constexpr (canMaxLowBound) {
                 Reg::MaskReg maskAll = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
@@ -833,17 +833,17 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
     Reg::ShiftRights(mxScaleU32, absMaxU32, FP32_SHR_NUM, auxRegs.p1);
     Reg::And(absMaxU32, absMaxU32, auxRegs.manForFP32, auxRegs.p1);
 
-    Reg::CompareScalar<uint32_t, CMPMODE::GT>(auxRegs.p4, mxScaleU32, FP32_NUMBER_ZERO, auxRegs.p1);
-    Reg::CompareScalar<uint32_t, CMPMODE::LT>(auxRegs.p5, mxScaleU32, FP32_NUMBER_254, auxRegs.p1);
-    Reg::CompareScalar<uint32_t, CMPMODE::GT>(auxRegs.p6, absMaxU32, FP32_NUMBER_ZERO, auxRegs.p1);
-    Reg::MaskAnd(auxRegs.p4, auxRegs.p4, auxRegs.p5, auxRegs.p1);
-    Reg::MaskAnd(auxRegs.p4, auxRegs.p4, auxRegs.p6, auxRegs.p1);
+    Reg::Compares<uint32_t, CMPMODE::GT>(auxRegs.p4, mxScaleU32, FP32_NUMBER_ZERO, auxRegs.p1);
+    Reg::Compares<uint32_t, CMPMODE::LT>(auxRegs.p5, mxScaleU32, FP32_NUMBER_254, auxRegs.p1);
+    Reg::Compares<uint32_t, CMPMODE::GT>(auxRegs.p6, absMaxU32, FP32_NUMBER_ZERO, auxRegs.p1);
+    Reg::And(auxRegs.p4, auxRegs.p4, auxRegs.p5, auxRegs.p1);
+    Reg::And(auxRegs.p4, auxRegs.p4, auxRegs.p6, auxRegs.p1);
 
     if constexpr (calcMode == MODE_ONE) {
-        Reg::CompareScalar<uint32_t, CMPMODE::EQ>(auxRegs.p5, mxScaleU32, FP32_NUMBER_ZERO, auxRegs.p1);
-        Reg::CompareScalar<uint32_t, CMPMODE::GT>(auxRegs.p6, absMaxU32, FP32_NUMBER_HALF, auxRegs.p1);
-        Reg::MaskAnd(auxRegs.p5, auxRegs.p5, auxRegs.p6, auxRegs.p1);
-        Reg::MaskXor(auxRegs.p4, auxRegs.p4, auxRegs.p5, auxRegs.p1);
+        Reg::Compares<uint32_t, CMPMODE::EQ>(auxRegs.p5, mxScaleU32, FP32_NUMBER_ZERO, auxRegs.p1);
+        Reg::Compares<uint32_t, CMPMODE::GT>(auxRegs.p6, absMaxU32, FP32_NUMBER_HALF, auxRegs.p1);
+        Reg::And(auxRegs.p5, auxRegs.p5, auxRegs.p6, auxRegs.p1);
+        Reg::Xor(auxRegs.p4, auxRegs.p4, auxRegs.p5, auxRegs.p1);
     }
 
     Reg::Adds(mxScaleAdd1U32, mxScaleU32, 1, auxRegs.p4);
@@ -1177,7 +1177,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype
     Reg::Compare<int32_t, CMPMODE::EQ>(negInfMask, (Reg::RegTensor<int32_t>&)in, negZero, pregAll32);
     if constexpr (IsSame<DTYPE_Y, fp4x2_e1m2_t>::value) {
         Reg::Muls(in, in, FP4_SCALE_FACTOR, pregAll32);
-        Reg::CompareScalar<float, CMPMODE::LT>(specialMask, in, 0, pregAll32);
+        Reg::Compares<float, CMPMODE::LT>(specialMask, in, 0, pregAll32);
         Reg::Truncate<float, roundMode>(in, in, pregAll32);
         Reg::Muls(in, in, FP4_INV_SCALE_FACTOR, pregAll32);
     } else { // fp4x2_e2m1
@@ -1194,13 +1194,13 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype
         Reg::Mul(in, in, (Reg::RegTensor<float>&)exp1FP32, pregAll32);
         Reg::Adds(exp0FP32, exp0FP32, FP32_BIAS_VALUE, pregAll32);
         Reg::ShiftLefts(exp0FP32, exp0FP32, FP32_SHR_NUM, pregAll32);
-        Reg::CompareScalar<float, CMPMODE::LT>(specialMask, in, 0, pregAll32);
+        Reg::Compares<float, CMPMODE::LT>(specialMask, in, 0, pregAll32);
         Reg::Truncate<float, roundMode>(in, in, pregAll32);
         Reg::Mul(in, in, (Reg::RegTensor<float>&)exp0FP32, pregAll32);
     }
-    Reg::CompareScalar<float, CMPMODE::EQ>(zeroMask, in, 0, pregAll32);
-    Reg::MaskAnd(zeroMask, specialMask, zeroMask, pregAll32);
-    Reg::MaskOr(zeroMask, negInfMask, zeroMask, pregAll32);
+    Reg::Compares<float, CMPMODE::EQ>(zeroMask, in, 0, pregAll32);
+    Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
+    Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
     Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)in, negZero, (Reg::RegTensor<int32_t>&)in, zeroMask);
 }
 

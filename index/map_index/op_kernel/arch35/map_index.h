@@ -221,7 +221,7 @@ __aicore__ inline void MapIndex::ComputeOneRowMask(LocalTensor<int32_t>& xLocalR
             AscendC::MicroAPI::DataCopy(xReg, xAddr + i * vl);
             AscendC::MicroAPI::DataCopy(dataSeqReg, dataSeqAddr + i * vl);
             AscendC::MicroAPI::Compare<int32_t, CMPMODE::EQ>(preg2, xReg, dataSeqReg, preg0);
-            AscendC::MicroAPI::MaskAnd(pregResultMask, pregResultMask, preg2, preg0);
+            AscendC::MicroAPI::And(pregResultMask, pregResultMask, preg2, preg0);
         }
         AscendC::MicroAPI::DataCopy(maskAddr, pregResultMask);
     }

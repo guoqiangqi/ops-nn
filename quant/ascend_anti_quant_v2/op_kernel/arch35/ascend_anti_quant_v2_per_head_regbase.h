@@ -287,9 +287,9 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode, H
     LocalTensor<xCopyDtype> xLocal = inQueueX_.DeQue<xCopyDtype>();
     LocalTensor<U> outLocal = outQueueY_.AllocTensor<U>();
 
-    __local_mem__ xCopyDtype* xLocalAddr = (__local_mem__ xCopyDtype*)xLocal.GetPhyAddr();
-    __local_mem__ T1* scaleLocalAddr = (__local_mem__ T1*)sLocal.GetPhyAddr();
-    __local_mem__ U* outLocalAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
+    __ubuf__ xCopyDtype* xLocalAddr = (__ubuf__ xCopyDtype*)xLocal.GetPhyAddr();
+    __ubuf__ T1* scaleLocalAddr = (__ubuf__ T1*)sLocal.GetPhyAddr();
+    __ubuf__ U* outLocalAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
 
     uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
     uint16_t HalfVL = VL / 2;
@@ -320,9 +320,8 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode, H
             uint32_t count = dataCount;
             for (uint16_t i = 0; i < vfLoopNum; i++) {
                 mask = AscendC::Reg::UpdateMask<float>(count);
-                __local_mem__ xCopyDtype* xSrc = IsSameType<T, int4b_t>::value ?
-                                                     xLocalAddr + i * HalfVL + j * xLocalOffset :
-                                                     xLocalAddr + i * VL + j * xLocalOffset;
+                __ubuf__ xCopyDtype* xSrc = IsSameType<T, int4b_t>::value ? xLocalAddr + i * HalfVL + j * xLocalOffset :
+                                                                            xLocalAddr + i * VL + j * xLocalOffset;
                 this->template LoadCastXToFloat<T>(vregX, vregFloatX, xSrc, mask);
 
                 // ld and cast for scale
@@ -339,7 +338,7 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode, H
 
                 if constexpr (HasOffset) {
                     // ld and cast for offset
-                    __local_mem__ T2* offsetLocalAddr = (__local_mem__ T2*)oLocal.GetPhyAddr();
+                    __ubuf__ T2* offsetLocalAddr = (__ubuf__ T2*)oLocal.GetPhyAddr();
                     if constexpr (IsSameType<T2, float>::value) {
                         // fp32
                         AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregFloatO,
