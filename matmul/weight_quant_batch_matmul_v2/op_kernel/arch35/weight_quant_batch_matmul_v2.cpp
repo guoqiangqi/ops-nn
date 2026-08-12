@@ -58,6 +58,13 @@ using WeightQuantBatchMatmulV2::InvokeKernel;
 #if __CUBE_S8S4_S4S4__
 #include "weight_quant_batch_matmul_v2_adaptive_sliding_window.h"
 #include "weight_quant_batch_matmul_v2_iterbatch.h"
+// WQBMMV2_ASW_CMCT=1：ASW路径使用cmct实现（WeightQuantBmmV2AswCmctKernel）；=0：回退旧手写实现，用于新旧双跑对比
+#ifndef WQBMMV2_ASW_CMCT
+#define WQBMMV2_ASW_CMCT 1
+#endif
+#if WQBMMV2_ASW_CMCT
+#include "weight_quant_batch_matmul_v2_asw_cmct.h"
+#endif
 #endif
 
 using namespace WeightQuantBatchMatmulV2;
@@ -115,6 +122,18 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
 #endif
 
 #if __CUBE_S8S4_S4S4__
+#if WQBMMV2_ASW_CMCT
+#define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL(templateClass, aTrans, bTrans, antiquantType, hasAntiquantOffset,      \
+                                            quantType)                                                           \
+    do {                                                                                                         \
+        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams, tilingDataIn,   \
+                                    tiling);                                                                     \
+        if ASCEND_IS_NOT_AIV {                                                                                   \
+            WeightQuantBmmV2AswCmctKernel<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, aTrans, bTrans,            \
+                                          antiquantType>(x, weight, antiquantScale, bias, y, &tilingDataIn);     \
+        }                                                                                                        \
+    } while (0)
+#else
 #define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL(templateClass, ...)                                                      \
     do {                                                                                                             \
         GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams, tilingDataIn,       \
@@ -124,6 +143,7 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
                 &tPipe);                                                                                             \
         op.Process();                                                                                                \
     } while (0)
+#endif
 
 #define INVOKE_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(templateClass, ...)                                                   \
     do {                                                                                                             \
