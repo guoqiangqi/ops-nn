@@ -13,6 +13,7 @@
  * \brief
  */
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <vector>
 #include <thread>
@@ -27,6 +28,7 @@
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
 #include "../../../../../common/op_host/op_tiling/conv_platform_util.h"
+#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.h"
 #include "test_cube_util.h"
 
 #define SUCCESS 0
@@ -195,7 +197,10 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     return result;
 }
 
-static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param)
+using TilingContextHook = std::function<void(gert::TilingContext*)>;
+
+static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param, const TilingContextHook& contextHook = {},
+                             bool runTilingAfterHook = false, bool checkTilingOutput = true)
 {
     std::cout << "run case " << param.case_name << std::endl;
 
@@ -293,10 +298,24 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param)
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
 
+    // 白盒测试复用完整 TilingContext。
+    if (contextHook) {
+        // 同步 Fuse SoC 属性。
+        std::map<std::string, std::string> fuseSocInfo = {{"cube_vector_combine", "fuse"}};
+        tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", fuseSocInfo);
+        contextHook(tiling_context);
+        if (!runTilingAfterHook) {
+            return;
+        }
+    }
+
     if (param.tiling_result) {
         ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     } else {
         ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+        return;
+    }
+    if (!checkTilingOutput) {
         return;
     }
     auto tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
@@ -2474,6 +2493,199 @@ static void TestMultiThread(const Conv3DBpInputV2TilingTestParam* params, size_t
 TEST_F(Conv3DBackpropInputV2TilingRunTime3, general_cases_params_multi_thread)
 {
     TestMultiThread(cases_params_950, sizeof(cases_params_950) / sizeof(Conv3DBpInputV2TilingTestParam), 3);
+}
+
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_b1_full_k_capacity_need_not_divide_hkw)
+{
+    TestOneParamCase(cases_params_950[0], [](gert::TilingContext* context) {
+        Ops::NN::Conv::Conv3DDXV2InnerProductTiling tiling(context);
+        tiling.runInfo_.dedx_cin = 16;
+        tiling.runInfo_.dedx_cin_g = 16;
+        tiling.runInfo_.dedy_cout = 5;
+        tiling.runInfo_.dedy_cout_g = 5;
+        tiling.runInfo_.real_g = 1;
+        tiling.runInfo_.kernel_h = 3;
+        tiling.runInfo_.kernel_w = 3;
+        tiling.blockSize_ = 16;
+        tiling.dtypeByteL0b_ = 2;
+
+        Ops::NN::Conv::L0TilingParams l0Params;
+        l0Params.baseN = 16;
+        l0Params.baseK = 128;
+        Ops::NN::Conv::L1TilingParams l1Params;
+        l1Params.stepKb = 2;
+        uint64_t bMatrixByteSize = 0;
+
+        // 容量 256 可覆盖实际 K=144。
+        EXPECT_TRUE(tiling.ValidateDirectFzB1Copy(l1Params, l0Params, bMatrixByteSize));
+        EXPECT_EQ(bMatrixByteSize, 8192);
+    });
+}
+
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_b1_enumerates_last_physical_group)
+{
+    TestOneParamCase(cases_params_950[0], [](gert::TilingContext* context) {
+        Ops::NN::Conv::Conv3DDXV2InnerProductTiling tiling(context);
+        tiling.runInfo_.dedx_cin = 80;
+        tiling.runInfo_.dedx_cin_g = 64;
+        tiling.runInfo_.dedy_cout = 32;
+        tiling.runInfo_.dedy_cout_g = 16;
+        tiling.runInfo_.real_g = 2;
+        tiling.runInfo_.kernel_h = 1;
+        tiling.runInfo_.kernel_w = 1;
+        tiling.blockSize_ = 16;
+        tiling.dtypeByteL0b_ = 2;
+
+        Ops::NN::Conv::L0TilingParams l0Params;
+        l0Params.baseN = 32;
+        l0Params.baseK = 16;
+        Ops::NN::Conv::L1TilingParams l1Params;
+        l1Params.stepKb = 1;
+        uint64_t bMatrixByteSize = 0;
+
+        // 覆盖普通组 Cin=32 和尾组 Cin=16。
+        EXPECT_TRUE(tiling.ValidateDirectFzB1Copy(l1Params, l0Params, bMatrixByteSize));
+        EXPECT_EQ(bMatrixByteSize, 1024);
+    });
+}
+
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_accepts_5d_filter_with_d_equal_one)
+{
+    auto param = cases_params_950[0];
+    const std::initializer_list<int64_t> filterShape = {32, 16, 1, 1, 1};
+    const std::initializer_list<int64_t> outBackpropShape = {1, 32, 1, 5, 5};
+    const std::initializer_list<int64_t> yShape = {1, 32, 1, 5, 5};
+    param.case_name = "direct_fz_accepts_5d_filter_with_d_equal_one";
+    param.dtype = "float16";
+    param.filter_ori_shape = filterShape;
+    param.filter_shape = filterShape;
+    param.out_backprop_ori_shape = outBackpropShape;
+    param.out_backprop_shape = outBackpropShape;
+    param.y_ori_shape = yShape;
+    param.y_shape = yShape;
+    param.filter_ori_format = ge::FORMAT_NCDHW;
+    param.filter_format = ge::FORMAT_FRACTAL_Z;
+    param.groups = 2;
+    param.tiling_result = true;
+
+    // 校验 5D Direct FZ 总入口。
+    TestOneParamCase(param, [](gert::TilingContext*) {}, true, false);
+}
+
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_rejects_4d_filter)
+{
+    auto param = cases_params_950[0];
+    const std::initializer_list<int64_t> filterShape = {32, 16, 1, 1};
+    const std::initializer_list<int64_t> outBackpropShape = {1, 32, 1, 5, 5};
+    const std::initializer_list<int64_t> yShape = {1, 32, 1, 5, 5};
+    param.case_name = "direct_fz_rejects_4d_filter";
+    param.dtype = "float16";
+    param.filter_ori_shape = filterShape;
+    param.filter_shape = filterShape;
+    param.out_backprop_ori_shape = outBackpropShape;
+    param.out_backprop_shape = outBackpropShape;
+    param.y_ori_shape = yShape;
+    param.y_shape = yShape;
+    param.filter_ori_format = ge::FORMAT_NCDHW;
+    param.filter_format = ge::FORMAT_FRACTAL_Z;
+    param.groups = 2;
+    param.tiling_result = false;
+
+    TestOneParamCase(param, [](gert::TilingContext*) {}, true, false);
+}
+
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_rejects_5d_filter_with_d_greater_one)
+{
+    auto param = cases_params_950[0];
+    const std::initializer_list<int64_t> filterShape = {32, 16, 2, 1, 1};
+    const std::initializer_list<int64_t> outBackpropShape = {1, 32, 1, 5, 5};
+    const std::initializer_list<int64_t> yShape = {1, 32, 1, 5, 5};
+    param.case_name = "direct_fz_rejects_5d_filter_with_d_greater_one";
+    param.dtype = "float16";
+    param.filter_ori_shape = filterShape;
+    param.filter_shape = filterShape;
+    param.out_backprop_ori_shape = outBackpropShape;
+    param.out_backprop_shape = outBackpropShape;
+    param.y_ori_shape = yShape;
+    param.y_shape = yShape;
+    param.filter_ori_format = ge::FORMAT_NCDHW;
+    param.filter_format = ge::FORMAT_FRACTAL_Z;
+    param.groups = 2;
+    param.tiling_result = false;
+
+    TestOneParamCase(param, [](gert::TilingContext*) {}, true, false);
+}
+
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w16)
+{
+    TestOneParamCase(cases_params_950[0], [](gert::TilingContext* context) {
+        constexpr uint32_t gmToL1 = 0;
+        constexpr uint32_t directFzGmToL1 = 5;
+        Ops::NN::Conv::Conv3DDXV2InnerProductTiling tiling(context);
+        Ops::NN::Conv::L0TilingParams l0Params;
+        Ops::NN::Conv::L1TilingParams l1Params;
+
+        // 普通 ENLARGE 路由。
+        tiling.runInfo_.filterFormat = ge::FORMAT_NCDHW;
+        tiling.groupConvMode_ = Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE;
+        tiling.loadB1Condition_ = tiling.GetLoadB1Condition();
+        tiling.loadB2Condition_ = tiling.GetLoadB2Condition(l1Params, l0Params);
+        EXPECT_EQ(tiling.loadB1Condition_, gmToL1);
+        EXPECT_EQ(tiling.loadB2Condition_, Ops::NN::Conv::B2_REVERSE_ONLY);
+        EXPECT_EQ(tiling.GetTilingKey(), 0x01010002ULL);
+
+        // 普通 ORIGIN reverse-only 路由。
+        tiling.groupConvMode_ = Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN;
+        tiling.loadB1Condition_ = gmToL1;
+        tiling.loadB2Condition_ = Ops::NN::Conv::B2_REVERSE_ONLY;
+        EXPECT_EQ(tiling.GetTilingKey(), 0x01000002ULL);
+
+        // 普通 ORIGIN no-transpose-no-reverse 路由。
+        tiling.loadB2Condition_ = Ops::NN::Conv::B2_NO_TRANSPOSE_NO_REVERSE;
+        EXPECT_EQ(tiling.GetTilingKey(), 0x01000000ULL);
+
+        // Direct FZ A16W16 路由。
+        tiling.runInfo_.filterFormat = ge::FORMAT_FRACTAL_Z;
+        tiling.dtypeByteL0a_ = 2;
+        tiling.dtypeByteL0b_ = 2;
+        for (const auto& route : {
+                 std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN, 0x0B000002ULL},
+                 std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE, 0x0B010002ULL}}) {
+            tiling.groupConvMode_ = route.first;
+            tiling.loadB1Condition_ = tiling.GetLoadB1Condition();
+            tiling.loadB2Condition_ = tiling.GetLoadB2Condition(l1Params, l0Params);
+            EXPECT_EQ(tiling.loadB1Condition_, directFzGmToL1);
+            EXPECT_EQ(tiling.loadB2Condition_, Ops::NN::Conv::B2_REVERSE_ONLY);
+            EXPECT_EQ(tiling.groupConvMode_, route.first);
+            EXPECT_EQ(tiling.GetTilingKey(), route.second);
+        }
+    });
+}
+
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w8_reserved)
+{
+    TestOneParamCase(cases_params_950[0], [](gert::TilingContext* context) {
+        constexpr uint32_t directFzGmToL1 = 5;
+        Ops::NN::Conv::Conv3DDXV2InnerProductTiling tiling(context);
+        Ops::NN::Conv::L0TilingParams l0Params;
+        Ops::NN::Conv::L1TilingParams l1Params;
+        tiling.runInfo_.filterFormat = ge::FORMAT_FRACTAL_Z;
+        tiling.dtypeByteL0a_ = 2;
+        tiling.dtypeByteL0b_ = 1;
+
+        // A16W8 仅验证预留路由。
+        for (const auto& route : {
+                 std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN, 0x0B000000ULL},
+                 std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE, 0x0B010000ULL}}) {
+            tiling.groupConvMode_ = route.first;
+            tiling.loadB1Condition_ = tiling.GetLoadB1Condition();
+            tiling.loadB2Condition_ = tiling.GetLoadB2Condition(l1Params, l0Params);
+            EXPECT_EQ(tiling.loadB1Condition_, directFzGmToL1);
+            EXPECT_EQ(tiling.loadB2Condition_, Ops::NN::Conv::B2_NO_TRANSPOSE_NO_REVERSE);
+            EXPECT_EQ(tiling.groupConvMode_, route.first);
+            EXPECT_EQ(tiling.GetTilingKey(), route.second);
+        }
+    });
 }
 
 TEST_P(Conv3DBackpropInputV2TilingRunTime3, general_cases) { TestOneParamCase(GetParam()); }
