@@ -845,6 +845,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DumpTensor(mmOutUb[16], 43, 8);     /* offset16: 行0列16 还是 行1? */
                 DumpTensor(mmOutUb[32], 44, 8);     /* offset32: 行1? */
                 DumpTensor(mmOutUb[256], 45, 8);    /* offset256: 行1 (若行优先) */
+                /* P10b (desc=56): mmOutUb[512] = row0 fractal2 (col 32..39)
+                 * start. Expect -480 (loopK=0 hi row col32). */
+                DumpTensor(mmOutUb[512], 56, 8);
+                DumpTensor(mmOutUb[768], 57, 8);    /* row0 fractal3 (col 48) */
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
 #endif
