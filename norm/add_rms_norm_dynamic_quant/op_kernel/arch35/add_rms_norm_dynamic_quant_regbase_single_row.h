@@ -30,6 +30,10 @@ constexpr uint8_t BLOCK_PER_REP = static_cast<uint8_t>(VL_SIZE / Ops::Base::GetU
 constexpr uint32_t ConstLog2(uint32_t value) { return value <= 1U ? 0U : 1U + ConstLog2(value >> 1U); }
 constexpr uint32_t ELEM_PER_REP_FP32_SHIFT = ConstLog2(ELEM_PER_REP_FP32);
 constexpr uint32_t ELEM_PER_REP_FP32_MASK = ELEM_PER_REP_FP32 - 1U;
+// 一次搬入的输入行数：x1、x2
+constexpr uint32_t IN_ROW_CNT = 2;
+// dynamic quant 最多两路输出，各需一份 scale buffer
+constexpr uint32_t SCALE_BUF_CNT = 2;
 constexpr int32_t HALf_INTERVAL = 2;
 
 template <typename T_X, typename T_Y, bool Y3_MODE, bool Y4_MODE>
@@ -45,13 +49,13 @@ public:
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, smooth1, smooth2, beta);
         this->InitOutGlobalTensors(y1, y2, y3, y4, x, outScale1, outScale2);
-        Ppipe->InitBuffer(inRowsQue, BUFFER_NUM, 2 * this->numLastDimAligned * sizeof(T_X)); // 2 * D * 2
-        Ppipe->InitBuffer(yQue, BUFFER_NUM, this->numLastDimAligned * sizeof(T_X));          // D * 2
-        Ppipe->InitBuffer(xBufFp32, this->numLastDimAligned * sizeof(float));                // D * 4
-        Ppipe->InitBuffer(yBufFp32, this->numLastDimAligned * sizeof(float));                // D * 4
-        Ppipe->InitBuffer(smoothBuf, this->numLastDimAligned * sizeof(T_X));                 // D * 2
+        Ppipe->InitBuffer(inRowsQue, BUFFER_NUM, IN_ROW_CNT * this->numLastDimAligned * sizeof(T_X)); // x1/x2
+        Ppipe->InitBuffer(yQue, BUFFER_NUM, this->numLastDimAligned * sizeof(T_X));                   // D * 2
+        Ppipe->InitBuffer(xBufFp32, this->numLastDimAligned * sizeof(float));                         // D * 4
+        Ppipe->InitBuffer(yBufFp32, this->numLastDimAligned * sizeof(float));                         // D * 4
+        Ppipe->InitBuffer(smoothBuf, this->numLastDimAligned * sizeof(T_X));                          // D * 2
         // 2 dynamic quant operator required 2 scale buffer.
-        Ppipe->InitBuffer(scalesQue, BUFFER_NUM, 2 * ROW_FACTOR * sizeof(float));
+        Ppipe->InitBuffer(scalesQue, BUFFER_NUM, SCALE_BUF_CNT * ROW_FACTOR * sizeof(float));
     }
 
     __aicore__ inline void Process()
