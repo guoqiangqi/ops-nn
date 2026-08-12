@@ -439,22 +439,22 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
                 AscendC::MicroAPI::MaskReg maskN = AscendC::MicroAPI::UpdateMask<l0cDtype>(elementNum);
                 // copy input from ub to register, addr of ub should align to 32B
                 uint32_t l0cOutOffset = mIdx * nSrcUbAligned + vfBlockIdx * eleNumPerVf;
-                AscendC::MicroAPI::DataCopy(l0cOutReg, l0cOut + l0cOutOffset);
+                AscendC::MicroAPI::LoadAlign(l0cOutReg, l0cOut + l0cOutOffset);
                 // cast l0cOut from int32 to float
                 castSrcOutReg = l0cOutReg;
                 // l0c_out * scale
-                AscendC::MicroAPI::DataCopy(scaleReg, scale + vfBlockIdx * eleNumPerVf);
+                AscendC::MicroAPI::LoadAlign(scaleReg, scale + vfBlockIdx * eleNumPerVf);
                 castScaleReg = scaleReg;
                 AscendC::MicroAPI::Mul(mulScaleOutReg, castSrcOutReg, castScaleReg, maskN);
                 // out * perTokenScale
-                AscendC::MicroAPI::DataCopy<ptScaleType, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
+                AscendC::MicroAPI::LoadAlign<ptScaleType, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
                     perTokenScaleReg, perTokenScale + mIdx);
                 AscendC::MicroAPI::Mul(mulPtScaleOutReg, mulScaleOutReg, perTokenScaleReg, maskN);
                 // cast dequant result from float to fp16/bf16
                 AscendC::MicroAPI::Cast<cType, float, ctFp322Half>(castResultOutReg, mulPtScaleOutReg, maskN);
                 // copy out from register to ub
                 uint32_t dstUbOffset = mIdx * nDstUbAligned + vfBlockIdx * eleNumPerVf;
-                AscendC::MicroAPI::DataCopy<cType, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
+                AscendC::MicroAPI::StoreAlign<cType, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
                     dst + dstUbOffset, castResultOutReg, maskN);
             }
         }
