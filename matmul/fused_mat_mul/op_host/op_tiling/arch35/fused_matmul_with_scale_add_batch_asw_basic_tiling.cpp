@@ -131,7 +131,7 @@ ge::graphStatus FusedMatMulWithScaleAddTilingFunc(gert::TilingContext* context)
 
     const auto* attrs = context->GetAttrs();
     if (attrs == nullptr || attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) == nullptr ||
-        std::string(attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX)) != SCALE_ADD_OP_TYPE) {
+        std::string(attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX)) != "scale_add") {
         return ge::GRAPH_PARAM_INVALID;
     }
 

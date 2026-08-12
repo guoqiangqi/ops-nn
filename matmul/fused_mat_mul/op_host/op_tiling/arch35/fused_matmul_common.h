@@ -30,10 +30,6 @@ constexpr size_t INPUT_ALPHA_IDX = 4UL;
 constexpr size_t INPUT_BETA_IDX = 5UL;
 constexpr size_t OUTPUT_Y_IDX = 4UL;
 
-// Internal-only marker used to route the alpha/beta input add case to the dedicated
-// FusedMatMul with scale/add BMM tiling. The public ACLNN fusedOpType remains "add".
-constexpr char SCALE_ADD_OP_TYPE[] = "scale_add";
-
 constexpr size_t ATTR_TRANS_X1_IDX = 0UL;
 constexpr size_t ATTR_TRANS_X2_IDX = 1UL;
 constexpr size_t ATTR_ENABLE_HF32_IDX = 2UL;
