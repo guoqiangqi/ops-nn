@@ -18,6 +18,10 @@
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#include "arch35/fused_linear_online_max_sum_tiling_data.h"
+#endif
+
 namespace FusedLinearOnlineMaxSum {
 using namespace AscendC;
 
@@ -47,6 +51,11 @@ constexpr uint64_t DATA_THREE_REPEAT_B32 = 192;
 constexpr uint64_t THRESHOLD_BLOCK_NUM = 8;
 constexpr uint32_t THRESHOLD_DIM_M = 5;
 constexpr uint64_t SYNC_MODE2 = 2;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+constexpr uint64_t SYNC_MODE_CROSS_CORE = 4;
+#else
+constexpr uint64_t SYNC_MODE_CROSS_CORE = 2;
+#endif
 constexpr uint64_t SYNC_AIC_AIV_FLAG_FIVE = 5;
 constexpr uint64_t SYNC_AIV_AIC_FLAG_SIX = 6;
 constexpr uint64_t SYNC_AIV_AIC_FLAG_SEVEN = 7;
@@ -463,7 +472,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
                 outOffset = blockIdx_ * DOUBLE_BASE_BLOCK_SIZE + BASE_BLOCK_SIZE * pp;
                 MMCompute(mnConfig, tailN, outOffset, true);
             }
-            CrossCoreSetFlag<SYNC_MODE2, PIPE_FIX>(SYNC_AIC_AIV_FLAG_FIVE);
+            CrossCoreSetFlag<SYNC_MODE_CROSS_CORE, PIPE_FIX>(SYNC_AIC_AIV_FLAG_FIVE);
         }
         if ASCEND_IS_AIV {
             CrossCoreWaitFlag(SYNC_AIC_AIV_FLAG_FIVE);
@@ -475,7 +484,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
             }
             OnlineMaxSumProcess(mnConfig, mnConfig.rowSize, tailN, outOffset);
             if ((count + ppCount < loopCount) && (loopCount > ppCount)) {
-                CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(SYNC_AIV_AIC_FLAG_LIST[pp]);
+                CrossCoreSetFlag<SYNC_MODE_CROSS_CORE, PIPE_MTE3>(SYNC_AIV_AIC_FLAG_LIST[pp]);
             }
         }
         pp = 1 - pp;
