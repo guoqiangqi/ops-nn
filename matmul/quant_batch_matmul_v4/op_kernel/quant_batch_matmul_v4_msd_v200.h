@@ -636,6 +636,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         /* ═══ K_G: loop over K-groups, per-group Mmad + VDEQ16, accumulate ═══ */
         for (uint32_t loopK = 0; loopK < groupNum_; loopK++) {
             uint64_t kOff = static_cast<uint64_t>(loopK) * groupSize_;
+#ifdef QBMM_V200_DEBUG
+            if (GetBlockIdx() == 0 && cubeCount_ == 0) {
+                AscendC::PRINTF("V200:KG loopK=%u groupNum=%u kOff=%lu\n",
+                    loopK, groupNum_, static_cast<uint64_t>(kOff));
+            }
+#endif
 
             if (loopK > 0) {
                 WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
