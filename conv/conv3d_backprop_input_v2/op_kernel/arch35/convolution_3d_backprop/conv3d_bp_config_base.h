@@ -100,19 +100,19 @@ struct Conv3dConfig {
     bool enableC04Flag = false;
 };
 
-// Direct FZ 的生产实例仍以 NCDHW 作为逻辑 format，因此必须使用 B1 模板态识别物理布局。
+// 通过 B1 模板态识别 Direct FZ。
 __aicore__ inline constexpr bool IsDirectFzLoadB1(uint8_t loadB1Condition)
 {
     return loadB1Condition == TPL_FZ_GM_TO_L1;
 }
 
-// 普通 GM→L1 和 Direct FZ GM→L1 都表示 Hk/Wk 完整加载。
+// 两种 GM→L1 均完整加载 Hk/Wk。
 __aicore__ inline constexpr bool IsFullKernelGmToL1(uint8_t loadB1Condition)
 {
     return loadB1Condition == TPL_GM_TO_L1 || IsDirectFzLoadB1(loadB1Condition);
 }
 
-// 只有未预排布的 ENLARGE group 权重需要 AIV 运行时 transdata。
+// 未预排布的 ENLARGE 权重需要 AIV transdata。
 __aicore__ inline constexpr bool NeedRuntimeGroupTransdata(uint8_t groupMode, uint8_t loadB1Condition)
 {
     return groupMode == TPL_GROUP_MODE_ENLARGE && !IsDirectFzLoadB1(loadB1Condition);

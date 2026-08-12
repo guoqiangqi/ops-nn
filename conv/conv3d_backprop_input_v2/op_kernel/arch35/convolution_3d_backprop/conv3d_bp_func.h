@@ -214,11 +214,11 @@ __aicore__ inline void InitParamsPart3(Intf* self)
     self->ctx.curBackPropPadUp_ = 0;
 #endif
     if constexpr (Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>()) {
-        // groupIterIdx_ 仅用于驱动 AIV 运行时 group-transdata 流水。
+        // 初始化 AIV transdata 迭代器。
         self->ctx.groupIterIdx_ = 0;
     }
     if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
-        // 仅 ENLARGE 模式需要维护 curEnlarge；enlarge 为 1 的 FZ 使用 ORIGIN 模式，不进入该分支。
+        // ENLARGE 模式维护当前 enlarge 索引。
         self->ctx.curEnlarge = 0;
     }
 }
@@ -478,7 +478,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
          curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
         if constexpr (Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>()) {
-            // 这里只重置 AIV group-transdata 迭代器；FRACTAL_Z 保留 ENLARGE 仅用于计算。
+            // 重置 AIV transdata 迭代器。
             self->ctx.groupIterIdx_ = 0;
         }
 
@@ -928,7 +928,7 @@ template <class Intf>
 static __aicore__ inline void InitFirstIterState(Intf* self)
 {
     if constexpr (Convolution3DBackprop::NeedRuntimeGroupTransdata<Intf>()) {
-        // FRACTAL_Z 直搬通路不使用该迭代器。
+        // 初始化 AIV transdata 迭代器。
         self->ctx.groupIterIdx_ = 0;
     }
     self->ctx.needComputeFlag_ = true;

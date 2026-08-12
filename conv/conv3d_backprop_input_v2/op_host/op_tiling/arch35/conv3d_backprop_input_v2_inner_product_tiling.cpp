@@ -551,9 +551,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfoBase()
 void Conv3DDXV2InnerProductTiling::SetGroupConvMode(optiling::Conv3DBackpropInputArch35TilingData& dxt)
 {
     if (dxt.get_enlarge() == 1) {
+        // Direct FZ：E=1 使用 ORIGIN，E>1 使用 ENLARGE。
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
-        // 包含已由 TransData 完成块对角拼接的 FZ：计算侧使用 ENLARGE SEL。
         groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
     }
 }
@@ -719,7 +719,7 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(const CoreTilingParams& c
 uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
 {
     if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z) {
-        // 生产 Kernel 仍以 NCDHW 作为逻辑 format，使用独立模板态表示 GM 中的 Direct FZ。
+        // 逻辑格式仍为 NCDHW，使用独立模板态标识 Direct FZ。
         return ENABLE_DIRECT_FZ;
     } else if (tilingRunInfo_.enableC04Flag) {
         return ENABLE_C04;
@@ -737,8 +737,7 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2Condition(const L1TilingParams& 
                                                           const L0TilingParams& l0Params)
 {
     if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z) {
-        // 前置 TransData 已完成 FRACTAL_Z 布局转换。普通数据类型仍需在 B1 -> B2 阶段执行卷积核空间逆序，
-        // A16W8 的 TransData 契约则已完成该逆序。这里同时检查 A、B 的数据宽度，避免将 INT8 乘 INT8 误判为 A16W8。
+        // A16W16 仍需 B2 逆序；A16W8 已由 TransData 完成逆序。
         const bool isA16W8 = dtypeByteL0a_ == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
                              dtypeByteL0b_ == ge::GetSizeByDataType(ge::DT_INT8);
         return isA16W8 ? B2_NO_TRANSPOSE_NO_REVERSE : B2_REVERSE_ONLY;
@@ -854,10 +853,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 {
     if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z && runInfo_.groups > 1) {
-        // 对于直搬的 group FRACTAL_Z，enlarge、cinG 和 coutG 已成为 TransData 生成的 GM 布局的一部分。
-        // enlarge 为 1 时必须保持 ORIGIN SEL，大于 1 时必须保持 ENLARGE SEL。
-        // 当前知识库 tiling 在调整性能字段的同时也会覆盖这些布局字段，因此在知识库 ABI 能单独冻结布局字段前，
-        // 统一使用实时 tiling 计算结果。
+        // Direct FZ 的布局字段使用实时 tiling 结果。
         OP_LOGD(context_->GetNodeName(), "Skip knowledge tiling for direct group FRACTAL_Z.");
         return false;
     }
@@ -1309,7 +1305,7 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
         const uint32_t kShapeCount = kChunkCount > 1 ? 2 : 1;
 
         for (uint32_t cinShapeIdx = 0; cinShapeIdx < cinShapeCount; ++cinShapeIdx) {
-            // 单 tile 时 kernel 使用实际 group Cin；多 tile 时分别校验普通块和最后一个尾块。
+            // 分别校验普通块和尾块。
             const uint64_t cinListIdx = nIter > 1 ? cinShapeIdx : 1;
             const uint64_t curCin = curCinList[cinListIdx];
             const uint64_t alignedCurCin = Ops::Base::CeilAlign(curCin, static_cast<uint64_t>(BLOCK_CUBE));
@@ -1417,7 +1413,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
         return false;
     }
     if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
-        // 切 HkWk 时无需加载完整 Wo，且此时最大 baseM 为 256；仍需防止容量计算回绕。
+        // HkWk 切分的 A1 上限为 256 个像素。
         if (!safeMul(static_cast<uint64_t>(BASIC_BLOCK_SIZE_256), coutNum, a1PixelNum)) {
             return false;
         }
@@ -1432,7 +1428,6 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     uint64_t scaleSize = 0;
     const uint64_t singleCoreCin = static_cast<uint64_t>(l0Params.baseN);
     if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
-        // Kernel 的 InitScaleTque 按 singleCoreCin 申请并向 32B 对齐；当前核间 N 切分与 baseN 一致。
         if (!safeMul(static_cast<uint64_t>(ge::GetSizeByDataType(ge::DT_INT64)), singleCoreCin, scaleSize) ||
             scaleSize > std::numeric_limits<uint64_t>::max() - (ONE_BLOCK_SIZE - 1)) {
             return false;
@@ -1443,7 +1438,6 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
                                          ge::GetSizeByDataType(ge::DT_INT32) :
                                          ge::GetSizeByDataType(ge::DT_FLOAT);
-        // Kernel 的 InitBiasTque 在 full-load 时按 singleCoreCin、否则按 baseN 申请；当前二者相同。
         const uint64_t biasCin = l1Params.isBiasFullLoad ? singleCoreCin : static_cast<uint64_t>(l0Params.baseN);
         if (!safeMul(dtypeByteBtBuffer, biasCin, biasSize) ||
             biasSize > std::numeric_limits<uint64_t>::max() - (BYTE_64 - 1)) {
@@ -1452,7 +1446,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
         biasSize = Ops::Base::CeilAlign(biasSize, static_cast<uint64_t>(BYTE_64));
     }
     if (isDirectFz) {
-        // Direct FZ 的 B1 队列按 Kernel 中实际 bMatrixByteSize 规划，显式证明双缓冲总量不越过 L1。
+        // 校验 Direct FZ 的 L1 总占用。
         if (aL1Size > std::numeric_limits<uint64_t>::max() - bL1Size ||
             aL1Size + bL1Size > std::numeric_limits<uint64_t>::max() - biasSize ||
             aL1Size + bL1Size + biasSize > std::numeric_limits<uint64_t>::max() - scaleSize) {

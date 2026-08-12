@@ -298,9 +298,9 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param, const 
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
 
-    // 定向白盒测试复用完整的生产 TilingContext，仅跳过算子总入口，避免手工构造不完整槽位。
+    // 白盒测试复用完整 TilingContext。
     if (contextHook) {
-        // ParseContext 与 TilingContext 使用不同的 PlatformInfo 实例，白盒路由测试需同步 Fuse SoC 属性。
+        // 同步 Fuse SoC 属性。
         std::map<std::string, std::string> fuseSocInfo = {{"cube_vector_combine", "fuse"}};
         tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", fuseSocInfo);
         contextHook(tiling_context);
@@ -2404,7 +2404,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_b1_full_k_capacity_need_no
         l1Params.stepKb = 2;
         uint64_t bMatrixByteSize = 0;
 
-        // 计划容量为 256，不能整除 HkWk=9，但已覆盖实际 K=AlignUp(5,16)*9=144。
+        // 容量 256 可覆盖实际 K=144。
         EXPECT_TRUE(tiling.ValidateDirectFzB1Copy(l1Params, l0Params, bMatrixByteSize));
         EXPECT_EQ(bMatrixByteSize, 8192);
     });
@@ -2431,7 +2431,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_b1_enumerates_last_physica
         l1Params.stepKb = 1;
         uint64_t bMatrixByteSize = 0;
 
-        // 普通物理组枚举 Cin=32，最后物理组还需单独枚举实际 Cin=16。
+        // 覆盖普通组 Cin=32 和尾组 Cin=16。
         EXPECT_TRUE(tiling.ValidateDirectFzB1Copy(l1Params, l0Params, bMatrixByteSize));
         EXPECT_EQ(bMatrixByteSize, 1024);
     });
@@ -2456,7 +2456,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_accepts_5d_filter_with_d_e
     param.groups = 2;
     param.tiling_result = true;
 
-    // 只校验生产 Tiling 总入口能够接受 5D Direct FZ；具体路由由后续白盒用例独立校验。
+    // 校验 5D Direct FZ 总入口。
     TestOneParamCase(param, [](gert::TilingContext*) {}, true, false);
 }
 
@@ -2513,7 +2513,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w16)
         Ops::NN::Conv::L0TilingParams l0Params;
         Ops::NN::Conv::L1TilingParams l1Params;
 
-        // 普通非 FZ enlarge 必须保留运行时重排模板入口。
+        // 普通 ENLARGE 路由。
         tiling.runInfo_.filterFormat = ge::FORMAT_NCDHW;
         tiling.groupConvMode_ = Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE;
         tiling.loadB1Condition_ = tiling.GetLoadB1Condition();
@@ -2522,17 +2522,17 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w16)
         EXPECT_EQ(tiling.loadB2Condition_, Ops::NN::Conv::B2_REVERSE_ONLY);
         EXPECT_EQ(tiling.GetTilingKey(), 0x01010002ULL);
 
-        // 新增 Direct FZ SEL 时不能覆盖普通 ORIGIN 的既有 reverse-only 路由。
+        // 普通 ORIGIN reverse-only 路由。
         tiling.groupConvMode_ = Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN;
         tiling.loadB1Condition_ = gmToL1;
         tiling.loadB2Condition_ = Ops::NN::Conv::B2_REVERSE_ONLY;
         EXPECT_EQ(tiling.GetTilingKey(), 0x01000002ULL);
 
-        // 普通 ORIGIN no-transpose-no-reverse 组合也必须继续保留。
+        // 普通 ORIGIN no-transpose-no-reverse 路由。
         tiling.loadB2Condition_ = Ops::NN::Conv::B2_NO_TRANSPOSE_NO_REVERSE;
         EXPECT_EQ(tiling.GetTilingKey(), 0x01000000ULL);
 
-        // Direct FZ A16W16 的 ORIGIN/ENLARGE 都走 B1 直搬与 B2 reverse-only。
+        // Direct FZ A16W16 路由。
         tiling.runInfo_.filterFormat = ge::FORMAT_FRACTAL_Z;
         tiling.dtypeByteL0a_ = 2;
         tiling.dtypeByteL0b_ = 2;
@@ -2561,7 +2561,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w8_reserved
         tiling.dtypeByteL0a_ = 2;
         tiling.dtypeByteL0b_ = 1;
 
-        // A16W8 当前没有生产 dtype 实例，只验证内部预留路由，不伪造生产入口。
+        // A16W8 仅验证预留路由。
         for (const auto& route : {
                  std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN, 0x0B000000ULL},
                  std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE, 0x0B010000ULL}}) {

@@ -743,7 +743,7 @@ static void ExtractStorageShapeInfo(const gert::TilingContext* context, size_t f
     otherParams.a_shape.batch = out_backprop_shape->GetStorageShape().GetDim(kNDimNDC1HWC0Idx);
     otherParams.c_shape.batch = y_shape->GetStorageShape().GetDim(kNDimNDC1HWC0Idx);
     if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
-        // Legacy FRACTAL_Z_3D 使用四轴折叠 storage；Arch35/Fuse 使用 5D filter 语义，不在这里解释物理轴。
+        // 仅旧架构解析 FRACTAL_Z_3D 的折叠 storage。
         otherParams.filter_gdkci1ghw = filter_shape->GetStorageShape().GetDim(kDkCin1HkWkFRACTALZ3DIdx);
         otherParams.co1g = filter_shape->GetStorageShape().GetDim(kCo1FRACTALZ3DIdx);
         if (context->GetOutputDesc(Y_INDEX)->GetDataType() == ge::DT_FLOAT && runInfoV2.groups > 1) {
@@ -753,7 +753,7 @@ static void ExtractStorageShapeInfo(const gert::TilingContext* context, size_t f
         otherParams.filter_ci0 = filter_shape->GetStorageShape().GetDim(kCin0FRACTALZ3DIdx);
         otherParams.co1g_reduce = otherParams.co1g;
     } else {
-        // Arch35/Fuse 的 co1g 在完成 5D origin shape 解析后由 CalRealG 统一计算。
+        // Arch35/Fuse 的 co1g 由 CalRealG 计算。
         otherParams.filter_co0 = BYTE_BLOCK / runInfoV2.b_dtype_bytes;
         otherParams.filter_ci0 = kBlockSize;
     }
@@ -768,8 +768,7 @@ static bool ValidateOriginShapeDims(const gert::TilingContext* context, const ge
                                              std::to_string(out_backprop_ori_shape.GetDimNum()).c_str(),
                                              std::to_string(K_ORI_SHAPE_DIM_3D).c_str()),
                 return false);
-    // Conv2D 融合通路会在进入本算子前补齐 D 轴，因此 Conv3DBackpropInputV2 始终接收 5D filter。
-    // 当前 Direct FRACTAL_Z 的能力边界是 D=1，而不是接收 4D filter。
+    // Conv2D 融合已补 D 轴，filter 始终为 5D。
     OP_CHECK_IF(filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "filter", std::to_string(filter_ori_shape.GetDimNum()).c_str(),
                                              std::to_string(K_ORI_SHAPE_DIM_3D).c_str()),
@@ -1229,14 +1228,13 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
 {
     const bool isDirectFz = IsSocVersionFuse(context) && runInfoV2.filterFormat == ge::FORMAT_FRACTAL_Z;
     const bool isDirectGroupFz = isDirectFz && runInfoV2.groups > 1;
-    // Direct FRACTAL_Z 仍使用 5D Conv3D filter 语义；当前直搬地址公式只支持 D 轴长度为 1。
+    // Direct FZ 当前仅支持 5D filter 的 D=1。
     OP_CHECK_IF(isDirectFz && otherParams.b_shape.d != 1,
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(),
                                       "FRACTAL_Z filter only supports kernel_d == 1, but got kernel_d = %ld.",
                                       otherParams.b_shape.d),
                 return false);
-    // 当前 FZ 直搬实现只能完整加载 Hk/Wk 平面。该限制与 enlarge 是否为 1 无关，
-    // 因此 ORIGIN 和 ENLARGE 两种 FZ SEL 都不能准入 Hk 或 HkWk 切分。
+    // Direct FZ 仅支持完整加载 Hk/Wk。
     OP_CHECK_IF(isDirectFz && IsNeedTilingHkWk(context, runInfoV2, otherParams),
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(),
                                       "FRACTAL_Z filter does not support tiling Hk/Wk."),
@@ -1251,8 +1249,7 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
             (std::to_string(otherParams.a_shape.c) + " and " + std::to_string(runInfoV2.groups)).c_str(),
             FormatString("The value of out_backporp of C must be at least group(%d)", runInfoV2.groups).c_str()),
         return false);
-    // 普通路径保持原有输出 C0 的 enlarge 公式；Direct FZ 才按 TransData 权重物理 C0 计算。
-    // 这样既不改变普通混合类型语义，也为后续 A16W8 Direct FZ 使用权重 C0 预留一致的计算方式。
+    // Direct FZ 按 filter C0 计算 enlarge，普通路径保持原公式。
     const int64_t enlargeC0 = isDirectFz ? otherParams.b_shape.c0 : otherParams.c_shape.c0;
     int32_t dx_c_extend = MathUtil::Lcm(otherParams.b_shape.c, enlargeC0) / otherParams.b_shape.c;
     int32_t dy_c_extend = MathUtil::Lcm(dy_c_ori, kBlockSize) / dy_c_ori;
@@ -1273,9 +1270,7 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
             otherParams.multiple_extend * otherParams.b_shape.batch / runInfoV2.groups, otherParams.b_shape.c0);
 
         if (isDirectGroupFz) {
-            // FZ group 始终由 AIC 直接搬运：enlarge 为 1 时各原始 group 独立存放，使用 ORIGIN SEL；
-            // enlarge 大于 1 时 TransData 已生成块对角权重，使用 ENLARGE SEL。两种情况都不能再根据
-            // Conv3DDX 的 UB 容量或 dtype 修改 enlarge，否则会改变对 GM 物理布局的解释。
+            // Direct FZ 的 E 与 GM 布局一致，不再回退。
         } else {
             size_t filter_input_idx = static_cast<size_t>(FILTER_INDEX);
             size_t out_backprop_input_idx = static_cast<size_t>(OUT_BACKPROP_INDEX);

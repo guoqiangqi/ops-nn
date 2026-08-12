@@ -379,7 +379,7 @@ __aicore__ inline void LoadGmDataToB1ForFz(Intf* self, uint32_t curCinSize, uint
                                            uint64_t out2B1SrcAddrOffset,
                                            const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
-    // Direct FZ 使用 Normal 模式连续写入 B1，未显式设置的 dstStride/rsv/padding 必须保持为 0。
+    // Normal 模式连续写入 B1，其余搬运参数保持为 0。
     DataCopyPadExtParams<typename Intf::SrcBT> padParams{};
     DataCopyExtParams dataCopyParams{};
     const uint64_t physicalCinG = AlignUp16(self->ctx.tiling_->cinG);
@@ -444,8 +444,7 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
     // srcAddrOffset = coutIdx * coutStride + cinIdx * cinStride + dkIdx *  dkStride
     if constexpr (Convolution3DBackprop::IsDirectFzLoadB1(Intf::conv3dConfig.loadB1Condition)) {
         const uint64_t physicalCinG = AlignUp16(self->ctx.tiling_->cinG);
-        // Direct FZ 保持 5D filter 语义，当前 D=1；TransData 已完成该 D 切片的 N1HWC1C0N0 排布。
-        // 必须在逻辑 format 分派前直接搬运，避免再次执行 Dn2Nz transpose。
+        // D=1 的 Direct FZ 直接搬运，避免重复 Dn2Nz 转换。
         uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->hkWk * physicalCinG +
                                        (self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) *
                                            physicalCinG * self->ctx.tiling_->c0 +
@@ -506,7 +505,7 @@ __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bo
         if ASCEND_IS_AIV_SCALAR {
             GroupTransdataWeight<Intf>(self, kIdx, curDkIdx);
         }
-        // groupIterIdx_ 仅作为 AIV 转换的乒乓和同步迭代器。
+        // 更新 AIV transdata 迭代器。
         self->ctx.groupIterIdx_ += 1;
     } else if constexpr (Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIV_SCALAR {
@@ -515,8 +514,7 @@ __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bo
         self->ctx.c04LoadToB1IterIdx_ += 1;
     } else {
         if ASCEND_IS_AIC_SCALAR {
-            // Direct FRACTAL_Z filter 是 D=1 的 5D filter，TransData 已排布其物理数据。enlarge 为 1 时
-            // 计算侧使用 ORIGIN，大于 1 时使用 ENLARGE；搬运侧始终从 GM 直接搬入普通 L1 队列。
+            // Direct FZ 由 AIC 从 GM 直搬到 L1。
             LoadGmDataToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curDkIdx);
         }
     }

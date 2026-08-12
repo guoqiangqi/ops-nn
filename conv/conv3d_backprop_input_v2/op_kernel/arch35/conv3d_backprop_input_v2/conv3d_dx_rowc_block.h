@@ -41,7 +41,7 @@ public:
     {
         InitTilingData(tilingData);
 
-        // FZ 无论选择 ORIGIN 还是 ENLARGE 计算模式，都不需要 AIV 执行权重 transdata。
+        // 无 AIV 任务时退出 Vector 核。
         if (!enableC04Flag && !this->needRuntimeGroupTransdata && !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
@@ -83,7 +83,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        // 与 Init 保持一致：只有运行时 group transdata 需要额外的 AIV 参与。
+        // 无 AIV 任务时退出 Vector 核。
         if (!enableC04Flag && !this->needRuntimeGroupTransdata && !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
@@ -153,7 +153,7 @@ protected:
         this->nCnt_ = DivCeil(n, this->singleShapeN_);
         this->nTailCnt_ = DivCeil(tailN, this->singleShapeN_);
         this->nCoreTail_ = n - (this->nCnt_ - 1) * this->singleShapeN_;
-        // 余数为 0 时最后一个有效块仍是完整块，不能将 N 大小设为 0。
+        // 尾块整除时仍取完整块。
         this->nGroupCoreTail_ = tailN - (this->nTailCnt_ - 1) * this->singleShapeN_;
 
         uint64_t k = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
