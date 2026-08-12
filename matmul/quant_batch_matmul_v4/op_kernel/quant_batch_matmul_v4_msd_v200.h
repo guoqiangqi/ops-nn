@@ -914,6 +914,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 }
 #endif
                 Add(tmpHalf, prevUb, mmOutUb, accCount);
+                /* Add is async V-pipe; DataCopyCustom (MTE3) reads tmpHalf.
+                 * loopK=1 lacks the V_MTE3 event used after VDEQ16, so MTE3
+                 * could read stale tmpHalf -> mmOut kept only loopK=1 value
+                 * (observed: acc result = mmOutUb, not prevUb+mmOutUb). */
+                PipeBarrier<PIPE_V>();
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], tmpHalf, accCount);
 #ifdef QBMM_V200_DEBUG
                 /* P13 (desc=62): after loopK=1 accumulation, mmOut[0..7].
