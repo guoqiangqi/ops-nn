@@ -26,7 +26,7 @@
 #endif
 #include "lib/matmul_intf.h"
 #include "weight_quant_batch_matmul_v2_kernel_util.h"
-#include "weight_quant_batch_matmul_v2_asw_custom_mmad.h"
+#include "weight_quant_batch_matmul_v2_asw_custom_mmad_nodb.h"
 #include "../tool.h"
 
 #define LOCAL_TEMPLATE_CLASS_PARAMS                                                                        \
