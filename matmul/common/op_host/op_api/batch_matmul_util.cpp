@@ -1312,13 +1312,9 @@ const aclTensor* ExecFusedmmOp(const aclTensor* bias, const aclTensor* self, con
     // 执行fusedmm l0接口
     OP_LOGI("Entering l0op::FusedMatMulNd.");
     const char* fusedOpType = "add";
-    const aclScalar* defaultScale = executor->AllocScalar(1.0F);
-    CHECK_RET(defaultScale != nullptr, nullptr);
-    const aclTensor* defaultScaleTensor = executor->ConvertToTensor(defaultScale, contiguousSelf->GetDataType());
-    CHECK_RET(defaultScaleTensor != nullptr, nullptr);
-    const aclTensor* bmmOpOut = l0op::FusedMatMulNd(
-        contiguousSelf, mat2Cast, nullptr, contiguousBias, defaultScaleTensor, defaultScaleTensor, transposeSelf,
-        transposeMat2, cubeMathType, fusedOpType, FUSED_MATMUL_INNER_PRECISE_HIGH_PERFORMANCE, executor);
+    const aclTensor* bmmOpOut = l0op::FusedMatMulNd(contiguousSelf, mat2Cast, nullptr, contiguousBias, nullptr, nullptr,
+                                                    transposeSelf, transposeMat2, cubeMathType, fusedOpType,
+                                                    FUSED_MATMUL_INNER_PRECISE_HIGH_PERFORMANCE, executor);
     return bmmOpOut;
 }
 } // namespace NN
