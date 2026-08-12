@@ -648,6 +648,23 @@ static ge::graphStatus TilingFuncMvnV2(gert::TilingContext* context)
     auto* inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dtype = inputDesc->GetDataType();
+    OP_CHECK_IF(
+        dtype != ge::DT_FLOAT16 && dtype != ge::DT_FLOAT,
+        OP_LOGE(context->GetNodeName(), "MvnV2: input dtype %s is not supported, only support FLOAT16 and FLOAT.",
+                ge::TypeUtils::DataTypeToSerialString(dtype).c_str()),
+        return ge::GRAPH_FAILED);
+    auto* outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    OP_CHECK_IF(outputDesc->GetDataType() != dtype,
+                OP_LOGE(context->GetNodeName(), "MvnV2: output dtype %s must equal input dtype %s.",
+                        ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str(),
+                        ge::TypeUtils::DataTypeToSerialString(dtype).c_str()),
+                return ge::GRAPH_FAILED);
+    ge::Format inputFormat = inputDesc->GetStorageFormat();
+    OP_CHECK_IF(inputFormat != ge::FORMAT_ND,
+                OP_LOGE(context->GetNodeName(), "MvnV2: input format %s must be FORMAT_ND.",
+                        ge::TypeUtils::FormatToSerialString(inputFormat).c_str()),
+                return ge::GRAPH_FAILED);
 
     double eps = 1.0e-9;
     std::vector<int64_t> axesVec;
@@ -668,6 +685,13 @@ static ge::graphStatus TilingFuncMvnV2(gert::TilingContext* context)
     }
     if (axesVec.empty() && !axesAttrPresent) {
         axesVec = {0, 2, 3};
+    }
+    OP_CHECK_IF(eps < 0.0, OP_LOGE(context->GetNodeName(), "MvnV2: eps must be >= 0, got %g.", eps),
+                return ge::GRAPH_FAILED);
+    for (size_t i = 0; i < axesVec.size(); ++i) {
+        OP_CHECK_IF(axesVec[i] < 0 || axesVec[i] >= 4,
+                    OP_LOGE(context->GetNodeName(), "MvnV2: axes[%zu]=%ld out of range [0, 4).", i, axesVec[i]),
+                    return ge::GRAPH_FAILED);
     }
 
     int64_t totalElems = shape[0] * shape[1] * shape[2] * shape[3];
