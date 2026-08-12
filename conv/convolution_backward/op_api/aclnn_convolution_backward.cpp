@@ -47,6 +47,7 @@
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
 
+
 using namespace op;
 using namespace l0op;
 using namespace Ops::NN;
