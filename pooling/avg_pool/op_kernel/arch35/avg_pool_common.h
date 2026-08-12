@@ -1241,7 +1241,9 @@ __aicore__ inline void AvgPoolDivBatchV2(__local_mem__ T* dstAddr, __local_mem__
         auto curSrcAddr = srcAddr;
         auto curDstAddr = dstAddr;
         uint32_t mainSreg = onceRepeatNum;
+        uint32_t tailSreg = tailRepeatNum;
         MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<float32_t>(mainSreg);
+        MicroAPI::MaskReg pTailMask = MicroAPI::UpdateMask<float32_t>(tailSreg);
         if constexpr (CHANNEL_BROADACAST) {
             MicroAPI::Arange((MicroAPI::RegTensor<int32_t>&)index, 0);
             MicroAPI::RegTensor<uint32_t> channelDiv;
@@ -1267,11 +1269,7 @@ __aicore__ inline void AvgPoolDivBatchV2(__local_mem__ T* dstAddr, __local_mem__
                 MicroAPI::DataCopyUnAlign(curDstAddr, res, u1, onceRepeatNum);
             }
         }
-        uint32_t tailSreg = tailRepeatNum;
-        MicroAPI::MaskReg pTailMask = MicroAPI::UpdateMask<float32_t>(tailSreg);
-        if constexpr (CHANNEL_BROADACAST) {
-            MicroAPI::DataCopyGather(div, divAddr, index, pTailMask);
-        }
+
         MicroAPI::DataCopyUnAlign(src, u0, curSrcAddr, tailRepeatNum);
         if constexpr (std::is_same<T, float32_t>::value) {
             MicroAPI::Div<float32_t, &divHighPrecisionMode>(res, src, div, pTailMask);
