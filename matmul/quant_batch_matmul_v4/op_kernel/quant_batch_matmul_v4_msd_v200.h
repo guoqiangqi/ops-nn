@@ -9,9 +9,8 @@
 #ifndef QUANT_BATCH_MATMUL_V4_MSD_V200_H
 #define QUANT_BATCH_MATMUL_V4_MSD_V200_H
 
-/* TEMP DEBUG (P7b round: core1 yLocalInUb + yGlobal writeback, remove after)
- * Disabled: comment out to disable probes (#ifdef checks definition, so an
- * explicit 0 still compiles them). */
+/* TEMP DEBUG (P7b round: core1 yLocalInUb + yGlobal writeback, remove after) */
+#define QBMM_V200_DEBUG 1
 
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
@@ -634,17 +633,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         vecInQueue_.FreeTensor(mmOutUb);
 
     } else {
-        /* ═══ K_G: loop over K-groups, per-group Mmad + VDEQ16, accumulate ═══
-         * Event ID map (dedicated per event; sharing EVENT_ID0 across
-         * M_MTE1/MTE2_MTE1/MTE1_M/M_V/V_M caused cross-loopK stale-flag reads
-         * -> wrong accumulation / occasional aicore timeout):
-         *   ID0 M_MTE1   (Mmad done, L0A free)
-         *   ID1 MTE2_MTE1 (GM->L1 done)
-         *   ID2 MTE1_M   (L0A/L0B loaded)
-         *   ID3 M_V      (Mmad->VDEQ16)
-         *   ID4 V_M      (VDEQ16 done reading L0C)
-         *   ID5 V_MTE3   (V done -> MTE3)
-         *   ID6 MTE2_V   (scale GM->UB) */
+        /* ═══ K_G: loop over K-groups, per-group Mmad + VDEQ16, accumulate ═══ */
         for (uint32_t loopK = 0; loopK < groupNum_; loopK++) {
             uint64_t kOff = static_cast<uint64_t>(loopK) * groupSize_;
 #ifdef QBMM_V200_DEBUG
@@ -657,6 +646,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             if (loopK > 0) {
                 WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
             }
+
             /* ── x1: GM → L1 direct (per-K-column, srcStride, int8_t) ──
              * For each K-fractal column j, copy curSingleM rows from GM
              * (strided by kSize_/2 bytes) to L1 (contiguous within fractal).
@@ -683,8 +673,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
             /* Sync MTE2→MTE1: ensure GM→L1 DataCopy completes before
              * LoadData2D reads L1. */
-            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID1);
-            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID1);
+            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
             /* P2 (desc=10) verified OK: 00×8,11×8,22×8,33×8 | 98 BA DC FE 10 32 54 76 ×4.
              * Removed for P4-only run (L0C dump must run alone). */
@@ -743,8 +733,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                          DataCopyParams{blockCount, 1, 0, 0});
             }
 
-            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID1);
-            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID1);
+            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
 #ifdef QBMM_V200_DEBUG
             /* P3b (desc=46): x2 L1 content after I4ZN load, fractal(0,0) start.
@@ -765,12 +755,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             x2Ldp.srcStride = 1;
             LoadData(l0b, x2L1, x2Ldp);
 
-            SetFlag<HardEvent::MTE1_M>(EVENT_ID2);
-            WaitFlag<HardEvent::MTE1_M>(EVENT_ID2);
+            SetFlag<HardEvent::MTE1_M>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);
             /* Wait for previous iteration's VDEQ16 to finish reading L0C
              * before this Mmad overwrites it. dbL0C=1 (single buffer). */
             if (loopK > 0) {
-                WaitFlag<HardEvent::V_M>(EVENT_ID4);
+                WaitFlag<HardEvent::V_M>(EVENT_ID0);
             }
 
             /* Per-group fresh L0C: the group's K-fractals accumulate inside this
@@ -800,8 +790,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 #endif
             SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
 
-            SetFlag<HardEvent::M_V>(EVENT_ID3);
-            WaitFlag<HardEvent::M_V>(EVENT_ID3);
+            SetFlag<HardEvent::M_V>(EVENT_ID0);
+            WaitFlag<HardEvent::M_V>(EVENT_ID0);
 
             /* per-group VDEQ16 with per-group scale.
              * Scale offset: loopK*nSize_ (one scale vector of length nSize_
@@ -809,8 +799,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             LocalTensor<uint64_t> grpScale = scaleU64Buf_.Get<uint64_t>();
             DataCopyExtParams grpScaleParams{1, static_cast<uint32_t>(curSingleN * sizeof(uint64_t)), 0, 0, 0};
             DataCopyPadCustom(grpScale, x2ScaleGlobal_[static_cast<uint64_t>(loopK) * nSize_ + static_cast<uint64_t>(nIdx) * baseN_], grpScaleParams, DataCopyPadExtParams<uint64_t>{});
-            SetFlag<HardEvent::MTE2_V>(EVENT_ID6);
-            WaitFlag<HardEvent::MTE2_V>(EVENT_ID6);
+            SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
+            WaitFlag<HardEvent::MTE2_V>(EVENT_ID2);
             PipeBarrier<PIPE_V>();
 
             LocalTensor<half> mmOutUb = vecInQueue_.AllocTensor<half>();
@@ -837,19 +827,18 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             enParams.blockMode    = BlockMode::BLOCK_MODE_MATRIX;
 
             DataCopy(mmOutUb, l0c, dcParams, enParams);
-            /* VDEQ16 is an MTE1 write to mmOutUb; later DataCopyCustom (MTE3)
-             * reads it (loopK=0) / Add (V) reads it (loopK=1). V_MTE3 event
-             * only syncs V->MTE3, not the MTE1 write itself. Without MTE1
-             * completion sync the consumer reads a half-written buffer and
-             * stalls (kernel never finishes; probes' PIPE_ALL masked this). */
+            /* VDEQ16 is an MTE1 write to UB. EnQue/DeQue only sync MTE2->V,
+             * so loopK=1 (reusing the same vecInQueue_ buffer) could DeQue
+             * before MTE1 finishes -> NaN/half-written output (observed:
+             * loopK=1 mmOutUb read as loopK=0 residue). Barrier MTE1 first. */
             PipeBarrier<PIPE_MTE1>();
             vecInQueue_.EnQue(mmOutUb);
             /* Signal M that VDEQ16 has finished reading L0C.
              * Next iteration's Mmad waits on this before overwriting L0C. */
-            SetFlag<HardEvent::V_M>(EVENT_ID4);
+            SetFlag<HardEvent::V_M>(EVENT_ID0);
 
-            SetFlag<HardEvent::V_MTE3>(EVENT_ID5);
-            WaitFlag<HardEvent::V_MTE3>(EVENT_ID5);
+            SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
+            WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
             mmOutUb = vecInQueue_.DeQue<half>();
 #ifdef QBMM_V200_DEBUG
             /* P10: VDEQ16 output tail (desc=41) — verify full 512 half written
@@ -906,22 +895,36 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DataCopyPadCustom(prevUb, mmOutGlobal_[workSpaceOffset],
                             DataCopyExtParams{1, static_cast<uint32_t>(accCount * sizeof(half)), 0, 0, 0},
                             DataCopyPadExtParams<half>{});
-                /* prevUb is an MTE2 GM->UB write; Add (V pipe) reads it.
-                 * Without MTE2->V sync the V pipe can stall waiting for a
-                 * half-written buffer -> whole accumulation chain deadlocks
-                 * (observed as kernel stall; debug probes' PIPE_ALL barriers
-                 * accidentally masked this race). */
-                SetFlag<HardEvent::MTE2_V>(EVENT_ID6);
-                WaitFlag<HardEvent::MTE2_V>(EVENT_ID6);
                 /* 310P RULE 30: no in-place vector ops (dst != src required). */
                 LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(accCount, accCount * sizeof(half));
+#ifdef QBMM_V200_DEBUG
+                /* P14: before Add, print prevUb[0..7] and mmOutUb[0..7] via
+                 * GetValue (reliable vs DumpTensor which gets swallowed). */
+                if (GetBlockIdx() == 0 && cubeCount_ == 0) {
+                    AscendC::PRINTF("V200:acc prev[0:8]=");
+                    for (uint32_t i = 0; i < 8; i++) {
+                        AscendC::PRINTF(" %d", static_cast<int>(prevUb.GetValue(i)));
+                    }
+                    AscendC::PRINTF("\n");
+                    AscendC::PRINTF("V200:acc mmOut[0:8]=");
+                    for (uint32_t i = 0; i < 8; i++) {
+                        AscendC::PRINTF(" %d", static_cast<int>(mmOutUb.GetValue(i)));
+                    }
+                    AscendC::PRINTF("\n");
+                }
+#endif
                 Add(tmpHalf, prevUb, mmOutUb, accCount);
-                /* Add (V) writes tmpHalf; DataCopyCustom (MTE3) reads it.
-                 * V_MTE3 event already used after VDEQ16 earlier in this
-                 * loopK iteration and consumed; safe to reuse here. */
-                SetFlag<HardEvent::V_MTE3>(EVENT_ID5);
-                WaitFlag<HardEvent::V_MTE3>(EVENT_ID5);
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], tmpHalf, accCount);
+#ifdef QBMM_V200_DEBUG
+                /* P13 (desc=62): after loopK=1 accumulation, mmOut[0..7].
+                 * Expect -1055 (loopK0 -544 + loopK1 -511 for col0 hi row).
+                 * NaN/garbage here means accumulation itself is broken. */
+                if (GetBlockIdx() == 0 && cubeCount_ == 0) {
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    DumpTensor(mmOutGlobal_[workSpaceOffset], 62, 8);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+#endif
             }
             vecInQueue_.FreeTensor(mmOutUb);
         }
