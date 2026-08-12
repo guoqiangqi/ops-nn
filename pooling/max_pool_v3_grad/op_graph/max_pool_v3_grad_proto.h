@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,10 +12,13 @@
 
 /*!
  * \file max_pool_v3_grad_proto.h
- * \brief Proto declaration for max_pool_v3_grad operator (MaxPoolV3 backward propagation)
+ * \brief Proto declaration for max_pool_v3_grad operator.
+ *        MaxPoolV3 gradient backpropagation operator (SE §5.2).
+ *        3 inputs (orig_input, orig_output, grad) + 1 output (out_grad).
+ *        7 attributes: ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode.
  */
-#ifndef OPS_OP_PROTO_INC_MAXPOOLV3GRAD_H_
-#define OPS_OP_PROTO_INC_MAXPOOLV3GRAD_H_
+#ifndef OPS_OP_PROTO_INC_MAX_POOL_V3_GRAD_H_
+#define OPS_OP_PROTO_INC_MAX_POOL_V3_GRAD_H_
 
 #include "graph/operator_reg.h"
 #include "graph/types.h"
@@ -23,33 +26,35 @@
 namespace ge {
 
 /**
- *@brief Computes gradients of MaxPoolV3 function.
+ *@brief Computes the gradient of MaxPoolV3.
+ *       Receives forward input, forward output and output gradient,
+ *       computes input gradient and scatters it to the max-value position in the forward window.
  *@par Inputs:
  *Three inputs, including:
- * @li orig_input: A 4D Tensor of NCHW or NHWC format. Must be one of the following types: float16, float32.
- * @li orig_output: A 4D Tensor of NCHW or NHWC format. Must be one of the following types: float16, float32.
- * @li grad: A 4D Tensor of NCHW or NHWC format. Must be one of the following types: float16, float32. \n
+ * @li orig_input: A 4D Tensor (N,C,H,W) or (N,H,W,C). Must be one of the following types: float16, float32.
+ * @li orig_output: A 4D Tensor with shape of pooling output. Must be one of the following types: float16, float32.
+ * @li grad: A 4D Tensor with same shape as orig_output. Must be one of the following types: float16, float32. \n
 
  *@par Outputs:
- *out_grad: A 4D Tensor of NCHW or NHWC format. Must be one of the following types: float16, float32.
+ *out_grad: A Tensor with same shape as orig_input and same dtype as orig_input. Must be one of the following types: float16, float32.
+
  *@par Attributes:
- * @li ksize: A required list of int64. The kernel size of max pool.
- * @li strides: A required list of int64. The stride of max pool.
- * @li padding_mode: An optional string. The padding mode, either "CALCULATED", "SAME" or "VALID". Defaults to
- "CALCULATED".
- * @li pads: An optional list of int64. The padding values [pad_top, pad_bottom, pad_left, pad_right], effective only
- under "CALCULATED" mode. Defaults to {0, 0, 0, 0}.
- * @li data_format: An optional string. The logical data format, either "NCHW" or "NHWC". Defaults to "NCHW".
- * @li global_pooling: An optional bool. Whether to use global pooling, must be false. Defaults to false.
- * @li ceil_mode: An optional bool. Whether to use ceil mode to compute output size. Defaults to false.
+ * @li ksize: A required list of 4 positive ints. Pooling kernel size. N/C axis = 1, H/W axis ∈ [1, 255].
+ * @li strides: A required list of 4 positive ints. Pooling strides. N/C axis = 1, H/W axis ∈ [1, 63].
+ * @li padding_mode: An optional string. "CALCULATED" / "SAME" / "VALID". Default "CALCULATED".
+ * @li pads: An optional list of 4 ints. [top, bottom, left, right]. Default {0, 0, 0, 0}.
+ * @li data_format: An optional string. "NCHW" or "NHWC". Default "NCHW".
+ * @li global_pooling: An optional bool. Global pooling. Default false.
+ * @li ceil_mode: An optional bool. Ceil mode for output dimension calculation. Default false.
+
  *@par Third-party framework compatibility
- *Compatible with the TensorFlow operator MaxPoolGrad.
+ *Compatible with the Ascend operator MaxPoolV3Grad.
  */
 REG_OP(MaxPoolV3Grad)
-    .INPUT(orig_input, TensorType::RealNumberType())
-    .INPUT(orig_output, TensorType::RealNumberType())
-    .INPUT(grad, TensorType::RealNumberType())
-    .OUTPUT(out_grad, TensorType::RealNumberType())
+    .INPUT(orig_input, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(orig_output, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(grad, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(out_grad, TensorType({DT_FLOAT16, DT_FLOAT}))
     .REQUIRED_ATTR(ksize, ListInt)
     .REQUIRED_ATTR(strides, ListInt)
     .ATTR(padding_mode, String, "CALCULATED")
@@ -61,4 +66,4 @@ REG_OP(MaxPoolV3Grad)
 
 } // namespace ge
 
-#endif // OPS_OP_PROTO_INC_MAXPOOLV3GRAD_H_
+#endif // OPS_OP_PROTO_INC_MAX_POOL_V3_GRAD_H_

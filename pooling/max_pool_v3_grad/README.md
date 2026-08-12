@@ -1,5 +1,11 @@
 # MaxPoolV3Grad
 
+## 贡献说明
+
+| 贡献者      | 贡献算子 | 贡献时间    | 贡献内容     |
+|----------|------|-----------|------------|
+| CANN-BOT SIMT | max_pool_v3_grad | 2026/08/11 | 新增max_pool_v3_grad算子 |
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -13,91 +19,145 @@
 
 ## 功能说明
 
-- 算子功能：MaxPoolV3Grad是MaxPoolV3（最大池化）算子的反向传播（梯度计算）算子，用于在神经网络训练过程中将损失函数对池化输出的梯度回传到池化输入。对于每个池化输出位置，其梯度仅传递给前向计算中产生该最大值的输入位置（argmax位置），其余输入位置的梯度为0。采用first-wins策略，当窗口内有多个输入位置等于最大值时，仅首个匹配位置接收梯度。
+- 算子功能：`MaxPoolV3` 前向最大池化算子的反向梯度算子。接收前向输入、前向输出和输出梯度，计算输入梯度并将其回传到前向池化窗口中最大值所在的输入位置。
 
 - 计算公式：
 
-对于每个池化输出位置$(ho, wo)$，找到argmax位置$(h^*, w^*)$：
+对每个前向输出位置 `(n, c, oh, ow)`，找到其对应输入窗口中最大值的位置（第一个匹配位置），将输出梯度 `grad[n, c, oh, ow]` 回填（累加）到该输入位置：
 
 $$
-out\_grad[n, c, h^*, w^*] \mathrel{+}= grad[n, c, ho, wo]
+out\_grad[n, c, hi, wi] = \sum_{\substack{(oh, ow) \\ \text{where } orig\_input[n,c,hi,wi] \\ \text{is the max in window}(oh,ow)}} grad[n, c, oh, ow]
 $$
 
-$$
-out\_grad[n, c, h, w] \mathrel{+}= 0 \quad \text{for } (h, w) \neq (h^*, w^*)
-$$
-
-其中argmax位置通过比较orig_input和orig_output确定：若$orig\_input[n, c, h, w] == orig\_output[n, c, ho, wo]$，则$(h, w)$是argmax位置。
+其中：
+- 窗口范围为 `[oh*stride_h - pad_top : oh*stride_h - pad_top + kH] × [ow*stride_w - pad_left : ow*stride_w - pad_left + kW]`，超出输入范围的部分视为 padding
+- 当窗口中有多个元素等于最大值时，选择第一个找到的位置回填梯度（行优先扫描）
+- 不同输出窗口命中同一输入位置时，梯度累加
 
 ## 参数说明
 
-|参数名|输入/输出/属性|描述|数据类型|数据格式|
-|-----|-----------|----|---------|------|
-|orig_input|输入|前向MaxPoolV3的原始输入，4D张量。data_format为"NCHW"时布局为(N, C, H, W)，为"NHWC"时布局为(N, H, W, C)。|FLOAT16、FLOAT|ND|
-|orig_output|输入|前向MaxPoolV3的原始输出，4D张量。shape由orig_input和ksize/strides/padding推导，dtype与orig_input一致。|FLOAT16、FLOAT|ND|
-|grad|输入|输出梯度，4D张量，shape和dtype与orig_output完全一致。|FLOAT16、FLOAT|ND|
-|out_grad|输出|输入梯度，4D张量，shape和dtype与orig_input一致。|FLOAT16、FLOAT|ND|
-|ksize|属性|池化窗口大小，长度为4的列表。N维和C维必须为1，H/W维取值范围为[1, 255]。|INT64|-|
-|strides|属性|池化步长，长度为4的列表。N维和C维必须为1，H/W维取值范围为[1, 63]。|INT64|-|
-|padding_mode|属性|padding模式，支持"CALCULATED"、"SAME"、"VALID"，默认"CALCULATED"。|STRING|-|
-|pads|属性|padding大小[pad_top, pad_bottom, pad_left, pad_right]，仅在padding_mode为"CALCULATED"时生效，每个值必须大于等于0，默认[0, 0, 0, 0]。|INT64|-|
-|data_format|属性|逻辑数据格式，支持"NCHW"、"NHWC"，默认"NCHW"。决定H、W、C维度的索引位置，输入输出均为4D ND格式，不做5HD格式转换。|STRING|-|
-|global_pooling|属性|是否全局池化，不支持全局池化的梯度计算，必须为false，默认false。|BOOL|-|
-|ceil_mode|属性|是否使用ceil模式计算输出尺寸，仅在padding_mode为"CALCULATED"时生效，默认false。|BOOL|-|
+<table style="undefined;table-layout: fixed; width: 980px"><colgroup>
+  <col style="width: 100px">
+  <col style="width: 150px">
+  <col style="width: 280px">
+  <col style="width: 330px">
+  <col style="width: 120px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出/属性</th>
+      <th>描述</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>orig_input</td>
+      <td>输入</td>
+      <td>前向MaxPoolV3的输入张量，4D (N,C,H,W)或(N,H,W,C)。</td>
+      <td>FLOAT16、FLOAT</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>orig_output</td>
+      <td>输入</td>
+      <td>前向MaxPoolV3的输出张量，shape必须等于grad.shape。</td>
+      <td>FLOAT16、FLOAT</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>grad</td>
+      <td>输入</td>
+      <td>输出梯度张量，shape必须等于orig_output.shape。</td>
+      <td>FLOAT16、FLOAT</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>out_grad</td>
+      <td>输出</td>
+      <td>输入梯度张量，shape=orig_input.shape，dtype=orig_input.dtype。</td>
+      <td>FLOAT16、FLOAT</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>ksize</td>
+      <td>属性</td>
+      <td>池化核大小，长度为4。N/C轴=1，H/W轴∈[1,255]。</td>
+      <td>ListInt</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>strides</td>
+      <td>属性</td>
+      <td>步长，长度为4。N/C轴=1，H/W轴∈[1,63]。</td>
+      <td>ListInt</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>padding_mode</td>
+      <td>属性</td>
+      <td>填充模式，取值"CALCULATED"、"SAME"或"VALID"。默认"CALCULATED"。</td>
+      <td>String</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>pads</td>
+      <td>属性</td>
+      <td>填充大小，长度为4，顺序[top, bottom, left, right]。仅CALCULATED模式有效。默认{0,0,0,0}。</td>
+      <td>ListInt</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>data_format</td>
+      <td>属性</td>
+      <td>数据布局格式，取值"NCHW"或"NHWC"。默认"NCHW"。</td>
+      <td>String</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>global_pooling</td>
+      <td>属性</td>
+      <td>全局池化。true时ksize设为输入H/W维大小。默认false。</td>
+      <td>Bool</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>ceil_mode</td>
+      <td>属性</td>
+      <td>向上取整模式。true时输出维度使用ceil计算。默认false。</td>
+      <td>Bool</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
 ## 约束说明
 
-- **数据格式约束：**
-  - 输入输出张量为4D ND格式，支持NCHW和NHWC两种逻辑排布，由data_format属性指定。
-  - data_format属性（NCHW/NHWC）决定H、W、C维度的索引位置，算子内部按该格式直接计算4D地址，不做5HD格式转换。
-  - 非连续张量通过AutoContiguous自动转为连续后计算。
-
-- **数据类型约束：**
-  - orig_input、orig_output、grad三个输入必须使用相同的dtype，输出out_grad也使用相同dtype。
-  - 仅支持float16和float32两种dtype，暂不支持bfloat16。
-  - 不支持跨类型计算。
-
-- **shape约束：**
-  - grad的shape必须与orig_output的shape完全一致。
-  - orig_output的N维和C维必须与orig_input一致（N/C维在池化过程中不变）。
-  - out_grad的shape与orig_input的shape完全一致。
-
-- **ksize约束：**
-  - ksize数组长度必须为4。
-  - N维和C维的ksize必须为1（不参与池化）。NCHW格式下ksize[0]和ksize[1]为1，NHWC格式下ksize[0]和ksize[3]为1。
-  - H/W维ksize取值范围为[1, 255]，超出范围报错。
-
-- **strides约束：**
-  - strides数组长度必须为4。
-  - N维和C维的strides必须为1。NCHW格式下strides[0]和strides[1]为1，NHWC格式下strides[0]和strides[3]为1。
-  - H/W维strides取值范围为[1, 63]，超出范围报错。
-
-- **padding_mode约束：**
-  - 仅支持"CALCULATED"、"SAME"、"VALID"三种模式，其他值报错。
-  - pads属性仅在padding_mode为"CALCULATED"时生效，pads长度必须为4，顺序为[pad_top, pad_bottom, pad_left, pad_right]，每个值必须大于等于0。
-  - 当padding_mode为"SAME"或"VALID"时，ceil_mode必须为false。
-
-- **global_pooling约束：**
-  - global_pooling必须为false，不支持全局池化的梯度计算，设为true时报错。
-
-- **特殊值处理：**
-  - NaN输入：NaN不参与比较（NaN==任何值返回false），对应位置梯度为0。
-  - Inf输入：Inf作为最大值正常参与比较和梯度传播（Inf==Inf为true）。
-  - +0.0与-0.0遵循IEEE 754标准，比较相等（+0.0==-0.0为true）。
-  - 多个输入位置具有相同最大值时，仅第一个最大值位置接收梯度（first-wins策略，与TensorFlow一致）。
-  - padding区域不接收梯度。
-
-- **边界条件处理：**
-  - 空张量（shape含0维）：返回全0的out_grad，shape与orig_input一致。
-  - 非连续张量：通过AutoContiguous自动转为连续后计算。
-  - ceil_mode=True时部分窗口可能超出输入边界，超出部分不接收梯度。
-
-- **确定性保证：**
-  - 非重叠路径（stride>=kernel）：无写入冲突，直接赋值，完全确定。
-  - 重叠路径（stride<kernel）：使用FP32 atomicAdd累加保证精度，argmax选择由first-wins策略保证确定。
+- 输入仅支持4维（N, C, H, W）或（N, H, W, C）。
+- 三路输入（orig_input, orig_output, grad）和输出（out_grad）的dtype必须完全一致。
+- orig_output.shape必须等于grad.shape，且等于由orig_input + ksize/strides/pads/ceil_mode计算的池化输出shape。
+- ksize[0]=1, strides[0]=1（batch维度不池化）。NCHW格式下ksize[1]=1, strides[1]=1（通道维度不池化）。
+- 支持空tensor（shape含0维时直接返回空输出）。
+- 支持非连续tensor（通过AutoContiguous自动转换）。
+- 确定性计算（基于比较回填，第一个最大值位置，不使用atomicAdd的非确定性路径）。
+- 并列最大值保留第一个找到的位置（行优先扫描顺序）。
+- NaN不匹配（IEEE 754：NaN != NaN），梯度不回填到NaN位置。
+- Padding区域不参与最大值比较，梯度不回填到padding位置。
+- float16累加使用float32中间工作区保证精度。
 
 ## 调用说明
 
-| 调用方式 | 调用样例 | 说明 |
-|---------|---------|------|
-| GE图模式 | [test_geir_max_pool_v3_grad](examples/test_geir_max_pool_v3_grad.cpp) | 通过[算子IR](op_graph/max_pool_v3_grad_proto.h)构图方式调用MaxPoolV3Grad算子，详见[算子调用](../../docs/zh/invocation/quick_op_invocation.md)。 |
+<table><thead>
+  <tr>
+    <th>调用方式</th>
+    <th>调用样例</th>
+    <th>说明</th>
+  </tr></thead>
+<tbody>
+  <tr>
+    <td>图模式调用</td>
+    <td><a href="./examples/test_geir_max_pool_v3_grad.cpp">test_geir_max_pool_v3_grad</a></td>
+    <td>参见<a href="../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。</td>
+  </tr>
+</tbody>
+</table>

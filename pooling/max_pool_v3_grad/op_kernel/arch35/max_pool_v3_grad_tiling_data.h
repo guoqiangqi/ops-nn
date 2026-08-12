@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,44 +12,42 @@
 
 /*!
  * \file max_pool_v3_grad_tiling_data.h
- * \brief Tiling data struct for max_pool_v3_grad operator (4D NCHW/NHWC format)
- *
- * 字段顺序与含义：
- *   totalOutputPos     - N * C * Ho * Wo，总输出位置数（计算 pass 的 grid-stride 上限）
- *   totalInputElements - N * C * H * W，总输入元素数（init/convert pass 的 grid-stride 上限）
- *   needCoreNum        - 实际启动核数
- *   HoWo               - Ho * Wo，输出空间总位置（用于索引分解）
- *   Wo                 - 输出宽度（ho = ho_wo / Wo, wo = ho_wo % Wo）
- *   C                  - 通道数 C（用于 n = n_c / C, c = n_c % C）
- *   HW                 - H * W，输入空间总位置（用于输入地址计算）
- *   W                  - 输入宽度（hi * W + wi）
- *   inputFormat        - 0: NCHW, 1: NHWC（决定 GM 地址计算公式）
- *   kh / kw            - 池化核高/宽 [1, 255]
- *   sh / sw            - 步长高/宽 [1, 63]
- *   padTop / padLeft   - 上/左 padding
- *   overlapMode        - 0: 非重叠（直接写），1: 重叠（atomicAdd）
+ * \brief Tiling data struct for max_pool_v3_grad operator (MDE §3.1).
+ *        Contains parallel control, shape info, pooling params, and 4-direction padding.
+ *        TilingKey does NOT encode dtype — dtype is driven by DTYPE_ macro auto-instantiation.
  */
 
 #ifndef MAX_POOL_V3_GRAD_TILING_DATA_H_
 #define MAX_POOL_V3_GRAD_TILING_DATA_H_
 
 struct MaxPoolV3GradTilingData {
-    int64_t totalOutputPos = 0;
-    int64_t totalInputElements = 0;
-    int32_t needCoreNum = 0;
-    int64_t HoWo = 0;
-    int64_t Wo = 0;
-    int64_t C = 0;
-    int64_t HW = 0;
-    int64_t W = 0;
-    int32_t inputFormat = 0; // 0: NCHW, 1: NHWC
-    int64_t kh = 0;
-    int64_t kw = 0;
-    int64_t sh = 0;
-    int64_t sw = 0;
-    int64_t padTop = 0;
-    int64_t padLeft = 0;
-    int32_t overlapMode = 0; // 0: 非重叠（直接写），1: 重叠（atomicAdd）
+    // 并行控制
+    int64_t totalOutputElements;   // N*C*HO*WO, Grid-Stride loop upper bound
+    int64_t totalInputElements;    // N*C*HI*WI, zero/convert phase upper bound
+
+    // Shape 信息（kernel 索引计算需要）
+    uint32_t n;                    // batch size
+    uint32_t c;                    // channel
+    uint32_t hIn;                  // input height
+    uint32_t wIn;                  // input width
+    uint32_t hOut;                 // output height
+    uint32_t wOut;                 // output width
+
+    // 池化参数
+    uint32_t kH;                   // kernel height
+    uint32_t kW;                   // kernel width
+    uint32_t sH;                   // stride height
+    uint32_t sW;                   // stride width
+
+    // 四方向 padding（SE §5.5 要求完整保存）
+    uint32_t padT;                 // padding top
+    uint32_t padB;                 // padding bottom
+    uint32_t padL;                 // padding left
+    uint32_t padR;                 // padding right
+
+    // 派生值（减少 kernel 内重复计算）
+    uint32_t inHW;                 // hIn * wIn
+    uint32_t outHW;                // hOut * wOut
 };
 
-#endif // MAX_POOL_V3_GRAD_TILING_DATA_H_
+#endif  // MAX_POOL_V3_GRAD_TILING_DATA_H_

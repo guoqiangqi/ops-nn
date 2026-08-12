@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,7 +12,9 @@
 
 /*!
  * \file max_pool_v3_grad_def.cpp
- * \brief Operator definition for max_pool_v3_grad operator
+ * \brief Operator definition for max_pool_v3_grad operator.
+ *        2 dtype combinations: float16, float32 (3 inputs + 1 output same dtype).
+ *        dtype 顺序与 SE §5.8、MDE §7.3 一致。
  */
 
 #include "register/op_def_registry.h"
@@ -22,6 +24,8 @@ class MaxPoolV3Grad : public OpDef {
 public:
     explicit MaxPoolV3Grad(const char* name) : OpDef(name)
     {
+        // 2 种 dtype 组合: float16, float32（SE §5.8 顺序）
+        // Input/Output 名称与 SE §5.2 REG_OP 一致: orig_input, orig_output, grad, out_grad
         this->Input("orig_input")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
@@ -47,6 +51,8 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
+        // 属性顺序与 SE §5.2 REG_OP 一致
+        // REQUIRED_ATTR -> AttrType(REQUIRED), ATTR -> AttrType(OPTIONAL)
         this->Attr("ksize").AttrType(REQUIRED).ListInt();
         this->Attr("strides").AttrType(REQUIRED).ListInt();
         this->Attr("padding_mode").AttrType(OPTIONAL).String("CALCULATED");
@@ -67,4 +73,4 @@ public:
     }
 };
 OP_ADD(MaxPoolV3Grad);
-} // namespace ops
+}  // namespace ops
