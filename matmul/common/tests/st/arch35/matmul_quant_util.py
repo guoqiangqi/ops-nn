@@ -100,8 +100,9 @@ def sanitize_e8m0_scale(tensor, input_index, input_ranges, testcase_name):
         f"values (original range ({orig_low}, {orig_high}) includes negatives). "
         f"Regenerating with positive range ({new_low}, {new_high})."
     )
+    rng = np.random.RandomState(42)
     return (
-        np.random.uniform(new_low, new_high, tensor.shape)
+        rng.uniform(new_low, new_high, tensor.shape)
         .astype(np.float32)
         .astype(tensor.dtype)
     )

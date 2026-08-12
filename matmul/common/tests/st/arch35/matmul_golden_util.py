@@ -17,6 +17,8 @@ import numpy as np
 import en_dtypes
 import ml_dtypes
 
+from dtype_util import AclDTypeMapping
+
 # ============================================================================
 # dtype definitions
 # ============================================================================
@@ -69,6 +71,33 @@ def cast_output_dtype(arr, dtype_name):
     if target is not None:
         return arr.astype(target)
     return arr.astype(dtype_name)
+
+
+def to_dtype(tensor, dtype_spec, mapping_cls=AclDTypeMapping):
+    """将 numpy.ndarray 转换为目标 dtype。
+
+    Args:
+        tensor: numpy.ndarray
+        dtype_spec: 目标 dtype，支持：
+            - int: 枚举值（如 27），通过 mapping_cls.int_to_np 查找
+            - str: 字符串（如 "bfloat16"），通过 mapping_cls.str_to_np 查找
+            - np.dtype: 直接使用
+        mapping_cls: 映射类（默认 AclDTypeMapping）
+
+    Returns:
+        转换后的 numpy.ndarray
+    """
+    if isinstance(dtype_spec, int):
+        np_dtype = mapping_cls.int_to_np(dtype_spec)
+    elif isinstance(dtype_spec, str):
+        np_dtype = mapping_cls.str_to_np(dtype_spec)
+    else:
+        np_dtype = dtype_spec
+
+    if np_dtype is None:
+        return tensor
+
+    return tensor.astype(np_dtype)
 
 
 def nz_to_nd(data, target_shape):
