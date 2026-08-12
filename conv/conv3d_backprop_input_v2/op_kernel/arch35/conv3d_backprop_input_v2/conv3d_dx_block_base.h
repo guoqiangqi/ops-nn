@@ -71,6 +71,10 @@ protected:
     static constexpr Convolution3DBackprop::CubeFormat yCubeFormat = GetFormat(yFormat);
     static constexpr Convolution3DBackprop::CubeFormat biasCubeFormat = GetFormat(biasFormat);
     static constexpr Convolution3DBackprop::CubeFormat scaleCubeFormat = GetScaleFormat(scaleFormat);
+    // Direct FZ 不执行 AIV transdata。
+    static constexpr bool isDirectFzLoadB1 = Convolution3DBackprop::IsDirectFzLoadB1(b1Condition);
+    static constexpr bool needRuntimeGroupTransdata =
+        Convolution3DBackprop::NeedRuntimeGroupTransdata(groupMode, b1Condition);
     using filterDxType = Convolution3DBackprop::ConvType<TPosition::GM, filterCubeFormat, filterType>;
     using inputSizeDxType = Convolution3DBackprop::ConvType<TPosition::GM, Convolution3DBackprop::CubeFormat::ND,
                                                             int32_t>;
@@ -133,7 +137,9 @@ protected:
         } else {
             batchStrideA_ = static_cast<uint64_t>(tiling_->dout) * tiling_->ho * tiling_->wo * tiling_->cout;
         }
-        if (this->enableVecTrans_) {
+        if constexpr (isDirectFzLoadB1) {
+            cinStrideB_ = static_cast<uint64_t>(tiling_->c0);
+        } else if (this->enableVecTrans_) {
             cinStrideB_ = 1;
         } else {
             if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
@@ -156,7 +162,12 @@ protected:
 
         if (unlikely(tiling_->group > 1)) {
             groupStrideA_ = coutStrideA_ * tiling_->coutG;
-            if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
+            if constexpr (isDirectFzLoadB1) {
+                const uint64_t physicalCinG = Convolution3DBackpropFunc::AlignUp16(tiling_->cinG);
+                const uint64_t physicalCoutG = AlignUp(tiling_->coutG, tiling_->c0);
+                // 物理组按 Cin/Cout 双向补齐。
+                groupStrideB_ = physicalCoutG * tiling_->hk * tiling_->wk * physicalCinG;
+            } else if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
                 if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
                     groupStrideB_ = static_cast<uint64_t>(tiling_->coutG) * tiling_->cinG / tiling_->enlarge *
                                     cinStrideB_;
@@ -204,9 +215,11 @@ protected:
 
     __aicore__ inline void CalcBlockOffsetB()
     {
-        if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
+        if constexpr (needRuntimeGroupTransdata) {
+            // AIV transdata 自行计算源偏移。
             offsetB_ = 0;
         } else {
+            // Direct FZ 保留 N 方向核内偏移。
             offsetB_ = cinStrideB_ * nCoreIdx_ * tiling_->singleCoreCin;
         }
     }
