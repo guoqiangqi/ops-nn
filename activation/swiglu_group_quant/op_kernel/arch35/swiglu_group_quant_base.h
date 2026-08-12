@@ -947,8 +947,8 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
 
             Max(scale, yMax1Layout0, yMax1Layout1, pregMerge);
 
-            Maxs(clampScale, scale, 0.0001f, pregMerge);                 // amax
-            Mul(scale, clampScale, (RegTensor<float>&)coeff, pregMerge); // sf = amax / 448.0
+            // Maxs(clampScale, scale, 0.0001f, pregMerge);                 // amax
+            Mul(scale, scale, (RegTensor<float>&)coeff, pregMerge); // sf = amax / 448.0
 
             // 量化逻辑
             ShiftRights(scale2, (RegTensor<uint32_t>&)scale, static_cast<int16_t>(FAST_LOG_SHIFT_BITS), pregMerge);

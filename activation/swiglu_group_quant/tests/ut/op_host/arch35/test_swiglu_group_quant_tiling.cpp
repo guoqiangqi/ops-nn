@@ -50,6 +50,7 @@ struct TilingCase {
     bool hasGroupIndex = false;
     bool hasScale = false;
     ge::graphStatus status = ge::GRAPH_SUCCESS;
+    uint64_t expectedTilingKey = 0;
 };
 
 class SwigluGroupQuantTilingTest : public testing::Test {
@@ -160,7 +161,11 @@ void ExecuteTilingCase(const TilingCase& tc)
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", socVersions);
 
-    EXPECT_EQ(tilingFunc(tilingContext), tc.status);
+    auto status = tilingFunc(tilingContext);
+    EXPECT_EQ(status, tc.status);
+    if (status == ge::GRAPH_SUCCESS && tc.expectedTilingKey != 0) {
+        EXPECT_EQ(tilingContext->GetTilingKey(), tc.expectedTilingKey);
+    }
 }
 
 TEST_F(SwigluGroupQuantTilingTest, tiling_block_fp8)
@@ -195,7 +200,7 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_fp8)
     ExecuteTilingCase(tc);
 }
 
-TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_fp8_y_origin)
+TEST_F(SwigluGroupQuantTilingTest, tiling_mx_fp8_y_origin)
 {
     TilingCase tc;
     tc.scaleDtype = ge::DT_FLOAT8_E8M0;
@@ -203,7 +208,7 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_fp8_y_origin)
     tc.quantMode = 1;
     tc.roundScale = true;
     tc.outputOrigin = true;
-    tc.status = ge::GRAPH_FAILED;
+    tc.expectedTilingKey = 2100;
     ExecuteTilingCase(tc);
 }
 
@@ -219,6 +224,23 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_fp4)
     tc.dstType = ge::DT_FLOAT4_E2M1;
     tc.quantMode = 1;
     tc.roundScale = true;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_fp4_y_origin)
+{
+    TilingCase tc;
+    tc.yDtype = ge::DT_FLOAT4_E2M1;
+    tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+    tc.xShape = {{2, 8, 1024}, {2, 8, 1024}};
+    tc.yShape = {{2, 8, 512}, {2, 8, 512}};
+    tc.scaleShape = {{2, 8, 8, 2}, {2, 8, 8, 2}};
+    tc.yOriginShape = {{2, 8, 512}, {2, 8, 512}};
+    tc.dstType = ge::DT_FLOAT4_E2M1;
+    tc.quantMode = 1;
+    tc.roundScale = true;
+    tc.outputOrigin = true;
+    tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }
 
