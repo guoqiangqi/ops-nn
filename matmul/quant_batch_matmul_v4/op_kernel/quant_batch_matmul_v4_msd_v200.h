@@ -897,6 +897,22 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                             DataCopyPadExtParams<half>{});
                 /* 310P RULE 30: no in-place vector ops (dst != src required). */
                 LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(accCount, accCount * sizeof(half));
+#ifdef QBMM_V200_DEBUG
+                /* P14: before Add, print prevUb[0..7] and mmOutUb[0..7] via
+                 * GetValue (reliable vs DumpTensor which gets swallowed). */
+                if (GetBlockIdx() == 0 && cubeCount_ == 0) {
+                    AscendC::PRINTF("V200:acc prev[0:8]=");
+                    for (uint32_t i = 0; i < 8; i++) {
+                        AscendC::PRINTF(" %d", static_cast<int>(prevUb.GetValue(i)));
+                    }
+                    AscendC::PRINTF("\n");
+                    AscendC::PRINTF("V200:acc mmOut[0:8]=");
+                    for (uint32_t i = 0; i < 8; i++) {
+                        AscendC::PRINTF(" %d", static_cast<int>(mmOutUb.GetValue(i)));
+                    }
+                    AscendC::PRINTF("\n");
+                }
+#endif
                 Add(tmpHalf, prevUb, mmOutUb, accCount);
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], tmpHalf, accCount);
 #ifdef QBMM_V200_DEBUG
