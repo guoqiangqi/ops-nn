@@ -837,6 +837,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             enParams.blockMode    = BlockMode::BLOCK_MODE_MATRIX;
 
             DataCopy(mmOutUb, l0c, dcParams, enParams);
+            /* VDEQ16 is an MTE1 write to mmOutUb; later DataCopyCustom (MTE3)
+             * reads it (loopK=0) / Add (V) reads it (loopK=1). V_MTE3 event
+             * only syncs V->MTE3, not the MTE1 write itself. Without MTE1
+             * completion sync the consumer reads a half-written buffer and
+             * stalls (kernel never finishes; probes' PIPE_ALL masked this). */
+            PipeBarrier<PIPE_MTE1>();
             vecInQueue_.EnQue(mmOutUb);
             /* Signal M that VDEQ16 has finished reading L0C.
              * Next iteration's Mmad waits on this before overwriting L0C. */
