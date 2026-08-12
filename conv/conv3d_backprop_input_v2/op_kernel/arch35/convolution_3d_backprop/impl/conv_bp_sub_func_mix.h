@@ -257,7 +257,7 @@ template <class Intf>
 static __aicore__ inline void LoadL0c2GMFixPipe(Intf* self, const int64_t srcOffset, const int64_t dstOffset,
                                                 const GlobalTensor<typename Intf::DstT>& output,
                                                 const LocalTensor<typename Intf::L0cT>& useC1Buf,
-                                                FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& fixPipeParams)
+                                                FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& fixPipeParams)
 {
     if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
@@ -274,7 +274,7 @@ template <class Intf>
 static __aicore__ inline void LoadL0c2UbFixPipe(Intf* self, const int64_t srcOffset, const int64_t dstOffset,
                                                 const LocalTensor<typename Intf::DstT>& vecOutBuf,
                                                 const LocalTensor<typename Intf::L0cT>& useC1Buf,
-                                                FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& fixPipeParams)
+                                                FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& fixPipeParams)
 {
     if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
@@ -288,10 +288,9 @@ static __aicore__ inline void LoadL0c2UbFixPipe(Intf* self, const int64_t srcOff
 }
 
 template <class Intf>
-static __aicore__ inline void LoadL0c2GMForKernelSplitInner(Intf* self,
-                                                            const LocalTensor<typename Intf::L0cT>& useC1Buf,
-                                                            FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& fixPipeParams,
-                                                            const uint32_t crossBlockNum)
+static __aicore__ inline void LoadL0c2GMForKernelSplitInner(
+    Intf* self, const LocalTensor<typename Intf::L0cT>& useC1Buf,
+    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& fixPipeParams, const uint32_t crossBlockNum)
 {
     uint32_t align32Byte = 4; // 4: b16 需要对齐到16，2的4次方
     if constexpr (std::is_same<typename Intf::DstT, hifloat8_t>::value ||
@@ -353,10 +352,9 @@ static __aicore__ inline void LoadL0c2GMForKernelSplitInner(Intf* self,
 }
 
 template <class Intf>
-static __aicore__ inline void LoadL0c2UbForKernelSplitInner(Intf* self,
-                                                            const LocalTensor<typename Intf::L0cT>& useC1Buf,
-                                                            FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& fixPipeParams,
-                                                            const uint32_t crossBlockNum)
+static __aicore__ inline void LoadL0c2UbForKernelSplitInner(
+    Intf* self, const LocalTensor<typename Intf::L0cT>& useC1Buf,
+    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& fixPipeParams, const uint32_t crossBlockNum)
 {
     self->ctx.vecOutBuf_ = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
     uint32_t align32Byte = 4; // 4: b16 需要对齐到16，2的4次方
@@ -415,7 +413,7 @@ static __aicore__ inline void LoadL0c2UbForKernelSplitInner(Intf* self,
 }
 
 template <class Intf, CO2Layout layout = CO2Layout::COLUMN_MAJOR>
-static __aicore__ inline void SetQuantInt32ToHalf(Intf* self, FixpipeParamsC310<layout>& fixPipeParams)
+static __aicore__ inline void SetQuantInt32ToHalf(Intf* self, FixpipeParamsArch3510<layout>& fixPipeParams)
 {
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
@@ -431,7 +429,7 @@ static __aicore__ inline void SetQuantInt32ToHalf(Intf* self, FixpipeParamsC310<
 }
 
 template <class Intf, CO2Layout layout = CO2Layout::COLUMN_MAJOR>
-static __aicore__ inline void SetQuantInt8(Intf* self, FixpipeParamsC310<layout>& fixPipeParams)
+static __aicore__ inline void SetQuantInt8(Intf* self, FixpipeParamsArch3510<layout>& fixPipeParams)
 {
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
@@ -447,7 +445,7 @@ static __aicore__ inline void SetQuantInt8(Intf* self, FixpipeParamsC310<layout>
 }
 
 template <class Intf, CO2Layout layout = CO2Layout::COLUMN_MAJOR>
-static __aicore__ inline void SetFixPipeQuantVal(Intf* self, FixpipeParamsC310<layout>& fixPipeParams)
+static __aicore__ inline void SetFixPipeQuantVal(Intf* self, FixpipeParamsArch3510<layout>& fixPipeParams)
 {
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
     if constexpr (std::is_same<typename Intf::SrcAT, half>::value && std::is_same<typename Intf::SrcBT, half>::value) {
@@ -482,7 +480,7 @@ static __aicore__ inline void LoadL0c2OutForKernelSplitHW(Intf* self, const Loca
     constexpr uint32_t crossBlockNum = 1; // 1: two corss blocks shift bit is 1, use to *2 and /2
     CalcCutInWIndex<Intf>(self, crossBlockNum);
 
-    FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> fixPipeParams;
+    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> fixPipeParams;
     SetFixPipeQuantVal<Intf>(self, fixPipeParams);
     fixPipeParams.params.srcNzC0Stride = 1;    // src M stride, loop0_src_stride (unit: 32B)
     fixPipeParams.nSize = self->ctx.baseUseN_; // N: cin
