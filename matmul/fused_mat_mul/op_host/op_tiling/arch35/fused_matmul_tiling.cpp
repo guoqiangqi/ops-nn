@@ -16,7 +16,7 @@
 
 #include "fused_matmul_builtin_tiling.h"
 #include "fused_matmul_common.h"
-#include "fused_matmul_v2_batch_asw_basic_tiling.h"
+#include "fused_matmul_with_scale_add_batch_asw_basic_tiling.h"
 #include "fused_matmul_simplifiedkey.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
@@ -57,11 +57,6 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
 {
     OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("FusedMatMul", "context is null"),
                     return ge::GRAPH_FAILED);
-    auto attrs = context->GetAttrs();
-    if (attrs != nullptr && attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) != nullptr &&
-        std::string(attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX)) == FMM_WITH_SCALE_ADD_OP_TYPE) {
-        return fused_matmul::FusedMatMulV2TilingFunc(context);
-    }
     if (!IsAdvancedSocVersion(context)) {
         OP_LOGE("FusedMatMul", "not support npu arch");
         return ge::GRAPH_FAILED;
@@ -74,6 +69,13 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
     NpuArch npuArch;
     OP_TILING_CHECK(GetSocVersion(context, npuArch) == ge::GRAPH_FAILED,
                     CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fail to get npu arch"), return ge::GRAPH_FAILED);
+    if (fusedOpType == SCALE_ADD_OP_TYPE) {
+        OP_TILING_CHECK(npuArch != NpuArch::DAV_3510,
+                        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "scale_add only supports Ascend950"),
+                        return ge::GRAPH_FAILED);
+        return fused_matmul::FusedMatMulWithScaleAddTilingFunc(context);
+    }
+
     auto it = NpuArchFusedOpSupport.find(npuArch);
     OP_TILING_CHECK(it == NpuArchFusedOpSupport.end(),
                     CUBE_INNER_ERR_REPORT(context->GetNodeName(), "unsupported platform(impossible situation)"),
