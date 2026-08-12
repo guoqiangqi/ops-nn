@@ -18,9 +18,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class MvnV2 : public OpDef {
+class MVNV2 : public OpDef {
 public:
-    explicit MvnV2(const char* name) : OpDef(name)
+    explicit MVNV2(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -48,5 +48,5 @@ public:
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
-OP_ADD(MvnV2);
+OP_ADD(MVNV2);
 } // namespace ops
