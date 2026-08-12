@@ -309,7 +309,7 @@ void DumpNodeAttrs(GNode& node, const char* label)
         {"transpose_x", "Bool"},
         {"adjoint_a", "Bool"},
         {"adjoint_b", "Bool"},
-        {"offset_x", "Int"},
+        // {"offset_x", "Int"},
         {"has_bias", "Bool"},
         {"enable_hf32", "Bool"},
         {"inner_precise", "Int"},
@@ -446,8 +446,8 @@ Status CreateMatMulNodeWithBias(const GraphPtr& graph, GNode& matmulOpNode, GNod
     }
 
     std::vector<ge::es::CompliantNodeBuilder::IrAttrDef> attrs = {
-        {transAttr1, ge::es::CompliantNodeBuilder::kEsAttrOptional, "Bool", AttrValue()},
-        {transAttr2, ge::es::CompliantNodeBuilder::kEsAttrOptional, "Bool", AttrValue()},
+        {transAttr1, ge::es::CompliantNodeBuilder::kEsAttrRequired, "Bool", ge::es::CreateFrom(false)},
+        {transAttr2, ge::es::CompliantNodeBuilder::kEsAttrRequired, "Bool", ge::es::CreateFrom(false)},
     };
     if (hasOffsetW) {
         attrs.push_back({"offset_x", ge::es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()});
