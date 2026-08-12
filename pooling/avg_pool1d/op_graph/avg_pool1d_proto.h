@@ -38,6 +38,8 @@ namespace ge {
  *@par Third-party framework compatibility
  *Compatible with the PyTorch operator AvgPool1d.
  */
+#ifndef OPS_PROTO_DEF_AVGPOOL1D
+#define OPS_PROTO_DEF_AVGPOOL1D
 REG_OP(AvgPool1d)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
@@ -47,6 +49,7 @@ REG_OP(AvgPool1d)
     .ATTR(ceil_mode, Bool, false)
     .ATTR(count_include_pad, Bool, false)
     .OP_END_FACTORY_REG(AvgPool1d)
+#endif
 
 } // namespace ge
 
