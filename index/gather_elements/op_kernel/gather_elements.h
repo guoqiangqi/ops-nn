@@ -548,10 +548,14 @@ private:
         int64_t blockSizeIdx = BLOCK_SIZE / static_cast<int32_t>(sizeof(INDEX_T));
         int64_t blockSizeIdx32 = BLOCK_SIZE / static_cast<int32_t>(sizeof(int32_t));
 
+        bool isCut = (tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_CUT_GATHER);
+        int64_t idxDim = isCut ? sliceThicknessOnce_ : indicesAxis;
+        int64_t sliceNum = isCut ? sliceNum_ : 1;
+
         uint32_t xAligned = DivCeil(paramsAxis, blockSizeX) * blockSizeX;
-        uint32_t idxAligned = DivCeil(indicesAxis, blockSizeIdx) * blockSizeIdx;
-        uint32_t resAligned = DivCeil(indicesAxis, blockSizeX) * blockSizeX;
-        uint32_t idx32Aligned = DivCeil(indicesAxis, blockSizeIdx32) * blockSizeIdx32;
+        uint32_t idxAligned = DivCeil(idxDim, blockSizeIdx) * blockSizeIdx;
+        uint32_t resAligned = DivCeil(idxDim, blockSizeX) * blockSizeX;
+        uint32_t idx32Aligned = DivCeil(idxDim, blockSizeIdx32) * blockSizeIdx32;
 
         TBuf<TPosition::VECCALC> xBuf;
         TBuf<TPosition::VECCALC> idxBuf;
@@ -587,20 +591,29 @@ private:
                     DataCopyExtParams xCopyParams = {1, static_cast<uint32_t>(paramsAxis * sizeof(X_T)), 0, 0, 0};
                     DataCopyPad(xUb, xGm_[xGmOff], xCopyParams, xPadParams);
                 }
-                {
-                    DataCopyPadExtParams<INDEX_T> idxPadParams = {true, 0, 0, static_cast<INDEX_T>(0)};
-                    DataCopyExtParams idxCopyParams = {1, static_cast<uint32_t>(indicesAxis * sizeof(INDEX_T)), 0, 0, 0};
-                    DataCopyPad(idxUb, indexGm_[indicesGmOff], idxCopyParams, idxPadParams);
-                }
                 PipeBarrier<PIPE_ALL>();
 
-                GatherRow(xUb, idxUb, idx32Ub, resUb, paramsAxis, indicesAxis,
-                          tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_GATHER);
+                for (int64_t s = 0; s < sliceNum; s++) {
+                    int64_t curThick = (isCut && s == sliceNum - 1) ? sliceThicknessLast_ : idxDim;
+                    int64_t sliceOff = isCut ? s * sliceThicknessOnce_ : 0;
+                    int64_t curIdxGmOff = indicesGmOff + sliceOff;
 
-                SyncVtoM3();
-                DataCopyExtParams copyParams = {1, static_cast<uint32_t>(indicesAxis * sizeof(X_T)), 0, 0, 0};
-                DataCopyPad<X_T>(yGm_[indicesGmOff], resUb, copyParams);
-                SyncM3toV();
+                    SyncVtoM2();
+                    {
+                        DataCopyPadExtParams<INDEX_T> idxPadParams = {true, 0, 0, static_cast<INDEX_T>(0)};
+                        DataCopyExtParams idxCopyParams = {1, static_cast<uint32_t>(curThick * sizeof(INDEX_T)), 0, 0, 0};
+                        DataCopyPad(idxUb, indexGm_[curIdxGmOff], idxCopyParams, idxPadParams);
+                    }
+                    PipeBarrier<PIPE_ALL>();
+
+                    GatherRow(xUb, idxUb, idx32Ub, resUb, paramsAxis, curThick,
+                              tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_GATHER);
+
+                    SyncVtoM3();
+                    DataCopyExtParams copyParams = {1, static_cast<uint32_t>(curThick * sizeof(X_T)), 0, 0, 0};
+                    DataCopyPad<X_T>(yGm_[curIdxGmOff], resUb, copyParams);
+                    SyncM3toV();
+                }
             }
         }
     }
