@@ -15,7 +15,6 @@
 
 #include "swiglu_group_grad_regbase_tiling.h"
 #include <algorithm>
-#include <iostream>
 #include <limits>
 #include <graph/utils/type_utils.h>
 #include "register/op_def_registry.h"
@@ -61,7 +60,6 @@ inline int64_t CeilDivHost(int64_t a, int64_t b)
 
 ge::graphStatus SwigluGroupGradArch35Tiling::GetPlatformInfo()
 {
-    std::cout << "[SGG_TILING][GetPlatformInfo][BEGIN] node=" << tilingContext->GetNodeName() << std::endl;
     auto platformInfo = tilingContext->GetPlatformInfo();
     if (platformInfo != nullptr) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
@@ -69,21 +67,14 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetPlatformInfo()
         uint64_t ubSizePlatform = 0;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize_ = ubSizePlatform;
-        std::cout << "[SGG_TILING][GetPlatformInfo] source=platformInfo" << std::endl;
     } else {
         auto compileInfoPtr = tilingContext->GetCompileInfo<SwigluGroupGradCompileInfo>();
         OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(tilingContext->GetNodeName(), "compileInfoPtr is null"),
                     return ge::GRAPH_FAILED);
         coreNumAll_ = static_cast<int64_t>(compileInfoPtr->coreNum);
         ubSize_ = compileInfoPtr->ubSize;
-        std::cout << "[SGG_TILING][GetPlatformInfo] source=compileInfo" << std::endl;
     }
     OP_CHECK_IF(coreNumAll_ == 0, OP_LOGE(tilingContext->GetNodeName(), "coreNumAll is 0"), return ge::GRAPH_FAILED);
-    OP_LOGD(tilingContext->GetNodeName(), "SwigluGroupGradArch35Tiling GetPlatformInfo: coreNum=%ld, ubSize=%lu",
-            coreNumAll_, ubSize_);
-    std::cout << "[SGG_TILING][GetPlatformInfo][END] coreNumAll=" << coreNumAll_
-              << ", ubSize=" << ubSize_ << ", ubMargin=" << UB_MARGIN_BYTES
-              << ", ubUsable=" << (static_cast<int64_t>(ubSize_) - UB_MARGIN_BYTES) << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -97,9 +88,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcDtype()
                 ge::TypeUtils::DataTypeToSerialString(gradYDtype).c_str());
         return ge::GRAPH_FAILED;
     }
-    std::cout << "[SGG_TILING][CalcDtype] gradYDtypeEnum=" << static_cast<int64_t>(gradYDtype)
-              << ", gradYDtype=" << ge::TypeUtils::DataTypeToSerialString(gradYDtype)
-              << ", dtypeBytes=" << (gradYDtype == ge::DT_FLOAT ? 4 : 2) << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -108,11 +96,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CheckShape()
     auto gradYStorageShape = tilingContext->GetInputShape(GRAD_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, gradYStorageShape);
     const gert::Shape& gradYShape = gradYStorageShape->GetStorageShape();
-    std::cout << "[SGG_TILING][CheckShape] gradYShape=[";
-    for (int64_t i = 0; i < static_cast<int64_t>(gradYShape.GetDimNum()); ++i) {
-        std::cout << (i == 0 ? "" : ",") << gradYShape.GetDim(i);
-    }
-    std::cout << "], gradYDimNum=" << gradYShape.GetDimNum() << std::endl;
     OP_CHECK_IF(gradYShape.GetDimNum() != DIM_TWO && gradYShape.GetDimNum() != DIM_THREE,
                 OP_LOGE(tilingContext->GetNodeName(), "grad_y must be 2D (T, H) or 3D (B, S, H), got %ld dims.",
                         gradYShape.GetDimNum()),
@@ -134,11 +117,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CheckShape()
     auto xStorageShape = tilingContext->GetInputShape(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, xStorageShape);
     const gert::Shape& xShape = xStorageShape->GetStorageShape();
-    std::cout << "[SGG_TILING][CheckShape] xShape=[";
-    for (int64_t i = 0; i < static_cast<int64_t>(xShape.GetDimNum()); ++i) {
-        std::cout << (i == 0 ? "" : ",") << xShape.GetDim(i);
-    }
-    std::cout << "], xDimNum=" << xShape.GetDimNum() << std::endl;
     OP_CHECK_IF(xShape.GetDimNum() != gradYShape.GetDimNum(),
                 OP_LOGE(tilingContext->GetNodeName(), "x dims=%ld must match grad_y dims=%ld", xShape.GetDimNum(),
                         gradYShape.GetDimNum()),
@@ -164,8 +142,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CheckShape()
                 OP_LOGE(tilingContext->GetNodeName(), "x.shape[-1]=%ld != 2*H=%ld", dim2H_, H_ * DIM_TWO),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(H_ <= 0, OP_LOGE(tilingContext->GetNodeName(), "H=%ld must be > 0", H_), return ge::GRAPH_FAILED);
-    std::cout << "[SGG_TILING][CheckShape][END] totalRows=" << totalRows_ << ", H=" << H_
-              << ", dim2H=" << dim2H_ << ", xTotalRows=" << xTotalRows << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -184,34 +160,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseOptionalInputs()
     isGroupIndex_ = (groupIndexStorageShape != nullptr && groupIndexStorageShape->GetStorageShape().GetDimNum() > 0) ?
                         1 :
                         0;
-    std::cout << "[SGG_TILING][ParseOptionalInputs] isWeight=" << isWeight_
-              << ", isYOrigin=" << isYOrigin_ << ", isGroupIndex=" << isGroupIndex_ << std::endl;
-
-    if (isWeight_ == 1) {
-        const gert::Shape& weightShapeForPrint = weightStorageShape->GetStorageShape();
-        std::cout << "[SGG_TILING][ParseOptionalInputs] weightShape=[";
-        for (int64_t i = 0; i < static_cast<int64_t>(weightShapeForPrint.GetDimNum()); ++i) {
-            std::cout << (i == 0 ? "" : ",") << weightShapeForPrint.GetDim(i);
-        }
-        std::cout << "]" << std::endl;
-    }
-    if (isYOrigin_ == 1) {
-        const gert::Shape& yOriginShapeForPrint = yOriginStorageShape->GetStorageShape();
-        std::cout << "[SGG_TILING][ParseOptionalInputs] yOriginShape=[";
-        for (int64_t i = 0; i < static_cast<int64_t>(yOriginShapeForPrint.GetDimNum()); ++i) {
-            std::cout << (i == 0 ? "" : ",") << yOriginShapeForPrint.GetDim(i);
-        }
-        std::cout << "]" << std::endl;
-    }
-    if (isGroupIndex_ == 1) {
-        const gert::Shape& groupIndexShapeForPrint = groupIndexStorageShape->GetStorageShape();
-        std::cout << "[SGG_TILING][ParseOptionalInputs] groupIndexShape=[";
-        for (int64_t i = 0; i < static_cast<int64_t>(groupIndexShapeForPrint.GetDimNum()); ++i) {
-            std::cout << (i == 0 ? "" : ",") << groupIndexShapeForPrint.GetDim(i);
-        }
-        std::cout << "]" << std::endl;
-    }
-
     OP_CHECK_IF(isWeight_ != isYOrigin_,
                 OP_LOGE(tilingContext->GetNodeName(), "weight and y_origin must be provided together"),
                 return ge::GRAPH_FAILED);
@@ -266,7 +214,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseOptionalInputs()
                     return ge::GRAPH_FAILED);
         groupIndexG_ = groupIndexShape.GetDim(0);
     }
-    std::cout << "[SGG_TILING][ParseOptionalInputs][END] groupIndexG=" << groupIndexG_ << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -287,8 +234,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseAttrs()
             clampLimit_ = *clampLimitAttr;
         }
     }
-    std::cout << "[SGG_TILING][ParseAttrs] attrPresent=" << (clampLimitAttr != nullptr ? 1 : 0)
-              << ", hasClamp=" << hasClamp_ << ", clampLimit=" << clampLimit_ << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -307,11 +252,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 
     int64_t ubAvailable = static_cast<int64_t>(ubSize_);
     int64_t ubUsable = ubAvailable - UB_MARGIN_BYTES;
-    std::cout << "[SGG_TILING][CalcTilingStrategy][BEGIN] node=" << tilingContext->GetNodeName()
-              << ", totalRows=" << totalRows_ << ", H=" << H_ << ", dim2H=" << dim2H_
-              << ", HA=" << HA << ", dim2HA=" << dim2HA << ", dtypeBytes=" << dt
-              << ", coreNumAll=" << coreNumAll_ << ", ubAvailable=" << ubAvailable
-              << ", ubMargin=" << UB_MARGIN_BYTES << ", ubUsable=" << ubUsable << std::endl;
     OP_CHECK_IF(
         ubUsable <= 0,
         OP_LOGE(tilingContext->GetNodeName(), "UB too small: available=%ld, margin=%ld", ubAvailable, UB_MARGIN_BYTES),
@@ -358,11 +298,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     }
     int64_t totalPerRowNormalLowerBound = dyQPerRow + xQPerRow + dxOutQPerRow + veccalcPerRow + yOriginPerRow +
                                           (isWeight_ ? 3 * FP32_BYTES_HOST : 0);
-    std::cout << "[SGG_TILING][CalcTilingStrategy][NormalMemoryPerRow] dyQ=" << dyQPerRow
-              << ", xQ=" << xQPerRow << ", gradXQ=" << dxOutQPerRow
-              << ", vecCalc=" << veccalcPerRow << ", yOrigin=" << yOriginPerRow
-              << ", weightAndGradWeightLowerBound=" << (isWeight_ ? 3 * FP32_BYTES_HOST : 0)
-              << ", totalLowerBound=" << totalPerRowNormalLowerBound << std::endl;
     OP_CHECK_IF(
         totalPerRowNormalLowerBound <= 0,
         OP_LOGE(tilingContext->GetNodeName(), "totalPerRowNormal is invalid, value=%ld", totalPerRowNormalLowerBound),
@@ -372,7 +307,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     int64_t ubChunkH = HA;
     int64_t numChunksPerRow = 1;
     int64_t blkH = 0;
-    int64_t selectedUbBytes = 0;
 
     // Follow the target-core-first strategy used by the reference tiling:
     // first determine how many hidden tiles are required to supplement the
@@ -392,13 +326,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     int64_t rawBlkH = ubUsable / totalPerRowNormalLowerBound;
     int64_t rowParallelCoreNum = std::min(coreNumAll_, totalRows_);
     int64_t maxRowsPerCore = CeilDivHost(totalRows_, rowParallelCoreNum);
-    std::cout << "[SGG_TILING][CalcTilingStrategy][SplitDecision] hiddenSlicesNeededForTargetCore="
-              << hiddenSlicesNeededForTargetCore << ", maxHiddenSlicesByVector=" << maxHiddenSlicesByVector
-              << ", targetHiddenSlices=" << targetHiddenSlices
-              << ", hiddenCoreSplitRequested=" << (hiddenCoreSplitRequested ? 1 : 0)
-              << ", forceHiddenCoreSplit=" << (forceHiddenCoreSplit ? 1 : 0)
-              << ", rawBlkH=" << rawBlkH << ", rowParallelCoreNum=" << rowParallelCoreNum
-              << ", maxRowsPerCore=" << maxRowsPerCore << std::endl;
     if (forceHiddenCoreSplit || rawBlkH <= 0) {
         splitHidden = 1;
     } else {
@@ -423,10 +350,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
             splitHidden = 1;
         }
     }
-    std::cout << "[SGG_TILING][CalcTilingStrategy][NormalDecision] splitHidden=" << splitHidden
-              << ", blkH=" << blkH
-              << ", normalBytesAtBlkH=" << (blkH > 0 ? calcNormalBytes(blkH) : 0) << std::endl;
-
     if (splitHidden == 1) {
         auto calcSplitBytes = [&](int64_t chunkH) -> int64_t {
             int64_t chunks = CeilDivHost(HA, chunkH);
@@ -471,8 +394,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
                     return ge::GRAPH_FAILED);
 
         int64_t rawUbChunkH = (ubUsable - minFixedBytes) / perElementBytes;
-        std::cout << "[SGG_TILING][CalcTilingStrategy][SplitMemory] perElementBytes=" << perElementBytes
-                  << ", minFixedBytes=" << minFixedBytes << ", rawUbChunkH=" << rawUbChunkH << std::endl;
         ubChunkH = FloorAlignHost(rawUbChunkH, VEC_ALIGN_HOST);
         if (ubChunkH > HA) {
             ubChunkH = HA;
@@ -499,22 +420,14 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
             }
             targetChunkH = std::max(targetChunkH, VEC_ALIGN_HOST);
             targetChunkH = std::min(targetChunkH, HA);
-            std::cout << "[SGG_TILING][CalcTilingStrategy][SplitTarget] targetChunkH=" << targetChunkH
-                      << ", ubChunkHBeforeTarget=" << ubChunkH << std::endl;
             ubChunkH = std::min(ubChunkH, targetChunkH);
         }
 
         numChunksPerRow = CeilDivHost(HA, ubChunkH);
         blkH = 1;
-        selectedUbBytes = calcSplitBytes(ubChunkH);
-        std::cout << "[SGG_TILING][CalcTilingStrategy][SplitFinal] ubChunkH=" << ubChunkH
-                  << ", numChunksPerRow=" << numChunksPerRow
-                  << ", splitUbBytes=" << selectedUbBytes
-                  << ", tailChunkElements=" << (H_ - (numChunksPerRow - 1) * ubChunkH) << std::endl;
     } else {
         ubChunkH = HA;
         numChunksPerRow = 1;
-        selectedUbBytes = calcNormalBytes(blkH);
     }
 
     int64_t coreNum = coreNumAll_;
@@ -534,28 +447,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     if (usedCoreNum <= 0) {
         usedCoreNum = 1;
     }
-    int64_t rowsPerCoreFloor = totalRows_ / usedCoreNum;
-    int64_t rowTailCoreNum = totalRows_ % usedCoreNum;
-    int64_t tasksPerCoreFloor = schedulingTasks / usedCoreNum;
-    int64_t taskTailCoreNum = schedulingTasks % usedCoreNum;
-    int64_t normalCoreProcessNum = CeilDivHost(schedulingTasks, usedCoreNum);
-    int64_t tailCoreProcessNum = taskTailCoreNum == 0 ? normalCoreProcessNum : tasksPerCoreFloor;
-    long double ubUseRate = ubUsable == 0 ? 0.0L :
-        static_cast<long double>(selectedUbBytes) / static_cast<long double>(ubUsable);
-    long double coreUseRate = coreNum == 0 ? 0.0L :
-        static_cast<long double>(usedCoreNum) / static_cast<long double>(coreNum);
-    std::cout << "[SGG_TILING][CalcTilingStrategy][CoreDistribution] schedulingTasks=" << schedulingTasks
-              << ", usedCoreNum=" << usedCoreNum << ", rowsPerCoreFloor=" << rowsPerCoreFloor
-              << ", rowTailCoreNum=" << rowTailCoreNum << ", tasksPerCoreFloor=" << tasksPerCoreFloor
-              << ", taskTailCoreNum=" << taskTailCoreNum
-              << ", normalCoreProcessNum=" << normalCoreProcessNum
-              << ", tailCoreProcessNum=" << tailCoreProcessNum
-              << ", coreUseRate=" << static_cast<double>(coreUseRate) << std::endl;
-    std::cout << "[SGG_TILING][CalcTilingStrategy][TwoDimSplit] rowTileNum=" << totalRows_
-              << ", hiddenTileNum=" << numChunksPerRow << ", totalTileNum=" << totalTasks
-              << ", usedCoreNum=" << usedCoreNum << ", selectedUbBytes=" << selectedUbBytes
-              << ", availableUbBytes=" << ubUsable
-              << ", ubUseRate=" << static_cast<double>(ubUseRate) << std::endl;
 
     tiling->coreNumAll = coreNum;
     tiling->totalRows = totalRows_;
@@ -572,31 +463,11 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 
     schMode_ = TPL_REGBASE_KERNEL;
 
-    OP_LOGD(tilingContext->GetNodeName(),
-            "CalcTilingStrategy: coreNum=%ld, T=%ld, H=%ld, HA=%ld, blkH=%ld, totalTasks=%ld, usedCores=%ld, splitHidden=%ld, "
-            "ubChunkH=%ld, numChunksPerRow=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld, hasClamp=%ld, "
-            "clampLimit=%.2f, schMode=%ld",
-            coreNum, totalRows_, H_, HA, blkH, totalTasks, usedCoreNum, splitHidden, ubChunkH, numChunksPerRow, isWeight_,
-            isYOrigin_, isGroupIndex_, hasClamp_, clampLimit_, schMode_);
-    std::cout << "[SGG_TILING][CalcTilingStrategy][FINAL] coreNumAll=" << tiling->coreNumAll
-              << ", totalRows=" << tiling->totalRows << ", H=" << tiling->H << ", blkH=" << tiling->blkH
-              << ", splitHidden=" << tiling->splitHidden << ", clampLimit=" << tiling->clampLimit
-              << ", blockFactor=" << tiling->blockFactor << ", groupIndexG=" << tiling->groupIndexG
-              << ", ubChunkH=" << tiling->ubChunkH << ", numChunksPerRow=" << tiling->numChunksPerRow
-              << ", totalRowChunkTasks=" << totalTasks << ", schedulingTasks=" << schedulingTasks
-              << ", selectedUbBytes=" << selectedUbBytes << ", availableUbBytes=" << ubUsable
-              << ", ubUseRate=" << static_cast<double>(ubUseRate)
-              << ", coreUseRate=" << static_cast<double>(coreUseRate)
-              << ", hiddenPadding=" << (HA - H_)
-              << ", isWeight=" << isWeight_ << ", isYOrigin=" << isYOrigin_
-              << ", isGroupIndex=" << isGroupIndex_ << ", hasClamp=" << hasClamp_
-              << ", schMode=" << schMode_ << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::GetShapeAttrsInfo()
 {
-    std::cout << "[SGG_TILING][GetShapeAttrsInfo][BEGIN] node=" << tilingContext->GetNodeName() << std::endl;
     OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "GetPlatformInfo failed"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(CalcDtype() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "CalcDtype failed"),
@@ -612,13 +483,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(SwigluGroupGradTilingData), 0, sizeof(SwigluGroupGradTilingData)) != EOK,
                 OP_LOGE(tilingContext->GetNodeName(), "memset tiling data error"), return ge::GRAPH_FAILED);
-    std::cout << "[SGG_TILING][GetShapeAttrsInfo][END] tilingDataSize="
-              << sizeof(SwigluGroupGradTilingData) << ", totalRows=" << totalRows_ << ", H=" << H_
-              << ", dim2H=" << dim2H_ << ", coreNumAll=" << coreNumAll_ << ", ubSize=" << ubSize_
-              << ", dtype=" << ge::TypeUtils::DataTypeToSerialString(gradYDtype)
-              << ", isWeight=" << isWeight_ << ", isYOrigin=" << isYOrigin_
-              << ", isGroupIndex=" << isGroupIndex_ << ", groupIndexG=" << groupIndexG_
-              << ", hasClamp=" << hasClamp_ << ", clampLimit=" << clampLimit_ << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -642,22 +506,11 @@ bool SwigluGroupGradArch35Tiling::IsCapable()
     bool hiddenCanFillAllCores = H_ >= HIDDEN_MULTICORE_MIN_ELEMENTS &&
                                  hiddenVectorTileNum >= hiddenTilesNeededForTargetCore;
     bool capable = vectorLaneUsable && (rowsCanFillAllCores || hiddenCanFillAllCores);
-    std::cout << "[SGG_TILING][IsCapable] H=" << H_ << ", totalRows=" << totalRows_
-              << ", coreNumAll=" << coreNumAll_ << ", vectorLength=" << VL_FP32_ARCH35
-              << ", vectorLaneThreshold=" << (VL_FP32_ARCH35 / 2)
-              << ", hiddenMulticoreThreshold=" << HIDDEN_MULTICORE_MIN_ELEMENTS
-              << ", hiddenVectorTileNum=" << hiddenVectorTileNum
-              << ", hiddenTilesNeededForTargetCore=" << hiddenTilesNeededForTargetCore
-              << ", vectorLaneUsable=" << (vectorLaneUsable ? 1 : 0)
-              << ", rowsCanFillAllCores=" << (rowsCanFillAllCores ? 1 : 0)
-              << ", hiddenCanFillAllCores=" << (hiddenCanFillAllCores ? 1 : 0)
-              << ", capable=" << (capable ? 1 : 0) << std::endl;
     return capable;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::DoOpTiling()
 {
-    std::cout << "[SGG_TILING][DoOpTiling][BEGIN] totalRows=" << totalRows_ << ", H=" << H_ << std::endl;
     if (totalRows_ == 0 || H_ == 0) {
         tiling->coreNumAll = coreNumAll_;
         tiling->totalRows = 0;
@@ -670,22 +523,15 @@ ge::graphStatus SwigluGroupGradArch35Tiling::DoOpTiling()
         tiling->ubChunkH = 0;
         tiling->numChunksPerRow = 0;
         schMode_ = TPL_REGBASE_KERNEL;
-        std::cout << "[SGG_TILING][DoOpTiling][EMPTY] coreNumAll=" << tiling->coreNumAll
-                  << ", totalRows=" << tiling->totalRows << ", H=" << tiling->H
-                  << ", blkH=" << tiling->blkH << ", splitHidden=" << tiling->splitHidden
-                  << ", blockFactor=" << tiling->blockFactor << ", ubChunkH=" << tiling->ubChunkH
-                  << ", numChunksPerRow=" << tiling->numChunksPerRow << std::endl;
         return ge::GRAPH_SUCCESS;
     }
     OP_CHECK_IF(CalcTilingStrategy() != ge::GRAPH_SUCCESS,
                 OP_LOGE(tilingContext->GetNodeName(), "CalcTilingStrategy failed"), return ge::GRAPH_FAILED);
-    std::cout << "[SGG_TILING][DoOpTiling][END] status=GRAPH_SUCCESS" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::DoLibApiTiling()
 {
-    std::cout << "[SGG_TILING][DoLibApiTiling] status=GRAPH_SUCCESS" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -694,8 +540,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetWorkspaceSize()
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
     currentWorkspace[0] = WS_SYS_SIZE;
-    std::cout << "[SGG_TILING][GetWorkspaceSize] workspaceBytes=" << currentWorkspace[0]
-              << ", source=WS_SYS_SIZE, simdUserWorkspace=0" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -704,7 +548,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::PostTiling()
     uint64_t tilingKey = GetTilingKey();
     tilingContext->SetTilingKey(tilingKey);
 
-    int64_t finalBlockDim = 1;
     if (totalRows_ == 0 || H_ == 0) {
         tilingContext->SetBlockDim(1);
     } else {
@@ -712,17 +555,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::PostTiling()
         if (usedCoreNum <= 0) {
             usedCoreNum = 1;
         }
-        finalBlockDim = usedCoreNum;
         tilingContext->SetBlockDim(usedCoreNum);
     }
-    std::cout << "[SGG_TILING][PostTiling] tilingKey=" << tilingKey
-              << ", blockDim=" << finalBlockDim << ", scheduleMode=default"
-              << ", totalRows=" << totalRows_ << ", H=" << H_
-              << ", blkH=" << (tiling == nullptr ? 0 : tiling->blkH)
-              << ", splitHidden=" << (tiling == nullptr ? 0 : tiling->splitHidden)
-              << ", blockFactor=" << (tiling == nullptr ? 0 : tiling->blockFactor)
-              << ", ubChunkH=" << (tiling == nullptr ? 0 : tiling->ubChunkH)
-              << ", numChunksPerRow=" << (tiling == nullptr ? 0 : tiling->numChunksPerRow) << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -731,12 +565,6 @@ uint64_t SwigluGroupGradArch35Tiling::GetTilingKey() const
     uint64_t key = GET_TPL_TILING_KEY(static_cast<uint32_t>(schMode_), static_cast<uint32_t>(hasClamp_),
                                       static_cast<uint32_t>(isWeight_), static_cast<uint32_t>(isYOrigin_),
                                       static_cast<uint32_t>(isGroupIndex_));
-    OP_LOGI(tilingContext->GetNodeName(),
-            "GetTilingKey: key=%lu, schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld", key,
-            schMode_, hasClamp_, isWeight_, isYOrigin_, isGroupIndex_);
-    std::cout << "[SGG_TILING][GetTilingKey] key=" << key << ", schMode=" << schMode_
-              << ", hasClamp=" << hasClamp_ << ", isWeight=" << isWeight_
-              << ", isYOrigin=" << isYOrigin_ << ", isGroupIndex=" << isGroupIndex_ << std::endl;
     return key;
 }
 
