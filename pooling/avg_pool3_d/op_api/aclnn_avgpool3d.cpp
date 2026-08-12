@@ -305,17 +305,17 @@ static bool CheckBigKernel(const aclIntArray* kernelSize, const aclIntArray* pad
 static bool IsBatchMergeBigKernel(const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* pad,
                                     const bool ceilMode, const aclTensor* avgpoolIn)
 {
-    const int64_t kD = (*kernel)[0];
-    const int64_t kH = kernel->Size() == 1 ? kD : (*kernel)[DIM1];
-    const int64_t kW = kernel->Size() == 1 ? kD : (*kernel)[DIM2];
+    const int64_t kD = (*kernelSize)[0];
+    const int64_t kH = kernelSize->Size() == 1 ? kD : (*kernelSize)[DIM1];
+    const int64_t kW = kernelSize->Size() == 1 ? kD : (*kernelSize)[DIM2];
 
     const int64_t sD = stride->Size() == 0 ? kD : (*stride)[0];
     const int64_t sH = stride->Size() == 0 ? kH : stride->Size() == 1 ? sD : (*stride)[DIM1];
     const int64_t sW = stride->Size() == 0 ? kW : stride->Size() == 1 ? sD : (*stride)[DIM2];
 
-    const int64_t padD = (*padding)[0];
-    const int64_t padH = padding->Size() == 1 ? padD : (*padding)[DIM1];
-    const int64_t padW = padding->Size() == 1 ? padD : (*padding)[DIM2];
+    const int64_t padD = (*pad)[0];
+    const int64_t padH = pad->Size() == 1 ? padD : (*pad)[DIM1];
+    const int64_t padW = pad->Size() == 1 ? padD : (*pad)[DIM2];
 
     auto inputShape = avgpoolIn->GetViewShape();
 
