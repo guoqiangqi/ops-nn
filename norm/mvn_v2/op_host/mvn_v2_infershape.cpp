@@ -36,12 +36,6 @@ static ge::graphStatus InferShape4MvnV2(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4MvnV2(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(MvnV2).InferShape(InferShape4MvnV2).InferDataType(InferDataType4MvnV2);
+IMPL_OP_INFERSHAPE(MvnV2).InferShape(InferShape4MvnV2);
 
 } // namespace ops
