@@ -3,15 +3,15 @@
  * Licensed under CANN Open Software License Agreement Version 2.0.
  */
 /*!
- * \file nonzero_v1_def.cpp
+ * \file nonzero_def.cpp
  * \brief NonZero operator definition and registration
  */
 #include "register/op_def_registry.h"
 
 namespace ops {
-class NonzeroV1 : public OpDef {
+class Nonzero : public OpDef {
 public:
-    explicit NonzeroV1(const char* name) : OpDef(name)
+    explicit Nonzero(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -31,9 +31,9 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "nonzero_v1");
+            .ExtendCfgInfo("opFile.value", "nonzero");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };
-OP_ADD(NonzeroV1);
+OP_ADD(Nonzero);
 } // namespace ops

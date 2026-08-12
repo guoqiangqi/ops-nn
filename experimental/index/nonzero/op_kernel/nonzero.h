@@ -3,7 +3,7 @@
  * Licensed under CANN Open Software License Agreement Version 2.0.
  */
 /*!
- * \file nonzero_v1.h
+ * \file nonzero.h
  * \brief NonZero AscendC kernel — scalar GM reads with batched output
  *
  * Algorithm:
@@ -13,8 +13,8 @@
  *   - Workspace: WS_PER_CORE=8 int32s per core, first element = local non-zero count
  *   - Host reads workspace, computes prefix sum, slices output to [totalK, 2]
  */
-#ifndef __NONZERO_V1_H__
-#define __NONZERO_V1_H__
+#ifndef __NONZERO_H__
+#define __NONZERO_H__
 
 #include "kernel_operator.h"
 
@@ -123,4 +123,4 @@ __aicore__ inline void KernelNonzero<T>::Process()
     wsQueue.FreeTensor(cntDeq);
 }
 
-#endif // __NONZERO_V1_H__
+#endif // __NONZERO_H__

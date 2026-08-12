@@ -3,7 +3,7 @@
  * Licensed under CANN Open Software License Agreement Version 2.0.
  */
 /*!
- * \file nonzero_v1_infershape.cpp
+ * \file nonzero_infershape.cpp
  * \brief NonZero shape inference — output shape [num_nonzero, ndim] is dynamic
  */
 #include "register/op_impl_registry.h"
@@ -13,9 +13,9 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferShapeNonzeroV1(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeNonzero(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeNonzeroV1");
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeNonzero");
 
     const gert::Shape* xShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
@@ -29,9 +29,9 @@ static ge::graphStatus InferShapeNonzeroV1(gert::InferShapeContext* context)
     yShape->SetDim(0, -1);
     yShape->SetDim(1, ndim);
 
-    OP_LOGD(context->GetNodeName(), "End to do InferShapeNonzeroV1");
+    OP_LOGD(context->GetNodeName(), "End to do InferShapeNonzero");
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(NonzeroV1).InferShape(InferShapeNonzeroV1);
+IMPL_OP_INFERSHAPE(Nonzero).InferShape(InferShapeNonzero);
 } // namespace ops

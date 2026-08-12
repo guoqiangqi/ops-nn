@@ -62,4 +62,4 @@
 
 | 调用方式 | 样例 |
 |----------|------|
-| aclnn调用 | [test_aclnn_nonzero_v1.cpp](./examples/test_aclnn_nonzero_v1.cpp) |
+| aclnn调用 | [test_aclnn_nonzero.cpp](./examples/test_aclnn_nonzero.cpp) |

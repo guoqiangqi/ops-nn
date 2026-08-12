@@ -3,15 +3,15 @@
  * Licensed under CANN Open Software License Agreement Version 2.0.
  */
 /*!
- * \file nonzero_v1_tiling.cpp
+ * \file nonzero_tiling.cpp
  * \brief NonZero tiling — computes rowsPerCore, colsAlign, and workspace size
  */
 #include "log/log.h"
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
-#include "../op_kernel/nonzero_v1_tiling_data.h"
-#include "../op_kernel/nonzero_v1_tiling_key.h"
+#include "../op_kernel/nonzero_tiling_data.h"
+#include "../op_kernel/nonzero_tiling_key.h"
 
 namespace optiling {
 
@@ -30,12 +30,12 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus NonzeroV1TilingFunc(gert::TilingContext* context)
+static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
 {
-    NonzeroV1TilingData* tiling = context->GetTilingData<NonzeroV1TilingData>();
+    NonzeroTilingData* tiling = context->GetTilingData<NonzeroTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
-        memset_s(tiling, sizeof(NonzeroV1TilingData), 0, sizeof(NonzeroV1TilingData)) != EOK,
+        memset_s(tiling, sizeof(NonzeroTilingData), 0, sizeof(NonzeroTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     // ---------- 1. Platform ----------
@@ -94,8 +94,8 @@ static ge::graphStatus NonzeroV1TilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForNonzeroV1([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForNonzero([[maybe_unused]] gert::TilingParseContext* context)
 { return ge::GRAPH_SUCCESS; }
 
-IMPL_OP_OPTILING(NonzeroV1).Tiling(NonzeroV1TilingFunc).TilingParse(NonzeroV1TilingParseForCompileInfo, TilingParseForNonzeroV1);
+IMPL_OP_OPTILING(Nonzero).Tiling(NonzeroTilingFunc).TilingParse(NonzeroTilingParseForCompileInfo, TilingParseForNonzero);
 } // namespace optiling

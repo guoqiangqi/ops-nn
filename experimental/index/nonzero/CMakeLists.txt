@@ -3,7 +3,7 @@
 # Licensed under CANN Open Software License Agreement Version 2.0.
 # ----------------------------------------------------------------------------
 
-message(STATUS "=== Debug: start ops.index.nonzero_v1.CMakeLists.txt ")
+message(STATUS "=== Debug: start ops.index.nonzero.CMakeLists.txt ")
 file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
 if(NOT ENABLE_TEST AND NOT BENCHMARK)
     list(REMOVE_ITEM CURRENT_DIRS tests)

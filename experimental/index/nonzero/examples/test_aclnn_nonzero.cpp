@@ -2,14 +2,14 @@
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * Licensed under CANN Open Software License Agreement Version 2.0.
  *
- * Example: aclnnNonzeroV1 usage
+ * Example: aclnnNonzero usage
  *   Input:  x = [[1, 0, 2], [0, 3, 0]] (float32, shape [2, 3])
  *   Output: y = [[0, 0], [0, 2], [1, 1]] (int64, shape [3, 2])
  */
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_nonzero_v1.h"
+#include "aclnnop/aclnn_nonzero.h"
 
 #define CHECK_RET(cond, return_expr) do { if (!(cond)) { return_expr; } } while (0)
 #define LOG_PRINT(message, ...) do { printf(message, ##__VA_ARGS__); } while (0)
@@ -68,7 +68,7 @@ int main() {
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  ret = aclnnNonzeroV1GetWorkspaceSize(x, y, &workspaceSize, &executor);
+  ret = aclnnNonzeroGetWorkspaceSize(x, y, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
   void* wsAddr = nullptr;
@@ -77,8 +77,8 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
 
-  ret = aclnnNonzeroV1(wsAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNonzeroV1 failed. ERROR: %d\n", ret); return ret);
+  ret = aclnnNonzero(wsAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNonzero failed. ERROR: %d\n", ret); return ret);
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("sync failed. ERROR: %d\n", ret); return ret);
 
