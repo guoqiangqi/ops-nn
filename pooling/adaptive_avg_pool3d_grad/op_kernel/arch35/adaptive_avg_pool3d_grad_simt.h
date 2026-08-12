@@ -26,10 +26,9 @@
 using namespace AscendC;
 
 namespace AdaptiveAvgPool3dGradOp {
-// The per-block thread count is a template parameter (THREADS) on each kernel
-// rather than a constant here, so that LAUNCH_BOUND always matches the width
-// the kernel is actually launched with. See TPL_THREAD_* in
-// adaptive_avg_pool3d_grad_struct.h.
+// 每块线程数是各 kernel 的模板参数 THREADS 而非此处常量，
+// 以保证 LAUNCH_BOUND 与实际启动宽度一致。档位定义见
+// adaptive_avg_pool3d_grad_struct.h 的 TPL_THREAD_*。
 constexpr static uint32_t SIMT_PARAMS_NUM = 16;
 constexpr static uint32_t MAGIC_C_IDX = 0;
 constexpr static uint32_t MAGIC_IN_D_IDX = 2;
@@ -265,11 +264,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNd
     }
 }
 
-// Specialized kernels for the case where only one output dimension is > 1.
-// AXIS: 0 = D varies (outH == 1 && outW == 1), 1 = H varies (outD == 1 && outW == 1),
-//       2 = W varies (outD == 1 && outH == 1).
-// The two degenerate axes have a single output point, so their receptive-field
-// spans are computed once per thread instead of once per inner-loop iteration.
+// 仅一个输出轴 > 1 时的特化 kernel。
+// AXIS：0 = D 变化，1 = H 变化，2 = W 变化。
+// 另两个退化轴只有一个输出点，其感受野跨度可每线程算一次而非每次内层迭代重算。
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST, uint32_t AXIS, uint32_t THREADS>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSingleAxis(
     __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const SimtDivT<OFFSET_T> nDims,
@@ -309,15 +306,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
                               static_cast<DIV_T>(threadIdx.x);
     const DIV_T threadStride = static_cast<DIV_T>(gridDim.x) * static_cast<DIV_T>(blockDim.x);
 
-    // The two degenerate output axes (extent 1) each have a single output point
-    // spanning the whole input axis, so their receptive-field counts are the full
-    // input extents. Their product is loop-invariant across the whole kernel and
-    // is used as the divisor below, matching the golden per-term division
-    // gradY / (kD*kH*kW).
+    // 两个退化轴各只有一个输出点、覆盖整条输入轴，故感受野大小即输入轴长。
+    // 其乘积在整个 kernel 内是循环不变量，作为下方除数，与 golden 的逐项除法一致。
     const DIV_T degSize = (AXIS == 0) ? (inH * inW) : ((AXIS == 1) ? (inD * inW) : (inD * inH));
 
-    // Only one output axis has extent > 1, so the stride between consecutive
-    // output points on that axis is 1 (NCDHW) or cDims (NDHWC), regardless of AXIS.
+    // 只有一个输出轴长度 > 1，其相邻输出点的间距与 AXIS 无关：
+    // NCDHW 为 1，NDHWC 为 cDims。
     const DIV_T outAxis = (AXIS == 0) ? outD : ((AXIS == 1) ? outH : outW);
     const DIV_T outStride = (CHANNEL_LAST == 1) ? static_cast<DIV_T>(cDims) : static_cast<DIV_T>(1);
     const DIV_T outBatch = outAxis * outStride;
@@ -369,32 +363,24 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
             const DIV_T i0 = StartIndexOut2In<DIV_T>(oi, inAxis, magicOsize, shiftOsize);
             const DIV_T i1 = EndIndexOut2In<DIV_T>(oi, outAxis, inAxis, magicOsize, shiftOsize);
             const INDEX_T outIdx = base + static_cast<INDEX_T>(oi) * static_cast<INDEX_T>(outStride);
-            // Single per-term float division, same order as the golden
-            // gradY / (kD*kH*kW).
+            // 逐项一次浮点除法，顺序与 golden 一致，保证结果逐位相同。
             gradient += static_cast<float>(gradY[outIdx]) / static_cast<float>(degSize * (i1 - i0));
         }
         gradX[index] = static_cast<VALUE_T>(gradient);
     }
 }
 
-// Specialized kernel for "one reducing axis, two pass-through axes" (NCDHW only).
+// “一个归约轴 + 两个直通轴”的特化 kernel（仅 NCDHW）。
 //
-// Applies when exactly one axis upsamples (out > in, so the receptive field along
-// it spans many output points) while the other two divide evenly (in % out == 0),
-// which makes their [StartIndexIn2Out, EndIndexIn2Out) span exactly one output
-// point each. Even division is the real precondition, not out <= in: for
-// in=3, out=2 the middle input element straddles two output windows.
-// The general Ncdhw kernel still pays three nested loops and six magic divisions
-// per output element for this shape; here the two degenerate axes collapse to a
-// single index computed once per thread, leaving one loop over the reducing axis.
+// 适用条件：恰有一个轴上采样（out > in），另两个轴整除（in % out == 0），
+// 使这两轴的感受野各自只覆盖一个输出点，通用 kernel 的两层内循环得以塌缩。
+// 判据必须是整除而非 out <= in：否则会出现输入元素跨越两个输出窗口的情况，
+// 直通假设不成立，结果会漏项算错。
 //
-// AXIS: 0 = D reduces, 1 = H reduces, 2 = W reduces.
+// AXIS：0 = D 归约，1 = H 归约，2 = W 归约。
 //
-// The two pass-through axes each cover exactly one output point, so their forward
-// window extents are folded into the divisor as degK. The reducing axis keeps its
-// per-term window (i1 - i0) and the division stays inside the loop in the same
-// order as the golden gradY / (kD*kH*kW), so results match the general path term
-// for term rather than merely approximating it.
+// 两个直通轴的窗口大小折进除数 degK；归约轴保留逐项窗口，且除法留在循环内、
+// 累加顺序与 golden 一致，因此与通用路径逐位相同而非近似。
 template <typename VALUE_T, typename OFFSET_T, uint32_t AXIS, uint32_t THREADS>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSingleReduce(
     __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const SimtDivT<OFFSET_T> nDims,
@@ -424,7 +410,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
     const DIV_T outDHW = static_cast<DIV_T>(outD) * static_cast<DIV_T>(outH) * static_cast<DIV_T>(outW);
     const DIV_T outHW = static_cast<DIV_T>(outH) * static_cast<DIV_T>(outW);
 
-    // Reducing-axis extents and the stride between its consecutive output points.
+    // 归约轴的长度，以及其相邻输出点之间的间距。
     const DIV_T inAxis = (AXIS == 0) ? inD : ((AXIS == 1) ? inH : inW);
     const DIV_T outAxis = (AXIS == 0) ? outD : ((AXIS == 1) ? outH : outW);
     const DIV_T outStride = (AXIS == 0) ? outHW : ((AXIS == 1) ? outW : static_cast<DIV_T>(1));
@@ -445,8 +431,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
         const DIV_T nc = Simt::UintDiv<DIV_T>(t2, magicInD, shiftInD);
         const DIV_T d = t2 - nc * static_cast<DIV_T>(inD);
 
-        // Each pass-through axis maps to exactly one output point; its forward
-        // window extent becomes a constant factor of the divisor.
+        // 每个直通轴只对应一个输出点，其窗口大小成为除数中的常量因子。
         DIV_T odFix = 0;
         DIV_T ohFix = 0;
         DIV_T owFix = 0;
@@ -470,7 +455,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
             degK *= (iw1 - iw0);
         }
 
-        // Base output offset with the two pass-through axes already resolved.
+        // 两个直通轴已解析完毕后的输出基址。
         const INDEX_T base = static_cast<INDEX_T>(nc) * static_cast<INDEX_T>(outDHW) +
                              static_cast<INDEX_T>(odFix) * static_cast<INDEX_T>(outHW) +
                              static_cast<INDEX_T>(ohFix) * static_cast<INDEX_T>(outW) +
@@ -512,11 +497,9 @@ __aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* 
         asc_vf_call<AdaptiveAvgPool3dGradNdhwc<VALUE_T, OFFSET_T, THREADS>>(
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if (outD > inD && outH <= inH && outW <= inW && inH % outH == 0 && inW % outW == 0) {
-        // Exactly one upsampling axis (D); H and W each divide evenly, which is
-        // what makes every input element map to a single output point on those
-        // axes, so the two inner loops of the general kernel collapse. Even
-        // division is required, not just out <= in: e.g. in=3,out=2 leaves the
-        // middle element straddling two output windows.
+        // 仅 D 轴上采样，H、W 整除故各自只映射到一个输出点，
+        // 通用 kernel 的两层内循环得以塌缩。判据必须是整除而非 out <= in，
+        // 否则输入元素可能跨越两个输出窗口，直通假设不成立。
         asc_vf_call<AdaptiveAvgPool3dGradSingleReduce<VALUE_T, OFFSET_T, 0, THREADS>>(
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if (outH > inH && outD <= inD && outW <= inW && inD % outD == 0 && inW % outW == 0) {

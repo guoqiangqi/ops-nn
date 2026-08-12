@@ -28,11 +28,8 @@ namespace AdaptiveAvgPool3dGradOp {
 #define TPL_INT32 1
 #define TPL_INT64 2
 
-// Per-block SIMT thread count, selected at compile time so each kernel's
-// LAUNCH_BOUND matches the width it is actually launched with. Passing a
-// runtime width to dim3() while LAUNCH_BOUND stayed at 1024 measured 27%
-// slower on the shapes that took the narrow path, so this has to be a
-// template dimension rather than a tiling field.
+// SIMT 每块线程数档位。不进 tilingKey，由 tiling 字段 threadMode 在 kernel 入口
+// 运行时分发；两种宽度各自实例化，保证 LAUNCH_BOUND 与 dim3() 一致。
 #define TPL_THREAD_512 0
 #define TPL_THREAD_1024 1
 
@@ -40,26 +37,22 @@ ASCENDC_TPL_ARGS_DECL(AdaptiveAvgPool3dGrad,
                       ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, ASCENDC_TPL_4_BW, ASCENDC_TPL_UI_LIST, TPL_SMALL_KERNEL,
                                             TPL_BIG_KERNEL, TPL_SIMT_KERNEL),
                       ASCENDC_TPL_DTYPE_DECL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
-                      ASCENDC_TPL_BOOL_DECL(IS_CHANNEL_LAST, 0, 1),
-                      ASCENDC_TPL_BOOL_DECL(THREAD_MODE, 0, 1));
+                      ASCENDC_TPL_BOOL_DECL(IS_CHANNEL_LAST, 0, 1));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                                      ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_BIG_KERNEL),
                                      ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
                                      ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0),
-                                     ASCENDC_TPL_BOOL_SEL(THREAD_MODE, TPL_THREAD_512),
                                      ASCENDC_TPL_TILING_STRUCT_SEL(AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35)),
                 ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                                      ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_SMALL_KERNEL),
                                      ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
                                      ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0),
-                                     ASCENDC_TPL_BOOL_SEL(THREAD_MODE, TPL_THREAD_512),
                                      ASCENDC_TPL_TILING_STRUCT_SEL(AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35)),
                 ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                                      ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_SIMT_KERNEL),
                                      ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
                                      ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0, 1),
-                                     ASCENDC_TPL_BOOL_SEL(THREAD_MODE, TPL_THREAD_512, TPL_THREAD_1024),
                                      ASCENDC_TPL_TILING_STRUCT_SEL(AdaptiveAvgPool3dGradTilingDataV35)));
 
 // 公共基础 tiling data
@@ -72,6 +65,9 @@ struct AdaptiveAvgPool3dGradTilingDataV35 {
     int64_t dOutDim = 0;
     int64_t hOutDim = 0;
     int64_t wOutDim = 0;
+    // SIMT 线程宽度档位（TPL_THREAD_512 / TPL_THREAD_1024）。
+    // 与 blockNum 同由 host 下发，避免 host/kernel 各算一遍启发式而不一致。
+    int64_t threadMode = 0;
 };
 
 // 小 kernel tiling data

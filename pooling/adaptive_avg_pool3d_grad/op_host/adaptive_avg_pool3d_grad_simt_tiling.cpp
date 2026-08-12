@@ -21,29 +21,13 @@ namespace optiling {
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
 static constexpr int64_t MAX_THREAD_NUM = 1024;
 static constexpr int64_t MIN_THREAD_NUM = 512;
-// Spatial extent of the full-resolution tensor at which the narrower block
-// starts winning. Above it each thread carries a heavy, widely scattered
-// gather and the narrow block cuts UB/cache contention; below it the launch is
-// latency-bound and needs the wider block. Measured over 169 shapes the split
-// picks the faster width 78.7% of the time and lands within 4.1% of a perfect
-// per-shape oracle, against +16.6% for always-1024. The optimum is flat from
-// 256 to 1536, so this is not tuned to the sample.
+// 空间尺寸阈值：低于此值时启动延迟占主导，需要宽 block；
+// 高于此值时每线程的 gather 较重，窄 block 可缓解 UB/cache 争抢。
 static constexpr int64_t SMALL_SPATIAL_THRESHOLD = 512;
-// Exception to the rule above. When the full-resolution tensor is only a handful
-// of points wide but each of those points accumulates a long run of gradients,
-// the wider block stops helping: the extra threads have no independent output
-// elements to work on (the element count is carried by NC, and consecutive
-// elements within one NC slice all gather from the same narrow region), so they
-// pile onto the same cache lines instead of adding parallelism, while each
-// thread still walks its own long reduction. Halving the block width cuts that
-// contention without costing occupancy, because the reduction depth already
-// keeps every thread busy.
-//
-// Both bounds have to be present. Narrow-and-shallow shapes (the common
-// outSpatial < 8 case, with a reduction volume of 1 or 2) are latency-bound and
-// still want the wider block, and deep reductions on wider tensors (outSpatial
-// in the hundreds) have enough independent elements that the wider block wins
-// again. Only the narrow-and-deep corner inverts.
+// 上述规则的例外：空间尺寸极小且每个输出点归约很深时，宽 block 的额外线程
+// 没有独立输出元素可做，只会挤占同一批 cache line，而归约深度已让线程足够忙，
+// 收窄宽度可减少争抢且不损失占用率。两个边界缺一不可：窄而浅仍受延迟约束，
+// 深归约但空间较大时独立元素足够，都仍需宽 block。
 static constexpr int64_t TINY_SPATIAL_THRESHOLD = 4;
 static constexpr int64_t DEEP_REDUCE_THRESHOLD = 64;
 const int64_t MAX_INT32 = 2147483647;
@@ -53,8 +37,7 @@ bool AdaptiveAvgPool3dGradTilingSimt::IsCapable() { return true; }
 int64_t AdaptiveAvgPool3dGradTilingSimt::GetSimtThreadNum() const
 {
     const int64_t outSpatial = inputData.dX * inputData.hX * inputData.wX;
-    // Gradient points accumulated per output element: the product of the
-    // per-axis upsampling ratios. Axes that do not upsample contribute 1.
+    // 每个输出元素累加的梯度点数：各轴上采样比的乘积，不上采样的轴记 1。
     const int64_t reduceD =
         (inputData.dGrad > inputData.dX) ? Ops::Base::CeilDiv(inputData.dGrad, inputData.dX) : 1;
     const int64_t reduceH =
@@ -80,6 +63,8 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::DoOpTiling()
     tilingData_->dOutDim = inputData.dGrad;
     tilingData_->hOutDim = inputData.hGrad;
     tilingData_->wOutDim = inputData.wGrad;
+    // 线程宽度随 shape 变化，但不进 tilingKey，改由 kernel 读该字段运行时分发。
+    tilingData_->threadMode = (GetSimtThreadNum() == MIN_THREAD_NUM) ? TPL_THREAD_512 : TPL_THREAD_1024;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -105,8 +90,7 @@ uint64_t AdaptiveAvgPool3dGradTilingSimt::GetTilingKey() const
                       NeedInt64(inputData.hX, inputData.hGrad) || NeedInt64(inputData.wX, inputData.wGrad));
     uint32_t idxDtype = needInt64 ? TPL_INT64 : TPL_INT32;
     uint32_t isChannelLast = (inputData.inputFormat == ge::Format::FORMAT_NDHWC) ? 1 : 0;
-    uint32_t threadMode = (GetSimtThreadNum() == MIN_THREAD_NUM) ? TPL_THREAD_512 : TPL_THREAD_1024;
-    return GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, idxDtype, isChannelLast, threadMode);
+    return GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, idxDtype, isChannelLast);
 }
 
 REGISTER_TILING_TEMPLATE("AdaptiveAvgPool3dGrad", AdaptiveAvgPool3dGradTilingSimt, 50);

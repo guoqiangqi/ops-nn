@@ -26,8 +26,26 @@
 using namespace AscendC;
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 using namespace AdaptiveAvgPool3dGradOp;
-template <uint64_t TEMPLATE_MODE = TPL_SMALL_KERNEL, uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_CHANNEL_LAST = 0,
-          uint64_t THREAD_MODE = TPL_THREAD_1024>
+
+// 按索引位宽实例化并运行 SIMT 模板。THREADS 为编译期常量，
+// 保证 kernel 的 LAUNCH_BOUND 与其 dim3() 一致。
+template <uint64_t INDEX_DTYPE, uint64_t IS_CHANNEL_LAST, uint32_t THREADS>
+__aicore__ inline void RunAdaptiveAvgPool3dGradSimt(TPipe* pipe,
+                                                    const AdaptiveAvgPool3dGradTilingDataV35* tilingData,
+                                                    GM_ADDR y_grad, GM_ADDR x_grad)
+{
+    if constexpr (INDEX_DTYPE == TPL_INT32) {
+        AdaptiveAvgPool3dGradSimt<DTYPE_X, int32_t, IS_CHANNEL_LAST, THREADS> op(pipe, tilingData);
+        op.Init(y_grad, x_grad);
+        op.Process();
+    } else if constexpr (INDEX_DTYPE == TPL_INT64) {
+        AdaptiveAvgPool3dGradSimt<DTYPE_X, int64_t, IS_CHANNEL_LAST, THREADS> op(pipe, tilingData);
+        op.Init(y_grad, x_grad);
+        op.Process();
+    }
+}
+
+template <uint64_t TEMPLATE_MODE = TPL_SMALL_KERNEL, uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_CHANNEL_LAST = 0>
 __global__ __aicore__ void adaptive_avg_pool3d_grad(GM_ADDR y_grad, GM_ADDR x, GM_ADDR x_grad, GM_ADDR workspace,
                                                     GM_ADDR tiling)
 {
@@ -37,19 +55,13 @@ __global__ __aicore__ void adaptive_avg_pool3d_grad(GM_ADDR y_grad, GM_ADDR x, G
     TPipe pipe;
     REGISTER_TILING_DEFAULT(AdaptiveAvgPool3dGradTilingDataV35);
     if constexpr (TEMPLATE_MODE == TPL_SIMT_KERNEL) {
-        // The launch width is a compile-time constant so that each instantiation's
-        // LAUNCH_BOUND matches the width it is launched with; see TPL_THREAD_* in
-        // adaptive_avg_pool3d_grad_struct.h.
-        constexpr uint32_t SIMT_THREADS = (THREAD_MODE == TPL_THREAD_512) ? 512U : 1024U;
         GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dGradTilingDataV35, tilingData, tiling);
-        if constexpr (INDEX_DTYPE == TPL_INT32) {
-            AdaptiveAvgPool3dGradSimt<DTYPE_X, int32_t, IS_CHANNEL_LAST, SIMT_THREADS> op(&pipe, &tilingData);
-            op.Init(y_grad, x_grad);
-            op.Process();
-        } else if constexpr (INDEX_DTYPE == TPL_INT64) {
-            AdaptiveAvgPool3dGradSimt<DTYPE_X, int64_t, IS_CHANNEL_LAST, SIMT_THREADS> op(&pipe, &tilingData);
-            op.Init(y_grad, x_grad);
-            op.Process();
+        // 线程宽度按 tiling 下发的档位运行时二选一：两个分支各自实例化，
+        // 各自的 LAUNCH_BOUND 与 dim3() 相同，因此无需占用 tilingKey 维度。
+        if (tilingData.threadMode == TPL_THREAD_512) {
+            RunAdaptiveAvgPool3dGradSimt<INDEX_DTYPE, IS_CHANNEL_LAST, 512U>(&pipe, &tilingData, y_grad, x_grad);
+        } else {
+            RunAdaptiveAvgPool3dGradSimt<INDEX_DTYPE, IS_CHANNEL_LAST, 1024U>(&pipe, &tilingData, y_grad, x_grad);
         }
     } else if constexpr (TEMPLATE_MODE == TPL_BIG_KERNEL && IS_CHANNEL_LAST == 0) {
         GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35, tilingData, tiling);
