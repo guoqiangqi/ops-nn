@@ -9,6 +9,8 @@
  */
 #ifndef OPP_SWIGLU_GROUP_GRAD_REGBASE_H
 #define OPP_SWIGLU_GROUP_GRAD_REGBASE_H
+#include <cfloat>
+
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "op_kernel/platform_util.h"
@@ -435,10 +437,19 @@ __simd_callee__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT,
     RegTensor<float>& gate, RegTensor<float>& sigmoid, RegTensor<float>& zeros, MaskReg& activeMask)
 {
     MaskReg negInfMask;
+    MaskReg belowPositiveMinMask;
+    MaskReg negativeNormalMask;
     RegTensor<float> rawSilu;
+    RegTensor<float> positiveSideFlushedSilu;
+    RegTensor<float> flushedSilu;
     CompareScalar<float, CMPMODE::EQ>(negInfMask, gate, -__builtin_inff(), activeMask);
     Mul(rawSilu, gate, sigmoid, activeMask);
-    Select<float>(gate, zeros, rawSilu, negInfMask);
+    // Align the intermediate f = gate * sigmoid with the hardware/golden FTZ semantics.
+    CompareScalar<float, CMPMODE::LT>(belowPositiveMinMask, rawSilu, FLT_MIN, activeMask);
+    Select<float>(positiveSideFlushedSilu, zeros, rawSilu, belowPositiveMinMask);
+    CompareScalar<float, CMPMODE::LE>(negativeNormalMask, rawSilu, -FLT_MIN, activeMask);
+    Select<float>(flushedSilu, rawSilu, positiveSideFlushedSilu, negativeNormalMask);
+    Select<float>(gate, zeros, flushedSilu, negInfMask);
 }
 
 template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
@@ -1565,8 +1576,17 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                 }
                 validChunkCount++;
             }
-            gradWeightAddress_[rowIndex] =
-                NumpyPairwiseSum(gradWeightPartialsAddress, validChunkCount);
+            float gradWeightValue = NumpyPairwiseSum(gradWeightPartialsAddress, validChunkCount);
+            LocalTensor<float> gradWeightLocal = gradXQueue_.AllocTensor<float>();
+            __ubuf__ float* gradWeightAddress = (__ubuf__ float*)gradWeightLocal.GetPhyAddr();
+            *gradWeightAddress = gradWeightValue;
+            SynchronizeScalarToMte3();
+            gradXQueue_.EnQue(gradWeightLocal);
+            LocalTensor<float> gradWeightOutputLocal = gradXQueue_.DeQue<float>();
+            DataCopyExtParams gradWeightCopyParams = {
+                1, static_cast<uint32_t>(FP32_ELEMENT_BYTES), 0, 0, 0};
+            DataCopyPad(gradWeightGlobal_[rowIndex], gradWeightOutputLocal, gradWeightCopyParams);
+            gradXQueue_.FreeTensor(gradWeightOutputLocal);
         }
     }
 }
