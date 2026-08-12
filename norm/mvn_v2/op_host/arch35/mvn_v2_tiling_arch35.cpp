@@ -18,6 +18,8 @@
 #include "register/op_def_registry.h"
 #include "log/log.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "op_common/op_host/util/math_util.h"
+#include "op_host/tiling_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "graph/types.h"
 #include "graph/utils/type_utils.h"
@@ -27,15 +29,23 @@
 #include "mvn_v2_tiling_arch35.h"
 
 #include <algorithm>
-#include <cstring>
 #include <vector>
 
+using Ops::Base::CeilAlign;
+using Ops::Base::CeilDiv;
+using Ops::Base::FloorAlign;
+
 namespace optiling {
+constexpr size_t INPUT_X_INDEX = 0;
+constexpr size_t OUTPUT_Y_INDEX = 0;
+constexpr size_t ATTR_EPS_INDEX = 0;
+constexpr size_t ATTR_AXES_INDEX = 1;
+constexpr int32_t MIN_INPUT_RANK = 1;
+constexpr double DEFAULT_EPS = 1.0e-9;
+constexpr int64_t VECTOR_SIZE = 256;
+
 namespace mvn_v2_host {
 
-inline int64_t CeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
-inline int64_t CeilAlign(int64_t v, int64_t f) { return CeilDiv(v, f) * f; }
-inline int64_t FloorAlign(int64_t v, int64_t f) { return (v / f) * f; }
 inline int64_t ElemBytes(ge::DataType dt) { return (dt == ge::DT_FLOAT) ? 4 : 2; }
 
 inline int32_t LastAIdx(int32_t axisNum) { return ((axisNum - 1) / 2) * 2; }
@@ -50,29 +60,11 @@ constexpr int32_t N_PRE_PARALLEL = 0;
 constexpr int32_t N_OUT = 1;
 constexpr int32_t N_POST_EXTRA = 0;
 
-int32_t ClassifyEmptyTensor(const int64_t shape[4], const int64_t* axes, int32_t axesCount)
+void FuseAxisFourSteps(const int64_t* shape, int32_t rank, const int64_t* axes, int32_t axesCount, FuseResult& out)
 {
-    bool isR[4] = {false, false, false, false};
+    bool isR[MAX_INPUT_RANK] = {false};
     for (int32_t i = 0; i < axesCount; ++i) {
-        if (axes[i] >= 0 && axes[i] < 4)
-            isR[axes[i]] = true;
-    }
-    for (int d = 0; d < 4; ++d) {
-        if (!isR[d] && shape[d] == 0)
-            return 1;
-    }
-    for (int d = 0; d < 4; ++d) {
-        if (isR[d] && shape[d] == 0)
-            return 2;
-    }
-    return 0;
-}
-
-void FuseAxisFourSteps(const int64_t shape[4], const int64_t* axes, int32_t axesCount, FuseResult& out)
-{
-    bool isR[4] = {false, false, false, false};
-    for (int32_t i = 0; i < axesCount; ++i) {
-        if (axes[i] >= 0 && axes[i] < 4)
+        if (axes[i] >= 0 && axes[i] < rank)
             isR[axes[i]] = true;
     }
 
@@ -82,7 +74,7 @@ void FuseAxisFourSteps(const int64_t shape[4], const int64_t* axes, int32_t axes
     };
 
     std::vector<RawAxis> dropped;
-    for (int d = 0; d < 4; ++d) {
+    for (int d = 0; d < rank; ++d) {
         if (shape[d] != 1)
             dropped.push_back({shape[d], isR[d]});
     }
@@ -126,6 +118,28 @@ void FuseAxisFourSteps(const int64_t shape[4], const int64_t* axes, int32_t axes
     out.isTailR = (out.axisNum % 2 == 0) ? 1 : 0;
 }
 
+void ComputeASplit(const FuseResult& pat, int32_t aLast, int64_t atmp, int64_t blockSizeElem, UbSplitResult& out)
+{
+    int64_t innerAProd = 1;
+    int64_t innerAProdAlign = 1;
+    int32_t splitAxis = aLast;
+    while (pat.axisShape[splitAxis] * innerAProdAlign < atmp && HasOuterA(splitAxis)) {
+        if (splitAxis == aLast && !pat.isTailR) {
+            innerAProdAlign *= CeilAlign(pat.axisShape[splitAxis], blockSizeElem);
+        } else {
+            innerAProdAlign *= pat.axisShape[splitAxis];
+        }
+        innerAProd *= pat.axisShape[splitAxis];
+        splitAxis -= 2;
+    }
+    const int64_t aUbFactor = std::min(CeilDiv(atmp, innerAProdAlign), pat.axisShape[splitAxis]);
+    out.aSplitAxisIdx = splitAxis;
+    out.aUbFactor = aUbFactor;
+    out.aUbFactorAlign = (splitAxis == aLast && !pat.isTailR) ? CeilAlign(aUbFactor, blockSizeElem) : aUbFactor;
+    out.innerAProd = innerAProd;
+    out.innerAProdAlign = innerAProdAlign;
+}
+
 void ComputeUbSplit(const FuseResult& pat, ge::DataType dtype, int32_t coreNum, int64_t ubSize, int64_t blockSize,
                     int64_t cacheLineSize, UbSplitResult& out)
 {
@@ -140,36 +154,15 @@ void ComputeUbSplit(const FuseResult& pat, ge::DataType dtype, int32_t coreNum, 
     for (int k = 0; k < pat.axisNum; k += 2)
         totalA *= pat.axisShape[k];
 
-    auto climbA = [&](int64_t atmp) {
-        int64_t innerAProd = 1, innerAProdAlign = 1;
-        int32_t s = aLast;
-        while (pat.axisShape[s] * innerAProdAlign < atmp && HasOuterA(s)) {
-            if (s == aLast && !pat.isTailR) {
-                innerAProdAlign *= CeilAlign(pat.axisShape[s], bsElem);
-            } else {
-                innerAProdAlign *= pat.axisShape[s];
-            }
-            innerAProd *= pat.axisShape[s];
-            s -= 2;
-        }
-        int64_t aUbFactor = std::min(CeilDiv(atmp, innerAProdAlign), pat.axisShape[s]);
-        int64_t aUbFactorAlign = (s == aLast && !pat.isTailR) ? CeilAlign(aUbFactor, bsElem) : aUbFactor;
-        out.aSplitAxisIdx = s;
-        out.aUbFactor = aUbFactor;
-        out.aUbFactorAlign = aUbFactorAlign;
-        out.innerAProd = innerAProd;
-        out.innerAProdAlign = innerAProdAlign;
-    };
-
     int64_t atmp;
     if (pat.isTailR) {
-        atmp = std::min(maxInnerA, CeilDiv(totalA, coreNum));
+        atmp = std::min(maxInnerA, CeilDiv(totalA, static_cast<int64_t>(coreNum)));
     } else {
         atmp = maxInnerA;
     }
     if (atmp < 1)
         atmp = 1;
-    climbA(atmp);
+    ComputeASplit(pat, aLast, atmp, bsElem, out);
 
     int64_t aUnit = out.aUbFactorAlign * out.innerAProdAlign;
     int64_t aOnlyBytes = (N_OUT + N_POST_EXTRA) * aUnit * eb;
@@ -203,7 +196,7 @@ void ComputeUbSplit(const FuseResult& pat, ge::DataType dtype, int32_t coreNum, 
         int64_t atmpNew = ubAvailable / coeff;
         atmpNew = std::min(atmpNew, CACHE_BUF_UB / static_cast<int64_t>(sizeof(float)));
         if (atmpNew > atmp)
-            climbA(atmpNew);
+            ComputeASplit(pat, aLast, atmpNew, bsElem, out);
     }
 }
 
@@ -253,10 +246,10 @@ float ComputeInvRTotal(const FuseResult& pat)
     return 1.0f / static_cast<float>(rTotal);
 }
 
-int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MvnV2TilingData& out)
+int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
 {
     FuseResult pat;
-    FuseAxisFourSteps(in.shape, in.axes, in.axesCount, pat);
+    FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
 
     UbSplitResult sp;
     ComputeUbSplit(pat, in.dtype, in.coreNum, in.ubSize, in.blockSize, in.cacheLineSize, sp);
@@ -315,10 +308,10 @@ int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MvnV2TilingData& out)
     return 0;
 }
 
-int32_t ComputeBranch1Tiling(const Mvnv2TilingInputs& in, MvnV2TilingData& out)
+int32_t ComputeBranch1Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
 {
     FuseResult pat;
-    FuseAxisFourSteps(in.shape, in.axes, in.axesCount, pat);
+    FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
 
     UbSplitResult sp;
     ComputeUbSplit(pat, in.dtype, in.coreNum, in.ubSize, in.blockSize, in.cacheLineSize, sp);
@@ -377,79 +370,10 @@ int32_t ComputeBranch1Tiling(const Mvnv2TilingInputs& in, MvnV2TilingData& out)
     return 0;
 }
 
-int32_t ComputeBranch2Tiling(const Mvnv2TilingInputs& in, MvnV2TilingData& out)
-{
-    std::memset(&out, 0, sizeof(out));
-
-    int32_t kind = ClassifyEmptyTensor(in.shape, in.axes, in.axesCount);
-
-    out.eps = static_cast<float>(in.eps);
-    out.invRTotal = 0.0f;
-    out.rGroupCnt = 0;
-
-    if (kind == 1) {
-        out.usedCoreNum = 0;
-        out.axisNum = 0;
-        return 0;
-    }
-
-    bool isR[4] = {false, false, false, false};
-    for (int32_t i = 0; i < in.axesCount; ++i) {
-        if (in.axes[i] >= 0 && in.axes[i] < 4)
-            isR[in.axes[i]] = true;
-    }
-
-    int64_t aTotal = 1;
-    for (int d = 0; d < 4; ++d) {
-        if (!isR[d])
-            aTotal *= in.shape[d];
-    }
-    if (aTotal < 1)
-        aTotal = 1;
-
-    const int64_t eb = ElemBytes(in.dtype);
-
-    constexpr int64_t MAX_SINGLE_UB_BYTES = 65536;
-    constexpr int64_t N_OUT = 1;
-    constexpr int64_t N_TMP = 0;
-    const int64_t bytes_per_chunk_unit = N_OUT * eb + N_TMP * static_cast<int64_t>(sizeof(float));
-    const int64_t per_chunk_elems_natural = in.ubSize / bytes_per_chunk_unit;
-    const int64_t max_buf_dtype_size = (N_TMP > 0) ? std::max(eb, static_cast<int64_t>(sizeof(float))) : eb;
-    const int64_t per_chunk_elems_by_64KB = MAX_SINGLE_UB_BYTES / max_buf_dtype_size;
-    const int64_t max_ub_factor = std::min(per_chunk_elems_natural, per_chunk_elems_by_64KB);
-
-    constexpr int64_t MIN_A_PER_CORE_BYTES = 4096;
-    const int64_t min_a_per_core = CeilDiv(MIN_A_PER_CORE_BYTES, eb);
-    const int64_t prefer_multi = CeilDiv(aTotal, in.coreNum);
-    int64_t aUbFactor = std::min(std::max(min_a_per_core, prefer_multi), max_ub_factor);
-    aUbFactor = std::min(aUbFactor, aTotal);
-    if (aUbFactor < 1)
-        aUbFactor = 1;
-
-    const int64_t aLoopCntTotal = CeilDiv(aTotal, aUbFactor);
-    const int64_t aSmallCoreLoopCnt = aLoopCntTotal / in.coreNum;
-    const int64_t aBigCoreCnt = aLoopCntTotal % in.coreNum;
-    const int64_t aBigCoreLoopCnt = aSmallCoreLoopCnt + (aBigCoreCnt > 0 ? 1 : 0);
-    const int32_t usedCoreNum = (aSmallCoreLoopCnt > 0) ? in.coreNum : static_cast<int32_t>(aBigCoreCnt);
-
-    const int64_t postReduceUbSize = CeilAlign(aUbFactor * eb, in.blockSize);
-
-    out.axisNum = 0;
-    out.axisShape[0] = aTotal;
-    out.aUbFactor = aUbFactor;
-    out.aBigCoreCnt = static_cast<int32_t>(aBigCoreCnt);
-    out.aBigCoreLoopCnt = aBigCoreLoopCnt;
-    out.aSmallCoreLoopCnt = aSmallCoreLoopCnt;
-    out.usedCoreNum = usedCoreNum;
-    out.postReduceUbSize = postReduceUbSize;
-    out.tmpBufUbSize = 0;
-    return 0;
-}
-
-int32_t ComputeBranch3Tiling(const Mvnv2TilingInputs& in, MvnV2TilingData& out)
+int32_t ComputeBranch3Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
 {
     FuseResult pat;
-    FuseAxisFourSteps(in.shape, in.axes, in.axesCount, pat);
+    FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
 
     UbSplitResult sp;
     ComputeUbSplit(pat, in.dtype, in.coreNum, in.ubSize, in.blockSize, in.cacheLineSize, sp);
@@ -458,7 +382,7 @@ int32_t ComputeBranch3Tiling(const Mvnv2TilingInputs& in, MvnV2TilingData& out)
     ComputeMulticore(pat, sp, in.coreNum, mc);
 
     const int64_t totalOuter = mc.aLoopCntTotal * mc.rLoopCntTotal;
-    int64_t perCoreNum = CeilDiv(totalOuter, in.coreNum);
+    int64_t perCoreNum = CeilDiv(totalOuter, static_cast<int64_t>(in.coreNum));
     if (perCoreNum < 1)
         perCoreNum = 1;
     int64_t numBlocks = CeilDiv(totalOuter, perCoreNum);
@@ -532,10 +456,10 @@ int32_t ComputeBranch3Tiling(const Mvnv2TilingInputs& in, MvnV2TilingData& out)
     return 0;
 }
 
-int32_t ComputeBranch4Tiling(const Mvnv2TilingInputs& in, MvnV2TilingData& out)
+int32_t ComputeBranch4Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
 {
     FuseResult pat;
-    FuseAxisFourSteps(in.shape, in.axes, in.axesCount, pat);
+    FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
 
     UbSplitResult sp;
     ComputeUbSplit(pat, in.dtype, in.coreNum, in.ubSize, in.blockSize, in.cacheLineSize, sp);
@@ -544,7 +468,7 @@ int32_t ComputeBranch4Tiling(const Mvnv2TilingInputs& in, MvnV2TilingData& out)
     ComputeMulticore(pat, sp, in.coreNum, mc);
 
     const int64_t totalOuter = mc.aLoopCntTotal * mc.rLoopCntTotal;
-    int64_t perCoreNum = CeilDiv(totalOuter, in.coreNum);
+    int64_t perCoreNum = CeilDiv(totalOuter, static_cast<int64_t>(in.coreNum));
     if (perCoreNum < 1)
         perCoreNum = 1;
     int64_t numBlocks = CeilDiv(totalOuter, perCoreNum);
@@ -620,62 +544,89 @@ int32_t ComputeBranch4Tiling(const Mvnv2TilingInputs& in, MvnV2TilingData& out)
 
 } // namespace mvn_v2_host
 
-static ge::graphStatus ReadXShape(gert::TilingContext* ctx, int64_t shape[4])
+static ge::graphStatus ReadXShape(gert::TilingContext* ctx, int64_t shape[MAX_INPUT_RANK], int32_t& rank)
 {
-    auto* xShape = ctx->GetInputShape(0);
+    auto* xShape = ctx->GetInputShape(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(ctx, xShape);
-    gert::Shape s = xShape->GetStorageShape();
-    if (s.GetDimNum() != 4) {
-        OP_LOGE(ctx->GetNodeName(), "mvn_v2 expects 4-D NCHW input, got rank %zu", s.GetDimNum());
-        return ge::GRAPH_FAILED;
-    }
-    for (size_t d = 0; d < 4; ++d)
+    const gert::Shape& s = xShape->GetStorageShape();
+    const size_t dimNum = s.GetDimNum();
+    OP_CHECK_IF(dimNum < MIN_INPUT_RANK || dimNum > MAX_INPUT_RANK,
+                OP_LOGE(ctx->GetNodeName(), "MVNV2 expects 1-D to 8-D input, got rank %zu.", dimNum),
+                return ge::GRAPH_FAILED);
+    rank = static_cast<int32_t>(dimNum);
+    for (int32_t d = 0; d < rank; ++d) {
+        OP_CHECK_IF(s.GetDim(d) < 0,
+                    OP_LOGE(ctx->GetNodeName(), "MVNV2: input dim[%d]=%ld must be non-negative.", d, s.GetDim(d)),
+                    return ge::GRAPH_FAILED);
         shape[d] = s.GetDim(d);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingFuncMvnV2(gert::TilingContext* context)
+class MVNV2Tiling {
+public:
+    explicit MVNV2Tiling(gert::TilingContext* context) : context_(context) {}
+    ge::graphStatus Run();
+
+private:
+    gert::TilingContext* context_;
+};
+
+ge::graphStatus MVNV2Tiling::Run()
 {
+    gert::TilingContext* context = context_;
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ap = platform_ascendc::PlatformAscendC(platformInfo);
     int32_t coreNum = static_cast<int32_t>(ap.GetCoreNumAiv());
     uint64_t ubSize = 0;
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    OP_CHECK_IF(
+        coreNum <= 0 || ubSize == 0,
+        OP_LOGE(context->GetNodeName(), "MVNV2: invalid platform info, coreNum=%d, ubSize=%lu.", coreNum, ubSize),
+        return ge::GRAPH_FAILED);
+    const int64_t blockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context));
+    const int64_t cacheLineSize = static_cast<int64_t>(Ops::Base::GetCacheLineSize(context));
+    OP_CHECK_IF(
+        blockSize <= 0 || cacheLineSize <= 0,
+        OP_LOGE(context->GetNodeName(), "MVNV2: invalid blockSize=%ld or cacheLineSize=%ld.", blockSize, cacheLineSize),
+        return ge::GRAPH_FAILED);
 
-    int64_t shape[4] = {0, 0, 0, 0};
-    if (ReadXShape(context, shape) != ge::GRAPH_SUCCESS)
+    int64_t shape[MAX_INPUT_RANK] = {0};
+    int32_t rank = 0;
+    if (ReadXShape(context, shape, rank) != ge::GRAPH_SUCCESS)
         return ge::GRAPH_FAILED;
-    auto* inputDesc = context->GetInputDesc(0);
+    auto* inputDesc = context->GetInputDesc(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dtype = inputDesc->GetDataType();
     OP_CHECK_IF(
         dtype != ge::DT_FLOAT16 && dtype != ge::DT_FLOAT,
-        OP_LOGE(context->GetNodeName(), "MvnV2: input dtype %s is not supported, only support FLOAT16 and FLOAT.",
+        OP_LOGE(context->GetNodeName(), "MVNV2: input dtype %s is not supported, only support FLOAT16 and FLOAT.",
                 ge::TypeUtils::DataTypeToSerialString(dtype).c_str()),
         return ge::GRAPH_FAILED);
-    auto* outputDesc = context->GetOutputDesc(0);
+    auto* outputDesc = context->GetOutputDesc(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
     OP_CHECK_IF(outputDesc->GetDataType() != dtype,
-                OP_LOGE(context->GetNodeName(), "MvnV2: output dtype %s must equal input dtype %s.",
+                OP_LOGE(context->GetNodeName(), "MVNV2: output dtype %s must equal input dtype %s.",
                         ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str(),
                         ge::TypeUtils::DataTypeToSerialString(dtype).c_str()),
                 return ge::GRAPH_FAILED);
     ge::Format inputFormat = inputDesc->GetStorageFormat();
     OP_CHECK_IF(inputFormat != ge::FORMAT_ND,
-                OP_LOGE(context->GetNodeName(), "MvnV2: input format %s must be FORMAT_ND.",
+                OP_LOGE(context->GetNodeName(), "MVNV2: input format %s must be FORMAT_ND.",
                         ge::TypeUtils::FormatToSerialString(inputFormat).c_str()),
                 return ge::GRAPH_FAILED);
 
-    double eps = 1.0e-9;
+    double eps = DEFAULT_EPS;
     std::vector<int64_t> axesVec;
+    const std::vector<int64_t> defaultAxes = {0, 2, 3};
     const auto* attrs = context->GetAttrs();
     bool axesAttrPresent = false;
     if (attrs != nullptr) {
-        const float* epsPtr = attrs->GetAttrPointer<float>(0);
+        const float* epsPtr = attrs->GetAttrPointer<float>(ATTR_EPS_INDEX);
         if (epsPtr != nullptr)
             eps = static_cast<double>(*epsPtr);
-        const auto* axesArr = attrs->GetListInt(1);
+        const auto* axesArr = attrs->GetListInt(ATTR_AXES_INDEX);
         if (axesArr != nullptr) {
             axesAttrPresent = true;
             const int64_t* data = axesArr->GetData();
@@ -685,69 +636,63 @@ static ge::graphStatus TilingFuncMvnV2(gert::TilingContext* context)
         }
     }
     if (axesVec.empty() && !axesAttrPresent) {
-        axesVec = {0, 2, 3};
+        axesVec = defaultAxes;
     }
-    OP_CHECK_IF(eps < 0.0, OP_LOGE(context->GetNodeName(), "MvnV2: eps must be >= 0, got %g.", eps),
+    if (rank < MVN_V2_RANK_4 && axesVec == defaultAxes) {
+        axesVec.erase(std::remove_if(axesVec.begin(), axesVec.end(), [rank](int64_t axis) { return axis >= rank; }),
+                      axesVec.end());
+    }
+    OP_CHECK_IF(eps < 0.0, OP_LOGE(context->GetNodeName(), "MVNV2: eps must be >= 0, got %g.", eps),
                 return ge::GRAPH_FAILED);
     for (size_t i = 0; i < axesVec.size(); ++i) {
-        OP_CHECK_IF(axesVec[i] < 0 || axesVec[i] >= 4,
-                    OP_LOGE(context->GetNodeName(), "MvnV2: axes[%zu]=%ld out of range [0, 4).", i, axesVec[i]),
+        OP_CHECK_IF(axesVec[i] < 0 || axesVec[i] >= rank,
+                    OP_LOGE(context->GetNodeName(), "MVNV2: axes[%zu]=%ld out of range [0, %d).", i, axesVec[i], rank),
                     return ge::GRAPH_FAILED);
     }
 
-    int64_t totalElems = shape[0] * shape[1] * shape[2] * shape[3];
-    if (totalElems == 0) {
-        auto* td = context->GetTilingData<MvnV2TilingData>();
+    bool isEmpty = false;
+    for (int32_t i = 0; i < rank; ++i)
+        isEmpty = isEmpty || shape[i] == 0;
+    if (isEmpty) {
+        auto* td = context->GetTilingData<MVNV2TilingData>();
         OP_CHECK_NULL_WITH_CONTEXT(context, td);
-        mvn_v2_host::Mvnv2TilingInputs emptyIn{};
-        for (int i = 0; i < 4; ++i)
-            emptyIn.shape[i] = shape[i];
-        emptyIn.axes = axesVec.data();
-        emptyIn.axesCount = static_cast<int32_t>(axesVec.size());
-        emptyIn.dtype = dtype;
-        emptyIn.coreNum = coreNum;
-        emptyIn.ubSize = static_cast<int64_t>(ubSize);
-        emptyIn.blockSize = 32;
-        emptyIn.cacheLineSize = 512;
-        emptyIn.vectorSize = 256;
-        emptyIn.eps = eps;
-        if (mvn_v2_host::ComputeBranch2Tiling(emptyIn, *td) != 0) {
-            OP_LOGE(context->GetNodeName(), "ComputeBranch2Tiling failed (empty tensor)");
-            return ge::GRAPH_FAILED;
+        *td = MVNV2TilingData{};
+        td->eps = static_cast<float>(eps);
+        if (rank <= MVN_V2_RANK_4) {
+            context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_4));
+        } else {
+            context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_8));
         }
-        uint32_t blockDim = (td->usedCoreNum > 0) ? static_cast<uint32_t>(td->usedCoreNum) : 1;
-        context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_4));
-        context->SetBlockDim(blockDim);
+        context->SetBlockDim(1);
         size_t* ws = context->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context, ws);
         ws[0] = static_cast<size_t>(ap.GetLibApiWorkSpaceSize());
-        OP_LOGI(context->GetNodeName(),
-                "Mvnv2Tiling(empty): shape=[%ld,%ld,%ld,%ld] usedCoreNum=%d "
-                "aTotal=%ld aUbFactor=%ld blockDim=%u",
-                shape[0], shape[1], shape[2], shape[3], td->usedCoreNum, td->axisShape[0], td->aUbFactor, blockDim);
+        OP_LOGI(context->GetNodeName(), "MVNV2 tiling: empty input, rank=%d.", rank);
         return ge::GRAPH_SUCCESS;
     }
 
     mvn_v2_host::Mvnv2TilingInputs in{};
-    for (int i = 0; i < 4; ++i)
+    for (int32_t i = 0; i < rank; ++i)
         in.shape[i] = shape[i];
+    in.rank = rank;
     in.axes = axesVec.data();
     in.axesCount = static_cast<int32_t>(axesVec.size());
     in.dtype = dtype;
     in.coreNum = coreNum;
     in.ubSize = static_cast<int64_t>(ubSize);
-    in.blockSize = 32;
-    in.cacheLineSize = 512;
-    in.vectorSize = 256;
+    in.blockSize = blockSize;
+    in.cacheLineSize = cacheLineSize;
+    in.vectorSize = VECTOR_SIZE;
     in.eps = eps;
 
-    auto* td = context->GetTilingData<MvnV2TilingData>();
+    auto* td = context->GetTilingData<MVNV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, td);
 
     mvn_v2_host::FuseResult fuse;
-    mvn_v2_host::FuseAxisFourSteps(shape, axesVec.data(), static_cast<int32_t>(axesVec.size()), fuse);
+    mvn_v2_host::FuseAxisFourSteps(shape, rank, axesVec.data(), static_cast<int32_t>(axesVec.size()), fuse);
 
     mvn_v2_host::UbSplitResult sp;
-    mvn_v2_host::ComputeUbSplit(fuse, dtype, coreNum, static_cast<int64_t>(ubSize), 32, 512, sp);
+    mvn_v2_host::ComputeUbSplit(fuse, dtype, coreNum, static_cast<int64_t>(ubSize), blockSize, cacheLineSize, sp);
     mvn_v2_host::MulticoreResult mc;
     mvn_v2_host::ComputeMulticore(fuse, sp, coreNum, mc);
     bool useGroup = (mvn_v2_host::ShouldUseGroup(mc.aLoopCntTotal, mc.rLoopCntTotal, coreNum) == 1);
@@ -768,9 +713,14 @@ static ge::graphStatus TilingFuncMvnV2(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_4));
+    if (rank <= MVN_V2_RANK_4) {
+        context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_4));
+    } else {
+        context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_8));
+    }
 
     size_t* ws = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
     if (useGroup) {
         context->SetScheduleMode(1);
         context->SetBlockDim(static_cast<uint32_t>(td->usedCoreNum));
@@ -781,12 +731,11 @@ static ge::graphStatus TilingFuncMvnV2(gert::TilingContext* context)
         size_t usrWs = static_cast<size_t>(td->rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float);
         ws[0] = sysWs + usrWs;
         OP_LOGI(context->GetNodeName(),
-                "Mvnv2Tiling(group-tail-%c): shape=[%ld,%ld,%ld,%ld] axes=%zu dtype=%d eps=%g "
+                "MVNV2 tiling(group-tail-%c): rank=%d axes=%zu dtype=%d eps=%g "
                 "coreNum=%d axisNum=%d aLoopCnt=%ld rLoopCnt=%ld rGroupCnt=%ld aTotal=%ld "
                 "usedCoreNum=%d usrWs=%zu",
-                fuse.isTailR ? 'R' : 'A', shape[0], shape[1], shape[2], shape[3], axesVec.size(), (int)dtype, eps,
-                coreNum, td->axisNum, td->aLoopCntTotal, td->rLoopCntTotal, td->rGroupCnt, aTotal, td->usedCoreNum,
-                usrWs);
+                fuse.isTailR ? 'R' : 'A', rank, axesVec.size(), static_cast<int>(dtype), eps, coreNum, td->axisNum,
+                td->aLoopCntTotal, td->rLoopCntTotal, td->rGroupCnt, aTotal, td->usedCoreNum, usrWs);
     } else {
         int64_t realGroups = 1;
         for (int i = 0; i < td->axisNum; i += 2)
@@ -798,28 +747,34 @@ static ge::graphStatus TilingFuncMvnV2(gert::TilingContext* context)
         context->SetBlockDim(static_cast<uint32_t>(td->usedCoreNum));
         ws[0] = static_cast<size_t>(ap.GetLibApiWorkSpaceSize());
         OP_LOGI(context->GetNodeName(),
-                "Mvnv2Tiling: shape=[%ld,%ld,%ld,%ld] axes=%zu dtype=%d eps=%g coreNum=%d "
+                "MVNV2 tiling: rank=%d axes=%zu dtype=%d eps=%g coreNum=%d "
                 "axisNum=%d realGroups=%ld usedCoreNum=%d rUbFactor=%ld rLoopCnt=%ld",
-                shape[0], shape[1], shape[2], shape[3], axesVec.size(), (int)dtype, eps, coreNum, td->axisNum,
-                realGroups, td->usedCoreNum, td->rUbFactor,
+                rank, axesVec.size(), static_cast<int>(dtype), eps, coreNum, td->axisNum, realGroups, td->usedCoreNum,
+                td->rUbFactor,
                 (td->rUbFactor > 0) ? (td->axisShape[td->axisNum - 1] + td->rUbFactor - 1) / td->rUbFactor : 0);
     }
 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepareForMvnV2(gert::TilingParseContext* context)
+static ge::graphStatus TilingFuncMVNV2(gert::TilingContext* context)
 {
-    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
-    auto compileInfo = context->GetCompiledInfo<MvnV2CompileInfo>();
+    MVNV2Tiling tiling(context);
+    return tiling.Run();
+}
+
+static ge::graphStatus TilingPrepareForMVNV2(gert::TilingParseContext* context)
+{
+    auto* platformInfo = context->GetPlatformInfo();
+    auto* compileInfo = context->GetCompiledInfo<MVNV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    auto ap = platform_ascendc::PlatformAscendC(platformInfo);
-    compileInfo->coreNum = ap.GetCoreNumAiv();
-    ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
+    auto platform = platform_ascendc::PlatformAscendC(platformInfo);
+    compileInfo->coreNum = platform.GetCoreNumAiv();
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(MvnV2).Tiling(TilingFuncMvnV2).TilingParse<MvnV2CompileInfo>(TilingPrepareForMvnV2);
+IMPL_OP_OPTILING(MVNV2).Tiling(TilingFuncMVNV2).TilingParse<MVNV2CompileInfo>(TilingPrepareForMVNV2);
 
 } // namespace optiling
