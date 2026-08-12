@@ -9,8 +9,9 @@
  */
 
 /* !
- * \file fused_matmul_v2_batch_asw_basic_tiling.h
- * \brief FusedMatMulV2 adaptation of the fused BMM ASW basic tiling.
+ * \file fused_matmul_with_scale_add_batch_asw_basic_tiling.h
+ * \brief FusedMatMul with scale/add adaptation of the
+ * fused BMM ASW basic tiling.
  */
 
 #pragma once
@@ -20,13 +21,13 @@
 namespace optiling {
 namespace fused_matmul {
 
-class FusedMatMulV2BatchAswBasicTiling : public FusedMatMulBatchAswBasicApiTiling {
+class FusedMatMulWithScaleAddBatchAswBasicTiling : public FusedMatMulBatchAswBasicApiTiling {
 public:
-    FusedMatMulV2BatchAswBasicTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
+    FusedMatMulWithScaleAddBatchAswBasicTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
         : FusedMatMulBatchAswBasicApiTiling(context, cfg)
     {}
 
-    ~FusedMatMulV2BatchAswBasicTiling() override = default;
+    ~FusedMatMulWithScaleAddBatchAswBasicTiling() override = default;
 
 protected:
     bool IsCapable() override;
@@ -37,9 +38,8 @@ private:
     bool CheckOptionalScalar(size_t index) const;
 };
 
-// Entry used by the regular FusedMatMul tiling dispatcher when the special
-// v2 fused-op marker is present.
-ge::graphStatus FusedMatMulV2TilingFunc(gert::TilingContext* context);
+// Entry used by the regular FusedMatMul tiling dispatcher when the scale/add marker is present.
+ge::graphStatus FusedMatMulWithScaleAddTilingFunc(gert::TilingContext* context);
 
 } // namespace fused_matmul
 } // namespace optiling
