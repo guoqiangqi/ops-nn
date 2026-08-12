@@ -22,7 +22,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    uint32_t coreNum;
+    uint32_t coreNum = 0;
     ascendcPlatform.GetCoreNum(coreNum);
     size_t usrSize = coreNum * WS_PER_CORE * sizeof(int32_t);
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
@@ -40,13 +40,15 @@ static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
 
     // ---------- 1. Platform ----------
     uint64_t ubSize;
-    uint32_t coreNum;
+    uint32_t coreNum = 0;
     auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     coreNum = plat.GetCoreNum();
 
     // ---------- 2. Input shape → 2D ----------
-    auto xShape = context->GetInputShape(0)->GetStorageShape();
+    auto shapePtr = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+    auto xShape = shapePtr->GetStorageShape();
     int64_t ndim = static_cast<int64_t>(xShape.GetDimNum());
     int64_t totalRows = static_cast<int64_t>(xShape.GetDim(0));
     int64_t cols = 1;
@@ -56,7 +58,9 @@ static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
 
     // ---------- 3. Dtype flag ----------
     int32_t dtypeFlag = 0;
-    auto dt = context->GetInputDesc(0)->GetDataType();
+    auto descPtr = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, descPtr);
+    auto dt = descPtr->GetDataType();
     switch (dt) {
         case ge::DT_FLOAT:   dtypeFlag = 0; break;
         case ge::DT_FLOAT16: dtypeFlag = 0; break;  // cast to fp32 on host

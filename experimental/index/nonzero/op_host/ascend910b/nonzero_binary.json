@@ -2,7 +2,7 @@
   "op_type": "Nonzero",
   "op_list": [
     {
-      "bin_filename": "Nonzero_fp32",
+      "bin_filename": "nonzero_fp32",
       "inputs": [
         {
           "name": "x",
@@ -26,7 +26,7 @@
       "attrs": []
     },
     {
-      "bin_filename": "Nonzero_fp16",
+      "bin_filename": "nonzero_fp16",
       "inputs": [
         {
           "name": "x",
@@ -50,7 +50,7 @@
       "attrs": []
     },
     {
-      "bin_filename": "Nonzero_bf16",
+      "bin_filename": "nonzero_bf16",
       "inputs": [
         {
           "name": "x",
@@ -74,7 +74,7 @@
       "attrs": []
     },
     {
-      "bin_filename": "Nonzero_int32",
+      "bin_filename": "nonzero_int32",
       "inputs": [
         {
           "name": "x",

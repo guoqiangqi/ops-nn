@@ -42,7 +42,7 @@ private:
     GlobalTensor<int32_t> wsGm;
     GlobalTensor<int64_t> outGm;
     uint32_t blockIdx;
-    int64_t totalRows, cols, rowsPerCore, rowStride;
+    int64_t totalRows, cols, rowsPerCore, rowStride, tileRows, colsAlign;
 };
 
 // --- Implementation (inlined for single-source kernel build) ---
@@ -58,6 +58,8 @@ __aicore__ inline void KernelNonzero<T>::Init(
     this->cols = cols;
     this->rowsPerCore = rowsPerCore;
     this->rowStride = rowStride;
+    this->tileRows = tileRows;
+    this->colsAlign = colsAlign;
     xGm.SetGlobalBuffer((__gm__ T*)x);
     wsGm.SetGlobalBuffer((__gm__ int32_t*)workspace);
     outGm.SetGlobalBuffer((__gm__ int64_t*)output);
@@ -89,7 +91,7 @@ __aicore__ inline void KernelNonzero<T>::Process()
     if (startRow >= endRow) return;
 
     int64_t rowsThisCore = endRow - startRow;
-    int32_t totalNonzeros = 0;
+    int64_t totalNonzeros = 0;
     int64_t outPos = 0;
     int64_t batch[4] = {0, 0, 0, 0};
     int32_t batchCount = 0;
@@ -97,7 +99,7 @@ __aicore__ inline void KernelNonzero<T>::Process()
     for (int64_t r = 0; r < rowsThisCore; r++) {
         int64_t actualRow = startRow + r;
         int64_t baseOffset = actualRow * rowStride;
-        for (uint32_t c = 0; c < (uint32_t)cols; c++) {
+        for (int64_t c = 0; c < cols; c++) {
             T val = xGm.GetValue(baseOffset + c);
             if (val != (T)0) {
                 totalNonzeros++;
@@ -119,7 +121,7 @@ __aicore__ inline void KernelNonzero<T>::Process()
     for (int32_t i = 0; i < 8; i++) cntLocal.SetValue(i, wsVals[i]);
     wsQueue.EnQue<int32_t>(cntLocal);
     LocalTensor<int32_t> cntDeq = wsQueue.DeQue<int32_t>();
-    DataCopy(wsGm[blockIdx * 8], cntDeq, 8);
+    DataCopy(wsGm[(int64_t)blockIdx * 8], cntDeq, 8);
     wsQueue.FreeTensor(cntDeq);
 }
 
