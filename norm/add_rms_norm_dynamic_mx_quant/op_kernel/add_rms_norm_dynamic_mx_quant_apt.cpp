@@ -27,10 +27,10 @@ using namespace AddRmsNormDynamicMxQuant;
 
 REGISTER_TILING_DEFAULT(AddRmsNormDynamicMxQuantTilingData);
 
-template <int8_t COMPUTE_MODE, int8_t Y_DATA_TYPE>
-__global__ __aicore__ void add_rms_norm_dynamic_mx_quant(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y,
-                                                         GM_ADDR x, GM_ADDR mxscale, GM_ADDR rstd, GM_ADDR workspace,
-                                                         GM_ADDR tiling)
+template <int8_t COMPUTE_MODE, int8_t Y_DATA_TYPE, int8_t HAS_X0>
+__global__ __aicore__ void add_rms_norm_dynamic_mx_quant(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta,
+                                                         GM_ADDR x0, GM_ADDR y, GM_ADDR x, GM_ADDR mxscale,
+                                                         GM_ADDR rstd, GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;
@@ -51,22 +51,22 @@ __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(GM_ADDR x1, GM_ADDR x2,
     } else if constexpr (COMPUTE_MODE == COMPUTE_MODE_FULL_LOAD && Y_DATA_TYPE == Y_DATA_TYPE_FP8) {
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantTilingData, tilingDataIn, tiling);
         AddRmsNormDynamicMxQuantFP8RFullLoad<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, &tilingDataIn);
+        op.Init(x1, x2, gamma, beta, x0, y, x, mxscale, mxscale, rstd, &tilingDataIn);
         op.Process();
     } else if constexpr (COMPUTE_MODE == COMPUTE_MODE_FULL_LOAD && Y_DATA_TYPE == Y_DATA_TYPE_FP4) {
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantTilingData, tilingDataIn, tiling);
         AddRmsNormDynamicMxQuantFP4RFullLoad<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, &tilingDataIn);
+        op.Init(x1, x2, gamma, beta, x0, y, x, mxscale, mxscale, rstd, &tilingDataIn);
         op.Process();
     } else if constexpr (COMPUTE_MODE == COMPUTE_MODE_SPLIT_R && Y_DATA_TYPE == Y_DATA_TYPE_FP8) {
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantSplitRTilingData, tilingDataIn, tiling);
         AddRmsNormDynamicMxQuantFP8SplitR<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, &tilingDataIn);
+        op.Init(x1, x2, gamma, beta, x0, y, x, mxscale, mxscale, rstd, &tilingDataIn);
         op.Process();
     } else if constexpr (COMPUTE_MODE == COMPUTE_MODE_SPLIT_R && Y_DATA_TYPE == Y_DATA_TYPE_FP4) {
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantSplitRTilingData, tilingDataIn, tiling);
         AddRmsNormDynamicMxQuantFP4SplitR<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, &tilingDataIn);
+        op.Init(x1, x2, gamma, beta, x0, y, x, mxscale, mxscale, rstd, &tilingDataIn);
         op.Process();
     }
 
