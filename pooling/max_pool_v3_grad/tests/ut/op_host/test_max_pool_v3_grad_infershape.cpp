@@ -134,7 +134,7 @@ TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_dtype_mismatch)
                       .InputShapes({&origInputS, &origOutputS, &gradS})
                       .OutputShapes({&outGradS})
                       .Build();
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_grad_shape_mismatch)

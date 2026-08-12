@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,42 +12,38 @@
 
 /*!
  * \file max_pool_v3_grad_tiling_data.h
- * \brief Tiling data struct for max_pool_v3_grad operator (MDE §3.1).
- *        Contains parallel control, shape info, pooling params, and 4-direction padding.
- *        TilingKey does NOT encode dtype — dtype is driven by DTYPE_ macro auto-instantiation.
+ * \brief Tiling data for MaxPoolV3Grad.
  */
 
 #ifndef MAX_POOL_V3_GRAD_TILING_DATA_H_
 #define MAX_POOL_V3_GRAD_TILING_DATA_H_
 
+#include <cstdint>
+
 struct MaxPoolV3GradTilingData {
-    // 并行控制
-    int64_t totalOutputElements;   // N*C*HO*WO, Grid-Stride loop upper bound
-    int64_t totalInputElements;    // N*C*HI*WI, zero/convert phase upper bound
+    uint64_t totalInputElements = 0;
 
-    // Shape 信息（kernel 索引计算需要）
-    uint32_t n;                    // batch size
-    uint32_t c;                    // channel
-    uint32_t hIn;                  // input height
-    uint32_t wIn;                  // input width
-    uint32_t hOut;                 // output height
-    uint32_t wOut;                 // output width
+    uint64_t n = 0;
+    uint64_t c = 0;
 
-    // 池化参数
-    uint32_t kH;                   // kernel height
-    uint32_t kW;                   // kernel width
-    uint32_t sH;                   // stride height
-    uint32_t sW;                   // stride width
+    uint64_t hIn = 0;
+    uint64_t wIn = 0;
+    uint64_t hOut = 0;
+    uint64_t wOut = 0;
 
-    // 四方向 padding（SE §5.5 要求完整保存）
-    uint32_t padT;                 // padding top
-    uint32_t padB;                 // padding bottom
-    uint32_t padL;                 // padding left
-    uint32_t padR;                 // padding right
+    uint64_t inHW = 0;
+    uint64_t outHW = 0;
 
-    // 派生值（减少 kernel 内重复计算）
-    uint32_t inHW;                 // hIn * wIn
-    uint32_t outHW;                // hOut * wOut
+    uint64_t kH = 0;
+    uint64_t kW = 0;
+    uint64_t sH = 0;
+    uint64_t sW = 0;
+
+    uint64_t padT = 0;
+    uint64_t padL = 0;
+
+    int32_t needCoreNum = 0;
+    int32_t inputFormat = 0;  // 0: NCHW, 1: NHWC
 };
 
 #endif  // MAX_POOL_V3_GRAD_TILING_DATA_H_

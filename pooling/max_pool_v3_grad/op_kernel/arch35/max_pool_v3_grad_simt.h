@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,405 +12,282 @@
 
 /*!
  * \file max_pool_v3_grad_simt.h
- * \brief SIMT kernel implementation for max_pool_v3_grad operator (MDE §5).
+ * \brief SIMT kernel implementation for MaxPoolV3Grad.
  *
- * Three-phase pipeline (MDE §5.3):
- *   Phase 1: Zero accGm (float32 workspace for fp16, out_grad for fp32)
- *   Phase 2: Scatter gradients via atomicAdd (find first max position, add grad)
- *   Phase 3: Convert float32 workspace → float16 out_grad (fp16 only)
+ * Each thread owns one input element and gathers gradients from all output
+ * windows that select this element as their first matching maximum.
  *
- * Phase transitions require SyncAll() for cross-core synchronization.
- * tiling side SetScheduleMode(1) is the prerequisite for SyncAll.
+ * Each out_grad element is written by exactly one thread. AtomicAdd and
+ * user workspace are therefore not required.
  */
 
 #ifndef MAX_POOL_V3_GRAD_SIMT_H_
 #define MAX_POOL_V3_GRAD_SIMT_H_
 
+#include <cstdint>
+#include <type_traits>
+
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "simt_api/common_functions.h"
-#include "simt_api/asc_simt.h"
-#include "simt_api/device_atomic_functions.h"
-#include "simt_api/device_sync_functions.h"
-#include "simt_api/math_functions.h"
 #include "simt_api/asc_fp16.h"
+#include "simt_api/asc_simt.h"
+#include "simt_api/common_functions.h"
+
 #include "max_pool_v3_grad_tiling_data.h"
 #include "max_pool_v3_grad_tiling_key.h"
 
 namespace NsMaxPoolV3Grad {
+
 using namespace AscendC;
 
-#ifdef ASCENDC_CPU_DEBUG
-// CPU simulation mode: asc_atomic_add for float is not available in CANN CPU debug headers.
-// Provide a simple non-atomic fallback (CPU simulation is single-threaded per block).
-inline float asc_atomic_add(float* address, float val)
-{
-    *address += val;
-    return *address;
-}
-#endif
+constexpr uint32_t THREAD_NUM = 1024;
 
-// VF 线程数，编译期常量（MDE §2.2 指定 1024）
-static constexpr uint32_t THREAD_NUM = 1024;
-
-// ==================== __simt_callee__ 辅助函数 ====================
-
-/*!
- * \brief Compute flat input offset from (n, c, hi, wi) coordinates (MDE §5.2)
- */
-template <bool IS_NHWC>
-__simt_callee__ inline uint64_t ComputeInputOffset(
-    uint32_t nIdx, uint32_t cIdx, uint32_t hi, uint32_t wi,
-    uint32_t c, uint32_t wIn, uint32_t inHW)
-{
-    if constexpr (IS_NHWC) {
-        // NHWC: ((n * HI + hi) * WI + wi) * C + c
-        return (static_cast<uint64_t>(nIdx) * inHW +
-                static_cast<uint64_t>(hi) * wIn + wi) * c + cIdx;
-    } else {
-        // NCHW: ((n * C + c) * HI + hi) * WI + wi
-        return (static_cast<uint64_t>(nIdx) * c + cIdx) * inHW +
-               static_cast<uint64_t>(hi) * wIn + wi;
-    }
-}
-
-/*!
- * \brief Compute flat output offset from (n, c, ho, wo) coordinates (MDE §5.2)
- */
-template <bool IS_NHWC>
-__simt_callee__ inline uint64_t ComputeOutputOffset(
-    uint32_t nIdx, uint32_t cIdx, uint32_t ho, uint32_t wo,
-    uint32_t c, uint32_t wOut, uint32_t outHW)
-{
-    if constexpr (IS_NHWC) {
-        // NHWC: ((n * HO + ho) * WO + wo) * C + c
-        return (static_cast<uint64_t>(nIdx) * outHW +
-                static_cast<uint64_t>(ho) * wOut + wo) * c + cIdx;
-    } else {
-        // NCHW: ((n * C + c) * HO + ho) * WO + wo
-        return (static_cast<uint64_t>(nIdx) * c + cIdx) * outHW +
-               static_cast<uint64_t>(ho) * wOut + wo;
-    }
-}
-
-/*!
- * \brief Convert T to float (MDE §5.2)
- */
 template <typename T>
-__simt_callee__ inline float ToFloat(T val)
+struct AccTypeSelector {
+    using Type = std::conditional_t<
+        std::is_same_v<T, double>, double,
+        std::conditional_t<std::is_same_v<T, float> || std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>, float,
+                           std::conditional_t<std::is_signed_v<T>, int64_t, uint64_t>>>;
+};
+
+template <typename T>
+using AccType = typename AccTypeSelector<T>::Type;
+
+template <typename T>
+__simt_callee__ inline AccType<T> ToAccType(T value)
 {
     if constexpr (std::is_same_v<T, half>) {
-        return __half2float(val);
+        return __half2float(value);
+    } else if constexpr (std::is_same_v<T, bfloat16_t>) {
+        return static_cast<float>(value);
     } else {
-        return static_cast<float>(val);
+        return static_cast<AccType<T>>(value);
     }
 }
 
-/*!
- * \brief Convert float to T (MDE §5.2)
- */
 template <typename T>
-__simt_callee__ inline T FromFloat(float val)
+__simt_callee__ inline T FromAccType(AccType<T> value)
 {
     if constexpr (std::is_same_v<T, half>) {
-        return __float2half(val);
+        return __float2half(static_cast<float>(value));
+    } else if constexpr (std::is_same_v<T, bfloat16_t>) {
+        return static_cast<bfloat16_t>(static_cast<float>(value));
     } else {
-        return static_cast<T>(val);
+        return static_cast<T>(value);
     }
 }
 
-/*!
- * \brief Check if value is NaN (MDE §5.2, IEEE 754)
- *        Uses dtype-specific isnan: __hisnan for half, isnan for float.
- *        TTK v2 fix: PyTorch golden propagates NaN through max_pool2d,
- *        so kernel must detect NaN to select first NaN position as argmax.
- */
-template <typename T>
-__simt_callee__ inline bool IsNan(T val)
-{
-    if constexpr (std::is_same_v<T, half>) {
-        return __hisnan(val);
-    } else {
-        return isnan(val);
-    }
-}
-
-/*!
- * \brief Decompose flat output index → (nIdx, cIdx, ho, wo) (MDE §5.2)
- *        Optimized:乘减替代取模，减少 3 次 div 指令（R002 优化）
- */
 template <bool IS_NHWC>
-__simt_callee__ inline void DecomposeOutputIndex(
-    uint64_t outIdx, uint32_t n, uint32_t c, uint32_t hOut, uint32_t wOut,
-    uint32_t& nIdx, uint32_t& cIdx, uint32_t& ho, uint32_t& wo)
+__simt_callee__ inline uint64_t ComputeInputOffset(uint64_t nIndex, uint64_t cIndex, uint64_t inputHIndex,
+                                                   uint64_t inputWIndex, uint64_t channel, uint64_t inputWidth,
+                                                   uint64_t inputHW)
 {
     if constexpr (IS_NHWC) {
-        // NHWC: idx = ((n * hOut + ho) * wOut + wo) * c + cIdx
-        uint64_t tmp = outIdx / c;
-        cIdx = static_cast<uint32_t>(outIdx - tmp * c);
-        uint64_t nhw = tmp / wOut;
-        wo = static_cast<uint32_t>(tmp - nhw * wOut);
-        uint64_t nIdx64 = nhw / hOut;
-        ho = static_cast<uint32_t>(nhw - nIdx64 * hOut);
-        nIdx = static_cast<uint32_t>(nIdx64);
+        return ((nIndex * inputHW + inputHIndex * inputWidth + inputWIndex) * channel + cIndex);
     } else {
-        // NCHW: idx = ((n * c + cIdx) * hOut + ho) * wOut + wo
-        uint64_t tmp = outIdx / wOut;
-        wo = static_cast<uint32_t>(outIdx - tmp * wOut);
-        uint64_t nc = tmp / hOut;
-        ho = static_cast<uint32_t>(tmp - nc * hOut);
-        uint64_t nIdx64 = nc / c;
-        cIdx = static_cast<uint32_t>(nc - nIdx64 * c);
-        nIdx = static_cast<uint32_t>(nIdx64);
+        return ((nIndex * channel + cIndex) * inputHW + inputHIndex * inputWidth + inputWIndex);
     }
 }
 
-/*!
- * \brief Scan window to find first max position and atomicAdd gradient (MDE §5.2)
- *        Computes argmax internally from orig_input (not relying on orig_output),
- *        matching PyTorch's max_pool2d backward behavior.
- *
- *        TTK v3 fix: NaN handling aligned with PyTorch golden via pure > comparison.
- *        - PyTorch max_pool2d uses -inf initialization + strict > comparison.
- *        - NaN > -inf → false: NaN is never selected as max (no NaN propagation).
- *        - +Inf > -inf → true: +Inf is a valid maximum, selected as max.
- *        - -Inf > -inf → false: -Inf never selected; all-(-Inf) window → no scatter.
- *        - Tie-breaking: strict > ensures first max wins (row-major scan order),
- *          matching PyTorch's first-occurrence policy.
- *        - float16 inputs compared in float32 (via ToFloat) to match golden's
- *          float32 computation. float16→float32 conversion is exact (subset).
- *
- *        ⚠️ MDE 偏差：MDE §5.2 指定"使用原生 == 比较 orig_input == orig_output"策略。
- *        当前实现使用"重新计算 argmax + > 比较"策略，因为 golden 使用 PyTorch
- *        autograd（> 比较），== 策略在 orig_output 精度匹配和 -Inf 全窗口方面
- *        与 PyTorch 有分歧。> 策略更对齐 golden 行为。
- */
-template <typename T, typename AccT, bool IS_NHWC>
-__simt_callee__ inline void ScanWindowAndScatter(
-    uint32_t nIdx, uint32_t cIdx, uint32_t ho, uint32_t wo,
-    uint32_t c, uint32_t hIn, uint32_t wIn, uint32_t /*hOut*/, uint32_t wOut,
-    uint32_t kH, uint32_t kW, uint32_t sH, uint32_t sW,
-    uint32_t padT, uint32_t padL, uint32_t inHW, uint32_t outHW,
-    const __gm__ T* origInputGm, const __gm__ T* /*origOutputGm*/,
-    const __gm__ T* gradGm, __gm__ AccT* accGm)
+template <bool IS_NHWC>
+__simt_callee__ inline uint64_t ComputeOutputOffset(uint64_t nIndex, uint64_t cIndex, uint64_t outputHIndex,
+                                                    uint64_t outputWIndex, uint64_t channel, uint64_t outputWidth,
+                                                    uint64_t outputHW)
 {
-    int32_t hStart = static_cast<int32_t>(ho * sH) - static_cast<int32_t>(padT);
-    int32_t wStart = static_cast<int32_t>(wo * sW) - static_cast<int32_t>(padL);
-    int32_t hStartClamped = (hStart < 0) ? 0 : hStart;
-    int32_t wStartClamped = (wStart < 0) ? 0 : wStart;
-    int32_t hEndRaw = hStart + static_cast<int32_t>(kH);
-    int32_t wEndRaw = wStart + static_cast<int32_t>(kW);
-    int32_t hInI32 = static_cast<int32_t>(hIn);
-    int32_t wInI32 = static_cast<int32_t>(wIn);
-    int32_t hEnd = (hEndRaw < hInI32) ? hEndRaw : hInI32;
-    int32_t wEnd = (wEndRaw < wInI32) ? wEndRaw : wInI32;
+    if constexpr (IS_NHWC) {
+        return ((nIndex * outputHW + outputHIndex * outputWidth + outputWIndex) * channel + cIndex);
+    } else {
+        return ((nIndex * channel + cIndex) * outputHW + outputHIndex * outputWidth + outputWIndex);
+    }
+}
 
-    // Read gradient value for this output position
-    uint64_t outOffset = ComputeOutputOffset<IS_NHWC>(
-        nIdx, cIdx, ho, wo, c, wOut, outHW);
-    T gradVal = gradGm[outOffset];
-    float gradFloat = ToFloat<T>(gradVal);
+template <bool IS_NHWC>
+__simt_callee__ inline void DecomposeInputIndex(uint64_t inputIndex, uint64_t channel, uint64_t inputHeight,
+                                                uint64_t inputWidth, uint64_t& nIndex, uint64_t& cIndex,
+                                                uint64_t& inputHIndex, uint64_t& inputWIndex)
+{
+    if constexpr (IS_NHWC) {
+        const uint64_t nhw = inputIndex / channel;
+        cIndex = inputIndex - nhw * channel;
 
-    // Compute argmax using -inf initialization + strict > comparison (float32).
-    // This matches PyTorch max_pool2d forward argmax behavior:
-    // - NaN > -inf → false → NaN never selected (no NaN propagation)
-    // - +Inf > -inf → true → +Inf selected as valid maximum
-    // - -Inf > -inf → false → -Inf never selected
-    // - val > maxVal → true → first max wins (strict > for tie-breaking)
-    float maxFloat = -ASCRT_INF_F;
-    int32_t maxHi = -1;
-    uint64_t maxOffset = 0;
+        const uint64_t nh = nhw / inputWidth;
+        inputWIndex = nhw - nh * inputWidth;
 
-    // Row-major scan: find first max position
-    for (int32_t hi = hStartClamped; hi < hEnd; ++hi) {
-        for (int32_t wi = wStartClamped; wi < wEnd; ++wi) {
-            uint64_t inOffset = ComputeInputOffset<IS_NHWC>(
-                nIdx, cIdx, static_cast<uint32_t>(hi),
-                static_cast<uint32_t>(wi), c, wIn, inHW);
-            T inputVal = origInputGm[inOffset];
-            float inputFloat = ToFloat<T>(inputVal);
-            if (inputFloat > maxFloat) {
-                maxFloat = inputFloat;
-                maxHi = hi;
-                maxOffset = inOffset;
+        nIndex = nh / inputHeight;
+        inputHIndex = nh - nIndex * inputHeight;
+    } else {
+        const uint64_t nch = inputIndex / inputWidth;
+        inputWIndex = inputIndex - nch * inputWidth;
+
+        const uint64_t nc = nch / inputHeight;
+        inputHIndex = nch - nc * inputHeight;
+
+        nIndex = nc / channel;
+        cIndex = nc - nIndex * channel;
+    }
+}
+
+__simt_callee__ inline uint64_t ComputePoolStart(uint64_t inputPosition, uint64_t padding, uint64_t kernel,
+                                                 uint64_t stride, uint64_t outputSize)
+{
+    const uint64_t paddedPosition = inputPosition + padding;
+
+    uint64_t start = 0;
+    if (paddedPosition >= kernel) {
+        start = (paddedPosition - kernel) / stride + 1;
+    }
+
+    return start < outputSize ? start : outputSize;
+}
+
+__simt_callee__ inline uint64_t ComputePoolEnd(uint64_t inputPosition, uint64_t padding, uint64_t stride,
+                                               uint64_t outputSize)
+{
+    const uint64_t paddedPosition = inputPosition + padding;
+    const uint64_t end = paddedPosition / stride + 1;
+
+    return end < outputSize ? end : outputSize;
+}
+
+template <typename T, bool IS_NHWC>
+__simt_callee__ inline bool IsSelectedInputPosition(uint64_t targetInputOffset, uint64_t nIndex, uint64_t cIndex,
+                                                    uint64_t outputHIndex, uint64_t outputWIndex, uint64_t channel,
+                                                    uint64_t inputHeight, uint64_t inputWidth, uint64_t outputWidth,
+                                                    uint64_t kernelHeight, uint64_t kernelWidth, uint64_t strideHeight,
+                                                    uint64_t strideWidth, uint64_t padTop, uint64_t padLeft,
+                                                    uint64_t inputHW, uint64_t outputHW, const __gm__ T* origInputGm,
+                                                    const __gm__ T* origOutputGm)
+{
+    const uint64_t outputOffset = ComputeOutputOffset<IS_NHWC>(nIndex, cIndex, outputHIndex, outputWIndex, channel,
+                                                               outputWidth, outputHW);
+
+    const T outputValue = origOutputGm[outputOffset];
+
+    const uint64_t heightStartPadded = outputHIndex * strideHeight;
+    const uint64_t widthStartPadded = outputWIndex * strideWidth;
+    const uint64_t heightEndPadded = heightStartPadded + kernelHeight;
+    const uint64_t widthEndPadded = widthStartPadded + kernelWidth;
+
+    uint64_t validHeightStart = heightStartPadded > padTop ? heightStartPadded - padTop : 0;
+    uint64_t validWidthStart = widthStartPadded > padLeft ? widthStartPadded - padLeft : 0;
+    uint64_t validHeightEnd = heightEndPadded > padTop ? heightEndPadded - padTop : 0;
+    uint64_t validWidthEnd = widthEndPadded > padLeft ? widthEndPadded - padLeft : 0;
+
+    validHeightStart = validHeightStart < inputHeight ? validHeightStart : inputHeight;
+    validWidthStart = validWidthStart < inputWidth ? validWidthStart : inputWidth;
+    validHeightEnd = validHeightEnd < inputHeight ? validHeightEnd : inputHeight;
+    validWidthEnd = validWidthEnd < inputWidth ? validWidthEnd : inputWidth;
+
+    /*
+     * Row-major first-wins:
+     * - equal maximum values select the first matching input;
+     * - NaN does not match itself;
+     * - +Inf and -Inf use normal equality;
+     * - padding positions are excluded.
+     */
+    for (uint64_t inputHIndex = validHeightStart; inputHIndex < validHeightEnd; ++inputHIndex) {
+        for (uint64_t inputWIndex = validWidthStart; inputWIndex < validWidthEnd; ++inputWIndex) {
+            const uint64_t inputOffset = ComputeInputOffset<IS_NHWC>(nIndex, cIndex, inputHIndex, inputWIndex, channel,
+                                                                     inputWidth, inputHW);
+
+            if (origInputGm[inputOffset] == outputValue) {
+                return inputOffset == targetInputOffset;
             }
         }
     }
-    // Scatter gradient to argmax position (if any valid element found)
-    // maxHi < 0 means no element exceeded -inf (e.g., all-NaN window) → no scatter
-    if (maxHi >= 0) {
-        asc_atomic_add(&accGm[maxOffset], gradFloat);
-    }
+
+    return false;
 }
 
-// ==================== Phase 1: Zero VF Function ====================
-
-/*!
- * \brief Phase 1: Zero accGm (MDE §5.1)
- *        Grid-Stride loop over totalInputElements.
- */
-template <typename AccT>
-__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
-inline void OpMaxPoolV3GradZeroSimt(
-    int64_t totalElements, __gm__ AccT* accGm)
-{
-    const uint64_t globalThreadId =
-        static_cast<uint64_t>(blockIdx.x) * static_cast<uint64_t>(blockDim.x) +
-        static_cast<uint64_t>(threadIdx.x);
-    const uint64_t globalThreadNum =
-        static_cast<uint64_t>(gridDim.x) * static_cast<uint64_t>(blockDim.x);
-    for (uint64_t idx = globalThreadId;
-         idx < static_cast<uint64_t>(totalElements);
-         idx += globalThreadNum) {
-        accGm[idx] = static_cast<AccT>(0);
-    }
-}
-
-// ==================== Phase 2: Scatter VF Function ====================
-
-/*!
- * \brief Phase 2: Scatter gradients via atomicAdd (MDE §5.1/§5.2)
- *        Grid-Stride loop over totalOutputElements.
- *        Each thread: decompose index → scan window → atomicAdd grad to accGm.
- */
-template <typename T, typename AccT, bool IS_NHWC>
-__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
-inline void OpMaxPoolV3GradScatterSimt(
-    int64_t totalOutputElements,
-    uint32_t n, uint32_t c, uint32_t hIn, uint32_t wIn,
-    uint32_t hOut, uint32_t wOut,
-    uint32_t kH, uint32_t kW, uint32_t sH, uint32_t sW,
-    uint32_t padT, uint32_t padL,
-    uint32_t inHW, uint32_t outHW,
-    const __gm__ T* origInputGm,
-    const __gm__ T* origOutputGm,
-    const __gm__ T* gradGm,
-    __gm__ AccT* accGm)
-{
-    const uint64_t globalThreadId =
-        static_cast<uint64_t>(blockIdx.x) * static_cast<uint64_t>(blockDim.x) +
-        static_cast<uint64_t>(threadIdx.x);
-    const uint64_t globalThreadNum =
-        static_cast<uint64_t>(gridDim.x) * static_cast<uint64_t>(blockDim.x);
-    for (uint64_t outIdx = globalThreadId;
-         outIdx < static_cast<uint64_t>(totalOutputElements);
-         outIdx += globalThreadNum) {
-        uint32_t nIdx, cIdx, ho, wo;
-        DecomposeOutputIndex<IS_NHWC>(outIdx, n, c, hOut, wOut, nIdx, cIdx, ho, wo);
-        ScanWindowAndScatter<T, AccT, IS_NHWC>(
-            nIdx, cIdx, ho, wo, c, hIn, wIn, hOut, wOut,
-            kH, kW, sH, sW, padT, padL, inHW, outHW,
-            origInputGm, origOutputGm, gradGm, accGm);
-    }
-}
-
-// ==================== Phase 3: Convert VF Function ====================
-
-/*!
- * \brief Phase 3: Convert float32 workspace → T out_grad (MDE §5.1)
- *        Grid-Stride loop over totalInputElements. fp16 path only.
- */
-template <typename AccT, typename T>
-__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
-inline void OpMaxPoolV3GradConvertSimt(
-    int64_t totalElements, const __gm__ AccT* srcGm, __gm__ T* dstGm)
-{
-    const uint64_t globalThreadId =
-        static_cast<uint64_t>(blockIdx.x) * static_cast<uint64_t>(blockDim.x) +
-        static_cast<uint64_t>(threadIdx.x);
-    const uint64_t globalThreadNum =
-        static_cast<uint64_t>(gridDim.x) * static_cast<uint64_t>(blockDim.x);
-    for (uint64_t idx = globalThreadId;
-         idx < static_cast<uint64_t>(totalElements);
-         idx += globalThreadNum) {
-        dstGm[idx] = FromFloat<T>(static_cast<float>(srcGm[idx]));
-    }
-}
-
-// ==================== Process Entry ====================
-
-/*!
- * \brief Process entry: orchestrates 3-phase pipeline (MDE §5.3)
- *        fp16 path: Phase1(Zero) → SyncAll → Phase2(Scatter) → SyncAll → Phase3(Convert)
- *        fp32 path: Phase1(Zero) → SyncAll → Phase2(Scatter)
- * \tparam T       input/output dtype (half or float)
- * \tparam IS_NHWC data format flag
- */
 template <typename T, bool IS_NHWC>
-__aicore__ inline void Process(
-    GM_ADDR orig_input, GM_ADDR orig_output, GM_ADDR grad,
-    GM_ADDR out_grad, GM_ADDR userWorkspace,
-    const MaxPoolV3GradTilingData* tilingData)
+__simt_callee__ inline AccType<T> GatherOneInputGradient(
+    uint64_t inputOffset, uint64_t nIndex, uint64_t cIndex, uint64_t inputHIndex, uint64_t inputWIndex,
+    uint64_t channel, uint64_t inputHeight, uint64_t inputWidth, uint64_t outputHeight, uint64_t outputWidth,
+    uint64_t kernelHeight, uint64_t kernelWidth, uint64_t strideHeight, uint64_t strideWidth, uint64_t padTop,
+    uint64_t padLeft, uint64_t inputHW, uint64_t outputHW, const __gm__ T* origInputGm, const __gm__ T* origOutputGm,
+    const __gm__ T* gradGm)
 {
-    int64_t totalOutputElements = tilingData->totalOutputElements;
-    int64_t totalInputElements = tilingData->totalInputElements;
+    AccType<T> gradient = static_cast<AccType<T>>(0);
 
-    // 空 tensor 处理（MDE §2.1，TTK v3 fix: 对齐 golden np.zeros）
-    // totalInputElements == 0: out_grad shape 含 0 维，无需清零，直接返回
-    // totalOutputElements == 0 但 totalInputElements > 0: 需要清零 out_grad
-    //   （golden 返回 np.zeros(orig_input.shape)），Phase 2 的 Grid-Stride 循环
-    //   在 totalOutputElements==0 时自然跳过（不散射），但仍需 Phase 1 Zero + Phase 3 Convert
-    if (totalInputElements == 0) {
+    if (outputHeight == 0 || outputWidth == 0) {
+        return gradient;
+    }
+
+    const uint64_t outputHeightStart = ComputePoolStart(inputHIndex, padTop, kernelHeight, strideHeight, outputHeight);
+    const uint64_t outputHeightEnd = ComputePoolEnd(inputHIndex, padTop, strideHeight, outputHeight);
+    const uint64_t outputWidthStart = ComputePoolStart(inputWIndex, padLeft, kernelWidth, strideWidth, outputWidth);
+    const uint64_t outputWidthEnd = ComputePoolEnd(inputWIndex, padLeft, strideWidth, outputWidth);
+
+    for (uint64_t outputHIndex = outputHeightStart; outputHIndex < outputHeightEnd; ++outputHIndex) {
+        for (uint64_t outputWIndex = outputWidthStart; outputWIndex < outputWidthEnd; ++outputWIndex) {
+            if (!IsSelectedInputPosition<T, IS_NHWC>(inputOffset, nIndex, cIndex, outputHIndex, outputWIndex, channel,
+                                                     inputHeight, inputWidth, outputWidth, kernelHeight, kernelWidth,
+                                                     strideHeight, strideWidth, padTop, padLeft, inputHW, outputHW,
+                                                     origInputGm, origOutputGm)) {
+                continue;
+            }
+
+            const uint64_t outputOffset = ComputeOutputOffset<IS_NHWC>(nIndex, cIndex, outputHIndex, outputWIndex,
+                                                                       channel, outputWidth, outputHW);
+
+            gradient += ToAccType<T>(gradGm[outputOffset]);
+        }
+    }
+
+    return gradient;
+}
+
+template <typename T, bool IS_NHWC>
+__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpMaxPoolV3GradGatherSimt(
+    uint64_t totalInputElements, uint64_t n, uint64_t channel, uint64_t inputHeight, uint64_t inputWidth,
+    uint64_t outputHeight, uint64_t outputWidth, uint64_t kernelHeight, uint64_t kernelWidth, uint64_t strideHeight,
+    uint64_t strideWidth, uint64_t padTop, uint64_t padLeft, uint64_t inputHW, uint64_t outputHW,
+    const __gm__ T* origInputGm, const __gm__ T* origOutputGm, const __gm__ T* gradGm, __gm__ T* outGradGm)
+{
+    (void)n;
+
+    const uint64_t globalThreadIndex = static_cast<uint64_t>(blockIdx.x) * static_cast<uint64_t>(blockDim.x) +
+                                       static_cast<uint64_t>(threadIdx.x);
+
+    const uint64_t globalThreadNum = static_cast<uint64_t>(gridDim.x) * static_cast<uint64_t>(blockDim.x);
+
+    for (uint64_t inputOffset = globalThreadIndex; inputOffset < totalInputElements; inputOffset += globalThreadNum) {
+        uint64_t nIndex = 0, cIndex = 0, inputHIndex = 0, inputWIndex = 0;
+
+        DecomposeInputIndex<IS_NHWC>(inputOffset, channel, inputHeight, inputWidth, nIndex, cIndex, inputHIndex,
+                                     inputWIndex);
+
+        const AccType<T> gradient = GatherOneInputGradient<T, IS_NHWC>(
+            inputOffset, nIndex, cIndex, inputHIndex, inputWIndex, channel, inputHeight, inputWidth, outputHeight,
+            outputWidth, kernelHeight, kernelWidth, strideHeight, strideWidth, padTop, padLeft, inputHW, outputHW,
+            origInputGm, origOutputGm, gradGm);
+
+        outGradGm[inputOffset] = FromAccType<T>(gradient);
+    }
+}
+
+template <typename T, bool IS_NHWC>
+__aicore__ inline void Process(GM_ADDR origInput, GM_ADDR origOutput, GM_ADDR grad, GM_ADDR outGrad, GM_ADDR workspace,
+                               const MaxPoolV3GradTilingData* tilingData)
+{
+    (void)workspace;
+
+    if (tilingData->totalInputElements == 0) {
         return;
     }
 
-    const __gm__ T* origInputGm = reinterpret_cast<const __gm__ T*>(orig_input);
-    const __gm__ T* origOutputGm = reinterpret_cast<const __gm__ T*>(orig_output);
+    const __gm__ T* origInputGm = reinterpret_cast<const __gm__ T*>(origInput);
+    const __gm__ T* origOutputGm = reinterpret_cast<const __gm__ T*>(origOutput);
     const __gm__ T* gradGm = reinterpret_cast<const __gm__ T*>(grad);
-    __gm__ T* outGradGm = reinterpret_cast<__gm__ T*>(out_grad);
+    __gm__ T* outGradGm = reinterpret_cast<__gm__ T*>(outGrad);
 
-    using AccT = float;
-
-    if constexpr (std::is_same_v<T, half>) {
-        // fp16 path: use float32 workspace for accumulation
-        __gm__ float* accGm = reinterpret_cast<__gm__ float*>(userWorkspace);
-
-        // Phase 1: Zero float32 workspace
-        asc_vf_call<OpMaxPoolV3GradZeroSimt<AccT>>(
-            dim3(THREAD_NUM), totalInputElements, accGm);
-
-        // SyncAll: ensure Phase 1 complete before Phase 2 atomicAdd
-        AscendC::SyncAll();
-
-        // Phase 2: Scatter gradients (atomicAdd float32 to workspace)
-        asc_vf_call<OpMaxPoolV3GradScatterSimt<T, AccT, IS_NHWC>>(
-            dim3(THREAD_NUM), totalOutputElements,
-            tilingData->n, tilingData->c, tilingData->hIn, tilingData->wIn,
-            tilingData->hOut, tilingData->wOut,
-            tilingData->kH, tilingData->kW, tilingData->sH, tilingData->sW,
-            tilingData->padT, tilingData->padL,
-            tilingData->inHW, tilingData->outHW,
-            origInputGm, origOutputGm, gradGm, accGm);
-
-        // SyncAll: ensure Phase 2 complete before Phase 3 conversion
-        AscendC::SyncAll();
-
-        // Phase 3: Convert float32 workspace → fp16 out_grad
-        asc_vf_call<OpMaxPoolV3GradConvertSimt<AccT, T>>(
-            dim3(THREAD_NUM), totalInputElements, accGm, outGradGm);
-    } else {
-        // fp32 path: write directly to out_grad
-        __gm__ float* accGm = reinterpret_cast<__gm__ float*>(out_grad);
-
-        // Phase 1: Zero out_grad
-        asc_vf_call<OpMaxPoolV3GradZeroSimt<AccT>>(
-            dim3(THREAD_NUM), totalInputElements, accGm);
-
-        // SyncAll: ensure Phase 1 complete before Phase 2 atomicAdd
-        AscendC::SyncAll();
-
-        // Phase 2: Scatter gradients (atomicAdd float to out_grad)
-        asc_vf_call<OpMaxPoolV3GradScatterSimt<T, AccT, IS_NHWC>>(
-            dim3(THREAD_NUM), totalOutputElements,
-            tilingData->n, tilingData->c, tilingData->hIn, tilingData->wIn,
-            tilingData->hOut, tilingData->wOut,
-            tilingData->kH, tilingData->kW, tilingData->sH, tilingData->sW,
-            tilingData->padT, tilingData->padL,
-            tilingData->inHW, tilingData->outHW,
-            origInputGm, origOutputGm, gradGm, accGm);
-        // No Phase 3 for fp32 (already written to out_grad)
-    }
+    asc_vf_call<OpMaxPoolV3GradGatherSimt<T, IS_NHWC>>(
+        dim3(THREAD_NUM), tilingData->totalInputElements, tilingData->n, tilingData->c, tilingData->hIn,
+        tilingData->wIn, tilingData->hOut, tilingData->wOut, tilingData->kH, tilingData->kW, tilingData->sH,
+        tilingData->sW, tilingData->padT, tilingData->padL, tilingData->inHW, tilingData->outHW, origInputGm,
+        origOutputGm, gradGm, outGradGm);
 }
 
-}  // namespace NsMaxPoolV3Grad
-#endif  // MAX_POOL_V3_GRAD_SIMT_H_
+} // namespace NsMaxPoolV3Grad
+
+#endif // MAX_POOL_V3_GRAD_SIMT_H_
