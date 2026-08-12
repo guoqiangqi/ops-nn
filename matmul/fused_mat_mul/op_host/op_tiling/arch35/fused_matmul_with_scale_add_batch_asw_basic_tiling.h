@@ -35,7 +35,7 @@ protected:
 
 private:
     bool CheckTensorContract() const;
-    bool CheckOptionalScalar(size_t index) const;
+    bool CheckOptionalScalar(size_t index, ge::DataType dataType) const;
 };
 
 // Entry used by the regular FusedMatMul tiling dispatcher when the scale/add marker is present.
