@@ -47,8 +47,8 @@ using namespace AdaptiveAvgPool2dOp;
 using namespace AdaptiveAvgPool2dPoolingBaseNs;
 
 template <typename T, const uint32_t NC_FACTOR>
-__simd_vf__ inline void SplitCAccumulateWVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
-                                            __ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
+__simd_vf__ inline void SplitCAccumulateWVf(__local_mem__ T* inputAddr, __local_mem__ float* outAddr,
+                                            __local_mem__ int32_t* wStartAddr, __local_mem__ int32_t* wKerSizeAddr,
                                             uint32_t rowBase, uint32_t outBase, uint32_t vlNum, uint32_t vfLenFp32,
                                             int32_t chunkStart, int32_t chunkEnd, uint16_t woChunkFirst,
                                             uint16_t woChunkLast)
@@ -90,12 +90,12 @@ __simd_vf__ inline void SplitCAccumulateWVf(__ubuf__ T* inputAddr, __ubuf__ floa
 }
 
 template <typename T, const uint32_t NC_FACTOR>
-__simd_vf__ inline void SplitCAccumulateWBatchedRegVf(__ubuf__ T* inputAddr, __ubuf__ float* outAddr,
-                                                      __ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
-                                                      uint32_t wChunkAlign, uint16_t hiStart, uint16_t hiEnd,
-                                                      uint32_t outBase, uint32_t vlNum, uint32_t vfLenFp32,
-                                                      int32_t chunkStart, int32_t chunkEnd, uint16_t woChunkFirst,
-                                                      uint16_t woChunkLast)
+__simd_vf__ inline void SplitCAccumulateWBatchedRegVf(__local_mem__ T* inputAddr, __local_mem__ float* outAddr,
+                                                      __local_mem__ int32_t* wStartAddr,
+                                                      __local_mem__ int32_t* wKerSizeAddr, uint32_t wChunkAlign,
+                                                      uint16_t hiStart, uint16_t hiEnd, uint32_t outBase,
+                                                      uint32_t vlNum, uint32_t vfLenFp32, int32_t chunkStart,
+                                                      int32_t chunkEnd, uint16_t woChunkFirst, uint16_t woChunkLast)
 {
     MicroAPI::RegTensor<float> inputReg;
     MicroAPI::RegTensor<float> sumReg;
@@ -140,11 +140,11 @@ __simd_vf__ inline void SplitCAccumulateWBatchedRegVf(__ubuf__ T* inputAddr, __u
 }
 
 template <typename T, const uint32_t NC_FACTOR>
-__simd_vf__ inline void SplitCWReduceChunkToSumVf(__ubuf__ T* inputAddr, __ubuf__ float* sumAddr,
-                                                  __ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
-                                                  uint32_t rowBase, uint32_t vlNum, uint32_t vfLenFp32,
-                                                  int32_t chunkStart, int32_t chunkEnd, uint16_t woFirst,
-                                                  uint16_t woLast)
+__simd_vf__ inline void SplitCWReduceChunkToSumVf(__local_mem__ T* inputAddr, __local_mem__ float* sumAddr,
+                                                  __local_mem__ int32_t* wStartAddr,
+                                                  __local_mem__ int32_t* wKerSizeAddr, uint32_t rowBase, uint32_t vlNum,
+                                                  uint32_t vfLenFp32, int32_t chunkStart, int32_t chunkEnd,
+                                                  uint16_t woFirst, uint16_t woLast)
 {
     MicroAPI::RegTensor<float> inputReg;
     MicroAPI::RegTensor<float> sumReg;
@@ -180,8 +180,9 @@ __simd_vf__ inline void SplitCWReduceChunkToSumVf(__ubuf__ T* inputAddr, __ubuf_
 }
 
 template <const uint32_t NC_FACTOR>
-__simd_vf__ inline void SplitCScatterSumToHoVf(__ubuf__ float* sumAddr, __ubuf__ float* outAddr, uint32_t outBase,
-                                               uint32_t vlNum, uint32_t vfLenFp32, uint16_t woFirst, uint16_t woLast)
+__simd_vf__ inline void SplitCScatterSumToHoVf(__local_mem__ float* sumAddr, __local_mem__ float* outAddr,
+                                               uint32_t outBase, uint32_t vlNum, uint32_t vfLenFp32, uint16_t woFirst,
+                                               uint16_t woLast)
 {
     MicroAPI::RegTensor<float> sumReg;
     MicroAPI::RegTensor<float> outReg;
@@ -301,12 +302,12 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateW(
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    __local_mem__ T* inputAddr = (__local_mem__ T*)transLocal.GetPhyAddr();
+    __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
     LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    __local_mem__ int32_t* wStartAddr = (__local_mem__ int32_t*)wStartLocal.GetPhyAddr();
     LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
+    __local_mem__ int32_t* wKerSizeAddr = (__local_mem__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t rowBase = static_cast<uint32_t>(rowOffset);
@@ -325,12 +326,12 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::AccumulateWB
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    __local_mem__ T* inputAddr = (__local_mem__ T*)transLocal.GetPhyAddr();
+    __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
     LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    __local_mem__ int32_t* wStartAddr = (__local_mem__ int32_t*)wStartLocal.GetPhyAddr();
     LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
+    __local_mem__ int32_t* wKerSizeAddr = (__local_mem__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t outBase = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;
@@ -351,12 +352,12 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::WReduceChunk
 {
     LocalTensor<T> transLocal = this->transBuf_.template Get<T>();
     LocalTensor<float> sumLocal = this->sumBuf_.template Get<float>();
-    __ubuf__ T* inputAddr = (__ubuf__ T*)transLocal.GetPhyAddr();
-    __ubuf__ float* sumAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
+    __local_mem__ T* inputAddr = (__local_mem__ T*)transLocal.GetPhyAddr();
+    __local_mem__ float* sumAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
     LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    __local_mem__ int32_t* wStartAddr = (__local_mem__ int32_t*)wStartLocal.GetPhyAddr();
     LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
+    __local_mem__ int32_t* wKerSizeAddr = (__local_mem__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t rowBase = static_cast<uint32_t>(rowOffset);
@@ -374,9 +375,9 @@ template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::CalWoChunkRange(int64_t wiBase, int64_t wiLen)
 {
     LocalTensor<int32_t> wStartLocal = this->wStartBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wStartAddr = (__ubuf__ int32_t*)wStartLocal.GetPhyAddr();
+    __local_mem__ int32_t* wStartAddr = (__local_mem__ int32_t*)wStartLocal.GetPhyAddr();
     LocalTensor<int32_t> wKerSizeLocal = this->wKerSizeBuf_.template Get<int32_t>();
-    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
+    __local_mem__ int32_t* wKerSizeAddr = (__local_mem__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint16_t woNum = static_cast<uint16_t>(this->tilingData_->wOut);
     int32_t chunkStart = static_cast<int32_t>(wiBase);
@@ -414,8 +415,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ScatterSumTo
 {
     LocalTensor<float> sumLocal = this->sumBuf_.template Get<float>();
     LocalTensor<float> outLocal = this->outBuf_.template Get<float>();
-    __ubuf__ float* sumAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    __local_mem__ float* sumAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
+    __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
 
     uint32_t vfLenFp32 = AAP_V_REG_SIZE / sizeof(float);
     uint32_t outBase = static_cast<uint32_t>(hoLocal) * this->wOutAlign_ * this->vlNum_;

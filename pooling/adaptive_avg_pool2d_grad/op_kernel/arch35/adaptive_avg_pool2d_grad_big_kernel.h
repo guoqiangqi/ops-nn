@@ -104,33 +104,34 @@ public:
         AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelEdIdx,
         AscendC::MicroAPI::RegTensor<INDEX>& gradInputIdxValue,
         AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelMulTemp,
-        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelSize, __ubuf__ INDEX* gmStAddr, __ubuf__ INDEX* gmEdAddr,
-        INDEX idxOutput, INDEX idxGradInput, INDEX idxAxisIndex, INDEX idxInner, INDEX idxOutputActual,
-        AscendC::MicroAPI::MaskReg& allMaskIndex);
-    __aicore__ inline void CalAndCopyGradInputInfo(uint32_t gradInputUbIdxValue, __ubuf__ INDEX* gmStHAddr,
-                                                   __ubuf__ INDEX* gmEdHAddr, __ubuf__ INDEX* gmStWAddr,
-                                                   __ubuf__ INDEX* gmEdWAddr, __ubuf__ INDEX* gmHighIdxAddr,
-                                                   __ubuf__ INDEX* gmKernelSizeAddr);
+        AscendC::MicroAPI::RegTensor<INDEX>& gradKernelSize, __local_mem__ INDEX* gmStAddr,
+        __local_mem__ INDEX* gmEdAddr, INDEX idxOutput, INDEX idxGradInput, INDEX idxAxisIndex, INDEX idxInner,
+        INDEX idxOutputActual, AscendC::MicroAPI::MaskReg& allMaskIndex);
+    __aicore__ inline void CalAndCopyGradInputInfo(uint32_t gradInputUbIdxValue, __local_mem__ INDEX* gmStHAddr,
+                                                   __local_mem__ INDEX* gmEdHAddr, __local_mem__ INDEX* gmStWAddr,
+                                                   __local_mem__ INDEX* gmEdWAddr, __local_mem__ INDEX* gmHighIdxAddr,
+                                                   __local_mem__ INDEX* gmKernelSizeAddr);
     __aicore__ inline void DoGradInputAccUb(uint32_t gradInputLoopCount, uint32_t gradInputUbIdxValue,
-                                            __ubuf__ T* gradAddr, __ubuf__ COMPUTE_TYPE* yAddr,
-                                            __ubuf__ INDEX* gmStHAddr, __ubuf__ INDEX* gmEdHAddr,
-                                            __ubuf__ INDEX* gmStWAddr, __ubuf__ INDEX* gmEdWAddr,
-                                            __ubuf__ INDEX* gmHighIdxAddr, __ubuf__ INDEX* gmKernelSizeAddr,
-                                            __ubuf__ COMPUTE_TYPE* gmGradInputF32Addr);
+                                            __local_mem__ T* gradAddr, __local_mem__ COMPUTE_TYPE* yAddr,
+                                            __local_mem__ INDEX* gmStHAddr, __local_mem__ INDEX* gmEdHAddr,
+                                            __local_mem__ INDEX* gmStWAddr, __local_mem__ INDEX* gmEdWAddr,
+                                            __local_mem__ INDEX* gmHighIdxAddr, __local_mem__ INDEX* gmKernelSizeAddr,
+                                            __local_mem__ COMPUTE_TYPE* gmGradInputF32Addr);
     __aicore__ inline void DoAllGradInputProcess(uint32_t gradInputLoopCount, uint32_t gradInputUbIdxValue,
-                                                 __ubuf__ T* gradAddr, __ubuf__ COMPUTE_TYPE* yAddr,
-                                                 __ubuf__ INDEX* gmStHAddr, __ubuf__ INDEX* gmEdHAddr,
-                                                 __ubuf__ INDEX* gmStWAddr, __ubuf__ INDEX* gmEdWAddr,
-                                                 __ubuf__ INDEX* gmHighIdxAddr, __ubuf__ INDEX* gmKernelSizeAddr,
-                                                 __ubuf__ COMPUTE_TYPE* gmGradInputF32Addr);
+                                                 __local_mem__ T* gradAddr, __local_mem__ COMPUTE_TYPE* yAddr,
+                                                 __local_mem__ INDEX* gmStHAddr, __local_mem__ INDEX* gmEdHAddr,
+                                                 __local_mem__ INDEX* gmStWAddr, __local_mem__ INDEX* gmEdWAddr,
+                                                 __local_mem__ INDEX* gmHighIdxAddr,
+                                                 __local_mem__ INDEX* gmKernelSizeAddr,
+                                                 __local_mem__ COMPUTE_TYPE* gmGradInputF32Addr);
     __aicore__ inline void GatherCopyGradUb2Reg(AscendC::MicroAPI::RegTensor<INDEX>& gradOutputUBIdx,
                                                 AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
-                                                __ubuf__ COMPUTE_TYPE* yAddr, uint32_t& maskCount);
+                                                __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount);
     __aicore__ inline void ScatterCopyGradReg2Ub(AscendC::MicroAPI::RegTensor<INDEX>& gradOutputUBIdx,
                                                  AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
-                                                 __ubuf__ COMPUTE_TYPE* yAddr, uint32_t& maskCount);
+                                                 __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount);
     __aicore__ inline void DoGradRegAdds(AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
-                                         COMPUTE_TYPE& gradInputValue, __ubuf__ COMPUTE_TYPE* yAddr,
+                                         COMPUTE_TYPE& gradInputValue, __local_mem__ COMPUTE_TYPE* yAddr,
                                          uint32_t& maskCount);
     __aicore__ inline void ComputeGradIndexHW(AscendC::MicroAPI::RegTensor<INDEX>& gradOutputUBIdx, INDEX gradKernelW,
                                               INDEX gradStHIdxOffset, INDEX gradStWIdx, INDEX highHOffset,
@@ -357,8 +358,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::CalAndCopyGradI
     AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelStIdx,
     AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelEdIdx, AscendC::MicroAPI::RegTensor<INDEX>& gradInputIdxValue,
     AscendC::MicroAPI::RegTensor<INDEX>& gradKernelKernelMulTemp, AscendC::MicroAPI::RegTensor<INDEX>& gradKernelSize,
-    __ubuf__ INDEX* gmStAddr, __ubuf__ INDEX* gmEdAddr, INDEX idxOutput, INDEX idxGradInput, INDEX idxAxisIndex,
-    INDEX idxInner, INDEX idxOutputActual, AscendC::MicroAPI::MaskReg& allMaskIndex)
+    __local_mem__ INDEX* gmStAddr, __local_mem__ INDEX* gmEdAddr, INDEX idxOutput, INDEX idxGradInput,
+    INDEX idxAxisIndex, INDEX idxInner, INDEX idxOutputActual, AscendC::MicroAPI::MaskReg& allMaskIndex)
 {
     AscendC::MicroAPI::Duplicate(gradKernelRegConstBig, idxOutput);
     AscendC::MicroAPI::Duplicate(gradKernelRegConstSmall, idxGradInput);
@@ -385,8 +386,9 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::CalAndCopyGradI
 
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::CalAndCopyGradInputInfo(
-    uint32_t gradInputUbIdxValue, __ubuf__ INDEX* gmStHAddr, __ubuf__ INDEX* gmEdHAddr, __ubuf__ INDEX* gmStWAddr,
-    __ubuf__ INDEX* gmEdWAddr, __ubuf__ INDEX* gmHighIdxAddr, __ubuf__ INDEX* gmKernelSizeAddr)
+    uint32_t gradInputUbIdxValue, __local_mem__ INDEX* gmStHAddr, __local_mem__ INDEX* gmEdHAddr,
+    __local_mem__ INDEX* gmStWAddr, __local_mem__ INDEX* gmEdWAddr, __local_mem__ INDEX* gmHighIdxAddr,
+    __local_mem__ INDEX* gmKernelSizeAddr)
 {
     INDEX hOutput = tilingData_.hOutput;
     INDEX hGradInput = tilingData_.hInput;
@@ -471,7 +473,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::CalAndCopyGradI
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::GatherCopyGradUb2Reg(
     AscendC::MicroAPI::RegTensor<INDEX>& gradOutputUBIdx, AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
-    __ubuf__ COMPUTE_TYPE* yAddr, uint32_t& maskCount)
+    __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount)
 {
     uint32_t maskCountTemp = maskCount;
     AscendC::MicroAPI::MaskReg pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCountTemp);
@@ -493,7 +495,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::GatherCopyGradU
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::ScatterCopyGradReg2Ub(
     AscendC::MicroAPI::RegTensor<INDEX>& gradOutputUBIdx, AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
-    __ubuf__ COMPUTE_TYPE* yAddr, uint32_t& maskCount)
+    __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount)
 {
     uint32_t maskCountTemp = maskCount;
     AscendC::MicroAPI::MaskReg pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCountTemp);
@@ -515,7 +517,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::ScatterCopyGrad
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::DoGradRegAdds(
     AscendC::MicroAPI::RegTensor<COMPUTE_TYPE>& gradOutputUbValue, COMPUTE_TYPE& gradInputValue,
-    __ubuf__ COMPUTE_TYPE* yAddr, uint32_t& maskCount)
+    __local_mem__ COMPUTE_TYPE* yAddr, uint32_t& maskCount)
 {
     uint32_t maskCountTemp = maskCount;
     AscendC::MicroAPI::MaskReg pregU32 = AscendC::MicroAPI::UpdateMask<uint32_t>(maskCountTemp);
@@ -583,9 +585,10 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::ComputeGradInde
 
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::DoGradInputAccUb(
-    uint32_t gradInputLoopCount, uint32_t gradInputUbIdxValue, __ubuf__ T* gradAddr, __ubuf__ COMPUTE_TYPE* yAddr,
-    __ubuf__ INDEX* gmStHAddr, __ubuf__ INDEX* gmEdHAddr, __ubuf__ INDEX* gmStWAddr, __ubuf__ INDEX* gmEdWAddr,
-    __ubuf__ INDEX* gmHighIdxAddr, __ubuf__ INDEX* gmKernelSizeAddr, __ubuf__ COMPUTE_TYPE* gmGradInputF32Addr)
+    uint32_t gradInputLoopCount, uint32_t gradInputUbIdxValue, __local_mem__ T* gradAddr,
+    __local_mem__ COMPUTE_TYPE* yAddr, __local_mem__ INDEX* gmStHAddr, __local_mem__ INDEX* gmEdHAddr,
+    __local_mem__ INDEX* gmStWAddr, __local_mem__ INDEX* gmEdWAddr, __local_mem__ INDEX* gmHighIdxAddr,
+    __local_mem__ INDEX* gmKernelSizeAddr, __local_mem__ COMPUTE_TYPE* gmGradInputF32Addr)
 {
     for (uint32_t loopGradInputIdx = 0; loopGradInputIdx < gradInputLoopCount; ++loopGradInputIdx) {
         uint32_t loopGradInputUbRealIdx = loopGradInputIdx + gradInputUbIdxValue;
@@ -725,9 +728,10 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::DoGradInputAccU
 
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::DoAllGradInputProcess(
-    uint32_t gradInputLoopCount, uint32_t gradInputUbIdxValue, __ubuf__ T* gradAddr, __ubuf__ COMPUTE_TYPE* yAddr,
-    __ubuf__ INDEX* gmStHAddr, __ubuf__ INDEX* gmEdHAddr, __ubuf__ INDEX* gmStWAddr, __ubuf__ INDEX* gmEdWAddr,
-    __ubuf__ INDEX* gmHighIdxAddr, __ubuf__ INDEX* gmKernelSizeAddr, __ubuf__ COMPUTE_TYPE* gmGradInputF32Addr)
+    uint32_t gradInputLoopCount, uint32_t gradInputUbIdxValue, __local_mem__ T* gradAddr,
+    __local_mem__ COMPUTE_TYPE* yAddr, __local_mem__ INDEX* gmStHAddr, __local_mem__ INDEX* gmEdHAddr,
+    __local_mem__ INDEX* gmStWAddr, __local_mem__ INDEX* gmEdWAddr, __local_mem__ INDEX* gmHighIdxAddr,
+    __local_mem__ INDEX* gmKernelSizeAddr, __local_mem__ COMPUTE_TYPE* gmGradInputF32Addr)
 {
     CalAndCopyGradInputInfo(gradInputUbIdxValue, gmStHAddr, gmEdHAddr, gmStWAddr, gmEdWAddr, gmHighIdxAddr,
                             gmKernelSizeAddr);
@@ -791,19 +795,19 @@ __aicore__ inline void AdaptiveAvgPool2dGradBigKernel<T, INDEX>::Compute()
     LocalTensor<INDEX> gmStWLocal = gmStW_.DeQue<INDEX>();
     LocalTensor<INDEX> gmEdWLocal = gmEdW_.DeQue<INDEX>();
 
-    __ubuf__ COMPUTE_TYPE* yAddr = (__ubuf__ COMPUTE_TYPE*)yLocal.GetPhyAddr();
-    __ubuf__ T* gradAddr = (__ubuf__ T*)gradLocal.GetPhyAddr();
-    __ubuf__ INDEX* gmHighIdxAddr = (__ubuf__ INDEX*)gmhighIdxLocal.GetPhyAddr();
-    __ubuf__ INDEX* gmKernelSizeAddr = (__ubuf__ INDEX*)gmKernelSizeLocal.GetPhyAddr();
-    __ubuf__ INDEX* gmStHAddr = (__ubuf__ INDEX*)gmStHLocal.GetPhyAddr();
-    __ubuf__ INDEX* gmEdHAddr = (__ubuf__ INDEX*)gmEdHLocal.GetPhyAddr();
-    __ubuf__ INDEX* gmStWAddr = (__ubuf__ INDEX*)gmStWLocal.GetPhyAddr();
-    __ubuf__ INDEX* gmEdWAddr = (__ubuf__ INDEX*)gmEdWLocal.GetPhyAddr();
+    __local_mem__ COMPUTE_TYPE* yAddr = (__local_mem__ COMPUTE_TYPE*)yLocal.GetPhyAddr();
+    __local_mem__ T* gradAddr = (__local_mem__ T*)gradLocal.GetPhyAddr();
+    __local_mem__ INDEX* gmHighIdxAddr = (__local_mem__ INDEX*)gmhighIdxLocal.GetPhyAddr();
+    __local_mem__ INDEX* gmKernelSizeAddr = (__local_mem__ INDEX*)gmKernelSizeLocal.GetPhyAddr();
+    __local_mem__ INDEX* gmStHAddr = (__local_mem__ INDEX*)gmStHLocal.GetPhyAddr();
+    __local_mem__ INDEX* gmEdHAddr = (__local_mem__ INDEX*)gmEdHLocal.GetPhyAddr();
+    __local_mem__ INDEX* gmStWAddr = (__local_mem__ INDEX*)gmStWLocal.GetPhyAddr();
+    __local_mem__ INDEX* gmEdWAddr = (__local_mem__ INDEX*)gmEdWLocal.GetPhyAddr();
 
     LocalTensor<COMPUTE_TYPE> gmGradInputF32Local;
-    __ubuf__ COMPUTE_TYPE* gmGradInputF32Addr;
+    __local_mem__ COMPUTE_TYPE* gmGradInputF32Addr;
     gmGradInputF32Local = gmGradInputF32_.DeQue<COMPUTE_TYPE>();
-    gmGradInputF32Addr = (__ubuf__ COMPUTE_TYPE*)gmGradInputF32Local.GetPhyAddr();
+    gmGradInputF32Addr = (__local_mem__ COMPUTE_TYPE*)gmGradInputF32Local.GetPhyAddr();
 
     uint32_t gradInputUbIdx = 0;
     for (int32_t i = 0; i < gradInputLoopCount_; ++i) {

@@ -55,8 +55,8 @@ private:
     __aicore__ inline void TransposeB32(LocalTensor<U> dst, LocalTensor<U> src, uint32_t rowNum, uint32_t colNum);
     __aicore__ inline void TransposeB16(LocalTensor<T1> dst, LocalTensor<T1> src, uint32_t rowNum, uint32_t colNum);
 
-    __aicore__ inline void ComputeMaxArgmax(__ubuf__ T1* transInputAddr, __ubuf__ T1* maxValueAddr,
-                                            __ubuf__ T2* argmaxAddr, LocalTensor<T1> transInputLocal,
+    __aicore__ inline void ComputeMaxArgmax(__local_mem__ T1* transInputAddr, __local_mem__ T1* maxValueAddr,
+                                            __local_mem__ T2* argmaxAddr, LocalTensor<T1> transInputLocal,
                                             LocalTensor<T1> maxValueLocal, LocalTensor<T2> argmaxLocal);
 
     __aicore__ inline void ConvertDeltaToArgmax(LocalTensor<IDX_T> deltaAll, LocalTensor<int32_t> int32Scratch,
@@ -339,8 +339,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, ID
 
 template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
 __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::ComputeMaxArgmax(
-    __ubuf__ T1* transInputAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, LocalTensor<T1> transInputLocal,
-    LocalTensor<T1> maxValueLocal, LocalTensor<T2> argmaxLocal)
+    __local_mem__ T1* transInputAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr,
+    LocalTensor<T1> transInputLocal, LocalTensor<T1> maxValueLocal, LocalTensor<T2> argmaxLocal)
 {
     int64_t ncAligned = CeilDivision(ncActual_, (int64_t)NC_TRANS_ALIGN_16) * NC_TRANS_ALIGN_16;
     int64_t wAligned = CeilDivision(wInputActual_, (int64_t)blockAlignT1_) * blockAlignT1_;
@@ -377,7 +377,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, ID
         }
     }
     PipeBarrier<PIPE_V>();
-    __ubuf__ IDX_T* deltaUbAddr = (__ubuf__ IDX_T*)deltaUb.GetPhyAddr();
+    __local_mem__ IDX_T* deltaUbAddr = (__local_mem__ IDX_T*)deltaUb.GetPhyAddr();
 
     int64_t dSpatialStride = hActual * wAligned;
     int64_t hSpatialStride = wAligned;
@@ -434,7 +434,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, ID
                                                    ncAligned +
                                                ncOffset;
                         MicroAPI::StoreAlign(maxValueAddr + outputOffset, vreg0, computeMaskT1);
-                        MicroAPI::StoreAlign((__ubuf__ IDX_T*)(argmaxAddr) + outputOffset, argDeltaVreg, computeMaskT1);
+                        MicroAPI::StoreAlign((__local_mem__ IDX_T*)(argmaxAddr) + outputOffset, argDeltaVreg,
+                                             computeMaskT1);
                     }
                 }
             }
@@ -558,9 +559,9 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, ID
     LocalTensor<T1> maxValueLocal = maxValueQue_.AllocTensor<T1>();
     LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
 
-    __ubuf__ T1* transInputAddr = (__ubuf__ T1*)transLocal.GetPhyAddr();
-    __ubuf__ T1* maxValueAddr = (__ubuf__ T1*)maxValueLocal.GetPhyAddr();
-    __ubuf__ T2* argmaxAddr = (__ubuf__ T2*)argmaxLocal.GetPhyAddr();
+    __local_mem__ T1* transInputAddr = (__local_mem__ T1*)transLocal.GetPhyAddr();
+    __local_mem__ T1* maxValueAddr = (__local_mem__ T1*)maxValueLocal.GetPhyAddr();
+    __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
     ComputeMaxArgmax(transInputAddr, maxValueAddr, argmaxAddr, transLocal, maxValueLocal, argmaxLocal);
 

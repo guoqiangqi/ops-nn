@@ -83,8 +83,8 @@ template <typename T>
 __aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal, LocalTensor<float> sumLocal, float val,
                                             int64_t rowNum, int64_t colNum, int64_t colNumAlign)
 {
-    __ubuf__ float* sumLocalAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
-    __ubuf__ T* weightLocalAddr = (__ubuf__ T*)weightLocal.GetPhyAddr();
+    __local_mem__ float* sumLocalAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
+    __local_mem__ T* weightLocalAddr = (__local_mem__ T*)weightLocal.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
     uint16_t loopCnt = (uint16_t)((colNum + vfLen - 1) / vfLen);
@@ -116,8 +116,8 @@ template <typename T>
 __aicore__ inline void ComputeSum(LocalTensor<T> weightLocal, LocalTensor<float> sumLocal, int64_t rowNum,
                                   int64_t colNum, int64_t colNumAlign)
 {
-    __ubuf__ T* weightLocalAddr = (__ubuf__ T*)weightLocal.GetPhyAddr();
-    __ubuf__ float* sumLocalAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
+    __local_mem__ T* weightLocalAddr = (__local_mem__ T*)weightLocal.GetPhyAddr();
+    __local_mem__ float* sumLocalAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
     uint16_t loopCnt = (uint16_t)((colNum + vfLen - 1) / vfLen);
@@ -147,7 +147,7 @@ __aicore__ inline void ComputeSum(LocalTensor<T> weightLocal, LocalTensor<float>
 template <typename T>
 __aicore__ inline void DivForMean(LocalTensor<T> sumLocal, int64_t count, int64_t dataLen)
 {
-    __ubuf__ T* sumAddr = (__ubuf__ T*)sumLocal.GetPhyAddr();
+    __local_mem__ T* sumAddr = (__local_mem__ T*)sumLocal.GetPhyAddr();
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
     uint16_t loopSize = ops::CeilDiv(static_cast<uint32_t>(dataLen), vfLen);
@@ -328,8 +328,8 @@ public:
     __aicore__ inline void ComputeBagSize(int64_t number, LocalTensor<E> offsetsLocal)
     {
         LocalTensor<OffsetRegType> bagSizeLocal = outQueueBagSize_.AllocTensor<OffsetRegType>();
-        __ubuf__ E* offsetsLocalAddr = (__ubuf__ E*)offsetsLocal.GetPhyAddr();
-        __ubuf__ OffsetRegType* bagSizeLocalAddr = (__ubuf__ OffsetRegType*)bagSizeLocal.GetPhyAddr();
+        __local_mem__ E* offsetsLocalAddr = (__local_mem__ E*)offsetsLocal.GetPhyAddr();
+        __local_mem__ OffsetRegType* bagSizeLocalAddr = (__local_mem__ OffsetRegType*)bagSizeLocal.GetPhyAddr();
         uint16_t loopCnt = (uint16_t)((number + vfISizeNum_ - 1) / vfISizeNum_);
 
         int32_t scalar = 0;
@@ -381,8 +381,8 @@ public:
         SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
 
-        __ubuf__ T* weightLocalAddr = (__ubuf__ T*)weightLocal.GetPhyAddr();
-        __ubuf__ float* outYLocalAddr = (__ubuf__ float*)outYLocal.GetPhyAddr();
+        __local_mem__ T* weightLocalAddr = (__local_mem__ T*)weightLocal.GetPhyAddr();
+        __local_mem__ float* outYLocalAddr = (__local_mem__ float*)outYLocal.GetPhyAddr();
 
         uint16_t loopCnt = (uint16_t)((number + floatSizeNum_ - 1) / floatSizeNum_);
         uint32_t counter = number;
@@ -425,9 +425,9 @@ public:
         SetFlag<HardEvent::S_V>(eventIDSToV);
         WaitFlag<HardEvent::S_V>(eventIDSToV);
 
-        __ubuf__ T* weightLocalAddr = (__ubuf__ T*)weightLocal.GetPhyAddr();
-        __ubuf__ float* outYLocalAddr = (__ubuf__ float*)outYLocal.GetPhyAddr();
-        __ubuf__ float* perSampleLocalAddr = (__ubuf__ float*)perSampleLocal.GetPhyAddr();
+        __local_mem__ T* weightLocalAddr = (__local_mem__ T*)weightLocal.GetPhyAddr();
+        __local_mem__ float* outYLocalAddr = (__local_mem__ float*)outYLocal.GetPhyAddr();
+        __local_mem__ float* perSampleLocalAddr = (__local_mem__ float*)perSampleLocal.GetPhyAddr();
 
         uint16_t loopCnt = (uint16_t)((number + floatSizeNum_ - 1) / floatSizeNum_);
 
@@ -471,10 +471,10 @@ public:
         WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
         LocalTensor<I> maxIndicesCalcLocal = maxIndicesCalcBuf_.Get<I>();
 
-        __ubuf__ T* weightLocalAddr = (__ubuf__ T*)weightLocal.GetPhyAddr();
-        __ubuf__ T* outYLocalAddr = (__ubuf__ T*)outYLocal.GetPhyAddr();
-        __ubuf__ I* maxIndicesLocalAddr = (__ubuf__ I*)maxIndicesLocal.GetPhyAddr();
-        __ubuf__ I* maxIndicesCalcLocalAddr = (__ubuf__ I*)maxIndicesCalcLocal.GetPhyAddr();
+        __local_mem__ T* weightLocalAddr = (__local_mem__ T*)weightLocal.GetPhyAddr();
+        __local_mem__ T* outYLocalAddr = (__local_mem__ T*)outYLocal.GetPhyAddr();
+        __local_mem__ I* maxIndicesLocalAddr = (__local_mem__ I*)maxIndicesLocal.GetPhyAddr();
+        __local_mem__ I* maxIndicesCalcLocalAddr = (__local_mem__ I*)maxIndicesCalcLocal.GetPhyAddr();
         uint16_t loopCnt = (uint16_t)((number + vfISizeNum_ - 1) / vfISizeNum_);
         uint32_t counter = number;
         uint32_t counter1 = number;

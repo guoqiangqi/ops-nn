@@ -37,7 +37,7 @@ constexpr MicroAPI::CastTrait castTraitU32U16 = {
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgMaxGatherImpl(
-    __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, uint16_t kH, uint16_t kW,
+    __local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr, uint16_t kH, uint16_t kW,
     uint32_t rowStrideInUb, uint16_t alignedC, int32_t gatterIndexOffset, MicroAPI::RegTensor<uint32_t>& gatterStartIdx,
     int32_t count, MicroAPI::RegTensor<T2>& argmaxHStart, MicroAPI::RegTensor<T2>& argmaxWStart, T2 argmaxHOffset,
     T2 argmaxWOffset, MicroAPI::RegTensor<uint32_t>& scatterStartIdx, int32_t scatterOffset, int32_t padH, int32_t padW,
@@ -171,13 +171,16 @@ public:
         : MaxPoolWithArgmaxNHWC::MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>(pipe, tiling){};
     __aicore__ inline void MaxPoolWithArgmaxSmallCProcess();
     __aicore__ inline void MaxPoolWithArgmaxSmallCCompute();
-    __aicore__ inline void ComputeSingleRow(__ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr);
-    __aicore__ inline void ComputeMultiRow(__ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr);
-    __aicore__ inline void ComputeMultiRowForInt64(__ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr,
-                                                   __ubuf__ T2* argmaxAddr, __ubuf__ uint32_t* helpAddr);
-    __aicore__ inline void ComputeMultiBatch(__ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr);
-    __aicore__ inline void ComputeMultiBatchForInt64(__ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr,
-                                                     __ubuf__ T2* argmaxAddr, __ubuf__ uint32_t* helpAddr);
+    __aicore__ inline void ComputeSingleRow(__local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr,
+                                            __local_mem__ T2* argmaxAddr);
+    __aicore__ inline void ComputeMultiRow(__local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr,
+                                           __local_mem__ T2* argmaxAddr);
+    __aicore__ inline void ComputeMultiRowForInt64(__local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr,
+                                                   __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr);
+    __aicore__ inline void ComputeMultiBatch(__local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr,
+                                             __local_mem__ T2* argmaxAddr);
+    __aicore__ inline void ComputeMultiBatchForInt64(__local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr,
+                                                     __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr);
 
 public:
     constexpr static uint32_t V_REG_SIZE = platform::GetVRegSize();
@@ -208,10 +211,10 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::MaxPool
     LocalTensor<T2> argmaxLocal = this->argmaxQue_.template AllocTensor<T2>();
     LocalTensor<uint32_t> helpTensor = this->helperTBuf_.template Get<uint32_t>();
 
-    __ubuf__ T1* xAddr = (__ubuf__ T1*)xLocal.GetPhyAddr();
-    __ubuf__ T1* maxValueAddr = (__ubuf__ T1*)maxValueLocal.GetPhyAddr();
-    __ubuf__ T2* argmaxAddr = (__ubuf__ T2*)argmaxLocal.GetPhyAddr();
-    __ubuf__ uint32_t* helpAddr = (__ubuf__ uint32_t*)helpTensor.GetPhyAddr();
+    __local_mem__ T1* xAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
+    __local_mem__ T1* maxValueAddr = (__local_mem__ T1*)maxValueLocal.GetPhyAddr();
+    __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
+    __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
 
     if constexpr (IS_PAD == 1) {
         this->FillPadNegVF(xAddr);
@@ -241,9 +244,8 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::MaxPool
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiBatch(__ubuf__ T1* xAddr,
-                                                                                           __ubuf__ T1* maxValueAddr,
-                                                                                           __ubuf__ T2* argmaxAddr)
+__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiBatch(
+    __local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
 {
     uint16_t kH = static_cast<uint16_t>(this->hKernel_);
     uint16_t kW = static_cast<uint16_t>(this->wKernel_);
@@ -344,7 +346,8 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiBatchForInt64(
-    __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, __ubuf__ uint32_t* helpAddr)
+    __local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr,
+    __local_mem__ uint32_t* helpAddr)
 {
     uint16_t kH = static_cast<uint16_t>(this->hKernel_);
     uint16_t kW = static_cast<uint16_t>(this->wKernel_);
@@ -477,9 +480,9 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiRow(__ubuf__ T1* xAddr,
-                                                                                         __ubuf__ T1* maxValueAddr,
-                                                                                         __ubuf__ T2* argmaxAddr)
+__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiRow(__local_mem__ T1* xAddr,
+                                                                                         __local_mem__ T1* maxValueAddr,
+                                                                                         __local_mem__ T2* argmaxAddr)
 {
     uint16_t kH = static_cast<uint16_t>(this->hKernel_);
     uint16_t kW = static_cast<uint16_t>(this->wKernel_);
@@ -575,7 +578,8 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiRowForInt64(
-    __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, __ubuf__ uint32_t* helpAddr)
+    __local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr,
+    __local_mem__ uint32_t* helpAddr)
 {
     uint16_t kH = static_cast<uint16_t>(this->hKernel_);
     uint16_t kW = static_cast<uint16_t>(this->wKernel_);
@@ -705,9 +709,8 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeSingleRow(__ubuf__ T1* xAddr,
-                                                                                          __ubuf__ T1* maxValueAddr,
-                                                                                          __ubuf__ T2* argmaxAddr)
+__aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeSingleRow(
+    __local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
 {
     uint16_t kH = static_cast<uint16_t>(this->hKernel_);
     uint16_t kW = static_cast<uint16_t>(this->wKernel_);

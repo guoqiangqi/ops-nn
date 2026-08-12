@@ -166,9 +166,9 @@ public:
         LocalTensor<int32_t> noDupRes = noDupResTensor;
         LocalTensor<float> resLocal = outQueueRes_.AllocTensor<float>();
         LocalTensor<T> gradLocal = inQueueGrad.DeQue<T>();
-        __ubuf__ T* gradLocalAddr = (__ubuf__ T*)gradLocal.GetPhyAddr();
-        __ubuf__ float* resBufAddr = (__ubuf__ float*)resLocal.GetPhyAddr();
-        __ubuf__ float* resBufBaseAddr = resBufAddr;
+        __local_mem__ T* gradLocalAddr = (__local_mem__ T*)gradLocal.GetPhyAddr();
+        __local_mem__ float* resBufAddr = (__local_mem__ float*)resLocal.GetPhyAddr();
+        __local_mem__ float* resBufBaseAddr = resBufAddr;
 
         int32_t sclar0 = 0;
 
@@ -179,7 +179,7 @@ public:
         GroupAddParams gradParams;
         gradParams.gradPerRowNum = gradFactorPerRowReal;
         gradParams.gradWeightGmindex = 0;
-        gradParams.sortedIndiceIndexAddr = (__ubuf__ uint32_t*)sortedIndiceIndex.GetPhyAddr();
+        gradParams.sortedIndiceIndexAddr = (__local_mem__ uint32_t*)sortedIndiceIndex.GetPhyAddr();
         gradParams.ubOutOffset = 0;
 
         __VEC_SCOPE__
@@ -248,8 +248,8 @@ public:
     __aicore__ inline void PrepareFreqBeforeCopyToWs(const LocalTensor<U>& resLocal,
                                                      const LocalTensor<int32_t>& noDupRes, int64_t arNum)
     {
-        auto resultAddr = (__ubuf__ U*)resLocal.GetPhyAddr();
-        auto noDupResAddr = (__ubuf__ int32_t*)noDupRes.GetPhyAddr();
+        auto resultAddr = (__local_mem__ U*)resLocal.GetPhyAddr();
+        auto noDupResAddr = (__local_mem__ int32_t*)noDupRes.GetPhyAddr();
 
         uint32_t uniqueIndexNum = static_cast<uint32_t>(arNum);
         uint16_t loopNum = ops::Ceil(uniqueIndexNum, perVfIndicesIdx_);
@@ -344,8 +344,8 @@ public:
     {
         LocalTensor<float> gradFp32Local = inQueueGrad.DeQue<float>();
         LocalTensor<T> gradOutLocal = outQueueGradWeight.AllocTensor<T>();
-        __ubuf__ float* gradFp32BaseAddr = (__ubuf__ float*)gradFp32Local.GetPhyAddr();
-        __ubuf__ T* resBufBaseAddr = (__ubuf__ T*)gradOutLocal.GetPhyAddr();
+        __local_mem__ float* gradFp32BaseAddr = (__local_mem__ float*)gradFp32Local.GetPhyAddr();
+        __local_mem__ T* resBufBaseAddr = (__local_mem__ T*)gradOutLocal.GetPhyAddr();
 
         uint16_t loopPerRow = ops::Ceil(gradPerRowNum, vfLengthFp32_);
         uint32_t gradPerRowAlign = ops::CeilAlign(gradPerRowNum, b32AlignNum_);
@@ -357,8 +357,8 @@ public:
             MicroAPI::MaskReg maskUpdate;
             for (uint16_t i = 0; i < static_cast<uint16_t>(indicesNum); i++) {
                 uint32_t colCount = gradPerRowNum;
-                __ubuf__ float* gradFp32Addr = gradFp32BaseAddr + i * gradPerRowAlign;
-                __ubuf__ T* resBufAddr = resBufBaseAddr + i * resultPerRowAlign;
+                __local_mem__ float* gradFp32Addr = gradFp32BaseAddr + i * gradPerRowAlign;
+                __local_mem__ T* resBufAddr = resBufBaseAddr + i * resultPerRowAlign;
                 uint32_t offset = 0;
                 for (uint16_t j = 0; j < loopPerRow; j++) {
                     maskUpdate = MicroAPI::UpdateMask<int32_t>(colCount);

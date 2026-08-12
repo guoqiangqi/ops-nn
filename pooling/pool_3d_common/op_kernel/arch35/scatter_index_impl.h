@@ -52,7 +52,7 @@ struct VciTypeGet {
 template <typename U>
 __aicore__ inline void GenScatterIndexOneDim(const ScatterShapeInfo& params, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
     __VEC_SCOPE__
     {
         using regType = typename VciTypeGet<U>::type;
@@ -66,7 +66,7 @@ __aicore__ inline void GenScatterIndexOneDim(const ScatterShapeInfo& params, Loc
 template <typename U>
 __aicore__ inline void GenScatterIndexTwoDim(const ScatterShapeInfo& params, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
     __VEC_SCOPE__
     {
         using regType = typename VciTypeGet<U>::type;
@@ -99,7 +99,7 @@ __aicore__ inline void GenScatterIndexTwoDim(const ScatterShapeInfo& params, Loc
 template <typename U>
 __aicore__ inline void GenScatterIndexThreeDim(const ScatterShapeInfo& params, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
     U twoDimsElmsIn = params.inSize[DIM0] * params.inSize[DIM1];
     __VEC_SCOPE__
     {
@@ -144,7 +144,7 @@ __aicore__ inline void GenScatterIndexThreeDim(const ScatterShapeInfo& params, L
 template <typename U>
 __aicore__ inline void GenScatterIndexFourDim(const ScatterShapeInfo& params, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
     U twoDimsElmsIn = params.inSize[DIM0] * params.inSize[DIM1];
     U threeDimsElmsIn = params.inSize[DIM0] * params.inSize[DIM1] * params.inSize[DIM2];
     __VEC_SCOPE__
@@ -197,7 +197,7 @@ __aicore__ inline void GenScatterIndexFourDim(const ScatterShapeInfo& params, Lo
 template <typename U>
 __aicore__ inline void GenScatterIndexFiveDim(const ScatterShapeInfo& params, LocalTensor<U>& indexLocal)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
     U twoDimsElmsIn = params.inSize[DIM0] * params.inSize[DIM1];
     U threeDimsElmsIn = params.inSize[DIM0] * params.inSize[DIM1] * params.inSize[DIM2];
     U fourDimsElmsIn = params.inSize[DIM0] * params.inSize[DIM1] * params.inSize[DIM2] * params.inSize[DIM3];

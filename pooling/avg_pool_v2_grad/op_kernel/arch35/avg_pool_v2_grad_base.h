@@ -183,7 +183,7 @@ __aicore__ inline void FilterMaskForMergeW(MicroAPI::MaskReg& preg, MicroAPI::Re
 }
 
 template <typename T>
-__aicore__ inline void GradientAcc(__ubuf__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
+__aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
                                    MicroAPI::RegTensor<T>& scatterIndexReg, MicroAPI::RegTensor<int32_t>& divisorReg,
                                    MicroAPI::MaskReg& pregRes)
 {
@@ -200,7 +200,7 @@ __aicore__ inline void GradientAcc(__ubuf__ computeType* yAddr, MicroAPI::RegTen
 }
 
 template <typename T1>
-__aicore__ inline void GetConCurrentInput(MicroAPI::RegTensor<computeType>& gradReg, __ubuf__ T1* gradAddr,
+__aicore__ inline void GetConCurrentInput(MicroAPI::RegTensor<computeType>& gradReg, __local_mem__ T1* gradAddr,
                                           MicroAPI::RegTensor<uint32_t>& parallelRegIndex, MicroAPI::MaskReg& pregT1)
 {
     if constexpr (std::negation<std::is_same<T1, float>>::value) {

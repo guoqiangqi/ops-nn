@@ -344,8 +344,8 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CalKernelSize(int64_t
                                                                          LocalTensor<int32_t> startIdxLocal,
                                                                          LocalTensor<int32_t> kernelSizeLocal)
 {
-    __ubuf__ int32_t* startIdxAddr = (__ubuf__ int32_t*)startIdxLocal.GetPhyAddr();
-    __ubuf__ int32_t* kernelSizeAddr = (__ubuf__ int32_t*)kernelSizeLocal.GetPhyAddr();
+    __local_mem__ int32_t* startIdxAddr = (__local_mem__ int32_t*)startIdxLocal.GetPhyAddr();
+    __local_mem__ int32_t* kernelSizeAddr = (__local_mem__ int32_t*)kernelSizeLocal.GetPhyAddr();
 
     uint32_t dataLen = kernelNum;
     uint16_t vfLen = platform::GetVRegSize() / sizeof(int32_t);
@@ -402,8 +402,8 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CustomSelect(LocalTen
                                                                         uint16_t repeatTimes, uint16_t kernelSize,
                                                                         uint16_t srcStride)
 {
-    __ubuf__ U* inputAddr = (__ubuf__ U*)inputLocal.GetPhyAddr();
-    __ubuf__ float* outAddr = (__ubuf__ float*)outLocal.GetPhyAddr();
+    __local_mem__ U* inputAddr = (__local_mem__ U*)inputLocal.GetPhyAddr();
+    __local_mem__ float* outAddr = (__local_mem__ float*)outLocal.GetPhyAddr();
 
     int64_t vfLen = platform::GetVRegSize() / sizeof(T);
     int64_t vfLenFp32 = platform::GetVRegSize() / sizeof(float);
@@ -527,10 +527,10 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CalAvg(int64_t doNum,
     LocalTensor<int32_t> hKerSizeLocal = hKerSizeBuf.Get<int32_t>();
     LocalTensor<int32_t> wKerSizeLocal = wKerSizeBuf.Get<int32_t>();
 
-    __ubuf__ float* sumAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
-    __ubuf__ int32_t* dKerSizeAddr = (__ubuf__ int32_t*)dKerSizeLocal.GetPhyAddr();
-    __ubuf__ int32_t* hKerSizeAddr = (__ubuf__ int32_t*)hKerSizeLocal.GetPhyAddr();
-    __ubuf__ int32_t* wKerSizeAddr = (__ubuf__ int32_t*)wKerSizeLocal.GetPhyAddr();
+    __local_mem__ float* sumAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
+    __local_mem__ int32_t* dKerSizeAddr = (__local_mem__ int32_t*)dKerSizeLocal.GetPhyAddr();
+    __local_mem__ int32_t* hKerSizeAddr = (__local_mem__ int32_t*)hKerSizeLocal.GetPhyAddr();
+    __local_mem__ int32_t* wKerSizeAddr = (__local_mem__ int32_t*)wKerSizeLocal.GetPhyAddr();
 
     uint32_t woNumAlign = ops::CeilAlign(woNum, static_cast<int64_t>(ubAlignNum_));
     uint16_t vfLenFp32 = platform::GetVRegSize() / sizeof(float);
