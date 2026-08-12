@@ -12,6 +12,8 @@
  * \brief IndexPutWithSortV2 regbase tiling file
  */
 
+#include <algorithm>
+
 #include "util/platform_util.h"
 #include "log/log.h"
 #include "op_host/tiling_util.h"
@@ -201,9 +203,17 @@ uint64_t IndexPutWithSortV2Tiling::GetTilingKey() const
     return GET_TPL_TILING_KEY(accumulate_, nonIndexedDimSize_ == 1, indexedBlockMode_, false, 0);
 }
 
+uint32_t IndexPutWithSortV2Tiling::CalcUsedCoreNum() const
+{
+    const int64_t blockWork = indexedBlockMode_ ? indexedDimSize_ : nonIndexedDimSize_;
+    const int64_t threadsPerBlock = indexedBlockMode_ ? indexedThreadNum_ : nonIndexedThreadNum_;
+    const int64_t requiredCoreNum = (blockWork + threadsPerBlock - 1) / threadsPerBlock;
+    return static_cast<uint32_t>(std::min(aivCoreNum_, requiredCoreNum));
+}
+
 ge::graphStatus IndexPutWithSortV2Tiling::PostTiling()
 {
-    context_->SetBlockDim(aivCoreNum_);
+    context_->SetBlockDim(CalcUsedCoreNum());
     context_->SetLocalMemorySize(maxUbSize_ - DCACHE_SIZE);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
