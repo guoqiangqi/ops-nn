@@ -25,6 +25,14 @@ constexpr int32_t ROW_FACTOR = 128;
 // Elements of one full fp32 repeat, and the number of UB blocks it spans.
 constexpr uint32_t ELEM_PER_REP_FP32 = static_cast<uint32_t>(V_LENGTH);
 constexpr uint8_t BLOCK_PER_REP = static_cast<uint8_t>(VL_SIZE / Ops::Base::GetUbBlockSize());
+// ELEM_PER_REP_FP32 is a power of two, so div/mod by it stay as one shift / one and on the
+// scalar unit. Keep the shift and mask form explicitly instead of relying on the compiler.
+constexpr uint32_t ConstLog2(uint32_t value)
+{
+    return value <= 1U ? 0U : 1U + ConstLog2(value >> 1U);
+}
+constexpr uint32_t ELEM_PER_REP_FP32_SHIFT = ConstLog2(ELEM_PER_REP_FP32);
+constexpr uint32_t ELEM_PER_REP_FP32_MASK = ELEM_PER_REP_FP32 - 1U;
 constexpr int32_t HALf_INTERVAL = 2;
 
 template <typename T_X, typename T_Y, bool Y3_MODE, bool Y4_MODE>
@@ -218,9 +226,9 @@ private:
 
     __aicore__ inline void ReduceMaxInplace(const AscendC::LocalTensor<float>& srcLocal1, int32_t count)
     {
-        uint64_t repsFp32 = static_cast<uint64_t>(count) / ELEM_PER_REP_FP32;
-        uint64_t offsetsFp32 = repsFp32 * ELEM_PER_REP_FP32;
-        uint64_t remsFp32 = static_cast<uint64_t>(count) % ELEM_PER_REP_FP32;
+        uint64_t repsFp32 = count >> ELEM_PER_REP_FP32_SHIFT;
+        uint64_t offsetsFp32 = repsFp32 << ELEM_PER_REP_FP32_SHIFT;
+        uint64_t remsFp32 = count & ELEM_PER_REP_FP32_MASK;
 
         if (likely(repsFp32 > 1)) {
             AscendC::Max(srcLocal1, srcLocal1[ELEM_PER_REP_FP32], srcLocal1, ELEM_PER_REP_FP32, repsFp32 - 1,
