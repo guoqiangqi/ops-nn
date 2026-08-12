@@ -91,5 +91,5 @@ enum class MatMulV3FullLoad : std::uint8_t {
 enum class MatMulV3L0C2Out : std::uint8_t {
     ON_THE_FLY = MAT_MUL_ON_THE_FLY,
     ND_FIXPIPE_1_1 = MAT_MUL_1V1_ND_ALIG_FIXPIPE,
-    ND_FIXPIPE_1_2 = MAT_MUL_1V2_ND_ALIG_FIXPIPE
+    = MAT_MUL_1V2_ND_ALIG_FIXPIPE
 };
