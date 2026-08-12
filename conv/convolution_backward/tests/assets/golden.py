@@ -183,9 +183,9 @@ def _compute_conv_backward(
             else:
                 results[0] = results[0].to(torch.bfloat16).to(torch.float32)
         if outputMask[1] and results[1] is not None and isinstance(results[1], torch.Tensor):
-            results[1] = results[1].to(torch.float32)
+            results[1] = results[1].to(torch.bfloat16).to(torch.float32)
         if outputMask[2] and results[2] is not None and isinstance(results[2], torch.Tensor):
-            results[2] = results[2].to(torch.float32)
+            results[2] = results[2].to(torch.bfloat16).to(torch.float32)
         results = tuple(results)
 
     return results
