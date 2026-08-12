@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,14 +12,14 @@
 
 /*!
  * \file max_pool_v3_grad_infershape.cpp
- * \brief InferShape & InferDataType implementation for max_pool_v3_grad operator (MDE §7.4).
- *        out_grad.shape = orig_input.shape（SE §5.5）。
- *        out_grad.dtype = orig_input.dtype（MDE §7.4 InferDtype 显式设置）。
- *        校验：orig_output.shape == grad.shape。
+ * \brief InferShape & InferDataType implementation for max_pool_v3_grad operator.
+ *        out_grad.shape = orig_input.shape.
+ *        out_grad.dtype = orig_input.dtype.
  */
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 
@@ -27,47 +27,198 @@ namespace ops {
 static constexpr int64_t IDX_0 = 0;
 static constexpr int64_t IDX_1 = 1;
 static constexpr int64_t IDX_2 = 2;
+static constexpr int64_t DIM_4 = 4;
+static constexpr int64_t UNKNOWN_DIM = -1LL;
 
 static ge::graphStatus InferShapeMaxPoolV3Grad(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeMaxPoolV3Grad");
 
-    // out_grad.shape = orig_input.shape (SE §5.5)
     const gert::Shape* origInputShape = context->GetInputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, origInputShape);
-    gert::Shape* outGradShape = context->GetOutputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outGradShape);
-    *outGradShape = *origInputShape;
-
-    // 校验：orig_output.shape == grad.shape (SE §5.5)
     const gert::Shape* origOutputShape = context->GetInputShape(IDX_1);
     OP_CHECK_NULL_WITH_CONTEXT(context, origOutputShape);
     const gert::Shape* gradShape = context->GetInputShape(IDX_2);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
-    OP_CHECK_IF(origOutputShape->GetDimNum() != gradShape->GetDimNum(),
-        OP_LOGE(context, "orig_output and grad rank must be equal, orig_output rank=%zu, grad rank=%zu",
-                origOutputShape->GetDimNum(), gradShape->GetDimNum()),
-        return ge::GRAPH_FAILED);
-    for (size_t i = 0; i < origOutputShape->GetDimNum(); ++i) {
-        OP_CHECK_IF(origOutputShape->GetDim(i) != gradShape->GetDim(i),
-            OP_LOGE(context, "orig_output.shape[%zu]=%ld != grad.shape[%zu]=%ld",
-                    i, origOutputShape->GetDim(i), i, gradShape->GetDim(i)),
-            return ge::GRAPH_FAILED);
+    gert::Shape* outGradShape = context->GetOutputShape(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outGradShape);
+
+    // dtype 校验
+    const auto* origInputDesc = context->GetInputDesc(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, origInputDesc);
+    const auto* origOutputDesc = context->GetInputDesc(IDX_1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, origOutputDesc);
+    const auto* gradDesc = context->GetInputDesc(IDX_2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradDesc);
+    auto origInputDtype = origInputDesc->GetDataType();
+    auto origOutputDtype = origOutputDesc->GetDataType();
+    auto gradDtype = gradDesc->GetDataType();
+    OP_CHECK_IF(origInputDtype != origOutputDtype || origInputDtype != gradDtype,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "orig_input, orig_output, grad",
+                    (Ops::Base::ToString(origInputDtype) + ", " + Ops::Base::ToString(origOutputDtype) + ", " +
+                     Ops::Base::ToString(gradDtype))
+                        .c_str(),
+                    "all inputs must have the same dtype"),
+                return GRAPH_FAILED);
+    OP_CHECK_IF(origInputDtype != ge::DT_FLOAT16 && origInputDtype != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "orig_input",
+                                          Ops::Base::ToString(origInputDtype).c_str(), "FLOAT16, FLOAT"),
+                return GRAPH_FAILED);
+
+    // 属性校验
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const int64_t* ksize = attrs->GetListInt(0)->GetData();
+    const int64_t* strides = attrs->GetListInt(1)->GetData();
+    auto paddingMode = attrs->GetAttrPointer<char>(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, paddingMode);
+    const int64_t* pads = attrs->GetListInt(3)->GetData();
+    auto dataFormat = attrs->GetAttrPointer<char>(4);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dataFormat);
+    auto ceilMode = attrs->GetAttrPointer<bool>(6);
+    OP_CHECK_NULL_WITH_CONTEXT(context, ceilMode);
+
+    OP_CHECK_IF(attrs->GetListInt(0)->GetSize() != 4,
+                OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "ksize",
+                                             std::to_string(attrs->GetListInt(0)->GetSize()).c_str(), "4"),
+                return GRAPH_FAILED);
+    OP_CHECK_IF(attrs->GetListInt(1)->GetSize() != 4,
+                OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "strides",
+                                             std::to_string(attrs->GetListInt(1)->GetSize()).c_str(), "4"),
+                return GRAPH_FAILED);
+    OP_CHECK_IF(attrs->GetListInt(3)->GetSize() != 4,
+                OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "pads",
+                                             std::to_string(attrs->GetListInt(3)->GetSize()).c_str(), "4"),
+                return GRAPH_FAILED);
+
+    std::string paddingModeStr(paddingMode);
+    std::string dataFormatStr(dataFormat);
+
+    // unknown rank 处理: 任一输入 unknown rank → 输出 [-1,-1,-1,-1]
+    if (Ops::Base::IsUnknownRank(*origInputShape) || Ops::Base::IsUnknownRank(*origOutputShape) ||
+        Ops::Base::IsUnknownRank(*gradShape)) {
+        Ops::Base::SetUnknownShape(DIM_4, *outGradShape);
+        return GRAPH_SUCCESS;
     }
 
-    // out_grad.dtype = orig_input.dtype，由 def.cpp 的 DataType 组合自动推导
+    OP_CHECK_IF(origInputShape->GetDimNum() != DIM_4,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "orig_input",
+                                                         std::to_string(origInputShape->GetDimNum()).c_str(),
+                                                         "must be 4D (NCHW/NHWC)"),
+                return GRAPH_FAILED);
+    OP_CHECK_IF(
+        origOutputShape->GetDimNum() != DIM_4,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "orig_output",
+                                                 std::to_string(origOutputShape->GetDimNum()).c_str(), "must be 4D"),
+        return GRAPH_FAILED);
+    OP_CHECK_IF(gradShape->GetDimNum() != DIM_4,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "grad",
+                                                         std::to_string(gradShape->GetDimNum()).c_str(), "must be 4D"),
+                return GRAPH_FAILED);
+
+    OP_CHECK_IF(dataFormatStr != "NCHW" && dataFormatStr != "NHWC",
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "data_format", dataFormatStr.c_str(),
+                                                      "must be NCHW or NHWC"),
+                return GRAPH_FAILED);
+    OP_CHECK_IF(paddingModeStr != "SAME" && paddingModeStr != "VALID" && paddingModeStr != "CALCULATED",
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "padding_mode", paddingModeStr.c_str(),
+                                                      "must be SAME, VALID or CALCULATED"),
+                return GRAPH_FAILED);
+    OP_CHECK_IF((paddingModeStr == "SAME" || paddingModeStr == "VALID") && *ceilMode != false,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ceil_mode", "true",
+                                                      "must be false under SAME/VALID"),
+                return GRAPH_FAILED);
+
+    int64_t cIdx = (dataFormatStr == "NCHW") ? IDX_1 : 3;
+    OP_CHECK_IF(ksize[0] != 1 || ksize[cIdx] != 1,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    context->GetNodeName(), "ksize[N], ksize[C]",
+                    (std::to_string(ksize[0]) + ", " + std::to_string(ksize[cIdx])).c_str(), "ksize[N,C] must be 1"),
+                return GRAPH_FAILED);
+    OP_CHECK_IF(
+        strides[0] != 1 || strides[cIdx] != 1,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            context->GetNodeName(), "strides[N], strides[C]",
+            (std::to_string(strides[0]) + ", " + std::to_string(strides[cIdx])).c_str(), "strides[N,C] must be 1"),
+        return GRAPH_FAILED);
+
+    int64_t hIdx = (dataFormatStr == "NCHW") ? IDX_2 : IDX_1;
+    int64_t wIdx = (dataFormatStr == "NCHW") ? 3 : IDX_2;
+    OP_CHECK_IF(ksize[hIdx] < 1 || ksize[hIdx] > 255 || ksize[wIdx] < 1 || ksize[wIdx] > 255,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    context->GetNodeName(), "ksize[H], ksize[W]",
+                    (std::to_string(ksize[hIdx]) + ", " + std::to_string(ksize[wIdx])).c_str(),
+                    "ksize[H,W] must be in [1,255]"),
+                return GRAPH_FAILED);
+    OP_CHECK_IF(strides[hIdx] < 1 || strides[hIdx] > 63 || strides[wIdx] < 1 || strides[wIdx] > 63,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    context->GetNodeName(), "strides[H], strides[W]",
+                    (std::to_string(strides[hIdx]) + ", " + std::to_string(strides[wIdx])).c_str(),
+                    "strides[H,W] must be in [1,63]"),
+                return GRAPH_FAILED);
+
+    if (paddingModeStr == "CALCULATED") {
+        OP_CHECK_IF(
+            pads[0] < 0 || pads[1] < 0 || pads[2] < 0 || pads[3] < 0,
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "pads",
+                                                   (std::to_string(pads[0]) + ", " + std::to_string(pads[1]) + ", " +
+                                                    std::to_string(pads[2]) + ", " + std::to_string(pads[3]))
+                                                       .c_str(),
+                                                   "pads must be >= 0 under CALCULATED"),
+            return GRAPH_FAILED);
+    }
+
+    for (size_t i = 0; i < DIM_4; i++) {
+        int64_t gradDim = gradShape->GetDim(i);
+        int64_t origOutDim = origOutputShape->GetDim(i);
+        if (gradDim == UNKNOWN_DIM || origOutDim == UNKNOWN_DIM) {
+            continue;
+        }
+        OP_CHECK_IF(gradDim != origOutDim,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context->GetNodeName(), "grad, orig_output",
+                        (Ops::Base::ToString(*gradShape) + ", " + Ops::Base::ToString(*origOutputShape)).c_str(),
+                        "grad shape must be equal to orig_output shape"),
+                    return GRAPH_FAILED);
+    }
+
+    int64_t cIdxInf = (dataFormatStr == "NCHW") ? IDX_1 : 3;
+    int64_t origInN = origInputShape->GetDim(0);
+    int64_t origOutN = origOutputShape->GetDim(0);
+    if (origInN != UNKNOWN_DIM && origOutN != UNKNOWN_DIM) {
+        OP_CHECK_IF(
+            origOutN != origInN,
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "orig_output N, orig_input N",
+                                                   (std::to_string(origOutN) + ", " + std::to_string(origInN)).c_str(),
+                                                   "orig_output N must be equal to orig_input N"),
+            return GRAPH_FAILED);
+    }
+    int64_t origInC = origInputShape->GetDim(cIdxInf);
+    int64_t origOutC = origOutputShape->GetDim(cIdxInf);
+    if (origInC != UNKNOWN_DIM && origOutC != UNKNOWN_DIM) {
+        OP_CHECK_IF(
+            origOutC != origInC,
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "orig_output C, orig_input C",
+                                                   (std::to_string(origOutC) + ", " + std::to_string(origInC)).c_str(),
+                                                   "orig_output C must be equal to orig_input C"),
+            return GRAPH_FAILED);
+    }
+
+    outGradShape->SetDimNum(origInputShape->GetDimNum());
+    for (size_t i = 0; i < origInputShape->GetDimNum(); i++) {
+        outGradShape->SetDim(i, origInputShape->GetDim(i));
+    }
+
     OP_LOGD(context->GetNodeName(), "End to do InferShapeMaxPoolV3Grad");
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDtypeMaxPoolV3Grad(gert::InferDataTypeContext* context)
+static ge::graphStatus InferDataTypeMaxPoolV3Grad(gert::InferDataTypeContext* context)
 {
-    // out_grad.dtype = orig_input.dtype (MDE §7.4)
     context->SetOutputDataType(IDX_0, context->GetInputDataType(IDX_0));
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(MaxPoolV3Grad)
-    .InferShape(InferShapeMaxPoolV3Grad)
-    .InferDataType(InferDtypeMaxPoolV3Grad);
-}  // namespace ops
+IMPL_OP_INFERSHAPE(MaxPoolV3Grad).InferShape(InferShapeMaxPoolV3Grad).InferDataType(InferDataTypeMaxPoolV3Grad);
+} // namespace ops
