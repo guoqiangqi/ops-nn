@@ -130,7 +130,7 @@ esac
 
 case "${task_name}|${TARGET_BRANCH}" in
     "Compile_Ascend_X86_mobile_station|master")
-        wget -nv https://kiri-obs.obs.cn-north-4.myhuaweicloud.com/Cann%20Large%20Model%20Foundation%208.5.0.beta005/cann-bisheng-compiler_9.0.0_linux-x86_64.run
+        wget -nv https://kiri-obs.obs.cn-north-4.myhuaweicloud.com/Cann%20Large%20Model%20Foundation%208.5.0.rc002/cann-bisheng-compiler_9.2.0_linux-x86_64.run
         chmod +x *.run
         sudo -u jenkins ./*.run --full --quiet --install-path=/home/jenkins/Ascend
         bash build.sh --pkg --soc=kirinx90 --cann_3rd_lib_path=/home/jenkins/opensource -j16
@@ -144,7 +144,7 @@ case "${task_name}|${TARGET_BRANCH}" in
 esac
 case "${task_name}|${TARGET_BRANCH}" in
     "Compile_Ascend_X86_mobile_station_ubuntu24|master")
-        wget -nv https://kiri-obs.obs.cn-north-4.myhuaweicloud.com/Cann%20Large%20Model%20Foundation%208.5.0.beta005/cann-bisheng-compiler_9.0.0_linux-x86_64.run
+        wget -nv https://kiri-obs.obs.cn-north-4.myhuaweicloud.com/Cann%20Large%20Model%20Foundation%208.5.0.rc002/cann-bisheng-compiler_9.2.0_linux-x86_64.run
         chmod +x *.run
         sudo -u jenkins ./*.run --full --quiet --install-path=/home/jenkins/Ascend
         bash build.sh --pkg --soc=kirinx90 --cann_3rd_lib_path=/home/jenkins/opensource -j16
