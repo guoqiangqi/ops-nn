@@ -13,7 +13,39 @@
 import numpy as np
 import torch
 
-__golden__ = {"kernel": {"inplace_add": "inplace_add_golden"}}
+__spec__ = {
+    "inplace_add": "InplaceAddKernelSpec",
+}
+
+# Floating point is judged binary_equal, not cross_check: every registered case
+# normalizes to unique target rows, so each output element is a single native-dtype
+# add and the kernel reproduces the Torch reference bit for bit (verified on
+# Ascend 950 across float16/float32/bfloat16, NaN/Inf rows included). binary_equal
+# is the stricter judgement and, unlike cross_check, needs no third_party output --
+# cross_check turns every float case into GOLDEN_FAILURE wherever no XPU endpoint is
+# configured. third_party below stays declared so `--compare cross_check` can still
+# be requested from the CLI when an endpoint is available.
+_TOL = {
+    "complex32": {"standard": "cross_check", "level": "L1"},
+    "complex64": {"standard": "cross_check", "level": "L1"},
+    "float32": {"standard": "binary_equal"},
+    "float16": {"standard": "binary_equal"},
+    "bfloat16": {"standard": "binary_equal"},
+    "int8": {"standard": "binary_equal"},
+    "int16": {"standard": "binary_equal"},
+    "int32": {"standard": "binary_equal"},
+    "int64": {"standard": "binary_equal"},
+    "uint8": {"standard": "binary_equal"},
+    "uint16": {"standard": "binary_equal"},
+    "uint32": {"standard": "binary_equal"},
+    "uint64": {"standard": "binary_equal"},
+}
+
+# torch.index_add lacks a CPU kernel for complex32, so the golden path runs it in
+# complex64 and narrows back afterwards. The accumulated row values stay exact:
+# complex64 covers every complex32 addend, and the narrowing is the same rounding
+# the kernel performs when it writes the row back.
+_GOLDEN_PROMOTE = {torch.complex32: torch.complex64}
 
 
 def _is_wide_unsigned(dtype):
@@ -34,28 +66,112 @@ def _torch_to_numpy_tensor(tensor):
     return tensor.numpy()
 
 
-def inplace_add_golden(x, indices, v, **kwargs):
-    """Compute indexed row addition with an independent Torch reference."""
-    del kwargs
-    x_array = np.array(x, copy=True)
-    if x_array.size == 0 or indices.size == 0:
-        return x_array
-
-    updates_array = np.array(v, copy=True)
-    result_dtype = x_array.dtype
-    if _is_wide_unsigned(result_dtype):
-        y = torch.from_numpy(x_array.astype(np.int64))
-        updates = torch.from_numpy(updates_array.astype(np.int64))
+def _prepare_inplace_add_inputs(x, indices, v):
+    if isinstance(x, torch.Tensor):
+        return_torch = True
+        result_dtype = x.dtype
+        y_source = x.clone()
+        updates_source = v.clone()
+        if result_dtype in (torch.uint16, torch.uint32, torch.uint64):
+            y = y_source.to(torch.int64)
+            updates = updates_source.to(torch.int64)
+        else:
+            y = y_source
+            updates = updates_source
+        idx_array = indices.to(torch.int64)
     else:
-        y = _numpy_to_torch_tensor(x_array)
-        updates = _numpy_to_torch_tensor(updates_array)
+        return_torch = False
+        x_array = np.array(x, copy=True)
+        updates_array = np.array(v, copy=True)
+        result_dtype = x_array.dtype
+        if _is_wide_unsigned(result_dtype):
+            y = torch.from_numpy(x_array.astype(np.int64))
+            updates = torch.from_numpy(updates_array.astype(np.int64))
+        else:
+            y = _numpy_to_torch_tensor(x_array)
+            updates = _numpy_to_torch_tensor(updates_array)
+        idx_array = torch.from_numpy(np.asarray(indices).astype(np.int64))
+    if y.shape[0] > 0:
+        idx_array = ((idx_array % y.shape[0]) + y.shape[0]) % y.shape[0]
+    return y, idx_array, updates, result_dtype, return_torch
 
-    n = x_array.shape[0]
-    indices_i64 = np.asarray(indices).astype(np.int64, copy=False)
-    normalized = ((indices_i64 % n) + n) % n
-    index = torch.from_numpy(normalized)
-    y.index_put_((index,), updates, accumulate=True)
 
+def _restore_inplace_add_output(y, result_dtype, return_torch):
+    if return_torch:
+        return y.to(result_dtype)
     if _is_wide_unsigned(result_dtype):
         return y.numpy().astype(result_dtype)
     return _torch_to_numpy_tensor(y)
+
+
+def _is_empty_work(y, idx):
+    """No row is touched: either the output holds no element, or no index is given."""
+    return y.numel() == 0 or idx.numel() == 0
+
+
+def _inplace_add_golden_compute(x, indices, v):
+    y, idx, updates, result_dtype, return_torch = _prepare_inplace_add_inputs(
+        x, indices, v
+    )
+    if _is_empty_work(y, idx):
+        return _restore_inplace_add_output(y, result_dtype, return_torch)
+    update_shape = (idx.numel(),) + tuple(y.shape[1:])
+    updates = updates.reshape(update_shape)
+    compute_dtype = _GOLDEN_PROMOTE.get(y.dtype)
+    if compute_dtype is None:
+        y = torch.index_add(y, 0, idx.reshape(-1), updates)
+    else:
+        y = torch.index_add(
+            y.to(compute_dtype), 0, idx.reshape(-1), updates.to(compute_dtype)
+        ).to(y.dtype)
+    return _restore_inplace_add_output(y, result_dtype, return_torch)
+
+
+def _inplace_add_third_party_compute(x, indices, v):
+    y, idx, updates, result_dtype, return_torch = _prepare_inplace_add_inputs(
+        x, indices, v
+    )
+    if _is_empty_work(y, idx):
+        return _restore_inplace_add_output(y, result_dtype, return_torch)
+    y.index_put_((idx,), updates, accumulate=True)
+    return _restore_inplace_add_output(y, result_dtype, return_torch)
+
+
+def _is_conflict_safety_case(kwargs):
+    """Safety-only cases feed duplicate normalized indices.
+
+    With duplicates the accumulation order across cores is unspecified, so the
+    numeric result is undefined by contract -- these cases exist to prove the
+    kernel executes safely, not to pin a value. Returning None for the output
+    makes TTK record SUPPRESSED and count the case as passed, so the "golden
+    disabled" intent is enforced by the plugin instead of relying on the caller
+    remembering a golden-disable switch. Mirrors the selector in input.py.
+    """
+    return "conflict_safety" in kwargs.get("testcase_name", "")
+
+
+class _InplaceAddCompose:
+    def __call__(self, x, indices, v, **kwargs):
+        if _is_conflict_safety_case(kwargs):
+            return [None]
+        return [_inplace_add_third_party_compute(x, indices, v)]
+
+
+class InplaceAddKernelSpec:
+    @staticmethod
+    def golden(x, indices, v, **kwargs):
+        if _is_conflict_safety_case(kwargs):
+            return [None]
+        return [_inplace_add_golden_compute(x, indices, v)]
+
+    third_party = {"torch": _InplaceAddCompose}
+    tolerance = _TOL
+
+
+# Not registered in __spec__:
+# - aclnn/e2e/ONNX: no public aclnn API, torch_npu binding, or ONNX parser is delivered.
+#   The existing aclnnInplaceAdd is element-wise/broadcast Add, a different semantic.
+# - TensorFlow parser and AInplaceAddFusionPass are validated as framework/graph routes,
+#   not as TestSpec api_name entries.
+# customize_inputs is not declared here: deterministic index generation stays in
+# input.py under its __input__ registration, which the plugin loader falls back to.
