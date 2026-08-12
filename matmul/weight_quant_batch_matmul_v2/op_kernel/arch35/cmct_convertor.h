@@ -505,13 +505,17 @@ __aicore__ inline void InvokeKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquant
         .firstTailBlockL1Size = tilingDataIn.firstTailBlockL1Size,
         .secondTailBlockL1Size = tilingDataIn.secondTailBlockL1Size,
         .aPreloadSize = tilingDataIn.aPreloadSize,
-        .groupSize = tilingDataIn.groupSize,
         .mainBlockCount = tilingDataIn.mainBlockCount,
         .mSize = tilingDataIn.mSize,
         .kSize = tilingDataIn.kSize,
         .nSize = tilingDataIn.nSize,
         .matmulTiling = tilingDataIn.matmulTiling};
     Kernel{}(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace, params);
+    } else if constexpr (IsSameType<DTYPE_WEIGHT, int4b_t>::value ||
+                         IsSameType<DTYPE_WEIGHT, float8_e4m3_t>::value) {
+        ScmcKernel<UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TransA, TransB,
+                   ANTIQUANT_TYPE, HasAntiquantOffset, IsBiasFp32, IsWeightNz>{}(
+            x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace, tiling);
     }
 }
 } // namespace WeightQuantBatchMatmulV2
