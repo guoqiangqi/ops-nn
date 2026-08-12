@@ -419,7 +419,9 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     // 使新 tiling 能按 NCDHW 正确解析布局;老芯片(910B/910_93)保持原路径不变。
     bool isArch35 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
     bool is4d = selfContiguous->GetViewShape().GetDimNum() == DIM_NUM_4D;
-    bool useNcdhw = isArch35 && is4d;
+    // arch35(DAV_3510) 上 4D/5D 都按 NCDHW 传递，避免 orig_input_shape(NCDHW 序)
+    // 与 dataFormat(NDHWC) 不匹配导致 tiling 失败；老芯片(910B/910_93)保持原路径不变。
+    bool useNcdhw = isArch35;
 
     const aclTensor* selfUsed = selfContiguous;
     const aclTensor* gradTrans = gradCDHW;
@@ -434,14 +436,21 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
 
     const aclTensor* shapeOrigInput = nullptr;
     if (useNcdhw) {
-        // 4D channels-first [C,D,H,W] -> 5D NCDHW [1,C,D,H,W]
-        auto selfShape = op::ToShapeVector(selfContiguous->GetViewShape());
-        FVector<int64_t> selfNcdhwShape = {1, selfShape[0], selfShape[1], selfShape[2], selfShape[3]};
-        aclIntArray* selfShapeArray = uniqueExecutor.get()->AllocIntArray(selfNcdhwShape.data(), selfNcdhwShape.size());
-        CHECK_RET(selfShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        selfUsed = l0op::Reshape(selfContiguous, selfShapeArray, uniqueExecutor.get());
-        CHECK_RET(selfUsed != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        shapeOrigInput = CopyShape2OneDim(selfUsed, uniqueExecutor.get());
+        if (is4d) {
+            // 4D channels-first [C,D,H,W] -> 5D NCDHW [1,C,D,H,W]
+            auto selfShape = op::ToShapeVector(selfContiguous->GetViewShape());
+            FVector<int64_t> selfNcdhwShape = {1, selfShape[0], selfShape[1], selfShape[2], selfShape[3]};
+            aclIntArray* selfShapeArray = uniqueExecutor.get()->AllocIntArray(selfNcdhwShape.data(),
+                                                                             selfNcdhwShape.size());
+            CHECK_RET(selfShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            selfUsed = l0op::Reshape(selfContiguous, selfShapeArray, uniqueExecutor.get());
+            CHECK_RET(selfUsed != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            shapeOrigInput = CopyShape2OneDim(selfUsed, uniqueExecutor.get());
+        } else {
+            // 5D 已是 NCDHW，直接透传不 reshape，使 orig/grad/dataFormat 一致。
+            selfUsed = selfContiguous;
+            shapeOrigInput = CopyShape2OneDim(selfUsed, uniqueExecutor.get());
+        }
     } else {
         shapeOrigInput = CopyShape2OneDim(selfContiguous, uniqueExecutor.get());
     }
