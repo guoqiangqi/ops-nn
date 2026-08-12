@@ -95,6 +95,7 @@ public:
         uint32_t baseK;
         uint32_t isBias;
         uint32_t dbL0C;
+        uint32_t shiftValue;
     };
 
     struct Params {
@@ -150,7 +151,7 @@ __aicore__ inline void QuantMmBatchCube<CMCT_QBMM_CUBE_KERNEL_FUNC_TEMPLATE_PARA
     bool enableL0CPingPong = (params.qbmmParams.dbL0C > 1);
     mmadOp_.Init(problemShape_, l0TileShape, params.qbmmParams.kAL1, params.qbmmParams.kBL1,
                  params.qbmmParams.nBufferNum, static_cast<QuantBatchMatmul::QuantMode>(params.qbmmParams.x2QuantMode),
-                 isBias_, enableL0CPingPong);
+                 isBias_, enableL0CPingPong, static_cast<uint8_t>(params.qbmmParams.shiftValue));
 
     if (params.problemShape.b == 1) {
         ProcessSingleBatch(params, bs, 0, true);

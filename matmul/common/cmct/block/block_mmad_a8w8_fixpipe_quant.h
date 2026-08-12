@@ -135,7 +135,8 @@ public:
 public:
     __aicore__ inline void Init(const TupleShape& problemShape, const BlockShape& l0TileShape, const uint64_t& kAL1,
                                 const uint64_t& kBL1, const uint64_t& l1BufferNum,
-                                QuantBatchMatmul::QuantMode quantMode, bool isBias, bool dbL0C)
+                                QuantBatchMatmul::QuantMode quantMode, bool isBias, bool dbL0C,
+                                uint8_t shiftValue = 42)
     {
         m_ = Get<IDX_M_IDX>(problemShape);
         n_ = Get<IDX_N_IDX>(problemShape);
