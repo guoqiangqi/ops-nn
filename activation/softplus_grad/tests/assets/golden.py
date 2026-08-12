@@ -1,54 +1,67 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 
+import os
+os.environ.setdefault('TF_CPP_MIN_LOG_LEVEL', '3')
+os.environ.setdefault('CUDA_VISIBLE_DEVICES', '-1')
 
 import numpy as np
+import torch
+import tensorflow as tf
+
+__spec__ = {"softplus_grad": "SoftplusGradTestSpec"}
 
 
-__golden__ = {
-    "kernel": {
-        "softplus_grad": "softplus_grad_golden"
+class ThirdPartyImpl:
+    """Third-party reference implementation (no precision promotion).
+
+    Competitor: tf.raw_ops.SoftplusGrad.
+    Computes directly in the original dtype without precision promotion.
+    """
+
+    def __call__(self, gradients, features, **kwargs):
+        tf_dtype = tf.dtypes.as_dtype(gradients.dtype)
+        result = tf.raw_ops.SoftplusGrad(
+            gradients=tf.convert_to_tensor(gradients, dtype=tf_dtype),
+            features=tf.convert_to_tensor(features, dtype=tf_dtype))
+        return [result.numpy().astype(gradients.dtype, copy=False)]
+
+
+class SoftplusGradTestSpec:
+    """TestSpec for softplus_grad (kernel mode).
+
+    Competitor: tf.raw_ops.SoftplusGrad.
+    Supports numpy broadcast between gradients and features.
+    For FP16/BF16 inputs: ALL inputs promoted to FP32 BEFORE computation,
+    results cast back to original dtype.
+    """
+
+    def golden(gradients, features, **kwargs):
+        input_dtype = gradients.dtype
+
+        if "float16" in str(input_dtype) or "bfloat16" in str(input_dtype):
+            gradients = gradients.astype(np.float32)
+            features = features.astype(np.float32)
+
+        result = tf.raw_ops.SoftplusGrad(
+            gradients=tf.convert_to_tensor(gradients, dtype=tf.float32),
+            features=tf.convert_to_tensor(features, dtype=tf.float32))
+
+        return [result.numpy().astype(input_dtype, copy=False)]
+
+    third_party = ThirdPartyImpl
+
+    tolerance = {
+        "float16": {"standard": "stat_rel_err"},
+        "bfloat16": {"standard": "stat_rel_err"},
+        "float32": {"standard": "stat_rel_err"},
     }
-}
-
-
-def softplus_grad_golden(gradients, features, **kwargs):
-    '''
-    Golden function for softplus_grad.
-    All the parameters (names and order) follow @softplus_grad_def.cpp without outputs.
-    All the input Tensors are numpy.ndarray.
-
-    Formula: backprops = gradients * sigmoid(features)
-    
-    Args:
-        gradients: Input gradient tensor (numpy.ndarray)
-        features: Input features tensor (numpy.ndarray)
-        **kwargs: {input,output}_{dtypes,ori_shapes,formats,ori_formats},
-                  full_soc_version, short_soc_version, testcase_name
-
-    Returns:
-        Output tensor (backprops)
-    '''
-    import tensorflow as tf
-    tf.compat.v1.disable_eager_execution()
-    from tensorflow.python.ops import gen_nn_ops
-
-    input_data_x1 = tf.compat.v1.placeholder(shape=gradients.shape, dtype=gradients.dtype.name)
-    input_data_x2 = tf.compat.v1.placeholder(shape=features.shape, dtype=features.dtype.name)
-    out = gen_nn_ops.softplus_grad(input_data_x1, input_data_x2, name='softplus_grad')
-
-    feed_dict = {input_data_x1: gradients, input_data_x2: features}
-    init_op = tf.compat.v1.global_variables_initializer()
-
-    with tf.compat.v1.Session() as sess:
-        sess.run(init_op)
-        out = sess.run(out, feed_dict=feed_dict)
-
-    return out
