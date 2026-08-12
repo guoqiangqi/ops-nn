@@ -40,7 +40,7 @@ int main()
     // weight: INT4, shape=(K, N), non-transposed stride=(N, 1)
     std::vector<int64_t> weightShape = {K, N};
     std::vector<int64_t> weightStride = {N, 1};
-    std::vector<int64_t> weightStorageShape = {K, N / 2};
+    std::vector<int64_t> weightStorageShape = {K, N};
     uint64_t weightSize = K * (N / 2);
     void* weightDevice = nullptr;
     aclrtMalloc(&weightDevice, weightSize, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -87,8 +87,8 @@ int main()
     uint64_t preprocessWorkspaceSize = 0;
     aclOpExecutor* preprocessExecutor = nullptr;
     aclnnStatus status = aclnnWeightQuantPreprocessGetWorkspaceSize(
-        weight, weightScale, nullptr, nullptr, xDtype, xScaleDtype, weightDtype, kGroupSize, outWeight, outWeightScale,
-        nullptr, nullptr, &preprocessWorkspaceSize, &preprocessExecutor);
+        weight, weightScale, nullptr, nullptr, xDtype, xScaleDtype, kGroupSize, outWeight, outWeightScale, nullptr,
+        nullptr, &preprocessWorkspaceSize, &preprocessExecutor);
 
     if (status != ACL_SUCCESS) {
         std::cerr << "preprocess GetWorkspaceSize failed: " << status << std::endl;

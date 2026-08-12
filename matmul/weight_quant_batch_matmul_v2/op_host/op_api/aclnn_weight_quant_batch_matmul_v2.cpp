@@ -602,7 +602,9 @@ static bool CheckShapeForPerGrp(const aclTensor* weight, int antiquantGroupSize)
 static bool CheckValForWeightInt4Nz(const aclTensor* x, const aclTensor* weight, bool transposeWeight,
                                     int antiquantGroupSize, const aclTensor* antiquantScale)
 {
-    if ((weight->GetDataType() != DataType::DT_INT4) || (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ)) {
+    if ((weight->GetDataType() != DataType::DT_INT4) ||
+        (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ &&
+         weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ_C0_16)) {
         return true;
     }
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
@@ -710,7 +712,9 @@ static bool AdvancedQuantParamsNullCheckForWeightInt4Nz(const aclTensor* weight,
                                                         const aclTensor* quantScaleOptional,
                                                         const aclTensor* quantOffsetOptional, bool transposeWeight)
 {
-    if ((weight->GetDataType() != DataType::DT_INT4) || (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ)) {
+    if ((weight->GetDataType() != DataType::DT_INT4) ||
+        (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ &&
+         weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ_C0_16)) {
         return true;
     }
 
@@ -1538,6 +1542,38 @@ static aclnnStatus TensorPreProcess(TupleTensor mandatoryTensors, TupleTensor op
         (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
          weight->GetDataType() == DataType::DT_FLOAT)) {
         CHECK_RET(PackedWeightPreProcess(weight, tensorWeight, executor) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    } else if (weight->GetDataType() == DataType::DT_INT4 &&
+               weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_16 &&
+               op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        // DAV_3510: INT4 with NZ_C0_16 format
+        // Convert NZ_C0_16 to FRACTAL_NZ for kernel compatibility
+        auto weightTemp = executor->CreateView(weight, weight->GetViewShape(), weight->GetViewOffset());
+        CHECK_RET(weightTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        weightTemp->SetViewStrides(weight->GetViewStrides());
+        weightTemp->SetStorageShape(weight->GetStorageShape());
+        // For DAV_3510 INT4 NZ_C0_16, originalShape should be (k, n)
+        weightTemp->SetOriginalShape(weight->GetViewShape());
+        // Convert NZ_C0_16 to FRACTAL_NZ
+        CHECK_RET(SetNZC0FormatToNZFormat(weightTemp) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+        tensorWeight = weightTemp;
+        std::cout << "[DEBUG] INT4 NZ_C0_16 -> FRACTAL_NZ: viewShape=[";
+        for (size_t i = 0; i < weightTemp->GetViewShape().GetDimNum(); i++)
+            std::cout << weightTemp->GetViewShape().GetDim(i)
+                      << (i + 1 < weightTemp->GetViewShape().GetDimNum() ? "," : "");
+        std::cout << "], storageShape=[";
+        for (size_t i = 0; i < weightTemp->GetStorageShape().GetDimNum(); i++)
+            std::cout << weightTemp->GetStorageShape().GetDim(i)
+                      << (i + 1 < weightTemp->GetStorageShape().GetDimNum() ? "," : "");
+        std::cout << "], originalShape=[";
+        for (size_t i = 0; i < weightTemp->GetOriginalShape().GetDimNum(); i++)
+            std::cout << weightTemp->GetOriginalShape().GetDim(i)
+                      << (i + 1 < weightTemp->GetOriginalShape().GetDimNum() ? "," : "");
+        std::cout << "], viewStrides=[";
+        for (size_t i = 0; i < weightTemp->GetViewStrides().size(); i++)
+            std::cout << weightTemp->GetViewStrides()[i] << (i + 1 < weightTemp->GetViewStrides().size() ? "," : "");
+        std::cout << "], format=" << static_cast<int>(weightTemp->GetStorageFormat())
+                  << ", transposeWeight=" << IsTransposeLastTwoDims(weight) << std::endl;
+        OP_LOGD("INT4 with NZ_C0_16 converted to FRACTAL_NZ for DAV_3510 kernel.");
     } else if (weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ &&
                (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
                 GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
@@ -1599,7 +1635,7 @@ aclnnStatus CheckContiguous(const aclTensor*& x, const aclTensor*& weight, const
         CHECK_RET(CreateContiguous(antiquantScale, executor), ACLNN_ERR_INNER_NULLPTR);
         CHECK_RET(CreateContiguous(antiquantOffsetOptional, executor), ACLNN_ERR_INNER_NULLPTR);
     } else {
-        if (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ) {
+        if (!IsNzFormat(weight)) {
             CHECK_RET(TensorContiguousProcess(weight, transposeWeight, executor), ACLNN_ERR_INNER_NULLPTR);
         }
         CHECK_RET(TensorContiguousProcess(antiquantScale, transposeWeight, executor), ACLNN_ERR_INNER_NULLPTR);
