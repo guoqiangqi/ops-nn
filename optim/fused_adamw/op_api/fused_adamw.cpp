@@ -9,9 +9,10 @@
  */
 
 /*!
- * \file fused_sgd.cpp
+ * \file fused_adamw.cpp
  * \brief
  */
+
 #include "fused_adamw.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"

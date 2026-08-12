@@ -8,8 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef ACLNN_FUSED_ADAMW_H_
-#define ACLNN_FUSED_ADAMW_H_
+/*!
+ * \file aclnn_fused_adamw.h
+ * \brief
+ */
+
+#ifndef _ACLNN_FUSED_ADAMW_H_
+#define _ACLNN_FUSED_ADAMW_H_
 
 #include "aclnn/aclnn_base.h"
 #include "aclnn_util.h"
@@ -68,4 +73,4 @@ ACLNN_API aclnnStatus aclnnFusedAdamw(void* workspace, uint64_t workspaceSize, a
 }
 #endif
 
-#endif // ACLNN_FUSED_ADAMW_H_
+#endif // _ACLNN_FUSED_ADAMW_H_

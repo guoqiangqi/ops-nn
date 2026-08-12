@@ -27,10 +27,9 @@
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void fused_adamw(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs,
-                                                  GM_ADDR exp_avg_sqs, GM_ADDR max_exp_avg_sqs,
-                                                  GM_ADDR state_steps, GM_ADDR grad_scale, GM_ADDR found_inf,
-                                                  GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
+extern "C" __global__ __aicore__ void fused_adamw(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs,
+                                                  GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale,
+                                                  GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
                                                   GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref,
                                                   GM_ADDR workspace, GM_ADDR tiling);
 
@@ -106,8 +105,7 @@ void FreeNormTensorList(uint8_t* addr, const std::vector<std::vector<uint64_t>>&
 }
 
 template <typename T>
-void RunFusedAdamWTest(const std::vector<std::vector<uint64_t>>& shapeInfos, const char* d_type,
-                       bool amsgrad = false)
+void RunFusedAdamWTest(const std::vector<std::vector<uint64_t>>& shapeInfos, const char* d_type, bool amsgrad = false)
 {
     size_t tilingSize = sizeof(FusedAdamWTilingData);
     uint32_t blockDim = 1;
@@ -195,9 +193,9 @@ void RunFusedAdamWTest(const std::vector<std::vector<uint64_t>>& shapeInfos, con
     } else {
         ICPU_SET_TILING_KEY(0);
     }
-    ICPU_RUN_KF(fused_adamw, blockDim, paramsBuf, gradsBuf, expAvgsBuf, expAvgSqsBuf, maxExpAvgSqsBuf,
-                stateStepsBuf, gradScaleBuf, foundInfBuf, paramsRefBuf, expAvgsRefBuf,
-                expAvgSqsRefBuf, maxExpAvgSqsRefBuf, workspace, (uint8_t*)(tiling));
+    ICPU_RUN_KF(fused_adamw, blockDim, paramsBuf, gradsBuf, expAvgsBuf, expAvgSqsBuf, maxExpAvgSqsBuf, stateStepsBuf,
+                gradScaleBuf, foundInfBuf, paramsRefBuf, expAvgsRefBuf, expAvgSqsRefBuf, maxExpAvgSqsRefBuf, workspace,
+                (uint8_t*)(tiling));
 
     FreeNormTensorList<T>(paramsRefBuf, shapeInfos, d_type, "params_ref");
     FreeNormTensorList<T>(expAvgsRefBuf, shapeInfos, d_type, "exp_avgs_ref");

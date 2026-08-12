@@ -12,6 +12,7 @@
  * \file fused_adamw_tiling.cpp
  * \brief
  */
+
 #include "fused_adamw_tiling.h"
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
@@ -46,11 +47,11 @@ constexpr uint32_t BUFFER_NUM_8 = 8;
 constexpr uint32_t FP16_BF16_DTYPE_SIZE = 2;
 constexpr uint32_t FP32_DTYPE_SIZE = 4;
 constexpr uint32_t NUM_TWO = 2;
-constexpr uint32_t TENSOR_COUNT_BASE = 5;       // params, grads, exp_avg, exp_avg_sq, state_steps
-constexpr uint32_t TENSOR_COUNT_AMSGRAD = 6;    // + max_exp_avg_sq
-constexpr uint32_t TENSOR_COUNT_BASE_OUT = 3;   // params, exp_avg, exp_avg_sq
+constexpr uint32_t TENSOR_COUNT_BASE = 5;        // params, grads, exp_avg, exp_avg_sq, state_steps
+constexpr uint32_t TENSOR_COUNT_AMSGRAD = 6;     // + max_exp_avg_sq
+constexpr uint32_t TENSOR_COUNT_BASE_OUT = 3;    // params, exp_avg, exp_avg_sq
 constexpr uint32_t TENSOR_COUNT_AMSGRAD_OUT = 4; // + max_exp_avg_sq
-constexpr uint32_t UB_EMPTY = 1000; // + max_exp_avg_sq
+constexpr uint32_t UB_EMPTY = 1000;              // ub预留1000字节
 
 std::string FusedAdamWTiling::TilingDataToString() const
 {
@@ -58,9 +59,9 @@ std::string FusedAdamWTiling::TilingDataToString() const
            ", beta2 = " + std::to_string(beta2_) + ", weightDecay = " + std::to_string(weightDecay_) +
            ", eps = " + std::to_string(eps_) + ", amsgrad = " + std::to_string(amsgrad_) +
            ", maximize = " + std::to_string(maximize_) + ", useGradScale = " + std::to_string(useGradScale_) +
-           ", useFoundInf = " + std::to_string(useFoundInf_) +
-           ", tensorNum = " + std::to_string(tensorNum_) + ", tensorsPerCore = " + std::to_string(tensorsPerCore_) +
-           ", usedCoreNum = " + std::to_string(usedCoreNum_) + ", coreCalcMax = " + std::to_string(coreCalcMax_);
+           ", useFoundInf = " + std::to_string(useFoundInf_) + ", tensorNum = " + std::to_string(tensorNum_) +
+           ", tensorsPerCore = " + std::to_string(tensorsPerCore_) + ", usedCoreNum = " + std::to_string(usedCoreNum_) +
+           ", coreCalcMax = " + std::to_string(coreCalcMax_);
 }
 
 ge::graphStatus FusedAdamWTiling::GetPlatformInfo()
@@ -174,8 +175,7 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context, uint32_t am
         OP_CHECK_NULL_WITH_CONTEXT(context, dtypeInputInner);
         auto dtype = dtypeInputInner->GetDataType();
         if (dtype != paramsDtype) {
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), name,
-                                                   Ops::Base::ToString(dtype).c_str(),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), name, Ops::Base::ToString(dtype).c_str(),
                                                    "should have the same dtype as params");
             return ge::GRAPH_FAILED;
         }

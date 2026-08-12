@@ -19,10 +19,9 @@ using namespace AscendC;
 using namespace FusedAdamW;
 
 #ifdef __CCE_KT_TEST__
-extern "C" __global__ __aicore__ void fused_adamw(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs,
-                                                  GM_ADDR exp_avg_sqs, GM_ADDR max_exp_avg_sqs,
-                                                  GM_ADDR state_steps, GM_ADDR grad_scale, GM_ADDR found_inf,
-                                                  GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
+extern "C" __global__ __aicore__ void fused_adamw(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs,
+                                                  GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale,
+                                                  GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
                                                   GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref,
                                                   GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -43,29 +42,25 @@ extern "C" __global__ __aicore__ void fused_adamw(GM_ADDR params, GM_ADDR grads,
     }
     if (TILING_KEY_IS(1)) {
         FusedAdamWKernel<half> op(&pipe);
-        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf,
-                params_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref,
-                tilingData, tensorStart, tensorEnd);
+        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref,
+                exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData, tensorStart, tensorEnd);
         op.Process();
     } else if (TILING_KEY_IS(2)) {
         FusedAdamWKernel<bfloat16_t> op(&pipe);
-        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf,
-                params_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref,
-                tilingData, tensorStart, tensorEnd);
+        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref,
+                exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData, tensorStart, tensorEnd);
         op.Process();
     } else {
         FusedAdamWKernel<float> op(&pipe);
-        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf,
-                params_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref,
-                tilingData, tensorStart, tensorEnd);
+        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref,
+                exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData, tensorStart, tensorEnd);
         op.Process();
     }
 }
 #else
-extern "C" __global__ __aicore__ void fused_adamw(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs,
-                                                  GM_ADDR exp_avg_sqs, GM_ADDR max_exp_avg_sqs,
-                                                  GM_ADDR state_steps, GM_ADDR grad_scale, GM_ADDR found_inf,
-                                                  GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
+extern "C" __global__ __aicore__ void fused_adamw(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs,
+                                                  GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale,
+                                                  GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
                                                   GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref,
                                                   GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -87,21 +82,18 @@ extern "C" __global__ __aicore__ void fused_adamw(GM_ADDR params, GM_ADDR grads,
 
 #if (ORIG_DTYPE_PARAMS == DT_BF16)
     FusedAdamWKernel<bfloat16_t> op(&pipe);
-    op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf,
-            params_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref,
-            tilingData, tensorStart, tensorEnd);
+    op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref,
+            exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData, tensorStart, tensorEnd);
     op.Process();
 #elif (ORIG_DTYPE_PARAMS == DT_FLOAT16)
     FusedAdamWKernel<half> op(&pipe);
-    op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf,
-            params_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref,
-            tilingData, tensorStart, tensorEnd);
+    op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref,
+            exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData, tensorStart, tensorEnd);
     op.Process();
 #elif (ORIG_DTYPE_PARAMS == DT_FLOAT32)
     FusedAdamWKernel<float> op(&pipe);
-    op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf,
-            params_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref,
-            tilingData, tensorStart, tensorEnd);
+    op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref,
+            exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData, tensorStart, tensorEnd);
     op.Process();
 #endif
 }

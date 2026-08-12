@@ -9,11 +9,12 @@
  */
 
 /*!
- * \file fused_sgd.h
+ * \file fused_adamw.h
  * \brief
  */
-#ifndef OP_API_INC_LEVEL0_OP_FUSED_SGD_H_
-#define OP_API_INC_LEVEL0_OP_FUSED_SGD_H_
+
+#ifndef _OP_API_INC_LEVEL0_OP_FUSED_ADAMW_H_
+#define _OP_API_INC_LEVEL0_OP_FUSED_ADAMW_H_
 
 #include "opdev/op_executor.h"
 
@@ -25,4 +26,4 @@ std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*, con
     float weightDecay, float eps, bool amsgrad, bool maximize, aclOpExecutor* executor);
 }
 
-#endif
+#endif // _OP_API_INC_LEVEL0_OP_FUSED_ADAMW_H_

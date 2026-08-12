@@ -67,7 +67,8 @@ TEST_F(FusedAdamwInferShape, test_fused_adamw_infershape_same_shape)
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(8, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1})
-                      .InputShapes({&paramsShape, &gradsShape, &expAvgsShape, &expAvgSqsShape, &max_exp_avg_sqsShape, &stepShape, &gradScaleShape, &foundInfShape})
+                      .InputShapes({&paramsShape, &gradsShape, &expAvgsShape, &expAvgSqsShape, &max_exp_avg_sqsShape,
+                                    &stepShape, &gradScaleShape, &foundInfShape})
                       .OutputShapes({&paramsShape, &gradsShape, &expAvgsShape, &expAvgSqsShape, &max_exp_avg_sqsShape})
                       .Build();
 

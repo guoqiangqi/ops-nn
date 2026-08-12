@@ -13,8 +13,8 @@
  * \brief unified fused_adamw kernel for FP32/FP16/BF16
  */
 
-#ifndef FUSED_ADAMW_KERNEL_H
-#define FUSED_ADAMW_KERNEL_H
+#ifndef _FUSED_ADAMW_KERNEL_H_
+#define _FUSED_ADAMW_KERNEL_H_
 
 #include <type_traits>
 #include "fused_adamw_base.h"
@@ -30,9 +30,9 @@ public:
     __aicore__ inline FusedAdamWKernel(TPipe* pipe) : pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs,
                                 GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale, GM_ADDR found_inf,
-                                GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
-                                GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref,
-                                const FusedAdamWTilingData& tiling, uint64_t tensorStart, uint64_t tensorEnd);
+                                GM_ADDR params_ref, GM_ADDR exp_avgs_ref, GM_ADDR exp_avg_sqs_ref,
+                                GM_ADDR max_exp_avg_sqs_ref, const FusedAdamWTilingData& tiling, uint64_t tensorStart,
+                                uint64_t tensorEnd);
     __aicore__ inline void Process();
 
 protected:
@@ -96,12 +96,12 @@ protected:
 // ==================== Init ====================
 
 template <typename T>
-__aicore__ inline void FusedAdamWKernel<T>::Init(
-    GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs, GM_ADDR max_exp_avg_sqs,
-    GM_ADDR state_steps, GM_ADDR grad_scale, GM_ADDR found_inf,
-    GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
-    GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref, const FusedAdamWTilingData& tiling, uint64_t tensorStart,
-    uint64_t tensorEnd)
+__aicore__ inline void FusedAdamWKernel<T>::Init(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs,
+                                                 GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale,
+                                                 GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
+                                                 GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref,
+                                                 const FusedAdamWTilingData& tiling, uint64_t tensorStart,
+                                                 uint64_t tensorEnd)
 {
     this->InitData(tiling);
     tiling_ = &tiling;
@@ -184,7 +184,7 @@ __aicore__ inline void FusedAdamWKernel<T>::ComputeFP32(const uint64_t index, co
             return;
         }
     }
-    
+
     uint64_t offset = index * this->coreCalcMax;
     DataCopyParams copyParams = {1, static_cast<uint16_t>(dataCount * sizeof(float)), 0, 0};
     DataCopyPadParams padParams = {false, 0, 0, 0};
@@ -483,4 +483,4 @@ __aicore__ inline void FusedAdamWKernel<T>::Process()
 
 } // namespace FusedAdamW
 
-#endif // FUSED_ADAMW_KERNEL_H
+#endif // _FUSED_ADAMW_KERNEL_H_

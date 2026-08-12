@@ -12,8 +12,9 @@
  * \file fused_adamw_tiling.h
  * \brief
  */
-#ifndef OPS_BUILD_IN_OP_TILING_RUNTIME_FUSED_ADAMW_TILING_H_
-#define OPS_BUILD_IN_OP_TILING_RUNTIME_FUSED_ADAMW_TILING_H_
+
+#ifndef _OPS_BUILD_IN_OP_TILING_RUNTIME_FUSED_ADAMW_TILING_H_
+#define _OPS_BUILD_IN_OP_TILING_RUNTIME_FUSED_ADAMW_TILING_H_
 
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_base_util.h"
@@ -25,7 +26,7 @@ struct FusedAdamWCompileInfo {};
 
 class FusedAdamWTiling {
 public:
-    explicit FusedAdamWTiling(gert::TilingContext* context) : context_(context){};
+    explicit FusedAdamWTiling(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus GetAttrInfo();
     ge::graphStatus GetInputTensorInfo();
@@ -57,4 +58,4 @@ private:
     uint64_t coreCalcMax_{0};
 };
 } // namespace optiling
-#endif // OPS_BUILD_IN_OP_TILING_RUNTIME_FUSED_ADAMW_TILING_H_
+#endif // _OPS_BUILD_IN_OP_TILING_RUNTIME_FUSED_ADAMW_TILING_H_
