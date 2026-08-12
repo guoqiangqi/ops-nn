@@ -1007,6 +1007,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 {
     uint32_t computeSize = curVecBaseM * alignBaseN;
     LocalTensor<half> mmOutInUb = vecInQueue_.DeQue<half>();
+#ifdef QBMM_V200_DEBUG
+    /* P11 (desc=58): VectorCompute readback of mmOut (col 0..47, row-major
+     * after NZ regather). Verify col 32+ reads correct VDEQ16 values. */
+    if (GetBlockIdx() == 0 && vecCount_ == 1) {
+        AscendC::PipeBarrier<PIPE_ALL>();
+        DumpTensor(mmOutInUb, 58, 48);
+        DumpTensor(mmOutInUb[32], 59, 8);
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+#endif
     /* Zero-fill stale tail from DataCopyPadCustom (310P lacks DataCopyPad
      * zero-fill). Tail = alignBaseN - curVecBaseN elements per row.
      * Evidence: api-replacement-table.md line 124-125 recommends Duplicate
