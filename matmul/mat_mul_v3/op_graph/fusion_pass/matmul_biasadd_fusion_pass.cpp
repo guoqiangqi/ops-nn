@@ -237,9 +237,13 @@ void CopyAllProbeAttrs(GNode& srcNode, GNode& dstNode)
         const char* type;
     };
     const CopyAttr copyList[] = {
-        {"transpose_a", "Bool"},     {"transpose_b", "Bool"},  {"transpose_x", "Bool"},
-        {"adjoint_a", "Bool"},       {"adjoint_b", "Bool"},    {"offset_x", "Int"},
-        {"enable_hf32", "Bool"},     {"inner_precise", "Int"}, {"antiquant_group_size", "ListInt"},
+        {"transpose_x", "Bool"},
+        {"adjoint_a", "Bool"},
+        {"adjoint_b", "Bool"},
+        {"offset_x", "Int"},
+        {"enable_hf32", "Bool"},
+        {"inner_precise", "Int"},
+        {"antiquant_group_size", "ListInt"},
         {"fused_op_type", "String"},
     };
     for (const auto& a : copyList) {
@@ -446,8 +450,8 @@ Status CreateMatMulNodeWithBias(const GraphPtr& graph, GNode& matmulOpNode, GNod
     }
 
     std::vector<ge::es::CompliantNodeBuilder::IrAttrDef> attrs = {
-        {transAttr1, ge::es::CompliantNodeBuilder::kEsAttrOptional, "Bool", AttrValue()},
-        {transAttr2, ge::es::CompliantNodeBuilder::kEsAttrOptional, "Bool", AttrValue()},
+        {transAttr1, ge::es::CompliantNodeBuilder::kEsAttrRequired, "Bool", ge::es::CreateFrom(false)},
+        {transAttr2, ge::es::CompliantNodeBuilder::kEsAttrRequired, "Bool", ge::es::CreateFrom(false)},
     };
     if (hasOffsetW) {
         attrs.push_back({"offset_x", ge::es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()});
