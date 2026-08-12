@@ -8,6 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file renorm_proto.h
+ * \brief
+ */
 #ifndef OPS_BUILT_IN_OP_PROTO_INC_RENORM_OPS_H_
 #define OPS_BUILT_IN_OP_PROTO_INC_RENORM_OPS_H_
 
@@ -15,24 +19,27 @@
 
 namespace ge {
 /**
-* @brief Returns a tensor where each sub-tensor of input along dimension dim
-* is normalized such that the p-norm of the sub-tensor is below maxnorm.
+* @brief Renorm operator interface implementation.
 
 * @par Inputs
-* @li x: A Tensor. Support dtype: [float16, float32, bfloat16], support format: [ND].
+*  x: A tensor. The tensor whose p-norm is computed. The rank of x ranges from 2 to 8.
+*  Support dtype: [float16, float32, bfloat16], support format: [ND].
 
 * @par Attributes
 * @li p: A required attribute, the type is float. The power for the norm calculation.
+* Must be greater than or equal to 0. No default value.
 * @li dim: A required attribute, the type is int. The dimension to normalize over.
+* Ranges from -N to N-1, where N is the rank of input x. No default value.
 * @li maxnorm: A required attribute, the type is float. The maximum norm value.
+* Must be greater than or equal to 0. No default value.
 
 * @par Outputs
-* @li y: A Tensor. Support dtype: [float16, float32, bfloat16], support format: [ND].
-* Has the same type and shape as input x.
+*  y: A tensor. The scaled result tensor. Support dtype: [float16, float32, bfloat16], support format: [ND].
+*  Has the same type and shape as input x.
 */
 REG_OP(Renorm)
-    .INPUT(x, ge::TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(y, ge::TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .REQUIRED_ATTR(p, Float)
     .REQUIRED_ATTR(dim, Int)
     .REQUIRED_ATTR(maxnorm, Float)
