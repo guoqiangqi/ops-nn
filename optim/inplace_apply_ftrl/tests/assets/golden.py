@@ -1,163 +1,204 @@
-"""InplaceApplyFtrl TTK golden（参考真值，独立于被测 kernel）。
+"""InplaceApplyFtrl TestSpec (kernel / GEIR pathway).
 
-数学语义取自 docs/InplaceApplyFtrl/spec.yaml 的 math_semantics.formula
-（reference_oracle = tensorflow.raw_ops.ApplyFtrl，V1 无 l2_shrinkage）。
-本文件只依赖 numpy + tensorflow，绝不 import / 复用被测 kernel 任何产物。
+FTRL-Proximal V1 就地更新，支持标准路径和 MLBL 路径（multiply_linear_by_lr）。
 
-实现：直接调用 tf.raw_ops.ApplyFtrl（V1 Ref 算子，支持 multiply_linear_by_lr），
-与 spec.yaml reference_oracle 完全一致。在 v1 graph mode 下用 use_resource=False
-的 Ref Variable 运行。
-
-入口：golden(var, accum, linear, grad, lr, l1, l2, lr_power,
-            multiply_linear_by_lr=False, **kwargs) -> (var, accum, linear)
-
-dtype 策略（spec.dtype_policy: same_as_first_input；supported: bf16/fp16/fp32）：
-  - 输入按用例 dtype 直算：I/O 落在 var.dtype。
-  - TF ApplyFtrl 在输入 dtype 下计算（fp16/bf16 经 TF 内部 Eigen 实现，
-    含精度提升，与 NPU kernel T=float 计算路径语义一致）。
-  - numpy formula 仅作为 TF 不可用时的 fallback。
+精度策略：
+  - golden：FP16/BF16 输入在计算前统一升精度到 FP32，计算完成后降回原精度。
+    升精度在所有计算之前一次性完成，不在计算过程中逐步升精度。
+    计算调用 tf.raw_ops.ApplyFtrl（与 kernel 核对过的参考真值），通过子进程
+    隔离避免 TF 与 CANN/NPU 同进程冲突。
+  - ThirdPartyImpl：调用 TF ApplyFtrl 在原生 dtype 下计算，不做升精度操作。
 """
 
-import numpy as np
+__spec__ = {"inplace_apply_ftrl": "InplaceApplyFtrlTestSpec"}
+
 import os
+import sys
+import pickle
+import subprocess
+import numpy as np
 
-os.environ.setdefault('TF_CPP_MIN_LOG_LEVEL', '3')
-os.environ.setdefault('TF_ENABLE_ONEDNN_OPTS', '0')
+_PY = sys.executable
 
-import tensorflow as tf
+_ENV = dict(os.environ)
+_ENV.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+_ENV.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
 
-tf.compat.v1.disable_eager_execution()
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
 
-__all__ = ["golden"]
+try:
+    import tensorflow as tf
+    tf.compat.v1.disable_eager_execution()
+except ImportError:
+    tf = None
 
-_EPS = np.float32(1e-30)
-_TWO = np.float32(2.0)
-_ZERO = np.float32(0.0)
+
+def _to_scalar(x):
+    arr = np.asarray(x)
+    return float(arr.item()) if arr.size == 1 else float(arr.flat[0])
 
 
-def _get_tf_dtype(np_dtype):
+def _np_to_tf_dtype(np_dtype):
     if np_dtype == np.dtype(np.float32):
         return tf.float32
-    elif np_dtype == np.dtype(np.float16):
+    if np_dtype == np.dtype(np.float16):
         return tf.float16
-    else:
-        from ml_dtypes import bfloat16
-        if np_dtype == np.dtype(bfloat16):
-            return tf.bfloat16
-        return tf.float32
+    from ml_dtypes import bfloat16
+    if np_dtype == np.dtype(bfloat16):
+        return tf.bfloat16
+    return tf.float32
 
 
-def _as_f32(x):
+_SUBPROC_SCRIPT = r'''
+import sys, os, pickle, numpy as np
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
+import tensorflow as tf; tf.compat.v1.disable_eager_execution()
+
+def _to_scalar(x):
     arr = np.asarray(x)
-    if arr.ndim == 0:
-        return np.float32(arr.item())
-    return arr.astype(np.float32)
+    return float(arr.item()) if arr.size == 1 else float(arr.flat[0])
+
+raw = sys.stdin.buffer.read()
+args, kwargs = pickle.loads(raw)
+var, accum, linear, grad, lr, l1, l2, lr_power = args
+mlbl = bool(kwargs.get("multiply_linear_by_lr", False))
+
+g = tf.compat.v1.Graph()
+with g.as_default():
+    v = tf.compat.v1.Variable(var, dtype=tf.float32, use_resource=False)
+    a = tf.compat.v1.Variable(accum, dtype=tf.float32, use_resource=False)
+    l = tf.compat.v1.Variable(linear, dtype=tf.float32, use_resource=False)
+    gd = tf.compat.v1.constant(grad, dtype=tf.float32)
+    var_op = tf.raw_ops.ApplyFtrl(
+        var=v, accum=a, linear=l, grad=gd,
+        lr=tf.constant(_to_scalar(lr), dtype=tf.float32),
+        l1=tf.constant(_to_scalar(l1), dtype=tf.float32),
+        l2=tf.constant(_to_scalar(l2), dtype=tf.float32),
+        lr_power=tf.constant(_to_scalar(lr_power), dtype=tf.float32),
+        use_locking=False, multiply_linear_by_lr=mlbl)
+    init = tf.compat.v1.global_variables_initializer()
+    with tf.compat.v1.Session() as sess:
+        sess.run(init)
+        var_val = sess.run(var_op)
+        accum_val = sess.run(a)
+        linear_val = sess.run(l)
+sys.stdout.buffer.write(pickle.dumps(
+    (np.asarray(var_val), np.asarray(accum_val), np.asarray(linear_val))))
+sys.stdout.buffer.flush()
+'''
 
 
-def _tf_applyftrl(var_np, accum_np, linear_np, grad_np, lr, l1, l2, lr_power, mlbl=False):
-    """直接调用 tf.raw_ops.ApplyFtrl（V1 Ref 算子，spec.reference_oracle）。
+class InplaceApplyFtrlTestSpec:
+    """InplaceApplyFtrl kernel TestSpec (GEIR pathway)."""
 
-    在 v1 graph mode 下用 use_resource=False 的 Ref Variable 运行。
-    ApplyFtrl 原地修改 var/accum/linear（Ref 语义），返回 var。
+    def golden(var, accum, linear, grad, lr, l1, l2, lr_power,
+               multiply_linear_by_lr=False, **kwargs):
+        """FTRL-Proximal V1 就地更新 golden。
 
-    精度策略：对 bf16/fp16 输入统一提升到 fp32 调用 TF ApplyFtrl，再 Cast 回原 dtype。
-    这与 kernel 的 T=float 模板（fp32 内部计算 → Cast 回降）语义一致，避免 TF 在
-    bf16/fp16 dtype 下原生计算时的精度损失（bf16 mantissa 7bit 不足导致极端值
-    舍入差异）。对 fp32 输入直接在 fp32 下计算。
-    """
-    out_dtype = var_np.dtype
+        FP16/BF16 输入在计算前统一升精度到 FP32，计算完成后降回原精度。
+        返回 [var_new, accum_new, linear_new]。
+        """
+        out_dtype = var.dtype
 
-    # 统一提升到 fp32（与 kernel T=float 一致）
-    var_np = var_np.astype(np.float32)
-    accum_np = accum_np.astype(np.float32)
-    linear_np = linear_np.astype(np.float32)
-    grad_np = grad_np.astype(np.float32)
-    tf_dtype = tf.float32
+        if out_dtype != np.dtype(np.float32):
+            var = var.astype(np.float32)
+            accum = accum.astype(np.float32)
+            linear = linear.astype(np.float32)
+            grad = grad.astype(np.float32)
+            lr = np.asarray(lr).astype(np.float32)
+            l1 = np.asarray(l1).astype(np.float32)
+            l2 = np.asarray(l2).astype(np.float32)
+            lr_power = np.asarray(lr_power).astype(np.float32)
 
-    g = tf.compat.v1.Graph()
-    with g.as_default():
-        v_var = tf.compat.v1.Variable(var_np, dtype=tf_dtype, use_resource=False, name='var')
-        a_var = tf.compat.v1.Variable(accum_np, dtype=tf_dtype, use_resource=False, name='accum')
-        l_var = tf.compat.v1.Variable(linear_np, dtype=tf_dtype, use_resource=False, name='linear')
-        grad_c = tf.compat.v1.constant(grad_np, dtype=tf_dtype)
+        payload = pickle.dumps(
+            ((var, accum, linear, grad, lr, l1, l2, lr_power),
+             {"multiply_linear_by_lr": bool(multiply_linear_by_lr)}))
+        proc = subprocess.run(
+            [_PY, "-c", _SUBPROC_SCRIPT],
+            input=payload, capture_output=True, env=_ENV, timeout=600)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"golden subprocess failed (rc={proc.returncode}): "
+                f"{proc.stderr.decode('utf-8', errors='replace')[-500:]}")
+        var_new, accum_new, linear_new = pickle.loads(proc.stdout)
 
-        var_op = tf.raw_ops.ApplyFtrl(
-            var=v_var, accum=a_var, linear=l_var, grad=grad_c,
-            lr=tf.constant(float(lr), dtype=tf_dtype),
-            l1=tf.constant(float(l1), dtype=tf_dtype),
-            l2=tf.constant(float(l2), dtype=tf_dtype),
-            lr_power=tf.constant(float(lr_power), dtype=tf_dtype),
-            use_locking=False, multiply_linear_by_lr=mlbl
-        )
-        init = tf.compat.v1.global_variables_initializer()
-        with tf.compat.v1.Session() as sess:
-            sess.run(init)
-            var_val = sess.run(var_op)
-            accum_val = sess.run(a_var)
-            linear_val = sess.run(l_var)
-    return var_val, accum_val, linear_val
+        return [var_new.astype(out_dtype),
+                accum_new.astype(out_dtype),
+                linear_new.astype(out_dtype)]
 
+    class ThirdPartyImpl:
+        """TF ApplyFtrl reference — computes in native dtype, no FP32 promotion."""
 
-def _numpy_ftrl_formula(var, accum, linear, grad, lr, l1, l2, lr_power, mlbl=False):
-    """numpy formula fallback（spec.math_semantics.formula 逐行）。
+        def __init__(self, *, multiply_linear_by_lr=False, use_locking=False, **kwargs):
+            self.mul_linear_by_lr = bool(multiply_linear_by_lr)
+            self.use_locking = bool(use_locking)
 
-    仅在 TF 不可用时使用。内部提升到 float32 做稳定计算。
-    """
-    var_f = var.astype(np.float32)
-    accum_f = accum.astype(np.float32)
-    linear_f = linear.astype(np.float32)
-    grad_f = grad.astype(np.float32)
-    lr_f = _as_f32(lr)
-    l1_f = _as_f32(l1)
-    l2_f = _as_f32(l2)
-    p_f = _as_f32(lr_power)
+        def __call__(self, var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs):
+            if tf is None:
+                raise RuntimeError(
+                    "tensorflow is required for InplaceApplyFtrl ThirdPartyImpl")
 
-    accum_new = accum_f + grad_f * grad_f
-    accum_new_safe = np.abs(accum_new) + _EPS
-    accum_safe = np.abs(accum_f) + _EPS
-    accum_new_pow = np.power(accum_new_safe, -p_f)
-    accum_pow = np.power(accum_safe, -p_f)
-    delta_pow = accum_new_pow - accum_pow
-    if mlbl:
-        linear_new = linear_f + grad_f * lr_f - delta_pow * var_f
-        y_res = accum_new_pow + _TWO * l2_f * lr_f
-    else:
-        linear_new = linear_f + grad_f - (delta_pow / lr_f) * var_f
-        y_res = accum_new_pow / lr_f + _TWO * l2_f
-    x_res = l1_f * np.sign(linear_new) - linear_new
-    var = np.where(np.abs(linear_new) > l1_f, x_res / y_res, _ZERO)
-    return var, accum_new, linear_new
+            def to_np(t):
+                if hasattr(t, "numpy"):
+                    try:
+                        return t.numpy()
+                    except (TypeError, RuntimeError):
+                        pass
+                if hasattr(t, "detach"):
+                    t = t.detach().cpu()
+                if hasattr(t, "float") and str(getattr(t, "dtype", "")) == "torch.bfloat16":
+                    return t.float().numpy()
+                return np.asarray(t)
 
+            var_np = to_np(var)
+            accum_np = to_np(accum)
+            linear_np = to_np(linear)
+            grad_np = to_np(grad)
+            lr_np = to_np(lr)
+            l1_np = to_np(l1)
+            l2_np = to_np(l2)
+            lr_power_np = to_np(lr_power)
 
-def golden(var, accum, linear, grad, lr, l1, l2, lr_power,
-           multiply_linear_by_lr=False, **kwargs):
-    """FTRL-Proximal V1 就地更新 golden。
+            tf_dtype = _np_to_tf_dtype(var_np.dtype)
 
-    直接调用 tf.raw_ops.ApplyFtrl（spec.reference_oracle），
-    支持标准路径和 MLBL 路径（multiply_linear_by_lr）。
-    TF 不可用时 fallback 到 numpy formula。
+            feed_var = var_np.astype(np.float32) if var_np.dtype != np.dtype(np.float32) else var_np
+            feed_accum = accum_np.astype(np.float32) if accum_np.dtype != np.dtype(np.float32) else accum_np
+            feed_linear = linear_np.astype(np.float32) if linear_np.dtype != np.dtype(np.float32) else linear_np
+            feed_grad = grad_np.astype(np.float32) if grad_np.dtype != np.dtype(np.float32) else grad_np
 
-    参数顺序 = GetWorkspaceSize 输入位顺序（剔除输出位）。
-    返回 (var, accum, linear)，dtype/shape 与对应输入一致。
-    """
-    out_dtype = var.dtype
-    m = bool(multiply_linear_by_lr)
+            g = tf.compat.v1.Graph()
+            with g.as_default():
+                v_var = tf.compat.v1.Variable(feed_var, dtype=tf_dtype, use_resource=False, name="var")
+                a_var = tf.compat.v1.Variable(feed_accum, dtype=tf_dtype, use_resource=False, name="accum")
+                l_var = tf.compat.v1.Variable(feed_linear, dtype=tf_dtype, use_resource=False, name="linear")
+                grad_c = tf.compat.v1.constant(feed_grad, dtype=tf_dtype)
 
-    try:
-        var, accum, linear = _tf_applyftrl(
-            var, accum, linear, grad, lr, l1, l2, lr_power, mlbl=m)
-        return (var.astype(out_dtype),
-                accum.astype(out_dtype),
-                linear.astype(out_dtype))
-    except Exception:
-        pass
+                var_op = tf.raw_ops.ApplyFtrl(
+                    var=v_var, accum=a_var, linear=l_var, grad=grad_c,
+                    lr=tf.constant(_to_scalar(lr_np), dtype=tf_dtype),
+                    l1=tf.constant(_to_scalar(l1_np), dtype=tf_dtype),
+                    l2=tf.constant(_to_scalar(l2_np), dtype=tf_dtype),
+                    lr_power=tf.constant(_to_scalar(lr_power_np), dtype=tf_dtype),
+                    use_locking=self.use_locking,
+                    multiply_linear_by_lr=self.mul_linear_by_lr,
+                )
+                init = tf.compat.v1.global_variables_initializer()
+                with tf.compat.v1.Session() as sess:
+                    sess.run(init)
+                    var_val = sess.run(var_op)
+                    accum_val = sess.run(a_var)
+                    linear_val = sess.run(l_var)
 
-    # Fallback: numpy formula
-    var_f, accum_f, linear_f = _numpy_ftrl_formula(
-        var, accum, linear, grad, lr, l1, l2, lr_power, mlbl=m)
-    return (var_f.astype(out_dtype),
-            accum_f.astype(out_dtype),
-            linear_f.astype(out_dtype))
+            return [np.asarray(var_val), np.asarray(accum_val), np.asarray(linear_val)]
+
+    third_party = {"tf": ThirdPartyImpl}
+    tolerance = {
+        "float32": {"standard": "stat_rel_err"},
+        "float16": {"standard": "stat_rel_err"},
+        "bfloat16": {"standard": "stat_rel_err"},
+    }
 
 
 if __name__ == "__main__":
@@ -166,9 +207,9 @@ if __name__ == "__main__":
     a = np.abs(rng.standard_normal(8)).astype(np.float32) + 0.1
     ln = rng.standard_normal(8).astype(np.float32)
     g = rng.standard_normal(8).astype(np.float32)
-    vo, ao, lo = golden(v, a, ln, g, 0.1, 0.01, 0.001, -0.5, False)
+    vo, ao, lo = InplaceApplyFtrlTestSpec.golden(v, a, ln, g, 0.1, 0.01, 0.001, -0.5, False)
     assert vo.shape == v.shape and vo.dtype == v.dtype
     g0 = np.zeros_like(g)
-    _, ao0, _ = golden(v, a, ln, g0, 0.1, 0.01, 0.001, -0.5, False)
+    _, ao0, _ = InplaceApplyFtrlTestSpec.golden(v, a, ln, g0, 0.1, 0.01, 0.001, -0.5, False)
     assert np.array_equal(ao0, a), "accum invariant violated"
     print("golden self-smoke OK")
