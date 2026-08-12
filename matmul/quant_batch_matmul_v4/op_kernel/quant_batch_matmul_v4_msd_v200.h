@@ -851,6 +851,13 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DumpTensor(mmOutUb[768], 57, 8);    /* row0 fractal3 (col 48) */
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
+            /* P12 (desc=60): loopK=1 VDEQ16 output col 48..55 (fractal 3).
+             * Verify second K-group col 48+ is correct before accumulation. */
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 1) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(mmOutUb[768], 60, 8);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
 #endif
 
             if (loopK == 0) {
