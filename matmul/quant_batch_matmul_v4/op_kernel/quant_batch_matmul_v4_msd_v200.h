@@ -899,6 +899,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(accCount, accCount * sizeof(half));
                 Add(tmpHalf, prevUb, mmOutUb, accCount);
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], tmpHalf, accCount);
+#ifdef QBMM_V200_DEBUG
+                /* P13 (desc=62): after loopK=1 accumulation, mmOut[0..7].
+                 * Expect -1055 (loopK0 -544 + loopK1 -511 for col0 hi row).
+                 * NaN/garbage here means accumulation itself is broken. */
+                if (GetBlockIdx() == 0 && cubeCount_ == 0) {
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    DumpTensor(mmOutGlobal_[workSpaceOffset], 62, 8);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+#endif
             }
             vecInQueue_.FreeTensor(mmOutUb);
         }
