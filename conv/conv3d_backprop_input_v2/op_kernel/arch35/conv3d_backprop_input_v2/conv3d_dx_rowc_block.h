@@ -41,7 +41,8 @@ public:
     {
         InitTilingData(tilingData);
 
-        if (!enableC04Flag && !groupMode && !this->useUbAccumForSplitK_) {
+        // FZ 无论选择 ORIGIN 还是 ENLARGE 计算模式，都不需要 AIV 执行权重 transdata。
+        if (!enableC04Flag && !this->needRuntimeGroupTransdata && !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
@@ -82,7 +83,8 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (!enableC04Flag && !groupMode && !this->useUbAccumForSplitK_) {
+        // 与 Init 保持一致：只有运行时 group transdata 需要额外的 AIV 参与。
+        if (!enableC04Flag && !this->needRuntimeGroupTransdata && !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
@@ -151,7 +153,8 @@ protected:
         this->nCnt_ = DivCeil(n, this->singleShapeN_);
         this->nTailCnt_ = DivCeil(tailN, this->singleShapeN_);
         this->nCoreTail_ = n - (this->nCnt_ - 1) * this->singleShapeN_;
-        this->nGroupCoreTail_ = tailN % this->singleShapeN_;
+        // 余数为 0 时最后一个有效块仍是完整块，不能将 N 大小设为 0。
+        this->nGroupCoreTail_ = tailN - (this->nTailCnt_ - 1) * this->singleShapeN_;
 
         uint64_t k = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
         if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
@@ -242,7 +245,7 @@ protected:
         this->tiling_ = &(tilingData);
         this->singleShapeM_ = this->tiling_->singleCoreM;
         if (unlikely(this->tiling_->group > 1)) {
-            if constexpr (b1Condition == TPL_GM_TO_L1) {
+            if constexpr (Convolution3DBackprop::IsFullKernelGmToL1(b1Condition)) {
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->coutG) * this->tiling_->hk *
                                       this->tiling_->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
@@ -251,7 +254,7 @@ protected:
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->coutG);
             }
         } else {
-            if constexpr (b1Condition == TPL_GM_TO_L1) {
+            if constexpr (Convolution3DBackprop::IsFullKernelGmToL1(b1Condition)) {
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk *
                                       this->tiling_->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
@@ -262,7 +265,7 @@ protected:
         }
         // 开启 split cout 同时 split Hk 或 split HkWk 时 Cout 置为 1
         if (this->tiling_->enableSplitK) {
-            if constexpr (b1Condition == TPL_GM_TO_L1) {
+            if constexpr (Convolution3DBackprop::IsFullKernelGmToL1(b1Condition)) {
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->kSegment) * this->tiling_->hk *
                                       this->tiling_->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
