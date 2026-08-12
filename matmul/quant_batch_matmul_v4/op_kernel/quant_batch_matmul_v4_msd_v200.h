@@ -900,9 +900,21 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DataCopyPadCustom(prevUb, mmOutGlobal_[workSpaceOffset],
                             DataCopyExtParams{1, static_cast<uint32_t>(accCount * sizeof(half)), 0, 0, 0},
                             DataCopyPadExtParams<half>{});
+                /* prevUb is an MTE2 GM->UB write; Add (V pipe) reads it.
+                 * Without MTE2->V sync the V pipe can stall waiting for a
+                 * half-written buffer -> whole accumulation chain deadlocks
+                 * (observed as kernel stall; debug probes' PIPE_ALL barriers
+                 * accidentally masked this race). */
+                SetFlag<HardEvent::MTE2_V>(EVENT_ID6);
+                WaitFlag<HardEvent::MTE2_V>(EVENT_ID6);
                 /* 310P RULE 30: no in-place vector ops (dst != src required). */
                 LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(accCount, accCount * sizeof(half));
                 Add(tmpHalf, prevUb, mmOutUb, accCount);
+                /* Add (V) writes tmpHalf; DataCopyCustom (MTE3) reads it.
+                 * V_MTE3 event already used after VDEQ16 earlier in this
+                 * loopK iteration and consumed; safe to reuse here. */
+                SetFlag<HardEvent::V_MTE3>(EVENT_ID5);
+                WaitFlag<HardEvent::V_MTE3>(EVENT_ID5);
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], tmpHalf, accCount);
             }
             vecInQueue_.FreeTensor(mmOutUb);
