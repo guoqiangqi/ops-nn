@@ -15,8 +15,6 @@
 
 #pragma once
 
-#include <cstring>
-
 #include "log/log.h"
 #include "error_util.h"
 
@@ -47,9 +45,6 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
     auto biasDataType = x1DataType;
     auto x3Format = yFormat;
     auto x3DataType = x1DataType;
-    auto attrs = context->GetAttrs();
-    const char* fusedOpType = attrs == nullptr ? nullptr : attrs->GetAttrPointer<char>(3);
-    const bool isFmmWithScaleAdd = fusedOpType != nullptr && std::strcmp(fusedOpType, FMM_WITH_SCALE_ADD_OP_TYPE) == 0;
     // 二进制发布json有无bias场景合并为同一个json发布，当无法获取bias信息时，当前约定使用input0的信息代替
     if (context->GetOptionalInputDesc(BIAS_INDEX) != nullptr) {
         biasDataType = context->GetOptionalInputDesc(BIAS_INDEX)->GetDataType();
@@ -80,10 +75,6 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
         .append(std::to_string(x3DataType))
         .append("/")
         .append(std::to_string(yDataType));
-    if (isFmmWithScaleAdd) {
-        // Keep the dedicated binary separate from ordinary FusedMatMul entries.
-        simpleKeyTemp.append("/fmm_with_scale_add");
-    }
     errno_t err = strcat_s(simplifiedKey, DEST_MAX, simpleKeyTemp.c_str());
     if (err != 0) {
         std::cerr << "Error: strcat_s failed with error code " << err << std::endl;
