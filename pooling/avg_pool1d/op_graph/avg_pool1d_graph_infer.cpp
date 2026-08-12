@@ -141,8 +141,10 @@ static ge::graphStatus InferDataTypeAvgPool1d(gert::InferDataTypeContext *contex
     return GRAPH_SUCCESS;
 }
 
+#ifdef TILING_REG_FLAG
 IMPL_OP(AvgPool1d)
     .InferShape(InferShapeAvgPool1d)
     .InferDataType(InferDataTypeAvgPool1d);
+#endif
 
 }; // namespace ops

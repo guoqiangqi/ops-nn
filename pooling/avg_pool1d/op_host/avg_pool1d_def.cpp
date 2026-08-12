@@ -58,5 +58,8 @@ public:
     }
 };
 
+#ifndef OPS_PROTO_DEF_AVGPOOL1D
+#define OPS_PROTO_DEF_AVGPOOL1D
 OP_ADD(AvgPool1d);
+#endif
 }  // namespace ops
