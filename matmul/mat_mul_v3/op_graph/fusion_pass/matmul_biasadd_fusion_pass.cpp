@@ -237,9 +237,10 @@ void CopyAllProbeAttrs(GNode& srcNode, GNode& dstNode)
         const char* type;
     };
     const CopyAttr copyList[] = {
-        {"transpose_a", "Bool"},     {"transpose_b", "Bool"},  {"transpose_x", "Bool"},
-        {"adjoint_a", "Bool"},       {"adjoint_b", "Bool"},    {"offset_x", "Int"},
-        {"enable_hf32", "Bool"},     {"inner_precise", "Int"}, {"antiquant_group_size", "ListInt"},
+        {"transpose_a", "Bool"},     {"transpose_b", "Bool"},
+        {"transpose_x", "Bool"},     {"adjoint_a", "Bool"},
+        {"adjoint_b", "Bool"},       {"enable_hf32", "Bool"},
+        {"inner_precise", "Int"},    {"antiquant_group_size", "ListInt"},
         {"fused_op_type", "String"},
     };
     for (const auto& a : copyList) {
@@ -309,7 +310,7 @@ void DumpNodeAttrs(GNode& node, const char* label)
         {"transpose_x", "Bool"},
         {"adjoint_a", "Bool"},
         {"adjoint_b", "Bool"},
-        // {"offset_x", "Int"},
+        {"offset_x", "Int"},
         {"has_bias", "Bool"},
         {"enable_hf32", "Bool"},
         {"inner_precise", "Int"},
