@@ -28,7 +28,7 @@ constexpr static int64_t CONST_SIXTEEN = 16;
 constexpr static int64_t MAX_CORE_NUM = 64;
 constexpr static int64_t M_TILE_MIN_SIZE = 16;
 constexpr static int64_t TRANSPOSE_128B_LIMIT = 128;
-constexpr static int64_t TRANSPOSE_M_THRESHOLD = 8192;
+constexpr static int64_t TRANSPOSE_M_THRESHOLD = 256;
 
 bool LayerNormGradV3TransposeRegBaseTiling::IsCapable()
 {
