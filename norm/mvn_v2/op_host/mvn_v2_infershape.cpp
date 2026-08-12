@@ -12,9 +12,7 @@
 
 /*!
  * \file mvn_v2_infershape.cpp
- * \brief mvn_v2 算子形状推导实现
- *
- * elementwise 操作：输出形状 = 输入形状（y.shape = x.shape）
+ * \brief
  */
 
 #include "register/op_impl_registry.h"
@@ -33,7 +31,6 @@ static ge::graphStatus InferShape4MvnV2(gert::InferShapeContext* context)
     gert::Shape* output_shape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, output_shape);
 
-    // 设置输出形状 = 输入形状
     *output_shape = *input_shape;
 
     return ge::GRAPH_SUCCESS;
