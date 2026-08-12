@@ -33,6 +33,7 @@ REG_OP(AdaptiveMaxPool2d)
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))
     .OUTPUT(argmax, TensorType::IndexNumberType())
     .REQUIRED_ATTR(output_size, ListInt)
+    .ATTR(indices_dtype, Int, 3)
     .OP_END_FACTORY_REG(AdaptiveMaxPool2d)
 
     /**
