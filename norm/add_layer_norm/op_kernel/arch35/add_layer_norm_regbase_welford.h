@@ -102,8 +102,8 @@ public:
             }
             pipe_.InitBuffer(xQueue_, BUFFER_NUM, (colsPerLoopAlignB16_ * sizeof(float)));
             pipe_.InitBuffer(yQueue_, BUFFER_NUM, (colsPerLoopAlignB16_ * sizeof(float)));
-            pipe_.InitBuffer(betaQueue_, SINGLE_BUFFER_NUM, (colsPerLoopAlignB16_ * sizeof(float)));
-            pipe_.InitBuffer(gammaQueue_, SINGLE_BUFFER_NUM, (colsPerLoopAlignB16_ * sizeof(float)));
+            pipe_.InitBuffer(betaQueue_, BUFFER_NUM, (colsPerLoopAlignB16_ * sizeof(float)));
+            pipe_.InitBuffer(gammaQueue_, BUFFER_NUM, (colsPerLoopAlignB16_ * sizeof(float)));
         } else {
             pipe_.InitBuffer(x1Queue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
             pipe_.InitBuffer(x2Queue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
@@ -112,8 +112,8 @@ public:
             }
             pipe_.InitBuffer(xQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
             pipe_.InitBuffer(yQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
-            pipe_.InitBuffer(betaQueue_, SINGLE_BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
-            pipe_.InitBuffer(gammaQueue_, SINGLE_BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
+            pipe_.InitBuffer(betaQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
+            pipe_.InitBuffer(gammaQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         }
         pipe_.InitBuffer(meanQueue_, BUFFER_NUM, blockSize_);
         pipe_.InitBuffer(rstdQueue_, BUFFER_NUM, blockSize_);
@@ -595,8 +595,8 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> x1Queue_;
     TQue<QuePosition::VECIN, BUFFER_NUM> x2Queue_;
     TQue<QuePosition::VECIN, BUFFER_NUM> biasQueue_;
-    TQue<QuePosition::VECIN, SINGLE_BUFFER_NUM> gammaQueue_;
-    TQue<QuePosition::VECIN, SINGLE_BUFFER_NUM> betaQueue_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> gammaQueue_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> betaQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> meanQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> rstdQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> yQueue_;

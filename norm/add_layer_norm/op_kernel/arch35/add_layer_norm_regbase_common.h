@@ -170,11 +170,11 @@ __aicore__ inline void LoadGammaBeta(__local_mem__ T* gammaAddr, __local_mem__ T
     }
 }
 
-template <bool IS_MIX, typename GAMMA_TYPE, typename BETA_TYPE>
+template <bool IS_MIX, typename GAMMA_TYPE, typename BETA_TYPE, int32_t BUFFER_NUM>
 __aicore__ inline void CopyGammaAndBetaToUBCommon(LocalTensor<GAMMA_TYPE> gammaLocal, LocalTensor<BETA_TYPE> betaLocal,
                                                   GlobalTensor<GAMMA_TYPE>& gammaGm, GlobalTensor<BETA_TYPE>& betaGm,
-                                                  TQue<QuePosition::VECIN, 1>& gammaQueue,
-                                                  TQue<QuePosition::VECIN, 1>& betaQueue, int64_t offset,
+                                                  TQue<QuePosition::VECIN, BUFFER_NUM>& gammaQueue,
+                                                  TQue<QuePosition::VECIN, BUFFER_NUM>& betaQueue, int64_t offset,
                                                   int32_t copyLen, uint32_t blockSize)
 {
     if constexpr (IS_MIX) {
