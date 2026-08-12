@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS FILE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -14,17 +14,36 @@
  * \brief kernel entry for avg_pool1d — single default scene mode (MDE §7.2)
  */
 
+// 引入 SIMT kernel 实现头文件（包含 NsAvgPool1D::Process 的定义）
 #include "avg_pool1d_simt.h"
 
+// 模板参数 schMode: 场景模式，目前只有一个默认场景（AVG_POOL1D_SCH_MODE_DEFAULT=0）。
+// 使用模板参数而非运行时 TilingKey 分支，可在编译期消除无用分支，提升执行效率。
 template <uint32_t schMode>
+// __global__ __aicore__: 声明此函数为 AICore 上执行的 kernel 入口函数。
+// 参数顺序遵循 _def.cpp 原型：先所有 INPUT（x），再所有 OUTPUT（y），
+// 固定尾参数 workspace 和 tiling。
 __global__ __aicore__ void avg_pool1d(
     GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
+    // REGISTER_TILING_DEFAULT: 注册默认 TilingData 类型。
+    // 告诉编译框架本 kernel 使用 AvgPool1dTilingData 结构体来解析 tiling 数据。
+    // 这是编译必需的固定宏，缺失会导致编译错误（Linter R08 规则）。
     REGISTER_TILING_DEFAULT(AvgPool1dTilingData);
+
+    // GET_TILING_DATA_WITH_STRUCT: 从 tiling（GlobalMemory 地址）中解析出
+    // AvgPool1dTilingData 结构体，存入局部变量 tilingData。
+    // 之后代码通过 tilingData.xxx 访问各 Tiling 字段（如 ksize、strides 等）。
+    // 这也是编译必需的固定宏，必须与 REGISTER_TILING_DEFAULT 配对使用。
     GET_TILING_DATA_WITH_STRUCT(AvgPool1dTilingData, tilingData, tiling);
 
+    // 编译期分支：当 schMode 为默认场景时执行 Process。
+    // if constexpr 确保不匹配的分支在编译期被完全移除，零运行时开销。
     if constexpr (schMode == static_cast<uint32_t>(AVG_POOL1D_SCH_MODE_DEFAULT)) {
-        // dtype 由 DTYPE_ 宏自动实例化（float16 / float32）
+        // DTYPE_X: 输入 x 的数据类型宏。由编译框架根据 _def.cpp 中的 DataType 组合
+        // 自动实例化——每种 dtype 组合（如 float16/float32）会生成一个 kernel 实例，
+        // DTYPE_X 在每个实例中被替换为对应的类型（half 或 float）。
+        // 因此无需在 TilingKey 中枚举 dtype，编译框架自动处理。
         NsAvgPool1D::Process<DTYPE_X>(x, y, &tilingData);
     }
 }

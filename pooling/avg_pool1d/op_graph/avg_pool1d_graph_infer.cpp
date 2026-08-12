@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS FILE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,6 +12,17 @@
 /*!
  * \file avg_pool1d_graph_infer.cpp
  * \brief avg_pool1d operator graph infer resource
+ *
+ * 本文件实现图引擎（Graph Engine）所需的 shape/dtype 推导函数。
+ *
+ * 与 op_host/infershape.cpp 的区别：
+ *   - 注册宏不同：本文件用 IMPL_OP（注册到图引擎），infershape.cpp 用 IMPL_OP_INFERSHAPE
+ *     （注册到算子编译框架）。两者服务于不同的推理阶段：
+ *     · 图引擎推理（本文件）：图编译/执行时的 shape/dtype 推导，用于 GE 图优化
+ *     · 算子编译推理（infershape.cpp）：算子编译时的 shape/dtype 推导，用于 Tiling
+ *   - 接口签名不同：本文件使用 gert::InferShapeContext / InferDataTypeContext，
+ *     infershape.cpp 使用 gert::InferShapeContext（签名相同但注册目标不同）。
+ *   - 逻辑基本一致：两个文件的推导公式相同，仅注册目标和宏不同。
  */
 
 #include "register/op_impl_registry.h"
@@ -21,33 +32,50 @@
 namespace ops {
 using namespace ge;
 
+// IDX_0: 第一个输入/输出的索引（本算子只有一个输入 x 和一个输出 y，索引均为 0）
 static constexpr int64_t IDX_0 = 0;
+// UNKNOWN_DIM: 表示维度未知（动态 shape），推导时需特殊处理
 static constexpr int64_t UNKNOWN_DIM = -1;
-static constexpr int64_t MIN_RANK = 3;       // SE §5.4: x rank >= 3
-static constexpr int64_t MAX_RANK = 8;       // ND 格式维度上限 8D
-static constexpr size_t PAD_LIST_SIZE = 2;   // SE §2.4: pads 长度必须为 2
+// MIN_RANK: 输入张量最小维度数。SE §5.4 要求 rank >= 3（即至少 3D: N, C, L）
+static constexpr int64_t MIN_RANK = 3;
+// MAX_RANK: ND 格式支持的最大维度数（昇腾硬件限制为 8D）
+static constexpr int64_t MAX_RANK = 8;
+// PAD_LIST_SIZE: pads 属性的长度必须为 2（左 padding 和右 padding）
+static constexpr size_t PAD_LIST_SIZE = 2;
 
+// ComputeLOut: 计算输出长度 L_out（池化后的最后一维长度）。
+// 公式来源：SE 文档 §5.2。
+// 参数: L=输入长度, ksize=窗口大小, strides=步长, padLeft/padRight=左右填充, ceilMode=是否向上取整
 static int64_t ComputeLOut(int64_t L, int64_t ksize, int64_t strides,
                             int64_t padLeft, int64_t padRight, bool ceilMode)
 {
+    // 边界情况：输入长度为 0 时输出也为 0
     if (L == 0) {
         return 0;
     }
     int64_t LOut;
     if (ceilMode) {
+        // ceil 模式：向上取整。(L_padded - ksize + strides - 1) / strides 等价于 ceil 除法
         LOut = (L + padLeft + padRight - ksize + strides - 1) / strides + 1;
     } else {
+        // floor 模式（默认）：向下取整。整数除法自动向下取整
         LOut = (L + padLeft + padRight - ksize) / strides + 1;
     }
+    // ceil_mode 修正：如果最后一个窗口完全落在左 padding 区，需要去掉该窗口。
+    // 判断条件：最后一个窗口的起始位置 >= 原始数据区的起始位置（L + padLeft）
     if (padLeft > 0 && (LOut - 1) * strides >= L + padLeft) {
         LOut -= 1;
     }
+    // 防御性处理：确保输出长度非负
     if (LOut < 0) {
         LOut = 0;
     }
     return LOut;
 }
 
+// InferShapeAvgPool1d: 图引擎 shape 推导回调函数。
+// 在图编译时被调用，根据输入 shape 和算子属性推导输出 shape。
+// 返回 ge::GRAPH_SUCCESS 表示推导成功，GRAPH_FAILED 表示失败。
 static ge::graphStatus InferShapeAvgPool1d(gert::InferShapeContext *context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeAvgPool1d");
@@ -69,6 +97,8 @@ static ge::graphStatus InferShapeAvgPool1d(gert::InferShapeContext *context)
             std::to_string(dimNum).c_str(), "rank must be <= 8 for ND format"),
         return ge::GRAPH_FAILED);
 
+    // 从 context 读取算子属性。属性索引顺序与 REG_OP 中 .REQUIRED_ATTR/.ATTR 的声明顺序一致：
+    //   0: ksize, 1: strides, 2: pads, 3: ceil_mode, 4: count_include_pad
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const auto *ksizePtr = attrs->GetAttrPointer<int64_t>(0);
@@ -77,6 +107,7 @@ static ge::graphStatus InferShapeAvgPool1d(gert::InferShapeContext *context)
     const auto *stridesPtr = attrs->GetAttrPointer<int64_t>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, stridesPtr);
     int64_t strides = *stridesPtr;
+    // pads 是 ListInt 类型，在 gert 中以 ContinuousVector 形式存储
     const auto *padsVec = attrs->GetAttrPointer<gert::ContinuousVector>(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, padsVec);
     // SE §2.4: pads 长度必须为 2
@@ -89,6 +120,7 @@ static ge::graphStatus InferShapeAvgPool1d(gert::InferShapeContext *context)
     int64_t padLeft = pads[0];
     int64_t padRight = pads[1];
 
+    // ceil_mode 是可选属性，可能为 nullptr（使用默认值 false）
     const auto *ceilModePtr = attrs->GetAttrPointer<bool>(3);
     bool ceilMode = (ceilModePtr != nullptr) ? *ceilModePtr : false;
 
@@ -111,12 +143,17 @@ static ge::graphStatus InferShapeAvgPool1d(gert::InferShapeContext *context)
     int64_t L = xShape->GetDim(static_cast<size_t>(dimNum - 1));
     int64_t LOut = ComputeLOut(L, ksize, strides, padLeft, padRight, ceilMode);
 
+    // 设置输出 shape：输出与输入的维度数相同，
+    // 前面的维度（N, C, ...）保持不变，最后一维替换为 L_out。
     yShape->SetDimNum(static_cast<size_t>(dimNum));
     for (int64_t i = 0; i < dimNum; i++) {
         int64_t srcDim = xShape->GetDim(static_cast<size_t>(i));
         if (i == dimNum - 1) {
+            // 最后一维：替换为计算出的 L_out。
+            // 如果输入 L 是动态的（UNKNOWN_DIM=-1），输出也标记为未知。
             yShape->SetDim(static_cast<size_t>(i), (srcDim == UNKNOWN_DIM) ? UNKNOWN_DIM : LOut);
         } else {
+            // 非最后一维：直接复制输入的对应维度
             yShape->SetDim(static_cast<size_t>(i), srcDim);
         }
     }
@@ -125,6 +162,8 @@ static ge::graphStatus InferShapeAvgPool1d(gert::InferShapeContext *context)
     return ge::GRAPH_SUCCESS;
 }
 
+// InferDataTypeAvgPool1d: 图引擎 dtype 推导回调函数。
+// avg_pool1d 的输出 dtype 与输入 dtype 相同（不涉及类型转换）。
 static ge::graphStatus InferDataTypeAvgPool1d(gert::InferDataTypeContext *context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeAvgPool1d");
@@ -135,12 +174,18 @@ static ge::graphStatus InferDataTypeAvgPool1d(gert::InferDataTypeContext *contex
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
             Ops::Base::ToString(xDtype).c_str(), "dtype must be float16 or float32"),
         return ge::GRAPH_FAILED);
+    // 输出 dtype = 输入 dtype（avg_pool1d 不改变数据类型）
     context->SetOutputDataType(IDX_0, xDtype);
 
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeAvgPool1d");
     return GRAPH_SUCCESS;
 }
 
+// IMPL_OP: 将 shape/dtype 推导函数注册到图引擎。
+// 注意：这里使用 IMPL_OP（而非 IMPL_OP_INFERSHAPE），
+// 表示注册目标是图引擎（Graph Engine）的推理管线。
+// op_host/infershape.cpp 中使用 IMPL_OP_INFERSHAPE 注册到算子编译框架。
+// 两个注册目标不同，但推导逻辑一致。
 IMPL_OP(AvgPool1d)
     .InferShape(InferShapeAvgPool1d)
     .InferDataType(InferDataTypeAvgPool1d);

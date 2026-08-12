@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS FILE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -16,6 +16,8 @@
 #ifndef OPS_OP_PROTO_INC_AVGPOOL1D_H_
 #define OPS_OP_PROTO_INC_AVGPOOL1D_H_
 
+// operator_reg.h: 提供 REG_OP 宏，用于向 GE（Graph Engine）注册算子原型
+// types.h: 提供 DT_FLOAT16、DT_FLOAT 等数据类型枚举定义
 #include "graph/operator_reg.h"
 #include "graph/types.h"
 
@@ -38,16 +40,35 @@ namespace ge {
  *@par Third-party framework compatibility
  *Compatible with the PyTorch operator AvgPool1d.
  */
+// ===== 宏隔离 =====
+// OPS_PROTO_DEF_AVGPOOL1D 确保 REG_OP 定义在一个编译单元中只展开一次。
+// 作用：防止头文件被多个 .cpp 包含时出现"重复定义"编译错误。
+// 机制：首次包含时定义宏并展开 REG_OP；后续包含时宏已定义，跳过整个块。
 #ifndef OPS_PROTO_DEF_AVGPOOL1D
 #define OPS_PROTO_DEF_AVGPOOL1D
+
+// REG_OP: 向 GE（Graph Engine）算子原型注册表注册算子。
+// 注册名 "AvgPool1d" 是图中的算子类型名（PascalCase），
+// 与 kernel 入口函数名 "avg_pool1d"（snake_case）不同。
 REG_OP(AvgPool1d)
+    // INPUT: 声明输入张量。名称 "x" 必须与 _def.cpp 中 this->Input("x") 一致。
+    // TensorType({DT_FLOAT16, DT_FLOAT}) 限定 x 只能是 float16 或 float32。
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
+    // OUTPUT: 声明输出张量。名称 "y" 必须与 _def.cpp 中 this->Output("y") 一致。
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
+    // REQUIRED_ATTR: 必填属性，调用方必须提供，无默认值。
+    // ksize: 池化窗口大小（正整数）
     .REQUIRED_ATTR(ksize, Int)
+    // strides: 滑动步长（正整数）
     .REQUIRED_ATTR(strides, Int)
+    // pads: 左右填充大小，ListInt 类型，长度必须为 2，即 [pad_left, pad_right]
     .REQUIRED_ATTR(pads, ListInt)
+    // ATTR: 可选属性，有默认值。调用方未提供时使用默认值。
+    // ceil_mode: 是否用 ceil（向上取整）计算输出长度，默认 false（用 floor 向下取整）
     .ATTR(ceil_mode, Bool, false)
+    // count_include_pad: 平均值计算的分母是否包含 padding 元素，默认 false（不含 padding）
     .ATTR(count_include_pad, Bool, false)
+    // OP_END_FACTORY_REG: 结束 REG_OP 注册块，参数必须与 REG_OP 的算子名一致
     .OP_END_FACTORY_REG(AvgPool1d)
 #endif
 
