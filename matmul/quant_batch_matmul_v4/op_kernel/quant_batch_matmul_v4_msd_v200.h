@@ -472,12 +472,13 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     if (mIdx == blockDimM_ - 1) { curSingleM = mSize_ * 2 - mIdx * baseM_; }
 
     uint64_t x1Offset = static_cast<uint64_t>(mIdx) * baseM_ * kSize_;
+    /* I4ZN (int4b_t ZN fractal) x2 layout:
+     * GM = [KF][NG] 512B fractals, KF=K/64, NG=N/16; fractal(kf,ng) at byte
+     * (kf*NG+ng)*512; inner [16 N-row][32 k_byte] with K-adjacent nibble pairs
+     * (lo=W[2k], hi=W[2k+1]). x2Offset is the fractal-major base byte offset
+     * (0 for single batch); N-block (nIdx) and K-block (kChunkOff/kOff)
+     * offsets are folded into ngStart/kfStart at each load site. */
     uint64_t x2Offset = 0;
-    if constexpr (bTrans) {
-        x2Offset = static_cast<uint64_t>(nIdx) * kSize_ * baseN_;
-    } else {
-        x2Offset = static_cast<uint64_t>(nIdx) * baseN_;
-    }
 
     /* ── load x2_scale (uint64) to UB for VDEQ16 ── */
     LocalTensor<uint64_t> scaleU64 = scaleU64Buf_.Get<uint64_t>();
@@ -546,40 +547,30 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             x1Ldp.srcStride = 1;
             LoadData(l0a, x1L1, x1Ldp);
 
-            /* ── x2: GM → L1 → L0B (strided per-fractal DataCopy) ──
-             * Replaces flat DataCopy which reads across row boundaries when
-             * blockDimN_ > 1. Same pattern as K_G: per-fractal strided copy
-             * where each fractal is 32B (64 int4b_t values).
-             * !bTrans: x2 is [K, N], per-N-fractal strided by nSize_/64-1.
-             * bTrans: x2 is [N, K], per-K-fractal strided by kSize_/64-1. */
+            /* ── x2: GM(I4ZN) → L1 → L0B ──
+             * I4ZN layout: GM = [KF][NG] 512B fractals (KF=K/64, NG=N/16),
+             * fractal(kf,ng) at byte (kf*NG+ng)*512, inner [16 N-row][32 k_byte]
+             * K-adjacent (lo=W[2k], hi=W[2k+1]). This is exactly L0B's ZN
+             * geometry, so L1→L0B is a plain linear LoadData (transpose=0).
+             * GM→L1: per-kf row, ngCount*512B contiguous in GM and L1.
+             * 310P: blockLen>8 truncated (verified RULE) → blockLen=1,
+             * blockCount=连续32B块数. !bTrans/bTrans index identical. */
             GlobalTensor<int8_t> x2GmInt8;
             x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
                 reinterpret_cast<const __gm__ int8_t*>(x2Global_.GetPhyAddr())));
             LocalTensor<int8_t> x2L1Raw = x2L1Buf_.Get<int8_t>();
-            if constexpr (bTrans) {
-                /* bTrans: x2 is [N, K] row-major. Copy curSingleN N-rows per
-                 * K-fractal (64K=32B), strided by kSize_/64-1 blocks. */
-                uint32_t kFracCountN = ops::CeilDiv(curK, 64U);
-                uint16_t x2SrcStride = static_cast<uint16_t>(kSize_ / INT4_SIZE / 32U - 1);
-                uint64_t x2GmBaseByte = (x2Offset + kChunkOff) / INT4_SIZE;
-                for (uint32_t kf = 0; kf < kFracCountN; kf++) {
-                    DataCopy(x2L1Raw[kf * curSingleN * 32U],
-                             x2GmInt8[x2GmBaseByte + kf * 32U],
-                             DataCopyParams{static_cast<uint16_t>(curSingleN), 1,
-                                            x2SrcStride, 0});
-                }
-            } else {
-                /* !bTrans: x2 is [K, N] row-major. Copy curK K-rows per
-                 * N-fractal (64N=32B), strided by nSize_/64-1 blocks. */
-                uint32_t nFracCount = ops::CeilDiv(curSingleN, 64U);
-                uint16_t x2SrcStride = static_cast<uint16_t>(nSize_ / INT4_SIZE / 32U - 1);
-                uint64_t x2GmBaseByte = (x2Offset + kChunkOff * nSize_) / INT4_SIZE;
-                for (uint32_t nf = 0; nf < nFracCount; nf++) {
-                    DataCopy(x2L1Raw[nf * curK * 32U],
-                             x2GmInt8[x2GmBaseByte + nf * 32U],
-                             DataCopyParams{static_cast<uint16_t>(curK), 1,
-                                            x2SrcStride, 0});
-                }
+
+            uint32_t totalNG = nSize_ / 16;
+            uint32_t ngStart = nIdx * (baseN_ / 16);
+            uint32_t ngCount = curSingleN / 16;
+            uint32_t kfStart = kChunkOff / 64;
+            uint32_t kfCount = curK / 64;
+            uint16_t blockCount = static_cast<uint16_t>(ngCount * 16);
+            uint64_t wGmOffset = x2Offset + (kfStart * totalNG + ngStart) * 512;
+            for (uint32_t kf = 0; kf < kfCount; kf++) {
+                DataCopy(x2L1Raw[kf * ngCount * 16 * 32U],
+                         x2GmInt8[wGmOffset + kf * totalNG * 512],
+                         DataCopyParams{blockCount, 1, 0, 0});
             }
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
@@ -688,35 +679,62 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             x1Ldp.repeatTimes = static_cast<uint8_t>(kFracCount);
             x1Ldp.srcStride = 1;
             LoadData(l0a, x1L1, x1Ldp);
+#ifdef QBMM_V200_DEBUG
+            /* P2b (desc=52): x1 L1 content after GM->L1, first 64 bytes.
+             * Expect hi row bytes (x1 0..63): 00 11 22 ... 77 pattern */
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(x1L1Buf_.Get<int8_t>(), 52, 64);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+#endif
 
-            /* ── x2: GM(ND) → L1(NZ) → L0B(ZN) ──
-             * Strided DataCopy GM→L1: per N-fractal, copy groupSize_ K-rows
-             * × 32B (64 N values per row). Analogous to x1's per-K-fractal
-             * strided copy. ND→NZ layout conversion done by the stride pattern;
-             * NZ→ZN conversion done by LoadData2D (load_cbuf_to_cb_s4).
-             *
-             * NZ int4 inner tile: [16K, 64N] row-major (transpose of ZN [64K, 16N]).
-             * Each row = 64 N values (32B) for a fixed K → contiguous in ND [K,N].
-             * Outer: [K/16, N/64] column-major (K-first) → tiles contiguous per nf. */
+            /* ── x2: GM(I4ZN) → L1 → L0B ──
+             * Same I4ZN scheme as K_C: GM = [KF][NG] 512B fractals (KF=K/64,
+             * NG=N/16), fractal(kf,ng) at byte (kf*NG+ng)*512, inner
+             * [16 N-row][32 k_byte] K-adjacent. L0B geometry matches, so
+             * L1→L0B is a plain linear LoadData. Per-group K offset kOff
+             * (int4 elements) maps to kfStart = kOff/64. */
             GlobalTensor<int8_t> x2GmInt8;
             x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
                 reinterpret_cast<const __gm__ int8_t*>(x2Global_.GetPhyAddr())));
             LocalTensor<int8_t> x2L1Raw = x2L1Buf_.Get<int8_t>();
 
-            uint32_t nFracCount = ops::CeilDiv(curSingleN, 64U);
-            uint16_t x2SrcStride = static_cast<uint16_t>(nSize_ / INT4_SIZE / 32U - 1);
-            uint64_t x2GmBaseByte = (x2Offset + kOff * nSize_) / INT4_SIZE;
-
-            for (uint32_t nf = 0; nf < nFracCount; nf++) {
-                DataCopy(x2L1Raw[nf * groupSize_ * 32U],
-                         x2GmInt8[x2GmBaseByte + nf * 32U],
-                         DataCopyParams{static_cast<uint16_t>(groupSize_), 1,
-                                        x2SrcStride, 0});
+            uint32_t totalNG = nSize_ / 16;
+            uint32_t ngStart = nIdx * (baseN_ / 16);
+            uint32_t ngCount = curSingleN / 16;
+            uint32_t kfStart = kOff / 64;
+            uint32_t kfCount = groupSize_ / 64;
+            uint16_t blockCount = static_cast<uint16_t>(ngCount * 16);
+            uint64_t wGmOffset = x2Offset + (kfStart * totalNG + ngStart) * 512;
+#ifdef QBMM_V200_DEBUG
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PRINTF("V200:x2I4ZN blk=0 loopK=%u totalNG=%u ngStart=%u ngCount=%u kfStart=%u kfCount=%u blockCount=%u wGmOff=%lu\n",
+                    loopK, totalNG, ngStart, ngCount, kfStart, kfCount, blockCount,
+                    static_cast<uint64_t>(wGmOffset));
+            }
+#endif
+            /* 310P: blockLen>8 bursts truncated to 256B (verified RULE).
+             * Emit blockLen=1, blockCount=连续32B块数 (safe up to 256+).
+             * Per-kf row: ngCount*512B contiguous in GM and L1. */
+            for (uint32_t kf = 0; kf < kfCount; kf++) {
+                DataCopy(x2L1Raw[kf * ngCount * 16 * 32U],
+                         x2GmInt8[wGmOffset + kf * totalNG * 512],
+                         DataCopyParams{blockCount, 1, 0, 0});
             }
 
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
 
+#ifdef QBMM_V200_DEBUG
+            /* P3b (desc=46): x2 L1 content after I4ZN load, fractal(0,0) start.
+             * Expect byte0=0x21 (W[0,0]=1 lo, W[1,0]=2 hi) for 1..7 ramp. */
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(x2L1Buf_.Get<int8_t>(), 46, 32);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+#endif
             /* P3 (desc=11) verified OK: all 0x11. Removed for P4-only run. */
             LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
             LocalTensor<int4b_t> l0b = l0bBuf_.Get<int4b_t>();
@@ -743,6 +761,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             LocalTensor<int4b_t> l0a = l0aBuf_.Get<int4b_t>();
             Mmad(l0c, l0a, l0b, MmadParams(curSingleM, curSingleN, groupSize_, 0, false, initC));
 
+#ifdef QBMM_V200_DEBUG
+            /* P4b (desc=50): raw L0C int32 after Mmad (loopK=0, K=256).
+             * L0C NZ layout [16M][N]: m=0 row0 at l0c[0], n=0..15 first.
+             * Compare with Python ref to verify L0B layout. */
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(l0c, 50, 64);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+#endif
             SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
 
             SetFlag<HardEvent::M_V>(EVENT_ID0);
@@ -753,7 +781,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
              * per group), NOT kOff=loopK*groupSize_ (which is the K offset). */
             LocalTensor<uint64_t> grpScale = scaleU64Buf_.Get<uint64_t>();
             DataCopyExtParams grpScaleParams{1, static_cast<uint32_t>(curSingleN * sizeof(uint64_t)), 0, 0, 0};
-            DataCopyPadCustom(grpScale, x2ScaleGlobal_[static_cast<uint64_t>(loopK) * nSize_ + x2Offset], grpScaleParams, DataCopyPadExtParams<uint64_t>{});
+            DataCopyPadCustom(grpScale, x2ScaleGlobal_[static_cast<uint64_t>(loopK) * nSize_ + static_cast<uint64_t>(nIdx) * baseN_], grpScaleParams, DataCopyPadExtParams<uint64_t>{});
             SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID2);
             PipeBarrier<PIPE_V>();
