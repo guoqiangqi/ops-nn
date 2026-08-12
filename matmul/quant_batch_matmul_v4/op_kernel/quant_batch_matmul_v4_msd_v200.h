@@ -774,6 +774,13 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DumpTensor(l0c, 50, 64);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
+            /* P4c (desc=54): raw L0C for loopK=1 (second K group). Expect
+             * col 0..15 = sum_{k=256..511} x1eff[k]*W[k,n] (nIdx=0). */
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 1) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(l0c, 54, 64);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
 #endif
             SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
 
