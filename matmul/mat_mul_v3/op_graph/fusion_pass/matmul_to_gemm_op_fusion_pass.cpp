@@ -162,19 +162,9 @@ PatternUniqPtr BuildPatternWithoutCast(const std::string& patternName, const cha
     return pattern;
 }
 
-/// Build all 6 patterns (3 op types x 2 scenarios)
-std::vector<PatternUniqPtr> BuildAllPatterns()
-{
-    std::vector<PatternUniqPtr> patterns;
-    const char* opTypes[] = {kOpTypeMatMul, kOpTypeMatMulV2, kOpTypeMatMulV3};
-    for (const char* opType : opTypes) {
-        patterns.emplace_back(
-            BuildPatternWithCast(std::string("MatmulToGemmOpFusionPass0_") + opType, opType));
-        patterns.emplace_back(
-            BuildPatternWithoutCast(std::string("MatmulToGemmOpFusionPass1_") + opType, opType));
-    }
-    return patterns;
-}
+// ---------------------------------------------------------------------------
+// Validation helpers (mirror original ScenarioCheck logic)
+// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Validation helpers (mirror original ScenarioCheck logic)
@@ -702,7 +692,15 @@ GraphUniqPtr BuildGemmV3Replacement(const GNode& nodeMatmul, const GNode& nodeAs
 
 std::vector<PatternUniqPtr> MatmulToGemmOpFusionPass::Patterns()
 {
-    return BuildAllPatterns();
+    std::vector<PatternUniqPtr> patterns;
+    const char* opTypes[] = {kOpTypeMatMul, kOpTypeMatMulV2, kOpTypeMatMulV3};
+    for (const char* opType : opTypes) {
+        patterns.emplace_back(
+            BuildPatternWithCast(std::string("MatmulToGemmOpFusionPass0_") + opType, opType));
+        patterns.emplace_back(
+            BuildPatternWithoutCast(std::string("MatmulToGemmOpFusionPass1_") + opType, opType));
+    }
+    return patterns;
 }
 
 bool MatmulToGemmOpFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
