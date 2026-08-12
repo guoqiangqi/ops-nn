@@ -27,7 +27,7 @@ constexpr uint32_t CONST_EIGHT = 8;
 constexpr uint32_t CONST_SIXTEEN = 16;
 constexpr uint32_t CONST_THIRTY_TWO = 32;
 constexpr uint32_t WORKSPACE_COUNT = 3;
-constexpr uint32_t ALING_FACTOR_512 = 512;
+constexpr uint32_t ALIGN_FACTOR_512 = 512;
 constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
 // NormCommon::LevelMergeRstd folds 4 sub-vectors per pass, one fp32 vreg each, so one level
 // buffer holds 4 * VL_FP32 elements. Must stay equal to the kernel side
@@ -67,7 +67,7 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetInputParams()
     tilingParams.b32BlockNum = tilingParams.ubBlockSize / sizeof(float);
     tilingParams.b8BlockNum = tilingParams.ubBlockSize / sizeof(int8_t);
     tilingParams.xDtypeAlignNum = tilingParams.ubBlockSize / tilingParams.xDtypeSize;
-    tilingParams.xReduceAlignNum = ALING_FACTOR_512 / tilingParams.xDtypeSize;
+    tilingParams.xReduceAlignNum = ALIGN_FACTOR_512 / tilingParams.xDtypeSize;
 
     // Set input attr
     auto attrs = context_->GetAttrs();
