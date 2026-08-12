@@ -73,9 +73,6 @@ struct MulticoreResult {
     int64_t rLoopCntTotal;
 };
 
-int32_t ValidatePlatformParams(int32_t coreNum, int64_t ubSize, int64_t blockSize, int64_t cacheLineSize,
-                               int64_t vectorSize);
-int32_t ValidateInputs(ge::DataType dtype, int32_t rank, const int64_t* axes, int32_t axesCount);
 int32_t ClassifyEmptyTensor(const int64_t shape[4], const int64_t* axes, int32_t axesCount);
 void FuseAxisFourSteps(const int64_t shape[4], const int64_t* axes, int32_t axesCount, FuseResult& out);
 void ComputeUbSplit(const FuseResult& pat, ge::DataType dtype, int32_t coreNum, int64_t ubSize, int64_t blockSize,
