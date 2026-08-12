@@ -827,11 +827,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             enParams.blockMode    = BlockMode::BLOCK_MODE_MATRIX;
 
             DataCopy(mmOutUb, l0c, dcParams, enParams);
-            /* VDEQ16 is an MTE1 write to UB. EnQue/DeQue only sync MTE2->V,
-             * so loopK=1 (reusing the same vecInQueue_ buffer) could DeQue
-             * before MTE1 finishes -> NaN/half-written output (observed:
-             * loopK=1 mmOutUb read as loopK=0 residue). Barrier MTE1 first. */
-            PipeBarrier<PIPE_MTE1>();
             vecInQueue_.EnQue(mmOutUb);
             /* Signal M that VDEQ16 has finished reading L0C.
              * Next iteration's Mmad waits on this before overwriting L0C. */
