@@ -27,7 +27,7 @@ static constexpr int32_t SPLIT_KERNEL_C = 3;
 static constexpr int64_t GATHER_THRES = 32;
 
 template <typename T>
-__aicore__ inline void MergeMaxParaRes(MicroAPI::RegTensor<T>& res, __ubuf__ T* dstLocalAddr, int32_t num)
+__aicore__ inline void MergeMaxParaRes(MicroAPI::RegTensor<T>& res, __local_mem__ T* dstLocalAddr, int32_t num)
 {
     // merge cur result with pre result
     MicroAPI::MaskReg pregAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
@@ -388,7 +388,7 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::InitOutLocal(int32_t localCurI
         return;
     }
     LocalTensor<T> maxOutLocal = maxUBOutput_.Get<T>();
-    __ubuf__ T* dstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
+    __local_mem__ T* dstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
     uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
     uint32_t num = maxLocalLen;
@@ -396,7 +396,7 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::InitOutLocal(int32_t localCurI
         constexpr uint32_t twoTraitElm = 2 * Ops::Base::GetVRegSize() / sizeof(T);
         repeatTimes = CeilDivision(maxLocalLen, twoTraitElm);
     }
-    __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
+    __local_mem__ T* addr = (__local_mem__ T*)dstAddr;
     __VEC_SCOPE__ { CustomDuplicate(addr, num, repeatTimes); }
 }
 
@@ -408,8 +408,8 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::ComputeSingleNorm(int32_t loca
     LocalTensor<T> maxOutLocal = maxUBOutput_.Get<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
     T negInf = GetNegInf<T>();
-    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
-    __ubuf__ T* dstLocalAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
+    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    __local_mem__ T* dstLocalAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
     uint16_t repeatTimes = CeilDivision(dataCount, repeatElm);
     uint32_t num = dataCount;
@@ -463,8 +463,8 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::ComputeSingleWithGather(int32_
     using U = typename IndexTypeGet<T>::type;
     using M = typename GetComputeType<T>::type;
     T negInf = GetNegInf<T>();
-    __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
-    __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
+    __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
+    __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint16_t repeatTimes = loop / repeatElm;
     uint16_t tailLoop = loop - repeatTimes * repeatElm;

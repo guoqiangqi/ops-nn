@@ -23,10 +23,10 @@ using namespace AdaptivePool2dOp;
 static constexpr int64_t STORE_ADD_BUFFER = 1024;
 
 template <typename T, typename U>
-__aicore__ inline void StoreOneValue(const __ubuf__ void* dstAddr, MicroAPI::RegTensor<U>& srcReg,
+__aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, MicroAPI::RegTensor<U>& srcReg,
                                      MicroAPI::MaskReg& maskReg, uint32_t offset)
 {
-    auto addr = (__ubuf__ T*)dstAddr + offset;
+    auto addr = (__local_mem__ T*)dstAddr + offset;
     if constexpr (IsSameType<T, half>::value) {
         MicroAPI::RegTensor<half> regfp16;
         MicroAPI::Cast<half, float, CASTB4TOB2>(regfp16, srcReg, maskReg);
@@ -46,10 +46,10 @@ __aicore__ inline void StoreOneValue(const __ubuf__ void* dstAddr, MicroAPI::Reg
 }
 
 template <typename U>
-__aicore__ inline void LoadOneValue(const __ubuf__ void* srcAddr, MicroAPI::RegTensor<U>& dstReg,
+__aicore__ inline void LoadOneValue(const __local_mem__ void* srcAddr, MicroAPI::RegTensor<U>& dstReg,
                                     MicroAPI::MaskReg& preg, uint32_t offset)
 {
-    auto addr = (__ubuf__ U*)srcAddr + offset;
+    auto addr = (__local_mem__ U*)srcAddr + offset;
     if constexpr (sizeof(U) == DIGHT4) {
         MicroAPI::LoadAlign<U, MicroAPI::LoadDist::DIST_BRC_B32>(dstReg, addr);
     } else {
@@ -60,37 +60,37 @@ __aicore__ inline void LoadOneValue(const __ubuf__ void* srcAddr, MicroAPI::RegT
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadXLocalToReg(const __ubuf__ void* srcAddr, MicroAPI::RegTensor<U>& dstReg,
+__aicore__ inline void LoadXLocalToReg(const __local_mem__ void* srcAddr, MicroAPI::RegTensor<U>& dstReg,
                                        MicroAPI::MaskReg& preg, MicroAPI::AddrReg& offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         MicroAPI::RegTensor<half> regfp16;
-        MicroAPI::LoadAlign<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(regfp16, (__ubuf__ half*)srcAddr, offset);
+        MicroAPI::LoadAlign<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(regfp16, (__local_mem__ half*)srcAddr, offset);
         MicroAPI::Cast<float, half, CASTB2TOB4>(dstReg, regfp16, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> regBf16;
-        MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(regBf16, (__ubuf__ bfloat16_t*)srcAddr,
+        MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(regBf16, (__local_mem__ bfloat16_t*)srcAddr,
                                                                              offset);
         MicroAPI::Cast<float, bfloat16_t, CASTB2TOB4>(dstReg, regBf16, preg);
     } else {
-        MicroAPI::LoadAlign(dstReg, (__ubuf__ float*)srcAddr, offset);
+        MicroAPI::LoadAlign(dstReg, (__local_mem__ float*)srcAddr, offset);
     }
 }
 
 template <typename T, uint64_t COPY_MODE>
-__aicore__ inline void PadZeroToLocalMem(const __ubuf__ void* dstAddr, uint32_t padNum, uint32_t offset, T padValue)
+__aicore__ inline void PadZeroToLocalMem(const __local_mem__ void* dstAddr, uint32_t padNum, uint32_t offset, T padValue)
 {
     MicroAPI::RegTensor<T> vReg;
     MicroAPI::UnalignRegForStore uReg;
     MicroAPI::Duplicate(vReg, padValue);
-    auto addr = (__ubuf__ T*)dstAddr + offset;
+    auto addr = (__local_mem__ T*)dstAddr + offset;
     MicroAPI::StoreUnAlign(addr, vReg, uReg, padNum);
     MicroAPI::StoreUnAlignPost(addr, uReg, 0);
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
 }
 
 template <typename U>
-__aicore__ inline void UpdateSum(MicroAPI::RegTensor<U>& res, const __ubuf__ U* storeLocalAddr, int32_t offset)
+__aicore__ inline void UpdateSum(MicroAPI::RegTensor<U>& res, const __local_mem__ U* storeLocalAddr, int32_t offset)
 {
     // get data from local mem
     MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
@@ -137,7 +137,7 @@ template <typename U>
 __aicore__ inline void AdaptiveAvgPool2dBigKernel<T, COPY_MODE>::InitStoreOutBuffer()
 {
     LocalTensor<U> avgStoreOutLocal = this->storeAddUB_.template Get<U>();
-    __ubuf__ U* avgStoreOutAddr = (__ubuf__ U*)avgStoreOutLocal.GetPhyAddr();
+    __local_mem__ U* avgStoreOutAddr = (__local_mem__ U*)avgStoreOutLocal.GetPhyAddr();
 
     uint32_t maxOutCount = BATCH_COPYOUT_COUNT;
     uint32_t maxVfCount = platform::GetVRegSize() / sizeof(T);
@@ -162,7 +162,7 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T, COPY_MODE>::InitOutputBuffe
     SetFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
     WaitFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
     LocalTensor<T> avgOutLocal = this->outputUB_.template Get<T>();
-    __ubuf__ T* avgOutAddr = (__ubuf__ T*)avgOutLocal.GetPhyAddr();
+    __local_mem__ T* avgOutAddr = (__local_mem__ T*)avgOutLocal.GetPhyAddr();
 
     uint32_t maxOutCount = BATCH_COPYOUT_COUNT;
     uint32_t maxVfCount = platform::GetVRegSize() / sizeof(T);
@@ -186,8 +186,8 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T, COPY_MODE>::ComputeAvg(Loca
                                                                             int64_t curIdx)
 {
     LocalTensor<T> outputLocal = this->outputUB_.template Get<T>();
-    __ubuf__ U* storeLocalAddr = (__ubuf__ U*)storeAddLocal.GetPhyAddr();
-    __ubuf__ T* dstLocalAddr = (__ubuf__ T*)outputLocal.GetPhyAddr();
+    __local_mem__ U* storeLocalAddr = (__local_mem__ U*)storeAddLocal.GetPhyAddr();
+    __local_mem__ T* dstLocalAddr = (__local_mem__ T*)outputLocal.GetPhyAddr();
     U divNum_ = static_cast<U>(this->curkHW_);
 
     __VEC_SCOPE__
@@ -210,8 +210,8 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T, COPY_MODE>::ComputeSum(Loca
                                                                             int64_t dataCount)
 {
     LocalTensor<U> storeAddLocal = this->storeAddUB_.template Get<U>();
-    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
-    __ubuf__ U* storeLocalAddr = (__ubuf__ U*)storeAddLocal.GetPhyAddr();
+    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    __local_mem__ U* storeLocalAddr = (__local_mem__ U*)storeAddLocal.GetPhyAddr();
 
     uint32_t repeatCount = platform::GetVRegSize() / sizeof(U); // 一个vf需要的次数
     uint16_t repeatTimes = ops::CeilDiv(static_cast<uint32_t>(dataCount),

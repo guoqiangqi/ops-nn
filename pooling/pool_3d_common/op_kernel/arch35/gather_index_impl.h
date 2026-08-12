@@ -46,7 +46,7 @@ struct ShapeInfo {
 template <typename U>
 __aicore__ inline void GenGatherFiveDim(const ShapeInfo& param, LocalTensor<U>& indexLocal, uint16_t loopNum = 1)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
     U fourDimElemtsIn = param.inStride[4];
     U fourDimElemtsOut = param.gatherSize[0] * param.gatherSize[1] * param.gatherSize[2] * param.gatherSize[3];
     U threeDimElemtsIn = param.inStride[3];
@@ -123,7 +123,7 @@ __aicore__ inline void GenGatherFiveDim(const ShapeInfo& param, LocalTensor<U>& 
 template <typename U>
 __aicore__ inline void GenGatherFourDim(const ShapeInfo& param, LocalTensor<U>& indexLocal, uint16_t loopNum = 1)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
 
     U threeDimElemtsIn = param.inStride[3];
     U threeDimElemtsOut = param.gatherSize[0] * param.gatherSize[1] * param.gatherSize[2];
@@ -189,7 +189,7 @@ __aicore__ inline void GenGatherFourDim(const ShapeInfo& param, LocalTensor<U>& 
 template <typename U>
 __aicore__ inline void GenGatherIndexThreeDim(const ShapeInfo& param, LocalTensor<U>& indexLocal, uint16_t loopNum = 1)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
 
     U twoDimElemtsIn = param.inStride[2];
     U twoDimElemtsOut = param.gatherSize[0] * param.gatherSize[1];
@@ -244,7 +244,7 @@ template <typename U>
 __aicore__ inline void GenGatherIndexTwoDim(uint32_t wFactorOut, uint32_t wIn, uint32_t hStride, uint32_t wStride,
                                             LocalTensor<U>& indexLocal, uint16_t loopNum = 1)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
     constexpr U oneRegLength = platform::GetVRegSize() / sizeof(U);
     // i / wFactorOut * wIn * hStride + i % wFactorOut * wStride
     __VEC_SCOPE__
@@ -288,7 +288,7 @@ __aicore__ inline void GenGatherIndexTwoDim(uint32_t wFactorOut, uint32_t wIn, u
 template <typename U>
 __aicore__ inline void GenGatherIndexOneDim(uint32_t wStride, LocalTensor<U>& indexLocal, uint16_t loopNum = 1)
 {
-    auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
+    auto dstAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
     constexpr U oneRegLength = platform::GetVRegSize() / sizeof(U);
     // i * wStride
     __VEC_SCOPE__

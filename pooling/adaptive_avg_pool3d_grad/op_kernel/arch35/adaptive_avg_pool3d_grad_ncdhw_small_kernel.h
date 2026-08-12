@@ -481,7 +481,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Accumula
         uint32_t remain = static_cast<uint32_t>(highAxisActual_) - processed;
         uint32_t curCount = remain > vfLen_ ? vfLen_ : remain;
 
-        __ubuf__ T* srcAddr = (__ubuf__ T*)srcLocal[inBase + processed].GetPhyAddr();
+        __local_mem__ T* srcAddr = (__local_mem__ T*)srcLocal[inBase + processed].GetPhyAddr();
 
         __VEC_SCOPE__
         {
@@ -501,7 +501,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Accumula
                         const int64_t outRow = hRowBase + static_cast<int64_t>(stW + ow);
                         const int64_t outBase = outRow * highAxisAligned_;
 
-                        __ubuf__ T* dstAddr = (__ubuf__ T*)dstLocal[outBase + processed].GetPhyAddr();
+                        __local_mem__ T* dstAddr = (__local_mem__ T*)dstLocal[outBase + processed].GetPhyAddr();
 
                         MicroAPI::LoadAlign(dstReg, dstAddr);
                         MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
@@ -531,7 +531,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Accumula
         uint32_t curCount = remain > static_cast<uint32_t>(COMPUTE_VF_LEN) ? static_cast<uint32_t>(COMPUTE_VF_LEN) :
                                                                              remain;
 
-        __ubuf__ COMPUTE_TYPE* srcAddr = (__ubuf__ COMPUTE_TYPE*)srcLocal[inBase + processed].GetPhyAddr();
+        __local_mem__ COMPUTE_TYPE* srcAddr = (__local_mem__ COMPUTE_TYPE*)srcLocal[inBase + processed].GetPhyAddr();
 
         __VEC_SCOPE__
         {
@@ -550,7 +550,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Accumula
                     for (uint16_t ow = 0; ow < wLoopCount; ++ow) {
                         const int64_t outRow = hRowBase + static_cast<int64_t>(stW + ow);
                         const int64_t outBase = outRow * highAxisAligned_;
-                        __ubuf__ COMPUTE_TYPE* dstAddr = (__ubuf__ COMPUTE_TYPE*)dstLocal[outBase + processed]
+                        __local_mem__ COMPUTE_TYPE* dstAddr = (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed]
                                                              .GetPhyAddr();
 
                         MicroAPI::LoadAlign(dstReg, dstAddr);

@@ -100,9 +100,9 @@ public:
         LocalTensor<int32_t> noDupRes = this->noDupBuf_.template Get<int32_t>();
         LocalTensor<T> resLocal = outQueueRes_.AllocTensor<T>();
         LocalTensor<T> gradLocal = inQueueGrad_.DeQue<T>();
-        __ubuf__ T* gradLocalAddr = (__ubuf__ T*)gradLocal.GetPhyAddr();
-        __ubuf__ T* resBufAddr = (__ubuf__ T*)resLocal.GetPhyAddr();
-        __ubuf__ T* resBufBaseAddr = resBufAddr;
+        __local_mem__ T* gradLocalAddr = (__local_mem__ T*)gradLocal.GetPhyAddr();
+        __local_mem__ T* resBufAddr = (__local_mem__ T*)resLocal.GetPhyAddr();
+        __local_mem__ T* resBufBaseAddr = resBufAddr;
 
         int32_t sclar0 = 0;
 
@@ -113,7 +113,7 @@ public:
         GroupAddParams gradParams;
         gradParams.gradPerRowNum = gradPerRowNum;
         gradParams.gradWeightGmindex = 0;
-        gradParams.sortedIndiceIndexAddr = (__ubuf__ uint32_t*)sortedIndiceIndex.GetPhyAddr();
+        gradParams.sortedIndiceIndexAddr = (__local_mem__ uint32_t*)sortedIndiceIndex.GetPhyAddr();
         gradParams.ubOutOffset = 0;
 
         __VEC_SCOPE__

@@ -190,8 +190,8 @@ __aicore__ inline void Pool3DKsizeOneKernel<T, OP_TYPE>::ComputeAvg(uint32_t dat
     LocalTensor<T> maxOutLocal = outputQue_.AllocTensor<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
 
-    __ubuf__ T* srcAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
-    __ubuf__ T* dstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
+    __local_mem__ T* srcAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    __local_mem__ T* dstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
 
     uint32_t repeatElm = platform::GetVRegSize() / sizeof(float32_t);
     uint16_t loopNum = static_cast<uint16_t>((datalen + repeatElm - 1) / repeatElm);

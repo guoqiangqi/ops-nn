@@ -224,10 +224,10 @@ template <typename T, int32_t OP_TYPE>
 __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::CopyResultToUb(int64_t curIdx)
 {
     LocalTensor<T> uboutLocal = uBOutput_.Get<T>();
-    __ubuf__ T* dstAddr = (__ubuf__ T*)uboutLocal.GetPhyAddr() + curIdx;
+    __local_mem__ T* dstAddr = (__local_mem__ T*)uboutLocal.GetPhyAddr() + curIdx;
 
     LocalTensor<T> ubResult = ubLoopResult_.Get<T>();
-    __ubuf__ T* srcAddr = (__ubuf__ T*)ubResult.GetPhyAddr();
+    __local_mem__ T* srcAddr = (__local_mem__ T*)ubResult.GetPhyAddr();
 
     __VEC_SCOPE__
     {
@@ -401,11 +401,11 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::InitOutLocal(int32_t lo
         return;
     }
     LocalTensor<T> uboutLocal = uBOutput_.Get<T>();
-    __ubuf__ T* dstAddr = (__ubuf__ T*)uboutLocal.GetPhyAddr();
+    __local_mem__ T* dstAddr = (__local_mem__ T*)uboutLocal.GetPhyAddr();
     constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T);
     uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
     uint32_t num = maxLocalLen;
-    __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
+    __local_mem__ T* addr = (__local_mem__ T*)dstAddr;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<T> v0;

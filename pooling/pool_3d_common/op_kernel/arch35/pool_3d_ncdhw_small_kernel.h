@@ -449,9 +449,9 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::ComputeMul
     LocalTensor<T> maxOutLocal = maxUBOutput_.AllocTensor<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
-    auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
-    __ubuf__ T* dstLocalAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
+    auto indexAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
+    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    __local_mem__ T* dstLocalAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
 
     uint32_t repeatElm = oneRepeatNum_ / sizeof(U);
     uint16_t nFactor = static_cast<uint16_t>(repeatElm / (outInfo.depth * outInfo.width * outInfo.height));
@@ -487,9 +487,9 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::ComputeMul
     LocalTensor<T> maxOutLocal = maxUBOutput_.AllocTensor<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
-    auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __ubuf__ T* srcAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
-    __ubuf__ T* dstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
+    auto indexAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
+    __local_mem__ T* srcAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    __local_mem__ T* dstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
 
     uint32_t repeatElm = oneRepeatNum_ / sizeof(U);
     uint16_t dFactor = static_cast<uint16_t>(repeatElm / (outInfo.width * outInfo.height));
@@ -508,8 +508,8 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::ComputeMul
     uint16_t kH = paramInfo.kSize[1];
     uint16_t kW = paramInfo.kSize[0];
     for (uint16_t i = 0; i < outInfo.n; i++) {
-        __ubuf__ T* srcLocalAddr = srcAddr + i * inputInfo.dstStride[3];
-        __ubuf__ T* dstLocalAddr = dstAddr + i * outInfo.depth * outInfo.height * outInfo.width * channel_;
+        __local_mem__ T* srcLocalAddr = srcAddr + i * inputInfo.dstStride[3];
+        __local_mem__ T* dstLocalAddr = dstAddr + i * outInfo.depth * outInfo.height * outInfo.width * channel_;
         Pool3DWithOneLoop<T, U, T, OP_TYPE, false, USE_TRAIT_TWO>(
             dstLocalAddr, srcLocalAddr, indexAddr, kD, kH, kW, depthStrideInub, rowStrideInub, colStrideInub,
             oneLoopOutElements, tailLoopOutElements, oneLoopStrideDepth, loopD, paramInfo.divisor);
@@ -528,9 +528,9 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::ComputeMul
     LocalTensor<T> maxOutLocal = maxUBOutput_.AllocTensor<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
-    auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __ubuf__ T* srcAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
-    __ubuf__ T* dstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
+    auto indexAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
+    __local_mem__ T* srcAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    __local_mem__ T* dstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
     uint32_t repeatElm = oneRepeatNum_ / sizeof(U);
     uint16_t hFactor = static_cast<uint16_t>(repeatElm / outInfo.width);
     uint16_t loopH = static_cast<uint16_t>(outInfo.height / hFactor);
@@ -547,9 +547,9 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::ComputeMul
     uint16_t kW = paramInfo.kSize[0];
     for (uint16_t i = 0; i < outInfo.n; i++) {
         for (uint16_t idxD = 0; idxD < outInfo.depth; idxD++) {
-            __ubuf__ T* srcLocalAddr = srcAddr + i * inputInfo.dstStride[3] +
+            __local_mem__ T* srcLocalAddr = srcAddr + i * inputInfo.dstStride[3] +
                                        idxD * paramInfo.stride[2] * inputInfo.dstStride[2];
-            __ubuf__ T* dstLocalAddr = dstAddr + (i * outInfo.depth * outInfo.height * outInfo.width +
+            __local_mem__ T* dstLocalAddr = dstAddr + (i * outInfo.depth * outInfo.height * outInfo.width +
                                                   idxD * outInfo.height * outInfo.width) *
                                                      channel_;
             Pool3DWithOneLoop<T, U, T, OP_TYPE, false, USE_TRAIT_TWO>(
@@ -570,9 +570,9 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::ComputeSin
     LocalTensor<T> maxOutLocal = maxUBOutput_.AllocTensor<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
-    auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __ubuf__ T* srcAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
-    __ubuf__ T* dstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
+    auto indexAddr = (__local_mem__ U*)indexLocal.GetPhyAddr();
+    __local_mem__ T* srcAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    __local_mem__ T* dstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
     uint32_t repeatElm = oneRepeatNum_ / sizeof(U);
     uint16_t wFactor = static_cast<uint16_t>(repeatElm);
     uint16_t loopW = static_cast<uint16_t>(outInfo.width / wFactor);
@@ -590,10 +590,10 @@ __aicore__ inline void Pool3DNcdhwSmallKernel<T, OP_TYPE, IS_SPARSE>::ComputeSin
     for (uint16_t i = 0; i < outInfo.n; i++) {
         for (uint16_t idxD = 0; idxD < outInfo.depth; idxD++) {
             for (uint16_t idxH = 0; idxH < outInfo.height; idxH++) {
-                __ubuf__ T* srcLocalAddr = srcAddr + i * inputInfo.dstStride[3] +
+                __local_mem__ T* srcLocalAddr = srcAddr + i * inputInfo.dstStride[3] +
                                            idxD * paramInfo.stride[2] * inputInfo.dstStride[2] +
                                            idxH * paramInfo.stride[1] * inputInfo.dstStride[1];
-                __ubuf__ T* dstLocalAddr = dstAddr + (i * outInfo.depth * outInfo.height * outInfo.width +
+                __local_mem__ T* dstLocalAddr = dstAddr + (i * outInfo.depth * outInfo.height * outInfo.width +
                                                       idxD * outInfo.height * outInfo.width + idxH * outInfo.width) *
                                                          channel_;
                 Pool3DWithOneLoop<T, U, T, OP_TYPE, false, USE_TRAIT_TWO>(
