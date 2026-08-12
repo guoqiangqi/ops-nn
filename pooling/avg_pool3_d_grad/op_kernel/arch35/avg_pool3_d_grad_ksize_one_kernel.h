@@ -79,14 +79,15 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::FillZeroBuffer()
 {
     LocalTensor<T> zeroLocal = zeroBuf_.Get<T>();
     __local_mem__ T* zeroAddr = (__local_mem__ T*)zeroLocal.GetPhyAddr();
-    uint32_t repeatElm = platform::GetVRegSize() / sizeof(float32_t);
-    uint32_t bufElems = static_cast<uint32_t>(ZERO_BUF_BYTES / sizeof(T));
+    uint16_t repeatElm = platform::GetVRegSize() / sizeof(float32_t);
+    uint16_t bufElems = static_cast<uint16_t>(ZERO_BUF_BYTES / sizeof(T));
+    uint16_t sreg = bufElems;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<T> zeroReg;
         MicroAPI::Duplicate(zeroReg, static_cast<T>(0));
         uint32_t sreg = bufElems;
-        for (uint32_t i = 0; i < (bufElems + repeatElm - 1) / repeatElm; i++) {
+        for (uint16_t i = 0; i < (bufElems + repeatElm - 1) / repeatElm; i++) {
             MicroAPI::AddrReg addr = MicroAPI::CreateAddrReg<T>(i, repeatElm);
             MicroAPI::MaskReg mask = MicroAPI::UpdateMask<float32_t>(sreg);
             if constexpr (std::is_same<T, float32_t>::value) {
