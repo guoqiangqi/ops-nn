@@ -19,24 +19,20 @@
 #include "arch35/mvn_v2_struct.h"
 #include "arch35/mvn_v2_tiling_data.h"
 #include "arch35/mvn_v2_kernel.h"
-#include "arch35/mvn_v2_empty.h"
 
 template <int64_t RANK>
-__global__ __aicore__ void mvn_v2(__gm__ uint8_t* x, __gm__ uint8_t* y, __gm__ uint8_t* workspace,
-                                  __gm__ uint8_t* tiling)
+__global__ __aicore__ void mvnv2(__gm__ uint8_t* x, __gm__ uint8_t* y, __gm__ uint8_t* workspace,
+                                 __gm__ uint8_t* tiling)
 {
     REGISTER_NONE_TILING;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
-    GET_TILING_DATA_WITH_STRUCT(MvnV2TilingData, td, tiling);
+    GET_TILING_DATA_WITH_STRUCT(MVNV2TilingData, td, tiling);
 
     if (td.axisNum == 0) {
-        Mvnv2EmptyKernel<DTYPE_X> kernel;
-        kernel.Init(x, y, &td, workspace);
-        kernel.Process();
-    } else {
-        Mvnv2Kernel<DTYPE_X> kernel;
-        kernel.Init(x, y, &td, workspace);
-        kernel.Process();
+        return;
     }
+    Mvnv2Kernel<DTYPE_X> kernel;
+    kernel.Init(x, y, &td, workspace);
+    kernel.Process();
 }
