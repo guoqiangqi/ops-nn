@@ -2004,7 +2004,20 @@ bool checkNotSupportParam(TupleTensor mandatoryTensors, const aclTensor* pertoke
         };
         return isQuant(a) && isQuant(b);
     };
-    bool isPerblockGroup = isPerblockQuantInput(x1, x2) && isFloatScale2D(pertokenScale) && isFloatScale2D(scale);
+    const bool isPerblockGroup =
+        isPerblockQuantInput(x1, x2) && isFloatScale2D(pertokenScale) && isFloatScale2D(scale);
+    const bool isInt8Perblock = x1->GetDataType() == op::DataType::DT_INT8 &&
+                                x2->GetDataType() == op::DataType::DT_INT8 && isPerblockGroup;
+    if (isInt8Perblock) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1Scale, x2Scale",
+            FormatString("%s, %s", op::ToString(pertokenScale->GetViewShape()).GetString(),
+                         op::ToString(scale->GetViewShape()).GetString())
+                .c_str(),
+            "when x1 and x2 dtypes are INT8, perblock quantization is not supported, so x1Scale and x2Scale must "
+            "be 1D");
+        return false;
+    }
 
     if (!(isA8W4Float(x1, x2) || isMx(scale))) {
         if (yScale != nullptr && yScale->GetViewShape().GetShapeSize() != 0) {

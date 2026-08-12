@@ -305,4 +305,25 @@ TEST_P(l2_QuantBatchMatmulWeightNz_test, QuantBatchMatmulWeightNzFromCsv)
     }
 }
 
+TEST(QuantBatchMatmulWeightNzError, RejectsInt8PerblockBeforeTiling)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    TensorDesc x1Desc({128, 128}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2Desc({128, 256}, ACL_INT8, ACL_FORMAT_FRACTAL_NZ, {}, 0, {8, 8, 16, 32});
+    TensorDesc x1ScaleDesc({128, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2ScaleDesc({1, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc outDesc({128, 256}, ACL_BF16, ACL_FORMAT_ND);
+    constexpr int64_t groupSize = (1LL << 32) | (128LL << 16) | 128LL;
+
+    uint64_t workspaceSize = 0;
+    auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                        INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr, nullptr, nullptr, nullptr, nullptr,
+                              false, false, groupSize),
+                        OUTPUT(outDesc));
+    const aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(ret, 161002);
+    EXPECT_EQ(workspaceSize, 0U);
+}
+
 INSTANTIATE_TEST_SUITE_P(QuantBatchMatmulWeightNz, l2_QuantBatchMatmulWeightNz_test, testing::ValuesIn(GetParams()));
