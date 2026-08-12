@@ -69,26 +69,23 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetPlatformInfo()
         ubSize_ = ubSizePlatform;
     } else {
         auto compileInfoPtr = tilingContext->GetCompileInfo<SwigluGroupGradCompileInfo>();
-        if (compileInfoPtr == nullptr) {
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(tilingContext->GetNodeName(), "compileInfoPtr is null"),
+                    return ge::GRAPH_FAILED);
         coreNumAll_ = static_cast<int64_t>(compileInfoPtr->coreNum);
         ubSize_ = compileInfoPtr->ubSize;
     }
-    if (coreNumAll_ == 0) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(coreNumAll_ == 0, OP_LOGE(tilingContext->GetNodeName(), "coreNumAll is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::CalcDtype()
 {
     auto inputDesc = tilingContext->GetInputDesc(GRAD_Y_INDEX);
-    if (inputDesc == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputDesc);
     gradYDtype = inputDesc->GetDataType();
     if (gradYDtype != ge::DT_BF16 && gradYDtype != ge::DT_FLOAT16 && gradYDtype != ge::DT_FLOAT) {
+        OP_LOGE(tilingContext->GetNodeName(), "grad_y dtype[%s] not supported",
+                ge::TypeUtils::DataTypeToSerialString(gradYDtype).c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -97,58 +94,54 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcDtype()
 ge::graphStatus SwigluGroupGradArch35Tiling::CheckShape()
 {
     auto gradYStorageShape = tilingContext->GetInputShape(GRAD_Y_INDEX);
-    if (gradYStorageShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, gradYStorageShape);
     const gert::Shape& gradYShape = gradYStorageShape->GetStorageShape();
-    if (gradYShape.GetDimNum() != DIM_TWO && gradYShape.GetDimNum() != DIM_THREE) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(gradYShape.GetDimNum() != DIM_TWO && gradYShape.GetDimNum() != DIM_THREE,
+                OP_LOGE(tilingContext->GetNodeName(), "grad_y must be 2D (T, H) or 3D (B, S, H), got %ld dims.",
+                        gradYShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
 
     if (gradYShape.GetDimNum() == DIM_TWO) {
         totalRows_ = gradYShape.GetDim(0);
     } else {
         const int64_t gradYDim0 = gradYShape.GetDim(0);
         const int64_t gradYDim1 = gradYShape.GetDim(1);
-        if (gradYDim0 > 0 && gradYDim1 > std::numeric_limits<int64_t>::max() / gradYDim0) {
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(
+            gradYDim0 > 0 && gradYDim1 > std::numeric_limits<int64_t>::max() / gradYDim0,
+            OP_LOGE(tilingContext->GetNodeName(), "grad_y rows overflow: dim0=%ld, dim1=%ld", gradYDim0, gradYDim1),
+            return ge::GRAPH_FAILED);
         totalRows_ = gradYDim0 * gradYDim1;
     }
     H_ = gradYShape.GetDim(gradYShape.GetDimNum() - 1);
 
     auto xStorageShape = tilingContext->GetInputShape(X_INDEX);
-    if (xStorageShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, xStorageShape);
     const gert::Shape& xShape = xStorageShape->GetStorageShape();
-    if (xShape.GetDimNum() != gradYShape.GetDimNum()) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(xShape.GetDimNum() != gradYShape.GetDimNum(),
+                OP_LOGE(tilingContext->GetNodeName(), "x dims=%ld must match grad_y dims=%ld", xShape.GetDimNum(),
+                        gradYShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
 
     int64_t xTotalRows = xShape.GetDim(0);
     if (xShape.GetDimNum() == DIM_THREE) {
         const int64_t xDim0 = xShape.GetDim(0);
         const int64_t xDim1 = xShape.GetDim(1);
-        if (xDim0 != gradYShape.GetDim(0) || xDim1 != gradYShape.GetDim(1)) {
-            return ge::GRAPH_FAILED;
-        }
-        if (xDim0 > 0 && xDim1 > std::numeric_limits<int64_t>::max() / xDim0) {
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(xDim0 != gradYShape.GetDim(0) || xDim1 != gradYShape.GetDim(1),
+                    OP_LOGE(tilingContext->GetNodeName(), "x [B,S] must match grad_y [B,S]"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(xDim0 > 0 && xDim1 > std::numeric_limits<int64_t>::max() / xDim0,
+                    OP_LOGE(tilingContext->GetNodeName(), "x rows overflow: dim0=%ld, dim1=%ld", xDim0, xDim1),
+                    return ge::GRAPH_FAILED);
         xTotalRows = xDim0 * xDim1;
     }
     dim2H_ = xShape.GetDim(xShape.GetDimNum() - 1);
 
-    if (xTotalRows != totalRows_) {
-        return ge::GRAPH_FAILED;
-    }
-    if (dim2H_ != H_ * DIM_TWO) {
-        return ge::GRAPH_FAILED;
-    }
-    if (H_ <= 0) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(xTotalRows != totalRows_,
+                OP_LOGE(tilingContext->GetNodeName(), "x rows=%ld != grad_y rows=%ld", xTotalRows, totalRows_),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(dim2H_ != H_ * DIM_TWO,
+                OP_LOGE(tilingContext->GetNodeName(), "x.shape[-1]=%ld != 2*H=%ld", dim2H_, H_ * DIM_TWO),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(H_ <= 0, OP_LOGE(tilingContext->GetNodeName(), "H=%ld must be > 0", H_), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -167,9 +160,9 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseOptionalInputs()
     isGroupIndex_ = (groupIndexStorageShape != nullptr && groupIndexStorageShape->GetStorageShape().GetDimNum() > 0) ?
                         1 :
                         0;
-    if (isWeight_ != isYOrigin_) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(isWeight_ != isYOrigin_,
+                OP_LOGE(tilingContext->GetNodeName(), "weight and y_origin must be provided together"),
+                return ge::GRAPH_FAILED);
 
     if (isWeight_ == 1) {
         const gert::Shape& weightShape = weightStorageShape->GetStorageShape();
@@ -181,29 +174,32 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseOptionalInputs()
             return ge::GRAPH_FAILED;
         }
         auto gradWeightOut = tilingContext->GetOutputShape(1);
-        if (gradWeightOut == nullptr) {
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(gradWeightOut == nullptr,
+                    OP_LOGE(tilingContext->GetNodeName(), "grad_weight must be non-null when weight is present"),
+                    return ge::GRAPH_FAILED);
     }
 
     if (isYOrigin_ == 1) {
         const gert::Shape& yOriginShape = yOriginStorageShape->GetStorageShape();
         const gert::Shape& gradYShape = tilingContext->GetInputShape(GRAD_Y_INDEX)->GetStorageShape();
-        if (yOriginShape.GetDimNum() != gradYShape.GetDimNum()) {
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(yOriginShape.GetDimNum() != gradYShape.GetDimNum(),
+                    OP_LOGE(tilingContext->GetNodeName(), "y_origin dims=%ld must match grad_y dims=%ld",
+                            yOriginShape.GetDimNum(), gradYShape.GetDimNum()),
+                    return ge::GRAPH_FAILED);
         for (int64_t i = 0; i < static_cast<int64_t>(gradYShape.GetDimNum()); ++i) {
-            if (yOriginShape.GetDim(i) != gradYShape.GetDim(i)) {
-                return ge::GRAPH_FAILED;
-            }
+            OP_CHECK_IF(
+                yOriginShape.GetDim(i) != gradYShape.GetDim(i),
+                OP_LOGE(tilingContext->GetNodeName(), "y_origin.shape[%ld]=%ld must match grad_y.shape[%ld]=%ld", i,
+                        yOriginShape.GetDim(i), i, gradYShape.GetDim(i)),
+                return ge::GRAPH_FAILED);
         }
     }
 
     if (isGroupIndex_ == 1) {
         const gert::Shape& groupIndexShape = groupIndexStorageShape->GetStorageShape();
-        if (groupIndexShape.GetDimNum() != 1 || groupIndexShape.GetDim(0) < 1) {
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(groupIndexShape.GetDimNum() != 1 || groupIndexShape.GetDim(0) < 1,
+                    OP_LOGE(tilingContext->GetNodeName(), "group_index must be a non-empty 1D tensor"),
+                    return ge::GRAPH_FAILED);
         groupIndexG_ = groupIndexShape.GetDim(0);
     }
     return ge::GRAPH_SUCCESS;
@@ -214,14 +210,13 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseAttrs()
     hasClamp_ = 0;
     clampLimit_ = 0.0f;
     auto attrs = tilingContext->GetAttrs();
-    if (attrs == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, attrs);
     const float* clampLimitAttr = attrs->GetAttrPointer<float>(CLAMPLIMIT_ATTR_INDEX);
     if (clampLimitAttr != nullptr) {
-        if (!(*clampLimitAttr >= 0.0f)) {
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(!(*clampLimitAttr >= 0.0f),
+                    OP_LOGE(tilingContext->GetNodeName(), "clamp_limit must be greater than or equal to 0, but got %f",
+                            *clampLimitAttr),
+                    return ge::GRAPH_FAILED);
         if (*clampLimitAttr > 0.0f) {
             hasClamp_ = 1;
             clampLimit_ = *clampLimitAttr;
@@ -245,9 +240,10 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 
     int64_t ubAvailable = static_cast<int64_t>(ubSize_);
     int64_t ubUsable = ubAvailable - UB_MARGIN_BYTES;
-    if (ubUsable <= 0) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(
+        ubUsable <= 0,
+        OP_LOGE(tilingContext->GetNodeName(), "UB too small: available=%ld, margin=%ld", ubAvailable, UB_MARGIN_BYTES),
+        return ge::GRAPH_FAILED);
 
     auto calcNormalBytes = [&](int64_t rows) -> int64_t {
         int64_t dyQBytes = 2 * rows * HA * dt;
@@ -290,9 +286,10 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     }
     int64_t totalPerRowNormalLowerBound = dyQPerRow + xQPerRow + dxOutQPerRow + veccalcPerRow + yOriginPerRow +
                                           (isWeight_ ? 3 * FP32_BYTES_HOST : 0);
-    if (totalPerRowNormalLowerBound <= 0) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(
+        totalPerRowNormalLowerBound <= 0,
+        OP_LOGE(tilingContext->GetNodeName(), "totalPerRowNormal is invalid, value=%ld", totalPerRowNormalLowerBound),
+        return ge::GRAPH_FAILED);
 
     int64_t splitHidden = 0;
     int64_t ubChunkH = HA;
@@ -393,9 +390,10 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         while (ubChunkH >= VEC_ALIGN_HOST && calcSplitBytes(ubChunkH) > ubUsable) {
             ubChunkH -= VEC_ALIGN_HOST;
         }
-        if (ubChunkH < VEC_ALIGN_HOST) {
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(
+            ubChunkH < VEC_ALIGN_HOST,
+            OP_LOGE(tilingContext->GetNodeName(), "ubChunkH is invalid, ubUsable=%ld, H=%ld, HA=%ld", ubUsable, H_, HA),
+            return ge::GRAPH_FAILED);
 
         if (forceHiddenCoreSplit) {
             // Choose the largest vector-aligned chunk that still creates at
@@ -456,29 +454,21 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 
 ge::graphStatus SwigluGroupGradArch35Tiling::GetShapeAttrsInfo()
 {
-    if (GetPlatformInfo() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (CalcDtype() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (CheckShape() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (ParseOptionalInputs() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (ParseAttrs() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "GetPlatformInfo failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CalcDtype() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "CalcDtype failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "CheckShape failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ParseOptionalInputs() != ge::GRAPH_SUCCESS,
+                OP_LOGE(tilingContext->GetNodeName(), "ParseOptionalInputs failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ParseAttrs() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "ParseAttrs failed"),
+                return ge::GRAPH_FAILED);
 
     tiling = tilingContext->GetTilingData<SwigluGroupGradTilingData>();
-    if (tiling == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    if (memset_s(tiling, sizeof(SwigluGroupGradTilingData), 0, sizeof(SwigluGroupGradTilingData)) != EOK) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(SwigluGroupGradTilingData), 0, sizeof(SwigluGroupGradTilingData)) != EOK,
+                OP_LOGE(tilingContext->GetNodeName(), "memset tiling data error"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -521,9 +511,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::DoOpTiling()
         schMode_ = TPL_REGBASE_KERNEL;
         return ge::GRAPH_SUCCESS;
     }
-    if (CalcTilingStrategy() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(CalcTilingStrategy() != ge::GRAPH_SUCCESS,
+                OP_LOGE(tilingContext->GetNodeName(), "CalcTilingStrategy failed"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -532,9 +521,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::DoLibApiTiling() { return ge::GRAPH
 ge::graphStatus SwigluGroupGradArch35Tiling::GetWorkspaceSize()
 {
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
-    if (currentWorkspace == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
     currentWorkspace[0] = WS_SYS_SIZE;
     return ge::GRAPH_SUCCESS;
 }
